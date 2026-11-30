@@ -16,7 +16,7 @@
     "yawRmsDegrees": 0.019703331806921156,
     "stopMeters": 5.798433412696161E-4,
     "stopDegrees": 0.010685821006990451,
-    "p99Millis": 0.099084,
+    "p99Millis": 0.102333,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -38,7 +38,7 @@
     "yawRmsDegrees": 0.01956601930433188,
     "stopMeters": 0.040326930960082524,
     "stopDegrees": 0.005629558554536425,
-    "p99Millis": 0.041125,
+    "p99Millis": 0.042,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -60,7 +60,7 @@
     "yawRmsDegrees": 0.019986776902654952,
     "stopMeters": 0.009002434476043457,
     "stopDegrees": 0.014653719429673511,
-    "p99Millis": 0.034792,
+    "p99Millis": 0.116583,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -82,7 +82,7 @@
     "yawRmsDegrees": 0.019877610089650687,
     "stopMeters": 0.003817786201295779,
     "stopDegrees": 0.007140070207981609,
-    "p99Millis": 0.054583,
+    "p99Millis": 0.05775,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -104,7 +104,7 @@
     "yawRmsDegrees": 0.019548754544284966,
     "stopMeters": 0.0425299480773366,
     "stopDegrees": 0.011562671340847472,
-    "p99Millis": 0.047833,
+    "p99Millis": 0.046334,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -126,7 +126,7 @@
     "yawRmsDegrees": 0.019550308395485848,
     "stopMeters": 5.669118107666148E-4,
     "stopDegrees": 0.00480140366556629,
-    "p99Millis": 0.036417,
+    "p99Millis": 0.054084,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -148,7 +148,7 @@
     "yawRmsDegrees": 0.018749091333260293,
     "stopMeters": 4.681630060700982E-4,
     "stopDegrees": 0.006232650946314548,
-    "p99Millis": 0.028,
+    "p99Millis": 0.055208,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -170,7 +170,7 @@
     "yawRmsDegrees": 0.018843227544043658,
     "stopMeters": 0.039674968236519684,
     "stopDegrees": 0.01186899987713341,
-    "p99Millis": 0.029,
+    "p99Millis": 0.036375,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -192,7 +192,7 @@
     "yawRmsDegrees": 0.01857862668740753,
     "stopMeters": 0.009097082800940001,
     "stopDegrees": 0.007163586541928372,
-    "p99Millis": 0.021125,
+    "p99Millis": 0.027542,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -214,7 +214,7 @@
     "yawRmsDegrees": 0.01876461584544061,
     "stopMeters": 0.0045151848734581645,
     "stopDegrees": 0.008807270412207668,
-    "p99Millis": 0.026417,
+    "p99Millis": 0.032584,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -236,7 +236,7 @@
     "yawRmsDegrees": 0.0185602968055726,
     "stopMeters": 0.04250912441805764,
     "stopDegrees": 0.0074905503187856215,
-    "p99Millis": 0.028541,
+    "p99Millis": 0.028583,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -258,7 +258,7 @@
     "yawRmsDegrees": 0.018832854103930808,
     "stopMeters": 4.547697663492632E-4,
     "stopDegrees": 0.01778323370197855,
-    "p99Millis": 0.02,
+    "p99Millis": 0.033459,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -280,7 +280,7 @@
     "yawRmsDegrees": 0.0178683957461261,
     "stopMeters": 2.9744410106181566E-4,
     "stopDegrees": 0.007021843013320999,
-    "p99Millis": 0.017916,
+    "p99Millis": 0.022458,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -302,7 +302,7 @@
     "yawRmsDegrees": 0.017696112542723595,
     "stopMeters": 0.040132792643357,
     "stopDegrees": 0.004524210057427289,
-    "p99Millis": 0.0175,
+    "p99Millis": 0.021166,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -324,7 +324,7 @@
     "yawRmsDegrees": 0.017531161025423656,
     "stopMeters": 0.009112243397480933,
     "stopDegrees": 0.010796917768968337,
-    "p99Millis": 0.018792,
+    "p99Millis": 0.017542,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -346,7 +346,7 @@
     "yawRmsDegrees": 0.017705031377269368,
     "stopMeters": 0.004039794674584555,
     "stopDegrees": 0.004898317641927052,
-    "p99Millis": 0.026667,
+    "p99Millis": 0.01725,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -368,7 +368,7 @@
     "yawRmsDegrees": 0.017492725850211957,
     "stopMeters": 0.042521619772232996,
     "stopDegrees": 0.0014979213578715192,
-    "p99Millis": 0.02425,
+    "p99Millis": 0.02125,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -390,7 +390,7 @@
     "yawRmsDegrees": 0.01768186330781695,
     "stopMeters": 2.9126354036777336E-4,
     "stopDegrees": 5.844733890195691E-4,
-    "p99Millis": 0.020042,
+    "p99Millis": 0.018958,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -412,7 +412,7 @@
     "yawRmsDegrees": 0.018454026367104585,
     "stopMeters": 3.898185692085227E-4,
     "stopDegrees": 0.0020557361192259783,
-    "p99Millis": 0.048875,
+    "p99Millis": 0.015916,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -434,7 +434,7 @@
     "yawRmsDegrees": 0.01859972292056483,
     "stopMeters": 0.03968045416687328,
     "stopDegrees": 9.700766729809034E-4,
-    "p99Millis": 0.029416,
+    "p99Millis": 0.019916,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -456,7 +456,7 @@
     "yawRmsDegrees": 0.018337390833422555,
     "stopMeters": 0.00911632714663974,
     "stopDegrees": 0.0020691820683808363,
-    "p99Millis": 0.024708,
+    "p99Millis": 0.015792,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -478,7 +478,7 @@
     "yawRmsDegrees": 0.018621280478701485,
     "stopMeters": 0.004441427865835727,
     "stopDegrees": 0.011184853310454792,
-    "p99Millis": 0.02175,
+    "p99Millis": 0.019875,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -500,7 +500,7 @@
     "yawRmsDegrees": 0.01841631424814878,
     "stopMeters": 0.04253126803367283,
     "stopDegrees": 0.0030251995116166563,
-    "p99Millis": 0.0175,
+    "p99Millis": 0.019792,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -522,7 +522,7 @@
     "yawRmsDegrees": 0.01858484992038668,
     "stopMeters": 4.3193540498571444E-4,
     "stopDegrees": 7.915319798362701E-4,
-    "p99Millis": 0.026875,
+    "p99Millis": 0.022042,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -544,7 +544,7 @@
     "yawRmsDegrees": 0.01821056179407117,
     "stopMeters": 4.539560225730791E-4,
     "stopDegrees": 0.01218532747625996,
-    "p99Millis": 0.013416,
+    "p99Millis": 0.022209,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -566,7 +566,7 @@
     "yawRmsDegrees": 0.018437503317303348,
     "stopMeters": 0.04028268986778416,
     "stopDegrees": 0.010732965746066234,
-    "p99Millis": 0.017875,
+    "p99Millis": 0.015292,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -588,7 +588,7 @@
     "yawRmsDegrees": 0.018373104660976834,
     "stopMeters": 0.00899329981223308,
     "stopDegrees": 0.003968826458320655,
-    "p99Millis": 0.015333,
+    "p99Millis": 0.017625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -610,7 +610,7 @@
     "yawRmsDegrees": 0.018259611800008825,
     "stopMeters": 0.003943833005121199,
     "stopDegrees": 0.008813339353188936,
-    "p99Millis": 0.01475,
+    "p99Millis": 0.01975,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -632,7 +632,7 @@
     "yawRmsDegrees": 0.018308573229292992,
     "stopMeters": 0.042516257054515845,
     "stopDegrees": 0.009454328854540449,
-    "p99Millis": 0.015334,
+    "p99Millis": 0.01625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -654,7 +654,7 @@
     "yawRmsDegrees": 0.018426062592121286,
     "stopMeters": 3.9704896388674E-4,
     "stopDegrees": 0.014056967092194563,
-    "p99Millis": 0.019667,
+    "p99Millis": 0.017833,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -676,7 +676,7 @@
     "yawRmsDegrees": 0.02047728461666073,
     "stopMeters": 5.534692029980416E-4,
     "stopDegrees": 0.01422603027888476,
-    "p99Millis": 0.016583,
+    "p99Millis": 0.029833,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -698,7 +698,7 @@
     "yawRmsDegrees": 0.020316617182172054,
     "stopMeters": 0.039579224911775915,
     "stopDegrees": 0.006349581059239639,
-    "p99Millis": 0.015667,
+    "p99Millis": 0.015834,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -720,7 +720,7 @@
     "yawRmsDegrees": 0.019908189662234222,
     "stopMeters": 0.009075493817624711,
     "stopDegrees": 0.01054200012323099,
-    "p99Millis": 0.016667,
+    "p99Millis": 0.017125,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -742,7 +742,7 @@
     "yawRmsDegrees": 0.020120191108729386,
     "stopMeters": 0.0045528099451975805,
     "stopDegrees": 0.012438602623233319,
-    "p99Millis": 0.016916,
+    "p99Millis": 0.016208,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -764,7 +764,7 @@
     "yawRmsDegrees": 0.019889081677631842,
     "stopMeters": 0.042510277374336526,
     "stopDegrees": 0.010511306902139134,
-    "p99Millis": 0.015792,
+    "p99Millis": 0.019125,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -786,7 +786,7 @@
     "yawRmsDegrees": 0.02030955235546112,
     "stopMeters": 5.483841097967434E-4,
     "stopDegrees": 0.005274888622403745,
-    "p99Millis": 0.01475,
+    "p99Millis": 0.017042,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -808,7 +808,7 @@
     "yawRmsDegrees": 0.022456040753812676,
     "stopMeters": 8.108940310467731E-4,
     "stopDegrees": 0.019675163474680006,
-    "p99Millis": 0.014958,
+    "p99Millis": 0.021208,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -830,7 +830,7 @@
     "yawRmsDegrees": 0.022260236350545255,
     "stopMeters": 0.039387858179042785,
     "stopDegrees": 0.011628635530448753,
-    "p99Millis": 0.014791,
+    "p99Millis": 0.014375,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -852,7 +852,7 @@
     "yawRmsDegrees": 0.02225483437269319,
     "stopMeters": 0.009077769635136417,
     "stopDegrees": 0.014518383384723898,
-    "p99Millis": 0.016167,
+    "p99Millis": 0.018083,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -874,7 +874,7 @@
     "yawRmsDegrees": 0.02234422530668368,
     "stopMeters": 0.00475849406493165,
     "stopDegrees": 0.017605315942934657,
-    "p99Millis": 0.016375,
+    "p99Millis": 0.01725,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -896,7 +896,7 @@
     "yawRmsDegrees": 0.022405368134170135,
     "stopMeters": 0.042593710174544636,
     "stopDegrees": 0.016445101952880504,
-    "p99Millis": 0.014375,
+    "p99Millis": 0.014709,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -918,7 +918,7 @@
     "yawRmsDegrees": 0.022257626913252778,
     "stopMeters": 8.069891209441496E-4,
     "stopDegrees": 0.013723825918742723,
-    "p99Millis": 0.016834,
+    "p99Millis": 0.013541,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -940,7 +940,7 @@
     "yawRmsDegrees": 0.019390675160911076,
     "stopMeters": 5.698592908970388E-4,
     "stopDegrees": 0.016115001462040066,
-    "p99Millis": 0.017292,
+    "p99Millis": 0.015208,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -962,7 +962,7 @@
     "yawRmsDegrees": 0.019684798328656154,
     "stopMeters": 0.03953805662045471,
     "stopDegrees": 0.013449981543462924,
-    "p99Millis": 0.01525,
+    "p99Millis": 0.017583,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -984,7 +984,7 @@
     "yawRmsDegrees": 0.020282272139816645,
     "stopMeters": 0.009155563133859436,
     "stopDegrees": 0.004498228744078607,
-    "p99Millis": 0.016167,
+    "p99Millis": 0.018667,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1006,7 +1006,7 @@
     "yawRmsDegrees": 0.019913939346033964,
     "stopMeters": 0.0045697631309131225,
     "stopDegrees": 0.016955117133930952,
-    "p99Millis": 0.012875,
+    "p99Millis": 0.01825,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1028,7 +1028,7 @@
     "yawRmsDegrees": 0.020113026647424006,
     "stopMeters": 0.042612237030219643,
     "stopDegrees": 0.009104540011724567,
-    "p99Millis": 0.015084,
+    "p99Millis": 0.018125,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1050,7 +1050,7 @@
     "yawRmsDegrees": 0.019713322353667198,
     "stopMeters": 5.771324883567189E-4,
     "stopDegrees": 0.01182624516700955,
-    "p99Millis": 0.01425,
+    "p99Millis": 0.01775,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1072,7 +1072,7 @@
     "yawRmsDegrees": 0.02364282820594004,
     "stopMeters": 8.048544567442091E-4,
     "stopDegrees": 0.008828385381039541,
-    "p99Millis": 0.01425,
+    "p99Millis": 0.017875,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1094,7 +1094,7 @@
     "yawRmsDegrees": 0.024039139317851906,
     "stopMeters": 0.03937139645047281,
     "stopDegrees": 0.020514425155039442,
-    "p99Millis": 0.013833,
+    "p99Millis": 0.0175,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1116,7 +1116,7 @@
     "yawRmsDegrees": 0.023354081229131202,
     "stopMeters": 0.009086529823946433,
     "stopDegrees": 0.019176298222502393,
-    "p99Millis": 0.01625,
+    "p99Millis": 0.016833,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1138,7 +1138,7 @@
     "yawRmsDegrees": 0.023944606882830212,
     "stopMeters": 0.0047230422078834424,
     "stopDegrees": 0.021624329770215257,
-    "p99Millis": 0.015042,
+    "p99Millis": 0.018,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1160,7 +1160,7 @@
     "yawRmsDegrees": 0.023389671036164888,
     "stopMeters": 0.042591065305084067,
     "stopDegrees": 0.010807788411617694,
-    "p99Millis": 0.014875,
+    "p99Millis": 0.015417,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1182,7 +1182,7 @@
     "yawRmsDegrees": 0.024025675740488268,
     "stopMeters": 8.097081227492381E-4,
     "stopDegrees": 0.01833032786979512,
-    "p99Millis": 0.020292,
+    "p99Millis": 0.015708,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1204,7 +1204,7 @@
     "yawRmsDegrees": 0.023147524873453,
     "stopMeters": 9.021509725253869E-4,
     "stopDegrees": 0.019046934100116833,
-    "p99Millis": 0.01175,
+    "p99Millis": 0.025625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1226,7 +1226,7 @@
     "yawRmsDegrees": 0.023459635630355948,
     "stopMeters": 0.04055362822688469,
     "stopDegrees": 0.020526628891457427,
-    "p99Millis": 0.017958,
+    "p99Millis": 0.014375,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1248,7 +1248,7 @@
     "yawRmsDegrees": 0.023156893164472347,
     "stopMeters": 0.009061751521588677,
     "stopDegrees": 0.01994016082706091,
-    "p99Millis": 0.015084,
+    "p99Millis": 0.017042,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1270,7 +1270,7 @@
     "yawRmsDegrees": 0.023399998318327925,
     "stopMeters": 0.0036138840955667207,
     "stopDegrees": 0.014716611915161975,
-    "p99Millis": 0.019541,
+    "p99Millis": 0.018167,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1292,7 +1292,7 @@
     "yawRmsDegrees": 0.023248338807864383,
     "stopMeters": 0.04253258800798631,
     "stopDegrees": 0.018262389999436256,
-    "p99Millis": 0.017,
+    "p99Millis": 0.020625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1314,7 +1314,7 @@
     "yawRmsDegrees": 0.0235084214858199,
     "stopMeters": 8.902683200245491E-4,
     "stopDegrees": 0.019477599779556556,
-    "p99Millis": 0.019667,
+    "p99Millis": 0.017084,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -1336,7 +1336,7 @@
     "yawRmsDegrees": 0.028200093543163902,
     "stopMeters": 0.0016442697698679936,
     "stopDegrees": 0.009703016584257559,
-    "p99Millis": 0.42975,
+    "p99Millis": 0.48375,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -1361,7 +1361,7 @@
     "yawRmsDegrees": 0.0240450979050931,
     "stopMeters": 0.0011553773870080532,
     "stopDegrees": 0.002568987654639434,
-    "p99Millis": 0.398083,
+    "p99Millis": 0.391167,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1386,7 +1386,7 @@
     "yawRmsDegrees": 0.01972795027764221,
     "stopMeters": 7.1228609447627E-4,
     "stopDegrees": 0.0020483803504363425,
-    "p99Millis": 0.437375,
+    "p99Millis": 0.371167,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -1411,7 +1411,7 @@
     "yawRmsDegrees": 0.023622770301671186,
     "stopMeters": 0.0016916667797531684,
     "stopDegrees": 0.043011831623876534,
-    "p99Millis": 0.38625,
+    "p99Millis": 0.443459,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -1436,7 +1436,7 @@
     "yawRmsDegrees": 0.024312345954269513,
     "stopMeters": 0.00144649962539857,
     "stopDegrees": 0.0011505368918616472,
-    "p99Millis": 0.387291,
+    "p99Millis": 0.306833,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -1461,7 +1461,7 @@
     "yawRmsDegrees": 0.030159563980128,
     "stopMeters": 4.123717878584629E-4,
     "stopDegrees": 0.0036208968458881882,
-    "p99Millis": 0.338709,
+    "p99Millis": 0.289833,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1486,7 +1486,7 @@
     "yawRmsDegrees": 0.03844185016911579,
     "stopMeters": 0.002907467554464651,
     "stopDegrees": 0.005229552372841154,
-    "p99Millis": 0.351584,
+    "p99Millis": 0.298541,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -1511,7 +1511,7 @@
     "yawRmsDegrees": 0.03239078940470312,
     "stopMeters": 0.0011648593291223527,
     "stopDegrees": 0.004841740435064149,
-    "p99Millis": 0.379791,
+    "p99Millis": 0.30775,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1536,7 +1536,7 @@
     "yawRmsDegrees": 0.019431391896007105,
     "stopMeters": 7.870815381072088E-4,
     "stopDegrees": 0.0024460713751736475,
-    "p99Millis": 0.356292,
+    "p99Millis": 0.365583,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -1561,7 +1561,7 @@
     "yawRmsDegrees": 0.025106789945840237,
     "stopMeters": 0.001855518099872319,
     "stopDegrees": 0.005156378378109094,
-    "p99Millis": 0.262875,
+    "p99Millis": 0.350834,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -1586,8 +1586,8 @@
     "yawRmsDegrees": 0.02703465732815606,
     "stopMeters": 0.0012059642125369242,
     "stopDegrees": 0.015165517948200143,
-    "p99Millis": 0.36575,
-    "overruns": 0,
+    "p99Millis": 0.359708,
+    "overruns": 1,
     "acceptedVision": 363,
     "decisions": {
       "Accepted": 363,
@@ -1611,7 +1611,7 @@
     "yawRmsDegrees": 0.033437325697683574,
     "stopMeters": 0.0010122665576550354,
     "stopDegrees": 0.0011845805563926737,
-    "p99Millis": 0.381167,
+    "p99Millis": 0.376042,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1636,7 +1636,7 @@
     "yawRmsDegrees": 0.02494259541766703,
     "stopMeters": 9.187146339750897E-4,
     "stopDegrees": 0.012850071898457285,
-    "p99Millis": 0.262084,
+    "p99Millis": 0.377333,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -1661,7 +1661,7 @@
     "yawRmsDegrees": 0.023823599451251894,
     "stopMeters": 0.0017456160197251325,
     "stopDegrees": 0.006962841242461446,
-    "p99Millis": 0.373666,
+    "p99Millis": 0.387334,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1686,7 +1686,7 @@
     "yawRmsDegrees": 0.018783967491744078,
     "stopMeters": 4.120963609582427E-4,
     "stopDegrees": 0.003080870874581076,
-    "p99Millis": 0.269125,
+    "p99Millis": 0.363833,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -1711,7 +1711,7 @@
     "yawRmsDegrees": 0.025284343456902822,
     "stopMeters": 0.001985502219145595,
     "stopDegrees": 0.02827581271297626,
-    "p99Millis": 0.32725,
+    "p99Millis": 0.288084,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -1736,8 +1736,8 @@
     "yawRmsDegrees": 0.02433650829227246,
     "stopMeters": 0.0018496440529286254,
     "stopDegrees": 0.015944172553003764,
-    "p99Millis": 0.339875,
-    "overruns": 1,
+    "p99Millis": 0.258042,
+    "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
       "Accepted": 363,
@@ -1761,7 +1761,7 @@
     "yawRmsDegrees": 0.026659907863136326,
     "stopMeters": 1.6516698425773934E-4,
     "stopDegrees": 2.693740843364154E-5,
-    "p99Millis": 0.340709,
+    "p99Millis": 0.275709,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1786,7 +1786,7 @@
     "yawRmsDegrees": 0.022604675494958225,
     "stopMeters": 0.0030714003113140776,
     "stopDegrees": 0.005043407849065401,
-    "p99Millis": 0.372459,
+    "p99Millis": 0.299458,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -1811,7 +1811,7 @@
     "yawRmsDegrees": 0.02134053442132596,
     "stopMeters": 0.0013213852481508367,
     "stopDegrees": 0.0013767036745321619,
-    "p99Millis": 0.371958,
+    "p99Millis": 0.381167,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1836,7 +1836,7 @@
     "yawRmsDegrees": 0.019335099540176086,
     "stopMeters": 3.14715419818547E-4,
     "stopDegrees": 0.00378007393326039,
-    "p99Millis": 0.256792,
+    "p99Millis": 0.277459,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -1861,7 +1861,7 @@
     "yawRmsDegrees": 0.020797774785261156,
     "stopMeters": 0.0012761670889970596,
     "stopDegrees": 0.07873863285713653,
-    "p99Millis": 0.348792,
+    "p99Millis": 0.325375,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -1886,7 +1886,7 @@
     "yawRmsDegrees": 0.02389098196509079,
     "stopMeters": 2.4535013275537085E-4,
     "stopDegrees": 0.0017357255572361203,
-    "p99Millis": 0.239042,
+    "p99Millis": 0.252625,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -1911,7 +1911,7 @@
     "yawRmsDegrees": 0.023668119688991414,
     "stopMeters": 2.906183872985333E-4,
     "stopDegrees": 0.002067358587514649,
-    "p99Millis": 0.254833,
+    "p99Millis": 0.295667,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1936,7 +1936,7 @@
     "yawRmsDegrees": 0.025404007743711245,
     "stopMeters": 0.0028978703913163997,
     "stopDegrees": 0.003965925891310275,
-    "p99Millis": 0.287292,
+    "p99Millis": 0.319375,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -1961,7 +1961,7 @@
     "yawRmsDegrees": 0.024024420342581173,
     "stopMeters": 0.0015267675817115123,
     "stopDegrees": 0.004878569978640876,
-    "p99Millis": 0.36625,
+    "p99Millis": 0.294584,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -1986,7 +1986,7 @@
     "yawRmsDegrees": 0.020053769757741147,
     "stopMeters": 6.48061690113137E-4,
     "stopDegrees": 0.004473590135711869,
-    "p99Millis": 0.247541,
+    "p99Millis": 0.302792,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -2011,7 +2011,7 @@
     "yawRmsDegrees": 0.022564764860581933,
     "stopMeters": 0.0014171538995690928,
     "stopDegrees": 0.13547939199045683,
-    "p99Millis": 0.251125,
+    "p99Millis": 0.391792,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -2036,7 +2036,7 @@
     "yawRmsDegrees": 0.02495192112198003,
     "stopMeters": 1.7317942482904993E-4,
     "stopDegrees": 0.007224124129576834,
-    "p99Millis": 0.241,
+    "p99Millis": 0.280375,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -2061,7 +2061,7 @@
     "yawRmsDegrees": 0.02556696292805023,
     "stopMeters": 9.255562776200423E-4,
     "stopDegrees": 0.007567844631230605,
-    "p99Millis": 0.251709,
+    "p99Millis": 0.280375,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2086,7 +2086,7 @@
     "yawRmsDegrees": 0.021303865553924838,
     "stopMeters": 9.848617796070116E-4,
     "stopDegrees": 0.009382602759202725,
-    "p99Millis": 0.255166,
+    "p99Millis": 0.338875,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -2111,7 +2111,7 @@
     "yawRmsDegrees": 0.02099332921632168,
     "stopMeters": 9.517600335785956E-4,
     "stopDegrees": 0.0020369619402217827,
-    "p99Millis": 0.244708,
+    "p99Millis": 0.267792,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2136,7 +2136,7 @@
     "yawRmsDegrees": 0.01936402240808671,
     "stopMeters": 4.329078795568903E-4,
     "stopDegrees": 0.009210447017369556,
-    "p99Millis": 0.246084,
+    "p99Millis": 0.283792,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -2161,7 +2161,7 @@
     "yawRmsDegrees": 0.0228820509659869,
     "stopMeters": 0.0016274487837707084,
     "stopDegrees": 0.06454616128648609,
-    "p99Millis": 0.395042,
+    "p99Millis": 0.302125,
     "overruns": 0,
     "acceptedVision": 286,
     "decisions": {
@@ -2186,7 +2186,7 @@
     "yawRmsDegrees": 0.028893246245374208,
     "stopMeters": 5.212807903745771E-4,
     "stopDegrees": 0.008260434996601255,
-    "p99Millis": 0.227625,
+    "p99Millis": 0.296791,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -2211,7 +2211,7 @@
     "yawRmsDegrees": 0.021850067511535728,
     "stopMeters": 0.0025697279982168,
     "stopDegrees": 5.772515637581042E-4,
-    "p99Millis": 0.256625,
+    "p99Millis": 0.296667,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2236,7 +2236,7 @@
     "yawRmsDegrees": 0.02247740535952038,
     "stopMeters": 6.417925144793557E-4,
     "stopDegrees": 0.008421938614340324,
-    "p99Millis": 0.255792,
+    "p99Millis": 0.288709,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -2261,7 +2261,7 @@
     "yawRmsDegrees": 0.022971112887852054,
     "stopMeters": 0.0018907575799741072,
     "stopDegrees": 0.0032244062362862314,
-    "p99Millis": 0.247542,
+    "p99Millis": 0.277708,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2286,7 +2286,7 @@
     "yawRmsDegrees": 0.01933139719056688,
     "stopMeters": 1.4245835097682674E-4,
     "stopDegrees": 0.002424451388221138,
-    "p99Millis": 0.246209,
+    "p99Millis": 0.27925,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -2311,7 +2311,7 @@
     "yawRmsDegrees": 0.02534911217508178,
     "stopMeters": 7.917049437763379E-4,
     "stopDegrees": 0.0428433248702799,
-    "p99Millis": 0.299375,
+    "p99Millis": 0.26,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -2336,7 +2336,7 @@
     "yawRmsDegrees": 0.02515279442361904,
     "stopMeters": 2.078302897497584E-4,
     "stopDegrees": 0.0060001052518851,
-    "p99Millis": 0.234958,
+    "p99Millis": 0.382417,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -2361,7 +2361,7 @@
     "yawRmsDegrees": 0.02562900297884406,
     "stopMeters": 0.00323029148574038,
     "stopDegrees": 0.007086772684781679,
-    "p99Millis": 0.247875,
+    "p99Millis": 0.334625,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2386,7 +2386,7 @@
     "yawRmsDegrees": 0.023462122802878568,
     "stopMeters": 0.002418675919761627,
     "stopDegrees": 0.007344943306443941,
-    "p99Millis": 0.319042,
+    "p99Millis": 0.328333,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -2411,7 +2411,7 @@
     "yawRmsDegrees": 0.022323944378904694,
     "stopMeters": 0.0011241742350449682,
     "stopDegrees": 0.007655926161029696,
-    "p99Millis": 0.243583,
+    "p99Millis": 0.337166,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2436,7 +2436,7 @@
     "yawRmsDegrees": 0.019317609987397715,
     "stopMeters": 0.0010079576645907154,
     "stopDegrees": 0.008661582477991413,
-    "p99Millis": 0.243708,
+    "p99Millis": 0.29375,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -2461,7 +2461,7 @@
     "yawRmsDegrees": 0.025536874876252523,
     "stopMeters": 0.0021260235902773217,
     "stopDegrees": 0.1602110345054971,
-    "p99Millis": 0.268542,
+    "p99Millis": 0.314375,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -2486,7 +2486,7 @@
     "yawRmsDegrees": 0.02821147147022496,
     "stopMeters": 1.5335151431161454E-4,
     "stopDegrees": 0.0028535609058670357,
-    "p99Millis": 0.22975,
+    "p99Millis": 0.275333,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -2511,7 +2511,7 @@
     "yawRmsDegrees": 0.02488678143293022,
     "stopMeters": 0.001942255647105396,
     "stopDegrees": 0.01334439911702451,
-    "p99Millis": 0.246208,
+    "p99Millis": 0.266625,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2536,7 +2536,7 @@
     "yawRmsDegrees": 0.024228335650562743,
     "stopMeters": 0.0013199303514647553,
     "stopDegrees": 0.0074492505038999375,
-    "p99Millis": 0.27275,
+    "p99Millis": 0.27875,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -2561,7 +2561,7 @@
     "yawRmsDegrees": 0.024930304203118564,
     "stopMeters": 3.278903497959699E-4,
     "stopDegrees": 0.003849794201788141,
-    "p99Millis": 0.239709,
+    "p99Millis": 0.2985,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2586,7 +2586,7 @@
     "yawRmsDegrees": 0.019674290946453774,
     "stopMeters": 2.8407136834979646E-4,
     "stopDegrees": 0.0021492994509995393,
-    "p99Millis": 0.246041,
+    "p99Millis": 0.271709,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -2611,7 +2611,7 @@
     "yawRmsDegrees": 0.027052501030686238,
     "stopMeters": 0.002609192631257776,
     "stopDegrees": 0.07081717062563696,
-    "p99Millis": 0.250417,
+    "p99Millis": 0.31325,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -2636,7 +2636,7 @@
     "yawRmsDegrees": 0.025920878002791945,
     "stopMeters": 7.346133388623783E-4,
     "stopDegrees": 0.004957049511647352,
-    "p99Millis": 0.235917,
+    "p99Millis": 0.278875,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -2661,7 +2661,7 @@
     "yawRmsDegrees": 0.0304924678242058,
     "stopMeters": 0.0033489319502703016,
     "stopDegrees": 0.011112382277780962,
-    "p99Millis": 0.255917,
+    "p99Millis": 0.30925,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2686,7 +2686,7 @@
     "yawRmsDegrees": 0.02023949049209262,
     "stopMeters": 0.0021602650575274747,
     "stopDegrees": 3.5354670279021366E-4,
-    "p99Millis": 0.255708,
+    "p99Millis": 0.336792,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -2711,7 +2711,7 @@
     "yawRmsDegrees": 0.022191949432699774,
     "stopMeters": 0.001790324900282771,
     "stopDegrees": 0.010793824332288345,
-    "p99Millis": 0.253042,
+    "p99Millis": 0.3155,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2736,7 +2736,7 @@
     "yawRmsDegrees": 0.020733137109334197,
     "stopMeters": 8.574388589153459E-4,
     "stopDegrees": 6.855168088626971E-4,
-    "p99Millis": 0.240292,
+    "p99Millis": 0.312625,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -2761,7 +2761,7 @@
     "yawRmsDegrees": 0.024663713376643366,
     "stopMeters": 0.0010653260213845917,
     "stopDegrees": 0.14150835454885982,
-    "p99Millis": 0.2745,
+    "p99Millis": 0.290583,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -2786,7 +2786,7 @@
     "yawRmsDegrees": 0.024168672642574572,
     "stopMeters": 2.919120206283706E-4,
     "stopDegrees": 0.00250396396228044,
-    "p99Millis": 0.298958,
+    "p99Millis": 0.281541,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -2811,7 +2811,7 @@
     "yawRmsDegrees": 0.02344803031371641,
     "stopMeters": 0.0014620458226342818,
     "stopDegrees": 0.005949605427945549,
-    "p99Millis": 0.319958,
+    "p99Millis": 0.267208,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -2836,7 +2836,7 @@
     "yawRmsDegrees": 0.021786661887923747,
     "stopMeters": 0.0016329336229491385,
     "stopDegrees": 0.012982691644789065,
-    "p99Millis": 0.281916,
+    "p99Millis": 0.286417,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -2861,7 +2861,7 @@
     "yawRmsDegrees": 0.02507674330654797,
     "stopMeters": 0.0020095341077211635,
     "stopDegrees": 0.002186795121323471,
-    "p99Millis": 0.217542,
+    "p99Millis": 0.211958,
     "overruns": 0,
     "acceptedVision": 97,
     "decisions": {
@@ -2887,7 +2887,7 @@
     "yawRmsDegrees": 0.023166087013414906,
     "stopMeters": 9.345599279420719E-4,
     "stopDegrees": 0.0014420505013113597,
-    "p99Millis": 0.3045,
+    "p99Millis": 0.282583,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -2912,7 +2912,7 @@
     "yawRmsDegrees": 0.0,
     "stopMeters": 3.0,
     "stopDegrees": 0.0,
-    "p99Millis": 0.098875,
+    "p99Millis": 0.088625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -2934,7 +2934,7 @@
     "yawRmsDegrees": 0.0,
     "stopMeters": 3.0,
     "stopDegrees": 0.0,
-    "p99Millis": 0.08125,
+    "p99Millis": 0.078875,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -2956,7 +2956,7 @@
     "yawRmsDegrees": 0.021875517708596828,
     "stopMeters": 9.310161675022506E-4,
     "stopDegrees": 0.01476257156452371,
-    "p99Millis": 0.255541,
+    "p99Millis": 0.291,
     "overruns": 0,
     "acceptedVision": 381,
     "decisions": {
@@ -2981,7 +2981,7 @@
     "yawRmsDegrees": 0.029481192514366743,
     "stopMeters": 5.831774060957996E-4,
     "stopDegrees": 0.0022101215057535603,
-    "p99Millis": 0.407583,
+    "p99Millis": 0.328042,
     "overruns": 0,
     "acceptedVision": 154,
     "decisions": {
@@ -3006,7 +3006,7 @@
     "yawRmsDegrees": 0.024090575977756306,
     "stopMeters": 6.205355206605843E-4,
     "stopDegrees": 0.0028440052878875785,
-    "p99Millis": 0.316875,
+    "p99Millis": 0.339875,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -3031,7 +3031,7 @@
     "yawRmsDegrees": 0.01847400086910939,
     "stopMeters": 3.275614180745919E-4,
     "stopDegrees": 0.0013084664899213915,
-    "p99Millis": 0.267084,
+    "p99Millis": 0.350125,
     "overruns": 0,
     "acceptedVision": 484,
     "decisions": {
@@ -3056,7 +3056,7 @@
     "yawRmsDegrees": 0.029912361474852735,
     "stopMeters": 0.0018483757229916828,
     "stopDegrees": 0.01773883536877112,
-    "p99Millis": 0.410792,
+    "p99Millis": 0.366542,
     "overruns": 0,
     "acceptedVision": 289,
     "decisions": {
@@ -3081,7 +3081,7 @@
     "yawRmsDegrees": 0.023890299378456097,
     "stopMeters": 0.0017709547659013058,
     "stopDegrees": 0.009284459019141147,
-    "p99Millis": 0.360334,
+    "p99Millis": 0.340125,
     "overruns": 0,
     "acceptedVision": 364,
     "decisions": {
@@ -3106,7 +3106,7 @@
     "yawRmsDegrees": 0.025738651375028267,
     "stopMeters": 0.0029969792780160367,
     "stopDegrees": 0.0032918403176480657,
-    "p99Millis": 0.333958,
+    "p99Millis": 0.269584,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -3131,7 +3131,7 @@
     "yawRmsDegrees": 0.026963394975206976,
     "stopMeters": 5.610670890664329E-4,
     "stopDegrees": 0.0046668588672248695,
-    "p99Millis": 0.34325,
+    "p99Millis": 1.056125,
     "overruns": 0,
     "acceptedVision": 154,
     "decisions": {
@@ -3156,7 +3156,7 @@
     "yawRmsDegrees": 0.02382339005105486,
     "stopMeters": 0.00132664400879875,
     "stopDegrees": 3.938646996662246E-4,
-    "p99Millis": 0.307583,
+    "p99Millis": 0.810959,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -3181,7 +3181,7 @@
     "yawRmsDegrees": 0.019018582219343497,
     "stopMeters": 4.097749221227524E-4,
     "stopDegrees": 9.479351582490873E-4,
-    "p99Millis": 0.330416,
+    "p99Millis": 0.43375,
     "overruns": 0,
     "acceptedVision": 484,
     "decisions": {
@@ -3206,7 +3206,7 @@
     "yawRmsDegrees": 0.03167525730459495,
     "stopMeters": 0.001863140067250131,
     "stopDegrees": 0.025852856539169963,
-    "p99Millis": 0.399209,
+    "p99Millis": 0.535167,
     "overruns": 0,
     "acceptedVision": 289,
     "decisions": {
@@ -3231,7 +3231,7 @@
     "yawRmsDegrees": 0.02425321009229179,
     "stopMeters": 9.960348318604425E-4,
     "stopDegrees": 0.002096785728854656,
-    "p99Millis": 0.380417,
+    "p99Millis": 0.388084,
     "overruns": 0,
     "acceptedVision": 364,
     "decisions": {
@@ -3256,7 +3256,7 @@
     "yawRmsDegrees": 0.024333237569749047,
     "stopMeters": 0.002983575655936241,
     "stopDegrees": 0.0030544299888983,
-    "p99Millis": 0.533709,
+    "p99Millis": 0.42425,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -3281,7 +3281,7 @@
     "yawRmsDegrees": 0.02933346944315357,
     "stopMeters": 4.309526971646137E-4,
     "stopDegrees": 0.006043399858017381,
-    "p99Millis": 0.243708,
+    "p99Millis": 0.31775,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -3306,7 +3306,7 @@
     "yawRmsDegrees": 0.024652981498481868,
     "stopMeters": 5.480258424082923E-4,
     "stopDegrees": 0.0025555205750218348,
-    "p99Millis": 0.302,
+    "p99Millis": 0.315166,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -3331,7 +3331,7 @@
     "yawRmsDegrees": 0.01874290590680641,
     "stopMeters": 2.9013966503212195E-4,
     "stopDegrees": 0.00615897910169225,
-    "p99Millis": 0.2515,
+    "p99Millis": 0.3225,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -3356,7 +3356,7 @@
     "yawRmsDegrees": 0.029468123713501486,
     "stopMeters": 0.0028921784561369325,
     "stopDegrees": 0.13958863902069799,
-    "p99Millis": 0.313625,
+    "p99Millis": 0.385,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -3381,7 +3381,7 @@
     "yawRmsDegrees": 0.024653787978532023,
     "stopMeters": 0.0017029025130588335,
     "stopDegrees": 0.002703071323722724,
-    "p99Millis": 0.249583,
+    "p99Millis": 0.280208,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -3406,7 +3406,7 @@
     "yawRmsDegrees": 0.025469823610759213,
     "stopMeters": 0.003034173689302559,
     "stopDegrees": 0.0060253926145598605,
-    "p99Millis": 0.35275,
+    "p99Millis": 0.289875,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -3431,7 +3431,7 @@
     "yawRmsDegrees": 0.027950516257154515,
     "stopMeters": 4.063142654616462E-4,
     "stopDegrees": 0.011524740126723656,
-    "p99Millis": 0.276375,
+    "p99Millis": 0.28375,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -3456,7 +3456,7 @@
     "yawRmsDegrees": 0.022989186709205224,
     "stopMeters": 5.697785989600836E-4,
     "stopDegrees": 0.0031445114719619435,
-    "p99Millis": 0.25925,
+    "p99Millis": 0.312666,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -3481,7 +3481,7 @@
     "yawRmsDegrees": 0.01917743548080403,
     "stopMeters": 3.055725498491483E-4,
     "stopDegrees": 0.001889136715267621,
-    "p99Millis": 0.25275,
+    "p99Millis": 0.29875,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -3506,7 +3506,7 @@
     "yawRmsDegrees": 0.030500093305737882,
     "stopMeters": 0.0015402875697417236,
     "stopDegrees": 0.009248007420303885,
-    "p99Millis": 0.257458,
+    "p99Millis": 0.60225,
     "overruns": 0,
     "acceptedVision": 286,
     "decisions": {
@@ -3531,7 +3531,7 @@
     "yawRmsDegrees": 0.024491294933679113,
     "stopMeters": 0.0015759977385803427,
     "stopDegrees": 0.008183579531270961,
-    "p99Millis": 0.229209,
+    "p99Millis": 0.283125,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -3556,7 +3556,7 @@
     "yawRmsDegrees": 0.024505436561431244,
     "stopMeters": 0.0029866897223975275,
     "stopDegrees": 8.456462490066721E-4,
-    "p99Millis": 0.244709,
+    "p99Millis": 0.294583,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -3581,7 +3581,7 @@
     "yawRmsDegrees": 0.01970333180692106,
     "stopMeters": 5.80493436117281E-4,
     "stopDegrees": 0.010702790536840647,
-    "p99Millis": 0.022709,
+    "p99Millis": 0.01425,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3603,7 +3603,7 @@
     "yawRmsDegrees": 0.019566019304331807,
     "stopMeters": 0.04180875391855087,
     "stopDegrees": 0.005611757051426389,
-    "p99Millis": 0.030792,
+    "p99Millis": 0.020541,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3625,7 +3625,7 @@
     "yawRmsDegrees": 0.01998677690265511,
     "stopMeters": 0.009687481518282855,
     "stopDegrees": 0.01472113848573762,
-    "p99Millis": 0.024833,
+    "p99Millis": 0.014958,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3647,7 +3647,7 @@
     "yawRmsDegrees": 0.01987761008964981,
     "stopMeters": 0.00438765093149063,
     "stopDegrees": 0.006150571921020641,
-    "p99Millis": 0.027458,
+    "p99Millis": 0.014416,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3669,7 +3669,7 @@
     "yawRmsDegrees": 0.01954875454428488,
     "stopMeters": 0.04410702574674501,
     "stopDegrees": 0.011520203041124357,
-    "p99Millis": 0.01525,
+    "p99Millis": 0.01775,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3691,7 +3691,7 @@
     "yawRmsDegrees": 0.01955030839548589,
     "stopMeters": 5.671134021109529E-4,
     "stopDegrees": 0.004802771751818897,
-    "p99Millis": 0.017792,
+    "p99Millis": 0.0185,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3713,7 +3713,7 @@
     "yawRmsDegrees": 0.018749091333260266,
     "stopMeters": 4.6887287738542213E-4,
     "stopDegrees": 0.0061557301213238875,
-    "p99Millis": 0.016709,
+    "p99Millis": 0.021666,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3735,7 +3735,7 @@
     "yawRmsDegrees": 0.018843227544043575,
     "stopMeters": 0.04115708634706852,
     "stopDegrees": 0.012046301717580631,
-    "p99Millis": 0.015459,
+    "p99Millis": 0.025041,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3757,7 +3757,7 @@
     "yawRmsDegrees": 0.01857862668740745,
     "stopMeters": 0.009846640729030558,
     "stopDegrees": 0.009223929865193856,
-    "p99Millis": 0.01475,
+    "p99Millis": 0.016042,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3779,7 +3779,7 @@
     "yawRmsDegrees": 0.018764615845459662,
     "stopMeters": 0.005090486215335076,
     "stopDegrees": 0.009057774651235825,
-    "p99Millis": 0.01575,
+    "p99Millis": 0.023375,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3801,7 +3801,7 @@
     "yawRmsDegrees": 0.018560296805572467,
     "stopMeters": 0.04408645060303305,
     "stopDegrees": 0.007572900933581767,
-    "p99Millis": 0.016333,
+    "p99Millis": 0.014166,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3823,7 +3823,7 @@
     "yawRmsDegrees": 0.018832854103930752,
     "stopMeters": 4.55481418838019E-4,
     "stopDegrees": 0.017785625987497573,
-    "p99Millis": 0.02525,
+    "p99Millis": 0.015875,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3845,7 +3845,7 @@
     "yawRmsDegrees": 0.017868395746126094,
     "stopMeters": 2.9850913163217215E-4,
     "stopDegrees": 0.007121765305324678,
-    "p99Millis": 0.031333,
+    "p99Millis": 0.014916,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3867,7 +3867,7 @@
     "yawRmsDegrees": 0.01769611254272361,
     "stopMeters": 0.04161470981873038,
     "stopDegrees": 0.004495692783510852,
-    "p99Millis": 0.058375,
+    "p99Millis": 0.013583,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3889,7 +3889,7 @@
     "yawRmsDegrees": 0.017531161025423778,
     "stopMeters": 0.009797821001305261,
     "stopDegrees": 0.010842240664339448,
-    "p99Millis": 0.053166,
+    "p99Millis": 0.016584,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3911,7 +3911,7 @@
     "yawRmsDegrees": 0.017705031377277917,
     "stopMeters": 0.004614875404902456,
     "stopDegrees": 0.004701567617255463,
-    "p99Millis": 0.015542,
+    "p99Millis": 0.017875,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3933,7 +3933,7 @@
     "yawRmsDegrees": 0.017492725850212,
     "stopMeters": 0.04409875613972329,
     "stopDegrees": 0.0014912968489593857,
-    "p99Millis": 0.017584,
+    "p99Millis": 0.015292,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3955,7 +3955,7 @@
     "yawRmsDegrees": 0.017681863307816976,
     "stopMeters": 2.918717637021261E-4,
     "stopDegrees": 5.772852433626641E-4,
-    "p99Millis": 0.0165,
+    "p99Millis": 0.014291,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3977,7 +3977,7 @@
     "yawRmsDegrees": 0.018454026367104547,
     "stopMeters": 3.9092772558854954E-4,
     "stopDegrees": 0.0021056435235202063,
-    "p99Millis": 0.021291,
+    "p99Millis": 0.015334,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -3999,7 +3999,7 @@
     "yawRmsDegrees": 0.01859972292056487,
     "stopMeters": 0.04116252653785817,
     "stopDegrees": 9.160171525850122E-4,
-    "p99Millis": 0.01275,
+    "p99Millis": 0.016416,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4021,7 +4021,7 @@
     "yawRmsDegrees": 0.018337390833422645,
     "stopMeters": 0.009801688647186895,
     "stopDegrees": 0.0020229834103635443,
-    "p99Millis": 0.020375,
+    "p99Millis": 0.016916,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4043,7 +4043,7 @@
     "yawRmsDegrees": 0.018621280478718267,
     "stopMeters": 0.005011357627376233,
     "stopDegrees": 0.011828924055159912,
-    "p99Millis": 0.023208,
+    "p99Millis": 0.017542,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4065,7 +4065,7 @@
     "yawRmsDegrees": 0.018416314248148758,
     "stopMeters": 0.04410811708562271,
     "stopDegrees": 0.003016227837280009,
-    "p99Millis": 0.018875,
+    "p99Millis": 0.017625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4087,7 +4087,7 @@
     "yawRmsDegrees": 0.018584849920386656,
     "stopMeters": 4.339470575374934E-4,
     "stopDegrees": 7.268072812499576E-4,
-    "p99Millis": 0.021625,
+    "p99Millis": 0.017625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4109,7 +4109,7 @@
     "yawRmsDegrees": 0.018210561794071226,
     "stopMeters": 4.2483949881493574E-4,
     "stopDegrees": 0.013892841662572514,
-    "p99Millis": 0.014833,
+    "p99Millis": 0.016666,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4131,7 +4131,7 @@
     "yawRmsDegrees": 0.018437503317303316,
     "stopMeters": 0.041762705893492826,
     "stopDegrees": 0.010607058761300588,
-    "p99Millis": 0.017791,
+    "p99Millis": 0.017042,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4153,7 +4153,7 @@
     "yawRmsDegrees": 0.018373104660976823,
     "stopMeters": 0.009678489195073197,
     "stopDegrees": 0.004058700424276427,
-    "p99Millis": 0.016666,
+    "p99Millis": 0.017542,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4175,7 +4175,7 @@
     "yawRmsDegrees": 0.01825961179999692,
     "stopMeters": 0.0045159129221642004,
     "stopDegrees": 0.00812713594661452,
-    "p99Millis": 0.015541,
+    "p99Millis": 0.017,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4197,7 +4197,7 @@
     "yawRmsDegrees": 0.018308573229293044,
     "stopMeters": 0.044093138729210266,
     "stopDegrees": 0.009375020718310997,
-    "p99Millis": 0.014625,
+    "p99Millis": 0.016042,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4219,7 +4219,7 @@
     "yawRmsDegrees": 0.01842606259212127,
     "stopMeters": 3.9742489210590755E-4,
     "stopDegrees": 0.01394844220209474,
-    "p99Millis": 0.019041,
+    "p99Millis": 0.017791,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4241,7 +4241,7 @@
     "yawRmsDegrees": 0.02047728461666065,
     "stopMeters": 5.542434088654169E-4,
     "stopDegrees": 0.014168366175527101,
-    "p99Millis": 0.015083,
+    "p99Millis": 0.012834,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4263,7 +4263,7 @@
     "yawRmsDegrees": 0.020316617182172137,
     "stopMeters": 0.0410608071165456,
     "stopDegrees": 0.006257129232107091,
-    "p99Millis": 0.015125,
+    "p99Millis": 0.014209,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4285,7 +4285,7 @@
     "yawRmsDegrees": 0.019908189662234108,
     "stopMeters": 0.009760358962638018,
     "stopDegrees": 0.010582316129865578,
-    "p99Millis": 0.017459,
+    "p99Millis": 0.016209,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4307,7 +4307,7 @@
     "yawRmsDegrees": 0.020120191108756375,
     "stopMeters": 0.0051273225893766735,
     "stopDegrees": 0.01310718056374471,
-    "p99Millis": 0.017708,
+    "p99Millis": 0.031041,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4329,7 +4329,7 @@
     "yawRmsDegrees": 0.019889081677631835,
     "stopMeters": 0.04408661865833042,
     "stopDegrees": 0.01055802838405865,
-    "p99Millis": 0.01625,
+    "p99Millis": 0.01725,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4351,7 +4351,7 @@
     "yawRmsDegrees": 0.020309552355461093,
     "stopMeters": 5.487952772197446E-4,
     "stopDegrees": 0.005214073874205646,
-    "p99Millis": 0.015334,
+    "p99Millis": 0.016792,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4373,7 +4373,7 @@
     "yawRmsDegrees": 0.022456040753812707,
     "stopMeters": 8.114145750920342E-4,
     "stopDegrees": 0.019885148331758792,
-    "p99Millis": 0.016625,
+    "p99Millis": 0.043542,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4395,7 +4395,7 @@
     "yawRmsDegrees": 0.022260236350545394,
     "stopMeters": 0.04086956018026205,
     "stopDegrees": 0.011464289765099507,
-    "p99Millis": 0.014875,
+    "p99Millis": 0.015125,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4417,7 +4417,7 @@
     "yawRmsDegrees": 0.022254834372693075,
     "stopMeters": 0.009762241136195,
     "stopDegrees": 0.014597727862834496,
-    "p99Millis": 0.01525,
+    "p99Millis": 0.0145,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4439,7 +4439,7 @@
     "yawRmsDegrees": 0.022344225306661834,
     "stopMeters": 0.005334608756782995,
     "stopDegrees": 0.017952752982994032,
-    "p99Millis": 0.017834,
+    "p99Millis": 0.015583,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4461,7 +4461,7 @@
     "yawRmsDegrees": 0.0224053681341702,
     "stopMeters": 0.04417199923825079,
     "stopDegrees": 0.016431800399679366,
-    "p99Millis": 0.015667,
+    "p99Millis": 0.01325,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4483,7 +4483,7 @@
     "yawRmsDegrees": 0.022257626913252674,
     "stopMeters": 8.078251422682746E-4,
     "stopDegrees": 0.013580626912678948,
-    "p99Millis": 0.014458,
+    "p99Millis": 0.023625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4505,7 +4505,7 @@
     "yawRmsDegrees": 0.01939067516091094,
     "stopMeters": 5.706119981389348E-4,
     "stopDegrees": 0.01601104748897867,
-    "p99Millis": 0.020542,
+    "p99Millis": 0.015792,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4527,7 +4527,7 @@
     "yawRmsDegrees": 0.01968479832865623,
     "stopMeters": 0.04101970773572592,
     "stopDegrees": 0.013348906129604135,
-    "p99Millis": 0.017625,
+    "p99Millis": 0.014666,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4549,7 +4549,7 @@
     "yawRmsDegrees": 0.020282272139816676,
     "stopMeters": 0.009841066486716366,
     "stopDegrees": 0.004465224027474134,
-    "p99Millis": 0.014875,
+    "p99Millis": 0.016625,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4571,7 +4571,7 @@
     "yawRmsDegrees": 0.01991393934604387,
     "stopMeters": 0.005143607102181755,
     "stopDegrees": 0.01773872989581868,
-    "p99Millis": 0.015792,
+    "p99Millis": 0.015583,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4593,7 +4593,7 @@
     "yawRmsDegrees": 0.020113026647423947,
     "stopMeters": 0.04419823040853364,
     "stopDegrees": 0.008271854146082093,
-    "p99Millis": 0.016333,
+    "p99Millis": 0.016209,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4615,7 +4615,7 @@
     "yawRmsDegrees": 0.01971332235366716,
     "stopMeters": 5.77556700867961E-4,
     "stopDegrees": 0.011755255769612552,
-    "p99Millis": 0.016916,
+    "p99Millis": 0.015167,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4637,7 +4637,7 @@
     "yawRmsDegrees": 0.023642828205940016,
     "stopMeters": 8.052627001212529E-4,
     "stopDegrees": 0.008726720592152628,
-    "p99Millis": 0.016959,
+    "p99Millis": 0.015041,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4659,7 +4659,7 @@
     "yawRmsDegrees": 0.024039139317851812,
     "stopMeters": 0.04085312503215339,
     "stopDegrees": 0.020543236134663138,
-    "p99Millis": 0.014375,
+    "p99Millis": 0.0165,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4681,7 +4681,7 @@
     "yawRmsDegrees": 0.023354081229131084,
     "stopMeters": 0.009771386590378248,
     "stopDegrees": 0.019165947877326145,
-    "p99Millis": 0.017084,
+    "p99Millis": 0.01425,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4703,7 +4703,7 @@
     "yawRmsDegrees": 0.023944606882780526,
     "stopMeters": 0.005296302386633576,
     "stopDegrees": 0.022662435693625745,
-    "p99Millis": 0.018584,
+    "p99Millis": 0.015292,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4725,7 +4725,7 @@
     "yawRmsDegrees": 0.023389671036164558,
     "stopMeters": 0.04416916296814429,
     "stopDegrees": 0.01079118648295594,
-    "p99Millis": 0.013958,
+    "p99Millis": 0.014584,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4747,7 +4747,7 @@
     "yawRmsDegrees": 0.024025675740488247,
     "stopMeters": 8.101355637313201E-4,
     "stopDegrees": 0.018340630022800265,
-    "p99Millis": 0.027625,
+    "p99Millis": 0.024458,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4769,7 +4769,7 @@
     "yawRmsDegrees": 0.023147524873452854,
     "stopMeters": 9.029676185946352E-4,
     "stopDegrees": 0.01901970885166995,
-    "p99Millis": 0.019833,
+    "p99Millis": 0.0155,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4791,7 +4791,7 @@
     "yawRmsDegrees": 0.02345963563035598,
     "stopMeters": 0.04204057135320536,
     "stopDegrees": 0.020729360397472297,
-    "p99Millis": 0.015458,
+    "p99Millis": 0.025666,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4813,7 +4813,7 @@
     "yawRmsDegrees": 0.023156893164472257,
     "stopMeters": 0.009749834039628346,
     "stopDegrees": 0.020153058056323572,
-    "p99Millis": 0.017084,
+    "p99Millis": 0.016333,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4835,7 +4835,7 @@
     "yawRmsDegrees": 0.023399998318357065,
     "stopMeters": 0.0041708163567517895,
     "stopDegrees": 0.011643973290182406,
-    "p99Millis": 0.01375,
+    "p99Millis": 0.017458,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4857,7 +4857,7 @@
     "yawRmsDegrees": 0.02324833880786437,
     "stopMeters": 0.044114399295349827,
     "stopDegrees": 0.018575637659081993,
-    "p99Millis": 0.016583,
+    "p99Millis": 0.014333,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4879,7 +4879,7 @@
     "yawRmsDegrees": 0.02350842148581986,
     "stopMeters": 8.906657725063955E-4,
     "stopDegrees": 0.01962360711330333,
-    "p99Millis": 0.013625,
+    "p99Millis": 0.015292,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -4901,7 +4901,7 @@
     "yawRmsDegrees": 0.028201358535250135,
     "stopMeters": 0.0016894807786442742,
     "stopDegrees": 0.009716528287267163,
-    "p99Millis": 0.253416,
+    "p99Millis": 0.345541,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -4926,7 +4926,7 @@
     "yawRmsDegrees": 0.024047293635371978,
     "stopMeters": 0.0011318746731434192,
     "stopDegrees": 0.0026975864704753168,
-    "p99Millis": 0.248084,
+    "p99Millis": 0.313584,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -4951,7 +4951,7 @@
     "yawRmsDegrees": 0.019726779909891336,
     "stopMeters": 7.184176279273048E-4,
     "stopDegrees": 0.0019378565564261276,
-    "p99Millis": 0.24475,
+    "p99Millis": 0.3685,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -4976,7 +4976,7 @@
     "yawRmsDegrees": 0.023620200344080022,
     "stopMeters": 0.0016788304773999632,
     "stopDegrees": 0.05395542952194004,
-    "p99Millis": 0.275292,
+    "p99Millis": 0.310541,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -5001,7 +5001,7 @@
     "yawRmsDegrees": 0.02431249661121523,
     "stopMeters": 0.001551214041229204,
     "stopDegrees": 8.757970855613184E-4,
-    "p99Millis": 0.236084,
+    "p99Millis": 0.294291,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -5026,7 +5026,7 @@
     "yawRmsDegrees": 0.030158911662186764,
     "stopMeters": 4.3229726604767727E-4,
     "stopDegrees": 0.003103692115750378,
-    "p99Millis": 0.247125,
+    "p99Millis": 0.286959,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5051,7 +5051,7 @@
     "yawRmsDegrees": 0.03844163679057287,
     "stopMeters": 0.002930259163286055,
     "stopDegrees": 0.005244840358181983,
-    "p99Millis": 0.255959,
+    "p99Millis": 0.302709,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -5076,7 +5076,7 @@
     "yawRmsDegrees": 0.032387623946866166,
     "stopMeters": 0.0011786879965272423,
     "stopDegrees": 0.004923596891607226,
-    "p99Millis": 0.246916,
+    "p99Millis": 0.302458,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5101,7 +5101,7 @@
     "yawRmsDegrees": 0.01943226908629573,
     "stopMeters": 7.835577378703824E-4,
     "stopDegrees": 0.0025377899890874724,
-    "p99Millis": 0.244292,
+    "p99Millis": 0.293583,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -5126,7 +5126,7 @@
     "yawRmsDegrees": 0.025105948129709985,
     "stopMeters": 0.0018609532478665444,
     "stopDegrees": 0.007235939598725274,
-    "p99Millis": 0.242208,
+    "p99Millis": 0.346334,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -5151,7 +5151,7 @@
     "yawRmsDegrees": 0.02703385517132547,
     "stopMeters": 0.0012093144740156743,
     "stopDegrees": 0.015323828897037374,
-    "p99Millis": 0.230917,
+    "p99Millis": 0.300917,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -5176,7 +5176,7 @@
     "yawRmsDegrees": 0.03343540986991103,
     "stopMeters": 9.748643035683227E-4,
     "stopDegrees": 0.001317646287794616,
-    "p99Millis": 0.257,
+    "p99Millis": 0.282291,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5201,7 +5201,7 @@
     "yawRmsDegrees": 0.024942188729363348,
     "stopMeters": 9.314733968405033E-4,
     "stopDegrees": 0.012905450855922734,
-    "p99Millis": 0.250709,
+    "p99Millis": 0.288375,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -5226,7 +5226,7 @@
     "yawRmsDegrees": 0.02382322043868585,
     "stopMeters": 0.001247905591599496,
     "stopDegrees": 0.0042686890488088,
-    "p99Millis": 0.246625,
+    "p99Millis": 0.421541,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5251,7 +5251,7 @@
     "yawRmsDegrees": 0.01878373076890373,
     "stopMeters": 4.510986371219676E-4,
     "stopDegrees": 0.002063645182438791,
-    "p99Millis": 0.251583,
+    "p99Millis": 0.300666,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -5276,7 +5276,7 @@
     "yawRmsDegrees": 0.025281738234473453,
     "stopMeters": 0.0019774548996436703,
     "stopDegrees": 0.02944967613941126,
-    "p99Millis": 0.250291,
+    "p99Millis": 0.313875,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -5301,7 +5301,7 @@
     "yawRmsDegrees": 0.024334863080534026,
     "stopMeters": 0.0018606212249168955,
     "stopDegrees": 0.015796254930253703,
-    "p99Millis": 0.238917,
+    "p99Millis": 0.28275,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -5326,7 +5326,7 @@
     "yawRmsDegrees": 0.0266615743455379,
     "stopMeters": 1.5551788605575384E-4,
     "stopDegrees": 1.472334497196313E-4,
-    "p99Millis": 0.243625,
+    "p99Millis": 0.281416,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5351,7 +5351,7 @@
     "yawRmsDegrees": 0.022604973759574994,
     "stopMeters": 0.0031320937314938224,
     "stopDegrees": 0.0049177422884564195,
-    "p99Millis": 0.251958,
+    "p99Millis": 0.293083,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -5376,7 +5376,7 @@
     "yawRmsDegrees": 0.021339865831519065,
     "stopMeters": 0.0013275617742614274,
     "stopDegrees": 0.0014972254790591067,
-    "p99Millis": 0.247834,
+    "p99Millis": 0.293459,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5401,7 +5401,7 @@
     "yawRmsDegrees": 0.019334803678620678,
     "stopMeters": 3.00478186935312E-4,
     "stopDegrees": 0.0038392268664002413,
-    "p99Millis": 0.249958,
+    "p99Millis": 0.298292,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -5426,7 +5426,7 @@
     "yawRmsDegrees": 0.02069496894541758,
     "stopMeters": 0.001296371509846366,
     "stopDegrees": 0.08001470644795,
-    "p99Millis": 0.234167,
+    "p99Millis": 0.309083,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -5451,7 +5451,7 @@
     "yawRmsDegrees": 0.023890500697982528,
     "stopMeters": 2.3881792840787323E-4,
     "stopDegrees": 0.0019927504200885787,
-    "p99Millis": 0.236667,
+    "p99Millis": 0.281667,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -5476,7 +5476,7 @@
     "yawRmsDegrees": 0.0236702526911749,
     "stopMeters": 2.7109379050276056E-4,
     "stopDegrees": 0.002155989744457003,
-    "p99Millis": 0.245625,
+    "p99Millis": 0.304417,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5501,7 +5501,7 @@
     "yawRmsDegrees": 0.02540282937614487,
     "stopMeters": 0.0029279434873527065,
     "stopDegrees": 0.00405193422114629,
-    "p99Millis": 0.249875,
+    "p99Millis": 0.327,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -5526,7 +5526,7 @@
     "yawRmsDegrees": 0.024023358429155796,
     "stopMeters": 0.0015532163559413782,
     "stopDegrees": 0.0049111023770242,
-    "p99Millis": 0.249125,
+    "p99Millis": 0.293625,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5551,7 +5551,7 @@
     "yawRmsDegrees": 0.020054051118342568,
     "stopMeters": 6.523719849262852E-4,
     "stopDegrees": 0.004463623040217148,
-    "p99Millis": 0.25475,
+    "p99Millis": 0.362416,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -5576,7 +5576,7 @@
     "yawRmsDegrees": 0.02256536998842263,
     "stopMeters": 0.001434795389672841,
     "stopDegrees": 0.13538569595913508,
-    "p99Millis": 0.24175,
+    "p99Millis": 0.303917,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -5601,7 +5601,7 @@
     "yawRmsDegrees": 0.024950734297514366,
     "stopMeters": 1.57623286846958E-4,
     "stopDegrees": 0.007713926959856922,
-    "p99Millis": 0.24725,
+    "p99Millis": 0.278708,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -5626,7 +5626,7 @@
     "yawRmsDegrees": 0.025569971905263573,
     "stopMeters": 8.664993118078823E-4,
     "stopDegrees": 0.007756301888619709,
-    "p99Millis": 0.247416,
+    "p99Millis": 0.280125,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5651,7 +5651,7 @@
     "yawRmsDegrees": 0.021305238308323787,
     "stopMeters": 0.001004475915203801,
     "stopDegrees": 0.0098090367469048,
-    "p99Millis": 0.258666,
+    "p99Millis": 0.265791,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -5676,7 +5676,7 @@
     "yawRmsDegrees": 0.020993949396930948,
     "stopMeters": 9.62860586977215E-4,
     "stopDegrees": 0.002506443211646229,
-    "p99Millis": 0.261,
+    "p99Millis": 0.287125,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5701,7 +5701,7 @@
     "yawRmsDegrees": 0.0193651250861924,
     "stopMeters": 4.423656098761151E-4,
     "stopDegrees": 0.009270716386381645,
-    "p99Millis": 0.25025,
+    "p99Millis": 0.294583,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -5726,7 +5726,7 @@
     "yawRmsDegrees": 0.02288225424430882,
     "stopMeters": 0.0016394242008662572,
     "stopDegrees": 0.06506577688523525,
-    "p99Millis": 0.242,
+    "p99Millis": 0.30975,
     "overruns": 0,
     "acceptedVision": 286,
     "decisions": {
@@ -5751,7 +5751,7 @@
     "yawRmsDegrees": 0.028895513302927993,
     "stopMeters": 6.345738111783838E-4,
     "stopDegrees": 0.0016480459974880118,
-    "p99Millis": 0.239542,
+    "p99Millis": 0.297208,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -5776,7 +5776,7 @@
     "yawRmsDegrees": 0.021849195817140135,
     "stopMeters": 0.002556464671943143,
     "stopDegrees": 6.430988056730822E-4,
-    "p99Millis": 0.248208,
+    "p99Millis": 0.316708,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5801,7 +5801,7 @@
     "yawRmsDegrees": 0.022475292978417133,
     "stopMeters": 7.433160044234989E-4,
     "stopDegrees": 0.0039100207114871844,
-    "p99Millis": 0.252333,
+    "p99Millis": 0.2815,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -5826,7 +5826,7 @@
     "yawRmsDegrees": 0.022970170623170534,
     "stopMeters": 0.001920446594031453,
     "stopDegrees": 0.0032452043553186007,
-    "p99Millis": 0.254792,
+    "p99Millis": 0.28025,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5851,7 +5851,7 @@
     "yawRmsDegrees": 0.019332368424121633,
     "stopMeters": 1.4561551350430712E-4,
     "stopDegrees": 0.0023291083784021433,
-    "p99Millis": 0.244417,
+    "p99Millis": 0.307708,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -5876,7 +5876,7 @@
     "yawRmsDegrees": 0.025347209797076907,
     "stopMeters": 8.155561783731161E-4,
     "stopDegrees": 0.04092709193246783,
-    "p99Millis": 0.243333,
+    "p99Millis": 0.331417,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -5901,7 +5901,7 @@
     "yawRmsDegrees": 0.025151533846727785,
     "stopMeters": 6.952152868039972E-4,
     "stopDegrees": 0.008956221367095821,
-    "p99Millis": 0.235167,
+    "p99Millis": 0.277083,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -5926,7 +5926,7 @@
     "yawRmsDegrees": 0.025628170204244596,
     "stopMeters": 0.0032429925141317134,
     "stopDegrees": 0.008586937914000147,
-    "p99Millis": 0.250792,
+    "p99Millis": 0.291958,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -5951,7 +5951,7 @@
     "yawRmsDegrees": 0.023460524350914044,
     "stopMeters": 0.002429332123322006,
     "stopDegrees": 0.007226968779079737,
-    "p99Millis": 0.251166,
+    "p99Millis": 0.303333,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -5976,7 +5976,7 @@
     "yawRmsDegrees": 0.022320718322360773,
     "stopMeters": 0.0011299387826099853,
     "stopDegrees": 0.00783184899278535,
-    "p99Millis": 0.244375,
+    "p99Millis": 0.286875,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6001,7 +6001,7 @@
     "yawRmsDegrees": 0.019315555656311937,
     "stopMeters": 0.0010165384672544315,
     "stopDegrees": 0.00865522371462899,
-    "p99Millis": 0.242333,
+    "p99Millis": 0.27,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -6026,7 +6026,7 @@
     "yawRmsDegrees": 0.02553694808553758,
     "stopMeters": 0.0021352123262271703,
     "stopDegrees": 0.16024959494714577,
-    "p99Millis": 0.254917,
+    "p99Millis": 0.323625,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -6051,7 +6051,7 @@
     "yawRmsDegrees": 0.02821143048281739,
     "stopMeters": 1.6706679001367435E-4,
     "stopDegrees": 0.0016112443420353967,
-    "p99Millis": 0.228375,
+    "p99Millis": 0.285458,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -6076,7 +6076,7 @@
     "yawRmsDegrees": 0.02488624346766625,
     "stopMeters": 0.0019586805263952416,
     "stopDegrees": 0.013334569842420207,
-    "p99Millis": 0.24775,
+    "p99Millis": 0.283083,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6101,7 +6101,7 @@
     "yawRmsDegrees": 0.024228433804335064,
     "stopMeters": 0.0013053664945083827,
     "stopDegrees": 0.007551097622418511,
-    "p99Millis": 0.25875,
+    "p99Millis": 0.292625,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -6126,7 +6126,7 @@
     "yawRmsDegrees": 0.024926529029572434,
     "stopMeters": 3.2486381355675945E-4,
     "stopDegrees": 0.00411741807495917,
-    "p99Millis": 0.249709,
+    "p99Millis": 0.275125,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6151,7 +6151,7 @@
     "yawRmsDegrees": 0.01967473429251809,
     "stopMeters": 2.8226972014478563E-4,
     "stopDegrees": 0.0020494934094749417,
-    "p99Millis": 0.248709,
+    "p99Millis": 0.281292,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -6176,7 +6176,7 @@
     "yawRmsDegrees": 0.027050265124519964,
     "stopMeters": 0.0026554460059217927,
     "stopDegrees": 0.07274780585213855,
-    "p99Millis": 0.301708,
+    "p99Millis": 0.389375,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -6201,7 +6201,7 @@
     "yawRmsDegrees": 0.025920158042088994,
     "stopMeters": 7.416995012350315E-4,
     "stopDegrees": 0.005026725123859467,
-    "p99Millis": 0.248125,
+    "p99Millis": 0.262708,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -6226,7 +6226,7 @@
     "yawRmsDegrees": 0.03049073594515241,
     "stopMeters": 0.0033778970694014923,
     "stopDegrees": 0.011224604556658887,
-    "p99Millis": 0.247792,
+    "p99Millis": 0.288708,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6251,7 +6251,7 @@
     "yawRmsDegrees": 0.02024066554230053,
     "stopMeters": 0.0021935790630264107,
     "stopDegrees": 4.3041123762542434E-4,
-    "p99Millis": 0.246958,
+    "p99Millis": 0.269708,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -6276,7 +6276,7 @@
     "yawRmsDegrees": 0.02219078705828396,
     "stopMeters": 0.001848911185394062,
     "stopDegrees": 0.010510756196273527,
-    "p99Millis": 0.247541,
+    "p99Millis": 0.292834,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6301,7 +6301,7 @@
     "yawRmsDegrees": 0.02073366844587064,
     "stopMeters": 8.642089287528662E-4,
     "stopDegrees": 7.654368007462453E-4,
-    "p99Millis": 0.251625,
+    "p99Millis": 0.307875,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -6326,7 +6326,7 @@
     "yawRmsDegrees": 0.024662861232149873,
     "stopMeters": 0.0010614829296132354,
     "stopDegrees": 0.14085865146806809,
-    "p99Millis": 0.238375,
+    "p99Millis": 0.326083,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -6351,7 +6351,7 @@
     "yawRmsDegrees": 0.024168118229378074,
     "stopMeters": 6.409233164793135E-4,
     "stopDegrees": 0.0014130540360954463,
-    "p99Millis": 0.235666,
+    "p99Millis": 0.288292,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -6376,7 +6376,7 @@
     "yawRmsDegrees": 0.023446365349494326,
     "stopMeters": 0.0014481237973720576,
     "stopDegrees": 0.005963968402772907,
-    "p99Millis": 0.25525,
+    "p99Millis": 0.2915,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6401,7 +6401,7 @@
     "yawRmsDegrees": 0.02178582783770025,
     "stopMeters": 0.0016055176271490485,
     "stopDegrees": 0.012850128816418562,
-    "p99Millis": 0.247125,
+    "p99Millis": 0.270834,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -6426,7 +6426,7 @@
     "yawRmsDegrees": 0.02507358635777837,
     "stopMeters": 0.0020478601139862114,
     "stopDegrees": 0.002246394242353273,
-    "p99Millis": 0.170334,
+    "p99Millis": 0.308291,
     "overruns": 0,
     "acceptedVision": 97,
     "decisions": {
@@ -6452,7 +6452,7 @@
     "yawRmsDegrees": 0.023165679324685443,
     "stopMeters": 8.977113187491798E-4,
     "stopDegrees": 0.0015565997402029036,
-    "p99Millis": 0.254375,
+    "p99Millis": 0.289167,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -6477,7 +6477,7 @@
     "yawRmsDegrees": 0.0,
     "stopMeters": 3.0,
     "stopDegrees": 0.0,
-    "p99Millis": 0.028958,
+    "p99Millis": 0.037084,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -6499,7 +6499,7 @@
     "yawRmsDegrees": 0.0,
     "stopMeters": 3.0,
     "stopDegrees": 0.0,
-    "p99Millis": 0.03275,
+    "p99Millis": 0.04325,
     "overruns": 0,
     "acceptedVision": 0,
     "decisions": {}
@@ -6521,7 +6521,7 @@
     "yawRmsDegrees": 0.02187649245697891,
     "stopMeters": 9.410916634924253E-4,
     "stopDegrees": 0.014531139659984713,
-    "p99Millis": 0.237958,
+    "p99Millis": 0.256833,
     "overruns": 0,
     "acceptedVision": 381,
     "decisions": {
@@ -6546,7 +6546,7 @@
     "yawRmsDegrees": 0.029481967359875762,
     "stopMeters": 5.943533024795015E-4,
     "stopDegrees": 0.002266297857894729,
-    "p99Millis": 0.234375,
+    "p99Millis": 0.349375,
     "overruns": 0,
     "acceptedVision": 154,
     "decisions": {
@@ -6571,7 +6571,7 @@
     "yawRmsDegrees": 0.02409301508759204,
     "stopMeters": 6.457024641624792E-4,
     "stopDegrees": 0.0029476656406734066,
-    "p99Millis": 0.238042,
+    "p99Millis": 0.680125,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -6596,7 +6596,7 @@
     "yawRmsDegrees": 0.018474173766209155,
     "stopMeters": 3.275986618253095E-4,
     "stopDegrees": 0.0013694417189870135,
-    "p99Millis": 0.240042,
+    "p99Millis": 0.339375,
     "overruns": 0,
     "acceptedVision": 484,
     "decisions": {
@@ -6621,7 +6621,7 @@
     "yawRmsDegrees": 0.02991327006425456,
     "stopMeters": 0.0018603500567221896,
     "stopDegrees": 0.017679178561335416,
-    "p99Millis": 0.324833,
+    "p99Millis": 0.36975,
     "overruns": 0,
     "acceptedVision": 289,
     "decisions": {
@@ -6646,7 +6646,7 @@
     "yawRmsDegrees": 0.02389007018901652,
     "stopMeters": 0.0017819184509713839,
     "stopDegrees": 0.009308408057496595,
-    "p99Millis": 0.757959,
+    "p99Millis": 0.33225,
     "overruns": 0,
     "acceptedVision": 364,
     "decisions": {
@@ -6671,7 +6671,7 @@
     "yawRmsDegrees": 0.025738082493990497,
     "stopMeters": 0.003015507188966148,
     "stopDegrees": 0.003288489869163493,
-    "p99Millis": 0.320959,
+    "p99Millis": 0.350709,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -6696,7 +6696,7 @@
     "yawRmsDegrees": 0.02695992997743811,
     "stopMeters": 5.725191950860603E-4,
     "stopDegrees": 0.004921015001313711,
-    "p99Millis": 0.267916,
+    "p99Millis": 0.297375,
     "overruns": 0,
     "acceptedVision": 154,
     "decisions": {
@@ -6721,7 +6721,7 @@
     "yawRmsDegrees": 0.023821010230213678,
     "stopMeters": 0.001327839431657296,
     "stopDegrees": 3.2263308079596883E-4,
-    "p99Millis": 0.365459,
+    "p99Millis": 0.294666,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -6746,7 +6746,7 @@
     "yawRmsDegrees": 0.019018628619603583,
     "stopMeters": 4.0593856292956614E-4,
     "stopDegrees": 0.0010375921349168183,
-    "p99Millis": 0.362292,
+    "p99Millis": 0.359208,
     "overruns": 0,
     "acceptedVision": 484,
     "decisions": {
@@ -6771,7 +6771,7 @@
     "yawRmsDegrees": 0.03167956913258284,
     "stopMeters": 0.0018598996372975439,
     "stopDegrees": 0.025875748179226294,
-    "p99Millis": 0.401792,
+    "p99Millis": 0.520416,
     "overruns": 0,
     "acceptedVision": 289,
     "decisions": {
@@ -6796,7 +6796,7 @@
     "yawRmsDegrees": 0.024257388526906513,
     "stopMeters": 9.996045403498984E-4,
     "stopDegrees": 0.0019873725593715906,
-    "p99Millis": 0.266208,
+    "p99Millis": 0.373959,
     "overruns": 0,
     "acceptedVision": 364,
     "decisions": {
@@ -6821,7 +6821,7 @@
     "yawRmsDegrees": 0.02433073207800423,
     "stopMeters": 0.0029998229693454412,
     "stopDegrees": 0.0029484671363080727,
-    "p99Millis": 0.27775,
+    "p99Millis": 0.292917,
     "overruns": 0,
     "acceptedVision": 184,
     "decisions": {
@@ -6846,7 +6846,7 @@
     "yawRmsDegrees": 0.029335677028885707,
     "stopMeters": 4.416501796959895E-4,
     "stopDegrees": 0.006127514872673875,
-    "p99Millis": 0.228334,
+    "p99Millis": 0.241042,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -6871,7 +6871,7 @@
     "yawRmsDegrees": 0.02465159662908957,
     "stopMeters": 5.747011278706413E-4,
     "stopDegrees": 0.0027437871803991823,
-    "p99Millis": 0.224417,
+    "p99Millis": 0.244167,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6896,7 +6896,7 @@
     "yawRmsDegrees": 0.018742710194712072,
     "stopMeters": 2.989371450950118E-4,
     "stopDegrees": 0.0061926381901716634,
-    "p99Millis": 0.250125,
+    "p99Millis": 0.344208,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -6921,7 +6921,7 @@
     "yawRmsDegrees": 0.029466738337042882,
     "stopMeters": 0.002912610373228915,
     "stopDegrees": 0.14071665388371044,
-    "p99Millis": 0.314292,
+    "p99Millis": 0.338709,
     "overruns": 0,
     "acceptedVision": 287,
     "decisions": {
@@ -6946,7 +6946,7 @@
     "yawRmsDegrees": 0.024654700066568308,
     "stopMeters": 0.0017100032467726768,
     "stopDegrees": 0.002701514079256789,
-    "p99Millis": 0.265083,
+    "p99Millis": 0.330459,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -6971,7 +6971,7 @@
     "yawRmsDegrees": 0.025470998080640406,
     "stopMeters": 0.0030501286552598117,
     "stopDegrees": 0.005948153777071478,
-    "p99Millis": 0.273959,
+    "p99Millis": 0.24475,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -6996,7 +6996,7 @@
     "yawRmsDegrees": 0.02794733263287199,
     "stopMeters": 4.6579764940998537E-4,
     "stopDegrees": 0.011197210489279005,
-    "p99Millis": 0.2495,
+    "p99Millis": 0.271209,
     "overruns": 0,
     "acceptedVision": 153,
     "decisions": {
@@ -7021,7 +7021,7 @@
     "yawRmsDegrees": 0.022988191166583065,
     "stopMeters": 5.940607378905854E-4,
     "stopDegrees": 0.0033525507973179687,
-    "p99Millis": 0.245542,
+    "p99Millis": 0.26875,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {
@@ -7046,7 +7046,7 @@
     "yawRmsDegrees": 0.01917761026145871,
     "stopMeters": 3.1542832777325247E-4,
     "stopDegrees": 0.0018597596691353243,
-    "p99Millis": 0.241916,
+    "p99Millis": 0.2725,
     "overruns": 0,
     "acceptedVision": 483,
     "decisions": {
@@ -7071,7 +7071,7 @@
     "yawRmsDegrees": 0.030500671004834633,
     "stopMeters": 0.0015527629542806155,
     "stopDegrees": 0.009223550470370991,
-    "p99Millis": 0.244417,
+    "p99Millis": 0.263209,
     "overruns": 0,
     "acceptedVision": 286,
     "decisions": {
@@ -7096,7 +7096,7 @@
     "yawRmsDegrees": 0.024490389914033434,
     "stopMeters": 0.001581810460615023,
     "stopDegrees": 0.008171850529212845,
-    "p99Millis": 0.2365,
+    "p99Millis": 0.258834,
     "overruns": 0,
     "acceptedVision": 363,
     "decisions": {
@@ -7121,7 +7121,7 @@
     "yawRmsDegrees": 0.02450537143045514,
     "stopMeters": 0.0029960189903846593,
     "stopDegrees": 8.528814819273696E-4,
-    "p99Millis": 0.252625,
+    "p99Millis": 0.270875,
     "overruns": 0,
     "acceptedVision": 183,
     "decisions": {

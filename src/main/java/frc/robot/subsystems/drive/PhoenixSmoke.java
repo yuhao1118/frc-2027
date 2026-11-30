@@ -28,13 +28,13 @@ public final class PhoenixSmoke {
       profileId = args[0];
     }
     var profile = RobotProfiles.simulation(profileId);
-    try (var nativeDrive = PhoenixConfiguration.create(profile)) {
+    try (var nativeDrive = DriveIOPhoenix.createDrivetrain(profile)) {
       var targets = new SwerveModuleVelocity[4];
       for (int i = 0; i < 4; i++) {
         targets[i] = new SwerveModuleVelocity(.5, Rotation2d.ZERO);
       }
       nativeDrive.setControl(
-          new PhoenixModuleRequest(targets, new double[4], new double[4], false));
+          new DriveIOPhoenix.ModuleRequest(targets, new double[4], new double[4], false));
 
       for (int i = 0; i < 100; i++) {
         nativeDrive.updateSimState(.01, 12);

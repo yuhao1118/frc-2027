@@ -163,7 +163,7 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
     Logger.recordOutput("Drive/Request", "Velocity");
   }
 
-  /** 用实测模块速度作种子，generator 从当前状态连续外推下一周期目标。 */
+  /** 用实测模块速度作种子，generator 从当前状态推算下一周期目标。 */
   private void seedGenerator() {
     var states = inputs.moduleVelocities;
 

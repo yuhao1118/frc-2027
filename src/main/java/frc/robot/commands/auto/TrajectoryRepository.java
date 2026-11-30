@@ -1,5 +1,5 @@
 // 在自动执行前校验部署轨迹的字节、模型来源、格式及运动约束。
-// 文件与解码错误在此边界报告，合格资产才交给 Choreo 加载。
+// 文件与解码错误在这里报出，校验通过的轨迹才交给 Choreo 加载。
 package frc.robot.commands.auto;
 
 import choreo.Choreo;
@@ -36,7 +36,7 @@ public final class TrajectoryRepository {
     String data = readAsset(path);
     verifyConsistency(key, item, data);
     verifySchema(decodeObject(data, path));
-    // 库解析器对插值、分段与事件格式是权威来源。
+    // 库解析器负责插值、分段和事件格式，以它为准。
     var trajectory =
         Choreo.<SwerveSample>loadTrajectory(key)
             .orElseThrow(() -> new IllegalArgumentException("Choreo parser rejected " + path));

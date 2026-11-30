@@ -4,7 +4,6 @@ package frc.robot.commands.drive;
 
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.drive.DriveConstants;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
@@ -51,8 +50,8 @@ public final class DriveWithHeading extends Command {
     var driverRequest = request.get();
 
     // 转向超过接管阈值即释放；其余退出条件是输入失效或定位失联。
-    boolean override = DriverVelocity.valid(driverRequest) && Math.abs(driverRequest.turn()) > .15;
-    if (override || !DriverVelocity.valid(driverRequest) || !drive.localization().healthy()) {
+    boolean override = DriveCommands.valid(driverRequest) && Math.abs(driverRequest.turn()) > .15;
+    if (override || !DriveCommands.valid(driverRequest) || !drive.localization().healthy()) {
       finished = true;
       drive.stop();
       String reason = "InvalidInput";
@@ -64,16 +63,15 @@ public final class DriveWithHeading extends Command {
     }
 
     // 驾驶平移保持原坐标处理，只替换受加速度限制的角速度。
-    var velocity =
-        DriverVelocity.robotRelative(driverRequest, drive.profile(), drive.getRotation());
+    var velocity = DriveCommands.robotRelative(driverRequest, drive.profile(), drive.getRotation());
     var heading = headingTarget();
     double error = heading.minus(drive.getRotation()).getRadians();
     double desired =
         Math.clamp(
-            DriveConstants.HEADING_KP * error,
+            Drive.HEADING_KP * error,
             -drive.profile().drive().maxOmega(),
             drive.profile().drive().maxOmega());
-    double acceleration = DriveConstants.HEADING_ACCELERATION * drive.controlPeriod();
+    double acceleration = Drive.HEADING_ACCELERATION * drive.controlPeriod();
     omega += Math.clamp(desired - omega, -acceleration, acceleration);
 
     velocity.omega = omega;

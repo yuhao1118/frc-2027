@@ -137,6 +137,6 @@ class DriveAssistTest {
         1e-9);
     var r = new DriveRequest(true, 1, 0, 0, true, false, Rotation2d.ZERO);
     assertEquals(
-        3.5, DriverVelocity.robotRelative(r, Profiles.secondary(), Rotation2d.ZERO).vx, 1e-9);
+        3.5, DriveCommands.robotRelative(r, Profiles.secondary(), Rotation2d.ZERO).vx, 1e-9);
   }
 }

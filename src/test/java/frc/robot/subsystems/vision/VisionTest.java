@@ -24,20 +24,49 @@ import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
 class VisionTest {
+  // 用 CameraFrame JSON 投递帧，复用真实 Vision 的解码与过滤路径。
   private static class FakeVision implements VisionIO {
-    long timestamp;
-    double[] packet;
+    private long sequence;
+    private double captureTime = -1;
+    private double x;
+    private int tagCount;
+
+    void frame(double x, int count) {
+      this.x = x;
+      this.tagCount = count;
+      captureTime = Timer.getTimestamp();
+      sequence++;
+    }
 
     @Override
     public void updateInputs(VisionIOInputs inputs) {
-      inputs.frameTimestampNs = timestamp;
-      inputs.botpose = packet;
-    }
-
-    void frame(double x, int count) {
-      timestamp = Math.round(Timer.getTimestamp() * 1e9);
-      packet = LimelightFrameTest.packet(count, 2, 0.1);
-      packet[0] = x;
+      if (captureTime < 0) {
+        inputs.frames = new String[0];
+        return;
+      }
+      int[] tags = new int[tagCount];
+      for (int i = 0; i < tagCount; i++) {
+        tags[i] = i + 1;
+      }
+      var frame =
+          new CameraFrame(
+              "test",
+              sequence,
+              captureTime,
+              captureTime,
+              0,
+              x,
+              0,
+              0.3,
+              0,
+              0,
+              Math.toRadians(30),
+              tags,
+              2,
+              0.1,
+              tagCount > 1,
+              "MultiTag");
+      inputs.frames = new String[] {frame.json()};
     }
   }
 
@@ -80,8 +109,8 @@ class VisionTest {
       drive.updateLocalization();
       assertEquals(fused, drive.getPose().getX(), 1e-9);
 
-      camera.timestamp -= 1_000_000;
-      camera.packet[0] = 4.8;
+      camera.captureTime -= 0.001;
+      camera.x = 4.8;
       vision.updateInputs();
       drive.readInputs();
       drive.updateLocalization();

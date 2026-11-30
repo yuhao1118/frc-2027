@@ -1,5 +1,5 @@
 // 配置日志与命令调度，并明确安排每个机器人周期的执行顺序。
-// 输入与定位先于调度，灯效随后输出；设备装配交给 RobotContainer。
+// 输入与定位先于调度，灯效随后输出；设备连接交给 RobotContainer。
 package frc.robot;
 
 import com.google.gson.Gson;
@@ -38,7 +38,7 @@ public class Robot extends LoggedRobot {
     }
     Logger.start();
 
-    // 日志先启动，再注册调度事件和装配模块，保证首周期可追踪。
+    // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
     container = new RobotContainer(startup.identity());
   }

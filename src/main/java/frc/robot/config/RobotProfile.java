@@ -151,9 +151,7 @@ public record RobotProfile(
       double pitch,
       double yaw) {
     public Camera {
-      if (name == null
-          || name.isBlank()
-          || !List.of("PhotonVision", "Limelight").contains(backend)) {
+      if (name == null || name.isBlank() || !"PhotonVision".equals(backend)) {
         throw new IllegalArgumentException("Camera identity");
       }
       for (double v : new double[] {x, y, z, roll, pitch, yaw}) {

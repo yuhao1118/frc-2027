@@ -33,7 +33,6 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
           "Configure camera extrinsics and matching field layout.",
           Alert.Level.MEDIUM);
   private double lastAccepted = Double.NEGATIVE_INFINITY;
-  private long lastLegacy;
 
   public Vision(VisionIO io, Optional<VisionField> field, Consumer<VisionObservation> consumer) {
     this(io, field, consumer, Timer::getTimestamp);
@@ -55,7 +54,7 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
     io.updateInputs(inputs);
     Logger.processInputs("Vision/Frames", inputs);
 
-    // 先解码完整记录帧，旧版单载荷在边界转换成同一帧契约。
+    // 解码完整记录帧，解析失败的帧只记录不中断流程。
     double now = clock.getAsDouble();
     var frames = new ArrayList<CameraFrame>();
     for (String json : inputs.frames) {
@@ -64,11 +63,6 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
       } catch (IllegalArgumentException e) {
         Logger.recordOutput("Vision/MalformedFrame", e.toString());
       }
-    }
-    if (inputs.frameTimestampNs > 0 && inputs.frameTimestampNs != lastLegacy) {
-      lastLegacy = inputs.frameTimestampNs;
-      LimelightFrame.parse(lastLegacy, inputs.botpose)
-          .ifPresent(f -> frames.add(CameraFrame.limelight("legacy", lastLegacy, f)));
     }
 
     // 跨相机按曝光时刻排序，各相机独立去重后再发布定位观测。

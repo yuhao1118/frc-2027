@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.*;
 import com.google.gson.GsonBuilder;
 import frc.robot.commands.auto.*;
-import frc.robot.commands.auto.AutoDefinition;
-import frc.robot.commands.drive.DriverVelocity;
+import frc.robot.commands.auto.AutoSelector;
+import frc.robot.commands.drive.DriveCommands;
 import frc.robot.config.*;
 import frc.robot.config.robots.Profiles;
 import frc.robot.controls.DriverControls.DriveRequest;
@@ -142,7 +142,7 @@ class SeasonValidationTest {
   }
 
   static List<AutoSequence.Segment> segments(Trajectory<SwerveSample> t, String path) {
-    return AutoDefinition.segments(t, path.equals("continuous"));
+    return AutoSelector.segments(t, path.equals("continuous"));
   }
 
   static Metrics run(
@@ -518,8 +518,8 @@ class SeasonValidationTest {
                     driver.robotRelative,
                     driver.slow,
                     Rotation2d.ZERO);
-            if (DriverVelocity.valid(r)) {
-              drive.runVelocity(DriverVelocity.robotRelative(r, p, drive.getRotation()));
+            if (DriveCommands.valid(r)) {
+              drive.runVelocity(DriveCommands.robotRelative(r, p, drive.getRotation()));
             } else {
               drive.stop();
             }

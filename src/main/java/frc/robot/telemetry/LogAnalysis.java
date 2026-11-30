@@ -1,5 +1,5 @@
 // 只读分析原生日志，导出参数、传感器统计与关键区间 CSV。
-// 实车无物理真值时不伪造定位误差，分析失败保持可见。
+// 实车无真实位姿时不伪造定位误差，分析失败保持可见。
 package frc.robot.telemetry;
 
 import com.google.gson.GsonBuilder;

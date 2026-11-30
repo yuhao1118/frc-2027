@@ -1,5 +1,5 @@
 // 在创建设备前读取运行模式与配置，恢复回放日志中的原始身份。
-// 文件、元数据和校验和在此只读边界验证，错误身份不能启用硬件。
+// 文件、元数据和校验和在这里只读检查，身份不对就不启用硬件。
 package frc.robot.config;
 
 import com.google.gson.JsonParser;

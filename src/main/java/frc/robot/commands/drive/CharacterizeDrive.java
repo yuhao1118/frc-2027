@@ -9,14 +9,73 @@ import org.wpilib.command2.Command;
 
 /** 有期限的 SysId 电压测试；实际电压、电流与位置全部来自记录的 IO 输入。 */
 public final class CharacterizeDrive extends Command {
+
+  /** 辨识模式、轴向与方向；电压规律与期限按模式一次定义。 */
+  public record Options(Mode mode, Axis axis, Direction direction) {
+    public enum Mode {
+      QUASISTATIC("quasistatic", 8) {
+        @Override
+        public double voltage(double elapsed) {
+          return Math.min(4, elapsed * .5);
+        }
+      },
+      DYNAMIC("dynamic", 3) {
+        @Override
+        public double voltage(double elapsed) {
+          return 4;
+        }
+      };
+
+      private final String logName;
+      private final double duration;
+
+      Mode(String logName, double duration) {
+        this.logName = logName;
+        this.duration = duration;
+      }
+
+      public abstract double voltage(double elapsed);
+    }
+
+    public enum Axis {
+      DRIVE,
+      STEER
+    }
+
+    public enum Direction {
+      FORWARD(1, "forward"),
+      REVERSE(-1, "reverse");
+
+      private final double sign;
+      private final String logName;
+
+      Direction(double sign, String logName) {
+        this.sign = sign;
+        this.logName = logName;
+      }
+    }
+
+    public double voltage(double elapsed) {
+      return direction.sign * mode.voltage(elapsed);
+    }
+
+    public double duration() {
+      return mode.duration;
+    }
+
+    public String logState() {
+      return mode.logName + "-" + direction.logName;
+    }
+  }
+
   private final Drive drive;
   private final DoubleSupplier clock;
-  private final CharacterizationOptions options;
+  private final Options options;
 
   private double started;
   private String result;
 
-  public CharacterizeDrive(Drive drive, DoubleSupplier clock, CharacterizationOptions options) {
+  public CharacterizeDrive(Drive drive, DoubleSupplier clock, Options options) {
     this.drive = drive;
     this.clock = clock;
     this.options = options;
@@ -37,8 +96,7 @@ public final class CharacterizeDrive extends Command {
       return;
     }
     double elapsed = clock.getAsDouble() - started;
-    double volts = options.voltage(elapsed);
-    drive.characterize(volts, options.axis() == CharacterizationOptions.Axis.STEER);
+    drive.characterize(options.voltage(elapsed), options.axis() == Options.Axis.STEER);
     Logger.recordOutput("SysId/State", options.logState());
     Logger.recordOutput("SysId/Elapsed", elapsed);
     if (elapsed >= options.duration()) {

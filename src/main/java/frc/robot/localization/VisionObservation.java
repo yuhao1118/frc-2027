@@ -1,10 +1,10 @@
-// 定义相机与定位器之间的观测契约，携带时间、位姿及不确定度。
-// 契约独立于相机厂商，航向辅助观测不重复提供独立航向权重。
+// 相机交给定位器的观测数据：时间、位姿和不确定度。
+// 不绑定具体相机厂商；航向辅助观测不额外加权。
 package frc.robot.localization;
 
 import org.wpilib.math.geometry.Pose2d;
 
-/** Camera-independent contract between a vision producer and the drivetrain's pose estimator. */
+/** 相机交给定位器的观测数据，不绑定具体相机厂商。 */
 public record VisionObservation(
     Pose2d pose,
     double timestampSeconds,

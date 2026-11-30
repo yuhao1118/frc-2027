@@ -1,5 +1,5 @@
 // 有界读取 PhotonVision 未消费帧并交由共用解算器处理。
-// 每台相机保留独立队列及连接状态，历史朝向由定位注入。
+// 每台相机保留独立队列及连接状态，历史朝向由定位提供。
 package frc.robot.subsystems.vision;
 
 import frc.robot.config.RobotProfile.Camera;
@@ -13,13 +13,13 @@ import org.wpilib.math.geometry.Rotation2d;
 /** 排空全部未读帧，每个相机有显式队列上限。 */
 public final class VisionIOPhotonVision implements VisionIO {
   private final PhotonCamera camera;
-  private final PhotonFrameSolver solver;
+  private final CameraFrame.Solver solver;
   private int dropped;
 
   public VisionIOPhotonVision(
       Camera config, Field field, DoubleFunction<Optional<Rotation2d>> heading) {
     camera = new PhotonCamera(config.name());
-    solver = new PhotonFrameSolver(config, field, heading);
+    solver = new CameraFrame.Solver(config, field, heading);
   }
 
   @Override

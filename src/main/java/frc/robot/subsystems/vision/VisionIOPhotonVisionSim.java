@@ -1,4 +1,4 @@
-// 从独立物理真值投影标签，并模拟曝光时刻及延迟交付队列。
+// 从独立物理真实位姿投影标签，并模拟曝光时刻及延迟交付队列。
 // 使用 PhotonVision 共用解算器，传感器生成不读取定位估计。
 package frc.robot.subsystems.vision;
 
@@ -14,13 +14,13 @@ import org.photonvision.targeting.PhotonPipelineResult;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.*;
 
-/** 确定性的曝光/延迟队列；PhotonVision 从独立真值投影标签。 */
+/** 确定性的曝光/延迟队列；PhotonVision 从独立真实位姿投影标签。 */
 public final class VisionIOPhotonVisionSim implements VisionIO {
   private record CameraSim(
       RobotProfile.Camera config,
       PhotonCamera camera,
       PhotonCameraSim sim,
-      PhotonFrameSolver solver) {}
+      CameraFrame.Solver solver) {}
 
   private record Pending(
       double delivery,
@@ -71,7 +71,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       sim.enableProcessedStream(false);
       sim.setMaxSightRange(6);
       cameras.add(
-          new CameraSim(config, camera, sim, new PhotonFrameSolver(config, field, heading)));
+          new CameraSim(config, camera, sim, new CameraFrame.Solver(config, field, heading)));
     }
   }
 
@@ -93,7 +93,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
   private void captureAvailable() {
     var faults = world.faults();
     int batches = 0;
-    // 曝光不能越过可用真值的分数步；不足时留到下一周期。
+    // 曝光不能超过已有的真实位姿，不足时留到下一周期。
     while (nextCapture <= world.time() && batches++ < 8) {
       var truth = world.samplePose(nextCapture);
       if (truth.isPresent()) {
@@ -111,7 +111,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
         dropped++;
         continue;
       }
-      var p = new Pose3d(truth).plus(PhotonFrameSolver.transform(c.config()));
+      var p = new Pose3d(truth).plus(CameraFrame.cameraTransform(c.config()));
       var result = c.sim().process(faults.visionLatencySeconds() * 1000, p, tags);
       result.metadata.captureTimestampNanos = Math.round(nextCapture * 1e9);
       result.metadata.publishTimestampNanos =
@@ -136,8 +136,8 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
     var frames = new ArrayList<String>();
     while (!pending.isEmpty() && pending.peek().delivery() <= now) {
       var item = pending.remove();
-      // 真实 PhotonVision 用曝光时刻的航向历史解算交付帧；
-      // 仿真在曝光时解算会向定位索要未来的陀螺样本。
+      // 真实 PhotonVision 在交付时用曝光时刻的航向历史解算；
+      // 仿真若在曝光时解算，会向定位要未来的陀螺样本。
       var frame = item.camera().solver().solve(item.result());
       if (item.outlier()) {
         frame = withOutlier(frame, item.outlierMeters());

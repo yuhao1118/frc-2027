@@ -1,4 +1,4 @@
-// 管理轨迹连续段、事件、暂停及终点收敛的命令生命周期。
+// 管理轨迹连续段、事件、暂停和终点到位的命令生命周期。
 // 显式时钟支持回放，取消和故障时释放内部命令并停止底盘。
 package frc.robot.commands.auto;
 
@@ -14,6 +14,7 @@ import java.util.function.*;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** Choreo 生命周期适配器：原生命令负责初始化与轨迹日志，采样与事件用显式回放时钟。 */
 public final class AutoSequence extends Command {
@@ -47,7 +48,6 @@ public final class AutoSequence extends Command {
   private final Supplier<Optional<Boolean>> alliance;
   private final Map<String, Runnable> events;
   private final boolean resetStart;
-  private final TrajectoryFollower follower;
   private final Set<String> firedEvents = new HashSet<>();
   private final List<Command> ownedCommands = new ArrayList<>();
 
@@ -80,7 +80,6 @@ public final class AutoSequence extends Command {
     this.alliance = alliance;
     this.resetStart = resetStart;
     this.events = Map.copyOf(events);
-    follower = new TrajectoryFollower(drive);
     addRequirements(drive);
   }
 
@@ -127,7 +126,7 @@ public final class AutoSequence extends Command {
     validateContinuations();
   }
 
-  /** CONTINUE 段共享速度与位姿边界；超阈值的断点会让底盘在衔接处突变。 */
+  /** CONTINUE 段共享速度与位姿；衔接处偏差太大会让底盘突变。 */
   private void validateContinuations() {
     for (int n = 0; n < segments.size() - 1; n++) {
       var current = segments.get(n);
@@ -228,12 +227,44 @@ public final class AutoSequence extends Command {
   private void runTracking(double now) {
     var trajectory = segments.get(index).trajectory();
     elapsed = now - started - pausedSeconds;
-    follower.accept(trajectory.sampleAt(elapsed, false).orElseThrow());
+    followSample(trajectory.sampleAt(elapsed, false).orElseThrow());
     dispatchEvents(trajectory);
     Logger.recordOutput("Auto/ElapsedSeconds", elapsed);
     if (elapsed >= trajectory.getTotalTime()) {
       completeSegment(now);
     }
+  }
+
+  /** 轨迹前馈速度加场地坐标反馈；最终轮力由 Drive 的 generator 统一计算。 */
+  private void followSample(SwerveSample sample) {
+    var pose = drive.getPose();
+    double xError = sample.x - pose.getX();
+    double yError = sample.y - pose.getY();
+    double headingError = sample.getPose().getRotation().minus(pose.getRotation()).getRadians();
+    var feedback =
+        new ChassisVelocities(
+            Drive.TRANSLATION_KP * xError,
+            Drive.TRANSLATION_KP * yError,
+            Drive.HEADING_KP * headingError);
+
+    // 反馈与轨迹速度都在场地坐标合成，再按当前估计朝向转回机器人坐标。
+    drive.runVelocity(
+        new ChassisVelocities(
+                sample.vx + feedback.vx, sample.vy + feedback.vy, sample.omega + feedback.omega)
+            .toRobotRelative(pose.getRotation()));
+    double course = Math.atan2(sample.vy, sample.vx);
+
+    // 沿轨/横轨误差只用于诊断，Choreo 轮力记录而不叠加输出。
+    Logger.recordOutput("Auto/FeedbackVelocity", feedback);
+    Logger.recordOutput("Auto/TargetPose", sample.getPose());
+    Logger.recordOutput("Auto/TargetVelocity", sample.getChassisSpeeds());
+    Logger.recordOutput(
+        "Auto/AlongErrorMeters", xError * Math.cos(course) + yError * Math.sin(course));
+    Logger.recordOutput(
+        "Auto/CrossErrorMeters", -xError * Math.sin(course) + yError * Math.cos(course));
+    Logger.recordOutput("Auto/HeadingErrorRadians", headingError);
+    Logger.recordOutput("Auto/ChoreoForceX", sample.moduleForcesX());
+    Logger.recordOutput("Auto/ChoreoForceY", sample.moduleForcesY());
   }
 
   private void dispatchEvents(Trajectory<SwerveSample> trajectory) {
@@ -273,7 +304,7 @@ public final class AutoSequence extends Command {
   }
 
   public void pause() {
-    // 收敛阶段不暂停，独立超时仍是停车期限。
+    // 到位阶段不暂停，单独超时仍是停车期限。
     if (phase == Phase.TRACKING) {
       pausedAt = clock.getAsDouble();
       phase = Phase.PAUSED;

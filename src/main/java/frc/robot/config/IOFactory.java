@@ -84,27 +84,21 @@ public final class IOFactory {
       return new VisionIO() {};
     }
     var profile = identity.profile().get();
-    // 用曝光时刻的历史融合朝向辅助解算，不能取相机交付时的当前朝向。
+    // 用曝光时刻的历史航向辅助解算，不能用相机交付时的当前朝向。
     DoubleFunction<Optional<Rotation2d>> heading = drive.localization()::sampleHeading;
     if (identity.mode() == Constants.Mode.SIM && driveIO instanceof DriveIOSim sim) {
       return new VisionIOPhotonVisionSim(
           profile, field.get(), sim.world(), clock, heading, Long.getLong("frc.sim.seed", 6766));
     }
 
-    // 每台真实相机单独检查标定许可，再按后端创建 IO。
+    // 每台真实相机单独检查标定许可后创建 PhotonVision IO。
     var cameras = new ArrayList<VisionIO>();
     if (identity.permitsHardware()) {
       for (var camera : profile.cameras()) {
         if (!camera.commissioned()) {
           continue;
         }
-        switch (camera.backend()) {
-          case "PhotonVision" ->
-              cameras.add(new VisionIOPhotonVision(camera, field.get(), heading));
-          case "Limelight" -> cameras.add(new VisionIOLimelight(camera, clock));
-          default ->
-              throw new IllegalArgumentException("Unknown camera backend " + camera.backend());
-        }
+        cameras.add(new VisionIOPhotonVision(camera, field.get(), heading));
       }
     }
     return new VisionIOGroup(cameras);

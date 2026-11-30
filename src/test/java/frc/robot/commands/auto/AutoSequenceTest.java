@@ -5,7 +5,6 @@ package frc.robot.commands.auto;
 import static org.junit.jupiter.api.Assertions.*;
 
 import choreo.trajectory.*;
-import frc.robot.commands.drive.CharacterizationOptions;
 import frc.robot.commands.drive.CharacterizeDrive;
 import frc.robot.config.robots.Profiles;
 import frc.robot.subsystems.drive.*;
@@ -41,7 +40,7 @@ class AutoSequenceTest {
         io.world().place(t.getInitialPose(false).orElseThrow(), 0);
         try (var drive = new Drive(io, p, time::get, () -> false)) {
           tick(drive, time);
-          var segments = AutoDefinition.segments(t, path.equals("continuous"));
+          var segments = AutoSelector.segments(t, path.equals("continuous"));
           var count = new AtomicInteger();
           var c =
               new AutoSequence(
@@ -235,10 +234,10 @@ class AutoSequenceTest {
     try (var drive = new Drive(io, p, time::get, () -> false)) {
       tick(drive, time);
       var options =
-          new CharacterizationOptions(
-              CharacterizationOptions.Mode.DYNAMIC,
-              CharacterizationOptions.Axis.DRIVE,
-              CharacterizationOptions.Direction.FORWARD);
+          new CharacterizeDrive.Options(
+              CharacterizeDrive.Options.Mode.DYNAMIC,
+              CharacterizeDrive.Options.Axis.DRIVE,
+              CharacterizeDrive.Options.Direction.FORWARD);
       var c = new CharacterizeDrive(drive, time::get, options);
       c.initialize();
       for (int i = 0; i < 100; i++) {

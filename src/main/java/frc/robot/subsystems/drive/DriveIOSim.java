@@ -1,5 +1,5 @@
 // 用独立物理模型生成与真实 IO 同形的高频轮组和 IMU 批次。
-// 传感器故障独立注入，输出目标不会直接修改定位估计。
+// 传感器故障独立设置，输出目标不会直接改定位估计。
 package frc.robot.subsystems.drive;
 
 import frc.robot.config.RobotProfile;

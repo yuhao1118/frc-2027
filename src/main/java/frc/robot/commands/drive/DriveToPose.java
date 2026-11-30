@@ -1,4 +1,4 @@
-// 使用统一的位姿控制器完成驾驶对位与自动终点收敛。
+// 使用统一的位姿控制器完成驾驶对位与自动终点到位。
 // 起点冻结目标，稳定到位、超时、接管和定位故障分别结束命令。
 package frc.robot.commands.drive;
 
@@ -12,7 +12,7 @@ import org.wpilib.command2.Command;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-/** 一个控制器同时服务自动终点收敛与驾驶对位；目标在命令开始时冻结。 */
+/** 一个控制器同时服务自动终点到位与驾驶对位；目标在命令开始时冻结。 */
 public final class DriveToPose extends Command {
   public enum Completion {
     FINISH,
@@ -28,7 +28,7 @@ public final class DriveToPose extends Command {
     MANUAL_OVERRIDE
   }
 
-  /** 到位判定与运动限制由场景选择：settle 用于自动收敛，held 用于持续对位。 */
+  /** 到位判定与运动限制由场景选择：settle 用于自动到位，held 用于持续对位。 */
   public record Options(
       Completion completion,
       double timeout,
@@ -160,7 +160,7 @@ public final class DriveToPose extends Command {
 
     double desiredOmega =
         Math.clamp(
-            DriveConstants.HEADING_KP * headingError,
+            Drive.HEADING_KP * headingError,
             -drive.profile().drive().maxOmega(),
             drive.profile().drive().maxOmega());
     omega +=

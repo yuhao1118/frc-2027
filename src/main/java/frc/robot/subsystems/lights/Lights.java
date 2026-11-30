@@ -1,4 +1,4 @@
-// 按分区、优先级和租期仲裁灯效任务，并定期输出获胜效果。
+// 按分区、优先级和有效期管理灯效任务，定期输出当前效果。
 // 任务生命周期独立于机构资源，模式切换会释放临时效果。
 package frc.robot.subsystems.lights;
 
@@ -10,7 +10,7 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.SubsystemBase;
 
-/** 分区逐一仲裁；同优先级按来源名定序，任务持有租期而非调度器资源。25 Hz 渲染。 */
+/** 分区逐一选优；同优先级按来源名排序，任务靠有效期占用而非调度器资源。25 Hz 渲染。 */
 public final class Lights extends SubsystemBase implements AutoCloseable {
   public enum TaskKind {
     STATIC,
@@ -155,7 +155,7 @@ public final class Lights extends SubsystemBase implements AutoCloseable {
       }
       var effect = entry.task.effect().get();
       if (effect == null) {
-        continue; // null 是任务未激活的接口约定，只在入口解释。
+        continue; // null 表示任务未激活，只在这里处理。
       }
       snapshots.add(new ResolvedTask(entry, effect, entry.task.progress().getAsDouble()));
     }
@@ -202,7 +202,7 @@ public final class Lights extends SubsystemBase implements AutoCloseable {
   }
 
   public String winner(String region) {
-    // 查询当前任务，而不是上次渲染结果；仲裁规则与 render 共用。
+    // 查询当前任务而不是上次渲染结果；选优规则与 render 共用。
     return selectWinner(region, sampleTasks(clock.getAsDouble()))
         .map(task -> task.entry.task.source())
         .orElse("");

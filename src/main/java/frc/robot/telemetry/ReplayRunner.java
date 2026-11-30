@@ -4,7 +4,7 @@ package frc.robot.telemetry;
 
 import com.google.gson.GsonBuilder;
 import frc.robot.commands.auto.*;
-import frc.robot.commands.drive.DriverVelocity;
+import frc.robot.commands.drive.DriveCommands;
 import frc.robot.config.*;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
@@ -108,7 +108,7 @@ public final class ReplayRunner {
     String run = source.original.get("RealMetadata/RunKind", "auto");
     String path = source.original.get("RealMetadata/Path", "straight");
 
-    // 回放装配空 IO，只由 processInputs 恢复原始输入，不启动物理世界。
+    // 回放用空 IO，只由 processInputs 恢复原始输入，不启动物理世界。
     try (var drive =
             new Drive(
                 io,
@@ -158,7 +158,7 @@ public final class ReplayRunner {
     // 自动重建轨迹生命周期，手动重建驾驶输入；两者共用回放时钟。
     if (run.equals("auto")) {
       var trajectory = new TrajectoryRepository(drive.profile()).load(path);
-      var segments = AutoDefinition.segments(trajectory, path.equals("continuous"));
+      var segments = AutoSelector.segments(trajectory, path.equals("continuous"));
       var auto =
           new AutoSequence(drive, segments, clock::now, () -> Optional.of(false), true, Map.of());
       return new Playback() {
@@ -188,9 +188,9 @@ public final class ReplayRunner {
         }
         controls.update();
         var request = controls.driveRequest();
-        if (DriverVelocity.valid(request)) {
+        if (DriveCommands.valid(request)) {
           drive.runVelocity(
-              DriverVelocity.robotRelative(request, drive.profile(), drive.getRotation()));
+              DriveCommands.robotRelative(request, drive.profile(), drive.getRotation()));
         } else {
           drive.stop();
         }

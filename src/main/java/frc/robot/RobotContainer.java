@@ -1,12 +1,11 @@
-// 按运行身份装配底盘、视觉、手柄和灯效，并安装命令绑定。
+// 按运行身份连接底盘、视觉、手柄和灯效，并安装命令绑定。
 // 这里只连接模块依赖与周期顺序，设备选择统一交给 IOFactory。
 package frc.robot;
 
 import frc.robot.commands.auto.AutoSelector;
+import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.DriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
-import frc.robot.commands.drive.LockWheels;
-import frc.robot.commands.drive.ResetDriverHeading;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.config.*;
@@ -88,7 +87,7 @@ public final class RobotContainer implements AutoCloseable {
                 Field.loadFromFile(
                     Filesystem.getDeployDirectory().toPath().resolve(profile.fieldLayout())));
       } catch (IOException e) {
-        // 场地布局缺失只降级视觉，不阻止底盘运行。
+        // 场地布局缺失只影响视觉，不阻止底盘运行。
         Logger.recordOutput("Vision/ConfigurationError", e.toString());
       }
     }
@@ -204,7 +203,7 @@ public final class RobotContainer implements AutoCloseable {
     drive.setDefaultCommand(new TeleopDrive(drive, controls::driveRequest));
     var teleopConnected =
         new Trigger(buttons, () -> RobotState.isTeleopEnabled() && controls.connected());
-    teleopConnected.and(controls::xLock).whileTrue(new LockWheels(drive));
+    teleopConnected.and(controls::xLock).whileTrue(DriveCommands.lockWheels(drive));
 
     teleopConnected
         .and(() -> controls.holdHeading() && !controls.xLock() && !controls.alignPose())
@@ -226,7 +225,7 @@ public final class RobotContainer implements AutoCloseable {
                     && !controls.xLock()
                     && !controls.alignPose()
                     && !controls.holdHeading())
-        .onTrue(new ResetDriverHeading(drive, controls));
+        .onTrue(DriveCommands.resetForward(drive, controls));
   }
 
   private Command alignmentCommand() {

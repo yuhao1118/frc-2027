@@ -11,11 +11,6 @@ public interface VisionIO extends AutoCloseable {
     public String[] cameras = new String[0];
     public boolean[] connected = new boolean[0];
     public int droppedFrames;
-
-    /** 旧版 Limelight 载荷，仅为兼容原日志/测试保留。 */
-    public long frameTimestampNs = 0;
-
-    public double[] botpose = new double[0];
   }
 
   default void updateInputs(VisionIOInputs inputs) {}

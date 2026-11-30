@@ -27,11 +27,11 @@ public final class TeleopDrive extends Command {
   @Override
   public void execute() {
     var request = requestSupplier.get();
-    if (!RobotState.isTeleopEnabled() || !DriverVelocity.valid(request)) {
+    if (!RobotState.isTeleopEnabled() || !DriveCommands.valid(request)) {
       drive.stop();
       return;
     }
-    drive.runVelocity(DriverVelocity.robotRelative(request, drive.profile(), drive.getRotation()));
+    drive.runVelocity(DriveCommands.robotRelative(request, drive.profile(), drive.getRotation()));
   }
 
   @Override

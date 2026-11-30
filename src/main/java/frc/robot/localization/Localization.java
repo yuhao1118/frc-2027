@@ -18,9 +18,9 @@ import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 import org.wpilib.math.kinematics.*;
 import org.wpilib.math.linalg.VecBuilder;
 
-/** 控制位姿的唯一权威：当前、历史与预测都从这里查询。仅主线程访问，不读硬件。 */
+/** 控制位姿的统一来源：当前、历史和预测都从这里查询。只在主线程访问，不读硬件。 */
 public final class Localization {
-  /** 融合增益由 Drive 装配时注入，回放可用不同倍率重算。 */
+  /** 融合增益在构造时传入，回放可用不同倍率重算。 */
   public record FusionParameters(double odometryXY, double odometryYaw, double visionScale) {
     public static FusionParameters defaults() {
       return new FusionParameters(.08, .04, 1);
@@ -86,12 +86,12 @@ public final class Localization {
     if (consistentBatchShape(inputs)) {
       updateSamples(inputs, now);
     } else {
-      // 批次形状是 IO 契约：真实/仿真 IO 保证一致，回放日志可能畸形，此处 fail-closed。
+      // 各样本数组长度应该一致：真实和仿真 IO 保证这一点，回放日志不一定，这里直接判为不可用。
       healthy = false;
       rejectedSamples++;
     }
 
-    // 输入时效：超过 100 ms 没有可用采样就判为失联，停止输出而不是外推。
+    // 超过 100 ms 没有新采样就判为失联，停车而不是向前推算。
     healthy &= now - timestamp >= -.01 && now - timestamp < .1;
     if (!healthy) {
       history.clear();
@@ -100,7 +100,7 @@ public final class Localization {
     log();
   }
 
-  /** 各样本数组长度必须一致；这是 IO 边界构造保证，回放日志未必满足。 */
+  /** 各样本数组长度应该一致；这是真实和仿真 IO 的保证，回放日志不一定满足。 */
   private static boolean consistentBatchShape(DriveIOInputs inputs) {
     int n = inputs.sampleTimestamps.length;
     return inputs.sampleYawRadians.length == n
@@ -121,7 +121,7 @@ public final class Localization {
         continue;
       }
 
-      // sampleValid 已由 IO 边界折叠全部数据质量；此处只负责时间对齐语义。
+      // sampleValid 已在 IO 层判定过数据质量，这里只处理时间对齐。
       positions = moduleSample(inputs, s);
       heading = new Rotation2d(inputs.sampleYawRadians[s]);
       timestamp = time;
@@ -150,7 +150,7 @@ public final class Localization {
       return decision(observation.source(), rejection);
     }
 
-    // 残差必须与曝光时刻的估计比较，避免相机延迟造成假离群。
+    // 偏差要和曝光时刻的估计比，避免相机延迟造成误判。
     var historical = samplePose(time);
     if (historical.isEmpty()) {
       return decision(observation.source(), "NoOdometryHistory");
@@ -164,7 +164,7 @@ public final class Localization {
       return decision(observation.source(), outlier);
     }
 
-    // 可初始化的多标签观测用于播种，其余合格观测更新现有估计。
+    // 首次多标签观测用来初始化位姿，其余合格观测更新当前估计。
     String acceptance = "Accepted";
     if (bootstrap) {
       reset(observation.pose());
@@ -179,7 +179,7 @@ public final class Localization {
     return decision(observation.source(), acceptance);
   }
 
-  /** 帧质量已在 Vision 边界筛过；这里只保留时间对齐与来源顺序语义。 */
+  /** 帧质量已在 Vision 筛过，这里只处理时间对齐和来源顺序。 */
   private String observationRejection(VisionObservation observation) {
     double time = observation.timestampSeconds();
     if (time <= lastCamera.getOrDefault(observation.source(), Double.NEGATIVE_INFINITY)) {
@@ -295,7 +295,7 @@ public final class Localization {
     return sample(headingHistory, time);
   }
 
-  /** 历史越界或失联返回缺值，由调用方决定降级行为。 */
+  /** 超出历史范围或失联时返回空，由调用方处理。 */
   private <T extends Interpolatable<T>> Optional<T> sample(
       TimeInterpolatableBuffer<T> buffer, double time) {
     var values = buffer.getInternalBuffer();
@@ -310,7 +310,7 @@ public final class Localization {
     if (!healthy || horizon < 0 || horizon > .25 || age > .1) {
       return Optional.empty();
     }
-    // 恒定速度的 SE(2) 短时外推；预测不写回估计器。
+    // 按当前速度做短时位姿预测，结果不写回估计器。
     var prediction =
         new Prediction(
             current()

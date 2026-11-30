@@ -1,5 +1,5 @@
-// 按轮力、质量、惯量与接触模型积分独立机器人真值。
-// 编码器、陀螺及相机从真值生成，绝不读取控制估计器。
+// 按轮力、质量、惯量与接触模型积分独立机器人的真实位姿。
+// 编码器、陀螺及相机从真实位姿生成，绝不读取控制估计器。
 package frc.robot.simulation;
 
 import frc.robot.config.MotorModels;
@@ -12,7 +12,7 @@ import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 import org.wpilib.math.kinematics.*;
 import org.wpilib.math.system.DCMotor;
 
-/** 四轮接触与电机动力学驱动机体积分；真值历史供相机曝光时刻采样。 */
+/** 四轮接触与电机动力学驱动机体积分；真实位姿历史供相机曝光时刻采样。 */
 public final class PhysicsWorld {
   private final RobotProfile.DriveModel model;
   private final Translation2d[] contacts;
@@ -20,7 +20,7 @@ public final class PhysicsWorld {
   private final Random noise;
   private final TimeInterpolatableBuffer<Pose2d> history = TimeInterpolatableBuffer.createBuffer(2);
 
-  // 机体真值状态与执行器目标，均按机体/轮组坐标。
+  // 机体真实状态与执行器目标，均按机体/轮组坐标。
   private Pose2d truth = Pose2d.ZERO;
   private double vx;
   private double vy;
@@ -144,7 +144,7 @@ public final class PhysicsWorld {
     tireLong *= scale;
     tireLat *= scale;
 
-    // 打滑时编码器仍累计轮速，不能用车身运动替代轮组真值。
+    // 打滑时编码器仍累计轮速，不能用车身运动替代轮组实际值。
     wheelSpeed[i] += dt * (motorForce - tireLong) / effectiveWheelMass;
     wheelDistance[i] += wheelSpeed[i] * dt;
     double fx = tireLong * cosine - tireLat * sine;
@@ -189,7 +189,7 @@ public final class PhysicsWorld {
     omega += angularAcceleration * dt;
   }
 
-  /** 仅测试装配使用初始条件；定位重置从不移动物理真值。 */
+  /** 仅测试用初始条件；定位重置从不移动物理真实位姿。 */
   public void place(Pose2d pose, double timestamp) {
     truth = pose;
     vx = 0;
@@ -213,7 +213,7 @@ public final class PhysicsWorld {
     }
   }
 
-  /** 相机在曝光时刻取历史真值；越界返回缺值由调用方处理。 */
+  /** 相机在曝光时刻取历史真实位姿；超出范围返回空，由调用方处理。 */
   public Optional<Pose2d> samplePose(double timestamp) {
     var h = history.getInternalBuffer();
     if (h.isEmpty() || timestamp < h.firstKey() || timestamp > h.lastKey()) {

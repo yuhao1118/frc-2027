@@ -4,7 +4,6 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.commands.drive.LockWheels;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
@@ -140,7 +139,7 @@ class RobotContainerTest {
     startDriving();
     driver.lock = true;
     tick();
-    assertInstanceOf(LockWheels.class, scheduler.requiring(drive));
+    assertEquals("LockWheels", scheduler.requiring(drive).getName());
     assertTrue(io.locked);
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
     driver.lock = false;
@@ -158,7 +157,7 @@ class RobotContainerTest {
     driver.reset = true;
     tick();
     var owner = scheduler.requiring(drive);
-    assertInstanceOf(LockWheels.class, owner);
+    assertEquals("LockWheels", owner.getName());
     tick();
     assertSame(owner, scheduler.requiring(drive));
     driver.connected = false;

@@ -1,10 +1,10 @@
 // 有限运行真实 Robot 主循环并生成原生 WPILOG 与性能摘要。
-// 自动与手动输入驱动独立物理真值，周期结束后检查停车及日志结果。
+// 自动与手动输入驱动独立物理真实位姿，周期结束后检查停车及日志结果。
 package frc.robot.telemetry;
 
 import com.google.gson.GsonBuilder;
 import frc.robot.Robot;
-import frc.robot.commands.auto.AutoDefinition;
+import frc.robot.commands.auto.AutoSelector;
 import java.io.IOException;
 import java.nio.file.*;
 import java.util.*;
@@ -54,7 +54,7 @@ public final class FiniteSimulation {
       if (cycles < 200 || !Set.of("auto", "manual").contains(mode)) {
         throw new IllegalArgumentException("mode/cycles");
       }
-      if (mode.equals("auto") && !AutoDefinition.BY_NAME.containsKey(path)) {
+      if (mode.equals("auto") && !AutoSelector.BY_NAME.containsKey(path)) {
         throw new IllegalArgumentException("Unknown autonomous " + path);
       }
       return new RunConfig(profile, mode, path, cycles, out);
@@ -252,9 +252,8 @@ public final class FiniteSimulation {
                   || !requests.contains("Brake"))) {
         throw new IllegalStateException("DS motion/lock/disconnect gate " + requests);
       }
-      var definition = AutoDefinition.BY_NAME.get(config.path());
-      boolean trajectory =
-          definition != null && definition.kind() == AutoDefinition.Kind.TRAJECTORY;
+      var definition = AutoSelector.BY_NAME.get(config.path());
+      boolean trajectory = definition != null && definition.kind() == AutoSelector.Kind.TRAJECTORY;
       if (!config.manual() && trajectory && !finalResult.equals("SUCCESS")) {
         throw new IllegalStateException("Full Robot auto result: " + finalResult);
       }
