@@ -2,7 +2,6 @@
 // 输入和融合在调度前执行，PathPlanner 统一负责最终约束与轮力。
 package frc.robot.subsystems.drive;
 
-import choreo.trajectory.SwerveSample;
 import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.util.DriveFeedforwards;
@@ -162,23 +161,6 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
     Logger.recordOutput(
         "Drive/ForceYNewtons", previous.feedforwards().robotRelativeForcesYNewtons());
     Logger.recordOutput("Drive/Request", "Velocity");
-  }
-
-  /** Choreo 轨迹前馈加场地坐标反馈；最终轮力由 generator 统一计算。 */
-  public void followTrajectory(SwerveSample sample) {
-    var pose = getPose();
-    double xError = sample.x - pose.getX();
-    double yError = sample.y - pose.getY();
-    double headingError = sample.getPose().getRotation().minus(pose.getRotation()).getRadians();
-    var feedback =
-        new ChassisVelocities(
-            TRANSLATION_KP * xError, TRANSLATION_KP * yError, HEADING_KP * headingError);
-    runVelocity(
-        new ChassisVelocities(
-                sample.vx + feedback.vx, sample.vy + feedback.vy, sample.omega + feedback.omega)
-            .toRobotRelative(pose.getRotation()));
-    Logger.recordOutput("Auto/TargetPose", sample.getPose());
-    Logger.recordOutput("Auto/TargetVelocity", sample.getChassisSpeeds());
   }
 
   /** 用实测模块速度作种子，generator 从当前状态推算下一周期目标。 */

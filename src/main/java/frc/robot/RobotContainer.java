@@ -327,7 +327,12 @@ public final class RobotContainer implements AutoCloseable {
                 route.name(),
                 () ->
                     new AutoSequence(
-                        drive, route.name(), route.continuous(), this::alliance, true)));
+                        drive,
+                        route.name(),
+                        () -> trajectories.load(route.name()),
+                        this::alliance,
+                        true,
+                        clock::now)));
       }
     }
     options.add(
@@ -345,18 +350,18 @@ public final class RobotContainer implements AutoCloseable {
 
   private record OpModeOption(RobotMode mode, String name, Supplier<Command> command) {}
 
-  private record Route(String name, boolean continuous) {}
+  private record Route(String name) {}
 
   private record SysId(String name, CharacterizeDrive.Options options) {}
 
   private static final List<Route> ROUTES =
       List.of(
-          new Route("straight", false),
-          new Route("arc", false),
-          new Route("figure8", false),
-          new Route("rotateTranslate", false),
-          new Route("return", false),
-          new Route("continuous", true));
+          new Route("straight"),
+          new Route("arc"),
+          new Route("figure8"),
+          new Route("rotateTranslate"),
+          new Route("return"),
+          new Route("continuous"));
 
   private static final List<SysId> SYSID =
       List.of(

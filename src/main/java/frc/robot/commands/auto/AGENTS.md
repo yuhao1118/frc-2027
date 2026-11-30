@@ -4,6 +4,8 @@
 
 自动选择走 WPILib 2027 OpMode：`RobotContainer.registerOpModes` 把 Teleop、Hold、六条标定路线、轮径标定和八个 SysId 注册成 opmode，DS 直接选（原生下拉）。轨迹在 `RobotContainer` 构造时预载缓存。联盟与初始位姿策略在 `AutoSequence.initialize` 冻结；REAL 未知联盟拒绝自动。
 
-`AutoSequence` 用 Choreo 原生跟随（`AutoFactory` + `drive::followTrajectory`），红方按 `AutoTrajectory.mirrorY` 镜像；连续段串接，末段后 `DriveToPose` 到位。取消或故障释放子命令并停车。回放走 AdvantageKit 原生 REPLAY。
+`AutoSequence` 对单条 Choreo 轨迹做过点门控跟随（`pathplanning.GatedTrajectoryFollower`）：普通路段按时间跟随轨迹速度前馈加位置 PID，遇到 `pass`/`settle` 事件标记必须按实际位姿与速度验收才推进参考进度；未通过时参考进度停在门时间，命令始终是同一「前馈 + PID」公式，参考随 `phase` 连续，不出现两阶段跳变。末端无显式 `settle` 时自动补一个。红方按 `Trajectory.mirrorY` 镜像。取消或故障停车。
 
-TIMEOUT/CANCELLED/FAULT 不是成功。季节路线须经 Choreo GUI 生成及模型验收，当前脚本路线只用于保守标定。
+分段不在跟随器或 `AutoSequence` 内拼接；一条轨迹一次跟随，需要分段就显式拆成两个命令。`continuous` 路线当前整条跟随。
+
+TIMEOUT/CANCELLED/FAULT 不是成功。季节路线须经 Choreo GUI 生成及模型验收，当前脚本路线只用于保守标定；为路线加 `pass`/`settle` 标记属后续工作。
