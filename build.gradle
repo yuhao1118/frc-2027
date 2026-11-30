@@ -97,67 +97,10 @@ test {
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
 }
 
-tasks.register('validateSeason', Test) {
-    description = 'Run reproducible independent-physics and native WPILOG integration batches.'
-    testClassesDirs = sourceSets.test.output.classesDirs
-    classpath = sourceSets.test.runtimeClasspath
-    useJUnitPlatform { includeTags 'validation' }
-    outputs.upToDateWhen { false }
-    testLogging.showStandardStreams = true
-}
-wpi.java.configureTestTasks(tasks.named('validateSeason').get())
-
 tasks.register('exportModels', JavaExec) {
     dependsOn classes
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'frc.robot.telemetry.ModelExport'
-}
-
-tasks.register('replayFinite', JavaExec) {
-    dependsOn classes, extractReleaseNative
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'frc.robot.telemetry.ReplayRunner'
-    systemProperty 'java.library.path', file('build/jni/release').absolutePath
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    if (project.hasProperty('log')) args project.property('log'),
-        project.findProperty('out') ?: 'validation/replay',
-        project.findProperty('visionScale') ?: '1'
-}
-
-tasks.register('replayRobotFinite', JavaExec) {
-    dependsOn classes, extractReleaseNative
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'frc.robot.telemetry.FiniteRobotReplay'
-    systemProperty 'java.library.path', file('build/jni/release').absolutePath
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    if (project.hasProperty('log')) {
-        args file(project.property('log')).absolutePath
-        environment 'AKIT_LOG_PATH', file(project.property('log')).absolutePath
-    }
-}
-
-tasks.register('analyzeLog', JavaExec) {
-    dependsOn classes, extractReleaseNative
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'frc.robot.telemetry.LogAnalysis'
-    systemProperty 'java.library.path', file('build/jni/release').absolutePath
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    if (project.hasProperty('log')) {
-        args project.property('log'), project.findProperty('out') ?: 'validation/analysis'
-        if (project.hasProperty('start')) args project.property('start')
-        if (project.hasProperty('end')) args project.property('end')
-    }
-}
-
-tasks.register('simulateFinite', JavaExec) {
-    dependsOn classes, extractReleaseNative
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'frc.robot.telemetry.FiniteSimulation'
-    systemProperty 'java.library.path', file('build/jni/release').absolutePath
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    args project.findProperty('profile') ?: '6766-A', project.findProperty('mode') ?: 'auto',
-        project.findProperty('auto') ?: 'straight', project.findProperty('cycles') ?: '2000',
-        project.findProperty('out') ?: "validation/fullRobot/${project.findProperty('profile') ?: '6766-A'}-${project.findProperty('mode') ?: 'auto'}"
 }
 
 tasks.register('phoenixSmoke', JavaExec) {

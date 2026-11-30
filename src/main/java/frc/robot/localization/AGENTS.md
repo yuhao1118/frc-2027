@@ -6,4 +6,4 @@ Localization 在主线程融合原始轮组/RawHeading，再按曝光时间处�
 
 reset 清理旧历史和待处理观测，不移动仿真真值。历史越界/过期返回缺值；预测恒定机器人速度作 SE(2) 积分，最长 250 ms，预测输出不写回估计器。
 
-改融合或时间逻辑运行定位/视觉测试、validateSeason、replayFinite 与完整 Robot replay。仿真误差必须比较独立 PhysicsWorld 真值。
+改融合或时间逻辑运行定位/视觉测试。仿真误差必须比较独立 PhysicsWorld 真值。

@@ -1,8 +1,8 @@
 # 6766 · 2027 起始工程
 
-两套机器人 profile 共用 Commands v2 控制代码，包含 Phoenix 底盘、Choreo 自动、PathPlanner 约束解算、多相机定位、驾驶辅助和 CANdle 灯效。SIM 使用独立轮力物理模型，REPLAY 从原始传感器输入重新计算定位与控制。
+机器人 profile 共用 Commands v2 控制代码，包含 Phoenix 底盘、Choreo 自动、PathPlanner 约束解算、多相机定位、驾驶辅助和 CANdle 灯效。SIM 使用独立轮力物理模型，REPLAY 从原始传感器输入重新计算定位与控制。
 
-当前配置是未标定示例。6766 对应 `6766-A`；`secondary-B` 的真实队号在 `src/main/deploy/robots.json` 填写。队号 0、未知队号及未 commissioning 的 REAL profile 不创建运动设备。
+当前配置是未标定示例，单台 `6766-A`。队号 0、未知队号及未 commissioning 的 REAL profile 不创建运动设备。
 
 ## 1. 快速运行
 
@@ -11,25 +11,10 @@
 ```sh
 export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 ./gradlew build
-./gradlew simulateFinite -Pprofile=6766-A -Pmode=auto -Pauto=straight -Pcycles=3000
-./gradlew simulateFinite -Pprofile=secondary-B -Pmode=manual -Pcycles=3000
+./gradlew run -Dfrc.sim.profile=6766-A -Dfrc.sim.pose=0,0,0
 ```
 
-有限仿真运行真实 `Robot.loopFunc()`、调度器、PhotonVision、灯效及 AdvantageKit。输出位于 `validation/fullRobot/<profile>-<mode>/`，含原生 `.wpilog` 和性能摘要。自动物理真值启动位置为 `(2,2,0°)`，随后自动只重置估计器，不移动仿真机器人。
-
-| 步骤 | 执行入口 | 程序做什么、在哪里检查 |
-| --- | --- | --- |
-| 1 · 构建 | 上方 `build` 命令 | Gradle 编译 Java/JNI，运行普通测试和格式检查。失败先读完整输出中的第一个错误。 |
-| 2 · 自动 | 上方 `simulateFinite` 命令 | Robot 装配选中 profile，DS 使能自动，执行路径并写日志。查看 `Auto/Result`；`SUCCESS` 才表示稳定到位。 |
-| 3 · 回放 | 下方 `replayRobotFinite` 命令 | Robot 恢复源日志 profile 和 DS 输入，重新运行控制。摘要比较位姿、速度、视觉决策和灯效来源。 |
-| 4 · 分析 | 下方 `analyzeLog` 命令 | 工具读取指定日志，输出参数摘要、原始采样统计、视觉过滤和关键区间 CSV；实车没有真值时不会伪造定位误差。 |
-
-```sh
-./gradlew replayRobotFinite -Plog=validation/fullRobot/6766-A-auto/robot.wpilog
-./gradlew analyzeLog -Plog=validation/logs/6766-A-figure8-nominal-1.wpilog -Pout=validation/analysis/figure8
-```
-
-完整回放输出同目录的 `robot_replayed.wpilog` 和 `robot-replay-summary.json`。所有回放均关闭 HAL 仿真扩展。
+`build` 编译 Java/JNI 并运行普通测试与格式检查。`run` 启动交互仿真，手柄与自动见下方第 2 节；回放走 AdvantageKit 原生 REPLAY 模式，见第 3 节。
 
 ## 2. 手柄与自动
 
@@ -52,19 +37,13 @@ export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 
 `Auto/Selected` NetworkTables 字符串选择下一次自动。默认 `Hold`；六类标定路径为 `straight / arc / figure8 / rotateTranslate / return / continuous`。还提供轮径标定和行走/转向正反向动态、准静态电压辨识。选择与联盟在命令开始时冻结。
 
-## 3. 验证与回放对比
+## 3. 验证与回放
 
 ```sh
-./gradlew test validateSeason
-./gradlew replayFinite -Plog=validation/logs/secondary-B-continuous-nominal-1.wpilog -Pout=validation/replay/secondary-B-continuous
-./gradlew replayFinite -Plog=validation/logs/6766-A-figure8-nominal-1.wpilog -PvisionScale=2 -Pout=validation/replay/6766-A-figure8-scale2
+./gradlew test
 ```
 
-`replayFinite` 对批量验证日志使用显式时钟执行器；`replayRobotFinite` 对完整 Robot 日志重新运行调度器，两种日志入口各有对应比较器。相同配置检查误差 ≤1e-9；改变融合权重检查结果确实发生变化。回放只重算输出，新输出的运动效果需重新做闭环仿真。
-
-300 次批量验证已通过：240 次标称、48 次频率对照、12 次故障场景。296 次 `SUCCESS`，4 次断连按预期返回 `FAULT`；标称最差跟踪 RMS 3.67 cm，视觉定位最差 RMS 1.06 cm、最大 3.57 cm。详情与样本范围见 [验收报告](specs/20261130-season-starter/report.md)。
-
-![两台机器人标称自动的实测仿真数据](validation/figures/nominal.png)
+普通测试覆盖调度、绑定、定位、视觉、灯效与自动生命周期。回放走 AdvantageKit 原生 REPLAY 模式：源日志的原始输入由 `Logger.processInputs` 恢复，控制重新运行，不再维护自定义回放工具。实车精度、CAN、固件与 CANdle 动画恢复仍需设备验收。
 
 ## 4. 配置与生成
 
@@ -84,7 +63,7 @@ python3 tools/verify_assets.py
 ./gradlew packageSystemCore
 ```
 
-生成输入、corvus 原始输出、版本与校验和保存在 `generation/`。轨迹是本工程脚本按 Choreo alpha3 格式生成的保守标定路线，未经过 Choreo 求解器优化；Java `ChoreoVars / ChoreoTraj` 也由该脚本导出。正式赛季路线在 Choreo GUI 生成后需更新资产清单，并重新验证每台模型。
+生成输入、corvus 原始输出、版本与校验和保存在 `generation/`。轨迹是本工程脚本按 Choreo alpha3 格式生成的保守标定路线，未经过 Choreo 求解器优化；Java `ChoreoVars` 也由该脚本导出。正式赛季路线在 Choreo GUI 生成后需更新资产清单并重新验证模型。
 
 `packageSystemCore` 生成离线归档 `build/distributions/frc-2027-systemcore.zip`，包含程序 JAR、Java 依赖、SystemCore 原生 ZIP、deploy 资源和生成来源。此任务不连接机器人。实际部署使用 `./gradlew deploy -PteamNumber=<实际队号>`，需完成 [实车标定](docs/guidance/calibration.md)；本次未执行部署。
 

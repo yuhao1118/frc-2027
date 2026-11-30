@@ -8,7 +8,6 @@ import frc.robot.generated.SwerveSimulationConstants;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import org.littletonrobotics.junction.LogDataReceiver;
 import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.LoggedRobot;
 import org.littletonrobotics.junction.Logger;
@@ -25,17 +24,10 @@ public class Robot extends LoggedRobot {
   private final List<String> schedulerEvents = new ArrayList<>();
 
   public Robot() {
-    this(null);
-  }
-
-  public Robot(LogDataReceiver verificationReceiver) {
     super(Constants.LOOP_PERIOD_SECONDS);
     var startup = Startup.load();
     recordMetadata(startup);
     configureLogging(startup);
-    if (verificationReceiver != null) {
-      Logger.addDataReceiver(verificationReceiver);
-    }
     Logger.start();
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。

@@ -2,11 +2,8 @@
 // 文件、元数据和校验和在这里只读检查，身份不对就不启用硬件。
 package frc.robot.config;
 
-import com.google.gson.JsonParser;
 import frc.robot.Constants;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Set;
 import org.littletonrobotics.junction.LogFileUtil;
@@ -18,21 +15,7 @@ import org.wpilib.system.RobotController;
 public record Startup(RuntimeIdentity identity, String replayPath) {
   public static Startup load() {
     return switch (Constants.MODE) {
-      case REAL -> {
-        int secondary = 0;
-        Path path = Path.of("/home/systemcore/deploy/robots.json");
-        try {
-          if (Files.exists(path)) {
-            var json = JsonParser.parseString(Files.readString(path)).getAsJsonObject();
-            if (json.has("secondaryTeam")) {
-              secondary = json.get("secondaryTeam").getAsInt();
-            }
-          }
-        } catch (IOException e) {
-          throw new IllegalStateException("Cannot read robots.json", e);
-        }
-        yield new Startup(RuntimeIdentity.real(RobotController.getTeamNumber(), secondary), "");
-      }
+      case REAL -> new Startup(RuntimeIdentity.real(RobotController.getTeamNumber()), "");
       case SIM ->
           new Startup(RuntimeIdentity.sim(System.getProperty("frc.sim.profile", "6766-A")), "");
       case REPLAY -> {

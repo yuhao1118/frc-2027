@@ -54,7 +54,7 @@ PhysicsWorld 按轮力、质量和惯量独立积分，再生成编码器、陀�
 
 ## 4. 模式与边界
 
-REAL 读取 SystemCore 队号，SIM 显式选择 profile，REPLAY 先读取原日志完整 profile JSON 并验证 SHA256。第二队号通过 deploy 配置映射；回放电脑的当前选择不覆盖原标定。
+REAL 读取 SystemCore 队号，SIM 显式选择 profile，REPLAY 先读取原日志完整 profile JSON 并验证 SHA256。回放电脑的当前选择不覆盖原标定。
 
 视觉质量不足可降级至里程计驾驶；精确到点需要 `precise()`。传感器过期、设备重启或断连时退出辅助并停车。自动结果区分 `SUCCESS / TIMEOUT / CANCELLED / FAULT`，进度满格不表示成功。
 

@@ -8,7 +8,6 @@ import frc.robot.config.RobotProfile;
 import frc.robot.config.robots.Profiles;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 
 /** 导出生产定义；轨迹生成器不得复制 Java 常量。 */
 public final class ModelExport {
@@ -24,17 +23,15 @@ public final class ModelExport {
     Path root = Path.of("generation/models");
     Files.createDirectories(root);
     var gson = new GsonBuilder().setPrettyPrinting().create();
-    // 固定字段顺序，避免 Map 迭代顺序不定造成生成文件差异。
-    for (var profile : List.of(Profiles.primary(), Profiles.secondary())) {
-      var motor = MotorModels.create(profile.drive().motor());
-      Files.writeString(
-          root.resolve(profile.id() + ".json"),
-          gson.toJson(
-              new ExportedModel(
-                  profile,
-                  profile.modelChecksum(),
-                  motor.Kt * profile.drive().slipCurrentAmps(),
-                  motor.freeSpeed)));
-    }
+    var profile = Profiles.primary();
+    var motor = MotorModels.create(profile.drive().motor());
+    Files.writeString(
+        root.resolve(profile.id() + ".json"),
+        gson.toJson(
+            new ExportedModel(
+                profile,
+                profile.modelChecksum(),
+                motor.Kt * profile.drive().slipCurrentAmps(),
+                motor.freeSpeed)));
   }
 }

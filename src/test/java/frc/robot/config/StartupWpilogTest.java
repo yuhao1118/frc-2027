@@ -37,7 +37,7 @@ class StartupWpilogTest {
 
   @Test
   void nativeLogRestoresSavedProfileRatherThanCurrentSimulationSelection() {
-    var p = Profiles.secondary();
+    var p = Profiles.primary();
     System.setProperty("frc.sim.profile", "6766-A");
     try {
       var restored = Startup.readReplayIdentity(write(p, p.checksum(), true).toString());

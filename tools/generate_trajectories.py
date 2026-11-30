@@ -6,7 +6,6 @@ Inputs: ./gradlew exportModels. Outputs follow Choreo .chor v2 and .traj v3 alph
 
 import argparse
 import copy
-import hashlib
 import json
 import math
 from pathlib import Path
@@ -22,11 +21,10 @@ PATH_DURATIONS = {
     "continuous": 6,
     "visionBlindSpot": 16,
 }
-CALIBRATION_PATHS = ["straight", "arc", "figure8", "rotateTranslate", "return", "continuous"]
 SAMPLE_DT = 0.01
 DERIVATIVE_STEP = 0.0001
 JAVA_HEADER = (
-    "// 导出标定轨迹索引与模型参数，供自动加载及资产校验使用。\n"
+    "// 导出 Choreo 变量与模型参数，供自动及资产校验使用。\n"
     "// 由 tools/generate_trajectories.py 生成；修改模型后重生成，禁止手改。\n"
     "package frc.robot.generated;\n\n"
 )
@@ -141,6 +139,7 @@ def choreo_project(model, config):
 
 
 def module_forces(drive, pose, accel):
+    # 轮力顺序固定 FL、FR、BL、BR，与 PathPlanner generator 和 .traj 样本一致。
     cosine = math.cos(pose[2])
     sine = math.sin(pose[2])
     ax = cosine * accel[0] + sine * accel[1]
@@ -235,7 +234,7 @@ def trajectory_asset(model, config, kind, duration):
     if kind == "continuous":
         splits.append(indexes[1])
     return {
-        "name": f"{model['profile']['id']}-{kind}",
+        "name": kind,
         "version": 3,
         "params": trajectory_params(snapshot),
         "snapshot": snapshot,
@@ -256,7 +255,7 @@ def trajectory_asset(model, config, kind, duration):
     }
 
 
-def add_model_outputs(model, outputs, manifest):
+def add_model_outputs(model, outputs):
     profile_id = model["profile"]["id"]
     config = robot_config(model)
     outputs[f"src/main/deploy/choreo/{profile_id}.chor"] = (
@@ -275,31 +274,8 @@ def add_model_outputs(model, outputs, manifest):
     )
     for kind, duration in PATH_DURATIONS.items():
         asset = trajectory_asset(model, config, kind, duration)
-        key = asset["name"]
         text = json.dumps(asset, separators=(",", ":")) + "\n"
-        outputs[f"src/main/deploy/choreo/{key}.traj"] = text
-        manifest["trajectories"][key] = {
-            "modelSHA256": model["modelSHA256"],
-            "sha256": hashlib.sha256(text.encode()).hexdigest(),
-        }
-
-
-def generated_trajectory_index(manifest):
-    assets = [
-        f'      Map.entry("{key}", new Asset("{item["sha256"]}", "{item["modelSHA256"]}"))'
-        for key, item in manifest["trajectories"].items()
-    ]
-    return (
-        JAVA_HEADER + "import java.util.List;\nimport java.util.Map;\n\n"
-        "public final class ChoreoTraj {\n  private ChoreoTraj() {}\n"
-        "  public static final List<String> CALIBRATION_PATHS = List.of("
-        + ", ".join(f'"{path}"' for path in CALIBRATION_PATHS)
-        + ");\n"
-        "  public record Asset(String sha256, String modelSHA256) {}\n"
-        "  public static final Map<String, Asset> ASSETS = Map.ofEntries(\n"
-        + ",\n".join(assets)
-        + ");\n}\n"
-    )
+        outputs[f"src/main/deploy/choreo/{asset['name']}.traj"] = text
 
 
 def generated_constants(models):
@@ -350,19 +326,9 @@ def generate(check):
     if not models:
         raise RuntimeError("No exported models; run ./gradlew exportModels first")
     outputs = {}
-    manifest = {
-        "generator": "tools/generate_trajectories.py",
-        "moduleOrder": MODULE_ORDER,
-        "choreoVersion": "2027.0.0-alpha-3",
-        "trajectories": {},
-    }
     for model in models:
-        add_model_outputs(model, outputs, manifest)
-    outputs["src/main/java/frc/robot/generated/ChoreoTraj.java"] = generated_trajectory_index(
-        manifest
-    )
+        add_model_outputs(model, outputs)
     outputs["src/main/java/frc/robot/generated/ChoreoVars.java"] = generated_constants(models)
-    outputs["src/main/deploy/choreo/manifest.json"] = json.dumps(manifest, indent=2) + "\n"
     if check:
         check_outputs(outputs)
     else:

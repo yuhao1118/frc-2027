@@ -1,9 +1,7 @@
-// 读取并记录自动选择与联盟，按选择名创建对应自动命令。
-// 选择名是外部查找键；定义表、命令工厂与路线分段都在这里。
+// 读取自动选择与联盟，按选择名创建对应自动命令。
+// 选择名是外部查找键；定义表、命令工厂与轨迹预热都在这里。
 package frc.robot.commands.auto;
 
-import choreo.trajectory.SwerveSample;
-import choreo.trajectory.Trajectory;
 import frc.robot.Constants;
 import frc.robot.commands.drive.CharacterizeDrive;
 import frc.robot.commands.drive.CharacterizeDrive.Options.*;
@@ -23,20 +21,24 @@ import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.networktables.StringArrayPublisher;
 import org.wpilib.networktables.StringSubscriber;
 
-/** 自动选择器：读选择/联盟，按名称查表创建命令；选择在 initialize 冻结。 */
+/** 自动选择器：读选择/联盟，按名称查表创建命令；上电预载轨迹，选择在 initialize 冻结。 */
 public final class AutoSelector implements AutoCloseable {
   public enum Kind {
     ACTIVITY,
     TRAJECTORY
   }
 
-  public record Context(Drive drive, DoubleSupplier clock, Optional<Boolean> alliance) {}
+  public record Context(
+      Drive drive,
+      DoubleSupplier clock,
+      Optional<Boolean> alliance,
+      TrajectoryRepository trajectories) {}
 
   public record Definition(String name, Kind kind, Function<Context, SelectedAuto> factory) {}
 
-  public record SelectedAuto(Command command, Optional<DoubleSupplier> progress) {
+  public record SelectedAuto(Command command) {
     public static SelectedAuto activity(Command command) {
-      return new SelectedAuto(command, Optional.empty());
+      return new SelectedAuto(command);
     }
   }
 
@@ -72,7 +74,6 @@ public final class AutoSelector implements AutoCloseable {
           characterization(
               "SysIdSteerDynamicReverse", Mode.DYNAMIC, Axis.STEER, Direction.REVERSE));
 
-  public static final List<String> OPTIONS = ALL.stream().map(Definition::name).toList();
   public static final Map<String, Definition> BY_NAME =
       ALL.stream().collect(Collectors.toUnmodifiableMap(Definition::name, d -> d));
 
@@ -81,6 +82,7 @@ public final class AutoSelector implements AutoCloseable {
   private final StringArrayPublisher options;
   private final Drive drive;
   private final DoubleSupplier clock;
+  private final TrajectoryRepository trajectories = new TrajectoryRepository();
 
   public AutoSelector(Drive drive, DoubleSupplier clock) {
     this.drive = drive;
@@ -88,7 +90,21 @@ public final class AutoSelector implements AutoCloseable {
     var table = NetworkTableInstance.getDefault().getTable("Auto");
     selection = table.getStringTopic("Selected").subscribe(System.getProperty("frc.auto", "Hold"));
     options = table.getStringArrayTopic("Options").publish();
-    options.set(OPTIONS.toArray(String[]::new));
+    // 上电预载所有轨迹：自动开始只取缓存，不在 autonomousInit 读文件。
+    trajectories.preload(
+        ALL.stream().filter(d -> d.kind() == Kind.TRAJECTORY).map(Definition::name).toList());
+    options.set(selectableOptions().toArray(String[]::new));
+  }
+
+  /** 活动项始终可选；轨迹项只在预载成功时可选，避免列出必定失败的自动。 */
+  private List<String> selectableOptions() {
+    var selectable = new ArrayList<String>();
+    for (var definition : ALL) {
+      if (definition.kind() == Kind.ACTIVITY || trajectories.load(definition.name()).isPresent()) {
+        selectable.add(definition.name());
+      }
+    }
+    return selectable;
   }
 
   public void readInputs() {
@@ -108,7 +124,7 @@ public final class AutoSelector implements AutoCloseable {
     if (definition == null) {
       return rejected(drive, "Unknown autonomous " + inputs.selected);
     }
-    return definition.factory().apply(new Context(drive, clock, alliance()));
+    return definition.factory().apply(new Context(drive, clock, alliance(), trajectories));
   }
 
   static SelectedAuto rejected(Drive drive, String error) {
@@ -147,32 +163,17 @@ public final class AutoSelector implements AutoCloseable {
   }
 
   private static SelectedAuto createRoute(Context context, String name, boolean continuous) {
-    List<AutoSequence.Segment> segments;
-    // 只把轨迹读取/分段失败转成拒绝命令；内部错误保留原异常。
+    // 只把轨迹缺失或构造失败转成拒绝命令；不预校验字节或运动学。
     try {
-      var trajectory = new TrajectoryRepository(context.drive().profile()).load(name);
-      segments = segments(trajectory, continuous);
-    } catch (IllegalArgumentException | NoSuchElementException e) {
-      return rejected(context.drive(), e.toString());
+      if (context.trajectories().load(name).isEmpty()) {
+        return rejected(context.drive(), "Missing trajectory " + name);
+      }
+      var command = new AutoSequence(context.drive(), name, continuous, context::alliance, true);
+      command.setName("Auto-" + name);
+      return new SelectedAuto(command);
+    } catch (RuntimeException e) {
+      return rejected(context.drive(), "Auto " + name + ": " + e);
     }
-    var command =
-        new AutoSequence(
-            context.drive(), segments, context.clock(), context::alliance, true, Map.of());
-    command.setName("Auto-" + name);
-    return new SelectedAuto(command, Optional.of(command::progress));
-  }
-
-  /** 把整条轨迹分成连续段或单段到位。 */
-  public static List<AutoSequence.Segment> segments(
-      Trajectory<SwerveSample> trajectory, boolean continuous) {
-    if (continuous) {
-      return List.of(
-          new AutoSequence.Segment(
-              trajectory.getSplit(0).orElseThrow(), AutoSequence.Completion.CONTINUE),
-          new AutoSequence.Segment(
-              trajectory.getSplit(1).orElseThrow(), AutoSequence.Completion.SETTLE));
-    }
-    return List.of(new AutoSequence.Segment(trajectory, AutoSequence.Completion.SETTLE));
   }
 
   @Override

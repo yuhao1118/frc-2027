@@ -14,17 +14,6 @@
 | `/RealOutputs/Scheduler/Events` | 每周期 JSON 事件数组 | 名称、requirements、初始化/结束/中断者；固定键保留同周期多个事件 |
 | `/RealOutputs/Lights/Regions/*` | 来源、效果、进度、像素 | 分区仲裁与覆盖依据 |
 
-Replay 输出在 `/ReplayOutputs/`。AdvantageKit WPILOGReader 会跳过旧 ReplayOutputs；完整 Robot 的比较器直接捕获本次 Logger receiver table，避免把缺值当结果。
+回放走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`；AdvantageKit WPILOGReader 会跳过旧 ReplayOutputs。日志用 AdvantageScope 查看。
 
-## 分析入口
-
-```sh
-./gradlew analyzeLog -Plog=validation/logs/6766-A-figure8-nominal-1.wpilog \
-  -Pout=validation/analysis/window -Pstart=4 -Pend=8
-```
-
-`start/end` 是日志内 `Runtime/Clock/TimestampSeconds` 的绝对秒值；批量日志从 0 开始，完整 Robot 日志使用单调时钟起点。先看 summary 的 firstSeconds/lastSeconds 再选窗口。
-
-输出 `summary.json / interval.csv / frames.csv`。摘要包含参数、原始样本年龄/信号时间差、视觉过滤、融合决定周期计数、模块速度误差和排查样本。帧通过过滤称为 FrameValid；最终融合接受另看 Localization。
-
-没有独立 GroundTruth 的实车日志没有可用的真值误差样本。启动/禁用样本默认包含在统计中；定位尚未初始化时的误差不能混入标称路径精度验收。耦合回归只接收静止转向 SysId 的有效原始数据。
+没有独立 GroundTruth 的实车日志没有可用的真值误差样本。定位尚未初始化时的误差不能混入标称路径精度验收。

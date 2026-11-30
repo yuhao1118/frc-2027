@@ -9,22 +9,19 @@ import org.junit.jupiter.api.Test;
 class RobotProfilesTest {
   @Test
   void teamRegistryIsExplicitAndUnknownTeamsCannotCreateHardware() {
-    assertTrue(new RobotProfiles(0).find(0).isEmpty());
-    assertTrue(new RobotProfiles(0).find(42).isEmpty());
-    assertEquals("6766-A", new RobotProfiles(0).find(6766).orElseThrow().id());
-    // Test-only team fixture is not a deployment default.
-    assertEquals("secondary-B", new RobotProfiles(1234).find(1234).orElseThrow().id());
-    assertFalse(RuntimeIdentity.real(42, 0).permitsHardware());
-    assertThrows(IllegalArgumentException.class, () -> new RobotProfiles(6766));
+    assertTrue(RobotProfiles.find(0).isEmpty());
+    assertTrue(RobotProfiles.find(42).isEmpty());
+    assertEquals("6766-A", RobotProfiles.find(6766).orElseThrow().id());
+    assertFalse(RuntimeIdentity.real(42).permitsHardware());
   }
 
   @Test
   void replayUsesSavedProfileAndRejectsCorruptedIdentity() {
-    var original = RobotProfiles.simulation("secondary-B");
+    var original = RobotProfiles.simulation("6766-A");
     var restored = RuntimeIdentity.replay(0, original.json(), original.checksum());
     assertEquals(original, restored.profile().orElseThrow());
     assertEquals(original.checksum(), restored.profile().orElseThrow().checksum());
-    assertEquals("secondary-B", restored.profile().orElseThrow().id());
+    assertEquals("6766-A", restored.profile().orElseThrow().id());
     assertThrows(
         IllegalArgumentException.class,
         () -> RuntimeIdentity.replay(0, original.json() + " ", original.checksum()));

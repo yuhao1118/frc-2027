@@ -1,6 +1,6 @@
 # 工程规则
 
-这里维护共用的 2027 起始工程。先读 [README](README.md) 和 [架构](ARCHITECTURE.md)，再进入模块规则；当前验收证据在 [Spec 报告](specs/20261130-season-starter/report.md)。
+这里维护共用的 2027 起始工程。先读 [README](README.md) 和 [架构](ARCHITECTURE.md)，再进入模块规则。
 
 ## 硬约束
 
@@ -22,9 +22,9 @@
 | 任务 | 先读 | 必要验证 |
 | --- | --- | --- |
 | 新机构 | `docs/reference/module-template.md` | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
-| 底盘/定位 | 本模块 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后运行 `validateSeason` 和原生回放 |
+| 底盘/定位 | 本模块 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后运行定位/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | 灯效 AGENTS | 分区仲裁、租期、释放、断连恢复；实机动画另测 |
 | vendor/生成 | `generation/`、迁移记录 | `build`、`verify_assets.py`、SystemCore 打包与桌面 JNI |
 
-结果报告区分普通测试、闭环仿真、原生回放和实车。不能把未运行的平台或未标定参数写成已通过。
+结果报告区分普通测试和实车。不能把未运行的平台或未标定参数写成已通过。

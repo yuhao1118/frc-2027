@@ -274,28 +274,7 @@ public final class RobotContainer implements AutoCloseable {
   }
 
   public Command getAutonomousCommand() {
-    var selected = autoSelector.select();
-    var task =
-        selected
-            .progress()
-            .map(
-                progress ->
-                    new Lights.Task(
-                        "auto-progress",
-                        Set.of(),
-                        Lights.ACTION,
-                        Lights.TaskKind.PROGRESS,
-                        () -> LightEffect.fill(LightColor.PROGRESS),
-                        progress,
-                        .1,
-                        false))
-            .orElseGet(
-                () ->
-                    Lights.Task.state(
-                        "auto-progress",
-                        Lights.ACTION,
-                        () -> LightEffect.chase(LightColor.PROGRESS)));
-    return new WithLights(selected.command(), lights, task);
+    return autoSelector.select().command();
   }
 
   @Override

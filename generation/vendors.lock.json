@@ -60,8 +60,7 @@
     }
   },
   "generated": {
-    "src/main/java/frc/robot/generated/ChoreoTraj.java": "3ecae16da0672b940741322e2ed5e1e147a3b8589b6bf211fb5df5c832dd1e37",
-    "src/main/java/frc/robot/generated/ChoreoVars.java": "23352fe2c5e6da9656a3540d0df1eca0f21f9358cc25bfc42014d726f9f25473",
+    "src/main/java/frc/robot/generated/ChoreoVars.java": "819d4e8105ba7fd25c07c76b7b9c3d3c3ffe27e83c7c021de8c69dbc174c7220",
     "src/main/java/frc/robot/generated/SwerveSimulationConstants.java": "d0f1e4b9a4559a1ca30259c567b6b860b2274bd48595b8f0b64c0b0737de1741",
     "src/main/java/frc/robot/generated/TunerConstants.java": "2564d73999d77693d72a3410d1493432a94cbc8a87421dcd5874395ef4b7978f"
   },

@@ -12,7 +12,7 @@
 | 相机外参 / Pigeon 安装角 | 相机 m/rad；Pigeon 度 | profile，当前未标定 |
 | 预测位姿 | SE(2) 恒速度；最长 0.25 s | 独立输出，不写回估计器；拒绝过期和历史越界 |
 
-配置分三层：真正全局的主周期在 Constants；模块算法常量在 DriveConstants/AutoConstants/VisionConstants；两台硬件与模型差异在 RobotProfile。所有可变控制状态属于实例。
+配置分三层：真正全局的主周期在 Constants；模块算法常量在 DriveConstants/AutoConstants/VisionConstants；机器人硬件与模型在 RobotProfile。所有可变控制状态属于实例。
 
 SIM 可用 `frc.sim.profile / pose / seed / alliance` 显式设置身份、初始真值、噪声与联盟。`pose=x,y,yawDegrees` 只在 IOFactory 创建物理世界时使用；自动 reset 不重设真值。
 

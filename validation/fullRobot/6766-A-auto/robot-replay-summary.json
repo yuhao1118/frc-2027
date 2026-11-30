@@ -1,7 +1,0 @@
-{
-  "maxVelocityDelta": 0.0,
-  "cycles": 2001,
-  "scope": "Production Robot + replay IO + v2 scheduler + vision decisions + lights arbitration",
-  "decisionDifferences": 0,
-  "maxPoseDelta": 1.0842021724855044E-19
-}

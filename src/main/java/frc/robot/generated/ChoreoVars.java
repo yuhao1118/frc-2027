@@ -1,4 +1,4 @@
-// 导出标定轨迹索引与模型参数，供自动加载及资产校验使用。
+// 导出 Choreo 变量与模型参数，供自动及资产校验使用。
 // 由 tools/generate_trajectories.py 生成；修改模型后重生成，禁止手改。
 package frc.robot.generated;
 
@@ -15,10 +15,4 @@ public final class ChoreoVars {
   public static final double ROBOT_6766_A_WHEELRADIUSMETERS = 0.0508;
   /** m/s; example unmeasured profile. */
   public static final double ROBOT_6766_A_MAXMODULEVELOCITY = 4.7;
-  /** kg; example unmeasured profile. */
-  public static final double ROBOT_SECONDARY_B_MASSKG = 56.0;
-  /** m; example unmeasured profile. */
-  public static final double ROBOT_SECONDARY_B_WHEELRADIUSMETERS = 0.0508;
-  /** m/s; example unmeasured profile. */
-  public static final double ROBOT_SECONDARY_B_MAXMODULEVELOCITY = 4.7;
 }

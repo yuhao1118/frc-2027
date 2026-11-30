@@ -22,9 +22,9 @@ class LightsTest {
   }
 
   @Test
-  void priorityTiesPartitionsAndExpiredLeaseRestoreBaseForBothLayouts() {
-    // 两种布局分别检查分区覆盖、同优先级排序和过期恢复。
-    for (var p : List.of(Profiles.primary(), Profiles.secondary())) {
+  void priorityTiesPartitionsAndExpiredLeaseRestoreBase() {
+    // 检查分区覆盖、同优先级排序和过期恢复。
+    for (var p : List.of(Profiles.primary())) {
       var time = new AtomicReference<>(0.0);
       var io = new LightsIOSim(p.lights());
       try (var lights = new Lights(io, p.lights(), time::get)) {

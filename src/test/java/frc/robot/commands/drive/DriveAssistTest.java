@@ -129,14 +129,11 @@ class DriveAssistTest {
   }
 
   @Test
-  void allianceMirrorIsAnInvolutionAndSecondaryUsesItsOwnDriverLimit() {
+  void allianceMirrorIsAnInvolution() {
     var pose = new Pose2d(2, 3, Rotation2d.fromDegrees(25));
     assertEquals(
         pose.getX(),
         FieldTransforms.mirror(FieldTransforms.mirror(pose, true, 16), true, 16).getX(),
         1e-9);
-    var r = new DriveRequest(true, 1, 0, 0, true, false, Rotation2d.ZERO);
-    assertEquals(
-        3.5, DriveCommands.robotRelative(r, Profiles.secondary(), Rotation2d.ZERO).vx, 1e-9);
   }
 }

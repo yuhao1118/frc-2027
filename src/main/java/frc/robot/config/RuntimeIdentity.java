@@ -7,8 +7,8 @@ import java.util.Optional;
 
 /** 启动时冻结的身份；回放恢复完整标定，而非当前注册表默认值。 */
 public record RuntimeIdentity(Mode mode, int team, Optional<RobotProfile> profile, String error) {
-  public static RuntimeIdentity real(int team, int secondaryTeam) {
-    var found = new RobotProfiles(secondaryTeam).find(team);
+  public static RuntimeIdentity real(int team) {
+    var found = RobotProfiles.find(team);
     String error = "";
     if (found.isEmpty()) {
       error = "Unregistered team " + team;
@@ -17,11 +17,7 @@ public record RuntimeIdentity(Mode mode, int team, Optional<RobotProfile> profil
   }
 
   public static RuntimeIdentity sim(String id) {
-    int team = 0;
-    if (id.equals("6766-A")) {
-      team = 6766;
-    }
-    return new RuntimeIdentity(Mode.SIM, team, Optional.of(RobotProfiles.simulation(id)), "");
+    return new RuntimeIdentity(Mode.SIM, 6766, Optional.of(RobotProfiles.simulation(id)), "");
   }
 
   public static RuntimeIdentity replay(int originalTeam, String profileJson, String checksum) {

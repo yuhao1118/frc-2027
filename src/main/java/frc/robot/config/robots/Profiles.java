@@ -1,5 +1,5 @@
-// 集中定义两台机器人的示例底盘、相机及灯效配置。
-// 未测量参数保持未 commissioning，第二台实际队号由部署配置提供。
+// 集中定义机器人的示例底盘、相机及灯效配置。
+// 未测量参数保持未 commissioning，单台示例。
 package frc.robot.config.robots;
 
 import frc.robot.config.RobotProfile;
@@ -7,19 +7,12 @@ import frc.robot.config.RobotProfile.*;
 import frc.robot.generated.SwerveSimulationConstants;
 import java.util.List;
 
-/**
- * Both profiles are examples pending measurement. Secondary team must be entered in deployment
- * config.
- */
+/** Example profile pending measurement. */
 public final class Profiles {
   private Profiles() {}
 
   public static RobotProfile primary() {
     return create(new Dimensions("6766-A", 54, 6.0, 4.0, .5, 24));
-  }
-
-  public static RobotProfile secondary() {
-    return create(new Dimensions("secondary-B", 56, 6.4, 3.5, .35, 20));
   }
 
   /** 只有已测量的差异放在这里；共享硬件布局在下面定义。 */
