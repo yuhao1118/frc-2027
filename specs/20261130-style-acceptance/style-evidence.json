@@ -1,0 +1,867 @@
+{
+  "branch": "refactor/style-acceptance",
+  "baseline": "Local pre-edit snapshot; repository has no commit or remote",
+  "javaFiles": 85,
+  "handwrittenFiles": 81,
+  "generatedFiles": 4,
+  "qualifiedTypesBefore": 124,
+  "qualifiedTypesAfter": 0,
+  "productionTernaries": 0,
+  "longMethodsWithChineseGrouping": 47,
+  "missingGrouping": [],
+  "unchangedVendorDefinitions": 7,
+  "unchangedGeneratedInputsAndTrajectories": [
+    "generation/models/secondary-B.json",
+    "generation/models/6766-A.json",
+    "generation/ctre/provenance.json",
+    "generation/ctre/TunerConstants.java.raw",
+    "generation/ctre/swerve.json"
+  ],
+  "files": [
+    {
+      "path": "src/main/java/frc/robot/Constants.java",
+      "sha256": "ce14914a832220f552a8daf432501950e869b203e6e9780a61c886073cf36c80",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/Main.java",
+      "sha256": "71f19147dfa124ada6e4f049eba4b8a8cfed6b9e40b3404ebf9cb3a35ace5cd3",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/Robot.java",
+      "sha256": "ae954e52b286fed50f1772f23ae51b3038cf99024a783df676882e6098de9b4f",
+      "generated": false,
+      "beforeQualifiedTypes": 9,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/RobotContainer.java",
+      "sha256": "8afa168a8f1ace34da47224840cb88341ac1201b0f603bc32988600a3e3b2ba7",
+      "generated": false,
+      "beforeQualifiedTypes": 6,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "configurePersistentLights",
+        "configureBindings"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/auto/AutoConstants.java",
+      "sha256": "2e72c11d6bad2b5c0fab17ddf9ff46d7ea9915ed0dab14b83fc5849b6fda8b59",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/auto/AutoDefinition.java",
+      "sha256": "a0f411434e814007218a5d12ffcb3387fc22e12ad9d647ac5687591d31026034",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/auto/AutoSelector.java",
+      "sha256": "b913c0f57c4cb086b5460faebceacb5fc22e4c721a0ee76cb08a60cdfbb01650",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/auto/AutoSequence.java",
+      "sha256": "417d9a98152d3597dd7b8306a66e39973b8e19fc47429733e93a987472e1f0cb",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/auto/TrajectoryFollower.java",
+      "sha256": "bc497b0de7e818e873978cbc7351e437388d70028bcf4bb654530e60d99640bf",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "accept"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/auto/TrajectoryRepository.java",
+      "sha256": "85581feb9c5b1303a38498919ee64ac04d3accc8a61de50e992bd1ce078ae2e8",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "validate"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/CharacterizationOptions.java",
+      "sha256": "37be00598c984f670a3d36b0feb0b4785d8235869b6e8361f922168e8a8618eb",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/CharacterizeDrive.java",
+      "sha256": "d44f904e5dbe95516f8f6481c5ce6c16ead11307aa72c943c6d845e0ba6878fa",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/DriveToPose.java",
+      "sha256": "b320ed9ae4180d2dd943f4c95e343f5d48d281fb3c0eb1a193e988ce7d6681a4",
+      "generated": false,
+      "beforeQualifiedTypes": 4,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "updateVelocity"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/DriveWithHeading.java",
+      "sha256": "d37567360e85dcaf193572ee0d390c0c14865fc804cc09bb7c8a280a32cc0a4b",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "execute"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/DriverVelocity.java",
+      "sha256": "8a4d5adcac1717cb86b170578b343d167d274bab91114f83bb91a8d17405cada",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/LockWheels.java",
+      "sha256": "82ce97f1754445673f0d17aed6190481da0651a82bd06245cc8d8aeffc7dbfee",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/ResetDriverHeading.java",
+      "sha256": "da3f658eb5693c0b8a2d32d0f7e01a18a3e368e2dd54bb42a6db72ac1d2e4bfb",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/TeleopDrive.java",
+      "sha256": "1622220eabc587a22816c2d2ec6523bec82801199954a2ff3c0cc8f0678d2e3a",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/drive/WheelRadiusCalibration.java",
+      "sha256": "2bd967893d2bdaf83d8faf5946a9e3ae686646fe6446a01e2731f6ae09dcd694",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "execute"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/commands/lights/WithLights.java",
+      "sha256": "073393a0e3ff49df01b15d88ca73648e172d0f9325892f6a096a9a3e03894684",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/config/IOFactory.java",
+      "sha256": "31cee784e3d57cf2c4d5b4b388bad430a839701ad5a73ba1d805a83a8f8a2e18",
+      "generated": false,
+      "beforeQualifiedTypes": 12,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "drive",
+        "vision"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/config/LoopClock.java",
+      "sha256": "26c05ac59c62dc546b06c578c418208ea029dd0ef116f751df6e3ec366230cc2",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/config/MotorModels.java",
+      "sha256": "d0deab9a9106e2c4b9408c79c94bdafe0e34af0597c9143809ad0ac537941223",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/config/RobotProfile.java",
+      "sha256": "9c9f43bc71ed4956824cce10cee620dfca5bb3879f40eba8cd6c0e8f8200a41a",
+      "generated": false,
+      "beforeQualifiedTypes": 4,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "DriveModel",
+        "RobotProfile"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/config/RobotProfiles.java",
+      "sha256": "2faddc593a518463ca9b4ae31457ff2994b1a0a6f5eb11cdb262cfdd266aa583",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/config/RuntimeIdentity.java",
+      "sha256": "0ef1fee83e64055ef9c890631ee30280631e9f0b114347f83c3d20bce7b41add",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/config/Startup.java",
+      "sha256": "2cf8b3aa624078e4800b247671baef994e080097660f18295b7df67465e8bdb0",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "readReplayIdentity"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/config/robots/Profiles.java",
+      "sha256": "3d32c8bc2cfc6bdeeffb18915536706fe3fdb0716bfd5285e7c7a883121c4432",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "driveModel"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/controls/DriverControls.java",
+      "sha256": "249a8135bc0136024aa9e73cfbf14a4ea04557ece82416f392de724da6ae1e59",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/controls/DriverIO.java",
+      "sha256": "9bcebf04182247d9182ec50a16a5aae8f6565f7bff946be90ae98b8694081dfe",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/controls/DriverIOGamepad.java",
+      "sha256": "255af4dd8891ff10e15b988397d4f9698f6594f4eb3b021449bd6242ff2aca15",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/field/FieldTransforms.java",
+      "sha256": "d58a527c74c682b030ef02ffe8739ffe55abd60fa432df4ce2c670e698773a43",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/generated/ChoreoTraj.java",
+      "sha256": "3ecae16da0672b940741322e2ed5e1e147a3b8589b6bf211fb5df5c832dd1e37",
+      "generated": true,
+      "beforeQualifiedTypes": 18,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/generated/ChoreoVars.java",
+      "sha256": "23352fe2c5e6da9656a3540d0df1eca0f21f9358cc25bfc42014d726f9f25473",
+      "generated": true,
+      "beforeQualifiedTypes": 3,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/generated/SwerveSimulationConstants.java",
+      "sha256": "d0f1e4b9a4559a1ca30259c567b6b860b2274bd48595b8f0b64c0b0737de1741",
+      "generated": true,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/generated/TunerConstants.java",
+      "sha256": "2564d73999d77693d72a3410d1493432a94cbc8a87421dcd5874395ef4b7978f",
+      "generated": true,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/localization/Localization.java",
+      "sha256": "94f2d561c8bd4678052d49773664584def460abaffe7abe0962db4c3cc0f46dd",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "observe"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/localization/VisionObservation.java",
+      "sha256": "c811d18e68dca3b794d804e9c8951d506b9a0ad00900e796f418315616ae8522",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/simulation/PhysicsWorld.java",
+      "sha256": "d3be5854dbf5042bc2fe9d1a757f11eb2afa0523e69381efb560ff5180ac4768",
+      "generated": false,
+      "beforeQualifiedTypes": 4,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "stepContact"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/simulation/SensorFaults.java",
+      "sha256": "14c5071ca3eaa87b79bf9c535f4782c6d37aa2aa4485509f0efc8e059d7e9e0d",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "SensorFaults"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/Drive.java",
+      "sha256": "2c06fb0ea87816bc97042d256fd539191cb45449246c3f8252b7f6ebfbdc342c",
+      "generated": false,
+      "beforeQualifiedTypes": 3,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "Drive",
+        "runVelocity"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/DriveConstants.java",
+      "sha256": "6a66c5a395b787b8b0eab611aaa024ce965b2a145389e98a6c27ff334d720a28",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/DriveIO.java",
+      "sha256": "5220a46dafc60fafe948d0dbc81aa767bcee611241fcb7d45c705ca4fbb84c7f",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java",
+      "sha256": "c888194784db2b8b317b5ef9966f32579428d0f3dae8ec9e0e0a56c0c329174c",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "captureSample"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/DriveIOSim.java",
+      "sha256": "8633ab70678d8ceb9d5538f4898f88090252cea2e4832e5b4d3f9ae5c626b025",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "sampleBatch"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/PhoenixConfiguration.java",
+      "sha256": "f783de5362133a997b3fdeb2cf8fa266c4e651fe1bc3dc7aae57afe14e307273",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "moduleFactory"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/PhoenixModuleRequest.java",
+      "sha256": "c7f51b6346cb7ee2d826ca3af24e96b2a6fec6c1f3f1b546e867bee0f1c0ca30",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/drive/PhoenixSmoke.java",
+      "sha256": "5ad140ddebdc8c2702c8990b3ad690a2bd2b1fc67f6f50bbe36eb5973bef8daa",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "main"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/lights/LightColor.java",
+      "sha256": "8fd1b74828d89407d5d6dc882c2ddc4435cdcf960a6af556ac0c3b7261b69f09",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/lights/LightEffect.java",
+      "sha256": "d0d46a7a108a99fb66a7a10a9251353196df783052b3be41e24aac583a7eee90",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/lights/Lights.java",
+      "sha256": "f69607c69372bcc8d27ffc696be338c28d0ff68fc6bb2a0dc32d456a273521e3",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/lights/LightsIO.java",
+      "sha256": "d4ce35650a64ed0130d6faecdb2cd07f0ae422c2a52dfe06929f23595681c93b",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/lights/LightsIOCANdle.java",
+      "sha256": "b6e85c4d4a9bc403ceb449b1d2c01ab1de787541323b4062af9d0fc4da8c1835",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "updateInputs",
+        "renderPixels"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/lights/LightsIOSim.java",
+      "sha256": "85051d1d6c6f30287fe3d6c1550f64cf8708ad98462ce87e22004f1649f372d3",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/CameraFrame.java",
+      "sha256": "6837876679879829e154fcf1598bdc0eea59407e1b14e93edbcee1f5b039f971",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "rejection"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/LimelightFrame.java",
+      "sha256": "80ad664b15cc3e5187a5d919bbad5631a356ee5972dcbb37d165e8e380c1fcfa",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "parse"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/PhotonFrameSolver.java",
+      "sha256": "baecede47930b720f1dd6317ae116f37f032edb3c7e0eef6039ab6f7855318dd",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "solve"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/Vision.java",
+      "sha256": "88650f9a6569f886ba66923c0ced8dc21e515caac133ae6fb63279af04148ebd",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "updateInputs"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/VisionConstants.java",
+      "sha256": "92a7f8da500edf7b7ce15144320f93911f86a0064ba28d22d583b6600dfbe0ef",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/VisionField.java",
+      "sha256": "3884c6db54a2956530332eeecc60d1b81c1f84430e2293fec52ea4f5f8c6d68d",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/VisionIO.java",
+      "sha256": "48067411b96317121888424c6b6286f876b9fa8d8804e039e5db8c9903600434",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/VisionIOGroup.java",
+      "sha256": "f641dde4edfbbbbce6ae9648c06b4cacad99bbe3a4bfa2e3023b7ff6f6f946d3",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/VisionIOLimelight.java",
+      "sha256": "175fadb34d56eda8dcb3eb864d55d4bc8dd859d20e1c4f83ebf745b6533bc475",
+      "generated": false,
+      "beforeQualifiedTypes": 3,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/VisionIOPhotonVision.java",
+      "sha256": "45d7e5726db3c96a36567348b4eeba95aa25d7f266e0537e6ce483f7185317bb",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/subsystems/vision/VisionIOPhotonVisionSim.java",
+      "sha256": "19520da0f98d87598c8d4990cde30cc740628667805432fcbfc446ae046157d7",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "VisionIOPhotonVisionSim"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/telemetry/FiniteRobotReplay.java",
+      "sha256": "7b6dc2a0d65fa43079b237282275868dd390c6e707a0429c6b09ff53258d1502",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/telemetry/FiniteSimulation.java",
+      "sha256": "05db4552259ea87df1a5a2841b3aaa223657813f659d046a9b3aa75abdcef30b",
+      "generated": false,
+      "beforeQualifiedTypes": 15,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/telemetry/LogAnalysis.java",
+      "sha256": "95031d4d8f98275d25e1acd7c2315969e53d6b49750dea18dedff18f681c5327",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "main",
+        "measureFrames"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/telemetry/ModelExport.java",
+      "sha256": "33a908c477d660f46345df5eecc2094ae114eb42748ecd88da477ff8c405cf02",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/main/java/frc/robot/telemetry/ReplayRunner.java",
+      "sha256": "93c155103df2580ce5de8d19b8d3080aba9b82c2675713f50449499f96b4d391",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "main",
+        "runCycles",
+        "playback",
+        "accept"
+      ]
+    },
+    {
+      "path": "src/main/java/frc/robot/telemetry/ToolArguments.java",
+      "sha256": "35f3de5b55285c50b7b8d5149098b81346a8a7edb969eb47e899113e9e203f04",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/RobotContainerTest.java",
+      "sha256": "3fa7cdee5ac52dc4036b3bb07adee200881fd28c58bca7f2c9b82e961f791457",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/commands/auto/AutoSequenceTest.java",
+      "sha256": "11c1e39fb2e8f53968aa9647f3db8f2657cdd31b89b1c9c47b47b365b5cc2133",
+      "generated": false,
+      "beforeQualifiedTypes": 8,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "bothModelsAndAllPathsTrackIndependentTruthAndSettle",
+        "pauseResumeRepeatAndContinuousBoundaryDoNotStopOrRepeatEvents"
+      ]
+    },
+    {
+      "path": "src/test/java/frc/robot/commands/drive/DriveAssistTest.java",
+      "sha256": "380e5717302adadf89e55dacb1359700471100d544b3d23503c921e3d85fb0f8",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "finishSettlesAgainstIndependentPhysicsAndTimeoutIsSeparateFromSuccess"
+      ]
+    },
+    {
+      "path": "src/test/java/frc/robot/config/RobotProfilesTest.java",
+      "sha256": "9ce976a237506cbfe8c187f839bc2396dc67cc2e42e33a7004e223ff1f04343e",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/config/StartupWpilogTest.java",
+      "sha256": "b2df2a01cd73cff01e722d409f69d0ad88a06ee81ca1a7cb1a2d2b93712714cf",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/localization/LocalizationTest.java",
+      "sha256": "18c1daff79e218c293a9d227343ea9fbbe2cd50943a16c0d2eb1c0a5853b1477",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/simulation/PhysicsWorldTest.java",
+      "sha256": "989d7c0b42d23fc44925c06f9c2ad92fc30b7e147988fd1553f54ced9aee843d",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "disconnectStopsProductionControlAndReconnectReseedsGenerator"
+      ]
+    },
+    {
+      "path": "src/test/java/frc/robot/subsystems/lights/LightsTest.java",
+      "sha256": "b0a08c6b08b5a6e08b244bbe3bcac3ee72f9fd46ba394dbd6bcbf431ac192a1f",
+      "generated": false,
+      "beforeQualifiedTypes": 4,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "priorityTiesPartitionsAndExpiredLeaseRestoreBaseForBothLayouts",
+        "progressCanFallFullDoesNotImplyReadyAndAnimationsClearOnTransitionAndReconnect"
+      ]
+    },
+    {
+      "path": "src/test/java/frc/robot/subsystems/vision/CameraFrameTest.java",
+      "sha256": "8e29ff4aeac7dad03e4bfa0b8e9a0bf70aff73308bdfc9166809c6e039268135",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/subsystems/vision/LimelightFrameTest.java",
+      "sha256": "e56e3281c3a781f70a64bb26520da23ce7848af0484ab4b3361d1acf45c852b9",
+      "generated": false,
+      "beforeQualifiedTypes": 1,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/subsystems/vision/PhotonPhysicsSimTest.java",
+      "sha256": "e3f8f92c04ba929fd0b8e83ccda09e921a0f986e23583c23320a0cd069166ed2",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "photonProjectionUsesTruePoseAtExposureAndDeliversAllThreeCamerasAfterLatency"
+      ]
+    },
+    {
+      "path": "src/test/java/frc/robot/subsystems/vision/VisionTest.java",
+      "sha256": "4ae7bfc512396f6eabde76b7690af497fac5f934bd4817370ed746dba924d376",
+      "generated": false,
+      "beforeQualifiedTypes": 0,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": [
+        "seedsLocalizationAndFusesExactlyOnceAfterFiltering",
+        "schedulerFusesVisionRegardlessOfSubsystemRegistrationOrder"
+      ]
+    },
+    {
+      "path": "src/test/java/frc/robot/support/FakeDriveIO.java",
+      "sha256": "083e42adfc64cb3f9024adcba1559bd1f1707f9934657320121329cd89a10d43",
+      "generated": false,
+      "beforeQualifiedTypes": 3,
+      "afterQualifiedTypes": 0,
+      "ternaries": 0,
+      "longMethods": []
+    },
+    {
+      "path": "src/test/java/frc/robot/validation/SeasonValidationTest.java",
+      "sha256": "2e959da297fc2b67ee2fee326604669a934d0dd9ab00dabdfc35f173b577a150",
+      "generated": false,
+      "beforeQualifiedTypes": 2,
+      "afterQualifiedTypes": 0,
+      "ternaries": 1,
+      "longMethods": [
+        "run",
+        "batch",
+        "scriptedManualProducesRawDriverAndMotionLogsForBothProfiles"
+      ]
+    }
+  ]
+}

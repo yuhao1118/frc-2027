@@ -1,0 +1,69 @@
+{
+  "wpilib": "2027.0.0-alpha-8",
+  "java": 25,
+  "vendors": {
+    "AdvantageKit.json": {
+      "version": "27.0.0-alpha-7",
+      "sha256": "5ad358e83e8c0f97b53cdf140de13b5231c7653ba1eebdb49ebce3cc624355d7",
+      "jsonUrl": "https://github.com/Mechanical-Advantage/AdvantageKit/releases/download/v27.0.0-alpha-7/AdvantageKit.json",
+      "mavenUrls": [
+        "https://frcmaven.wpi.edu/artifactory/littletonrobotics-mvn-release/"
+      ]
+    },
+    "ChoreoLib.json": {
+      "version": "2027.0.0-alpha-3",
+      "sha256": "753e5876a5ecb70f3f8026a3d5cea02303e825b9ae931747c7fb30b38c81bd30",
+      "jsonUrl": "https://choreo.autos/lib/ChoreoLib2027Alpha.json",
+      "mavenUrls": [
+        "https://frcmaven.wpi.edu/artifactory/sleipnirgroup-mvn-release/",
+        "https://repo1.maven.org/maven2"
+      ]
+    },
+    "CommandsV2.json": {
+      "version": "1.0.0",
+      "sha256": "c8ff24e151209acf62d81824ddaf90c1eefc442f8a625c6f58c19029be2cc846",
+      "jsonUrl": "",
+      "mavenUrls": []
+    },
+    "PathplannerLib.json": {
+      "version": "2027.0.0-alpha-4.1",
+      "sha256": "d38ab09143bc4fb7df999d6b298b45327f1effb852f985a045b4c1506391015f",
+      "jsonUrl": "https://3015rangerrobotics.github.io/pathplannerlib/PathplannerLibSystemCoreAlpha.json",
+      "mavenUrls": [
+        "https://3015rangerrobotics.github.io/pathplannerlib/repo"
+      ]
+    },
+    "Phoenix6.json": {
+      "version": "26.70.0-alpha-2",
+      "sha256": "410ea0ab22a57a1ac06f27ced1b5e474763e0ef462a3584ec0afb686ea1b2803",
+      "jsonUrl": "https://maven.ctr-electronics.com/release/com/ctre/phoenix6/latest/Phoenix6-frc2027-latest.json",
+      "mavenUrls": [
+        "https://maven.ctr-electronics.com/release/"
+      ]
+    },
+    "VisionRuntime.json": {
+      "version": "2027.0.0-alpha-8",
+      "sha256": "9d3d047af6906c216208c93dde5b7f310f97b8d74249e4abdac099bde31ecf30",
+      "jsonUrl": "",
+      "mavenUrls": [
+        "https://frcmaven.wpi.edu/artifactory/release"
+      ]
+    },
+    "photonlib.json": {
+      "version": "dev-v2027.0.0-alpha-2-90-g36248706",
+      "sha256": "d4f7d73043c26b0e862e5c51ace252e2ad2277f5e86900deb29e5dc3763e4e78",
+      "jsonUrl": "https://github.com/PhotonVision/photonvision/releases/download/Dev/photonlib-v2027.0.0-alpha-2-90-g36248706.json",
+      "mavenUrls": [
+        "https://maven.photonvision.org/repository/internal",
+        "https://maven.photonvision.org/repository/snapshots"
+      ]
+    }
+  },
+  "generated": {
+    "src/main/java/frc/robot/generated/ChoreoTraj.java": "3ecae16da0672b940741322e2ed5e1e147a3b8589b6bf211fb5df5c832dd1e37",
+    "src/main/java/frc/robot/generated/ChoreoVars.java": "23352fe2c5e6da9656a3540d0df1eca0f21f9358cc25bfc42014d726f9f25473",
+    "src/main/java/frc/robot/generated/SwerveSimulationConstants.java": "d0f1e4b9a4559a1ca30259c567b6b860b2274bd48595b8f0b64c0b0737de1741",
+    "src/main/java/frc/robot/generated/TunerConstants.java": "2564d73999d77693d72a3410d1493432a94cbc8a87421dcd5874395ef4b7978f"
+  },
+  "policy": "Intentional updates only. verify_assets is read-only; this command refreshes the reviewed baseline."
+}

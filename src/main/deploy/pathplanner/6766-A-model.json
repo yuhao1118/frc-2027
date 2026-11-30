@@ -1,0 +1,38 @@
+{
+  "modelSHA256": "5e44a93fcef921f27d519a41780f0aed1ca39b146272d7f9c311d84eff3529af",
+  "drive": {
+    "motor": "Falcon500",
+    "massKg": 54.0,
+    "inertiaKgMetersSquared": 6.0,
+    "wheelRadiusMeters": 0.0508,
+    "driveRatio": 6.75,
+    "steerRatio": 12.8,
+    "couplingRatio": 0.0,
+    "wheelbaseMeters": 0.58,
+    "trackwidthMeters": 0.58,
+    "maxVelocity": 4.0,
+    "maxModuleVelocity": 4.7,
+    "maxOmega": 6.0,
+    "friction": 1.2,
+    "slipCurrentAmps": 80.0,
+    "maxSteerRate": 12.0,
+    "canFd": true,
+    "canBus": "can_s1",
+    "pigeonId": 13,
+    "pigeonYawDegrees": 0.0,
+    "pigeonPitchDegrees": 0.0,
+    "pigeonRollDegrees": 0.0,
+    "driveKP": 0.2,
+    "driveKS": 0.0,
+    "driveKV": 0.124,
+    "steerKP": 100.0,
+    "steerKD": 0.5,
+    "proLicensed": false
+  },
+  "moduleOrder": [
+    "FL",
+    "FR",
+    "BL",
+    "BR"
+  ]
+}

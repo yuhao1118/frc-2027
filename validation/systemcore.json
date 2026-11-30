@@ -1,0 +1,736 @@
+{
+  "archive": "build/distributions/frc-2027-systemcore.zip",
+  "nativeLibraries": {
+    "libwpiHal.so.debug": {
+      "artifact": "native/hal-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpiHal.so": {
+      "artifact": "native/hal-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libMrcLib.so",
+        "libntcore.so",
+        "libdatalog.so",
+        "libwpinet.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpiHaljni.so.debug": {
+      "artifact": "native/hal-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpiHaljni.so": {
+      "artifact": "native/hal-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiHal.so",
+        "libwpiutil.so",
+        "libMrcLib.so",
+        "libntcore.so",
+        "libdatalog.so",
+        "libwpinet.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpimath.so.debug": {
+      "artifact": "native/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpimath.so": {
+      "artifact": "native/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libtelemetry.so",
+        "libtunables.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpimathjni.so.debug": {
+      "artifact": "native/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpimathjni.so": {
+      "artifact": "native/wpimath-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpimath.so",
+        "libwpiutil.so",
+        "libtelemetry.so",
+        "libtunables.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libntcore.so.debug": {
+      "artifact": "native/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libntcore.so": {
+      "artifact": "native/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libwpinet.so",
+        "libdatalog.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libntcorejni.so.debug": {
+      "artifact": "native/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libntcorejni.so": {
+      "artifact": "native/ntcore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libntcore.so",
+        "libwpiutil.so",
+        "libwpinet.so",
+        "libdatalog.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpinet.so.debug": {
+      "artifact": "native/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpinet.so": {
+      "artifact": "native/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpinetjni.so.debug": {
+      "artifact": "native/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpinetjni.so": {
+      "artifact": "native/wpinet-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpinet.so",
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpiutil.so.debug": {
+      "artifact": "native/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpiutil.so": {
+      "artifact": "native/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpiutiljni.so.debug": {
+      "artifact": "native/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpiutiljni.so": {
+      "artifact": "native/wpiutil-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libdatalog.so.debug": {
+      "artifact": "native/datalog-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libdatalog.so": {
+      "artifact": "native/datalog-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libdatalogjni.so.debug": {
+      "artifact": "native/datalog-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libdatalogjni.so": {
+      "artifact": "native/datalog-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libdatalog.so",
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libtelemetry.so.debug": {
+      "artifact": "native/telemetry-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libtelemetry.so": {
+      "artifact": "native/telemetry-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libtunables.so.debug": {
+      "artifact": "native/tunables-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libtunables.so": {
+      "artifact": "native/tunables-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libphotontargeting.so.debug": {
+      "artifact": "native/photontargeting-cpp-dev-v2027.0.0-alpha-2-90-g36248706-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libphotontargeting.so": {
+      "artifact": "native/photontargeting-cpp-dev-v2027.0.0-alpha-2-90-g36248706-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libMrcLib.so",
+        "libwpiutil.so",
+        "libdatalog.so",
+        "libwpimath.so",
+        "libwpinet.so",
+        "libntcore.so",
+        "libapriltag.so",
+        "libfields.so",
+        "libopencv_objdetect.so.413",
+        "libopencv_dnn.so.413",
+        "libopencv_stitching.so.413",
+        "libopencv_flann.so.413",
+        "libopencv_features2d.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_photo.so.413",
+        "libopencv_video.so.413",
+        "libopencv_videoio.so.413",
+        "libopencv_core.so.413",
+        "libopencv_gapi.so.413",
+        "libopencv_highgui.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_imgcodecs.so.413",
+        "libopencv_ml.so.413",
+        "libatomic.so.1",
+        "libsystemd.so.0",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libphotontargetingJNI.so.debug": {
+      "artifact": "native/photontargeting-cpp-dev-v2027.0.0-alpha-2-90-g36248706-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libphotontargetingJNI.so": {
+      "artifact": "native/photontargeting-cpp-dev-v2027.0.0-alpha-2-90-g36248706-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libphotontargeting.so",
+        "libwpiutil.so",
+        "libdatalog.so",
+        "libwpimath.so",
+        "libwpinet.so",
+        "libntcore.so",
+        "libcscore.so",
+        "libopencv_objdetect.so.413",
+        "libopencv_dnn.so.413",
+        "libopencv_stitching.so.413",
+        "libopencv_flann.so.413",
+        "libopencv_features2d.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_photo.so.413",
+        "libopencv_video.so.413",
+        "libopencv_videoio.so.413",
+        "libopencv_core.so.413",
+        "libopencv_gapi.so.413",
+        "libopencv_highgui.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_imgcodecs.so.413",
+        "libopencv_ml.so.413",
+        "libatomic.so.1",
+        "libsystemd.so.0",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libfields.so.debug": {
+      "artifact": "native/fields-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libfields.so": {
+      "artifact": "native/fields-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpimath.so",
+        "libwpiutil.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libapriltag.so.debug": {
+      "artifact": "native/apriltag-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libapriltag.so": {
+      "artifact": "native/apriltag-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libwpimath.so",
+        "libtelemetry.so",
+        "libtunables.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libapriltagjni.so.debug": {
+      "artifact": "native/apriltag-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libapriltagjni.so": {
+      "artifact": "native/apriltag-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libapriltag.so",
+        "libwpiutil.so",
+        "libwpimath.so",
+        "libtelemetry.so",
+        "libtunables.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libcscore.so.debug": {
+      "artifact": "native/cscore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libcscore.so": {
+      "artifact": "native/cscore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiutil.so",
+        "libwpinet.so",
+        "libopencv_imgcodecs.so.413",
+        "libopencv_flann.so.413",
+        "libopencv_objdetect.so.413",
+        "libopencv_gapi.so.413",
+        "libopencv_ml.so.413",
+        "libopencv_stitching.so.413",
+        "libopencv_core.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_video.so.413",
+        "libopencv_features2d.so.413",
+        "libopencv_dnn.so.413",
+        "libopencv_highgui.so.413",
+        "libopencv_videoio.so.413",
+        "libopencv_photo.so.413",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libcscorejni.so.debug": {
+      "artifact": "native/cscore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libcscorejni.so": {
+      "artifact": "native/cscore-cpp-2027.0.0-alpha-8-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libcscore.so",
+        "libwpiutil.so",
+        "libwpinet.so",
+        "libopencv_imgcodecs.so.413",
+        "libopencv_flann.so.413",
+        "libopencv_objdetect.so.413",
+        "libopencv_gapi.so.413",
+        "libopencv_ml.so.413",
+        "libopencv_stitching.so.413",
+        "libopencv_core.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_video.so.413",
+        "libopencv_features2d.so.413",
+        "libopencv_dnn.so.413",
+        "libopencv_highgui.so.413",
+        "libopencv_videoio.so.413",
+        "libopencv_photo.so.413",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_calib3d.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_features2d.so.413",
+        "libopencv_flann.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_core.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_dnn.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_features2d.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_flann.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_flann.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_gapi.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_video.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_highgui.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_imgcodecs.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libm.so.6",
+        "libstdc++.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_imgproc.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_ml.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_objdetect.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_dnn.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_photo.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_stitching.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_calib3d.so.413",
+        "libopencv_features2d.so.413",
+        "libopencv_flann.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_video.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_dnn.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_videoio.so.413": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_imgcodecs.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libopencv_java4130.so": {
+      "artifact": "native/opencv-cpp-2027-4.13.0-3-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libopencv_ml.so.413",
+        "libopencv_photo.so.413",
+        "libopencv_objdetect.so.413",
+        "libopencv_video.so.413",
+        "libopencv_videoio.so.413",
+        "libopencv_imgcodecs.so.413",
+        "libopencv_dnn.so.413",
+        "libopencv_calib3d.so.413",
+        "libopencv_features2d.so.413",
+        "libopencv_flann.so.413",
+        "libopencv_imgproc.so.413",
+        "libopencv_core.so.413",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libwpilibio.so.debug": {
+      "artifact": "native/akit-wpilibio-27.0.0-alpha-7-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": []
+    },
+    "libwpilibio.so": {
+      "artifact": "native/akit-wpilibio-27.0.0-alpha-7-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libwpiHal.so",
+        "libdatalog.so",
+        "libwpimath.so",
+        "libwpinet.so",
+        "libwpiutil.so",
+        "libMrcLib.so",
+        "libntcore.so",
+        "libatomic.so.1",
+        "libsystemd.so.0",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libCTRE_Phoenix6.so": {
+      "artifact": "native/api-cpp-26.70.0-alpha-2-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libCTRE_PhoenixTools.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    },
+    "libCTRE_PhoenixTools.so": {
+      "artifact": "native/tools-26.70.0-alpha-2-linuxsystemcore.zip",
+      "machine": "EM_AARCH64",
+      "needed": [
+        "libMrcLib.so",
+        "libatomic.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ]
+    }
+  },
+  "requiredFromSystemCoreOS": [
+    "libMrcLib.so",
+    "libatomic.so.1",
+    "libc.so.6",
+    "libgcc_s.so.1",
+    "libm.so.6",
+    "libstdc++.so.6",
+    "libsystemd.so.0"
+  ],
+  "scope": "All bundled ELF libraries are AArch64; dependencies listed explicitly. OS-provided libraries and firmware require device acceptance."
+}

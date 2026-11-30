@@ -1,0 +1,20 @@
+{
+  "disabledMotionCycles": 0,
+  "mode": "auto",
+  "warmupCycles": 200,
+  "maxConsecutiveOverruns": 0,
+  "p99Millis": 0.7265,
+  "disconnectedEnabledCycles": 0,
+  "requestsObserved": [
+    "Idle",
+    "Velocity"
+  ],
+  "profile": "6766-A",
+  "measuredCycles": 1800,
+  "auto": "straight",
+  "queueFaultCycles": 0,
+  "autoResult": "SUCCESS",
+  "overruns10ms": 0,
+  "cycles": 2000,
+  "scope": "Production Robot.loopFunc + Logger before/after; desktop accelerated simulated clock."
+}

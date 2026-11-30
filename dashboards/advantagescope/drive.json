@@ -1,0 +1,162 @@
+{
+  "version": "4.1.0",
+  "hubs": [
+    {
+      "x": 50,
+      "y": 50,
+      "width": 1440,
+      "height": 900,
+      "state": {
+        "sidebar": {
+          "width": 320,
+          "expanded": [
+            "/RealOutputs",
+            "/Drive/State",
+            "/Vision/Frames"
+          ]
+        },
+        "tabs": {
+          "selected": 0,
+          "tabs": [
+            {
+              "type": 0,
+              "title": "",
+              "controller": null,
+              "controllerUUID": "drivestart",
+              "renderer": "#/",
+              "controlsHeight": 0
+            },
+            {
+              "type": 3,
+              "title": "Practice coordinates (axes)",
+              "controller": {
+                "game": "FRC:Axes",
+                "origin": "blue",
+                "sources": [
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Simulation/GroundTruth",
+                    "logType": "Pose2d",
+                    "visible": true,
+                    "options": {
+                      "color": "#2563eb",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Localization/FusedPose",
+                    "logType": "Pose2d",
+                    "visible": true,
+                    "options": {
+                      "color": "#e07b22",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Localization/OdometryOnly",
+                    "logType": "Pose2d",
+                    "visible": true,
+                    "options": {
+                      "color": "#16a085",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Auto/TargetPose",
+                    "logType": "Pose2d",
+                    "visible": true,
+                    "options": {
+                      "color": "#7c3aed",
+                      "position": "center"
+                    }
+                  }
+                ]
+              },
+              "controllerUUID": "6766practiceposes0000000000000000",
+              "renderer": {
+                "cameraIndex": -2,
+                "orbitFov": 50
+              },
+              "controlsHeight": 300
+            },
+            {
+              "type": 1,
+              "title": "Drive velocity",
+              "controller": {
+                "leftSources": [
+                  {
+                    "type": "line",
+                    "logKey": "/Drive/State/Velocity/vx",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#2563eb"
+                    }
+                  },
+                  {
+                    "type": "line",
+                    "logKey": "/Drive/State/Velocity/vy",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#e07b22"
+                    }
+                  },
+                  {
+                    "type": "line",
+                    "logKey": "/RealOutputs/Drive/ExecutableVelocity/vx",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#16a085"
+                    }
+                  },
+                  {
+                    "type": "line",
+                    "logKey": "/Drive/State/BatteryVolts",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#7c3aed"
+                    }
+                  }
+                ],
+                "rightSources": [],
+                "discreteSources": [
+                  {
+                    "type": "stripes",
+                    "logKey": "/RealOutputs/Drive/Request",
+                    "logType": "String",
+                    "visible": true,
+                    "options": {
+                      "color": "#2563eb"
+                    }
+                  }
+                ],
+                "leftLockedRange": null,
+                "rightLockedRange": null,
+                "leftUnitConversion": {
+                  "type": null,
+                  "factor": 1
+                },
+                "rightUnitConversion": {
+                  "type": null,
+                  "factor": 1
+                },
+                "leftFilter": 0,
+                "rightFilter": 0
+              },
+              "controllerUUID": "4fb2e081e1cfb063035c7cb52ae6da45",
+              "renderer": null,
+              "controlsHeight": 240
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "satellites": []
+}

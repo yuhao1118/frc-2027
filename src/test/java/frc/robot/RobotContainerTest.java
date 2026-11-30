@@ -1,0 +1,238 @@
+// 通过真实调度器验证 RobotContainer 的驾驶绑定及资源优先级。
+// 使用注入输入与模拟底盘，避免直接调用命令执行来替代绑定验收。
+package frc.robot;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import frc.robot.commands.drive.LockWheels;
+import frc.robot.commands.drive.TeleopDrive;
+import frc.robot.controls.DriverControls;
+import frc.robot.controls.DriverIO;
+import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.support.FakeDriveIO;
+import java.util.Optional;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.wpilib.command2.CommandScheduler;
+import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.SimHooks;
+
+/** Exercises production bindings through CommandScheduler, rather than calling execute directly. */
+class RobotContainerTest {
+  private static final class Driver implements DriverIO {
+    boolean connected = true;
+    boolean lock;
+    boolean reset;
+    boolean slow;
+    boolean robotRelative;
+    boolean red;
+    double forward = 1;
+
+    @Override
+    public void updateInputs(DriverIOInputs inputs) {
+      inputs.connected = connected;
+      inputs.forward = forward;
+      inputs.xLock = lock;
+      inputs.resetForward = reset;
+      inputs.slow = slow;
+      inputs.robotRelative = robotRelative;
+      inputs.redAlliance = red;
+    }
+  }
+
+  private final CommandScheduler scheduler = CommandScheduler.getInstance();
+  private Driver driver;
+  private DriverControls controls;
+  private FakeDriveIO io;
+  private Drive drive;
+  private RobotContainer container;
+  private int cameraReads;
+
+  @BeforeAll
+  static void initializeHal() {
+    assertTrue(HAL.initialize());
+    // Alpha 8 masks the robot mode until TimedRobot signals the end of initialization.
+    // This scheduler-only test has no TimedRobot.startCompetition(), so signal it explicitly.
+    DriverStationBackend.observeUserProgramStarting();
+  }
+
+  @BeforeEach
+  void setUp() {
+    scheduler.cancelAll();
+    scheduler.enable();
+    SimHooks.pauseTiming();
+    setMode(RobotMode.TELEOPERATED, true);
+    driver = new Driver();
+    controls = new DriverControls(driver);
+    io = new FakeDriveIO();
+    drive = new Drive(io);
+    container =
+        new RobotContainer(
+            drive,
+            controls,
+            new VisionIO() {
+              @Override
+              public void updateInputs(VisionIOInputs inputs) {
+                cameraReads++;
+              }
+            },
+            Optional.empty());
+  }
+
+  @AfterEach
+  void cleanUp() {
+    scheduler.cancelAll();
+    if (container != null) {
+      container.close();
+    }
+    scheduler.clearComposedCommands();
+    setMode(RobotMode.TELEOPERATED, false);
+    SimHooks.resumeTiming();
+  }
+
+  private void tick() {
+    SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
+    container.beforeScheduler();
+    scheduler.run();
+  }
+
+  private void startDriving() {
+    for (int i = 0; i < 300; i++) {
+      tick();
+    }
+    assertInstanceOf(TeleopDrive.class, scheduler.requiring(drive));
+  }
+
+  private static void setMode(RobotMode mode, boolean enabled) {
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setRobotMode(mode);
+    DriverStationSim.setEnabled(enabled);
+    DriverStationSim.notifyNewData();
+  }
+
+  @Test
+  void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
+    startDriving();
+    assertEquals(drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+    driver.slow = true;
+    for (int i = 0; i < 120; i++) {
+      tick();
+    }
+    assertEquals(drive.profile().drive().maxVelocity() * 0.25, io.requestedVelocity.vx, .03);
+    driver.connected = false;
+    tick();
+    assertTrue(io.stopped);
+    driver.connected = true;
+    tick();
+    assertFalse(io.stopped);
+  }
+
+  @Test
+  void lockPreemptsDefaultAndReleaseRestoresDriving() {
+    startDriving();
+    driver.lock = true;
+    tick();
+    assertInstanceOf(LockWheels.class, scheduler.requiring(drive));
+    assertTrue(io.locked);
+    assertEquals(0, io.requestedVelocity.vx, 1e-9);
+    driver.lock = false;
+    tick();
+    assertTrue(io.stopped); // end(interrupted) before the default command's next execute.
+    tick();
+    assertInstanceOf(TeleopDrive.class, scheduler.requiring(drive));
+    assertTrue(io.requestedVelocity.vx > 0);
+  }
+
+  @Test
+  void lockHasPriorityOverHeadingResetAndDisconnectCancelsLock() {
+    startDriving();
+    driver.lock = true;
+    driver.reset = true;
+    tick();
+    var owner = scheduler.requiring(drive);
+    assertInstanceOf(LockWheels.class, owner);
+    tick();
+    assertSame(owner, scheduler.requiring(drive));
+    driver.connected = false;
+    tick();
+    tick();
+    assertFalse(owner.isScheduled());
+    assertTrue(io.stopped);
+  }
+
+  @Test
+  void headingResetChangesOnlyOperatorReferenceAndResumesDefault() {
+    var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
+    drive.resetPose(pose);
+    startDriving();
+    assertEquals(-drive.profile().drive().maxVelocity(), io.requestedVelocity.vy, .03);
+    driver.reset = true;
+    for (int i = 0; i < 300; i++) {
+      tick();
+    }
+    assertEquals(pose, drive.getPose());
+    assertEquals(pose.getRotation(), controls.driveRequest().forwardDirection());
+    assertEquals(0, io.requestedVelocity.vy, 1e-6);
+    assertEquals(drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+  }
+
+  @Test
+  void redPerspectiveAndRobotRelativeOverrideAreCommandBehavior() {
+    driver.red = true;
+    startDriving();
+    assertEquals(-drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+    driver.robotRelative = true;
+    for (int i = 0; i < 300; i++) {
+      tick();
+    }
+    assertEquals(drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+  }
+
+  @Test
+  void autonomousReservesDriveAndUtilityNeverRunsTeleopOutputs() {
+    startDriving();
+    scheduler.cancelAll();
+    setMode(RobotMode.AUTONOMOUS, true);
+    var auto = container.getAutonomousCommand();
+    scheduler.schedule(auto);
+    driver.lock = true;
+    driver.reset = true;
+    tick();
+    assertSame(auto, scheduler.requiring(drive));
+    assertEquals(0, io.requestedVelocity.vx, 1e-9);
+    scheduler.cancelAll();
+    setMode(RobotMode.UTILITY, true);
+    tick();
+    tick();
+    assertTrue(io.stopped);
+    setMode(RobotMode.TELEOPERATED, true);
+    driver.lock = false;
+    driver.reset = false;
+    tick();
+    tick();
+    assertTrue(io.requestedVelocity.vx > 0);
+  }
+
+  @Test
+  void disabledCancelsMotorCommandButKeepsBothSensorSubsystemsRunning() {
+    startDriving();
+    var command = scheduler.requiring(drive);
+    int cameraBefore = cameraReads;
+    int moduleBefore = io.reads;
+    setMode(RobotMode.TELEOPERATED, false);
+    tick();
+    tick();
+    assertFalse(command.isScheduled());
+    assertTrue(io.stopped);
+    assertEquals(cameraBefore + 2, cameraReads);
+    assertEquals(moduleBefore + 2, io.reads);
+  }
+}

@@ -1,0 +1,61 @@
+# 控制架构
+
+RobotContainer 装配模块，Robot 显式安排每周期顺序。硬件、仿真和回放共享同一控制层；Localization 是控制位姿的唯一来源。
+
+## 1. 数据流
+
+```mermaid
+flowchart LR
+    S[队号 / 日志身份] --> P[不可变 RobotProfile]
+    P --> F[IOFactory]
+    F --> IO[REAL / SIM / REPLAY IO]
+    IO --> I[原始轮组与 IMU / 相机帧]
+    I --> K[Logger.processInputs]
+    K --> L[Localization]
+    L --> C[Commands v2 / Drive]
+    D[手柄 / 自动选择] --> K
+    C --> G[PathPlanner generator]
+    G --> O[模块目标 / 最终轮力]
+    O --> IO
+    C --> T[灯效任务]
+    T --> A[仲裁 / 25 Hz 渲染]
+    A --> H[CANdle / Sim / Replay]
+```
+
+## 2. 主循环
+
+| 阶段 | 谁执行什么 | 完成后的条件 |
+| --- | --- | --- |
+| 1 · 输入 | `beforeScheduler()` 更新时钟、手柄、自动选择、底盘、相机与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
+| 2 · 定位 | Drive 排序视觉观测，Localization 按采样时刻更新里程计，再按曝光时刻融合 | 查询、场地转换、历史和预测共用一个估计器 |
+| 3 · 调度 | `CommandScheduler.run()` 处理按钮、默认命令与自动生命周期 | Drive 是唯一底盘 requirement；控制器输出机器人坐标目标 |
+| 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 更新灯效租期并渲染 | 原生请求不重复离散化，模式切换/故障/取消均停止 |
+
+真实入口如下；输入阶段和输出阶段由 RobotContainer 实现。
+
+```java
+@Override
+public void robotPeriodic() {
+  container.beforeScheduler();
+  CommandScheduler.getInstance().run();
+  Logger.recordOutput("Scheduler/Events", schedulerEvents.toArray(String[]::new));
+  schedulerEvents.clear();
+  container.afterScheduler();
+}
+```
+
+## 3. 线程与所有权
+
+Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数和各信号时间戳，送入最多 256 样本的队列。主线程排空并记录；满队列丢弃最旧样本并增加计数。Logger 的异步写盘线程负责复制表后的落盘，决策不在那里执行。
+
+PhysicsWorld 按轮力、质量和惯量独立积分，再生成编码器、陀螺仪和相机真值。相机曝光、延迟交付与历史航向解算分别处理。`resetPose()` 只修改估计器；初始物理摆放由 SIM 启动参数完成。
+
+每个 Drive 拥有自己的 generator 状态、Localization 和 IO。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
+
+## 4. 模式与边界
+
+REAL 读取 SystemCore 队号，SIM 显式选择 profile，REPLAY 先读取原日志完整 profile JSON 并验证 SHA256。第二队号通过 deploy 配置映射；回放电脑的当前选择不覆盖原标定。
+
+视觉质量不足可降级至里程计驾驶；精确到点需要 `precise()`。传感器过期、设备重启或断连时退出辅助并停车。自动结果区分 `SUCCESS / TIMEOUT / CANCELLED / FAULT`，进度满格不表示成功。
+
+新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

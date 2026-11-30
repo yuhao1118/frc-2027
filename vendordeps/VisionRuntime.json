@@ -1,0 +1,24 @@
+{
+  "fileName": "VisionRuntime.json",
+  "name": "6766 PhotonVision native runtime",
+  "version": "2027.0.0-alpha-8",
+  "uuid": "a7066766-2027-4e25-a8fd-01cb961b0741",
+  "wpilibYear": "2027_alpha7",
+  "mavenUrls": ["https://frcmaven.wpi.edu/artifactory/release"],
+  "jsonUrl": "",
+  "javaDependencies": [
+    {"groupId": "org.wpilib.apriltag", "artifactId": "apriltag-java", "version": "2027.0.0-alpha-8"},
+    {"groupId": "org.wpilib.cscore", "artifactId": "cscore-java", "version": "2027.0.0-alpha-8"},
+    {"groupId": "org.wpilib.cameraserver", "artifactId": "cameraserver-java", "version": "2027.0.0-alpha-8"},
+    {"groupId": "org.wpilib.thirdparty.opencv", "artifactId": "opencv-java", "version": "2027-4.13.0-3"}
+  ],
+  "jniDependencies": [
+    {"groupId": "org.wpilib.apriltag", "artifactId": "apriltag-cpp", "version": "wpilib", "isJar": false,
+      "skipInvalidPlatforms": true, "validPlatforms": ["windowsx86-64", "linuxsystemcore", "linuxx86-64", "osxuniversal"]},
+    {"groupId": "org.wpilib.cscore", "artifactId": "cscore-cpp", "version": "wpilib", "isJar": false,
+      "skipInvalidPlatforms": true, "validPlatforms": ["windowsx86-64", "linuxsystemcore", "linuxx86-64", "osxuniversal"]},
+    {"groupId": "org.wpilib.thirdparty.opencv", "artifactId": "opencv-cpp", "version": "2027-4.13.0-3", "isJar": false,
+      "skipInvalidPlatforms": true, "validPlatforms": ["windowsx86-64", "linuxsystemcore", "linuxx86-64", "osxuniversal"]}
+  ],
+  "cppDependencies": []
+}

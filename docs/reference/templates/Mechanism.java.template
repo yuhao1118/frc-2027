@@ -1,0 +1,45 @@
+package frc.robot.subsystems.example;
+
+import java.util.function.BooleanSupplier;
+import org.littletonrobotics.junction.AutoLog;
+import org.littletonrobotics.junction.Logger;
+import org.wpilib.command2.SubsystemBase;
+
+/** Copy as Mechanism.java, then implement the real IO and add explicit assembly/input ordering. */
+public final class Mechanism extends SubsystemBase {
+  public interface IO {
+    @AutoLog
+    class Inputs {
+      public boolean connected;
+      public double positionMeters;
+      public double appliedVolts;
+    }
+    default void updateInputs(Inputs inputs) {}
+    default void setVoltage(double volts) {}
+  }
+  private final IO io;
+  private final BooleanSupplier disabled;
+  private final IOInputsAutoLogged inputs = new IOInputsAutoLogged();
+  public Mechanism(IO io, BooleanSupplier disabled) { this.io = io; this.disabled = disabled; }
+  public void readInputs() {
+    io.updateInputs(inputs);
+    Logger.processInputs("Mechanism/Inputs", inputs);
+    if (!inputs.connected || disabled.getAsBoolean()) stop();
+  }
+  public void setVoltage(double volts) {
+    io.setVoltage(inputs.connected && !disabled.getAsBoolean() && Double.isFinite(volts)
+        ? Math.clamp(volts, -6, 6) : 0);
+  }
+  public void stop() { io.setVoltage(0); }
+  public double positionMeters() { return inputs.positionMeters; }
+  /** Explicit 10 ms example dynamics; replace with mechanism-specific motor/load simulation. */
+  public static final class Sim implements IO {
+    private double position, velocity, voltage;
+    @Override public void updateInputs(Inputs inputs) {
+      velocity += (voltage * .05 - velocity) * .1;
+      position += velocity * .01;
+      inputs.connected = true; inputs.positionMeters = position; inputs.appliedVolts = voltage;
+    }
+    @Override public void setVoltage(double volts) { voltage = volts; }
+  }
+}

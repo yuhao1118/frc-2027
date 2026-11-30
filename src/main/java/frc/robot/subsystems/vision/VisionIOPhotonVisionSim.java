@@ -1,0 +1,177 @@
+// 从独立物理真值投影标签，并模拟曝光时刻及延迟交付队列。
+// 使用 PhotonVision 共用解算器，传感器生成不读取定位估计。
+package frc.robot.subsystems.vision;
+
+import frc.robot.config.RobotProfile;
+import frc.robot.simulation.PhysicsWorld;
+import java.util.*;
+import java.util.function.DoubleFunction;
+import java.util.function.DoubleSupplier;
+import org.photonvision.PhotonCamera;
+import org.photonvision.estimation.TargetModel;
+import org.photonvision.simulation.*;
+import org.photonvision.targeting.PhotonPipelineResult;
+import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.*;
+
+/** 确定性的曝光/延迟队列；PhotonVision 从独立真值投影标签。 */
+public final class VisionIOPhotonVisionSim implements VisionIO {
+  private record CameraSim(
+      RobotProfile.Camera config,
+      PhotonCamera camera,
+      PhotonCameraSim sim,
+      PhotonFrameSolver solver) {}
+
+  private record Pending(
+      double delivery,
+      CameraSim camera,
+      PhotonPipelineResult result,
+      boolean outlier,
+      double outlierMeters) {}
+
+  private final List<CameraSim> cameras = new ArrayList<>();
+  private final List<VisionTargetSim> tags = new ArrayList<>();
+  private final PriorityQueue<Pending> pending =
+      new PriorityQueue<>(Comparator.comparingDouble(Pending::delivery));
+  private final PhysicsWorld world;
+  private final DoubleSupplier clock;
+  private final Random random;
+  private double nextCapture;
+  private boolean captureStarted;
+  private long sequence;
+  private int dropped;
+
+  public VisionIOPhotonVisionSim(
+      RobotProfile profile,
+      Field field,
+      PhysicsWorld world,
+      DoubleSupplier clock,
+      DoubleFunction<Optional<Rotation2d>> heading,
+      long seed) {
+    this.world = world;
+    this.clock = clock;
+    random = new Random(seed);
+
+    // 场地标签从独立布局建立，每台模拟相机使用固定但独立的随机种子。
+    for (var tag : field.getTags()) {
+      tags.add(new VisionTargetSim(tag.getPose(), TargetModel.kAprilTag36h11, tag.getID()));
+    }
+
+    int index = 0;
+    for (var config : profile.cameras()) {
+      var camera = new PhotonCamera("sim-" + profile.id() + "-" + config.name());
+      var properties =
+          new SimCameraProperties()
+              .setCalibration(960, 720, Rotation2d.fromDegrees(100))
+              .setCalibError(.08, .04)
+              .setFPS(30)
+              .setRandomSeed(seed + index++);
+      var sim = new PhotonCameraSim(camera, properties, field);
+      sim.enableRawStream(false);
+      sim.enableProcessedStream(false);
+      sim.setMaxSightRange(6);
+      cameras.add(
+          new CameraSim(config, camera, sim, new PhotonFrameSolver(config, field, heading)));
+    }
+  }
+
+  @Override
+  public void updateInputs(VisionIOInputs inputs) {
+    double now = clock.getAsDouble();
+    if (!captureStarted) {
+      nextCapture = world.time();
+      captureStarted = true;
+    }
+    captureAvailable();
+    inputs.frames = deliverFrames(now);
+    inputs.cameras = cameras.stream().map(c -> c.config().name()).toArray(String[]::new);
+    inputs.connected = new boolean[cameras.size()];
+    Arrays.fill(inputs.connected, true);
+    inputs.droppedFrames = dropped;
+  }
+
+  private void captureAvailable() {
+    var faults = world.faults();
+    int batches = 0;
+    // 曝光不能越过可用真值的分数步；不足时留到下一周期。
+    while (nextCapture <= world.time() && batches++ < 8) {
+      var truth = world.samplePose(nextCapture);
+      if (truth.isPresent()) {
+        sequence++;
+        captureCameras(truth.get());
+      }
+      nextCapture += 1.0 / 30;
+    }
+  }
+
+  private void captureCameras(Pose2d truth) {
+    var faults = world.faults();
+    for (var c : cameras) {
+      if (random.nextDouble() < faults.visionDropProbability()) {
+        dropped++;
+        continue;
+      }
+      var p = new Pose3d(truth).plus(PhotonFrameSolver.transform(c.config()));
+      var result = c.sim().process(faults.visionLatencySeconds() * 1000, p, tags);
+      result.metadata.captureTimestampNanos = Math.round(nextCapture * 1e9);
+      result.metadata.publishTimestampNanos =
+          Math.round((nextCapture + faults.visionLatencySeconds()) * 1e9);
+      result.metadata.sequenceID = sequence;
+      result.metadata.timeSinceLastPong = 0;
+      if (pending.size() >= 256) {
+        pending.poll();
+        dropped++;
+      }
+      pending.add(
+          new Pending(
+              nextCapture + faults.visionLatencySeconds(),
+              c,
+              result,
+              random.nextDouble() < faults.visionOutlierProbability(),
+              faults.visionOutlierMeters()));
+    }
+  }
+
+  private String[] deliverFrames(double now) {
+    var frames = new ArrayList<String>();
+    while (!pending.isEmpty() && pending.peek().delivery() <= now) {
+      var item = pending.remove();
+      // 真实 PhotonVision 用曝光时刻的航向历史解算交付帧；
+      // 仿真在曝光时解算会向定位索要未来的陀螺样本。
+      var frame = item.camera().solver().solve(item.result());
+      if (item.outlier()) {
+        frame = withOutlier(frame, item.outlierMeters());
+      }
+      frames.add(frame.json());
+    }
+    return frames.toArray(String[]::new);
+  }
+
+  private static CameraFrame withOutlier(CameraFrame frame, double meters) {
+    return new CameraFrame(
+        frame.camera(),
+        frame.sequence(),
+        frame.captureTime(),
+        frame.publishTime(),
+        frame.timeSyncAge(),
+        frame.x() + meters,
+        frame.y(),
+        frame.z(),
+        frame.roll(),
+        frame.pitch(),
+        frame.yaw(),
+        frame.tagIds(),
+        frame.distance(),
+        frame.ambiguity(),
+        frame.independentHeading(),
+        frame.solve());
+  }
+
+  @Override
+  public void close() {
+    for (var c : cameras) {
+      c.sim().close();
+      c.camera().close();
+    }
+  }
+}

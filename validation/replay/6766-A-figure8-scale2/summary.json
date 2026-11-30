@@ -1,0 +1,9 @@
+{
+  "autoDecisionDifferences": 0,
+  "visionScale": 2.0,
+  "profile": "6766-A",
+  "profileSHA256": "1aebba6971d914f161bffb7ea33d0a927741b4caddc4e5fd312c83b349af232c",
+  "maxPoseDeltaMeters": 0.00407366658232105,
+  "cycles": 1618,
+  "maxVelocityDelta": 0.02033846667724547
+}

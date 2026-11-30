@@ -1,0 +1,143 @@
+{
+  "profile": {
+    "id": "6766-A",
+    "calibrationVersion": "example-unmeasured-v1",
+    "commissioned": false,
+    "drive": {
+      "motor": "Falcon500",
+      "massKg": 54.0,
+      "inertiaKgMetersSquared": 6.0,
+      "wheelRadiusMeters": 0.0508,
+      "driveRatio": 6.75,
+      "steerRatio": 12.8,
+      "couplingRatio": 0.0,
+      "wheelbaseMeters": 0.58,
+      "trackwidthMeters": 0.58,
+      "maxVelocity": 4.0,
+      "maxModuleVelocity": 4.7,
+      "maxOmega": 6.0,
+      "friction": 1.2,
+      "slipCurrentAmps": 80.0,
+      "maxSteerRate": 12.0,
+      "canFd": true,
+      "canBus": "can_s1",
+      "pigeonId": 13,
+      "pigeonYawDegrees": 0.0,
+      "pigeonPitchDegrees": 0.0,
+      "pigeonRollDegrees": 0.0,
+      "driveKP": 0.2,
+      "driveKS": 0.0,
+      "driveKV": 0.124,
+      "steerKP": 100.0,
+      "steerKD": 0.5,
+      "proLicensed": false
+    },
+    "modules": [
+      {
+        "driveId": 1,
+        "steerId": 2,
+        "encoderId": 3,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      },
+      {
+        "driveId": 4,
+        "steerId": 5,
+        "encoderId": 6,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      },
+      {
+        "driveId": 7,
+        "steerId": 8,
+        "encoderId": 9,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      },
+      {
+        "driveId": 10,
+        "steerId": 11,
+        "encoderId": 12,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      }
+    ],
+    "cameras": [
+      {
+        "name": "front-left",
+        "backend": "PhotonVision",
+        "commissioned": false,
+        "x": 0.25,
+        "y": 0.2,
+        "z": 0.5,
+        "roll": 0.0,
+        "pitch": 0.0,
+        "yaw": 0.35
+      },
+      {
+        "name": "front-right",
+        "backend": "PhotonVision",
+        "commissioned": false,
+        "x": 0.25,
+        "y": -0.2,
+        "z": 0.5,
+        "roll": 0.0,
+        "pitch": 0.0,
+        "yaw": -0.35
+      },
+      {
+        "name": "rear",
+        "backend": "PhotonVision",
+        "commissioned": false,
+        "x": -0.25,
+        "y": 0.0,
+        "z": 0.5,
+        "roll": 0.0,
+        "pitch": 0.0,
+        "yaw": 3.141592653589793
+      }
+    ],
+    "lights": {
+      "canId": 20,
+      "canBus": "can_s1",
+      "commissioned": false,
+      "brightness": 0.5,
+      "channelOrder": "GRB",
+      "regions": [
+        {
+          "name": "onboard",
+          "start": 0,
+          "count": 8,
+          "reversed": false,
+          "animationSlot": 0
+        },
+        {
+          "name": "left",
+          "start": 8,
+          "count": 24,
+          "reversed": false,
+          "animationSlot": 1
+        },
+        {
+          "name": "right",
+          "start": 32,
+          "count": 24,
+          "reversed": true,
+          "animationSlot": 2
+        }
+      ]
+    },
+    "fieldLayout": "fields/practice.json"
+  },
+  "modelSHA256": "5e44a93fcef921f27d519a41780f0aed1ca39b146272d7f9c311d84eff3529af",
+  "motorTorqueAtSlipCurrent": 1.459922178988327,
+  "motorFreeSpeed": 668.1120376634294
+}

@@ -1,0 +1,256 @@
+plugins {
+    id "java"
+    id "application"
+    id "checkstyle"
+    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-8"
+    id "com.diffplug.spotless" version "8.6.0"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}
+
+def ROBOT_MAIN_CLASS = "frc.robot.Main"
+
+// Define my targets (SystemCore) and artifacts (deployable files)
+// This is added by GradleRIO's backing project DeployUtils.
+deploy {
+    targets {
+        systemcore(getTargetTypeClass('SystemCore')) {
+            // Team number is loaded either from the .wpilib/wpilib_preferences.json
+            // or from command line. If not found an exception will be thrown.
+            // You can use getTeamOrDefault(team) instead of getTeamNumber if you
+            // want to store a team number in this file.
+            team = project.wpilib.getTeamNumber()
+            // Use the default systemcore host name. This must be called after setting team
+            // as happens on the line above
+            useDefaultSystemcoreHostName()
+            debug = project.wpilib.getDebugOrDefault(false)
+
+            artifacts {
+                // First part is artifact name, 2nd is artifact type
+                // getTargetTypeClass is a shortcut to get the class type using a string
+
+                wpilibJava(getArtifactTypeClass('WPILibJavaArtifact')) {
+                    // Set to true to use debug including JNI, which will drastically impact performance.
+                    debugJni = false
+                }
+
+                // Static files artifact
+                wpilibStaticFileDeploy(getArtifactTypeClass('FileTreeArtifact')) {
+                    files = project.fileTree('src/main/deploy')
+                    directory = '/home/systemcore/deploy'
+                    deleteOldFiles = false // Change to true to delete files on systemcore that no
+                                           // longer exist in deploy directory of this project
+                }
+            }
+        }
+    }
+}
+
+def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
+
+// Set to true to use debug for simulation including JNI
+wpi.java.runSimWithDebugJni = false
+
+// Set this to true to enable desktop support.
+def includeDesktopSupport = true
+
+// Configuration for AdvantageKit
+task(replayWatch, type: JavaExec) {
+    mainClass = "org.littletonrobotics.junction.ReplayWatch"
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+// Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
+// Also defines JUnit 5.
+dependencies {
+    annotationProcessor wpi.java.deps.wpilibAnnotations()
+    implementation wpi.java.deps.wpilib()
+    implementation wpi.java.vendor.java()
+    implementation 'com.google.code.gson:gson:2.13.1'
+
+    systemcoreDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.systemcore)
+    systemcoreDebug wpi.java.vendor.jniDebug(wpi.platforms.systemcore)
+
+    systemcoreRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.systemcore)
+    systemcoreRelease wpi.java.vendor.jniRelease(wpi.platforms.systemcore)
+
+    nativeDebug wpi.java.deps.wpilibJniDebug(wpi.platforms.desktop)
+    nativeDebug wpi.java.vendor.jniDebug(wpi.platforms.desktop)
+    simulationDebug wpi.sim.enableDebug()
+
+    nativeRelease wpi.java.deps.wpilibJniRelease(wpi.platforms.desktop)
+    nativeRelease wpi.java.vendor.jniRelease(wpi.platforms.desktop)
+    simulationRelease wpi.sim.enableRelease()
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
+    annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
+}
+
+test {
+    useJUnitPlatform { excludeTags 'validation', 'replay-validation' }
+    systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
+}
+
+tasks.register('validateSeason', Test) {
+    description = 'Run reproducible independent-physics and native WPILOG integration batches.'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'validation' }
+    outputs.upToDateWhen { false }
+    testLogging.showStandardStreams = true
+}
+wpi.java.configureTestTasks(tasks.named('validateSeason').get())
+
+tasks.register('exportModels', JavaExec) {
+    dependsOn classes
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'frc.robot.telemetry.ModelExport'
+}
+
+tasks.register('replayFinite', JavaExec) {
+    dependsOn classes, extractReleaseNative
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'frc.robot.telemetry.ReplayRunner'
+    systemProperty 'java.library.path', file('build/jni/release').absolutePath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    if (project.hasProperty('log')) args project.property('log'),
+        project.findProperty('out') ?: 'validation/replay',
+        project.findProperty('visionScale') ?: '1'
+}
+
+tasks.register('replayRobotFinite', JavaExec) {
+    dependsOn classes, extractReleaseNative
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'frc.robot.telemetry.FiniteRobotReplay'
+    systemProperty 'java.library.path', file('build/jni/release').absolutePath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    if (project.hasProperty('log')) {
+        args file(project.property('log')).absolutePath
+        environment 'AKIT_LOG_PATH', file(project.property('log')).absolutePath
+    }
+}
+
+tasks.register('analyzeLog', JavaExec) {
+    dependsOn classes, extractReleaseNative
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'frc.robot.telemetry.LogAnalysis'
+    systemProperty 'java.library.path', file('build/jni/release').absolutePath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    if (project.hasProperty('log')) {
+        args project.property('log'), project.findProperty('out') ?: 'validation/analysis'
+        if (project.hasProperty('start')) args project.property('start')
+        if (project.hasProperty('end')) args project.property('end')
+    }
+}
+
+tasks.register('simulateFinite', JavaExec) {
+    dependsOn classes, extractReleaseNative
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'frc.robot.telemetry.FiniteSimulation'
+    systemProperty 'java.library.path', file('build/jni/release').absolutePath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    args project.findProperty('profile') ?: '6766-A', project.findProperty('mode') ?: 'auto',
+        project.findProperty('auto') ?: 'straight', project.findProperty('cycles') ?: '2000',
+        project.findProperty('out') ?: "validation/fullRobot/${project.findProperty('profile') ?: '6766-A'}-${project.findProperty('mode') ?: 'auto'}"
+}
+
+tasks.register('phoenixSmoke', JavaExec) {
+    dependsOn classes, extractReleaseNative
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'frc.robot.subsystems.drive.PhoenixSmoke'
+    systemProperty 'java.library.path', file('build/jni/release').absolutePath
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+    args project.findProperty('profile') ?: '6766-A'
+}
+
+tasks.register('packageSystemCore', Zip) {
+    description = 'Resolve and archive SystemCore runtime without discovering or deploying a robot.'
+    dependsOn jar
+    archiveFileName = 'frc-2027-systemcore.zip'
+    destinationDirectory = layout.buildDirectory.dir('distributions')
+    from(tasks.named('jar')) { into 'java' }
+    from(configurations.runtimeClasspath) { into 'java/lib' }
+    from(configurations.systemcoreRelease) { into 'native' }
+    from('src/main/deploy') { into 'deploy' }
+    from('vendordeps') { into 'provenance/vendordeps' }
+    from('generation') { into 'provenance/generation' }
+    from('tools') { into 'provenance/tools' }
+    from('scripts') { into 'provenance/scripts' }
+    from('README.md') { into 'provenance' }
+}
+
+tasks.withType(JavaExec).configureEach {
+    ['frc.sim.profile', 'frc.sim.pose', 'frc.sim.alliance', 'frc.sim.seed', 'frc.auto'].each { key ->
+        if (System.getProperty(key) != null) systemProperty key, System.getProperty(key)
+    }
+}
+
+// Simulation configuration (e.g. environment variables).
+//
+// The sim GUI is *disabled* by default to support running
+// AdvantageKit log replay, which requires that all HAL
+// sim extensions be disabled.
+wpi.sim.addGui().defaultEnabled = false
+wpi.sim.addDriverstation()
+
+application.mainClass = ROBOT_MAIN_CLASS
+
+deployArtifact.configureApplication(application)
+wpi.java.configureApplication(application)
+wpi.java.configureTestTasks(test)
+
+jar {
+    from('src') { into 'backup/src' }
+    from('vendordeps') { into 'backup/vendordeps' }
+    from('build.gradle') { into 'backup' }
+    from('generation') { into 'backup/generation' }
+    from('scripts') { into 'backup/scripts' }
+    from('tools') { into 'backup/tools' }
+}
+
+// Configure string concat to always inline compile
+tasks.withType(JavaCompile) {
+    options.compilerArgs.add '-XDstringConcat=inline'
+}
+
+spotless {
+    java {
+        target 'src/**/*.java'
+        targetExclude 'src/main/java/frc/robot/generated/**'
+        googleJavaFormat('1.28.0')
+        removeUnusedImports()
+        trimTrailingWhitespace()
+        endWithNewline()
+    }
+}
+
+// WPILib recommends Spotless + Google Java Format. Lint adds this team's readability constraints.
+checkstyle {
+    toolVersion = '10.26.1'
+    configFile = file('config/checkstyle/readability.xml')
+    configProperties = [
+        'suppressionFile': file('config/checkstyle/suppressions.xml').absolutePath
+    ]
+}
+
+tasks.withType(Checkstyle).configureEach {
+    exclude '**/generated/**'
+    reports {
+        xml.required = true
+        html.required = true
+    }
+}
+
+tasks.register('verifyJavaStyle', Exec) {
+    description = 'Check Chinese file descriptions and reject inline package-qualified Java types.'
+    commandLine 'python3', 'tools/verify_java_style.py'
+}
+tasks.named('check') {
+    dependsOn 'verifyJavaStyle'
+}

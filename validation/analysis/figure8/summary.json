@@ -1,0 +1,233 @@
+{
+  "source": "/Users/yuhao1118/frc-workspace/frc-2027/validation/logs/6766-A-figure8-nominal-1.wpilog",
+  "profile": {
+    "id": "6766-A",
+    "calibrationVersion": "example-unmeasured-v1",
+    "commissioned": false,
+    "drive": {
+      "motor": "Falcon500",
+      "massKg": 54.0,
+      "inertiaKgMetersSquared": 6.0,
+      "wheelRadiusMeters": 0.0508,
+      "driveRatio": 6.75,
+      "steerRatio": 12.8,
+      "couplingRatio": 0.0,
+      "wheelbaseMeters": 0.58,
+      "trackwidthMeters": 0.58,
+      "maxVelocity": 4.0,
+      "maxModuleVelocity": 4.7,
+      "maxOmega": 6.0,
+      "friction": 1.2,
+      "slipCurrentAmps": 80.0,
+      "maxSteerRate": 12.0,
+      "canFd": true,
+      "canBus": "can_s1",
+      "pigeonId": 13,
+      "pigeonYawDegrees": 0.0,
+      "pigeonPitchDegrees": 0.0,
+      "pigeonRollDegrees": 0.0,
+      "driveKP": 0.2,
+      "driveKS": 0.0,
+      "driveKV": 0.124,
+      "steerKP": 100.0,
+      "steerKD": 0.5,
+      "proLicensed": false
+    },
+    "modules": [
+      {
+        "driveId": 1,
+        "steerId": 2,
+        "encoderId": 3,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      },
+      {
+        "driveId": 4,
+        "steerId": 5,
+        "encoderId": 6,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      },
+      {
+        "driveId": 7,
+        "steerId": 8,
+        "encoderId": 9,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      },
+      {
+        "driveId": 10,
+        "steerId": 11,
+        "encoderId": 12,
+        "offsetRotations": 0.0,
+        "driveInverted": false,
+        "steerInverted": false,
+        "encoderInverted": false
+      }
+    ],
+    "cameras": [
+      {
+        "name": "front-left",
+        "backend": "PhotonVision",
+        "commissioned": false,
+        "x": 0.25,
+        "y": 0.2,
+        "z": 0.5,
+        "roll": 0.0,
+        "pitch": 0.0,
+        "yaw": 0.35
+      },
+      {
+        "name": "front-right",
+        "backend": "PhotonVision",
+        "commissioned": false,
+        "x": 0.25,
+        "y": -0.2,
+        "z": 0.5,
+        "roll": 0.0,
+        "pitch": 0.0,
+        "yaw": -0.35
+      },
+      {
+        "name": "rear",
+        "backend": "PhotonVision",
+        "commissioned": false,
+        "x": -0.25,
+        "y": 0.0,
+        "z": 0.5,
+        "roll": 0.0,
+        "pitch": 0.0,
+        "yaw": 3.141592653589793
+      }
+    ],
+    "lights": {
+      "canId": 20,
+      "canBus": "can_s1",
+      "commissioned": false,
+      "brightness": 0.5,
+      "channelOrder": "GRB",
+      "regions": [
+        {
+          "name": "onboard",
+          "start": 0,
+          "count": 8,
+          "reversed": false,
+          "animationSlot": 0
+        },
+        {
+          "name": "left",
+          "start": 8,
+          "count": 24,
+          "reversed": false,
+          "animationSlot": 1
+        },
+        {
+          "name": "right",
+          "start": 32,
+          "count": 24,
+          "reversed": true,
+          "animationSlot": 2
+        }
+      ]
+    },
+    "fieldLayout": "fields/practice.json"
+  },
+  "profileSHA256": "1aebba6971d914f161bffb7ea33d0a927741b4caddc4e5fd312c83b349af232c",
+  "cycles": 1618,
+  "rawSamples": 4045,
+  "invalidSamples": 0,
+  "firstSeconds": 0.01,
+  "lastSeconds": 16.17999999999973,
+  "trackingMeters": {
+    "mean": 0.00850098053479171,
+    "maxAbsolute": 0.030497743095394398,
+    "samples": 1617,
+    "rms": 0.011978826030122198
+  },
+  "localizationMeters": {
+    "mean": 0.0031829450689725364,
+    "maxAbsolute": 0.014770022002431923,
+    "samples": 1617,
+    "rms": 0.00430833327655879
+  },
+  "batteryVolts": {
+    "mean": 12.330429936168185,
+    "maxAbsolute": 12.5,
+    "samples": 1618,
+    "rms": 12.331315756526688
+  },
+  "sampleAgeSeconds": {
+    "mean": 0.004000000000370987,
+    "maxAbsolute": 0.008000000001020524,
+    "samples": 4045,
+    "rms": 0.004898979485869138
+  },
+  "signalSkewSeconds": {
+    "mean": 0.0,
+    "maxAbsolute": 0.0,
+    "samples": 4045,
+    "rms": 0.0
+  },
+  "captureAgeSeconds": {
+    "mean": 0.06532644628086053,
+    "maxAbsolute": 0.06866666700000157,
+    "samples": 1452,
+    "rms": 0.06538317518048246
+  },
+  "frameValidation": {
+    "FrameValid": 484,
+    "NoTags": 968
+  },
+  "publishedFrameDecisions": {},
+  "fusionDecisionCycleCounts": {},
+  "moduleVelocityErrorMetersPerSecond": {
+    "mean": 0.002815038740299756,
+    "maxAbsolute": 0.020731844594199966,
+    "samples": 6464,
+    "rms": 0.004109302924663097
+  },
+  "requestToExecutableDeltaMetersPerSecond": {
+    "mean": 0.015783301230472103,
+    "maxAbsolute": 0.06459496769431054,
+    "samples": 1618,
+    "rms": 0.020034116946484277
+  },
+  "trackingInspectionSamples": [],
+  "resultCycleCounts": {
+    "RUNNING": 1617,
+    "SUCCESS": 1
+  },
+  "couplingFits": [
+    {
+      "rotorRotationsPerSteerRotation": 0.0,
+      "valid": false,
+      "interceptRotations": 0.0,
+      "samples": 0
+    },
+    {
+      "rotorRotationsPerSteerRotation": 0.0,
+      "valid": false,
+      "interceptRotations": 0.0,
+      "samples": 0
+    },
+    {
+      "rotorRotationsPerSteerRotation": 0.0,
+      "valid": false,
+      "interceptRotations": 0.0,
+      "samples": 0
+    },
+    {
+      "rotorRotationsPerSteerRotation": 0.0,
+      "valid": false,
+      "interceptRotations": 0.0,
+      "samples": 0
+    }
+  ],
+  "interpretation": "Errors require logged independent ground truth. FrameValid is frame filtering, not fusion acceptance. Persisted decisions count cycles; Vision/Decisions counts actual frames. Inspection samples are triage cues, not proven causes. Startup/disabled samples are included unless interval is specified. No calibration is saved automatically."
+}
