@@ -24,7 +24,7 @@ export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 ./gradlew run -Dfrc.sim.profile=6766-A -Dfrc.sim.pose=0,0,0
 ```
 
-`run` 是持续运行入口，默认物理与估计零点一致。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0 -Dfrc.auto=straight`，不能靠 reset 移动车身。
+`run` 是持续运行入口，默认物理与估计零点一致。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0`，再在 DS 选对应自动 opmode 使能；不能靠 reset 移动车身。
 
 | 操作 | 行为 |
 | --- | --- |
@@ -35,7 +35,7 @@ export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 | 左方主按钮 | 按住对位到练习点 `(3,3,0)`，红方按场长镜像；定位不足、接管或超时退出 |
 | Start | 重置驾驶员前方参考，保持场地位姿和 IMU 原始零点 |
 
-`Auto/Selected` NetworkTables 字符串选择下一次自动。默认 `Hold`；六类标定路径为 `straight / arc / figure8 / rotateTranslate / return / continuous`。还提供轮径标定和行走/转向正反向动态、准静态电压辨识。选择与联盟在命令开始时冻结。
+自动由 DS 的 opmode 选择器选择：`Hold`、六条标定路径 `straight / arc / figure8 / rotateTranslate / return / continuous`，以及轮径标定和行走/转向正反向动态、准静态电压辨识。联盟在自动 opmode 开始时冻结。
 
 ## 3. 验证与回放
 

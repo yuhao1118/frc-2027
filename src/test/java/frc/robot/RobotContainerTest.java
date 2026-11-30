@@ -200,7 +200,7 @@ class RobotContainerTest {
     startDriving();
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
-    var auto = container.getAutonomousCommand();
+    var auto = container.autoCommand("Hold");
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;

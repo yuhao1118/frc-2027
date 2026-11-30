@@ -1,5 +1,5 @@
-// 配置日志与命令调度，并明确安排每个机器人周期的执行顺序。
-// 输入与定位先于调度，灯效随后输出；设备连接交给 RobotContainer。
+// 配置日志与命令调度，注册 OpMode，并安排每个机器人周期的执行顺序。
+// 输入与定位先于调度，灯效随后输出；模式切换由 OpMode 的 start/end 处理。
 package frc.robot;
 
 import com.google.gson.Gson;
@@ -9,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.littletonrobotics.junction.LogFileUtil;
-import org.littletonrobotics.junction.LoggedRobot;
+import org.littletonrobotics.junction.LoggedOpModeRobot;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
@@ -18,9 +18,8 @@ import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.Subsystem;
 
-public class Robot extends LoggedRobot {
+public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
-  private Command autonomous;
   private final List<String> schedulerEvents = new ArrayList<>();
 
   public Robot() {
@@ -33,6 +32,8 @@ public class Robot extends LoggedRobot {
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
     container = new RobotContainer(startup.identity());
+    container.registerOpModes(this);
+    publishOpModes();
   }
 
   private void recordMetadata(Startup startup) {
@@ -125,37 +126,10 @@ public class Robot extends LoggedRobot {
   }
 
   @Override
-  public void autonomousInit() {
-    CommandScheduler.getInstance().cancelAll();
-    container.modeChanged();
-    autonomous = container.getAutonomousCommand();
-    CommandScheduler.getInstance().schedule(autonomous);
-  }
-
-  @Override
-  public void autonomousExit() {
-    if (autonomous != null) {
-      autonomous.cancel();
-    }
-  }
-
-  @Override
   public void close() {
     if (container != null) {
       container.close();
     }
     super.close();
-  }
-
-  @Override
-  public void teleopInit() {
-    CommandScheduler.getInstance().cancelAll();
-    container.modeChanged();
-  }
-
-  @Override
-  public void utilityInit() {
-    CommandScheduler.getInstance().cancelAll();
-    container.modeChanged();
   }
 }

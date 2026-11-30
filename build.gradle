@@ -129,7 +129,7 @@ tasks.register('packageSystemCore', Zip) {
 }
 
 tasks.withType(JavaExec).configureEach {
-    ['frc.sim.profile', 'frc.sim.pose', 'frc.sim.alliance', 'frc.sim.seed', 'frc.auto'].each { key ->
+    ['frc.sim.profile', 'frc.sim.pose', 'frc.sim.alliance', 'frc.sim.seed'].each { key ->
         if (System.getProperty(key) != null) systemProperty key, System.getProperty(key)
     }
 }

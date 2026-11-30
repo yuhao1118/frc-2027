@@ -2,11 +2,15 @@
 // 这里只连接模块依赖与周期顺序，设备选择统一交给 IOFactory。
 package frc.robot;
 
-import frc.robot.commands.auto.AutoSelector;
+import frc.robot.commands.auto.AutoSequence;
+import frc.robot.commands.auto.TrajectoryRepository;
+import frc.robot.commands.drive.CharacterizeDrive;
+import frc.robot.commands.drive.CharacterizeDrive.Options.*;
 import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.DriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
 import frc.robot.commands.drive.TeleopDrive;
+import frc.robot.commands.drive.WheelRadiusCalibration;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.config.*;
 import frc.robot.config.robots.Profiles;
@@ -14,6 +18,7 @@ import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.controls.DriverIOGamepad;
 import frc.robot.field.FieldTransforms;
+import frc.robot.opmode.CommandOpMode;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveIO;
 import frc.robot.subsystems.lights.*;
@@ -25,13 +30,18 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
+import org.littletonrobotics.junction.LoggedOpModeRobot;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.button.Trigger;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.event.EventLoop;
 import org.wpilib.fields.Field;
+import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Filesystem;
@@ -44,7 +54,7 @@ public final class RobotContainer implements AutoCloseable {
   private final DriverControls controls;
   private final LoopClock clock;
   private final EventLoop buttons = new EventLoop();
-  private final AutoSelector autoSelector;
+  private final TrajectoryRepository trajectories = new TrajectoryRepository();
   private final Lights lights;
   private final List<Lights.Handle> persistentLights = new ArrayList<>();
   private final Alert hardwareAlert =
@@ -125,7 +135,7 @@ public final class RobotContainer implements AutoCloseable {
     this.controls = controls;
     this.clock = clock;
     vision = new Vision(visionIO, field, drive::queueVisionObservation, clock::now);
-    autoSelector = new AutoSelector(drive, clock::now);
+    trajectories.preload(ROUTES.stream().map(Route::name).toList());
     lights = new Lights(lightsIO, drive.profile().lights(), clock::now);
     configurePersistentLights();
     configureBindings(controls);
@@ -171,7 +181,7 @@ public final class RobotContainer implements AutoCloseable {
   }
 
   private LightEffect allianceEffect() {
-    var color = autoSelector.alliance().map(RobotContainer::allianceColor).orElse(LightColor.WHITE);
+    var color = alliance().map(RobotContainer::allianceColor).orElse(LightColor.WHITE);
     return LightEffect.solid(color);
   }
 
@@ -255,7 +265,6 @@ public final class RobotContainer implements AutoCloseable {
   public void beforeScheduler() {
     clock.update();
     controls.update();
-    autoSelector.readInputs();
     drive.readInputs();
     vision.updateInputs();
     lights.readInputs();
@@ -273,9 +282,108 @@ public final class RobotContainer implements AutoCloseable {
     lights.modeChanged();
   }
 
-  public Command getAutonomousCommand() {
-    return autoSelector.select().command();
+  /** 供 OpMode 注册：Teleop + 活动项 + 预载成功的轨迹项 + 标定工具。 */
+  public void registerOpModes(LoggedOpModeRobot robot) {
+    for (var option : buildOpModeOptions()) {
+      robot.addOpMode(option.mode(), option.name(), () -> new CommandOpMode(option.command()));
+    }
   }
+
+  /** 供测试按名取命令；生产由 OpMode 调度。 */
+  public Command autoCommand(String name) {
+    for (var option : buildOpModeOptions()) {
+      if (option.name().equals(name)) {
+        return option.command().get();
+      }
+    }
+    return drive.runOnce(drive::stop).withName("UnknownAuto");
+  }
+
+  /** 联盟在自动开始时读取；REAL 未知联盟时 AutoSequence 自行拒绝。 */
+  public Optional<Boolean> alliance() {
+    var match = MatchState.getAlliance();
+    if (match.isPresent()) {
+      return Optional.of(match.get() == Alliance.RED);
+    }
+    if (Constants.MODE == Constants.Mode.SIM) {
+      return Optional.of(System.getProperty("frc.sim.alliance", "blue").equals("red"));
+    }
+    return Optional.empty();
+  }
+
+  private List<OpModeOption> buildOpModeOptions() {
+    var options = new ArrayList<OpModeOption>();
+    options.add(new OpModeOption(RobotMode.TELEOPERATED, "Teleop", () -> null));
+    options.add(
+        new OpModeOption(
+            RobotMode.AUTONOMOUS,
+            "Hold",
+            () -> DriveCommands.lockWheels(drive).withName("AutonomousHold")));
+    for (var route : ROUTES) {
+      if (trajectories.load(route.name()).isPresent()) {
+        options.add(
+            new OpModeOption(
+                RobotMode.AUTONOMOUS,
+                route.name(),
+                () ->
+                    new AutoSequence(
+                        drive, route.name(), route.continuous(), this::alliance, true)));
+      }
+    }
+    options.add(
+        new OpModeOption(
+            RobotMode.UTILITY, "WheelRadius", () -> new WheelRadiusCalibration(drive, clock::now)));
+    for (var sysid : SYSID) {
+      options.add(
+          new OpModeOption(
+              RobotMode.UTILITY,
+              sysid.name(),
+              () -> new CharacterizeDrive(drive, clock::now, sysid.options())));
+    }
+    return options;
+  }
+
+  private record OpModeOption(RobotMode mode, String name, Supplier<Command> command) {}
+
+  private record Route(String name, boolean continuous) {}
+
+  private record SysId(String name, CharacterizeDrive.Options options) {}
+
+  private static final List<Route> ROUTES =
+      List.of(
+          new Route("straight", false),
+          new Route("arc", false),
+          new Route("figure8", false),
+          new Route("rotateTranslate", false),
+          new Route("return", false),
+          new Route("continuous", true));
+
+  private static final List<SysId> SYSID =
+      List.of(
+          new SysId(
+              "SysIdDriveQuasistaticForward",
+              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.DRIVE, Direction.FORWARD)),
+          new SysId(
+              "SysIdDriveQuasistaticReverse",
+              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.DRIVE, Direction.REVERSE)),
+          new SysId(
+              "SysIdDriveDynamicForward",
+              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.DRIVE, Direction.FORWARD)),
+          new SysId(
+              "SysIdDriveDynamicReverse",
+              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.DRIVE, Direction.REVERSE)),
+          new SysId(
+              "SysIdSteerQuasistaticForward",
+              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.STEER, Direction.FORWARD)),
+          new SysId(
+              "SysIdSteerQuasistaticReverse",
+              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.STEER, Direction.REVERSE)),
+          new SysId(
+              "SysIdSteerDynamicForward",
+              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.STEER, Direction.FORWARD)),
+          new SysId(
+              "SysIdSteerDynamicReverse",
+              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.STEER, Direction.REVERSE)));
 
   @Override
   public void close() {
@@ -290,7 +398,6 @@ public final class RobotContainer implements AutoCloseable {
     }
     buttons.clear();
     vision.close();
-    autoSelector.close();
     lights.close();
     drive.close();
     hardwareAlert.close();
