@@ -74,7 +74,7 @@ class VisionTest {
 
   @Test
   void seedsLocalizationAndFusesExactlyOnceAfterFiltering() {
-    // 多标签播种后验证新帧融合，以及重复、旧帧和离群观测的拒绝。
+    // 多标签播种后验证新帧融合，以及重复、旧帧和场地外帧的拒绝。
     SimHooks.pauseTiming();
     DriverStationSim.setEnabled(false);
     DriverStationSim.notifyNewData();
@@ -114,7 +114,7 @@ class VisionTest {
       assertEquals(fused, drive.getPose().getX(), 1e-9);
 
       advance(drive);
-      camera.frame(14, 2);
+      camera.frame(17, 2);
       vision.updateInputs();
       drive.readInputs();
       drive.updateLocalization();

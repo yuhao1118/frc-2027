@@ -7,8 +7,8 @@
 | 调参项 | 默认与建议范围 | 保存位置/状态 |
 | --- | --- | --- |
 | 平移、航向反馈 KP | 5；建议 0.1–10，单位分别为 (m/s)/m、(rad/s)/rad | `Drive.TRANSLATION_KP` / `HEADING_KP`，未地毯实测 |
-| 里程计 XY / yaw 过程参数 | 0.08 m / 0.04 rad，必须为正有限值 | FusionParameters，估计器参数，不代表测量误差 |
-| 视觉权重倍率 | 1；比较常用 0.5–2，必须为正有限值 | 回放可传 `-PvisionScale=2`；不自动持久化 |
+| 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | FusionParameters，估计器过程噪声，不代表测量误差 |
+| 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | FrameObservation，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
 | 到点策略 | 5 cm、2°、0.1 m/s、0.15 rad/s，稳定 0.15 s | DriveToPose.Options；自动收敛超时 1 s |
 | 带载模块极速 | 4.7 m/s 示例 | profile；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
 
@@ -20,7 +20,7 @@
 | --- | --- | --- |
 | 目标速度没跟上 | RequestedVelocity、ExecutableVelocity、轮力、电压 | 请求已经受限时查路线/动力学配置；限幅不一定是电机失效 |
 | 模块目标正常、实测偏低 | 模块误差、驱动电压/电流、连接 | 检查正向、轮径、增益、供电和摩擦 |
-| 真值运动正常、估计偏离 | RawHeading、纯里程计、融合、视觉历史残差 | 查轮径/耦合、时间偏差和视觉质量 |
+| 真值运动正常、估计偏离 | RawHeading、纯里程计、融合、视觉 Decision | 查轮径/耦合、时间偏差和视觉质量 |
 | 自动满进度却失败 | Auto/Result、Assist/Result、速度与稳定计时 | 独立 TIMEOUT/FAULT 不允许当成功继续 |
 | 灯效覆盖动作 | Lights/Regions/*/Source、Localization/Quality | 健康警告/故障优先；检查任务租期与释放 |
 

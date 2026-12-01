@@ -37,6 +37,28 @@ class FrameObservationTest {
         FrameObservation.SolveStrategy.MULTITAG);
   }
 
+  // 构造可调位姿帧：默认时间合法，单参数变化触发对应拒绝。
+  private static FrameObservation pose(
+      double x, double y, double z, int tagCount, double distance, double ambiguity) {
+    return new FrameObservation(
+        0,
+        1,
+        1,
+        1.06,
+        0,
+        x,
+        y,
+        z,
+        0,
+        0,
+        0,
+        tagCount,
+        distance,
+        ambiguity,
+        tagCount >= 2,
+        FrameObservation.SolveStrategy.MULTITAG);
+  }
+
   @Test
   void equalTimeDifferentCamerasFuseOnceEachAndCorrelatedHeadingStaysTranslationOnly() {
     var accepted = new ArrayList<VisionObservation>();
@@ -63,15 +85,24 @@ class FrameObservationTest {
   }
 
   @Test
-  void rejectsUnsynchronizedStaleFutureAndMalformedFrames() {
+  void rejectsFutureTimestampBadPoseAndAmbiguousSingleTag() {
     var field = new VisionField(16, 8, Set.of(1, 2));
-    assertEquals("TimeSyncUnavailable", frame(0, 1, 6, true).rejection(field, 1.1));
-    assertEquals("TimestampOutOfRange", frame(0, 1, 0, true).rejection(field, 1.5));
+    // 时间顺序：曝光超前当前时刻即拒绝；过期帧交给定位历史范围处理，不在此设年龄上限。
     assertEquals("TimestampOutOfRange", frame(0, 1.2, 0, true).rejection(field, 1.1));
-    // 缺少求解策略的观测在构造边界即拒绝（取代旧的 fromJson 畸形输入断言）。
+    // 合格多标签帧通过；同步年龄与照片年龄不再作为拒绝门槛。
+    assertEquals("", frame(0, 1, 6, true).rejection(field, 1.1));
+    assertEquals("", frame(0, 1, 0, true).rejection(field, 1.5));
+    // 解算高度按 6328 经验值约束；roll/pitch 不另设倾斜门槛。
+    assertEquals("NonPlanarPose", pose(2, 3, 1.5, 2, 2, .05).rejection(field, 1.1));
+    assertEquals("NonPlanarPose", pose(2, 3, -.6, 2, 2, .05).rejection(field, 1.1));
+    // 场地边界外扩 0.5 m。
+    assertEquals("OutsideField", pose(17, 3, 0, 2, 2, .05).rejection(field, 1.1));
+    // 单标签歧义超 0.2 拒绝；远距离不设硬上限，靠标准差降权。
+    assertEquals("WeakSingleTag", pose(2, 3, 0, 1, 2, .3).rejection(field, 1.1));
+    assertEquals("", pose(2, 3, 0, 1, 2, .1).rejection(field, 1.1));
+    // 缺少求解策略的观测在构造边界即拒绝。
     assertThrows(
         IllegalArgumentException.class,
         () -> new FrameObservation(0, 1, 1, 1.06, 0, 2, 3, 0, 0, 0, 0, 2, 2, .05, true, null));
-    assertEquals("", frame(0, 1, 0, true).rejection(field, 1.1));
   }
 }

@@ -43,13 +43,18 @@ public record FrameObservation(
     LOWEST_AMBIGUITY
   }
 
-  // 帧质量阈值是示例值，需结合相机安装与实际场地验收。
-  static final double MAX_CAPTURE_AGE_SECONDS = .4;
+  // 帧质量阈值：未来容差与单标签歧义沿用 PhotonVision 建议，解算高度按 6328 经验值。
+  // 远距离不设硬上限，靠标准差降权；不另加同步年龄、照片年龄或倾斜门槛。
   static final double FUTURE_TOLERANCE_SECONDS = .005;
-  static final double MAX_TIME_SYNC_AGE_SECONDS = 5;
-  static final double MAX_TAG_DISTANCE_METERS = 6;
-  static final double MAX_SINGLE_TAG_DISTANCE_METERS = 4;
   static final double MAX_SINGLE_TAG_AMBIGUITY = .2;
+  static final double MIN_SOLVE_HEIGHT_METERS = -.5;
+  static final double MAX_SOLVE_HEIGHT_METERS = 1.0;
+
+  // 视觉标准差是融合权重（非误差保证）：随 距离²/Tag数 增长，下限防止近距离过信任。
+  static final double VISION_XY_BASE_STD_METERS = .05;
+  static final double VISION_XY_STD_FLOOR_METERS = .03;
+  static final double VISION_YAW_BASE_STD_RADIANS = .15;
+  static final double VISION_YAW_STD_FLOOR_RADIANS = .05;
 
   public FrameObservation {
     if (solve == null) {
@@ -82,7 +87,7 @@ public record FrameObservation(
     return new Pose2d(x, y, new Rotation2d(yaw));
   }
 
-  /** 按曝光、时间同步、标签数与位姿质量逐项判定；空串表示通过。 */
+  /** 按数据合法性、时间顺序与位姿质量逐项判定；空串表示通过。 */
   public String rejection(VisionField field, double now) {
     for (double value :
         new double[] {
@@ -93,14 +98,9 @@ public record FrameObservation(
       }
     }
 
-    if (captureTime > now + FUTURE_TOLERANCE_SECONDS
-        || now - captureTime > MAX_CAPTURE_AGE_SECONDS
-        || publishTime < captureTime
-        || publishTime > now + FUTURE_TOLERANCE_SECONDS) {
+    // 时间顺序：曝光不能超前当前时刻，发布不能早于曝光。过期帧由定位历史范围自然丢弃。
+    if (captureTime > now + FUTURE_TOLERANCE_SECONDS || publishTime < captureTime) {
       return "TimestampOutOfRange";
-    }
-    if (timeSyncAge < 0 || timeSyncAge > MAX_TIME_SYNC_AGE_SECONDS) {
-      return "TimeSyncUnavailable";
     }
 
     // 标签 ID 合法性在 Solver 侧用场地布局校验；未知或重复标签的帧以 tagCount=0 交付，此处按 NoTags 拒绝。
@@ -108,33 +108,29 @@ public record FrameObservation(
       return "NoTags";
     }
 
-    if (Math.abs(z) > .3
-        || Math.abs(roll) > Math.toRadians(20)
-        || Math.abs(pitch) > Math.toRadians(20)) {
+    // 解算高度按 6328 经验值约束；roll/pitch 不另设倾斜门槛。
+    if (z < MIN_SOLVE_HEIGHT_METERS || z > MAX_SOLVE_HEIGHT_METERS) {
       return "NonPlanarPose";
     }
     if (x < -.5 || y < -.5 || x > field.length() + .5 || y > field.width() + .5) {
       return "OutsideField";
     }
-    if (distance <= 0 || distance > MAX_TAG_DISTANCE_METERS) {
-      return "TooFar";
-    }
-    if (ambiguity < 0 || ambiguity > 1) {
-      return "InvalidAmbiguity";
-    }
-    if (tagCount == 1
-        && (ambiguity > MAX_SINGLE_TAG_AMBIGUITY || distance > MAX_SINGLE_TAG_DISTANCE_METERS)) {
+    // 单标签按 PhotonVision 建议限制歧义；远距离通过标准差降权，不设距离门槛。
+    if (tagCount == 1 && ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
       return "WeakSingleTag";
     }
     return "";
   }
 
   public double xyStdDev() {
-    return Math.max(.02, .02 * distance * distance / tagCount);
+    return Math.max(
+        VISION_XY_STD_FLOOR_METERS, VISION_XY_BASE_STD_METERS * distance * distance / tagCount);
   }
 
   public double yawStdDev() {
-    return Math.max(.04, .08 * distance * distance / tagCount);
+    return Math.max(
+        VISION_YAW_STD_FLOOR_RADIANS,
+        VISION_YAW_BASE_STD_RADIANS * distance * distance / tagCount);
   }
 
   /** 相机外参（m/rad）转 Transform3d。 */

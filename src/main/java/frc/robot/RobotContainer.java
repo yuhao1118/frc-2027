@@ -68,7 +68,7 @@ public final class RobotContainer implements AutoCloseable {
       Mode mode, DriveConfig driveConfig, VisionConfig visionConfig, LightsConfig lightsConfig) {
     var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
     this.drive = driveBuilt.drive();
-    var field = loadField(mode);
+    var field = loadField();
     this.vision =
         VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now()).vision();
     this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
@@ -92,11 +92,8 @@ public final class RobotContainer implements AutoCloseable {
     configureBindings(controls);
   }
 
-  // 场地布局缺失只影响视觉，不阻止底盘运行；回放不读场地文件。
-  private static Optional<Field> loadField(Mode mode) {
-    if (mode == Mode.REPLAY) {
-      return Optional.empty();
-    }
+  // 场地布局缺失只影响视觉，不阻止底盘运行；回放同样读场地文件以筛选视觉帧。
+  private static Optional<Field> loadField() {
     try {
       return Optional.of(
           Field.loadFromFile(

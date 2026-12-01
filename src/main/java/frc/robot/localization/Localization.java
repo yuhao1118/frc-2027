@@ -19,10 +19,10 @@ import org.wpilib.math.linalg.VecBuilder;
 
 /** 控制位姿的统一来源：当前、历史和预测都从这里查询。只在主线程访问，不读硬件。 */
 public final class Localization {
-  /** 融合增益在构造时传入，回放可用不同倍率重算。 */
-  public record FusionParameters(double odometryXY, double odometryYaw, double visionScale) {
+  /** 里程计过程噪声在构造时传入；视觉标准差由观测携带，不另设全局倍率。 */
+  public record FusionParameters(double odometryXY, double odometryYaw) {
     public static FusionParameters defaults() {
-      return new FusionParameters(.08, .04, 1);
+      return new FusionParameters(.02, .01);
     }
   }
 
@@ -149,21 +149,14 @@ public final class Localization {
       return decision(observation.source(), rejection);
     }
 
-    // 偏差要和曝光时刻的估计比，避免相机延迟造成误判。
+    // 视觉按曝光时刻融合，需要该时刻的历史估计；超出历史范围则无法应用该观测。
     var historical = samplePose(time);
     if (historical.isEmpty()) {
       return decision(observation.source(), "NoOdometryHistory");
     }
-    if (Math.abs(velocity.omega) > 6) {
-      return decision(observation.source(), "FastRotation");
-    }
-    boolean bootstrap = canInitialize(observation, disabled);
-    String outlier = outlierRejection(observation, historical.get(), bootstrap);
-    if (!outlier.isEmpty()) {
-      return decision(observation.source(), outlier);
-    }
 
     // 首次多标签观测用来初始化位姿，其余合格观测更新当前估计。
+    boolean bootstrap = canInitialize(observation, disabled);
     String acceptance = "Accepted";
     if (bootstrap) {
       reset(observation.pose());
@@ -188,55 +181,27 @@ public final class Localization {
     if (time < resetTime) {
       return "BeforeReset";
     }
-    if (clock.getAsDouble() - time > .4) {
-      return "Stale";
-    }
     return "";
   }
 
   private boolean canInitialize(VisionObservation observation, boolean disabled) {
-    return !seeded
-        && disabled
-        && observation.hasHeading()
-        && observation.suitableForInitialization()
-        && Math.abs(velocity.omega) < .2
-        && Math.hypot(velocity.vx, velocity.vy) < .1;
-  }
-
-  private String outlierRejection(
-      VisionObservation observation, Pose2d historical, boolean bootstrap) {
-    double residual = historical.getTranslation().getDistance(observation.pose().getTranslation());
-    Logger.recordOutput(
-        "Localization/Vision/" + observation.source() + "/ResidualMeters", residual);
-    if (!bootstrap && residual > Math.max(.5, 4 * observation.xyStdDev())) {
-      return "TranslationOutlier";
-    }
-    if (!bootstrap
-        && observation.hasHeading()
-        && Math.abs(observation.pose().getRotation().minus(historical.getRotation()).getRadians())
-            > Math.PI / 4) {
-      return "HeadingOutlier";
-    }
-    return "";
+    return !seeded && disabled && observation.suitableForInitialization();
   }
 
   private void fuseObservation(VisionObservation observation) {
     // IMU 辅助求解的视觉航向与陀螺仪相关，只融合平移。
     double yawStdDev = 1e6;
     if (observation.hasHeading()) {
-      yawStdDev = observation.yawStdDev() * parameters.visionScale();
+      yawStdDev = observation.yawStdDev();
     }
     fused.addVisionMeasurement(
         observation.pose(),
         observation.timestampSeconds(),
-        VecBuilder.fill(
-            observation.xyStdDev() * parameters.visionScale(),
-            observation.xyStdDev() * parameters.visionScale(),
-            yawStdDev));
+        VecBuilder.fill(observation.xyStdDev(), observation.xyStdDev(), yawStdDev));
 
     // 不回填历史缓冲：history/headingHistory 由 updateSamples 每采样 O(1) 追加，记录的是
     // 处理时刻位姿（含此前已应用的视觉修正）。addVisionMeasurement 后不再逐点重同步——
-    // 离群残差判定本就该比对未受当前帧影响的位姿，方向更保守，与 254/6766 一致。
+    // 历史查询返回处理时刻位姿，与 254/6766 一致。
     // current() 仍走 fused.getEstimatedPosition()，反映最新视觉修正。
   }
 

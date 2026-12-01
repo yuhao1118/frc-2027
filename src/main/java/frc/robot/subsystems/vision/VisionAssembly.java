@@ -25,12 +25,19 @@ public final class VisionAssembly {
       DriveIO driveIO,
       Drive drive,
       DoubleSupplier clock) {
-    if (field.isEmpty() || mode == Mode.REPLAY) {
+    var visionField = field.map(VisionField::fromField);
+    if (mode == Mode.REPLAY) {
+      // 回放：帧由 Logger 从日志恢复，IO 为空；场地用于筛选，使视觉在回放中也能融合。
+      var vision =
+          new Vision(new VisionIO() {}, visionField, drive::queueVisionObservation, clock);
+      return new Built(vision, visionField);
+    }
+    if (visionField.isEmpty()) {
+      // 场地布局加载失败：不创建相机，视觉全程判 NotConfigured。
       var vision =
           new Vision(new VisionIO() {}, Optional.empty(), drive::queueVisionObservation, clock);
       return new Built(vision, Optional.empty());
     }
-    var visionField = Optional.of(VisionField.fromField(field.get()));
     var vision =
         new Vision(
             ioFor(mode, config, field.get(), driveIO, drive, clock),

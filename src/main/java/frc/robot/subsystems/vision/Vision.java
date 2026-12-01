@@ -24,7 +24,7 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
       new Alert(
           "Vision",
           "Cameras unavailable",
-          "No fresh synchronized camera observations.",
+          "No fresh camera observations.",
           Alert.Level.MEDIUM);
   private final Alert configuration =
       new Alert(
@@ -78,10 +78,7 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
                 f.xyStdDev(),
                 f.yawStdDev(),
                 f.independentHeading(),
-                f.independentHeading()
-                    && f.tagCount() >= 2
-                    && f.distance() < 3
-                    && f.ambiguity() < .2,
+                f.independentHeading() && f.tagCount() >= 2,
                 camera));
         lastAccepted = now;
         reason = "Published";
