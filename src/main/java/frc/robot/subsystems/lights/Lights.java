@@ -2,8 +2,7 @@
 // 任务生命周期独立于机构资源，模式切换会释放临时效果。
 package frc.robot.subsystems.lights;
 
-import frc.robot.config.RobotProfile.LightsConfig;
-import frc.robot.config.RobotProfile.Region;
+import frc.robot.subsystems.lights.LightsConfig.Region;
 import java.util.*;
 import java.util.function.*;
 import org.littletonrobotics.junction.Logger;

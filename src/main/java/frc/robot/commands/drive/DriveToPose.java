@@ -2,7 +2,7 @@
 // 起点冻结目标，稳定到位、超时、接管和定位故障分别结束命令。
 package frc.robot.commands.drive;
 
-import frc.robot.commands.auto.AutoConstants;
+import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.subsystems.drive.Drive;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -43,7 +43,7 @@ public final class DriveToPose extends Command {
     public static Options settle() {
       return new Options(
           Completion.FINISH,
-          AutoConstants.SETTLE_TIMEOUT_SECONDS,
+          TrajectoryConstants.SETTLE_TIMEOUT_SECONDS,
           .05,
           Math.toRadians(2),
           .1,
@@ -142,7 +142,7 @@ public final class DriveToPose extends Command {
     double targetVx = Drive.TRANSLATION_KP * xError;
     double targetVy = Drive.TRANSLATION_KP * yError;
     double targetSpeed = Math.hypot(targetVx, targetVy);
-    double maxSpeed = Math.min(options.maxSpeed(), drive.profile().drive().maxVelocity());
+    double maxSpeed = Math.min(options.maxSpeed(), drive.driveModel().maxVelocity());
     if (targetSpeed > maxSpeed) {
       targetVx *= maxSpeed / targetSpeed;
       targetVy *= maxSpeed / targetSpeed;
@@ -161,8 +161,8 @@ public final class DriveToPose extends Command {
     double desiredOmega =
         Math.clamp(
             Drive.HEADING_KP * headingError,
-            -drive.profile().drive().maxOmega(),
-            drive.profile().drive().maxOmega());
+            -drive.driveModel().maxOmega(),
+            drive.driveModel().maxOmega());
     omega +=
         Math.clamp(
             desiredOmega - omega,

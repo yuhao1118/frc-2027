@@ -7,14 +7,13 @@ import com.ctre.phoenix6.configs.CANdleConfiguration;
 import com.ctre.phoenix6.controls.*;
 import com.ctre.phoenix6.hardware.CANdle;
 import com.ctre.phoenix6.signals.*;
-import frc.robot.config.RobotProfile.LightsConfig;
-import frc.robot.config.RobotProfile.Region;
+import frc.robot.subsystems.lights.LightsConfig.Region;
 import java.util.*;
 import java.util.function.BooleanSupplier;
 import org.wpilib.system.Timer;
 
 /** CAN 调用集中在此；只清理已分配槽，重连触发全量重应用。 */
-public final class LightsIOCANdle implements LightsIO {
+public class LightsIOCANdle implements LightsIO {
   private final CANdle candle;
   private final CANBus bus;
   private final LightsConfig config;

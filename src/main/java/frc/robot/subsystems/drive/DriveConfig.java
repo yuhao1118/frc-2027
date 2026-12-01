@@ -1,26 +1,23 @@
-// 定义不可变机器人参数，并在配置边界校验几何、设备与相机数据。
-// 全部采用 SI 单位，不包含原生设备或可变控制器。
-package frc.robot.config;
+// 持有底盘模块的驱动模型、轮组标定及 A/B 差异，并提供模块配置的日志记录与恢复。
+// 全部 SI 单位，不含原生设备或可变控制器；代号与 commissioning 由装配层判定。
+package frc.robot.subsystems.drive;
 
 import com.google.gson.Gson;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import frc.robot.generated.SwerveSimulationConstants;
+import frc.robot.util.Checksums;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import org.wpilib.math.geometry.Translation2d;
 
-/** 不可变、SI 单位的机器人定义；不含 CAN 类、设备实例或可变控制器。 */
-public record RobotProfile(
+/** 不可变、SI 单位的底盘配置；不含 CAN 类、设备实例或可变控制器。 */
+public record DriveConfig(
     String id,
     String calibrationVersion,
     boolean commissioned,
     DriveModel drive,
-    List<ModuleCalibration> modules,
-    List<Camera> cameras,
-    LightsConfig lights,
-    String fieldLayout) {
+    List<ModuleCalibration> modules) {
+
+  /** 驱动模型：质量、几何、传动、增益与 IMU 安装；模块平移按 FL/FR/BL/BR。 */
   public record DriveModel(
       String motor,
       double massKg,
@@ -140,91 +137,13 @@ public record RobotProfile(
     }
   }
 
-  public record Camera(
-      String name,
-      String backend,
-      boolean commissioned,
-      double x,
-      double y,
-      double z,
-      double roll,
-      double pitch,
-      double yaw) {
-    public Camera {
-      if (name == null || name.isBlank() || !"PhotonVision".equals(backend)) {
-        throw new IllegalArgumentException("Camera identity");
-      }
-      for (double v : new double[] {x, y, z, roll, pitch, yaw}) {
-        if (!Double.isFinite(v)) {
-          throw new IllegalArgumentException("Camera extrinsic");
-        }
-      }
-      if (z <= 0) {
-        throw new IllegalArgumentException("Camera height");
-      }
-    }
-  }
-
-  public record Region(String name, int start, int count, boolean reversed, int animationSlot) {
-    public Region {
-      if (name == null
-          || name.isBlank()
-          || start < 0
-          || count <= 0
-          || start + count > 400
-          || animationSlot < 0
-          || animationSlot > 7) {
-        throw new IllegalArgumentException("LED region");
-      }
-    }
-  }
-
-  public record LightsConfig(
-      int canId,
-      String canBus,
-      boolean commissioned,
-      double brightness,
-      String channelOrder,
-      List<Region> regions) {
-    public LightsConfig {
-      regions = List.copyOf(regions);
-      if (brightness < 0 || brightness > 1 || !Double.isFinite(brightness)) {
-        throw new IllegalArgumentException("Brightness");
-      }
-      var used = new HashSet<Integer>();
-      var names = new HashSet<String>();
-      var slots = new HashSet<Integer>();
-      if (canId < 0
-          || canId > 62
-          || canBus == null
-          || !List.of("RGB", "RBG", "GRB", "GBR", "BRG", "BGR", "RGBW").contains(channelOrder)) {
-        throw new IllegalArgumentException("Lights hardware configuration");
-      }
-      for (var r : regions) {
-        if (!names.add(r.name()) || !slots.add(r.animationSlot())) {
-          throw new IllegalArgumentException("Duplicate LED region or animation slot");
-        }
-        for (int n = r.start; n < r.start + r.count; n++) {
-          if (!used.add(n)) {
-            throw new IllegalArgumentException("Overlapping LED regions");
-          }
-        }
-      }
-    }
-  }
-
-  public RobotProfile {
-    if (id == null
-        || id.isBlank()
-        || calibrationVersion == null
-        || drive == null
-        || lights == null) {
-      throw new IllegalArgumentException("Incomplete robot profile");
+  public DriveConfig {
+    if (id == null || id.isBlank() || calibrationVersion == null || drive == null) {
+      throw new IllegalArgumentException("Incomplete drive config");
     }
 
-    // 冻结配置集合，再检查同一总线的设备冲突和相机名称唯一性。
+    // 冻结配置集合，再检查同一总线的设备冲突。
     modules = List.copyOf(modules);
-    cameras = List.copyOf(cameras);
     if (modules.size() != 4) {
       throw new IllegalArgumentException("Four modules required");
     }
@@ -237,19 +156,6 @@ public record RobotProfile(
         }
       }
     }
-    if (lights.canBus().equals(drive.canBus()) && ids.contains(lights.canId())) {
-      throw new IllegalArgumentException("Lights CAN ID overlaps drivetrain");
-    }
-    if (cameras.stream().map(Camera::name).distinct().count() != cameras.size()) {
-      throw new IllegalArgumentException("Duplicate camera name");
-    }
-
-    if (fieldLayout == null
-        || fieldLayout.isBlank()
-        || fieldLayout.startsWith("/")
-        || fieldLayout.contains("..")) {
-      throw new IllegalArgumentException("Field layout must be deploy-relative");
-    }
   }
 
   public String json() {
@@ -257,34 +163,78 @@ public record RobotProfile(
   }
 
   public String checksum() {
-    return sha256(json());
+    return Checksums.sha256(json());
   }
 
   public String modelChecksum() {
-    return sha256(new Gson().toJson(drive));
+    return Checksums.sha256(new Gson().toJson(drive));
   }
 
-  public static RobotProfile fromJson(String json) {
-    RobotProfile profile;
+  public static DriveConfig fromJson(String json) {
+    DriveConfig config;
     try {
-      profile = new Gson().fromJson(json, RobotProfile.class);
+      config = new Gson().fromJson(json, DriveConfig.class);
     } catch (RuntimeException e) {
       // 外部日志恢复包含 record 构造校验，Gson 可能以 RuntimeException 包装失败。
-      throw new IllegalArgumentException("Invalid saved profile", e);
+      throw new IllegalArgumentException("Invalid saved drive config", e);
     }
-    if (profile == null) {
-      throw new IllegalArgumentException("Invalid saved profile: expected an object");
+    if (config == null) {
+      throw new IllegalArgumentException("Invalid saved drive config: expected an object");
     }
-    return profile;
+    return config;
   }
 
-  public static String sha256(String data) {
-    try {
-      return HexFormat.of()
-          .formatHex(
-              MessageDigest.getInstance("SHA-256").digest(data.getBytes(StandardCharsets.UTF_8)));
-    } catch (NoSuchAlgorithmException e) {
-      throw new IllegalStateException("Required SHA-256 algorithm unavailable", e);
-    }
+  /** CombatA 底盘配置；当前为未标定示例，commissioning 后替换实测值。 */
+  public static DriveConfig combatA() {
+    return create("6766-A", "example-unmeasured-v1");
+  }
+
+  /** CombatB 底盘配置；参数未齐，保持未配置，不创建真实硬件。 */
+  public static DriveConfig combatB() {
+    return create("12429-B", "example-unmeasured-v1");
+  }
+
+  private static DriveConfig create(String id, String calibrationVersion) {
+    return new DriveConfig(id, calibrationVersion, false, exampleDriveModel(), exampleModules());
+  }
+
+  // 共享几何来自生成输入；质量、惯量与限速是 CombatA 待实测的差异。
+  private static DriveModel exampleDriveModel() {
+    return new DriveModel(
+        "Falcon500",
+        54,
+        6.0,
+        SwerveSimulationConstants.WHEEL_RADIUS,
+        SwerveSimulationConstants.DRIVE_RATIO,
+        SwerveSimulationConstants.TURN_RATIO,
+        0,
+        SwerveSimulationConstants.WHEELBASE,
+        SwerveSimulationConstants.TRACKWIDTH,
+        4.0,
+        4.7,
+        6,
+        1.2,
+        80,
+        12,
+        true,
+        "can_s1",
+        13,
+        0,
+        0,
+        0,
+        0.2,
+        0,
+        0.124,
+        100,
+        0.5,
+        false);
+  }
+
+  private static List<ModuleCalibration> exampleModules() {
+    return List.of(
+        new ModuleCalibration(1, 2, 3, 0, false, false, false),
+        new ModuleCalibration(4, 5, 6, 0, false, false, false),
+        new ModuleCalibration(7, 8, 9, 0, false, false, false),
+        new ModuleCalibration(10, 11, 12, 0, false, false, false));
   }
 }

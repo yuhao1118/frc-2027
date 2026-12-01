@@ -2,7 +2,7 @@
 
 机器人 profile 共用 Commands v2 控制代码，包含 Phoenix 底盘、Choreo 自动、PathPlanner 约束解算、多相机定位、驾驶辅助和 CANdle 灯效。SIM 使用独立轮力物理模型，REPLAY 从原始传感器输入重新计算定位与控制。
 
-当前配置是未标定示例，单台 `6766-A`。队号 0、未知队号及未 commissioning 的 REAL profile 不创建运动设备。
+当前配置是未标定示例，CombatA（6766）与 CombatB（12429）参数未齐时均保持未配置；仿真与回放用 CombatA 配置。未知代号与未 commissioning 的实车配置不创建运动设备。
 
 ## 1. 快速运行
 
@@ -11,7 +11,7 @@
 ```sh
 export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 ./gradlew build
-./gradlew run -Dfrc.sim.profile=6766-A -Dfrc.sim.pose=0,0,0
+./gradlew run -Dfrc.sim.pose=0,0,0
 ```
 
 `build` 编译 Java/JNI 并运行普通测试与格式检查。`run` 启动交互仿真，手柄与自动见下方第 2 节；回放走 AdvantageKit 原生 REPLAY 模式，见第 3 节。
@@ -21,7 +21,7 @@ export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 交互仿真：
 
 ```sh
-./gradlew run -Dfrc.sim.profile=6766-A -Dfrc.sim.pose=0,0,0
+./gradlew run -Dfrc.sim.pose=0,0,0
 ```
 
 `run` 是持续运行入口，默认物理与估计零点一致。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0`，再在 DS 选对应自动 opmode 使能；不能靠 reset 移动车身。
@@ -71,7 +71,7 @@ python3 tools/verify_assets.py
 
 - [架构与线程边界](ARCHITECTURE.md) · [AI/开发硬约束](AGENTS.md) · [入门与新增模块](docs/guidance/development.md)
 - [坐标、时间与配置](docs/reference/coordinates-config.md) · [日志契约与诊断](docs/reference/logging.md) · [调参规则](docs/guidance/tuning.md)
-- [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/commands/auto/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
+- [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
 - [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md) · [迁移记录](docs/plans/migration.md)
 
 练习场 JSON 和 AdvantageScope 的通用坐标网格均不代表 2027 官方场地。Windows/Linux Phoenix 原生烟测入口已编译，尚未在相应平台运行；实车 CAN、固件、精度和 CANdle 动画恢复仍需设备验收。

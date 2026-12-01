@@ -2,8 +2,8 @@
 // 编码器、陀螺及相机从真实位姿生成，绝不读取控制估计器。
 package frc.robot.simulation;
 
-import frc.robot.config.MotorModels;
-import frc.robot.config.RobotProfile;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.drive.MotorModels;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.Random;
@@ -14,7 +14,7 @@ import org.wpilib.math.system.DCMotor;
 
 /** 四轮接触与电机动力学驱动机体积分；真实位姿历史供相机曝光时刻采样。 */
 public final class PhysicsWorld {
-  private final RobotProfile.DriveModel model;
+  private final DriveConfig.DriveModel model;
   private final Translation2d[] contacts;
   private final DCMotor motor;
   private final Random noise;
@@ -46,8 +46,8 @@ public final class PhysicsWorld {
 
   private record ContactForce(double x, double y, double current) {}
 
-  public PhysicsWorld(RobotProfile profile, long seed) {
-    model = profile.drive();
+  public PhysicsWorld(DriveConfig config, long seed) {
+    model = config.drive();
     contacts = model.moduleTranslations();
     motor = MotorModels.create(model.motor());
     noise = new Random(seed);

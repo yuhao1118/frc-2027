@@ -2,8 +2,8 @@
 // 只模拟 IO 快照边界，不模拟 Phoenix 内部定位融合。
 package frc.robot.support;
 
-import frc.robot.config.robots.Profiles;
 import frc.robot.localization.VisionObservation;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -53,7 +53,7 @@ public final class FakeDriveIO implements DriveIO {
   @Override
   public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
     setVelocity(
-        new SwerveDriveKinematics(Profiles.primary().drive().moduleTranslations())
+        new SwerveDriveKinematics(DriveConfig.combatA().drive().moduleTranslations())
             .toChassisVelocities(targets));
   }
 

@@ -2,7 +2,7 @@
 // 每台相机保留独立队列及连接状态，历史朝向由定位提供。
 package frc.robot.subsystems.vision;
 
-import frc.robot.config.RobotProfile.Camera;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.function.DoubleFunction;

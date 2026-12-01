@@ -4,8 +4,8 @@ package frc.robot.simulation;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.config.robots.Profiles;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.drive.DriveIOSim;
 import java.util.concurrent.atomic.AtomicReference;
@@ -32,7 +32,7 @@ class PhysicsWorldTest {
 
   @Test
   void forceDynamicsAccelerateAndBrakeWithoutTeleportingToRequest() {
-    var world = new PhysicsWorld(Profiles.primary(), 1);
+    var world = new PhysicsWorld(DriveConfig.combatA(), 1);
     world.setTargets(straight(2), new double[4], new double[4]);
     world.step(.004);
     assertTrue(world.velocity().vx > 0 && world.velocity().vx < .1);
@@ -51,8 +51,8 @@ class PhysicsWorldTest {
 
   @Test
   void sensorRadiusBiasCannotChangePhysicalTruth() {
-    var a = new PhysicsWorld(Profiles.primary(), 2);
-    var b = new PhysicsWorld(Profiles.primary(), 2);
+    var a = new PhysicsWorld(DriveConfig.combatA(), 2);
+    var b = new PhysicsWorld(DriveConfig.combatA(), 2);
     var f = SensorFaults.nominal();
     b.setFaults(
         new SensorFaults(
@@ -82,7 +82,7 @@ class PhysicsWorldTest {
   @Test
   void simulationBatchesAre250HzAndLocalizationResetDoesNotMoveTruth() {
     var clock = new AtomicReference<>(0.0);
-    var profile = Profiles.primary();
+    var profile = DriveConfig.combatA();
     var io = new DriveIOSim(profile, clock::get, 3);
     try (var drive = new Drive(io, profile, clock::get, () -> false)) {
       clock.set(.01);
@@ -105,7 +105,7 @@ class PhysicsWorldTest {
   void disconnectStopsProductionControlAndReconnectReseedsGenerator() {
     // 正常加速、传感器断连和恢复三个阶段使用同一物理世界。
     var time = new AtomicReference<>(0.0);
-    var p = Profiles.primary();
+    var p = DriveConfig.combatA();
     var io = new DriveIOSim(p, time::get, 4);
     try (var drive = new Drive(io, p, time::get, () -> false)) {
       for (int i = 1; i <= 200; i++) {

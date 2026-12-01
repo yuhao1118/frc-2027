@@ -6,8 +6,9 @@ RobotContainer 装配模块，Robot 显式安排每周期顺序。硬件、仿�
 
 ```mermaid
 flowchart LR
-    S[队号 / 日志身份] --> P[不可变 RobotProfile]
-    P --> F[IOFactory]
+    S[队号 / 日志身份] --> M[Constants.Mode 解析]
+    M --> P[各模块不可变 *Config]
+    P --> F[各模块 *Assembly]
     F --> IO[REAL / SIM / REPLAY IO]
     IO --> I[原始轮组与 IMU / 相机帧]
     I --> K[Logger.processInputs]
@@ -26,7 +27,7 @@ flowchart LR
 
 | 阶段 | 谁执行什么 | 完成后的条件 |
 | --- | --- | --- |
-| 1 · 输入 | `beforeScheduler()` 更新时钟、手柄、自动选择、底盘、相机与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
+| 1 · 输入 | `beforeScheduler()` 更新手柄、自动选择、底盘、相机与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
 | 2 · 定位 | Drive 排序视觉观测，Localization 按采样时刻更新里程计，再按曝光时刻融合 | 查询、场地转换、历史和预测共用一个估计器 |
 | 3 · 调度 | `CommandScheduler.run()` 处理按钮、默认命令与自动生命周期 | Drive 是唯一底盘 requirement；控制器输出机器人坐标目标 |
 | 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 更新灯效租期并渲染 | 原生请求不重复离散化，模式切换/故障/取消均停止 |
@@ -54,7 +55,7 @@ PhysicsWorld 按轮力、质量和惯量独立积分，再生成编码器、陀�
 
 ## 4. 模式与边界
 
-REAL 读取 SystemCore 队号，SIM 显式选择 profile，REPLAY 先读取原日志完整 profile JSON 并验证 SHA256。回放电脑的当前选择不覆盖原标定。
+实车按队号落到 COMBAT_A/B（未知默认 A，未 commissioning 不创建硬件）；SIM 与 REPLAY 用 CombatA 配置。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
 视觉质量不足可降级至里程计驾驶；精确到点需要 `precise()`。传感器过期、设备重启或断连时退出辅助并停车。自动结果区分 `SUCCESS / TIMEOUT / CANCELLED / FAULT`，进度满格不表示成功。
 

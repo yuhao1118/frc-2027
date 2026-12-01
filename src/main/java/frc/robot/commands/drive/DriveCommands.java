@@ -2,10 +2,10 @@
 // 简单命令在此构造，有状态的命令仍是独立类。
 package frc.robot.commands.drive;
 
-import frc.robot.config.RobotProfile;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import org.wpilib.command2.Command;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -22,11 +22,11 @@ public final class DriveCommands {
 
   /** 按机器人限制整形驾驶输入，并转换驾驶员参考坐标。 */
   public static ChassisVelocities robotRelative(
-      DriveRequest r, RobotProfile profile, Rotation2d heading) {
+      DriveRequest r, DriveModel model, Rotation2d heading) {
     double magnitude = Math.hypot(r.forward(), r.left());
     double shaped = MathUtil.applyDeadband(Math.min(magnitude, 1), .08);
     double speedScale = r.slow() ? .25 : 1;
-    double speed = shaped * shaped * profile.drive().maxVelocity() * speedScale;
+    double speed = shaped * shaped * model.maxVelocity() * speedScale;
 
     double vx = 0;
     double vy = 0;
@@ -37,7 +37,7 @@ public final class DriveCommands {
     double turn = MathUtil.applyDeadband(Math.clamp(r.turn(), -1, 1), .08);
     var velocity =
         new ChassisVelocities(
-            vx, vy, Math.copySign(turn * turn, turn) * profile.drive().maxOmega() * speedScale);
+            vx, vy, Math.copySign(turn * turn, turn) * model.maxOmega() * speedScale);
     if (r.robotRelative()) {
       return velocity;
     }

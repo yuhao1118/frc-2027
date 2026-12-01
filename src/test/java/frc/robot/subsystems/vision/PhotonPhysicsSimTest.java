@@ -4,8 +4,8 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.config.robots.Profiles;
 import frc.robot.simulation.PhysicsWorld;
+import frc.robot.subsystems.drive.DriveConfig;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
@@ -26,26 +26,27 @@ class PhotonPhysicsSimTest {
   void photonProjectionUsesTruePoseAtExposureAndDeliversAllThreeCamerasAfterLatency()
       throws Exception {
     // 模拟相机只投影独立真值，首次曝光需要经过延迟才能交付。
-    var profile = Profiles.primary();
-    var world = new PhysicsWorld(profile, 5);
+    var drive = DriveConfig.combatA();
+    var vision = VisionConfig.combatA();
+    var world = new PhysicsWorld(drive, 5);
     world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
     var field = Field.loadFromFile(Path.of("src/main/deploy/fields/practice.json"));
     var time = new AtomicReference<>(0.0);
-    try (var vision =
-        new VisionIOPhotonVisionSim(profile, field, world, time::get, t -> Optional.empty(), 5)) {
+    try (var sim =
+        new VisionIOPhotonVisionSim(vision, field, world, time::get, t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
-      vision.updateInputs(in);
+      sim.updateInputs(in);
       assertEquals(0, in.frames.length);
       var frames = new ArrayList<CameraFrame>();
       var velocities =
-          new SwerveDriveKinematics(profile.drive().moduleTranslations())
+          new SwerveDriveKinematics(drive.drive().moduleTranslations())
               .toSwerveModuleVelocities(new ChassisVelocities(.5, 0, .2));
       world.setTargets(velocities, new double[4], new double[4]);
 
       for (int i = 1; i <= 60; i++) {
         world.step(.004);
         time.set(world.time());
-        vision.updateInputs(in);
+        sim.updateInputs(in);
         for (var json : in.frames) {
           frames.add(CameraFrame.fromJson(json));
         }

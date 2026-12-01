@@ -2,8 +2,6 @@
 // 传感器故障独立设置，输出目标不会直接改定位估计。
 package frc.robot.subsystems.drive;
 
-import frc.robot.config.RobotProfile;
-import frc.robot.config.robots.Profiles;
 import frc.robot.simulation.PhysicsWorld;
 import java.util.Arrays;
 import java.util.function.DoubleSupplier;
@@ -17,33 +15,33 @@ public final class DriveIOSim implements DriveIO {
   private final PhysicsWorld world;
   private final DoubleSupplier clock;
   private final SwerveDriveKinematics kinematics;
-  private final RobotProfile profile;
+  private final DriveConfig config;
   private final double samplingHz;
   private boolean initialized;
   private SwerveModuleVelocity[] targets = new SwerveModuleVelocity[0];
 
   public DriveIOSim() {
-    this(Profiles.primary(), Timer::getTimestamp, 6766);
+    this(DriveConfig.combatA(), Timer::getTimestamp, 6766);
   }
 
-  public DriveIOSim(RobotProfile profile, DoubleSupplier clock, long seed) {
-    this(new PhysicsWorld(profile, seed), profile, clock);
+  public DriveIOSim(DriveConfig config, DoubleSupplier clock, long seed) {
+    this(new PhysicsWorld(config, seed), config, clock);
   }
 
-  public DriveIOSim(PhysicsWorld world, RobotProfile profile, DoubleSupplier clock) {
-    this(world, profile, clock, profile.drive().odometryHz());
+  public DriveIOSim(PhysicsWorld world, DriveConfig config, DoubleSupplier clock) {
+    this(world, config, clock, config.drive().odometryHz());
   }
 
   public DriveIOSim(
-      PhysicsWorld world, RobotProfile profile, DoubleSupplier clock, double samplingHz) {
+      PhysicsWorld world, DriveConfig config, DoubleSupplier clock, double samplingHz) {
     if (samplingHz != 100 && samplingHz != 250) {
       throw new IllegalArgumentException("Sampling frequency");
     }
     this.world = world;
-    this.profile = profile;
+    this.config = config;
     this.clock = clock;
     this.samplingHz = samplingHz;
-    kinematics = new SwerveDriveKinematics(profile.drive().moduleTranslations());
+    kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
   }
 
   public PhysicsWorld world() {
@@ -101,9 +99,9 @@ public final class DriveIOSim implements DriveIO {
         inputs.sampleAnglesRadians[k] = positions[m].angle.getRadians();
         inputs.sampleDriveRotorRotations[k] =
             positions[m].distance
-                    / (2 * Math.PI * profile.drive().wheelRadiusMeters())
-                    * profile.drive().driveRatio()
-                + positions[m].angle.getRotations() * profile.drive().couplingRatio();
+                    / (2 * Math.PI * config.drive().wheelRadiusMeters())
+                    * config.drive().driveRatio()
+                + positions[m].angle.getRotations() * config.drive().couplingRatio();
         inputs.sampleSteerRotations[k] = positions[m].angle.getRotations();
       }
       Arrays.fill(inputs.sampleSignalTimestamps, s * 9, s * 9 + 9, world.time());
@@ -147,7 +145,7 @@ public final class DriveIOSim implements DriveIO {
 
   @Override
   public void lockWheels() {
-    var locations = profile.drive().moduleTranslations();
+    var locations = config.drive().moduleTranslations();
     var lock = new SwerveModuleVelocity[4];
     for (int i = 0; i < 4; i++) {
       lock[i] = new SwerveModuleVelocity(0, locations[i].getAngle().orElseThrow());

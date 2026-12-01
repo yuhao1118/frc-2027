@@ -3,9 +3,8 @@
 package frc.robot.telemetry;
 
 import com.google.gson.GsonBuilder;
-import frc.robot.config.MotorModels;
-import frc.robot.config.RobotProfile;
-import frc.robot.config.robots.Profiles;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.drive.MotorModels;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -14,7 +13,7 @@ public final class ModelExport {
   private ModelExport() {}
 
   private record ExportedModel(
-      RobotProfile profile,
+      DriveConfig profile,
       String modelSHA256,
       double motorTorqueAtSlipCurrent,
       double motorFreeSpeed) {}
@@ -23,7 +22,7 @@ public final class ModelExport {
     Path root = Path.of("generation/models");
     Files.createDirectories(root);
     var gson = new GsonBuilder().setPrettyPrinting().create();
-    var profile = Profiles.primary();
+    var profile = DriveConfig.combatA();
     var motor = MotorModels.create(profile.drive().motor());
     Files.writeString(
         root.resolve(profile.id() + ".json"),

@@ -1,9 +1,11 @@
-# 过点跟随规则
+# 自动规则
 
-`GatedTrajectoryFollower` 是纯算法：每周期接收时间、估计位姿与 robot-relative 速度，输出场地相对速度与状态。禁止访问 Drive、CAN、NT 或系统时钟；时间由调用方传入，可记录回放。
+轨迹按裸名由 `Choreo.loadTrajectory` 装载并缓存（`pathplanning.TrajectoryRepository`），运行期不校验字节、模型 SHA256 或样本约束——这些集中在生成期 `verify_assets.py`。装载失败返回空，对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
 
-一条轨迹一次跟随，不做分段拼接。分段由调用方拆成多个命令。门序列由 `GateConfig.buildGates` 从轨迹的 `pass`/`settle` 事件构建，按时间排序；末端无 `settle` 自动补一个。镜像在调用方完成（`mirrorY` 保留事件时间戳，`sampleAt` 返回镜像位姿），再构造跟随器。
+自动选择走 WPILib 2027 原生注解 OpMode：`@Autonomous` 标注的 `HoldAuto` 与六条标定路线（`opmode/auto/`）由 `LoggedOpModeRobot` 自动扫描 `frc.robot` 子包注册，DS 直接选（原生下拉），不再用 `CommandOpMode` 包装或 `registerOpModes`。轨迹在 `RobotContainer` 构造时预载缓存。联盟与初始位姿策略在 `FollowTrajectory.initialize` 冻结；REAL 未知联盟拒绝自动。路线 OpMode 选中（disabled）即经 `disabledPeriodic` 预览 `/RealOutputs/Auto/Trajectory` 与 `Auto/Name`，使能后由 `FollowTrajectory` 记录实际跟随。
 
-参考进度 `phase` 卡在未通过门的轨迹时间；命令速度始终是「轨迹速度前馈 + 位置 PID」同一公式，不按阶段切换或清零前馈。`phase` 卡住时参考位姿固定、前馈取该时刻的轨迹速度（settle 停车点为 0，pass 过点为过点速度），参考 pose 与速度都随 `phase` 连续，命令不出现两阶段跳变。仅向 settle 停车点收敛时按剩余距离进一步降速，pass 过点则让前馈带车流过。`pass` 进位置容差即放行（含窄容差扫掠，大幅跳变不扫掠）；`settle` 要求位置、朝向、速度、角速度同时达标并持续。仅在提前窗口内放行，防回环误判。纠偏超时返回失败，末端 settle 通过返回成功。
+`FollowTrajectory`（`commands/drive/`）对单条 Choreo 轨迹做过点门控跟随（`pathplanning.GatedTrajectoryFollower`）：普通路段按时间跟随轨迹速度前馈加位置 PID，遇到 `pass`/`settle` 事件标记必须按实际位姿与速度验收才推进参考进度；未通过时参考进度停在门时间，命令始终是同一「前馈 + PID」公式，参考随 `phase` 连续，不出现两阶段跳变。末端无显式 `settle` 时自动补一个。红方按 `Trajectory.mirrorY` 镜像。取消或故障停车。调参与门容差在 `pathplanning.TrajectoryConstants`。
 
-容差与调参来自 `AutoConstants`；增益沿用 `Drive` 示例值。输出场地相对速度，调用方按实际朝向转 robot-relative 交给 `Drive.runVelocity`，最终轮力由 PathPlanner generator 统一计算。
+分段不在跟随器或 `FollowTrajectory` 内拼接；一条轨迹一次跟随，需要分段就显式拆成两个命令。`continuous` 路线当前整条跟随。
+
+TIMEOUT/CANCELLED/FAULT 不是成功。季节路线须经 Choreo GUI 生成及模型验收，当前脚本路线只用于保守标定；为路线加 `pass`/`settle` 标记属后续工作。

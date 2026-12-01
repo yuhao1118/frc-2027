@@ -63,14 +63,15 @@ public final class DriveWithHeading extends Command {
     }
 
     // 驾驶平移保持原坐标处理，只替换受加速度限制的角速度。
-    var velocity = DriveCommands.robotRelative(driverRequest, drive.profile(), drive.getRotation());
+    var velocity =
+        DriveCommands.robotRelative(driverRequest, drive.driveModel(), drive.getRotation());
     var heading = headingTarget();
     double error = heading.minus(drive.getRotation()).getRadians();
     double desired =
         Math.clamp(
             Drive.HEADING_KP * error,
-            -drive.profile().drive().maxOmega(),
-            drive.profile().drive().maxOmega());
+            -drive.driveModel().maxOmega(),
+            drive.driveModel().maxOmega());
     double acceleration = Drive.HEADING_ACCELERATION * drive.controlPeriod();
     omega += Math.clamp(desired - omega, -acceleration, acceleration);
 

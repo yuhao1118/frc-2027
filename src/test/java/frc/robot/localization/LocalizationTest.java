@@ -4,7 +4,7 @@ package frc.robot.localization;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.config.robots.Profiles;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.*;
@@ -12,7 +12,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 
 class LocalizationTest {
   private double now;
-  private final Localization localization = new Localization(Profiles.primary(), () -> now);
+  private final Localization localization = new Localization(DriveConfig.combatA(), () -> now);
 
   private void sample(double time, double distance, double yaw) {
     now = time;

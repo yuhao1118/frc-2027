@@ -1,28 +1,31 @@
 // 按运行身份连接底盘、视觉、手柄和灯效，并安装命令绑定。
-// 这里只连接模块依赖与周期顺序，设备选择统一交给 IOFactory。
+// 这里只连接模块依赖与周期顺序，设备选择交给各模块装配入口。
 package frc.robot;
 
-import frc.robot.commands.auto.AutoSequence;
-import frc.robot.commands.auto.TrajectoryRepository;
-import frc.robot.commands.drive.CharacterizeDrive;
-import frc.robot.commands.drive.CharacterizeDrive.Options.*;
+import frc.robot.Constants.Mode;
 import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.DriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
+import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.TeleopDrive;
-import frc.robot.commands.drive.WheelRadiusCalibration;
 import frc.robot.commands.lights.WithLights;
-import frc.robot.config.*;
-import frc.robot.config.robots.Profiles;
+import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
-import frc.robot.controls.DriverIO;
-import frc.robot.controls.DriverIOGamepad;
+import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
-import frc.robot.opmode.CommandOpMode;
+import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.drive.DriveIO;
-import frc.robot.subsystems.lights.*;
+import frc.robot.subsystems.drive.DriveAssembly;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.lights.LightColor;
+import frc.robot.subsystems.lights.LightEffect;
+import frc.robot.subsystems.lights.Lights;
+import frc.robot.subsystems.lights.LightsAssembly;
+import frc.robot.subsystems.lights.LightsConfig;
+import frc.robot.subsystems.lights.LightsIOSim;
 import frc.robot.subsystems.vision.Vision;
+import frc.robot.subsystems.vision.VisionAssembly;
+import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionField;
 import frc.robot.subsystems.vision.VisionIO;
 import java.io.IOException;
@@ -30,8 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
-import org.littletonrobotics.junction.LoggedOpModeRobot;
+import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
 import org.wpilib.command2.CommandScheduler;
@@ -41,18 +43,15 @@ import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.event.EventLoop;
 import org.wpilib.fields.Field;
-import org.wpilib.hardware.hal.RobotMode;
-import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Filesystem;
+import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
-/** 纯组合根：选择 IO、连接观测数据流、安装命令绑定；不做具体控制逻辑。 */
+/** 纯组合根：调用装配入口、连接观测数据流、安装命令绑定；不做具体控制逻辑。 */
 public final class RobotContainer implements AutoCloseable {
   private final Drive drive;
   private final Vision vision;
   private final DriverControls controls;
-  private final LoopClock clock;
   private final EventLoop buttons = new EventLoop();
   private final TrajectoryRepository trajectories = new TrajectoryRepository();
   private final Lights lights;
@@ -61,84 +60,74 @@ public final class RobotContainer implements AutoCloseable {
       new Alert(
           "Configuration",
           "Hardware not commissioned",
-          "Commission the selected robot profile after measuring hardware and calibration.",
+          "Commission the selected robot config after measuring hardware and calibration.",
           Alert.Level.HIGH);
 
-  public RobotContainer(RuntimeIdentity identity) {
-    this(identity, new LoopClock());
-  }
-
-  private RobotContainer(RuntimeIdentity identity, LoopClock clock) {
-    this(assemble(identity, clock), new DriverControls(driverIO(identity.mode())), clock);
-    hardwareAlert.set(
-        !identity.error().isEmpty()
-            || identity.mode() == Constants.Mode.REAL && !identity.permitsHardware());
-  }
-
-  private record Assembly(
-      Drive drive, VisionIO vision, Optional<VisionField> field, LightsIO lights) {}
-
-  private static DriverIO driverIO(Constants.Mode mode) {
-    if (mode == Constants.Mode.REPLAY) {
-      return new DriverIO() {};
-    }
-    return new DriverIOGamepad(0);
-  }
-
-  private static Assembly assemble(RuntimeIdentity identity, LoopClock clock) {
-    var profile = identity.profile().orElseGet(Profiles::primary);
-    DriveIO io = IOFactory.drive(identity, clock::now);
-    var drive = new Drive(io, profile, clock::now, clock::disabled);
-    Optional<Field> field = Optional.empty();
-    if (identity.profile().isPresent()) {
-      try {
-        field =
-            Optional.of(
-                Field.loadFromFile(
-                    Filesystem.getDeployDirectory().toPath().resolve(profile.fieldLayout())));
-      } catch (IOException e) {
-        // 场地布局缺失只影响视觉，不阻止底盘运行。
-        Logger.recordOutput("Vision/ConfigurationError", e.toString());
-      }
-    }
-    return new Assembly(
-        drive,
-        IOFactory.vision(identity, field, io, drive, clock::now),
-        field.map(VisionField::fromField),
-        IOFactory.lights(identity));
-  }
-
-  private RobotContainer(Assembly assembly, DriverControls controls, LoopClock clock) {
-    this(assembly.drive(), controls, assembly.vision(), assembly.field(), clock, assembly.lights());
+  // 实车装配：按模式调用各模块装配入口，连接依赖与周期顺序；时间取系统时钟。
+  public RobotContainer(
+      Mode mode, DriveConfig driveConfig, VisionConfig visionConfig, LightsConfig lightsConfig) {
+    var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
+    this.drive = driveBuilt.drive();
+    var field = loadField(mode);
+    this.vision =
+        VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now()).vision();
+    this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
+    this.controls = ControlsAssembly.create(mode);
+    trajectories.preload(ROUTES.stream().map(Route::name).toList());
+    hardwareAlert.set(Constants.isRealCombat(mode) && !driveConfig.commissioned());
+    configurePersistentLights();
+    configureBindings(controls);
   }
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
   public RobotContainer(
       Drive drive, DriverControls controls, VisionIO visionIO, Optional<VisionField> field) {
-    this(
-        drive,
-        controls,
-        visionIO,
-        field,
-        new LoopClock(),
-        new LightsIOSim(drive.profile().lights()));
-  }
-
-  private RobotContainer(
-      Drive drive,
-      DriverControls controls,
-      VisionIO visionIO,
-      Optional<VisionField> field,
-      LoopClock clock,
-      LightsIO lightsIO) {
     this.drive = drive;
     this.controls = controls;
-    this.clock = clock;
-    vision = new Vision(visionIO, field, drive::queueVisionObservation, clock::now);
+    this.vision = new Vision(visionIO, field, drive::queueVisionObservation, now());
+    var lightsConfig = LightsConfig.combatA();
+    this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
     trajectories.preload(ROUTES.stream().map(Route::name).toList());
-    lights = new Lights(lightsIO, drive.profile().lights(), clock::now);
     configurePersistentLights();
     configureBindings(controls);
+  }
+
+  // 场地布局缺失只影响视觉，不阻止底盘运行；回放不读场地文件。
+  private static Optional<Field> loadField(Mode mode) {
+    if (mode == Mode.REPLAY) {
+      return Optional.empty();
+    }
+    try {
+      return Optional.of(
+          Field.loadFromFile(
+              Filesystem.getDeployDirectory()
+                  .toPath()
+                  .resolve(FieldConstants.PRACTICE_FIELD_LAYOUT)));
+    } catch (IOException e) {
+      Logger.recordOutput("Vision/ConfigurationError", e.toString());
+      return Optional.empty();
+    }
+  }
+
+  public Drive drive() {
+    return drive;
+  }
+
+  public Vision vision() {
+    return vision;
+  }
+
+  public Lights lights() {
+    return lights;
+  }
+
+  public DriverControls controls() {
+    return controls;
+  }
+
+  /** 命令需要的时间由容器传入；取系统时钟，不单独记录回放（对齐 AdvantageKit6766）。 */
+  public DoubleSupplier now() {
+    return Timer::getTimestamp;
   }
 
   private void configurePersistentLights() {
@@ -244,9 +233,11 @@ public final class RobotContainer implements AutoCloseable {
             drive,
             () ->
                 FieldTransforms.mirror(
-                    new Pose2d(3, 3, Rotation2d.ZERO), controls.redAlliance(), 16),
+                    FieldConstants.ALIGN_PRACTICE_POSE,
+                    controls.redAlliance(),
+                    FieldConstants.FIELD_LENGTH_METERS),
             DriveToPose.Options.held(),
-            clock::now,
+            now(),
             controls::manualOverride);
     return new WithLights(
         command,
@@ -263,7 +254,6 @@ public final class RobotContainer implements AutoCloseable {
 
   /** 固定顺序独立于 v2 Subsystem 遍历，保证输入先于调度。 */
   public void beforeScheduler() {
-    clock.update();
     controls.update();
     drive.readInputs();
     vision.updateInputs();
@@ -282,77 +272,48 @@ public final class RobotContainer implements AutoCloseable {
     lights.modeChanged();
   }
 
-  /** 供 OpMode 注册：Teleop + 活动项 + 预载成功的轨迹项 + 标定工具。 */
-  public void registerOpModes(LoggedOpModeRobot robot) {
-    for (var option : buildOpModeOptions()) {
-      robot.addOpMode(option.mode(), option.name(), () -> new CommandOpMode(option.command()));
-    }
-  }
-
-  /** 供测试按名取命令；生产由 OpMode 调度。 */
+  /** 供 OpMode 与测试按名取自动命令；Hold 锁轮，其余为轨迹跟随。 */
   public Command autoCommand(String name) {
-    for (var option : buildOpModeOptions()) {
-      if (option.name().equals(name)) {
-        return option.command().get();
+    if (name.equals("Hold")) {
+      return DriveCommands.lockWheels(drive).withName("AutonomousHold");
+    }
+    for (var route : ROUTES) {
+      if (route.name().equals(name) && trajectories.load(route.name()).isPresent()) {
+        return new FollowTrajectory(
+            drive,
+            route.name(),
+            () -> trajectories.load(route.name()),
+            this::alliance,
+            true,
+            now());
       }
     }
     return drive.runOnce(drive::stop).withName("UnknownAuto");
   }
 
-  /** 联盟在自动开始时读取；REAL 未知联盟时 AutoSequence 自行拒绝。 */
+  /** 选中路线时在 disabled 周期预览轨迹位姿与名称，供 AdvantageScope 提前查看。 */
+  public void previewTrajectory(String name) {
+    var trajectory = trajectories.load(name).orElse(null);
+    if (trajectory == null) {
+      return;
+    }
+    Logger.recordOutput("Auto/Trajectory", trajectory.getPoses());
+    Logger.recordOutput("Auto/Name", name);
+  }
+
+  /** 联盟在自动开始时读取；REAL 未知联盟时 FollowTrajectory 自行拒绝。 */
   public Optional<Boolean> alliance() {
     var match = MatchState.getAlliance();
     if (match.isPresent()) {
       return Optional.of(match.get() == Alliance.RED);
     }
-    if (Constants.MODE == Constants.Mode.SIM) {
+    if (Constants.MODE == Mode.SIM) {
       return Optional.of(System.getProperty("frc.sim.alliance", "blue").equals("red"));
     }
     return Optional.empty();
   }
 
-  private List<OpModeOption> buildOpModeOptions() {
-    var options = new ArrayList<OpModeOption>();
-    options.add(new OpModeOption(RobotMode.TELEOPERATED, "Teleop", () -> null));
-    options.add(
-        new OpModeOption(
-            RobotMode.AUTONOMOUS,
-            "Hold",
-            () -> DriveCommands.lockWheels(drive).withName("AutonomousHold")));
-    for (var route : ROUTES) {
-      if (trajectories.load(route.name()).isPresent()) {
-        options.add(
-            new OpModeOption(
-                RobotMode.AUTONOMOUS,
-                route.name(),
-                () ->
-                    new AutoSequence(
-                        drive,
-                        route.name(),
-                        () -> trajectories.load(route.name()),
-                        this::alliance,
-                        true,
-                        clock::now)));
-      }
-    }
-    options.add(
-        new OpModeOption(
-            RobotMode.UTILITY, "WheelRadius", () -> new WheelRadiusCalibration(drive, clock::now)));
-    for (var sysid : SYSID) {
-      options.add(
-          new OpModeOption(
-              RobotMode.UTILITY,
-              sysid.name(),
-              () -> new CharacterizeDrive(drive, clock::now, sysid.options())));
-    }
-    return options;
-  }
-
-  private record OpModeOption(RobotMode mode, String name, Supplier<Command> command) {}
-
   private record Route(String name) {}
-
-  private record SysId(String name, CharacterizeDrive.Options options) {}
 
   private static final List<Route> ROUTES =
       List.of(
@@ -362,33 +323,6 @@ public final class RobotContainer implements AutoCloseable {
           new Route("rotateTranslate"),
           new Route("return"),
           new Route("continuous"));
-
-  private static final List<SysId> SYSID =
-      List.of(
-          new SysId(
-              "SysIdDriveQuasistaticForward",
-              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.DRIVE, Direction.FORWARD)),
-          new SysId(
-              "SysIdDriveQuasistaticReverse",
-              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.DRIVE, Direction.REVERSE)),
-          new SysId(
-              "SysIdDriveDynamicForward",
-              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.DRIVE, Direction.FORWARD)),
-          new SysId(
-              "SysIdDriveDynamicReverse",
-              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.DRIVE, Direction.REVERSE)),
-          new SysId(
-              "SysIdSteerQuasistaticForward",
-              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.STEER, Direction.FORWARD)),
-          new SysId(
-              "SysIdSteerQuasistaticReverse",
-              new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.STEER, Direction.REVERSE)),
-          new SysId(
-              "SysIdSteerDynamicForward",
-              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.STEER, Direction.FORWARD)),
-          new SysId(
-              "SysIdSteerDynamicReverse",
-              new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.STEER, Direction.REVERSE)));
 
   @Override
   public void close() {

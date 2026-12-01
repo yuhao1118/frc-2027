@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** 汇集多个后端输入，不丢失等时刻不同相机的帧。 */
-public final class VisionIOGroup implements VisionIO {
+public class VisionIOGroup implements VisionIO {
   private final List<VisionIO> ios;
 
   public VisionIOGroup(List<VisionIO> ios) {

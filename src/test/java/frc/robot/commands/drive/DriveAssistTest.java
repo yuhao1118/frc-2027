@@ -4,10 +4,10 @@ package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.config.robots.Profiles;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldTransforms;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIOSim;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
@@ -31,7 +31,7 @@ class DriveAssistTest {
   void finishSettlesAgainstIndependentPhysicsAndTimeoutIsSeparateFromSuccess() {
     // 先验证可达目标稳定收敛，再用不可达目标区分超时与成功。
     var time = new AtomicReference<>(0.0);
-    var p = Profiles.primary();
+    var p = DriveConfig.combatA();
     var io = new DriveIOSim(p, time::get, 10);
     try (var drive = new Drive(io, p, time::get, () -> false)) {
       tick(drive, time);
@@ -78,7 +78,7 @@ class DriveAssistTest {
   @Test
   void holdFreezesTargetRemainsActiveAndManualOverrideReleasesIt() {
     var time = new AtomicReference<>(0.0);
-    var p = Profiles.primary();
+    var p = DriveConfig.combatA();
     var io = new DriveIOSim(p, time::get, 11);
     var target = new AtomicReference<>(Pose2d.ZERO);
     var override = new AtomicReference<>(false);
@@ -106,7 +106,7 @@ class DriveAssistTest {
   @Test
   void headingWrapsAndDriverTurningEndsAssist() {
     var time = new AtomicReference<>(0.0);
-    var p = Profiles.primary();
+    var p = DriveConfig.combatA();
     var io = new DriveIOSim(p, time::get, 12);
     var request =
         new AtomicReference<>(new DriveRequest(true, .3, 0, 0, false, false, Rotation2d.ZERO));

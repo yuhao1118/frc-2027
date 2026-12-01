@@ -4,8 +4,8 @@
 
 | 路径 | 数据/单位 | 用途 |
 | --- | --- | --- |
-| `/RealMetadata/RobotProfile*`、RobotTeam、CalibrationVersion | profile JSON / SHA256 / 队号 | 启动前恢复原身份，校验配置 |
-| `/Runtime/Clock`、`/Driver`、`/Auto/Selection` | 秒、禁用、摇杆、选择、联盟 | 重算控制所需输入 |
+| `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建 |
+| `/Driver` | 摇杆、联盟 | 重算控制所需输入 |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames` | 完整 CameraFrame JSON 数组 | 曝光/发布/同步、标签、质量、外参求解结果 |
 | `/RealOutputs/Localization/*` | FusedPose、OdometryOnly、Quality、预测 | 当前、历史、预测与质量；相机决定在 Vision/<camera>/Decision |

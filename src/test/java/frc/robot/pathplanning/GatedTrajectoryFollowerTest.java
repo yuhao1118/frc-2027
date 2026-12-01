@@ -21,7 +21,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 class GatedTrajectoryFollowerTest {
   private static final double DT = 0.02;
 
-  // 测试调参与容差：增益取 spec 示例，提前窗口与超时与 AutoConstants 一致。
+  // 测试调参与容差：增益取 spec 示例，提前窗口与超时与 TrajectoryConstants 一致。
   private static final Tuning TUNING = new Tuning(3.5, 3.5, 3, 3, 10, 0.30, 2.0, 0.5);
   private static final GateConfig CONFIG =
       new GateConfig(

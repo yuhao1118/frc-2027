@@ -1,13 +1,13 @@
-// 验证 AutoSequence 装载轨迹、整条跟随并在末端 settle 成功。
+// 验证 FollowTrajectory 装载轨迹、整条跟随并在末端 settle 成功。
 // 用 DriveIOSim 与注入时钟，保持控制与设备边界一致；不依赖 deploy 轨迹文件。
-package frc.robot.commands.auto;
+package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
-import frc.robot.config.robots.Profiles;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIOSim;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,7 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Translation2d;
 
-class AutoSequenceTest {
+class FollowTrajectoryTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
@@ -48,13 +48,13 @@ class AutoSequenceTest {
   @Test
   void followsStraightLineAndSettlesAtEnd() {
     var time = new AtomicReference<>(0.0);
-    var p = Profiles.primary();
-    var io = new DriveIOSim(p, time::get, 10);
+    var config = DriveConfig.combatA();
+    var io = new DriveIOSim(config, time::get, 10);
     var trajectory = straightLine(4);
-    try (var drive = new Drive(io, p, time::get, () -> false)) {
+    try (var drive = new Drive(io, config, time::get, () -> false)) {
       tick(drive, time);
       var auto =
-          new AutoSequence(
+          new FollowTrajectory(
               drive,
               "test",
               () -> Optional.of(trajectory),
@@ -66,7 +66,7 @@ class AutoSequenceTest {
         tick(drive, time);
         auto.execute();
       }
-      assertEquals(AutoSequence.Result.SUCCESS, auto.result());
+      assertEquals(FollowTrajectory.Result.SUCCESS, auto.result());
       var end = io.world().pose().getTranslation();
       assertTrue(end.getDistance(new Translation2d(3, 0)) < 0.1);
       auto.end(false);

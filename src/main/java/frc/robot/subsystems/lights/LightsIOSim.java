@@ -2,8 +2,7 @@
 // 复用逻辑渲染规则，不连接 CANdle 原生设备。
 package frc.robot.subsystems.lights;
 
-import frc.robot.config.RobotProfile.LightsConfig;
-import frc.robot.config.RobotProfile.Region;
+import frc.robot.subsystems.lights.LightsConfig.Region;
 import java.util.HashMap;
 import java.util.Map;
 

@@ -120,12 +120,12 @@ class RobotContainerTest {
   @Test
   void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
     startDriving();
-    assertEquals(drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
     driver.slow = true;
     for (int i = 0; i < 120; i++) {
       tick();
     }
-    assertEquals(drive.profile().drive().maxVelocity() * 0.25, io.requestedVelocity.vx, .03);
+    assertEquals(drive.driveModel().maxVelocity() * 0.25, io.requestedVelocity.vx, .03);
     driver.connected = false;
     tick();
     assertTrue(io.stopped);
@@ -172,7 +172,7 @@ class RobotContainerTest {
     var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
     drive.resetPose(pose);
     startDriving();
-    assertEquals(-drive.profile().drive().maxVelocity(), io.requestedVelocity.vy, .03);
+    assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vy, .03);
     driver.reset = true;
     for (int i = 0; i < 300; i++) {
       tick();
@@ -180,19 +180,19 @@ class RobotContainerTest {
     assertEquals(pose, drive.getPose());
     assertEquals(pose.getRotation(), controls.driveRequest().forwardDirection());
     assertEquals(0, io.requestedVelocity.vy, 1e-6);
-    assertEquals(drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
   }
 
   @Test
   void redPerspectiveAndRobotRelativeOverrideAreCommandBehavior() {
     driver.red = true;
     startDriving();
-    assertEquals(-drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
     driver.robotRelative = true;
     for (int i = 0; i < 300; i++) {
       tick();
     }
-    assertEquals(drive.profile().drive().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
   }
 
   @Test

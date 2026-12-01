@@ -4,7 +4,7 @@
 package frc.robot.subsystems.vision;
 
 import com.google.gson.Gson;
-import frc.robot.config.RobotProfile.Camera;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.function.DoubleFunction;

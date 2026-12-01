@@ -31,7 +31,8 @@ public final class TeleopDrive extends Command {
       drive.stop();
       return;
     }
-    drive.runVelocity(DriveCommands.robotRelative(request, drive.profile(), drive.getRotation()));
+    drive.runVelocity(
+        DriveCommands.robotRelative(request, drive.driveModel(), drive.getRotation()));
   }
 
   @Override

@@ -1,10 +1,13 @@
-// 配置日志与命令调度，注册 OpMode，并安排每个机器人周期的执行顺序。
-// 输入与定位先于调度，灯效随后输出；模式切换由 OpMode 的 start/end 处理。
+// 配置日志与命令调度，启动时解析运行模式，并安排每个周期的执行顺序。
+// 输入与定位先于调度，灯效随后输出；OpMode 由原生注解自动注册。
 package frc.robot;
 
 import com.google.gson.Gson;
-import frc.robot.config.Startup;
+import frc.robot.Constants.Mode;
 import frc.robot.generated.SwerveSimulationConstants;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.lights.LightsConfig;
+import frc.robot.subsystems.vision.VisionConfig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -24,36 +27,47 @@ public class Robot extends LoggedOpModeRobot {
 
   public Robot() {
     super(Constants.LOOP_PERIOD_SECONDS);
-    var startup = Startup.load();
-    recordMetadata(startup);
-    configureLogging(startup);
+    var configs = configsFor(Constants.MODE);
+    recordMetadata(configs);
+    configureLogging();
     Logger.start();
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
-    container = new RobotContainer(startup.identity());
-    container.registerOpModes(this);
-    publishOpModes();
+    container = new RobotContainer(Constants.MODE, configs.drive, configs.vision, configs.lights);
   }
 
-  private void recordMetadata(Startup startup) {
+  private record Configs(DriveConfig drive, VisionConfig vision, LightsConfig lights) {}
+
+  // 实车按代号取配置；仿真与回放都用 CombatA 配置开发（对齐 AdvantageKit6766 单配置）。
+  private static Configs configsFor(Mode mode) {
+    var drive = mode == Mode.COMBAT_B ? DriveConfig.combatB() : DriveConfig.combatA();
+    var vision = mode == Mode.COMBAT_B ? VisionConfig.combatB() : VisionConfig.combatA();
+    var lights = mode == Mode.COMBAT_B ? LightsConfig.combatB() : LightsConfig.combatA();
+    return new Configs(drive, vision, lights);
+  }
+
+  private void recordMetadata(Configs configs) {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
-    startup.recordMetadata();
+    Logger.recordMetadata("RobotMode", Constants.MODE.name());
+    Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
     Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");
     Logger.recordMetadata(
         "CoordinateFrame",
         "WPILib blue field, X forward, Y left, CCW radians; fixed across alliances");
     Logger.recordMetadata(
-        "HardwareConfigured", Boolean.toString(startup.identity().permitsHardware()));
+        "HardwareConfigured",
+        Boolean.toString(Constants.isRealCombat(Constants.MODE) && configs.drive.commissioned()));
     Logger.recordMetadata("Drivetrain", "CTRE corvus 26.70.0 / Phoenix Swerve");
     Logger.recordMetadata("SwerveInputSHA256", SwerveSimulationConstants.INPUT_SHA256);
     Logger.recordMetadata(
         "ReplayBoundary", "Raw odometry batches and vision frames; localization recomputed");
   }
 
-  private void configureLogging(Startup startup) {
+  // 标准 AdvantageKit 日志与回放：实车写盘+NT，仿真写盘+NT，回放读源日志再写 _replayed。
+  private void configureLogging() {
     switch (Constants.MODE) {
-      case REAL -> {
+      case COMBAT_A, COMBAT_B -> {
         Logger.addDataReceiver(new WPILOGWriter("/home/systemcore/logs"));
         Logger.addDataReceiver(new NT4Publisher());
       }
@@ -66,7 +80,7 @@ public class Robot extends LoggedOpModeRobot {
       }
       case REPLAY -> {
         setUseTiming(false);
-        String path = startup.replayPath();
+        String path = LogFileUtil.findReplayLog();
         Logger.setReplaySource(new WPILOGReader(path));
         Logger.addDataReceiver(
             new WPILOGWriter(
@@ -108,6 +122,11 @@ public class Robot extends LoggedOpModeRobot {
                     interruptor,
                     "requirements",
                     requirements)));
+  }
+
+  /** 供原生注解 OpMode 注入 Robot 后访问模块能力。 */
+  public RobotContainer container() {
+    return container;
   }
 
   @Override

@@ -2,7 +2,6 @@
 // 使用 PhotonVision 共用解算器，传感器生成不读取定位估计。
 package frc.robot.subsystems.vision;
 
-import frc.robot.config.RobotProfile;
 import frc.robot.simulation.PhysicsWorld;
 import java.util.*;
 import java.util.function.DoubleFunction;
@@ -16,18 +15,13 @@ import org.wpilib.math.geometry.*;
 
 /** 确定性的曝光/延迟队列；PhotonVision 从独立真实位姿投影标签。 */
 public final class VisionIOPhotonVisionSim implements VisionIO {
-  private record CameraSim(
-      RobotProfile.Camera config,
-      PhotonCamera camera,
-      PhotonCameraSim sim,
-      CameraFrame.Solver solver) {}
+  private record CameraSim(VisionConfig.Camera config, PhotonCamera camera,
+      PhotonCameraSim sim, CameraFrame.Solver solver) {
+  }
 
-  private record Pending(
-      double delivery,
-      CameraSim camera,
-      PhotonPipelineResult result,
-      boolean outlier,
-      double outlierMeters) {}
+  private record Pending(double delivery, CameraSim camera,
+      PhotonPipelineResult result, boolean outlier, double outlierMeters) {
+  }
 
   private final List<CameraSim> cameras = new ArrayList<>();
   private final List<VisionTargetSim> tags = new ArrayList<>();
@@ -41,37 +35,32 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
   private long sequence;
   private int dropped;
 
-  public VisionIOPhotonVisionSim(
-      RobotProfile profile,
-      Field field,
-      PhysicsWorld world,
-      DoubleSupplier clock,
-      DoubleFunction<Optional<Rotation2d>> heading,
-      long seed) {
+  public VisionIOPhotonVisionSim(VisionConfig visionConfig, Field field,
+      PhysicsWorld world, DoubleSupplier clock,
+      DoubleFunction<Optional<Rotation2d>> heading, long seed) {
     this.world = world;
     this.clock = clock;
     random = new Random(seed);
 
     // 场地标签从独立布局建立，每台模拟相机使用固定但独立的随机种子。
     for (var tag : field.getTags()) {
-      tags.add(new VisionTargetSim(tag.getPose(), TargetModel.kAprilTag36h11, tag.getID()));
+      tags.add(new VisionTargetSim(tag.getPose(), TargetModel.kAprilTag36h11,
+          tag.getID()));
     }
 
     int index = 0;
-    for (var config : profile.cameras()) {
-      var camera = new PhotonCamera("sim-" + profile.id() + "-" + config.name());
-      var properties =
-          new SimCameraProperties()
-              .setCalibration(960, 720, Rotation2d.fromDegrees(100))
-              .setCalibError(.08, .04)
-              .setFPS(30)
-              .setRandomSeed(seed + index++);
+    for (var config : visionConfig.cameras()) {
+      var camera =
+          new PhotonCamera("sim-" + visionConfig.id() + "-" + config.name());
+      var properties = new SimCameraProperties()
+          .setCalibration(960, 720, Rotation2d.fromDegrees(100))
+          .setCalibError(.08, .04).setFPS(30).setRandomSeed(seed + index++);
       var sim = new PhotonCameraSim(camera, properties, field);
       sim.enableRawStream(false);
       sim.enableProcessedStream(false);
       sim.setMaxSightRange(6);
-      cameras.add(
-          new CameraSim(config, camera, sim, new CameraFrame.Solver(config, field, heading)));
+      cameras.add(new CameraSim(config, camera, sim,
+          new CameraFrame.Solver(config, field, heading)));
     }
   }
 
@@ -84,14 +73,14 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
     }
     captureAvailable();
     inputs.frames = deliverFrames(now);
-    inputs.cameras = cameras.stream().map(c -> c.config().name()).toArray(String[]::new);
+    inputs.cameras =
+        cameras.stream().map(c -> c.config().name()).toArray(String[]::new);
     inputs.connected = new boolean[cameras.size()];
     Arrays.fill(inputs.connected, true);
     inputs.droppedFrames = dropped;
   }
 
   private void captureAvailable() {
-    var faults = world.faults();
     int batches = 0;
     // 曝光不能超过已有的真实位姿，不足时留到下一周期。
     while (nextCapture <= world.time() && batches++ < 8) {
@@ -112,7 +101,8 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
         continue;
       }
       var p = new Pose3d(truth).plus(CameraFrame.cameraTransform(c.config()));
-      var result = c.sim().process(faults.visionLatencySeconds() * 1000, p, tags);
+      var result =
+          c.sim().process(faults.visionLatencySeconds() * 1000, p, tags);
       result.metadata.captureTimestampNanos = Math.round(nextCapture * 1e9);
       result.metadata.publishTimestampNanos =
           Math.round((nextCapture + faults.visionLatencySeconds()) * 1e9);
@@ -122,13 +112,9 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
         pending.poll();
         dropped++;
       }
-      pending.add(
-          new Pending(
-              nextCapture + faults.visionLatencySeconds(),
-              c,
-              result,
-              random.nextDouble() < faults.visionOutlierProbability(),
-              faults.visionOutlierMeters()));
+      pending.add(new Pending(nextCapture + faults.visionLatencySeconds(), c,
+          result, random.nextDouble() < faults.visionOutlierProbability(),
+          faults.visionOutlierMeters()));
     }
   }
 
@@ -148,23 +134,11 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
   }
 
   private static CameraFrame withOutlier(CameraFrame frame, double meters) {
-    return new CameraFrame(
-        frame.camera(),
-        frame.sequence(),
-        frame.captureTime(),
-        frame.publishTime(),
-        frame.timeSyncAge(),
-        frame.x() + meters,
-        frame.y(),
-        frame.z(),
-        frame.roll(),
-        frame.pitch(),
-        frame.yaw(),
-        frame.tagIds(),
-        frame.distance(),
-        frame.ambiguity(),
-        frame.independentHeading(),
-        frame.solve());
+    return new CameraFrame(frame.camera(), frame.sequence(),
+        frame.captureTime(), frame.publishTime(), frame.timeSyncAge(),
+        frame.x() + meters, frame.y(), frame.z(), frame.roll(), frame.pitch(),
+        frame.yaw(), frame.tagIds(), frame.distance(), frame.ambiguity(),
+        frame.independentHeading(), frame.solve());
   }
 
   @Override

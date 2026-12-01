@@ -1,6 +1,6 @@
 // 按电机型号创建控制、独立物理仿真和模型导出共用的电机模型。
 // 工厂只返回数学参数，不连接 CAN 或创建真实设备。
-package frc.robot.config;
+package frc.robot.subsystems.drive;
 
 import org.wpilib.math.system.DCMotor;
 

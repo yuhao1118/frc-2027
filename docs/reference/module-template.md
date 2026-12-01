@@ -1,13 +1,13 @@
 # 新机构模板
 
-新机构拥有自己的 Subsystem、不可变模块配置和 IO。真实与仿真设备通过 IOFactory 装配，回放 IO 留空，由 Logger 恢复输入；命令通过 requirement 获得资源。
+新机构拥有自己的 Subsystem、不可变模块配置（*Config）和 IO。真实与仿真设备通过模块 *Assembly 装配，回放 IO 留空，由 Logger 恢复输入；命令通过 requirement 获得资源。
 
 实际示例源码见 [Mechanism.java.template](templates/Mechanism.java.template)，包含输入记录、健康/禁用保护和 SIM 响应，可复制后替换名称和 IO 实现。本次没有把未定义的赛季机构实例化进工程。
 
 | 接入步骤 | 修改位置 | 完成条件 |
 | --- | --- | --- |
-| 1 · 定义参数和 IO | 新模块包、RobotProfile 的模块配置 | 单位/标定状态明确，IO 只读传感器和写设备 |
-| 2 · 装配 | IOFactory、RobotContainer | 只创建选中 profile 的设备，REPLAY 不创建硬件 |
+| 1 · 定义参数和 IO | 新模块包、模块 *Config | 单位/标定状态明确，IO 只读传感器和写设备 |
+| 2 · 装配 | 模块 *Assembly、RobotContainer | 只创建选中代号且 commissioning 的设备，REPLAY 不创建硬件 |
 | 3 · 排周期 | beforeScheduler 的输入阶段 | 记录一次输入后再执行控制；不依赖 Subsystem 遍历顺序 |
 | 4 · 命令与灯效 | 命令包、WithLights 装饰器 | end/interrupt 停止输出并释放自己的灯效句柄 |
 | 5 · 验证 | 普通测试及模块闭环 | 禁用、断连、超时、接管和同日志回放可复现 |

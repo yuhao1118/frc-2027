@@ -2,7 +2,7 @@
 // 动画槽、像素输出和连接状态由实际 IO 提供。
 package frc.robot.subsystems.lights;
 
-import frc.robot.config.RobotProfile.Region;
+import frc.robot.subsystems.lights.LightsConfig.Region;
 import org.littletonrobotics.junction.AutoLog;
 
 public interface LightsIO extends AutoCloseable {

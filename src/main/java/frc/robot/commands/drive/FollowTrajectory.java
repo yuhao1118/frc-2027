@@ -1,11 +1,12 @@
 // 过点门控轨迹跟随的自动命令：加载一条 Choreo 轨迹，按 pass/settle 门验收推进。
 // 红方用 mirrorY 镜像；取消或故障停车；不预校验、不显式时钟，回放走 AdvantageKit 原生。
-package frc.robot.commands.auto;
+package frc.robot.commands.drive;
 
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import frc.robot.pathplanning.GatedTrajectoryFollower;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
+import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
@@ -14,7 +15,7 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
 
 /** 单条轨迹的过点门控跟随；普通路段按时间跟随，门处验收后才推进参考进度。 */
-public final class AutoSequence extends Command {
+public final class FollowTrajectory extends Command {
   public enum Result {
     RUNNING,
     SUCCESS,
@@ -35,7 +36,7 @@ public final class AutoSequence extends Command {
   private GatedTrajectoryFollower follower;
   private Result result = Result.RUNNING;
 
-  public AutoSequence(
+  public FollowTrajectory(
       Drive drive,
       String name,
       Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier,
@@ -72,7 +73,7 @@ public final class AutoSequence extends Command {
     }
     follower =
         new GatedTrajectoryFollower(
-            trajectory, AutoConstants.gateConfig(), AutoConstants.followerTuning());
+            trajectory, TrajectoryConstants.gateConfig(), TrajectoryConstants.followerTuning());
     if (resetStart) {
       drive.resetPose(trajectory.getInitialPose(false).orElseThrow());
     }

@@ -1,6 +1,6 @@
 // 标定自动的速度限制、过点门容差与跟随器调参。
 // 数值采用 SI 单位，不保存共享控制器或命令状态。
-package frc.robot.commands.auto;
+package frc.robot.pathplanning;
 
 import frc.robot.pathplanning.GatedTrajectoryFollower.GateConfig;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tolerance;
@@ -9,8 +9,8 @@ import frc.robot.subsystems.drive.Drive;
 import java.util.List;
 
 /** SI 单位标定路线限制与过点跟随调参；不保存共享控制器或可变命令实例。 */
-public final class AutoConstants {
-  private AutoConstants() {}
+public final class TrajectoryConstants {
+  private TrajectoryConstants() {}
 
   public static final double MAX_VELOCITY_METERS_PER_SECOND = 3;
   public static final double MAX_ACCELERATION_METERS_PER_SECOND_SQUARED = 3;

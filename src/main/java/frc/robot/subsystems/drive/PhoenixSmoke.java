@@ -3,7 +3,6 @@
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import frc.robot.config.RobotProfiles;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
@@ -23,12 +22,8 @@ public final class PhoenixSmoke {
     }
 
     // HAL 只创建模拟设备；发送固定目标后检查原生状态，再释放请求。
-    String profileId = "6766-A";
-    if (args.length > 0) {
-      profileId = args[0];
-    }
-    var profile = RobotProfiles.simulation(profileId);
-    try (var nativeDrive = DriveIOPhoenix.createDrivetrain(profile)) {
+    var config = DriveConfig.combatA();
+    try (var nativeDrive = DriveIOPhoenix.createDrivetrain(config)) {
       var targets = new SwerveModuleVelocity[4];
       for (int i = 0; i < 4; i++) {
         targets[i] = new SwerveModuleVelocity(.5, Rotation2d.ZERO);
@@ -47,7 +42,7 @@ public final class PhoenixSmoke {
         throw new IllegalStateException("Native target/state contract");
       }
       nativeDrive.setControl(new SwerveRequest.Idle());
-      System.out.println("Phoenix native module request PASS: " + profile.id() + " " + state.Pose);
+      System.out.println("Phoenix native module request PASS: " + config.id() + " " + state.Pose);
     }
   }
 }

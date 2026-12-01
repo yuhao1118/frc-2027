@@ -2,7 +2,7 @@
 // 为控制提供唯一位姿、历史和预测，不融合 Phoenix 内部估计。
 package frc.robot.localization;
 
-import frc.robot.config.RobotProfile;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,14 +59,14 @@ public final class Localization {
   private int rejectedSamples;
   private int acceptedVision;
 
-  public Localization(RobotProfile profile, DoubleSupplier clock) {
-    this(profile, clock, FusionParameters.defaults());
+  public Localization(DriveConfig config, DoubleSupplier clock) {
+    this(config, clock, FusionParameters.defaults());
   }
 
-  public Localization(RobotProfile profile, DoubleSupplier clock, FusionParameters parameters) {
+  public Localization(DriveConfig config, DoubleSupplier clock, FusionParameters parameters) {
     this.clock = clock;
     this.parameters = parameters;
-    var kinematics = new SwerveDriveKinematics(profile.drive().moduleTranslations());
+    var kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
     fused =
         new SwerveDrivePoseEstimator(
             kinematics,

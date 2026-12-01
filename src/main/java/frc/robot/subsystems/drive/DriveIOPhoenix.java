@@ -13,7 +13,6 @@ import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.*;
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import frc.robot.config.RobotProfile;
 import frc.robot.generated.TunerConstants;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -24,7 +23,7 @@ import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
 
 /** 唯一真实底盘 IO；按选中 profile 建立原生配置，回调只把缓存测量复制进有界队列。 */
-public final class DriveIOPhoenix implements DriveIO {
+public class DriveIOPhoenix implements DriveIO {
   private record Sample(
       double timestamp,
       double yaw,
@@ -37,7 +36,7 @@ public final class DriveIOPhoenix implements DriveIO {
       boolean rawValid) {}
 
   private final TunerConstants.TunerSwerveDrivetrain drivetrain;
-  private final RobotProfile profile;
+  private final DriveConfig config;
   private final double clockOffset;
   private final ArrayDeque<Sample> samples = new ArrayDeque<>();
   private final List<BooleanSupplier> resetCheckers = new ArrayList<>();
@@ -48,20 +47,20 @@ public final class DriveIOPhoenix implements DriveIO {
   private int dropped;
   private double lastSlowRead = Double.NEGATIVE_INFINITY;
 
-  public DriveIOPhoenix(RobotProfile profile) {
-    this.profile = profile;
-    canBus = new CANBus(profile.drive().canBus());
+  public DriveIOPhoenix(DriveConfig config) {
+    this.config = config;
+    canBus = new CANBus(config.drive().canBus());
     // 估算 Phoenix 时钟到 WPILib 时钟的偏移，把原生时间戳换算成控制时钟。
     double before = Timer.getTimestamp();
     double phoenixNow = Utils.getCurrentTimeSeconds();
     clockOffset = (before + Timer.getTimestamp()) / 2 - phoenixNow;
-    drivetrain = createDrivetrain(profile);
+    drivetrain = createDrivetrain(config);
     configureSignals();
     drivetrain.registerTelemetry(this::captureSample);
   }
 
   /** 用选中 profile 构造独立的原生底盘；不修改共享生成常量。 */
-  static TunerConstants.TunerSwerveDrivetrain createDrivetrain(RobotProfile p) {
+  static TunerConstants.TunerSwerveDrivetrain createDrivetrain(DriveConfig p) {
     var d = p.drive();
     var pigeon = new Pigeon2Configuration();
     pigeon.MountPose.MountPoseYaw = d.pigeonYawDegrees();
@@ -96,7 +95,7 @@ public final class DriveIOPhoenix implements DriveIO {
 
   private static SwerveModuleConstantsFactory<
           TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
-      moduleFactory(RobotProfile.DriveModel model) {
+      moduleFactory(DriveConfig.DriveModel model) {
     // 电流保护与反馈类型在配置时一次确定，不改动共享生成配置。
     var drive = new TalonFXConfiguration();
     drive.CurrentLimits.SupplyCurrentLimit = 40;
@@ -169,7 +168,7 @@ public final class DriveIOPhoenix implements DriveIO {
     drivetrain.optimizeBusUtilization();
     BaseStatusSignal.setUpdateFrequencyForAll(5, slow.toArray(BaseStatusSignal[]::new));
     BaseStatusSignal.setUpdateFrequencyForAll(
-        profile.drive().odometryHz(), raw.toArray(BaseStatusSignal[]::new));
+        config.drive().odometryHz(), raw.toArray(BaseStatusSignal[]::new));
   }
 
   private void captureSample(SwerveDriveState state) {
@@ -343,13 +342,13 @@ public final class DriveIOPhoenix implements DriveIO {
       stop();
       return;
     }
-    drivetrain.setControl(new ModuleRequest(targets, x, y, profile.drive().proLicensed()));
+    drivetrain.setControl(new ModuleRequest(targets, x, y, config.drive().proLicensed()));
   }
 
   @Override
   public void lockWheels() {
     var t = new SwerveModuleVelocity[4];
-    var loc = profile.drive().moduleTranslations();
+    var loc = config.drive().moduleTranslations();
     for (int i = 0; i < 4; i++) {
       t[i] = new SwerveModuleVelocity(0, loc[i].getAngle().orElseThrow());
     }

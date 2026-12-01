@@ -1,6 +1,6 @@
 // 按裸名装载并缓存 Choreo 轨迹；不预校验，解析失败返回空。
 // 上电预热缓存，自动开始只取缓存，不在 autonomousInit 读文件。
-package frc.robot.commands.auto;
+package frc.robot.pathplanning;
 
 import choreo.Choreo;
 import choreo.trajectory.SwerveSample;

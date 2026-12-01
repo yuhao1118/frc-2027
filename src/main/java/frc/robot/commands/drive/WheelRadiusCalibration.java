@@ -55,7 +55,7 @@ public final class WheelRadiusCalibration extends Command {
     // 转向转数先扣除机械耦合，剩余驱动转数再换算轮径。
     var rotor = drive.rawRotorPositions();
     var steer = drive.rawSteerPositions();
-    var model = drive.profile().drive();
+    var model = drive.driveModel();
     double[] radius = new double[4];
     for (int i = 0; i < 4; i++) {
       double wheelRadians =

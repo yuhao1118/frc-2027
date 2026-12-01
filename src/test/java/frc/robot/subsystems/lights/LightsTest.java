@@ -5,7 +5,6 @@ package frc.robot.subsystems.lights;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.lights.WithLights;
-import frc.robot.config.robots.Profiles;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -24,10 +23,10 @@ class LightsTest {
   @Test
   void priorityTiesPartitionsAndExpiredLeaseRestoreBase() {
     // 检查分区覆盖、同优先级排序和过期恢复。
-    for (var p : List.of(Profiles.primary())) {
+    for (var p : List.of(LightsConfig.combatA())) {
       var time = new AtomicReference<>(0.0);
-      var io = new LightsIOSim(p.lights());
-      try (var lights = new Lights(io, p.lights(), time::get)) {
+      var io = new LightsIOSim(p);
+      try (var lights = new Lights(io, p, time::get)) {
         var base =
             lights.submit(
                 new Lights.Task(
@@ -80,13 +79,13 @@ class LightsTest {
   @Test
   void progressCanFallFullDoesNotImplyReadyAndAnimationsClearOnTransitionAndReconnect() {
     // 动画转静态后检查槽清理，进度降低不应变成就绪状态。
-    var p = Profiles.primary();
+    var p = LightsConfig.combatA();
     var time = new AtomicReference<>(0.0);
     var progress = new AtomicReference<>(1.0);
     var effect = new AtomicReference<>(LightEffect.chase(LightColor.PROGRESS));
-    var io = new LightsIOSim(p.lights());
+    var io = new LightsIOSim(p);
     var inputs = new LightsIO.LightsIOInputs();
-    try (var lights = new Lights(io, p.lights(), time::get)) {
+    try (var lights = new Lights(io, p, time::get)) {
       var h =
           lights.submit(
               new Lights.Task(
@@ -145,9 +144,9 @@ class LightsTest {
 
   @Test
   void commandDecoratorReleasesOwnTaskOnCancelWithoutAddingLightsRequirement() {
-    var p = Profiles.primary();
+    var p = LightsConfig.combatA();
     var time = new AtomicReference<>(0.0);
-    try (var lights = new Lights(new LightsIOSim(p.lights()), p.lights(), time::get)) {
+    try (var lights = new Lights(new LightsIOSim(p), p, time::get)) {
       var command = new Command() {};
       var decorated =
           new WithLights(

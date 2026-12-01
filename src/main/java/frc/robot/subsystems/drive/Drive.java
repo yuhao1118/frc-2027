@@ -7,9 +7,6 @@ import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
-import frc.robot.config.MotorModels;
-import frc.robot.config.RobotProfile;
-import frc.robot.config.robots.Profiles;
 import frc.robot.localization.Localization;
 import frc.robot.localization.VisionObservation;
 import java.util.ArrayList;
@@ -35,7 +32,7 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
   public static final double HEADING_ACCELERATION = 10;
 
   private final DriveIO io;
-  private final RobotProfile profile;
+  private final DriveConfig config;
   private final Localization localization;
   private final BooleanSupplier disabled;
   private final double controlPeriod;
@@ -53,13 +50,13 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
   private boolean reseed = true;
 
   public Drive(DriveIO io) {
-    this(io, Profiles.primary(), Timer::getTimestamp, RobotState::isDisabled);
+    this(io, DriveConfig.combatA(), Timer::getTimestamp, RobotState::isDisabled);
   }
 
-  public Drive(DriveIO io, RobotProfile profile, DoubleSupplier clock, BooleanSupplier disabled) {
+  public Drive(DriveIO io, DriveConfig config, DoubleSupplier clock, BooleanSupplier disabled) {
     this(
         io,
-        profile,
+        config,
         clock,
         disabled,
         Constants.LOOP_PERIOD_SECONDS,
@@ -68,19 +65,19 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
 
   public Drive(
       DriveIO io,
-      RobotProfile profile,
+      DriveConfig config,
       DoubleSupplier clock,
       BooleanSupplier disabled,
       double controlPeriod,
       Localization.FusionParameters fusion) {
     this.io = io;
-    this.profile = profile;
+    this.config = config;
     this.disabled = disabled;
     this.controlPeriod = controlPeriod;
-    localization = new Localization(profile, clock, fusion);
+    localization = new Localization(config, clock, fusion);
 
     // generator 与物理导出共用模型，模块配置保持每台底盘独立。
-    var model = profile.drive();
+    var model = config.drive();
     var motor = MotorModels.create(model.motor());
     var module =
         new ModuleConfig(
@@ -135,14 +132,14 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
     // 驾驶请求先限制总平移与旋转，轮组可执行限制再交给 generator。
     double norm = Math.hypot(requested.vx, requested.vy);
     double scale = 1;
-    if (norm > profile.drive().maxVelocity()) {
-      scale = profile.drive().maxVelocity() / norm;
+    if (norm > config.drive().maxVelocity()) {
+      scale = config.drive().maxVelocity() / norm;
     }
     var limited =
         new ChassisVelocities(
             requested.vx * scale,
             requested.vy * scale,
-            Math.clamp(requested.omega, -profile.drive().maxOmega(), profile.drive().maxOmega()));
+            Math.clamp(requested.omega, -config.drive().maxOmega(), config.drive().maxOmega()));
 
     // generator 只离散化一次，输出的最终轮力直接发布给 IO。
     previous =
@@ -215,8 +212,13 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
     return localization;
   }
 
-  public RobotProfile profile() {
-    return profile;
+  public DriveConfig config() {
+    return config;
+  }
+
+  /** 驱动模型：质量、几何、增益与限速；命令按此整形驾驶输入。 */
+  public DriveConfig.DriveModel driveModel() {
+    return config.drive();
   }
 
   public double controlPeriod() {
