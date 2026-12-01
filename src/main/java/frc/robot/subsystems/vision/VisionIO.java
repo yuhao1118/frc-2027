@@ -1,5 +1,5 @@
-// 定义相机帧、连接状态与交付计数的记录回放边界。
-// 各相机后端在此交付原始帧，上层统一处理观测筛选。
+// 定义相机观测、连接状态与交付计数的记录回放边界。
+// 各相机后端在此交付结构化观测，上层统一处理筛选；不经 Gson。
 package frc.robot.subsystems.vision;
 
 import org.littletonrobotics.junction.AutoLog;
@@ -7,7 +7,7 @@ import org.littletonrobotics.junction.AutoLog;
 public interface VisionIO extends AutoCloseable {
   @AutoLog
   class VisionIOInputs {
-    public String[] frames = new String[0];
+    public FrameObservation[] frames = new FrameObservation[0];
     public String[] cameras = new String[0];
     public boolean[] connected = new boolean[0];
     public int droppedFrames;

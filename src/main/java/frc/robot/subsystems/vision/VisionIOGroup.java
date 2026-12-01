@@ -15,21 +15,26 @@ public class VisionIOGroup implements VisionIO {
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
-    var frames = new ArrayList<String>();
+    var frames = new ArrayList<FrameObservation>();
     var names = new ArrayList<String>();
     var connected = new ArrayList<Boolean>();
     inputs.droppedFrames = 0;
+    int cameraOffset = 0;
     for (var io : ios) {
       var in = new VisionIOInputs();
       io.updateInputs(in);
-      frames.addAll(List.of(in.frames));
+      // 子 IO 的 frames 用本地相机索引；按此前累计的相机数偏移成全局索引。
+      for (var f : in.frames) {
+        frames.add(f.withCameraIndex(f.cameraIndex() + cameraOffset));
+      }
       names.addAll(List.of(in.cameras));
       for (boolean b : in.connected) {
         connected.add(b);
       }
+      cameraOffset += in.cameras.length;
       inputs.droppedFrames += in.droppedFrames;
     }
-    inputs.frames = frames.toArray(String[]::new);
+    inputs.frames = frames.toArray(FrameObservation[]::new);
     inputs.cameras = names.toArray(String[]::new);
     inputs.connected = new boolean[connected.size()];
     for (int i = 0; i < connected.size(); i++) {

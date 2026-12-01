@@ -37,7 +37,7 @@ class PhotonPhysicsSimTest {
       var in = new VisionIO.VisionIOInputs();
       sim.updateInputs(in);
       assertEquals(0, in.frames.length);
-      var frames = new ArrayList<CameraFrame>();
+      var frames = new ArrayList<FrameObservation>();
       var velocities =
           new SwerveDriveKinematics(drive.drive().moduleTranslations())
               .toSwerveModuleVelocities(new ChassisVelocities(.5, 0, .2));
@@ -47,15 +47,13 @@ class PhotonPhysicsSimTest {
         world.step(.004);
         time.set(world.time());
         sim.updateInputs(in);
-        for (var json : in.frames) {
-          frames.add(CameraFrame.fromJson(json));
-        }
+        frames.addAll(List.of(in.frames));
       }
 
       // 每帧都与曝光时刻的真值比较，不能使用交付时的车身位置。
       assertTrue(frames.size() >= 12);
-      assertEquals(3, frames.stream().map(CameraFrame::camera).distinct().count());
-      var solved = frames.stream().filter(f -> f.tagIds().length > 0).toList();
+      assertEquals(3, frames.stream().map(FrameObservation::cameraIndex).distinct().count());
+      var solved = frames.stream().filter(f -> f.tagCount() > 0).toList();
       assertFalse(solved.isEmpty(), "Rear camera should see the two nearby wall tags");
       for (var f : solved) {
         var truth = world.samplePose(f.captureTime()).orElseThrow();

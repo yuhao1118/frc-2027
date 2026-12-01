@@ -4,7 +4,6 @@ package frc.robot.localization;
 
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
@@ -235,17 +234,10 @@ public final class Localization {
             observation.xyStdDev() * parameters.visionScale(),
             yawStdDev));
 
-    // 估计器修正后回填历史缓冲，历史查询才能反映视觉修正。
-    var historyTimes = new ArrayList<>(history.getInternalBuffer().keySet());
-    for (double t : historyTimes) {
-      fused
-          .sampleAt(t)
-          .ifPresent(
-              p -> {
-                history.addSample(t, p);
-                headingHistory.addSample(t, p.getRotation());
-              });
-    }
+    // 不回填历史缓冲：history/headingHistory 由 updateSamples 每采样 O(1) 追加，记录的是
+    // 处理时刻位姿（含此前已应用的视觉修正）。addVisionMeasurement 后不再逐点重同步——
+    // 离群残差判定本就该比对未受当前帧影响的位姿，方向更保守，与 254/6766 一致。
+    // current() 仍走 fused.getEstimatedPosition()，反映最新视觉修正。
   }
 
   public void reset(Pose2d pose) {

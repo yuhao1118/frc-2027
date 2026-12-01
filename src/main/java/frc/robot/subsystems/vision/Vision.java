@@ -54,30 +54,23 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
     io.updateInputs(inputs);
     Logger.processInputs("Vision/Frames", inputs);
 
-    // 解码完整记录帧，解析失败的帧只记录不中断流程。
+    // 结构化观测直接来自 IO，无需解码；按曝光时刻跨相机排序，各相机独立去重后发布定位观测。
     double now = clock.getAsDouble();
-    var frames = new ArrayList<CameraFrame>();
-    for (String json : inputs.frames) {
-      try {
-        frames.add(CameraFrame.fromJson(json));
-      } catch (IllegalArgumentException e) {
-        Logger.recordOutput("Vision/MalformedFrame", e.toString());
-      }
-    }
-
-    // 跨相机按曝光时刻排序，各相机独立去重后再发布定位观测。
+    var frames = new ArrayList<>(List.of(inputs.frames));
     frames.sort(
-        Comparator.comparingDouble(CameraFrame::captureTime).thenComparing(CameraFrame::camera));
+        Comparator.comparingDouble(FrameObservation::captureTime)
+            .thenComparingInt(FrameObservation::cameraIndex));
     String[] decisions = new String[frames.size()];
     int i = 0;
     for (var f : frames) {
+      String camera = inputs.cameras[f.cameraIndex()];
       String reason = frameRejection(f, now);
       if (reason.isEmpty()
-          && f.captureTime() <= lastCapture.getOrDefault(f.camera(), Double.NEGATIVE_INFINITY)) {
+          && f.captureTime() <= lastCapture.getOrDefault(camera, Double.NEGATIVE_INFINITY)) {
         reason = "DuplicateOrOutOfOrder";
       }
       if (reason.isEmpty()) {
-        lastCapture.put(f.camera(), f.captureTime());
+        lastCapture.put(camera, f.captureTime());
         consumer.accept(
             new VisionObservation(
                 f.pose(),
@@ -86,17 +79,17 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
                 f.yawStdDev(),
                 f.independentHeading(),
                 f.independentHeading()
-                    && f.tagIds().length >= 2
+                    && f.tagCount() >= 2
                     && f.distance() < 3
                     && f.ambiguity() < .2,
-                f.camera()));
+                camera));
         lastAccepted = now;
         reason = "Published";
       }
-      decisions[i++] = f.camera() + ":" + f.sequence() + ":" + reason;
-      Logger.recordOutput("Vision/" + f.camera() + "/Decision", reason);
-      Logger.recordOutput("Vision/" + f.camera() + "/CaptureAgeSeconds", now - f.captureTime());
-      Logger.recordOutput("Vision/" + f.camera() + "/ObservedPose", f.pose());
+      decisions[i++] = camera + ":" + f.sequence() + ":" + reason;
+      Logger.recordOutput("Vision/" + camera + "/Decision", reason);
+      Logger.recordOutput("Vision/" + camera + "/CaptureAgeSeconds", now - f.captureTime());
+      Logger.recordOutput("Vision/" + camera + "/ObservedPose", f.pose());
     }
 
     Logger.recordOutput("Vision/Decisions", decisions);
@@ -104,7 +97,7 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
     Logger.recordOutput("Vision/Healthy", now - lastAccepted <= .5);
   }
 
-  private String frameRejection(CameraFrame frame, double now) {
+  private String frameRejection(FrameObservation frame, double now) {
     if (field.isEmpty()) {
       return "NotConfigured";
     }

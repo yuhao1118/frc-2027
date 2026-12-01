@@ -10,7 +10,7 @@ import java.util.List;
 /** 不可变相机配置；运行实例与采样状态各自独立，不在此保存。 */
 public record VisionConfig(String id, List<Camera> cameras) {
 
-  /** 相机外参（m/rad）与标定状态；曝光时刻的位姿求解在 CameraFrame。 */
+  /** 相机外参（m/rad）与标定状态；曝光时刻的位姿求解在 FrameObservation。 */
   public record Camera(
       String name,
       String backend,

@@ -24,7 +24,7 @@ import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
 class VisionTest {
-  // 用 CameraFrame JSON 投递帧，复用真实 Vision 的解码与过滤路径。
+  // 用结构化 FrameObservation 投递帧，复用真实 Vision 的过滤路径（不经 Gson）。
   private static class FakeVision implements VisionIO {
     private long sequence;
     private double captureTime = -1;
@@ -41,16 +41,12 @@ class VisionTest {
     @Override
     public void updateInputs(VisionIOInputs inputs) {
       if (captureTime < 0) {
-        inputs.frames = new String[0];
+        inputs.frames = new FrameObservation[0];
         return;
       }
-      int[] tags = new int[tagCount];
-      for (int i = 0; i < tagCount; i++) {
-        tags[i] = i + 1;
-      }
       var frame =
-          new CameraFrame(
-              "test",
+          new FrameObservation(
+              0,
               sequence,
               captureTime,
               captureTime,
@@ -61,12 +57,13 @@ class VisionTest {
               0,
               0,
               Math.toRadians(30),
-              tags,
+              tagCount,
               2,
               0.1,
               tagCount > 1,
-              "MultiTag");
-      inputs.frames = new String[] {frame.json()};
+              FrameObservation.SolveStrategy.MULTITAG);
+      inputs.frames = new FrameObservation[] {frame};
+      inputs.cameras = new String[] {"test"};
     }
   }
 
