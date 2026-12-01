@@ -1,5 +1,7 @@
 # 2026 → 2027 迁移记录
 
+> 历史文档（2026-11-30 迁移记录）。记录从父工程 AdvantageKit6766 迁移到本起始工程时的约定；其中回放管线等实现细节后续有调整，以当前代码为准。
+
 本轮以父目录 AdvantageKit6766 的 event-Houston 分支为只读参考，在当前工程实现 Java 25、WPILib alpha-8 起始代码。没有更改父工程。
 
 | 范围 | 迁移后的约定 | 需要重新验证的外部条件 |
@@ -15,4 +17,4 @@
 
 原初始工程的 first.robot、RobotConfig、20 ms 周期和“仅 CTRE 位姿快照回放”文档已被当前契约替代。legacy 日志只能作诊断，不能声称支持新的完整定位重算。
 
-参考一手来源保存在 [原调研](2027-starter-research.md) 与 [实施依据](../../specs/20261130-season-starter/research.md)。
+参考一手来源保存在 [原调研](research.md)；具体实施依据见 `specs/` 下各任务记录。

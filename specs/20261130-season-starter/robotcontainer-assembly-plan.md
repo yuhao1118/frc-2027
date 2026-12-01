@@ -1,12 +1,14 @@
 # 双机器人与模块装配方案
 
+> 历史设计文档（2026-11-30）。本方案已基本实施，目录结构与当前代码一致；但模式枚举以 `Constants.java` 为准——实际为 `resolveMode()` 返回 `COMBAT_A / COMBAT_B / SIM / REPLAY`（无 `UNKNOWN`，未知队号默认 A，SIM/REPLAY 为一等模式），并非本文描述的 `compute(team)`。
+
 两台机器人共用 Subsystem、原子 Command 和算法，设备差异由各模块的 CombatA / CombatB IO 与配置承载。`RobotContainer` 按顺序装配模块，原生 OpMode 组织驾驶、自动策略和工具流程。
 
 ## 1. 职责划分
 
 | 位置 | 职责 |
 | --- | --- |
-| `Constants.compute(team)` | 用一个纯函数推导 COMBAT_A / COMBAT_B / UNKNOWN，启动时计算一次 |
+| `Constants.resolveMode()` | 启动时推导 COMBAT_A / COMBAT_B / SIM / REPLAY；未知队号默认 A，SIM/REPLAY 为一等模式 |
 | `field/FieldConstants` | 存放场地尺寸、布局文件路径和公共目标点位，供视觉、命令与 OpMode 共用 |
 | 各模块的 `*Config` | 持有本模块的共享参数及 A/B 差异，并提供模块配置的日志记录与恢复 |
 | 各模块的 `*Assembly` | 按模式与机器人身份选择 IO，创建本模块并连接依赖 |
@@ -116,7 +118,7 @@ src/main/java/frc/robot/
 
 ## 3. 关键约定
 
-- **机器人选择。** 一个 `compute(team)` 函数完成 `6766 → COMBAT_A`、`12429 → COMBAT_B`，其余返回 UNKNOWN；代号枚举放在 `Constants` 内。模块接收计算结果，不重复推导。B 参数未齐时保持未配置，未知代号或未 commissioning 不创建真实硬件。
+- **机器人选择。** `Constants.resolveMode()` 在启动时按队号（实车）或环境（SIM/REPLAY）推导模式；未知队号默认 A，未 commissioning 不创建真实硬件。代号枚举放在 `Constants` 内，模块接收结果不重复推导。
 - **场地常量。** `FieldConstants` 由 A/B 共用，点位采用固定蓝方场地坐标，联盟变换由 `FieldTransforms` 处理。开题前使用练习场定义，开题后更新正式场地常量。
 - **配置与 IO。** 各模块持有自己的不可变配置，不再合成整机 `RobotProfile`。REAL 使用 CombatA/B，SIM 使用现有仿真 IO，REPLAY 从源日志恢复配置与输入。底盘与灯效复用真实后端，视觉组合共用相机 IO。
 - **视觉共用。** PhotonVision 真实后端、仿真后端和多相机组合由 A/B 共用；CombatA/B 只提供各自相机配置和组合，运行实例与采样状态各自独立。

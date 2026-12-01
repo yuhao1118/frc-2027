@@ -1,5 +1,7 @@
 # 可读性重构报告
 
+> 历史任务记录（2026-11-30）。其中的自定义验证管线（`validate_full_robot.py`、`validate_replays.py`、`summarize_validation.py`、`validation/fullRobot/`、`validation/figures/` 等）已在后续重构中移除，改用 AdvantageKit 原生回放；引用的赛季报告与 `validation/` 产物不再存在于当前仓库。以下内容保留为当时记录。
+
 起始工程已能运行，但复杂流程、临时选值和隐式状态增加了修改成本。这轮重构按职责组织代码，以明确类型和所有权表达变化点，并重新验证了控制行为。
 
 ## 1. 结构调整
@@ -72,7 +74,7 @@ export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 
 失败时读完整终端日志或 `validation/verification/` 中对应日志的第一个错误，修复后重跑该阶段。源码或资产改变后，从构建与资产检查开始，重跑周期、回放和报告，避免新旧证据混用。
 
-![120 次启用 PhotonVision 的标称仿真，点为十个种子的均值，误差线为最小至最大](../../validation/figures/nominal.png)
+> 图 nominal.png（120 次启用 PhotonVision 的标称仿真，点为十个种子均值，误差线为最小至最大）已随验证管线移除。
 
 图中每点对应同一 profile 和路径的十个种子。全部 240 次标称另含 120 次仅里程计运行，均 SUCCESS；另有 48 次频率对照和 12 次故障运行，四次断连按预期 FAULT。
 
@@ -93,5 +95,5 @@ Python 优化模式下还注入了超限、队列故障、决策差异及 NaN，
 参考记录：
 
 - [独立审查](audit-after.md)与[逐文件统计](counts-after-by-file.md)。
-- [完整验收报告](../20261130-season-starter/report.md)与[验收汇总](../../validation/summary.json)。
+- 完整验收报告（赛季报告，已移除）与验收汇总（`validation/summary.json`，已随验证管线移除）。
 - [代码规则](../../docs/guidance/code-style.md)与[工程规则](../../AGENTS.md)。

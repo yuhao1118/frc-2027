@@ -23,12 +23,11 @@ def check_dashboard(path):
 def main():
     files = [ROOT / n for n in ["README.md", "AGENTS.md", "ARCHITECTURE.md"]]
     files += list(ROOT.glob("docs/guidance/*.md")) + list(ROOT.glob("docs/reference/*.md"))
-    files += list(ROOT.glob("specs/20261130-season-starter/*.md"))
     files += list(ROOT.glob("src/main/java/**/AGENTS.md"))
     files += [
-        ROOT / "docs/plans/migration.md",
+        ROOT / "specs/20261130-season-starter/migration.md",
         ROOT / "dashboards/advantagescope/README.md",
-        ROOT / "docs/ctre-swerve-comparison.md",
+        ROOT / "docs/ctre-integration.md",
     ]
     errors = []
     for p in files:

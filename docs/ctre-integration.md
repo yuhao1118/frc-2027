@@ -8,4 +8,4 @@
 
 所有桌面 SIM 默认使用独立 PhysicsWorld。macOS 不加载 Phoenix native swerve；Windows/Linux 仅在明确执行 `./gradlew phoenixSmoke -Pprofile=6766-A` 时跑 vendor 原生烟测，本次未运行这些平台。
 
-完整迁移与已验证边界见 [迁移记录](plans/migration.md)。
+完整迁移与已验证边界见 [迁移记录](../specs/20261130-season-starter/migration.md)。

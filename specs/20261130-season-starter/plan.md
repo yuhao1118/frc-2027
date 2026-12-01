@@ -1,5 +1,7 @@
 # 6766 起始工程执行方案
 
+> 历史文档（代码实施前的方案 review，2026-11-30）。§1.1 现状判断与 §2.2/§2.3 的 `RobotProfile` / `IOFactory` / `config/` 设计描述的是重构前状态与早期设想；实际实现采用各模块 `*Config` + `*Assembly` 装配（见 [robotcontainer-assembly-plan.md](robotcontainer-assembly-plan.md) 与当前代码）。依赖版本以 `build.gradle` 为准。
+
 2027 起始工程使用 Commands v2，保留 Phoenix 硬件底层，接入 Choreo 与 PathPlanner。两台机器人按队号选择 IO，共用控制代码；本次重点完善定位精度、驾驶辅助和 CTRE 灯效。
 
 本文件供代码实施前 review；配套调研记录保存了代码来源、兼容版本和需要实车验证的项目。

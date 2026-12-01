@@ -6,7 +6,7 @@
 
 | 调参项 | 默认与建议范围 | 保存位置/状态 |
 | --- | --- | --- |
-| 平移、航向反馈 KP | 5；建议 0.1–10，单位分别为 (m/s)/m、(rad/s)/rad | DriveConstants，未地毯实测 |
+| 平移、航向反馈 KP | 5；建议 0.1–10，单位分别为 (m/s)/m、(rad/s)/rad | `Drive.TRANSLATION_KP` / `HEADING_KP`，未地毯实测 |
 | 里程计 XY / yaw 过程参数 | 0.08 m / 0.04 rad，必须为正有限值 | FusionParameters，估计器参数，不代表测量误差 |
 | 视觉权重倍率 | 1；比较常用 0.5–2，必须为正有限值 | 回放可传 `-PvisionScale=2`；不自动持久化 |
 | 到点策略 | 5 cm、2°、0.1 m/s、0.15 rad/s，稳定 0.15 s | DriveToPose.Options；自动收敛超时 1 s |

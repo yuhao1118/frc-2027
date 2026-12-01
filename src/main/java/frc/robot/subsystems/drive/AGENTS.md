@@ -1,9 +1,30 @@
 # 底盘规则
 
-Drive 是唯一底盘资源，IO 不注册 Subsystem。真实 IO 使用生成的 TunerSwerveDrivetrain，profile 工厂建立独立配置；不能修改共享生成常量。
+`Drive`（`subsystems/drive/`）是全工程唯一的底盘资源：所有运动请求最终走 `Drive.runVelocity`，命令通过 `addRequirements(drive)` 获得它。Phoenix 生成的 `TunerSwerveDrivetrain` 只作设备后端，不注册成第二个 Subsystem。
 
-所有目标经过 PathPlanner generator；它负责离散化、转向/轮速/轮力约束，DriveIOPhoenix 内部的 ModuleRequest 只发布四轮状态与轮力。Choreo 轮力用于诊断，当前前馈以 generator 为准。
+## 请求如何变成轮组目标
 
-高频队列保持 sample-major 和 FL/FR/BL/BR。sampleValid 表示位置观测质量，sampleRawValid 表示缓存转数/时间可用于标定；不能混用。断连、重启、过期时停止输出。
+命令给出底盘速度请求 → `Drive` 先按配置限速 → PathPlanner 的 `SwerveSetpointGenerator` 做一次离散化和转向/轮速/轮力约束 → `DriveIOPhoenix` 用 `ModuleRequest` 只下发四轮状态与轮力。
 
-改模型运行 exportModels、轨迹生成、verify_assets；真实接口还要在 Windows/Linux 执行 phoenixSmoke 与实车验收。参考根架构、标定、日志契约。
+- 调用前后都不要再做一次离散化，也不要叠加第二套轮力。
+- 执行的前馈以 generator 导出的轮力为准；Choreo `.traj` 里的每轮轮力只作诊断对照。
+- 控制位姿只读 `Drive` 持有的 `Localization`；Phoenix 内部位姿只作诊断，不当独立观测融合。
+
+## 高频输入
+
+Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。
+
+- `sampleValid`：该采样位置观测是否可用于控制。
+- `sampleRawValid`：该采样的缓存转数/时间是否可用于标定。
+- 两者含义不同，不能混用。
+
+## 安全边界
+
+断连、设备重启、样本过期或定位不健康时 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。
+
+## 改动后验证
+
+- 改物理模型（质量、轮径、传动比等）：`exportModels` → `tools/generate_trajectories.py` → `tools/verify_assets.py`，同步检查校验和。
+- 改真实 IO 接口：桌面测试之外，还要在 Windows/Linux 跑 `phoenixSmoke` 并做实车验收（CAN、固件、精度）。
+
+相关：根 AGENTS、ARCHITECTURE、`docs/guidance/calibration.md`、`docs/reference/logging.md`。

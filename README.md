@@ -6,10 +6,9 @@
 
 ## 1. 快速运行
 
-需要 Java 25。以下命令在工程根目录执行；本机可先设置：
+需要 Java 25（`JAVA_HOME` 指向你的 JDK）。以下命令在工程根目录执行：
 
 ```sh
-export JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk
 ./gradlew build
 ./gradlew run -Dfrc.sim.pose=0,0,0
 ```
@@ -72,6 +71,6 @@ python3 tools/verify_assets.py
 - [架构与线程边界](ARCHITECTURE.md) · [AI/开发硬约束](AGENTS.md) · [入门与新增模块](docs/guidance/development.md)
 - [坐标、时间与配置](docs/reference/coordinates-config.md) · [日志契约与诊断](docs/reference/logging.md) · [调参规则](docs/guidance/tuning.md)
 - [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
-- [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md) · [迁移记录](docs/plans/migration.md)
+- [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md) · [迁移记录](specs/20261130-season-starter/migration.md)
 
 练习场 JSON 和 AdvantageScope 的通用坐标网格均不代表 2027 官方场地。Windows/Linux Phoenix 原生烟测入口已编译，尚未在相应平台运行；实车 CAN、固件、精度和 CANdle 动画恢复仍需设备验收。
