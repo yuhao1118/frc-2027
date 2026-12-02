@@ -33,7 +33,8 @@ class PhotonPhysicsSimTest {
     var field = Field.loadFromFile(Path.of("src/main/deploy/fields/practice.json"));
     var time = new AtomicReference<>(0.0);
     try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, world, time::get, t -> Optional.empty(), 5)) {
+        new VisionIOPhotonVisionSim(
+            vision, field, world, time::get, t -> Optional.empty(), world::pose, 5)) {
       var in = new VisionIO.VisionIOInputs();
       sim.updateInputs(in);
       assertEquals(0, in.frames.length);

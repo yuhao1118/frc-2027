@@ -9,7 +9,9 @@ import frc.robot.subsystems.drive.DriveIOSim;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
 /** 视觉装配：模式决定 IO，曝光时刻的历史航向由定位提供。 */
@@ -56,8 +58,16 @@ public final class VisionAssembly {
     // 用曝光时刻的历史航向辅助解算，不能用相机交付时的当前朝向。
     DoubleFunction<Optional<Rotation2d>> heading = drive.localization()::sampleHeading;
     if (mode == Mode.SIM && driveIO instanceof DriveIOSim sim) {
+      // 估计仅用于标准场地图的 estimatedRobot 叠加，不送回生产端。
+      Supplier<Pose2d> estimatedPose = () -> drive.localization().current().pose();
       return new VisionIOPhotonVisionSim(
-          config, field, sim.world(), clock, heading, Long.getLong("frc.sim.seed", 6766));
+          config,
+          field,
+          sim.world(),
+          clock,
+          heading,
+          estimatedPose,
+          Long.getLong("frc.sim.seed", 6766));
     }
     // 真实相机按代号组合；未 commissioning 的相机在 CombatA/B 内部跳过。
     return switch (mode) {
