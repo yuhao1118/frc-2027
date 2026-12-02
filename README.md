@@ -25,6 +25,8 @@
 
 `run` 是持续运行入口，默认物理与估计零点一致。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0`，再在 DS 选对应自动 opmode 使能；不能靠 reset 移动车身。
 
+SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端复用实车入口）；标准场地图发布在 `VisionSystemSim-main/Sim Field`，叠加机器人真值、三台相机、apriltag、可见目标与估计，用兼容 Field2d 的仪表盘（如 AdvantageScope）查看。
+
 | 操作 | 行为 |
 | --- | --- |
 | 左摇杆 / 右摇杆 X | 场地平移 / 转向；左肩键切换机器人坐标 |

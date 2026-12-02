@@ -9,11 +9,20 @@
 
 ## 求解约定
 
-- PhotonVision 优先 MultiTag；缺少多标签时用历史 IMU 航向辅助求解，该帧标记 `independentHeading=false`（航向不是独立视觉观测，不能再当独立航向加权）。
+- 共用 `FrameObservation.Solver` 按质量优先选择，真实与仿真同一算法：
+  1. 多标签联合解（`MULTITAG`），`independentHeading=true`。
+  2. 无联合解时，选歧义最低且 ≤ 0.2 的合格单标签，用其完整 PnP 解反推三维位姿（`SINGLE_TAG_PNP`），不代入历史航向，`independentHeading=true`。质量判定与实际求解对应同一目标，不让库内部 `getBestTarget`/`LOWEST_AMBIGUITY` 另选标签。
+  3. 完整单标签不可靠但目标几何与曝光时刻历史航向可用时，退到 `HEADING_ASSISTED_SINGLE_TAG`（`PNP_DISTANCE_TRIG_SOLVE`），`independentHeading=false`，仅融合平移。
+  4. 否则保留无解帧（`NO_SOLUTION`，`tagCount=0`），由上层拒绝；不产生仅含历史航向的视觉帧。
+- 保留原始 `poseAmbiguity`（-1 不变成 0）；`WeakSingleTag` 只约束旧 `LOWEST_AMBIGUITY`，可靠单标签与成功辅助解不被误拒。`LOWEST_AMBIGUITY` 仅旧日志回放保留，新求解器不再产生。多标签才能自动初始化位姿。
 - 单位：相机外参用 m / rad；Pigeon 安装角用**度**。不要混用。
 
 ## 仿真
 
-SIM 相机从独立 `PhysicsWorld` 的曝光历史生成图像投影，按延迟时刻交付解算。**不能从 `FusedPose` 反向生成观测**（那是估计值，不是真值）。
+SIM 生产端（`VisionSimProducer`）从独立 `PhysicsWorld` 的曝光历史生成原始 `PhotonPipelineResult`，按延迟队列到期经 `submitProcessedFrame` 发布到 NT；读取端复用实车 `VisionIOPhotonVision`（`getAllUnreadResults` 加共用 `Solver`）。**不增加仿真专用解算入口，也不从 `FusedPose` 反向生成观测**（那是估计值，不是真值）。
+
+- NT 名称与读取端一致（带 `sim-<代号>-` 前缀隔离订阅生命周期），`inputs.cameras` 用逻辑名；不提升实车 commissioning。
+- 离群故障在传感器生成侧施加（偏移投影用的相机位置），`PhysicsWorld` 真值不变；不在读取后篡改 `FrameObservation`。
+- 标准 `Field2d` 由 `VisionSystemSim` 提供，经 `update((Pose3d) null)` 刷新 apriltag 并通过 `Telemetry.log` 发布到 `VisionSystemSim-main/Sim Field`；空值分支不自动生成相机帧，避免与自有投影重复。叠加对象（Robot、cameras、visibleTargetPoses、estimatedRobot）由生产端每周期更新；估计仅用于叠加，不送回生产端。
 
 每个相机独立 commissioning，名称和后端由选中的 profile 决定。融合与时间逻辑见 `localization/AGENTS.md`，日志键见 `docs/reference/logging.md`。

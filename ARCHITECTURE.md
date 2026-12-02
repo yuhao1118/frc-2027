@@ -51,6 +51,8 @@ Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数
 
 PhysicsWorld 按轮力、质量和惯量独立积分，再生成编码器、陀螺仪和相机真值。相机曝光、延迟交付与历史航向解算分别处理。`resetPose()` 只修改估计器；初始物理摆放由 SIM 启动参数完成。
 
+SIM 视觉生产端从 PhysicsWorld 曝光历史生成原始 `PhotonPipelineResult`，按延迟经 NT 发布；读取端复用实车 `VisionIOPhotonVision` 走 `getAllUnreadResults` 加共用 `Solver`。标准 `Field2d`（`VisionSystemSim-main/Sim Field`，经 Telemetry）叠加机器人真值、相机、可见目标与估计；估计仅用于显示，不送回生产端。REPLAY 不重建生产端，只恢复记录的 `FrameObservation` 重新筛选与融合。
+
 每个 Drive 拥有自己的 generator 状态、Localization 和 IO。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
 
 ## 4. 模式与边界
