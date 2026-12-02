@@ -61,4 +61,17 @@ python3 tools/check_documentation.py
 
 ## 交付记录
 
-报告记录分支/提交、每条命令、失败次数、修复后结果、测试统计和 UI 截图。REPLAY 使用的日志路径与字段兼容性另记；没有可用样本时写“未执行”，不写通过。实车未授权，不列入本次通过项。
+报告记录分支/提交、每条命令、失败次数、修复后结果、测试统计和 UI 截图。REPLAY 使用的日志路径与字段兼容性另记；没有可用样本时写”未执行”，不写通过。实车未授权，不列入本次通过项。
+
+## 自动覆盖映射
+
+| 验收场景 | 自动测试 |
+| --- | --- |
+| NT 实际消费 / 单次消费 | `VisionSimTest.ntRoundTripDeliversEachFrameOnce` |
+| 三相机身份 | `PhotonPhysicsSimTest`（三 `cameraIndex` 互异、等时刻保留） |
+| 多标签优先 / 近处可靠单标签 / 近处高歧义辅助 / 无历史 / 航向辅助时间 / 航向敏感性 / 无效质量 / 同一目标 | `FrameObservationSolverTest`（5 项） |
+| 阈值边界 / 独立航向融合语义 | `FrameObservationTest.reliableSingleTagAndHeadingAssistBypassWeakSingleTagGate`、`equalTimeDifferentCamerasFuseOnceEachAndCorrelatedHeadingStaysTranslationOnly` |
+| 故障保持（离群在传感器侧） | `VisionSimTest.outlierFaultOffsetsSensorPositionNotPhysicalTruth` |
+| 真值分离 | `VisionSimTest.fieldMapSeparatesTruthFromEstimate` |
+| 队列边界 / 生命周期 / REPLAY 装配 | 未自动覆盖（见 report.md 未验证项） |
+| 交互 SIM 仪表盘可见性 | 未自动覆盖（无图形环境，需用户补截图） |

@@ -91,4 +91,39 @@
 
 ## 实施结果
 
-尚未实施。执行 agent 完成后追加命令、失败次数、修复、普通测试结果、地图截图、REPLAY 与实车未验证项。
+实施在任务分支 `feature/vision-sim-nt-field`（基线 deb33c1）上分四步小提交完成：
+
+1. `6a10333` 单标签质量优先求解，策略化歧义过滤（`FrameObservation` 新增 `SINGLE_TAG_PNP`/`NO_SOLUTION`，保留 `LOWEST_AMBIGUITY` 供旧日志回放）。
+2. `e83df07` `VisionIOPhotonVision` 接受外部 `PhotonCamera`，统一逻辑名。
+3. `ef9ce71` 仿真经 NT 往返、标准 Field2d 与离群迁移（新增 `VisionSimProducer`，拆分生产/读取端，注册 NT Telemetry 后端）。
+4. `d85281e` 文档同步（logging/AGENTS/ARCHITECTURE/README）。
+
+### 命令与结果
+
+```sh
+./gradlew test --tests 'frc.robot.subsystems.vision.*' --tests 'frc.robot.localization.LocalizationTest' --tests 'frc.robot.simulation.PhysicsWorldTest'
+./gradlew build
+python3 tools/check_documentation.py
+```
+
+- 普通测试：全部通过，0 失败 0 错误。新增 `FrameObservationSolverTest`（5：可靠单标签优先、高歧义辅助/无解、无效歧义、最低歧义与并列按 ID、曝光时刻航向）、`VisionSimTest`（3：NT 单次消费、真值/估计分离、离群在传感器侧）；原有 `FrameObservationTest`/`VisionTest`/`PhotonPhysicsSimTest`/`LocalizationTest`/`PhysicsWorldTest` 保持通过。
+- `./gradlew build`：成功（含 checkstyle、verifyJavaStyle、spotless）。
+- `tools/check_documentation.py`：通过，20 个活跃文档及 3 份仪表盘结构。
+
+### 已验证行为（自动测试）
+
+- 观测经 NT：`VisionSimTest.ntRoundTripDeliversEachFrameOnce` 证明首批帧经 `submitProcessedFrame` 发布后由 `VisionIOPhotonVision.getAllUnreadResults` 读取，排空后再次读取不重复。
+- 三相机身份：`PhotonPhysicsSimTest` 保持三台相机 `cameraIndex` 互异、等时刻跨相机保留；逻辑名（`front-left` 等）统一用于日志与去重。
+- 质量优先：`FrameObservationSolverTest` 覆盖多标签缺失时可靠单标签（`SINGLE_TAG_PNP`、独立航向）优先于历史辅助；高歧义/无效歧义在无历史时无解，有历史才辅助（`HEADING_ASSISTED_SINGLE_TAG`、仅平移）；辅助取曝光时刻航向；多目标选最低歧义、并列按标签 ID。
+- 阈值边界：`FrameObservationTest.reliableSingleTagAndHeadingAssistBypassWeakSingleTagGate` 验证可靠单标签与辅助解不被 `WeakSingleTag` 误拒，旧 `LOWEST_AMBIGUITY` 保持旧语义，`NO_SOLUTION` 单独拒绝。
+- 真值分离：`VisionSimTest.fieldMapSeparatesTruthFromEstimate` 验证 reset 估计只改 `estimatedRobot`，机器人/相机随真值连续。
+- 离群迁移：`VisionSimTest.outlierFaultOffsetsSensorPositionNotPhysicalTruth` 验证离群偏移施加在投影用相机位置、`PhysicsWorld` 真值不变。
+- 资源释放：`VisionSimTest` 各用例 try-with-resources 关闭读取端 `PhotonCamera` 与生产端 `PhotonCameraSim`，无 static 全局 `VisionSystemSim`。
+
+### 未验证项（诚实记录）
+
+- 交互 SIM 仪表盘截图：本环境无图形界面，未运行 `./gradlew run` 实测 `VisionSystemSim-main/Sim Field` 在 AdvantageScope 等兼容 Field2d 仪表盘的实际可见路径与对象。代码已注册 `NetworkTablesTelemetryBackend` 并经 `Telemetry.log` 发布，但"可见"需在带 GUI 环境由用户补截图。
+- REPLAY 字段兼容：无可用样本日志，未实测旧 `LOWEST_AMBIGUITY`/`independentHeading=false` 帧的回放语义。枚举按记录值恢复（新增值置于末尾，旧序号不变）；REPLAY 不重建生产端、不重跑 Solver，已由装配分支保证。
+- 实车：未授权，不列入本次通过项。
+
+没有提交、推送、部署或动真实电压。
