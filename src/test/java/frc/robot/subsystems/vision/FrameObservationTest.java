@@ -59,6 +59,13 @@ class FrameObservationTest {
         FrameObservation.SolveStrategy.MULTITAG);
   }
 
+  // 构造指定策略的单标签帧，验证策略相关的歧义过滤语义。
+  private static FrameObservation singleTag(
+      FrameObservation.SolveStrategy strategy, double ambiguity, boolean independent) {
+    return new FrameObservation(
+        0, 1, 1, 1.06, 0, 2, 3, 0, 0, 0, 0, 1, 2, ambiguity, independent, strategy);
+  }
+
   @Test
   void equalTimeDifferentCamerasFuseOnceEachAndCorrelatedHeadingStaysTranslationOnly() {
     var accepted = new ArrayList<VisionObservation>();
@@ -104,5 +111,37 @@ class FrameObservationTest {
     assertThrows(
         IllegalArgumentException.class,
         () -> new FrameObservation(0, 1, 1, 1.06, 0, 2, 3, 0, 0, 0, 0, 2, 2, .05, true, null));
+  }
+
+  @Test
+  void reliableSingleTagAndHeadingAssistBypassWeakSingleTagGate() {
+    var field = new VisionField(16, 8, Set.of(1, 2));
+    // 可靠完整单标签：策略本身已过歧义阈值，即便记录的歧义偏高也不被通用门槛误拒。
+    assertEquals(
+        "",
+        singleTag(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, .5, true).rejection(field, 1.1));
+    // 历史航向辅助：完整 PnP 不可靠才降级，成功辅助解不被 WeakSingleTag 拒绝。
+    assertEquals(
+        "",
+        singleTag(FrameObservation.SolveStrategy.HEADING_ASSISTED_SINGLE_TAG, .5, false)
+            .rejection(field, 1.1));
+    // 无效歧义（-1）保留：辅助帧缺失质量指标不变成 0，也不被歧义门槛拒绝。
+    assertEquals(
+        "",
+        singleTag(FrameObservation.SolveStrategy.HEADING_ASSISTED_SINGLE_TAG, -1, false)
+            .rejection(field, 1.1));
+    // 旧日志 LOWEST_AMBIGUITY 保持旧语义：单标签歧义超 0.2 仍被拒绝。
+    assertEquals(
+        "WeakSingleTag",
+        singleTag(FrameObservation.SolveStrategy.LOWEST_AMBIGUITY, .3, false)
+            .rejection(field, 1.1));
+    assertEquals(
+        "",
+        singleTag(FrameObservation.SolveStrategy.LOWEST_AMBIGUITY, .1, false)
+            .rejection(field, 1.1));
+    // 无解帧按 NoSolution 拒绝，区分于有标签但未解出的情况。
+    assertEquals(
+        "NoSolution",
+        singleTag(FrameObservation.SolveStrategy.NO_SOLUTION, -1, false).rejection(field, 1.1));
   }
 }

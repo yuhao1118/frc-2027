@@ -5,11 +5,13 @@ package frc.robot.subsystems.vision;
 
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.DoubleFunction;
 import org.photonvision.PhotonPoseEstimator;
 import org.photonvision.targeting.PhotonPipelineResult;
+import org.photonvision.targeting.PhotonTrackedTarget;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
@@ -36,11 +38,16 @@ public record FrameObservation(
     boolean independentHeading,
     SolveStrategy solve) {
 
-  /** 多标签 / 历史航向辅助单标签 / 最低歧义 三种求解策略。 */
+  /**
+   * 求解策略。LOWEST_AMBIGUITY 仅旧日志回放保留，新求解器不再产生；新增可靠完整单标签 SINGLE_TAG_PNP 与无解
+   * NO_SOLUTION。枚举顺序固定，旧日志按记录值恢复。
+   */
   public enum SolveStrategy {
     MULTITAG,
     HEADING_ASSISTED_SINGLE_TAG,
-    LOWEST_AMBIGUITY
+    LOWEST_AMBIGUITY,
+    SINGLE_TAG_PNP,
+    NO_SOLUTION
   }
 
   // 帧质量阈值：未来容差与单标签歧义沿用 PhotonVision 建议，解算高度按 6328 经验值。
@@ -103,7 +110,10 @@ public record FrameObservation(
       return "TimestampOutOfRange";
     }
 
-    // 标签 ID 合法性在 Solver 侧用场地布局校验；未知或重复标签的帧以 tagCount=0 交付，此处按 NoTags 拒绝。
+    // 求解失败保留身份与时间，按无解拒绝；未知或重复标签的帧以 tagCount=0 交付，按 NoTags 拒绝。
+    if (solve == SolveStrategy.NO_SOLUTION) {
+      return "NoSolution";
+    }
     if (tagCount == 0) {
       return "NoTags";
     }
@@ -115,8 +125,12 @@ public record FrameObservation(
     if (x < -.5 || y < -.5 || x > field.length() + .5 || y > field.width() + .5) {
       return "OutsideField";
     }
-    // 单标签按 PhotonVision 建议限制歧义；远距离通过标准差降权，不设距离门槛。
-    if (tagCount == 1 && ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
+    // 单标签歧义只约束旧 LOWEST_AMBIGUITY 帧；可靠完整单标签已通过阈值，历史航向辅助不因
+    // 完整 PnP 歧义高而被通用门槛误拒。多标签不检查单标签歧义。
+    if (tagCount == 1
+        && solve != SolveStrategy.SINGLE_TAG_PNP
+        && solve != SolveStrategy.HEADING_ASSISTED_SINGLE_TAG
+        && ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
       return "WeakSingleTag";
     }
     return "";
@@ -129,8 +143,7 @@ public record FrameObservation(
 
   public double yawStdDev() {
     return Math.max(
-        VISION_YAW_STD_FLOOR_RADIANS,
-        VISION_YAW_BASE_STD_RADIANS * distance * distance / tagCount);
+        VISION_YAW_STD_FLOOR_RADIANS, VISION_YAW_BASE_STD_RADIANS * distance * distance / tagCount);
   }
 
   /** 相机外参（m/rad）转 Transform3d。 */
@@ -141,12 +154,14 @@ public record FrameObservation(
   /** 把 PhotonVision 原始结果解算成相机观测；真实与仿真共用。 */
   static final class Solver {
     private final Camera camera;
+    private final Field field;
     private final PhotonPoseEstimator estimator;
     private final DoubleFunction<Optional<Rotation2d>> heading;
     private final Set<Integer> fieldTagIds;
 
     Solver(Camera camera, Field field, DoubleFunction<Optional<Rotation2d>> heading) {
       this.camera = camera;
+      this.field = field;
       this.heading = heading;
       estimator = new PhotonPoseEstimator(field, cameraTransform(camera));
       fieldTagIds = new HashSet<>();
@@ -157,64 +172,126 @@ public record FrameObservation(
 
     FrameObservation solve(PhotonPipelineResult result) {
       double time = result.getTimestampSeconds();
-      var estimate = estimator.estimateCoprocMultiTagPose(result);
-      boolean independent = estimate.isPresent();
-      var strategy = SolveStrategy.MULTITAG;
 
-      // 多标签优先；缺失时用曝光时刻的历史航向辅助，单标签航向不加强陀螺估计。
-      if (estimate.isEmpty()) {
-        var exposureHeading = heading.apply(time);
-        if (exposureHeading.isPresent()) {
-          estimator.resetHeadingData(time, exposureHeading.get());
-          estimate = estimator.estimatePnpDistanceTrigSolvePose(result);
-          strategy = SolveStrategy.HEADING_ASSISTED_SINGLE_TAG;
-        } else {
-          estimate = estimator.estimateLowestAmbiguityPose(result);
-          strategy = SolveStrategy.LOWEST_AMBIGUITY;
+      // 1. 多标签联合解优先；成功即独立视觉航向。
+      var multitag = estimator.estimateCoprocMultiTagPose(result);
+      if (multitag.isPresent()) {
+        return frame(
+            result,
+            time,
+            multitag.get().estimatedPose,
+            multitag.get().targetsUsed,
+            SolveStrategy.MULTITAG,
+            -1,
+            true);
+      }
+
+      // 2. 可靠完整单标签：在所有可见标签里选歧义最低且 ≤ 阈值的合格目标，用其完整 PnP
+      //    解反推三维位姿，不代入历史航向。质量判定与实际求解对应同一目标。
+      var reliable = pickReliableSingleTag(result);
+      if (reliable != null) {
+        var tagPose = field.getTagPose(reliable.getFiducialId()).orElse(Pose3d.ZERO);
+        var pose =
+            tagPose
+                .transformBy(reliable.getBestCameraToTarget().inverse())
+                .transformBy(cameraTransform(camera).inverse());
+        return frame(
+            result,
+            time,
+            pose,
+            List.of(reliable),
+            SolveStrategy.SINGLE_TAG_PNP,
+            reliable.getPoseAmbiguity(),
+            true);
+      }
+
+      // 3. 历史航向辅助：完整单标签不可靠时，用曝光时刻历史航向加最佳目标距离/角度求平移，
+      //    yaw 取历史航向，仅融合平移。辅助前库内已校验目标 ID 与标签位姿。
+      var exposureHeading = heading.apply(time);
+      if (exposureHeading.isPresent()) {
+        estimator.resetHeadingData(time, exposureHeading.get());
+        var assisted = estimator.estimatePnpDistanceTrigSolvePose(result);
+        if (assisted.isPresent()) {
+          var best = result.getBestTarget();
+          double ambiguity = best != null ? best.getPoseAmbiguity() : -1;
+          return frame(
+              result,
+              time,
+              assisted.get().estimatedPose,
+              assisted.get().targetsUsed,
+              SolveStrategy.HEADING_ASSISTED_SINGLE_TAG,
+              ambiguity,
+              false);
         }
       }
 
-      var targets = estimate.map(e -> e.targetsUsed).orElseGet(result::getTargets);
-      var ids = targets.stream().mapToInt(t -> t.getFiducialId()).toArray();
-      double distance =
-          targets.stream()
-              .mapToDouble(t -> t.getBestCameraToTarget().getTranslation().getNorm())
-              .average()
-              .orElse(0);
-      double ambiguity =
-          targets.stream().mapToDouble(t -> Math.max(0, t.getPoseAmbiguity())).max().orElse(1);
-      Pose3d solvedPose = estimate.map(e -> e.estimatedPose).orElse(Pose3d.ZERO);
+      // 4. 无解：保留身份与时间，由 rejection 以 NoSolution 拒绝；不产生仅含历史航向的视觉帧。
+      return frame(result, time, Pose3d.ZERO, List.of(), SolveStrategy.NO_SOLUTION, -1, false);
+    }
 
-      // 标签合法性在此用场地布局校验：未知或重复标签的帧以 tagCount=0 交付，由 rejection 以 NoTags 拒绝。
-      int tagCount = ids.length;
-      var seen = new HashSet<Integer>();
-      for (int id : ids) {
-        if (!fieldTagIds.contains(id) || !seen.add(id)) {
-          tagCount = 0;
-          break;
+    /** 选歧义最低且有效的合格单标签；并列按标签 ID 升序。无效歧义（-1）不进入此分支。 */
+    private PhotonTrackedTarget pickReliableSingleTag(PhotonPipelineResult result) {
+      PhotonTrackedTarget best = null;
+      for (var target : result.getTargets()) {
+        int id = target.getFiducialId();
+        double ambiguity = target.getPoseAmbiguity();
+        // 合格：已知场地标签 + 有效歧义（非 -1）+ 歧义 ≤ 阈值。
+        if (!fieldTagIds.contains(id) || ambiguity < 0 || ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
+          continue;
+        }
+        if (best == null
+            || ambiguity < best.getPoseAmbiguity()
+            || (ambiguity == best.getPoseAmbiguity() && id < best.getFiducialId())) {
+          best = target;
         }
       }
-      // 没解出位姿的帧仍保留身份和时间，由 rejection 以 NoTags 拒绝。
-      if (estimate.isEmpty()) {
-        tagCount = 0;
-      }
+      return best;
+    }
+
+    /** 组装观测：标签合法性（已知且不重复）在此校验，不合法以 tagCount=0 交付。 */
+    private FrameObservation frame(
+        PhotonPipelineResult result,
+        double time,
+        Pose3d pose,
+        List<PhotonTrackedTarget> targets,
+        SolveStrategy strategy,
+        double ambiguity,
+        boolean independent) {
       return new FrameObservation(
           0,
           result.metadata.sequenceID,
           time,
           result.metadata.publishTimestampNanos / 1e9,
           result.metadata.timeSinceLastPong / 1e9,
-          solvedPose.getX(),
-          solvedPose.getY(),
-          solvedPose.getZ(),
-          solvedPose.getRotation().getX(),
-          solvedPose.getRotation().getY(),
-          solvedPose.getRotation().getZ(),
-          tagCount,
-          distance,
+          pose.getX(),
+          pose.getY(),
+          pose.getZ(),
+          pose.getRotation().getX(),
+          pose.getRotation().getY(),
+          pose.getRotation().getZ(),
+          countValidTags(targets),
+          averageDistance(targets),
           ambiguity,
           independent,
           strategy);
+    }
+
+    private int countValidTags(List<PhotonTrackedTarget> targets) {
+      var seen = new HashSet<Integer>();
+      for (var target : targets) {
+        int id = target.getFiducialId();
+        if (!fieldTagIds.contains(id) || !seen.add(id)) {
+          return 0;
+        }
+      }
+      return targets.size();
+    }
+
+    private static double averageDistance(List<PhotonTrackedTarget> targets) {
+      return targets.stream()
+          .mapToDouble(t -> t.getBestCameraToTarget().getTranslation().getNorm())
+          .average()
+          .orElse(0);
     }
   }
 }
