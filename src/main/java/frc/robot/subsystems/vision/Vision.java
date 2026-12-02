@@ -22,10 +22,7 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
   private final Map<String, Double> lastCapture = new HashMap<>();
   private final Alert stale =
       new Alert(
-          "Vision",
-          "Cameras unavailable",
-          "No fresh camera observations.",
-          Alert.Level.MEDIUM);
+          "Vision", "Cameras unavailable", "No fresh camera observations.", Alert.Level.MEDIUM);
   private final Alert configuration =
       new Alert(
           "Vision",

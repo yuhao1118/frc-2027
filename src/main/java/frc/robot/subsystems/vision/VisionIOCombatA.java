@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
+import org.photonvision.PhotonCamera;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Rotation2d;
 
@@ -23,7 +24,8 @@ public final class VisionIOCombatA extends VisionIOGroup {
       if (!camera.commissioned()) {
         continue;
       }
-      cameras.add(new VisionIOPhotonVision(camera, field, heading));
+      cameras.add(
+          new VisionIOPhotonVision(new PhotonCamera(camera.name()), camera, field, heading));
     }
     return cameras;
   }

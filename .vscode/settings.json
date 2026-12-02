@@ -3,7 +3,7 @@
   "java.format.settings.url": "${workspaceFolder}/config/format/java-google-style.xml",
   "java.format.settings.profile": "GoogleStyle",
   "[java]": {
-    "editor.defaultFormatter": "redhat.java",
+    "editor.defaultFormatter": "josevseb.google-java-format-for-vs-code",
     "editor.formatOnSave": true,
     "editor.tabSize": 2,
     "editor.insertSpaces": true

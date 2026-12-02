@@ -1,5 +1,5 @@
 // 有界读取 PhotonVision 未消费帧并交由共用解算器处理。
-// 每台相机保留独立队列及连接状态，历史航向由定位提供。
+// 每台相机保留独立队列及连接状态，历史航向由定位提供；真实与仿真共用此读取入口。
 package frc.robot.subsystems.vision;
 
 import frc.robot.subsystems.vision.VisionConfig.Camera;
@@ -12,12 +12,18 @@ import org.wpilib.math.geometry.Rotation2d;
 /** 排空全部未读帧，每个相机有显式队列上限；直产结构化观测，不经 Gson。 */
 public final class VisionIOPhotonVision implements VisionIO {
   private final PhotonCamera camera;
+  private final String logicalName;
   private final FrameObservation.Solver solver;
   private int dropped;
 
   public VisionIOPhotonVision(
-      Camera config, Field field, DoubleFunction<Optional<Rotation2d>> heading) {
-    camera = new PhotonCamera(config.name());
+      PhotonCamera camera,
+      Camera config,
+      Field field,
+      DoubleFunction<Optional<Rotation2d>> heading) {
+    this.camera = camera;
+    // NT 名称与读取端一致；逻辑名称用于日志、来源与逐相机去重，真实与仿真统一。
+    this.logicalName = config.name();
     solver = new FrameObservation.Solver(config, field, heading);
   }
 
@@ -32,7 +38,7 @@ public final class VisionIOPhotonVision implements VisionIO {
       frames[i - start] = solver.solve(results.get(i));
     }
     inputs.frames = frames;
-    inputs.cameras = new String[] {camera.getName()};
+    inputs.cameras = new String[] {logicalName};
     inputs.connected = new boolean[] {camera.isConnected()};
     inputs.droppedFrames = dropped;
   }
