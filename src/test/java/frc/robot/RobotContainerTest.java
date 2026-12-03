@@ -7,10 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
+import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.support.FakeDriveIO;
-import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -83,7 +83,7 @@ class RobotContainerTest {
                 cameraReads++;
               }
             },
-            Optional.empty());
+            FieldAssembly.create());
   }
 
   @AfterEach

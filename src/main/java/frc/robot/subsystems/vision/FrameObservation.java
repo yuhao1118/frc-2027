@@ -3,6 +3,7 @@
 // 位姿用固定蓝方坐标，角度为弧度；Solver 把 PhotonVision 原始结果解算成观测。
 package frc.robot.subsystems.vision;
 
+import frc.robot.field.FieldGeometry;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.HashSet;
 import java.util.List;
@@ -95,7 +96,7 @@ public record FrameObservation(
   }
 
   /** 按数据合法性、时间顺序与位姿质量逐项判定；空串表示通过。 */
-  public String rejection(VisionField field, double now) {
+  public String rejection(Field field, double now) {
     for (double value :
         new double[] {
           captureTime, publishTime, timeSyncAge, x, y, z, roll, pitch, yaw, distance, ambiguity
@@ -122,7 +123,7 @@ public record FrameObservation(
     if (z < MIN_SOLVE_HEIGHT_METERS || z > MAX_SOLVE_HEIGHT_METERS) {
       return "NonPlanarPose";
     }
-    if (x < -.5 || y < -.5 || x > field.length() + .5 || y > field.width() + .5) {
+    if (!FieldGeometry.contains(field, x, y, .5)) {
       return "OutsideField";
     }
     // 单标签歧义只约束旧 LOWEST_AMBIGUITY 帧；可靠完整单标签已通过阈值，历史航向辅助不因
@@ -164,10 +165,7 @@ public record FrameObservation(
       this.field = field;
       this.heading = heading;
       estimator = new PhotonPoseEstimator(field, cameraTransform(camera));
-      fieldTagIds = new HashSet<>();
-      for (var tag : field.getTags()) {
-        fieldTagIds.add(tag.getID());
-      }
+      fieldTagIds = FieldGeometry.tagIds(field);
     }
 
     FrameObservation solve(PhotonPipelineResult result) {
@@ -190,7 +188,7 @@ public record FrameObservation(
       //    解反推三维位姿，不代入历史航向。质量判定与实际求解对应同一目标。
       var reliable = pickReliableSingleTag(result);
       if (reliable != null) {
-        var tagPose = field.getTagPose(reliable.getFiducialId()).orElse(Pose3d.ZERO);
+        var tagPose = field.getTagPose(reliable.getFiducialId()).orElseThrow();
         var pose =
             tagPose
                 .transformBy(reliable.getBestCameraToTarget().inverse())

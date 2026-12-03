@@ -14,7 +14,7 @@
 
 - 路线 OpMode 选中（disabled）时经 `disabledPeriodic` 预览 `Auto/Trajectory` 与 `Auto/Name`，供 AdvantageScope 提前查看。
 - 联盟与初始位姿策略在 `FollowTrajectory.initialize` 冻结；REAL 未知联盟拒绝自动。
-- 红方按 `Trajectory.mirrorY` 镜像。
+- 联盟轨迹变换由 `FieldTransforms.forAlliance` 处理，当前保留红方 `Trajectory.mirrorY` 约定；场地转换不在命令或跟随器内实现。
 
 ## 跟随算法
 

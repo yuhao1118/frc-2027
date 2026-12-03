@@ -51,7 +51,7 @@ Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数
 
 PhysicsWorld 按轮力、质量和惯量独立积分，再生成编码器、陀螺仪和相机真值。相机曝光、延迟交付与历史航向解算分别处理。`resetPose()` 只修改估计器；初始物理摆放由 SIM 启动参数完成。
 
-SIM 视觉生产端从 PhysicsWorld 曝光历史生成原始 `PhotonPipelineResult`，按延迟经 NT 发布；读取端复用实车 `VisionIOPhotonVision` 走 `getAllUnreadResults` 加共用 `Solver`。标准 `Field2d`（`VisionSystemSim-main/Sim Field`，经 Telemetry）叠加机器人真值、相机、可见目标与估计；估计仅用于显示，不送回生产端。REPLAY 不重建生产端，只恢复记录的 `FrameObservation` 重新筛选与融合。
+SIM 视觉生产端从 PhysicsWorld 曝光历史生成原始 `PhotonPipelineResult`，按延迟经 NT 发布；读取端复用实车 `VisionIOPhotonVision` 走 `getAllUnreadResults` 加共用 `Solver`。同一次读取的最后一帧提供检测 Tag ID 快照，组合 IO 保留相机索引；`Vision` 经 `processInputs` 后按场地三维布局输出逐相机 `TagPoses`，显示不依赖融合接受结果。标准 `Field2d`（`VisionSystemSim-main/Sim Field`，经 Telemetry）显示机器人真值、相机与二维可见目标；估计显示直接读 `Localization/FusedPose`。REPLAY 不重建生产端，恢复记录的 `FrameObservation`、Tag ID 和相机索引，重算筛选、融合与识别线。标签输入统一使用新契约，不做旧格式转换。
 
 每个 Drive 拥有自己的 generator 状态、Localization 和 IO。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
 
@@ -60,5 +60,7 @@ SIM 视觉生产端从 PhysicsWorld 曝光历史生成原始 `PhotonPipelineResu
 实车按队号落到 COMBAT_A/B（未知默认 A，未 commissioning 不创建硬件）；SIM 与 REPLAY 用 CombatA 配置。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
 视觉质量不足可降级至里程计驾驶；精确到点需要 `precise()`。传感器过期、设备重启或断连时退出辅助并停车。自动结果区分 `SUCCESS / TIMEOUT / CANCELLED / FAULT`，进度满格不表示成功。
+
+RobotContainer 经 `FieldAssembly.create()` 创建必需的原生 WPILib `Field`，并把同一对象交给视觉读取、解算、筛选和仿真。`field/` 统一维护布局选择、练习点、几何查询和联盟转换；其他模块不加载或复制场地，不修改原点。尺寸与三维标签位姿直接取布局，缺少布局会使启动失败。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

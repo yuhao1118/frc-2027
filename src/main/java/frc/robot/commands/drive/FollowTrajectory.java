@@ -1,9 +1,10 @@
 // 过点门控轨迹跟随的自动命令：加载一条 Choreo 轨迹，按 pass/settle 门验收推进。
-// 红方用 mirrorY 镜像；取消或故障停车；不预校验、不显式时钟，回放走 AdvantageKit 原生。
+// 联盟变换由 field 包处理；取消或故障停车，回放走 AdvantageKit 原生。
 package frc.robot.commands.drive;
 
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
+import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.GatedTrajectoryFollower;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.TrajectoryConstants;
@@ -67,10 +68,7 @@ public final class FollowTrajectory extends Command {
       finish(Result.FAULT);
       return;
     }
-    trajectory = loaded;
-    if (red.get()) {
-      trajectory = loaded.mirrorY();
-    }
+    trajectory = FieldTransforms.forAlliance(loaded, red.get());
     follower =
         new GatedTrajectoryFollower(
             trajectory, TrajectoryConstants.gateConfig(), TrajectoryConstants.followerTuning());

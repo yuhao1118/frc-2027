@@ -1,5 +1,5 @@
 // 仿真视觉生产端：从独立物理真值曝光、按延迟队列经 NT 发布原始 PhotonPipelineResult，
-// 并维护 PhotonVision 标准 Field2d（真值、相机、可见目标、估计叠加）。不参与解算或融合。
+// 并维护 PhotonVision 标准 Field2d（真值、相机、可见目标）。不参与解算或融合。
 package frc.robot.subsystems.vision;
 
 import frc.robot.simulation.PhysicsWorld;
@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.PriorityQueue;
 import java.util.Random;
 import java.util.function.DoubleSupplier;
-import java.util.function.Supplier;
 import org.photonvision.estimation.TargetModel;
 import org.photonvision.simulation.VisionSystemSim;
 import org.photonvision.simulation.VisionTargetSim;
@@ -24,8 +23,7 @@ import org.wpilib.smartdashboard.Field2d;
 import org.wpilib.telemetry.TelemetryRegistry;
 
 /**
- * 仿真生产端：曝光、延迟交付、NT 发布与标准场地图；真值来自 PhysicsWorld，不读估计用于生产。 估计仅用于地图叠加。NT 后端按进程注册一次，使 Telemetry.log 发布的
- * Sim Field 在仪表盘可见。
+ * 仿真生产端：曝光、延迟交付、NT 发布与标准场地图；真值来自 PhysicsWorld。NT 后端按进程注册一次，使 Telemetry.log 发布的 Sim Field 在仪表盘可见。
  */
 final class VisionSimProducer implements AutoCloseable {
   private final List<VisionIOPhotonVisionSim.CameraSim> cameras;
@@ -36,7 +34,6 @@ final class VisionSimProducer implements AutoCloseable {
   private final Field2d debugField;
   private final PhysicsWorld world;
   private final DoubleSupplier clock;
-  private final Supplier<Pose2d> estimatedPose;
   private final Random random;
   private double nextCapture;
   private boolean captureStarted;
@@ -50,12 +47,10 @@ final class VisionSimProducer implements AutoCloseable {
       Field field,
       PhysicsWorld world,
       DoubleSupplier clock,
-      Supplier<Pose2d> estimatedPose,
       long seed) {
     this.cameras = cameras;
     this.world = world;
     this.clock = clock;
-    this.estimatedPose = estimatedPose;
     random = new Random(seed);
     system = new VisionSystemSim("main");
     debugField = system.getDebugField();
@@ -155,7 +150,7 @@ final class VisionSimProducer implements AutoCloseable {
   }
 
   private void updateFieldMap(List<Delivered> delivered) {
-    // 机器人、相机安装位置与估计显示当前时刻；可见目标对应最近交付的曝光帧。
+    // 机器人与相机安装位置显示当前真值；可见目标对应最近交付的曝光帧。
     var truth = world.pose();
     debugField.setRobotPose(truth);
     var cameraPoses = new ArrayList<Pose2d>();
@@ -164,7 +159,6 @@ final class VisionSimProducer implements AutoCloseable {
           new Pose3d(truth).plus(FrameObservation.cameraTransform(c.config())).toPose2d());
     }
     debugField.getObject("cameras").setPoses(cameraPoses);
-    debugField.getObject("estimatedRobot").setPose(estimatedPose.get());
     // 有交付才刷新可见目标；交付但无目标时清空，无交付时保留上一次。
     if (!delivered.isEmpty()) {
       visibleTargets.clear();

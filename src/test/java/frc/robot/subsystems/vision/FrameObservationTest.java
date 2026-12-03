@@ -4,6 +4,7 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.field.FieldAssembly;
 import frc.robot.localization.VisionObservation;
 import java.util.*;
 import org.junit.jupiter.api.BeforeAll;
@@ -79,9 +80,7 @@ class FrameObservationTest {
             in.cameras = new String[] {"left", "right"};
           }
         };
-    try (var vision =
-        new Vision(
-            io, Optional.of(new VisionField(16, 8, Set.of(1, 2))), accepted::add, () -> 1.1)) {
+    try (var vision = new Vision(io, FieldAssembly.create(), accepted::add, () -> 1.1)) {
       vision.updateInputs();
       vision.updateInputs();
       assertEquals(2, accepted.size());
@@ -93,7 +92,7 @@ class FrameObservationTest {
 
   @Test
   void rejectsFutureTimestampBadPoseAndAmbiguousSingleTag() {
-    var field = new VisionField(16, 8, Set.of(1, 2));
+    var field = FieldAssembly.create();
     // 时间顺序：曝光超前当前时刻即拒绝；过期帧交给定位历史范围处理，不在此设年龄上限。
     assertEquals("TimestampOutOfRange", frame(0, 1.2, 0, true).rejection(field, 1.1));
     // 合格多标签帧通过；同步年龄与照片年龄不再作为拒绝门槛。
@@ -103,7 +102,8 @@ class FrameObservationTest {
     assertEquals("NonPlanarPose", pose(2, 3, 1.5, 2, 2, .05).rejection(field, 1.1));
     assertEquals("NonPlanarPose", pose(2, 3, -.6, 2, 2, .05).rejection(field, 1.1));
     // 场地边界外扩 0.5 m。
-    assertEquals("OutsideField", pose(17, 3, 0, 2, 2, .05).rejection(field, 1.1));
+    assertEquals(
+        "OutsideField", pose(field.getFieldLength() + 1, 3, 0, 2, 2, .05).rejection(field, 1.1));
     // 单标签歧义超 0.2 拒绝；远距离不设硬上限，靠标准差降权。
     assertEquals("WeakSingleTag", pose(2, 3, 0, 1, 2, .3).rejection(field, 1.1));
     assertEquals("", pose(2, 3, 0, 1, 2, .1).rejection(field, 1.1));
@@ -115,7 +115,7 @@ class FrameObservationTest {
 
   @Test
   void reliableSingleTagAndHeadingAssistBypassWeakSingleTagGate() {
-    var field = new VisionField(16, 8, Set.of(1, 2));
+    var field = FieldAssembly.create();
     // 可靠完整单标签：策略本身已过歧义阈值，即便记录的歧义偏高也不被通用门槛误拒。
     assertEquals(
         "",

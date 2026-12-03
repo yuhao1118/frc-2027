@@ -197,3 +197,6 @@ __pycache__/
 
 # Large reproducible validation streams; keep summaries, CSVs and figures reviewable
 validation/**/*.wpilog
+
+# Local agent notes, reports, specifications and captures
+/.trae/

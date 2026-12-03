@@ -10,6 +10,8 @@ public interface VisionIO extends AutoCloseable {
     public FrameObservation[] frames = new FrameObservation[0];
     public String[] cameras = new String[0];
     public boolean[] connected = new boolean[0];
+    public int[] tagIds = new int[0];
+    public int[] tagCameraIndices = new int[0];
     public int droppedFrames;
   }
 

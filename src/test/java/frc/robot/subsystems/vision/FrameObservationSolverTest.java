@@ -4,6 +4,7 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.List;
 import java.util.Optional;
@@ -15,7 +16,6 @@ import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.targeting.PhotonTrackedTarget;
 import org.photonvision.targeting.TargetCorner;
 import org.wpilib.fields.Field;
-import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -37,7 +37,7 @@ class FrameObservationSolverTest {
           new TargetCorner(0, 1));
 
   private static Field loadField() {
-    return Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
+    return FieldAssembly.create();
   }
 
   // 构造单标签：给定 ID、歧义与相机到标签的变换；yaw/pitch 为 0，距离取变换平移长度。

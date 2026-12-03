@@ -6,6 +6,8 @@
 
 - 取到**未去重、未过滤的完整帧**，原样保留曝光时刻、发布时刻、同步质量、标签数、求解类型和位姿，作为结构化 `FrameObservation` 经 `@AutoLog` 记录（不经 Gson）。标签 ID 合法性（已知且不重复）在 `Solver` 侧用场地布局校验，不合法的帧以 `tagCount=0` 交付。
 - `Logger.processInputs` 记录后，`Vision` 在主线程做帧筛选和发布；融合交给 `Localization`。
+- 同一次设备读取取最后一帧的有效场地 Tag ID，去重排序后记录 `tagIds` / `tagCameraIndices`。无新帧保持快照，空帧或断连清空；组合 IO 按 cameraOffset 偏移索引。`Vision` 使用 RobotContainer 经 FieldAssembly 创建的同一原生 `Field`，每周期输出 `Vision/<逻辑名>/TagPoses: Pose3d[]`，即使观测被拒绝也能显示检测标签。空输出清除旧线；显示只用记录输入，不反读 NT，不回填旧格式。
+- 视觉不封装或加载场地，不修改共享布局原点；布局选择、尺寸、标签集合、边界查询与联盟变换在 `field/` 维护，场地是所有运行模式的必需配置。
 
 ## 求解约定
 
@@ -23,7 +25,7 @@ SIM 生产端（`VisionSimProducer`）从独立 `PhysicsWorld` 的曝光历史�
 
 - NT 名称与读取端一致（带 `sim-<代号>-` 前缀隔离订阅生命周期），`inputs.cameras` 用逻辑名；不提升实车 commissioning。
 - 离群故障在传感器生成侧施加（偏移投影用的相机位置），`PhysicsWorld` 真值不变；不在读取后篡改 `FrameObservation`。
-- 标准 `Field2d` 由 `VisionSystemSim` 提供，经 `update((Pose3d) null)` 刷新 apriltag 并通过 `Telemetry.log` 发布到 `VisionSystemSim-main/Sim Field`；空值分支不自动生成相机帧，避免与自有投影重复。叠加对象（Robot、cameras、visibleTargetPoses、estimatedRobot）由生产端每周期更新；估计仅用于叠加，不送回生产端。
-- 模拟相机视频流（raw/processed）默认开启，供 AdvantageScope Camera Streams 查看画面与标签检测叠加；`-Dfrc.sim.vision.streams=false` 关闭以省 OpenCV 渲染开销。识别与定位共用 WPILib 内置 `Fields.FRC_2026_REBUILT_WELDED`（2027 官方场地发布后替换）。
+- 标准 `Field2d` 由 `VisionSystemSim` 提供，经 `update((Pose3d) null)` 刷新 apriltag 并通过 `Telemetry.log` 发布到 `VisionSystemSim-main/Sim Field`；空值分支不自动生成相机帧，避免与自有投影重复。对象（Robot、cameras、visibleTargetPoses）由生产端每周期更新；估计位置直接读 `Localization/FusedPose`，生产端没有估计显示依赖。三维识别线使用逐相机 TagPoses。
+- 模拟相机视频流（raw/processed）默认开启，供 AdvantageScope Camera Streams 查看画面与标签检测叠加；`-Dfrc.sim.vision.streams=false` 关闭以省 OpenCV 渲染开销。识别与定位共用 `FieldAssembly` 创建的布局。
 
 每个相机独立 commissioning，名称和后端由选中的 profile 决定。融合与时间逻辑见 `localization/AGENTS.md`，日志键见 `docs/reference/logging.md`。

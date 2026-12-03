@@ -4,14 +4,13 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.field.FieldAssembly;
 import frc.robot.simulation.PhysicsWorld;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.wpilib.fields.Field;
-import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.*;
@@ -31,11 +30,10 @@ class PhotonPhysicsSimTest {
     var vision = new VisionConfig("iso5", VisionConfig.combatA().cameras());
     var world = new PhysicsWorld(drive, 5);
     world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
-    var field = Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
+    var field = FieldAssembly.create();
     var time = new AtomicReference<>(0.0);
     try (var sim =
-        new VisionIOPhotonVisionSim(
-            vision, field, world, time::get, t -> Optional.empty(), world::pose, 5)) {
+        new VisionIOPhotonVisionSim(vision, field, world, time::get, t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
       sim.updateInputs(in);
       assertEquals(0, in.frames.length);

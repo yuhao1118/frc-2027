@@ -25,7 +25,9 @@
 
 `run` 是持续运行入口，默认物理与估计零点一致。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0`，再在 DS 选对应自动 opmode 使能；不能靠 reset 移动车身。
 
-SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端复用实车入口）；标准场地图发布在 `VisionSystemSim-main/Sim Field`，叠加机器人真值、三台相机、apriltag、可见目标与估计，用兼容 Field2d 的仪表盘（如 AdvantageScope）查看。模拟相机画面（含标签检测叠加）默认开启，在 AdvantageScope Camera Streams 查看 `sim-6766-A-<相机>-processed`；性能敏感时用 `-Dfrc.sim.vision.streams=false` 关闭。识别与定位用 WPILib 内置 2026 Rebuilt welded 布局（`Fields.FRC_2026_REBUILT_WELDED`，2027 官方场地发布后替换）。
+SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端复用实车入口）；标准场地图发布在 `VisionSystemSim-main/Sim Field`，显示机器人真值、三台相机、apriltag 和二维可见目标。三维识别线使用 `RealOutputs/Vision/<相机>/TagPoses`，保留标签高度与相机来源；估计机器人读取 `Localization/FusedPose`，绑定步骤见 [AdvantageScope 指引](dashboards/advantagescope/README.md)。模拟相机画面（含标签检测叠加）默认开启，在 AdvantageScope Camera Streams 查看 `sim-6766-A-<相机>-processed`；性能敏感时用 `-Dfrc.sim.vision.streams=false` 关闭。识别与定位用 WPILib 内置 2026 Rebuilt welded 布局（`Fields.FRC_2026_REBUILT_WELDED`，2027 官方场地发布后替换）。
+
+场地由 RobotContainer 经 `FieldAssembly.create()` 必需装配，视觉直接使用同一原生 `Field`。布局选择、练习点、尺寸查询和联盟转换统一在 `src/main/java/frc/robot/field/` 维护，换场地时不修改视觉或容器；Choreo 路线资源另按新场地制作。
 
 | 操作 | 行为 |
 | --- | --- |

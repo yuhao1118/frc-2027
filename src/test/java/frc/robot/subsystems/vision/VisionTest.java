@@ -4,20 +4,15 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.support.FakeDriveIO;
-import java.nio.file.Path;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.wpilib.command2.CommandScheduler;
-import org.wpilib.fields.Field;
-import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -81,11 +76,7 @@ class VisionTest {
     var backend = new FakeDriveIO();
     var camera = new FakeVision();
     try (var drive = new Drive(backend);
-        var vision =
-            new Vision(
-                camera,
-                Optional.of(new VisionField(16, 8, Set.of(1, 2))),
-                drive::queueVisionObservation)) {
+        var vision = new Vision(camera, FieldAssembly.create(), drive::queueVisionObservation)) {
       advance(drive);
       camera.frame(4, 2);
       vision.updateInputs();
@@ -114,7 +105,7 @@ class VisionTest {
       assertEquals(fused, drive.getPose().getX(), 1e-9);
 
       advance(drive);
-      camera.frame(17, 2);
+      camera.frame(FieldAssembly.create().getFieldLength() + 1, 2);
       vision.updateInputs();
       drive.readInputs();
       drive.updateLocalization();
@@ -147,17 +138,13 @@ class VisionTest {
       vision =
           new Vision(
               camera,
-              Optional.of(new VisionField(16, 8, Set.of(1, 2))),
+              FieldAssembly.create(),
               observation -> target.get().queueVisionObservation(observation));
     }
     try (var drive = new Drive(backend)) {
       target.set(drive);
       if (!visionFirst) {
-        vision =
-            new Vision(
-                camera,
-                Optional.of(new VisionField(16, 8, Set.of(1, 2))),
-                drive::queueVisionObservation);
+        vision = new Vision(camera, FieldAssembly.create(), drive::queueVisionObservation);
       }
 
       for (int i = 0; i < 20; i++) {
@@ -176,18 +163,5 @@ class VisionTest {
       }
       SimHooks.resumeTiming();
     }
-  }
-
-  @Test
-  void loadsWpilibFieldJsonWithoutDependingOnAnInvented2027Layout(@TempDir Path temp)
-      throws Exception {
-    // Existing field is only a serialization fixture, never the robot's default competition field.
-    var source = Field.loadField(Fields.FRC_2025_REEFSCAPE_WELDED);
-    var file = temp.resolve("field.json");
-    source.serialize(file);
-    var loaded = VisionField.load(file);
-    assertEquals(source.getFieldLength(), loaded.length(), 1e-9);
-    assertEquals(source.getFieldWidth(), loaded.width(), 1e-9);
-    assertEquals(source.getTags().size(), loaded.tagIds().size());
   }
 }

@@ -1,5 +1,5 @@
 // 仿真视觉 IO：生产端从独立物理真值投影、按延迟经 NT 发布原始结果，
-// 读取端与实车共用 VisionIOPhotonVision；标准 Field2d 叠加真值、相机、可见目标与估计。
+// 读取端与实车共用 VisionIOPhotonVision；标准 Field2d 显示真值、相机与可见目标。
 package frc.robot.subsystems.vision;
 
 import frc.robot.simulation.PhysicsWorld;
@@ -8,13 +8,11 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
-import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.photonvision.PhotonCamera;
 import org.photonvision.simulation.PhotonCameraSim;
 import org.photonvision.simulation.SimCameraProperties;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.smartdashboard.Field2d;
 
@@ -33,11 +31,10 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       PhysicsWorld world,
       DoubleSupplier clock,
       DoubleFunction<Optional<Rotation2d>> heading,
-      Supplier<Pose2d> estimatedPose,
       long seed) {
     this.clock = clock;
     var cameraSims = createCameraSims(visionConfig, field, seed);
-    producer = new VisionSimProducer(cameraSims, field, world, clock, estimatedPose, seed);
+    producer = new VisionSimProducer(cameraSims, field, world, clock, seed);
     // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 Solver。
     var readerList = new ArrayList<VisionIO>();
     for (var c : cameraSims) {
@@ -88,7 +85,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
     producer.close();
   }
 
-  /** 供测试检查标准 Field2d 叠加对象（真值、相机、可见目标、估计）。 */
+  /** 供测试检查标准 Field2d 对象（真值、相机、可见目标）。 */
   Field2d simDebugField() {
     return producer.debugField();
   }

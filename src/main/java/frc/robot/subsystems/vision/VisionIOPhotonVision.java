@@ -2,8 +2,10 @@
 // 每台相机保留独立队列及连接状态，历史航向由定位提供；真实与仿真共用此读取入口。
 package frc.robot.subsystems.vision;
 
+import frc.robot.field.FieldGeometry;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.DoubleFunction;
 import org.photonvision.PhotonCamera;
 import org.wpilib.fields.Field;
@@ -14,6 +16,8 @@ public final class VisionIOPhotonVision implements VisionIO {
   private final PhotonCamera camera;
   private final String logicalName;
   private final FrameObservation.Solver solver;
+  private final Set<Integer> fieldTagIds;
+  private int[] tagIds = new int[0];
   private int dropped;
 
   public VisionIOPhotonVision(
@@ -25,11 +29,25 @@ public final class VisionIOPhotonVision implements VisionIO {
     // NT 名称与读取端一致；逻辑名称用于日志、来源与逐相机去重，真实与仿真统一。
     this.logicalName = config.name();
     solver = new FrameObservation.Solver(config, field, heading);
+    fieldTagIds = FieldGeometry.tagIds(field);
   }
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
     var results = camera.getAllUnreadResults();
+    boolean connected = camera.isConnected();
+    if (!connected) {
+      tagIds = new int[0];
+    } else if (!results.isEmpty()) {
+      // 显示只取最新检测帧；合法 ID 在读取边界筛选，不依赖定位解算是否接受。
+      tagIds =
+          results.getLast().getTargets().stream()
+              .mapToInt(target -> target.getFiducialId())
+              .filter(fieldTagIds::contains)
+              .distinct()
+              .sorted()
+              .toArray();
+    }
     int start = Math.max(0, results.size() - 32);
     dropped += start;
     var frames = new FrameObservation[Math.max(0, results.size() - start)];
@@ -39,7 +57,9 @@ public final class VisionIOPhotonVision implements VisionIO {
     }
     inputs.frames = frames;
     inputs.cameras = new String[] {logicalName};
-    inputs.connected = new boolean[] {camera.isConnected()};
+    inputs.connected = new boolean[] {connected};
+    inputs.tagIds = tagIds;
+    inputs.tagCameraIndices = new int[tagIds.length];
     inputs.droppedFrames = dropped;
   }
 

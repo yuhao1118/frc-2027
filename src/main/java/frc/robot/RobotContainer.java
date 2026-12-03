@@ -11,7 +11,7 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
-import frc.robot.field.FieldConstants;
+import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.subsystems.drive.Drive;
@@ -26,7 +26,6 @@ import frc.robot.subsystems.lights.LightsIOSim;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
-import frc.robot.subsystems.vision.VisionField;
 import frc.robot.subsystems.vision.VisionIO;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,13 +41,13 @@ import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.event.EventLoop;
 import org.wpilib.fields.Field;
-import org.wpilib.fields.Fields;
 import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
 /** 纯组合根：调用装配入口、连接观测数据流、安装命令绑定；不做具体控制逻辑。 */
 public final class RobotContainer implements AutoCloseable {
   private final Drive drive;
+  private final Field field;
   private final Vision vision;
   private final DriverControls controls;
   private final EventLoop buttons = new EventLoop();
@@ -67,9 +66,8 @@ public final class RobotContainer implements AutoCloseable {
       Mode mode, DriveConfig driveConfig, VisionConfig visionConfig, LightsConfig lightsConfig) {
     var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
     this.drive = driveBuilt.drive();
-    var field = loadField();
-    this.vision =
-        VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now()).vision();
+    this.field = FieldAssembly.create();
+    this.vision = VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now());
     this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
     this.controls = ControlsAssembly.create(mode);
     trajectories.preload(ROUTES.stream().map(Route::name).toList());
@@ -79,9 +77,9 @@ public final class RobotContainer implements AutoCloseable {
   }
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
-  public RobotContainer(
-      Drive drive, DriverControls controls, VisionIO visionIO, Optional<VisionField> field) {
+  public RobotContainer(Drive drive, DriverControls controls, VisionIO visionIO, Field field) {
     this.drive = drive;
+    this.field = field;
     this.controls = controls;
     this.vision = new Vision(visionIO, field, drive::queueVisionObservation, now());
     var lightsConfig = LightsConfig.combatA();
@@ -91,14 +89,8 @@ public final class RobotContainer implements AutoCloseable {
     configureBindings(controls);
   }
 
-  // 场地布局缺失只影响视觉，不阻止底盘运行；用 WPILib 内置 2026 Rebuilt 布局，2027 官方发布后替换。
-  private static Optional<Field> loadField() {
-    try {
-      return Optional.of(Field.loadField(Fields.FRC_2026_REBUILT_WELDED));
-    } catch (RuntimeException e) {
-      Logger.recordOutput("Vision/ConfigurationError", e.toString());
-      return Optional.empty();
-    }
+  public Field field() {
+    return field;
   }
 
   public Drive drive() {
@@ -223,11 +215,7 @@ public final class RobotContainer implements AutoCloseable {
     var command =
         new DriveToPose(
             drive,
-            () ->
-                FieldTransforms.mirror(
-                    FieldConstants.ALIGN_PRACTICE_POSE,
-                    controls.redAlliance(),
-                    FieldConstants.FIELD_LENGTH_METERS),
+            () -> FieldTransforms.alignmentPose(field, controls.redAlliance()),
             DriveToPose.Options.held(),
             now(),
             controls::manualOverride);

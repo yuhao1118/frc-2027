@@ -30,7 +30,7 @@ frc/robot/
 ├── RobotContainer.java   组合根：装配各模块、连接数据流、安装手柄绑定与自动
 ├── generated/            生成文件（TunerConstants、ChoreoVars、仿真常量）——禁止手改
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
-├── field/                场地常量与红蓝镜像变换
+├── field/                FieldAssembly + 布局选择、几何查询与红蓝镜像变换
 ├── localization/         Localization：融合轮组/陀螺仪/视觉，是控制位姿的唯一来源
 ├── simulation/           PhysicsWorld 独立轮力物理模型、传感器故障注入
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
@@ -64,7 +64,7 @@ frc/robot/
 | 改物理模型 | `generation/models/*.json` + `simulation/PhysicsWorld` | 改模型要重跑 `exportModels` → 轨迹生成 → `verify_assets` |
 | 生成 / 校验资产 | `tools/`（`generate_trajectories.py`、`verify_assets.py` 等） | 生成文件禁止手改；模型变更同步校验和 |
 | 手柄映射 / 输入 | `controls/` | 输入在 `beforeScheduler` 记录一次，控制只用这一份 |
-| 场地常量 / 红蓝变换 | `field/` | 控制位姿固定蓝方坐标，切联盟只变换目标 |
+| 场地常量 / 红蓝变换 | `field/` | FieldAssembly 创建必需布局；容器、视觉共用原生 Field，具体赛季逻辑只在该目录 |
 
 ## 3. 每个周期怎么跑
 

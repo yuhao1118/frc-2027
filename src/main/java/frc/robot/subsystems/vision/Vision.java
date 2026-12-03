@@ -9,6 +9,8 @@ import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.SubsystemBase;
+import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
@@ -16,40 +18,31 @@ import org.wpilib.util.Alert;
 public final class Vision extends SubsystemBase implements AutoCloseable {
   private final VisionIO io;
   private final VisionIOInputsAutoLogged inputs = new VisionIOInputsAutoLogged();
-  private final Optional<VisionField> field;
+  private final Field field;
   private final Consumer<VisionObservation> consumer;
   private final DoubleSupplier clock;
   private final Map<String, Double> lastCapture = new HashMap<>();
   private final Alert stale =
       new Alert(
           "Vision", "Cameras unavailable", "No fresh camera observations.", Alert.Level.MEDIUM);
-  private final Alert configuration =
-      new Alert(
-          "Vision",
-          "Vision not commissioned",
-          "Configure camera extrinsics and matching field layout.",
-          Alert.Level.MEDIUM);
   private double lastAccepted = Double.NEGATIVE_INFINITY;
 
-  public Vision(VisionIO io, Optional<VisionField> field, Consumer<VisionObservation> consumer) {
+  public Vision(VisionIO io, Field field, Consumer<VisionObservation> consumer) {
     this(io, field, consumer, Timer::getTimestamp);
   }
 
   public Vision(
-      VisionIO io,
-      Optional<VisionField> field,
-      Consumer<VisionObservation> consumer,
-      DoubleSupplier clock) {
+      VisionIO io, Field field, Consumer<VisionObservation> consumer, DoubleSupplier clock) {
     this.io = io;
     this.field = field;
     this.consumer = consumer;
     this.clock = clock;
-    configuration.set(field.isEmpty());
   }
 
   public void updateInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Vision/Frames", inputs);
+    recordTagPoses();
 
     // 结构化观测直接来自 IO，无需解码；按曝光时刻跨相机排序，各相机独立去重后发布定位观测。
     double now = clock.getAsDouble();
@@ -61,7 +54,7 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
     int i = 0;
     for (var f : frames) {
       String camera = inputs.cameras[f.cameraIndex()];
-      String reason = frameRejection(f, now);
+      String reason = f.rejection(field, now);
       if (reason.isEmpty()
           && f.captureTime() <= lastCapture.getOrDefault(camera, Double.NEGATIVE_INFINITY)) {
         reason = "DuplicateOrOutOfOrder";
@@ -87,22 +80,29 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
     }
 
     Logger.recordOutput("Vision/Decisions", decisions);
-    stale.set(field.isPresent() && now - lastAccepted > .5);
+    stale.set(now - lastAccepted > .5);
     Logger.recordOutput("Vision/Healthy", now - lastAccepted <= .5);
   }
 
-  private String frameRejection(FrameObservation frame, double now) {
-    if (field.isEmpty()) {
-      return "NotConfigured";
+  private void recordTagPoses() {
+    var targets = new ArrayList<List<Pose3d>>();
+    for (int i = 0; i < inputs.cameras.length; i++) {
+      targets.add(new ArrayList<>());
     }
-    return frame.rejection(field.get(), now);
+    for (int i = 0; i < inputs.tagIds.length; i++) {
+      targets.get(inputs.tagCameraIndices[i]).add(field.getTagPose(inputs.tagIds[i]).orElseThrow());
+    }
+    for (int i = 0; i < inputs.cameras.length; i++) {
+      // 空数组同样逐周期输出，清除该相机上一帧的识别线。
+      Logger.recordOutput(
+          "Vision/" + inputs.cameras[i] + "/TagPoses", targets.get(i).toArray(Pose3d[]::new));
+    }
   }
 
   @Override
   public void close() {
     CommandScheduler.getInstance().unregisterSubsystem(this);
     stale.close();
-    configuration.close();
     io.close();
   }
 }
