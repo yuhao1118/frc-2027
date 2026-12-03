@@ -4,6 +4,41 @@
 
 第一次接手请先读 [README](README.md)（怎么跑）和 [ARCHITECTURE.md](ARCHITECTURE.md)（数据流与线程边界），再回到本文件看「改哪里」和「硬约束」。
 
+## 0. 需求入口与 spec 流程
+
+**所有改动先分类，再动手。** 无论代码、测试、文档、配置、依赖、脚本、生成资产还是重构，先判断属于哪种类型、需要哪种 spec 深度。详细流程与模板见 [spec 驱动开发](docs/guidance/spec-driven-development.md)。
+
+### 分类与默认深度
+
+| 改动类型 | 默认模式 | 必需文档 |
+| --- | --- | --- |
+| 大需求、跨模块、新机构、架构、重要控制/定位融合/日志回放契约/物理模型/依赖变更 | **Full** | `spec.md`、`plan.md`、`research.md`、`tasks.md`、`test-plan.md`；`report.md` 验收后填写 |
+| 明确的局部小需求 | **Lite** | `spec.md`（含技术方案、相关调研、结果）、`tasks.md`、`test-plan.md` |
+| 用户明确允许跳过，或改动小且局部、目标明确、不改公共/日志回放契约、不改变硬件安全与重大运行风险、现有模式与验证足够 | **Fast path** | 先说明范围、任务和为什么用 fast path，再直接实施；交付写验证/跳过理由 |
+
+Full 和 Lite 都放在 `specs/YYYYMMDD-feature/`，都需要用户 review。Fast path 是例外而非第三类 spec——发现范围扩大、风险或含糊就升级 Lite/Full 并等待 review，不能只凭文件少或文档后缀判断。
+
+### 审批规则（Full / Lite）
+
+- 开始持久实现之前：理解需求 → 调研现状 → 选择 spec 模式 → 在 `specs/` 写齐文档 → 向用户呈现当前版本 → 等待明确 review 批准 → 任务分支/worktree 实施与验收。
+- **清晰请求不免 review。** 需求清楚只意味着少问几个问题，不意味着跳过审批。
+- 只读调研及 spec 自身编写允许在审批前进行；不递归要求 spec 的 spec。
+- agent 自评或历史方案批准不等于当前版本用户批准。
+- 同一任务只维护一份当前有效 spec；历史已完成 spec 不追改。
+- 用户已有当前版本批准则直接继续，不重复问；否则未批准只能调研和写 spec。
+- 多轮澄清与修正持续同步 spec/plan/tasks/test-plan；开发中目标、范围、行为、接口、验收或关键方案变化时先停止受影响实施、更新文档、重新呈现修订版等待 review。
+- 已批准范围内实现修正按实际更新任务/验证后继续，不为不变目标重复审批。
+- spec 记录当前 revision、状态、用户确认版本和变更记录；只有实际收到用户确认后才能记为已批准。
+- 验收 diff 要能对应需求；未跑平台不填通过，不自动提交/合并/推送。
+
+Fast path 按上面的例外条件执行，不再等待单独的 spec review。历史 spec 和 `AGENT-HANDOFF.md` 仅提供历史上下文，不能替代当前任务的批准。
+
+### 分类示例
+
+- **Full**：新增升降机构——涉及新子系统包、RobotContainer 装配、IO 边界、灯效接入和物理模型，跨模块且有架构影响。
+- **Lite**：例如需求是收紧 `DriveToPose` 的到点容差——局部参数调整，需要明确新的到位标准和对应验证；具体数值以当前代码与需求为准。
+- **Fast path**：修正某文档里的错别字或失效链接——局部、无运行风险、现有阅读检查足够。
+
 ## 1. 目录组织
 
 工程根下你常打交道的目录：
@@ -106,10 +141,13 @@ frc/robot/
 
 | 任务 | 先读 | 必要验证 |
 | --- | --- | --- |
+| 任何改动 | [spec 驱动开发](docs/guidance/spec-driven-development.md) | 先分类；Full/Lite 经 review 后实施，Fast 说明理由后直接实施 |
+| 新电脑首次 clone | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | 标准构建与交互仿真启动 |
 | 新机构 | `docs/reference/module-template.md` | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑定位/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | 灯效 AGENTS | 分区仲裁、租期、释放、断连恢复；实机动画另测 |
 | vendor/生成 | `generation/ctre/`、迁移记录 | 标准 `build` 与桌面 JNI；部署和实车另行授权验收 |
+| 技术调研 | [调研指南](docs/guidance/research.md) | 记录仓库/commit/文件路径与采用/不采用原因 |
 
 模块级规则在各模块自己的 `AGENTS.md`：[底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)。

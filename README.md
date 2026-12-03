@@ -6,7 +6,7 @@
 
 ## 1. 快速运行
 
-需要 Java 25（`JAVA_HOME` 指向你的 JDK）。以下命令在工程根目录执行：
+需要 Java 25（`JAVA_HOME` 指向你的 JDK）。首次克隆先按 [工作区搭建](docs/guidance/workspace-setup.md) 安装依赖并初始化研究仓库。以下命令在工程根目录执行；Windows PowerShell 使用 `.\gradlew.bat`：
 
 ```sh
 ./gradlew build
@@ -70,9 +70,13 @@ CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。A（6766
 
 ## 5. 开发导航
 
-- [架构与线程边界](ARCHITECTURE.md) · [AI/开发硬约束](AGENTS.md) · [入门与新增模块](docs/guidance/development.md)
+- [架构与线程边界](ARCHITECTURE.md) · [AI/开发硬约束](AGENTS.md) · [spec 驱动开发](docs/guidance/spec-driven-development.md)
+- [新电脑搭建](docs/guidance/workspace-setup.md) · [环境与依赖](docs/guidance/environment.md) · [开发入门](docs/guidance/development.md)
+- [代码风格](docs/guidance/code-style.md) · [分支管理](docs/guidance/git-workflow.md) · [技术调研](docs/guidance/research.md)
 - [坐标、时间与配置](docs/reference/coordinates-config.md) · [日志契约与诊断](docs/reference/logging.md) · [调参规则](docs/guidance/tuning.md)
 - [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
 - [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md) · [迁移记录](specs/20261130-season-starter/migration.md)
+
+所有改动先按 [spec 驱动开发](docs/guidance/spec-driven-development.md) 分类：Full / Lite 经当前版本 review 后实施；符合 Fast path 条件的改动说明理由后直接实施。
 
 AdvantageScope 的通用坐标网格不代表 2027 官方场地。Windows/Linux 运行与实车 CAN、固件、精度、CANdle 动画恢复仍需在对应平台验收。

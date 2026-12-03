@@ -1,15 +1,39 @@
 # 文档导航与维护
 
-每个开发任务都走 spec 流程：在 `specs/YYYYMMDD-feature/` 下维护本次任务的背景调研、方案和验收记录。`docs/` 只放跨任务复用的指南与约定，不再设 `plans/` 目录。
+`docs/` 只放跨任务复用的指南与约定。Full / Lite 任务的研究、方案和验收记录放 `specs/YYYYMMDD-feature/`；Fast path 不建 spec 目录。分类与审批流程见 [spec 驱动开发](guidance/spec-driven-development.md)。
 
 ## 文档怎么组织
 
 | 目录 | 放什么 | 读者 |
 | --- | --- | --- |
 | 根 `AGENTS.md` / `ARCHITECTURE.md` / `README.md` | 工程规则、架构、怎么跑 | 所有人先读 |
-| `docs/guidance/` | 怎么做事：代码风格、开发入门、分支、标定、调参 | 动手前查 |
-| `docs/reference/` | 约定：坐标/时间/配置、日志契约、模块模板 | 核对约定时查 |
+| `docs/guidance/` | 怎么做事：spec 流程、代码风格、开发入门、分支、环境、搭建、调研、标定、调参 | 动手前查 |
+| `docs/reference/` | 约定：坐标/时间/配置、日志契约、模块模板、spec 模板 | 核对约定时查 |
 | `specs/YYYYMMDD-feature/` | 单个开发任务的研究、方案与验收记录 | 回溯某次改动 |
+
+## guidance 目录
+
+| 文档 | 内容 |
+| --- | --- |
+| [spec-driven-development.md](guidance/spec-driven-development.md) | spec 驱动开发：Full/Lite/Fast path 分类、审批规则、工作流 |
+| [code-style.md](guidance/code-style.md) | 代码可读性规则与 Spotless 格式化 |
+| [development.md](guidance/development.md) | 开发入门：编译、仿真、改动、回放 |
+| [git-workflow.md](guidance/git-workflow.md) | 分支管理与版本控制约定 |
+| [environment.md](guidance/environment.md) | 环境与依赖：JDK、GradleRIO、vendor 版本、平台支持 |
+| [workspace-setup.md](guidance/workspace-setup.md) | 新电脑首次 clone 的工作区搭建步骤 |
+| [research.md](guidance/research.md) | 技术调研方法与参考仓库 |
+| [calibration.md](guidance/calibration.md) | 实车标定流程 |
+| [tuning.md](guidance/tuning.md) | 调参与故障定位 |
+
+## reference 目录
+
+| 文档 | 内容 |
+| --- | --- |
+| [coordinates-config.md](reference/coordinates-config.md) | 坐标、时间与配置约定 |
+| [logging.md](reference/logging.md) | 日志契约与诊断 |
+| [module-template.md](reference/module-template.md) | 新机构接入模板 |
+| [spec-full-template.md](reference/spec-full-template.md) | Full spec 模板 |
+| [spec-lite-template.md](reference/spec-lite-template.md) | Lite spec 模板 |
 
 ## 维护规则
 
@@ -18,6 +42,10 @@
 - 文档用本地 Markdown，本项目不要求发布飞书。
 - 改文件名或移动文件时同步更新引用，交付前审读相关文档。
 
-## spec 里放什么
+## 新会话核对
 
-新任务的 `specs/YYYYMMDD-feature/`：spec 保存范围与验收，plan 解释实施顺序，research 保存一手依据，tasks 按完成状态更新，test-plan 与 report 保存运行命令、范围、失败次数和未验证项。
+根 `CLAUDE.md` 只写 `@AGENTS.md`，通过官方 import 引入同一份规则。Claude Code 2.1.277 起支持有条件直接加载 AGENTS；上层 CLAUDE 文件、设置或版本会影响加载，因此保留显式 import，避免维护两份规则。Windows 也能使用这种普通文本导入，无需符号链接。
+
+Claude Code 新会话用 `/context all` 核对 Memory files 中的导入；再阅读当前任务对应的模块 `AGENTS.md`。脚本使用 `--bare` 时会跳过 CLAUDE 自动加载，调用者必须显式要求读取根规则、工作流与相关模块规则。其他 agent 也要确认自己的规则入口已加载，不能把加载机制当成强制执行保证。
+
+官方依据：[项目规则与 AGENTS 导入](https://code.claude.com/docs/en/memory#share-one-file-with-other-coding-tools) · [CLI 的 bare 模式](https://code.claude.com/docs/en/cli-reference#cli-flags)。
