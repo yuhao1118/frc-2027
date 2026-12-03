@@ -24,5 +24,6 @@ SIM 生产端（`VisionSimProducer`）从独立 `PhysicsWorld` 的曝光历史�
 - NT 名称与读取端一致（带 `sim-<代号>-` 前缀隔离订阅生命周期），`inputs.cameras` 用逻辑名；不提升实车 commissioning。
 - 离群故障在传感器生成侧施加（偏移投影用的相机位置），`PhysicsWorld` 真值不变；不在读取后篡改 `FrameObservation`。
 - 标准 `Field2d` 由 `VisionSystemSim` 提供，经 `update((Pose3d) null)` 刷新 apriltag 并通过 `Telemetry.log` 发布到 `VisionSystemSim-main/Sim Field`；空值分支不自动生成相机帧，避免与自有投影重复。叠加对象（Robot、cameras、visibleTargetPoses、estimatedRobot）由生产端每周期更新；估计仅用于叠加，不送回生产端。
+- 模拟相机视频流（raw/processed）默认开启，供 AdvantageScope Camera Streams 查看画面与标签检测叠加；`-Dfrc.sim.vision.streams=false` 关闭以省 OpenCV 渲染开销。识别与定位共用 `fields/practice.json`（练习墙标签，非官方赛季场地）。
 
 每个相机独立 commissioning，名称和后端由选中的 profile 决定。融合与时间逻辑见 `localization/AGENTS.md`，日志键见 `docs/reference/logging.md`。

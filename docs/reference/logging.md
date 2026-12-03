@@ -10,6 +10,7 @@
 | `/Vision/Frames` | 结构化 `FrameObservation` 数组（@AutoLog，不经 Gson） | 曝光/发布/同步、标签数、距离、歧义、求解策略、独立航向、位姿 |
 | `/Vision/Sim/ProducerDroppedFrames` | 仅 SIM：生产端主动丢帧与交付队列溢出 | 与读取端裁剪（`/Vision/Frames/DroppedFrames`）区分；REPLAY 无此键 |
 | `VisionSystemSim-main/Sim Field` | 仅 SIM：PhotonVision 标准 Field2d（经 Telemetry.log） | 机器人真值、相机安装位置、apriltag、可见目标、estimatedRobot 叠加 |
+| CameraServer `sim-<代号>-<相机>-raw` / `-processed` | 仅 SIM：PhotonCameraSim 视频流（默认开） | 模拟相机画面；processed 流叠加标签检测角点/包围框，用 AdvantageScope Camera Streams 查看 |
 | `/RealOutputs/Localization/*` | FusedPose、OdometryOnly、Quality、预测 | 当前、历史、预测与质量；相机决定在 Vision/<camera>/Decision |
 | `/RealOutputs/Drive/*` | 请求/执行速度、模块目标、ForceX/Y、Request | generator 约束与设备执行 |
 | `/RealOutputs/Auto/*`、`Assist/*` | 目标、沿/横轨误差、航向、反馈、结果 | 生命周期、连续段、收敛、失败原因 |

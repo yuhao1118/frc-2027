@@ -46,9 +46,12 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
     readers = new VisionIOGroup(readerList);
   }
 
-  // 每台模拟相机使用固定但独立的随机种子；NT 名称带机器人代号前缀以隔离订阅生命周期。
+  // 每台模拟相机使用固定但独立的随机种子；NT 名称带机器人代号前缀隔离订阅生命周期。
+  // 视频流默认开启以便在 AdvantageScope Camera Streams 查看画面与标签检测叠加；
+  // 性能敏感时用 -Dfrc.sim.vision.streams=false 关闭。
   private static List<CameraSim> createCameraSims(
       VisionConfig visionConfig, Field field, long seed) {
+    boolean streams = Boolean.parseBoolean(System.getProperty("frc.sim.vision.streams", "true"));
     var cameras = new ArrayList<CameraSim>();
     int index = 0;
     for (var config : visionConfig.cameras()) {
@@ -60,8 +63,8 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
               .setFPS(30)
               .setRandomSeed(seed + index);
       var sim = new PhotonCameraSim(photonCamera, properties, field);
-      sim.enableRawStream(false);
-      sim.enableProcessedStream(false);
+      sim.enableRawStream(streams);
+      sim.enableProcessedStream(streams);
       sim.setMaxSightRange(6);
       cameras.add(new CameraSim(index, config, photonCamera, sim));
       index++;
