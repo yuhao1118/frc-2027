@@ -75,7 +75,7 @@ CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。A（6766
 - [代码风格](docs/guidance/code-style.md) · [分支管理](docs/guidance/git-workflow.md) · [技术调研](docs/guidance/research.md)
 - [坐标、时间与配置](docs/reference/coordinates-config.md) · [日志契约与诊断](docs/reference/logging.md) · [调参规则](docs/guidance/tuning.md)
 - [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
-- [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md) · [迁移记录](specs/20261130-season-starter/migration.md)
+- [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md)
 
 所有改动先按 [spec 驱动开发](docs/guidance/spec-driven-development.md) 分类：Full / Lite 经当前版本 review 后实施；符合 Fast path 条件的改动说明理由后直接实施。
 

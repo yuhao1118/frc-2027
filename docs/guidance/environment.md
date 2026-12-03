@@ -44,7 +44,7 @@
 | PhotonVision | `dev-v2027.0.0-alpha-2-90-g36248706` | `photonlib.json`，相机结果与视觉解算；相机端版本需匹配 |
 | VisionRuntime | WPILib `2027.0.0-alpha-8`、OpenCV `2027-4.13.0-3` | `VisionRuntime.json`，补充 apriltag、cscore、cameraserver、OpenCV 的 Java/JNI |
 
-这些库由 Gradle 获取，不需逐个手工安装。VisionRuntime 是本项目对 alpha-8 默认依赖集合的补充，当前不能删除；依据见 [清理验收记录](../../specs/20261203-standard-toolchain-cleanup/report.md)。
+这些库由 Gradle 获取，不需逐个手工安装。VisionRuntime 是本项目对 alpha-8 默认依赖集合的补充，当前不能删除；依赖声明见 [VisionRuntime.json](../../vendordeps/VisionRuntime.json) 和 [构建配置](../../build.gradle)。
 
 ## 4. 生成与桌面工具
 
