@@ -12,8 +12,8 @@
 | 相机外参 / Pigeon 安装角 | 相机 m/rad；Pigeon 度 | profile，当前未标定 |
 | 预测位姿 | SE(2) 恒速度；最长 0.25 s | 独立输出，不写回估计器；拒绝过期和历史越界 |
 
-配置分三层：真正全局的主周期与机器人代号在 Constants；模块算法常量在 TrajectoryConstants 等；机器人硬件与模型在各模块 *Config（DriveConfig/VisionConfig/LightsConfig），A/B 差异由各 *Config 的 combatA()/combatB() 承载。所有可变控制状态属于实例。
+全局主周期与代号在 Constants，算法常量在 TrajectoryConstants 等。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
 SIM 用 CombatA 配置，可用 `frc.sim.pose / seed / alliance` 设置初始真值、噪声与联盟。`pose=x,y,yawDegrees` 只在 DriveAssembly 创建物理世界时使用；自动 reset 不重设真值。
 
-REPLAY 从原日志读取 team、完整 profile JSON、SHA256 和标定版本；缺字段或校验错误在创建设备前拒绝。旧 Phoenix 位姿快照日志不满足原始采样回放契约。
+REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。

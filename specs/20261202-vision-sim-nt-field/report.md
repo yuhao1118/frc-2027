@@ -1,5 +1,7 @@
 # Spec 交接记录
 
+> 历史验收。这里的工具结果仅对应当时版本，旧生成与检查入口已由 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 替代。
+
 日期：2026-12-02。当前分支为 refactor/module-assembly，代码基线 f551e260ff5f3cfd6c80205cda1ba87a0b77ec27。本次只新增任务文档；既有 .vscode/settings.json 与 handoff.md 改动保留。
 
 交接复查时另有视觉/定位/测试及 tuning.md 的并行修改。本任务未编辑这些文件，也未验收这些修改；spec 已避免恢复旧过滤阈值、残差门槛和旧 REPLAY 装配。

@@ -64,9 +64,6 @@ public final class PhysicsWorld {
 
   public void setTargets(SwerveModuleVelocity[] targets, double[] forcesX, double[] forcesY) {
     rawVoltage = false;
-    if (targets.length != 4 || forcesX.length != 4 || forcesY.length != 4) {
-      throw new IllegalArgumentException("Four module targets and forces required");
-    }
     for (int i = 0; i < 4; i++) {
       targetSpeed[i] = targets[i].velocity;
       targetAngle[i] = targets[i].angle.getRadians();
@@ -84,9 +81,6 @@ public final class PhysicsWorld {
   }
 
   public void step(double dt) {
-    if (dt <= 0 || dt > .01) {
-      throw new IllegalArgumentException("Physics substep must be <=10ms");
-    }
     double totalX = 0;
     double totalY = 0;
     double torque = 0;

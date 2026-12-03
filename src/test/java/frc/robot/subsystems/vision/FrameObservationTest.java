@@ -107,10 +107,6 @@ class FrameObservationTest {
     // 单标签歧义超 0.2 拒绝；远距离不设硬上限，靠标准差降权。
     assertEquals("WeakSingleTag", pose(2, 3, 0, 1, 2, .3).rejection(field, 1.1));
     assertEquals("", pose(2, 3, 0, 1, 2, .1).rejection(field, 1.1));
-    // 缺少求解策略的观测在构造边界即拒绝。
-    assertThrows(
-        IllegalArgumentException.class,
-        () -> new FrameObservation(0, 1, 1, 1.06, 0, 2, 3, 0, 0, 0, 0, 2, 2, .05, true, null));
   }
 
   @Test

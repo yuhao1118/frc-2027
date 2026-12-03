@@ -1,5 +1,7 @@
 # 风格整改阶段记录
 
+> 历史验收。这里的旧工具通过与哈希统计不作为当前成绩，现行编写和工具规则见 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md)。
+
 按用户要求，工作停在风格整改及构建检查完成的节点，后续完整验收尚未启动。
 
 已完成：
@@ -11,7 +13,7 @@
 - `spotlessApply build exportModels` 成功，45 项普通测试、Checkstyle、新增文件说明/import 检查、Ruff 和资产校验通过。
 - 已初始化 Git，当前分支为 `refactor/style-acceptance`；尚无首次提交、实际 `main` 引用或远端，未提交、推送或部署。
 
-[风格检查明细](style-evidence.json)保存文件校验和与检查统计。完整构建及检查日志位于本机 `/tmp/frc-style-acceptance-20261130/`；整改前快照为该目录下的 `baseline.tar`。
+[风格检查明细](../../.trae/archive/specs/20261130-style-acceptance/style-evidence.json)在本机归档保存历史校验和与统计。完整构建及检查日志位于当时的 `/tmp/frc-style-acceptance-20261130/`；整改前快照为该目录下的 `baseline.tar`。
 
 恢复工作时，从 `validateSeason` 开始，再运行完整 Robot 仿真/回放、批量日志重算、SystemCore 离线打包检查和验收报告汇总。旧报告中的闭环与回放结论属于此前版本，不能当成本次整改后的复验结果。
 

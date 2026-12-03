@@ -20,23 +20,6 @@ public record LightEffect(
     FILL
   }
 
-  public LightEffect {
-    if (kind == null
-        || foreground == null
-        || background == null
-        || !Double.isFinite(period)
-        || period <= 0
-        || !Double.isFinite(dutyCycle)
-        || dutyCycle <= 0
-        || dutyCycle >= 1
-        || !Double.isFinite(speed)
-        || speed <= 0
-        || tail < 1
-        || tail > 15) {
-      throw new IllegalArgumentException("Invalid light effect");
-    }
-  }
-
   public static LightEffect solid(LightColor color) {
     return new LightEffect(Kind.SOLID, color, LightColor.BLACK, 1, .5, 12, 3, false, false);
   }

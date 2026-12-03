@@ -22,14 +22,6 @@ public record LightColor(int red, int green, int blue, int white) {
 
   public static final LightColor FAULT = RED;
 
-  public LightColor {
-    for (int value : new int[] {red, green, blue, white}) {
-      if (value < 0 || value > 255) {
-        throw new IllegalArgumentException("Color channel");
-      }
-    }
-  }
-
   public long packed() {
     return (long) red << 24 | (long) green << 16 | (long) blue << 8 | white;
   }

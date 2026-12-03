@@ -1,0 +1,79 @@
+{
+  "schema_version": "1",
+  "options": {
+    "horizontal_track_size_in": 22.834645669291337,
+    "vertical_track_size_in": 22.834645669291337,
+    "wheel_radius_in": 2.0,
+    "module_config": {"drive_ratio": 6.75, "steer_ratio": 12.8, "coupling_ratio": 0.0},
+    "is_left_inverted": false,
+    "is_right_inverted": false,
+    "gyro": {"id": 13, "model": "Pigeon2", "canbus": "can_s1"}
+  },
+  "modules": [
+    {
+      "id": "FL",
+      "drive_motor": {
+        "device": {"id": 1, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "steer_motor": {
+        "device": {"id": 2, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "encoder": {"id": 3, "model": "CANcoder", "canbus": "can_s1"},
+      "encoder_type": "CANcoder",
+      "encoder_offset": 0.0,
+      "is_steer_inverted": false,
+      "is_encoder_inverted": false
+    },
+    {
+      "id": "FR",
+      "drive_motor": {
+        "device": {"id": 4, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "steer_motor": {
+        "device": {"id": 5, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "encoder": {"id": 6, "model": "CANcoder", "canbus": "can_s1"},
+      "encoder_type": "CANcoder",
+      "encoder_offset": 0.0,
+      "is_steer_inverted": false,
+      "is_encoder_inverted": false
+    },
+    {
+      "id": "BL",
+      "drive_motor": {
+        "device": {"id": 7, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "steer_motor": {
+        "device": {"id": 8, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "encoder": {"id": 9, "model": "CANcoder", "canbus": "can_s1"},
+      "encoder_type": "CANcoder",
+      "encoder_offset": 0.0,
+      "is_steer_inverted": false,
+      "is_encoder_inverted": false
+    },
+    {
+      "id": "BR",
+      "drive_motor": {
+        "device": {"id": 10, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "steer_motor": {
+        "device": {"id": 11, "model": "TalonFX", "canbus": "can_s1"},
+        "constants": {"motor_arrangement": "TalonFx", "free_speed_rps": 96.7, "slip_current_limit": 80.0, "steer_stator_limit": 40.0}
+      },
+      "encoder": {"id": 12, "model": "CANcoder", "canbus": "can_s1"},
+      "encoder_type": "CANcoder",
+      "encoder_offset": 0.0,
+      "is_steer_inverted": false,
+      "is_encoder_inverted": false
+    }
+  ],
+  "team_number": 12429
+}

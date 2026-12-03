@@ -65,11 +65,7 @@ public final class WheelRadiusCalibration extends Command {
                   * 2
                   * Math.PI);
       if (wheelRadians >= 1e-6) {
-        radius[i] =
-            Math.abs(yaw)
-                * Math.hypot(model.wheelbaseMeters(), model.trackwidthMeters())
-                / 2
-                / wheelRadians;
+        radius[i] = Math.abs(yaw) * model.locations().get(i).getNorm() / wheelRadians;
       }
     }
 

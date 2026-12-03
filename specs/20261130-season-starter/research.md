@@ -1,5 +1,7 @@
 # 6766 方案调研与复查
 
+> 历史调研。旧资产生成、配置 JSON 恢复、哈希和自建检查要求已由 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 替代，本文保留当时依据。
+
 > 历史文档（调研日期 2026-11-30）。本记录描述的是重构前的工程状态（`first.robot` 包、Phoenix 位姿快照、单 Limelight 等），代码此后已重构为 `frc.robot` 包并改用模块化装配与 AdvantageKit 原生回放；依赖版本以 `build.gradle` 为准。技术结论保留为当时依据，不要当作当前代码事实。
 
 这份记录保存执行方案的依据和验证边界。调研日期为 2026-11-30；本轮未修改机器人源代码、依赖或生成配置，未运行、部署机器人程序。
@@ -183,7 +185,7 @@ Houston 使用 WPILib 2026.2.1、Java 17、AdvantageKit 26.0.2 和 PhotonLib v20
 
 ## 5. 辅助范围收敛
 
-> 写作规则自查（两轮复查与 R1–R15 句子清理）已移至 [plan-writing-review.md](../20261130-readability-refactor/plan-writing-review.md)。
+> 写作规则自查（两轮复查与 R1–R15 句子清理）已移至本机归档 [plan-writing-review.md](../../.trae/archive/specs/20261130-readability-refactor/plan-writing-review.md)。
 
 
 本轮针对“辅助能力是否过多”重新核对源码。上一版将状态查询、几何计算和组合包装列成 11 个条目，超出了起始工程需要。

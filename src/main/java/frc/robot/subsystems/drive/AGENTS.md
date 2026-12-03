@@ -24,7 +24,8 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 ## 改动后验证
 
-- 改物理模型（质量、轮径、传动比等）：`exportModels` → `tools/generate_trajectories.py`。
-- 改真实 IO 接口：桌面测试之外，还要在 Windows/Linux 跑 `phoenixSmoke` 并做实车验收（CAN、固件、精度）。
+- A/B 真实 IO 直接使用各自官方 DrivetrainConstants 与 FL/FR/BL/BR 常量，不在 DriveConfig 重建硬件参数。
+- 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并重新求解；共享轮组几何只从 CTRE 产物读取。
+- 改真实 IO 接口：普通桌面测试之外，还要在对应 Windows/Linux 环境及实车验收 CAN、固件与精度。
 
 相关：根 AGENTS、ARCHITECTURE、`docs/guidance/calibration.md`、`docs/reference/logging.md`。

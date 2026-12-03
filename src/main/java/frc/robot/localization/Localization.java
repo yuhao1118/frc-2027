@@ -4,7 +4,6 @@ package frc.robot.localization;
 
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
-import java.util.HashMap;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
@@ -44,7 +43,6 @@ public final class Localization {
       TimeInterpolatableBuffer.createBuffer(1.5);
   private final TimeInterpolatableBuffer<Rotation2d> headingHistory =
       TimeInterpolatableBuffer.createBuffer(1.5);
-  private final HashMap<String, Double> lastCamera = new HashMap<>();
   private final DoubleSupplier clock;
   private final FusionParameters parameters;
   private SwerveModulePosition[] positions = zeroPositions();
@@ -171,13 +169,9 @@ public final class Localization {
     return decision(observation.source(), acceptance);
   }
 
-  /** 帧质量已在 Vision 筛过，这里只处理时间对齐和来源顺序。 */
+  /** 帧质量与逐相机顺序由 Vision 筛选；这里保留定位 reset 时间边界。 */
   private String observationRejection(VisionObservation observation) {
     double time = observation.timestampSeconds();
-    if (time <= lastCamera.getOrDefault(observation.source(), Double.NEGATIVE_INFINITY)) {
-      return "OutOfOrder";
-    }
-    lastCamera.put(observation.source(), time);
     if (time < resetTime) {
       return "BeforeReset";
     }

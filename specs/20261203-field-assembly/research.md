@@ -1,5 +1,7 @@
 # 实施依据
 
+> 历史调研。场地来源与装配依据保留，旧生成与检查入口已由 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 替代。
+
 用户要求 field/ 引入 Assembly、RobotContainer 必需装配、视觉不再包装场地，具体场地耦合集中在 field/。
 
 现有 [ControlsAssembly](../../src/main/java/frc/robot/controls/ControlsAssembly.java)直接返回组件，作为装配风格依据。WPILib 原生 Field 已提供尺寸、标签、完整三维位姿查询，PhotonPoseEstimator 和 VisionSystemSim 也直接接收它。

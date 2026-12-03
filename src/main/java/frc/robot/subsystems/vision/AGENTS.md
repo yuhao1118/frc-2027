@@ -28,4 +28,4 @@ SIM 生产端（`VisionSimProducer`）从独立 `PhysicsWorld` 的曝光历史�
 - 标准 `Field2d` 由 `VisionSystemSim` 提供，经 `update((Pose3d) null)` 刷新 apriltag 并通过 `Telemetry.log` 发布到 `VisionSystemSim-main/Sim Field`；空值分支不自动生成相机帧，避免与自有投影重复。对象（Robot、cameras、visibleTargetPoses）由生产端每周期更新；估计位置直接读 `Localization/FusedPose`，生产端没有估计显示依赖。三维识别线使用逐相机 TagPoses。
 - 模拟相机视频流（raw/processed）默认开启，供 AdvantageScope Camera Streams 查看画面与标签检测叠加；`-Dfrc.sim.vision.streams=false` 关闭以省 OpenCV 渲染开销。识别与定位共用 `FieldAssembly` 创建的布局。
 
-每个相机独立 commissioning，名称和后端由选中的 profile 决定。融合与时间逻辑见 `localization/AGENTS.md`，日志键见 `docs/reference/logging.md`。
+每个相机独立 commissioning，名称与外参由选中的 Java Config 决定。逐相机去重与乱序拒绝统一由 Vision 执行，Localization 只保留 reset/history 时间边界。融合与时间逻辑见 `localization/AGENTS.md`，日志键见 `docs/reference/logging.md`。

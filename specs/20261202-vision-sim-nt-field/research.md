@@ -1,5 +1,7 @@
 # 一手源码依据
 
+> 历史调研。源码依据保留，旧生成与自建检查入口以 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 为准，不作为现行操作要求。
+
 ## 版本与取证
 
 本次当前代码基线为 f551e260ff5f3cfd6c80205cda1ba87a0b77ec27。Houston 比较对象是远端 event-Houston 的 dbbac622ee3f46ec9aa9adb29ee2e17dcf1708d7，2026-12-02 用 git ls-remote 核对。

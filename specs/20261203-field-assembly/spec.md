@@ -1,5 +1,7 @@
 # 场地统一装配
 
+> 历史 spec。场地职责约束保留，旧生成与检查要求以 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 为准。
+
 场地原先由 RobotContainer 选择，视觉再复制成 VisionField；尺寸和变换散落在调用方。
 按用户追加要求，共享一个必需的原生 Field，把具体赛季的选择、几何和变换集中在 field/。
 

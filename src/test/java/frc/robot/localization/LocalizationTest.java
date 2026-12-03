@@ -53,7 +53,7 @@ class LocalizationTest {
   }
 
   @Test
-  void equalTimestampDifferentCamerasFuseAndDuplicateIsRejectedPerCamera() {
+  void equalTimestampDifferentCamerasFuseIndependently() {
     sample(1, 0, 0);
     sample(1.02, 0, 0);
     var a =
@@ -66,7 +66,6 @@ class LocalizationTest {
     double first = localization.current().pose().getX();
     assertEquals("Accepted", localization.observe(b, false));
     assertTrue(localization.current().pose().getX() > first);
-    assertEquals("OutOfOrder", localization.observe(a, false));
   }
 
   @Test
@@ -77,6 +76,8 @@ class LocalizationTest {
     assertEquals(2, localization.current().pose().getX());
     sample(1.02, 0, 0);
     assertEquals(2, localization.current().pose().getX());
+    var old = new VisionObservation(Pose2d.ZERO, .99, .1, 1e6, false, false, "left");
+    assertEquals("BeforeReset", localization.observe(old, false));
     now = 1.03;
     var in = new DriveIOInputs();
     in.connected = true;

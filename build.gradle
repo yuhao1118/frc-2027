@@ -1,7 +1,6 @@
 plugins {
     id "java"
     id "application"
-    id "checkstyle"
     id "org.wpilib.GradleRIO" version "2027.0.0-alpha-8"
     id "com.diffplug.spotless" version "8.6.0"
 }
@@ -93,43 +92,12 @@ dependencies {
 }
 
 test {
-    useJUnitPlatform { excludeTags 'validation', 'replay-validation' }
+    useJUnitPlatform()
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
 }
 
-tasks.register('exportModels', JavaExec) {
-    dependsOn classes
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'frc.robot.telemetry.ModelExport'
-}
-
-tasks.register('phoenixSmoke', JavaExec) {
-    dependsOn classes, extractReleaseNative
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'frc.robot.subsystems.drive.PhoenixSmoke'
-    systemProperty 'java.library.path', file('build/jni/release').absolutePath
-    jvmArgs '--enable-native-access=ALL-UNNAMED'
-    args project.findProperty('profile') ?: '6766-A'
-}
-
-tasks.register('packageSystemCore', Zip) {
-    description = 'Resolve and archive SystemCore runtime without discovering or deploying a robot.'
-    dependsOn jar
-    archiveFileName = 'frc-2027-systemcore.zip'
-    destinationDirectory = layout.buildDirectory.dir('distributions')
-    from(tasks.named('jar')) { into 'java' }
-    from(configurations.runtimeClasspath) { into 'java/lib' }
-    from(configurations.systemcoreRelease) { into 'native' }
-    from('src/main/deploy') { into 'deploy' }
-    from('vendordeps') { into 'provenance/vendordeps' }
-    from('generation') { into 'provenance/generation' }
-    from('tools') { into 'provenance/tools' }
-    from('scripts') { into 'provenance/scripts' }
-    from('README.md') { into 'provenance' }
-}
-
 tasks.withType(JavaExec).configureEach {
-    ['frc.sim.profile', 'frc.sim.pose', 'frc.sim.alliance', 'frc.sim.seed'].each { key ->
+    ['frc.sim.pose', 'frc.sim.alliance', 'frc.sim.seed'].each { key ->
         if (System.getProperty(key) != null) systemProperty key, System.getProperty(key)
     }
 }
@@ -152,9 +120,6 @@ jar {
     from('src') { into 'backup/src' }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
-    from('generation') { into 'backup/generation' }
-    from('scripts') { into 'backup/scripts' }
-    from('tools') { into 'backup/tools' }
 }
 
 // Configure string concat to always inline compile
@@ -171,29 +136,4 @@ spotless {
         trimTrailingWhitespace()
         endWithNewline()
     }
-}
-
-// WPILib recommends Spotless + Google Java Format. Lint adds this team's readability constraints.
-checkstyle {
-    toolVersion = '10.26.1'
-    configFile = file('config/checkstyle/readability.xml')
-    configProperties = [
-        'suppressionFile': file('config/checkstyle/suppressions.xml').absolutePath
-    ]
-}
-
-tasks.withType(Checkstyle).configureEach {
-    exclude '**/generated/**'
-    reports {
-        xml.required = true
-        html.required = true
-    }
-}
-
-tasks.register('verifyJavaStyle', Exec) {
-    description = 'Check Chinese file descriptions and reject inline package-qualified Java types.'
-    commandLine 'python3', 'tools/verify_java_style.py'
-}
-tasks.named('check') {
-    dependsOn 'verifyJavaStyle'
 }

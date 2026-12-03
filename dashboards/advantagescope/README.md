@@ -4,7 +4,7 @@
 
 四种颜色对应 GroundTruth、FusedPose、OdometryOnly、TargetPose，均为固定蓝方坐标。底盘图显示速度/供电，视觉图显示残差与决定，自动图显示阶段和灯效来源。批量 harness 日志没有完整灯效/调度数据，这些曲线只在完整 Robot 日志中出现。
 
-布局按 Team254 实际 4.1 保存文件与当前官方 Field3dController/SourceList 配置生成，JSON 结构及关键日志键已检查。本机未通过 AdvantageScope GUI 做人工导入验收；安装新版后可将 cone 标记改成机器人模型。
+布局采用 AdvantageScope 原生保存格式，直接在软件中导入和调整。字段绑定按实际日志键维护，不添加版本、来源数量或 JSON 结构的项目检查器；导入与交互结果按实际运行记录填写。
 
 三维识别线按下面步骤绑定。完整 NT 连接的计算输出在 `/AdvantageKit/RealOutputs/`；AKit 连接和原日志省去 `/AdvantageKit` 前缀，重算日志使用 `/ReplayOutputs/`。
 

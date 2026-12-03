@@ -55,6 +55,8 @@ SIM 视觉生产端从 PhysicsWorld 曝光历史生成原始 `PhotonPipelineResu
 
 每个 Drive 拥有自己的 generator 状态、Localization 和 IO。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
 
+CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 PhysicsWorld 使用；SIM/REPLAY 不构造原生底盘。Choreo 模型和轨迹由官方应用维护，没有项目自定义模型文件或求解脚本。
+
 ## 4. 模式与边界
 
 实车按队号落到 COMBAT_A/B（未知默认 A，未 commissioning 不创建硬件）；SIM 与 REPLAY 用 CombatA 配置。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。

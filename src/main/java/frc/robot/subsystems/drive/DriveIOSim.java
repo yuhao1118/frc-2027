@@ -29,18 +29,10 @@ public final class DriveIOSim implements DriveIO {
   }
 
   public DriveIOSim(PhysicsWorld world, DriveConfig config, DoubleSupplier clock) {
-    this(world, config, clock, config.drive().odometryHz());
-  }
-
-  public DriveIOSim(
-      PhysicsWorld world, DriveConfig config, DoubleSupplier clock, double samplingHz) {
-    if (samplingHz != 100 && samplingHz != 250) {
-      throw new IllegalArgumentException("Sampling frequency");
-    }
     this.world = world;
     this.config = config;
     this.clock = clock;
-    this.samplingHz = samplingHz;
+    samplingHz = config.drive().odometryHz();
     kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
   }
 

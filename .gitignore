@@ -195,8 +195,5 @@ __pycache__/
 .ruff_cache/
 .venv/
 
-# Large reproducible validation streams; keep summaries, CSVs and figures reviewable
-validation/**/*.wpilog
-
-# Local agent notes, reports, specifications and captures
+# Local reports, evidence and captures; development specs remain in specs/
 /.trae/

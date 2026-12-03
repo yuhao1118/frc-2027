@@ -1,5 +1,7 @@
 # 修复依据
 
+> 历史调研。逐相机三维显示与场地来源依据保留，旧取证脚本以 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 的清理范围为准。
+
 ## 1 用户要求
 
 “看 event-Houston 分支的代码”；“修复下识别线丢失高度和来源的问题”；“一定不要过度设计了，简单修bug就行”；“把 estimatedRobot 删了……可以直接从 Localization/FusedPose 读取”。

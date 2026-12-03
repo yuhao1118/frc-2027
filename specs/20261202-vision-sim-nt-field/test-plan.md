@@ -1,5 +1,7 @@
 # 验收计划
 
+> 历史测试计划。功能验证保留，旧生成与自建检查要求已由 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 替代。
+
 下面均为实施后的验收要求，不是当前通过记录。测试必须经过 NT 和真实 IO，不能只用 fake FrameObservation 证明传输已接入。
 
 ## 自动验证

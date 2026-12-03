@@ -5,12 +5,12 @@
 ## 轨迹装载
 
 - `TrajectoryRepository` 按裸名用 `Choreo.loadTrajectory` 装载并缓存，在 `RobotContainer` 构造时预热。
-- 运行期不校验字节或样本约束；生成资产由生成器确定性保证。
+- 轨迹由官方 Choreo 求解，格式与版本检查由 ChoreoLib 执行，不增加项目资产检查。
 - 装载失败返回空；对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
 
 ## 自动模式选择
 
-走 WPILib 2027 原生注解 OpMode：`@Autonomous` 标注的 `HoldAuto` 与六条标定路线由 `LoggedOpModeRobot` 自动扫描 `frc.robot` 子包注册，DS 原生下拉直接选。不再用 `CommandOpMode` 包装或 `registerOpModes`。
+走 WPILib 2027 原生注解 OpMode：`@Autonomous` 标注的 Hold 与 `straight / arc` 两条测试路线由 `LoggedOpModeRobot` 自动扫描 `frc.robot` 子包注册，DS 原生下拉直接选。不再用 `CommandOpMode` 包装或 `registerOpModes`。
 
 - 路线 OpMode 选中（disabled）时经 `disabledPeriodic` 预览 `Auto/Trajectory` 与 `Auto/Name`，供 AdvantageScope 提前查看。
 - 联盟与初始位姿策略在 `FollowTrajectory.initialize` 冻结；REAL 未知联盟拒绝自动。
@@ -29,8 +29,8 @@
 
 ## 边界
 
-- 分段不在跟随器内拼接：一条轨迹一次跟随，需要分段就显式拆成两个命令。`continuous` 路线当前整条跟随。
+- 分段不在跟随器内拼接：一条轨迹一次跟随，需要分段就显式拆成两个命令。算法测试继续覆盖连续参考，起始工程不预制复杂路线。
 - 取消或故障时停车。`TIMEOUT` / `CANCELLED` / `FAULT` 都不是成功，进度满格也不等于成功。
-- 赛季路线须经 Choreo GUI 生成及模型验收；当前 `tools/generate_trajectories.py` 生成的路线只用于保守标定，未过 Choreo 求解器优化。
+- 标定及赛季路线都由官方 Choreo 求解导出；模型变化后重新求解并复测，不沿用旧轨迹成绩。
 
 算法实现见 `GatedTrajectoryFollower`；与 Choreo 原生跟随的差异见根 AGENTS 的开发导航。

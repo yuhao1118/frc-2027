@@ -38,7 +38,7 @@ SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端
 | 左方主按钮 | 按住对位到练习点 `(3,3,0)`，红方按场长镜像；定位不足、接管或超时退出 |
 | Start | 重置驾驶员前方参考，保持场地位姿和 IMU 原始零点 |
 
-自动由 DS 的 opmode 选择器选择：`Hold`、六条标定路径 `straight / arc / figure8 / rotateTranslate / return / continuous`，以及轮径标定和行走/转向正反向动态、准静态电压辨识。联盟在自动 opmode 开始时冻结。
+自动由 DS 的 opmode 选择器选择：`Hold`、两条简单测试路径 `straight / arc`，以及轮径标定和行走/转向正反向动态、准静态电压辨识。联盟在自动 opmode 开始时冻结；赛季路线在 2027 开题后自行制作。
 
 ## 3. 验证与回放
 
@@ -60,14 +60,13 @@ SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端
 
 ```sh
 python3 scripts/generate_swerve.py
-./gradlew exportModels
-python3 tools/generate_trajectories.py
-./gradlew packageSystemCore
 ```
 
-生成输入与 corvus 原始输出保存在 `generation/`。轨迹是本工程脚本按 Choreo alpha3 格式生成的保守标定路线，未经过 Choreo 求解器优化；Java `ChoreoVars` 也由该脚本导出。正式赛季路线在 Choreo GUI 生成后需更新资产清单并重新验证模型。
+CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。A（6766）使用 `swerve.json` / `TunerConstants6766.java`，B（12429）使用 `swerve-b.json` / `TunerConstants12429.java`；真实 IO 直接使用对应生成的底盘和四轮常量。原始输出分别保存为 `TunerConstants6766.java.raw`、`TunerConstants12429.java.raw`。修改输入后重新生成，不手改生成 Java。当前两套输入都是未测量示例。
 
-`packageSystemCore` 生成离线归档 `build/distributions/frc-2027-systemcore.zip`，包含程序 JAR、Java 依赖、SystemCore 原生 ZIP、deploy 资源和生成来源。此任务不连接机器人。实际部署使用 `./gradlew deploy -PteamNumber=<实际队号>`，需完成 [实车标定](docs/guidance/calibration.md)；本次未执行部署。
+下载[官方 Choreo](https://choreo.autos/)，打开 `src/main/deploy/choreo/6766-A.chor`，填写机器人模型、制作路线并求解导出 `.traj`。质量、惯量与驾驶限制在 DriveConfig 维护，共享轮组几何从 CTRE 常量读取；修改物理参数后同时在 Choreo 更新模型并重新求解。
+
+实际部署使用标准 `./gradlew deploy -PteamNumber=<实际队号>`，需完成 [实车标定](docs/guidance/calibration.md)。本次未执行部署。
 
 ## 5. 开发导航
 
@@ -76,4 +75,4 @@ python3 tools/generate_trajectories.py
 - [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
 - [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md) · [迁移记录](specs/20261130-season-starter/migration.md)
 
-练习场 JSON 和 AdvantageScope 的通用坐标网格均不代表 2027 官方场地。Windows/Linux Phoenix 原生烟测入口已编译，尚未在相应平台运行；实车 CAN、固件、精度和 CANdle 动画恢复仍需设备验收。
+AdvantageScope 的通用坐标网格不代表 2027 官方场地。Windows/Linux 运行与实车 CAN、固件、精度、CANdle 动画恢复仍需在对应平台验收。

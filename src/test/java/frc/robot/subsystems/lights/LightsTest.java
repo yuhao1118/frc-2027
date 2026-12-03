@@ -173,6 +173,5 @@ class LightsTest {
             LightEffect.Kind.BLINK, LightColor.RED, LightColor.BLUE, 1, .25, 12, 3, false, false);
     assertEquals(LightColor.RED.packed(), blink.pixels(1, false, .1, 0)[0]);
     assertEquals(LightColor.BLUE.packed(), blink.pixels(1, false, .3, 0)[0]);
-    assertThrows(IllegalArgumentException.class, () -> new LightColor(-1, 0, 0, 0));
   }
 }

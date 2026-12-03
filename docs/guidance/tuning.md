@@ -10,9 +10,9 @@
 | 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | FusionParameters，估计器过程噪声，不代表测量误差 |
 | 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | FrameObservation，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
 | 到点策略 | 5 cm、2°、0.1 m/s、0.15 rad/s，稳定 0.15 s | DriveToPose.Options；自动收敛超时 1 s |
-| 带载模块极速 | 4.7 m/s 示例 | profile；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
+| 带载模块极速 | 官方生成示例 4.57 m/s，待测量 | CTRE `SpeedAt12Volts` 投影到 DriveModel；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
 
-改 profile 会改变日志身份 SHA256，改动力学模型还会改变轨迹模型 SHA256。参数变更记录旧值、新值、依据、运行日志和复测结果。
+参数变更记录旧值、新值、测量依据、运行日志和复测结果。硬件参数从官方生成入口更新，控制参数改 Java；动力学参数变化后在官方 Choreo 重新求解路线。
 
 ## 诊断顺序
 
@@ -24,4 +24,4 @@
 | 自动满进度却失败 | Auto/Result、Assist/Result、速度与稳定计时 | 独立 TIMEOUT/FAULT 不允许当成功继续 |
 | 灯效覆盖动作 | Lights/Regions/*/Source、Localization/Quality | 健康警告/故障优先；检查任务租期与释放 |
 
-回放可以比较相同输入下的定位和目标输出；控制参数改变后的实际运动要重新运行物理仿真或实车路径。分析工具的 `nextInspection` 是排查线索，不是已证明根因。
+回放可以比较相同输入下的定位和目标输出；控制参数改变后的实际运动要重新运行物理仿真或实车路径。诊断推测需要复现证据，不能直接写成根因。

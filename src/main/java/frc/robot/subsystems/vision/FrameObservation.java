@@ -64,12 +64,6 @@ public record FrameObservation(
   static final double VISION_YAW_BASE_STD_RADIANS = .15;
   static final double VISION_YAW_STD_FLOOR_RADIANS = .05;
 
-  public FrameObservation {
-    if (solve == null) {
-      throw new IllegalArgumentException("Incomplete camera frame");
-    }
-  }
-
   /** 重建带全局相机索引的观测，供 VisionIOGroup 拼接时偏移本地索引。 */
   public FrameObservation withCameraIndex(int cameraIndex) {
     return new FrameObservation(

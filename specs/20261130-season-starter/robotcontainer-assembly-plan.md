@@ -1,5 +1,7 @@
 # 双机器人与模块装配方案
 
+> 历史装配方案。旧资产生成、配置 JSON 恢复、哈希和自建检查要求已由 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md) 替代；当前 CTRE 参数直接消费官方生成常量。
+
 > 历史设计文档（2026-11-30）。本方案已基本实施，目录结构与当前代码一致；但模式枚举以 `Constants.java` 为准——实际为 `resolveMode()` 返回 `COMBAT_A / COMBAT_B / SIM / REPLAY`（无 `UNKNOWN`，未知队号默认 A，SIM/REPLAY 为一等模式），并非本文描述的 `compute(team)`。
 
 两台机器人共用 Subsystem、原子 Command 和算法，设备差异由各模块的 CombatA / CombatB IO 与配置承载。`RobotContainer` 按顺序装配模块，原生 OpMode 组织驾驶、自动策略和工具流程。

@@ -295,14 +295,7 @@ public final class RobotContainer implements AutoCloseable {
 
   private record Route(String name) {}
 
-  private static final List<Route> ROUTES =
-      List.of(
-          new Route("straight"),
-          new Route("arc"),
-          new Route("figure8"),
-          new Route("rotateTranslate"),
-          new Route("return"),
-          new Route("continuous"));
+  private static final List<Route> ROUTES = List.of(new Route("straight"), new Route("arc"));
 
   @Override
   public void close() {

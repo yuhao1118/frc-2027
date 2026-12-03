@@ -144,7 +144,7 @@
 
 | 子步 | 代码 | 规则 | 例子 T=0.10 |
 | --- | --- | --- | --- |
-| 4a 时间对齐 | `observationRejection` | 逐相机时间单调（`OutOfOrder`）、不能早于最近 reset（`BeforeReset`） | 首帧，通过 |
+| 4a 时间对齐 | `observationRejection` | 不能早于最近 reset（`BeforeReset`）；逐相机去重和乱序已由 Vision 处理 | 首帧，通过 |
 | 4b 历史范围 | `samplePose(time)` | 取曝光时刻的历史估计；超界返回 `NoOdometryHistory` | history 有 [0.01,0.10]，0.10 在界内 → 返回 (0,0,0°) |
 | 4c 播种判定 | `canInitialize` | `!seeded && disabled && suitableForInitialization` | 未播种 + disabled + 多标签 → **true** |
 | 4d 执行 | `reset(pose)` 或 `fuseObservation` | 播种就 reset 到视觉位姿；否则按标准差融合 | 走 4d-播种（见第 5 步） |

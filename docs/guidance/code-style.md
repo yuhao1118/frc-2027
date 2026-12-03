@@ -6,10 +6,10 @@
 
 ```sh
 ./gradlew spotlessApply
-./gradlew spotlessCheck checkstyleMain checkstyleTest
+./gradlew spotlessCheck
 ```
 
-Java 使用两空格缩进，统一 LF；IDE 使用 `config/format/java-google-style.xml` 中的 GoogleStyle。Checkstyle 检查明确花括号、一行一语句、独立变量声明、空 catch，以及生产方法长度。Python 工具按 `pyproject.toml` 使用 Ruff。
+Java 使用两空格缩进，统一 LF；IDE 使用 `config/format/java-google-style.xml` 中的 GoogleStyle。职责、命名、分块和注释由编写与评审落实，不追加自建扫描器。Python CLI 包装按 `pyproject.toml` 使用 Ruff。
 
 ## 人可读的结构
 
@@ -25,5 +25,4 @@ Java 使用两空格缩进，统一 LF；IDE 使用 `config/format/java-google-s
 
 官方依据：[WPILib Java 格式化指南](https://docs.wpilib.org/en/stable/docs/software/advanced-gradlerio/code-formatting.html)、
 [WPILib Java Style Guide](https://github.com/wpilibsuite/styleguide/blob/main/javaguide.html)。
-方法长度、中文注释和三目使用约束是本项目的追加规则。
-`build` 还执行 `verifyJavaStyle`，检查包括生成源在内的文件说明和正文包全名。
+中文注释、方法职责和三目使用约束是本项目的编写规则；标准 `build` 执行 Spotless 与普通功能测试。

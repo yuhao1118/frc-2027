@@ -6,14 +6,12 @@ import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.Utils;
-import com.ctre.phoenix6.configs.*;
 import com.ctre.phoenix6.swerve.*;
 import com.ctre.phoenix6.swerve.SwerveDrivetrain.SwerveDriveState;
 import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
-import com.ctre.phoenix6.swerve.SwerveModuleConstants.*;
 import com.ctre.phoenix6.swerve.SwerveRequest;
-import frc.robot.generated.TunerConstants;
+import frc.robot.generated.TunerConstants6766;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +33,7 @@ public class DriveIOPhoenix implements DriveIO {
       boolean valid,
       boolean rawValid) {}
 
-  private final TunerConstants.TunerSwerveDrivetrain drivetrain;
+  private final TunerConstants6766.TunerSwerveDrivetrain drivetrain;
   private final DriveConfig config;
   private final double clockOffset;
   private final ArrayDeque<Sample> samples = new ArrayDeque<>();
@@ -47,102 +45,21 @@ public class DriveIOPhoenix implements DriveIO {
   private int dropped;
   private double lastSlowRead = Double.NEGATIVE_INFINITY;
 
-  public DriveIOPhoenix(DriveConfig config) {
+  protected DriveIOPhoenix(
+      DriveConfig config,
+      SwerveDrivetrainConstants constants,
+      SwerveModuleConstants<?, ?, ?>... modules) {
     this.config = config;
-    canBus = new CANBus(config.drive().canBus());
+    canBus = constants.Network;
     // 估算 Phoenix 时钟到 WPILib 时钟的偏移，把原生时间戳换算成控制时钟。
     double before = Timer.getTimestamp();
     double phoenixNow = Utils.getCurrentTimeSeconds();
     clockOffset = (before + Timer.getTimestamp()) / 2 - phoenixNow;
-    drivetrain = createDrivetrain(config);
+    drivetrain =
+        new TunerConstants6766.TunerSwerveDrivetrain(
+            constants, config.drive().odometryHz(), modules);
     configureSignals();
     drivetrain.registerTelemetry(this::captureSample);
-  }
-
-  /** 用选中 profile 构造独立的原生底盘；不修改共享生成常量。 */
-  static TunerConstants.TunerSwerveDrivetrain createDrivetrain(DriveConfig p) {
-    var d = p.drive();
-    var pigeon = new Pigeon2Configuration();
-    pigeon.MountPose.MountPoseYaw = d.pigeonYawDegrees();
-    pigeon.MountPose.MountPosePitch = d.pigeonPitchDegrees();
-    pigeon.MountPose.MountPoseRoll = d.pigeonRollDegrees();
-
-    var factory = moduleFactory(d);
-    var modules = new SwerveModuleConstants<?, ?, ?>[4];
-    var locations = d.moduleTranslations();
-    for (int i = 0; i < 4; i++) {
-      var m = p.modules().get(i);
-      modules[i] =
-          factory.createModuleConstants(
-              m.steerId(),
-              m.driveId(),
-              m.encoderId(),
-              m.offsetRotations(),
-              locations[i].getX(),
-              locations[i].getY(),
-              m.driveInverted(),
-              m.steerInverted(),
-              m.encoderInverted());
-    }
-    return new TunerConstants.TunerSwerveDrivetrain(
-        new SwerveDrivetrainConstants()
-            .withNetwork(new CANBus(d.canBus()))
-            .withPigeon2Id(d.pigeonId())
-            .withPigeon2Configs(pigeon),
-        d.odometryHz(),
-        modules);
-  }
-
-  private static SwerveModuleConstantsFactory<
-          TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
-      moduleFactory(DriveConfig.DriveModel model) {
-    // 电流保护与反馈类型在配置时一次确定，不改动共享生成配置。
-    var drive = new TalonFXConfiguration();
-    drive.CurrentLimits.SupplyCurrentLimit = 40;
-    drive.CurrentLimits.SupplyCurrentLimitEnable = true;
-    var steer = new TalonFXConfiguration();
-    steer.CurrentLimits.StatorCurrentLimit = 40;
-    steer.CurrentLimits.StatorCurrentLimitEnable = true;
-    steer.CurrentLimits.SupplyCurrentLimit = 20;
-    steer.CurrentLimits.SupplyCurrentLimitEnable = true;
-
-    SteerFeedbackType feedback = SteerFeedbackType.RemoteCANcoder;
-    if (model.proLicensed()) {
-      feedback = SteerFeedbackType.FusedCANcoder;
-    }
-
-    return new SwerveModuleConstantsFactory<
-            TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>()
-        .withDriveMotorGearRatio(model.driveRatio())
-        .withSteerMotorGearRatio(model.steerRatio())
-        .withCouplingGearRatio(model.couplingRatio())
-        .withWheelRadius(model.wheelRadiusMeters())
-        .withDriveMotorGains(
-            new Slot0Configs()
-                .withKP(model.driveKP())
-                .withKS(model.driveKS())
-                .withKV(model.driveKV())
-                .withKA(0))
-        .withSteerMotorGains(
-            new Slot0Configs()
-                .withKP(model.steerKP())
-                .withKD(model.steerKD())
-                .withKS(.1)
-                .withKV(1.59))
-        .withDriveMotorClosedLoopOutput(ClosedLoopOutputType.Voltage)
-        .withSteerMotorClosedLoopOutput(ClosedLoopOutputType.Voltage)
-        .withDriveMotorType(DriveMotorArrangement.TalonFX_Integrated)
-        .withSteerMotorType(SteerMotorArrangement.TalonFX_Integrated)
-        .withFeedbackSource(feedback)
-        .withSlipCurrent(model.slipCurrentAmps())
-        .withSpeedAt12Volts(model.maxModuleVelocity())
-        .withDriveMotorInitialConfigs(drive)
-        .withSteerMotorInitialConfigs(steer)
-        .withEncoderInitialConfigs(new CANcoderConfiguration())
-        .withSteerInertia(.01)
-        .withDriveInertia(.035)
-        .withSteerFrictionVoltage(.2)
-        .withDriveFrictionVoltage(.2);
   }
 
   private void configureSignals() {

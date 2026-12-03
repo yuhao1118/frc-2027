@@ -1,5 +1,7 @@
 # 场地装配验收
 
+> 历史验收。这里的成绩对应当时代码，旧工具结果不作为本次清理成绩；现行入口见 [标准工具链 spec](../20261203-standard-toolchain-cleanup/spec.md)。
+
 用户要求的统一场地装配已完成。RobotContainer 持有必需的原生 Field，视觉装配、读取、求解、筛选与仿真均直接使用该对象；VisionField 和 Optional 场地分支已删除。
 
 布局选择、练习点、标签集合、边界查询与联盟变换集中在 field/。生产 Java 扫描仅在 FieldConstants 发现具体场地枚举，仅在 FieldTransforms 发现 mirrorY；没有重复场地尺寸或场地加载入口。

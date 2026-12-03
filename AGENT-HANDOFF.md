@@ -170,6 +170,9 @@
 - **工程入口**：[README](README.md)、[根规则](AGENTS.md)、[架构](ARCHITECTURE.md)。
 - **前期讨论**：[已 review 方案](specs/20261130-season-starter/plan.md)、[调研记录](specs/20261130-season-starter/research.md)。
 - **开发约定**：[代码风格](docs/guidance/code-style.md)、[Git 规范](docs/guidance/git-workflow.md)、[模块模板](docs/reference/module-template.md)。
-- **历史验收**：[可读性报告](specs/20261130-readability-refactor/report.md)、[独立审查](specs/20261130-readability-refactor/audit-after.md)。
+- **历史验收**：[可读性报告](.trae/archive/specs/20261130-readability-refactor/report.md)、[独立审查](.trae/archive/specs/20261130-readability-refactor/audit-after.md)保存在本机被忽略的归档中。
 
 当前已有未提交实现；接手时重新核对工作区和运行证据。方案/评审类交付使用本地 Markdown，无需飞书。提交、推送、部署、刷固件或真实电压操作仍需用户明确授权。
+
+后续用户要求采用标准工具链：删除项目自建 verify、哈希、自定义模型配置及替代官方求解器的脚本，允许包装官方 API/CLI。
+起始工程只保留一至两条简单测试路径，赛季路线由用户在 2027 开题后设计；本轮范围与验收见 [清理 spec](specs/20261203-standard-toolchain-cleanup/spec.md)。
