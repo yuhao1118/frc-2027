@@ -27,7 +27,8 @@ class PhotonPhysicsSimTest {
       throws Exception {
     // 模拟相机只投影独立真值，首次曝光需要经过延迟才能交付。
     var drive = DriveConfig.combatA();
-    var vision = VisionConfig.combatA();
+    // 唯一 id 隔离 NT 相机名称，避免与其他仿真用例的保留值碰撞。
+    var vision = new VisionConfig("iso5", VisionConfig.combatA().cameras());
     var world = new PhysicsWorld(drive, 5);
     world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
     var field = Field.loadFromFile(Path.of("src/main/deploy/fields/practice.json"));

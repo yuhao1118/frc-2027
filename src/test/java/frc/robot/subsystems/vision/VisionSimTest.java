@@ -18,6 +18,7 @@ import org.wpilib.fields.Field;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.networktables.NetworkTableInstance;
 
 class VisionSimTest {
   @BeforeAll
@@ -29,11 +30,16 @@ class VisionSimTest {
     return Field.loadFromFile(Path.of("src/main/deploy/fields/practice.json"));
   }
 
+  // 唯一 id 使 NT 相机名称不跨用例碰撞，避免保留值/订阅生命周期干扰。
+  private static VisionConfig isolatedConfig(long seed) {
+    return new VisionConfig("iso" + seed, VisionConfig.combatA().cameras());
+  }
+
   @Test
   void ntRoundTripDeliversEachFrameOnce() throws Exception {
     // 同一帧经模拟发布后由 VisionIOPhotonVision 读取一次；再次读取（无新交付）不重复。
     var drive = DriveConfig.combatA();
-    var vision = VisionConfig.combatA();
+    var vision = isolatedConfig(7);
     var world = new PhysicsWorld(drive, 7);
     world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
     var field = loadField();
@@ -42,14 +48,15 @@ class VisionSimTest {
         new VisionIOPhotonVisionSim(
             vision, field, world, time::get, t -> Optional.empty(), world::pose, 7)) {
       var in = new VisionIO.VisionIOInputs();
-      // 推进到延迟之后，让首批曝光到期发布并被读取。
-      for (int i = 1; i <= 40; i++) {
+      // 每周期推进物理并驱动生产/读取，让曝光到期后经 NT 交付。
+      int delivered = 0;
+      for (int i = 1; i <= 80; i++) {
         world.step(.004);
         time.set(world.time());
+        sim.updateInputs(in);
+        delivered += in.frames.length;
       }
-      sim.updateInputs(in);
-      int first = in.frames.length;
-      assertTrue(first > 0, "Frames should arrive through NT after latency");
+      assertTrue(delivered > 0, "Frames should arrive through NT after latency");
 
       // 不推进时间、无新到期帧：NT 订阅队列已被排空，再次读取不得重复。
       sim.updateInputs(in);
@@ -61,7 +68,7 @@ class VisionSimTest {
   void fieldMapSeparatesTruthFromEstimate() throws Exception {
     // 物理位置与相机安装位置随真值连续；只有 estimatedRobot 跟随估计改变。
     var drive = DriveConfig.combatA();
-    var vision = VisionConfig.combatA();
+    var vision = isolatedConfig(8);
     var world = new PhysicsWorld(drive, 8);
     world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
     var field = loadField();
@@ -97,7 +104,7 @@ class VisionSimTest {
   void outlierFaultOffsetsSensorPositionNotPhysicalTruth() throws Exception {
     // 离群故障施加在传感器生成位置：观测位姿偏离真值，PhysicsWorld 真值不变。
     var drive = DriveConfig.combatA();
-    var vision = VisionConfig.combatA();
+    var vision = isolatedConfig(9);
     var world = new PhysicsWorld(drive, 9);
     world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
     var nominal = SensorFaults.nominal();
@@ -133,6 +140,35 @@ class VisionSimTest {
       // 故障偏移加在场地位姿 X 上，解算位姿明显偏离真值；真值始终为 (2.5, 3.5)。
       assertTrue(solved.stream().anyMatch(f -> f.x() > 2.5 + 1.0));
       assertEquals(2.5, world.pose().getX(), 1e-9);
+    }
+  }
+
+  @Test
+  void standardSimFieldPublishedToNetworkTables() throws Exception {
+    // 标准 Field2d 经 Telemetry.log 发布到 NT，供兼容 Field2d 的仪表盘（如 AdvantageScope）查看。
+    var drive = DriveConfig.combatA();
+    var vision = isolatedConfig(10);
+    var world = new PhysicsWorld(drive, 10);
+    world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
+    var field = loadField();
+    var time = new AtomicReference<>(0.0);
+    try (var sim =
+        new VisionIOPhotonVisionSim(
+            vision, field, world, time::get, t -> Optional.empty(), world::pose, 10)) {
+      var in = new VisionIO.VisionIOInputs();
+      for (int i = 1; i <= 30; i++) {
+        world.step(.004);
+        time.set(world.time());
+        sim.updateInputs(in);
+      }
+      boolean found = false;
+      for (var t : NetworkTableInstance.getDefault().getTopics("")) {
+        if (t.getName().startsWith("/VisionSystemSim-main/Sim Field/")) {
+          found = true;
+          break;
+        }
+      }
+      assertTrue(found, "Sim Field objects should be published to NT");
     }
   }
 }
