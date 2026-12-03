@@ -5,7 +5,6 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.subsystems.vision.VisionConfig.Camera;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -16,7 +15,9 @@ import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.targeting.PhotonTrackedTarget;
 import org.photonvision.targeting.TargetCorner;
 import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
@@ -35,8 +36,8 @@ class FrameObservationSolverTest {
           new TargetCorner(1, 1),
           new TargetCorner(0, 1));
 
-  private static Field loadField() throws Exception {
-    return Field.loadFromFile(Path.of("src/main/deploy/fields/practice.json"));
+  private static Field loadField() {
+    return Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
   }
 
   // 构造单标签：给定 ID、歧义与相机到标签的变换；yaw/pitch 为 0，距离取变换平移长度。
@@ -125,18 +126,31 @@ class FrameObservationSolverTest {
     // 记录的歧义对应被选中的标签 2（0.05），不是列表首项标签 1。
     assertEquals(.05, lower.ambiguity(), 1e-9);
 
-    // 并列歧义按标签 ID 升序：标签 1 与 2 同为 0.05，选标签 1。两标签场地位姿 Y 不同（1.5 vs 3.0），
-    // 解算位姿的 Y 区分被选标签。
-    var tied =
-        solver.solve(
-            result(
-                1.0,
-                target(2, .05, new Transform3d(new Translation3d(2, 0, 0), new Rotation3d())),
-                target(1, .05, new Transform3d(new Translation3d(2, 0, 0), new Rotation3d()))));
+    // 并列歧义按标签 ID 升序：标签 1 与 2 同为 0.05，选标签 1。两标签场地位姿不同，
+    // 解算位姿更接近标签 1 的期望解（用与 Solver 相同的变换公式计算期望位姿）。
+    var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
+    var tied = solver.solve(result(1.0, target(2, .05, trf), target(1, .05, trf)));
     assertEquals(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, tied.solve());
     assertEquals(.05, tied.ambiguity(), 1e-9);
-    // 标签 1 在 Y=1.5，标签 2 在 Y=3.0；相机到标签变换相同，解算 Y 接近标签 1 的 1.5。
-    assertTrue(Math.abs(tied.y() - 1.5) < Math.abs(tied.y() - 3.0));
+    var expectedFor1 = expectedSingleTagPose(field, camera, 1, trf);
+    var expectedFor2 = expectedSingleTagPose(field, camera, 2, trf);
+    assertTrue(
+        poseDistance(tied, expectedFor1) < poseDistance(tied, expectedFor2),
+        "Tie should pick lower tag ID (1), matching tag 1's expected pose");
+  }
+
+  // 用与 Solver 相同的公式计算某标签的完整单标签解算位姿，供选标签验证。
+  private static Pose3d expectedSingleTagPose(
+      Field field, Camera camera, int id, Transform3d cameraToTarget) {
+    return field
+        .getTagPose(id)
+        .orElseThrow()
+        .transformBy(cameraToTarget.inverse())
+        .transformBy(FrameObservation.cameraTransform(camera).inverse());
+  }
+
+  private static double poseDistance(FrameObservation f, Pose3d p) {
+    return Math.hypot(f.x() - p.getX(), f.y() - p.getY());
   }
 
   @Test

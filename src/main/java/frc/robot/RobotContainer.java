@@ -28,7 +28,6 @@ import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionField;
 import frc.robot.subsystems.vision.VisionIO;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -43,7 +42,7 @@ import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.event.EventLoop;
 import org.wpilib.fields.Field;
-import org.wpilib.system.Filesystem;
+import org.wpilib.fields.Fields;
 import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
@@ -92,15 +91,11 @@ public final class RobotContainer implements AutoCloseable {
     configureBindings(controls);
   }
 
-  // 场地布局缺失只影响视觉，不阻止底盘运行；回放同样读场地文件以筛选视觉帧。
+  // 场地布局缺失只影响视觉，不阻止底盘运行；用 WPILib 内置 2026 Rebuilt 布局，2027 官方发布后替换。
   private static Optional<Field> loadField() {
     try {
-      return Optional.of(
-          Field.loadFromFile(
-              Filesystem.getDeployDirectory()
-                  .toPath()
-                  .resolve(FieldConstants.PRACTICE_FIELD_LAYOUT)));
-    } catch (IOException e) {
+      return Optional.of(Field.loadField(Fields.FRC_2026_REBUILT_WELDED));
+    } catch (RuntimeException e) {
       Logger.recordOutput("Vision/ConfigurationError", e.toString());
       return Optional.empty();
     }

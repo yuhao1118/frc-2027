@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.simulation.PhysicsWorld;
 import frc.robot.simulation.SensorFaults;
 import frc.robot.subsystems.drive.DriveConfig;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +14,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -26,8 +26,8 @@ class VisionSimTest {
     assertTrue(HAL.initialize());
   }
 
-  private static Field loadField() throws Exception {
-    return Field.loadFromFile(Path.of("src/main/deploy/fields/practice.json"));
+  private static Field loadField() {
+    return Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
   }
 
   // 唯一 id 使 NT 相机名称不跨用例碰撞，避免保留值/订阅生命周期干扰。

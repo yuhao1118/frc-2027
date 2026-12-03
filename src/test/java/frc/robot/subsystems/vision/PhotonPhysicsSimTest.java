@@ -6,12 +6,12 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.simulation.PhysicsWorld;
 import frc.robot.subsystems.drive.DriveConfig;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.*;
@@ -31,7 +31,7 @@ class PhotonPhysicsSimTest {
     var vision = new VisionConfig("iso5", VisionConfig.combatA().cameras());
     var world = new PhysicsWorld(drive, 5);
     world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
-    var field = Field.loadFromFile(Path.of("src/main/deploy/fields/practice.json"));
+    var field = Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
     var time = new AtomicReference<>(0.0);
     try (var sim =
         new VisionIOPhotonVisionSim(
