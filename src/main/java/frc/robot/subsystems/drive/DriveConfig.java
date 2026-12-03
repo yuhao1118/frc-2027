@@ -4,7 +4,6 @@ package frc.robot.subsystems.drive;
 
 import com.google.gson.Gson;
 import frc.robot.generated.SwerveSimulationConstants;
-import frc.robot.util.Checksums;
 import java.util.HashSet;
 import java.util.List;
 import org.wpilib.math.geometry.Translation2d;
@@ -160,14 +159,6 @@ public record DriveConfig(
 
   public String json() {
     return new Gson().toJson(this);
-  }
-
-  public String checksum() {
-    return Checksums.sha256(json());
-  }
-
-  public String modelChecksum() {
-    return Checksums.sha256(new Gson().toJson(drive));
   }
 
   public static DriveConfig fromJson(String json) {

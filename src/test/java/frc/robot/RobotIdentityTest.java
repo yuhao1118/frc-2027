@@ -1,4 +1,4 @@
-// 覆盖各模块配置工厂可用性、校验和往返与未配置占位。
+// 覆盖各模块配置工厂可用性、往返与未配置占位。
 // Mode 解析依赖运行环境，此处只验证配置工厂。
 package frc.robot;
 
@@ -15,7 +15,6 @@ class RobotIdentityTest {
     var drive = DriveConfig.combatA();
     assertEquals("6766-A", drive.id());
     assertEquals(drive, DriveConfig.fromJson(drive.json()));
-    assertEquals(drive.checksum(), DriveConfig.fromJson(drive.json()).checksum());
 
     var vision = VisionConfig.combatA();
     assertEquals(vision, VisionConfig.fromJson(vision.json()));

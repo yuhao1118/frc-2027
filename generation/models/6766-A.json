@@ -69,75 +69,8 @@
         "steerInverted": false,
         "encoderInverted": false
       }
-    ],
-    "cameras": [
-      {
-        "name": "front-left",
-        "backend": "PhotonVision",
-        "commissioned": false,
-        "x": 0.25,
-        "y": 0.2,
-        "z": 0.5,
-        "roll": 0.0,
-        "pitch": 0.0,
-        "yaw": 0.35
-      },
-      {
-        "name": "front-right",
-        "backend": "PhotonVision",
-        "commissioned": false,
-        "x": 0.25,
-        "y": -0.2,
-        "z": 0.5,
-        "roll": 0.0,
-        "pitch": 0.0,
-        "yaw": -0.35
-      },
-      {
-        "name": "rear",
-        "backend": "PhotonVision",
-        "commissioned": false,
-        "x": -0.25,
-        "y": 0.0,
-        "z": 0.5,
-        "roll": 0.0,
-        "pitch": 0.0,
-        "yaw": 3.141592653589793
-      }
-    ],
-    "lights": {
-      "canId": 20,
-      "canBus": "can_s1",
-      "commissioned": false,
-      "brightness": 0.5,
-      "channelOrder": "GRB",
-      "regions": [
-        {
-          "name": "onboard",
-          "start": 0,
-          "count": 8,
-          "reversed": false,
-          "animationSlot": 0
-        },
-        {
-          "name": "left",
-          "start": 8,
-          "count": 24,
-          "reversed": false,
-          "animationSlot": 1
-        },
-        {
-          "name": "right",
-          "start": 32,
-          "count": 24,
-          "reversed": true,
-          "animationSlot": 2
-        }
-      ]
-    },
-    "fieldLayout": "fields/practice.json"
+    ]
   },
-  "modelSHA256": "5e44a93fcef921f27d519a41780f0aed1ca39b146272d7f9c311d84eff3529af",
   "motorTorqueAtSlipCurrent": 1.459922178988327,
   "motorFreeSpeed": 668.1120376634294
 }

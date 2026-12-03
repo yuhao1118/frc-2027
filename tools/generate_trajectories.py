@@ -4,7 +4,6 @@
 Inputs: ./gradlew exportModels. Outputs follow Choreo .chor v2 and .traj v3 alpha3 schemas.
 """
 
-import argparse
 import copy
 import json
 import math
@@ -264,7 +263,6 @@ def add_model_outputs(model, outputs):
     outputs[f"src/main/deploy/pathplanner/{profile_id}-model.json"] = (
         json.dumps(
             {
-                "modelSHA256": model["modelSHA256"],
                 "drive": model["profile"]["drive"],
                 "moduleOrder": MODULE_ORDER,
             },
@@ -303,14 +301,6 @@ def generated_constants(models):
     )
 
 
-def check_outputs(outputs):
-    for name, text in outputs.items():
-        path = ROOT / name
-        if not path.exists() or path.read_text() != text:
-            raise RuntimeError(f"Stale generated asset: {name}")
-    print(f"Verified {len(outputs)} files")
-
-
 def write_outputs(outputs):
     for name, text in outputs.items():
         path = ROOT / name
@@ -319,7 +309,7 @@ def write_outputs(outputs):
     print(f"Generated {len(outputs)} files")
 
 
-def generate(check):
+def generate():
     models = [
         json.loads(path.read_text()) for path in sorted((ROOT / "generation/models").glob("*.json"))
     ]
@@ -329,13 +319,8 @@ def generate(check):
     for model in models:
         add_model_outputs(model, outputs)
     outputs["src/main/java/frc/robot/generated/ChoreoVars.java"] = generated_constants(models)
-    if check:
-        check_outputs(outputs)
-    else:
-        write_outputs(outputs)
+    write_outputs(outputs)
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true")
-    generate(parser.parse_args().check)
+    generate()

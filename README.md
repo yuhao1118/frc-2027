@@ -62,11 +62,10 @@ SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端
 python3 scripts/generate_swerve.py
 ./gradlew exportModels
 python3 tools/generate_trajectories.py
-python3 tools/verify_assets.py
 ./gradlew packageSystemCore
 ```
 
-生成输入、corvus 原始输出、版本与校验和保存在 `generation/`。轨迹是本工程脚本按 Choreo alpha3 格式生成的保守标定路线，未经过 Choreo 求解器优化；Java `ChoreoVars` 也由该脚本导出。正式赛季路线在 Choreo GUI 生成后需更新资产清单并重新验证模型。
+生成输入与 corvus 原始输出保存在 `generation/`。轨迹是本工程脚本按 Choreo alpha3 格式生成的保守标定路线，未经过 Choreo 求解器优化；Java `ChoreoVars` 也由该脚本导出。正式赛季路线在 Choreo GUI 生成后需更新资产清单并重新验证模型。
 
 `packageSystemCore` 生成离线归档 `build/distributions/frc-2027-systemcore.zip`，包含程序 JAR、Java 依赖、SystemCore 原生 ZIP、deploy 资源和生成来源。此任务不连接机器人。实际部署使用 `./gradlew deploy -PteamNumber=<实际队号>`，需完成 [实车标定](docs/guidance/calibration.md)；本次未执行部署。
 

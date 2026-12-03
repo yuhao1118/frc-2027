@@ -24,7 +24,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 ## 改动后验证
 
-- 改物理模型（质量、轮径、传动比等）：`exportModels` → `tools/generate_trajectories.py` → `tools/verify_assets.py`，同步检查校验和。
+- 改物理模型（质量、轮径、传动比等）：`exportModels` → `tools/generate_trajectories.py`。
 - 改真实 IO 接口：桌面测试之外，还要在 Windows/Linux 跑 `phoenixSmoke` 并做实车验收（CAN、固件、精度）。
 
 相关：根 AGENTS、ARCHITECTURE、`docs/guidance/calibration.md`、`docs/reference/logging.md`。

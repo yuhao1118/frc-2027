@@ -1,5 +1,4 @@
 {
-  "modelSHA256": "5e44a93fcef921f27d519a41780f0aed1ca39b146272d7f9c311d84eff3529af",
   "drive": {
     "motor": "Falcon500",
     "massKg": 54.0,

@@ -1,4 +1,4 @@
-// 从生产 profile 导出机器人和电机模型及其校验和。
+// 从生产 profile 导出机器人和电机模型。
 // 轨迹生成复用此输出，避免在脚本中复制硬件参数。
 package frc.robot.telemetry;
 
@@ -13,10 +13,7 @@ public final class ModelExport {
   private ModelExport() {}
 
   private record ExportedModel(
-      DriveConfig profile,
-      String modelSHA256,
-      double motorTorqueAtSlipCurrent,
-      double motorFreeSpeed) {}
+      DriveConfig profile, double motorTorqueAtSlipCurrent, double motorFreeSpeed) {}
 
   public static void main(String[] args) throws Exception {
     Path root = Path.of("generation/models");
@@ -28,9 +25,6 @@ public final class ModelExport {
         root.resolve(profile.id() + ".json"),
         gson.toJson(
             new ExportedModel(
-                profile,
-                profile.modelChecksum(),
-                motor.Kt * profile.drive().slipCurrentAmps(),
-                motor.freeSpeed)));
+                profile, motor.Kt * profile.drive().slipCurrentAmps(), motor.freeSpeed)));
   }
 }

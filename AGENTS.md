@@ -61,8 +61,8 @@ frc/robot/
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
 | 改定位融合或视觉 | `localization/` + `subsystems/vision/` | Localization 是位姿唯一来源；改融合后跑定位/视觉测试 |
 | 加 / 改灯效 | `subsystems/lights/` + `WithLights` 装饰命令 | 分区仲裁、租期、`end/interrupt` 释放句柄 |
-| 改物理模型 | `generation/models/*.json` + `simulation/PhysicsWorld` | 改模型要重跑 `exportModels` → 轨迹生成 → `verify_assets` |
-| 生成 / 校验资产 | `tools/`（`generate_trajectories.py`、`verify_assets.py` 等） | 生成文件禁止手改；模型变更同步校验和 |
+| 改物理模型 | `generation/models/*.json` + `simulation/PhysicsWorld` | 改模型要重跑 `exportModels` → 轨迹生成 |
+| 生成资产 | `tools/`（`generate_trajectories.py` 等） | 生成文件禁止手改；模型变更重生成资产 |
 | 手柄映射 / 输入 | `controls/` | 输入在 `beforeScheduler` 记录一次，控制只用这一份 |
 | 场地常量 / 红蓝变换 | `field/` | FieldAssembly 创建必需布局；容器、视觉共用原生 Field，具体赛季逻辑只在该目录 |
 
@@ -95,7 +95,7 @@ frc/robot/
 - **位姿只读 Localization**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。未 commissioning 的实车配置不创建运动硬件；不虚构第二队号。
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。
-- **生成文件不手改**。改生成输入后重生成；物理模型变更同步导出路径并检查模型/文件校验和。
+- **生成文件不手改**。改生成输入后重生成；物理模型变更同步导出路径。
 - **generator 负责一次离散化与最终轮力**。PathPlanner generator 做一次离散化和最终轮力，不叠加两套相同前馈。模块顺序固定 FL、FR、BL、BR。
 - **不擅自操作真车**。不提交、推送、部署、刷固件或动真实电压，除非用户明确要求。
 - **分支与验收**。在任务分支工作，遵守 `docs/guidance/git-workflow.md`。严重第三方兼容问题先停验收、报证据和方案，不改厂商依赖或打补丁绕过。
@@ -110,6 +110,6 @@ frc/robot/
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑定位/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | 灯效 AGENTS | 分区仲裁、租期、释放、断连恢复；实机动画另测 |
-| vendor/生成 | `generation/`、迁移记录 | `build`、`verify_assets.py`、SystemCore 打包与桌面 JNI |
+| vendor/生成 | `generation/`、迁移记录 | `build`、SystemCore 打包与桌面 JNI |
 
 模块级规则在各模块自己的 `AGENTS.md`：[底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)。

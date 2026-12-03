@@ -3,7 +3,6 @@
 package frc.robot.subsystems.lights;
 
 import com.google.gson.Gson;
-import frc.robot.util.Checksums;
 import java.util.HashSet;
 import java.util.List;
 
@@ -59,10 +58,6 @@ public record LightsConfig(
 
   public String json() {
     return new Gson().toJson(this);
-  }
-
-  public String checksum() {
-    return Checksums.sha256(json());
   }
 
   public static LightsConfig fromJson(String json) {

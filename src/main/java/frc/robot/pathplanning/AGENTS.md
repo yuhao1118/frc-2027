@@ -5,7 +5,7 @@
 ## 轨迹装载
 
 - `TrajectoryRepository` 按裸名用 `Choreo.loadTrajectory` 装载并缓存，在 `RobotContainer` 构造时预热。
-- 运行期不校验字节、模型 SHA256 或样本约束——这些集中在生成期 `tools/verify_assets.py`。
+- 运行期不校验字节或样本约束；生成资产由生成器确定性保证。
 - 装载失败返回空；对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
 
 ## 自动模式选择

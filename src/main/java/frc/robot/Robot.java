@@ -4,7 +4,6 @@ package frc.robot;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
-import frc.robot.generated.SwerveSimulationConstants;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.vision.VisionConfig;
@@ -59,7 +58,6 @@ public class Robot extends LoggedOpModeRobot {
         "HardwareConfigured",
         Boolean.toString(Constants.isRealCombat(Constants.MODE) && configs.drive.commissioned()));
     Logger.recordMetadata("Drivetrain", "CTRE corvus 26.70.0 / Phoenix Swerve");
-    Logger.recordMetadata("SwerveInputSHA256", SwerveSimulationConstants.INPUT_SHA256);
     Logger.recordMetadata(
         "ReplayBoundary", "Raw odometry batches and vision frames; localization recomputed");
   }
