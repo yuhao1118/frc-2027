@@ -7,8 +7,9 @@
 | 1 | 按环境指南安装 Git、JDK 25 与匹配的 WPILib | Java / javac 版本正确，本地 Maven 依赖可用 |
 | 2 | 克隆本项目，或进入已有克隆 / worktree | 当前目录是要构建和开发的项目根 |
 | 3 | 定位主克隆，初始化 `research/repos/` 中的五份源码 | 每个仓库来源正确，能读出 commit；已有目录得到复用 |
-| 4 | 从项目根运行标准构建和交互仿真 | 分别记录构建、测试及实际仿真结果 |
-| 5 | 需要生成资产时安装生成工具 | 按批准的开发任务调用官方 corvus / Choreo |
+| 4 | 构建并通过官方 DS 仿真入口运行交互仿真 | 分别记录构建、测试及实际仿真结果；JNI DS 扩展加载成功 |
+| 5 | 创建项目外 CPython 3.12 venv 装数据读取 SDK，读 NT 与 `.wpilog`；核实标准 SSH/SFTP 与实车日志连接 | `from wpilog import DataLogReader` 可导入；能订阅 NT、读日志时段；客户端可用、连接条件记录 |
+| 6 | 需要生成资产时安装生成工具 | 按批准的开发任务调用官方 corvus / Choreo |
 
 ## 1. 安装环境
 
@@ -167,7 +168,7 @@ foreach ($repository in $repositories) {
 
 确认输出包含五个仓库及各自的 commit。已有仓库保留自己的版本与修改；需要更新时另行明确，不把初始化当作同步最新版本。若 origin 是等价的 SSH 地址或不带 `.git` 的地址，先人工核对同一官方仓库，再执行缺失条目的 clone，不能直接删除已有目录。
 
-## 4. 构建与运行
+## 4. 构建与仿真
 
 从原先的项目根执行，保持当前任务 worktree 的源码与产物对应。第 3 节保存的 `PROJECT_ROOT` / `$projectRoot` 是当前工作区，不是主克隆：
 
@@ -187,23 +188,193 @@ Set-Location $projectRoot
 .\gradlew.bat build
 ```
 
-确认 Wrapper 的 JVM 是 25，构建成功并查看测试结果。首次下载依赖较慢；失败时保留第一条错误，按环境指南处理，不能把下载或 JNI 错误当作代码已通过。
+确认 Wrapper 的 JVM 是 25，构建成功并查看测试结果。首次下载依赖较慢；失败时保留第一条错误，按环境指南处理，不能把下载或 JNI 错误当作代码已通过。`./gradlew build` 会把 DS 仿真扩展 JNI 提取到 `build/jni/release/`（macOS/Linux）或 `build\jni\release\`（Windows）。
 
-安装对应系统的 FIRST DS 后启动交互仿真：
+### 4.1 启动交互仿真（HALSIM DS 扩展）
+
+交互仿真要经官方 DS 仿真入口选自动选项、选联盟、使能/禁用，由 HALSIM `ds_socket` 扩展把 DS 输入送进仿真。构建成功后该扩展位于 `build/jni/release/`，启动前用 `HALSIM_EXTENSIONS` 指向它的绝对路径；扩展文件名按平台不同：
 
 ```sh
-./gradlew run -Dfrc.sim.pose=0,0,0
+# macOS
+HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.dylib" ./gradlew run -Dfrc.sim.pose=0,0,0
+
+# Linux
+HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.so" ./gradlew run -Dfrc.sim.pose=0,0,0
 ```
 
-Windows PowerShell 用：
+Windows PowerShell（先单独构建确保 JNI 已提取，再设环境变量）：
 
 ```powershell
+.\gradlew.bat build
+$env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 .\gradlew.bat run "-Dfrc.sim.pose=0,0,0"
 ```
 
-`run` 会持续运行；验收后 Ctrl+C 停止。DS 连接、自动选项、手柄和 AdvantageScope 操作见 [README](../../README.md)。没有手柄时记录遥控未验证，不影响普通构建测试。首次克隆完成不等于各平台或真实设备均已验收。
+`run` 会持续运行；验收后 Ctrl+C 停止。先安装对应系统的 FIRST DS。DS 连接、自动选项、手柄和 AdvantageScope 操作见 [README](../../README.md)；标准验证场景（起点、输入、观测字段、结束判据）见 [仿真验证场景](../reference/verification-scenarios.md)。没有手柄时记录遥控未验证，不影响普通构建测试。代码变化后先停旧进程再重启，不能继续用旧进程验收。首次克隆完成不等于各平台或真实设备均已验收。
 
-## 5. 生成与开发
+## 5. 读数据：NT、WPILOG 与实车日志
+
+新电脑搭建确认能仿真并读数据。读数据用项目外 CPython 3.12 venv（系统 Python 3.9 不满足 SDK 要求）。先用一个显式目录变量创建并装包，四个包跟随项目 WPILib 2027（`--pre` 安装，版本与安装语法见 [环境与依赖](environment.md)）：
+
+macOS / Linux：
+
+```sh
+# 项目外一个显式目录（路径自选，不放项目内）
+AGENT_VENV="$HOME/frc-agent-venv"
+python3.12 -m venv "$AGENT_VENV"
+"$AGENT_VENV/bin/python" -m pip install --pre -r scripts/requirements-agent.txt
+"$AGENT_VENV/bin/python" -c "from wpilog import DataLogReader; print('ok')"
+```
+
+Windows PowerShell：
+
+```powershell
+$agentVenv = Join-Path $env:USERPROFILE "frc-agent-venv"
+py -3.12 -m venv $agentVenv
+& "$agentVenv\Scripts\python.exe" -m pip install --pre -r scripts\requirements-agent.txt
+& "$agentVenv\Scripts\python.exe" -c "from wpilog import DataLogReader; print('ok')"
+```
+
+### 5.1 读 NT 实时字段
+
+`pyntcore` 包提供的是 `ntcore` 模块（`import ntcore`，不是 `import pyntcore`），2027 API 为 snake_case。
+
+读 NT 须先有一个正在发布 NT4 的 SIM（`./gradlew run` 起 SIM），NT 路径带 `/AdvantageKit/` 前缀（见 [日志契约](../reference/logging.md)）。
+
+下面用项目外 venv 的解释器以 `-I` 运行，订阅一个 `Pose2d` struct 字段并带时间戳与就绪检查做有界采样。几何类型从 `wpimath` 顶层导入（无 `wpimath.geometry` 模块），struct 用官方 `wpiutil.wpistruct` 解码：
+
+```python
+import time
+import ntcore
+from wpimath import Pose2d
+
+inst = ntcore.NetworkTableInstance.get_default()
+inst.set_server("localhost", ntcore.NetworkTableInstance.DEFAULT_PORT)
+inst.start_client("agent-observe")
+
+# NT 路径 /AdvantageKit/RealOutputs/<字段>；写盘 .wpilog 时去掉 /AdvantageKit 前缀。
+# Pose2d 是 struct，用 get_struct_topic 拿官方 struct 订阅。
+sub = inst.get_struct_topic(
+    "/AdvantageKit/RealOutputs/Localization/FusedPose", Pose2d
+).subscribe(Pose2d())
+
+try:
+    # 等到字段存在再采，避免读到占位默认值
+    deadline = time.monotonic() + 5.0
+    while not sub.exists() and time.monotonic() < deadline:
+        time.sleep(0.05)
+
+    # 有界采样：最多取 N 个、最多等 T 秒。
+    # get_atomic 取一次原子读，sample.time 和 sample.value 来自同一次读；
+    # 只有 sample.time != 0 才记数据（time==0 是尚未发布的占位默认值）。
+    samples = []
+    end = time.monotonic() + 2.0
+    while len(samples) < 200 and time.monotonic() < end:
+        sample = sub.get_atomic()
+        if sample.time != 0:
+            samples.append((sample.time, sample.value))
+        time.sleep(0.02)
+
+    if not samples:
+        print("字段未就绪：未读到已发布数据，不可称通过")
+    else:
+        p = samples[-1][1]  # Pose2d：x/y 是属性，rotation().radians() 取弧度
+        print("type=Pose2d count=", len(samples),
+              "last x=%.3fm y=%.3fm rot=%.4frad" % (p.x, p.y, p.rotation().radians()))
+finally:
+    sub.close()
+    inst.stop_client()
+```
+
+把上例保存为项目外文件（如 `read_nt.py`），用 venv 解释器以 `-I` 运行：
+
+```sh
+# macOS / Linux（先 ./gradlew run 起 SIM 发布 NT4）
+$AGENT_VENV/bin/python -I /path/to/read_nt.py
+```
+
+```powershell
+# Windows
+& "$agentVenv\Scripts\python.exe" -I C:\path\to\read_nt.py
+```
+
+标量字段用 `get_double_topic(path).subscribe(0.0)` / `get_string_topic(path).subscribe("")`，布尔/数值数组用对应 `get_boolean_array_topic` / `get_double_array_topic`；`Pose3d[]` 用 `get_struct_array_topic(path, Pose3d).subscribe(())`。
+
+原始字节用 `get_raw_topic(path).subscribe("struct:Pose2d", b"")`——`RawTopic.subscribe` 必须传 `type_string` 和 `default_value` 两参，`type_string` 选实际 struct 类型，不能只传 `b""`。
+
+`get_topic_info` 列当前 topic 元数据。NT 时间戳是纳秒且非墙钟 epoch，按相对差算经过时间。
+
+### 5.2 读 `.wpilog`（DataLogReader）
+
+`from wpilog import DataLogReader`（`robotpy-wpilog` 提供）读源日志或回放日志。先遍历一遍建「entry id → (name, type)」映射（start/finish 控制记录），再按字段名过滤数据记录。
+
+struct 类型用官方 `wpiutil.wpistruct.unpack` / `unpack_array` 解码，不手写字节布局：
+
+```python
+import sys
+from wpilog import DataLogReader
+from wpimath import Pose2d, Pose3d
+from wpiutil import wpistruct
+
+reader = DataLogReader(sys.argv[1])
+assert reader.is_valid(), "日志无效"
+print("version=", hex(reader.get_version()))
+
+entry = {}  # entry id -> (name, type)
+first_ts = None
+for rec in reader:
+    if rec.is_start():
+        sd = rec.get_start_data()  # name/entry/type 是属性，不是方法
+        entry[sd.entry] = (sd.name, sd.type)
+    elif rec.is_finish():
+        entry.pop(rec.get_finish_entry(), None)
+    elif not rec.is_control():
+        name, typ = entry.get(rec.get_entry(), (None, None))
+        if name != "/RealOutputs/Simulation/GroundTruth":
+            continue
+        ts_ns = rec.get_timestamp()  # 纳秒（非墙钟 epoch，按相对差算经过时间）
+        first_ts = ts_ns if first_ts is None else first_ts
+        if typ == "struct:Pose2d":
+            pose = wpistruct.unpack(Pose2d, rec.get_raw())  # 官方 struct 解码
+            elapsed_s = (ts_ns - first_ts) / 1e9
+            print(f"t+{elapsed_s:.3f}s  GroundTruth x={pose.x:.3f}m y={pose.y:.3f}m rot={pose.rotation().radians():.4f}rad")
+```
+
+把上例保存为项目外文件（如 `read_wpilog.py`），用 venv 解释器以 `-I` 运行，日志路径作为参数传入：
+
+```sh
+# macOS / Linux
+$AGENT_VENV/bin/python -I /path/to/read_wpilog.py logs/akit_26-12-04_15-26-36.wpilog
+```
+
+```powershell
+# Windows
+& "$agentVenv\Scripts\python.exe" -I C:\path\to\read_wpilog.py logs\akit_26-12-04_15-26-36.wpilog
+```
+
+- 源日志：`/RealOutputs/<字段>` 为保留的源输出，`/Drive/State/...`、`/Vision/...` 等为原始输入（`Logger.processInputs` 记录，供回放恢复）。
+- 回放日志（`_replayed`）：`/RealOutputs/` 仍是保留的源输出，原始输入仍在 `/Drive/State`、`/Vision/Frames` 等由 `processInputs` 恢复；`/ReplayOutputs/` 是重算的输出。
+  回放日志保留源日志的 `/RealMetadata/` 与新增 `/ReplayMetadata/`，同名字段可一一对应。
+- `struct:Pose3d[]` 用 `wpistruct.unpack_array(Pose3d, rec.get_raw())`；`get_double()`/`get_string()`/`get_double_array()` 对应标量与数组类型。
+
+临时脚本用 `-I` 运行，缓存放项目外，证据放被忽略的 `logs/` 或 `.trae/`。遇到重复使用、跨任务有价值的操作，按仓库流程沉淀到 `scripts/`，写清参数、输入、输出和用途；不预设固定包装脚本。观测流程见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
+
+### 5.3 实车日志连接条件与首次核实
+
+首次配置实车日志获取（连接信息见 [环境与依赖](environment.md#43-实车日志连接条件)）。先核实标准 OpenSSH/SFTP 客户端：`ssh -V` 查 SSH 版本，`command -v sftp`（Windows PowerShell 用 `Get-Command sftp`）查 sftp 路径——`sftp` 没有 `-V` 选项。缺少时按系统标准安装方式补齐。
+
+| 步骤 | 操作 | 完成条件 |
+| --- | --- | --- |
+| 1 | 核实标准 OpenSSH/SFTP 客户端可用 | `ssh -V`、`command -v sftp` 正常；缺少按系统标准方式补齐 |
+| 2 | 确认实车主机/账号/端口/日志目录 | 默认 `systemcore@robot.local:22`，日志 `/home/systemcore/logs` 或 USB `/u/logs`；按本机实际可达核对 |
+| 3 | 确认本机已配置非交互认证 | SSH 配置只保存主机/账号/端口和密钥路径，不存密码；无授权真实端点时不访问真机 |
+| 4 | 首次核实（有授权端点时） | `sftp systemcore@robot.local` 能 `cd`/`ls -lt`/`get`；不可达时记录未验证 |
+
+非交互取日志：`sftp -b <项目外临时批处理文件> systemcore@robot.local`，批处理内容为 `cd <日志目录>`、`ls -lt`、`get <目标>.wpilog <本地路径>`，文件放项目外用完即弃。
+
+也可用 AdvantageScope `File → Download Logs`（偏好设置配好机器人地址和日志目录）。`sftp://` URL 不是 DataLogReader 直接可读文件，先下载到本地再读。匹配运行与版本对应见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
+
+## 6. 生成与开发
 
 初次搭建不自动重生成资产。生成常量或路径会改变持久文件，先按 [spec 流程](spec-driven-development.md)确认任务，再从当前工作区运行生成工具。
 

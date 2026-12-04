@@ -151,3 +151,17 @@ frc/robot/
 | 技术调研 | [调研指南](docs/guidance/research.md) | 记录仓库/commit/文件路径与采用/不采用原因 |
 
 模块级规则在各模块自己的 `AGENTS.md`：[底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)。
+
+## 7. Agent 工作流与 Skill
+
+Agent 按任务阶段读对应文档并调用对应 Skill。Skill 是相互引用的操作流程，引用本文件的审批/权限规则和 docs 权威来源，不另设审批或版本规定。运行、观测和数据判读本身不触发 review，只在持久改动、目标或范围变化时走第 0 节 spec 流程。
+
+| 任务阶段 | 先读 | Skill |
+| --- | --- | --- |
+| 首次搭建 / 缺环境 | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | [frc-setup](.agents/skills/frc-setup/SKILL.md) |
+| 开发（实施 / 修复） | [开发入门](docs/guidance/development.md) · 模块 AGENTS | [frc-debug](.agents/skills/frc-debug/SKILL.md) |
+| 运行 SIM / REPLAY | [开发入门](docs/guidance/development.md) · [README](README.md) · [标准场景](docs/reference/verification-scenarios.md) | [frc-run](.agents/skills/frc-run/SKILL.md) |
+| 观测 / 取证 / 取实车日志 | [日志契约](docs/reference/logging.md) · [环境与依赖](docs/guidance/environment.md) | [frc-observe](.agents/skills/frc-observe/SKILL.md) |
+| 定位与修复 | [开发入门](docs/guidance/development.md) · 模块 AGENTS | [frc-debug](.agents/skills/frc-debug/SKILL.md) |
+
+跨平台运行规则在 docs（`./gradlew run` 持续进程，先停旧进程再重启；`.trae/` 配置不入 Git，仅本机使用）。已有 SIM/REPLAY 运行和临时只读取证直接做，不需额外审批；持久改动按第 0 节分类。commissioning、实车部署与硬件操作沿用第 5 节硬约束，Skill 不另设审批。

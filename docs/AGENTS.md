@@ -30,10 +30,15 @@
 | 文档 | 内容 |
 | --- | --- |
 | [coordinates-config.md](reference/coordinates-config.md) | 坐标、时间与配置约定 |
-| [logging.md](reference/logging.md) | 日志契约与诊断 |
+| [logging.md](reference/logging.md) | 日志契约与诊断：字段含义、NT/源日志/回放路径对应、排障映射 |
+| [verification-scenarios.md](reference/verification-scenarios.md) | 仿真验证场景：Sim IO 能力、straight/arc + 禁用停车 + 取消重运行 |
 | [module-template.md](reference/module-template.md) | 新机构接入模板 |
 | [spec-full-template.md](reference/spec-full-template.md) | Full spec 模板 |
 | [spec-lite-template.md](reference/spec-lite-template.md) | Lite spec 模板 |
+
+## Agent Skill
+
+四份操作流程 Skill 在 `.agents/skills/`，根 [AGENTS.md](../AGENTS.md#7-agent-工作流与-skill) 按任务阶段导航：[frc-setup](../.agents/skills/frc-setup/SKILL.md) · [frc-run](../.agents/skills/frc-run/SKILL.md) · [frc-observe](../.agents/skills/frc-observe/SKILL.md) · [frc-debug](../.agents/skills/frc-debug/SKILL.md)。Skill 引用本目录的权威来源，不复制版本或审批规定。
 
 ## 维护规则
 

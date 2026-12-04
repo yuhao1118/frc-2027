@@ -1,0 +1,10 @@
+# Agent 观测工具 SDK 依赖清单（临时代码与可复用脚本共用）。
+# 版本跟随项目 WPILib 当期配套：项目当前 WPILib 2027.0.0-alpha-8，对应 RobotPy 2027.0.0a8（预发布）。
+# 项目升级 WPILib 时同步核实/更新本清单；各包 Requires-Python >=3.12。
+# 安装：用项目外 CPython 3.12 venv 执行
+#   <venv>/bin/python -m pip install --pre -r scripts/requirements-agent.txt
+# 入口：from wpilog import DataLogReader（robotpy-wpilog）；pyntcore 读 NT4；robotpy-wpimath 解码 Pose2d/Pose3d。
+pyntcore==2027.0.0a8
+robotpy-wpiutil==2027.0.0a8
+robotpy-wpilog==2027.0.0a8
+robotpy-wpimath==2027.0.0a8

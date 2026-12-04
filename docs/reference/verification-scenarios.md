@@ -1,0 +1,44 @@
+# 仿真验证场景
+
+以现有 Sim IO 和官方仿真入口为中心：真实控制代码在 SIM 中经调度器驱动 Sim IO 获得传感器输入并执行输出，先在仿真中看实际行为、取日志数据，再判断结果。普通测试辅助，不能用编译通过替代仿真行为。
+
+场景起点统一 `2,2,0`（与 README 及 straight/arc 轨迹起点一致）。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
+
+## 1. Sim IO 能力
+
+| 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
+| --- | --- |
+| `DriveIOSim` | 用 `PhysicsWorld`（≥250 Hz 独立轮力物理）生成与 Phoenix 原生遥测同形的传感器批次（轮组位置/角度/转数、陀螺、信号时间戳）；`updateInputs` 记录 `Simulation/GroundTruth`、`TrueVelocity`、`PhysicsSteps`、`Faults`。`setVelocity`/`setModuleTargets` 把控制请求交给物理模型执行。`frc.sim.pose` 设起点，`frc.sim.seed` 设随机种子。 |
+| `PhysicsWorld` | 四轮接触与电机动力学驱动机体积分；编码器/陀螺从真实位姿生成，不读控制估计器；`place()` 设初始条件，`samplePose()` 供相机曝光采样。 |
+| `VisionIOPhotonVisionSim` | 生产端从 `PhysicsWorld` 曝光历史生成 `PhotonPipelineResult`，经延迟队列 `submitProcessedFrame` 发布到 NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
+| `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
+| `RobotContainer`（4 参生产构造器） | SIM 模式经 `DriveAssembly.create(SIM,...)` → `DriveIOSim`、`VisionAssembly.create(SIM,...)` → `VisionIOPhotonVisionSim`、`LightsIOSim` 装配全部 IO，真实控制代码经调度器驱动这些 IO。 |
+
+功能开发时要求对应 Sim IO 跟随 IO/功能变化更新。改物理模型或 Sim IO 行为后跑定位/视觉测试。
+
+## 2. 启动与输入
+
+通过官方 DS 输入需先按 [工作区搭建](../guidance/workspace-setup.md) 4.1 节加载 `HALSIM_EXTENSIONS` 对应平台 DS 扩展再启动 SIM；裸 `./gradlew run` 不默认已加载。
+
+```sh
+./gradlew run -Dfrc.sim.pose=2,2,0
+```
+
+启动后在 DS 选择对应自动选项，再使能。SIM 下 `MatchState` 未知时 `RobotContainer.alliance()` 回退到 `frc.sim.alliance`（默认 `blue`，不返回 `UNKNOWN_ALLIANCE`）；DS 报红则镜像路线。2,2,0 场景保持蓝方即可。到点标准使用 `TrajectoryConstants` 现有容差（位置 0.03 m、朝向 1.5°、速度 0.10 m/s、角速度 0.12 rad/s、稳定 0.10 s），不另设阈值。
+
+记录 `Simulation/GroundTruth` 与 `Localization/FusedPose` 各自对 `Auto/TargetPose` 的误差，区分控制到点（FusedPose vs 目标）与真值误差（GroundTruth vs 目标）。NT 与日志路径对应见 [日志契约](logging.md)。
+
+## 3. 四场景
+
+| 场景 | 输入 | 观测字段 | 结束判据 |
+| --- | --- | --- | --- |
+| straight | DS 选 straight 自动选项，使能 | `Auto/Result`、`Auto/TargetPose`、`Simulation/GroundTruth`、`Localization/FusedPose` | `Auto/Result=SUCCESS`；到点满足上述容差 |
+| arc | DS 选 arc 自动选项，使能 | 同上 | `Auto/Result=SUCCESS`；到点满足上述容差 |
+| 禁用停车 | straight/arc 运行中 DS 禁用 | `Drive/Request`、`Simulation/TrueVelocity`、`Auto/Result` | `Drive/Request=Idle` 且 `TrueVelocity` 速度衰减至停；`Auto/Result=CANCELLED` |
+| 取消重运行 | 独立从 2,2,0 启动；自动刚开始车身未离起点时 DS 禁用取消，再选同一路线使能 | `Scheduler/Events`、`Auto/Phase`、`Auto/Result` | 本次 `Scheduler/Events` 含 INITIALIZE/INTERRUPT/FINISH；新 `Auto/Phase` 重启；最终 `Auto/Result=SUCCESS` |
+
+取消重运行须输入可复现：在自动刚开始且车身尚未离开起点时禁用取消。若已行驶改变初态，先停止并从 2,2,0 重启仿真——`resetPose` 只重置估计器，不能摆放真车。读本次 `Scheduler/Events` 与新 `Auto/Phase` 及最终 `Result`，不只读残留 `SUCCESS`。
+
+## 4. 误差记录
+
+每个场景记录 GroundTruth 与 FusedPose 各自对 TargetPose 的位置/朝向误差，标注场景、起点、种子、使能/禁用时刻与日志路径。证据放被忽略的 `logs/` 或 `.trae/`；临时分析脚本放项目外用 `-I` 运行。

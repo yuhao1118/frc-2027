@@ -4,7 +4,7 @@
 
 | 路径 | 数据/单位 | 用途 |
 | --- | --- | --- |
-| `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建 |
+| `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
 | `/Driver` | 摇杆、联盟 | 重算控制所需输入 |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames` | 结构化 `FrameObservation` 数组及相机状态（@AutoLog，不经 Gson） | 曝光/发布/同步、标签数、距离、歧义、求解策略、独立航向、位姿；TagIds 与 TagCameraIndices 保存最新检测快照和逐项对应的相机来源 |
@@ -25,3 +25,34 @@
 TagIds 与 TagCameraIndices 是新日志的必需输入，数组等长、索引指向 Cameras。单相机最新帧替换快照，无新帧保持，空帧或断连清空。REPLAY 按相同输入重建 TagPoses，不读取相机、仿真地图或旧格式补值。
 
 没有独立 GroundTruth 的实车日志没有可用的真值误差样本。定位尚未初始化时的误差不能混入标称路径精度验收。
+
+## NT / 源日志 / 回放路径对应
+
+AdvantageKit 在 NT 实时发布时带 `/AdvantageKit/` 前缀，写盘 `.wpilog` 时去掉该前缀；回放输出在 `/ReplayOutputs/`。观测时按下表在 NT 与日志间对应同一字段：
+
+| 来源 | 字段路径（以 `Localization/FusedPose` 为例） |
+| --- | --- |
+| NT 实时 | `/AdvantageKit/RealOutputs/Localization/FusedPose` |
+| 源日志 `.wpilog` | `/RealOutputs/Localization/FusedPose` |
+| 回放日志 `.wpilog` | `/ReplayOutputs/Localization/FusedPose` |
+
+`/RealMetadata/*`（RobotMode、DriveCalibrationVersion 等）记录源日志的身份与标定版本，回放日志保留这些键并新增 `/ReplayMetadata/*`（`RobotMode=REPLAY` 等）。均用于诊断当前身份和实车日志匹配，不参与回放重建。
+
+REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢复，控制重算后写 `_replayed` 日志；AdvantageKit 会跳过旧 ReplayOutputs。
+
+## 排障字段映射
+
+按问题查对应字段，区分输入、定位、控制与设备执行：
+
+| 现象 | 先看字段 |
+| --- | --- |
+| 定位不足 / 里程计漂移 | `Localization/Quality`、`Localization/OdometryOnly` |
+| 视觉融合是否接受 | `Vision/<相机>/Decision`、`Vision/Frames` |
+| 物理真值（仅 SIM） | `Simulation/GroundTruth`、`Simulation/TrueVelocity` |
+| 控制到点 vs 真值误差 | `Auto/TargetPose`、`Localization/FusedPose`、`Simulation/GroundTruth` |
+| 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |
+| 自动结果与阶段 | `Auto/Result`、`Auto/Phase`、`Auto/Name` |
+| 设备执行与请求 | `Drive/Request`、`Drive/State`、`RealOutputs/Drive/*` |
+| 实车日志匹配运行 | `RealMetadata/RobotMode`、`RealMetadata/DriveCalibrationVersion`、`Auto/Name`、`Scheduler/Events` |
+
+实车日志匹配运行的字段（RobotMode、Auto/Name、Scheduler/Events）已由本表覆盖。版本对应优先核对日志已有元数据与部署记录；当前 Robot.java 无 GitSHA/精确部署 commit，是明确缺口，不将当前 HEAD 当那次实测版本。

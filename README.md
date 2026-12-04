@@ -23,7 +23,7 @@
 ./gradlew run -Dfrc.sim.pose=0,0,0
 ```
 
-`run` 是持续运行入口，默认物理与估计零点一致。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0`，再在 DS 选对应自动 opmode 使能；不能靠 reset 移动车身。
+`run` 是持续运行入口，默认物理与估计零点一致。通过官方 DS 输入需先按 [工作区搭建](docs/guidance/workspace-setup.md) 4.1 节加载 `HALSIM_EXTENSIONS` 对应平台 DS 扩展；裸 `./gradlew run` 只启动 SIM，不默认已能接 DS 输入。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0`，再在 DS 选对应自动 opmode 使能；不能靠 reset 移动车身。
 
 SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端复用实车入口）；标准场地图发布在 `VisionSystemSim-main/Sim Field`，显示机器人真值、三台相机、apriltag 和二维可见目标。三维识别线使用 `RealOutputs/Vision/<相机>/TagPoses`，保留标签高度与相机来源；估计机器人读取 `Localization/FusedPose`，绑定步骤见 [AdvantageScope 指引](dashboards/advantagescope/README.md)。模拟相机画面（含标签检测叠加）默认开启，在 AdvantageScope Camera Streams 查看 `sim-6766-A-<相机>-processed`；性能敏感时用 `-Dfrc.sim.vision.streams=false` 关闭。识别与定位用 WPILib 内置 2026 Rebuilt welded 布局（`Fields.FRC_2026_REBUILT_WELDED`，2027 官方场地发布后替换）。
 
@@ -73,9 +73,10 @@ CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。A（6766
 - [架构与线程边界](ARCHITECTURE.md) · [AI/开发硬约束](AGENTS.md) · [spec 驱动开发](docs/guidance/spec-driven-development.md)
 - [新电脑搭建](docs/guidance/workspace-setup.md) · [环境与依赖](docs/guidance/environment.md) · [开发入门](docs/guidance/development.md)
 - [代码风格](docs/guidance/code-style.md) · [分支管理](docs/guidance/git-workflow.md) · [技术调研](docs/guidance/research.md)
-- [坐标、时间与配置](docs/reference/coordinates-config.md) · [日志契约与诊断](docs/reference/logging.md) · [调参规则](docs/guidance/tuning.md)
+- [坐标、时间与配置](docs/reference/coordinates-config.md) · [日志契约与诊断](docs/reference/logging.md) · [仿真验证场景](docs/reference/verification-scenarios.md) · [调参规则](docs/guidance/tuning.md)
 - [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
 - [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md)
+- Agent Skill：[setup](.agents/skills/frc-setup/SKILL.md) · [run](.agents/skills/frc-run/SKILL.md) · [observe](.agents/skills/frc-observe/SKILL.md) · [debug](.agents/skills/frc-debug/SKILL.md)
 
 所有改动先按 [spec 驱动开发](docs/guidance/spec-driven-development.md) 分类：Full / Lite 经当前版本 review 后实施；符合 Fast path 条件的改动说明理由后直接实施。
 
