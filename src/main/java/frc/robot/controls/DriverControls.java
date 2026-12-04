@@ -62,6 +62,14 @@ public final class DriverControls {
     return inputs.alignPose;
   }
 
+  public boolean dpadUp() {
+    return inputs.dpadUp;
+  }
+
+  public boolean dpadDown() {
+    return inputs.dpadDown;
+  }
+
   public boolean allianceKnown() {
     return inputs.allianceKnown;
   }

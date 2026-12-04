@@ -17,6 +17,11 @@ import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.elevator.Elevator;
+import frc.robot.subsystems.elevator.ElevatorAssembly;
+import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.elevator.ElevatorDefault;
+import frc.robot.subsystems.elevator.RequestElevatorGoal;
 import frc.robot.subsystems.lights.LightColor;
 import frc.robot.subsystems.lights.LightEffect;
 import frc.robot.subsystems.lights.Lights;
@@ -31,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
@@ -50,6 +56,8 @@ public final class RobotContainer implements AutoCloseable {
   private final Field field;
   private final Vision vision;
   private final DriverControls controls;
+  private final Elevator elevator;
+  private final ElevatorConfig elevatorConfig;
   private final EventLoop buttons = new EventLoop();
   private final TrajectoryRepository trajectories = new TrajectoryRepository();
   private final Lights lights;
@@ -63,13 +71,21 @@ public final class RobotContainer implements AutoCloseable {
 
   // 实车装配：按模式调用各模块装配入口，连接依赖与周期顺序；时间取系统时钟。
   public RobotContainer(
-      Mode mode, DriveConfig driveConfig, VisionConfig visionConfig, LightsConfig lightsConfig) {
+      Mode mode,
+      DriveConfig driveConfig,
+      VisionConfig visionConfig,
+      LightsConfig lightsConfig,
+      ElevatorConfig elevatorConfig) {
     var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
     this.drive = driveBuilt.drive();
     this.field = FieldAssembly.create();
     this.vision = VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now());
     this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
     this.controls = ControlsAssembly.create(mode);
+    // 容器注入 enabled（引用只在容器边界，控制不直接读 RobotState）。
+    BooleanSupplier enabled = RobotState::isEnabled;
+    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
+    this.elevatorConfig = elevatorConfig;
     trajectories.preload(ROUTES.stream().map(Route::name).toList());
     hardwareAlert.set(Constants.isRealCombat(mode) && !driveConfig.commissioned());
     configurePersistentLights();
@@ -77,10 +93,13 @@ public final class RobotContainer implements AutoCloseable {
   }
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
-  public RobotContainer(Drive drive, DriverControls controls, VisionIO visionIO, Field field) {
+  public RobotContainer(
+      Drive drive, DriverControls controls, VisionIO visionIO, Field field, Elevator elevator) {
     this.drive = drive;
     this.field = field;
     this.controls = controls;
+    this.elevator = elevator;
+    this.elevatorConfig = ElevatorConfig.combatA();
     this.vision = new Vision(visionIO, field, drive::queueVisionObservation, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
@@ -107,6 +126,10 @@ public final class RobotContainer implements AutoCloseable {
 
   public DriverControls controls() {
     return controls;
+  }
+
+  public Elevator elevator() {
+    return elevator;
   }
 
   /** 命令需要的时间由容器传入；取系统时钟，不单独记录回放（对齐 AdvantageKit6766）。 */
@@ -184,8 +207,21 @@ public final class RobotContainer implements AutoCloseable {
     scheduler.setActiveButtonLoop(buttons);
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
     drive.setDefaultCommand(new TeleopDrive(drive, controls::driveRequest));
+    // 电梯默认命令：每周期算电压并输出，initialize 为 no-op 不重置 goal。
+    elevator.setDefaultCommand(new ElevatorDefault(elevator));
     var teleopConnected =
         new Trigger(buttons, () -> RobotState.isTeleopEnabled() && controls.connected());
+    // teleopPermitted 由容器注入，引用只在容器边界；RequestElevatorGoal 持 requirement。
+    BooleanSupplier teleopPermitted = teleopConnected::getAsBoolean;
+    // raw dpad Trigger 跟真实按键：跨 disable 持续按住不产生新上升沿，无伪触发。
+    new Trigger(buttons, controls::dpadUp)
+        .onTrue(
+            new RequestElevatorGoal(
+                elevator, elevatorConfig.upperSetpointMeters(), teleopPermitted));
+    new Trigger(buttons, controls::dpadDown)
+        .onTrue(
+            new RequestElevatorGoal(
+                elevator, elevatorConfig.lowerSetpointMeters(), teleopPermitted));
     teleopConnected.and(controls::xLock).whileTrue(DriveCommands.lockWheels(drive));
 
     teleopConnected
@@ -235,6 +271,7 @@ public final class RobotContainer implements AutoCloseable {
   /** 固定顺序独立于 v2 Subsystem 遍历，保证输入先于调度。 */
   public void beforeScheduler() {
     controls.update();
+    elevator.readInputs();
     drive.readInputs();
     vision.updateInputs();
     lights.readInputs();
@@ -250,6 +287,7 @@ public final class RobotContainer implements AutoCloseable {
 
   public void modeChanged() {
     lights.modeChanged();
+    elevator.handleDisabled();
   }
 
   /** 供 OpMode 与测试按名取自动命令；Hold 锁轮，其余为轨迹跟随。 */
@@ -304,13 +342,19 @@ public final class RobotContainer implements AutoCloseable {
     if (active != null) {
       scheduler.cancel(active);
     }
+    var elevatorActive = scheduler.requiring(elevator);
+    if (elevatorActive != null) {
+      scheduler.cancel(elevatorActive);
+    }
     scheduler.removeDefaultCommand(drive);
+    scheduler.removeDefaultCommand(elevator);
     if (scheduler.getActiveButtonLoop() == buttons) {
       scheduler.setActiveButtonLoop(scheduler.getDefaultButtonLoop());
     }
     buttons.clear();
     vision.close();
     lights.close();
+    elevator.close();
     drive.close();
     hardwareAlert.close();
   }

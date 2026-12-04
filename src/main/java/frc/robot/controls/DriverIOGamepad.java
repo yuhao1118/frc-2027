@@ -26,6 +26,8 @@ public final class DriverIOGamepad implements DriverIO {
     inputs.resetForward = gamepad.getStartButton();
     inputs.holdHeading = gamepad.getFaceUpButton();
     inputs.alignPose = gamepad.getFaceLeftButton();
+    inputs.dpadUp = gamepad.getDpadUpButton();
+    inputs.dpadDown = gamepad.getDpadDownButton();
     if (RobotState.isDisabled()) {
       var alliance = MatchState.getAlliance();
       inputs.allianceKnown = alliance.isPresent();

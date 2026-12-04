@@ -5,6 +5,7 @@ package frc.robot;
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.vision.VisionConfig;
 import java.util.ArrayList;
@@ -33,17 +34,33 @@ public class Robot extends LoggedOpModeRobot {
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
-    container = new RobotContainer(Constants.MODE, configs.drive, configs.vision, configs.lights);
+    container =
+        new RobotContainer(
+            Constants.MODE, configs.drive, configs.vision, configs.lights, configs.elevator);
   }
 
-  private record Configs(DriveConfig drive, VisionConfig vision, LightsConfig lights) {}
+  private record Configs(
+      DriveConfig drive, VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
 
   // 实车按代号取配置；仿真与回放都用 CombatA 配置开发（对齐 AdvantageKit6766 单配置）。
+  // 显式 A/B 分支，不在配置工厂选择处用三目，保证可读性。
   private static Configs configsFor(Mode mode) {
-    var drive = mode == Mode.COMBAT_B ? DriveConfig.combatB() : DriveConfig.combatA();
-    var vision = mode == Mode.COMBAT_B ? VisionConfig.combatB() : VisionConfig.combatA();
-    var lights = mode == Mode.COMBAT_B ? LightsConfig.combatB() : LightsConfig.combatA();
-    return new Configs(drive, vision, lights);
+    DriveConfig drive;
+    VisionConfig vision;
+    LightsConfig lights;
+    ElevatorConfig elevator;
+    if (mode == Mode.COMBAT_B) {
+      drive = DriveConfig.combatB();
+      vision = VisionConfig.combatB();
+      lights = LightsConfig.combatB();
+      elevator = ElevatorConfig.combatB();
+    } else {
+      drive = DriveConfig.combatA();
+      vision = VisionConfig.combatA();
+      lights = LightsConfig.combatA();
+      elevator = ElevatorConfig.combatA();
+    }
+    return new Configs(drive, vision, lights, elevator);
   }
 
   private void recordMetadata(Configs configs) {

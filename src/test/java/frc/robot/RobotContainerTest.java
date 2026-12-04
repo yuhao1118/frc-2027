@@ -9,13 +9,17 @@ import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.elevator.Elevator;
+import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.support.FakeDriveIO;
+import frc.robot.support.FakeElevatorIO;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command2.CommandScheduler;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
@@ -23,6 +27,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 
 /** Exercises production bindings through CommandScheduler, rather than calling execute directly. */
 class RobotContainerTest {
@@ -51,6 +56,7 @@ class RobotContainerTest {
   private Driver driver;
   private DriverControls controls;
   private FakeDriveIO io;
+  private FakeElevatorIO elevatorIO;
   private Drive drive;
   private RobotContainer container;
   private int cameraReads;
@@ -73,6 +79,10 @@ class RobotContainerTest {
     controls = new DriverControls(driver);
     io = new FakeDriveIO();
     drive = new Drive(io);
+    elevatorIO = new FakeElevatorIO();
+    var elevator =
+        new Elevator(
+            elevatorIO, ElevatorConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     container =
         new RobotContainer(
             drive,
@@ -83,7 +93,8 @@ class RobotContainerTest {
                 cameraReads++;
               }
             },
-            FieldAssembly.create());
+            FieldAssembly.create(),
+            elevator);
   }
 
   @AfterEach

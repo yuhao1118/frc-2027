@@ -20,6 +20,8 @@ public interface DriverIO {
     public boolean resetForward;
     public boolean holdHeading;
     public boolean alignPose;
+    public boolean dpadUp;
+    public boolean dpadDown;
   }
 
   default void updateInputs(DriverIOInputs inputs) {}
