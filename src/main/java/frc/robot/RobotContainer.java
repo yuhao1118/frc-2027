@@ -32,6 +32,7 @@ import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.visualization.RobotVisualizer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -61,6 +62,7 @@ public final class RobotContainer implements AutoCloseable {
   private final EventLoop buttons = new EventLoop();
   private final TrajectoryRepository trajectories = new TrajectoryRepository();
   private final Lights lights;
+  private final RobotVisualizer visualizer;
   private final List<Lights.Handle> persistentLights = new ArrayList<>();
   private final Alert hardwareAlert =
       new Alert(
@@ -86,6 +88,7 @@ public final class RobotContainer implements AutoCloseable {
     BooleanSupplier enabled = RobotState::isEnabled;
     this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
     this.elevatorConfig = elevatorConfig;
+    this.visualizer = new RobotVisualizer(elevator);
     trajectories.preload(ROUTES.stream().map(Route::name).toList());
     hardwareAlert.set(Constants.isRealCombat(mode) && !driveConfig.commissioned());
     configurePersistentLights();
@@ -103,6 +106,7 @@ public final class RobotContainer implements AutoCloseable {
     this.vision = new Vision(visionIO, field, drive::queueVisionObservation, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
+    this.visualizer = new RobotVisualizer(elevator);
     trajectories.preload(ROUTES.stream().map(Route::name).toList());
     configurePersistentLights();
     configureBindings(controls);
@@ -283,6 +287,8 @@ public final class RobotContainer implements AutoCloseable {
       handle.renew();
     }
     lights.render();
+    // 可视化纯输出层在末端组装，只读本周期已记录的电梯快照。
+    visualizer.update();
   }
 
   public void modeChanged() {

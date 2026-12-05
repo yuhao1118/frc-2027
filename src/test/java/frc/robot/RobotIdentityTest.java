@@ -16,10 +16,13 @@ class RobotIdentityTest {
   void combatConfigsUseOfficialGeometryWithoutCreatingDevices() {
     var drive = DriveConfig.combatA();
     assertEquals("6766-A", drive.id());
-    assertFalse(drive.commissioned());
+    // r2：CombatA 已迁移 2026 硬件参数并 commissioned=true（仅底盘，实车驱动仍需授权）。
+    assertTrue(drive.commissioned());
+    assertEquals("KrakenX60", drive.drive().motor());
     assertEquals(TunerConstants6766.FrontLeft.WheelRadius, drive.drive().wheelRadiusMeters());
     assertEquals(TunerConstants6766.BackRight.LocationX, drive.drive().locations().get(3).getX());
-    assertEquals(TunerConstants6766.FrontLeft.SpeedAt12Volts, drive.drive().maxModuleVelocity());
+    // 极速 5.12 来自旧控制数据，独立于生成派生的 SpeedAt12Volts（native 闭环忽略后者）。
+    assertEquals(5.12, drive.drive().maxModuleVelocity());
 
     var vision = VisionConfig.combatA();
     assertEquals(3, vision.cameras().size());
@@ -32,11 +35,12 @@ class RobotIdentityTest {
 
   @Test
   void combatBIsUncommissionedPlaceholder() {
-    assertEquals("12429-B", DriveConfig.combatB().id());
-    assertFalse(DriveConfig.combatB().commissioned());
-    assertEquals(
-        TunerConstants12429.BackRight.LocationY,
-        DriveConfig.combatB().drive().locations().get(3).getY());
+    var b = DriveConfig.combatB();
+    assertEquals("12429-B", b.id());
+    assertFalse(b.commissioned());
+    // CombatB 保持原 Falcon 示例，不随 CombatA 迁移改变。
+    assertEquals("Falcon500", b.drive().motor());
+    assertEquals(TunerConstants12429.BackRight.LocationY, b.drive().locations().get(3).getY());
     assertFalse(LightsConfig.combatB().commissioned());
   }
 }

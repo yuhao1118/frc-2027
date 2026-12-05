@@ -46,13 +46,13 @@ public record DriveConfig(
     }
   }
 
-  /** CombatA 尚未标定，禁止创建真实运动硬件。 */
+  /** CombatA 已迁移 2026 旧工程硬件参数（KrakenX60、几何/传动/ID/offset），commissioned=true。 */
   public static DriveConfig combatA() {
     return new DriveConfig(
         "6766-A",
-        "example-unmeasured-v1",
-        false,
-        model(
+        "combat-a-2026-migrated",
+        true,
+        combatAModel(
             TunerConstants6766.FrontLeft,
             TunerConstants6766.FrontRight,
             TunerConstants6766.BackLeft,
@@ -72,6 +72,33 @@ public record DriveConfig(
             TunerConstants12429.BackRight));
   }
 
+  // CombatA 迁移自 2026 旧工程：KrakenX60 普通模型，质量/惯量源旧 Choreo（非本轮实测）。
+  // 轮组几何/传动/打滑电流从重生成常量读取；极速 5.12 来自旧控制数据，独立于 free_speed。
+  private static DriveModel combatAModel(
+      SwerveModuleConstants<?, ?, ?> frontLeft,
+      SwerveModuleConstants<?, ?, ?> frontRight,
+      SwerveModuleConstants<?, ?, ?> backLeft,
+      SwerveModuleConstants<?, ?, ?> backRight) {
+    return new DriveModel(
+        "KrakenX60",
+        46.2,
+        10.11099365,
+        frontLeft.WheelRadius,
+        frontLeft.DriveMotorGearRatio,
+        frontLeft.SteerMotorGearRatio,
+        frontLeft.CouplingGearRatio,
+        List.of(location(frontLeft), location(frontRight), location(backLeft), location(backRight)),
+        4.0,
+        5.12,
+        6,
+        1.2,
+        frontLeft.SlipCurrent,
+        12,
+        true,
+        false);
+  }
+
+  // CombatB 示例模型：Falcon500/54/6.0，极速读生成派生值；A/B 各自配置互不影响。
   private static DriveModel model(
       SwerveModuleConstants<?, ?, ?> frontLeft,
       SwerveModuleConstants<?, ?, ?> frontRight,

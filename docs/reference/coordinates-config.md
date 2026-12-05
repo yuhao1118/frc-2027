@@ -17,3 +17,17 @@
 SIM 用 CombatA 配置，可用 `frc.sim.pose / seed / alliance` 设置初始真值、噪声与联盟。`pose=x,y,yawDegrees` 只在 DriveAssembly 创建物理世界时使用；自动 reset 不重设真值。
 
 REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
+
+## 机器人可视化组件坐标
+
+`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 5 项，对应 1778 展示模型 model_0..4）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Localization/FusedPose`）作父变换带动机身与整套组件。
+
+| model | 部件 | 位姿（robot-relative，z 随 h） |
+| --- | --- | --- |
+| 0 | BaseStage | `(-0.18, 0, 0.10)` |
+| 1 | FirstStage | `(-0.18, 0, 0.10 + h/2)` |
+| 2 | Carriage | `(-0.18, 0, 0.10 + h)` |
+| 3 | 主臂 | `(-0.18+0.0889, 0, 0.10+0.22225+h)` |
+| 4 | 侧面机构 | `(-0.3302, 0, 0.17145)`（绝对，不随 h） |
+
+`h = Elevator/Position`（本周期已 `processInputs` 的快照，非 goal）。组件 rotation 保持 identity；raw Y 向上的 GLB 轴转由 assets config（整体 `Rz90*Rx90`、component `zeroedRotations`）处理，代码不二次乘旋转。base 位姿不进该数组、不输出重复字段。REPLAY 同路径从恢复输入重算。该级联来自当前单自由度电梯演示，非 1778 实测机构。

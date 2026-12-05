@@ -62,7 +62,7 @@ frc/robot/
 ├── Constants.java        运行模式（COMBAT_A/B/SIM/REPLAY）与控制周期，启动时一次解析
 ├── Robot.java            LoggedOpModeRobot：配置日志、调度器、安排每周期顺序
 ├── RobotContainer.java   组合根：装配各模块、连接数据流、安装手柄绑定与自动
-├── generated/            CTRE 官方 A/B 常量与原生设备类型——禁止手改
+├── generated/            CTRE 官方 A/B 常量与原生设备类型——官方结构不手改，TunerConstants 标定参数允许人工二次标定
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝镜像变换
 ├── localization/         Localization：融合轮组/陀螺仪/视觉，是控制位姿的唯一来源
@@ -96,7 +96,7 @@ frc/robot/
 | 改定位融合或视觉 | `localization/` + `subsystems/vision/` | Localization 是位姿唯一来源；改融合后跑定位/视觉测试 |
 | 加 / 改灯效 | `subsystems/lights/` + `WithLights` 装饰命令 | 分区仲裁、租期、`end/interrupt` 释放句柄 |
 | 改物理模型 | `DriveConfig` + `simulation/PhysicsWorld`；共享几何来自 CTRE 常量 | 修改物理参数后在官方 Choreo 更新模型并重新求解 |
-| 生成资产 | 官方 Choreo；`scripts/generate_swerve.py` 包装官方 corvus | 只维护标准工具输入；生成文件禁止手改 |
+| 生成资产 | 官方 Choreo；`scripts/generate_swerve.py` 包装官方 corvus | 使用标准工具输入；官方生成结构不手改，TunerConstants 标定参数允许人工二次标定（再生成会覆盖，需 review 恢复） |
 | 手柄映射 / 输入 | `controls/` | 输入在 `beforeScheduler` 记录一次，控制只用这一份 |
 | 场地常量 / 红蓝变换 | `field/` | FieldAssembly 创建必需布局；容器、视觉共用原生 Field，具体赛季逻辑只在该目录 |
 
@@ -129,7 +129,7 @@ frc/robot/
 - **位姿只读 Localization**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。未 commissioning 的实车配置不创建运动硬件；不虚构第二队号。
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。
-- **生成文件不手改**。改生成输入后重生成；物理模型变更同步导出路径。
+- **生成结构不手改，标定值可手调**。官方生成结构不改；改生成输入后重生成。TunerConstants 标定参数（增益/极速等）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。物理模型变更同步导出路径。
 - **只保留标准工具链**。不新增自建 verify、哈希、自定义模型配置或模拟框架文件的脚本。允许包装官方 API/CLI；Spotless、JUnit 和框架内部检查继续使用。
 - **generator 负责一次离散化与最终轮力**。PathPlanner generator 做一次离散化和最终轮力，不叠加两套相同前馈。模块顺序固定 FL、FR、BL、BR。
 - **不擅自操作真车**。不提交、推送、部署、刷固件或动真实电压，除非用户明确要求。

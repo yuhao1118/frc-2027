@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""调用官方 corvus，集成 A/B 底盘常量及原生设备类型。
+"""调用官方 corvus，集成 A/B 底盘常量与原生设备类型。
 
 只调整源码包名和 Commands 资源边界，不生成第二份仿真参数。
+生成后人工标定 TunerConstants 的增益；再生成会覆盖标定值，必须 review 核对/恢复。
 """
 
 import argparse
@@ -51,7 +52,8 @@ def integrate_ctre(generated, class_name):
     )
     header = (
         "// CTRE 官方生成的底盘常量与原生设备类型，保留厂商控制实现。\n"
-        "// 由 scripts/generate_swerve.py 集成生成；修改输入后重生成，禁止手改。\n"
+        "// 由 scripts/generate_swerve.py 集成生成：官方生成结构不手改，标定增益允许人工二次标定。\n"
+        "// 再生成会覆盖人工标定值，重生成后必须 review 核对/恢复已确认的增益数值。\n"
     )
     generated = generated.replace("package first.robot.generated;", "package frc.robot.generated;")
     return header + generated.replace("class TunerConstants", f"class {class_name}")
@@ -61,15 +63,16 @@ def main(binary_override):
     binary = prepare_corvus(binary_override)
     out = ROOT / "src/main/java/frc/robot/generated"
     out.mkdir(parents=True, exist_ok=True)
+    gen_dir = ROOT / "generation/ctre"
     for input_name, class_name in (
         ("swerve.json", "TunerConstants6766"),
         ("swerve-b.json", "TunerConstants12429"),
     ):
-        source = ROOT / "generation/ctre" / input_name
+        source = gen_dir / input_name
         raw = source.with_name(f"{class_name}.java.raw")
         subprocess.run([str(binary), "swerve", "java", "-i", str(source), "-o", str(raw)], check=True)
         (out / f"{class_name}.java").write_text(integrate_ctre(raw.read_text(), class_name))
-    print("Generated official CTRE constants for CombatA and CombatB")
+    print("Generated official CTRE constants for CombatA/CombatB")
 
 
 if __name__ == "__main__":

@@ -30,7 +30,7 @@ flowchart LR
 | 1 · 输入 | `beforeScheduler()` 更新手柄、自动选择、底盘、相机与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
 | 2 · 定位 | Drive 排序视觉观测，Localization 按采样时刻更新里程计，再按曝光时刻融合 | 查询、场地转换、历史和预测共用一个估计器 |
 | 3 · 调度 | `CommandScheduler.run()` 处理按钮、默认命令与自动生命周期 | Drive 是唯一底盘 requirement；控制器输出机器人坐标目标 |
-| 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 更新灯效租期并渲染 | 原生请求不重复离散化，模式切换/故障/取消均停止 |
+| 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 更新灯效租期并渲染，末端由 `RobotVisualizer` 发布 `Robot/Components` | 原生请求不重复离散化，模式切换/故障/取消均停止 |
 
 真实入口如下；输入阶段和输出阶段由 RobotContainer 实现。
 
@@ -55,7 +55,9 @@ SIM 视觉生产端从 PhysicsWorld 曝光历史生成原始 `PhotonPipelineResu
 
 每个 Drive 拥有自己的 generator 状态、Localization 和 IO。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
 
-CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 PhysicsWorld 使用；SIM/REPLAY 不构造原生底盘。Choreo 模型和轨迹由官方应用维护，没有项目自定义模型文件或求解脚本。
+CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json` → `TunerConstants6766`）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 PhysicsWorld 使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM/REPLAY 不构造原生底盘。Choreo 模型和轨迹由官方应用维护，没有项目自定义模型文件或求解脚本。
+
+`RobotVisualizer`（`visualization/`）是纯计算/输出层，不是 Subsystem、不进 `beforeScheduler` 输入阶段；在 `afterScheduler` 末端只读已 `processInputs` 的电梯高度快照，组装 5 项纯 robot-relative `Pose3d[]` 发布到 `Robot/Components`，不消费 modulePositions/FusedPose/Localization（机身移动由 AdvantageScope base 位姿作父变换带动整套组件）。REPLAY 同路径从恢复输入重算。
 
 ## 4. 模式与边界
 

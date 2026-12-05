@@ -2,7 +2,7 @@
 
 机器人 profile 共用 Commands v2 控制代码，包含 Phoenix 底盘、Choreo 自动、PathPlanner 约束解算、多相机定位、驾驶辅助和 CANdle 灯效。SIM 使用独立轮力物理模型，REPLAY 从原始传感器输入重新计算定位与控制。
 
-当前配置是未标定示例，CombatA（6766）与 CombatB（12429）参数未齐时均保持未配置；仿真与回放用 CombatA 配置。未知代号与未 commissioning 的实车配置不创建运动设备。
+当前配置中 CombatA（6766）已迁移 2026 旧工程硬件参数（KrakenX60、几何/传动/CAN/ID/零位/电流限值）并 `commissioned=true`（仅底盘；实车驱动仍需固件/接线核实与用户授权）；CombatB（12429）仍是未标定示例。仿真与回放用 CombatA 配置。未知代号与未 commissioning 的实车配置不创建运动设备。
 
 ## 1. 快速运行
 
@@ -62,9 +62,11 @@ SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端
 python3 scripts/generate_swerve.py
 ```
 
-CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。A（6766）使用 `swerve.json` / `TunerConstants6766.java`，B（12429）使用 `swerve-b.json` / `TunerConstants12429.java`；真实 IO 直接使用对应生成的底盘和四轮常量。原始输出分别保存为 `TunerConstants6766.java.raw`、`TunerConstants12429.java.raw`。修改输入后重新生成，不手改生成 Java。当前两套输入都是未测量示例。
+CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。生成链只有一种官方输入：底盘身份（`swerve.json` / `swerve-b.json` → `TunerConstants6766.java` / `TunerConstants12429.java`）。A（6766）的 `swerve.json` 已填旧真车值（`can_s1`、Pigeon30、四模块 ID/零位/传动/几何、slip60/steer60），B（12429）仍是未测量示例。真实 IO 直接使用对应生成的底盘和四轮常量；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。原始输出分别保存为对应 `*.java.raw`。官方生成结构不手改；标定参数允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。
 
-下载[官方 Choreo](https://choreo.autos/)，打开 `src/main/deploy/choreo/6766-A.chor`，填写机器人模型、制作路线并求解导出 `.traj`。质量、惯量与驾驶限制在 DriveConfig 维护，共享轮组几何从 CTRE 常量读取；修改物理参数后同时在 Choreo 更新模型并重新求解。
+`TunerConstants6766` 的 drive 增益按转子单位换算（旧轮单位 ÷ driveRatio 6.026785714），steer 原值；质量/惯量（46.2/10.11099365）源旧 Choreo 导入、非本轮实测，旧记录的实测极速 5.12 已人工回填到 `kSpeedAt12Volts`；DriveConfig 轮组限速仍为 5.12，native 速度闭环不以 `SpeedAt12Volts` 限制输出。
+
+下载[官方 Choreo](https://choreo.autos/)，打开 `src/main/deploy/choreo/6766-A.chor`，填写机器人模型、制作路线并求解导出 `.traj`。质量、惯量与驾驶限制在 DriveConfig 维护，共享轮组几何从 CTRE 常量读取；修改物理参数后同时在 Choreo 更新模型并重新求解（本工程用 `6766-A.chor` 同一 KrakenX60 普通模型，CLI `--generate --all-trajectory` 重求解 `straight/arc`）。
 
 实际部署使用标准 `./gradlew deploy -PteamNumber=<实际队号>`，需完成 [实车标定](docs/guidance/calibration.md)。本次未执行部署。
 

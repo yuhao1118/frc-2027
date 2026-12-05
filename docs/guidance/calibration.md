@@ -1,6 +1,8 @@
 # 实车标定
 
-当前所有 profile 都是 `example-unmeasured-v1`，真实硬件默认关闭。仿真证明上层链路和验收方法可运行；轮径、CAN、相机和电压增益需在对应机器人上取得测量记录。
+当前 CombatA 已迁移 2026 旧工程硬件参数并 `commissioned=true`（仅底盘），CombatB 与其他机构仍是未标定示例。仿真证明上层链路和验收方法可运行；轮径、CAN、相机和电压增益需在对应机器人上取得测量记录。
+
+CombatA 标定增益（Slot0）写在 `TunerConstants6766` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块；不在 DriveConfig 手写增益，也不在真实 IO 追加第二次 apply。drive 增益按转子单位换算（旧轮单位 ÷ driveRatio），steer 原值。质量/惯量源旧 Choreo 导入、极速 5.12 源旧控制数据，均非本轮实测。commissioning 只表示硬件身份（CAN/ID/零位/几何）已迁移；实车驱动仍需固件/接线核实与用户授权。
 
 ## 1. 配置确认
 
@@ -28,7 +30,7 @@ Profile、相机、灯效各有 commissioning 开关。核实哪个模块才开�
 
 ## 3. 保存与复测
 
-人工确认后将硬件标定写回 CTRE 官方输入并重新生成；Java 控制参数与标定版本写在 DriveConfig。质量、惯量、轮组几何和电机模型在 Choreo 同步填写，再由官方工具求解。测量方法、环境、参数变更与验收记录放在新 Spec，原始日志放被忽略的证据目录。
+标准输入支持的硬件身份/几何参数（CAN/ID/零位/传动/几何）写回 CTRE 官方输入后重新生成；增益/实测极速等 `TunerConstants` 标定参数可在生成后人工更新，重生成会覆盖标定值，必须 review 核对/恢复。Java 控制参数与标定版本写在 DriveConfig。质量、惯量、轮组几何和电机模型在 Choreo 同步填写，再由官方工具求解。测量方法、环境、参数变更与验收记录放在新 Spec，原始日志放被忽略的证据目录。
 
 `COMPLETE` 表示测量流程结束；标定有效性还要检查采样质量和数据覆盖。工具不会自动把回归结果写入赛场配置。
 
