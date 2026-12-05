@@ -1,5 +1,5 @@
 // CombatA 真实视觉 IO：按 CombatA 相机配置组合 PhotonVision 相机。
-// 未 commissioning 的相机跳过，组合可能为空。
+// 所有配置相机默认接入真实 PhotonCamera，断连由 Connected 展示。
 package frc.robot.subsystems.vision;
 
 import java.util.ArrayList;
@@ -16,14 +16,11 @@ public final class VisionIOCombatA extends VisionIOGroup {
     super(buildCameras(VisionConfig.combatA(), field, heading));
   }
 
-  // 按配置构造已 commissioning 的相机列表；CombatB 复用同一构造逻辑。
+  // 按配置构造全部相机；CombatB 复用同一构造逻辑。
   static List<VisionIO> buildCameras(
       VisionConfig config, Field field, DoubleFunction<Optional<Rotation2d>> heading) {
     var cameras = new ArrayList<VisionIO>();
     for (var camera : config.cameras()) {
-      if (!camera.commissioned()) {
-        continue;
-      }
       cameras.add(
           new VisionIOPhotonVision(new PhotonCamera(camera.name()), camera, field, heading));
     }

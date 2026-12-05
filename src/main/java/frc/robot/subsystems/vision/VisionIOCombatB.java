@@ -1,5 +1,5 @@
 // CombatB 真实视觉 IO：按 CombatB 相机配置组合 PhotonVision 相机。
-// 参数未齐时保持未配置，组合为空。
+// 复用 CombatA 的 buildCameras 构造逻辑，所有配置相机默认接入真实 PhotonCamera。
 package frc.robot.subsystems.vision;
 
 import java.util.Optional;

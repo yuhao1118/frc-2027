@@ -84,42 +84,50 @@
             },
             {
               "type": 1,
-              "title": "Vision residuals",
+              "title": "Vision status",
               "controller": {
-                "leftSources": [
-                  {
-                    "type": "line",
-                    "logKey": "/RealOutputs/Localization/Vision/front-left/ResidualMeters",
-                    "logType": "Number",
-                    "visible": true,
-                    "options": {
-                      "color": "#2563eb"
-                    }
-                  },
-                  {
-                    "type": "line",
-                    "logKey": "/RealOutputs/Localization/Vision/front-right/ResidualMeters",
-                    "logType": "Number",
-                    "visible": true,
-                    "options": {
-                      "color": "#e07b22"
-                    }
-                  },
-                  {
-                    "type": "line",
-                    "logKey": "/RealOutputs/Localization/Vision/rear/ResidualMeters",
-                    "logType": "Number",
-                    "visible": true,
-                    "options": {
-                      "color": "#16a085"
-                    }
-                  }
-                ],
+                "leftSources": [],
                 "rightSources": [],
                 "discreteSources": [
                   {
                     "type": "stripes",
-                    "logKey": "/RealOutputs/Localization/Quality",
+                    "logKey": "/RealOutputs/Vision/front-left/Connected",
+                    "logType": "Boolean",
+                    "visible": true,
+                    "options": {
+                      "color": "#2563eb"
+                    }
+                  },
+                  {
+                    "type": "stripes",
+                    "logKey": "/RealOutputs/Vision/front-right/Connected",
+                    "logType": "Boolean",
+                    "visible": true,
+                    "options": {
+                      "color": "#e07b22"
+                    }
+                  },
+                  {
+                    "type": "stripes",
+                    "logKey": "/RealOutputs/Vision/rear/Connected",
+                    "logType": "Boolean",
+                    "visible": true,
+                    "options": {
+                      "color": "#16a085"
+                    }
+                  },
+                  {
+                    "type": "stripes",
+                    "logKey": "/RealOutputs/Vision/Healthy",
+                    "logType": "Boolean",
+                    "visible": true,
+                    "options": {
+                      "color": "#7c3aed"
+                    }
+                  },
+                  {
+                    "type": "stripes",
+                    "logKey": "/RealOutputs/Vision/front-left/Decision",
                     "logType": "String",
                     "visible": true,
                     "options": {
@@ -128,11 +136,20 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "/RealOutputs/Localization/Vision/front-left/Decision",
+                    "logKey": "/RealOutputs/Vision/front-right/Decision",
                     "logType": "String",
                     "visible": true,
                     "options": {
                       "color": "#e07b22"
+                    }
+                  },
+                  {
+                    "type": "stripes",
+                    "logKey": "/RealOutputs/Vision/rear/Decision",
+                    "logType": "String",
+                    "visible": true,
+                    "options": {
+                      "color": "#16a085"
                     }
                   }
                 ],

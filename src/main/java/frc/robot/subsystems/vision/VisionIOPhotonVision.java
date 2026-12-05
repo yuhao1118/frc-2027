@@ -3,6 +3,7 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.field.FieldGeometry;
+import frc.robot.subsystems.vision.FrameObservation.CameraCalibration;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.Optional;
 import java.util.Set;
@@ -28,7 +29,20 @@ public final class VisionIOPhotonVision implements VisionIO {
     this.camera = camera;
     // NT 名称与读取端一致；逻辑名称用于日志、来源与逐相机去重，真实与仿真统一。
     this.logicalName = config.name();
-    solver = new FrameObservation.Solver(config, field, heading);
+    // 内参从 PhotonCamera NT 读取；matrix 或 dist 缺失时返回 empty，Solver 跳过 Constrained。
+    solver =
+        new FrameObservation.Solver(
+            config,
+            field,
+            heading,
+            () -> {
+              var matrix = camera.getCameraMatrix();
+              var dist = camera.getDistCoeffs();
+              if (matrix.isEmpty() || dist.isEmpty()) {
+                return Optional.empty();
+              }
+              return Optional.of(new CameraCalibration(matrix.get(), dist.get()));
+            });
     fieldTagIds = FieldGeometry.tagIds(field);
   }
 

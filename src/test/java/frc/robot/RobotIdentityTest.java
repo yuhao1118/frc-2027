@@ -26,7 +26,7 @@ class RobotIdentityTest {
 
     var vision = VisionConfig.combatA();
     assertEquals(3, vision.cameras().size());
-    assertTrue(vision.cameras().stream().noneMatch(VisionConfig.Camera::commissioned));
+    // 所有配置相机默认接入真实 PhotonCamera（commissioned 字段已删除）。
 
     var lights = LightsConfig.combatA();
     assertFalse(lights.commissioned());

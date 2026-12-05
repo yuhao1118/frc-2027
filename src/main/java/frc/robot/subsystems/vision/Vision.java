@@ -44,6 +44,11 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
     Logger.processInputs("Vision/Frames", inputs);
     recordTagPoses();
 
+    // 逐相机 Connected：用已记录输入展示真实连接状态，Published ≠ Connected ≠ Accepted。
+    for (int i = 0; i < inputs.cameras.length; i++) {
+      Logger.recordOutput("Vision/" + inputs.cameras[i] + "/Connected", inputs.connected[i]);
+    }
+
     // 结构化观测直接来自 IO，无需解码；按曝光时刻跨相机排序，各相机独立去重后发布定位观测。
     double now = clock.getAsDouble();
     var frames = new ArrayList<>(List.of(inputs.frames));

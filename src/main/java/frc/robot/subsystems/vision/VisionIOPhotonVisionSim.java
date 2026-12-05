@@ -17,8 +17,8 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.smartdashboard.Field2d;
 
 /**
- * 仿真视觉 IO：生产端曝光/延迟/NT 发布与场地图，读取端复用实车入口。生产与读取共用同名 PhotonCamera 句柄，使原始结果经 NT 往返；不提升实车
- * commissioning，不增加仿真专用解算入口。
+ * 仿真视觉 IO：生产端曝光/延迟/NT 发布与场地图，读取端复用实车入口。生产与读取共用同名 PhotonCamera 句柄，使原始结果经 NT
+ * 往返；所有配置相机默认接入，不增加仿真专用解算入口。
  */
 public final class VisionIOPhotonVisionSim implements VisionIO {
   private final VisionSimProducer producer;

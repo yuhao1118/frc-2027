@@ -5,11 +5,13 @@ package frc.robot.subsystems.vision;
 
 import frc.robot.field.FieldGeometry;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.DoubleFunction;
+import java.util.function.Supplier;
 import org.photonvision.PhotonPoseEstimator;
 import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.targeting.PhotonTrackedTarget;
@@ -19,6 +21,10 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.math.linalg.Matrix;
+import org.wpilib.math.numbers.N1;
+import org.wpilib.math.numbers.N3;
+import org.wpilib.math.numbers.N8;
 
 /** 固定蓝方坐标的相机解算观测；角度均为弧度，可作为结构化回放输入。 */
 public record FrameObservation(
@@ -40,15 +46,16 @@ public record FrameObservation(
     SolveStrategy solve) {
 
   /**
-   * 求解策略。LOWEST_AMBIGUITY 仅旧日志回放保留，新求解器不再产生；新增可靠完整单标签 SINGLE_TAG_PNP 与无解
-   * NO_SOLUTION。枚举顺序固定，旧日志按记录值恢复。
+   * 求解策略。LOWEST_AMBIGUITY 仅旧日志回放保留，新求解器不再产生；新增可靠完整单标签 SINGLE_TAG_PNP、Constrained 地面约束 CONSTRAINED
+   * 与无解 NO_SOLUTION。枚举顺序固定，旧日志按记录值恢复。
    */
   public enum SolveStrategy {
     MULTITAG,
     HEADING_ASSISTED_SINGLE_TAG,
     LOWEST_AMBIGUITY,
     SINGLE_TAG_PNP,
-    NO_SOLUTION
+    NO_SOLUTION,
+    CONSTRAINED
   }
 
   // 帧质量阈值：未来容差与单标签歧义沿用 PhotonVision 建议，解算高度按 6328 经验值。
@@ -120,11 +127,12 @@ public record FrameObservation(
     if (!FieldGeometry.contains(field, x, y, .5)) {
       return "OutsideField";
     }
-    // 单标签歧义只约束旧 LOWEST_AMBIGUITY 帧；可靠完整单标签已通过阈值，历史航向辅助不因
-    // 完整 PnP 歧义高而被通用门槛误拒。多标签不检查单标签歧义。
+    // 单标签歧义只约束旧 LOWEST_AMBIGUITY 帧；可靠完整单标签已通过阈值，历史航向辅助与 Constrained
+    // 地面约束解不因完整 PnP 歧义高而被通用门槛误拒。多标签不检查单标签歧义。
     if (tagCount == 1
         && solve != SolveStrategy.SINGLE_TAG_PNP
         && solve != SolveStrategy.HEADING_ASSISTED_SINGLE_TAG
+        && solve != SolveStrategy.CONSTRAINED
         && ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
       return "WeakSingleTag";
     }
@@ -146,18 +154,27 @@ public record FrameObservation(
     return new Transform3d(c.x(), c.y(), c.z(), new Rotation3d(c.roll(), c.pitch(), c.yaw()));
   }
 
+  /** PhotonVision 内参；矩阵来自 PhotonCamera.getCameraMatrix/getDistCoeffs 的 NT 读取。 */
+  public record CameraCalibration(Matrix<N3, N3> cameraMatrix, Matrix<N8, N1> distCoeffs) {}
+
   /** 把 PhotonVision 原始结果解算成相机观测；真实与仿真共用。 */
   static final class Solver {
     private final Camera camera;
     private final Field field;
     private final PhotonPoseEstimator estimator;
     private final DoubleFunction<Optional<Rotation2d>> heading;
+    private final Supplier<Optional<CameraCalibration>> calibration;
     private final Set<Integer> fieldTagIds;
 
-    Solver(Camera camera, Field field, DoubleFunction<Optional<Rotation2d>> heading) {
+    Solver(
+        Camera camera,
+        Field field,
+        DoubleFunction<Optional<Rotation2d>> heading,
+        Supplier<Optional<CameraCalibration>> calibration) {
       this.camera = camera;
       this.field = field;
       this.heading = heading;
+      this.calibration = calibration;
       estimator = new PhotonPoseEstimator(field, cameraTransform(camera));
       fieldTagIds = FieldGeometry.tagIds(field);
     }
@@ -165,7 +182,7 @@ public record FrameObservation(
     FrameObservation solve(PhotonPipelineResult result) {
       double time = result.getTimestampSeconds();
 
-      // 1. 多标签联合解优先；成功即独立视觉航向。
+      // 1. 多标签联合解优先；成功即独立视觉航向，不被 Constrained 覆盖。
       var multitag = estimator.estimateCoprocMultiTagPose(result);
       if (multitag.isPresent()) {
         return frame(
@@ -178,26 +195,22 @@ public record FrameObservation(
             true);
       }
 
-      // 2. 可靠完整单标签：在所有可见标签里选歧义最低且 ≤ 阈值的合格目标，用其完整 PnP
+      // 2. Constrained 地面约束解：无 MultiTag 时尝试，固定 headingFree=false、
+      //    independentHeading=false；种子来自同帧已知单标签 PnP。成功或 empty+可靠 seed
+      //    时直接返回；不可用或 empty+高歧义 seed 时回退后续分支。
+      var constrained = tryConstrained(result, time);
+      if (constrained != null) {
+        return constrained;
+      }
+
+      // 3. 可靠完整单标签：在所有可见标签里选歧义最低且 ≤ 阈值的合格目标，用其完整 PnP
       //    解反推三维位姿，不代入历史航向。质量判定与实际求解对应同一目标。
       var reliable = pickReliableSingleTag(result);
       if (reliable != null) {
-        var tagPose = field.getTagPose(reliable.getFiducialId()).orElseThrow();
-        var pose =
-            tagPose
-                .transformBy(reliable.getBestCameraToTarget().inverse())
-                .transformBy(cameraTransform(camera).inverse());
-        return frame(
-            result,
-            time,
-            pose,
-            List.of(reliable),
-            SolveStrategy.SINGLE_TAG_PNP,
-            reliable.getPoseAmbiguity(),
-            true);
+        return singleTagPnpFrame(result, time, reliable);
       }
 
-      // 3. 历史航向辅助：完整单标签不可靠时，用曝光时刻历史航向加最佳目标距离/角度求平移，
+      // 4. 历史航向辅助：完整单标签不可靠时，用曝光时刻历史航向加最佳目标距离/角度求平移，
       //    yaw 取历史航向，仅融合平移。辅助前库内已校验目标 ID 与标签位姿。
       var exposureHeading = heading.apply(time);
       if (exposureHeading.isPresent()) {
@@ -217,8 +230,128 @@ public record FrameObservation(
         }
       }
 
-      // 4. 无解：保留身份与时间，由 rejection 以 NoSolution 拒绝；不产生仅含历史航向的视觉帧。
+      // 5. 无解：保留身份与时间，由 rejection 以 NoSolution 拒绝；不产生仅含历史航向的视觉帧。
       return frame(result, time, Pose3d.ZERO, List.of(), SolveStrategy.NO_SOLUTION, -1, false);
+    }
+
+    /**
+     * Constrained 地面约束解分支。返回 CONSTRAINED 帧（成功）、SINGLE_TAG_PNP 帧（empty + 可靠 seed）或 null（不可用 / empty
+     * + 高歧义 seed）。null 时由 solve 回退可靠 PnP / 航向辅助 / 无解。
+     */
+    private FrameObservation tryConstrained(PhotonPipelineResult result, double time) {
+      // 收集可见已知标签；逐 Tag 必须恰有 4 个有限角点，否则整帧不调用 Constrained。
+      var knownTargets = new ArrayList<PhotonTrackedTarget>();
+      for (var target : result.getTargets()) {
+        if (!fieldTagIds.contains(target.getFiducialId())) {
+          continue;
+        }
+        var corners = target.getDetectedCorners();
+        if (corners == null || corners.size() != 4) {
+          return null;
+        }
+        for (var corner : corners) {
+          if (!Double.isFinite(corner.x) || !Double.isFinite(corner.y)) {
+            return null;
+          }
+        }
+        knownTargets.add(target);
+      }
+      if (knownTargets.isEmpty()) {
+        return null;
+      }
+
+      // 取内参；matrix 与 dist 均须可用，否则跳过 Constrained。
+      var calibOpt = calibration.get();
+      if (calibOpt.isEmpty()) {
+        return null;
+      }
+      var calib = calibOpt.get();
+
+      // 取曝光时刻历史航向；headingFree=false 调用前必须可用，否则库内 headingBuffer 抛异常。
+      var exposureHeading = heading.apply(time);
+      if (exposureHeading.isEmpty()) {
+        return null;
+      }
+
+      // 选 seed：先筛有效有限非负歧义且有限 seedPose 候选，再按歧义最低、并列 Tag ID 升序。
+      // NaN 比较均 false 会被选为 seed 且阻止后续合法候选替换；Infinity 同理。必须 finite 且 ≥0。
+      PhotonTrackedTarget seed = null;
+      Pose3d seedPose = null;
+      for (var target : knownTargets) {
+        double ambiguity = target.getPoseAmbiguity();
+        if (!Double.isFinite(ambiguity) || ambiguity < 0) {
+          continue;
+        }
+        Pose3d pose = singleTagPose(target);
+        if (!isFinite(pose)) {
+          continue;
+        }
+        if (seed == null
+            || ambiguity < seed.getPoseAmbiguity()
+            || (ambiguity == seed.getPoseAmbiguity()
+                && target.getFiducialId() < seed.getFiducialId())) {
+          seed = target;
+          seedPose = pose;
+        }
+      }
+      if (seed == null) {
+        return null;
+      }
+
+      // 注入曝光航向后调用 Constrained；headingFree=false、headingScaleFactor=1.0。
+      estimator.resetHeadingData(time, exposureHeading.get());
+      var constrained =
+          estimator.estimateConstrainedSolvepnpPose(
+              result, calib.cameraMatrix(), calib.distCoeffs(), seedPose, false, 1.0);
+      if (constrained.isPresent()) {
+        return frame(
+            result,
+            time,
+            constrained.get().estimatedPose,
+            constrained.get().targetsUsed,
+            SolveStrategy.CONSTRAINED,
+            seed.getPoseAmbiguity(),
+            false);
+      }
+
+      // Constrained empty：可靠 seed（歧义 ≤ 阈值）返回单标签 PnP；高歧义 seed 不当合格观测。
+      if (seed.getPoseAmbiguity() <= MAX_SINGLE_TAG_AMBIGUITY) {
+        return singleTagPnpFrame(result, time, seed);
+      }
+      return null;
+    }
+
+    /** 由单标签完整 PnP 解反推三维位姿，组装 SINGLE_TAG_PNP 帧。 */
+    private FrameObservation singleTagPnpFrame(
+        PhotonPipelineResult result, double time, PhotonTrackedTarget tag) {
+      var pose = singleTagPose(tag);
+      return frame(
+          result,
+          time,
+          pose,
+          List.of(tag),
+          SolveStrategy.SINGLE_TAG_PNP,
+          tag.getPoseAmbiguity(),
+          true);
+    }
+
+    /** 单标签 PnP 位姿：标签场地位姿经 cameraToTarget 与相机外参反推。 */
+    private Pose3d singleTagPose(PhotonTrackedTarget tag) {
+      var tagPose = field.getTagPose(tag.getFiducialId()).orElseThrow();
+      return tagPose
+          .transformBy(tag.getBestCameraToTarget().inverse())
+          .transformBy(cameraTransform(camera).inverse());
+    }
+
+    private static boolean isFinite(Pose3d pose) {
+      var t = pose.getTranslation();
+      var r = pose.getRotation();
+      return Double.isFinite(t.getX())
+          && Double.isFinite(t.getY())
+          && Double.isFinite(t.getZ())
+          && Double.isFinite(r.getX())
+          && Double.isFinite(r.getY())
+          && Double.isFinite(r.getZ());
     }
 
     /** 选歧义最低且有效的合格单标签；并列按标签 ID 升序。无效歧义（-1）不进入此分支。 */

@@ -78,6 +78,7 @@ class FrameObservationTest {
           public void updateInputs(VisionIOInputs in) {
             in.frames = frames;
             in.cameras = new String[] {"left", "right"};
+            in.connected = new boolean[] {true, true};
           }
         };
     try (var vision = new Vision(io, FieldAssembly.create(), accepted::add, () -> 1.1)) {
@@ -139,5 +140,36 @@ class FrameObservationTest {
     assertEquals(
         "NoSolution",
         singleTag(FrameObservation.SolveStrategy.NO_SOLUTION, -1, false).rejection(field, 1.1));
+  }
+
+  @Test
+  void constrainedFrameBypassesWeakSingleTagGate() {
+    var field = FieldAssembly.create();
+    // Constrained 地面约束解：independentHeading=false，即使 seed 歧义高也不被 WeakSingleTag 拒绝。
+    assertEquals(
+        "", singleTag(FrameObservation.SolveStrategy.CONSTRAINED, .9, false).rejection(field, 1.1));
+    // 低歧义 seed 同样通过。
+    assertEquals(
+        "", singleTag(FrameObservation.SolveStrategy.CONSTRAINED, .1, false).rejection(field, 1.1));
+    // CONSTRAINED 帧仍受有限值、时间、场地边界与高度筛选约束（构造非有限 z 触发 NonPlanarPose）。
+    var nonPlanar =
+        new FrameObservation(
+            0,
+            1,
+            1,
+            1.06,
+            0,
+            2,
+            3,
+            1.5,
+            0,
+            0,
+            0,
+            1,
+            2,
+            .9,
+            false,
+            FrameObservation.SolveStrategy.CONSTRAINED);
+    assertEquals("NonPlanarPose", nonPlanar.rejection(field, 1.1));
   }
 }

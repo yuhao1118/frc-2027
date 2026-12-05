@@ -43,7 +43,7 @@ public final class VisionAssembly {
       return new VisionIOPhotonVisionSim(
           config, field, sim.world(), clock, heading, Long.getLong("frc.sim.seed", 6766));
     }
-    // 真实相机按代号组合；未 commissioning 的相机在 CombatA/B 内部跳过。
+    // 真实相机按代号组合；所有配置相机默认接入真实 PhotonCamera，断连由 Connected 展示。
     return switch (mode) {
       case COMBAT_A -> new VisionIOCombatA(field, heading);
       case COMBAT_B -> new VisionIOCombatB(field, heading);

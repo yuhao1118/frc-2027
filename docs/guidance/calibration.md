@@ -15,7 +15,7 @@ CombatA 标定增益（Slot0）写在 `TunerConstants6766` 的 `driveGains`/`ste
 | 相机内参 / 外参 | m / rad | 标定板及安装测量；相机端 PhotonVision 版本与固定 PhotonLib 匹配 |
 | CANdle 分区 / 通道顺序 | LED 下标 / RGBW 顺序 | 实际灯带长度、左右方向和恢复测试 |
 
-Profile、相机、灯效各有 commissioning 开关。核实哪个模块才开启哪个模块；更改队号需要重启。
+Profile、灯效保留 commissioning 开关；相机默认接入（不再有 commissioning 开关），核实哪个模块才开启哪个模块；更改队号需要重启。相机内参在 PhotonVision 网页标定，外参在安装测量后更新配置。
 
 ## 2. 测量流程
 
