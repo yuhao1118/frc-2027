@@ -62,7 +62,7 @@ SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端
 python3 scripts/generate_swerve.py
 ```
 
-CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。生成链只有一种官方输入：底盘身份（`swerve.json` / `swerve-b.json` → `TunerConstants6766.java` / `TunerConstants12429.java`）。A（6766）的 `swerve.json` 已填旧真车值（`can_s1`、Pigeon30、四模块 ID/零位/传动/几何、slip60/steer60），B（12429）仍是未测量示例。真实 IO 直接使用对应生成的底盘和四轮常量；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。原始输出分别保存为对应 `*.java.raw`。官方生成结构不手改；标定参数允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。
+CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。生成链只有一种官方输入：底盘身份（`swerve.json` / `swerve-b.json` → `TunerConstants6766.java` / `TunerConstants12429.java`）。A（6766）的 `swerve.json` 已填旧真车值（`can_s1`、Pigeon30、四模块 ID/零位/传动/几何、slip60/steer60），B（12429）仍是未测量示例。真实 IO 直接使用对应生成的底盘和四轮常量；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。原始输出分别保存为对应 `*.java.raw`。官方生成结构不手改；标定参数允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。接入流程见 [CTRE 底盘接入](docs/guidance/ctre-integration.md)。
 
 `TunerConstants6766` 的 drive 增益按转子单位换算（旧轮单位 ÷ driveRatio 6.026785714），steer 原值；质量/惯量（46.2/10.11099365）源旧 Choreo 导入、非本轮实测，旧记录的实测极速 5.12 已人工回填到 `kSpeedAt12Volts`；DriveConfig 轮组限速仍为 5.12，native 速度闭环不以 `SpeedAt12Volts` 限制输出。
 
@@ -74,7 +74,7 @@ CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。生成�
 
 - [架构与线程边界](ARCHITECTURE.md) · [AI/开发硬约束](AGENTS.md) · [spec 驱动开发](docs/guidance/spec-driven-development.md)
 - [新电脑搭建](docs/guidance/workspace-setup.md) · [环境与依赖](docs/guidance/environment.md) · [开发入门](docs/guidance/development.md)
-- [代码风格](docs/guidance/code-style.md) · [分支管理](docs/guidance/git-workflow.md) · [技术调研](docs/guidance/research.md)
+- [代码风格](docs/guidance/code-style.md) · [分支管理](docs/guidance/git-workflow.md) · [技术调研](docs/guidance/research.md) · [CTRE 电机使用手册](docs/guidance/ctre-motor-best-practices.md)
 - [坐标、时间与配置](docs/reference/coordinates-config.md) · [日志契约与诊断](docs/reference/logging.md) · [仿真验证场景](docs/reference/verification-scenarios.md) · [调参规则](docs/guidance/tuning.md)
 - [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉/定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)
 - [AdvantageScope 布局](dashboards/advantagescope/README.md) · [模块模板](docs/reference/module-template.md)

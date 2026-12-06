@@ -18,6 +18,8 @@
 
 Full 和 Lite 都放在 `specs/YYYYMMDD-feature/`，都需要用户 review。Fast path 是例外而非第三类 spec——发现范围扩大、风险或含糊就升级 Lite/Full 并等待 review，不能只凭文件少或文档后缀判断。
 
+**简单文档/入口调整直接实施**（用户授权）：目标清楚的简单文档改动、规则入口与导航调整直接实施，最后交用户验收，不逐项索要审批；已有 Full/Lite 任务中的简单修正同步记录到对应 spec 即可。重大控制、硬件、公共与日志回放契约改动仍按原有 Full/Lite 分类与审批规则。范围扩大或出现含糊时升级 Lite/Full 并等待 review。
+
 ### 审批规则（Full / Lite）
 
 - 开始持久实现之前：理解需求 → 调研现状 → 选择 spec 模式 → 在 `specs/` 写齐文档 → 向用户呈现当前版本 → 等待明确 review 批准 → 任务分支/worktree 实施与验收。
@@ -143,14 +145,17 @@ frc/robot/
 | --- | --- | --- |
 | 任何改动 | [spec 驱动开发](docs/guidance/spec-driven-development.md) | 先分类；Full/Lite 经 review 后实施，Fast 说明理由后直接实施 |
 | 新电脑首次 clone | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | 标准构建与交互仿真启动 |
-| 新机构 | `docs/reference/module-template.md` | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
+| 新增/修改 subsystem | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑定位/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | 灯效 AGENTS | 分区仲裁、租期、释放、断连恢复；实机动画另测 |
 | vendor/生成 | `generation/ctre/`、迁移记录 | 标准 `build` 与桌面 JNI；部署和实车另行授权验收 |
 | 技术调研 | [调研指南](docs/guidance/research.md) | 记录仓库/commit/文件路径与采用/不采用原因 |
+| CTRE设备、底盘参数与物理模型 | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) | 按设备文档规则选文 |
 
 模块级规则在各模块自己的 `AGENTS.md`：[底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)。
+
+涉及 CTRE 设备、底盘生成/装配、轮组参数（含 DriveConfig）或整车物理模型，先读 [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md)，再按其中规则选文。
 
 ## 7. Agent 工作流与 Skill
 

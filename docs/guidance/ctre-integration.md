@@ -61,4 +61,4 @@ Phoenix DAQ 回调只复制缓存测量入队；定位由主线程的 Localizati
 质量、惯量、轮径、传动或几何变化后，在 Choreo 更新模型并重新求解；新轨迹重新验证，不沿用旧路径成绩。
 原始传感器日志可用于重算定位和控制参数，无法替代参数变化后的真实运动验证。
 
-相关指南：[实车标定](guidance/calibration.md) · [调参](guidance/tuning.md) · [坐标与参数](reference/coordinates-config.md)。
+相关指南：[实车标定](calibration.md) · [调参](tuning.md) · [坐标与参数](../reference/coordinates-config.md) · [CTRE 电机使用手册](ctre-motor-best-practices.md)。

@@ -1,0 +1,60 @@
+# 子系统开发规则
+
+本文件是全部子系统共享的开发规则。各模块 AGENTS 只补各自专属规则，机构接入详例由 [模块模板](../../../../../../docs/reference/module-template.md) 维护。
+
+## 目录与职责
+
+一个机构独立一个包，放在 `subsystems/<name>/`。文件按角色分工，IO 实现按设备和模式选择：
+
+| 文件 | 职责 | 命名示例 |
+|---|---|---|
+| `Name.java` | 模块资源与业务接口；需要互斥的资源通过 `addRequirements` 获得；硬件访问只在 IO | `Drive.java` / `Vision.java` / `Lights.java` |
+| `NameConfig.java` | 不可变参数；`combatA()` / `combatB()` 承载两台车差异 | `DriveConfig.java` |
+| `NameAssembly.java` | 按运行模式装配 IO——实车建真实设备、仿真选对应仿真实现、回放留空 | `DriveAssembly.java` |
+| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
+
+回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的 requirements，不要求无关机构占用 Lights。
+
+RobotContainer 装配各模块、连接数据流、安装手柄绑定与自动。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
+
+## 周期与运行模式
+
+- 输入在 `beforeScheduler` 读一次并记录，本周期控制只用这一份；`periodic()` 不重复读取或融合。
+- 需位姿时读 Localization，它是位姿唯一来源；物理真值不读估计器。
+- 运动命令结束/中断时停止运动输出并释放使用的灯效句柄；灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
+- `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。未 commissioning 的实车配置不创建运动硬件；SIM/REPLAY 用 CombatA 配置。
+- REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。
+- 后台线程只复制缓存并入队，不做决策。
+
+## 仿真边界
+
+- **机构/环境物理**由 Sim IO 或独立物理模型计算，可用 WPILib 物理模型计算电机与负载；CTRE 控制器行为交给官方 SimState（`TalonFXSimState`）。
+- **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接物理模型与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
+- **设备创建边界**：SIM 可创建厂商桌面仿真设备；真实硬件仅 REAL 且 commissioning 成立时创建；REPLAY 不建设备；主周期顺序与线程约束不变。
+
+闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分（可有传动、惯量、重力、摩擦、限位与接触）→ 按物理传动比回填 RawRotorPosition 和 RotorVelocity（远端传感器也更新其官方 SimState）→ 共用 IO 读取反馈。
+
+验收应确认经过同一配置/请求/反馈链，能发现配置/控制错误；理想运动模型只能验证上层逻辑，不可当 Phoenix 控制链验收。
+
+## 设备相关文档
+
+- 首次技术建议前完整读当前 worktree 对应文档。
+- 委派子 Agent 时在 prompt 给出 worktree、根/子系统规则与所选文档路径，由子 Agent 自己读。
+- 路径错误先定位当前 worktree 文件恢复；确认缺失/权限拒绝/读取不完整则报告缺口并暂停当前任务，只可继续独立无关任务。
+- Full/Lite 记录采用的规则，Fast path 交付简述。
+
+### CTRE 电机
+
+| 任务 | 必读文档 |
+|---|---|
+| 普通 CTRE 机构（TalonFX 升降/滚筒/飞轮等） | [电机手册](../../../../../../docs/guidance/ctre-motor-best-practices.md) |
+| 底盘生成/装配/标定回写/轮组参数源（含 DriveConfig） | 电机手册 + [底盘接入](../../../../../../docs/guidance/ctre-integration.md) |
+| 仅整车物理模型 | 底盘接入 |
+
+按 IO、设备依赖、控制请求和状态信号识别 Phoenix 运动设备；CAN 信号操作条件式见电机手册第 3 章。同一任务跨多类时合并所需文档。
+
+不触发：纯轨迹/定位算法（`GatedTrajectoryFollower`/`DriveToPose` 容差）、仅 CANdle 灯效、纯 PhotonVision 视觉——这些在各模块 AGENTS 和对应 guidance 维护。
+
+## 模块导航
+
+[底盘](drive/AGENTS.md) · [视觉](vision/AGENTS.md) · [灯效](lights/AGENTS.md) · [模块模板](../../../../../../docs/reference/module-template.md) · [根 AGENTS](../../../../../../AGENTS.md) · [ARCHITECTURE](../../../../../../ARCHITECTURE.md)
