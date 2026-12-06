@@ -24,6 +24,8 @@
 
 新增机构从 [模板](../reference/module-template.md) 复制到独立包，注入配置和 IO。装配入口注册设备、命令和灯效任务；Subsystem 的硬件访问留在 IO。
 
+**新增/修改 subsystem**：先读 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 获取共用开发规则（目录与职责、周期与运行模式）。CTRE 设备/信号/请求设计与诊断按设备文档规则读 [CTRE 电机使用手册](ctre-motor-best-practices.md)；底盘生成/装配/轮组参数与标定回写、整车物理模型同步按设备文档规则读 [CTRE 底盘接入](ctre-integration.md) 或两文，在方案设计前完整读。
+
 代码变化后先停止旧仿真进程，再从当前工作区重新 `./gradlew run`，不能继续用旧进程验收。IDE 直接调试 `frc.robot.Main` 前先 `./gradlew compileJava`，确认 class 产物已生成。
 
 ## Sim IO 实现与仿真验收
@@ -35,6 +37,8 @@
 - **改物理模型本身**（轮力、接触、电机动力学、几何真值生成）才同步 `PhysicsWorld`；控制器调参不在此列。
 
 验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」，记录 `Simulation/GroundTruth` 与 `Localization/FusedPose` 各自对目标的误差。普通测试辅助，不能用编译通过替代仿真行为。标准场景（straight/arc + 禁用停车 + 取消重运行）见 [仿真验证场景](../reference/verification-scenarios.md)。
+
+REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS 仿真边界节](../../src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)。
 
 ## 回放
 

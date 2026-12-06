@@ -18,6 +18,8 @@
 
 Full 和 Lite 都放在 `specs/YYYYMMDD-feature/`，都需要用户 review。Fast path 是例外而非第三类 spec——发现范围扩大、风险或含糊就升级 Lite/Full 并等待 review，不能只凭文件少或文档后缀判断。
 
+**简单文档/入口调整直接实施**（用户授权）：目标清楚的简单文档改动、规则入口与导航调整直接实施，最后交用户验收，不逐项索要审批；已有 Full/Lite 任务中的简单修正同步记录到对应 spec 即可。重大控制、硬件、公共与日志回放契约改动仍按原有 Full/Lite 分类与审批规则。范围扩大或出现含糊时升级 Lite/Full 并等待 review。
+
 ### 审批规则（Full / Lite）
 
 - 开始持久实现之前：理解需求 → 调研现状 → 选择 spec 模式 → 在 `specs/` 写齐文档 → 向用户呈现当前版本 → 等待明确 review 批准 → 任务分支/worktree 实施与验收。
@@ -62,7 +64,7 @@ frc/robot/
 ├── Constants.java        运行模式（COMBAT_A/B/SIM/REPLAY）与控制周期，启动时一次解析
 ├── Robot.java            LoggedOpModeRobot：配置日志、调度器、安排每周期顺序
 ├── RobotContainer.java   组合根：装配各模块、连接数据流、安装手柄绑定与自动
-├── generated/            CTRE 官方 A/B 常量与原生设备类型——禁止手改
+├── generated/            CTRE 官方 A/B 常量与原生设备类型——官方生成结构不手改，TunerConstants 标定参数可人工二次标定
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝镜像变换
 ├── localization/         Localization：融合轮组/陀螺仪/视觉，是控制位姿的唯一来源
@@ -96,7 +98,7 @@ frc/robot/
 | 改定位融合或视觉 | `localization/` + `subsystems/vision/` | Localization 是位姿唯一来源；改融合后跑定位/视觉测试 |
 | 加 / 改灯效 | `subsystems/lights/` + `WithLights` 装饰命令 | 分区仲裁、租期、`end/interrupt` 释放句柄 |
 | 改物理模型 | `DriveConfig` + `simulation/PhysicsWorld`；共享几何来自 CTRE 常量 | 修改物理参数后在官方 Choreo 更新模型并重新求解 |
-| 生成资产 | 官方 Choreo；`scripts/generate_swerve.py` 包装官方 corvus | 只维护标准工具输入；生成文件禁止手改 |
+| 生成资产 | 官方 Choreo；`scripts/generate_swerve.py` 包装官方 corvus | 使用标准工具输入；官方生成结构不手改，TunerConstants 标定参数允许人工二次标定（再生成会覆盖，需 review 恢复） |
 | 手柄映射 / 输入 | `controls/` | 输入在 `beforeScheduler` 记录一次，控制只用这一份 |
 | 场地常量 / 红蓝变换 | `field/` | FieldAssembly 创建必需布局；容器、视觉共用原生 Field，具体赛季逻辑只在该目录 |
 
@@ -129,7 +131,7 @@ frc/robot/
 - **位姿只读 Localization**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。未 commissioning 的实车配置不创建运动硬件；不虚构第二队号。
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。
-- **生成文件不手改**。改生成输入后重生成；物理模型变更同步导出路径。
+- **生成结构不手改，标定值可手调**。官方生成结构不改；改生成输入后重生成。TunerConstants 标定参数（增益/极速等）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。物理模型变更同步导出路径。
 - **只保留标准工具链**。不新增自建 verify、哈希、自定义模型配置或模拟框架文件的脚本。允许包装官方 API/CLI；Spotless、JUnit 和框架内部检查继续使用。
 - **generator 负责一次离散化与最终轮力**。PathPlanner generator 做一次离散化和最终轮力，不叠加两套相同前馈。模块顺序固定 FL、FR、BL、BR。
 - **不擅自操作真车**。不提交、推送、部署、刷固件或动真实电压，除非用户明确要求。
@@ -143,14 +145,17 @@ frc/robot/
 | --- | --- | --- |
 | 任何改动 | [spec 驱动开发](docs/guidance/spec-driven-development.md) | 先分类；Full/Lite 经 review 后实施，Fast 说明理由后直接实施 |
 | 新电脑首次 clone | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | 标准构建与交互仿真启动 |
-| 新机构 | `docs/reference/module-template.md` | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
+| 新增/修改 subsystem | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑定位/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | 灯效 AGENTS | 分区仲裁、租期、释放、断连恢复；实机动画另测 |
 | vendor/生成 | `generation/ctre/`、迁移记录 | 标准 `build` 与桌面 JNI；部署和实车另行授权验收 |
 | 技术调研 | [调研指南](docs/guidance/research.md) | 记录仓库/commit/文件路径与采用/不采用原因 |
+| CTRE设备、底盘参数与物理模型 | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) | 按设备文档规则选文 |
 
 模块级规则在各模块自己的 `AGENTS.md`：[底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [定位](src/main/java/frc/robot/localization/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)。
+
+涉及 CTRE 设备、底盘生成/装配、轮组参数（含 DriveConfig）或整车物理模型，先读 [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md)，再按其中规则选文。
 
 ## 7. Agent 工作流与 Skill
 

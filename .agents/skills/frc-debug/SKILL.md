@@ -15,6 +15,7 @@ description: 发现异常需要定位或修复时使用。复现、调 run/obser
 - [开发入门](../../../docs/guidance/development.md)：唯一主流程与 Sim IO 验收要求。
 - 对应模块 `AGENTS.md`（底盘/视觉/定位/自动/灯效）：模块边界与约定。
 - [AGENTS.md](../../../AGENTS.md)：哪些改动需要 review、分支与操作权限。
+- **subsystem 诊断**：先读 [子系统 AGENTS](../../../src/main/java/frc/robot/subsystems/AGENTS.md) 获取共用开发规则。CTRE 设备/信号/请求（TalonFX/FXS/Pigeon/CANcoder、CAN 信号设频/optimize、Follower/MM/FOC/timesync）诊断时，按设备文档规则从当前任务 worktree 根 Read 完整 [CTRE 电机使用手册](../../../docs/guidance/ctre-motor-best-practices.md) 再提假设。
 
 ## 输入
 
