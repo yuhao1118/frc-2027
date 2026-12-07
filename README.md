@@ -54,6 +54,26 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - **电梯**：遥控中按十字键上、下到达对应高度；位置闭环由 TalonFX 完成，流程由唯一的上层状态机根图调度。
 - **仿真与日志**：AdvantageScope 查看仿真运动，AdvantageKit 记录传感器输入并从日志重算定位/控制；CANdle 分区灯效随驾驶状态与联盟色变化。
 
+
+| 操作 | 行为 |
+| --- | --- |
+| 左摇杆 / 右摇杆 X | 场地平移 / 转向；左摇杆按住(L3)锁轮 |
+| LB | 25% 慢速 |
+| Start | 重置驾驶员前方参考，保持场地位姿和 IMU 原始零点 |
+| X(onTrue) | 切 Coral/Algae 模式 |
+| Back(onTrue) | 切 Left/Right 臂侧 |
+| Dpad Up/Left/Down/Right | 选 L4/L3/L2/L1(Coral) 或 High/Processor/Low/Barge(Algae) |
+| LT(按住) | PREPARE（按持料与目标分支，含转运续接） |
+| RB(按住) | SCORE |
+| RT(按住) | 地面摄入 |
+| A(按住) | Arm source / Descore |
+| Y(按住) | Source station / Reef 取 algae |
+| B(onTrue) | CANCEL + 安全收起 |
+
+单 Xbox 同时操作驾驶与机构。三机构（电梯 + 左右摆动手臂 + 翻转 intake）各为唯一资源 Subsystem，Superstructure 纯协调。机构键位优先级每周期按 B/X/Back 上升沿 → RT/A/Y 按住 → RB → LT → 空闲取首个匹配；Dpad 只改选择，LT 才执行准备。详见 [spec](specs/20261206-1778-2025-superstructure/spec.md)。
+
+SIM 默认自动物料：取料/转运/得分连续送料约 0.5 秒后自动写入物料事件，只需 Xbox 动作键即可走完整流程，无需每步切 GUI。如需手动测试卡料/空载/超时，在 SIM GUI 把 `sim:material/automatic` 设为 false 恢复手动 `sim:arm:rollerBlocked/blocked` 与 `sim:intake:linebreak/clear`。
+
 ## 代码导航
 
 - [`Robot`](src/main/java/frc/robot/Robot.java) — 管理日志与周期顺序；[`RobotContainer`](src/main/java/frc/robot/RobotContainer.java) — 装配模块与连接依赖、协调周期入口与关闭。

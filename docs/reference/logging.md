@@ -17,6 +17,11 @@
 | `/RealOutputs/Scheduler/Events` | 每周期 JSON 事件数组 | 名称、requirements、初始化/结束/中断者；固定键保留同周期多个事件 |
 | `/RealOutputs/Lights/Regions/*` | 来源、效果、进度、像素 | 分区仲裁与覆盖依据 |
 | `/RealOutputs/Robot/Components` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `Drive/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
+| `/Elevator/Inputs`、`/Arm/Inputs`、`/Intake/Inputs` | 位置/速度/电压/电流/linebreak/连接（@AutoLog，仅设备反馈） | 三机构 IO 边界反馈；控制模式/请求不在 Inputs，由 Subsystem recordOutput |
+| `/RealOutputs/Elevator/*` | Goal/RequestedGoal/Position/Velocity/Volts/ControlMode/PositionRequest/AtGoal/State | 电梯状态机 + 实际下发模式与请求；REPLAY 重算 |
+| `/RealOutputs/Arm/*` | PivotRequested/PivotEffectiveRad/RollerRequested/PositionRad/VelocityRadS/Volts/PivotControlMode/PivotPositionRequest/RollerControlMode/RollerDutyRequest/HasObject/Connected | arm pivot+roller 双 debouncer hasObject；REPLAY 重算 |
+| `/RealOutputs/Intake/*` | PivotRequested/PivotEffectiveRad/RollerRequested/PositionRad/VelocityRadS/Volts/RollerVolts/CenteringVolts/PivotControlMode/PivotPositionRequest/RollerVoltsRequest/CenteringVoltsRequest/HasCoral/Connected | intake pivot+roller/centering+linebreak hasCoral；REPLAY 重算 |
+| `/RealOutputs/Superstructure/*` | SystemState/Mode/Side/CoralLevel/HeldPiece/HasObject/HasCoral/FaultLatched/FaultReason/ActiveHoldKey/ArmObservationValid/IntakeObservationValid/ActualArmRoller/ActualIntakeRoller/StageTarget/MaterialFeedSinceSec/ClearSinceSec/ActionCompleted | 协调器状态机、选择、物料观测与故障输出；HasObject/HasCoral/HeldPiece 是 computed outputs 非 IO Inputs |
 | `/RealOutputs/GamePieces/<key>` | `Pose3d[]`，field-relative 道具位姿 | AdvantageScope 在 Poses 区域拖入字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel）；同 key 多来源拼接，多 key 分开；已注册 key 全空时逐周期发空数组清残影；无 source 不输出；REPLAY 同路径从恢复输入重算 |
 
 回放走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`；AdvantageKit WPILOGReader 会跳过旧 ReplayOutputs。日志用 AdvantageScope 查看。

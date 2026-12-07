@@ -40,6 +40,28 @@ public record ElevatorConfig(
     return Math.clamp(goal, minMeters, maxMeters);
   }
 
+  // 上层流程使用的高度（米），由 1778 的流程沿用。
+  public static final double DOWN = 0.0;
+  public static final double PRE_HANDOFF = 0.9144;
+  public static final double HANDOFF = 0.84455;
+  public static final double SOURCE_INTAKE = 1.3462;
+  public static final double PRE_SCORE = 0.508;
+  public static final double TROUGH = 0.9652;
+  public static final double L2 = 0.381;
+  public static final double L3 = 0.78410054;
+  public static final double L4 = 1.381125;
+  public static final double BARGE = 1.393825;
+  public static final double SCORE_L4 = 1.355725;
+  public static final double SCORE_L3 = 0.69520054;
+  public static final double SCORE_L2 = 0.2921;
+  public static final double POST_L3 = 0.2286;
+  public static final double POST_L2 = 0.2921;
+  public static final double LOW_ALGAE = 0.56515;
+  public static final double HIGH_ALGAE = 0.96825054;
+  public static final double PROCESSOR = 0.508;
+  public static final double ALGAE_REST = 0.381;
+  public static final double GROUND_ALGAE_INTAKE = 0.14;
+
   public static ElevatorConfig combatA() {
     return create();
   }

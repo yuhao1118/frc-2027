@@ -5,11 +5,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
 class DriveIOSimTest {
@@ -31,6 +33,13 @@ class DriveIOSimTest {
         age = Timer.getMonotonicTimestamp() - inputs.sampleTimestamps[n - 1];
       }
     } while (age > 0.05 && Timer.getMonotonicTimestamp() < deadline);
+  }
+
+  // 前序测试可能 pauseTiming 暂停 HAL 仿真时钟；DriveIOSim 的 native Notifier/CAN 采样依赖
+  // 推进中的 HAL 时钟，每个测试创建设备前先恢复时序，避免最新 sample 落后于单调时钟。
+  @BeforeEach
+  void resumeHalTiming() {
+    SimHooks.resumeTiming();
   }
 
   @Test

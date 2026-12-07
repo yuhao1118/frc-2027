@@ -8,12 +8,18 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.subsystems.arm.Arm;
+import frc.robot.subsystems.arm.ArmConfig;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.intake.Intake;
+import frc.robot.subsystems.intake.IntakeConfig;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.support.FakeArmIO;
 import frc.robot.support.FakeDriveIO;
 import frc.robot.support.FakeElevatorIO;
+import frc.robot.support.FakeIntakeIO;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -64,6 +70,8 @@ class RobotContainerTest {
   private DriverControls controls;
   private FakeDriveIO io;
   private FakeElevatorIO elevatorIO;
+  private FakeArmIO armIO;
+  private FakeIntakeIO intakeIO;
   private Drive drive;
   private RobotContainer container;
   private int cameraReads;
@@ -93,6 +101,11 @@ class RobotContainerTest {
     var elevator =
         new Elevator(
             elevatorIO, ElevatorConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
+    armIO = new FakeArmIO();
+    var arm = new Arm(armIO, ArmConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
+    intakeIO = new FakeIntakeIO();
+    var intake =
+        new Intake(intakeIO, IntakeConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     container =
         new RobotContainer(
             drive,
@@ -104,7 +117,9 @@ class RobotContainerTest {
               }
             },
             FieldAssembly.create(),
-            elevator);
+            elevator,
+            arm,
+            intake);
     setMode(RobotMode.TELEOPERATED, true);
   }
 
@@ -308,5 +323,38 @@ class RobotContainerTest {
     assertTrue(io.stopped);
     assertEquals(cameraBefore + 2, cameraReads);
     assertEquals(moduleBefore + 2, io.reads);
+  }
+
+  @Test
+  void autonomousDoesNotScheduleTeleopSuperstructureCommand() {
+    startDriving();
+    scheduler.cancelAll();
+    setMode(RobotMode.AUTONOMOUS, true);
+    var auto = container.autoCommand("Hold");
+    scheduler.schedule(auto);
+    // 多 tick 确保 teleopConnected trigger 不激活。
+    for (int i = 0; i < 10; i++) {
+      tick();
+    }
+    // 电梯/arm/intake 不应被 TeleopSuperstructureCommand 持有。
+    assertNull(scheduler.requiring(container.elevator()));
+    assertNull(scheduler.requiring(container.arm()));
+    assertNull(scheduler.requiring(container.intake()));
+    // auto 只 require drive。
+    assertSame(auto, scheduler.requiring(drive));
+    scheduler.cancel(auto);
+  }
+
+  @Test
+  void utilityModeDoesNotScheduleTeleopSuperstructureCommand() {
+    startDriving();
+    scheduler.cancelAll();
+    setMode(RobotMode.UTILITY, true);
+    for (int i = 0; i < 10; i++) {
+      tick();
+    }
+    assertNull(scheduler.requiring(container.elevator()));
+    assertNull(scheduler.requiring(container.arm()));
+    assertNull(scheduler.requiring(container.intake()));
   }
 }

@@ -79,3 +79,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 RobotContainer 经 `FieldAssembly.create()` 创建必需的原生 WPILib `Field`，并把同一对象交给视觉读取、解算、筛选和仿真。`field/` 统一维护布局选择、练习点、几何查询和联盟转换；其他模块不加载或复制场地，不修改原点。尺寸与三维标签位姿直接取布局，缺少布局会使启动失败。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。
+
+## 5. 机构（2025 superstructure）
+
+电梯 + 左右摆动手臂 + 翻转 intake 三机构各为唯一资源 Subsystem，Superstructure 是纯协调器（持三引用、不持 requirement）。Phoenix IO 基类（`ElevatorIOPhoenix`/`ArmIOPhoenix`/`IntakeIOPhoenix`）创建 TalonFX/CANcoder/DIO、配置 Slot0 与 MotionMagicVoltage、读 StatusSignal；SIM 子类继承复用并桥接官方 `TalonFXSimState`/`CANcoderSimState`/`DIOSim` 与 WPILib 物理模型（`ElevatorSim`/`SingleJointedArmSim`/`DCMotorSim`）。三机构 REAL/SIM 同一 MotionMagicVoltage 请求与读取路径。IO 边界检查 `refreshAll`/`setControl` 返回的 StatusCode，装配健康与请求结果分开（零输出成功恢复请求健康，只有请求被接受才更新去重缓存）。Arm/Intake MM 参数与电流限值由 Config 持有、IO 应用。实车 `commissioned=false`：Phoenix IO 类已存在而未实车 commissioning，Assembly 在 COMBAT_A/B 模式只有 `commissioned=true` 时才选 IOPhoenix（当前 false），SIM 用 IOSim、REPLAY 用空 IO。控制模式/请求由三 Subsystem 维护并 `recordOutput`，Inputs 仅设备反馈；REPLAY 从恢复 Inputs 重算请求。单 Xbox 同时操作驾驶与机构（`TeleopSuperstructureCommand` 持三资源 requirement，每周期调 `superstructure.update`）。

@@ -17,10 +17,18 @@ public interface DriverIO {
     public boolean slow;
     public boolean xLock;
     public boolean resetForward;
-    public boolean holdHeading;
-    public boolean alignPose;
     public boolean dpadUp;
     public boolean dpadDown;
+    public boolean dpadLeft;
+    public boolean dpadRight;
+    public boolean lt;
+    public boolean rb;
+    public boolean rt;
+    public boolean a;
+    public boolean b;
+    public boolean x;
+    public boolean y;
+    public boolean back;
   }
 
   default void updateInputs(DriverIOInputs inputs) {}

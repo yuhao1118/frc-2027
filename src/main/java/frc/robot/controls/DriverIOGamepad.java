@@ -19,16 +19,28 @@ public final class DriverIOGamepad implements DriverIO {
   @Override
   public void updateInputs(DriverIOInputs inputs) {
     inputs.connected = gamepad.isConnected();
+    // 摇杆：左摇杆 Y=前后，左摇杆 X=左右（左正），右摇杆 X=转向。
     inputs.forward = -gamepad.getLeftY();
     inputs.left = -gamepad.getLeftX();
     inputs.turn = -gamepad.getRightX();
-    inputs.robotRelative = gamepad.getLeftBumperButton();
-    inputs.slow = gamepad.getRightBumperButton();
-    inputs.xLock = gamepad.getFaceDownButton();
+    // 驾驶：LB=slow，LeftStick(L3)=xLock，robotRelative 固定 false。
+    inputs.slow = gamepad.getLeftBumperButton();
+    inputs.xLock = gamepad.getLeftStickButton();
+    inputs.robotRelative = false;
     inputs.resetForward = gamepad.getStartButton();
-    inputs.holdHeading = gamepad.getFaceUpButton();
-    inputs.alignPose = gamepad.getFaceLeftButton();
+    // Dpad。
     inputs.dpadUp = gamepad.getDpadUpButton();
     inputs.dpadDown = gamepad.getDpadDownButton();
+    inputs.dpadLeft = gamepad.getDpadLeftButton();
+    inputs.dpadRight = gamepad.getDpadRightButton();
+    // 机构按钮：LT/RB/RT/A/B/X/Y/Back。LT/RT 是模拟 trigger，超过阈值视为按下。
+    inputs.lt = gamepad.getLeftTrigger() > 0.5;
+    inputs.rb = gamepad.getRightBumperButton();
+    inputs.rt = gamepad.getRightTrigger() > 0.5;
+    inputs.a = gamepad.getFaceDownButton();
+    inputs.b = gamepad.getFaceRightButton();
+    inputs.x = gamepad.getFaceLeftButton();
+    inputs.y = gamepad.getFaceUpButton();
+    inputs.back = gamepad.getBackButton();
   }
 }

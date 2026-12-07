@@ -9,21 +9,28 @@ import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.opmode.auto.AutoFactory;
+import frc.robot.simulation.MaterialSimulation;
+import frc.robot.subsystems.arm.Arm;
+import frc.robot.subsystems.arm.ArmAssembly;
+import frc.robot.subsystems.arm.ArmConfig;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorAssembly;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.intake.Intake;
+import frc.robot.subsystems.intake.IntakeAssembly;
+import frc.robot.subsystems.intake.IntakeConfig;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsAssembly;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.lights.LightsIOSim;
+import frc.robot.subsystems.superstructure.Superstructure;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
-import frc.robot.superstructure.Superstructure;
 import frc.robot.visualization.GamePieceVisualizer;
 import frc.robot.visualization.RobotVisualizer;
 import java.util.List;
@@ -44,8 +51,11 @@ public final class RobotContainer implements AutoCloseable {
   private final Vision vision;
   private final DriverControls controls;
   private final Elevator elevator;
+  private final Arm arm;
+  private final Intake intake;
   private final Lights lights;
   private final Superstructure superstructure;
+  private final MaterialSimulation materialSimulation;
   private final RobotVisualizer robotVisualizer;
   private final AutoFactory autoFactory;
   private final GamePieceVisualizer gamePieceVisualizer;
@@ -56,18 +66,28 @@ public final class RobotContainer implements AutoCloseable {
       DriveConfig driveConfig,
       VisionConfig visionConfig,
       LightsConfig lightsConfig,
-      ElevatorConfig elevatorConfig) {
+      ElevatorConfig elevatorConfig,
+      ArmConfig armConfig,
+      IntakeConfig intakeConfig) {
     var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
     this.drive = driveBuilt.drive();
     this.field = FieldAssembly.create();
     this.vision = VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now());
     this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
     this.controls = ControlsAssembly.create(mode, this::alliance);
-    // 为电梯提供使能状态。
+    // 为三机构提供使能状态。
     BooleanSupplier enabled = RobotState::isEnabled;
     this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
-    this.superstructure = new Superstructure(elevator, elevatorConfig);
-    this.robotVisualizer = new RobotVisualizer(elevator);
+    this.arm = ArmAssembly.create(mode, armConfig, now(), enabled).arm();
+    this.intake = IntakeAssembly.create(mode, intakeConfig, now(), enabled).intake();
+    this.superstructure = new Superstructure(elevator, arm, intake, now());
+    this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
+    // SIM 环境物料模型：仅 SIM 装配，REAL/REPLAY 不创建。
+    if (mode == Mode.SIM) {
+      this.materialSimulation = new MaterialSimulation(now());
+    } else {
+      this.materialSimulation = null;
+    }
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     // 为自动和灯效提供联盟状态。
@@ -78,17 +98,26 @@ public final class RobotContainer implements AutoCloseable {
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
   public RobotContainer(
-      Drive drive, DriverControls controls, VisionIO visionIO, Field field, Elevator elevator) {
+      Drive drive,
+      DriverControls controls,
+      VisionIO visionIO,
+      Field field,
+      Elevator elevator,
+      Arm arm,
+      Intake intake) {
     this.drive = drive;
     this.field = field;
     this.controls = controls;
     this.elevator = elevator;
+    this.arm = arm;
+    this.intake = intake;
     var elevatorConfig = ElevatorConfig.combatA();
     this.vision = new Vision(visionIO, field, drive, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
-    this.superstructure = new Superstructure(elevator, elevatorConfig);
-    this.robotVisualizer = new RobotVisualizer(elevator);
+    this.superstructure = new Superstructure(elevator, arm, intake, now());
+    this.materialSimulation = null;
+    this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
@@ -120,6 +149,14 @@ public final class RobotContainer implements AutoCloseable {
     return elevator;
   }
 
+  public Arm arm() {
+    return arm;
+  }
+
+  public Intake intake() {
+    return intake;
+  }
+
   public Superstructure superstructure() {
     return superstructure;
   }
@@ -142,7 +179,12 @@ public final class RobotContainer implements AutoCloseable {
   /** 固定顺序独立于调度器，保证输入先于调度。 */
   public void beforeScheduler() {
     controls.update();
+    if (materialSimulation != null) {
+      materialSimulation.update(superstructure.state(), arm.lastRoller(), intake.requestedRoller());
+    }
     elevator.readInputs();
+    arm.readInputs();
+    intake.readInputs();
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
     vision.updateInputs();
@@ -161,6 +203,9 @@ public final class RobotContainer implements AutoCloseable {
   public void modeChanged() {
     lights.modeChanged();
     elevator.handleDisabled();
+    arm.handleDisabled();
+    intake.handleDisabled();
+    superstructure.handleDisabled();
   }
 
   @Override
@@ -169,8 +214,15 @@ public final class RobotContainer implements AutoCloseable {
     var scheduler = Scheduler.getDefault();
     scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
     scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
+    scheduler.getRunningCommandsFor(arm).forEach(scheduler::cancel);
+    scheduler.getRunningCommandsFor(intake).forEach(scheduler::cancel);
+    if (materialSimulation != null) {
+      materialSimulation.close();
+    }
     vision.close();
     lights.close();
+    intake.close();
+    arm.close();
     elevator.close();
     drive.close();
   }

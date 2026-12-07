@@ -4,8 +4,10 @@ package frc.robot;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
+import frc.robot.subsystems.arm.ArmConfig;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.intake.IntakeConfig;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.vision.VisionConfig;
 import java.util.ArrayList;
@@ -41,11 +43,22 @@ public class Robot extends LoggedOpModeRobot {
     configureScheduler();
     container =
         new RobotContainer(
-            Constants.MODE, configs.drive, configs.vision, configs.lights, configs.elevator);
+            Constants.MODE,
+            configs.drive,
+            configs.vision,
+            configs.lights,
+            configs.elevator,
+            configs.arm,
+            configs.intake);
   }
 
   private record Configs(
-      DriveConfig drive, VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
+      DriveConfig drive,
+      VisionConfig vision,
+      LightsConfig lights,
+      ElevatorConfig elevator,
+      ArmConfig arm,
+      IntakeConfig intake) {}
 
   // 实车按代号取配置；仿真与回放都用 CombatA 配置开发（对齐 AdvantageKit6766 单配置）。
   // 显式 A/B 分支，不在配置工厂选择处用三目，保证可读性。
@@ -54,18 +67,24 @@ public class Robot extends LoggedOpModeRobot {
     VisionConfig vision;
     LightsConfig lights;
     ElevatorConfig elevator;
+    ArmConfig arm;
+    IntakeConfig intake;
     if (mode == Mode.COMBAT_B) {
       drive = DriveConfig.combatB();
       vision = VisionConfig.combatB();
       lights = LightsConfig.combatB();
       elevator = ElevatorConfig.combatB();
+      arm = ArmConfig.combatB();
+      intake = IntakeConfig.combatB();
     } else {
       drive = DriveConfig.combatA();
       vision = VisionConfig.combatA();
       lights = LightsConfig.combatA();
       elevator = ElevatorConfig.combatA();
+      arm = ArmConfig.combatA();
+      intake = IntakeConfig.combatA();
     }
-    return new Configs(drive, vision, lights, elevator);
+    return new Configs(drive, vision, lights, elevator, arm, intake);
   }
 
   private void recordMetadata(Configs configs) {
