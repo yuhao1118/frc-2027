@@ -25,3 +25,15 @@
 4. base yaw 转 90° 后组件仍 robot-relative，AS 不二次 field transform；低/高位截图验收电梯随实测高度伸缩。
 
 config 整体 `Rz90*Rx90`（raw Y 向上 → robot 坐标），component `zeroedRotations(x90,z90)`、`zeroedPosition` 全 0；raw GLB 导出原点已内置 pivot，不二次减。组件 rotation 在代码中保持 identity，轴转由 config 处理。
+
+## 道具可视化（GamePieces 字段）
+
+`GamePieceVisualizer` 发布 field-relative `Pose3d[]` 到 `GamePieces/<key>`（如 `GamePieces/coral`、`GamePieces/algae`、`GamePieces/fuel`）。道具是场地坐标，AS 不做父变换——robot→field 由 Java 侧用 `drive::getPose` 完成。坐标约定见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「道具可视化坐标」。
+
+1. 在 3D Field 中选官方 field（2025 field 含 Coral/Algae 模型、2026 field 含 Fuel 模型）；同页多类型用 2025 field，同类多件用 2026 field。
+2. 在 Poses 区域拖入 `GamePieces/<key>` 日志字段（如 `GamePieces/coral`）。
+3. 先点该字段左侧的 Edit field configuration 按钮，类型选 Game Piece；然后再次点同一个按钮，在菜单顶部选 Coral/Algae/Fuel 变体名称，选择即生效。key 不自动匹配模型，需手动选 Variant。
+4. 多类型并存时为每个 key 重复拖入并选不同 Variant（如 coral→Coral、algae→Algae）。
+5. 空数组自动清除该 key 的道具显示（清残影）；无 source 的 key 不输出任何字段。
+
+前文三维识别线步骤使用相同前缀：源日志 `/RealOutputs/GamePieces/<key>`，重算日志 `/ReplayOutputs/GamePieces/<key>`（完整 NT 增加 `/AdvantageKit` 前缀）。

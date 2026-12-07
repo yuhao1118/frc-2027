@@ -31,3 +31,15 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 | 4 | 侧面机构 | `(-0.3302, 0, 0.17145)`（绝对，不随 h） |
 
 `h = Elevator/Position`（本周期已 `processInputs` 的快照，非 goal）。组件 rotation 保持 identity；raw Y 向上的 GLB 轴转由 assets config（整体 `Rz90*Rx90`、component `zeroedRotations`）处理，代码不二次乘旋转。base 位姿不进该数组、不输出重复字段。REPLAY 同路径从恢复输入重算。该级联来自当前单自由度电梯演示，非 1778 实测机构。
+
+## 道具可视化坐标
+
+`GamePieceVisualizer` 在 `afterScheduler` 末端 `RobotVisualizer.update()` 之后发布 `GamePieces/<key>`（`Pose3d[]`，**field-relative**）。与 `Robot/Components` 的关键差异：道具是场地坐标，Java 侧用 `drive::getPose` 做 robot→field 变换；AS 的 Game Piece 类型直接使用场地坐标。
+
+| 帧 | 含义 | 变换 |
+| --- | --- | --- |
+| localPiece | 道具在挂点坐标系下的位姿（SimIO 简化逻辑产生） | `Source.localPieces` 供应 |
+| robotAnchor | 挂点在机器人坐标系下的位姿（装配层从已记录机构输入算） | `Source.robotRelativeAnchor` 供应 |
+| fieldPiece | 道具在场地坐标系下的位姿（发布到 `GamePieces/<key>`） | `fieldRobot × robotAnchor × localPiece` |
+
+公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(drive.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。AS 在 Poses 区域拖入 `GamePieces/<key>` 字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel），key 不自动匹配模型名。

@@ -14,4 +14,6 @@
 
 需要的其他模块能力通过接口/供应者传入；机构 IO 不读取底盘、按钮或全局容器。目标、反馈和实际输出分别记录，进度完成不自动替代到位判断。
 
+SimIO 产生道具状态/局部位姿时，在 RobotContainer 装配 `GamePieceVisualizer.Source`（anchor 从已记录机构输入算挂点位姿，localPieces 从 SimIO 简化逻辑算局部位姿），visualizer 做 robot→field 一次变换后发布到 `GamePieces/<key>`。详见 [坐标配置](coordinates-config.md) 的「道具可视化坐标」和 [日志契约](logging.md) 的 `GamePieces/<key>` 行。
+
 Config 用普通不可变 Java 数据，固定工厂不添加通用参数扫描或 JSON 往返。设备输入在 IO 边界检查一次；回放恢复原始输入，不恢复项目自定义配置。采用厂商代码生成时直接消费标准产物，不复制第二套硬件参数。
