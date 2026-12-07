@@ -145,6 +145,7 @@ frc/robot/
 | 任何改动 | [spec 驱动开发](docs/guidance/spec-driven-development.md) | 先分类；Full/Lite 经 review 后实施，Fast 说明理由后直接实施 |
 | 新电脑首次 clone | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | 标准构建与交互仿真启动 |
 | 新增/修改 subsystem | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
+| 道具可视化 / SimIO 道具 | [坐标配置](docs/reference/coordinates-config.md)（道具可视化坐标）· [模块模板](docs/reference/module-template.md) | `GamePieces/<key>` field-relative 输出、REPLAY 一致性 |
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑定位/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | 灯效 AGENTS | 分区仲裁、租期、释放、断连恢复；实机动画另测 |

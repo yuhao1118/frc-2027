@@ -23,7 +23,9 @@ import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.visualization.GamePieceVisualizer;
 import frc.robot.visualization.RobotVisualizer;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -46,6 +48,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Lights lights;
   private final RobotVisualizer visualizer;
   private final AutoFactory autoFactory;
+  private final GamePieceVisualizer gamePieceVisualizer;
 
   // 实车装配：按模式调用各模块装配入口，连接依赖与周期顺序；时间取系统时钟。
   public RobotContainer(
@@ -64,6 +67,8 @@ public final class RobotContainer implements AutoCloseable {
     BooleanSupplier enabled = RobotState::isEnabled;
     this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
     this.visualizer = new RobotVisualizer(elevator);
+    // 机构道具来源在此装配。
+    this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     // 为自动、灯效和绑定提供联盟状态。
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(
@@ -84,6 +89,8 @@ public final class RobotContainer implements AutoCloseable {
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
     this.visualizer = new RobotVisualizer(elevator);
+    // 机构道具来源在此装配。
+    this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(
         this::alliance, drive.localization()::healthy, drive.localization()::precise);
@@ -144,6 +151,8 @@ public final class RobotContainer implements AutoCloseable {
     // 持久灯效续租在 Lights.render 内部完成；可视化纯输出层在末端组装。
     lights.render();
     visualizer.update();
+    // 道具可视化在 RobotVisualizer 之后发布 field-relative Pose3d[]。
+    gamePieceVisualizer.update();
   }
 
   public void modeChanged() {
