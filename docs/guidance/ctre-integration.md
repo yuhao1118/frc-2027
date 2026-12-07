@@ -11,7 +11,7 @@ CombatA 已迁移 2026 旧车参数并开启底盘 commissioning；CombatB 仍�
 | --- | --- | --- |
 | CombatA（6766）硬件 | `generation/ctre/swerve.json` → `TunerConstants6766` | DriveIOCombatA 将官方底盘及四轮常量传给 Phoenix |
 | CombatB（12429）硬件 | `generation/ctre/swerve-b.json` → `TunerConstants12429` | DriveIOCombatB 使用独立 B 常量；当前数值仍是待测示例 |
-| 质量、惯量、摩擦、驾驶限制与标定状态 | DriveConfig 的 A/B 工厂 | PathPlanner、PhysicsWorld 和装配层读取普通 Java 数据 |
+| 质量、惯量、摩擦、驾驶限制与标定状态 | DriveConfig 的 A/B 工厂 | PathPlanner、SIM 模型和装配层读取普通 Java 数据 |
 | 轮径、传动、耦合、模块位置与模块极速 | 官方 SwerveModuleConstants | DriveConfig 只读取并投影，不再重建硬件配置 |
 | 相机与灯带 | VisionConfig、LightsConfig | 各模块 Assembly 按模式与标定状态创建 IO |
 | 路线模型与路点 | 官方 Choreo 项目 | 官方求解器生成 `.traj`，ChoreoLib 负责装载 |
@@ -45,7 +45,7 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 ## 3. 模式与资源
 
 只有已 commissioning 的 COMBAT_A/B 才构造原生 SwerveDrivetrain。
-SIM 只读取模块常量中的数学数据并创建 PhysicsWorld，REPLAY 使用空 IO，由 AdvantageKit 恢复输入；均不创建电机或 Pigeon。
+SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘（`DriveIOSim` 继承 `DriveIOPhoenix`），5 ms Notifier 推进官方 `SimSwerveDrivetrain` 物理并记录位姿快照；REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
 
 Drive 是唯一底盘 Subsystem，官方生成的 TunerSwerveDrivetrain 只作为设备后端。
 Phoenix DAQ 回调只复制缓存测量入队；定位由主线程的 Localization 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。

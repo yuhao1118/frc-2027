@@ -23,11 +23,11 @@
 
 ## 仿真
 
-SIM 生产端（`VisionSimProducer`）从独立 `PhysicsWorld` 的曝光历史生成原始 `PhotonPipelineResult`，按延迟队列到期经 `submitProcessedFrame` 发布到 NT；读取端复用实车 `VisionIOPhotonVision`（`getAllUnreadResults` 加共用 `Solver`）。**不增加仿真专用解算入口，也不从 `FusedPose` 反向生成观测**（那是估计值，不是真值）。
+SIM 生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（由 `DriveIOSim.modelPose()` 供应），由官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision`（`getAllUnreadResults` 加共用 `Solver`）。**不增加仿真专用解算入口，也不从 `FusedPose` 反向生成观测**（那是估计值，不是真值）。
 
 - NT 名称与读取端一致（带 `sim-<代号>-` 前缀隔离订阅生命周期），`inputs.cameras` 用逻辑名；所有配置相机默认接入真实 PhotonCamera，断连由逐相机 `Connected` 展示，无人工跳过或 `commissioned` 开关。
-- 离群故障在传感器生成侧施加（偏移投影用的相机位置），`PhysicsWorld` 真值不变；不在读取后篡改 `FrameObservation`。
-- 标准 `Field2d` 由 `VisionSystemSim` 提供，经 `update((Pose3d) null)` 刷新 apriltag 并通过 `Telemetry.log` 发布到 `VisionSystemSim-main/Sim Field`；空值分支不自动生成相机帧，避免与自有投影重复。对象（Robot、cameras、visibleTargetPoses）由生产端每周期更新；估计位置直接读 `Localization/FusedPose`，生产端没有估计显示依赖。三维识别线使用逐相机 TagPoses。
+- 不自建历史缓冲、延迟队列或 `SensorFaults` 故障注入；官方 `SimCameraProperties` 设固定 60 ms 平均延迟、0 标准差。
+- 标准 `Field2d` 由 `VisionSystemSim` 提供，每周期 `system.update(modelPose.get())` 提供当前模型位姿，官方执行投影/曝光/延迟/Telemetry 并发布到 `VisionSystemSim-main/Sim Field`，无自有投影。`cameras` 只保存本轮 `consumeNextEntryTime` 到期曝光的相机位姿（三台 30 Hz 相机错开曝光，10 ms 主周期显示 1–2 台）。对象（Robot、cameras、visibleTargetPoses）由官方每周期更新；估计位置直接读 `Localization/FusedPose`，生产端没有估计显示依赖。三维识别线使用逐相机 TagPoses。
 - 模拟相机视频流（raw/processed）默认开启，供 AdvantageScope Camera Streams 查看画面与标签检测叠加；`-Dfrc.sim.vision.streams=false` 关闭以省 OpenCV 渲染开销。识别与定位共用 `FieldAssembly` 创建的布局。
 
 所有配置相机名称与外参由选中的 Java Config 决定，默认全部接入；逐相机 `Vision/<name>/Connected` 在 `Logger.processInputs` 后输出，`Vision/Healthy` 保留 0.5 s 内 Published 观测语义（Published ≠ Connected ≠ Accepted）。逐相机去重与乱序拒绝统一由 Vision 执行，Localization 只保留 reset/history 时间边界。融合与时间逻辑见 `localization/AGENTS.md`，日志键见 `docs/reference/logging.md`。

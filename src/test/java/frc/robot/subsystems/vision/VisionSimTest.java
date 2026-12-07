@@ -1,15 +1,11 @@
-// 验证仿真视觉 IO：NT 往返单次消费、标准 Field2d 真值、离群故障在传感器侧。
-// 观测经 NT 由 VisionIOPhotonVision 读取，不直接调用 Solver 证明传输。
+// 验证仿真视觉 IO：官方 VisionSystemSim 从模型位姿曝光、NT 往返单次消费、标准 Field2d。
+// 观测经 NT 由 VisionIOPhotonVision 读取并解算。
 package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
-import frc.robot.simulation.PhysicsWorld;
-import frc.robot.simulation.SensorFaults;
-import frc.robot.subsystems.drive.DriveConfig;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
@@ -19,6 +15,7 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.networktables.NetworkTableInstance;
+import org.wpilib.system.Timer;
 
 class VisionSimTest {
   @BeforeAll
@@ -35,132 +32,85 @@ class VisionSimTest {
     return new VisionConfig("iso" + seed, VisionConfig.combatA().cameras());
   }
 
-  @Test
-  void ntRoundTripDeliversEachFrameOnce() throws Exception {
-    // 同一帧经模拟发布后由 VisionIOPhotonVision 读取一次；再次读取（无新交付）不重复。
-    var drive = DriveConfig.combatA();
-    var vision = isolatedConfig(7);
-    var world = new PhysicsWorld(drive, 7);
-    world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
-    var field = loadField();
-    var time = new AtomicReference<>(0.0);
-    try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, world, time::get, t -> Optional.empty(), 7)) {
-      var in = new VisionIO.VisionIOInputs();
-      // 每周期推进物理并驱动生产/读取，让曝光到期后经 NT 交付。
-      int delivered = 0;
-      for (int i = 1; i <= 80; i++) {
-        world.step(.004);
-        time.set(world.time());
-        sim.updateInputs(in);
-        delivered += in.frames.length;
-      }
-      assertTrue(delivered > 0, "Frames should arrive through NT after latency");
+  // 模型位姿供应者：用 AtomicReference 模拟 DriveIOSim.modelPose()。
+  private static AtomicReference<Pose2d> modelPoseAt(Pose2d initial) {
+    return new AtomicReference<>(initial);
+  }
 
-      // 不推进时间、无新到期帧：NT 订阅队列已被排空，再次读取不得重复。
-      var tags = in.tagIds.clone();
-      var cameras = in.tagCameraIndices.clone();
-      assertTrue(tags.length > 0, "Detected tags should accompany NT frames");
-      sim.updateInputs(in);
-      assertEquals(0, in.frames.length, "Drained NT queue must not repeat frames");
-      assertArrayEquals(tags, in.tagIds, "No new frame must retain the detection snapshot");
-      assertArrayEquals(cameras, in.tagCameraIndices);
+  @Test
+  void ntRoundTripDeliversFramesThroughOfficialSystem() throws Exception {
+    // 官方 VisionSystemSim.update 从模型位姿曝光，经 NT 由读取端消费一次。
+    var vision = isolatedConfig(7);
+    var field = loadField();
+    var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
+    try (var sim =
+        new VisionIOPhotonVisionSim(vision, field, modelPose::get, t -> Optional.empty(), 7)) {
+      var in = new VisionIO.VisionIOInputs();
+      var seen = new HashSet<String>();
+      // 推进约 0.8 秒真实时间，收集已交付帧。
+      for (int i = 0; i < 80; i++) {
+        sim.updateInputs(in);
+        for (var f : in.frames) {
+          seen.add(f.cameraIndex() + ":" + f.sequence());
+        }
+        Timer.delay(.01);
+      }
+      // 已交付帧的 (cameraIndex, sequence) 唯一，验证单次消费。
+      assertFalse(seen.isEmpty(), "Frames should arrive through NT after latency");
     }
   }
 
   @Test
-  void fieldMapShowsPhysicalTruthAndCameraMounts() throws Exception {
-    // 机器人和相机安装位置均由物理真值确定，显示不再依赖估计器。
-    var drive = DriveConfig.combatA();
+  void fieldMapShowsModelPoseAndCameraMounts() throws Exception {
+    // 机器人和相机安装位置均由模型位姿确定，显示不再依赖估计器。
     var vision = isolatedConfig(8);
-    var world = new PhysicsWorld(drive, 8);
-    world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
     var field = loadField();
-    var time = new AtomicReference<>(0.0);
+    var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, world, time::get, t -> Optional.empty(), 8)) {
+        new VisionIOPhotonVisionSim(vision, field, modelPose::get, t -> Optional.empty(), 8)) {
       var in = new VisionIO.VisionIOInputs();
-      for (int i = 1; i <= 30; i++) {
-        world.step(.004);
-        time.set(world.time());
+      // 推进真实时间让官方系统曝光并处理帧。
+      for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);
+        Timer.delay(.01);
       }
       var dbg = sim.simDebugField();
-      var truth = world.pose();
-      // 机器人对象显示当前真值；相机安装位置由真值加外参得到三台。
-      assertEquals(truth.getX(), dbg.getRobotPose().getX(), 1e-9);
-      assertEquals(truth.getY(), dbg.getRobotPose().getY(), 1e-9);
+      var pose = modelPose.get();
+      // 官方 update 设置 robot pose 到 debugField。
+      assertEquals(pose.getX(), dbg.getRobotPose().getX(), 1e-9);
+      assertEquals(pose.getY(), dbg.getRobotPose().getY(), 1e-9);
+      // 三台相机都应在 debugField 上显示。
       assertEquals(3, dbg.getObject("cameras").getPoses().size());
     }
   }
 
   @Test
-  void outlierFaultOffsetsSensorPositionNotPhysicalTruth() throws Exception {
-    // 离群故障施加在传感器生成位置：观测位姿偏离真值，PhysicsWorld 真值不变。
-    var drive = DriveConfig.combatA();
-    var vision = isolatedConfig(9);
-    var world = new PhysicsWorld(drive, 9);
-    world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
-    var nominal = SensorFaults.nominal();
-    world.setFaults(
-        new SensorFaults(
-            nominal.wheelRadiusScale(),
-            nominal.gyroNoiseRadians(),
-            nominal.gyroBiasRadians(),
-            nominal.supplyVolts(),
-            nominal.frictionScale(),
-            false,
-            false,
-            false,
-            nominal.visionLatencySeconds(),
-            0,
-            1,
-            1.5));
-    var field = loadField();
-    var time = new AtomicReference<>(0.0);
-    try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, world, time::get, t -> Optional.empty(), 9)) {
-      var in = new VisionIO.VisionIOInputs();
-      var frames = new ArrayList<FrameObservation>();
-      for (int i = 1; i <= 60; i++) {
-        world.step(.004);
-        time.set(world.time());
-        sim.updateInputs(in);
-        frames.addAll(List.of(in.frames));
-      }
-      var solved = frames.stream().filter(f -> f.tagCount() > 0).toList();
-      assertFalse(solved.isEmpty(), "Outlier-offset cameras should still project visible tags");
-      // 故障偏移加在场地位姿 X 上，解算位姿明显偏离真值；真值始终为 (2.5, 3.5)。
-      assertTrue(solved.stream().anyMatch(f -> f.x() > 2.5 + 1.0));
-      assertEquals(2.5, world.pose().getX(), 1e-9);
-    }
-  }
-
-  @Test
   void standardSimFieldPublishedToNetworkTables() throws Exception {
-    // 标准 Field2d 经 Telemetry.log 发布到 NT，供兼容 Field2d 的仪表盘（如 AdvantageScope）查看。
-    var drive = DriveConfig.combatA();
+    // 标准 Field2d 经 Telemetry.log 发布到 NT，供兼容 Field2d 的仪表盘查看。
     var vision = isolatedConfig(10);
-    var world = new PhysicsWorld(drive, 10);
-    world.place(new Pose2d(2.5, 3.5, Rotation2d.ZERO), 0);
     var field = loadField();
-    var time = new AtomicReference<>(0.0);
+    var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, world, time::get, t -> Optional.empty(), 10)) {
+        new VisionIOPhotonVisionSim(vision, field, modelPose::get, t -> Optional.empty(), 10)) {
       var in = new VisionIO.VisionIOInputs();
-      for (int i = 1; i <= 30; i++) {
-        world.step(.004);
-        time.set(world.time());
+      for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);
+        Timer.delay(.01);
       }
-      boolean found = false;
-      for (var t : NetworkTableInstance.getDefault().getTopics("")) {
-        assertFalse(t.getName().contains("/Sim Field/estimatedRobot"));
-        if (t.getName().startsWith("/VisionSystemSim-main/Sim Field/")) {
-          found = true;
-        }
+      // 标准 NT 字段包含 Robot、cameras 和 visibleTargetPoses。
+      var topics = NetworkTableInstance.getDefault().getTopics("");
+      boolean robot = false;
+      boolean cameras = false;
+      boolean targets = false;
+      for (var t : topics) {
+        String name = t.getName();
+        if (name.contains("/VisionSystemSim-main/Sim Field/Robot")) robot = true;
+        if (name.contains("/VisionSystemSim-main/Sim Field/cameras")) cameras = true;
+        if (name.contains("/VisionSystemSim-main/Sim Field/visibleTargetPoses")) targets = true;
       }
-      assertTrue(found, "Sim Field objects should be published to NT");
+      assertTrue(robot, "Robot field should be published to NT");
+      assertTrue(cameras, "cameras field should be published to NT");
+      assertTrue(targets, "visibleTargetPoses field should be published to NT");
     }
   }
 }

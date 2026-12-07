@@ -68,7 +68,6 @@ frc/robot/
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝镜像变换
 ├── localization/         Localization：融合轮组/陀螺仪/视觉，是控制位姿的唯一来源
-├── simulation/           PhysicsWorld 独立轮力物理模型、传感器故障注入
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
 ├── opmode/               WPILib 2027 原生 OpMode：auto/（@Autonomous 自动）、teleop/、utility/（标定）
 ├── commands/drive/       底盘命令：TeleopDrive、DriveToPose、DriveWithHeading、FollowTrajectory、标定
@@ -97,7 +96,7 @@ frc/robot/
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
 | 改定位融合或视觉 | `localization/` + `subsystems/vision/` | Localization 是位姿唯一来源；改融合后跑定位/视觉测试 |
 | 加 / 改灯效 | `subsystems/lights/` + `WithLights` 装饰命令 | 分区仲裁、租期、`end/interrupt` 释放句柄 |
-| 改物理模型 | `DriveConfig` + `simulation/PhysicsWorld`；共享几何来自 CTRE 常量 | 修改物理参数后在官方 Choreo 更新模型并重新求解 |
+| 改物理模型 | `DriveConfig` + `subsystems/drive/DriveIOSim`（官方 SimSwerveDrivetrain）；共享几何来自官方 CTRE 常量 | 修改物理参数后在官方 Choreo 更新模型并重新求解 |
 | 生成资产 | 官方 Choreo；`scripts/generate_swerve.py` 包装官方 corvus | 使用标准工具输入；官方生成结构不手改，TunerConstants 标定参数允许人工二次标定（再生成会覆盖，需 review 恢复） |
 | 手柄映射 / 输入 | `controls/` | 输入在 `beforeScheduler` 记录一次，控制只用这一份 |
 | 场地常量 / 红蓝变换 | `field/` | FieldAssembly 创建必需布局；容器、视觉共用原生 Field，具体赛季逻辑只在该目录 |
@@ -111,7 +110,7 @@ frc/robot/
 3. **调度**（`CommandScheduler.run`）：处理按钮、默认命令、自动生命周期。Drive 是唯一底盘 requirement。
 4. **输出**（`RobotContainer.afterScheduler`）：命令通过 `Drive.runVelocity` 把请求交给 PathPlanner generator 解算成四轮状态与轮力并发布；灯效续租并 25 Hz 渲染。
 
-要点：输入只读一次、不重复融合；Localization 是位姿唯一来源，Phoenix 内部位姿只作诊断；后台线程只复制缓存并入队，不做决策。
+要点：输入只读一次、不重复融合；Localization 是位姿唯一来源，Phoenix 内部位姿只作诊断。后台采样只复制缓存入队；SIM 的 5 ms Notifier 只推进官方物理并发布位姿快照，控制与定位决策留在主线程。
 
 ## 4. 运行模式与设备边界
 
@@ -127,7 +126,7 @@ frc/robot/
 - **类型只走顶层 import**。Java 正文不写包全名；文件开头写 2–3 行中文职责说明。中间结果有业务含义才命名，不转抄常量做临时别名。
 - **校验集中在边界**。删掉内部重复防御；外部输入、设备数据、文件解析在边界验一次，内部用已成立的类型。真实变化点用工厂 / 策略 / 组合 / 状态表达。
 - **技术栈固定**：Java 25、`org.wpilib.*`、Commands v2。只有 Drive 占用底盘资源；Phoenix 生成的 Tuner 类不是第二个 Subsystem。
-- **固定周期顺序**：读输入并记录 → 定位 → 调度 → 灯效。`periodic()` 不重复读取或融合；后台线程只复制缓存并入队。
+- **固定周期顺序**：读输入并记录 → 定位 → 调度 → 灯效。`periodic()` 不重复读取或融合；后台只做采样缓存或官方仿真，控制与定位决策留在主线程。
 - **位姿只读 Localization**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。未 commissioning 的实车配置不创建运动硬件；不虚构第二队号。
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。

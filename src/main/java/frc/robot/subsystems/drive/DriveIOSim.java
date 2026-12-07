@@ -1,158 +1,159 @@
-// 用独立物理模型生成与真实 IO 同形的高频轮组和 IMU 批次。
-// 传感器故障独立设置，输出目标不会直接改定位估计。
+// SIM 底盘 IO：继承 DriveIOPhoenix，5 ms Notifier 推进官方 SimSwerveDrivetrain 并记录位姿快照。
+// 后台只做厂商物理与快照，不做控制决策；关闭先停并 close Notifier 再 close native IO。
 package frc.robot.subsystems.drive;
 
-import frc.robot.simulation.PhysicsWorld;
-import java.util.Arrays;
-import java.util.function.DoubleSupplier;
+import com.ctre.phoenix6.sim.Pigeon2SimState;
+import com.ctre.phoenix6.swerve.SimSwerveDrivetrain;
+import com.ctre.phoenix6.swerve.SwerveModule;
+import com.ctre.phoenix6.swerve.SwerveModuleConstants;
+import frc.robot.generated.TunerConstants6766;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.kinematics.*;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Twist2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.system.Notifier;
+import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
 
-/** 独立 250 Hz 物理；传感器批次与 Phoenix 原生遥测同形边界。 */
-public final class DriveIOSim implements DriveIO {
-  private final PhysicsWorld world;
-  private final DoubleSupplier clock;
-  private final SwerveDriveKinematics kinematics;
-  private final DriveConfig config;
-  private final double samplingHz;
-  private boolean initialized;
-  private SwerveModuleVelocity[] targets = new SwerveModuleVelocity[0];
+/**
+ * 继承 {@link DriveIOPhoenix} 复用设备/请求/反馈，额外用 5 ms Notifier 推进官方模型并记录位姿快照。 模型初始摆放由构造参数在启动 Notifier
+ * 前一次性写入；控制 {@code resetPose} 不移动模型参考。
+ */
+public final class DriveIOSim extends DriveIOPhoenix {
+  private final DriveSimModel simModel;
+  private final Notifier notifier;
+  private double lastTickTime = Timer.getMonotonicTimestamp();
 
   public DriveIOSim() {
-    this(DriveConfig.combatA(), Timer::getTimestamp, 6766);
+    this(DriveConfig.combatA(), Pose2d.ZERO);
   }
 
-  public DriveIOSim(DriveConfig config, DoubleSupplier clock, long seed) {
-    this(new PhysicsWorld(config, seed), config, clock);
+  public DriveIOSim(DriveConfig config) {
+    this(config, Pose2d.ZERO);
   }
 
-  public DriveIOSim(PhysicsWorld world, DriveConfig config, DoubleSupplier clock) {
-    this.world = world;
-    this.config = config;
-    this.clock = clock;
-    samplingHz = config.drive().odometryHz();
-    kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
+  public DriveIOSim(DriveConfig config, Pose2d initialPose) {
+    super(
+        config,
+        TunerConstants6766.DrivetrainConstants,
+        TunerConstants6766.FrontLeft,
+        TunerConstants6766.FrontRight,
+        TunerConstants6766.BackLeft,
+        TunerConstants6766.BackRight);
+    simModel =
+        new DriveSimModel(
+            initialPose,
+            config.drive().wheelRadiusMeters(),
+            drivetrain.getPigeon2().getSimState(),
+            TunerConstants6766.FrontLeft,
+            TunerConstants6766.FrontRight,
+            TunerConstants6766.BackLeft,
+            TunerConstants6766.BackRight);
+    notifier = new Notifier(this::tick);
+    notifier.setName("DriveSim");
+    notifier.startPeriodic(0.005);
   }
 
-  public PhysicsWorld world() {
-    return world;
+  private void tick() {
+    double now = Timer.getMonotonicTimestamp();
+    double dt = now - lastTickTime;
+    lastTickTime = now;
+    if (dt <= 0) {
+      return;
+    }
+    simModel.tick(dt, RobotController.getBatteryVoltage(), drivetrain.getModules());
+  }
+
+  /** 当前模型位姿快照（只读）。供视觉 SystemSim.update 使用；不受 resetPose 影响。 */
+  public Pose2d modelPose() {
+    return simModel.modelPose();
+  }
+
+  /** 当前模型底盘速度快照（只读）。 */
+  public ChassisVelocities modelVelocity() {
+    return simModel.modelVelocity();
   }
 
   @Override
   public void updateInputs(DriveIOInputs inputs) {
-    double now = clock.getAsDouble();
-    if (!initialized) {
-      if (now > .05) {
-        world.place(world.pose(), now - .01);
+    super.updateInputs(inputs);
+    // 记录官方模型位姿/速度。
+    Logger.recordOutput("Simulation/GroundTruth", simModel.modelPose());
+    Logger.recordOutput("Simulation/TrueVelocity", simModel.modelVelocity());
+  }
+
+  @Override
+  public void close() {
+    notifier.stop();
+    notifier.close();
+    super.close();
+  }
+
+  /**
+   * 极薄官方 {@link SimSwerveDrivetrain} 子类：调用 final {@code update} 推进官方物理， 从
+   * m_modules/m_kinem/m_lastAngle 用 WPILib SE(2) 几何记录模型位姿快照。不增加自建动力学。
+   */
+  static final class DriveSimModel extends SimSwerveDrivetrain {
+    private final double wheelRadiusMeters;
+    private final Pigeon2SimState pigeonSim;
+    private volatile Pose2d modelPose = Pose2d.ZERO;
+    private volatile ChassisVelocities modelVelocity = new ChassisVelocities();
+
+    DriveSimModel(
+        Pose2d initialPose,
+        double wheelRadiusMeters,
+        Pigeon2SimState pigeonSim,
+        SwerveModuleConstants<?, ?, ?>... moduleConstants) {
+      super(extractLocations(moduleConstants), pigeonSim, moduleConstants);
+      this.wheelRadiusMeters = wheelRadiusMeters;
+      this.pigeonSim = pigeonSim;
+      setInitialPose(initialPose);
+    }
+
+    private static Translation2d[] extractLocations(SwerveModuleConstants<?, ?, ?>[] modules) {
+      var locations = new Translation2d[modules.length];
+      for (int i = 0; i < modules.length; i++) {
+        locations[i] = new Translation2d(modules[i].LocationX, modules[i].LocationY);
       }
-      initialized = true;
+      return locations;
     }
-    double period = 1 / samplingHz;
-    int count = Math.min(256, Math.max(0, (int) Math.floor((now - world.time() + 1e-9) / period)));
-    sampleBatch(inputs, period, count);
-    copyState(inputs, period, count);
-    Logger.recordOutput("Simulation/GroundTruth", world.pose());
-    Logger.recordOutput("Simulation/TrueVelocity", world.velocity());
-    Logger.recordOutput("Simulation/PhysicsSteps", world.steps());
-    Logger.recordOutput("Simulation/Faults", world.faults().toString());
-  }
 
-  private void sampleBatch(DriveIOInputs inputs, double period, int count) {
-    inputs.sampleTimestamps = new double[count];
-    inputs.sampleYawRadians = new double[count];
-    inputs.sampleValid = new boolean[count];
-    inputs.sampleRawValid = new boolean[count];
-    inputs.sampleDistancesMeters = new double[count * 4];
-    inputs.sampleAnglesRadians = new double[count * 4];
-    inputs.sampleDriveRotorRotations = new double[count * 4];
-    inputs.sampleSteerRotations = new double[count * 4];
-    inputs.sampleSignalTimestamps = new double[count * 9];
-    var faults = world.faults();
+    void tick(double dtSeconds, double supplyVoltage, SwerveModule<?, ?, ?>... modules) {
+      update(dtSeconds, supplyVoltage, modules);
+      snapshotModelPose(dtSeconds);
+    }
 
-    for (int s = 0; s < count; s++) {
-      // 低频传感器采样仍用至少 250 Hz 的独立物理子步积分。
-      int substeps = (int) Math.ceil(period / .004);
-      for (int step = 0; step < substeps; step++) {
-        world.step(period / substeps);
+    // 用 WPILib SE(2) 几何记录位姿：机体速度 × dt 构成 Twist，航向增量取官方 m_lastAngle 与上次快照之差。
+    private void snapshotModelPose(double dt) {
+      var states = new SwerveModuleVelocity[m_modules.length];
+      for (int i = 0; i < m_modules.length; i++) {
+        double wheelLinearVelocity =
+            m_modules[i].DriveMotor.getAngularVelocity() * wheelRadiusMeters;
+        double steerAngle = m_modules[i].SteerMotor.getAngularPosition();
+        states[i] = new SwerveModuleVelocity(wheelLinearVelocity, new Rotation2d(steerAngle));
       }
-      inputs.sampleTimestamps[s] = world.time();
-      inputs.sampleYawRadians[s] = world.gyro();
-      inputs.sampleValid[s] =
-          !faults.driveDisconnected() && !faults.gyroDisconnected() && !faults.deviceReset();
-      inputs.sampleRawValid[s] = inputs.sampleValid[s];
-
-      // 批次按 sample-major 展开，同一采样固定 FL、FR、BL、BR 顺序。
-      var positions = world.sensorPositions();
-      for (int m = 0; m < 4; m++) {
-        int k = s * 4 + m;
-        inputs.sampleDistancesMeters[k] = positions[m].distance;
-        inputs.sampleAnglesRadians[k] = positions[m].angle.getRadians();
-        inputs.sampleDriveRotorRotations[k] =
-            positions[m].distance
-                    / (2 * Math.PI * config.drive().wheelRadiusMeters())
-                    * config.drive().driveRatio()
-                + positions[m].angle.getRotations() * config.drive().couplingRatio();
-        inputs.sampleSteerRotations[k] = positions[m].angle.getRotations();
-      }
-      Arrays.fill(inputs.sampleSignalTimestamps, s * 9, s * 9 + 9, world.time());
+      modelVelocity = m_kinem.toChassisVelocities(states);
+      double headingDelta = m_lastAngle.minus(modelPose.getRotation()).getRadians();
+      Twist2d twist = new Twist2d(modelVelocity.vx * dt, modelVelocity.vy * dt, headingDelta);
+      modelPose = modelPose.transformBy(twist.exp());
     }
-  }
 
-  private void copyState(DriveIOInputs inputs, double period, int count) {
-    var f = world.faults();
-    inputs.modulePositions = world.sensorPositions();
-    inputs.moduleVelocities = world.sensorVelocities();
-    inputs.velocity = kinematics.toChassisVelocities(inputs.moduleVelocities);
-    double yaw = world.pose().getRotation().getRadians();
-    if (count > 0) {
-      yaw = inputs.sampleYawRadians[count - 1];
+    Pose2d modelPose() {
+      return modelPose;
     }
-    inputs.rawHeading = new Rotation2d(yaw);
-    inputs.timestampSeconds = world.time();
-    inputs.moduleTargets = targets;
-    inputs.backend = "IndependentForcePhysics";
-    inputs.connected = !f.driveDisconnected();
-    inputs.odometryValid = !f.gyroDisconnected();
-    inputs.deviceReset = f.deviceReset();
-    inputs.odometryPeriodSeconds = period;
-    inputs.odometryFrequencyHz = 1 / period;
-    inputs.successfulDaqs += count;
-    inputs.batteryVolts = world.batteryVolts();
-    inputs.driveVolts = world.driveVolts();
-    inputs.driveCurrentAmps = world.driveAmps();
-  }
 
-  @Override
-  public void setVelocity(ChassisVelocities requested) {
-    setModuleTargets(kinematics.toSwerveModuleVelocities(requested), new double[4], new double[4]);
-  }
-
-  @Override
-  public void setModuleTargets(SwerveModuleVelocity[] targets, double[] forceX, double[] forceY) {
-    this.targets = targets.clone();
-    world.setTargets(targets, forceX, forceY);
-  }
-
-  @Override
-  public void lockWheels() {
-    var locations = config.drive().moduleTranslations();
-    var lock = new SwerveModuleVelocity[4];
-    for (int i = 0; i < 4; i++) {
-      lock[i] = new SwerveModuleVelocity(0, locations[i].getAngle().orElseThrow());
+    ChassisVelocities modelVelocity() {
+      return modelVelocity;
     }
-    setModuleTargets(lock, new double[4], new double[4]);
-  }
 
-  @Override
-  public void stop() {
-    world.stop();
-    targets = new SwerveModuleVelocity[0];
-  }
-
-  @Override
-  public void characterize(double volts, boolean steer) {
-    world.characterize(volts, steer);
+    // 模型初始摆放：同时设置 modelPose、m_lastAngle 与官方 PigeonSimState raw yaw，保证首帧一致。
+    void setInitialPose(Pose2d pose) {
+      modelPose = pose;
+      m_lastAngle = pose.getRotation();
+      pigeonSim.setRawYaw(pose.getRotation().getDegrees());
+    }
   }
 }

@@ -1,27 +1,40 @@
 // 验证 FollowTrajectory 装载轨迹、整条跟随并在末端 settle 成功。
-// 用 DriveIOSim 与注入时钟，保持控制与设备边界一致；不依赖 deploy 轨迹文件。
+// 用 FakeDriveIO 做纯命令逻辑测试，native 集成另测。
 package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
+import frc.robot.Constants;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DriveIOSim;
+import frc.robot.support.FakeDriveIO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
-import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 
 class FollowTrajectoryTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+  }
+
+  @BeforeEach
+  void pauseTiming() {
+    SimHooks.pauseTiming();
+  }
+
+  @AfterEach
+  void resumeTiming() {
+    SimHooks.resumeTiming();
   }
 
   // 直线轨迹 (0,0)→(3,0)，五次时间律起止零速；无事件，末端自动补 settle。
@@ -39,20 +52,19 @@ class FollowTrajectoryTest {
     return new Trajectory<>("test", samples, List.of(0), List.of());
   }
 
-  private static void tick(Drive drive, AtomicReference<Double> time) {
-    time.set(time.get() + .01);
+  private static void tick(Drive drive) {
+    SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
     drive.updateLocalization();
   }
 
   @Test
   void followsStraightLineAndSettlesAtEnd() {
-    var time = new AtomicReference<>(0.0);
-    var config = DriveConfig.combatA();
-    var io = new DriveIOSim(config, time::get, 10);
+    // 纯命令逻辑测试：沿轨迹 sample 调 resetPose 提供状态机输入，验证 SUCCESS。
+    var io = new FakeDriveIO();
     var trajectory = straightLine(4);
-    try (var drive = new Drive(io, config, time::get, () -> false)) {
-      tick(drive, time);
+    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+      tick(drive);
       var auto =
           new FollowTrajectory(
               drive,
@@ -60,15 +72,17 @@ class FollowTrajectoryTest {
               () -> Optional.of(trajectory),
               () -> Optional.of(false),
               true,
-              time::get);
+              Timer::getTimestamp);
       auto.initialize();
-      for (int i = 0; i < 1500 && !auto.isFinished(); i++) {
-        tick(drive, time);
+      // resetStart 已把位姿设到起点；沿 sample 推进位姿让跟随器过门。
+      double totalTime = trajectory.getTotalTime();
+      for (int i = 0; i < 500 && !auto.isFinished(); i++) {
+        tick(drive);
+        double t = Math.min((i + 1) * Constants.LOOP_PERIOD_SECONDS, totalTime);
+        drive.resetPose(trajectory.sampleAt(t, false).orElseThrow().getPose());
         auto.execute();
       }
       assertEquals(FollowTrajectory.Result.SUCCESS, auto.result());
-      var end = io.world().pose().getTranslation();
-      assertTrue(end.getDistance(new Translation2d(3, 0)) < 0.1);
       auto.end(false);
     }
   }

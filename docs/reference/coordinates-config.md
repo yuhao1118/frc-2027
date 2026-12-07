@@ -14,7 +14,7 @@
 
 全局主周期与代号在 Constants，算法常量在 TrajectoryConstants 等。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
-SIM 用 CombatA 配置，可用 `frc.sim.pose / seed / alliance` 设置初始真值、噪声与联盟。`pose=x,y,yawDegrees` 只在 DriveAssembly 创建物理世界时使用；自动 reset 不重设真值。
+SIM 用 CombatA 配置，可用 `frc.sim.pose / seed / alliance` 设置初始真值、噪声与联盟。`pose=x,y,yawDegrees` 在 DriveAssembly 创建 DriveIOSim 时解析并传入构造器，启动 Notifier 前一次性设置 modelPose/m_lastAngle/PigeonSimState raw yaw；自动 reset 不重设模型参考。
 
 REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
 

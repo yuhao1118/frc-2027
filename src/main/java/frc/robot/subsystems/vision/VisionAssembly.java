@@ -1,5 +1,5 @@
 // 按运行模式选择视觉 IO，连接相机观测到定位。
-// 回放不创建相机；所有模式共用容器传入的场地，仿真从独立物理世界曝光。
+// 回放不创建相机；所有模式共用容器传入的场地，仿真从模型位姿供应者曝光。
 package frc.robot.subsystems.vision;
 
 import frc.robot.Constants.Mode;
@@ -40,8 +40,9 @@ public final class VisionAssembly {
     // 用曝光时刻的历史航向辅助解算，不能用相机交付时的当前朝向。
     DoubleFunction<Optional<Rotation2d>> heading = drive.localization()::sampleHeading;
     if (mode == Mode.SIM && driveIO instanceof DriveIOSim sim) {
+      // 模型位姿供应者：官方 VisionSystemSim.update 从此取当前模型位姿。
       return new VisionIOPhotonVisionSim(
-          config, field, sim.world(), clock, heading, Long.getLong("frc.sim.seed", 6766));
+          config, field, sim::modelPose, heading, Long.getLong("frc.sim.seed", 6766));
     }
     // 真实相机按代号组合；所有配置相机默认接入真实 PhotonCamera，断连由 Connected 展示。
     return switch (mode) {

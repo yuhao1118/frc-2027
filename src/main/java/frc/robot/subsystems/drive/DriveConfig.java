@@ -1,5 +1,6 @@
-// 持有底盘控制与独立物理模型的不可变参数，以及 A/B 标定状态。
+// 持有底盘控制与物理模型的不可变参数，以及 A/B 标定状态。
 // 轮组几何与传动从官方生成常量读取，读取模型不会创建运动设备。
+// Pro 授权默认开启；drive 与 steer 均用 Voltage+FOC。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
@@ -46,82 +47,66 @@ public record DriveConfig(
     }
   }
 
-  /** CombatA 已迁移 2026 旧工程硬件参数（KrakenX60、几何/传动/ID/offset），commissioned=true。 */
+  /** CombatA 硬件参数（KrakenX60、几何/传动/ID/offset），commissioned=true。 */
   public static DriveConfig combatA() {
+    // FOC 数学模型；轮组几何/传动/打滑电流从生成常量读取。
+    // Pro 授权开启；drive 与 steer 均用 Voltage+FOC。
     return new DriveConfig(
         "6766-A",
         "combat-a-2026-migrated",
         true,
-        combatAModel(
-            TunerConstants6766.FrontLeft,
-            TunerConstants6766.FrontRight,
-            TunerConstants6766.BackLeft,
-            TunerConstants6766.BackRight));
+        new DriveModel(
+            "KrakenX60",
+            46.2,
+            10.11099365,
+            TunerConstants6766.FrontLeft.WheelRadius,
+            TunerConstants6766.FrontLeft.DriveMotorGearRatio,
+            TunerConstants6766.FrontLeft.SteerMotorGearRatio,
+            TunerConstants6766.FrontLeft.CouplingGearRatio,
+            List.of(
+                location(TunerConstants6766.FrontLeft),
+                location(TunerConstants6766.FrontRight),
+                location(TunerConstants6766.BackLeft),
+                location(TunerConstants6766.BackRight)),
+            4.0,
+            5.12,
+            6,
+            1.2,
+            TunerConstants6766.FrontLeft.SlipCurrent,
+            12,
+            true,
+            true));
   }
 
-  /** CombatB 使用独立标准输入；当前同样是未测量示例。 */
+  /** CombatB 独立底盘参数，使用 Falcon500 行走电机。 */
   public static DriveConfig combatB() {
+    // 轮组几何、传动与打滑电流从生成常量读取。
+    // 行走与转向均使用 Voltage+FOC。
     return new DriveConfig(
         "12429-B",
         "example-unmeasured-v1",
         false,
-        model(
-            TunerConstants12429.FrontLeft,
-            TunerConstants12429.FrontRight,
-            TunerConstants12429.BackLeft,
-            TunerConstants12429.BackRight));
-  }
-
-  // CombatA 迁移自 2026 旧工程：KrakenX60 普通模型，质量/惯量源旧 Choreo（非本轮实测）。
-  // 轮组几何/传动/打滑电流从重生成常量读取；极速 5.12 来自旧控制数据，独立于 free_speed。
-  private static DriveModel combatAModel(
-      SwerveModuleConstants<?, ?, ?> frontLeft,
-      SwerveModuleConstants<?, ?, ?> frontRight,
-      SwerveModuleConstants<?, ?, ?> backLeft,
-      SwerveModuleConstants<?, ?, ?> backRight) {
-    return new DriveModel(
-        "KrakenX60",
-        46.2,
-        10.11099365,
-        frontLeft.WheelRadius,
-        frontLeft.DriveMotorGearRatio,
-        frontLeft.SteerMotorGearRatio,
-        frontLeft.CouplingGearRatio,
-        List.of(location(frontLeft), location(frontRight), location(backLeft), location(backRight)),
-        4.0,
-        5.12,
-        6,
-        1.2,
-        frontLeft.SlipCurrent,
-        12,
-        true,
-        false);
-  }
-
-  // CombatB 示例模型：Falcon500/54/6.0，极速读生成派生值；A/B 各自配置互不影响。
-  private static DriveModel model(
-      SwerveModuleConstants<?, ?, ?> frontLeft,
-      SwerveModuleConstants<?, ?, ?> frontRight,
-      SwerveModuleConstants<?, ?, ?> backLeft,
-      SwerveModuleConstants<?, ?, ?> backRight) {
-    // 共享几何读取有效硬件来源；质量、惯量和驾驶限制仍是待实测的 Java 控制数据。
-    return new DriveModel(
-        "Falcon500",
-        54,
-        6.0,
-        frontLeft.WheelRadius,
-        frontLeft.DriveMotorGearRatio,
-        frontLeft.SteerMotorGearRatio,
-        frontLeft.CouplingGearRatio,
-        List.of(location(frontLeft), location(frontRight), location(backLeft), location(backRight)),
-        4.0,
-        frontLeft.SpeedAt12Volts,
-        6,
-        1.2,
-        frontLeft.SlipCurrent,
-        12,
-        true,
-        false);
+        new DriveModel(
+            "Falcon500",
+            54,
+            6.0,
+            TunerConstants12429.FrontLeft.WheelRadius,
+            TunerConstants12429.FrontLeft.DriveMotorGearRatio,
+            TunerConstants12429.FrontLeft.SteerMotorGearRatio,
+            TunerConstants12429.FrontLeft.CouplingGearRatio,
+            List.of(
+                location(TunerConstants12429.FrontLeft),
+                location(TunerConstants12429.FrontRight),
+                location(TunerConstants12429.BackLeft),
+                location(TunerConstants12429.BackRight)),
+            4.0,
+            TunerConstants12429.FrontLeft.SpeedAt12Volts,
+            6,
+            1.2,
+            TunerConstants12429.FrontLeft.SlipCurrent,
+            12,
+            true,
+            true));
   }
 
   private static Translation2d location(SwerveModuleConstants<?, ?, ?> module) {

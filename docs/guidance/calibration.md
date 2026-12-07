@@ -2,7 +2,7 @@
 
 当前 CombatA 已迁移 2026 旧工程硬件参数并 `commissioned=true`（仅底盘），CombatB 与其他机构仍是未标定示例。仿真证明上层链路和验收方法可运行；轮径、CAN、相机和电压增益需在对应机器人上取得测量记录。
 
-CombatA 标定增益（Slot0）写在 `TunerConstants6766` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块；不在 DriveConfig 手写增益，也不在真实 IO 追加第二次 apply。drive 增益按转子单位换算（旧轮单位 ÷ driveRatio），steer 原值。质量/惯量源旧 Choreo 导入、极速 5.12 源旧控制数据，均非本轮实测。commissioning 只表示硬件身份（CAN/ID/零位/几何）已迁移；实车驱动仍需固件/接线核实与用户授权。
+CombatA 标定增益（Slot0）写在 `TunerConstants6766` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块；不在 DriveConfig 手写增益，也不在真实 IO 追加第二次 apply。drive 增益为转子单位电压值（kP 0.15965973333333333 / kS 0.2568625 / kV 0.12205576154074074 / kA 0.008675472213333334），drive 与 steer 均用 Voltage + FOC；A/B 默认 Pro=true，B 未 commissioning 仍保持 Voltage。质量/惯量源旧 Choreo 导入、极速 5.12 源旧控制数据，均非本轮实测。commissioning 只表示硬件身份（CAN/ID/零位/几何）已迁移；实车驱动仍需固件/接线核实与用户授权。
 
 ## 1. 配置确认
 

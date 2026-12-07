@@ -1,40 +1,36 @@
-// 仿真视觉 IO：生产端从独立物理真值投影、按延迟经 NT 发布原始结果，
-// 读取端与实车共用 VisionIOPhotonVision；标准 Field2d 显示真值、相机与可见目标。
+// 仿真视觉 IO：生产端向官方 VisionSystemSim.update 提供当前模型位姿，
+// 读取端与实车共用 VisionIOPhotonVision；标准 Field2d 显示模型位姿、相机与可见目标。
 package frc.robot.subsystems.vision;
 
-import frc.robot.simulation.PhysicsWorld;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
-import java.util.function.DoubleSupplier;
-import org.littletonrobotics.junction.Logger;
+import java.util.function.Supplier;
 import org.photonvision.PhotonCamera;
 import org.photonvision.simulation.PhotonCameraSim;
 import org.photonvision.simulation.SimCameraProperties;
 import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.smartdashboard.Field2d;
 
 /**
- * 仿真视觉 IO：生产端曝光/延迟/NT 发布与场地图，读取端复用实车入口。生产与读取共用同名 PhotonCamera 句柄，使原始结果经 NT
+ * 仿真视觉 IO：生产端向官方 VisionSystemSim 提供模型位姿，读取端复用实车入口。生产与读取共用同名 PhotonCamera 句柄，使原始结果经 NT
  * 往返；所有配置相机默认接入，不增加仿真专用解算入口。
  */
 public final class VisionIOPhotonVisionSim implements VisionIO {
   private final VisionSimProducer producer;
   private final VisionIOGroup readers;
-  private final DoubleSupplier clock;
 
   public VisionIOPhotonVisionSim(
       VisionConfig visionConfig,
       Field field,
-      PhysicsWorld world,
-      DoubleSupplier clock,
+      Supplier<Pose2d> modelPose,
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed) {
-    this.clock = clock;
     var cameraSims = createCameraSims(visionConfig, field, seed);
-    producer = new VisionSimProducer(cameraSims, field, world, clock, seed);
+    producer = new VisionSimProducer(cameraSims, field, modelPose);
     // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 Solver。
     var readerList = new ArrayList<VisionIO>();
     for (var c : cameraSims) {
@@ -58,6 +54,8 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
               .setCalibration(960, 720, Rotation2d.fromDegrees(100))
               .setCalibError(.08, .04)
               .setFPS(30)
+              .setAvgLatencyMs(60)
+              .setLatencyStdDevMs(0)
               .setRandomSeed(seed + index);
       var sim = new PhotonCameraSim(photonCamera, properties, field);
       sim.enableRawStream(streams);
@@ -71,11 +69,9 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
-    // 生产端先曝光、到期发布到 NT 并更新场地图；读取端随后从未消费帧解算。
-    producer.step(clock.getAsDouble());
+    // 生产端向官方系统提供当前模型位姿；读取端随后从未消费帧解算。
+    producer.step();
     readers.updateInputs(inputs);
-    // 生产端丢帧（主动丢帧/队列溢出）与读取端裁剪分别诊断；读取端裁剪计入 inputs。
-    Logger.recordOutput("Vision/Sim/ProducerDroppedFrames", producer.droppedFrames());
   }
 
   @Override
@@ -85,7 +81,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
     producer.close();
   }
 
-  /** 供测试检查标准 Field2d 对象（真值、相机、可见目标）。 */
+  /** 供测试检查标准 Field2d 对象（模型位姿、相机、可见目标）。 */
   Field2d simDebugField() {
     return producer.debugField();
   }

@@ -1,64 +1,29 @@
-// 仿真视觉生产端：从独立物理真值曝光、按延迟队列经 NT 发布原始 PhotonPipelineResult，
-// 并维护 PhotonVision 标准 Field2d（真值、相机、可见目标）。不参与解算或融合。
+// 极薄官方 VisionSystemSim 适配：向 update(pose) 提供当前模型位姿即可。
+// 官方系统负责历史、曝光、延迟、投影和 NT；标准 Field2d 由官方发布。
+// 读取端复用实车 VisionIOPhotonVision + Solver。
 package frc.robot.subsystems.vision;
 
-import frc.robot.simulation.PhysicsWorld;
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
-import java.util.PriorityQueue;
-import java.util.Random;
-import java.util.function.DoubleSupplier;
-import org.photonvision.estimation.TargetModel;
+import java.util.function.Supplier;
 import org.photonvision.simulation.VisionSystemSim;
-import org.photonvision.simulation.VisionTargetSim;
-import org.photonvision.targeting.PhotonPipelineResult;
 import org.wpilib.backend.NetworkTablesTelemetryBackend;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Pose3d;
-import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.smartdashboard.Field2d;
 import org.wpilib.telemetry.TelemetryRegistry;
 
-/**
- * 仿真生产端：曝光、延迟交付、NT 发布与标准场地图；真值来自 PhysicsWorld。NT 后端按进程注册一次，使 Telemetry.log 发布的 Sim Field 在仪表盘可见。
- */
+/** 官方 VisionSystemSim 适配：每周期向 update 提供当前模型位姿，由官方处理历史/曝光/延迟/投影/NT。 */
 final class VisionSimProducer implements AutoCloseable {
-  private final List<VisionIOPhotonVisionSim.CameraSim> cameras;
-  private final List<VisionTargetSim> tags = new ArrayList<>();
-  private final PriorityQueue<Pending> pending =
-      new PriorityQueue<>(Comparator.comparingDouble(Pending::delivery));
   private final VisionSystemSim system;
-  private final Field2d debugField;
-  private final PhysicsWorld world;
-  private final DoubleSupplier clock;
-  private final Random random;
-  private double nextCapture;
-  private boolean captureStarted;
-  private long sequence;
-  private int dropped;
-  private final List<Pose2d> visibleTargets = new ArrayList<>();
-  private static final Transform3d EMPTY_TRANSFORM = new Transform3d();
+  private final Supplier<Pose2d> modelPose;
 
   VisionSimProducer(
-      List<VisionIOPhotonVisionSim.CameraSim> cameras,
-      Field field,
-      PhysicsWorld world,
-      DoubleSupplier clock,
-      long seed) {
-    this.cameras = cameras;
-    this.world = world;
-    this.clock = clock;
-    random = new Random(seed);
+      List<VisionIOPhotonVisionSim.CameraSim> cameras, Field field, Supplier<Pose2d> modelPose) {
+    this.modelPose = modelPose;
     system = new VisionSystemSim("main");
-    debugField = system.getDebugField();
-    // 标准场地图注册标签；apriltag 对象由 update(null) 从 targetSets 刷新。
+    // 标准 AprilTag 注册到官方系统。
     system.addAprilTags(field);
-    for (var tag : field.getTags()) {
-      tags.add(new VisionTargetSim(tag.getPose(), TargetModel.kAprilTag36h11, tag.getID()));
-    }
     for (var c : cameras) {
       system.addCamera(c.sim(), FrameObservation.cameraTransform(c.config()));
     }
@@ -77,122 +42,19 @@ final class VisionSimProducer implements AutoCloseable {
     ntBackendRegistered = true;
   }
 
-  int droppedFrames() {
-    return dropped;
-  }
-
   Field2d debugField() {
-    return debugField;
+    return system.getDebugField();
   }
 
-  void step(double now) {
-    if (!captureStarted) {
-      nextCapture = world.time();
-      captureStarted = true;
-    }
-    captureAvailable();
-    var delivered = deliver(now);
-    updateFieldMap(delivered);
-  }
-
-  private void captureAvailable() {
-    int batches = 0;
-    // 曝光不能超过已有的真实位姿，不足时留到下一周期。
-    while (nextCapture <= world.time() && batches++ < 8) {
-      var truth = world.samplePose(nextCapture);
-      if (truth.isPresent()) {
-        sequence++;
-        captureCameras(truth.get());
-      }
-      nextCapture += 1.0 / 30;
-    }
-  }
-
-  private void captureCameras(Pose2d truth) {
-    var faults = world.faults();
-    for (var c : cameras) {
-      if (random.nextDouble() < faults.visionDropProbability()) {
-        dropped++;
-        continue;
-      }
-      // 离群故障迁移到传感器生成侧：对投影用的相机位置施加场地 X 偏移，PhysicsWorld 真值不变。
-      boolean outlier = random.nextDouble() < faults.visionOutlierProbability();
-      var captureTruth =
-          outlier
-              ? new Pose2d(
-                  truth.getX() + faults.visionOutlierMeters(), truth.getY(), truth.getRotation())
-              : truth;
-      var cameraPose = new Pose3d(captureTruth).plus(FrameObservation.cameraTransform(c.config()));
-      var result = c.sim().process(faults.visionLatencySeconds() * 1000, cameraPose, tags);
-      result.metadata.captureTimestampNanos = Math.round(nextCapture * 1e9);
-      result.metadata.publishTimestampNanos =
-          Math.round((nextCapture + faults.visionLatencySeconds()) * 1e9);
-      result.metadata.sequenceID = sequence;
-      result.metadata.timeSinceLastPong = 0;
-      if (pending.size() >= 256) {
-        pending.poll();
-        dropped++;
-      }
-      pending.add(
-          new Pending(nextCapture + faults.visionLatencySeconds(), c, result, captureTruth));
-    }
-  }
-
-  private List<Delivered> deliver(double now) {
-    var delivered = new ArrayList<Delivered>();
-    while (!pending.isEmpty() && pending.peek().delivery() <= now) {
-      var item = pending.remove();
-      // receiveTimestamp 取发布时刻（ns）；result 内曝光/发布元数据由生产端保留，读取端不改写。
-      item.camera().sim().submitProcessedFrame(item.result(), Math.round(item.delivery() * 1e9));
-      delivered.add(new Delivered(item.camera(), item.result(), item.captureTruth()));
-    }
-    return delivered;
-  }
-
-  private void updateFieldMap(List<Delivered> delivered) {
-    // 机器人与相机安装位置显示当前真值；可见目标对应最近交付的曝光帧。
-    var truth = world.pose();
-    debugField.setRobotPose(truth);
-    var cameraPoses = new ArrayList<Pose2d>();
-    for (var c : cameras) {
-      cameraPoses.add(
-          new Pose3d(truth).plus(FrameObservation.cameraTransform(c.config())).toPose2d());
-    }
-    debugField.getObject("cameras").setPoses(cameraPoses);
-    // 有交付才刷新可见目标；交付但无目标时清空，无交付时保留上一次。
-    if (!delivered.isEmpty()) {
-      visibleTargets.clear();
-      for (var d : delivered) {
-        var cameraPose =
-            new Pose3d(d.captureTruth())
-                .plus(FrameObservation.cameraTransform(d.camera().config()));
-        for (var target : d.result().getTargets()) {
-          var trf = target.getBestCameraToTarget();
-          if (trf.equals(EMPTY_TRANSFORM)) {
-            continue;
-          }
-          visibleTargets.add(cameraPose.transformBy(trf).toPose2d());
-        }
-      }
-    }
-    debugField.getObject("visibleTargetPoses").setPoses(visibleTargets);
-    // 空值分支刷新 apriltag 对象并经 Telemetry 发布；不触发非空分支的自动相机帧生成。
-    system.update((Pose3d) null);
+  /** 每周期向官方系统提供当前模型位姿；曝光/延迟/投影/NT 全由官方处理。 */
+  void step() {
+    system.update(modelPose.get());
   }
 
   @Override
   public void close() {
-    for (var c : cameras) {
-      c.sim().close();
+    for (var c : system.getCameraSims()) {
+      c.close();
     }
   }
-
-  private record Pending(
-      double delivery,
-      VisionIOPhotonVisionSim.CameraSim camera,
-      PhotonPipelineResult result,
-      Pose2d captureTruth) {}
-
-  private record Delivered(
-      VisionIOPhotonVisionSim.CameraSim camera, PhotonPipelineResult result, Pose2d captureTruth) {}
 }

@@ -1,5 +1,6 @@
 // 封装真实 Phoenix 设备，读取状态并发布四轮目标。
 // DAQ 回调只复制缓存测量入队，定位融合留给主线程。
+// REAL/SIM 共用：子类 DriveIOSim 复用全部设备配置、请求和反馈。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.BaseStatusSignal;
@@ -33,7 +34,7 @@ public class DriveIOPhoenix implements DriveIO {
       boolean valid,
       boolean rawValid) {}
 
-  private final TunerConstants6766.TunerSwerveDrivetrain drivetrain;
+  protected final TunerConstants6766.TunerSwerveDrivetrain drivetrain;
   private final DriveConfig config;
   private final double clockOffset;
   private final ArrayDeque<Sample> samples = new ArrayDeque<>();
@@ -51,13 +52,15 @@ public class DriveIOPhoenix implements DriveIO {
       SwerveModuleConstants<?, ?, ?>... modules) {
     this.config = config;
     canBus = constants.Network;
-    // 估算 Phoenix 时钟到 WPILib 时钟的偏移，把原生时间戳换算成控制时钟。
-    double before = Timer.getTimestamp();
-    double phoenixNow = Utils.getCurrentTimeSeconds();
-    clockOffset = (before + Timer.getTimestamp()) / 2 - phoenixNow;
+    // 先完成原生 drivetrain 创建，再做时钟夹取。
     drivetrain =
         new TunerConstants6766.TunerSwerveDrivetrain(
             constants, config.drive().odometryHz(), modules);
+    // 用单调时钟夹取 Phoenix 信号时钟偏移：Logger.start() 会把 Timer.getTimestamp 重定向到
+    // 日志时钟，构造期间该时钟只在周期入口更新，夹取窗口会被冻结时间压扁。单调时钟不受影响。
+    double before = Timer.getMonotonicTimestamp();
+    double phoenixNow = Utils.getCurrentTimeSeconds();
+    clockOffset = (before + Timer.getMonotonicTimestamp()) / 2 - phoenixNow;
     configureSignals();
     drivetrain.registerTelemetry(this::captureSample);
   }
@@ -97,7 +100,7 @@ public class DriveIOPhoenix implements DriveIO {
     boolean valid = Double.isFinite(state.RawHeading.getRadians());
     boolean rawValid = true;
 
-    // DAQ 只复制已缓存的信号，不在回调刷新硬件或运行定位融合。
+    // 复制 Phoenix DAQ 测量入队，定位融合由主线程执行。
     for (int i = 0; i < 4; i++) {
       distances[i] = state.ModulePositions[i].distance;
       angles[i] = state.ModulePositions[i].angle.getRadians();

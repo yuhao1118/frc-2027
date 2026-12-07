@@ -1,6 +1,6 @@
 # 6766 · 2027 起始工程
 
-机器人 profile 共用 Commands v2 控制代码，包含 Phoenix 底盘、Choreo 自动、PathPlanner 约束解算、多相机定位、驾驶辅助和 CANdle 灯效。SIM 使用独立轮力物理模型，REPLAY 从原始传感器输入重新计算定位与控制。
+机器人 profile 共用 Commands v2 控制代码，包含 Phoenix 底盘、Choreo 自动、PathPlanner 约束解算、多相机定位、驾驶辅助和 CANdle 灯效。SIM 使用官方 SimSwerveDrivetrain 物理模型（5 ms Notifier 推进），REPLAY 从原始传感器输入重新计算定位与控制。
 
 当前配置中 CombatA（6766）已迁移 2026 旧工程硬件参数（KrakenX60、几何/传动/CAN/ID/零位/电流限值）并 `commissioned=true`（仅底盘；实车驱动仍需固件/接线核实与用户授权）；CombatB（12429）仍是未标定示例。仿真与回放用 CombatA 配置。未知代号与未 commissioning 的实车配置不创建运动设备。
 
@@ -25,7 +25,7 @@
 
 `run` 是持续运行入口，默认物理与估计零点一致。通过官方 DS 输入需先按 [工作区搭建](docs/guidance/workspace-setup.md) 4.1 节加载 `HALSIM_EXTENSIONS` 对应平台 DS 扩展；裸 `./gradlew run` 只启动 SIM，不默认已能接 DS 输入。通过 Driver Station 配置 Gamepad 0 并使能 Teleop；WPILib “Simulate Robot Code”可启用 GUI。交互自动需在启动时把真值摆到路径起点，例如 `-Dfrc.sim.pose=2,2,0`，再在 DS 选对应自动 opmode 使能；不能靠 reset 移动车身。
 
-SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端复用实车入口）；标准场地图发布在 `VisionSystemSim-main/Sim Field`，显示机器人真值、三台相机、apriltag 和二维可见目标。三维识别线使用 `RealOutputs/Vision/<相机>/TagPoses`，保留标签高度与相机来源；估计机器人读取 `Localization/FusedPose`，绑定步骤见 [AdvantageScope 指引](dashboards/advantagescope/README.md)。模拟相机画面（含标签检测叠加）默认开启，在 AdvantageScope Camera Streams 查看 `sim-6766-A-<相机>-processed`；性能敏感时用 `-Dfrc.sim.vision.streams=false` 关闭。识别与定位用 WPILib 内置 2026 Rebuilt welded 布局（`Fields.FRC_2026_REBUILT_WELDED`，2027 官方场地发布后替换）。
+SIM 视觉经 NT 往返（生产端发布原始 PhotonPipelineResult，读取端复用实车入口）；标准场地图发布在 `VisionSystemSim-main/Sim Field`，显示机器人真值、本轮曝光相机位姿、apriltag 和二维可见目标（三台相机均接入，画面不固定同时显示三台）。三维识别线使用 `RealOutputs/Vision/<相机>/TagPoses`，保留标签高度与相机来源；估计机器人读取 `Localization/FusedPose`，绑定步骤见 [AdvantageScope 指引](dashboards/advantagescope/README.md)。模拟相机画面（含标签检测叠加）默认开启，在 AdvantageScope Camera Streams 查看 `sim-6766-A-<相机>-processed`；性能敏感时用 `-Dfrc.sim.vision.streams=false` 关闭。识别与定位用 WPILib 内置 2026 Rebuilt welded 布局（`Fields.FRC_2026_REBUILT_WELDED`，2027 官方场地发布后替换）。
 
 场地由 RobotContainer 经 `FieldAssembly.create()` 必需装配，视觉直接使用同一原生 `Field`。布局选择、练习点、尺寸查询和联盟转换统一在 `src/main/java/frc/robot/field/` 维护，换场地时不修改视觉或容器；Choreo 路线资源另按新场地制作。
 
@@ -64,9 +64,9 @@ python3 scripts/generate_swerve.py
 
 CTRE 的标准输入和官方原始输出保存在 `generation/ctre/`。生成链只有一种官方输入：底盘身份（`swerve.json` / `swerve-b.json` → `TunerConstants6766.java` / `TunerConstants12429.java`）。A（6766）的 `swerve.json` 已填旧真车值（`can_s1`、Pigeon30、四模块 ID/零位/传动/几何、slip60/steer60），B（12429）仍是未测量示例。真实 IO 直接使用对应生成的底盘和四轮常量；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。原始输出分别保存为对应 `*.java.raw`。官方生成结构不手改；标定参数允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。接入流程见 [CTRE 底盘接入](docs/guidance/ctre-integration.md)。
 
-`TunerConstants6766` 的 drive 增益按转子单位换算（旧轮单位 ÷ driveRatio 6.026785714），steer 原值；质量/惯量（46.2/10.11099365）源旧 Choreo 导入、非本轮实测，旧记录的实测极速 5.12 已人工回填到 `kSpeedAt12Volts`；DriveConfig 轮组限速仍为 5.12，native 速度闭环不以 `SpeedAt12Volts` 限制输出。
+`TunerConstants6766` 的 drive 增益为基线转子单位电压值（kP 0.15965973333333333 / kS 0.2568625 / kV 0.12205576154074074 / kA 0.008675472213333334），drive 与 steer 均用 Voltage + FOC；A/B 默认 Pro=true，B 未 commissioning。质量/惯量（46.2/10.11099365）源旧 Choreo 导入、非本轮实测，实测极速 5.12 已人工回填到 `kSpeedAt12Volts`；DriveConfig 轮组限速仍为 5.12，native 速度闭环不以 `SpeedAt12Volts` 限制输出。
 
-下载[官方 Choreo](https://choreo.autos/)，打开 `src/main/deploy/choreo/6766-A.chor`，填写机器人模型、制作路线并求解导出 `.traj`。质量、惯量与驾驶限制在 DriveConfig 维护，共享轮组几何从 CTRE 常量读取；修改物理参数后同时在 Choreo 更新模型并重新求解（本工程用 `6766-A.chor` 同一 KrakenX60 普通模型，CLI `--generate --all-trajectory` 重求解 `straight/arc`）。
+下载[官方 Choreo](https://choreo.autos/)，打开 `src/main/deploy/choreo/6766-A.chor`，填写机器人模型、制作路线并求解导出 `.traj`。质量、惯量与驾驶限制在 DriveConfig 维护，共享轮组几何从 CTRE 常量读取；修改物理参数后同时在 Choreo 更新模型并重新求解（CLI `--generate --all-trajectory`）。本轮保留现有 Choreo 模型参数和 `straight/arc` 资产，PathPlanner 的电机数学模型已切换为 FOC。
 
 实际部署使用标准 `./gradlew deploy -PteamNumber=<实际队号>`，需完成 [实车标定](docs/guidance/calibration.md)。本次未执行部署。
 

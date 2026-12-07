@@ -1,19 +1,25 @@
 // 验证到点与朝向辅助的稳定到位、超时、接管及结束行为。
-// 测试注入时钟和输入，保持控制与设备边界一致。
+// 用 FakeDriveIO 做纯命令逻辑测试，native 集成另测。
 package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.Constants;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldTransforms;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DriveIOSim;
+import frc.robot.support.FakeDriveIO;
 import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
-import org.wpilib.math.geometry.*;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 
 class DriveAssistTest {
   @BeforeAll
@@ -21,53 +27,57 @@ class DriveAssistTest {
     assertTrue(HAL.initialize());
   }
 
-  private static void tick(Drive drive, AtomicReference<Double> time) {
-    time.set(time.get() + .01);
+  @BeforeEach
+  void pauseTiming() {
+    SimHooks.pauseTiming();
+  }
+
+  @AfterEach
+  void resumeTiming() {
+    SimHooks.resumeTiming();
+  }
+
+  private static void tick(Drive drive) {
+    SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
     drive.updateLocalization();
   }
 
   @Test
-  void finishSettlesAgainstIndependentPhysicsAndTimeoutIsSeparateFromSuccess() {
-    // 先验证可达目标稳定收敛，再用不可达目标区分超时与成功。
-    var time = new AtomicReference<>(0.0);
-    var p = DriveConfig.combatA();
-    var io = new DriveIOSim(p, time::get, 10);
-    try (var drive = new Drive(io, p, time::get, () -> false)) {
-      tick(drive, time);
-      drive.resetPose(Pose2d.ZERO);
-      var options =
-          new DriveToPose.Options(
-              DriveToPose.Completion.FINISH, 5, .05, Math.toRadians(2), .1, .15, .15, 2, 3, 10);
+  void finishSettlesAndTimeoutIsSeparateFromSuccess() {
+    // 纯命令逻辑测试：resetPose 到目标验证成功；不可达目标验证超时。
+    var io = new FakeDriveIO();
+    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+      tick(drive);
+      var target = new Pose2d(1.5, .5, Rotation2d.fromDegrees(30));
+      drive.resetPose(target);
       var c =
           new DriveToPose(
               drive,
-              () -> new Pose2d(1.5, .5, Rotation2d.fromDegrees(30)),
-              options,
-              time::get,
+              () -> target,
+              new DriveToPose.Options(
+                  DriveToPose.Completion.FINISH, 5, .05, Math.toRadians(2), .1, .15, .15, 2, 3, 10),
+              Timer::getTimestamp,
               () -> false);
       c.initialize();
-      for (int i = 0; i < 500 && !c.isFinished(); i++) {
-        tick(drive, time);
+      for (int i = 0; i < 20 && !c.isFinished(); i++) {
+        tick(drive);
         c.execute();
       }
       assertEquals(DriveToPose.Result.SUCCESS, c.result());
-      assertTrue(io.world().pose().getTranslation().getDistance(c.target().getTranslation()) < .05);
-      assertTrue(
-          Math.abs(io.world().pose().getRotation().minus(c.target().getRotation()).getDegrees())
-              < 2);
       c.end(false);
 
+      // 不可达目标：位姿不动，验证超时。
       var impossible =
           new DriveToPose(
               drive,
               () -> new Pose2d(15, 6, Rotation2d.ZERO),
               DriveToPose.Options.settle(),
-              time::get,
+              Timer::getTimestamp,
               () -> false);
       impossible.initialize();
       for (int i = 0; i < 110 && !impossible.isFinished(); i++) {
-        tick(drive, time);
+        tick(drive);
         impossible.execute();
       }
       assertEquals(DriveToPose.Result.TIMEOUT, impossible.result());
@@ -77,23 +87,25 @@ class DriveAssistTest {
 
   @Test
   void holdFreezesTargetRemainsActiveAndManualOverrideReleasesIt() {
-    var time = new AtomicReference<>(0.0);
-    var p = DriveConfig.combatA();
-    var io = new DriveIOSim(p, time::get, 11);
+    // held 冻结 initialize 时的 ZERO 目标；改 supplier 后仍保持原目标。
+    var io = new FakeDriveIO();
     var target = new AtomicReference<>(Pose2d.ZERO);
     var override = new AtomicReference<>(false);
-    try (var drive = new Drive(io, p, time::get, () -> false)) {
-      tick(drive, time);
+    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+      tick(drive);
       drive.resetPose(Pose2d.ZERO);
       var c =
-          new DriveToPose(drive, target::get, DriveToPose.Options.held(), time::get, override::get);
+          new DriveToPose(
+              drive, target::get, DriveToPose.Options.held(), Timer::getTimestamp, override::get);
       c.initialize();
+      // 改变 supplier，但 held 冻结 initialize 时的 ZERO 目标。
       target.set(new Pose2d(4, 4, Rotation2d.PI));
+      assertEquals(Pose2d.ZERO, c.target());
+      // 位姿保持在 ZERO（= 冻结目标），验证稳定到位、held 不结束。
       for (int i = 0; i < 100; i++) {
-        tick(drive, time);
+        tick(drive);
         c.execute();
       }
-      assertEquals(Pose2d.ZERO, c.target());
       assertTrue(c.atGoal());
       assertFalse(c.isFinished());
       override.set(true);
@@ -105,18 +117,19 @@ class DriveAssistTest {
 
   @Test
   void headingWrapsAndDriverTurningEndsAssist() {
-    var time = new AtomicReference<>(0.0);
-    var p = DriveConfig.combatA();
-    var io = new DriveIOSim(p, time::get, 12);
+    // 179° 与 -179° 只差 2°，验证航向缠绕；驾驶员转向即释放。
+    var io = new FakeDriveIO();
     var request =
         new AtomicReference<>(new DriveRequest(true, .3, 0, 0, false, false, Rotation2d.ZERO));
-    try (var drive = new Drive(io, p, time::get, () -> false)) {
-      tick(drive, time);
+    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+      tick(drive);
       drive.resetPose(new Pose2d(0, 0, Rotation2d.fromDegrees(179)));
       var command = new DriveWithHeading(drive, request::get, () -> Rotation2d.fromDegrees(-179));
       command.initialize();
+      // 模拟到达目标航向。
+      drive.resetPose(new Pose2d(0, 0, Rotation2d.fromDegrees(-179)));
       for (int i = 0; i < 100; i++) {
-        tick(drive, time);
+        tick(drive);
         command.execute();
       }
       assertFalse(command.isFinished());

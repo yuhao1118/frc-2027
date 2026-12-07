@@ -8,9 +8,8 @@
 
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
 | --- | --- |
-| `DriveIOSim` | 用 `PhysicsWorld`（≥250 Hz 独立轮力物理）生成与 Phoenix 原生遥测同形的传感器批次（轮组位置/角度/转数、陀螺、信号时间戳）；`updateInputs` 记录 `Simulation/GroundTruth`、`TrueVelocity`、`PhysicsSteps`、`Faults`。`setVelocity`/`setModuleTargets` 把控制请求交给物理模型执行。`frc.sim.pose` 设起点，`frc.sim.seed` 设随机种子。 |
-| `PhysicsWorld` | 四轮接触与电机动力学驱动机体积分；编码器/陀螺从真实位姿生成，不读控制估计器；`place()` 设初始条件，`samplePose()` 供相机曝光采样。 |
-| `VisionIOPhotonVisionSim` | 生产端从 `PhysicsWorld` 曝光历史生成 `PhotonPipelineResult`，经延迟队列 `submitProcessedFrame` 发布到 NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
+| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用全部设备/请求/反馈，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿。 |
+| `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
 | `RobotContainer`（4 参生产构造器） | SIM 模式经 `DriveAssembly.create(SIM,...)` → `DriveIOSim`、`VisionAssembly.create(SIM,...)` → `VisionIOPhotonVisionSim`、`LightsIOSim` 装配全部 IO，真实控制代码经调度器驱动这些 IO。 |
 

@@ -1,4 +1,4 @@
-// 按运行模式选择底盘 IO，创建底盘并连接定位与物理世界。
+// 按运行模式选择底盘 IO，连接定位与视觉。
 // 实车代号未 commissioning 不创建运动硬件；SIM 摆放独立于定位重置。
 package frc.robot.subsystems.drive;
 
@@ -15,14 +15,14 @@ public final class DriveAssembly {
   private DriveAssembly() {}
 
   public static Built create(Mode mode, DriveConfig config, DoubleSupplier clock) {
-    DriveIO io = ioFor(mode, config, clock);
+    DriveIO io = ioFor(mode, config);
     var drive = new Drive(io, config, clock, RobotState::isDisabled);
     return new Built(drive, io);
   }
 
-  private static DriveIO ioFor(Mode mode, DriveConfig config, DoubleSupplier clock) {
+  private static DriveIO ioFor(Mode mode, DriveConfig config) {
     return switch (mode) {
-      case SIM -> simIO(config, clock);
+      case SIM -> simIO(config);
       case REPLAY -> new DriveIO() {};
       default -> realIO(mode, config);
     };
@@ -40,21 +40,19 @@ public final class DriveAssembly {
     };
   }
 
-  private static DriveIOSim simIO(DriveConfig config, DoubleSupplier clock) {
-    var sim = new DriveIOSim(config, clock, Long.getLong("frc.sim.seed", 6766));
-    // 初始物理摆放独立于定位重置和自动开始。
+  // SIM 复用 CombatA 的 TunerConstants6766 与官方 SimSwerveDrivetrain。
+  // 先解析初始摆放再创建 native 设备；控制 reset 不移动模型参考。
+  private static DriveIOSim simIO(DriveConfig config) {
     String placement = System.getProperty("frc.sim.pose", "0,0,0");
     String[] values = placement.split(",");
     if (values.length != 3) {
       throw new IllegalArgumentException("frc.sim.pose requires x,y,yawDegrees");
     }
-    sim.world()
-        .place(
-            new Pose2d(
-                Double.parseDouble(values[0]),
-                Double.parseDouble(values[1]),
-                Rotation2d.fromDegrees(Double.parseDouble(values[2]))),
-            0);
-    return sim;
+    Pose2d initialPose =
+        new Pose2d(
+            Double.parseDouble(values[0]),
+            Double.parseDouble(values[1]),
+            Rotation2d.fromDegrees(Double.parseDouble(values[2])));
+    return new DriveIOSim(config, initialPose);
   }
 }

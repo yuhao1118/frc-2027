@@ -17,4 +17,4 @@
 
 ## 改动后验证
 
-改融合或时间逻辑后，跑定位 / 视觉测试（`LocalizationTest`、`VisionTest`、`FrameObservationTest`）。仿真误差必须对独立 `PhysicsWorld` 真值，不能用参与融合的相机反过来证明融合准确。
+改融合或时间逻辑后，跑定位 / 视觉测试（`LocalizationTest`、`VisionTest`、`FrameObservationTest`）。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。

@@ -1,6 +1,5 @@
 // CTRE 官方生成的底盘常量与原生设备类型，保留厂商控制实现。
-// 由 scripts/generate_swerve.py 集成生成：官方生成结构不手改，标定增益允许人工二次标定。
-// 再生成会覆盖人工标定值，重生成后必须 review 核对/恢复已确认的增益数值。
+// 由 scripts/generate_swerve.py 集成生成；标定增益允许人工二次标定。
 package frc.robot.generated;
 
 import static org.wpilib.units.Units.*;
@@ -26,14 +25,15 @@ public class TunerConstants6766 {
 
     // The steer motor uses any SwerveModule.SteerRequestType control request with the
     // output type specified by SwerveModuleConstants.SteerMotorClosedLoopOutput
-    // 方位增益作用在齿轮比后的方位，与旧配置同单位，原值迁移；保留 UseClosedLoopSign。
+    // 方位增益作用在齿轮比后的方位（Voltage 输出）；保留 UseClosedLoopSign。
     private static final Slot0Configs steerGains = new Slot0Configs()
         .withKP(100).withKI(0).withKD(0.5)
         .withKS(0.1).withKV(2.501277226446281).withKA(0)
         .withStaticFeedforwardSign(StaticFeedforwardSignValue.UseClosedLoopSign);
     // When using closed-loop control, the drive motor uses the control
     // output type specified by SwerveModuleConstants.DriveMotorClosedLoopOutput
-    // 旧轮单位 KP/KV/KA ÷ 6.026785714 换算为转子单位，kS 不随传动换算。
+    // drive 增益为转子单位电压值（Voltage 输出）：kP=V/(rps)，kS=V，kV=V/(rps)，kA=V/(rot/s²)。
+    // gear ratio 由 native SwerveModule 处理，增益作用在转子侧。
     private static final Slot0Configs driveGains = new Slot0Configs()
         .withKP(0.15965973333333333).withKI(0).withKD(0)
         .withKS(0.2568625).withKV(0.12205576154074074).withKA(0.008675472213333334);
@@ -43,6 +43,7 @@ public class TunerConstants6766 {
     private static final ClosedLoopOutputType kSteerClosedLoopOutput = ClosedLoopOutputType.Voltage;
     // The closed-loop output type to use for the drive motors;
     // This affects the PID/FF gains for the drive motors
+    // drive 与 steer 均用 Voltage+FOC；有 Pro 许可时在 Voltage+FOC 下运行。
     private static final ClosedLoopOutputType kDriveClosedLoopOutput = ClosedLoopOutputType.Voltage;
 
     // The type of motor used for the drive motor
@@ -87,7 +88,7 @@ public class TunerConstants6766 {
     // Measured robot speed (m/s) at 12 V applied output;
     // This is NOT the desired max robot speed - see MaxSpeed in RobotContainer instead;
     // This needs to be tuned to your individual robot
-    // 12 V 实测极速；源旧工程实测记录，本轮迁移；控制限速在 DriveConfig。
+    // 12 V 实测极速；控制限速在 DriveConfig。
     public static final LinearVelocity kSpeedAt12Volts = MetersPerSecond.of(5.12);
 
     // Every 1 rotation of the azimuth results in kCoupleRatio drive motor turns;
