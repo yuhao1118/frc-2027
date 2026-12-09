@@ -22,7 +22,7 @@
 | 6 | 修复重试 | 异常交定位，最小修复后回第 3 步 | 异常消失且无回归 |
 | 7 | 交付 | 完成 report / 结果节 | 区分普通测试、仿真、实车与各平台；未跑不填通过 |
 
-新增机构从 [模板](../reference/module-template.md) 复制到独立包，注入配置和 IO。装配入口注册设备、命令和灯效任务；Subsystem 的硬件访问留在 IO。
+新增机构从 [模板](../reference/module-template.md) 复制到独立包，注入配置和 IO。装配入口注册设备、命令和灯效任务；机构类的硬件访问留在 IO。
 
 **新增/修改 subsystem**：先读 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 获取共用开发规则（目录与职责、周期与运行模式）。CTRE 设备/信号/请求设计与诊断按设备文档规则读 [CTRE 电机使用手册](ctre-motor-best-practices.md)；底盘生成/装配/轮组参数与标定回写、整车物理模型同步按设备文档规则读 [CTRE 底盘接入](ctre-integration.md) 或两文，在方案设计前完整读。
 

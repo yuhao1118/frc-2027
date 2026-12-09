@@ -9,21 +9,26 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.vision.VisionConfig;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.LoggedOpModeRobot;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.networktables.NT4Publisher;
 import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.littletonrobotics.junction.wpilog.WPILOGWriter;
-import org.wpilib.command2.Command;
-import org.wpilib.command2.CommandScheduler;
-import org.wpilib.command2.Subsystem;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Mechanism;
+import org.wpilib.command3.Scheduler;
+import org.wpilib.command3.SchedulerEvent;
 
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
   private final List<String> schedulerEvents = new ArrayList<>();
+  // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
+  private final Set<Command> interruptedCommands = new HashSet<>();
 
   public Robot() {
     super(Constants.LOOP_PERIOD_SECONDS);
@@ -103,22 +108,43 @@ public class Robot extends LoggedOpModeRobot {
   }
 
   private void configureScheduler() {
-    var scheduler = CommandScheduler.getInstance();
-    scheduler.setPeriod(Constants.LOOP_PERIOD_SECONDS);
-    scheduler.onCommandInitialize(command -> recordCommand(command, "INITIALIZE", ""));
-    scheduler.onCommandFinish(command -> recordCommand(command, "FINISH", ""));
-    scheduler.onCommandInterrupt(
-        (command, interruptor) ->
-            recordCommand(
-                command,
-                "INTERRUPT",
-                interruptor.map(Command::getName).orElse("cancel/mode-change")));
+    Scheduler.getDefault().addEventListener(this::recordEvent);
+  }
+
+  // v3 调度事件映射到原有日志键：Scheduled 记 INITIALIZE，Completed 记 FINISH，
+  // Interrupted、Canceled 与出错记 INTERRUPT；Mounted、Yielded 每周期都有，不记录。
+  private void recordEvent(SchedulerEvent event) {
+    switch (event) {
+      case SchedulerEvent.Scheduled scheduled ->
+          recordCommand(scheduled.command(), "INITIALIZE", "");
+      case SchedulerEvent.Completed completed -> recordCommand(completed.command(), "FINISH", "");
+      case SchedulerEvent.Interrupted interrupted -> {
+        Command command = interrupted.command();
+        interruptedCommands.add(command);
+        recordCommand(command, "INTERRUPT", interrupted.interrupter().name());
+      }
+      case SchedulerEvent.Canceled canceled -> {
+        Command command = canceled.command();
+        // 已记录过 Interrupted 的取消不重复记录。
+        if (!interruptedCommands.remove(command)) {
+          recordCommand(command, "INTERRUPT", "cancel/mode-change");
+        }
+      }
+      case SchedulerEvent.ForkFailure failed -> {
+        interruptedCommands.add(failed.command());
+        recordCommand(failed.command(), "INTERRUPT", "fork-failure");
+      }
+      case SchedulerEvent.CompletedWithError errored ->
+          recordCommand(errored.command(), "INTERRUPT", "error");
+      case SchedulerEvent.Mounted mounted -> {}
+      case SchedulerEvent.Yielded yielded -> {}
+    }
   }
 
   private void recordCommand(Command command, String event, String interruptor) {
     // 同一资源快照同时用于单项日志与事件流，避免动态命令名形成日志键。
-    var requirements = command.getRequirements().stream().map(Subsystem::getName).sorted().toList();
-    Logger.recordOutput("Scheduler/Command", command.getName());
+    var requirements = command.requirements().stream().map(Mechanism::getName).sorted().toList();
+    Logger.recordOutput("Scheduler/Command", command.name());
     Logger.recordOutput("Scheduler/Event", event);
     Logger.recordOutput("Scheduler/Requirements", requirements.toArray(String[]::new));
     Logger.recordOutput("Scheduler/Interruptor", interruptor);
@@ -127,7 +153,7 @@ public class Robot extends LoggedOpModeRobot {
             .toJson(
                 Map.of(
                     "command",
-                    command.getName(),
+                    command.name(),
                     "event",
                     event,
                     "interruptor",
@@ -144,7 +170,7 @@ public class Robot extends LoggedOpModeRobot {
   @Override
   public void robotPeriodic() {
     container.beforeScheduler();
-    CommandScheduler.getInstance().run();
+    Scheduler.getDefault().run();
     Logger.recordOutput("Scheduler/Events", schedulerEvents.toArray(String[]::new));
     schedulerEvents.clear();
     container.afterScheduler();
@@ -152,7 +178,6 @@ public class Robot extends LoggedOpModeRobot {
 
   @Override
   public void disabledInit() {
-    CommandScheduler.getInstance().cancelAll();
     container.modeChanged();
   }
 

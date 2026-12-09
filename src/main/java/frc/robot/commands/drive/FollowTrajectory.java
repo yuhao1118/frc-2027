@@ -10,14 +10,17 @@ import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Coroutine;
+import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.Alliance;
 
 /** 单条轨迹的过点门控跟随；普通路段按时间跟随，门处验收后才推进参考进度。 */
-public final class FollowTrajectory extends Command {
+public final class FollowTrajectory implements Command {
   public enum Result {
     RUNNING,
     SUCCESS,
@@ -51,23 +54,36 @@ public final class FollowTrajectory extends Command {
     this.alliance = alliance;
     this.resetStart = resetStart;
     this.clock = clock;
-    addRequirements(drive);
   }
 
   @Override
-  public void initialize() {
+  public void run(Coroutine coroutine) {
     result = Result.RUNNING;
     follower = null;
     trajectory = null;
+    if (!loadTrajectory()) {
+      return;
+    }
+    while (true) {
+      step();
+      if (result != Result.RUNNING) {
+        return;
+      }
+      coroutine.yield();
+    }
+  }
+
+  /** 按已知联盟装载并变换轨迹；联盟未知或轨迹缺失时直接以对应结果结束。 */
+  private boolean loadTrajectory() {
     var known = alliance.get();
     if (known.isEmpty()) {
       finish(Result.UNKNOWN_ALLIANCE);
-      return;
+      return false;
     }
     var loaded = trajectorySupplier.get().orElse(null);
     if (loaded == null) {
       finish(Result.FAULT);
-      return;
+      return false;
     }
     trajectory = FieldTransforms.forAlliance(loaded, known.get() == Alliance.RED);
     follower =
@@ -78,17 +94,10 @@ public final class FollowTrajectory extends Command {
     }
     Logger.recordOutput("Auto/Trajectory", trajectory.getPoses());
     Logger.recordOutput("Auto/Name", name);
+    return true;
   }
 
-  @Override
-  public void execute() {
-    if (follower == null) {
-      return;
-    }
-    if (result != Result.RUNNING) {
-      return;
-    }
-
+  private void step() {
     var res = follower.step(clock.getAsDouble(), drive.getPose(), drive.getVelocity());
     // 算法输出场地相对速度，按实际车头方向转 robot-relative 交给底盘。
     drive.runVelocity(res.fieldRelativeVelocity().toRobotRelative(drive.getRotation()));
@@ -112,8 +121,18 @@ public final class FollowTrajectory extends Command {
   }
 
   @Override
-  public boolean isFinished() {
-    return result != Result.RUNNING;
+  public void onExit() {
+    drive.stop();
+    Logger.recordOutput("Auto/Result", result.name());
+  }
+
+  // 被取消时记录取消结果；onExit 先于 onCancel 执行，这里最后写入结果。
+  @Override
+  public void onCancel() {
+    if (result == Result.RUNNING) {
+      result = Result.CANCELLED;
+    }
+    Logger.recordOutput("Auto/Result", result.name());
   }
 
   public Result result() {
@@ -121,11 +140,12 @@ public final class FollowTrajectory extends Command {
   }
 
   @Override
-  public void end(boolean interrupted) {
-    if (interrupted && result == Result.RUNNING) {
-      result = Result.CANCELLED;
-    }
-    drive.stop();
-    Logger.recordOutput("Auto/Result", result.name());
+  public Set<Mechanism> requirements() {
+    return Set.of(drive);
+  }
+
+  @Override
+  public String name() {
+    return "FollowTrajectory";
   }
 }

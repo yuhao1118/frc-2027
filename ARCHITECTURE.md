@@ -13,7 +13,9 @@ flowchart LR
     IO --> I[原始轮组与 IMU / 相机帧]
     I --> K[Logger.processInputs]
     K --> L[Localization]
-    L --> C[Commands v2 / Drive]
+    L --> C[Commands v3 命令 / Drive]
+    SM[Superstructure 根图] -->|状态绑定的命令占用机构| C
+    SM --> E[Elevator：TalonFX 闭环]
     D[手柄 / 自动选择] --> K
     C --> G[PathPlanner generator]
     G --> O[模块目标 / 最终轮力]
@@ -29,7 +31,7 @@ flowchart LR
 | --- | --- | --- |
 | 1 · 输入 | `beforeScheduler()` 更新手柄、自动选择、底盘、相机与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
 | 2 · 定位 | Drive 排序视觉观测，Localization 按采样时刻更新里程计，再按曝光时刻融合 | 查询、场地转换、历史和预测共用一个估计器 |
-| 3 · 调度 | `CommandScheduler.run()` 处理按钮、默认命令与自动生命周期 | Drive 是唯一底盘 requirement；控制器输出机器人坐标目标 |
+| 3 · 调度 | `Scheduler.getDefault().run()` 处理按钮绑定、默认命令、OpMode 生命周期与上层根图 | Drive 是唯一底盘 requirement；控制器输出机器人坐标目标 |
 | 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 调 `Lights.render()`（持久任务续租在其内部完成）并渲染，末端由 `RobotVisualizer` 发布 `Robot/Components`、`GamePieceVisualizer` 发布 `GamePieces/<key>` | 原生请求不重复离散化，模式切换/故障/取消均停止 |
 
 真实入口如下；输入阶段和输出阶段由 RobotContainer 实现。
@@ -38,7 +40,7 @@ flowchart LR
 @Override
 public void robotPeriodic() {
   container.beforeScheduler();
-  CommandScheduler.getInstance().run();
+  Scheduler.getDefault().run();
   Logger.recordOutput("Scheduler/Events", schedulerEvents.toArray(String[]::new));
   schedulerEvents.clear();
   container.afterScheduler();
@@ -57,13 +59,19 @@ SIM 视觉生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.
 
 CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json`/`swerve-b.json` → `TunerConstants6766`/`TunerConstants12429`，A/B 同型，B 复用 A 同型基线非 B 实测）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 SIM 模型使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM 复用 CombatA 配置与 TunerConstants6766 创建原生底盘设备（DriveIOSim 继承 DriveIOPhoenix），REPLAY 使用空 IO 不创建设备。Choreo 模型和轨迹由官方应用维护，没有项目自定义模型文件或求解脚本。
 
-`RobotVisualizer`（`visualization/`）是纯计算/输出层，不是 Subsystem、不进 `beforeScheduler` 输入阶段；在 `afterScheduler` 末端只读已 `processInputs` 的电梯高度快照，组装 5 项纯 robot-relative `Pose3d[]` 发布到 `Robot/Components`，不消费 modulePositions/FusedPose/Localization（机身移动由 AdvantageScope base 位姿作父变换带动整套组件）。REPLAY 同路径从恢复输入重算。
+`RobotVisualizer`（`visualization/`）是纯计算/输出层，不是 Mechanism、不进 `beforeScheduler` 输入阶段；在 `afterScheduler` 末端只读已 `processInputs` 的电梯高度快照，组装 5 项纯 robot-relative `Pose3d[]` 发布到 `Robot/Components`，不消费 modulePositions/FusedPose/Localization（机身移动由 AdvantageScope base 位姿作父变换带动整套组件）。REPLAY 同路径从恢复输入重算。
 
-职责归属：`ControlBindings.install` 一次性安装默认驾驶、电梯请求、锁轮、朝向/对位辅助与方向重置，辅助灯效经 `Lights` 的任务接口表达（到位由命令 `atGoal` 传入）；对位命令用 `Commands.defer` 在开始时读已知联盟冻结目标，未知联盟只停车不伪造蓝方目标。`AutoFactory` 持轨迹缓存、按名构造自动命令并在 disabled 预览轨迹；`Lights.installPersistent` 提交联盟色/故障/警告三个持久任务，持久任务续租在 `Lights.render` 内部完成，`WithLights` 装饰器只管命令生命周期内的临时任务释放。联盟与时间同属框架全局状态，由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，不在 `DriverIO` 复制记录、由框架 `DriverStation/AllianceStation` 记录与回放。RobotContainer 不持上述逻辑，只连依赖与周期顺序。
+职责归属：`ControlBindings.install` 在 `RobotContainer` 构造时一次性安装默认驾驶、电梯请求、锁轮、朝向/对位辅助与方向重置，辅助灯效经 `Lights` 的任务接口表达（到位由命令 `atGoal` 传入）；对位命令在开始时读已知联盟冻结目标，未知联盟只停车不伪造蓝方目标。默认命令和按钮绑定必须在初始化阶段创建，此时 DS 模式未知，绑定的作用域是全局；使能后创建的绑定只属于当时的模式。`AutoFactory` 持轨迹缓存、按名构造自动命令并在 disabled 预览轨迹；`Lights.installPersistent` 提交联盟色/故障/警告三个持久任务，持久任务续租在 `Lights.render` 内部完成，`WithLights.decorate` 把灯效租期绑定到被包装命令的生命周期：租期与被包装命令并行运行，任一结束都会取消另一个；它保留被包装命令的资源要求，Lights 不成为资源要求。联盟与时间同属框架全局状态，由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，不在 `DriverIO` 复制记录、由框架 `DriverStation/AllianceStation` 记录与回放。RobotContainer 不持上述逻辑，只连依赖与周期顺序。
 
 `GamePieceVisualizer`（`visualization/`）同样是纯计算/输出层，在 `RobotVisualizer.update()` 之后调用；内嵌 `Source(key, robotRelativeAnchor, localPieces)` record，按 `fieldRobot × robotAnchor × localPiece`（`fieldRobot = new Pose3d(drive.getPose())`，robot→field 只乘一次）把各来源的挂点局部道具变换为 field-relative `Pose3d[]`，按 key 拼接发布到 `GamePieces/<key>`。同 key 多来源拼接，多 key 分开；无 source 不输出；已注册 key 全空时逐周期发空数组清残影。REPLAY 同路径从恢复输入重算，不运行 Sim IO。当前基线无真实 intake source，RobotContainer 装配空 source 列表。
 
-## 4. 模式与边界
+## 4. 上层流程与电梯
+
+`superstructure/Superstructure` 是唯一的上层状态机：它持有机构依赖和请求队列，`buildRootGraph()` 定义唯一的根图。根图自身不占用机构，各状态绑定的命令声明占用哪个机构；等待请求的状态不占用任何机构。每个 OpMode 的 `start` 调一次 `buildRootGraph()` 并交 `Scheduler.getDefault()` 调度，`end` 只取消这张根图。自动和遥控共用同一个图定义，底盘轨迹命令与根图在同一个调度器里运行。
+
+电梯（`subsystems/elevator/`）实现 `Mechanism`，提供 `moveTo`、`stop` 两个基础动作。位置闭环由两台 TalonFX 完成（`MotionMagicVoltage`，Slot0 带重力前馈），Java 里没有电压计算。电梯没有默认命令：`moveTo` 结束后控制器继续保持在目标位置。`ElevatorIOPhoenix` 是真实 IO；`ElevatorIOSim` 继承它，只用两台控制器的输出电压驱动机构物理模型，再把位置和速度回填给设备，闭环由 CTRE 仿真执行。机器人禁用时目标重置为当前位置，输出零电压；重新使能后根图重新开始。
+
+## 5. 模式与边界
 
 实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；SIM 与 REPLAY 用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 

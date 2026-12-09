@@ -14,7 +14,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -161,7 +161,7 @@ class VisionTest {
         drive.readInputs();
         vision.updateInputs();
         drive.updateLocalization();
-        CommandScheduler.getInstance().run();
+        Scheduler.getDefault().run();
       }
       assertEquals(4, drive.getPose().getX(), 1e-9);
       assertEquals(30, drive.getRotation().getDegrees(), 1e-6);

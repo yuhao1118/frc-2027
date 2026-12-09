@@ -6,12 +6,10 @@ import frc.robot.subsystems.lights.LightsConfig.Region;
 import java.util.*;
 import java.util.function.*;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.CommandScheduler;
-import org.wpilib.command2.SubsystemBase;
 import org.wpilib.driverstation.Alliance;
 
 /** 分区逐一选优；同优先级按来源名排序，任务靠有效期占用而非调度器资源。25 Hz 渲染。 */
-public final class Lights extends SubsystemBase implements AutoCloseable {
+public final class Lights implements AutoCloseable {
   public enum TaskKind {
     STATIC,
     STATE,
@@ -308,6 +306,5 @@ public final class Lights extends SubsystemBase implements AutoCloseable {
   public void close() {
     tasks.clear();
     io.close();
-    CommandScheduler.getInstance().unregisterSubsystem(this);
   }
 }

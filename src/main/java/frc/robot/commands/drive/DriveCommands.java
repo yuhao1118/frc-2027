@@ -1,17 +1,14 @@
-// 底盘命令的工厂方法与驾驶输入整形工具。
-// 简单命令在此构造，有状态的命令仍是独立类。
+// 底盘命令共用的驾驶输入整形工具。
+// 简单的底盘动作由 Drive 的工厂提供，有状态的命令仍是独立类。
 package frc.robot.commands.drive;
 
-import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
-import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
-import org.wpilib.command2.Command;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.util.MathUtil;
 
-/** 驾驶请求到命令的胶水：输入整形与简单命令构造集中在这里。 */
+/** 驾驶请求到速度请求的整形：有效性与坐标转换集中在这里。 */
 public final class DriveCommands {
   private DriveCommands() {}
 
@@ -42,21 +39,5 @@ public final class DriveCommands {
       return velocity;
     }
     return velocity.toRobotRelative(heading.minus(r.forwardDirection()));
-  }
-
-  /** 持有期间把四轮摆成 X 形锁定；也用作安全的自动 Hold。 */
-  public static Command lockWheels(Drive drive) {
-    return drive.run(drive::stopWithX).handleInterrupt(drive::stop).withName("LockWheels");
-  }
-
-  /** 短暂占用底盘，把驾驶员前方参考对齐当前朝向；不改场地位姿或 IMU。 */
-  public static Command resetForward(Drive drive, DriverControls controls) {
-    return drive
-        .runOnce(
-            () -> {
-              drive.stop();
-              controls.resetForward(drive.getRotation());
-            })
-        .withName("ResetForward");
   }
 }

@@ -1,15 +1,15 @@
 # 新机构模板
 
-新机构拥有自己的 Subsystem、不可变模块配置（*Config）和 IO。真实与仿真设备通过模块 *Assembly 装配，回放 IO 留空，由 Logger 恢复输入；命令通过 requirement 获得资源。
+新机构拥有自己的机构类（实现 `Mechanism`）、不可变模块配置（*Config）和 IO。真实与仿真设备通过模块 *Assembly 装配，回放 IO 留空，由 Logger 恢复输入；命令通过 `requirements()` 声明占用机构。
 
-实际示例源码见 [Mechanism.java.template](templates/Mechanism.java.template)，包含输入记录、健康/禁用保护和 SIM 响应，可复制后替换名称和 IO 实现。本次没有把未定义的赛季机构实例化进工程。模板内简单 Sim 是输入输出示意，不能复制为 CTRE 控制验收实现；REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 仿真边界节。
+实际示例源码见 [Mechanism.java.template](templates/Mechanism.java.template)，包含输入记录、基础动作工厂和 SIM 物理示意，可复制后替换名称和 IO 实现。本次没有把未定义的赛季机构实例化进工程。模板内简单 Sim 是输入输出示意，不能复制为 CTRE 控制验收实现；REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 仿真边界节。CTRE 机构以电梯为现成参考：`ElevatorIOPhoenix` 是真实 IO，`ElevatorIOSim` 继承它并只模拟机构物理。
 
 | 接入步骤 | 修改位置 | 完成条件 |
 | --- | --- | --- |
 | 1 · 定义参数和 IO | 新模块包、模块 *Config | 单位/标定状态明确，IO 只读传感器和写设备。共用开发规则见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md)（目录与职责、周期与运行模式）；若拟用 CTRE 电机，按设备文档节规则从当前任务 worktree 根 Read 完整 [CTRE 电机使用手册](../guidance/ctre-motor-best-practices.md) 再定义 IO |
 | 2 · 装配 | 模块 *Assembly、RobotContainer | 实车代号创建真实设备，SIM 装配厂商仿真设备与机构模型，REPLAY 不建设备 |
-| 3 · 排周期 | beforeScheduler 的输入阶段 | 记录一次输入后再执行控制；不依赖 Subsystem 遍历顺序 |
-| 4 · 命令与灯效 | 命令包、WithLights 装饰器 | end/interrupt 停止输出并释放自己的灯效句柄 |
+| 3 · 排周期 | beforeScheduler 的输入阶段 | 记录一次输入后再执行控制；输入顺序由容器显式排列 |
+| 4 · 基础动作与上层流程 | 机构类的基础动作工厂、`superstructure/Superstructure` 的根图、`controls/ControlBindings` | 基础动作返回 `Command` 并声明占用该机构；上层流程只写进根图；按钮绑定只提交请求 |
 | 5 · 验证 | 普通测试及模块闭环 | 禁用、断连、超时、接管和同日志回放可复现 |
 
 需要的其他模块能力通过接口/供应者传入；机构 IO 不读取底盘、按钮或全局容器。目标、反馈和实际输出分别记录，进度完成不自动替代到位判断。

@@ -1,12 +1,11 @@
-// 按运行模式选择电梯 IO：仿真用官方 ElevatorSim，回放与实车代号用空 IO。
-// 本实验不建 real 电梯 IO，实车代号电梯为空操作。
+// 按运行模式选择电梯 IO：实车直接建真实设备，仿真用继承真实 IO 的物理仿真，回放不建设备。
 package frc.robot.subsystems.elevator;
 
 import frc.robot.Constants.Mode;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 
-/** 电梯装配：模式决定 IO，状态机与控制由 Elevator 持有。 */
+/** 电梯装配：模式决定 IO，到位判据与基础动作由 Elevator 持有。 */
 public final class ElevatorAssembly {
   public record Built(Elevator elevator, ElevatorIO io) {}
 
@@ -22,8 +21,9 @@ public final class ElevatorAssembly {
   private static ElevatorIO ioFor(Mode mode, ElevatorConfig config) {
     return switch (mode) {
       case SIM -> new ElevatorIOSim(config);
-      // 回放由 Logger 恢复输入；实车代号本实验不建 real 电梯 IO。
-      default -> new ElevatorIO() {};
+      // 回放由 Logger 恢复输入，不建设备。
+      case REPLAY -> new ElevatorIO() {};
+      case COMBAT_A, COMBAT_B -> new ElevatorIOPhoenix(config);
     };
   }
 }

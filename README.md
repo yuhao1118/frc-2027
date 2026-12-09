@@ -1,6 +1,6 @@
 # 6766 · 2027 起始工程
 
-6766 队的 FRC 2027 机器人起始工程，基于 Java 25 与 WPILib Commands v2。这是一套轮式底盘（swerve）控制代码，覆盖底盘遥控与驾驶辅助、自动轨迹跟随和 AprilTag 多相机定位。实车、SIM 与 REPLAY 共用控制代码。
+6766 队的 FRC 2027 机器人起始工程，基于 Java 25 与 WPILib Commands v3。这是一套轮式底盘（swerve）控制代码，覆盖底盘遥控与驾驶辅助、自动轨迹跟随、AprilTag 多相机定位，以及一台由上层状态机调度的电梯。实车、SIM 与 REPLAY 共用控制代码。
 
 ## 快速启动
 
@@ -51,6 +51,7 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - **底盘驾驶**：手柄遥控、锁轮、保向和自动对位。
 - **自动路线**：Choreo 制作轨迹、PathPlanner 约束四轮运动，`straight`/`arc` 示例路线。
 - **视觉定位**：融合轮组、陀螺仪与多相机 AprilTag 观测，供驾驶辅助和自动控制使用。
+- **电梯**：遥控中按十字键上、下到达对应高度；位置闭环由 TalonFX 完成，流程由唯一的上层状态机根图调度。
 - **仿真与日志**：AdvantageScope 查看仿真运动，AdvantageKit 记录传感器输入并从日志重算定位/控制；CANdle 分区灯效随驾驶状态与联盟色变化。
 
 ## 代码导航
@@ -58,7 +59,8 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - [`Robot`](src/main/java/frc/robot/Robot.java) — 管理日志与周期顺序；[`RobotContainer`](src/main/java/frc/robot/RobotContainer.java) — 装配模块与连接依赖、协调周期入口与关闭。
 - [`controls/`](src/main/java/frc/robot/controls/) — 手柄输入与按钮绑定。
 - [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。
-- [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件模块（底盘、视觉、灯效）及各模式 IO 实现。
+- [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、灯效）及各模式 IO 实现。
+- [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：缓冲请求、编排机构动作。
 - [`localization/`](src/main/java/frc/robot/localization/) — 融合轮组、陀螺仪与视觉的位姿估计。
 - [`opmode/auto/`](src/main/java/frc/robot/opmode/auto/) 与 [`pathplanning/`](src/main/java/frc/robot/pathplanning/) — 自动程序、轨迹装载缓存与跟随算法。
 

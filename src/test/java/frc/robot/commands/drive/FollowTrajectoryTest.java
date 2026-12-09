@@ -1,5 +1,5 @@
 // 验证 FollowTrajectory 装载轨迹、整条跟随并在末端 settle 成功。
-// 用 FakeDriveIO 做纯命令逻辑测试，native 集成另测。
+// 用 FakeDriveIO 做纯命令逻辑测试，命令由 v3 调度器驱动；native 集成另测。
 package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -17,8 +17,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
@@ -26,15 +30,25 @@ class FollowTrajectoryTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+    // 占用机构的命令只能在机器人使能时调度；显式通知框架初始化结束。
+    DriverStationBackend.observeUserProgramStarting();
   }
 
   @BeforeEach
-  void pauseTiming() {
+  void setUp() {
     SimHooks.pauseTiming();
+    Scheduler.getDefault().cancelAll();
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setRobotMode(RobotMode.AUTONOMOUS);
+    DriverStationSim.setEnabled(true);
+    DriverStationSim.notifyNewData();
   }
 
   @AfterEach
-  void resumeTiming() {
+  void tearDown() {
+    Scheduler.getDefault().cancelAll();
+    DriverStationSim.setEnabled(false);
+    DriverStationSim.notifyNewData();
     SimHooks.resumeTiming();
   }
 
@@ -53,10 +67,12 @@ class FollowTrajectoryTest {
     return new Trajectory<>("test", samples, List.of(0), List.of());
   }
 
+  // 一个控制周期：推进仿真时间、读输入并融合，再让调度器执行命令。
   private static void tick(Drive drive) {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
     drive.updateLocalization();
+    Scheduler.getDefault().run();
   }
 
   @Test
@@ -74,23 +90,23 @@ class FollowTrajectoryTest {
               () -> Optional.of(Alliance.BLUE),
               true,
               Timer::getTimestamp);
-      auto.initialize();
-      // resetStart 已把位姿设到起点；沿 sample 推进位姿让跟随器过门。
+      // 首个周期装载轨迹并把位姿设到起点。
+      Scheduler.getDefault().schedule(auto);
+      tick(drive);
+      // 沿 sample 推进位姿让跟随器过门。
       double totalTime = trajectory.getTotalTime();
-      for (int i = 0; i < 500 && !auto.isFinished(); i++) {
+      for (int i = 0; i < 500 && Scheduler.getDefault().isRunning(auto); i++) {
         tick(drive);
         double t = Math.min((i + 1) * Constants.LOOP_PERIOD_SECONDS, totalTime);
         drive.resetPose(trajectory.sampleAt(t, false).orElseThrow().getPose());
-        auto.execute();
       }
       assertEquals(FollowTrajectory.Result.SUCCESS, auto.result());
-      auto.end(false);
     }
   }
 
   @Test
   void unknownAllianceRejectsAndRedMirrorsStartPose() {
-    // 未知联盟：initialize 立即结束且不重置原位姿；已知红方：按官方 mirrorY 重置起点。
+    // 未知联盟：首个周期即结束且不重置原位姿；已知红方：按官方 mirrorY 重置起点。
     var io = new FakeDriveIO();
     var trajectory = straightLine(4);
     try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
@@ -104,11 +120,11 @@ class FollowTrajectoryTest {
               () -> Optional.empty(),
               true,
               Timer::getTimestamp);
-      unknown.initialize();
+      Scheduler.getDefault().schedule(unknown);
+      tick(drive);
       assertEquals(FollowTrajectory.Result.UNKNOWN_ALLIANCE, unknown.result());
-      assertTrue(unknown.isFinished());
+      assertFalse(Scheduler.getDefault().isRunning(unknown));
       assertEquals(unknownStart, drive.getPose());
-      unknown.end(false);
 
       var red =
           new FollowTrajectory(
@@ -118,10 +134,11 @@ class FollowTrajectoryTest {
               () -> Optional.of(Alliance.RED),
               true,
               Timer::getTimestamp);
-      red.initialize();
+      Scheduler.getDefault().schedule(red);
+      tick(drive);
       // 不重复实现几何：直接比对官方 mirrorY 后的起点。
       assertEquals(trajectory.mirrorY().getInitialPose(false).orElseThrow(), drive.getPose());
-      red.end(false);
+      Scheduler.getDefault().cancel(red);
     }
   }
 }

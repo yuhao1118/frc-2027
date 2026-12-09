@@ -4,16 +4,19 @@ package frc.robot.commands.drive;
 
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.subsystems.drive.Drive;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Coroutine;
+import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** 一个控制器同时服务自动终点到位与驾驶对位；目标在命令开始时冻结。 */
-public final class DriveToPose extends Command {
+public final class DriveToPose implements Command {
   public enum Completion {
     FINISH,
     HOLD
@@ -90,11 +93,22 @@ public final class DriveToPose extends Command {
     this.options = options;
     this.clock = clock;
     this.manualOverride = manualOverride;
-    addRequirements(drive);
   }
 
   @Override
-  public void initialize() {
+  public void run(Coroutine coroutine) {
+    start();
+    while (result == Result.RUNNING || result == Result.SUCCESS) {
+      step();
+      if (isFinished()) {
+        return;
+      }
+      coroutine.yield();
+    }
+  }
+
+  // 开始时冻结目标，并用实测速度作为限加速度的起点。
+  private void start() {
     started = clock.getAsDouble();
     stabilityActive = false;
     settledOnce = false;
@@ -112,11 +126,7 @@ public final class DriveToPose extends Command {
     Logger.recordOutput("Assist/TargetPose", target);
   }
 
-  @Override
-  public void execute() {
-    if (result != Result.RUNNING && result != Result.SUCCESS) {
-      return;
-    }
+  private void step() {
     if (!drive.localization().precise()) {
       finish(Result.FAULT);
       return;
@@ -210,19 +220,21 @@ public final class DriveToPose extends Command {
     Logger.recordOutput("Assist/Result", r.name());
   }
 
-  @Override
-  public boolean isFinished() {
+  /** 结束条件：出现终止结果；SUCCESS 只在 FINISH 场景下结束。 */
+  private boolean isFinished() {
     return result != Result.RUNNING
         && (result != Result.SUCCESS || options.completion() == Completion.FINISH);
   }
 
   @Override
-  public void end(boolean interrupted) {
-    if (interrupted) {
-      finish(Result.CANCELLED);
-    } else {
-      drive.stop();
-    }
+  public void onExit() {
+    drive.stop();
+  }
+
+  // 被取消时记录取消结果；onExit 先于 onCancel 执行，这里最后写入结果。
+  @Override
+  public void onCancel() {
+    finish(Result.CANCELLED);
   }
 
   public Result result() {
@@ -235,5 +247,15 @@ public final class DriveToPose extends Command {
 
   public Pose2d target() {
     return target;
+  }
+
+  @Override
+  public Set<Mechanism> requirements() {
+    return Set.of(drive);
+  }
+
+  @Override
+  public String name() {
+    return "DriveToPose";
   }
 }

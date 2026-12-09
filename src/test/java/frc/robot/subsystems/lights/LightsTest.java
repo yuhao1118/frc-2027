@@ -13,14 +13,20 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Coroutine;
+import org.wpilib.command3.Mechanism;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.simulation.DriverStationSim;
 
 class LightsTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+    // 占用机构的命令只能在机器人使能时调度；显式通知框架初始化结束。
+    DriverStationBackend.observeUserProgramStarting();
   }
 
   @Test
@@ -147,21 +153,30 @@ class LightsTest {
 
   @Test
   void commandDecoratorReleasesOwnTaskOnCancelWithoutAddingLightsRequirement() {
+    // 装饰后保留被包装命令的资源要求；命令运行期间持有灯效任务，取消后释放。
     var p = LightsConfig.combatA();
     var time = new AtomicReference<>(0.0);
+    var scheduler = Scheduler.getDefault();
+    // 占用机构的命令只能在机器人使能时调度。
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setEnabled(true);
+    DriverStationSim.notifyNewData();
+    Mechanism mechanism = new Mechanism() {};
+    var command = mechanism.run(Coroutine::park).named("decorated");
     try (var lights = new Lights(new LightsIOSim(p), p, time::get)) {
-      var command = new Command() {};
       var decorated =
-          new WithLights(
+          WithLights.decorate(
               command,
               lights,
               Lights.Task.state("aim", 40, () -> LightEffect.chase(LightColor.AIM)));
-      assertFalse(decorated.getRequirements().contains(lights));
-      decorated.initialize();
+      assertEquals(Set.of(mechanism), decorated.requirements());
+      scheduler.schedule(decorated);
+      scheduler.run();
       assertEquals("aim", lights.winner("onboard"));
-      decorated.execute();
-      decorated.end(true);
+      scheduler.cancel(decorated);
       assertEquals("", lights.winner("onboard"));
+      DriverStationSim.setEnabled(false);
+      DriverStationSim.notifyNewData();
     }
   }
 

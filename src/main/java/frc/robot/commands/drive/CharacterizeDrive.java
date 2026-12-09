@@ -3,12 +3,15 @@
 package frc.robot.commands.drive;
 
 import frc.robot.subsystems.drive.Drive;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Coroutine;
+import org.wpilib.command3.Mechanism;
 
 /** 有期限的 SysId 电压测试；实际电压、电流与位置全部来自记录的 IO 输入。 */
-public final class CharacterizeDrive extends Command {
+public final class CharacterizeDrive implements Command {
 
   /** 辨识模式、轴向与方向；电压规律与期限按模式一次定义。 */
   public record Options(Mode mode, Axis axis, Direction direction) {
@@ -79,21 +82,23 @@ public final class CharacterizeDrive extends Command {
     this.drive = drive;
     this.clock = clock;
     this.options = options;
-    addRequirements(drive);
   }
 
   @Override
-  public void initialize() {
+  public void run(Coroutine coroutine) {
     started = clock.getAsDouble();
     result = "RUNNING";
+    while (step()) {
+      coroutine.yield();
+    }
   }
 
-  @Override
-  public void execute() {
+  /** 推进一个周期的电压请求；返回 false 表示辨识已结束。 */
+  private boolean step() {
     if (!drive.localization().healthy()) {
       result = "FAULT";
       drive.stop();
-      return;
+      return false;
     }
     double elapsed = clock.getAsDouble() - started;
     drive.characterize(options.voltage(elapsed), options.axis() == Options.Axis.STEER);
@@ -101,22 +106,31 @@ public final class CharacterizeDrive extends Command {
     Logger.recordOutput("SysId/Elapsed", elapsed);
     if (elapsed >= options.duration()) {
       result = "COMPLETE";
+      return false;
     }
+    return true;
   }
 
   @Override
-  public boolean isFinished() {
-    return !"RUNNING".equals(result);
-  }
-
-  @Override
-  public void end(boolean interrupted) {
+  public void onExit() {
     drive.stop();
     Logger.recordOutput("SysId/State", "none");
-    String finalResult = result;
-    if (interrupted) {
-      finalResult = "CANCELLED";
-    }
-    Logger.recordOutput("SysId/Result", finalResult);
+    Logger.recordOutput("SysId/Result", result);
+  }
+
+  // 被取消时覆盖结果；onExit 先于 onCancel 执行，这里最后写入结果。
+  @Override
+  public void onCancel() {
+    Logger.recordOutput("SysId/Result", "CANCELLED");
+  }
+
+  @Override
+  public Set<Mechanism> requirements() {
+    return Set.of(drive);
+  }
+
+  @Override
+  public String name() {
+    return "CharacterizeDrive";
   }
 }

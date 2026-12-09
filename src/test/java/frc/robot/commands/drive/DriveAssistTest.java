@@ -1,5 +1,5 @@
 // 验证到点与朝向辅助的稳定到位、超时、接管及结束行为。
-// 用 FakeDriveIO 做纯命令逻辑测试，native 集成另测。
+// 用 FakeDriveIO 做纯命令逻辑测试，命令由 v3 调度器驱动；native 集成另测。
 package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -15,9 +15,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Scheduler;
+import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
@@ -25,22 +30,46 @@ class DriveAssistTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+    // 占用机构的命令只能在机器人使能时调度；显式通知框架初始化结束。
+    DriverStationBackend.observeUserProgramStarting();
   }
 
   @BeforeEach
-  void pauseTiming() {
+  void setUp() {
     SimHooks.pauseTiming();
+    Scheduler.getDefault().cancelAll();
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setRobotMode(RobotMode.TELEOPERATED);
+    DriverStationSim.setEnabled(true);
+    DriverStationSim.notifyNewData();
   }
 
   @AfterEach
-  void resumeTiming() {
+  void tearDown() {
+    Scheduler.getDefault().cancelAll();
+    DriverStationSim.setEnabled(false);
+    DriverStationSim.notifyNewData();
     SimHooks.resumeTiming();
   }
 
+  // 一个控制周期：推进仿真时间、读输入并融合，再让调度器执行命令。
   private static void tick(Drive drive) {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
     drive.updateLocalization();
+    Scheduler.getDefault().run();
+  }
+
+  private static void scheduleAndTick(Drive drive, Command command) {
+    Scheduler.getDefault().schedule(command);
+    tick(drive);
+  }
+
+  // 推进到命令结束或达到最大周期数。
+  private static void runUntilFinished(Drive drive, Command command, int maxCycles) {
+    for (int i = 0; i < maxCycles && Scheduler.getDefault().isRunning(command); i++) {
+      tick(drive);
+    }
   }
 
   @Test
@@ -59,13 +88,9 @@ class DriveAssistTest {
                   DriveToPose.Completion.FINISH, 5, .05, Math.toRadians(2), .1, .15, .15, 2, 3, 10),
               Timer::getTimestamp,
               () -> false);
-      c.initialize();
-      for (int i = 0; i < 20 && !c.isFinished(); i++) {
-        tick(drive);
-        c.execute();
-      }
+      scheduleAndTick(drive, c);
+      runUntilFinished(drive, c, 20);
       assertEquals(DriveToPose.Result.SUCCESS, c.result());
-      c.end(false);
 
       // 不可达目标：位姿不动，验证超时。
       var impossible =
@@ -75,11 +100,8 @@ class DriveAssistTest {
               DriveToPose.Options.settle(),
               Timer::getTimestamp,
               () -> false);
-      impossible.initialize();
-      for (int i = 0; i < 110 && !impossible.isFinished(); i++) {
-        tick(drive);
-        impossible.execute();
-      }
+      scheduleAndTick(drive, impossible);
+      runUntilFinished(drive, impossible, 110);
       assertEquals(DriveToPose.Result.TIMEOUT, impossible.result());
       assertFalse(impossible.atGoal());
     }
@@ -87,7 +109,7 @@ class DriveAssistTest {
 
   @Test
   void holdFreezesTargetRemainsActiveAndManualOverrideReleasesIt() {
-    // held 冻结 initialize 时的 ZERO 目标；改 supplier 后仍保持原目标。
+    // held 冻结开始时的 ZERO 目标；改 supplier 后仍保持原目标。
     var io = new FakeDriveIO();
     var target = new AtomicReference<>(Pose2d.ZERO);
     var override = new AtomicReference<>(false);
@@ -97,21 +119,38 @@ class DriveAssistTest {
       var c =
           new DriveToPose(
               drive, target::get, DriveToPose.Options.held(), Timer::getTimestamp, override::get);
-      c.initialize();
-      // 改变 supplier，但 held 冻结 initialize 时的 ZERO 目标。
+      scheduleAndTick(drive, c);
+      // 改变 supplier，但 held 冻结开始时的 ZERO 目标。
       target.set(new Pose2d(4, 4, Rotation2d.PI));
       assertEquals(Pose2d.ZERO, c.target());
       // 位姿保持在 ZERO（= 冻结目标），验证稳定到位、held 不结束。
-      for (int i = 0; i < 100; i++) {
-        tick(drive);
-        c.execute();
-      }
+      runUntilFinished(drive, c, 100);
       assertTrue(c.atGoal());
-      assertFalse(c.isFinished());
+      assertTrue(Scheduler.getDefault().isRunning(c));
       override.set(true);
-      c.execute();
-      assertTrue(c.isFinished());
+      tick(drive);
+      assertFalse(Scheduler.getDefault().isRunning(c));
       assertEquals(DriveToPose.Result.MANUAL_OVERRIDE, c.result());
+    }
+  }
+
+  @Test
+  void cancellingRecordsCancelledResult() {
+    // 被取消时记录取消结果，而不是成功或超时。
+    var io = new FakeDriveIO();
+    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+      tick(drive);
+      drive.resetPose(Pose2d.ZERO);
+      var c =
+          new DriveToPose(
+              drive,
+              () -> new Pose2d(4, 4, Rotation2d.PI),
+              DriveToPose.Options.held(),
+              Timer::getTimestamp,
+              () -> false);
+      scheduleAndTick(drive, c);
+      Scheduler.getDefault().cancel(c);
+      assertEquals(DriveToPose.Result.CANCELLED, c.result());
     }
   }
 
@@ -125,19 +164,18 @@ class DriveAssistTest {
       tick(drive);
       drive.resetPose(new Pose2d(0, 0, Rotation2d.fromDegrees(179)));
       var command = new DriveWithHeading(drive, request::get, () -> Rotation2d.fromDegrees(-179));
-      command.initialize();
+      Scheduler.getDefault().schedule(command);
       // 模拟到达目标航向。
       drive.resetPose(new Pose2d(0, 0, Rotation2d.fromDegrees(-179)));
       for (int i = 0; i < 100; i++) {
         tick(drive);
-        command.execute();
       }
-      assertFalse(command.isFinished());
+      assertTrue(Scheduler.getDefault().isRunning(command));
       assertTrue(
           Math.abs(Rotation2d.fromDegrees(-179).minus(drive.getRotation()).getDegrees()) < 2);
       request.set(new DriveRequest(true, .3, 0, .3, false, false, Rotation2d.ZERO));
-      command.execute();
-      assertTrue(command.isFinished());
+      tick(drive);
+      assertFalse(Scheduler.getDefault().isRunning(command));
     }
   }
 

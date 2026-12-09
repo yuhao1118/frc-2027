@@ -3,14 +3,17 @@
 package frc.robot.commands.drive;
 
 import frc.robot.subsystems.drive.Drive;
+import java.util.Set;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Coroutine;
+import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** 原始 IMU 转角与扣除耦合的电机行程；只报告测量值，不改写标定配置。 */
-public final class WheelRadiusCalibration extends Command {
+public final class WheelRadiusCalibration implements Command {
   private final Drive drive;
   private final DoubleSupplier clock;
   private double[] initialRotor;
@@ -23,11 +26,10 @@ public final class WheelRadiusCalibration extends Command {
   public WheelRadiusCalibration(Drive drive, DoubleSupplier clock) {
     this.drive = drive;
     this.clock = clock;
-    addRequirements(drive);
   }
 
   @Override
-  public void initialize() {
+  public void run(Coroutine coroutine) {
     initialRotor = drive.rawRotorPositions();
     initialSteer = drive.rawSteerPositions();
     lastYaw = drive.rawHeading();
@@ -36,10 +38,16 @@ public final class WheelRadiusCalibration extends Command {
 
     // IO 未提供完整原始样本时直接判故障，后续周期不再重复判定。
     fault = initialRotor.length != 4 || initialSteer.length != 4;
+    while (true) {
+      step();
+      if (isFinished()) {
+        return;
+      }
+      coroutine.yield();
+    }
   }
 
-  @Override
-  public void execute() {
+  private void step() {
     if (fault || !drive.localization().healthy()) {
       fault = true;
       drive.stop();
@@ -73,21 +81,17 @@ public final class WheelRadiusCalibration extends Command {
     Logger.recordOutput("Calibration/AccumulatedYawRadians", yaw);
   }
 
-  @Override
-  public boolean isFinished() {
+  private boolean isFinished() {
     return fault || Math.abs(yaw) >= 4 * Math.PI || clock.getAsDouble() - started > 30;
   }
 
   @Override
-  public void end(boolean interrupted) {
+  public void onExit() {
     drive.stop();
-    Logger.recordOutput("Calibration/Result", outcome(interrupted));
+    Logger.recordOutput("Calibration/Result", outcome());
   }
 
-  private String outcome(boolean interrupted) {
-    if (interrupted) {
-      return "CANCELLED";
-    }
+  private String outcome() {
     if (fault) {
       return "FAULT";
     }
@@ -95,5 +99,21 @@ public final class WheelRadiusCalibration extends Command {
       return "COMPLETE";
     }
     return "TIMEOUT";
+  }
+
+  // 被取消时覆盖结果；onExit 先于 onCancel 执行，这里最后写入结果。
+  @Override
+  public void onCancel() {
+    Logger.recordOutput("Calibration/Result", "CANCELLED");
+  }
+
+  @Override
+  public Set<Mechanism> requirements() {
+    return Set.of(drive);
+  }
+
+  @Override
+  public String name() {
+    return "WheelRadiusCalibration";
   }
 }

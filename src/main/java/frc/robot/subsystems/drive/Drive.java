@@ -16,8 +16,8 @@ import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.CommandScheduler;
-import org.wpilib.command2.SubsystemBase;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.*;
@@ -25,7 +25,7 @@ import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
 /** 唯一底盘资源：读输入、查定位、发布轮组目标；命令只通过这里的入口请求运动。 */
-public final class Drive extends SubsystemBase implements AutoCloseable {
+public final class Drive implements Mechanism, AutoCloseable {
   // 反馈增益是示例值，需要在地毯上实测调参。
   public static final double TRANSLATION_KP = 5;
   public static final double HEADING_KP = 5;
@@ -280,10 +280,14 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
     pendingVision.add(observation);
   }
 
+  /** 持有期间把四轮摆成 X 形锁定；退出时恢复普通停止。 */
+  public Command lockWheels() {
+    return runRepeatedly(this::stopWithX).whenExited(this::stop).named("LockWheels");
+  }
+
   @Override
   public void close() {
     stop();
-    CommandScheduler.getInstance().unregisterSubsystem(this);
     fault.close();
     io.close();
   }

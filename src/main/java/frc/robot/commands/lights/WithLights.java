@@ -1,48 +1,28 @@
 // 把灯效任务的有效期绑定到被包装命令的生命周期。
-// 保留原命令资源要求，灯效选优不占用其他机构资源。
+// 保留被包装命令的资源要求，灯效租约不占用任何机构。
 package frc.robot.commands.lights;
 
 import frc.robot.subsystems.lights.Lights;
-import org.wpilib.command2.Command;
-import org.wpilib.command2.WrapperCommand;
+import org.wpilib.command3.Command;
 
 /** 保留被包装命令的资源要求；Lights 不会成为无关机构的资源要求。 */
-public final class WithLights extends WrapperCommand {
-  private final Lights lights;
-  private final Lights.Task task;
-  private Lights.Handle handle;
+public final class WithLights {
+  private WithLights() {}
 
-  public WithLights(Command command, Lights lights, Lights.Task task) {
-    super(command);
-    this.lights = lights;
-    this.task = task;
-  }
-
-  @Override
-  public void initialize() {
-    handle = lights.submit(task);
-    try {
-      super.initialize();
-    } catch (RuntimeException e) {
-      handle.close();
-      throw e;
-    }
-  }
-
-  @Override
-  public void execute() {
-    handle.renew();
-    super.execute();
-  }
-
-  @Override
-  public void end(boolean interrupted) {
-    try {
-      super.end(interrupted);
-    } finally {
-      if (handle != null) {
-        handle.close();
-      }
-    }
+  /** 被包装命令运行期间持续续租任务，结束时释放；两者并行，任一结束都会取消另一个。 */
+  public static Command decorate(Command command, Lights lights, Lights.Task task) {
+    var handle = new Lights.Handle[1];
+    Command lease =
+        Command.noRequirements(
+                coroutine -> {
+                  handle[0] = lights.submit(task);
+                  while (true) {
+                    handle[0].renew();
+                    coroutine.yield();
+                  }
+                })
+            .whenExited(() -> handle[0].close())
+            .named("LightsLease/" + task.source());
+    return Command.parallel(command, lease).named(command.name());
   }
 }

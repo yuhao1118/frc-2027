@@ -27,7 +27,7 @@
 ## 3. 拟议方案
 
 描述最终行为，详细设计见 [实施计划](plan.md)。
-说明 Subsystem / Config / Assembly / IO、Localization、SIM / REPLAY、
+说明机构（Mechanism）/ Config / Assembly / IO、Localization、SIM / REPLAY、
 日志契约、设备/模式边界和依赖中哪些发生变化，哪些不适用。
 新增或删除配置/依赖须说明原用途、引用位置及影响，不隐去删除范围。
 

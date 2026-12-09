@@ -1,9 +1,19 @@
-// 持有电梯演示用的不可变物理与控制参数。
-// 数值为参照 1778 的 mock 演示值，明确非实测、非真车；电梯只有 SIM 演示，无真实 IO。
+// 持有电梯的不可变参数：设备、闭环增益、运动规划、电流限制、演示设定点和物理量。
+// 设备 ID 与增益沿用 1778 的演示取值，未在实车验证；combatA 与 combatB 同一组参数。
 package frc.robot.subsystems.elevator;
 
-/** 不可变电梯参数：setpoint、容差、电机模型、物理量与行程。 */
+/** 不可变电梯参数：设备、TalonFX 闭环、到位判据、演示设定点与物理量。 */
 public record ElevatorConfig(
+    int leaderMotorId,
+    int followerMotorId,
+    // Slot0 增益：kG 是重力前馈（V），kP 的单位是 V/m，IO 边界换算到 V/机构转数。
+    double kGVolts,
+    double kPVoltsPerMeter,
+    // Motion Magic 的巡航速度和加速度，单位 m/s 与 m/s²。
+    double mmCruiseMps,
+    double mmAccelMps2,
+    double statorCurrentLimitAmps,
+    double supplyCurrentLimitAmps,
     double lowerSetpointMeters,
     double upperSetpointMeters,
     double toleranceMeters,
@@ -14,19 +24,22 @@ public record ElevatorConfig(
     int motorCount,
     double carriageMassKg,
     double spoolRadiusMeters,
+    // 转子转数与机构（卷筒）转数之比。
     double gearing,
     double minMeters,
     double maxMeters,
-    boolean gravity,
-    double kG,
-    double kP) {
+    boolean gravity) {
 
-  /** 钳制 goal 到合法行程范围。 */
+  /** 机构（卷筒）转一圈对应的米行程；米与转数的换算在 IO 边界完成。 */
+  public double metersPerMechRotation() {
+    return 2.0 * Math.PI * spoolRadiusMeters;
+  }
+
+  /** 钳制目标到合法行程范围。 */
   public double clampGoal(double goal) {
     return Math.clamp(goal, minMeters, maxMeters);
   }
 
-  // SIM/REPLAY 与实车代号一律用 CombatA 演示参数；本实验不建 real 电梯 IO。
   public static ElevatorConfig combatA() {
     return create();
   }
@@ -37,6 +50,14 @@ public record ElevatorConfig(
 
   private static ElevatorConfig create() {
     return new ElevatorConfig(
+        13,
+        14,
+        0.37,
+        70.0,
+        3.0,
+        14.0,
+        60.0,
+        40.0,
         0.20,
         1.10,
         0.02,
@@ -50,8 +71,6 @@ public record ElevatorConfig(
         4.0,
         0.0,
         1.397,
-        true,
-        0.37,
-        70.0);
+        true);
   }
 }

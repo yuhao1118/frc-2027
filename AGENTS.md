@@ -1,6 +1,6 @@
 # 工程规则与导航
 
-这是 6766 的 2027 起始工程：一套 Commands v2 的轮式底盘（swerve）控制代码。它包含 Phoenix 电机驱动底盘、Choreo 轨迹文件、PathPlanner 做最终轮组约束解算、多相机定位、CANdle 灯效，以及一条能从原始传感器日志重算控制的回放管线。
+这是 6766 的 2027 起始工程：一套 Commands v3 的轮式底盘（swerve）控制代码。它包含 Phoenix 电机驱动底盘、TalonFX 闭环电梯、唯一一张上层状态机根图、Choreo 轨迹文件、PathPlanner 做最终轮组约束解算、多相机定位、CANdle 灯效，以及一条能从原始传感器日志重算控制的回放管线。
 
 第一次接手请先读 [README](README.md)（怎么跑）和 [ARCHITECTURE.md](ARCHITECTURE.md)（数据流与线程边界），再回到本文件看「改哪里」和「硬约束」。
 
@@ -70,17 +70,19 @@ frc/robot/
 ├── localization/         Localization：融合轮组/陀螺仪/视觉，是控制位姿的唯一来源
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
 ├── opmode/               WPILib 2027 原生 OpMode：auto/（@Autonomous 自动）、teleop/、utility/（标定）
+├── superstructure/       唯一的上层状态机根图：持有机构依赖、缓冲请求
 ├── commands/drive/       底盘命令：TeleopDrive、DriveToPose、DriveWithHeading、FollowTrajectory、标定
 ├── commands/lights/      WithLights 装饰器：给命令套灯效并保证释放
 └── subsystems/
     ├── drive/            唯一底盘资源：Drive + Config + Assembly + IO（A/B/Phoenix/Sim）
-    ├── vision/           相机子系统：Vision + Config + Assembly + IO，产 CameraFrame
-    └── lights/           灯效子系统：分区仲裁 + 25 Hz 渲染
+    ├── elevator/         电梯：Elevator + Config + Assembly + IO；位置闭环由 TalonFX 完成
+    ├── vision/           相机模块：Vision + Config + Assembly + IO，产 CameraFrame
+    └── lights/           灯效模块：分区仲裁 + 25 Hz 渲染
 ```
 
-每个硬件子系统都套同一个模式（见 `docs/reference/module-template.md`）：
+每个硬件机构都套同一个模式（见 `docs/reference/module-template.md`）：
 
-- **Subsystem**（如 `Drive`）：唯一资源持有者，命令通过它请求运动，硬件访问只在 IO 里。
+- **Mechanism**（如 `Drive`、`Elevator`）：唯一资源持有者，实现 `Mechanism`；命令通过它请求运动，硬件访问只在 IO 里。不被命令占用的模块（`Vision`、`Lights`）是普通类。
 - **\*Config**（如 `DriveConfig`）：不可变参数，`combatA()` / `combatB()` 承载两台车的差异。
 - **\*Assembly**（如 `DriveAssembly.create(mode, config, clock)`）：按运行模式挑 IO——实车建真实设备、仿真建物理 IO、回放留空。
 - **IO 接口 + 多实现**：`*IOCombatA` / `*IOCombatB` / 共享的 `*IOPhoenix` 基类 / `*IOSim`。回放 IO 不创建硬件，由 Logger 恢复输入。
@@ -89,9 +91,10 @@ frc/robot/
 
 | 你要做的事 | 主要落点 | 关键约定 |
 | --- | --- | --- |
-| 新增一个机构（升降、夹爪等） | `subsystems/<name>/`，套 Config+Assembly+IO 模式 | 参考 `docs/reference/module-template.md`；在 RobotContainer 装配并排进 `beforeScheduler` 输入阶段 |
+| 新增一个机构（升降、夹爪等） | `subsystems/<name>/`，套 Config+Assembly+IO 模式 | 参考 `docs/reference/module-template.md`；要改的只有四处：机构包、`RobotContainer` 的装配与输入读取、`Superstructure` 根图里的状态与请求、`ControlBindings` 的按钮绑定 |
 | 改底盘驾驶手感 / 新驾驶命令 | `commands/drive/` | 所有运动请求最终走 `Drive.runVelocity`；锁轮/辅助优先级在 `controls/ControlBindings` 绑定 |
 | 加一条自动路线 | `opmode/auto/` 加 `@Autonomous` 类 + `deploy/choreo/` 放 `.traj` + 在 `AutoFactory` 的路线表登记 | 轨迹按裸名装载缓存；路线 OpMode 选中即预览 |
+| 改电梯或上层流程 | `subsystems/elevator/`（基础动作与 IO）、`superstructure/`（根图） | 电梯没有默认命令，到位后由 TalonFX 保持；流程状态只写在根图里 |
 | 改自动跟随行为 / 容差 / 调参 | `pathplanning/`（`GatedTrajectoryFollower`、`TrajectoryConstants`） | 跟随器是纯算法，不碰 CAN/时钟；门容差在 TrajectoryConstants |
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
 | 改定位融合或视觉 | `localization/` + `subsystems/vision/` | Localization 是位姿唯一来源；改融合后跑定位/视觉测试 |
@@ -107,7 +110,7 @@ frc/robot/
 
 1. **输入**（`RobotContainer.beforeScheduler`）：读手柄、底盘、视觉、灯效设备并记录；再 `drive.updateLocalization()` 融合出本周期位姿。本周期控制只用这一份输入。
 2. **定位**：Localization 按采样时刻更新里程计，再按曝光时刻融合视觉。控制、历史、预测都查这一个估计器。
-3. **调度**（`CommandScheduler.run`）：处理按钮、默认命令、自动生命周期。Drive 是唯一底盘 requirement。
+3. **调度**（`Scheduler.getDefault().run()`）：处理按钮绑定、默认命令、OpMode 生命周期和上层根图。Drive 是唯一底盘 requirement。
 4. **输出**（`RobotContainer.afterScheduler`）：命令通过 `Drive.runVelocity` 把请求交给 PathPlanner generator 解算成四轮状态与轮力并发布；灯效续租并 25 Hz 渲染。
 
 要点：输入只读一次、不重复融合；Localization 是位姿唯一来源，Phoenix 内部位姿只作诊断。后台采样只复制缓存入队；SIM 的 5 ms Notifier 只推进官方物理并发布位姿快照，控制与定位决策留在主线程。
@@ -125,7 +128,10 @@ frc/robot/
 - **可读性优先于压缩代码**。遵守 `docs/guidance/code-style.md`：长方法按职责拆分、复杂处补中文短注释，不用三目内联作参数或返回值。
 - **类型只走顶层 import**。Java 正文不写包全名；文件开头写 2–3 行中文职责说明。中间结果有业务含义才命名，不转抄常量做临时别名。
 - **校验集中在边界**。删掉内部重复防御；外部输入、设备数据、文件解析在边界验一次，内部用已成立的类型。真实变化点用工厂 / 策略 / 组合 / 状态表达。
-- **技术栈固定**：Java 25、`org.wpilib.*`、Commands v2。只有 Drive 占用底盘资源；Phoenix 生成的 Tuner 类不是第二个 Subsystem。
+- **技术栈固定**：Java 25、`org.wpilib.*`、Commands v3。只有 Drive 占用底盘资源；Phoenix 生成的 Tuner 类不是第二个 Mechanism。
+- **上层流程只有一张根图**。上层流程只在 `Superstructure.buildRootGraph()` 定义，请求只入队，不为一次请求新建状态机；OpMode `start` 构图并调度，`end` 只取消这张根图，不调用 `cancelAll`。
+- **绑定在初始化阶段创建**。默认命令和按钮绑定在 `RobotContainer` 构造时安装；此时 DS 模式未知，绑定得到全局作用域。使能后再创建的绑定只属于当时的模式，离开该模式时会被移除。
+- **仿真与实车同一套控制链**。Sim IO 继承真实 IO，只模拟机构物理；闭环、限流和设备配置由厂商仿真执行，Java 里不另写 PID 或电压计算。
 - **固定周期顺序**：读输入并记录 → 定位 → 调度 → 灯效。`periodic()` 不重复读取或融合；后台只做采样缓存或官方仿真，控制与定位决策留在主线程。
 - **位姿只读 Localization**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；不虚构第二队号。联盟与时间同属框架全局状态：由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，自动、常驻灯效与驾驶视角共用这一入口；不在 `DriverIO` 复制记录，未知保持 empty 不兜底为蓝，回放由框架 `DriverStation/AllianceStation` 恢复。
@@ -144,7 +150,7 @@ frc/robot/
 | --- | --- | --- |
 | 任何改动 | [spec 驱动开发](docs/guidance/spec-driven-development.md) | 先分类；Full/Lite 经 review 后实施，Fast 说明理由后直接实施 |
 | 新电脑首次 clone | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | 标准构建与交互仿真启动 |
-| 新增/修改 subsystem | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入 |
+| 新增/修改机构或上层流程 | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) · [Commands v3 架构](docs/reference/commands-v3-architecture.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入；按目标规范核对 Mechanism、唯一上层图与 OpMode 生命周期 |
 | 道具可视化 / SimIO 道具 | [坐标配置](docs/reference/coordinates-config.md)（道具可视化坐标）· [模块模板](docs/reference/module-template.md) | `GamePieces/<key>` field-relative 输出、REPLAY 一致性 |
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑定位/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |

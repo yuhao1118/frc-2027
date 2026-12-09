@@ -2,7 +2,6 @@
 // 联盟来自容器统一入口（框架 MatchState）；Hold 锁轮，其余为轨迹跟随，未知名称停车。
 package frc.robot.opmode.auto;
 
-import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.subsystems.drive.Drive;
@@ -11,10 +10,10 @@ import java.util.Optional;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.Command;
+import org.wpilib.command3.Command;
 import org.wpilib.driverstation.Alliance;
 
-/** 自动装配：预热线迹缓存，按名取命令与预览；联盟与时钟由调用方注入。 */
+/** 自动装配：预热轨迹缓存，按名取命令与预览；联盟与时钟由调用方注入。 */
 public final class AutoFactory {
   private static final List<String> ROUTES = List.of("straight", "arc");
 
@@ -33,13 +32,13 @@ public final class AutoFactory {
   /** 供 OpMode 与测试按名取自动命令；Hold 锁轮，其余为轨迹跟随，未知名称停车。 */
   public Command command(String name) {
     if (name.equals("Hold")) {
-      return DriveCommands.lockWheels(drive).withName("AutonomousHold");
+      return drive.lockWheels();
     }
     if (ROUTES.contains(name) && trajectories.load(name).isPresent()) {
       return new FollowTrajectory(
           drive, name, () -> trajectories.load(name), alliance, true, clock);
     }
-    return drive.runOnce(drive::stop).withName("UnknownAuto");
+    return drive.run(coroutine -> drive.stop()).named("UnknownAuto");
   }
 
   /** 选中路线时在 disabled 周期预览轨迹位姿与名称，供 AdvantageScope 提前查看。 */

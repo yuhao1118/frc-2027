@@ -16,19 +16,19 @@
 
 ## 1. 代码组织：谁持有什么
 
-本工程的硬件模块都套同一个模式。定位不是 Subsystem，而是被底盘持有的一块纯算法。
+本工程的硬件模块都套同一个模式。定位不是 Mechanism，而是被底盘持有的一块纯算法。
 
 | 文件 | 是什么 | 持有什么 / 做什么 |
 | --- | --- | --- |
 | `localization/Localization.java` | **位姿唯一来源**（纯算法，不碰硬件） | 一个 `SwerveDrivePoseEstimator`（融合）、一个 `SwerveDriveOdometry`（纯里程计诊断）、1.5 s 位姿/航向历史缓冲；只被主线程访问 |
 | `localization/VisionObservation.java` | 相机交给定位的观测记录 | 位姿、曝光时刻、XY/航向标准差、是否有独立航向、是否适合播种、来源相机名 |
-| `subsystems/drive/Drive.java` | **唯一底盘资源**（Subsystem） | 持有 `Localization`；读底盘输入、跑定位、发布轮组目标 |
-| `subsystems/vision/Vision.java` | 相机管理（Subsystem） | 主线程做帧筛选 + 逐相机去重，把合格观测交给 `Drive`（再转交 Localization） |
+| `subsystems/drive/Drive.java` | **唯一底盘资源**（Mechanism） | 持有 `Localization`；读底盘输入、跑定位、发布轮组目标 |
+| `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程做帧筛选 + 逐相机去重，把合格观测交给 `Drive`（再转交 Localization） |
 | `subsystems/vision/FrameObservation.java` | 单帧解算结果（结构化记录） | 完整位姿/时间/质量；带 `rejection()` 筛选和 `Solver`（PhotonVision 原始结果 → 观测） |
 | `subsystems/vision/VisionIO*.java` | 相机设备边界 | 真实相机 / 仿真 / 回放各自一个实现，只取帧、不过滤、不融合 |
 | `RobotContainer.java` | 纯组合根 | 调各模块 Assembly 装配、连接数据流、安装绑定与自动工厂；周期四步的入口也在这 |
 
-> 模式速记：每个硬件子系统 = `Subsystem` + `*Config`（不可变参数，`combatA()/combatB()` 载两台车差异）+ `*Assembly`（按运行模式挑 IO）+ `IO` 接口多实现。回放 IO 不建硬件，由 AdvantageKit `Logger` 恢复输入。
+> 模式速记：每个硬件机构 = 机构类（被命令占用的实现 `Mechanism`）+ `*Config`（不可变参数，`combatA()/combatB()` 载两台车差异）+ `*Assembly`（按运行模式挑 IO）+ `IO` 接口多实现。回放 IO 不建硬件，由 AdvantageKit `Logger` 恢复输入。
 
 定位没有自己的 Assembly——它由 `Drive` 构造时直接 `new Localization(config, clock, fusion)`。所以**底盘是定位的宿主**，命令要位姿都走 `Drive.getPose()`。
 
@@ -65,7 +65,7 @@
 | --- | --- | --- | --- |
 | ① 输入 | `container.beforeScheduler()` 里：`controls.update()` → `drive.readInputs()` → `vision.updateInputs()` → `lights.readInputs()` | 读手柄、底盘批次、相机帧、灯效设备，**全部记进日志** | T=0.10：底盘送来静止采样，相机送来多标签帧 |
 | ② 定位 | 同在 `beforeScheduler()` 末尾：`drive.updateLocalization()` | 先 `localization.update(里程计)`，再逐帧 `localization.observe(视觉)` | T=0.10：先吃里程计，再播种视觉 |
-| ③ 调度 | `CommandScheduler.getInstance().run()` | 处理按钮、默认命令、自动生命周期 | 默认 `TeleopDrive` 跑起来 |
+| ③ 调度 | `Scheduler.getDefault().run()` | 处理按钮、默认命令、自动生命周期 | 默认 `TeleopDrive` 跑起来 |
 | ④ 输出 | `container.afterScheduler()`：`lights.render()`；命令通过 `Drive.runVelocity` 发布轮组 | 把请求变成四轮状态与轮力 | 底盘开始动 |
 
 要点：**输入只读一次**（第①步记下的那份），**定位只跑一次**（第②步），第③步调度里命令查的位姿就是第②步算出来的。后台线程（Phoenix DAQ）只把采样复制入队，不做决策。

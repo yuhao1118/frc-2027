@@ -7,15 +7,13 @@ import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.CommandScheduler;
-import org.wpilib.command2.SubsystemBase;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
 /** 主线程帧校验与逐相机去重，真实/仿真/回放流程一致。 */
-public final class Vision extends SubsystemBase implements AutoCloseable {
+public final class Vision implements AutoCloseable {
   private final VisionIO io;
   private final VisionIOInputsAutoLogged inputs = new VisionIOInputsAutoLogged();
   private final Field field;
@@ -106,7 +104,6 @@ public final class Vision extends SubsystemBase implements AutoCloseable {
 
   @Override
   public void close() {
-    CommandScheduler.getInstance().unregisterSubsystem(this);
     stale.close();
     io.close();
   }

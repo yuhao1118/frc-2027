@@ -37,7 +37,7 @@
 | 依赖 | 当前版本 | 来源与作用 |
 | --- | --- | --- |
 | AdvantageKit | `27.0.0-alpha-7` | `AdvantageKit.json`，日志与原始输入回放 |
-| Commands v2 | vendor 定义 `1.0.0`，Java artifact 使用 `wpilib` 版本 | `CommandsV2.json`，调度与资源所有权 |
+| Commands v3 | vendor 定义 `1.0.0`，Java artifact 使用 `wpilib` 版本 | `CommandsV3.json`，调度与资源所有权 |
 | Phoenix 6 | `26.70.0-alpha-2` | `Phoenix6.json`，底盘与设备 API / 仿真 JNI |
 | PathPlanner | `2027.0.0-alpha-4.1` | `PathplannerLib.json`，最终轮组约束解算 |
 | ChoreoLib | `2027.0.0-alpha-3` | `ChoreoLib.json`，读取和采样官方轨迹 |
@@ -106,7 +106,7 @@ FIRST DS 在 macOS、Windows、Linux 都有安装入口。macOS 需按提示允�
 | Linux ARM64 | Phoenix sim / AKit 有相应声明；PhotonLib 与 VisionRuntime 缺少桌面 ARM64 JNI 声明 | 当前不能视为完整视觉仿真运行平台 |
 | Windows ARM64 | AKit 有相应声明；Phoenix sim、PhotonLib、VisionRuntime 缺少对应声明，WPILib 官方支持说明也有限制 | 当前不能视为完整桌面运行平台 |
 
-PathPlanner、ChoreoLib、Commands v2 没有自己的 JNI 条目，不把它们列成 ARM 原生库缺口。发现平台缺库先报告具体 artifact、平台和官方支持情况，不通过魔改 vendor 或依赖源码绕过。
+PathPlanner、ChoreoLib、Commands v3 没有自己的 JNI 条目，不把它们列成 ARM 原生库缺口。发现平台缺库先报告具体 artifact、平台和官方支持情况，不通过魔改 vendor 或依赖源码绕过。
 
 ## 6. 验证与部署
 

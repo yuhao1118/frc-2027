@@ -1,5 +1,5 @@
 // 纯组合根：调用装配入口、连接观测数据流、安装绑定与自动工厂。
-// 灯效语义效果归 Lights，绑定归 ControlBindings，自动归 AutoFactory；容器只连依赖与周期顺序。
+// 灯效语义效果归 Lights，绑定归 ControlBindings，自动归 AutoFactory，上层流程归 Superstructure。
 // 联盟与时间由容器统一暴露入口。
 package frc.robot;
 
@@ -23,17 +23,17 @@ import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.superstructure.Superstructure;
 import frc.robot.visualization.GamePieceVisualizer;
 import frc.robot.visualization.RobotVisualizer;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
-import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.event.EventLoop;
 import org.wpilib.fields.Field;
 import org.wpilib.system.Timer;
 
@@ -44,8 +44,8 @@ public final class RobotContainer implements AutoCloseable {
   private final Vision vision;
   private final DriverControls controls;
   private final Elevator elevator;
-  private final EventLoop buttons = new EventLoop();
   private final Lights lights;
+  private final Superstructure superstructure;
   private final RobotVisualizer robotVisualizer;
   private final AutoFactory autoFactory;
   private final GamePieceVisualizer gamePieceVisualizer;
@@ -66,15 +66,15 @@ public final class RobotContainer implements AutoCloseable {
     // 为电梯提供使能状态。
     BooleanSupplier enabled = RobotState::isEnabled;
     this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
+    this.superstructure = new Superstructure(elevator, elevatorConfig);
     this.robotVisualizer = new RobotVisualizer(elevator);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
-    // 为自动、灯效和绑定提供联盟状态。
+    // 为自动和灯效提供联盟状态。
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(
         this::alliance, drive.localization()::healthy, drive.localization()::precise);
-    ControlBindings.install(
-        buttons, controls, this::alliance, drive, lights, field, elevator, elevatorConfig, now());
+    ControlBindings.install(controls, this::alliance, drive, lights, field, superstructure, now());
   }
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
@@ -88,14 +88,14 @@ public final class RobotContainer implements AutoCloseable {
     this.vision = new Vision(visionIO, field, drive::queueVisionObservation, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
+    this.superstructure = new Superstructure(elevator, elevatorConfig);
     this.robotVisualizer = new RobotVisualizer(elevator);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(
         this::alliance, drive.localization()::healthy, drive.localization()::precise);
-    ControlBindings.install(
-        buttons, controls, this::alliance, drive, lights, field, elevator, elevatorConfig, now());
+    ControlBindings.install(controls, this::alliance, drive, lights, field, superstructure, now());
   }
 
   public Field field() {
@@ -122,6 +122,10 @@ public final class RobotContainer implements AutoCloseable {
     return elevator;
   }
 
+  public Superstructure superstructure() {
+    return superstructure;
+  }
+
   /** 自动工厂：OpMode 与测试经此取命令与预览。 */
   public AutoFactory autoFactory() {
     return autoFactory;
@@ -137,7 +141,7 @@ public final class RobotContainer implements AutoCloseable {
     return MatchState.getAlliance();
   }
 
-  /** 固定顺序独立于 v2 Subsystem 遍历，保证输入先于调度。 */
+  /** 固定顺序独立于调度器，保证输入先于调度。 */
   public void beforeScheduler() {
     controls.update();
     elevator.readInputs();
@@ -162,21 +166,10 @@ public final class RobotContainer implements AutoCloseable {
 
   @Override
   public void close() {
-    var scheduler = CommandScheduler.getInstance();
-    var active = scheduler.requiring(drive);
-    if (active != null) {
-      scheduler.cancel(active);
-    }
-    var elevatorActive = scheduler.requiring(elevator);
-    if (elevatorActive != null) {
-      scheduler.cancel(elevatorActive);
-    }
-    scheduler.removeDefaultCommand(drive);
-    scheduler.removeDefaultCommand(elevator);
-    if (scheduler.getActiveButtonLoop() == buttons) {
-      scheduler.setActiveButtonLoop(scheduler.getDefaultButtonLoop());
-    }
-    buttons.clear();
+    // 取消仍占用底盘和电梯的命令；默认驾驶命令在机构空闲时会自动重新调度。
+    var scheduler = Scheduler.getDefault();
+    scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
+    scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
     vision.close();
     lights.close();
     elevator.close();

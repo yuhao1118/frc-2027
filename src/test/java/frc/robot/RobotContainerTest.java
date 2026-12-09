@@ -14,11 +14,13 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.support.FakeDriveIO;
 import frc.robot.support.FakeElevatorIO;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.wpilib.command2.CommandScheduler;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
@@ -32,7 +34,9 @@ import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
-/** Exercises production bindings through CommandScheduler, rather than calling execute directly. */
+/**
+ * Exercises production bindings through the default Scheduler, rather than calling run directly.
+ */
 class RobotContainerTest {
   private static final class Driver implements DriverIO {
     boolean connected = true;
@@ -55,7 +59,7 @@ class RobotContainerTest {
     }
   }
 
-  private final CommandScheduler scheduler = CommandScheduler.getInstance();
+  private final Scheduler scheduler = Scheduler.getDefault();
   private Driver driver;
   private DriverControls controls;
   private FakeDriveIO io;
@@ -75,9 +79,10 @@ class RobotContainerTest {
   @BeforeEach
   void setUp() {
     scheduler.cancelAll();
-    scheduler.enable();
     SimHooks.pauseTiming();
-    setMode(RobotMode.TELEOPERATED, true);
+    // v3 绑定的作用域取创建时的机器人模式。与实车的初始化阶段一样，DS 模式未知时构造容器，
+    // 默认命令和按钮绑定才是全局作用域；使能中创建的绑定会在离开该模式时被移除。
+    setMode(RobotMode.UNKNOWN, false);
     // 联盟由框架 DriverStation 提供；每个用例从未知开始，避免静态 DS 状态跨用例污染。
     setAlliance(AllianceStationID.UNKNOWN);
     driver = new Driver();
@@ -100,6 +105,7 @@ class RobotContainerTest {
             },
             FieldAssembly.create(),
             elevator);
+    setMode(RobotMode.TELEOPERATED, true);
   }
 
   @AfterEach
@@ -108,7 +114,6 @@ class RobotContainerTest {
     if (container != null) {
       container.close();
     }
-    scheduler.clearComposedCommands();
     setAlliance(AllianceStationID.UNKNOWN);
     setMode(RobotMode.TELEOPERATED, false);
     SimHooks.resumeTiming();
@@ -124,7 +129,19 @@ class RobotContainerTest {
     for (int i = 0; i < 300; i++) {
       tick();
     }
-    assertInstanceOf(TeleopDrive.class, scheduler.requiring(drive));
+    assertInstanceOf(TeleopDrive.class, owner());
+  }
+
+  /** 当前占用底盘的命令。 */
+  private List<Command> owners() {
+    return scheduler.getRunningCommandsFor(drive);
+  }
+
+  /** 底盘只被一个命令占用时返回它。 */
+  private Command owner() {
+    var owners = owners();
+    assertEquals(1, owners.size());
+    return owners.get(0);
   }
 
   private static void setMode(RobotMode mode, boolean enabled) {
@@ -163,14 +180,13 @@ class RobotContainerTest {
     startDriving();
     driver.lock = true;
     tick();
-    assertEquals("LockWheels", scheduler.requiring(drive).getName());
+    assertEquals("LockWheels", owner().name());
     assertTrue(io.locked);
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
+    // v3 在触发器轮询之后的同一周期调度默认命令，释放锁轮当周期就恢复驾驶。
     driver.lock = false;
     tick();
-    assertTrue(io.stopped); // end(interrupted) before the default command's next execute.
-    tick();
-    assertInstanceOf(TeleopDrive.class, scheduler.requiring(drive));
+    assertInstanceOf(TeleopDrive.class, owner());
     assertTrue(io.requestedVelocity.vx > 0);
   }
 
@@ -180,38 +196,35 @@ class RobotContainerTest {
     driver.lock = true;
     driver.reset = true;
     tick();
-    var owner = scheduler.requiring(drive);
-    assertEquals("LockWheels", owner.getName());
+    var owner = owner();
+    assertEquals("LockWheels", owner.name());
     tick();
-    assertSame(owner, scheduler.requiring(drive));
+    assertSame(owner, owner());
     driver.connected = false;
     tick();
     tick();
-    assertFalse(owner.isScheduled());
+    assertFalse(scheduler.isRunning(owner));
     assertTrue(io.stopped);
   }
 
   @Test
   void alignUnknownAllianceHoldsAndStopsReleaseRestoresDriving() {
-    // 未知联盟按住对位只停车不伪造蓝方目标；释放后默认驾驶按原锁轮节奏恢复。
+    // 未知联盟按住对位只停车不伪造蓝方目标；释放后默认驾驶恢复。
     startDriving();
     assertTrue(io.requestedVelocity.vx > 0);
     driver.align = true;
     for (int i = 0; i < 5; i++) {
       tick();
-      // Drive 资源由非 TeleopDrive 命令持有且持续 scheduled，请求速度停/零。
-      var owner = scheduler.requiring(drive);
-      assertNotNull(owner);
-      assertFalse(owner instanceof TeleopDrive);
-      assertTrue(owner.isScheduled());
+      // Drive 资源由非 TeleopDrive 命令持有且持续运行，请求速度停/零。
+      var owners = owners();
+      assertFalse(owners.isEmpty());
+      assertTrue(owners.stream().noneMatch(command -> command instanceof TeleopDrive));
       assertEquals(0, io.requestedVelocity.vx, 1e-9);
       assertTrue(io.stopped);
     }
     driver.align = false;
     tick();
-    assertTrue(io.stopped); // 释放 end(interrupted) 先停车。
-    tick();
-    assertInstanceOf(TeleopDrive.class, scheduler.requiring(drive));
+    assertInstanceOf(TeleopDrive.class, owner());
     assertTrue(io.requestedVelocity.vx > 0);
   }
 
@@ -267,7 +280,7 @@ class RobotContainerTest {
     driver.lock = true;
     driver.reset = true;
     tick();
-    assertSame(auto, scheduler.requiring(drive));
+    assertSame(auto, owner());
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
     scheduler.cancelAll();
     setMode(RobotMode.UTILITY, true);
@@ -285,13 +298,13 @@ class RobotContainerTest {
   @Test
   void disabledCancelsMotorCommandButKeepsBothSensorSubsystemsRunning() {
     startDriving();
-    var command = scheduler.requiring(drive);
+    var command = owner();
     int cameraBefore = cameraReads;
     int moduleBefore = io.reads;
     setMode(RobotMode.TELEOPERATED, false);
     tick();
     tick();
-    assertFalse(command.isScheduled());
+    assertFalse(scheduler.isRunning(command));
     assertTrue(io.stopped);
     assertEquals(cameraBefore + 2, cameraReads);
     assertEquals(moduleBefore + 2, io.reads);

@@ -1,12 +1,15 @@
+// 新机构模板：复制为以机构名命名的类，替换包名与 IO 实现。
+// 机构实现 Mechanism，基础动作返回 Command 并声明占用本机构；硬件访问只在 IO。
 package frc.robot.subsystems.example;
 
-import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.SubsystemBase;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Mechanism;
+import org.wpilib.units.Units;
 
-/** Copy as Mechanism.java, then implement the real IO and add explicit assembly/input ordering. */
-public final class Mechanism extends SubsystemBase {
+/** Copy as <Name>.java, then implement the real IO and add explicit assembly/input ordering. */
+public final class Example implements Mechanism {
   public interface IO {
     @AutoLog
     class Inputs {
@@ -14,32 +17,63 @@ public final class Mechanism extends SubsystemBase {
       public double positionMeters;
       public double appliedVolts;
     }
+
     default void updateInputs(Inputs inputs) {}
+
     default void setVoltage(double volts) {}
   }
+
   private final IO io;
-  private final BooleanSupplier disabled;
   private final IOInputsAutoLogged inputs = new IOInputsAutoLogged();
-  public Mechanism(IO io, BooleanSupplier disabled) { this.io = io; this.disabled = disabled; }
+
+  public Example(IO io) {
+    this.io = io;
+  }
+
+  /** 在 beforeScheduler 的输入阶段调用一次；禁用期间同样执行，日志保持连续。 */
   public void readInputs() {
     io.updateInputs(inputs);
-    Logger.processInputs("Mechanism/Inputs", inputs);
-    if (!inputs.connected || disabled.getAsBoolean()) stop();
+    Logger.processInputs("Example/Inputs", inputs);
+    // 设备断连时停止输出；机器人禁用时框架会取消占用本机构的命令。
+    if (!inputs.connected) {
+      io.setVoltage(0);
+    }
   }
-  public void setVoltage(double volts) {
-    io.setVoltage(inputs.connected && !disabled.getAsBoolean() && Double.isFinite(volts)
-        ? Math.clamp(volts, -6, 6) : 0);
+
+  /** 基础动作：输出指定电压并保持指定时长；退出时停止输出。 */
+  public Command driveFor(double volts, double seconds) {
+    return run(
+            coroutine -> {
+              io.setVoltage(volts);
+              coroutine.wait(Units.Seconds.of(seconds));
+            })
+        .whenExited(() -> io.setVoltage(0))
+        .named("example/driveFor");
   }
-  public void stop() { io.setVoltage(0); }
-  public double positionMeters() { return inputs.positionMeters; }
+
+  /** 只读查询：当前已记录的位置。 */
+  public double positionMeters() {
+    return inputs.positionMeters;
+  }
+
   /** Explicit 10 ms example dynamics; replace with mechanism-specific motor/load simulation. */
   public static final class Sim implements IO {
-    private double position, velocity, voltage;
-    @Override public void updateInputs(Inputs inputs) {
+    private double position;
+    private double velocity;
+    private double voltage;
+
+    @Override
+    public void updateInputs(Inputs inputs) {
       velocity += (voltage * .05 - velocity) * .1;
       position += velocity * .01;
-      inputs.connected = true; inputs.positionMeters = position; inputs.appliedVolts = voltage;
+      inputs.connected = true;
+      inputs.positionMeters = position;
+      inputs.appliedVolts = voltage;
     }
-    @Override public void setVoltage(double volts) { voltage = volts; }
+
+    @Override
+    public void setVoltage(double volts) {
+      voltage = volts;
+    }
   }
 }

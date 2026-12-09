@@ -1,6 +1,6 @@
 # 底盘规则
 
-`Drive`（`subsystems/drive/`）是全工程唯一的底盘资源：所有运动请求最终走 `Drive.runVelocity`，命令通过 `addRequirements(drive)` 获得它。Phoenix 生成的 `TunerSwerveDrivetrain` 只作设备后端，不注册成第二个 Subsystem。
+`Drive`（`subsystems/drive/`）是全工程唯一的底盘资源：所有运动请求最终走 `Drive.runVelocity`，命令通过 `requirements()` 声明占用它。Phoenix 生成的 `TunerSwerveDrivetrain` 只作设备后端，不注册成第二个 Mechanism。
 
 ## 请求如何变成轮组目标
 

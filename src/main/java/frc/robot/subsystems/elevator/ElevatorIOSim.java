@@ -1,21 +1,32 @@
-// 用官方 ElevatorSim（gravity=true）积分电梯真值，独立于估计器与定位。
-// 只产生位置/速度/电压输入，按 Constants 固定控制周期推进物理，不直接访问 CAN 或时钟。
+// 电梯仿真 IO：继承 ElevatorIOPhoenix，复用配置、请求和信号读取。
+// 只模拟机构物理：两台控制器的输出电压驱动 ElevatorSim，位置和速度回填给设备；闭环由 CTRE 仿真执行。
 package frc.robot.subsystems.elevator;
 
+import com.ctre.phoenix6.sim.ChassisReference;
+import com.ctre.phoenix6.sim.TalonFXSimState;
 import frc.robot.Constants;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.ElevatorSim;
+import org.wpilib.system.RobotController;
 
-/** 仿真电梯 IO：内部持官方 ElevatorSim，按 dt 推进并读真值。 */
-public final class ElevatorIOSim implements ElevatorIO {
-  private final ElevatorSim sim;
-  private double appliedVolts;
+/** 电梯仿真 IO：两台 TalonFXSimState 的输出驱动同一个 ElevatorSim，转子位置和速度回填两台设备。 */
+public final class ElevatorIOSim extends ElevatorIOPhoenix {
+  private final ElevatorSim elevatorSim;
+  // Orientation 按机械安装固定：leader 顺时针为正，follower 与 leader 反向。
+  private final TalonFXSimState leaderSim;
+  private final TalonFXSimState followerSim;
 
   public ElevatorIOSim(ElevatorConfig config) {
-    DCMotor motor = motorFor(config);
-    sim =
+    super(config);
+    leaderSim = leader.getSimState();
+    leaderSim.Orientation = ChassisReference.Clockwise_Positive;
+    followerSim = follower.getSimState();
+    followerSim.Orientation = ChassisReference.CounterClockwise_Positive;
+    leaderSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
+    followerSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
+    elevatorSim =
         new ElevatorSim(
-            motor,
+            motorFor(config),
             config.gearing(),
             config.carriageMassKg(),
             config.spoolRadiusMeters(),
@@ -25,7 +36,7 @@ public final class ElevatorIOSim implements ElevatorIO {
             config.minMeters());
   }
 
-  // 多电机叠加用 DCMotor 工厂；KrakenX60Foc 对应 mock 假设的 FOC 电机模型。
+  // 多电机叠加用 DCMotor 工厂；KrakenX60Foc 对应 FOC 电机模型。
   private static DCMotor motorFor(ElevatorConfig config) {
     return switch (config.motorModel()) {
       case "KrakenX60Foc" -> DCMotor.getKrakenX60Foc(config.motorCount());
@@ -37,18 +48,23 @@ public final class ElevatorIOSim implements ElevatorIO {
 
   @Override
   public void updateInputs(ElevatorIOInputs inputs) {
-    // 主循环周期推进物理；dt 取工程单一控制周期，与 TimedRobot 一致。
-    sim.update(Constants.LOOP_PERIOD_SECONDS);
-    inputs.positionMeters = sim.getPosition();
-    inputs.velocityMps = sim.getVelocity();
-    inputs.appliedVolts = appliedVolts;
-    inputs.connected = true;
-  }
+    double supplyVolts = RobotController.getBatteryVoltage();
+    leaderSim.setSupplyVoltage(supplyVolts);
+    followerSim.setSupplyVoltage(supplyVolts);
 
-  @Override
-  public void setVoltage(double volts) {
-    // ElevatorSim.setInputVoltage 已 clamp 到电池电压，这里只缓存记录值。
-    appliedVolts = volts;
-    sim.setInputVoltage(volts);
+    // 两台控制器共同驱动同一个负载，等效输入是两者 chassis-frame 输出电压的平均值。
+    double combinedVolts = (leaderSim.getMotorVoltage() + followerSim.getMotorVoltage()) / 2;
+    elevatorSim.setInputVoltage(combinedVolts);
+    elevatorSim.update(Constants.LOOP_PERIOD_SECONDS);
+
+    // 物理真值 → 机构转数 → 转子转数；符号由两台设备各自的 Orientation 处理。
+    double rotorRotations =
+        elevatorSim.getPosition() / config.metersPerMechRotation() * config.gearing();
+    double rotorRps = elevatorSim.getVelocity() / config.metersPerMechRotation() * config.gearing();
+    leaderSim.setRawRotorPosition(rotorRotations);
+    leaderSim.setRotorVelocity(rotorRps);
+    followerSim.setRawRotorPosition(rotorRotations);
+    followerSim.setRotorVelocity(rotorRps);
+    super.updateInputs(inputs);
   }
 }

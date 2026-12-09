@@ -8,20 +8,20 @@
 
 | 文件 | 职责 | 命名示例 |
 |---|---|---|
-| `Name.java` | 模块资源与业务接口；需要互斥的资源通过 `addRequirements` 获得；硬件访问只在 IO | `Drive.java` / `Vision.java` / `Lights.java` |
+| `Name.java` | 机构类，实现 `Mechanism`；基础动作由工厂方法返回 `Command` 并声明占用本机构；硬件访问只在 IO。不被命令占用的模块是普通类 | `Drive.java` / `Elevator.java`；`Vision.java` / `Lights.java` 是普通类 |
 | `NameConfig.java` | 不可变参数；`combatA()` / `combatB()` 承载两台车差异 | `DriveConfig.java` |
 | `NameAssembly.java` | 按运行模式装配 IO——实车建真实设备、仿真选对应仿真实现、回放留空 | `DriveAssembly.java` |
-| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
+| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
 
-回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的 requirements，不要求无关机构占用 Lights。
+回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
-RobotContainer 是纯组合根：装配各模块、连接数据流、周期入口与关闭协调。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
+RobotContainer 是纯组合根：装配各模块、连接数据流、周期入口与关闭协调。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
 ## 周期与运行模式
 
-- 输入在 `beforeScheduler` 读一次并记录，本周期控制只用这一份；`periodic()` 不重复读取或融合。
+- 输入在 `beforeScheduler` 读一次并记录，本周期控制只用这一份；机构类没有周期回调，不重复读取或融合。
 - 需位姿时读 Localization，它是位姿唯一来源；物理真值不读估计器。
-- 运动命令结束/中断时停止运动输出并释放使用的灯效句柄；灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
+- 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
 - `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。
 - 后台采样只复制缓存入队；SIM Notifier 只推进官方物理并发布快照，控制与定位决策留在主线程。
