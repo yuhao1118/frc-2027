@@ -51,7 +51,7 @@ Fast path 按上面的例外条件执行，不再等待单独的 spec review。�
 | `src/main/deploy/` | 随程序部署到机器人的资源：`choreo/` 轨迹、`pathplanner/` 底盘模型、`fields/` 场地布局 |
 | `src/test/java/` | 普通单元/集成测试 |
 | `generation/ctre/` | corvus 标准 A/B 输入与官方原始 Java 输出 |
-| `scripts/` | 生成 swerve 配置的脚本 |
+| `scripts/` | 生成 swerve 配置的脚本，以及查询 `.wpilog` 日志的 `wpilog_query.py` |
 | `docs/` | `guidance/`（怎么做事）、`reference/`（约定） |
 | `specs/` | 每个开发任务的研究、方案与验收记录，按 `YYYYMMDD-feature/` 归档（见 `docs/AGENTS.md`） |
 | `config/` | 标准 Google Java 格式化配置 |
