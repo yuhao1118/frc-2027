@@ -25,16 +25,17 @@ description: 需要看实际数据时使用。查字段、选临时 RobotPy 代�
 ### 本地数据
 
 1. 按 logging.md 的路径对应定位字段：NT 实时 `/AdvantageKit/RealOutputs/<字段>`、源日志 `/RealOutputs/<字段>`、回放 `/ReplayOutputs/<字段>`。
-2. 选临时代码或现成脚本：用项目外 CPython 3.12 venv（`scripts/requirements-agent.txt`）写短 Python 读 NT（`pyntcore`，需先 `./gradlew run` 起 SIM 发布 NT4）或读 `.wpilog`（`from wpilog import DataLogReader`）。脚本用 `-I` 运行；几何数据用 `robotpy-wpimath` 解码 Pose2d/Pose3d 到坐标和单位。
-3. 采集、过滤、分析，输出测量、证据与结论。临时脚本和缓存放项目外；运行日志与证据沿用项目被忽略的 `logs/` 或 `.trae/` 约定。
-4. 遇到重复使用、跨任务有价值的操作，按仓库流程沉淀到 `scripts/`，写清参数、输入、输出和用途；不预设固定包装脚本。
+2. 读 `.wpilog` 先用仓库脚本 `scripts/wpilog_query.py`：`fields` 查字段，`values` 把字段按时间合成一张表并导出 CSV，`stats` 看数值分布或各状态时长，`where` 找满足条件的时段，`events` 展开调度事件，`replay-compare` 比较回放前后的两份输出。用项目外 CPython 3.12 venv（`scripts/requirements-agent.txt`）的解释器以 `-I` 运行，命令示例见 [工作区搭建](../../../docs/guidance/workspace-setup.md) 5.2 节。
+3. 脚本覆盖不了的分析，或读 NT 实时数据（`pyntcore`，需先 `./gradlew run` 起 SIM 发布 NT4），再写临时 Python，同样用 `-I` 运行；几何数据用 `robotpy-wpimath` 解码 Pose2d/Pose3d 到坐标和单位。
+4. 采集、过滤、分析，输出测量、证据与结论。临时脚本和缓存放项目外；运行日志与证据沿用项目被忽略的 `logs/` 或 `.trae/` 约定。
+5. 遇到重复使用、跨任务有价值的操作，按仓库流程沉淀到 `scripts/`，写清参数、输入、输出和用途；不预设固定包装脚本。
 
 ### 实车日志获取
 
-5. 经标准 SFTP 列远程候选，按文件名/时间初筛；本机已配置非交互认证时 `sftp -b <项目外临时批处理文件> systemcore@robot.local`，批处理内容 `cd <日志目录>`/`ls -lt`/`get`，文件放项目外用完即弃。不在下载前用本地 DataLogReader 读远程文件。
-6. 把候选下载到本地（被忽略目录）；下载后读元数据（`RobotMode`、`DriveCalibrationVersion`）、`Auto/Name`、`Scheduler/Events` 确认目标运行与时间段。候选多个时输出选择依据（与用户指定机器人/路线/时间及事件一致），不凭空断言唯一。
-7. 用 SDK 读字段与时段；`AKIT_LOG_PATH=<下载日志> ./gradlew run` 产 `_replayed`，读源日志 `/RealOutputs/...` 与回放 `/ReplayOutputs/...` 同名字段比对；AdvantageScope `File → Open Log(s)` 打开同一 wpilog 做历史播放。
-8. **版本对应**：优先核对日志已有 GitSHA/GitDirty/配置诊断字段和部署记录。当前 Robot.java 无 GitSHA/精确部署 commit，记录明确缺口，核对用户部署版本，不将当前 HEAD 当那次实测版本。无独立真值的实车日志只提供估计误差，需要真值时明确下一轮测量。
+6. 经标准 SFTP 列远程候选，按文件名/时间初筛；本机已配置非交互认证时 `sftp -b <项目外临时批处理文件> systemcore@robot.local`，批处理内容 `cd <日志目录>`/`ls -lt`/`get`，文件放项目外用完即弃。不在下载前用本地 DataLogReader 读远程文件。
+7. 把候选下载到本地（被忽略目录）；下载后读元数据（`RobotMode`、`DriveCalibrationVersion`）、`Auto/Name`、`Scheduler/Events` 确认目标运行与时间段。候选多个时输出选择依据（与用户指定机器人/路线/时间及事件一致），不凭空断言唯一。
+8. 用 SDK 读字段与时段；`AKIT_LOG_PATH=<下载日志> ./gradlew run` 产 `_replayed`，用 `wpilog_query.py replay-compare` 比较同一日志里的 `/RealOutputs/...` 与 `/ReplayOutputs/...` 同名字段；AdvantageScope `File → Open Log(s)` 打开同一 wpilog 做历史播放。
+9. **版本对应**：优先核对日志已有 GitSHA/GitDirty/配置诊断字段和部署记录。当前 Robot.java 无 GitSHA/精确部署 commit，记录明确缺口，核对用户部署版本，不将当前 HEAD 当那次实测版本。无独立真值的实车日志只提供估计误差，需要真值时明确下一轮测量。
 
 ## 输出
 

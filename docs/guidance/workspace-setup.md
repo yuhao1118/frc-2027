@@ -306,7 +306,26 @@ $AGENT_VENV/bin/python -I /path/to/read_nt.py
 
 ### 5.2 读 `.wpilog`（DataLogReader）
 
-`from wpilog import DataLogReader`（`robotpy-wpilog` 提供）读源日志或回放日志。先遍历一遍建「entry id → (name, type)」映射（start/finish 控制记录），再按字段名过滤数据记录。
+查字段、取时序、做统计或比较回放结果，直接用仓库的 `scripts/wpilog_query.py`，不用写临时代码。时间用秒表示，与 AdvantageScope 显示的一致。
+
+| 子命令 | 用途 | 示例 |
+| --- | --- | --- |
+| `fields` | 列出字段、类型、样本数和日志的起止时间 | `fields LOG --match Auto` |
+| `values` | 把字段按时间合成一张表，加 `--out` 导出 CSV | `values LOG --field /RealOutputs/Auto/Result --out result.csv` |
+| `stats` | 数值的分布，或各状态持续的时长 | `stats LOG --field /RealOutputs/Drive/Request` |
+| `where` | 找出满足条件的时段 | `where LOG --cond "/DriverStation/Enabled == true"` |
+| `events` | 展开调度器的命令事件 | `events LOG` |
+| `replay-compare` | 比较回放日志中改代码前后的两份输出 | `replay-compare LOG_replayed.wpilog` |
+
+用项目外 venv 的解释器以 `-I` 运行，`LOG` 换成日志路径：
+
+```sh
+$AGENT_VENV/bin/python -I scripts/wpilog_query.py fields logs/akit_26-12-02_00-49-41.wpilog --match Auto
+```
+
+终端最多显示 20 行并注明是否截断，加 `--out 文件.csv` 导出完整结果。字段路径可以是字段名，也可以指向 struct 或数组的成员，如 `/RealOutputs/Localization/FusedPose.translation.x`、`/Drive/State/DriveVolts[0]`。
+
+脚本覆盖不了的分析再写临时代码：`from wpilog import DataLogReader`（`robotpy-wpilog` 提供）读源日志或回放日志。先遍历一遍建「entry id → (name, type)」映射（start/finish 控制记录），再按字段名过滤数据记录。
 
 struct 类型用官方 `wpiutil.wpistruct.unpack` / `unpack_array` 解码，不手写字节布局：
 
