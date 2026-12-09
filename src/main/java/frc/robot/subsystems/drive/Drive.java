@@ -116,7 +116,6 @@ public final class Drive extends SubsystemBase implements AutoCloseable {
     if (disabled.getAsBoolean() || !localization.healthy()) {
       stop();
     }
-    Logger.recordOutput("Drive/Pose", getPose());
     Logger.recordOutput("Drive/Healthy", localization.healthy());
   }
 
