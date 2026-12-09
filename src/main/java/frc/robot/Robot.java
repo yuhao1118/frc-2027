@@ -71,9 +71,6 @@ public class Robot extends LoggedOpModeRobot {
     Logger.recordMetadata(
         "CoordinateFrame",
         "WPILib blue field, X forward, Y left, CCW radians; fixed across alliances");
-    Logger.recordMetadata(
-        "HardwareConfigured",
-        Boolean.toString(Constants.isRealCombat(Constants.MODE) && configs.drive.commissioned()));
     Logger.recordMetadata("Drivetrain", "CTRE corvus 26.70.0 / Phoenix Swerve");
     Logger.recordMetadata(
         "ReplayBoundary", "Raw odometry batches and vision frames; localization recomputed");

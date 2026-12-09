@@ -36,7 +36,6 @@
 - **官方概念文档**（stable，可能含 CANivore 前提陈旧，以 jar 内符号为准）：status-signals / talonfx-control-intro / closed-loop-requests / motion-magic / control-requests / remote-sensors / configuration。
 - **changelog**：[api.ctr-electronics.com/changelog.html](https://api.ctr-electronics.com/changelog.html)。
 - **参考项目**：AdvantageKit6766 使用 Phoenix **26.2.0**（`vendordeps/Phoenix6-26.2.0.json`），版本化源码 [wpiapi-java-26.2.0-sources.jar](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.2.0/wpiapi-java-26.2.0-sources.jar)；不可把参考项目 API 当本项目 API。
-- **设备占位说明**：本任务 worktree（基线 `f927585`）的 `DriveConfig.motor="Falcon500"`、`proLicensed=false`、`commissioned=false` 是未测量示例占位快照；主 main 已迁移到 Kraken X60，6766 实际行走电机为 Kraken X60。手册不以该 worktree 占位推断实机型号/授权/负载或全工程当前配置。
 
 > 注意：[api.ctr-electronics.com/phoenix6/release/java/](https://api.ctr-electronics.com/phoenix6/release/java/) 的 Follower 页面实际仍为旧 `MasterID`/`boolean`/`edu.wpi` API，不能当当前 API。stable 概念页亦有 CANivore 前提陈旧可能，以 jar 内符号为准。
 

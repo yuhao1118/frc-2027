@@ -1,5 +1,5 @@
 // 按运行模式选择底盘 IO，连接定位与视觉。
-// 实车代号未 commissioning 不创建运动硬件；SIM 摆放独立于定位重置。
+// 实车代号直接创建真实硬件；SIM 摆放独立于定位重置。
 package frc.robot.subsystems.drive;
 
 import frc.robot.Constants.Mode;
@@ -20,23 +20,13 @@ public final class DriveAssembly {
     return new Built(drive, io);
   }
 
+  // 四种模式各自直选 IO；SIM 有初始摆放解析职责，单独成方法。
   private static DriveIO ioFor(Mode mode, DriveConfig config) {
     return switch (mode) {
       case SIM -> simIO(config);
       case REPLAY -> new DriveIO() {};
-      default -> realIO(mode, config);
-    };
-  }
-
-  // 实车硬件许可先判定；CombatA/B 各自绑定配置。
-  private static DriveIO realIO(Mode mode, DriveConfig config) {
-    if (!config.commissioned()) {
-      return new DriveIO() {};
-    }
-    return switch (mode) {
       case COMBAT_A -> new DriveIOCombatA();
       case COMBAT_B -> new DriveIOCombatB();
-      default -> new DriveIO() {};
     };
   }
 

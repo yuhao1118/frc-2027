@@ -4,7 +4,7 @@
 
 ## 轨迹装载
 
-- `TrajectoryRepository` 按裸名用 `Choreo.loadTrajectory` 装载并缓存，在 `RobotContainer` 构造时预热。
+- `TrajectoryRepository` 按裸名用 `Choreo.loadTrajectory` 装载并缓存，在 `AutoFactory` 构造时预热。
 - 轨迹由官方 Choreo 求解，格式与版本检查由 ChoreoLib 执行，不增加项目资产检查。
 - 装载失败返回空；对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
 

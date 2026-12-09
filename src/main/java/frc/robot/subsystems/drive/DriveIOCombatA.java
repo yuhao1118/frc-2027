@@ -1,5 +1,5 @@
 // CombatA 真实底盘 IO：绑定 CombatA 配置，复用共用 Phoenix 后端，使用官方生成的增益。
-// 装配层按代号选用；未 commissioning 时装配层不创建本类。
+// 装配层按代号选用；实车代号直接创建本类。
 package frc.robot.subsystems.drive;
 
 import frc.robot.generated.TunerConstants6766;

@@ -11,7 +11,7 @@
 | `DriveIOSim` | 继承 `DriveIOPhoenix` 复用全部设备/请求/反馈，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿。 |
 | `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
-| `RobotContainer`（4 参生产构造器） | SIM 模式经 `DriveAssembly.create(SIM,...)` → `DriveIOSim`、`VisionAssembly.create(SIM,...)` → `VisionIOPhotonVisionSim`、`LightsIOSim` 装配全部 IO，真实控制代码经调度器驱动这些 IO。 |
+| `RobotContainer`（生产构造器） | SIM 模式经 `DriveAssembly.create(SIM,...)` → `DriveIOSim`、`VisionAssembly.create(SIM,...)` → `VisionIOPhotonVisionSim`、`LightsIOSim` 装配全部 IO，真实控制代码经调度器驱动这些 IO。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
 
 功能开发时要求对应 Sim IO 跟随 IO/功能变化更新。改物理模型或 Sim IO 行为后跑定位/视觉测试。
 
@@ -23,7 +23,7 @@
 ./gradlew run -Dfrc.sim.pose=2,2,0
 ```
 
-启动后在 DS 选择对应自动选项，再使能。SIM 下 `MatchState` 未知时 `RobotContainer.alliance()` 回退到 `frc.sim.alliance`（默认 `blue`，不返回 `UNKNOWN_ALLIANCE`）；DS 报红则镜像路线。2,2,0 场景保持蓝方即可。到点标准使用 `TrajectoryConstants` 现有容差（位置 0.03 m、朝向 1.5°、速度 0.10 m/s、角速度 0.12 rad/s、稳定 0.10 s），不另设阈值。
+启动后在 DS 选择对应自动选项，再使能。联盟由容器统一入口读框架 `MatchState`：SIM 无 FMS 时取 DS 选择的联盟，DS 报红则镜像路线；未知保持未知，不兜底为蓝；REAL/REPLAY 同用原生接口，回放由框架 `DriverStation/AllianceStation` 恢复。2,2,0 场景保持蓝方即可。到点标准使用 `TrajectoryConstants` 现有容差（位置 0.03 m、朝向 1.5°、速度 0.10 m/s、角速度 0.12 rad/s、稳定 0.10 s），不另设阈值。
 
 记录 `Simulation/GroundTruth` 与 `Localization/FusedPose` 各自对 `Auto/TargetPose` 的误差，区分控制到点（FusedPose vs 目标）与真值误差（GroundTruth vs 目标）。NT 与日志路径对应见 [日志契约](logging.md)。
 

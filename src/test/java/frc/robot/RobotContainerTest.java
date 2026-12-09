@@ -19,8 +19,11 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command2.CommandScheduler;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.MatchState;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.hardware.hal.AllianceStationID;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
@@ -37,7 +40,7 @@ class RobotContainerTest {
     boolean reset;
     boolean slow;
     boolean robotRelative;
-    boolean red;
+    boolean align;
     double forward = 1;
 
     @Override
@@ -48,7 +51,7 @@ class RobotContainerTest {
       inputs.resetForward = reset;
       inputs.slow = slow;
       inputs.robotRelative = robotRelative;
-      inputs.redAlliance = red;
+      inputs.alignPose = align;
     }
   }
 
@@ -75,8 +78,10 @@ class RobotContainerTest {
     scheduler.enable();
     SimHooks.pauseTiming();
     setMode(RobotMode.TELEOPERATED, true);
+    // 联盟由框架 DriverStation 提供；每个用例从未知开始，避免静态 DS 状态跨用例污染。
+    setAlliance(AllianceStationID.UNKNOWN);
     driver = new Driver();
-    controls = new DriverControls(driver);
+    controls = new DriverControls(driver, MatchState::getAlliance);
     io = new FakeDriveIO();
     drive = new Drive(io);
     elevatorIO = new FakeElevatorIO();
@@ -104,6 +109,7 @@ class RobotContainerTest {
       container.close();
     }
     scheduler.clearComposedCommands();
+    setAlliance(AllianceStationID.UNKNOWN);
     setMode(RobotMode.TELEOPERATED, false);
     SimHooks.resumeTiming();
   }
@@ -126,6 +132,13 @@ class RobotContainerTest {
     DriverStationSim.setRobotMode(mode);
     DriverStationSim.setEnabled(enabled);
     DriverStationSim.notifyNewData();
+  }
+
+  // 设置 DS 联盟并刷新后端，使 MatchState.getAlliance 立即可见。
+  private static void setAlliance(AllianceStationID id) {
+    DriverStationSim.setAllianceStationId(id);
+    DriverStationSim.notifyNewData();
+    DriverStationBackend.refreshData();
   }
 
   @Test
@@ -179,6 +192,30 @@ class RobotContainerTest {
   }
 
   @Test
+  void alignUnknownAllianceHoldsAndStopsReleaseRestoresDriving() {
+    // 未知联盟按住对位只停车不伪造蓝方目标；释放后默认驾驶按原锁轮节奏恢复。
+    startDriving();
+    assertTrue(io.requestedVelocity.vx > 0);
+    driver.align = true;
+    for (int i = 0; i < 5; i++) {
+      tick();
+      // Drive 资源由非 TeleopDrive 命令持有且持续 scheduled，请求速度停/零。
+      var owner = scheduler.requiring(drive);
+      assertNotNull(owner);
+      assertFalse(owner instanceof TeleopDrive);
+      assertTrue(owner.isScheduled());
+      assertEquals(0, io.requestedVelocity.vx, 1e-9);
+      assertTrue(io.stopped);
+    }
+    driver.align = false;
+    tick();
+    assertTrue(io.stopped); // 释放 end(interrupted) 先停车。
+    tick();
+    assertInstanceOf(TeleopDrive.class, scheduler.requiring(drive));
+    assertTrue(io.requestedVelocity.vx > 0);
+  }
+
+  @Test
   void headingResetChangesOnlyOperatorReferenceAndResumesDefault() {
     var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
     drive.resetPose(pose);
@@ -196,7 +233,8 @@ class RobotContainerTest {
 
   @Test
   void redPerspectiveAndRobotRelativeOverrideAreCommandBehavior() {
-    driver.red = true;
+    // 红方驾驶员前方朝 -X，forward=1 在场地坐标产生负 vx；联盟由框架 DS 提供。
+    setAlliance(AllianceStationID.RED_1);
     startDriving();
     assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
     driver.robotRelative = true;
@@ -207,11 +245,24 @@ class RobotContainerTest {
   }
 
   @Test
+  void nativeAllianceReflectsDriverStationUnknownRedBlueUnknown() {
+    // 容器 alliance() 直接返回框架原生 Optional，未知保持 empty 不被兜底为蓝。
+    setAlliance(AllianceStationID.UNKNOWN);
+    assertTrue(container.alliance().isEmpty());
+    setAlliance(AllianceStationID.RED_1);
+    assertEquals(Alliance.RED, container.alliance().orElseThrow());
+    setAlliance(AllianceStationID.BLUE_2);
+    assertEquals(Alliance.BLUE, container.alliance().orElseThrow());
+    setAlliance(AllianceStationID.UNKNOWN);
+    assertTrue(container.alliance().isEmpty());
+  }
+
+  @Test
   void autonomousReservesDriveAndUtilityNeverRunsTeleopOutputs() {
     startDriving();
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
-    var auto = container.autoCommand("Hold");
+    var auto = container.autoFactory().command("Hold");
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;

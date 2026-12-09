@@ -15,12 +15,12 @@ public final class StraightOpMode extends RobotOpMode {
 
   @Override
   public void disabledPeriodic() {
-    container.previewTrajectory("straight");
+    container.autoFactory().preview("straight");
   }
 
   @Override
   public void start() {
     super.start();
-    CommandScheduler.getInstance().schedule(container.autoCommand("straight"));
+    CommandScheduler.getInstance().schedule(container.autoFactory().command("straight"));
   }
 }

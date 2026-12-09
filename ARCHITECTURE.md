@@ -1,6 +1,6 @@
 # 控制架构
 
-RobotContainer 装配模块，Robot 显式安排每周期顺序。硬件、仿真和回放共享同一控制层；Localization 是控制位姿的唯一来源。
+RobotContainer 是纯组合根：装配模块、连接依赖、安排周期顺序与关闭协调，不做控制逻辑。按钮绑定与驾驶辅助组合归 `controls/ControlBindings`，自动命令与轨迹预览归 `opmode/auto/AutoFactory`，常驻灯效效果与租期归 `subsystems/lights/Lights`。硬件、仿真和回放共享同一控制层；Localization 是控制位姿的唯一来源。
 
 ## 1. 数据流
 
@@ -30,7 +30,7 @@ flowchart LR
 | 1 · 输入 | `beforeScheduler()` 更新手柄、自动选择、底盘、相机与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
 | 2 · 定位 | Drive 排序视觉观测，Localization 按采样时刻更新里程计，再按曝光时刻融合 | 查询、场地转换、历史和预测共用一个估计器 |
 | 3 · 调度 | `CommandScheduler.run()` 处理按钮、默认命令与自动生命周期 | Drive 是唯一底盘 requirement；控制器输出机器人坐标目标 |
-| 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 更新灯效租期并渲染，末端由 `RobotVisualizer` 发布 `Robot/Components` | 原生请求不重复离散化，模式切换/故障/取消均停止 |
+| 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 调 `Lights.render()`（持久任务续租在其内部完成）并渲染，末端由 `RobotVisualizer` 发布 `Robot/Components` | 原生请求不重复离散化，模式切换/故障/取消均停止 |
 
 真实入口如下；输入阶段和输出阶段由 RobotContainer 实现。
 
@@ -55,13 +55,15 @@ SIM 视觉生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.
 
 每个 Drive 拥有自己的 generator 状态、Localization 和 IO。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
 
-CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json` → `TunerConstants6766`）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 SIM 模型使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM 复用 CombatA 配置与 TunerConstants6766 创建原生底盘设备（DriveIOSim 继承 DriveIOPhoenix），REPLAY 使用空 IO 不创建设备。Choreo 模型和轨迹由官方应用维护，没有项目自定义模型文件或求解脚本。
+CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json`/`swerve-b.json` → `TunerConstants6766`/`TunerConstants12429`，A/B 同型，B 复用 A 同型基线非 B 实测）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 SIM 模型使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM 复用 CombatA 配置与 TunerConstants6766 创建原生底盘设备（DriveIOSim 继承 DriveIOPhoenix），REPLAY 使用空 IO 不创建设备。Choreo 模型和轨迹由官方应用维护，没有项目自定义模型文件或求解脚本。
 
 `RobotVisualizer`（`visualization/`）是纯计算/输出层，不是 Subsystem、不进 `beforeScheduler` 输入阶段；在 `afterScheduler` 末端只读已 `processInputs` 的电梯高度快照，组装 5 项纯 robot-relative `Pose3d[]` 发布到 `Robot/Components`，不消费 modulePositions/FusedPose/Localization（机身移动由 AdvantageScope base 位姿作父变换带动整套组件）。REPLAY 同路径从恢复输入重算。
 
+职责归属：`ControlBindings.install` 一次性安装默认驾驶、电梯请求、锁轮、朝向/对位辅助与方向重置，辅助灯效经 `Lights` 的任务接口表达（到位由命令 `atGoal` 传入）；对位命令用 `Commands.defer` 在开始时读已知联盟冻结目标，未知联盟只停车不伪造蓝方目标。`AutoFactory` 持轨迹缓存、按名构造自动命令并在 disabled 预览轨迹；`Lights.installPersistent` 提交联盟色/故障/警告三个持久任务，持久任务续租在 `Lights.render` 内部完成，`WithLights` 装饰器只管命令生命周期内的临时任务释放。联盟与时间同属框架全局状态，由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，不在 `DriverIO` 复制记录、由框架 `DriverStation/AllianceStation` 记录与回放。RobotContainer 不持上述逻辑，只连依赖与周期顺序。
+
 ## 4. 模式与边界
 
-实车按队号落到 COMBAT_A/B（未知默认 A，未 commissioning 不创建硬件）；SIM 与 REPLAY 用 CombatA 配置。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
+实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；SIM 与 REPLAY 用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
 视觉质量不足可降级至里程计驾驶；精确到点需要 `precise()`。传感器过期、设备重启或断连时退出辅助并停车。自动结果区分 `SUCCESS / TIMEOUT / CANCELLED / FAULT`，进度满格不表示成功。
 

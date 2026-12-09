@@ -26,7 +26,7 @@
 | `subsystems/vision/Vision.java` | 相机管理（Subsystem） | 主线程做帧筛选 + 逐相机去重，把合格观测交给 `Drive`（再转交 Localization） |
 | `subsystems/vision/FrameObservation.java` | 单帧解算结果（结构化记录） | 完整位姿/时间/质量；带 `rejection()` 筛选和 `Solver`（PhotonVision 原始结果 → 观测） |
 | `subsystems/vision/VisionIO*.java` | 相机设备边界 | 真实相机 / 仿真 / 回放各自一个实现，只取帧、不过滤、不融合 |
-| `RobotContainer.java` | 组合根 | 调各模块 Assembly 装配、连接数据流、装手柄绑定；周期四步的入口也在这 |
+| `RobotContainer.java` | 纯组合根 | 调各模块 Assembly 装配、连接数据流、安装绑定与自动工厂；周期四步的入口也在这 |
 
 > 模式速记：每个硬件子系统 = `Subsystem` + `*Config`（不可变参数，`combatA()/combatB()` 载两台车差异）+ `*Assembly`（按运行模式挑 IO）+ `IO` 接口多实现。回放 IO 不建硬件，由 AdvantageKit `Logger` 恢复输入。
 
@@ -225,7 +225,7 @@
 
 | 模式 | 场地文件 | 视觉 IO | 视觉帧来源 | 是否融合视觉 |
 | --- | --- | --- | --- | --- |
-| 实车 COMBAT_A/B | 读练习场 | 真实相机（仅 commissioned 的） | PhotonVision | 是 |
+| 实车 COMBAT_A/B | 读练习场 | 真实相机（全部配置相机默认接入） | PhotonVision | 是 |
 | SIM | 读练习场 | `VisionIOPhotonVisionSim`（从独立物理真值投影） | 仿真投影 | 是 |
 | REPLAY | **读练习场** | 空 IO（`new VisionIO(){}`） | **日志恢复** | **是**（本次修正） |
 
@@ -248,7 +248,7 @@
 | --- | --- | --- |
 | 调融合权重/标准差 | `Localization.FusionParameters`、`FrameObservation` 的标准差常量、`docs/guidance/tuning.md` | `LocalizationTest`、`VisionTest`、`FrameObservationTest` |
 | 加/改筛选门槛 | `FrameObservation.rejection`（帧级）、`Localization.observe`（融合级） | 同上；先问"强队默认路径有这个门槛吗" |
-| 改回放行为 | `VisionAssembly.create`、`RobotContainer.loadField` | 跑回放对照 |
+| 改回放行为 | `VisionAssembly.create`、`FieldAssembly.create` | 跑回放对照 |
 | 看周期顺序 | `Robot.robotPeriodic` + `RobotContainer.beforeScheduler/afterScheduler` | — |
 | 模块规则细节 | 各模块自己的 `AGENTS.md`（底盘/视觉/定位/自动/灯效） | — |
 

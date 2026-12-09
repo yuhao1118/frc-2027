@@ -1,6 +1,6 @@
-// 持有底盘控制与物理模型的不可变参数，以及 A/B 标定状态。
+// 持有底盘控制与物理模型的不可变参数。
 // 轮组几何与传动从官方生成常量读取，读取模型不会创建运动设备。
-// Pro 授权默认开启；drive 与 steer 均用 Voltage+FOC。
+// Pro 授权默认开启；drive 与 steer 均用 Voltage+FOC。A/B 同型，B 复用 A 同型基线（非 B 实测）。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
@@ -9,9 +9,8 @@ import frc.robot.generated.TunerConstants6766;
 import java.util.List;
 import org.wpilib.math.geometry.Translation2d;
 
-/** 控制数据与硬件配置分离；原生设备由 Assembly 许可后在真实 IO 中创建。 */
-public record DriveConfig(
-    String id, String calibrationVersion, boolean commissioned, DriveModel drive) {
+/** 控制数据与硬件配置分离；原生设备由 Assembly 按模式在真实 IO 中创建。 */
+public record DriveConfig(String id, String calibrationVersion, DriveModel drive) {
 
   /** SI 单位的控制与物理参数；轮组平移固定按 FL/FR/BL/BR。 */
   public record DriveModel(
@@ -47,14 +46,13 @@ public record DriveConfig(
     }
   }
 
-  /** CombatA 硬件参数（KrakenX60、几何/传动/ID/offset），commissioned=true。 */
+  /** CombatA 硬件参数（KrakenX60、几何/传动/ID/offset），实测迁移。 */
   public static DriveConfig combatA() {
     // FOC 数学模型；轮组几何/传动/打滑电流从生成常量读取。
     // Pro 授权开启；drive 与 steer 均用 Voltage+FOC。
     return new DriveConfig(
         "6766-A",
         "combat-a-2026-migrated",
-        true,
         new DriveModel(
             "KrakenX60",
             46.2,
@@ -78,18 +76,18 @@ public record DriveConfig(
             true));
   }
 
-  /** CombatB 独立底盘参数，使用 Falcon500 行走电机。 */
+  /** CombatB 同型基线参数：与 A 同型号结构，复用 A 同型基线值（非 B 实测）。 */
   public static DriveConfig combatB() {
-    // 轮组几何、传动与打滑电流从生成常量读取。
+    // B 与 A 同型（KrakenX60），swerve-b.json 与 swerve.json 同结构，仅 team_number 不同。
+    // 轮组几何、传动与打滑电流从 B 生成常量读取；逐车 encoder offset 入口独立。
     // 行走与转向均使用 Voltage+FOC。
     return new DriveConfig(
         "12429-B",
-        "example-unmeasured-v1",
-        false,
+        "combat-b-same-type-baseline",
         new DriveModel(
-            "Falcon500",
-            54,
-            6.0,
+            "KrakenX60",
+            46.2,
+            10.11099365,
             TunerConstants12429.FrontLeft.WheelRadius,
             TunerConstants12429.FrontLeft.DriveMotorGearRatio,
             TunerConstants12429.FrontLeft.SteerMotorGearRatio,
@@ -100,7 +98,7 @@ public record DriveConfig(
                 location(TunerConstants12429.BackLeft),
                 location(TunerConstants12429.BackRight)),
             4.0,
-            TunerConstants12429.FrontLeft.SpeedAt12Volts,
+            5.12,
             6,
             1.2,
             TunerConstants12429.FrontLeft.SlipCurrent,

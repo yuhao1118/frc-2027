@@ -97,7 +97,7 @@ test {
 }
 
 tasks.withType(JavaExec).configureEach {
-    ['frc.sim.pose', 'frc.sim.alliance', 'frc.sim.seed'].each { key ->
+    ['frc.sim.pose', 'frc.sim.seed'].each { key ->
         if (System.getProperty(key) != null) systemProperty key, System.getProperty(key)
     }
 }

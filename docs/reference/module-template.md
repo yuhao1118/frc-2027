@@ -7,7 +7,7 @@
 | 接入步骤 | 修改位置 | 完成条件 |
 | --- | --- | --- |
 | 1 · 定义参数和 IO | 新模块包、模块 *Config | 单位/标定状态明确，IO 只读传感器和写设备。共用开发规则见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md)（目录与职责、周期与运行模式）；若拟用 CTRE 电机，按设备文档节规则从当前任务 worktree 根 Read 完整 [CTRE 电机使用手册](../guidance/ctre-motor-best-practices.md) 再定义 IO |
-| 2 · 装配 | 模块 *Assembly、RobotContainer | REAL 创建已 commissioning 的真实设备，SIM 装配厂商仿真设备与机构模型，REPLAY 不建设备 |
+| 2 · 装配 | 模块 *Assembly、RobotContainer | 实车代号创建真实设备，SIM 装配厂商仿真设备与机构模型，REPLAY 不建设备 |
 | 3 · 排周期 | beforeScheduler 的输入阶段 | 记录一次输入后再执行控制；不依赖 Subsystem 遍历顺序 |
 | 4 · 命令与灯效 | 命令包、WithLights 装饰器 | end/interrupt 停止输出并释放自己的灯效句柄 |
 | 5 · 验证 | 普通测试及模块闭环 | 禁用、断连、超时、接管和同日志回放可复现 |

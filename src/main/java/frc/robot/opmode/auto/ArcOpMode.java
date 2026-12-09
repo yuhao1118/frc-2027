@@ -15,12 +15,12 @@ public final class ArcOpMode extends RobotOpMode {
 
   @Override
   public void disabledPeriodic() {
-    container.previewTrajectory("arc");
+    container.autoFactory().preview("arc");
   }
 
   @Override
   public void start() {
     super.start();
-    CommandScheduler.getInstance().schedule(container.autoCommand("arc"));
+    CommandScheduler.getInstance().schedule(container.autoFactory().command("arc"));
   }
 }

@@ -1,8 +1,8 @@
 # 实车标定
 
-当前 CombatA 已迁移 2026 旧工程硬件参数并 `commissioned=true`（仅底盘），CombatB 与其他机构仍是未标定示例。仿真证明上层链路和验收方法可运行；轮径、CAN、相机和电压增益需在对应机器人上取得测量记录。
+CombatA 已迁移 2026 旧工程硬件参数；CombatB 与 A 同型，复用 A 同型基线（非 B 实测）。仿真证明上层链路和验收方法可运行；轮径、CAN、相机和电压增益需在对应机器人上取得测量记录。
 
-CombatA 标定增益（Slot0）写在 `TunerConstants6766` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块；不在 DriveConfig 手写增益，也不在真实 IO 追加第二次 apply。drive 增益为转子单位电压值（kP 0.15965973333333333 / kS 0.2568625 / kV 0.12205576154074074 / kA 0.008675472213333334），drive 与 steer 均用 Voltage + FOC；A/B 默认 Pro=true，B 未 commissioning 仍保持 Voltage。质量/惯量源旧 Choreo 导入、极速 5.12 源旧控制数据，均非本轮实测。commissioning 只表示硬件身份（CAN/ID/零位/几何）已迁移；实车驱动仍需固件/接线核实与用户授权。
+CombatA 标定增益（Slot0）写在 `TunerConstants6766` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块；不在 DriveConfig 手写增益，也不在真实 IO 追加第二次 apply。drive 增益为转子单位电压值（kP 0.15965973333333333 / kS 0.2568625 / kV 0.12205576154074074 / kA 0.008675472213333334），drive 与 steer 均用 Voltage + FOC；A/B 默认 Pro=true。质量/惯量源旧 Choreo 导入、极速 5.12 源旧控制数据，均非本轮实测。实车驱动仍需固件/接线核实与用户授权。
 
 ## 1. 配置确认
 
@@ -15,7 +15,7 @@ CombatA 标定增益（Slot0）写在 `TunerConstants6766` 的 `driveGains`/`ste
 | 相机内参 / 外参 | m / rad | 标定板及安装测量；相机端 PhotonVision 版本与固定 PhotonLib 匹配 |
 | CANdle 分区 / 通道顺序 | LED 下标 / RGBW 顺序 | 实际灯带长度、左右方向和恢复测试 |
 
-Profile、灯效保留 commissioning 开关；相机默认接入（不再有 commissioning 开关），核实哪个模块才开启哪个模块；更改队号需要重启。相机内参在 PhotonVision 网页标定，外参在安装测量后更新配置。
+Profile、灯效按 A/B 工厂提供硬件配置；相机默认接入，核实哪个模块才开启哪个模块；更改队号需要重启。相机内参在 PhotonVision 网页标定，外参在安装测量后更新配置。
 
 ## 2. 测量流程
 

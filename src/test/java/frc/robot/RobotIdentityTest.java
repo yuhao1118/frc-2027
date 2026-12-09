@@ -1,4 +1,4 @@
-// 覆盖模块配置工厂、官方参数投影与未标定状态。
+// 覆盖模块配置工厂、官方参数投影与 A/B 同型结构。
 // 测试读取 A/B 模型不创建运动设备，不依赖运行模式解析。
 package frc.robot;
 
@@ -16,8 +16,7 @@ class RobotIdentityTest {
   void combatConfigsUseOfficialGeometryWithoutCreatingDevices() {
     var drive = DriveConfig.combatA();
     assertEquals("6766-A", drive.id());
-    // r2：CombatA 已迁移 2026 硬件参数并 commissioned=true（仅底盘，实车驱动仍需授权）。
-    assertTrue(drive.commissioned());
+    // A 已迁移 2026 硬件参数（KrakenX60）。
     assertEquals("KrakenX60", drive.drive().motor());
     assertEquals(TunerConstants6766.FrontLeft.WheelRadius, drive.drive().wheelRadiusMeters());
     assertEquals(TunerConstants6766.BackRight.LocationX, drive.drive().locations().get(3).getX());
@@ -26,21 +25,22 @@ class RobotIdentityTest {
 
     var vision = VisionConfig.combatA();
     assertEquals(3, vision.cameras().size());
-    // 所有配置相机默认接入真实 PhotonCamera（commissioned 字段已删除）。
 
     var lights = LightsConfig.combatA();
-    assertFalse(lights.commissioned());
     assertEquals(3, lights.regions().size());
   }
 
   @Test
-  void combatBIsUncommissionedPlaceholder() {
+  void combatBIsSameTypeBaselineAsA() {
     var b = DriveConfig.combatB();
     assertEquals("12429-B", b.id());
-    assertFalse(b.commissioned());
-    // CombatB 保持原 Falcon 示例，不随 CombatA 迁移改变。
-    assertEquals("Falcon500", b.drive().motor());
+    // B 与 A 同型基线：同型号 KrakenX60、同质量/惯量/极速；非 B 实测。
+    assertEquals("KrakenX60", b.drive().motor());
+    assertEquals(46.2, b.drive().massKg());
+    assertEquals(10.11099365, b.drive().inertiaKgMetersSquared());
+    assertEquals(5.12, b.drive().maxModuleVelocity());
+    // 几何来自 B 独立生成常量（swerve-b.json 与 swerve.json 同结构，仅 team_number 不同）。
     assertEquals(TunerConstants12429.BackRight.LocationY, b.drive().locations().get(3).getY());
-    assertFalse(LightsConfig.combatB().commissioned());
+    assertEquals(3, LightsConfig.combatB().regions().size());
   }
 }

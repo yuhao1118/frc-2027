@@ -1,5 +1,5 @@
 // 按运行模式选择灯效 IO，创建灯效并安装常驻任务。
-// 回放不创建设备；实车代号未 commissioning 不创建硬件。
+// 回放不创建设备；实车代号直接创建真实硬件。
 package frc.robot.subsystems.lights;
 
 import frc.robot.Constants.Mode;
@@ -17,22 +17,13 @@ public final class LightsAssembly {
     return new Built(lights, io);
   }
 
+  // 四种模式各自直选 IO：实车按代号绑定对应 CANdle，SIM 用逻辑渲染器，REPLAY 空。
   private static LightsIO ioFor(Mode mode, LightsConfig config) {
     return switch (mode) {
       case SIM -> new LightsIOSim(config);
       case REPLAY -> new LightsIO() {};
-      default -> realIO(mode, config);
-    };
-  }
-
-  private static LightsIO realIO(Mode mode, LightsConfig config) {
-    if (!config.commissioned()) {
-      return new LightsIO() {};
-    }
-    return switch (mode) {
       case COMBAT_A -> new LightsIOCombatA();
       case COMBAT_B -> new LightsIOCombatB();
-      default -> new LightsIO() {};
     };
   }
 }

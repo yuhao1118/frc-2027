@@ -63,7 +63,7 @@ Fast path 按上面的例外条件执行，不再等待单独的 spec review。�
 frc/robot/
 ├── Constants.java        运行模式（COMBAT_A/B/SIM/REPLAY）与控制周期，启动时一次解析
 ├── Robot.java            LoggedOpModeRobot：配置日志、调度器、安排每周期顺序
-├── RobotContainer.java   组合根：装配各模块、连接数据流、安装手柄绑定与自动
+├── RobotContainer.java   纯组合根：装配各模块、连接数据流、周期入口与关闭协调
 ├── generated/            CTRE 官方 A/B 常量与原生设备类型——官方结构不手改，TunerConstants 标定参数允许人工二次标定
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝镜像变换
@@ -90,8 +90,8 @@ frc/robot/
 | 你要做的事 | 主要落点 | 关键约定 |
 | --- | --- | --- |
 | 新增一个机构（升降、夹爪等） | `subsystems/<name>/`，套 Config+Assembly+IO 模式 | 参考 `docs/reference/module-template.md`；在 RobotContainer 装配并排进 `beforeScheduler` 输入阶段 |
-| 改底盘驾驶手感 / 新驾驶命令 | `commands/drive/` | 所有运动请求最终走 `Drive.runVelocity`；锁轮/辅助优先级在 RobotContainer 绑定 |
-| 加一条自动路线 | `opmode/auto/` 加 `@Autonomous` 类 + `deploy/choreo/` 放 `.traj` + 在 `RobotContainer.ROUTES` 登记 | 轨迹按裸名装载缓存；路线 OpMode 选中即预览 |
+| 改底盘驾驶手感 / 新驾驶命令 | `commands/drive/` | 所有运动请求最终走 `Drive.runVelocity`；锁轮/辅助优先级在 `controls/ControlBindings` 绑定 |
+| 加一条自动路线 | `opmode/auto/` 加 `@Autonomous` 类 + `deploy/choreo/` 放 `.traj` + 在 `AutoFactory` 的路线表登记 | 轨迹按裸名装载缓存；路线 OpMode 选中即预览 |
 | 改自动跟随行为 / 容差 / 调参 | `pathplanning/`（`GatedTrajectoryFollower`、`TrajectoryConstants`） | 跟随器是纯算法，不碰 CAN/时钟；门容差在 TrajectoryConstants |
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
 | 改定位融合或视觉 | `localization/` + `subsystems/vision/` | Localization 是位姿唯一来源；改融合后跑定位/视觉测试 |
@@ -115,7 +115,7 @@ frc/robot/
 ## 4. 运行模式与设备边界
 
 - `Constants.MODE` 启动时解析：实车按队号落 COMBAT_A(6766) / COMBAT_B(12429)，未知默认 A；否则有 `AKIT_LOG_PATH` 是 REPLAY，剩下是 SIM。
-- 只有实车模式且 `*Config.commissioned()==true` 才创建真实运动硬件；未标定的实车配置不建电机，仿真/回放一律用 CombatA 配置。
+- 只有实车模式（COMBAT_A/B）才创建真实运动硬件；仿真/回放一律用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。
 - 回放走 AdvantageKit 原生：源日志的原始输入由 `Logger.processInputs` 恢复，控制重算，不自建回放工具。
 
 ## 5. 硬约束
@@ -128,7 +128,7 @@ frc/robot/
 - **技术栈固定**：Java 25、`org.wpilib.*`、Commands v2。只有 Drive 占用底盘资源；Phoenix 生成的 Tuner 类不是第二个 Subsystem。
 - **固定周期顺序**：读输入并记录 → 定位 → 调度 → 灯效。`periodic()` 不重复读取或融合；后台只做采样缓存或官方仿真，控制与定位决策留在主线程。
 - **位姿只读 Localization**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
-- **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。未 commissioning 的实车配置不创建运动硬件；不虚构第二队号。
+- **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；不虚构第二队号。联盟与时间同属框架全局状态：由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，自动、常驻灯效与驾驶视角共用这一入口；不在 `DriverIO` 复制记录，未知保持 empty 不兜底为蓝，回放由框架 `DriverStation/AllianceStation` 恢复。
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。
 - **生成结构不手改，标定值可手调**。官方生成结构不改；改生成输入后重生成。TunerConstants 标定参数（增益/极速等）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。物理模型变更同步导出路径。
 - **只保留标准工具链**。不新增自建 verify、哈希、自定义模型配置或模拟框架文件的脚本。允许包装官方 API/CLI；Spotless、JUnit 和框架内部检查继续使用。
@@ -168,4 +168,4 @@ Agent 按任务阶段读对应文档并调用对应 Skill。Skill 是相互引�
 | 观测 / 取证 / 取实车日志 | [日志契约](docs/reference/logging.md) · [环境与依赖](docs/guidance/environment.md) | [frc-observe](.agents/skills/frc-observe/SKILL.md) |
 | 定位与修复 | [开发入门](docs/guidance/development.md) · 模块 AGENTS | [frc-debug](.agents/skills/frc-debug/SKILL.md) |
 
-跨平台运行规则在 docs（`./gradlew run` 持续进程，先停旧进程再重启；`.trae/` 配置不入 Git，仅本机使用）。已有 SIM/REPLAY 运行和临时只读取证直接做，不需额外审批；持久改动按第 0 节分类。commissioning、实车部署与硬件操作沿用第 5 节硬约束，Skill 不另设审批。
+跨平台运行规则在 docs（`./gradlew run` 持续进程，先停旧进程再重启；`.trae/` 配置不入 Git，仅本机使用）。已有 SIM/REPLAY 运行和临时只读取证直接做，不需额外审批；持久改动按第 0 节分类。实车部署与硬件操作沿用第 5 节硬约束，Skill 不另设审批。

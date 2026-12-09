@@ -1,5 +1,5 @@
 // 持有电梯演示用的不可变物理与控制参数。
-// 数值为参照 1778 的 mock 演示值，明确非实测、非真车。
+// 数值为参照 1778 的 mock 演示值，明确非实测、非真车；电梯只有 SIM 演示，无真实 IO。
 package frc.robot.subsystems.elevator;
 
 /** 不可变电梯参数：setpoint、容差、电机模型、物理量与行程。 */
@@ -19,24 +19,23 @@ public record ElevatorConfig(
     double maxMeters,
     boolean gravity,
     double kG,
-    double kP,
-    boolean commissioned) {
+    double kP) {
 
   /** 钳制 goal 到合法行程范围。 */
   public double clampGoal(double goal) {
     return Math.clamp(goal, minMeters, maxMeters);
   }
 
-  // SIM/REPLAY 与未标定实车一律用 CombatA 演示参数；本实验不建 real 电梯 IO。
+  // SIM/REPLAY 与实车代号一律用 CombatA 演示参数；本实验不建 real 电梯 IO。
   public static ElevatorConfig combatA() {
-    return create(false);
+    return create();
   }
 
   public static ElevatorConfig combatB() {
-    return create(false);
+    return create();
   }
 
-  private static ElevatorConfig create(boolean commissioned) {
+  private static ElevatorConfig create() {
     return new ElevatorConfig(
         0.20,
         1.10,
@@ -53,7 +52,6 @@ public record ElevatorConfig(
         1.397,
         true,
         0.37,
-        70.0,
-        commissioned);
+        70.0);
   }
 }

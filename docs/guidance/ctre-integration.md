@@ -1,7 +1,7 @@
 # CTRE 底盘接入
 
 本工程让真实底盘直接使用 CTRE 官方生成参数，控制与独立仿真读取同一份轮组几何。
-CombatA 已迁移 2026 旧车参数并开启底盘 commissioning；CombatB 仍是未标定示例。
+CombatA 已迁移 2026 旧车参数；CombatB 与 A 同型，`swerve-b.json` 与 `swerve.json` 同结构（仅 team_number 不同），B 复用 A 同型基线（非 B 实测）。
 
 ## 1. 参数入口
 
@@ -10,7 +10,7 @@ CombatA 已迁移 2026 旧车参数并开启底盘 commissioning；CombatB 仍�
 | 维护对象 | 入口 | 实际消费者 |
 | --- | --- | --- |
 | CombatA（6766）硬件 | `generation/ctre/swerve.json` → `TunerConstants6766` | DriveIOCombatA 将官方底盘及四轮常量传给 Phoenix |
-| CombatB（12429）硬件 | `generation/ctre/swerve-b.json` → `TunerConstants12429` | DriveIOCombatB 使用独立 B 常量；当前数值仍是待测示例 |
+| CombatB（12429）硬件 | `generation/ctre/swerve-b.json` → `TunerConstants12429` | DriveIOCombatB 使用独立 B 常量；与 A 同型基线，逐车 encoder offset 入口独立 |
 | 质量、惯量、摩擦、驾驶限制与标定状态 | DriveConfig 的 A/B 工厂 | PathPlanner、SIM 模型和装配层读取普通 Java 数据 |
 | 轮径、传动、耦合、模块位置与模块极速 | 官方 SwerveModuleConstants | DriveConfig 只读取并投影，不再重建硬件配置 |
 | 相机与灯带 | VisionConfig、LightsConfig | 各模块 Assembly 按模式与标定状态创建 IO |
@@ -44,7 +44,7 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 
 ## 3. 模式与资源
 
-只有已 commissioning 的 COMBAT_A/B 才构造原生 SwerveDrivetrain。
+只有实车 COMBAT_A/B 才构造原生 SwerveDrivetrain。
 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘（`DriveIOSim` 继承 `DriveIOPhoenix`），5 ms Notifier 推进官方 `SimSwerveDrivetrain` 物理并记录位姿快照；REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
 
 Drive 是唯一底盘 Subsystem，官方生成的 TunerSwerveDrivetrain 只作为设备后端。
@@ -55,7 +55,7 @@ Phoenix DAQ 回调只复制缓存测量入队；定位由主线程的 Localizati
 
 ## 4. 后续维护
 
-增加赛季路线时，在 Choreo 制作和求解 `.traj`，添加对应 `@Autonomous` 类，并在 RobotContainer 的 ROUTES 登记。
+增加赛季路线时，在 Choreo 制作和求解 `.traj`，添加对应 `@Autonomous` 类，并在 `AutoFactory` 的 ROUTES 登记。
 一个文件默认整条跟随；`pass / settle` 事件决定运动门，缺少末端 settle 时由跟随器补上。
 
 质量、惯量、轮径、传动或几何变化后，在 Choreo 更新模型并重新求解；新轨迹重新验证，不沿用旧路径成绩。

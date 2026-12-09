@@ -14,6 +14,7 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.Command;
+import org.wpilib.driverstation.Alliance;
 
 /** 单条轨迹的过点门控跟随；普通路段按时间跟随，门处验收后才推进参考进度。 */
 public final class FollowTrajectory extends Command {
@@ -29,7 +30,7 @@ public final class FollowTrajectory extends Command {
   private final Drive drive;
   private final String name;
   private final Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier;
-  private final Supplier<Optional<Boolean>> alliance;
+  private final Supplier<Optional<Alliance>> alliance;
   private final boolean resetStart;
   private final DoubleSupplier clock;
 
@@ -41,7 +42,7 @@ public final class FollowTrajectory extends Command {
       Drive drive,
       String name,
       Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier,
-      Supplier<Optional<Boolean>> alliance,
+      Supplier<Optional<Alliance>> alliance,
       boolean resetStart,
       DoubleSupplier clock) {
     this.drive = drive;
@@ -58,8 +59,8 @@ public final class FollowTrajectory extends Command {
     result = Result.RUNNING;
     follower = null;
     trajectory = null;
-    var red = alliance.get();
-    if (red.isEmpty()) {
+    var known = alliance.get();
+    if (known.isEmpty()) {
       finish(Result.UNKNOWN_ALLIANCE);
       return;
     }
@@ -68,7 +69,7 @@ public final class FollowTrajectory extends Command {
       finish(Result.FAULT);
       return;
     }
-    trajectory = FieldTransforms.forAlliance(loaded, red.get());
+    trajectory = FieldTransforms.forAlliance(loaded, known.get() == Alliance.RED);
     follower =
         new GatedTrajectoryFollower(
             trajectory, TrajectoryConstants.gateConfig(), TrajectoryConstants.followerTuning());

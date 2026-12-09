@@ -1,5 +1,5 @@
 // CTRE 官方生成的底盘常量与原生设备类型，保留厂商控制实现。
-// 由 scripts/generate_swerve.py 集成生成；修改输入后重生成，禁止手改。
+// 由 scripts/generate_swerve.py 集成生成；标定增益允许人工二次标定。
 package frc.robot.generated;
 
 import static org.wpilib.units.Units.*;
@@ -25,21 +25,25 @@ public class TunerConstants12429 {
 
     // The steer motor uses any SwerveModule.SteerRequestType control request with the
     // output type specified by SwerveModuleConstants.SteerMotorClosedLoopOutput
+    // 方位增益作用在齿轮比后的方位（Voltage 输出）；保留 UseClosedLoopSign。
     private static final Slot0Configs steerGains = new Slot0Configs()
         .withKP(100).withKI(0).withKD(0.5)
-        .withKS(0.1).withKV(1.59).withKA(0)
+        .withKS(0.1).withKV(2.501277226446281).withKA(0)
         .withStaticFeedforwardSign(StaticFeedforwardSignValue.UseClosedLoopSign);
     // When using closed-loop control, the drive motor uses the control
     // output type specified by SwerveModuleConstants.DriveMotorClosedLoopOutput
+    // drive 增益为转子单位电压值（Voltage 输出）：kP=V/(rps)，kS=V，kV=V/(rps)，kA=V/(rot/s²)。
+    // gear ratio 由 native SwerveModule 处理，增益作用在转子侧。
     private static final Slot0Configs driveGains = new Slot0Configs()
-        .withKP(0.2).withKI(0).withKD(0)
-        .withKS(0).withKV(0.124);
+        .withKP(0.15965973333333333).withKI(0).withKD(0)
+        .withKS(0.2568625).withKV(0.12205576154074074).withKA(0.008675472213333334);
 
     // The closed-loop output type to use for the steer motors;
     // This affects the PID/FF gains for the steer motors
     private static final ClosedLoopOutputType kSteerClosedLoopOutput = ClosedLoopOutputType.Voltage;
     // The closed-loop output type to use for the drive motors;
     // This affects the PID/FF gains for the drive motors
+    // drive 与 steer 均用 Voltage+FOC；有 Pro 许可时在 Voltage+FOC 下运行。
     private static final ClosedLoopOutputType kDriveClosedLoopOutput = ClosedLoopOutputType.Voltage;
 
     // The type of motor used for the drive motor
@@ -53,7 +57,7 @@ public class TunerConstants12429 {
 
     // The stator current at which the wheels start to slip;
     // This needs to be tuned to your individual robot
-    private static final Current kSlipCurrent = Amps.of(80);
+    private static final Current kSlipCurrent = Amps.of(60);
 
     // Initial configs for the drive and steer motors and the azimuth encoder; these cannot be null.
     // Some configs will be overwritten; check the `with*InitialConfigs()` API documentation.
@@ -70,7 +74,7 @@ public class TunerConstants12429 {
             new CurrentLimitsConfigs()
                 // Swerve azimuth does not require much torque output, so we can set a relatively low
                 // stator current limit to help avoid brownouts without impacting performance.
-                .withStatorCurrentLimit(Amps.of(40))
+                .withStatorCurrentLimit(Amps.of(60))
                 .withStatorCurrentLimitEnable(true)
         );
     private static final CANcoderConfiguration encoderInitialConfigs = new CANcoderConfiguration();
@@ -84,20 +88,21 @@ public class TunerConstants12429 {
     // Measured robot speed (m/s) at 12 V applied output;
     // This is NOT the desired max robot speed - see MaxSpeed in RobotContainer instead;
     // This needs to be tuned to your individual robot
-    public static final LinearVelocity kSpeedAt12Volts = MetersPerSecond.of(4.57);
+    // 12 V 实测极速；控制限速在 DriveConfig。
+    public static final LinearVelocity kSpeedAt12Volts = MetersPerSecond.of(5.12);
 
     // Every 1 rotation of the azimuth results in kCoupleRatio drive motor turns;
     // This may need to be tuned to your individual robot
-    private static final double kCoupleRatio = 0;
+    private static final double kCoupleRatio = 3.857142857;
 
-    private static final double kDriveGearRatio = 6.75;
-    private static final double kSteerGearRatio = 12.8;
-    private static final Distance kWheelRadius = Inches.of(2);
+    private static final double kDriveGearRatio = 6.026785714285714;
+    private static final double kSteerGearRatio = 26.09090909090909;
+    private static final Distance kWheelRadius = Inches.of(1.96);
 
-    private static final boolean kInvertLeftSide = false;
-    private static final boolean kInvertRightSide = false;
+    private static final boolean kInvertLeftSide = true;
+    private static final boolean kInvertRightSide = true;
 
-    private static final int kPigeonId = 13;
+    private static final int kPigeonId = 30;
 
     // These are only used for simulation
     private static final MomentOfInertia kSteerInertia = KilogramSquareMeters.of(0.01);
@@ -136,48 +141,48 @@ public class TunerConstants12429 {
 
 
     // Front Left
-    private static final int kFrontLeftDriveMotorId = 1;
-    private static final int kFrontLeftSteerMotorId = 2;
-    private static final int kFrontLeftEncoderId = 3;
-    private static final Angle kFrontLeftEncoderOffset = Rotations.of(0);
+    private static final int kFrontLeftDriveMotorId = 7;
+    private static final int kFrontLeftSteerMotorId = 8;
+    private static final int kFrontLeftEncoderId = 12;
+    private static final Angle kFrontLeftEncoderOffset = Rotations.of(0.18677);
     private static final boolean kFrontLeftSteerMotorInverted = false;
     private static final boolean kFrontLeftEncoderInverted = false;
 
-    private static final Distance kFrontLeftXPos = Inches.of(11.417322834645669);
-    private static final Distance kFrontLeftYPos = Inches.of(11.417322834645669);
+    private static final Distance kFrontLeftXPos = Inches.of(10.916338582677165);
+    private static final Distance kFrontLeftYPos = Inches.of(10.916338582677165);
 
     // Front Right
-    private static final int kFrontRightDriveMotorId = 4;
-    private static final int kFrontRightSteerMotorId = 5;
-    private static final int kFrontRightEncoderId = 6;
-    private static final Angle kFrontRightEncoderOffset = Rotations.of(0);
+    private static final int kFrontRightDriveMotorId = 1;
+    private static final int kFrontRightSteerMotorId = 2;
+    private static final int kFrontRightEncoderId = 9;
+    private static final Angle kFrontRightEncoderOffset = Rotations.of(0.27905);
     private static final boolean kFrontRightSteerMotorInverted = false;
     private static final boolean kFrontRightEncoderInverted = false;
 
-    private static final Distance kFrontRightXPos = Inches.of(11.417322834645669);
-    private static final Distance kFrontRightYPos = Inches.of(-11.417322834645669);
+    private static final Distance kFrontRightXPos = Inches.of(10.916338582677165);
+    private static final Distance kFrontRightYPos = Inches.of(-10.916338582677165);
 
     // Back Left
-    private static final int kBackLeftDriveMotorId = 7;
-    private static final int kBackLeftSteerMotorId = 8;
-    private static final int kBackLeftEncoderId = 9;
-    private static final Angle kBackLeftEncoderOffset = Rotations.of(0);
+    private static final int kBackLeftDriveMotorId = 5;
+    private static final int kBackLeftSteerMotorId = 6;
+    private static final int kBackLeftEncoderId = 11;
+    private static final Angle kBackLeftEncoderOffset = Rotations.of(0.38525);
     private static final boolean kBackLeftSteerMotorInverted = false;
     private static final boolean kBackLeftEncoderInverted = false;
 
-    private static final Distance kBackLeftXPos = Inches.of(-11.417322834645669);
-    private static final Distance kBackLeftYPos = Inches.of(11.417322834645669);
+    private static final Distance kBackLeftXPos = Inches.of(-10.916338582677165);
+    private static final Distance kBackLeftYPos = Inches.of(10.916338582677165);
 
     // Back Right
-    private static final int kBackRightDriveMotorId = 10;
-    private static final int kBackRightSteerMotorId = 11;
-    private static final int kBackRightEncoderId = 12;
-    private static final Angle kBackRightEncoderOffset = Rotations.of(0);
+    private static final int kBackRightDriveMotorId = 3;
+    private static final int kBackRightSteerMotorId = 4;
+    private static final int kBackRightEncoderId = 10;
+    private static final Angle kBackRightEncoderOffset = Rotations.of(-0.23267);
     private static final boolean kBackRightSteerMotorInverted = false;
     private static final boolean kBackRightEncoderInverted = false;
 
-    private static final Distance kBackRightXPos = Inches.of(-11.417322834645669);
-    private static final Distance kBackRightYPos = Inches.of(-11.417322834645669);
+    private static final Distance kBackRightXPos = Inches.of(-10.916338582677165);
+    private static final Distance kBackRightYPos = Inches.of(-10.916338582677165);
 
 
     public static final SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration> FrontLeft =

@@ -1,11 +1,9 @@
-// 将 WPILib Gamepad 和驾驶站状态复制到驾驶输入快照。
+// 将 WPILib Gamepad 的轴、按钮与连接状态复制到驾驶输入快照。
+// 联盟不在 IO 边界记录：由 RobotContainer 统一入口读框架 DriverStation。
 // 驾驶整形、坐标转换与命令选择由上层完成。
 package frc.robot.controls;
 
-import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.Gamepad;
-import org.wpilib.driverstation.MatchState;
-import org.wpilib.driverstation.RobotState;
 
 public final class DriverIOGamepad implements DriverIO {
   private final Gamepad gamepad;
@@ -32,10 +30,5 @@ public final class DriverIOGamepad implements DriverIO {
     inputs.alignPose = gamepad.getFaceLeftButton();
     inputs.dpadUp = gamepad.getDpadUpButton();
     inputs.dpadDown = gamepad.getDpadDownButton();
-    if (RobotState.isDisabled()) {
-      var alliance = MatchState.getAlliance();
-      inputs.allianceKnown = alliance.isPresent();
-      alliance.ifPresent(a -> inputs.redAlliance = a == Alliance.RED);
-    }
   }
 }

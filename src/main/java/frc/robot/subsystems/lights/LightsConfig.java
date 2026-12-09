@@ -1,4 +1,4 @@
-// 持有灯效模块的硬件配置、分区及 A/B 标定状态。
+// 持有灯效模块的硬件配置与分区。
 // 分区集合不可变，效果运行状态与资源仲裁属于 Lights。
 package frc.robot.subsystems.lights;
 
@@ -6,12 +6,7 @@ import java.util.List;
 
 /** 不可变灯效硬件与分区配置。 */
 public record LightsConfig(
-    int canId,
-    String canBus,
-    boolean commissioned,
-    double brightness,
-    String channelOrder,
-    List<Region> regions) {
+    int canId, String canBus, double brightness, String channelOrder, List<Region> regions) {
   public record Region(String name, int start, int count, boolean reversed, int animationSlot) {}
 
   public LightsConfig {
@@ -30,7 +25,6 @@ public record LightsConfig(
     return new LightsConfig(
         20,
         "can_s1",
-        false,
         brightness,
         "GRB",
         List.of(

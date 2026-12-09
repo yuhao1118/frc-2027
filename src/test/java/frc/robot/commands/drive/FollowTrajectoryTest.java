@@ -17,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.wpilib.driverstation.Alliance;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -70,7 +71,7 @@ class FollowTrajectoryTest {
               drive,
               "test",
               () -> Optional.of(trajectory),
-              () -> Optional.of(false),
+              () -> Optional.of(Alliance.BLUE),
               true,
               Timer::getTimestamp);
       auto.initialize();
@@ -84,6 +85,43 @@ class FollowTrajectoryTest {
       }
       assertEquals(FollowTrajectory.Result.SUCCESS, auto.result());
       auto.end(false);
+    }
+  }
+
+  @Test
+  void unknownAllianceRejectsAndRedMirrorsStartPose() {
+    // 未知联盟：initialize 立即结束且不重置原位姿；已知红方：按官方 mirrorY 重置起点。
+    var io = new FakeDriveIO();
+    var trajectory = straightLine(4);
+    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+      tick(drive);
+      var unknownStart = drive.getPose();
+      var unknown =
+          new FollowTrajectory(
+              drive,
+              "test",
+              () -> Optional.of(trajectory),
+              () -> Optional.empty(),
+              true,
+              Timer::getTimestamp);
+      unknown.initialize();
+      assertEquals(FollowTrajectory.Result.UNKNOWN_ALLIANCE, unknown.result());
+      assertTrue(unknown.isFinished());
+      assertEquals(unknownStart, drive.getPose());
+      unknown.end(false);
+
+      var red =
+          new FollowTrajectory(
+              drive,
+              "test",
+              () -> Optional.of(trajectory),
+              () -> Optional.of(Alliance.RED),
+              true,
+              Timer::getTimestamp);
+      red.initialize();
+      // 不重复实现几何：直接比对官方 mirrorY 后的起点。
+      assertEquals(trajectory.mirrorY().getInitialPose(false).orElseThrow(), drive.getPose());
+      red.end(false);
     }
   }
 }

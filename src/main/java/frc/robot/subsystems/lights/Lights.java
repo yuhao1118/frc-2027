@@ -8,6 +8,7 @@ import java.util.function.*;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command2.CommandScheduler;
 import org.wpilib.command2.SubsystemBase;
+import org.wpilib.driverstation.Alliance;
 
 /** 分区逐一选优；同优先级按来源名排序，任务靠有效期占用而非调度器资源。25 Hz 渲染。 */
 public final class Lights extends SubsystemBase implements AutoCloseable {
@@ -99,6 +100,7 @@ public final class Lights extends SubsystemBase implements AutoCloseable {
   private final LightsConfig config;
   private final DoubleSupplier clock;
   private final Map<String, Entry> tasks = new TreeMap<>();
+  private final List<Handle> persistentHandles = new ArrayList<>();
   private final LightsIOInputsAutoLogged inputs = new LightsIOInputsAutoLogged();
   private double lastRender = Double.NEGATIVE_INFINITY;
 
@@ -106,6 +108,97 @@ public final class Lights extends SubsystemBase implements AutoCloseable {
     this.io = io;
     this.config = config;
     this.clock = clock;
+  }
+
+  /**
+   * 安装常驻语义效果：联盟基础色、定位故障与定位不精确警告。
+   *
+   * <p>联盟与定位健康通过供应者注入，Lights 不持有 Drive 或容器引用；持久任务在每次渲染前续租。
+   */
+  public void installPersistent(
+      Supplier<Optional<Alliance>> alliance,
+      BooleanSupplier localizationHealthy,
+      BooleanSupplier localizationPrecise) {
+    // 基础联盟色先提交，健康任务再按优先级覆盖相同分区。
+    persistentHandles.add(
+        submit(
+            new Lights.Task(
+                "base-alliance",
+                Set.of(),
+                Lights.BASE,
+                Lights.TaskKind.STATIC,
+                () -> allianceColorEffect(alliance),
+                () -> 0,
+                .1,
+                true)));
+    persistentHandles.add(
+        submit(
+            new Lights.Task(
+                "health-fault",
+                Set.of(),
+                Lights.FAULT,
+                Lights.TaskKind.STATE,
+                () -> faultEffect(localizationHealthy),
+                () -> 0,
+                .1,
+                true)));
+    persistentHandles.add(
+        submit(
+            new Lights.Task(
+                "health-warning",
+                Set.of(),
+                Lights.WARNING,
+                Lights.TaskKind.STATE,
+                () -> warningEffect(localizationHealthy, localizationPrecise),
+                () -> 0,
+                .1,
+                true)));
+  }
+
+  // 联盟已知显红/蓝，未知显白。
+  private static LightEffect allianceColorEffect(Supplier<Optional<Alliance>> alliance) {
+    var known = alliance.get();
+    if (known.isEmpty()) {
+      return LightEffect.solid(LightColor.WHITE);
+    }
+    if (known.get() == Alliance.RED) {
+      return LightEffect.solid(LightColor.RED);
+    }
+    return LightEffect.solid(LightColor.BLUE);
+  }
+
+  /** 朝向辅助灯效任务：持续显 AIM 追逐，提示辅助进行中。 */
+  public Task headingAssistTask(String source) {
+    return Task.state(source, ACTION, () -> LightEffect.chase(LightColor.AIM));
+  }
+
+  /** 对位辅助灯效任务：到位显 READY 实色，未到位显 AIM 追逐；到位由命令判断传入。 */
+  public Task alignAssistTask(String source, BooleanSupplier atGoal) {
+    return Task.state(source, ACTION, () -> alignEffect(atGoal));
+  }
+
+  // 对位到位显 READY，未到位显 AIM 追逐。
+  private static LightEffect alignEffect(BooleanSupplier atGoal) {
+    if (atGoal.getAsBoolean()) {
+      return LightEffect.solid(LightColor.READY);
+    }
+    return LightEffect.chase(LightColor.AIM);
+  }
+
+  // 定位不健康时显故障闪；健康时返回 null 让更低优先级任务显色。
+  private static LightEffect faultEffect(BooleanSupplier healthy) {
+    if (!healthy.getAsBoolean()) {
+      return LightEffect.blink(LightColor.FAULT, .3);
+    }
+    return null;
+  }
+
+  // 健康但不精确时显警告闪；精确或故障时返回 null。
+  private static LightEffect warningEffect(BooleanSupplier healthy, BooleanSupplier precise) {
+    if (healthy.getAsBoolean() && !precise.getAsBoolean()) {
+      return LightEffect.blink(LightColor.WARNING, 1);
+    }
+    return null;
   }
 
   public Handle submit(Task task) {
@@ -129,6 +222,10 @@ public final class Lights extends SubsystemBase implements AutoCloseable {
 
   public void render() {
     double now = clock.getAsDouble();
+    // 持久任务（联盟色/健康）每周期续租，跨禁用持续；其余任务靠租期。
+    for (var handle : persistentHandles) {
+      handle.renew();
+    }
     if (now - lastRender < .04 - 1e-9 && !inputs.reset) {
       return;
     }

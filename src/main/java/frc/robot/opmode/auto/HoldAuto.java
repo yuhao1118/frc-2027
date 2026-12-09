@@ -16,6 +16,6 @@ public final class HoldAuto extends RobotOpMode {
   @Override
   public void start() {
     super.start();
-    CommandScheduler.getInstance().schedule(container.autoCommand("Hold"));
+    CommandScheduler.getInstance().schedule(container.autoFactory().command("Hold"));
   }
 }

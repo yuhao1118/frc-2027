@@ -7,11 +7,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.commands.lights.WithLights;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command2.Command;
+import org.wpilib.driverstation.Alliance;
 import org.wpilib.hardware.hal.HAL;
 
 class LightsTest {
@@ -173,5 +176,51 @@ class LightsTest {
             LightEffect.Kind.BLINK, LightColor.RED, LightColor.BLUE, 1, .25, 12, 3, false, false);
     assertEquals(LightColor.RED.packed(), blink.pixels(1, false, .1, 0)[0]);
     assertEquals(LightColor.BLUE.packed(), blink.pixels(1, false, .3, 0)[0]);
+  }
+
+  @Test
+  void persistentAllianceAndHealthPrioritySurviveExpiryAndRender() {
+    var p = LightsConfig.combatA();
+    var time = new AtomicReference<>(0.0);
+    var alliance = new AtomicReference<Optional<Alliance>>(Optional.empty());
+    var healthy = new AtomicBoolean(false);
+    var precise = new AtomicBoolean(false);
+    var io = new LightsIOSim(p);
+    var inputs = new LightsIO.LightsIOInputs();
+    try (var lights = new Lights(io, p, time::get)) {
+      lights.installPersistent(alliance::get, healthy::get, precise::get);
+      lights.readInputs();
+      lights.render();
+      // 未知联盟基础色显白，定位不健康时故障优先级最高覆盖基础色。
+      assertEquals("health-fault", lights.winner("onboard"));
+      io.updateInputs(inputs);
+      assertEquals(LightColor.FAULT.packed(), inputs.pixels[0]);
+
+      // 联盟已知红、定位健康但仍不精确：基础红被警告覆盖。
+      alliance.set(Optional.of(Alliance.RED));
+      healthy.set(true);
+      precise.set(false);
+      time.set(.2);
+      lights.readInputs();
+      lights.render();
+      assertEquals("health-warning", lights.winner("onboard"));
+
+      // 定位健康且精确：只剩联盟基础色；持久任务跨过期仍由 render 续租。
+      precise.set(true);
+      time.set(1000.0); // 远超 .1 秒租期，证明持久任务靠续租存活而非未过期。
+      lights.readInputs();
+      lights.render();
+      assertEquals("base-alliance", lights.winner("onboard"));
+      io.updateInputs(inputs);
+      assertEquals(LightColor.RED.packed(), inputs.pixels[0]);
+
+      // 联盟已知蓝：基础色显蓝，未知不被兜底为蓝。
+      alliance.set(Optional.of(Alliance.BLUE));
+      time.set(1000.04);
+      lights.readInputs();
+      lights.render();
+      io.updateInputs(inputs);
+      assertEquals(LightColor.BLUE.packed(), inputs.pixels[0]);
+    }
   }
 }

@@ -1,5 +1,5 @@
 // CombatB 真实底盘 IO：绑定 CombatB 配置，复用共用 Phoenix 后端。
-// 参数未齐时保持未配置，装配层不创建本类。
+// B 与 A 同型基线；装配层按代号选用，实车代号直接创建本类。
 package frc.robot.subsystems.drive;
 
 import frc.robot.generated.TunerConstants12429;
