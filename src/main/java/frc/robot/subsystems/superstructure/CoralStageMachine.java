@@ -210,25 +210,40 @@ final class CoralStageMachine {
     }
   }
 
-  // PLACE_SCORE：RB 释放 → IDLE；stageReady → AFTER_SCORE(RB)。
+  // PLACE_SCORE：RB 释放 → IDLE；下压到位后即可清料（不等退远/AFTER）。
+  // L2/L3 需安全放置距离才放行 After；合法等待不算运动超时。L4/L1 无此门。
   private void handlePlaceScore(StageContext ctx) {
     if (!ActionKey.isHeld(ctx.inputs(), ActionKey.RB)) {
       ctx.enterIdle();
       return;
     }
     if (ctx.ready()) {
+      if (ctx.clearingConfirmedArm()) {
+        ctx.clearHeldPiece();
+        ctx.resetMaterialFeed();
+      }
+      var level = ctx.selection().coralLevel();
+      if ((level == CoralLevel.L2 || level == CoralLevel.L3) && !ctx.atSafePlacementDistance()) {
+        return;
+      }
       ctx.enter(SystemState.CORAL_AFTER_SCORE, ActionKey.RB);
     }
   }
 
-  // AFTER_SCORE：RB 释放 → IDLE（停止送料安全回收，归属保留）；清空确认 → IDLE+完成。
+  // AFTER_SCORE：RB 释放 → IDLE（停止送料安全回收，归属保留）。
+  // 持料时立即出料（不等回收到位）；清空后保留在 AFTER 等 ready 才结束。
   private void handleAfterScore(StageContext ctx) {
     if (!ActionKey.isHeld(ctx.inputs(), ActionKey.RB)) {
       ctx.enterIdle();
       return;
     }
+    // AFTER 中清料（PLACE 未清空时在此清）。
     if (ctx.clearingConfirmedArm()) {
       ctx.clearHeldPiece();
+      ctx.resetMaterialFeed();
+    }
+    // 已清空后等三轴回收到位才结束。
+    if (ctx.selection().heldPiece() == HeldPiece.NONE && ctx.ready()) {
       ctx.markActionCompleted();
       ctx.enterIdle();
     }

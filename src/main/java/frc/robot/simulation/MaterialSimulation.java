@@ -15,14 +15,18 @@ import org.wpilib.hardware.hal.SimDevice.Direction;
 import org.wpilib.simulation.SimDeviceSim;
 
 /**
- * SIM 环境物料模型：连续送料约 0.5 秒后写入物料事件，取消/松键/禁用/送料停止或切手动取消未完成计时。
+ * SIM 环境物料模型：连续送料后写入物料事件，取消/松键/禁用/送料停止或切手动取消未完成计时。
  *
  * <p>物料事件通过既有 SimDevice 输入句柄写入（{@code sim:arm:rollerBlocked/blocked}、{@code
  * sim:intake:linebreak/clear}）， 机构 IO 照常读取，不改公开接口。GUI 开关 {@code sim:material/automatic} 默认
  * true；关闭后恢复手动物料事件， 保留已有物料状态。动作完成后物料状态保持，不在 Idle 随意清空。
+ *
+ * <p>Coral 得分清料（PLACE/AFTER）延迟 0.15 秒，其余取料/转运/Algae 仍 0.5 秒。PLACE→AFTER 同属清料事件， 跨阶段不重启计时，避免无谓延迟。
  */
 public final class MaterialSimulation implements AutoCloseable {
   private static final double FEED_DELAY_SECONDS = 0.5;
+  // Coral 得分清料延迟：与 MaterialConfirmation 清空确认窗口对齐。
+  private static final double SCORE_CLEARING_DELAY_SECONDS = 0.15;
 
   private final DoubleSupplier clock;
   // automatic 开关：默认 true，GUI 可关闭恢复手动物料事件。
@@ -63,7 +67,7 @@ public final class MaterialSimulation implements AutoCloseable {
             "missing sim:intake:linebreak/clear");
   }
 
-  /** 每周期在机构 readInputs 之前推进：用上周期 SystemState + 实际 roller 判断送料， 连续 0.5 秒后写入物料事件。 */
+  /** 每周期在机构 readInputs 之前推进：用上周期 SystemState + 实际 roller 判断送料， 连续达延迟后写入物料事件。 */
   public void update(
       SystemState state, Arm.RollerState armRoller, Intake.RollerState intakeRoller) {
     // 手动模式：不写事件，取消计时，保留已有物料状态。
@@ -80,11 +84,16 @@ public final class MaterialSimulation implements AutoCloseable {
     }
 
     double now = clock.getAsDouble();
-    // 状态变化：重新计时。
+    // 状态变化时判断是否需要重新计时。
     if (timingState != state) {
+      // 同清料事件（PLACE↔AFTER）不重启计时，避免跨阶段无谓延迟。
+      boolean sameCoralClearing =
+          timingState != null && isCoralScoreClearing(timingState) && isCoralScoreClearing(state);
+      if (!sameCoralClearing) {
+        feedStartTime = now;
+        eventDone = false;
+      }
       timingState = state;
-      feedStartTime = now;
-      eventDone = false;
     }
 
     // 已完成：不再重复写入。
@@ -92,8 +101,9 @@ public final class MaterialSimulation implements AutoCloseable {
       return;
     }
 
-    // 连续送料达 0.5 秒：写入物料事件。
-    if (now - feedStartTime >= FEED_DELAY_SECONDS) {
+    // 连续送料达延迟：写入物料事件。Coral 得分清料 0.15s，其余 0.5s。
+    double delay = isCoralScoreClearing(state) ? SCORE_CLEARING_DELAY_SECONDS : FEED_DELAY_SECONDS;
+    if (now - feedStartTime >= delay) {
       // EventSpec 的目标值为 null 表示本事件不改该传感器，保留已有状态。
       if (spec.armBlockedValue() != null) {
         armBlocked.set(spec.armBlockedValue());
@@ -103,6 +113,11 @@ public final class MaterialSimulation implements AutoCloseable {
       }
       eventDone = true;
     }
+  }
+
+  // Coral 得分清料状态：PLACE/AFTER 共用同一清料事件（arm OUT/SLOW_OUT → blocked=false）。
+  private static boolean isCoralScoreClearing(SystemState state) {
+    return state == SystemState.CORAL_PLACE_SCORE || state == SystemState.CORAL_AFTER_SCORE;
   }
 
   private void cancelTimer() {
@@ -138,8 +153,9 @@ public final class MaterialSimulation implements AutoCloseable {
       // Coral 槽位得分：intake TROUGH_OUT → 无料通光（clear=true）。
       case CORAL_TROUGH ->
           new EventSpec((arm, intake) -> intake == Intake.RollerState.TROUGH_OUT, null, true);
-      // Coral 得分后出料：arm OUT/SLOW_OUT → arm 无料（blocked=false）；不在准备/PLACE 的 Off 期间计出料。
-      case CORAL_AFTER_SCORE ->
+      // Coral 出料解除 arm 持料：PLACE/AFTER 实际 SLOW_OUT/OUT 送料时 arm 无料（blocked=false）。
+      // PLACE 未到位滚筒 OFF 不触发；automatic=false 真卡料由手动模式跳过不解除。
+      case CORAL_PLACE_SCORE, CORAL_AFTER_SCORE ->
           new EventSpec(
               (arm, intake) -> arm == Arm.RollerState.OUT || arm == Arm.RollerState.SLOW_OUT,
               false,
@@ -153,7 +169,8 @@ public final class MaterialSimulation implements AutoCloseable {
               (arm, intake) -> arm == Arm.RollerState.OUT || arm == Arm.RollerState.SLOW_OUT,
               false,
               null);
-      // 其余状态（IDLE/PRE_*/PLACE_SCORE/DESCORE/SIDE_CHANGE/CANCEL/FAULT/POST_GET/EXIT_GROUND/REST）无自动物料事件。
+      // 其余状态（IDLE/PRE_*/DESCORE/SIDE_CHANGE/CANCEL/FAULT/POST_GET/EXIT_GROUND/REST）无自动物料事件；
+      // PLACE 未到位滚筒 OFF 期间不计出料，实际送料时才产生出料事件。
       default -> null;
     };
   }

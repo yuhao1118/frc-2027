@@ -23,7 +23,12 @@ class MotionConstrainerTest {
         new MotionConstrainer.MeasuredSnapshot(
             0.827198, Math.toRadians(160.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
     var eff =
-        MotionConstrainer.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        MotionConstrainer.constrainMotion(
+            stageTarget,
+            measured,
+            Intake.PivotState.UP.angleRad(),
+            ReefStrategy.ReefContext.invalid(),
+            false);
     assertEquals(Math.toRadians(160.0), eff.armRad(), EPS);
   }
 
@@ -38,7 +43,12 @@ class MotionConstrainerTest {
         new MotionConstrainer.MeasuredSnapshot(
             0.14, 0.1, 0.0, Intake.PivotState.UP.angleRad(), 0.0);
     var eff =
-        MotionConstrainer.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        MotionConstrainer.constrainMotion(
+            stageTarget,
+            measured,
+            Intake.PivotState.UP.angleRad(),
+            ReefStrategy.ReefContext.invalid(),
+            false);
     double limit = ArmElevatorTables.inverseUp().get(0.14);
     double lo = Math.PI - limit;
     double hi = Math.PI + limit;
@@ -56,7 +66,12 @@ class MotionConstrainerTest {
     var measured =
         new MotionConstrainer.MeasuredSnapshot(0.3, 0.0, 0.0, Intake.PivotState.UP.angleRad(), 0.0);
     var eff =
-        MotionConstrainer.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        MotionConstrainer.constrainMotion(
+            stageTarget,
+            measured,
+            Intake.PivotState.UP.angleRad(),
+            ReefStrategy.ReefContext.invalid(),
+            false);
     double expectedMin = ArmElevatorTables.forwardUp().get(Math.PI) + 0.0127;
     assertEquals(expectedMin, eff.elevatorMeters(), 0.001);
   }
@@ -72,7 +87,12 @@ class MotionConstrainerTest {
         new MotionConstrainer.MeasuredSnapshot(
             0.0, Math.toRadians(160.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
     var eff =
-        MotionConstrainer.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        MotionConstrainer.constrainMotion(
+            stageTarget,
+            measured,
+            Intake.PivotState.UP.angleRad(),
+            ReefStrategy.ReefContext.invalid(),
+            false);
     assertTrue(eff.elevatorMeters() > 0.0);
     assertTrue(eff.elevatorMeters() < 0.1);
   }
@@ -87,7 +107,12 @@ class MotionConstrainerTest {
         new MotionConstrainer.MeasuredSnapshot(
             0.5, Math.PI, 0.0, Intake.PivotState.DOWN.angleRad(), 0.0);
     var eff =
-        MotionConstrainer.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        MotionConstrainer.constrainMotion(
+            stageTarget,
+            measured,
+            Intake.PivotState.UP.angleRad(),
+            ReefStrategy.ReefContext.invalid(),
+            false);
     assertEquals(Intake.PivotState.UP.angleRad(), eff.intakeRad(), EPS);
   }
 
@@ -101,7 +126,12 @@ class MotionConstrainerTest {
         new MotionConstrainer.MeasuredSnapshot(
             0.0, Math.toRadians(160.0), 0.0, Intake.PivotState.DOWN.angleRad(), 0.0);
     var eff =
-        MotionConstrainer.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        MotionConstrainer.constrainMotion(
+            stageTarget,
+            measured,
+            Intake.PivotState.UP.angleRad(),
+            ReefStrategy.ReefContext.invalid(),
+            false);
     assertEquals(Intake.PivotState.DOWN.angleRad(), eff.intakeRad(), EPS);
   }
 
@@ -163,5 +193,39 @@ class MotionConstrainerTest {
     // center=-π（measured <0）。
     double eff2 = MotionConstrainer.constrainArmAngle(-Math.PI - 2.0, -0.5, 1.0);
     assertEquals(-Math.PI - 1.0, eff2, EPS);
+  }
+
+  // reef 先于车内 clamp：stage target=0°（危险朝 reef），arm=100°（up），reef 右近 →
+  // reef clamp 到 140°，再车内 clamp。车内 clamp 不会把 0° 变成 90..140° 后绕过 reef 条件。
+  @Test
+  void reefClampBeforeCarClampPreventsDangerousTarget() {
+    var reef = new ReefStrategy.ReefContext(ReefStrategy.ReefSide.RIGHT, false, false, true, true);
+    var stageTarget =
+        new StageTargetResolver.StageTarget(0.5, 0.0, Intake.PivotState.UP.angleRad());
+    var measured =
+        new MotionConstrainer.MeasuredSnapshot(
+            0.5, Math.toRadians(100.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
+    var eff =
+        MotionConstrainer.constrainMotion(
+            stageTarget, measured, Intake.PivotState.UP.angleRad(), reef, true);
+    // reef clamp 把 0° 抬到 ≥140°，车内 clamp 在满自由时放行 140°。
+    assertTrue(eff.armRad() >= Math.toRadians(140.0) - EPS);
+  }
+
+  // reefClampActive=false 时 reef 不影响：stage target=0° 原样传入车内 clamp。
+  @Test
+  void reefClampInactiveDoesNotAffectCarClamp() {
+    var reef = ReefStrategy.ReefContext.invalid();
+    var stageTarget =
+        new StageTargetResolver.StageTarget(0.5, 0.0, Intake.PivotState.UP.angleRad());
+    // 实测 elev=0.9（满自由），单独验证 reef inactive 时 arm 放行 stageTarget=0°。
+    var measured =
+        new MotionConstrainer.MeasuredSnapshot(
+            0.9, Math.toRadians(100.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
+    var eff =
+        MotionConstrainer.constrainMotion(
+            stageTarget, measured, Intake.PivotState.UP.angleRad(), reef, false);
+    // 满自由放行 0°。
+    assertEquals(0.0, eff.armRad(), EPS);
   }
 }

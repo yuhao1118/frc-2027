@@ -1,0 +1,33 @@
+# 实施任务
+
+- [x] FR-001：`FieldConstants.LAYOUT` 改 `FRC_2025_REEFSCAPE_WELDED`（WPILib alpha8 确认）。
+- [x] FR-001：`FieldConstants.BLUE_REEF_CENTER` 定义 Translation2d 常量。
+- [x] FR-001：`FieldGeometry.reefCenter(field, red)` 按场长镜像 X。
+- [x] FR-002：新建 `ReefStrategy.java`（compute + resolveReefAwareArmTarget + clampReefProximity，无 List/兜底/三目）。
+- [x] FR-002：`StageTargetResolver.resolveContinuousArmTarget` 加 `ReefSide` 参数。
+- [x] FR-002：`StageTargetResolver.resolveStageTarget` 透传 `ReefSide`。
+- [x] FR-004：`MotionConstrainer.constrainMotion` 加 `ReefContext` + `reefClampActive` 参数，reef 先于车内 clamp。
+- [x] FR-003：`Superstructure` 构造器加 pose/alliance/precise/reefCenter 供应者。
+- [x] FR-003：`Superstructure` 新增 lockedReefSide/reefSideLocked/reefClampActive/startupIdle 字段。
+- [x] FR-003：`Superstructure` 侧不可判定时 hold 等待（不锁定默认侧）。
+- [x] FR-003：`Superstructure` 手动覆盖消费时机改为得分动作启动。
+- [x] FR-003：`Superstructure` 启动待机 arm UP + 首次动作清除。
+- [x] FR-003：`Superstructure` reefClampActive 释放条件（Idle + arm DOWN 区或远离 reef）。
+- [x] FR-003：`Superstructure` 禁用/故障恢复保留 reefClampActive/reefSideLocked。
+- [x] FR-005：`StageContext` 加 `atSafePlacementDistance()`。
+- [x] FR-005：`CoralStageMachine.handlePlaceScore` 加 L2/L3 放置距离门。
+- [x] FR-005：物料清空确认后 `material.resetFeed()`（防 PLACE 等待误超时）。
+- [x] FR-005：`StageTiming.checkMotionTimeout` 加 arm reef 暂停/恢复（reef 净空限制时暂停 arm 计时，限制解除后继续）。
+- [x] FR-006：`Superstructure.recordOutputs` 加 ReefContext 日志（含 reefClampActive/startupIdle/waitingReason）。
+- [x] FR-008：`SelectionState` 加 `manualSideOverride` + `consumeManualSideOverride`（markActionCompleted 不清除）。
+- [x] FR-009：`RobotVisualizer` 8→9 组件。
+- [x] FR-010：全部纯策略类不访问 CAN/NT。
+- [x] FR-011：README/ARCHITECTURE/AS README/coordinates-config/logging 同步。
+- [x] dashboards drive/vision/auto.json game 改 `FRC:2025 Field (Welded)`。
+- [x] `ReefStrategyTest`（reef 近侧、分支选择、1778 角度路径、钳制、不可信 hold、inactive 不钳）。
+- [x] `RobotVisualizerTest`（8→9 组件）。
+- [x] `StageTargetResolverTest`（reef-aware 分支测试）。
+- [x] `MotionConstrainerTest`（reef 先于车内 clamp 顺序、inactive 不影响）。
+- [x] `SuperstructureTest`（启动待机、覆盖消费、L2 清空不误超时、reef 钳制范围 L1/Algae）。
+- [x] 完成 test-plan 验证，逐项记录实际结果：全量 build 181 tests 通过；4 个 SIM 场景通过；2 段 REPLAY mismatched_fields=[]（详见 report）。
+- [x] 核对最终 diff，完成 report，交用户最终手柄验收。

@@ -363,11 +363,11 @@ public final class SuperstructureState {
   }
 
   private static Arm.RollerState placeScoreRoller(CoralLevel level) {
-    // L2 SlowOut 到点后启用；L3/L4 Off。此处声明 Place 阶段 roller，After 阶段才启用 L2 SlowOut。
-    if (level == CoralLevel.L2) {
-      return Arm.RollerState.SLOW_OUT;
+    // L2–L4 下压到位后慢速出料；L1 走槽位。
+    if (level == CoralLevel.L1) {
+      return Arm.RollerState.OFF;
     }
-    return Arm.RollerState.OFF;
+    return Arm.RollerState.SLOW_OUT;
   }
 
   private static double afterScoreElevator(CoralLevel level) {

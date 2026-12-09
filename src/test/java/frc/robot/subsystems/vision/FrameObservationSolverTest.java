@@ -251,10 +251,10 @@ class FrameObservationSolverTest {
   record TwoTagScene(
       PhotonTrackedTarget target1, PhotonTrackedTarget target2, Pose3d robotPose, double yaw) {}
 
-  // 协调者按 alpha8 welded2026 布局核实：Tag3/4 同朝向相邻墙，robotPose=(9.3118646,4.2124376,0,yaw0)
-  // 距离 2m，两 Tag 角点均在 640×480；2.5～4m 同样可投影。不扫描 1/2 制造无效场景。
+  // 2025 Reefscape 布局：Tag17/18 是蓝方 reef 相邻标签，robotPose=(2.1,2.9,0,yaw0) 面朝 reef，
+  // front-left 相机两标签角点均在 640×480 内可投影。
   private static final Pose3d MULTI_TAG_ROBOT_POSE =
-      new Pose3d(9.3118646, 4.2124376, 0, new Rotation3d(0, 0, 0));
+      new Pose3d(2.1, 2.9, 0, new Rotation3d(0, 0, 0));
   private static final double MULTI_TAG_YAW = 0.0;
 
   @Test
@@ -799,7 +799,7 @@ class FrameObservationSolverTest {
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var targets =
-        projectTagsFromPose(field, camera, 0.1, MULTI_TAG_ROBOT_POSE, MULTI_TAG_YAW, 3, 4);
+        projectTagsFromPose(field, camera, 0.1, MULTI_TAG_ROBOT_POSE, MULTI_TAG_YAW, 17, 18);
     var result = multiTagResult(field, camera, 1.0, MULTI_TAG_ROBOT_POSE, targets);
     // heading 与 calibration 回调均抛异常：MultiTag 成功时不应调用。
     var solver =
@@ -823,7 +823,7 @@ class FrameObservationSolverTest {
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var targets =
-        projectTagsFromPose(field, camera, 0.1, MULTI_TAG_ROBOT_POSE, MULTI_TAG_YAW, 3, 4);
+        projectTagsFromPose(field, camera, 0.1, MULTI_TAG_ROBOT_POSE, MULTI_TAG_YAW, 17, 18);
     var result = multiTagResult(field, camera, 1.0, MULTI_TAG_ROBOT_POSE, targets);
     // 历史航向与视觉解不同：MultiTag 仍用独立视觉航向，不被 Constrained 覆盖。
     var solver =

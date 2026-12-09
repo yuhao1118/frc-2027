@@ -30,7 +30,7 @@
               "type": 3,
               "title": "Practice coordinates (axes)",
               "controller": {
-                "game": "FRC:Axes",
+                "game": "FRC:2025 Field (Welded)",
                 "origin": "blue",
                 "sources": [
                   {

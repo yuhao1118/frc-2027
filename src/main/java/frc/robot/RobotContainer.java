@@ -8,6 +8,7 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldGeometry;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.simulation.MaterialSimulation;
 import frc.robot.subsystems.arm.Arm;
@@ -80,7 +81,16 @@ public final class RobotContainer implements AutoCloseable {
     this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
     this.arm = ArmAssembly.create(mode, armConfig, now(), enabled).arm();
     this.intake = IntakeAssembly.create(mode, intakeConfig, now(), enabled).intake();
-    this.superstructure = new Superstructure(elevator, arm, intake, now());
+    this.superstructure =
+        new Superstructure(
+            elevator,
+            arm,
+            intake,
+            now(),
+            () -> drive.localization().current().pose(),
+            () -> alliance().isPresent(),
+            () -> drive.localization().precise(),
+            () -> FieldGeometry.reefCenter(field, alliance().filter(a -> a == Alliance.RED).isPresent()));
     this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
     // SIM 环境物料模型：仅 SIM 装配，REAL/REPLAY 不创建。
     if (mode == Mode.SIM) {
@@ -112,6 +122,17 @@ public final class RobotContainer implements AutoCloseable {
     this.arm = arm;
     this.intake = intake;
     var elevatorConfig = ElevatorConfig.combatA();
+    this.superstructure =
+        new Superstructure(
+            elevator,
+            arm,
+            intake,
+            now(),
+            () -> drive.localization().current().pose(),
+            () -> alliance().isPresent(),
+            () -> drive.localization().precise(),
+            () -> FieldGeometry.reefCenter(field, alliance().filter(a -> a == Alliance.RED).isPresent()));
+    this.materialSimulation = null;
     this.vision = new Vision(visionIO, field, drive, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());

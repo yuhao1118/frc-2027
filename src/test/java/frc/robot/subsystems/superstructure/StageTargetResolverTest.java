@@ -9,6 +9,7 @@ import frc.robot.subsystems.arm.Arm.PivotState;
 import frc.robot.subsystems.arm.Arm.Side;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake;
+import frc.robot.subsystems.superstructure.ReefStrategy.ReefSide;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 
@@ -62,7 +63,8 @@ class StageTargetResolverTest {
             PivotState.ALGAE_GROUND_PICKUP, // -78° raw, not mirrored
             Side.RIGHT,
             Math.toRadians(-78.0),
-            Intake.PivotState.DOWN);
+            Intake.PivotState.DOWN,
+            ReefSide.NEITHER);
     // forwardIntakeDown(102°) ≈ 0.12..0.202 之间，加 0.0127 margin。
     // requested 0.14 vs elevatorMin ~0.13+0.0127=0.14..，取 max。
     assertTrue(target.elevatorMeters() >= 0.0);
@@ -82,10 +84,8 @@ class StageTargetResolverTest {
             PivotState.ABOVE_SCORE_CORAL, // 160° raw, mirrored
             Side.RIGHT,
             Math.toRadians(160.0),
-            Intake.PivotState.UP);
-    // targetFreedom = π - |angleModulus(160°)| = π - 2.7925 = 0.3491 rad ≈ 20°。
-    // forwardUp(20°) ≈ 0.044542..0.068086 之间，加 margin ~0.057..0.081。
-    // max(1.381125, ~0.08) = 1.381125。
+            Intake.PivotState.UP,
+            ReefSide.NEITHER);
     assertEquals(ElevatorConfig.L4, target.elevatorMeters(), EPS);
     assertEquals(Math.toRadians(160.0), target.armRad(), EPS);
     assertEquals(Intake.PivotState.UP.angleRad(), target.intakeRad(), EPS);
@@ -103,7 +103,8 @@ class StageTargetResolverTest {
             PivotState.FINISH_SCORE_CORAL, // 105° raw, mirrored
             Side.RIGHT,
             Math.toRadians(105.0),
-            Intake.PivotState.UP);
+            Intake.PivotState.UP,
+            ReefSide.NEITHER);
     assertTrue(target.elevatorMeters() > ElevatorConfig.SCORE_L2);
     assertTrue(target.elevatorMeters() < 0.31);
   }
@@ -114,12 +115,12 @@ class StageTargetResolverTest {
     // |220-140|=80 < |-140-140|=280。
     double resolved =
         StageTargetResolver.resolveContinuousArmTarget(
-            PivotState.SAFE_INSIDE_ROBOT_ANGLE, Side.LEFT, Math.toRadians(140.0));
+            PivotState.SAFE_INSIDE_ROBOT_ANGLE, Side.LEFT, Math.toRadians(140.0), ReefSide.NEITHER);
     assertEquals(Math.toRadians(220.0), resolved, EPS);
     // 实测 0 时选 -160°（|-160-0|=160 < |200-0|=200）。
     double resolved2 =
         StageTargetResolver.resolveContinuousArmTarget(
-            PivotState.SAFE_INSIDE_ROBOT_ANGLE, Side.LEFT, 0.0);
+            PivotState.SAFE_INSIDE_ROBOT_ANGLE, Side.LEFT, 0.0, ReefSide.NEITHER);
     // raw=-140°，候选 -140°/220°/-500°(越界)。|-140-0|=140 < |220-0|=220 → 选 -140°。
     assertEquals(Math.toRadians(-140.0), resolved2, EPS);
   }
@@ -130,12 +131,12 @@ class StageTargetResolverTest {
     // 实测接近 π 时选 π。
     double resolved =
         StageTargetResolver.resolveContinuousArmTarget(
-            Arm.PivotState.UP, Side.RIGHT, Math.PI - 0.1);
+            Arm.PivotState.UP, Side.RIGHT, Math.PI - 0.1, ReefSide.NEITHER);
     assertEquals(Math.PI, resolved, EPS);
     // 实测接近 -π 时选 -π（候选 π 与 -π 距离相等，取原值 π；但 k=-1 候选 -π 距离 0 更近）。
     double resolved2 =
         StageTargetResolver.resolveContinuousArmTarget(
-            Arm.PivotState.UP, Side.RIGHT, -Math.PI + 0.1);
+            Arm.PivotState.UP, Side.RIGHT, -Math.PI + 0.1, ReefSide.NEITHER);
     assertEquals(-Math.PI, resolved2, EPS);
   }
 
@@ -154,7 +155,7 @@ class StageTargetResolverTest {
     // 超出 ±350° 的等价角被排除。
     double resolved =
         StageTargetResolver.resolveContinuousArmTarget(
-            PivotState.UP, Side.RIGHT, Math.toRadians(340.0));
+            PivotState.UP, Side.RIGHT, Math.toRadians(340.0), ReefSide.NEITHER);
     // raw=π≈180°，候选 180°/-180°/540°(越界)。|180-340|=160 < |-180-340|=520 → 选 180°。
     assertEquals(Math.PI, resolved, EPS);
   }

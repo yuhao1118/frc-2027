@@ -38,6 +38,9 @@ interface StageContext {
   /** intake L1 清空确认：有效 linebreak=true（无料）。 */
   boolean clearingConfirmedIntake();
 
+  /** L2/L3 Place→After 门： reef 安全放置距离达成（定位不可信时 false）。 */
+  boolean atSafePlacementDistance();
+
   /** 当前动作身份（PRE_TRANSFER/HANDOFF 的 holdKey 可能是 Y 或 LT，由进入时记录）。 */
   ActionKey currentHoldKey();
 

@@ -5,45 +5,32 @@
   "keyboardJoysticks": [{
     "axisConfig": [{
       "decKey": 546,
-      "decayRate": 0.1,
-      "incKey": 549,
-      "keyRate": 0.1
+      "decayRate": 1,
+      "incKey": 549
     }, {
       "decKey": 568,
-      "decayRate": 0.1,
-      "incKey": 564,
-      "keyRate": 0.1
+      "decayRate": 1,
+      "incKey": 564
     }, {
-      "decKey": 550,
-      "decayRate": 0.1,
-      "incKey": 563,
-      "keyRate": 0.1
+      "decKey": 562,
+      "decayRate": 1,
+      "incKey": 550
     }, {
       "decayRate": 1,
       "keyRate": 1
     }, {
       "decayRate": 1,
-      "incKey": 562,
+      "incKey": 556,
       "keyRate": 1
     }, {
       "decayRate": 1,
-      "incKey": 551,
+      "incKey": 555,
       "keyRate": 1
     }],
     "axisCount": 6,
     "buttonCount": 15,
-    "buttonKeys": [571, 548, 567, 570, 553, -1, 565, 552, 555, 566, 554, 515, 516, 513, 514],
-    "povConfig": [{
-      "keyDown": 614,
-      "keyDownLeft": 613,
-      "keyDownRight": 615,
-      "keyLeft": 616,
-      "keyRight": 618,
-      "keyUp": 620,
-      "keyUpLeft": 619,
-      "keyUpRight": 621
-    }],
-    "povCount": 1
+    "buttonKeys": [566, 526, 560, 554, 561, -1, 551, 524, -1, 528, 557, 540, 538, 539, 537],
+    "povCount": 0
   }, {
     "axisConfig": [{
       "decKey": 555,

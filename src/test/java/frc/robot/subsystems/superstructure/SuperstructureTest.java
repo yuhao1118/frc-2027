@@ -6,6 +6,7 @@ package frc.robot.subsystems.superstructure;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.Constants;
+import frc.robot.field.FieldConstants;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.arm.ArmConfig;
 import frc.robot.subsystems.arm.ArmIO;
@@ -31,6 +32,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -51,6 +55,12 @@ class SuperstructureTest {
 
   private FakeClock clock;
   private boolean enabled;
+  // reef 感知测试供应商：默认蓝方、precise、远离 reef 的安全位姿。
+  private Pose2d testPose = new Pose2d(0.5, 0.5, Rotation2d.ZERO);
+  private boolean testAllianceKnown = true;
+  private boolean testRedAlliance = false;
+  private boolean testPrecise = true;
+  private static final double TEST_FIELD_LENGTH = 17.548249;
   private FakeElevatorIO elevatorIO;
   private FakeArmIO armIO;
   private FakeIntakeIO intakeIO;
@@ -59,6 +69,15 @@ class SuperstructureTest {
   private Intake intake;
   private Superstructure superstructure;
   private SuperstructureInputs currentInputs;
+
+  private Translation2d testReefCenter() {
+    if (testRedAlliance) {
+      return new Translation2d(
+          TEST_FIELD_LENGTH - FieldConstants.BLUE_REEF_CENTER.getX(),
+          FieldConstants.BLUE_REEF_CENTER.getY());
+    }
+    return FieldConstants.BLUE_REEF_CENTER;
+  }
 
   @BeforeEach
   void setUp() {
@@ -72,7 +91,16 @@ class SuperstructureTest {
     elevator = new Elevator(elevatorIO, ElevatorConfig.combatA(), clockSup, enabledSup);
     arm = new Arm(armIO, ArmConfig.combatA(), clockSup, enabledSup);
     intake = new Intake(intakeIO, IntakeConfig.combatA(), clockSup, enabledSup);
-    superstructure = new Superstructure(elevator, arm, intake, clockSup);
+    superstructure =
+        new Superstructure(
+            elevator,
+            arm,
+            intake,
+            clockSup,
+            () -> testPose,
+            () -> testAllianceKnown,
+            () -> testPrecise,
+            this::testReefCenter);
     currentInputs = idleInputs();
   }
 
@@ -363,7 +391,7 @@ class SuperstructureTest {
     assertFalse(superstructure.faultLatched());
   }
 
-  // ===== Off0→After25A：沿生产请求链设0并确认，After实际输出非零后设25A → MATERIAL_TIMEOUT =====
+  // ===== Off0→After25A：25A 卡料不清空，AFTER 立即出料但持续卡料 → MATERIAL_TIMEOUT =====
 
   @Test
   void off0ThenAfter25ADoesNotClearEarlyAndTimesOut() {
@@ -403,10 +431,10 @@ class SuperstructureTest {
     snapToStageTarget();
     runUntil(() -> superstructure.state() == SystemState.CORAL_AFTER_SCORE, 30);
     assertEquals(SystemState.CORAL_AFTER_SCORE, superstructure.state());
-    // After 到点后 roller 实际启用（SlowOut），但电流保持 25A（卡料）。
+    // AFTER 持料时立即出料（SLOW_OUT，不等 ready），但电流保持 25A（卡料）。
     snapToStageTarget();
     armIO.rollerStatorCurrentAmps = 25.0;
-    // 先 tick 让 stageReady 成立、roller 实际启用 SLOW_OUT（物料计时从此开始）。
+    // 累计送料计时（AFTER 立即启用 SLOW_OUT，物料计时从首 tick 开始）。
     for (int i = 0; i < 10; i++) {
       tick();
     }
@@ -461,7 +489,8 @@ class SuperstructureTest {
     snapToStageTarget();
     runUntil(() -> superstructure.state() == SystemState.CORAL_AFTER_SCORE, 30);
     snapToStageTarget();
-    // After 到点，roller 启用，电流 0A → HasObject=false → 清空。
+    // AFTER 持料时立即出料（SLOW_OUT，不等 ready），电流 0A → HasObject=false → 清空。
+    // 清空后等三轴回收到位（ready）才结束，按原 After 目标走完安全回收。
     armIO.rollerStatorCurrentAmps = 0.0;
     for (int i = 0; i < 20; i++) {
       tick();
@@ -612,7 +641,16 @@ class SuperstructureTest {
     var simArm = new Arm(simArmIO, ArmConfig.combatA(), Timer::getTimestamp, () -> true);
     var simIntake =
         new Intake(simIntakeIO, IntakeConfig.combatA(), Timer::getTimestamp, () -> true);
-    var sim = new Superstructure(simElevator, simArm, simIntake, Timer::getTimestamp);
+    var sim =
+        new Superstructure(
+            simElevator,
+            simArm,
+            simIntake,
+            Timer::getTimestamp,
+            () -> new Pose2d(0.5, 0.5, Rotation2d.ZERO),
+            () -> true,
+            () -> true,
+            () -> FieldConstants.BLUE_REEF_CENTER);
     var idleSimInputs =
         new SuperstructureInputs(
             true, true, false, false, false, false, false, false, false, false, false, false, false,
@@ -745,7 +783,16 @@ class SuperstructureTest {
     var simArm = new Arm(simArmIO, ArmConfig.combatA(), Timer::getTimestamp, () -> true);
     var simIntake =
         new Intake(simIntakeIO, IntakeConfig.combatA(), Timer::getTimestamp, () -> true);
-    var sim = new Superstructure(simElevator, simArm, simIntake, Timer::getTimestamp);
+    var sim =
+        new Superstructure(
+            simElevator,
+            simArm,
+            simIntake,
+            Timer::getTimestamp,
+            () -> new Pose2d(0.5, 0.5, Rotation2d.ZERO),
+            () -> true,
+            () -> true,
+            () -> FieldConstants.BLUE_REEF_CENTER);
     // RT held，无 linebreak（默认 true=无料）→ 持续空载摄入。
     var simInputs =
         new SuperstructureInputs(
@@ -840,20 +887,42 @@ class SuperstructureTest {
             IntakeConfig.combatA(),
             Timer::getTimestamp,
             () -> true);
-    var sim = new Superstructure(simElevator, simArm, simIntake, Timer::getTimestamp);
+    var sim =
+        new Superstructure(
+            simElevator,
+            simArm,
+            simIntake,
+            Timer::getTimestamp,
+            () -> new Pose2d(0.5, 0.5, Rotation2d.ZERO),
+            () -> true,
+            () -> true,
+            () -> FieldConstants.BLUE_REEF_CENTER);
     try {
-      var simInputs = idleInputs();
-      for (int i = 0; i < 300; i++) {
+      // RT 取料请求：startup Idle 目标 DOWN≈0.0127，pos0 已在容差内不产生有效运动；
+      // 改用 RT 地面摄入使电梯目标 PRE_HANDOFF 明显 >0，再验证负 kP 阻止到位。
+      var rtSimInputs =
+          new SuperstructureInputs(
+              true, true, false, false, true, false, false, false, false, false, false, false,
+              false, false, false, false, false);
+      enableDriverStation(true);
+      Timer.delay(Constants.LOOP_PERIOD_SECONDS);
+      simElevator.readInputs();
+      simArm.readInputs();
+      simIntake.readInputs();
+      sim.update(rtSimInputs);
+      double target = sim.stageTarget().elevatorMeters();
+      assertTrue(
+          target > 0.1, "Ground intake elevator target should be significantly > 0, got " + target);
+      for (int i = 0; i < 150; i++) {
         enableDriverStation(true);
         Timer.delay(Constants.LOOP_PERIOD_SECONDS);
         simElevator.readInputs();
         simArm.readInputs();
         simIntake.readInputs();
-        sim.update(simInputs);
+        sim.update(rtSimInputs);
       }
-      // 负 kP 导致电梯不向 PRE_HANDOFF(0.9144) 运动，或远离。
+      // 负 kP 导致电梯不向 PRE_HANDOFF 运动，或远离。
       // 有意义的误差阈值：与目标偏差超过 0.03m，证明方向错误阻止到位。
-      double target = sim.stageTarget().elevatorMeters();
       assertTrue(
           Math.abs(simElevator.positionMeters() - target) > 0.03,
           "Wrong kP should prevent reaching target, pos=" + simElevator.positionMeters());
@@ -1097,5 +1166,462 @@ class SuperstructureTest {
     assertFalse(arm.lastRoller().isFeeding(), "Arm roller should stop feeding after RB release");
     // 归属保留。
     assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
+  }
+
+  // ===== 启动待机：首次使能无机构动作时 arm 保持 UP =====
+
+  @Test
+  void startupIdleKeepsArmUp() {
+    currentInputs = idleInputs();
+    tick();
+    assertTrue(superstructure.startupIdle());
+    // arm 目标 = UP (π)，不是 DOWN (0)。
+    assertEquals(Math.PI, superstructure.stageTarget().armRad(), 1e-6);
+    // 电梯目标 ≈ DOWN（forward 表 margin 使 min 略高于 0，但远低于 PRE_HANDOFF=0.9144）。
+    assertTrue(superstructure.stageTarget().elevatorMeters() < 0.05);
+    // 持续 tick 仍保持 UP。
+    for (int i = 0; i < 50; i++) {
+      tick();
+    }
+    assertTrue(superstructure.startupIdle());
+    assertEquals(Math.PI, superstructure.stageTarget().armRad(), 1e-6);
+  }
+
+  @Test
+  void startupIdleClearsOnFirstAction() {
+    currentInputs = idleInputs();
+    tick();
+    assertTrue(superstructure.startupIdle());
+    // RT → GROUND_INTAKE（有效机构动作）→ startupIdle 清除。
+    currentInputs =
+        inputs(
+            false, false, true, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertFalse(superstructure.startupIdle());
+    assertEquals(SystemState.CORAL_GROUND_INTAKE, superstructure.state());
+    // 回 Idle 后 arm 目标 = DOWN（原状态机）。
+    currentInputs = idleInputs();
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    assertEquals(0.0, superstructure.stageTarget().armRad(), 1e-6);
+  }
+
+  // ===== 手动侧覆盖消费：Back → SIDE_CHANGE → 完成 → PREPARE_SCORE 消费覆盖 =====
+
+  @Test
+  void manualSideOverrideConsumedOnScoringStart() {
+    reachCoralArmAndClearCompleted();
+    // Back → SIDE_CHANGE → 切到 RIGHT。
+    currentInputs =
+        new SuperstructureInputs(
+            true, true, false, false, false, false, false, false, false, true, false, false, false,
+            false, false, true, false);
+    tick();
+    assertEquals(SystemState.SIDE_CHANGE, superstructure.state());
+    currentInputs = idleInputs();
+    runUntil(() -> superstructure.side() == ArmSide.RIGHT, 100);
+    runUntil(() -> superstructure.state() == SystemState.CORAL_IDLE, 100);
+    assertEquals(ArmSide.RIGHT, superstructure.side());
+    // SIDE_CHANGE 完成时 markActionCompleted：补一个全松 tick 清除完成门，再按 LT。
+    currentInputs = idleInputs();
+    tick();
+    assertFalse(superstructure.isActionCompleted());
+    // LT + L4 → PREPARE_SCORE：消费手动覆盖，用 RIGHT 手动侧而非自动选。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    assertEquals(ArmSide.RIGHT, superstructure.side());
+    // 覆盖已消费：B 取消回 Idle，全松后再 LT 自动选侧（pose(0.5,0.5) 近 LEFT）。
+    currentInputs =
+        inputs(
+            true, false, false, false, true, false, false, false, false, false, false, false, false,
+            false, true);
+    tick();
+    assertEquals(SystemState.CANCEL, superstructure.state());
+    currentInputs = idleInputs();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_IDLE, 100);
+    tick();
+    assertFalse(superstructure.isActionCompleted());
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    assertEquals(ArmSide.LEFT, superstructure.side());
+  }
+
+  // ===== L2 PLACE 清空后等待净空不误超时 =====
+
+  @Test
+  void l2PlaceClearThenWaitDistanceNoFalseTimeout() {
+    reachCoralArmAndClearCompleted();
+    // 近 reef 位姿：蓝中心 Y−1.4，yaw0（放置距离门 1.524 未达，PLACE 等待）。
+    double reefX = FieldConstants.BLUE_REEF_CENTER.getX();
+    double reefY = FieldConstants.BLUE_REEF_CENTER.getY();
+    testPose = new Pose2d(reefX, reefY - 1.4, Rotation2d.ZERO);
+    // 选 L2 + LT → PREPARE_SCORE。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, true, false, false, false,
+            false, false);
+    tick();
+    assertEquals(SuperstructureState.CoralLevel.L2, superstructure.coralLevel());
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    // RB → START → PLACE。
+    snapToStageTarget();
+    currentInputs =
+        inputs(
+            true, true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false);
+    runUntil(() -> superstructure.state() == SystemState.CORAL_START_SCORE, 30);
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_PLACE_SCORE, 30);
+    snapToStageTarget();
+    assertEquals(SystemState.CORAL_PLACE_SCORE, superstructure.state());
+    // PLACE 到点：L2 roller = SLOW_OUT。低电流 + hasObject=false 清空归属与物料计时。
+    armIO.rollerStatorCurrentAmps = 0.0;
+    for (int i = 0; i < 20; i++) {
+      tick();
+    }
+    assertFalse(superstructure.faultLatched(), "Should not fault after material cleared");
+    // 近 reef 维持 >3s：放置距离门未达，PLACE 等待；机构已到位，可运动时间不超时。
+    snapToStageTarget();
+    clock.now += 3.5;
+    tick();
+    assertFalse(superstructure.faultLatched(), "Should not fault during placement distance wait");
+    assertEquals(SystemState.CORAL_PLACE_SCORE, superstructure.state());
+    // 改远 pose → 放置距离门达成 → AFTER。
+    testPose = new Pose2d(0.5, 0.5, Rotation2d.ZERO);
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_AFTER_SCORE, 30);
+    assertEquals(SystemState.CORAL_AFTER_SCORE, superstructure.state());
+  }
+
+  // ===== reef 净空钳制范围：L1 不受影响 =====
+
+  @Test
+  void reefClampNotActiveForL1() {
+    reachCoralArmAndClearCompleted();
+    // 选 L1 + LT → REVERSE_HANDOFF（非 reef-aware）。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, true, false,
+            false, false);
+    tick();
+    tick();
+    assertEquals(SystemState.CORAL_REVERSE_HANDOFF, superstructure.state());
+    // reefClampActive 应为 false（L1 不受 reef 钳制）。
+    assertFalse(superstructure.reefClampActive());
+  }
+
+  @Test
+  void reefClampNotActiveForAlgae() {
+    // X 切 Algae → Y 取料。
+    currentInputs =
+        inputs(
+            false, false, false, false, false, false, true, false, false, false, false, false, true,
+            false, false);
+    tick();
+    assertEquals(Mode.ALGAE, superstructure.mode());
+    currentInputs =
+        new SuperstructureInputs(
+            true, true, false, false, false, false, false, false, true, false, true, false, false,
+            false, false, false, false);
+    tick();
+    assertEquals(SystemState.ALGAE_PRE_GET, superstructure.state());
+    assertFalse(superstructure.reefClampActive());
+  }
+
+  // ===== 协调：侧锁定保持、定位等待/恢复、stopAll 保留上下文、首待机禁用恢复 =====
+
+  @Test
+  void prepareSideLockHeldThroughStartPlaceAfterPoseChange() {
+    reachCoralArmAndClearCompleted();
+    // 近 reef 左侧 pose → PREPARE 锁定 LEFT。
+    double reefX = FieldConstants.BLUE_REEF_CENTER.getX();
+    double reefY = FieldConstants.BLUE_REEF_CENTER.getY();
+    testPose = new Pose2d(reefX, reefY - 2, Rotation2d.ZERO);
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    assertEquals(ReefStrategy.ReefSide.LEFT, superstructure.lockedReefSide());
+    // 换到右侧 pose：已锁定不重选，START/PLACE 仍用 LEFT。
+    testPose = new Pose2d(reefX, reefY + 2, Rotation2d.ZERO);
+    snapToStageTarget();
+    currentInputs =
+        inputs(
+            true, true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false);
+    runUntil(() -> superstructure.state() == SystemState.CORAL_START_SCORE, 30);
+    assertEquals(ReefStrategy.ReefSide.LEFT, superstructure.lockedReefSide());
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_PLACE_SCORE, 30);
+    assertEquals(ReefStrategy.ReefSide.LEFT, superstructure.lockedReefSide());
+  }
+
+  @Test
+  void localizationWaitPausesTimerThenFaultsOnResumeWithBrokenArm() {
+    reachCoralArmAndClearCompleted();
+    // LT → PREPARE_SCORE（远 pose，reef 不钳制 arm）。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    snapToStageTarget();
+    // 定位失效：冻结三机构。把 arm 移到错误位置（模拟坏 arm）。
+    testPrecise = false;
+    armIO.positionRad = superstructure.stageTarget().armRad() + 1.0;
+    armIO.velocityRadS = 0;
+    // 等待 5s：timer 暂停，不 fault。
+    clock.now += 5.0;
+    tick();
+    assertFalse(superstructure.faultLatched(), "Should not fault during localization wait");
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    // 定位恢复：arm 仍在错误位置，timer 恢复累计，3s 后 ARM fault。
+    testPrecise = true;
+    clock.now += 3.1;
+    tick();
+    assertEquals(SystemState.FAULT_LATCHED, superstructure.state());
+    assertEquals(Superstructure.FaultReason.MOTION_TIMEOUT_ARM, superstructure.faultReason());
+  }
+
+  // ===== 定位等待：入口记三轴 effective 快照，实测变化仍追随快照；恢复后旧 lock 不变 =====
+
+  @Test
+  void localizationWaitFreezesEffectiveAtEntrySnapshot() {
+    reachCoralArmAndClearCompleted();
+    // 远 pose → LT L4 PREPARE_SCORE，snap 到点建立 effective。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    snapToStageTarget();
+    tick();
+    // 入口快照期望 = snap 到点后的实测三轴（= stageTarget）。
+    double snapElev = elevatorIO.positionMeters;
+    double snapArm = armIO.positionRad;
+    double snapIntake = intakeIO.positionRad;
+    // 定位失效 → 等待开始，入口记三轴 effective 快照。
+    testPrecise = false;
+    tick();
+    assertFalse(superstructure.ready(), "ready should be false during localization wait");
+    // 改变三轴读数远离快照。
+    elevatorIO.positionMeters = snapElev + 0.4;
+    elevatorIO.velocityMps = 0;
+    armIO.positionRad = snapArm + 0.8;
+    armIO.velocityRadS = 0;
+    intakeIO.positionRad = snapIntake + 0.3;
+    intakeIO.velocityRadS = 0;
+    tick();
+    // 等待期间：roller OFF、ready false、effective 仍等入口快照（不追随实测）。
+    assertFalse(superstructure.ready());
+    assertEquals(Arm.RollerState.OFF, arm.lastRoller());
+    assertEquals(snapElev, superstructure.currentEffective().elevatorMeters(), 1e-9);
+    assertEquals(snapArm, superstructure.currentEffective().armRad(), 1e-9);
+    assertEquals(snapIntake, superstructure.currentEffective().intakeRad(), 1e-9);
+    // 恢复定位：旧 lock 不变。
+    ReefStrategy.ReefSide oldLock = superstructure.lockedReefSide();
+    testPrecise = true;
+    tick();
+    assertEquals(oldLock, superstructure.lockedReefSide());
+  }
+
+  @Test
+  void stopAllPreservesReefClampContext() {
+    currentInputs = idleInputs();
+    tick();
+    assertTrue(superstructure.startupIdle());
+    reachCoralArmAndClearCompleted();
+    // LT → PREPARE_SCORE：reefClampActive=true。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    assertTrue(superstructure.reefClampActive());
+    // stopAll（命令 end）：保留 reef 上下文供恢复后安全回收。
+    superstructure.stopAll();
+    assertEquals(SystemState.FAULT_LATCHED, superstructure.state());
+    assertTrue(
+        superstructure.reefClampActive(),
+        "stopAll should preserve reefClampActive for safe recovery");
+  }
+
+  @Test
+  void startupIdlePreservedAcrossDisableRecovery() {
+    currentInputs = idleInputs();
+    tick();
+    assertTrue(superstructure.startupIdle());
+    assertEquals(Math.PI, superstructure.stageTarget().armRad(), 1e-6);
+    // 禁用 → FAULT（enterFault 保留 startupIdle）。
+    enabled = false;
+    currentInputs =
+        new SuperstructureInputs(
+            false, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false, false, false);
+    tick();
+    assertEquals(SystemState.FAULT_LATCHED, superstructure.state());
+    // 恢复：键全松+使能清 faultLatched，新请求恢复 Idle。
+    enabled = true;
+    currentInputs = idleInputs();
+    tick();
+    assertFalse(superstructure.faultLatched());
+    currentInputs =
+        inputs(
+            false, false, true, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    assertTrue(superstructure.startupIdle(), "startupIdle should survive disable/recovery");
+    assertEquals(Math.PI, superstructure.stageTarget().armRad(), 1e-6);
+  }
+
+  // ===== L3 PLACE 清料：到位 SLOW_OUT → 清空 heldPiece → 近 reef 等距离门 → AFTER → 不重复清空 → IDLE =====
+
+  @Test
+  void l3PlaceClearsThenAfterCompletesWithoutReClear() {
+    reachCoralArmAndClearCompleted();
+    // 近 reef 位姿：L3 放置距离门未达。
+    double reefX = FieldConstants.BLUE_REEF_CENTER.getX();
+    double reefY = FieldConstants.BLUE_REEF_CENTER.getY();
+    testPose = new Pose2d(reefX, reefY - 1.4, Rotation2d.ZERO);
+    // 选 L3 + LT → PREPARE_SCORE。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, true, false, false,
+            false, false);
+    tick();
+    assertEquals(SuperstructureState.CoralLevel.L3, superstructure.coralLevel());
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    // RB → START → PLACE。
+    snapToStageTarget();
+    currentInputs =
+        inputs(
+            true, true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false);
+    runUntil(() -> superstructure.state() == SystemState.CORAL_START_SCORE, 30);
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_PLACE_SCORE, 30);
+    snapToStageTarget();
+    assertEquals(SystemState.CORAL_PLACE_SCORE, superstructure.state());
+    // L3 PLACE 到点：roller SLOW_OUT。低电流 + hasObject=false → 清空 heldPiece。
+    armIO.rollerStatorCurrentAmps = 0.0;
+    runUntil(() -> superstructure.heldPiece() == HeldPiece.NONE, 30);
+    assertEquals(HeldPiece.NONE, superstructure.heldPiece());
+    // 已清空：roller OFF，近 reef 仍等待距离门，不超时。
+    assertFalse(arm.lastRoller().isFeeding(), "Roller should stop after clearing");
+    assertEquals(SystemState.CORAL_PLACE_SCORE, superstructure.state());
+    assertFalse(superstructure.faultLatched(), "Should not fault after clearing in PLACE");
+    // 改远 pose → 放置距离门达成 → AFTER。
+    testPose = new Pose2d(0.5, 0.5, Rotation2d.ZERO);
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_AFTER_SCORE, 30);
+    assertEquals(SystemState.CORAL_AFTER_SCORE, superstructure.state());
+    // 已在 PLACE 清空：AFTER 不重复要求新清空样本，等 ready 后结束。
+    assertEquals(HeldPiece.NONE, superstructure.heldPiece());
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_IDLE, 30);
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    // 旧按键仍按住（LT+RB）不重启取料（actionCompleted 阻塞）。
+    assertTrue(superstructure.isActionCompleted());
+  }
+
+  // ===== AFTER 持料时立即出料，不等回收到位 =====
+
+  @Test
+  void afterScoreRollerStartsBeforeReady() {
+    reachCoralArmAndClearCompleted();
+    // LT + L4 → PREPARE → START → PLACE → AFTER。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false, false);
+    tick();
+    snapToStageTarget();
+    currentInputs =
+        inputs(
+            true, true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false);
+    runUntil(() -> superstructure.state() == SystemState.CORAL_START_SCORE, 30);
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_PLACE_SCORE, 30);
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_AFTER_SCORE, 30);
+    assertEquals(SystemState.CORAL_AFTER_SCORE, superstructure.state());
+    assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
+    // 不 snap 到 AFTER 目标：机构仍在 PLACE 位置，ready=false。
+    // AFTER 持料时立即出料（SLOW_OUT），不等回收到位。
+    assertFalse(superstructure.ready(), "Should not be ready before snapping to AFTER target");
+    assertEquals(
+        Arm.RollerState.SLOW_OUT,
+        arm.lastRoller(),
+        "AFTER roller should be SLOW_OUT immediately, before ready");
+    // 低电流 → 清空归属；清空后滚筒 OFF，但仍留在 AFTER 等 ready（手动 tick，不用每 tick snap 的 runUntil）。
+    armIO.rollerStatorCurrentAmps = 0.0;
+    for (int i = 0; i < 20; i++) {
+      tick();
+    }
+    assertEquals(
+        HeldPiece.NONE, superstructure.heldPiece(), "Held piece should clear on low current");
+    assertEquals(
+        SystemState.CORAL_AFTER_SCORE, superstructure.state(), "Should stay AFTER until ready");
+    assertFalse(arm.lastRoller().isFeeding(), "Roller should stop after clearing");
+    // snap 到 AFTER 目标并推进到 Idle，验证完成。
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_IDLE, 30);
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+  }
+
+  // ===== L3 PLACE 未到位滚筒 OFF；到位后 SLOW_OUT（距离门保持 PLACE） =====
+
+  @Test
+  void l3PlaceRollerOffBeforeReadyThenSlowOut() {
+    reachCoralArmAndClearCompleted();
+    // 近 reef 位姿：L3 放置距离门未达，PLACE 到位后仍等待。
+    double reefX = FieldConstants.BLUE_REEF_CENTER.getX();
+    double reefY = FieldConstants.BLUE_REEF_CENTER.getY();
+    testPose = new Pose2d(reefX, reefY - 1.4, Rotation2d.ZERO);
+    // 选 L3 + LT → PREPARE_SCORE。
+    currentInputs =
+        inputs(
+            true, false, false, false, false, false, false, false, false, false, true, false, false,
+            false, false);
+    tick();
+    assertEquals(SuperstructureState.CoralLevel.L3, superstructure.coralLevel());
+    snapToStageTarget();
+    currentInputs =
+        inputs(
+            true, true, false, false, false, false, false, false, false, false, false, false, false,
+            false, false);
+    runUntil(() -> superstructure.state() == SystemState.CORAL_START_SCORE, 30);
+    snapToStageTarget();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_PLACE_SCORE, 30);
+    assertEquals(SystemState.CORAL_PLACE_SCORE, superstructure.state());
+    // PLACE 未 snap 到点：ready=false，滚筒 OFF，不清料。
+    assertFalse(superstructure.ready(), "Should not be ready before snapping");
+    assertEquals(Arm.RollerState.OFF, arm.lastRoller(), "PLACE roller should be OFF before ready");
+    assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
+    // snap 到点后等 settle，ready=true → SLOW_OUT（L3 有距离门，PLACE 不转 AFTER）。
+    snapToStageTarget();
+    runUntil(() -> superstructure.ready(), 30);
+    assertEquals(
+        Arm.RollerState.SLOW_OUT, arm.lastRoller(), "PLACE roller should be SLOW_OUT after ready");
+    assertEquals(
+        SystemState.CORAL_PLACE_SCORE,
+        superstructure.state(),
+        "L3 with distance gate should stay in PLACE");
   }
 }

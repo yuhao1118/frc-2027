@@ -1,5 +1,5 @@
 // 验证 MaterialSimulation：连续送料延迟触发物料事件、未送料不触发、停止/手动取消计时、事件保持。
-// 用自定义时钟控制 0.5s 延迟，通过 SimDevice 创建既有 IO 的 SimDevice 并用 SimDeviceSim 验证写入值。
+// 用自定义时钟控制延迟，通过 SimDevice 创建既有 IO 的 SimDevice 并用 SimDeviceSim 验证写入值。
 package frc.robot.simulation;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -124,9 +124,11 @@ class MaterialSimulationTest {
     // AFTER_SCORE + arm OFF：1s 后不触发出料（不在 Off 期间计出料）。
     feed(SystemState.CORAL_AFTER_SCORE, Arm.RollerState.OFF, Intake.RollerState.OFF, 100);
     assertTrue(armBlockedHandle.get(), "blocked should persist during arm Off period");
-    // AFTER_SCORE + arm SLOW_OUT：0.6s 后触发出料 blocked=false。
-    feed(SystemState.CORAL_AFTER_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 60);
-    assertFalse(armBlockedHandle.get(), "blocked should be false after arm SLOW_OUT feeds 0.5s");
+    // AFTER_SCORE + arm SLOW_OUT：0.15s 后触发出料 blocked=false。
+    feed(SystemState.CORAL_AFTER_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 15);
+    assertTrue(armBlockedHandle.get(), "0.14s < 0.15s → still blocked");
+    feed(SystemState.CORAL_AFTER_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 1);
+    assertFalse(armBlockedHandle.get(), "0.15s >= 0.15s → unblocked");
   }
 
   @Test
@@ -137,6 +139,47 @@ class MaterialSimulationTest {
     // ALGAE_GET + arm IN：0.6s 后 blocked=true。
     feed(SystemState.ALGAE_GET, Arm.RollerState.IN, Intake.RollerState.OFF, 60);
     assertTrue(armBlockedHandle.get(), "GET should confirm material after 0.5s of arm IN");
+  }
+
+  // Coral 得分清料 0.15s：PLACE SLOW_OUT 连续达 0.15s 后 blocked=false。
+  @Test
+  void coralScoreClearingAt015Seconds() {
+    armBlockedHandle.set(true);
+    feed(SystemState.CORAL_PLACE_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 15);
+    assertTrue(armBlockedHandle.get(), "0.14s < 0.15s → still blocked");
+    feed(SystemState.CORAL_PLACE_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 1);
+    assertFalse(armBlockedHandle.get(), "0.15s >= 0.15s → unblocked");
+  }
+
+  // Algae 得分清料仍 0.5s：OUT 连续达 0.5s 后 blocked=false。
+  @Test
+  void algaeScoreClearingAt05Seconds() {
+    armBlockedHandle.set(true);
+    feed(SystemState.ALGAE_SCORE_BARGE, Arm.RollerState.OUT, Intake.RollerState.OFF, 50);
+    assertTrue(armBlockedHandle.get(), "0.49s < 0.5s → still blocked");
+    feed(SystemState.ALGAE_SCORE_BARGE, Arm.RollerState.OUT, Intake.RollerState.OFF, 1);
+    assertFalse(armBlockedHandle.get(), "0.50s >= 0.5s → unblocked");
+  }
+
+  // PLACE→AFTER 同清料事件不重启计时：跨阶段累计达 0.15s 才解除。
+  @Test
+  void placeToAfterDoesNotRestartClearingTimer() {
+    armBlockedHandle.set(true);
+    feed(SystemState.CORAL_PLACE_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 8);
+    assertTrue(armBlockedHandle.get(), "0.07s < 0.15s → still blocked");
+    feed(SystemState.CORAL_AFTER_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 7);
+    assertTrue(armBlockedHandle.get(), "0.14s < 0.15s → still blocked");
+    feed(SystemState.CORAL_AFTER_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 1);
+    assertFalse(armBlockedHandle.get(), "0.15s >= 0.15s → unblocked (timer not restarted)");
+  }
+
+  // 手动模式不写事件：Coral 得分清料期间切手动，blocked 保持。
+  @Test
+  void manualModeDoesNotWrite() {
+    armBlockedHandle.set(true);
+    new SimDeviceSim("sim:material").getBoolean("automatic").set(false);
+    feed(SystemState.CORAL_PLACE_SCORE, Arm.RollerState.SLOW_OUT, Intake.RollerState.OFF, 20);
+    assertTrue(armBlockedHandle.get(), "Manual mode should not write events");
   }
 
   /** 连续送料 N 个周期，每周期推进时钟并调用 update。 */

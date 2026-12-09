@@ -22,19 +22,19 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 `RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Drive/FusedPose`）作父变换带动机身与整套组件。
 
-| model | 部件 | 位姿（robot-relative） |
-| --- | --- | --- |
-| 0 | 电梯底座 | 原点 |
-| 1 | 电梯一级 | `(0, 0, h/2)` |
-| 2 | 电梯滑块 | `(0, 0, h)` |
-| 3 | 手臂支架 | `(0.0889, 0, 0.22225 + h)` |
-| 4 | intake 侧板 | `(0.3302, 0, 0.17145)` |
-| 5 | 手臂近端轮组 | 手臂支架位置 + `(0.0597035382, 0, 0.5334)` |
-| 6 | intake 滚筒 | intake 侧板位置 + `(-0.16321358, 0, 0.25552039)` |
-| 7 | intake 居中滚筒 | intake 侧板位置 + `(-0.01455935, 0, 0.23578457)` |
-| 8 | 手臂远端轮组 | 手臂支架位置 + `(0.2451235382, 0, 0.5334)` |
+| model | 部件 | 位姿（robot-relative，z 随 h） | 旋转 | 驱动来源 |
+| --- | --- | --- | --- | --- |
+| 0 | BaseStage | 固定 | 固定 | — |
+| 1 | FirstStage | z = h/2 | 固定 | h |
+| 2 | Carriage | z = h | 固定 | h |
+| 3 | Arm pivot | (0.0889, 0, 0.22225+h) | roll = π - armRad | armRad |
+| 4 | Intake pivot | (0.3302, 0, 0.17145) | pitch = intakeRad | intakeRad |
+| 5 | Arm 近辊组 | armPivot 位置 + armPivot 旋转作用于 nearOffset(0.0597035382,0,0.5334) | armPivot × localY(armRollerRad) | armRollerRad |
+| 6 | Intake roller | intakePivot 位置 + intakePivot 旋转作用于 rollerLocalOffset | intakePivot × localY(intakeRollerRad) | intakeRollerRad |
+| 7 | Intake centering | intakePivot 位置 + intakePivot 旋转作用于 centeringLocalOffset | intakePivot × localY(intakeCenteringRad) | intakeCenteringRad |
+| 8 | Arm 远辊组 | armPivot 位置 + armPivot 旋转作用于 farOffset(0.2451235382,0,0.5334) | armPivot × localY(-armRollerRad) | armRollerRad（反向） |
 
-`h = Elevator/Position`（本周期已 `processInputs` 的快照，非 goal）。本工程没有手臂和 intake 机构，这两组部件固定在收起位（手臂竖直向上、intake 收起），只有电梯三级和装在滑块上的手臂支架、轮组随 h 升降。组件 rotation 保持 identity；raw Y 向上的 GLB 轴转由 assets config（整体 `Rz90*Rx90`、component `zeroedRotations`）处理，代码不二次乘旋转。base 位姿不进该数组、不输出重复字段。REPLAY 同路径从恢复输入重算。模型拆分与各滚轮轴心来源见 [SOURCE.md](../../dashboards/advantagescope/assets/Robot_1778_2025/SOURCE.md)；电梯一级 h/2、滑块 h 的级联比例是展示假设。
+`h = Elevator/Position`（本周期已 `processInputs` 的快照，非 goal）。roller 位置 = 父位置 + 父旋转作用于 localOffset；roller 旋转 = 父旋转 × local 轴旋转。arm 近/远辊组都绕 arm-local Y 转，使用同一 `arm.rollerAngleRad()`，远辊组反向映射（展示映射假设，原代码未确认物理转向/传动比）。model_3 灰支架不再包含黑轮（辊组由 model_5/8 独立展示）。base 位姿不进该数组、不输出重复字段。REPLAY 同路径从恢复输入重算。
 
 ## 道具可视化坐标
 

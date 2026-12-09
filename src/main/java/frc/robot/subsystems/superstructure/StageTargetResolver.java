@@ -6,6 +6,7 @@ import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.arm.Arm.Side;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake;
+import frc.robot.subsystems.superstructure.ReefStrategy.ReefSide;
 import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 import org.wpilib.math.util.MathUtil;
 
@@ -37,6 +38,7 @@ public final class StageTargetResolver {
    * @param side 当前 arm 侧别
    * @param armMeasuredRad 当前 arm 实测角（用于选连续分支）
    * @param finalIntakePivot 最终 intake 姿态（Down 用 7 点表，Up/Trough 用 20 点表）
+   * @param reefSide reef 近侧（reef-aware 状态传 RIGHT/LEFT，非 reef-aware 传 NEITHER）
    * @return 锁定 stageTarget
    */
   public static StageTarget resolveStageTarget(
@@ -44,8 +46,9 @@ public final class StageTargetResolver {
       Arm.PivotState armPivot,
       Side side,
       double armMeasuredRad,
-      Intake.PivotState finalIntakePivot) {
-    double armTargetRad = resolveContinuousArmTarget(armPivot, side, armMeasuredRad);
+      Intake.PivotState finalIntakePivot,
+      ReefSide reefSide) {
+    double armTargetRad = resolveContinuousArmTarget(armPivot, side, armMeasuredRad, reefSide);
     var fwdTable = selectForwardTable(finalIntakePivot);
     double targetFreedom = armFreedomFromAngle(armTargetRad);
     double elevatorMin = fwdTable.get(targetFreedom) + ELEVATOR_MARGIN_METERS;
@@ -55,17 +58,21 @@ public final class StageTargetResolver {
   }
 
   /**
-   * 选体现指定 side 的最近连续等价角。从 raw + 2kπ 的 ±350° 合法候选中选离 armMeasuredRad 最近者，仅受物理 行程限制。不用目标 freedom 作为
-   * limit 再 clamp（每周期实测 inverse 约束归 MotionConstrainer）。
+   * 选体现指定 side 的连续等价角。reef-aware 时用 1778 分支选择，非 reef-aware（NEITHER）用最近等价角。
    *
    * <p>例：LEFT -160°（raw）在 +π 分支可用 +200°（-160°+360°）；实测 +140° 时选 +200°（|200-140|=60 <
    * |-160-140|=300）， 实测 0 时选 -160°（|−160−0|=160 < |200−0|=200）。UP(raw=π) 候选 ±π，选离实测最近者。Ground -78°
    * 也按此候选选取。
    */
   static double resolveContinuousArmTarget(
-      Arm.PivotState armPivot, Side side, double armMeasuredRad) {
+      Arm.PivotState armPivot, Side side, double armMeasuredRad, ReefSide reefSide) {
     double raw = armPivot.angleFor(side);
-    return nearestEquivalentOnBranch(raw, armMeasuredRad);
+    if (reefSide == ReefSide.NEITHER) {
+      // 非 reef-aware：原最近等价角。
+      return nearestEquivalentOnBranch(raw, armMeasuredRad);
+    }
+    // reef-aware：1778 分支选择。
+    return ReefStrategy.resolveReefAwareArmTarget(raw, armMeasuredRad, reefSide);
   }
 
   /** 从 raw + 2kπ 的 ±350° 合法等价候选中选离 armMeasuredRad 最近者。k 取 -1..1 覆盖 ±350° 行程内所有等价角。 */

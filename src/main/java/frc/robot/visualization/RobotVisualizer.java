@@ -13,17 +13,20 @@ import org.wpilib.math.geometry.Translation3d;
 /**
  * afterScheduler 末端调用；REPLAY 同路径从恢复输入重算。
  *
- * <p>8 项 Pose3d[] 对应 model_0..7：固定电梯架、一级、二级、arm、intake、arm roller、intake roller、 intake
- * centering。组件位姿是绝对 robot-relative（不乘机身 Pose3d），AS 以 base 位姿作父变换。
+ * <p>9 项 Pose3d[] 对应 model_0..8：固定电梯架、一级、二级、arm、intake、arm 近辊组、intake 辊组、 intake centering、arm
+ * 远辊组。组件位姿是绝对 robot-relative（不乘机身 Pose3d），AS 以 base 位姿作父变换。
  */
 public final class RobotVisualizer {
   // 电梯 datum X=0/Y=0（移除旧 ELEVATOR_MOUNT）。
   private static final Translation3d ARM_MOUNT = new Translation3d(0.0889, 0, 0.22225);
   private static final Translation3d INTAKE_MOUNT = new Translation3d(0.3302, 0, 0.17145);
   private static final Rotation3d IDENTITY = new Rotation3d();
-  // 滚轮 marker local 偏移（GLB 实测轴中心）。
-  // arm roller localX 轴；intake 两筒体 localY 轴。
-  private static final Translation3d ARM_ROLLER_OFFSET = new Translation3d(0.14, 0, 0.5334);
+  // 辊组 marker local 偏移（GLB 实测轴中心）。
+  // arm 辊组 localY 轴（近/远两组）；intake 两筒体 localY 轴。
+  private static final Translation3d ARM_ROLLER_NEAR_OFFSET =
+      new Translation3d(0.0597035382, 0, 0.5334);
+  private static final Translation3d ARM_ROLLER_FAR_OFFSET =
+      new Translation3d(0.2451235382, 0, 0.5334);
   private static final Translation3d INTAKE_ROLLER_OFFSET =
       new Translation3d(-0.163213577526087, 0, 0.25552038606502103);
   private static final Translation3d INTAKE_CENTERING_OFFSET =
@@ -39,7 +42,7 @@ public final class RobotVisualizer {
     this.intake = intake;
   }
 
-  /** 算 8 项纯 robot-relative Pose3d[]（model_0..7）并发布到 Robot/Components。 */
+  /** 算 9 项纯 robot-relative Pose3d[]（model_0..8）并发布到 Robot/Components。 */
   public void update() {
     Logger.recordOutput(
         "Robot/Components",
@@ -53,9 +56,10 @@ public final class RobotVisualizer {
   }
 
   /**
-   * 纯函数：从电梯高度 + arm/intake 角度算 8 项绝对 robot-relative 组件位姿。
+   * 纯函数：从电梯高度 + arm/intake 角度算 9 项绝对 robot-relative 组件位姿。
    *
-   * <p>roller pose = Rparent * RlocalAxis(angle)，位置 = parent 位置 + parent 旋转作用于 localOffset。
+   * <p>roller pose = Rparent * RlocalAxis(angle)，位置 = parent 位置 + parent 旋转作用于 localOffset。 arm
+   * 近/远辊组都绕 arm-local Y 转，使用同一 armRollerRad，远辊组反向映射（-armRollerRad）。
    */
   static Pose3d[] computeComponents(
       double h,
@@ -64,7 +68,7 @@ public final class RobotVisualizer {
       double intakeRad,
       double intakeRollerRad,
       double intakeCenteringRad) {
-    Pose3d[] c = new Pose3d[8];
+    Pose3d[] c = new Pose3d[9];
     // model_0 BaseStage：固定（电梯 datum X=0/Y=0）。
     c[0] = new Pose3d(new Translation3d(0, 0, 0), IDENTITY);
     // model_1 FirstStage：z = h/2。
@@ -79,13 +83,14 @@ public final class RobotVisualizer {
     Rotation3d intakeRot = new Rotation3d(0, intakeRad, 0);
     Translation3d intakePos = INTAKE_MOUNT;
     c[4] = new Pose3d(intakePos, intakeRot);
-    // model_5 Arm roller：armPivot 位置 + armPivot 旋转作用于 rollerLocalOffset；旋转 = localX(angle) * armRot
-    // （WPILib rotateBy(other)=other*this，故 parent*child = local.rotateBy(parent)）。
-    Translation3d armRollerPos = armPos.plus(ARM_ROLLER_OFFSET.rotateBy(armRot));
-    Rotation3d armRollerRot = new Rotation3d(armRollerRad, 0, 0).rotateBy(armRot);
-    c[5] = new Pose3d(armRollerPos, armRollerRot);
-    // model_6 Intake roller：intakePivot 位置 + intakePivot 旋转作用于 rollerLocalOffset；旋转 = localY(angle)
-    // * intakeRot。
+    // model_5 Arm 近辊组：armPivot 位置 + armPivot 旋转作用于 nearOffset；旋转 = armRot ×
+    // localY(armRollerRad)（parent × local）。
+    Translation3d armRollerNearPos = armPos.plus(ARM_ROLLER_NEAR_OFFSET.rotateBy(armRot));
+    Rotation3d armRollerNearRot = new Rotation3d(0, armRollerRad, 0).rotateBy(armRot);
+    c[5] = new Pose3d(armRollerNearPos, armRollerNearRot);
+    // model_6 Intake roller：intakePivot 位置 + intakePivot 旋转作用于 rollerLocalOffset；旋转 = intakeRot ×
+    // localY(angle)
+    // （parent × local）。
     Translation3d intakeRollerPos = intakePos.plus(INTAKE_ROLLER_OFFSET.rotateBy(intakeRot));
     Rotation3d intakeRollerRot = new Rotation3d(0, intakeRollerRad, 0).rotateBy(intakeRot);
     c[6] = new Pose3d(intakeRollerPos, intakeRollerRot);
@@ -93,6 +98,11 @@ public final class RobotVisualizer {
     Translation3d intakeCenteringPos = intakePos.plus(INTAKE_CENTERING_OFFSET.rotateBy(intakeRot));
     Rotation3d intakeCenteringRot = new Rotation3d(0, intakeCenteringRad, 0).rotateBy(intakeRot);
     c[7] = new Pose3d(intakeCenteringPos, intakeCenteringRot);
+    // model_8 Arm 远辊组：armPivot 位置 + armPivot 旋转作用于 farOffset；旋转 = armRot × localY(-armRollerRad)
+    // （远辊组反向映射，展示假设——原代码未确认物理转向/传动比）。
+    Translation3d armRollerFarPos = armPos.plus(ARM_ROLLER_FAR_OFFSET.rotateBy(armRot));
+    Rotation3d armRollerFarRot = new Rotation3d(0, -armRollerRad, 0).rotateBy(armRot);
+    c[8] = new Pose3d(armRollerFarPos, armRollerFarRot);
     return c;
   }
 }

@@ -35,6 +35,9 @@ final class SelectionState {
   // 动作完成标记：完成后等所有动作键松开才接受新动作（防持 LT 时刚回收又立即展开）。
   private boolean actionCompleted;
 
+  /** 手动侧覆盖：SIDE_CHANGE 完成后置 true，下次 reef-aware 得分动作启动时消费一次（置 false）。 */
+  private boolean manualSideOverride;
+
   Mode mode() {
     return mode;
   }
@@ -79,9 +82,27 @@ final class SelectionState {
     }
   }
 
-  /** Back 边沿：切侧（SIDE_CHANGE 阶段在 Up 处提交）。 */
+  /** Back 边沿：切侧（SIDE_CHANGE 阶段在 Up 处提交）。提交时置手动覆盖标志。 */
   void commitSide(ArmSide newSide) {
     side = newSide;
+    manualSideOverride = true;
+  }
+
+  /** reef 自动选侧：只改 side，不置手动覆盖（自动选择不是手动覆盖）。 */
+  void setSideAuto(ArmSide newSide) {
+    side = newSide;
+  }
+
+  /** 手动侧覆盖：True 表示下次 reef-aware 得分动作用手动侧而非自动选。 */
+  boolean manualSideOverride() {
+    return manualSideOverride;
+  }
+
+  /** 消费手动侧覆盖：reef-aware 得分动作启动时调用一次，返回是否有覆盖并清除标志。 */
+  boolean consumeManualSideOverride() {
+    boolean had = manualSideOverride;
+    manualSideOverride = false;
+    return had;
   }
 
   void commitPendingMode() {
@@ -108,7 +129,7 @@ final class SelectionState {
     }
   }
 
-  /** 动作完成：标记需要等键松开才接受新动作。 */
+  /** 动作完成：标记需要等键松开才接受新动作。不清除手动侧覆盖（由消费或 resetToIdle 清除）。 */
   void markActionCompleted() {
     actionCompleted = true;
   }
@@ -240,6 +261,7 @@ final class SelectionState {
     pendingAlgaePickupHeight = null;
     pendingAlgaeScoreTarget = null;
     actionCompleted = false;
+    manualSideOverride = false;
   }
 
   private static boolean anyActionKeyHeld(SuperstructureInputs inputs) {

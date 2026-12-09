@@ -33,14 +33,21 @@ public final class MotionConstrainer {
   /**
    * 每周期按实测 clamp effective。
    *
+   * <p>顺序：先对 stage arm 目标做 reef 限制（防朝 reef 移动），再车内约束做最终解算。 否则车内 clamp 可能把危险 target 0 变成 90°..140°，使
+   * reef 条件 target&lt;90 不再成立而放行。
+   *
    * @param stageTarget 锁定的阶段目标（resolveStageTarget 输出）
    * @param measured 实测快照
    * @param requestedIntakeRad 请求的 intake 目标（用于收起许可判断）
+   * @param reef 本周期 reef 感知上下文（净空钳制用）
+   * @param reefClampActive 是否启用 reef 净空钳制（仅 Coral L2–L4 动作及其安全回收）
    */
   public static EffectiveGoals constrainMotion(
       StageTargetResolver.StageTarget stageTarget,
       MeasuredSnapshot measured,
-      double requestedIntakeRad) {
+      double requestedIntakeRad,
+      ReefStrategy.ReefContext reef,
+      boolean reefClampActive) {
     boolean intakeDownAndStable = isIntakeDownAndStable(measured);
     var fwdTable =
         intakeDownAndStable ? ArmElevatorTables.forwardIntakeDown() : ArmElevatorTables.forwardUp();
@@ -53,9 +60,12 @@ public final class MotionConstrainer {
     double effElevator =
         Math.clamp(Math.max(stageTarget.elevatorMeters(), elevatorMin), 0.0, MAX_EXTENSION);
 
-    // 手臂 effective：armFreedomFromElev → center±limit。
+    // 手臂 effective：先 reef 限制 stage 目标，再车内约束最终解算。
+    double reefClampedArm =
+        ReefStrategy.clampReefProximity(
+            stageTarget.armRad(), measured.armRad(), reef, reefClampActive);
     double armFreedomFromElev = invTable.get(measured.elevatorMeters());
-    double effArm = constrainArmAngle(stageTarget.armRad(), measured.armRad(), armFreedomFromElev);
+    double effArm = constrainArmAngle(reefClampedArm, measured.armRad(), armFreedomFromElev);
 
     // intake 收起许可：始终查 Up inverse 20 点表。
     double effIntake = constrainIntakeUp(stageTarget.intakeRad(), requestedIntakeRad, measured);
