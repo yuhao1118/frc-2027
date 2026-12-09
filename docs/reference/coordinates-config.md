@@ -20,17 +20,21 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 机器人可视化组件坐标
 
-`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 5 项，对应 1778 展示模型 model_0..4）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Localization/FusedPose`）作父变换带动机身与整套组件。
+`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Localization/FusedPose`）作父变换带动机身与整套组件。
 
-| model | 部件 | 位姿（robot-relative，z 随 h） |
+| model | 部件 | 位姿（robot-relative） |
 | --- | --- | --- |
-| 0 | BaseStage | `(-0.18, 0, 0.10)` |
-| 1 | FirstStage | `(-0.18, 0, 0.10 + h/2)` |
-| 2 | Carriage | `(-0.18, 0, 0.10 + h)` |
-| 3 | 主臂 | `(-0.18+0.0889, 0, 0.10+0.22225+h)` |
-| 4 | 侧面机构 | `(-0.3302, 0, 0.17145)`（绝对，不随 h） |
+| 0 | 电梯底座 | 原点 |
+| 1 | 电梯一级 | `(0, 0, h/2)` |
+| 2 | 电梯滑块 | `(0, 0, h)` |
+| 3 | 手臂支架 | `(0.0889, 0, 0.22225 + h)` |
+| 4 | intake 侧板 | `(0.3302, 0, 0.17145)` |
+| 5 | 手臂近端轮组 | 手臂支架位置 + `(0.0597035382, 0, 0.5334)` |
+| 6 | intake 滚筒 | intake 侧板位置 + `(-0.16321358, 0, 0.25552039)` |
+| 7 | intake 居中滚筒 | intake 侧板位置 + `(-0.01455935, 0, 0.23578457)` |
+| 8 | 手臂远端轮组 | 手臂支架位置 + `(0.2451235382, 0, 0.5334)` |
 
-`h = Elevator/Position`（本周期已 `processInputs` 的快照，非 goal）。组件 rotation 保持 identity；raw Y 向上的 GLB 轴转由 assets config（整体 `Rz90*Rx90`、component `zeroedRotations`）处理，代码不二次乘旋转。base 位姿不进该数组、不输出重复字段。REPLAY 同路径从恢复输入重算。该级联来自当前单自由度电梯演示，非 1778 实测机构。
+`h = Elevator/Position`（本周期已 `processInputs` 的快照，非 goal）。本工程没有手臂和 intake 机构，这两组部件固定在收起位（手臂竖直向上、intake 收起），只有电梯三级和装在滑块上的手臂支架、轮组随 h 升降。组件 rotation 保持 identity；raw Y 向上的 GLB 轴转由 assets config（整体 `Rz90*Rx90`、component `zeroedRotations`）处理，代码不二次乘旋转。base 位姿不进该数组、不输出重复字段。REPLAY 同路径从恢复输入重算。模型拆分与各滚轮轴心来源见 [SOURCE.md](../../dashboards/advantagescope/assets/Robot_1778_2025/SOURCE.md)；电梯一级 h/2、滑块 h 的级联比例是展示假设。
 
 ## 道具可视化坐标
 

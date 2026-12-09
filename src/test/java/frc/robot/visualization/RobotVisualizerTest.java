@@ -1,4 +1,4 @@
-// 验证 RobotVisualizer 算出的 5 项纯 robot-relative 组件位姿随电梯高度变化的契约。
+// 验证 RobotVisualizer 算出的 9 项纯 robot-relative 组件位姿：电梯随高度运动，其余部件固定在收起位。
 // 不启动 HAL/Logger，只测纯函数 computeComponents；不消费 FusedPose/modulePositions。
 package frc.robot.visualization;
 
@@ -7,44 +7,54 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;
 
-/** 组件数组坐标与 spec §3.6 表的 robot-relative 级联规则一致。 */
+/** 组件数组坐标与坐标配置文档「机器人可视化组件坐标」表的装配点一致。 */
 class RobotVisualizerTest {
-  private static final double MOUNT_X = -0.18;
-  private static final double MOUNT_Z = 0.10;
-  private static final double ARM_DX = 0.0889;
-  private static final double ARM_DZ = 0.22225;
-  private static final double SIDE_X = -0.3302;
-  private static final double SIDE_Z = 0.17145;
+  private static final double ARM_MOUNT_X = 0.0889;
+  private static final double ARM_MOUNT_Z = 0.22225;
+  private static final double INTAKE_MOUNT_X = 0.3302;
+  private static final double INTAKE_MOUNT_Z = 0.17145;
+  private static final double ARM_ROLLER_NEAR_X = 0.0597035382;
+  private static final double ARM_ROLLER_FAR_X = 0.2451235382;
+  private static final double ARM_ROLLER_Z = 0.5334;
+  private static final double INTAKE_ROLLER_X = -0.163213577526087;
+  private static final double INTAKE_ROLLER_Z = 0.25552038606502103;
+  private static final double INTAKE_CENTERING_X = -0.014559346073914015;
+  private static final double INTAKE_CENTERING_Z = 0.23578457422380306;
 
   @Test
-  void fiveComponentsAtZeroHeightMatchFixedMounts() {
+  void nineComponentsAtZeroHeightMatchAssemblyPoints() {
     Pose3d[] c = RobotVisualizer.computeComponents(0.0);
-    assertEquals(5, c.length);
-    // base 位姿不进数组：5 项全是组件，无重复 base 字段。
-    assertEquals(MOUNT_X, c[0].getX(), 1e-9);
-    assertEquals(0, c[0].getY(), 1e-9);
-    assertEquals(MOUNT_Z, c[0].getZ(), 1e-9);
-    // h=0 时一级与底座重合、滑块到底座顶部。
-    assertEquals(MOUNT_Z, c[1].getZ(), 1e-9);
-    assertEquals(MOUNT_Z, c[2].getZ(), 1e-9);
-    // 主臂在底座之上固定偏移。
-    assertEquals(MOUNT_X + ARM_DX, c[3].getX(), 1e-9);
-    assertEquals(MOUNT_Z + ARM_DZ, c[3].getZ(), 1e-9);
-    // 侧面机构绝对，不随 h。
-    assertEquals(SIDE_X, c[4].getX(), 1e-9);
-    assertEquals(SIDE_Z, c[4].getZ(), 1e-9);
+    assertEquals(9, c.length);
+    // h=0 时电梯底座、一级、滑块都落在原点。
+    assertAt(c[0], 0, 0, 0);
+    assertAt(c[1], 0, 0, 0);
+    assertAt(c[2], 0, 0, 0);
+    // 手臂支架与两组轮组。
+    assertAt(c[3], ARM_MOUNT_X, 0, ARM_MOUNT_Z);
+    assertAt(c[5], ARM_MOUNT_X + ARM_ROLLER_NEAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z);
+    assertAt(c[8], ARM_MOUNT_X + ARM_ROLLER_FAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z);
+    // intake 侧板与两组滚筒。
+    assertAt(c[4], INTAKE_MOUNT_X, 0, INTAKE_MOUNT_Z);
+    assertAt(c[6], INTAKE_MOUNT_X + INTAKE_ROLLER_X, 0, INTAKE_MOUNT_Z + INTAKE_ROLLER_Z);
+    assertAt(c[7], INTAKE_MOUNT_X + INTAKE_CENTERING_X, 0, INTAKE_MOUNT_Z + INTAKE_CENTERING_Z);
   }
 
   @Test
-  void stagesRiseWithHeightAndSideMechanismStaysFixed() {
+  void elevatorStagesAndArmRiseWithHeightWhileIntakeStaysFixed() {
     double h = 0.5;
     Pose3d[] c = RobotVisualizer.computeComponents(h);
-    // 一级伸缩到 h/2、滑块到 h、主臂随 h 上升；侧面机构绝对不动。
-    assertEquals(MOUNT_Z + h / 2, c[1].getZ(), 1e-9);
-    assertEquals(MOUNT_Z + h, c[2].getZ(), 1e-9);
-    assertEquals(MOUNT_Z + ARM_DZ + h, c[3].getZ(), 1e-9);
-    assertEquals(SIDE_Z, c[4].getZ(), 1e-9);
-    assertEquals(SIDE_X, c[4].getX(), 1e-9);
+    // 一级升到 h/2、滑块升到 h。
+    assertAt(c[0], 0, 0, 0);
+    assertAt(c[1], 0, 0, h / 2);
+    assertAt(c[2], 0, 0, h);
+    // 装在滑块上的手臂支架和轮组随 h 上升，水平位置不变。
+    assertAt(c[3], ARM_MOUNT_X, 0, ARM_MOUNT_Z + h);
+    assertAt(c[5], ARM_MOUNT_X + ARM_ROLLER_NEAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z + h);
+    assertAt(c[8], ARM_MOUNT_X + ARM_ROLLER_FAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z + h);
+    // intake 整组固定在底盘上，不随 h。
+    assertAt(c[4], INTAKE_MOUNT_X, 0, INTAKE_MOUNT_Z);
+    assertAt(c[6], INTAKE_MOUNT_X + INTAKE_ROLLER_X, 0, INTAKE_MOUNT_Z + INTAKE_ROLLER_Z);
+    assertAt(c[7], INTAKE_MOUNT_X + INTAKE_CENTERING_X, 0, INTAKE_MOUNT_Z + INTAKE_CENTERING_Z);
   }
 
   @Test
@@ -56,5 +66,11 @@ class RobotVisualizerTest {
       assertEquals(0, p.getRotation().getY(), 1e-12);
       assertEquals(0, p.getRotation().getZ(), 1e-12);
     }
+  }
+
+  private static void assertAt(Pose3d pose, double x, double y, double z) {
+    assertEquals(x, pose.getX(), 1e-9);
+    assertEquals(y, pose.getY(), 1e-9);
+    assertEquals(z, pose.getZ(), 1e-9);
   }
 }

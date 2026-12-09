@@ -17,14 +17,14 @@
 
 ## 机器人 3D 可视化（1778 展示模型）
 
-`dashboards/advantagescope/assets/Robot_1778_2025/`（6 个 GLB + `config.json`，1778-2025 公开简化模型，非 6766 真车尺寸模型）仅供桌面 AdvantageScope 使用，Robot runtime 不消费、不随程序部署。模型源固定 commit `217cfdb6589dd6054423131d7f218d7c9b74bc71`，原许可保留于同目录 `LICENSE.txt`。坐标与绑定规则见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「机器人可视化组件坐标」。
+`dashboards/advantagescope/assets/Robot_1778_2025/`（10 个 GLB + `config.json`，1778-2025 公开简化模型，非 6766 真车尺寸模型）仅供桌面 AdvantageScope 使用，Robot runtime 不消费、不随程序部署。模型源固定 commit `217cfdb6589dd6054423131d7f218d7c9b74bc71`，原许可保留于同目录 `LICENSE.txt`；手臂与 intake 的轮组拆分记录在同目录 `SOURCE.md`。坐标与绑定规则见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「机器人可视化组件坐标」。
 
 1. AdvantageScope 菜单 `Use Custom Assets Folder`，选择 `dashboards/advantagescope/assets` 父目录（含 `Robot_1778_2025/`）。
 2. 在 3D Field 中把 `Localization/FusedPose` 绑定为机器人 base（带动机身移动）。
-3. 把 `Robot/Components` 绑到该机器人下面，选择 component（model_0..4）。组件位姿是绝对 robot-relative，AS 以 base 位姿作父变换；base 不进 `Robot/Components` 数组。
+3. 把 `Robot/Components` 绑到该机器人下面，选择 component（model_0..8）。组件位姿是绝对 robot-relative，AS 以 base 位姿作父变换；base 不进 `Robot/Components` 数组。
 4. base yaw 转 90° 后组件仍 robot-relative，AS 不二次 field transform；低/高位截图验收电梯随实测高度伸缩。
 
-config 整体 `Rz90*Rx90`（raw Y 向上 → robot 坐标），component `zeroedRotations(x90,z90)`、`zeroedPosition` 全 0；raw GLB 导出原点已内置 pivot，不二次减。组件 rotation 在代码中保持 identity，轴转由 config 处理。
+config 整体 `Rz90*Rx90`（raw Y 向上 → robot 坐标），component `zeroedRotations(x90,z90)`、`zeroedPosition` 全 0；raw GLB 导出原点已内置 pivot，不二次减。组件 rotation 在代码中保持 identity，轴转由 config 处理；`disableSimplification` 保留轮组上细小的转动标记。
 
 ## 道具可视化（GamePieces 字段）
 
