@@ -46,7 +46,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Elevator elevator;
   private final EventLoop buttons = new EventLoop();
   private final Lights lights;
-  private final RobotVisualizer visualizer;
+  private final RobotVisualizer robotVisualizer;
   private final AutoFactory autoFactory;
   private final GamePieceVisualizer gamePieceVisualizer;
 
@@ -66,7 +66,7 @@ public final class RobotContainer implements AutoCloseable {
     // 为电梯提供使能状态。
     BooleanSupplier enabled = RobotState::isEnabled;
     this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
-    this.visualizer = new RobotVisualizer(elevator);
+    this.robotVisualizer = new RobotVisualizer(elevator);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     // 为自动、灯效和绑定提供联盟状态。
@@ -88,7 +88,7 @@ public final class RobotContainer implements AutoCloseable {
     this.vision = new Vision(visionIO, field, drive::queueVisionObservation, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
-    this.visualizer = new RobotVisualizer(elevator);
+    this.robotVisualizer = new RobotVisualizer(elevator);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
@@ -150,7 +150,7 @@ public final class RobotContainer implements AutoCloseable {
   public void afterScheduler() {
     // 持久灯效续租在 Lights.render 内部完成；可视化纯输出层在末端组装。
     lights.render();
-    visualizer.update();
+    robotVisualizer.update();
     // 道具可视化在 RobotVisualizer 之后发布 field-relative Pose3d[]。
     gamePieceVisualizer.update();
   }
