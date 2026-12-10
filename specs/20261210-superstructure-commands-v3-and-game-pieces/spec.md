@@ -111,7 +111,7 @@
 
 | 时机 | 归属 | 显示 |
 | --- | --- | --- |
-| 地面取料或源站取料确认 | `CORAL_INTAKE` | Coral 出现在 intake 滚筒处，随 intake 翻转 |
+| 地面取料或源站取料确认 | `CORAL_INTAKE` | Coral 夹在 intake 的两个滚筒之间，随 intake 翻转 |
 | 转运确认 | `CORAL_ARM` | Coral 从 intake 转到手臂两组轮子之间，随后随手臂摆动和电梯升降 |
 | 臂源站取料确认 | `CORAL_ARM` | Coral 直接出现在手臂两组轮子之间 |
 | 得分或 L1 吐料确认无料 | `NONE` | Coral 直接消失 |

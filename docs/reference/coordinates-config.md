@@ -46,6 +46,6 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 | robotAnchor | 挂点在机器人坐标系下的位姿（装配层从已记录机构输入算） | `Source.robotRelativeAnchor` 供应 |
 | fieldPiece | 道具在场地坐标系下的位姿（发布到 `GamePieces/<key>`） | `fieldRobot × robotAnchor × localPiece` |
 
-当前来源由 `visualization/HeldGamePieces` 提供，共三个：intake 滚筒处的 Coral、手臂两组轮子中点处的 Coral 和 Algae。挂点与 `Robot/Components` 共用 `RobotVisualizer` 的装配尺寸，由已记录的电梯高度、手臂角度和 intake 角度算出。局部道具放在挂点原点，管子的长轴沿挂点坐标系的 Y 轴，也就是滚筒的轴，这样管子和滚筒平行，看起来才是被夹住的。归属为 `CORAL_INTAKE` 时 Coral 在 intake 上，`CORAL_ARM` 或 `ALGAE_ARM` 时在手臂上，`NONE` 时两个键都发空数组。得分确认无料后道具直接消失，不做场地掉落和拾取。
+当前来源由 `visualization/HeldGamePieces` 提供，共三个：intake 两个滚筒之间的 Coral、手臂两组轮子中点处的 Coral 和 Algae。挂点与 `Robot/Components` 共用 `RobotVisualizer` 的装配尺寸，由已记录的电梯高度、手臂角度和 intake 角度算出。局部道具放在挂点原点，管子的长轴沿挂点坐标系的 Y 轴，也就是滚筒的轴，这样管子和滚筒平行，看起来才是被夹住的。归属为 `CORAL_INTAKE` 时 Coral 在 intake 上，`CORAL_ARM` 或 `ALGAE_ARM` 时在手臂上，`NONE` 时两个键都发空数组。得分确认无料后道具直接消失，不做场地掉落和拾取。
 
 公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(drive.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。AS 在 Poses 区域拖入 `GamePieces/<key>` 字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel），key 不自动匹配模型名。

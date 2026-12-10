@@ -144,7 +144,7 @@ Algae 的 13 个状态。“Idle”同样按当前模式选择，持 Algae 时�
 
 | 来源 | 日志键 | 挂点 | 有道具的条件 |
 | --- | --- | --- | --- |
-| intake | `GamePieces/Coral` | intake 滚筒，随 intake 角度翻转 | 归属为 `CORAL_INTAKE` |
+| intake | `GamePieces/Coral` | intake 滚筒和居中滚筒的中点，随 intake 角度翻转 | 归属为 `CORAL_INTAKE` |
 | 手臂，Coral | `GamePieces/Coral` | 手臂两组轮子的中点，随手臂角度和电梯高度变化 | 归属为 `CORAL_ARM` |
 | 手臂，Algae | `GamePieces/Algae` | 同上 | 归属为 `ALGAE_ARM` |
 

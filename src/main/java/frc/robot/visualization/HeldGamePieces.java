@@ -67,18 +67,22 @@ public final class HeldGamePieces {
     return new Pose3d[] {HELD};
   }
 
-  // intake 滚筒的位姿，随 intake 翻转。
+  // intake 两个滚筒（滚筒和居中滚筒）的中点，随 intake 翻转；管子夹在两根滚筒之间。
   private Pose3d intakeAnchor() {
-    return components()[6];
+    Pose3d[] components = components();
+    return midpoint(components[6], components[7], components[4].getRotation());
   }
 
   // 手臂两组轮子的中点，随手臂角度和电梯高度变化。
   private Pose3d armAnchor() {
     Pose3d[] components = components();
-    Translation3d near = components[5].getTranslation();
-    Translation3d far = components[8].getTranslation();
-    Translation3d middle = near.plus(far).div(2.0);
-    return new Pose3d(middle, components[3].getRotation());
+    return midpoint(components[5], components[8], components[3].getRotation());
+  }
+
+  // 两个组件位置的中点，朝向取父机构的旋转；挂点坐标系的 Y 轴就是滚筒的轴。
+  private static Pose3d midpoint(Pose3d first, Pose3d second, Rotation3d rotation) {
+    Translation3d middle = first.getTranslation().plus(second.getTranslation()).div(2.0);
+    return new Pose3d(middle, rotation);
   }
 
   // 与机器人可视化共用同一套装配尺寸；滚筒自身角度不影响挂点位置。

@@ -100,13 +100,13 @@ AdvantageScope 的三张真实截图在 `.trae/verification/commands-v3/screensh
 
 | 截图 | 画面 |
 | --- | --- |
-| `handoff-coral_in_intake.png` | Coral 在 intake 滚筒处，管子和滚筒平行；手臂的两组轮子之间没有道具 |
+| `handoff-coral_in_intake.png` | Coral 夹在 intake 的两个滚筒之间，管子和滚筒平行；手臂的两组轮子之间没有道具 |
 | `handoff-coral_on_arm.png` | Coral 在手臂两组轮子之间，管子和两组轮子的轴平行 |
 | `handoff-coral_scored.png` | 得分确认后没有道具 |
 
 `HeldGamePiecesTest` 的 5 个用例通过，覆盖有无道具、两个日志键、管子与滚筒平行，以及挂点随三个机构变化。
 
-第一版的管子横在两组轮子之间，和滚筒垂直。用户指出这样夹不住，改为绕挂点的竖直轴转 90° 后重新截图。
+第一版的管子横在两组轮子之间，和滚筒垂直。用户指出这样夹不住，改为绕挂点的竖直轴转 90°。第二版在 intake 上和滚筒同轴，等于套在滚筒上；用户指出 Coral 应该夹在两个滚筒之间，于是把 intake 的挂点改到滚筒和居中滚筒的中点，重新跑了仿真并截图。
 
 ## 4. 未验证
 

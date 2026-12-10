@@ -36,15 +36,24 @@ class HeldGamePiecesTest {
   }
 
   @Test
-  void coralInIntakeHangsOnIntakeRoller() {
+  void coralInIntakeSitsBetweenIntakeRollers() {
     heldPiece = HeldPiece.CORAL_INTAKE;
     intakeRad = 0.5;
     var sources = gamePieces().sources();
     assertEquals(1, pieces(sources, "Coral").length);
     assertEquals(0, pieces(sources, "Algae").length);
-    // 挂点是 intake 滚筒在机器人坐标系下的位姿。
-    Pose3d intakeRoller = RobotVisualizer.computeComponents(0, Math.PI, 0, 0.5, 0, 0)[6];
-    assertEquals(intakeRoller, sources.get(0).robotRelativeAnchor().get());
+    // 挂点是 intake 滚筒和居中滚筒的中点，朝向随 intake：管子夹在两根滚筒之间，不套在任何一根上。
+    Pose3d[] components = RobotVisualizer.computeComponents(0, Math.PI, 0, 0.5, 0, 0);
+    Translation3d roller = components[6].getTranslation();
+    Translation3d centering = components[7].getTranslation();
+    Pose3d anchor = sources.get(0).robotRelativeAnchor().get();
+    Pose3d expected = new Pose3d(roller.plus(centering).div(2.0), components[4].getRotation());
+    assertEquals(expected, anchor);
+    assertEquals(
+        roller.getDistance(anchor.getTranslation()),
+        centering.getDistance(anchor.getTranslation()),
+        1e-9);
+    assertTrue(roller.getDistance(anchor.getTranslation()) > 0.05);
   }
 
   @Test
