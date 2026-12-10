@@ -47,6 +47,22 @@
 
 打开日志后，3D 页的时间轴上没有光标，Poses 列表不显示读数，画面也不渲染。在时间轴上点一下之后才正常显示。
 
+## 合并 fix/auto-trajectory-jerk
+
+按用户要求，`fix/auto-trajectory-jerk` 已合并进本分支，只保留一个分支和一个 worktree。它的 worktree 和分支已删除，提交 `687c503` 保留在合并历史里。
+
+- 提交：位姿估计改动是 `93b3d78`，合并提交是 `8ea592a`。
+- 冲突：`Drive.java`、`DriveAssembly.java`、`ARCHITECTURE.md`、`docs/guidance/localization-walkthrough.md`、`subsystems/drive/AGENTS.md`，以及被删除的 `localization/AGENTS.md`。处理方式是保留两边的内容：估计器调用改为 `poseEstimator.reset`，并保留 `io.resetPose(pose)`；文档里关于 reset 搬动仿真模型的说明并入新的位姿估计章节。
+- 随合并调整：`DriveIOSimTest` 原来直接创建 `Localization`，改为通过 `Drive` 构造。
+
+合并后的验证（macOS）：
+
+| 项目 | 结果 |
+| --- | --- |
+| 普通测试 | `./gradlew spotlessApply build` 通过，100 项测试，失败、错误和跳过均为 0 |
+| 自动路线 | straight 路线在同一进程里连续运行 3 次，3 次都是 `Auto/Result=SUCCESS`。终点误差 1–4 mm，估计位姿与真值的差不超过 4 mm。第 3 次运行有 2 个样本的 `Drive/Quality` 为 `UNAVAILABLE`，这是已知的仿真里程计启动中断 |
+| 回放对照 | 与合并前相同：6 个有数据的字段和三台相机的融合决定与源日志逐样本一致 |
+
 ## 交付状态
 
-等待用户 review。改动没有提交、没有合并、没有推送。这个分支与 `fix/auto-trajectory-jerk` 改完后一起合入 `main`，两个分支重叠的 10 个文件在合并时处理冲突。
+等待用户 review。改动已在分支 `refactor/localization-into-drive` 上本地提交，没有合入 `main`，没有推送。
