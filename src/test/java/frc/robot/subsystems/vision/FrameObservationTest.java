@@ -5,11 +5,13 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
-import frc.robot.localization.VisionObservation;
-import java.util.*;
+import frc.robot.localization.Localization;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.drive.DrivetrainObservation;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.kinematics.ChassisVelocities;
 
 class FrameObservationTest {
   @BeforeAll
@@ -67,27 +69,94 @@ class FrameObservationTest {
         0, 1, 1, 1.06, 0, 2, 3, 0, 0, 0, 0, 1, 2, ambiguity, independent, strategy);
   }
 
+  // Vision 交给定位器的观测：位姿、时间、标准差和航向语义都取自帧。
+  private static VisionObservation observationOf(FrameObservation frame, String camera) {
+    return new VisionObservation(
+        frame.pose(),
+        frame.captureTime(),
+        frame.xyStdDev(),
+        frame.yawStdDev(),
+        frame.independentHeading(),
+        frame.independentHeading() && frame.tagCount() >= 2,
+        camera);
+  }
+
+  // 采样覆盖 1.0–1.05 s 的一个有效轮组批次。
+  private static DrivetrainObservation odometry() {
+    return new DrivetrainObservation(
+        true,
+        true,
+        false,
+        new double[] {1, 1.05},
+        new double[] {0, 0},
+        new double[8],
+        new double[8],
+        new boolean[] {true, true},
+        new ChassisVelocities());
+  }
+
   @Test
-  void equalTimeDifferentCamerasFuseOnceEachAndCorrelatedHeadingStaysTranslationOnly() {
-    var accepted = new ArrayList<VisionObservation>();
-    // cameras[0]="left"（带独立航向）、cameras[1]="right"；等时刻按 cameraIndex 排序后 left 在前。
-    var frames = new FrameObservation[] {frame(1, 1, 0, false), frame(0, 1, 0, true)};
+  void equalTimeDifferentCamerasAreDeliveredOnceEach() {
+    // cameras[0]="left"（多标签，带独立航向）、cameras[1]="right"（CONSTRAINED，只融合平移）。
+    // 两帧曝光时刻相同；第二次读取到的全部是重复帧。
+    var left =
+        new FrameObservation(
+            0,
+            1,
+            1,
+            1.06,
+            0,
+            2,
+            3,
+            0,
+            0,
+            0,
+            Math.toRadians(30),
+            2,
+            2,
+            .05,
+            true,
+            FrameObservation.SolveStrategy.MULTITAG);
+    var right =
+        new FrameObservation(
+            1,
+            1,
+            1,
+            1.06,
+            0,
+            2,
+            3,
+            0,
+            0,
+            0,
+            Math.toRadians(30),
+            1,
+            4,
+            .9,
+            false,
+            FrameObservation.SolveStrategy.CONSTRAINED);
     var io =
         new VisionIO() {
           @Override
           public void updateInputs(VisionIOInputs in) {
-            in.frames = frames;
+            in.frames = new FrameObservation[] {right, left};
             in.cameras = new String[] {"left", "right"};
             in.connected = new boolean[] {true, true};
           }
         };
-    try (var vision = new Vision(io, FieldAssembly.create(), accepted::add, () -> 1.1)) {
+
+    // 参考：同一份轮组批次，left、right 各送入一次。
+    var reference = new Localization(DriveConfig.combatA(), () -> 1.1, () -> false);
+    reference.addDrivetrainObservation(odometry());
+    reference.addVisionObservation(observationOf(left, "left"));
+    reference.addVisionObservation(observationOf(right, "right"));
+
+    var localization = new Localization(DriveConfig.combatA(), () -> 1.1, () -> false);
+    try (var vision = new Vision(io, FieldAssembly.create(), localization, () -> 1.1)) {
+      localization.addDrivetrainObservation(odometry());
       vision.updateInputs();
       vision.updateInputs();
-      assertEquals(2, accepted.size());
-      assertEquals("left", accepted.get(0).source());
-      assertTrue(accepted.get(0).hasHeading());
-      assertFalse(accepted.get(1).hasHeading());
+      assertEquals(reference.current().pose(), localization.current().pose());
     }
   }
 

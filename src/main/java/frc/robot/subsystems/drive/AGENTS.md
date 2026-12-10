@@ -8,11 +8,11 @@
 
 - 调用前后都不要再做一次离散化，也不要叠加第二套轮力。
 - 执行的前馈以 generator 导出的轮力为准；Choreo `.traj` 里的每轮轮力只作诊断对照。
-- 控制位姿只读 `Drive` 持有的 `Localization`；Phoenix 内部位姿只作诊断，不当独立观测融合。
+- 控制位姿只读容器注入的 `Localization`；Phoenix 内部位姿只作诊断，不当独立观测融合。
 
 ## 高频输入
 
-Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。
+Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。`Drive.readInputs()` 记录后调用 `Localization.addDrivetrainObservation`，把轮组批次与设备状态组成的 `DrivetrainObservation` 交给定位器；视觉观测由 `Vision` 直接交给定位器，`Drive` 不缓存观测。
 
 - `sampleValid`：该采样位置观测是否可用于控制。
 - `sampleRawValid`：该采样的缓存转数/时间是否可用于标定。
@@ -20,7 +20,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 ## 安全边界
 
-断连、设备重启、样本过期或定位不健康时 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。
+断连、设备重启、样本过期或定位不健康时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。
 
 ## 改动后验证
 

@@ -16,21 +16,22 @@
 
 ## 1. 代码组织：谁持有什么
 
-本工程的硬件模块都套同一个模式。定位不是 Mechanism，而是被底盘持有的一块纯算法。
+本工程的硬件模块都套同一个模式。定位不是 Mechanism，而是一块独立的纯算法：由 `RobotContainer` 创建，交给底盘和视觉共同使用。
 
 | 文件 | 是什么 | 持有什么 / 做什么 |
 | --- | --- | --- |
 | `localization/Localization.java` | **位姿唯一来源**（纯算法，不碰硬件） | 一个 `SwerveDrivePoseEstimator`（融合）、一个 `SwerveDriveOdometry`（纯里程计诊断）、1.5 s 位姿/航向历史缓冲；只被主线程访问 |
-| `localization/VisionObservation.java` | 相机交给定位的观测记录 | 位姿、曝光时刻、XY/航向标准差、是否有独立航向、是否适合播种、来源相机名 |
-| `subsystems/drive/Drive.java` | **唯一底盘资源**（Mechanism） | 持有 `Localization`；读底盘输入、跑定位、发布轮组目标 |
-| `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程做帧筛选 + 逐相机去重，把合格观测交给 `Drive`（再转交 Localization） |
+| `subsystems/drive/DrivetrainObservation.java` | 底盘交给定位器的轮组批次 | 连接状态，以及每个采样的时间戳、航向、四轮距离与角度、有效性，外加底盘速度 |
+| `subsystems/drive/Drive.java` | **唯一底盘资源**（Mechanism） | 使用容器注入的 `Localization`；读底盘输入时送出 `DrivetrainObservation`，发布轮组目标 |
+| `subsystems/vision/VisionObservation.java` | 相机交给定位的观测记录 | 位姿、曝光时刻、XY/航向标准差、是否有独立航向、是否适合播种、来源相机名 |
+| `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程做帧筛选 + 逐相机去重，把合格观测直接交给 `Localization` |
 | `subsystems/vision/FrameObservation.java` | 单帧解算结果（结构化记录） | 完整位姿/时间/质量；带 `rejection()` 筛选和 `Solver`（PhotonVision 原始结果 → 观测） |
 | `subsystems/vision/VisionIO*.java` | 相机设备边界 | 真实相机 / 仿真 / 回放各自一个实现，只取帧、不过滤、不融合 |
 | `RobotContainer.java` | 纯组合根 | 调各模块 Assembly 装配、连接数据流、安装绑定与自动工厂；周期四步的入口也在这 |
 
 > 模式速记：每个硬件机构 = 机构类（被命令占用的实现 `Mechanism`）+ `*Config`（不可变参数，`combatA()/combatB()` 载两台车差异）+ `*Assembly`（按运行模式挑 IO）+ `IO` 接口多实现。回放 IO 不建硬件，由 AdvantageKit `Logger` 恢复输入。
 
-定位没有自己的 Assembly——它由 `Drive` 构造时直接 `new Localization(config, clock, fusion)`。所以**底盘是定位的宿主**，命令要位姿都走 `Drive.getPose()`。
+定位没有自己的 Assembly——它不随运行模式变化，由 `RobotContainer` 直接创建 `new Localization(driveConfig, now(), RobotState::isDisabled)`，再交给 `Drive` 和 `Vision`。底盘和视觉是观测的**来源**，不是定位的宿主：两者读取输入时把观测送进定位器，融合在 `Localization` 里完成。命令要位姿仍走 `Drive.getPose()`。
 
 ## 2. 贯穿例子
 
@@ -63,12 +64,12 @@
 
 | 顺序 | 调用 | 做什么 | 对应例子 |
 | --- | --- | --- | --- |
-| ① 输入 | `container.beforeScheduler()` 里：`controls.update()` → `drive.readInputs()` → `vision.updateInputs()` → `lights.readInputs()` | 读手柄、底盘批次、相机帧、灯效设备，**全部记进日志** | T=0.10：底盘送来静止采样，相机送来多标签帧 |
-| ② 定位 | 同在 `beforeScheduler()` 末尾：`drive.updateLocalization()` | 先 `localization.update(里程计)`，再逐帧 `localization.observe(视觉)` | T=0.10：先吃里程计，再播种视觉 |
+| ① 输入 | `container.beforeScheduler()` 里：`controls.update()` → `drive.readInputs()` → `vision.updateInputs()` → `lights.readInputs()` | 读手柄、底盘批次、相机帧、灯效设备，**全部记进日志**；`drive.readInputs()` 和 `vision.updateInputs()` 同时把观测交给 `Localization` | T=0.10：底盘送来静止采样，相机送来多标签帧 |
+| ② 健康停车 | 同在 `beforeScheduler()` 末尾：`drive.stopIfUnhealthy()` | 融合已随①完成；这里按定位健康状态决定是否停车 | T=0.10：定位健康，不停车 |
 | ③ 调度 | `Scheduler.getDefault().run()` | 处理按钮、默认命令、自动生命周期 | 默认 `TeleopDrive` 跑起来 |
 | ④ 输出 | `container.afterScheduler()`：`lights.render()`；命令通过 `Drive.runVelocity` 发布轮组 | 把请求变成四轮状态与轮力 | 底盘开始动 |
 
-要点：**输入只读一次**（第①步记下的那份），**定位只跑一次**（第②步），第③步调度里命令查的位姿就是第②步算出来的。后台线程（Phoenix DAQ）只把采样复制入队，不做决策。
+要点：**输入只读一次**（第①步记下的那份），每份观测只送入定位器一次；顺序固定为先里程计、后视觉，第③步调度里命令查的位姿就是①算出来的。后台线程（Phoenix DAQ）只把采样复制入队，不做决策。
 
 ## 第 1 步｜读输入
 
@@ -81,6 +82,7 @@
 | `sampleYawRadians[]` / `sampleDistancesMeters[]` / `sampleAnglesRadians[]` | 每采样的陀螺仪航向 + 四轮距离/角度；模块顺序固定 **FL/FR/BL/BR**，sample-major 展平 | 静止，距离全 0 |
 | `sampleValid[]` | 该采样能否用于控制 | 全 true |
 | `velocity` | 当前底盘速度 | (0, 0, 0) |
+| 交给定位器 | 记录后调用 `localization.addDrivetrainObservation(...)`，内容由上面这些字段组成 `DrivetrainObservation` | — |
 
 ### 1b. 视觉输入 `Vision.updateInputs()`
 
@@ -90,11 +92,11 @@
 | 排序 | `frames.sort(captureTime, cameraIndex)` | 跨相机按曝光时刻排序 | 单帧，无需排 |
 | 去重 | `captureTime <= lastCapture[相机] ? "DuplicateOrOutOfOrder"` | 每相机独立去重 | 首帧，通过 |
 | 筛选 | `frameRejection(f, now)` → 见第 3 步 | 逐项判定帧质量 | 通过（多标签、位姿合理） |
-| 交付 | `consumer.accept(new VisionObservation(...))` → `Drive.queueVisionObservation` | 合格帧进 `Drive.pendingVision` 待融合 | 进入待融合队列 |
+| 交付 | `localization.addVisionObservation(new VisionObservation(...))` | 合格帧直接交给定位器，当周期融合 | 融合并播种 |
 
-> 注意：`Vision` **只筛选和排队**，不融合。融合在第②步的 `localization.observe` 里。`VisionObservation` 是相机厂商无关的——`Vision` 把 `FrameObservation`（PhotonVision 特有）翻译成它，定位层不知道相机牌子。
+> 注意：`Vision` **只筛选**，不融合。融合在 `Localization.addVisionObservation` 里。`VisionObservation` 是相机厂商无关的——`Vision` 把 `FrameObservation`（PhotonVision 特有）翻译成它，定位层不知道相机牌子。
 
-## 第 2 步｜里程计更新 `Localization.update(inputs)`
+## 第 2 步｜里程计更新 `Localization.addDrivetrainObservation(...)`
 
 逐采样积分，按**采样时刻**推进估计器。
 
@@ -138,9 +140,9 @@
 
 > 标准差是**融合权重**（小=信视觉），不是误差保证。距离越远、标签越少，标准差越大→视觉权重越低。
 
-## 第 4 步｜视觉融合 `Localization.observe(observation, disabled)`
+## 第 4 步｜视觉融合 `Localization.addVisionObservation(observation)`
 
-这是定位的核心。按曝光时刻融合，顺序与里程计批次无关。
+这是定位的核心。按曝光时刻融合；同一周期先送里程计、后送视觉，视觉取历史位姿时历史里已有本周期的轮组批次。
 
 | 子步 | 代码 | 规则 | 例子 T=0.10 |
 | --- | --- | --- | --- |
@@ -164,7 +166,7 @@
 
 | 时机 | 入口 | 做什么 | 例子 |
 | --- | --- | --- | --- |
-| 首次多标签（disabled） | `observe` → `reset(pose)` | 把估计器整体搬到视觉位姿；清历史、清待处理观测、`seeded=true`、`resetTime=now` | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
+| 首次多标签（disabled） | `addVisionObservation` → `reset(pose)` | 把估计器整体搬到视觉位姿；清历史、`seeded=true`、`resetTime=now` | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
 | 手动重置（按钮/自动起点） | `Drive.resetPose(pose)` → `localization.reset` | 同上，额外 `reseed=true`（让轮组生成器从实测状态重新起步） | 开自动前按重置 |
 | 何时不再播种 | `seeded` 一旦为 true | 后续视觉帧只融合、不 reset | T=0.30 单标签：已播种 → 只融合 |
 
@@ -197,9 +199,9 @@
 | 子步 | 判定 | 结果 |
 | --- | --- | --- |
 | `Vision` 去重 | 该相机首帧或时间更新 | 通过 |
-| `Vision` 筛选 | 不是未来帧、有标签、在场内 | 通过，进队列 |
-| `observe` 时间对齐 | 0.20 > resetTime(0.10) | 通过 `BeforeReset` |
-| `observe` 历史范围 | `samplePose(0.20)`：T=2.00 时历史窗口是 [0.50, 2.00]，0.20 < 0.50 | **空** → `NoOdometryHistory` |
+| `Vision` 筛选 | 不是未来帧、有标签、在场内 | 通过，交给定位器 |
+| `addVisionObservation` 时间对齐 | 0.20 > resetTime(0.10) | 通过 `BeforeReset` |
+| `addVisionObservation` 历史范围 | `samplePose(0.20)`：T=2.00 时历史窗口是 [0.50, 2.00]，0.20 < 0.50 | **空** → `NoOdometryHistory` |
 
 > 所以"过期帧"不靠一个人为的年龄阈值拒绝，而是**历史缓冲自然兜底**：超过 1.5 s 的帧取不到历史估计，就无法融合。这是本次简化删掉"照片年龄 0.4 s 硬上限"后的替代机制。
 
@@ -207,7 +209,7 @@
 
 | 接口 | 判定 | 用途 |
 | --- | --- | --- |
-| `localization.healthy()` | 连接/数据有效/批次一致 + `now-timestamp ∈ [-0.01, 0.1)` | 不健康 → `Drive.stop()` 停车，辅助/自动退出 |
+| `localization.healthy()` | 连接/数据有效/批次一致 + `now-timestamp ∈ [-0.01, 0.1)` | 不健康 → 每周期末尾 `Drive.stopIfUnhealthy()` 停车，辅助/自动退出 |
 | `localization.precise()` | healthy 且（已播种 或 0.5 s 内有视觉） | 灯效"警告"：能跑但不够精 |
 | `Quality` 枚举 | `UNAVAILABLE`（不健康）/ `VISION`（0.5 s 内有视觉）/ `SEEDED`（已播种）/ `ODOMETRY`（只有里程计） | 日志 + 灯效 |
 
@@ -237,7 +239,7 @@
 | --- | --- |
 | 位姿只读 Localization | `Drive.getPose()` 只查 `localization.current()`；Phoenix 内部位姿只进日志 |
 | 输入只读一次 | `beforeScheduler` 记一份，调度和输出都用它 |
-| 里程计按采样时刻、视觉按曝光时刻 | `update` 逐采样 `updateWithTime(time,...)`；`observe` 用 `observation.timestampSeconds()` |
+| 里程计按采样时刻、视觉按曝光时刻 | `addDrivetrainObservation` 逐采样 `updateWithTime(time,...)`；`addVisionObservation` 用 `observation.timestampSeconds()` |
 | 后台线程不决策 | DAQ 只复制入队，主线程排空 |
 | 算法可回放 | 传感器输入可记录；算法通过传入时钟取时间，不直接访问 CAN/NT |
 | 不擅自操作真车 | 不提交/推送/刷固件/动电压，除非明确要求 |
@@ -247,7 +249,7 @@
 | 你想做 | 先读 | 改完验证 |
 | --- | --- | --- |
 | 调融合权重/标准差 | `Localization.FusionParameters`、`FrameObservation` 的标准差常量、`docs/guidance/tuning.md` | `LocalizationTest`、`VisionTest`、`FrameObservationTest` |
-| 加/改筛选门槛 | `FrameObservation.rejection`（帧级）、`Localization.observe`（融合级） | 同上；先问"强队默认路径有这个门槛吗" |
+| 加/改筛选门槛 | `FrameObservation.rejection`（帧级）、`Localization.addVisionObservation`（融合级） | 同上；先问"强队默认路径有这个门槛吗" |
 | 改回放行为 | `VisionAssembly.create`、`FieldAssembly.create` | 跑回放对照 |
 | 看周期顺序 | `Robot.robotPeriodic` + `RobotContainer.beforeScheduler/afterScheduler` | — |
 | 模块规则细节 | 各模块自己的 `AGENTS.md`（底盘/视觉/定位/自动/灯效） | — |

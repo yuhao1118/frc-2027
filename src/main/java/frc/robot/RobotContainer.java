@@ -1,4 +1,4 @@
-// 纯组合根：调用装配入口、连接观测数据流、安装绑定与自动工厂。
+// 纯组合根：调用装配入口、创建定位器并接入各机构、安装绑定与自动工厂。
 // 灯效语义效果归 Lights，绑定归 ControlBindings，自动归 AutoFactory，上层流程归 Superstructure。
 // 联盟与时间由容器统一暴露入口。
 package frc.robot;
@@ -8,6 +8,7 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
+import frc.robot.localization.Localization;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveAssembly;
@@ -40,6 +41,7 @@ import org.wpilib.system.Timer;
 /** 纯组合根：装配模块、连接依赖、安装绑定与自动；周期入口与关闭协调在此。 */
 public final class RobotContainer implements AutoCloseable {
   private final Drive drive;
+  private final Localization localization;
   private final Field field;
   private final Vision vision;
   private final DriverControls controls;
@@ -57,10 +59,12 @@ public final class RobotContainer implements AutoCloseable {
       VisionConfig visionConfig,
       LightsConfig lightsConfig,
       ElevatorConfig elevatorConfig) {
-    var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
+    this.localization = new Localization(driveConfig, now(), RobotState::isDisabled);
+    var driveBuilt = DriveAssembly.create(mode, driveConfig, localization);
     this.drive = driveBuilt.drive();
     this.field = FieldAssembly.create();
-    this.vision = VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now());
+    this.vision =
+        VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), localization, now());
     this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
     this.controls = ControlsAssembly.create(mode, this::alliance);
     // 为电梯提供使能状态。
@@ -72,20 +76,25 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     // 为自动和灯效提供联盟状态。
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
-    lights.installPersistent(
-        this::alliance, drive.localization()::healthy, drive.localization()::precise);
+    lights.installPersistent(this::alliance, localization::healthy, localization::precise);
     ControlBindings.install(controls, this::alliance, drive, lights, field, superstructure, now());
   }
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
   public RobotContainer(
-      Drive drive, DriverControls controls, VisionIO visionIO, Field field, Elevator elevator) {
+      Drive drive,
+      Localization localization,
+      DriverControls controls,
+      VisionIO visionIO,
+      Field field,
+      Elevator elevator) {
     this.drive = drive;
+    this.localization = localization;
     this.field = field;
     this.controls = controls;
     this.elevator = elevator;
     var elevatorConfig = ElevatorConfig.combatA();
-    this.vision = new Vision(visionIO, field, drive::queueVisionObservation, now());
+    this.vision = new Vision(visionIO, field, localization, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
     this.superstructure = new Superstructure(elevator, elevatorConfig);
@@ -93,8 +102,7 @@ public final class RobotContainer implements AutoCloseable {
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
-    lights.installPersistent(
-        this::alliance, drive.localization()::healthy, drive.localization()::precise);
+    lights.installPersistent(this::alliance, localization::healthy, localization::precise);
     ControlBindings.install(controls, this::alliance, drive, lights, field, superstructure, now());
   }
 
@@ -145,10 +153,11 @@ public final class RobotContainer implements AutoCloseable {
   public void beforeScheduler() {
     controls.update();
     elevator.readInputs();
+    // 先送里程计、再送视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
     vision.updateInputs();
     lights.readInputs();
-    drive.updateLocalization();
+    drive.stopIfUnhealthy();
   }
 
   public void afterScheduler() {

@@ -1,6 +1,6 @@
 // 相机交给定位器的观测数据：时间、位姿和不确定度。
 // 不绑定具体相机厂商；航向辅助观测不额外加权。
-package frc.robot.localization;
+package frc.robot.subsystems.vision;
 
 import org.wpilib.math.geometry.Pose2d;
 

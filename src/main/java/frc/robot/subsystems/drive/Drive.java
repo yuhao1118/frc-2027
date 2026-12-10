@@ -1,5 +1,5 @@
 // 作为唯一底盘资源，连接原始 IO、定位查询与轮组目标生成。
-// 输入和融合在调度前执行，PathPlanner 统一负责最终约束与轮力。
+// 读取输入时把轮组批次交给定位器，PathPlanner 统一负责最终约束与轮力。
 package frc.robot.subsystems.drive;
 
 import com.pathplanner.lib.config.ModuleConfig;
@@ -8,20 +8,15 @@ import com.pathplanner.lib.util.DriveFeedforwards;
 import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
 import frc.robot.localization.Localization;
-import frc.robot.localization.VisionObservation;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
-import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.*;
-import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
 /** 唯一底盘资源：读输入、查定位、发布轮组目标；命令只通过这里的入口请求运动。 */
@@ -39,7 +34,6 @@ public final class Drive implements Mechanism, AutoCloseable {
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
   private final SwerveSetpointGenerator generator;
   private final SwerveDriveKinematics kinematics;
-  private final ArrayList<VisionObservation> pendingVision = new ArrayList<>();
   private final Alert fault =
       new Alert(
           "Drive",
@@ -49,32 +43,17 @@ public final class Drive implements Mechanism, AutoCloseable {
   private SwerveSetpoint previous;
   private boolean reseed = true;
 
-  public Drive(DriveIO io) {
-    this(io, DriveConfig.combatA(), Timer::getTimestamp, RobotState::isDisabled);
-  }
-
-  public Drive(DriveIO io, DriveConfig config, DoubleSupplier clock, BooleanSupplier disabled) {
-    this(
-        io,
-        config,
-        clock,
-        disabled,
-        Constants.LOOP_PERIOD_SECONDS,
-        Localization.FusionParameters.defaults());
+  public Drive(DriveIO io, Localization localization) {
+    this(io, DriveConfig.combatA(), RobotState::isDisabled, localization);
   }
 
   public Drive(
-      DriveIO io,
-      DriveConfig config,
-      DoubleSupplier clock,
-      BooleanSupplier disabled,
-      double controlPeriod,
-      Localization.FusionParameters fusion) {
+      DriveIO io, DriveConfig config, BooleanSupplier disabled, Localization localization) {
     this.io = io;
     this.config = config;
     this.disabled = disabled;
-    this.controlPeriod = controlPeriod;
-    localization = new Localization(config, clock, fusion);
+    this.controlPeriod = Constants.LOOP_PERIOD_SECONDS;
+    this.localization = localization;
 
     // generator 与物理导出共用模型，模块配置保持每台底盘独立。
     var model = config.drive();
@@ -99,19 +78,25 @@ public final class Drive implements Mechanism, AutoCloseable {
   public void readInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Drive/State", inputs);
+    localization.addDrivetrainObservation(drivetrainObservation());
   }
 
-  public void updateLocalization() {
-    localization.update(inputs);
+  /** 定位需要的轮组批次与设备状态，取自本周期已记录的输入。 */
+  private DrivetrainObservation drivetrainObservation() {
+    return new DrivetrainObservation(
+        inputs.connected,
+        inputs.odometryValid,
+        inputs.deviceReset,
+        inputs.sampleTimestamps,
+        inputs.sampleYawRadians,
+        inputs.sampleDistancesMeters,
+        inputs.sampleAnglesRadians,
+        inputs.sampleValid,
+        inputs.velocity);
+  }
 
-    // 视觉按曝光时刻排序后逐帧融合，顺序与里程计批次无关。
-    pendingVision.sort(
-        Comparator.comparingDouble(VisionObservation::timestampSeconds)
-            .thenComparing(VisionObservation::source));
-    for (var observation : pendingVision) {
-      localization.observe(observation, disabled.getAsBoolean());
-    }
-    pendingVision.clear();
+  /** 每周期输入与定位更新后调用：机器人禁用或定位不健康时停止输出。 */
+  public void stopIfUnhealthy() {
     fault.set(!localization.healthy());
     if (disabled.getAsBoolean() || !localization.healthy()) {
       stop();
@@ -267,17 +252,12 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   public void resetPose(Pose2d pose) {
     localization.reset(pose);
-    pendingVision.clear();
     reseed = true;
     Logger.recordOutput("Drive/PoseReset", pose);
   }
 
   public Optional<Pose2d> samplePose(double timestamp) {
     return localization.samplePose(timestamp);
-  }
-
-  public void queueVisionObservation(VisionObservation observation) {
-    pendingVision.add(observation);
   }
 
   /** 持有期间把四轮摆成 X 形锁定；退出时恢复普通停止。 */

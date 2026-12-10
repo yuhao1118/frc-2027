@@ -1,11 +1,11 @@
 # 视觉 IO 规则
 
-`Vision`（`subsystems/vision/`）管理多相机。IO 层（`VisionIO`）只负责从设备取帧；融合在主线程的 `Localization` 里做，不在异步设备线程做。
+`Vision`（`subsystems/vision/`）管理多相机。IO 层（`VisionIO`）只负责从设备取帧；融合在主线程的 `Localization` 里做，不在异步设备线程做。`Localization` 由容器创建后注入 `Vision`。
 
 ## IO 的职责
 
 - 取到**未去重、未过滤的完整帧**，原样保留曝光时刻、发布时刻、同步质量、标签数、求解类型和位姿，作为结构化 `FrameObservation` 经 `@AutoLog` 记录（不经 Gson）。标签 ID 合法性（已知且不重复）在 `Solver` 侧用场地布局校验，不合法的帧以 `tagCount=0` 交付。
-- `Logger.processInputs` 记录后，`Vision` 在主线程做帧筛选和发布；融合交给 `Localization`。
+- `Logger.processInputs` 记录后，`Vision` 在主线程做帧筛选；合格帧翻译成 `VisionObservation`（相机厂商无关，定义在本包）后调用 `Localization.addVisionObservation` 直接送入定位器，融合在 `Localization` 里完成。
 - 同一次设备读取取最后一帧的有效场地 Tag ID，去重排序后记录 `tagIds` / `tagCameraIndices`。无新帧保持快照，空帧或断连清空；组合 IO 按 cameraOffset 偏移索引。`Vision` 使用 RobotContainer 经 FieldAssembly 创建的同一原生 `Field`，每周期输出 `Vision/<逻辑名>/TagPoses: Pose3d[]`，即使观测被拒绝也能显示检测标签。空输出清除旧线；显示只用记录输入，不反读 NT，不回填旧格式。
 - 视觉不封装或加载场地，不修改共享布局原点；布局选择、尺寸、标签集合、边界查询与联盟变换在 `field/` 维护，场地是所有运行模式的必需配置。
 

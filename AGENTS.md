@@ -108,7 +108,7 @@ frc/robot/
 
 `Robot.robotPeriodic()` 每周期（10 ms）固定四步，顺序不能乱：
 
-1. **输入**（`RobotContainer.beforeScheduler`）：读手柄、底盘、视觉、灯效设备并记录；再 `drive.updateLocalization()` 融合出本周期位姿。本周期控制只用这一份输入。
+1. **输入**（`RobotContainer.beforeScheduler`）：读手柄、底盘、视觉、灯效设备并记录；`Drive`、`Vision` 读取输入时把观测交给 `Localization`，最后 `drive.stopIfUnhealthy()` 按定位健康状态停车。本周期控制只用这一份输入。
 2. **定位**：Localization 按采样时刻更新里程计，再按曝光时刻融合视觉。控制、历史、预测都查这一个估计器。
 3. **调度**（`Scheduler.getDefault().run()`）：处理按钮绑定、默认命令、OpMode 生命周期和上层根图。Drive 是唯一底盘 requirement。
 4. **输出**（`RobotContainer.afterScheduler`）：命令通过 `Drive.runVelocity` 把请求交给 PathPlanner generator 解算成四轮状态与轮力并发布；灯效续租并 25 Hz 渲染。
@@ -134,6 +134,7 @@ frc/robot/
 - **仿真与实车同一套控制链**。Sim IO 继承真实 IO，只模拟机构物理；闭环、限流和设备配置由厂商仿真执行，Java 里不另写 PID 或电压计算。
 - **固定周期顺序**：读输入并记录 → 定位 → 调度 → 灯效。`periodic()` 不重复读取或融合；后台只做采样缓存或官方仿真，控制与定位决策留在主线程。
 - **位姿只读 Localization**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
+- **定位器由容器创建，机构只送观测**。`RobotContainer` 创建 `Localization` 并注入 `Drive`、`Vision`；两者读取输入时调用 `addDrivetrainObservation` / `addVisionObservation`，同一周期先送里程计、后送视觉。融合只在 `Localization` 内完成，`Drive` 不缓存视觉观测，定位因此不依附任何单个机构。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；不虚构第二队号。联盟与时间同属框架全局状态：由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，自动、常驻灯效与驾驶视角共用这一入口；不在 `DriverIO` 复制记录，未知保持 empty 不兜底为蓝，回放由框架 `DriverStation/AllianceStation` 恢复。
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。
 - **生成结构不手改，标定值可手调**。官方生成结构不改；改生成输入后重生成。TunerConstants 标定参数（增益/极速等）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。物理模型变更同步导出路径。

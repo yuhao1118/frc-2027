@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.Constants;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldTransforms;
+import frc.robot.localization.Localization;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
@@ -52,12 +53,18 @@ class DriveAssistTest {
     SimHooks.resumeTiming();
   }
 
-  // 一个控制周期：推进仿真时间、读输入并融合，再让调度器执行命令。
+  // 一个控制周期：推进仿真时间、读输入，再让调度器执行命令。
   private static void tick(Drive drive) {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
-    drive.updateLocalization();
+    drive.stopIfUnhealthy();
     Scheduler.getDefault().run();
+  }
+
+  // 每个用例独立的定位器；这些用例只经 resetPose 提供位姿，不送入视觉观测。
+  private static Drive drive(FakeDriveIO io) {
+    var localization = new Localization(DriveConfig.combatA(), Timer::getTimestamp, () -> false);
+    return new Drive(io, DriveConfig.combatA(), () -> false, localization);
   }
 
   private static void scheduleAndTick(Drive drive, Command command) {
@@ -76,7 +83,7 @@ class DriveAssistTest {
   void finishSettlesAndTimeoutIsSeparateFromSuccess() {
     // 纯命令逻辑测试：resetPose 到目标验证成功；不可达目标验证超时。
     var io = new FakeDriveIO();
-    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+    try (var drive = drive(io)) {
       tick(drive);
       var target = new Pose2d(1.5, .5, Rotation2d.fromDegrees(30));
       drive.resetPose(target);
@@ -113,7 +120,7 @@ class DriveAssistTest {
     var io = new FakeDriveIO();
     var target = new AtomicReference<>(Pose2d.ZERO);
     var override = new AtomicReference<>(false);
-    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+    try (var drive = drive(io)) {
       tick(drive);
       drive.resetPose(Pose2d.ZERO);
       var c =
@@ -138,7 +145,7 @@ class DriveAssistTest {
   void cancellingRecordsCancelledResult() {
     // 被取消时记录取消结果，而不是成功或超时。
     var io = new FakeDriveIO();
-    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+    try (var drive = drive(io)) {
       tick(drive);
       drive.resetPose(Pose2d.ZERO);
       var c =
@@ -160,7 +167,7 @@ class DriveAssistTest {
     var io = new FakeDriveIO();
     var request =
         new AtomicReference<>(new DriveRequest(true, .3, 0, 0, false, false, Rotation2d.ZERO));
-    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+    try (var drive = drive(io)) {
       tick(drive);
       drive.resetPose(new Pose2d(0, 0, Rotation2d.fromDegrees(179)));
       var command = new DriveWithHeading(drive, request::get, () -> Rotation2d.fromDegrees(-179));

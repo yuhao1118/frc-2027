@@ -3,8 +3,10 @@
 package frc.robot.localization;
 
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
+import frc.robot.subsystems.drive.DrivetrainObservation;
+import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.estimator.SwerveDrivePoseEstimator;
@@ -16,7 +18,12 @@ import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 import org.wpilib.math.kinematics.*;
 import org.wpilib.math.linalg.VecBuilder;
 
-/** 控制位姿的统一来源：当前、历史和预测都从这里查询。只在主线程访问，不读硬件。 */
+/**
+ * 控制位姿的统一来源：当前、历史和预测都从这里查询。只在主线程访问，不读硬件。
+ *
+ * <p>由 RobotContainer 创建并交给底盘与视觉：两者读取输入时分别送入各自包内定义的 {@link DrivetrainObservation} 和 {@link
+ * VisionObservation}，融合在这里完成。
+ */
 public final class Localization {
   /** 里程计过程噪声在构造时传入；视觉标准差由观测携带，不另设全局倍率。 */
   public record FusionParameters(double odometryXY, double odometryYaw) {
@@ -44,6 +51,7 @@ public final class Localization {
   private final TimeInterpolatableBuffer<Rotation2d> headingHistory =
       TimeInterpolatableBuffer.createBuffer(1.5);
   private final DoubleSupplier clock;
+  private final BooleanSupplier disabled;
   private final FusionParameters parameters;
   private SwerveModulePosition[] positions = zeroPositions();
   private Rotation2d heading = Rotation2d.ZERO;
@@ -56,12 +64,17 @@ public final class Localization {
   private int rejectedSamples;
   private int acceptedVision;
 
-  public Localization(DriveConfig config, DoubleSupplier clock) {
-    this(config, clock, FusionParameters.defaults());
+  public Localization(DriveConfig config, DoubleSupplier clock, BooleanSupplier disabled) {
+    this(config, clock, disabled, FusionParameters.defaults());
   }
 
-  public Localization(DriveConfig config, DoubleSupplier clock, FusionParameters parameters) {
+  public Localization(
+      DriveConfig config,
+      DoubleSupplier clock,
+      BooleanSupplier disabled,
+      FusionParameters parameters) {
     this.clock = clock;
+    this.disabled = disabled;
     this.parameters = parameters;
     var kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
     fused =
@@ -76,12 +89,13 @@ public final class Localization {
     odometry = new SwerveDriveOdometry(kinematics, heading, positions);
   }
 
-  public void update(DriveIOInputs inputs) {
-    velocity = inputs.velocity;
-    healthy = inputs.connected && inputs.odometryValid && !inputs.deviceReset;
+  /** 送入一个控制周期的轮组批次：按采样时刻积分里程计，并刷新健康状态。 */
+  public void addDrivetrainObservation(DrivetrainObservation observation) {
+    velocity = observation.velocity();
+    healthy = observation.connected() && observation.odometryValid() && !observation.deviceReset();
     double now = clock.getAsDouble();
-    if (consistentBatchShape(inputs)) {
-      updateSamples(inputs, now);
+    if (consistentBatchShape(observation)) {
+      updateSamples(observation, now);
     } else {
       // 各样本数组长度应该一致：真实和仿真 IO 保证这一点，回放日志不一定，这里直接判为不可用。
       healthy = false;
@@ -98,19 +112,19 @@ public final class Localization {
   }
 
   /** 各样本数组长度应该一致；这是真实和仿真 IO 的保证，回放日志不一定满足。 */
-  private static boolean consistentBatchShape(DriveIOInputs inputs) {
-    int n = inputs.sampleTimestamps.length;
-    return inputs.sampleYawRadians.length == n
-        && inputs.sampleValid.length == n
-        && inputs.sampleDistancesMeters.length == n * 4
-        && inputs.sampleAnglesRadians.length == n * 4;
+  private static boolean consistentBatchShape(DrivetrainObservation observation) {
+    int n = observation.sampleTimestamps().length;
+    return observation.sampleYawRadians().length == n
+        && observation.sampleValid().length == n
+        && observation.sampleDistancesMeters().length == n * 4
+        && observation.sampleAnglesRadians().length == n * 4;
   }
 
-  private void updateSamples(DriveIOInputs inputs, double now) {
-    for (int s = 0; s < inputs.sampleTimestamps.length; s++) {
-      double time = inputs.sampleTimestamps[s];
+  private void updateSamples(DrivetrainObservation observation, double now) {
+    for (int s = 0; s < observation.sampleTimestamps().length; s++) {
+      double time = observation.sampleTimestamps()[s];
       if (!healthy
-          || !inputs.sampleValid[s]
+          || !observation.sampleValid()[s]
           || time <= timestamp
           || time < resetTime
           || time > now + .01) {
@@ -119,8 +133,8 @@ public final class Localization {
       }
 
       // sampleValid 已在 IO 层判定过数据质量，这里只处理时间对齐。
-      positions = moduleSample(inputs, s);
-      heading = new Rotation2d(inputs.sampleYawRadians[s]);
+      positions = moduleSample(observation, s);
+      heading = new Rotation2d(observation.sampleYawRadians()[s]);
       timestamp = time;
       fused.updateWithTime(time, heading, positions);
       odometry.update(heading, positions);
@@ -129,18 +143,20 @@ public final class Localization {
     }
   }
 
-  private static SwerveModulePosition[] moduleSample(DriveIOInputs inputs, int index) {
+  private static SwerveModulePosition[] moduleSample(DrivetrainObservation observation, int index) {
     var sample = new SwerveModulePosition[4];
     for (int module = 0; module < 4; module++) {
       int k = index * 4 + module;
       sample[module] =
           new SwerveModulePosition(
-              inputs.sampleDistancesMeters[k], new Rotation2d(inputs.sampleAnglesRadians[k]));
+              observation.sampleDistancesMeters()[k],
+              new Rotation2d(observation.sampleAnglesRadians()[k]));
     }
     return sample;
   }
 
-  public String observe(VisionObservation observation, boolean disabled) {
+  /** 送入一条合格的视觉观测并按曝光时刻融合；返回接受结果或拒绝原因。 */
+  public String addVisionObservation(VisionObservation observation) {
     double time = observation.timestampSeconds();
     String rejection = observationRejection(observation);
     if (!rejection.isEmpty()) {
@@ -154,7 +170,7 @@ public final class Localization {
     }
 
     // 首次多标签观测用来初始化位姿，其余合格观测更新当前估计。
-    boolean bootstrap = canInitialize(observation, disabled);
+    boolean bootstrap = canInitialize(observation);
     String acceptance = "Accepted";
     if (bootstrap) {
       reset(observation.pose());
@@ -178,8 +194,8 @@ public final class Localization {
     return "";
   }
 
-  private boolean canInitialize(VisionObservation observation, boolean disabled) {
-    return !seeded && disabled && observation.suitableForInitialization();
+  private boolean canInitialize(VisionObservation observation) {
+    return !seeded && disabled.getAsBoolean() && observation.suitableForInitialization();
   }
 
   private void fuseObservation(VisionObservation observation) {

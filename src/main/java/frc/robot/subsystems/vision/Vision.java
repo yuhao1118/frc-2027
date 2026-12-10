@@ -1,10 +1,9 @@
-// 在主线程验证相机帧、逐相机去重并交付定位观测。
+// 在主线程验证相机帧、逐相机去重，并把合格观测交给定位器。
 // 真实、仿真和回放共用同一过滤流程及记录字段。
 package frc.robot.subsystems.vision;
 
-import frc.robot.localization.VisionObservation;
+import frc.robot.localization.Localization;
 import java.util.*;
-import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
@@ -12,12 +11,12 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
-/** 主线程帧校验与逐相机去重，真实/仿真/回放流程一致。 */
+/** 主线程帧校验与逐相机去重，合格观测直接交给定位器；真实/仿真/回放流程一致。 */
 public final class Vision implements AutoCloseable {
   private final VisionIO io;
   private final VisionIOInputsAutoLogged inputs = new VisionIOInputsAutoLogged();
   private final Field field;
-  private final Consumer<VisionObservation> consumer;
+  private final Localization localization;
   private final DoubleSupplier clock;
   private final Map<String, Double> lastCapture = new HashMap<>();
   private final Alert stale =
@@ -25,15 +24,14 @@ public final class Vision implements AutoCloseable {
           "Vision", "Cameras unavailable", "No fresh camera observations.", Alert.Level.MEDIUM);
   private double lastAccepted = Double.NEGATIVE_INFINITY;
 
-  public Vision(VisionIO io, Field field, Consumer<VisionObservation> consumer) {
-    this(io, field, consumer, Timer::getTimestamp);
+  public Vision(VisionIO io, Field field, Localization localization) {
+    this(io, field, localization, Timer::getTimestamp);
   }
 
-  public Vision(
-      VisionIO io, Field field, Consumer<VisionObservation> consumer, DoubleSupplier clock) {
+  public Vision(VisionIO io, Field field, Localization localization, DoubleSupplier clock) {
     this.io = io;
     this.field = field;
-    this.consumer = consumer;
+    this.localization = localization;
     this.clock = clock;
   }
 
@@ -47,7 +45,7 @@ public final class Vision implements AutoCloseable {
       Logger.recordOutput("Vision/" + inputs.cameras[i] + "/Connected", inputs.connected[i]);
     }
 
-    // 结构化观测直接来自 IO，无需解码；按曝光时刻跨相机排序，各相机独立去重后发布定位观测。
+    // 结构化观测直接来自 IO，无需解码；按曝光时刻跨相机排序，各相机独立去重后交给定位器。
     double now = clock.getAsDouble();
     var frames = new ArrayList<>(List.of(inputs.frames));
     frames.sort(
@@ -64,7 +62,7 @@ public final class Vision implements AutoCloseable {
       }
       if (reason.isEmpty()) {
         lastCapture.put(camera, f.captureTime());
-        consumer.accept(
+        localization.addVisionObservation(
             new VisionObservation(
                 f.pose(),
                 f.captureTime(),

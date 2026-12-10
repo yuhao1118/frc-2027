@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import frc.robot.Constants;
+import frc.robot.localization.Localization;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
@@ -67,12 +68,18 @@ class FollowTrajectoryTest {
     return new Trajectory<>("test", samples, List.of(0), List.of());
   }
 
-  // 一个控制周期：推进仿真时间、读输入并融合，再让调度器执行命令。
+  // 一个控制周期：推进仿真时间、读输入，再让调度器执行命令。
   private static void tick(Drive drive) {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
-    drive.updateLocalization();
+    drive.stopIfUnhealthy();
     Scheduler.getDefault().run();
+  }
+
+  // 每个用例独立的定位器；这些用例只经 resetPose 提供位姿，不送入视觉观测。
+  private static Drive drive(FakeDriveIO io) {
+    var localization = new Localization(DriveConfig.combatA(), Timer::getTimestamp, () -> false);
+    return new Drive(io, DriveConfig.combatA(), () -> false, localization);
   }
 
   @Test
@@ -80,7 +87,7 @@ class FollowTrajectoryTest {
     // 纯命令逻辑测试：沿轨迹 sample 调 resetPose 提供状态机输入，验证 SUCCESS。
     var io = new FakeDriveIO();
     var trajectory = straightLine(4);
-    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+    try (var drive = drive(io)) {
       tick(drive);
       var auto =
           new FollowTrajectory(
@@ -109,7 +116,7 @@ class FollowTrajectoryTest {
     // 未知联盟：首个周期即结束且不重置原位姿；已知红方：按官方 mirrorY 重置起点。
     var io = new FakeDriveIO();
     var trajectory = straightLine(4);
-    try (var drive = new Drive(io, DriveConfig.combatA(), Timer::getTimestamp, () -> false)) {
+    try (var drive = drive(io)) {
       tick(drive);
       var unknownStart = drive.getPose();
       var unknown =

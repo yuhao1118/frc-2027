@@ -1,9 +1,9 @@
-// 按运行模式选择视觉 IO，连接相机观测到定位。
+// 按运行模式选择视觉 IO，把合格观测交给定位器。
 // 回放不创建相机；所有模式共用容器传入的场地，仿真从模型位姿供应者曝光。
 package frc.robot.subsystems.vision;
 
 import frc.robot.Constants.Mode;
-import frc.robot.subsystems.drive.Drive;
+import frc.robot.localization.Localization;
 import frc.robot.subsystems.drive.DriveIO;
 import frc.robot.subsystems.drive.DriveIOSim;
 import java.util.Optional;
@@ -12,7 +12,7 @@ import java.util.function.DoubleSupplier;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Rotation2d;
 
-/** 视觉装配：模式决定 IO，曝光时刻的历史航向由定位提供。 */
+/** 视觉装配：模式决定 IO，合格观测交给容器创建的定位器。 */
 public final class VisionAssembly {
   private VisionAssembly() {}
 
@@ -21,24 +21,16 @@ public final class VisionAssembly {
       VisionConfig config,
       Field field,
       DriveIO driveIO,
-      Drive drive,
+      Localization localization,
       DoubleSupplier clock) {
     return new Vision(
-        ioFor(mode, config, field, driveIO, drive, clock),
-        field,
-        drive::queueVisionObservation,
-        clock);
+        ioFor(mode, config, field, driveIO, localization), field, localization, clock);
   }
 
   private static VisionIO ioFor(
-      Mode mode,
-      VisionConfig config,
-      Field field,
-      DriveIO driveIO,
-      Drive drive,
-      DoubleSupplier clock) {
+      Mode mode, VisionConfig config, Field field, DriveIO driveIO, Localization localization) {
     // 用曝光时刻的历史航向辅助解算，不能用相机交付时的当前朝向。
-    DoubleFunction<Optional<Rotation2d>> heading = drive.localization()::sampleHeading;
+    DoubleFunction<Optional<Rotation2d>> heading = localization::sampleHeading;
     if (mode == Mode.SIM && driveIO instanceof DriveIOSim sim) {
       // 模型位姿供应者：官方 VisionSystemSim.update 从此取当前模型位姿。
       return new VisionIOPhotonVisionSim(

@@ -8,7 +8,9 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.localization.Localization;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.vision.VisionIO;
@@ -63,6 +65,7 @@ class RobotContainerTest {
   private Driver driver;
   private DriverControls controls;
   private FakeDriveIO io;
+  private Localization localization;
   private FakeElevatorIO elevatorIO;
   private Drive drive;
   private RobotContainer container;
@@ -88,7 +91,9 @@ class RobotContainerTest {
     driver = new Driver();
     controls = new DriverControls(driver, MatchState::getAlliance);
     io = new FakeDriveIO();
-    drive = new Drive(io);
+    localization =
+        new Localization(DriveConfig.combatA(), Timer::getTimestamp, RobotState::isDisabled);
+    drive = new Drive(io, localization);
     elevatorIO = new FakeElevatorIO();
     var elevator =
         new Elevator(
@@ -96,6 +101,7 @@ class RobotContainerTest {
     container =
         new RobotContainer(
             drive,
+            localization,
             controls,
             new VisionIO() {
               @Override
