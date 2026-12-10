@@ -5,8 +5,10 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -44,7 +46,8 @@ class VisionSimTest {
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, modelPose::get, t -> Optional.empty(), 7)) {
+        new VisionIOPhotonVisionSim(
+            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 7)) {
       var in = new VisionIO.VisionIOInputs();
       var seen = new HashSet<String>();
       // 推进约 0.8 秒真实时间，收集已交付帧。
@@ -67,7 +70,8 @@ class VisionSimTest {
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, modelPose::get, t -> Optional.empty(), 8)) {
+        new VisionIOPhotonVisionSim(
+            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 8)) {
       var in = new VisionIO.VisionIOInputs();
       // 推进真实时间让官方系统曝光并处理帧。
       for (int i = 0; i < 80; i++) {
@@ -85,13 +89,52 @@ class VisionSimTest {
   }
 
   @Test
+  void placementDiscardsFramesRenderedAtOldPose() throws Exception {
+    // 模型搬到新位置后，按旧位置渲染、还在延迟队列里的帧不再交付；之后交付的帧来自新位置。
+    var vision = isolatedConfig(12);
+    var field = loadField();
+    var modelPose = modelPoseAt(new Pose2d(2, 2, Rotation2d.ZERO));
+    var placements = new AtomicInteger();
+    try (var sim =
+        new VisionIOPhotonVisionSim(
+            vision, field, modelPose::get, placements::get, t -> Optional.empty(), 12)) {
+      var in = new VisionIO.VisionIOInputs();
+      // 先在旧位置跑出帧。
+      for (int i = 0; i < 60; i++) {
+        sim.updateInputs(in);
+        Timer.delay(.01);
+      }
+
+      // 搬到 1.6 m 外的新位置：旧位置的帧若混进来，解算位置会离新位置约 1.6 m。
+      modelPose.set(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
+      placements.incrementAndGet();
+      var solved = new ArrayList<FrameObservation>();
+      for (int i = 0; i < 60; i++) {
+        sim.updateInputs(in);
+        for (var f : in.frames) {
+          if (f.tagCount() > 0) {
+            solved.add(f);
+          }
+        }
+        Timer.delay(.01);
+      }
+      assertFalse(solved.isEmpty(), "Frames should arrive from the new placement");
+      for (var f : solved) {
+        double offset = Math.hypot(f.x() - 2.5, f.y() - 3.5);
+        assertTrue(offset < 1.0, "frame solved " + offset + " m away from the new placement");
+      }
+    }
+  }
+
+  @Test
   void standardSimFieldPublishedToNetworkTables() throws Exception {
     // 标准 Field2d 经 Telemetry.log 发布到 NT，供兼容 Field2d 的仪表盘查看。
     var vision = isolatedConfig(10);
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, modelPose::get, t -> Optional.empty(), 10)) {
+        new VisionIOPhotonVisionSim(
+            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 10)) {
       var in = new VisionIO.VisionIOInputs();
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);

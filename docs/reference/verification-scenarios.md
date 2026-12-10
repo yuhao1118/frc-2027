@@ -8,7 +8,7 @@
 
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
 | --- | --- |
-| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用全部设备/请求/反馈，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿。 |
+| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用全部设备/请求/反馈，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。 |
 | `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
 | `RobotContainer`（生产构造器） | SIM 模式经 `DriveAssembly.create(SIM,...)` → `DriveIOSim`、`VisionAssembly.create(SIM,...)` → `VisionIOPhotonVisionSim`、`LightsIOSim` 装配全部 IO，真实控制代码经调度器驱动这些 IO。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
@@ -36,7 +36,7 @@
 | 禁用停车 | straight/arc 运行中 DS 禁用 | `Drive/Request`、`Simulation/TrueVelocity`、`Auto/Result` | `Drive/Request=Idle` 且 `TrueVelocity` 速度衰减至停；`Auto/Result=CANCELLED` |
 | 取消重运行 | 独立从 2,2,0 启动；自动刚开始车身未离起点时 DS 禁用取消，再选同一路线使能 | `Scheduler/Events`、`Auto/Phase`、`Auto/Result` | 本次 `Scheduler/Events` 含 INITIALIZE/INTERRUPT/FINISH；新 `Auto/Phase` 重启；最终 `Auto/Result=SUCCESS` |
 
-取消重运行须输入可复现：在自动刚开始且车身尚未离开起点时禁用取消。若已行驶改变初态，先停止并从 2,2,0 重启仿真——`resetPose` 只重置估计器，不能摆放真车。读本次 `Scheduler/Events` 与新 `Auto/Phase` 及最终 `Result`，不只读残留 `SUCCESS`。
+取消重运行须输入可复现：在自动刚开始且车身尚未离开起点时禁用取消。若已行驶改变初态，直接再次使能即可——自动开始时 `resetPose` 会把模型和估计一起摆回起点，相当于重新摆放。读本次 `Scheduler/Events` 与新 `Auto/Phase` 及最终 `Result`，不只读残留 `SUCCESS`。
 
 ## 4. 误差记录
 

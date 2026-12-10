@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.photonvision.PhotonCamera;
 import org.photonvision.simulation.PhotonCameraSim;
@@ -27,10 +28,11 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       VisionConfig visionConfig,
       Field field,
       Supplier<Pose2d> modelPose,
+      IntSupplier placements,
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed) {
     var cameraSims = createCameraSims(visionConfig, field, seed);
-    producer = new VisionSimProducer(cameraSims, field, modelPose);
+    producer = new VisionSimProducer(cameraSims, field, modelPose, placements);
     // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 Solver。
     var readerList = new ArrayList<VisionIO>();
     for (var c : cameraSims) {

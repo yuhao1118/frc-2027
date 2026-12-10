@@ -27,7 +27,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 - `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器不保存第二份来源时间表，只处理 reset 与历史范围。
 - 历史缓冲由 `updateSamples` 每采样 O(1) 追加，**不在视觉融合后回填重同步**；历史查询返回处理时刻位姿（含此前视觉修正）。过期帧超出历史范围即无法融合，不另设照片年龄上限。
 - 多标签与可靠完整单标签（`SINGLE_TAG_PNP`）是独立视觉航向，按各自标准差融合平移与航向；历史航向辅助（`HEADING_ASSISTED_SINGLE_TAG`）与 Constrained 地面约束解（`CONSTRAINED`）的 `independentHeading=false`，yaw 非独立观测，仅融合平移（yaw 标准差置 1e6）。多标签才能自动初始化位姿：机器人禁用时，首个多标签观测用来播种。
-- `reset` 清理旧历史，**不移动仿真真值**（仿真真值由 SIM 启动参数决定）。
+- `reset` 清理旧历史，只动估计器。仿真真值不在这里处理：`Drive.resetPose` 把位姿同时交给 IO，SIM 的 `DriveIOSim` 把模型一起摆到该位姿。
 - 历史查询越界或过期返回缺值。
 - 预测用恒定机器人速度做 SE(2) 积分，最长 250 ms；预测输出**不写回估计器**，只作辅助查询。
 
@@ -35,7 +35,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 ## 安全边界
 
-断连、设备重启、样本过期或位姿估计不可用时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。
+断连、设备重启、样本过期或位姿估计不可用时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。`resetPose` 同时把位姿交给 IO：SIM 的 `DriveIOSim` 把模型一起摆到该位姿，相当于把车搬过去，陀螺仪读数保持连续；实车 IO 只重置估计。
 
 ## 改动后验证
 
