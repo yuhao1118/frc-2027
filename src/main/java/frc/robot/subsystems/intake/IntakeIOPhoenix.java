@@ -46,7 +46,7 @@ public class IntakeIOPhoenix implements IntakeIO {
   private final BaseStatusSignal centeringVoltageSignal;
   private final BaseStatusSignal centeringRotorPositionSignal;
 
-  // 常驻请求去重：roller/centering 固定电压不每周期重复 setControl。控制模式/请求由 Subsystem 维护并 recordOutput。
+  // 常驻请求去重：roller/centering 固定电压不每周期重复 setControl。控制模式/请求由机构类维护并 recordOutput。
   private double lastPivotTarget = Double.NaN;
   private boolean pivotStopped = true;
   private double lastRollerVolts = Double.NaN;

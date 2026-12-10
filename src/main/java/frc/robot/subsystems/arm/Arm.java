@@ -116,7 +116,7 @@ public final class Arm implements Mechanism, AutoCloseable {
   private RollerState lastRoller = RollerState.OFF;
   private boolean stopPending = true;
 
-  // 实际下发的控制模式与请求（Subsystem 维护并 recordOutput，不放 Inputs；REPLAY 重算）。
+  // 实际下发的控制模式与请求（机构类维护并 recordOutput，不放 Inputs；REPLAY 重算）。
   private String pivotControlMode = "Stop";
   private double pivotPositionRequestRad = Double.NaN;
   private String rollerControlMode = "Stop";
@@ -221,7 +221,7 @@ public final class Arm implements Mechanism, AutoCloseable {
     // 日志记录设备读回电压（上一周期），仅作诊断输入。
     Logger.recordOutput("Arm/Volts", inputs.appliedVolts);
     Logger.recordOutput("Arm/RollerVolts", inputs.rollerAppliedVolts);
-    // 实际下发的控制模式与请求（Subsystem 维护，非设备读回；REPLAY 重算）。
+    // 实际下发的控制模式与请求（机构类维护，非设备读回；REPLAY 重算）。
     Logger.recordOutput("Arm/PivotControlMode", pivotControlMode);
     Logger.recordOutput("Arm/PivotPositionRequest", pivotPositionRequestRad);
     Logger.recordOutput("Arm/RollerControlMode", rollerControlMode);

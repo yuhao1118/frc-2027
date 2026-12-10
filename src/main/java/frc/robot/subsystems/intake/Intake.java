@@ -72,7 +72,7 @@ public final class Intake implements Mechanism, AutoCloseable {
   private double effectivePivotRad = 0.0;
   private RollerState requestedRoller = RollerState.OFF;
   private boolean stopPending = true;
-  // 实际下发的控制模式与请求（Subsystem 维护并 recordOutput，不放 Inputs；REPLAY 重算）。
+  // 实际下发的控制模式与请求（机构类维护并 recordOutput，不放 Inputs；REPLAY 重算）。
   private String pivotControlMode = "Stop";
   private double pivotPositionRequestRad = Double.NaN;
   private double rollerVoltsRequest = 0.0;
@@ -153,7 +153,7 @@ public final class Intake implements Mechanism, AutoCloseable {
     Logger.recordOutput("Intake/Volts", inputs.appliedVolts);
     Logger.recordOutput("Intake/RollerVolts", inputs.rollerVolts);
     Logger.recordOutput("Intake/CenteringVolts", inputs.centeringVolts);
-    // 实际下发的控制模式与请求（Subsystem 维护，非设备读回；REPLAY 重算）。
+    // 实际下发的控制模式与请求（机构类维护，非设备读回；REPLAY 重算）。
     Logger.recordOutput("Intake/PivotControlMode", pivotControlMode);
     Logger.recordOutput("Intake/PivotPositionRequest", pivotPositionRequestRad);
     Logger.recordOutput("Intake/RollerVoltsRequest", rollerVoltsRequest);

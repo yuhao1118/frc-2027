@@ -50,7 +50,7 @@ public class ArmIOPhoenix implements ArmIO {
   // CANcoder position 信号（启动校准用），显式设频。SIM 子类需访问以判断信号已发布回填值。
   protected final BaseStatusSignal cancoderPositionSignal;
 
-  // 去重：固定目标不每周期重复 setControl。控制模式/请求由 Subsystem 维护并 recordOutput，不放 Inputs。
+  // 去重：固定目标不每周期重复 setControl。控制模式/请求由机构类维护并 recordOutput，不放 Inputs。
   private double lastPivotTarget = Double.NaN;
   private boolean pivotStopped = true;
   private double lastRollerDuty = Double.NaN;
@@ -189,7 +189,7 @@ public class ArmIOPhoenix implements ArmIO {
             rollerVoltageSignal,
             rollerCurrentSignal,
             rollerRotorPositionSignal);
-    // 机构转数 → 弧度在 IO 边界一次换算。Inputs 只含设备反馈，控制模式/请求由 Subsystem 维护。
+    // 机构转数 → 弧度在 IO 边界一次换算。Inputs 只含设备反馈，控制模式/请求由机构类维护。
     double mechRot = pivotPositionSignal.getValueAsDouble();
     inputs.positionRad = mechRot * 2.0 * Math.PI;
     inputs.velocityRadS = pivotVelocitySignal.getValueAsDouble() * 2.0 * Math.PI;
