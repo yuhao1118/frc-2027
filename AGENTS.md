@@ -66,7 +66,7 @@ frc/robot/
 ├── RobotContainer.java   纯组合根：装配各模块、连接数据流、周期入口与关闭协调
 ├── generated/            CTRE 官方 A/B 常量与原生设备类型——官方结构不手改，TunerConstants 标定参数允许人工二次标定
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
-├── field/                FieldAssembly + 布局选择、几何查询与红蓝镜像变换
+├── field/                FieldAssembly + 布局选择、几何查询与红蓝换边
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
 ├── opmode/               WPILib 2027 原生 OpMode：auto/（@Autonomous 自动）、teleop/、utility/（标定）
 ├── superstructure/       唯一的上层状态机根图：持有机构依赖、缓冲请求

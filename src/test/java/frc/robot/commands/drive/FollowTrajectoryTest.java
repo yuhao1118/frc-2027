@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import frc.robot.Constants;
+import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
@@ -110,8 +111,8 @@ class FollowTrajectoryTest {
   }
 
   @Test
-  void unknownAllianceRejectsAndRedMirrorsStartPose() {
-    // 未知联盟：首个周期即结束且不重置原位姿；已知红方：按官方 mirrorY 重置起点。
+  void unknownAllianceRejectsAndRedStartsOnRedSide() {
+    // 未知联盟：首个周期即结束且不重置原位姿；已知红方：换边后起点落在红方半场。
     var io = new FakeDriveIO();
     var trajectory = straightLine(4);
     try (var drive = drive(io)) {
@@ -141,8 +142,10 @@ class FollowTrajectoryTest {
               Timer::getTimestamp);
       Scheduler.getDefault().schedule(red);
       tick(drive);
-      // 不重复实现几何：直接比对官方 mirrorY 后的起点。
-      assertEquals(trajectory.mirrorY().getInitialPose(false).orElseThrow(), drive.getPose());
+      // 不重复实现几何：直接比对官方换边后的起点，并确认它落在红方半场。
+      var redStart = drive.getPose();
+      assertEquals(trajectory.flipped().getInitialPose(false).orElseThrow(), redStart);
+      assertTrue(redStart.getX() > FieldAssembly.create().getFieldLength() / 2);
       Scheduler.getDefault().cancel(red);
     }
   }

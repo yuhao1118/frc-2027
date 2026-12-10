@@ -6,13 +6,13 @@ import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
-/** A/B 共用场地常量；蓝方固定坐标，红方由 FieldTransforms 按场长镜像。 */
+/** A/B 共用场地常量；蓝方固定坐标，红方由 FieldTransforms 换边。 */
 public final class FieldConstants {
   private FieldConstants() {}
 
   // 2027 官方场地发布后只在这里更新选择；尺寸和标签位置直接从布局读取。
   public static final Fields LAYOUT = Fields.FRC_2026_REBUILT_WELDED;
 
-  // 驾驶对位练习点；红方按场长镜像。
+  // 驾驶对位练习点；红方由 FieldTransforms 换边得到。
   public static final Pose2d ALIGN_PRACTICE_POSE = new Pose2d(3, 3, Rotation2d.ZERO);
 }
