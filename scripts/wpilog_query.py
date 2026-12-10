@@ -68,7 +68,7 @@ class FrameObservation:
 @wpistruct.make_wpistruct
 @dataclasses.dataclass
 class FusionParameters:
-    """定位融合的标准差，对应 frc.robot.localization.Localization.FusionParameters。"""
+    """定位融合的标准差，对应 frc.robot.subsystems.drive.DrivePoseEstimator.FusionParameters。"""
 
     odometryXY: wpistruct.double
     odometryYaw: wpistruct.double
@@ -186,7 +186,7 @@ def keep_replay_outputs(name):
 
 
 def is_path_of(path, name):
-    """路径是否指向字段本身或它的成员，如 '/RealOutputs/Localization/FusedPose.translation.x'。"""
+    """路径是否指向字段本身或它的成员，如 '/RealOutputs/Drive/FusedPose.translation.x'。"""
     return path == name or path.startswith(name + ".") or path.startswith(name + "[")
 
 

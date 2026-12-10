@@ -1,22 +1,22 @@
-// 按运行模式选择底盘 IO，并把定位器接入底盘。
-// 实车代号直接创建真实硬件；SIM 摆放独立于定位重置。
+// 按运行模式选择底盘 IO；底盘自己持有位姿估计器。
+// 实车代号直接创建真实硬件；SIM 摆放独立于位姿重置。
 package frc.robot.subsystems.drive;
 
 import frc.robot.Constants.Mode;
-import frc.robot.localization.Localization;
+import java.util.function.DoubleSupplier;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
-/** 底盘装配：模式决定 IO，定位器由容器创建后接入 Drive。 */
+/** 底盘装配：模式决定 IO，位姿估计器随 Drive 创建。 */
 public final class DriveAssembly {
   public record Built(Drive drive, DriveIO io) {}
 
   private DriveAssembly() {}
 
-  public static Built create(Mode mode, DriveConfig config, Localization localization) {
+  public static Built create(Mode mode, DriveConfig config, DoubleSupplier clock) {
     DriveIO io = ioFor(mode, config);
-    var drive = new Drive(io, config, RobotState::isDisabled, localization);
+    var drive = new Drive(io, config, RobotState::isDisabled, clock);
     return new Built(drive, io);
   }
 

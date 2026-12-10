@@ -4,7 +4,7 @@
 
 | 数据 | 单位/坐标 | 来源与状态 |
 | --- | --- | --- |
-| Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | Localization / Choreo / wpiblue |
+| Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | Drive 位姿估计 / Choreo / wpiblue |
 | ChassisVelocities、模块目标轮力 | m/s、rad/s、N；机器人 X 前、Y 左 | 控制器转换一次，generator 解算 |
 | 模块数组 | FL / FR / BL / BR；sample-major 展平 | 每个采样时间后接四轮 |
 | IMU / 轮组时间 | WPILib 秒；原生日志时间戳 ns | Phoenix 偏移启动时测量；各缓存信号时间另记 |
@@ -20,7 +20,7 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 机器人可视化组件坐标
 
-`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Localization/FusedPose`）作父变换带动机身与整套组件。
+`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Drive/FusedPose`）作父变换带动机身与整套组件。
 
 | model | 部件 | 位姿（robot-relative） |
 | --- | --- | --- |

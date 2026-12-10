@@ -1,6 +1,6 @@
 # 底盘规则
 
-`Drive`（`subsystems/drive/`）是全工程唯一的底盘资源：所有运动请求最终走 `Drive.runVelocity`，命令通过 `requirements()` 声明占用它。Phoenix 生成的 `TunerSwerveDrivetrain` 只作设备后端，不注册成第二个 Mechanism。
+`Drive`（`subsystems/drive/`）是全工程唯一的底盘资源，也是控制位姿的唯一来源：所有运动请求最终走 `Drive.runVelocity`，命令通过 `requirements()` 声明占用它。Phoenix 生成的 `TunerSwerveDrivetrain` 只作设备后端，不注册成第二个 Mechanism。
 
 ## 请求如何变成轮组目标
 
@@ -8,19 +8,34 @@
 
 - 调用前后都不要再做一次离散化，也不要叠加第二套轮力。
 - 执行的前馈以 generator 导出的轮力为准；Choreo `.traj` 里的每轮轮力只作诊断对照。
-- 控制位姿只读容器注入的 `Localization`；Phoenix 内部位姿只作诊断，不当独立观测融合。
+- 控制位姿只读 `Drive`；Phoenix 内部位姿只作诊断，不当独立观测融合。
 
 ## 高频输入
 
-Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。`Drive.readInputs()` 记录后调用 `Localization.addDrivetrainObservation`，把轮组批次与设备状态组成的 `DrivetrainObservation` 交给定位器；视觉观测由 `Vision` 直接交给定位器，`Drive` 不缓存观测。
+Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。`Drive.readInputs()` 记录输入后调用 `DrivePoseEstimator.update`，按采样时刻更新位姿估计。
 
 - `sampleValid`：该采样位置观测是否可用于控制。
 - `sampleRawValid`：该采样的缓存转数/时间是否可用于标定。
 - 两者含义不同，不能混用。
 
+## 位姿估计
+
+`DrivePoseEstimator`（包内私有）由 `Drive` 创建，是位姿的唯一来源。`Drive` 对外提供 `getPose()`、`getVelocity()`、`resetPose()`、`addVisionObservation()`、`sampleHeading()`、`poseHealthy()` 和 `posePrecise()`。
+
+- 在主线程按采样时刻积分原始轮组 / `RawHeading` 里程计，再按曝光时刻融合视觉。控制、历史查询和预测都查这一个估计器。
+- 同一周期先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，历史里必须已有本周期的轮组批次。顺序由 `beforeScheduler()` 的调用顺序保证。`Vision` 读取输入时调用 `Drive.addVisionObservation`，`Drive` 不缓存视觉观测。
+- `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器不保存第二份来源时间表，只处理 reset 与历史范围。
+- 历史缓冲由 `updateSamples` 每采样 O(1) 追加，**不在视觉融合后回填重同步**；历史查询返回处理时刻位姿（含此前视觉修正）。过期帧超出历史范围即无法融合，不另设照片年龄上限。
+- 多标签与可靠完整单标签（`SINGLE_TAG_PNP`）是独立视觉航向，按各自标准差融合平移与航向；历史航向辅助（`HEADING_ASSISTED_SINGLE_TAG`）与 Constrained 地面约束解（`CONSTRAINED`）的 `independentHeading=false`，yaw 非独立观测，仅融合平移（yaw 标准差置 1e6）。多标签才能自动初始化位姿：机器人禁用时，首个多标签观测用来播种。
+- `reset` 清理旧历史，**不移动仿真真值**（仿真真值由 SIM 启动参数决定）。
+- 历史查询越界或过期返回缺值。
+- 预测用恒定机器人速度做 SE(2) 积分，最长 250 ms；预测输出**不写回估计器**，只作辅助查询。
+
+改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest`）。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
+
 ## 安全边界
 
-断连、设备重启、样本过期或定位不健康时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。
+断连、设备重启、样本过期或位姿估计不可用时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。
 
 ## 改动后验证
 

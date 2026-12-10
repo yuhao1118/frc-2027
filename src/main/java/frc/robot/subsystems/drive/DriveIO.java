@@ -78,9 +78,6 @@ public interface DriveIO extends AutoCloseable {
 
   default void resetPose(Pose2d pose) {}
 
-  default void addVisionMeasurement(
-      Pose2d pose, double timestamp, double xyStdDev, double yawStdDev) {}
-
   @Override
   default void close() {}
 }

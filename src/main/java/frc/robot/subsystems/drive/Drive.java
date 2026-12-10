@@ -1,5 +1,5 @@
-// 作为唯一底盘资源，连接原始 IO、定位查询与轮组目标生成。
-// 读取输入时把轮组批次交给定位器，PathPlanner 统一负责最终约束与轮力。
+// 唯一底盘资源：连接原始 IO、位姿估计与轮组目标生成，是位姿的唯一来源。
+// 读取输入后更新位姿估计；PathPlanner 统一负责最终约束与轮力。
 package frc.robot.subsystems.drive;
 
 import com.pathplanner.lib.config.ModuleConfig;
@@ -7,19 +7,21 @@ import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
-import frc.robot.localization.Localization;
+import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.*;
+import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
-/** 唯一底盘资源：读输入、查定位、发布轮组目标；命令只通过这里的入口请求运动。 */
+/** 唯一底盘资源：读输入、维护位姿估计、发布轮组目标；命令只通过这里的入口请求运动和查询位姿。 */
 public final class Drive implements Mechanism, AutoCloseable {
   // 反馈增益是示例值，需要在地毯上实测调参。
   public static final double TRANSLATION_KP = 5;
@@ -28,7 +30,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   private final DriveIO io;
   private final DriveConfig config;
-  private final Localization localization;
+  private final DrivePoseEstimator poseEstimator;
   private final BooleanSupplier disabled;
   private final double controlPeriod;
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
@@ -43,17 +45,16 @@ public final class Drive implements Mechanism, AutoCloseable {
   private SwerveSetpoint previous;
   private boolean reseed = true;
 
-  public Drive(DriveIO io, Localization localization) {
-    this(io, DriveConfig.combatA(), RobotState::isDisabled, localization);
+  public Drive(DriveIO io) {
+    this(io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp);
   }
 
-  public Drive(
-      DriveIO io, DriveConfig config, BooleanSupplier disabled, Localization localization) {
+  public Drive(DriveIO io, DriveConfig config, BooleanSupplier disabled, DoubleSupplier clock) {
     this.io = io;
     this.config = config;
     this.disabled = disabled;
     this.controlPeriod = Constants.LOOP_PERIOD_SECONDS;
-    this.localization = localization;
+    this.poseEstimator = new DrivePoseEstimator(config, clock, disabled);
 
     // generator 与物理导出共用模型，模块配置保持每台底盘独立。
     var model = config.drive();
@@ -78,34 +79,22 @@ public final class Drive implements Mechanism, AutoCloseable {
   public void readInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Drive/State", inputs);
-    localization.addDrivetrainObservation(drivetrainObservation());
+    // 先更新里程计；本周期随后的视觉融合要按曝光时刻取历史位姿。
+    poseEstimator.update(inputs);
   }
 
-  /** 定位需要的轮组批次与设备状态，取自本周期已记录的输入。 */
-  private DrivetrainObservation drivetrainObservation() {
-    return new DrivetrainObservation(
-        inputs.connected,
-        inputs.odometryValid,
-        inputs.deviceReset,
-        inputs.sampleTimestamps,
-        inputs.sampleYawRadians,
-        inputs.sampleDistancesMeters,
-        inputs.sampleAnglesRadians,
-        inputs.sampleValid,
-        inputs.velocity);
-  }
-
-  /** 每周期输入与定位更新后调用：机器人禁用或定位不健康时停止输出。 */
+  /** 每周期输入与位姿估计更新后调用：机器人禁用或位姿估计不可用时停止输出。 */
   public void stopIfUnhealthy() {
-    fault.set(!localization.healthy());
-    if (disabled.getAsBoolean() || !localization.healthy()) {
+    boolean healthy = poseHealthy();
+    fault.set(!healthy);
+    if (disabled.getAsBoolean() || !healthy) {
       stop();
     }
-    Logger.recordOutput("Drive/Healthy", localization.healthy());
+    Logger.recordOutput("Drive/Healthy", healthy);
   }
 
   public void runVelocity(ChassisVelocities requested) {
-    if (disabled.getAsBoolean() || !localization.healthy()) {
+    if (disabled.getAsBoolean() || !poseHealthy()) {
       stop();
       return;
     }
@@ -157,7 +146,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   public void stopWithX() {
-    if (disabled.getAsBoolean() || !localization.healthy()) {
+    if (disabled.getAsBoolean() || !poseHealthy()) {
       stop();
       return;
     }
@@ -173,7 +162,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   public Pose2d getPose() {
-    return localization.current().pose();
+    return poseEstimator.current().pose();
   }
 
   public Rotation2d getRotation() {
@@ -181,7 +170,27 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   public ChassisVelocities getVelocity() {
-    return localization.current().velocity();
+    return poseEstimator.current().velocity();
+  }
+
+  /** 视觉合格帧由此融合进底盘位姿估计器，返回接受结果或拒绝原因。 */
+  public String addVisionObservation(VisionObservation observation) {
+    return poseEstimator.addVisionObservation(observation);
+  }
+
+  /** 曝光时刻的历史航向，供视觉的单标签辅助解算使用；超出历史范围时返回空。 */
+  public Optional<Rotation2d> sampleHeading(double timestamp) {
+    return poseEstimator.sampleHeading(timestamp);
+  }
+
+  /** 位姿估计可用：设备已连接，轮组采样新鲜且有效。 */
+  public boolean poseHealthy() {
+    return poseEstimator.healthy();
+  }
+
+  /** 位姿估计精确：可用，并且已经播种或半秒内融合过视觉。 */
+  public boolean posePrecise() {
+    return poseEstimator.precise();
   }
 
   /** 尚未产生第一份目标时，可执行速度以零报告。 */
@@ -190,10 +199,6 @@ public final class Drive implements Mechanism, AutoCloseable {
       return new ChassisVelocities();
     }
     return previous.robotRelativeSpeeds();
-  }
-
-  public Localization localization() {
-    return localization;
   }
 
   public DriveConfig config() {
@@ -210,7 +215,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   public void characterize(double volts, boolean steer) {
-    if (disabled.getAsBoolean() || !localization.healthy()) {
+    if (disabled.getAsBoolean() || !poseHealthy()) {
       stop();
       return;
     }
@@ -251,13 +256,9 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   public void resetPose(Pose2d pose) {
-    localization.reset(pose);
+    poseEstimator.reset(pose);
     reseed = true;
     Logger.recordOutput("Drive/PoseReset", pose);
-  }
-
-  public Optional<Pose2d> samplePose(double timestamp) {
-    return localization.samplePose(timestamp);
   }
 
   /** 持有期间把四轮摆成 X 形锁定；退出时恢复普通停止。 */

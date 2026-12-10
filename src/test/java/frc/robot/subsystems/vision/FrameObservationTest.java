@@ -5,13 +5,13 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
-import frc.robot.localization.Localization;
+import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DrivetrainObservation;
+import frc.robot.subsystems.drive.DriveIO;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
-import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.geometry.Pose2d;
 
 class FrameObservationTest {
   @BeforeAll
@@ -81,18 +81,26 @@ class FrameObservationTest {
         camera);
   }
 
-  // 采样覆盖 1.0–1.05 s 的一个有效轮组批次。
-  private static DrivetrainObservation odometry() {
-    return new DrivetrainObservation(
-        true,
-        true,
-        false,
-        new double[] {1, 1.05},
-        new double[] {0, 0},
-        new double[8],
-        new double[8],
-        new boolean[] {true, true},
-        new ChassisVelocities());
+  // 采样覆盖 1.0–1.05 s 的一个静止轮组批次。
+  private static final DriveIO ODOMETRY =
+      new DriveIO() {
+        @Override
+        public void updateInputs(DriveIOInputs inputs) {
+          inputs.connected = true;
+          inputs.odometryValid = true;
+          inputs.sampleTimestamps = new double[] {1, 1.05};
+          inputs.sampleYawRadians = new double[] {0, 0};
+          inputs.sampleDistancesMeters = new double[8];
+          inputs.sampleAnglesRadians = new double[8];
+          inputs.sampleValid = new boolean[] {true, true};
+        }
+      };
+
+  // 位姿估计的时钟固定在 1.1 的底盘，已读入上面的轮组批次。
+  private static Drive driveWithOdometry() {
+    var drive = new Drive(ODOMETRY, DriveConfig.combatA(), () -> false, () -> 1.1);
+    drive.readInputs();
+    return drive;
   }
 
   @Test
@@ -145,18 +153,21 @@ class FrameObservationTest {
           }
         };
 
-    // 参考：同一份轮组批次，left、right 各送入一次。
-    var reference = new Localization(DriveConfig.combatA(), () -> 1.1, () -> false);
-    reference.addDrivetrainObservation(odometry());
-    reference.addVisionObservation(observationOf(left, "left"));
-    reference.addVisionObservation(observationOf(right, "right"));
+    // 参考：同一份轮组批次，left、right 的观测各直接送入底盘一次。
+    // 底盘的 Alert 同名只能存活一个，参考底盘用完即关，再建实测底盘。
+    Pose2d expected;
+    try (var reference = driveWithOdometry()) {
+      reference.addVisionObservation(observationOf(left, "left"));
+      reference.addVisionObservation(observationOf(right, "right"));
+      expected = reference.getPose();
+    }
 
-    var localization = new Localization(DriveConfig.combatA(), () -> 1.1, () -> false);
-    try (var vision = new Vision(io, FieldAssembly.create(), localization, () -> 1.1)) {
-      localization.addDrivetrainObservation(odometry());
+    // 实测：同一份轮组批次，两台相机的帧经 Vision 送入另一个底盘，第二次读取全是重复帧。
+    try (var actual = driveWithOdometry();
+        var vision = new Vision(io, FieldAssembly.create(), actual, () -> 1.1)) {
       vision.updateInputs();
       vision.updateInputs();
-      assertEquals(reference.current().pose(), localization.current().pose());
+      assertEquals(expected, actual.getPose());
     }
   }
 

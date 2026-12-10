@@ -25,13 +25,13 @@
 
 启动后在 DS 选择对应自动选项，再使能。联盟由容器统一入口读框架 `MatchState`：SIM 无 FMS 时取 DS 选择的联盟，DS 报红则镜像路线；未知保持未知，不兜底为蓝；REAL/REPLAY 同用原生接口，回放由框架 `DriverStation/AllianceStation` 恢复。2,2,0 场景保持蓝方即可。到点标准使用 `TrajectoryConstants` 现有容差（位置 0.03 m、朝向 1.5°、速度 0.10 m/s、角速度 0.12 rad/s、稳定 0.10 s），不另设阈值。
 
-记录 `Simulation/GroundTruth` 与 `Localization/FusedPose` 各自对 `Auto/TargetPose` 的误差，区分控制到点（FusedPose vs 目标）与真值误差（GroundTruth vs 目标）。NT 与日志路径对应见 [日志契约](logging.md)。
+记录 `Simulation/GroundTruth` 与 `Drive/FusedPose` 各自对 `Auto/TargetPose` 的误差，区分控制到点（FusedPose vs 目标）与真值误差（GroundTruth vs 目标）。NT 与日志路径对应见 [日志契约](logging.md)。
 
 ## 3. 四场景
 
 | 场景 | 输入 | 观测字段 | 结束判据 |
 | --- | --- | --- | --- |
-| straight | DS 选 straight 自动选项，使能 | `Auto/Result`、`Auto/TargetPose`、`Simulation/GroundTruth`、`Localization/FusedPose` | `Auto/Result=SUCCESS`；到点满足上述容差 |
+| straight | DS 选 straight 自动选项，使能 | `Auto/Result`、`Auto/TargetPose`、`Simulation/GroundTruth`、`Drive/FusedPose` | `Auto/Result=SUCCESS`；到点满足上述容差 |
 | arc | DS 选 arc 自动选项，使能 | 同上 | `Auto/Result=SUCCESS`；到点满足上述容差 |
 | 禁用停车 | straight/arc 运行中 DS 禁用 | `Drive/Request`、`Simulation/TrueVelocity`、`Auto/Result` | `Drive/Request=Idle` 且 `TrueVelocity` 速度衰减至停；`Auto/Result=CANCELLED` |
 | 取消重运行 | 独立从 2,2,0 启动；自动刚开始车身未离起点时 DS 禁用取消，再选同一路线使能 | `Scheduler/Events`、`Auto/Phase`、`Auto/Result` | 本次 `Scheduler/Events` 含 INITIALIZE/INTERRUPT/FINISH；新 `Auto/Phase` 重启；最终 `Auto/Result=SUCCESS` |

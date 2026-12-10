@@ -1,19 +1,16 @@
 // 验证视觉模块逐相机去重、质量过滤及观测交付。
-// 合格帧经同一个定位器的位姿、航向和质量检查。
+// 合格帧经底盘位姿估计器的位姿与航向检查。
 package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
-import frc.robot.localization.Localization;
 import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayDeque;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -74,18 +71,14 @@ class VisionTest {
     assertTrue(HAL.initialize());
   }
 
-  // 每个用例用一个全新的定位器；时钟与输入都取暂停的仿真时间。
-  private static Localization localization() {
-    return new Localization(DriveConfig.combatA(), Timer::getTimestamp, RobotState::isDisabled);
-  }
-
+  // 每个用例取暂停的仿真时间；首次多标签观测只在禁用时播种。
   private static void beginDisabled() {
     SimHooks.pauseTiming();
     DriverStationSim.setEnabled(false);
     DriverStationSim.notifyNewData();
   }
 
-  // 一个控制周期，顺序与生产一致：先送里程计，再送视觉，最后做健康停车。
+  // 一个控制周期，顺序与生产一致：先更新里程计，再融合视觉，最后做健康停车。
   private static void cycle(Drive drive, Vision vision) {
     drive.readInputs();
     vision.updateInputs();
@@ -127,14 +120,13 @@ class VisionTest {
   }
 
   @Test
-  void seedsLocalizationAndFusesExactlyOnceAfterFiltering() {
+  void seedsPoseAndFusesExactlyOnceAfterFiltering() {
     // 多标签播种后验证新帧融合，以及重复、旧帧和场地外帧的拒绝。
     beginDisabled();
     var backend = new FakeDriveIO();
     var camera = new FakeVision();
-    var localization = localization();
-    try (var drive = new Drive(backend, localization);
-        var vision = new Vision(camera, FieldAssembly.create(), localization)) {
+    try (var drive = new Drive(backend);
+        var vision = new Vision(camera, FieldAssembly.create(), drive)) {
       advance(drive);
       camera.frame(4, 2);
       cycle(drive, vision);
@@ -166,19 +158,22 @@ class VisionTest {
   }
 
   @Test
-  void connectedButNoFramesDoesNotThrowAndDoesNotPublish() {
-    // 连接正常但没有新帧，或相机断连：都不抛异常，定位质量保持只有里程计。
+  void connectedButNoFramesDoesNotThrowAndKeepsPose() {
+    // 连接正常但没有新帧，或相机断连：都不抛异常，位姿估计保持可用，位姿不动。
     beginDisabled();
     var camera = new FakeVision();
     camera.setConnected(true);
-    var localization = localization();
-    try (var drive = new Drive(new FakeDriveIO(), localization);
-        var vision = new Vision(camera, FieldAssembly.create(), localization)) {
+    try (var drive = new Drive(new FakeDriveIO());
+        var vision = new Vision(camera, FieldAssembly.create(), drive)) {
       cycle(drive, vision);
-      assertEquals(Localization.Quality.ODOMETRY, localization.current().quality());
+      assertTrue(drive.poseHealthy());
+      assertEquals(0, drive.getPose().getX(), 1e-9);
+      assertEquals(0, drive.getPose().getRotation().getRadians(), 1e-9);
       camera.setConnected(false);
       vision.updateInputs();
-      assertEquals(Localization.Quality.ODOMETRY, localization.current().quality());
+      assertTrue(drive.poseHealthy());
+      assertEquals(0, drive.getPose().getX(), 1e-9);
+      assertEquals(0, drive.getPose().getRotation().getRadians(), 1e-9);
     } finally {
       SimHooks.resumeTiming();
     }
@@ -203,9 +198,8 @@ class VisionTest {
         time -> frame(time, 1, 2, false, FrameObservation.SolveStrategy.CONSTRAINED);
     Function<Double, FrameObservation> multiTag =
         time -> frame(time, 2, 2, true, FrameObservation.SolveStrategy.MULTITAG);
-    var localization = localization();
-    try (var drive = new Drive(new FakeDriveIO(), localization);
-        var vision = new Vision(io, FieldAssembly.create(), localization)) {
+    try (var drive = new Drive(new FakeDriveIO());
+        var vision = new Vision(io, FieldAssembly.create(), drive)) {
       frames.add(constrained.apply(Timer.getTimestamp()));
       cycle(drive, vision);
       assertTrue(drive.getPose().getX() > .1);

@@ -20,8 +20,8 @@ RobotContainer 是纯组合根：装配各模块、连接数据流、周期入�
 ## 周期与运行模式
 
 - 输入在 `beforeScheduler` 读一次并记录，本周期控制只用这一份；机构类没有周期回调，不重复读取或融合。
-- `Localization` 由 `RobotContainer` 创建并注入 `Drive`、`Vision`；两者读取输入时把观测交给定位器（先里程计、后视觉），机构不缓存观测，融合只在 `Localization` 里做。
-- 需位姿时读 Localization，它是位姿唯一来源；物理真值不读估计器。
+- `Drive` 创建并持有位姿估计器 `DrivePoseEstimator`。`drive.readInputs()` 更新里程计，`Vision` 读取输入时调用 `drive.addVisionObservation` 融合视觉（先里程计、后视觉），`Drive` 不缓存视觉观测。
+- 需位姿时读 `Drive`，它是位姿唯一来源；物理真值不读估计器。
 - 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
 - `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。

@@ -10,14 +10,13 @@
 | `/Vision/Frames` | 结构化 `FrameObservation` 数组及相机状态（@AutoLog，不经 Gson） | 曝光/发布/同步、标签数、距离、歧义、求解策略（含 `CONSTRAINED`）、独立航向、位姿；TagIds 与 TagCameraIndices 保存最新检测快照和逐项对应的相机来源。`FrameObservation` 实际 109 字节，`solve` 为 int32 枚举 |
 | `/RealOutputs/Vision/<逻辑名>/Connected` | `Boolean`，逐相机逐周期 | 真实连接状态；Published ≠ Connected ≠ Accepted。Boolean 属于 Discrete Fields，dashboard 用 stripes 展示 |
 | `/RealOutputs/Vision/<逻辑名>/TagPoses` | `Pose3d[]`，检测标签在场地布局中的完整位置和朝向 | 逐相机三维识别线；不依赖定位接受，每周期发布，空数组清除旧线 |
-| `VisionSystemSim-main/Sim Field` | 仅 SIM：PhotonVision 标准 Field2d（经 Telemetry.log） | 机器人真值、本轮曝光相机位姿、apriltag、二维可见目标；估计显示使用 Localization/FusedPose |
+| `VisionSystemSim-main/Sim Field` | 仅 SIM：PhotonVision 标准 Field2d（经 Telemetry.log） | 机器人真值、本轮曝光相机位姿、apriltag、二维可见目标；估计显示使用 Drive/FusedPose |
 | CameraServer `sim-<代号>-<相机>-raw` / `-processed` | 仅 SIM：PhotonCameraSim 视频流（默认开） | 模拟相机画面；processed 流叠加标签检测角点/包围框，用 AdvantageScope Camera Streams 查看 |
-| `/RealOutputs/Localization/*` | FusedPose、OdometryOnly、Quality、预测 | 当前、历史、预测与质量；相机决定在 Vision/<camera>/Decision |
-| `/RealOutputs/Drive/*` | 请求/执行速度、模块目标、ForceX/Y、Request | generator 约束与设备执行 |
+| `/RealOutputs/Drive/*` | 位姿估计：FusedPose、OdometryOnly、Quality、预测、`Vision/<相机>/Decision`；控制：请求/执行速度、模块目标、ForceX/Y、Request | 位姿估计由底盘提供，相机融合决定在 Drive/Vision/<camera>/Decision；generator 约束与设备执行 |
 | `/RealOutputs/Auto/*`、`Assist/*` | 目标、沿/横轨误差、航向、反馈、结果 | 生命周期、连续段、收敛、失败原因 |
 | `/RealOutputs/Scheduler/Events` | 每周期 JSON 事件数组 | 名称、requirements、初始化/结束/中断者；固定键保留同周期多个事件 |
 | `/RealOutputs/Lights/Regions/*` | 来源、效果、进度、像素 | 分区仲裁与覆盖依据 |
-| `/RealOutputs/Robot/Components` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `Localization/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
+| `/RealOutputs/Robot/Components` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `Drive/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
 | `/RealOutputs/GamePieces/<key>` | `Pose3d[]`，field-relative 道具位姿 | AdvantageScope 在 Poses 区域拖入字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel）；同 key 多来源拼接，多 key 分开；已注册 key 全空时逐周期发空数组清残影；无 source 不输出；REPLAY 同路径从恢复输入重算 |
 
 回放走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`；AdvantageKit WPILOGReader 会跳过旧 ReplayOutputs。日志用 AdvantageScope 查看。
@@ -32,11 +31,11 @@ TagIds 与 TagCameraIndices 是新日志的必需输入，数组等长、索引�
 
 AdvantageKit 在 NT 实时发布时带 `/AdvantageKit/` 前缀，写盘 `.wpilog` 时去掉该前缀；回放输出在 `/ReplayOutputs/`。观测时按下表在 NT 与日志间对应同一字段：
 
-| 来源 | 字段路径（以 `Localization/FusedPose` 为例） |
+| 来源 | 字段路径（以 `Drive/FusedPose` 为例） |
 | --- | --- |
-| NT 实时 | `/AdvantageKit/RealOutputs/Localization/FusedPose` |
-| 源日志 `.wpilog` | `/RealOutputs/Localization/FusedPose` |
-| 回放日志 `.wpilog` | `/ReplayOutputs/Localization/FusedPose` |
+| NT 实时 | `/AdvantageKit/RealOutputs/Drive/FusedPose` |
+| 源日志 `.wpilog` | `/RealOutputs/Drive/FusedPose` |
+| 回放日志 `.wpilog` | `/ReplayOutputs/Drive/FusedPose` |
 
 `/RealMetadata/*`（RobotMode、DriveCalibrationVersion 等）记录源日志的身份与标定版本，回放日志保留这些键并新增 `/ReplayMetadata/*`（`RobotMode=REPLAY` 等）。均用于诊断当前身份和实车日志匹配，不参与回放重建。
 
@@ -48,10 +47,10 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 | 现象 | 先看字段 |
 | --- | --- |
-| 定位不足 / 里程计漂移 | `Localization/Quality`、`Localization/OdometryOnly` |
+| 定位不足 / 里程计漂移 | `Drive/Quality`、`Drive/OdometryOnly` |
 | 视觉融合是否接受 | `Vision/<相机>/Decision`、`Vision/Frames` |
 | 物理真值（仅 SIM） | `Simulation/GroundTruth`、`Simulation/TrueVelocity`（官方模型位姿） |
-| 控制到点 vs 真值误差 | `Auto/TargetPose`、`Localization/FusedPose`、`Simulation/GroundTruth` |
+| 控制到点 vs 真值误差 | `Auto/TargetPose`、`Drive/FusedPose`、`Simulation/GroundTruth` |
 | 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |
 | 自动结果与阶段 | `Auto/Result`、`Auto/Phase`、`Auto/Name` |
 | 设备执行与请求 | `Drive/Request`、`Drive/State`、`RealOutputs/Drive/*` |
