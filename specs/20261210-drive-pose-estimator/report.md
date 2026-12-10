@@ -65,4 +65,4 @@
 
 ## 交付状态
 
-等待用户 review。改动已在分支 `refactor/localization-into-drive` 上本地提交，没有合入 `main`，没有推送。
+2026-12-10 按用户要求合入 `main`，没有推送。任务 worktree `.trae/worktrees/drive-pose-estimator` 和分支 `refactor/localization-into-drive` 在合入后清理。
