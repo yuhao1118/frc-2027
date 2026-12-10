@@ -36,7 +36,6 @@ class ArmIOSimNoLoadCurrentTest {
   @AfterEach
   void tearDown() {
     enableDriverStation(false);
-    SimHooks.pauseTiming();
   }
 
   @Test

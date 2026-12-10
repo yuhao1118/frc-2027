@@ -8,7 +8,7 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldGeometry;
+import frc.robot.field.FieldTransforms;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.simulation.MaterialSimulation;
 import frc.robot.subsystems.arm.Arm;
@@ -150,8 +150,7 @@ public final class RobotContainer implements AutoCloseable {
         drive::getPose,
         () -> alliance().isPresent(),
         drive::posePrecise,
-        () ->
-            FieldGeometry.reefCenter(field, alliance().filter(a -> a == Alliance.RED).isPresent()),
+        () -> FieldTransforms.reefCenter(alliance().filter(a -> a == Alliance.RED).isPresent()),
         RobotState::isTeleop);
   }
 

@@ -1,5 +1,5 @@
 // Follower 停止验证：放 elevator 同包以访问 protected follower，用官方 VoltageOut(0) 覆盖 Follower 请求。
-// 两台驱动 vs 仅 leader 驱动，断言位置有差异（闭环会补偿，不写"动力必然减半"）。DS/SimHooks/设备 finally 还原。
+// 两台驱动 vs 仅 leader 驱动，断言位置有差异（闭环会补偿，不写"动力必然减半"）。DS 与设备在测试结束后还原。
 package frc.robot.subsystems.elevator;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -30,7 +30,6 @@ class ElevatorIOSimFollowerStopTest {
   @AfterEach
   void tearDown() {
     enableDriverStation(false);
-    SimHooks.pauseTiming();
   }
 
   // 两台驱动与仅 leader 驱动的最终位置应有差异（闭环会补偿，不断言动力减半）。

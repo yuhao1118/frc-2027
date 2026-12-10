@@ -1,5 +1,5 @@
 // 纯策略：根据蓝方坐标位姿+reef 中心计算 reef 近侧与净空，并按 1778 算法选 arm 等价角分支和近距离钳制。
-// 不读子系统、不读场地布局对象，只用传入的 pose 和 reef 中心。reef 中心由 FieldGeometry 供应。
+// 不读子系统、不读场地布局对象，只用传入的 pose 和 reef 中心。reef 中心由 FieldTransforms 按联盟换边后供应。
 package frc.robot.superstructure;
 
 import org.wpilib.math.geometry.Pose2d;
@@ -44,7 +44,7 @@ public final class ReefStrategy {
   /**
    * 蓝方坐标 pose + reef 中心 + 定位质量 → ReefContext。
    *
-   * <p>precise 作为 reef 感知门槛：位姿不够精确时不猜侧也不放行净空（安全保守）。reef 中心已按联盟镜像（红方 X 由 FieldGeometry.reefCenter
+   * <p>precise 作为 reef 感知门槛：位姿不够精确时不猜侧也不放行净空（安全保守）。reef 中心已按联盟换边（红方由 FieldTransforms.reefCenter
    * 处理）。
    */
   public static ReefContext compute(

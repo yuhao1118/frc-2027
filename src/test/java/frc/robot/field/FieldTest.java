@@ -61,6 +61,17 @@ class FieldTest {
   }
 
   @Test
+  void reefCenterUsesTheSameAllianceFlip() {
+    var flipper = ChoreoAllianceFlipUtil.getFlipper();
+    var blue = FieldTransforms.reefCenter(false);
+    assertEquals(FieldConstants.BLUE_REEF_CENTER, blue);
+    var red = FieldTransforms.reefCenter(true);
+    assertEquals(flipper.getFieldLength(), blue.getX() + red.getX(), 1e-9);
+    assertEquals(flipper.getFieldWidth(), blue.getY() + red.getY(), 1e-9);
+    assertEquals(blue, FieldTransforms.forAlliance(red, true));
+  }
+
+  @Test
   void redTrajectoryRotatesAboutFieldCenter() {
     var flipper = ChoreoAllianceFlipUtil.getFlipper();
     var blue = turningTrajectory();

@@ -55,7 +55,6 @@ class MaterialSimulationTest {
     if (armBlockedDevice != null) {
       armBlockedDevice.close();
     }
-    SimHooks.pauseTiming();
   }
 
   @Test
