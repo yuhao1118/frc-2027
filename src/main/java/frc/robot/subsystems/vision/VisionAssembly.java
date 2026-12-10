@@ -32,9 +32,14 @@ public final class VisionAssembly {
     // 用曝光时刻的历史航向辅助解算，不能用相机交付时的当前朝向。
     DoubleFunction<Optional<Rotation2d>> heading = localization::sampleHeading;
     if (mode == Mode.SIM && driveIO instanceof DriveIOSim sim) {
-      // 模型位姿供应者：官方 VisionSystemSim.update 从此取当前模型位姿。
+      // 模型位姿供应者：官方 VisionSystemSim.update 从此取当前模型位姿；摆放次数用来丢弃搬运前渲染的帧。
       return new VisionIOPhotonVisionSim(
-          config, field, sim::modelPose, heading, Long.getLong("frc.sim.seed", 6766));
+          config,
+          field,
+          sim::modelPose,
+          sim::placements,
+          heading,
+          Long.getLong("frc.sim.seed", 6766));
     }
     // 真实相机按代号组合；所有配置相机默认接入真实 PhotonCamera，断连由 Connected 展示。
     return switch (mode) {

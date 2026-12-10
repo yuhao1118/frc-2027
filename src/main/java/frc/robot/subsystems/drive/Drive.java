@@ -250,8 +250,10 @@ public final class Drive implements Mechanism, AutoCloseable {
     return n > 0 && inputs.sampleRawValid[n - 1];
   }
 
+  /** 重置估计位姿，并把位姿交给 IO：仿真会把模型一起摆到该位姿，视觉观测才与估计一致。 */
   public void resetPose(Pose2d pose) {
     localization.reset(pose);
+    io.resetPose(pose);
     reseed = true;
     Logger.recordOutput("Drive/PoseReset", pose);
   }

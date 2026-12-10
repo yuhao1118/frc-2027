@@ -1,5 +1,5 @@
 // 按运行模式选择底盘 IO，并把定位器接入底盘。
-// 实车代号直接创建真实硬件；SIM 摆放独立于定位重置。
+// 实车代号直接创建真实硬件；SIM 重置位姿时把模型一起摆过去。
 package frc.robot.subsystems.drive;
 
 import frc.robot.Constants.Mode;
@@ -31,7 +31,7 @@ public final class DriveAssembly {
   }
 
   // SIM 复用 CombatA 的 TunerConstants6766 与官方 SimSwerveDrivetrain。
-  // 先解析初始摆放再创建 native 设备；控制 reset 不移动模型参考。
+  // 先解析初始摆放再创建 native 设备；之后的 resetPose 会把模型摆到重置的位姿。
   private static DriveIOSim simIO(DriveConfig config) {
     String placement = System.getProperty("frc.sim.pose", "0,0,0");
     String[] values = placement.split(",");

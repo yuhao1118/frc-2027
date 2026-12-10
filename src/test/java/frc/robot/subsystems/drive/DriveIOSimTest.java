@@ -1,9 +1,10 @@
-// 验证 DriveIOSim 官方 SimSwerveDrivetrain 接入：初始摆放、原生推进、控制模式与一次关闭。
+// 验证 DriveIOSim 官方 SimSwerveDrivetrain 接入：初始摆放、重置摆放、原生推进、控制模式与一次关闭。
 package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import frc.robot.localization.Localization;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
@@ -18,30 +19,78 @@ class DriveIOSimTest {
     assertTrue(HAL.initialize());
   }
 
+  // 等到最新样本离当前时刻 50 ms 以内：仿真里程计在程序启动后可能短暂中断，固定等待不够。
+  private static void awaitFreshSamples(DriveIOSim io, DriveIO.DriveIOInputs inputs) {
+    double deadline = Timer.getMonotonicTimestamp() + 2.0;
+    double age = Double.POSITIVE_INFINITY;
+    do {
+      Unmanaged.feedEnable(0.5);
+      Timer.delay(0.01);
+      io.updateInputs(inputs);
+      int n = inputs.sampleTimestamps.length;
+      if (n > 0) {
+        age = Timer.getMonotonicTimestamp() - inputs.sampleTimestamps[n - 1];
+      }
+    } while (age > 0.05 && Timer.getMonotonicTimestamp() < deadline);
+  }
+
   @Test
-  void nonZeroInitialPlacementHeldAndUnaffectedByReset() {
+  void resetPoseMovesModelAndKeepsGyroReading() {
     var io = new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
+    var inputs = new DriveIO.DriveIOInputs();
     try {
-      Unmanaged.feedEnable(1);
-      Timer.delay(0.1);
-      io.updateInputs(new DriveIO.DriveIOInputs());
+      awaitFreshSamples(io, inputs);
 
       // 非零初始摆放（2,2,90°）在推进后保持（无目标→无运动）。
       assertEquals(2, io.modelPose().getX(), 0.001);
       assertEquals(2, io.modelPose().getY(), 0.001);
       assertEquals(Math.PI / 2, io.modelPose().getRotation().getRadians(), 0.001);
+      double headingBeforeReset = inputs.rawHeading.getRadians();
+      assertEquals(Math.PI / 2, headingBeforeReset, Math.toRadians(2));
 
-      // 原生估计器 resetPose(ZERO) 不移动模型参考：模型仍为 (2,2,90°)。
+      // resetPose 把模型摆到目标位姿；陀螺仪读数不随模型跳变。
+      var target = new Pose2d(4, 3, Rotation2d.ZERO);
+      io.resetPose(target);
+      Unmanaged.feedEnable(1);
+      Timer.delay(0.05);
+      io.updateInputs(inputs);
+      assertEquals(4, io.modelPose().getX(), 0.001);
+      assertEquals(3, io.modelPose().getY(), 0.001);
+      assertEquals(0, io.modelPose().getRotation().getRadians(), 0.001);
+      assertEquals(headingBeforeReset, inputs.rawHeading.getRadians(), Math.toRadians(2));
+
+      // Phoenix 原生估计器自己的 resetPose 只重置它的估计，不移动模型。
       io.drivetrain.resetPose(Pose2d.ZERO);
       Unmanaged.feedEnable(1);
       Timer.delay(0.05);
-      io.updateInputs(new DriveIO.DriveIOInputs());
-      assertEquals(2, io.modelPose().getX(), 0.001);
-      assertEquals(2, io.modelPose().getY(), 0.001);
-      assertEquals(Math.PI / 2, io.modelPose().getRotation().getRadians(), 0.001);
+      io.updateInputs(inputs);
+      assertEquals(4, io.modelPose().getX(), 0.001);
+      assertEquals(3, io.modelPose().getY(), 0.001);
+      assertEquals(0, io.modelPose().getRotation().getRadians(), 0.001);
     } finally {
       Unmanaged.feedEnable(0);
       io.close();
+    }
+  }
+
+  @Test
+  void resetPoseKeepsEstimateHeadingAtTarget() {
+    var io = new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
+    var localization = new Localization(DriveConfig.combatA(), Timer::getTimestamp, () -> false);
+    try (var drive = new Drive(io, DriveConfig.combatA(), () -> false, localization)) {
+      Unmanaged.feedEnable(1);
+      Timer.delay(0.1);
+      drive.readInputs();
+
+      // 陀螺仪读数停在 90°：重置后估计航向以目标位姿为准，读数没有被当成一次转向。
+      drive.resetPose(new Pose2d(4, 3, Rotation2d.ZERO));
+      awaitFreshSamples(io, new DriveIO.DriveIOInputs());
+      drive.readInputs();
+      assertEquals(4, drive.getPose().getX(), 0.01);
+      assertEquals(3, drive.getPose().getY(), 0.01);
+      assertEquals(0, drive.getPose().getRotation().getRadians(), Math.toRadians(2));
+    } finally {
+      Unmanaged.feedEnable(0);
     }
   }
 
@@ -51,9 +100,7 @@ class DriveIOSimTest {
     var io = new DriveIOSim(config, new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
     var inputs = new DriveIO.DriveIOInputs();
     try {
-      Unmanaged.feedEnable(1);
-      Timer.delay(0.1);
-      io.updateInputs(inputs);
+      awaitFreshSamples(io, inputs);
 
       // 查询原生设备的 Pro 许可状态。
       assertTrue(

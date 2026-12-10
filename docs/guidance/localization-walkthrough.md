@@ -167,10 +167,10 @@
 | 时机 | 入口 | 做什么 | 例子 |
 | --- | --- | --- | --- |
 | 首次多标签（disabled） | `addVisionObservation` → `reset(pose)` | 把估计器整体搬到视觉位姿；清历史、`seeded=true`、`resetTime=now` | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
-| 手动重置（按钮/自动起点） | `Drive.resetPose(pose)` → `localization.reset` | 同上，额外 `reseed=true`（让轮组生成器从实测状态重新起步） | 开自动前按重置 |
+| 手动重置（按钮/自动起点） | `Drive.resetPose(pose)` → `localization.reset` | 同上，额外 `reseed=true`（让轮组生成器从实测状态重新起步）；位姿同时交给 IO，SIM 下 `DriveIOSim` 把模型一起摆到该位姿 | 开自动前按重置 |
 | 何时不再播种 | `seeded` 一旦为 true | 后续视觉帧只融合、不 reset | T=0.30 单标签：已播种 → 只融合 |
 
-`reset` 关键点：**不移动仿真真值**（真值由 SIM 启动参数决定，reset 只动估计器）；清掉 `lastVision`，所以刚 reset 后 `quality` 不是 VISION。
+`reset` 关键点：`localization.reset` 只动估计器，仿真真值由 `DriveIOSim.resetPose` 把模型一起摆到同一位姿；清掉 `lastVision`，所以刚 reset 后 `quality` 不是 VISION。
 
 ## 第 6 步｜查询接口
 

@@ -7,6 +7,7 @@ import com.ctre.phoenix6.swerve.SimSwerveDrivetrain;
 import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import frc.robot.generated.TunerConstants6766;
+import java.util.concurrent.atomic.AtomicReference;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -20,12 +21,13 @@ import org.wpilib.system.Timer;
 
 /**
  * 继承 {@link DriveIOPhoenix} 复用设备/请求/反馈，额外用 5 ms Notifier 推进官方模型并记录位姿快照。 模型初始摆放由构造参数在启动 Notifier
- * 前一次性写入；控制 {@code resetPose} 不移动模型参考。
+ * 前一次性写入；控制 {@code resetPose} 把模型一起摆到同一位姿。
  */
 public final class DriveIOSim extends DriveIOPhoenix {
   private final DriveSimModel simModel;
   private final Notifier notifier;
   private double lastTickTime = Timer.getMonotonicTimestamp();
+  private int placements;
 
   public DriveIOSim() {
     this(DriveConfig.combatA(), Pose2d.ZERO);
@@ -67,7 +69,7 @@ public final class DriveIOSim extends DriveIOPhoenix {
     simModel.tick(dt, RobotController.getBatteryVoltage(), drivetrain.getModules());
   }
 
-  /** 当前模型位姿快照（只读）。供视觉 SystemSim.update 使用；不受 resetPose 影响。 */
+  /** 当前模型位姿快照（只读）。供视觉 SystemSim.update 使用；resetPose 会把它摆到重置的位姿。 */
   public Pose2d modelPose() {
     return simModel.modelPose();
   }
@@ -75,6 +77,18 @@ public final class DriveIOSim extends DriveIOPhoenix {
   /** 当前模型底盘速度快照（只读）。 */
   public ChassisVelocities modelVelocity() {
     return simModel.modelVelocity();
+  }
+
+  // 重置位姿时把模型一起摆过去：相当于把车搬到该位姿，视觉观测才与估计一致。
+  @Override
+  public void resetPose(Pose2d pose) {
+    simModel.placeAt(pose);
+    placements++;
+  }
+
+  /** 模型被摆放的累计次数。仿真视觉据此丢弃按旧位置渲染、仍在延迟队列里的帧。 */
+  public int placements() {
+    return placements;
   }
 
   @Override
@@ -93,14 +107,24 @@ public final class DriveIOSim extends DriveIOPhoenix {
   }
 
   /**
-   * 极薄官方 {@link SimSwerveDrivetrain} 子类：调用 final {@code update} 推进官方物理， 从
-   * m_modules/m_kinem/m_lastAngle 用 WPILib SE(2) 几何记录模型位姿快照。不增加自建动力学。
+   * 极薄官方 {@link SimSwerveDrivetrain} 子类：调用 final {@code update} 推进官方物理， 从 m_modules/m_kinem 用
+   * WPILib SE(2) 几何记录模型位姿快照。不增加自建动力学。
    */
   static final class DriveSimModel extends SimSwerveDrivetrain {
+    /** 模型位姿和模型航向一起发布，并发读写时拿到的总是完整的一组。 */
+    private record ModelPose(Pose2d pose, Rotation2d heading) {}
+
     private final double wheelRadiusMeters;
     private final Pigeon2SimState pigeonSim;
-    private volatile Pose2d modelPose = Pose2d.ZERO;
     private volatile ChassisVelocities modelVelocity = new ChassisVelocities();
+
+    // 模型航向与官方 m_lastAngle 分开保存：官方每个周期把 m_lastAngle 写进陀螺仪读数，摆放模型时只改模型
+    // 航向，陀螺仪读数才不会跳变。模型航向沿用官方航向的增量，两者只在摆放之后相差一个常量。
+    private final AtomicReference<ModelPose> model =
+        new AtomicReference<>(new ModelPose(Pose2d.ZERO, Rotation2d.ZERO));
+
+    // 上次快照时的官方航向，用来取官方航向的增量；只由 Notifier 线程读写。
+    private Rotation2d lastOfficialHeading = Rotation2d.ZERO;
 
     DriveSimModel(
         Pose2d initialPose,
@@ -126,7 +150,7 @@ public final class DriveIOSim extends DriveIOPhoenix {
       snapshotModelPose(dtSeconds);
     }
 
-    // 用 WPILib SE(2) 几何记录位姿：机体速度 × dt 构成 Twist，航向增量取官方 m_lastAngle 与上次快照之差。
+    // 用 WPILib SE(2) 几何记录位姿：机体速度 × dt 构成 Twist，航向增量取官方 m_lastAngle 本周期的增量。
     private void snapshotModelPose(double dt) {
       var states = new SwerveModuleVelocity[m_modules.length];
       for (int i = 0; i < m_modules.length; i++) {
@@ -136,24 +160,35 @@ public final class DriveIOSim extends DriveIOPhoenix {
         states[i] = new SwerveModuleVelocity(wheelLinearVelocity, new Rotation2d(steerAngle));
       }
       modelVelocity = m_kinem.toChassisVelocities(states);
-      double headingDelta = m_lastAngle.minus(modelPose.getRotation()).getRadians();
+      ModelPose current = model.get();
+      Rotation2d heading = current.heading().plus(m_lastAngle.minus(lastOfficialHeading));
+      lastOfficialHeading = m_lastAngle;
+      double headingDelta = heading.minus(current.pose().getRotation()).getRadians();
       Twist2d twist = new Twist2d(modelVelocity.vx * dt, modelVelocity.vy * dt, headingDelta);
-      modelPose = modelPose.transformBy(twist.exp());
+      // 快照计算期间发生摆放时放弃本次结果，下一周期从摆放后的状态继续。
+      model.compareAndSet(current, new ModelPose(current.pose().transformBy(twist.exp()), heading));
     }
 
     Pose2d modelPose() {
-      return modelPose;
+      return model.get().pose();
     }
 
     ChassisVelocities modelVelocity() {
       return modelVelocity;
     }
 
-    // 模型初始摆放：同时设置 modelPose、m_lastAngle 与官方 PigeonSimState raw yaw，保证首帧一致。
+    // 模型初始摆放：在 placeAt 之外再对齐官方 m_lastAngle 与官方 PigeonSimState raw yaw，保证首帧一致。
     void setInitialPose(Pose2d pose) {
-      modelPose = pose;
+      placeAt(pose);
       m_lastAngle = pose.getRotation();
+      lastOfficialHeading = m_lastAngle;
       pigeonSim.setRawYaw(pose.getRotation().getDegrees());
+    }
+
+    // 运行中把模型摆到指定位姿。只改模型位姿和模型航向，不碰官方 m_lastAngle：
+    // 估计器以重置前的陀螺仪读数为参考、按增量积分航向，读数跳变会被当成一次转向。
+    void placeAt(Pose2d pose) {
+      model.set(new ModelPose(pose, pose.getRotation()));
     }
   }
 }

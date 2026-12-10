@@ -20,7 +20,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 ## 安全边界
 
-断连、设备重启、样本过期或定位不健康时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。
+断连、设备重启、样本过期或定位不健康时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。`resetPose` 同时把位姿交给 IO：SIM 的 `DriveIOSim` 把模型一起摆到该位姿，相当于把车搬过去，陀螺仪读数保持连续；实车 IO 只重置估计。
 
 ## 改动后验证
 
