@@ -25,7 +25,7 @@ description: 需要运行 SIM 或 REPLAY 时使用。通过官方 DS 仿真入�
 ## 动作
 
 1. 先停自己持有的旧仿真进程（`./gradlew run` 是持续进程），再改代码或重启；不杀别人的进程。先读当前进程/端口再操作。
-2. **SIM**：构建后按 [工作区搭建](../../../docs/guidance/workspace-setup.md) 4.1 节用 `HALSIM_EXTENSIONS` 加载对应平台 `ds_socket` 扩展再 `./gradlew run -Dfrc.sim.pose=<起点>`；裸 `./gradlew run` 只启动 SIM，不默认已加载 DS 扩展（裸 REPLAY 与普通测试日志显示 No extensions found）。SIM 自助输入——通过官方 DS 仿真入口选择自动选项、选联盟、使能/禁用，不另建 DS 服务或驱动。联盟由容器统一入口读框架 `MatchState`：SIM 无 FMS 时取 DS 选择的联盟，DS 报红则镜像路线，未知保持未知不兜底为蓝。2,2,0 场景保持蓝方即可。
+2. **SIM**：构建后按 [工作区搭建](../../../docs/guidance/workspace-setup.md) 4.1 节用 `HALSIM_EXTENSIONS` 加载对应平台 `ds_socket` 扩展再 `./gradlew run -Dfrc.sim.pose=<起点>`；裸 `./gradlew run` 只启动 SIM，不默认已加载 DS 扩展（裸 REPLAY 与普通测试日志显示 No extensions found）。SIM 自助输入——通过官方 DS 仿真入口选择自动选项、选联盟、使能/禁用，不另建 DS 服务或驱动。联盟由容器统一入口读框架 `MatchState`：SIM 无 FMS 时取 DS 选择的联盟，DS 报红则路线换到红方半场，未知保持未知不兜底为蓝。2,2,0 场景保持蓝方即可。
 3. **REPLAY**：先停 SIM（Robot 超类会启动 NT4 端口 5810，并行会冲突），再 `AKIT_LOG_PATH=<源日志> ./gradlew run`，源日志原始输入由 `Logger.processInputs` 恢复，控制重算，产出 `_replayed` 日志。
 4. 记录运行信息：进程 PID、cwd、NT 端口、产出的 `.wpilog` 路径、起止时间。
 5. 验收后 Ctrl+C 停止；代码变化后先停旧进程再重启，不能继续用旧进程验收。

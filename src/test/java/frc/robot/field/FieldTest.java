@@ -1,13 +1,19 @@
-// 验证场地装配后的布局、几何边界及联盟转换。
+// 验证场地装配后的布局、几何边界及联盟换边。
 // 所有判断基于布局实际尺寸，避免测试在其他模块写死赛季数据。
 package frc.robot.field;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import choreo.trajectory.SwerveSample;
+import choreo.trajectory.Trajectory;
+import choreo.util.ChoreoAllianceFlipUtil;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Pose2d;
 
 class FieldTest {
   @Test
@@ -26,17 +32,80 @@ class FieldTest {
   }
 
   @Test
-  void geometryAndAlignmentUseLayoutDimensions() {
+  void geometryUsesLayoutDimensions() {
     var field = FieldAssembly.create();
     double length = field.getFieldLength();
     double width = field.getFieldWidth();
     assertTrue(FieldGeometry.contains(field, -.5, width + .5, .5));
     assertFalse(FieldGeometry.contains(field, length + .501, width, .5));
     assertFalse(FieldGeometry.contains(field, 0, -.501, .5));
-    var blue = FieldTransforms.alignmentPose(field, false);
-    var red = FieldTransforms.alignmentPose(field, true);
-    assertEquals(length - blue.getX(), red.getX(), 1e-9);
-    assertEquals(blue.getY(), red.getY(), 1e-9);
-    assertEquals(blue, FieldTransforms.mirror(red, true, length));
+  }
+
+  @Test
+  void choreoFlipperMatchesLoadedField() {
+    // 换边由 Choreo 按它的场地常量完成，这里确认它与项目加载的官方布局一致。
+    var field = FieldAssembly.create();
+    var flipper = ChoreoAllianceFlipUtil.getFlipper();
+    assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
+    assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
+  }
+
+  @Test
+  void alignmentPoseMovesToRedSideAndBack() {
+    var flipper = ChoreoAllianceFlipUtil.getFlipper();
+    var blue = FieldTransforms.alignmentPose(false);
+    assertEquals(FieldConstants.ALIGN_PRACTICE_POSE, blue);
+    var red = FieldTransforms.alignmentPose(true);
+    assertRotatedAboutFieldCenter(blue, red, flipper);
+    assertEquals(blue, FieldTransforms.forAlliance(red, true));
+  }
+
+  @Test
+  void redTrajectoryRotatesAboutFieldCenter() {
+    var flipper = ChoreoAllianceFlipUtil.getFlipper();
+    var blue = turningTrajectory();
+    var red = FieldTransforms.forAlliance(blue, true);
+    assertEquals(blue, FieldTransforms.forAlliance(blue, false));
+    assertEquals(blue.samples().size(), red.samples().size());
+    for (int i = 0; i < blue.samples().size(); i++) {
+      var blueSample = blue.samples().get(i);
+      var redSample = red.samples().get(i);
+      assertRotatedAboutFieldCenter(blueSample.getPose(), redSample.getPose(), flipper);
+      // 旋转保持转弯方向，只有平动速度反向；左右镜像会让转弯方向也反过来。
+      assertEquals(-blueSample.vx, redSample.vx, 1e-9);
+      assertEquals(-blueSample.vy, redSample.vy, 1e-9);
+      assertEquals(blueSample.omega, redSample.omega, 1e-9);
+    }
+  }
+
+  // 带横向速度和持续左转的采样序列，用来区分旋转与左右镜像。
+  private static Trajectory<SwerveSample> turningTrajectory() {
+    var samples = new ArrayList<SwerveSample>();
+    for (int i = 0; i <= 20; i++) {
+      samples.add(
+          new SwerveSample(
+              i * 0.1,
+              1 + 0.05 * i,
+              2 + 0.03 * i,
+              0.02 * i,
+              0.5,
+              0.3,
+              0.4,
+              0,
+              0,
+              0,
+              new double[4],
+              new double[4]));
+    }
+    return new Trajectory<>("test", samples, List.of(0), List.of());
+  }
+
+  // 换边即绕场心旋转 180°：位置关于场心对称，朝向相差 180°。
+  private static void assertRotatedAboutFieldCenter(
+      Pose2d blue, Pose2d red, ChoreoAllianceFlipUtil.Flipper flipper) {
+    assertEquals(flipper.getFieldLength(), blue.getX() + red.getX(), 1e-9);
+    assertEquals(flipper.getFieldWidth(), blue.getY() + red.getY(), 1e-9);
+    double headingChange = Math.abs(blue.getRotation().minus(red.getRotation()).getRadians());
+    assertEquals(Math.PI, headingChange, 1e-9);
   }
 }

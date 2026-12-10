@@ -18,7 +18,6 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.fields.Field;
 
 /** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助、对位与方向重置；调用一次安装全部绑定。 */
 public final class ControlBindings {
@@ -34,7 +33,6 @@ public final class ControlBindings {
       Supplier<Optional<Alliance>> alliance,
       Drive drive,
       Lights lights,
-      Field field,
       Superstructure superstructure,
       DoubleSupplier clock) {
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
@@ -57,7 +55,7 @@ public final class ControlBindings {
                 lights.headingAssistTask("assist-heading")));
     teleopConnected
         .and(() -> controls.alignPose() && !controls.xLock())
-        .whileTrue(alignmentCommand(drive, alliance, controls, lights, field, clock));
+        .whileTrue(alignmentCommand(drive, alliance, controls, lights, clock));
 
     // whileTrue 只在上升沿重调度，重置方向不能中断仍按住的辅助。
     teleopConnected
@@ -99,14 +97,12 @@ public final class ControlBindings {
       Supplier<Optional<Alliance>> alliance,
       DriverControls controls,
       Lights lights,
-      Field field,
       DoubleSupplier clock) {
     // 目标只在联盟已知后才会被读取。
     var pose =
         new DriveToPose(
             drive,
-            () ->
-                FieldTransforms.alignmentPose(field, alliance.get().orElseThrow() == Alliance.RED),
+            () -> FieldTransforms.alignmentPose(alliance.get().orElseThrow() == Alliance.RED),
             DriveToPose.Options.held(),
             clock,
             controls::manualOverride);

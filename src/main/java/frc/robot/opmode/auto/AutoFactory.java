@@ -3,6 +3,7 @@
 package frc.robot.opmode.auto;
 
 import frc.robot.commands.drive.FollowTrajectory;
+import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.subsystems.drive.Drive;
 import java.util.List;
@@ -47,7 +48,10 @@ public final class AutoFactory {
     if (trajectory == null) {
       return;
     }
-    Logger.recordOutput("Auto/Trajectory", trajectory.getPoses());
+    // 预览与运行用同一个换边；联盟未知时显示蓝方原轨迹。
+    var known = alliance.get();
+    boolean red = known.isPresent() && known.get() == Alliance.RED;
+    Logger.recordOutput("Auto/Trajectory", FieldTransforms.forAlliance(trajectory, red).getPoses());
     Logger.recordOutput("Auto/Name", name);
   }
 }

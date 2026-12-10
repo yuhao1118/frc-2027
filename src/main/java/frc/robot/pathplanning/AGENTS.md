@@ -12,9 +12,9 @@
 
 走 WPILib 2027 原生注解 OpMode：`@Autonomous` 标注的 Hold 与 `straight / arc` 两条测试路线由 `LoggedOpModeRobot` 自动扫描 `frc.robot` 子包注册，DS 原生下拉直接选。不再用 `CommandOpMode` 包装或 `registerOpModes`。
 
-- 路线 OpMode 选中（disabled）时经 `disabledPeriodic` 预览 `Auto/Trajectory` 与 `Auto/Name`，供 AdvantageScope 提前查看。
+- 路线 OpMode 选中（disabled）时经 `disabledPeriodic` 预览 `Auto/Trajectory` 与 `Auto/Name`，供 AdvantageScope 提前查看；预览按当前联盟换边，与运行时一致。
 - 联盟与初始位姿策略在 `FollowTrajectory.initialize` 冻结；REAL 未知联盟拒绝自动。
-- 联盟轨迹变换由 `FieldTransforms.forAlliance` 处理，当前保留红方 `Trajectory.mirrorY` 约定；场地转换不在命令或跟随器内实现。
+- 联盟轨迹变换由 `FieldTransforms.forAlliance` 处理：红方用 Choreo 的联盟变换（`Trajectory.flipped`）换到红方半场，轨迹与目标位姿共用这一变换；场地转换不在命令或跟随器内实现。
 
 ## 跟随算法
 

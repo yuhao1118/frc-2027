@@ -73,7 +73,7 @@ public final class RobotContainer implements AutoCloseable {
     // 为自动和灯效提供联盟状态。
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, this::alliance, drive, lights, field, superstructure, now());
+    ControlBindings.install(controls, this::alliance, drive, lights, superstructure, now());
   }
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
@@ -93,7 +93,7 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, this::alliance, drive, lights, field, superstructure, now());
+    ControlBindings.install(controls, this::alliance, drive, lights, superstructure, now());
   }
 
   public Field field() {
