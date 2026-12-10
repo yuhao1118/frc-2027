@@ -383,6 +383,63 @@ class SuperstructureTest {
     assertEquals(HeldPiece.NONE, superstructure.heldPiece());
   }
 
+  // 松开动作键时取料和准备阶段都回到 Idle：RT、A、Y、LT 四条入口各核对一次。
+  @Test
+  void releasingActionKeyReturnsToIdleFromIntakeAndPrepare() {
+    keys(Key.RT);
+    tick();
+    assertEquals(SystemState.CORAL_GROUND_INTAKE, superstructure.state());
+    keys();
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+
+    keys(Key.A);
+    tick();
+    assertEquals(SystemState.CORAL_ARM_SOURCE, superstructure.state());
+    keys();
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+
+    keys(Key.Y);
+    tick();
+    assertEquals(SystemState.CORAL_SOURCE_INTAKE, superstructure.state());
+    keys();
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+
+    reachCoralArmAndClearCompleted();
+    keys(Key.LT);
+    tick();
+    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    keys();
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+  }
+
+  // 得分链启动后松开 RB：START_SCORE 与 PLACE_SCORE 都回到 Idle，归属保留。
+  @Test
+  void releasingRbReturnsToIdleFromScoringChain() {
+    reachCoralArmAndClearCompleted();
+    keys(Key.LT);
+    tick();
+    snapToStageTarget();
+    keys(Key.LT, Key.RB);
+    runUntil(() -> superstructure.state() == SystemState.CORAL_START_SCORE, 30);
+    keys(Key.LT);
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
+
+    keys();
+    tick();
+    reachAfterScore();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_PLACE_SCORE, 30);
+    keys(Key.LT);
+    tick();
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
+  }
+
   // ===== Coral：源站取料、臂源站取料 =====
 
   @Test

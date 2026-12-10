@@ -300,17 +300,16 @@ class RobotContainerTest {
   }
 
   @Test
-  void autonomousDoesNotScheduleTeleopSuperstructureCommand() {
+  void autonomousDoesNotScheduleSuperstructureRootGraph() {
     startDriving();
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
     var auto = container.autoFactory().command("Hold");
     scheduler.schedule(auto);
-    // 多 tick 确保 teleopConnected trigger 不激活。
     for (int i = 0; i < 10; i++) {
       tick();
     }
-    // 电梯/arm/intake 不应被 TeleopSuperstructureCommand 持有。
+    // 根图只由 OpMode.start 注册：容器和绑定不会自行占用电梯/arm/intake。
     assertTrue(scheduler.getRunningCommandsFor(container.elevator()).isEmpty());
     assertTrue(scheduler.getRunningCommandsFor(container.arm()).isEmpty());
     assertTrue(scheduler.getRunningCommandsFor(container.intake()).isEmpty());
@@ -320,7 +319,7 @@ class RobotContainerTest {
   }
 
   @Test
-  void utilityModeDoesNotScheduleTeleopSuperstructureCommand() {
+  void utilityModeDoesNotScheduleSuperstructureRootGraph() {
     startDriving();
     scheduler.cancelAll();
     setMode(RobotMode.UTILITY, true);
