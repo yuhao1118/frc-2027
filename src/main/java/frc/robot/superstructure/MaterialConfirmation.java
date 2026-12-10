@@ -1,7 +1,7 @@
 // 物料确认：用上一周期真实送料模式 + 当前已记录观测进行确认。送料超时从实际送料首次启用算 2s（Descore 清障
 // 不计）；清空确认用上一周期实际 Out/SlowOut + 当前原始电流低于 5A 的有效样本累计 .15s 且 HasObject=false。
 // 25A 卡料始终阻止清空，2s→FAULT_LATCHED。归属确认只在 ObservationValid 时进行（防首周期 Off 旧 Debouncer 误确认）。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import frc.robot.subsystems.arm.Arm.RollerState;
 import frc.robot.subsystems.intake.Intake;

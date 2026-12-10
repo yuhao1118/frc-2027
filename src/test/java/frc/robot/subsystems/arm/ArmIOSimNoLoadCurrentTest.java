@@ -44,14 +44,14 @@ class ArmIOSimNoLoadCurrentTest {
     var io = new ArmIOSim(ArmConfig.combatA());
     var arm = new Arm(io, ArmConfig.combatA(), Timer::getTimestamp, () -> true);
     try {
-      arm.setRequestedRoller(Arm.RollerState.IN);
+      arm.applyGoal(Arm.PivotState.UP, Math.PI, Arm.RollerState.IN);
       // 空载 IN：rollerJKgM2=0.0001 让电流在去抖窗口内回落，hasObject 保持 false。
       double noLoadCurrent = 0;
       for (int i = 0; i < 30; i++) {
         enableDriverStation(true);
         Timer.delay(Constants.LOOP_PERIOD_SECONDS);
         arm.readInputs();
-        arm.updateControl();
+        arm.applyGoal(Arm.PivotState.UP, Math.PI, Arm.RollerState.IN);
         noLoadCurrent = arm.rollerStatorCurrentAmps();
       }
       assertFalse(
@@ -66,7 +66,7 @@ class ArmIOSimNoLoadCurrentTest {
         enableDriverStation(true);
         Timer.delay(Constants.LOOP_PERIOD_SECONDS);
         arm.readInputs();
-        arm.updateControl();
+        arm.applyGoal(Arm.PivotState.UP, Math.PI, Arm.RollerState.IN);
         blockedCurrent = arm.rollerStatorCurrentAmps();
       }
       assertTrue(

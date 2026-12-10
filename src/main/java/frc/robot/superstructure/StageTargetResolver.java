@@ -1,12 +1,12 @@
 // 纯函数：阶段进入一次配对 stageTarget（forward 表按最终 intake 姿态选，用目标几何）。
 // 输入 immutable requestedGoals + side + armBranch，输出锁定 stageTarget。不读子系统、不读场地。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.arm.Arm.Side;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake;
-import frc.robot.subsystems.superstructure.ReefStrategy.ReefSide;
+import frc.robot.superstructure.ReefStrategy.ReefSide;
 import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 import org.wpilib.math.util.MathUtil;
 

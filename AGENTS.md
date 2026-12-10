@@ -1,6 +1,6 @@
 # 工程规则与导航
 
-这是 6766 的 2027 起始工程：一套 Commands v3 的轮式底盘（swerve）控制代码。它包含 Phoenix 电机驱动底盘、TalonFX 闭环电梯、唯一一张上层状态机根图、Choreo 轨迹文件、PathPlanner 做最终轮组约束解算、多相机定位、CANdle 灯效，以及一条能从原始传感器日志重算控制的回放管线。
+这是 6766 的 2027 起始工程：一套 Commands v3 的轮式底盘（swerve）控制代码。它包含 Phoenix 电机驱动底盘、TalonFX 闭环的电梯、手臂和 intake、调度 Coral 与 Algae 取料转运得分的唯一一张上层状态机根图、Choreo 轨迹文件、PathPlanner 做最终轮组约束解算、多相机定位、CANdle 灯效，以及一条能从原始传感器日志重算控制的回放管线。
 
 第一次接手请先读 [README](README.md)（怎么跑）和 [ARCHITECTURE.md](ARCHITECTURE.md)（数据流与线程边界），再回到本文件看「改哪里」和「硬约束」。
 
@@ -69,12 +69,14 @@ frc/robot/
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝换边
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
 ├── opmode/               WPILib 2027 原生 OpMode：auto/（@Autonomous 自动）、teleop/、utility/（标定）
-├── superstructure/       唯一的上层状态机根图：持有机构依赖、缓冲请求
+├── superstructure/       唯一的上层状态机根图：持有机构依赖、缓冲请求；状态与转移分在 Coral、Algae、协调三个图文件
 ├── commands/drive/       底盘命令：TeleopDrive、DriveToPose、DriveWithHeading、FollowTrajectory、标定
 ├── commands/lights/      WithLights 装饰器：给命令套灯效并保证释放
 └── subsystems/
     ├── drive/            唯一底盘资源：Drive + Config + Assembly + IO（A/B/Phoenix/Sim）；Drive 持有位姿估计器，是位姿的唯一来源
     ├── elevator/         电梯：Elevator + Config + Assembly + IO；位置闭环由 TalonFX 完成
+    ├── arm/              手臂：pivot 位置闭环 + 滚筒 + 料件检测，套同一模式
+    ├── intake/           intake：pivot 位置闭环 + 滚筒 + 物料检测，套同一模式
     ├── vision/           相机模块：Vision + Config + Assembly + IO，产 CameraFrame
     └── lights/           灯效模块：分区仲裁 + 25 Hz 渲染
 ```
@@ -93,7 +95,7 @@ frc/robot/
 | 新增一个机构（升降、夹爪等） | `subsystems/<name>/`，套 Config+Assembly+IO 模式 | 参考 `docs/reference/module-template.md`；要改的只有四处：机构包、`RobotContainer` 的装配与输入读取、`Superstructure` 根图里的状态与请求、`ControlBindings` 的按钮绑定 |
 | 改底盘驾驶手感 / 新驾驶命令 | `commands/drive/` | 所有运动请求最终走 `Drive.runVelocity`；锁轮/辅助优先级在 `controls/ControlBindings` 绑定 |
 | 加一条自动路线 | `opmode/auto/` 加 `@Autonomous` 类 + `deploy/choreo/` 放 `.traj` + 在 `AutoFactory` 的路线表登记 | 轨迹按裸名装载缓存；路线 OpMode 选中即预览 |
-| 改电梯或上层流程 | `subsystems/elevator/`（基础动作与 IO）、`superstructure/`（根图） | 电梯没有默认命令，到位后由 TalonFX 保持；流程状态只写在根图里 |
+| 改机构或上层流程 | `subsystems/elevator/`、`arm/`、`intake/`（目标写入与 IO）、`superstructure/`（根图） | 三机构没有默认命令，到位后由 TalonFX 保持；流程状态只写在根图里 |
 | 改自动跟随行为 / 容差 / 调参 | `pathplanning/`（`GatedTrajectoryFollower`、`TrajectoryConstants`） | 跟随器是纯算法，不碰 CAN/时钟；门容差在 TrajectoryConstants |
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
 | 改位姿估计的融合或视觉 | `subsystems/drive/`（`DrivePoseEstimator`）+ `subsystems/vision/` | Drive 是位姿唯一来源；改融合后跑位姿估计/视觉测试 |

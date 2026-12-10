@@ -5,7 +5,7 @@ package frc.robot.simulation;
 
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.intake.Intake;
-import frc.robot.subsystems.superstructure.SuperstructureState.SystemState;
+import frc.robot.superstructure.SuperstructureState.SystemState;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.DoubleSupplier;

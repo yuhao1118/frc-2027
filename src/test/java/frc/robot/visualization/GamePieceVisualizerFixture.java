@@ -85,7 +85,10 @@ public final class GamePieceVisualizerFixture {
       visualizer.update();
       Logger.recordOutput("Fixture/RobotPose", new Pose3d(robotPose(inputs)));
       Logger.recordOutput(
-          "Robot/Components", RobotVisualizer.computeComponents(inputs.elevatorHeightMeters));
+          "Robot/Components",
+          // 手臂竖直收起、intake 收起：夹具只关心电梯高度。
+          RobotVisualizer.computeComponents(
+              inputs.elevatorHeightMeters, Math.PI, 0.0, 0.0, 0.0, 0.0));
       Logger.AdvancedHooks.invokePeriodicAfterUser(0, 0);
       if (sim) {
         Timer.delay(0.02);

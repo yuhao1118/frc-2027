@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.intake.Intake;
-import frc.robot.subsystems.superstructure.SuperstructureState.SystemState;
+import frc.robot.superstructure.SuperstructureState.SystemState;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

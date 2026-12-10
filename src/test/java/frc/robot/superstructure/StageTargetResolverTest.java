@@ -1,6 +1,6 @@
 // 验证 StageTargetResolver 纯函数：所有测量点 forward/inverse、指定侧等价角、forward 表按最终 intake 选。
 // 不启动 HAL/Logger，只测纯函数。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -9,7 +9,7 @@ import frc.robot.subsystems.arm.Arm.PivotState;
 import frc.robot.subsystems.arm.Arm.Side;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake;
-import frc.robot.subsystems.superstructure.ReefStrategy.ReefSide;
+import frc.robot.superstructure.ReefStrategy.ReefSide;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 

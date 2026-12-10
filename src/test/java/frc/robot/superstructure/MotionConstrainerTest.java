@@ -1,7 +1,7 @@
 // 验证 MotionConstrainer 纯函数：20+7 点 forward/inverse 双向、intake 收起许可查 Up inverse、
 // intake 未 Down 时 inverse 用 20 点表、side 切换 center、positionFromAngle 规则、
 // arm=-78°/elevator=.14m 实例。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import static org.junit.jupiter.api.Assertions.*;
 

@@ -1,16 +1,15 @@
-// 手臂唯一资源持有者：pivot 状态机 + roller duty 控制 + hasObject 双 debouncer 料件检测。
-// Superstructure 写 requestedPivot/Roller，MotionConstrainer 每周期写 effectivePivotRad；
-// updateControl 把 effective 目标交给 Phoenix IO（MotionMagicVoltage + native Arm_Cosine）。
+// 手臂唯一资源持有者：pivot 位置闭环 + roller duty 控制 + hasObject 双 debouncer 料件检测。
+// 上层流程每周期调用 applyGoal 写入请求姿态、约束后的 pivot 目标和滚筒状态；
+// 位置闭环交给 Phoenix IO（MotionMagicVoltage + native Arm_Cosine），Java 里没有位置环计算。
 package frc.robot.subsystems.arm;
 
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.CommandScheduler;
-import org.wpilib.command2.SubsystemBase;
+import org.wpilib.command3.Mechanism;
 
-/** 手臂子系统：pivot 位置目标输出 + roller duty 控制 + 双 debouncer hasObject。 */
-public final class Arm extends SubsystemBase implements AutoCloseable {
+/** 手臂机构：pivot 位置目标输出 + roller duty 控制 + 双 debouncer hasObject。 */
+public final class Arm implements Mechanism, AutoCloseable {
   /** arm pivot 目标姿态，rawAngleRad 为 RIGHT 侧正约定，mirrored=true 时 LEFT 侧取负镜像。 */
   public enum PivotState {
     UP(Math.PI, false),
@@ -110,9 +109,8 @@ public final class Arm extends SubsystemBase implements AutoCloseable {
   private final BooleanSupplier enabled;
   private final ArmIOInputsAutoLogged inputs = new ArmIOInputsAutoLogged();
 
-  // requested 由 Superstructure 写；effective 由 MotionConstrainer 每周期写。
+  // requestedPivot 是上层流程请求的姿态；effectivePivotRad 是约束后实际下发的目标。
   private PivotState requestedPivot = PivotState.UP;
-  private Side requestedSide = Side.LEFT;
   private double effectivePivotRad = Math.PI;
   private RollerState requestedRoller = RollerState.OFF;
   private RollerState lastRoller = RollerState.OFF;
@@ -136,22 +134,6 @@ public final class Arm extends SubsystemBase implements AutoCloseable {
     this.enabled = enabled;
     this.coralDebounce = new TimedDebouncer(clock, config.coralDebounceSeconds(), false);
     this.algaeDebounce = new TimedDebouncer(clock, config.algaeDebounceSeconds(), false);
-  }
-
-  /** Superstructure 写 requested pivot + side；effective 由 MotionConstrainer 覆盖。 */
-  public void setRequestedPivot(PivotState state, Side side) {
-    requestedPivot = state;
-    requestedSide = side;
-    effectivePivotRad = state.angleFor(side);
-  }
-
-  public void setRequestedRoller(RollerState state) {
-    requestedRoller = state;
-  }
-
-  /** MotionConstrainer 每周期写 clamp 后的 effective pivot rad。 */
-  public void setEffectivePivotRad(double rad) {
-    effectivePivotRad = Math.clamp(rad, config.minRad(), config.maxRad());
   }
 
   /** 禁用信号：零输出 + 重置 stopPending + actual roller 归 Off（避免 debouncer 用旧 roller 模式）。 */
@@ -190,7 +172,17 @@ public final class Arm extends SubsystemBase implements AutoCloseable {
     }
   }
 
-  public void updateControl() {
+  /**
+   * 写入本周期的目标：pivot 位置目标交给 Phoenix IO（MotionMagicVoltage+FF），roller 用 DutyCycleOut。
+   *
+   * @param pivot 上层流程请求的姿态，只用于日志
+   * @param pivotRad 约束后实际下发的 pivot 目标（弧度）
+   * @param roller 滚筒状态
+   */
+  public void applyGoal(PivotState pivot, double pivotRad, RollerState roller) {
+    requestedPivot = pivot;
+    effectivePivotRad = Math.clamp(pivotRad, config.minRad(), config.maxRad());
+    requestedRoller = roller;
     if (!enabled.getAsBoolean() || !inputs.connected) {
       // 断连/禁用：零输出同时 actual roller 归 Off，避免 debouncer 用旧模式。
       requestedRoller = RollerState.OFF;
@@ -199,16 +191,15 @@ public final class Arm extends SubsystemBase implements AutoCloseable {
       recordOutputs();
       return;
     }
-    // pivot 位置目标交给 Phoenix IO（MotionMagicVoltage+FF），roller 用 DutyCycleOut。
     io.setPivotPositionRad(effectivePivotRad);
-    double rollerDuty = requestedRoller.dutyCycle();
+    double rollerDuty = roller.dutyCycle();
     io.setRollerDutyCycle(rollerDuty);
     // 维护实际下发的控制模式与请求（recordOutput 用，非设备读回）。
     pivotControlMode = "MotionMagicVoltage";
     pivotPositionRequestRad = effectivePivotRad;
     rollerControlMode = "DutyCycle";
     rollerDutyRequest = rollerDuty;
-    lastRoller = requestedRoller;
+    lastRoller = roller;
     recordOutputs();
   }
 
@@ -239,18 +230,6 @@ public final class Arm extends SubsystemBase implements AutoCloseable {
     Logger.recordOutput("Arm/Connected", inputs.connected);
   }
 
-  public PivotState requestedPivot() {
-    return requestedPivot;
-  }
-
-  public Side requestedSide() {
-    return requestedSide;
-  }
-
-  public double effectivePivotRad() {
-    return effectivePivotRad;
-  }
-
   public double positionRad() {
     return inputs.positionRad;
   }
@@ -263,10 +242,7 @@ public final class Arm extends SubsystemBase implements AutoCloseable {
     return inputs.rollerAngleRad;
   }
 
-  public RollerState requestedRoller() {
-    return requestedRoller;
-  }
-
+  /** 最近一次下发的滚筒状态；停止输出后为 OFF。 */
   public RollerState lastRoller() {
     return lastRoller;
   }
@@ -283,18 +259,9 @@ public final class Arm extends SubsystemBase implements AutoCloseable {
     return inputs.rollerStatorCurrentAmps;
   }
 
-  /** 停止 pivot/roller 输出并标记待重置；requestedRoller/lastRoller 归 Off 避免 debouncer 用旧模式。 */
-  public void stop() {
-    stopPending = true;
-    requestedRoller = RollerState.OFF;
-    lastRoller = RollerState.OFF;
-    setZeroOutput();
-  }
-
   @Override
   public void close() {
     setZeroOutput();
     io.close();
-    CommandScheduler.getInstance().unregisterSubsystem(this);
   }
 }

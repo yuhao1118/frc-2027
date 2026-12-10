@@ -1,12 +1,12 @@
 // 验证 ReefStrategy 纯函数：reef 近侧计算、reef 感知等价角分支选择、近距离钳制、不可信回退。
 // 不启动 HAL/Logger，只测纯函数。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldConstants;
-import frc.robot.subsystems.superstructure.ReefStrategy.ReefContext;
-import frc.robot.subsystems.superstructure.ReefStrategy.ReefSide;
+import frc.robot.superstructure.ReefStrategy.ReefContext;
+import frc.robot.superstructure.ReefStrategy.ReefSide;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;

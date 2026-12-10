@@ -1,7 +1,7 @@
 // 阶段到位计时：阶段进入重置一次、stageReady（measured 比锁定 stageTarget + 速度稳定持续 0.15s）、
 // 运动超时按各机构"可运动时间"分别 4/3/2s 判定——held 期间计时暂停，恢复后有剩余运动时间；
 // 位置穿目标但速度永不稳定也算未就绪，会超时。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.elevator.Elevator;

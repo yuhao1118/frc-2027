@@ -1,6 +1,6 @@
 // 纯策略：根据蓝方坐标位姿+reef 中心计算 reef 近侧与净空，并按 1778 算法选 arm 等价角分支和近距离钳制。
 // 不读子系统、不读场地布局对象，只用传入的 pose 和 reef 中心。reef 中心由 FieldGeometry 供应。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;

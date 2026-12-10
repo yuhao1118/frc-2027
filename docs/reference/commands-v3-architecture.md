@@ -20,7 +20,7 @@ frc/robot/
 
 | 位置 | 负责 | 不负责 |
 | --- | --- | --- |
-| `subsystems/<name>/` 里的 `Name` | 持有 IO 与 Config；实现 `Mechanism`；用工厂方法提供返回 `Command` 的基础动作 | 跨机构顺序、上层分支、按钮绑定 |
+| `subsystems/<name>/` 里的 `Name` | 持有 IO 与 Config；实现 `Mechanism`；用工厂方法提供返回 `Command` 的基础动作，或提供每周期调用的目标写入 | 跨机构顺序、上层分支、按钮绑定 |
 | `commands/<module>/` | 复杂且可复用的单机构算法；由绑定、OpMode 或自动工厂直接构造 | 两行就能写完的转发、跨机构协调 |
 | `superstructure/` | 持有各机构依赖；缓冲请求；在 `buildRootGraph()` 里定义唯一的上层状态机 | 访问 IO、读取按钮 |
 | `opmode/` | 调 `buildRootGraph()` 并交给调度器；把按钮绑定到业务请求 | 定义状态、直接控制机构 |
@@ -59,7 +59,8 @@ flowchart TB
   - 根图自身没有资源，不能作为任何机构的默认命令。
 - **默认命令**：hold、stop 这类默认命令在 RobotContainer 构造机构的阶段安装，优先级取 `Command.LOWEST_PRIORITY`。
   - 在运行中的命令或 OpMode 里设置默认命令，只在它活跃期间生效，退出后恢复原设置，所以不放进去。
-  - 停止还是保持，按机构需要决定。电梯没有默认命令：`moveTo` 结束后由 TalonFX 继续保持目标。
+  - 停止还是保持，按机构需要决定。电梯没有默认命令：目标写入后由 TalonFX 继续保持目标。
+- **多个机构的目标联合决定时，机构提供目标写入方法。** 电梯、手臂和 intake 的目标每周期由净空钳制一起决定，拆成单机构的命令做不到。三个机构因此只提供 `applyGoal`，由上层流程的状态命令同时占用它们，并在每周期结束时写入目标；状态之间交接不停输出，只有整张根图被取消才停车。
 - **绑定的作用域按创建时的机器人模式确定**：默认命令和按钮绑定必须在初始化阶段（`Robot` 构造、`RobotContainer` 装配）创建。此时框架把 DS 模式屏蔽为未知，绑定得到全局作用域；使能后创建的绑定只属于当时的模式，离开该模式时会被移除。
 - **OpMode 生命周期**：`Superstructure` 对象长期存在，每次 `OpMode.start` 调一次 `buildRootGraph()`，得到新的根图实例并交给 `Scheduler.getDefault()` 调度。
   - 框架在机器人从禁用转为使能时调用 `start()`，转回禁用时调用 `end()`，所以每次使能都会得到一张新的根图。
@@ -265,18 +266,19 @@ public abstract class RobotOpMode implements OpMode {
 
 新增一个上层流程时，改的是 `buildRootGraph()` 里的状态与连线，以及机构类里的基础动作；OpMode 的写法和调度方式不变。
 
-下面三条语义来自 alpha-8 源码，写图时容易弄错：
+下面四条语义来自 alpha-8 源码，写图时容易弄错：
 
 - **`onEnter` 只用来观测**。它在状态的命令被调度之后才调用，回调里再调度的命令属于整张图，不属于这个状态。目标准备放在命令体内或动态 `Supplier` 里。
 - **`whenCompleteAnd` 只在完成那一刻判断**。条件不成立时不会等，图按 `whenComplete` 的去向走；一个状态没有任何完成出口时，图直接退出，所以动作状态都挂 `whenComplete` 回 dispatch。
 - **`when` 按上升沿触发**。每条 `when` 边各自记住上一次的信号，条件保持为真时不会重复触发。离开状态后这份记忆不会复位，再次进入时条件仍为真，就不会重新触发。对没有 `yield` 的一次性命令，`when` 不起作用，要用 `whenComplete`。
+- **状态命令完成时，下一状态的命令何时开始取决于它运行了几个周期。** 命令运行超过一个周期后完成，状态机在同一周期就启动下一状态的命令；命令在进入的第一个周期就结束，下一状态从下一个周期开始。要让按键转移不在进入状态的那一个周期触发，可以给转移条件加上一个“进入后第二个周期才为真”的标记，`Superstructure` 的状态命令都这样做。
 
 ## 5. 现有实现与参考
 
 工程里已有两处可以直接照着写：
 
-- 机构与基础动作：`subsystems/elevator/Elevator.java`（`moveTo`、`stop`）。复杂算法的写法见 `commands/drive/`，每个类实现 `Command`，`run(Coroutine)` 里按「开始 → 每周期一步 → 结束」循环，退出清理写在 `onExit`、取消结果写在 `onCancel`。
-- 根图：`superstructure/Superstructure.java` 的 `buildRootGraph()`；OpMode 基类 `opmode/RobotOpMode.java`。
+- 机构与目标写入：`subsystems/elevator/Elevator.java`（`applyGoal`）；按动作返回 `Command` 的写法见上面滑台的例子。复杂算法的写法见 `commands/drive/`，每个类实现 `Command`，`run(Coroutine)` 里按「开始 → 每周期一步 → 结束」循环，退出清理写在 `onExit`、取消结果写在 `onCancel`。
+- 根图：`superstructure/Superstructure.java` 的 `buildRootGraph()`，状态与转移按模式拆在 `CoralGraph`、`AlgaeGraph`、`CoordinatorGraph`；OpMode 基类 `opmode/RobotOpMode.java`。
 
 调度事件日志由 `Robot` 把 v3 事件映射到原有日志键：`Scheduled` 记 `INITIALIZE`，`Completed` 记 `FINISH`，`Interrupted`、`Canceled` 与出错记 `INTERRUPT`，一次中断只记一条。
 

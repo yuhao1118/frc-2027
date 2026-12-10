@@ -1,6 +1,6 @@
 // 纯函数：每周期按实测 clamp effective（forward/inverse 按实测 intake 选，intake 收起许可始终查 Up inverse）。
 // 输入 immutable stageTarget + measuredSnapshot，输出 effective goals。不读子系统、不读场地。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake.PivotState;

@@ -9,7 +9,7 @@
 | 1 · 定义参数和 IO | 新模块包、模块 *Config | 单位/标定状态明确，IO 只读传感器和写设备。共用开发规则见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md)（目录与职责、周期与运行模式）；若拟用 CTRE 电机，按设备文档节规则从当前任务 worktree 根 Read 完整 [CTRE 电机使用手册](../guidance/ctre-motor-best-practices.md) 再定义 IO |
 | 2 · 装配 | 模块 *Assembly、RobotContainer | 实车代号创建真实设备，SIM 装配厂商仿真设备与机构模型，REPLAY 不建设备 |
 | 3 · 排周期 | beforeScheduler 的输入阶段 | 记录一次输入后再执行控制；输入顺序由容器显式排列 |
-| 4 · 基础动作与上层流程 | 机构类的基础动作工厂、`superstructure/Superstructure` 的根图、`controls/ControlBindings` | 基础动作返回 `Command` 并声明占用该机构；上层流程只写进根图；按钮绑定只提交请求 |
+| 4 · 基础动作与上层流程 | 机构类的基础动作工厂、`superstructure/Superstructure` 的根图、`controls/ControlBindings` | 单机构的动作返回 `Command` 并声明占用该机构；目标需要和其它机构一起决定的，机构只提供目标写入，由根图的状态命令占用并每周期写入；上层流程只写进根图；按钮绑定只提交请求 |
 | 5 · 验证 | 普通测试及模块闭环 | 禁用、断连、超时、接管和同日志回放可复现 |
 
 需要的其他模块能力通过接口/供应者传入；机构 IO 不读取底盘、按钮或全局容器。目标、反馈和实际输出分别记录，进度完成不自动替代到位判断。

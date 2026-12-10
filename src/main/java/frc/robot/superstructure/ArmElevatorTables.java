@@ -1,7 +1,7 @@
 // 1778 armFreedom↔elevatorHeight 插值表（源码常量），forward + inverse 双向 InterpolatingDoubleTreeMap。
 // forward：armFreedom rad → elevatorHeight m；inverse：elevatorHeight m → armFreedom rad。
 // 20 点表（Up/Trough）+ 7 点表（intake 实际 Down）。静态实例，每周期不重新创建。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 

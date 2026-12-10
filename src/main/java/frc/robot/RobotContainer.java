@@ -27,11 +27,11 @@ import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsAssembly;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.lights.LightsIOSim;
-import frc.robot.subsystems.superstructure.Superstructure;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.superstructure.Superstructure;
 import frc.robot.visualization.GamePieceVisualizer;
 import frc.robot.visualization.RobotVisualizer;
 import java.util.List;
@@ -78,32 +78,23 @@ public final class RobotContainer implements AutoCloseable {
     this.controls = ControlsAssembly.create(mode, this::alliance);
     // 为三机构提供使能状态。
     BooleanSupplier enabled = RobotState::isEnabled;
-    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
+    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, enabled).elevator();
     this.arm = ArmAssembly.create(mode, armConfig, now(), enabled).arm();
-    this.intake = IntakeAssembly.create(mode, intakeConfig, now(), enabled).intake();
-    this.superstructure =
-        new Superstructure(
-            elevator,
-            arm,
-            intake,
-            now(),
-            () -> drive.localization().current().pose(),
-            () -> alliance().isPresent(),
-            () -> drive.localization().precise(),
-            () -> FieldGeometry.reefCenter(field, alliance().filter(a -> a == Alliance.RED).isPresent()));
-    this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
+    this.intake = IntakeAssembly.create(mode, intakeConfig, enabled).intake();
+    this.superstructure = buildSuperstructure();
     // SIM 环境物料模型：仅 SIM 装配，REAL/REPLAY 不创建。
     if (mode == Mode.SIM) {
       this.materialSimulation = new MaterialSimulation(now());
     } else {
       this.materialSimulation = null;
     }
+    this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     // 为自动和灯效提供联盟状态。
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, this::alliance, drive, lights, superstructure, now());
+    ControlBindings.install(controls, drive, superstructure);
   }
 
   /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
@@ -121,29 +112,33 @@ public final class RobotContainer implements AutoCloseable {
     this.elevator = elevator;
     this.arm = arm;
     this.intake = intake;
-    var elevatorConfig = ElevatorConfig.combatA();
-    this.superstructure =
-        new Superstructure(
-            elevator,
-            arm,
-            intake,
-            now(),
-            () -> drive.localization().current().pose(),
-            () -> alliance().isPresent(),
-            () -> drive.localization().precise(),
-            () -> FieldGeometry.reefCenter(field, alliance().filter(a -> a == Alliance.RED).isPresent()));
+    this.superstructure = buildSuperstructure();
     this.materialSimulation = null;
     this.vision = new Vision(visionIO, field, drive, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
-    this.superstructure = new Superstructure(elevator, arm, intake, now());
-    this.materialSimulation = null;
     this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, this::alliance, drive, lights, superstructure, now());
+    ControlBindings.install(controls, drive, superstructure);
+  }
+
+  // 上层流程读定位位姿、联盟与精确度，并只在遥控下接受请求。
+  private Superstructure buildSuperstructure() {
+    return new Superstructure(
+        elevator,
+        arm,
+        intake,
+        controls,
+        now(),
+        drive::getPose,
+        () -> alliance().isPresent(),
+        drive::posePrecise,
+        () ->
+            FieldGeometry.reefCenter(field, alliance().filter(a -> a == Alliance.RED).isPresent()),
+        RobotState::isTeleop);
   }
 
   public Field field() {
@@ -226,7 +221,6 @@ public final class RobotContainer implements AutoCloseable {
     elevator.handleDisabled();
     arm.handleDisabled();
     intake.handleDisabled();
-    superstructure.handleDisabled();
   }
 
   @Override

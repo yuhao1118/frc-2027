@@ -50,7 +50,6 @@ class RobotContainerTest {
     boolean reset;
     boolean slow;
     boolean robotRelative;
-    boolean align;
     double forward = 1;
 
     @Override
@@ -61,7 +60,6 @@ class RobotContainerTest {
       inputs.resetForward = reset;
       inputs.slow = slow;
       inputs.robotRelative = robotRelative;
-      inputs.alignPose = align;
     }
   }
 
@@ -98,14 +96,11 @@ class RobotContainerTest {
     io = new FakeDriveIO();
     drive = new Drive(io);
     elevatorIO = new FakeElevatorIO();
-    var elevator =
-        new Elevator(
-            elevatorIO, ElevatorConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
+    var elevator = new Elevator(elevatorIO, ElevatorConfig.combatA(), RobotState::isEnabled);
     armIO = new FakeArmIO();
     var arm = new Arm(armIO, ArmConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     intakeIO = new FakeIntakeIO();
-    var intake =
-        new Intake(intakeIO, IntakeConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
+    var intake = new Intake(intakeIO, IntakeConfig.combatA(), RobotState::isEnabled);
     container =
         new RobotContainer(
             drive,
@@ -223,27 +218,6 @@ class RobotContainerTest {
   }
 
   @Test
-  void alignUnknownAllianceHoldsAndStopsReleaseRestoresDriving() {
-    // 未知联盟按住对位只停车不伪造蓝方目标；释放后默认驾驶恢复。
-    startDriving();
-    assertTrue(io.requestedVelocity.vx > 0);
-    driver.align = true;
-    for (int i = 0; i < 5; i++) {
-      tick();
-      // Drive 资源由非 TeleopDrive 命令持有且持续运行，请求速度停/零。
-      var owners = owners();
-      assertFalse(owners.isEmpty());
-      assertTrue(owners.stream().noneMatch(command -> command instanceof TeleopDrive));
-      assertEquals(0, io.requestedVelocity.vx, 1e-9);
-      assertTrue(io.stopped);
-    }
-    driver.align = false;
-    tick();
-    assertInstanceOf(TeleopDrive.class, owner());
-    assertTrue(io.requestedVelocity.vx > 0);
-  }
-
-  @Test
   void headingResetChangesOnlyOperatorReferenceAndResumesDefault() {
     var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
     drive.resetPose(pose);
@@ -330,18 +304,18 @@ class RobotContainerTest {
     startDriving();
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
-    var auto = container.autoCommand("Hold");
+    var auto = container.autoFactory().command("Hold");
     scheduler.schedule(auto);
     // 多 tick 确保 teleopConnected trigger 不激活。
     for (int i = 0; i < 10; i++) {
       tick();
     }
     // 电梯/arm/intake 不应被 TeleopSuperstructureCommand 持有。
-    assertNull(scheduler.requiring(container.elevator()));
-    assertNull(scheduler.requiring(container.arm()));
-    assertNull(scheduler.requiring(container.intake()));
+    assertTrue(scheduler.getRunningCommandsFor(container.elevator()).isEmpty());
+    assertTrue(scheduler.getRunningCommandsFor(container.arm()).isEmpty());
+    assertTrue(scheduler.getRunningCommandsFor(container.intake()).isEmpty());
     // auto 只 require drive。
-    assertSame(auto, scheduler.requiring(drive));
+    assertEquals(List.of(auto), scheduler.getRunningCommandsFor(drive));
     scheduler.cancel(auto);
   }
 
@@ -353,8 +327,8 @@ class RobotContainerTest {
     for (int i = 0; i < 10; i++) {
       tick();
     }
-    assertNull(scheduler.requiring(container.elevator()));
-    assertNull(scheduler.requiring(container.arm()));
-    assertNull(scheduler.requiring(container.intake()));
+    assertTrue(scheduler.getRunningCommandsFor(container.elevator()).isEmpty());
+    assertTrue(scheduler.getRunningCommandsFor(container.arm()).isEmpty());
+    assertTrue(scheduler.getRunningCommandsFor(container.intake()).isEmpty());
   }
 }

@@ -1,16 +1,14 @@
-// intake 唯一资源持有者：pivot 状态机 + roller/centering 电压控制 + linebreak 物料检测。
-// Superstructure 写 requestedPivot/Roller，MotionConstrainer 每周期写 effectivePivotRad；
-// updateControl 把 effective 目标交给 Phoenix IO（MotionMagicVoltage），不做自行计算位置 PID。
+// intake 唯一资源持有者：pivot 位置闭环 + roller/centering 电压控制 + linebreak 物料检测。
+// 上层流程每周期调用 applyGoal 写入请求姿态、约束后的 pivot 目标和滚筒状态；
+// 位置闭环交给 Phoenix IO（MotionMagicVoltage），Java 里没有位置环计算。
 package frc.robot.subsystems.intake;
 
 import java.util.function.BooleanSupplier;
-import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.command2.CommandScheduler;
-import org.wpilib.command2.SubsystemBase;
+import org.wpilib.command3.Mechanism;
 
-/** intake 子系统：pivot 位置目标输出 + roller/centering 电压控制 + hasCoral=!linebreak + isDownAndStable。 */
-public final class Intake extends SubsystemBase implements AutoCloseable {
+/** intake 机构：pivot 位置目标输出 + roller/centering 电压控制 + hasCoral=!linebreak + isDownAndStable。 */
+public final class Intake implements Mechanism, AutoCloseable {
   /** intake pivot 目标姿态，intakeAngle 向下正（0=Up 收起，126°=Down）。 */
   public enum PivotState {
     UP(0.0),
@@ -66,10 +64,10 @@ public final class Intake extends SubsystemBase implements AutoCloseable {
 
   private final IntakeIO io;
   private final IntakeConfig config;
-  private final DoubleSupplier clock;
   private final BooleanSupplier enabled;
   private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
 
+  // requestedPivot 是上层流程请求的姿态；effectivePivotRad 是约束后实际下发的目标。
   private PivotState requestedPivot = PivotState.UP;
   private double effectivePivotRad = 0.0;
   private RollerState requestedRoller = RollerState.OFF;
@@ -80,24 +78,10 @@ public final class Intake extends SubsystemBase implements AutoCloseable {
   private double rollerVoltsRequest = 0.0;
   private double centeringVoltsRequest = 0.0;
 
-  public Intake(IntakeIO io, IntakeConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
+  public Intake(IntakeIO io, IntakeConfig config, BooleanSupplier enabled) {
     this.io = io;
     this.config = config;
-    this.clock = clock;
     this.enabled = enabled;
-  }
-
-  public void setRequestedPivot(PivotState state) {
-    requestedPivot = state;
-    effectivePivotRad = state.angleRad();
-  }
-
-  public void setRequestedRoller(RollerState state) {
-    requestedRoller = state;
-  }
-
-  public void setEffectivePivotRad(double rad) {
-    effectivePivotRad = Math.clamp(rad, config.minRad(), config.maxRad());
   }
 
   public void handleDisabled() {
@@ -119,18 +103,27 @@ public final class Intake extends SubsystemBase implements AutoCloseable {
     }
   }
 
-  public void updateControl() {
+  /**
+   * 写入本周期的目标：pivot 位置目标交给 Phoenix IO（MotionMagicVoltage），roller/centering 用 VoltageOut。
+   *
+   * @param pivot 上层流程请求的姿态，只用于日志
+   * @param pivotRad 约束后实际下发的 pivot 目标（弧度）
+   * @param roller 滚筒状态
+   */
+  public void applyGoal(PivotState pivot, double pivotRad, RollerState roller) {
+    requestedPivot = pivot;
+    effectivePivotRad = Math.clamp(pivotRad, config.minRad(), config.maxRad());
+    requestedRoller = roller;
     if (!enabled.getAsBoolean() || !inputs.connected) {
-      // 断连/禁用：零输出同时 actual roller 归 Off。
+      // 断连/禁用：零输出同时滚筒请求归 Off。
       requestedRoller = RollerState.OFF;
       setZeroOutput();
       recordOutputs();
       return;
     }
-    // pivot 位置目标交给 Phoenix IO（MotionMagicVoltage），roller/centering 用 VoltageOut。
     io.setPivotPositionRad(effectivePivotRad);
-    double rollerVolts = requestedRoller.rollerVolts();
-    double centeringVolts = requestedRoller.centeringVolts();
+    double rollerVolts = roller.rollerVolts();
+    double centeringVolts = roller.centeringVolts();
     io.setRollerVoltage(rollerVolts);
     io.setCenteringVoltage(centeringVolts);
     // 维护实际下发的控制模式与请求（recordOutput 用，非设备读回）。
@@ -169,14 +162,6 @@ public final class Intake extends SubsystemBase implements AutoCloseable {
     Logger.recordOutput("Intake/Connected", inputs.connected);
   }
 
-  public PivotState requestedPivot() {
-    return requestedPivot;
-  }
-
-  public double effectivePivotRad() {
-    return effectivePivotRad;
-  }
-
   public double positionRad() {
     return inputs.positionRad;
   }
@@ -193,6 +178,7 @@ public final class Intake extends SubsystemBase implements AutoCloseable {
     return inputs.centeringAngleRad;
   }
 
+  /** 最近一次请求的滚筒状态；停止输出后为 OFF。 */
   public RollerState requestedRoller() {
     return requestedRoller;
   }
@@ -212,16 +198,9 @@ public final class Intake extends SubsystemBase implements AutoCloseable {
         && Math.abs(inputs.velocityRadS) < config.settleVelocityRadS();
   }
 
-  public void stop() {
-    stopPending = true;
-    requestedRoller = RollerState.OFF;
-    setZeroOutput();
-  }
-
   @Override
   public void close() {
     setZeroOutput();
     io.close();
-    CommandScheduler.getInstance().unregisterSubsystem(this);
   }
 }

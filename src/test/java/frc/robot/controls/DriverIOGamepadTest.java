@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.wpilib.driverstation.Gamepad;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
@@ -28,8 +29,8 @@ class DriverIOGamepadTest {
   void setUp() {
     SimHooks.pauseTiming();
     attachDs();
-    // 0-3 号轴位全开使手柄视为已连接且四轴可读（位掩码，非数量）；按钮位全开。
-    DriverStationSim.setJoystickAxesAvailable(PORT, 0b1111);
+    // 六个轴位全开使手柄视为已连接且摇杆、触发键可读（位掩码，非数量）；按钮位全开。
+    DriverStationSim.setJoystickAxesAvailable(PORT, 0b111111);
     DriverStationSim.setJoystickButtonsAvailable(PORT, 0xFFFFFFFFFFFFFFFFL);
     clearJoystick();
     notifyDs();
@@ -60,20 +61,42 @@ class DriverIOGamepadTest {
   }
 
   @Test
-  void readsButtonsAndDpad() {
+  void readsDrivingAndMechanismButtons() {
     var io = new DriverIOGamepad(PORT);
     var inputs = new DriverIOInputs();
-    setButton(9, true); // left bumper -> robotRelative
-    setButton(10, true); // right bumper -> slow
-    setButton(0, true); // face down -> xLock
-    setButton(11, true); // dpad up
+    // 驾驶：LB 慢速，L3 锁轮，Start 重置前方；车体坐标切换不设按键。
+    press(Gamepad.Button.LEFT_BUMPER);
+    press(Gamepad.Button.LEFT_STICK);
+    press(Gamepad.Button.START);
+    // 机构与请求：RB、A、B、X、Y、Back 和方向键上。
+    press(Gamepad.Button.RIGHT_BUMPER);
+    press(Gamepad.Button.FACE_DOWN);
+    press(Gamepad.Button.FACE_RIGHT);
+    press(Gamepad.Button.FACE_LEFT);
+    press(Gamepad.Button.FACE_UP);
+    press(Gamepad.Button.BACK);
+    press(Gamepad.Button.DPAD_UP);
+    // LT、RT 是模拟触发键，超过阈值视为按下。
+    setAxis(Gamepad.Axis.LEFT_TRIGGER.value, 1.0);
+    setAxis(Gamepad.Axis.RIGHT_TRIGGER.value, 1.0);
     notifyDs();
     io.updateInputs(inputs);
-    assertTrue(inputs.robotRelative);
     assertTrue(inputs.slow);
     assertTrue(inputs.xLock);
+    assertTrue(inputs.resetForward);
+    assertFalse(inputs.robotRelative);
+    assertTrue(inputs.lt);
+    assertTrue(inputs.rb);
+    assertTrue(inputs.rt);
+    assertTrue(inputs.a);
+    assertTrue(inputs.b);
+    assertTrue(inputs.x);
+    assertTrue(inputs.y);
+    assertTrue(inputs.back);
     assertTrue(inputs.dpadUp);
     assertFalse(inputs.dpadDown);
+    assertFalse(inputs.dpadLeft);
+    assertFalse(inputs.dpadRight);
   }
 
   @Test
@@ -96,6 +119,10 @@ class DriverIOGamepadTest {
   private static void notifyDs() {
     DriverStationSim.notifyNewData();
     DriverStationBackend.refreshData();
+  }
+
+  private static void press(Gamepad.Button button) {
+    setButton(button.value, true);
   }
 
   private static void setAxis(int axis, double value) {

@@ -15,6 +15,8 @@ public final class FakeIntakeIO implements IntakeIO {
   public double centeringAngleRad;
   public boolean connected = true;
   public double lastPivotTarget = Double.NaN;
+  // 最近一次下发是位置目标还是停止。
+  public boolean stopped = true;
 
   @Override
   public void updateInputs(IntakeIOInputs inputs) {
@@ -32,11 +34,13 @@ public final class FakeIntakeIO implements IntakeIO {
   @Override
   public void setPivotPositionRad(double rad) {
     lastPivotTarget = rad;
+    stopped = false;
   }
 
   @Override
   public void setPivotStop() {
     appliedVolts = 0.0;
+    stopped = true;
   }
 
   @Override

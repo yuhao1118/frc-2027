@@ -1,6 +1,6 @@
 // Superstructure 状态枚举：WantedState（驾驶员意图）+ SystemState（执行状态机）+ 选择枚举。
 // SystemState 每项的机构目标由 resolveTargets 解析（按 coralLevel/algaePickupHeight 参数化）。
-package frc.robot.subsystems.superstructure;
+package frc.robot.superstructure;
 
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.elevator.ElevatorConfig;
