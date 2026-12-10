@@ -148,7 +148,7 @@ Algae 的 13 个状态。“Idle”同样按当前模式选择，持 Algae 时�
 | 手臂，Coral | `GamePieces/Coral` | 手臂两组轮子的中点，随手臂角度和电梯高度变化 | 归属为 `CORAL_ARM` |
 | 手臂，Algae | `GamePieces/Algae` | 同上 | 归属为 `ALGAE_ARM` |
 
-挂点的装配尺寸与 `RobotVisualizer` 共用。`RobotContainer` 把两个 `Source` 交给 `GamePieceVisualizer`。
+挂点的装配尺寸与 `RobotVisualizer` 共用。局部道具放在挂点原点，管子的长轴沿挂点坐标系的 Y 轴，与滚筒的轴平行。`RobotContainer` 把三个 `Source` 交给 `GamePieceVisualizer`：手臂上的 Coral 和 Algae 是两个日志键，各占一个来源。
 
 ### 实施顺序
 

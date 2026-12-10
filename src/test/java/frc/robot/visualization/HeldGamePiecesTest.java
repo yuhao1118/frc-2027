@@ -7,6 +7,7 @@ import frc.robot.superstructure.HeldPiece;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
 
 /** 持料道具来源的单元测试。 */
@@ -61,6 +62,9 @@ class HeldGamePiecesTest {
     Translation3d far = components[8].getTranslation();
     Pose3d expected = new Pose3d(near.plus(far).div(2.0), components[3].getRotation());
     assertEquals(expected, sources.get(1).robotRelativeAnchor().get());
+    // 管子的长轴是模型的 X 轴，要沿挂点坐标系的 Y 轴，也就是滚筒的轴，管子才和两组轮子平行。
+    Rotation3d pieceRotation = sources.get(1).localPieces().get()[0].getRotation();
+    assertEquals(new Translation3d(0, 1, 0), new Translation3d(1, 0, 0).rotateBy(pieceRotation));
   }
 
   @Test

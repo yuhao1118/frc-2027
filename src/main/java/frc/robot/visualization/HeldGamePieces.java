@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
 
 /** 持料道具来源：intake 上的 Coral、手臂上的 Coral 和手臂上的 Algae。 */
@@ -16,6 +17,11 @@ public final class HeldGamePieces {
 
   /** 日志键：发布为 GamePieces/Algae。 */
   public static final String ALGAE_KEY = "Algae";
+
+  // 管子的长轴是模型的 X 轴，滚筒的轴是挂点坐标系的 Y 轴：绕 Z 转 90° 让管子和滚筒平行，看起来才是被夹住的。
+  // Algae 是球，转动不影响外观。
+  private static final Pose3d HELD =
+      new Pose3d(new Translation3d(), new Rotation3d(0.0, 0.0, Math.PI / 2));
 
   private final Supplier<HeldPiece> heldPiece;
   private final DoubleSupplier elevatorMeters;
@@ -58,7 +64,7 @@ public final class HeldGamePieces {
     if (heldPiece.get() != expected) {
       return new Pose3d[0];
     }
-    return new Pose3d[] {new Pose3d()};
+    return new Pose3d[] {HELD};
   }
 
   // intake 滚筒的位姿，随 intake 翻转。
