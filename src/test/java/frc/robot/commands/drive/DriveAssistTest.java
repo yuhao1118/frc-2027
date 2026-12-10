@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.Constants;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldTransforms;
-import frc.robot.localization.Localization;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
@@ -61,10 +60,9 @@ class DriveAssistTest {
     Scheduler.getDefault().run();
   }
 
-  // 每个用例独立的定位器；这些用例只经 resetPose 提供位姿，不送入视觉观测。
+  // 每个用例独立的底盘；这些用例只经 resetPose 提供位姿，不送入视觉观测。
   private static Drive drive(FakeDriveIO io) {
-    var localization = new Localization(DriveConfig.combatA(), Timer::getTimestamp, () -> false);
-    return new Drive(io, DriveConfig.combatA(), () -> false, localization);
+    return new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp);
   }
 
   private static void scheduleAndTick(Drive drive, Command command) {

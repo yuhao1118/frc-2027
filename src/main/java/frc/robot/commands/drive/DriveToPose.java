@@ -115,7 +115,7 @@ public final class DriveToPose implements Command {
     atGoal = false;
     result = Result.RUNNING;
     target = targetSupplier.get();
-    if (!drive.localization().precise()) {
+    if (!drive.posePrecise()) {
       finish(Result.FAULT);
       return;
     }
@@ -127,7 +127,7 @@ public final class DriveToPose implements Command {
   }
 
   private void step() {
-    if (!drive.localization().precise()) {
+    if (!drive.posePrecise()) {
       finish(Result.FAULT);
       return;
     }

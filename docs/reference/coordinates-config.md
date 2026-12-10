@@ -4,7 +4,7 @@
 
 | 数据 | 单位/坐标 | 来源与状态 |
 | --- | --- | --- |
-| Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | Localization / Choreo / wpiblue |
+| Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | Drive 位姿估计 / Choreo / wpiblue |
 | ChassisVelocities、模块目标轮力 | m/s、rad/s、N；机器人 X 前、Y 左 | 控制器转换一次，generator 解算 |
 | 模块数组 | FL / FR / BL / BR；sample-major 展平 | 每个采样时间后接四轮 |
 | IMU / 轮组时间 | WPILib 秒；原生日志时间戳 ns | Phoenix 偏移启动时测量；各缓存信号时间另记 |
@@ -14,13 +14,13 @@
 
 全局主周期与代号在 Constants，算法常量在 TrajectoryConstants 等。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
-SIM 用 CombatA 配置，可用 `frc.sim.pose / seed` 设置初始真值与噪声。联盟由容器统一入口读框架 `MatchState`（DS 选择，未知保持未知不兜底为蓝）。`pose=x,y,yawDegrees` 在 DriveAssembly 创建 DriveIOSim 时解析并传入构造器，启动 Notifier 前一次性设置 modelPose/m_lastAngle/PigeonSimState raw yaw；自动 reset 不重设模型参考。
+SIM 用 CombatA 配置，可用 `frc.sim.pose / seed` 设置初始真值与噪声。联盟由容器统一入口读框架 `MatchState`（DS 选择，未知保持未知不兜底为蓝）。`pose=x,y,yawDegrees` 在 DriveAssembly 创建 DriveIOSim 时解析并传入构造器，启动 Notifier 前一次性设置 modelPose/m_lastAngle/PigeonSimState raw yaw；运行中 `DriveIOSim.resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。
 
 REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
 
 ## 机器人可视化组件坐标
 
-`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Localization/FusedPose`）作父变换带动机身与整套组件。
+`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Drive/FusedPose`）作父变换带动机身与整套组件。
 
 | model | 部件 | 位姿（robot-relative） |
 | --- | --- | --- |

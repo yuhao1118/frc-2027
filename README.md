@@ -59,9 +59,8 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - [`Robot`](src/main/java/frc/robot/Robot.java) — 管理日志与周期顺序；[`RobotContainer`](src/main/java/frc/robot/RobotContainer.java) — 装配模块与连接依赖、协调周期入口与关闭。
 - [`controls/`](src/main/java/frc/robot/controls/) — 手柄输入与按钮绑定。
 - [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。
-- [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、灯效）及各模式 IO 实现。
+- [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、灯效）及各模式 IO 实现；位姿估计在底盘内。
 - [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：缓冲请求、编排机构动作。
-- [`localization/`](src/main/java/frc/robot/localization/) — 融合轮组、陀螺仪与视觉的位姿估计。
 - [`opmode/auto/`](src/main/java/frc/robot/opmode/auto/) 与 [`pathplanning/`](src/main/java/frc/robot/pathplanning/) — 自动程序、轨迹装载缓存与跟随算法。
 
 ## 后续入口

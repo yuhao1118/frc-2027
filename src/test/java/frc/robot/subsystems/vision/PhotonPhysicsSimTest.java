@@ -29,7 +29,8 @@ class PhotonPhysicsSimTest {
     var field = FieldAssembly.create();
     var modelPose = new AtomicReference<>(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(vision, field, modelPose::get, t -> Optional.empty(), 5)) {
+        new VisionIOPhotonVisionSim(
+            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
       var frames = new ArrayList<FrameObservation>();
       // 推进约 0.8 秒真实时间，让官方系统曝光并交付帧。

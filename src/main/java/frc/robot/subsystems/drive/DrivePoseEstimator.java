@@ -1,9 +1,8 @@
-// 按传感器采样时刻积分里程计，并按曝光时刻融合视觉观测。
-// 为控制提供唯一位姿、历史和预测，不融合 Phoenix 内部估计。
-package frc.robot.localization;
+// 底盘的位姿估计器：按传感器采样时刻积分里程计，并按曝光时刻融合视觉观测。
+// 由 Drive 创建并在主线程使用，提供当前、历史和预测位姿，不融合 Phoenix 内部估计。
+package frc.robot.subsystems.drive;
 
-import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DrivetrainObservation;
+import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -15,34 +14,35 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.interpolation.Interpolatable;
 import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
-import org.wpilib.math.kinematics.*;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.kinematics.SwerveDriveKinematics;
+import org.wpilib.math.kinematics.SwerveDriveOdometry;
+import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.math.linalg.VecBuilder;
 
 /**
- * 控制位姿的统一来源：当前、历史和预测都从这里查询。只在主线程访问，不读硬件。
+ * 底盘的位姿估计器：当前、历史和预测位姿都从这里查询。只在主线程访问，不读硬件。
  *
- * <p>由 RobotContainer 创建并交给底盘与视觉：两者读取输入时分别送入各自包内定义的 {@link DrivetrainObservation} 和 {@link
- * VisionObservation}，融合在这里完成。
+ * <p>轮组批次取自 {@link Drive} 本周期已记录的输入；视觉观测由 {@link Drive#addVisionObservation} 转入。融合在这里完成。
  */
-public final class Localization {
-  /** 里程计过程噪声在构造时传入；视觉标准差由观测携带，不另设全局倍率。 */
-  public record FusionParameters(double odometryXY, double odometryYaw) {
-    public static FusionParameters defaults() {
+final class DrivePoseEstimator {
+  /** 里程计过程噪声是固定值；视觉标准差由观测携带，不另设全局倍率。 */
+  record FusionParameters(double odometryXY, double odometryYaw) {
+    static FusionParameters defaults() {
       return new FusionParameters(.02, .01);
     }
   }
 
-  public enum Quality {
+  enum Quality {
     UNAVAILABLE,
     ODOMETRY,
     SEEDED,
     VISION
   }
 
-  public record Snapshot(
-      Pose2d pose, ChassisVelocities velocity, double timestamp, Quality quality) {}
+  record Snapshot(Pose2d pose, ChassisVelocities velocity, double timestamp, Quality quality) {}
 
-  public record Prediction(Pose2d pose, double horizon, double inputAge) {}
+  record Prediction(Pose2d pose, double horizon, double inputAge) {}
 
   private final SwerveDrivePoseEstimator fused;
   private final SwerveDriveOdometry odometry;
@@ -52,7 +52,7 @@ public final class Localization {
       TimeInterpolatableBuffer.createBuffer(1.5);
   private final DoubleSupplier clock;
   private final BooleanSupplier disabled;
-  private final FusionParameters parameters;
+  private final FusionParameters parameters = FusionParameters.defaults();
   private SwerveModulePosition[] positions = zeroPositions();
   private Rotation2d heading = Rotation2d.ZERO;
   private ChassisVelocities velocity = new ChassisVelocities();
@@ -64,18 +64,9 @@ public final class Localization {
   private int rejectedSamples;
   private int acceptedVision;
 
-  public Localization(DriveConfig config, DoubleSupplier clock, BooleanSupplier disabled) {
-    this(config, clock, disabled, FusionParameters.defaults());
-  }
-
-  public Localization(
-      DriveConfig config,
-      DoubleSupplier clock,
-      BooleanSupplier disabled,
-      FusionParameters parameters) {
+  DrivePoseEstimator(DriveConfig config, DoubleSupplier clock, BooleanSupplier disabled) {
     this.clock = clock;
     this.disabled = disabled;
-    this.parameters = parameters;
     var kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
     fused =
         new SwerveDrivePoseEstimator(
@@ -90,12 +81,12 @@ public final class Localization {
   }
 
   /** 送入一个控制周期的轮组批次：按采样时刻积分里程计，并刷新健康状态。 */
-  public void addDrivetrainObservation(DrivetrainObservation observation) {
-    velocity = observation.velocity();
-    healthy = observation.connected() && observation.odometryValid() && !observation.deviceReset();
+  void update(DriveIOInputs inputs) {
+    velocity = inputs.velocity;
+    healthy = inputs.connected && inputs.odometryValid && !inputs.deviceReset;
     double now = clock.getAsDouble();
-    if (consistentBatchShape(observation)) {
-      updateSamples(observation, now);
+    if (consistentBatchShape(inputs)) {
+      updateSamples(inputs, now);
     } else {
       // 各样本数组长度应该一致：真实和仿真 IO 保证这一点，回放日志不一定，这里直接判为不可用。
       healthy = false;
@@ -112,19 +103,19 @@ public final class Localization {
   }
 
   /** 各样本数组长度应该一致；这是真实和仿真 IO 的保证，回放日志不一定满足。 */
-  private static boolean consistentBatchShape(DrivetrainObservation observation) {
-    int n = observation.sampleTimestamps().length;
-    return observation.sampleYawRadians().length == n
-        && observation.sampleValid().length == n
-        && observation.sampleDistancesMeters().length == n * 4
-        && observation.sampleAnglesRadians().length == n * 4;
+  private static boolean consistentBatchShape(DriveIOInputs inputs) {
+    int n = inputs.sampleTimestamps.length;
+    return inputs.sampleYawRadians.length == n
+        && inputs.sampleValid.length == n
+        && inputs.sampleDistancesMeters.length == n * 4
+        && inputs.sampleAnglesRadians.length == n * 4;
   }
 
-  private void updateSamples(DrivetrainObservation observation, double now) {
-    for (int s = 0; s < observation.sampleTimestamps().length; s++) {
-      double time = observation.sampleTimestamps()[s];
+  private void updateSamples(DriveIOInputs inputs, double now) {
+    for (int s = 0; s < inputs.sampleTimestamps.length; s++) {
+      double time = inputs.sampleTimestamps[s];
       if (!healthy
-          || !observation.sampleValid()[s]
+          || !inputs.sampleValid[s]
           || time <= timestamp
           || time < resetTime
           || time > now + .01) {
@@ -133,8 +124,8 @@ public final class Localization {
       }
 
       // sampleValid 已在 IO 层判定过数据质量，这里只处理时间对齐。
-      positions = moduleSample(observation, s);
-      heading = new Rotation2d(observation.sampleYawRadians()[s]);
+      positions = moduleSample(inputs, s);
+      heading = new Rotation2d(inputs.sampleYawRadians[s]);
       timestamp = time;
       fused.updateWithTime(time, heading, positions);
       odometry.update(heading, positions);
@@ -143,20 +134,19 @@ public final class Localization {
     }
   }
 
-  private static SwerveModulePosition[] moduleSample(DrivetrainObservation observation, int index) {
+  private static SwerveModulePosition[] moduleSample(DriveIOInputs inputs, int index) {
     var sample = new SwerveModulePosition[4];
     for (int module = 0; module < 4; module++) {
       int k = index * 4 + module;
       sample[module] =
           new SwerveModulePosition(
-              observation.sampleDistancesMeters()[k],
-              new Rotation2d(observation.sampleAnglesRadians()[k]));
+              inputs.sampleDistancesMeters[k], new Rotation2d(inputs.sampleAnglesRadians[k]));
     }
     return sample;
   }
 
   /** 送入一条合格的视觉观测并按曝光时刻融合；返回接受结果或拒绝原因。 */
-  public String addVisionObservation(VisionObservation observation) {
+  String addVisionObservation(VisionObservation observation) {
     double time = observation.timestampSeconds();
     String rejection = observationRejection(observation);
     if (!rejection.isEmpty()) {
@@ -215,7 +205,7 @@ public final class Localization {
     // current() 仍走 fused.getEstimatedPosition()，反映最新视觉修正。
   }
 
-  public void reset(Pose2d pose) {
+  void reset(Pose2d pose) {
     fused.resetPosition(heading, positions, pose);
     odometry.resetPosition(heading, positions, pose);
     resetTime = clock.getAsDouble();
@@ -225,7 +215,7 @@ public final class Localization {
     seeded = true;
   }
 
-  public Snapshot current() {
+  Snapshot current() {
     return new Snapshot(
         fused.getEstimatedPosition(),
         new ChassisVelocities(velocity.vx, velocity.vy, velocity.omega),
@@ -246,19 +236,19 @@ public final class Localization {
     return Quality.ODOMETRY;
   }
 
-  public boolean healthy() {
+  boolean healthy() {
     return healthy;
   }
 
-  public boolean precise() {
+  boolean precise() {
     return healthy && (seeded || clock.getAsDouble() - lastVision < .5);
   }
 
-  public Optional<Pose2d> samplePose(double time) {
+  Optional<Pose2d> samplePose(double time) {
     return sample(history, time);
   }
 
-  public Optional<Rotation2d> sampleHeading(double time) {
+  Optional<Rotation2d> sampleHeading(double time) {
     return sample(headingHistory, time);
   }
 
@@ -272,7 +262,7 @@ public final class Localization {
     return buffer.getSample(time);
   }
 
-  public Optional<Prediction> predict(double horizon) {
+  Optional<Prediction> predict(double horizon) {
     double age = clock.getAsDouble() - timestamp;
     if (!healthy || horizon < 0 || horizon > .25 || age > .1) {
       return Optional.empty();
@@ -288,31 +278,31 @@ public final class Localization {
                         .exp()),
             horizon,
             age);
-    Logger.recordOutput("Localization/PredictedPose", prediction.pose());
-    Logger.recordOutput("Localization/PredictionHorizonSeconds", horizon);
-    Logger.recordOutput("Localization/PredictionInputAgeSeconds", age);
+    Logger.recordOutput("Drive/PredictedPose", prediction.pose());
+    Logger.recordOutput("Drive/PredictionHorizonSeconds", horizon);
+    Logger.recordOutput("Drive/PredictionInputAgeSeconds", age);
     return Optional.of(prediction);
   }
 
-  public Pose2d odometryPose() {
+  private Pose2d odometryPose() {
     return odometry.getPose();
   }
 
   private void log() {
-    Logger.recordOutput("Localization/FusionParameters", parameters);
-    Logger.recordOutput("Localization/FusedPose", current().pose());
-    Logger.recordOutput("Localization/OdometryOnly", odometryPose());
-    Logger.recordOutput("Localization/Quality", current().quality().name());
-    Logger.recordOutput("Localization/RejectedSamples", rejectedSamples);
-    Logger.recordOutput("Localization/AcceptedVision", acceptedVision);
+    Logger.recordOutput("Drive/FusionParameters", parameters);
+    Logger.recordOutput("Drive/FusedPose", current().pose());
+    Logger.recordOutput("Drive/OdometryOnly", odometryPose());
+    Logger.recordOutput("Drive/Quality", current().quality().name());
+    Logger.recordOutput("Drive/RejectedSamples", rejectedSamples);
+    Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
   }
 
   private String decision(String source, String reason) {
-    Logger.recordOutput("Localization/Vision/" + source + "/Decision", reason);
+    Logger.recordOutput("Drive/Vision/" + source + "/Decision", reason);
     return reason;
   }
 
-  public static SwerveModulePosition[] zeroPositions() {
+  private static SwerveModulePosition[] zeroPositions() {
     return new SwerveModulePosition[] {
       new SwerveModulePosition(),
       new SwerveModulePosition(),

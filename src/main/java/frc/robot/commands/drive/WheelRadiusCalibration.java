@@ -48,7 +48,7 @@ public final class WheelRadiusCalibration implements Command {
   }
 
   private void step() {
-    if (fault || !drive.localization().healthy()) {
+    if (fault || !drive.poseHealthy()) {
       fault = true;
       drive.stop();
       return;

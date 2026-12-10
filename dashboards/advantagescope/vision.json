@@ -45,7 +45,7 @@
                   },
                   {
                     "type": "cone",
-                    "logKey": "/RealOutputs/Localization/FusedPose",
+                    "logKey": "/RealOutputs/Drive/FusedPose",
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
@@ -55,7 +55,7 @@
                   },
                   {
                     "type": "cone",
-                    "logKey": "/RealOutputs/Localization/OdometryOnly",
+                    "logKey": "/RealOutputs/Drive/OdometryOnly",
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {

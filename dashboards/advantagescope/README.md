@@ -8,19 +8,19 @@
 
 三维识别线按下面步骤绑定。完整 NT 连接的计算输出在 `/AdvantageKit/RealOutputs/`；AKit 连接和原日志省去 `/AdvantageKit` 前缀，重算日志使用 `/ReplayOutputs/`。
 
-1. 在 3D Field 中把 `Localization/FusedPose` 绑定为机器人。检查物理真值时另用 `Simulation/GroundTruth`，两者含义不同。
+1. 在 3D Field 中把 `Drive/FusedPose` 绑定为机器人。检查物理真值时另用 `Simulation/GroundTruth`，两者含义不同。
 2. 把 `Vision/front-left/TagPoses`、`Vision/front-right/TagPoses`、`Vision/rear/TagPoses` 分别拖到该机器人下面，选择 Vision Target，命名为对应相机。
 3. 分别开关三个子项，验证相机来源。标签终点来自布局 Pose3d，保留高度和旋转；没有检测目标时数组为空，识别线清除。
 4. 原先绑定的二维 `VisionSystemSim-main/Sim Field/visibleTargetPoses` 子项从识别线列表移除，避免重复显示。Field2d 仍用于二维调试，估计位置直接读取 FusedPose。
 
-检测标签的显示不表示观测已被融合接受；接受结果看 `Vision/<相机>/Decision` 与 `Localization/Vision/<相机>/Decision`。
+检测标签的显示不表示观测已被融合接受；接受结果看 `Vision/<相机>/Decision` 与 `Drive/Vision/<相机>/Decision`。
 
 ## 机器人 3D 可视化（1778 展示模型）
 
 `dashboards/advantagescope/assets/Robot_1778_2025/`（10 个 GLB + `config.json`，1778-2025 公开简化模型，非 6766 真车尺寸模型）仅供桌面 AdvantageScope 使用，Robot runtime 不消费、不随程序部署。模型源固定 commit `217cfdb6589dd6054423131d7f218d7c9b74bc71`，原许可保留于同目录 `LICENSE.txt`；手臂与 intake 的轮组拆分记录在同目录 `SOURCE.md`。坐标与绑定规则见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「机器人可视化组件坐标」。
 
 1. AdvantageScope 菜单 `Use Custom Assets Folder`，选择 `dashboards/advantagescope/assets` 父目录（含 `Robot_1778_2025/`）。
-2. 在 3D Field 中把 `Localization/FusedPose` 绑定为机器人 base（带动机身移动）。
+2. 在 3D Field 中把 `Drive/FusedPose` 绑定为机器人 base（带动机身移动）。
 3. 把 `Robot/Components` 绑到该机器人下面，选择 component（model_0..8）。组件位姿是绝对 robot-relative，AS 以 base 位姿作父变换；base 不进 `Robot/Components` 数组。
 4. base yaw 转 90° 后组件仍 robot-relative，AS 不二次 field transform；低/高位截图验收电梯随实测高度伸缩。
 

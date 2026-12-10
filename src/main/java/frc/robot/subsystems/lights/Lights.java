@@ -115,8 +115,8 @@ public final class Lights implements AutoCloseable {
    */
   public void installPersistent(
       Supplier<Optional<Alliance>> alliance,
-      BooleanSupplier localizationHealthy,
-      BooleanSupplier localizationPrecise) {
+      BooleanSupplier poseHealthy,
+      BooleanSupplier posePrecise) {
     // 基础联盟色先提交，健康任务再按优先级覆盖相同分区。
     persistentHandles.add(
         submit(
@@ -136,7 +136,7 @@ public final class Lights implements AutoCloseable {
                 Set.of(),
                 Lights.FAULT,
                 Lights.TaskKind.STATE,
-                () -> faultEffect(localizationHealthy),
+                () -> faultEffect(poseHealthy),
                 () -> 0,
                 .1,
                 true)));
@@ -147,7 +147,7 @@ public final class Lights implements AutoCloseable {
                 Set.of(),
                 Lights.WARNING,
                 Lights.TaskKind.STATE,
-                () -> warningEffect(localizationHealthy, localizationPrecise),
+                () -> warningEffect(poseHealthy, posePrecise),
                 () -> 0,
                 .1,
                 true)));

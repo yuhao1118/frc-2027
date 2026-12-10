@@ -1,6 +1,6 @@
 // 纯计算/输出：从已记录的 Elevator 输入快照算 9 项 robot-relative 组件位姿并发布。
 // 装配关系沿用 1778 展示模型；本工程没有手臂和 intake 机构，这两组部件固定在收起位，只有电梯随高度运动。
-// 不消费 modulePositions/FusedPose/Localization；机身移动由 AS base 位姿带动整套组件。
+// 不消费 modulePositions/FusedPose；机身移动由 AS base 位姿带动整套组件。
 package frc.robot.visualization;
 
 import frc.robot.subsystems.elevator.Elevator;

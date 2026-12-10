@@ -4,7 +4,6 @@ package frc.robot.support;
 
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO;
-import frc.robot.subsystems.vision.VisionObservation;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveDriveKinematics;
@@ -24,8 +23,6 @@ public final class FakeDriveIO implements DriveIO {
   public double timestampOffset;
   public int reads;
   public int resets;
-  public int visionMeasurements;
-  public VisionObservation lastVision;
 
   @Override
   public void updateInputs(DriveIOInputs inputs) {
@@ -75,12 +72,5 @@ public final class FakeDriveIO implements DriveIO {
   public void resetPose(Pose2d pose) {
     this.pose = pose;
     resets++;
-  }
-
-  @Override
-  public void addVisionMeasurement(
-      Pose2d pose, double timestamp, double xyStdDev, double yawStdDev) {
-    visionMeasurements++;
-    lastVision = new VisionObservation(pose, timestamp, xyStdDev, yawStdDev, false, false);
   }
 }

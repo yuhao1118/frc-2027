@@ -95,7 +95,7 @@ public final class CharacterizeDrive implements Command {
 
   /** 推进一个周期的电压请求；返回 false 表示辨识已结束。 */
   private boolean step() {
-    if (!drive.localization().healthy()) {
+    if (!drive.poseHealthy()) {
       result = "FAULT";
       drive.stop();
       return false;

@@ -48,7 +48,7 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘（`DriveIOSim` 继承 `DriveIOPhoenix`），5 ms Notifier 推进官方 `SimSwerveDrivetrain` 物理并记录位姿快照；REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
 
 Drive 是唯一底盘 Mechanism，官方生成的 TunerSwerveDrivetrain 只作为设备后端。
-Phoenix DAQ 回调只复制缓存测量入队；定位由主线程的 Localization 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。
+Phoenix DAQ 回调只复制缓存测量入队；位姿估计由主线程的 `Drive` 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。
 
 轮径标定按各模块到机器人中心的实际距离计算，结果只写日志，不自动修改参数。
 部署、真实电压和固件操作需要用户明确授权。

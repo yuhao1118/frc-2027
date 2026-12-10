@@ -1,5 +1,5 @@
 // 保留驾驶员平移输入，同时跟随给定的场地朝向。
-// 朝向控制读取 Localization，转向接管或定位失效时释放辅助。
+// 朝向控制读取底盘位姿估计，转向接管或位姿估计不可用时释放辅助。
 package frc.robot.commands.drive;
 
 import frc.robot.controls.DriverControls.DriveRequest;
@@ -52,9 +52,9 @@ public final class DriveWithHeading implements Command {
   private boolean step() {
     var driverRequest = request.get();
 
-    // 转向超过接管阈值即释放；其余退出条件是输入失效或定位失联。
+    // 转向超过接管阈值即释放；其余退出条件是输入失效或位姿估计不可用。
     boolean override = DriveCommands.valid(driverRequest) && Math.abs(driverRequest.turn()) > .15;
-    if (override || !DriveCommands.valid(driverRequest) || !drive.localization().healthy()) {
+    if (override || !DriveCommands.valid(driverRequest) || !drive.poseHealthy()) {
       drive.stop();
       String reason = "InvalidInput";
       if (override) {
