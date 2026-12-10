@@ -933,7 +933,8 @@ public final class Superstructure {
     return selection.algaeScoreTarget();
   }
 
-  HeldPiece heldPiece() {
+  /** 当前物料归属；道具可视化据此决定显示哪些道具。 */
+  public HeldPiece heldPiece() {
     return selection.heldPiece();
   }
 

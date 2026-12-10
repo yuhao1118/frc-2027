@@ -53,6 +53,7 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - **自动路线**：Choreo 制作轨迹、PathPlanner 约束四轮运动，`straight`/`arc` 示例路线。
 - **视觉定位**：融合轮组、陀螺仪与多相机 AprilTag 观测，供自动控制使用。
 - **机构流程**：电梯、手臂和 intake 由唯一的上层状态机根图调度，完成 Coral 与 Algae 的取料、转运和得分；位置闭环由 TalonFX 完成。
+- **道具可视化**：持料时 AdvantageScope 在 intake 或手臂上显示 Coral / Algae，得分确认无料后消失。
 - **仿真与日志**：AdvantageScope 查看仿真运动，AdvantageKit 记录传感器输入并从日志重算定位和控制；CANdle 分区灯效随驾驶状态与联盟色变化。
 
 ## 机构操作

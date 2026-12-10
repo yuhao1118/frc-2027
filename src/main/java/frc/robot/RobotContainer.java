@@ -33,8 +33,8 @@ import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.superstructure.Superstructure;
 import frc.robot.visualization.GamePieceVisualizer;
+import frc.robot.visualization.HeldGamePieces;
 import frc.robot.visualization.RobotVisualizer;
-import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -89,8 +89,15 @@ public final class RobotContainer implements AutoCloseable {
       this.materialSimulation = null;
     }
     this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
-    // 机构道具来源在此装配。
-    this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
+    this.gamePieceVisualizer =
+        new GamePieceVisualizer(
+            new HeldGamePieces(
+                    superstructure::heldPiece,
+                    elevator::positionMeters,
+                    arm::positionRad,
+                    intake::positionRad)
+                .sources(),
+            drive::getPose);
     // 为自动和灯效提供联盟状态。
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
@@ -118,8 +125,15 @@ public final class RobotContainer implements AutoCloseable {
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
     this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
-    // 机构道具来源在此装配。
-    this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
+    this.gamePieceVisualizer =
+        new GamePieceVisualizer(
+            new HeldGamePieces(
+                    superstructure::heldPiece,
+                    elevator::positionMeters,
+                    arm::positionRad,
+                    intake::positionRad)
+                .sources(),
+            drive::getPose);
     this.autoFactory = new AutoFactory(drive, this::alliance, now());
     lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
     ControlBindings.install(controls, drive, superstructure);
