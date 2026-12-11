@@ -1,4 +1,4 @@
-// 通过真实调度器驱动根图，验证 1778 上层流程：取转放完整路径、L1 与 Algae 分支、松键续转运、
+// 通过真实调度器驱动根图，验证 1778 上层流程：取转放完整路径、L1 与 Algae 分支、确认有料后自动转运、
 // 改选回收、故障恢复、清空确认、运动与物料超时、reef 感知与定位等待。
 // FakeIO 设置原始传感器，手柄按键经生产绑定和根图转移条件进入流程；另有三条路径用实际 SimIO 确认机构能稳定到位。
 package frc.robot.superstructure;
@@ -301,40 +301,75 @@ class SuperstructureTest {
     intakeIO.velocityRadS = 0;
     runUntil(() -> superstructure.state() == SystemState.CORAL_PRE_HANDOFF, 10);
     assertEquals(SystemState.CORAL_PRE_HANDOFF, superstructure.state());
-    // PRE_HANDOFF 到位 → HANDOFF（RT 仍按住）。
+    // PRE_HANDOFF 到位 → HANDOFF。
     runUntil(() -> superstructure.state() == SystemState.CORAL_HANDOFF, 20);
     assertEquals(SystemState.CORAL_HANDOFF, superstructure.state());
-    // arm 25A → 手臂有料 → CORAL_ARM → IDLE（RT 仍按住，动作完成标记）。
+    // arm 25A → 手臂有料 → CORAL_ARM → IDLE。
     intakeIO.linebreak = true;
     settleDebouncer(25.0, 20);
     assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
     assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    // RT 仍按住：动作完成标记保留到松键。
     assertTrue(superstructure.isActionCompleted());
   }
 
+  // 检测到 Coral 时松开 RT：留在取料状态，放稳确认后自动转运，之后不按任何键也完成。
   @Test
-  void releaseRTThenLTContinuesTransfer() {
+  void releaseRTWithCoralDetectedStillTransfers() {
+    keys(Key.RT);
+    tick();
+    assertEquals(SystemState.CORAL_GROUND_INTAKE, superstructure.state());
+    // 检测到 Coral 时 intake 还没有放稳，此时松开 RT，不回等待状态。
+    intakeIO.linebreak = false;
+    keys();
+    tick();
+    assertEquals(SystemState.CORAL_GROUND_INTAKE, superstructure.state());
+    // intake 放稳后确认有料，进入 PRE_HANDOFF。
+    intakeIO.positionRad = Intake.PivotState.DOWN.angleRad();
+    intakeIO.velocityRadS = 0;
+    runUntil(() -> superstructure.state() == SystemState.CORAL_PRE_HANDOFF, 10);
+    assertEquals(SystemState.CORAL_PRE_HANDOFF, superstructure.state());
+    assertEquals(HeldPiece.CORAL_INTAKE, superstructure.heldPiece());
+    // 不按任何键：PRE_HANDOFF 到位后进入 HANDOFF。
+    runUntil(() -> superstructure.state() == SystemState.CORAL_HANDOFF, 20);
+    assertEquals(SystemState.CORAL_HANDOFF, superstructure.state());
+    // 手臂有料 → CORAL_ARM → IDLE；没有动作键按住，完成标记随即清除。
+    intakeIO.linebreak = true;
+    settleDebouncer(25.0, 20);
+    assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    assertFalse(superstructure.isActionCompleted());
+  }
+
+  // 转运途中取消：Coral 留在 intake 上回到等待状态；按 LT 续转运，中途松开 LT 转运照常完成。
+  @Test
+  void cancelDuringTransferKeepsCoralInIntakeAndLtContinuesTransfer() {
     keys(Key.RT);
     intakeIO.linebreak = false;
     intakeIO.positionRad = Intake.PivotState.DOWN.angleRad();
     intakeIO.velocityRadS = 0;
     runUntil(() -> superstructure.state() == SystemState.CORAL_PRE_HANDOFF, 10);
     assertEquals(HeldPiece.CORAL_INTAKE, superstructure.heldPiece());
-    // 松 RT → IDLE，归属保留在 intake。
-    keys();
+    // B 取消：安全回收后回等待状态，归属保留在 intake。
+    keys(Key.B);
     tick();
-    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
+    assertEquals(SystemState.CANCEL, superstructure.state());
+    keys();
+    runUntil(() -> superstructure.state() == SystemState.CORAL_IDLE, 30);
     assertEquals(HeldPiece.CORAL_INTAKE, superstructure.heldPiece());
-    // LT 续转运 → PRE_TRANSFER。
+    // 取消回到等待状态会置动作完成标记：全松一个周期清除后，LT 续转运 → PRE_TRANSFER。
+    tick();
+    assertFalse(superstructure.isActionCompleted());
     keys(Key.LT);
     tick();
     assertEquals(SystemState.CORAL_PRE_TRANSFER, superstructure.state());
+    // 松开 LT：仍进入 HANDOFF 并完成。
     runUntil(() -> superstructure.state() == SystemState.CORAL_HANDOFF, 20);
-    // arm 25A → CORAL_ARM；LT 仍按住 → 接着准备得分。
+    keys();
     intakeIO.linebreak = true;
     settleDebouncer(25.0, 20);
     assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
-    assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
   }
 
   @Test
@@ -388,7 +423,7 @@ class SuperstructureTest {
     assertEquals(HeldPiece.NONE, superstructure.heldPiece());
   }
 
-  // 松开动作键时取料和准备阶段都回到 Idle：RT、A、Y、LT 四条入口各核对一次。
+  // 没有取到料时松开动作键，取料和准备阶段都回到 Idle：RT、A、Y、LT 四条入口各核对一次。
   @Test
   void releasingActionKeyReturnsToIdleFromIntakeAndPrepare() {
     keys(Key.RT);
@@ -447,21 +482,25 @@ class SuperstructureTest {
 
   // ===== Coral：源站取料、臂源站取料 =====
 
+  // 源站取料检测到 Coral 时松开 Y：转运自动完成。
   @Test
-  void yHeldReachesPreTransferAndHandoff() {
+  void releaseYWithCoralDetectedStillTransfers() {
     keys(Key.Y);
     tick();
     assertEquals(SystemState.CORAL_SOURCE_INTAKE, superstructure.state());
-    // linebreak=false（有料）+ 观测有效 → PRE_TRANSFER。
+    // linebreak=false（有料）→ 确认 CORAL_INTAKE，进入 PRE_TRANSFER。
     intakeIO.linebreak = false;
+    keys();
     runUntil(() -> superstructure.state() == SystemState.CORAL_PRE_TRANSFER, 20);
     assertEquals(HeldPiece.CORAL_INTAKE, superstructure.heldPiece());
-    // PRE_TRANSFER 到位 → HANDOFF（Y 按住）。
+    // 不按任何键：PRE_TRANSFER 到位后进入 HANDOFF。
     runUntil(() -> superstructure.state() == SystemState.CORAL_HANDOFF, 20);
-    // arm 25A + 到位 + 观测有效 → CORAL_ARM。
+    assertEquals(SystemState.CORAL_HANDOFF, superstructure.state());
+    // arm 25A → CORAL_ARM → IDLE。
     intakeIO.linebreak = true;
     settleDebouncer(25.0, 20);
     assertEquals(HeldPiece.CORAL_ARM, superstructure.heldPiece());
+    assertEquals(SystemState.CORAL_IDLE, superstructure.state());
   }
 
   @Test

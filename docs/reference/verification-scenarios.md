@@ -45,6 +45,7 @@
 | 场景 | 输入 | 观测字段 | 结束判据 |
 | --- | --- | --- | --- |
 | 远场 L4 得分 | 按住 A 从臂源站取料后松开；点按方向键上，按住 LT，到位后加按 RB | `Superstructure/SystemState`、`HeldPiece`、`GamePieces/Coral` | 依次经过 PREPARE_SCORE、START_SCORE、PLACE_SCORE、AFTER_SCORE 回到 CORAL_IDLE；下压到位后 0.5 s 内 `HeldPiece=NONE`；手臂上的 Coral 随之消失 |
+| 地面取料自动转运 | 按住 J 直到 `HeldPiece=CORAL_INTAKE` 后松开 J，之后不按动作键 | `Superstructure/SystemState`、`HeldPiece`、`Driver/Rt` | 依次经过 CORAL_PRE_HANDOFF、CORAL_HANDOFF 回到 CORAL_IDLE，`HeldPiece` 变为 `CORAL_ARM`；PRE_HANDOFF 和 HANDOFF 期间 `Driver/Rt` 为 false |
 | 近 reef L3 得分并退远 | 驶近 reef 后按 L3 流程得分 | 同上，加 `Superstructure/Reef/AtSafePlacementDistance` | 清料后停在 PLACE_SCORE 不超时，滚筒 OFF；车退远后才进入 AFTER_SCORE |
 | 准备中取消 | PREPARE_SCORE 中点按 B | `Superstructure/SystemState` | 经过 CANCEL 回到 CORAL_IDLE；LT 仍按住时不重新开始准备 |
 | 动作中禁用再使能 | PREPARE_SCORE 中禁用，LT 仍按住时再使能 | `Superstructure/SystemState`、`FaultLatched`、`Elevator/Goal` | 使能后停在 FAULT_LATCHED 且输出为零；松开按键后按一次动作键才回 CORAL_IDLE |

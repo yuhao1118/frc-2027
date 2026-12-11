@@ -61,16 +61,21 @@ final class <Name>Graph {
     idle.switchTo(host.idleState()).whenComplete();
   }
 
-  // 第一步：松开 RT 回等待状态；确认拿到物料后进入第二步。
+  // 第一步：松开 RT 时机构还没有检测到物料，回等待状态；确认拿到物料后进入第二步，之后的动作自动做完。
   private void declareStepOne() {
     State stepOne = host.stageState(SystemState.STEP_ONE);
-    stepOne.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RT));
+    stepOne.switchTo(host.idleState()).when(releasedWithoutPiece(ActionKey.RT));
     stepOne.switchTo(host.stageState(SystemState.STEP_TWO)).whenComplete();
   }
 
-  // 完成条件：RT 仍按住并且机构确认有料。确认物料归属，并结束送料计时。
+  // 取料的松键出口：松开动作键时机构还没有检测到物料，回等待状态；已经检测到物料就留着，等确认后自动做完。
+  private BooleanSupplier releasedWithoutPiece(ActionKey key) {
+    return host.onKey(() -> !host.held(key) && !host.intake().hasPiece());
+  }
+
+  // 完成条件：机构确认有料，与动作键无关。确认物料归属，并结束送料计时。
   private boolean stepOneTookPiece() {
-    boolean confirmed = host.held(ActionKey.RT) && host.intake().hasPiece();
+    boolean confirmed = host.intake().hasPiece();
     if (!confirmed) {
       return false;
     }

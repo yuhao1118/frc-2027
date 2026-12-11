@@ -58,7 +58,7 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 
 ## 机构操作
 
-单 Xbox 同时操作驾驶与机构。电梯、手臂和 intake 各是唯一资源，由 `Superstructure` 的根图统一调度：动作键按住时动作继续，松开即安全回收；方向键只改选择，LT 才开始准备得分。Coral L2–L4 得分时手臂侧按 reef 近侧自动选择并锁定，抬起时背离 reef 绕行；Idle 中按 Back 手动切侧，作为下一次动作的一次覆盖。
+单 Xbox 同时操作驾驶与机构。电梯、手臂和 intake 各是唯一资源，由 `Superstructure` 的根图统一调度：动作键按住时动作继续，松开即安全回收。取料是例外：intake 检测到 Coral 后转运自动完成，这时松开取料键也不打断，要停下按取消键。方向键只改选择，LT 才开始准备得分。Coral L2–L4 得分时手臂侧按 reef 近侧自动选择并锁定，抬起时背离 reef 绕行；Idle 中按 Back 手动切侧，作为下一次动作的一次覆盖。
 
 SIM 默认自动物料：取料、转运、L1 和 Algae 得分连续送料约 0.5 秒后触发物料事件。Coral L2–L4 的出料事件缩短到约 0.15 秒，清空仍由电流与无料观测确认。如需手动测试卡料、空载或超时，在 SIM GUI 把 `sim:material/automatic` 设为 false，恢复手动 `sim:arm:rollerBlocked/blocked` 与 `sim:intake:linebreak/clear`。
 
@@ -86,7 +86,7 @@ SIM 默认自动物料：取料、转运、L1 和 Algae 得分连续送料约 0.
 | Esc（点按） | B | 取消机构动作并安全收起 |
 | 顶排 1 / 2 / 3 / 4（点按） | Dpad Right / Down / Left / Up | Coral 选 L1 / L2 / L3 / L4；Algae 分别选 Barge / Low / Processor / High |
 
-**Coral L4 示例**：默认 Coral 模式，按住 J 至转运完成、`HeldPiece=CORAL_ARM`，然后松开 J；点按 4，按住 K，待机构到位后继续按住 K 并按住 L，直到 `HeldPiece=NONE` 且回到 Idle，再松开 K/L。其他 Coral 档位把 4 换成 1、2 或 3，L1 会自动反转转运后从 intake 出料。
+**Coral L4 示例**：默认 Coral 模式，按住 J 直到 `HeldPiece=CORAL_INTAKE`，之后可以松开 J，转运自动完成，`HeldPiece` 变为 `CORAL_ARM` 并回到 Idle；用 I 从源站取料相同。点按 4，按住 K，待机构到位后继续按住 K 并按住 L，直到 `HeldPiece=NONE` 且回到 Idle，再松开 K/L。其他 Coral 档位把 4 换成 1、2 或 3，L1 会自动反转转运后从 intake 出料。
 
 **Algae Processor 示例**：空载 Idle 时点按 O 切到 Algae；点按 2 选低位（4 为高位），按住 I 从 reef 取料或按住 J 从地面取料，直到 `HeldPiece=ALGAE_ARM`、进入 Rest 后松键；点按 3 选 Processor，按住 K 等到位，再同时按住 K/L 完成出料。Barge 改为点按 1。动作完成后先松开原动作键，才能接受下一次请求。
 

@@ -48,12 +48,10 @@ public final class Superstructure {
     SAFE
   }
 
-  /** 当前动作的启动键：根图用它判断保持和释放，同一动作链的多个状态共用一个键。 */
+  /** 状态绑定的动作键：根图用它判断保持和释放。 */
   public enum ActionKey {
-    /** 不看动作键：等待请求的状态和过渡状态没有保持要求。 */
+    /** 不看动作键：等待请求的状态、取消，以及确认有料后自动完成的转运没有保持要求。 */
     NONE,
-    /** 沿用上一个状态的动作键：转运链的中间状态可能由不同的键进入。 */
-    CARRIED,
     RT,
     A,
     Y,
@@ -135,7 +133,7 @@ public final class Superstructure {
   // 本周期应用的有效目标（测试观测用）。
   private EffectiveGoals currentEffective;
 
-  // 当前动作身份：动作键，用于释放判定与日志。
+  // 当前状态的动作键，写进日志。
   private ActionKey activeHoldKey = ActionKey.NONE;
 
   // 周期序号：每个状态命令的测量周期加一。流程用它区分本周期和上一周期的结果。
@@ -348,9 +346,7 @@ public final class Superstructure {
 
   private void enterStage(SystemState next, ActionKey key) {
     state = next;
-    if (key != ActionKey.CARRIED) {
-      activeHoldKey = key;
-    }
+    activeHoldKey = key;
     if (startupIdle && kinds.get(next) == StageKind.ACTION) {
       startupIdle = false;
     }
@@ -651,7 +647,7 @@ public final class Superstructure {
     return intake;
   }
 
-  /** 动作键是否按住；NONE 视为恒按住，CARRIED 指进入本状态时沿用的那个键。 */
+  /** 动作键是否按住；NONE 视为恒按住。 */
   boolean held(ActionKey key) {
     return switch (key) {
       case RT -> controls.rt();
@@ -659,7 +655,6 @@ public final class Superstructure {
       case Y -> controls.y();
       case LT -> controls.lt();
       case RB -> controls.rb();
-      case CARRIED -> held(activeHoldKey);
       case NONE -> true;
     };
   }

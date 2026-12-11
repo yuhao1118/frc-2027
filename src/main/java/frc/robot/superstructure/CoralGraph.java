@@ -89,16 +89,12 @@ final class CoralGraph {
         ActionKey.RT,
         this::groundIntakeTookCoral);
     host.stage(
-        machine,
-        SystemState.CORAL_PRE_HANDOFF,
-        StageKind.ACTION,
-        ActionKey.RT,
-        () -> host.heldAndReady(ActionKey.RT));
+        machine, SystemState.CORAL_PRE_HANDOFF, StageKind.ACTION, ActionKey.NONE, host::ready);
     host.stage(
         machine,
         SystemState.CORAL_HANDOFF,
         StageKind.ACTION,
-        ActionKey.CARRIED,
+        ActionKey.NONE,
         this::handoffTookCoral);
     host.stage(
         machine,
@@ -113,11 +109,7 @@ final class CoralGraph {
         ActionKey.Y,
         this::sourceIntakeTookCoral);
     host.stage(
-        machine,
-        SystemState.CORAL_PRE_TRANSFER,
-        StageKind.ACTION,
-        ActionKey.CARRIED,
-        () -> host.heldAndReady(ActionKey.CARRIED));
+        machine, SystemState.CORAL_PRE_TRANSFER, StageKind.ACTION, ActionKey.NONE, host::ready);
     host.stage(
         machine,
         SystemState.CORAL_REVERSE_HANDOFF,
@@ -243,17 +235,22 @@ final class CoralGraph {
         Intake.RollerState.OFF);
   }
 
-  // 地面取料：松开 RT 回等待状态；确认 intake 有料后进入 PRE_HANDOFF。
+  // 取料的松键出口：松开动作键时 intake 还没有检测到 Coral，回等待状态。
+  // 已经检测到 Coral 时不退出，等 intake 放稳、确认有料后自动转运。
+  private BooleanSupplier releasedWithoutCoral(ActionKey key) {
+    return host.onKey(() -> !host.held(key) && !host.intake().hasPiece());
+  }
+
+  // 地面取料：确认 intake 有料后进入 PRE_HANDOFF，之后的转运自动完成。
   private void declareGroundIntake() {
     State groundIntake = host.stageState(SystemState.CORAL_GROUND_INTAKE);
-    groundIntake.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RT));
+    groundIntake.switchTo(host.idleState()).when(releasedWithoutCoral(ActionKey.RT));
     groundIntake.switchTo(host.stageState(SystemState.CORAL_PRE_HANDOFF)).whenComplete();
   }
 
-  // 完成条件：RT 仍按住，intake 放稳并且确认有料。确认 Coral 在 intake。
+  // 完成条件：intake 放稳并且确认有料。确认 Coral 在 intake。
   private boolean groundIntakeTookCoral() {
-    boolean confirmed =
-        host.held(ActionKey.RT) && host.intake().isDownAndStable() && host.intake().hasPiece();
+    boolean confirmed = host.intake().isDownAndStable() && host.intake().hasPiece();
     if (!confirmed) {
       return false;
     }
@@ -261,16 +258,16 @@ final class CoralGraph {
     return true;
   }
 
+  // 转运准备和转运都不看动作键：到位后推进，松键不打断；要停下用取消键。
   private void declarePreHandoff() {
-    State preHandoff = host.stageState(SystemState.CORAL_PRE_HANDOFF);
-    preHandoff.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RT));
-    preHandoff.switchTo(host.stageState(SystemState.CORAL_HANDOFF)).whenComplete();
+    host.stageState(SystemState.CORAL_PRE_HANDOFF)
+        .switchTo(host.stageState(SystemState.CORAL_HANDOFF))
+        .whenComplete();
   }
 
   // 转运完成：按住 LT 且不是 L1 时接着准备得分，其余回等待状态。
   private void declareHandoff() {
     State handoff = host.stageState(SystemState.CORAL_HANDOFF);
-    handoff.switchTo(host.idleState()).when(host.keyReleased(ActionKey.CARRIED));
     handoff
         .switchTo(host.stageState(SystemState.CORAL_PREPARE_SCORE))
         .whenCompleteAnd(
@@ -278,9 +275,9 @@ final class CoralGraph {
     handoff.switchTo(host.idleState()).whenComplete();
   }
 
-  // 完成条件：动作键仍按住，到位并且手臂确认有料。确认 Coral 在手臂。
+  // 完成条件：到位并且手臂确认有料。确认 Coral 在手臂。
   private boolean handoffTookCoral() {
-    boolean confirmed = host.heldAndReady(ActionKey.CARRIED) && host.arm().hasPiece();
+    boolean confirmed = host.ready() && host.arm().hasPiece();
     if (!confirmed) {
       return false;
     }
@@ -304,15 +301,16 @@ final class CoralGraph {
     return true;
   }
 
+  // 源站取料：确认 intake 有料后进入 PRE_TRANSFER，之后的转运自动完成。
   private void declareSourceIntake() {
     State sourceIntake = host.stageState(SystemState.CORAL_SOURCE_INTAKE);
-    sourceIntake.switchTo(host.idleState()).when(host.keyReleased(ActionKey.Y));
+    sourceIntake.switchTo(host.idleState()).when(releasedWithoutCoral(ActionKey.Y));
     sourceIntake.switchTo(host.stageState(SystemState.CORAL_PRE_TRANSFER)).whenComplete();
   }
 
-  // 完成条件：Y 仍按住并且 intake 确认有料。确认 Coral 在 intake。
+  // 完成条件：intake 确认有料。确认 Coral 在 intake。
   private boolean sourceIntakeTookCoral() {
-    boolean confirmed = host.held(ActionKey.Y) && host.intake().hasPiece();
+    boolean confirmed = host.intake().hasPiece();
     if (!confirmed) {
       return false;
     }
@@ -321,9 +319,9 @@ final class CoralGraph {
   }
 
   private void declarePreTransfer() {
-    State preTransfer = host.stageState(SystemState.CORAL_PRE_TRANSFER);
-    preTransfer.switchTo(host.idleState()).when(host.keyReleased(ActionKey.CARRIED));
-    preTransfer.switchTo(host.stageState(SystemState.CORAL_HANDOFF)).whenComplete();
+    host.stageState(SystemState.CORAL_PRE_TRANSFER)
+        .switchTo(host.stageState(SystemState.CORAL_HANDOFF))
+        .whenComplete();
   }
 
   private void declareReverseHandoff() {
