@@ -1,27 +1,32 @@
 // 电梯机构：资源身份加目标写入。位置闭环由 TalonFX 完成，这里只下发目标、读输入和记录日志。
-// 流程状态在 superstructure 的根图里；机构只保存当前目标，Java 里没有电压计算。
+// 上层流程每周期查询是否到位、是否运动超时；流程状态在 superstructure 的根图里，Java 里没有电压计算。
 package frc.robot.subsystems.elevator;
 
+import frc.robot.subsystems.MotionTimer;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Mechanism;
 
-/** 电梯机构：上层流程每周期写入位置目标；到位判据和日志在这里。 */
+/** 电梯机构：上层流程每周期写入位置目标，并查询到位与运动超时。 */
 public final class Elevator implements Mechanism, AutoCloseable {
   private final ElevatorIO io;
   private final ElevatorConfig config;
   private final BooleanSupplier enabled;
   private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
+  private final MotionTimer motion;
 
   // 当前目标（米）：上层流程每周期写入，重新使能后先重置为当前位置。
   private double targetMeters;
   // 待处理的目标复位：首个使能周期把目标重置为当前位置。
   private boolean resetPending = true;
 
-  public Elevator(ElevatorIO io, ElevatorConfig config, BooleanSupplier enabled) {
+  public Elevator(
+      ElevatorIO io, ElevatorConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
     this.io = io;
     this.config = config;
     this.enabled = enabled;
+    this.motion = new MotionTimer(clock, config.atTargetSettleSeconds());
   }
 
   /** 读一次输入并记录；禁用期间同样执行，日志保持连续。 */
@@ -46,6 +51,33 @@ public final class Elevator implements Mechanism, AutoCloseable {
   public void applyGoal(double meters) {
     targetMeters = config.clampGoal(meters);
     io.setPositionMeters(targetMeters);
+  }
+
+  // ===== 上层流程的查询：到位与运动超时 =====
+
+  /** 进入新的一步时调用一次：运动计时清零。 */
+  public void startMotion() {
+    motion.restart();
+  }
+
+  /** 是否停在指定位置：位置在容差内、速度低于稳定阈值，并保持一段时间。 */
+  public boolean atTarget(double meters) {
+    return motion.settled(withinTarget(meters));
+  }
+
+  /** 每周期调用一次：被限制住时不累计可运动时间。 */
+  public void tickMotion(boolean held) {
+    motion.tick(held);
+  }
+
+  /** 运动超时：没有停在指定位置，并且可运动时间超过时限。 */
+  public boolean motionTimedOut(double meters) {
+    return !withinTarget(meters) && motion.expired(config.timeoutSeconds());
+  }
+
+  private boolean withinTarget(double meters) {
+    return Math.abs(inputs.positionMeters - meters) < config.atTargetToleranceMeters()
+        && Math.abs(inputs.velocityMps) < config.settleVelocityMps();
   }
 
   // AtGoal 只看有效控制下的实际位置：禁用或断连时为 false，自由下落不算到点。

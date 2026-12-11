@@ -127,9 +127,12 @@ class SuperstructureTest {
     elevatorIO = new FakeElevatorIO();
     armIO = new FakeArmIO();
     intakeIO = new FakeIntakeIO();
-    elevator = new Elevator(elevatorIO, ElevatorConfig.combatA(), RobotState::isEnabled);
+    elevator =
+        new Elevator(
+            elevatorIO, ElevatorConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     arm = new Arm(armIO, ArmConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
-    intake = new Intake(intakeIO, IntakeConfig.combatA(), RobotState::isEnabled);
+    intake =
+        new Intake(intakeIO, IntakeConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     superstructure = buildSuperstructure();
     // 与 RobotContainer 相同：请求绑定在使能前安装。
     var permitted = new Trigger(() -> RobotState.isTeleopEnabled() && controls.connected());
@@ -1234,12 +1237,16 @@ class SuperstructureTest {
     arm.close();
     intake.close();
     simElevatorIO = new ElevatorIOSim(elevatorConfig);
-    elevator = new Elevator(simElevatorIO, elevatorConfig, RobotState::isEnabled);
+    elevator =
+        new Elevator(simElevatorIO, elevatorConfig, Timer::getTimestamp, RobotState::isEnabled);
     simArmIO = new ArmIOSim(ArmConfig.combatA());
     arm = new Arm(simArmIO, ArmConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     intake =
         new Intake(
-            new IntakeIOSim(IntakeConfig.combatA()), IntakeConfig.combatA(), RobotState::isEnabled);
+            new IntakeIOSim(IntakeConfig.combatA()),
+            IntakeConfig.combatA(),
+            Timer::getTimestamp,
+            RobotState::isEnabled);
     superstructure = buildSuperstructure();
     SimHooks.resumeTiming();
     startOpMode();
@@ -1365,6 +1372,8 @@ class SuperstructureTest {
             correct.settleVelocityMps(),
             correct.settleSeconds(),
             correct.timeoutSeconds(),
+            correct.atTargetToleranceMeters(),
+            correct.atTargetSettleSeconds(),
             correct.motorModel(),
             correct.motorCount(),
             correct.carriageMassKg(),

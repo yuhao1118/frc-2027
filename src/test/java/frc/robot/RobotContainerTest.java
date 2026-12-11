@@ -96,11 +96,14 @@ class RobotContainerTest {
     io = new FakeDriveIO();
     drive = new Drive(io);
     elevatorIO = new FakeElevatorIO();
-    var elevator = new Elevator(elevatorIO, ElevatorConfig.combatA(), RobotState::isEnabled);
+    var elevator =
+        new Elevator(
+            elevatorIO, ElevatorConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     armIO = new FakeArmIO();
     var arm = new Arm(armIO, ArmConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     intakeIO = new FakeIntakeIO();
-    var intake = new Intake(intakeIO, IntakeConfig.combatA(), RobotState::isEnabled);
+    var intake =
+        new Intake(intakeIO, IntakeConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
     container =
         new RobotContainer(
             drive,

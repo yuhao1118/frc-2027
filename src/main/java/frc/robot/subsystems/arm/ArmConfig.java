@@ -25,6 +25,13 @@ public record ArmConfig(
     double algaeDebounceSeconds,
     double idleCurrentThresholdAmps,
     double activeCurrentThresholdAmps,
+    // 上层流程查询用的阈值：到位的稳定速度与时间；送料超时；吐料时判定物料离开的电流与时间，以及卡料电流。
+    double stableVelocityRadS,
+    double settleSeconds,
+    double feedTimeoutSeconds,
+    double clearingSeconds,
+    double clearingCurrentThresholdAmps,
+    double jamCurrentThresholdAmps,
     // CANcoder 启动校准：encoderRaw = armMechRot / encoderRatio + encoderOffset。
     double encoderRatio, // 2.2222 arm rot / encoder rot
     double encoderOffsetRot, // 0.7209 encoder rotations
@@ -76,6 +83,12 @@ public record ArmConfig(
         0.25,
         10.0,
         20.0,
+        0.1,
+        0.15,
+        2.0,
+        0.15,
+        5.0,
+        25.0,
         2.2222,
         0.7209,
         2.0,

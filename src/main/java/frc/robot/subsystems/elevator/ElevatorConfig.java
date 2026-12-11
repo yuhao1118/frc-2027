@@ -20,6 +20,9 @@ public record ElevatorConfig(
     double settleVelocityMps,
     double settleSeconds,
     double timeoutSeconds,
+    // 上层流程查询 atTarget 用的容差和稳定时间；上面的 toleranceMeters 和 settleSeconds 用于 Elevator/AtGoal。
+    double atTargetToleranceMeters,
+    double atTargetSettleSeconds,
     String motorModel,
     int motorCount,
     double carriageMassKg,
@@ -86,6 +89,8 @@ public record ElevatorConfig(
         0.05,
         0.2,
         4.0,
+        0.03,
+        0.15,
         "KrakenX60Foc",
         2,
         10.0,

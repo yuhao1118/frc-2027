@@ -78,9 +78,9 @@ public final class RobotContainer implements AutoCloseable {
     this.controls = ControlsAssembly.create(mode, this::alliance);
     // 为三机构提供使能状态。
     BooleanSupplier enabled = RobotState::isEnabled;
-    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, enabled).elevator();
+    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
     this.arm = ArmAssembly.create(mode, armConfig, now(), enabled).arm();
-    this.intake = IntakeAssembly.create(mode, intakeConfig, enabled).intake();
+    this.intake = IntakeAssembly.create(mode, intakeConfig, now(), enabled).intake();
     this.superstructure = buildSuperstructure();
     // SIM 环境物料模型：仅 SIM 装配，REAL/REPLAY 不创建。
     if (mode == Mode.SIM) {

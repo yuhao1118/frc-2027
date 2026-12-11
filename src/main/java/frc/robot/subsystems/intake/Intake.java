@@ -1,9 +1,11 @@
 // intake 唯一资源持有者：pivot 位置闭环 + roller/centering 电压控制 + linebreak 物料检测。
-// 上层流程每周期调用 applyGoal 写入请求姿态、约束后的 pivot 目标和滚筒状态；
+// 上层流程每周期调用 applyGoal 写入请求姿态、约束后的 pivot 目标和滚筒状态，并查询到位、运动超时和物料状态；
 // 位置闭环交给 Phoenix IO（MotionMagicVoltage），Java 里没有位置环计算。
 package frc.robot.subsystems.intake;
 
+import frc.robot.subsystems.MotionTimer;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Mechanism;
 
@@ -64,8 +66,10 @@ public final class Intake implements Mechanism, AutoCloseable {
 
   private final IntakeIO io;
   private final IntakeConfig config;
+  private final DoubleSupplier clock;
   private final BooleanSupplier enabled;
   private final IntakeIOInputsAutoLogged inputs = new IntakeIOInputsAutoLogged();
+  private final MotionTimer motion;
 
   // requestedPivot 是上层流程请求的姿态；effectivePivotRad 是约束后实际下发的目标。
   private PivotState requestedPivot = PivotState.UP;
@@ -78,15 +82,22 @@ public final class Intake implements Mechanism, AutoCloseable {
   private double rollerVoltsRequest = 0.0;
   private double centeringVoltsRequest = 0.0;
 
-  public Intake(IntakeIO io, IntakeConfig config, BooleanSupplier enabled) {
+  // 送料计时起点（秒）：用于送料超时；没有在送料时为 NaN。
+  private double feedSinceSec = Double.NaN;
+
+  public Intake(IntakeIO io, IntakeConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
     this.io = io;
     this.config = config;
+    this.clock = clock;
     this.enabled = enabled;
+    this.motion = new MotionTimer(clock, config.settleSeconds());
   }
 
+  /** 禁用信号：零输出，送料计时清零。 */
   public void handleDisabled() {
     stopPending = true;
     requestedRoller = RollerState.OFF;
+    feedSinceSec = Double.NaN;
     setZeroOutput();
     recordOutputs();
   }
@@ -132,6 +143,78 @@ public final class Intake implements Mechanism, AutoCloseable {
     rollerVoltsRequest = rollerVolts;
     centeringVoltsRequest = centeringVolts;
     recordOutputs();
+  }
+
+  // ===== 上层流程的查询：到位与运动超时 =====
+
+  /** 进入新的一步时调用一次：运动计时和送料计时清零。 */
+  public void startMotion() {
+    motion.restart();
+    feedSinceSec = Double.NaN;
+  }
+
+  /** 是否停在指定角度：位置在容差内、速度低于稳定阈值，并保持一段时间。 */
+  public boolean atTarget(double rad) {
+    return motion.settled(withinTarget(rad));
+  }
+
+  /** 每周期调用一次：被限制住时不累计可运动时间。 */
+  public void tickMotion(boolean held) {
+    motion.tick(held);
+  }
+
+  /** 运动超时：没有停在指定角度，并且可运动时间超过时限。 */
+  public boolean motionTimedOut(double rad) {
+    return !withinTarget(rad) && motion.expired(config.timeoutSeconds());
+  }
+
+  private boolean withinTarget(double rad) {
+    return Math.abs(inputs.positionRad - rad) < config.toleranceRad()
+        && Math.abs(inputs.velocityRadS) < config.settleVelocityRadS();
+  }
+
+  // ===== 上层流程的查询：物料 =====
+
+  /** 每周期调用一次，推进送料计时。计时从上一周期滚筒在送料时开始。 */
+  public void tickMaterial() {
+    if (requestedRoller.isFeeding()) {
+      if (Double.isNaN(feedSinceSec)) {
+        feedSinceSec = clock.getAsDouble();
+      }
+    } else {
+      feedSinceSec = Double.NaN;
+    }
+  }
+
+  /** 结束送料计时：确认物料归属、或等待期间不送料时调用。 */
+  public void resetFeedTimer() {
+    feedSinceSec = Double.NaN;
+  }
+
+  /** 已确认有料：对射传感器被挡住，并且上一周期滚筒确实在转动。 */
+  public boolean hasPiece() {
+    return hasCoral() && observationValid();
+  }
+
+  /** 已确认物料离开：吐料时对射传感器显示无料。 */
+  public boolean pieceCleared() {
+    return observationValid() && requestedRoller.isScoring() && !hasCoral();
+  }
+
+  /** 送料超时：持续送料超过时限，物料状态还没有变化。 */
+  public boolean feedTimedOut() {
+    return !Double.isNaN(feedSinceSec)
+        && clock.getAsDouble() - feedSinceSec >= config.feedTimeoutSeconds();
+  }
+
+  /** 观测有效：上一周期滚筒确实在送料。物料确认只在观测有效时进行。 */
+  public boolean observationValid() {
+    return inputs.connected && requestedRoller.isFeeding();
+  }
+
+  /** 送料计时起点（秒），没有在送料时为 NaN。 */
+  public double feedSinceSec() {
+    return feedSinceSec;
   }
 
   private void setZeroOutput() {

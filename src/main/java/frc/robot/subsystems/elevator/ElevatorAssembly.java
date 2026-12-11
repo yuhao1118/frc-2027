@@ -3,6 +3,7 @@ package frc.robot.subsystems.elevator;
 
 import frc.robot.Constants.Mode;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 
 /** 电梯装配：模式决定 IO，到位判据与目标写入由 Elevator 持有。 */
 public final class ElevatorAssembly {
@@ -10,9 +11,10 @@ public final class ElevatorAssembly {
 
   private ElevatorAssembly() {}
 
-  public static Built create(Mode mode, ElevatorConfig config, BooleanSupplier enabled) {
+  public static Built create(
+      Mode mode, ElevatorConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
     ElevatorIO io = ioFor(mode, config);
-    var elevator = new Elevator(io, config, enabled);
+    var elevator = new Elevator(io, config, clock, enabled);
     return new Built(elevator, io);
   }
 

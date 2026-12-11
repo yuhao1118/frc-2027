@@ -1,8 +1,9 @@
 // 手臂唯一资源持有者：pivot 位置闭环 + roller duty 控制 + hasObject 双 debouncer 料件检测。
-// 上层流程每周期调用 applyGoal 写入请求姿态、约束后的 pivot 目标和滚筒状态；
+// 上层流程每周期调用 applyGoal 写入请求姿态、约束后的 pivot 目标和滚筒状态，并查询到位、运动超时和物料状态；
 // 位置闭环交给 Phoenix IO（MotionMagicVoltage + native Arm_Cosine），Java 里没有位置环计算。
 package frc.robot.subsystems.arm;
 
+import frc.robot.subsystems.MotionTimer;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
@@ -108,6 +109,7 @@ public final class Arm implements Mechanism, AutoCloseable {
   private final DoubleSupplier clock;
   private final BooleanSupplier enabled;
   private final ArmIOInputsAutoLogged inputs = new ArmIOInputsAutoLogged();
+  private final MotionTimer motion;
 
   // requestedPivot 是上层流程请求的姿态；effectivePivotRad 是约束后实际下发的目标。
   private PivotState requestedPivot = PivotState.UP;
@@ -127,11 +129,16 @@ public final class Arm implements Mechanism, AutoCloseable {
   private final TimedDebouncer algaeDebounce;
   private boolean hasObjectLatched;
 
+  // 物料计时（秒）：送料计时用于送料超时；清空计时用于确认物料离开。
+  private double feedSinceSec = Double.NaN;
+  private double clearSinceSec = Double.NaN;
+
   public Arm(ArmIO io, ArmConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
     this.io = io;
     this.config = config;
     this.clock = clock;
     this.enabled = enabled;
+    this.motion = new MotionTimer(clock, config.settleSeconds());
     this.coralDebounce = new TimedDebouncer(clock, config.coralDebounceSeconds(), false);
     this.algaeDebounce = new TimedDebouncer(clock, config.algaeDebounceSeconds(), false);
   }
@@ -141,6 +148,8 @@ public final class Arm implements Mechanism, AutoCloseable {
     stopPending = true;
     requestedRoller = RollerState.OFF;
     lastRoller = RollerState.OFF;
+    feedSinceSec = Double.NaN;
+    clearSinceSec = Double.NaN;
     setZeroOutput();
     recordOutputs();
   }
@@ -203,6 +212,111 @@ public final class Arm implements Mechanism, AutoCloseable {
     recordOutputs();
   }
 
+  // ===== 上层流程的查询：到位与运动超时 =====
+
+  /** 进入新的一步时调用一次：运动计时清零，送料和清空计时也清零。 */
+  public void startMotion() {
+    motion.restart();
+    feedSinceSec = Double.NaN;
+    clearSinceSec = Double.NaN;
+  }
+
+  /** 是否停在指定角度：位置在容差内、速度低于稳定阈值，并保持一段时间。 */
+  public boolean atTarget(double rad) {
+    return motion.settled(withinTarget(rad));
+  }
+
+  /** 每周期调用一次：被限制住时不累计可运动时间。 */
+  public void tickMotion(boolean held) {
+    motion.tick(held);
+  }
+
+  /** 运动超时：没有停在指定角度，并且可运动时间超过时限。 */
+  public boolean motionTimedOut(double rad) {
+    return !withinTarget(rad) && motion.expired(config.timeoutSeconds());
+  }
+
+  private boolean withinTarget(double rad) {
+    return Math.abs(inputs.positionRad - rad) < config.toleranceRad()
+        && Math.abs(inputs.velocityRadS) < config.stableVelocityRadS();
+  }
+
+  // ===== 上层流程的查询：物料 =====
+
+  /** 每周期调用一次，推进送料计时和清空计时。送料计时从上一周期滚筒在送料时开始，清障不计。 */
+  public void tickMaterial() {
+    double now = clock.getAsDouble();
+    if (lastRoller.isFeeding()) {
+      if (Double.isNaN(feedSinceSec)) {
+        feedSinceSec = now;
+      }
+    } else {
+      feedSinceSec = Double.NaN;
+    }
+    updateClearSince(now);
+    // 物料清空确认后结束送料计时，防止跨阶段或等待净空时误超时。
+    if (pieceCleared()) {
+      feedSinceSec = Double.NaN;
+    }
+  }
+
+  /** 结束送料计时：确认物料归属、或等待期间不送料时调用。 */
+  public void resetFeedTimer() {
+    feedSinceSec = Double.NaN;
+  }
+
+  /** 已确认持有物料：电流判定有料，并且上一周期滚筒确实在转动。 */
+  public boolean hasPiece() {
+    return hasObjectLatched && observationValid();
+  }
+
+  /** 已确认物料离开：吐料时电流低于阈值并持续一段时间，并且电流判定无料。电流达到卡料阈值时不算离开。 */
+  public boolean pieceCleared() {
+    if (!observationValid() || Double.isNaN(clearSinceSec)) {
+      return false;
+    }
+    if (inputs.rollerStatorCurrentAmps >= config.jamCurrentThresholdAmps()) {
+      return false;
+    }
+    return clock.getAsDouble() - clearSinceSec >= config.clearingSeconds() && !hasObjectLatched;
+  }
+
+  /** 送料超时：持续送料超过时限，物料状态还没有变化。 */
+  public boolean feedTimedOut() {
+    return !Double.isNaN(feedSinceSec)
+        && clock.getAsDouble() - feedSinceSec >= config.feedTimeoutSeconds();
+  }
+
+  /** 观测有效：上一周期滚筒确实在送料。物料确认只在观测有效时进行。 */
+  public boolean observationValid() {
+    return inputs.connected && lastRoller.isFeeding();
+  }
+
+  /** 送料计时起点（秒），没有在送料时为 NaN。 */
+  public double feedSinceSec() {
+    return feedSinceSec;
+  }
+
+  /** 清空计时起点（秒），没有在累计时为 NaN。 */
+  public double clearSinceSec() {
+    return clearSinceSec;
+  }
+
+  // 清空计时：吐料且观测有效时，电流低于阈值才累计，否则重置。
+  private void updateClearSince(double now) {
+    boolean clearing =
+        observationValid()
+            && lastRoller.isScoring()
+            && inputs.rollerStatorCurrentAmps < config.clearingCurrentThresholdAmps();
+    if (!clearing) {
+      clearSinceSec = Double.NaN;
+      return;
+    }
+    if (Double.isNaN(clearSinceSec)) {
+      clearSinceSec = now;
+    }
+  }
+
   private void setZeroOutput() {
     io.setPivotStop();
     io.setRollerStop();
@@ -247,6 +361,7 @@ public final class Arm implements Mechanism, AutoCloseable {
     return lastRoller;
   }
 
+  /** 电流判定有料（已去抖）；与观测是否有效无关。 */
   public boolean hasObject() {
     return hasObjectLatched;
   }

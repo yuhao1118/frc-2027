@@ -71,8 +71,6 @@ public final class Superstructure {
   private final Supplier<Translation2d> reefCenterSupplier;
   private final BooleanSupplier teleopSupplier;
   private final SelectionState selection = new SelectionState();
-  private final StageTiming stageTiming = new StageTiming();
-  private final MaterialConfirmation material = new MaterialConfirmation();
 
   private SideChangePhase sideChangePhase = SideChangePhase.CURRENT_SAFE;
 
@@ -101,9 +99,6 @@ public final class Superstructure {
 
   // 当前动作身份：动作键，用于释放判定与日志。
   private ActionKey activeHoldKey = ActionKey.NONE;
-  // 上一周期实际 roller（ObservationValid 与清空样本用）。
-  private RollerState lastActualArmRoller = RollerState.OFF;
-  private Intake.RollerState lastActualIntakeRoller = Intake.RollerState.OFF;
 
   // 本周期缓存。
   private double currentNow;
@@ -341,7 +336,7 @@ public final class Superstructure {
     }
   }
 
-  // 阶段的测量部分：到位判定、物料计时与清空样本、可运动时间、超时检查。检测到故障时置 faulted 并零输出。
+  // 阶段的测量部分：到位判定、物料计时、可运动时间、超时检查。检测到故障时置 faulted 并零输出。
   private void measureStage() {
     currentNow = clock.getAsDouble();
     liveReef = computeReefContext();
@@ -356,22 +351,18 @@ public final class Superstructure {
     selection.clearActionCompletedIfKeysReleased(anyActionKeyHeld());
 
     // 到位判定：reef 得分链中定位或联盟无效、侧未锁定时不算就绪。
-    currentReady = stageTiming.stageReady(elevator, arm, intake, stageTarget, currentNow);
+    // 三个查询每周期都要调用：稳定时间只在调用时推进，所以先各自取值，不用 && 的短路写法。
+    boolean elevatorSettled = elevator.atTarget(stageTarget.elevatorMeters());
+    boolean armSettled = arm.atTarget(stageTarget.armRad());
+    boolean intakeSettled = intake.atTarget(stageTarget.intakeRad());
+    currentReady = elevatorSettled && armSettled && intakeSettled;
     if (localizationWaitActive()) {
       currentReady = false;
     }
 
-    // 物料计时与清空样本：用上一周期实际 roller 和当前原始电流。
-    material.update(
-        currentNow,
-        lastActualArmRoller,
-        lastActualIntakeRoller,
-        armObservationValid(),
-        arm.rollerStatorCurrentAmps());
-    // 物料清空确认后结束送料计时，防止跨阶段或等待净空时误超时。
-    if (clearingConfirmedArm()) {
-      material.resetFeed();
-    }
+    // 物料计时：送料计时与清空计时。
+    arm.tickMaterial();
+    intake.tickMaterial();
 
     // 净空钳制下的有效目标与可运动时间：受限的机构暂停计时。
     EffectiveGoals effectiveForHold =
@@ -385,10 +376,13 @@ public final class Superstructure {
             || (armReefHeld
                 && Math.abs(effectiveForHold.elevatorMeters() - stageTarget.elevatorMeters())
                     > 1e-9);
-    stageTiming.tick(currentNow, elevatorHeld, armHeld, wait);
+    elevator.tickMotion(elevatorHeld);
+    arm.tickMotion(armHeld);
+    intake.tickMotion(wait);
     if (wait) {
       // 定位等待期间不送料，也不累计送料时间。
-      material.resetFeed();
+      arm.resetFeedTimer();
+      intake.resetFeedTimer();
     }
     FaultReason timeout = checkTimeouts();
     if (timeout != FaultReason.NONE) {
@@ -434,7 +428,6 @@ public final class Superstructure {
     state = SystemState.FAULT_LATCHED;
     waitSnapshot = null;
     activeHoldKey = ActionKey.NONE;
-    material.enterPhase();
     stopOutputs();
   }
 
@@ -446,7 +439,6 @@ public final class Superstructure {
     state = SystemState.FAULT_LATCHED;
     waitSnapshot = null;
     activeHoldKey = ActionKey.NONE;
-    material.enterPhase();
     sideChangePhase = SideChangePhase.CURRENT_SAFE;
     selection.resetToIdle();
     stopOutputs();
@@ -494,14 +486,14 @@ public final class Superstructure {
     return held(key) && currentReady;
   }
 
-  /** intake 有料且观测有效。 */
+  /** intake 确认有料。 */
   boolean intakeHasCoralConfirmed() {
-    return intake.hasCoral() && intakeObservationValid();
+    return intake.hasPiece();
   }
 
-  /** 手臂有料且观测有效。 */
+  /** 手臂确认有料。 */
   boolean armTookPiece() {
-    return arm.hasObject() && armObservationValid();
+    return arm.hasPiece();
   }
 
   /** 本周期是否检测到故障；根图据此转入停止状态。 */
@@ -511,24 +503,22 @@ public final class Superstructure {
 
   /** arm 观测有效：上一周期实际 roller 在送料。 */
   boolean armObservationValid() {
-    return arm.connected() && lastActualArmRoller.isFeeding();
+    return arm.observationValid();
   }
 
   /** intake 观测有效：上一周期实际 roller 在送料。 */
   boolean intakeObservationValid() {
-    return intake.connected() && lastActualIntakeRoller.isFeeding();
+    return intake.observationValid();
   }
 
-  /** arm 清空确认：连续低电流、无料，且不是 25A 卡料。 */
+  /** arm 清空确认：吐料时连续低电流，且无料、不是卡料。 */
   boolean clearingConfirmedArm() {
-    return material.clearingConfirmedArm(
-        currentNow, armObservationValid(), arm.rollerStatorCurrentAmps(), arm.hasObject());
+    return arm.pieceCleared();
   }
 
   /** intake L1 清空确认：有效观测下 linebreak 显示无料。 */
   boolean clearingConfirmedIntake() {
-    return material.clearingConfirmedIntake(
-        lastActualIntakeRoller, intakeObservationValid(), intake.hasCoral());
+    return intake.pieceCleared();
   }
 
   /** L2、L3 得分的放置距离门：已退到安全放置距离。 */
@@ -545,14 +535,14 @@ public final class Superstructure {
   }
 
   void resetMaterialFeed() {
-    material.resetFeed();
+    arm.resetFeedTimer();
+    intake.resetFeedTimer();
   }
 
   /** 清空确认后清除归属并结束送料计时。 */
   void releasePieceWhenCleared() {
     if (clearingConfirmedArm()) {
       releasePiece();
-      resetMaterialFeed();
     }
   }
 
@@ -616,8 +606,9 @@ public final class Superstructure {
             arm.positionRad(),
             targets.intakePivot(),
             reefSide);
-    stageTiming.enterPhase(currentNow);
-    material.enterPhase();
+    elevator.startMotion();
+    arm.startMotion();
+    intake.startMotion();
   }
 
   // reef 感知的得分链进入时锁定 reef 侧。定位或联盟无效、自动侧无法判定时返回 false，保持等待。
@@ -732,8 +723,6 @@ public final class Superstructure {
     elevator.applyGoal(effective.elevatorMeters());
     arm.applyGoal(targets.armPivot(), effective.armRad(), actualArm);
     intake.applyGoal(targets.intakePivot(), effective.intakeRad(), actualIntake);
-    lastActualArmRoller = actualArm;
-    lastActualIntakeRoller = actualIntake;
     recordOutputs(actualArm, actualIntake);
   }
 
@@ -742,26 +731,35 @@ public final class Superstructure {
     elevator.handleDisabled();
     arm.handleDisabled();
     intake.handleDisabled();
-    lastActualArmRoller = RollerState.OFF;
-    lastActualIntakeRoller = Intake.RollerState.OFF;
     recordOutputs(RollerState.OFF, Intake.RollerState.OFF);
   }
 
   // ===== 输出与故障判定 =====
 
   private FaultReason checkTimeouts() {
-    if (material.materialTimedOut(currentNow)) {
+    if (arm.feedTimedOut() || intake.feedTimedOut()) {
       return FaultReason.MATERIAL_TIMEOUT;
     }
-    // 运动超时按真正到期的机构给出原因；受限暂停的机构不累计可运动时间。
-    StageTiming.MotionTimeoutMechanism timedOut =
-        stageTiming.motionTimeoutMechanism(elevator, arm, intake, stageTarget, state);
-    return switch (timedOut) {
-      case ELEVATOR -> FaultReason.MOTION_TIMEOUT_ELEVATOR;
-      case ARM -> FaultReason.MOTION_TIMEOUT_ARM;
-      case INTAKE -> FaultReason.MOTION_TIMEOUT_INTAKE;
-      case NONE -> FaultReason.NONE;
-    };
+    // 运动超时按真正到期的机构给出原因；等待请求的状态不检查。
+    if (waitsForRequest(state)) {
+      return FaultReason.NONE;
+    }
+    if (elevator.motionTimedOut(stageTarget.elevatorMeters())) {
+      return FaultReason.MOTION_TIMEOUT_ELEVATOR;
+    }
+    if (arm.motionTimedOut(stageTarget.armRad())) {
+      return FaultReason.MOTION_TIMEOUT_ARM;
+    }
+    if (intake.motionTimedOut(stageTarget.intakeRad())) {
+      return FaultReason.MOTION_TIMEOUT_INTAKE;
+    }
+    return FaultReason.NONE;
+  }
+
+  private boolean waitsForRequest(SystemState state) {
+    return state == SystemState.CORAL_IDLE
+        || state == SystemState.ALGAE_IDLE
+        || state == SystemState.ALGAE_REST;
   }
 
   private boolean anyActionKeyHeld() {
@@ -842,6 +840,19 @@ public final class Superstructure {
 
   // ===== 日志 =====
 
+  // 送料计时起点：手臂和 intake 各自计时，取两者里最早开始送料的一个；都没有在送料时为 NaN。
+  private double materialFeedSinceSec() {
+    double armFeedSinceSec = arm.feedSinceSec();
+    double intakeFeedSinceSec = intake.feedSinceSec();
+    if (Double.isNaN(armFeedSinceSec)) {
+      return intakeFeedSinceSec;
+    }
+    if (Double.isNaN(intakeFeedSinceSec)) {
+      return armFeedSinceSec;
+    }
+    return Math.min(armFeedSinceSec, intakeFeedSinceSec);
+  }
+
   private void recordOutputs(RollerState actualArm, Intake.RollerState actualIntake) {
     Logger.recordOutput("Superstructure/SystemState", state.name());
     Logger.recordOutput("Superstructure/Mode", selection.mode().name());
@@ -862,8 +873,8 @@ public final class Superstructure {
     Logger.recordOutput("Superstructure/StageTarget/ElevatorMeters", stageTarget.elevatorMeters());
     Logger.recordOutput("Superstructure/StageTarget/ArmRad", stageTarget.armRad());
     Logger.recordOutput("Superstructure/StageTarget/IntakeRad", stageTarget.intakeRad());
-    Logger.recordOutput("Superstructure/MaterialFeedSinceSec", material.materialFeedSinceSec());
-    Logger.recordOutput("Superstructure/ClearSinceSec", material.clearSinceSec());
+    Logger.recordOutput("Superstructure/MaterialFeedSinceSec", materialFeedSinceSec());
+    Logger.recordOutput("Superstructure/ClearSinceSec", arm.clearSinceSec());
     Logger.recordOutput("Superstructure/ActionCompleted", selection.isActionCompleted());
     Logger.recordOutput("Superstructure/Reef/SideCloserToReef", liveReef.sideCloserToReef().name());
     Logger.recordOutput("Superstructure/Reef/AtSafeReefDistance", liveReef.atSafeReefDistance());

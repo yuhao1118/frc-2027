@@ -3,6 +3,7 @@ package frc.robot.subsystems.intake;
 
 import frc.robot.Constants.Mode;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 
 /** intake 装配：模式决定 IO，目标写入与物料检测由 Intake 持有。 */
 public final class IntakeAssembly {
@@ -10,9 +11,10 @@ public final class IntakeAssembly {
 
   private IntakeAssembly() {}
 
-  public static Built create(Mode mode, IntakeConfig config, BooleanSupplier enabled) {
+  public static Built create(
+      Mode mode, IntakeConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
     IntakeIO io = ioFor(mode, config);
-    var intake = new Intake(io, config, enabled);
+    var intake = new Intake(io, config, clock, enabled);
     return new Built(intake, io);
   }
 

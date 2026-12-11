@@ -17,6 +17,9 @@ public record IntakeConfig(
     double toleranceRad,
     double settleVelocityRadS,
     double timeoutSeconds,
+    // 上层流程查询用的到位稳定时间和送料超时。
+    double settleSeconds,
+    double feedTimeoutSeconds,
     double rollerReduction,
     double rollerJKgM2,
     double centeringReduction,
@@ -57,6 +60,8 @@ public record IntakeConfig(
         Math.toRadians(126.0),
         Math.toRadians(7.0),
         0.1,
+        2.0,
+        0.15,
         2.0,
         1.0,
         0.002,
