@@ -7,12 +7,16 @@ import frc.robot.superstructure.GameContext.HeldPiece;
 import frc.robot.superstructure.Superstructure.ActionKey;
 import frc.robot.superstructure.Superstructure.StageKind;
 import frc.robot.superstructure.SuperstructureState.SystemState;
+import java.util.function.BooleanSupplier;
 import org.wpilib.command3.StateMachine;
 import org.wpilib.command3.StateMachine.State;
 
 /** Algae 模式的流程：状态表、每个状态的转移与完成条件。 */
 final class AlgaeGraph {
   private final Superstructure host;
+
+  // 没有完成条件的状态：只靠转移离开。
+  private static final BooleanSupplier NEVER_COMPLETES = () -> false;
 
   AlgaeGraph(Superstructure host) {
     this.host = host;
@@ -55,8 +59,9 @@ final class AlgaeGraph {
         StageKind.ACTION,
         ActionKey.RT,
         () -> host.heldAndReady(ActionKey.RT));
-    host.stage(machine, SystemState.ALGAE_DESCORE, StageKind.ACTION, ActionKey.A, () -> false);
-    host.stage(machine, SystemState.ALGAE_PRE_BARGE, StageKind.ACTION, ActionKey.LT, () -> false);
+    host.stage(machine, SystemState.ALGAE_DESCORE, StageKind.ACTION, ActionKey.A, NEVER_COMPLETES);
+    host.stage(
+        machine, SystemState.ALGAE_PRE_BARGE, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
     host.stage(
         machine,
         SystemState.ALGAE_SCORE_BARGE,
@@ -64,7 +69,7 @@ final class AlgaeGraph {
         ActionKey.RB,
         this::scoreReleasedAlgae);
     host.stage(
-        machine, SystemState.ALGAE_PRE_PROCESSOR, StageKind.ACTION, ActionKey.LT, () -> false);
+        machine, SystemState.ALGAE_PRE_PROCESSOR, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
     host.stage(
         machine,
         SystemState.ALGAE_SCORE_PROCESSOR,

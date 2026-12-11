@@ -104,13 +104,13 @@ public final class Superstructure {
   private final Map<SystemState, Supplier<StageTargets>> targetSources =
       new EnumMap<>(SystemState.class);
 
-  // 流程登记的条件，每次构图时重新登记。默认值不产生任何影响。
-  private Supplier<Boolean> stageEnter = () -> true;
-  private Runnable beforeOutputs = () -> {};
-  private BooleanSupplier freezeCondition = () -> false;
-  private DoubleUnaryOperator armLimit = DoubleUnaryOperator.identity();
-  private Supplier<ReefSide> reefSide = () -> ReefSide.NEITHER;
-  private Runnable extraRecorder = () -> {};
+  // 流程登记的条件，由 resetFlowHooks 在构造和每次构图时恢复默认值。
+  private Supplier<Boolean> stageEnter;
+  private Runnable beforeOutputs;
+  private BooleanSupplier freezeCondition;
+  private DoubleUnaryOperator armLimit;
+  private Supplier<ReefSide> reefSide;
+  private Runnable extraRecorder;
 
   private SystemState state = SystemState.FAULT_LATCHED;
   // 上电后还没有进入任何状态时的目标：电梯在底、手臂朝上、intake 收起。
@@ -171,6 +171,7 @@ public final class Superstructure {
         new CoralGraph(
             this, poseSupplier, allianceKnownSupplier, preciseSupplier, reefCenterSupplier);
     this.algae = new AlgaeGraph(this);
+    resetFlowHooks();
   }
 
   // ===== 请求：只排队，由根图消费 =====
@@ -192,12 +193,7 @@ public final class Superstructure {
     states.clear();
     kinds.clear();
     targetSources.clear();
-    stageEnter = () -> true;
-    beforeOutputs = () -> {};
-    freezeCondition = () -> false;
-    armLimit = DoubleUnaryOperator.identity();
-    reefSide = () -> ReefSide.NEITHER;
-    extraRecorder = () -> {};
+    resetFlowHooks();
 
     StateMachine machine = new StateMachine("Superstructure");
     State stopped = machine.addState(stoppedCommand());
@@ -267,6 +263,16 @@ public final class Superstructure {
   }
 
   // ===== 流程登记：对全部状态生效的条件 =====
+
+  // 没有登记时的默认值：不产生任何影响。每次构图时流程重新登记。
+  private void resetFlowHooks() {
+    stageEnter = () -> true;
+    beforeOutputs = () -> {};
+    freezeCondition = () -> false;
+    armLimit = DoubleUnaryOperator.identity();
+    reefSide = () -> ReefSide.NEITHER;
+    extraRecorder = () -> {};
+  }
 
   /** 登记进入状态时的动作，每个状态进入时调用一次。返回 false 表示这一步的目标暂时定不下来：宿主保持上一个目标，并在之后的每个周期重试。 */
   void onStageEnter(Supplier<Boolean> action) {
@@ -518,8 +524,8 @@ public final class Superstructure {
 
   // ===== 这一步的目标 =====
 
-  // 锁定这一步的数值目标：状态表给出请求，运动学算出数值；同时把三个机构的计时清零。
-  private void lockStageTarget() {
+  /** 锁定这一步的数值目标：状态表给出请求，运动学算出数值，三个机构的计时同时清零。流程改变了当前状态的目标时也调用它。 */
+  void lockStageTarget() {
     targetLocked = true;
     StageTargets targets = resolveCurrentTargets();
     stageTarget =
@@ -533,11 +539,6 @@ public final class Superstructure {
     elevator.startMotion();
     arm.startMotion();
     intake.startMotion();
-  }
-
-  /** 流程改变了当前状态的目标时调用：按新的目标重新锁定并重新计时。 */
-  void relockStageTarget() {
-    lockStageTarget();
   }
 
   // 一个状态的目标：默认来自状态表，登记了目标来源的状态用流程给出的。

@@ -34,6 +34,9 @@ final class CoralGraph {
   }
 
   private final Superstructure host;
+
+  // 没有完成条件的状态：只靠转移离开。
+  private static final BooleanSupplier NEVER_COMPLETES = () -> false;
   private final Supplier<Pose2d> poseSupplier;
   private final BooleanSupplier allianceKnownSupplier;
   private final BooleanSupplier preciseSupplier;
@@ -121,7 +124,8 @@ final class CoralGraph {
         StageKind.ACTION,
         ActionKey.LT,
         this::reverseHandoffMovedCoral);
-    host.stage(machine, SystemState.CORAL_PRE_TROUGH, StageKind.ACTION, ActionKey.LT, () -> false);
+    host.stage(
+        machine, SystemState.CORAL_PRE_TROUGH, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
     host.stage(
         machine,
         SystemState.CORAL_TROUGH,
@@ -129,7 +133,7 @@ final class CoralGraph {
         ActionKey.RB,
         this::troughReleasedCoral);
     host.stage(
-        machine, SystemState.CORAL_PREPARE_SCORE, StageKind.ACTION, ActionKey.LT, () -> false);
+        machine, SystemState.CORAL_PREPARE_SCORE, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
     host.stage(
         machine,
         SystemState.CORAL_START_SCORE,
@@ -413,14 +417,14 @@ final class CoralGraph {
     }
     if (sideChangePhase == SideChangePhase.CURRENT_SAFE) {
       sideChangePhase = SideChangePhase.UP;
-      host.relockStageTarget();
+      host.lockStageTarget();
       return false;
     }
     if (sideChangePhase == SideChangePhase.UP) {
       // 抬到竖直时提交新的一侧。
       commitOtherSide();
       sideChangePhase = SideChangePhase.NEW_SAFE;
-      host.relockStageTarget();
+      host.lockStageTarget();
       return false;
     }
     sideChangePhase = SideChangePhase.CURRENT_SAFE;
