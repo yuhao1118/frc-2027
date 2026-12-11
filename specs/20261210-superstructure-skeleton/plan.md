@@ -136,51 +136,63 @@ public enum FeedTiming {
 ### 6. 流程文件模板
 
 ```java
-// 流程文件。第一部分是状态表，一行一个状态。
+// 流程文件。第一部分是状态表，一行一个状态；对全部状态生效的条件在这里登记一次。
 final class CoralGraph {
   private final Superstructure host;
-  private final GameContext game;
 
   void addStates(StateMachine machine) {
+    host.onStageEnter(this::enterStage);       // 进入状态时调用一次，返回 false 表示目标暂时定不下来
+    host.beforeOutputs(this::beforeOutputs);   // 每周期写目标之前调用一次
+    host.freezeWhile(this::waitingForLocalization); // 成立时三个机构保持当前位置
+    host.limitArmBy(this::keepArmAwayFromReef);     // 每周期在运动学之前改写手臂的目标
+    host.reefSideFor(() -> lockedReefSide);    // 锁定目标时使用的场地一侧
+    host.recordExtras(this::recordReefOutputs);     // 写日志时记录自己的诊断字段
+
     // 参数依次是：状态、角色、动作键、完成条件。
-    host.stage(machine, CORAL_IDLE, IDLE, NONE, this::idleOutdated);
+    host.stage(machine, CORAL_IDLE, IDLE, NONE, host::idleOutdated);
     host.stage(machine, CORAL_GROUND_INTAKE, ACTION, RT, this::groundIntakeTookCoral);
-    // 需要进入动作、等待或额外限制的状态，在登记时声明。
-    host.stage(machine, CORAL_PREPARE_SCORE, ACTION, LT, this::prepareReached)
-        .onEnter(this::lockReefSide)                // 进入时锁定 reef 侧
-        .freezeWhile(this::waitingForLocalization)  // 定位不足时冻结三个机构
-        .limitArmBy(this::keepArmAwayFromReef);     // 手臂背离 reef
+    // 目标随内部阶段变化的状态，在登记后指定目标来源。
+    host.stage(machine, SIDE_CHANGE, SAFE, NONE, this::sideChangeStep)
+        .targetsFrom(this::sideChangeTargets);
     // ...
   }
 
   // 第二部分：每个状态一小块，先写转移，再写完成条件。
-  void declareTransitions() {
+  void declareTransitions(StateMachine machine) {
     declareGroundIntake();
     // ...
   }
 
   private void declareGroundIntake() {
-    State state = host.stageState(CORAL_GROUND_INTAKE);
-    state.switchTo(host.idleState()).when(host.keyReleased(RT));
-    state.switchTo(host.stageState(CORAL_PRE_HANDOFF)).whenComplete();
+    State groundIntake = host.stageState(CORAL_GROUND_INTAKE);
+    groundIntake.switchTo(host.idleState()).when(host.keyReleased(RT));
+    groundIntake.switchTo(host.stageState(CORAL_PRE_HANDOFF)).whenComplete();
   }
 
   private boolean groundIntakeTookCoral() {
     // RT 仍按住，intake 放稳并确认有料。
-    return host.held(RT) && host.intake().isDownAndStable() && host.intake().hasPiece();
+    boolean confirmed = host.held(RT) && host.intake().isDownAndStable() && host.intake().hasPiece();
+    if (!confirmed) {
+      return false;
+    }
+    host.confirmPiece(HeldPiece.CORAL_INTAKE);
+    return true;
   }
 }
 ```
 
-三项声明的含义：
+六项登记的含义：
 
-| 声明 | 何时起作用 | 2025 赛题里的用途 |
+| 登记 | 何时起作用 | 2025 赛题里的用途 |
 | --- | --- | --- |
-| `onEnter` | 进入这个状态时执行一次 | 得分链的第一个状态锁定 reef 侧 |
+| `onStageEnter` | 进入每个状态时执行一次；返回 false 时保持上一个目标，并在之后的每个周期重试 | 得分链的第一个状态锁定 reef 侧，其余状态清除锁定 |
+| `beforeOutputs` | 每周期写目标之前执行一次 | 回到等待请求的状态并且安全后，解除手臂的净空限制 |
 | `freezeWhile` | 条件成立时三个机构保持当前位置，滚筒停止，不算到位，可运动时间不累计 | 得分链中定位不足，或 reef 侧还没锁定 |
-| `limitArmBy` | 每周期在运动学计算之前限制手臂的目标；目标因此改变时，手臂算被限制 | 离 reef 近时手臂不朝 reef 转 |
+| `limitArmBy` | 每周期在运动学计算之前改写手臂的目标；目标因此改变时，手臂算被限制 | 离 reef 近时手臂不朝 reef 转 |
+| `reefSideFor` | 锁定这一步的目标时读取 | 按锁定的 reef 侧选手臂的转动方向 |
+| `recordExtras` | 每次写日志时执行一次 | 记录 `Superstructure/Reef/*` 字段 |
 
-宿主类只调用这些声明，不认识具体的状态。
+这些条件按流程登记一次，而不是逐个状态声明。原因有两个：净空限制和定位等待会持续到得分链以外的状态，直到安全回收结束，逐状态登记要在近三十个状态上重复同一个条件；进入状态时的动作在每个状态进入时都要执行，因为离开得分链时要清除锁定。宿主类只调用这些登记，不认识具体的状态。
 
 ### 7. reef 的几何判断
 

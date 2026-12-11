@@ -66,15 +66,15 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ## 4. 上层流程与机构
 
-`superstructure/Superstructure` 是唯一的上层流程：它持有机构依赖、选择与物料归属等长期上下文，`buildRootGraph()` 定义唯一的根图。根图自身不占用机构；每个状态绑定的命令同时占用电梯、手臂和 intake 三个机构，因为三轴的目标每周期由净空钳制联合决定。图共有 30 个状态，按模式分在三个文件里：`CoralGraph`、`AlgaeGraph`，以及 `CoordinatorGraph`（取消、切换手臂侧、停止状态，和从任何状态出发的全局转移）。
+`superstructure/Superstructure` 是根图宿主：它持有机构依赖和赛题上下文 `GameContext`，`buildRootGraph()` 定义唯一的根图，并提供状态命令的模板、停止和取消两个状态、全局转移、请求入口和日志；里面没有具体的业务状态。根图自身不占用机构；每个状态绑定的命令同时占用电梯、手臂和 intake 三个机构，因为三轴的目标每周期联合决定。图共有 30 个状态：每个状态让三个机构做什么写在状态表 `SuperstructureState`，转移和完成条件写在两条流程 `CoralGraph`（Coral、切换手臂侧和 reef 侧的锁定）与 `AlgaeGraph` 里。文件组成见[上层流程规则](src/main/java/frc/robot/superstructure/AGENTS.md)。
 
-每个状态的命令做同一件事：进入时锁定 reef 侧并解析阶段目标；每周期先测量（到位判定、物料计时、可运动时间、超时检查），再判断本状态的完成条件，最后写入三机构目标和日志。按键转移（松开动作键、到位后按 RB）写成 `when(条件)`，完成转移（到位、物料确认）写成 `whenComplete()`，都声明在图里。进入状态后的第一个周期不接受按键转移，这样进入前就按住的键不会被框架的上升沿记忆当成新按键。
+每个状态的命令做同一件事：进入时锁定这一步的数值目标；每周期读三个机构的到位结果，推进物料计时和可运动时间并检查超时，再判断本状态的完成条件，最后写入三机构目标和日志。按键转移（松开动作键、到位后按 RB）写成 `when(条件)`，完成转移（到位、物料确认）写成 `whenComplete()`，都声明在图里。进入状态后的第一个周期不接受按键转移，这样进入前就按住的键不会被框架的上升沿记忆当成新按键。
 
 请求只排队：X 和方向键的绑定调用 `requestModeToggle()` 与 `requestDpad()`，Idle 状态在自己的命令里当周期提交，动作中先安全回收，回收完成时再提交。动作键（RT、A、Y、LT、RB）、取消键 B 和切侧键 Back 直接作为根图的转移条件。
 
 OpMode 的 `start` 调一次 `buildRootGraph()` 并交给 `Scheduler.getDefault()` 调度，`end` 只取消这张根图。首次遥控使能从 Idle 开始；自动模式，或上一次根图被取消后，从停止状态开始：三机构零输出，等遥控使能、动作键全部松开并出现新请求才回 Idle。根图整体被取消时三机构零输出，相邻状态交接时目标连续。自动和遥控共用同一个图定义，底盘轨迹命令与根图在同一个调度器里运行。
 
-三个机构都实现 `Mechanism`，只提供读输入、只读查询和一次目标写入：`Elevator.applyGoal(米)`；`Arm.applyGoal` 和 `Intake.applyGoal` 接收请求姿态、约束后的角度和滚筒状态。位置闭环由 TalonFX 完成（`MotionMagicVoltage`，Slot0 带重力前馈），Java 里没有电压计算。三机构都没有默认命令，写入的目标由控制器保持；机器人禁用时停止输出，重新使能后由新的根图重新写入目标。
+三个机构都实现 `Mechanism`，只提供读输入、只读查询和一次目标写入：`Elevator.applyGoal(米)`；`Arm.applyGoal` 和 `Intake.applyGoal` 接收请求姿态、约束后的角度和滚筒状态。到位、运动超时和物料是否确认由机构自己计算，上层流程只读结果。位置闭环由 TalonFX 完成（`MotionMagicVoltage`，Slot0 带重力前馈），Java 里没有电压计算。三机构都没有默认命令，写入的目标由控制器保持；机器人禁用时停止输出，重新使能后由新的根图重新写入目标。
 
 `ElevatorIOPhoenix`、`ArmIOPhoenix`、`IntakeIOPhoenix` 是真实 IO；对应的 Sim IO 继承它们，只把控制器的输出电压送进 WPILib 物理模型（`ElevatorSim`、`SingleJointedArmSim`、`DCMotorSim`），再把位置和速度回填给设备，闭环由 CTRE 仿真执行。IO 边界检查 `refreshAll`、`setControl` 返回的 StatusCode：装配健康与请求结果分开记录，零输出成功时恢复请求健康，只有请求被接受才更新去重缓存。控制模式和实际请求由机构类维护并 `recordOutput`，Inputs 只含设备反馈，REPLAY 从恢复的 Inputs 重算请求。实车的 `commissioned=false`：Assembly 只在 `commissioned=true` 时选 Phoenix IO，SIM 用 Sim IO，REPLAY 用空 IO。
 

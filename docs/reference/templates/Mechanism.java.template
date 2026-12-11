@@ -1,79 +1,187 @@
-// 新机构模板：复制为以机构名命名的类，替换包名与 IO 实现。
-// 机构实现 Mechanism，基础动作返回 Command 并声明占用本机构；硬件访问只在 IO。
-package frc.robot.subsystems.example;
+// 新机构模板：按本工程一个机构的六类文件分节，复制时替换 <Name> 和单位。
+// 与 Elevator、Arm、Intake 的实际写法一致：仿真 IO 继承真实 IO，只补机构物理；机构用 applyGoal 写目标，
+// 并向上层流程提供到位、运动超时这两项查询（持有物料的机构再加三项物料查询）。
+//
+// ───────────────────────────── <Name>Config.java ─────────────────────────────
+// <Name>Config 是不可变参数，combatA() / combatB() 承载两台车的差异。
+package frc.robot.subsystems.<name>;
 
-import org.littletonrobotics.junction.AutoLog;
-import org.littletonrobotics.junction.Logger;
-import org.wpilib.command3.Command;
-import org.wpilib.command3.Mechanism;
-import org.wpilib.units.Units;
+public record <Name>Config(
+    // 设备与闭环参数……
+    double toleranceMeters,
+    double settleVelocityMps,
+    double timeoutSeconds,
+    // 上层流程查询 atTarget 用的容差和稳定时间。
+    double atTargetToleranceMeters,
+    double atTargetSettleSeconds) {
 
-/** Copy as <Name>.java, then implement the real IO and add explicit assembly/input ordering. */
-public final class Example implements Mechanism {
-  public interface IO {
-    @AutoLog
-    class Inputs {
-      public boolean connected;
-      public double positionMeters;
-      public double appliedVolts;
-    }
-
-    default void updateInputs(Inputs inputs) {}
-
-    default void setVoltage(double volts) {}
+  public static <Name>Config combatA() {
+    return create();
   }
 
-  private final IO io;
-  private final IOInputsAutoLogged inputs = new IOInputsAutoLogged();
+  public static <Name>Config combatB() {
+    return create();
+  }
 
-  public Example(IO io) {
+  private static <Name>Config create() {
+    return new <Name>Config(/* …… */ 0.02, 0.05, 4.0, 0.03, 0.15);
+  }
+}
+
+// ───────────────────────────── <Name>IO.java ─────────────────────────────
+// 设备输入输出边界：只读传感器、写设备。
+public interface <Name>IO {
+  @AutoLog
+  class Inputs {
+    public boolean connected;
+    public double positionMeters;
+    public double velocityMps;
+    public double appliedVolts;
+  }
+
+  default void updateInputs(Inputs inputs) {}
+
+  default void setPositionMeters(double meters) {}
+
+  default void setStop() {}
+}
+
+// ───────────────────────────── <Name>IOPhoenix.java ─────────────────────────────
+// 真实 IO：创建设备、配置闭环，在 IO 边界完成机构单位与设备单位的换算。闭环由设备完成，Java 里不写 PID。
+public class <Name>IOPhoenix implements <Name>IO {
+  private final TalonFX motor;
+
+  public <Name>IOPhoenix(<Name>Config config) {
+    motor = new TalonFX(config.motorId());
+    // 应用闭环增益和限流……
+  }
+
+  @Override
+  public void updateInputs(<Name>IO.Inputs inputs) {
+    // 读设备反馈，换算成机构单位后写入 inputs。
+  }
+
+  @Override
+  public void setPositionMeters(double meters) {
+    // 换算成设备单位后用 Motion Magic 下发。
+  }
+
+  @Override
+  public void setStop() {
+    motor.stop();
+  }
+}
+
+// ───────────────────────────── <Name>IOSim.java ─────────────────────────────
+// 仿真 IO 继承真实 IO：设备配置、闭环和反馈读取都沿用真实实现，这里只连接厂商仿真设备和机构物理模型。
+public class <Name>IOSim extends <Name>IOPhoenix {
+  public <Name>IOSim(<Name>Config config) {
+    super(config);
+    // 每周期：读 TalonFXSimState 的电压 → 机构模型积分 → 把位置和速度写回 SimState。
+  }
+}
+
+// ───────────────────────────── <Name>Assembly.java ─────────────────────────────
+// 按运行模式选 IO：实车建真实设备，仿真建继承真实 IO 的仿真实现，回放不建设备、由日志恢复输入。
+public final class <Name>Assembly {
+  public record Built(<Name> mechanism, <Name>IO io) {}
+
+  public static Built create(Mode mode, <Name>Config config, DoubleSupplier clock, BooleanSupplier enabled) {
+    <Name>IO io =
+        switch (mode) {
+          case SIM -> new <Name>IOSim(config);
+          case REPLAY -> new <Name>IO() {};
+          case COMBAT_A, COMBAT_B -> new <Name>IOPhoenix(config);
+        };
+    return new Built(new <Name>(io, config, clock, enabled), io);
+  }
+}
+
+// ───────────────────────────── <Name>.java ─────────────────────────────
+// 机构类：唯一资源持有者。上层流程每周期写入目标，并查询到位与运动超时。
+public final class <Name> implements Mechanism, AutoCloseable {
+  private final <Name>IO io;
+  private final <Name>Config config;
+  private final DoubleSupplier clock;
+  private final BooleanSupplier enabled;
+  private final <Name>IOInputsAutoLogged inputs = new <Name>IOInputsAutoLogged();
+  private final MotionTimer motion;
+
+  public <Name>(<Name>IO io, <Name>Config config, DoubleSupplier clock, BooleanSupplier enabled) {
     this.io = io;
+    this.config = config;
+    this.clock = clock;
+    this.enabled = enabled;
+    this.motion = new MotionTimer(clock, config.atTargetSettleSeconds());
   }
 
-  /** 在 beforeScheduler 的输入阶段调用一次；禁用期间同样执行，日志保持连续。 */
+  /** 每周期在调度器之前读一次输入并记录；禁用期间同样执行，日志保持连续。 */
   public void readInputs() {
     io.updateInputs(inputs);
-    Logger.processInputs("Example/Inputs", inputs);
-    // 设备断连时停止输出；机器人禁用时框架会取消占用本机构的命令。
-    if (!inputs.connected) {
-      io.setVoltage(0);
-    }
+    Logger.processInputs("<Name>/Inputs", inputs);
   }
 
-  /** 基础动作：输出指定电压并保持指定时长；退出时停止输出。 */
-  public Command driveFor(double volts, double seconds) {
-    return run(
-            coroutine -> {
-              io.setVoltage(volts);
-              coroutine.wait(Units.Seconds.of(seconds));
-            })
-        .whenExited(() -> io.setVoltage(0))
-        .named("example/driveFor");
+  /** 模式切到禁用时调用：停止输出。 */
+  public void handleDisabled() {
+    io.setStop();
   }
 
-  /** 只读查询：当前已记录的位置。 */
+  /** 写入本周期目标：按行程限幅后交给设备的闭环。 */
+  public void applyGoal(double meters) {
+    io.setPositionMeters(meters);
+  }
+
+  // ===== 上层流程的查询：到位与运动超时 =====
+
+  /** 进入新的一步时调用一次：运动计时清零。 */
+  public void startMotion() {
+    motion.restart();
+  }
+
+  /** 是否停在指定位置：位置在容差内、速度低于稳定阈值，并保持一段时间。每个周期都要调用一次。 */
+  public boolean atTarget(double meters) {
+    return motion.settled(withinTarget(meters));
+  }
+
+  /** 每周期调用一次：被限制住时不累计可运动时间。 */
+  public void tickMotion(boolean held) {
+    motion.tick(held);
+  }
+
+  /** 运动超时：没有停在指定位置，并且可运动时间超过时限。 */
+  public boolean motionTimedOut(double meters) {
+    return !withinTarget(meters) && motion.expired(config.timeoutSeconds());
+  }
+
+  private boolean withinTarget(double meters) {
+    return Math.abs(inputs.positionMeters - meters) < config.atTargetToleranceMeters()
+        && Math.abs(inputs.velocityMps) < config.settleVelocityMps();
+  }
+
   public double positionMeters() {
     return inputs.positionMeters;
   }
 
-  /** Explicit 10 ms example dynamics; replace with mechanism-specific motor/load simulation. */
-  public static final class Sim implements IO {
-    private double position;
-    private double velocity;
-    private double voltage;
+  public boolean connected() {
+    return inputs.connected;
+  }
 
-    @Override
-    public void updateInputs(Inputs inputs) {
-      velocity += (voltage * .05 - velocity) * .1;
-      position += velocity * .01;
-      inputs.connected = true;
-      inputs.positionMeters = position;
-      inputs.appliedVolts = voltage;
-    }
-
-    @Override
-    public void setVoltage(double volts) {
-      voltage = volts;
-    }
+  @Override
+  public void close() {
+    io.setStop();
   }
 }
+
+// ───────────────────────────── 持有物料的机构 ─────────────────────────────
+// 手臂和 intake 还提供三项物料查询，写法相同。规则和计时都放在机构里，上层流程只读结果。
+//
+//   /** 每周期调用一次，推进送料计时。计时从上一周期滚筒在送料时开始。 */
+//   public void tickMaterial()
+//   /** 已确认持有物料。 */
+//   public boolean hasPiece()
+//   /** 已确认物料离开。 */
+//   public boolean pieceCleared()
+//   /** 送料超时：持续送料超过时限，物料状态还没有变化。 */
+//   public boolean feedTimedOut()
+//
+// 参考实现见 Arm.java 和 Intake.java 的「上层流程的查询：物料」一节。

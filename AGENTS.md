@@ -69,7 +69,7 @@ frc/robot/
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝换边
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
 ├── opmode/               WPILib 2027 原生 OpMode：auto/（@Autonomous 自动）、teleop/、utility/（标定）
-├── superstructure/       唯一的上层状态机根图：持有机构依赖、缓冲请求；状态与转移分在 Coral、Algae、协调三个图文件
+├── superstructure/       唯一的上层状态机根图：宿主类、状态表、Coral 与 Algae 两条流程、赛题上下文、数值、机构运动学
 ├── commands/drive/       底盘命令：TeleopDrive、DriveToPose、DriveWithHeading、FollowTrajectory、标定
 ├── commands/lights/      WithLights 装饰器：给命令套灯效并保证释放
 └── subsystems/
@@ -92,10 +92,10 @@ frc/robot/
 
 | 你要做的事 | 主要落点 | 关键约定 |
 | --- | --- | --- |
-| 新增一个机构（升降、夹爪等） | `subsystems/<name>/`，套 Config+Assembly+IO 模式 | 参考 `docs/reference/module-template.md`；要改的只有四处：机构包、`RobotContainer` 的装配与输入读取、`Superstructure` 根图里的状态与请求、`ControlBindings` 的按钮绑定 |
+| 新增一个机构（升降、夹爪等） | `subsystems/<name>/`，套 Config+Assembly+IO 模式 | 参考 `docs/reference/module-template.md`；要改的只有四处：机构包、`RobotContainer` 的装配与输入读取、`superstructure/` 里的状态与流程、`ControlBindings` 的按钮绑定 |
 | 改底盘驾驶手感 / 新驾驶命令 | `commands/drive/` | 所有运动请求最终走 `Drive.runVelocity`；锁轮/辅助优先级在 `controls/ControlBindings` 绑定 |
 | 加一条自动路线 | `opmode/auto/` 加 `@Autonomous` 类 + `deploy/choreo/` 放 `.traj` + 在 `AutoFactory` 的路线表登记 | 轨迹按裸名装载缓存；路线 OpMode 选中即预览 |
-| 改机构或上层流程 | `subsystems/elevator/`、`arm/`、`intake/`（目标写入与 IO）、`superstructure/`（根图） | 三机构没有默认命令，到位后由 TalonFX 保持；流程状态只写在根图里 |
+| 改机构或上层流程 | `subsystems/elevator/`、`arm/`、`intake/`（目标写入、到位与物料查询、IO）、`superstructure/`（状态表与流程文件） | 三机构没有默认命令，到位后由 TalonFX 保持；到位、超时和物料由机构计算，流程状态只写在流程文件里 |
 | 改自动跟随行为 / 容差 / 调参 | `pathplanning/`（`GatedTrajectoryFollower`、`TrajectoryConstants`） | 跟随器是纯算法，不碰 CAN/时钟；门容差在 TrajectoryConstants |
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
 | 改位姿估计的融合或视觉 | `subsystems/drive/`（`DrivePoseEstimator`）+ `subsystems/vision/` | Drive 是位姿唯一来源；改融合后跑位姿估计/视觉测试 |
@@ -152,7 +152,7 @@ frc/robot/
 | --- | --- | --- |
 | 任何改动 | [spec 驱动开发](docs/guidance/spec-driven-development.md) | 先分类；Full/Lite 经 review 后实施，Fast 说明理由后直接实施 |
 | 新电脑首次 clone | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | 标准构建与交互仿真启动 |
-| 新增/修改机构或上层流程 | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) · [Commands v3 架构](docs/reference/commands-v3-architecture.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入；按目标规范核对 Mechanism、唯一上层图与 OpMode 生命周期 |
+| 新增/修改机构或上层流程 | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) · [Commands v3 架构](docs/reference/commands-v3-architecture.md)；改上层流程另读[上层流程规则](src/main/java/frc/robot/superstructure/AGENTS.md)和[上层流程模板](docs/reference/superstructure-template.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入；按目标规范核对 Mechanism、唯一上层图与 OpMode 生命周期 |
 | 道具可视化 / SimIO 道具 | [坐标配置](docs/reference/coordinates-config.md)（道具可视化坐标）· [模块模板](docs/reference/module-template.md) | `GamePieces/<key>` field-relative 输出、REPLAY 一致性 |
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑位姿估计/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
@@ -161,7 +161,7 @@ frc/robot/
 | 技术调研 | [调研指南](docs/guidance/research.md) | 记录仓库/commit/文件路径与采用/不采用原因 |
 | CTRE设备、底盘参数与物理模型 | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) | 按设备文档规则选文 |
 
-模块级规则在各模块自己的 `AGENTS.md`：[底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md)（含位姿估计） · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md)。
+模块级规则在各模块自己的 `AGENTS.md`：[底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md)（含位姿估计） · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [自动](src/main/java/frc/robot/pathplanning/AGENTS.md) · [灯效](src/main/java/frc/robot/subsystems/lights/AGENTS.md) · [上层流程](src/main/java/frc/robot/superstructure/AGENTS.md)。
 
 涉及 CTRE 设备、底盘生成/装配、轮组参数（含 DriveConfig）或整车物理模型，先读 [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md)，再按其中规则选文。
 

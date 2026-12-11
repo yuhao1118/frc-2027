@@ -100,7 +100,7 @@ SIM 默认自动物料：取料、转运、L1 和 Algae 得分连续送料约 0.
 - [`controls/`](src/main/java/frc/robot/controls/) — 手柄输入与按钮绑定。
 - [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。
 - [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯、手臂、intake）与模块（视觉、灯效）及各模式 IO 实现；位姿估计在底盘内。
-- [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：缓冲请求、定义 Coral、Algae 与协调各状态的转移。
+- [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：宿主类、状态表、Coral 与 Algae 两条流程、赛题上下文；文件组成见[上层流程规则](src/main/java/frc/robot/superstructure/AGENTS.md)。
 - [`opmode/auto/`](src/main/java/frc/robot/opmode/auto/) 与 [`pathplanning/`](src/main/java/frc/robot/pathplanning/) — 自动程序、轨迹装载缓存与跟随算法。
 
 ## 后续入口

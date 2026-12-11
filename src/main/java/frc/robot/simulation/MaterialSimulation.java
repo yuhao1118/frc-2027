@@ -25,7 +25,7 @@ import org.wpilib.simulation.SimDeviceSim;
  */
 public final class MaterialSimulation implements AutoCloseable {
   private static final double FEED_DELAY_SECONDS = 0.5;
-  // Coral 得分清料延迟：与 MaterialConfirmation 清空确认窗口对齐。
+  // Coral 得分清料延迟：与手臂确认物料离开的窗口（Arm.pieceCleared，低电流 0.15 秒）对齐。
   private static final double SCORE_CLEARING_DELAY_SECONDS = 0.15;
 
   private final DoubleSupplier clock;

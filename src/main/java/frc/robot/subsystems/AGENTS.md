@@ -12,6 +12,7 @@
 | `NameConfig.java` | 不可变参数；`combatA()` / `combatB()` 承载两台车差异 | `DriveConfig.java` |
 | `NameAssembly.java` | 按运行模式装配 IO——实车建真实设备、仿真选对应仿真实现、回放留空 | `DriveAssembly.java` |
 | `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`、`ArmIO` + `ArmIOPhoenix`/`ArmIOSim`、`IntakeIO` + `IntakeIOPhoenix`/`IntakeIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
+| `MotionTimer.java` | 机构共用的运动计时：到位后的稳定时间和可运动时间 | 电梯、手臂、intake 的到位与超时查询共用 |
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
@@ -24,6 +25,7 @@ RobotContainer 是纯组合根：装配各模块、连接数据流、周期入�
 - 需位姿时读 `Drive`，它是位姿唯一来源；物理真值不读估计器。
 - 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
 - 多个机构的目标每周期联合决定时（电梯、手臂、intake），机构只提供目标写入方法，由上层流程的状态命令同时占用它们并在每周期结束时写入目标；状态之间交接不停输出，整张根图被取消时才停车。
+- 机构向上层流程提供固定的查询，规则和计时都在机构里，上层只读结果：`atTarget`（是否停在指定位置）、`startMotion` / `tickMotion` / `motionTimedOut`（运动超时）；持有物料的机构再加 `hasPiece`、`pieceCleared`、`feedTimedOut`。`atTarget` 的稳定时间只在调用时推进，上层每个周期要对每个机构各调用一次。写法见 [Mechanism.java.template](../../../../../../docs/reference/templates/Mechanism.java.template)。
 - `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。
 - 后台采样只复制缓存入队；SIM Notifier 只推进官方物理并发布快照，控制与定位决策留在主线程。
