@@ -5,6 +5,7 @@ package frc.robot.controls;
 
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.superstructure.GameContext;
 import frc.robot.superstructure.Superstructure;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
@@ -40,13 +41,13 @@ public final class ControlBindings {
     // 按键 Trigger 直接跟真实按键：跨 disable 持续按住不产生新的上升沿。
     new Trigger(controls::x).onTrue(request(superstructure::requestModeToggle, permitted));
     new Trigger(controls::dpadUp)
-        .onTrue(request(() -> superstructure.requestDpad(Superstructure.Dpad.UP), permitted));
+        .onTrue(request(() -> superstructure.requestDpad(GameContext.Dpad.UP), permitted));
     new Trigger(controls::dpadDown)
-        .onTrue(request(() -> superstructure.requestDpad(Superstructure.Dpad.DOWN), permitted));
+        .onTrue(request(() -> superstructure.requestDpad(GameContext.Dpad.DOWN), permitted));
     new Trigger(controls::dpadLeft)
-        .onTrue(request(() -> superstructure.requestDpad(Superstructure.Dpad.LEFT), permitted));
+        .onTrue(request(() -> superstructure.requestDpad(GameContext.Dpad.LEFT), permitted));
     new Trigger(controls::dpadRight)
-        .onTrue(request(() -> superstructure.requestDpad(Superstructure.Dpad.RIGHT), permitted));
+        .onTrue(request(() -> superstructure.requestDpad(GameContext.Dpad.RIGHT), permitted));
   }
 
   // 请求命令：不占用机构；遥控使能中且手柄已连接时把请求交给上层流程排队。

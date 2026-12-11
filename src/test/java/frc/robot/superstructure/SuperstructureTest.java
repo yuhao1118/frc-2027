@@ -10,6 +10,7 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldConstants;
+import frc.robot.field.ReefGeometry.ReefSide;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.arm.ArmConfig;
 import frc.robot.subsystems.arm.ArmIO;
@@ -21,11 +22,12 @@ import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.subsystems.intake.IntakeConfig;
 import frc.robot.subsystems.intake.IntakeIOSim;
-import frc.robot.superstructure.SuperstructureState.AlgaePickupHeight;
-import frc.robot.superstructure.SuperstructureState.AlgaeScoreTarget;
-import frc.robot.superstructure.SuperstructureState.ArmSide;
-import frc.robot.superstructure.SuperstructureState.CoralLevel;
-import frc.robot.superstructure.SuperstructureState.Mode;
+import frc.robot.superstructure.GameContext.AlgaePickupHeight;
+import frc.robot.superstructure.GameContext.AlgaeScoreTarget;
+import frc.robot.superstructure.GameContext.ArmSide;
+import frc.robot.superstructure.GameContext.CoralLevel;
+import frc.robot.superstructure.GameContext.HeldPiece;
+import frc.robot.superstructure.GameContext.Mode;
 import frc.robot.superstructure.SuperstructureState.SystemState;
 import frc.robot.support.FakeArmIO;
 import frc.robot.support.FakeElevatorIO;
@@ -1156,16 +1158,16 @@ class SuperstructureTest {
     keys(Key.LT);
     tick();
     assertEquals(SystemState.CORAL_PREPARE_SCORE, superstructure.state());
-    assertEquals(ReefStrategy.ReefSide.LEFT, superstructure.lockedReefSide());
+    assertEquals(ReefSide.LEFT, superstructure.lockedReefSide());
     // 换到右侧位姿：已锁定，不重选；START、PLACE 仍用 LEFT。
     testPose = nearReefPose(-2.0);
     snapToStageTarget();
     keys(Key.LT, Key.RB);
     runUntil(() -> superstructure.state() == SystemState.CORAL_START_SCORE, 30);
-    assertEquals(ReefStrategy.ReefSide.LEFT, superstructure.lockedReefSide());
+    assertEquals(ReefSide.LEFT, superstructure.lockedReefSide());
     snapToStageTarget();
     runUntil(() -> superstructure.state() == SystemState.CORAL_PLACE_SCORE, 30);
-    assertEquals(ReefStrategy.ReefSide.LEFT, superstructure.lockedReefSide());
+    assertEquals(ReefSide.LEFT, superstructure.lockedReefSide());
   }
 
   @Test
@@ -1222,7 +1224,7 @@ class SuperstructureTest {
     assertEquals(snapArm, superstructure.currentEffective().armRad(), 1e-9);
     assertEquals(snapIntake, superstructure.currentEffective().intakeRad(), 1e-9);
     // 恢复定位：已锁定的 reef 侧不变。
-    ReefStrategy.ReefSide oldLock = superstructure.lockedReefSide();
+    ReefSide oldLock = superstructure.lockedReefSide();
     testPrecise = true;
     tick();
     assertEquals(oldLock, superstructure.lockedReefSide());

@@ -2,7 +2,7 @@
 // 纯计算，不持 IO；RobotContainer 把它提供的来源交给 GamePieceVisualizer，由后者变换到场地坐标。
 package frc.robot.visualization;
 
-import frc.robot.superstructure.HeldPiece;
+import frc.robot.superstructure.GameContext.HeldPiece;
 import java.util.List;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;

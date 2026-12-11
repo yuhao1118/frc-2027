@@ -3,7 +3,7 @@ package frc.robot.visualization;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.superstructure.HeldPiece;
+import frc.robot.superstructure.GameContext.HeldPiece;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;

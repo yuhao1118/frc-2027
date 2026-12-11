@@ -1,36 +1,15 @@
-// Superstructure 状态枚举：WantedState（驾驶员意图）+ SystemState（执行状态机）+ 选择枚举。
-// SystemState 每项的机构目标由 resolveTargets 解析（按 coralLevel/algaePickupHeight 参数化）。
+// 状态表：上层流程的全部状态，以及每个状态让三个机构做什么、手臂滚筒何时转动。
+// 这里只有目标；状态的转移和完成条件写在流程文件 CoralGraph 和 AlgaeGraph 里。
 package frc.robot.superstructure;
 
 import frc.robot.subsystems.arm.Arm;
-import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake;
+import frc.robot.superstructure.GameContext.AlgaePickupHeight;
+import frc.robot.superstructure.GameContext.CoralLevel;
 
-/** 高层请求与执行状态枚举。 */
+/** 状态表：每个状态让三个机构做什么，以及手臂滚筒何时转动。 */
 public final class SuperstructureState {
-  /** 驾驶员意图（由按钮组合解析）。 */
-  public enum WantedState {
-    STOW,
-    GROUND_INTAKE_CORAL,
-    ARM_SOURCE_CORAL,
-    SOURCE_INTAKE_CORAL,
-    PREPARE_SCORE_CORAL,
-    SCORE_CORAL,
-    REVERSE_HANDOFF_CORAL,
-    PREPARE_TROUGH,
-    SCORE_TROUGH,
-    GET_ALGAE,
-    GROUND_INTAKE_ALGAE,
-    DESCORE_ALGAE,
-    PREPARE_BARGE,
-    SCORE_BARGE,
-    PREPARE_PROCESSOR,
-    SCORE_PROCESSOR,
-    SIDE_CHANGE,
-    CANCEL
-  }
-
-  /** 执行状态机：每项目标由 resolveTargets 解析。 */
+  /** 上层流程的状态：一个枚举值是业务上的一步。 */
   public enum SystemState {
     CORAL_IDLE,
     CORAL_GROUND_INTAKE,
@@ -64,52 +43,14 @@ public final class SuperstructureState {
     FAULT_LATCHED
   }
 
-  /** 操作模式。 */
-  public enum Mode {
-    CORAL,
-    ALGAE
-  }
-
-  /** arm 侧别（与 Arm.Side 同语义，独立枚举避免跨包耦合）。 */
-  public enum ArmSide {
-    LEFT,
-    RIGHT;
-
-    public Arm.Side toArmSide() {
-      if (this == LEFT) {
-        return Arm.Side.LEFT;
-      }
-      return Arm.Side.RIGHT;
-    }
-  }
-
-  /** Coral 得分高度。 */
-  public enum CoralLevel {
-    L1,
-    L2,
-    L3,
-    L4
-  }
-
-  /** Algae 取料高度（手选，非自动）。 */
-  public enum AlgaePickupHeight {
-    LOW,
-    HIGH
-  }
-
-  /** Algae 得分目标。 */
-  public enum AlgaeScoreTarget {
-    BARGE,
-    PROCESSOR
-  }
-
-  /** 机构目标快照：某 SystemState 对应的 requested 目标。 */
+  /** 一个状态的机构目标：电梯高度、手臂的姿态和滚筒、intake 的姿态和滚筒。 */
   public record StageTargets(
       double elevatorMeters,
       Arm.PivotState armPivot,
       Arm.RollerState armRoller,
       Intake.PivotState intakePivot,
       Intake.RollerState intakeRoller) {
+
     public static StageTargets of(
         double elevatorMeters,
         Arm.PivotState armPivot,
@@ -120,69 +61,82 @@ public final class SuperstructureState {
     }
   }
 
-  /** 按 SystemState + 选择参数解析机构目标。L2/L3/L4 参数化共用同一组 stage。 */
-  public static StageTargets resolveTargets(
-      SystemState state, CoralLevel coralLevel, AlgaePickupHeight algaeHeight) {
+  /** 出料时机：手臂滚筒什么时候真的转动。持有指确认 Coral 在手臂上。 */
+  public enum FeedTiming {
+    /** 始终按状态表里的滚筒状态。 */
+    ALWAYS,
+    /** 确认持有 Coral 之后才转动，不等到位。 */
+    WHEN_HOLDING_CORAL,
+    /** 到位之后才转动。 */
+    WHEN_READY,
+    /** 到位并且确认持有 Coral 之后才转动。 */
+    WHEN_READY_AND_HOLDING_CORAL
+  }
+
+  /** 每个状态让三个机构做什么。固定的直接写数值，随选择变化的调用方法。 */
+  public static StageTargets targets(SystemState state, GameContext game) {
+    CoralLevel coralLevel = game.coralLevel();
+    AlgaePickupHeight algaeHeight = game.algaePickupHeight();
     return switch (state) {
       case CORAL_IDLE ->
           StageTargets.of(
-              ElevatorConfig.PRE_HANDOFF,
+              SuperstructureConstants.PRE_HANDOFF,
               Arm.PivotState.DOWN,
               Arm.RollerState.IDLE,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case CORAL_GROUND_INTAKE ->
           StageTargets.of(
-              ElevatorConfig.PRE_HANDOFF,
+              SuperstructureConstants.PRE_HANDOFF,
               Arm.PivotState.DOWN,
               Arm.RollerState.IDLE,
               Intake.PivotState.DOWN,
               Intake.RollerState.IN);
       case CORAL_PRE_HANDOFF, CORAL_PRE_TRANSFER ->
           StageTargets.of(
-              ElevatorConfig.HANDOFF,
+              SuperstructureConstants.HANDOFF,
               Arm.PivotState.DOWN,
               Arm.RollerState.IDLE,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case CORAL_HANDOFF ->
           StageTargets.of(
-              ElevatorConfig.HANDOFF,
+              SuperstructureConstants.HANDOFF,
               Arm.PivotState.DOWN,
               Arm.RollerState.IN,
               Intake.PivotState.UP,
               Intake.RollerState.OUT);
       case CORAL_ARM_SOURCE ->
           StageTargets.of(
-              ElevatorConfig.DOWN,
+              SuperstructureConstants.DOWN,
               Arm.PivotState.UP,
               Arm.RollerState.IN,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case CORAL_SOURCE_INTAKE ->
           StageTargets.of(
-              ElevatorConfig.SOURCE_INTAKE,
+              SuperstructureConstants.SOURCE_INTAKE,
               Arm.PivotState.DOWN,
               Arm.RollerState.IDLE,
               Intake.PivotState.UP,
               Intake.RollerState.IN);
       case CORAL_REVERSE_HANDOFF ->
           StageTargets.of(
-              ElevatorConfig.PRE_HANDOFF,
+              SuperstructureConstants.PRE_HANDOFF,
               Arm.PivotState.DOWN,
               Arm.RollerState.OUT,
               Intake.PivotState.UP,
               Intake.RollerState.IN);
       case CORAL_PRE_TROUGH ->
           StageTargets.of(
-              ElevatorConfig.TROUGH,
+              SuperstructureConstants.TROUGH,
               Arm.PivotState.DOWN,
               Arm.RollerState.IDLE,
               Intake.PivotState.TROUGH,
               Intake.RollerState.OFF);
       case CORAL_TROUGH ->
           StageTargets.of(
-              ElevatorConfig.TROUGH,
+              SuperstructureConstants.TROUGH,
               Arm.PivotState.DOWN,
               Arm.RollerState.IDLE,
               Intake.PivotState.TROUGH,
@@ -215,16 +169,17 @@ public final class SuperstructureState {
               afterScoreRoller(coralLevel),
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
+      // 切换手臂侧的电梯高度固定；手臂姿态随子阶段变化，实际目标由 CoralGraph 给出。
       case SIDE_CHANGE ->
           StageTargets.of(
-              ElevatorConfig.PRE_HANDOFF,
+              SuperstructureConstants.PRE_HANDOFF,
               Arm.PivotState.SAFE_INSIDE_ROBOT_ANGLE,
               Arm.RollerState.OFF,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
-      case ALGAE_IDLE ->
+      case ALGAE_IDLE, ALGAE_REST ->
           StageTargets.of(
-              ElevatorConfig.ALGAE_REST,
+              SuperstructureConstants.ALGAE_REST,
               Arm.PivotState.ALGAE_UP,
               Arm.RollerState.ALGAE_IDLE,
               Intake.PivotState.UP,
@@ -250,30 +205,23 @@ public final class SuperstructureState {
               Arm.RollerState.ALGAE_IDLE,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
-      case ALGAE_REST ->
-          StageTargets.of(
-              ElevatorConfig.ALGAE_REST,
-              Arm.PivotState.ALGAE_UP,
-              Arm.RollerState.ALGAE_IDLE,
-              Intake.PivotState.UP,
-              Intake.RollerState.OFF);
       case ALGAE_PRE_GROUND ->
           StageTargets.of(
-              ElevatorConfig.PRE_HANDOFF,
+              SuperstructureConstants.PRE_HANDOFF,
               Arm.PivotState.ALGAE_GROUND_PICKUP,
               Arm.RollerState.OFF,
               Intake.PivotState.DOWN,
               Intake.RollerState.OFF);
       case ALGAE_GROUND ->
           StageTargets.of(
-              ElevatorConfig.GROUND_ALGAE_INTAKE,
+              SuperstructureConstants.GROUND_ALGAE_INTAKE,
               Arm.PivotState.ALGAE_GROUND_PICKUP,
               Arm.RollerState.IN,
               Intake.PivotState.DOWN,
               Intake.RollerState.OFF);
       case ALGAE_EXIT_GROUND ->
           StageTargets.of(
-              ElevatorConfig.PRE_HANDOFF,
+              SuperstructureConstants.PRE_HANDOFF,
               Arm.PivotState.EXIT_ALGAE_GROUND_PICKUP,
               Arm.RollerState.ALGAE_IDLE,
               Intake.PivotState.DOWN,
@@ -287,42 +235,42 @@ public final class SuperstructureState {
               Intake.RollerState.OFF);
       case ALGAE_PRE_BARGE ->
           StageTargets.of(
-              ElevatorConfig.BARGE,
+              SuperstructureConstants.BARGE,
               Arm.PivotState.PRE_BARGE,
               Arm.RollerState.ALGAE_IDLE,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case ALGAE_SCORE_BARGE ->
           StageTargets.of(
-              ElevatorConfig.BARGE,
+              SuperstructureConstants.BARGE,
               Arm.PivotState.BARGE_SCORE,
               Arm.RollerState.OUT,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case ALGAE_PRE_PROCESSOR ->
           StageTargets.of(
-              ElevatorConfig.PROCESSOR,
+              SuperstructureConstants.PROCESSOR,
               Arm.PivotState.PROCESSOR,
               Arm.RollerState.ALGAE_IDLE,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case ALGAE_SCORE_PROCESSOR ->
           StageTargets.of(
-              ElevatorConfig.PROCESSOR,
+              SuperstructureConstants.PROCESSOR,
               Arm.PivotState.PROCESSOR,
               Arm.RollerState.SLOW_OUT,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case CANCEL ->
           StageTargets.of(
-              ElevatorConfig.PRE_HANDOFF,
+              SuperstructureConstants.PRE_HANDOFF,
               Arm.PivotState.SAFE_INSIDE_ROBOT_ANGLE,
               Arm.RollerState.OFF,
               Intake.PivotState.UP,
               Intake.RollerState.OFF);
       case FAULT_LATCHED ->
           StageTargets.of(
-              ElevatorConfig.DOWN,
+              SuperstructureConstants.DOWN,
               Arm.PivotState.UP,
               Arm.RollerState.OFF,
               Intake.PivotState.UP,
@@ -330,12 +278,22 @@ public final class SuperstructureState {
     };
   }
 
+  /** 手臂滚筒何时转动。没有列出的状态始终按状态表里的滚筒状态。 */
+  public static FeedTiming feedTiming(SystemState state) {
+    return switch (state) {
+      case CORAL_PLACE_SCORE -> FeedTiming.WHEN_READY_AND_HOLDING_CORAL;
+      case CORAL_AFTER_SCORE -> FeedTiming.WHEN_HOLDING_CORAL;
+      case ALGAE_SCORE_BARGE, ALGAE_SCORE_PROCESSOR -> FeedTiming.WHEN_READY;
+      default -> FeedTiming.ALWAYS;
+    };
+  }
+
   private static double coralElevator(CoralLevel level) {
     return switch (level) {
-      case L2 -> ElevatorConfig.L2;
-      case L3 -> ElevatorConfig.L3;
-      case L4 -> ElevatorConfig.L4;
-      case L1 -> ElevatorConfig.TROUGH;
+      case L2 -> SuperstructureConstants.L2;
+      case L3 -> SuperstructureConstants.L3;
+      case L4 -> SuperstructureConstants.L4;
+      case L1 -> SuperstructureConstants.TROUGH;
     };
   }
 
@@ -348,10 +306,10 @@ public final class SuperstructureState {
 
   private static double placeScoreElevator(CoralLevel level) {
     return switch (level) {
-      case L2 -> ElevatorConfig.SCORE_L2;
-      case L3 -> ElevatorConfig.SCORE_L3;
-      case L4 -> ElevatorConfig.SCORE_L4;
-      case L1 -> ElevatorConfig.TROUGH;
+      case L2 -> SuperstructureConstants.SCORE_L2;
+      case L3 -> SuperstructureConstants.SCORE_L3;
+      case L4 -> SuperstructureConstants.SCORE_L4;
+      case L1 -> SuperstructureConstants.TROUGH;
     };
   }
 
@@ -363,7 +321,7 @@ public final class SuperstructureState {
   }
 
   private static Arm.RollerState placeScoreRoller(CoralLevel level) {
-    // L2–L4 下压到位后慢速出料；L1 走槽位。
+    // SuperstructureConstants.L2–SuperstructureConstants.L4 下压到位后慢速出料；L1 走槽位。
     if (level == CoralLevel.L1) {
       return Arm.RollerState.OFF;
     }
@@ -372,45 +330,42 @@ public final class SuperstructureState {
 
   private static double afterScoreElevator(CoralLevel level) {
     return switch (level) {
-      case L2 -> ElevatorConfig.POST_L2;
-      case L3 -> ElevatorConfig.POST_L3;
-      case L4 -> ElevatorConfig.PRE_HANDOFF;
-      case L1 -> ElevatorConfig.TROUGH;
+      case L2 -> SuperstructureConstants.POST_L2;
+      case L3 -> SuperstructureConstants.POST_L3;
+      case L4 -> SuperstructureConstants.PRE_HANDOFF;
+      case L1 -> SuperstructureConstants.TROUGH;
     };
   }
 
   private static Arm.PivotState afterScorePivot(CoralLevel level) {
     return switch (level) {
-      case L2 -> Arm.PivotState.UP;
-      case L3 -> Arm.PivotState.UP;
-      case L4 -> Arm.PivotState.DOWN;
-      case L1 -> Arm.PivotState.DOWN;
+      case L2, L3 -> Arm.PivotState.UP;
+      case L4, L1 -> Arm.PivotState.DOWN;
     };
   }
 
   private static Arm.RollerState afterScoreRoller(CoralLevel level) {
-    // AfterL4=PreHandoff+Down+SlowOut；L3=PostL3+Up+SlowOut；L2=PostL2+Up+Out。
+    // L4：准备转运高度、手臂向下、慢速出料；L3：得分后高度、手臂向上、慢速出料；L2：得分后高度、手臂向上、快速出料。
     return switch (level) {
       case L2 -> Arm.RollerState.OUT;
-      case L3 -> Arm.RollerState.SLOW_OUT;
-      case L4 -> Arm.RollerState.SLOW_OUT;
+      case L3, L4 -> Arm.RollerState.SLOW_OUT;
       case L1 -> Arm.RollerState.IDLE;
     };
   }
 
   private static double algaeElevator(AlgaePickupHeight height) {
     if (height == AlgaePickupHeight.LOW) {
-      return ElevatorConfig.LOW_ALGAE;
+      return SuperstructureConstants.LOW_ALGAE;
     }
-    return ElevatorConfig.HIGH_ALGAE;
+    return SuperstructureConstants.HIGH_ALGAE;
   }
 
+  // 取料和清障用所选高度之外的另一个：先到高的再降到低的，或者相反。
   private static double getAlgaeElevator(AlgaePickupHeight height) {
-    // Get/Descore 用手选 preset 的另一个（取料时先 High 再降到 Low，或反之）。
     if (height == AlgaePickupHeight.LOW) {
-      return ElevatorConfig.HIGH_ALGAE;
+      return SuperstructureConstants.HIGH_ALGAE;
     }
-    return ElevatorConfig.LOW_ALGAE;
+    return SuperstructureConstants.LOW_ALGAE;
   }
 
   private SuperstructureState() {}
