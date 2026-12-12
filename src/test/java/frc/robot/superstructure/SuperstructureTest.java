@@ -96,15 +96,15 @@ class SuperstructureTest {
   void requestReachesSetpointThenLeavesElevatorHolding() {
     superstructure.requestUpper();
     tick();
-    assertEquals(List.of("elevator/moveTo"), elevatorCommands());
+    assertEquals(List.of("Superstructure/MoveToUpper"), elevatorCommands());
     assertEquals(config.upperSetpointMeters(), io.targetMeters, 1e-9);
 
     // 到位并稳定 settleSeconds 后动作结束；电梯没有命令占用，目标保持在设定点。
     arriveAt(config.upperSetpointMeters());
     tick((int) Math.ceil(config.settleSeconds() / 0.01) + 3);
     assertTrue(elevatorCommands().isEmpty());
-    assertEquals(config.upperSetpointMeters(), elevator.goalMeters(), 1e-9);
-    assertTrue(elevator.atGoal());
+    assertEquals(config.upperSetpointMeters(), io.targetMeters, 1e-9);
+    assertTrue(elevator.atTarget(config.upperSetpointMeters()));
   }
 
   @Test
@@ -126,7 +126,7 @@ class SuperstructureTest {
     // 位置始终不动，推进到超时之后。
     tick((int) Math.ceil(config.timeoutSeconds() / 0.01) + 3);
     assertTrue(io.stopped);
-    assertEquals(List.of("elevator/stop"), elevatorCommands());
+    assertEquals(List.of("Superstructure/Stopped"), elevatorCommands());
 
     // 新请求把电梯带回动作状态，输出恢复。
     superstructure.requestLower();

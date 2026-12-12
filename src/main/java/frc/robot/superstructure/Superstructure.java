@@ -49,9 +49,9 @@ public final class Superstructure {
         machine.addState(
             Command.noRequirements(coroutine -> coroutine.waitUntil(() -> !queue.isEmpty()))
                 .named("dispatch"));
-    State moveToUpper = machine.addState(elevator.moveTo(config.upperSetpointMeters()));
-    State moveToLower = machine.addState(elevator.moveTo(config.lowerSetpointMeters()));
-    State stopped = machine.addState(elevator.stop());
+    State moveToUpper = machine.addState(moveTo(config.upperSetpointMeters(), "MoveToUpper"));
+    State moveToLower = machine.addState(moveTo(config.lowerSetpointMeters(), "MoveToLower"));
+    State stopped = machine.addState(stop());
     machine.setInitialState(dispatch);
 
     // dispatch 结束的那一刻才读取队首，决定进入哪个动作状态。
@@ -66,9 +66,13 @@ public final class Superstructure {
     dispatch.switchTo(pickAction).whenComplete();
 
     // 动作完成时先判断：超时且没有待处理的请求，去停止状态；其余情况回到 dispatch。
-    moveToUpper.switchTo(stopped).whenCompleteAnd(() -> !elevator.atGoal() && queue.isEmpty());
+    moveToUpper
+        .switchTo(stopped)
+        .whenCompleteAnd(() -> !elevator.atTarget(config.upperSetpointMeters()) && queue.isEmpty());
     moveToUpper.switchTo(dispatch).whenComplete();
-    moveToLower.switchTo(stopped).whenCompleteAnd(() -> !elevator.atGoal() && queue.isEmpty());
+    moveToLower
+        .switchTo(stopped)
+        .whenCompleteAnd(() -> !elevator.atTarget(config.lowerSetpointMeters()) && queue.isEmpty());
     moveToLower.switchTo(dispatch).whenComplete();
 
     // 停止状态只会在队列为空时进入，所以这条边进入时为假，有新请求才触发。
@@ -95,5 +99,33 @@ public final class Superstructure {
     moveToLower.switchTo(dispatch).when(() -> requestCount != lowerEntryCount[0]);
 
     return machine;
+  }
+
+  /** 到达目标并保持：每周期写入位置目标，等电梯停在目标上或运动超时；被取消时停止输出。 */
+  private Command moveTo(double meters, String name) {
+    return Command.requiring(elevator)
+        .executing(
+            coroutine -> {
+              elevator.startMotion();
+              // 每个周期先推进可运动时间，再判断到位与超时，最后写入目标。
+              while (!elevator.atTarget(meters) && !elevator.motionTimedOut(meters)) {
+                elevator.tickMotion(false);
+                elevator.applyGoal(meters);
+                coroutine.yield();
+              }
+            })
+        .whenCanceled(elevator::handleDisabled)
+        .named("Superstructure/" + name);
+  }
+
+  /** 停止：零输出并保持，直到被取消。 */
+  private Command stop() {
+    return Command.requiring(elevator)
+        .executing(
+            coroutine -> {
+              elevator.handleDisabled();
+              coroutine.park();
+            })
+        .named("Superstructure/Stopped");
   }
 }

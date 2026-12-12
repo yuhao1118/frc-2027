@@ -1,0 +1,15 @@
+# 实施任务
+
+按 plan 第 8 节的顺序实施，每个提交对应一步。
+
+- [ ] FR-001：新建 `lib/motion/` 并搬入 `MotionTimer`；`Elevator` 改为 `applyGoal` 和四项标准查询，删除 `moveTo`、`stop`、`atGoal`、`goalMeters`；`ElevatorConfig` 的上下位设定点移到 `SuperstructureConstants`。根图和调用方改为调用新的查询。补 `ElevatorQueriesTest`。
+- [ ] FR-002：`superstructure/` 拆成宿主类、状态表、流程、上下文、数值五个文件，新增 `AGENTS.md`；宿主类按 plan 5.2 到 5.5 节实现。改 `RobotContainer`、`ControlBindings`、`RobotContainerTest`。
+- [ ] FR-003：`SuperstructureTest` 按新的接口改写，保留原有五项行为的断言。
+- [ ] FR-004、FR-005：新建 `lib/hardware/io/` 并新增 `LimitReset`；`ElevatorIO` 继承它并增加 `initialized`、`resetTimedOut`；`ElevatorIOPhoenix` 实现 `reset`；`ElevatorConfig` 加五个复位参数；`Elevator` 加 `resetPosition`、`isInitialized`、`isResetTimedOut`，复位完成前不下发位置目标。`FakeElevatorIO` 同步实现。
+- [ ] FR-004、FR-005：宿主类接入复位：测量时调用 `resetPosition`，复位超时按故障处理，请求在复位完成后才接受，目标在复位完成后才锁定。
+- [ ] FR-006：`ElevatorIOSim` 改为从行程中部开始，回填转子位置时加零位偏置。
+- [ ] FR-007：新增 `lib/hardware/io/AbsoluteEncoderReset` 和 `lib/hardware/simulation/HardStopSim`，补 `HardStopSimTest`。
+- [ ] FR-001、FR-007：更新 `Mechanism.java.template` 和 `module-template.md`，新增复位一节，两种复位各给完整代码。
+- [ ] FR-002、FR-008：新增 `StateTable.java.template`、`Flow.java.template`、`superstructure-template.md`；同步 `subsystems/AGENTS.md`、根 `AGENTS.md`（包结构里加 `lib/` 及其下的 `hardware/`、`motion/`）、`docs/AGENTS.md`、`ARCHITECTURE.md`、`README.md`、`commands-v3-architecture.md`、`logging.md`、`verification-scenarios.md`。
+- [ ] 完成 test-plan 的验证，逐项记录实际结果。
+- [ ] 核对最终 diff 与 spec，写 report，交用户 review。
