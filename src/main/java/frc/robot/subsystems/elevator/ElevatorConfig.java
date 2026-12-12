@@ -1,8 +1,8 @@
-// 持有电梯的不可变参数：设备、闭环增益、运动规划、电流限制、演示设定点和物理量。
+// 持有电梯的不可变参数：设备、闭环增益、运动规划、电流限制和物理量。
 // 设备 ID 与增益沿用 1778 的演示取值，未在实车验证；combatA 与 combatB 同一组参数。
 package frc.robot.subsystems.elevator;
 
-/** 不可变电梯参数：设备、TalonFX 闭环、到位判据、演示设定点与物理量。 */
+/** 不可变电梯参数：设备、TalonFX 闭环、到位判据与物理量。 */
 public record ElevatorConfig(
     int leaderMotorId,
     int followerMotorId,
@@ -14,8 +14,6 @@ public record ElevatorConfig(
     double mmAccelMps2,
     double statorCurrentLimitAmps,
     double supplyCurrentLimitAmps,
-    double lowerSetpointMeters,
-    double upperSetpointMeters,
     double toleranceMeters,
     double settleVelocityMps,
     double settleSeconds,
@@ -58,8 +56,6 @@ public record ElevatorConfig(
         14.0,
         60.0,
         40.0,
-        0.20,
-        1.10,
         0.02,
         0.05,
         0.2,
