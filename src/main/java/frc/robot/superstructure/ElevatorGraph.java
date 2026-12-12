@@ -39,9 +39,9 @@ final class ElevatorGraph {
     moveLower.switchTo(host.idleState()).when(this::retargeted);
   }
 
-  // 完成条件（等待请求）：有请求时把请求交给动作状态。
+  // 完成条件（等待请求）：电梯复位完成并且有请求时，把请求交给动作状态。
   private boolean requestCommitted() {
-    return host.context().commit();
+    return host.elevator().isInitialized() && host.context().commit();
   }
 
   // 完成条件（动作）：电梯停在目标上，清除正在执行的请求。

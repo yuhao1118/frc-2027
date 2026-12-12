@@ -26,6 +26,12 @@ public record ElevatorConfig(
     double gearing,
     double minMeters,
     double maxMeters,
+    // 复位：朝底部限位开环输出的电压、判定顶住的电流和速度阈值、去抖时间、超时。
+    double calibrationVolts,
+    double calibrationCurrentThresholdAmps,
+    double calibrationVelocityThresholdMps,
+    double calibrationDebounceSeconds,
+    double calibrationTimeoutSeconds,
     boolean gravity) {
 
   /** 机构（卷筒）转一圈对应的米行程；米与转数的换算在 IO 边界完成。 */
@@ -67,6 +73,11 @@ public record ElevatorConfig(
         4.0,
         0.0,
         1.397,
+        -1.5,
+        15.0,
+        0.05,
+        0.1,
+        5.0,
         true);
   }
 }

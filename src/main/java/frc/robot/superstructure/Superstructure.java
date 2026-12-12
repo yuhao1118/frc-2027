@@ -28,6 +28,7 @@ public final class Superstructure {
   public enum FaultReason {
     NONE,
     MECHANISM_DISCONNECT,
+    RESET_TIMEOUT,
     MOTION_TIMEOUT
   }
 
@@ -39,8 +40,9 @@ public final class Superstructure {
   private final Map<SystemState, StageKind> kinds = new EnumMap<>(SystemState.class);
 
   private SystemState state = SystemState.FAULT_LATCHED;
-  // 这一步的电梯目标（米），进入状态时锁定。
+  // 这一步的电梯目标（米），电梯复位后锁定。
   private double stageTargetMeters;
+  private boolean targetLocked;
   // 本周期的到位结果。
   private boolean currentReady;
   // 本周期是否检测到故障：根图据此从任何非停止状态转入停止状态。
@@ -132,20 +134,41 @@ public final class Superstructure {
     faulted = false;
     faultReason = FaultReason.NONE;
     currentReady = false;
-    // 进入状态时按当前读数锁定这一步的目标；等待请求的状态因此保持当时的位置。
+    // 电梯复位后读数才可信，这一步的目标在复位后才锁定。
+    if (elevator.isInitialized()) {
+      lockStageTarget();
+    }
+  }
+
+  /** 锁定这一步的目标：等待请求的状态因此保持锁定时的位置。 */
+  private void lockStageTarget() {
     stageTargetMeters =
-        SuperstructureState.targets(next, elevator.positionMeters()).elevatorMeters();
+        SuperstructureState.targets(state, elevator.positionMeters()).elevatorMeters();
+    targetLocked = true;
     elevator.startMotion();
   }
 
-  // 测量：到位结果、可运动时间、超时。检测到故障时置 faulted 并零输出。
+  // 测量：推进复位、检查故障、读到位结果、计时。检测到故障时置 faulted 并零输出。
   private void measureStage() {
+    // 有限行程的机构先复位，复位完成后读数才可信。
+    elevator.resetPosition();
     if (!elevator.connected()) {
       handleFault(FaultReason.MECHANISM_DISCONNECT);
       return;
     }
-    currentReady = elevator.atTarget(stageTargetMeters);
-    elevator.tickMotion(false);
+    if (elevator.isResetTimedOut()) {
+      handleFault(FaultReason.RESET_TIMEOUT);
+      return;
+    }
+    // 进入状态时还没复位的目标，在复位完成后的第一个周期锁定。
+    if (!targetLocked && elevator.isInitialized()) {
+      lockStageTarget();
+    }
+
+    // 复位没完成时电梯算被限制：不算到位，也不累计可运动时间。
+    boolean held = !elevator.isInitialized();
+    currentReady = !held && elevator.atTarget(stageTargetMeters);
+    elevator.tickMotion(held);
     // 等待请求的状态保持位置，不是运动，不检查运动超时。
     if (kinds.get(state) == StageKind.ACTION && elevator.motionTimedOut(stageTargetMeters)) {
       handleFault(FaultReason.MOTION_TIMEOUT);
@@ -153,7 +176,9 @@ public final class Superstructure {
   }
 
   private void writeStageOutputs() {
-    elevator.applyGoal(stageTargetMeters);
+    if (targetLocked) {
+      elevator.applyGoal(stageTargetMeters);
+    }
     recordOutputs();
   }
 

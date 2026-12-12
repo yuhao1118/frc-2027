@@ -54,10 +54,10 @@ class SuperstructureTest {
     io.positionMeters = LOWER;
     elevator = new Elevator(io, config, Timer::getTimestamp, RobotState::isEnabled);
     superstructure = new Superstructure(elevator);
-    // 与 OpMode.start 相同：构图后交给默认调度器。
+    // 与 OpMode.start 相同：构图后交给默认调度器。第一个周期由各测试自己推进，
+    // 这样验证复位流程的测试可以先设置复位状态。
     rootGraph = superstructure.buildRootGraph();
     Scheduler.getDefault().schedule(rootGraph);
-    tick();
   }
 
   @AfterEach
@@ -142,6 +142,45 @@ class SuperstructureTest {
     superstructure.requestLower();
     runUntil(() -> io.targetMeters == LOWER, 10);
     assertFalse(io.stopped);
+  }
+
+  @Test
+  void requestIsAcceptedOnlyAfterReset() {
+    io.initialized = false;
+    superstructure.requestUpper();
+    tick(5);
+
+    // 复位完成前一直停在等待状态：不下发位置目标，每个周期都在推进复位。
+    assertEquals(SystemState.IDLE, superstructure.state());
+    assertTrue(Double.isNaN(io.targetMeters));
+    int resetCallsSoFar = io.resetCalls;
+    tick(3);
+    assertEquals(resetCallsSoFar + 3, io.resetCalls, "每个周期都调用一次复位");
+
+    // 复位完成后，等待着的请求被接受。
+    io.initialized = true;
+    runUntil(() -> io.targetMeters == UPPER, 5);
+    assertEquals(List.of("Superstructure/MOVE_UPPER"), elevatorCommands());
+  }
+
+  @Test
+  void resetTimeoutStopsUntilNewRequest() {
+    io.initialized = false;
+    io.resetTimedOut = true;
+    superstructure.requestUpper();
+    tick(3);
+
+    // 复位超时按故障处理：输出为零，进入停止状态，等待着的请求被清掉。
+    assertTrue(io.stopped);
+    assertEquals(SystemState.FAULT_LATCHED, superstructure.state());
+
+    // 再请求一次后重新开始复位。
+    io.resetTimedOut = false;
+    superstructure.requestLower();
+    runUntil(() -> superstructure.state() == SystemState.IDLE, 5);
+    int resetCallsSoFar = io.resetCalls;
+    tick(3);
+    assertEquals(resetCallsSoFar + 3, io.resetCalls, "离开停止状态后重新推进复位");
   }
 
   private void tick(int cycles) {

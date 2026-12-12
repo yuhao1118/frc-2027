@@ -1,5 +1,5 @@
 // 电梯机构：资源身份加目标写入。位置闭环由 TalonFX 完成，这里只下发目标、读输入和记录日志。
-// 上层流程每周期写入位置目标，并查询是否到位、是否运动超时；流程状态在 superstructure 的根图里。
+// 上层流程每周期写入位置目标、推进复位，并查询是否到位、是否运动超时、是否已复位；流程状态在根图里。
 package frc.robot.subsystems.elevator;
 
 import frc.robot.lib.motion.MotionTimer;
@@ -47,10 +47,32 @@ public final class Elevator implements Mechanism, AutoCloseable {
     io.setStop();
   }
 
-  /** 写入本周期目标（米）：按行程限幅后交给 Motion Magic。 */
+  /** 写入本周期目标（米）：按行程限幅后交给 Motion Magic。还没复位时位置读数不可信，不下发目标。 */
   public void applyGoal(double meters) {
     targetMeters = config.clampGoal(meters);
+    if (!inputs.initialized) {
+      return;
+    }
     io.setPositionMeters(targetMeters);
+  }
+
+  // ===== 复位 =====
+
+  /** 每个周期调用一次：还没复位时调用 IO 的复位，已复位后不做任何事。 */
+  public void resetPosition() {
+    if (!inputs.initialized) {
+      io.reset();
+    }
+  }
+
+  /** 位置读数是否可信。 */
+  public boolean isInitialized() {
+    return inputs.initialized;
+  }
+
+  /** 复位是否超时。 */
+  public boolean isResetTimedOut() {
+    return inputs.resetTimedOut;
   }
 
   // ===== 上层流程的查询：到位与运动超时 =====
@@ -87,6 +109,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
     Logger.recordOutput("Elevator/Velocity", inputs.velocityMps);
     Logger.recordOutput("Elevator/Volts", inputs.appliedVolts);
     Logger.recordOutput("Elevator/AtGoal", atGoal);
+    Logger.recordOutput("Elevator/Initialized", inputs.initialized);
     // 仿真真值独立记录，供观测区分估计与物理。
     Logger.recordOutput("Simulation/Elevator/Position", inputs.positionMeters);
     Logger.recordOutput("Simulation/Elevator/Velocity", inputs.velocityMps);
