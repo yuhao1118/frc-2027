@@ -1,0 +1,29 @@
+// 状态表模板：新赛题的状态表怎么写。复制为 <Name>State.java。
+// 这里只有两样东西：有哪些状态，以及每个状态让机构做什么。
+// 状态的转移和完成条件不在这里，写在流程文件里（见 Flow.java.template）。
+package frc.robot.superstructure;
+
+/** 状态表：有哪些状态，每个状态的机构目标。 */
+public final class <Name>State {
+  /** 上层流程的状态：一个枚举值是业务上的一步。IDLE 等待请求，FAULT_LATCHED 是宿主类内置的停止状态。 */
+  public enum SystemState {
+    IDLE,
+    STEP_ONE,
+    STEP_TWO,
+    FAULT_LATCHED
+  }
+
+  /** 一个状态的机构目标：每个机构一项。 */
+  public record StageTargets(double elevatorMeters) {}
+
+  /** 每个状态让机构做什么。等待请求的状态保持当前的位置；停止状态不写目标，当前读数不参与。 */
+  public static StageTargets targets(SystemState state, double currentMeters) {
+    return switch (state) {
+      case IDLE, FAULT_LATCHED -> new StageTargets(currentMeters);
+      case STEP_ONE -> new StageTargets(<Name>Constants.STEP_ONE_METERS);
+      case STEP_TWO -> new StageTargets(<Name>Constants.STEP_TWO_METERS);
+    };
+  }
+
+  private <Name>State() {}
+}

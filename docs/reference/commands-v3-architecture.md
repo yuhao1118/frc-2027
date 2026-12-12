@@ -10,7 +10,8 @@
 frc/robot/
 ├── subsystems/<name>/              Name(Mechanism) + Config + Assembly + IO，基础动作工厂
 ├── commands/<module>/              复杂且可复用的单机构算法
-├── superstructure/                 唯一的上层状态机定义、依赖持有者、请求缓冲
+├── superstructure/                 唯一的上层状态机：宿主类、状态表、流程文件、赛题上下文
+├── lib/                            各机构共用、和赛题无关的代码：运动计时、复位接口、仿真用的硬限位
 ├── opmode/{auto,teleop,utility}/   注册根图，把按钮绑到业务请求
 ├── controls/                       手柄输入记录与 Trigger 绑定
 └── field/ …                         与现状相同
@@ -20,9 +21,9 @@ frc/robot/
 
 | 位置 | 负责 | 不负责 |
 | --- | --- | --- |
-| `subsystems/<name>/` 里的 `Name` | 持有 IO 与 Config；实现 `Mechanism`；用工厂方法提供返回 `Command` 的基础动作 | 跨机构顺序、上层分支、按钮绑定 |
+| `subsystems/<name>/` 里的 `Name` | 持有 IO 与 Config；实现 `Mechanism`；用工厂方法提供返回 `Command` 的基础动作，或提供每周期调用的目标写入和到位、超时、复位查询 | 跨机构顺序、上层分支、按钮绑定 |
 | `commands/<module>/` | 复杂且可复用的单机构算法；由绑定、OpMode 或自动工厂直接构造 | 两行就能写完的转发、跨机构协调 |
-| `superstructure/` | 持有各机构依赖；缓冲请求；在 `buildRootGraph()` 里定义唯一的上层状态机 | 访问 IO、读取按钮 |
+| `superstructure/` | 宿主类持有机构并登记状态，在 `buildRootGraph()` 里定义唯一的上层状态机；状态表给出每个状态的机构目标，流程文件登记状态并写转移和完成条件 | 访问 IO、读取按钮；宿主类里不出现具体的业务状态 |
 | `opmode/` | 调 `buildRootGraph()` 并交给调度器；把按钮绑定到业务请求 | 定义状态、直接控制机构 |
 | `controls/` | 记录手柄输入、提供 `Trigger` | 控制决策 |
 
@@ -30,7 +31,7 @@ frc/robot/
 
 只做观测、不被命令占用的模块（如 `Vision`）不需要实现它。
 
-`superstructure/` 是 v3 迁移时新增的包，只放上层流程。
+`superstructure/` 是 v3 迁移时新增的包，只放上层流程。文件由哪些角色组成、每个角色有几个文件见[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)。
 
 ## 2. 架构规则
 
@@ -49,17 +50,17 @@ flowchart TB
 
 - **机构层**：`Name` 实现 `Mechanism`，不再继承 `Subsystem`。
   - 硬件访问只在 IO 里；基础动作由 `Name` 的工厂方法返回 `Command`。
-    - 例如 `extend()`、`moveTo()`、`hold()`；只读查询、输入记录和关闭方法不受这条限制。
+    - 例如 `extend()`、`moveTo()`、`hold()`；只读查询、输入记录、目标写入和关闭方法不受这条限制。
 - **唯一上层图**：生产代码里上层流程只有一份根图定义，同一时刻只有一个运行实例。上层流程的状态迁移只写在这张图里，机构内部不写第二份。
   - 请求进入时只入队或打标记，不新建图。图变大时按状态或连线拆文件，仍属于同一张图。
   - 状态绑定的 `Command` 可以用 `sequence`、`parallel` 或协程组合动作，但不为此另写一套阶段与转移封装。
-  - 目标、物料、故障这类上下文可以保存在 `Superstructure` 里长期存在，供图读取；不要用它们再驱动一份独立的状态迁移。
+  - 请求、选择这类长期上下文保存在赛题上下文里，供流程读取；不要用它们再驱动一份独立的状态迁移。
 - **资源归属**：状态机自身的 `requirements()` 为空，资源由各状态绑定的 `Command` 声明。
   - 不碰机构的状态（如等待请求）用 `Command.noRequirements(...)`；动作状态直接用机构的基础动作，因此占用该机构。
   - 根图自身没有资源，不能作为任何机构的默认命令。
 - **默认命令**：hold、stop 这类默认命令在 RobotContainer 构造机构的阶段安装，优先级取 `Command.LOWEST_PRIORITY`。
   - 在运行中的命令或 OpMode 里设置默认命令，只在它活跃期间生效，退出后恢复原设置，所以不放进去。
-  - 停止还是保持，按机构需要决定。电梯没有默认命令：`moveTo` 结束后由 TalonFX 继续保持目标。
+  - 停止还是保持，按机构需要决定。电梯没有默认命令：状态之间交接不停输出，到位后由 TalonFX 继续保持目标。
 - **绑定的作用域按创建时的机器人模式确定**：默认命令和按钮绑定必须在初始化阶段（`Robot` 构造、`RobotContainer` 装配）创建。此时框架把 DS 模式屏蔽为未知，绑定得到全局作用域；使能后创建的绑定只属于当时的模式，离开该模式时会被移除。
 - **OpMode 生命周期**：`Superstructure` 对象长期存在，每次 `OpMode.start` 调一次 `buildRootGraph()`，得到新的根图实例并交给 `Scheduler.getDefault()` 调度。
   - 框架在机器人从禁用转为使能时调用 `start()`，转回禁用时调用 `end()`，所以每次使能都会得到一张新的根图。
@@ -275,8 +276,8 @@ public abstract class RobotOpMode implements OpMode {
 
 工程里已有两处可以直接照着写：
 
-- 机构与基础动作：`subsystems/elevator/Elevator.java`（`moveTo`、`stop`）。复杂算法的写法见 `commands/drive/`，每个类实现 `Command`，`run(Coroutine)` 里按「开始 → 每周期一步 → 结束」循环，退出清理写在 `onExit`、取消结果写在 `onCancel`。
-- 根图：`superstructure/Superstructure.java` 的 `buildRootGraph()`；OpMode 基类 `opmode/RobotOpMode.java`。
+- 机构与标准查询：`subsystems/elevator/Elevator.java`（`applyGoal`、`atTarget`、`resetPosition`）。复杂算法的写法见 `commands/drive/`，每个类实现 `Command`，`run(Coroutine)` 里按「开始 → 每周期一步 → 结束」循环，退出清理写在 `onExit`、取消结果写在 `onCancel`。
+- 根图：`superstructure/Superstructure.java` 的 `buildRootGraph()`，状态与转移在 `SuperstructureState.java` 和 `ElevatorGraph.java`；OpMode 基类 `opmode/RobotOpMode.java`。
 
 调度事件日志由 `Robot` 把 v3 事件映射到原有日志键：`Scheduled` 记 `INITIALIZE`，`Completed` 记 `FINISH`，`Interrupted`、`Canceled` 与出错记 `INTERRUPT`，一次中断只记一条。
 

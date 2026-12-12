@@ -15,7 +15,13 @@
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
+各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/motion/MotionTimer` 是到位与超时查询共用的运动计时；`lib/hardware/io/LimitReset` 和 `AbsoluteEncoderReset` 是复位接口；`lib/hardware/simulation/HardStopSim` 是仿真用的硬限位。
+
 RobotContainer 是纯组合根：装配各模块、连接数据流、周期入口与关闭协调。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
+
+机构向上层流程提供固定的查询，规则和计时都在机构里，上层只读结果：`applyGoal`（写入目标）、`atTarget`（是否停在指定位置）、`startMotion` / `tickMotion` / `motionTimedOut`（运动超时）；有限行程的机构再加 `resetPosition`、`isInitialized`、`isResetTimedOut`（复位）。`atTarget` 的稳定时间只在调用时推进，上层每个周期都要调用一次。写法见 [Mechanism.java.template](../../../../../../docs/reference/templates/Mechanism.java.template)。
+
+有限行程的机构按实际设计选一种复位方式，IO 接口继承 `LimitReset`（堵转复位）或 `AbsoluteEncoderReset`（绝对编码器复位），由真实 IO 推进复位并在输入里报告 `initialized` 和 `resetTimedOut`。上层流程在机构复位完成后才接受请求，复位超时按故障处理。
 
 ## 周期与运行模式
 
@@ -34,6 +40,8 @@ RobotContainer 是纯组合根：装配各模块、连接数据流、周期入�
 - **设备创建边界**：SIM 可创建厂商桌面仿真设备（底盘 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘）；真实硬件仅 REAL 创建；REPLAY 不建设备；主周期顺序与线程约束不变。
 
 闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分 → 回填官方 SimState → 共用 IO 读取反馈。底盘的积分与 SimState 回填由官方 SimSwerveDrivetrain 完成。
+
+复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
 
 验收应确认经过同一配置/请求/反馈链，能发现配置/控制错误；理想运动模型只能验证上层逻辑，不可当 Phoenix 控制链验收。
 

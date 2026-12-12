@@ -1,0 +1,63 @@
+// 流程文件模板：新赛题的一条流程怎么写。每条业务流程一个文件，复制为 <Name>Graph.java。
+// 文件固定分两部分：第一部分登记状态，一行一个状态；第二部分写转移，每个状态一小块。
+// 流程不直接写机构：机构目标来自状态表，机构状态来自宿主类的查询。
+package frc.robot.superstructure;
+
+/** 一条流程：登记状态、声明转移、写完成条件。 */
+final class <Name>Graph {
+  private final Superstructure host;
+
+  <Name>Graph(Superstructure host) {
+    this.host = host;
+  }
+
+  // ===== 第一部分：状态登记 =====
+  // 登记时依次给出：状态、角色、完成条件。
+  // 角色有两种：IDLE 等待请求，不检查运动超时；ACTION 机构动作。
+
+  void addStates(StateMachine machine) {
+    host.stage(machine, SystemState.IDLE, StageKind.IDLE, this::requestCommitted);
+    host.stage(machine, SystemState.STEP_ONE, StageKind.ACTION, this::stepOneReady);
+    host.stage(machine, SystemState.STEP_TWO, StageKind.ACTION, this::stepTwoReady);
+  }
+
+  // ===== 第二部分：转移 =====
+
+  /** 声明转移：等待请求的状态按请求转去动作状态；动作完成后回到等待状态。 */
+  void declareTransitions(StateMachine machine) {
+    State idle = host.stageState(SystemState.IDLE);
+    State stepOne = host.stageState(SystemState.STEP_ONE);
+    State stepTwo = host.stageState(SystemState.STEP_TWO);
+
+    // 提交请求后，idleState 给出请求对应的动作状态；动作完成后它给出等待状态。
+    idle.switchTo(host.idleState()).whenComplete();
+    stepOne.switchTo(host.stageState(SystemState.STEP_TWO)).whenComplete();
+    stepTwo.switchTo(host.idleState()).whenComplete();
+  }
+
+  // 完成条件（等待请求）：机构复位完成并且有请求时，把请求交给动作状态。
+  private boolean requestCommitted() {
+    return host.elevator().isInitialized() && host.context().commit();
+  }
+
+  // 完成条件（动作）：机构停在这一步的目标上。
+  private boolean stepOneReady() {
+    return host.ready();
+  }
+
+  private boolean stepTwoReady() {
+    return host.ready();
+  }
+}
+
+// ───────────────────────────── 流程里可以使用的宿主查询 ─────────────────────────────
+// 节点与转移
+//   host.stageState(状态)              当前根图里某个状态的节点
+//   host.idleState()                   按上下文里正在执行的请求选出等待状态或动作状态；它是一个 Supplier，在转移发生时才读取
+//
+// 当前周期的结果
+//   host.ready()                       本周期电梯停在目标上并稳定
+//   host.elevator()                    电梯机构，用来读取机构的查询（复位、到位、物料）
+//   host.context()                     赛题上下文：请求和正在执行的动作
+//
+// 宿主类内置、流程不用登记的部分：停止状态 FAULT_LATCHED、故障转移、复位（测量时推进，复位完成后才接受请求）。

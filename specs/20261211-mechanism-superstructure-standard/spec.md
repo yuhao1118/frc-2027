@@ -2,7 +2,7 @@
 
 日期：2026-12-11；Revision：r6；状态：approved。
 用户确认：r6 已确认（2026-12-11，「开始实现」）。r2 到 r6 按 review 意见修订，改动见第 6 节。
-关联 spec：[Commands v3 架构](../../docs/reference/commands-v3-architecture.md) 的分层规则沿用。1778 复刻分支的[骨架 spec](../../../.trae/worktrees/1778-2025-superstructure/specs/20261210-superstructure-skeleton/spec.md)是本任务模板和骨架的来源；该分支不合入 main，本任务把其中通用的部分落到 main。
+关联 spec：[Commands v3 架构](../../docs/reference/commands-v3-architecture.md) 的分层规则沿用。1778 复刻分支（`feature/1778-2025-superstructure`）里的骨架 spec（`specs/20261210-superstructure-skeleton/spec.md`）是本任务模板和骨架的来源；该分支不合入 main，本任务把其中通用的部分落到 main。
 
 ## 1. 背景与目标
 
