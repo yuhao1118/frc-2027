@@ -22,7 +22,6 @@ import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.RobotController;
-import org.wpilib.system.Timer;
 
 class ElevatorResetTest {
   private static final double LOOP_SECONDS = 0.01;
@@ -152,7 +151,7 @@ class ElevatorResetTest {
   @Test
   void positionControlWorksAfterReset() {
     var simIO = new ElevatorIOSim(config);
-    var elevator = new Elevator(simIO, config, Timer::getTimestamp, () -> true);
+    var elevator = new Elevator(simIO, config, () -> true);
     double upperMeters = 1.10;
 
     // 使能后先复位：电梯从行程中部下到底部。

@@ -32,7 +32,6 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
-import org.wpilib.system.Timer;
 
 /**
  * Exercises production bindings through the default Scheduler, rather than calling run directly.
@@ -90,9 +89,7 @@ class RobotContainerTest {
     io = new FakeDriveIO();
     drive = new Drive(io);
     elevatorIO = new FakeElevatorIO();
-    var elevator =
-        new Elevator(
-            elevatorIO, ElevatorConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
+    var elevator = new Elevator(elevatorIO, ElevatorConfig.combatA(), RobotState::isEnabled);
     container =
         new RobotContainer(
             drive,

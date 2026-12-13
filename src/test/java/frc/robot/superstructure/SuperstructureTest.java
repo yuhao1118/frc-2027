@@ -24,7 +24,6 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
-import org.wpilib.system.Timer;
 
 /** 根图行为测试：每个周期推进仿真时间、读输入，再让默认调度器执行根图。 */
 class SuperstructureTest {
@@ -52,7 +51,7 @@ class SuperstructureTest {
     io = new FakeElevatorIO();
     config = ElevatorConfig.combatA();
     io.positionMeters = LOWER;
-    elevator = new Elevator(io, config, Timer::getTimestamp, RobotState::isEnabled);
+    elevator = new Elevator(io, config, RobotState::isEnabled);
     superstructure = new Superstructure(elevator);
     // 与 OpMode.start 相同：构图后交给默认调度器。第一个周期由各测试自己推进，
     // 这样验证复位流程的测试可以先设置复位状态。

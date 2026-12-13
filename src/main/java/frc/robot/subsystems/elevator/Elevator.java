@@ -2,11 +2,11 @@
 // 上层流程每周期写入位置目标、推进复位，并查询是否到位、是否运动超时、是否已复位；流程状态在根图里。
 package frc.robot.subsystems.elevator;
 
-import frc.robot.lib.motion.MotionTimer;
 import java.util.function.BooleanSupplier;
-import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.math.filter.Debouncer;
+import org.wpilib.system.Timer;
 
 /** 电梯机构：上层流程每周期写入位置目标，并查询到位与运动超时。 */
 public final class Elevator implements Mechanism, AutoCloseable {
@@ -14,19 +14,21 @@ public final class Elevator implements Mechanism, AutoCloseable {
   private final ElevatorConfig config;
   private final BooleanSupplier enabled;
   private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
-  private final MotionTimer motion;
+  // 到位判断用的上升沿去抖：停在目标上满稳定时间才算到位。
+  private final Debouncer settleDebouncer;
+  // 进入这一步以来的可运动时间：被限制住时暂停计时。
+  private final Timer movableTime = new Timer();
 
   // 当前目标（米）：上层流程每周期写入，重新使能后先重置为当前位置。
   private double targetMeters;
   // 待处理的目标复位：首个使能周期把目标重置为当前位置。
   private boolean resetPending = true;
 
-  public Elevator(
-      ElevatorIO io, ElevatorConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
+  public Elevator(ElevatorIO io, ElevatorConfig config, BooleanSupplier enabled) {
     this.io = io;
     this.config = config;
     this.enabled = enabled;
-    this.motion = new MotionTimer(clock, config.settleSeconds());
+    this.settleDebouncer = new Debouncer(config.settleSeconds(), Debouncer.DebounceType.RISING);
   }
 
   /** 读一次输入并记录；禁用期间同样执行，日志保持连续。 */
@@ -77,24 +79,30 @@ public final class Elevator implements Mechanism, AutoCloseable {
 
   // ===== 上层流程的查询：到位与运动超时 =====
 
-  /** 进入新的一步时调用一次：运动计时清零。 */
+  /** 进入新的一步时调用一次：可运动时间清零，稳定时间重新计算。 */
   public void startMotion() {
-    motion.restart();
+    movableTime.restart();
+    // 送入一次“不在目标”，去抖器重新开始计稳定时间。
+    settleDebouncer.calculate(false);
   }
 
   /** 是否停在指定位置：位置在容差内、速度低于稳定阈值，并保持一段时间。 */
   public boolean atTarget(double meters) {
-    return motion.settled(withinTarget(meters));
+    return settleDebouncer.calculate(withinTarget(meters));
   }
 
-  /** 每周期调用一次：被限制住时不累计可运动时间。 */
+  /** 每周期调用一次：被限制住时暂停计时，不累计可运动时间。 */
   public void tickMotion(boolean held) {
-    motion.tick(held);
+    if (held) {
+      movableTime.stop();
+    } else {
+      movableTime.start();
+    }
   }
 
-  /** 运动超时：没有停在指定位置，并且可运动时间超过时限。 */
+  /** 运动超时：没有停在指定位置，并且可运动时间达到时限。 */
   public boolean motionTimedOut(double meters) {
-    return !withinTarget(meters) && motion.expired(config.timeoutSeconds());
+    return !withinTarget(meters) && movableTime.hasElapsed(config.timeoutSeconds());
   }
 
   private boolean withinTarget(double meters) {
