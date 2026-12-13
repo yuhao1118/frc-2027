@@ -11,7 +11,7 @@ frc/robot/
 ├── subsystems/<name>/              Name(Mechanism) + Config + Assembly + IO，基础动作工厂
 ├── commands/<module>/              复杂且可复用的单机构算法
 ├── superstructure/                 唯一的上层状态机：宿主类、状态表、流程文件、赛题上下文
-├── lib/                            各机构共用、和赛题无关的代码：运动计时、复位接口、仿真用的硬限位
+├── lib/                            各机构共用、和赛题无关的代码：复位接口、仿真用的硬限位
 ├── opmode/{auto,teleop,utility}/   注册根图，把按钮绑到业务请求
 ├── controls/                       手柄输入记录与 Trigger 绑定
 └── field/ …                         与现状相同
@@ -276,7 +276,7 @@ public abstract class RobotOpMode implements OpMode {
 
 工程里已有两处可以直接照着写：
 
-- 机构与标准查询：`subsystems/elevator/Elevator.java`（`applyGoal`、`atTarget`、`resetPosition`）。复杂算法的写法见 `commands/drive/`，每个类实现 `Command`，`run(Coroutine)` 里按「开始 → 每周期一步 → 结束」循环，退出清理写在 `onExit`、取消结果写在 `onCancel`。
+- 机构与状态查询的例子：`subsystems/elevator/Elevator.java`（写入目标 `applyGoal`、到位 `atTarget`、复位 `resetPosition`）。复杂算法的写法见 `commands/drive/`，每个类实现 `Command`，`run(Coroutine)` 里按「开始 → 每周期一步 → 结束」循环，退出清理写在 `onExit`、取消结果写在 `onCancel`。
 - 根图：`superstructure/Superstructure.java` 的 `buildRootGraph()`，状态与转移在 `SuperstructureState.java` 和 `ElevatorGraph.java`；OpMode 基类 `opmode/RobotOpMode.java`。
 
 调度事件日志由 `Robot` 把 v3 事件映射到原有日志键：`Scheduled` 记 `INITIALIZE`，`Completed` 记 `FINISH`，`Interrupted`、`Canceled` 与出错记 `INTERRUPT`，一次中断只记一条。

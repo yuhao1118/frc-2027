@@ -1,6 +1,6 @@
 // 流程文件模板：新赛题的一条流程怎么写。每条业务流程一个文件，复制为 <Name>Graph.java。
 // 文件固定分两部分：第一部分登记状态，一行一个状态；第二部分写转移，每个状态一小块。
-// 流程不直接写机构：机构目标来自状态表，机构状态来自宿主类的查询。
+// 流程不直接写机构：机构目标来自状态表，机构的状态通过宿主类的查询来读。
 package frc.robot.superstructure;
 
 /** 一条流程：登记状态、声明转移、写完成条件。 */
@@ -17,8 +17,8 @@ final class <Name>Graph {
 
   void addStates(StateMachine machine) {
     host.stage(machine, SystemState.IDLE, StageKind.IDLE, this::requestCommitted);
-    host.stage(machine, SystemState.STEP_ONE, StageKind.ACTION, this::stepOneReady);
-    host.stage(machine, SystemState.STEP_TWO, StageKind.ACTION, this::stepTwoReady);
+    host.stage(machine, SystemState.STEP_ONE, StageKind.ACTION, this::stepOneDone);
+    host.stage(machine, SystemState.STEP_TWO, StageKind.ACTION, this::stepTwoDone);
   }
 
   // ===== 第二部分：转移 =====
@@ -35,29 +35,30 @@ final class <Name>Graph {
     stepTwo.switchTo(host.idleState()).whenComplete();
   }
 
-  // 完成条件（等待请求）：机构复位完成并且有请求时，把请求交给动作状态。
+  // 完成条件（等待请求）：有请求时把请求交给动作状态。前置条件按赛题加，例如机构已经复位。
   private boolean requestCommitted() {
-    return host.elevator().isInitialized() && host.context().commit();
+    return host.context().commit();
   }
 
   // 完成条件（动作）：机构停在这一步的目标上。
-  private boolean stepOneReady() {
+  // 机构的查询经宿主类读取，查询的名字按当前机器人的机构来定。
+  private boolean stepOneDone() {
     return host.ready();
   }
 
-  private boolean stepTwoReady() {
+  private boolean stepTwoDone() {
     return host.ready();
   }
 }
 
-// ───────────────────────────── 流程里可以使用的宿主查询 ─────────────────────────────
-// 节点与转移
-//   host.stageState(状态)              当前根图里某个状态的节点
-//   host.idleState()                   按上下文里正在执行的请求选出等待状态或动作状态；它是一个 Supplier，在转移发生时才读取
+// ───────────────────────────── 宿主类提供什么 ─────────────────────────────
+// 登记与转移
+//   host.stage(状态机, 状态, 角色, 完成条件)   登记一个状态
+//   host.stageState(状态)                     当前根图里这个状态的节点
+//   host.idleState()                           按正在执行的请求选出等待状态或动作状态；它是一个 Supplier，在转移发生时才读取
 //
-// 当前周期的结果
-//   host.ready()                       本周期电梯停在目标上并稳定
-//   host.elevator()                    电梯机构，用来读取机构的查询（复位、到位、物料）
-//   host.context()                     赛题上下文：请求和正在执行的动作
+// 读取
+//   host.context()                             赛题上下文：请求和正在执行的动作
+//   host.ready()                               本周期的到位结果。宿主类按当前机器人的机构提供这类查询
 //
-// 宿主类内置、流程不用登记的部分：停止状态 FAULT_LATCHED、故障转移、复位（测量时推进，复位完成后才接受请求）。
+// 宿主类内置、流程不用登记的部分：停止状态 FAULT_LATCHED、故障转移、复位。

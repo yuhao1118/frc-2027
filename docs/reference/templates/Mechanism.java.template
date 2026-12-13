@@ -1,45 +1,31 @@
-// 新机构模板：按本工程一个机构的六类文件分节，复制时替换 <Name> 和单位。
-// 仿真 IO 继承真实 IO，只补机构物理；机构用 applyGoal 写目标，并向上层流程提供到位、运动超时查询。
-// 有限行程的机构再加复位，见文件末尾的“有限行程机构的复位”一节。
+// 机构模板：新机构按 Config、IO、真实 IO、仿真 IO、Assembly、机构类六类文件来写，复制后替换 <Name> 和单位。
+// 代码只示意结构，方法名、参数和查询项按机构的实际需要增减；末尾是带时间的查询示例和可选的复位。
 //
 // ───────────────────────────── <Name>Config.java ─────────────────────────────
-// <Name>Config 是不可变参数，combatA() / combatB() 承载两台车的差异。
+// 不可变参数：设备编号、闭环增益、机构自己的阈值。有多台机器人时每台一个工厂方法，差异只写在这里。
 package frc.robot.subsystems.<name>;
 
 public record <Name>Config(
     // 设备与闭环参数……
-    double toleranceMeters,
-    double settleVelocityMps,
-    double settleSeconds,
-    double timeoutSeconds) {
+) {
 
-  public static <Name>Config combatA() {
-    return create();
-  }
-
-  public static <Name>Config combatB() {
-    return create();
-  }
-
-  private static <Name>Config create() {
-    return new <Name>Config(/* …… */ 0.02, 0.05, 0.2, 4.0);
+  public static <Name>Config create() {
+    return new <Name>Config(/* …… */);
   }
 }
 
 // ───────────────────────────── <Name>IO.java ─────────────────────────────
-// 设备输入输出边界：只读传感器、写设备。
+// 设备输入输出边界：只读传感器、写设备。每个周期把设备反馈写进 Inputs，单位用机构自己的单位。
 public interface <Name>IO extends AutoCloseable {
   @AutoLog
   class Inputs {
     public boolean connected;
-    public double positionMeters;
-    public double velocityMps;
-    public double appliedVolts;
+    // 机构的读数……
   }
 
   default void updateInputs(Inputs inputs) {}
 
-  default void setPositionMeters(double meters) {}
+  // 写设备的方法按机构的控制方式定义，例如下发一个目标。
 
   default void setStop() {}
 
@@ -49,6 +35,7 @@ public interface <Name>IO extends AutoCloseable {
 
 // ───────────────────────────── <Name>IOPhoenix.java ─────────────────────────────
 // 真实 IO：创建设备、配置闭环，在 IO 边界完成机构单位与设备单位的换算。闭环由设备完成，Java 里不写 PID。
+// 设备库按机构选型，这里以 Phoenix 为例。
 public class <Name>IOPhoenix implements <Name>IO {
   private final TalonFX motor;
 
@@ -63,23 +50,18 @@ public class <Name>IOPhoenix implements <Name>IO {
   }
 
   @Override
-  public void setPositionMeters(double meters) {
-    // 换算成设备单位后用 Motion Magic 下发。
-  }
-
-  @Override
   public void setStop() {
     motor.setControl(new VoltageOut(0));
   }
 }
 
 // ───────────────────────────── <Name>IOSim.java ─────────────────────────────
-// 仿真 IO 继承真实 IO：设备配置、闭环和反馈读取都沿用真实实现，这里只连接厂商仿真设备和机构物理模型。
-// 有对应 WPILib 模型的机构直接用模型（ElevatorSim、SingleJointedArmSim 自带行程限位）。
+// 仿真 IO 继承真实 IO：设备配置、控制请求和反馈读取都沿用真实实现，这里只连接厂商仿真设备和机构物理模型。
+// 有对应 WPILib 模型的机构直接用模型，例如 ElevatorSim、SingleJointedArmSim。
 public final class <Name>IOSim extends <Name>IOPhoenix {
   public <Name>IOSim(<Name>Config config) {
     super(config);
-    // 每周期：读 TalonFXSimState 的电压 → 机构模型积分 → 把位置和速度写回 SimState。
+    // 每周期：读设备的仿真电压 → 机构模型积分 → 把位置和速度写回设备的仿真状态。
   }
 }
 
@@ -88,31 +70,27 @@ public final class <Name>IOSim extends <Name>IOPhoenix {
 public final class <Name>Assembly {
   public record Built(<Name> mechanism, <Name>IO io) {}
 
-  public static Built create(Mode mode, <Name>Config config, DoubleSupplier clock, BooleanSupplier enabled) {
+  public static Built create(Mode mode, <Name>Config config) {
     <Name>IO io =
         switch (mode) {
           case SIM -> new <Name>IOSim(config);
           case REPLAY -> new <Name>IO() {};
-          case COMBAT_A, COMBAT_B -> new <Name>IOPhoenix(config);
+          default -> new <Name>IOPhoenix(config);
         };
-    return new Built(new <Name>(io, config, clock, enabled), io);
+    return new Built(new <Name>(io, config), io);
   }
 }
 
 // ───────────────────────────── <Name>.java ─────────────────────────────
-// 机构类：唯一资源持有者。上层流程每周期写入目标，并查询到位与运动超时。
+// 机构类：唯一资源持有者。上层流程通过它写入目标、读取机构的状态；状态的判断和计时写在这里。
 public final class <Name> implements Mechanism, AutoCloseable {
   private final <Name>IO io;
   private final <Name>Config config;
-  private final BooleanSupplier enabled;
   private final <Name>IOInputsAutoLogged inputs = new <Name>IOInputsAutoLogged();
-  private final MotionTimer motion;
 
-  public <Name>(<Name>IO io, <Name>Config config, DoubleSupplier clock, BooleanSupplier enabled) {
+  public <Name>(<Name>IO io, <Name>Config config) {
     this.io = io;
     this.config = config;
-    this.enabled = enabled;
-    this.motion = new MotionTimer(clock, config.settleSeconds());
   }
 
   /** 每周期在调度器之前读一次输入并记录；禁用期间同样执行，日志保持连续。 */
@@ -121,47 +99,12 @@ public final class <Name> implements Mechanism, AutoCloseable {
     Logger.processInputs("<Name>/Inputs", inputs);
   }
 
-  /** 模式切到禁用时调用：停止输出。 */
-  public void handleDisabled() {
-    io.setStop();
-  }
-
   /** 写入本周期的目标。 */
-  public void applyGoal(double meters) {
-    io.setPositionMeters(meters);
+  public void applyGoal(double value) {
+    io.setPosition(value);
   }
 
-  // ===== 上层流程的查询：到位与运动超时 =====
-
-  /** 进入新的一步时调用一次：运动计时清零。 */
-  public void startMotion() {
-    motion.restart();
-  }
-
-  /** 是否停在指定位置：位置在容差内、速度低于稳定阈值，并保持一段时间。每个周期都要调用一次。 */
-  public boolean atTarget(double meters) {
-    return motion.settled(withinTarget(meters));
-  }
-
-  /** 每周期调用一次：被限制住时不累计可运动时间。 */
-  public void tickMotion(boolean held) {
-    motion.tick(held);
-  }
-
-  /** 运动超时：没有停在指定位置，并且可运动时间超过时限。 */
-  public boolean motionTimedOut(double meters) {
-    return !withinTarget(meters) && motion.expired(config.timeoutSeconds());
-  }
-
-  private boolean withinTarget(double meters) {
-    return Math.abs(inputs.positionMeters - meters) < config.toleranceMeters()
-        && Math.abs(inputs.velocityMps) < config.settleVelocityMps();
-  }
-
-  public double positionMeters() {
-    return inputs.positionMeters;
-  }
-
+  /** 机构状态的查询：判断写在机构里，上层流程只读结果。 */
   public boolean connected() {
     return inputs.connected;
   }
@@ -173,180 +116,37 @@ public final class <Name> implements Mechanism, AutoCloseable {
   }
 }
 
-// ───────────────────────────── 持有物料的机构 ─────────────────────────────
-// 持有物料的机构再提供三项物料查询，写法相同。规则和计时都在机构里，上层流程只读结果。
+// ───────────────────────────── 带时间的查询（示例） ─────────────────────────────
+// “到位”“超时”这类带时间的判断用 WPILib 现成的类，不自己计时：
+//   settleDebouncer = new Debouncer(config.settleSeconds(), Debouncer.DebounceType.RISING);  // 构造函数里创建
+//   movableTime = new Timer();
 //
-//   /** 每周期调用一次，推进送料计时。 */
-//   public void tickMaterial()
-//   /** 已确认持有物料。 */
-//   public boolean hasPiece()
-//   /** 已确认物料离开。 */
-//   public boolean pieceCleared()
-//   /** 送料超时：持续送料超过时限，物料状态还没有变化。 */
-//   public boolean feedTimedOut()
+// 到位：输入“在容差内且速度足够低”，连续保持一段时间后 calculate 才返回 true。
+//   settleDebouncer.calculate(withinTolerance(target));
+// 超时：没被限制住时 start()，被限制住时 stop()；可运动时间达到时限即超时。
+//   movableTime.hasElapsed(config.timeoutSeconds());
+// 进入新的一步时重新开始。
+//   movableTime.restart();
+//   settleDebouncer.calculate(false);
+//
+// 这类查询流程每个周期读取一次。完整的写法见 subsystems/elevator 的 Elevator.java。
 
-// ───────────────────────────── 有限行程机构的复位 ─────────────────────────────
-// 行程有两端硬限位的机构，上电后先复位，位置读数才可信。机构按自己的实际设计选一种复位方式，
-// IO 接口继承对应的接口；两种方式对机构来说完全一样。参考实现：subsystems/elevator。
-
-// 一、堵转复位：有硬限位、没有绝对编码器。IO 接口继承 LimitReset。
+// ───────────────────────────── 有限行程机构的复位（可选） ─────────────────────────────
+// 行程两端有硬限位、又没有绝对位置可读的机构，上电后先复位，位置读数才可信。
+// 复位写在真实 IO 里；IO 接口按复位依据继承一个现成的接口，机构类的写法不变：
+//   public interface <Name>IO extends LimitReset, AutoCloseable {}            // 堵转复位：顶住限位
+//   public interface <Name>IO extends AbsoluteEncoderReset, AutoCloseable {}  // 绝对编码器复位
 //
-// public interface <Name>IO extends LimitReset, AutoCloseable {
-//   @AutoLog
-//   class Inputs {
-//     // ……设备反馈，其中要有定子电流 statorCurrentAmps 和速度 velocityMps
-//     public boolean initialized;     // 位置读数是否可信
-//     public boolean resetTimedOut;    // 复位是否超时
-//   }
-// }
+// 真实 IO 实现 reset()：每个周期推进复位，完成后把当前位置记为已知位置。Inputs 里报告：
+//   public boolean initialized;     // 位置读数是否可信
+//   public boolean resetTimedOut;   // 复位是否超时
 //
-// Config 里放五个参数：calibrationVolts（朝限位方向开环输出的电压）、calibrationCurrentThresholdAmps、
-// calibrationVelocityThresholdMps、calibrationDebounceSeconds、calibrationTimeoutSeconds。
+// 机构类对外提供三个查询：
+//   resetPosition()      每个周期调用一次，已复位后不做任何事
+//   isInitialized()      位置读数是否可信
+//   isResetTimedOut()    复位是否超时
 //
-// 真实 IO 的实现：
+// 仿真 IO 继承真实 IO，复位逻辑照常执行，只补两项物理事实：行程两端的硬限位（有 WPILib 模型的用模型自带的
+// 限位，没有的用 HardStopSim），以及上电时位置读数的零位偏置。
 //
-//   private final VoltageOut calibrationRequest = new VoltageOut(0).withEnableFOC(true);
-//   private final Debouncer stallDebouncer;   // 构造函数里用 config.calibrationDebounceSeconds() 和 DebounceType.BOTH 创建
-//   private boolean initialized;
-//   private boolean resetTimedOut;
-//   private boolean resetting;
-//   private double resetStartedAtSec;
-//
-//   @Override
-//   public void reset() {
-//     if (initialized || resetTimedOut) {
-//       return;
-//     }
-//     if (!resetting) {
-//       // 开始一次复位：记下开始时间，去抖器从零开始。
-//       resetting = true;
-//       resetStartedAtSec = Timer.getTimestamp();
-//       stallDebouncer.calculate(false);
-//     }
-//     motor.setControl(calibrationRequest.withOutput(config.calibrationVolts()));
-//
-//     // 顶住限位：电流达到阈值，并且速度降到阈值以下，持续 calibrationDebounceSeconds。
-//     boolean overCurrent = Math.abs(statorCurrentSignal.getValueAsDouble()) >= config.calibrationCurrentThresholdAmps();
-//     boolean stoppedMoving = Math.abs(velocitySignal.getValueAsDouble()) <= config.calibrationVelocityThresholdMps();
-//     boolean stalled = stallDebouncer.calculate(overCurrent && stoppedMoving);
-//
-//     double resetElapsedSec = Timer.getTimestamp() - resetStartedAtSec;
-//     if (stalled) {
-//       // 把限位处记为已知位置，之后的读数都以它为基准。
-//       motor.setPosition(config.minMeters());
-//       initialized = true;
-//       resetting = false;
-//     } else if (resetElapsedSec > config.calibrationTimeoutSeconds()) {
-//       // 超时后保持到停止输出为止：上层流程转入停止状态，下一次复位重新计时。
-//       resetTimedOut = true;
-//       resetting = false;
-//     }
-//   }
-//
-//   @Override
-//   public void setStop() {
-//     // 停止输出同时中止当前的复位：下一次复位重新计时。
-//     resetting = false;
-//     resetTimedOut = false;
-//     // ……下发零电压
-//   }
-//
-//   @Override
-//   public void updateInputs(<Name>IO.Inputs inputs) {
-//     // ……读设备反馈
-//     inputs.initialized = initialized;
-//     inputs.resetTimedOut = resetTimedOut;
-//   }
-//
-// 仿真 IO 补的物理事实：
-//   · 行程两端的硬限位：有 WPILib 模型的直接用模型自带的限位（ElevatorSim、SingleJointedArmSim），顶住时模型速度为 0，
-//     CTRE 官方仿真据此算出堵转电流。没有对应模型的，推进模型后用 HardStopSim：
-//       double position = hardStop.clamp(model.getPositionMeters());
-//       double velocity = hardStop.stopAtLimit(position, model.getVelocityMps());
-//   · 上电时转子传感器的零位未知：回填转子位置时加上一个固定偏置，复位时 setPosition 把偏置抵消。
-//     偏置要在 Config 或仿真 IO 里写明是多少米。
-
-// 二、绝对编码器复位：机构有绝对编码器（如 CANcoder）。IO 接口继承 AbsoluteEncoderReset。
-//
-// public interface <Name>IO extends AbsoluteEncoderReset, AutoCloseable {
-//   @AutoLog
-//   class Inputs {
-//     // ……设备反馈
-//     public boolean initialized;     // 位置读数是否可信
-//     public boolean resetTimedOut;    // 这种方式不会超时，恒为 false
-//   }
-// }
-//
-// Config 里放三个参数：encoderId、encoderToMechanismRatio（编码器一圈对应的机构转数）、encoderOffsetRotations。
-//
-// 真实 IO 的实现：
-//
-//   private final CANcoder absoluteEncoder = new CANcoder(config.encoderId(), new CANBus());
-//   private boolean initialized;
-//
-//   @Override
-//   public void reset() {
-//     if (initialized) {
-//       return;
-//     }
-//     // 刷新编码器位置；刷新失败时下个周期重试。
-//     StatusCode refreshStatus = BaseStatusSignal.refreshAll(absoluteEncoder.getPosition());
-//     if (!refreshStatus.isOK()) {
-//       return;
-//     }
-//     double encoderRaw = absoluteEncoder.getPosition().getValueAsDouble();
-//     double mechanismRotations =
-//         wrapToHalfTurn(encoderRaw - config.encoderOffsetRotations()) * config.encoderToMechanismRatio();
-//     StatusCode setPositionStatus = motor.setPosition(mechanismRotations);
-//     initialized = setPositionStatus.isOK();
-//   }
-//
-//   // 绝对编码器只有一圈的量程：读数减偏置后规范到 ±0.5 圈。
-//   private static double wrapToHalfTurn(double rotations) {
-//     double wrapped = rotations;
-//     while (wrapped < -0.5) {
-//       wrapped += 1.0;
-//     }
-//     while (wrapped > 0.5) {
-//       wrapped -= 1.0;
-//     }
-//     return wrapped;
-//   }
-//
-//   @Override
-//   public void updateInputs(<Name>IO.Inputs inputs) {
-//     // ……读设备反馈
-//     inputs.initialized = initialized;
-//   }
-//
-// 仿真 IO 补的物理事实：每个周期在读输入之前，按物理真值回填编码器位置，真实 IO 的读取和写入照常执行。
-//
-//   double encoderRaw = mechanismRotations / config.encoderToMechanismRatio() + config.encoderOffsetRotations();
-//   absoluteEncoder.getSimState().setRawPosition(encoderRaw);
-
-// 三、机构的接入：两种复位方式写法相同。
-//
-//   /** 每个周期调用一次：还没复位时调用 IO 的复位，已复位后不做任何事。 */
-//   public void resetPosition() {
-//     if (!inputs.initialized) {
-//       io.reset();
-//     }
-//   }
-//
-//   /** 位置读数是否可信。 */
-//   public boolean isInitialized() { return inputs.initialized; }
-//
-//   /** 复位是否超时。 */
-//   public boolean isResetTimedOut() { return inputs.resetTimedOut; }
-//
-// applyGoal 在复位完成前不下发位置目标：
-//
-//   public void applyGoal(double meters) {
-//     if (!inputs.initialized) {
-//       return;
-//     }
-//     io.setPositionMeters(meters);
-//   }
-//
-// 上层流程不用为复位写任何状态：宿主类在测量时调用 resetPosition，请求在复位完成后才被接受，
-// 目标在复位完成后才锁定，复位超时按故障处理。
+// 参考实现：subsystems/elevator 的 ElevatorIOPhoenix、ElevatorIOSim。
