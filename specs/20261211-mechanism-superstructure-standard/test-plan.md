@@ -86,4 +86,17 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 
 ## 执行结果
 
-未执行。
+2026-12-13 在 macOS 上执行，命令都通过。
+
+| 项 | 结果 |
+| --- | --- |
+| 第 1 节 结构 | 通过 |
+| 第 2 节 根图行为 | 7 项全部通过 |
+| 第 3 节 复位 | `ElevatorResetTest` 6 项全部通过。用时上限按设备仿真冷启动放宽：从行程中部 3 秒、已在底部 0.5 秒；单独运行时实测约 1.6 秒和 0.1 秒 |
+| 第 4 节 复位接口与仿真限位 | `HardStopSimTest` 3 项通过；模板阅读通过 |
+| 第 5 节 文档 | 通过 |
+| 第 6 节 全部测试 | 117 项中 116 项通过；失败的 `VisionSimTest.fieldMapShowsModelPoseAndCameraMounts` 单独重跑通过，本任务没有改动视觉代码 |
+| 第 6 节 SIM | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+| 第 6 节 REPLAY | 86 对输出中 84 对逐字节一致，其余 2 对的差异是时间戳和 JSON 键顺序 |
+
+详见 [验收报告](report.md)。

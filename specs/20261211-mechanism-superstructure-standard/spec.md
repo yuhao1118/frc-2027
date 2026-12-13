@@ -1,6 +1,6 @@
 # 机构标准与上层流程骨架 Full Spec
 
-日期：2026-12-11；Revision：r6；状态：approved。
+日期：2026-12-11；Revision：r6；状态：implemented，等待用户验收。
 用户确认：r6 已确认（2026-12-11，「开始实现」）。r2 到 r6 按 review 意见修订，改动见第 6 节。
 关联 spec：[Commands v3 架构](../../docs/reference/commands-v3-architecture.md) 的分层规则沿用。1778 复刻分支（`feature/1778-2025-superstructure`）里的骨架 spec（`specs/20261210-superstructure-skeleton/spec.md`）是本任务模板和骨架的来源；该分支不合入 main，本任务把其中通用的部分落到 main。
 
@@ -220,5 +220,6 @@ review 时需要确认的一项：
 | r4 | 取消 `lib/`。按 WPILib 2027 的做法在 `frc/robot/` 下直接建领域包：`io/`（复位接口）、`simulation/`（`HardStopSim`）、`util/`（`MotionTimer`）；命名沿用 r3 | spec、plan、research、tasks、test-plan | 用户意见：设备相关的那层加 `hardware`；不用 `util` 这类大而全的名字；另要求调研强队和父项目，见 r5 |
 | r5 | 设备相关的共用代码收进 `hardware/`：`hardware/io/`（复位接口）、`hardware/simulation/`（`HardStopSim`）；`util/` 改为 `motion/`（`MotionTimer`）；调研强队通用代码的目录结构和父项目可复用的能力，写进 research 第 8、9 节 | spec、plan、research、tasks、test-plan | 用户意见：通用代码的上一级改成 `lib`，见 r6 |
 | r6 | 四个共用类型整体移到 `frc/robot/lib/` 下：`lib/hardware/io/`、`lib/hardware/simulation/`、`lib/motion/`，和赛题代码分开 | spec、plan、research、tasks、test-plan | 已确认（2026-12-11，「开始实现」） |
+| 实施修正（r6 范围内） | 宿主类去掉时钟参数；等待状态的目标由状态表按当前读数给出；停止状态在新请求到来时结束并回到等待状态；复位在读数确认新零点后才报告完成。行为和验收标准不变，详见 report 的“与批准方案的偏差” | plan、report | 随验收报告提交确认 |
 
 完成后把最终行为和实际验收写入[报告](report.md)。

@@ -61,7 +61,7 @@ public boolean resetTimedOut;    // 复位是否超时
 | 已复位 | 直接返回 |
 | 开始或停止输出后重新开始 | 记下开始时间，去抖器清零 |
 | 每个周期 | leader 下发 `calibrationVolts`（`VoltageOut`），follower 跟随 |
-| 判定顶住 | 定子电流达到阈值并且速度低于阈值，用官方 `Debouncer` 持续 `calibrationDebounceSeconds`；成立后 `leader.setPosition(行程下限)`，`initialized` 置真 |
+| 判定顶住 | 定子电流达到阈值并且速度低于阈值，用官方 `Debouncer` 持续 `calibrationDebounceSeconds`；成立后 `leader.setPosition(行程下限)` 并停止输出。`setPosition` 生效有延迟，之后的读数与行程下限一致时才把 `initialized` 置真 |
 | 超时 | 从开始算起超过 `calibrationTimeoutSeconds`：`resetTimedOut` 置真，输出停止；下一次调用重新开始 |
 
 去抖和计时用系统时钟。回放不运行 IO，这两个状态由日志恢复。
@@ -142,7 +142,7 @@ public final class Superstructure {
   public enum StageKind { IDLE, ACTION }
   public enum FaultReason { NONE, MECHANISM_DISCONNECT, MOTION_TIMEOUT, RESET_TIMEOUT }
 
-  public Superstructure(Elevator elevator, DoubleSupplier clock)
+  public Superstructure(Elevator elevator)
   public void requestUpper()
   public void requestLower()
   public Command buildRootGraph()
@@ -179,7 +179,7 @@ public final class Superstructure {
 
 | 状态 | 目标 | 完成条件 |
 | --- | --- | --- |
-| `IDLE` | 进入时的读数，由流程登记的目标来源给出 | 有请求并且电梯已复位；完成时请求从“待处理”转为“正在执行” |
+| `IDLE` | 进入时的读数，由状态表按当前读数给出 | 有请求并且电梯已复位；完成时请求从“待处理”转为“正在执行” |
 | `MOVE_UPPER`、`MOVE_LOWER` | 状态表给出的上位、下位高度 | 电梯停在目标上；完成时清除正在执行的请求 |
 | `FAULT_LATCHED` | 零输出，宿主类内置 | 有待处理的请求 |
 
@@ -193,7 +193,7 @@ moveLower.switchTo(host.idleState()).when(host::retargeted);
 
 // 任何非停止状态出现故障时进入停止状态；停止状态等到新请求。
 machine.switchFromAny(host.allExceptStopped()).to(stopped).when(host::faulted);
-stopped.switchTo(idle).when(context::hasPending);
+stopped.switchTo(idle).whenComplete();   // 停止状态在新请求到来时结束
 ```
 
 `ElevatorContext` 保存两个请求：`pending` 是待处理的，后来的替换先到的；`current` 是正在执行的。`idleState()` 在 `current` 为空时给出 `IDLE`，否则给出对应的上位或下位状态。进入停止状态时清掉 `pending`，所以复位或运动超时之后要按一次新的请求才会恢复。
