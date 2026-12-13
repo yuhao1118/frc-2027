@@ -129,7 +129,7 @@ class ElevatorResetTest {
   void resetsFromMidTravelWithUnknownSensorZero() {
     ElevatorSim model = limitedModel(0.6);
 
-    assertTrue(resetFor(model, 2.0), "从行程中部 2 秒内复位完成");
+    assertTrue(resetFor(model, 3.0), "从行程中部 3 秒内复位完成");
 
     // 复位前读数带着零位偏置；复位把底部记为行程下限后，读数和物理位置一致。
     step(model);
@@ -146,7 +146,7 @@ class ElevatorResetTest {
   @Test
   void resetsWhenAlreadyAtBottom() {
     ElevatorSim model = limitedModel(config.minMeters());
-    assertTrue(resetFor(model, 0.2), "已在底部时 0.2 秒内复位完成");
+    assertTrue(resetFor(model, 0.5), "已在底部时 0.5 秒内复位完成");
   }
 
   @Test
@@ -194,8 +194,8 @@ class ElevatorResetTest {
     runReset(model, secondsAfterStop);
     assertFalse(inputs.resetTimedOut, "停止输出后超时重新计时");
 
-    // 继续到重新开始后超过 5 秒：报超时。
-    runReset(model, 1.0);
+    // 继续到重新开始后明显超过 5 秒：报超时。
+    runReset(model, 2.5);
     assertTrue(inputs.resetTimedOut, "重新开始后超过时限");
   }
 

@@ -51,6 +51,8 @@ public class ElevatorIOPhoenix implements ElevatorIO {
   // 正在复位：从开始到判定顶住或超时。
   private boolean resetting;
   private double resetStartedAtSec;
+  // 已清零、读数还没变成新零点：setPosition 生效有延迟，读数确认后位置才可信。
+  private boolean zeroRequested;
 
   public ElevatorIOPhoenix(ElevatorConfig config) {
     this.config = config;
@@ -126,6 +128,14 @@ public class ElevatorIOPhoenix implements ElevatorIO {
     inputs.statorCurrentAmps = statorCurrentSignal.getValueAsDouble();
     inputs.followerVolts = followerVoltageSignal.getValueAsDouble();
     inputs.followerStatorCurrentAmps = followerCurrentSignal.getValueAsDouble();
+    // 清零请求生效后，读数与行程下限一致，位置才可信。
+    boolean zeroConfirmed =
+        zeroRequested
+            && Math.abs(inputs.positionMeters - config.minMeters()) < config.toleranceMeters();
+    if (zeroConfirmed) {
+      zeroRequested = false;
+      initialized = true;
+    }
     inputs.initialized = initialized;
     inputs.resetTimedOut = resetTimedOut;
     inputs.connected = configured && refreshStatus.isOK();
@@ -134,7 +144,7 @@ public class ElevatorIOPhoenix implements ElevatorIO {
   /** 堵转复位：每个周期朝底部限位开环输出；电流和速度同时达到条件并持续一段时间，判定顶住。 */
   @Override
   public void reset() {
-    if (initialized || resetTimedOut) {
+    if (initialized || resetTimedOut || zeroRequested) {
       return;
     }
     if (!resetting) {
@@ -159,9 +169,11 @@ public class ElevatorIOPhoenix implements ElevatorIO {
 
     double resetElapsedSec = Timer.getTimestamp() - resetStartedAtSec;
     if (stalled) {
-      // 把底部限位记为行程下限，之后的读数都以它为零点。
+      // 把底部限位记为行程下限，并停止输出；读数确认是新零点后，updateInputs 才报告复位完成。
       leader.setPosition(config.minMeters() / config.metersPerMechRotation());
-      initialized = true;
+      leader.setControl(stopRequest.withOutput(0));
+      stopped = true;
+      zeroRequested = true;
       resetting = false;
     } else if (resetElapsedSec > config.calibrationTimeoutSeconds()) {
       // 超时后保持到停止输出为止：上层流程转入停止状态，下一次复位重新计时。
@@ -185,6 +197,7 @@ public class ElevatorIOPhoenix implements ElevatorIO {
   public void setStop() {
     // 停止输出同时中止当前的复位：下一次复位重新计时。
     resetting = false;
+    zeroRequested = false;
     resetTimedOut = false;
     if (stopped) {
       return;
