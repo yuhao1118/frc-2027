@@ -1,22 +1,25 @@
 # 验收报告
 
-分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`，spec r6（用户 2026-12-11 确认「开始实现」）。提交五个：
+分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，见“r7 修订”一节。提交八个：
 
 | 提交 | 内容 |
 | --- | --- |
-| `e6fc3c8` | `lib/motion/MotionTimer` 和电梯的标准查询 |
+| `e6fc3c8` | `lib/motion/MotionTimer` 和电梯的标准查询（r7 起改用 WPILib 的类，见下方两个提交） |
 | `6526be0` | 上层流程重组为宿主类、状态表、流程、上下文、数值 |
 | `ae9e4e7` | 复位：接口、电梯堵转复位、宿主类接入、仿真 |
 | `68dd520` | 机构模板、上层流程模板和文档同步 |
 | `0439291` | 修正：读数确认新零点后才报告复位完成 |
+| `1d2c01b` | r7：计时改用 WPILib 的 `Debouncer` 和 `Timer`，删除 `MotionTimer` |
+| `91887fa` | r7：三份模板和规则文档只写通用的结构 |
+| 本报告所在的提交 | r7：spec 六份文档的修订和验证结果 |
 
 ## 最终行为
 
-- **机构标准查询**：电梯提供 `applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`，计时在 `lib/motion/MotionTimer`。`moveTo`、`stop`、`atGoal` 删除。
+- **机构标准查询**：电梯提供 `applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`。到位用 WPILib `Debouncer` 的上升沿去抖，可运动时间用 WPILib `Timer`（r7 起没有 `MotionTimer`）。`moveTo`、`stop`、`atGoal` 删除。
 - **上层流程**：`superstructure/` 有宿主类 `Superstructure`、状态表 `SuperstructureState`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。每个状态命令按“测量 → 判断完成条件 → 写目标”运行；宿主类内置停止状态和故障转移。
 - **复位**：`lib/hardware/io/LimitReset`、`AbsoluteEncoderReset` 两个接口，`lib/hardware/simulation/HardStopSim`。电梯 IO 继承 `LimitReset`：朝底部限位输出 −1.5 V，定子电流达到 15 A 且速度低于 0.05 m/s 并持续 0.1 秒判定顶住，把底部记为行程下限；读数确认后报告复位完成。复位超过 5 秒报超时。上层流程在复位完成后才接受请求，复位超时按故障处理。
 - **仿真**：电梯从 0.6 m 开始，转子读数带 0.3 m 零位偏置；复位经过真实 IO 和 CTRE 官方设备仿真完成，堵转电流由官方仿真算出。
-- **模板与文档**：`Mechanism.java.template` 和 main 上的电梯一致，末尾是两种复位的完整代码；新增 `StateTable.java.template`、`Flow.java.template`、`superstructure-template.md`、上层流程规则；相关文档已同步。
+- **模板与文档**：三份模板只约束结构，方法名和查询项以电梯为示例，两台车的代号不出现在模板里；`Mechanism.java.template` 末尾是带时间的查询示例和有限行程机构可选的复位，复位给接口继承和接入的要点，完整实现以电梯为参考（r7）。新增 `StateTable.java.template`、`Flow.java.template`、`superstructure-template.md`、上层流程规则；相关文档已同步。
 
 ## 验证
 
@@ -42,6 +45,13 @@ SIM 的源日志、回放日志、harness 和截图在任务 worktree 的 `.trae
 
 截图里位置、定子电流（右侧轴）和两条状态条带都在同一张折线图上。截图和 AdvantageScope 的驱动脚本 `shot.mjs` 一起保存在上面这个目录。
 
+r7 的证据在同目录：
+
+- `advantagescope-r7-reset.png`：光标在 +2.2 秒，位置 0.674 m，电梯正在复位，状态 `IDLE`
+- `advantagescope-r7-upper.png`：光标在 +5.9 秒，位置 1.1017 m，状态 `IDLE`，定子电流 11.86 A
+- `advantagescope-r7-lower.png`：光标在 +8.0 秒，位置 0.2018 m，状态 `IDLE`，定子电流 11.86 A
+- 源日志 `sim-r7-akit_26-12-13_23-37-40.wpilog`，回放日志 `replay-r7-akit_26-12-13_06-37-30_replayed.wpilog`
+
 ## 与批准方案的偏差
 
 行为和验收标准不变，以下四处是实施中的修正，随本报告提交确认：
@@ -51,7 +61,25 @@ SIM 的源日志、回放日志、harness 和截图在任务 worktree 的 `.trae
 3. **停止状态的出口**：停止状态的命令在收到新请求时结束，用 `whenComplete()` 回到等待状态。
 4. **复位完成的判定**：实施中发现 `setPosition` 生效有延迟——设备仿真热的时候一个周期，冷启动约 0.1 秒。按原方案在 `setPosition` 的同时报告复位完成，宿主类会按带偏置的旧读数锁定等待状态的目标，读数修正后电梯会移向错误的位置。修正为：判定顶住后停止输出，读数与行程下限一致时才报告复位完成（提交 `0439291`）。`ElevatorResetTest` 的用时上限相应放宽到 3 秒和 0.5 秒，给设备仿真冷启动留出时间；单独运行时从行程中部复位仍是约 1.6 秒，已在底部约 0.1 秒。
 
-提交拆成五个而不是四个：复位修正单独一个提交，模板提取是最后一个提交。
+提交拆成五个而不是四个：复位修正单独一个提交，模板提取是最后一个提交。r7 另加三个提交。
+
+## r7 修订
+
+用户 2026-12-13 的两条 review 意见：
+
+1. **计时改用 WPILib 现成的类。** 核对 alpha-8 的源码后，`MotionTimer` 的两项能力都有官方类对应：`Debouncer` 的上升沿去抖判断是否稳定到位，`Timer` 的 `start()`、`stop()`、`hasElapsed()` 计可运动时间。`MotionTimer` 和 `lib/motion/` 删除，`Elevator` 的构造函数和 `ElevatorAssembly.create` 不再接收时钟参数，`ElevatorQueriesTest` 改用 `SimHooks` 推进时间。
+2. **模板和文档只写通用的约束。** 三份模板和 `superstructure-template.md` 只保留跨机构、跨机器人都成立的结构；当前电梯只作为例子，两台车的代号不再出现在模板里；复位一节改为接口继承、机构接入和仿真要补的物理事实，完整实现以电梯为参考。两份 AGENTS 和 `module-template.md` 里由本任务加入的段落同步改成通用表述。
+
+和 r6 相比有一处行为差异：**到位判定早一个控制周期**。`Debouncer` 从上一次不在目标的周期开始计时，`MotionTimer` 从第一次进入目标的周期开始计时，所以实际的稳定时间是 `settleSeconds` 减一个周期（100 Hz 下是 0.19 秒，不是 0.20 秒）。回放里 `Superstructure/State` 的两次到位各早 10 ms。
+
+| 项 | 操作 | 结果 |
+| --- | --- | --- |
+| 全部测试 | `./gradlew spotlessCheck build` | 118 项中 117 项通过。失败的 `DriveIOSimTest.nativeAdvanceAndModuleTargetsProduceTracking` 单独重跑通过，是已知的偶发失败，本任务没有改动底盘代码 |
+| 到位与超时 | `ElevatorQueriesTest` | 4 项通过，新增“进入新的一步后稳定时间重新计算”。`SuperstructureTest` 7 项、`ElevatorResetTest` 6 项、`RobotContainerTest` 9 项通过 |
+| 通用性 | 在 `src/` 下搜索 `MotionTimer`；在三份模板、`superstructure-template.md`、`module-template.md` 里搜索 `combat` | 都没有匹配；`lib/` 下只有 `hardware/` |
+| REPLAY | 用 r6 的源日志回放，`replay-compare` 比对，再导出状态序列对照 | 86 对输出中 84 对逐样本一致，有分歧的仍是 `Console` 和 `Scheduler/Events`。`replay-compare` 只比较同一时间戳上的样本，状态转移整体平移一个周期时它不会报分歧，导出状态序列后才看到上面说的两次到位各早一个周期 |
+| SIM | 用 r6 的 harness 重跑 | `RESET_ACCEPTANCE_PASS`：复位后读数 0 m，上位 1.10 m，下位 0.19 m；状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`、`MOVE_LOWER`、`IDLE` |
+| AdvantageScope | 用应用自己的消息接口打开 r7 的日志并截图 | 3 张截图，见下方路径 |
 
 ## 未验证
 
@@ -59,7 +87,7 @@ SIM 的源日志、回放日志、harness 和截图在任务 worktree 的 `.trae
 | --- | --- |
 | 实车的复位电压、电流阈值、限位间隙 | 需要上车标定；当前取值来自仿真 |
 | Windows、Linux | 本机只有 macOS |
-| `AbsoluteEncoderReset` 的运行行为 | main 上没有使用它的机构，只有接口和模板代码 |
+| `AbsoluteEncoderReset` 的运行行为 | main 上没有使用它的机构，只有接口，写法要点在 plan 第 4 节 |
 | 自动模式下的复位 | 自动流程不使用上层流程 |
 
 ## 观察到但没有处理的现象
@@ -69,4 +97,4 @@ SIM 的源日志、回放日志、harness 和截图在任务 worktree 的 `.trae
 
 ## 交付状态
 
-等待用户 review。五个提交在任务分支上，没有合入 `main`，没有推送。
+等待用户 review r7。八个提交在任务分支上，没有合入 `main`，没有推送。

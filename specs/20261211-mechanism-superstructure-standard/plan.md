@@ -8,12 +8,11 @@
 
 | 位置 | 类型 | 内容 | 来源 |
 | --- | --- | --- | --- |
-| `lib/motion/` | `MotionTimer` | `restart()`、`settled(在目标上)`、`tick(被限制)`、`expired(时限)`；时间来自注入的时钟 | 1778 分支原样搬入 |
 | `lib/hardware/io/` | `LimitReset` | 接口，一个方法 `reset()`：堵转复位 | 新增，3.3 节 |
 | `lib/hardware/io/` | `AbsoluteEncoderReset` | 接口，一个方法 `reset()`：绝对编码器复位 | 新增，3.3 节 |
 | `lib/hardware/simulation/` | `HardStopSim` | 仿真用的硬限位，第 6 节 | 新增 |
 
-命名的约定：复位接口是“复位依据 + `Reset`”；仿真用的类是“用途 + `Sim`”。
+命名的约定：复位接口是“复位依据 + `Reset`”；仿真用的类是“用途 + `Sim`”。带时间的判断不建新类，直接用 WPILib 的 `Debouncer` 和 `Timer`。
 
 ### 2. 电梯的标准查询
 
@@ -27,7 +26,24 @@ public void applyGoal(double meters)
 public void startMotion()                       // 进入新的一步时调用一次
 public boolean atTarget(double meters)          // 位置在容差内、速度低于阈值，并保持一段时间
 public void tickMotion(boolean held)           // 每周期调用一次
-public boolean motionTimedOut(double meters)    // 没有停在目标上，并且可运动时间超过时限
+public boolean motionTimedOut(double meters)    // 没有停在目标上，并且可运动时间达到时限
+```
+
+到位和超时的计时用 WPILib 现成的类，`Elevator` 不接收时钟参数（r7）。对照 alpha-8 的源码：`Debouncer` 的上升沿去抖覆盖稳定时间，`Timer` 的 `start`、`stop`、`hasElapsed` 覆盖可运动时间。
+
+```java
+// 构造函数里创建。
+settleDebouncer = new Debouncer(config.settleSeconds(), Debouncer.DebounceType.RISING);
+movableTime = new Timer();
+
+// 进入新的一步：计时重新开始。
+startMotion()      -> movableTime.restart(); settleDebouncer.calculate(false);
+// 到位：位置在容差内、速度低于阈值，并连续保持 settleSeconds。
+atTarget(m)         -> settleDebouncer.calculate(withinTarget(m));
+// 被限制住时暂停计时。
+tickMotion(held)    -> held 时 movableTime.stop()，否则 movableTime.start();
+// 运动超时：没有停在目标上，并且可运动时间达到时限。
+motionTimedOut(m)   -> !withinTarget(m) && movableTime.hasElapsed(config.timeoutSeconds());
 ```
 
 `moveTo`、`stop`、`atGoal`、`goalMeters` 删除。`readInputs`、`handleDisabled`、`close`、`positionMeters`、`connected` 和日志键 `Elevator/Goal`、`Elevator/Position`、`Elevator/Velocity`、`Elevator/Volts`、`Elevator/AtGoal` 不变。
@@ -54,7 +70,7 @@ public boolean initialized;     // 位置读数是否可信
 public boolean resetTimedOut;    // 复位是否超时
 ```
 
-`ElevatorIOPhoenix.reset()` 是堵转判定在 main 上的第一份实现，模板照它写：
+`ElevatorIOPhoenix.reset()` 是堵转判定在 main 上的第一份实现，也是模板复位一节的参考实现：
 
 | 步骤 | 做法 |
 | --- | --- |
@@ -96,7 +112,7 @@ public boolean isResetTimedOut() { ... }
 
 ### 4. 绝对编码器复位
 
-只定义接口和模板代码，main 上没有机构使用。
+只定义接口，main 上没有机构使用。写法的要点如下。
 
 ```java
 // lib/hardware/io/AbsoluteEncoderReset.java
@@ -107,7 +123,7 @@ public interface AbsoluteEncoderReset {
 }
 ```
 
-模板代码写进 `Mechanism.java.template` 的复位一节：
+真实 IO 和仿真的写法要点（r7 起模板只给接口和接入，不放完整代码）：
 
 | 位置 | 代码要点 |
 | --- | --- |
@@ -243,12 +259,12 @@ public record HardStopSim(double min, double max) {
 
 | 文档 | 改动 |
 | --- | --- |
-| `docs/reference/templates/Mechanism.java.template` | 按 1778 版本重写并去掉手臂、intake 的引用；新增“有限行程机构的复位”一节：两个接口、真实 IO、仿真 IO、机构接入的完整代码 |
+| `docs/reference/templates/Mechanism.java.template` | 只写跨机构、跨机器人都成立的结构：Config、IO、真实 IO、仿真 IO、Assembly、机构类；末尾是带时间的查询示例，以及有限行程机构可选的复位（两种接口的继承写法、机构接入的三个查询、仿真要补的物理事实）。不写当前机构和机器人代号的专属规则，电梯只作为参考实现的指引 |
 | `docs/reference/module-template.md` | 描述改为新模板；接入步骤加复位和仿真初始条件 |
 | `src/main/java/frc/robot/subsystems/AGENTS.md` | 规则加复位和复位仿真，写明共用类型在哪个包；机构包的文件表不列共用类型 |
-| `docs/reference/templates/StateTable.java.template`、`Flow.java.template` | 新增，例子是 main 的电梯流程 |
+| `docs/reference/templates/StateTable.java.template`、`Flow.java.template` | 新增；只约束结构，字段和方法名是示例，不绑定具体机构 |
 | `docs/reference/superstructure-template.md`、`src/main/java/frc/robot/superstructure/AGENTS.md` | 新增，组件表、命名、每周期顺序按 5.1 到 5.4 节 |
-| 根 `AGENTS.md`、`docs/AGENTS.md`、`ARCHITECTURE.md`、`README.md`、`commands-v3-architecture.md` | 同步目录说明（包结构里加 `lib/` 及其下的 `hardware/`、`motion/`）、导航和电梯的接口名 |
+| 根 `AGENTS.md`、`docs/AGENTS.md`、`ARCHITECTURE.md`、`README.md`、`commands-v3-architecture.md` | 同步目录说明（包结构里加 `lib/` 及其下的 `hardware/`）、导航和电梯的接口名 |
 | `docs/reference/logging.md`、`verification-scenarios.md` | 加新日志键和复位场景 |
 
 ### 8. 实施顺序与风险
@@ -266,7 +282,9 @@ public record HardStopSim(double min, double max) {
 
 | 需求 | 涉及文件或行为 | 实施方式 | 验证 |
 | --- | --- | --- | --- |
-| FR-001 | `lib/motion/MotionTimer.java`、`Elevator.java`、`Mechanism.java.template` | 第 1、2、7 节 | test-plan 第 1、2 节 |
+| FR-001 | `Elevator.java`、`Mechanism.java.template` | 第 1、2、7 节 | test-plan 第 1、2 节 |
+| FR-009 | `Elevator.java`、`ElevatorQueriesTest` | 第 2 节 | test-plan 第 7 节 |
+| FR-010 | 三份模板、`superstructure-template.md`、`module-template.md`、两份 AGENTS | 第 7 节 | test-plan 第 7 节 |
 | FR-002 | `superstructure/` 全部文件、`RobotContainer`、`ControlBindings` | 第 5 节 | test-plan 第 1 节 |
 | FR-003 | 根图和电梯的行为 | 第 5 节 | test-plan 第 2 节 |
 | FR-004、FR-005 | `lib/hardware/io/LimitReset.java`、`ElevatorIO.java`、`ElevatorIOPhoenix.java`、`ElevatorConfig.java`、`Elevator.java`、宿主类 | 第 3、5 节 | test-plan 第 3 节 |

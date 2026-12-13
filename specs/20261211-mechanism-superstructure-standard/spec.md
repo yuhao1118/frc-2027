@@ -1,7 +1,7 @@
 # 机构标准与上层流程骨架 Full Spec
 
-日期：2026-12-11；Revision：r6；状态：implemented，等待用户验收。
-用户确认：r6 已确认（2026-12-11，「开始实现」）。r2 到 r6 按 review 意见修订，改动见第 6 节。
+日期：2026-12-11；Revision：r7；状态：implemented，等待用户验收。
+用户确认：r6 已确认（2026-12-11，「开始实现」）。r7 按用户 2026-12-13 的两条 review 意见修订，已实施，随验收提交确认。r2 到 r7 的改动见第 6 节。
 关联 spec：[Commands v3 架构](../../docs/reference/commands-v3-architecture.md) 的分层规则沿用。1778 复刻分支（`feature/1778-2025-superstructure`）里的骨架 spec（`specs/20261210-superstructure-skeleton/spec.md`）是本任务模板和骨架的来源；该分支不合入 main，本任务把其中通用的部分落到 main。
 
 ## 1. 背景与目标
@@ -10,14 +10,14 @@
 
 本任务做四件事：
 
-1. **机构模板**：`Mechanism.java.template` 按 1778 的版本更新——仿真 IO 继承真实 IO，机构用 `applyGoal` 写目标并提供到位、运动超时查询。模板引用的共用类和参考实现同时落到 main，模板里的写法在 main 上真实存在。
+1. **机构模板**：`Mechanism.java.template` 按 1778 的版本更新——仿真 IO 继承真实 IO，机构向上层流程提供写入目标和状态查询。模板只写跨机构、跨机器人都成立的结构，当前机构和机器人只作例子；模板里出现的类在 main 上真实存在。
 2. **上层流程骨架**：main 上现有的 `Superstructure` 按新风格重组——宿主类、状态表、流程、上下文、数值各一个文件，状态命令按固定顺序每周期运行。
-3. **复位标准**：定义有限行程机构的几种复位接口，机构按自己的实际设计选一种实现；模板给出每种接口的完整代码，包括仿真 IO 的做法。
+3. **复位标准**：定义有限行程机构的几种复位接口，机构按自己的实际设计选一种实现；模板给出每种接口的接入写法，完整实现以电梯为参考。
 4. **上层流程模板**：状态表和流程的代码模板、模块规则落到 main，内容和 main 上的宿主类一致。
 
 不做的事：
 
-- 不把 1778 的手臂、intake、reef、物料确认搬到 main。模板里保留“持有物料的机构加三项物料查询”这一条约定，main 上没有对应机构。
+- 不把 1778 的手臂、intake、reef、物料确认搬到 main，模板里也不写物料查询的约定（r7）。
 - 不改手柄键位：十字键上/下仍是电梯上/下的请求。
 - 不为还没有机构的复位方式预先写实现。绝对编码器复位只定义接口和模板代码。
 - 不操作真车。电梯复位用的电压、电流阈值是仿真取值。
@@ -42,8 +42,8 @@ subsystems/elevator/
 
 | 内容 | 位置（1778 分支，`33ff0fb`） | 是否通用 |
 | --- | --- | --- |
-| 运动计时 `MotionTimer` | `subsystems/MotionTimer.java` | 是，落到 `lib/motion/` |
-| 机构的标准查询 `applyGoal` / `atTarget` / `startMotion` / `tickMotion` / `motionTimedOut` | `subsystems/elevator/Elevator.java` | 是，电梯按它改 |
+| 运动计时 `MotionTimer` | `subsystems/MotionTimer.java` | 不搬。WPILib 的 `Debouncer`、`Timer` 已覆盖（r7） |
+| 机构的标准查询 `applyGoal` / `atTarget` / `startMotion` / `tickMotion` / `motionTimedOut` | `subsystems/elevator/Elevator.java` | 是，电梯按它改；方法名是电梯的示例，不是所有机构的固定规则（r7） |
 | 上层流程骨架：`stage(...)` 登记、状态命令的固定顺序、停止状态、全局转移 | `superstructure/Superstructure.java` 833 行 | 骨架通用；宿主类按“电梯 + 手臂 + intake”写死，混有 reef、物料、动作键 |
 | 模板与规则 | `docs/reference/templates/` 三份、`docs/reference/superstructure-template.md`、`superstructure/AGENTS.md` | 写法通用；例子取自 2025 赛题，需要换成 main 的电梯流程 |
 
@@ -61,7 +61,7 @@ subsystems/elevator/
 
 ### 3.1 机构模板与共用类
 
-main 新增四个各机构共用的类型。分包综合三处的做法：WPILib 2027、三支强队的通用代码、父项目（证据见[调研](research.md)第 7 到 9 节）：
+main 新增三个各机构共用的类型。带时间的判断不建新类，直接用 WPILib 的：到位用 `Debouncer` 的上升沿去抖，可运动时间用 `Timer` 的 `start()`、`stop()`、`hasElapsed()`。分包综合三处的做法：WPILib 2027、三支强队的通用代码、父项目（证据见[调研](research.md)第 7 到 9 节）：
 
 - 通用代码和赛题代码分开：各机构共用的代码放在 `frc/robot/lib/` 下，和 254、1678 的做法一致。
 - `lib/` 里的包名说明这块代码管什么。不用 `util` 这类大而全的名字，也不按“谁来调用”分层。
@@ -71,14 +71,12 @@ main 新增四个各机构共用的类型。分包综合三处的做法：WPILib
 
 ```text
 frc/robot/lib/                       各机构共用、和赛题无关的代码
-├── hardware/                        设备相关
-│   ├── io/                          IO 的能力接口
-│   │   ├── LimitReset.java          堵转复位
-│   │   └── AbsoluteEncoderReset.java 绝对编码器复位
-│   └── simulation/                  仿真 IO 共用的类
-│       └── HardStopSim.java         硬限位
-└── motion/                          机构运动相关
-    └── MotionTimer.java             到位后的稳定时间、可运动时间
+└── hardware/                        设备相关
+    ├── io/                          IO 的能力接口
+    │   ├── LimitReset.java          堵转复位
+    │   └── AbsoluteEncoderReset.java 绝对编码器复位
+    └── simulation/                  仿真 IO 共用的类
+        └── HardStopSim.java         硬限位
 ```
 
 | 来源 | 做法 | 本工程的对应 |
@@ -87,7 +85,6 @@ frc/robot/lib/                       各机构共用、和赛题无关的代码
 | WPILib 2027：`org.wpilib.hardware.<设备类别>` 放设备的能力接口 | 设备相关的能力接口归在设备这一领域 | `lib/hardware/io/` |
 | WPILib 2027：`org.wpilib.simulation` 放全部仿真类，以 `Sim` 结尾 | 仿真类以 `Sim` 结尾 | `lib/hardware/simulation/` |
 | 1678 2026：`frc/lib/io` 里真实 IO 和它的仿真版本放在一起 | 仿真用的类和它服务的设备代码放在同一个领域下 | 两者都在 `lib/hardware/` 下 |
-| WPILib 2027：`org.wpilib.system` 里的 `Timer`、`Watchdog` | 计时按用途归在对应的领域 | `lib/motion/` |
 
 命名的约定：复位接口是“复位依据 + `Reset`”，方法都叫 `reset()`；仿真用的类是“用途 + `Sim`”。`subsystems/` 只放各个机构自己的包。
 
@@ -99,7 +96,7 @@ frc/robot/lib/                       各机构共用、和赛题无关的代码
 | `atGoal()` | `atTarget(目标)`、`startMotion()`、`tickMotion(被限制)`、`motionTimedOut(目标)` |
 | 超时写在 Command 里 | 超时由电梯判断，上层只读 `motionTimedOut` |
 
-模板和 main 上的电梯一致。模板里的另外两项（仿真 IO 继承真实 IO、持有物料的三项查询）在 main 上只有电梯这一个机构，物料查询保留为约定，没有参考实现。
+模板只约束结构，方法和查询项以电梯为示例（r7）。
 
 ### 3.2 上层流程骨架
 
@@ -146,7 +143,7 @@ superstructure/
 
 机构的 IO 接口继承选定的那一种，两个接口的方法都叫 `reset()`。IO 在输入里报告两个状态：`initialized`（位置读数是否可信）和 `resetTimedOut`（复位是否超时）。
 
-**机构的写法。** 有限行程的机构在标准查询之外再提供三项，命名沿用父项目：
+**机构的写法。** 有限行程的机构另外提供三项查询，命名沿用父项目：
 
 | 方法 | 含义 |
 | --- | --- |
@@ -162,7 +159,7 @@ superstructure/
 - 请求在机构复位完成后才被接受；复位期间收到的请求保留。
 - 复位超时按故障处理，进入停止状态；停止状态不推进复位，并把待处理的请求清掉，新的请求到来后从等待状态重新开始复位。
 
-**模板代码。** `Mechanism.java.template` 增加“有限行程机构的复位”一节，两种接口各给一段完整代码：IO 接口怎么继承、真实 IO 的方法怎么写、仿真 IO 补什么、机构怎么接入。新机构按设计选一种，照模板补齐。电梯是堵转复位在 main 上的实现；绝对编码器复位在 main 上没有机构使用，只有接口和模板。
+**模板代码。** `Mechanism.java.template` 的“有限行程机构的复位”一节给出两种接口的继承写法、机构接入的三个查询和仿真要补的物理事实（r7 起不再放完整代码）。电梯是堵转复位在 main 上的完整实现；绝对编码器复位在 main 上没有机构使用，只有接口，写法的要点在 plan 第 4 节。
 
 ### 3.4 复位仿真
 
@@ -191,14 +188,16 @@ superstructure/
 
 | ID | 需求 | 可判定的验收标准 | 验证方式 |
 | --- | --- | --- | --- |
-| FR-001 | 机构模板和 main 的真实代码一致 | `Mechanism.java.template` 的写法在 main 上都有对应：`MotionTimer` 和两个复位接口存在，电梯提供模板列出的全部方法；模板里没有 main 上不存在的类 | test-plan 第 1 节 |
+| FR-001 | 机构模板和 main 的真实代码一致 | 模板里出现的类在 main 上都存在：两个复位接口、`HardStopSim`、WPILib 的 `Debouncer` 和 `Timer`；模板的查询示例与 `Elevator` 的写法一致 | test-plan 第 1 节 |
 | FR-002 | 上层流程按角色分文件 | `superstructure/` 有 3.2 节列出的六个文件；宿主类里没有具体业务状态的转移；状态目标只出现在状态表 | test-plan 第 1 节 |
 | FR-003 | 遥控行为和现在一致 | 现有根图测试的五项行为全部通过：请求后到达并保持、移动中改目标、超时停止、取消根图停车、禁用停车 | test-plan 第 2 节 |
 | FR-004 | 堵转复位 | 电梯从任意位置开始，使能后自动走向底部；电流达到阈值并持续设定时间后，底部读数等于行程下限；此后位置控制正常 | test-plan 第 3 节 |
 | FR-005 | 复位超时 | 复位持续超过时限后输出为零、上层进入停止状态；新请求后重新复位 | test-plan 第 3 节 |
 | FR-006 | 复位仿真走真实控制链 | 仿真里从行程中部、带零位偏置开始，经真实 IO 和官方设备仿真完成复位，不靠仿真专用的复位分支 | test-plan 第 3 节 |
-| FR-007 | 复位接口和模板代码齐全 | 两个复位接口存在；模板里两种复位各有完整代码，命名与本 spec 一致；`HardStopSim` 由单元测试覆盖 | test-plan 第 4 节 |
+| FR-007 | 复位接口和接入写法齐全 | 两个复位接口存在；模板的复位一节给出两种复位的接口继承和机构接入，命名与本 spec 一致；`HardStopSim` 由单元测试覆盖 | test-plan 第 4 节 |
 | FR-008 | 文档同步 | 上层流程模板与规则、机构模板说明、根 `AGENTS.md`、`ARCHITECTURE`、`README`、日志契约和标准场景与代码一致，本地链接有效 | test-plan 第 5 节 |
+| FR-009 | 带时间的判断用 WPILib 现成的类 | `MotionTimer` 已删除，`src/` 下没有自建的运动计时类；到位需要稳定时间、进入新的一步重新计算稳定时间、运动超时按可运动时间判定，测试通过 | test-plan 第 7 节 |
+| FR-010 | 模板和文档通用 | 模板和模板说明里没有当前机器人的代号，没有把某个机构的查询方法名写成固定规则；当前机构和机器人只作为例子出现 | test-plan 第 7 节 |
 
 ## 5. 实施与未决问题
 
@@ -220,6 +219,7 @@ review 时需要确认的一项：
 | r4 | 取消 `lib/`。按 WPILib 2027 的做法在 `frc/robot/` 下直接建领域包：`io/`（复位接口）、`simulation/`（`HardStopSim`）、`util/`（`MotionTimer`）；命名沿用 r3 | spec、plan、research、tasks、test-plan | 用户意见：设备相关的那层加 `hardware`；不用 `util` 这类大而全的名字；另要求调研强队和父项目，见 r5 |
 | r5 | 设备相关的共用代码收进 `hardware/`：`hardware/io/`（复位接口）、`hardware/simulation/`（`HardStopSim`）；`util/` 改为 `motion/`（`MotionTimer`）；调研强队通用代码的目录结构和父项目可复用的能力，写进 research 第 8、9 节 | spec、plan、research、tasks、test-plan | 用户意见：通用代码的上一级改成 `lib`，见 r6 |
 | r6 | 四个共用类型整体移到 `frc/robot/lib/` 下：`lib/hardware/io/`、`lib/hardware/simulation/`、`lib/motion/`，和赛题代码分开 | spec、plan、research、tasks、test-plan | 已确认（2026-12-11，「开始实现」） |
+| r7 | 带时间的判断改用 WPILib 的 `Debouncer`、`Timer`，删除 `MotionTimer` 和 `lib/motion/`，电梯的构造函数去掉时钟参数；三份模板和模板说明只写跨机构、跨机器人都成立的结构，当前电梯和两台车的代号不再出现在模板里，复位一节改为接入写法加参考实现的指引 | spec、plan、research、tasks、test-plan、report | 用户 2026-12-13 的两条 review 意见，已实施，待验收确认 |
 | 实施修正（r6 范围内） | 宿主类去掉时钟参数；等待状态的目标由状态表按当前读数给出；停止状态在新请求到来时结束并回到等待状态；复位在读数确认新零点后才报告完成。行为和验收标准不变，详见 report 的“与批准方案的偏差” | plan、report | 随验收报告提交确认 |
 
 完成后把最终行为和实际验收写入[报告](report.md)。

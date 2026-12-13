@@ -12,13 +12,13 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 
 | 检查 | 操作 | 预期结果 |
 | --- | --- | --- |
-| 共用类型按领域存放 | 查看 `src/main/java/frc/robot/lib/` 下的 `hardware/`、`motion/` | `lib/hardware/io/LimitReset.java`、`lib/hardware/io/AbsoluteEncoderReset.java`、`lib/hardware/simulation/HardStopSim.java`、`lib/motion/MotionTimer.java` 各在自己的领域包里 |
+| 共用类型按领域存放 | 查看 `src/main/java/frc/robot/lib/` 下的 `hardware/` | `lib/hardware/io/LimitReset.java`、`lib/hardware/io/AbsoluteEncoderReset.java`、`lib/hardware/simulation/HardStopSim.java` 各在自己的领域包里；`lib/` 下没有别的包（r7） |
 | `lib/` 只放通用代码，没有大而全的名字 | 查看 `src/main/java/frc/robot/lib/` 的目录名 | 只有按领域命名的包，没有 `util/`、`common/` |
 | `subsystems/` 根目录不放共用类型 | 查看 `src/main/java/frc/robot/subsystems/` | 只有 `AGENTS.md` 和各个机构的包 |
 | 上层流程的文件 | 查看 `src/main/java/frc/robot/superstructure/` | 有 `AGENTS.md`、`Superstructure.java`、`SuperstructureState.java`、`ElevatorGraph.java`、`ElevatorContext.java`、`SuperstructureConstants.java`，没有其它文件 |
 | 宿主类不含业务状态的转移 | 在 `Superstructure.java` 里搜索 `MOVE_UPPER`、`MOVE_LOWER` | 没有匹配 |
 | 状态目标只出现在状态表 | 在 `superstructure/` 里搜索 `UPPER_METERS`、`LOWER_METERS` | 除定义它们的 `SuperstructureConstants.java` 外，只出现在 `SuperstructureState.java` |
-| 模板引用的类型都存在 | 逐个核对 `Mechanism.java.template`、`Flow.java.template`、`StateTable.java.template` 里的类名 | main 上都有同名类，电梯有模板列出的全部方法 |
+| 模板引用的类型都存在 | 逐个核对 `Mechanism.java.template` 里出现的类名 | 两个复位接口、`HardStopSim` 在 main 上存在，`Debouncer`、`Timer` 来自 WPILib；查询示例的写法与 `Elevator` 一致 |
 
 ## 2. 根图行为（FR-003）
 
@@ -55,7 +55,7 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | `HardStopSimTest` | 位置超出行程两端 | 钳制到对应的端点 |
 | `HardStopSimTest` | 顶在下端还向下运动、顶在上端还向上运动 | 速度为 0 |
 | `HardStopSimTest` | 在行程内运动，或离开限位方向运动 | 速度不变 |
-| 模板阅读 | 对照 `Mechanism.java.template` 的复位一节 | 两种复位各有 IO 接口、真实 IO、仿真 IO、机构接入四段代码，命名与 spec 3.3 节一致 |
+| 模板阅读 | 对照 `Mechanism.java.template` 的复位一节 | 两种复位各有 IO 接口的继承写法，机构接入的三个查询命名与 spec 3.3 节一致，仿真要补的物理事实写全（r7 起模板不放完整代码） |
 
 `AbsoluteEncoderReset` 在 main 上没有实现它的 IO，不做运行验证。
 
@@ -64,7 +64,7 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | 检查 | 操作 | 预期结果 |
 | --- | --- | --- |
 | 本地链接 | 检查 plan 第 7 节列出的文档里的相对链接 | 目标文件都存在 |
-| 模板和代码一致 | 对照 `Mechanism.java.template` 的复位一节和 `Elevator.java`、`ElevatorIOPhoenix.java` | 方法名、调用顺序一致 |
+| 模板和代码一致 | 对照 `Mechanism.java.template` 的复位一节和查询示例，与 `Elevator.java`、`ElevatorIOPhoenix.java` | 三个复位查询的方法名、查询示例的写法一致 |
 | 规则入口 | 从根 `AGENTS.md` 的任务导航能到达上层流程规则和模板 | 链接有效 |
 
 ## 6. 整体验证
@@ -74,6 +74,18 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | 全部测试 | 执行上面的构建命令 | 通过，失败、错误、跳过都是 0 |
 | SIM | 用项目外的临时 harness 启动机器人，使能遥控，请求上位 | `Superstructure/State` 依次出现 `IDLE`、`MOVE_UPPER`、`IDLE`；`Elevator/Initialized` 在请求前变为真；`Elevator/Position` 到达上位。AdvantageScope 截图保存位置、电流和状态三条曲线 |
 | REPLAY | 用上一步的源日志回放，导出 `Superstructure/*`、`Elevator/*` | 回放输出和源日志逐周期一致 |
+
+## 7. r7 增补：WPILib 计时与模板通用（FR-009、FR-010）
+
+| 检查 | 操作 | 预期结果 |
+| --- | --- | --- |
+| 到位需要稳定时间 | `ElevatorQueriesTest.atTargetNeedsSettleTimeInsideTolerance` | 稳定 0.16 秒不算到位，0.24 秒算到位；离开容差后稳定时间重新计算 |
+| 新的一步重新计算稳定时间 | `ElevatorQueriesTest.startMotionRestartsSettleTime` | 已经稳定到位后调用 `startMotion()`，要重新稳定一段时间才到位 |
+| 运动超时按可运动时间判定 | `ElevatorQueriesTest` 的超时和被限制两项 | 可运动 5 秒未到位报超时；被限制住的 6 秒不累计 |
+| 没有自建的运动计时 | 在 `src/` 下搜索 `MotionTimer`、`lib.motion` | 没有匹配；`lib/` 下只有 `hardware/` |
+| 模板不绑定机器人 | 在 `docs/reference/templates/`、`docs/reference/superstructure-template.md`、`docs/reference/module-template.md` 里搜索 `combat` | 没有匹配 |
+| 文档不把某个机构的方法名写成规则 | 阅读上面几份文档和两份 AGENTS 里本任务加入的段落 | 查询方法名只作为电梯的例子出现，规则本身不依赖具体机构 |
+| 计时改动后的回放 | 用第 6 节的源日志回放并比对，再导出状态序列对照 | `Superstructure/*`、`Elevator/*` 的取值与源日志一致；到位判定比 r6 早一个周期（去抖从上一次不在目标的周期算起） |
 
 ## 未验证项
 
@@ -100,3 +112,13 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | 第 6 节 REPLAY | 86 对输出中 84 对逐字节一致，其余 2 对的差异是时间戳和 JSON 键顺序 |
 
 详见 [验收报告](report.md)。
+
+r7（2026-12-13）在 macOS 上执行：
+
+| 项 | 结果 |
+| --- | --- |
+| 第 7 节 到位与超时 | `ElevatorQueriesTest` 4 项通过 |
+| 第 7 节 结构与通用性 | 通过：`src/` 下没有 `MotionTimer`，`lib/` 下只有 `hardware/`；模板和模板说明里搜索 `combat` 没有匹配 |
+| 第 7 节 回放 | 86 对输出中 84 对逐样本一致；`Superstructure/State` 的两次到位各比源日志早一个周期（10 ms），原因见 report 的 r7 一节 |
+| 第 6 节 全部测试 | 118 项中 117 项通过；失败的 `DriveIOSimTest.nativeAdvanceAndModuleTargetsProduceTracking` 单独重跑通过，本任务没有改动底盘代码 |
+| 第 6 节 SIM | `RESET_ACCEPTANCE_PASS`，截图 3 张 |

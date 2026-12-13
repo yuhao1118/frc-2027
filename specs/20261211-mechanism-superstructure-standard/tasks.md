@@ -13,3 +13,9 @@
 - [x] FR-002、FR-008：新增 `StateTable.java.template`、`Flow.java.template`、`superstructure-template.md`；同步 `subsystems/AGENTS.md`、根 `AGENTS.md`（包结构里加 `lib/` 及其下的 `hardware/`、`motion/`）、`docs/AGENTS.md`、`ARCHITECTURE.md`、`README.md`、`commands-v3-architecture.md`、`logging.md`、`verification-scenarios.md`。
 - [x] 完成 test-plan 的验证，逐项记录实际结果。
 - [x] 核对最终 diff 与 spec，写 report，交用户 review。
+
+r7（用户 2026-12-13 的两条 review 意见）：
+
+- [x] FR-009：删除 `lib/motion/MotionTimer`；`Elevator` 改用 WPILib 的 `Debouncer` 和 `Timer`，构造函数和 `ElevatorAssembly.create` 去掉时钟参数；同步 `RobotContainer` 和三处测试，`ElevatorQueriesTest` 改用 `SimHooks` 推进时间。
+- [x] FR-010：重写三份模板和 `superstructure-template.md`，只写跨机构、跨机器人都成立的结构；`subsystems/AGENTS.md`、`superstructure/AGENTS.md`、`module-template.md` 里由本任务加入的段落改成通用表述；清掉各处对 `MotionTimer` 的引用。
+- [x] 完成 test-plan 第 7 节和整套测试，结果记入 report。

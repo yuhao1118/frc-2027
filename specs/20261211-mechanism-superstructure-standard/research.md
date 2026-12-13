@@ -22,7 +22,7 @@
 
 - 角色和数量：宿主类、状态表、流程、上下文、数值、模块规则。
 - 命名后缀：`XxxState`、`XxxGraph`、`XxxContext`、`XxxConstants`。
-- 机构的固定查询：`applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`，计时放在 `MotionTimer`。
+- 机构的查询：`applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`。1778 的 `MotionTimer` 不搬：r7 对照 WPILib 2027 alpha-8 的源码（本机 wpimath、wpilibj 的 sources jar），`Debouncer.calculate` 的上升沿去抖覆盖稳定时间，`Timer` 的 `start`、`stop`、`hasElapsed` 覆盖可运动时间。
 
 1778 宿主类里和那台机器人绑定的部分不搬到 main：
 
@@ -125,7 +125,6 @@
 | `lib/` 里按领域分包，包内平铺 | WPILib 的顶层领域包；1678 `lib/io`、`lib/sim` 的分法 |
 | `lib/hardware/io/`：`LimitReset`、`AbsoluteEncoderReset` | WPILib `hardware/<设备类别>` 的能力接口；1678 的 `lib/io` |
 | `lib/hardware/simulation/`：`HardStopSim` | 仿真用的类和它服务的设备代码放在同一个领域下，类名以 `Sim` 结尾 |
-| `lib/motion/`：`MotionTimer` | 按用途归在对应的领域，不用 `util` |
 
 ## 9. 父项目里可以复用的通用能力
 
