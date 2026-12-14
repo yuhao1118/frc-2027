@@ -85,13 +85,19 @@ class SuperstructureTest {
     }
   }
 
+  private void tick(int cycles) {
+    for (int i = 0; i < cycles; i++) {
+      tick();
+    }
+  }
+
   /** 模拟电梯已经停在 target：位置等于目标且速度为零。 */
   private void arriveAt(double target) {
     io.positionMeters = target;
     io.velocityMps = 0;
   }
 
-  // 当前占用电梯的命令名。
+  /** 当前占用电梯的命令名。 */
   private List<String> elevatorCommands() {
     return Scheduler.getDefault().getRunningCommandsFor(elevator).stream()
         .map(Command::name)
@@ -101,16 +107,17 @@ class SuperstructureTest {
   @Test
   void requestReachesUpperThenHoldsThere() {
     superstructure.requestUpper();
-    // 等待状态把请求交给动作状态，动作状态写入上位目标。
+    // 请求立即提交给动作状态，动作状态写入上位目标。
     runUntil(() -> io.targetMeters == UPPER, 5);
-    assertEquals(List.of("Superstructure/MOVE_UPPER"), elevatorCommands());
+    assertEquals("MOVE_UPPER", superstructure.stateName());
+    assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
 
     // 到位并稳定后动作完成，回到等待状态；等待状态保持到达的位置。
     arriveAt(UPPER);
     runUntil(
         () -> "IDLE".equals(superstructure.stateName()),
         (int) Math.ceil(config.settleSeconds() / 0.01) + 5);
-    assertEquals(List.of("Superstructure/IDLE"), elevatorCommands());
+    assertEquals(List.of("Superstructure/IDLE", "Elevator/Hold"), elevatorCommands());
     assertEquals(UPPER, io.targetMeters, 1e-9);
   }
 
@@ -122,7 +129,8 @@ class SuperstructureTest {
     // 移动中再按键：动作状态立即改到新请求对应的目标。
     superstructure.requestLower();
     runUntil(() -> io.targetMeters == LOWER, 5);
-    assertEquals(List.of("Superstructure/MOVE_LOWER"), elevatorCommands());
+    assertEquals("MOVE_LOWER", superstructure.stateName());
+    assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
 
   @Test
@@ -134,7 +142,7 @@ class SuperstructureTest {
     tick((int) Math.ceil(config.timeoutSeconds() / 0.01) + 3);
     assertTrue(io.stopped);
     assertEquals("FAULT_LATCHED", superstructure.stateName());
-    assertEquals(List.of("Superstructure/FAULT_LATCHED"), elevatorCommands());
+    assertEquals(List.of("Superstructure/FAULT_LATCHED", "Elevator/Stop"), elevatorCommands());
 
     // 新请求把电梯带回动作状态，输出恢复。
     superstructure.requestLower();
@@ -143,22 +151,22 @@ class SuperstructureTest {
   }
 
   @Test
-  void requestIsAcceptedOnlyAfterReset() {
+  void requestIsCommittedImmediatelyAndWaitsForResetInsideTheMove() {
     io.initialized = false;
     superstructure.requestUpper();
     tick(5);
 
-    // 复位完成前一直停在等待状态：不下发位置目标，每个周期都在推进复位。
-    assertEquals("IDLE", superstructure.stateName());
+    // 复位完成前动作状态已经在等待：不下发位置目标，每个周期都在推进复位。
+    assertEquals("MOVE_UPPER", superstructure.stateName());
     assertTrue(Double.isNaN(io.targetMeters));
     int resetCallsSoFar = io.resetCalls;
     tick(3);
     assertEquals(resetCallsSoFar + 3, io.resetCalls, "每个周期都调用一次复位");
 
-    // 复位完成后，等待着的请求被接受。
+    // 复位完成后开始下发上位目标。
     io.initialized = true;
     runUntil(() -> io.targetMeters == UPPER, 5);
-    assertEquals(List.of("Superstructure/MOVE_UPPER"), elevatorCommands());
+    assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
 
   @Test
@@ -172,19 +180,14 @@ class SuperstructureTest {
     assertTrue(io.stopped);
     assertEquals("FAULT_LATCHED", superstructure.stateName());
 
-    // 再请求一次后重新开始复位。
+    // 再请求一次后离开停止状态：新请求被执行，复位重新推进。
     io.resetTimedOut = false;
     superstructure.requestLower();
-    runUntil(() -> "IDLE".equals(superstructure.stateName()), 5);
+    runUntil(() -> "MOVE_LOWER".equals(superstructure.stateName()), 5);
+    assertEquals("MOVE_LOWER", superstructure.stateName());
     int resetCallsSoFar = io.resetCalls;
     tick(3);
-    assertEquals(resetCallsSoFar + 3, io.resetCalls, "离开停止状态后重新推进复位");
-  }
-
-  private void tick(int cycles) {
-    for (int i = 0; i < cycles; i++) {
-      tick();
-    }
+    assertEquals(resetCallsSoFar + 3, io.resetCalls, "离开停止状态后每个周期都推进复位");
   }
 
   @Test

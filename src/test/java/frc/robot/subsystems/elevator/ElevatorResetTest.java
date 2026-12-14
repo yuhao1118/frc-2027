@@ -1,6 +1,6 @@
 // 验证电梯的堵转复位经过真实 IO 和 CTRE 官方设备仿真：从带零位偏置的位置开始，下到底部判定顶住并清零。
 // 前三个用例由测试自己推进机构模型并回填设备仿真，初始高度和有没有行程限位由用例决定；
-// 位置控制的用例走 ElevatorIOSim 的完整链路。
+// 位置控制的用例通过电梯的基础命令走 ElevatorIOSim 的完整链路。
 package frc.robot.subsystems.elevator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -14,6 +14,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
@@ -63,6 +65,7 @@ class ElevatorResetTest {
 
   @AfterEach
   void tearDown() {
+    Scheduler.getDefault().cancelAll();
     SimHooks.resumeTiming();
   }
 
@@ -149,22 +152,25 @@ class ElevatorResetTest {
   }
 
   @Test
-  void positionControlWorksAfterReset() {
+  void positionControlWorksAfterReset() throws InterruptedException {
     var simIO = new ElevatorIOSim(config);
     var elevator = new Elevator(simIO, config, () -> true);
     double upperMeters = 1.10;
+    Command moveTo = elevator.moveTo(upperMeters);
 
-    // 使能后先复位：电梯从行程中部下到底部。
-    runUntilInitialized(elevator, 3.0);
-    assertTrue(elevator.isInitialized(), "3 秒内复位完成");
-
-    // 复位后位置控制的读数正确：电梯到达上位。
-    int cycles = (int) (8.0 / LOOP_SECONDS);
-    for (int i = 0; i < cycles; i++) {
-      elevator.resetPosition();
-      elevator.applyGoal(upperMeters);
+    // 电梯去上位：命令先完成上电复位（电梯从行程中部下到底部），再移动到上位并稳定。
+    readWithTiming(elevator);
+    Scheduler.getDefault().schedule(moveTo);
+    int cycles = (int) (11.0 / LOOP_SECONDS);
+    for (int i = 0; i < cycles && Scheduler.getDefault().isScheduledOrRunning(moveTo); i++) {
       readWithTiming(elevator);
+      Scheduler.getDefault().run();
+      // CTRE 的设备仿真按真实时间运行：每个周期也等够一个控制周期的真实时间，
+      // 电梯在仿真时间里才按真实速度移动，运动超时的判定才和实车一致。
+      Thread.sleep((long) (LOOP_SECONDS * 1000));
     }
+
+    assertFalse(Scheduler.getDefault().isRunning(moveTo), "复位加移动在 11 秒内到位");
     assertEquals(upperMeters, elevator.positionMeters(), config.toleranceMeters());
   }
 
@@ -203,14 +209,6 @@ class ElevatorResetTest {
     for (int i = 0; i < cycles; i++) {
       io.reset();
       step(model);
-    }
-  }
-
-  private void runUntilInitialized(Elevator elevator, double seconds) {
-    int cycles = (int) (seconds / LOOP_SECONDS);
-    for (int i = 0; i < cycles && !elevator.isInitialized(); i++) {
-      elevator.resetPosition();
-      readWithTiming(elevator);
     }
   }
 
