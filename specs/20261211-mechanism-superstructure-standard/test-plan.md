@@ -15,9 +15,9 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | 共用类型按领域存放 | 查看 `src/main/java/frc/robot/lib/` 下的 `hardware/` | `lib/hardware/io/LimitReset.java`、`lib/hardware/io/AbsoluteEncoderReset.java`、`lib/hardware/simulation/HardStopSim.java` 各在自己的领域包里；`lib/` 下没有别的包（r7） |
 | `lib/` 只放通用代码，没有大而全的名字 | 查看 `src/main/java/frc/robot/lib/` 的目录名 | 只有按领域命名的包，没有 `util/`、`common/` |
 | `subsystems/` 根目录不放共用类型 | 查看 `src/main/java/frc/robot/subsystems/` | 只有 `AGENTS.md` 和各个机构的包 |
-| 上层流程的文件 | 查看 `src/main/java/frc/robot/superstructure/` | 有 `AGENTS.md`、`Superstructure.java`、`SuperstructureState.java`、`ElevatorGraph.java`、`ElevatorContext.java`、`SuperstructureConstants.java`，没有其它文件 |
-| 宿主类不含业务状态的转移 | 在 `Superstructure.java` 里搜索 `MOVE_UPPER`、`MOVE_LOWER` | 没有匹配 |
-| 状态目标只出现在状态表 | 在 `superstructure/` 里搜索 `UPPER_METERS`、`LOWER_METERS` | 除定义它们的 `SuperstructureConstants.java` 外，只出现在 `SuperstructureState.java` |
+| 上层流程的文件 | 查看 `src/main/java/frc/robot/superstructure/` | 有 `AGENTS.md`、`Superstructure.java`、`ElevatorGraph.java`、`ElevatorContext.java`、`SuperstructureConstants.java`，没有其它文件（r9） |
+| 上层流程没有额外的状态层 | 在 `Superstructure.java` 里搜索 `EnumMap`、`SystemState`、`StageKind` | 没有匹配（r9） |
+| 状态写在流程文件里 | 查看 `ElevatorGraph.addTo(...)` | 这条流程的三个状态、故障转移和业务转移都在这个方法里（r9） |
 | 模板引用的类型都存在 | 逐个核对 `Mechanism.java.template` 里出现的类名 | 两个复位接口、`HardStopSim` 在 main 上存在，`Debouncer`、`Timer` 来自 WPILib；查询示例的写法与 `Elevator` 一致 |
 
 ## 2. 根图行为（FR-003）
@@ -97,6 +97,17 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | 包结构 | 查看 `src/main/java/frc/robot/lib/hardware/` | 有 `reset/`（三个文件）和 `simulation/`，没有 `io/` |
 | 共用的复位不依赖厂商 | 在 `lib/hardware/reset/` 下搜索 `com.ctre.phoenix6` | 没有匹配 |
 | 接入只有五处 | 查看 `ElevatorIOPhoenix` 里对复位对象的调用和 `PositionReset.Device` 的实现 | `Device` 的五个方法各一行；对复位对象的调用只有构造函数、`reset()`、`setStop()`、`updateInputs()` 四处 |
+
+## 9. r9 增补：上层流程直接使用 WPILib 状态机（FR-002）
+
+| 检查 | 操作 | 预期结果 |
+| --- | --- | --- |
+| 行为不变 | 运行 `SuperstructureTest`，只把 5 处状态比较从枚举改为状态名称 | 7 项全部通过 |
+| 状态序列不变 | 用 r6 的源日志回放，导出 `Superstructure/State` 序列 | 与 r8 的回放结果相同 |
+| 全部测试 | 执行上面的构建命令 | 通过 |
+| SIM | 复位、上位、下位三个场景 | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+
+2026-12-14 在 macOS 上执行，以上各项全部通过：`SuperstructureTest` 7 项通过；回放的状态序列和 r8 相同（两次到位各比源日志早一个周期，原因见 r7）；118 项测试全部通过；SIM `RESET_ACCEPTANCE_PASS`，截图 3 张。
 
 ## 未验证项
 

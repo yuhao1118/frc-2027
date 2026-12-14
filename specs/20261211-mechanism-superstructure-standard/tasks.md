@@ -27,3 +27,11 @@ r8（用户 2026-12-14 确认「可以，开始实现」）：
 - [x] 完成 test-plan 第 8 节和整套测试，结果记入 report。
 - [x] 常量归属的规则（机构参数、姿态与互锁、场地与赛题三层）写进 `superstructure-template.md` 和 `superstructure/AGENTS.md`，用户 2026-12-14 确认。
 - [x] `superstructure/AGENTS.md` 去掉“当前机器人对应的文件”一表，规则里不再出现当前设想的具体机构（用户 2026-12-14 意见）。
+
+r9（用户 2026-12-14 确认「好的，按这个方案实施 r9」）：
+
+- [x] FR-002：重写 `Superstructure`，直接使用 WPILib 的状态机；删除 `SystemState`、`states`、`kinds`、`stage()`、`stageState()`、`idleState()`、`ready()`，删除 `SuperstructureState`；`ElevatorContext` 改为暴露正在执行的请求。
+- [x] 按用户 2026-12-14 确认的方案拆分文件：不随流程变化的部分留在 `Superstructure`（装配、状态命令的模板、故障检查、停止状态），电梯流程移到 `ElevatorGraph`，只做代码迁移，不引入新概念；等待状态的完成条件不再需要引用电梯，“复位完成、目标锁定之前状态不会结束”改进命令模板。
+- [x] `SuperstructureTest` 的 5 处状态比较改为比较状态名称，断言的意图不变。
+- [x] FR-008：`StateTable.java.template` 改为 `RootGraph.java.template`（根图的装配），`Flow.java.template` 改为一条流程的写法；重写 `superstructure/AGENTS.md` 和 `superstructure-template.md`；同步根 `AGENTS.md`、`README`、`ARCHITECTURE`、`commands-v3-architecture.md`、`docs/AGENTS.md`、`module-template.md`。
+- [x] 完成 test-plan 第 9 节和整套测试，结果记入 report。

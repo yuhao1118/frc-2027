@@ -1,7 +1,7 @@
 # 机构标准与上层流程骨架 Full Spec
 
-日期：2026-12-11；Revision：r8；状态：implemented，等待用户验收。
-用户确认：r6 已确认（2026-12-11，「开始实现」）。r7 按用户 2026-12-13 的两条 review 意见修订，已实施，随验收提交确认。r8 由用户 2026-12-14 确认（「可以，开始实现」）。r2 到 r8 的改动见第 6 节。
+日期：2026-12-11；Revision：r9；状态：implemented，等待用户验收。
+用户确认：r6 已确认（2026-12-11，「开始实现」）。r7 按用户 2026-12-13 的两条 review 意见修订，已实施，随验收提交确认。r8 由用户 2026-12-14 确认（「可以，开始实现」）。r9 由用户 2026-12-14 确认（「好的，按这个方案实施 r9」）。r2 到 r9 的改动见第 6 节。
 关联 spec：[Commands v3 架构](../../docs/reference/commands-v3-architecture.md) 的分层规则沿用。1778 复刻分支（`feature/1778-2025-superstructure`）里的骨架 spec（`specs/20261210-superstructure-skeleton/spec.md`）是本任务模板和骨架的来源；该分支不合入 main，本任务把其中通用的部分落到 main。
 
 ## 1. 背景与目标
@@ -11,9 +11,9 @@
 本任务做四件事：
 
 1. **机构模板**：`Mechanism.java.template` 按 1778 的版本更新——仿真 IO 继承真实 IO，机构向上层流程提供写入目标和状态查询。模板只写跨机构、跨机器人都成立的结构，当前机构和机器人只作例子；模板里出现的类在 main 上真实存在。
-2. **上层流程骨架**：main 上现有的 `Superstructure` 按新风格重组——宿主类、状态表、流程、上下文、数值各一个文件，状态命令按固定顺序每周期运行。
+2. **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表。每条业务流程在自己的文件里写出全部状态和转移，`Superstructure.buildRootGraph()` 只做装配；状态命令共用一个模板，按固定顺序每周期运行（r9）。
 3. **复位标准**：提供两种现成的复位类，把判定、计时和读写设备的逻辑封装起来；机构的真实 IO 按自己的实际设计选一种，用几行代码接入。
-4. **上层流程模板**：状态表和流程的代码模板、模块规则落到 main，内容和 main 上的宿主类一致。
+4. **上层流程模板**：根图的代码模板和模块规则，写法和 `Superstructure` 一致。
 
 不做的事：
 
@@ -99,19 +99,20 @@ frc/robot/lib/                       各机构共用、和赛题无关的代码
 
 模板只约束结构，方法和查询项以电梯为示例（r7）。
 
-### 3.2 上层流程骨架
+### 3.2 上层流程
 
-`superstructure/` 按角色分成六个文件：
+上层流程直接使用 WPILib 的状态机：状态就是 `machine.addState(...)` 返回的 `State` 对象，不为状态另建枚举或映射表（r9，取代 r6 的宿主类、状态表、流程三个文件之间的登记层）。文件按“谁会变化”分成两类：不随流程变化的留在根图，每条业务流程一个文件。
 
 ```text
 superstructure/
-├── AGENTS.md                    模块规则：角色表、命名、每周期顺序、怎么改
-├── Superstructure.java          根图宿主：登记状态、状态命令的模板、停止状态、故障与恢复
-├── SuperstructureState.java     状态表：四个状态，每个状态的电梯目标
-├── ElevatorGraph.java           流程：登记状态、转移、完成条件
+├── AGENTS.md                    模块规则：组件表、怎么写、每周期顺序、怎么改
+├── Superstructure.java          根图：装配各条流程，状态命令的模板、故障检查、停止状态
+├── ElevatorGraph.java           电梯流程：这条流程的全部状态和转移
 ├── ElevatorContext.java         上下文：待处理和正在执行的电梯请求
 └── SuperstructureConstants.java 数值：电梯上、下两个高度
 ```
+
+流程文件从上到下分三步：声明状态（每个状态一个命令，命令由根图的 `waiting`、`moving` 模板方法生成）、声明这条流程的故障转移、声明业务转移（紧跟在对应状态后面），最后返回入口状态。根图的 `buildRootGraph()` 只做装配：创建停止状态，逐条调用流程的 `addTo(...)`，设初始状态，返回根图。
 
 每个状态命令每周期做同一件事，顺序固定：
 
@@ -203,7 +204,7 @@ superstructure/
 | ID | 需求 | 可判定的验收标准 | 验证方式 |
 | --- | --- | --- | --- |
 | FR-001 | 机构模板和 main 的真实代码一致 | 模板里出现的类在 main 上都存在：两个复位接口、`HardStopSim`、WPILib 的 `Debouncer` 和 `Timer`；模板的查询示例与 `Elevator` 的写法一致 | test-plan 第 1 节 |
-| FR-002 | 上层流程按角色分文件 | `superstructure/` 有 3.2 节列出的六个文件；宿主类里没有具体业务状态的转移；状态目标只出现在状态表 | test-plan 第 1 节 |
+| FR-002 | 上层流程直接使用 WPILib 状态机 | 每条流程在自己的文件里写出全部状态和转移，`buildRootGraph()` 只做装配；`superstructure/` 只有 `Superstructure`、流程文件、请求上下文、数值和 `AGENTS.md`，没有状态枚举和映射表；根图的七项行为测试全部通过 | test-plan 第 1、9 节 |
 | FR-003 | 遥控行为和现在一致 | 现有根图测试的五项行为全部通过：请求后到达并保持、移动中改目标、超时停止、取消根图停车、禁用停车 | test-plan 第 2 节 |
 | FR-004 | 堵转复位 | 电梯从任意位置开始，使能后自动走向底部；电流达到阈值并持续设定时间后，底部读数等于行程下限；此后位置控制正常 | test-plan 第 3 节 |
 | FR-005 | 复位超时 | 复位持续超过时限后输出为零、上层进入停止状态；新请求后重新复位 | test-plan 第 3 节 |
@@ -237,6 +238,7 @@ review 时需要确认的一项：
 | r6 | 四个共用类型整体移到 `frc/robot/lib/` 下：`lib/hardware/io/`、`lib/hardware/simulation/`、`lib/motion/`，和赛题代码分开 | spec、plan、research、tasks、test-plan | 已确认（2026-12-11，「开始实现」） |
 | r7 | 带时间的判断改用 WPILib 的 `Debouncer`、`Timer`，删除 `MotionTimer` 和 `lib/motion/`，电梯的构造函数去掉时钟参数；三份模板和模板说明只写跨机构、跨机器人都成立的结构，当前电梯和两台车的代号不再出现在模板里，复位一节改为接入写法加参考实现的指引 | spec、plan、research、tasks、test-plan、report | 用户 2026-12-13 的两条 review 意见，已实施，待验收确认 |
 | r8 | `LimitReset`、`AbsoluteEncoderReset` 从接口改成类，封装计时、去抖、读取电流和速度、写入零点和超时，新增两种复位共用的接口 `PositionReset`；复位类只通过内含的 `Device` 接口访问设备，这个接口由机构的真实 IO 实现，不另做电机适配器；`lib/hardware/io/` 改为 `lib/hardware/reset/`；电梯的真实 IO 只保留五处接入，机构类的接口不变 | spec、plan、research、tasks、test-plan | 用户 2026-12-13 提出，2026-12-14 确认（「可以，开始实现」） |
+| r9 | 上层流程直接使用 WPILib 的状态机：删除 `SystemState` 枚举、`states` 和 `kinds` 两张映射表、`stage()`、`stageState()`、`idleState()`、`ready()`，以及状态表 `SuperstructureState`。文件按“谁会变化”拆分：不随流程变化的留在 `Superstructure`（装配、状态命令的模板、故障检查、停止状态），每条业务流程一个文件（`ElevatorGraph`），只做代码的迁移，不引入新概念；模板改为 `RootGraph.java.template` 和 `Flow.java.template` | spec、plan、tasks、test-plan、report | 用户 2026-12-14 提出，同日确认（「好的，按这个方案实施 r9」，随后确认文件拆分方案） |
 | 实施修正（r6 范围内） | 宿主类去掉时钟参数；等待状态的目标由状态表按当前读数给出；停止状态在新请求到来时结束并回到等待状态；复位在读数确认新零点后才报告完成。行为和验收标准不变，详见 report 的“与批准方案的偏差” | plan、report | 随验收报告提交确认 |
 
 完成后把最终行为和实际验收写入[报告](report.md)。

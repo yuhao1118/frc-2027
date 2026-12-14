@@ -1,6 +1,6 @@
 # 验收报告
 
-分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，见下面两节。提交十个：
+分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，r9 让上层流程直接使用 WPILib 的状态机，见下面三节。提交十五个：
 
 | 提交 | 内容 |
 | --- | --- |
@@ -14,12 +14,19 @@
 | `896b2e9` | r7：spec 六份文档的修订和验证结果 |
 | `6a7af6c` | r8：复位的逻辑移进 `LimitReset` 和 `AbsoluteEncoderReset` 两个类，电梯的真实 IO 只做接入 |
 | `cabcbed` | r8：模板和规则文档改为复位类的接入写法 |
-| 本报告所在的提交 | r8：spec 的修订和验证结果 |
+| `eee4a1d` | r8：spec 的修订和验证结果 |
+| `9b6ec91` | 常量归属的规则写进模板说明和规则文档 |
+| `a30af71` | `superstructure/AGENTS.md` 不再列出当前机器人的文件 |
+| `bcec9fb` | r9：上层流程直接使用 WPILib 的状态机 |
+| `226569e` | r9：模板和文档改为根图的写法 |
+| `176ce61` | r9：电梯流程移到独立文件 `ElevatorGraph`，`Superstructure` 只保留装配和状态命令的模板 |
+| `f233dcd` | r9：根图和流程的模板分开 |
+| 本报告所在的提交 | r9：spec 的修订和验证结果 |
 
 ## 最终行为
 
 - **机构标准查询**：电梯提供 `applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`。到位用 WPILib `Debouncer` 的上升沿去抖，可运动时间用 WPILib `Timer`（r7 起没有 `MotionTimer`）。`moveTo`、`stop`、`atGoal` 删除。
-- **上层流程**：`superstructure/` 有宿主类 `Superstructure`、状态表 `SuperstructureState`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。每个状态命令按“测量 → 判断完成条件 → 写目标”运行；宿主类内置停止状态和故障转移。
+- **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表（r9）。每条业务流程在自己的文件里写出全部状态和转移（`ElevatorGraph`），`Superstructure.buildRootGraph()` 只做装配。`superstructure/` 有 `Superstructure`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。每个状态命令按“测量 → 判断完成条件 → 写目标”运行；内置停止状态、故障检查和故障转移。
 - **复位**：复位类在 `lib/hardware/reset/`，共用的接口是 `PositionReset`，两种复位是 `LimitReset`（堵转复位）和 `AbsoluteEncoderReset`（绝对编码器复位）；仿真用的硬限位是 `lib/hardware/simulation/HardStopSim`。判定、计时、读取电流和速度、写入零点、确认读数和超时都写在 `LimitReset` 里，只通过 `PositionReset.Device` 访问设备，不依赖电机厂商；电梯的真实 IO 实现这五个方法并持有一个 `LimitReset`（r8）。复位过程：朝底部限位输出 −1.5 V，定子电流达到 15 A 且速度低于 0.05 m/s 并持续 0.1 秒判定顶住，把底部记为行程下限；读数确认后报告复位完成。复位超过 5 秒报超时。上层流程在复位完成后才接受请求，复位超时按故障处理。
 - **仿真**：电梯从 0.6 m 开始，转子读数带 0.3 m 零位偏置；复位经过真实 IO 和 CTRE 官方设备仿真完成，堵转电流由官方仿真算出。
 - **模板与文档**：三份模板只约束结构，方法名和查询项以电梯为示例，两台车的代号不出现在模板里；`Mechanism.java.template` 末尾是带时间的查询示例和有限行程机构可选的复位，复位给接口继承和接入的要点，完整实现以电梯为参考（r7）。新增 `StateTable.java.template`、`Flow.java.template`、`superstructure-template.md`、上层流程规则；相关文档已同步。
@@ -61,6 +68,13 @@ r8 的证据：
 - `advantagescope-r8-upper.png`：光标在 +5.9 秒，位置 1.1017 m，状态 `IDLE`，定子电流 11.86 A
 - `advantagescope-r8-lower.png`：光标在 +8.0 秒，位置 0.2018 m，状态 `IDLE`，定子电流 11.86 A
 - 源日志 `sim-r8-akit_26-12-14_11-47-53.wpilog`
+
+r9 的证据：
+
+- `advantagescope-r9-reset.png`：光标在 +2.2 秒，位置 0.673 m，电梯正在复位，状态 `IDLE`
+- `advantagescope-r9-upper.png`：光标在 +5.9 秒，位置 1.1017 m，状态 `IDLE`，定子电流 11.86 A
+- `advantagescope-r9-lower.png`：光标在 +8.0 秒，位置 0.1994 m，状态 `IDLE`
+- 源日志 `sim-r9-akit_26-12-14_14-58-23.wpilog`，回放日志 `replay-r9-akit_26-12-13_06-37-30_replayed.wpilog`
 
 ## 与批准方案的偏差
 
@@ -108,6 +122,25 @@ r8 的证据：
 | SIM | 用 r6 的 harness 重跑 | `RESET_ACCEPTANCE_PASS`：复位后读数 0.0005 m，上位 1.10 m，下位 0.21 m；状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`、`MOVE_LOWER`、`IDLE` |
 | AdvantageScope | 用应用自己的消息接口打开 r8 的日志并截图 | 3 张截图，见下方路径 |
 
+## r9 修订
+
+用户 2026-12-14 review 后认为上层流程的登记层是过度设计：自己定义了一套状态枚举再映射到 WPILib 的状态，`stage()` 和 `states`、`kinds` 两张表让人不容易看清底层逻辑。方案经用户确认后实施：
+
+- **直接使用 WPILib 的状态机**：状态的标识就是 `machine.addState(...)` 返回的 `State` 对象。每条流程在自己的文件里分三步写：声明状态（命令由根图的 `waiting`、`moving` 模板方法生成）、声明这条流程的故障转移、声明业务转移。根图的 `buildRootGraph()` 只做装配：创建停止状态，逐条调用流程的 `addTo(...)`，设初始状态，返回根图。
+- **删除的封装**：`SystemState` 枚举、`states` 和 `kinds` 两张映射表、`stage()`、`stageState()`、`idleState()`、`ready()`，以及状态表 `SuperstructureState`。
+- **文件的拆分**：按用户 2026-12-14 确认的方案，把不随流程变化的部分留在 `Superstructure`（装配、状态命令的模板、故障检查、停止状态），电梯流程移到 `ElevatorGraph`。拆分只做代码迁移，不引入新概念；状态和它的转移写在同一个文件里，不再像 r6 那样分成状态表和流程两个文件。`superstructure/` 有四个代码文件。
+- **一处小的逻辑调整**：“复位完成、目标锁定之前状态不会结束”改进命令模板，对所有状态生效，等待状态的完成条件因此不再需要引用电梯。对外的行为不变。
+- **模板和文档**：`StateTable.java.template` 改为 `RootGraph.java.template`（根图的装配），`Flow.java.template` 改为一条流程的写法；`superstructure/AGENTS.md` 和 `superstructure-template.md` 按新的文件划分改写。
+
+| 项 | 操作 | 结果 |
+| --- | --- | --- |
+| 行为不变 | 运行 `SuperstructureTest`，只把 5 处状态比较从枚举改为状态名称 | 7 项全部通过 |
+| 回放 | 用 r6 的源日志回放，导出 `Superstructure/State` 序列 | 与 r8 的回放结果相同 |
+| 全部测试 | `./gradlew spotlessCheck build` | 118 项全部通过 |
+| SIM | 用 r6 的 harness 重跑 | `RESET_ACCEPTANCE_PASS`：复位后读数 0.0002 m，上位 1.10 m，下位 0.20 m；状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`、`MOVE_LOWER`、`IDLE` |
+| 文件拆分后 | 重新运行根图测试、整套测试、SIM 和回放 | 行为和拆分前相同：`SuperstructureTest` 7 项通过，118 项全部通过，SIM 通过，回放的状态序列相同 |
+| AdvantageScope | 用应用自己的消息接口打开 r9 的日志并截图 | 3 张截图，见下方路径 |
+
 ## 未验证
 
 | 项 | 理由 |
@@ -124,4 +157,4 @@ r8 的证据：
 
 ## 交付状态
 
-等待用户 review r7 和 r8。十个提交在任务分支上，没有合入 `main`，没有推送。
+等待用户 review r7 到 r9。十五个提交在任务分支上，没有合入 `main`，没有推送。

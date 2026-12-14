@@ -226,6 +226,8 @@ public final class AbsoluteEncoderReset implements PositionReset {
 
 ### 5. 上层流程骨架
 
+> r9 起本节的设计被取代：不再拆成宿主类、状态表、流程三个文件，也不为状态另建枚举和映射表。全部状态和转移写在 `Superstructure.buildRootGraph()` 里，直接使用 WPILib 的状态机，状态命令共用一个模板。现行做法见 spec 3.2 节和 `RootGraph.java.template`，下面保留 r6 的设计作为记录。
+
 #### 5.1 文件与职责
 
 ```text
