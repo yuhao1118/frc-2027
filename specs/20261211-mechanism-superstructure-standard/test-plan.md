@@ -124,6 +124,16 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | SIM | 复位、上位、下位三个场景 | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
 | 回放 | 用 r6 的源日志回放，导出状态序列 | 与 r9 的回放结果相同 |
 
+## 11. r11 增补：复位期间的按键被丢弃（FR-014）
+
+| 检查 | 操作 | 预期结果 |
+| --- | --- | --- |
+| 复位期间按键被丢弃 | `SuperstructureTest.requestDuringResetIsDiscarded` | 状态保持 `IDLE`，目标为 NaN，复位每周期推进；复位完成后保持当前位置，重新按键才执行 |
+| 故障锁定期间仍接受请求 | `SuperstructureTest.resetTimeoutStopsUntilNewRequest` | 复位超时后，新的请求让复位重新开始 |
+| 全部测试 | 执行上面的构建命令 | 通过 |
+| SIM（标准） | 复位、上位、下位三个场景 | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+| SIM（复位期间按键） | 后台交替按十字键上、下直到复位完成，再等 1 秒，然后重新按键 | 复位在底部完成；复位完成后电梯留在底部不动；重新按键后到达上位和下位，截图 1 张 |
+
 ## 未验证项
 
 | 项 | 理由 |
@@ -182,3 +192,13 @@ r10（2026-12-14）在 macOS 上执行：
 | 第 6 节 全部测试 | 119 项全部通过，连跑三遍 |
 | 第 6 节 SIM | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
 | 第 6 节 REPLAY | 85 对输出中 81 对逐样本一致。有分歧的 4 对：`Console`、`Scheduler/Events` 与 r9 相同；`Scheduler/Command`、`Scheduler/Requirements` 是命令名变了（占用电梯的命令从上层的状态命令变成 `Elevator/MoveTo`），变化的时间点相同。未配对的 2 项是 `Superstructure/FaultReason` 和 `Elevator/FaultReason`，故障原因改由机构记录。状态序列和变化时刻与 r9 的回放相同 |
+
+r11（2026-12-14）在 macOS 上执行：
+
+| 项 | 结果 |
+| --- | --- |
+| 第 11 节 复位期间按键被丢弃 | 通过 |
+| 第 11 节 故障锁定期间仍接受请求 | 通过 |
+| 第 6 节 全部测试 | 119 项全部通过 |
+| 第 6 节 SIM（标准） | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+| 第 6 节 SIM（复位期间按键） | 通过：按键 8 次，复位在底部完成；复位完成后等 1 秒，电梯仍停在底部（0.0009 m）；重新按键后到达上位 1.09 m、下位 0.20 m，截图 1 张 |

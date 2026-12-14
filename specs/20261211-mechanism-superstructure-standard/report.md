@@ -1,6 +1,6 @@
 # 验收报告
 
-分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，r9 让上层流程直接使用 WPILib 的状态机，r10 让每周期怎么动回到机构的基础命令，见下面各节。提交按时间顺序如下：
+分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，r9 让上层流程直接使用 WPILib 的状态机，r10 让每周期怎么动回到机构的基础命令，r11 让复位期间的按键被丢弃，见下面各节。提交按时间顺序如下：
 
 | 提交 | 内容 |
 | --- | --- |
@@ -28,7 +28,7 @@
 ## 最终行为
 
 - **机构基础命令（r10）**：电梯用 `Mechanism.run(...)` 提供 `moveTo(米)`、`hold()`、`stop()`。`moveTo` 每个周期推进复位，复位完成后下发目标，停在目标上并稳定后结束；断连、复位超时或运动超时时零输出并停下。到位用 WPILib `Debouncer` 的上升沿去抖，可运动时间用 WPILib `Timer`。上层流程能读的只有 `inFault()`、`isInitialized()`、`positionMeters()`。
-- **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表（r9）。每条业务流程在自己的文件里写出全部状态和转移（`ElevatorGraph`），`Superstructure.buildRootGraph()` 只做装配，并提供请求入口、停止状态和状态日志。`superstructure/` 有 `Superstructure`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。状态的命令直接用电梯的基础命令：动作状态是 `elevator.moveTo(目标)`，等待请求是 `elevator.hold().until(context::hasPending)`；根图内置停止状态，流程文件声明故障转移（r10）。
+- **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表（r9）。每条业务流程在自己的文件里写出全部状态和转移（`ElevatorGraph`），`Superstructure.buildRootGraph()` 只做装配，并提供请求入口、停止状态和状态日志。`superstructure/` 有 `Superstructure`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。状态的命令直接用电梯的基础命令：动作状态是 `elevator.moveTo(目标)`，等待请求是 `elevator.hold().until(context::hasPending)`；根图内置停止状态，流程文件声明故障转移（r10）。电梯复位完成前收到的请求直接丢弃，故障锁定期间照常接受（r11）。
 - **复位**：复位类在 `lib/hardware/reset/`，共用的接口是 `PositionReset`，两种复位是 `LimitReset`（堵转复位）和 `AbsoluteEncoderReset`（绝对编码器复位）；仿真用的硬限位是 `lib/hardware/simulation/HardStopSim`。判定、计时、读取电流和速度、写入零点、确认读数和超时都写在 `LimitReset` 里，只通过 `PositionReset.Device` 访问设备，不依赖电机厂商；电梯的真实 IO 实现这五个方法并持有一个 `LimitReset`（r8）。复位过程：朝底部限位输出 −1.5 V，定子电流达到 15 A 且速度低于 0.05 m/s 并持续 0.1 秒判定顶住，把底部记为行程下限；读数确认后报告复位完成。复位超过 5 秒报超时。复位由电梯的基础命令每个周期推进，复位完成前不下发目标，复位超时按故障处理（r10）。
 - **仿真**：电梯从 0.6 m 开始，转子读数带 0.3 m 零位偏置；复位经过真实 IO 和 CTRE 官方设备仿真完成，堵转电流由官方仿真算出。
 - **模板与文档**：三份模板只约束结构，方法名和查询项以电梯为示例，两台车的代号不出现在模板里；`Mechanism.java.template` 写出机构提供基础命令的写法，末尾是带时间的判断示例和有限行程机构可选的复位；上层流程的模板是 `RootGraph.java.template` 和 `Flow.java.template`；相关文档已同步。
@@ -172,6 +172,34 @@ r10 的证据：
 - `advantagescope-r10-lower.png`：光标在 +8.0 秒，位置 0.2017 m，状态 `IDLE`，定子电流 11.86 A
 - 源日志 `sim-r10-akit_26-12-14_16-11-13.wpilog`，回放日志 `replay-r10-akit_26-12-13_06-37-30_replayed.wpilog`，比对结果 `replay-compare-r10.txt`，状态对照 `state-r10.csv`
 
+## r11 修订
+
+用户 2026-12-14 确认复位期间按键不会干扰复位之后，要求复位期间屏蔽按键输入：
+
+- **请求入口丢弃复位期间的请求**：`Superstructure` 的 `requestUpper()`、`requestLower()` 在电梯复位完成前不把请求记进上下文。状态在复位期间保持 `IDLE`，复位完成后要重新按键，复位期间按的键不会补执行。
+- **故障锁定期间照常接受**：离开停止状态、重新开始复位都靠一个新的请求，所以复位超时后按键仍然有效。接受请求的条件是电梯已复位或处于故障。
+- **取代 r10 的一处行为变化**：r10 里“请求一到就提交，复位期间状态显示为动作状态”不再出现，复位期间的状态回到 `IDLE`。
+- **测试**：`SuperstructureTest` 新增“复位期间按键被丢弃”。三个在电梯读入输入之前就按键的用例改为先读一次输入，与实车上“先读输入、后处理按键”的顺序一致。
+
+| 项 | 操作 | 结果 |
+| --- | --- | --- |
+| 复位期间按键被丢弃 | `SuperstructureTest.requestDuringResetIsDiscarded` | 通过：状态保持 `IDLE`，目标为 NaN，复位每周期推进；复位完成后保持当前位置，重新按键才执行 |
+| 故障锁定期间接受请求 | `SuperstructureTest.resetTimeoutStopsUntilNewRequest` | 通过：复位超时后新的请求让复位重新开始 |
+| 全部测试 | `./gradlew spotlessCheck build` | 119 项全部通过 |
+| SIM（标准） | 用 r6 的 harness 重跑 | `RESET_ACCEPTANCE_PASS`：复位后读数 0.0002 m，上位 1.10 m，下位 0.21 m；状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`、`MOVE_LOWER`、`IDLE` |
+| SIM（复位期间按键） | 后台交替按十字键上、下直到复位完成，再等 1 秒，然后重新按键 | 按键 8 次，复位在底部完成（位置 0）；复位完成后等 1 秒，电梯仍停在底部（0.0009 m）；重新按键后到达上位 1.09 m、下位 0.20 m |
+| 回放 | 用 r6 的源日志回放，`replay-compare` 比对 | 与 r10 相同：85 对输出中 81 对逐样本一致，有分歧的 4 对都是调度器的记录，其中 `Scheduler/Command`、`Scheduler/Requirements` 只是命令名变了。状态序列和变化时刻与 r9、r10 相同 |
+| AdvantageScope | 用应用自己的消息接口打开两份日志并截图 | 4 张截图，见下方路径 |
+
+r11 的证据：
+
+- `advantagescope-r11-press-during-reset.png`：复位期间持续按键的日志，光标在 +4.4 秒。复位期间状态条带一直是 `IDLE`；复位完成后到重新按键之前，位置停在 0，状态 `IDLE`
+- `advantagescope-r11-reset.png`：光标在 +2.2 秒，电梯正在复位，状态 `IDLE`
+- `advantagescope-r11-upper.png`：光标在 +5.9 秒，位置 1.1017 m，状态 `IDLE`，定子电流 11.84 A
+- `advantagescope-r11-lower.png`：光标在 +8.0 秒，位置 0.2072 m，状态 `IDLE`
+- 标准流程的源日志 `sim-r11-akit_26-12-14_16-47-32.wpilog`；复位期间按键的源日志 `sim-r11-press-akit_26-12-14_16-47-14.wpilog`，验证脚本 `ResetDuringPressHarness.java` 和 `reset-press-harness.init.gradle`
+- 回放日志 `replay-r11-akit_26-12-13_06-37-30_replayed.wpilog`，比对结果 `replay-compare-r11.txt`
+
 ## 未验证
 
 | 项 | 理由 |
@@ -188,4 +216,4 @@ r10 的证据：
 
 ## 交付状态
 
-等待用户 review r7 到 r10。这些提交都在任务分支上，没有合入 `main`，没有推送。
+等待用户 review r7 到 r11。这些提交都在任务分支上，没有合入 `main`，没有推送。

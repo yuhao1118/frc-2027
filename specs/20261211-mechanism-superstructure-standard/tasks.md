@@ -44,3 +44,10 @@ r10（用户 2026-12-14 确认「好的，按这个方案实施」）：
 - [x] `SuperstructureTest` 按新的状态行为更新断言（复位期间的状态是动作状态）；`ElevatorQueriesTest` 改为通过 `moveTo` 命令验证；`ElevatorResetTest.positionControlWorksAfterReset` 改为通过命令走完整链路。
 - [x] FR-008：同步三份模板、`superstructure/AGENTS.md`、`subsystems/AGENTS.md`、`superstructure-template.md`、`module-template.md`、根 `AGENTS.md`、`ARCHITECTURE.md`、`commands-v3-architecture.md`、`logging.md`、`docs/AGENTS.md`。
 - [x] 完成 test-plan 第 10 节和整套测试，结果记入 report。
+
+r11（用户 2026-12-14 提出「复位期间建议屏蔽按键输入」）：
+
+- [x] FR-014：`Superstructure` 的请求入口在电梯复位完成前丢弃请求，故障锁定期间照常接受；复位期间状态保持 `IDLE`。
+- [x] `SuperstructureTest` 新增“复位期间按键被丢弃”；三个在电梯读入输入之前就按键的用例改为先读一次输入。
+- [x] FR-008：根图模板、`superstructure-template.md`、`superstructure/AGENTS.md`、`ARCHITECTURE.md` 补上这条规则。
+- [x] 完成 test-plan 第 11 节和整套测试，结果记入 report。
