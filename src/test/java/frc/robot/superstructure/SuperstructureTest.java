@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
-import frc.robot.superstructure.SuperstructureState.SystemState;
 import frc.robot.support.FakeElevatorIO;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -109,7 +108,7 @@ class SuperstructureTest {
     // 到位并稳定后动作完成，回到等待状态；等待状态保持到达的位置。
     arriveAt(UPPER);
     runUntil(
-        () -> superstructure.state() == SystemState.IDLE,
+        () -> "IDLE".equals(superstructure.stateName()),
         (int) Math.ceil(config.settleSeconds() / 0.01) + 5);
     assertEquals(List.of("Superstructure/IDLE"), elevatorCommands());
     assertEquals(UPPER, io.targetMeters, 1e-9);
@@ -134,7 +133,7 @@ class SuperstructureTest {
     // 位置始终不动，推进到超时之后：输出为零，进入停止状态。
     tick((int) Math.ceil(config.timeoutSeconds() / 0.01) + 3);
     assertTrue(io.stopped);
-    assertEquals(SystemState.FAULT_LATCHED, superstructure.state());
+    assertEquals("FAULT_LATCHED", superstructure.stateName());
     assertEquals(List.of("Superstructure/FAULT_LATCHED"), elevatorCommands());
 
     // 新请求把电梯带回动作状态，输出恢复。
@@ -150,7 +149,7 @@ class SuperstructureTest {
     tick(5);
 
     // 复位完成前一直停在等待状态：不下发位置目标，每个周期都在推进复位。
-    assertEquals(SystemState.IDLE, superstructure.state());
+    assertEquals("IDLE", superstructure.stateName());
     assertTrue(Double.isNaN(io.targetMeters));
     int resetCallsSoFar = io.resetCalls;
     tick(3);
@@ -171,12 +170,12 @@ class SuperstructureTest {
 
     // 复位超时按故障处理：输出为零，进入停止状态，等待着的请求被清掉。
     assertTrue(io.stopped);
-    assertEquals(SystemState.FAULT_LATCHED, superstructure.state());
+    assertEquals("FAULT_LATCHED", superstructure.stateName());
 
     // 再请求一次后重新开始复位。
     io.resetTimedOut = false;
     superstructure.requestLower();
-    runUntil(() -> superstructure.state() == SystemState.IDLE, 5);
+    runUntil(() -> "IDLE".equals(superstructure.stateName()), 5);
     int resetCallsSoFar = io.resetCalls;
     tick(3);
     assertEquals(resetCallsSoFar + 3, io.resetCalls, "离开停止状态后重新推进复位");

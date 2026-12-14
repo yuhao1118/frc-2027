@@ -1,8 +1,6 @@
 // 上下文：电梯流程长期存在的状态——待处理的请求和正在执行的请求。请求只在这里保存，流程读取它。
 package frc.robot.superstructure;
 
-import frc.robot.superstructure.SuperstructureState.SystemState;
-
 /** 电梯流程的上下文：待处理的请求和正在执行的请求。 */
 final class ElevatorContext {
   /** 电梯请求：去上位或下位。 */
@@ -47,14 +45,8 @@ final class ElevatorContext {
     pending = null;
   }
 
-  /** 按正在执行的请求选出对应的状态；没有正在执行的请求时是等待状态。 */
-  SystemState stateForCurrent() {
-    if (current == null) {
-      return SystemState.IDLE;
-    }
-    return switch (current) {
-      case UPPER -> SystemState.MOVE_UPPER;
-      case LOWER -> SystemState.MOVE_LOWER;
-    };
+  /** 正在执行的请求；等待请求的状态里没有正在执行的请求，此时为 null。 */
+  Request current() {
+    return current;
   }
 }

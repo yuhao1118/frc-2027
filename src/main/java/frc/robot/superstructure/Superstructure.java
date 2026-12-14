@@ -1,31 +1,22 @@
-// 上层流程的根图宿主：持有电梯和上下文，提供状态命令的模板、停止状态、故障转移和日志。
-// 它不认识具体的业务状态：每个状态的目标在状态表，转移和完成条件由流程文件登记。
-// 每个状态命令的顺序固定：测量（到位、超时）→ 判断完成条件 → 写目标。
+// 上层流程的根图：有哪些状态、每个状态做什么、状态之间怎么转移，都写在 buildRootGraph 里，直接使用 WPILib 的状态机。
+// 所有状态的命令共用一个模板 stateCommand，每周期按固定顺序运行：测量 → 判断完成条件 → 写目标。
+// 出现故障时，任何非停止状态都转入停止状态。
 package frc.robot.superstructure;
 
 import frc.robot.subsystems.elevator.Elevator;
-import frc.robot.superstructure.SuperstructureState.SystemState;
-import java.util.EnumMap;
-import java.util.Map;
+import frc.robot.superstructure.ElevatorContext.Request;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.StateMachine;
 import org.wpilib.command3.StateMachine.State;
 
-/** 上层流程的根图宿主：长期存在，每次 OpMode.start 调一次 buildRootGraph 得到新的根图。 */
+/** 上层流程的根图：长期存在，每次 OpMode.start 调一次 buildRootGraph 得到新的根图。 */
 public final class Superstructure {
-  /** 状态在流程里的角色，决定宿主类对它的通用处理。 */
-  public enum StageKind {
-    /** 等待请求：不检查运动超时。 */
-    IDLE,
-    /** 机构动作：检查运动超时。 */
-    ACTION
-  }
-
   /** 故障原因，日志与诊断用。 */
-  public enum FaultReason {
+  private enum FaultReason {
     NONE,
     MECHANISM_DISCONNECT,
     RESET_TIMEOUT,
@@ -35,27 +26,23 @@ public final class Superstructure {
   private final Elevator elevator;
   private final ElevatorContext context = new ElevatorContext();
 
-  // 流程登记的状态：状态对应的节点和它的角色。
-  private final Map<SystemState, State> states = new EnumMap<>(SystemState.class);
-  private final Map<SystemState, StageKind> kinds = new EnumMap<>(SystemState.class);
-
-  private SystemState state = SystemState.FAULT_LATCHED;
-  // 这一步的电梯目标（米），电梯复位后锁定。
-  private double stageTargetMeters;
-  private boolean targetLocked;
-  // 本周期的到位结果。
-  private boolean currentReady;
-  // 本周期是否检测到故障：根图据此从任何非停止状态转入停止状态。
+  // 状态命令共用的运行状态，每个状态命令进入时重新开始。
+  private String stateName = "IDLE";
   private boolean faulted;
   private FaultReason faultReason = FaultReason.NONE;
+  // 这一步的目标（米）：电梯复位后才锁定，之前读数不可信。
+  private double targetMeters;
+  private boolean targetLocked;
+  // 本周期的到位结果：电梯停在目标上并稳定。
+  private boolean ready;
 
   public Superstructure(Elevator elevator) {
     this.elevator = elevator;
   }
 
-  // ===== 请求：只记录，由等待请求的状态提交 =====
+  // ===== 请求：只记录，等待请求的状态读到后提交 =====
 
-  /** 遥控绑定调用：请求只记录，等待请求的状态读到后提交给动作状态。 */
+  /** 遥控绑定调用：请求只记录，等待请求的状态读到后交给动作状态。 */
   public void requestUpper() {
     context.requestUpper();
   }
@@ -68,57 +55,108 @@ public final class Superstructure {
 
   /** OpMode.start 调一次：清掉上一轮的请求，构造新的根图。 */
   public Command buildRootGraph() {
-    states.clear();
-    kinds.clear();
-    context.discardPending();
-
     StateMachine machine = new StateMachine("Superstructure");
-    State stopped = machine.addState(stoppedCommand());
-    states.put(SystemState.FAULT_LATCHED, stopped);
-    ElevatorGraph flow = new ElevatorGraph(this);
-    flow.addStates(machine);
-    machine.setInitialState(states.get(SystemState.IDLE));
+    context.discardPending();
+    faulted = false;
+    faultReason = FaultReason.NONE;
 
+    // 1. 状态：每个状态一个命令。
+    State idle =
+        machine.addState(waiting("IDLE", () -> elevator.isInitialized() && context.commit()));
+    State moveToUpper =
+        machine.addState(moving("MOVE_UPPER", SuperstructureConstants.UPPER_METERS));
+    State moveToLower =
+        machine.addState(moving("MOVE_LOWER", SuperstructureConstants.LOWER_METERS));
+    State stopped = machine.addState(stopped());
+    machine.setInitialState(idle);
+
+    // 2. 故障转移：任何非停止状态检测到故障，都转入停止状态。
     // 全局转移先声明：同一周期内多条转移同时成立时，先声明的生效。
-    machine.switchFromAny(allExceptStopped()).to(stopped).when(() -> faulted);
-    flow.declareTransitions(machine);
-    // 停止状态在有新请求时结束，回到等待状态。
-    stopped.switchTo(states.get(SystemState.IDLE)).whenComplete();
+    machine.switchFromAny(idle, moveToUpper, moveToLower).to(stopped).when(() -> faulted);
 
-    // 外层只等待状态机；根图整体被取消时电梯零输出。状态之间交接不停输出。
+    // 3. 业务转移。
+    Supplier<State> requestedAction =
+        () -> {
+          if (context.current() == Request.UPPER) {
+            return moveToUpper;
+          }
+          return moveToLower;
+        };
+    // 等待请求的状态完成时，转到请求对应的动作状态。
+    idle.switchTo(requestedAction).whenComplete();
+    // 动作完成后回到等待；动作中来了新请求，立即转到新请求对应的动作状态。
+    moveToUpper.switchTo(idle).whenComplete();
+    moveToUpper.switchTo(requestedAction).when(context::commit);
+    moveToLower.switchTo(idle).whenComplete();
+    moveToLower.switchTo(requestedAction).when(context::commit);
+    // 停止状态在有新请求时结束，回到等待状态。
+    stopped.switchTo(idle).whenComplete();
+
+    // 4. 根图：外层只等待状态机；根图整体被取消时电梯零输出。状态之间交接不停输出。
     return Command.noRequirements(coroutine -> coroutine.await(machine))
-        .whenCanceled(this::stopAll)
+        .whenCanceled(elevator::handleDisabled)
         .named("SuperstructureRoot");
   }
 
-  private State[] allExceptStopped() {
-    return states.keySet().stream()
-        .filter(id -> id != SystemState.FAULT_LATCHED)
-        .map(states::get)
-        .toArray(State[]::new);
+  // ===== 状态命令的模板 =====
+
+  /** 等待请求的状态：保持复位后锁定时的位置，不检查运动超时；completes 为真时结束。 */
+  private Command waiting(String name, BooleanSupplier completes) {
+    return stateCommand(name, completes, elevator::positionMeters, false);
   }
 
-  /** 登记一个状态：命令占用电梯，每周期先测量、再判断完成条件、最后写目标。离开只靠流程声明的转移。 */
-  void stage(StateMachine machine, SystemState state, StageKind kind, BooleanSupplier completes) {
-    kinds.put(state, kind);
-    states.put(state, machine.addState(stageCommand(state, completes)));
+  /** 去某个高度的动作状态：检查运动超时，电梯停在目标上时结束。 */
+  private Command moving(String name, double meters) {
+    BooleanSupplier arrived =
+        () -> {
+          if (!ready) {
+            return false;
+          }
+          context.finish();
+          return true;
+        };
+    return stateCommand(name, arrived, () -> meters, true);
   }
 
-  // ===== 状态命令的固定顺序 =====
-
-  private Command stageCommand(SystemState state, BooleanSupplier completes) {
+  /**
+   * 所有状态共用的命令：占用电梯，每周期按“测量 → 判断完成条件 → 写目标”运行。 目标在电梯复位完成后才锁定；checkTimeout
+   * 为真时检查运动超时。检测到故障时停在当周期，根图随即转入停止状态。
+   */
+  private Command stateCommand(
+      String name, BooleanSupplier completes, DoubleSupplier target, boolean checkTimeout) {
     return Command.requiring(elevator)
         .executing(
             coroutine -> {
-              enterStage(state);
+              stateName = name;
+              targetLocked = false;
+              ready = false;
               while (true) {
-                measureStage();
-                if (faulted) {
+                // 1. 测量：推进复位，检查故障，读到位结果。
+                elevator.resetPosition();
+                boolean fault = checkCommonFaults();
+                if (!fault) {
+                  lockTarget(target);
+                  // 复位没完成时电梯算被限制：不算到位，也不累计可运动时间。
+                  boolean held = !elevator.isInitialized();
+                  ready = !held && elevator.atTarget(targetMeters);
+                  elevator.tickMotion(held);
+                  // 等待请求的状态保持位置，不是运动，不检查运动超时。
+                  if (checkTimeout) {
+                    fault = checkMotionTimeout();
+                  }
+                }
+
+                if (fault) {
                   // 故障当周期已零输出；停在这里，根图随即转入停止状态。
                   coroutine.park();
                 } else {
+                  // 2. 判断完成条件。
                   boolean finished = completes.getAsBoolean();
-                  writeStageOutputs();
+                  // 3. 写目标。
+                  if (targetLocked) {
+                    elevator.applyGoal(targetMeters);
+                  }
+                  recordOutputs();
                   if (finished) {
                     return;
                   }
@@ -126,80 +164,54 @@ public final class Superstructure {
                 }
               }
             })
-        .named("Superstructure/" + state.name());
+        .named("Superstructure/" + name);
   }
 
-  private void enterStage(SystemState next) {
-    state = next;
-    faulted = false;
-    faultReason = FaultReason.NONE;
-    currentReady = false;
-    // 电梯复位后读数才可信，这一步的目标在复位后才锁定。
-    if (elevator.isInitialized()) {
-      lockStageTarget();
+  /** 电梯复位完成后锁定这一步的目标，并让运动计时重新开始。 */
+  private void lockTarget(DoubleSupplier target) {
+    if (targetLocked || !elevator.isInitialized()) {
+      return;
     }
-  }
-
-  /** 锁定这一步的目标：等待请求的状态因此保持锁定时的位置。 */
-  private void lockStageTarget() {
-    stageTargetMeters =
-        SuperstructureState.targets(state, elevator.positionMeters()).elevatorMeters();
+    targetMeters = target.getAsDouble();
     targetLocked = true;
     elevator.startMotion();
   }
 
-  // 测量：推进复位、检查故障、读到位结果、计时。检测到故障时置 faulted 并零输出。
-  private void measureStage() {
-    // 有限行程的机构先复位，复位完成后读数才可信。
-    elevator.resetPosition();
+  /** 检查断连和复位超时；出现故障时零输出并返回 true。 */
+  private boolean checkCommonFaults() {
     if (!elevator.connected()) {
-      handleFault(FaultReason.MECHANISM_DISCONNECT);
-      return;
+      raiseFault(FaultReason.MECHANISM_DISCONNECT);
+      return true;
     }
     if (elevator.isResetTimedOut()) {
-      handleFault(FaultReason.RESET_TIMEOUT);
-      return;
+      raiseFault(FaultReason.RESET_TIMEOUT);
+      return true;
     }
-    // 进入状态时还没复位的目标，在复位完成后的第一个周期锁定。
-    if (!targetLocked && elevator.isInitialized()) {
-      lockStageTarget();
-    }
-
-    // 复位没完成时电梯算被限制：不算到位，也不累计可运动时间。
-    boolean held = !elevator.isInitialized();
-    currentReady = !held && elevator.atTarget(stageTargetMeters);
-    elevator.tickMotion(held);
-    // 等待请求的状态保持位置，不是运动，不检查运动超时。
-    if (kinds.get(state) == StageKind.ACTION && elevator.motionTimedOut(stageTargetMeters)) {
-      handleFault(FaultReason.MOTION_TIMEOUT);
-    }
+    return false;
   }
 
-  private void writeStageOutputs() {
-    if (targetLocked) {
-      elevator.applyGoal(stageTargetMeters);
+  /** 检查运动超时：没有到位，并且可运动时间达到时限。出现故障时零输出并返回 true。 */
+  private boolean checkMotionTimeout() {
+    if (!elevator.motionTimedOut(targetMeters)) {
+      return false;
     }
-    recordOutputs();
+    raiseFault(FaultReason.MOTION_TIMEOUT);
+    return true;
   }
 
-  private void handleFault(FaultReason reason) {
+  private void raiseFault(FaultReason reason) {
     faulted = true;
     faultReason = reason;
     elevator.handleDisabled();
     recordOutputs();
   }
 
-  // 根图整体被取消（禁用、切换模式或被抢占）：电梯零输出。
-  private void stopAll() {
-    elevator.handleDisabled();
-  }
-
   // 停止状态：电梯零输出。进入时清掉待处理的请求，等新的请求才回到等待状态。
-  private Command stoppedCommand() {
+  private Command stopped() {
     return Command.requiring(elevator)
         .executing(
             coroutine -> {
-              state = SystemState.FAULT_LATCHED;
+              stateName = "FAULT_LATCHED";
               context.discardPending();
               while (!context.hasPending()) {
                 elevator.handleDisabled();
@@ -211,40 +223,15 @@ public final class Superstructure {
         .named("Superstructure/FAULT_LATCHED");
   }
 
-  // ===== 流程使用的节点与查询 =====
-
-  /** 当前根图里某个状态对应的节点。 */
-  State stageState(SystemState state) {
-    return states.get(state);
-  }
-
-  /** 按上下文里正在执行的请求选出等待状态或动作状态，在转移发生时才读取。 */
-  Supplier<State> idleState() {
-    return () -> states.get(context.stateForCurrent());
-  }
-
-  /** 本周期的到位结果：电梯停在目标上并稳定。 */
-  boolean ready() {
-    return currentReady;
-  }
-
-  Elevator elevator() {
-    return elevator;
-  }
-
-  ElevatorContext context() {
-    return context;
-  }
-
-  // ===== 日志 =====
+  // ===== 日志与观测 =====
 
   private void recordOutputs() {
-    Logger.recordOutput("Superstructure/State", state.name());
+    Logger.recordOutput("Superstructure/State", stateName);
     Logger.recordOutput("Superstructure/FaultReason", faultReason.name());
   }
 
-  /** 当前状态，测试与观测用。 */
-  SystemState state() {
-    return state;
+  /** 当前状态的名称，测试与观测用。 */
+  String stateName() {
+    return stateName;
   }
 }
