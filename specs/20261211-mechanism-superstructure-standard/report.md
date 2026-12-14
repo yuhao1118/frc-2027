@@ -52,7 +52,7 @@
 | REPLAY | `AKIT_LOG_PATH=<源日志> ./gradlew run`，用 `scripts/wpilog_query.py replay-compare` 比对 | 86 对输出中 84 对逐字节一致。`Console` 的差异是时间戳；`Scheduler/Events` 的差异只是 JSON 键的顺序，按内容比较 6 行全部相同。`Superstructure/*`、`Elevator/*` 全部一致 |
 | AdvantageScope | 用应用自己的消息接口打开日志并截图 | 3 张截图：复位过程、到达上位、到达下位，见下方路径 |
 
-SIM 的源日志、回放日志、harness 和截图在任务 worktree 的 `.trae/evidence/mechanism-superstructure-standard/`（该目录不进版本管理）：
+SIM 的源日志、回放日志、harness 和截图在本地工作区的 `.trae/evidence/mechanism-superstructure-standard/`（该目录不进版本管理；任务分支合入后位于 `main` 的工作区）：
 
 - `advantagescope-reset.png`：光标在 +2.2 秒，电梯正在下降。位置曲线从 0.90 m 降到 0；`Initialized` 条带在约 +3.3 秒由 false 变 true；状态条带在这之后仍是 `IDLE`
 - `advantagescope-upper.png`：光标在 +5.9 秒，位置 1.1017 m，状态 `IDLE`，定子电流 11.86 A
