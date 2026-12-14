@@ -15,17 +15,7 @@
 | 数值 | `XxxConstants.java` | 1，必选 | 只放数据 |
 | 模块规则 | `AGENTS.md` | 1，必选 | 本文件 |
 
-当前机器人对应的文件：
-
-| 角色 | 文件 | 说明 |
-| --- | --- | --- |
-| 根图宿主 | [Superstructure.java](Superstructure.java) | 骨架；目前直接持有电梯 |
-| 状态表 | [SuperstructureState.java](SuperstructureState.java) | 四个状态和它们的电梯目标 |
-| 流程 | [ElevatorGraph.java](ElevatorGraph.java) | 电梯去上位或下位 |
-| 赛题上下文 | [ElevatorContext.java](ElevatorContext.java) | 待处理的请求和正在执行的请求 |
-| 数值 | [SuperstructureConstants.java](SuperstructureConstants.java) | 电梯上位、下位的高度 |
-
-新赛题时重写状态表、流程、赛题上下文和数值。换成其他机构时，改宿主类里持有的机构和读取的查询。
+目录里的现有文件按上表的角色命名，写法以它们为例，[Superstructure.java](Superstructure.java) 是宿主类。新赛题时重写状态表、流程、赛题上下文和数值；换成其他机构时，改宿主类里持有的机构和读取的查询。
 
 ## 命名
 

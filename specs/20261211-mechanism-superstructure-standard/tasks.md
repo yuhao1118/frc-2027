@@ -26,3 +26,4 @@ r8（用户 2026-12-14 确认「可以，开始实现」）：
 - [x] FR-007、FR-008：模板的复位一节改为五处接入；同步两份 AGENTS、`module-template.md`、`superstructure-template.md`、根 `AGENTS.md`、`README`、`ARCHITECTURE`、`commands-v3-architecture.md` 里的包名和接口名。
 - [x] 完成 test-plan 第 8 节和整套测试，结果记入 report。
 - [x] 常量归属的规则（机构参数、姿态与互锁、场地与赛题三层）写进 `superstructure-template.md` 和 `superstructure/AGENTS.md`，用户 2026-12-14 确认。
+- [x] `superstructure/AGENTS.md` 去掉“当前机器人对应的文件”一表，规则里不再出现当前设想的具体机构（用户 2026-12-14 意见）。
