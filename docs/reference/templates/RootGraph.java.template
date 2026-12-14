@@ -1,55 +1,38 @@
-// 根图模板：上层流程怎么写。照 buildRootGraph 的写法，直接使用 WPILib 的状态机。
-// 不为状态另建枚举或映射表：状态就是 machine.addState(...) 返回的 State 对象。
-// 所有状态命令共用一个模板，每周期按“测量 → 判断完成条件 → 写目标”运行。
+// 根图模板：宿主类怎么装配根图。这里只有装配和状态命令的模板，不随业务流程变化。
+// 直接使用 WPILib 的状态机，不为状态另建枚举或映射表；具体的业务状态和转移写在流程文件里（见 Flow.java.template）。
 package frc.robot.superstructure;
 
 public final class Superstructure {
-  // ……持有机构和请求上下文，以及状态命令模板要用的几个字段
+  // ……持有机构、请求上下文，以及状态命令模板要用的几个字段
 
-  /** 每次使能调用一次：清掉上一轮的请求，构造新的根图。 */
+  /** 每次使能调用一次：清掉上一轮的请求，把各条流程装配成新的根图。 */
   public Command buildRootGraph() {
     StateMachine machine = new StateMachine("Superstructure");
     context.discardPending();
     faulted = false;
 
-    // 1. 状态：每个状态一个命令，命令由 waiting、moving 这类模板方法生成，状态名写在命令名里。
-    State idle =
-        machine.addState(waiting("IDLE", () -> mechanism.isInitialized() && context.commit()));
-    State stepOne = machine.addState(moving("STEP_ONE", XxxConstants.STEP_ONE_TARGET));
-    State stepTwo = machine.addState(moving("STEP_TWO", XxxConstants.STEP_TWO_TARGET));
+    // 停止状态由这里提供：各条流程出故障时都转到它。
     State stopped = machine.addState(stopped());
-    machine.setInitialState(idle);
+    // 每条流程把自己的状态和转移加进根图，并返回流程的入口状态。
+    State entry = new XxxGraph(context).addTo(machine, this, stopped);
+    machine.setInitialState(entry);
 
-    // 2. 故障转移：任何非停止状态检测到故障，都转入停止状态。全局转移先声明。
-    machine.switchFromAny(idle, stepOne, stepTwo).to(stopped).when(() -> faulted);
-
-    // 3. 业务转移：紧跟在状态后面声明。
-    Supplier<State> requestedStep =
-        () -> {
-          // 按正在执行的请求选出动作状态
-          return stepOne;
-        };
-    idle.switchTo(requestedStep).whenComplete();
-    stepOne.switchTo(idle).whenComplete();
-    stepOne.switchTo(requestedStep).when(context::commit);   // 动作中来了新请求，立即改目标
-    stepTwo.switchTo(idle).whenComplete();
-    stopped.switchTo(idle).whenComplete();
-
-    // 4. 根图：外层只等待状态机；根图整体被取消时机构零输出。
+    // 根图：外层只等待状态机；根图整体被取消时机构零输出。
     return Command.noRequirements(coroutine -> coroutine.await(machine))
         .whenCanceled(mechanism::handleDisabled)
         .named("SuperstructureRoot");
   }
 
-  // ===== 状态命令的模板 =====
+  // ===== 状态命令的模板：流程文件用这两个方法生成状态的命令 =====
 //   waiting(name, completes)   等待请求：保持复位后锁定的位置，不检查运动超时
 //   moving(name, target)        机构动作：检查运动超时，停在目标上时结束
-//   stopped()                   停止状态：零输出，有新请求时结束
 //   stateCommand(...)           共用的命令模板，每周期：
 //                                 1. 测量：推进复位，检查断连、复位超时、运动超时，读到位结果
-//                                 2. 判断完成条件
-//                                 3. 写目标：机构复位完成后才锁定目标
+//                                 2. 判断完成条件：机构复位完成、目标锁定之前，状态不会结束
+//                                 3. 写目标
 //                               检测到故障时零输出并停在当周期，根图随即转入停止状态。
+//   stopped()                   停止状态：零输出，有新请求时结束
+//   faulted()                   本周期是否检测到故障，流程文件用它声明故障转移
 //
 // 完整写法见 superstructure/Superstructure.java。
 }

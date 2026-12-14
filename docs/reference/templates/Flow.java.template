@@ -1,0 +1,38 @@
+// 流程文件模板：一条业务流程怎么写。每条流程一个文件，复制为 <Name>Graph.java。
+// 这里是这条流程的全部内容：状态、故障转移和业务转移，直接使用 WPILib 的状态机 API。
+// 状态的命令由根图的模板生成（host.waiting、host.moving），这里不重复写每周期的逻辑。
+package frc.robot.superstructure;
+
+/** 一条流程。 */
+final class <Name>Graph {
+  private final XxxContext context;
+
+  <Name>Graph(XxxContext context) {
+    this.context = context;
+  }
+
+  /** 把这条流程加进根图：声明状态、故障转移和业务转移，返回流程的入口状态。 */
+  State addTo(StateMachine machine, Superstructure host, State stopped) {
+    // 1. 状态：每个状态一个命令，状态名写在命令名里。
+    State idle = machine.addState(host.waiting("IDLE", context::commit));
+    State stepOne = machine.addState(host.moving("STEP_ONE", XxxConstants.STEP_ONE_TARGET));
+    State stepTwo = machine.addState(host.moving("STEP_TWO", XxxConstants.STEP_TWO_TARGET));
+
+    // 2. 故障转移：这条流程的任何状态检测到故障，都转入停止状态。全局转移先声明。
+    machine.switchFromAny(idle, stepOne, stepTwo).to(stopped).when(host::faulted);
+
+    // 3. 业务转移：紧跟在状态后面声明。
+    Supplier<State> requestedStep =
+        () -> {
+          // 按正在执行的请求选出动作状态
+          return stepOne;
+        };
+    idle.switchTo(requestedStep).whenComplete();
+    stepOne.switchTo(idle).whenComplete();
+    stepOne.switchTo(requestedStep).when(context::commit);   // 动作中来了新请求，立即改目标
+    stepTwo.switchTo(idle).whenComplete();
+    // 停止状态在有新请求时结束，回到入口状态。
+    stopped.switchTo(idle).whenComplete();
+    return idle;
+  }
+}

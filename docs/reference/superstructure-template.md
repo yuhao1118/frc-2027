@@ -9,20 +9,31 @@
 | 模板 | 用途 |
 | --- | --- |
 | [Mechanism.java.template](templates/Mechanism.java.template) | 新机构：按 Config、IO、真实 IO、仿真 IO、Assembly、机构类分节；末尾是带时间的查询示例和可选的复位 |
-| [RootGraph.java.template](templates/RootGraph.java.template) | 上层流程的根图：状态、故障转移、业务转移、根图的写法 |
+| [RootGraph.java.template](templates/RootGraph.java.template) | 根图的装配：把各条流程装配成一张根图，保存所有状态共用的命令模板、故障检查和停止状态 |
+| [Flow.java.template](templates/Flow.java.template) | 一条业务流程：这条流程的全部状态和转移，每条流程一个文件 |
 
 模板只约束结构：文件怎么分工、谁读谁、每个周期按什么顺序做。方法名、查询项和数值按当前机器人和赛题来定，模板里的名字只是示例。现成的例子在 `subsystems/elevator/`（机构）和 `superstructure/`（根图）。
 
-## 怎么写根图
+## 怎么写
 
-根图写在 `Superstructure.buildRootGraph()` 里，从上到下分四步：
+上层流程分两类文件，按“谁会变化”分开：
 
-1. **状态**：`machine.addState(命令)`，每个状态一个命令。命令由 `waiting(...)`、`moving(...)` 这类模板方法生成，状态名直接写在命令名里。
-2. **故障转移**：只写一条，`machine.switchFromAny(除停止状态外的全部状态).to(stopped).when(() -> faulted)`。
+| 文件 | 放什么 | 是否随流程变化 |
+| --- | --- | --- |
+| `Superstructure.java` | 根图的装配、状态命令的模板、故障检查、停止状态、日志 | 不变 |
+| `XxxGraph.java` | 一条业务流程的全部状态和转移，每条流程一个文件 | 每加一条流程多一个文件 |
+
+**流程文件**（`XxxGraph`）直接使用 WPILib 的状态机，从上到下分三步：
+
+1. **状态**：`machine.addState(命令)`，每个状态一个命令。命令由根图的 `waiting(...)`、`moving(...)` 模板方法生成，状态名直接写在命令名里。
+2. **故障转移**：每条流程写一条，`machine.switchFromAny(这条流程的全部状态).to(stopped).when(host::faulted)`，`stopped` 由根图提供。
 3. **业务转移**：紧跟在状态后面声明，`state.switchTo(目标).whenComplete()` 表示状态完成时转走，`.when(条件)` 表示条件成立时转走。目标可以是一个到转移时才读取的 `Supplier<State>`。
-4. **根图**：用一个不占用机构的外层命令等待状态机，并在被取消时让机构零输出。
 
-所有状态的命令共用一个模板，每周期按固定顺序运行：测量 → 判断完成条件 → 写目标。检测到故障时零输出并停下，根图随即转入停止状态。请求只保存在上下文里，转移条件和完成条件读取上下文。
+`addTo(...)` 返回流程的入口状态，根图把它设为状态机的初始状态。请求只保存在上下文里，转移条件和完成条件读取上下文。
+
+**根图**（`Superstructure.buildRootGraph()`）只做装配：创建停止状态，逐条调用流程的 `addTo(...)`，设初始状态，最后返回一个不占用机构的外层命令等待状态机，并在被取消时让机构零输出。
+
+所有状态的命令共用一个模板，每周期按固定顺序运行：测量 → 判断完成条件 → 写目标。机构复位完成、目标锁定之前，状态不会结束。检测到故障时零输出并停下，根图随即转入停止状态。
 
 ## 机构向流程提供什么
 
@@ -71,8 +82,8 @@
 
 1. 机构按需要提供写入目标和状态查询；有限行程的机构按设计选一种复位。
 2. 写请求上下文和数值。
-3. 在 `buildRootGraph()` 里写出状态、故障转移和业务转移。
+3. 每条业务流程写一个流程文件，并在 `buildRootGraph()` 里加一行 `addTo(...)`。
 4. 按新机器人的结构决定是否需要机构运动学和场地几何文件。
 5. 用仿真验证，本工程的场景见[标准场景](verification-scenarios.md)；机构目标、到位和超时规则不变的重构，用回放对照确认行为不变。
 
-`Superstructure` 持有当前机器人的机构；换成其他机构时，改它持有的机构、状态命令模板里读取的查询，以及 `buildRootGraph()` 里的状态和转移。
+`Superstructure` 持有当前机器人的机构；换成其他机构时，改它持有的机构、状态命令模板里读取的查询，以及各条流程文件里的状态和转移。

@@ -23,7 +23,7 @@ frc/robot/
 | --- | --- | --- |
 | `subsystems/<name>/` 里的 `Name` | 持有 IO 与 Config；实现 `Mechanism`；用工厂方法提供返回 `Command` 的基础动作，或提供每周期调用的目标写入和到位、超时、复位查询 | 跨机构顺序、上层分支、按钮绑定 |
 | `commands/<module>/` | 复杂且可复用的单机构算法；由绑定、OpMode 或自动工厂直接构造 | 两行就能写完的转发、跨机构协调 |
-| `superstructure/` | 持有机构，在 `buildRootGraph()` 里直接用状态机定义唯一的上层状态机：全部状态、转移和完成条件 | 访问 IO、读取按钮；不为状态另建枚举或映射表 |
+| `superstructure/` | 持有机构，在 `buildRootGraph()` 里把各条流程装配成唯一的上层状态机；每条流程在自己的文件里直接用状态机写出状态、转移和完成条件 | 访问 IO、读取按钮；不为状态另建枚举或映射表 |
 | `opmode/` | 调 `buildRootGraph()` 并交给调度器；把按钮绑定到业务请求 | 定义状态、直接控制机构 |
 | `controls/` | 记录手柄输入、提供 `Trigger` | 控制决策 |
 
@@ -277,7 +277,7 @@ public abstract class RobotOpMode implements OpMode {
 工程里已有两处可以直接照着写：
 
 - 机构与状态查询的例子：`subsystems/elevator/Elevator.java`（写入目标 `applyGoal`、到位 `atTarget`、复位 `resetPosition`）。复杂算法的写法见 `commands/drive/`，每个类实现 `Command`，`run(Coroutine)` 里按「开始 → 每周期一步 → 结束」循环，退出清理写在 `onExit`、取消结果写在 `onCancel`。
-- 根图：`superstructure/Superstructure.java` 的 `buildRootGraph()`，状态和转移都写在这个方法里；OpMode 基类 `opmode/RobotOpMode.java`。
+- 根图：`superstructure/Superstructure.java` 的 `buildRootGraph()` 负责装配，状态和转移写在流程文件里，例如 `ElevatorGraph.java`；OpMode 基类 `opmode/RobotOpMode.java`。
 
 调度事件日志由 `Robot` 把 v3 事件映射到原有日志键：`Scheduled` 记 `INITIALIZE`，`Completed` 记 `FINISH`，`Interrupted`、`Canceled` 与出错记 `INTERRUPT`，一次中断只记一条。
 
