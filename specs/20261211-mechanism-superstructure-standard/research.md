@@ -142,3 +142,13 @@
 | 瞄准解算 | `util/GenericShooterResolver.java`（193 行） | 按距离插值出飞轮转速、俯仰和飞行时间，带前瞻迭代 | 2026 赛题专属，2027 有发射机构时再评估 |
 | 比赛阶段计时 | `match/TeleopPhaseCalculator.java`、`TeleopPhaseSnapshot.java`、`TeleopPhaseTracker.java` | 计算遥控赛段的剩余时间并记录 | 2026 赛题专属 |
 | 机器人状态缓存 | `RobotState.java` | 给瞄准用的位姿和速度缓存 | 不搬：位姿出现了第二个来源，本工程规定位姿只读 `Drive` |
+
+## 10. 复位的逻辑放在哪
+
+| 来源 | 做法 | 结论 |
+| --- | --- | --- |
+| 1678 2026，`frc/lib/bases/ServoMotorSubsystem.java` | 复位写在机构基类里：`io.applySetpoint(电压)`，读速度低于阈值并保持一段时间后 `setCurrentPosition(零点)`，`DelayedBoolean` 限制时长；机构通过带 `ServoHomingConfig` 的构造函数获得复位 | 采纳：判定逻辑只写一次，机构只提供参数。不采纳基类继承，本工程的机构不继承基类 |
+| 254 2025，`lib/subsystems/ServoMotorSubsystem.java`、`TalonFXIO.java` | 基类通过统一的电机 IO 访问设备：`setVoltageOutput`、`readInputs`、`setCurrentPosition`、`setCurrentPositionAsZero`，复位不需要知道具体机构 | 采纳：复位对象只依赖统一的电机读写（输出电压、读电流和速度、写入位置），不依赖机构 |
+| CTRE `wpiapi-java` 26.2.0（本机 Gradle 缓存） | 类列表里没有堵转复位或归零相关的类，只有硬件限位开关和软件限位的配置 | 堵转判定需要自己写；写一次，放在复位类里 |
+
+r8 的结论：`LimitReset`、`AbsoluteEncoderReset` 做成类，封装计时、去抖、读取电流和速度、写入零点和超时，在机构的真实 IO 里组合；两种复位共用接口 `PositionReset`。

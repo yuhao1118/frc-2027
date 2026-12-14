@@ -8,11 +8,12 @@
 
 | 位置 | 类型 | 内容 | 来源 |
 | --- | --- | --- | --- |
-| `lib/hardware/io/` | `LimitReset` | 接口，一个方法 `reset()`：堵转复位 | 新增，3.3 节 |
-| `lib/hardware/io/` | `AbsoluteEncoderReset` | 接口，一个方法 `reset()`：绝对编码器复位 | 新增，3.3 节 |
+| `lib/hardware/reset/` | `PositionReset` | 接口：`update()`、`cancel()`、`isInitialized()`、`isTimedOut()`，两种复位共用；内含设备能力接口 `Device`，由机构的真实 IO 实现 | 新增（r8），第 3 节 |
+| `lib/hardware/reset/` | `LimitReset` | 类，堵转复位：朝限位输出、判定顶住、写入零点、确认读数、超时；不依赖厂商 | 新增（r8），第 3 节 |
+| `lib/hardware/reset/` | `AbsoluteEncoderReset` | 类，绝对编码器复位：读编码器、换算、写入电机位置，失败重试；不依赖厂商 | 新增（r8），第 4 节 |
 | `lib/hardware/simulation/` | `HardStopSim` | 仿真用的硬限位，第 6 节 | 新增 |
 
-命名的约定：复位接口是“复位依据 + `Reset`”；仿真用的类是“用途 + `Sim`”。带时间的判断不建新类，直接用 WPILib 的 `Debouncer` 和 `Timer`。
+命名的约定：复位的类是“复位依据 + `Reset`”，两种复位共用的接口是 `PositionReset`；仿真用的类是“用途 + `Sim`”。带时间的判断不建新类，直接用 WPILib 的 `Debouncer` 和 `Timer`。
 
 ### 2. 电梯的标准查询
 
@@ -53,24 +54,60 @@ motionTimedOut(m)   -> !withinTarget(m) && movableTime.hasElapsed(config.timeout
 #### 3.1 接口
 
 ```java
-// lib/hardware/io/LimitReset.java
-/** 堵转复位：朝限位方向开环输出，顶住后把限位处记为已知位置。用这种方式复位的机构，IO 接口继承本接口。 */
-public interface LimitReset {
-  /** 每个周期调用一次，直到输入里的 initialized 为真。 */
-  void reset();
+// lib/hardware/reset/PositionReset.java
+/** 机构位置读数的复位。真实 IO 持有一种复位，每个周期推进，停止输出时中止；在输入里报告 initialized 和 resetTimedOut。 */
+public interface PositionReset {
+  /** 每个周期调用一次，直到 isInitialized() 为真。 */
+  void update();
+
+  /** 停止输出时调用：中止当前的复位，下一次 update() 重新开始。 */
+  void cancel();
+
+  boolean isInitialized();
+
+  boolean isTimedOut();
+
+  /** 复位需要的设备能力，用机构自己的单位。由机构的真实 IO 实现，复位类只通过它访问设备。 */
+  interface Device {
+    void setVoltage(double volts);                    // 开环输出
+
+    boolean setPosition(double position);       // 把当前位置写成给定值，返回设备是否接受
+
+    double position();
+
+    double velocity();
+
+    double statorCurrentAmps();
+  }
 }
 ```
 
-#### 3.2 真实 IO 的实现
-
-`ElevatorIO` 继承 `LimitReset`，输入增加两个状态：
-
-```java
-public boolean initialized;     // 位置读数是否可信
-public boolean resetTimedOut;    // 复位是否超时
 ```
 
-`ElevatorIOPhoenix.reset()` 是堵转判定在 main 上的第一份实现，也是模板复位一节的参考实现：
+#### 3.2 `LimitReset` 类
+
+判定逻辑只写在这个类里，机构的真实 IO 只调用它的四个方法（r8 把这段逻辑从 `ElevatorIOPhoenix` 移进类里）：
+
+```java
+/** 参数，用机构单位。 */
+public record Config(
+    double volts,                   // 朝限位方向开环输出的电压
+    double currentThresholdAmps,   // 判定顶住的电流阈值
+    double velocityThreshold,      // 判定顶住的速度阈值
+    double debounceSeconds,         // 两个条件同时满足的持续时间
+    double timeoutSeconds,          // 复位超时
+    double positionAtLimit,         // 限位处的位置，复位完成后写进位置读数
+    double positionTolerance) {}    // 读数与限位处相差多少以内算确认
+
+/** device：通常是机构的真实 IO 自己，它决定驱动哪些电机、读哪一台的信号。 */
+public LimitReset(PositionReset.Device device, Config config)
+public void update()               // 推进复位
+public void cancel()               // 中止，下一次重新计时
+public boolean isInitialized()
+public boolean isTimedOut()
+```
+
+类的内部状态：未开始、朝限位输出、已写入零点等待读数确认、已完成、已超时。去抖用 WPILib 的 `Debouncer`，超时用 WPILib 的 `Timer`。
 
 | 步骤 | 做法 |
 | --- | --- |
@@ -82,17 +119,70 @@ public boolean resetTimedOut;    // 复位是否超时
 
 去抖和计时用系统时钟。回放不运行 IO，这两个状态由日志恢复。
 
-`ElevatorConfig` 增加五个参数，命名沿用父项目：
+`LimitReset.Config` 的七个参数由 `ElevatorConfig` 持有一份，数值不变：
 
 | 参数 | 取值 | 说明 |
 | --- | --- | --- |
-| `calibrationVolts` | −1.5 | 朝底部限位推 |
-| `calibrationCurrentThresholdAmps` | 15 | 仿真实测 −1.5 V 时定子电流 59 A，15 A 留有余量 |
-| `calibrationVelocityThresholdMps` | 0.05 | 顶住后速度为 0 |
-| `calibrationDebounceSeconds` | 0.1 | 和父项目一致 |
-| `calibrationTimeoutSeconds` | 5.0 | 仿真实测从行程顶端下到底部 3.4 秒 |
+| `volts` | −1.5 | 朝底部限位推 |
+| `currentThresholdAmps` | 15 | 仿真实测 −1.5 V 时定子电流 59 A，15 A 留有余量 |
+| `velocityThreshold` | 0.05 | 顶住后速度为 0，单位 m/s |
+| `debounceSeconds` | 0.1 | 和父项目一致 |
+| `timeoutSeconds` | 5.0 | 仿真实测从行程顶端下到底部 3.4 秒 |
+| `positionAtLimit` | 0 | 行程下限 |
+| `positionTolerance` | 0.02 | 和到位容差相同 |
 
-#### 3.3 电梯的接入
+#### 3.3 电梯 IO 的接入
+
+`ElevatorIO` 不再继承复位接口，自己声明 `default void reset() {}`（回放的空 IO 不推进复位），输入里的 `initialized`、`resetTimedOut` 不变。`ElevatorIOPhoenix` 只做四处接入：
+
+```java
+// 类声明：真实 IO 同时实现设备能力接口。
+public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
+  // ===== PositionReset.Device：复位需要的设备访问，每个方法一行，用米 =====
+  // 主从跟随时只驱动 leader，follower 靠 Follower 请求跟随；电流和速度读 leader 的信号。
+
+  @Override
+  public void setVoltage(double volts) {
+    leader.setControl(calibrationRequest.withOutput(volts));
+  }
+
+  @Override
+  public void setPosition(double meters) {
+    leader.setPosition(meters / config.metersPerMechRotation());
+  }
+
+  @Override
+  public double position() { return positionSignal.getValueAsDouble() * config.metersPerMechRotation(); }
+
+  @Override
+  public double velocity() { return velocitySignal.getValueAsDouble() * config.metersPerMechRotation(); }
+
+  @Override
+  public double statorCurrentAmps() { return statorCurrentSignal.getValueAsDouble(); }
+
+  // 构造函数里：按设计选堵转复位，把 IO 自己作为设备传入。
+  reset = new LimitReset(this, config.limitReset());
+
+@Override
+public void reset() {
+  reset.update();
+  // 复位期间不是零输出：之后的停止要真正下发零电压。
+  stopped = false;
+  lastPositionTarget = Double.NaN;
+}
+
+@Override
+public void setStop() {
+  reset.cancel();     // 停止输出同时中止复位，下一次复位重新计时
+  // ……下发零输出
+}
+
+// updateInputs 里，刷新信号之后：
+inputs.initialized = reset.isInitialized();
+inputs.resetTimedOut = reset.isTimedOut();
+```
+
+机构类不变：
 
 ```java
 // ===== 复位 =====
@@ -112,24 +202,25 @@ public boolean isResetTimedOut() { ... }
 
 ### 4. 绝对编码器复位
 
-只定义接口，main 上没有机构使用。写法的要点如下。
+只定义类，main 上还没有机构使用。类的做法（r8 起从接口改成类）：
 
 ```java
-// lib/hardware/io/AbsoluteEncoderReset.java
-/** 绝对编码器复位：读绝对编码器，把当前位置设成对应位置。用这种方式复位的机构，IO 接口继承本接口。 */
-public interface AbsoluteEncoderReset {
-  /** 每个周期调用一次，直到输入里的 initialized 为真。 */
-  void reset();
+// lib/hardware/reset/AbsoluteEncoderReset.java
+/** 绝对编码器复位：读绝对编码器，把当前位置写入电机位置。读失败时下个周期重试，不会超时。 */
+public final class AbsoluteEncoderReset implements PositionReset {
+  /** encoderToMechanismRatio：编码器一圈对应的机构转数；offsetRotations：限位处编码器的读数。 */
+  public record Config(double encoderToMechanismRatio, double offsetRotations) {}
+
+  public AbsoluteEncoderReset(TalonFX motor, CANcoder encoder, Config config)
 }
 ```
 
-真实 IO 和仿真的写法要点（r7 起模板只给接口和接入，不放完整代码）：
-
 | 位置 | 代码要点 |
 | --- | --- |
-| 真实 IO | 刷新编码器位置；读数减偏置并规范化到 ±0.5 圈，乘传动比得到机构转数；`motor.setPosition` 成功后 `initialized` 置真，之后不再读取 |
+| `update()` | 已完成后直接返回；刷新编码器位置，失败返回，下个周期重试；读数减偏置并规范化到 ±0.5 圈，乘传动比得到机构转数；`motor.setPosition` 成功后 `initialized` 置真 |
+| `cancel()` | 不影响已完成的状态 |
+| `isTimedOut()` | 恒为 false |
 | 仿真 IO | 继承真实 IO，每个周期在读取之前按物理真值回填编码器位置 |
-| 机构 | `resetPosition()` 调用 IO 的 `reset()`；`isInitialized()`、`isResetTimedOut()` 与堵转复位相同 |
 
 写法取自 1778 分支的 `ArmIOPhoenix`、`ArmIOSim`，把那里的三个钩子收成一个方法。
 
@@ -259,7 +350,7 @@ public record HardStopSim(double min, double max) {
 
 | 文档 | 改动 |
 | --- | --- |
-| `docs/reference/templates/Mechanism.java.template` | 只写跨机构、跨机器人都成立的结构：Config、IO、真实 IO、仿真 IO、Assembly、机构类；末尾是带时间的查询示例，以及有限行程机构可选的复位（两种接口的继承写法、机构接入的三个查询、仿真要补的物理事实）。不写当前机构和机器人代号的专属规则，电梯只作为参考实现的指引 |
+| `docs/reference/templates/Mechanism.java.template` | 只写跨机构、跨机器人都成立的结构：Config、IO、真实 IO、仿真 IO、Assembly、机构类；末尾是带时间的查询示例，以及有限行程机构可选的复位（真实 IO 的五处接入、机构接入的三个查询、仿真要补的物理事实）。不写当前机构和机器人代号的专属规则，电梯只作为参考实现的指引 |
 | `docs/reference/module-template.md` | 描述改为新模板；接入步骤加复位和仿真初始条件 |
 | `src/main/java/frc/robot/subsystems/AGENTS.md` | 规则加复位和复位仿真，写明共用类型在哪个包；机构包的文件表不列共用类型 |
 | `docs/reference/templates/StateTable.java.template`、`Flow.java.template` | 新增；只约束结构，字段和方法名是示例，不绑定具体机构 |
@@ -289,5 +380,7 @@ public record HardStopSim(double min, double max) {
 | FR-003 | 根图和电梯的行为 | 第 5 节 | test-plan 第 2 节 |
 | FR-004、FR-005 | `lib/hardware/io/LimitReset.java`、`ElevatorIO.java`、`ElevatorIOPhoenix.java`、`ElevatorConfig.java`、`Elevator.java`、宿主类 | 第 3、5 节 | test-plan 第 3 节 |
 | FR-006 | `ElevatorIOSim.java` | 第 6 节 | test-plan 第 3 节 |
-| FR-007 | `lib/hardware/io/AbsoluteEncoderReset.java`、`lib/hardware/simulation/HardStopSim.java`、模板复位一节 | 第 3.1、4、6.1 节 | test-plan 第 4 节 |
+| FR-007 | `lib/hardware/reset/AbsoluteEncoderReset.java`、`lib/hardware/simulation/HardStopSim.java`、模板复位一节 | 第 3、4、6.1 节 | test-plan 第 4 节 |
+| FR-011 | `lib/hardware/reset/PositionReset.java`、`LimitReset.java`、`ElevatorIOPhoenix.java`、`ElevatorConfig.java` | 第 1、3 节 | test-plan 第 8 节 |
+| FR-012 | `lib/hardware/reset/` 全部文件、`ElevatorIOPhoenix.java` | 第 1、3 节 | test-plan 第 8 节 |
 | FR-008 | 第 7 节列出的文档 | 第 7 节 | test-plan 第 5 节 |

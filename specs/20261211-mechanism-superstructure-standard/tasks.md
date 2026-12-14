@@ -19,3 +19,9 @@ r7（用户 2026-12-13 的两条 review 意见）：
 - [x] FR-009：删除 `lib/motion/MotionTimer`；`Elevator` 改用 WPILib 的 `Debouncer` 和 `Timer`，构造函数和 `ElevatorAssembly.create` 去掉时钟参数；同步 `RobotContainer` 和三处测试，`ElevatorQueriesTest` 改用 `SimHooks` 推进时间。
 - [x] FR-010：重写三份模板和 `superstructure-template.md`，只写跨机构、跨机器人都成立的结构；`subsystems/AGENTS.md`、`superstructure/AGENTS.md`、`module-template.md` 里由本任务加入的段落改成通用表述；清掉各处对 `MotionTimer` 的引用。
 - [x] 完成 test-plan 第 7 节和整套测试，结果记入 report。
+
+r8（用户 2026-12-14 确认「可以，开始实现」）：
+
+- [x] FR-011、FR-012：新增 `PositionReset` 接口（内含 `Device`）；`LimitReset`、`AbsoluteEncoderReset` 从接口改成不依赖厂商的类，从 `lib/hardware/io/` 移到 `lib/hardware/reset/`；`ElevatorIOPhoenix` 实现 `PositionReset.Device`，复位逻辑移进 `LimitReset`，只保留五处接入；`ElevatorConfig` 的五个复位参数改由 `LimitReset.Config` 承载。
+- [x] FR-007、FR-008：模板的复位一节改为五处接入；同步两份 AGENTS、`module-template.md`、`superstructure-template.md`、根 `AGENTS.md`、`README`、`ARCHITECTURE`、`commands-v3-architecture.md` 里的包名和接口名。
+- [x] 完成 test-plan 第 8 节和整套测试，结果记入 report。

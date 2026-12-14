@@ -1,7 +1,7 @@
 # 机构标准与上层流程骨架 Full Spec
 
-日期：2026-12-11；Revision：r7；状态：implemented，等待用户验收。
-用户确认：r6 已确认（2026-12-11，「开始实现」）。r7 按用户 2026-12-13 的两条 review 意见修订，已实施，随验收提交确认。r2 到 r7 的改动见第 6 节。
+日期：2026-12-11；Revision：r8；状态：implemented，等待用户验收。
+用户确认：r6 已确认（2026-12-11，「开始实现」）。r7 按用户 2026-12-13 的两条 review 意见修订，已实施，随验收提交确认。r8 由用户 2026-12-14 确认（「可以，开始实现」）。r2 到 r8 的改动见第 6 节。
 关联 spec：[Commands v3 架构](../../docs/reference/commands-v3-architecture.md) 的分层规则沿用。1778 复刻分支（`feature/1778-2025-superstructure`）里的骨架 spec（`specs/20261210-superstructure-skeleton/spec.md`）是本任务模板和骨架的来源；该分支不合入 main，本任务把其中通用的部分落到 main。
 
 ## 1. 背景与目标
@@ -12,7 +12,7 @@
 
 1. **机构模板**：`Mechanism.java.template` 按 1778 的版本更新——仿真 IO 继承真实 IO，机构向上层流程提供写入目标和状态查询。模板只写跨机构、跨机器人都成立的结构，当前机构和机器人只作例子；模板里出现的类在 main 上真实存在。
 2. **上层流程骨架**：main 上现有的 `Superstructure` 按新风格重组——宿主类、状态表、流程、上下文、数值各一个文件，状态命令按固定顺序每周期运行。
-3. **复位标准**：定义有限行程机构的几种复位接口，机构按自己的实际设计选一种实现；模板给出每种接口的接入写法，完整实现以电梯为参考。
+3. **复位标准**：提供两种现成的复位类，把判定、计时和读写设备的逻辑封装起来；机构的真实 IO 按自己的实际设计选一种，用几行代码接入。
 4. **上层流程模板**：状态表和流程的代码模板、模块规则落到 main，内容和 main 上的宿主类一致。
 
 不做的事：
@@ -61,18 +61,19 @@ subsystems/elevator/
 
 ### 3.1 机构模板与共用类
 
-main 新增三个各机构共用的类型。带时间的判断不建新类，直接用 WPILib 的：到位用 `Debouncer` 的上升沿去抖，可运动时间用 `Timer` 的 `start()`、`stop()`、`hasElapsed()`。分包综合三处的做法：WPILib 2027、三支强队的通用代码、父项目（证据见[调研](research.md)第 7 到 9 节）：
+main 新增 `lib/hardware/` 下的复位类和仿真用的硬限位。带时间的判断不建新类，直接用 WPILib 的：到位用 `Debouncer` 的上升沿去抖，可运动时间用 `Timer` 的 `start()`、`stop()`、`hasElapsed()`。分包综合三处的做法：WPILib 2027、三支强队的通用代码、父项目（证据见[调研](research.md)第 7 到 9 节）：
 
 - 通用代码和赛题代码分开：各机构共用的代码放在 `frc/robot/lib/` 下，和 254、1678 的做法一致。
 - `lib/` 里的包名说明这块代码管什么。不用 `util` 这类大而全的名字，也不按“谁来调用”分层。
 - 一个领域一个包，包内平铺；同一类东西有多种时才分子包。
-- 和设备有关的共用代码收在 `hardware/` 下，真实 IO 的能力接口和仿真用的类各占一个子包。
+- 和设备有关的共用代码收在 `hardware/` 下，复位类和仿真用的类各占一个子包。
 - 能力接口用普通名词；仿真类以 `Sim` 结尾。
 
 ```text
 frc/robot/lib/                       各机构共用、和赛题无关的代码
 └── hardware/                        设备相关
-    ├── io/                          IO 的能力接口
+    ├── reset/                       机构位置读数的复位，不依赖厂商
+    │   ├── PositionReset.java       两种复位共用的接口，内含复位需要的设备能力
     │   ├── LimitReset.java          堵转复位
     │   └── AbsoluteEncoderReset.java 绝对编码器复位
     └── simulation/                  仿真 IO 共用的类
@@ -82,11 +83,11 @@ frc/robot/lib/                       各机构共用、和赛题无关的代码
 | 来源 | 做法 | 本工程的对应 |
 | --- | --- | --- |
 | 254 2025：`com.team254.lib` 与 `frc2025` 分开；1678 2026：`frc.lib` 与 `frc.robot` 分开 | 通用代码和赛题代码有明确的边界 | `frc/robot/lib/` |
-| WPILib 2027：`org.wpilib.hardware.<设备类别>` 放设备的能力接口 | 设备相关的能力接口归在设备这一领域 | `lib/hardware/io/` |
+| WPILib 2027：`org.wpilib.hardware.<设备类别>` 按设备类别分子包 | 设备相关的共用代码按用途归在设备这一领域下 | `lib/hardware/reset/` |
 | WPILib 2027：`org.wpilib.simulation` 放全部仿真类，以 `Sim` 结尾 | 仿真类以 `Sim` 结尾 | `lib/hardware/simulation/` |
 | 1678 2026：`frc/lib/io` 里真实 IO 和它的仿真版本放在一起 | 仿真用的类和它服务的设备代码放在同一个领域下 | 两者都在 `lib/hardware/` 下 |
 
-命名的约定：复位接口是“复位依据 + `Reset`”，方法都叫 `reset()`；仿真用的类是“用途 + `Sim`”。`subsystems/` 只放各个机构自己的包。
+命名的约定：复位的类是“复位依据 + `Reset`”，两种复位共用的接口是 `PositionReset`；仿真用的类是“用途 + `Sim`”。`subsystems/` 只放各个机构自己的包。
 
 电梯改成模板的写法，作为 main 上的参考实现：
 
@@ -134,16 +135,29 @@ superstructure/
 
 ### 3.3 复位标准
 
-**复位定义成 IO 的接口，机构按实际设计选一种实现。** 两种复位对机构来说长得一样：真实 IO 实现复位方法，仿真 IO 继承后只补物理事实；机构层不区分是哪一种。
+**复位做成现成的类，机构的 IO 只负责接入。** 行程两端有硬限位的机构，上电后先复位，位置读数才可信。计时、去抖、读取电流和速度、写入零点、确认读数、超时，这些和具体机构无关的逻辑只写一次，放在 `lib/hardware/reset/` 下；机构的真实 IO 按设计选一种，用几行代码接入。
 
-| 接口 | 适用 | 真实 IO 的做法 | 仿真 IO 补的物理事实 |
-| --- | --- | --- | --- |
-| `LimitReset`（堵转复位） | 有硬限位，没有绝对编码器 | 朝限位方向开环输出；电流和速度同时达到条件并持续一段时间，判定顶住，把限位处记为已知位置 | 机构顶在限位上时速度为 0 |
-| `AbsoluteEncoderReset`（绝对编码器复位） | 有绝对编码器 | 读绝对编码器，把当前位置设成对应位置 | 按物理真值回填编码器读数 |
+| 类 | 适用 | 封装的逻辑 |
+| --- | --- | --- |
+| `LimitReset` | 有硬限位，没有绝对编码器 | 朝限位开环输出；电流和速度同时达到条件并持续一段时间，判定顶住；把限位处写入位置读数，读数确认后报告完成；超时 |
+| `AbsoluteEncoderReset` | 有绝对编码器 | 读编码器，减偏置、乘传动比后写入电机位置；失败时下个周期重试 |
+| `PositionReset` | 两种复位共用的接口 | `update()`（每个周期推进）、`cancel()`（停止输出时中止）、`isInitialized()`、`isTimedOut()`；内含 `Device`：复位需要的设备能力 |
 
-机构的 IO 接口继承选定的那一种，两个接口的方法都叫 `reset()`。IO 在输入里报告两个状态：`initialized`（位置读数是否可信）和 `resetTimedOut`（复位是否超时）。
+两种复位是同一个接口的两种实现。**共用逻辑不依赖厂商**：复位类只通过 `PositionReset.Device` 访问设备（输出电压、读位置速度电流、写入位置）。这个接口由机构的真实 IO 实现，不另做电机适配器：电机怎么接线（例如几台电机主从跟随、读哪一台的信号）留在 IO 里，复位类不需要知道。这和强队的做法一致：254 的基类只通过统一的电机 IO 访问设备，厂商代码集中在 `TalonFXIO`；1678 集中在 `MotorIOTalonFX`（见[调研](research.md)第 10 节）。本工程的机构不继承基类，改为在真实 IO 里组合一个复位对象。CTRE 的库里没有现成的堵转复位。
 
-**机构的写法。** 有限行程的机构另外提供三项查询，命名沿用父项目：
+**真实 IO 的接入**只有五处：
+
+| 位置 | 写法 |
+| --- | --- |
+| 实现 `PositionReset.Device` | 五个方法，每个一行：输出电压、写入位置、读位置、速度、定子电流，用机构单位 |
+| 构造函数 | 按设计创建一种复位，把 IO 自己作为设备传入，例如 `new LimitReset(this, config.limitReset())` |
+| `reset()` | `reset.update()` |
+| `setStop()` | `reset.cancel()`，再下发零输出 |
+| `updateInputs()` | `inputs.initialized = reset.isInitialized()`、`inputs.resetTimedOut = reset.isTimedOut()` |
+
+`LimitReset` 的参数（电压、电流阈值、速度阈值、去抖时间、超时、限位处的位置）放进机构的 Config，和 `Device` 的方法用同一种机构单位，换算在 IO 里完成。仿真 IO 继承真实 IO，复位逻辑照常运行，只补 3.4 节的物理事实。
+
+**机构的接口不变。** 有限行程的机构另外提供三项查询，命名沿用父项目：
 
 | 方法 | 含义 |
 | --- | --- |
@@ -159,7 +173,7 @@ superstructure/
 - 请求在机构复位完成后才被接受；复位期间收到的请求保留。
 - 复位超时按故障处理，进入停止状态；停止状态不推进复位，并把待处理的请求清掉，新的请求到来后从等待状态重新开始复位。
 
-**模板代码。** `Mechanism.java.template` 的“有限行程机构的复位”一节给出两种接口的继承写法、机构接入的三个查询和仿真要补的物理事实（r7 起不再放完整代码）。电梯是堵转复位在 main 上的完整实现；绝对编码器复位在 main 上没有机构使用，只有接口，写法的要点在 plan 第 4 节。
+**模板。** `Mechanism.java.template` 的“有限行程机构的复位”一节只写上面的五处接入，指向 `lib/hardware/reset/` 的两个类（r8 起）。电梯是堵转复位在 main 上的接入示例；绝对编码器复位有类的实现，在 main 上还没有机构使用。
 
 ### 3.4 复位仿真
 
@@ -194,10 +208,12 @@ superstructure/
 | FR-004 | 堵转复位 | 电梯从任意位置开始，使能后自动走向底部；电流达到阈值并持续设定时间后，底部读数等于行程下限；此后位置控制正常 | test-plan 第 3 节 |
 | FR-005 | 复位超时 | 复位持续超过时限后输出为零、上层进入停止状态；新请求后重新复位 | test-plan 第 3 节 |
 | FR-006 | 复位仿真走真实控制链 | 仿真里从行程中部、带零位偏置开始，经真实 IO 和官方设备仿真完成复位，不靠仿真专用的复位分支 | test-plan 第 3 节 |
-| FR-007 | 复位接口和接入写法齐全 | 两个复位接口存在；模板的复位一节给出两种复位的接口继承和机构接入，命名与本 spec 一致；`HardStopSim` 由单元测试覆盖 | test-plan 第 4 节 |
+| FR-007 | 两种复位类和接入写法齐全 | `LimitReset`、`AbsoluteEncoderReset`、`PositionReset` 存在，各自封装 3.3 节列出的逻辑；模板的复位一节给出真实 IO 的四处接入；`HardStopSim` 由单元测试覆盖 | test-plan 第 4 节 |
 | FR-008 | 文档同步 | 上层流程模板与规则、机构模板说明、根 `AGENTS.md`、`ARCHITECTURE`、`README`、日志契约和标准场景与代码一致，本地链接有效 | test-plan 第 5 节 |
 | FR-009 | 带时间的判断用 WPILib 现成的类 | `MotionTimer` 已删除，`src/` 下没有自建的运动计时类；到位需要稳定时间、进入新的一步重新计算稳定时间、运动超时按可运动时间判定，测试通过 | test-plan 第 7 节 |
 | FR-010 | 模板和文档通用 | 模板和模板说明里没有当前机器人的代号，没有把某个机构的查询方法名写成固定规则；当前机构和机器人只作为例子出现 | test-plan 第 7 节 |
+| FR-011 | 复位的逻辑只写一次 | `ElevatorIOPhoenix` 里没有计时、去抖、顶住判定和写入零点的代码，接入不超过 3.3 节列出的五处；`ElevatorResetTest` 不改断言全部通过 | test-plan 第 8 节 |
+| FR-012 | 共用的复位不依赖厂商 | `lib/hardware/reset/` 下的文件不引用 `com.ctre.phoenix6`；厂商 API 只出现在各个机构的真实 IO 里 | test-plan 第 8 节 |
 
 ## 5. 实施与未决问题
 
@@ -220,6 +236,7 @@ review 时需要确认的一项：
 | r5 | 设备相关的共用代码收进 `hardware/`：`hardware/io/`（复位接口）、`hardware/simulation/`（`HardStopSim`）；`util/` 改为 `motion/`（`MotionTimer`）；调研强队通用代码的目录结构和父项目可复用的能力，写进 research 第 8、9 节 | spec、plan、research、tasks、test-plan | 用户意见：通用代码的上一级改成 `lib`，见 r6 |
 | r6 | 四个共用类型整体移到 `frc/robot/lib/` 下：`lib/hardware/io/`、`lib/hardware/simulation/`、`lib/motion/`，和赛题代码分开 | spec、plan、research、tasks、test-plan | 已确认（2026-12-11，「开始实现」） |
 | r7 | 带时间的判断改用 WPILib 的 `Debouncer`、`Timer`，删除 `MotionTimer` 和 `lib/motion/`，电梯的构造函数去掉时钟参数；三份模板和模板说明只写跨机构、跨机器人都成立的结构，当前电梯和两台车的代号不再出现在模板里，复位一节改为接入写法加参考实现的指引 | spec、plan、research、tasks、test-plan、report | 用户 2026-12-13 的两条 review 意见，已实施，待验收确认 |
+| r8 | `LimitReset`、`AbsoluteEncoderReset` 从接口改成类，封装计时、去抖、读取电流和速度、写入零点和超时，新增两种复位共用的接口 `PositionReset`；复位类只通过内含的 `Device` 接口访问设备，这个接口由机构的真实 IO 实现，不另做电机适配器；`lib/hardware/io/` 改为 `lib/hardware/reset/`；电梯的真实 IO 只保留五处接入，机构类的接口不变 | spec、plan、research、tasks、test-plan | 用户 2026-12-13 提出，2026-12-14 确认（「可以，开始实现」） |
 | 实施修正（r6 范围内） | 宿主类去掉时钟参数；等待状态的目标由状态表按当前读数给出；停止状态在新请求到来时结束并回到等待状态；复位在读数确认新零点后才报告完成。行为和验收标准不变，详见 report 的“与批准方案的偏差” | plan、report | 随验收报告提交确认 |
 
 完成后把最终行为和实际验收写入[报告](report.md)。

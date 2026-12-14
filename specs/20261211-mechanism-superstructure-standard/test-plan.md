@@ -87,6 +87,17 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 | 文档不把某个机构的方法名写成规则 | 阅读上面几份文档和两份 AGENTS 里本任务加入的段落 | 查询方法名只作为电梯的例子出现，规则本身不依赖具体机构 |
 | 计时改动后的回放 | 用第 6 节的源日志回放并比对，再导出状态序列对照 | `Superstructure/*`、`Elevator/*` 的取值与源日志一致；到位判定比 r6 早一个周期（去抖从上一次不在目标的周期算起） |
 
+## 8. r8 增补：复位类（FR-011）
+
+| 检查 | 操作 | 预期结果 |
+| --- | --- | --- |
+| 逻辑只写一次 | 在 `ElevatorIOPhoenix.java` 里搜索 `Debouncer`、`Timer`、`Math.abs` | 没有匹配 |
+| 行为不变 | 运行 `ElevatorResetTest`，不改任何断言 | 6 项全部通过 |
+| 接入只有四处 | 查看 `ElevatorIOPhoenix` 里对复位对象的调用 | 只有构造函数、`reset()`、`setStop()`、`updateInputs()` 四处 |
+| 包结构 | 查看 `src/main/java/frc/robot/lib/hardware/` | 有 `reset/`（三个文件）和 `simulation/`，没有 `io/` |
+| 共用的复位不依赖厂商 | 在 `lib/hardware/reset/` 下搜索 `com.ctre.phoenix6` | 没有匹配 |
+| 接入只有五处 | 查看 `ElevatorIOPhoenix` 里对复位对象的调用和 `PositionReset.Device` 的实现 | `Device` 的五个方法各一行；对复位对象的调用只有构造函数、`reset()`、`setStop()`、`updateInputs()` 四处 |
+
 ## 未验证项
 
 | 项 | 理由 |
@@ -121,4 +132,15 @@ r7（2026-12-13）在 macOS 上执行：
 | 第 7 节 结构与通用性 | 通过：`src/` 下没有 `MotionTimer`，`lib/` 下只有 `hardware/`；模板和模板说明里搜索 `combat` 没有匹配 |
 | 第 7 节 回放 | 86 对输出中 84 对逐样本一致；`Superstructure/State` 的两次到位各比源日志早一个周期（10 ms），原因见 report 的 r7 一节 |
 | 第 6 节 全部测试 | 118 项中 117 项通过；失败的 `DriveIOSimTest.nativeAdvanceAndModuleTargetsProduceTracking` 单独重跑通过，本任务没有改动底盘代码 |
+| 第 6 节 SIM | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+
+r8（2026-12-14）在 macOS 上执行：
+
+| 项 | 结果 |
+| --- | --- |
+| 第 8 节 逻辑只写一次 | 通过：`ElevatorIOPhoenix.java` 里搜索 `Debouncer`、`Timer`、`Math.abs` 都没有匹配 |
+| 第 8 节 行为不变 | `ElevatorResetTest` 6 项通过。只把两处参数访问改成 `config.limitReset().timeoutSeconds()`，断言没有改 |
+| 第 8 节 接入只有五处 | 通过：`Device` 的五个方法各一行；对复位对象的调用只有构造函数、`reset()`、`setStop()`、`updateInputs()` 四处 |
+| 第 8 节 包结构、不依赖厂商 | 通过：`lib/hardware/` 下只有 `reset/` 和 `simulation/`；`reset/` 下没有 `com.ctre.phoenix6` |
+| 第 6 节 全部测试 | 118 项全部通过 |
 | 第 6 节 SIM | `RESET_ACCEPTANCE_PASS`，截图 3 张 |

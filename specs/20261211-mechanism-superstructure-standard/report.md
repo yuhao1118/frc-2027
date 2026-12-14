@@ -1,6 +1,6 @@
 # 验收报告
 
-分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，见“r7 修订”一节。提交八个：
+分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，见下面两节。提交十个：
 
 | 提交 | 内容 |
 | --- | --- |
@@ -11,13 +11,16 @@
 | `0439291` | 修正：读数确认新零点后才报告复位完成 |
 | `1d2c01b` | r7：计时改用 WPILib 的 `Debouncer` 和 `Timer`，删除 `MotionTimer` |
 | `91887fa` | r7：三份模板和规则文档只写通用的结构 |
-| 本报告所在的提交 | r7：spec 六份文档的修订和验证结果 |
+| `896b2e9` | r7：spec 六份文档的修订和验证结果 |
+| `6a7af6c` | r8：复位的逻辑移进 `LimitReset` 和 `AbsoluteEncoderReset` 两个类，电梯的真实 IO 只做接入 |
+| `cabcbed` | r8：模板和规则文档改为复位类的接入写法 |
+| 本报告所在的提交 | r8：spec 的修订和验证结果 |
 
 ## 最终行为
 
 - **机构标准查询**：电梯提供 `applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`。到位用 WPILib `Debouncer` 的上升沿去抖，可运动时间用 WPILib `Timer`（r7 起没有 `MotionTimer`）。`moveTo`、`stop`、`atGoal` 删除。
 - **上层流程**：`superstructure/` 有宿主类 `Superstructure`、状态表 `SuperstructureState`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。每个状态命令按“测量 → 判断完成条件 → 写目标”运行；宿主类内置停止状态和故障转移。
-- **复位**：`lib/hardware/io/LimitReset`、`AbsoluteEncoderReset` 两个接口，`lib/hardware/simulation/HardStopSim`。电梯 IO 继承 `LimitReset`：朝底部限位输出 −1.5 V，定子电流达到 15 A 且速度低于 0.05 m/s 并持续 0.1 秒判定顶住，把底部记为行程下限；读数确认后报告复位完成。复位超过 5 秒报超时。上层流程在复位完成后才接受请求，复位超时按故障处理。
+- **复位**：复位类在 `lib/hardware/reset/`，共用的接口是 `PositionReset`，两种复位是 `LimitReset`（堵转复位）和 `AbsoluteEncoderReset`（绝对编码器复位）；仿真用的硬限位是 `lib/hardware/simulation/HardStopSim`。判定、计时、读取电流和速度、写入零点、确认读数和超时都写在 `LimitReset` 里，只通过 `PositionReset.Device` 访问设备，不依赖电机厂商；电梯的真实 IO 实现这五个方法并持有一个 `LimitReset`（r8）。复位过程：朝底部限位输出 −1.5 V，定子电流达到 15 A 且速度低于 0.05 m/s 并持续 0.1 秒判定顶住，把底部记为行程下限；读数确认后报告复位完成。复位超过 5 秒报超时。上层流程在复位完成后才接受请求，复位超时按故障处理。
 - **仿真**：电梯从 0.6 m 开始，转子读数带 0.3 m 零位偏置；复位经过真实 IO 和 CTRE 官方设备仿真完成，堵转电流由官方仿真算出。
 - **模板与文档**：三份模板只约束结构，方法名和查询项以电梯为示例，两台车的代号不出现在模板里；`Mechanism.java.template` 末尾是带时间的查询示例和有限行程机构可选的复位，复位给接口继承和接入的要点，完整实现以电梯为参考（r7）。新增 `StateTable.java.template`、`Flow.java.template`、`superstructure-template.md`、上层流程规则；相关文档已同步。
 
@@ -52,6 +55,13 @@ r7 的证据在同目录：
 - `advantagescope-r7-lower.png`：光标在 +8.0 秒，位置 0.2018 m，状态 `IDLE`，定子电流 11.86 A
 - 源日志 `sim-r7-akit_26-12-13_23-37-40.wpilog`，回放日志 `replay-r7-akit_26-12-13_06-37-30_replayed.wpilog`
 
+r8 的证据：
+
+- `advantagescope-r8-reset.png`：光标在 +2.2 秒，位置 0.666 m，电梯正在复位，状态 `IDLE`
+- `advantagescope-r8-upper.png`：光标在 +5.9 秒，位置 1.1017 m，状态 `IDLE`，定子电流 11.86 A
+- `advantagescope-r8-lower.png`：光标在 +8.0 秒，位置 0.2018 m，状态 `IDLE`，定子电流 11.86 A
+- 源日志 `sim-r8-akit_26-12-14_11-47-53.wpilog`
+
 ## 与批准方案的偏差
 
 行为和验收标准不变，以下四处是实施中的修正，随本报告提交确认：
@@ -81,13 +91,30 @@ r7 的证据在同目录：
 | SIM | 用 r6 的 harness 重跑 | `RESET_ACCEPTANCE_PASS`：复位后读数 0 m，上位 1.10 m，下位 0.19 m；状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`、`MOVE_LOWER`、`IDLE` |
 | AdvantageScope | 用应用自己的消息接口打开 r7 的日志并截图 | 3 张截图，见下方路径 |
 
+## r8 修订
+
+用户 2026-12-13 提出把复位做成类、不让每个机构重复实现判定和计时，并要求共用的逻辑不依赖电机厂商。方案经用户 2026-12-14 确认后实施：
+
+- **`LimitReset`、`AbsoluteEncoderReset` 从接口改成类。** 计时、去抖、读取电流和速度、写入零点、确认读数和超时都写在复位类里，只写一次。
+- **不依赖电机厂商。** 复位类只通过 `PositionReset.Device` 访问设备（输出电压、写入位置、读位置、读速度、读定子电流），这个接口由机构的真实 IO 实现，不另做电机适配器；电机怎么接线（例如主从跟随）留在 IO 里。
+- **电梯的接入。** `ElevatorIOPhoenix` 实现 `Device` 的五个一行方法，另外在构造函数、`reset()`、`setStop()`、`updateInputs()` 四处接入复位对象；原来的判定逻辑和四个状态变量全部删除。五个复位参数收成 `LimitReset.Config`。机构类、仿真 IO 的写法和测试的断言都没有改。
+
+| 项 | 操作 | 结果 |
+| --- | --- | --- |
+| 逻辑只写一次 | 在 `ElevatorIOPhoenix.java` 里搜索 `Debouncer`、`Timer`、`Math.abs` | 都没有匹配 |
+| 不依赖厂商 | 在 `lib/hardware/reset/` 下搜索 `com.ctre.phoenix6` | 没有匹配 |
+| 行为不变 | 运行 `ElevatorResetTest`，断言不改 | 6 项全部通过 |
+| 全部测试 | `./gradlew spotlessCheck build` | 118 项全部通过 |
+| SIM | 用 r6 的 harness 重跑 | `RESET_ACCEPTANCE_PASS`：复位后读数 0.0005 m，上位 1.10 m，下位 0.21 m；状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`、`MOVE_LOWER`、`IDLE` |
+| AdvantageScope | 用应用自己的消息接口打开 r8 的日志并截图 | 3 张截图，见下方路径 |
+
 ## 未验证
 
 | 项 | 理由 |
 | --- | --- |
 | 实车的复位电压、电流阈值、限位间隙 | 需要上车标定；当前取值来自仿真 |
 | Windows、Linux | 本机只有 macOS |
-| `AbsoluteEncoderReset` 的运行行为 | main 上没有使用它的机构，只有接口，写法要点在 plan 第 4 节 |
+| `AbsoluteEncoderReset` 的运行行为 | main 上有类的实现，但没有机构使用，没有经过运行验证 |
 | 自动模式下的复位 | 自动流程不使用上层流程 |
 
 ## 观察到但没有处理的现象
@@ -97,4 +124,4 @@ r7 的证据在同目录：
 
 ## 交付状态
 
-等待用户 review r7。八个提交在任务分支上，没有合入 `main`，没有推送。
+等待用户 review r7 和 r8。十个提交在任务分支上，没有合入 `main`，没有推送。
