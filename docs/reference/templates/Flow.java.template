@@ -1,35 +1,52 @@
 // 流程文件模板：一条业务流程怎么写。每条流程一个文件，复制为 <Name>Graph.java。
 // 这里是这条流程的全部内容：状态、故障转移和业务转移，直接使用 WPILib 的状态机 API。
-// 状态的命令由根图的模板生成（host.waiting、host.moving），这里不重复写每周期的逻辑。
+// 状态的命令直接用机构的基础命令，或用 WPILib 自带的组合拼成；每周期怎么动写在机构里，这里不重复。
 package frc.robot.superstructure;
 
 /** 一条流程。 */
 final class <Name>Graph {
+  private final XxxMechanism mechanism;
   private final XxxContext context;
+  // 根图：进入状态时由它记录状态名。
+  private final Superstructure root;
 
-  <Name>Graph(XxxContext context) {
+  <Name>Graph(XxxMechanism mechanism, XxxContext context, Superstructure root) {
+    this.mechanism = mechanism;
     this.context = context;
+    this.root = root;
   }
 
   /** 把这条流程加进根图：声明状态、故障转移和业务转移，返回流程的入口状态。 */
-  State addTo(StateMachine machine, Superstructure host, State stopped) {
-    // 1. 状态：每个状态一个命令，状态名写在命令名里。
-    State idle = machine.addState(host.waiting("IDLE", context::commit));
-    State stepOne = machine.addState(host.moving("STEP_ONE", XxxConstants.STEP_ONE_TARGET));
-    State stepTwo = machine.addState(host.moving("STEP_TWO", XxxConstants.STEP_TWO_TARGET));
+  State addTo(StateMachine machine, State stopped) {
+    // 1. 状态：每个状态一个命令。
+    //    能直接用机构基础命令的就直接用（stepOne、stepTwo）；
+    //    需要附加条件的，用 WPILib 自带的组合（idle：保持到来了请求）。
+    State idle =
+        machine.addState(
+            mechanism.hold().until(context::hasPending).named("Superstructure/IDLE"));
+    State stepOne = machine.addState(mechanism.moveTo(XxxConstants.STEP_ONE_TARGET));
+    State stepTwo = machine.addState(mechanism.moveTo(XxxConstants.STEP_TWO_TARGET));
+    idle.onEnter(() -> root.enterState("IDLE"));
+    stepOne.onEnter(() -> root.enterState("STEP_ONE"));
+    stepTwo.onEnter(() -> root.enterState("STEP_TWO"));
+    // 离开能收到请求的状态时提交请求。until 和 when 的条件只做判断、不改状态：
+    // 框架会重复读取同一个条件，所以提交这类动作放在状态的退出回调里。
+    idle.onExit(context::commit);
+    stepOne.onExit(context::commit);
+    stepTwo.onExit(context::commit);
 
     // 2. 故障转移：这条流程的任何状态检测到故障，都转入停止状态。全局转移先声明。
-    machine.switchFromAny(idle, stepOne, stepTwo).to(stopped).when(host::faulted);
+    machine.switchFromAny(idle, stepOne, stepTwo).to(stopped).when(mechanism::inFault);
 
     // 3. 业务转移：紧跟在状态后面声明。
     Supplier<State> requestedStep =
         () -> {
-          // 按正在执行的请求选出动作状态
+          // 按已提交的请求选出动作状态
           return stepOne;
         };
     idle.switchTo(requestedStep).whenComplete();
     stepOne.switchTo(idle).whenComplete();
-    stepOne.switchTo(requestedStep).when(context::commit);   // 动作中来了新请求，立即改目标
+    stepOne.switchTo(requestedStep).when(context::hasPending);   // 动作中来了新请求，立即改目标
     stepTwo.switchTo(idle).whenComplete();
     // 停止状态在有新请求时结束，回到入口状态。
     stopped.switchTo(idle).whenComplete();

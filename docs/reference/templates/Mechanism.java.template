@@ -1,5 +1,6 @@
 // 机构模板：新机构按 Config、IO、真实 IO、仿真 IO、Assembly、机构类六类文件来写，复制后替换 <Name> 和单位。
-// 代码只示意结构，方法名、参数和查询项按机构的实际需要增减；末尾是带时间的查询示例和可选的复位。
+// 机构类提供基础的原子命令，每周期怎么动写在命令里；代码只示意结构，方法名、参数和查询项按机构的实际需要增减；
+// 末尾是带时间的判断示例和可选的复位。
 //
 // ───────────────────────────── <Name>Config.java ─────────────────────────────
 // 不可变参数：设备编号、闭环增益、机构自己的阈值。有多台机器人时每台一个工厂方法，差异只写在这里。
@@ -82,7 +83,8 @@ public final class <Name>Assembly {
 }
 
 // ───────────────────────────── <Name>.java ─────────────────────────────
-// 机构类：唯一资源持有者。上层流程通过它写入目标、读取机构的状态；状态的判断和计时写在这里。
+// 机构类：唯一资源持有者。用 Mechanism.run(...) 提供基础的原子命令（去某个位置、保持、停止）；
+// 每周期怎么动、何时到位、何时超时、何时出故障都写在这些命令里，上层流程只组装它们。
 public final class <Name> implements Mechanism, AutoCloseable {
   private final <Name>IO io;
   private final <Name>Config config;
@@ -99,14 +101,29 @@ public final class <Name> implements Mechanism, AutoCloseable {
     Logger.processInputs("<Name>/Inputs", inputs);
   }
 
-  /** 写入本周期的目标。 */
-  public void applyGoal(double value) {
-    io.setPosition(value);
+  /** 去某个位置：下发目标，停在目标上并稳定后结束；出现故障时零输出并停下。 */
+  public Command moveTo(double value) {
+    return run(
+            coroutine -> {
+              while (true) {
+                io.setPosition(value);
+                if (atTarget(value)) {
+                  return;
+                }
+                coroutine.yield();
+              }
+            })
+        .named("<Name>/MoveTo");
   }
 
-  /** 机构状态的查询：判断写在机构里，上层流程只读结果。 */
-  public boolean connected() {
-    return inputs.connected;
+  /** 停止：零输出并一直保持，直到被取消。 */
+  public Command stop() {
+    return runRepeatedly(this::handleDisabled).named("<Name>/Stop");
+  }
+
+  /** 机构状态的查询：只提供上层流程要读的，判断写在机构里，上层只读结果。 */
+  public boolean inFault() {
+    return !inputs.connected;
   }
 
   @Override
@@ -116,8 +133,8 @@ public final class <Name> implements Mechanism, AutoCloseable {
   }
 }
 
-// ───────────────────────────── 带时间的查询（示例） ─────────────────────────────
-// “到位”“超时”这类带时间的判断用 WPILib 现成的类，不自己计时：
+// ───────────────────────────── 带时间的判断（示例） ─────────────────────────────
+// “到位”“超时”这类带时间的判断写在基础命令里，用 WPILib 现成的类，不自己计时：
 //   settleDebouncer = new Debouncer(config.settleSeconds(), Debouncer.DebounceType.RISING);  // 构造函数里创建
 //   movableTime = new Timer();
 //
@@ -125,11 +142,11 @@ public final class <Name> implements Mechanism, AutoCloseable {
 //   settleDebouncer.calculate(withinTolerance(target));
 // 超时：没被限制住时 start()，被限制住时 stop()；可运动时间达到时限即超时。
 //   movableTime.hasElapsed(config.timeoutSeconds());
-// 进入新的一步时重新开始。
+// 进入新的一次运动时重新开始。
 //   movableTime.restart();
 //   settleDebouncer.calculate(false);
 //
-// 这类查询流程每个周期读取一次。完整的写法见 subsystems/elevator 的 Elevator.java。
+// 完整的写法见 subsystems/elevator 的 Elevator.java。
 
 // ───────────────────────────── 有限行程机构的复位（可选） ─────────────────────────────
 // 行程两端有硬限位、又没有绝对位置可读的机构，上电后先复位，位置读数才可信。
@@ -149,10 +166,9 @@ public final class <Name> implements Mechanism, AutoCloseable {
 //   LimitReset            有硬限位，没有绝对编码器；参数收在 LimitReset.Config
 //   AbsoluteEncoderReset  有绝对编码器；参数收在 AbsoluteEncoderReset.Config
 //
-// 机构类对外提供三个查询：
-//   resetPosition()      每个周期调用一次，已复位后不做任何事
+// 复位由机构的基础命令推进：去某个位置、保持这类命令每个周期先推进复位，复位完成后才下发目标；
+// 复位超时和断连按故障处理（零输出并停下，等上层流程取消）。机构类对外的查询只有：
 //   isInitialized()      位置读数是否可信
-//   isResetTimedOut()    复位是否超时
 //
 // 仿真 IO 继承真实 IO，复位逻辑照常执行，只补两项物理事实：行程两端的硬限位（有 WPILib 模型的用模型自带的
 // 限位，没有的用 HardStopSim），以及上电时位置读数的零位偏置。

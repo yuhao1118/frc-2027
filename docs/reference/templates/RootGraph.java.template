@@ -1,38 +1,45 @@
-// 根图模板：宿主类怎么装配根图。这里只有装配和状态命令的模板，不随业务流程变化。
+// 根图模板：宿主类怎么装配根图。这里只有装配、请求入口、停止状态和状态日志，不随业务流程变化。
 // 直接使用 WPILib 的状态机，不为状态另建枚举或映射表；具体的业务状态和转移写在流程文件里（见 Flow.java.template）。
 package frc.robot.superstructure;
 
 public final class Superstructure {
-  // ……持有机构、请求上下文，以及状态命令模板要用的几个字段
+  // ……持有机构和请求上下文
+  private final XxxContext context = new XxxContext();
+  // 当前状态的名称：进入状态时更新。
+  private String stateName = "IDLE";
+
+  // 请求入口：遥控绑定调用，只把请求记进上下文，由流程文件读取。
+  public void requestStepOne() {
+    context.requestStepOne();
+  }
 
   /** 每次使能调用一次：清掉上一轮的请求，把各条流程装配成新的根图。 */
   public Command buildRootGraph() {
     StateMachine machine = new StateMachine("Superstructure");
     context.discardPending();
-    faulted = false;
 
     // 停止状态由这里提供：各条流程出故障时都转到它。
-    State stopped = machine.addState(stopped());
+    // 用机构的停止命令运行到来了新请求；进入时清掉待处理的请求，恢复需要一个新的请求。
+    State stopped =
+        machine.addState(
+            mechanism.stop().until(context::hasPending).named("Superstructure/FAULT_LATCHED"));
+    stopped.onEnter(context::discardPending);
+    stopped.onEnter(() -> enterState("FAULT_LATCHED"));
     // 每条流程把自己的状态和转移加进根图，并返回流程的入口状态。
-    State entry = new XxxGraph(context).addTo(machine, this, stopped);
+    State entry = new XxxGraph(mechanism, context, this).addTo(machine, stopped);
     machine.setInitialState(entry);
 
-    // 根图：外层只等待状态机；根图整体被取消时机构零输出。
+    // 根图：外层只等待状态机；根图整体被取消时机构零输出。状态之间交接不停输出。
     return Command.noRequirements(coroutine -> coroutine.await(machine))
         .whenCanceled(mechanism::handleDisabled)
         .named("SuperstructureRoot");
   }
 
-  // ===== 状态命令的模板：流程文件用这两个方法生成状态的命令 =====
-//   waiting(name, completes)   等待请求：保持复位后锁定的位置，不检查运动超时
-//   moving(name, target)        机构动作：检查运动超时，停在目标上时结束
-//   stateCommand(...)           共用的命令模板，每周期：
-//                                 1. 测量：推进复位，检查断连、复位超时、运动超时，读到位结果
-//                                 2. 判断完成条件：机构复位完成、目标锁定之前，状态不会结束
-//                                 3. 写目标
-//                               检测到故障时零输出并停在当周期，根图随即转入停止状态。
-//   stopped()                   停止状态：零输出，有新请求时结束
-//   faulted()                   本周期是否检测到故障，流程文件用它声明故障转移
-//
-// 完整写法见 superstructure/Superstructure.java。
+  /** 进入一个状态：记下状态名并写日志。流程文件在状态的 onEnter 里调用。 */
+  void enterState(String name) {
+    stateName = name;
+    Logger.recordOutput("Superstructure/State", name);
+  }
+
+  // 完整写法见 superstructure/Superstructure.java。
 }
