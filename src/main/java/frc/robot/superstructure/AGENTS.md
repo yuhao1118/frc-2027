@@ -69,7 +69,7 @@
 | 加一条流程 | 新增一个 `XxxGraph.java`，在 `Superstructure.buildRootGraph()` 里登记 |
 | 改某个状态的机构目标 | 只改状态表 |
 | 改某个状态的转移或完成条件 | 只改流程文件里对应的那一小块 |
-| 加一个数值 | 放进 `XxxConstants`；机构自己的阈值放进机构的 Config |
+| 加一个数值 | 按它描述的对象放：机构自己的参数进机构的 Config，姿态和互锁进 `XxxConstants`，场地和赛题的进 `field/` 或赛题常量，见[上层流程模板](../../../../../../docs/reference/superstructure-template.md)的“常量放在哪里” |
 
 ## 验证
 
