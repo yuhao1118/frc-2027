@@ -15,7 +15,13 @@
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
+各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口；`lib/hardware/simulation/HardStopSim` 是仿真用的硬限位。
+
 RobotContainer 是纯组合根：装配各模块、连接数据流、周期入口与关闭协调。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
+
+机构向上层流程提供基础命令和状态查询。基础命令用 `Mechanism.run(...)` 创建并声明占用本机构，每周期怎么动、何时到位、何时超时、何时出故障都写在命令里（例如去某个位置、保持、停止）；状态查询只提供上层流程要读的（例如是否出故障、位置读数），判断写在机构里。带时间的判断（例如稳定一段时间才算到位、运动超时）用 WPILib 现成的 `Debouncer`、`Timer`，不自己计时。写法见 [Mechanism.java.template](../../../../../../docs/reference/templates/Mechanism.java.template)。
+
+行程两端有硬限位的机构，上电后先复位，位置读数才可信。判定、计时和写入零点的逻辑在 `lib/hardware/reset/` 的复位类里，不依赖电机厂商，机构不用重复实现。机构按设计选一种复位，真实 IO 实现 `PositionReset.Device`（输出电压、写入位置、读位置速度电流，用机构单位）并持有一个复位对象，在输入里报告 `initialized` 和 `resetTimedOut`；电机怎么接线留在 IO 里。复位由机构的基础命令每个周期推进，复位完成前不下发目标；复位超时按故障处理。
 
 ## 周期与运行模式
 
@@ -34,6 +40,8 @@ RobotContainer 是纯组合根：装配各模块、连接数据流、周期入�
 - **设备创建边界**：SIM 可创建厂商桌面仿真设备（底盘 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘）；真实硬件仅 REAL 创建；REPLAY 不建设备；主周期顺序与线程约束不变。
 
 闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分 → 回填官方 SimState → 共用 IO 读取反馈。底盘的积分与 SimState 回填由官方 SimSwerveDrivetrain 完成。
+
+复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
 
 验收应确认经过同一配置/请求/反馈链，能发现配置/控制错误；理想运动模型只能验证上层逻辑，不可当 Phoenix 控制链验收。
 

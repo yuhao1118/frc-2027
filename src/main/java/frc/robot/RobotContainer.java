@@ -65,8 +65,8 @@ public final class RobotContainer implements AutoCloseable {
     this.controls = ControlsAssembly.create(mode, this::alliance);
     // 为电梯提供使能状态。
     BooleanSupplier enabled = RobotState::isEnabled;
-    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
-    this.superstructure = new Superstructure(elevator, elevatorConfig);
+    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, enabled).elevator();
+    this.superstructure = new Superstructure(elevator);
     this.robotVisualizer = new RobotVisualizer(elevator);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
@@ -83,11 +83,10 @@ public final class RobotContainer implements AutoCloseable {
     this.field = field;
     this.controls = controls;
     this.elevator = elevator;
-    var elevatorConfig = ElevatorConfig.combatA();
     this.vision = new Vision(visionIO, field, drive, now());
     var lightsConfig = LightsConfig.combatA();
     this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
-    this.superstructure = new Superstructure(elevator, elevatorConfig);
+    this.superstructure = new Superstructure(elevator);
     this.robotVisualizer = new RobotVisualizer(elevator);
     // 机构道具来源在此装配。
     this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);

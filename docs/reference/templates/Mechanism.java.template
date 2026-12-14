@@ -1,79 +1,176 @@
-// 新机构模板：复制为以机构名命名的类，替换包名与 IO 实现。
-// 机构实现 Mechanism，基础动作返回 Command 并声明占用本机构；硬件访问只在 IO。
-package frc.robot.subsystems.example;
+// 机构模板：新机构按 Config、IO、真实 IO、仿真 IO、Assembly、机构类六类文件来写，复制后替换 <Name> 和单位。
+// 机构类提供基础的原子命令，每周期怎么动写在命令里；代码只示意结构，方法名、参数和查询项按机构的实际需要增减；
+// 末尾是带时间的判断示例和可选的复位。
+//
+// ───────────────────────────── <Name>Config.java ─────────────────────────────
+// 不可变参数：设备编号、闭环增益、机构自己的阈值。有多台机器人时每台一个工厂方法，差异只写在这里。
+package frc.robot.subsystems.<name>;
 
-import org.littletonrobotics.junction.AutoLog;
-import org.littletonrobotics.junction.Logger;
-import org.wpilib.command3.Command;
-import org.wpilib.command3.Mechanism;
-import org.wpilib.units.Units;
+public record <Name>Config(
+    // 设备与闭环参数……
+) {
 
-/** Copy as <Name>.java, then implement the real IO and add explicit assembly/input ordering. */
-public final class Example implements Mechanism {
-  public interface IO {
-    @AutoLog
-    class Inputs {
-      public boolean connected;
-      public double positionMeters;
-      public double appliedVolts;
-    }
-
-    default void updateInputs(Inputs inputs) {}
-
-    default void setVoltage(double volts) {}
-  }
-
-  private final IO io;
-  private final IOInputsAutoLogged inputs = new IOInputsAutoLogged();
-
-  public Example(IO io) {
-    this.io = io;
-  }
-
-  /** 在 beforeScheduler 的输入阶段调用一次；禁用期间同样执行，日志保持连续。 */
-  public void readInputs() {
-    io.updateInputs(inputs);
-    Logger.processInputs("Example/Inputs", inputs);
-    // 设备断连时停止输出；机器人禁用时框架会取消占用本机构的命令。
-    if (!inputs.connected) {
-      io.setVoltage(0);
-    }
-  }
-
-  /** 基础动作：输出指定电压并保持指定时长；退出时停止输出。 */
-  public Command driveFor(double volts, double seconds) {
-    return run(
-            coroutine -> {
-              io.setVoltage(volts);
-              coroutine.wait(Units.Seconds.of(seconds));
-            })
-        .whenExited(() -> io.setVoltage(0))
-        .named("example/driveFor");
-  }
-
-  /** 只读查询：当前已记录的位置。 */
-  public double positionMeters() {
-    return inputs.positionMeters;
-  }
-
-  /** Explicit 10 ms example dynamics; replace with mechanism-specific motor/load simulation. */
-  public static final class Sim implements IO {
-    private double position;
-    private double velocity;
-    private double voltage;
-
-    @Override
-    public void updateInputs(Inputs inputs) {
-      velocity += (voltage * .05 - velocity) * .1;
-      position += velocity * .01;
-      inputs.connected = true;
-      inputs.positionMeters = position;
-      inputs.appliedVolts = voltage;
-    }
-
-    @Override
-    public void setVoltage(double volts) {
-      voltage = volts;
-    }
+  public static <Name>Config create() {
+    return new <Name>Config(/* …… */);
   }
 }
+
+// ───────────────────────────── <Name>IO.java ─────────────────────────────
+// 设备输入输出边界：只读传感器、写设备。每个周期把设备反馈写进 Inputs，单位用机构自己的单位。
+public interface <Name>IO extends AutoCloseable {
+  @AutoLog
+  class Inputs {
+    public boolean connected;
+    // 机构的读数……
+  }
+
+  default void updateInputs(Inputs inputs) {}
+
+  // 写设备的方法按机构的控制方式定义，例如下发一个目标。
+
+  default void setStop() {}
+
+  @Override
+  default void close() {}
+}
+
+// ───────────────────────────── <Name>IOPhoenix.java ─────────────────────────────
+// 真实 IO：创建设备、配置闭环，在 IO 边界完成机构单位与设备单位的换算。闭环由设备完成，Java 里不写 PID。
+// 设备库按机构选型，这里以 Phoenix 为例。
+public class <Name>IOPhoenix implements <Name>IO {
+  private final TalonFX motor;
+
+  public <Name>IOPhoenix(<Name>Config config) {
+    motor = new TalonFX(config.motorId());
+    // 应用闭环增益和限流……
+  }
+
+  @Override
+  public void updateInputs(<Name>IO.Inputs inputs) {
+    // 读设备反馈，换算成机构单位后写入 inputs。
+  }
+
+  @Override
+  public void setStop() {
+    motor.setControl(new VoltageOut(0));
+  }
+}
+
+// ───────────────────────────── <Name>IOSim.java ─────────────────────────────
+// 仿真 IO 继承真实 IO：设备配置、控制请求和反馈读取都沿用真实实现，这里只连接厂商仿真设备和机构物理模型。
+// 有对应 WPILib 模型的机构直接用模型，例如 ElevatorSim、SingleJointedArmSim。
+public final class <Name>IOSim extends <Name>IOPhoenix {
+  public <Name>IOSim(<Name>Config config) {
+    super(config);
+    // 每周期：读设备的仿真电压 → 机构模型积分 → 把位置和速度写回设备的仿真状态。
+  }
+}
+
+// ───────────────────────────── <Name>Assembly.java ─────────────────────────────
+// 按运行模式选 IO：实车建真实设备，仿真建继承真实 IO 的仿真实现，回放不建设备、由日志恢复输入。
+public final class <Name>Assembly {
+  public record Built(<Name> mechanism, <Name>IO io) {}
+
+  public static Built create(Mode mode, <Name>Config config) {
+    <Name>IO io =
+        switch (mode) {
+          case SIM -> new <Name>IOSim(config);
+          case REPLAY -> new <Name>IO() {};
+          default -> new <Name>IOPhoenix(config);
+        };
+    return new Built(new <Name>(io, config), io);
+  }
+}
+
+// ───────────────────────────── <Name>.java ─────────────────────────────
+// 机构类：唯一资源持有者。用 Mechanism.run(...) 提供基础的原子命令（去某个位置、保持、停止）；
+// 每周期怎么动、何时到位、何时超时、何时出故障都写在这些命令里，上层流程只组装它们。
+public final class <Name> implements Mechanism, AutoCloseable {
+  private final <Name>IO io;
+  private final <Name>Config config;
+  private final <Name>IOInputsAutoLogged inputs = new <Name>IOInputsAutoLogged();
+
+  public <Name>(<Name>IO io, <Name>Config config) {
+    this.io = io;
+    this.config = config;
+  }
+
+  /** 每周期在调度器之前读一次输入并记录；禁用期间同样执行，日志保持连续。 */
+  public void readInputs() {
+    io.updateInputs(inputs);
+    Logger.processInputs("<Name>/Inputs", inputs);
+  }
+
+  /** 去某个位置：下发目标，停在目标上并稳定后结束；出现故障时零输出并停下。 */
+  public Command moveTo(double value) {
+    return run(
+            coroutine -> {
+              while (true) {
+                io.setPosition(value);
+                if (atTarget(value)) {
+                  return;
+                }
+                coroutine.yield();
+              }
+            })
+        .named("<Name>/MoveTo");
+  }
+
+  /** 停止：零输出并一直保持，直到被取消。 */
+  public Command stop() {
+    return runRepeatedly(this::handleDisabled).named("<Name>/Stop");
+  }
+
+  /** 机构状态的查询：只提供上层流程要读的，判断写在机构里，上层只读结果。 */
+  public boolean inFault() {
+    return !inputs.connected;
+  }
+
+  @Override
+  public void close() {
+    io.setStop();
+    io.close();
+  }
+}
+
+// ───────────────────────────── 带时间的判断（示例） ─────────────────────────────
+// “到位”“超时”这类带时间的判断写在基础命令里，用 WPILib 现成的类，不自己计时：
+//   settleDebouncer = new Debouncer(config.settleSeconds(), Debouncer.DebounceType.RISING);  // 构造函数里创建
+//   movableTime = new Timer();
+//
+// 到位：输入“在容差内且速度足够低”，连续保持一段时间后 calculate 才返回 true。
+//   settleDebouncer.calculate(withinTolerance(target));
+// 超时：没被限制住时 start()，被限制住时 stop()；可运动时间达到时限即超时。
+//   movableTime.hasElapsed(config.timeoutSeconds());
+// 进入新的一次运动时重新开始。
+//   movableTime.restart();
+//   settleDebouncer.calculate(false);
+//
+// 完整的写法见 subsystems/elevator 的 Elevator.java。
+
+// ───────────────────────────── 有限行程机构的复位（可选） ─────────────────────────────
+// 行程两端有硬限位、又没有绝对位置可读的机构，上电后先复位，位置读数才可信。
+// 判定、计时和写入零点的逻辑在 lib/hardware/reset 的复位类里，机构不用自己写，真实 IO 只做接入：
+//
+//   1. 实现复位需要的设备能力 PositionReset.Device，五个方法各一行，用机构单位：
+//        输出电压、写入位置、读位置、读速度、读定子电流
+//      写法：public class <Name>IOPhoenix implements <Name>IO, PositionReset.Device { ... }
+//   2. 构造函数里按设计创建一种复位，把 IO 自己作为设备传入：
+//        reset = new LimitReset(this, config.limitReset());   // 堵转复位
+//        reset = new AbsoluteEncoderReset(this, this, config.encoderReset());   // 绝对编码器复位，IO 另实现它的 Encoder 接口
+//   3. IO 接口声明 default void reset() {}；真实 IO 的实现是 reset.update()。回放的空 IO 不推进复位，状态由日志恢复
+//   4. setStop() 里先 reset.cancel()，再下发零输出
+//   5. updateInputs() 里把结果写进输入：inputs.initialized = reset.isInitialized()，inputs.resetTimedOut = reset.isTimedOut()
+//
+// 两种复位按机构的设计选一种：
+//   LimitReset            有硬限位，没有绝对编码器；参数收在 LimitReset.Config
+//   AbsoluteEncoderReset  有绝对编码器；参数收在 AbsoluteEncoderReset.Config
+//
+// 复位由机构的基础命令推进：去某个位置、保持这类命令每个周期先推进复位，复位完成后才下发目标；
+// 复位超时和断连按故障处理（零输出并停下，等上层流程取消）。机构类对外的查询只有：
+//   isInitialized()      位置读数是否可信
+//
+// 仿真 IO 继承真实 IO，复位逻辑照常执行，只补两项物理事实：行程两端的硬限位（有 WPILib 模型的用模型自带的
+// 限位，没有的用 HardStopSim），以及上电时位置读数的零位偏置。
+//
+// 参考实现：subsystems/elevator 的 ElevatorIOPhoenix、ElevatorIOSim。

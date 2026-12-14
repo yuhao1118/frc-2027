@@ -1,13 +1,16 @@
-// 通过真实调度器验证上层根图：请求、到位、移动中改目标、超时停止和取消。
+// 通过真实调度器验证上层根图：请求、到位、移动中改目标、超时停止、取消和禁用。
 // 电梯用 FakeElevatorIO，位置由测试显式设置，不经过 CTRE 仿真链。
 package frc.robot.superstructure;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.support.FakeElevatorIO;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,10 +23,12 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
-import org.wpilib.system.Timer;
 
 /** 根图行为测试：每个周期推进仿真时间、读输入，再让默认调度器执行根图。 */
 class SuperstructureTest {
+  private static final double UPPER = SuperstructureConstants.UPPER_METERS;
+  private static final double LOWER = SuperstructureConstants.LOWER_METERS;
+
   private FakeElevatorIO io;
   private ElevatorConfig config;
   private Elevator elevator;
@@ -44,13 +49,15 @@ class SuperstructureTest {
     setEnabled(true);
     io = new FakeElevatorIO();
     config = ElevatorConfig.combatA();
-    io.positionMeters = config.lowerSetpointMeters();
-    elevator = new Elevator(io, config, Timer::getTimestamp, RobotState::isEnabled);
-    superstructure = new Superstructure(elevator, config);
-    // 与 OpMode.start 相同：构图后交给默认调度器。
+    io.positionMeters = LOWER;
+    elevator = new Elevator(io, config, RobotState::isEnabled);
+    // 与实车一致：按键被处理之前，电梯的输入已经读过一次。
+    elevator.readInputs();
+    superstructure = new Superstructure(elevator);
+    // 与 OpMode.start 相同：构图后交给默认调度器。第一个周期由各测试自己推进，
+    // 这样验证复位流程的测试可以先设置复位状态。
     rootGraph = superstructure.buildRootGraph();
     Scheduler.getDefault().schedule(rootGraph);
-    tick();
   }
 
   @AfterEach
@@ -73,6 +80,13 @@ class SuperstructureTest {
     Scheduler.getDefault().run();
   }
 
+  /** 推进到条件成立，最多 maxCycles 个周期。 */
+  private void runUntil(BooleanSupplier condition, int maxCycles) {
+    for (int i = 0; i < maxCycles && !condition.getAsBoolean(); i++) {
+      tick();
+    }
+  }
+
   private void tick(int cycles) {
     for (int i = 0; i < cycles; i++) {
       tick();
@@ -85,7 +99,7 @@ class SuperstructureTest {
     io.velocityMps = 0;
   }
 
-  // 当前占用电梯的命令名；空列表表示电梯空闲，由控制器保持目标。
+  /** 当前占用电梯的命令名。 */
   private List<String> elevatorCommands() {
     return Scheduler.getDefault().getRunningCommandsFor(elevator).stream()
         .map(Command::name)
@@ -93,53 +107,103 @@ class SuperstructureTest {
   }
 
   @Test
-  void requestReachesSetpointThenLeavesElevatorHolding() {
+  void requestReachesUpperThenHoldsThere() {
     superstructure.requestUpper();
-    tick();
-    assertEquals(List.of("elevator/moveTo"), elevatorCommands());
-    assertEquals(config.upperSetpointMeters(), io.targetMeters, 1e-9);
+    // 请求立即提交给动作状态，动作状态写入上位目标。
+    runUntil(() -> io.targetMeters == UPPER, 5);
+    assertEquals("MOVE_UPPER", superstructure.stateName());
+    assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
 
-    // 到位并稳定 settleSeconds 后动作结束；电梯没有命令占用，目标保持在设定点。
-    arriveAt(config.upperSetpointMeters());
-    tick((int) Math.ceil(config.settleSeconds() / 0.01) + 3);
-    assertTrue(elevatorCommands().isEmpty());
-    assertEquals(config.upperSetpointMeters(), elevator.goalMeters(), 1e-9);
-    assertTrue(elevator.atGoal());
+    // 到位并稳定后动作完成，回到等待状态；等待状态保持到达的位置。
+    arriveAt(UPPER);
+    runUntil(
+        () -> "IDLE".equals(superstructure.stateName()),
+        (int) Math.ceil(config.settleSeconds() / 0.01) + 5);
+    assertEquals(List.of("Superstructure/IDLE", "Elevator/Hold"), elevatorCommands());
+    assertEquals(UPPER, io.targetMeters, 1e-9);
   }
 
   @Test
   void requestDuringMoveChangesTargetImmediately() {
     superstructure.requestUpper();
-    tick();
-    assertEquals(config.upperSetpointMeters(), io.targetMeters, 1e-9);
+    runUntil(() -> io.targetMeters == UPPER, 5);
 
-    // 移动中再按键：当前动作被取消，新目标立即下发。
+    // 移动中再按键：动作状态立即改到新请求对应的目标。
     superstructure.requestLower();
-    tick();
-    tick();
-    assertEquals(config.lowerSetpointMeters(), io.targetMeters, 1e-9);
+    runUntil(() -> io.targetMeters == LOWER, 5);
+    assertEquals("MOVE_LOWER", superstructure.stateName());
+    assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
 
   @Test
   void timeoutStopsOutputUntilNewRequest() {
     superstructure.requestUpper();
-    // 位置始终不动，推进到超时之后。
+    runUntil(() -> io.targetMeters == UPPER, 5);
+
+    // 位置始终不动，推进到超时之后：输出为零，进入停止状态。
     tick((int) Math.ceil(config.timeoutSeconds() / 0.01) + 3);
     assertTrue(io.stopped);
-    assertEquals(List.of("elevator/stop"), elevatorCommands());
+    assertEquals("FAULT_LATCHED", superstructure.stateName());
+    assertEquals(List.of("Superstructure/FAULT_LATCHED", "Elevator/Stop"), elevatorCommands());
 
     // 新请求把电梯带回动作状态，输出恢复。
     superstructure.requestLower();
-    tick();
-    tick();
+    runUntil(() -> io.targetMeters == LOWER, 10);
     assertFalse(io.stopped);
-    assertEquals(config.lowerSetpointMeters(), io.targetMeters, 1e-9);
+  }
+
+  @Test
+  void requestDuringResetIsDiscarded() {
+    io.initialized = false;
+    elevator.readInputs();
+    superstructure.requestUpper();
+    tick(5);
+
+    // 复位期间按键被丢弃：一直停在等待状态，不下发位置目标，复位照常推进。
+    assertEquals("IDLE", superstructure.stateName());
+    assertTrue(Double.isNaN(io.targetMeters));
+    int resetCallsSoFar = io.resetCalls;
+    tick(3);
+    assertEquals(resetCallsSoFar + 3, io.resetCalls, "复位期间每个周期都推进复位");
+
+    // 复位完成后不会补执行复位期间按的键：等待状态保持当前位置。
+    io.initialized = true;
+    runUntil(() -> io.targetMeters == LOWER, 5);
+    assertEquals("IDLE", superstructure.stateName());
+    assertEquals(LOWER, io.targetMeters, 1e-9);
+
+    // 复位完成后重新按键才执行。
+    superstructure.requestUpper();
+    runUntil(() -> io.targetMeters == UPPER, 5);
+    assertEquals("MOVE_UPPER", superstructure.stateName());
+    assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
+  }
+
+  @Test
+  void resetTimeoutStopsUntilNewRequest() {
+    io.initialized = false;
+    io.resetTimedOut = true;
+    superstructure.requestUpper();
+    tick(3);
+
+    // 复位超时按故障处理：输出为零，进入停止状态，等待着的请求被清掉。
+    assertTrue(io.stopped);
+    assertEquals("FAULT_LATCHED", superstructure.stateName());
+
+    // 再请求一次后离开停止状态：新请求被执行，复位重新推进。
+    io.resetTimedOut = false;
+    superstructure.requestLower();
+    runUntil(() -> "MOVE_LOWER".equals(superstructure.stateName()), 5);
+    assertEquals("MOVE_LOWER", superstructure.stateName());
+    int resetCallsSoFar = io.resetCalls;
+    tick(3);
+    assertEquals(resetCallsSoFar + 3, io.resetCalls, "离开停止状态后每个周期都推进复位");
   }
 
   @Test
   void cancellingRootGraphStopsElevator() {
     superstructure.requestUpper();
-    tick();
+    runUntil(() -> io.targetMeters == UPPER, 5);
     Scheduler.getDefault().cancel(rootGraph);
     assertTrue(io.stopped);
     assertTrue(elevatorCommands().isEmpty());
@@ -148,7 +212,7 @@ class SuperstructureTest {
   @Test
   void disablingCancelsMoveAndStopsOutput() {
     superstructure.requestUpper();
-    tick();
+    runUntil(() -> io.targetMeters == UPPER, 5);
     setEnabled(false);
     tick();
     assertTrue(io.stopped);

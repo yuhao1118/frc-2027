@@ -51,7 +51,7 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - **底盘驾驶**：手柄遥控、锁轮、保向和自动对位。
 - **自动路线**：Choreo 制作轨迹、PathPlanner 约束四轮运动，`straight`/`arc` 示例路线。
 - **视觉定位**：融合轮组、陀螺仪与多相机 AprilTag 观测，供驾驶辅助和自动控制使用。
-- **电梯**：遥控中按十字键上、下到达对应高度；位置闭环由 TalonFX 完成，流程由唯一的上层状态机根图调度。
+- **电梯**：遥控中按十字键上、下到达对应高度；使能后电梯先自动复位到底部，再响应请求；位置闭环由 TalonFX 完成，流程由唯一的上层状态机根图调度。
 - **仿真与日志**：AdvantageScope 查看仿真运动，AdvantageKit 记录传感器输入并从日志重算定位/控制；CANdle 分区灯效随驾驶状态与联盟色变化。
 
 ## 代码导航
@@ -60,7 +60,8 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - [`controls/`](src/main/java/frc/robot/controls/) — 手柄输入与按钮绑定。
 - [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。
 - [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、灯效）及各模式 IO 实现；位姿估计在底盘内。
-- [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：缓冲请求、编排机构动作。
+- [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：状态和转移写在 `buildRootGraph()` 里，登记请求、编排机构动作。
+- [`lib/`](src/main/java/frc/robot/lib/) — 各机构共用、和赛题无关的代码：复位类、仿真用的硬限位。
 - [`opmode/auto/`](src/main/java/frc/robot/opmode/auto/) 与 [`pathplanning/`](src/main/java/frc/robot/pathplanning/) — 自动程序、轨迹装载缓存与跟随算法。
 
 ## 后续入口

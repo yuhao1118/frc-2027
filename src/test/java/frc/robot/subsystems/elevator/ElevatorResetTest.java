@@ -1,0 +1,221 @@
+// 验证电梯的堵转复位经过真实 IO 和 CTRE 官方设备仿真：从带零位偏置的位置开始，下到底部判定顶住并清零。
+// 前三个用例由测试自己推进机构模型并回填设备仿真，初始高度和有没有行程限位由用例决定；
+// 位置控制的用例通过电梯的基础命令走 ElevatorIOSim 的完整链路。
+package frc.robot.subsystems.elevator;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.ctre.phoenix6.sim.ChassisReference;
+import com.ctre.phoenix6.sim.TalonFXSimState;
+import com.ctre.phoenix6.unmanaged.Unmanaged;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.wpilib.command3.Command;
+import org.wpilib.command3.Scheduler;
+import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.system.DCMotor;
+import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.ElevatorSim;
+import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.RobotController;
+
+class ElevatorResetTest {
+  private static final double LOOP_SECONDS = 0.01;
+  // 上电时转子传感器的零位未知：读数比真实位置高这么多。
+  private static final double SENSOR_OFFSET_METERS = 0.3;
+  // 没有行程限位的模型用这个范围，电梯可以一直往下走。
+  private static final double UNBOUNDED_METERS = 100.0;
+
+  private ElevatorConfig config;
+  private ElevatorIOPhoenix io;
+  private ElevatorIO.ElevatorIOInputs inputs;
+  private TalonFXSimState leaderSim;
+  private TalonFXSimState followerSim;
+
+  @BeforeAll
+  static void initializeHal() {
+    assertTrue(HAL.initialize());
+    // 未调用 TimedRobot.startCompetition() 时框架不公开机器人模式，这里显式通知初始化结束。
+    DriverStationBackend.observeUserProgramStarting();
+  }
+
+  @BeforeEach
+  void setUp() {
+    SimHooks.pauseTiming();
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setRobotMode(RobotMode.TELEOPERATED);
+    DriverStationSim.setEnabled(true);
+    DriverStationSim.notifyNewData();
+    config = ElevatorConfig.combatA();
+    io = new ElevatorIOPhoenix(config);
+    inputs = new ElevatorIO.ElevatorIOInputs();
+    leaderSim = io.leader.getSimState();
+    leaderSim.Orientation = ChassisReference.Clockwise_Positive;
+    followerSim = io.follower.getSimState();
+    followerSim.Orientation = ChassisReference.CounterClockwise_Positive;
+    leaderSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
+    followerSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
+  }
+
+  @AfterEach
+  void tearDown() {
+    Scheduler.getDefault().cancelAll();
+    SimHooks.resumeTiming();
+  }
+
+  /** 行程两端有硬限位的电梯模型，从 startMeters 开始。 */
+  private ElevatorSim limitedModel(double startMeters) {
+    return new ElevatorSim(
+        DCMotor.getKrakenX60Foc(config.motorCount()),
+        config.gearing(),
+        config.carriageMassKg(),
+        config.spoolRadiusMeters(),
+        config.minMeters(),
+        config.maxMeters(),
+        config.gravity(),
+        startMeters);
+  }
+
+  /** 没有硬限位的电梯模型：电梯一直下不到底，用来验证复位超时。 */
+  private ElevatorSim unboundedModel() {
+    return new ElevatorSim(
+        DCMotor.getKrakenX60Foc(config.motorCount()),
+        config.gearing(),
+        config.carriageMassKg(),
+        config.spoolRadiusMeters(),
+        -UNBOUNDED_METERS,
+        UNBOUNDED_METERS,
+        config.gravity(),
+        0.0);
+  }
+
+  /** 一个周期：读控制器的输出电压，推进机构模型，把带零位偏置的读数回填给设备，再读输入。 */
+  private void step(ElevatorSim model) {
+    Unmanaged.feedEnable(1);
+    SimHooks.stepTiming(LOOP_SECONDS);
+    double supplyVolts = RobotController.getBatteryVoltage();
+    leaderSim.setSupplyVoltage(supplyVolts);
+    followerSim.setSupplyVoltage(supplyVolts);
+
+    double combinedVolts = (leaderSim.getMotorVoltage() + followerSim.getMotorVoltage()) / 2;
+    model.setInputVoltage(combinedVolts);
+    model.update(LOOP_SECONDS);
+
+    double readingMeters = model.getPosition() + SENSOR_OFFSET_METERS;
+    double rotorRotations = readingMeters / config.metersPerMechRotation() * config.gearing();
+    double rotorRps = model.getVelocity() / config.metersPerMechRotation() * config.gearing();
+    leaderSim.setRawRotorPosition(rotorRotations);
+    leaderSim.setRotorVelocity(rotorRps);
+    followerSim.setRawRotorPosition(rotorRotations);
+    followerSim.setRotorVelocity(rotorRps);
+    io.updateInputs(inputs);
+  }
+
+  /** 每个周期推进复位，直到复位完成或用完 seconds；返回是否复位完成。 */
+  private boolean resetFor(ElevatorSim model, double seconds) {
+    int cycles = (int) (seconds / LOOP_SECONDS);
+    for (int i = 0; i < cycles && !inputs.initialized; i++) {
+      io.reset();
+      step(model);
+    }
+    return inputs.initialized;
+  }
+
+  @Test
+  void resetsFromMidTravelWithUnknownSensorZero() {
+    ElevatorSim model = limitedModel(0.6);
+
+    assertTrue(resetFor(model, 3.0), "从行程中部 3 秒内复位完成");
+
+    // 复位前读数带着零位偏置；复位把底部记为行程下限后，读数和物理位置一致。
+    step(model);
+    assertEquals(config.minMeters(), model.getPosition(), 1e-9);
+    assertEquals(config.minMeters(), inputs.positionMeters, 1e-3);
+  }
+
+  @Test
+  void resetsFromTopOfTravel() {
+    ElevatorSim model = limitedModel(config.maxMeters());
+    assertTrue(resetFor(model, 5.0), "从行程顶端 5 秒内复位完成");
+  }
+
+  @Test
+  void resetsWhenAlreadyAtBottom() {
+    ElevatorSim model = limitedModel(config.minMeters());
+    assertTrue(resetFor(model, 0.5), "已在底部时 0.5 秒内复位完成");
+  }
+
+  @Test
+  void positionControlWorksAfterReset() throws InterruptedException {
+    var simIO = new ElevatorIOSim(config);
+    var elevator = new Elevator(simIO, config, () -> true);
+    double upperMeters = 1.10;
+    Command moveTo = elevator.moveTo(upperMeters);
+
+    // 电梯去上位：命令先完成上电复位（电梯从行程中部下到底部），再移动到上位并稳定。
+    readWithTiming(elevator);
+    Scheduler.getDefault().schedule(moveTo);
+    int cycles = (int) (11.0 / LOOP_SECONDS);
+    for (int i = 0; i < cycles && Scheduler.getDefault().isScheduledOrRunning(moveTo); i++) {
+      readWithTiming(elevator);
+      Scheduler.getDefault().run();
+      // CTRE 的设备仿真按真实时间运行：每个周期也等够一个控制周期的真实时间，
+      // 电梯在仿真时间里才按真实速度移动，运动超时的判定才和实车一致。
+      Thread.sleep((long) (LOOP_SECONDS * 1000));
+    }
+
+    assertFalse(Scheduler.getDefault().isRunning(moveTo), "复位加移动在 11 秒内到位");
+    assertEquals(upperMeters, elevator.positionMeters(), config.toleranceMeters());
+  }
+
+  @Test
+  void resetTimesOutWhenBottomIsNeverReached() {
+    ElevatorSim model = unboundedModel();
+    int cycles = (int) ((config.limitReset().timeoutSeconds() + 1.0) / LOOP_SECONDS);
+    for (int i = 0; i < cycles; i++) {
+      io.reset();
+      step(model);
+    }
+
+    assertTrue(inputs.resetTimedOut, "下不到底，复位超时");
+    assertFalse(inputs.initialized, "超时时没有复位");
+  }
+
+  @Test
+  void stoppingOutputRestartsTheTimeoutClock() {
+    ElevatorSim model = unboundedModel();
+    double secondsBeforeStop = 3.0;
+    double secondsAfterStop = config.limitReset().timeoutSeconds() - 0.5;
+
+    // 复位进行 3 秒后停止输出，再继续复位不到 5 秒：从重新开始算起没有超时。
+    runReset(model, secondsBeforeStop);
+    io.setStop();
+    runReset(model, secondsAfterStop);
+    assertFalse(inputs.resetTimedOut, "停止输出后超时重新计时");
+
+    // 继续到重新开始后明显超过 5 秒：报超时。
+    runReset(model, 2.5);
+    assertTrue(inputs.resetTimedOut, "重新开始后超过时限");
+  }
+
+  private void runReset(ElevatorSim model, double seconds) {
+    int cycles = (int) (seconds / LOOP_SECONDS);
+    for (int i = 0; i < cycles; i++) {
+      io.reset();
+      step(model);
+    }
+  }
+
+  // 读输入需要推进仿真时间：ElevatorIOSim 每次读输入推进一个控制周期。
+  private void readWithTiming(Elevator elevator) {
+    Unmanaged.feedEnable(1);
+    SimHooks.stepTiming(LOOP_SECONDS);
+    elevator.readInputs();
+  }
+}
