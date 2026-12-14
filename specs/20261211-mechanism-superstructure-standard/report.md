@@ -1,6 +1,6 @@
 # 验收报告
 
-分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，r9 让上层流程直接使用 WPILib 的状态机，见下面三节。提交十五个：
+分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，r9 让上层流程直接使用 WPILib 的状态机，见下面三节。提交按时间顺序如下：
 
 | 提交 | 内容 |
 | --- | --- |
@@ -157,4 +157,4 @@ r9 的证据：
 
 ## 交付状态
 
-等待用户 review r7 到 r9。十五个提交在任务分支上，没有合入 `main`，没有推送。
+等待用户 review r7 到 r9。这些提交都在任务分支上，没有合入 `main`，没有推送。
