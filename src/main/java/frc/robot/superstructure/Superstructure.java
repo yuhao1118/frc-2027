@@ -1,13 +1,11 @@
-// 上层流程的根图：有哪些状态、每个状态做什么、状态之间怎么转移，都写在 buildRootGraph 里，直接使用 WPILib 的状态机。
-// 所有状态的命令共用一个模板 stateCommand，每周期按固定顺序运行：测量 → 判断完成条件 → 写目标。
-// 出现故障时，任何非停止状态都转入停止状态。
+// 上层流程的根图装配：把各条业务流程装配成一张根图，并保存所有状态共用的命令模板、故障检查和停止状态。
+// 这里直接使用 WPILib 的状态机，不为状态另建枚举或映射表；具体的业务状态和转移写在各自的流程文件里。
+// 所有状态命令共用一个模板 stateCommand，每周期按固定顺序运行：测量 → 判断完成条件 → 写目标。
 package frc.robot.superstructure;
 
 import frc.robot.subsystems.elevator.Elevator;
-import frc.robot.superstructure.ElevatorContext.Request;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
-import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.StateMachine;
@@ -53,60 +51,34 @@ public final class Superstructure {
 
   // ===== 根图 =====
 
-  /** OpMode.start 调一次：清掉上一轮的请求，构造新的根图。 */
+  /** OpMode.start 调一次：清掉上一轮的请求，把各条流程装配成新的根图。 */
   public Command buildRootGraph() {
     StateMachine machine = new StateMachine("Superstructure");
     context.discardPending();
     faulted = false;
     faultReason = FaultReason.NONE;
 
-    // 1. 状态：每个状态一个命令。
-    State idle =
-        machine.addState(waiting("IDLE", () -> elevator.isInitialized() && context.commit()));
-    State moveToUpper =
-        machine.addState(moving("MOVE_UPPER", SuperstructureConstants.UPPER_METERS));
-    State moveToLower =
-        machine.addState(moving("MOVE_LOWER", SuperstructureConstants.LOWER_METERS));
+    // 停止状态由这里提供：各条流程出故障时都转到它。
     State stopped = machine.addState(stopped());
-    machine.setInitialState(idle);
+    // 每条流程把自己的状态和转移加进根图，并返回流程的入口状态。
+    State entry = new ElevatorGraph(context).addTo(machine, this, stopped);
+    machine.setInitialState(entry);
 
-    // 2. 故障转移：任何非停止状态检测到故障，都转入停止状态。
-    // 全局转移先声明：同一周期内多条转移同时成立时，先声明的生效。
-    machine.switchFromAny(idle, moveToUpper, moveToLower).to(stopped).when(() -> faulted);
-
-    // 3. 业务转移。
-    Supplier<State> requestedAction =
-        () -> {
-          if (context.current() == Request.UPPER) {
-            return moveToUpper;
-          }
-          return moveToLower;
-        };
-    // 等待请求的状态完成时，转到请求对应的动作状态。
-    idle.switchTo(requestedAction).whenComplete();
-    // 动作完成后回到等待；动作中来了新请求，立即转到新请求对应的动作状态。
-    moveToUpper.switchTo(idle).whenComplete();
-    moveToUpper.switchTo(requestedAction).when(context::commit);
-    moveToLower.switchTo(idle).whenComplete();
-    moveToLower.switchTo(requestedAction).when(context::commit);
-    // 停止状态在有新请求时结束，回到等待状态。
-    stopped.switchTo(idle).whenComplete();
-
-    // 4. 根图：外层只等待状态机；根图整体被取消时电梯零输出。状态之间交接不停输出。
+    // 根图：外层只等待状态机；根图整体被取消时电梯零输出。状态之间交接不停输出。
     return Command.noRequirements(coroutine -> coroutine.await(machine))
         .whenCanceled(elevator::handleDisabled)
         .named("SuperstructureRoot");
   }
 
-  // ===== 状态命令的模板 =====
+  // ===== 状态命令的模板：流程文件用这两个方法生成状态的命令 =====
 
   /** 等待请求的状态：保持复位后锁定时的位置，不检查运动超时；completes 为真时结束。 */
-  private Command waiting(String name, BooleanSupplier completes) {
+  Command waiting(String name, BooleanSupplier completes) {
     return stateCommand(name, completes, elevator::positionMeters, false);
   }
 
   /** 去某个高度的动作状态：检查运动超时，电梯停在目标上时结束。 */
-  private Command moving(String name, double meters) {
+  Command moving(String name, double meters) {
     BooleanSupplier arrived =
         () -> {
           if (!ready) {
@@ -119,8 +91,8 @@ public final class Superstructure {
   }
 
   /**
-   * 所有状态共用的命令：占用电梯，每周期按“测量 → 判断完成条件 → 写目标”运行。 目标在电梯复位完成后才锁定；checkTimeout
-   * 为真时检查运动超时。检测到故障时停在当周期，根图随即转入停止状态。
+   * 所有状态共用的命令：占用电梯，每周期按“测量 → 判断完成条件 → 写目标”运行。 目标在电梯复位完成后才锁定，锁定之前状态不会结束；checkTimeout 为真时检查运动超时。
+   * 检测到故障时停在当周期，根图随即转入停止状态。
    */
   private Command stateCommand(
       String name, BooleanSupplier completes, DoubleSupplier target, boolean checkTimeout) {
@@ -150,8 +122,8 @@ public final class Superstructure {
                   // 故障当周期已零输出；停在这里，根图随即转入停止状态。
                   coroutine.park();
                 } else {
-                  // 2. 判断完成条件。
-                  boolean finished = completes.getAsBoolean();
+                  // 2. 判断完成条件：复位完成、目标锁定之前，状态不会结束。
+                  boolean finished = targetLocked && completes.getAsBoolean();
                   // 3. 写目标。
                   if (targetLocked) {
                     elevator.applyGoal(targetMeters);
@@ -175,6 +147,13 @@ public final class Superstructure {
     targetMeters = target.getAsDouble();
     targetLocked = true;
     elevator.startMotion();
+  }
+
+  // ===== 故障 =====
+
+  /** 本周期是否检测到故障：流程文件用它声明故障转移。 */
+  boolean faulted() {
+    return faulted;
   }
 
   /** 检查断连和复位超时；出现故障时零输出并返回 true。 */
@@ -206,7 +185,7 @@ public final class Superstructure {
     recordOutputs();
   }
 
-  // 停止状态：电梯零输出。进入时清掉待处理的请求，等新的请求才回到等待状态。
+  // 停止状态：电梯零输出。进入时清掉待处理的请求，等新的请求才结束。
   private Command stopped() {
     return Command.requiring(elevator)
         .executing(
