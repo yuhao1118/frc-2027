@@ -35,7 +35,7 @@
 | [logging.md](reference/logging.md) | 日志契约与诊断：字段含义、NT/源日志/回放路径对应、排障映射 |
 | [verification-scenarios.md](reference/verification-scenarios.md) | 仿真验证场景：Sim IO 能力、straight/arc + 禁用停车 + 取消重运行 |
 | [module-template.md](reference/module-template.md) | 新机构接入模板，含带时间的查询示例和有限行程机构可选的复位 |
-| [superstructure-template.md](reference/superstructure-template.md) | 上层流程模板：机构向流程提供什么、状态表与流程的写法、三份代码模板（`templates/`） |
+| [superstructure-template.md](reference/superstructure-template.md) | 上层流程模板：根图的写法、机构向流程提供什么、两份代码模板（`templates/`） |
 | [commands-v3-architecture.md](reference/commands-v3-architecture.md) | Commands v3 架构：Mechanism 基础动作、唯一上层 StateMachine、OpMode 生命周期；新增机构或设计上层流程时必读 |
 | [spec-full-template.md](reference/spec-full-template.md) | Full spec 模板 |
 | [spec-lite-template.md](reference/spec-lite-template.md) | Lite spec 模板 |

@@ -70,7 +70,7 @@ frc/robot/
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
 ├── lib/                  各机构共用、和赛题无关的代码：复位类、仿真用的硬限位
 ├── opmode/               WPILib 2027 原生 OpMode：auto/（@Autonomous 自动）、teleop/、utility/（标定）
-├── superstructure/       唯一的上层状态机：宿主类、状态表、流程文件、赛题上下文
+├── superstructure/       唯一的上层状态机根图：状态、转移、请求上下文
 ├── commands/drive/       底盘命令：TeleopDrive、DriveToPose、DriveWithHeading、FollowTrajectory、标定
 ├── commands/lights/      WithLights 装饰器：给命令套灯效并保证释放
 └── subsystems/
@@ -94,7 +94,7 @@ frc/robot/
 | 新增一个机构（升降、夹爪等） | `subsystems/<name>/`，套 Config+Assembly+IO 模式 | 参考 `docs/reference/module-template.md`；要改的只有四处：机构包、`RobotContainer` 的装配与输入读取、`superstructure/` 里的状态与流程、`ControlBindings` 的按钮绑定 |
 | 改底盘驾驶手感 / 新驾驶命令 | `commands/drive/` | 所有运动请求最终走 `Drive.runVelocity`；锁轮/辅助优先级在 `controls/ControlBindings` 绑定 |
 | 加一条自动路线 | `opmode/auto/` 加 `@Autonomous` 类 + `deploy/choreo/` 放 `.traj` + 在 `AutoFactory` 的路线表登记 | 轨迹按裸名装载缓存；路线 OpMode 选中即预览 |
-| 改电梯或上层流程 | `subsystems/elevator/`（目标写入、查询、复位与 IO）、`superstructure/`（状态表与流程文件） | 电梯没有默认命令，到位后由 TalonFX 保持；到位、超时和复位由电梯计算，流程状态只写在流程文件里 |
+| 改电梯或上层流程 | `subsystems/elevator/`（目标写入、查询、复位与 IO）、`superstructure/`（根图里的状态和转移） | 电梯没有默认命令，到位后由 TalonFX 保持；到位、超时和复位由电梯计算，状态和转移只写在 `buildRootGraph()` 里 |
 | 改自动跟随行为 / 容差 / 调参 | `pathplanning/`（`GatedTrajectoryFollower`、`TrajectoryConstants`） | 跟随器是纯算法，不碰 CAN/时钟；门容差在 TrajectoryConstants |
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
 | 改位姿估计的融合或视觉 | `subsystems/drive/`（`DrivePoseEstimator`）+ `subsystems/vision/` | Drive 是位姿唯一来源；改融合后跑位姿估计/视觉测试 |
