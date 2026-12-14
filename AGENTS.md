@@ -68,7 +68,7 @@ frc/robot/
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝换边
 ├── pathplanning/         轨迹装载缓存与过点门控跟随器（纯算法）
-├── lib/                  各机构共用、和赛题无关的代码：复位接口、仿真用的硬限位
+├── lib/                  各机构共用、和赛题无关的代码：复位类、仿真用的硬限位
 ├── opmode/               WPILib 2027 原生 OpMode：auto/（@Autonomous 自动）、teleop/、utility/（标定）
 ├── superstructure/       唯一的上层状态机：宿主类、状态表、流程文件、赛题上下文
 ├── commands/drive/       底盘命令：TeleopDrive、DriveToPose、DriveWithHeading、FollowTrajectory、标定

@@ -133,13 +133,21 @@ public final class <Name> implements Mechanism, AutoCloseable {
 
 // ───────────────────────────── 有限行程机构的复位（可选） ─────────────────────────────
 // 行程两端有硬限位、又没有绝对位置可读的机构，上电后先复位，位置读数才可信。
-// 复位写在真实 IO 里；IO 接口按复位依据继承一个现成的接口，机构类的写法不变：
-//   public interface <Name>IO extends LimitReset, AutoCloseable {}            // 堵转复位：顶住限位
-//   public interface <Name>IO extends AbsoluteEncoderReset, AutoCloseable {}  // 绝对编码器复位
+// 判定、计时和写入零点的逻辑在 lib/hardware/reset 的复位类里，机构不用自己写，真实 IO 只做接入：
 //
-// 真实 IO 实现 reset()：每个周期推进复位，完成后把当前位置记为已知位置。Inputs 里报告：
-//   public boolean initialized;     // 位置读数是否可信
-//   public boolean resetTimedOut;   // 复位是否超时
+//   1. 实现复位需要的设备能力 PositionReset.Device，五个方法各一行，用机构单位：
+//        输出电压、写入位置、读位置、读速度、读定子电流
+//      写法：public class <Name>IOPhoenix implements <Name>IO, PositionReset.Device { ... }
+//   2. 构造函数里按设计创建一种复位，把 IO 自己作为设备传入：
+//        reset = new LimitReset(this, config.limitReset());   // 堵转复位
+//        reset = new AbsoluteEncoderReset(this, this, config.encoderReset());   // 绝对编码器复位，IO 另实现它的 Encoder 接口
+//   3. IO 接口声明 default void reset() {}；真实 IO 的实现是 reset.update()。回放的空 IO 不推进复位，状态由日志恢复
+//   4. setStop() 里先 reset.cancel()，再下发零输出
+//   5. updateInputs() 里把结果写进输入：inputs.initialized = reset.isInitialized()，inputs.resetTimedOut = reset.isTimedOut()
+//
+// 两种复位按机构的设计选一种：
+//   LimitReset            有硬限位，没有绝对编码器；参数收在 LimitReset.Config
+//   AbsoluteEncoderReset  有绝对编码器；参数收在 AbsoluteEncoderReset.Config
 //
 // 机构类对外提供三个查询：
 //   resetPosition()      每个周期调用一次，已复位后不做任何事

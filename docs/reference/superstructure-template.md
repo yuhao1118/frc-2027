@@ -30,18 +30,18 @@
 
 ## 有限行程机构的复位
 
-行程两端有硬限位、又没有绝对位置可读的机构，上电后先复位，位置读数才可信。复位写在机构的真实 IO 里，流程只关心位置读数是否可信、复位是否超时。
+行程两端有硬限位、又没有绝对位置可读的机构，上电后先复位，位置读数才可信。流程只关心位置读数是否可信、复位是否超时。
 
-复位有几种常见做法，工程提供了两种现成的接口，按机构的实际设计选一种：
+复位有几种常见做法，工程把它们做成了现成的类，计时、去抖、读取电流和速度、写入零点的逻辑只写一次，并且不依赖电机厂商。机构按实际设计选一种，由真实 IO 接入：
 
-| 方式 | 接口 | 适用 |
+| 方式 | 类 | 适用 |
 | --- | --- | --- |
-| 堵转复位 | `lib/hardware/io/LimitReset` | 有硬限位，没有绝对编码器 |
-| 绝对编码器复位 | `lib/hardware/io/AbsoluteEncoderReset` | 有绝对编码器 |
+| 堵转复位 | `lib/hardware/reset/LimitReset` | 有硬限位，没有绝对编码器 |
+| 绝对编码器复位 | `lib/hardware/reset/AbsoluteEncoderReset` | 有绝对编码器 |
+
+真实 IO 实现复位需要的设备能力 `PositionReset.Device`（五个一行的方法），持有一个复位对象，并推进、中止、读取结果。电机怎么接线（例如主从跟随）留在 IO 里。写法见 [Mechanism.java.template](templates/Mechanism.java.template) 的末尾，参考实现在 `subsystems/elevator/`。
 
 仿真 IO 继承真实 IO，复位逻辑照常执行，只补物理事实：行程两端的硬限位（有 WPILib 模型的用模型自带的限位，没有的用 `lib/hardware/simulation/HardStopSim`），以及上电时位置读数的零位偏置。
-
-写法见 [Mechanism.java.template](templates/Mechanism.java.template) 的末尾，参考实现在 `subsystems/elevator/`。
 
 ## 一个状态的定义写在哪里
 

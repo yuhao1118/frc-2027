@@ -11,7 +11,7 @@ frc/robot/
 ├── subsystems/<name>/              Name(Mechanism) + Config + Assembly + IO，基础动作工厂
 ├── commands/<module>/              复杂且可复用的单机构算法
 ├── superstructure/                 唯一的上层状态机：宿主类、状态表、流程文件、赛题上下文
-├── lib/                            各机构共用、和赛题无关的代码：复位接口、仿真用的硬限位
+├── lib/                            各机构共用、和赛题无关的代码：复位类、仿真用的硬限位
 ├── opmode/{auto,teleop,utility}/   注册根图，把按钮绑到业务请求
 ├── controls/                       手柄输入记录与 Trigger 绑定
 └── field/ …                         与现状相同

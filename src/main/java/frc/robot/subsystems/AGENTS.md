@@ -15,13 +15,13 @@
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
-各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/io/LimitReset` 和 `AbsoluteEncoderReset` 是复位接口；`lib/hardware/simulation/HardStopSim` 是仿真用的硬限位。
+各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口；`lib/hardware/simulation/HardStopSim` 是仿真用的硬限位。
 
 RobotContainer 是纯组合根：装配各模块、连接数据流、周期入口与关闭协调。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
 机构向上层流程提供写入目标的入口和机构状态的查询，判断和计时写在机构里，上层只读结果；查询项按机构的需要定。带时间的判断（例如稳定一段时间才算到位、运动超时）用 WPILib 现成的 `Debouncer`、`Timer`，不自己计时，上层每个周期读取一次。写法见 [Mechanism.java.template](../../../../../../docs/reference/templates/Mechanism.java.template)。
 
-行程两端有硬限位的机构，上电后先复位，位置读数才可信。复位写在真实 IO 里，IO 接口可以继承 `LimitReset`（堵转复位）或 `AbsoluteEncoderReset`（绝对编码器复位），由真实 IO 推进复位并在输入里报告 `initialized` 和 `resetTimedOut`。上层流程在机构复位完成后才接受请求，复位超时按故障处理。
+行程两端有硬限位的机构，上电后先复位，位置读数才可信。判定、计时和写入零点的逻辑在 `lib/hardware/reset/` 的复位类里，不依赖电机厂商，机构不用重复实现。机构按设计选一种复位，真实 IO 实现 `PositionReset.Device`（输出电压、写入位置、读位置速度电流，用机构单位）并持有一个复位对象，在输入里报告 `initialized` 和 `resetTimedOut`；电机怎么接线留在 IO 里。上层流程在机构复位完成后才接受请求，复位超时按故障处理。
 
 ## 周期与运行模式
 

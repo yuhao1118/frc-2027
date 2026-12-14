@@ -61,7 +61,7 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。
 - [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、灯效）及各模式 IO 实现；位姿估计在底盘内。
 - [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：宿主类、状态表和流程文件，登记请求、编排机构动作。
-- [`lib/`](src/main/java/frc/robot/lib/) — 各机构共用、和赛题无关的代码：复位接口、仿真用的硬限位。
+- [`lib/`](src/main/java/frc/robot/lib/) — 各机构共用、和赛题无关的代码：复位类、仿真用的硬限位。
 - [`opmode/auto/`](src/main/java/frc/robot/opmode/auto/) 与 [`pathplanning/`](src/main/java/frc/robot/pathplanning/) — 自动程序、轨迹装载缓存与跟随算法。
 
 ## 后续入口
