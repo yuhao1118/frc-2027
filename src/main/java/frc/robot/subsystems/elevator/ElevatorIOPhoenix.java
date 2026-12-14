@@ -1,5 +1,6 @@
 // 电梯真实 IO：创建 leader 和 follower 两台 TalonFX，用 Motion Magic 做位置闭环。
 // 米与机构转数的换算在 IO 边界完成；仿真 IO 继承这里，复用配置、请求和信号读取。
+// 复位的判定、计时和写入零点在 LimitReset 里，这里只实现它需要的设备访问。
 package frc.robot.subsystems.elevator;
 
 import com.ctre.phoenix6.BaseStatusSignal;
@@ -15,11 +16,11 @@ import com.ctre.phoenix6.signals.GravityTypeValue;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.MotorAlignmentValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
-import org.wpilib.math.filter.Debouncer;
-import org.wpilib.system.Timer;
+import frc.robot.lib.hardware.reset.LimitReset;
+import frc.robot.lib.hardware.reset.PositionReset;
 
 /** 电梯 Phoenix IO：leader 带一台反向的 follower，位置闭环用 MotionMagicVoltage。 */
-public class ElevatorIOPhoenix implements ElevatorIO {
+public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
   protected final TalonFX leader;
   protected final TalonFX follower;
   protected final ElevatorConfig config;
@@ -43,21 +44,12 @@ public class ElevatorIOPhoenix implements ElevatorIO {
   private double lastPositionTarget = Double.NaN;
   private boolean stopped = true;
 
-  // 复位：朝底部限位开环输出，顶住后把底部记为行程下限。
+  // 复位：判定、计时和写入零点在 LimitReset 里；开环输出复用同一个请求实例。
   private final VoltageOut calibrationRequest = new VoltageOut(0).withEnableFOC(true);
-  private final Debouncer stallDebouncer;
-  private boolean initialized;
-  private boolean resetTimedOut;
-  // 正在复位：从开始到判定顶住或超时。
-  private boolean resetting;
-  private double resetStartedAtSec;
-  // 已清零、读数还没变成新零点：setPosition 生效有延迟，读数确认后位置才可信。
-  private boolean zeroRequested;
+  private final LimitReset reset;
 
   public ElevatorIOPhoenix(ElevatorConfig config) {
     this.config = config;
-    stallDebouncer =
-        new Debouncer(config.calibrationDebounceSeconds(), Debouncer.DebounceType.BOTH);
     leader = new TalonFX(config.leaderMotorId(), new CANBus());
     follower = new TalonFX(config.followerMotorId(), new CANBus());
     StatusCode leaderConfigStatus = leader.getConfigurator().apply(configuration());
@@ -85,6 +77,8 @@ public class ElevatorIOPhoenix implements ElevatorIO {
             && followerConfigStatus.isOK()
             && followerRequestStatus.isOK()
             && frequencyStatus.isOK();
+    // 设备就绪后再创建复位：它通过这个类实现的 Device 方法访问电机。
+    reset = new LimitReset(this, config.limitReset());
   }
 
   // 装配期完整写入的配置；米单位的增益在这里换算成 TalonFX 的单位。
@@ -122,64 +116,52 @@ public class ElevatorIOPhoenix implements ElevatorIO {
             statorCurrentSignal,
             followerVoltageSignal,
             followerCurrentSignal);
-    inputs.positionMeters = positionSignal.getValueAsDouble() * config.metersPerMechRotation();
-    inputs.velocityMps = velocitySignal.getValueAsDouble() * config.metersPerMechRotation();
+    inputs.positionMeters = position();
+    inputs.velocityMps = velocity();
     inputs.appliedVolts = motorVoltageSignal.getValueAsDouble();
     inputs.statorCurrentAmps = statorCurrentSignal.getValueAsDouble();
     inputs.followerVolts = followerVoltageSignal.getValueAsDouble();
     inputs.followerStatorCurrentAmps = followerCurrentSignal.getValueAsDouble();
-    // 清零请求生效后，读数与行程下限一致，位置才可信。
-    boolean zeroConfirmed =
-        zeroRequested
-            && Math.abs(inputs.positionMeters - config.minMeters()) < config.toleranceMeters();
-    if (zeroConfirmed) {
-      zeroRequested = false;
-      initialized = true;
-    }
-    inputs.initialized = initialized;
-    inputs.resetTimedOut = resetTimedOut;
+    inputs.initialized = reset.isInitialized();
+    inputs.resetTimedOut = reset.isTimedOut();
     inputs.connected = configured && refreshStatus.isOK();
   }
 
-  /** 堵转复位：每个周期朝底部限位开环输出；电流和速度同时达到条件并持续一段时间，判定顶住。 */
+  // ===== PositionReset.Device：堵转复位需要的设备访问，每个方法一行 =====
+  // 主从跟随留在这里：只驱动 leader，follower 靠 Follower 请求跟随；电流和速度读 leader 的信号。
+
+  @Override
+  public void setVoltage(double volts) {
+    leader.setControl(calibrationRequest.withOutput(volts));
+  }
+
+  @Override
+  public boolean setPosition(double meters) {
+    return leader.setPosition(meters / config.metersPerMechRotation()).isOK();
+  }
+
+  @Override
+  public double position() {
+    return positionSignal.getValueAsDouble() * config.metersPerMechRotation();
+  }
+
+  @Override
+  public double velocity() {
+    return velocitySignal.getValueAsDouble() * config.metersPerMechRotation();
+  }
+
+  @Override
+  public double statorCurrentAmps() {
+    return statorCurrentSignal.getValueAsDouble();
+  }
+
+  /** 推进堵转复位：判定在 LimitReset 里。 */
   @Override
   public void reset() {
-    if (initialized || resetTimedOut || zeroRequested) {
-      return;
-    }
-    if (!resetting) {
-      // 开始一次复位：记下开始时间，去抖器从零开始。
-      resetting = true;
-      resetStartedAtSec = Timer.getTimestamp();
-      stallDebouncer.calculate(false);
-    }
-    leader.setControl(calibrationRequest.withOutput(config.calibrationVolts()));
+    reset.update();
     // 复位期间不是零输出：之后的停止要真正下发零电压。
     stopped = false;
     lastPositionTarget = Double.NaN;
-
-    // 顶住限位：电流达到阈值，并且速度降到阈值以下，持续 calibrationDebounceSeconds。
-    boolean overCurrent =
-        Math.abs(statorCurrentSignal.getValueAsDouble())
-            >= config.calibrationCurrentThresholdAmps();
-    boolean stoppedMoving =
-        Math.abs(velocitySignal.getValueAsDouble() * config.metersPerMechRotation())
-            <= config.calibrationVelocityThresholdMps();
-    boolean stalled = stallDebouncer.calculate(overCurrent && stoppedMoving);
-
-    double resetElapsedSec = Timer.getTimestamp() - resetStartedAtSec;
-    if (stalled) {
-      // 把底部限位记为行程下限，并停止输出；读数确认是新零点后，updateInputs 才报告复位完成。
-      leader.setPosition(config.minMeters() / config.metersPerMechRotation());
-      leader.setControl(stopRequest.withOutput(0));
-      stopped = true;
-      zeroRequested = true;
-      resetting = false;
-    } else if (resetElapsedSec > config.calibrationTimeoutSeconds()) {
-      // 超时后保持到停止输出为止：上层流程转入停止状态，下一次复位重新计时。
-      resetTimedOut = true;
-      resetting = false;
-    }
   }
 
   @Override
@@ -196,9 +178,7 @@ public class ElevatorIOPhoenix implements ElevatorIO {
   @Override
   public void setStop() {
     // 停止输出同时中止当前的复位：下一次复位重新计时。
-    resetting = false;
-    zeroRequested = false;
-    resetTimedOut = false;
+    reset.cancel();
     if (stopped) {
       return;
     }

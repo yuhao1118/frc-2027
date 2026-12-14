@@ -2,6 +2,8 @@
 // 设备 ID 与增益沿用 1778 的演示取值，未在实车验证；combatA 与 combatB 同一组参数。
 package frc.robot.subsystems.elevator;
 
+import frc.robot.lib.hardware.reset.LimitReset;
+
 /** 不可变电梯参数：设备、TalonFX 闭环、到位判据与物理量。 */
 public record ElevatorConfig(
     int leaderMotorId,
@@ -26,12 +28,8 @@ public record ElevatorConfig(
     double gearing,
     double minMeters,
     double maxMeters,
-    // 复位：朝底部限位开环输出的电压、判定顶住的电流和速度阈值、去抖时间、超时。
-    double calibrationVolts,
-    double calibrationCurrentThresholdAmps,
-    double calibrationVelocityThresholdMps,
-    double calibrationDebounceSeconds,
-    double calibrationTimeoutSeconds,
+    // 复位参数：朝底部限位开环输出的电压、判定顶住的电流和速度阈值、去抖时间、超时、限位处位置。
+    LimitReset.Config limitReset,
     boolean gravity) {
 
   /** 机构（卷筒）转一圈对应的米行程；米与转数的换算在 IO 边界完成。 */
@@ -53,6 +51,8 @@ public record ElevatorConfig(
   }
 
   private static ElevatorConfig create() {
+    // 到位容差，也是复位时确认零点生效的容差。
+    double toleranceMeters = 0.02;
     return new ElevatorConfig(
         13,
         14,
@@ -62,7 +62,7 @@ public record ElevatorConfig(
         14.0,
         60.0,
         40.0,
-        0.02,
+        toleranceMeters,
         0.05,
         0.2,
         4.0,
@@ -73,11 +73,7 @@ public record ElevatorConfig(
         4.0,
         0.0,
         1.397,
-        -1.5,
-        15.0,
-        0.05,
-        0.1,
-        5.0,
+        new LimitReset.Config(-1.5, 15.0, 0.05, 0.1, 5.0, 0.0, toleranceMeters),
         true);
   }
 }

@@ -171,7 +171,7 @@ class ElevatorResetTest {
   @Test
   void resetTimesOutWhenBottomIsNeverReached() {
     ElevatorSim model = unboundedModel();
-    int cycles = (int) ((config.calibrationTimeoutSeconds() + 1.0) / LOOP_SECONDS);
+    int cycles = (int) ((config.limitReset().timeoutSeconds() + 1.0) / LOOP_SECONDS);
     for (int i = 0; i < cycles; i++) {
       io.reset();
       step(model);
@@ -185,7 +185,7 @@ class ElevatorResetTest {
   void stoppingOutputRestartsTheTimeoutClock() {
     ElevatorSim model = unboundedModel();
     double secondsBeforeStop = 3.0;
-    double secondsAfterStop = config.calibrationTimeoutSeconds() - 0.5;
+    double secondsAfterStop = config.limitReset().timeoutSeconds() - 0.5;
 
     // 复位进行 3 秒后停止输出，再继续复位不到 5 秒：从重新开始算起没有超时。
     runReset(model, secondsBeforeStop);
