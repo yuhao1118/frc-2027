@@ -1,6 +1,6 @@
 # 验收报告
 
-分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，r9 让上层流程直接使用 WPILib 的状态机，见下面三节。提交按时间顺序如下：
+分支 `refactor/mechanism-superstructure-standard`，基线 `main` `39cc5b6`。spec r6 由用户 2026-12-11 确认「开始实现」；r7 是用户 2026-12-13 两条 review 意见的修订，r8 把复位做成类，r9 让上层流程直接使用 WPILib 的状态机，r10 让每周期怎么动回到机构的基础命令，见下面各节。提交按时间顺序如下：
 
 | 提交 | 内容 |
 | --- | --- |
@@ -22,14 +22,16 @@
 | `176ce61` | r9：电梯流程移到独立文件 `ElevatorGraph`，`Superstructure` 只保留装配和状态命令的模板 |
 | `f233dcd` | r9：根图和流程的模板分开 |
 | `2a8547f` | r9：spec 的修订和验证结果 |
+| `cb107d0` | r10：电梯提供基础命令，每周期怎么动从根图移回机构 |
+| `7da2bd9` | r10：模板和文档改为机构提供基础命令的写法 |
 
 ## 最终行为
 
-- **机构标准查询**：电梯提供 `applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`。到位用 WPILib `Debouncer` 的上升沿去抖，可运动时间用 WPILib `Timer`（r7 起没有 `MotionTimer`）。`moveTo`、`stop`、`atGoal` 删除。
-- **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表（r9）。每条业务流程在自己的文件里写出全部状态和转移（`ElevatorGraph`），`Superstructure.buildRootGraph()` 只做装配。`superstructure/` 有 `Superstructure`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。每个状态命令按“测量 → 判断完成条件 → 写目标”运行；内置停止状态、故障检查和故障转移。
-- **复位**：复位类在 `lib/hardware/reset/`，共用的接口是 `PositionReset`，两种复位是 `LimitReset`（堵转复位）和 `AbsoluteEncoderReset`（绝对编码器复位）；仿真用的硬限位是 `lib/hardware/simulation/HardStopSim`。判定、计时、读取电流和速度、写入零点、确认读数和超时都写在 `LimitReset` 里，只通过 `PositionReset.Device` 访问设备，不依赖电机厂商；电梯的真实 IO 实现这五个方法并持有一个 `LimitReset`（r8）。复位过程：朝底部限位输出 −1.5 V，定子电流达到 15 A 且速度低于 0.05 m/s 并持续 0.1 秒判定顶住，把底部记为行程下限；读数确认后报告复位完成。复位超过 5 秒报超时。上层流程在复位完成后才接受请求，复位超时按故障处理。
+- **机构基础命令（r10）**：电梯用 `Mechanism.run(...)` 提供 `moveTo(米)`、`hold()`、`stop()`。`moveTo` 每个周期推进复位，复位完成后下发目标，停在目标上并稳定后结束；断连、复位超时或运动超时时零输出并停下。到位用 WPILib `Debouncer` 的上升沿去抖，可运动时间用 WPILib `Timer`。上层流程能读的只有 `inFault()`、`isInitialized()`、`positionMeters()`。
+- **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表（r9）。每条业务流程在自己的文件里写出全部状态和转移（`ElevatorGraph`），`Superstructure.buildRootGraph()` 只做装配，并提供请求入口、停止状态和状态日志。`superstructure/` 有 `Superstructure`、流程 `ElevatorGraph`、上下文 `ElevatorContext`、数值 `SuperstructureConstants` 和 `AGENTS.md`。状态的命令直接用电梯的基础命令：动作状态是 `elevator.moveTo(目标)`，等待请求是 `elevator.hold().until(context::hasPending)`；根图内置停止状态，流程文件声明故障转移（r10）。
+- **复位**：复位类在 `lib/hardware/reset/`，共用的接口是 `PositionReset`，两种复位是 `LimitReset`（堵转复位）和 `AbsoluteEncoderReset`（绝对编码器复位）；仿真用的硬限位是 `lib/hardware/simulation/HardStopSim`。判定、计时、读取电流和速度、写入零点、确认读数和超时都写在 `LimitReset` 里，只通过 `PositionReset.Device` 访问设备，不依赖电机厂商；电梯的真实 IO 实现这五个方法并持有一个 `LimitReset`（r8）。复位过程：朝底部限位输出 −1.5 V，定子电流达到 15 A 且速度低于 0.05 m/s 并持续 0.1 秒判定顶住，把底部记为行程下限；读数确认后报告复位完成。复位超过 5 秒报超时。复位由电梯的基础命令每个周期推进，复位完成前不下发目标，复位超时按故障处理（r10）。
 - **仿真**：电梯从 0.6 m 开始，转子读数带 0.3 m 零位偏置；复位经过真实 IO 和 CTRE 官方设备仿真完成，堵转电流由官方仿真算出。
-- **模板与文档**：三份模板只约束结构，方法名和查询项以电梯为示例，两台车的代号不出现在模板里；`Mechanism.java.template` 末尾是带时间的查询示例和有限行程机构可选的复位，复位给接口继承和接入的要点，完整实现以电梯为参考（r7）。新增 `StateTable.java.template`、`Flow.java.template`、`superstructure-template.md`、上层流程规则；相关文档已同步。
+- **模板与文档**：三份模板只约束结构，方法名和查询项以电梯为示例，两台车的代号不出现在模板里；`Mechanism.java.template` 写出机构提供基础命令的写法，末尾是带时间的判断示例和有限行程机构可选的复位；上层流程的模板是 `RootGraph.java.template` 和 `Flow.java.template`；相关文档已同步。
 
 ## 验证
 
@@ -141,6 +143,35 @@ r9 的证据：
 | 文件拆分后 | 重新运行根图测试、整套测试、SIM 和回放 | 行为和拆分前相同：`SuperstructureTest` 7 项通过，118 项全部通过，SIM 通过，回放的状态序列相同 |
 | AdvantageScope | 用应用自己的消息接口打开 r9 的日志并截图 | 3 张截图，见下方路径 |
 
+## r10 修订
+
+用户 2026-12-14 提出职责边界的问题：电梯“运行到某个位置”“停止”这类基础命令不应该由上层流程实现，机构多了以后上层流程会膨胀，这也不是它的职责。机构应提供基础的原子命令并屏蔽运动细节，上层流程只负责声明和管理状态机、组装命令、在多机构协调时读取机构状态。方案经用户确认后实施：
+
+- **机构提供基础命令**：`Elevator` 用 `Mechanism.run(...)` 提供 `moveTo(米)`、`hold()`、`stop()`，每周期推进复位、下发目标、判断到位、超时和故障都写在命令里。出现断连、复位超时或运动超时时命令零输出并停下，等上层流程取消。
+- **上层流程只装配**：`Superstructure` 删除状态命令的模板、目标锁定和故障检查，只保留装配、请求入口、停止状态和状态日志，从 216 行减到 72 行。`ElevatorGraph` 的两个动作状态直接用 `elevator.moveTo(...)`，等待请求是 `elevator.hold().until(context::hasPending)`，停止状态是 `elevator.stop().until(context::hasPending)`；故障转移读 `elevator::inFault`。
+- **请求的提交位置**：实施中发现 `until(...)` 生成的并行组会把已经结束的子命令再运行一次。带副作用的条件（读一次就清掉请求的 `commit()`）第二次读取时等不到请求，等待请求的状态因此不结束。修正为条件只做判断（`hasPending`），提交请求写在状态的 `onExit` 里。
+- **行为变化（一处）**：请求一到就提交。复位期间按下按键，状态直接显示为动作状态（例如 `MOVE_UPPER`），电梯在命令内部等复位完成后再下发目标；r9 之前复位期间停在 `IDLE`。
+- **日志**：故障原因改由机构记录，键是 `Elevator/FaultReason`（`NONE`、`DISCONNECTED`、`RESET_TIMEOUT`、`MOTION_TIMEOUT`），取代 `Superstructure/FaultReason`。占用电梯的命令名从 `Superstructure/MOVE_UPPER` 这类变为 `Elevator/MoveTo`。
+- **测试**：`ElevatorQueriesTest` 改为通过 `moveTo` 命令验证，5 项。`ElevatorResetTest.positionControlWorksAfterReset` 改为通过命令走完整链路，这个用例每个周期等够 10 ms 的真实时间：CTRE 的设备仿真按真实时间运行，不等的话电梯在仿真时间里走得偏慢，会先触发运动超时。`SuperstructureTest` 的断言按新的状态行为更新，意图不变。
+
+| 项 | 操作 | 结果 |
+| --- | --- | --- |
+| 电梯基础命令 | `ElevatorQueriesTest` | 5 项通过：稳定 0.16 秒不结束、0.24 秒结束；离开容差或发起新的一次运动后重新计稳定时间；可运动 3 秒不超时、5 秒超时并零输出；等待复位 6 秒不超时 |
+| 复位后的位置控制 | `ElevatorResetTest` | 6 项通过；位置控制一项通过 `moveTo` 走 `ElevatorIOSim` 完整链路：先复位，再到达 1.10 m 并结束 |
+| 根图行为 | `SuperstructureTest` | 7 项通过 |
+| 分层 | 在 `superstructure/` 的代码里搜索 `setPositionMeters`、`io.`、`atTarget`、`motionTimedOut` | 没有匹配 |
+| 全部测试 | `./gradlew spotlessCheck build`，再强制重跑两遍 | 119 项全部通过，三遍结果相同 |
+| SIM | 用 r6 的 harness 重跑 | `RESET_ACCEPTANCE_PASS`：复位后读数 0.0002 m，上位 1.10 m，下位 0.20 m；状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`、`MOVE_LOWER`、`IDLE` |
+| 回放 | 用 r6 的源日志回放，`replay-compare` 比对，再导出状态序列与 r9 的回放对照 | 85 对输出中 81 对逐样本一致。有分歧的 4 对：`Console`、`Scheduler/Events` 与 r9 相同；`Scheduler/Command`、`Scheduler/Requirements` 只是命令名变了，变化的时间点相同。未配对的 2 项是 `Superstructure/FaultReason` 和 `Elevator/FaultReason`。状态序列和变化时刻与 r9 的回放完全相同 |
+| AdvantageScope | 用应用自己的消息接口打开 r10 的日志并截图 | 3 张截图，见下方路径 |
+
+r10 的证据：
+
+- `advantagescope-r10-reset.png`：光标在 +2.2 秒，位置 0.682 m，电梯正在复位，状态 `IDLE`
+- `advantagescope-r10-upper.png`：光标在 +5.9 秒，位置 1.1017 m，状态 `IDLE`，定子电流 11.84 A
+- `advantagescope-r10-lower.png`：光标在 +8.0 秒，位置 0.2017 m，状态 `IDLE`，定子电流 11.86 A
+- 源日志 `sim-r10-akit_26-12-14_16-11-13.wpilog`，回放日志 `replay-r10-akit_26-12-13_06-37-30_replayed.wpilog`，比对结果 `replay-compare-r10.txt`，状态对照 `state-r10.csv`
+
 ## 未验证
 
 | 项 | 理由 |
@@ -157,4 +188,4 @@ r9 的证据：
 
 ## 交付状态
 
-等待用户 review r7 到 r9。这些提交都在任务分支上，没有合入 `main`，没有推送。
+等待用户 review r7 到 r10。这些提交都在任务分支上，没有合入 `main`，没有推送。

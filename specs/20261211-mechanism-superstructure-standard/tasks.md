@@ -35,3 +35,12 @@ r9（用户 2026-12-14 确认「好的，按这个方案实施 r9」）：
 - [x] `SuperstructureTest` 的 5 处状态比较改为比较状态名称，断言的意图不变。
 - [x] FR-008：`StateTable.java.template` 改为 `RootGraph.java.template`（根图的装配），`Flow.java.template` 改为一条流程的写法；重写 `superstructure/AGENTS.md` 和 `superstructure-template.md`；同步根 `AGENTS.md`、`README`、`ARCHITECTURE`、`commands-v3-architecture.md`、`docs/AGENTS.md`、`module-template.md`。
 - [x] 完成 test-plan 第 9 节和整套测试，结果记入 report。
+
+r10（用户 2026-12-14 确认「好的，按这个方案实施」）：
+
+- [x] FR-013：`Elevator` 用 `Mechanism.run(...)` 提供 `moveTo(米)`、`hold()`、`stop()` 三个基础命令，复位、目标、到位、超时和故障的判断写进命令；`applyGoal`、`atTarget`、`startMotion`、`tickMotion`、`motionTimedOut`、`resetPosition` 改为私有，删除 `isResetTimedOut`、`connected`；新增 `inFault()`。
+- [x] FR-002：`Superstructure` 删除状态命令的模板、目标锁定和故障检查，只保留装配、请求入口、停止状态和状态日志；`ElevatorGraph` 的状态直接用电梯的基础命令，等待请求和停止状态用 WPILib 自带的 `until(...)` 加条件；故障转移改为 `when(elevator::inFault)`。
+- [x] 请求的提交改在状态的 `onExit` 里：`until(...)` 的条件会被框架重复读取，带副作用的 `commit()` 不能放进条件。
+- [x] `SuperstructureTest` 按新的状态行为更新断言（复位期间的状态是动作状态）；`ElevatorQueriesTest` 改为通过 `moveTo` 命令验证；`ElevatorResetTest.positionControlWorksAfterReset` 改为通过命令走完整链路。
+- [x] FR-008：同步三份模板、`superstructure/AGENTS.md`、`subsystems/AGENTS.md`、`superstructure-template.md`、`module-template.md`、根 `AGENTS.md`、`ARCHITECTURE.md`、`commands-v3-architecture.md`、`logging.md`、`docs/AGENTS.md`。
+- [x] 完成 test-plan 第 10 节和整套测试，结果记入 report。

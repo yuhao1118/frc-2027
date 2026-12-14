@@ -1,7 +1,7 @@
 # 机构标准与上层流程骨架 Full Spec
 
-日期：2026-12-11；Revision：r9；状态：implemented，等待用户验收。
-用户确认：r6 已确认（2026-12-11，「开始实现」）。r7 按用户 2026-12-13 的两条 review 意见修订，已实施，随验收提交确认。r8 由用户 2026-12-14 确认（「可以，开始实现」）。r9 由用户 2026-12-14 确认（「好的，按这个方案实施 r9」）。r2 到 r9 的改动见第 6 节。
+日期：2026-12-11；Revision：r10；状态：implemented，等待用户验收。
+用户确认：r6 已确认（2026-12-11，「开始实现」）。r7 按用户 2026-12-13 的两条 review 意见修订，已实施，随验收提交确认。r8 由用户 2026-12-14 确认（「可以，开始实现」）。r9 由用户 2026-12-14 确认（「好的，按这个方案实施 r9」）。r10 由用户 2026-12-14 确认（「好的，按这个方案实施」）。r2 到 r10 的改动见第 6 节。
 关联 spec：[Commands v3 架构](../../docs/reference/commands-v3-architecture.md) 的分层规则沿用。1778 复刻分支（`feature/1778-2025-superstructure`）里的骨架 spec（`specs/20261210-superstructure-skeleton/spec.md`）是本任务模板和骨架的来源；该分支不合入 main，本任务把其中通用的部分落到 main。
 
 ## 1. 背景与目标
@@ -10,8 +10,8 @@
 
 本任务做四件事：
 
-1. **机构模板**：`Mechanism.java.template` 按 1778 的版本更新——仿真 IO 继承真实 IO，机构向上层流程提供写入目标和状态查询。模板只写跨机构、跨机器人都成立的结构，当前机构和机器人只作例子；模板里出现的类在 main 上真实存在。
-2. **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表。每条业务流程在自己的文件里写出全部状态和转移，`Superstructure.buildRootGraph()` 只做装配；状态命令共用一个模板，按固定顺序每周期运行（r9）。
+1. **机构模板**：`Mechanism.java.template` 按 1778 的版本更新——仿真 IO 继承真实 IO，机构提供基础的原子命令，每周期怎么动写在命令里，上层流程只组装它们（r10）。模板只写跨机构、跨机器人都成立的结构，当前机构和机器人只作例子；模板里出现的类在 main 上真实存在。
+2. **上层流程**：直接使用 WPILib 的状态机，不为状态另建枚举或映射表。每条业务流程在自己的文件里写出全部状态和转移，`Superstructure.buildRootGraph()` 只做装配；状态的命令直接用机构的基础命令（r10）。
 3. **复位标准**：提供两种现成的复位类，把判定、计时和读写设备的逻辑封装起来；机构的真实 IO 按自己的实际设计选一种，用几行代码接入。
 4. **上层流程模板**：根图的代码模板和模块规则，写法和 `Superstructure` 一致。
 
@@ -91,46 +91,50 @@ frc/robot/lib/                       各机构共用、和赛题无关的代码
 
 电梯改成模板的写法，作为 main 上的参考实现：
 
-| 现在 | 改后 |
+| 现在（main） | 改后 |
 | --- | --- |
-| `moveTo(meters)` 返回 Command | `applyGoal(meters)`，上层每个周期写一次目标 |
-| `atGoal()` | `atTarget(目标)`、`startMotion()`、`tickMotion(被限制)`、`motionTimedOut(目标)` |
-| 超时写在 Command 里 | 超时由电梯判断，上层只读 `motionTimedOut` |
+| `moveTo(meters)` 返回 Command；`atGoal()` 内含稳定计时 | `moveTo(meters)` 返回 Command，复位、目标、到位、超时和故障都写在命令里；另有 `hold()`、`stop()` |
+| 超时写在 Command 里 | 运动超时由 `moveTo` 自己判断，流程只读 `inFault()` |
 
-模板只约束结构，方法和查询项以电梯为示例（r7）。
+r7 到 r9 让上层流程每周期写目标、读到位和超时的查询；r10 把这些收回机构的基础命令（用户要求机构屏蔽运动细节，上层流程只负责声明状态机和组装命令）。模板只约束结构，方法和查询项以电梯为示例。
 
 ### 3.2 上层流程
 
-上层流程直接使用 WPILib 的状态机：状态就是 `machine.addState(...)` 返回的 `State` 对象，不为状态另建枚举或映射表（r9，取代 r6 的宿主类、状态表、流程三个文件之间的登记层）。文件按“谁会变化”分成两类：不随流程变化的留在根图，每条业务流程一个文件。
+上层流程直接使用 WPILib 的状态机：状态就是 `machine.addState(...)` 返回的 `State` 对象，不为状态另建枚举或映射表（r9，取代 r6 的宿主类、状态表、流程三个文件之间的登记层）。每周期怎么动写在机构的基础命令里，流程文件只声明状态和转移（r10）。文件按“谁会变化”分成两类：不随流程变化的留在根图，每条业务流程一个文件。
 
 ```text
 superstructure/
-├── AGENTS.md                    模块规则：组件表、怎么写、每周期顺序、怎么改
-├── Superstructure.java          根图：装配各条流程，状态命令的模板、故障检查、停止状态
+├── AGENTS.md                    模块规则：组件表、怎么写、怎么改
+├── Superstructure.java          根图：装配各条流程，请求入口、停止状态、状态日志
 ├── ElevatorGraph.java           电梯流程：这条流程的全部状态和转移
-├── ElevatorContext.java         上下文：待处理和正在执行的电梯请求
+├── ElevatorContext.java         上下文：待处理和已提交的电梯请求
 └── SuperstructureConstants.java 数值：电梯上、下两个高度
 ```
 
-流程文件从上到下分三步：声明状态（每个状态一个命令，命令由根图的 `waiting`、`moving` 模板方法生成）、声明这条流程的故障转移、声明业务转移（紧跟在对应状态后面），最后返回入口状态。根图的 `buildRootGraph()` 只做装配：创建停止状态，逐条调用流程的 `addTo(...)`，设初始状态，返回根图。
+流程文件从上到下分三步：声明状态、声明这条流程的故障转移、声明业务转移（紧跟在对应状态后面），最后返回入口状态。每个状态一个命令：能直接用机构基础命令的就直接用，例如 `elevator.moveTo(目标)`；需要附加条件的，用 WPILib 自带的组合，例如等待请求是 `elevator.hold().until(context::hasPending)`。根图的 `buildRootGraph()` 只做装配：创建停止状态（`elevator.stop().until(context::hasPending)`），逐条调用流程的 `addTo(...)`，设初始状态，返回根图。
 
-每个状态命令每周期做同一件事，顺序固定：
+`until(...)` 和 `when(...)` 的条件只做判断、不改状态，因为框架会重复读取同一个条件。提交请求写在能收到请求的状态的 `onExit` 里，退出回调在计算下一个状态之前执行。
 
-1. 进入状态时：记录状态；电梯复位后锁定这一步的目标，运动计时清零。
-2. 测量：推进电梯复位；检查电梯断连、复位超时、运动超时，出现任何一种即故障；读电梯的到位结果。
-3. 判断这个状态的完成条件。
-4. 写目标：把目标写入电梯，记录日志。
+每周期怎么动写在 `Elevator` 的基础命令里，用 `Mechanism.run(...)` 创建：
+
+| 命令 | 每周期 | 结束 | 故障 |
+| --- | --- | --- | --- |
+| `moveTo(米)` | 推进复位；复位完成后下发目标、累计可运动时间 | 停在目标上并稳定 | 断连、复位超时、运动超时：零输出并停下 |
+| `hold()` | 推进复位；复位完成后把目标锁定为当时的位置并保持 | 不自行结束 | 断连、复位超时：零输出并停下 |
+| `stop()` | 零输出 | 不自行结束 | 不检查 |
+
+流程读 `inFault()` 声明故障转移，读 `isInitialized()`、`positionMeters()` 做观测。
 
 四个状态：
 
-| 状态 | 角色 | 电梯目标 | 完成 | 离开 |
+| 状态 | 角色 | 电梯的命令 | 完成 | 离开 |
 | --- | --- | --- | --- | --- |
-| `IDLE` | 等待请求 | 进入时的位置 | 有请求并且电梯已复位 | 转到 `MOVE_UPPER` 或 `MOVE_LOWER` |
-| `MOVE_UPPER` | 动作 | 上位高度 | 电梯停在上位 | 回 `IDLE`；来了新请求也回 `IDLE` |
-| `MOVE_LOWER` | 动作 | 下位高度 | 电梯停在下位 | 同上 |
-| `FAULT_LATCHED` | 停止（宿主类内置） | 零输出 | 有新的请求 | 回 `IDLE` |
+| `IDLE` | 等待请求 | `hold()` | 来了请求 | 转到 `MOVE_UPPER` 或 `MOVE_LOWER` |
+| `MOVE_UPPER` | 动作 | `moveTo(上位)` | 电梯停在上位 | 回 `IDLE`；来了新请求直接转到对应动作 |
+| `MOVE_LOWER` | 动作 | `moveTo(下位)` | 电梯停在下位 | 同上 |
+| `FAULT_LATCHED` | 停止（根图内置） | `stop()` | 有新的请求 | 回 `IDLE` |
 
-和现在相比，对驾驶员可见的行为不变：十字键上/下让电梯去对应高度，到位后保持；移动中再按键立即改目标；超时或断连后零输出，新请求后恢复；禁用或取消根图时零输出。新增的行为是使能后电梯先自动复位到底部，之后才响应请求。
+和现在相比，对驾驶员可见的行为不变：十字键上/下让电梯去对应高度，到位后保持；移动中再按键立即改目标；超时或断连后零输出，新请求后恢复；禁用或取消根图时零输出。新增的行为是使能后电梯先自动复位到底部，之后才响应请求。r10 起有一处状态显示的变化：请求一到就提交，复位期间按下按键，状态直接显示为动作状态（例如 `MOVE_UPPER`），电梯在命令内部等复位完成后再下发目标；r9 之前复位期间停在 `IDLE`。
 
 1778 宿主类里只服务于那台机器人的部分不搬到 main：动作键保持、取消状态、reef 与手臂限制、物料确认。流程需要新的登记方式时，先改规则和模板，再加进宿主类。
 
@@ -158,21 +162,17 @@ superstructure/
 
 `LimitReset` 的参数（电压、电流阈值、速度阈值、去抖时间、超时、限位处的位置）放进机构的 Config，和 `Device` 的方法用同一种机构单位，换算在 IO 里完成。仿真 IO 继承真实 IO，复位逻辑照常运行，只补 3.4 节的物理事实。
 
-**机构的接口不变。** 有限行程的机构另外提供三项查询，命名沿用父项目：
+**复位由机构的基础命令推进（r10）。** `moveTo`、`hold` 每个周期先推进复位，复位完成前不下发目标。机构对外的查询：
 
 | 方法 | 含义 |
 | --- | --- |
-| `resetPosition()` | 每个周期调用一次；还没复位时调用 IO 的 `reset()` 推进复位 |
 | `isInitialized()` | 位置读数是否可信 |
-| `isResetTimedOut()` | 复位是否超时 |
+| `inFault()` | 基础命令是否遇到断连、复位超时或运动超时，并且已经零输出停下 |
 
-复位完成前 `applyGoal` 不下发位置目标。
+**上层流程接入复位**只用两条规则，写在流程文件里：
 
-**上层流程接入复位**只用三条规则，写在宿主类里，流程文件不用管：
-
-- 每个状态命令的测量步骤调用机构的 `resetPosition()`。
-- 请求在机构复位完成后才被接受；复位期间收到的请求保留。
-- 复位超时按故障处理，进入停止状态；停止状态不推进复位，并把待处理的请求清掉，新的请求到来后从等待状态重新开始复位。
+- 复位超时由基础命令按故障处理（零输出并停下），流程用 `when(elevator::inFault)` 转入停止状态。
+- 停止状态不推进复位，并把待处理的请求清掉，新的请求到来后重新开始复位。
 
 **模板。** `Mechanism.java.template` 的“有限行程机构的复位”一节只写上面的五处接入，指向 `lib/hardware/reset/` 的两个类（r8 起）。电梯是堵转复位在 main 上的接入示例；绝对编码器复位有类的实现，在 main 上还没有机构使用。
 
@@ -194,7 +194,7 @@ superstructure/
 | --- | --- |
 | Config | `ElevatorConfig` 增加五个复位参数，命名沿用父项目的 `calibration`；`lowerSetpointMeters`、`upperSetpointMeters` 移到 `SuperstructureConstants`（它们是流程用的数值，不是设备参数） |
 | IO | `ElevatorIO` 继承 `LimitReset`；输入增加 `initialized`、`resetTimedOut` |
-| 日志 | 新增 `Superstructure/FaultReason`、`Elevator/Initialized`；`Superstructure/State` 的取值由状态枚举给出，`Elevator/*` 其余键不变 |
+| 日志 | 新增 `Elevator/Initialized`、`Elevator/FaultReason`（r10 起故障原因由机构记录，取代 `Superstructure/FaultReason`）；`Superstructure/State` 的取值是状态的名称，`Elevator/*` 其余键不变 |
 | REPLAY | 两个复位状态是 IO 报告的输入，回放时由日志恢复；上层流程按同样的规则重算 |
 | 设备与模式 | 不新增设备。堵转复位只用到电机自带的转子传感器 |
 | 依赖 | 不变 |
@@ -204,7 +204,7 @@ superstructure/
 | ID | 需求 | 可判定的验收标准 | 验证方式 |
 | --- | --- | --- | --- |
 | FR-001 | 机构模板和 main 的真实代码一致 | 模板里出现的类在 main 上都存在：两个复位接口、`HardStopSim`、WPILib 的 `Debouncer` 和 `Timer`；模板的查询示例与 `Elevator` 的写法一致 | test-plan 第 1 节 |
-| FR-002 | 上层流程直接使用 WPILib 状态机 | 每条流程在自己的文件里写出全部状态和转移，`buildRootGraph()` 只做装配；`superstructure/` 只有 `Superstructure`、流程文件、请求上下文、数值和 `AGENTS.md`，没有状态枚举和映射表；根图的七项行为测试全部通过 | test-plan 第 1、9 节 |
+| FR-002 | 上层流程直接使用 WPILib 状态机 | 每条流程在自己的文件里写出全部状态和转移，`buildRootGraph()` 只做装配；`superstructure/` 只有 `Superstructure`、流程文件、请求上下文、数值和 `AGENTS.md`，没有状态枚举和映射表，没有状态命令的模板和故障检查；根图的七项行为测试全部通过 | test-plan 第 1、9、10 节 |
 | FR-003 | 遥控行为和现在一致 | 现有根图测试的五项行为全部通过：请求后到达并保持、移动中改目标、超时停止、取消根图停车、禁用停车 | test-plan 第 2 节 |
 | FR-004 | 堵转复位 | 电梯从任意位置开始，使能后自动走向底部；电流达到阈值并持续设定时间后，底部读数等于行程下限；此后位置控制正常 | test-plan 第 3 节 |
 | FR-005 | 复位超时 | 复位持续超过时限后输出为零、上层进入停止状态；新请求后重新复位 | test-plan 第 3 节 |
@@ -215,6 +215,7 @@ superstructure/
 | FR-010 | 模板和文档通用 | 模板和模板说明里没有当前机器人的代号，没有把某个机构的查询方法名写成固定规则；当前机构和机器人只作为例子出现 | test-plan 第 7 节 |
 | FR-011 | 复位的逻辑只写一次 | `ElevatorIOPhoenix` 里没有计时、去抖、顶住判定和写入零点的代码，接入不超过 3.3 节列出的五处；`ElevatorResetTest` 不改断言全部通过 | test-plan 第 8 节 |
 | FR-012 | 共用的复位不依赖厂商 | `lib/hardware/reset/` 下的文件不引用 `com.ctre.phoenix6`；厂商 API 只出现在各个机构的真实 IO 里 | test-plan 第 8 节 |
+| FR-013 | 机构提供基础的原子命令 | `Elevator` 用 `Mechanism.run(...)` 提供 `moveTo`、`hold`、`stop`，复位、目标、到位、超时和故障的判断都写在机构里；`superstructure/` 不调用 IO、不每周期写目标、不判断到位和超时。电梯基础命令的五项行为测试通过 | test-plan 第 10 节 |
 
 ## 5. 实施与未决问题
 
@@ -239,6 +240,7 @@ review 时需要确认的一项：
 | r7 | 带时间的判断改用 WPILib 的 `Debouncer`、`Timer`，删除 `MotionTimer` 和 `lib/motion/`，电梯的构造函数去掉时钟参数；三份模板和模板说明只写跨机构、跨机器人都成立的结构，当前电梯和两台车的代号不再出现在模板里，复位一节改为接入写法加参考实现的指引 | spec、plan、research、tasks、test-plan、report | 用户 2026-12-13 的两条 review 意见，已实施，待验收确认 |
 | r8 | `LimitReset`、`AbsoluteEncoderReset` 从接口改成类，封装计时、去抖、读取电流和速度、写入零点和超时，新增两种复位共用的接口 `PositionReset`；复位类只通过内含的 `Device` 接口访问设备，这个接口由机构的真实 IO 实现，不另做电机适配器；`lib/hardware/io/` 改为 `lib/hardware/reset/`；电梯的真实 IO 只保留五处接入，机构类的接口不变 | spec、plan、research、tasks、test-plan | 用户 2026-12-13 提出，2026-12-14 确认（「可以，开始实现」） |
 | r9 | 上层流程直接使用 WPILib 的状态机：删除 `SystemState` 枚举、`states` 和 `kinds` 两张映射表、`stage()`、`stageState()`、`idleState()`、`ready()`，以及状态表 `SuperstructureState`。文件按“谁会变化”拆分：不随流程变化的留在 `Superstructure`（装配、状态命令的模板、故障检查、停止状态），每条业务流程一个文件（`ElevatorGraph`），只做代码的迁移，不引入新概念；模板改为 `RootGraph.java.template` 和 `Flow.java.template` | spec、plan、tasks、test-plan、report | 用户 2026-12-14 提出，同日确认（「好的，按这个方案实施 r9」，随后确认文件拆分方案） |
+| r10 | 机构与上层流程的职责边界：每周期怎么动收回机构。`Elevator` 用 `Mechanism.run(...)` 提供 `moveTo(米)`、`hold()`、`stop()` 三个基础命令，复位、目标、到位、超时和故障的判断都写在命令里；对外只留 `inFault()`、`isInitialized()`、`positionMeters()` 等查询。`Superstructure` 删除状态命令的模板、目标锁定和故障检查，只保留装配、请求入口、停止状态和状态日志；`ElevatorGraph` 的状态直接用机构命令，或用 WPILib 自带的 `until(...)` 加条件。请求在离开能收到请求的状态时提交，条件只做判断。故障原因改记 `Elevator/FaultReason` | spec、plan、tasks、test-plan、report | 用户 2026-12-14 提出，同日确认（「好的，按这个方案实施」） |
 | 实施修正（r6 范围内） | 宿主类去掉时钟参数；等待状态的目标由状态表按当前读数给出；停止状态在新请求到来时结束并回到等待状态；复位在读数确认新零点后才报告完成。行为和验收标准不变，详见 report 的“与批准方案的偏差” | plan、report | 随验收报告提交确认 |
 
 完成后把最终行为和实际验收写入[报告](report.md)。

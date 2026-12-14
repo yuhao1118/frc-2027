@@ -109,6 +109,21 @@ JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessCheck build
 
 2026-12-14 在 macOS 上执行，以上各项全部通过：`SuperstructureTest` 7 项通过；回放的状态序列和 r8 相同（两次到位各比源日志早一个周期，原因见 r7）；118 项测试全部通过；SIM `RESET_ACCEPTANCE_PASS`，截图 3 张。
 
+## 10. r10 增补：机构提供基础的原子命令（FR-013、FR-002）
+
+| 检查 | 操作 | 预期结果 |
+| --- | --- | --- |
+| 到位需要稳定时间 | `ElevatorQueriesTest.moveToCompletesOnlyAfterSettlingInsideTolerance` | 通过 `moveTo` 命令验证：稳定 0.16 秒命令不结束，0.24 秒结束 |
+| 稳定时间重新计算 | `ElevatorQueriesTest.leavingToleranceRestartsSettleTime`、`newMoveRestartsSettleTime` | 离开容差后、发起新的一次运动后，都要重新稳定一段时间 |
+| 运动超时 | `ElevatorQueriesTest.moveTimesOutAfterFourSecondsOfMovableTime` | 可运动 3 秒不超时，5 秒超时：`inFault()` 为真，输出为零 |
+| 等复位不计时 | `ElevatorQueriesTest.waitingForResetDoesNotAccumulateMovableTime` | 等待复位 6 秒不超时；复位后可运动满 4 秒才超时 |
+| 复位后的位置控制 | `ElevatorResetTest.positionControlWorksAfterReset`，通过 `moveTo` 走 `ElevatorIOSim` | 命令先完成复位，再到达上位并结束 |
+| 根图行为 | `SuperstructureTest` | 7 项通过；复位期间的状态是动作状态，目标仍是 NaN，复位每周期推进 |
+| 分层 | 在 `superstructure/` 的代码里搜索 `setPositionMeters`、`io.`、`atTarget`、`motionTimedOut` | 没有匹配：上层流程不写目标、不判断到位和超时 |
+| 全部测试 | 执行上面的构建命令 | 通过 |
+| SIM | 复位、上位、下位三个场景 | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+| 回放 | 用 r6 的源日志回放，导出状态序列 | 与 r9 的回放结果相同 |
+
 ## 未验证项
 
 | 项 | 理由 |
@@ -155,3 +170,15 @@ r8（2026-12-14）在 macOS 上执行：
 | 第 8 节 包结构、不依赖厂商 | 通过：`lib/hardware/` 下只有 `reset/` 和 `simulation/`；`reset/` 下没有 `com.ctre.phoenix6` |
 | 第 6 节 全部测试 | 118 项全部通过 |
 | 第 6 节 SIM | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+
+r10（2026-12-14）在 macOS 上执行：
+
+| 项 | 结果 |
+| --- | --- |
+| 第 10 节 电梯基础命令 | `ElevatorQueriesTest` 5 项通过 |
+| 第 10 节 复位后的位置控制 | 通过。这个用例的每个周期等够 10 ms 的真实时间：CTRE 的设备仿真按真实时间运行，不等的话电梯在仿真时间里走得偏慢，会先触发运动超时 |
+| 第 10 节 根图行为 | `SuperstructureTest` 7 项通过 |
+| 第 10 节 分层 | 通过 |
+| 第 6 节 全部测试 | 119 项全部通过，连跑三遍 |
+| 第 6 节 SIM | `RESET_ACCEPTANCE_PASS`，截图 3 张 |
+| 第 6 节 REPLAY | 85 对输出中 81 对逐样本一致。有分歧的 4 对：`Console`、`Scheduler/Events` 与 r9 相同；`Scheduler/Command`、`Scheduler/Requirements` 是命令名变了（占用电梯的命令从上层的状态命令变成 `Elevator/MoveTo`），变化的时间点相同。未配对的 2 项是 `Superstructure/FaultReason` 和 `Elevator/FaultReason`，故障原因改由机构记录。状态序列和变化时刻与 r9 的回放相同 |
