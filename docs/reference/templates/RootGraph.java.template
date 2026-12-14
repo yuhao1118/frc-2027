@@ -9,8 +9,11 @@ public final class Superstructure {
   private String stateName = "IDLE";
 
   // 请求入口：遥控绑定调用，只把请求记进上下文，由流程文件读取。
+  // 机构复位完成前收到的请求直接丢弃，复位完成后要重新按键；故障锁定期间照常接受，离开停止状态需要一个新的请求。
   public void requestStepOne() {
-    context.requestStepOne();
+    if (mechanism.isInitialized() || mechanism.inFault()) {
+      context.requestStepOne();
+    }
   }
 
   /** 每次使能调用一次：清掉上一轮的请求，把各条流程装配成新的根图。 */

@@ -23,13 +23,22 @@ public final class Superstructure {
 
   // ===== 请求：只记录，等待请求的状态读到后提交 =====
 
-  /** 遥控绑定调用：请求只记录，等待请求的状态读到后交给动作状态。 */
+  /** 遥控绑定调用：请求只记录，等待请求的状态读到后交给动作状态。电梯复位完成前按键被丢弃，见 acceptsRequests。 */
   public void requestUpper() {
-    context.requestUpper();
+    if (acceptsRequests()) {
+      context.requestUpper();
+    }
   }
 
   public void requestLower() {
-    context.requestLower();
+    if (acceptsRequests()) {
+      context.requestLower();
+    }
+  }
+
+  /** 是否接受电梯的请求。复位期间按键被丢弃，复位完成后要重新按键，复位期间按的键不会在复位后补执行； 故障锁定期间照常接受，因为离开停止状态、重新开始复位都需要一个新的请求。 */
+  private boolean acceptsRequests() {
+    return elevator.isInitialized() || elevator.inFault();
   }
 
   // ===== 根图 =====

@@ -51,6 +51,8 @@ class SuperstructureTest {
     config = ElevatorConfig.combatA();
     io.positionMeters = LOWER;
     elevator = new Elevator(io, config, RobotState::isEnabled);
+    // 与实车一致：按键被处理之前，电梯的输入已经读过一次。
+    elevator.readInputs();
     superstructure = new Superstructure(elevator);
     // 与 OpMode.start 相同：构图后交给默认调度器。第一个周期由各测试自己推进，
     // 这样验证复位流程的测试可以先设置复位状态。
@@ -151,21 +153,29 @@ class SuperstructureTest {
   }
 
   @Test
-  void requestIsCommittedImmediatelyAndWaitsForResetInsideTheMove() {
+  void requestDuringResetIsDiscarded() {
     io.initialized = false;
+    elevator.readInputs();
     superstructure.requestUpper();
     tick(5);
 
-    // 复位完成前动作状态已经在等待：不下发位置目标，每个周期都在推进复位。
-    assertEquals("MOVE_UPPER", superstructure.stateName());
+    // 复位期间按键被丢弃：一直停在等待状态，不下发位置目标，复位照常推进。
+    assertEquals("IDLE", superstructure.stateName());
     assertTrue(Double.isNaN(io.targetMeters));
     int resetCallsSoFar = io.resetCalls;
     tick(3);
-    assertEquals(resetCallsSoFar + 3, io.resetCalls, "每个周期都调用一次复位");
+    assertEquals(resetCallsSoFar + 3, io.resetCalls, "复位期间每个周期都推进复位");
 
-    // 复位完成后开始下发上位目标。
+    // 复位完成后不会补执行复位期间按的键：等待状态保持当前位置。
     io.initialized = true;
+    runUntil(() -> io.targetMeters == LOWER, 5);
+    assertEquals("IDLE", superstructure.stateName());
+    assertEquals(LOWER, io.targetMeters, 1e-9);
+
+    // 复位完成后重新按键才执行。
+    superstructure.requestUpper();
     runUntil(() -> io.targetMeters == UPPER, 5);
+    assertEquals("MOVE_UPPER", superstructure.stateName());
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
 
