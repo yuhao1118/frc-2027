@@ -1,5 +1,5 @@
-// 唯一底盘资源：连接原始 IO、位姿估计与轮组目标生成，是位姿的唯一来源。
-// 读取输入后更新位姿估计；PathPlanner 统一负责最终约束与轮力。
+// 唯一底盘资源：连接原始 IO、位姿估计与轮组目标生成。
+// 读取输入后更新位姿估计，每周期由容器调用 publishState 发布给 PoseState；PathPlanner 统一负责最终约束与轮力。
 package frc.robot.subsystems.drive;
 
 import com.pathplanner.lib.config.ModuleConfig;
@@ -7,6 +7,7 @@ import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
 import java.util.Optional;
@@ -15,13 +16,11 @@ import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
-import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.*;
-import org.wpilib.system.Timer;
 import org.wpilib.util.Alert;
 
-/** 唯一底盘资源：读输入、维护位姿估计、发布轮组目标；命令只通过这里的入口请求运动和查询位姿。 */
+/** 唯一底盘资源：读输入、维护位姿估计、发布轮组目标；命令通过这里请求运动，位姿的读取由 PoseState 提供。 */
 public final class Drive implements Mechanism, AutoCloseable {
   // 反馈增益是示例值，需要在地毯上实测调参。
   public static final double TRANSLATION_KP = 5;
@@ -31,6 +30,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   private final DriveIO io;
   private final DriveConfig config;
   private final DrivePoseEstimator poseEstimator;
+  private final PoseState poseState;
   private final BooleanSupplier disabled;
   private final double controlPeriod;
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
@@ -45,14 +45,16 @@ public final class Drive implements Mechanism, AutoCloseable {
   private SwerveSetpoint previous;
   private boolean reseed = true;
 
-  public Drive(DriveIO io) {
-    this(io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp);
-  }
-
-  public Drive(DriveIO io, DriveConfig config, BooleanSupplier disabled, DoubleSupplier clock) {
+  public Drive(
+      DriveIO io,
+      DriveConfig config,
+      BooleanSupplier disabled,
+      DoubleSupplier clock,
+      PoseState poseState) {
     this.io = io;
     this.config = config;
     this.disabled = disabled;
+    this.poseState = poseState;
     this.controlPeriod = Constants.LOOP_PERIOD_SECONDS;
     this.poseEstimator = new DrivePoseEstimator(config, clock, disabled);
 
@@ -83,6 +85,23 @@ public final class Drive implements Mechanism, AutoCloseable {
     poseEstimator.update(inputs);
   }
 
+  /**
+   * 每周期输入阶段末尾调用一次：本周期的里程计和视觉融合都已完成，向 PoseState 发布这一份状态。 读输入和融合视觉的过程中不发布，PoseState
+   * 在一个周期里只更新一次；重置位姿发生在调度阶段，{@link #resetPose} 会立即再发布一次。
+   */
+  public void publishState() {
+    var current = poseEstimator.current();
+    poseState.accept(
+        new DriveStateSnapshot(
+            current.pose(),
+            current.velocity(),
+            current.timestamp(),
+            poseEstimator.healthy(),
+            poseEstimator.precise(),
+            poseEstimator.odometryPose(),
+            current.quality()));
+  }
+
   /** 每周期输入与位姿估计更新后调用：机器人禁用或位姿估计不可用时停止输出。 */
   public void stopIfUnhealthy() {
     boolean healthy = poseHealthy();
@@ -90,7 +109,6 @@ public final class Drive implements Mechanism, AutoCloseable {
     if (disabled.getAsBoolean() || !healthy) {
       stop();
     }
-    Logger.recordOutput("Drive/Healthy", healthy);
   }
 
   public void runVelocity(ChassisVelocities requested) {
@@ -161,15 +179,8 @@ public final class Drive implements Mechanism, AutoCloseable {
     Logger.recordOutput("Drive/Request", "Idle");
   }
 
-  public Pose2d getPose() {
-    return poseEstimator.current().pose();
-  }
-
-  public Rotation2d getRotation() {
-    return getPose().getRotation();
-  }
-
-  public ChassisVelocities getVelocity() {
+  /** 估计器当前速度，只供底盘内部使用；对外读取走 PoseState。 */
+  private ChassisVelocities getVelocity() {
     return poseEstimator.current().velocity();
   }
 
@@ -183,14 +194,9 @@ public final class Drive implements Mechanism, AutoCloseable {
     return poseEstimator.sampleHeading(timestamp);
   }
 
-  /** 位姿估计可用：设备已连接，轮组采样新鲜且有效。 */
-  public boolean poseHealthy() {
+  /** 位姿估计可用：设备已连接，轮组采样新鲜且有效。只供底盘内部判断是否放行。 */
+  private boolean poseHealthy() {
     return poseEstimator.healthy();
-  }
-
-  /** 位姿估计精确：可用，并且已经播种或半秒内融合过视觉。 */
-  public boolean posePrecise() {
-    return poseEstimator.precise();
   }
 
   /** 尚未产生第一份目标时，可执行速度以零报告。 */
@@ -260,6 +266,7 @@ public final class Drive implements Mechanism, AutoCloseable {
     poseEstimator.reset(pose);
     io.resetPose(pose);
     reseed = true;
+    publishState();
     Logger.recordOutput("Drive/PoseReset", pose);
   }
 

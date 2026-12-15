@@ -8,6 +8,7 @@ import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.GatedTrajectoryFollower;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +32,7 @@ public final class FollowTrajectory implements Command {
   }
 
   private final Drive drive;
+  private final PoseState poseState;
   private final String name;
   private final Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier;
   private final Supplier<Optional<Alliance>> alliance;
@@ -43,12 +45,14 @@ public final class FollowTrajectory implements Command {
 
   public FollowTrajectory(
       Drive drive,
+      PoseState poseState,
       String name,
       Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier,
       Supplier<Optional<Alliance>> alliance,
       boolean resetStart,
       DoubleSupplier clock) {
     this.drive = drive;
+    this.poseState = poseState;
     this.name = name;
     this.trajectorySupplier = trajectorySupplier;
     this.alliance = alliance;
@@ -98,9 +102,9 @@ public final class FollowTrajectory implements Command {
   }
 
   private void step() {
-    var res = follower.step(clock.getAsDouble(), drive.getPose(), drive.getVelocity());
+    var res = follower.step(clock.getAsDouble(), poseState.getPose(), poseState.getVelocity());
     // 算法输出场地相对速度，按实际车头方向转 robot-relative 交给底盘。
-    drive.runVelocity(res.fieldRelativeVelocity().toRobotRelative(drive.getRotation()));
+    drive.runVelocity(res.fieldRelativeVelocity().toRobotRelative(poseState.getRotation()));
     Logger.recordOutput("Auto/Phase", res.phaseSeconds());
     Logger.recordOutput("Auto/GateIndex", res.gateIndex());
     Logger.recordOutput("Auto/Clamped", res.clamped());

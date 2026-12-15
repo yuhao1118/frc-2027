@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.field.FieldAssembly;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Field;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.system.Timer;
@@ -83,9 +85,39 @@ class VisionSimTest {
       // 官方 update 设置 robot pose 到 debugField。
       assertEquals(pose.getX(), dbg.getRobotPose().getX(), 1e-9);
       assertEquals(pose.getY(), dbg.getRobotPose().getY(), 1e-9);
+      // 官方 VisionSystemSim 每次只把“这一次 update 里出了帧的相机”写进 cameras。
+      // 相机按 30 FPS 各自排帧，一次 update 里通常只有一两台出帧；
+      // 每次等待超过一个帧周期再更新，直到三台相机在同一次出帧。
+      List<Pose2d> cameraPoses = List.of();
+      double deadline = Timer.getMonotonicTimestamp() + 2;
+      while (cameraPoses.size() != 3 && Timer.getMonotonicTimestamp() < deadline) {
+        Timer.delay(.05);
+        sim.updateInputs(in);
+        cameraPoses = dbg.getObject("cameras").getPoses();
+      }
       // 三台相机都应在 debugField 上显示。
-      assertEquals(3, dbg.getObject("cameras").getPoses().size());
+      assertEquals(3, cameraPoses.size());
+      // 每台相机的显示位姿等于模型位姿加上它的安装位置。
+      var robotPose = new Pose3d(pose);
+      for (var camera : vision.cameras()) {
+        var expected = robotPose.plus(FrameObservation.cameraTransform(camera)).toPose2d();
+        assertTrue(
+            containsPose(cameraPoses, expected),
+            "camera " + camera.name() + " should be shown at its mount");
+      }
     }
+  }
+
+  // 位姿列表里是否有指定位姿：平移和旋转的差都在 1e-6 以内。
+  private static boolean containsPose(List<Pose2d> poses, Pose2d expected) {
+    for (var pose : poses) {
+      var delta = pose.minus(expected);
+      if (delta.getTranslation().getNorm() < 1e-6
+          && Math.abs(delta.getRotation().getRadians()) < 1e-6) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Test

@@ -3,6 +3,7 @@
 package frc.robot.commands.drive;
 
 import frc.robot.controls.DriverControls.DriveRequest;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -15,6 +16,7 @@ import org.wpilib.math.geometry.Rotation2d;
 /** 驾驶员平移加上持续供给的场地朝向；驾驶员主动转向即接管释放。 */
 public final class DriveWithHeading implements Command {
   private final Drive drive;
+  private final PoseState poseState;
   private final Supplier<DriveRequest> request;
   private final Supplier<Rotation2d> target;
   private final boolean freeze;
@@ -22,16 +24,21 @@ public final class DriveWithHeading implements Command {
   private double omega;
 
   public DriveWithHeading(
-      Drive drive, Supplier<DriveRequest> request, Supplier<Rotation2d> target) {
-    this(drive, request, target, false);
+      Drive drive,
+      PoseState poseState,
+      Supplier<DriveRequest> request,
+      Supplier<Rotation2d> target) {
+    this(drive, poseState, request, target, false);
   }
 
   public DriveWithHeading(
       Drive drive,
+      PoseState poseState,
       Supplier<DriveRequest> request,
       Supplier<Rotation2d> target,
       boolean freezeAtStart) {
     this.drive = drive;
+    this.poseState = poseState;
     this.request = request;
     this.target = target;
     freeze = freezeAtStart;
@@ -39,7 +46,7 @@ public final class DriveWithHeading implements Command {
 
   @Override
   public void run(Coroutine coroutine) {
-    omega = drive.getVelocity().omega;
+    omega = poseState.getVelocity().omega;
     if (freeze) {
       frozenHeading = target.get();
     }
@@ -54,7 +61,7 @@ public final class DriveWithHeading implements Command {
 
     // 转向超过接管阈值即释放；其余退出条件是输入失效或位姿估计不可用。
     boolean override = DriveCommands.valid(driverRequest) && Math.abs(driverRequest.turn()) > .15;
-    if (override || !DriveCommands.valid(driverRequest) || !drive.poseHealthy()) {
+    if (override || !DriveCommands.valid(driverRequest) || !poseState.healthy()) {
       drive.stop();
       String reason = "InvalidInput";
       if (override) {
@@ -66,9 +73,9 @@ public final class DriveWithHeading implements Command {
 
     // 驾驶平移保持原坐标处理，只替换受加速度限制的角速度。
     var velocity =
-        DriveCommands.robotRelative(driverRequest, drive.driveModel(), drive.getRotation());
+        DriveCommands.robotRelative(driverRequest, drive.driveModel(), poseState.getRotation());
     var heading = headingTarget();
-    double error = heading.minus(drive.getRotation()).getRadians();
+    double error = heading.minus(poseState.getRotation()).getRadians();
     double desired =
         Math.clamp(
             Drive.HEADING_KP * error,

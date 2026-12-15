@@ -2,6 +2,7 @@
 // 命令拥有 Drive 资源，取消、禁用或结束时停止输出。
 package frc.robot.commands.drive;
 
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
@@ -72,14 +73,17 @@ public final class CharacterizeDrive implements Command {
   }
 
   private final Drive drive;
+  private final PoseState poseState;
   private final DoubleSupplier clock;
   private final Options options;
 
   private double started;
   private String result;
 
-  public CharacterizeDrive(Drive drive, DoubleSupplier clock, Options options) {
+  public CharacterizeDrive(
+      Drive drive, PoseState poseState, DoubleSupplier clock, Options options) {
     this.drive = drive;
+    this.poseState = poseState;
     this.clock = clock;
     this.options = options;
   }
@@ -95,7 +99,7 @@ public final class CharacterizeDrive implements Command {
 
   /** 推进一个周期的电压请求；返回 false 表示辨识已结束。 */
   private boolean step() {
-    if (!drive.poseHealthy()) {
+    if (!poseState.healthy()) {
       result = "FAULT";
       drive.stop();
       return false;

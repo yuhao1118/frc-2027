@@ -1,22 +1,24 @@
-// 按运行模式选择底盘 IO；底盘自己持有位姿估计器。
+// 按运行模式选择底盘 IO；底盘自己持有位姿估计器，并把估计状态发布给 PoseState。
 // 实车代号直接创建真实硬件；SIM 重置位姿时把模型一起摆过去。
 package frc.robot.subsystems.drive;
 
 import frc.robot.Constants.Mode;
+import frc.robot.robotstate.PoseState;
 import java.util.function.DoubleSupplier;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
-/** 底盘装配：模式决定 IO，位姿估计器随 Drive 创建。 */
+/** 底盘装配：模式决定 IO，位姿估计器随 Drive 创建，估计状态发布到传入的 PoseState。 */
 public final class DriveAssembly {
   public record Built(Drive drive, DriveIO io) {}
 
   private DriveAssembly() {}
 
-  public static Built create(Mode mode, DriveConfig config, DoubleSupplier clock) {
+  public static Built create(
+      Mode mode, DriveConfig config, DoubleSupplier clock, PoseState poseState) {
     DriveIO io = ioFor(mode, config);
-    var drive = new Drive(io, config, RobotState::isDisabled, clock);
+    var drive = new Drive(io, config, RobotState::isDisabled, clock, poseState);
     return new Built(drive, io);
   }
 

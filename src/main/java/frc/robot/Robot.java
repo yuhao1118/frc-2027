@@ -40,7 +40,7 @@ public class Robot extends LoggedOpModeRobot {
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
     container =
-        new RobotContainer(
+        RobotContainer.create(
             Constants.MODE, configs.drive, configs.vision, configs.lights, configs.elevator);
   }
 

@@ -8,9 +8,15 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.lights.Lights;
+import frc.robot.subsystems.lights.LightsConfig;
+import frc.robot.subsystems.lights.LightsIOSim;
+import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.support.FakeDriveIO;
 import frc.robot.support.FakeElevatorIO;
@@ -32,6 +38,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 
 /**
  * Exercises production bindings through the default Scheduler, rather than calling run directly.
@@ -63,6 +70,7 @@ class RobotContainerTest {
   private DriverControls controls;
   private FakeDriveIO io;
   private FakeElevatorIO elevatorIO;
+  private PoseState poseState;
   private Drive drive;
   private RobotContainer container;
   private int cameraReads;
@@ -87,21 +95,32 @@ class RobotContainerTest {
     driver = new Driver();
     controls = new DriverControls(driver, MatchState::getAlliance);
     io = new FakeDriveIO();
-    drive = new Drive(io);
+    poseState = new PoseState(Timer::getTimestamp);
+    drive =
+        new Drive(
+            io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp, poseState);
     elevatorIO = new FakeElevatorIO();
-    var elevator = new Elevator(elevatorIO, ElevatorConfig.combatA(), RobotState::isEnabled);
-    container =
-        new RobotContainer(
-            drive,
-            controls,
+    var elevatorConfig = ElevatorConfig.combatA();
+    var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled);
+    // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
+    var field = FieldAssembly.create();
+    var vision =
+        new Vision(
             new VisionIO() {
               @Override
               public void updateInputs(VisionIOInputs inputs) {
                 cameraReads++;
               }
             },
-            FieldAssembly.create(),
-            elevator);
+            field,
+            drive,
+            Timer::getTimestamp);
+    var lightsConfig = LightsConfig.combatA();
+    var lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
+    container =
+        new RobotContainer(
+            poseState,
+            new RobotContainer.Modules(drive, controls, vision, field, elevator, lights));
     setMode(RobotMode.TELEOPERATED, true);
   }
 
@@ -235,7 +254,7 @@ class RobotContainerTest {
     for (int i = 0; i < 300; i++) {
       tick();
     }
-    assertEquals(pose, drive.getPose());
+    assertEquals(pose, poseState.getPose());
     assertEquals(pose.getRotation(), controls.driveRequest().forwardDirection());
     assertEquals(0, io.requestedVelocity.vy, 1e-6);
     assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);

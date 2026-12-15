@@ -5,6 +5,7 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO;
@@ -96,10 +97,11 @@ class FrameObservationTest {
         }
       };
 
-  // 位姿估计的时钟固定在 1.1 的底盘，已读入上面的轮组批次。
-  private static Drive driveWithOdometry() {
-    var drive = new Drive(ODOMETRY, DriveConfig.combatA(), () -> false, () -> 1.1);
+  // 位姿估计的时钟固定在 1.1 的底盘，已读入上面的轮组批次并发布；位姿读取走传入的 PoseState。
+  private static Drive driveWithOdometry(PoseState poseState) {
+    var drive = new Drive(ODOMETRY, DriveConfig.combatA(), () -> false, () -> 1.1, poseState);
     drive.readInputs();
+    drive.publishState();
     return drive;
   }
 
@@ -156,18 +158,22 @@ class FrameObservationTest {
     // 参考：同一份轮组批次，left、right 的观测各直接送入底盘一次。
     // 底盘的 Alert 同名只能存活一个，参考底盘用完即关，再建实测底盘。
     Pose2d expected;
-    try (var reference = driveWithOdometry()) {
+    var referenceState = new PoseState(() -> 1.1);
+    try (var reference = driveWithOdometry(referenceState)) {
       reference.addVisionObservation(observationOf(left, "left"));
       reference.addVisionObservation(observationOf(right, "right"));
-      expected = reference.getPose();
+      reference.publishState();
+      expected = referenceState.getPose();
     }
 
     // 实测：同一份轮组批次，两台相机的帧经 Vision 送入另一个底盘，第二次读取全是重复帧。
-    try (var actual = driveWithOdometry();
+    var actualState = new PoseState(() -> 1.1);
+    try (var actual = driveWithOdometry(actualState);
         var vision = new Vision(io, FieldAssembly.create(), actual, () -> 1.1)) {
       vision.updateInputs();
       vision.updateInputs();
-      assertEquals(expected, actual.getPose());
+      actual.publishState();
+      assertEquals(expected, actualState.getPose());
     }
   }
 

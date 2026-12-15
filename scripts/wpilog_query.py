@@ -186,7 +186,7 @@ def keep_replay_outputs(name):
 
 
 def is_path_of(path, name):
-    """路径是否指向字段本身或它的成员，如 '/RealOutputs/Drive/FusedPose.translation.x'。"""
+    """路径是否指向字段本身或它的成员，如 '/RealOutputs/RobotState/Pose/FusedPose.translation.x'。"""
     return path == name or path.startswith(name + ".") or path.startswith(name + "[")
 
 

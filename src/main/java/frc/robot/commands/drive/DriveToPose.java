@@ -3,6 +3,7 @@
 package frc.robot.commands.drive;
 
 import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -63,6 +64,7 @@ public final class DriveToPose implements Command {
   }
 
   private final Drive drive;
+  private final PoseState poseState;
   private final Supplier<Pose2d> targetSupplier;
   private final Options options;
   private final DoubleSupplier clock;
@@ -84,11 +86,13 @@ public final class DriveToPose implements Command {
 
   public DriveToPose(
       Drive drive,
+      PoseState poseState,
       Supplier<Pose2d> target,
       Options options,
       DoubleSupplier clock,
       BooleanSupplier manualOverride) {
     this.drive = drive;
+    this.poseState = poseState;
     targetSupplier = target;
     this.options = options;
     this.clock = clock;
@@ -115,11 +119,11 @@ public final class DriveToPose implements Command {
     atGoal = false;
     result = Result.RUNNING;
     target = targetSupplier.get();
-    if (!drive.posePrecise()) {
+    if (!poseState.precise()) {
       finish(Result.FAULT);
       return;
     }
-    var measured = drive.getVelocity().toFieldRelative(drive.getRotation());
+    var measured = poseState.getVelocity().toFieldRelative(poseState.getRotation());
     vx = measured.vx;
     vy = measured.vy;
     omega = measured.omega;
@@ -127,7 +131,7 @@ public final class DriveToPose implements Command {
   }
 
   private void step() {
-    if (!drive.posePrecise()) {
+    if (!poseState.precise()) {
       finish(Result.FAULT);
       return;
     }
@@ -138,7 +142,7 @@ public final class DriveToPose implements Command {
 
     // 目标与误差在场地坐标计算，输出按当前估计朝向转换。
     double now = clock.getAsDouble();
-    var pose = drive.getPose();
+    var pose = poseState.getPose();
     double xError = target.getX() - pose.getX();
     double yError = target.getY() - pose.getY();
     double headingError = target.getRotation().minus(pose.getRotation()).getRadians();
@@ -182,7 +186,7 @@ public final class DriveToPose implements Command {
 
   /** 稳定到位要求位置、航向与实测速度同时达标并保持约定时长。 */
   private void updateCompletion(double now, double xError, double yError, double headingError) {
-    var measured = drive.getVelocity();
+    var measured = poseState.getVelocity();
     boolean within =
         Math.hypot(xError, yError) <= options.positionTolerance()
             && Math.abs(headingError) <= options.angleTolerance()

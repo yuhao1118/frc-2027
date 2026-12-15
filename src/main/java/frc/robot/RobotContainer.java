@@ -1,6 +1,6 @@
-// 纯组合根：调用装配入口并接入各机构、安装绑定与自动工厂。
+// 纯组合根：生产入口按运行模式调用各模块的 Assembly，再用唯一的构造器连接依赖、安装绑定与自动工厂。
 // 灯效语义效果归 Lights，绑定归 ControlBindings，自动归 AutoFactory，上层流程归 Superstructure。
-// 联盟与时间由容器统一暴露入口。
+// 全局状态（PoseState、GamePieceState）在此创建，PoseState 先于底盘装配；联盟与时间由容器统一暴露入口。
 package frc.robot;
 
 import frc.robot.Constants.Mode;
@@ -9,6 +9,9 @@ import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.opmode.auto.AutoFactory;
+import frc.robot.robotstate.GamePieceState;
+import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.RobotComponentState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -18,18 +21,14 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsAssembly;
 import frc.robot.subsystems.lights.LightsConfig;
-import frc.robot.subsystems.lights.LightsIOSim;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
-import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.superstructure.Superstructure;
-import frc.robot.visualization.GamePieceVisualizer;
-import frc.robot.visualization.RobotVisualizer;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
@@ -37,8 +36,25 @@ import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 import org.wpilib.system.Timer;
 
-/** 纯组合根：装配模块、连接依赖、安装绑定与自动；周期入口与关闭协调在此。 */
+/**
+ * 纯组合根：生产入口按运行模式装配模块，唯一的构造器负责连接依赖、安装绑定与自动；周期入口与关闭协调在此。
+ *
+ * <p>生产和测试走同一个构造器，连接逻辑只有一份。两者的差别只在模块用什么 IO 创建：生产由各模块的 Assembly 按运行模式选择，测试用替身 IO。
+ */
 public final class RobotContainer implements AutoCloseable {
+  /** 联盟的唯一来源：框架全局状态，未知保持 empty。 */
+  private static final Supplier<Optional<Alliance>> ALLIANCE = MatchState::getAlliance;
+
+  /** 已装配的模块。生产由各模块的 Assembly 按运行模式创建，测试用替身 IO 创建。 */
+  public record Modules(
+      Drive drive,
+      DriverControls controls,
+      Vision vision,
+      Field field,
+      Elevator elevator,
+      Lights lights) {}
+
+  private final PoseState poseState;
   private final Drive drive;
   private final Field field;
   private final Vision vision;
@@ -46,53 +62,56 @@ public final class RobotContainer implements AutoCloseable {
   private final Elevator elevator;
   private final Lights lights;
   private final Superstructure superstructure;
-  private final RobotVisualizer robotVisualizer;
+  private final RobotComponentState robotComponentState;
   private final AutoFactory autoFactory;
-  private final GamePieceVisualizer gamePieceVisualizer;
+  private final GamePieceState gamePieceState;
 
-  // 实车装配：按模式调用各模块装配入口，连接依赖与周期顺序；时间取系统时钟。
-  public RobotContainer(
+  /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与自动工厂。 */
+  public RobotContainer(PoseState poseState, Modules modules) {
+    this.poseState = poseState;
+    this.drive = modules.drive();
+    this.controls = modules.controls();
+    this.vision = modules.vision();
+    this.field = modules.field();
+    this.elevator = modules.elevator();
+    this.lights = modules.lights();
+    this.superstructure = new Superstructure(elevator);
+    this.robotComponentState = new RobotComponentState(elevator::positionMeters);
+    // 机构道具来源在此装配。
+    this.gamePieceState = new GamePieceState(poseState, List.of());
+    // 为自动和灯效提供联盟状态。
+    this.autoFactory = new AutoFactory(drive, poseState, this::alliance, now());
+    lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
+    ControlBindings.install(
+        controls, this::alliance, drive, poseState, lights, superstructure, now());
+  }
+
+  /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
+  public static RobotContainer create(
       Mode mode,
       DriveConfig driveConfig,
       VisionConfig visionConfig,
       LightsConfig lightsConfig,
       ElevatorConfig elevatorConfig) {
-    var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
-    this.drive = driveBuilt.drive();
-    this.field = FieldAssembly.create();
-    this.vision = VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now());
-    this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
-    this.controls = ControlsAssembly.create(mode, this::alliance);
+    // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
+    var poseState = new PoseState(Timer::getTimestamp);
+    var driveBuilt = DriveAssembly.create(mode, driveConfig, Timer::getTimestamp, poseState);
+    var drive = driveBuilt.drive();
+    var field = FieldAssembly.create();
+    var vision =
+        VisionAssembly.create(
+            mode, visionConfig, field, driveBuilt.io(), drive, Timer::getTimestamp);
+    var lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
+    var controls = ControlsAssembly.create(mode, ALLIANCE);
     // 为电梯提供使能状态。
-    BooleanSupplier enabled = RobotState::isEnabled;
-    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, enabled).elevator();
-    this.superstructure = new Superstructure(elevator);
-    this.robotVisualizer = new RobotVisualizer(elevator);
-    // 机构道具来源在此装配。
-    this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
-    // 为自动和灯效提供联盟状态。
-    this.autoFactory = new AutoFactory(drive, this::alliance, now());
-    lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, this::alliance, drive, lights, superstructure, now());
+    var elevator = ElevatorAssembly.create(mode, elevatorConfig, RobotState::isEnabled).elevator();
+    return new RobotContainer(
+        poseState, new Modules(drive, controls, vision, field, elevator, lights));
   }
 
-  /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
-  public RobotContainer(
-      Drive drive, DriverControls controls, VisionIO visionIO, Field field, Elevator elevator) {
-    this.drive = drive;
-    this.field = field;
-    this.controls = controls;
-    this.elevator = elevator;
-    this.vision = new Vision(visionIO, field, drive, now());
-    var lightsConfig = LightsConfig.combatA();
-    this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
-    this.superstructure = new Superstructure(elevator);
-    this.robotVisualizer = new RobotVisualizer(elevator);
-    // 机构道具来源在此装配。
-    this.gamePieceVisualizer = new GamePieceVisualizer(List.of(), drive::getPose);
-    this.autoFactory = new AutoFactory(drive, this::alliance, now());
-    lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, this::alliance, drive, lights, superstructure, now());
+  /** 位姿状态：位姿、速度和定位健康状态从这里读。 */
+  public PoseState poseState() {
+    return poseState;
   }
 
   public Field field() {
@@ -135,7 +154,7 @@ public final class RobotContainer implements AutoCloseable {
 
   /** 读取当前联盟。 */
   public Optional<Alliance> alliance() {
-    return MatchState.getAlliance();
+    return ALLIANCE.get();
   }
 
   /** 固定顺序独立于调度器，保证输入先于调度。 */
@@ -145,16 +164,17 @@ public final class RobotContainer implements AutoCloseable {
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
     vision.updateInputs();
+    // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
+    drive.publishState();
     lights.readInputs();
     drive.stopIfUnhealthy();
   }
 
   public void afterScheduler() {
-    // 持久灯效续租在 Lights.render 内部完成；可视化纯输出层在末端组装。
+    // 持久灯效续租在 Lights.render 内部完成；机器人组件和道具状态在末端更新。
     lights.render();
-    robotVisualizer.update();
-    // 道具可视化在 RobotVisualizer 之后发布 field-relative Pose3d[]。
-    gamePieceVisualizer.update();
+    robotComponentState.update();
+    gamePieceState.update();
   }
 
   public void modeChanged() {

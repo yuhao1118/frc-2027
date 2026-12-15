@@ -5,6 +5,7 @@ package frc.robot.opmode.auto;
 import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.TrajectoryRepository;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.List;
 import java.util.Optional;
@@ -20,11 +21,17 @@ public final class AutoFactory {
 
   private final TrajectoryRepository trajectories = new TrajectoryRepository();
   private final Drive drive;
+  private final PoseState poseState;
   private final Supplier<Optional<Alliance>> alliance;
   private final DoubleSupplier clock;
 
-  public AutoFactory(Drive drive, Supplier<Optional<Alliance>> alliance, DoubleSupplier clock) {
+  public AutoFactory(
+      Drive drive,
+      PoseState poseState,
+      Supplier<Optional<Alliance>> alliance,
+      DoubleSupplier clock) {
     this.drive = drive;
+    this.poseState = poseState;
     this.alliance = alliance;
     this.clock = clock;
     trajectories.preload(ROUTES);
@@ -37,7 +44,7 @@ public final class AutoFactory {
     }
     if (ROUTES.contains(name) && trajectories.load(name).isPresent()) {
       return new FollowTrajectory(
-          drive, name, () -> trajectories.load(name), alliance, true, clock);
+          drive, poseState, name, () -> trajectories.load(name), alliance, true, clock);
     }
     return drive.run(coroutine -> drive.stop()).named("UnknownAuto");
   }

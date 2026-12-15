@@ -4,13 +4,13 @@
 
 | 数据 | 单位/坐标 | 来源与状态 |
 | --- | --- | --- |
-| Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | Drive 位姿估计 / Choreo / wpiblue |
+| Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | PoseState（Drive 融合的位姿）/ Choreo / wpiblue |
 | ChassisVelocities、模块目标轮力 | m/s、rad/s、N；机器人 X 前、Y 左 | 控制器转换一次，generator 解算 |
 | 模块数组 | FL / FR / BL / BR；sample-major 展平 | 每个采样时间后接四轮 |
 | IMU / 轮组时间 | WPILib 秒；原生日志时间戳 ns | Phoenix 偏移启动时测量；各缓存信号时间另记 |
 | 相机曝光 / 发布 | 同一 WPILib 秒基准 | 曝光时刻用于融合，发布时刻用于年龄/同步诊断 |
 | 相机外参 / Pigeon 安装角 | 相机 m/rad；Pigeon 度 | profile，当前未标定 |
-| 预测位姿 | SE(2) 恒速度；最长 0.25 s | 独立输出，不写回估计器；拒绝过期和历史越界 |
+| 预测位姿 | SE(2) 恒速度；最长前瞻 0.25 s | `PoseState.predict`：返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间；不写回估计器或状态，不可用或输入过期时为空 |
 
 全局主周期与代号在 Constants，算法常量在 TrajectoryConstants 等。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
@@ -20,7 +20,7 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 机器人可视化组件坐标
 
-`RobotVisualizer` 在 `afterScheduler` 末端发布 `Robot/Components`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `Drive/FusedPose`）作父变换带动机身与整套组件。
+`RobotComponentState` 在 `afterScheduler` 末端发布 `RobotState/RobotComponents`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `RobotState/Pose/FusedPose`）作父变换带动机身与整套组件。
 
 | model | 部件 | 位姿（robot-relative） |
 | --- | --- | --- |
@@ -38,12 +38,12 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 道具可视化坐标
 
-`GamePieceVisualizer` 在 `afterScheduler` 末端 `RobotVisualizer.update()` 之后发布 `GamePieces/<key>`（`Pose3d[]`，**field-relative**）。与 `Robot/Components` 的关键差异：道具是场地坐标，Java 侧用 `drive::getPose` 做 robot→field 变换；AS 的 Game Piece 类型直接使用场地坐标。
+`GamePieceState` 在 `afterScheduler` 末端 `RobotComponentState.update()` 之后发布 `RobotState/GamePieces/<key>`（`Pose3d[]`，**field-relative**）。与 `RobotState/RobotComponents` 的关键差异：道具是场地坐标，Java 侧从 `PoseState` 读当前位姿做 robot→field 变换；AS 的 Game Piece 类型直接使用场地坐标。
 
 | 帧 | 含义 | 变换 |
 | --- | --- | --- |
 | localPiece | 道具在挂点坐标系下的位姿（SimIO 简化逻辑产生） | `Source.localPieces` 供应 |
 | robotAnchor | 挂点在机器人坐标系下的位姿（装配层从已记录机构输入算） | `Source.robotRelativeAnchor` 供应 |
-| fieldPiece | 道具在场地坐标系下的位姿（发布到 `GamePieces/<key>`） | `fieldRobot × robotAnchor × localPiece` |
+| fieldPiece | 道具在场地坐标系下的位姿（发布到 `RobotState/GamePieces/<key>`） | `fieldRobot × robotAnchor × localPiece` |
 
-公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(drive.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。AS 在 Poses 区域拖入 `GamePieces/<key>` 字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel），key 不自动匹配模型名。
+公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(poseState.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。AS 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel），key 不自动匹配模型名。

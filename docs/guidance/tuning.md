@@ -22,6 +22,6 @@
 | 模块目标正常、实测偏低 | 模块误差、驱动电压/电流、连接 | 检查正向、轮径、增益、供电和摩擦 |
 | 真值运动正常、估计偏离 | RawHeading、纯里程计、融合、视觉 Decision | 查轮径/耦合、时间偏差和视觉质量 |
 | 自动满进度却失败 | Auto/Result、Assist/Result、速度与稳定计时 | 独立 TIMEOUT/FAULT 不允许当成功继续 |
-| 灯效覆盖动作 | Lights/Regions/*/Source、Drive/Quality | 健康警告/故障优先；检查任务租期与释放 |
+| 灯效覆盖动作 | Lights/Regions/*/Source、RobotState/Pose/Quality | 健康警告/故障优先；检查任务租期与释放 |
 
 回放可以比较相同输入下的定位和目标输出；控制参数改变后的实际运动要重新运行物理仿真或实车路径。诊断推测需要复现证据，不能直接写成根因。
