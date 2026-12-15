@@ -4,6 +4,7 @@ package frc.robot.subsystems.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import frc.robot.robotstate.PoseState;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
@@ -31,6 +32,29 @@ class DriveIOSimTest {
         age = Timer.getMonotonicTimestamp() - inputs.sampleTimestamps[n - 1];
       }
     } while (age > 0.05 && Timer.getMonotonicTimestamp() < deadline);
+  }
+
+  // 等到四轮速度都落在 [min, max]：仿真物理由 Notifier 线程推进，主机负载高时推进变慢，固定等待不够。
+  private static void awaitWheelSpeeds(
+      DriveIOSim io, DriveIO.DriveIOInputs inputs, double min, double max, double timeoutSeconds) {
+    double deadline = Timer.getMonotonicTimestamp() + timeoutSeconds;
+    do {
+      Unmanaged.feedEnable(0.5);
+      Timer.delay(0.005);
+      io.updateInputs(inputs);
+    } while (!allWheelsWithin(inputs, min, max) && Timer.getMonotonicTimestamp() < deadline);
+  }
+
+  private static boolean allWheelsWithin(DriveIO.DriveIOInputs inputs, double min, double max) {
+    if (inputs.moduleVelocities.length < 4) {
+      return false;
+    }
+    for (var module : inputs.moduleVelocities) {
+      if (module.velocity < min || module.velocity > max) {
+        return false;
+      }
+    }
+    return true;
   }
 
   @Test
@@ -75,7 +99,9 @@ class DriveIOSimTest {
   @Test
   void resetPoseKeepsEstimateHeadingAtTarget() {
     var io = new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
-    try (var drive = new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp)) {
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive =
+        new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState)) {
       Unmanaged.feedEnable(1);
       Timer.delay(0.1);
       drive.readInputs();
@@ -84,9 +110,10 @@ class DriveIOSimTest {
       drive.resetPose(new Pose2d(4, 3, Rotation2d.ZERO));
       awaitFreshSamples(io, new DriveIO.DriveIOInputs());
       drive.readInputs();
-      assertEquals(4, drive.getPose().getX(), 0.01);
-      assertEquals(3, drive.getPose().getY(), 0.01);
-      assertEquals(0, drive.getPose().getRotation().getRadians(), Math.toRadians(2));
+      drive.publishState();
+      assertEquals(4, poseState.getPose().getX(), 0.01);
+      assertEquals(3, poseState.getPose().getY(), 0.01);
+      assertEquals(0, poseState.getPose().getRotation().getRadians(), Math.toRadians(2));
     } finally {
       Unmanaged.feedEnable(0);
     }
@@ -136,14 +163,10 @@ class DriveIOSimTest {
       }
       io.setModuleTargets(targets, new double[4], new double[4]);
 
-      // 等待物理响应：不另推进官方模型（已有 Notifier）。用单调时钟覆盖 0.5s 观察窗口，
-      // 并持续续期原生使能；物理推进由已有 Notifier 完成。
-      double waitDeadline = Timer.getMonotonicTimestamp() + 0.5;
-      while (Timer.getMonotonicTimestamp() < waitDeadline) {
-        Unmanaged.feedEnable(0.5);
-        Timer.delay(0.005);
-      }
-      io.updateInputs(inputs);
+      // 等待物理响应：不另推进官方模型（已有 Notifier）。物理由 5 ms Notifier 推进，
+      // 主机负载高时 Notifier 会被推迟，固定等待的时间可能不够；
+      // 持续续期原生使能，直到四轮速度都进入目标范围或超时。
+      awaitWheelSpeeds(io, inputs, 0.80, 1.20, 3.0);
 
       // Voltage 闭环 + EnableFOC=true + Pro 设备：实际控制模式为 VelocityVoltageFOC。
       assertEquals(

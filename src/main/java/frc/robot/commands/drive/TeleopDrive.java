@@ -3,6 +3,7 @@
 package frc.robot.commands.drive;
 
 import frc.robot.controls.DriverControls.DriveRequest;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -14,10 +15,12 @@ import org.wpilib.driverstation.RobotState;
 /** 底盘默认命令：驾驶员意图到机器人坐标速度的转换在这里，不在机构内。 */
 public final class TeleopDrive implements Command {
   private final Drive drive;
+  private final PoseState poseState;
   private final Supplier<DriveRequest> requestSupplier;
 
-  public TeleopDrive(Drive drive, Supplier<DriveRequest> requestSupplier) {
+  public TeleopDrive(Drive drive, PoseState poseState, Supplier<DriveRequest> requestSupplier) {
     this.drive = drive;
+    this.poseState = poseState;
     this.requestSupplier = requestSupplier;
   }
 
@@ -38,7 +41,7 @@ public final class TeleopDrive implements Command {
       return;
     }
     drive.runVelocity(
-        DriveCommands.robotRelative(request, drive.driveModel(), drive.getRotation()));
+        DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation()));
   }
 
   @Override

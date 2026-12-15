@@ -8,6 +8,7 @@ import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import frc.robot.Constants;
 import frc.robot.field.FieldAssembly;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
@@ -68,17 +69,18 @@ class FollowTrajectoryTest {
     return new Trajectory<>("test", samples, List.of(0), List.of());
   }
 
-  // 一个控制周期：推进仿真时间、读输入，再让调度器执行命令。
+  // 一个控制周期：推进仿真时间、读输入并发布状态，再让调度器执行命令。
   private static void tick(Drive drive) {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
+    drive.publishState();
     drive.stopIfUnhealthy();
     Scheduler.getDefault().run();
   }
 
   // 每个用例独立的底盘；这些用例只经 resetPose 提供位姿，不送入视觉观测。
-  private static Drive drive(FakeDriveIO io) {
-    return new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp);
+  private static Drive drive(FakeDriveIO io, PoseState poseState) {
+    return new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState);
   }
 
   @Test
@@ -86,11 +88,13 @@ class FollowTrajectoryTest {
     // 纯命令逻辑测试：沿轨迹 sample 调 resetPose 提供状态机输入，验证 SUCCESS。
     var io = new FakeDriveIO();
     var trajectory = straightLine(4);
-    try (var drive = drive(io)) {
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, poseState)) {
       tick(drive);
       var auto =
           new FollowTrajectory(
               drive,
+              poseState,
               "test",
               () -> Optional.of(trajectory),
               () -> Optional.of(Alliance.BLUE),
@@ -115,12 +119,14 @@ class FollowTrajectoryTest {
     // 未知联盟：首个周期即结束且不重置原位姿；已知红方：换边后起点落在红方半场。
     var io = new FakeDriveIO();
     var trajectory = straightLine(4);
-    try (var drive = drive(io)) {
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, poseState)) {
       tick(drive);
-      var unknownStart = drive.getPose();
+      var unknownStart = poseState.getPose();
       var unknown =
           new FollowTrajectory(
               drive,
+              poseState,
               "test",
               () -> Optional.of(trajectory),
               () -> Optional.empty(),
@@ -130,11 +136,12 @@ class FollowTrajectoryTest {
       tick(drive);
       assertEquals(FollowTrajectory.Result.UNKNOWN_ALLIANCE, unknown.result());
       assertFalse(Scheduler.getDefault().isRunning(unknown));
-      assertEquals(unknownStart, drive.getPose());
+      assertEquals(unknownStart, poseState.getPose());
 
       var red =
           new FollowTrajectory(
               drive,
+              poseState,
               "test",
               () -> Optional.of(trajectory),
               () -> Optional.of(Alliance.RED),
@@ -143,7 +150,7 @@ class FollowTrajectoryTest {
       Scheduler.getDefault().schedule(red);
       tick(drive);
       // 不重复实现几何：直接比对官方换边后的起点，并确认它落在红方半场。
-      var redStart = drive.getPose();
+      var redStart = poseState.getPose();
       assertEquals(trajectory.flipped().getInitialPose(false).orElseThrow(), redStart);
       assertTrue(redStart.getX() > FieldAssembly.create().getFieldLength() / 2);
       Scheduler.getDefault().cancel(red);

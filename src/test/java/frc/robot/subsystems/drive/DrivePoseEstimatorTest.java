@@ -1,5 +1,5 @@
 // 验证里程计、视觉时间对齐、历史查询及位姿估计的健康状态。
-// 用明确的采样时间和观测数据检查融合，避免系统时钟依赖。
+// 用明确的采样时间和观测数据检查融合，避免系统时钟依赖；预测由 PoseStateTest 覆盖。
 package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -60,19 +60,6 @@ class DrivePoseEstimatorTest {
   }
 
   @Test
-  void constantBodyVelocityPredictionIncludesRotationAndNeverMutatesEstimate() {
-    sample(1, 0, 0);
-    var predicted = estimator.predict(.25).orElseThrow().pose();
-    assertEquals(2 * Math.sin(.25), predicted.getX(), 1e-8);
-    assertEquals(2 * (1 - Math.cos(.25)), predicted.getY(), 1e-8);
-    assertEquals(.25, predicted.getRotation().getRadians(), 1e-8);
-    assertEquals(Pose2d.ZERO, estimator.current().pose());
-    assertTrue(estimator.predict(.251).isEmpty());
-    now = 2;
-    assertTrue(estimator.predict(.1).isEmpty());
-  }
-
-  @Test
   void equalTimestampDifferentCamerasFuseIndependently() {
     sample(1, 0, 0);
     sample(1.02, 0, 0);
@@ -100,7 +87,6 @@ class DrivePoseEstimatorTest {
     assertEquals("BeforeReset", estimator.addVisionObservation(old));
     malformedBatch(1.03);
     assertFalse(estimator.healthy());
-    assertTrue(estimator.predict(.1).isEmpty());
   }
 
   @Test

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.Constants;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldTransforms;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
@@ -52,17 +53,18 @@ class DriveAssistTest {
     SimHooks.resumeTiming();
   }
 
-  // 一个控制周期：推进仿真时间、读输入，再让调度器执行命令。
+  // 一个控制周期：推进仿真时间、读输入并发布状态，再让调度器执行命令。
   private static void tick(Drive drive) {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     drive.readInputs();
+    drive.publishState();
     drive.stopIfUnhealthy();
     Scheduler.getDefault().run();
   }
 
   // 每个用例独立的底盘；这些用例只经 resetPose 提供位姿，不送入视觉观测。
-  private static Drive drive(FakeDriveIO io) {
-    return new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp);
+  private static Drive drive(FakeDriveIO io, PoseState poseState) {
+    return new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState);
   }
 
   private static void scheduleAndTick(Drive drive, Command command) {
@@ -81,13 +83,15 @@ class DriveAssistTest {
   void finishSettlesAndTimeoutIsSeparateFromSuccess() {
     // 纯命令逻辑测试：resetPose 到目标验证成功；不可达目标验证超时。
     var io = new FakeDriveIO();
-    try (var drive = drive(io)) {
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, poseState)) {
       tick(drive);
       var target = new Pose2d(1.5, .5, Rotation2d.fromDegrees(30));
       drive.resetPose(target);
       var c =
           new DriveToPose(
               drive,
+              poseState,
               () -> target,
               new DriveToPose.Options(
                   DriveToPose.Completion.FINISH, 5, .05, Math.toRadians(2), .1, .15, .15, 2, 3, 10),
@@ -101,6 +105,7 @@ class DriveAssistTest {
       var impossible =
           new DriveToPose(
               drive,
+              poseState,
               () -> new Pose2d(15, 6, Rotation2d.ZERO),
               DriveToPose.Options.settle(),
               Timer::getTimestamp,
@@ -118,12 +123,18 @@ class DriveAssistTest {
     var io = new FakeDriveIO();
     var target = new AtomicReference<>(Pose2d.ZERO);
     var override = new AtomicReference<>(false);
-    try (var drive = drive(io)) {
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, poseState)) {
       tick(drive);
       drive.resetPose(Pose2d.ZERO);
       var c =
           new DriveToPose(
-              drive, target::get, DriveToPose.Options.held(), Timer::getTimestamp, override::get);
+              drive,
+              poseState,
+              target::get,
+              DriveToPose.Options.held(),
+              Timer::getTimestamp,
+              override::get);
       scheduleAndTick(drive, c);
       // 改变 supplier，但 held 冻结开始时的 ZERO 目标。
       target.set(new Pose2d(4, 4, Rotation2d.PI));
@@ -143,12 +154,14 @@ class DriveAssistTest {
   void cancellingRecordsCancelledResult() {
     // 被取消时记录取消结果，而不是成功或超时。
     var io = new FakeDriveIO();
-    try (var drive = drive(io)) {
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, poseState)) {
       tick(drive);
       drive.resetPose(Pose2d.ZERO);
       var c =
           new DriveToPose(
               drive,
+              poseState,
               () -> new Pose2d(4, 4, Rotation2d.PI),
               DriveToPose.Options.held(),
               Timer::getTimestamp,
@@ -165,10 +178,12 @@ class DriveAssistTest {
     var io = new FakeDriveIO();
     var request =
         new AtomicReference<>(new DriveRequest(true, .3, 0, 0, false, false, Rotation2d.ZERO));
-    try (var drive = drive(io)) {
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, poseState)) {
       tick(drive);
       drive.resetPose(new Pose2d(0, 0, Rotation2d.fromDegrees(179)));
-      var command = new DriveWithHeading(drive, request::get, () -> Rotation2d.fromDegrees(-179));
+      var command =
+          new DriveWithHeading(drive, poseState, request::get, () -> Rotation2d.fromDegrees(-179));
       Scheduler.getDefault().schedule(command);
       // 模拟到达目标航向。
       drive.resetPose(new Pose2d(0, 0, Rotation2d.fromDegrees(-179)));
@@ -177,7 +192,7 @@ class DriveAssistTest {
       }
       assertTrue(Scheduler.getDefault().isRunning(command));
       assertTrue(
-          Math.abs(Rotation2d.fromDegrees(-179).minus(drive.getRotation()).getDegrees()) < 2);
+          Math.abs(Rotation2d.fromDegrees(-179).minus(poseState.getRotation()).getDegrees()) < 2);
       request.set(new DriveRequest(true, .3, 0, .3, false, false, Rotation2d.ZERO));
       tick(drive);
       assertFalse(Scheduler.getDefault().isRunning(command));

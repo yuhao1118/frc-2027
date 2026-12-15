@@ -1,6 +1,6 @@
-// 验证 RobotVisualizer 算出的 9 项纯 robot-relative 组件位姿：电梯随高度运动，其余部件固定在收起位。
-// 不启动 HAL/Logger，只测纯函数 computeComponents；不消费 FusedPose/modulePositions。
-package frc.robot.visualization;
+// 验证 RobotComponentState 组装的 9 项纯 robot-relative 组件位姿：电梯随高度运动，其余部件固定在收起位。
+// 不启动 HAL；除 update 的用例外只测纯函数 computeComponents。
+package frc.robot.robotstate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;
 
 /** 组件数组坐标与坐标配置文档「机器人可视化组件坐标」表的装配点一致。 */
-class RobotVisualizerTest {
+class RobotComponentStateTest {
   private static final double ARM_MOUNT_X = 0.0889;
   private static final double ARM_MOUNT_Z = 0.22225;
   private static final double INTAKE_MOUNT_X = 0.3302;
@@ -23,7 +23,7 @@ class RobotVisualizerTest {
 
   @Test
   void nineComponentsAtZeroHeightMatchAssemblyPoints() {
-    Pose3d[] c = RobotVisualizer.computeComponents(0.0);
+    Pose3d[] c = RobotComponentState.computeComponents(0.0);
     assertEquals(9, c.length);
     // h=0 时电梯底座、一级、滑块都落在原点。
     assertAt(c[0], 0, 0, 0);
@@ -42,7 +42,7 @@ class RobotVisualizerTest {
   @Test
   void elevatorStagesAndArmRiseWithHeightWhileIntakeStaysFixed() {
     double h = 0.5;
-    Pose3d[] c = RobotVisualizer.computeComponents(h);
+    Pose3d[] c = RobotComponentState.computeComponents(h);
     // 一级升到 h/2、滑块升到 h。
     assertAt(c[0], 0, 0, 0);
     assertAt(c[1], 0, 0, h / 2);
@@ -59,13 +59,30 @@ class RobotVisualizerTest {
 
   @Test
   void rotationsAreIdentitySoAssetsConfigHandlesAxisTransform() {
-    Pose3d[] c = RobotVisualizer.computeComponents(0.3);
+    Pose3d[] c = RobotComponentState.computeComponents(0.3);
     // 组件 rotation 保持 identity，raw 轴转由 assets config 处理，不在此乘旋转。
     for (Pose3d p : c) {
       assertEquals(0, p.getRotation().getX(), 1e-12);
       assertEquals(0, p.getRotation().getY(), 1e-12);
       assertEquals(0, p.getRotation().getZ(), 1e-12);
     }
+  }
+
+  @Test
+  void updateStoresComponentsForTheCurrentHeight() {
+    var height = new double[] {0};
+    var state = new RobotComponentState(() -> height[0]);
+    // 更新之前按电梯高度 0 组装。
+    assertAt(state.getComponents()[2], 0, 0, 0);
+
+    height[0] = 0.5;
+    state.update();
+    assertAt(state.getComponents()[2], 0, 0, 0.5);
+    assertAt(state.getComponents()[4], INTAKE_MOUNT_X, 0, INTAKE_MOUNT_Z);
+
+    // 返回的是副本，修改它不影响状态里保存的组件位姿。
+    state.getComponents()[2] = new Pose3d();
+    assertAt(state.getComponents()[2], 0, 0, 0.5);
   }
 
   private static void assertAt(Pose3d pose, double x, double y, double z) {

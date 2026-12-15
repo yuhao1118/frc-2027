@@ -8,7 +8,7 @@
 
 三维识别线按下面步骤绑定。完整 NT 连接的计算输出在 `/AdvantageKit/RealOutputs/`；AKit 连接和原日志省去 `/AdvantageKit` 前缀，重算日志使用 `/ReplayOutputs/`。
 
-1. 在 3D Field 中把 `Drive/FusedPose` 绑定为机器人。检查物理真值时另用 `Simulation/GroundTruth`，两者含义不同。
+1. 在 3D Field 中把 `RobotState/Pose/FusedPose` 绑定为机器人。检查物理真值时另用 `Simulation/GroundTruth`，两者含义不同。
 2. 把 `Vision/front-left/TagPoses`、`Vision/front-right/TagPoses`、`Vision/rear/TagPoses` 分别拖到该机器人下面，选择 Vision Target，命名为对应相机。
 3. 分别开关三个子项，验证相机来源。标签终点来自布局 Pose3d，保留高度和旋转；没有检测目标时数组为空，识别线清除。
 4. 原先绑定的二维 `VisionSystemSim-main/Sim Field/visibleTargetPoses` 子项从识别线列表移除，避免重复显示。Field2d 仍用于二维调试，估计位置直接读取 FusedPose。
@@ -20,20 +20,20 @@
 `dashboards/advantagescope/assets/Robot_1778_2025/`（10 个 GLB + `config.json`，1778-2025 公开简化模型，非 6766 真车尺寸模型）仅供桌面 AdvantageScope 使用，Robot runtime 不消费、不随程序部署。模型源固定 commit `217cfdb6589dd6054423131d7f218d7c9b74bc71`，原许可保留于同目录 `LICENSE.txt`；手臂与 intake 的轮组拆分记录在同目录 `SOURCE.md`。坐标与绑定规则见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「机器人可视化组件坐标」。
 
 1. AdvantageScope 菜单 `Use Custom Assets Folder`，选择 `dashboards/advantagescope/assets` 父目录（含 `Robot_1778_2025/`）。
-2. 在 3D Field 中把 `Drive/FusedPose` 绑定为机器人 base（带动机身移动）。
-3. 把 `Robot/Components` 绑到该机器人下面，选择 component（model_0..8）。组件位姿是绝对 robot-relative，AS 以 base 位姿作父变换；base 不进 `Robot/Components` 数组。
+2. 在 3D Field 中把 `RobotState/Pose/FusedPose` 绑定为机器人 base（带动机身移动）。
+3. 把 `RobotState/RobotComponents` 绑到该机器人下面，选择 component（model_0..8）。组件位姿是绝对 robot-relative，AS 以 base 位姿作父变换；base 不进 `RobotState/RobotComponents` 数组。
 4. base yaw 转 90° 后组件仍 robot-relative，AS 不二次 field transform；低/高位截图验收电梯随实测高度伸缩。
 
 config 整体 `Rz90*Rx90`（raw Y 向上 → robot 坐标），component `zeroedRotations(x90,z90)`、`zeroedPosition` 全 0；raw GLB 导出原点已内置 pivot，不二次减。组件 rotation 在代码中保持 identity，轴转由 config 处理；`disableSimplification` 保留轮组上细小的转动标记。
 
 ## 道具可视化（GamePieces 字段）
 
-`GamePieceVisualizer` 发布 field-relative `Pose3d[]` 到 `GamePieces/<key>`（如 `GamePieces/coral`、`GamePieces/algae`、`GamePieces/fuel`）。道具是场地坐标，AS 不做父变换——robot→field 由 Java 侧用 `drive::getPose` 完成。坐标约定见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「道具可视化坐标」。
+`GamePieceState` 发布 field-relative `Pose3d[]` 到 `RobotState/GamePieces/<key>`（如 `RobotState/GamePieces/coral`、`RobotState/GamePieces/algae`、`RobotState/GamePieces/fuel`）。道具是场地坐标，AS 不做父变换——robot→field 由 Java 侧用 `poseState::getPose` 完成。坐标约定见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「道具可视化坐标」。
 
 1. 在 3D Field 中选官方 field（2025 field 含 Coral/Algae 模型、2026 field 含 Fuel 模型）；同页多类型用 2025 field，同类多件用 2026 field。
-2. 在 Poses 区域拖入 `GamePieces/<key>` 日志字段（如 `GamePieces/coral`）。
+2. 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 日志字段（如 `RobotState/GamePieces/coral`）。
 3. 先点该字段左侧的 Edit field configuration 按钮，类型选 Game Piece；然后再次点同一个按钮，在菜单顶部选 Coral/Algae/Fuel 变体名称，选择即生效。key 不自动匹配模型，需手动选 Variant。
 4. 多类型并存时为每个 key 重复拖入并选不同 Variant（如 coral→Coral、algae→Algae）。
 5. 空数组自动清除该 key 的道具显示（清残影）；无 source 的 key 不输出任何字段。
 
-前文三维识别线步骤使用相同前缀：源日志 `/RealOutputs/GamePieces/<key>`，重算日志 `/ReplayOutputs/GamePieces/<key>`（完整 NT 增加 `/AdvantageKit` 前缀）。
+前文三维识别线步骤使用相同前缀：源日志 `/RealOutputs/RobotState/GamePieces/<key>`，重算日志 `/ReplayOutputs/RobotState/GamePieces/<key>`（完整 NT 增加 `/AdvantageKit` 前缀）。

@@ -8,7 +8,7 @@
 
 | # | 不变式 | 一句话解释 |
 | --- | --- | --- |
-| 1 | **`Drive` 是位姿唯一来源** | 控制、历史查询、预测都查底盘的位姿估计器；Phoenix 电机驱动自带的内部位姿只写日志当诊断，绝不当第二份观测再融合 |
+| 1 | **`Drive` 融合，`PoseState` 提供读取** | 位姿只在底盘的位姿估计器里融合，`Drive` 把结果发布给 `PoseState`，控制、健康查询和预测都查 `PoseState`；Phoenix 电机驱动自带的内部位姿只写日志当诊断，绝不当第二份观测再融合 |
 | 2 | **每周期固定四步，输入只读一次** | 读输入 → 定位 → 调度 → 输出；本周期控制只用这一份输入，不重复读、不重复融合 |
 | 3 | **里程计按采样时刻，视觉按曝光时刻** | 轮组采样有批次（几百 Hz 累积），视觉帧有延迟；两者各自按真实时间对齐，再交给同一个估计器 |
 
@@ -16,21 +16,22 @@
 
 ## 1. 代码组织：谁持有什么
 
-本工程的硬件模块都套同一个模式。位姿估计是底盘内部的纯算法：由 `Drive` 创建并持有，视觉把合格帧交给 `Drive`。
+本工程的硬件模块都套同一个模式。位姿估计是底盘内部的纯算法：由 `Drive` 创建并持有，视觉把合格帧交给 `Drive`。`Drive` 把估计结果发布给 `PoseState`，读取走 `PoseState`。
 
 | 文件 | 是什么 | 持有什么 / 做什么 |
 | --- | --- | --- |
-| `subsystems/drive/Drive.java` | **唯一底盘资源**（Mechanism），**位姿唯一来源** | 读底盘输入时更新位姿估计，发布轮组目标；对外提供 `getPose()`、`resetPose()`、`addVisionObservation()` 等接口 |
+| `subsystems/drive/Drive.java` | **唯一底盘资源**（Mechanism），**负责融合位姿** | 读底盘输入时更新位姿估计，每周期在视觉融合完成后发布一次状态，发布轮组目标；对外提供 `resetPose()`、`addVisionObservation()`、`sampleHeading()`、`rawHeading()`、`publishState()` |
+| `robotstate/PoseState.java` | **位姿、速度和健康状态的唯一读取入口**（普通类，不是机构） | 由 `RobotContainer` 创建；只接收 `Drive` 发布的快照，保存最新一份，提供 `getPose()`、`getVelocity()`、`healthy()`、`precise()` 和 `predict()`，并把位姿的状态日志记录在 `RobotState/Pose/*` |
 | `subsystems/drive/DrivePoseEstimator.java` | 底盘的位姿估计器（包内私有，纯算法，不碰硬件） | 一个 `SwerveDrivePoseEstimator`（融合）、一个 `SwerveDriveOdometry`（纯里程计诊断）、1.5 s 位姿/航向历史缓冲；只被主线程访问 |
 | `subsystems/vision/VisionObservation.java` | 相机交给底盘位姿估计的观测记录 | 位姿、曝光时刻、XY/航向标准差、是否有独立航向、是否适合播种、来源相机名 |
 | `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程做帧筛选 + 逐相机去重，把合格观测直接交给 `Drive` |
 | `subsystems/vision/FrameObservation.java` | 单帧解算结果（结构化记录） | 完整位姿/时间/质量；带 `rejection()` 筛选和 `Solver`（PhotonVision 原始结果 → 观测） |
 | `subsystems/vision/VisionIO*.java` | 相机设备边界 | 真实相机 / 仿真 / 回放各自一个实现，只取帧、不过滤、不融合 |
-| `RobotContainer.java` | 纯组合根 | 调各模块 Assembly 装配、连接数据流、安装绑定与自动工厂；周期四步的入口也在这 |
+| `RobotContainer.java` | 纯组合根 | 生产入口 `RobotContainer.create` 先创建 `PoseState`，再调各模块 Assembly 装配；唯一的构造器连接数据流、安装绑定与自动工厂，测试也走它；周期四步的入口也在这 |
 
 > 模式速记：每个硬件机构 = 机构类（被命令占用的实现 `Mechanism`）+ `*Config`（不可变参数，`combatA()/combatB()` 载两台车差异）+ `*Assembly`（按运行模式挑 IO）+ `IO` 接口多实现。回放 IO 不建硬件，由 AdvantageKit `Logger` 恢复输入。
 
-位姿估计器没有自己的 Assembly——它不随运行模式变化，由 `Drive` 构造时创建 `new DrivePoseEstimator(config, clock, disabled)`。底盘是位姿的宿主：`Drive.readInputs()` 更新里程计，`Vision` 读取输入时调用 `drive.addVisionObservation` 融合视觉。命令要位姿走 `Drive.getPose()`。
+位姿估计器没有自己的 Assembly——它不随运行模式变化，由 `Drive` 构造时创建 `new DrivePoseEstimator(config, clock, disabled)`。底盘是位姿的宿主：`Drive.readInputs()` 更新里程计，`Vision` 读取输入时调用 `drive.addVisionObservation` 融合视觉。命令要位姿走 `PoseState.getPose()`：`Drive` 每周期在视觉融合完成后发布一次，重置位姿时立即再发布一次。
 
 ## 2. 贯穿例子
 
@@ -52,7 +53,7 @@
 | T=0.10 | 相机看到 2 个标签 → 多标签解算 | **播种**到 (4.0, 3.0, 30°) |
 | T=0.20 | 机器人开始 1 m/s 前进 | 里程计推进到 ≈(4.09, 3.05, 30°) |
 | T=0.30 | 相机只看到 1 个标签（其余被挡） | 平移融合，位姿微调 |
-| T=0.40 | 自动命令要瞄准 | `predict(0.1)` 预测 0.1 s 后位姿 |
+| T=0.40 | 自动命令要瞄准 | `poseState.predict(0.1)` 预测 0.1 s 后位姿 |
 | T=2.00 | 一个迟到 1.8 s 的脏帧到达 | `NoOdometryHistory` 拒绝 |
 
 > 注意 T=0.10 之前定位是 (0,0,0°)——**纯里程计不知道自己被放在哪**，它只积分轮子转过的距离。真实位置要靠视觉来"播种"。
@@ -63,12 +64,12 @@
 
 | 顺序 | 调用 | 做什么 | 对应例子 |
 | --- | --- | --- | --- |
-| ① 输入 | `container.beforeScheduler()` 里：`controls.update()` → `drive.readInputs()` → `vision.updateInputs()` → `lights.readInputs()` | 读手柄、底盘批次、相机帧、灯效设备，**全部记进日志**；`drive.readInputs()` 更新位姿估计，`vision.updateInputs()` 把合格帧交给 `Drive` 融合 | T=0.10：底盘送来静止采样，相机送来多标签帧 |
+| ① 输入 | `container.beforeScheduler()` 里：`controls.update()` → `drive.readInputs()` → `vision.updateInputs()` → `drive.publishState()` → `lights.readInputs()` | 读手柄、底盘批次、相机帧、灯效设备，**全部记进日志**；`drive.readInputs()` 更新位姿估计，`vision.updateInputs()` 把合格帧交给 `Drive` 融合，`drive.publishState()` 把本周期最终的状态发布给 `PoseState` | T=0.10：底盘送来静止采样，相机送来多标签帧 |
 | ② 健康停车 | 同在 `beforeScheduler()` 末尾：`drive.stopIfUnhealthy()` | 融合已随①完成；这里按定位健康状态决定是否停车 | T=0.10：定位健康，不停车 |
 | ③ 调度 | `Scheduler.getDefault().run()` | 处理按钮、默认命令、自动生命周期 | 默认 `TeleopDrive` 跑起来 |
 | ④ 输出 | `container.afterScheduler()`：`lights.render()`；命令通过 `Drive.runVelocity` 发布轮组 | 把请求变成四轮状态与轮力 | 底盘开始动 |
 
-要点：**输入只读一次**（第①步记下的那份），每份观测只送入位姿估计器一次；顺序固定为先里程计、后视觉，第③步调度里命令查的位姿就是①算出来的。后台线程（Phoenix DAQ）只把采样复制入队，不做决策。
+要点：**输入只读一次**（第①步记下的那份），每份观测只送入位姿估计器一次；顺序固定为先里程计、后视觉，第③步调度里命令从 `PoseState` 查到的位姿就是①算出来的。后台线程（Phoenix DAQ）只把采样复制入队，不做决策。
 
 ## 第 1 步｜读输入
 
@@ -94,6 +95,8 @@
 | 交付 | `drive.addVisionObservation(new VisionObservation(...))` | 合格帧直接交给底盘的位姿估计器，当周期融合 | 融合并播种 |
 
 > 注意：`Vision` **只筛选**，不融合。融合在 `Drive.addVisionObservation` 里。`VisionObservation` 是相机厂商无关的——`Vision` 把 `FrameObservation`（PhotonVision 特有）翻译成它，底盘位姿估计器不知道相机牌子。
+
+> **状态每周期只发布一次。** 读输入和融合视觉的过程中 `Drive` 不发布。本周期的里程计和视觉融合都完成后，`RobotContainer` 调用一次 `drive.publishState()`，把最终的状态（位姿、速度、健康标志、质量）交给 `PoseState`，同时记录 `RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`。重置位姿发生在调度阶段，`Drive.resetPose` 会立即再发布一次。
 
 ## 第 2 步｜里程计更新 `DrivePoseEstimator.update(inputs)`
 
@@ -173,14 +176,15 @@
 
 ## 第 6 步｜查询接口
 
-控制、历史、预测都从这些入口取。**只读，不改估计器**（预测也不写回）。
+控制和预测从 `PoseState` 取，历史查询只供视觉融合使用。**只读，不改估计器**（预测也不写回）。
 
 | 接口 | 返回 | 何时有效 | 例子 |
 | --- | --- | --- | --- |
-| `drive.getPose()` | 当前融合位姿 | 位姿估计可用时 | T=0.20：≈(4.09, 3.05, 30°) |
+| `poseState.getPose()` | 当前融合位姿 | 位姿估计可用时（先看 `poseState.healthy()`） | T=0.20：≈(4.09, 3.05, 30°) |
+| `poseState.getVelocity()` | 当前底盘速度（机器人坐标） | 同上 | T=0.20：(0.866, 0.5, 0) |
 | 估计器内的 `samplePose(time)`（包内使用） | 曝光时刻的历史位姿 | time 在 1.5 s 历史窗口内且可用 | T=0.10 播种时取 (0,0,0°) |
 | `drive.sampleHeading(time)` | 曝光时刻航向 | 同上 | 视觉 `Solver` 用它做单标签辅助 |
-| 估计器内的 `predict(horizon)`（包内使用） | 预测位姿（不写回） | 可用、horizon ∈ [0, 0.25] s、输入年龄 < 0.1 s | T=0.40 见下 |
+| `poseState.predict(horizon)` | 预测“当前时刻 + 前瞻时间”的位姿（不写回） | 可用、horizon ∈ [0, 0.25] s、输入年龄 < 0.1 s | T=0.40 见下 |
 
 ### 预测（T=0.40 瞄准）
 
@@ -188,8 +192,8 @@
 | --- | --- |
 | 当前位姿 | ≈(4.26, 3.15, 30°) |
 | 当前速度 | (0.866, 0.5, 0) m/s, rad/s（1 m/s 前进，30° 航向） |
-| `predict(0.1)` | 位姿 + `Twist(vx·0.1, vy·0.1, ω·0.1)` 的 SE(2) 积分 = ≈(4.35, 3.20, 30°) |
-| 用途 | 给瞄准/提前量用；**结果不进估计器** |
+| `poseState.predict(0.1)` | 位姿 + `Twist(vx·t, vy·t, ω·t)` 的 SE(2) 积分，t = 输入年龄 + 0.1 = ≈(4.35, 3.20, 30°) |
+| 用途 | 给瞄准/提前量用；**结果不进估计器，也不改变 `PoseState`** |
 
 ## 第 7 步｜迟到脏帧怎么处理（T=2.00）
 
@@ -208,8 +212,8 @@
 
 | 接口 | 判定 | 用途 |
 | --- | --- | --- |
-| `drive.poseHealthy()` | 连接/数据有效/批次一致 + `now-timestamp ∈ [-0.01, 0.1)` | 不可用 → 每周期末尾 `Drive.stopIfUnhealthy()` 停车，辅助/自动退出 |
-| `drive.posePrecise()` | 可用且（已播种 或 0.5 s 内有视觉） | 灯效"警告"：能跑但不够精 |
+| `poseState.healthy()` | 连接/数据有效/批次一致 + `now-timestamp ∈ [-0.01, 0.1)` | 不可用 → 每周期末尾 `Drive.stopIfUnhealthy()` 停车，辅助/自动退出 |
+| `poseState.precise()` | 可用且（已播种 或 0.5 s 内有视觉） | 灯效"警告"：能跑但不够精 |
 | `Quality` 枚举 | `UNAVAILABLE`（不健康）/ `VISION`（0.5 s 内有视觉）/ `SEEDED`（已播种）/ `ODOMETRY`（只有里程计） | 日志 + 灯效 |
 
 | 时刻 | quality | 原因 |
@@ -236,7 +240,7 @@
 
 | 约束 | 体现 |
 | --- | --- |
-| 位姿只读 `Drive` | `Drive.getPose()` 只查底盘的位姿估计器；Phoenix 内部位姿只进日志 |
+| 位姿只读 `PoseState` | `PoseState.getPose()` 返回 `Drive` 发布的最新估计；Phoenix 内部位姿只进日志 |
 | 输入只读一次 | `beforeScheduler` 记一份，调度和输出都用它 |
 | 里程计按采样时刻、视觉按曝光时刻 | `DrivePoseEstimator.update` 逐采样 `updateWithTime(time,...)`；`addVisionObservation` 用 `observation.timestampSeconds()` |
 | 后台线程不决策 | DAQ 只复制入队，主线程排空 |
@@ -249,6 +253,7 @@
 | --- | --- | --- |
 | 调融合权重/标准差 | `DrivePoseEstimator.FusionParameters`、`FrameObservation` 的标准差常量、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest` |
 | 加/改筛选门槛 | `FrameObservation.rejection`（帧级）、`DrivePoseEstimator.addVisionObservation`（融合级） | 同上；先问"强队默认路径有这个门槛吗" |
+| 改发布或读取路径 | `Drive.publishState`、`PoseState` | `DriveStatePublishTest`、`RobotStateTest` |
 | 改回放行为 | `VisionAssembly.create`、`FieldAssembly.create` | 跑回放对照 |
 | 看周期顺序 | `Robot.robotPeriodic` + `RobotContainer.beforeScheduler/afterScheduler` | — |
 | 模块规则细节 | 各模块自己的 `AGENTS.md`（底盘/视觉/自动/灯效） | — |

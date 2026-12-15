@@ -22,6 +22,7 @@ public final class SteerDynamicReverseOpMode extends RobotOpMode {
         .schedule(
             new CharacterizeDrive(
                 container.drive(),
+                container.poseState(),
                 container.now(),
                 new CharacterizeDrive.Options(Mode.DYNAMIC, Axis.STEER, Direction.REVERSE)));
   }

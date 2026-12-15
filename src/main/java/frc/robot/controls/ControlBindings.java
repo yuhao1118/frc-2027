@@ -8,6 +8,7 @@ import frc.robot.commands.drive.DriveWithHeading;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.field.FieldTransforms;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.superstructure.Superstructure;
@@ -32,11 +33,12 @@ public final class ControlBindings {
       DriverControls controls,
       Supplier<Optional<Alliance>> alliance,
       Drive drive,
+      PoseState poseState,
       Lights lights,
       Superstructure superstructure,
       DoubleSupplier clock) {
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
-    drive.setDefaultCommand(new TeleopDrive(drive, controls::driveRequest));
+    drive.setDefaultCommand(new TeleopDrive(drive, poseState, controls::driveRequest));
     var teleopConnected = new Trigger(() -> RobotState.isTeleopEnabled() && controls.connected());
 
     // raw dpad Trigger 跟真实按键：跨 disable 持续按住不产生新上升沿，无伪触发。
@@ -50,12 +52,13 @@ public final class ControlBindings {
         .and(() -> controls.holdHeading() && !controls.xLock() && !controls.alignPose())
         .whileTrue(
             WithLights.decorate(
-                new DriveWithHeading(drive, controls::driveRequest, drive::getRotation, true),
+                new DriveWithHeading(
+                    drive, poseState, controls::driveRequest, poseState::getRotation, true),
                 lights,
                 lights.headingAssistTask("assist-heading")));
     teleopConnected
         .and(() -> controls.alignPose() && !controls.xLock())
-        .whileTrue(alignmentCommand(drive, alliance, controls, lights, clock));
+        .whileTrue(alignmentCommand(drive, poseState, alliance, controls, lights, clock));
 
     // whileTrue 只在上升沿重调度，重置方向不能中断仍按住的辅助。
     teleopConnected
@@ -65,7 +68,7 @@ public final class ControlBindings {
                     && !controls.xLock()
                     && !controls.alignPose()
                     && !controls.holdHeading())
-        .onTrue(resetForward(drive, controls));
+        .onTrue(resetForward(drive, poseState, controls));
   }
 
   // 电梯请求命令：不占用机构；遥控使能中且手柄已连接时把请求放进根图的队列。
@@ -80,12 +83,12 @@ public final class ControlBindings {
   }
 
   // 短暂占用底盘，把驾驶员前方参考对齐当前朝向；不改场地位姿或 IMU。
-  private static Command resetForward(Drive drive, DriverControls controls) {
+  private static Command resetForward(Drive drive, PoseState poseState, DriverControls controls) {
     return drive
         .run(
             coroutine -> {
               drive.stop();
-              controls.resetForward(drive.getRotation());
+              controls.resetForward(poseState.getRotation());
             })
         .named("ResetForward");
   }
@@ -94,6 +97,7 @@ public final class ControlBindings {
   // 未知联盟不生成对位目标，按住时只停车；Drive 保持唯一 requirement。
   private static Command alignmentCommand(
       Drive drive,
+      PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
       DriverControls controls,
       Lights lights,
@@ -102,6 +106,7 @@ public final class ControlBindings {
     var pose =
         new DriveToPose(
             drive,
+            poseState,
             () -> FieldTransforms.alignmentPose(alliance.get().orElseThrow() == Alliance.RED),
             DriveToPose.Options.held(),
             clock,

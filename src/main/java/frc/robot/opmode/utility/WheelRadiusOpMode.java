@@ -17,6 +17,8 @@ public final class WheelRadiusOpMode extends RobotOpMode {
   @Override
   public void start() {
     super.start();
-    Scheduler.getDefault().schedule(new WheelRadiusCalibration(container.drive(), container.now()));
+    Scheduler.getDefault()
+        .schedule(
+            new WheelRadiusCalibration(container.drive(), container.poseState(), container.now()));
   }
 }

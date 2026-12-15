@@ -36,7 +36,7 @@
 - **纯算法改动**（控制器增益/前馈、定位融合策略、跟随器逻辑、灯效动画选择）不改变 IO 契约 → 复用现有 Sim IO，不需要改 `DriveIOSim` 的官方物理或视觉生产端。
 - **改官方物理模型参数**（质量、惯量、轮径、传动等在 DriveConfig/Choreo 中维护）才需要同步 Choreo 重新求解并重跑 SIM 验证；控制器调参不在此列。
 
-验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」，记录 `Simulation/GroundTruth`（官方模型位姿）与 `Drive/FusedPose` 各自对目标的误差。普通测试辅助，不能用编译通过替代仿真行为。标准场景（straight/arc + 禁用停车 + 取消重运行）见 [仿真验证场景](../reference/verification-scenarios.md)。
+验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」，记录 `Simulation/GroundTruth`（官方模型位姿）与 `RobotState/Pose/FusedPose` 各自对目标的误差。普通测试辅助，不能用编译通过替代仿真行为。标准场景（straight/arc + 禁用停车 + 取消重运行）见 [仿真验证场景](../reference/verification-scenarios.md)。
 
 REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS 仿真边界节](../../src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)。
 

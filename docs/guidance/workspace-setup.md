@@ -255,7 +255,7 @@ inst.start_client("agent-observe")
 # NT 路径 /AdvantageKit/RealOutputs/<字段>；写盘 .wpilog 时去掉 /AdvantageKit 前缀。
 # Pose2d 是 struct，用 get_struct_topic 拿官方 struct 订阅。
 sub = inst.get_struct_topic(
-    "/AdvantageKit/RealOutputs/Drive/FusedPose", Pose2d
+    "/AdvantageKit/RealOutputs/RobotState/Pose/FusedPose", Pose2d
 ).subscribe(Pose2d())
 
 try:
@@ -323,7 +323,7 @@ $AGENT_VENV/bin/python -I /path/to/read_nt.py
 $AGENT_VENV/bin/python -I scripts/wpilog_query.py fields logs/akit_26-12-02_00-49-41.wpilog --match Auto
 ```
 
-终端最多显示 20 行并注明是否截断，加 `--out 文件.csv` 导出完整结果。字段路径可以是字段名，也可以指向 struct 或数组的成员，如 `/RealOutputs/Drive/FusedPose.translation.x`、`/Drive/State/DriveVolts[0]`。
+终端最多显示 20 行并注明是否截断，加 `--out 文件.csv` 导出完整结果。字段路径可以是字段名，也可以指向 struct 或数组的成员，如 `/RealOutputs/RobotState/Pose/FusedPose.translation.x`、`/Drive/State/DriveVolts[0]`。
 
 脚本覆盖不了的分析再写临时代码：`from wpilog import DataLogReader`（`robotpy-wpilog` 提供）读源日志或回放日志。先遍历一遍建「entry id → (name, type)」映射（start/finish 控制记录），再按字段名过滤数据记录。
 

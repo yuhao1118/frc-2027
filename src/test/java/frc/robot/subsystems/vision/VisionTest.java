@@ -5,12 +5,15 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayDeque;
 import java.util.function.Function;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -78,17 +81,29 @@ class VisionTest {
     DriverStationSim.notifyNewData();
   }
 
-  // 一个控制周期，顺序与生产一致：先更新里程计，再融合视觉，最后做健康停车。
+  // 一个控制周期，顺序与生产一致：先更新里程计，再融合视觉，发布状态，最后做健康停车。
   private static void cycle(Drive drive, Vision vision) {
     drive.readInputs();
     vision.updateInputs();
+    drive.publishState();
     drive.stopIfUnhealthy();
+  }
+
+  // 每个用例独立的底盘；位姿读取走与它一起创建的 PoseState。
+  private static Drive drive(PoseState poseState) {
+    return new Drive(
+        new FakeDriveIO(),
+        DriveConfig.combatA(),
+        RobotState::isDisabled,
+        Timer::getTimestamp,
+        poseState);
   }
 
   private static void advance(Drive drive) {
     for (int i = 0; i < 10; i++) {
       SimHooks.stepTiming(0.01);
       drive.readInputs();
+      drive.publishState();
       drive.stopIfUnhealthy();
     }
   }
@@ -125,33 +140,40 @@ class VisionTest {
     beginDisabled();
     var backend = new FakeDriveIO();
     var camera = new FakeVision();
-    try (var drive = new Drive(backend);
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive =
+            new Drive(
+                backend,
+                DriveConfig.combatA(),
+                RobotState::isDisabled,
+                Timer::getTimestamp,
+                poseState);
         var vision = new Vision(camera, FieldAssembly.create(), drive)) {
       advance(drive);
       camera.frame(4, 2);
       cycle(drive, vision);
-      assertEquals(4, drive.getPose().getX(), 1e-9);
-      assertEquals(30, drive.getRotation().getDegrees(), 1e-6);
+      assertEquals(4, poseState.getPose().getX(), 1e-9);
+      assertEquals(30, poseState.getRotation().getDegrees(), 1e-6);
 
       advance(drive);
       camera.frame(4.4, 1);
       cycle(drive, vision);
-      assertTrue(drive.getPose().getX() > 4);
-      double fused = drive.getPose().getX();
+      assertTrue(poseState.getPose().getX() > 4);
+      double fused = poseState.getPose().getX();
       // 同一帧再读一次是重复帧，不再次融合。
       cycle(drive, vision);
-      assertEquals(fused, drive.getPose().getX(), 1e-9);
+      assertEquals(fused, poseState.getPose().getX(), 1e-9);
 
       // 曝光时刻早于上一帧的帧被拒绝。
       camera.captureTime -= 0.001;
       camera.x = 4.8;
       cycle(drive, vision);
-      assertEquals(fused, drive.getPose().getX(), 1e-9);
+      assertEquals(fused, poseState.getPose().getX(), 1e-9);
 
       advance(drive);
       camera.frame(FieldAssembly.create().getFieldLength() + 1, 2);
       cycle(drive, vision);
-      assertEquals(fused, drive.getPose().getX(), 1e-9);
+      assertEquals(fused, poseState.getPose().getX(), 1e-9);
     } finally {
       SimHooks.resumeTiming();
     }
@@ -163,17 +185,18 @@ class VisionTest {
     beginDisabled();
     var camera = new FakeVision();
     camera.setConnected(true);
-    try (var drive = new Drive(new FakeDriveIO());
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(poseState);
         var vision = new Vision(camera, FieldAssembly.create(), drive)) {
       cycle(drive, vision);
-      assertTrue(drive.poseHealthy());
-      assertEquals(0, drive.getPose().getX(), 1e-9);
-      assertEquals(0, drive.getPose().getRotation().getRadians(), 1e-9);
+      assertTrue(poseState.healthy());
+      assertEquals(0, poseState.getPose().getX(), 1e-9);
+      assertEquals(0, poseState.getPose().getRotation().getRadians(), 1e-9);
       camera.setConnected(false);
       vision.updateInputs();
-      assertTrue(drive.poseHealthy());
-      assertEquals(0, drive.getPose().getX(), 1e-9);
-      assertEquals(0, drive.getPose().getRotation().getRadians(), 1e-9);
+      assertTrue(poseState.healthy());
+      assertEquals(0, poseState.getPose().getX(), 1e-9);
+      assertEquals(0, poseState.getPose().getRotation().getRadians(), 1e-9);
     } finally {
       SimHooks.resumeTiming();
     }
@@ -198,18 +221,19 @@ class VisionTest {
         time -> frame(time, 1, 2, false, FrameObservation.SolveStrategy.CONSTRAINED);
     Function<Double, FrameObservation> multiTag =
         time -> frame(time, 2, 2, true, FrameObservation.SolveStrategy.MULTITAG);
-    try (var drive = new Drive(new FakeDriveIO());
+    var poseState = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(poseState);
         var vision = new Vision(io, FieldAssembly.create(), drive)) {
       frames.add(constrained.apply(Timer.getTimestamp()));
       cycle(drive, vision);
-      assertTrue(drive.getPose().getX() > .1);
-      assertEquals(0, drive.getRotation().getDegrees(), 1e-3);
+      assertTrue(poseState.getPose().getX() > .1);
+      assertEquals(0, poseState.getRotation().getDegrees(), 1e-3);
 
       // 对照：多标签帧带独立航向，禁用时把位姿播种到 30°。
       SimHooks.stepTiming(.1);
       frames.add(multiTag.apply(Timer.getTimestamp()));
       cycle(drive, vision);
-      assertEquals(30, drive.getRotation().getDegrees(), 1e-6);
+      assertEquals(30, poseState.getRotation().getDegrees(), 1e-6);
     } finally {
       SimHooks.resumeTiming();
     }

@@ -63,7 +63,8 @@ Fast path 按上面的例外条件执行，不再等待单独的 spec review。�
 frc/robot/
 ├── Constants.java        运行模式（COMBAT_A/B/SIM/REPLAY）与控制周期，启动时一次解析
 ├── Robot.java            LoggedOpModeRobot：配置日志、调度器、安排每周期顺序
-├── RobotContainer.java   纯组合根：装配各模块、连接数据流、周期入口与关闭协调
+├── RobotContainer.java   纯组合根：生产入口 create 按模式装配模块，唯一的构造器连接依赖、周期入口与关闭协调
+├── robotstate/           全局状态：PoseState（位姿、速度、健康状态、预测）、GamePieceState（道具位姿）、RobotComponentState（机器人组件位姿）；要全局使用的传感器或解算结果也放这里
 ├── generated/            CTRE 官方 A/B 常量与原生设备类型——官方结构不手改，TunerConstants 标定参数允许人工二次标定
 ├── controls/             手柄输入：ControlsAssembly 按 Mode 选 IO，DriverControls 暴露按钮
 ├── field/                FieldAssembly + 布局选择、几何查询与红蓝换边
@@ -74,7 +75,7 @@ frc/robot/
 ├── commands/drive/       底盘命令：TeleopDrive、DriveToPose、DriveWithHeading、FollowTrajectory、标定
 ├── commands/lights/      WithLights 装饰器：给命令套灯效并保证释放
 └── subsystems/
-    ├── drive/            唯一底盘资源：Drive + Config + Assembly + IO（A/B/Phoenix/Sim）；Drive 持有位姿估计器，是位姿的唯一来源
+    ├── drive/            唯一底盘资源：Drive + Config + Assembly + IO（A/B/Phoenix/Sim）；Drive 持有位姿估计器，负责融合位姿
     ├── elevator/         电梯：Elevator + Config + Assembly + IO；位置闭环由 TalonFX 完成
     ├── vision/           相机模块：Vision + Config + Assembly + IO，产 CameraFrame
     └── lights/           灯效模块：分区仲裁 + 25 Hz 渲染
@@ -97,23 +98,24 @@ frc/robot/
 | 改电梯或上层流程 | `subsystems/elevator/`（基础命令、状态查询、复位与 IO）、`superstructure/`（根图里的状态和转移） | 电梯没有默认命令，到位后由 TalonFX 保持；每周期怎么动、到位、超时和故障判断写在电梯的基础命令里，状态和转移只写在流程文件 `ElevatorGraph` 里 |
 | 改自动跟随行为 / 容差 / 调参 | `pathplanning/`（`GatedTrajectoryFollower`、`TrajectoryConstants`） | 跟随器是纯算法，不碰 CAN/时钟；门容差在 TrajectoryConstants |
 | 驾驶辅助（对位、保向） | `commands/drive/DriveToPose`、`DriveWithHeading` + `controls/` | 定位不足 / 接管 / 超时要退出并停车 |
-| 改位姿估计的融合或视觉 | `subsystems/drive/`（`DrivePoseEstimator`）+ `subsystems/vision/` | Drive 是位姿唯一来源；改融合后跑位姿估计/视觉测试 |
+| 改位姿估计的融合或视觉 | `subsystems/drive/`（`DrivePoseEstimator`）+ `subsystems/vision/` | 融合只在 `DrivePoseEstimator`；改融合后跑位姿估计/视觉测试 |
 | 加 / 改灯效 | `subsystems/lights/` + `WithLights` 装饰命令 | 分区仲裁、租期、`end/interrupt` 释放句柄 |
 | 改物理模型 | `DriveConfig` + `subsystems/drive/DriveIOSim`（官方 SimSwerveDrivetrain）；共享几何来自官方 CTRE 常量 | 修改物理参数后在官方 Choreo 更新模型并重新求解 |
 | 生成资产 | 官方 Choreo；`scripts/generate_swerve.py` 包装官方 corvus | 使用标准工具输入；官方生成结构不手改，TunerConstants 标定参数允许人工二次标定（再生成会覆盖，需 review 恢复） |
 | 手柄映射 / 输入 | `controls/` | 输入在 `beforeScheduler` 记录一次，控制只用这一份 |
 | 场地常量 / 红蓝变换 | `field/` | FieldAssembly 创建必需布局；容器、视觉共用原生 Field，具体赛季逻辑只在该目录 |
+| 新增一个全局状态（传感器读数、解算器的输出） | `robotstate/` | 按[全局状态规则](src/main/java/frc/robot/robotstate/AGENTS.md)：一个 `XxxState` 类，生产方每周期发布一次，消费方只读 |
 
 ## 3. 每个周期怎么跑
 
 `Robot.robotPeriodic()` 每周期（10 ms）固定四步，顺序不能乱：
 
 1. **输入**（`RobotContainer.beforeScheduler`）：读手柄、底盘、视觉、灯效设备并记录；`drive.readInputs()` 更新位姿估计，`vision.updateInputs()` 把合格帧交给 `Drive` 融合，最后 `drive.stopIfUnhealthy()` 按位姿估计的健康状态停车。本周期控制只用这一份输入。
-2. **定位**：`Drive` 的位姿估计器按采样时刻更新里程计，再按曝光时刻融合视觉。控制、历史、预测都查 `Drive`。
+2. **定位**：`Drive` 的位姿估计器按采样时刻更新里程计，再按曝光时刻融合视觉。视觉融合完成后 `Drive` 向 `PoseState` 发布一次；位姿、速度、健康状态和预测都查 `PoseState`。
 3. **调度**（`Scheduler.getDefault().run()`）：处理按钮绑定、默认命令、OpMode 生命周期和上层根图。Drive 是唯一底盘 requirement。
 4. **输出**（`RobotContainer.afterScheduler`）：命令通过 `Drive.runVelocity` 把请求交给 PathPlanner generator 解算成四轮状态与轮力并发布；灯效续租并 25 Hz 渲染。
 
-要点：输入只读一次、不重复融合；`Drive` 是位姿唯一来源，Phoenix 内部位姿只作诊断。后台采样只复制缓存入队；SIM 的 5 ms Notifier 只推进官方物理并发布位姿快照，控制与定位决策留在主线程。
+要点：输入只读一次、不重复融合；位姿由 `Drive` 融合、只从 `PoseState` 读取，Phoenix 内部位姿只作诊断。后台采样只复制缓存入队；SIM 的 5 ms Notifier 只推进官方物理并发布位姿快照，控制与定位决策留在主线程。
 
 ## 4. 运行模式与设备边界
 
@@ -133,8 +135,9 @@ frc/robot/
 - **绑定在初始化阶段创建**。默认命令和按钮绑定在 `RobotContainer` 构造时安装；此时 DS 模式未知，绑定得到全局作用域。使能后再创建的绑定只属于当时的模式，离开该模式时会被移除。
 - **仿真与实车同一套控制链**。Sim IO 继承真实 IO，只模拟机构物理；闭环、限流和设备配置由厂商仿真执行，Java 里不另写 PID 或电压计算。
 - **固定周期顺序**：读输入并更新位姿估计 → 调度 → 灯效。`periodic()` 不重复读取或融合；后台只做采样缓存或官方仿真，控制与定位决策留在主线程。
-- **位姿只读 Drive**。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
-- **位姿估计归底盘，容器只做装配**。`Drive` 创建并持有 `DrivePoseEstimator`，对外只暴露位姿接口；`Vision` 读取输入时调用 `drive.addVisionObservation`。同一周期先更新里程计、后融合视觉，顺序由 `beforeScheduler()` 的调用顺序保证。估计器是底盘的内部实现，位姿因此只有一个来源。
+- **位姿只读 PoseState**。`robotstate/` 里的 `PoseState` 是位姿、速度和定位健康状态的唯一读取入口，只接收 `Drive` 发布的快照；位姿的状态日志也在 `RobotState/Pose/*` 下发布。Phoenix 内部位姿用于诊断，不得当第二份观测再融合；物理真值不读估计器。
+- **全局状态只放在 robotstate**。需要被多个模块读取的状态（位姿、道具、传感器读数、解算器的输出）都做成 `robotstate/` 里的一个 `XxxState` 类：生产方每周期发布一次，状态类保存最新一份并记录日志，消费方只调用读取方法。不在命令或机构里各自缓存一份，也不让消费方直接读生产方的内部对象。
+- **融合归底盘，读取走 PoseState**。`Drive` 创建并持有 `DrivePoseEstimator`，对外只暴露 `resetPose`、`addVisionObservation`、`sampleHeading`、`rawHeading` 和 `publishState`；`Vision` 读取输入时调用 `drive.addVisionObservation`。同一周期先更新里程计、后融合视觉，顺序由 `beforeScheduler()` 的调用顺序保证；`Drive` 每周期在视觉融合完成后发布一次状态，读输入和融合的过程中不发布。`RobotContainer` 先创建 `PoseState` 再装配底盘；估计器是底盘的内部实现，读取入口因此只有一个。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；不虚构第二队号。联盟与时间同属框架全局状态：由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，自动、常驻灯效与驾驶视角共用这一入口；不在 `DriverIO` 复制记录，未知保持 empty 不兜底为蓝，回放由框架 `DriverStation/AllianceStation` 恢复。
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。
 - **生成结构不手改，标定值可手调**。官方生成结构不改；改生成输入后重生成。TunerConstants 标定参数（增益/极速等）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。物理模型变更同步导出路径。
@@ -152,7 +155,8 @@ frc/robot/
 | 任何改动 | [spec 驱动开发](docs/guidance/spec-driven-development.md) | 先分类；Full/Lite 经 review 后实施，Fast 说明理由后直接实施 |
 | 新电脑首次 clone | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | 标准构建与交互仿真启动 |
 | 新增/修改机构或上层流程 | [子系统 AGENTS](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) · [Commands v3 架构](docs/reference/commands-v3-architecture.md)；改上层流程另读[上层流程规则](src/main/java/frc/robot/superstructure/AGENTS.md)和[上层流程模板](docs/reference/superstructure-template.md) | REAL/SIM/REPLAY 边界、禁用与取消；实际 IO 才能接入；按目标规范核对 Mechanism、唯一上层图与 OpMode 生命周期 |
-| 道具可视化 / SimIO 道具 | [坐标配置](docs/reference/coordinates-config.md)（道具可视化坐标）· [模块模板](docs/reference/module-template.md) | `GamePieces/<key>` field-relative 输出、REPLAY 一致性 |
+| 道具状态 / SimIO 道具 | [全局状态规则](src/main/java/frc/robot/robotstate/AGENTS.md) · [坐标配置](docs/reference/coordinates-config.md)（道具可视化坐标）· [模块模板](docs/reference/module-template.md) | `RobotState/GamePieces/<key>` field-relative 输出、REPLAY 一致性 |
+| 新增全局状态（传感器读数、解算器输出） | [全局状态规则](src/main/java/frc/robot/robotstate/AGENTS.md) | 每周期发布一次；读取方拿到的是最新一份；日志在 `RobotState/<状态名>/` 下 |
 | 底盘/定位 | 底盘 AGENTS、坐标配置、日志契约 | 普通测试；改模型或融合后跑位姿估计/视觉测试 |
 | 自动/辅助 | 自动 AGENTS、标定与调参 | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | 灯效 AGENTS | 分区仲裁、租期、释放、断连恢复；实机动画另测 |

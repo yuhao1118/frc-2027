@@ -16,6 +16,6 @@
 
 有限行程的机构（行程两端有硬限位）上电后先复位，位置读数才可信。判定、计时和写入零点的逻辑在 `lib/hardware/reset/` 的复位类里（堵转复位 `LimitReset`、绝对编码器复位 `AbsoluteEncoderReset`），机构按设计选一种，由真实 IO 实现 `PositionReset.Device` 并接入；复位由机构的基础命令每个周期推进，复位完成前不下发目标，复位超时按故障处理。写法和仿真做法见模板末尾，参考实现是电梯。仿真从不在复位起点的位置开始，并给位置读数加零位偏置，每次仿真都会经过复位。
 
-SimIO 产生道具状态/局部位姿时，在 RobotContainer 装配 `GamePieceVisualizer.Source`（anchor 从已记录机构输入算挂点位姿，localPieces 从 SimIO 简化逻辑算局部位姿），visualizer 做 robot→field 一次变换后发布到 `GamePieces/<key>`。详见 [坐标配置](coordinates-config.md) 的「道具可视化坐标」和 [日志契约](logging.md) 的 `GamePieces/<key>` 行。
+SimIO 产生道具状态/局部位姿时，在 RobotContainer 装配 `GamePieceState.Source`（anchor 从已记录机构输入算挂点位姿，localPieces 从 SimIO 简化逻辑算局部位姿），visualizer 做 robot→field 一次变换后发布到 `RobotState/GamePieces/<key>`。详见 [坐标配置](coordinates-config.md) 的「道具可视化坐标」和 [日志契约](logging.md) 的 `RobotState/GamePieces/<key>` 行。
 
 Config 用普通不可变 Java 数据，固定工厂不添加通用参数扫描或 JSON 往返。设备输入在 IO 边界检查一次；回放恢复原始输入，不恢复项目自定义配置。采用厂商代码生成时直接消费标准产物，不复制第二套硬件参数。

@@ -17,7 +17,7 @@
 
 各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口；`lib/hardware/simulation/HardStopSim` 是仿真用的硬限位。
 
-RobotContainer 是纯组合根：装配各模块、连接数据流、周期入口与关闭协调。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
+RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行模式调用各模块的 Assembly，唯一的构造器接收装配好的模块（`RobotContainer.Modules`），负责连接数据流、周期入口与关闭协调；测试用替身 IO 建好模块后走同一个构造器，不另写连接逻辑。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
 机构向上层流程提供基础命令和状态查询。基础命令用 `Mechanism.run(...)` 创建并声明占用本机构，每周期怎么动、何时到位、何时超时、何时出故障都写在命令里（例如去某个位置、保持、停止）；状态查询只提供上层流程要读的（例如是否出故障、位置读数），判断写在机构里。带时间的判断（例如稳定一段时间才算到位、运动超时）用 WPILib 现成的 `Debouncer`、`Timer`，不自己计时。写法见 [Mechanism.java.template](../../../../../../docs/reference/templates/Mechanism.java.template)。
 
@@ -27,7 +27,7 @@ RobotContainer 是纯组合根：装配各模块、连接数据流、周期入�
 
 - 输入在 `beforeScheduler` 读一次并记录，本周期控制只用这一份；机构类没有周期回调，不重复读取或融合。
 - `Drive` 创建并持有位姿估计器 `DrivePoseEstimator`。`drive.readInputs()` 更新里程计，`Vision` 读取输入时调用 `drive.addVisionObservation` 融合视觉（先里程计、后视觉），`Drive` 不缓存视觉观测。
-- 需位姿时读 `Drive`，它是位姿唯一来源；物理真值不读估计器。
+- 需要位姿、速度或定位健康状态时读 `PoseState`（`robotstate/` 包，由容器创建）。`Drive` 每周期在视觉融合完成后向它发布一次，自己不对外提供这些读取；物理真值不读估计器。
 - 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
 - `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。

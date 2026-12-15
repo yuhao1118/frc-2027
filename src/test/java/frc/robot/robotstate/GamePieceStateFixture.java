@@ -1,8 +1,9 @@
 // 跨子 JVM 的 SIM/REPLAY fixture 入口：record 写源日志，replay 从源日志恢复并写回放日志。
-// 与 GamePieceVisualizerTest 共享 Source、输入键、场景与生产 renderer。
-package frc.robot.visualization;
+// 与 GamePieceStateTest 共享 Source、输入键、场景与生产 renderer。
+package frc.robot.robotstate;
 
-import frc.robot.visualization.GamePieceVisualizer.Source;
+import frc.robot.robotstate.GamePieceState.Source;
+import frc.robot.subsystems.drive.DriveStateSnapshot;
 import java.util.List;
 import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.Logger;
@@ -15,6 +16,7 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.system.Timer;
 
@@ -24,12 +26,12 @@ import org.wpilib.system.Timer;
  * <p>两阶段都在独立子 JVM 运行，避免污染 JUnit worker 的静态 Logger。参数：&lt;record|replay&gt; &lt;simLogPath&gt;
  * &lt;replayLogPath&gt;（replay 阶段需要 replayLogPath）。
  */
-public final class GamePieceVisualizerFixture {
+public final class GamePieceStateFixture {
 
   static final int FIXTURE_CYCLES = 300;
   static final String FIXTURE_INPUT_KEY = "Fixture/PieceInputs";
 
-  private GamePieceVisualizerFixture() {}
+  private GamePieceStateFixture() {}
 
   public static void main(String[] args) throws Exception {
     String mode = args[0];
@@ -57,8 +59,9 @@ public final class GamePieceVisualizerFixture {
     Logger.start();
 
     var inputs = new FixtureInputs();
-    var visualizer = new GamePieceVisualizer(createSources(inputs), () -> robotPose(inputs));
-    runCycles(inputs, visualizer, true);
+    var poseState = new PoseState(Timer::getTimestamp);
+    var state = new GamePieceState(poseState, createSources(inputs));
+    runCycles(inputs, poseState, state, true);
   }
 
   private static void runReplay(String simLogPath, String replayLogPath) {
@@ -68,12 +71,14 @@ public final class GamePieceVisualizerFixture {
     Logger.start();
 
     var inputs = new FixtureInputs();
-    var visualizer = new GamePieceVisualizer(createSources(inputs), () -> robotPose(inputs));
-    runCycles(inputs, visualizer, false);
+    var poseState = new PoseState(Timer::getTimestamp);
+    var state = new GamePieceState(poseState, createSources(inputs));
+    runCycles(inputs, poseState, state, false);
   }
 
   /** 每周期推进回放源、设置/恢复输入、production update、afterUser 写出；record 末尾额外写一尾帧保证最后周期落盘。 */
-  private static void runCycles(FixtureInputs inputs, GamePieceVisualizer visualizer, boolean sim) {
+  private static void runCycles(
+      FixtureInputs inputs, PoseState poseState, GamePieceState state, boolean sim) {
     for (int i = 0; i < FIXTURE_CYCLES; i++) {
       if (i > 0) {
         Logger.AdvancedHooks.invokePeriodicBeforeUser();
@@ -82,10 +87,10 @@ public final class GamePieceVisualizerFixture {
         setScenario(inputs, i);
       }
       Logger.processInputs(FIXTURE_INPUT_KEY, inputs);
-      visualizer.update();
+      // 与生产一致：先有本周期的位姿，再更新道具状态。
+      poseState.accept(poseSnapshot(robotPose(inputs)));
+      state.update();
       Logger.recordOutput("Fixture/RobotPose", new Pose3d(robotPose(inputs)));
-      Logger.recordOutput(
-          "Robot/Components", RobotVisualizer.computeComponents(inputs.elevatorHeightMeters));
       Logger.AdvancedHooks.invokePeriodicAfterUser(0, 0);
       if (sim) {
         Timer.delay(0.02);
@@ -116,6 +121,12 @@ public final class GamePieceVisualizerFixture {
             "fuel",
             () -> new Pose3d(new Translation3d(0.3, -0.55, 0.3), new Rotation3d()),
             () -> inputs.fuelSourceBPieces));
+  }
+
+  // 把场景里的机器人位姿发布成一份位姿状态快照。
+  static DriveStateSnapshot poseSnapshot(Pose2d pose) {
+    return new DriveStateSnapshot(
+        pose, new ChassisVelocities(), 0, true, true, pose, DriveStateSnapshot.Quality.VISION);
   }
 
   static Pose2d robotPose(FixtureInputs inputs) {

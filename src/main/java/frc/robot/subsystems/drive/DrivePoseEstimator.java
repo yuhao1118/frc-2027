@@ -1,5 +1,5 @@
 // 底盘的位姿估计器：按传感器采样时刻积分里程计，并按曝光时刻融合视觉观测。
-// 由 Drive 创建并在主线程使用，提供当前、历史和预测位姿，不融合 Phoenix 内部估计。
+// 由 Drive 创建并在主线程使用，提供当前和历史位姿，不融合 Phoenix 内部估计。
 package frc.robot.subsystems.drive;
 
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
@@ -11,7 +11,6 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.estimator.SwerveDrivePoseEstimator;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.interpolation.Interpolatable;
 import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -21,7 +20,7 @@ import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.math.linalg.VecBuilder;
 
 /**
- * 底盘的位姿估计器：当前、历史和预测位姿都从这里查询。只在主线程访问，不读硬件。
+ * 底盘的位姿估计器：当前和历史位姿从这里查询。只在主线程访问，不读硬件。
  *
  * <p>轮组批次取自 {@link Drive} 本周期已记录的输入；视觉观测由 {@link Drive#addVisionObservation} 转入。融合在这里完成。
  */
@@ -33,16 +32,11 @@ final class DrivePoseEstimator {
     }
   }
 
-  enum Quality {
-    UNAVAILABLE,
-    ODOMETRY,
-    SEEDED,
-    VISION
-  }
-
-  record Snapshot(Pose2d pose, ChassisVelocities velocity, double timestamp, Quality quality) {}
-
-  record Prediction(Pose2d pose, double horizon, double inputAge) {}
+  record Snapshot(
+      Pose2d pose,
+      ChassisVelocities velocity,
+      double timestamp,
+      DriveStateSnapshot.Quality quality) {}
 
   private final SwerveDrivePoseEstimator fused;
   private final SwerveDriveOdometry odometry;
@@ -223,17 +217,17 @@ final class DrivePoseEstimator {
         quality());
   }
 
-  private Quality quality() {
+  private DriveStateSnapshot.Quality quality() {
     if (!healthy) {
-      return Quality.UNAVAILABLE;
+      return DriveStateSnapshot.Quality.UNAVAILABLE;
     }
     if (clock.getAsDouble() - lastVision < .5) {
-      return Quality.VISION;
+      return DriveStateSnapshot.Quality.VISION;
     }
     if (seeded) {
-      return Quality.SEEDED;
+      return DriveStateSnapshot.Quality.SEEDED;
     }
-    return Quality.ODOMETRY;
+    return DriveStateSnapshot.Quality.ODOMETRY;
   }
 
   boolean healthy() {
@@ -262,37 +256,14 @@ final class DrivePoseEstimator {
     return buffer.getSample(time);
   }
 
-  Optional<Prediction> predict(double horizon) {
-    double age = clock.getAsDouble() - timestamp;
-    if (!healthy || horizon < 0 || horizon > .25 || age > .1) {
-      return Optional.empty();
-    }
-    // 按当前速度做短时位姿预测，结果不写回估计器。
-    var prediction =
-        new Prediction(
-            current()
-                .pose()
-                .plus(
-                    new Twist2d(
-                            velocity.vx * horizon, velocity.vy * horizon, velocity.omega * horizon)
-                        .exp()),
-            horizon,
-            age);
-    Logger.recordOutput("Drive/PredictedPose", prediction.pose());
-    Logger.recordOutput("Drive/PredictionHorizonSeconds", horizon);
-    Logger.recordOutput("Drive/PredictionInputAgeSeconds", age);
-    return Optional.of(prediction);
-  }
-
-  private Pose2d odometryPose() {
+  /** 只靠轮组和陀螺仪积分出的位姿，随快照交给 PoseState 作对照。 */
+  Pose2d odometryPose() {
     return odometry.getPose();
   }
 
+  /** 融合过程的诊断。位姿本身的状态日志由 PoseState 在收到快照时记录。 */
   private void log() {
     Logger.recordOutput("Drive/FusionParameters", parameters);
-    Logger.recordOutput("Drive/FusedPose", current().pose());
-    Logger.recordOutput("Drive/OdometryOnly", odometryPose());
-    Logger.recordOutput("Drive/Quality", current().quality().name());
     Logger.recordOutput("Drive/RejectedSamples", rejectedSamples);
     Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
   }

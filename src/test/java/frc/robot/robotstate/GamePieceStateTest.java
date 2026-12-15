@@ -1,10 +1,11 @@
-// 验证 GamePieceVisualizer 的坐标变换、分组、空语义与 SIM/REPLAY 一致性。
-// 单元测试直接观察 production computeFieldPieces 输出；fixture 跨子进程用官方 Logger 验证日志输出。
-package frc.robot.visualization;
+// 验证 GamePieceState 的坐标变换、分组、空语义、读取接口与 SIM/REPLAY 一致性。
+// 单元测试直接观察 production computeFieldPieces 和 getPieces 输出；fixture 跨子进程用官方 Logger 验证日志输出。
+package frc.robot.robotstate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.visualization.GamePieceVisualizer.Source;
+import frc.robot.robotstate.GamePieceState.Source;
+import frc.robot.subsystems.drive.DriveStateSnapshot;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -23,14 +24,30 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 
 /**
- * 单元测试覆盖坐标变换、yaw、机构 pitch+道具旋转、空数组清残影、同 key 多来源、多类型与出现保持释放。 fixture 测试在独立子 JVM 跑 SIM 记录与 REPLAY
- * 恢复，用官方 DataLogReader 读取真实日志输出，按 GamePieces 各组逐条断言时间戳与原始字节一致。
+ * 单元测试覆盖坐标变换、yaw、机构 pitch+道具旋转、空数组清残影、同 key 多来源、多类型、出现保持释放，以及 update 之后的读取。 fixture 测试在独立子 JVM 跑
+ * SIM 记录与 REPLAY 恢复，用官方 DataLogReader 读取真实日志输出，按 GamePieces 各组逐条断言时间戳与原始字节一致。
  */
-class GamePieceVisualizerTest {
+class GamePieceStateTest {
 
   // ── 单元测试：直接观察 production computeFieldPieces 输出 ──
+
+  // 用给定的机器人位姿建一份道具状态：位姿状态先发布这个位姿，道具状态从它读取。
+  private static GamePieceState stateAt(List<Source> sources, Pose2d robotPose) {
+    var poseState = new PoseState(() -> 0);
+    poseState.accept(
+        new DriveStateSnapshot(
+            robotPose,
+            new ChassisVelocities(),
+            0,
+            true,
+            true,
+            robotPose,
+            DriveStateSnapshot.Quality.VISION));
+    return new GamePieceState(poseState, sources);
+  }
 
   @Test
   void translationAtOrigin() {
@@ -38,8 +55,8 @@ class GamePieceVisualizerTest {
         coralSource(
             () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
             () -> new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())});
-    var visualizer = new GamePieceVisualizer(List.of(source), () -> new Pose2d());
-    var result = visualizer.computeFieldPieces();
+    var state = stateAt(List.of(source), new Pose2d());
+    var result = state.computeFieldPieces();
     assertEquals(1, result.get("coral").size());
     var piece = result.get("coral").get(0);
     assertEquals(0.4, piece.getX(), 1e-9);
@@ -53,10 +70,8 @@ class GamePieceVisualizerTest {
         coralSource(
             () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
             () -> new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())});
-    var visualizer =
-        new GamePieceVisualizer(
-            List.of(source), () -> new Pose2d(2, 1, new Rotation2d(Math.PI / 2)));
-    var result = visualizer.computeFieldPieces();
+    var state = stateAt(List.of(source), new Pose2d(2, 1, new Rotation2d(Math.PI / 2)));
+    var result = state.computeFieldPieces();
     var piece = result.get("coral").get(0);
     // rot90° × (0.4, 0, 0.5) = (0, 0.4, 0.5)；field (2,1,0)+(0,0.4,0.5)=(2,1.4,0.5)。
     assertEquals(2.0, piece.getX(), 1e-9);
@@ -71,8 +86,8 @@ class GamePieceVisualizerTest {
     var anchor = new Pose3d(new Translation3d(0.3, 0, 1.0), new Rotation3d(0, Math.PI / 4, 0));
     var piece = new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d(0, 0, Math.PI / 2));
     var source = coralSource(() -> anchor, () -> new Pose3d[] {piece});
-    var visualizer = new GamePieceVisualizer(List.of(source), () -> new Pose2d());
-    var result = visualizer.computeFieldPieces().get("coral").get(0);
+    var state = stateAt(List.of(source), new Pose2d());
+    var result = state.computeFieldPieces().get("coral").get(0);
     // anchor pitch 45° 把 localPiece (0.1,0,0) 转到 (0.1cos45, 0, -0.1sin45)。
     double s = Math.sin(Math.PI / 4);
     double c = Math.cos(Math.PI / 4);
@@ -97,8 +112,8 @@ class GamePieceVisualizerTest {
         coralSource(
             () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
             () -> new Pose3d[0]);
-    var visualizer = new GamePieceVisualizer(List.of(source), () -> new Pose2d());
-    var result = visualizer.computeFieldPieces();
+    var state = stateAt(List.of(source), new Pose2d());
+    var result = state.computeFieldPieces();
     assertTrue(result.containsKey("coral"));
     assertEquals(0, result.get("coral").size());
   }
@@ -113,8 +128,8 @@ class GamePieceVisualizerTest {
         coralSource(
             () -> new Pose3d(new Translation3d(-0.3, 0, 0.5), new Rotation3d()),
             () -> new Pose3d[] {new Pose3d(new Translation3d(-0.1, 0, 0), new Rotation3d())});
-    var visualizer = new GamePieceVisualizer(List.of(sourceA, sourceB), () -> new Pose2d());
-    var result = visualizer.computeFieldPieces();
+    var state = stateAt(List.of(sourceA, sourceB), new Pose2d());
+    var result = state.computeFieldPieces();
     assertEquals(2, result.get("coral").size());
   }
 
@@ -129,45 +144,65 @@ class GamePieceVisualizerTest {
             "algae",
             () -> new Pose3d(new Translation3d(0.3, 0.3, 0.4), new Rotation3d()),
             () -> new Pose3d[] {new Pose3d(new Translation3d(0, 0.1, 0), new Rotation3d())});
-    var visualizer = new GamePieceVisualizer(List.of(coral, algae), () -> new Pose2d());
-    var result = visualizer.computeFieldPieces();
+    var state = stateAt(List.of(coral, algae), new Pose2d());
+    var result = state.computeFieldPieces();
     assertEquals(1, result.get("coral").size());
     assertEquals(1, result.get("algae").size());
   }
 
   @Test
   void appearHoldRelease() {
-    var state = new int[] {0};
+    var held = new int[] {0};
     var source =
         coralSource(
             () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
             () -> {
-              if (state[0] == 1) {
+              if (held[0] == 1) {
                 return new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())};
               }
               return new Pose3d[0];
             });
-    var visualizer = new GamePieceVisualizer(List.of(source), () -> new Pose2d());
+    var state = stateAt(List.of(source), new Pose2d());
 
-    assertEquals(0, visualizer.computeFieldPieces().get("coral").size());
-    state[0] = 1;
-    assertEquals(1, visualizer.computeFieldPieces().get("coral").size());
-    state[0] = 0;
-    assertEquals(0, visualizer.computeFieldPieces().get("coral").size());
+    assertEquals(0, state.computeFieldPieces().get("coral").size());
+    held[0] = 1;
+    assertEquals(1, state.computeFieldPieces().get("coral").size());
+    held[0] = 0;
+    assertEquals(0, state.computeFieldPieces().get("coral").size());
   }
 
   @Test
   void noSourceProducesNoOutput() {
-    var visualizer = new GamePieceVisualizer(List.of(), () -> new Pose2d());
-    var result = visualizer.computeFieldPieces();
+    var state = stateAt(List.of(), new Pose2d());
+    var result = state.computeFieldPieces();
     assertTrue(result.isEmpty());
+  }
+
+  @Test
+  void updateStoresPiecesForEachKey() {
+    var coral =
+        coralSource(
+            () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
+            () -> new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())});
+    var algae = new Source("algae", () -> new Pose3d(), () -> new Pose3d[0]);
+    var state = stateAt(List.of(coral, algae), new Pose2d(2, 1, new Rotation2d(Math.PI / 2)));
+
+    // 更新之前没有任何道具。
+    assertTrue(state.getPieces("coral").isEmpty());
+    state.update();
+    var piece = state.getPieces("coral").get(0);
+    assertEquals(2.0, piece.getX(), 1e-9);
+    assertEquals(1.4, piece.getY(), 1e-9);
+    // 已注册的 key 没有道具时是空列表；没有注册的 key 也是空列表。
+    assertTrue(state.getPieces("algae").isEmpty());
+    assertTrue(state.getPieces("fuel").isEmpty());
   }
 
   // ── fixture 测试：子进程 SIM 记录 + 子进程 REPLAY 恢复，官方 DataLogReader 读日志逐变更比较 ──
 
   @Test
   void simReplayConsistency() throws Exception {
-    Path fixtureDir = Path.of(".trae/game-piece-visualizer").toAbsolutePath();
+    Path fixtureDir = Path.of(".trae/game-piece-state").toAbsolutePath();
     Files.createDirectories(fixtureDir);
     Path simLog = fixtureDir.resolve("sim.wpilog");
     Path replayLog = fixtureDir.resolve("replay.wpilog");
@@ -241,7 +276,7 @@ class GamePieceVisualizerTest {
     cmd.add("-cp");
     cmd.add(classpath);
     cmd.add("-Djava.library.path=" + libPath);
-    cmd.add("frc.robot.visualization.GamePieceVisualizerFixture");
+    cmd.add("frc.robot.robotstate.GamePieceStateFixture");
     cmd.add(mode);
     for (String a : fixtureArgs) {
       cmd.add(a);
@@ -276,7 +311,7 @@ class GamePieceVisualizerTest {
     assertTrue(reader.isValid(), "日志无效: " + logPath);
     Map<Integer, String> entryToName = new HashMap<>();
     GamePieceLog out = new GamePieceLog();
-    String prefix = "/" + outputPrefix + "/GamePieces/";
+    String prefix = "/" + outputPrefix + "/RobotState/GamePieces/";
     for (DataLogRecord record : reader) {
       if (record.isStart()) {
         var data = record.getStartData();
