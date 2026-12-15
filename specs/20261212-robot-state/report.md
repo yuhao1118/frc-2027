@@ -93,4 +93,4 @@
 
 ## 交付状态
 
-用户已确认（2026-12-15，「合入 main 并推送」）。提交、合并和推送按这次确认执行；合并提交由后续的文档提交记录。
+用户已确认（2026-12-15，「合入 main 并推送」）。改动以提交 `722a75b` 提交在 `refactor/robot-state`，以合并提交 `b026760` 合入 `main`，2026-12-15 推送到 `origin/main`。合并后在 `main` 上运行 `./gradlew spotlessCheck cleanTest build`，130 项测试全部通过。
