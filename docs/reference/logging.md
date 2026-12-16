@@ -18,7 +18,9 @@
 | `/RealOutputs/Scheduler/Events` | 每周期 JSON 事件数组 | 名称、requirements、初始化/结束/中断者；固定键保留同周期多个事件 |
 | `/RealOutputs/Lights/Regions/*` | 来源、效果、进度、像素 | 分区仲裁与覆盖依据 |
 | `/RealOutputs/Superstructure/*` | `State`（`IDLE`、`MOVE_UPPER`、`MOVE_LOWER`、`FAULT_LATCHED`） | 上层流程当前状态 |
-| `/RealOutputs/Elevator/*` | `Goal`、`Position`、`Velocity`、`Volts`、`AtGoal`、`Initialized`、`FaultReason`（`NONE`、`DISCONNECTED`、`RESET_TIMEOUT`、`MOTION_TIMEOUT`） | 电梯目标、读数、是否到位、是否已复位、故障原因 |
+| `/RealOutputs/RobotState/Health/Issues` | `String[]`，首次、变化及清空时记录 | 按定位、电梯、相机、遥控手柄排序。空数组只表示检查项正常 |
+| `/RealOutputs/Superstructure/RequestStatus`、`BlockedBy` | 当前请求状态及阻塞原因，变化时记录 | 没有请求时为 IDLE。拒绝记录一拍，随后显示当前项。成功后离开原目标可出现 SUCCESS 和 LEFT_TARGET |
+| `/RealOutputs/Elevator/*` | `Goal`、`Position`、`Velocity`、`Volts`、`AtGoal`、`Initialized`、`FaultReason`（`NONE`、`DISCONNECTED`、`RESET_TIMEOUT`、`MOTION_TIMEOUT`） | AtGoal 表示当前进入位置和速度容差，未计算稳定时长。完成依据为本次请求结果 |
 | `/RealOutputs/RobotState/RobotComponents` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `RobotState/Pose/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
 | `/RealOutputs/RobotState/GamePieces/<key>` | `Pose3d[]`，field-relative 道具位姿 | AdvantageScope 在 Poses 区域拖入字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel）；同 key 多来源拼接，多 key 分开；已注册 key 全空时逐周期发空数组清残影；无 source 不输出；REPLAY 同路径从恢复输入重算 |
 
@@ -55,8 +57,14 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 物理真值（仅 SIM） | `Simulation/GroundTruth`、`Simulation/TrueVelocity`（官方模型位姿） |
 | 控制到点 vs 真值误差 | `Auto/TargetPose`、`RobotState/Pose/FusedPose`、`Simulation/GroundTruth` |
 | 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |
-| 自动结果与阶段 | `Auto/Result`、`Auto/Phase`、`Auto/Name` |
+| 自动结果与阶段 | `Auto/Result`、`Auto/Reason`、`Auto/Phase`、`Auto/GateIndex`、`Auto/Name` |
 | 设备执行与请求 | `Drive/Request`、`Drive/State`、`RealOutputs/Drive/*` |
 | 实车日志匹配运行 | `RealMetadata/RobotMode`、`RealMetadata/DriveCalibrationVersion`、`Auto/Name`、`Scheduler/Events` |
 
 实车日志匹配运行的字段（RobotMode、Auto/Name、Scheduler/Events）已由本表覆盖。版本对应优先核对日志已有元数据与部署记录；当前 Robot.java 无 GitSHA/精确部署 commit，是明确缺口，不将当前 HEAD 当那次实测版本。
+
+## 自动结果与驾驶摘要
+
+`Auto/Result` 对应单段。新段开始时重置为 RUNNING。Hold 使用 HOLD，未知名称为 FAULT 和 UNKNOWN_ROUTE。缺文件、空样本、未知联盟、定位异常、卡门超时、请求失败、交接不连续和取消分别记在 `Auto/Reason`。禁用预览会更新 Name 和 Trajectory，上一段的结果不代表新选择已经运行。多段时结合 `Auto/Name`、`Auto/GateIndex`、`Scheduler/Events` 与 `Superstructure/RequestStatus`、`Superstructure/BlockedBy` 查看。上一段 SUCCESS 只说明它已停稳。若在等机构时超时，单段结果仍为 SUCCESS，实际是否续行要看下一段是否开始。
+
+驾驶端可按 5 Hz 只取两个 NT 最新值。订阅 `/AdvantageKit/RealOutputs/RobotState/Health/Issues` 和 `/AdvantageKit/RealOutputs/Superstructure/BlockedBy`，调试再展开模块原始输入。复位中属于等待，空视觉帧不代表相机掉线。瞬态故障回看本地日志。其他客户端全量订阅时，总流量仍会增加。

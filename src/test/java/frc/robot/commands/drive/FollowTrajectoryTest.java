@@ -115,6 +115,36 @@ class FollowTrajectoryTest {
   }
 
   @Test
+  void staleOdometryStopsAndDoesNotResume() {
+    var io = new FakeDriveIO();
+    var pose = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, pose)) {
+      tick(drive);
+      var path = straightLine(4);
+      var auto =
+          new FollowTrajectory(
+              drive,
+              pose,
+              "test",
+              () -> Optional.of(path),
+              () -> Optional.of(Alliance.BLUE),
+              true,
+              Timer::getTimestamp);
+      Scheduler.getDefault().schedule(auto);
+      tick(drive);
+      io.timestampOffset = -0.3;
+      for (int i = 0; i < 15; i++) {
+        tick(drive);
+      }
+      assertEquals(FollowTrajectory.Result.FAULT, auto.result());
+      io.timestampOffset = 0;
+      tick(drive);
+      assertTrue(io.stopped);
+      assertFalse(Scheduler.getDefault().isRunning(auto));
+    }
+  }
+
+  @Test
   void unknownAllianceRejectsAndRedStartsOnRedSide() {
     // 未知联盟：首个周期即结束且不重置原位姿；已知红方：换边后起点落在红方半场。
     var io = new FakeDriveIO();

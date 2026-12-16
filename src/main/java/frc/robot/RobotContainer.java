@@ -10,6 +10,7 @@ import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.robotstate.GamePieceState;
+import frc.robot.robotstate.HealthState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.RobotComponentState;
 import frc.robot.subsystems.drive.Drive;
@@ -55,6 +56,7 @@ public final class RobotContainer implements AutoCloseable {
       Lights lights) {}
 
   private final PoseState poseState;
+  private final HealthState healthState;
   private final Drive drive;
   private final Field field;
   private final Vision vision;
@@ -76,6 +78,12 @@ public final class RobotContainer implements AutoCloseable {
     this.elevator = modules.elevator();
     this.lights = modules.lights();
     this.superstructure = new Superstructure(elevator);
+    this.healthState =
+        new HealthState(
+            poseState,
+            elevator::faultReason,
+            vision::disconnectedCameras,
+            () -> RobotState.isTeleopEnabled() && !controls.connected());
     this.robotComponentState = new RobotComponentState(elevator::positionMeters);
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
@@ -112,6 +120,10 @@ public final class RobotContainer implements AutoCloseable {
   /** 位姿状态：位姿、速度和定位健康状态从这里读。 */
   public PoseState poseState() {
     return poseState;
+  }
+
+  public HealthState healthState() {
+    return healthState;
   }
 
   public Field field() {
@@ -175,6 +187,8 @@ public final class RobotContainer implements AutoCloseable {
     lights.render();
     robotComponentState.update();
     gamePieceState.update();
+    superstructure.publishStatus();
+    healthState.update();
   }
 
   public void modeChanged() {

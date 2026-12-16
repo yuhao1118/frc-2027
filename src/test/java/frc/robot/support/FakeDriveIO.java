@@ -23,6 +23,7 @@ public final class FakeDriveIO implements DriveIO {
   public double timestampOffset;
   public int reads;
   public int resets;
+  public double distanceMeters;
 
   @Override
   public void updateInputs(DriveIOInputs inputs) {
@@ -34,7 +35,8 @@ public final class FakeDriveIO implements DriveIO {
     inputs.timestampSeconds = Timer.getTimestamp() + timestampOffset;
     inputs.sampleTimestamps = new double[] {inputs.timestampSeconds};
     inputs.sampleYawRadians = new double[] {0};
-    inputs.sampleDistancesMeters = new double[4];
+    inputs.sampleDistancesMeters =
+        new double[] {distanceMeters, distanceMeters, distanceMeters, distanceMeters};
     inputs.sampleAnglesRadians = new double[4];
     inputs.sampleValid = new boolean[] {true};
     reads++;

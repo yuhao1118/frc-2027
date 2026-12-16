@@ -85,6 +85,17 @@ public final class Vision implements AutoCloseable {
     Logger.recordOutput("Vision/Healthy", now - lastAccepted <= .5);
   }
 
+  /** 只读本周期已记录的连接状态，不把无可见标签当作断连。 */
+  public List<String> disconnectedCameras() {
+    var missing = new ArrayList<String>();
+    for (int index = 0; index < inputs.cameras.length; index++) {
+      if (!inputs.connected[index]) {
+        missing.add(inputs.cameras[index]);
+      }
+    }
+    return List.copyOf(missing);
+  }
+
   private void recordTagPoses() {
     var targets = new ArrayList<List<Pose3d>>();
     for (int i = 0; i < inputs.cameras.length; i++) {

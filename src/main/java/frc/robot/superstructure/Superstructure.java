@@ -4,8 +4,10 @@
 package frc.robot.superstructure;
 
 import frc.robot.subsystems.elevator.Elevator;
+import frc.robot.subsystems.elevator.Elevator.Fault;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.StateMachine;
 import org.wpilib.command3.StateMachine.State;
 
@@ -21,24 +23,156 @@ public final class Superstructure {
     this.elevator = elevator;
   }
 
-  // ===== 请求：只记录，等待请求的状态读到后提交 =====
+  public enum Status {
+    PENDING,
+    RUNNING,
+    SUCCESS,
+    REJECTED,
+    SUPERSEDED,
+    CANCELLED,
+    FAULT
+  }
 
-  /** 遥控绑定调用：请求只记录，等待请求的状态读到后交给动作状态。电梯复位完成前按键被丢弃，见 acceptsRequests。 */
-  public void requestUpper() {
-    if (acceptsRequests()) {
-      context.requestUpper();
+  public enum Goal {
+    UPPER(SuperstructureConstants.UPPER_METERS),
+    LOWER(SuperstructureConstants.LOWER_METERS);
+
+    final double meters;
+
+    Goal(double meters) {
+      this.meters = meters;
     }
+  }
+
+  /** 单次请求的结果和撤回入口。成功是历史结论，当前能否继续还要复核位置。 */
+  public final class Action {
+    final Goal goal;
+    private Status status = Status.PENDING;
+    private String reason = "PENDING";
+
+    private Action(Goal goal) {
+      this.goal = goal;
+    }
+
+    void transition(Status result, String cause) {
+      if (!isFinished()) {
+        status = result;
+        reason = cause;
+      }
+    }
+
+    public Status status() {
+      return status;
+    }
+
+    public boolean isFinished() {
+      return status != Status.RUNNING && status != Status.PENDING;
+    }
+
+    public boolean succeeded() {
+      return status == Status.SUCCESS;
+    }
+
+    public String reason() {
+      return reason;
+    }
+
+    public String blockedBy() {
+      if (isFinished() && !succeeded()) {
+        return reason;
+      }
+      String unavailable = unavailableReason();
+      if (!unavailable.equals("NONE")) {
+        return unavailable;
+      }
+      if (context.latest() != this) {
+        return "REPLACED";
+      }
+      if (succeeded() && !elevator.stillAt(goal.meters)) {
+        return "LEFT_TARGET";
+      }
+      return reason;
+    }
+
+    public boolean ready() {
+      return succeeded() && blockedBy().equals("NONE");
+    }
+
+    public void withdraw() {
+      context.withdraw(this);
+    }
+  }
+
+  private Command graph;
+  private Action rejected;
+  private String loggedStatus;
+  private String loggedBlocker;
+
+  public void requestUpper() {
+    submit(Goal.UPPER, true);
   }
 
   public void requestLower() {
-    if (acceptsRequests()) {
-      context.requestLower();
+    submit(Goal.LOWER, true);
+  }
+
+  /** 自动程序只提交一次，拒绝后不排队，也不主动解除故障。 */
+  public Action request(Goal goal) {
+    return submit(goal, false);
+  }
+
+  public String unavailableReason() {
+    if (graph == null || !Scheduler.getDefault().isScheduledOrRunning(graph)) {
+      return "NO_ROOT";
+    }
+    Fault fault = elevator.faultReason();
+    if (fault != Fault.NONE) {
+      return fault.name();
+    }
+    if (!elevator.isInitialized()) {
+      return "RESETTING";
+    }
+    return "NONE";
+  }
+
+  private Action submit(Goal goal, boolean manual) {
+    Action action = new Action(goal);
+    String reason = unavailableReason();
+    boolean recover = manual && elevator.inFault() && !reason.equals("NO_ROOT");
+    if (!recover && !reason.equals("NONE")) {
+      action.transition(Status.REJECTED, reason);
+      rejected = action;
+      return action;
+    }
+    rejected = null;
+    context.submit(action);
+    return action;
+  }
+
+  /** 只读控制已经使用的结果，变化时才记录。 */
+  public void publishStatus() {
+    if (rejected != null) {
+      logStatus(rejected.status().name(), rejected.reason());
+      rejected = null;
+      return;
+    }
+    Action action = context.latest();
+    if (action == null) {
+      logStatus("IDLE", unavailableReason());
+    } else {
+      logStatus(action.status().name(), action.blockedBy());
     }
   }
 
-  /** 是否接受电梯的请求。复位期间按键被丢弃，复位完成后要重新按键，复位期间按的键不会在复位后补执行； 故障锁定期间照常接受，因为离开停止状态、重新开始复位都需要一个新的请求。 */
-  private boolean acceptsRequests() {
-    return elevator.isInitialized() || elevator.inFault();
+  private void logStatus(String status, String blocker) {
+    if (!status.equals(loggedStatus)) {
+      Logger.recordOutput("Superstructure/RequestStatus", status);
+      loggedStatus = status;
+    }
+    if (!blocker.equals(loggedBlocker)) {
+      Logger.recordOutput("Superstructure/BlockedBy", blocker);
+      loggedBlocker = blocker;
+    }
   }
 
   // ===== 根图 =====
@@ -46,14 +180,15 @@ public final class Superstructure {
   /** OpMode.start 调一次：清掉上一轮的请求，把各条流程装配成新的根图。 */
   public Command buildRootGraph() {
     StateMachine machine = new StateMachine("Superstructure");
-    context.discardPending();
+    rejected = null;
+    context.clear(Status.CANCELLED, "RESTART");
 
     // 停止状态由这里提供：各条流程出故障时都转到它。电梯零输出，来了新请求才结束；
     // 进入时清掉待处理的请求，恢复需要一个新的请求。
     State stopped =
         machine.addState(
             elevator.stop().until(context::hasPending).named("Superstructure/FAULT_LATCHED"));
-    stopped.onEnter(context::discardPending);
+    stopped.onEnter(() -> context.clear(Status.FAULT, elevator.faultReason().name()));
     stopped.onEnter(() -> enterState("FAULT_LATCHED"));
 
     // 每条流程把自己的状态和转移加进根图，并返回流程的入口状态。
@@ -61,9 +196,15 @@ public final class Superstructure {
     machine.setInitialState(entry);
 
     // 根图：外层只等待状态机；根图整体被取消时电梯零输出。状态之间交接不停输出。
-    return Command.noRequirements(coroutine -> coroutine.await(machine))
-        .whenCanceled(elevator::handleDisabled)
-        .named("SuperstructureRoot");
+    graph =
+        Command.noRequirements(coroutine -> coroutine.await(machine))
+            .whenExited(
+                () -> {
+                  context.clear(Status.CANCELLED, "CANCELLED");
+                  elevator.handleDisabled();
+                })
+            .named("SuperstructureRoot");
+    return graph;
   }
 
   // ===== 日志与观测 =====

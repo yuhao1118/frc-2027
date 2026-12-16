@@ -8,6 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.superstructure.Superstructure.Goal;
+import frc.robot.superstructure.Superstructure.Status;
 import frc.robot.support.FakeElevatorIO;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -135,6 +137,18 @@ class SuperstructureTest {
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
 
+  // 在基础命令完成和图处理完成之间提交新目标，覆盖两者同一调度周期的情况。
+  @Test
+  void completingMoveDoesNotLoseNextRequest() {
+    superstructure.requestUpper();
+    runUntil(() -> io.targetMeters == UPPER, 5);
+    arriveAt(UPPER);
+    runUntil(() -> !elevatorCommands().contains("Elevator/MoveTo"), 30);
+    superstructure.requestLower();
+    runUntil(() -> io.targetMeters == LOWER, 5);
+    assertEquals(LOWER, io.targetMeters);
+  }
+
   @Test
   void timeoutStopsOutputUntilNewRequest() {
     superstructure.requestUpper();
@@ -217,5 +231,105 @@ class SuperstructureTest {
     tick();
     assertTrue(io.stopped);
     assertTrue(elevatorCommands().isEmpty());
+  }
+
+  @Test
+  void eachRequestHasItsOwnStableCompletionAndLiveReadiness() {
+    var old = superstructure.request(Goal.UPPER);
+    var up = superstructure.request(Goal.UPPER);
+    assertEquals(Status.SUPERSEDED, old.status());
+    assertEquals("PENDING", up.blockedBy());
+    tick(4);
+    assertEquals("MOVING", up.blockedBy());
+    arriveAt(UPPER);
+    tick(2);
+    arriveAt(LOWER);
+    tick(2);
+    assertFalse(up.ready());
+    arriveAt(UPPER);
+    runUntil(up::ready, 30);
+    assertTrue(up.ready());
+    arriveAt(LOWER);
+    tick();
+    assertTrue(up.succeeded());
+    assertEquals("LEFT_TARGET", up.blockedBy());
+    var next = superstructure.request(Goal.UPPER);
+    assertFalse(next.ready());
+    assertEquals("REPLACED", up.blockedBy());
+    tick(3);
+    Scheduler.getDefault().cancel(rootGraph);
+    assertEquals(Status.CANCELLED, next.status());
+    assertEquals("NO_ROOT", superstructure.request(Goal.UPPER).reason());
+  }
+
+  @Test
+  void withdrawnMoveDoesNotConsumeNewRequest() {
+    var first = superstructure.request(Goal.UPPER);
+    tick(4);
+    var next = superstructure.request(Goal.LOWER);
+    first.withdraw();
+    tick(4);
+    assertEquals(Status.CANCELLED, first.status());
+    assertEquals(Status.RUNNING, next.status());
+    assertEquals(LOWER, io.targetMeters);
+    first.withdraw();
+    tick(20);
+    assertTrue(next.ready());
+  }
+
+  @Test
+  void autoCannotRearmAfterFaultOrQueueDuringReset() {
+    io.initialized = false;
+    tick();
+    var rejected = superstructure.request(Goal.UPPER);
+    assertEquals(Status.REJECTED, rejected.status());
+    assertEquals("RESETTING", rejected.reason());
+    io.initialized = true;
+    tick(4);
+    assertEquals(LOWER, io.targetMeters);
+    var up = superstructure.request(Goal.UPPER);
+    tick(5);
+    io.connected = false;
+    tick(3);
+    assertEquals(Status.FAULT, up.status());
+    io.connected = true;
+    tick();
+    assertEquals(Status.REJECTED, superstructure.request(Goal.LOWER).status());
+    assertTrue(io.stopped);
+    superstructure.requestLower();
+    tick(5);
+    assertFalse(io.stopped);
+  }
+
+  @Test
+  void requestsAroundSettleAreNeverLost() {
+    // 在稳定边界前后各探一拍，不假设框架如何安排父、子协程的唤醒顺序。
+    int stableCycles = (int) Math.round(config.settleSeconds() / .01);
+    for (int offset = -1; offset <= 2; offset++) {
+      var up = superstructure.request(Goal.UPPER);
+      runUntil(() -> io.targetMeters == UPPER, 6);
+      arriveAt(UPPER);
+      tick(stableCycles + offset);
+      var next = superstructure.request(Goal.LOWER);
+      runUntil(() -> io.targetMeters == LOWER, 6);
+      assertEquals(LOWER, io.targetMeters);
+      assertTrue(up.succeeded() || up.status() == Status.SUPERSEDED);
+      arriveAt(LOWER);
+      runUntil(next::ready, stableCycles + 6);
+      assertTrue(next.ready());
+    }
+  }
+
+  @Test
+  void faultDuringRetargetCannotCompleteEitherRequest() {
+    var moving = superstructure.request(Goal.UPPER);
+    tick(4);
+    var pending = superstructure.request(Goal.LOWER);
+    io.connected = false;
+    tick(4);
+    assertFalse(moving.succeeded());
+    assertEquals(Status.FAULT, pending.status());
+    assertEquals("DISCONNECTED", pending.reason());
+    assertTrue(io.stopped);
   }
 }
