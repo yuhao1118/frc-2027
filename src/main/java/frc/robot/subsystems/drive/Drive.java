@@ -8,6 +8,7 @@ import com.pathplanner.lib.util.DriveFeedforwards;
 import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
 import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
 import java.util.Optional;
@@ -31,6 +32,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   private final DriveConfig config;
   private final DrivePoseEstimator poseEstimator;
   private final PoseState poseState;
+  private final PowerState powerState;
   private final BooleanSupplier disabled;
   private final double controlPeriod;
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
@@ -51,6 +53,17 @@ public final class Drive implements Mechanism, AutoCloseable {
       BooleanSupplier disabled,
       DoubleSupplier clock,
       PoseState poseState) {
+    this(io, config, disabled, clock, poseState, new PowerState());
+  }
+
+  public Drive(
+      DriveIO io,
+      DriveConfig config,
+      BooleanSupplier disabled,
+      DoubleSupplier clock,
+      PoseState poseState,
+      PowerState powerState) {
+    this.powerState = powerState;
     this.io = io;
     this.config = config;
     this.disabled = disabled;
@@ -126,11 +139,13 @@ public final class Drive implements Mechanism, AutoCloseable {
     if (norm > config.drive().maxVelocity()) {
       scale = config.drive().maxVelocity() / norm;
     }
+    double power = powerState.driveScale();
     var limited =
         new ChassisVelocities(
-            requested.vx * scale,
-            requested.vy * scale,
-            Math.clamp(requested.omega, -config.drive().maxOmega(), config.drive().maxOmega()));
+            requested.vx * scale * power,
+            requested.vy * scale * power,
+            Math.clamp(requested.omega, -config.drive().maxOmega(), config.drive().maxOmega())
+                * power);
 
     // generator 只离散化一次，输出的最终轮力直接发布给 IO。
     previous =

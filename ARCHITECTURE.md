@@ -31,7 +31,7 @@ flowchart LR
 
 | 阶段 | 谁执行什么 | 完成后的条件 |
 | --- | --- | --- |
-| 1 · 输入 | `beforeScheduler()` 更新手柄、自动选择、底盘、相机与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
+| 1 · 输入 | `beforeScheduler()` 更新手柄、自动选择、底盘、相机、配电与灯效设备，再由 Logger 记录/替换输入 | 本周期控制只使用这一份输入；高频轮组批次带独立时间戳 |
 | 2 · 定位 | `Drive.readInputs()` 按采样时刻更新里程计；`Vision.updateInputs()` 把合格帧交给 `Drive`，按曝光时刻融合；最后 `Drive` 按位姿估计的健康状态停车 | `Drive` 在视觉融合完成后向 `PoseState` 发布一次；查询和预测走 `PoseState`，估计器内的历史只供视觉融合使用 |
 | 3 · 调度 | `Scheduler.getDefault().run()` 处理按钮绑定、默认命令、OpMode 生命周期与上层根图 | Drive 是唯一底盘 requirement；控制器输出机器人坐标目标 |
 | 4 · 输出 | PathPlanner 将请求限制为四轮可执行状态，IO 发布目标；`afterScheduler()` 调 `Lights.render()`（持久任务续租在其内部完成）并渲染，末端由 `RobotComponentState` 发布 `RobotState/RobotComponents`、`GamePieceState` 发布 `RobotState/GamePieces/<key>` | 原生请求不重复离散化，模式切换/故障/取消均停止 |
@@ -56,6 +56,10 @@ Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数
 DriveIOSim 继承 DriveIOPhoenix 复用全部设备/请求/反馈，5 ms Notifier 调用官方 SimSwerveDrivetrain.update 推进物理，并用 WPILib SE(2) 几何从 m_modules/m_kinem 记录模型位姿快照；模型航向由快照自己积分，不取官方 m_lastAngle，因为官方每个周期把 m_lastAngle 写进陀螺仪读数。后台只做厂商物理与快照，不做控制决策。`Drive.resetPose` 把位姿同时交给估计器和 IO：`DriveIOSim.resetPose` 在主线程把模型摆到该位姿；模型位姿和航向放进同一个对象发布，摆放与物理推进交错时不会写出错误的位姿，摆放也不改变陀螺仪读数。初始摆放由构造参数在启动 Notifier 前一次性写入 modelPose/m_lastAngle/PigeonSimState raw yaw。
 
 SIM 视觉生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.update` 提供当前模型位姿，由官方处理曝光/延迟（固定 60 ms）/投影/NT；模型被搬动后的一段时间（帧周期加平均延迟）内丢弃已发布帧，按旧位置渲染的在途帧不进入定位；读取端复用实车 `VisionIOPhotonVision` 走 `getAllUnreadResults` 加共用 `Solver`。同一次读取的最后一帧提供检测 Tag ID 快照，组合 IO 保留相机索引；`Vision` 经 `processInputs` 后按场地三维布局输出逐相机 `TagPoses`，显示不依赖融合接受结果。标准 `Field2d`（`VisionSystemSim-main/Sim Field`，经 Telemetry）显示机器人真值、相机与二维可见目标；估计显示直接读 `RobotState/Pose/FusedPose`。REPLAY 不重建生产端，恢复记录的 `FrameObservation`、Tag ID 和相机索引，重算筛选、融合与识别线。标签输入统一使用新契约，不做旧格式转换。
+
+`PowerManager` 在 `Drive.publishState()` 后读取配电输入，用本周期 `PoseState` 的平移速度估计底盘需求（8–120 A），向 `PowerState` 发布一次等级和比例。正常、节能、危急预算分别为 240、144、84 A；目前只有底盘参与，因此节能时不会强制降速，危急时满载请求缩至 70%。`Drive.runVelocity` 在配置限速后、generator 前统一缩放平移与旋转，不改变停车逻辑和 generator 的电压输入。软件预算不是硬件限流。
+
+两车暂按 CAN_S0 上的 REV PDH ID 1 装配，接线与阈值需实车核对。断连时只用主控电压；两路电压均无效立即进入危急。SIM 用 BatterySim 估计配电电压，不改全局供电；REPLAY 不打开设备。
 
 每个 Drive 拥有自己的 generator 状态、IO 和位姿估计器 `DrivePoseEstimator`；Vision 把合格帧交给 Drive 融合。`PoseState` 由 `RobotContainer` 创建，每周期接收一次 `Drive` 发布的 `DriveStateSnapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量），保存最新一份，提供读取和预测，并把位姿的状态日志记录在 `RobotState/Pose/*`；融合过程的诊断日志留在 `Drive/*`。它不是 Mechanism，不读硬件，只在主线程访问。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
 
