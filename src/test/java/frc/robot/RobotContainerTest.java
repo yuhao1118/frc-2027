@@ -51,6 +51,9 @@ class RobotContainerTest {
     boolean slow;
     boolean robotRelative;
     boolean align;
+    boolean lateral;
+    boolean heading;
+    double left;
     double forward = 1;
 
     @Override
@@ -62,6 +65,9 @@ class RobotContainerTest {
       inputs.slow = slow;
       inputs.robotRelative = robotRelative;
       inputs.alignPose = align;
+      inputs.lateralAlign = lateral;
+      inputs.holdHeading = heading;
+      inputs.left = left;
     }
   }
 
@@ -324,5 +330,114 @@ class RobotContainerTest {
     assertTrue(io.stopped);
     assertEquals(cameraBefore + 2, cameraReads);
     assertEquals(moduleBefore + 2, io.reads);
+  }
+
+  private boolean owns(String name) {
+    return owners().stream().anyMatch(c -> c.name().equals(name));
+  }
+
+  private void startAligned() {
+    driver.forward = 0;
+    setAlliance(AllianceStationID.BLUE_2);
+    drive.resetPose(new Pose2d(3, 3, Rotation2d.ZERO));
+    startDriving();
+  }
+
+  @Test
+  void assistPriorityAndSuppressionSurviveConflictingButtons() {
+    startAligned();
+    driver.heading = true;
+    driver.lateral = true;
+    driver.align = true;
+    tick();
+    assertTrue(owns("DriveToPose"));
+    driver.align = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.lateral = false;
+    driver.heading = false;
+    tick();
+    driver.heading = true;
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    driver.lock = true;
+    tick();
+    assertEquals("LockWheels", owner().name());
+    driver.lock = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+  }
+
+  @Test
+  void reconnectDisableAndOverrideNeedFreshPress() {
+    startAligned();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    driver.connected = false;
+    tick();
+    driver.connected = true;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.lateral = false;
+    tick();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    setMode(RobotMode.TELEOPERATED, false);
+    tick();
+    setMode(RobotMode.TELEOPERATED, true);
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.lateral = false;
+    tick();
+    driver.lateral = true;
+    tick();
+    driver.left = .5;
+    tick();
+    driver.left = 0;
+    tick();
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.align = true;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+  }
+
+  @Test
+  void stalePoseReleasesLeaseAndDoesNotRestartWhileHeld() {
+    startAligned();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    assertEquals("assist-lateral", container.lights().winner("left"));
+    io.timestampOffset = -.4;
+    for (int i = 0; i < 17; i++) {
+      tick();
+    }
+    assertFalse(owns("DriveLateralAlign"));
+    assertNotEquals("assist-lateral", container.lights().winner("left"));
+    io.timestampOffset = 0;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+  }
+
+  @Test
+  void higherPriorityCanTakeOverButReleaseDoesNotFallBack() {
+    startAligned();
+    driver.heading = true;
+    tick();
+    assertTrue(owns("DriveWithHeading"));
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    driver.align = true;
+    tick();
+    assertTrue(owns("DriveToPose"));
+    driver.align = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    assertNotEquals("assist-pose", container.lights().winner("left"));
   }
 }

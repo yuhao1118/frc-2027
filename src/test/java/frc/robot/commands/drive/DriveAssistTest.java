@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.Constants;
 import frc.robot.controls.DriverControls.DriveRequest;
+import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -23,6 +24,7 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -173,6 +175,32 @@ class DriveAssistTest {
   }
 
   @Test
+  void headingVelocityLimitsBothDirectionsAndBrakesFromPreviousCommand() {
+    try (var drive = drive(new FakeDriveIO(), new PoseState(Timer::getTimestamp))) {
+      double step = 2.0 * drive.controlPeriod();
+      assertEquals(step, DriveCommands.headingVelocity(drive, 0, Math.PI, 2.0), 1e-12);
+      assertEquals(-step, DriveCommands.headingVelocity(drive, 0, -Math.PI, 2.0), 1e-12);
+      assertEquals(1.0 - step, DriveCommands.headingVelocity(drive, 1.0, 0, 2.0), 1e-12);
+      assertEquals(0, DriveCommands.headingVelocity(drive, step / 2, 0, 2.0), 1e-12);
+    }
+  }
+
+  @Test
+  void headingVelocityCapsTargetAtDriveLimit() {
+    try (var drive = drive(new FakeDriveIO(), new PoseState(Timer::getTimestamp))) {
+      double max = drive.driveModel().maxOmega();
+      assertEquals(
+          max,
+          DriveCommands.headingVelocity(drive, max, Math.PI, Drive.HEADING_ACCELERATION),
+          1e-12);
+      assertEquals(
+          -max,
+          DriveCommands.headingVelocity(drive, -max, -Math.PI, Drive.HEADING_ACCELERATION),
+          1e-12);
+    }
+  }
+
+  @Test
   void headingWrapsAndDriverTurningEndsAssist() {
     // 179° 与 -179° 只差 2°，验证航向缠绕；驾驶员转向即释放。
     var io = new FakeDriveIO();
@@ -203,5 +231,140 @@ class DriveAssistTest {
   void allianceFlipIsAnInvolution() {
     var pose = new Pose2d(2, 3, Rotation2d.fromDegrees(25));
     assertEquals(pose, FieldTransforms.forAlliance(FieldTransforms.forAlliance(pose, true), true));
+  }
+
+  @Test
+  void approachAdvancesOnceBeforeFinalStability() {
+    var io = new FakeDriveIO();
+    var pose = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, pose)) {
+      tick(drive);
+      drive.resetPose(new Pose2d(1, 3, Rotation2d.ZERO));
+      var goal = FieldTransforms.alignmentPose(false);
+      var target = new AtomicReference<>(goal);
+      var align =
+          new DriveToPose(
+              drive,
+              pose,
+              target::get,
+              DriveToPose.Options.held(),
+              Timer::getTimestamp,
+              () -> false,
+              FieldAssembly.create(),
+              .6);
+      scheduleAndTick(drive, align);
+      target.set(FieldTransforms.alignmentPose(true));
+      assertEquals(2.4, align.target().getX(), 1e-9);
+      drive.resetPose(align.target());
+      tick(drive);
+      assertEquals(goal, align.target());
+      assertFalse(align.atGoal());
+      drive.resetPose(new Pose2d(2.2, 3, Rotation2d.ZERO));
+      tick(drive);
+      assertEquals(goal, align.target());
+      drive.resetPose(goal);
+      runUntilFinished(drive, align, 20);
+      assertTrue(align.atGoal());
+      drive.resetPose(new Pose2d(2, 3, Rotation2d.ZERO));
+      tick(drive);
+      assertFalse(align.atGoal());
+    }
+  }
+
+  @Test
+  void invalidApproachAndTotalTimeoutStopDrive() {
+    var io = new FakeDriveIO();
+    var pose = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, pose)) {
+      tick(drive);
+      drive.resetPose(Pose2d.ZERO);
+      var field = FieldAssembly.create();
+      var invalid =
+          new DriveToPose(
+              drive,
+              pose,
+              () -> new Pose2d(.3, 2, Rotation2d.ZERO),
+              DriveToPose.Options.held(),
+              Timer::getTimestamp,
+              () -> false,
+              field,
+              .6);
+      drive.resetPose(new Pose2d(-1, 2, Rotation2d.ZERO));
+      scheduleAndTick(drive, invalid);
+      assertEquals(DriveToPose.Result.FAULT, invalid.result());
+      assertTrue(io.stopped);
+      drive.resetPose(new Pose2d(1, 3, Rotation2d.ZERO));
+      var far =
+          new DriveToPose(
+              drive,
+              pose,
+              () -> FieldTransforms.alignmentPose(false),
+              DriveToPose.Options.held(),
+              Timer::getTimestamp,
+              () -> false,
+              field,
+              .6);
+      scheduleAndTick(drive, far);
+      runUntilFinished(drive, far, 480);
+      drive.resetPose(far.target());
+      runUntilFinished(drive, far, 30);
+      assertEquals(DriveToPose.Result.TIMEOUT, far.result());
+      assertTrue(io.stopped);
+    }
+  }
+
+  @Test
+  void lateralOverrideUsesRawIntentInTheCorrectFrame() {
+    var x = Rotation2d.ZERO;
+    var y = Rotation2d.CCW_90DEG;
+    var forward = new DriveRequest(true, 1, 0, 0, false, false, x);
+    assertFalse(DriveLateralAlign.override(forward, y, x));
+    assertTrue(DriveLateralAlign.override(forward, y, y));
+    var robot = new DriveRequest(true, -1, 0, 0, true, false, x);
+    assertFalse(DriveLateralAlign.override(robot, y, y));
+    assertTrue(DriveLateralAlign.override(robot, y, x));
+    var reset = new DriveRequest(true, 1, 0, 0, false, true, y);
+    assertFalse(DriveLateralAlign.override(reset, x, y));
+    assertTrue(DriveLateralAlign.override(reset, x, x));
+    assertFalse(
+        DriveLateralAlign.override(
+            new DriveRequest(true, 1, 0, 0, false, false, Rotation2d.PI), x, Rotation2d.PI));
+    assertFalse(
+        DriveLateralAlign.override(new DriveRequest(true, 0, .25, .15, false, false, x), x, x));
+    assertTrue(
+        DriveLateralAlign.override(new DriveRequest(true, 0, .251, 0, false, true, x), x, x));
+  }
+
+  @Test
+  void lateralAllowsTravelAndRestartsTimeoutOnlyWhenLineIsLost() {
+    var io = new FakeDriveIO();
+    var pose = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, pose)) {
+      tick(drive);
+      drive.resetPose(new Pose2d(1, 3, Rotation2d.ZERO));
+      io.measuredVelocity = new ChassisVelocities(1, 0, 0);
+      var request =
+          new AtomicReference<>(new DriveRequest(true, 1, 0, 0, false, false, Rotation2d.ZERO));
+      var align =
+          new DriveLateralAlign(
+              drive, pose, request::get, FieldTransforms.alignmentPose(false), Timer::getTimestamp);
+      scheduleAndTick(drive, align);
+      runUntilFinished(drive, align, 530);
+      assertTrue(align.onLine());
+      assertEquals(2, io.requestedVelocity.vx, .03);
+      request.set(new DriveRequest(true, -1, 0, 0, false, true, Rotation2d.ZERO));
+      runUntilFinished(drive, align, 130);
+      assertEquals(-.5, io.requestedVelocity.vx, .03);
+      io.measuredVelocity = new ChassisVelocities();
+      drive.resetPose(new Pose2d(1, 2, Rotation2d.ZERO));
+      request.set(new DriveRequest(true, 0, 0, 0, false, true, Rotation2d.ZERO));
+      runUntilFinished(drive, align, 90);
+      assertFalse(align.onLine());
+      assertEquals(0, io.requestedVelocity.vx, .02);
+      assertEquals(.25, io.requestedVelocity.vy, .03);
+      runUntilFinished(drive, align, 430);
+      assertEquals(DriveToPose.Result.TIMEOUT, align.result());
+      assertTrue(io.stopped);
+    }
   }
 }

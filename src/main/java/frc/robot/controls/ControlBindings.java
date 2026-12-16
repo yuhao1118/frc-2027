@@ -3,10 +3,13 @@
 // 联盟取自容器统一入口，对位目标在命令开始时按已知联盟冻结，未知不伪造蓝方。
 package frc.robot.controls;
 
+import frc.robot.commands.drive.DriveLateralAlign;
 import frc.robot.commands.drive.DriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
+import frc.robot.controls.DriverControls.Assist;
+import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -15,10 +18,12 @@ import frc.robot.superstructure.Superstructure;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
+import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
+import org.wpilib.fields.Field;
 
 /** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助、对位与方向重置；调用一次安装全部绑定。 */
 public final class ControlBindings {
@@ -32,6 +37,7 @@ public final class ControlBindings {
   public static void install(
       DriverControls controls,
       Supplier<Optional<Alliance>> alliance,
+      Field field,
       Drive drive,
       PoseState poseState,
       Lights lights,
@@ -49,26 +55,43 @@ public final class ControlBindings {
     teleopConnected.and(controls::xLock).whileTrue(drive.lockWheels());
 
     teleopConnected
-        .and(() -> controls.holdHeading() && !controls.xLock() && !controls.alignPose())
+        .and(() -> controls.assist() == Assist.HEADING)
         .whileTrue(
-            WithLights.decorate(
-                new DriveWithHeading(
-                    drive, poseState, controls::driveRequest, poseState::getRotation, true),
-                lights,
-                lights.headingAssistTask("assist-heading")));
-    teleopConnected
-        .and(() -> controls.alignPose() && !controls.xLock())
-        .whileTrue(alignmentCommand(drive, poseState, alliance, controls, lights, clock));
+            Command.requiring(drive)
+                .executing(
+                    coroutine -> {
+                      var heading =
+                          new DriveWithHeading(
+                              drive,
+                              poseState,
+                              controls::driveRequest,
+                              poseState::getRotation,
+                              true);
+                      coroutine.await(
+                          WithLights.decorate(
+                              heading, lights, lights.headingAssistTask("assist-heading")));
+                      controls.suppressAssist();
+                    })
+                .named("HoldHeading"));
+    for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
+      teleopConnected
+          .and(() -> controls.assist() == mode)
+          .whileTrue(
+              alignmentCommand(mode, drive, poseState, alliance, field, controls, lights, clock));
+    }
 
-    // whileTrue 只在上升沿重调度，重置方向不能中断仍按住的辅助。
-    teleopConnected
-        .and(
-            () ->
-                controls.resetForward()
-                    && !controls.xLock()
-                    && !controls.alignPose()
-                    && !controls.holdHeading())
-        .onTrue(resetForward(drive, poseState, controls));
+    // 只接受 Start 本身的上升沿，松开辅助键不会补执行方向重置。
+    new Trigger(controls::resetForward)
+        .onTrue(
+            Command.noRequirements(
+                    coroutine -> {
+                      if (teleopConnected.getAsBoolean()
+                          && !controls.xLock()
+                          && !controls.assistHeld()) {
+                        coroutine.await(resetForward(drive, poseState, controls));
+                      }
+                    })
+                .named("RequestResetForward"));
   }
 
   // 电梯请求命令：不占用机构；遥控使能中且手柄已连接时把请求放进根图的队列。
@@ -93,37 +116,50 @@ public final class ControlBindings {
         .named("ResetForward");
   }
 
-  // 对位命令：开始时读已知联盟冻结目标，到位由 DriveToPose 判断，灯效由 Lights 表达。
-  // 未知联盟不生成对位目标，按住时只停车；Drive 保持唯一 requirement。
+  // 每次按下只查一次联盟。未知时维持停车，直到松开，避免中途突然启动。
   private static Command alignmentCommand(
+      Assist mode,
       Drive drive,
       PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
+      Field field,
       DriverControls controls,
       Lights lights,
       DoubleSupplier clock) {
-    // 目标只在联盟已知后才会被读取。
-    var pose =
-        new DriveToPose(
-            drive,
-            poseState,
-            () -> FieldTransforms.alignmentPose(alliance.get().orElseThrow() == Alliance.RED),
-            DriveToPose.Options.held(),
-            clock,
-            controls::manualOverride);
-    Command align =
-        Command.requiring(drive)
-            .executing(
-                coroutine -> {
-                  if (alliance.get().isEmpty()) {
-                    // 未知联盟不生成对位目标，按住时只停车。
-                    drive.stop();
-                    coroutine.park();
-                  } else {
-                    coroutine.await(pose);
-                  }
-                })
-            .named("AlignPose");
-    return WithLights.decorate(align, lights, lights.alignAssistTask("assist-pose", pose::atGoal));
+    return Command.requiring(drive)
+        .executing(
+            coroutine -> {
+              var known = alliance.get();
+              if (known.isEmpty()) {
+                Logger.recordOutput("Assist/Stage", "INACTIVE");
+                Logger.recordOutput("Assist/Result", "UNKNOWN_ALLIANCE");
+                drive.stop();
+                coroutine.park();
+              }
+              var target = FieldTransforms.alignmentPose(known.get() == Alliance.RED);
+              if (mode == Assist.LATERAL) {
+                var lateral =
+                    new DriveLateralAlign(drive, poseState, controls::driveRequest, target, clock);
+                coroutine.await(
+                    WithLights.decorate(
+                        lateral, lights, lights.headingAssistTask("assist-lateral")));
+              } else {
+                var pose =
+                    new DriveToPose(
+                        drive,
+                        poseState,
+                        () -> target,
+                        DriveToPose.Options.held(),
+                        clock,
+                        controls::manualOverride,
+                        field,
+                        FieldConstants.PRACTICE_APPROACH_METERS);
+                coroutine.await(
+                    WithLights.decorate(
+                        pose, lights, lights.alignAssistTask("assist-pose", pose::atGoal)));
+              }
+              controls.suppressAssist();
+            })
+        .named("Align/" + mode.name());
   }
 }

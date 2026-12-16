@@ -14,5 +14,6 @@ public final class FieldConstants {
   public static final Fields LAYOUT = Fields.FRC_2026_REBUILT_WELDED;
 
   // 驾驶对位练习点；红方由 FieldTransforms 换边得到。
+  public static final double PRACTICE_APPROACH_METERS = 0.60;
   public static final Pose2d ALIGN_PRACTICE_POSE = new Pose2d(3, 3, Rotation2d.ZERO);
 }

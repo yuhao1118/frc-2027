@@ -83,7 +83,7 @@ public final class RobotContainer implements AutoCloseable {
     this.autoFactory = new AutoFactory(drive, poseState, this::alliance, now());
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(
-        controls, this::alliance, drive, poseState, lights, superstructure, now());
+        controls, this::alliance, field, drive, poseState, lights, superstructure, now());
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */

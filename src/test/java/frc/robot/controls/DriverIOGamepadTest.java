@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.littletonrobotics.junction.LogTable;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
@@ -65,6 +66,7 @@ class DriverIOGamepadTest {
     var inputs = new DriverIOInputs();
     setButton(9, true); // left bumper -> robotRelative
     setButton(10, true); // right bumper -> slow
+    setButton(1, true); // face right -> lateralAlign
     setButton(0, true); // face down -> xLock
     setButton(11, true); // dpad up
     notifyDs();
@@ -72,6 +74,7 @@ class DriverIOGamepadTest {
     assertTrue(inputs.robotRelative);
     assertTrue(inputs.slow);
     assertTrue(inputs.xLock);
+    assertTrue(inputs.lateralAlign);
     assertTrue(inputs.dpadUp);
     assertFalse(inputs.dpadDown);
   }
@@ -113,5 +116,18 @@ class DriverIOGamepadTest {
     for (int b = 0; b < 16; b++) {
       DriverStationSim.setJoystickButton(PORT, b, false);
     }
+  }
+
+  @Test
+  void previousLogsDefaultToNoLateralAssistAndNewLogsRoundTrip() {
+    var inputs = new DriverIOInputsAutoLogged();
+    var table = new LogTable(0);
+    inputs.fromLog(table);
+    assertFalse(inputs.lateralAlign);
+    inputs.lateralAlign = true;
+    inputs.toLog(table);
+    var restored = new DriverIOInputsAutoLogged();
+    restored.fromLog(table);
+    assertTrue(restored.lateralAlign);
   }
 }
