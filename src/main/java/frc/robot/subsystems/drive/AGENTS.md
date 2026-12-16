@@ -4,7 +4,7 @@
 
 ## 请求如何变成轮组目标
 
-命令给出底盘速度请求 → `Drive` 先按配置限速 → PathPlanner 的 `SwerveSetpointGenerator` 做一次离散化和转向/轮速/轮力约束 → `DriveIOPhoenix` 用 `ModuleRequest` 只下发四轮状态与轮力。
+命令给出底盘速度请求 → `Drive` 先按配置限速 → 按 `PowerState` 同比缩放平移和旋转 → PathPlanner 的 `SwerveSetpointGenerator` 做一次离散化和转向/轮速/轮力约束 → `DriveIOPhoenix` 用 `ModuleRequest` 只下发四轮状态与轮力。
 
 - 调用前后都不要再做一次离散化，也不要叠加第二套轮力。
 - 执行的前馈以 generator 导出的轮力为准；Choreo `.traj` 里的每轮轮力只作诊断对照。

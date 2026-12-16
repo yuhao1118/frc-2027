@@ -4,6 +4,7 @@ package frc.robot.subsystems.drive;
 
 import frc.robot.Constants.Mode;
 import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PowerState;
 import java.util.function.DoubleSupplier;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
@@ -16,9 +17,13 @@ public final class DriveAssembly {
   private DriveAssembly() {}
 
   public static Built create(
-      Mode mode, DriveConfig config, DoubleSupplier clock, PoseState poseState) {
+      Mode mode,
+      DriveConfig config,
+      DoubleSupplier clock,
+      PoseState poseState,
+      PowerState powerState) {
     DriveIO io = ioFor(mode, config);
-    var drive = new Drive(io, config, RobotState::isDisabled, clock, poseState);
+    var drive = new Drive(io, config, RobotState::isDisabled, clock, poseState, powerState);
     return new Built(drive, io);
   }
 

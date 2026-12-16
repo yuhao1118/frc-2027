@@ -9,6 +9,7 @@ import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
 import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.Elevator;
@@ -16,6 +17,7 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.lights.LightsIOSim;
+import frc.robot.subsystems.power.PowerAssembly;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.support.FakeDriveIO;
@@ -102,9 +104,22 @@ class RobotContainerTest {
     controls = new DriverControls(driver, MatchState::getAlliance);
     io = new FakeDriveIO();
     poseState = new PoseState(Timer::getTimestamp);
+    var powerState = new PowerState();
+    var power =
+        PowerAssembly.create(
+            Constants.Mode.SIM,
+            poseState,
+            DriveConfig.combatA().drive().maxVelocity(),
+            powerState,
+            Timer::getTimestamp);
     drive =
         new Drive(
-            io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp, poseState);
+            io,
+            DriveConfig.combatA(),
+            RobotState::isDisabled,
+            Timer::getTimestamp,
+            poseState,
+            powerState);
     elevatorIO = new FakeElevatorIO();
     var elevatorConfig = ElevatorConfig.combatA();
     var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled);
@@ -126,7 +141,7 @@ class RobotContainerTest {
     container =
         new RobotContainer(
             poseState,
-            new RobotContainer.Modules(drive, controls, vision, field, elevator, lights));
+            new RobotContainer.Modules(drive, controls, vision, field, elevator, lights, power));
     setMode(RobotMode.TELEOPERATED, true);
   }
 

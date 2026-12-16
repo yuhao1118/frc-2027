@@ -12,6 +12,7 @@ import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
 import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PowerState;
 import frc.robot.robotstate.RobotComponentState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveAssembly;
@@ -22,6 +23,8 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsAssembly;
 import frc.robot.subsystems.lights.LightsConfig;
+import frc.robot.subsystems.power.PowerAssembly;
+import frc.robot.subsystems.power.PowerManager;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
@@ -53,11 +56,13 @@ public final class RobotContainer implements AutoCloseable {
       Vision vision,
       Field field,
       Elevator elevator,
-      Lights lights) {}
+      Lights lights,
+      PowerManager power) {}
 
   private final PoseState poseState;
   private final HealthState healthState;
   private final Drive drive;
+  private final PowerManager power;
   private final Field field;
   private final Vision vision;
   private final DriverControls controls;
@@ -72,6 +77,7 @@ public final class RobotContainer implements AutoCloseable {
   public RobotContainer(PoseState poseState, Modules modules) {
     this.poseState = poseState;
     this.drive = modules.drive();
+    this.power = modules.power();
     this.controls = modules.controls();
     this.vision = modules.vision();
     this.field = modules.field();
@@ -103,7 +109,12 @@ public final class RobotContainer implements AutoCloseable {
       ElevatorConfig elevatorConfig) {
     // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
     var poseState = new PoseState(Timer::getTimestamp);
-    var driveBuilt = DriveAssembly.create(mode, driveConfig, Timer::getTimestamp, poseState);
+    var powerState = new PowerState();
+    var power =
+        PowerAssembly.create(
+            mode, poseState, driveConfig.drive().maxVelocity(), powerState, Timer::getTimestamp);
+    var driveBuilt =
+        DriveAssembly.create(mode, driveConfig, Timer::getTimestamp, poseState, powerState);
     var drive = driveBuilt.drive();
     var field = FieldAssembly.create();
     var vision =
@@ -114,7 +125,7 @@ public final class RobotContainer implements AutoCloseable {
     // 为电梯提供使能状态。
     var elevator = ElevatorAssembly.create(mode, elevatorConfig, RobotState::isEnabled).elevator();
     return new RobotContainer(
-        poseState, new Modules(drive, controls, vision, field, elevator, lights));
+        poseState, new Modules(drive, controls, vision, field, elevator, lights, power));
   }
 
   /** 位姿状态：位姿、速度和定位健康状态从这里读。 */
@@ -178,6 +189,7 @@ public final class RobotContainer implements AutoCloseable {
     vision.updateInputs();
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
+    power.update();
     lights.readInputs();
     drive.stopIfUnhealthy();
   }
@@ -205,6 +217,7 @@ public final class RobotContainer implements AutoCloseable {
     vision.close();
     lights.close();
     elevator.close();
+    power.close();
     drive.close();
   }
 }

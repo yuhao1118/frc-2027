@@ -6,6 +6,9 @@
 | --- | --- | --- |
 | `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
 | `/Driver` | 摇杆、按钮、连接，含 `LateralAlign` | 旧日志缺少侧向键时默认 false。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
+| `/Power/Inputs` | Present、Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | 配电断连时仅采用主控电压；旧日志缺表时 MissingInputs 为真，保持原驾驶比例 |
+| `/RealOutputs/Power/*` | EffectiveVoltageVolts、BudgetAmps、Drive/RequestedAmps、Drive/GrantedAmps、FloorShortfall、MissingInputs | 预算与分配诊断；请求按速度估算，不是实测电流 |
+| `/RealOutputs/RobotState/Power/*` | Level、DriveScale | NORMAL / CONSERVE / CRITICAL 与底盘缩放比例；回放比较 `/ReplayOutputs/` 下同名字段 |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames` | 结构化 `FrameObservation` 数组及相机状态（@AutoLog，不经 Gson） | 曝光/发布/同步、标签数、距离、歧义、求解策略（含 `CONSTRAINED`）、独立航向、位姿；TagIds 与 TagCameraIndices 保存最新检测快照和逐项对应的相机来源。`FrameObservation` 实际 109 字节，`solve` 为 int32 枚举 |
 | `/RealOutputs/Vision/<逻辑名>/Connected` | `Boolean`，逐相机逐周期 | 真实连接状态；Published ≠ Connected ≠ Accepted。Boolean 属于 Discrete Fields，dashboard 用 stripes 展示 |
