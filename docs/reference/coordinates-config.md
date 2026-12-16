@@ -47,3 +47,11 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 | fieldPiece | 道具在场地坐标系下的位姿（发布到 `RobotState/GamePieces/<key>`） | `fieldRobot × robotAnchor × localPiece` |
 
 公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(poseState.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。AS 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel），key 不自动匹配模型名。
+
+## 驾驶辅助的目标坐标
+
+以已换边目标的车头为局部 +X，左侧为 +Y。按下时只取一次目标。练习用 `FieldConstants.PRACTICE_APPROACH_METERS`，默认 0.60 m。当前位置在目标系中 X 小于 −0.60 m 时，先追踪局部 (−0.60 m, 0)，其余情况直接追踪最终点。接近误差不超过 0.10 m 且角差不超过 5° 后只切换一次，速度斜坡和 5 s 总预算连续。两个点都要在场内。仅检查中心点，不做避障。
+
+侧向模式沿目标 +X 投影驾驶员速度，+Y 校正侧偏，使用最短角误差校正朝向。合速度上限 2 m/s，侧向上限 1 m/s，慢速分别为 0.5 和 0.25 m/s。纵向优先，满速时应收一点杆给纠偏留余量。横向误差 ≤ 0.05 m、角差 ≤ 2°、横向速度 ≤ 0.10 m/s、角速度 ≤ 0.15 rad/s 持续 0.15 s 记为到线。丢线后重新给 5 s。
+
+两种对位的原始转向量绝对值超过 0.15 即退出。完整对位检测平移模长，侧向只检测归一化原始输入在目标横轴上的投影，阈值均为 0.25。投影包含驾驶参考或机器人朝向，发生在死区、平方和慢速整形之前。目标滞回只比较上游提供的同单位代价，改善严格超过余量才允许切换。练习入口只有一个点，不进行选点。

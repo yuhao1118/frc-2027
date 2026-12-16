@@ -14,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 
 class FieldTest {
   @Test
@@ -107,5 +108,35 @@ class FieldTest {
     assertEquals(flipper.getFieldWidth(), blue.getY() + red.getY(), 1e-9);
     double headingChange = Math.abs(blue.getRotation().minus(red.getRotation()).getRadians());
     assertEquals(Math.PI, headingChange, 1e-9);
+  }
+
+  @Test
+  void hysteresisOnlySwitchesBeyondMargin() {
+    assertFalse(FieldTransforms.shouldSwitch(2, 2, .5));
+    assertFalse(FieldTransforms.shouldSwitch(2, 1.5, .5));
+    assertTrue(FieldTransforms.shouldSwitch(2, 1.49, .5));
+    for (double cost : new double[] {1.98, 2.02, 1.99, 2.0}) {
+      assertFalse(FieldTransforms.shouldSwitch(2, cost, .05));
+    }
+  }
+
+  @Test
+  void approachUsesFrozenTargetAxisAndSkipsWhenAlreadyClose() {
+    for (var angle :
+        List.of(
+            Rotation2d.ZERO, Rotation2d.CCW_90DEG, Rotation2d.PI, Rotation2d.fromDegrees(-179))) {
+      for (boolean red : new boolean[] {false, true}) {
+        var goal = FieldTransforms.forAlliance(new Pose2d(3, 3, angle), red);
+        var heading = goal.getRotation();
+        var start =
+            new Pose2d(goal.getX() - heading.getCos(), goal.getY() - heading.getSin(), heading);
+        var approach = FieldTransforms.firstTarget(start, goal, .6);
+        assertEquals(-.6, approach.relativeTo(goal).getX(), 1e-9);
+        assertEquals(0, approach.relativeTo(goal).getY(), 1e-9);
+        assertEquals(goal, FieldTransforms.firstTarget(start, goal, 0));
+        assertEquals(goal, FieldTransforms.firstTarget(goal, goal, .6));
+        assertEquals(goal, FieldTransforms.firstTarget(approach.interpolate(goal, .5), goal, .6));
+      }
+    }
   }
 }

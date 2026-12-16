@@ -5,7 +5,7 @@
 | 路径 | 数据/单位 | 用途 |
 | --- | --- | --- |
 | `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
-| `/Driver` | 摇杆、按钮、连接 | 重算控制所需手柄输入；联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
+| `/Driver` | 摇杆、按钮、连接，含 `LateralAlign` | 旧日志缺少侧向键时默认 false。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames` | 结构化 `FrameObservation` 数组及相机状态（@AutoLog，不经 Gson） | 曝光/发布/同步、标签数、距离、歧义、求解策略（含 `CONSTRAINED`）、独立航向、位姿；TagIds 与 TagCameraIndices 保存最新检测快照和逐项对应的相机来源。`FrameObservation` 实际 109 字节，`solve` 为 int32 枚举 |
 | `/RealOutputs/Vision/<逻辑名>/Connected` | `Boolean`，逐相机逐周期 | 真实连接状态；Published ≠ Connected ≠ Accepted。Boolean 属于 Discrete Fields，dashboard 用 stripes 展示 |
@@ -15,6 +15,8 @@
 | `/RealOutputs/Drive/*` | 融合过程诊断：FusionParameters、RejectedSamples、AcceptedVision、`Vision/<相机>/Decision`、PoseReset；控制：请求/执行速度、模块目标、ForceX/Y、Request | 融合由底盘完成，相机融合决定在 Drive/Vision/<camera>/Decision；generator 约束与设备执行 |
 | `/RealOutputs/RobotState/Pose/*` | 位姿状态：FusedPose、OdometryOnly、Quality、Healthy，每周期一条；预测：PredictedPose、PredictionHorizonSeconds、PredictionInputAgeSeconds | `PoseState` 收到 `Drive` 发布的快照时记录状态；预测字段只在调用 `PoseState.predict` 时输出，目前没有生产调用方 |
 | `/RealOutputs/Auto/*`、`Assist/*` | 目标、沿/横轨误差、航向、反馈、结果 | 生命周期、连续段、收敛、失败原因 |
+| `/RealOutputs/Assist/Stage`、`TargetPose`、`FinalPose` | APPROACH 或 FINAL 时 TargetPose 是当前控制点，FinalPose 是冻结的终点。LATERAL 使用 TargetPose 定义目标轴 | 只在对应阶段和命令运行中解读，未知联盟为 INACTIVE |
+| `/RealOutputs/Assist/OnLine`、`LateralErrorMeters`、`AtGoal`、`Result` | OnLine 允许纵向运动。AtGoal 要求最终点稳定 | 侧向或完整对位分别看本模式的标志。接管为 MANUAL_OVERRIDE，取消为 CANCELLED，定位异常为 FAULT，超时为 TIMEOUT，联盟未知为 UNKNOWN_ALLIANCE |
 | `/RealOutputs/Scheduler/Events` | 每周期 JSON 事件数组 | 名称、requirements、初始化/结束/中断者；固定键保留同周期多个事件 |
 | `/RealOutputs/Lights/Regions/*` | 来源、效果、进度、像素 | 分区仲裁与覆盖依据 |
 | `/RealOutputs/Superstructure/*` | `State`（`IDLE`、`MOVE_UPPER`、`MOVE_LOWER`、`FAULT_LATCHED`） | 上层流程当前状态 |

@@ -28,6 +28,7 @@ public final class DriverIOGamepad implements DriverIO {
     inputs.resetForward = gamepad.getStartButton();
     inputs.holdHeading = gamepad.getFaceUpButton();
     inputs.alignPose = gamepad.getFaceLeftButton();
+    inputs.lateralAlign = gamepad.getFaceRightButton();
     inputs.dpadUp = gamepad.getDpadUpButton();
     inputs.dpadDown = gamepad.getDpadDownButton();
   }

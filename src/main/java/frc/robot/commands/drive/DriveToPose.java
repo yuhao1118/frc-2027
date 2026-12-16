@@ -2,6 +2,8 @@
 // 起点冻结目标，稳定到位、超时、接管和定位故障分别结束命令。
 package frc.robot.commands.drive;
 
+import frc.robot.field.FieldGeometry;
+import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -13,6 +15,7 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
@@ -70,15 +73,17 @@ public final class DriveToPose implements Command {
   private final DoubleSupplier clock;
   private final BooleanSupplier manualOverride;
 
+  private final Field field;
+  private final double approachDistance;
+  private Pose2d finalPose;
+  private boolean approaching;
   private Pose2d target;
   private double started;
   private double stableSince;
   private boolean stabilityActive;
 
   // 限加速度后的输出速度，场地坐标。
-  private double vx;
-  private double vy;
-  private double omega;
+  private ChassisVelocities velocity;
 
   private boolean settledOnce;
   private boolean atGoal;
@@ -91,6 +96,25 @@ public final class DriveToPose implements Command {
       Options options,
       DoubleSupplier clock,
       BooleanSupplier manualOverride) {
+    this(drive, poseState, target, options, clock, manualOverride, null, 0);
+  }
+
+  public DriveToPose(
+      Drive drive,
+      PoseState poseState,
+      Supplier<Pose2d> target,
+      Options options,
+      DoubleSupplier clock,
+      BooleanSupplier manualOverride,
+      Field field,
+      double approachDistance) {
+    if (!Double.isFinite(approachDistance)
+        || approachDistance < 0
+        || (approachDistance > 0 && field == null)) {
+      throw new IllegalArgumentException("Invalid approach distance or missing field");
+    }
+    this.field = field;
+    this.approachDistance = approachDistance;
     this.drive = drive;
     this.poseState = poseState;
     targetSupplier = target;
@@ -118,15 +142,28 @@ public final class DriveToPose implements Command {
     settledOnce = false;
     atGoal = false;
     result = Result.RUNNING;
-    target = targetSupplier.get();
-    if (!poseState.precise()) {
+    finalPose = targetSupplier.get();
+    target = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
+    approaching = !target.equals(finalPose);
+    Logger.recordOutput("Assist/FinalPose", finalPose);
+    logTarget();
+    if (!poseState.precise() || !insideField(finalPose) || !insideField(target)) {
       finish(Result.FAULT);
       return;
     }
-    var measured = poseState.getVelocity().toFieldRelative(poseState.getRotation());
-    vx = measured.vx;
-    vy = measured.vy;
-    omega = measured.omega;
+    velocity = poseState.getVelocity().toFieldRelative(poseState.getRotation());
+  }
+
+  private boolean insideField(Pose2d point) {
+    return field == null || FieldGeometry.contains(field, point.getX(), point.getY(), 0);
+  }
+
+  private void logTarget() {
+    String stage = "FINAL";
+    if (approaching) {
+      stage = "APPROACH";
+    }
+    Logger.recordOutput("Assist/Stage", stage);
     Logger.recordOutput("Assist/TargetPose", target);
   }
 
@@ -143,11 +180,21 @@ public final class DriveToPose implements Command {
     // 目标与误差在场地坐标计算，输出按当前估计朝向转换。
     double now = clock.getAsDouble();
     var pose = poseState.getPose();
+    // 切换只发生一次，保留速度斜坡和总超时。先切目标，再计算本周期的误差。
+    if (approaching
+        && pose.getTranslation().getDistance(target.getTranslation()) <= .10
+        && Math.abs(target.getRotation().minus(pose.getRotation()).getRadians())
+            <= Math.toRadians(5)) {
+      target = finalPose;
+      approaching = false;
+      stabilityActive = false;
+      logTarget();
+    }
     double xError = target.getX() - pose.getX();
     double yError = target.getY() - pose.getY();
     double headingError = target.getRotation().minus(pose.getRotation()).getRadians();
     updateVelocity(xError, yError, headingError);
-    drive.runVelocity(new ChassisVelocities(vx, vy, omega).toRobotRelative(pose.getRotation()));
+    drive.runVelocity(velocity.toRobotRelative(pose.getRotation()));
     updateCompletion(now, xError, yError, headingError);
     logErrors(xError, yError, headingError);
   }
@@ -162,33 +209,15 @@ public final class DriveToPose implements Command {
       targetVy *= maxSpeed / targetSpeed;
     }
 
-    // 平移按合速度限制加速度，避免两个轴分别限幅改变方向。
-    double deltaVx = targetVx - vx;
-    double deltaVy = targetVy - vy;
-    double deltaSpeed = Math.hypot(deltaVx, deltaVy);
-    if (deltaSpeed > 0) {
-      double ramp = Math.min(1, options.acceleration() * drive.controlPeriod() / deltaSpeed);
-      vx += deltaVx * ramp;
-      vy += deltaVy * ramp;
-    }
-
-    double desiredOmega =
-        Math.clamp(
-            Drive.HEADING_KP * headingError,
-            -drive.driveModel().maxOmega(),
-            drive.driveModel().maxOmega());
-    omega +=
-        Math.clamp(
-            desiredOmega - omega,
-            -options.angularAcceleration() * drive.controlPeriod(),
-            options.angularAcceleration() * drive.controlPeriod());
+    velocity = DriveCommands.ramp(drive, options, velocity, targetVx, targetVy, headingError);
   }
 
   /** 稳定到位要求位置、航向与实测速度同时达标并保持约定时长。 */
   private void updateCompletion(double now, double xError, double yError, double headingError) {
     var measured = poseState.getVelocity();
     boolean within =
-        Math.hypot(xError, yError) <= options.positionTolerance()
+        !approaching
+            && Math.hypot(xError, yError) <= options.positionTolerance()
             && Math.abs(headingError) <= options.angleTolerance()
             && Math.hypot(measured.vx, measured.vy) <= options.speedTolerance()
             && Math.abs(measured.omega) <= options.omegaTolerance();
@@ -220,6 +249,7 @@ public final class DriveToPose implements Command {
   private void finish(Result r) {
     result = r;
     atGoal = false;
+    Logger.recordOutput("Assist/AtGoal", false);
     drive.stop();
     Logger.recordOutput("Assist/Result", r.name());
   }

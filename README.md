@@ -48,7 +48,17 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 
 ## 核心功能
 
-- **底盘驾驶**：手柄遥控、锁轮、保向和自动对位。
+- **底盘驾驶**：手柄遥控、锁轮、保向、侧向对齐和完整对位。以下主按钮按手柄上的位置命名。
+
+  | 按住 | 行为 |
+  | --- | --- |
+  | 下 | X 锁轮，优先级最高 |
+  | 左 | 完整对位。先去练习目标前的接近点，再到最终点。已经接近时直接去最终点 |
+  | 右 | 侧向对齐。驾驶员控制沿目标轴进退，程序校正侧偏与朝向 |
+  | 上 | 保持按下时的车头朝向，驾驶员控制平移 |
+
+  同时按下时按表中从上到下的顺序选择。锁轮、接管、失效或高优先级退出后，先松开全部辅助键再重按。未知联盟时两种对位只停车。Start 只在没有辅助键或锁轮时重置驾驶参考。练习点是蓝方 (3 m, 3 m, 0°) 和官方红方换边结果。仅在已确认净空的区域使用。详见[坐标与控制](docs/reference/coordinates-config.md)。
+
 - **自动路线**：Choreo 制作轨迹、PathPlanner 约束四轮运动，`straight`/`arc` 示例路线。
 - **视觉定位**：融合轮组、陀螺仪与多相机 AprilTag 观测，供驾驶辅助和自动控制使用。
 - **电梯**：遥控中按十字键上、下到达对应高度；使能后电梯先自动复位到底部，再响应请求；位置闭环由 TalonFX 完成，流程由唯一的上层状态机根图调度。
@@ -58,7 +68,7 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 
 - [`Robot`](src/main/java/frc/robot/Robot.java) — 管理日志与周期顺序；[`RobotContainer`](src/main/java/frc/robot/RobotContainer.java) — 装配模块与连接依赖、协调周期入口与关闭。
 - [`controls/`](src/main/java/frc/robot/controls/) — 手柄输入与按钮绑定。
-- [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。
+- [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。[DriveCommands](src/main/java/frc/robot/commands/drive/DriveCommands.java) 统一处理驾驶输入和速度限制。保向、侧向对齐、完整对位各自决定目标、接管与结束条件。
 - [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、灯效）及各模式 IO 实现；位姿估计在底盘内。
 - [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：状态和转移写在 `buildRootGraph()` 里，登记请求、编排机构动作。
 - [`lib/`](src/main/java/frc/robot/lib/) — 各机构共用、和赛题无关的代码：复位类、仿真用的硬限位。

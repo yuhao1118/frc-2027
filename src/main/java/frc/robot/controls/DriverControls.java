@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Rotation2d;
 
 /** 每个按钮循环周期一份可记录快照。这是输入状态，不是执行机构子系统。 */
@@ -19,6 +20,15 @@ public final class DriverControls {
       boolean slow,
       Rotation2d forwardDirection) {}
 
+  enum Assist {
+    NONE,
+    HEADING,
+    LATERAL,
+    POSE
+  }
+
+  private Assist active = Assist.NONE;
+  private boolean waitForRelease;
   private final DriverIO io;
   // 联盟取自框架 DriverStation（容器统一入口），与系统时钟同类全局状态。
   private final Supplier<Optional<Alliance>> alliance;
@@ -34,6 +44,7 @@ public final class DriverControls {
     io.updateInputs(inputs);
     // 记录本周期手柄快照，回放由 Logger 恢复。
     Logger.processInputs("Driver", inputs);
+    updateAssist();
     Logger.recordOutput("Driver/ForwardDirection", forwardDirection());
   }
 
@@ -58,6 +69,47 @@ public final class DriverControls {
 
   public boolean resetForward() {
     return inputs.resetForward;
+  }
+
+  /** 从已记录的按键快照只仲裁一次。高优先级退出时，低优先级必须重新按。 */
+  private void updateAssist() {
+    if (!inputs.connected || (!RobotState.isTeleopEnabled() && assistHeld())) {
+      suppressAssist();
+      return;
+    }
+    if (!assistHeld()) {
+      active = Assist.NONE;
+      waitForRelease = false;
+      return;
+    }
+    if (inputs.xLock || waitForRelease) {
+      suppressAssist();
+      return;
+    }
+    if (inputs.alignPose) {
+      active = Assist.POSE;
+    } else if (active == Assist.POSE) {
+      suppressAssist();
+    } else if (inputs.lateralAlign) {
+      active = Assist.LATERAL;
+    } else if (active == Assist.LATERAL) {
+      suppressAssist();
+    } else {
+      active = Assist.HEADING;
+    }
+  }
+
+  void suppressAssist() {
+    waitForRelease = true;
+    active = Assist.NONE;
+  }
+
+  boolean assistHeld() {
+    return inputs.alignPose || inputs.lateralAlign || inputs.holdHeading;
+  }
+
+  Assist assist() {
+    return active;
   }
 
   public boolean holdHeading() {

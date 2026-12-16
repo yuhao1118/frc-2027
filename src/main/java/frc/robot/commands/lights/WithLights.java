@@ -23,6 +23,6 @@ public final class WithLights {
                 })
             .whenExited(() -> handle[0].close())
             .named("LightsLease/" + task.source());
-    return Command.parallel(command, lease).named(command.name());
+    return Command.race(command, lease).named(command.name());
   }
 }

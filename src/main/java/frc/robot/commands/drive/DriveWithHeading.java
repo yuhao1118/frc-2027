@@ -76,14 +76,7 @@ public final class DriveWithHeading implements Command {
         DriveCommands.robotRelative(driverRequest, drive.driveModel(), poseState.getRotation());
     var heading = headingTarget();
     double error = heading.minus(poseState.getRotation()).getRadians();
-    double desired =
-        Math.clamp(
-            Drive.HEADING_KP * error,
-            -drive.driveModel().maxOmega(),
-            drive.driveModel().maxOmega());
-    double acceleration = Drive.HEADING_ACCELERATION * drive.controlPeriod();
-    omega += Math.clamp(desired - omega, -acceleration, acceleration);
-
+    omega = DriveCommands.headingVelocity(drive, omega, error, Drive.HEADING_ACCELERATION);
     velocity.omega = omega;
     drive.runVelocity(velocity);
 
