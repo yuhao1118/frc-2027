@@ -39,6 +39,12 @@
 
 取消重运行须输入可复现：在自动刚开始且车身尚未离开起点时禁用取消。若已行驶改变初态，直接再次使能即可——自动开始时 `resetPose` 会把模型和估计一起摆回起点，相当于重新摆放。读本次 `Scheduler/Events` 与新 `Auto/Phase` 及最终 `Result`，不只读残留 `SUCCESS`。
 
+### 自动失败与交接
+
+- 运行中若 `RobotState/Pose/Healthy` 变假，核对同拍 `Auto/Reason=POSE_UNHEALTHY`、`Auto/Result=FAULT` 和 `Drive/Request=Idle`。恢复后不可自行启动。
+- 通过 [AutoFactoryTest](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java) 的原生协程示例检查两个门各触发一次、重启可重新触发、红蓝换边与首段重置一次。机构已就绪但首段超时、等待中抢占底盘或请求被替换时，续段不能启动。计划不连续或实际位置偏离时，续段应在发出运动请求前报 DISCONTINUITY，不能重置消除偏差。此场景仅用调度测试验证。
+- 在相同禁用 SIM 场景用一个 NT 客户端依次订阅摘要和全部 AdvantageKit 键。统一订阅周期，跳过初次同步后统计接收字节增量。恢复时核对 Issues 发空数组。
+
 ## 4. 电梯复位场景
 
 | 场景 | 输入 | 观测字段 | 结束判据 |

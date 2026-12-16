@@ -11,7 +11,7 @@ import org.wpilib.system.Timer;
 
 /** 电梯机构：提供去某个位置、保持、停止三个基础命令，以及位置和故障状态的查询。 */
 public final class Elevator implements Mechanism, AutoCloseable {
-  /** 故障原因：只用于日志和诊断。 */
+  /** 故障原因：供请求资格和整车诊断读取。 */
   public enum Fault {
     NONE,
     DISCONNECTED,
@@ -32,6 +32,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
   private double targetMeters;
   // 当前故障：去某个位置、保持这两个命令开始时清除，检测到故障时记下原因；停止命令不清除。
   private Fault fault = Fault.NONE;
+  private boolean motionComplete;
 
   public Elevator(ElevatorIO io, ElevatorConfig config, BooleanSupplier enabled) {
     this.io = io;
@@ -73,6 +74,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
               applyGoal(meters);
               // 3. 判断完成条件：到位就结束；一直没到位就是运动超时。
               if (atTarget(meters)) {
+                motionComplete = true;
                 return;
               }
               if (motionTimedOut(meters)) {
@@ -132,6 +134,30 @@ public final class Elevator implements Mechanism, AutoCloseable {
     return fault != Fault.NONE;
   }
 
+  /** 最近一次位置命令是否已稳定完成。读取不会推进去抖器。 */
+  public boolean motionComplete() {
+    return motionComplete;
+  }
+
+  /** 用同一份输入判断申请动作的资格，复位等待单独报告。 */
+  public Fault faultReason() {
+    if (!inputs.connected) {
+      return Fault.DISCONNECTED;
+    }
+    if (inputs.resetTimedOut) {
+      return Fault.RESET_TIMEOUT;
+    }
+    return fault;
+  }
+
+  /** 按请求的原始目标复核，避免把后续 hold 的锁定位置当成原来的目标。 */
+  public boolean stillAt(double meters) {
+    return enabled.getAsBoolean()
+        && inputs.initialized
+        && faultReason() == Fault.NONE
+        && withinTarget(meters);
+  }
+
   // ===== 基础命令共用的每周期步骤 =====
 
   /** 每个周期调用一次：推进复位，再检查断连和复位超时。出现故障时零输出并返回 false。 */
@@ -152,6 +178,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
 
   /** 进入一次运动时调用一次：可运动时间清零，稳定时间重新计算。 */
   private void startMotion() {
+    motionComplete = false;
     movableTime.restart();
     // 送入一次“不在目标”，去抖器重新开始计稳定时间。
     settleDebouncer.calculate(false);
@@ -186,7 +213,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
   }
 
   private void recordOutputs() {
-    boolean atGoal = enabled.getAsBoolean() && inputs.connected && withinTolerance();
+    boolean atGoal = enabled.getAsBoolean() && inputs.connected && withinTarget(targetMeters);
     Logger.recordOutput("Elevator/Goal", targetMeters);
     Logger.recordOutput("Elevator/Position", inputs.positionMeters);
     Logger.recordOutput("Elevator/Velocity", inputs.velocityMps);
@@ -197,11 +224,6 @@ public final class Elevator implements Mechanism, AutoCloseable {
     // 仿真真值独立记录，供观测区分估计与物理。
     Logger.recordOutput("Simulation/Elevator/Position", inputs.positionMeters);
     Logger.recordOutput("Simulation/Elevator/Velocity", inputs.velocityMps);
-  }
-
-  private boolean withinTolerance() {
-    return Math.abs(targetMeters - inputs.positionMeters) < config.toleranceMeters()
-        && Math.abs(inputs.velocityMps) < config.settleVelocityMps();
   }
 
   @Override

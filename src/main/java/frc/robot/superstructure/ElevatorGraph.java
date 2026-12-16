@@ -3,7 +3,7 @@
 package frc.robot.superstructure;
 
 import frc.robot.subsystems.elevator.Elevator;
-import frc.robot.superstructure.ElevatorContext.Request;
+import frc.robot.superstructure.Superstructure.Goal;
 import java.util.function.Supplier;
 import org.wpilib.command3.StateMachine;
 import org.wpilib.command3.StateMachine.State;
@@ -34,8 +34,8 @@ final class ElevatorGraph {
     moveToLower.onEnter(() -> root.enterState("MOVE_LOWER"));
     // 离开能收到请求的状态时提交请求；退出回调先于计算下一个状态执行。
     idle.onExit(context::commit);
-    moveToUpper.onExit(context::commit);
-    moveToLower.onExit(context::commit);
+    moveToUpper.onExit(this::leaveMove);
+    moveToLower.onExit(this::leaveMove);
 
     // 2. 故障转移：这条流程的任何状态检测到故障，都转入停止状态。
     // 全局转移先声明：同一周期内多条转移同时成立时，先声明的生效。
@@ -44,7 +44,13 @@ final class ElevatorGraph {
     // 3. 业务转移。
     Supplier<State> requestedAction =
         () -> {
-          if (context.current() == Request.UPPER) {
+          if (elevator.inFault()) {
+            return stopped;
+          }
+          if (context.current() == null || context.current().isFinished()) {
+            return idle;
+          }
+          if (context.current().goal == Goal.UPPER) {
             return moveToUpper;
           }
           return moveToLower;
@@ -52,6 +58,7 @@ final class ElevatorGraph {
     // 等待请求的状态在请求到来时结束，转到请求对应的动作状态。
     idle.switchTo(requestedAction).whenComplete();
     // 动作完成后回到等待；动作中来了新请求，立即转到新请求对应的动作状态。
+    machine.switchFromAny(moveToUpper, moveToLower).to(idle).when(context::withdrawn);
     moveToUpper.switchTo(idle).whenComplete();
     moveToUpper.switchTo(requestedAction).when(context::hasPending);
     moveToLower.switchTo(idle).whenComplete();
@@ -59,5 +66,11 @@ final class ElevatorGraph {
     // 停止状态在有新请求时结束，回到等待状态。
     stopped.switchTo(idle).whenComplete();
     return idle;
+  }
+
+  private void leaveMove() {
+    if (!elevator.inFault()) {
+      context.leaveMove(elevator.motionComplete());
+    }
   }
 }

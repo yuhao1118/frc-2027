@@ -175,6 +175,25 @@ class RobotContainerTest {
   }
 
   @Test
+  void healthUsesSnapshotsAndOnlyRequiresDriverInTeleop() {
+    driver.connected = false;
+    elevatorIO.initialized = false;
+    tick();
+    int reads = io.reads;
+    container.afterScheduler();
+    assertEquals(reads, io.reads);
+    assertEquals(List.of("DRIVER_DISCONNECTED"), container.healthState().getIssues());
+    setMode(RobotMode.AUTONOMOUS, true);
+    tick();
+    container.afterScheduler();
+    assertTrue(container.healthState().getIssues().isEmpty());
+    elevatorIO.connected = false;
+    tick();
+    container.afterScheduler();
+    assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
+  }
+
+  @Test
   void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
     startDriving();
     assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);

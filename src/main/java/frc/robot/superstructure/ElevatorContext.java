@@ -1,47 +1,78 @@
-// 上下文：电梯流程长期存在的状态——待处理的请求和已提交的请求。请求只在这里保存，流程读取它。
-// 请求遥控只负责记录，提交发生在离开能收到请求的状态时；进入停止状态会清掉还没提交的请求。
+// 只保留当前和待处理两次电梯请求，后来者替换未执行的请求。
+// 结果跟随请求对象，旧请求的调用者不会读到下一次动作的完成状态。
 package frc.robot.superstructure;
 
-/** 电梯流程的上下文：待处理的请求和已提交的请求。 */
+import frc.robot.superstructure.Superstructure.Action;
+import frc.robot.superstructure.Superstructure.Status;
+
 final class ElevatorContext {
-  /** 电梯请求：去上位或下位。 */
-  enum Request {
-    UPPER,
-    LOWER
-  }
+  private Action pending;
+  private Action current;
 
-  // 待处理的请求：后来的替换先到的。已提交的请求：离开等待请求的状态或动作状态时提交，转移目标读取它。
-  private Request pending;
-  private Request current;
-
-  void requestUpper() {
-    pending = Request.UPPER;
-  }
-
-  void requestLower() {
-    pending = Request.LOWER;
+  void submit(Action action) {
+    if (pending != null) {
+      pending.transition(Status.SUPERSEDED, "REPLACED");
+    }
+    pending = action;
   }
 
   boolean hasPending() {
     return pending != null;
   }
 
-  /** 提交待处理的请求：没有待处理的请求时什么也不做。 */
+  Action current() {
+    return current;
+  }
+
+  Action latest() {
+    if (pending != null) {
+      return pending;
+    }
+    return current;
+  }
+
   void commit() {
     if (pending == null) {
       return;
     }
+    if (current != null) {
+      current.transition(Status.SUPERSEDED, "REPLACED");
+    }
     current = pending;
     pending = null;
+    current.transition(Status.RUNNING, "MOVING");
   }
 
-  /** 进入停止状态时清掉待处理的请求：恢复需要一个新的请求。 */
-  void discardPending() {
+  void leaveMove(boolean completed) {
+    if (completed) {
+      // 自然完成回到 IDLE，让它处理同一周期收到的新请求。
+      current.transition(Status.SUCCESS, "NONE");
+    } else if (!withdrawn()) {
+      commit();
+    }
+  }
+
+  boolean withdrawn() {
+    return current != null && current.status() == Status.CANCELLED;
+  }
+
+  void withdraw(Action action) {
+    if (action == pending) {
+      pending = null;
+    } else if (action != current) {
+      return;
+    }
+    action.transition(Status.CANCELLED, "WITHDRAWN");
+  }
+
+  void clear(Status result, String reason) {
+    if (current != null) {
+      current.transition(result, reason);
+    }
+    if (pending != null) {
+      pending.transition(result, reason);
+    }
+    current = null;
     pending = null;
-  }
-
-  /** 已提交的请求；等待请求的状态提交之前为 null。 */
-  Request current() {
-    return current;
   }
 }
