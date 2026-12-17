@@ -16,8 +16,11 @@ import com.ctre.phoenix6.signals.GravityTypeValue;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.MotorAlignmentValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.robot.lib.hardware.ctre.TalonFXPower;
 import frc.robot.lib.hardware.reset.LimitReset;
 import frc.robot.lib.hardware.reset.PositionReset;
+import java.util.OptionalDouble;
 
 /** 电梯 Phoenix IO：leader 带一台反向的 follower，位置闭环用 MotionMagicVoltage。 */
 public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
@@ -31,11 +34,8 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
 
   private final BaseStatusSignal positionSignal;
   private final BaseStatusSignal velocitySignal;
-  private final BaseStatusSignal motorVoltageSignal;
-  private final BaseStatusSignal statorCurrentSignal;
-  // follower 跟随 leader 的输出，依赖 leader 的 MotorVoltage 持续发布；这里显式设频。
-  private final BaseStatusSignal followerVoltageSignal;
-  private final BaseStatusSignal followerCurrentSignal;
+  private final TalonFXPower leaderPower;
+  private final TalonFXPower followerPower;
 
   // 装配是否成功：配置写入、follower 请求和信号设频都成功。
   private final boolean configured;
@@ -48,7 +48,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
   private final VoltageOut calibrationRequest = new VoltageOut(0).withEnableFOC(true);
   private final LimitReset reset;
 
-  public ElevatorIOPhoenix(ElevatorConfig config) {
+  public ElevatorIOPhoenix(ElevatorConfig config, TalonFXLimitWriter limitWriter) {
     this.config = config;
     leader = new TalonFX(config.leaderMotorId(), new CANBus());
     follower = new TalonFX(config.followerMotorId(), new CANBus());
@@ -59,19 +59,20 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
         follower.setControl(new Follower(leader.getDeviceID(), MotorAlignmentValue.Opposed));
     positionSignal = leader.getPosition();
     velocitySignal = leader.getVelocity();
-    motorVoltageSignal = leader.getMotorVoltage();
-    statorCurrentSignal = leader.getStatorCurrent();
-    followerVoltageSignal = follower.getMotorVoltage();
-    followerCurrentSignal = follower.getStatorCurrent();
+    leaderPower = new TalonFXPower(leader);
+    followerPower = new TalonFXPower(follower);
+    // Follower 依赖主机的 MotorVoltage 持续发布。
     StatusCode frequencyStatus =
         BaseStatusSignal.setUpdateFrequencyForAll(
             50,
             positionSignal,
             velocitySignal,
-            motorVoltageSignal,
-            statorCurrentSignal,
-            followerVoltageSignal,
-            followerCurrentSignal);
+            leaderPower.voltage,
+            leaderPower.stator,
+            followerPower.voltage,
+            followerPower.stator);
+    leaderPower.finishSetup(limitWriter);
+    followerPower.finishSetup(limitWriter);
     configured =
         leaderConfigStatus.isOK()
             && followerConfigStatus.isOK()
@@ -112,19 +113,29 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
         BaseStatusSignal.refreshAll(
             positionSignal,
             velocitySignal,
-            motorVoltageSignal,
-            statorCurrentSignal,
-            followerVoltageSignal,
-            followerCurrentSignal);
+            leaderPower.voltage,
+            leaderPower.stator,
+            followerPower.voltage,
+            followerPower.stator);
     inputs.positionMeters = position();
     inputs.velocityMps = velocity();
-    inputs.appliedVolts = motorVoltageSignal.getValueAsDouble();
-    inputs.statorCurrentAmps = statorCurrentSignal.getValueAsDouble();
-    inputs.followerVolts = followerVoltageSignal.getValueAsDouble();
-    inputs.followerStatorCurrentAmps = followerCurrentSignal.getValueAsDouble();
+    inputs.appliedVolts = leaderPower.voltage.getValueAsDouble();
+    inputs.statorCurrentAmps = leaderPower.stator.getValueAsDouble();
+    inputs.followerVolts = followerPower.voltage.getValueAsDouble();
+    inputs.followerStatorCurrentAmps = followerPower.stator.getValueAsDouble();
     inputs.initialized = reset.isInitialized();
     inputs.resetTimedOut = reset.isTimedOut();
     inputs.connected = configured && refreshStatus.isOK();
+    // 供电采样失败只影响配电摘要，不改变复位与运动健康判据。
+    BaseStatusSignal.refreshAll(leaderPower.supply, followerPower.supply);
+    leaderPower.readInputs(inputs, 0);
+    followerPower.readInputs(inputs, 1);
+  }
+
+  @Override
+  public void setSupplyLimits(OptionalDouble cap) {
+    leaderPower.setSupplyLimit(cap);
+    followerPower.setSupplyLimit(cap);
   }
 
   // ===== PositionReset.Device：堵转复位需要的设备访问，每个方法一行 =====
@@ -152,7 +163,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
 
   @Override
   public double statorCurrentAmps() {
-    return statorCurrentSignal.getValueAsDouble();
+    return leaderPower.stator.getValueAsDouble();
   }
 
   /** 推进堵转复位：判定在 LimitReset 里。 */
@@ -189,6 +200,8 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
 
   @Override
   public void close() {
+    leaderPower.close();
+    followerPower.close();
     leader.close();
     follower.close();
   }

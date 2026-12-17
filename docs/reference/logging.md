@@ -7,9 +7,11 @@
 | `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
 | `/DriverStation/*` | DSAttached、AllianceStation、RobotMode、OpMode、Enabled | 驾驶站附着、站位、模式、具体选项和使能。与元数据的 SIM / 实车身份分开 |
 | `/Driver` | 摇杆、按钮、连接，含 `LateralAlign` | 旧日志缺少侧向键时默认 false。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
-| `/Power/Inputs` | Present、Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | 配电断连时仅采用主控电压；旧日志缺表时 MissingInputs 为真，保持原驾驶比例 |
-| `/RealOutputs/Power/*` | EffectiveVoltageVolts、BudgetAmps、Drive/RequestedAmps、Drive/GrantedAmps、FloorShortfall、MissingInputs | 预算与分配诊断；请求按速度估算，不是实测电流 |
-| `/RealOutputs/RobotState/Power/*` | Level、DriveScale | NORMAL / CONSERVE / CRITICAL 与底盘缩放比例；回放比较 `/ReplayOutputs/` 下同名字段 |
+| `/Power/Inputs` | Version、Present、Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | Version=1 采用逐台供电电流。PDH 总电流只作对照，掉线时改用主控电压。旧版只有电压时按电压与动作推演，整表缺失时只看动作，两者均标 MissingInputs |
+| `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
+| 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。BASELINE 为启动读回，OK 为厂商写入成功。回放只恢复诊断 |
+| `/RealOutputs/RobotState/Power/*` | Intent、Profile、Reason、VoltageVolts、SupplyCurrentAmps、ValidMotors、MotorCount、MissingInputs | 动作 NORMAL / ELEVATOR_UP，保护 CONSERVE / CRITICAL 优先。合计仅含有效正向取电，缺测时只报部分和。回放比较 `/ReplayOutputs/` 下同名字段 |
+| `/RealOutputs/Drive/Power/*`、`/RealOutputs/Elevator/Power/*` | DriveAmps、SteerAmps、SupplyAmps 和 DriveCapAmps、SteerCapAmps、CapAmps | 分组取电合计与本周期各台候选上限。Cap 为 0 表示恢复原配置。实际确认看各台 LimitConfirmedAmps |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames` | 结构化 `FrameObservation` 数组及相机状态（@AutoLog，不经 Gson） | 曝光/发布/同步、标签数、距离、歧义、求解策略（含 `CONSTRAINED`）、独立航向、位姿；TagIds 与 TagCameraIndices 保存最新检测快照和逐项对应的相机来源。`FrameObservation` 实际 109 字节，`solve` 为 int32 枚举 |
 | `/RealOutputs/Vision/<逻辑名>/Connected` | `Boolean`，逐相机逐周期 | 真实连接状态；Published ≠ Connected ≠ Accepted。Boolean 属于 Discrete Fields，dashboard 用 stripes 展示 |

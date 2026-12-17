@@ -6,8 +6,8 @@
 
 | 类 | 内容 | 生产方 | 消费方 | 日志 |
 | --- | --- | --- | --- | --- |
-| `PoseState` | 位姿、速度、定位健康状态和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | 底盘命令、`ControlBindings`、`AutoFactory`、灯效、`GamePieceState`、配电需求估算 | `RobotState/Pose/*` |
-| [PowerState](PowerState.java) | 配电等级与底盘比例 | [PowerManager.update()](../subsystems/power/PowerManager.java) 在位姿发布后、调度前调用 `accept` | [Drive.runVelocity](../subsystems/drive/Drive.java) 读取 `driveScale()` | `RobotState/Power/*` |
+| `PoseState` | 位姿、速度、定位健康状态和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | 底盘命令、`ControlBindings`、`AutoFactory`、灯效、`GamePieceState` | `RobotState/Pose/*` |
+| [PowerState](PowerState.java) | 动作意图、生效档位、原因、电压、正向供电合计和完整性 | 调度后 [PowerManager.publishState()](../subsystems/power/PowerManager.java) 调用 `accept` 发布一次 | [Drive.writeOutputs()](../subsystems/drive/Drive.java) 和 [Elevator.writeOutputs()](../subsystems/elevator/Elevator.java) 读取 `getProfile()` | `RobotState/Power/*` |
 | `HealthState` | 定位、电梯、相机和遥控手柄的当前异常 | `afterScheduler` 末尾读取本周期已有快照，每周期更新，变化才记录 | 驾驶端摘要，代码用 `getIssues()` 读取，不参与控制 | `RobotState/Health/Issues` |
 | `GamePieceState` | 各来源道具在场地坐标下的位姿 | 容器每周期在输出阶段调用 `update()`，从 `PoseState` 取当前位姿 | 目前只有 AdvantageScope 显示；代码里用 `getPieces(key)` 读取 | `RobotState/GamePieces/<key>` |
 | `RobotComponentState` | 9 项机器人组件在机器人坐标系下的位姿，供 AdvantageScope 显示关节 | 容器每周期在输出阶段调用 `update()`，从电梯高度的供应者取数 | 目前只有 AdvantageScope 显示；代码里用 `getComponents()` 读取 | `RobotState/RobotComponents` |

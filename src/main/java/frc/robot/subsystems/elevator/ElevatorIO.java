@@ -3,12 +3,19 @@
 // 电梯用限位堵转复位：真实 IO 持有复位对象，推进方法 reset() 在下面声明。
 package frc.robot.subsystems.elevator;
 
+import frc.robot.lib.hardware.ctre.TalonFXPower;
+import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
 
 /** 电梯 IO 边界：读传感器、写位置目标、停止或复位，不做控制决策。 */
 public interface ElevatorIO extends AutoCloseable {
   @AutoLog
-  class ElevatorIOInputs {
+  class ElevatorIOInputs extends TalonFXPower.Inputs {
+    // 供电数组顺序为主机、从机。
+    public ElevatorIOInputs() {
+      super(2);
+    }
+
     public double positionMeters;
     public double velocityMps;
     public double appliedVolts;
@@ -21,6 +28,8 @@ public interface ElevatorIO extends AutoCloseable {
     public boolean resetTimedOut;
     public boolean connected;
   }
+
+  default void setSupplyLimits(OptionalDouble cap) {}
 
   default void updateInputs(ElevatorIOInputs inputs) {}
 

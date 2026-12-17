@@ -5,6 +5,7 @@ package frc.robot.superstructure;
 
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.Elevator.Fault;
+import frc.robot.subsystems.power.PowerProfile;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
@@ -119,6 +120,19 @@ public final class Superstructure {
   /** 自动程序只提交一次，拒绝后不排队，也不主动解除故障。 */
   public Action request(Goal goal) {
     return submit(goal, false);
+  }
+
+  /** 待处理请求尚未接管机构，不能替换正在执行的动作意图。 */
+  public PowerProfile powerIntent() {
+    var action = context.current();
+    if (action != null
+        && action.status() == Status.RUNNING
+        && action.goal == Goal.UPPER
+        && elevator.isEnabled()
+        && unavailableReason().equals("NONE")) {
+      return PowerProfile.ELEVATOR_UP;
+    }
+    return PowerProfile.NORMAL;
   }
 
   public String unavailableReason() {

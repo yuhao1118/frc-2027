@@ -1,25 +1,60 @@
-// 调度前读取配电输入，按连续异常时长降级，逐级恢复。
-// 底盘是当前唯一参与预算的负载，比例通过 PowerState 发布。
+// 输入阶段用同周期电机实测值和配电电压推进保护锁。
+// 调度后读取根图当前意图，保护优先，向 PowerState 发布唯一快照。
 package frc.robot.subsystems.power;
 
 import frc.robot.robotstate.PowerState;
-import frc.robot.robotstate.PowerState.Level;
-import frc.robot.subsystems.power.PowerAllocator.Priority;
-import frc.robot.subsystems.power.PowerAllocator.Request;
+import java.util.List;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.util.Alert;
 
 public final class PowerManager implements AutoCloseable {
+  /** 按电机汇总正向取电，保留缺测数量，回馈不能抵消其他电机的负载。 */
+  public record Load(double amps, int valid, int count) {
+    public static Load from(double[] supply, boolean[] valid, int start, int count) {
+      int samples = 0;
+      double amps = 0;
+      for (int i = start; i < start + count; i++) {
+        if (!valid[i] || !Double.isFinite(supply[i])) continue;
+        amps += Math.max(0, supply[i]);
+        samples++;
+      }
+      return new Load(amps, samples, count);
+    }
+
+    public Load plus(Load other) {
+      return new Load(amps + other.amps, valid + other.valid, count + other.count);
+    }
+
+    public boolean complete() {
+      return count > 0 && valid == count;
+    }
+  }
+
+  public record Snapshot(
+      PowerProfile intent,
+      PowerProfile profile,
+      String reason,
+      double voltageVolts,
+      Load motors,
+      boolean missingInputs) {}
+
   private final PowerIO io;
   private final PowerIOInputsAutoLogged inputs = new PowerIOInputsAutoLogged();
   private final DoubleSupplier clock;
-  private final DoubleSupplier demand;
+  private final Supplier<PowerProfile> intent;
+  private final List<Supplier<Load>> sources;
   private final PowerState state;
-  private final Hold critical = new Hold(0.3);
-  private final Hold conserve = new Hold(0.5);
-  private final Hold overload = new Hold(1);
-  private final Hold recovery = new Hold(2);
+  private final Hold conserve = new Hold(PowerConfig.CONSERVE_SECONDS);
+  private final Hold overload = new Hold(PowerConfig.OVERLOAD_SECONDS);
+  private final Hold recovery = new Hold(PowerConfig.RECOVERY_SECONDS);
+  private PowerProfile protection = PowerProfile.NORMAL;
+  private String reason = "NONE";
+  private Load motors = new Load(0, 0, 0);
+  private double voltage;
+  private double lastTime = Double.NEGATIVE_INFINITY;
+
   private final Alert offline =
       new Alert(
           "Power",
@@ -35,62 +70,107 @@ public final class PowerManager implements AutoCloseable {
           "Check battery voltage and essential loads.",
           Alert.Level.HIGH);
 
-  public PowerManager(PowerIO io, DoubleSupplier clock, DoubleSupplier demand, PowerState state) {
+  public PowerManager(
+      PowerIO io,
+      DoubleSupplier clock,
+      PowerState state,
+      Supplier<PowerProfile> intent,
+      List<Supplier<Load>> sources) {
     this.io = io;
     this.clock = clock;
-    this.demand = demand;
     this.state = state;
+    this.intent = intent;
+    this.sources = List.copyOf(sources);
   }
 
-  public void update() {
-    io.updateInputs(inputs);
-    Logger.processInputs("Power/Inputs", inputs);
-    double voltage = inputs.controllerVolts;
-    if (inputs.connected) voltage = inputs.voltageVolts;
-    Level level = Level.NORMAL;
-    if (inputs.present) level = evaluate(voltage, clock.getAsDouble());
-    double budget =
-        PowerConfig.BUDGET_AMPS
-            * switch (level) {
-              case NORMAL -> 1.0;
-              case CONSERVE -> 0.6;
-              case CRITICAL -> 0.35;
-            };
-    double requested = demand.getAsDouble();
-    var allocation =
-        PowerAllocator.allocate(
-            budget, new Request(Priority.ESSENTIAL, requested, PowerConfig.FLOOR_AMPS));
-    state.accept(level, allocation.scale(0, requested));
-    offline.set(inputs.present && !inputs.connected);
-    limited.set(level == Level.CONSERVE);
-    severe.set(level == Level.CRITICAL || allocation.shortfall());
-    Logger.recordOutput("Power/MissingInputs", !inputs.present);
-    Logger.recordOutput("Power/EffectiveVoltageVolts", voltage);
-    Logger.recordOutput("Power/BudgetAmps", budget);
-    Logger.recordOutput("Power/Drive/RequestedAmps", requested);
-    Logger.recordOutput("Power/Drive/GrantedAmps", allocation.granted()[0]);
-    Logger.recordOutput("Power/FloorShortfall", allocation.shortfall());
-  }
-
-  private Level evaluate(double voltage, double now) {
-    boolean low = critical.update(voltage < 10.2, now);
-    boolean weak = conserve.update(voltage < 11, now);
-    boolean high =
-        overload.update(
-            inputs.connected && inputs.totalCurrentAmps > PowerConfig.BUDGET_AMPS * 1.1, now);
-    boolean healthy =
-        Double.isFinite(voltage)
-            && voltage > 11.6
-            && (!inputs.connected || inputs.totalCurrentAmps < PowerConfig.BUDGET_AMPS);
-    boolean recovered = recovery.update(state.level() != Level.NORMAL && healthy, now);
-    if (!Double.isFinite(voltage) || voltage <= 0 || low) return Level.CRITICAL;
-    if (recovered) {
-      recovery.reset();
-      if (state.level() == Level.CRITICAL) return Level.CONSERVE;
-      return Level.NORMAL;
+  public void readInputs() {
+    motors = new Load(0, 0, 0);
+    for (var source : sources) {
+      motors = motors.plus(source.get());
     }
-    if (state.level() == Level.NORMAL && (weak || high)) return Level.CONSERVE;
-    return state.level();
+    io.updateInputs(inputs, motors.amps());
+    Logger.processInputs("Power/Inputs", inputs);
+    boolean useDistribution =
+        inputs.connected && Double.isFinite(inputs.voltageVolts) && inputs.voltageVolts > 0;
+    voltage = inputs.controllerVolts;
+    if (useDistribution) voltage = inputs.voltageVolts;
+    if (inputs.present) evaluate(clock.getAsDouble());
+    offline.set(inputs.present && !useDistribution);
+    limited.set(protection == PowerProfile.CONSERVE);
+    severe.set(protection == PowerProfile.CRITICAL);
+  }
+
+  public void publishState() {
+    var requested = intent.get();
+    var profile = protection;
+    if (protection == PowerProfile.NORMAL) profile = requested;
+    boolean missing = !inputs.present || inputs.version == 0 || !motors.complete();
+    state.accept(new Snapshot(requested, profile, reason, voltage, motors, missing));
+  }
+
+  private void evaluate(double now) {
+    if (now < lastTime) {
+      conserve.reset();
+      overload.reset();
+      recovery.reset();
+    }
+    lastTime = now;
+    if (!Double.isFinite(voltage) || voltage <= 0) {
+      enterCritical("NO_VOLTAGE");
+    } else if (voltage < PowerConfig.CRITICAL_VOLTS) {
+      enterCritical("LOW_VOLTAGE");
+    } else if (protection != PowerProfile.NORMAL && healthy()) {
+      conserve.reset();
+      overload.reset();
+      if (recovery.update(true, now)) recoverOneLevel(now);
+    } else {
+      recovery.reset();
+      if (protection != PowerProfile.CRITICAL) checkConservation(now);
+    }
+  }
+
+  private void enterCritical(String cause) {
+    protection = PowerProfile.CRITICAL;
+    reason = cause;
+    recovery.reset();
+    conserve.reset();
+    overload.reset();
+  }
+
+  private boolean healthy() {
+    if (voltage <= PowerConfig.RECOVERY_VOLTS) return false;
+    // 旧日志没有供电电流，只按电压推演。
+    if (inputs.version == 0) return true;
+    return motors.complete() && motors.amps() < PowerConfig.RECOVERY_AMPS;
+  }
+
+  private void recoverOneLevel(double now) {
+    recovery.reset();
+    if (protection == PowerProfile.CRITICAL) {
+      protection = PowerProfile.CONSERVE;
+      reason = "RECOVERING";
+      // 本帧也是下一级连续健康的起点。
+      recovery.update(true, now);
+    } else {
+      protection = PowerProfile.NORMAL;
+      reason = "NONE";
+    }
+  }
+
+  private void checkConservation(double now) {
+    boolean weak = conserve.update(voltage < PowerConfig.CONSERVE_VOLTS, now);
+    boolean overloadActive =
+        overload.update(inputs.version > 0 && motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
+    if (inputs.version > 0 && !motors.complete()) {
+      reason = "MISSING_CURRENT";
+    } else if (overloadActive) {
+      reason = "OVERLOAD";
+    } else if (weak) {
+      reason = "WEAK_VOLTAGE";
+    } else {
+      return;
+    }
+    protection = PowerProfile.CONSERVE;
   }
 
   private static final class Hold {

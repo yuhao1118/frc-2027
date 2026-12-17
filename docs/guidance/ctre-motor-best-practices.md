@@ -77,7 +77,9 @@
 - **装配期完整 apply**：`getConfigurator().apply(config)` 一次把完整 `TalonFXConfiguration` 写入设备。
 - **受控点只更新相关组**：初始化后如改组仅 apply 相应组，不能拿新默认组把同组其他字段误覆盖。
 - **检查 StatusCode**：参数改变时在明确受控点只更新相关组并检查 `StatusCode`，不写"永久只能 apply 一次"。
-- **不周期 apply/refresh/optimize 配置**：不周期重复 `getConfigurator().apply`/`getConfigurator().refresh`（配置读取）或 `optimizeBusUtilization`，不新建后台配置线程或重试框架。这不禁止 `StatusSignal.refresh`/`refreshAll` 的正常周期输入刷新（见 §3.1）。
+- **不周期 apply/refresh/optimize 配置**：不周期重复 `getConfigurator().apply`/`getConfigurator().refresh`（配置读取）或 `optimizeBusUtilization`，不为单个机构另建后台线程或周期重试。这不禁止 `StatusSignal.refresh`/`refreshAll` 的正常周期输入刷新（见 §3.1）。
+
+**供电限额的唯一异步例外**。总线优化完成后调用 `TalonFXPower.finishSetup(limitWriter)` 读回每台基线，首次 RxTimeout 仅再读一次。没有基线就告警并禁止覆盖。主线程确定目标，REAL/SIM 在全车共用的 `TalonFXLimitWriter` 中串行执行 `apply(CurrentLimitsConfigs, timeout)`。只改 Supply 上限及使能，保留 Stator、SupplyCurrentLowerLimit、SupplyCurrentLowerTime，恢复时写原组。相同目标不排任务。重启、重连或失败后进入禁用时允许重同步。失去确认时阻止放宽，每台分别记录目标和结果。主循环在读输入时只接收已完成的配置结果，在输出时核对目标。已在途的写入不能撤回，下一轮根据最新目标纠正。关机顺序是停提交、取消待写、等待在途退出、释放设备。
 
 ### 2.2 电流限制
 
@@ -97,6 +99,8 @@
 信号发布频率按用途设，依赖信号不漏。
 
 ### 3.1 信号依赖与发布频率
+
+本工程每台 TalonFX 都在 IO 内绑定 `TalonFXPower`，电压、Stator、Supply 各一份缓存。供电设为 50 Hz，设频及优化结束后核对实际频率，同总线批量刷新。原始值保留符号，逐台记录状态和年龄。断连、状态异常、时间戳无效、超过 100 ms 或非有限值标缺测。机构只汇总有效正向 Supply，Follower 单独计入，堵转仍读 Stator。
 
 - **getXXX() 默认隐式 refresh**：`getMotorVoltage()` 等默认触发缓存刷新（非阻塞）。
 - **getXXX(false) 不 refresh**：仅在已由输入阶段或 native DAQ 刷新数据的前提下复制缓存对象。
@@ -305,6 +309,7 @@ API 注意：
 
 - [ ] **选型**（§1.2/§1.3）：四维已定，FOC 显式设，MMVelocity 不用 CruiseVelocity，swerve 不叠 MM。
 - [ ] **配置**（§2.1）：装配期完整 `apply`，受控点检查 `StatusCode`，不周期 apply 配置。
+- [ ] **配电接入** 核对逐台 Supply、复位依赖、独立判错、装配基线、按目标去重、异步确认和 REPLAY 无写入。
 - [ ] **电流限制**（§2.2）：Stator/Supply/TorqueCurrent 三类不混，厂商默认不当安全值。
 - [ ] **反馈比率**（§2.3）：转数关系用配置比率，SI 换算在 IO 边界。
 - [ ] **信号发布**（§3.1）：依赖信号显式设频，`refreshAll` 不替代设备发布。

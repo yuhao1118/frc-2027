@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.power.PowerProfile;
 import frc.robot.superstructure.Superstructure.Goal;
 import frc.robot.superstructure.Superstructure.Status;
 import frc.robot.support.FakeElevatorIO;
@@ -113,6 +114,7 @@ class SuperstructureTest {
     superstructure.requestUpper();
     // 请求立即提交给动作状态，动作状态写入上位目标。
     runUntil(() -> io.targetMeters == UPPER, 5);
+    assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
     assertEquals("MOVE_UPPER", superstructure.stateName());
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
 
@@ -121,6 +123,7 @@ class SuperstructureTest {
     runUntil(
         () -> "IDLE".equals(superstructure.stateName()),
         (int) Math.ceil(config.settleSeconds() / 0.01) + 5);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertEquals(List.of("Superstructure/IDLE", "Elevator/Hold"), elevatorCommands());
     assertEquals(UPPER, io.targetMeters, 1e-9);
   }
@@ -130,9 +133,11 @@ class SuperstructureTest {
     superstructure.requestUpper();
     runUntil(() -> io.targetMeters == UPPER, 5);
 
-    // 移动中再按键：动作状态立即改到新请求对应的目标。
+    // 待处理请求尚未替换正在执行的请求。
     superstructure.requestLower();
+    assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
     runUntil(() -> io.targetMeters == LOWER, 5);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertEquals("MOVE_LOWER", superstructure.stateName());
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
@@ -189,6 +194,7 @@ class SuperstructureTest {
     // 复位完成后重新按键才执行。
     superstructure.requestUpper();
     runUntil(() -> io.targetMeters == UPPER, 5);
+    assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
     assertEquals("MOVE_UPPER", superstructure.stateName());
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
@@ -208,6 +214,7 @@ class SuperstructureTest {
     io.resetTimedOut = false;
     superstructure.requestLower();
     runUntil(() -> "MOVE_LOWER".equals(superstructure.stateName()), 5);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertEquals("MOVE_LOWER", superstructure.stateName());
     int resetCallsSoFar = io.resetCalls;
     tick(3);
@@ -220,6 +227,7 @@ class SuperstructureTest {
     runUntil(() -> io.targetMeters == UPPER, 5);
     Scheduler.getDefault().cancel(rootGraph);
     assertTrue(io.stopped);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertTrue(elevatorCommands().isEmpty());
   }
 
@@ -230,6 +238,7 @@ class SuperstructureTest {
     setEnabled(false);
     tick();
     assertTrue(io.stopped);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertTrue(elevatorCommands().isEmpty());
   }
 

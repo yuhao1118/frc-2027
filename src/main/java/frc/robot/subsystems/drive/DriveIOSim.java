@@ -9,6 +9,7 @@ import com.ctre.phoenix6.swerve.SimSwerveDrivetrain;
 import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import frc.robot.generated.TunerConstants6766;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import java.util.concurrent.atomic.AtomicReference;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
@@ -31,18 +32,11 @@ public final class DriveIOSim extends DriveIOPhoenix {
   private double lastTickTime = Timer.getMonotonicTimestamp();
   private int placements;
 
-  public DriveIOSim() {
-    this(DriveConfig.combatA(), Pose2d.ZERO);
-  }
-
-  public DriveIOSim(DriveConfig config) {
-    this(config, Pose2d.ZERO);
-  }
-
-  public DriveIOSim(DriveConfig config, Pose2d initialPose) {
+  public DriveIOSim(DriveConfig config, Pose2d initialPose, TalonFXLimitWriter limitWriter) {
     this(
         config,
         initialPose,
+        limitWriter,
         simulationModule(TunerConstants6766.FrontLeft),
         simulationModule(TunerConstants6766.FrontRight),
         simulationModule(TunerConstants6766.BackLeft),
@@ -50,8 +44,11 @@ public final class DriveIOSim extends DriveIOPhoenix {
   }
 
   private DriveIOSim(
-      DriveConfig config, Pose2d initialPose, SwerveModuleConstants<?, ?, ?>... modules) {
-    super(config, TunerConstants6766.DrivetrainConstants, modules);
+      DriveConfig config,
+      Pose2d initialPose,
+      TalonFXLimitWriter limitWriter,
+      SwerveModuleConstants<?, ?, ?>... modules) {
+    super(limitWriter, config, TunerConstants6766.DrivetrainConstants, modules);
     simModel =
         new DriveSimModel(
             initialPose,

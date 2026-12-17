@@ -9,6 +9,7 @@ import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
+import frc.robot.subsystems.power.PowerManager.Load;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
 import java.util.Optional;
@@ -33,6 +34,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   private final DrivePoseEstimator poseEstimator;
   private final PoseState poseState;
   private final PowerState powerState;
+
   private final BooleanSupplier disabled;
   private final double controlPeriod;
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
@@ -91,6 +93,25 @@ public final class Drive implements Mechanism, AutoCloseable {
     kinematics = new SwerveDriveKinematics(model.moduleTranslations());
   }
 
+  /** 只汇总已由 Logger 恢复的本周期输入。 */
+  public Load powerUsage() {
+    var drive = Load.from(inputs.supplyCurrentAmps, inputs.supplyValid, 0, 4);
+    var steer = Load.from(inputs.supplyCurrentAmps, inputs.supplyValid, 4, 4);
+    Logger.recordOutput("Drive/Power/DriveAmps", drive.amps());
+    Logger.recordOutput("Drive/Power/SteerAmps", steer.amps());
+    return drive.plus(steer);
+  }
+
+  /** 运动请求仍由命令下发，空闲和禁用时也需要同步设备配置。 */
+  public void writeOutputs() {
+    var profile = powerState.getProfile();
+    var drive = config.driveLimit(profile);
+    var steer = config.steerLimit(profile);
+    Logger.recordOutput("Drive/Power/DriveCapAmps", drive.orElse(0));
+    Logger.recordOutput("Drive/Power/SteerCapAmps", steer.orElse(0));
+    io.setSupplyLimits(drive, steer);
+  }
+
   public void readInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Drive/State", inputs);
@@ -139,13 +160,11 @@ public final class Drive implements Mechanism, AutoCloseable {
     if (norm > config.drive().maxVelocity()) {
       scale = config.drive().maxVelocity() / norm;
     }
-    double power = powerState.driveScale();
     var limited =
         new ChassisVelocities(
-            requested.vx * scale * power,
-            requested.vy * scale * power,
-            Math.clamp(requested.omega, -config.drive().maxOmega(), config.drive().maxOmega())
-                * power);
+            requested.vx * scale,
+            requested.vy * scale,
+            Math.clamp(requested.omega, -config.drive().maxOmega(), config.drive().maxOmega()));
 
     // generator 只离散化一次，输出的最终轮力直接发布给 IO。
     previous =

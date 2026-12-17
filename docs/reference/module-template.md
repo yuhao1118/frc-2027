@@ -8,11 +8,21 @@
 | --- | --- | --- |
 | 1 · 定义参数和 IO | 新模块包、模块 *Config | 单位/标定状态明确，IO 只读传感器和写设备。共用开发规则见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md)（目录与职责、周期与运行模式）；若拟用 CTRE 电机，按设备文档节规则从当前任务 worktree 根 Read 完整 [CTRE 电机使用手册](../guidance/ctre-motor-best-practices.md) 再定义 IO |
 | 2 · 装配 | 模块 *Assembly、RobotContainer | 实车代号创建真实设备，SIM 装配厂商仿真设备与机构模型，REPLAY 不建设备 |
-| 3 · 排周期 | beforeScheduler 的输入阶段 | 记录一次输入后再执行控制；输入顺序由容器显式排列 |
+| 3 · 排周期 | beforeScheduler 的输入阶段和 afterScheduler 的输出阶段 | 记录一次输入后再执行控制，需响应配电的机构在档位发布后调用 writeOutputs() |
 | 4 · 基础命令与上层流程 | 机构类的基础命令与状态查询、`superstructure/` 的根图、`controls/ControlBindings` | 机构提供基础命令和状态查询，每周期怎么动写在命令里；上层流程只组装这些命令，状态和转移写在流程文件（`XxxGraph`）里（见[上层流程模板](superstructure-template.md)）；按钮绑定只提交请求 |
 | 5 · 验证 | 普通测试及模块闭环 | 禁用、断连、超时、复位和同日志回放可复现 |
 
 需要的其他模块能力通过接口/供应者传入；机构 IO 不读取底盘、按钮或全局容器。目标、反馈和实际输出分别记录，进度完成不自动替代到位判断。
+
+### CTRE 机构的供电
+
+参照 [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) 和上面的模板。新增一台电机时，供电代码有三个接入点。
+
+1. 装配时为现有电机创建 `TalonFXPower`。所有信号设频与总线优化完成后，调用 `finishSetup(limitWriter)`。全车共用一个 `TalonFXLimitWriter`，只有容器负责创建和关闭它。
+2. 机构的输入类继承 `TalonFXPower.Inputs`，构造时传电机台数。IO 批量刷新后每台调用一次 `readInputs(inputs, index)`，主从各占一项。保持原有反馈和健康判据。机构在 `Logger.processInputs` 后汇总实测值，装配时把 `mechanism::powerUsage` 交给 PowerManager。
+3. 机构 `writeOutputs()` 读取本周期的 `PowerState`，按本地 Config 把档位转成上限。IO 调用每台电机的 `setSupplyLimit(cap)`，空值恢复原配置。相同目标自动去重。只改某个档位的限额时，改机构 Config 即可。
+
+### 复位与仿真
 
 有限行程的机构（行程两端有硬限位）上电后先复位，位置读数才可信。判定、计时和写入零点的逻辑在 `lib/hardware/reset/` 的复位类里（堵转复位 `LimitReset`、绝对编码器复位 `AbsoluteEncoderReset`），机构按设计选一种，由真实 IO 实现 `PositionReset.Device` 并接入；复位由机构的基础命令每个周期推进，复位完成前不下发目标，复位超时按故障处理。写法和仿真做法见模板末尾，参考实现是电梯。仿真从不在复位起点的位置开始，并给位置读数加零位偏置，每次仿真都会经过复位。
 

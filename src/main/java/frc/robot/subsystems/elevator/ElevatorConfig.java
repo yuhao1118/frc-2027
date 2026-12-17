@@ -3,6 +3,8 @@
 package frc.robot.subsystems.elevator;
 
 import frc.robot.lib.hardware.reset.LimitReset;
+import frc.robot.subsystems.power.PowerProfile;
+import java.util.OptionalDouble;
 
 /** 不可变电梯参数：设备、TalonFX 闭环、到位判据与物理量。 */
 public record ElevatorConfig(
@@ -40,6 +42,15 @@ public record ElevatorConfig(
   /** 钳制目标到合法行程范围。 */
   public double clampGoal(double goal) {
     return Math.clamp(goal, minMeters, maxMeters);
+  }
+
+  /** 主从各自的上限。上行优先时保留已标定的正常配置。 */
+  OptionalDouble supplyLimit(PowerProfile profile) {
+    return switch (profile) {
+      case NORMAL, ELEVATOR_UP -> OptionalDouble.empty();
+      case CONSERVE -> OptionalDouble.of(24);
+      case CRITICAL -> OptionalDouble.of(14);
+    };
   }
 
   public static ElevatorConfig combatA() {

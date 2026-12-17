@@ -8,6 +8,7 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
@@ -24,6 +25,7 @@ import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsAssembly;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.power.PowerAssembly;
+import frc.robot.subsystems.power.PowerIO;
 import frc.robot.subsystems.power.PowerManager;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
@@ -57,12 +59,15 @@ public final class RobotContainer implements AutoCloseable {
       Field field,
       Elevator elevator,
       Lights lights,
-      PowerManager power) {}
+      PowerIO powerIO,
+      PowerState powerState,
+      TalonFXLimitWriter limitWriter) {}
 
   private final PoseState poseState;
   private final HealthState healthState;
   private final Drive drive;
   private final PowerManager power;
+  private final TalonFXLimitWriter limitWriter;
   private final Field field;
   private final Vision vision;
   private final DriverControls controls;
@@ -77,13 +82,20 @@ public final class RobotContainer implements AutoCloseable {
   public RobotContainer(PoseState poseState, Modules modules) {
     this.poseState = poseState;
     this.drive = modules.drive();
-    this.power = modules.power();
+    this.limitWriter = modules.limitWriter();
     this.controls = modules.controls();
     this.vision = modules.vision();
     this.field = modules.field();
     this.elevator = modules.elevator();
     this.lights = modules.lights();
     this.superstructure = new Superstructure(elevator);
+    this.power =
+        new PowerManager(
+            modules.powerIO(),
+            Timer::getTimestamp,
+            modules.powerState(),
+            superstructure::powerIntent,
+            List.of(drive::powerUsage, elevator::powerUsage));
     this.healthState =
         new HealthState(
             poseState,
@@ -110,11 +122,13 @@ public final class RobotContainer implements AutoCloseable {
     // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
     var poseState = new PoseState(Timer::getTimestamp);
     var powerState = new PowerState();
-    var power =
-        PowerAssembly.create(
-            mode, poseState, driveConfig.drive().maxVelocity(), powerState, Timer::getTimestamp);
+    TalonFXLimitWriter limitWriter = null;
+    if (mode != Mode.REPLAY) {
+      limitWriter = new TalonFXLimitWriter();
+    }
     var driveBuilt =
-        DriveAssembly.create(mode, driveConfig, Timer::getTimestamp, poseState, powerState);
+        DriveAssembly.create(
+            mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter);
     var drive = driveBuilt.drive();
     var field = FieldAssembly.create();
     var vision =
@@ -123,9 +137,22 @@ public final class RobotContainer implements AutoCloseable {
     var lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
     var controls = ControlsAssembly.create(mode, ALLIANCE);
     // 为电梯提供使能状态。
-    var elevator = ElevatorAssembly.create(mode, elevatorConfig, RobotState::isEnabled).elevator();
+    var elevator =
+        ElevatorAssembly.create(
+                mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter)
+            .elevator();
     return new RobotContainer(
-        poseState, new Modules(drive, controls, vision, field, elevator, lights, power));
+        poseState,
+        new Modules(
+            drive,
+            controls,
+            vision,
+            field,
+            elevator,
+            lights,
+            PowerAssembly.createIO(mode),
+            powerState,
+            limitWriter));
   }
 
   /** 位姿状态：位姿、速度和定位健康状态从这里读。 */
@@ -189,12 +216,15 @@ public final class RobotContainer implements AutoCloseable {
     vision.updateInputs();
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    power.update();
+    power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();
   }
 
   public void afterScheduler() {
+    power.publishState();
+    drive.writeOutputs();
+    elevator.writeOutputs();
     // 持久灯效续租在 Lights.render 内部完成；机器人组件和道具状态在末端更新。
     lights.render();
     robotComponentState.update();
@@ -214,6 +244,10 @@ public final class RobotContainer implements AutoCloseable {
     var scheduler = Scheduler.getDefault();
     scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
     scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
+    // 取消排队配置并等待在途调用退出，最后才释放设备。
+    if (limitWriter != null) {
+      limitWriter.close();
+    }
     vision.close();
     lights.close();
     elevator.close();
