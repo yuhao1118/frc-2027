@@ -1,12 +1,13 @@
 ---
 name: frc-observe
-description: 需要看实际数据时使用。查字段、选临时 RobotPy 代码或现成脚本采集分析；实车经标准 SFTP 列候选→下载→读元数据/事件确认目标运行→SDK 读取。触发：要查位姿/轮组/定位质量/调度事件、要导出 CSV、要核对源日志与回放、要取实车日志排查。
+description: 需要看实际数据或用 ascope CLI 在 AdvantageScope 观测仿真、日志时使用。查字段、选临时 RobotPy 代码或现成脚本采集分析；实车经标准 SFTP 列候选→下载→读元数据/事件确认目标运行→SDK 读取。触发：要查位姿/轮组/定位质量/调度事件、要导出 CSV、要核对源日志与回放、要取实车日志排查。
 ---
 
 # frc-observe：观测与取证
 
 ## 触发时机
 
+- 需要用 AdvantageScope 观察仿真、检查模型、回看日志或取图。
 - 需要读 NT 实时字段或 `.wpilog` 历史数据，回答一个关于实际行为的问题。
 - 需要导出某时段某字段的 CSV，或核对源日志 `/RealOutputs/` 与回放 `/ReplayOutputs/` 同名字段。
 - 需要经标准 SFTP 取实车日志并匹配某次运行。
@@ -22,6 +23,10 @@ description: 需要看实际数据时使用。查字段、选临时 RobotPy 代�
 
 ## 动作
 
+### 图形观测与截图
+
+按[命令行观测](../../../dashboards/advantagescope/README.md#命令行观测)用 ascope 选择项目资产、SIM 或指定日志。CLI 或桌面端缺失时，交给 [frc-setup](../frc-setup/SKILL.md) 做[单项安装与自检](../../../docs/guidance/workspace-setup.md#ascope-cli)，再重试。核实实际数据源、时间和视图内容，标明无法验证的部分。只查数值可直接走下方流程。
+
 ### 本地数据
 
 1. 按 logging.md 的路径对应定位字段：NT 实时 `/AdvantageKit/RealOutputs/<字段>`、源日志 `/RealOutputs/<字段>`、回放 `/ReplayOutputs/<字段>`。
@@ -32,7 +37,7 @@ description: 需要看实际数据时使用。查字段、选临时 RobotPy 代�
 
 ### 实车日志获取
 
-6. 经标准 SFTP 列远程候选，按文件名/时间初筛；本机已配置非交互认证时 `sftp -b <项目外临时批处理文件> systemcore@robot.local`，批处理内容 `cd <日志目录>`/`ls -lt`/`get`，文件放项目外用完即弃。不在下载前用本地 DataLogReader 读远程文件。
+6. 先确认用户已授权访问目标实车。经标准 SFTP 列远程候选，按文件名/时间初筛；本机已配置非交互认证时 `sftp -b <项目外临时批处理文件> systemcore@robot.local`，批处理内容 `cd <日志目录>`/`ls -lt`/`get`，文件放项目外用完即弃。不在下载前用本地 DataLogReader 读远程文件。
 7. 把候选下载到本地（被忽略目录）；下载后读元数据（`RobotMode`、`DriveCalibrationVersion`）、`Auto/Name`、`Scheduler/Events` 确认目标运行与时间段。候选多个时输出选择依据（与用户指定机器人/路线/时间及事件一致），不凭空断言唯一。
 8. 用 SDK 读字段与时段；`AKIT_LOG_PATH=<下载日志> ./gradlew run` 产 `_replayed`，用 `wpilog_query.py replay-compare` 比较同一日志里的 `/RealOutputs/...` 与 `/ReplayOutputs/...` 同名字段；AdvantageScope `File → Open Log(s)` 打开同一 wpilog 做历史播放。
 9. **版本对应**：优先核对日志已有 GitSHA/GitDirty/配置诊断字段和部署记录。当前 Robot.java 无 GitSHA/精确部署 commit，记录明确缺口，核对用户部署版本，不将当前 HEAD 当那次实测版本。无独立真值的实车日志只提供估计误差，需要真值时明确下一轮测量。
@@ -45,4 +50,4 @@ description: 需要看实际数据时使用。查字段、选临时 RobotPy 代�
 
 - 数据正常则记录结论，结束。
 - 异常交 [frc-debug](../frc-debug/SKILL.md) 定位修复。
-- 实车 SFTP 端点不可达时记录 T12 传输未验证，完成所有独立工作；不自建 SFTP 服务或改系统 SSH 配置。
+- 实车 SFTP 端点不可达时记录实车日志传输未验证，完成所有独立工作；不自建 SFTP 服务或改系统 SSH 配置。

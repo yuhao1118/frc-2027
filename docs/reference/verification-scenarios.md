@@ -12,9 +12,10 @@
 | `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
 | `ElevatorIOSim` | 继承 `ElevatorIOPhoenix` 复用配置、请求和复位逻辑；`ElevatorSim` 自带行程限位，电梯从行程中部开始，转子读数带 0.3 m 零位偏置。顶住底部限位时模型速度为 0，CTRE 官方仿真算出堵转电流，复位经真实 IO 完成。 |
-| `RobotContainer`（生产构造器） | SIM 模式经 `DriveAssembly.create(SIM,...)` → `DriveIOSim`、`VisionAssembly.create(SIM,...)` → `VisionIOPhotonVisionSim`、`LightsIOSim` 装配全部 IO，真实控制代码经调度器驱动这些 IO。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
+| [PowerIOSim](../../src/main/java/frc/robot/subsystems/power/PowerIOSim.java) | `BatterySim` 根据估算负载生成配电遥测，不改全局电压。看配电输入与底盘预算时区分模型估算和实测电流。 |
+| [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) | 各模块 Assembly 按 SIM 选择 IO，再由唯一构造器接线，运行相同控制逻辑。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
 
-功能开发时要求对应 Sim IO 跟随 IO/功能变化更新。改物理模型或 Sim IO 行为后跑定位/视觉测试。
+按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。
 
 ## 2. 启动与输入
 

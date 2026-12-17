@@ -6,7 +6,8 @@
 
 | 类 | 内容 | 生产方 | 消费方 | 日志 |
 | --- | --- | --- | --- | --- |
-| `PoseState` | 位姿、速度、定位健康状态和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | 底盘命令、`ControlBindings`、`AutoFactory`、灯效、`GamePieceState` | `RobotState/Pose/*` |
+| `PoseState` | 位姿、速度、定位健康状态和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | 底盘命令、`ControlBindings`、`AutoFactory`、灯效、`GamePieceState`、配电需求估算 | `RobotState/Pose/*` |
+| [PowerState](PowerState.java) | 配电等级与底盘比例 | [PowerManager.update()](../subsystems/power/PowerManager.java) 在位姿发布后、调度前调用 `accept` | [Drive.runVelocity](../subsystems/drive/Drive.java) 读取 `driveScale()` | `RobotState/Power/*` |
 | `HealthState` | 定位、电梯、相机和遥控手柄的当前异常 | `afterScheduler` 末尾读取本周期已有快照，每周期更新，变化才记录 | 驾驶端摘要，代码用 `getIssues()` 读取，不参与控制 | `RobotState/Health/Issues` |
 | `GamePieceState` | 各来源道具在场地坐标下的位姿 | 容器每周期在输出阶段调用 `update()`，从 `PoseState` 取当前位姿 | 目前只有 AdvantageScope 显示；代码里用 `getPieces(key)` 读取 | `RobotState/GamePieces/<key>` |
 | `RobotComponentState` | 9 项机器人组件在机器人坐标系下的位姿，供 AdvantageScope 显示关节 | 容器每周期在输出阶段调用 `update()`，从电梯高度的供应者取数 | 目前只有 AdvantageScope 显示；代码里用 `getComponents()` 读取 | `RobotState/RobotComponents` |
@@ -18,7 +19,7 @@
 - 构造函数只接收依赖：时钟、其他状态类、来源的供应者。
 - 发布用一个方法，每周期调用一次。来源能主动推送时用 `accept(快照)`；来源只能被读取时用 `update()`，由状态类从构造时注入的供应者取数。
 - 读取用 `get...()`、`is...()` 一类的方法，返回最新一份的值或不可变副本。读取不改变状态，也不触发计算来源。
-- 日志在发布时记录，放在 `RobotState/<状态名>/` 下，每周期一条。日志键改名时同步 AdvantageScope 布局和文档。
+- 日志在发布时记录，放在 `RobotState/<状态名>/` 下。通常每周期一条，`HealthState` 等按变化记录的字段以[日志契约](../../../../../../docs/reference/logging.md)为准。日志键改名时同步 AdvantageScope 布局和文档。
 - 快照类型定义在生产方的包里，例如 `DriveStateSnapshot` 在 `subsystems/drive/`。状态类不定义生产方的数据。
 
 ## 使用方式
@@ -62,6 +63,8 @@ drive.runVelocity(DriveCommands.robotRelative(request, drive.driveModel(), poseS
 
 ## 改动后验证
 
+- 增删状态或改变发布时机时，同步上方清单、[架构数据流](../../../../../../ARCHITECTURE.md)和[日志契约](../../../../../../docs/reference/logging.md)中受影响的部分。按实际调用核对生产方和消费方。
+- 改 `PowerState` 时检查 `PowerManagerTest` 及 `RobotContainerTest`。改 `HealthState` 时检查 `HealthStateTest`。
 - 改 `PoseState`：跑 `PoseStateTest`、`DriveStatePublishTest`，以及读取位姿的 `RobotContainerTest`、`DriveAssistTest`、`FollowTrajectoryTest`、`VisionTest`。
 - 改 `GamePieceState`：跑 `GamePieceStateTest`，其中包含 SIM 记录与 REPLAY 恢复的一致性检查。
 - 改 `RobotComponentState`：跑 `RobotComponentStateTest`。

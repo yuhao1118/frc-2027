@@ -18,11 +18,7 @@ specs/
 
 ## 选择 spec 深度
 
-参见 [spec 驱动开发](../docs/guidance/spec-driven-development.md)：
-
-- **Full**：大需求、跨模块、新机构、架构、重要控制/定位融合/日志回放契约/物理模型/依赖变更。必需 spec/plan/research/tasks/test-plan，report 验收后填。
-- **Lite**：明确局部小需求。必需 spec（含技术方案和调研）/tasks/test-plan。
-- **Fast path**：例外，不建 spec 目录。
+按[分类、设计与验收深度](../docs/guidance/spec-driven-development.md)选择 [Full 模板](../docs/reference/spec-full-template.md) 或 [Lite 模板](../docs/reference/spec-lite-template.md)。设计取舍和实际结构复核写在模板已有章节，不另建文件。
 
 ## 维护规则
 
@@ -31,4 +27,4 @@ specs/
 - 活跃任务的修正同步更新对应文档；改变目标、范围、行为、验收或关键方案时重新 review。
 - Lite 的最终行为、验证结果和未验证项写回 `spec.md`；Full 写入 `report.md` 并完成任务清单。
 - 验收报告区分普通测试、仿真和实车；未跑平台不填通过。
-- 任务完成后的可复用经验提升到 `docs/guidance/` 或 `docs/reference/`。
+- 长期要求按[文档维护规则](../docs/AGENTS.md)回到对应任务入口，不能只留在 spec。

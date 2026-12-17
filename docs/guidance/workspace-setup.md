@@ -1,19 +1,19 @@
 # 工作区搭建
 
-第一次克隆本项目时，按下面的顺序安装依赖、初始化五份强队源码，再构建和运行。研究源码放在主克隆外一层，其他人的新电脑也执行这套流程，不依赖某台电脑已有目录。
+**项目 setup 默认按完整工作站搭建**，包括下表各步。以[工作站工具清单](environment.md#41-完整工作站)为准，逐项检查、补装缺项并记录结果。**只编译**时核对[编译必需项](environment.md#1-编译必需项)，进入项目根运行 [README 的构建命令](../../README.md#快速启动)即可。修复单项工具时直接进入对应步骤。
 
 | 步骤 | 操作 | 完成条件 |
 | --- | --- | --- |
-| 1 | 按环境指南安装 Git、JDK 25 与匹配的 WPILib | Java / javac 版本正确，本地 Maven 依赖可用 |
+| 1 | 安装编译环境和完整工作站工具，含 [ascope CLI](#ascope-cli) | Java / javac 版本正确，本地 Maven 依赖可用，CLI 自检找到桌面端 |
 | 2 | 克隆本项目，或进入已有克隆 / worktree | 当前目录是要构建和开发的项目根 |
 | 3 | 定位主克隆，初始化 `research/repos/` 中的五份源码 | 每个仓库来源正确，能读出 commit；已有目录得到复用 |
 | 4 | 构建并通过官方 DS 仿真入口运行交互仿真 | 分别记录构建、测试及实际仿真结果；JNI DS 扩展加载成功 |
 | 5 | 创建项目外 CPython 3.12 venv 装数据读取 SDK，读 NT 与 `.wpilog`；核实标准 SSH/SFTP 与实车日志连接 | `from wpilog import DataLogReader` 可导入；能订阅 NT、读日志时段；客户端可用、连接条件记录 |
-| 6 | 需要生成资产时安装生成工具 | 按批准的开发任务调用官方 corvus / Choreo |
+| 6 | 复核工具清单和各项验证结果 | 报告缺项，生成工具仅核对安装，实际生成另按开发任务执行 |
 
 ## 1. 安装环境
 
-安装方式、版本、平台限制及官方链接见 [环境与依赖](environment.md)。编译需要 Git 2.31+、JDK 25 和 WPILib alpha-8 的依赖；Python 3.9+ 仅在生成 CTRE 常量时需要。
+安装方式、版本、平台限制及官方链接见 [环境与依赖](environment.md)。先检查现有工具，复用满足要求的版本。完整搭建时，桌面工具与 CLI 都要核实。依赖项目文件的检查在进入项目后完成。
 
 以下是当前 Maven 搜索目录旁的 JDK 示例；如果 JDK 安装在别处，改用自己的实际位置。不要把 macOS 路径复制到 Linux。
 
@@ -49,9 +49,37 @@ git --version
 
 确认 Java / javac 输出 25，再继续。上述设置只影响当前终端；要长期生效，在自己的 shell 配置或系统环境设置中保存同样的值。
 
+### ascope CLI
+
+项目 setup 必须同时具备 AdvantageScope 桌面应用和全局安装的 [ascope CLI](https://github.com/yuhao1118/ascope#安装)。仅安装桌面端或临时用 `npx` 运行一次都不满足要求。按[工具清单](environment.md#41-完整工作站)安装桌面端，压缩包要完整解压。若缺少 Node 和 npm，先安装带 npm 的 [Node.js](https://nodejs.org/)。在开发用终端检查 `ascope --version`。在 CLI 对应的 Node 环境用 `npm list --global ascope --depth=0` 核对全局包。已安装且可用时直接做自检。
+
+缺少 CLI 时先查发布包要求，确认当前 Node 满足 `engines.node` 后再全局安装。查询已装版本时把版本号带入包名，例如 `npm view ascope@0.1.1 engines.node`。已有版本管理器时可切换到兼容版本，不必修改其他项目的默认 Node。
+
+```sh
+node --version
+npm --version
+npm view ascope version engines.node
+```
+
+```sh
+npm install --global ascope
+```
+
+安装后核实全局包，再在日常使用的新终端中运行以下自检，避免只在临时切换的 Node 环境中可用。
+
+```sh
+ascope --version
+ascope doctor --json
+```
+
+- 记录 CLI 版本。自检应有 `ok: true`、兼容的 `data.node` 和实际桌面端路径 `data.app`。`data.running: false` 仅表示会话尚未运行，不能据此判定缺装或已连上仿真。
+- 找不到命令时检查当前 Node 对应的 npm 全局目录和 PATH。可用 `command -v ascope` 或 PowerShell 的 `Get-Command ascope` 定位入口。切换过 Node 时，以自检实际使用的运行时为准。
+- 找不到应用时检查安装与解压路径，可用 `ascope doctor --app "实际应用路径" --json` 复核。若必须指定路径，后续启动也传 `--app` 或设置 `ASCOPE_APP`。自检失败记录具体缺项，不能宣布完整工作站就绪。
+- 无需给机器人仓库添加 npm 依赖或另外安装 Skill。图形观测见[布局与数据源](../../dashboards/advantagescope/README.md#命令行观测)。
+
 ## 2. 克隆项目
 
-从团队取得项目仓库地址并替换下面的 `PROJECT_URL` / `$projectUrl`。当前仓库没有配置 origin，本指南不虚构远端地址。已克隆项目的读者直接进入项目根或任务 worktree，继续第 3 节，不重复 clone。
+从团队取得项目仓库地址并替换下面的 `PROJECT_URL` / `$projectUrl`。已克隆项目的读者直接进入项目根或任务 worktree，继续第 3 节，不重复 clone。
 
 macOS / Linux：
 
@@ -196,10 +224,10 @@ Set-Location $projectRoot
 
 ```sh
 # macOS
-HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.dylib" ./gradlew run -Dfrc.sim.pose=0,0,0
+HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.dylib" ./gradlew run -Dfrc.sim.pose=2,2,0
 
 # Linux
-HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.so" ./gradlew run -Dfrc.sim.pose=0,0,0
+HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.so" ./gradlew run -Dfrc.sim.pose=2,2,0
 ```
 
 Windows PowerShell（先单独构建确保 JNI 已提取，再设环境变量）：
@@ -207,7 +235,7 @@ Windows PowerShell（先单独构建确保 JNI 已提取，再设环境变量）
 ```powershell
 .\gradlew.bat build
 $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
-.\gradlew.bat run "-Dfrc.sim.pose=0,0,0"
+.\gradlew.bat run "-Dfrc.sim.pose=2,2,0"
 ```
 
 `run` 会持续运行；验收后 Ctrl+C 停止。先安装对应系统的 FIRST DS。DS 连接、自动选项、手柄和 AdvantageScope 操作见 [README](../../README.md)；标准验证场景（起点、输入、观测字段、结束判据）见 [仿真验证场景](../reference/verification-scenarios.md)。没有手柄时记录遥控未验证，不影响普通构建测试。代码变化后先停旧进程再重启，不能继续用旧进程验收。首次克隆完成不等于各平台或真实设备均已验收。
@@ -395,9 +423,11 @@ $AGENT_VENV/bin/python -I /path/to/read_wpilog.py logs/akit_26-12-04_15-26-36.wp
 
 ## 6. 生成与开发
 
+完整搭建收尾时，按[环境与依赖](environment.md#4-工具分类)逐项报告版本或来源、验证结果、缺项和原因。区分本机工具可用、实际构建、交互仿真、读数和授权实车传输。平台或端点受限时继续独立项目，未验证项单列。
+
 初次搭建不自动重生成资产。生成常量或路径会改变持久文件，先按 [spec 流程](spec-driven-development.md)确认任务，再从当前工作区运行生成工具。
 
-需要生成 CTRE 常量时安装 Python 3.9+，然后：
+需要生成 CTRE 常量时，先按[子系统设备文档要求](../../src/main/java/frc/robot/subsystems/AGENTS.md#设备相关文档)完整阅读所需文档，再从原项目根执行以下命令。
 
 ```sh
 cd "$PROJECT_ROOT"
@@ -413,6 +443,6 @@ py -3 --version
 py -3 scripts\generate_swerve.py
 ```
 
-脚本自动下载官方 corvus `26.70.0`；已有二进制时用 `--corvus` 加它的实际路径，带空格的路径加引号。制作路线用官方 Choreo 打开 `src/main/deploy/choreo/6766-A.chor`，调整模型、求解并导出 `.traj`，不能用自写脚本模拟生成。调用生成脚本或改生成输入前，按 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 设备文档节先 Read [CTRE 底盘接入](ctre-integration.md)（首次完整，应用时重点查对应章节）。
+脚本自动下载官方 corvus；已有二进制时用 `--corvus` 加它的实际路径，带空格的路径加引号。制作路线用官方 Choreo 打开 `src/main/deploy/choreo/6766-A.chor`，调整模型、求解并导出 `.traj`，不能用自写脚本模拟生成。
 
 后续任务按 [Git 规范](git-workflow.md)建任务分支或 worktree，按 [调研指南](research.md)使用参考源码。主克隆外的研究目录由所有 worktree 共用，构建和生成仍留在当前任务工作区。
