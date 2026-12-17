@@ -7,7 +7,7 @@
 **所有持久改动先按[spec 驱动开发](docs/guidance/spec-driven-development.md)分类**，包括测试、文档、配置、脚本、生成资产和重构。按影响与风险决定深度。
 
 - **Full** 用于大需求、跨模块、新机构、架构、重要控制、定位融合、日志回放契约、物理模型或依赖变更。**Lite** 用于明确的局部小需求。
-- 两者均在[任务分支或 worktree](docs/guidance/git-workflow.md)下按[模板与目录约定](specs/AGENTS.md)写齐 `specs/YYYYMMDD-feature/`，一次呈现当前版本供用户 review。**用户明确批准当前版本后才能实施**。此前可只读调研和写 spec，无需为 spec 再建 spec。需求清楚、Agent 自评、历史批准和 `AGENT-HANDOFF.md` 都不能替代本次批准。
+- 两者均在[任务分支或 worktree](docs/guidance/git-workflow.md)下按[模板与目录约定](specs/AGENTS.md)写齐 `specs/YYYYMMDD-feature/`，一次呈现当前版本供用户 review。**用户明确批准当前版本后才能实施**。此前可只读调研和写 spec，无需为 spec 再建 spec。需求清楚、Agent 自评和历史批准都不能替代本次批准。
 - 每个任务只维护一份当前方案，记录 revision、状态、变更和真实确认。反馈同步到相关文档。目标、范围、行为、接口、验收或关键方案变动，先停受影响的实施，更新方案并重新 review。批准范围内的修正直接继续，更新任务和验证，不重复问。已完成的历史 spec 不追改。
 - **Fast path** 仅限用户明确允许跳过，或小而局部、目标明确、不改公共或日志回放契约、不改变硬件安全与重大运行风险、现有模式与验证足够。先说明范围、任务和理由，直接做，交付写验证结果或跳过理由。用户已授权简单明确的文档、入口和导航调整直接实施后验收，已有任务同步其 spec。范围扩大、风险增加或含糊时升级并等待 review。
 
