@@ -1,0 +1,77 @@
+// 独立 JVM 中的桌面入口。只给生产 Robot 加仿真输入和只读的日志观察者。
+// 正常退出前先禁用并断开，进程退出原因另存，供 JUnit 与源日志交叉核实。
+package acceptance;
+
+import frc.robot.Constants;
+import frc.robot.Robot;
+import java.io.IOException;
+import java.net.BindException;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.littletonrobotics.junction.Logger;
+import org.wpilib.framework.RobotBase;
+import org.wpilib.hardware.hal.HAL;
+import sim.SimDriver2027;
+
+public final class SimMain {
+  public static void main(String[] args) throws IOException {
+    Path path = checkEnvironment();
+    var session = new Scenario(args[0]);
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> closeSession(session, path)));
+    RobotBase.startRobot(() -> startRobot(session));
+  }
+
+  private static Path checkEnvironment() throws IOException {
+    if (System.getenv("AKIT_LOG_PATH") != null
+        || !System.getenv().getOrDefault("HALSIM_EXTENSIONS", "").isBlank())
+      throw new IllegalStateException("场景禁止使用回放或外部扩展");
+    // macOS 上通配地址可能漏掉已占用的回环地址。分别检查，不向已有服务发数据。
+    checkPort(new InetSocketAddress(5810));
+    checkPort(new InetSocketAddress("127.0.0.1", 5810));
+    var ipv6 = new InetSocketAddress("::1", 5810);
+    if (!Boolean.getBoolean("java.net.preferIPv4Stack")
+        && NetworkInterface.getByInetAddress(ipv6.getAddress()) != null) checkPort(ipv6);
+    System.out.println("NT 5810 空闲，SIM pid=" + ProcessHandle.current().pid());
+    var path = Path.of(System.getProperty("frc.log"));
+    if (!path.isAbsolute() || Files.exists(path))
+      throw new IllegalArgumentException("期望全新日志 " + path);
+    return path;
+  }
+
+  private static void checkPort(InetSocketAddress address) throws IOException {
+    try (var probe = new ServerSocket()) {
+      probe.setReuseAddress(false);
+      probe.bind(address);
+    } catch (BindException busy) {
+      throw new IllegalStateException("NT 5810 无法绑定 " + address + "，请核对端口和进程所属工作区后重试", busy);
+    }
+  }
+
+  private static Robot startRobot(Scenario session) {
+    if (!RobotBase.isSimulation() || Constants.MODE != Constants.Mode.SIM)
+      throw new IllegalStateException("仅限桌面 SIM");
+    Logger.addDataReceiver(session);
+    var robot = new Robot();
+    session.prepare(new SimDriver2027(), robot.container().poseState());
+    HAL.registerSimPeriodicAfterCallback(
+        () -> {
+          session.tick();
+          // LoggedOpModeRobot 的原生等待不会因 Java interrupt 可靠退出。仅结束这个隔离进程。
+          if (session.finished()) System.exit(0);
+        });
+    return robot;
+  }
+
+  private static void closeSession(Scenario session, Path path) {
+    try {
+      if (!session.finished()) session.cancel();
+      if (session.finished()) Logger.end();
+      Files.writeString(path.resolveSibling("session.txt"), session.outcome() + "\n");
+    } catch (IOException | InterruptedException e) {
+      e.printStackTrace();
+    }
+  }
+}

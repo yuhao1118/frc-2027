@@ -19,26 +19,22 @@
 
 ## 2. 启动与输入
 
-通过官方 DS 输入需先按 [工作区搭建](../guidance/workspace-setup.md) 4.1 节加载 `HALSIM_EXTENSIONS` 对应平台 DS 扩展再启动 SIM；裸 `./gradlew run` 不默认已加载。
+从[验收操作](../guidance/acceptance.md)选择输入，自动执行用 `./gradlew simAcceptance -Pscenario=名称`。每次新起程序，只有 `restart` 在同一进程内使能两次。按[日志契约](logging.md)确认本次源、附着、联盟、模式、选项、使能与禁用边沿。所有场景最后检查禁用后底盘 Idle 和 DS 断开。没有新输入或缺失证据就不能判断通过。
 
-```sh
-./gradlew run -Dfrc.sim.pose=2,2,0
-```
+默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。自动场景按 [TrajectoryConstants](../../src/main/java/frc/robot/pathplanning/TrajectoryConstants.java) 检查估计位置、最短朝向差、轮程速度和角速度连续满足稳定时长。模型真值另报，不能用估计到点推断物理误差。
 
-启动后在 DS 选择对应自动选项，再使能。联盟由容器统一入口读框架 `MatchState`：SIM 无 FMS 时取 DS 选择的联盟，DS 报红则路线换到红方半场；未知保持未知，不兜底为蓝；REAL/REPLAY 同用原生接口，回放由框架 `DriverStation/AllianceStation` 恢复。2,2,0 场景保持蓝方即可。到点标准使用 `TrajectoryConstants` 现有容差（位置 0.03 m、朝向 1.5°、速度 0.10 m/s、角速度 0.12 rad/s、稳定 0.10 s），不另设阈值。
+## 3. 六个可执行场景
 
-记录 `Simulation/GroundTruth` 与 `RobotState/Pose/FusedPose` 各自对 `Auto/TargetPose` 的误差，区分控制到点（FusedPose vs 目标）与真值误差（GroundTruth vs 目标）。NT 与日志路径对应见 [日志契约](logging.md)。
+| 名称 | 要怎样操作 | 本次必须看到什么 |
+| --- | --- | --- |
+| `straight` | 禁用选 straight，等预览和定位就绪再使能 | FollowTrajectory 初始化，Phase 从零推进，Drive 下发速度且模型运动，满足稳定条件，SUCCESS 和 FINISH 后保持 Idle |
+| `arc` | 同上，改选 arc | 同一组到点、运动和退出条件，行驶过程及终点按 arc 的目标核对 |
+| `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
+| `restart` | arc 已运动时禁用，确认取消再使能 | 第一段同禁用停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。生产首段复位会把模型摆回起点，不是从停车处续跑 |
+| `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
+| `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 
-## 3. 四场景
-
-| 场景 | 输入 | 观测字段 | 结束判据 |
-| --- | --- | --- | --- |
-| straight | DS 选 straight 自动选项，使能 | `Auto/Result`、`Auto/TargetPose`、`Simulation/GroundTruth`、`RobotState/Pose/FusedPose` | `Auto/Result=SUCCESS`；到点满足上述容差 |
-| arc | DS 选 arc 自动选项，使能 | 同上 | `Auto/Result=SUCCESS`；到点满足上述容差 |
-| 禁用停车 | straight/arc 运行中 DS 禁用 | `Drive/Request`、`Simulation/TrueVelocity`、`Auto/Result` | `Drive/Request=Idle` 且 `TrueVelocity` 速度衰减至停；`Auto/Result=CANCELLED` |
-| 取消重运行 | 独立从 2,2,0 启动；自动刚开始车身未离起点时 DS 禁用取消，再选同一路线使能 | `Scheduler/Events`、`Auto/Phase`、`Auto/Result` | 本次 `Scheduler/Events` 含 INITIALIZE/INTERRUPT/FINISH；新 `Auto/Phase` 重启；最终 `Auto/Result=SUCCESS` |
-
-取消重运行须输入可复现：在自动刚开始且车身尚未离开起点时禁用取消。若已行驶改变初态，直接再次使能即可——自动开始时 `resetPose` 会把模型和估计一起摆回起点，相当于重新摆放。读本次 `Scheduler/Events` 与新 `Auto/Phase` 及最终 `Result`，不只读残留 `SUCCESS`。
+以下是额外诊断或手动扩展项。按任务选择，六项成功不能推出下列项目都已验收。
 
 ### 自动失败与交接
 
@@ -46,7 +42,9 @@
 - 通过 [AutoFactoryTest](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java) 的原生协程示例检查两个门各触发一次、重启可重新触发、红蓝换边与首段重置一次。机构已就绪但首段超时、等待中抢占底盘或请求被替换时，续段不能启动。计划不连续或实际位置偏离时，续段应在发出运动请求前报 DISCONTINUITY，不能重置消除偏差。此场景仅用调度测试验证。
 - 在相同禁用 SIM 场景用一个 NT 客户端依次订阅摘要和全部 AdvantageKit 键。统一订阅周期，跳过初次同步后统计接收字节增量。恢复时核对 Issues 发空数组。
 
-## 4. 电梯复位场景
+## 4. 补充检查
+
+### 电梯复位
 
 | 场景 | 输入 | 观测字段 | 结束判据 |
 | --- | --- | --- | --- |
@@ -63,4 +61,4 @@
 
 ## 5. 误差记录
 
-每个场景记录 GroundTruth 与 FusedPose 各自对 TargetPose 的位置/朝向误差，标注场景、起点、种子、使能/禁用时刻与日志路径。证据放被忽略的 `logs/` 或 `.trae/`；临时分析脚本放项目外用 `-I` 运行。
+记录各场景的起点、种子、使能与禁用时刻、结果和日志路径。有轨迹目标时分别记录 GroundTruth 和 FusedPose 在结束与停车观察期末对 TargetPose 的位置和朝向误差。证据放被忽略的 `logs/` 或 `.trae/`；临时分析脚本放项目外用 `-I` 运行。

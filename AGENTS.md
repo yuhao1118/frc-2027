@@ -84,7 +84,7 @@
 | --- | --- | --- |
 | 项目 setup、首次搭建、编译环境或缺工具 | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | [frc-setup](.agents/skills/frc-setup/SKILL.md) |
 | 开发、定位与修复 | [开发入门](docs/guidance/development.md)和相关模块规则 | [frc-debug](.agents/skills/frc-debug/SKILL.md) |
-| 运行 SIM 或 REPLAY | [开发入门](docs/guidance/development.md) · [README](README.md) · [标准场景](docs/reference/verification-scenarios.md) | [frc-run](.agents/skills/frc-run/SKILL.md) |
+| 验收行为、看效果、运行 SIM 或 REPLAY | [验收操作](docs/guidance/acceptance.md) · [标准场景](docs/reference/verification-scenarios.md) | [frc-run](.agents/skills/frc-run/SKILL.md) → [frc-observe](.agents/skills/frc-observe/SKILL.md)，异常交 [frc-debug](.agents/skills/frc-debug/SKILL.md) |
 | 观测、图形取证或取实车日志 | [日志契约](docs/reference/logging.md) · [环境与依赖](docs/guidance/environment.md) | [frc-observe](.agents/skills/frc-observe/SKILL.md) |
 
-`./gradlew run` 是持续进程，先停自己持有的旧进程再重启，`.trae/` 仅本机使用。交付时对照需求核对 diff 和新增文件，分开报告普通测试、SIM、REPLAY、实车及平台，未跑或未标定不填通过。
+需要新行为样本时默认用 `./gradlew simAcceptance -Pscenario=名称` 无窗口验收。只查旧日志直接观测。实车、真手柄或手动体验按指南交接给人。干净环境裸 `./gradlew run` 持续运行且无驾驶输入，只停自己持有的进程。`.trae/` 仅本机使用。交付时对照需求核对 diff 和新增文件，分开报告普通测试、SIM、REPLAY、实车及平台，未跑或未标定不填通过。

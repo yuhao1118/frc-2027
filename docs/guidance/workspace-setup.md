@@ -7,7 +7,7 @@
 | 1 | 安装编译环境和完整工作站工具，含 [ascope CLI](#ascope-cli) | Java / javac 版本正确，本地 Maven 依赖可用，CLI 自检找到桌面端 |
 | 2 | 克隆本项目，或进入已有克隆 / worktree | 当前目录是要构建和开发的项目根 |
 | 3 | 定位主克隆，初始化 `research/repos/` 中的五份源码 | 每个仓库来源正确，能读出 commit；已有目录得到复用 |
-| 4 | 构建并通过官方 DS 仿真入口运行交互仿真 | 分别记录构建、测试及实际仿真结果；JNI DS 扩展加载成功 |
+| 4 | 构建、无人值守场景和人工入口 | 分别记录测试、场景结果、扩展加载及 DS 实际连接 |
 | 5 | 创建项目外 CPython 3.12 venv 装数据读取 SDK，读 NT 与 `.wpilog`；核实标准 SSH/SFTP 与实车日志连接 | `from wpilog import DataLogReader` 可导入；能订阅 NT、读日志时段；客户端可用、连接条件记录 |
 | 6 | 复核工具清单和各项验证结果 | 报告缺项，生成工具仅核对安装，实际生成另按开发任务执行 |
 
@@ -218,27 +218,11 @@ Set-Location $projectRoot
 
 确认 Wrapper 的 JVM 是 25，构建成功并查看测试结果。首次下载依赖较慢；失败时保留第一条错误，按环境指南处理，不能把下载或 JNI 错误当作代码已通过。`./gradlew build` 会把 DS 仿真扩展 JNI 提取到 `build/jni/release/`（macOS/Linux）或 `build\jni\release\`（Windows）。
 
-### 4.1 启动交互仿真（HALSIM DS 扩展）
+### 4.1 核实仿真和输入
 
-交互仿真要经官方 DS 仿真入口选自动选项、选联盟、使能/禁用，由 HALSIM `ds_socket` 扩展把 DS 输入送进仿真。构建成功后该扩展位于 `build/jni/release/`，启动前用 `HALSIM_EXTENSIONS` 指向它的绝对路径；扩展文件名按平台不同：
-
-```sh
-# macOS
-HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.dylib" ./gradlew run -Dfrc.sim.pose=2,2,0
-
-# Linux
-HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.so" ./gradlew run -Dfrc.sim.pose=2,2,0
-```
-
-Windows PowerShell（先单独构建确保 JNI 已提取，再设环境变量）：
-
-```powershell
-.\gradlew.bat build
-$env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
-.\gradlew.bat run "-Dfrc.sim.pose=2,2,0"
-```
-
-`run` 会持续运行；验收后 Ctrl+C 停止。先安装对应系统的 FIRST DS。DS 连接、自动选项、手柄和 AdvantageScope 操作见 [README](../../README.md)；标准验证场景（起点、输入、观测字段、结束判据）见 [仿真验证场景](../reference/verification-scenarios.md)。没有手柄时记录遥控未验证，不影响普通构建测试。代码变化后先停旧进程再重启，不能继续用旧进程验收。首次克隆完成不等于各平台或真实设备均已验收。
+1. 在任务工作区跑 `./gradlew simAcceptance -Pscenario=elevator`，Windows 用 `.\gradlew.bat simAcceptance -Pscenario=elevator`。确认进程自行退出、终端给出判定和源日志。第 5 节可用这份日志验证本机读取。遇到失败按[验收操作](acceptance.md)区分环境、输入和动作。
+2. 完整搭建另按[真手柄与本机 DS](acceptance.md#用真手柄和本机-first-ds)启动交互仿真。由人确认 FIRST DS 连接、端口与操作，结束后禁用并停止。GradleRIO 选择当前平台的 `ds_socket` 动态库，无需把 `HALSIM_EXTENSIONS` 写进终端配置。没有外设时可独立核实 DS 连接和 [SimGUI](acceptance.md#用键盘和-simgui)。
+3. 分开记录自主场景、扩展加载、DS 连接和实际按键。缺少人员、显示环境或手柄时继续后续独立项目，标出尚未验证的步骤。自主场景通过不能代替完整工作站的必装工具自检。
 
 ## 5. 读数据：NT、WPILOG 与实车日志
 
@@ -423,7 +407,7 @@ $AGENT_VENV/bin/python -I /path/to/read_wpilog.py logs/akit_26-12-04_15-26-36.wp
 
 ## 6. 生成与开发
 
-完整搭建收尾时，按[环境与依赖](environment.md#4-工具分类)逐项报告版本或来源、验证结果、缺项和原因。区分本机工具可用、实际构建、交互仿真、读数和授权实车传输。平台或端点受限时继续独立项目，未验证项单列。
+完整搭建收尾时，按[环境与依赖](environment.md#4-工具分类)逐项报告版本或来源、验证结果、缺项和原因。区分本机工具可用、实际构建、自主验收、交互仿真、读数和授权实车传输。平台或端点受限时继续独立项目，未验证项单列。
 
 初次搭建不自动重生成资产。生成常量或路径会改变持久文件，先按 [spec 流程](spec-driven-development.md)确认任务，再从当前工作区运行生成工具。
 

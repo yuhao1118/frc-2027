@@ -91,7 +91,7 @@ NT4 协议与 `.wpilog` 文件格式版本稳定；几何数据须用 `robotpy-w
 | Phoenix Tuner X / Phoenix Diagnostic Server / Caniv | 设备、固件、CAN 诊断 |
 | SysId / PathPlanner 桌面应用 / Passerine / WPILibInstaller CLI | 各专项用途 |
 
-AdvantageKit 原生回放与 `replayWatch` 任务已在 `build.gradle` 内，不需单独安装。单独运行 `build` 和普通测试无需另外安装工作站工具或启动 DS。
+AdvantageKit 原生回放与 `replayWatch` 任务已在 `build.gradle` 内，不需单独安装。`build`、普通测试和[无人值守 SIM](acceptance.md#无人值守-sim)无需启动 FIRST DS、SimGUI 或安装观测工具。行为场景需当前年度桌面 JNI，跨年示例仅在目标年度工程运行。完整 setup 仍需逐项核对上方清单。
 
 FIRST DS 在 macOS、Windows、Linux 都有安装入口。macOS 需按提示允许输入监控和本地网络；Linux 手柄访问权限按官方指南处理，不用 Windows 专属工具作为所有平台的前提。
 
@@ -111,7 +111,7 @@ PathPlanner、ChoreoLib、Commands v3 没有自己的 JNI 条目，不把它们�
 
 ## 6. 验证与部署
 
-在当前任务工作区按[快速启动](../../README.md#快速启动)核对构建。完整搭建再按[工作区搭建第 4 节](workspace-setup.md#4-构建与仿真)启动交互仿真，确认已加载 DS 扩展。仅验证编译时无需启动仿真。
+在当前任务工作区按[快速启动](../../README.md#快速启动)核对构建。完整搭建再按[工作区搭建第 4 节](workspace-setup.md#4-构建与仿真)验证无人值守行为和交互入口，单列 DS 实际连接与手柄覆盖。仅验证编译时无需启动仿真。
 
 JNI 加载或 GUI 出错时保留第一条错误，核对系统/CPU、JDK、官方运行库和实际下载的原生 artifact，不把 Java 编译通过当作仿真已通过。
 

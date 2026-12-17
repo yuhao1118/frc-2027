@@ -1,6 +1,6 @@
 # 开发入门
 
-接到需求先核对现状，必要时运行交互仿真并查看日志。这样能区分输入、定位、控制和设备执行的错误，也能保留可复现的运行证据。本文是唯一开发主流程；运行、观测和数据判读本身不触发 review，只在持久改动、目标或范围变化时走 [spec 流程](spec-driven-development.md)。
+接到需求先核对现状，按[验收操作](acceptance.md)选择检查方法和输入来源。这样能区分输入、定位、控制和设备执行的错误，也能保留可复现的运行证据。本文是唯一开发主流程；运行、观测和数据判读本身不触发 review，只在持久改动、目标或范围变化时走 [spec 流程](spec-driven-development.md)。
 
 ## 改动前先分类
 
@@ -14,14 +14,14 @@
 
 ## 主流程
 
-按任务影响选择下列运行与取证步骤。纯文档调整可用入口走读和链接检查。以下命令从当前任务工作区执行，Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。它们不替代前面的需求与 review 流程。通过官方 DS 输入需先按 [工作区搭建](workspace-setup.md) 4.1 节加载 `HALSIM_EXTENSIONS` 对应平台 DS 扩展再启动 SIM；裸 `./gradlew run` 只启动 SIM，不默认已加载。
+按任务影响选择下列运行与取证步骤。纯文档调整可用入口走读和链接检查。以下命令从当前任务工作区执行，Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。它们不替代前面的需求与 review 流程。需要新驾驶输入时默认无窗口运行。只查历史数据直接读指定日志。真车、实体手柄和手动体验按[验收操作](acceptance.md)交接。
 
 | 顺序 | 阶段 | 入口 | 结果 |
 | --- | --- | --- | --- |
-| 1 | 基线复现 | `./gradlew build` + `./gradlew run -Dfrc.sim.pose=0,0,0` | 确认改动前能编译、能仿真；记录基线行为 |
+| 1 | 基线复现 | 按任务选择构建、已有测试或 `./gradlew simScenarios` 中的相关场景 | 记录改动前的行为和复现条件 |
 | 2 | 实施 | 按批准方案改模块，按需同步 Sim IO | 改动落在批准范围与文件内 |
 | 3 | 标准检查 | `./gradlew build` | 格式、编译与普通测试通过；JNI 在桌面加载 |
-| 4 | 运行 | `./gradlew run -Dfrc.sim.pose=<起点>` | SIM 跑真实 Robot 与调度器，DS 使能后驾驶或自动 |
+| 4 | 运行 | 如 `./gradlew simAcceptance -Pscenario=elevator` | 按影响范围验证正常行为与相关反例，保留当次命令、源日志和断言 |
 | 5 | 观测分析 | 读 NT / `.wpilog`（见 [日志契约](../reference/logging.md)） | 取实际数据判断行为，区分输入/定位/控制/设备 |
 | 6 | 修复重试 | 异常交定位，最小修复后回第 3 步 | 异常消失且无回归 |
 | 7 | 复核实际改动 | 对照方案读 diff、新文件和调用方，检查职责、命名、可删的中间层与文档入口 | 在原结果中记录实际阅读路径与取舍，发现偏差按 spec 流程处理 |
@@ -31,7 +31,7 @@
 
 **新增/修改 subsystem**：先读 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 获取共用开发规则（目录与职责、周期与运行模式）。CTRE 设备/信号/请求设计与诊断按设备文档规则读 [CTRE 电机使用手册](ctre-motor-best-practices.md)；底盘生成/装配/轮组参数与标定回写、整车物理模型同步按设备文档规则读 [CTRE 底盘接入](ctre-integration.md) 或两文，在方案设计前完整读。
 
-代码变化后先停止旧仿真进程，再从当前工作区重新 `./gradlew run`，不能继续用旧进程验收。IDE 直接调试 `frc.robot.Main` 前先 `./gradlew compileJava`，确认 class 产物已生成。
+代码变化后先停止自己持有的旧仿真进程，再从当前工作区按同一输入重跑，不能继续用旧进程验收。IDE 直接调试 `frc.robot.Main` 前先 `./gradlew compileJava`，确认 class 产物已生成。
 
 ## Sim IO 实现与仿真验收
 
@@ -41,16 +41,16 @@
 - **纯算法改动**（控制器增益/前馈、定位融合策略、跟随器逻辑、灯效动画选择）不改变 IO 契约 → 复用现有 Sim IO，不需要改 `DriveIOSim` 的官方物理或视觉生产端。
 - **改官方物理模型参数**（质量、惯量、轮径、传动等在 DriveConfig/Choreo 中维护）才需要同步 Choreo 重新求解并重跑 SIM 验证；控制器调参不在此列。
 
-验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」，记录 `Simulation/GroundTruth`（官方模型位姿）与 `RobotState/Pose/FusedPose` 各自对目标的误差。普通测试辅助，不能用编译通过替代仿真行为。标准场景（straight/arc + 禁用停车 + 取消重运行）见 [仿真验证场景](../reference/verification-scenarios.md)。
+验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」。有轨迹目标时记录 `Simulation/GroundTruth`（官方模型位姿）与 `RobotState/Pose/FusedPose` 各自对目标的误差。普通测试辅助，不能用编译通过替代仿真行为。自动、驾驶接管和电梯场景见 [仿真验证场景](../reference/verification-scenarios.md)。
 
 REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS 仿真边界节](../../src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)。
 
 ## 回放
 
-AdvantageKit 原生 REPLAY：`AKIT_LOG_PATH=<源日志> ./gradlew run`，源日志原始输入由 `Logger.processInputs` 恢复，控制重算，产出 `_replayed` 日志。
+清除 `HALSIM_EXTENSIONS`，按[回放步骤](acceptance.md#读日志或回放)运行 AdvantageKit 原生 REPLAY，命令是 `AKIT_LOG_PATH=<源日志> ./gradlew run`，源日志原始输入由 `Logger.processInputs` 恢复，控制重算，产出 `_replayed` 日志。
 
 REPLAY 不要与 SIM 并行启动——Robot 超类会启动 NT4 服务（端口 5810），并行会冲突；先停 SIM 再跑 REPLAY。
 
-用 AdvantageScope 查看日志；源日志 `/RealOutputs/` 与回放 `/ReplayOutputs/` 同名字段可对应。实车日志获取与匹配见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
+按[日志契约](../reference/logging.md)比较输出，需要画面时用 AdvantageScope 查看。源日志 `/RealOutputs/` 与回放 `/ReplayOutputs/` 同名字段可对应。实车日志获取与匹配见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
 
 硬件参数改 corvus 标准输入后重新生成。物理模型变化后在官方 Choreo 更新模型并求解导出轨迹；PathPlanner 和独立仿真直接使用 Java 模型，不维护中间配置文件。技术调研方法见 [调研指南](research.md)。

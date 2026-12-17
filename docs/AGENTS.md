@@ -38,6 +38,7 @@
 | [spec-driven-development.md](guidance/spec-driven-development.md) | spec 驱动开发：Full/Lite/Fast path 分类、审批规则、工作流 |
 | [software-design.md](guidance/software-design.md) | 职责归属、结构取舍、未来变更推演和实际 diff 评审 |
 | [code-style.md](guidance/code-style.md) | 代码可读性规则与 Spotless 格式化 |
+| [acceptance.md](guidance/acceptance.md) | 选验收方式、无人值守运行、三种人工操作、失败定位与跨年迁移 |
 | [development.md](guidance/development.md) | 开发入门：编译、仿真、改动、回放 |
 | [git-workflow.md](guidance/git-workflow.md) | 分支管理与版本控制约定 |
 | [environment.md](guidance/environment.md) | 环境与依赖：JDK、GradleRIO、vendor 版本、平台支持 |
@@ -55,7 +56,7 @@
 | --- | --- |
 | [coordinates-config.md](reference/coordinates-config.md) | 坐标、时间与配置约定 |
 | [logging.md](reference/logging.md) | 日志契约与诊断：字段含义、NT/源日志/回放路径对应、排障映射 |
-| [verification-scenarios.md](reference/verification-scenarios.md) | 仿真验证场景：Sim IO 能力、straight/arc + 禁用停车 + 取消重运行 |
+| [verification-scenarios.md](reference/verification-scenarios.md) | Sim IO 能力、六个自动与遥控场景的输入、判据和额外边界 |
 | [module-template.md](reference/module-template.md) | 新机构接入模板，含基础命令的写法、带时间的判断示例和有限行程机构可选的复位 |
 | [superstructure-template.md](reference/superstructure-template.md) | 上层流程模板：根图和流程文件怎么写、机构向流程提供什么、代码模板（`templates/`） |
 | [commands-v3-architecture.md](reference/commands-v3-architecture.md) | Commands v3 架构：Mechanism 基础动作、唯一上层 StateMachine、OpMode 生命周期；新增机构或设计上层流程时必读 |
