@@ -8,8 +8,13 @@ sourceSets {
     simdriver {
         java.srcDirs = ['scripts/sim/common', 'scripts/sim/wpilib2027']
     }
+    simdrivertest {
+        java.srcDirs = ['scripts/sim/tests']
+        compileClasspath += sourceSets.simdriver.output + configurations.testCompileClasspath
+        runtimeClasspath += sourceSets.simdriver.output + configurations.testRuntimeClasspath
+    }
     simtest {
-        java.srcDirs = ['src/simtest/java', 'scripts/sim/tests']
+        java.srcDirs = ['src/simtest/java']
         compileClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testCompileClasspath
         runtimeClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testRuntimeClasspath
     }
@@ -102,10 +107,9 @@ tasks.register('simAcceptance', Test) {
 
 tasks.register('simChecks', Test) {
     group = 'verification'
-    description = '单独检查模拟输入及验收反例，不启动机器人程序'
-    testClassesDirs = sourceSets.simtest.output.classesDirs
-    classpath = sourceSets.simtest.runtimeClasspath
-    exclude '**/RobotBehaviorTest.class'
+    description = '从 WPILib 读回模拟驾驶站与手柄输入，不启动机器人程序'
+    testClassesDirs = sourceSets.simdrivertest.output.classesDirs
+    classpath = sourceSets.simdrivertest.runtimeClasspath
     useJUnitPlatform()
     wpi.java.configureTestTasks(delegate)
     environment.remove('HALSIM_EXTENSIONS')

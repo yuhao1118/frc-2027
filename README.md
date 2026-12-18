@@ -63,8 +63,8 @@ Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。构建：
 | 想知道什么 | 打开哪里 |
 | --- | --- |
 | 单个算法或模块是否正确 | [src/test](src/test/java/frc/robot/) 的单元和集成测试 |
-| 整车跑完后怎么判断成功 | [src/simtest](src/simtest/java/frc/robot/) 按 [自动](src/simtest/java/frc/robot/auto/)、[驾驶](src/simtest/java/frc/robot/drive/)、[电梯](src/simtest/java/frc/robot/elevator/) 找动作、判据和反例 |
-| 另一队如何使用模拟驾驶站 | [scripts/sim](scripts/sim/README.md) 的通用输入和年度适配 |
+| 整车跑完后怎么判断成功 | [src/simtest](src/simtest/java/frc/robot/) 按 [自动](src/simtest/java/frc/robot/auto/)、[驾驶](src/simtest/java/frc/robot/drive/)、[电梯](src/simtest/java/frc/robot/elevator/) 找操作步骤和本次日志的判据 |
+| 如何模拟一到两支 Xbox 或 PS5 手柄 | [scripts/sim](scripts/sim/README.md) 的键位表、双手柄示例和跨年度移植说明 |
 
 ## 后续入口
 

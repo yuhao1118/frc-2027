@@ -3,8 +3,9 @@
 package frc.robot.elevator;
 
 import frc.robot.support.SimSession;
+import sim.GamepadState;
+import sim.GamepadState.Dpad;
 import sim.SimDriver.Mode;
-import sim.SimDriver.Pad;
 
 public final class ElevatorScenario {
   public static void moveUpAndDown(SimSession session) {
@@ -22,14 +23,14 @@ public final class ElevatorScenario {
         () ->
             session.flag("Elevator/Initialized")
                 && session.output("Superstructure/State").equals("IDLE"));
-    move(session, "MOVE_UPPER", new Pad(true, 0, 0, 0, false, true, false));
-    move(session, "MOVE_LOWER", new Pad(true, 0, 0, 0, false, false, true));
+    move(session, "MOVE_UPPER", Dpad.UP);
+    move(session, "MOVE_LOWER", Dpad.DOWN);
   }
 
-  private static void move(SimSession session, String state, Pad press) {
-    session.hold(state, press, 0.12);
+  private static void move(SimSession session, String state, Dpad direction) {
+    session.hold(state, GamepadState.xbox().dpad(direction), 0.12);
     session.waitFor("等待 " + state, () -> session.output("Superstructure/State").equals(state));
-    session.hold("松开十字键", Pad.CENTER, 0.10);
+    session.hold("松开十字键", GamepadState.xbox(), 0.10);
     session.waitFor(
         "等待请求完成", () -> session.output("Superstructure/RequestStatus").equals("SUCCESS"));
   }

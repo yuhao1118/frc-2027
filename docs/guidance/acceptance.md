@@ -73,9 +73,11 @@
 | 要改什么 | 去哪里 | 怎样验证 |
 | --- | --- | --- |
 | 跟随算法、调度器、替身 IO 或单个模块 | [src/test](../../src/test/java/frc/robot/) | `./gradlew test`。可以用桌面 JNI，独立运行，无需启动整车进程 |
-| 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | `./gradlew simChecks` 先跑判据反例和输入自测，再运行对应 `simAcceptance` |
-| 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 只带公共接口和匹配年度的实现，按年度示例或自测读回 WPILib 输入 |
+| 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | 直接运行 `./gradlew simAcceptance -Pscenario=名称`，核对本次整车运行 |
+| 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 2027 用 `./gradlew simChecks` 读回 WPILib 输入，2026 用 `DriveExample`。两者都不启动整车 |
 
-**新增整车场景**时按业务找 [auto](../../src/simtest/java/frc/robot/auto/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。为每次使能核对新事件、动作和退出，给判据写一个会误判的反例。预期结果来自任务，日志中的目标也要接受核对。不可直接启动业务命令、写结果或改物理真值。
+**新增整车场景**时按业务找 [auto](../../src/simtest/java/frc/robot/auto/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。每次使能都核对新事件、动作和退出。预期结果来自任务，日志中的目标也要接受核对。取消、断连等边界通过实际整车场景验证，不给验收逻辑另写单测或造假日志。不可直接启动业务命令、写结果或改物理真值。
+
+**模拟手柄**时在 [SimSession](../../src/simtest/java/frc/robot/support/SimSession.java) 中用 `session.hold("前进", driverPad, 0.4)` 操作 0 号口，1 号口断开。用 `session.hold("同时操作", driverPad, operatorPad, 0.4)` 同时保持两个端口 0.4 秒。手柄状态按[键位表](../../scripts/sim/README.md#按位置选键)组合。当前[生产绑定](../../src/main/java/frc/robot/controls/ControlsAssembly.java)只读 0 号口。验证 1 号口的输入能送达 WPILib 时用 `simChecks`。
 
 在 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 登记名称、描述、操作和每次使能的检查，更新[场景表](../reference/verification-scenarios.md#3-六个可执行场景)。用 `./gradlew simScenarios` 核对列表。新增业务场景无需改 [Gradle 接线](../../gradle/simtest.gradle)、[整车启动](../../src/simtest/java/frc/robot/SimMain.java)或 [JUnit 入口](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)。[support](../../src/simtest/java/frc/robot/support/) 只放共用的周期推进、清理和读日志逻辑。

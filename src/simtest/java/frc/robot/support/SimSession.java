@@ -8,9 +8,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.LogDataReceiver;
 import org.littletonrobotics.junction.LogTable;
+import sim.GamepadState;
 import sim.SimDriver;
 import sim.SimDriver.Mode;
-import sim.SimDriver.Pad;
 import sim.SimDriver.Station;
 
 public final class SimSession implements LogDataReceiver {
@@ -26,14 +26,15 @@ public final class SimSession implements LogDataReceiver {
   private long started;
   private int ticks;
   private boolean enabled;
-  private Pad pad = Pad.CENTER;
+  private GamepadState driver = GamepadState.xbox();
+  private GamepadState operator = GamepadState.UNPLUGGED;
   private final CountDownLatch finished = new CountDownLatch(1);
   private volatile boolean cancelled;
   private boolean detached;
   private String failure;
 
-  public SimSession(SimDriver driver) {
-    ds = driver;
+  public SimSession(SimDriver ds) {
+    this.ds = ds;
   }
 
   // 超时诊断字段和异常退出条件由各业务场景决定。
@@ -84,18 +85,30 @@ public final class SimSession implements LogDataReceiver {
 
   public void disable() {
     steps.add(
-        new Step(
-            "回中禁用",
-            () -> {
-              enabled = false;
-              pad = Pad.CENTER;
-            },
-            0.45,
-            () -> !latest.get("DriverStation/Enabled", true)));
+        new Step("回中禁用", this::neutralize, 0.45, () -> !latest.get("DriverStation/Enabled", true)));
   }
 
-  public void hold(String label, Pad state, double seconds) {
-    steps.add(new Step(label, () -> pad = state, seconds, () -> true));
+  private void neutralize() {
+    enabled = false;
+    driver = driver.neutral();
+    operator = operator.neutral();
+  }
+
+  public void hold(String label, GamepadState driver, double seconds) {
+    hold(label, driver, GamepadState.UNPLUGGED, seconds);
+  }
+
+  // 每个步骤给出两个端口的完整状态，等待反馈期间重复发送同一组输入。
+  public void hold(String label, GamepadState driver, GamepadState operator, double seconds) {
+    steps.add(
+        new Step(
+            label,
+            () -> {
+              this.driver = driver;
+              this.operator = operator;
+            },
+            seconds,
+            () -> true));
   }
 
   public void waitFor(String label, BooleanSupplier ready) {
@@ -116,7 +129,6 @@ public final class SimSession implements LogDataReceiver {
         new Step(
             "断开",
             () -> {
-              ds.pad(0, Pad.UNPLUGGED);
               ds.detach();
               detached = true;
             },
@@ -136,9 +148,8 @@ public final class SimSession implements LogDataReceiver {
       steps.clear();
       stopAfterSteps();
       current = null;
-      enabled = false;
-      ds.pad(0, Pad.CENTER);
-      ds.send(false);
+      neutralize();
+      sendStepInputs();
     }
   }
 
@@ -162,9 +173,17 @@ public final class SimSession implements LogDataReceiver {
       outcome = "未完成 " + current.label;
       System.out.println("[SIM] " + current.label);
       current.start.run();
+      sendStepInputs();
+    } else if (!detached) {
+      // HAL 保留两个端口的状态。等待期间继续发包，无需每周期重写所有轴和按钮。
+      ds.send(enabled);
     }
+  }
+
+  private void sendStepInputs() {
     if (detached) return;
-    ds.pad(0, pad);
+    ds.pad(0, driver);
+    ds.pad(1, operator);
     ds.send(enabled);
   }
 

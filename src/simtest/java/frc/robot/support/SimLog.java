@@ -91,12 +91,12 @@ public record SimLog(List<Frame> active, List<Frame> after) {
     return split(frames);
   }
 
-  static void checkSource(Frame last) {
+  private static void checkSource(Frame last) {
     assertEquals("SIM", last.data.get("RealMetadata/RobotMode", ""), "源必须为 SIM");
     assertNull(last.data.get("ReplayMetadata/RobotMode"), "不可使用回放结果");
   }
 
-  static List<SimLog> split(List<Frame> frames) {
+  private static List<SimLog> split(List<Frame> frames) {
     assertFalse(frames.getFirst().flag("DriverStation/Enabled"), "没有初始禁用段");
     List<SimLog> runs = new ArrayList<>();
     int start = -1;

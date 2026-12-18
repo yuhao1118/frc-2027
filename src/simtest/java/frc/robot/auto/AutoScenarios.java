@@ -4,8 +4,8 @@ package frc.robot.auto;
 
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
+import sim.GamepadState;
 import sim.SimDriver.Mode;
-import sim.SimDriver.Pad;
 
 public final class AutoScenarios {
   public static void complete(SimSession session, PoseState pose, String route) {
@@ -15,13 +15,13 @@ public final class AutoScenarios {
 
   public static void disable(SimSession session, PoseState pose) {
     selectAndStart(session, pose, "straight");
-    session.hold("运行中取消前行驶", Pad.CENTER, 0.55);
+    session.hold("运行中取消前行驶", GamepadState.xbox(), 0.55);
     // 场景结束时统一回中并禁用。
   }
 
   public static void restart(SimSession session, PoseState pose) {
     selectAndStart(session, pose, "arc");
-    session.hold("运行中取消前行驶", Pad.CENTER, 0.55);
+    session.hold("运行中取消前行驶", GamepadState.xbox(), 0.55);
     session.disable();
     session.waitFor(
         "等待取消", () -> session.output("Auto/Result").equals("CANCELLED") && pose.healthy());
@@ -50,6 +50,6 @@ public final class AutoScenarios {
 
   private static void waitForStop(SimSession session) {
     session.waitFor("路线终态", () -> !session.output("Auto/Result").equals("RUNNING"));
-    session.hold("观察停车", Pad.CENTER, 0.35);
+    session.hold("观察停车", GamepadState.xbox(), 0.35);
   }
 }

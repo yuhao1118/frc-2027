@@ -14,26 +14,9 @@ public interface SimDriver {
     TELEOP
   }
 
-  record Pad(
-      boolean connected,
-      double leftX,
-      double leftY,
-      double rightX,
-      boolean faceRight,
-      boolean dpadUp,
-      boolean dpadDown) {
-    public static final Pad CENTER = new Pad(true, 0, 0, 0, false, false, false);
-    public static final Pad UNPLUGGED = new Pad(false, 0, 0, 0, false, false, false);
-
-    public Pad {
-      if (!(Math.abs(leftX) <= 1 && Math.abs(leftY) <= 1 && Math.abs(rightX) <= 1)
-          || (dpadUp && dpadDown)) throw new IllegalArgumentException("摇杆或方向键无效");
-    }
-  }
-
   void select(Station station, Mode mode, String option);
 
-  void pad(int port, Pad pad);
+  void pad(int port, GamepadState state);
 
   void send(boolean enabled);
 
