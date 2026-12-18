@@ -1,6 +1,17 @@
 # 弧线停车的证据
 
-## 对照实验与局限
+## r2 的两组对照
+
+- **为什么回放早了一轮。** r1 的 14 次整车记录共有 17 次启动和 17 次停止。驾驶站信号都比对应的根命令早一帧，弧线 3 相差 14.098 ms。检查本机实际链接的 AdvantageKit 27.0.0-alpha-7 中 `LoggedOpModeRobot.loopFunc`、`Logger.periodicBeforeUser/periodicAfterUser`、`LoggedDriverStation`，以及 WPILib 2027.0.0-alpha-8 的 `DriverStationSim.notifyNewData`。周期末的场景回调提前刷新了缓存，此后才记驾驶站输入。回放在本轮开头恢复这些输入。一次性桌面进程改为只通知发包，弧线、取消重启和遥控的调度时间与回放都对齐。对照中遥控轮组角度最大浮点差约 4.44×10⁻¹⁶ rad。
+- **为什么停车仍有偏差。** 弧线 3 最后 100 ms 内，估计朝向误差从 1.046° 增至 1.498°。跟随器最后一次请求 −0.129 rad/s，PathPlanner 限制转舵速度后可执行值仍为 +0.043 rad/s，实际为 +0.068 rad/s。成功后约 10 ms 越界。Phoenix 26.70.0-alpha-2 的 `SwerveRequest.Idle` 不主动设置零轮速。取该次最后四轮目标，在独立桌面 IO 上从约 0.063 rad/s 停车，三组稳定起步对照中，直接 Idle 后 350 ms 额外旋转 0.40°–0.60°，零轮速为 0.25°–0.27°。因此正常交接前要留出减速时间。实车仍需独立验证。
+
+## 独立转舵测试为什么偶发超时
+
+完整构建首次在同向转舵时超时。单跑 `DriveIOSimTest` 的三轮中有一轮复现。追加设备诊断后，单跑该方法五轮都通过，运行整个类的六轮中有一轮复现。当时四轮目标 60°，反馈接近 0°，左前为 `PositionVoltageFOC`，四个转向电机的电压均为 0 V。设备已连接、无重启且有新样本，但 `Unmanaged.getEnableState()` 返回 false。
+
+独立测试没有机器人主循环，之前只调用 `Unmanaged.feedEnable`。参考 [ElevatorResetTest](../../src/test/java/frc/robot/subsystems/elevator/ElevatorResetTest.java) 补齐程序初始化通知和模拟驾驶站启动，在每次测试后停止并断开。未改生产代码、设备配置、转舵超时和舵角门槛。连续八轮类级复测及后续完整构建均通过。该对照确认了失败时的设备状态，未追踪厂商内部为何偶发丢失运行许可。
+
+## r1 对照实验与局限
 
 [前一份报告](../20261217-agent-governance/report.md#为什么到了终点还会超时)保留原始失败记录。以下是随后在 macOS 桌面做的定位实验。实验代码基线 `e1c8866` 与本次 `bb9ea52` 的 Git 文件树相同。数值用于选方案，正式验收需在实施后重跑。
 

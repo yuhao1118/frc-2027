@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.List;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** 单条轨迹的过点门控跟随器；每周期输入位姿与 robot-relative 速度，输出场地相对速度与状态。 */
@@ -183,13 +184,17 @@ public final class GatedTrajectoryFollower {
     var raw = fieldVelocity(sample, pose);
     var command = smooth(raw, convergingToStop, sample.getPose(), pose, dt);
 
-    validateGate(now, pose, robotRelativeVelocity);
     updateTimeout(now, clampedNow);
+    if (status == Status.RUNNING) {
+      validateGate(now, pose, robotRelativeVelocity);
+    }
 
     if (gateIndex >= gates.size()) {
       status = Status.SUCCESS;
-      command = new ChassisVelocities();
-    } else if (status == Status.TIMEOUT) {
+    }
+    // 终点稳定期间仍占有底盘，让轮组先执行零速度。成功后命令才交还底盘。
+    boolean brakingAtEnd = settleTiming && gateIndex == gates.size() - 1;
+    if (status != Status.RUNNING || brakingAtEnd) {
       command = new ChassisVelocities();
     }
 
@@ -210,9 +215,8 @@ public final class GatedTrajectoryFollower {
     return gateIndex < gates.size() && phase >= gates.get(gateIndex).timeSeconds() - TIME_EPSILON;
   }
 
-  // 场地相对命令速度：轨迹速度前馈 + 位置 PID，始终同一公式。
-  // phase 卡住时参考位姿固定，前馈自然取该时刻的轨迹速度（settle 停车点为 0，pass 过点为过点速度），
-  // 参考 pose 与速度都随 phase 连续，命令不出现阶段跳变。
+  // 跟随和纠偏都用轨迹速度前馈加位置反馈。进度暂停时，pass 保留过点速度，settle 前馈为零。
+  // 终点稳定期间由 step 直接请求零速度。
   private ChassisVelocities fieldVelocity(SwerveSample sample, Pose2d pose) {
     double xError = sample.x - pose.getX();
     double yError = sample.y - pose.getY();
@@ -278,7 +282,7 @@ public final class GatedTrajectoryFollower {
       }
       return;
     }
-    if (withinSettleTolerance(pose, velocity, gate)) {
+    if (readyToSettle(pose, velocity, gate)) {
       if (!settleTiming) {
         settleTiming = true;
         settleSince = now;
@@ -335,15 +339,33 @@ public final class GatedTrajectoryFollower {
     return point.getDistance(closest);
   }
 
-  private boolean withinSettleTolerance(Pose2d pose, ChassisVelocities velocity, Gate gate) {
+  private boolean readyToSettle(Pose2d pose, ChassisVelocities velocity, Gate gate) {
+    var tol = gate.tolerance();
+    boolean slowEnough =
+        Math.hypot(velocity.vx, velocity.vy) <= tol.speedMetersPerSecond()
+            && Math.abs(velocity.omega) <= tol.omegaRadiansPerSecond();
+    if (!slowEnough || !withinPoseTolerance(pose, gate)) {
+      return false;
+    }
+    if (gateIndex < gates.size() - 1) {
+      return true;
+    }
+
+    // 终点不提前放行。按当前车体速度再走一个稳定窗口，预期会越界时继续纠偏。
+    if (!isClampedAtGate()) {
+      return false;
+    }
+    double seconds = tol.stableSeconds();
+    var motion =
+        new Twist2d(velocity.vx * seconds, velocity.vy * seconds, velocity.omega * seconds);
+    return withinPoseTolerance(pose.plus(motion.exp()), gate);
+  }
+
+  private static boolean withinPoseTolerance(Pose2d pose, Gate gate) {
     var tol = gate.tolerance();
     double posError = pose.getTranslation().getDistance(gate.pose().getTranslation());
     double angleError = gate.pose().getRotation().minus(pose.getRotation()).getRadians();
-    double speed = Math.hypot(velocity.vx, velocity.vy);
-    return posError <= tol.positionMeters()
-        && Math.abs(angleError) <= tol.angleRadians()
-        && speed <= tol.speedMetersPerSecond()
-        && Math.abs(velocity.omega) <= tol.omegaRadiansPerSecond();
+    return posError <= tol.positionMeters() && Math.abs(angleError) <= tol.angleRadians();
   }
 
   private void updateTimeout(double now, boolean clampedNow) {

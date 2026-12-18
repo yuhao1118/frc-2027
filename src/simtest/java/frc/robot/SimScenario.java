@@ -1,4 +1,4 @@
-// 这里登记命令行能选的场景。每行说明要做的动作，以及每次使能分别要通过的检查。
+// 这里登记命令行能选的场景。每行说明要做的动作，以及每次启动后要通过的检查。
 // Gradle 列表、整车进程和读日志的 JUnit 进程共用这张表。
 package frc.robot;
 
@@ -31,7 +31,7 @@ record SimScenario(
               List.of(run -> AutoChecks.cancel(run, "straight"))),
           new SimScenario(
               "restart",
-              "取消后重新使能",
+              "中途取消后重新启动弧线",
               AutoScenarios::restart,
               List.of(run -> AutoChecks.cancel(run, "arc"), run -> AutoChecks.finish(run, "arc"))),
           new SimScenario(

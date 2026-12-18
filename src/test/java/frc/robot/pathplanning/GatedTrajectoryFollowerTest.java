@@ -125,6 +125,72 @@ class GatedTrajectoryFollowerTest {
   }
 
   @Test
+  void finalStopWaitsForEndOfTrajectoryAndCommandsZeroWhileSettling() {
+    var f = follower(straightLine(1, List.of()));
+    var still = new ChassisVelocities();
+    var nearEnd = new Pose2d(4.99, 2, Rotation2d.fromDegrees(0.5));
+    f.step(0, pose(2, 2), still);
+    f.step(0.8, nearEnd, still);
+    assertEquals(Status.RUNNING, f.step(0.94, nearEnd, still).status());
+
+    for (int i = 0; i < 5; i++) {
+      var result = f.step(1 + i * DT, nearEnd, still);
+      assertEquals(Status.RUNNING, result.status());
+      assertEquals(0, result.gateIndex());
+      assertEquals(0, result.fieldRelativeVelocity().vx, 1e-9);
+      assertEquals(0, result.fieldRelativeVelocity().omega, 1e-9);
+    }
+    assertEquals(Status.SUCCESS, f.step(1.11, nearEnd, still).status());
+  }
+
+  @Test
+  void outwardRotationResetsFinalStopEvenInsideTolerance() {
+    var f = follower(straightLine(1, List.of()));
+    var nearLimit = new Pose2d(5, 2, Rotation2d.fromDegrees(1.4));
+    var still = new ChassisVelocities();
+    f.step(0, pose(2, 2), still);
+    f.step(1, nearLimit, still);
+
+    // 1.4° 在容差内，但按当前转速再走 100 ms 会越界。转回目标后要重新计时。
+    var outward = new ChassisVelocities(0, 0, 0.0675);
+    var correcting = f.step(1.08, nearLimit, outward);
+    assertTrue(correcting.fieldRelativeVelocity().omega < 0);
+    var inward = new ChassisVelocities(0, 0, -0.0675);
+    var braking = f.step(1.12, nearLimit, inward);
+    assertEquals(Status.RUNNING, braking.status());
+    assertEquals(0, braking.fieldRelativeVelocity().omega, 1e-9);
+    assertEquals(Status.RUNNING, f.step(1.20, nearLimit, still).status());
+    assertEquals(Status.SUCCESS, f.step(1.23, nearLimit, still).status());
+  }
+
+  @Test
+  void repeatedPositionDriftCannotExtendCorrectionTimeout() {
+    var f = follower(straightLine(1, List.of()));
+    var nearLimit = pose(5.028, 2);
+    var still = new ChassisVelocities();
+    var outward = new ChassisVelocities(0.08, 0, 0);
+    f.step(0, pose(2, 2), still);
+    for (int i = 0; i < 50; i++) {
+      f.step(1 + i * 2 * DT, nearLimit, still);
+      var correcting = f.step(1 + (i * 2 + 1) * DT, nearLimit, outward);
+      assertEquals(Status.RUNNING, correcting.status());
+      assertTrue(correcting.fieldRelativeVelocity().vx < 0);
+    }
+    assertEquals(Status.TIMEOUT, f.step(3.02, nearLimit, outward).status());
+  }
+
+  @Test
+  void finalStopCannotFinishAfterCorrectionDeadline() {
+    var f = follower(straightLine(1, List.of()));
+    var still = new ChassisVelocities();
+    f.step(0, pose(2, 2), still);
+    f.step(1, pose(4.9, 2), still);
+    assertEquals(Status.RUNNING, f.step(2.91, pose(5, 2), still).status());
+    // 满 100 ms 时已超过 2 s 纠偏上限，不能用成功覆盖超时。
+    assertEquals(Status.TIMEOUT, f.step(3.02, pose(5, 2), still).status());
+  }
+
+  @Test
   void passGateKeepsFeedforwardWhileClamped() {
     // pass 门卡住时不清零前馈：命令 vx 含轨迹过点速度（约 1.4），而非只剩 PID（约 0.53）。
     var trajectory = straightLine(4, List.of(new EventMarker(2.0, "pass")));

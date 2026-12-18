@@ -1,5 +1,5 @@
-// 按本次使能后的 FollowTrajectory 验证成功或取消。蓝方练习路线的预期终点由测试给出。
-// 完成前检查到位，释放底盘后看轮程与模型是否停下，位姿偏差单独报告。
+// 按本次启动的 FollowTrajectory 验证成功或取消。蓝方练习路线的预期终点由测试给出。
+// 完成前检查主动停车，释放底盘后核对轮程与模型速度，以及估计与模型位姿。
 package frc.robot.auto;
 
 import static frc.robot.pathplanning.TrajectoryConstants.*;
@@ -37,10 +37,11 @@ public final class AutoChecks {
         route, expected.getX(), expected.getY(), expected.getRotation().getRadians());
     checkReportedTarget(route, expected, done.pose("Auto/TargetPose"));
     var parking = active.subList(end, active.size());
-    reportPoseErrors(parking, expected, "RobotState/Pose/FusedPose");
-    reportPoseErrors(parking, expected, "Simulation/GroundTruth");
-    checkSettled(route, active, end, expected);
-    checkParking(parking);
+    assertAll(
+        () -> checkSettled(active, end, expected),
+        () -> checkParking(parking),
+        () -> checkParkedPose(parking, expected, "RobotState/Pose/FusedPose"),
+        () -> checkParkedPose(parking, expected, "Simulation/GroundTruth"));
   }
 
   public static void cancel(SimLog run, String route) {
@@ -111,16 +112,21 @@ public final class AutoChecks {
                 + " rad");
   }
 
-  private static void checkSettled(String route, List<Frame> active, int end, Pose2d expected) {
+  private static void checkSettled(List<Frame> active, int end, Pose2d expected) {
     Frame done = active.get(end);
-    assertTrue(
-        settled(done, expected),
-        () ->
-            route + " 未在预期终点停稳，预期 " + expected + "，估计位姿 " + done.pose("RobotState/Pose/FusedPose"));
-    int stable = end;
-    while (stable > 0 && settled(active.get(stable - 1), expected)) stable--;
-    double duration = done.time() - active.get(stable).time();
-    assertTrue(duration >= SETTLE_STABLE_SECONDS, "连续稳定仅 " + duration + " s");
+    var window = stableWindow(active.subList(0, end + 1));
+    for (Frame frame : window) {
+      assertTrue(settled(frame, expected), () -> frame.time() + " s 未在预期终点停稳 " + expected);
+      // 成功帧已归还底盘。此前必须在终点持续请求零速度，不能沿用过期的速度日志。
+      if (frame == done) break;
+      assertTrue(frame.flag("RealOutputs/Auto/Clamped"), "轨迹进度未到终点 " + frame.time());
+      assertEquals("Velocity", frame.output("Drive/Request"), summary(frame));
+      var request = frame.velocity("RealOutputs/Drive/RequestedVelocity");
+      assertTrue(
+          request.vx == 0 && request.vy == 0 && request.omega == 0,
+          () -> frame.time() + " s 终点仍请求运动 " + request);
+    }
+    System.out.printf("%.3f–%.3f s 终点主动停车%n", window.getFirst().time(), done.time());
   }
 
   private static boolean settled(Frame frame, Pose2d expected) {
@@ -138,17 +144,22 @@ public final class AutoChecks {
     assertTrue(last - parking.getFirst().time() > 0.2, "缺少停车后的观测");
     for (Frame frame : parking) assertEquals("Idle", frame.output("Drive/Request"), summary(frame));
 
-    // 从禁用前最后一帧往前取足稳定时长，不能借用禁用后或完成前的数据。
-    int start = parking.size() - 1;
-    while (start > 0 && last - parking.get(start).time() < SETTLE_STABLE_SECONDS) {
-      double gap = parking.get(start).time() - parking.get(start - 1).time();
+    var tail = stableWindow(parking);
+    checkStopped(tail, "Drive/State/Velocity");
+    checkStopped(tail, "RealOutputs/Simulation/TrueVelocity");
+  }
+
+  // 从各段的最后一帧往前取足稳定时长，不借用相邻阶段的数据。
+  private static List<Frame> stableWindow(List<Frame> frames) {
+    double last = frames.getLast().time();
+    int start = frames.size() - 1;
+    while (last - frames.get(start).time() < SETTLE_STABLE_SECONDS) {
+      assertTrue(start > 0, "缺少完整的停车窗口，结束时刻 " + last + " s");
+      double gap = frames.get(start).time() - frames.get(start - 1).time();
       assertTrue(gap > 0 && gap < SETTLE_STABLE_SECONDS, "停车窗口时间戳异常，间隔 " + gap + " s");
       start--;
     }
-    assertTrue(start > 0, "完成后没有完整的停车窗口");
-    var tail = parking.subList(start, parking.size());
-    checkStopped(tail, "Drive/State/Velocity");
-    checkStopped(tail, "RealOutputs/Simulation/TrueVelocity");
+    return frames.subList(start, frames.size());
   }
 
   private static void checkStopped(List<Frame> tail, String key) {
@@ -177,11 +188,11 @@ public final class AutoChecks {
     }
   }
 
-  // 命令完成后已交还底盘。停车速度必须达标，位姿是否仍在原容差内单独说明。
-  private static void reportPoseErrors(List<Frame> parking, Pose2d expected, String key) {
+  // 检查整个观察期。即使越界也先记录峰值和末帧，方便区分短暂偏离与持续偏差。
+  private static void checkParkedPose(List<Frame> parking, Pose2d expected, String key) {
     double maxDistance = 0;
     double maxAngle = 0;
-    boolean warned = false;
+    String firstViolation = null;
     for (Frame frame : parking) {
       var error = PoseError.between(frame.pose(key), expected);
       assertTrue(
@@ -192,15 +203,16 @@ public final class AutoChecks {
             "%.3f s %s 误差 %.4f m，%.3f°%n",
             frame.time(), key, error.meters(), Math.toDegrees(error.radians()));
       }
-      if (!warned && !error.withinTolerance()) {
-        System.out.printf(
-            "告警 %.3f s %s 停车观察期首次超出终点容差，%.4f m，%.3f°%n",
-            frame.time(), key, error.meters(), Math.toDegrees(error.radians()));
-        warned = true;
+      if (firstViolation == null && !error.withinTolerance()) {
+        firstViolation =
+            String.format(
+                "%.3f s %s 停车观察期首次超出终点容差，%.4f m，%.3f°",
+                frame.time(), key, error.meters(), Math.toDegrees(error.radians()));
       }
       maxDistance = Math.max(maxDistance, error.meters());
       maxAngle = Math.max(maxAngle, error.radians());
     }
     System.out.printf("%s 停车误差峰值 %.4f m，%.3f°%n", key, maxDistance, Math.toDegrees(maxAngle));
+    if (firstViolation != null) fail(firstViolation);
   }
 }
