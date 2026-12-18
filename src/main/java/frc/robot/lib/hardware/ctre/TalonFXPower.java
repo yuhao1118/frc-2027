@@ -5,12 +5,16 @@ package frc.robot.lib.hardware.ctre;
 import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.hardware.TalonFX;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.OptionalDouble;
 import java.util.function.BooleanSupplier;
 import org.wpilib.driverstation.RobotState;
 
 public final class TalonFXPower implements AutoCloseable {
+  static final String BASELINE_FAILURE_PREFIX = "BASELINE_";
+
   /** 由机构的 @AutoLog 输入继承，数组顺序由机构定义。 */
   public static class Inputs {
     public double[] supplyCurrentAmps;
@@ -37,6 +41,20 @@ public final class TalonFXPower implements AutoCloseable {
       Arrays.fill(limitStatus, "MISSING");
       Arrays.fill(limitTargetAmps, Double.NaN);
       Arrays.fill(limitConfirmedAmps, Double.NaN);
+    }
+
+    /** 只报告启动读回最终失败。运行中写入的返回码和旧日志的缺失标记不属于这类故障。 */
+    public List<String> limitReadIssues(String mechanism, List<String> motorNames) {
+      List<String> issues = List.of();
+      int count = Math.min(limitStatus.length, motorNames.size());
+      for (int i = 0; i < count; i++) {
+        String status = limitStatus[i];
+        if (!status.startsWith(BASELINE_FAILURE_PREFIX)) continue;
+        String reason = status.substring(BASELINE_FAILURE_PREFIX.length());
+        if (issues.isEmpty()) issues = new ArrayList<>();
+        issues.add(mechanism + "_LIMIT_READ_FAILED/" + motorNames.get(i) + "/" + reason);
+      }
+      return List.copyOf(issues);
     }
   }
 

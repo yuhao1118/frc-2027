@@ -8,10 +8,35 @@ import com.ctre.phoenix6.StatusCode;
 import frc.robot.lib.hardware.ctre.TalonFXPower.Inputs;
 import frc.robot.subsystems.drive.DriveIOInputsAutoLogged;
 import frc.robot.subsystems.elevator.ElevatorIOInputsAutoLogged;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
 
 class TalonFXPowerTest {
+  @Test
+  void replayOnlyReportsFinalBaselineReadFailures() {
+    var log = new LogTable(0);
+    var recorded = new ElevatorIOInputsAutoLogged();
+    var restored = new ElevatorIOInputsAutoLogged();
+    var motors = List.of("LEADER", "FOLLOWER");
+    restored.fromLog(log);
+    assertTrue(restored.limitReadIssues("ELEVATOR", motors).isEmpty());
+
+    recorded.limitStatus[0] = "BASELINE";
+    recorded.limitStatus[1] = "RxTimeout";
+    recorded.toLog(log);
+    restored.fromLog(log);
+    assertTrue(restored.limitReadIssues("ELEVATOR", motors).isEmpty());
+
+    recorded.limitStatus[0] = "DISCONNECTED";
+    recorded.limitStatus[1] = "BASELINE_RxTimeout";
+    recorded.toLog(log);
+    restored.fromLog(log);
+    assertEquals(
+        List.of("ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/RxTimeout"),
+        restored.limitReadIssues("ELEVATOR", motors));
+  }
+
   @Test
   void existingLogKeysAndIndependentCopiesWorkForBothMechanisms() {
     var table = new LogTable(0);

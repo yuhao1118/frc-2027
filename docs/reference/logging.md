@@ -9,7 +9,7 @@
 | `/Driver` | 摇杆、按钮、连接，含 `LateralAlign` | 旧日志缺少侧向键时默认 false。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
 | `/Power/Inputs` | Version、Present、Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | Version=1 采用逐台供电电流。PDH 总电流只作对照，掉线时改用主控电压。旧版只有电压时按电压与动作推演，整表缺失时只看动作，两者均标 MissingInputs |
 | `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
-| 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。BASELINE 为启动读回，OK 为厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
+| 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。`BASELINE` 表示启动读回成功，`BASELINE_<CTRE 返回名>` 表示最终读失败，`OK` 表示厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
 | `/RealOutputs/RobotState/Power/*` | Intent、Profile、Reason、VoltageVolts、SupplyCurrentAmps、ValidMotors、MotorCount、MissingInputs | 动作 NORMAL / ELEVATOR_UP，保护 CONSERVE / CRITICAL 优先。合计仅含有效正向取电，缺测时只报部分和。回放比较 `/ReplayOutputs/` 下同名字段 |
 | `/RealOutputs/Drive/Power/*`、`/RealOutputs/Elevator/Power/*` | DriveAmps、SteerAmps、SupplyAmps 和 DriveCapAmps、SteerCapAmps、CapAmps | 分组取电合计与本周期各台候选上限。Cap 为 0 表示恢复原配置。实际确认看各台 LimitConfirmedAmps |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
@@ -26,7 +26,8 @@
 | `/RealOutputs/Scheduler/Events` | 每周期 JSON 事件数组 | 名称、requirements、初始化/结束/中断者；固定键保留同周期多个事件 |
 | `/RealOutputs/Lights/Regions/*` | 来源、效果、进度、像素 | 分区仲裁与覆盖依据 |
 | `/RealOutputs/Superstructure/*` | `State`（`IDLE`、`MOVE_UPPER`、`MOVE_LOWER`、`FAULT_LATCHED`） | 上层流程当前状态 |
-| `/RealOutputs/RobotState/Health/Issues` | `String[]`，首次、变化及清空时记录 | 按定位、电梯、相机、遥控手柄排序。空数组只表示检查项正常 |
+| `/RealOutputs/RobotState/Health/Issues` | `String[]`，首次、变化及清空时记录 | 按定位、电梯运动故障、相机、遥控手柄排序，最后追加底盘和电梯的[启动限流故障](#启动限流故障)。空数组只表示检查项正常 |
+| `/RealOutputs/AlertGroups/Power/errors` | `String[]`，Power 组高优先级告警 | 启动读失败时，正文包含 CAN 总线、设备号和最终错误名 |
 | `/RealOutputs/Superstructure/RequestStatus`、`BlockedBy` | 当前请求状态及阻塞原因，变化时记录 | 没有请求时为 IDLE。拒绝记录一拍，随后显示当前项。成功后离开原目标可出现 SUCCESS 和 LEFT_TARGET |
 | `/RealOutputs/Elevator/*` | `Goal`、`Position`、`Velocity`、`Volts`、`AtGoal`、`Initialized`、`FaultReason`（`NONE`、`DISCONNECTED`、`RESET_TIMEOUT`、`MOTION_TIMEOUT`） | AtGoal 表示当前进入位置和速度容差，未计算稳定时长。完成依据为本次请求结果 |
 | `/RealOutputs/RobotState/RobotComponents` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `RobotState/Pose/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
@@ -86,3 +87,16 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 `Auto/Result` 对应单段。新段开始时重置为 RUNNING。Hold 使用 HOLD，未知名称为 FAULT 和 UNKNOWN_ROUTE。缺文件、空样本、未知联盟、定位异常、卡门超时、请求失败、交接不连续和取消分别记在 `Auto/Reason`。禁用预览会更新 Name 和 Trajectory，上一段的结果不代表新选择已经运行。多段时结合 `Auto/Name`、`Auto/GateIndex`、`Scheduler/Events` 与 `Superstructure/RequestStatus`、`Superstructure/BlockedBy` 查看。上一段 SUCCESS 只说明它已停稳。若在等机构时超时，单段结果仍为 SUCCESS，实际是否续行要看下一段是否开始。
 
 驾驶端可按 5 Hz 只取两个 NT 最新值。订阅 `/AdvantageKit/RealOutputs/RobotState/Health/Issues` 和 `/AdvantageKit/RealOutputs/Superstructure/BlockedBy`，调试再展开模块原始输入。复位中属于等待，空视觉帧不代表相机掉线。瞬态故障回看本地日志。其他客户端全量订阅时，总流量仍会增加。
+
+### 启动限流故障
+
+在 AdvantageScope 打开 `/RealOutputs/RobotState/Health/Issues`。每台读不到原限流配置的电机占一项，顺序与机构的 `LimitStatus` 数组一致。
+
+| 故障码示例 | 含义 | 对应原始输入 |
+| --- | --- | --- |
+| `DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout` | 左前转向读取超时 | `/Drive/State/LimitStatus` 先行走（DRIVE）后转向（STEER），两组均按 FL、FR、BL、BR 排列 |
+| `ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed` | 电梯从机读配置失败 | `/Elevator/Inputs/LimitStatus` 先主机（LEADER）后从机（FOLLOWER） |
+
+只有 `BASELINE_` 开头的状态会生成这类故障码。单独的 `RxTimeout` 是运行中写入超时，旧日志缺字段时为 `MISSING`。这两种情况都不会生成启动故障码。
+
+查 `/RealOutputs/AlertGroups/Power/errors` 定位总线和设备号。该电机继续使用设备原配置，换档、禁用或重连都不会恢复动态限流。排查设备与 CAN 连接后，重新启动机器人程序，确认读回成功并检查 `LimitConfirmedAmps`。回放时在 `/ReplayOutputs/RobotState/Health/Issues` 查看重算结果。回放不创建设备，设备告警看原日志的 `RealOutputs`。

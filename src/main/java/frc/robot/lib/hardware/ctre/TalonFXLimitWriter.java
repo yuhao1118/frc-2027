@@ -85,7 +85,14 @@ public final class TalonFXLimitWriter implements AutoCloseable {
         status = "BASELINE";
       } else {
         original = Double.NaN;
-        status = "BASELINE_" + code.name();
+        status = TalonFXPower.BASELINE_FAILURE_PREFIX + code.name();
+        // AdvantageScope 只显示告警正文，设备标识也要写在这里。
+        alert.setText(
+            "TalonFX "
+                + id
+                + " current limit read failed ("
+                + code.name()
+                + "). Limit updates blocked.");
         alert.set(true);
       }
       target = original;

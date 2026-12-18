@@ -15,11 +15,14 @@ class HealthStateTest {
   private Fault fault = Fault.DISCONNECTED;
   private List<String> cameras = List.of("left");
   private boolean disconnected = true;
+  private List<String> limitIssues = List.of("DRIVE_LIMIT_READ_FAILED/FR_DRIVE/RxTimeout");
 
   @Test
   void stableOrderAndRecovery() {
     var pose = new PoseState(() -> 0);
-    var health = new HealthState(pose, () -> fault, () -> cameras, () -> disconnected);
+    var health =
+        new HealthState(
+            pose, () -> fault, () -> cameras, () -> disconnected, List.of(() -> limitIssues));
     health.update();
     var issues = health.getIssues();
     assertEquals(
@@ -27,7 +30,8 @@ class HealthStateTest {
             "POSE_UNHEALTHY",
             "ELEVATOR_DISCONNECTED",
             "CAMERA_DISCONNECTED/left",
-            "DRIVER_DISCONNECTED"),
+            "DRIVER_DISCONNECTED",
+            "DRIVE_LIMIT_READ_FAILED/FR_DRIVE/RxTimeout"),
         issues);
     health.update();
     assertSame(issues, health.getIssues());
@@ -43,9 +47,15 @@ class HealthStateTest {
     fault = Fault.NONE;
     disconnected = false;
     health.update();
-    assertEquals(List.of("CAMERA_DISCONNECTED/left"), health.getIssues());
+    assertEquals(
+        List.of("CAMERA_DISCONNECTED/left", "DRIVE_LIMIT_READ_FAILED/FR_DRIVE/RxTimeout"),
+        health.getIssues());
     cameras = List.of();
     health.update();
+    assertEquals(limitIssues, health.getIssues());
+    limitIssues = List.of();
+    health.update();
     assertTrue(health.getIssues().isEmpty());
+    assertEquals(5, issues.size());
   }
 }

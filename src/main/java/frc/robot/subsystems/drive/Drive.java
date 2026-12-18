@@ -12,6 +12,7 @@ import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.power.PowerManager.Load;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -28,6 +29,18 @@ public final class Drive implements Mechanism, AutoCloseable {
   public static final double TRANSLATION_KP = 5;
   public static final double HEADING_KP = 5;
   public static final double HEADING_ACCELERATION = 10;
+
+  // 与 DriveIOInputs 供电数组同序，先行走再转向。
+  private static final List<String> MOTOR_NAMES =
+      List.of(
+          "FL_DRIVE",
+          "FR_DRIVE",
+          "BL_DRIVE",
+          "BR_DRIVE",
+          "FL_STEER",
+          "FR_STEER",
+          "BL_STEER",
+          "BR_STEER");
 
   private final DriveIO io;
   private final DriveConfig config;
@@ -91,6 +104,10 @@ public final class Drive implements Mechanism, AutoCloseable {
                 model.massKg(), model.inertiaKgMetersSquared(), module, model.moduleTranslations()),
             model.maxSteerRate());
     kinematics = new SwerveDriveKinematics(model.moduleTranslations());
+  }
+
+  public List<String> limitReadIssues() {
+    return inputs.limitReadIssues("DRIVE", MOTOR_NAMES);
   }
 
   /** 只汇总已由 Logger 恢复的本周期输入。 */

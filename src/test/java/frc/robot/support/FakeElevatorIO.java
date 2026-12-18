@@ -20,6 +20,7 @@ public final class FakeElevatorIO implements ElevatorIO {
   public boolean stopped = true;
 
   public int submissions;
+  public final String[] limitStatus = new ElevatorIOInputs().limitStatus;
   public OptionalDouble cap;
 
   @Override
@@ -36,6 +37,7 @@ public final class FakeElevatorIO implements ElevatorIO {
     inputs.resetTimedOut = resetTimedOut;
     inputs.connected = connected;
     for (int i = 0; i < 2; i++) {
+      inputs.limitStatus[i] = limitStatus[i];
       inputs.supplyValid[i] = connected;
       inputs.supplyCurrentAmps[i] = 9 + i;
     }

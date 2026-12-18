@@ -101,7 +101,8 @@ public final class RobotContainer implements AutoCloseable {
             poseState,
             elevator::faultReason,
             vision::disconnectedCameras,
-            () -> RobotState.isTeleopEnabled() && !controls.connected());
+            () -> RobotState.isTeleopEnabled() && !controls.connected(),
+            List.of(drive::limitReadIssues, elevator::limitReadIssues));
     this.robotComponentState = new RobotComponentState(elevator::positionMeters);
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());

@@ -8,6 +8,7 @@ import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter.Limit;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.CountDownLatch;
@@ -16,6 +17,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.*;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.util.AlertDataJNI;
 
 class TalonFXLimitWriterTest {
   private static final OptionalDouble NORMAL = OptionalDouble.empty();
@@ -30,7 +32,7 @@ class TalonFXLimitWriterTest {
   private StatusCode result = StatusCode.OK;
   private boolean block;
   private boolean enabledLimit = true;
-  private StatusCode baseline = StatusCode.OK;
+  private int baselineReads;
   private Limit motor;
 
   @BeforeAll
@@ -38,10 +40,11 @@ class TalonFXLimitWriterTest {
     assertTrue(HAL.initialize());
   }
 
-  private Limit bind() {
+  private Limit bind(StatusCode... readResults) {
+    baselineReads = 0;
     return writer
     .new Limit(
-        "test",
+        "testBus/17",
         group -> {
           group
               .withStatorCurrentLimit(85)
@@ -49,7 +52,7 @@ class TalonFXLimitWriterTest {
               .withSupplyCurrentLimit(70)
               .withSupplyCurrentLowerTime(.7)
               .withSupplyCurrentLowerLimit(21);
-          return baseline;
+          return readResults[baselineReads++];
         },
         group -> {
           if (block) pauseWrite();
@@ -60,7 +63,7 @@ class TalonFXLimitWriterTest {
 
   @BeforeEach
   void setup() {
-    motor = bind();
+    motor = bind(StatusCode.OK);
   }
 
   @AfterEach
@@ -133,7 +136,7 @@ class TalonFXLimitWriterTest {
   void disabledBaselineIsRestoredExactly() throws Exception {
     motor.close();
     enabledLimit = false;
-    motor = bind();
+    motor = bind(StatusCode.OK);
     motor.request(UP);
     finish();
     motor.request(NORMAL);
@@ -143,18 +146,73 @@ class TalonFXLimitWriterTest {
     assertEquals(70, writes.getLast().SupplyCurrentLimit);
   }
 
+  // AdvantageKit 的错误列表只显示正文，检查实际发布的文字而非 Alert 的内部 ID。
+  private static List<String> activeErrors() {
+    return Arrays.stream(AlertDataJNI.getAlerts())
+        .filter(alert -> alert.group.equals("Power") && alert.id.contains("testBus/17"))
+        .filter(alert -> alert.level == AlertDataJNI.LEVEL_HIGH && alert.activeStartTime != 0)
+        .map(alert -> alert.text)
+        .toList();
+  }
+
   @Test
   void missingBaselineNeverOverwritesUnknownGroup() throws Exception {
     motor.close();
-    baseline = StatusCode.RxTimeout;
-    motor = bind();
+    motor = bind(StatusCode.RxTimeout, StatusCode.RxTimeout);
+    assertEquals(2, baselineReads);
     motor.request(CRITICAL);
+    motor.readInputs(inputs, 0, false, false, false);
     motor.readInputs(inputs, 0, true, true, true);
     motor.request(UP);
-    finish();
+    try (var peer = writer.new Limit("peer", group -> StatusCode.OK, group -> StatusCode.OK)) {
+      var other = new TalonFXPower.Inputs(1);
+      peer.request(CRITICAL);
+      finish();
+      peer.readInputs(other, 0, true, false, true);
+      assertEquals(30, other.limitConfirmedAmps[0]);
+    }
     assertTrue(writes.isEmpty());
     assertTrue(Double.isNaN(inputs.limitConfirmedAmps[0]));
     assertEquals("BASELINE_RxTimeout", inputs.limitStatus[0]);
+    var errors = activeErrors();
+    assertEquals(1, errors.size());
+    assertTrue(errors.getFirst().contains("testBus/17"));
+    assertTrue(errors.getFirst().contains("RxTimeout"));
+
+    motor.close();
+    motor = bind(StatusCode.OK);
+    assertTrue(activeErrors().isEmpty());
+    motor.request(CRITICAL);
+    finish();
+    assertEquals(List.of(30.0), writtenAmps());
+  }
+
+  @Test
+  void successfulSecondReadLeavesNoFailure() {
+    motor.close();
+    motor = bind(StatusCode.RxTimeout, StatusCode.OK);
+    read();
+    assertEquals(2, baselineReads);
+    assertEquals("BASELINE", inputs.limitStatus[0]);
+    assertEquals(70, inputs.limitConfirmedAmps[0]);
+    assertTrue(activeErrors().isEmpty());
+  }
+
+  @Test
+  void onlyTimeoutRetriesAndAlertReportsFinalReason() throws Exception {
+    motor.close();
+    motor = bind(StatusCode.ConfigFailed);
+    read();
+    assertEquals(1, baselineReads);
+    assertEquals("BASELINE_ConfigFailed", inputs.limitStatus[0]);
+    motor.close();
+    motor = bind(StatusCode.RxTimeout, StatusCode.ConfigFailed);
+    motor.request(CRITICAL);
+    finish();
+    assertTrue(writes.isEmpty());
+    assertEquals(2, baselineReads);
+    assertEquals("BASELINE_ConfigFailed", inputs.limitStatus[0]);
+    assertTrue(activeErrors().getFirst().contains("ConfigFailed"));
   }
 
   @Test

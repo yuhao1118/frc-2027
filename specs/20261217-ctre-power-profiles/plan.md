@@ -1,4 +1,4 @@
-# r7 实施计划 · 待评审
+# r7 实施计划 · 已确认
 
 1. `TalonFXLimitWriter` 维持装配期读回、禁止覆盖和 `Power` 告警。最终读取失败时，在激活原告警前把现有总线、CAN ID 和返回名写进正文。沿用底盘和电梯已记录的 `LimitStatus`，由 `TalonFXPower` 在一处识别 `BASELINE_<CTRE 返回名>`。成功的 `BASELINE`、缺失的 `MISSING` 和运行中写失败的 `RxTimeout` 都不属于启动读失败。
 2. `Drive` 和 `Elevator` 从 `Logger.processInputs` 后的输入提供只读故障列表。底盘先行走后转向，各按 FL、FR、BL、BR 排列，位置名如 `FL_DRIVE`、`BR_STEER`。电梯按 `LEADER`、`FOLLOWER` 排列。保留电机位置和最终返回名，无额外 CAN 读取。

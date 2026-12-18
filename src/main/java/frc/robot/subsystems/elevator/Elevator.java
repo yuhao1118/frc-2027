@@ -4,6 +4,7 @@ package frc.robot.subsystems.elevator;
 
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.power.PowerManager.Load;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
@@ -21,6 +22,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
     MOTION_TIMEOUT
   }
 
+  private static final List<String> MOTOR_NAMES = List.of("LEADER", "FOLLOWER");
   private final ElevatorIO io;
   private final ElevatorConfig config;
   private final PowerState powerState;
@@ -53,6 +55,11 @@ public final class Elevator implements Mechanism, AutoCloseable {
 
   public boolean isEnabled() {
     return enabled.getAsBoolean();
+  }
+
+  /** 只供驾驶端诊断，不参与运动命令的故障判定。 */
+  public List<String> limitReadIssues() {
+    return inputs.limitReadIssues("ELEVATOR", MOTOR_NAMES);
   }
 
   public Load powerUsage() {

@@ -24,6 +24,7 @@ import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.superstructure.Superstructure.Goal;
 import frc.robot.support.FakeDriveIO;
 import frc.robot.support.FakeElevatorIO;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -295,6 +296,52 @@ class RobotContainerTest {
     tick();
     container.afterScheduler();
     assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
+  }
+
+  @Test
+  void healthReportsEachLimitReadFailureInMotorOrderAlongsideExistingFaults() {
+    Arrays.fill(io.limitStatus, "BASELINE_RxTimeout");
+    Arrays.fill(elevatorIO.limitStatus, "BASELINE_ConfigFailed");
+    elevatorIO.resetTimedOut = true;
+    cycle();
+    var issues = container.healthState().getIssues();
+    assertEquals(
+        List.of(
+            "ELEVATOR_RESET_TIMEOUT",
+            "DRIVE_LIMIT_READ_FAILED/FL_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FR_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BL_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BR_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FR_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BL_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BR_STEER/RxTimeout",
+            "ELEVATOR_LIMIT_READ_FAILED/LEADER/ConfigFailed",
+            "ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed"),
+        issues);
+    cycle();
+    assertSame(issues, container.healthState().getIssues());
+  }
+
+  @Test
+  void limitReadIssuesDoNotBlockDrivingOrElevatorRequests() {
+    io.limitStatus[4] = "BASELINE_RxTimeout";
+    elevatorIO.limitStatus[1] = "BASELINE_ConfigFailed";
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    root.requestUpper();
+    for (int i = 0; i < 5; i++) cycle();
+    assertEquals(
+        List.of(
+            "DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout",
+            "ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed"),
+        container.healthState().getIssues());
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
+    assertEquals(40, io.driveCap.orElseThrow());
+    assertFalse(elevatorIO.stopped);
+    assertFalse(io.stopped);
+    assertTrue(io.requestedVelocity.vx > 0);
   }
 
   @Test
