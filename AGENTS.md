@@ -83,6 +83,7 @@
 | 阶段 | 先读 | Skill |
 | --- | --- | --- |
 | 项目 setup、首次搭建、编译环境或缺工具 | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | [frc-setup](.agents/skills/frc-setup/SKILL.md) |
+| 机构标定、轮子调正、换件复核、抖动或跟不上、动作衔接、SysId、PID 试调与接手 | [实车标定](docs/guidance/calibration.md) · [调参](docs/guidance/tuning.md) · 第 6 节按实际机构、设备和流程选读 | [frc-calibrate](.agents/skills/frc-calibrate/SKILL.md)，一般故障直接走观测或排障 |
 | 开发、定位与修复 | [开发入门](docs/guidance/development.md)和相关模块规则 | [frc-debug](.agents/skills/frc-debug/SKILL.md) |
 | 验收行为、看效果、运行 SIM 或 REPLAY | [验收操作](docs/guidance/acceptance.md) · [标准场景](docs/reference/verification-scenarios.md) | [frc-run](.agents/skills/frc-run/SKILL.md) → [frc-observe](.agents/skills/frc-observe/SKILL.md)，异常交 [frc-debug](.agents/skills/frc-debug/SKILL.md) |
 | 观测、图形取证或取实车日志 | [日志契约](docs/reference/logging.md) · [环境与依赖](docs/guidance/environment.md) | [frc-observe](.agents/skills/frc-observe/SKILL.md) |
