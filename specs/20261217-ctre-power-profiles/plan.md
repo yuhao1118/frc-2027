@@ -1,4 +1,11 @@
-# r6 实施计划 · 已确认
+# r7 实施计划 · 待评审
+
+1. `TalonFXLimitWriter` 维持装配期读回、禁止覆盖和 `Power` 告警。最终读取失败时，在激活原告警前把现有总线、CAN ID 和返回名写进正文。沿用底盘和电梯已记录的 `LimitStatus`，由 `TalonFXPower` 在一处识别 `BASELINE_<CTRE 返回名>`。成功的 `BASELINE`、缺失的 `MISSING` 和运行中写失败的 `RxTimeout` 都不属于启动读失败。
+2. `Drive` 和 `Elevator` 从 `Logger.processInputs` 后的输入提供只读故障列表。底盘先行走后转向，各按 FL、FR、BL、BR 排列，位置名如 `FL_DRIVE`、`BR_STEER`。电梯按 `LEADER`、`FOLLOWER` 排列。保留电机位置和最终返回名，无额外 CAN 读取。
+3. `RobotContainer` 仅在构造时接线。`HealthState.update()` 在原列表末尾依次追加底盘、电梯的限流故障，首发和列表变化时记录。正常时复用空列表。沿用当前键及 `String[]` 类型，REPLAY 走同一判断。新机构只需提供自己的电机名称和查询入口，无需改动写入器或配电策略。
+4. 同步日志契约、全局状态清单、架构中的健康摘要和模块模板。保留原始状态、告警组和现有布局键。无需新增故障管理类、注册表、线程或控制联锁。
+
+## r6 实施计划 · 已确认
 
 本次生产代码只改 TalonFXLimitWriter 和 DriveConfig。更新相关测试、CTRE 指南、架构、模块规则与标准场景。容器、PowerManager、PowerState、设备接口与日志结构保持 r5。
 

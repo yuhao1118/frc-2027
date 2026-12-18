@@ -1,4 +1,11 @@
-# r6 调研与取舍
+# r7 启动故障的显示
+
+- 本仓库 `3386a97` 的 `lib/hardware/ctre/TalonFXLimitWriter.Limit` 在读回失败时设置高优先级告警和 `BASELINE_<返回名>`，后续跳过写入与重同步。`TalonFXLimitWriterTest.missingBaselineNeverOverwritesUnknownGroup` 验证未知配置保持不动。读不到整组时写默认值可能覆盖定子限流和供电下限等字段。
+- 本地 WPILib `2027.0.0-alpha-8` 的 `org/wpilib/util/Alert.java` 将 ID 与正文分开。AdvantageKit `27.0.0-alpha-7` 的 `org/littletonrobotics/junction/AlertLogger.periodic()` 只把 `alert.text` 放进错误列表。现有总线和设备号只在 ID 中，同一时刻多个故障的正文完全相同。
+- `robotstate/HealthState.update()` 现有摘要只汇总定位、电梯运动故障、相机和手柄。`subsystems/elevator/Elevator.raiseFault()` 会停车，`superstructure/Superstructure.unavailableReason()` 还用 `faultReason()` 决定动作资格。沿用只读摘要可以同时显示电梯原故障和限流故障。
+- 本地参考 [3467 Perry 05a41d3](https://github.com/WHS-FRC-3467/Skip-5.16-Perry/blob/05a41d3b89e3075e9d560c920b05bd86db07ff0b/src/main/java/frc/lib/io/motor/MotorIOTalonFX.java#L132-L143) 按机构和从机区分告警，[6328 a47d970](https://github.com/Mechanical-Advantage/RobotCode2026Public/blob/a47d97092a8b90e12ffaf7dd562133615dc24b93/src/main/java/org/littletonrobotics/frc2026/subsystems/drive/Module.java#L38-L53) 分轮组和行走、转向显示掉线，[254 040f653](https://github.com/Team254/FRC-2024-Public/blob/040f653744c9b18182be5f6bc51a7e505e346e59/src/main/java/com/team254/lib/util/CTREUtil.java#L17-L29) 在配置最终失败时报设备号和返回码。采用定位方式，沿用本项目的读取次数和现有 `Power` 告警。
+
+## r6 调研与取舍
 
 - PR #5 f6f52aa，TalonFXLimitWriter.request 在 target >= failedAt 时跳过写入。注入 70 → 8 A 首次 RxTimeout，后续 1000 次同档请求仍只有一次调用，切入禁用才重同步。保留不放宽，补上同值有限重试。
 - [3467 Perry 05a41d3](https://github.com/WHS-FRC-3467/Skip-5.16-Perry/blob/05a41d3b89e3075e9d560c920b05bd86db07ff0b/src/main/java/frc/lib/util/CANUpdateThread.java#L35-L64) 和 [1678 C2026 0f403dd](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/lib/io/MotorIOTalonFX.java#L43-L59) 后台最多尝试 5 次。[254 2025 ae1aa58](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/lib/util/CTREUtil.java#L14-L35) 最多同步尝试 10 次。沿用 5 次，单队列下失败回队尾，避免单机占用整批。
