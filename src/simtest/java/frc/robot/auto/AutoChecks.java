@@ -1,5 +1,5 @@
 // 按本次使能后的 FollowTrajectory 验证成功或取消。蓝方练习路线的预期终点由测试给出。
-// 用估计位姿和轮程速度判断是否停稳，模型真值独立报告。
+// 完成前检查到位，释放底盘后看轮程与模型是否停下，位姿偏差单独报告。
 package frc.robot.auto;
 
 import static frc.robot.pathplanning.TrajectoryConstants.*;
@@ -11,6 +11,7 @@ import frc.robot.support.SimLog.Frame;
 import java.util.List;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class AutoChecks {
   // 即使选错轨迹，控制仍可能正确追到它自己报告的目标。这里独立约定场地坐标和朝向。
@@ -35,13 +36,11 @@ public final class AutoChecks {
         "%s 蓝方预期终点 (%.3f m, %.3f m, %.3f rad)%n",
         route, expected.getX(), expected.getY(), expected.getRotation().getRadians());
     checkReportedTarget(route, expected, done.pose("Auto/TargetPose"));
-    report(done, expected);
-    report(active.getLast(), expected);
+    var parking = active.subList(end, active.size());
+    reportPoseErrors(parking, expected, "RobotState/Pose/FusedPose");
+    reportPoseErrors(parking, expected, "Simulation/GroundTruth");
     checkSettled(route, active, end, expected);
-
-    assertTrue(active.getLast().time() - done.time() > 0.2, "缺少停车后的观测");
-    for (Frame frame : active.subList(end, active.size()))
-      assertEquals("Idle", frame.output("Drive/Request"), summary(frame));
+    checkParking(parking);
   }
 
   public static void cancel(SimLog run, String route) {
@@ -125,28 +124,83 @@ public final class AutoChecks {
   }
 
   private static boolean settled(Frame frame, Pose2d expected) {
-    var pose = frame.pose("RobotState/Pose/FusedPose");
-    var velocity = frame.velocity("Drive/State/Velocity");
-    return pose.getTranslation().getDistance(expected.getTranslation()) <= SETTLE_POSITION_METERS
-        && Math.abs(pose.getRotation().minus(expected.getRotation()).getRadians())
-            <= SETTLE_ANGLE_RADIANS
-        && Math.hypot(velocity.vx, velocity.vy) <= SETTLE_SPEED_METERS_PER_SECOND
+    return PoseError.between(frame.pose("RobotState/Pose/FusedPose"), expected).withinTolerance()
+        && stopped(frame.velocity("Drive/State/Velocity"));
+  }
+
+  private static boolean stopped(ChassisVelocities velocity) {
+    return Math.hypot(velocity.vx, velocity.vy) <= SETTLE_SPEED_METERS_PER_SECOND
         && Math.abs(velocity.omega) <= SETTLE_OMEGA_RADIANS_PER_SECOND;
   }
 
-  private static void report(Frame frame, Pose2d expected) {
-    var velocity = frame.velocity("Drive/State/Velocity");
-    System.out.printf(
-        "%.3f s 线速度 %.3f m/s，角速度 %.3f rad/s%n",
-        frame.time(), Math.hypot(velocity.vx, velocity.vy), velocity.omega);
-    for (String key : new String[] {"RobotState/Pose/FusedPose", "Simulation/GroundTruth"}) {
-      Pose2d pose = frame.pose(key);
-      System.out.printf(
-          "%.3f s %s 误差 %.4f m, %.3f°%n",
-          frame.time(),
-          key,
-          pose.getTranslation().getDistance(expected.getTranslation()),
-          Math.abs(pose.getRotation().minus(expected.getRotation()).getDegrees()));
+  private static void checkParking(List<Frame> parking) {
+    double last = parking.getLast().time();
+    assertTrue(last - parking.getFirst().time() > 0.2, "缺少停车后的观测");
+    for (Frame frame : parking) assertEquals("Idle", frame.output("Drive/Request"), summary(frame));
+
+    // 从禁用前最后一帧往前取足稳定时长，不能借用禁用后或完成前的数据。
+    int start = parking.size() - 1;
+    while (start > 0 && last - parking.get(start).time() < SETTLE_STABLE_SECONDS) {
+      double gap = parking.get(start).time() - parking.get(start - 1).time();
+      assertTrue(gap > 0 && gap < SETTLE_STABLE_SECONDS, "停车窗口时间戳异常，间隔 " + gap + " s");
+      start--;
     }
+    assertTrue(start > 0, "完成后没有完整的停车窗口");
+    var tail = parking.subList(start, parking.size());
+    checkStopped(tail, "Drive/State/Velocity");
+    checkStopped(tail, "RealOutputs/Simulation/TrueVelocity");
+  }
+
+  private static void checkStopped(List<Frame> tail, String key) {
+    double maxSpeed = 0;
+    double maxOmega = 0;
+    for (Frame frame : tail) {
+      var velocity = frame.velocity(key);
+      assertTrue(stopped(velocity), () -> frame.time() + " s 停车后仍在运动 " + key + " " + velocity);
+      maxSpeed = Math.max(maxSpeed, Math.hypot(velocity.vx, velocity.vy));
+      maxOmega = Math.max(maxOmega, Math.abs(velocity.omega));
+    }
+    System.out.printf(
+        "%.3f–%.3f s %s 峰值 %.4f m/s，%.4f rad/s%n",
+        tail.getFirst().time(), tail.getLast().time(), key, maxSpeed, maxOmega);
+  }
+
+  private record PoseError(double meters, double radians) {
+    static PoseError between(Pose2d actual, Pose2d expected) {
+      return new PoseError(
+          actual.getTranslation().getDistance(expected.getTranslation()),
+          Math.abs(actual.getRotation().minus(expected.getRotation()).getRadians()));
+    }
+
+    boolean withinTolerance() {
+      return meters <= SETTLE_POSITION_METERS && radians <= SETTLE_ANGLE_RADIANS;
+    }
+  }
+
+  // 命令完成后已交还底盘。停车速度必须达标，位姿是否仍在原容差内单独说明。
+  private static void reportPoseErrors(List<Frame> parking, Pose2d expected, String key) {
+    double maxDistance = 0;
+    double maxAngle = 0;
+    boolean warned = false;
+    for (Frame frame : parking) {
+      var error = PoseError.between(frame.pose(key), expected);
+      assertTrue(
+          Double.isFinite(error.meters()) && Double.isFinite(error.radians()),
+          () -> frame.time() + " s 无效位姿 " + key);
+      if (frame == parking.getFirst() || frame == parking.getLast()) {
+        System.out.printf(
+            "%.3f s %s 误差 %.4f m，%.3f°%n",
+            frame.time(), key, error.meters(), Math.toDegrees(error.radians()));
+      }
+      if (!warned && !error.withinTolerance()) {
+        System.out.printf(
+            "告警 %.3f s %s 停车观察期首次超出终点容差，%.4f m，%.3f°%n",
+            frame.time(), key, error.meters(), Math.toDegrees(error.radians()));
+        warned = true;
+      }
+      maxDistance = Math.max(maxDistance, error.meters());
+      maxAngle = Math.max(maxAngle, error.radians());
+    }
+    System.out.printf("%s 停车误差峰值 %.4f m，%.3f°%n", key, maxDistance, Math.toDegrees(maxAngle));
   }
 }

@@ -44,7 +44,8 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 - A/B 真实 IO 直接使用各自官方 DrivetrainConstants 与 FL/FR/BL/BR 常量，不在 DriveConfig 重建硬件参数。
 - 生成链只有一种官方输入：底盘身份（`swerve.json` → `TunerConstants6766/12429`）。修改输入后 `python scripts/generate_swerve.py` 重生成；官方生成结构不手改，`TunerConstants` 标定参数（增益/极速）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。
-- 标定增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块——不在真实 IO 追加第二次 apply，不 apply 整份 default `TalonFXConfiguration` 覆盖 native feedback/inversion/电流限值。`DriveIOCombatA` 只 `super(Tuner...)` 构造；`DriveIOCombatB` 同理。SIM 复用 CombatA 的 TunerConstants6766 与原生底盘（`DriveIOSim` 继承 `DriveIOPhoenix`），REPLAY 不创建设备。
+- 标定增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块——不在真实 IO 追加第二次 apply，不 apply 整份 default `TalonFXConfiguration` 覆盖 native feedback/inversion/电流限值。`DriveIOCombatA` 只 `super(Tuner...)` 构造；`DriveIOCombatB` 同理。REPLAY 不创建设备。
+- SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`。修改仿真装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)核对副本、模型和纯转舵回归。
 - 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并重新求解；共享轮组几何只从 CTRE 产物读取。
 - 改真实 IO 接口：普通桌面测试之外，还要在对应 Windows/Linux 环境及实车验收 CAN、固件与精度。
 

@@ -8,7 +8,7 @@
 
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
 | --- | --- |
-| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用全部设备/请求/反馈，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。 |
+| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用请求与反馈，按[仿真轮组的耦合比](../guidance/ctre-integration.md#仿真轮组的耦合比)装配，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。 |
 | `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
 | `ElevatorIOSim` | 继承 `ElevatorIOPhoenix` 复用配置、请求和复位逻辑；`ElevatorSim` 自带行程限位，电梯从行程中部开始，转子读数带 0.3 m 零位偏置。顶住底部限位时模型速度为 0，CTRE 官方仿真算出堵转电流，复位经真实 IO 完成。 |
@@ -21,7 +21,15 @@
 
 从[验收操作](../guidance/acceptance.md)选择输入，自动执行用 `./gradlew simAcceptance -Pscenario=名称`。每次新起程序，只有 `restart` 在同一进程内使能两次。按[日志契约](logging.md)确认本次源、附着、联盟、模式、选项、使能与禁用边沿。所有场景最后检查禁用后底盘 Idle 和 DS 断开。没有新输入或缺失证据就不能判断通过。
 
-默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。蓝方练习路线的预期终点由 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 独立给出。完成段先核对 `Auto/TargetPose` 的位置和朝向是否符合预期，再相对同一个预期按 [TrajectoryConstants](../../src/main/java/frc/robot/pathplanning/TrajectoryConstants.java) 检查估计位置、最短朝向差、轮程速度和角速度连续满足稳定时长。模型真值另报。取消段只检查运动、取消与停车。终点相同的不同路线还需单独检查沿途形状。
+默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。蓝方练习路线的预期终点由 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 独立给出。终点相同的不同路线还需单独检查沿途形状。
+
+### 自动路线如何判定停车
+
+完成段包括 `straight`、`arc` 和 `restart` 的第二次使能。取消段只检查运动、取消与停车。
+
+1. **到位**。核对 `SUCCESS`、`FINISH` 和 `Auto/TargetPose`。相对独立预期，估计位置、最短朝向差、轮程线速度和角速度必须连续满足[停车条件](../../src/main/java/frc/robot/pathplanning/TrajectoryConstants.java)。
+2. **停下**。完成后继续使能约 0.35 s，全程保持 Idle。禁用前最后 100 ms 内，`Drive/State/Velocity` 和 `RealOutputs/Simulation/TrueVelocity` 两组线速度、角速度都要在原限值内。缺少完整观测或仍在运动则失败。
+3. **停车后的偏差**。从完成帧到禁用前分别报告估计与模型相对预期终点的首末误差、峰值和首次越界。释放底盘后不再主动保位，位姿越界单列告警，不改写到位结果。
 
 ## 3. 六个可执行场景
 
@@ -61,4 +69,4 @@
 
 ## 5. 误差记录
 
-记录各场景的起点、种子、使能与禁用时刻、结果和日志路径。有轨迹目标时分别记录 GroundTruth 和 FusedPose 在结束与停车观察期末对 TargetPose 的位置和朝向误差。原始日志和过程素材放被忽略的 `logs/` 或 `.trae/`。报告使用的 AdvantageScope 截图按[带图验收报告](../guidance/acceptance.md#带图验收报告)入库。临时分析脚本放项目外用 `-I` 运行。
+记录各场景的起点、种子、使能与禁用时刻、结果和日志路径。有轨迹目标时分别记录 GroundTruth 和 FusedPose 在结束与停车观察期末对独立预期终点 的位置和朝向误差。原始日志和过程素材放被忽略的 `logs/` 或 `.trae/`。报告使用的 AdvantageScope 截图按[带图验收报告](../guidance/acceptance.md#带图验收报告)入库。临时分析脚本放项目外用 `-I` 运行。
