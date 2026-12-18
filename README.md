@@ -2,8 +2,6 @@
 
 6766 队的 FRC 2027 机器人起始工程，基于 Java 25 与 WPILib Commands v3。这是一套轮式底盘（swerve）控制代码，覆盖底盘遥控与驾驶辅助、自动轨迹跟随、AprilTag 多相机定位，以及一台由上层状态机调度的电梯。实车、SIM 与 REPLAY 共用控制代码。
 
-**第一次标定或调参？** 保持驾驶站禁用。直接告诉项目里的 AI “带我把四个轮子调正”“电梯到了还要等一下”或“这是刚才的日志，帮我看看哪里慢”。也可以用 [`$frc-calibrate`](.agents/skills/frc-calibrate/SKILL.md)。没网打开[现场卡](docs/guidance/calibration.md)，可直接查[底盘](docs/guidance/calibration.md#底盘现场卡)、[电梯和动作配合](docs/guidance/calibration.md#电梯和动作配合)、[底盘 SysId](docs/guidance/calibration.md#底盘-sysid)。
-
 ## 快速启动
 
 新电脑请走[完整工作站搭建](docs/guidance/workspace-setup.md)。如果只想编译和跑普通测试，准备好[编译必需项](docs/guidance/environment.md#1-编译必需项)就可以开始。
@@ -25,6 +23,7 @@ Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。构建：
 | 你想亲自做什么 | 如何开始 |
 | --- | --- |
 | 在实车上试 | 由现场人员按[实车步骤](docs/guidance/acceptance.md#实车)确认安全、连接机器人和手柄、操作 FIRST DS、启停程序 |
+| 实车标定与调参 | [标定指南](docs/guidance/calibration.md) · [调参指南](docs/guidance/tuning.md) |
 | 用真手柄开模拟器 | `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=2,2,0"`，在同机 FIRST DS 连接 `127.0.0.1`，手柄放端口 0 |
 | 用键盘开模拟器 | `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`，在 SimGUI 配置虚拟手柄，电梯要[另绑十字键](docs/guidance/acceptance.md#用键盘和-simgui) |
 | 交付验收结果 | 把本次验收的 AdvantageScope 截图嵌入[验收报告](docs/guidance/acceptance.md#带图验收报告)，随报告提交 |
