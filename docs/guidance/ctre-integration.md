@@ -44,8 +44,16 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 
 ## 3. 模式与资源
 
-只有实车 COMBAT_A/B 才构造原生 SwerveDrivetrain。
-SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘（`DriveIOSim` 继承 `DriveIOPhoenix`），5 ms Notifier 推进官方 `SimSwerveDrivetrain` 物理并记录位姿快照；REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
+实车 COMBAT_A/B 用各自的生成常量创建原生底盘。REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
+### 仿真轮组的耦合比
+
+[DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份独立轮组参数，交给原生底盘与官方 `SimSwerveDrivetrain`。只把副本的 `CouplingGearRatio` 设为 0。当前模型分别推进转向和驱动电机，转舵不会机械带动驱动转子。按实车比例补偿会让零轮速转舵产生多余运动。
+
+Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初始设备配置。复制轮组时一并复制增益、电机及编码器配置，禁止改写共享的生成值。`DriveConfig` 继续反映实车参数。SIM 原始转数缺少机械耦合，不能用于标定轮径或耦合比。
+
+升级 Phoenix 后对照 `SwerveModuleConstants` 复核新增字段，再查官方模型的转子回填逻辑。若已模拟机械耦合，重新评估这处差异。用 [DriveIOSimTest](../../src/test/java/frc/robot/subsystems/drive/DriveIOSimTest.java) 检查纯转舵、前进和配置隔离，随后按[标准场景](../reference/verification-scenarios.md)跑弧线与取消重启。
+
+### 资源边界
 
 Drive 是唯一底盘 Mechanism，官方生成的 TunerSwerveDrivetrain 只作为设备后端。
 Phoenix DAQ 回调只复制缓存测量入队；位姿估计由主线程的 `Drive` 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。

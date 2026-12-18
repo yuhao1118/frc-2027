@@ -1,6 +1,6 @@
 # 在桌面模拟驾驶站和手柄
 
-[SimDriver](common/SimDriver.java) 选择联盟、模式和使能状态。[GamepadState](common/GamepadState.java) 描述一个端口的全部手柄输入。两个文件一起复制，再选下表中与项目匹配的一个年度实现，保留 `sim` 包名。机器人启动、按键绑定、操作步骤和验收判据由使用方负责。
+[SimDriver](common/SimDriver.java) 选择联盟和模式，控制启动与停止。[GamepadState](common/GamepadState.java) 描述一个端口的全部手柄输入。两个文件一起复制，再选下表中与项目匹配的一个年度实现，保留 `sim` 包名。机器人启动、按键绑定、操作步骤和验收判据由使用方负责。
 
 | WPILib | 驱动 | 怎样检查输入 |
 | --- | --- | --- |
@@ -18,7 +18,9 @@ import sim.GamepadState;
 import sim.SimDriver;
 ```
 
-各阶段在不同的控制周期执行。
+各阶段在不同的控制周期执行。**2027 版在周期末调用 `send`，下一轮开始时由机器人主循环统一读取。** 这样本轮日志记录的就是本轮实际使用的输入。场景脚本不要自行刷新驾驶站缓存。
+
+独立测试没有机器人主循环，需像 [SimDriver2027Test](tests/SimDriver2027Test.java) 那样在初始化完成时调用一次 `DriverStationBackend.observeUserProgramStarting()`，每次发包后用 `DriverStationBackend.refreshData()` 模拟下一轮读取。
 
 ```java
 // 禁用时选模式并接入手柄。2027 的名称要与项目注册的选项一致。

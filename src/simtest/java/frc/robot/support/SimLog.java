@@ -1,5 +1,5 @@
 // 从本次源日志还原每个周期，保留变化记录的上次值并校验必须字段。
-// 用实际使能边沿划分区间。预览和上次成功都不能证明当前指令执行过。
+// 按驾驶站的启动和停止信号划分运行区间。预览和上次成功都不能证明当前指令执行过。
 package frc.robot.support;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -111,7 +111,7 @@ public record SimLog(List<Frame> active, List<Frame> after) {
         if (start < 0) start = i;
       } else if (start >= 0 && end < 0) end = i;
     }
-    assertTrue(start >= 0, "输入未到达：没有新使能区间");
+    assertTrue(start >= 0, "日志中没有本次启动信号");
     assertTrue(end >= 0, "证据不完整：缺少禁用边沿");
     runs.add(new SimLog(frames.subList(start, end), frames.subList(end, frames.size())));
     assertFalse(frames.getLast().flag("DriverStation/DSAttached"), "未断开 DS");

@@ -13,6 +13,7 @@ import org.wpilib.framework.RobotBase;
 import org.wpilib.hardware.hal.AllianceStationID;
 import org.wpilib.hardware.hal.OpModeOption;
 import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.hardware.hal.simulation.DriverStationDataJNI;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.DualSenseControllerSim;
 import org.wpilib.simulation.GenericHIDSim;
@@ -140,7 +141,8 @@ public final class SimDriver2027 implements SimDriver {
             || DriverStationSim.getRobotMode() != selected.getMode()))
       throw new IllegalStateException("DS 选项未就绪");
     DriverStationSim.setEnabled(enabled);
-    DriverStationSim.notifyNewData();
+    // 周期末只通知 HAL 新包已到。缓存由机器人下轮刷新，否则日志会提前记录下轮输入。
+    DriverStationDataJNI.notifyNewData();
   }
 
   @Override

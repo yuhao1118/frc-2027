@@ -1,6 +1,6 @@
 // 封装真实 Phoenix 设备，读取状态并发布四轮目标。
 // DAQ 回调只复制缓存测量入队，定位融合留给主线程。
-// REAL/SIM 共用：子类 DriveIOSim 复用全部设备配置、请求和反馈。
+// REAL/SIM 共用原生设备、请求和反馈，仿真轮组参数由 DriveIOSim 在构造时传入。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.BaseStatusSignal;

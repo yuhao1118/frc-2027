@@ -1,4 +1,4 @@
-// 单独的 JUnit 进程读取本次整车日志，逐段核对使能后的行为和禁用停车。
+// 单独的 JUnit 进程读取本次整车日志，逐段核对启动后的行为和停止结果。
 // 原始日志和输入会话都要完整，正常的 JVM 退出码无法单独证明动作成功。
 package frc.robot;
 
@@ -19,12 +19,21 @@ final class RobotBehaviorTest {
     var outcome = Files.readString(path.resolve("session.txt")).strip();
     System.out.println("输入会话 " + outcome);
     var runs = SimLog.read(path.resolve("source.wpilog"));
-    assertEquals(scenario.checks().size(), runs.size(), "使能次数不符，输入会话 " + outcome);
+    assertEquals(scenario.checks().size(), runs.size(), "启动次数不符，输入会话 " + outcome);
     for (int i = 0; i < runs.size(); i++) {
       var run = runs.get(i);
+      checkModeTiming(run);
       scenario.checks().get(i).accept(run);
       DriveChecks.stoppedAfterDisable(run);
     }
     assertEquals("完成", outcome);
+  }
+
+  // 每个模式都启动同一张根图。驾驶站状态与实际调度必须在同一帧变化。
+  private static void checkModeTiming(SimLog run) {
+    var start = run.active().getFirst();
+    var stop = run.after().getFirst();
+    assertTrue(start.event("SuperstructureRoot", "INITIALIZE"), start.time() + " s 启动时缺少根命令");
+    assertTrue(stop.event("SuperstructureRoot", "INTERRUPT"), stop.time() + " s 停止时根命令未取消");
   }
 }
