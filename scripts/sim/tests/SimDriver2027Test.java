@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.DualSenseController;
 import org.wpilib.driverstation.Gamepad;
 import org.wpilib.driverstation.GenericHID.HIDType;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.driverstation.XboxController;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.AllianceStationID;
@@ -34,14 +35,47 @@ class SimDriver2027Test {
     DriverStationBackend.addOpMode(RobotMode.TELEOPERATED, "Drive");
     DriverStationBackend.addOpMode(RobotMode.UTILITY, "Calibrate");
     DriverStationBackend.publishOpModes();
+    DriverStationBackend.observeUserProgramStarting();
     driver = new SimDriver2027();
   }
 
   @AfterEach
   void reset() {
     driver.detach();
+    DriverStationBackend.refreshData();
     DriverStationBackend.clearOpModes();
     DriverStationSim.resetData();
+  }
+
+  @Test
+  void newPacketBecomesVisibleAtNextRobotRefresh() {
+    driver.select(Station.BLUE, Mode.TELEOP, "Drive");
+    driver.pad(0, xbox());
+    driver.send(false);
+    DriverStationBackend.refreshData();
+    var pad = new XboxController(0);
+
+    driver.pad(0, xbox().press(FACE_DOWN));
+    driver.send(true);
+    assertFalse(RobotState.isEnabled());
+    assertFalse(pad.getAButton());
+    DriverStationBackend.refreshData();
+    assertTrue(RobotState.isTeleopEnabled());
+    assertTrue(pad.getAButton());
+
+    driver.pad(0, xbox());
+    driver.send(false);
+    assertTrue(RobotState.isEnabled());
+    assertTrue(pad.getAButton());
+    DriverStationBackend.refreshData();
+    assertTrue(RobotState.isDisabled());
+    assertFalse(pad.getAButton());
+  }
+
+  // 独立测试没有机器人主循环，显式模拟下一轮开始时的刷新。
+  private void sendAndRefresh(boolean enabled) {
+    driver.send(enabled);
+    DriverStationBackend.refreshData();
   }
 
   @Test
@@ -49,7 +83,7 @@ class SimDriver2027Test {
     driver.select(Station.BLUE, Mode.TELEOP, "Drive");
     driver.pad(0, xbox());
     driver.pad(1, ps5());
-    driver.send(false);
+    sendAndRefresh(false);
     var first = new XboxController(0);
     var second = new DualSenseController(1);
     var generic = new Gamepad(1);
@@ -64,7 +98,7 @@ class SimDriver2027Test {
         ps5()
             .triggers(1, 0)
             .press(FACE_DOWN, RIGHT_BUMPER, LEFT_STICK, BACK, GUIDE, TOUCHPAD, MICROPHONE));
-    driver.send(true);
+    sendAndRefresh(true);
     assertEquals(0.25, first.getAxis(XboxController.Axis.LEFT_X));
     assertEquals(-0.5, first.getAxis(XboxController.Axis.LEFT_Y));
     assertEquals(0.75, first.getAxis(XboxController.Axis.RIGHT_X));
@@ -82,7 +116,7 @@ class SimDriver2027Test {
 
     driver.pad(0, forward);
     driver.pad(1, ps5().press(FACE_LEFT, FACE_UP, FACE_RIGHT, LEFT_BUMPER, RIGHT_STICK, START));
-    driver.send(true);
+    sendAndRefresh(true);
     assertFalse(first.getBButton());
     assertEquals(-0.5, first.getAxis(XboxController.Axis.LEFT_Y));
     assertTrue(second.getSquareButton() && second.getTriangleButton() && second.getCircleButton());
@@ -99,25 +133,26 @@ class SimDriver2027Test {
     var second = new Gamepad(1);
     driver.pad(0, ps5().press(TOUCHPAD, MICROPHONE).rightStick(-1, 1));
     driver.pad(1, ps5().press(FACE_LEFT));
-    driver.send(false);
+    sendAndRefresh(false);
     assertTrue(first.getTouchpadButton() && second.getFaceLeftButton());
     driver.pad(0, UNPLUGGED);
-    driver.send(true);
+    sendAndRefresh(true);
     assertFalse(first.isConnected());
     assertTrue(second.isConnected() && second.getFaceLeftButton());
 
     driver.pad(0, ps5());
-    driver.send(true);
+    sendAndRefresh(true);
     assertTrue(first.isConnected());
     assertFalse(first.getTouchpadButton() || first.getMisc1Button());
     assertEquals(0, first.getRightY());
     driver.pad(0, xbox().press(FACE_UP));
     driver.pad(1, xbox());
-    driver.send(true);
+    sendAndRefresh(true);
     assertEquals(HIDType.XBOX_ONE, first.getGamepadType());
     assertTrue(first.getFaceUpButton());
     assertFalse(second.getFaceLeftButton());
     driver.detach();
+    DriverStationBackend.refreshData();
     assertFalse(first.isConnected() || second.isConnected() || DriverStationSim.getDsAttached());
   }
 
@@ -127,7 +162,7 @@ class SimDriver2027Test {
     var pad = new Gamepad(0);
     for (Dpad direction : Dpad.values()) {
       driver.pad(0, xbox().dpad(direction));
-      driver.send(false);
+      sendAndRefresh(false);
       String keys = "";
       if (pad.getDpadUpButton()) keys += "UP";
       if (pad.getDpadDownButton()) keys += "DOWN";
@@ -137,17 +172,17 @@ class SimDriver2027Test {
       assertEquals(direction.name().replace("_", ""), keys);
     }
     driver.pad(0, xbox());
-    driver.send(false);
+    sendAndRefresh(false);
     assertFalse(pad.getDpadUpButton() || pad.getDpadLeftButton());
   }
 
   @Test
   void allianceIsNotDefaulted() {
     driver.select(Station.RED, Mode.TELEOP, "Drive");
-    driver.send(false);
+    sendAndRefresh(false);
     assertEquals(AllianceStationID.RED_1, DriverStationSim.getAllianceStationId());
     driver.select(Station.UNKNOWN, Mode.TELEOP, "Drive");
-    driver.send(false);
+    sendAndRefresh(false);
     assertEquals(AllianceStationID.UNKNOWN, DriverStationSim.getAllianceStationId());
   }
 

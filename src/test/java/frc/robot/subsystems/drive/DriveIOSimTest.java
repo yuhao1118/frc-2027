@@ -1,22 +1,54 @@
-// 验证 DriveIOSim 官方 SimSwerveDrivetrain 接入：初始摆放、重置摆放、原生推进、控制模式与一次关闭。
+// 用桌面 Phoenix 设备验证仿真装配、摆放、转舵和行驶。
+// 只读官方模型与原生反馈，物理始终由 DriveIOSim 的 Notifier 推进。
 package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import frc.robot.generated.TunerConstants6766;
 import frc.robot.robotstate.PoseState;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.system.Timer;
 
 class DriveIOSimTest {
+  private static List<ModuleSettings> originalSettings;
+
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+    DriverStationBackend.observeUserProgramStarting();
+    // 在本组第一次装配前取值，避免后执行的用例读到已被改写的配置。
+    originalSettings = hardwareSettings();
+  }
+
+  // 独立测试没有机器人主循环。显式启动模拟驾驶站，避免设备收到目标却保持零电压。
+  @BeforeEach
+  void startDriverStation() {
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setRobotMode(RobotMode.TELEOPERATED);
+    DriverStationSim.setEnabled(true);
+    DriverStationSim.notifyNewData();
+  }
+
+  @AfterEach
+  void stopDriverStation() {
+    Unmanaged.feedEnable(0);
+    DriverStationSim.setEnabled(false);
+    DriverStationSim.notifyNewData();
+    // 新数据包会重新标记驾驶站已连接，最后再断开。
+    DriverStationSim.setDsAttached(false);
   }
 
   // 等到最新样本离当前时刻 50 ms 以内：仿真里程计在程序启动后可能短暂中断，固定等待不够。
@@ -58,6 +90,129 @@ class DriveIOSimTest {
   }
 
   @Test
+  void simulationLeavesHardwareSettingsUntouched() {
+    var combatA = DriveConfig.combatA();
+    var combatB = DriveConfig.combatB();
+    assertNotEquals(0.0, combatA.drive().couplingRatio());
+    try (var io = new DriveIOSim()) {
+      awaitFreshSamples(io, new DriveIO.DriveIOInputs());
+      assertEquals(originalSettings, hardwareSettings());
+    }
+    assertEquals(originalSettings, hardwareSettings());
+    assertEquals(combatA, DriveConfig.combatA());
+    assertEquals(combatB, DriveConfig.combatB());
+  }
+
+  // 原生模块装配时会写入初始设备配置，比较数值快照才能发现浅拷贝。
+  private record ModuleSettings(
+      double coupling, double statorLimit, int remoteSensorId, double magnetOffset) {}
+
+  private static List<ModuleSettings> hardwareSettings() {
+    return List.of(
+            TunerConstants6766.FrontLeft,
+            TunerConstants6766.FrontRight,
+            TunerConstants6766.BackLeft,
+            TunerConstants6766.BackRight)
+        .stream()
+        .map(
+            module ->
+                new ModuleSettings(
+                    module.CouplingGearRatio,
+                    module.DriveMotorInitialConfigs.CurrentLimits.StatorCurrentLimit,
+                    module.SteerMotorInitialConfigs.Feedback.FeedbackRemoteSensorID,
+                    module.EncoderInitialConfigs.MagnetSensor.MagnetOffset))
+        .toList();
+  }
+
+  @Test
+  void steeringAtZeroWheelSpeedKeepsChassisStill() {
+    try (var io = new DriveIOSim()) {
+      var inputs = new DriveIO.DriveIOInputs();
+      awaitFreshSamples(io, inputs);
+      steerAtRest(io, inputs, 0, 0);
+      steerAtRest(io, inputs, 60, 60);
+      steerAtRest(io, inputs, 0, 0);
+      steerAtRest(io, inputs, 60, -60);
+      steerAtRest(io, inputs, 0, 0);
+    }
+  }
+
+  private static void steerAtRest(
+      DriveIOSim io, DriveIO.DriveIOInputs inputs, double leftDegrees, double rightDegrees) {
+    var start = io.modelPose();
+    var initial = inputs.moduleVelocities;
+    assertEquals(4, initial.length);
+    double[] degrees = {leftDegrees, rightDegrees, leftDegrees, rightDegrees};
+    double deadline = Timer.getMonotonicTimestamp() + 3;
+    double maxDistance = 0;
+    double maxYaw = 0;
+    double maxSpeed = 0;
+    double maxOmega = 0;
+    for (int step = 1; ; step++) {
+      Unmanaged.feedEnable(0.5);
+      var targets = steerTargets(initial, degrees, step);
+      io.setModuleTargets(targets, new double[4], new double[4]);
+      Timer.delay(0.01);
+      io.updateInputs(inputs);
+
+      // 转舵和回正时的偏移可能相互抵消，逐帧取峰值。
+      var pose = io.modelPose();
+      maxDistance =
+          Math.max(maxDistance, pose.getTranslation().getDistance(start.getTranslation()));
+      maxYaw =
+          Math.max(maxYaw, Math.abs(pose.getRotation().minus(start.getRotation()).getDegrees()));
+      for (var velocity : List.of(io.modelVelocity(), inputs.velocity)) {
+        maxSpeed = Math.max(maxSpeed, Math.hypot(velocity.vx, velocity.vy));
+        maxOmega = Math.max(maxOmega, Math.abs(velocity.omega));
+      }
+      assertTrue(
+          Timer.getMonotonicTimestamp() < deadline,
+          () ->
+              String.format(
+                  "转舵超时，目标 %.0f°/%.0f°，实测 %s，电压 %s V，运行许可 %b，连接 %b，设备重启 %b，样本数 %d",
+                  leftDegrees,
+                  rightDegrees,
+                  Arrays.toString(inputs.moduleVelocities),
+                  Arrays.toString(inputs.steerVolts),
+                  Unmanaged.getEnableState(),
+                  inputs.connected,
+                  inputs.deviceReset,
+                  inputs.sampleTimestamps.length));
+      // 前 10 帧转到目标，再观察至少 15 帧，确保真实舵角已跟上。
+      if (step >= 25 && atSteerTargets(inputs, targets)) break;
+    }
+    String peaks =
+        String.format(
+            "转舵 %.0f°/%.0f°，峰值 %.5f m，%.4f°，%.4f m/s，%.4f rad/s",
+            leftDegrees, rightDegrees, maxDistance, maxYaw, maxSpeed, maxOmega);
+    System.out.println(peaks);
+    assertTrue(
+        maxDistance <= 0.001 && maxYaw <= 0.2 && maxSpeed <= 0.01 && maxOmega <= 0.02, peaks);
+  }
+
+  private static SwerveModuleVelocity[] steerTargets(
+      SwerveModuleVelocity[] initial, double[] degrees, int step) {
+    var targets = new SwerveModuleVelocity[4];
+    double progress = Math.min(1, step / 10.0);
+    for (int i = 0; i < targets.length; i++) {
+      var angle = initial[i].angle.interpolate(Rotation2d.fromDegrees(degrees[i]), progress);
+      targets[i] = new SwerveModuleVelocity(0, angle);
+    }
+    return targets;
+  }
+
+  private static boolean atSteerTargets(
+      DriveIO.DriveIOInputs inputs, SwerveModuleVelocity[] targets) {
+    if (!inputs.connected || inputs.deviceReset || inputs.sampleTimestamps.length == 0)
+      return false;
+    for (int i = 0; i < targets.length; i++) {
+      var error = inputs.moduleVelocities[i].angle.minus(targets[i].angle);
+      if (!Double.isFinite(error.getDegrees()) || Math.abs(error.getDegrees()) > 2) return false;
+    }
+    return true;
+  }
+
+  @Test
   void resetPoseMovesModelAndKeepsGyroReading() {
     var io = new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
     var inputs = new DriveIO.DriveIOInputs();
@@ -91,7 +246,6 @@ class DriveIOSimTest {
       assertEquals(3, io.modelPose().getY(), 0.001);
       assertEquals(0, io.modelPose().getRotation().getRadians(), 0.001);
     } finally {
-      Unmanaged.feedEnable(0);
       io.close();
     }
   }
@@ -114,8 +268,6 @@ class DriveIOSimTest {
       assertEquals(4, poseState.getPose().getX(), 0.01);
       assertEquals(3, poseState.getPose().getY(), 0.01);
       assertEquals(0, poseState.getPose().getRotation().getRadians(), Math.toRadians(2));
-    } finally {
-      Unmanaged.feedEnable(0);
     }
   }
 
@@ -165,7 +317,7 @@ class DriveIOSimTest {
 
       // 等待物理响应：不另推进官方模型（已有 Notifier）。物理由 5 ms Notifier 推进，
       // 主机负载高时 Notifier 会被推迟，固定等待的时间可能不够；
-      // 持续续期原生使能，直到四轮速度都进入目标范围或超时。
+      // 持续更新模拟设备的运行许可，直到四轮速度都进入目标范围或超时。
       awaitWheelSpeeds(io, inputs, 0.80, 1.20, 3.0);
 
       // Voltage 闭环 + EnableFOC=true + Pro 设备：实际控制模式为 VelocityVoltageFOC。
@@ -175,7 +327,7 @@ class DriveIOSimTest {
           "Drive motor control mode should be VelocityVoltageFOC");
 
       // 四轮速度跟踪 1 m/s 目标，1±0.20 m/s。
-      // 失败时附电压/电流/模型速度/电池，以区分使能缺失（电压≈0）与物理已推进但未跟踪（电压正常、速度≈0）。
+      // 用电压区分电机未启动（电压≈0）与物理已推进但未跟踪（电压正常、速度≈0）。
       assertTrue(inputs.moduleVelocities.length >= 4);
       var modelVel = io.modelVelocity();
       for (int i = 0; i < 4; i++) {
@@ -199,7 +351,6 @@ class DriveIOSimTest {
                 + inputs.batteryVolts);
       }
     } finally {
-      Unmanaged.feedEnable(0);
       io.close();
     }
   }

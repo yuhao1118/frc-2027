@@ -2,6 +2,8 @@
 // 后台只做厂商物理与快照，不做控制决策；关闭先停并 close Notifier 再 close native IO。
 package frc.robot.subsystems.drive;
 
+import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.sim.Pigeon2SimState;
 import com.ctre.phoenix6.swerve.SimSwerveDrivetrain;
 import com.ctre.phoenix6.swerve.SwerveModule;
@@ -38,25 +40,65 @@ public final class DriveIOSim extends DriveIOPhoenix {
   }
 
   public DriveIOSim(DriveConfig config, Pose2d initialPose) {
-    super(
+    this(
         config,
-        TunerConstants6766.DrivetrainConstants,
-        TunerConstants6766.FrontLeft,
-        TunerConstants6766.FrontRight,
-        TunerConstants6766.BackLeft,
-        TunerConstants6766.BackRight);
+        initialPose,
+        simulationModule(TunerConstants6766.FrontLeft),
+        simulationModule(TunerConstants6766.FrontRight),
+        simulationModule(TunerConstants6766.BackLeft),
+        simulationModule(TunerConstants6766.BackRight));
+  }
+
+  private DriveIOSim(
+      DriveConfig config, Pose2d initialPose, SwerveModuleConstants<?, ?, ?>... modules) {
+    super(config, TunerConstants6766.DrivetrainConstants, modules);
     simModel =
         new DriveSimModel(
             initialPose,
             config.drive().wheelRadiusMeters(),
             drivetrain.getPigeon2().getSimState(),
-            TunerConstants6766.FrontLeft,
-            TunerConstants6766.FrontRight,
-            TunerConstants6766.BackLeft,
-            TunerConstants6766.BackRight);
+            modules);
     notifier = new Notifier(this::tick);
     notifier.setName("DriveSim");
     notifier.startPeriodic(0.005);
+  }
+
+  // 官方模型独立推进转向和驱动电机，补偿实车的机械耦合会让零轮速转舵产生运动。
+  // Phoenix 的 with 方法就地写入，装配时还会改初始设备配置。每轮都从生成值派生私有副本。
+  private static SwerveModuleConstants<?, ?, ?> simulationModule(
+      SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
+          module) {
+    return new SwerveModuleConstants<
+            TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>()
+        .withSteerMotorId(module.SteerMotorId)
+        .withDriveMotorId(module.DriveMotorId)
+        .withEncoderId(module.EncoderId)
+        .withEncoderOffset(module.EncoderOffset)
+        .withLocationX(module.LocationX)
+        .withLocationY(module.LocationY)
+        .withDriveMotorInverted(module.DriveMotorInverted)
+        .withSteerMotorInverted(module.SteerMotorInverted)
+        .withEncoderInverted(module.EncoderInverted)
+        .withDriveMotorGearRatio(module.DriveMotorGearRatio)
+        .withSteerMotorGearRatio(module.SteerMotorGearRatio)
+        .withCouplingGearRatio(0)
+        .withWheelRadius(module.WheelRadius)
+        .withSteerMotorGains(module.SteerMotorGains.clone())
+        .withDriveMotorGains(module.DriveMotorGains.clone())
+        .withSteerMotorClosedLoopOutput(module.SteerMotorClosedLoopOutput)
+        .withDriveMotorClosedLoopOutput(module.DriveMotorClosedLoopOutput)
+        .withSlipCurrent(module.SlipCurrent)
+        .withSpeedAt12Volts(module.SpeedAt12Volts)
+        .withDriveMotorType(module.DriveMotorType)
+        .withSteerMotorType(module.SteerMotorType)
+        .withFeedbackSource(module.FeedbackSource)
+        .withDriveMotorInitialConfigs(module.DriveMotorInitialConfigs.clone())
+        .withSteerMotorInitialConfigs(module.SteerMotorInitialConfigs.clone())
+        .withEncoderInitialConfigs(module.EncoderInitialConfigs.clone())
+        .withSteerInertia(module.SteerInertia)
+        .withDriveInertia(module.DriveInertia)
+        .withSteerFrictionVoltage(module.SteerFrictionVoltage)
+        .withDriveFrictionVoltage(module.DriveFrictionVoltage);
   }
 
   private void tick() {

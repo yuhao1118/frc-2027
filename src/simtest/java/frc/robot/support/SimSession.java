@@ -80,7 +80,10 @@ public final class SimSession implements LogDataReceiver {
   public void enable() {
     steps.add(
         new Step(
-            "使能", () -> enabled = true, 0.06, () -> latest.get("DriverStation/Enabled", false)));
+            "启动所选模式",
+            () -> enabled = true,
+            0.06,
+            () -> latest.get("DriverStation/Enabled", false)));
   }
 
   public void disable() {
