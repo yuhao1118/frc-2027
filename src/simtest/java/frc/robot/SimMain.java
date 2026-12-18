@@ -1,9 +1,8 @@
 // 独立 JVM 中的桌面入口。只给生产 Robot 加仿真输入和只读的日志观察者。
 // 正常退出前先禁用并断开，进程退出原因另存，供 JUnit 与源日志交叉核实。
-package acceptance;
+package frc.robot;
 
-import frc.robot.Constants;
-import frc.robot.Robot;
+import frc.robot.support.SimSession;
 import java.io.IOException;
 import java.net.BindException;
 import java.net.InetSocketAddress;
@@ -18,10 +17,9 @@ import sim.SimDriver2027;
 
 public final class SimMain {
   public static void main(String[] args) throws IOException {
+    var scenario = SimScenario.named(args[0]);
     Path path = checkEnvironment();
-    var session = new Scenario(args[0]);
-    Runtime.getRuntime().addShutdownHook(new Thread(() -> closeSession(session, path)));
-    RobotBase.startRobot(() -> startRobot(session));
+    RobotBase.startRobot(() -> startRobot(scenario, path));
   }
 
   private static Path checkEnvironment() throws IOException {
@@ -50,12 +48,15 @@ public final class SimMain {
     }
   }
 
-  private static Robot startRobot(Scenario session) {
+  private static Robot startRobot(SimScenario scenario, Path path) {
     if (!RobotBase.isSimulation() || Constants.MODE != Constants.Mode.SIM)
       throw new IllegalStateException("仅限桌面 SIM");
+    var session = new SimSession(new SimDriver2027());
+    Runtime.getRuntime().addShutdownHook(new Thread(() -> closeSession(session, path)));
     Logger.addDataReceiver(session);
     var robot = new Robot();
-    session.prepare(new SimDriver2027(), robot.container().poseState());
+    scenario.actions().accept(session, robot.container().poseState());
+    session.stopAfterSteps();
     HAL.registerSimPeriodicAfterCallback(
         () -> {
           session.tick();
@@ -65,7 +66,7 @@ public final class SimMain {
     return robot;
   }
 
-  private static void closeSession(Scenario session, Path path) {
+  private static void closeSession(SimSession session, Path path) {
     try {
       if (!session.finished()) session.cancel();
       if (session.finished()) Logger.end();

@@ -68,6 +68,14 @@
 
 ## 增加场景或换项目
 
-- 新动作先看 [TeleopScenarios](../../scripts/sim/frc2027/TeleopScenarios.java) 或 [AutoScenarios](../../scripts/sim/frc2027/AutoScenarios.java)，按操作顺序写输入和等待条件。相应判据放 [tests](../../scripts/sim/tests/)，用新事件、运动、退出及一个反例验证。新增名称时同步 [任务清单](../../scripts/sim/acceptance.gradle)、[场景分发](../../scripts/sim/frc2027/Scenario.java)、[JUnit 入口](../../scripts/sim/tests/BehaviorTest.java)和场景表。用 `./gradlew simChecks` 检查适配和反例，再跑新场景。不可直接启动业务命令、写结果或改物理真值。
-- 迁移 Java 项目，桌面源集带走 [SimDriver](../../scripts/sim/common/SimDriver.java) 和同一年度的实现，替换项目启动、场景和判据。禁用选项 → `pad` 写各端口完整状态 → `send` 一次提交 → 回中禁用 → `detach`。新增外设时用对应官方仿真 API，仅把真实共用的动作提到接口。
-- [2027](../../scripts/sim/wpilib2027/SimDriver2027.java) 按模式和名称找已注册选项，拒绝歧义和 Utility。[2026](../../scripts/sim/wpilib2026/SimDriver2026.java) 用 Xbox 和 POV，选项传空串，自动选择器归目标工程。可在独立 2026.2.1 桌面工程以 `-ea` 运行 [sim.DriveExample](../../scripts/sim/wpilib2026/DriveExample.java)。两年类库分开，其他年份按接口和实测扩展。
+先看要验证的对象。几个入口都能用 JUnit，职责取决于测试需要什么才能得出结论。
+
+| 要改什么 | 去哪里 | 怎样验证 |
+| --- | --- | --- |
+| 跟随算法、调度器、替身 IO 或单个模块 | [src/test](../../src/test/java/frc/robot/) | `./gradlew test`。可以用桌面 JNI，独立运行，无需启动整车进程 |
+| 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | `./gradlew simChecks` 先跑判据反例和输入自测，再运行对应 `simAcceptance` |
+| 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 只带公共接口和匹配年度的实现，按年度示例或自测读回 WPILib 输入 |
+
+**新增整车场景**时按业务找 [auto](../../src/simtest/java/frc/robot/auto/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。为每次使能核对新事件、动作和退出，给判据写一个会误判的反例。预期结果来自任务，日志中的目标也要接受核对。不可直接启动业务命令、写结果或改物理真值。
+
+在 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 登记名称、描述、操作和每次使能的检查，更新[场景表](../reference/verification-scenarios.md#3-六个可执行场景)。用 `./gradlew simScenarios` 核对列表。新增业务场景无需改 [Gradle 接线](../../gradle/simtest.gradle)、[整车启动](../../src/simtest/java/frc/robot/SimMain.java)或 [JUnit 入口](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)。[support](../../src/simtest/java/frc/robot/support/) 只放共用的周期推进、清理和读日志逻辑。

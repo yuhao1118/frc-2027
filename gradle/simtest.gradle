@@ -3,29 +3,29 @@
 import java.time.Duration
 import java.time.Instant
 
+// 输入工具只见当年的 WPILib，避免移植时带入本队的类或厂商依赖。
 sourceSets {
-    sim {
-        java.srcDirs = ['scripts/sim/common', 'scripts/sim/wpilib2027', 'scripts/sim/frc2027']
-        compileClasspath += sourceSets.main.output + configurations.compileClasspath
-        runtimeClasspath += sourceSets.main.output + configurations.runtimeClasspath
+    simdriver {
+        java.srcDirs = ['scripts/sim/common', 'scripts/sim/wpilib2027']
     }
-    simTest {
-        java.srcDir 'scripts/sim/tests'
-        compileClasspath += sourceSets.sim.output + sourceSets.main.output + configurations.testCompileClasspath
-        runtimeClasspath += sourceSets.sim.output + sourceSets.main.output + configurations.testRuntimeClasspath
+    simtest {
+        java.srcDirs = ['src/simtest/java', 'scripts/sim/tests']
+        compileClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testCompileClasspath
+        runtimeClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testRuntimeClasspath
     }
 }
 
-def scenarios = [
-    straight: '直线停车', arc: '弧线停车', disable: '行驶中禁用', restart: '取消后重新使能',
-    teleop: '驾驶、侧向接管和断连', elevator: '冷启动复位和上下行'
-]
+dependencies {
+    simdriverImplementation wpi.java.deps.wpilib()
+}
+
 def scenario = providers.gradleProperty('scenario').orNull
 def input = providers.gradleProperty('simInput').getOrElse('none')
 def pose = System.getProperty('frc.sim.pose', '2,2,0')
 def seed = System.getProperty('frc.sim.seed', '6766')
-if (scenario != null && !scenarios.containsKey(scenario)) {
-    throw new GradleException("未知场景，可用 ${scenarios.keySet()}")
+// 名称用于证据路径。具体选项在 SimScenario 中校验，早于 HAL 和 Robot 的启动。
+if (scenario != null && !(scenario ==~ /[a-z][a-z0-9-]*/)) {
+    throw new GradleException('场景名无效，使用 simScenarios 查看列表')
 }
 if ((scenario != null || input != 'none') && project.hasProperty('externalRunConfiguration')) {
     throw new GradleException('请先清除外部仿真配置 externalRunConfiguration')
@@ -36,10 +36,11 @@ if (scenario != null && Long.getLong('frc.sim.seed') == null && System.getProper
 def output = file(".trae/acceptance/${scenario}-${UUID.randomUUID()}")
 def source = new File(output, 'source.wpilog')
 
-tasks.register('simScenarios') {
+tasks.register('simScenarios', JavaExec) {
     group = 'verification'
     description = '列出 simAcceptance -Pscenario=... 的可用场景'
-    doLast { scenarios.each { name, label -> println "$name  $label" } }
+    mainClass.set('frc.robot.SimScenario')
+    classpath = sourceSets.simtest.runtimeClasspath
 }
 
 tasks.named('run', JavaExec) {
@@ -54,8 +55,8 @@ tasks.named('run', JavaExec) {
         }
     }
     if (scenario == null) return
-    mainClass.set('acceptance.SimMain')
-    classpath = sourceSets.sim.runtimeClasspath
+    mainClass.set('frc.robot.SimMain')
+    classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
     args scenario
     systemProperty 'frc.log', source.absolutePath
@@ -84,9 +85,9 @@ tasks.register('simAcceptance', Test) {
         if (scenario == null) throw new GradleException('请提供 -Pscenario=名称，使用 simScenarios 查看列表')
         println "判读 $scenario  $source"
     }
-    include '**/BehaviorTest.class'
-    testClassesDirs = sourceSets.simTest.output.classesDirs
-    classpath = sourceSets.simTest.runtimeClasspath
+    include '**/RobotBehaviorTest.class'
+    testClassesDirs = sourceSets.simtest.output.classesDirs
+    classpath = sourceSets.simtest.runtimeClasspath
     useJUnitPlatform()
     wpi.java.configureTestTasks(delegate)
     outputs.upToDateWhen { false }
@@ -102,9 +103,9 @@ tasks.register('simAcceptance', Test) {
 tasks.register('simChecks', Test) {
     group = 'verification'
     description = '单独检查模拟输入及验收反例，不启动机器人程序'
-    testClassesDirs = sourceSets.simTest.output.classesDirs
-    classpath = sourceSets.simTest.runtimeClasspath
-    exclude '**/BehaviorTest.class'
+    testClassesDirs = sourceSets.simtest.output.classesDirs
+    classpath = sourceSets.simtest.runtimeClasspath
+    exclude '**/RobotBehaviorTest.class'
     useJUnitPlatform()
     wpi.java.configureTestTasks(delegate)
     environment.remove('HALSIM_EXTENSIONS')

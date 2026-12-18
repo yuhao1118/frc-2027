@@ -1,6 +1,6 @@
 // 从本次源日志还原每个周期，保留变化记录的上次值并校验必须字段。
 // 用实际使能边沿划分区间。预览和上次成功都不能证明当前指令执行过。
-package acceptance;
+package frc.robot.support;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,31 +15,31 @@ import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-record SimLog(List<Frame> active, List<Frame> after) {
-  record Frame(LogTable data) {
-    double time() {
+public record SimLog(List<Frame> active, List<Frame> after) {
+  public record Frame(LogTable data) {
+    public double time() {
       return data.getTimestamp() / 1e9;
     }
 
-    void require(String key) {
+    private void require(String key) {
       assertNotNull(data.get(key), "证据缺失 " + key + " @" + time());
     }
 
-    boolean flag(String key) {
+    public boolean flag(String key) {
       require(key);
       return data.get(key, false);
     }
 
-    double number(String key) {
+    public double number(String key) {
       require(key);
       return data.get(key, Double.NaN);
     }
 
-    String output(String key) {
+    public String output(String key) {
       return data.get("RealOutputs/" + key, "");
     }
 
-    boolean event(String command, String type) {
+    public boolean event(String command, String type) {
       String key = "RealOutputs/Scheduler/Events";
       require(key);
       for (String text : data.get(key, new String[0])) {
@@ -50,39 +50,33 @@ record SimLog(List<Frame> active, List<Frame> after) {
       return false;
     }
 
-    Pose2d pose(String key) {
+    public Pose2d pose(String key) {
       require("RealOutputs/" + key);
       return data.get("RealOutputs/" + key, Pose2d.struct, Pose2d.ZERO);
     }
 
-    ChassisVelocities velocity(String key) {
+    public ChassisVelocities velocity(String key) {
       require(key);
       return data.get(key, ChassisVelocities.struct, new ChassisVelocities());
     }
 
-    double speed() {
+    public double modelSpeed() {
       var v = velocity("RealOutputs/Simulation/TrueVelocity");
       return Math.hypot(v.vx, v.vy);
     }
 
-    String summary() {
-      return time()
-          + "s Drive="
-          + output("Drive/Request")
-          + " Auto="
-          + output("Auto/Result")
-          + "/"
-          + output("Auto/Reason")
-          + " Assist="
-          + output("Assist/Result")
-          + " Elevator="
-          + output("Elevator/FaultReason")
-          + " Request="
-          + output("Superstructure/RequestStatus");
+    public String summary(String... keys) {
+      var detail =
+          new StringBuilder()
+              .append(time())
+              .append("s ")
+              .append(data.get("DriverStation/OpMode", ""));
+      for (String key : keys) detail.append(" ").append(key).append("=").append(output(key));
+      return detail.toString();
     }
   }
 
-  static List<SimLog> read(Path source) {
+  public static List<SimLog> read(Path source) {
     assertTrue(Files.isRegularFile(source), "缺失本次日志 " + source);
     var reader = new WPILOGReader(source.toString());
     reader.start();
@@ -124,7 +118,7 @@ record SimLog(List<Frame> active, List<Frame> after) {
     return runs;
   }
 
-  void checkMode(String mode, String option) {
+  public void checkMode(String mode, String option) {
     System.out.printf(
         "%s %.3f → %.3f s%n", option, active.getFirst().time(), after.getFirst().time());
     for (Frame f : active) {
@@ -133,10 +127,9 @@ record SimLog(List<Frame> active, List<Frame> after) {
       assertEquals(option, f.data.get("DriverStation/OpMode", ""), "未选中目标 OpMode");
       assertEquals(4, f.data.get("DriverStation/AllianceStation", -1L), "非蓝方 1 号站");
     }
-    assertEquals("Idle", after.getLast().output("Drive/Request"), "禁用后底盘未停");
   }
 
-  static int find(List<Frame> frames, int from, String expected, Predicate<Frame> match) {
+  public static int find(List<Frame> frames, int from, String expected, Predicate<Frame> match) {
     for (int i = from; i < frames.size(); i++) if (match.test(frames.get(i))) return i;
     return fail("未观察到 " + expected + "，末次 " + frames.getLast().summary());
   }

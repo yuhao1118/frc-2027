@@ -21,7 +21,7 @@
 
 ## 2. 开发不同功能，改哪里
 
-机器人代码在 [frc/robot/](src/main/java/frc/robot/)，测试在 [src/test/java/](src/test/java/)。下表帮助定位，必读文档和验证见第 6 节。
+机器人代码在 [frc/robot/](src/main/java/frc/robot/)。普通单元与集成测试放 [src/test](src/test/java/frc/robot/)。需要启动整车并判读当次日志的场景按业务放 [src/simtest](src/simtest/java/frc/robot/)。跨队可复用的驾驶站输入放 [scripts/sim](scripts/sim/README.md)。扩展前读[场景分工](docs/guidance/acceptance.md#增加场景或换项目)。必读文档和验证见第 6 节。
 
 | 要改的行为 | 从这里读 |
 | --- | --- |

@@ -58,6 +58,14 @@ Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。构建：
 - [`lib/`](src/main/java/frc/robot/lib/) — 各机构共用、和赛题无关的代码：复位类、仿真用的硬限位。
 - [`opmode/auto/`](src/main/java/frc/robot/opmode/auto/) 与 [`pathplanning/`](src/main/java/frc/robot/pathplanning/) — 自动程序、轨迹装载缓存与跟随算法。
 
+测试从要回答的问题找起。
+
+| 想知道什么 | 打开哪里 |
+| --- | --- |
+| 单个算法或模块是否正确 | [src/test](src/test/java/frc/robot/) 的单元和集成测试 |
+| 整车跑完后怎么判断成功 | [src/simtest](src/simtest/java/frc/robot/) 按 [自动](src/simtest/java/frc/robot/auto/)、[驾驶](src/simtest/java/frc/robot/drive/)、[电梯](src/simtest/java/frc/robot/elevator/) 找动作、判据和反例 |
+| 另一队如何使用模拟驾驶站 | [scripts/sim](scripts/sim/README.md) 的通用输入和年度适配 |
+
 ## 后续入口
 
 - [AGENTS.md](AGENTS.md) — 改哪里、硬约束

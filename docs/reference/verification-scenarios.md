@@ -21,14 +21,14 @@
 
 从[验收操作](../guidance/acceptance.md)选择输入，自动执行用 `./gradlew simAcceptance -Pscenario=名称`。每次新起程序，只有 `restart` 在同一进程内使能两次。按[日志契约](logging.md)确认本次源、附着、联盟、模式、选项、使能与禁用边沿。所有场景最后检查禁用后底盘 Idle 和 DS 断开。没有新输入或缺失证据就不能判断通过。
 
-默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。自动场景按 [TrajectoryConstants](../../src/main/java/frc/robot/pathplanning/TrajectoryConstants.java) 检查估计位置、最短朝向差、轮程速度和角速度连续满足稳定时长。模型真值另报，不能用估计到点推断物理误差。
+默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。蓝方练习路线的预期终点由 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 独立给出。完成段先核对 `Auto/TargetPose` 的位置和朝向是否符合预期，再相对同一个预期按 [TrajectoryConstants](../../src/main/java/frc/robot/pathplanning/TrajectoryConstants.java) 检查估计位置、最短朝向差、轮程速度和角速度连续满足稳定时长。模型真值另报。取消段只检查运动、取消与停车。终点相同的不同路线还需单独检查沿途形状。
 
 ## 3. 六个可执行场景
 
 | 名称 | 要怎样操作 | 本次必须看到什么 |
 | --- | --- | --- |
-| `straight` | 禁用选 straight，等预览和定位就绪再使能 | FollowTrajectory 初始化，Phase 从零推进，Drive 下发速度且模型运动，满足稳定条件，SUCCESS 和 FINISH 后保持 Idle |
-| `arc` | 同上，改选 arc | 同一组到点、运动和退出条件，行驶过程及终点按 arc 的目标核对 |
+| `straight` | 禁用选 straight，等预览和定位就绪再使能 | FollowTrajectory 初始化，Phase 从零推进，Drive 下发速度且模型运动，在 (4 m, 2 m, 0 rad) 停稳，SUCCESS 和 FINISH 后保持 Idle |
+| `arc` | 同上，改选 arc | 同样检查初始化、运动和退出，在 (4 m, 3 m, 1 rad) 停稳。即使控制报 SUCCESS，走到直线终点也必须失败 |
 | `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
 | `restart` | arc 已运动时禁用，确认取消再使能 | 第一段同禁用停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。生产首段复位会把模型摆回起点，不是从停车处续跑 |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |

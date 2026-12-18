@@ -1,6 +1,6 @@
 // 直接从 WPILib 驾驶站读取手柄状态，验证按住、松开、断连和不同端口。
 // 这些测试只初始化桌面 HAL，不启用生产 Robot 或真实设备。
-package acceptance;
+package sim;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -19,9 +19,8 @@ import org.wpilib.simulation.DriverStationSim;
 import sim.SimDriver.Mode;
 import sim.SimDriver.Pad;
 import sim.SimDriver.Station;
-import sim.SimDriver2027;
 
-class DriverTest {
+class SimDriver2027Test {
   private SimDriver2027 driver;
 
   @BeforeEach
@@ -48,7 +47,7 @@ class DriverTest {
     driver.pad(1, Pad.CENTER);
     driver.send(false);
     var p = new Gamepad(0);
-    // 与 DriverIOGamepad 相同，读未经默认死区变换的轴值。
+    // 关闭死区以核对未经变换的轴值。
     p.setLeftYDeadband(0);
     p.setRightXDeadband(0);
     var second = new Gamepad(1);

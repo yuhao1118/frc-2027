@@ -1,8 +1,7 @@
 // 每次仿真周期结束时最多推进一个步骤。等上次实际反馈，再提交下一次驾驶站输入。
 // 动作时长使用单调时间，另有步骤超时。回调不休眠、不读写日志文件。
-package acceptance;
+package frc.robot.support;
 
-import frc.robot.robotstate.PoseState;
 import java.util.ArrayDeque;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -14,14 +13,15 @@ import sim.SimDriver.Mode;
 import sim.SimDriver.Pad;
 import sim.SimDriver.Station;
 
-final class Scenario implements LogDataReceiver {
+public final class SimSession implements LogDataReceiver {
   private record Step(String label, Runnable start, double seconds, BooleanSupplier ready) {}
 
   private final ArrayDeque<Step> steps = new ArrayDeque<>();
-  private final String name;
+  private final SimDriver ds;
   private volatile LogTable latest = new LogTable(0);
   private volatile String outcome = "启动未完成";
-  private SimDriver ds;
+  private String[] diagnostics = {};
+  private Runnable checkEnabled = () -> {};
   private Step current;
   private long started;
   private int ticks;
@@ -32,17 +32,26 @@ final class Scenario implements LogDataReceiver {
   private boolean detached;
   private String failure;
 
-  boolean finished() {
+  public SimSession(SimDriver driver) {
+    ds = driver;
+  }
+
+  // 超时诊断字段和异常退出条件由各业务场景决定。
+  public void reportOnTimeout(String... keys) {
+    diagnostics = keys;
+  }
+
+  public void checkWhileEnabled(Runnable check) {
+    checkEnabled = check;
+  }
+
+  public boolean finished() {
     return finished.getCount() == 0;
   }
 
-  void cancel() throws InterruptedException {
+  public void cancel() throws InterruptedException {
     cancelled = true;
     finished.await(2, TimeUnit.SECONDS);
-  }
-
-  Scenario(String name) {
-    this.name = name;
   }
 
   @Override
@@ -50,23 +59,11 @@ final class Scenario implements LogDataReceiver {
     latest = table;
   }
 
-  String outcome() {
+  public String outcome() {
     return outcome;
   }
 
-  void prepare(SimDriver driver, PoseState pose) {
-    ds = driver;
-    if (name.equals("elevator") || name.equals("teleop")) {
-      select(Mode.TELEOP, "Teleop");
-      if (name.equals("elevator")) TeleopScenarios.elevator(this);
-      else TeleopScenarios.drive(this, pose);
-    } else {
-      AutoScenarios.route(this, name, pose);
-    }
-    stop();
-  }
-
-  void select(Mode mode, String option) {
+  public void select(Mode mode, String option) {
     steps.add(
         new Step(
             "禁用选择 " + option,
@@ -79,13 +76,13 @@ final class Scenario implements LogDataReceiver {
                     && latest.get("Driver/Connected", false)));
   }
 
-  void enable() {
+  public void enable() {
     steps.add(
         new Step(
             "使能", () -> enabled = true, 0.06, () -> latest.get("DriverStation/Enabled", false)));
   }
 
-  void disable() {
+  public void disable() {
     steps.add(
         new Step(
             "回中禁用",
@@ -97,23 +94,23 @@ final class Scenario implements LogDataReceiver {
             () -> !latest.get("DriverStation/Enabled", true)));
   }
 
-  void hold(String label, Pad state, double seconds) {
+  public void hold(String label, Pad state, double seconds) {
     steps.add(new Step(label, () -> pad = state, seconds, () -> true));
   }
 
-  void waitFor(String label, BooleanSupplier ready) {
+  public void waitFor(String label, BooleanSupplier ready) {
     steps.add(new Step(label, () -> {}, 0, ready));
   }
 
-  String output(String key) {
+  public String output(String key) {
     return latest.get("RealOutputs/" + key, "");
   }
 
-  boolean flag(String key) {
+  public boolean flag(String key) {
     return latest.get("RealOutputs/" + key, false);
   }
 
-  private void stop() {
+  public void stopAfterSteps() {
     disable();
     steps.add(
         new Step(
@@ -127,7 +124,7 @@ final class Scenario implements LogDataReceiver {
             () -> !latest.get("DriverStation/DSAttached", true)));
   }
 
-  void tick() {
+  public void tick() {
     if (finished()) return;
     try {
       if (cancelled && failure == null) throw new IllegalStateException("任务中断");
@@ -137,7 +134,7 @@ final class Scenario implements LogDataReceiver {
       failure = outcome + " " + e;
       System.err.println(failure);
       steps.clear();
-      stop();
+      stopAfterSteps();
       current = null;
       enabled = false;
       ds.pad(0, Pad.CENTER);
@@ -148,28 +145,8 @@ final class Scenario implements LogDataReceiver {
   private void advance() {
     long now = System.nanoTime();
     double elapsed = (now - started) / 1e9;
-    if (enabled
-        && name.equals("elevator")
-        && output("Superstructure/State").equals("FAULT_LATCHED"))
-      throw new IllegalStateException("电梯故障 " + output("Elevator/FaultReason"));
-    if (current != null && elapsed > 12)
-      throw new IllegalStateException(
-          "等待超时，OpMode="
-              + latest.get("DriverStation/OpMode", "")
-              + " Enabled="
-              + latest.get("DriverStation/Enabled", false)
-              + " Connected="
-              + latest.get("Driver/Connected", false)
-              + " Auto="
-              + output("Auto/Result")
-              + " "
-              + output("Auto/Reason")
-              + " Assist="
-              + output("Assist/Result")
-              + " Elevator="
-              + output("Elevator/FaultReason")
-              + " Request="
-              + output("Superstructure/RequestStatus"));
+    if (enabled) checkEnabled.run();
+    if (current != null && elapsed > 12) throw new IllegalStateException(timeoutDetails());
     ticks++;
     if (current == null
         || (ticks >= 2 && elapsed >= current.seconds && current.ready.getAsBoolean())) {
@@ -189,5 +166,18 @@ final class Scenario implements LogDataReceiver {
     if (detached) return;
     ds.pad(0, pad);
     ds.send(enabled);
+  }
+
+  private String timeoutDetails() {
+    var detail =
+        new StringBuilder("等待超时")
+            .append(" OpMode=")
+            .append(latest.get("DriverStation/OpMode", ""))
+            .append(" Enabled=")
+            .append(latest.get("DriverStation/Enabled", false))
+            .append(" Connected=")
+            .append(latest.get("Driver/Connected", false));
+    for (String key : diagnostics) detail.append(" ").append(key).append("=").append(output(key));
+    return detail.toString();
   }
 }

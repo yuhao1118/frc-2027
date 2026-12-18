@@ -1,6 +1,6 @@
 # 按队员找代码的方式组织整车仿真
 
-2026-12-18 · Full · r1 · 已批准。使用 `codex/agent-governance` 和 [PR #4](https://github.com/yuhao1118/frc-2027/pull/4)，基线 `3e0a15f`。用户已确定先加强约束，再分开通用工具和 `src/simtest`，最后解决弧线误判。用户已批准 r1 的源集调整和验收标准，授权在原分支提交、推送和更新原 PR。
+2026-12-18 · Full · r1 · 已批准并完成本机验收。使用 `codex/agent-governance` 和 [PR #4](https://github.com/yuhao1118/frc-2027/pull/4)，基线 `3e0a15f`。用户已确定先加强约束，再分开通用工具和 `src/simtest`，最后解决弧线误判。用户已批准 r1 的源集调整和验收标准，授权在原分支提交、推送和更新原 PR。
 
 ## 问题和目标
 
@@ -15,7 +15,7 @@
 
 不改生产控制、日志或回放契约、轨迹资产、设备、权限、依赖和 CI。静态预期只适用于两条蓝方标定路线，不扩展为赛季路线管理器，不宣称验证了完整路形。不调参掩盖已有偶发超时。
 
-按[任务](tasks.md)和[测试计划](test-plan.md)完成，验收后补报告。[治理](../20261217-agent-governance/spec.md)和[第一次整车验收](../20261217-acceptance/spec.md)保留历史事实。
+[任务](tasks.md)和[测试计划](test-plan.md)的结果见[验收报告](report.md)。[治理](../20261217-agent-governance/spec.md)和[第一次整车验收](../20261217-acceptance/spec.md)保留历史事实。
 
 | 版本 | 变更 | 确认 |
 | --- | --- | --- |

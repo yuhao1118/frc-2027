@@ -1,5 +1,5 @@
 // 在独立的 2026 桌面项目用 -ea 运行，示范从 XboxController 读回一组输入。
-// 只与 common 和 2026 适配一起编译，不依赖 6766 的程序。
+// 只与 common 和 2026 适配一起编译，无需机器人项目代码。
 package sim;
 
 import edu.wpi.first.hal.HAL;
