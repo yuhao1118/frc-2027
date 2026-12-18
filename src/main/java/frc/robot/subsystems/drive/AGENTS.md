@@ -12,7 +12,7 @@
 
 ## 高频输入
 
-Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。`Drive.readInputs()` 记录输入后调用 `DrivePoseEstimator.update`，按采样时刻更新位姿估计，再把最新状态发布给 `PoseState`。
+Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。`Drive.readInputs()` 记录输入后调用 `DrivePoseEstimator.update`，按采样时刻更新里程计。此时仍在输入阶段，等视觉融合后才发布，见[主循环](../../../../../../../ARCHITECTURE.md#2-主循环)。
 
 - `sampleValid`：该采样位置观测是否可用于控制。
 - `sampleRawValid`：该采样的缓存转数/时间是否可用于标定。
@@ -22,7 +22,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 `DrivePoseEstimator`（包内私有）由 `Drive` 创建，是融合的唯一实现。`Drive` 对外提供 `resetPose()`、`addVisionObservation()`、`sampleHeading()`、`rawHeading()` 和 `publishState()`；位姿、速度和健康状态不从 `Drive` 读取。
 
-- `RobotContainer.beforeScheduler()` 在 `vision.updateInputs()` 之后调用一次 `Drive.publishState()`：本周期的里程计和视觉融合都已完成，`Drive` 把 `DriveStateSnapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量）交给 `PoseState`。读输入和融合视觉的过程中不发布，`PoseState` 一个周期只更新一次。`resetPose()` 发生在调度阶段，会立即再发布一次。
+- `RobotContainer.beforeScheduler()` 在 `vision.updateInputs()` 之后调用一次 `Drive.publishState()`：本周期的里程计和视觉融合都已完成，`Drive` 把 `DriveStateSnapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量）交给 `PoseState`。读取和融合过程中不发布。若在调度阶段调用 `resetPose()`，则立即再发布一次。
 - `PoseState`（`robotstate/` 包，由 `RobotContainer` 创建）是位姿、速度、健康状态和预测的唯一读取入口。它只保存最新一份快照，不参与融合，不读硬件。位姿的状态日志由它在收到快照时记录，每周期一条：`RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`。融合过程的诊断留在 `Drive`：`FusionParameters`、`RejectedSamples`、`AcceptedVision`、`Vision/<相机>/Decision`。
 - `sampleHeading()` 留在 `Drive`：它是视觉单标签解算的输入，读的是估计器自己的历史；经 `PoseState` 转发会形成 `Drive` → `PoseState` → `Vision` → `Drive` 的环。
 - 在主线程按采样时刻积分原始轮组 / `RawHeading` 里程计，再按曝光时刻融合视觉。估计器内的历史只供视觉融合和航向辅助使用。
@@ -34,11 +34,11 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 - 历史查询越界或过期返回缺值。
 - 预测由 `PoseState.predict(horizon)` 提供：用最新速度做恒定速度 SE(2) 积分，返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间，最长前瞻 250 ms。预测输出**不写回估计器或状态**；不可用、前瞻越界或输入超过 100 ms 时返回空。
 
-改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest`）；改发布或读取路径后跑 `DriveStatePublishTest`、`RobotStateTest`。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
+改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest`）；改发布或读取路径后按[全局状态规则](../../robotstate/AGENTS.md#改动后验证)跑 `DriveStatePublishTest`、`PoseStateTest` 及受影响的消费方测试。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
 
 ## 安全边界
 
-断连、设备重启、样本过期或位姿估计不可用时，每周期末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。`resetPose` 同时把位姿交给 IO：SIM 的 `DriveIOSim` 把模型一起摆到该位姿，相当于把车搬过去，陀螺仪读数保持连续；实车 IO 只重置估计。
+断连、设备重启、样本过期或位姿估计不可用时，`beforeScheduler()` 末尾的 `Drive.stopIfUnhealthy()` 调用 `Drive.stop()` 停止输出，辅助与自动命令据此退出。每次 `stop` / `resetPose` 后 `reseed` 置位，generator 下次从实测状态重新起步。`resetPose` 同时把位姿交给 IO：SIM 的 `DriveIOSim` 把模型一起摆到该位姿，相当于把车搬过去，陀螺仪读数保持连续；实车 IO 只重置估计。
 
 ## 改动后验证
 
