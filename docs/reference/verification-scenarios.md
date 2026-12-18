@@ -2,7 +2,7 @@
 
 以现有 Sim IO 和官方仿真入口为中心：真实控制代码在 SIM 中经调度器驱动 Sim IO 获得传感器输入并执行输出，先在仿真中看实际行为、取日志数据，再判断结果。普通测试辅助，不能用编译通过替代仿真行为。
 
-场景起点统一 `2,2,0`（与 README 及 straight/arc 轨迹起点一致）。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
+场景起点统一 `2,2,0`（与 straight/arc 练习轨迹的起点一致）。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
 
 ## 1. Sim IO 能力
 
@@ -69,6 +69,17 @@
 | 保护和回放 | 普通测试注入 10.1 V 后恢复健康，另用 SIM 日志跑 REPLAY | Profile、Reason、ValidMotors、MissingInputs 和 CapAmps | 当周期进入危机，连续健康 2 秒退节电，再 2 秒解除。新日志重算一致，旧日志标缺失。禁止用实车人为拉低电压 |
 
 ### 驾驶辅助
+
+主按钮按手柄右侧四个键的位置命名。下表从上到下为同时按住时的优先顺序，详见[按键映射](../../src/main/java/frc/robot/controls/DriverIOGamepad.java)和[优先级判断](../../src/main/java/frc/robot/controls/DriverControls.java)。
+
+| 按住 | 行为 |
+| --- | --- |
+| 下 | X 形锁轮 |
+| 左 | 完整对位。先到接近点，再到目标点。已经接近时直接去目标点 |
+| 右 | 侧向对齐。驾驶员控制进退，程序校正侧偏和朝向 |
+| 上 | 保持按下时的车头朝向，驾驶员控制平移 |
+
+锁轮、接管、失效或高优先级辅助退出后，松开所有辅助键再重按。没有按住辅助键或锁轮键时，按 Start 重置驾驶参考。蓝方[练习目标](../../src/main/java/frc/robot/field/FieldConstants.java)为 (3 m, 3 m, 0°)，红方按场地换边。仅在已确认净空的区域使用。详见[对位目标和接管条件](coordinates-config.md#驾驶辅助的目标坐标)。
 
 在桌面 SIM 选已知联盟。蓝方从 (2 m, 2 m, 0°) 开始，红方使用对应的换边起点。对位需要 `PoseState.precise()`。观察 `Assist/Stage`、`TargetPose`、`Result`、`OnLine`、`AtGoal`、底盘请求和灯效任务。
 
