@@ -13,7 +13,8 @@ specs/
 │   ├── research.md                          # 调研依据（Full 必需，Lite 写在 spec.md）
 │   ├── tasks.md                             # 有序实施清单
 │   ├── test-plan.md                         # 测试范围与命令
-│   └── report.md                            # 验收记录（完成后填写）
+│   ├── report.md                            # Full 验收报告（Lite 在 spec.md 回填）
+│   └── assets/                              # 随验收报告提交的 AdvantageScope 截图
 ```
 
 ## 选择 spec 深度
@@ -26,5 +27,5 @@ specs/
 - spec 记录 revision、状态和用户确认哪一版；没有实际用户确认不得填写已批准。
 - 活跃任务的修正同步更新对应文档；改变目标、范围、行为、验收或关键方案时重新 review。
 - Lite 的最终行为、验证结果和未验证项写回 `spec.md`；Full 写入 `report.md` 并完成任务清单。
-- 验收报告区分普通测试、仿真和实车；未跑平台不填通过。
+- [带图验收报告](../docs/guidance/acceptance.md#带图验收报告)区分普通测试、仿真和实车。未跑平台不填通过。
 - 长期要求按[文档维护规则](../docs/AGENTS.md)回到对应任务入口，不能只留在 spec。

@@ -388,7 +388,7 @@ $AGENT_VENV/bin/python -I /path/to/read_wpilog.py logs/akit_26-12-04_15-26-36.wp
   回放日志保留源日志的 `/RealMetadata/` 与新增 `/ReplayMetadata/`，同名字段可一一对应。
 - `struct:Pose3d[]` 用 `wpistruct.unpack_array(Pose3d, rec.get_raw())`；`get_double()`/`get_string()`/`get_double_array()` 对应标量与数组类型。
 
-临时脚本用 `-I` 运行，缓存放项目外，证据放被忽略的 `logs/` 或 `.trae/`。遇到重复使用、跨任务有价值的操作，按仓库流程沉淀到 `scripts/`，写清参数、输入、输出和用途；不预设固定包装脚本。观测流程见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
+临时脚本用 `-I` 运行，缓存放项目外，原始日志和临时素材放被忽略的 `logs/` 或 `.trae/`。报告使用的 AdvantageScope 截图按[带图验收报告](acceptance.md#带图验收报告)入库。遇到重复使用、跨任务有价值的操作，按仓库流程沉淀到 `scripts/`，写清参数、输入、输出和用途；不预设固定包装脚本。观测流程见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
 
 ### 5.3 实车日志连接条件与首次核实
 

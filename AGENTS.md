@@ -87,4 +87,6 @@
 | 验收行为、看效果、运行 SIM 或 REPLAY | [验收操作](docs/guidance/acceptance.md) · [标准场景](docs/reference/verification-scenarios.md) | [frc-run](.agents/skills/frc-run/SKILL.md) → [frc-observe](.agents/skills/frc-observe/SKILL.md)，异常交 [frc-debug](.agents/skills/frc-debug/SKILL.md) |
 | 观测、图形取证或取实车日志 | [日志契约](docs/reference/logging.md) · [环境与依赖](docs/guidance/environment.md) | [frc-observe](.agents/skills/frc-observe/SKILL.md) |
 
-需要新行为样本时默认用 `./gradlew simAcceptance -Pscenario=名称` 无窗口验收。只查旧日志直接观测。实车、真手柄或手动体验按指南交接给人。干净环境裸 `./gradlew run` 持续运行且无驾驶输入，只停自己持有的进程。`.trae/` 仅本机使用。交付时对照需求核对 diff 和新增文件，分开报告普通测试、SIM、REPLAY、实车及平台，未跑或未标定不填通过。
+需要新行为样本时默认用 `./gradlew simAcceptance -Pscenario=名称` 无窗口验收。只查旧日志直接观测。实车、真手柄或手动体验按指南交接给人。干净环境裸 `./gradlew run` 持续运行且无驾驶输入，只停自己持有的进程。`.trae/` 仅本机使用。
+
+交付[带图验收报告](docs/guidance/acceptance.md#带图验收报告)时必须嵌入本次验收的 AdvantageScope 截图，截图随报告入库。对照需求核对 diff 和新增文件，分开报告普通测试、SIM、REPLAY、实车及平台，未跑或未标定不填通过。

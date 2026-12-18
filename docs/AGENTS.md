@@ -38,7 +38,7 @@
 | [spec-driven-development.md](guidance/spec-driven-development.md) | spec 驱动开发：Full/Lite/Fast path 分类、审批规则、工作流 |
 | [software-design.md](guidance/software-design.md) | 职责归属、结构取舍、未来变更推演和实际 diff 评审 |
 | [code-style.md](guidance/code-style.md) | 代码可读性规则与 Spotless 格式化 |
-| [acceptance.md](guidance/acceptance.md) | 选验收方式、无人值守运行、三种人工操作、失败定位与跨年迁移 |
+| [acceptance.md](guidance/acceptance.md) | 选验收方式、无人值守运行、三种人工操作、失败定位、[报告截图](guidance/acceptance.md#带图验收报告)与跨年迁移 |
 | [development.md](guidance/development.md) | 开发入门：编译、仿真、改动、回放 |
 | [git-workflow.md](guidance/git-workflow.md) | 分支管理与版本控制约定 |
 | [environment.md](guidance/environment.md) | 环境与依赖：JDK、GradleRIO、vendor 版本、平台支持 |

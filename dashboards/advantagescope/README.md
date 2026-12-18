@@ -30,7 +30,18 @@ ascope source status --session frc-review --json
 ascope snapshot --session frc-review --json
 ```
 
-确认数据源、索引和视图内容后再取证。需要截图时用 `ascope screenshot "目标路径.png" --session frc-review`，证据保存在本地忽略目录。结束时仅用 `ascope app stop --session frc-review` 关闭自己启动的会话。桌面播放只展示已有日志，控制重算走[原生回放](../../docs/guidance/development.md#回放)。
+确认数据源和索引状态。以电梯场景的 `source.wpilog` 为例，在同一张折线图中显示目标高度、实际高度和请求结果。
+
+```sh
+ascope tab add graph --title "电梯高度 (m)" --session frc-review
+ascope view bind /RealOutputs/Elevator/Goal --as left --session frc-review
+ascope view bind /RealOutputs/Elevator/Position --as left --session frc-review
+ascope view bind /RealOutputs/Superstructure/RequestStatus --as discrete --session frc-review
+```
+
+用 `ascope time range <开始秒> <结束秒> --absolute --session frc-review` 展示完整动作，用 `ascope time seek <结果秒> --absolute --session frc-review` 选中请求结束时刻。时间取自本次日志。省略 `--absolute` 时按日志起点计秒。
+
+用 `ascope screenshot "目标路径.png" --session frc-review` 截图并打开核对。排查素材留在本机，选入[验收报告](../../docs/guidance/acceptance.md#带图验收报告)的截图放到报告同级 `assets/`，随报告提交。结束时仅用 `ascope app stop --session frc-review` 关闭自己启动的会话。桌面播放只展示已有日志，控制重算走[原生回放](../../docs/guidance/development.md#回放)。
 
 ## 机器人 3D 可视化（1778 展示模型）
 

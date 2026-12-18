@@ -61,4 +61,4 @@
 
 ## 5. 误差记录
 
-记录各场景的起点、种子、使能与禁用时刻、结果和日志路径。有轨迹目标时分别记录 GroundTruth 和 FusedPose 在结束与停车观察期末对 TargetPose 的位置和朝向误差。证据放被忽略的 `logs/` 或 `.trae/`；临时分析脚本放项目外用 `-I` 运行。
+记录各场景的起点、种子、使能与禁用时刻、结果和日志路径。有轨迹目标时分别记录 GroundTruth 和 FusedPose 在结束与停车观察期末对 TargetPose 的位置和朝向误差。原始日志和过程素材放被忽略的 `logs/` 或 `.trae/`。报告使用的 AdvantageScope 截图按[带图验收报告](../guidance/acceptance.md#带图验收报告)入库。临时分析脚本放项目外用 `-I` 运行。

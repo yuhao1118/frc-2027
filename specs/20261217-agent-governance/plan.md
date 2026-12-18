@@ -8,6 +8,7 @@
 | 对同一交付补充要求 | [spec 流程](../../docs/guidance/spec-driven-development.md#先找当前任务) → 当前 `spec.md` | 先按目标、分支与 PR 找原任务，再同步受影响的文件。需要重新确认时在原目录修订。 |
 | 判断是否拆类、如何命名 | [软件设计](../../docs/guidance/software-design.md)与[代码风格](../../docs/guidance/code-style.md) | 先根据阅读问题预测文件，再对照同级先例、状态归属、依赖和下一次变化。Fast 简述，Lite 交代局部取舍，Full 推演边界。 |
 | 请人独立审查代码 | [开发入门](../../docs/guidance/development.md#独立代码审查仅手动触发) | 只有用户点名才触发。一名独立审查者、一次、最多两分钟，只报可验证的实际风险。 |
+| 交付验收报告 | [带图验收报告](../../docs/guidance/acceptance.md#带图验收报告) → [版本管理范围](../../docs/guidance/git-workflow.md#版本管理范围) | 在 AdvantageScope 打开本次日志，对准决策时刻截图。多轮结果另列在表中。任务的 `assets/` 只放正文引用的截图。 |
 | 加一个工作站工具 | [环境清单](../../docs/guidance/environment.md#41-完整工作站) → [安装与核实](../../docs/guidance/workspace-setup.md#ascope-cli) | 区分完整搭建、单独编译和观测补装。已有 setup 和 observe 入口读取清单，不另抄工具版本。 |
 
 根导航按任务分发，架构说明数据关系，模块规则保留局部硬约束。维护全局状态清单、视觉筛选顺序、定位导读和 Commands v3 的绑定归属时先对照实际调用。示例与生产代码分开。
