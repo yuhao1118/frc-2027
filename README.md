@@ -2,6 +2,8 @@
 
 6766 队的 FRC 2027 机器人起始工程，基于 Java 25 与 WPILib Commands v3。这是一套轮式底盘（swerve）控制代码，覆盖底盘遥控与驾驶辅助、自动轨迹跟随、AprilTag 多相机定位，以及一台由上层状态机调度的电梯。实车、SIM 与 REPLAY 共用控制代码。
 
+**第一次标定或调参？** 保持驾驶站禁用。直接告诉项目里的 AI “带我把四个轮子调正”“电梯到了还要等一下”或“这是刚才的日志，帮我看看哪里慢”。也可以用 [`$frc-calibrate`](.agents/skills/frc-calibrate/SKILL.md)。没网打开[现场卡](docs/guidance/calibration.md)，可直接查[底盘](docs/guidance/calibration.md#底盘现场卡)、[电梯和动作配合](docs/guidance/calibration.md#电梯和动作配合)、[底盘 SysId](docs/guidance/calibration.md#底盘-sysid)。
+
 ## 快速启动
 
 新电脑请走[完整工作站搭建](docs/guidance/workspace-setup.md)。如果只想编译和跑普通测试，准备好[编译必需项](docs/guidance/environment.md#1-编译必需项)就可以开始。
