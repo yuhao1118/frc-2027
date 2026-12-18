@@ -6,6 +6,7 @@ package frc.robot.subsystems.elevator;
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import frc.robot.Constants;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.system.RobotController;
@@ -22,8 +23,8 @@ public final class ElevatorIOSim extends ElevatorIOPhoenix {
   private final TalonFXSimState leaderSim;
   private final TalonFXSimState followerSim;
 
-  public ElevatorIOSim(ElevatorConfig config) {
-    super(config);
+  public ElevatorIOSim(ElevatorConfig config, TalonFXLimitWriter limitWriter) {
+    super(config, limitWriter);
     leaderSim = leader.getSimState();
     leaderSim.Orientation = ChassisReference.Clockwise_Positive;
     followerSim = follower.getSimState();

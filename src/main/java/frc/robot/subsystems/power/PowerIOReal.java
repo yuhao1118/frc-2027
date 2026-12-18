@@ -22,7 +22,8 @@ final class PowerIOReal implements PowerIO {
   }
 
   @Override
-  public void updateInputs(PowerIOInputs inputs) {
+  public void updateInputs(PowerIOInputs inputs, double motorAmps) {
+    inputs.version = 1;
     inputs.present = true;
     inputs.controllerVolts = RobotController.getBatteryVoltage();
     inputs.connected = false;
@@ -31,15 +32,16 @@ final class PowerIOReal implements PowerIO {
     if (module == null) return;
     try {
       inputs.voltageVolts = module.getVoltage();
-      inputs.totalCurrentAmps = module.getTotalCurrent();
     } catch (UncleanStatusException unavailable) {
       return;
     }
-    inputs.connected =
-        Double.isFinite(inputs.voltageVolts)
-            && inputs.voltageVolts >= 4
-            && Double.isFinite(inputs.totalCurrentAmps)
-            && inputs.totalCurrentAmps >= 0;
+    inputs.connected = Double.isFinite(inputs.voltageVolts) && inputs.voltageVolts >= 4;
+    // 总电流仅供诊断，单独读失败不能丢掉有效的低压样本。
+    try {
+      inputs.totalCurrentAmps = module.getTotalCurrent();
+    } catch (UncleanStatusException unavailable) {
+      inputs.totalCurrentAmps = Double.NaN;
+    }
   }
 
   @Override

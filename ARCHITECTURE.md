@@ -17,19 +17,20 @@ flowchart LR
     I -->|相机帧| V[Vision]
     V -->|合格观测| D
     D -->|Drive 发布| P[PoseState]
-    P -->|平移速度| W[PowerManager]
-    I -->|配电| W
-    W --> PS[PowerState]
+    I -->|逐台供电电流和配电电压| W[PowerManager]
+    W -->|每周期发布一次| PS[PowerState]
+    PS -->|各机构查询| F[Drive / Elevator 的 writeOutputs]
+    F -->|供电上限| IO
     I -->|手柄| B[ControlBindings]
     B --> C[底盘命令]
     O[OpMode] --> C
     P --> C
     C --> R[Drive.runVelocity]
-    PS --> R
     R --> G[PathPlanner 轮组解算]
     G --> IO
     B -->|机构请求| S[Superstructure 根图]
     O -->|调度根图| S
+    S -->|调度后的动作意图| W
     S --> E[电梯基础命令]
     E --> IO
     C --> L[灯效租期与仲裁]
@@ -43,9 +44,9 @@ flowchart LR
 | 阶段 | 实际调用顺序 | 关键边界 |
 | --- | --- | --- |
 | 1 · 输入 | `controls.update()` → `elevator.readInputs()` → `drive.readInputs()` | 输入各读一次并记录或回放，底盘按采样时刻推进里程计 |
-| 2 · 定位与调度前检查 | `vision.updateInputs()` → `drive.publishState()` → `power.update()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 先按曝光时刻融合视觉，再发布位姿和配电结果，最后按定位健康状态停车 |
+| 2 · 定位与调度前检查 | `vision.updateInputs()` → `drive.publishState()` → `power.readInputs()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 按曝光时刻融合视觉并发布位姿，更新电源保护，最后按定位健康状态停车 |
 | 3 · 调度 | `Scheduler.getDefault().run()`，随后记录并清空本周期调度事件 | 绑定、默认命令和上层图在同一调度器运行。命令调用 `Drive.runVelocity` 时即完成轮组解算与下发 |
-| 4 · 输出与显示 | `afterScheduler()` 内依次渲染灯效、更新组件和道具、发布上层请求状态、更新健康摘要 | 灯效内部续租并按 25 Hz 渲染。显示使用已有快照，不重复读取或融合 |
+| 4 · 输出与显示 | `afterScheduler()` 内依次调用 `power.publishState()` → `drive.writeOutputs()` → `elevator.writeOutputs()`，再渲染灯效、更新组件和道具、发布上层请求状态、更新健康摘要 | 底盘和电梯按当前档位更新限流。灯效内部续租并按 25 Hz 渲染。显示使用已有快照，不重复读取或融合 |
 
 真实入口如下；输入阶段和输出阶段由 RobotContainer 实现。
 
@@ -74,9 +75,20 @@ SIM 视觉生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.
 
 ### 配电与运动请求
 
-`PowerManager` 在 `Drive.publishState()` 后读取配电输入，用本周期 `PoseState` 的平移速度估计底盘需求（8–120 A），向 `PowerState` 发布一次等级和比例。正常、节能、危急预算分别为 240、144、84 A；目前只有底盘参与，因此节能时不会强制降速，危急时满载请求缩至 70%。`Drive.runVelocity` 在配置限速后、generator 前统一缩放平移与旋转，不改变停车逻辑和 generator 的电压输入。软件预算不是硬件限流。
+`PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。各台负值按零计，PDH 总电流只供对照。两车暂按 CAN_S0 的 REV PDH ID 1 装配，掉线改用主控电压。SIM 按电机供电合计用 BatterySim 生成配电电压，不改全局电压。REPLAY 恢复原始输入，不创建设备或执行器。
 
-两车暂按 CAN_S0 上的 REV PDH ID 1 装配，接线与阈值需实车核对。断连时只用主控电压；两路电压均无效立即进入危急。SIM 用 BatterySim 估计配电电压，不改全局供电；REPLAY 不打开设备。
+主线程在调度后由 `PowerManager.publishState()` 查询 `Superstructure.powerIntent()`。正在执行去上位请求时，四台行走电机各限 40 A，转向和电梯保持原组。无保护时动作结束恢复各自基线。保护从高到低覆盖业务动作，机构只在自己的 `writeOutputs()` 里读取一次 `PowerState.getProfile()`，按本地 Config 决定上限。运动命令和定位停车保留原路径，供电策略不缩放速度。
+
+| 保护 | 触发条件 | 行走、转向、电梯各台候选上限 |
+| --- | --- | --- |
+| CRITICAL | 电压低于 10.2 V 或两路电压均不可用，当周期锁定 | 30、6、14 A |
+| CONSERVE | 电压低于 11 V 持续 0.5 s，正向合计超过 264 A 持续 1 s，或电流缺测 | 40、8、24 A |
+
+完整且电压高于 11.6 V、电流低于 240 A 连续 2 秒恢复一级，禁用和使能均计时。恢复时采用当前动作。以上阈值和限额待实车标定，实际目标取原上限与候选值的较小值。
+
+REAL/SIM 每台电机用一个 `TalonFXPower` 采集电气读数、检测复位和提交限额。全车共用一个 `TalonFXLimitWriter` 串行写入。IO 装配期读回每台 `CurrentLimitsConfigs`，保留定子及下限参数。如果启动读回最终失败，该电机暂停动态限流，直到程序重新初始化并成功读回。读回成功的电机对已确认的同一目标不重写，设备重启、重连或写失败后进入禁用时重新同步。每台最多一项排队或在途，后台只写限流组和回传结果。主循环不等待确认。输入阶段只收已完成的结果，若写入期间目标发生变化，输出阶段根据最新目标纠正。关闭时先取消排队任务并等待在途返回。设备生效可能晚于逻辑档位。
+
+例如从 70 A 收紧到 30 A 时首次超时，确认值标为未知。下一次输出若仍要求 30 A，该电机回到队尾，让其他电机先写。每台同一上限最多尝试 5 次，成功即停止。失去确认时禁止放宽。若耗尽次数或放宽写入失败则告警并保持故障锁定，允许进一步收紧，直到重新同步。
 
 ### 位姿与设备配置
 
@@ -88,7 +100,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 `afterScheduler` 先更新 `RobotComponentState`，再更新 `GamePieceState`。前者用已记录的电梯高度计算机器人坐标下的组件位姿，由 AdvantageScope 的机器人主体带动。后者把挂点上的道具转到场地坐标，机身位姿只乘一次。当前容器没有注册道具来源，回放从已记录输入重算，不运行 Sim IO。
 
-详见[坐标与来源](docs/reference/coordinates-config.md)、[状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)和[仪表盘绑定](dashboards/advantagescope/README.md)。根图随后发布请求状态，`HealthState` 最后更新驾驶端摘要，控制逻辑不依赖这份显示结果。
+详见[坐标与来源](docs/reference/coordinates-config.md)、[状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)和[仪表盘绑定](dashboards/advantagescope/README.md)。根图随后发布请求状态，`HealthState` 最后更新驾驶端摘要，控制逻辑不依赖这份显示结果。底盘和电梯从本周期已记录的输入提供[启动限流故障](docs/reference/logging.md#启动限流故障)，与运动故障一同显示，无需再次访问 CAN。
 
 ### 输入绑定与灯效
 

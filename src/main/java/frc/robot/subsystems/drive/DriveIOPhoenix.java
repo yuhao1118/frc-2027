@@ -7,15 +7,19 @@ import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.Utils;
+import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.swerve.*;
 import com.ctre.phoenix6.swerve.SwerveDrivetrain.SwerveDriveState;
 import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import frc.robot.generated.TunerConstants6766;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.robot.lib.hardware.ctre.TalonFXPower;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.OptionalDouble;
 import java.util.function.BooleanSupplier;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.RobotController;
@@ -41,12 +45,15 @@ public class DriveIOPhoenix implements DriveIO {
   private final List<BooleanSupplier> resetCheckers = new ArrayList<>();
   private final SwerveRequest.Idle idle = new SwerveRequest.Idle();
   private final CANBus canBus;
+  private final TalonFXPower[] motors = new TalonFXPower[8];
+  private final BaseStatusSignal[] electrical = new BaseStatusSignal[motors.length * 3];
   private boolean resetFault;
   private boolean baseline;
   private int dropped;
   private double lastSlowRead = Double.NEGATIVE_INFINITY;
 
   protected DriveIOPhoenix(
+      TalonFXLimitWriter limitWriter,
       DriveConfig config,
       SwerveDrivetrainConstants constants,
       SwerveModuleConstants<?, ?, ?>... modules) {
@@ -62,33 +69,47 @@ public class DriveIOPhoenix implements DriveIO {
     double phoenixNow = Utils.getCurrentTimeSeconds();
     clockOffset = (before + Timer.getMonotonicTimestamp()) / 2 - phoenixNow;
     configureSignals();
+    for (var motor : motors) motor.finishSetup(limitWriter);
     drivetrain.registerTelemetry(this::captureSample);
   }
 
   private void configureSignals() {
     resetCheckers.add(drivetrain.getPigeon2().getResetOccurredChecker());
-    List<BaseStatusSignal> electrical = new ArrayList<>();
+
     List<BaseStatusSignal> raw = new ArrayList<>();
     List<BaseStatusSignal> slow = new ArrayList<>();
     raw.add(drivetrain.getPigeon2().getYaw());
-    for (var m : drivetrain.getModules()) {
-      resetCheckers.add(m.getDriveMotor().getResetOccurredChecker());
-      resetCheckers.add(m.getSteerMotor().getResetOccurredChecker());
+    for (int i = 0; i < 4; i++) {
+      var m = drivetrain.getModule(i);
       resetCheckers.add(m.getEncoder().getResetOccurredChecker());
-      electrical.add(m.getDriveMotor().getMotorVoltage());
-      electrical.add(m.getSteerMotor().getMotorVoltage());
-      electrical.add(m.getDriveMotor().getStatorCurrent());
-      electrical.add(m.getSteerMotor().getStatorCurrent());
+      bindMotor(i, m.getDriveMotor());
+      bindMotor(i + 4, m.getSteerMotor());
       slow.add(m.getDriveMotor().getDeviceTemp());
       slow.add(m.getSteerMotor().getDeviceTemp());
       raw.add(m.getDriveMotor().getRotorPosition());
       raw.add(m.getSteerMotor().getPosition());
     }
-    BaseStatusSignal.setUpdateFrequencyForAll(50, electrical.toArray(BaseStatusSignal[]::new));
     drivetrain.optimizeBusUtilization();
     BaseStatusSignal.setUpdateFrequencyForAll(5, slow.toArray(BaseStatusSignal[]::new));
     BaseStatusSignal.setUpdateFrequencyForAll(
         config.drive().odometryHz(), raw.toArray(BaseStatusSignal[]::new));
+  }
+
+  private void bindMotor(int index, TalonFX motor) {
+    var signals = new TalonFXPower(motor);
+    motors[index] = signals;
+    electrical[3 * index] = signals.voltage;
+    electrical[3 * index + 1] = signals.stator;
+    electrical[3 * index + 2] = signals.supply;
+    BaseStatusSignal.setUpdateFrequencyForAll(50, signals.voltage, signals.stator);
+  }
+
+  @Override
+  public void setSupplyLimits(OptionalDouble drive, OptionalDouble steer) {
+    for (int i = 0; i < 4; i++) {
+      motors[i].setSupplyLimit(drive);
+      motors[i + 4].setSupplyLimit(steer);
+    }
   }
 
   private void captureSample(SwerveDriveState state) {
@@ -176,6 +197,7 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   private void readModuleStatus(DriveIOInputs in) {
+    BaseStatusSignal.refreshAll(electrical);
     boolean connected = drivetrain.getPigeon2().isConnected();
     boolean reset = false;
     for (var checker : resetCheckers) {
@@ -183,15 +205,16 @@ public class DriveIOPhoenix implements DriveIO {
     }
     var modules = drivetrain.getModules();
     for (int i = 0; i < 4; i++) {
-      var m = modules[i];
-      connected &=
-          m.getDriveMotor().isConnected()
-              && m.getSteerMotor().isConnected()
-              && m.getEncoder().isConnected();
-      in.driveVolts[i] = m.getDriveMotor().getMotorVoltage().getValueAsDouble();
-      in.steerVolts[i] = m.getSteerMotor().getMotorVoltage().getValueAsDouble();
-      in.driveCurrentAmps[i] = m.getDriveMotor().getStatorCurrent().getValueAsDouble();
-      in.steerCurrentAmps[i] = m.getSteerMotor().getStatorCurrent().getValueAsDouble();
+      var drive = motors[i];
+      var steer = motors[i + 4];
+      drive.readInputs(in, i);
+      steer.readInputs(in, i + 4);
+      connected &= drive.connected() && steer.connected() && modules[i].getEncoder().isConnected();
+      reset |= drive.rebooted() || steer.rebooted();
+      in.driveVolts[i] = drive.voltage.getValueAsDouble();
+      in.steerVolts[i] = steer.voltage.getValueAsDouble();
+      in.driveCurrentAmps[i] = drive.stator.getValueAsDouble();
+      in.steerCurrentAmps[i] = steer.stator.getValueAsDouble();
     }
     // 设备重启在首次连上后才记录，避免启动瞬间的噪声误报。
     if (baseline) {
@@ -296,6 +319,7 @@ public class DriveIOPhoenix implements DriveIO {
   @Override
   public void close() {
     stop();
+    for (var motor : motors) motor.close();
     drivetrain.close();
   }
 

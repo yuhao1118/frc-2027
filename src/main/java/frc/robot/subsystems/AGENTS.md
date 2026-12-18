@@ -25,13 +25,16 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 
 ## 周期与运行模式
 
-- 输入在 `beforeScheduler` 读一次并记录，本周期控制只用这一份；机构类没有周期回调，不重复读取或融合。
+- 输入在 `beforeScheduler` 读一次并记录，本周期控制只用这一份；机构不重复读取或融合。
 - `Drive` 创建并持有位姿估计器 `DrivePoseEstimator`。`drive.readInputs()` 更新里程计，`Vision` 读取输入时调用 `drive.addVisionObservation` 融合视觉（先里程计、后视觉），`Drive` 不缓存视觉观测。
 - 需要位姿、速度或定位健康状态时读 `PoseState`（`robotstate/` 包，由容器创建）。`Drive` 每周期在视觉融合完成后向它发布一次，自己不对外提供这些读取；物理真值不读估计器。
 - 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
 - `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。
 - 后台采样只复制缓存入队；SIM Notifier 只推进官方物理并发布快照，控制与定位决策留在主线程。
+
+- CTRE 机构按[模块模板](../../../../../../docs/reference/module-template.md)接入电气信号和供电上限。装配时注入共享 `PowerState` 与 `TalonFXLimitWriter`，提供只读 `powerUsage()`。调度后先由电源管理器发布，再由机构 `writeOutputs()` 读取，空闲和禁用同样执行。
+- 后台写入的例外仅限 `TalonFXLimitWriter` 写入有变化或需要重同步的限流组。单台收紧限额失败后回到队尾，含首次最多 5 次。不得在后台读业务状态、算档位、发运动命令或写 Logger。
 
 ## 仿真边界
 

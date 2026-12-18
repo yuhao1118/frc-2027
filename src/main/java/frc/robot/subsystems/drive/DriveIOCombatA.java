@@ -3,11 +3,13 @@
 package frc.robot.subsystems.drive;
 
 import frc.robot.generated.TunerConstants6766;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 
 /** CombatA 的真实底盘 IO；配置由 DriveConfig.combatA() 一次绑定，增益由 native 构造应用。 */
 public final class DriveIOCombatA extends DriveIOPhoenix {
-  public DriveIOCombatA() {
+  public DriveIOCombatA(TalonFXLimitWriter limitWriter) {
     super(
+        limitWriter,
         DriveConfig.combatA(),
         TunerConstants6766.DrivetrainConstants,
         TunerConstants6766.FrontLeft,

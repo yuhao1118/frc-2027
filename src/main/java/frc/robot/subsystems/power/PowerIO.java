@@ -7,6 +7,8 @@ import org.littletonrobotics.junction.AutoLog;
 public interface PowerIO extends AutoCloseable {
   @AutoLog
   class PowerIOInputs {
+    // 0 表示旧日志没有逐台供电电流，不能按缺测触发保护。
+    public int version;
     public boolean present;
     public boolean connected;
     public double voltageVolts;
@@ -14,7 +16,7 @@ public interface PowerIO extends AutoCloseable {
     public double controllerVolts;
   }
 
-  void updateInputs(PowerIOInputs inputs);
+  void updateInputs(PowerIOInputs inputs, double motorAmps);
 
   @Override
   default void close() {}

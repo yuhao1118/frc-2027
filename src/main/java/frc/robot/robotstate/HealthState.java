@@ -14,53 +14,45 @@ public final class HealthState {
   private final Supplier<Fault> elevator;
   private final Supplier<List<String>> disconnectedCameras;
   private final BooleanSupplier missingDriver;
+  private final List<Supplier<List<String>>> limitIssueSources;
+  private final List<String> current = new ArrayList<>();
   private List<String> issues = List.of();
   private boolean published;
-  private boolean lastPoseHealthy;
-  private Fault lastFault;
-  private List<String> lastMissing;
-  private boolean lastDriverMissing;
 
   public HealthState(
       PoseState pose,
       Supplier<Fault> elevator,
       Supplier<List<String>> disconnectedCameras,
-      BooleanSupplier missingDriver) {
+      BooleanSupplier missingDriver,
+      List<Supplier<List<String>>> limitIssueSources) {
     this.pose = pose;
     this.elevator = elevator;
     this.disconnectedCameras = disconnectedCameras;
     this.missingDriver = missingDriver;
+    this.limitIssueSources = List.copyOf(limitIssueSources);
   }
 
   public void update() {
-    boolean healthy = pose.healthy();
-    Fault fault = elevator.get();
-    var missing = disconnectedCameras.get();
-    boolean driverMissing = missingDriver.getAsBoolean();
-    if (published
-        && healthy == lastPoseHealthy
-        && fault == lastFault
-        && missing.equals(lastMissing)
-        && driverMissing == lastDriverMissing) {
-      return;
-    }
-    lastPoseHealthy = healthy;
-    lastFault = fault;
-    lastMissing = List.copyOf(missing);
-    lastDriverMissing = driverMissing;
-    var current = new ArrayList<String>();
-    if (!healthy) {
+    current.clear();
+    if (!pose.healthy()) {
       current.add("POSE_UNHEALTHY");
     }
+    Fault fault = elevator.get();
     if (fault != Fault.NONE) {
       current.add("ELEVATOR_" + fault.name());
     }
-    for (String camera : missing) {
+    for (String camera : disconnectedCameras.get()) {
       current.add("CAMERA_DISCONNECTED/" + camera);
     }
-    if (driverMissing) {
+    if (missingDriver.getAsBoolean()) {
       current.add("DRIVER_DISCONNECTED");
     }
+    for (var source : limitIssueSources) {
+      var faults = source.get();
+      if (!faults.isEmpty()) current.addAll(faults);
+    }
+    // 对照最终列表，新增诊断来源时无需再维护一份变化标记。
+    if (published && issues.equals(current)) return;
     issues = List.copyOf(current);
     Logger.recordOutput("RobotState/Health/Issues", issues.toArray(String[]::new));
     published = true;

@@ -4,6 +4,10 @@
 
 上层流程直接使用 WPILib 的状态机，不为状态另建枚举或映射表。文件由哪些角色组成是约束，见[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)。本文说明代码模板怎么用，以及机构要向上层流程提供什么。
 
+## 动作配电
+
+由 `Superstructure.powerIntent()` 查询当前已执行请求。以电梯为例，根图有效、已使能、复位完成、无故障且 `current()` 是 RUNNING 的 UPPER 时返回 ELEVATOR_UP。待处理请求、按键、瞬时速度及日志文本均不代表当前动作。完成、撤回、替换、取消或禁用后按当前请求重新判断。保护档由 PowerManager 覆盖，根图不持有限额或执行器。
+
 ## 代码模板
 
 | 模板 | 用途 |

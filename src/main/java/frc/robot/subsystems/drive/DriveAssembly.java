@@ -3,6 +3,7 @@
 package frc.robot.subsystems.drive;
 
 import frc.robot.Constants.Mode;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import java.util.function.DoubleSupplier;
@@ -21,25 +22,26 @@ public final class DriveAssembly {
       DriveConfig config,
       DoubleSupplier clock,
       PoseState poseState,
-      PowerState powerState) {
-    DriveIO io = ioFor(mode, config);
+      PowerState powerState,
+      TalonFXLimitWriter limitWriter) {
+    DriveIO io = ioFor(mode, config, limitWriter);
     var drive = new Drive(io, config, RobotState::isDisabled, clock, poseState, powerState);
     return new Built(drive, io);
   }
 
   // 四种模式各自直选 IO；SIM 有初始摆放解析职责，单独成方法。
-  private static DriveIO ioFor(Mode mode, DriveConfig config) {
+  private static DriveIO ioFor(Mode mode, DriveConfig config, TalonFXLimitWriter limitWriter) {
     return switch (mode) {
-      case SIM -> simIO(config);
+      case SIM -> simIO(config, limitWriter);
       case REPLAY -> new DriveIO() {};
-      case COMBAT_A -> new DriveIOCombatA();
-      case COMBAT_B -> new DriveIOCombatB();
+      case COMBAT_A -> new DriveIOCombatA(limitWriter);
+      case COMBAT_B -> new DriveIOCombatB(limitWriter);
     };
   }
 
   // SIM 复用 CombatA 的 TunerConstants6766 与官方 SimSwerveDrivetrain。
   // 先解析初始摆放再创建 native 设备；之后的 resetPose 会把模型摆到重置的位姿。
-  private static DriveIOSim simIO(DriveConfig config) {
+  private static DriveIOSim simIO(DriveConfig config, TalonFXLimitWriter limitWriter) {
     String placement = System.getProperty("frc.sim.pose", "0,0,0");
     String[] values = placement.split(",");
     if (values.length != 3) {
@@ -50,6 +52,6 @@ public final class DriveAssembly {
             Double.parseDouble(values[0]),
             Double.parseDouble(values[1]),
             Rotation2d.fromDegrees(Double.parseDouble(values[2])));
-    return new DriveIOSim(config, initialPose);
+    return new DriveIOSim(config, initialPose, limitWriter);
   }
 }

@@ -2,6 +2,9 @@
 // 机构提供去某个位置、保持、停止三个基础命令；复位、到位、超时和故障的判断都写在这里，上层流程只组装这些命令。
 package frc.robot.subsystems.elevator;
 
+import frc.robot.robotstate.PowerState;
+import frc.robot.subsystems.power.PowerManager.Load;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
@@ -19,9 +22,12 @@ public final class Elevator implements Mechanism, AutoCloseable {
     MOTION_TIMEOUT
   }
 
+  private static final List<String> MOTOR_NAMES = List.of("LEADER", "FOLLOWER");
   private final ElevatorIO io;
   private final ElevatorConfig config;
+  private final PowerState powerState;
   private final BooleanSupplier enabled;
+
   private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
   // 到位判断用的上升沿去抖：停在目标上满稳定时间才算到位。
   private final Debouncer settleDebouncer;
@@ -35,10 +41,37 @@ public final class Elevator implements Mechanism, AutoCloseable {
   private boolean motionComplete;
 
   public Elevator(ElevatorIO io, ElevatorConfig config, BooleanSupplier enabled) {
+    this(io, config, enabled, new PowerState());
+  }
+
+  public Elevator(
+      ElevatorIO io, ElevatorConfig config, BooleanSupplier enabled, PowerState powerState) {
+    this.powerState = powerState;
     this.io = io;
     this.config = config;
     this.enabled = enabled;
     this.settleDebouncer = new Debouncer(config.settleSeconds(), Debouncer.DebounceType.RISING);
+  }
+
+  public boolean isEnabled() {
+    return enabled.getAsBoolean();
+  }
+
+  /** 只供驾驶端诊断，不参与运动命令的故障判定。 */
+  public List<String> limitReadIssues() {
+    return inputs.limitReadIssues("ELEVATOR", MOTOR_NAMES);
+  }
+
+  public Load powerUsage() {
+    var load = Load.from(inputs.supplyCurrentAmps, inputs.supplyValid, 0, 2);
+    Logger.recordOutput("Elevator/Power/SupplyAmps", load.amps());
+    return load;
+  }
+
+  public void writeOutputs() {
+    var cap = config.supplyLimit(powerState.getProfile());
+    Logger.recordOutput("Elevator/Power/CapAmps", cap.orElse(0));
+    io.setSupplyLimits(cap);
   }
 
   /** 读一次输入并记录；禁用期间同样执行，日志保持连续。 */
