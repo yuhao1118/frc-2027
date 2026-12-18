@@ -178,6 +178,10 @@
 
 ## 5. 最终结果
 
+### PR 评审补充
+
+按用户反馈，以文档快速通道在同一 PR 补充 [Git 规范](../../docs/guidance/git-workflow.md)，README、根规则和文档导航均可到达。建分支、提交和更新 PR 使用同一份示例，旧分支与已推送提交保持原样。已核对相对链接及空白。未改机器人行为或授权范围。
+
 ### r3 实施结果
 
 2026-12-18，`codex/frc-calibrate`，基线 `106d953`。含 r1 共有 11 个改动文件，其中 3 个是本任务记录。按原计划沿用单一 [frc-calibrate](../../.agents/skills/frc-calibrate/SKILL.md)。README 和根导航接入口语请求，现场步骤归[标定指南](../../docs/guidance/calibration.md)，判断方法归[调参指南](../../docs/guidance/tuning.md)，字段时序归[日志契约](../../docs/reference/logging.md)。两份接入模板分别提示机构证据与流程条件。没有新增运行程序、配置表、交接文件或设备操作。

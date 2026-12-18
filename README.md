@@ -28,6 +28,7 @@ Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。构建：
 | 用真手柄开模拟器 | `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=2,2,0"`，在同机 FIRST DS 连接 `127.0.0.1`，手柄放端口 0 |
 | 用键盘开模拟器 | `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`，在 SimGUI 配置虚拟手柄，电梯要[另绑十字键](docs/guidance/acceptance.md#用键盘和-simgui) |
 | 交付验收结果 | 把本次验收的 AdvantageScope 截图嵌入[验收报告](docs/guidance/acceptance.md#带图验收报告)，随报告提交 |
+| 建分支、写提交或开 PR | 看 [Git 规范与短例](docs/guidance/git-workflow.md#分支提交和-pr) |
 | 看刚才的轨迹和按键 | 在 AdvantageScope 打开本次 `source.wpilog`，或按[命令行观测](dashboards/advantagescope/README.md#命令行观测)用 ascope |
 
 手动 SIM 启动后保持禁用，确认蓝方、模式和输入。选 Teleop 或自动 `straight` / `arc` 再使能。结束时回中、禁用，确认停车后用 `Ctrl+C` 退出。详见[验收操作](docs/guidance/acceptance.md)和[场景判据](docs/reference/verification-scenarios.md)。
