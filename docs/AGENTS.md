@@ -46,7 +46,7 @@
 | [code-style.md](guidance/code-style.md) | 代码可读性规则与 Spotless 格式化 |
 | [acceptance.md](guidance/acceptance.md) | 选验收方式、无人值守运行、三种人工操作、失败定位、[报告截图](guidance/acceptance.md#带图验收报告)与跨年迁移 |
 | [development.md](guidance/development.md) | 开发入门：编译、仿真、改动、回放 |
-| [git-workflow.md](guidance/git-workflow.md) | 分支管理与版本控制约定 |
+| [git-workflow.md](guidance/git-workflow.md) | 分支命名、提交信息、PR 标题与正文、版本管理范围 |
 | [environment.md](guidance/environment.md) | 环境与依赖：JDK、GradleRIO、vendor 版本、平台支持 |
 | [workspace-setup.md](guidance/workspace-setup.md) | 新电脑首次 clone 的工作区搭建步骤 |
 | [research.md](guidance/research.md) | 技术调研方法与参考仓库 |

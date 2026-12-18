@@ -63,6 +63,49 @@ AdvantageKit 在 NT 实时发布时带 `/AdvantageKit/` 前缀，写盘 `.wpilog
 
 REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢复，控制重算后写 `_replayed` 日志；AdvantageKit 会跳过旧 ReplayOutputs。
 
+## 机构请求与反馈
+
+[容器](../../src/main/java/frc/robot/RobotContainer.java#L212)在调度前读输入，调度后发布上层请求状态。先按[本次动作](#如何判断是这次动作)核对事件和时段。不同机构按各自实现找对应证据，不预设有相同字段。
+
+| 现有电梯证据 | 如何解释 |
+| --- | --- |
+| `/Driver/DpadUp`、`DpadDown`，`/RealOutputs/Superstructure/State`、`RequestStatus`、`BlockedBy` | 遥控看连接、使能和新按键。自动从调用方找请求。拒绝可能只显示一拍，待处理项可暂时代替当前项显示。日志没有逐请求唯一编号，快速替换或证据不足时注明无法归属 |
+| `/Elevator/Inputs/Connected`、`Initialized`、`ResetTimedOut`、`PositionMeters`、`VelocityMps` | 核对当次复位、连接和故障。位置 m，速度 m/s。`/RealOutputs/Simulation/Elevator/Position` 与 `Elevator/Position` 同源，组件画面也由同一读数计算 |
+| `/Elevator/Inputs/AppliedVolts`、`FollowerVolts`、`StatorCurrentAmps`、`FollowerStatorCurrentAmps` | 主从实际读回的电压 V 与定子电流 A，按安装和跟随方向解释。结合供电有效性、`LimitStatus` 和 `LimitConfirmedAmps`。限流目标不代表已应用或已经触发限流 |
+| `/RealOutputs/Elevator/Goal`、`AtGoal`、`FaultReason` | 读取输入时记录当时的目标（m），没有设备内部逐点规划曲线。切换动作当拍可能仍指向旧目标。`AtGoal` 没有检查稳定时间，也不能单独证明复位完成 |
+
+先确认新目标，再按[机构实现](../../src/main/java/frc/robot/subsystems/elevator/Elevator.java)和对应配置找位置与速度同时满足条件的区间。以该次请求的成功记录核实稳定完成，不能只拿两条变化记录逆推去抖器。回到 IDLE 后保持目标可能重新锁定。`SUCCESS` 与 `LEFT_TARGET` 可同时出现，[当前就绪](../../src/main/java/frc/robot/superstructure/Superstructure.java#L98)还要核对原目标、动作是否仍有效和阻塞原因。没有独立 `ready()` 日志。下一动作是否执行还要看调用方和输出。
+
+## 底盘标定
+
+按[本次动作](#如何判断是这次动作)找区间。先核对源文件 `/RealMetadata/RobotMode`、`/RealMetadata/DriveCalibrationVersion` 和现场车号、部署记录，再看 `/DriverStation/Enabled`、`/DriverStation/OpMode` 及 `/RealOutputs/Scheduler/Events`。`RealOutputs` 前缀也出现在 SIM 中。标定版本无法确定部署提交。
+
+| 源日志字段 | 含义与核对方式 |
+| --- | --- |
+| `/RealOutputs/SysId/Steer`、`RequestedVolts` | [CharacterizeDrive](../../src/main/java/frc/robot/commands/drive/CharacterizeDrive.java) 的轴向与请求电压，true 为转向。反馈看 `/Drive/State/SteerVolts`、`DriveVolts`（V） |
+| `/RealOutputs/SysId/State`、`Elapsed`、`Result` | `quasistatic` 或 `dynamic` 与 `-forward` 或 `-reverse` 组合，Elapsed 为秒。退出 State 回到 `none`，结果为 `COMPLETE`、`FAULT` 或 `CANCELLED` |
+| `/RealOutputs/Calibration/AccumulatedYawRadians`、`WheelRadiusMeters` | `WheelRadius` 模式下 [WheelRadiusCalibration](../../src/main/java/frc/robot/commands/drive/WheelRadiusCalibration.java) 累计有符号转角（rad）和四轮半径（m），按控制周期计算，顺序为左前、右前、左后、右后 |
+| `/RealOutputs/Calibration/Result` | 累计角绝对值达到 4π 为 `COMPLETE`，超过 30 s 未达到为 `TIMEOUT`，另有 `FAULT`、`CANCELLED`。仅复核已有记录，[现版限制](../guidance/calibration.md#有效轮半径) |
+
+两个 Result 都在退出时写，取消会覆盖退出结果。先找本次命令的 INITIALIZE、过程数据和 FINISH 或 INTERRUPT。按变化记录时相同结果可能不重写。仅有延续的值不能证明本次成功，无法归属就标明缺口。多次运行分开列，不能把前一次半径配给后一次退出。
+
+### 底盘闭环与电压时序
+
+- 正常速度控制查 `/RealOutputs/Drive/Request`、`RequestedVelocity`、`ExecutableVelocity` 和 `ModuleTargets`。后者来自生成器。`/Drive/State/ModuleTargets`、`ModuleVelocities`、`ModulePositions` 来自 Phoenix 状态快照，用 `TimestampSeconds` 和实测运动核对。比较相应轮的速度（m/s）与方位（角度统一到 rad）。确认实际请求、目标优化和反向等效表示，不能假设两组目标同拍一致。制动、空闲或 SysId 期间旧速度目标可能仍显示。
+- [DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 为电压和定子电流申请 50 Hz，另有总线优化。实际刷新需核实。`DriveVolts` 与 `SteerVolts` 为每周期读到的四轮缓存值，没有逐电压信号时间戳。原始转数按下方批次记录。不能把每个高频点当作一次独立电压采样，也不能从写盘次数推出设备频率。请求在调度中发出，反馈在调度前读取。时间偏移足以改变结论时只报告限制。
+
+### 原始转数批次
+
+[DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 每周期提交一批 `/Drive/State/` 输入。令 `n` 为本批 `SampleTimestamps`（秒）的长度，`i` 从 0 到 `n-1`，`j` 按 FL、FR、BL、BR 取 0 到 3。
+
+| 字段 | 长度 | 同一采样点怎样读 |
+| --- | --- | --- |
+| `SampleYawRadians`、`SampleValid`、`SampleRawValid` | 各 n | 下标 i 对应航向（rad）、位置样本有效性、原始转数和陀螺信号的状态与时效。后两者独立 |
+| `SampleDriveRotorRotations`、`SampleSteerRotations` | 各 4n | 同取 `4*i+j`，分别为行走电机转子圈数、模块转向圈数 |
+| `SampleSignalTimestamps` | 9n | 单位秒。`9*i+2*j` 是行走信号，下一项是转向信号，`9*i+8` 是航向信号。当前 IO 对各信号与该点时间之差要求在 15 ms 内 |
+
+用[观测流程](../../.agents/skills/frc-observe/SKILL.md)查区间。需要逐点计算时用临时 RobotPy SDK 按日志周期还原原数组，再按采样时间切段。只在同一批次内配对，检查长度、有限值、时序和重复点。空批无样本，无法配对的批次列为缺口。不要按各字段第几次写盘拼接，也不要把保持的旧数组重复计数。耦合判读同时看 `/RealOutputs/RobotState/Pose/Healthy`、位置和原始标记，按[测量流程](../guidance/calibration.md#2-测量流程)分轮计数。
+
 ## 排障字段映射
 
 按问题查对应字段，区分输入、定位、控制与设备执行：

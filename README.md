@@ -2,6 +2,8 @@
 
 6766 队的 FRC 2027 机器人起始工程，基于 Java 25 与 WPILib Commands v3。这是一套轮式底盘（swerve）控制代码，覆盖底盘遥控与驾驶辅助、自动轨迹跟随、AprilTag 多相机定位，以及一台由上层状态机调度的电梯。实车、SIM 与 REPLAY 共用控制代码。
 
+**第一次标定或调参？** 保持驾驶站禁用。直接告诉项目里的 AI “带我把四个轮子调正”“电梯到了还要等一下”或“这是刚才的日志，帮我看看哪里慢”。也可以用 [`$frc-calibrate`](.agents/skills/frc-calibrate/SKILL.md)。没网打开[现场卡](docs/guidance/calibration.md)，可直接查[底盘](docs/guidance/calibration.md#底盘现场卡)、[电梯和动作配合](docs/guidance/calibration.md#电梯和动作配合)、[底盘 SysId](docs/guidance/calibration.md#底盘-sysid)。
+
 ## 快速启动
 
 新电脑请走[完整工作站搭建](docs/guidance/workspace-setup.md)。如果只想编译和跑普通测试，准备好[编译必需项](docs/guidance/environment.md#1-编译必需项)就可以开始。
@@ -26,6 +28,7 @@ Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。构建：
 | 用真手柄开模拟器 | `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=2,2,0"`，在同机 FIRST DS 连接 `127.0.0.1`，手柄放端口 0 |
 | 用键盘开模拟器 | `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`，在 SimGUI 配置虚拟手柄，电梯要[另绑十字键](docs/guidance/acceptance.md#用键盘和-simgui) |
 | 交付验收结果 | 把本次验收的 AdvantageScope 截图嵌入[验收报告](docs/guidance/acceptance.md#带图验收报告)，随报告提交 |
+| 建分支、写提交或开 PR | 看 [Git 规范与短例](docs/guidance/git-workflow.md#分支提交和-pr) |
 | 看刚才的轨迹和按键 | 在 AdvantageScope 打开本次 `source.wpilog`，或按[命令行观测](dashboards/advantagescope/README.md#命令行观测)用 ascope |
 
 手动 SIM 启动后保持禁用，确认蓝方、模式和输入。选 Teleop 或自动 `straight` / `arc` 再使能。结束时回中、禁用，确认停车后用 `Ctrl+C` 退出。详见[验收操作](docs/guidance/acceptance.md)和[场景判据](docs/reference/verification-scenarios.md)。
