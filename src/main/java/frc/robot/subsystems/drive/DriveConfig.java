@@ -52,9 +52,8 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
   OptionalDouble driveLimit(PowerProfile profile) {
     return switch (profile) {
       case NORMAL -> OptionalDouble.empty();
-      case ELEVATOR_UP -> OptionalDouble.of(30);
-      case CONSERVE -> OptionalDouble.of(16);
-      case CRITICAL -> OptionalDouble.of(8);
+      case ELEVATOR_UP, CONSERVE -> OptionalDouble.of(40);
+      case CRITICAL -> OptionalDouble.of(30);
     };
   }
 

@@ -19,8 +19,8 @@ import org.wpilib.hardware.hal.HAL;
 
 class TalonFXLimitWriterTest {
   private static final OptionalDouble NORMAL = OptionalDouble.empty();
-  private static final OptionalDouble UP = OptionalDouble.of(30);
-  private static final OptionalDouble CRITICAL = OptionalDouble.of(8);
+  private static final OptionalDouble UP = OptionalDouble.of(40);
+  private static final OptionalDouble CRITICAL = OptionalDouble.of(30);
   private final ExecutorService worker = Executors.newSingleThreadExecutor();
   private final TalonFXLimitWriter writer = new TalonFXLimitWriter(worker);
   private final TalonFXPower.Inputs inputs = new TalonFXPower.Inputs(1);
@@ -46,7 +46,7 @@ class TalonFXLimitWriterTest {
           group
               .withStatorCurrentLimit(85)
               .withSupplyCurrentLimitEnable(enabledLimit)
-              .withSupplyCurrentLimit(40)
+              .withSupplyCurrentLimit(70)
               .withSupplyCurrentLowerTime(.7)
               .withSupplyCurrentLowerLimit(21);
           return baseline;
@@ -88,6 +88,10 @@ class TalonFXLimitWriterTest {
     read();
   }
 
+  private List<Double> writtenAmps() {
+    return writes.stream().map(group -> group.SupplyCurrentLimit).toList();
+  }
+
   @Test
   void queuedTargetsCoalesceAndSteadyStateWritesNothing() throws Exception {
     worker.execute(this::pauseWrite);
@@ -99,13 +103,13 @@ class TalonFXLimitWriterTest {
     for (int i = 0; i < 1000; i++) motor.request(CRITICAL);
     finish();
     assertEquals(1, writes.size());
-    assertEquals(8, writes.getFirst().SupplyCurrentLimit);
+    assertEquals(30, writes.getFirst().SupplyCurrentLimit);
     motor.request(NORMAL);
     finish();
-    motor.request(OptionalDouble.of(60));
+    motor.request(OptionalDouble.of(80));
     finish();
     assertEquals(2, writes.size());
-    assertEquals(40, writes.getLast().SupplyCurrentLimit);
+    assertEquals(70, writes.getLast().SupplyCurrentLimit);
     for (var group : writes) {
       assertEquals(85, group.StatorCurrentLimit);
       assertEquals(.7, group.SupplyCurrentLowerTime);
@@ -136,7 +140,7 @@ class TalonFXLimitWriterTest {
     finish();
     assertTrue(writes.getFirst().SupplyCurrentLimitEnable);
     assertFalse(writes.getLast().SupplyCurrentLimitEnable);
-    assertEquals(40, writes.getLast().SupplyCurrentLimit);
+    assertEquals(70, writes.getLast().SupplyCurrentLimit);
   }
 
   @Test
@@ -154,31 +158,140 @@ class TalonFXLimitWriterTest {
   }
 
   @Test
-  void timeoutOnlyAllowsTighteningUntilDisable() throws Exception {
+  void timeoutRetriesSameLimitWithoutWaitingForDisable() throws Exception {
     result = StatusCode.RxTimeout;
-    motor.request(UP);
+    motor.request(CRITICAL);
     finish();
     assertTrue(Double.isNaN(inputs.limitConfirmedAmps[0]));
     assertEquals("RxTimeout", inputs.limitStatus[0]);
-    motor.request(UP);
-    motor.request(NORMAL);
-    finish();
-    assertEquals(1, writes.size());
+
     result = StatusCode.OK;
     motor.request(CRITICAL);
     finish();
-    assertEquals(8, inputs.limitConfirmedAmps[0]);
-    motor.request(UP);
+    assertEquals(30, inputs.limitConfirmedAmps[0]);
+    assertEquals(1, inputs.limitGeneration[0]);
+    for (int i = 0; i < 1000; i++) motor.request(CRITICAL);
     finish();
-    assertEquals(2, writes.size());
-    motor.readInputs(inputs, 0, true, false, true);
-    motor.request(UP);
+    assertEquals(List.of(30.0, 30.0), writtenAmps());
+    motor.request(NORMAL);
     finish();
-    motor.readInputs(inputs, 0, true, false, true);
-    motor.request(UP);
+    assertEquals(70, inputs.limitConfirmedAmps[0]);
+  }
+
+  @Test
+  void lastAttemptCanSucceedEvenAfterCancellingAQueuedRetry() throws Exception {
+    result = StatusCode.RxTimeout;
+    for (int i = 0; i < 4; i++) {
+      motor.request(CRITICAL);
+      finish();
+    }
+    worker.execute(this::pauseWrite);
+    assertTrue(started.await(2, TimeUnit.SECONDS));
+    motor.request(CRITICAL);
+    // 放宽请求不能下发，尚未开始的重试也撤回，不扣第五次机会。
+    motor.request(NORMAL);
+    release.countDown();
+    finish();
+    assertEquals(4, writes.size());
+
+    result = StatusCode.OK;
+    motor.request(CRITICAL);
+    finish();
+    assertEquals(5, writes.size());
+    assertEquals(30, inputs.limitConfirmedAmps[0]);
+    motor.request(NORMAL);
+    finish();
+    assertEquals(70, inputs.limitConfirmedAmps[0]);
+  }
+
+  @Test
+  void exhaustedAttemptsOnlyAllowTighteningUntilDisable() throws Exception {
+    result = StatusCode.RxTimeout;
+    for (int i = 0; i < 10; i++) {
+      motor.request(UP);
+      finish();
+      // 不允许来回切换请求重置同一个目标的失败次数。
+      motor.request(NORMAL);
+      finish();
+    }
+    assertTrue(Double.isNaN(inputs.limitConfirmedAmps[0]));
+    assertEquals("RxTimeout", inputs.limitStatus[0]);
+    assertEquals(5, writes.size());
+    result = StatusCode.OK;
+    motor.request(CRITICAL);
     finish();
     assertEquals(30, inputs.limitConfirmedAmps[0]);
-    assertEquals(3, writes.size());
+    motor.request(UP);
+    finish();
+    assertEquals(6, writes.size());
+    motor.readInputs(inputs, 0, true, false, true);
+    motor.request(UP);
+    finish();
+    motor.readInputs(inputs, 0, true, false, true);
+    motor.request(UP);
+    finish();
+    assertEquals(40, inputs.limitConfirmedAmps[0]);
+    assertEquals(7, writes.size());
+  }
+
+  @Test
+  void failedRelaxationCannotRetryTheHigherLimit() throws Exception {
+    motor.request(UP);
+    finish();
+    result = StatusCode.RxTimeout;
+    motor.request(NORMAL);
+    finish();
+    result = StatusCode.OK;
+    motor.request(NORMAL);
+    finish();
+    assertTrue(Double.isNaN(inputs.limitConfirmedAmps[0]));
+    motor.request(UP);
+    finish();
+    assertEquals(40, inputs.limitConfirmedAmps[0]);
+    assertEquals(List.of(40.0, 70.0, 40.0), writtenAmps());
+  }
+
+  @Test
+  void tighterTargetReplacesQueuedRetryAndGetsItsOwnFiveAttempts() throws Exception {
+    result = StatusCode.RxTimeout;
+    motor.request(UP);
+    finish();
+    worker.execute(this::pauseWrite);
+    assertTrue(started.await(2, TimeUnit.SECONDS));
+    motor.request(UP);
+    motor.request(CRITICAL);
+    release.countDown();
+    finish();
+    for (int i = 0; i < 5; i++) {
+      motor.request(CRITICAL);
+      finish();
+    }
+    assertEquals(List.of(40.0, 30.0, 30.0, 30.0, 30.0, 30.0), writtenAmps());
+  }
+
+  @Test
+  void retryWaitsBehindOtherMotors() throws Exception {
+    result = StatusCode.RxTimeout;
+    block = true;
+    try (var peer =
+        writer
+        .new Limit(
+            "peer",
+            group -> StatusCode.OK,
+            group -> {
+              writes.add(group);
+              return StatusCode.OK;
+            })) {
+      motor.request(CRITICAL);
+      assertTrue(started.await(2, TimeUnit.SECONDS));
+      peer.request(UP);
+      release.countDown();
+      finish();
+      result = StatusCode.OK;
+      motor.request(CRITICAL);
+      finish();
+      assertEquals(List.of(30.0, 40.0, 30.0), writtenAmps());
+    }
   }
 
   @Test
@@ -188,15 +301,15 @@ class TalonFXLimitWriterTest {
     assertTrue(started.await(2, TimeUnit.SECONDS));
     read();
     motor.request(NORMAL);
-    assertEquals(40, inputs.limitConfirmedAmps[0]);
+    assertEquals(70, inputs.limitConfirmedAmps[0]);
     assertTrue(writes.isEmpty());
     release.countDown();
     finish();
-    assertEquals(30, inputs.limitConfirmedAmps[0]);
+    assertEquals(40, inputs.limitConfirmedAmps[0]);
     assertEquals(1, writes.size());
     motor.request(NORMAL);
     finish();
-    assertEquals(40, inputs.limitConfirmedAmps[0]);
+    assertEquals(70, inputs.limitConfirmedAmps[0]);
     assertEquals(2, writes.size());
   }
 
@@ -210,10 +323,10 @@ class TalonFXLimitWriterTest {
     motor.request(CRITICAL);
     release.countDown();
     finish();
-    assertEquals(40, inputs.limitConfirmedAmps[0]);
+    assertEquals(70, inputs.limitConfirmedAmps[0]);
     motor.request(CRITICAL);
     finish();
-    assertEquals(8, inputs.limitConfirmedAmps[0]);
+    assertEquals(30, inputs.limitConfirmedAmps[0]);
   }
 
   @Test
@@ -248,7 +361,7 @@ class TalonFXLimitWriterTest {
       finish();
       peer.readInputs(other, 0, true, false, false);
       assertTrue(Double.isNaN(inputs.limitConfirmedAmps[0]));
-      assertEquals(30, other.limitConfirmedAmps[0]);
+      assertEquals(40, other.limitConfirmedAmps[0]);
       assertEquals("OK", other.limitStatus[0]);
     }
   }

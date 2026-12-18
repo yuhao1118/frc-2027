@@ -77,9 +77,14 @@
 - **装配期完整 apply**：`getConfigurator().apply(config)` 一次把完整 `TalonFXConfiguration` 写入设备。
 - **受控点只更新相关组**：初始化后如改组仅 apply 相应组，不能拿新默认组把同组其他字段误覆盖。
 - **检查 StatusCode**：参数改变时在明确受控点只更新相关组并检查 `StatusCode`，不写"永久只能 apply 一次"。
-- **不周期 apply/refresh/optimize 配置**：不周期重复 `getConfigurator().apply`/`getConfigurator().refresh`（配置读取）或 `optimizeBusUtilization`，不为单个机构另建后台线程或周期重试。这不禁止 `StatusSignal.refresh`/`refreshAll` 的正常周期输入刷新（见 §3.1）。
+- **不周期 apply/refresh/optimize 配置**：不周期重复 `getConfigurator().apply`/`getConfigurator().refresh`（配置读取）或 `optimizeBusUtilization`，不为单个机构另建后台线程或无限周期重试。这不禁止 `StatusSignal.refresh`/`refreshAll` 的正常周期输入刷新（见 §3.1）。
 
-**供电限额的唯一异步例外**。总线优化完成后调用 `TalonFXPower.finishSetup(limitWriter)` 读回每台基线，首次 RxTimeout 仅再读一次。没有基线就告警并禁止覆盖。主线程确定目标，REAL/SIM 在全车共用的 `TalonFXLimitWriter` 中串行执行 `apply(CurrentLimitsConfigs, timeout)`。只改 Supply 上限及使能，保留 Stator、SupplyCurrentLowerLimit、SupplyCurrentLowerTime，恢复时写原组。相同目标不排任务。重启、重连或失败后进入禁用时允许重同步。失去确认时阻止放宽，每台分别记录目标和结果。主循环在读输入时只接收已完成的配置结果，在输出时核对目标。已在途的写入不能撤回，下一轮根据最新目标纠正。关机顺序是停提交、取消待写、等待在途退出、释放设备。
+**供电限额的唯一异步例外**。总线优化完成后调用 `TalonFXPower.finishSetup(limitWriter)` 读回每台基线，首次 RxTimeout 仅再读一次。没有基线就告警并禁止覆盖。主线程确定目标，REAL/SIM 在全车共用的 `TalonFXLimitWriter` 中串行执行 `apply(CurrentLimitsConfigs, timeout)`。只改 Supply 上限及使能，保留 Stator、SupplyCurrentLowerLimit、SupplyCurrentLowerTime，恢复时写原组。每台分别记录目标和结果。主循环在读输入时只接收已完成的配置结果，在输出时核对目标。后台只执行一次写入，超时参数为 50 ms。
+
+- 已确认的目标不重复写。排队时可以替换或撤回，已经开始的写入要等返回后再按最新目标纠正。
+- 收紧限额失败时确认值变为未知。下次输出仍需同一限额时排到队尾，最多尝试 5 次（含首次）。只数实际调用。更紧的新目标独立计次。短暂失败后重试成功即可正常切档。
+- 失去确认后不能放宽。放宽失败或同一限额 5 次均失败时告警并锁住故障，仍可写入更紧的上限。设备重启、重连或故障后进入禁用时重新同步。
+- 关机时先停提交、取消待写，再等待在途退出，最后释放设备。
 
 ### 2.2 电流限制
 

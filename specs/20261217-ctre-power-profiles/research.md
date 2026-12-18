@@ -1,4 +1,12 @@
-# r5 调研与取舍
+# r6 调研与取舍
+
+- PR #5 f6f52aa，TalonFXLimitWriter.request 在 target >= failedAt 时跳过写入。注入 70 → 8 A 首次 RxTimeout，后续 1000 次同档请求仍只有一次调用，切入禁用才重同步。保留不放宽，补上同值有限重试。
+- [3467 Perry 05a41d3](https://github.com/WHS-FRC-3467/Skip-5.16-Perry/blob/05a41d3b89e3075e9d560c920b05bd86db07ff0b/src/main/java/frc/lib/util/CANUpdateThread.java#L35-L64) 和 [1678 C2026 0f403dd](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/lib/io/MotorIOTalonFX.java#L43-L59) 后台最多尝试 5 次。[254 2025 ae1aa58](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/lib/util/CTREUtil.java#L14-L35) 最多同步尝试 10 次。沿用 5 次，单队列下失败回队尾，避免单机占用整批。
+- [3467 Offseason-Perry 17c8b93](https://github.com/WHS-FRC-3467/Skip-5.16-Offseason-Perry/blob/17c8b938e47eaadbb2fa575888b353a0ba980fab/src/main/java/frc/robot/subsystems/drive/ModuleIOTalonFX.java#L345-L362) 的正常与低压 Supply 上限为 70 / 40 A，LowerLimit 为 40 / 32 A。赛季版 Perry 的对应底盘方法被注释，不能当作比赛实测。[6328 5f53c92](https://github.com/Mechanical-Advantage/RobotCode2026Public/blob/5f53c922f3bac7607c73b57f71a4e3fa2c1c95f3/src/main/java/org/littletonrobotics/frc2026/energy/CurrentLimits.java#L14-L15) 行走范围 5 至 35 A。各队策略和负载有差异。
+- 参考 3467 的 40 A 作为节电候选。用户提出危机 30 A。若只改这两档，电梯上行时进入节电反会从 30 放宽到 40 A。提议上行同步为 40 A，使保护升级时各组均不放宽。四台行走在危机时合计 120 A，转向 24 A，电梯 28 A。保留各机原组较小值和 LowerLimit/Time，不改定子限流。上限之和并非实际持续耗电。
+- r5 Phoenix 26.70.0-alpha-2 桌面 2500 次写入均返回 OK，单台中位约 4.76 ms，十台确认中位约 54.48 ms。快速连续切换触发过频警告。额外读回在 50 ms 参数下 40/300 成功，默认 100 ms 下 200/200 成功。继续区分配置写入、配置读回和电流采样，不做周期配置读回。这些数据不能推断实车成功率。
+
+## r5 调研与取舍
 
 ## 从现有接入成本看简化空间
 

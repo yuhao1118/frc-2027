@@ -184,7 +184,7 @@ class RobotContainerTest {
     var up = root.request(Goal.UPPER);
     for (int i = 0; i < 5 && root.powerIntent() == PowerProfile.NORMAL; i++) cycle();
     assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
-    assertEquals(30, io.driveCap.orElseThrow());
+    assertEquals(40, io.driveCap.orElseThrow());
     assertTrue(io.steerCap.isEmpty());
     assertTrue(elevatorIO.cap.isEmpty());
     up.withdraw();
@@ -206,7 +206,7 @@ class RobotContainerTest {
     driver.up = true;
     for (int i = 0; i < 5; i++) cycle();
     assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
-    assertEquals(30, io.driveCap.orElseThrow());
+    assertEquals(40, io.driveCap.orElseThrow());
     elevatorIO.positionMeters = elevatorIO.targetMeters;
     for (int i = 0; i < 35; i++) cycle();
     assertEquals(PowerProfile.NORMAL, powerState.getProfile());
@@ -224,7 +224,7 @@ class RobotContainerTest {
     for (int i = 0; i < 5; i++) {
       cycle();
       assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
-      assertEquals(8, io.driveCap.orElseThrow());
+      assertEquals(30, io.driveCap.orElseThrow());
       assertEquals(6, io.steerCap.orElseThrow());
       assertEquals(14, elevatorIO.cap.orElseThrow());
     }
@@ -236,7 +236,7 @@ class RobotContainerTest {
     assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
     assertEquals(PowerProfile.NORMAL, powerState.getSnapshot().intent());
     for (int i = 0; i < 201; i++) cycle();
-    assertEquals(16, io.driveCap.orElseThrow());
+    assertEquals(40, io.driveCap.orElseThrow());
     assertEquals(8, io.steerCap.orElseThrow());
     assertEquals(24, elevatorIO.cap.orElseThrow());
     for (int i = 0; i < 202; i++) cycle();

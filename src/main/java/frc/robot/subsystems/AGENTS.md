@@ -34,7 +34,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 - 后台采样只复制缓存入队；SIM Notifier 只推进官方物理并发布快照，控制与定位决策留在主线程。
 
 - CTRE 机构按[模块模板](../../../../../../docs/reference/module-template.md)接入电气信号和供电上限。装配时注入共享 `PowerState` 与 `TalonFXLimitWriter`，提供只读 `powerUsage()`。调度后先由电源管理器发布，再由机构 `writeOutputs()` 读取，空闲和禁用同样执行。
-- 后台写入的例外仅限 `TalonFXLimitWriter` 执行有变化或需要重同步的限流组。不得在后台读业务状态、算档位、发运动命令或写 Logger。
+- 后台写入的例外仅限 `TalonFXLimitWriter` 写入有变化或需要重同步的限流组。单台收紧限额失败后回到队尾，含首次最多 5 次。不得在后台读业务状态、算档位、发运动命令或写 Logger。
 
 ## 仿真边界
 

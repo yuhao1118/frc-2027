@@ -14,6 +14,7 @@ import org.wpilib.util.Alert;
 
 public final class TalonFXLimitWriter implements AutoCloseable {
   private static final double TIMEOUT_SECONDS = 0.050;
+  private static final int MAX_ATTEMPTS = 5;
   private final ExecutorService worker;
 
   public TalonFXLimitWriter() {
@@ -51,7 +52,10 @@ public final class TalonFXLimitWriter implements AutoCloseable {
     private final double original;
     private double target;
     private double confirmed;
-    private OptionalDouble failedAt = OptionalDouble.empty();
+    // 失去确认后，最多只能写入两种可能值中更紧的那个。
+    private OptionalDouble faultLimit = OptionalDouble.empty();
+    private int failedAttempts;
+    private boolean lockedUntilResync;
     private long generation;
     private long resetCount;
     private boolean online = true;
@@ -100,14 +104,20 @@ public final class TalonFXLimitWriter implements AutoCloseable {
         target = next;
         generation++;
       }
-      boolean blocked = failedAt.isPresent() && target >= failedAt.getAsDouble();
-      if (target == confirmed || blocked) {
+      if (target == confirmed || blockedByFault()) {
         latest = null;
         return;
       }
       if (latest == null || latest.amps() != target) latest = new Target(target, resetCount);
-      // 已经发给设备的请求不能撤回。等输入阶段收到实际结果后，下次输出再核对目标。
+      // 一次任务只做一次写入。收到失败结果后，下一次输出才把重试排到队尾。
       if (inFlight == null) inFlight = worker.submit(this::writeLatest);
+    }
+
+    private boolean blockedByFault() {
+      if (faultLimit.isEmpty()) return false;
+      double ceiling = faultLimit.getAsDouble();
+      if (target > ceiling) return true;
+      return target == ceiling && failedAttempts >= MAX_ATTEMPTS;
     }
 
     /** 主线程只取已完成的结果。重启前的写入不能确认重启后的配置。 */
@@ -122,18 +132,20 @@ public final class TalonFXLimitWriter implements AutoCloseable {
         return;
       }
       collectResult();
-      boolean retry = failedAt.isPresent() && nowDisabled && !disabled;
-      if (online != connected || rebooted || retry) {
+      boolean disabledAfterFailure = faultLimit.isPresent() && nowDisabled && !disabled;
+      if (online != connected || rebooted || disabledAfterFailure) {
         resetCount++;
         latest = null;
         confirmed = Double.NaN;
-        failedAt = OptionalDouble.empty();
+        faultLimit = OptionalDouble.empty();
+        failedAttempts = 0;
+        lockedUntilResync = false;
         status = "RESYNC";
         if (!connected) status = "DISCONNECTED";
       }
       online = connected;
       disabled = nowDisabled;
-      alert.set(!online || failedAt.isPresent());
+      alert.set(!online || lockedUntilResync || blockedByFault());
       inputs.limitTargetAmps[index] = target;
       inputs.limitConfirmedAmps[index] = confirmed;
       inputs.limitGeneration[index] = generation;
@@ -151,12 +163,27 @@ public final class TalonFXLimitWriter implements AutoCloseable {
       double written = result.target().amps();
       if (result.ok()) {
         confirmed = written;
-        if (failedAt.isPresent()) failedAt = OptionalDouble.of(written);
+        failedAttempts = 0;
+        faultLimit = OptionalDouble.empty();
+        if (lockedUntilResync) faultLimit = OptionalDouble.of(written);
         return;
       }
-      // 超时的写入可能已经生效，恢复前只允许比两种可能的上限都更紧的值。
-      if (!Double.isNaN(confirmed)) written = Math.min(written, confirmed);
-      failedAt = OptionalDouble.of(written);
+      recordFailure(written);
+    }
+
+    private void recordFailure(double written) {
+      if (!Double.isNaN(confirmed) && written > confirmed) {
+        // 放宽失败时原来的低上限可能仍生效，只允许重新确认该值或继续收紧。
+        faultLimit = OptionalDouble.of(confirmed);
+        failedAttempts = 0;
+        lockedUntilResync = true;
+      } else {
+        // 只统计实际写入。排队时换目标、撤回请求都不消耗尝试次数。
+        if (faultLimit.isEmpty() || faultLimit.getAsDouble() != written) failedAttempts = 0;
+        faultLimit = OptionalDouble.of(written);
+        failedAttempts++;
+        if (failedAttempts >= MAX_ATTEMPTS) lockedUntilResync = true;
+      }
       confirmed = Double.NaN;
     }
 

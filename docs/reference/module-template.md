@@ -20,7 +20,7 @@
 
 1. 装配时为现有电机创建 `TalonFXPower`。所有信号设频与总线优化完成后，调用 `finishSetup(limitWriter)`。全车共用一个 `TalonFXLimitWriter`，只有容器负责创建和关闭它。
 2. 机构的输入类继承 `TalonFXPower.Inputs`，构造时传电机台数。IO 批量刷新后每台调用一次 `readInputs(inputs, index)`，主从各占一项。保持原有反馈和健康判据。机构在 `Logger.processInputs` 后汇总实测值，装配时把 `mechanism::powerUsage` 交给 PowerManager。
-3. 机构 `writeOutputs()` 读取本周期的 `PowerState`，按本地 Config 把档位转成上限。IO 调用每台电机的 `setSupplyLimit(cap)`，空值恢复原配置。相同目标自动去重。只改某个档位的限额时，改机构 Config 即可。
+3. 机构 `writeOutputs()` 读取本周期的 `PowerState`，按本地 Config 把档位转成上限。IO 调用每台电机的 `setSupplyLimit(cap)`，空值恢复原配置。成功后相同目标自动去重。失败后的有限重试由写入端负责，机构无需自行计数或延时。只改某个档位的限额时，改机构 Config 即可。
 
 ### 复位与仿真
 
