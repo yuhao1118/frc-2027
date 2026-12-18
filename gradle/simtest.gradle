@@ -1,0 +1,117 @@
+// 桌面运行复用 GradleRIO 的 run/JNI 配置。只在请求场景时替换该次 JVM 的入口。
+// 行为断言在另一个 JVM 读原始日志，避免 RobotBase 关闭进程吞掉测试失败。
+import java.time.Duration
+import java.time.Instant
+
+// 输入工具只见当年的 WPILib，避免移植时带入本队的类或厂商依赖。
+sourceSets {
+    simdriver {
+        java.srcDirs = ['scripts/sim/common', 'scripts/sim/wpilib2027']
+    }
+    simdrivertest {
+        java.srcDirs = ['scripts/sim/tests']
+        compileClasspath += sourceSets.simdriver.output + configurations.testCompileClasspath
+        runtimeClasspath += sourceSets.simdriver.output + configurations.testRuntimeClasspath
+    }
+    simtest {
+        java.srcDirs = ['src/simtest/java']
+        compileClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testCompileClasspath
+        runtimeClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testRuntimeClasspath
+    }
+}
+
+dependencies {
+    simdriverImplementation wpi.java.deps.wpilib()
+}
+
+def scenario = providers.gradleProperty('scenario').orNull
+def input = providers.gradleProperty('simInput').getOrElse('none')
+def pose = System.getProperty('frc.sim.pose', '2,2,0')
+def seed = System.getProperty('frc.sim.seed', '6766')
+// 名称用于证据路径。具体选项在 SimScenario 中校验，早于 HAL 和 Robot 的启动。
+if (scenario != null && !(scenario ==~ /[a-z][a-z0-9-]*/)) {
+    throw new GradleException('场景名无效，使用 simScenarios 查看列表')
+}
+if ((scenario != null || input != 'none') && project.hasProperty('externalRunConfiguration')) {
+    throw new GradleException('请先清除外部仿真配置 externalRunConfiguration')
+}
+if (scenario != null && Long.getLong('frc.sim.seed') == null && System.getProperty('frc.sim.seed') != null) {
+    throw new GradleException('frc.sim.seed 必须是有效的整数')
+}
+def output = file(".trae/acceptance/${scenario}-${UUID.randomUUID()}")
+def source = new File(output, 'source.wpilog')
+
+tasks.register('simScenarios', JavaExec) {
+    group = 'verification'
+    description = '列出 simAcceptance -Pscenario=... 的可用场景'
+    mainClass.set('frc.robot.SimScenario')
+    classpath = sourceSets.simtest.runtimeClasspath
+}
+
+tasks.named('run', JavaExec) {
+    if (!(input in ['none', 'gui', 'ds'])) throw new GradleException("未知 simInput: $input")
+    if (System.getenv('AKIT_LOG_PATH') != null && System.getenv('HALSIM_EXTENSIONS')) {
+        throw new GradleException('REPLAY 前请清除 HALSIM_EXTENSIONS')
+    }
+    if (scenario != null || input != 'none') {
+        if (scenario != null && input != 'none') throw new GradleException('场景与手动输入不能同时启用')
+        if (System.getenv('AKIT_LOG_PATH') != null || System.getenv('HALSIM_EXTENSIONS')) {
+            throw new GradleException('请先清除 AKIT_LOG_PATH 和 HALSIM_EXTENSIONS')
+        }
+    }
+    if (scenario == null) return
+    mainClass.set('frc.robot.SimMain')
+    classpath = sourceSets.simtest.runtimeClasspath
+    timeout = Duration.ofSeconds(60)
+    args scenario
+    systemProperty 'frc.log', source.absolutePath
+    systemProperty 'frc.sim.pose', pose
+    systemProperty 'frc.sim.seed', seed
+    doFirst {
+        if (!output.mkdirs()) throw new GradleException("无法新建 $output")
+        def git = { String... flags ->
+            providers.exec { commandLine(['git'] + flags.toList()) }.standardOutput.asText.get().trim()
+        }
+        def info = """scenario=$scenario pose=$pose seed=$seed alliance=blue
+time=${Instant.now()} cwd=$projectDir
+git=${git('rev-parse','HEAD')}
+${git('status','--short')}
+log=$source"""
+        println info
+        new File(output, 'run.txt').text = info + '\n'
+    }
+}
+
+tasks.register('simAcceptance', Test) {
+    group = 'verification'
+    description = '运行一个无人值守场景并核对本次日志。用 simScenarios 查询场景。'
+    if (scenario != null) dependsOn tasks.named('run')
+    doFirst {
+        if (scenario == null) throw new GradleException('请提供 -Pscenario=名称，使用 simScenarios 查看列表')
+        println "判读 $scenario  $source"
+    }
+    include '**/RobotBehaviorTest.class'
+    testClassesDirs = sourceSets.simtest.output.classesDirs
+    classpath = sourceSets.simtest.runtimeClasspath
+    useJUnitPlatform()
+    wpi.java.configureTestTasks(delegate)
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('每次使用独立的 SIM 日志') { true }
+    systemProperty 'scenario', scenario ?: ''
+    systemProperty 'evidence', output.absolutePath
+    reports.junitXml.outputLocation.set(new File(output, 'junit'))
+    reports.html.outputLocation.set(new File(output, 'report'))
+    testLogging { exceptionFormat = 'full' }
+    doLast { println "$scenario SUCCESS  $source" }
+}
+
+tasks.register('simChecks', Test) {
+    group = 'verification'
+    description = '从 WPILib 读回模拟驾驶站与手柄输入，不启动机器人程序'
+    testClassesDirs = sourceSets.simdrivertest.output.classesDirs
+    classpath = sourceSets.simdrivertest.runtimeClasspath
+    useJUnitPlatform()
+    wpi.java.configureTestTasks(delegate)
+    environment.remove('HALSIM_EXTENSIONS')
+    environment.remove('AKIT_LOG_PATH')
+}

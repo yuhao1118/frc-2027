@@ -4,7 +4,7 @@
 
 ## 快速启动
 
-准备：安装 JDK 25 与 WPILib（首次环境搭建见 [工作区搭建](docs/guidance/workspace-setup.md)）。
+新电脑请走[完整工作站搭建](docs/guidance/workspace-setup.md)。如果只想编译和跑普通测试，准备好[编译必需项](docs/guidance/environment.md#1-编译必需项)就可以开始。
 
 Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。构建：
 
@@ -12,39 +12,23 @@ Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。构建：
 ./gradlew build
 ```
 
-启动交互仿真（起点 2,2,0）：
-
-<details>
-<summary>各平台启动命令</summary>
-
-macOS：
+**第一次看机器人动起来**，试一次完整的电梯复位、上行和下行。无需打开驾驶站、SimGUI 或连接手柄。
 
 ```sh
-HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.dylib" ./gradlew run -Dfrc.sim.pose=2,2,0
+./gradlew simAcceptance -Pscenario=elevator
 ```
 
-Linux：
+终端会打印动作、到达高度和日志路径。看到 `elevator SUCCESS` 和构建成功，说明本次仿真的输入、动作和退出已通过检查。用 `./gradlew simScenarios` 查看六个场景，换成 `-Pscenario=arc` 就能跑弧线自动。
 
-```sh
-HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.so" ./gradlew run -Dfrc.sim.pose=2,2,0
-```
+| 你想亲自做什么 | 如何开始 |
+| --- | --- |
+| 在实车上试 | 由现场人员按[实车步骤](docs/guidance/acceptance.md#实车)确认安全、连接机器人和手柄、操作 FIRST DS、启停程序 |
+| 用真手柄开模拟器 | `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=2,2,0"`，在同机 FIRST DS 连接 `127.0.0.1`，手柄放端口 0 |
+| 用键盘开模拟器 | `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`，在 SimGUI 配置虚拟手柄，电梯要[另绑十字键](docs/guidance/acceptance.md#用键盘和-simgui) |
+| 交付验收结果 | 把本次验收的 AdvantageScope 截图嵌入[验收报告](docs/guidance/acceptance.md#带图验收报告)，随报告提交 |
+| 看刚才的轨迹和按键 | 在 AdvantageScope 打开本次 `source.wpilog`，或按[命令行观测](dashboards/advantagescope/README.md#命令行观测)用 ascope |
 
-Windows PowerShell：
-
-```powershell
-$env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
-.\gradlew.bat run "-Dfrc.sim.pose=2,2,0"
-```
-
-</details>
-
-`run` 是持续进程，启动后：
-
-1. FIRST DS 连接 `127.0.0.1`，选 `straight` 或 `arc` 自动选项，使能 Autonomous（跑自动不需要手柄）。
-2. AdvantageScope 连接 `localhost`，在数据树查看 `/AdvantageKit/RealOutputs/Auto/Result`，变为 `SUCCESS` 即自动完成。
-3. 结束按 `Ctrl+C` 停止。
-
-详细操作见 [仿真验证场景](docs/reference/verification-scenarios.md) 与 [开发入门](docs/guidance/development.md)。
+手动 SIM 启动后保持禁用，确认蓝方、模式和输入。选 Teleop 或自动 `straight` / `arc` 再使能。结束时回中、禁用，确认停车后用 `Ctrl+C` 退出。详见[验收操作](docs/guidance/acceptance.md)和[场景判据](docs/reference/verification-scenarios.md)。
 
 ## 核心功能
 
@@ -69,13 +53,23 @@ $env:HALSIM_EXTENSIONS = "$PWD\build\jni\release\halsim_ds_socket.dll"
 - [`Robot`](src/main/java/frc/robot/Robot.java) — 管理日志与周期顺序；[`RobotContainer`](src/main/java/frc/robot/RobotContainer.java) — 装配模块与连接依赖、协调周期入口与关闭。
 - [`controls/`](src/main/java/frc/robot/controls/) — 手柄输入与按钮绑定。
 - [`commands/drive/`](src/main/java/frc/robot/commands/drive/) — 驾驶与自动动作命令。[DriveCommands](src/main/java/frc/robot/commands/drive/DriveCommands.java) 统一处理驾驶输入和速度限制。保向、侧向对齐、完整对位各自决定目标、接管与结束条件。
-- [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、灯效）及各模式 IO 实现；位姿估计在底盘内。
-- [`superstructure/`](src/main/java/frc/robot/superstructure/) — 唯一的上层状态机根图：状态和转移写在 `buildRootGraph()` 里，登记请求、编排机构动作。
+- [`subsystems/`](src/main/java/frc/robot/subsystems/) — 硬件机构（底盘、电梯）与模块（视觉、配电、灯效）及各模式 IO 实现；位姿估计在底盘内。
+- [`robotstate/`](src/main/java/frc/robot/robotstate/AGENTS.md) — 查每份共享状态的来源和读取方。位姿从哪里来，见[定位全流程导读](docs/guidance/localization-walkthrough.md)。
+- [`superstructure/`](src/main/java/frc/robot/superstructure/) — `buildRootGraph()` 装配唯一根图，各流程文件（如 `ElevatorGraph`）定义自己的状态和转移。
 - [`lib/`](src/main/java/frc/robot/lib/) — 各机构共用、和赛题无关的代码：复位类、仿真用的硬限位。
 - [`opmode/auto/`](src/main/java/frc/robot/opmode/auto/) 与 [`pathplanning/`](src/main/java/frc/robot/pathplanning/) — 自动程序、轨迹装载缓存与跟随算法。
+
+测试从要回答的问题找起。
+
+| 想知道什么 | 打开哪里 |
+| --- | --- |
+| 单个算法或模块是否正确 | [src/test](src/test/java/frc/robot/) 的单元和集成测试 |
+| 整车跑完后怎么判断成功 | [src/simtest](src/simtest/java/frc/robot/) 按 [自动](src/simtest/java/frc/robot/auto/)、[驾驶](src/simtest/java/frc/robot/drive/)、[电梯](src/simtest/java/frc/robot/elevator/) 找操作步骤和本次日志的判据 |
+| 如何模拟一到两支 Xbox 或 PS5 手柄 | [scripts/sim](scripts/sim/README.md) 的键位表、双手柄示例和跨年度移植说明 |
 
 ## 后续入口
 
 - [AGENTS.md](AGENTS.md) — 改哪里、硬约束
 - [架构](ARCHITECTURE.md) — 数据流与线程边界
-- [开发入门](docs/guidance/development.md) — 怎么跑
+- [开发入门](docs/guidance/development.md) — 设计、实现与验证
+- [文档导航与维护](docs/AGENTS.md) — 查现行指南、增加或调整长期规则

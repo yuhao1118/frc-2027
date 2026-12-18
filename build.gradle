@@ -107,17 +107,22 @@ tasks.withType(JavaExec).configureEach {
 // The sim GUI is *disabled* by default to support running
 // AdvantageKit log replay, which requires that all HAL
 // sim extensions be disabled.
-wpi.sim.addGui().defaultEnabled = false
-wpi.sim.addDriverstation()
+def simInput = providers.gradleProperty('simInput').getOrElse('none')
+wpi.sim.addGui().defaultEnabled = simInput == 'gui'
+wpi.sim.addDriverstation().defaultEnabled = simInput == 'ds'
 
 application.mainClass = ROBOT_MAIN_CLASS
 
 deployArtifact.configureApplication(application)
 wpi.java.configureApplication(application)
 wpi.java.configureTestTasks(test)
+apply from: 'gradle/simtest.gradle'
 
 jar {
-    from('src') { into 'backup/src' }
+    from('src') {
+        exclude 'simtest/**'
+        into 'backup/src'
+    }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
 }
@@ -129,7 +134,7 @@ tasks.withType(JavaCompile) {
 
 spotless {
     java {
-        target 'src/**/*.java'
+        target 'src/**/*.java', 'scripts/sim/**/*.java'
         targetExclude 'src/main/java/frc/robot/generated/**'
         googleJavaFormat('1.28.0')
         removeUnusedImports()

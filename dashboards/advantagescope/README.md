@@ -15,6 +15,34 @@
 
 检测标签的显示不表示观测已被融合接受；接受结果看 `Vision/<相机>/Decision` 与 `Drive/Vision/<相机>/Decision`。
 
+## 命令行观测
+
+先按[工作区搭建](../../docs/guidance/workspace-setup.md#ascope-cli)确认 CLI 和桌面端可用。从项目根目录启动本次任务的独立会话。`frc-review` 是示例会话名，有并行任务时换一个未占用的名字，并在后续命令中保持一致。
+
+```sh
+ascope app start --session frc-review --assets "dashboards/advantagescope/assets" --json
+```
+
+选择一个数据源。已运行本机仿真时用 `ascope source sim --session frc-review --json`。回看日志时用 `ascope source open "日志实际路径.wpilog" --session frc-review --json`。对照[日志契约](../../docs/reference/logging.md)选择字段。
+
+```sh
+ascope source status --session frc-review --json
+ascope snapshot --session frc-review --json
+```
+
+确认数据源和索引状态。以电梯场景的 `source.wpilog` 为例，在同一张折线图中显示目标高度、实际高度和请求结果。
+
+```sh
+ascope tab add graph --title "电梯高度 (m)" --session frc-review
+ascope view bind /RealOutputs/Elevator/Goal --as left --session frc-review
+ascope view bind /RealOutputs/Elevator/Position --as left --session frc-review
+ascope view bind /RealOutputs/Superstructure/RequestStatus --as discrete --session frc-review
+```
+
+用 `ascope time range <开始秒> <结束秒> --absolute --session frc-review` 展示完整动作，用 `ascope time seek <结果秒> --absolute --session frc-review` 选中请求结束时刻。时间取自本次日志。省略 `--absolute` 时按日志起点计秒。
+
+用 `ascope screenshot "目标路径.png" --session frc-review` 截图并打开核对。排查素材留在本机，选入[验收报告](../../docs/guidance/acceptance.md#带图验收报告)的截图放到报告同级 `assets/`，随报告提交。结束时仅用 `ascope app stop --session frc-review` 关闭自己启动的会话。桌面播放只展示已有日志，控制重算走[原生回放](../../docs/guidance/development.md#回放)。
+
 ## 机器人 3D 可视化（1778 展示模型）
 
 `dashboards/advantagescope/assets/Robot_1778_2025/`（10 个 GLB + `config.json`，1778-2025 公开简化模型，非 6766 真车尺寸模型）仅供桌面 AdvantageScope 使用，Robot runtime 不消费、不随程序部署。模型源固定 commit `217cfdb6589dd6054423131d7f218d7c9b74bc71`，原许可保留于同目录 `LICENSE.txt`；手臂与 intake 的轮组拆分记录在同目录 `SOURCE.md`。坐标与绑定规则见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「机器人可视化组件坐标」。

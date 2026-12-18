@@ -1,0 +1,182 @@
+// 直接从 WPILib 驾驶站读取手柄状态，验证按住、松开、断连和不同端口。
+// 这些测试只初始化桌面 HAL，不启用生产 Robot 或真实设备。
+package sim;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static sim.GamepadState.*;
+import static sim.GamepadState.Button.*;
+
+import java.util.Arrays;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.wpilib.driverstation.DualSenseController;
+import org.wpilib.driverstation.Gamepad;
+import org.wpilib.driverstation.GenericHID.HIDType;
+import org.wpilib.driverstation.XboxController;
+import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.hardware.hal.AllianceStationID;
+import org.wpilib.hardware.hal.DriverStationJNI;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.OpModeOption;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.simulation.DriverStationSim;
+import sim.SimDriver.Mode;
+import sim.SimDriver.Station;
+
+class SimDriver2027Test {
+  private SimDriver2027 driver;
+
+  @BeforeEach
+  void prepare() {
+    assertTrue(HAL.initialize());
+    DriverStationSim.resetData();
+    DriverStationBackend.addOpMode(RobotMode.TELEOPERATED, "Drive");
+    DriverStationBackend.addOpMode(RobotMode.UTILITY, "Calibrate");
+    DriverStationBackend.publishOpModes();
+    driver = new SimDriver2027();
+  }
+
+  @AfterEach
+  void reset() {
+    driver.detach();
+    DriverStationBackend.clearOpModes();
+    DriverStationSim.resetData();
+  }
+
+  @Test
+  void readsXboxAndDualSenseInOnePacket() {
+    driver.select(Station.BLUE, Mode.TELEOP, "Drive");
+    driver.pad(0, xbox());
+    driver.pad(1, ps5());
+    driver.send(false);
+    var first = new XboxController(0);
+    var second = new DualSenseController(1);
+    var generic = new Gamepad(1);
+    assertEquals(AllianceStationID.BLUE_1, DriverStationSim.getAllianceStationId());
+    assertEquals(HIDType.XBOX_ONE, first.getHID().getGamepadType());
+    assertEquals(HIDType.PS5, generic.getGamepadType());
+
+    var forward = xbox().leftStick(0.25, -0.5).rightStick(0.75, -1).triggers(0.5, 1);
+    driver.pad(0, forward.press(FACE_RIGHT, LEFT_BUMPER, RIGHT_STICK, START, GUIDE));
+    driver.pad(
+        1,
+        ps5()
+            .triggers(1, 0)
+            .press(FACE_DOWN, RIGHT_BUMPER, LEFT_STICK, BACK, GUIDE, TOUCHPAD, MICROPHONE));
+    driver.send(true);
+    assertEquals(0.25, first.getAxis(XboxController.Axis.LEFT_X));
+    assertEquals(-0.5, first.getAxis(XboxController.Axis.LEFT_Y));
+    assertEquals(0.75, first.getAxis(XboxController.Axis.RIGHT_X));
+    assertEquals(-1, first.getAxis(XboxController.Axis.RIGHT_Y));
+    assertEquals(0.5, first.getAxis(XboxController.Axis.LEFT_TRIGGER));
+    assertEquals(1, first.getAxis(XboxController.Axis.RIGHT_TRIGGER));
+    assertTrue(first.getBButton() && first.getLeftBumperButton() && first.getRightStickButton());
+    assertTrue(first.getMenuButton() && first.getXboxButton() && !first.getAButton());
+    assertTrue(second.getCrossButton() && second.getR1Button() && second.getL3Button());
+    assertTrue(second.getCreateButton() && second.getPSButton() && !second.getCircleButton());
+    assertTrue(second.getTouchpadButton() && second.getMicrophoneButton());
+    assertTrue(generic.getFaceDownButton() && generic.getTouchpadButton());
+    assertEquals(1, second.getL2());
+    assertEquals(0, second.getR2());
+
+    driver.pad(0, forward);
+    driver.pad(1, ps5().press(FACE_LEFT, FACE_UP, FACE_RIGHT, LEFT_BUMPER, RIGHT_STICK, START));
+    driver.send(true);
+    assertFalse(first.getBButton());
+    assertEquals(-0.5, first.getAxis(XboxController.Axis.LEFT_Y));
+    assertTrue(second.getSquareButton() && second.getTriangleButton() && second.getCircleButton());
+    assertTrue(second.getL1Button() && second.getR3Button() && second.getOptionsButton());
+    assertFalse(
+        second.getCrossButton() || second.getTouchpadButton() || second.getMicrophoneButton());
+    assertEquals(0, generic.getLeftTrigger());
+  }
+
+  @Test
+  void independentDisconnectAndModelChangeClearOldState() {
+    driver.select(Station.BLUE, Mode.TELEOP, "Drive");
+    var first = new Gamepad(0);
+    var second = new Gamepad(1);
+    driver.pad(0, ps5().press(TOUCHPAD, MICROPHONE).rightStick(-1, 1));
+    driver.pad(1, ps5().press(FACE_LEFT));
+    driver.send(false);
+    assertTrue(first.getTouchpadButton() && second.getFaceLeftButton());
+    driver.pad(0, UNPLUGGED);
+    driver.send(true);
+    assertFalse(first.isConnected());
+    assertTrue(second.isConnected() && second.getFaceLeftButton());
+
+    driver.pad(0, ps5());
+    driver.send(true);
+    assertTrue(first.isConnected());
+    assertFalse(first.getTouchpadButton() || first.getMisc1Button());
+    assertEquals(0, first.getRightY());
+    driver.pad(0, xbox().press(FACE_UP));
+    driver.pad(1, xbox());
+    driver.send(true);
+    assertEquals(HIDType.XBOX_ONE, first.getGamepadType());
+    assertTrue(first.getFaceUpButton());
+    assertFalse(second.getFaceLeftButton());
+    driver.detach();
+    assertFalse(first.isConnected() || second.isConnected() || DriverStationSim.getDsAttached());
+  }
+
+  @Test
+  void sendsEightDpadDirectionsAndRelease() {
+    driver.select(Station.BLUE, Mode.TELEOP, "Drive");
+    var pad = new Gamepad(0);
+    for (Dpad direction : Dpad.values()) {
+      driver.pad(0, xbox().dpad(direction));
+      driver.send(false);
+      String keys = "";
+      if (pad.getDpadUpButton()) keys += "UP";
+      if (pad.getDpadDownButton()) keys += "DOWN";
+      if (pad.getDpadLeftButton()) keys += "LEFT";
+      if (pad.getDpadRightButton()) keys += "RIGHT";
+      if (keys.isEmpty()) keys = "CENTER";
+      assertEquals(direction.name().replace("_", ""), keys);
+    }
+    driver.pad(0, xbox());
+    driver.send(false);
+    assertFalse(pad.getDpadUpButton() || pad.getDpadLeftButton());
+  }
+
+  @Test
+  void allianceIsNotDefaulted() {
+    driver.select(Station.RED, Mode.TELEOP, "Drive");
+    driver.send(false);
+    assertEquals(AllianceStationID.RED_1, DriverStationSim.getAllianceStationId());
+    driver.select(Station.UNKNOWN, Mode.TELEOP, "Drive");
+    driver.send(false);
+    assertEquals(AllianceStationID.UNKNOWN, DriverStationSim.getAllianceStationId());
+  }
+
+  @Test
+  void rejectsInvalidSelectionsAndPorts() {
+    assertThrows(
+        IllegalArgumentException.class, () -> driver.select(Station.BLUE, Mode.AUTO, "Drive"));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> driver.select(Station.BLUE, Mode.TELEOP, "Calibrate"));
+    assertThrows(
+        IllegalArgumentException.class, () -> driver.select(Station.BLUE, Mode.TELEOP, "missing"));
+    assertThrows(IllegalArgumentException.class, () -> driver.pad(6, xbox()));
+    assertThrows(IllegalArgumentException.class, () -> xbox().leftStick(Double.NaN, 0));
+    assertThrows(IllegalArgumentException.class, () -> ps5().rightStick(0, 1.2));
+    assertThrows(IllegalArgumentException.class, () -> ps5().triggers(-0.01, 0));
+    assertThrows(IllegalArgumentException.class, () -> xbox().triggers(0, Double.NaN));
+    assertThrows(IllegalArgumentException.class, () -> xbox().press(TOUCHPAD));
+    assertThrows(IllegalStateException.class, () -> UNPLUGGED.press(FACE_DOWN));
+    var option =
+        Arrays.stream(DriverStationSim.getOpModeOptions())
+            .filter(o -> o.name.equals("Drive"))
+            .findFirst()
+            .orElseThrow();
+    DriverStationJNI.setOpModeOptions(new OpModeOption[] {option, option});
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> driver.select(Station.BLUE, Mode.TELEOP, option.name));
+    assertThrows(IllegalStateException.class, () -> driver.send(true));
+    assertFalse(DriverStationSim.getEnabled());
+  }
+}

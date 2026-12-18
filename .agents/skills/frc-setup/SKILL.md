@@ -1,40 +1,32 @@
 ---
 name: frc-setup
-description: 首次初始化或环境缺失时使用。按 environment.md/workspace-setup.md 安装并核实编译、仿真与数据读取工具，确认能仿真并读数据，核实标准 SSH/SFTP 与实车日志连接条件。触发：新电脑、缺工具、构建或读数据失败、首次配置实车日志获取。
+description: 首次搭建工作站、缺工具或修复构建与观测环境时使用。区分完整 setup、单独编译和单项排障。含 AdvantageScope、ascope CLI、读日志工具和首次核实实车日志连接条件。
 ---
 
 # frc-setup：环境初始化
 
-## 触发时机
-
-- 新电脑首次搭建，或被告知「装一下环境」「构建跑不起来」「读不到数据」。
-- 构建报缺 JDK/Maven/JNI，或观测时发现没有可用的 Python 3.12 venv 读日志。
-- 首次配置实车日志获取（SSH/SFTP 连接条件与已配置认证）。
-
 ## 先读
 
-- [AGENTS.md](../../../AGENTS.md)：决定哪些操作需要用户批准、分支与操作权限。
-- [环境与依赖](../../../docs/guidance/environment.md)：工具版本、来源、三层分类与核实状态。
-- [工作区搭建](../../../docs/guidance/workspace-setup.md)：新电脑从零到能跑能读数据的完整步骤。
+- [根规则](../../../AGENTS.md)决定分支、改动和操作权限。
+- [环境与依赖](../../../docs/guidance/environment.md)维护必需范围、来源、版本与平台限制。
+- [工作区搭建](../../../docs/guidance/workspace-setup.md)维护安装、核验与缺项处理步骤。
 
-## 输入
+## 按用户目的执行
 
-- 当前环境状态：是否已有 JDK 25、WPILib alpha-8 Maven、Python 3.12、DS、AdvantageScope、标准 SSH/SFTP。
+| 任务 | 动作 | 完成条件 |
+| --- | --- | --- |
+| “setup 这个项目”、新电脑、首次初始化 | 走下方完整流程 | 逐项报告工具与各阶段证据，缺项单列 |
+| 只要求编译或普通测试 | 只核对[编译必需项](../../../docs/guidance/environment.md#1-编译必需项)、本地 Maven、Wrapper 的 JVM 和对应构建命令 | 报实际构建结果，不附带安装观测或生成工具 |
+| 缺单项工具、读不到数据或首次配置日志获取 | 找到清单对应行和搭建步骤，补齐该项及其前提，重试原操作 | 报原问题是否解决，不推断整机就绪 |
 
-## 动作
+## 完整流程
 
-1. 按 environment.md 核实编译必需项（Git 2.31+、JDK 25、WPILib alpha-8 本地 Maven、Gradle Wrapper 9.4.1）；`java -version` 与 `./gradlew --version` 确认 JVM 是 25。
-2. 按需补完整工作站工具：Python 3.12（数据读取 SDK 与 corvus 各自的 Python 要求独立）、corvus/Owlet（显式选 2027-alpha-7 通道）、Choreo 应用+CLI、AdvantageScope、FIRST DS。
-3. 创建项目外 CPython 3.12 venv，执行 `<venv>/bin/python -m pip install --pre -r scripts/requirements-agent.txt`，核实 `from wpilog import DataLogReader` 可导入（版本规定在 environment/requirements，不在 Skill 复制）。
-4. 核实标准 OpenSSH/SFTP 客户端可用；缺少时按系统标准安装方式补齐，不自建 SFTP 服务或改系统 SSH 配置。
-5. 核实实车日志连接条件：主机/账号/端口/日志目录（见 environment.md），确认本机已配置的非交互认证；SSH 配置只保存主机/账号/端口和密钥路径，不存密码。无授权真实端点时不访问真机。
-6. 标准构建 `./gradlew build` 与交互仿真各跑一次，确认能编译、能仿真。通过官方 DS 输入需先按 [工作区搭建](../../../docs/guidance/workspace-setup.md) 4.1 节加载 `HALSIM_EXTENSIONS` 对应平台 DS 扩展再启动 SIM，裸 `./gradlew run` 不默认已加载。有工具支持时经官方入口操作（如 DS socket 连接、NT 订阅、AdvantageScope 播放）；工具无法控制的操作（如 GUI 内选路线、使能）记录缺口并请人协助，不扩大自身权限。
-
-## 输出
-
-- 环境就绪确认：列出已核实工具及版本、构建/仿真结果、SDK venv 路径、SSH/SFTP 可用性、实车连接条件状态（已配置/缺端点）。
+1. 从当前工作区按搭建指南核对编译环境、克隆位置和研究源码。复用已有环境，记录系统、架构和缺项。
+2. 遍历[完整工作站清单](../../../docs/guidance/environment.md#41-完整工作站)，补装每个缺项，按该行标准逐项验证。按 [ascope CLI 安装与自检](../../../docs/guidance/workspace-setup.md#ascope-cli)核实全局安装，缺失时补装。单列 CLI 版本、自检结果和 AdvantageScope 桌面端路径。缺少全局 CLI 或自检未通过时，标记 setup 未完成。生成工具只核实安装，不在 setup 中重生成资产。
+3. 标准构建后按搭建指南第 4.1 节和 [frc-run](../frc-run/SKILL.md) 跑一次无人值守场景。单独核实人工入口的扩展加载，DS 连接和手柄操作交给人。缺人员、设备或平台时单列未验证操作。
+4. 按第 5 节配置项目外 SDK 环境，核实导入、NT 与本地日志读取。按第 5.3 节检查标准 SSH/SFTP 客户端和已配置的非交互认证。无授权端点不访问真机，不存密码、不自建服务或改系统 SSH 配置。
+5. 按原清单回报版本、来源或路径、验证结果和未完成原因。构建、交互、数据读取和实车连接分别给结论。必需工具未就绪时不能报完整搭建通过。
 
 ## 下一步
 
-- 环境就绪交给 [frc-run](../frc-run/SKILL.md) 运行场景，或回到当前任务继续。
-- 装工具本身不改持久源码；若需改 build.gradle/vendordeps/依赖，先回 AGENTS.md 分类（属依赖变更，通常 Full）。
+回到原任务，按需交给 [frc-run](../frc-run/SKILL.md) 或 [frc-observe](../frc-observe/SKILL.md)。若需修改项目依赖或持久文件，先回根规则分类。
