@@ -1,6 +1,6 @@
 # Full Spec 模板
 
-用于大需求、跨模块、新机构、架构或重要控制/数据/依赖变更。在 `specs/YYYYMMDD-feature/` 创建 spec、plan、research、tasks、test-plan；完成后创建 report。
+用于大需求、跨模块、新机构、架构或重要控制、数据、依赖变更。[先找当前任务](../guidance/spec-driven-development.md#先找当前任务)。续改直接更新原目录，Lite 升级时补齐缺项。新任务在 `specs/YYYYMMDD-feature/` 写 spec、plan、research、tasks、test-plan，验收后写 report。
 
 需求明确不意味着省略 review。填写下面五份实施前文档，一次呈现给用户批准当前版本；执行授权与修订规则见 [工作流](../guidance/spec-driven-development.md)。
 
@@ -11,8 +11,8 @@
 ```markdown
 # <主题> Full Spec
 
-日期：YYYY-MM-DD；Revision：r1；状态：draft。
-用户确认：未确认（收到确认后记录版本及消息/时间）。
+新任务填写日期、r1 和 draft。续改保留原日期、修订记录与既有确认，标明当前版本和状态。
+用户确认按实际记录，未确认的版本写明待确认。
 关联、替代或被替代的 spec：按实际填写，明确是否有范围重叠。
 
 ## 1. 背景与目标
@@ -52,7 +52,7 @@
 | r1 | 初版 | spec、plan、research、tasks、test-plan | 待 review |
 
 目标、范围、行为、验收或关键方案变化时，先更新并 review 修订版。
-完成后把最终行为和实际验收写入 report.md，并在这里链接报告。不改写已完成历史 spec。
+完成后把最终行为和实际验收写入 report.md，并在这里链接报告。续改时保留先前的失败和复测证据。
 ```
 
 ## 2. plan.md

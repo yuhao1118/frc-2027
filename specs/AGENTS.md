@@ -1,6 +1,6 @@
 # specs 目录维护
 
-Full / Lite 任务在 `specs/YYYYMMDD-feature/` 下维护研究、方案和验收记录；Fast path 不建 spec 目录。历史 spec 保留事实，不追改。
+Full / Lite 新建目录前[先找当前任务](../docs/guidance/spec-driven-development.md#先找当前任务)。同一交付沿用最初的 `specs/YYYYMMDD-feature/`，按最新要求更新相关文件。Fast path 不单独建目录。
 
 ## 目录约定
 
@@ -22,7 +22,7 @@ specs/
 
 ## 维护规则
 
-- 同一任务只维护一份当前有效 spec；历史已完成 spec 不追改。
+- 续改保留原目录和日期。已有报告时区分前次证据与最新结果，归档任务保留历史事实。
 - spec 记录 revision、状态和用户确认哪一版；没有实际用户确认不得填写已批准。
 - 活跃任务的修正同步更新对应文档；改变目标、范围、行为、验收或关键方案时重新 review。
 - Lite 的最终行为、验证结果和未验证项写回 `spec.md`；Full 写入 `report.md` 并完成任务清单。

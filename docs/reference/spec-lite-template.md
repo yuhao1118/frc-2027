@@ -1,6 +1,6 @@
 # Lite Spec 模板
 
-用于范围清楚的局部小需求。建 `specs/YYYYMMDD-feature/`，按下面三个代码块分别创建 `spec.md`、`tasks.md`、`test-plan.md`；不另建 plan、research 或 report。
+用于范围清楚的局部小需求。[先找当前任务](../guidance/spec-driven-development.md#先找当前任务)。续改直接更新原目录。新任务在 `specs/YYYYMMDD-feature/` 写 `spec.md`、`tasks.md`、`test-plan.md`，不另建 plan、research 或 report。
 
 填写实际需求后一次呈现三份文档，请用户 review 当前版本。未获确认不能标记 approved；结果在实施后回填。分类与修订规则见 [工作流](../guidance/spec-driven-development.md)。
 
@@ -11,8 +11,8 @@
 ```markdown
 # <主题> Lite Spec
 
-日期：YYYY-MM-DD；Revision：r1；状态：draft。
-用户确认：未确认（收到确认后记录版本及消息/时间）；关联 spec：按实际填写。
+新任务填写日期、r1 和 draft。续改保留原日期、修订记录与既有确认，标明当前版本和状态。
+用户确认和关联 spec 按实际记录，未确认的版本写明待确认。
 
 ## 1. 需求与边界
 
@@ -48,7 +48,7 @@
 
 实施后回填最终行为、分支/基线、实际验证结果、未验证项及剩余工作。
 结合实际 diff 简述职责、命名、调用方与文档影响。有结构变化时核对预计位置和实际落点，举一个不受影响的相邻位置。改长期规则时附正反任务走读结果。
-实施前写“未执行”，不预填通过。
+新任务实施前写“未执行”。续改时区分前次结果和本次待验证项，不预填通过。
 ```
 
 ## 2. tasks.md

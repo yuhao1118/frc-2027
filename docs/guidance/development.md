@@ -4,7 +4,7 @@
 
 ## 改动前先分类
 
-代码、测试、文档、配置、依赖、脚本、生成资产或重构都先按 [spec 驱动开发](spec-driven-development.md) 分类。Full / Lite 在任务分支或 worktree 写齐 spec，当前版本获用户批准后实施；Fast path 说明范围、任务和理由后直接实施。
+代码、测试、文档、配置、依赖、脚本、生成资产或重构都先按 [spec 驱动开发](spec-driven-development.md) 分类。Full / Lite [先找当前任务](spec-driven-development.md#先找当前任务)，在任务分支或 worktree 维护同一份 spec，当前版本获用户批准后实施。Fast path 说明范围、任务和理由后直接实施。
 
 新电脑首次搭建见 [工作区搭建](workspace-setup.md)，环境依赖见 [环境与依赖](environment.md)。
 
@@ -54,3 +54,11 @@ REPLAY 不要与 SIM 并行启动——Robot 超类会启动 NT4 服务（端口
 按[日志契约](../reference/logging.md)比较输出，需要画面时用 AdvantageScope 查看。源日志 `/RealOutputs/` 与回放 `/ReplayOutputs/` 同名字段可对应。实车日志获取与匹配见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
 
 硬件参数改 corvus 标准输入后重新生成。物理模型变化后在官方 Choreo 更新模型并求解导出轨迹；PathPlanner 和独立仿真直接使用 Java 模型，不维护中间配置文件。技术调研方法见 [调研指南](research.md)。
+
+## 独立代码审查（仅手动触发）
+
+只有用户明确要求 Code Review 时才启动，例如“请独立审查这次改动”或“帮我 review 这个 PR”。开发完成、验收通过、提交代码或创建 PR 都不触发独立审查。日常自查和验收照常进行。
+
+- **一人一轮，最多两分钟。** 用新上下文启动一名未参与实现的子 Agent，说明目标、验收条件、工作区路径、适用规则和审查范围。只读指定改动和必要的相邻代码，优先看最容易出错的路径，不重跑验收、不再委派。
+- **只报有证据的错误、回归、安全风险或验收误判。** 每条用一句话说明位置、触发条件和实际影响。略过风格偏好、假想扩展和无关旧问题。没有发现就回“未发现需要修复的问题”，立即结束。
+- **报告后结束。** 审查者不可用或超时，说明未完成和已知风险。用户只要求审查时，不改代码、不自动复审。
