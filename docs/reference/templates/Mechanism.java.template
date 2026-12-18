@@ -10,6 +10,15 @@ public record <Name>Config(
     // 设备与闭环参数……
 ) {
 
+  // 各档位的每台供电上限在这里定义。空值恢复装配基线。
+  OptionalDouble supplyLimit(PowerProfile profile) {
+    return switch (profile) {
+      case NORMAL, ELEVATOR_UP -> OptionalDouble.empty();
+      case CONSERVE -> OptionalDouble.of(/* 本机构节电值 */);
+      case CRITICAL -> OptionalDouble.of(/* 本机构危机值 */);
+    };
+  }
+
   public static <Name>Config create() {
     return new <Name>Config(/* …… */);
   }
@@ -19,12 +28,20 @@ public record <Name>Config(
 // 设备输入输出边界：只读传感器、写设备。每个周期把设备反馈写进 Inputs，单位用机构自己的单位。
 public interface <Name>IO extends AutoCloseable {
   @AutoLog
-  class Inputs {
+  class <Name>IOInputs extends TalonFXPower.Inputs {
+    public <Name>IOInputs() {
+      super(1); // 电机台数，Follower 单独占一个下标。
+    }
+
     public boolean connected;
-    // 机构的读数……
+    public double statorCurrentAmps;
+    public double appliedVolts;
+    // 机构的其他读数……
   }
 
-  default void updateInputs(Inputs inputs) {}
+  default void updateInputs(<Name>IOInputs inputs) {}
+
+  default void setSupplyLimits(OptionalDouble cap) {}
 
   // 写设备的方法按机构的控制方式定义，例如下发一个目标。
 
@@ -40,14 +57,37 @@ public interface <Name>IO extends AutoCloseable {
 public class <Name>IOPhoenix implements <Name>IO {
   private final TalonFX motor;
 
-  public <Name>IOPhoenix(<Name>Config config) {
+  private final TalonFXPower power;
+
+  public <Name>IOPhoenix(<Name>Config config, TalonFXLimitWriter limitWriter) {
     motor = new TalonFX(config.motorId());
-    // 应用闭环增益和限流……
+    // 先应用完整设备配置并检查结果，再绑定每台电机的电气信号。
+    power = new TalonFXPower(motor);
+    // 设置相关信号频率并检查结果，保留 Follower 依赖。若需优化总线，在此完成。
+    power.finishSetup(limitWriter);
   }
 
   @Override
-  public void updateInputs(<Name>IO.Inputs inputs) {
-    // 读设备反馈，换算成机构单位后写入 inputs。
+  public void updateInputs(<Name>IOInputs inputs) {
+    // 同总线批量刷新。运动健康检查与供电缺测分开。
+    var feedback = BaseStatusSignal.refreshAll(power.voltage, power.stator);
+    BaseStatusSignal.refreshAll(power.supply);
+    power.readInputs(inputs, 0);
+    inputs.appliedVolts = power.voltage.getValueAsDouble();
+    inputs.statorCurrentAmps = power.stator.getValueAsDouble();
+    inputs.connected = power.connected() && feedback.isOK();
+    // 位置、复位和其他机构健康条件按实际需要补充。
+  }
+
+  @Override
+  public void setSupplyLimits(OptionalDouble cap) {
+    power.setSupplyLimit(cap);
+  }
+
+  @Override
+  public void close() {
+    power.close();
+    motor.close();
   }
 
   @Override
@@ -60,8 +100,8 @@ public class <Name>IOPhoenix implements <Name>IO {
 // 仿真 IO 继承真实 IO：设备配置、控制请求和反馈读取都沿用真实实现，这里只连接厂商仿真设备和机构物理模型。
 // 有对应 WPILib 模型的机构直接用模型，例如 ElevatorSim、SingleJointedArmSim。
 public final class <Name>IOSim extends <Name>IOPhoenix {
-  public <Name>IOSim(<Name>Config config) {
-    super(config);
+  public <Name>IOSim(<Name>Config config, TalonFXLimitWriter limitWriter) {
+    super(config, limitWriter);
     // 每周期：读设备的仿真电压 → 机构模型积分 → 把位置和速度写回设备的仿真状态。
   }
 }
@@ -71,14 +111,14 @@ public final class <Name>IOSim extends <Name>IOPhoenix {
 public final class <Name>Assembly {
   public record Built(<Name> mechanism, <Name>IO io) {}
 
-  public static Built create(Mode mode, <Name>Config config) {
+  public static Built create(Mode mode, <Name>Config config, PowerState powerState, TalonFXLimitWriter limitWriter) {
     <Name>IO io =
         switch (mode) {
-          case SIM -> new <Name>IOSim(config);
+          case SIM -> new <Name>IOSim(config, limitWriter);
           case REPLAY -> new <Name>IO() {};
-          default -> new <Name>IOPhoenix(config);
+          default -> new <Name>IOPhoenix(config, limitWriter);
         };
-    return new Built(new <Name>(io, config), io);
+    return new Built(new <Name>(io, config, powerState), io);
   }
 }
 
@@ -90,7 +130,10 @@ public final class <Name> implements Mechanism, AutoCloseable {
   private final <Name>Config config;
   private final <Name>IOInputsAutoLogged inputs = new <Name>IOInputsAutoLogged();
 
-  public <Name>(<Name>IO io, <Name>Config config) {
+  private final PowerState powerState;
+
+  public <Name>(<Name>IO io, <Name>Config config, PowerState powerState) {
+    this.powerState = powerState;
     this.io = io;
     this.config = config;
   }
@@ -99,6 +142,16 @@ public final class <Name> implements Mechanism, AutoCloseable {
   public void readInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("<Name>/Inputs", inputs);
+  }
+
+  // 装配时将 mechanism::powerUsage 交给 PowerManager，Load 是它的嵌套记录。
+  public Load powerUsage() {
+    return Load.from(inputs.supplyCurrentAmps, inputs.supplyValid, 0, inputs.supplyValid.length);
+  }
+
+  // 调度后在 power.publishState() 之后显式排一次，空闲和禁用也执行。
+  public void writeOutputs() {
+    io.setSupplyLimits(config.supplyLimit(powerState.getProfile()));
   }
 
   /** 去某个位置：下发目标，停在目标上并稳定后结束；出现故障时零输出并停下。 */

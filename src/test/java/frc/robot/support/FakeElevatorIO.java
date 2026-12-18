@@ -3,6 +3,7 @@
 package frc.robot.support;
 
 import frc.robot.subsystems.elevator.ElevatorIO;
+import java.util.OptionalDouble;
 
 /** 电梯 IO 的测试替身：位置由测试直接设置，复位状态由测试直接设置。 */
 public final class FakeElevatorIO implements ElevatorIO {
@@ -18,6 +19,16 @@ public final class FakeElevatorIO implements ElevatorIO {
   public double targetMeters = Double.NaN;
   public boolean stopped = true;
 
+  public int submissions;
+  public final String[] limitStatus = new ElevatorIOInputs().limitStatus;
+  public OptionalDouble cap;
+
+  @Override
+  public void setSupplyLimits(OptionalDouble cap) {
+    this.cap = cap;
+    submissions++;
+  }
+
   @Override
   public void updateInputs(ElevatorIOInputs inputs) {
     inputs.positionMeters = positionMeters;
@@ -25,6 +36,11 @@ public final class FakeElevatorIO implements ElevatorIO {
     inputs.initialized = initialized;
     inputs.resetTimedOut = resetTimedOut;
     inputs.connected = connected;
+    for (int i = 0; i < 2; i++) {
+      inputs.limitStatus[i] = limitStatus[i];
+      inputs.supplyValid[i] = connected;
+      inputs.supplyCurrentAmps[i] = 9 + i;
+    }
   }
 
   @Override

@@ -17,11 +17,14 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.lights.LightsIOSim;
-import frc.robot.subsystems.power.PowerAssembly;
+import frc.robot.subsystems.power.PowerIO;
+import frc.robot.subsystems.power.PowerProfile;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.superstructure.Superstructure.Goal;
 import frc.robot.support.FakeDriveIO;
 import frc.robot.support.FakeElevatorIO;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -55,12 +58,14 @@ class RobotContainerTest {
     boolean align;
     boolean lateral;
     boolean heading;
+    boolean up;
     double left;
     double forward = 1;
 
     @Override
     public void updateInputs(DriverIOInputs inputs) {
       inputs.connected = connected;
+      inputs.dpadUp = up;
       inputs.forward = forward;
       inputs.xLock = lock;
       inputs.resetForward = reset;
@@ -82,6 +87,8 @@ class RobotContainerTest {
   private Drive drive;
   private RobotContainer container;
   private int cameraReads;
+  private double volts = 12;
+  private final PowerState powerState = new PowerState();
 
   @BeforeAll
   static void initializeHal() {
@@ -104,14 +111,13 @@ class RobotContainerTest {
     controls = new DriverControls(driver, MatchState::getAlliance);
     io = new FakeDriveIO();
     poseState = new PoseState(Timer::getTimestamp);
-    var powerState = new PowerState();
-    var power =
-        PowerAssembly.create(
-            Constants.Mode.SIM,
-            poseState,
-            DriveConfig.combatA().drive().maxVelocity(),
-            powerState,
-            Timer::getTimestamp);
+    PowerIO power =
+        (inputs, amps) -> {
+          inputs.present = true;
+          inputs.version = 1;
+          inputs.voltageVolts = volts;
+          inputs.connected = true;
+        };
     drive =
         new Drive(
             io,
@@ -122,7 +128,7 @@ class RobotContainerTest {
             powerState);
     elevatorIO = new FakeElevatorIO();
     var elevatorConfig = ElevatorConfig.combatA();
-    var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled);
+    var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
     // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
     var field = FieldAssembly.create();
     var vision =
@@ -141,7 +147,8 @@ class RobotContainerTest {
     container =
         new RobotContainer(
             poseState,
-            new RobotContainer.Modules(drive, controls, vision, field, elevator, lights, power));
+            new RobotContainer.Modules(
+                drive, controls, vision, field, elevator, lights, power, powerState, null));
     setMode(RobotMode.TELEOPERATED, true);
   }
 
@@ -160,6 +167,83 @@ class RobotContainerTest {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     container.beforeScheduler();
     scheduler.run();
+  }
+
+  private void cycle() {
+    tick();
+    container.afterScheduler();
+  }
+
+  @Test
+  void publishesAfterSchedulerAndAppliesToIdleMechanisms() {
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    assertEquals(55, powerState.getSnapshot().motors().amps());
+    assertEquals(10, powerState.getSnapshot().motors().valid());
+    assertTrue(io.driveCap.isEmpty());
+    var up = root.request(Goal.UPPER);
+    for (int i = 0; i < 5 && root.powerIntent() == PowerProfile.NORMAL; i++) cycle();
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
+    assertEquals(40, io.driveCap.orElseThrow());
+    assertTrue(io.steerCap.isEmpty());
+    assertTrue(elevatorIO.cap.isEmpty());
+    up.withdraw();
+    cycle();
+    assertEquals(PowerProfile.NORMAL, powerState.getProfile());
+    assertTrue(io.driveCap.isEmpty());
+    int count = io.submissions;
+    setMode(RobotMode.TELEOPERATED, false);
+    for (int i = 0; i < 1000; i++) cycle();
+    assertEquals(count + 1000, io.submissions);
+    assertEquals(io.submissions, elevatorIO.submissions);
+  }
+
+  @Test
+  void driverButtonGivesPriorityOnlyUntilArrival() {
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    driver.up = true;
+    for (int i = 0; i < 5; i++) cycle();
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
+    assertEquals(40, io.driveCap.orElseThrow());
+    elevatorIO.positionMeters = elevatorIO.targetMeters;
+    for (int i = 0; i < 35; i++) cycle();
+    assertEquals(PowerProfile.NORMAL, powerState.getProfile());
+    assertTrue(io.driveCap.isEmpty());
+    assertTrue(driver.up);
+  }
+
+  @Test
+  void pressureWinsOnFirstTickOfMoveAndSurvivesDisable() {
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    root.requestUpper();
+    volts = 10.1;
+    for (int i = 0; i < 5; i++) {
+      cycle();
+      assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
+      assertEquals(30, io.driveCap.orElseThrow());
+      assertEquals(6, io.steerCap.orElseThrow());
+      assertEquals(14, elevatorIO.cap.orElseThrow());
+    }
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getSnapshot().intent());
+    volts = 12;
+    setMode(RobotMode.TELEOPERATED, false);
+    container.modeChanged();
+    cycle();
+    assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
+    assertEquals(PowerProfile.NORMAL, powerState.getSnapshot().intent());
+    for (int i = 0; i < 201; i++) cycle();
+    assertEquals(40, io.driveCap.orElseThrow());
+    assertEquals(8, io.steerCap.orElseThrow());
+    assertEquals(24, elevatorIO.cap.orElseThrow());
+    for (int i = 0; i < 202; i++) cycle();
+    assertTrue(io.driveCap.isEmpty());
+    assertTrue(io.steerCap.isEmpty());
+    assertTrue(elevatorIO.cap.isEmpty());
   }
 
   private void startDriving() {
@@ -212,6 +296,52 @@ class RobotContainerTest {
     tick();
     container.afterScheduler();
     assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
+  }
+
+  @Test
+  void healthReportsEachLimitReadFailureInMotorOrderAlongsideExistingFaults() {
+    Arrays.fill(io.limitStatus, "BASELINE_RxTimeout");
+    Arrays.fill(elevatorIO.limitStatus, "BASELINE_ConfigFailed");
+    elevatorIO.resetTimedOut = true;
+    cycle();
+    var issues = container.healthState().getIssues();
+    assertEquals(
+        List.of(
+            "ELEVATOR_RESET_TIMEOUT",
+            "DRIVE_LIMIT_READ_FAILED/FL_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FR_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BL_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BR_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FR_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BL_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BR_STEER/RxTimeout",
+            "ELEVATOR_LIMIT_READ_FAILED/LEADER/ConfigFailed",
+            "ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed"),
+        issues);
+    cycle();
+    assertSame(issues, container.healthState().getIssues());
+  }
+
+  @Test
+  void limitReadIssuesDoNotBlockDrivingOrElevatorRequests() {
+    io.limitStatus[4] = "BASELINE_RxTimeout";
+    elevatorIO.limitStatus[1] = "BASELINE_ConfigFailed";
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    root.requestUpper();
+    for (int i = 0; i < 5; i++) cycle();
+    assertEquals(
+        List.of(
+            "DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout",
+            "ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed"),
+        container.healthState().getIssues());
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
+    assertEquals(40, io.driveCap.orElseThrow());
+    assertFalse(elevatorIO.stopped);
+    assertFalse(io.stopped);
+    assertTrue(io.requestedVelocity.vx > 0);
   }
 
   @Test

@@ -1,31 +1,39 @@
-// 电源管理每周期发布一次预算结果。
-// 底盘只读当前比例，不缓存第二份状态。
+// 保存 PowerManager 调度后发布的一份全车供电快照。
+// 各机构在输出阶段只读当前档位，读取不触发计算或设备写入。
 package frc.robot.robotstate;
 
+import frc.robot.subsystems.power.PowerManager.Load;
+import frc.robot.subsystems.power.PowerManager.Snapshot;
+import frc.robot.subsystems.power.PowerProfile;
 import org.littletonrobotics.junction.Logger;
 
 public final class PowerState {
-  public enum Level {
-    NORMAL,
-    CONSERVE,
-    CRITICAL
+  private Snapshot latest =
+      new Snapshot(
+          PowerProfile.NORMAL,
+          PowerProfile.NORMAL,
+          "NOT_PUBLISHED",
+          Double.NaN,
+          new Load(0, 0, 0),
+          true);
+
+  public void accept(Snapshot snapshot) {
+    latest = snapshot;
+    Logger.recordOutput("RobotState/Power/Intent", snapshot.intent().name());
+    Logger.recordOutput("RobotState/Power/Profile", snapshot.profile().name());
+    Logger.recordOutput("RobotState/Power/Reason", snapshot.reason());
+    Logger.recordOutput("RobotState/Power/VoltageVolts", snapshot.voltageVolts());
+    Logger.recordOutput("RobotState/Power/SupplyCurrentAmps", snapshot.motors().amps());
+    Logger.recordOutput("RobotState/Power/ValidMotors", snapshot.motors().valid());
+    Logger.recordOutput("RobotState/Power/MotorCount", snapshot.motors().count());
+    Logger.recordOutput("RobotState/Power/MissingInputs", snapshot.missingInputs());
   }
 
-  private Level level = Level.NORMAL;
-  private double driveScale = 1;
-
-  public void accept(Level level, double driveScale) {
-    this.level = level;
-    this.driveScale = driveScale;
-    Logger.recordOutput("RobotState/Power/Level", level.name());
-    Logger.recordOutput("RobotState/Power/DriveScale", driveScale);
+  public PowerProfile getProfile() {
+    return latest.profile();
   }
 
-  public Level level() {
-    return level;
-  }
-
-  public double driveScale() {
-    return driveScale;
+  public Snapshot getSnapshot() {
+    return latest;
   }
 }

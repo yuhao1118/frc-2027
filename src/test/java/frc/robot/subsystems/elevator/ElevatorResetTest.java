@@ -6,10 +6,16 @@ package frc.robot.subsystems.elevator;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
+import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import java.util.List;
+import java.util.OptionalDouble;
+import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -38,6 +44,8 @@ class ElevatorResetTest {
   private TalonFXSimState leaderSim;
   private TalonFXSimState followerSim;
 
+  private final TalonFXLimitWriter writer = new TalonFXLimitWriter();
+
   @BeforeAll
   static void initializeHal() {
     assertTrue(HAL.initialize());
@@ -53,7 +61,7 @@ class ElevatorResetTest {
     DriverStationSim.setEnabled(true);
     DriverStationSim.notifyNewData();
     config = ElevatorConfig.combatA();
-    io = new ElevatorIOPhoenix(config);
+    io = new ElevatorIOPhoenix(config, writer);
     inputs = new ElevatorIO.ElevatorIOInputs();
     leaderSim = io.leader.getSimState();
     leaderSim.Orientation = ChassisReference.Clockwise_Positive;
@@ -66,6 +74,8 @@ class ElevatorResetTest {
   @AfterEach
   void tearDown() {
     Scheduler.getDefault().cancelAll();
+    writer.close();
+    io.close();
     SimHooks.resumeTiming();
   }
 
@@ -114,6 +124,8 @@ class ElevatorResetTest {
     leaderSim.setRotorVelocity(rotorRps);
     followerSim.setRawRotorPosition(rotorRotations);
     followerSim.setRotorVelocity(rotorRps);
+    // CTRE 的状态帧按真实时间推进，避免仿真时钟跑完去抖窗口时仍在读同一帧。
+    LockSupport.parkNanos((long) (LOOP_SECONDS * 1e9));
     io.updateInputs(inputs);
   }
 
@@ -139,6 +151,38 @@ class ElevatorResetTest {
     assertEquals(config.minMeters(), inputs.positionMeters, 1e-3);
   }
 
+  private void awaitLimits(ElevatorSim model, OptionalDouble cap, double expected) {
+    for (int i = 0; i < 100; i++) {
+      io.setSupplyLimits(cap);
+      step(model);
+      if (inputs.limitConfirmedAmps[0] == expected && inputs.limitConfirmedAmps[1] == expected)
+        return;
+    }
+    fail(String.join(", ", inputs.limitStatus));
+  }
+
+  @Test
+  void supplyLimitPreservesStatorAndRestoresBothMotors() {
+    var model = limitedModel(0.6);
+    assertTrue(resetFor(model, 3.0));
+    awaitLimits(model, OptionalDouble.of(14), 14);
+    for (int i = 0; i < 2; i++) {
+      assertTrue(inputs.supplyValid[i], inputs.supplyStatus[i]);
+      assertEquals(14, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
+    }
+    for (var motor : List.of(io.leader, io.follower)) {
+      var group = new CurrentLimitsConfigs();
+      assertTrue(motor.getConfigurator().refresh(group).isOK());
+      assertEquals(14, group.SupplyCurrentLimit);
+      assertEquals(config.statorCurrentLimitAmps(), group.StatorCurrentLimit);
+    }
+    awaitLimits(model, OptionalDouble.empty(), config.supplyCurrentLimitAmps());
+    for (int i = 0; i < 2; i++) {
+      assertEquals(
+          config.supplyCurrentLimitAmps(), inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
+    }
+  }
+
   @Test
   void resetsFromTopOfTravel() {
     ElevatorSim model = limitedModel(config.maxMeters());
@@ -153,8 +197,9 @@ class ElevatorResetTest {
 
   @Test
   void positionControlWorksAfterReset() throws InterruptedException {
-    var simIO = new ElevatorIOSim(config);
-    var elevator = new Elevator(simIO, config, () -> true);
+    io.close();
+    io = new ElevatorIOSim(config, writer);
+    var elevator = new Elevator(io, config, () -> true);
     double upperMeters = 1.10;
     Command moveTo = elevator.moveTo(upperMeters);
 

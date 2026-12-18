@@ -4,6 +4,7 @@ package frc.robot.support;
 
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO;
+import java.util.OptionalDouble;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveDriveKinematics;
@@ -25,11 +26,28 @@ public final class FakeDriveIO implements DriveIO {
   public int resets;
   public double distanceMeters;
 
+  public int submissions;
+  public final String[] limitStatus = new DriveIOInputs().limitStatus;
+  public OptionalDouble driveCap;
+  public OptionalDouble steerCap;
+
+  @Override
+  public void setSupplyLimits(OptionalDouble drive, OptionalDouble steer) {
+    driveCap = drive;
+    steerCap = steer;
+    submissions++;
+  }
+
   @Override
   public void updateInputs(DriveIOInputs inputs) {
     inputs.pose = pose;
     inputs.velocity = measuredVelocity;
     inputs.connected = connected;
+    for (int i = 0; i < 8; i++) {
+      inputs.limitStatus[i] = limitStatus[i];
+      inputs.supplyValid[i] = connected;
+      inputs.supplyCurrentAmps[i] = 1 + i;
+    }
     inputs.odometryValid = odometryValid;
     inputs.deviceReset = deviceReset;
     inputs.timestampSeconds = Timer.getTimestamp() + timestampOffset;

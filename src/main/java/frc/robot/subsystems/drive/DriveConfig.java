@@ -6,7 +6,9 @@ package frc.robot.subsystems.drive;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import frc.robot.generated.TunerConstants12429;
 import frc.robot.generated.TunerConstants6766;
+import frc.robot.subsystems.power.PowerProfile;
 import java.util.List;
+import java.util.OptionalDouble;
 import org.wpilib.math.geometry.Translation2d;
 
 /** 控制数据与硬件配置分离；原生设备由 Assembly 按模式在真实 IO 中创建。 */
@@ -44,6 +46,23 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
       }
       return 100;
     }
+  }
+
+  /** 每台行走电机的候选供电上限，空值表示恢复原组。 */
+  OptionalDouble driveLimit(PowerProfile profile) {
+    return switch (profile) {
+      case NORMAL -> OptionalDouble.empty();
+      case ELEVATOR_UP, CONSERVE -> OptionalDouble.of(40);
+      case CRITICAL -> OptionalDouble.of(30);
+    };
+  }
+
+  OptionalDouble steerLimit(PowerProfile profile) {
+    return switch (profile) {
+      case NORMAL, ELEVATOR_UP -> OptionalDouble.empty();
+      case CONSERVE -> OptionalDouble.of(8);
+      case CRITICAL -> OptionalDouble.of(6);
+    };
   }
 
   /** CombatA 硬件参数（KrakenX60、几何/传动/ID/offset），实测迁移。 */

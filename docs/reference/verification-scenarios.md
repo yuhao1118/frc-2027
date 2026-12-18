@@ -12,7 +12,7 @@
 | `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `Solver`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
 | `ElevatorIOSim` | 继承 `ElevatorIOPhoenix` 复用配置、请求和复位逻辑；`ElevatorSim` 自带行程限位，电梯从行程中部开始，转子读数带 0.3 m 零位偏置。顶住底部限位时模型速度为 0，CTRE 官方仿真算出堵转电流，复位经真实 IO 完成。 |
-| [PowerIOSim](../../src/main/java/frc/robot/subsystems/power/PowerIOSim.java) | `BatterySim` 根据估算负载生成配电遥测，不改全局电压。看配电输入与底盘预算时区分模型估算和实测电流。 |
+| [PowerIOSim](../../src/main/java/frc/robot/subsystems/power/PowerIOSim.java) | `BatterySim` 根据本周期十台 TalonFX 的有效正向供电电流合计生成配电遥测，不改物理模型和全局电压。 |
 | [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) | 各模块 Assembly 按 SIM 选择 IO，再由唯一构造器接线，运行相同控制逻辑。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
 
 按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。
@@ -60,6 +60,13 @@
 | --- | --- | --- | --- |
 | 上电复位 | 启动 SIM，开启遥控模式，不按键 | `Elevator/Initialized`、`Elevator/Position`、`Elevator/Inputs/StatorCurrentAmps`、`Superstructure/State` | 电梯下降到 0 m；到底后定子电流升高；`Initialized` 由假变真，此时 `Position` 为 0 m；`State` 为 `IDLE` |
 | 复位后请求 | 接上一场景，按十字键上 | `Superstructure/State`、`Elevator/Position`、`Elevator/Goal` | 状态依次为 `IDLE`、`MOVE_UPPER`、`IDLE`；`Position` 到达 1.10 m |
+
+### 配电保护
+
+| 场景 | 输入 | 观测字段 | 结束判据 |
+| --- | --- | --- | --- |
+| 配电 | 本机 DS 遥控使能，等电梯复位后按十字键上，再等到位或改下行 | RobotState/Power、Drive/Power、Elevator/Power 和各台 LimitStatus、LimitConfirmedAmps | 上行中仅行走变为每台 40 A，无保护时到位或改下行恢复。节电时行走 40 A，危机时 30 A。核对逻辑目标和硬件确认 |
+| 保护和回放 | 普通测试注入 10.1 V 后恢复健康，另用 SIM 日志跑 REPLAY | Profile、Reason、ValidMotors、MissingInputs 和 CapAmps | 当周期进入危机，连续健康 2 秒退节电，再 2 秒解除。新日志重算一致，旧日志标缺失。禁止用实车人为拉低电压 |
 
 ### 驾驶辅助
 

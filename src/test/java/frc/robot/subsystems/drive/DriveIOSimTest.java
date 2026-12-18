@@ -1,12 +1,15 @@
-// 用桌面 Phoenix 设备验证仿真装配、摆放、转舵和行驶。
-// 只读官方模型与原生反馈，物理始终由 DriveIOSim 的 Notifier 推进。
+// 用桌面 Phoenix 设备验证仿真装配、摆放、转舵和行驶，物理由 DriveIOSim 的 Notifier 推进。
+// 核对两车供电档位，并在仿真设备上检查配置切换与恢复。
 package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.generated.TunerConstants6766;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.power.PowerProfile;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -24,6 +27,12 @@ import org.wpilib.system.Timer;
 
 class DriveIOSimTest {
   private static List<ModuleSettings> originalSettings;
+  private final TalonFXLimitWriter writer = new TalonFXLimitWriter();
+
+  @AfterEach
+  void closeWriter() {
+    writer.close();
+  }
 
   @BeforeAll
   static void hal() {
@@ -82,7 +91,10 @@ class DriveIOSimTest {
       return false;
     }
     for (var module : inputs.moduleVelocities) {
-      if (module.velocity < min || module.velocity > max) {
+      double forward = module.velocity * module.angle.getCos();
+      if (forward < min
+          || forward > max
+          || Math.abs(module.velocity * module.angle.getSin()) > 0.2) {
         return false;
       }
     }
@@ -94,7 +106,7 @@ class DriveIOSimTest {
     var combatA = DriveConfig.combatA();
     var combatB = DriveConfig.combatB();
     assertNotEquals(0.0, combatA.drive().couplingRatio());
-    try (var io = new DriveIOSim()) {
+    try (var io = new DriveIOSim(combatA, Pose2d.ZERO, writer)) {
       awaitFreshSamples(io, new DriveIO.DriveIOInputs());
       assertEquals(originalSettings, hardwareSettings());
     }
@@ -126,7 +138,7 @@ class DriveIOSimTest {
 
   @Test
   void steeringAtZeroWheelSpeedKeepsChassisStill() {
-    try (var io = new DriveIOSim()) {
+    try (var io = new DriveIOSim(DriveConfig.combatA(), Pose2d.ZERO, writer)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
       steerAtRest(io, inputs, 0, 0);
@@ -214,7 +226,8 @@ class DriveIOSimTest {
 
   @Test
   void resetPoseMovesModelAndKeepsGyroReading() {
-    var io = new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
+    var io =
+        new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)), writer);
     var inputs = new DriveIO.DriveIOInputs();
     try {
       awaitFreshSamples(io, inputs);
@@ -252,7 +265,8 @@ class DriveIOSimTest {
 
   @Test
   void resetPoseKeepsEstimateHeadingAtTarget() {
-    var io = new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
+    var io =
+        new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)), writer);
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive =
         new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState)) {
@@ -272,9 +286,120 @@ class DriveIOSimTest {
   }
 
   @Test
+  void bothRobotsKeepDriveLimitsMonotonicAsProtectionIncreases() {
+    for (var config : new DriveConfig[] {DriveConfig.combatA(), DriveConfig.combatB()}) {
+      assertTrue(config.driveLimit(PowerProfile.NORMAL).isEmpty());
+      assertEquals(40, config.driveLimit(PowerProfile.ELEVATOR_UP).orElseThrow());
+      assertEquals(40, config.driveLimit(PowerProfile.CONSERVE).orElseThrow());
+      assertEquals(30, config.driveLimit(PowerProfile.CRITICAL).orElseThrow());
+      assertTrue(config.steerLimit(PowerProfile.NORMAL).isEmpty());
+      assertTrue(config.steerLimit(PowerProfile.ELEVATOR_UP).isEmpty());
+      assertEquals(8, config.steerLimit(PowerProfile.CONSERVE).orElseThrow());
+      assertEquals(6, config.steerLimit(PowerProfile.CRITICAL).orElseThrow());
+    }
+  }
+
+  // 保持周期读写，观察切档到最后一台确认的延迟，避免在测试中直接操作写入线程。
+  private static void awaitLimits(
+      DriveIOSim io,
+      DriveIO.DriveIOInputs inputs,
+      DriveConfig config,
+      PowerProfile profile,
+      int driveChanges,
+      int steerChanges) {
+    var drive = config.driveLimit(profile);
+    var steer = config.steerLimit(profile);
+    double start = Timer.getMonotonicTimestamp();
+    double maxReadMs = 0;
+    double maxSubmitMs = 0;
+    long[] previousGeneration = inputs.limitGeneration.clone();
+    double[] confirmedAtMs = new double[8];
+    do {
+      Unmanaged.feedEnable(0.5);
+      double submit = Timer.getMonotonicTimestamp();
+      io.setSupplyLimits(drive, steer);
+      maxSubmitMs = Math.max(maxSubmitMs, (Timer.getMonotonicTimestamp() - submit) * 1000);
+      Timer.delay(.010);
+      double before = Timer.getMonotonicTimestamp();
+      io.updateInputs(inputs);
+      maxReadMs = Math.max(maxReadMs, (Timer.getMonotonicTimestamp() - before) * 1000);
+      boolean confirmed = true;
+      for (int i = 0; i < 8; i++) {
+        int changes = driveChanges;
+        if (i >= 4) changes = steerChanges;
+        if (inputs.limitGeneration[i] != changes
+            || inputs.limitConfirmedAmps[i] != inputs.limitTargetAmps[i]) {
+          confirmed = false;
+        } else if (changes != previousGeneration[i] && confirmedAtMs[i] == 0) {
+          confirmedAtMs[i] = (Timer.getMonotonicTimestamp() - start) * 1000;
+        }
+      }
+      if (confirmed) {
+        System.out.printf(
+            "Drive profile %s, all confirmed in %.2f ms, max input %.2f ms, max submit %.2f ms, confirmations %s ms, last writes %s ms%n",
+            profile,
+            (Timer.getMonotonicTimestamp() - start) * 1000,
+            maxReadMs,
+            maxSubmitMs,
+            Arrays.toString(confirmedAtMs),
+            Arrays.toString(inputs.limitDurationMs));
+        assertTrue(inputs.odometryValid);
+        return;
+      }
+    } while (Timer.getMonotonicTimestamp() - start < 2);
+    fail(Arrays.toString(inputs.limitStatus));
+  }
+
+  @Test
+  void asynchronousSupplyProfilesPreserveSlipCurrentAndSteering() {
+    var inputs = new DriveIO.DriveIOInputs();
+    var config = DriveConfig.combatA();
+    try (var io = new DriveIOSim(config, Pose2d.ZERO, writer);
+        var activeWriter = writer) {
+      awaitFreshSamples(io, inputs);
+      var baseline = new CurrentLimitsConfigs();
+      var motor = io.drivetrain.getModule(0).getDriveMotor();
+      assertTrue(motor.getConfigurator().refresh(baseline).isOK());
+      awaitLimits(io, inputs, config, PowerProfile.ELEVATOR_UP, 1, 0);
+      for (int i = 0; i < 4; i++) {
+        assertEquals(40, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
+        assertEquals(0, inputs.limitGeneration[i + 4]);
+      }
+      // 节电收紧转向，行走维持上行时的 40 A，目标代次不变。
+      awaitLimits(io, inputs, config, PowerProfile.CONSERVE, 1, 1);
+      for (int i = 0; i < 4; i++) {
+        assertEquals(40, inputs.limitConfirmedAmps[i]);
+        assertEquals(8, inputs.limitConfirmedAmps[i + 4]);
+      }
+      var actual = new CurrentLimitsConfigs();
+      assertTrue(motor.getConfigurator().refresh(actual).isOK());
+      assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
+      assertEquals(40, actual.SupplyCurrentLimit);
+      awaitLimits(io, inputs, config, PowerProfile.CRITICAL, 2, 2);
+      for (int i = 0; i < 4; i++) {
+        assertEquals(30, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
+        assertEquals(6, inputs.limitConfirmedAmps[i + 4], inputs.limitStatus[i + 4]);
+      }
+      assertTrue(motor.getConfigurator().refresh(actual).isOK());
+      assertEquals(30, actual.SupplyCurrentLimit);
+      assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
+      assertEquals(baseline.SupplyCurrentLowerLimit, actual.SupplyCurrentLowerLimit);
+      assertEquals(baseline.SupplyCurrentLowerTime, actual.SupplyCurrentLowerTime);
+      awaitLimits(io, inputs, config, PowerProfile.NORMAL, 3, 3);
+      assertTrue(motor.getConfigurator().refresh(actual).isOK());
+      assertEquals(baseline.SupplyCurrentLimit, actual.SupplyCurrentLimit);
+      assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
+      assertEquals(baseline.SupplyCurrentLowerTime, actual.SupplyCurrentLowerTime);
+      assertTrue(inputs.sampleTimestamps.length > 0);
+    } finally {
+      Unmanaged.feedEnable(0);
+    }
+  }
+
+  @Test
   void nativeAdvanceAndModuleTargetsProduceTracking() {
     var config = DriveConfig.combatA();
-    var io = new DriveIOSim(config, new Pose2d(2, 2, Rotation2d.fromDegrees(90)));
+    var io = new DriveIOSim(config, new Pose2d(2, 2, Rotation2d.fromDegrees(90)), writer);
     var inputs = new DriveIO.DriveIOInputs();
     try {
       awaitFreshSamples(io, inputs);
@@ -320,6 +445,11 @@ class DriveIOSimTest {
       // 持续更新模拟设备的运行许可，直到四轮速度都进入目标范围或超时。
       awaitWheelSpeeds(io, inputs, 0.80, 1.20, 3.0);
 
+      for (int i = 0; i < 8; i++) {
+        assertTrue(inputs.supplyValid[i], inputs.supplyStatus[i]);
+        assertTrue(Double.isFinite(inputs.supplyCurrentAmps[i]));
+      }
+
       // Voltage 闭环 + EnableFOC=true + Pro 设备：实际控制模式为 VelocityVoltageFOC。
       assertEquals(
           "VelocityVoltageFOC",
@@ -331,7 +461,10 @@ class DriveIOSimTest {
       assertTrue(inputs.moduleVelocities.length >= 4);
       var modelVel = io.modelVelocity();
       for (int i = 0; i < 4; i++) {
-        double v = inputs.moduleVelocities[i].velocity;
+        // 轮子朝后并反转与朝前正转等效，检查车体系速度分量。
+        var wheel = inputs.moduleVelocities[i];
+        double v = wheel.velocity * wheel.angle.getCos();
+        assertEquals(0, wheel.velocity * wheel.angle.getSin(), 0.20);
         assertTrue(
             v >= 0.80 && v <= 1.20,
             "Wheel "
