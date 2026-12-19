@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.LogDataReceiver;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.hardware.hal.SimBoolean;
 import sim.GamepadState;
 import sim.SimDriver;
 import sim.SimDriver.Mode;
@@ -23,6 +24,7 @@ public final class SimSession implements LogDataReceiver {
   private String[] diagnostics = {};
   private Runnable checkEnabled = () -> {};
   private Step current;
+  private SimBoolean activeFault;
   private long started;
   private int ticks;
   private boolean enabled;
@@ -114,6 +116,26 @@ public final class SimSession implements LogDataReceiver {
             () -> true));
   }
 
+  /** 在已有输入上保持一个 HAL 仿真开关。进入下一步或异常退出前统一释放。 */
+  public void inject(String label, SimBoolean input, double seconds) {
+    if (input == null) throw new IllegalArgumentException("模拟设备缺少输入 " + label);
+    steps.add(
+        new Step(
+            label,
+            () -> {
+              activeFault = input;
+              input.set(true);
+            },
+            seconds,
+            () -> true));
+  }
+
+  private void clearFault() {
+    if (activeFault == null) return;
+    activeFault.set(false);
+    activeFault = null;
+  }
+
   public void waitFor(String label, BooleanSupplier ready) {
     steps.add(new Step(label, () -> {}, 0, ready));
   }
@@ -148,6 +170,7 @@ public final class SimSession implements LogDataReceiver {
       if (failure != null) throw e;
       failure = outcome + " " + e;
       System.err.println(failure);
+      clearFault();
       steps.clear();
       stopAfterSteps();
       current = null;
@@ -164,6 +187,7 @@ public final class SimSession implements LogDataReceiver {
     ticks++;
     if (current == null
         || (ticks >= 2 && elapsed >= current.seconds && current.ready.getAsBoolean())) {
+      clearFault();
       current = steps.poll();
       if (current == null) {
         outcome = "完成";
