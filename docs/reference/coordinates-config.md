@@ -18,6 +18,20 @@ SIM 用 CombatA 配置，可用 `frc.sim.pose / seed` 设置初始真值与噪�
 
 REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
 
+## 场心坐标迁移清单
+
+当前训练仍用 2026 焊接场地、蓝角原点，+X 由蓝方指向红方。[FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 在启动时核对当前布局和 Choreo 换边。对照[同一场地的上游版本](https://github.com/wpilibsuite/allwpilib/pull/9590)，当场心作为原点且 +X 指向蓝方时，**同一个物理位姿**写成 `(L/2 − x, W/2 − y, θ + π)`。场地平移速度同时反号，角速度与机器人相对速度保持不变。
+
+**换边**会改变物理目标。当前 2026 练习从蓝到红为 `(L − x, W − y, θ + π)`，写在上述场心坐标中才是 `(−x, −y, θ + π)`。例如蓝方起点 (2, 2, 0) 改写到场心为 (6.2705, 2.0345, π)，当前 Choreo 换到红方为 (14.541, 6.0692, π)。WPILib 场宽为 8.069 m，Choreo 为 8.0692 m。
+
+切换前逐项完成同一次验证。2027 正式场地的对称性、标签范围和软件版本以发布结果为准。
+
+1. 确认 WPILib、PhotonVision、Choreo、场地图各自的原点和轴向。核对至少两个已知标签的完整位置与朝向。同步更新 `FieldConstants`、`FieldAssembly`、`FieldGeometry.contains`、`FieldTransforms` 和日志元数据。不能只改场地枚举或删除加载检查。
+2. 检查相机端布局、解算器、曝光历史和视觉拒绝条件。相机外参属于机器人局部坐标，保持安装值。用正负坐标和场外样本核对边界。禁止对共享 Field 临时调用 `setOrigin`。
+3. 由对应版本的 Choreo 重新求解和导出练习路线。对照目标、参考速度、朝向、门和前后段衔接。核对 `DriverControls.allianceForward`、驾驶参考重置、对位点和 SIM 初始位姿。联盟未知时仍不启动自动。
+4. 让 AdvantageScope 的场地、机器人、道具和标签使用同一坐标。对照[源与回放元数据](logging.md#回放与数据边界)，不同原点的源日志回到生成版本判读，不能直接比较绝对位姿。
+5. 运行 `./gradlew test --tests 'frc.robot.field.*'` 和完整构建。按[场景表](verification-scenarios.md#3-可执行场景)分别执行 straight、straight-red、arc、arc-red，用各自的源日志做 REPLAY。红方首段在 SIM 会连同模型一并重置，不能据此推断实车起点精度。
+
 ## 机器人可视化组件坐标
 
 `RobotComponentState` 在 `afterScheduler` 末端发布 `RobotState/RobotComponents`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `RobotState/Pose/FusedPose`）作父变换带动机身与整套组件。
