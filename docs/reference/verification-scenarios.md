@@ -17,6 +17,12 @@
 
 按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。
 
+### 在桌面复现底盘异常
+
+例如 `./gradlew simAcceptance -Pscenario=odom-loss`。重跑相同命令会创建新日志。启动、运动和恢复按实际反馈触发，周期调度会让实测时长略有变化。观察 [DriveFaultChecks](../../src/simtest/java/frc/robot/drive/DriveFaultChecks.java) 打印的时间窗口。
+
+[DriveFaultScenarios](../../src/simtest/java/frc/robot/drive/DriveFaultScenarios.java) 只切换桌面 HAL 设备 `6766:Drive` 的输入。两个输入默认关闭，步骤结束或异常退出时释放。短暂撤掉模块请求用于观察控制请求与模型运动之间的差别，未模拟碰撞、打滑、车轮堵转或电流尖峰。不要在实车上复刻本场景。
+
 ## 2. 启动与输入
 
 从[验收操作](../guidance/acceptance.md)选择输入，自动执行用 `./gradlew simAcceptance -Pscenario=名称`。每个场景各起一个进程，`restart` 在同一进程里启动两次自动模式。按[日志契约](logging.md)确认本次日志、驾驶站连接、联盟、模式与选项。
@@ -48,12 +54,6 @@
 | `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 
 以下是额外诊断或手动扩展项。按任务选择，标准场景通过不能推出下列项目都已验收。
-
-### 在桌面复现底盘异常
-
-例如 `./gradlew simAcceptance -Pscenario=odom-loss`。重跑相同命令会创建新日志。启动、运动和恢复按实际反馈触发，周期调度会让实测时长略有变化。观察 [DriveFaultChecks](../../src/simtest/java/frc/robot/drive/DriveFaultChecks.java) 打印的时间窗口。
-
-[DriveFaultScenarios](../../src/simtest/java/frc/robot/drive/DriveFaultScenarios.java) 只切换桌面 HAL 设备 `6766:Drive` 的输入。两个输入默认关闭，步骤结束或异常退出时释放。短暂撤掉模块请求用于观察控制请求与模型运动之间的差别，未模拟碰撞、打滑、车轮堵转或电流尖峰。不要在实车上复刻本场景。
 
 ### 自动失败与交接
 
