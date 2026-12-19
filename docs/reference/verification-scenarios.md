@@ -47,6 +47,10 @@
 | `arc` | 同上，改选 arc | 同样检查初始化、运动和退出，在 (4 m, 3 m, 1 rad) 停稳。即使控制报 SUCCESS，走到直线终点也必须失败 |
 | `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
 | `restart` | arc 行驶中停止自动模式，确认取消后再启动 | 第一段同禁用停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。重启这条路线时模型会回到起点 |
+| `recovery-brief` | 选择 recovery，短暂停用模块目标约 200 ms | 实际减速后恢复，不进入暂停或重试，仍在原直线终点停稳 |
+| `recovery-release` | 同一入口，行驶中撤销模块目标约 600 ms | 确认后停车，进度和门序号冻结，低速重试一次，恢复后停稳 |
+| `recovery-blocked` | 同上，持续 1.8 s | 重试无进展，在干扰解除前 FAULT / BLOCKED，恢复输出能力后不重跑 |
+| `recovery-cancel` | 同上，重试期间禁用 | 跟随被中断，CANCELLED，重试终止，底盘 Idle |
 | `odom-brief` | straight 轮速建立后让样本无效约 30 ms | 采样曾被拦下，缺口不足 100 ms，定位健康，原路线停稳 |
 | `odom-loss` | 同上，持续约 250 ms | 末个有效采样满 100 ms 的首周期报告 POSE_UNHEALTHY、FAULT、Idle，恢复后保持停车 |
 | `drive-pause` | straight 运动中让仿真设备约 200 ms 不执行模块目标 | 仍请求前进，模型速度降到一半以下，恢复后完成直线 |

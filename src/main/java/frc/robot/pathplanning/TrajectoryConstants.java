@@ -27,6 +27,25 @@ public final class TrajectoryConstants {
   public static final double SWEEP_MAX_STEP_METERS = 0.5;
   public static final double GATE_CORRECTION_TIMEOUT_SECONDS = 2.0;
 
+  // 仅用于已确认净空的受阻练习。实测运动和轨迹都用 m/s，角度用 rad。
+  public static final double RECOVERY_MIN_SPEED = .6;
+  public static final double RECOVERY_MAX_STALLED_SPEED = .18;
+  public static final double RECOVERY_SPEED_RATIO = .25;
+  public static final double RECOVERY_MIN_LAG_METERS = .12;
+  public static final double RECOVERY_MAX_DRIFT_METERS = .04;
+  public static final double RECOVERY_GATE_CLEARANCE_METERS = .35;
+  public static final double RECOVERY_CONFIRM_SECONDS = .18;
+  public static final double RECOVERY_MAX_SAMPLE_GAP_SECONDS = .05;
+  public static final double RECOVERY_PAUSE_SECONDS = .15;
+  public static final double RECOVERY_RETRY_SPEED = .45;
+  public static final double RECOVERY_MAX_DISTANCE_METERS = .60;
+  public static final double RECOVERY_MAX_LATERAL_METERS = .12;
+  public static final double RECOVERY_MAX_HEADING_RADIANS = Math.toRadians(15);
+  public static final double RECOVERY_RESUME_DISTANCE_METERS = .08;
+  public static final double RECOVERY_PROGRESS_METERS = .04;
+  public static final double RECOVERY_PROGRESS_SECONDS = .5;
+  public static final double RECOVERY_TIMEOUT_SECONDS = 1.5;
+
   /** 标定路线门容差：无逐点覆盖，pass/settle 均用默认；末端自动补 settle。 */
   public static GateConfig gateConfig() {
     return new GateConfig(

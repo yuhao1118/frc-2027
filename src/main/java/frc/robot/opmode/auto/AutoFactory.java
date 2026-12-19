@@ -106,6 +106,7 @@ public final class AutoFactory {
     Logger.recordOutput("Auto/Name", "Hold");
     Logger.recordOutput("Auto/Phase", 0.0);
     Logger.recordOutput("Auto/GateIndex", 0);
+    Logger.recordOutput("Auto/Recovery", "OFF");
     Logger.recordOutput("Auto/Result", "HOLD");
     Logger.recordOutput("Auto/Reason", Reason.NONE.name());
   }

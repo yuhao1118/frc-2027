@@ -4,6 +4,8 @@ package frc.robot;
 
 import frc.robot.auto.AutoChecks;
 import frc.robot.auto.AutoScenarios;
+import frc.robot.auto.RecoveryChecks;
+import frc.robot.auto.RecoveryScenarios;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveFaultChecks;
 import frc.robot.drive.DriveFaultScenarios;
@@ -36,6 +38,26 @@ record SimScenario(
               "中途取消后重新启动弧线",
               AutoScenarios::restart,
               List.of(run -> AutoChecks.cancel(run, "arc"), run -> AutoChecks.finish(run, "arc"))),
+          new SimScenario(
+              "recovery-brief",
+              "短时减速不重试",
+              RecoveryScenarios::brief,
+              List.of(RecoveryChecks::brief)),
+          new SimScenario(
+              "recovery-release",
+              "受阻解除后低速恢复并停稳",
+              RecoveryScenarios::release,
+              List.of(RecoveryChecks::release)),
+          new SimScenario(
+              "recovery-blocked",
+              "持续受阻后退出",
+              RecoveryScenarios::blocked,
+              List.of(RecoveryChecks::blocked)),
+          new SimScenario(
+              "recovery-cancel",
+              "低速重试中禁用",
+              RecoveryScenarios::cancel,
+              List.of(RecoveryChecks::cancel)),
           new SimScenario(
               "odom-brief",
               "短时缺样后继续跟随",

@@ -8,6 +8,7 @@ import choreo.trajectory.EventMarker;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import frc.robot.pathplanning.GatedTrajectoryFollower.GateConfig;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Recovery;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tolerance;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
@@ -52,6 +53,33 @@ class GatedTrajectoryFollowerTest {
 
   private static GatedTrajectoryFollower follower(Trajectory<SwerveSample> trajectory) {
     return new GatedTrajectoryFollower(trajectory, CONFIG, TUNING);
+  }
+
+  @Test
+  void aPausedReferenceCannotSpendWallTimeOrPassTheNextGate() {
+    var path = straightLine(4, List.of(new EventMarker(2, "pass")));
+    var f = new GatedTrajectoryFollower(path, CONFIG, TUNING, true);
+    var still = new ChassisVelocities();
+    int tick = 0;
+    var result = f.step(0, pose(2, 2), still);
+    while (tick < 80 && result.recovery() != Recovery.PAUSED) {
+      result = f.step(++tick * DT, pose(2, 2), still);
+    }
+    assertEquals(Recovery.PAUSED, result.recovery());
+    double frozen = result.phaseSeconds();
+    for (int i = 0; i < 31; i++) {
+      result = f.step(++tick * DT, pose(2, 2), still);
+      assertEquals(Status.RUNNING, result.status());
+      assertEquals(frozen, result.phaseSeconds());
+      assertEquals(0, result.gateIndex());
+    }
+    assertEquals(Recovery.RETRYING, result.recovery());
+
+    var blocked = f.step(2.5, pose(3.5, 2), still);
+    assertEquals(Status.BLOCKED, blocked.status());
+    assertEquals(0, blocked.gateIndex());
+    assertEquals(0, blocked.fieldRelativeVelocity().vx);
+    assertEquals(Status.BLOCKED, f.step(3, pose(3.5, 2), still).status());
   }
 
   @Test
