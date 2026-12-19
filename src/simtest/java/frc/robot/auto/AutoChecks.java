@@ -53,8 +53,12 @@ public final class AutoChecks {
   }
 
   static void cancel(SimLog run, String option, String route) {
-    checkStart(run, option, route);
-    assertEquals("RUNNING", run.active().getLast().output("Auto/Result"));
+    int moving = checkStart(run, option, route);
+    var active = run.active();
+    // 取消前若已因定位等原因退出，指出首次退出的时间和原因。
+    for (var frame : active.subList(moving, active.size())) {
+      assertEquals("RUNNING", frame.output("Auto/Result"), summary(frame));
+    }
     var disabled = run.after();
     int cancelled =
         find(

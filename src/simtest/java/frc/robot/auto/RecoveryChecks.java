@@ -27,6 +27,8 @@ public final class RecoveryChecks {
   }
 
   public static void release(SimLog run) {
+    // 提前停车时先报告实际退出原因，避免只看到终点门计数不符。
+    AutoChecks.finish(run, "recovery", "straight");
     int resume = checkRetry(run);
     var frames = run.active();
     var first = frames.get(resume);
@@ -37,7 +39,6 @@ public final class RecoveryChecks {
     assertEquals(
         first.time() - previous.time(), first.number(PHASE) - previous.number(PHASE), 1e-6);
     assertEquals(1, frames.getLast().data().get("RealOutputs/Auto/GateIndex", -1L));
-    AutoChecks.finish(run, "recovery", "straight");
   }
 
   public static void blocked(SimLog run) {
