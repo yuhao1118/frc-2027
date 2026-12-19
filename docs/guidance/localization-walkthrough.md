@@ -151,7 +151,7 @@
 | --- | --- | --- | --- |
 | 4a 时间对齐 | `observationRejection` | 不能早于最近 reset（`BeforeReset`）；逐相机去重和乱序已由 Vision 处理 | 首帧，通过 |
 | 4b 历史范围 | `samplePose(time)` | 取曝光时刻的历史估计；超界返回 `NoOdometryHistory` | history 有 [0.01,0.10]，0.10 在界内 → 返回 (0,0,0°) |
-| 4c 播种判定 | `canInitialize` | `!seeded && disabled && suitableForInitialization` | 未播种 + disabled + 多标签 → **true** |
+| 4c 播种判定 | `addVisionObservation` | 无有效基准、禁用、合格多标签且曝光不足 0.5 s | 未播种 + disabled + 多标签 → **true** |
 | 4d 执行 | `reset(pose)` 或 `fuseObservation` | 播种就 reset 到视觉位姿；否则按标准差融合 | 走 4d-播种（见第 5 步） |
 
 ### 4d-融合（非播种时）`fuseObservation`
@@ -169,9 +169,9 @@
 
 | 时机 | 入口 | 做什么 | 例子 |
 | --- | --- | --- | --- |
-| 首次多标签（disabled） | `addVisionObservation` → `reset(pose)` | 把估计器整体搬到视觉位姿；清历史、`seeded=true`、`resetTime=now` | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
+| 首次多标签（disabled） | `addVisionObservation` → `reset(pose)` | 把估计器整体搬到视觉位姿；清历史、`reference=ESTABLISHED`、`resetTime=now` | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
 | 显式重置（如自动首段起点） | `Drive.resetPose(pose)` → 估计器的 `reset` | 同上，额外 `reseed=true`（让轮组生成器从实测状态重新起步）；位姿同时交给 IO，SIM 下 `DriveIOSim` 把模型一起摆到该位姿 | 首段启动时重置 |
-| 何时不再播种 | `seeded` 一旦为 true | 后续视觉帧只融合、不 reset | T=0.30 单标签：已播种 → 只融合 |
+| 何时不再播种 | `reference=ESTABLISHED` 且里程计持续健康 | 后续视觉帧只融合，不 reset | T=0.30 单标签：已播种 → 只融合 |
 
 估计器内部的 `reset` 会清除 `lastVision`。视觉播种在同一次处理里重新写入曝光时间，所以新鲜观测可立即显示 `VISION`。显式 `Drive.resetPose` 还会通知 IO 并重新发布快照。手柄 Start 只重设驾驶参考方向。
 
@@ -214,8 +214,12 @@
 | 接口 | 判定 | 用途 |
 | --- | --- | --- |
 | `poseState.healthy()` | 连接/数据有效/批次一致 + `now-timestamp ∈ [-0.01, 0.1)` | 不可用 → `beforeScheduler` 末尾 `Drive.stopIfUnhealthy()` 停车，辅助/自动退出 |
-| `poseState.precise()` | 可用且（已播种 或 0.5 s 内有视觉） | 灯效"警告"：能跑但不够精 |
+| `poseState.precise()` | 里程计健康且场地基准已建立 | 允许精确对位，日志 `RobotState/Pose/Precise` |
 | `Quality` 枚举 | `UNAVAILABLE`（不健康）/ `VISION`（0.5 s 内有视觉）/ `SEEDED`（已播种）/ `ODOMETRY`（只有里程计） | 日志 + 灯效 |
+
+先到的单标签 PnP 可以修正平移与航向，此时 `Quality=VISION` 仍可能伴随 `Precise=false`。禁用期间的首个合格多标签或显式 `resetPose` 才会建立基准。里程计不健康时撤销对位许可。单纯失去视觉时，健康的里程计继续沿用已建立的基准。Precise 只表达当前许可，无法保证厘米级误差。
+
+只有采样超时且仍连接、无复位、批次结构正常、数据年龄或相邻采样间隔在 [0.1, 0.5) s 时，原基准可在运行中复核。恢复采样后，曝光不足 0.5 s 的合格多标签要与**融合前的曝光时刻历史估计**相差不超过 10 cm、5°。通过后记 `MultiTagReconfirmed`，依旧加权融合，需松开再按键启动辅助。设备异常和更长中断须重新初始化。复核门槛为赛前练习值，尚未实车标定。
 
 | 时刻 | quality | 原因 |
 | --- | --- | --- |
