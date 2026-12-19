@@ -103,7 +103,7 @@ FIRST DS 在 macOS、Windows、Linux 都有安装入口。macOS 需按提示允�
 | --- | --- | --- |
 | macOS Intel / ARM | macOS 15+；桌面 vendor JNI 提供 `osxuniversal` | 本机 macOS 已构建；其他机器仍按自己的环境验收 |
 | Windows x64 | Windows 11 64 位；桌面 JNI 提供 `windowsx86-64` | 待对应平台构建与运行 |
-| Linux x64 | Debian 13 / Ubuntu 26.04；官方要求 glibc 2.41+，桌面 JNI 提供 `linuxx86-64` | 待对应平台构建与运行 |
+| Linux x64 | Debian 13 / Ubuntu 26.04；官方要求 glibc 2.41+，桌面 JNI 提供 `linuxx86-64` | Ubuntu 26.04 已通过 [GitHub CI](development.md#github-ci) 的构建、模拟驾驶站输入测试和 `teleop` 整车仿真。Debian 13 待验证 |
 | Linux ARM64 | Phoenix sim / AKit 有相应声明；PhotonLib 与 VisionRuntime 缺少桌面 ARM64 JNI 声明 | 当前不能视为完整视觉仿真运行平台 |
 | Windows ARM64 | AKit 有相应声明；Phoenix sim、PhotonLib、VisionRuntime 缺少对应声明，WPILib 官方支持说明也有限制 | 当前不能视为完整桌面运行平台 |
 
