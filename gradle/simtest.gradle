@@ -72,7 +72,7 @@ tasks.named('run', JavaExec) {
         def git = { String... flags ->
             providers.exec { commandLine(['git'] + flags.toList()) }.standardOutput.asText.get().trim()
         }
-        def info = """scenario=$scenario pose=$pose seed=$seed alliance=blue
+        def info = """scenario=$scenario pose=$pose seed=$seed
 time=${Instant.now()} cwd=$projectDir
 git=${git('rev-parse','HEAD')}
 ${git('status','--short')}

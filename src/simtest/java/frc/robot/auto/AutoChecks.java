@@ -1,4 +1,4 @@
-// 按本次启动的 FollowTrajectory 验证成功或取消。蓝方练习路线的预期终点由测试给出。
+// 按本次启动的 FollowTrajectory 验证成功或取消。红蓝方练习路线的预期终点由测试给出。
 // 完成前检查主动停车，释放底盘后核对轮程与模型速度，以及估计与模型位姿。
 package frc.robot.auto;
 
@@ -6,9 +6,11 @@ import static frc.robot.pathplanning.TrajectoryConstants.*;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import choreo.util.ChoreoAllianceFlipUtil;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.List;
+import org.wpilib.hardware.hal.AllianceStationID;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -36,12 +38,7 @@ public final class AutoChecks {
         "%s 蓝方预期终点 (%.3f m, %.3f m, %.3f rad)%n",
         route, expected.getX(), expected.getY(), expected.getRotation().getRadians());
     checkReportedTarget(route, expected, done.pose("Auto/TargetPose"));
-    var parking = active.subList(end, active.size());
-    assertAll(
-        () -> checkSettled(active, end, expected),
-        () -> checkParking(parking),
-        () -> checkParkedPose(parking, expected, "RobotState/Pose/FusedPose"),
-        () -> checkParkedPose(parking, expected, "Simulation/GroundTruth"));
+    checkStop(active, end, expected);
   }
 
   public static void cancel(SimLog run, String route) {
@@ -93,6 +90,69 @@ public final class AutoChecks {
     return frame.summary("Auto/Result", "Auto/Reason", "Drive/Request");
   }
 
+  public static void finishRed(SimLog run, String route) {
+    run.checkMode("AUTONOMOUS", route, AllianceStationID.RED_1);
+    var frames = run.active();
+    int init = find(frames, 0, "红方启动", f -> f.event("FollowTrajectory", "INITIALIZE"));
+    var first = frames.get(init);
+    assertEquals(route, first.output("Auto/Name"));
+    assertEquals("RUNNING", first.output("Auto/Result"), summary(first));
+    assertEquals(0, first.number("RealOutputs/Auto/Phase"));
+    assertEquals("BLUE_CORNER", first.data().get("RealMetadata/FieldOrigin", ""));
+    assertEquals("FRC_2026_REBUILT_WELDED", first.data().get("RealMetadata/FieldLayout", ""));
+
+    // 只向 Choreo 取场地尺寸。独立计算 2026 的红方目标，不能拿生产换边函数自证。
+    var dimensions = ChoreoAllianceFlipUtil.getFlipper();
+    var start =
+        new Pose2d(dimensions.getFieldLength() - 2, dimensions.getFieldWidth() - 2, Rotation2d.PI);
+    checkReportedTarget(route, start, first.pose("Drive/PoseReset"));
+    // 首拍先读模型后调度重置，下一次输入才是红方起点。
+    int placed =
+        find(
+            frames,
+            init,
+            "红方模型起点",
+            f -> PoseError.between(f.pose("Simulation/GroundTruth"), start).withinTolerance());
+    int moving =
+        find(
+            frames,
+            placed,
+            "红方向场地负 X 运动",
+            f ->
+                f.pose("Simulation/GroundTruth").getX() < start.getX() - .1
+                    && f.number("RealOutputs/Auto/Phase") > 0
+                    && f.modelSpeed() > SETTLE_SPEED_METERS_PER_SECOND
+                    && f.output("Drive/Request").equals("Velocity"));
+    int end = find(frames, moving, "红方终态", f -> !f.output("Auto/Result").equals("RUNNING"));
+    if (route.equals("arc")) {
+      assertTrue(
+          frames.subList(moving, end).stream()
+              .anyMatch(f -> f.velocity("RealOutputs/Simulation/TrueVelocity").omega > .1),
+          "弧线应逆时针转动");
+    }
+    var done = frames.get(end);
+    assertEquals("SUCCESS", done.output("Auto/Result"), summary(done));
+    assertTrue(done.event("FollowTrajectory", "FINISH"));
+    var blue = expectedBlueEndpoint(route);
+    var expected =
+        new Pose2d(
+            dimensions.getFieldLength() - blue.getX(),
+            dimensions.getFieldWidth() - blue.getY(),
+            blue.getRotation().plus(Rotation2d.PI));
+    System.out.printf("%s 红方预期终点 %s%n", route, expected);
+    checkReportedTarget(route, expected, done.pose("Auto/TargetPose"));
+    checkStop(frames, end, expected);
+  }
+
+  private static void checkStop(List<Frame> active, int end, Pose2d expected) {
+    var parking = active.subList(end, active.size());
+    assertAll(
+        () -> checkSettled(active, end, expected),
+        () -> checkParking(parking),
+        () -> checkParkedPose(parking, expected, "RobotState/Pose/FusedPose"),
+        () -> checkParkedPose(parking, expected, "Simulation/GroundTruth"));
+  }
+
   private static void checkReportedTarget(String route, Pose2d expected, Pose2d reported) {
     // 比较的是两份目标值，只留浮点余量。车辆到点容差在 settled 中单独应用。
     double distance = reported.getTranslation().getDistance(expected.getTranslation());
@@ -101,7 +161,7 @@ public final class AutoChecks {
         distance <= 1e-6 && angle <= 1e-6,
         () ->
             route
-                + " 目标终点不符，预期 "
+                + " 目标准确位置不符，预期 "
                 + expected
                 + "，Auto/TargetPose 为 "
                 + reported

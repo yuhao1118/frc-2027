@@ -10,8 +10,9 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class FieldConstants {
   private FieldConstants() {}
 
-  // 2027 官方场地发布后只在这里更新选择；尺寸和标签位置直接从布局读取。
+  // 更换布局前按坐标迁移清单同步核对视觉、驾驶、Choreo 和日志。
   public static final Fields LAYOUT = Fields.FRC_2026_REBUILT_WELDED;
+  public static final String ORIGIN = "BLUE_CORNER";
 
   // 驾驶对位练习点；红方由 FieldTransforms 换边得到。
   public static final double PRACTICE_APPROACH_METERS = 0.60;
