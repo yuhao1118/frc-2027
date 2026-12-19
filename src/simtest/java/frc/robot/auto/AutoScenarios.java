@@ -8,6 +8,31 @@ import sim.GamepadState;
 import sim.SimDriver.Mode;
 
 public final class AutoScenarios {
+  public static void example(SimSession session, PoseState pose, boolean cancel) {
+    session.reportOnTimeout("Auto/Example", "Auto/Reason", "Superstructure/BlockedBy");
+    session.select(Mode.AUTO, "example");
+    session.waitFor("去程预览", () -> pose.healthy() && session.output("Auto/Name").equals("straight"));
+    session.enable();
+    session.checkWhileEnabled(
+        () -> {
+          if ("INCOMPLETE".equals(session.output("Auto/Example"))) {
+            throw new IllegalStateException(
+                "往返失败 "
+                    + session.output("Auto/Reason")
+                    + " "
+                    + session.output("Superstructure/BlockedBy"));
+          }
+        });
+    session.waitFor(
+        "等电梯",
+        () ->
+            "WAITING".equals(session.output("Auto/Example"))
+                && "MOVE_UPPER".equals(session.output("Superstructure/State")));
+    if (cancel) return;
+    session.waitFor("完成返程", () -> "SUCCESS".equals(session.output("Auto/Example")));
+    session.hold("观察停车", GamepadState.xbox(), .35);
+  }
+
   public static void complete(SimSession session, PoseState pose, String route) {
     selectAndStart(session, pose, route);
     waitForStop(session);

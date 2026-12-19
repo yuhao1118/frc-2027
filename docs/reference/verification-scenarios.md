@@ -33,10 +33,12 @@
 2. **交还底盘**。成功后继续运行约 0.35 s，底盘全程保持 Idle。停止自动模式前最后 100 ms 内，`Drive/State/Velocity` 和 `RealOutputs/Simulation/TrueVelocity` 两组线速度、角速度均须在原限值内。缺少完整观测或超过限值就失败。
 3. **停车后的偏差**。从成功帧到停止自动模式前，分别报告融合估计和模型真值相对预期终点的首末误差与峰值。任一帧超出 3 cm 或 1.5°，记录首次越界时刻并判整车验收失败。保留控制程序本身的完成结果，方便区分到位失败和停车后偏移。
 
-## 3. 六个可执行场景
+## 3. 可执行场景
 
 | 名称 | 要怎样操作 | 本次必须看到什么 |
 | --- | --- | --- |
+| `example` | 选 example，预览 straight，等待整个往返 | 去程在 (4, 2) 停稳，电梯到达 1.10 m 后启动 back，回到 (2, 2) 停车，Auto/Example 为 SUCCESS |
+| `example-cancel` | 选 example，在等电梯时禁用 | ExampleAuto 取消，Auto/Example 为 INCOMPLETE，不启动返程 |
 | `straight` | 启动前选 straight，等预览和定位就绪再开启自动模式 | FollowTrajectory 初始化，Phase 从零推进，Drive 下发速度且模型运动，在 (4 m, 2 m, 0 rad) 停稳，SUCCESS 和 FINISH 后保持 Idle |
 | `arc` | 同上，改选 arc | 同样检查初始化、运动和退出，在 (4 m, 3 m, 1 rad) 停稳。即使控制报 SUCCESS，走到直线终点也必须失败 |
 | `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
@@ -44,12 +46,12 @@
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
 | `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 
-以下是额外诊断或手动扩展项。按任务选择，六项成功不能推出下列项目都已验收。
+以下是额外诊断或手动扩展项。按任务选择，标准场景通过不能推出下列项目都已验收。
 
 ### 自动失败与交接
 
 - 运行中若 `RobotState/Pose/Healthy` 变假，核对同拍 `Auto/Reason=POSE_UNHEALTHY`、`Auto/Result=FAULT` 和 `Drive/Request=Idle`。恢复后不可自行启动。
-- 通过 [AutoFactoryTest](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java) 的原生协程示例检查两个门各触发一次、重启可重新触发、红蓝换边与首段重置一次。机构已就绪但首段超时、等待中抢占底盘或请求被替换时，续段不能启动。计划不连续或实际位置偏离时，续段应在发出运动请求前报 DISCONTINUITY，不能重置消除偏差。此场景仅用调度测试验证。
+- 通过 [AutoFactoryTest](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java) 的原生协程示例检查两个门各触发一次、重启可重新触发、红蓝换边与首段重置一次。机构已就绪但首段超时、等待中抢占底盘或请求被替换时，续段不能启动。计划不连续或实际位置偏离时，续段应在发出运动请求前报 DISCONTINUITY，不能重置消除偏差。替换和不连续等反例由调度测试覆盖，正常往返和等电梯时取消另由整车场景验证。
 - 在相同禁用 SIM 场景用一个 NT 客户端依次订阅摘要和全部 AdvantageKit 键。统一订阅周期，跳过初次同步后统计接收字节增量。恢复时核对 Issues 发空数组。
 
 ## 4. 补充检查

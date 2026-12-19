@@ -27,11 +27,14 @@ public final class AutoChecks {
     int moving = checkStart(run, route);
     var active = run.active();
     int end = find(active, moving, "路线终态", frame -> !"RUNNING".equals(frame.output("Auto/Result")));
+    checkFinish(active, end, route, expectedBlueEndpoint(route));
+  }
+
+  private static void checkFinish(List<Frame> active, int end, String route, Pose2d expected) {
     Frame done = active.get(end);
     assertEquals("SUCCESS", done.output("Auto/Result"), summary(done));
     assertTrue(done.event("FollowTrajectory", "FINISH"), "成功时缺少 FollowTrajectory 结束事件");
 
-    Pose2d expected = expectedBlueEndpoint(route);
     System.out.printf(
         "%s 蓝方预期终点 (%.3f m, %.3f m, %.3f rad)%n",
         route, expected.getX(), expected.getY(), expected.getRotation().getRadians());
@@ -42,6 +45,54 @@ public final class AutoChecks {
         () -> checkParking(parking),
         () -> checkParkedPose(parking, expected, "RobotState/Pose/FusedPose"),
         () -> checkParkedPose(parking, expected, "Simulation/GroundTruth"));
+  }
+
+  public static void example(SimLog run) {
+    int lift = checkLiftStart(run);
+    var active = run.active();
+    int back = find(active, lift, "返程", f -> f.event("FollowTrajectory", "INITIALIZE"));
+    var start = active.get(back);
+    assertEquals("back", start.output("Auto/Name"));
+    assertEquals("SUCCESS", start.output("Superstructure/RequestStatus"));
+    assertEquals("NONE", start.output("Superstructure/BlockedBy"));
+    assertEquals(1.1, start.number("RealOutputs/Elevator/Position"), .03);
+    assertTrue(start.flag("RealOutputs/Elevator/AtGoal"));
+    assertEquals(2, start.pose("Drive/PoseReset").getX(), 1e-6, "返程重置了位姿");
+    int end = find(active, back, "返程停车", f -> f.event("FollowTrajectory", "FINISH"));
+    assertEquals(2, active.stream().filter(f -> f.event("FollowTrajectory", "INITIALIZE")).count());
+    assertEquals("SUCCESS", active.getLast().output("Auto/Example"));
+    checkFinish(
+        active.subList(back, active.size()), end - back, "back", new Pose2d(2, 2, Rotation2d.ZERO));
+  }
+
+  public static void cancelExample(SimLog run) {
+    checkLiftStart(run);
+    assertEquals("WAITING", run.active().getLast().output("Auto/Example"));
+    assertTrue(run.after().getFirst().event("ExampleAuto", "INTERRUPT"));
+    assertEquals("INCOMPLETE", run.after().getLast().output("Auto/Example"));
+    assertTrue(run.after().stream().noneMatch(f -> f.event("FollowTrajectory", "INITIALIZE")));
+  }
+
+  private static int checkLiftStart(SimLog run) {
+    run.checkMode("AUTONOMOUS", "example");
+    var active = run.active();
+    int out = find(active, 0, "去程", f -> f.event("FollowTrajectory", "INITIALIZE"));
+    assertEquals("straight", active.get(out).output("Auto/Name"));
+    int stop = find(active, out, "去程结束", f -> f.event("FollowTrajectory", "FINISH"));
+    assertEquals("SUCCESS", active.get(stop).output("Auto/Result"));
+    var expected = expectedBlueEndpoint("straight");
+    checkSettled(active, stop, expected);
+    int lift =
+        find(active, stop, "等待上升", f -> "MOVE_UPPER".equals(f.output("Superstructure/State")));
+    int resume = lift;
+    while (resume < active.size() && !active.get(resume).event("FollowTrajectory", "INITIALIZE"))
+      resume++;
+    for (Frame frame : active.subList(stop, resume)) {
+      assertEquals("Idle", frame.output("Drive/Request"));
+      assertTrue(
+          PoseError.between(frame.pose("Simulation/GroundTruth"), expected).withinTolerance());
+    }
+    return lift;
   }
 
   public static void cancel(SimLog run, String route) {
