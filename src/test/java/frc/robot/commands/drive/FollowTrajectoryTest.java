@@ -115,6 +115,76 @@ class FollowTrajectoryTest {
   }
 
   @Test
+  void interruptedRetriesDoNotConsumeTheNextRunOrTriggerAGate() {
+    var io = new FakeDriveIO();
+    var pose = new PoseState(Timer::getTimestamp);
+    var scheduler = Scheduler.getDefault();
+    var path = straightLine(4);
+    boolean[] rejected = {false};
+    int[] gates = {0};
+    try (var drive = drive(io, pose)) {
+      tick(drive);
+      var auto =
+          new FollowTrajectory(
+                  drive,
+                  pose,
+                  "test",
+                  () -> Optional.of(path),
+                  () -> Optional.of(Alliance.BLUE),
+                  true,
+                  Timer::getTimestamp)
+              .withStallRecovery()
+              .onGate(1, () -> gates[0]++)
+              .abortWhen(() -> rejected[0]);
+
+      reachRetry(auto, io, drive);
+      scheduler.cancel(auto);
+      tick(drive);
+      assertEquals(FollowTrajectory.Result.CANCELLED, auto.result());
+      assertTrue(io.stopped);
+
+      reachRetry(auto, io, drive);
+      rejected[0] = true;
+      tick(drive);
+      assertEquals(FollowTrajectory.Reason.REQUEST_FAILED, auto.reason());
+      assertTrue(io.stopped);
+      rejected[0] = false;
+
+      reachRetry(auto, io, drive);
+      io.connected = false;
+      tick(drive);
+      assertEquals(FollowTrajectory.Reason.POSE_UNHEALTHY, auto.reason());
+      assertTrue(io.stopped);
+      io.connected = true;
+      tick(drive);
+      assertFalse(scheduler.isRunning(auto));
+
+      reachRetry(auto, io, drive);
+      for (int i = 0; i < 200 && scheduler.isRunning(auto); i++) tick(drive);
+      assertEquals(FollowTrajectory.Reason.BLOCKED, auto.reason());
+      assertEquals(FollowTrajectory.Result.FAULT, auto.result());
+      assertTrue(io.stopped);
+      assertFalse(scheduler.isRunning(auto));
+      assertEquals(0, gates[0]);
+      assertEquals(4, io.resets, "重试期间不得重置位姿");
+    }
+  }
+
+  private static void reachRetry(FollowTrajectory auto, FakeDriveIO io, Drive drive) {
+    Scheduler.getDefault().schedule(auto);
+    boolean moving = false;
+    boolean paused = false;
+    for (int i = 0; i < 300; i++) {
+      tick(drive);
+      assertEquals(FollowTrajectory.Result.RUNNING, auto.result());
+      if (io.requestedVelocity.vx > .6) moving = true;
+      if (moving && io.stopped) paused = true;
+      if (paused && io.requestedVelocity.vx > .05) return;
+    }
+    fail("未观察到行驶、暂停、低速重试");
+  }
+
+  @Test
   void staleOdometryStopsAndDoesNotResume() {
     var io = new FakeDriveIO();
     var pose = new PoseState(Timer::getTimestamp);

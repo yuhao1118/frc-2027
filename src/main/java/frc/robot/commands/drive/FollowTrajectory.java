@@ -6,6 +6,7 @@ import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.GatedTrajectoryFollower;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Recovery;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
@@ -44,6 +45,7 @@ public final class FollowTrajectory implements Command {
     UNKNOWN_ALLIANCE,
     POSE_UNHEALTHY,
     GATE_TIMEOUT,
+    BLOCKED,
     CANCELLED,
     REQUEST_FAILED,
     DISCONTINUITY
@@ -65,6 +67,7 @@ public final class FollowTrajectory implements Command {
   private Pose2d previousEnd;
   private final Map<Integer, Runnable> gateActions = new HashMap<>();
   private boolean registered = true;
+  private boolean allowRecovery;
   private BooleanSupplier requestFailed = () -> false;
 
   /** 续段只核对衔接，不用重置位姿来掩盖偏差。 */
@@ -95,6 +98,12 @@ public final class FollowTrajectory implements Command {
     if (gateActions.putIfAbsent(number, Objects.requireNonNull(action)) != null) {
       throw new IllegalArgumentException("Duplicate action for gate " + number);
     }
+    return this;
+  }
+
+  /** 只给事先确认沿途净空、允许一次低速重试的段显式开启。 */
+  public FollowTrajectory withStallRecovery() {
+    allowRecovery = true;
     return this;
   }
 
@@ -137,6 +146,7 @@ public final class FollowTrajectory implements Command {
     passedGates = 0;
     Logger.recordOutput("Auto/Name", name);
     Logger.recordOutput("Auto/Phase", 0.0);
+    Logger.recordOutput("Auto/Recovery", Recovery.OFF.name());
     Logger.recordOutput("Auto/GateIndex", 0);
     logResult();
     follower = null;
@@ -186,7 +196,10 @@ public final class FollowTrajectory implements Command {
     }
     follower =
         new GatedTrajectoryFollower(
-            trajectory, TrajectoryConstants.gateConfig(), TrajectoryConstants.followerTuning());
+            trajectory,
+            TrajectoryConstants.gateConfig(),
+            TrajectoryConstants.followerTuning(),
+            allowRecovery);
     if (resetStart) {
       drive.resetPose(start);
     }
@@ -209,8 +222,17 @@ public final class FollowTrajectory implements Command {
     Logger.recordOutput("Auto/GateIndex", res.gateIndex());
     Logger.recordOutput("Auto/Clamped", res.clamped());
     Logger.recordOutput("Auto/Status", res.status().name());
+    Logger.recordOutput("Auto/Recovery", res.recovery().name());
     Logger.recordOutput(
         "Auto/TargetPose", trajectory.sampleAt(res.phaseSeconds(), false).orElseThrow().getPose());
+    if (res.status() == Status.BLOCKED) {
+      finish(Result.FAULT, Reason.BLOCKED);
+      return;
+    }
+    if (res.recovery() == Recovery.PAUSED) {
+      drive.stop();
+      return;
+    }
     if (res.status() == Status.TIMEOUT) {
       finish(Result.TIMEOUT, Reason.GATE_TIMEOUT);
       return;
@@ -257,6 +279,9 @@ public final class FollowTrajectory implements Command {
   }
 
   private void logResult() {
+    if (result != Result.RUNNING && result != Result.SUCCESS && reason != Reason.BLOCKED) {
+      Logger.recordOutput("Auto/Recovery", Recovery.OFF.name());
+    }
     Logger.recordOutput("Auto/Result", result.name());
     Logger.recordOutput("Auto/Reason", reason.name());
   }

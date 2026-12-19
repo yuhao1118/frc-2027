@@ -30,8 +30,12 @@ public final class AutoScenarios {
   }
 
   public static void selectAndStart(SimSession session, PoseState pose, String route) {
-    session.reportOnTimeout("Auto/Result", "Auto/Reason");
-    session.select(Mode.AUTO, route);
+    selectAndStart(session, pose, route, route);
+  }
+
+  static void selectAndStart(SimSession session, PoseState pose, String option, String route) {
+    session.reportOnTimeout("Auto/Result", "Auto/Reason", "Auto/Recovery");
+    session.select(Mode.AUTO, option);
     session.waitFor("路线预览与定位", () -> pose.healthy() && session.output("Auto/Name").equals(route));
     start(session);
   }

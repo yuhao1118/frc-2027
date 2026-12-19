@@ -16,6 +16,14 @@
 - 在 `FollowTrajectory.run` 开始时冻结联盟。联盟未知、轨迹缺失或为空、定位不健康都拒绝起步，不重置位姿。途中定位失效立即结束，恢复后需重新启动。
 - 联盟轨迹变换由 `FieldTransforms.forAlliance` 处理：红方用 Choreo 的联盟变换（`Trajectory.flipped`）换到红方半场，轨迹与目标位姿共用这一变换；场地转换不在命令或跟随器内实现。
 
+### 受阻练习
+
+驾驶站另有 [recovery](../opmode/auto/RecoveryOpMode.java) 选项，预览和运行的轨迹名都是 straight。只有它通过 `withStallRecovery()` 明确允许一次低速重试。使用前须确认整段及周围净空。未验证的路线不要默认开启。受阻表示持续落后且运动接近停止，不能据此认定碰撞或前方畅通。
+
+- 判定和预算在 [StallRecovery](StallRecovery.java)，阈值在 [TrajectoryConstants](TrajectoryConstants.java)。仅普通移动段参与，近门、低速、原地转向和短暂减速仍走原流程。
+- 确认后停止推进轨迹并停车 150 ms，最多以 0.45 m/s 靠近冻结点，不重置位姿、不触发门。仅在朝向与侧偏符合要求、实测向前且距离缩短到容差内后继续。
+- 距离过大、驶过目标、试探无进展、总共达到 1.5 s 或第二次受阻，按 FAULT / BLOCKED 停车。定位丢失或请求失败可提前中断。复测见[整车场景](../../../../../../docs/reference/verification-scenarios.md#3-可执行场景)。
+
 ## 跟随算法
 
 `FollowTrajectory`（`commands/drive/`）对单条 Choreo 轨迹做过点门控跟随，核心算法在 `GatedTrajectoryFollower`（纯算法，可回放）：

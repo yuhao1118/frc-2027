@@ -132,6 +132,19 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 驾驶端可按 5 Hz 只取两个 NT 最新值。订阅 `/AdvantageKit/RealOutputs/RobotState/Health/Issues` 和 `/AdvantageKit/RealOutputs/Superstructure/BlockedBy`，调试再展开模块原始输入。复位中属于等待，空视觉帧不代表相机掉线。瞬态故障回看本地日志。其他客户端全量订阅时，总流量仍会增加。
 
+### 恢复练习的阶段
+
+`Auto/Recovery` 只描述当前段。OFF 为未开启或被外部中止。TRACKING 为正常跟随，CHECKING 正在核对低速和落后。PAUSED 时底盘 Idle，RETRYING 时低速靠近暂停点。两者期间 Phase 与 GateIndex 保持不变。RESUMED 表示已经用过本段的重试机会。段结束后一并看 Result，每次重新启动都会清除旧状态。
+
+| FAULT / BLOCKED 时的 Recovery | 含义 |
+| --- | --- |
+| NO_PROGRESS | 暂停后再试 0.5 s，距目标未缩短 4 cm |
+| DEADLINE | 从确认受阻算起已满 1.5 s |
+| OUTSIDE_CORRIDOR | 超过 0.6 m、侧偏超过 12 cm、朝向误差超过 15° 或目标已不在前方 |
+| SECOND_STALL | 本段已恢复过一次，再次确认受阻 |
+
+这些条件只识别运动受阻。请结合 `Drive/RequestedVelocity`、`Drive/State/Velocity`、`RobotState/Pose/FusedPose` 和目标判断原因，手动复核供电、定位与路线空间。
+
 ### 启动限流故障
 
 在 AdvantageScope 打开 `/RealOutputs/RobotState/Health/Issues`。每台读不到原限流配置的电机占一项，顺序与机构的 `LimitStatus` 数组一致。

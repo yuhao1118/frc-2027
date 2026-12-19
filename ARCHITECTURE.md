@@ -122,6 +122,8 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 视觉质量不足可降级至里程计驾驶；精确到点需要 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。轨迹结果区分 `RUNNING / SUCCESS / TIMEOUT / CANCELLED / FAULT / UNKNOWN_ALLIANCE`，进度满格不表示成功。当前生产示例 `straight` 与 `arc` 各运行单段。多段路线的编排位置是具体 OpMode，可运行的协程示例在 [AutoFactoryTest](src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java)，交接要求见[自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。首段 `first` 重置，续段 `next` 核对衔接。每段都要检查调度结果和本段是否成功。根图独占机构动作的调度。
 
+[recovery](src/main/java/frc/robot/opmode/auto/RecoveryOpMode.java) 仅为原直线练习显式开启一次受限重试。跟随器使用记录的位姿和速度判断持续受阻，暂停时冻结参考和过门，恢复失败按 FAULT / BLOCKED 停车。默认段与门口纠偏保持原行为。
+
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
 RobotContainer 经 `FieldAssembly.create()` 创建必需的原生 WPILib `Field`，并把同一对象交给视觉读取、解算、筛选和仿真。`field/` 统一维护布局选择、练习点、几何查询和联盟转换；其他模块不加载或复制场地，不修改原点。尺寸与三维标签位姿直接取布局，缺少布局会使启动失败。

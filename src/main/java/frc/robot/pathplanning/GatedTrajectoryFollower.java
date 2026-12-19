@@ -118,11 +118,32 @@ public final class GatedTrajectoryFollower {
       double correctionTimeoutSeconds,
       double sweepMaxStepMeters) {}
 
-  /** 跟随状态：运行中、成功（末端 settle 通过）或纠偏超时。 */
+  /** 跟随状态。受阻耗尽唯一重试机会时与原有的卡门超时分开报告。 */
   public enum Status {
     RUNNING,
     SUCCESS,
-    TIMEOUT
+    TIMEOUT,
+    BLOCKED
+  }
+
+  public enum Recovery {
+    OFF,
+    TRACKING,
+    CHECKING,
+    PAUSED,
+    RETRYING,
+    RESUMED,
+    NO_PROGRESS,
+    DEADLINE,
+    OUTSIDE_CORRIDOR,
+    SECOND_STALL;
+
+    boolean blocked() {
+      return switch (this) {
+        case NO_PROGRESS, DEADLINE, OUTSIDE_CORRIDOR, SECOND_STALL -> true;
+        default -> false;
+      };
+    }
   }
 
   /** 单周期输出：场地相对速度、参考进度、当前门序号与是否卡住。 */
@@ -131,7 +152,8 @@ public final class GatedTrajectoryFollower {
       ChassisVelocities fieldRelativeVelocity,
       double phaseSeconds,
       int gateIndex,
-      boolean clamped) {}
+      boolean clamped,
+      Recovery recovery) {}
 
   private static final double TIME_EPSILON = 1e-6;
 
@@ -139,6 +161,8 @@ public final class GatedTrajectoryFollower {
   private final List<Gate> gates;
   private final Tuning tuning;
   private final double totalTime;
+  private final StallRecovery recovery;
+  private Recovery stage = Recovery.OFF;
 
   private double phase;
   private int gateIndex;
@@ -157,6 +181,20 @@ public final class GatedTrajectoryFollower {
 
   public GatedTrajectoryFollower(
       Trajectory<SwerveSample> trajectory, GateConfig config, Tuning tuning) {
+    this(trajectory, config, tuning, false);
+  }
+
+  public GatedTrajectoryFollower(
+      Trajectory<SwerveSample> trajectory,
+      GateConfig config,
+      Tuning tuning,
+      boolean allowRecovery) {
+    if (allowRecovery) {
+      recovery = new StallRecovery();
+      stage = Recovery.TRACKING;
+    } else {
+      recovery = null;
+    }
     this.trajectory = trajectory;
     this.gates = config.buildGates(trajectory);
     this.tuning = tuning;
@@ -165,7 +203,7 @@ public final class GatedTrajectoryFollower {
 
   public Result step(double now, Pose2d pose, ChassisVelocities robotRelativeVelocity) {
     if (status != Status.RUNNING) {
-      return new Result(status, new ChassisVelocities(), phase, gateIndex, false);
+      return new Result(status, new ChassisVelocities(), phase, gateIndex, false, stage);
     }
     double dt = 0;
     if (lastNowSet) {
@@ -173,6 +211,30 @@ public final class GatedTrajectoryFollower {
     }
     lastNowSet = true;
     lastNow = now;
+
+    if (recovery != null) {
+      var reference = trajectory.sampleAt(phase, false).orElseThrow();
+      var gate = gates.get(gateIndex);
+      boolean awayFromGate =
+          phase < gate.timeSeconds() - tuning.advanceWindowSeconds()
+              && pose.getTranslation().getDistance(gate.pose().getTranslation())
+                  > TrajectoryConstants.RECOVERY_GATE_CLEARANCE_METERS;
+      stage =
+          recovery.update(
+              now, dt, pose, robotRelativeVelocity, reference, lastCommand, awayFromGate);
+      if (stage.blocked()) status = Status.BLOCKED;
+      if (stage == Recovery.PAUSED || stage == Recovery.RETRYING || status == Status.BLOCKED) {
+        // 走真实时间但不走轨迹时间，不验门、不扫过暂停前的位置。
+        lastPose = pose;
+        if (stage == Recovery.RETRYING) {
+          var retry = recovery.retryVelocity(reference, pose);
+          lastCommand = smooth(retry, true, reference.getPose(), pose, dt);
+        } else {
+          lastCommand = new ChassisVelocities();
+        }
+        return new Result(status, lastCommand, phase, gateIndex, false, stage);
+      }
+    }
 
     advancePhase(dt);
     var sample = trajectory.sampleAt(phase, false).orElseThrow();
@@ -200,7 +262,7 @@ public final class GatedTrajectoryFollower {
 
     lastPose = pose;
     lastCommand = command;
-    return new Result(status, command, phase, gateIndex, clampedNow);
+    return new Result(status, command, phase, gateIndex, clampedNow, stage);
   }
 
   private void advancePhase(double dt) {

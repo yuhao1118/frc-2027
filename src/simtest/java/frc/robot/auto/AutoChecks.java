@@ -24,7 +24,11 @@ public final class AutoChecks {
   }
 
   public static void finish(SimLog run, String route) {
-    int moving = checkStart(run, route);
+    finish(run, route, route);
+  }
+
+  static void finish(SimLog run, String option, String route) {
+    int moving = checkStart(run, option, route);
     var active = run.active();
     int end = find(active, moving, "路线终态", frame -> !"RUNNING".equals(frame.output("Auto/Result")));
     Frame done = active.get(end);
@@ -45,8 +49,16 @@ public final class AutoChecks {
   }
 
   public static void cancel(SimLog run, String route) {
-    checkStart(run, route);
-    assertEquals("RUNNING", run.active().getLast().output("Auto/Result"));
+    cancel(run, route, route);
+  }
+
+  static void cancel(SimLog run, String option, String route) {
+    int moving = checkStart(run, option, route);
+    var active = run.active();
+    // 取消前若已因定位等原因退出，指出首次退出的时间和原因。
+    for (var frame : active.subList(moving, active.size())) {
+      assertEquals("RUNNING", frame.output("Auto/Result"), summary(frame));
+    }
     var disabled = run.after();
     int cancelled =
         find(
@@ -66,8 +78,8 @@ public final class AutoChecks {
     assertTrue(disabled.getLast().modelSpeed() <= SETTLE_SPEED_METERS_PER_SECOND, "禁用后模型仍在运动");
   }
 
-  private static int checkStart(SimLog run, String route) {
-    run.checkMode("AUTONOMOUS", route);
+  private static int checkStart(SimLog run, String option, String route) {
+    run.checkMode("AUTONOMOUS", option);
     var active = run.active();
     int init =
         find(
