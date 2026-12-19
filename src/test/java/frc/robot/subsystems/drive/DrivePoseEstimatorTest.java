@@ -90,8 +90,138 @@ class DrivePoseEstimatorTest {
   }
 
   @Test
+  void odometryRecoveryNeedsANewFieldReference() {
+    sample(1, 0, 0);
+    estimator.reset(new Pose2d(2, 3, Rotation2d.PI));
+    assertTrue(estimator.precise());
+    sample(1.01, 0, 0);
+    var multi = new VisionObservation(Pose2d.ZERO, 1.01, .1, .1, true, true, "left");
+    assertEquals("Accepted", estimator.addVisionObservation(multi));
+    assertTrue(estimator.current().pose().getX() > 1);
+
+    now = 1.13;
+    var empty = new DriveIOInputs();
+    empty.connected = true;
+    empty.odometryValid = true;
+    estimator.update(empty);
+    assertFalse(estimator.healthy());
+    sample(1.14, 0, 0);
+    assertTrue(estimator.healthy());
+    assertFalse(estimator.precise());
+    assertEquals("NoOdometryHistory", estimator.addVisionObservation(multi));
+    var fresh = new VisionObservation(Pose2d.ZERO, 1.14, .1, .1, true, true, "left");
+    assertEquals("InitialMultiTagSeed", estimator.addVisionObservation(fresh));
+    assertTrue(estimator.precise());
+    assertEquals(DriveStateSnapshot.Quality.VISION, estimator.current().quality());
+    for (int i = 1; i <= 60; i++) sample(1.14 + .01 * i, 0, 0);
+    assertEquals(DriveStateSnapshot.Quality.SEEDED, estimator.current().quality());
+    assertTrue(estimator.precise());
+  }
+
+  @Test
+  void runningRecheckUsesExposurePoseAndNeverTeleports() {
+    var running = new DrivePoseEstimator(DriveConfig.combatA(), () -> now, () -> false);
+    now = 1;
+    running.update(stoppedBatch(now));
+    running.reset(Pose2d.ZERO);
+    var gap = new DriveIOInputs();
+    gap.connected = true;
+    gap.odometryValid = true;
+    now = 1.12;
+    running.update(gap);
+    assertFalse(running.healthy());
+    now = 1.13;
+    running.update(stoppedBatch(now));
+    assertTrue(running.healthy());
+    assertFalse(running.precise());
+
+    var close = new Pose2d(.05, 0, Rotation2d.ZERO);
+    var single = new VisionObservation(close, now, .1, .1, true, false, "left");
+    assertEquals("Accepted", running.addVisionObservation(single));
+    assertFalse(running.precise());
+    var far =
+        new VisionObservation(new Pose2d(.3, 0, Rotation2d.ZERO), now, .1, .1, true, true, "right");
+    assertEquals("Accepted", running.addVisionObservation(far));
+    assertFalse(running.precise());
+    var rotated =
+        new VisionObservation(new Pose2d(0, 0, Rotation2d.PI), now, .1, .1, true, true, "rear");
+    assertEquals("Accepted", running.addVisionObservation(rotated));
+    assertFalse(running.precise());
+
+    // 车已驶离曝光点，只有与历史位姿比较才能通过。
+    var check = new VisionObservation(close, now, .1, .1, true, true, "front");
+    now = 1.19;
+    var moved = stoppedBatch(now);
+    moved.sampleDistancesMeters = new double[] {.2, .2, .2, .2};
+    running.update(moved);
+    assertEquals("MultiTagReconfirmed", running.addVisionObservation(check));
+    assertTrue(running.precise());
+    assertTrue(running.current().pose().getX() > .15);
+
+    now = 1.20;
+    var restarted = stoppedBatch(now);
+    restarted.deviceReset = true;
+    running.update(restarted);
+    now = 1.21;
+    running.update(stoppedBatch(now));
+    var matching =
+        new VisionObservation(running.current().pose(), now, .1, .1, true, true, "front");
+    assertEquals("Accepted", running.addVisionObservation(matching));
+    assertFalse(running.precise());
+  }
+
+  @Test
+  void longGapCannotBeReconfirmedWhileDriving() {
+    var running = new DrivePoseEstimator(DriveConfig.combatA(), () -> now, () -> false);
+    now = 1;
+    running.update(stoppedBatch(now));
+    running.reset(Pose2d.ZERO);
+    var gap = new DriveIOInputs();
+    gap.connected = true;
+    gap.odometryValid = true;
+    now = 1.5;
+    running.update(gap);
+    now = 1.51;
+    running.update(stoppedBatch(now));
+    var fresh = new VisionObservation(Pose2d.ZERO, now, .1, .1, true, true, "front");
+    assertEquals("Accepted", running.addVisionObservation(fresh));
+    assertFalse(running.precise());
+  }
+
+  @Test
+  void firstFreshBatchCannotHideAGapBetweenSamples() {
+    var running = new DrivePoseEstimator(DriveConfig.combatA(), () -> now, () -> false);
+    now = 1;
+    running.update(stoppedBatch(now));
+    running.reset(Pose2d.ZERO);
+    now = 1.01;
+    running.update(stoppedBatch(now));
+    now = 1.12;
+    running.update(stoppedBatch(now));
+    assertTrue(running.healthy());
+    assertFalse(running.precise());
+    assertTrue(running.samplePose(1.05).isEmpty());
+
+    // 没有在 .5 s 时恰好执行一次空周期，首批恢复样本也应能区分长中断。
+    now = 1.63;
+    running.update(stoppedBatch(now));
+    var fresh = new VisionObservation(Pose2d.ZERO, now, .1, .1, true, true, "front");
+    assertEquals("Accepted", running.addVisionObservation(fresh));
+    assertFalse(running.precise());
+  }
+
+  @Test
+  void oldMultiTagMayFuseButCannotInitialize() {
+    sample(1, 0, 0);
+    for (int i = 1; i <= 50; i++) sample(1 + .01 * i, 0, 0);
+    var old = new VisionObservation(Pose2d.ZERO, 1, .1, .1, true, true, "left");
+    assertEquals("Accepted", estimator.addVisionObservation(old));
+    assertFalse(estimator.precise());
+  }
+
+  @Test
   void multiTagSeedsOnlyWhileDisabled() {
-    // 首条合格的多标签观测在禁用时播种；使能后同样的观测只融合、不重置。
+    // 首条合格的多标签观测在禁用时播种，启动后同样的观测只融合。
     sample(1, 0, 0);
     var observation =
         new VisionObservation(
@@ -100,6 +230,8 @@ class DrivePoseEstimatorTest {
     enabled.update(stoppedBatch(1));
     assertEquals("Accepted", enabled.addVisionObservation(observation));
     assertFalse(enabled.current().pose().getRotation().equals(Rotation2d.fromDegrees(30)));
+    assertTrue(enabled.healthy());
+    assertFalse(enabled.precise());
 
     assertEquals("InitialMultiTagSeed", estimator.addVisionObservation(observation));
     assertEquals(Rotation2d.fromDegrees(30), estimator.current().pose().getRotation());

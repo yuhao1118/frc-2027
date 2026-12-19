@@ -10,7 +10,6 @@ import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayDeque;
-import java.util.function.Function;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.RobotState;
@@ -129,7 +128,7 @@ class VisionTest {
         Math.toRadians(30),
         tagCount,
         distance,
-        .9,
+        .05,
         independentHeading,
         solve);
   }
@@ -204,7 +203,15 @@ class VisionTest {
 
   @Test
   void constrainedFrameFusesTranslationOnly() {
-    // CONSTRAINED 帧不带独立航向：只融合平移，航向保持陀螺仪给出的角度。
+    singleTagBeforeMultiTag(FrameObservation.SolveStrategy.CONSTRAINED);
+  }
+
+  @Test
+  void singleTagHeadingCannotClaimTheFirstMultiTagSeed() {
+    singleTagBeforeMultiTag(FrameObservation.SolveStrategy.SINGLE_TAG_PNP);
+  }
+
+  private void singleTagBeforeMultiTag(FrameObservation.SolveStrategy first) {
     beginDisabled();
     var frames = new ArrayDeque<FrameObservation>();
     var io =
@@ -217,22 +224,28 @@ class VisionTest {
             frames.clear();
           }
         };
-    Function<Double, FrameObservation> constrained =
-        time -> frame(time, 1, 2, false, FrameObservation.SolveStrategy.CONSTRAINED);
-    Function<Double, FrameObservation> multiTag =
-        time -> frame(time, 2, 2, true, FrameObservation.SolveStrategy.MULTITAG);
+    boolean independentHeading = first == FrameObservation.SolveStrategy.SINGLE_TAG_PNP;
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive = drive(poseState);
         var vision = new Vision(io, FieldAssembly.create(), drive)) {
-      frames.add(constrained.apply(Timer.getTimestamp()));
+      frames.add(frame(Timer.getTimestamp(), 1, 2, independentHeading, first));
       cycle(drive, vision);
       assertTrue(poseState.getPose().getX() > .1);
-      assertEquals(0, poseState.getRotation().getDegrees(), 1e-3);
+      if (independentHeading) {
+        assertTrue(poseState.getRotation().getDegrees() > 0);
+      } else {
+        assertEquals(0, poseState.getRotation().getDegrees(), 1e-3);
+      }
+      assertTrue(poseState.healthy());
+      assertFalse(poseState.precise());
 
-      // 对照：多标签帧带独立航向，禁用时把位姿播种到 30°。
-      SimHooks.stepTiming(.1);
-      frames.add(multiTag.apply(Timer.getTimestamp()));
+      // 同一静止位置，40 ms 后的多标签仍应建立完整场地基准。
+      SimHooks.stepTiming(.04);
+      frames.add(frame(Timer.getTimestamp(), 2, 2, true, FrameObservation.SolveStrategy.MULTITAG));
       cycle(drive, vision);
+      assertTrue(poseState.precise());
+      assertEquals(2.5, poseState.getPose().getX(), 1e-9);
+      assertEquals(3, poseState.getPose().getY(), 1e-9);
       assertEquals(30, poseState.getRotation().getDegrees(), 1e-6);
     } finally {
       SimHooks.resumeTiming();
