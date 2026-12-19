@@ -17,6 +17,12 @@
 
 按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。
 
+### 在桌面复现底盘异常
+
+例如 `./gradlew simAcceptance -Pscenario=odom-loss`。重跑相同命令会创建新日志。启动、运动和恢复按实际反馈触发，周期调度会让实测时长略有变化。观察 [DriveFaultChecks](../../src/simtest/java/frc/robot/drive/DriveFaultChecks.java) 打印的时间窗口。
+
+[DriveFaultScenarios](../../src/simtest/java/frc/robot/drive/DriveFaultScenarios.java) 只切换桌面 HAL 设备 `6766:Drive` 的输入。两个输入默认关闭，步骤结束或异常退出时释放。短暂撤掉模块请求用于观察控制请求与模型运动之间的差别，未模拟碰撞、打滑、车轮堵转或电流尖峰。不要在实车上复刻本场景。
+
 ## 2. 启动与输入
 
 从[验收操作](../guidance/acceptance.md)选择输入，自动执行用 `./gradlew simAcceptance -Pscenario=名称`。每个场景各起一个进程，`restart` 在同一进程里启动两次自动模式。按[日志契约](logging.md)确认本次日志、驾驶站连接、联盟、模式与选项。
@@ -33,7 +39,7 @@
 2. **交还底盘**。成功后继续运行约 0.35 s，底盘全程保持 Idle。停止自动模式前最后 100 ms 内，`Drive/State/Velocity` 和 `RealOutputs/Simulation/TrueVelocity` 两组线速度、角速度均须在原限值内。缺少完整观测或超过限值就失败。
 3. **停车后的偏差**。从成功帧到停止自动模式前，分别报告融合估计和模型真值相对预期终点的首末误差与峰值。任一帧超出 3 cm 或 1.5°，记录首次越界时刻并判整车验收失败。保留控制程序本身的完成结果，方便区分到位失败和停车后偏移。
 
-## 3. 六个可执行场景
+## 3. 可执行场景
 
 | 名称 | 要怎样操作 | 本次必须看到什么 |
 | --- | --- | --- |
@@ -41,10 +47,13 @@
 | `arc` | 同上，改选 arc | 同样检查初始化、运动和退出，在 (4 m, 3 m, 1 rad) 停稳。即使控制报 SUCCESS，走到直线终点也必须失败 |
 | `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
 | `restart` | arc 行驶中停止自动模式，确认取消后再启动 | 第一段同禁用停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。重启这条路线时模型会回到起点 |
+| `odom-brief` | straight 轮速建立后让样本无效约 30 ms | 采样曾被拦下，缺口不足 100 ms，定位健康，原路线停稳 |
+| `odom-loss` | 同上，持续约 250 ms | 末个有效采样满 100 ms 的首周期报告 POSE_UNHEALTHY、FAULT、Idle，恢复后保持停车 |
+| `drive-pause` | straight 运动中让仿真设备约 200 ms 不执行模块目标 | 仍请求前进，模型速度降到一半以下，恢复后完成直线 |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
 | `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 
-以下是额外诊断或手动扩展项。按任务选择，六项成功不能推出下列项目都已验收。
+以下是额外诊断或手动扩展项。按任务选择，标准场景通过不能推出下列项目都已验收。
 
 ### 自动失败与交接
 

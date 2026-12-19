@@ -1,0 +1,6 @@
+# 调研记录
+
+- [1678 C2026 0f403dd · GeneratedDrivetrain](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/robot/subsystems/drive/GeneratedDrivetrain.java#L229-L240) 推进厂商模拟。[AutoModeBase](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/robot/autos/AutoModeBase.java#L170-L187) 的 simulateCrash 可直接命中判定。保留快速复现思路，本项目需要验证判定本身，故把扰动前移到 IO。
+- [2910 2026 921c85b · MapleSimSwerveDrivetrain.update](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/utils/simulation/MapleSimSwerveDrivetrain.java#L116-L164) 把物理量送回设备模拟。沿用传感器反馈链，本轮无需引入额外物理引擎。
+- [254 2025 ae1aa58 · MapleSimSwerveDrivetrain.update](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/utils/simulations/MapleSimSwerveDrivetrain.java#L125-L177) 将设备反馈和控制意图分开，适合交叉检查。模型仍用已验证的 CTRE 官方版本。
+- [WPILib Device Simulation](https://docs.wpilib.org/en/latest/docs/software/wpilib-tools/robot-simulation/device-sim.html) 描述 SimDeviceSim 按名称访问模拟设备。用本机 2027.0.0-alpha-8 的 hal-java、wpilibj-java 核实 Direction.INPUT、createBoolean 和 getBoolean。
