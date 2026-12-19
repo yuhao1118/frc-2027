@@ -35,7 +35,7 @@
 
 ## GitHub CI
 
-目标为 `main` 的 PR 在创建、重新打开或收到新提交时会触发 [CI](../../.github/workflows/ci.yml)。推送到 `main` 也会触发检查。需要手动运行时，在 GitHub 打开 **Actions → CI → Run workflow**。
+目标为 `main` 的 PR 在创建、重新打开或收到新提交时会触发 [CI](../../.github/workflows/ci.yml)。推送到 `main` 也会触发检查。工作流合入 `main` 后，有写入权限的成员可从 GitHub 的 **Actions → CI → Run workflow** 手动运行。
 
 CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，依次运行以下命令。
 
@@ -46,7 +46,10 @@ CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，依次运行以下�
 
 第一步检查格式、构建、普通测试和模拟驾驶站输入。第二步启动整车，用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-六个可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
 
-失败时先看 PR 的 **Checks** 中最早报错的步骤。已生成的测试报告和本次仿真日志可在该次运行的 **Artifacts → test-results** 下载，保留 7 天。若在下载依赖或编译时失败，可能尚未生成这些文件。
+失败时先看 PR 的 **Checks** 中最早报错的步骤。
+
+- 下载依赖或编译失败时可能还没有报告。若 Maven Central 返回 [HTTP 429](https://central.sonatype.org/faq/429-error/)，等待限流解除后，在该次运行中选择 **Re-run jobs → Re-run failed jobs**。
+- 测试或仿真失败时，在该次运行的 **Artifacts → test-results** 下载已生成的测试报告和仿真日志，保留期为 7 天。
 
 ## Sim IO 实现与仿真验收
 
