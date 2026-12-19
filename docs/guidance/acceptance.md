@@ -21,7 +21,7 @@
 ./gradlew simAcceptance -Pscenario=elevator
 ```
 
-第二行就能单独完成验收。默认蓝方 1 号站，端口 0，起点 `2,2,0`，相机种子 `6766`。复现时可显式指定，如 `./gradlew simAcceptance -Pscenario=arc "-Dfrc.sim.pose=2,2,0" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。[六个场景](../reference/verification-scenarios.md)列出每项实际覆盖和额外人工边界。
+第二行就能单独完成验收。默认蓝方 1 号站，端口 0，起点 `2,2,0`，相机种子 `6766`。复现时可显式指定，如 `./gradlew simAcceptance -Pscenario=arc "-Dfrc.sim.pose=2,2,0" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。[场景表](../reference/verification-scenarios.md)列出每项实际覆盖和额外人工边界。
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
