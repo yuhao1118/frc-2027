@@ -120,7 +120,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；SIM 与 REPLAY 用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
-视觉质量不足可降级至里程计驾驶；精确到点需要 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。轨迹结果区分 `RUNNING / SUCCESS / TIMEOUT / CANCELLED / FAULT / UNKNOWN_ALLIANCE`，进度满格不表示成功。当前生产示例 `straight` 与 `arc` 各运行单段。多段路线的编排位置是具体 OpMode，可运行的协程示例在 [AutoFactoryTest](src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java)，交接要求见[自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。首段 `first` 重置，续段 `next` 核对衔接。每段都要检查调度结果和本段是否成功。根图独占机构动作的调度。
+视觉质量不足可降级至里程计驾驶；精确到点需要 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。轨迹结果区分 `RUNNING / SUCCESS / TIMEOUT / CANCELLED / FAULT / UNKNOWN_ALLIANCE`，进度满格不表示成功。`straight` 与 `arc` 各运行单段。驾驶站选择 `example` 可运行[两段协程示例](src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)，交接要求见[自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。首段 `first` 重置，续段 `next` 核对衔接。每段都要检查调度结果和本段是否成功。根图独占机构动作的调度。
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
