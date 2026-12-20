@@ -1,6 +1,6 @@
 // 持有底盘控制与物理模型的不可变参数。
 // 轮组几何与传动从官方生成常量读取，读取模型不会创建运动设备。
-// 开题前两个队号共用同一台实测底盘，各自保留生成入口。
+// 开题前两队使用同一台实测底盘，分开配置便于新车装配后独立标定。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
@@ -66,49 +66,58 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
   }
 
   public static DriveConfig combatA() {
-    return testChassis(
-        "6766-A",
-        TunerConstants6766.FrontLeft,
-        TunerConstants6766.FrontRight,
-        TunerConstants6766.BackLeft,
-        TunerConstants6766.BackRight);
-  }
-
-  public static DriveConfig combatB() {
-    return testChassis(
-        "12429-B",
-        TunerConstants12429.FrontLeft,
-        TunerConstants12429.FrontRight,
-        TunerConstants12429.BackLeft,
-        TunerConstants12429.BackRight);
-  }
-
-  private static DriveConfig testChassis(
-      String id,
-      SwerveModuleConstants<?, ?, ?> frontLeft,
-      SwerveModuleConstants<?, ?, ?> frontRight,
-      SwerveModuleConstants<?, ?, ?> backLeft,
-      SwerveModuleConstants<?, ?, ?> backRight) {
-    var locations =
-        List.of(location(frontLeft), location(frontRight), location(backLeft), location(backRight));
-    double speed = frontLeft.SpeedAt12Volts;
+    var frontLeft = location(TunerConstants6766.FrontLeft);
+    double speed = TunerConstants6766.FrontLeft.SpeedAt12Volts;
     return new DriveConfig(
-        id,
+        "6766-A",
         "test-chassis-20261220",
         new DriveModel(
             "KrakenX60",
             46.2,
             10.11099365,
-            frontLeft.WheelRadius,
-            frontLeft.DriveMotorGearRatio,
-            frontLeft.SteerMotorGearRatio,
-            frontLeft.CouplingGearRatio,
-            locations,
+            TunerConstants6766.FrontLeft.WheelRadius,
+            TunerConstants6766.FrontLeft.DriveMotorGearRatio,
+            TunerConstants6766.FrontLeft.SteerMotorGearRatio,
+            TunerConstants6766.FrontLeft.CouplingGearRatio,
+            List.of(
+                frontLeft,
+                location(TunerConstants6766.FrontRight),
+                location(TunerConstants6766.BackLeft),
+                location(TunerConstants6766.BackRight)),
             speed,
             speed,
-            speed / locations.getFirst().getNorm(),
+            speed / frontLeft.getNorm(),
             1.2,
-            frontLeft.SlipCurrent,
+            TunerConstants6766.FrontLeft.SlipCurrent,
+            12,
+            false,
+            false));
+  }
+
+  public static DriveConfig combatB() {
+    var frontLeft = location(TunerConstants12429.FrontLeft);
+    double speed = TunerConstants12429.FrontLeft.SpeedAt12Volts;
+    return new DriveConfig(
+        "12429-B",
+        "test-chassis-20261220",
+        new DriveModel(
+            "KrakenX60",
+            46.2,
+            10.11099365,
+            TunerConstants12429.FrontLeft.WheelRadius,
+            TunerConstants12429.FrontLeft.DriveMotorGearRatio,
+            TunerConstants12429.FrontLeft.SteerMotorGearRatio,
+            TunerConstants12429.FrontLeft.CouplingGearRatio,
+            List.of(
+                frontLeft,
+                location(TunerConstants12429.FrontRight),
+                location(TunerConstants12429.BackLeft),
+                location(TunerConstants12429.BackRight)),
+            speed,
+            speed,
+            speed / frontLeft.getNorm(),
+            1.2,
+            TunerConstants12429.FrontLeft.SlipCurrent,
             12,
             false,
             false));

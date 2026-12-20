@@ -12,6 +12,6 @@ class PowerConfigTest {
   @Test
   void bothTeamsUseTheTestChassisPdp() {
     assertEquals(new PowerConfig(CANPort.CAN_S1, 13, ModuleType.CTRE), PowerConfig.combatA());
-    assertEquals(PowerConfig.combatA(), PowerConfig.combatB());
+    assertEquals(new PowerConfig(CANPort.CAN_S1, 13, ModuleType.CTRE), PowerConfig.combatB());
   }
 }

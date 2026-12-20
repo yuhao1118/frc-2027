@@ -20,6 +20,6 @@ record PowerConfig(CANPort port, int id, ModuleType type) {
   }
 
   static PowerConfig combatB() {
-    return combatA();
+    return new PowerConfig(CANPort.CAN_S1, 13, ModuleType.CTRE);
   }
 }
