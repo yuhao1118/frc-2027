@@ -1,6 +1,5 @@
 # 实施设计
 
-1. 用 [6766 输入](../../generation/ctre/swerve.json) 同步 [12429 输入](../../generation/ctre/swerve-b.json)，保留各自队号。用官方生成流程更新两套常量，复核相同的实测增益、限流和速度。
-2. 两队在 `DriveConfig` 和 `PowerConfig` 中分别构造配置，参数相同，互不引用。Phoenix 装配时会修改传入的配置。在各自的副本上设置 RemoteCANcoder 和 ±12 V，SIM 只对仿真副本清零耦合比。
-3. 两队使用相同的普通电压控制、X60 行走电机模型、100 Hz 里程计和 S1 上的 CTRE PDP 13。保留现有驾驶、配电保护及日志接口。
-4. 撤回通用文档改动。开题后按新车实物更新相应队号的参数，再单独测试。
+1. 6766 和 12429 的生成输入仅队号不同。保留实测轮位、零偏、传动、增益、限流和速度。两队分别构造 `DriveConfig` 和 `PowerConfig`，均用 S1 经典 CAN、100 Hz 里程计和 CTRE PDP 13。
+2. 恢复主线的 Drive、DriveIOCombatA/B、DriveIOPhoenix、DriveIOSim 和 MotorModels。生成配置使用 FusedCANcoder 和默认电压峰值。行走与转向沿用带 EnableFOC 的电压请求。无 Pro 时由设备回退，PathPlanner 仍使用主线的 FOC 电机模型。
+3. 保留现有驾驶、保护、依赖和路线。本次只更新 PR，不部署。

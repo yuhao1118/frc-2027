@@ -31,6 +31,7 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
       double slipCurrentAmps,
       double maxSteerRate,
       boolean canFd,
+      // 表示请求 FOC。电压模式下未授权的设备会自动回退。
       boolean proLicensed) {
     public DriveModel {
       locations = List.copyOf(locations);
@@ -91,7 +92,7 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
             TunerConstants6766.FrontLeft.SlipCurrent,
             12,
             false,
-            false));
+            true));
   }
 
   public static DriveConfig combatB() {
@@ -120,7 +121,7 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
             TunerConstants12429.FrontLeft.SlipCurrent,
             12,
             false,
-            false));
+            true));
   }
 
   private static Translation2d location(SwerveModuleConstants<?, ?, ?> module) {

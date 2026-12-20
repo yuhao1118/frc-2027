@@ -10,6 +10,7 @@ import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.signals.StaticFeedforwardSignValue;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
+import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -85,6 +86,17 @@ class TunerConstantsTest {
       var steer = module.SteerMotorInitialConfigs.CurrentLimits;
       assertTrue(steer.StatorCurrentLimitEnable);
       assertEquals(60, steer.StatorCurrentLimit);
+    }
+  }
+
+  @Test
+  void bothTeamsUsePhoenixFeedbackAndVoltageDefaults() {
+    for (var module : MODULES) {
+      assertEquals(SteerFeedbackType.FusedCANcoder, module.FeedbackSource);
+      for (var motor : List.of(module.DriveMotorInitialConfigs, module.SteerMotorInitialConfigs)) {
+        assertEquals(16, motor.Voltage.PeakForwardVoltage);
+        assertEquals(-16, motor.Voltage.PeakReverseVoltage);
+      }
     }
   }
 

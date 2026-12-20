@@ -88,7 +88,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
     // generator 与物理导出共用模型，模块配置保持每台底盘独立。
     var model = config.drive();
-    var motor = MotorModels.create(model);
+    var motor = MotorModels.create(model.motor());
     var module =
         new ModuleConfig(
             model.wheelRadiusMeters(),

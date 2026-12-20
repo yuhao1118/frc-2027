@@ -1,22 +1,20 @@
-// 6766 实车底盘 IO，按队号绑定对应的生成常量。
-// 每次装配使用独立的轮组配置，避免 Phoenix 写回生成常量。
+// CombatA 真实底盘 IO：绑定 CombatA 配置，复用共用 Phoenix 后端，使用官方生成的增益。
+// 装配层按代号选用；实车代号直接创建本类。
 package frc.robot.subsystems.drive;
 
-import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 
+/** CombatA 的真实底盘 IO；配置由 DriveConfig.combatA() 一次绑定，增益由 native 构造应用。 */
 public final class DriveIOCombatA extends DriveIOPhoenix {
   public DriveIOCombatA(TalonFXLimitWriter limitWriter) {
-    super(limitWriter, DriveConfig.combatA(), TunerConstants6766.DrivetrainConstants, modules());
-  }
-
-  static SwerveModuleConstants<?, ?, ?>[] modules() {
-    return new SwerveModuleConstants<?, ?, ?>[] {
-      moduleCopy(TunerConstants6766.FrontLeft),
-      moduleCopy(TunerConstants6766.FrontRight),
-      moduleCopy(TunerConstants6766.BackLeft),
-      moduleCopy(TunerConstants6766.BackRight)
-    };
+    super(
+        limitWriter,
+        DriveConfig.combatA(),
+        TunerConstants6766.DrivetrainConstants,
+        TunerConstants6766.FrontLeft,
+        TunerConstants6766.FrontRight,
+        TunerConstants6766.BackLeft,
+        TunerConstants6766.BackRight);
   }
 }

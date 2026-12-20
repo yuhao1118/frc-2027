@@ -21,7 +21,7 @@ class RobotIdentityTest {
     assertEquals(46.2, model.massKg());
     assertEquals(10.11099365, model.inertiaKgMetersSquared());
     assertEquals(1.2, model.friction());
-    assertFalse(model.proLicensed());
+    assertTrue(model.proLicensed());
     assertFalse(model.canFd());
     assertEquals(100, model.odometryHz());
     assertEquals(0.0508, model.wheelRadiusMeters(), 1e-12);
