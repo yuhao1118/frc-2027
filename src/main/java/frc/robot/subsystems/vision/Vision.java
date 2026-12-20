@@ -62,15 +62,7 @@ public final class Vision implements AutoCloseable {
       }
       if (reason.isEmpty()) {
         lastCapture.put(camera, f.captureTime());
-        drive.addVisionObservation(
-            new VisionObservation(
-                f.pose(),
-                f.captureTime(),
-                f.xyStdDev(),
-                f.yawStdDev(),
-                f.independentHeading(),
-                f.independentHeading() && f.tagCount() >= 2,
-                camera));
+        drive.addVisionObservation(f.toObservation(camera));
         lastAccepted = now;
         reason = "Published";
       }

@@ -23,7 +23,8 @@
 | `subsystems/drive/Drive.java` | **唯一底盘资源**（Mechanism），**负责融合位姿** | 读底盘输入时更新位姿估计，每周期在视觉融合完成后发布一次状态，发布轮组目标；对外提供 `resetPose()`、`addVisionObservation()`、`sampleHeading()`、`rawHeading()`、`publishState()` |
 | `robotstate/PoseState.java` | **位姿、速度和健康状态的唯一读取入口**（普通类，不是机构） | 由 `RobotContainer` 创建；只接收 `Drive` 发布的快照，保存最新一份，提供 `getPose()`、`getVelocity()`、`healthy()`、`precise()` 和 `predict()`，并把位姿的状态日志记录在 `RobotState/Pose/*` |
 | `subsystems/drive/DrivePoseEstimator.java` | 底盘的位姿估计器（包内私有，纯算法，不碰硬件） | 一个 `SwerveDrivePoseEstimator`（融合）、一个 `SwerveDriveOdometry`（纯里程计诊断）、1.5 s 位姿/航向历史缓冲；只被主线程访问 |
-| `subsystems/vision/VisionObservation.java` | 相机交给底盘位姿估计的观测记录 | 位姿、曝光时刻、XY/航向标准差、是否有独立航向、是否适合播种、来源相机名 |
+| `subsystems/drive/VisionConvergence.java` | 底盘内部的持续一致性检查 | 分开记录优质单标签与多标签的帧数和时间，供估计器决定何时允许对位 |
+| `subsystems/vision/VisionObservation.java` | 相机交给底盘位姿估计的观测记录 | 位姿、曝光时刻、XY/航向标准差、航向来源与确认资格、来源相机名 |
 | `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程做帧筛选 + 逐相机去重，把合格观测直接交给 `Drive` |
 | `subsystems/vision/FrameObservation.java` | 单帧解算结果（结构化记录） | 完整位姿/时间/质量；带 `rejection()` 筛选和 `Solver`（PhotonVision 原始结果 → 观测） |
 | `subsystems/vision/VisionIO*.java` | 相机设备边界 | 真实相机 / 仿真 / 回放各自一个实现，只取帧、不过滤、不融合 |
@@ -92,11 +93,11 @@
 | 排序 | `frames.sort(captureTime, cameraIndex)` | 跨相机按曝光时刻排序 | 单帧，无需排 |
 | 筛选 | `f.rejection(field, now)` → 见第 3 步 | 先判定帧质量 | 通过（多标签、位姿合理） |
 | 去重 | `captureTime <= lastCapture[相机]` 时拒绝 | 只对通过筛选的帧检查 `DuplicateOrOutOfOrder`，传给底盘前更新该相机时间 | 首帧，通过 |
-| 交付 | `drive.addVisionObservation(new VisionObservation(...))` | 合格帧直接交给底盘的位姿估计器，当周期融合 | 融合并播种 |
+| 交付 | `drive.addVisionObservation(f.toObservation(camera))` | 合格帧直接交给底盘的位姿估计器，当周期融合 | 融合并播种 |
 
 > 注意：`Vision` **只筛选**，不融合。融合在 `Drive.addVisionObservation` 里。`VisionObservation` 是相机厂商无关的——`Vision` 把 `FrameObservation`（PhotonVision 特有）翻译成它，底盘位姿估计器不知道相机牌子。
 
-> **常规发布在融合结束后。** 读输入和融合视觉的过程中 `Drive` 不发布。本周期的里程计和视觉融合都完成后，`RobotContainer` 调用一次 `drive.publishState()`，把最终的状态（位姿、速度、健康标志、质量）交给 `PoseState`，同时记录 `RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`。重置位姿发生在调度阶段，`Drive.resetPose` 会立即再发布一次。
+> **常规发布在融合结束后。** 读输入和融合视觉的过程中 `Drive` 不发布。本周期的里程计和视觉融合都完成后，`RobotContainer` 调用一次 `drive.publishState()`，把最终的状态（位姿、速度、健康标志、质量）交给 `PoseState`，同时记录 `RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。重置位姿发生在调度阶段，`Drive.resetPose` 会立即再发布一次。
 
 ## 第 2 步｜里程计更新 `DrivePoseEstimator.update(inputs)`
 
@@ -118,6 +119,20 @@
 
 ## 第 3 步｜视觉帧筛选 `FrameObservation.rejection(field, now)`
 
+先看相机给了什么。一次曝光只有一个结果。标定能让相机看懂像素和角度之间的关系，但一张图里可能只有一个标签，也可能因为角点损坏而无法使用地面约束。
+
+| 解算结果 | 需要的输入 | 输出给底盘 | 能否建立场地基准 |
+| --- | --- | --- | --- |
+| `MULTITAG` | 同一张图里多个已知标签的联合解、相机安装位置 | 位置、独立朝向 | 禁用时可直接建立，运行中可累计 |
+| `FREE_HEADING_SINGLE_TAG` | 一张优质标签的四个角点、内参、安装位置、标签地图和这张图的 3D 初值 | 在地面上重新估计位置和朝向 | 可以累计 |
+| `QUALIFIED_SINGLE_TAG_PNP` | 同一优质标签的 3D 初值，地面解缺失或不一致 | 保留原本独立求出的位置和朝向 | 可以累计 |
+| `CONSTRAINED` | 其他已知目标的角点、内参、3D 初值和拍照时的历史朝向 | 用历史朝向帮助计算位置，只修正位置 | 不累计 |
+| `SINGLE_TAG_PNP` | 普通约束解不可用，但相机已有歧义 ≤ 0.20 的可靠 3D 结果 | 位置、独立朝向 | 不累计 |
+| `HEADING_ASSISTED_SINGLE_TAG` | 最佳目标的方向、距离和历史朝向 | 只修正位置 | 不累计 |
+| `NO_SOLUTION` | 缺少可用结果 | 保留帧号和时间，拒绝融合 | 不累计 |
+
+比如只看到 1.5 m 外的一个已知标签，角点完整，歧义 0.05，画面占比 0.4%，算出的车身水平且在场内。此时让算法自己找车头方向。即使陀螺仪的历史方向偏了 5°，这张图也有机会把它修回来。若歧义升到 0.15，就优先借历史方向求位置。地面约束限制了车身高度和倾斜，车头在地面上仍可以自由转动。完整条件见[视觉规则](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#求解约定)。
+
 按 [FrameObservation.rejection](../../src/main/java/frc/robot/subsystems/vision/FrameObservation.java) 的检查顺序，首个失败原因决定结果。返回空串时，[Vision](../../src/main/java/frc/robot/subsystems/vision/Vision.java) 再检查相机的时间顺序。
 
 | 顺序 | 拒绝原因 | 条件 | 例子 T=0.10 多标签帧 |
@@ -132,14 +147,14 @@
 
 > 帧级检查没有另设距离硬上限。远距离观测通过增大标准差降权，迟到帧是否能融合取决于里程计历史。
 
-通过筛选后，`Vision` 算出标准差并装进 `VisionObservation`：
+通过筛选后，`FrameObservation.toObservation` 把下列信息交给底盘。
 
 | 字段 | 公式 | 例子（distance=1.5, tagCount=2） |
 | --- | --- | --- |
 | `xyStdDev` | `max(0.03, 0.05 × distance² / tagCount)` | max(0.03, 0.05×2.25/2)=max(0.03, 0.056)=**0.056** m |
 | `yawStdDev` | `max(0.05, 0.15 × distance² / tagCount)` | max(0.05, 0.169)=**0.169** rad |
-| `hasHeading` | `independentHeading`（多标签解算=true） | true |
-| `suitableForInitialization` | `independentHeading && tagCount ≥ 2` | true |
+| `headingSource` | 按求解策略、独立航向和有效标签数区分历史辅助、普通单标签、优质单标签和多标签 | `MULTI_TAG` |
+| `hasHeading()` | 有独立航向时为 true | true |
 
 > 标准差是**融合权重**（小=信视觉），不是误差保证。距离越远、标签越少，标准差越大→视觉权重越低。
 
@@ -152,14 +167,14 @@
 | 4a 时间对齐 | `observationRejection` | 不能早于最近 reset（`BeforeReset`）；逐相机去重和乱序已由 Vision 处理 | 首帧，通过 |
 | 4b 历史范围 | `samplePose(time)` | 取曝光时刻的历史估计；超界返回 `NoOdometryHistory` | history 有 [0.01,0.10]，0.10 在界内 → 返回 (0,0,0°) |
 | 4c 播种判定 | `addVisionObservation` | 无有效基准、禁用、合格多标签且曝光不足 0.5 s | 未播种 + disabled + 多标签 → **true** |
-| 4d 执行 | `reset(pose)` 或 `fuseObservation` | 播种就 reset 到视觉位姿；否则按标准差融合 | 走 4d-播种（见第 5 步） |
+| 4d 执行 | `reset(pose)` 或 `fuseObservation` | 禁用播种时直接设定位置和朝向。其余先按[第 8 节](#8-健康与质量)检查是否可以放行，再按标准差融合 | 走 4d-播种（见第 5 步） |
 
 ### 4d-融合（非播种时）`fuseObservation`
 
 | 情况 | 航向标准差 | 效果 | 例子 T=0.30 单标签帧 |
 | --- | --- | --- | --- |
-| 有独立航向（多标签、可靠完整单标签 PnP） | `yawStdDev`（如 0.169） | 平移+航向都融合 | — |
-| 无独立航向（历史航向辅助或地面约束解） | **1e6**（极大） | **只融合平移，航向不动** | 单标签 `hasHeading=false` → 只纠正 x/y，yaw 保持陀螺仪 |
+| 有独立航向（多标签、自由朝向单标签、可靠完整单标签 PnP） | `yawStdDev`（如 0.169） | 平移+航向都融合 | — |
+| 无独立航向（距离辅助或依赖历史朝向的地面约束解） | **1e6**（极大） | **只融合平移，航向不动** | 单标签 `hasHeading=false` → 只纠正 x/y，yaw 保持陀螺仪 |
 
 是否融合航向看 `independentHeading`。例如本例的单标签解使用了历史航向，再把它当独立观测会重复计算同一信息。只有这一类非独立解才把航向标准差设成 1e6。
 
@@ -215,11 +230,23 @@
 | --- | --- | --- |
 | `poseState.healthy()` | 连接/数据有效/批次一致 + `now-timestamp ∈ [-0.01, 0.1)` | 不可用 → `beforeScheduler` 末尾 `Drive.stopIfUnhealthy()` 停车，辅助/自动退出 |
 | `poseState.precise()` | 里程计健康且场地基准已建立 | 允许精确对位，日志 `RobotState/Pose/Precise` |
-| `Quality` 枚举 | `UNAVAILABLE`（不健康）/ `VISION`（0.5 s 内有视觉）/ `SEEDED`（已播种）/ `ODOMETRY`（只有里程计） | 日志 + 灯效 |
+| `Quality` 枚举 | `UNAVAILABLE`（不健康）/ `VISION`（0.5 s 内有视觉）/ `SEEDED`（场地基准已建立，近期无视觉）/ `ODOMETRY`（只有里程计） | 日志 + 灯效 |
 
-先到的单标签 PnP 可以修正平移与航向，此时 `Quality=VISION` 仍可能伴随 `Precise=false`。禁用期间的首个合格多标签或显式 `resetPose` 才会建立基准。里程计不健康时撤销对位许可。单纯失去视觉时，健康的里程计继续沿用已建立的基准。Precise 只表达当前许可，无法保证厘米级误差。
+**为什么已经看到标签，却还不能对位？** `Quality=VISION` 说明最近融合过视觉。刚开机时，估计器可能还以为自己在场地角落，第一张图只把估计往真实位置拉近了一点。等到位置和朝向都持续吻合，`Precise` 才会变成 true。
 
-只有采样超时且仍连接、无复位、批次结构正常、数据年龄或相邻采样间隔在 [0.1, 0.5) s 时，原基准可在运行中复核。恢复采样后，曝光不足 0.5 s 的合格多标签要与**融合前的曝光时刻历史估计**相差不超过 10 cm、5°。通过后记 `MultiTagReconfirmed`，依旧加权融合，需松开再按键启动辅助。设备异常和更长中断须重新初始化。复核门槛为赛前练习值，尚未实车标定。
+显式 `resetPose` 和禁用时首个新鲜合格多标签可以直接建立基准。直接进入遥控也有两种取得许可的方式。每帧都要和**照片拍下那一刻、融合这张图之前**的估计比较。比如照片晚到 60 ms，车已向前开了 20 cm，就要找回 60 ms 前的位置来比较。
+
+| 观测 | 连续帧数 | 首尾曝光跨度 | 每帧位置差 | 每帧最短角差 | 底盘 Decision |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 优质独立单标签 | ≥ 15 | ≥ 0.80 s | ≤ 5 cm | ≤ 3° | `SingleTagConverged` |
+| 多标签联合解 | ≥ 5 | ≥ 0.30 s | ≤ 10 cm | ≤ 5° | `MultiTagConverged` |
+
+- 两类分别计数。比如 30 帧每秒的相机，15 帧首尾只隔约 0.47 s。必须持续到至少 0.80 s，且这段时间每次比较都合格。禁用时也可用优质单标签累计。
+- 只算曝光年龄在 [0, 0.5) s 的合格独立观测。同一曝光不重复计数，倒序帧不推进。任一类合格证据与历史冲突会中断两类累计。同类相邻合格曝光间隔大于 0.12 s 就重新计数。
+- 运行中确认只放行，仍然按原权重修正位置和朝向。先前退出的辅助需要松开再按。短暂看不到标签时，连续健康的里程计可以维持已有基准。
+- 里程计失效会撤销许可并清空累计。已确认过且仅缺样 [0.1, 0.5) s，连接正常、设备无复位、批次结构正常时，恢复后的新鲜多标签满足 10 cm 和 5° 可快速复核，记作 `MultiTagReconfirmed`。断连、复位或长中断后须重新累计或初始化。
+
+这些门槛还需实车标定。同一台相机如果装歪，连续许多帧也可能一起偏。放行不保证真实误差小于表中的差值。
 
 | 时刻 | quality | 原因 |
 | --- | --- | --- |
@@ -239,7 +266,7 @@
 | SIM | 内置布局 | `VisionIOPhotonVisionSim`（从独立物理真值投影） | 仿真投影 | 是 |
 | REPLAY | **内置布局** | 空 IO（`new VisionIO(){}`） | **日志恢复** | 是 |
 
-> 所有模式都由 [FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 加载同一配置的布局。回放用当前算法重新筛选和融合日志中的解算帧，无法用这些帧重跑相机原始图像解算。
+> 所有模式都由 [FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 加载同一配置的布局。回放用当前算法重新筛选和融合日志中的解算帧，无法用这些帧重跑相机原始图像解算。旧日志缺少面积等证据，普通单标签回放时保持原分类。
 
 ## 10. 关键约束速查
 
@@ -257,7 +284,8 @@
 | 你想做 | 先读 | 改完验证 |
 | --- | --- | --- |
 | 调融合权重/标准差 | `DrivePoseEstimator.FusionParameters`、`FrameObservation` 的标准差常量、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest` |
-| 加/改筛选门槛 | `FrameObservation.rejection`（帧级）、`DrivePoseEstimator.addVisionObservation`（融合级） | 同上；先问"强队默认路径有这个门槛吗" |
+| 调整单标签质量与降级 | `FrameObservation.Solver`、`FrameObservation.rejection` | `FrameObservationSolverTest`、`FrameObservationTest`、`VisionTest` |
+| 调整对位许可 | `VisionConvergence`、`DrivePoseEstimator.addVisionObservation` | `VisionConvergenceTest`、`DrivePoseEstimatorTest`、`VisionTest` |
 | 改发布或读取路径 | `Drive.publishState`、`PoseState` | `DriveStatePublishTest`、`PoseStateTest` |
 | 改回放行为 | `VisionAssembly.create`、`FieldAssembly.create` | 跑回放对照 |
 | 看周期顺序 | `Robot.robotPeriodic` + `RobotContainer.beforeScheduler/afterScheduler` | — |

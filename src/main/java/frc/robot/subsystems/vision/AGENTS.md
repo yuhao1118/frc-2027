@@ -11,13 +11,17 @@
 
 ## 求解约定
 
-- 共用 `FrameObservation.Solver` 按质量优先选择，真实与仿真同一算法：
-  1. 多标签联合解（`MULTITAG`），`independentHeading=true`，不被 Constrained 覆盖。
-  2. 无联合解时尝试 Constrained 地面约束解（`CONSTRAINED`），`headingFree=false`、`independentHeading=false`；种子来自同帧已知单 Tag PnP（先筛有效有限非负歧义 + 有限 Pose，再按歧义最低/Tag ID 升序），曝光航向注入后调用 `estimateConstrainedSolvepnpPose`。成功帧保留 seed Tag 原始 ambiguity；高歧义 seed 成功帧经 `rejection()` 的 `WeakSingleTag` 例外不被误拒。Constrained empty + 可靠 seed 回退 `SINGLE_TAG_PNP`；empty + 高歧义 seed 不当合格观测。缺内参/缺曝光航向/无已知 Tag/角点非 4 或非有限/无 seed 时跳过 Constrained。
-  3. Constrained 跳过或 empty 时，选歧义最低且 ≤ 0.2 的合格单标签，用其完整 PnP 解反推三维位姿（`SINGLE_TAG_PNP`），不代入历史航向，`independentHeading=true`。质量判定与实际求解对应同一目标，不让库内部 `getBestTarget`/`LOWEST_AMBIGUITY` 另选标签。
-  4. 完整单标签不可靠但目标几何与曝光时刻历史航向可用时，退到 `HEADING_ASSISTED_SINGLE_TAG`（`PNP_DISTANCE_TRIG_SOLVE`），`independentHeading=false`，仅融合平移。
-  5. 否则保留无解帧（`NO_SOLUTION`，`tagCount=0`），由上层拒绝；不产生仅含历史航向的视觉帧。
-- 保留原始 `poseAmbiguity`（-1 不变成 0，NaN/Infinity 不进入 seed 候选）；`WeakSingleTag` 只约束旧 `LOWEST_AMBIGUITY`，可靠单标签、成功辅助解与 CONSTRAINED 帧不被误拒。`LOWEST_AMBIGUITY` 仅旧日志回放保留，新求解器不再产生。多标签才能自动初始化位姿。
+真实和仿真共用 `FrameObservation.Solver`。每张图只交付一个结果，按以下顺序选择。
+
+1. 优先用相机的 `MULTITAG` 联合解。它有独立航向，至少两个有效标签才有多标签确认资格。
+2. 无联合解时，从场内已知 ID 里选出歧义有限非负、位姿有限的单标签初值。优先低歧义，平手取较小 ID。整帧只有一个目标且通过下述质量检查时，调用 `estimateConstrainedSolvepnpPose` 自由求航向（`headingFree=true`，权重 0）。用同帧 PnP 填写库需要的航向样本，不能借底盘的历史航向。结果为 `FREE_HEADING_SINGLE_TAG`。没有内参、解算失败或结果与初值不一致时，保留该目标的 `QUALIFIED_SINGLE_TAG_PNP`。两者都可以独立纠正航向并累计确认。
+3. 其他帧仍可用已知目标的四个有限角点、内参、同帧初值和曝光时刻的历史航向求 `CONSTRAINED`。即使多目标参与，它仍只修正平移。保留初值的原始歧义，不因其较高拒绝成功的历史约束解。
+4. 普通约束解不可用时，歧义 ≤ 0.20 的可靠初值回退为 `SINGLE_TAG_PNP`。它独立修正位置和朝向，不能累计确认。再退一级，有历史航向与合格几何时使用 `HEADING_ASSISTED_SINGLE_TAG`，只修正平移。其余交付 `NO_SOLUTION` 供上层拒绝。
+
+优质单标签需要四个有限角点按顺序组成凸四边形，歧义在 [0, 0.10]，面积占画面至少 0.20%，目标在相机前方且距离 ≤ 2.5 m。初值和自由解须有限、在场内，高度绝对值 ≤ 0.20 m，横滚、俯仰绝对值各 ≤ 15°。自由解与同帧初值的平移和最短航向差分别不超过 15 cm、5°。这些是训练初值。
+
+求解类型写在本次曝光的 `FrameObservation` 里。枚举只在末尾追加，`LOWEST_AMBIGUITY` 仅供回放。旧记录缺少单标签质量证据，不能根据最近的检测快照补齐。保留原始 `poseAmbiguity`，-1、NaN、Infinity 都不能用作初值。
+
 - 单位：相机外参用 m / rad；Pigeon 安装角用**度**。不要混用。
 - 内参供应：`Solver` 构造增加 `Supplier<Optional<CameraCalibration>> calibration`，由 `VisionIOPhotonVision` 经 `camera.getCameraMatrix()/getDistCoeffs()` 读取；SIM 读取端复用同一构造。第一帧 NT 未发布时返回 empty，跳过 Constrained 并回退，不抛异常。不新增 `CalibrationPresent` 诊断字段。
 
@@ -31,4 +35,4 @@ SIM 生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.update
 - 模拟相机视频流（raw/processed）默认开启，供 AdvantageScope Camera Streams 查看画面与标签检测叠加；`-Dfrc.sim.vision.streams=false` 关闭以省 OpenCV 渲染开销。识别与定位共用 `FieldAssembly` 创建的布局。
 - 模型被搬动后（`DriveIOSim.resetPose`，`placements` 计数递增），生产端在「帧周期 + 平均延迟」这段时间内丢弃已发布帧：按旧位置渲染、仍在延迟队列里的帧不进入定位，相当于摆放之后视觉重新出图。
 
-所有配置相机名称与外参由选中的 Java Config 决定，默认全部接入；逐相机 `Vision/<name>/Connected` 在 `Logger.processInputs` 后输出，`Vision/Healthy` 保留 0.5 s 内 Published 观测语义（Published ≠ Connected ≠ Accepted）。逐相机去重与乱序拒绝统一由 Vision 执行，位姿估计器只保留 reset/history 时间边界。融合与时间逻辑见 [底盘规则](../drive/AGENTS.md)的「位姿估计」，日志键见 `docs/reference/logging.md`。
+所有配置相机名称与外参由选中的 Java Config 决定，默认全部接入；逐相机 `Vision/<name>/Connected` 在 `Logger.processInputs` 后输出，`Vision/Healthy` 保留 0.5 s 内 Published 观测语义（Published ≠ Connected ≠ Accepted）。逐相机去重与乱序拒绝统一由 Vision 执行，底盘检查重置与历史范围，按曝光时间累计持续一致的证据。融合与时间逻辑见 [底盘规则](../drive/AGENTS.md)的「位姿估计」，日志键见 `docs/reference/logging.md`。

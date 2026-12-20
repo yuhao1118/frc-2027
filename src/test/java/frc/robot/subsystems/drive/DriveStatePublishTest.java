@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.vision.VisionObservation;
+import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
 import frc.robot.support.FakeDriveIO;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -56,14 +57,16 @@ class DriveStatePublishTest {
       drive.readInputs();
       // 禁用时的首个多标签观测用来播种位姿；融合本身不发布。
       var observed = new Pose2d(4, 3, Rotation2d.fromDegrees(30));
-      var seed = new VisionObservation(observed, captureTime, .1, .1, true, true, "front");
+      var seed =
+          new VisionObservation(observed, captureTime, .1, .1, HeadingSource.MULTI_TAG, "front");
       assertEquals("InitialMultiTagSeed", drive.addVisionObservation(seed));
       assertEquals(Pose2d.ZERO, poseState.getPose());
       drive.publishState();
       assertEquals(observed, poseState.getPose());
 
       // 被拒绝的观测不改变状态。
-      var rejected = new VisionObservation(Pose2d.ZERO, 0, .1, .1, true, true, "front");
+      var rejected =
+          new VisionObservation(Pose2d.ZERO, 0, .1, .1, HeadingSource.MULTI_TAG, "front");
       assertEquals("BeforeReset", drive.addVisionObservation(rejected));
       drive.publishState();
       assertEquals(observed, poseState.getPose());

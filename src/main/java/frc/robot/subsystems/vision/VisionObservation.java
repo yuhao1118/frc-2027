@@ -10,6 +10,18 @@ public record VisionObservation(
     double timestampSeconds,
     double xyStdDev,
     double yawStdDev,
-    boolean hasHeading,
-    boolean suitableForInitialization,
-    String source) {}
+    HeadingSource headingSource,
+    String source) {
+
+  /** 历史辅助只提供平移。普通独立解可以修正航向，优质单标签与多标签还可以累计确认。 */
+  public enum HeadingSource {
+    ASSISTED,
+    SINGLE_TAG,
+    QUALIFIED_SINGLE_TAG,
+    MULTI_TAG
+  }
+
+  public boolean hasHeading() {
+    return headingSource != HeadingSource.ASSISTED;
+  }
+}

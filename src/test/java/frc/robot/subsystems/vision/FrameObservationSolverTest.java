@@ -1,4 +1,4 @@
-// 验证共用 Solver 的质量优先选择：多标签 → Constrained → 可靠完整单标签 → 历史航向辅助 → 无解。
+// 验证多标签、自由朝向单标签、历史约束解和后续回退顺序。
 // 用构造的 PhotonPipelineResult 直接驱动 Solver，独立检查策略与航向语义。
 package frc.robot.subsystems.vision;
 
@@ -386,13 +386,126 @@ class FrameObservationSolverTest {
     assertEquals(.3, frame.yaw(), 1e-6);
   }
 
+  @Test
+  void clearSingleTagCorrectsBiasedHeading() {
+    var field = loadField();
+    var camera = VisionConfig.combatA().cameras().get(0);
+    var scene = findScene(field, camera, .05, 2.5);
+    var solver =
+        new FrameObservation.Solver(
+            camera,
+            field,
+            t -> Optional.of(new Rotation2d(scene.yaw() + Math.toRadians(5))),
+            () -> Optional.of(CALIBRATION));
+
+    var frame = solver.solve(result(1.0, scene.target()));
+    assertEquals(FrameObservation.SolveStrategy.FREE_HEADING_SINGLE_TAG, frame.solve());
+    assertTrue(frame.independentHeading());
+    assertTrue(poseDistance(frame, scene.robotPose()) < .01);
+    assertEquals(
+        0, new Rotation2d(frame.yaw()).minus(new Rotation2d(scene.yaw())).getDegrees(), .5);
+  }
+
+  private static PhotonTrackedTarget withDetection(
+      PhotonTrackedTarget tag, double area, List<TargetCorner> corners, Transform3d cameraToTag) {
+    return new PhotonTrackedTarget(
+        0,
+        0,
+        area,
+        0,
+        tag.getFiducialId(),
+        -1,
+        -1f,
+        cameraToTag,
+        cameraToTag,
+        tag.getPoseAmbiguity(),
+        tag.getMinAreaRectCorners(),
+        corners);
+  }
+
+  @Test
+  void freeHeadingUsesCornersAndFallsBackToQualifiedPnpWithoutHistory() {
+    var field = loadField();
+    var camera = VisionConfig.combatA().cameras().getFirst();
+    var scene = findScene(field, camera, .10, 2.5);
+    var tag = scene.target();
+    var calibration = new AtomicReference<>(Optional.of(CALIBRATION));
+    var solver = new FrameObservation.Solver(camera, field, t -> fail("不能借历史航向"), calibration::get);
+
+    // 保持理想角点，单独挪动初值。自由解应能修正 4 cm 的偏差，超过一致性范围则保留原 PnP。
+    var smallOffset =
+        tag.getBestCameraToTarget().plus(new Transform3d(.04, 0, 0, new Rotation3d()));
+    var clear = withDetection(tag, .20, tag.getDetectedCorners(), smallOffset);
+    var solved = solver.solve(result(1, clear));
+    assertEquals(FrameObservation.SolveStrategy.FREE_HEADING_SINGLE_TAG, solved.solve());
+    assertTrue(poseDistance(solved, scene.robotPose()) < .02, solved.toString());
+
+    var largeOffset =
+        tag.getBestCameraToTarget().plus(new Transform3d(.23, 0, 0, new Rotation3d()));
+    var inconsistent = withDetection(tag, .2, tag.getDetectedCorners(), largeOffset);
+    var fallback = solver.solve(result(1.1, inconsistent));
+    assertEquals(FrameObservation.SolveStrategy.QUALIFIED_SINGLE_TAG_PNP, fallback.solve());
+    assertEquals(.23, poseDistance(fallback, scene.robotPose()), 1e-5);
+
+    calibration.set(Optional.empty());
+    var noMatrix = solver.solve(result(1.2, clear));
+    assertEquals(FrameObservation.SolveStrategy.QUALIFIED_SINGLE_TAG_PNP, noMatrix.solve());
+    assertTrue(noMatrix.independentHeading());
+    assertEquals(.04, poseDistance(noMatrix, scene.robotPose()), 1e-5);
+  }
+
+  @Test
+  void ordinaryPnpCannotClaimSingleTagQualityFromAmbiguityAlone() {
+    var field = loadField();
+    var camera = VisionConfig.combatA().cameras().getFirst();
+    var solver = new FrameObservation.Solver(camera, field, t -> Optional.empty(), noCalibration());
+    var scene = findScene(field, camera, .05, 2.5);
+    var tag = scene.target();
+    var corners = tag.getDetectedCorners();
+    var transform = tag.getBestCameraToTarget();
+    var repeated = List.of(corners.getFirst(), corners.getFirst(), corners.get(2), corners.get(3));
+    var crossed = List.of(corners.getFirst(), corners.get(2), corners.get(1), corners.get(3));
+    for (var weak :
+        List.of(
+            withDetection(tag, .19, corners, transform),
+            withDetection(tag, Double.NaN, corners, transform),
+            withDetection(tag, Double.POSITIVE_INFINITY, corners, transform),
+            withDetection(tag, 1, repeated, transform),
+            withDetection(tag, 1, crossed, transform),
+            findScene(field, camera, .101, 2.5).target(),
+            findScene(field, camera, .05, 3.0).target())) {
+      assertEquals(
+          FrameObservation.SolveStrategy.SINGLE_TAG_PNP, solver.solve(result(1, weak)).solve());
+    }
+
+    // 让 PnP 反推到悬空或倾斜的车身，即便歧义很小也不授予资格。
+    var fieldToTag = field.getTagPose(tag.getFiducialId()).orElseThrow();
+    for (var change :
+        List.of(
+            new Transform3d(0, 0, .21, new Rotation3d()),
+            new Transform3d(0, 0, 0, new Rotation3d(.27, 0, 0)),
+            new Transform3d(0, 0, 0, new Rotation3d(0, .27, 0)))) {
+      var cameraPose =
+          scene
+              .robotPose()
+              .transformBy(change)
+              .transformBy(FrameObservation.cameraTransform(camera));
+      var tilted = withDetection(tag, 1, corners, new Transform3d(cameraPose, fieldToTag));
+      assertEquals(
+          FrameObservation.SolveStrategy.SINGLE_TAG_PNP, solver.solve(result(1, tilted)).solve());
+    }
+    assertEquals(
+        FrameObservation.SolveStrategy.SINGLE_TAG_PNP,
+        solver.solve(result(1, tag, target(999, .1, transform))).solve());
+  }
+
   // === Constrained 路径测试 ===
 
   @Test
   void constrainedReliableSeedProducesConstrainedFrame() {
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
-    var scene = findScene(field, camera, 0.1, 2.5);
+    var scene = findScene(field, camera, 0.11, 2.5);
     assertNotNull(scene, "Must find a projectable tag scene for Constrained test");
     var solver =
         new FrameObservation.Solver(
@@ -403,7 +516,7 @@ class FrameObservationSolverTest {
     var frame = solver.solve(result(1.0, scene.target()));
     assertEquals(FrameObservation.SolveStrategy.CONSTRAINED, frame.solve());
     assertFalse(frame.independentHeading());
-    assertEquals(0.1, frame.ambiguity(), 1e-9);
+    assertEquals(0.11, frame.ambiguity(), 1e-9);
     // rejection() 返回空串：通过有限值/时间/tagCount/场地/高度全部筛选。
     assertEquals("", frame.rejection(field, 1.1));
   }
@@ -497,7 +610,7 @@ class FrameObservationSolverTest {
     // 经真实 VisionIOPhotonVision.updateInputs 得到可靠 SINGLE_TAG_PNP 回退。
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
-    var scene = findScene(field, camera, 0.1, 2.5);
+    var scene = findScene(field, camera, 0.11, 2.5);
     assertNotNull(scene, "Must find a projectable tag scene for missing-matrix test");
     try (var nt = NetworkTableInstance.create()) {
       var queue = new CameraQueue(nt, "missing-matrix");
@@ -534,7 +647,7 @@ class FrameObservationSolverTest {
     // getCameraMatrix present → Solver 跳过 Constrained，可靠 SINGLE_TAG_PNP 回退。
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
-    var scene = findScene(field, camera, 0.1, 2.5);
+    var scene = findScene(field, camera, 0.11, 2.5);
     assertNotNull(scene, "Must find a projectable tag scene for missing-dist test");
     try (var nt = NetworkTableInstance.create()) {
       var queue = new CameraQueue(nt, "missing-dist");
@@ -657,7 +770,7 @@ class FrameObservationSolverTest {
   void constrainedYawBoundaryNearPlusMinusPiIsContinuous() {
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
-    var scene = findSceneNearPi(field, camera, 0.1, 2.5);
+    var scene = findSceneNearPi(field, camera, 0.11, 2.5);
     assertNotNull(scene, "Must find a tag scene with robot yaw near +/-pi for boundary test");
     double eps = 0.01;
     var solverPos =

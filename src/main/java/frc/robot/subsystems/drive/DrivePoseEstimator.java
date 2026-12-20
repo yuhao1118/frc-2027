@@ -4,6 +4,7 @@ package frc.robot.subsystems.drive;
 
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.vision.VisionObservation;
+import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -46,11 +47,10 @@ final class DrivePoseEstimator {
 
   // 复核比较同一曝光时刻的位姿。赛前练习阈值，实车须复测。
   private static final double VISION_FRESH_SECONDS = .5;
-  private static final double RECHECK_DISTANCE_METERS = .10;
-  private static final double RECHECK_ANGLE_RADIANS = Math.toRadians(5);
   private static final double ODOMETRY_TIMEOUT_SECONDS = .1;
   private static final double MAX_RECHECK_GAP_SECONDS = .5;
 
+  private final VisionConvergence convergence = new VisionConvergence();
   private final SwerveDrivePoseEstimator fused;
   private final SwerveDriveOdometry odometry;
   private final TimeInterpolatableBuffer<Pose2d> history =
@@ -68,6 +68,7 @@ final class DrivePoseEstimator {
   private double lastVision = Double.NEGATIVE_INFINITY;
   private boolean healthy;
   private FieldReference reference = FieldReference.UNKNOWN;
+  private String confirmedByThisCycle;
   private int rejectedSamples;
   private int acceptedVision;
 
@@ -89,6 +90,7 @@ final class DrivePoseEstimator {
 
   /** 送入一个控制周期的轮组批次：按采样时刻积分里程计，并刷新健康状态。 */
   void update(DriveIOInputs inputs) {
+    confirmedByThisCycle = null;
     velocity = inputs.velocity;
     healthy = inputs.connected && inputs.odometryValid && !inputs.deviceReset;
     double now = clock.getAsDouble();
@@ -118,6 +120,7 @@ final class DrivePoseEstimator {
       reference = FieldReference.INTERRUPTED;
     }
     lastVision = Double.NEGATIVE_INFINITY;
+    convergence.clear();
     history.clear();
     headingHistory.clear();
   }
@@ -184,27 +187,29 @@ final class DrivePoseEstimator {
       return decision(observation.source(), "NoOdometryHistory");
     }
 
-    boolean freshMultiTag =
-        observation.suitableForInitialization()
-            && clock.getAsDouble() - time < VISION_FRESH_SECONDS;
+    double age = clock.getAsDouble() - time;
+    boolean fresh = age >= 0 && age < VISION_FRESH_SECONDS;
+    boolean multi = observation.headingSource() == HeadingSource.MULTI_TAG;
+    boolean needsReference = reference != FieldReference.ESTABLISHED;
     String acceptance = "Accepted";
-    if (freshMultiTag && reference != FieldReference.ESTABLISHED && disabled.getAsBoolean()) {
+    if (fresh && multi && needsReference && disabled.getAsBoolean()) {
       reset(observation.pose());
       acceptance = "InitialMultiTagSeed";
     } else {
-      // 在融合前复核。即使通过，运行中也只做加权修正，不跳到相机给出的位置。
-      if (freshMultiTag
-          && reference == FieldReference.INTERRUPTED
-          && agreesWithHistory(historical.get(), observation.pose())) {
-        reference = FieldReference.ESTABLISHED;
-        acceptance = "MultiTagReconfirmed";
+      // 先比较同一曝光时刻的融合前位姿。运行中取得许可的这一帧也只做加权修正。
+      if (fresh && needsReference) {
+        acceptance = confirmReference(historical.get(), observation);
       }
       fuseObservation(observation);
     }
-    lastVision = time;
+    lastVision = Math.max(lastVision, time);
     acceptedVision++;
     log();
-    return decision(observation.source(), acceptance);
+    decision(observation.source(), acceptance);
+    if (needsReference && reference == FieldReference.ESTABLISHED) {
+      confirmedByThisCycle = observation.source();
+    }
+    return acceptance;
   }
 
   /** 帧质量与逐相机顺序由 Vision 筛选；这里保留定位 reset 时间边界。 */
@@ -216,10 +221,23 @@ final class DrivePoseEstimator {
     return "";
   }
 
-  private static boolean agreesWithHistory(Pose2d estimated, Pose2d measured) {
-    double distance = measured.getTranslation().getDistance(estimated.getTranslation());
-    double angle = measured.getRotation().minus(estimated.getRotation()).getRadians();
-    return distance <= RECHECK_DISTANCE_METERS && Math.abs(angle) <= RECHECK_ANGLE_RADIANS;
+  private String confirmReference(Pose2d historical, VisionObservation observation) {
+    boolean multi = observation.headingSource() == HeadingSource.MULTI_TAG;
+    String reason;
+    if (multi
+        && reference == FieldReference.INTERRUPTED
+        && VisionConvergence.canReconfirm(historical, observation.pose())) {
+      reason = "MultiTagReconfirmed";
+    } else if (!convergence.observe(historical, observation)) {
+      return "Accepted";
+    } else if (multi) {
+      reason = "MultiTagConverged";
+    } else {
+      reason = "SingleTagConverged";
+    }
+    convergence.clear();
+    reference = FieldReference.ESTABLISHED;
+    return reason;
   }
 
   private void fuseObservation(VisionObservation observation) {
@@ -243,6 +261,7 @@ final class DrivePoseEstimator {
     fused.resetPosition(heading, positions, pose);
     odometry.resetPosition(heading, positions, pose);
     resetTime = clock.getAsDouble();
+    convergence.clear();
     history.clear();
     headingHistory.clear();
     lastVision = Double.NEGATIVE_INFINITY;
@@ -310,7 +329,10 @@ final class DrivePoseEstimator {
   }
 
   private String decision(String source, String reason) {
-    Logger.recordOutput("Drive/Vision/" + source + "/Decision", reason);
+    // 同一相机一次可能交付多帧，后续帧不能覆盖本周期建立基准的原因。
+    if (!source.equals(confirmedByThisCycle)) {
+      Logger.recordOutput("Drive/Vision/" + source + "/Decision", reason);
+    }
     return reason;
   }
 

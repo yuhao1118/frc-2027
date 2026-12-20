@@ -29,14 +29,15 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 - `sampleHeading()` 留在 `Drive`：它是视觉单标签解算的输入，读的是估计器自己的历史；经 `PoseState` 转发会形成 `Drive` → `PoseState` → `Vision` → `Drive` 的环。
 - 在主线程按采样时刻积分原始轮组 / `RawHeading` 里程计，再按曝光时刻融合视觉。估计器内的历史只供视觉融合和航向辅助使用。
 - 同一周期先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，历史里必须已有本周期的轮组批次。顺序由 `beforeScheduler()` 的调用顺序保证。`Vision` 读取输入时调用 `Drive.addVisionObservation`，`Drive` 不缓存视觉观测。
-- `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器不保存第二份来源时间表，只处理 reset 与历史范围。
+- `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器检查重置和历史范围，不再逐相机去重。同一曝光可以分别融合，累计确认只算一次。
 - 历史缓冲由 `updateSamples` 每采样 O(1) 追加，**不在视觉融合后回填重同步**；历史查询返回处理时刻位姿（含此前视觉修正）。过期帧超出历史范围即无法融合，不另设照片年龄上限。
-- 多标签与可靠完整单标签（`SINGLE_TAG_PNP`）是独立视觉航向，按各自标准差融合平移与航向；历史航向辅助（`HEADING_ASSISTED_SINGLE_TAG`）与 Constrained 地面约束解（`CONSTRAINED`）的 `independentHeading=false`，yaw 非独立观测，仅融合平移（yaw 标准差置 1e6）。首个合格多标签只在禁用时自动初始化。精确对位要求里程计健康且已有这个基准或显式重置，失联后须重建。仅短时缺样可按[定位导读](../../../../../../../docs/guidance/localization-walkthrough.md#8-健康与质量)在运行中用一致的多标签复核旧基准，禁止运行中自动重置。独立航向和近期融合都不能单独放行。
+- 多标签、优质单标签和普通可靠单标签的独立解都按标准差融合位置与朝向。历史辅助解 `HEADING_ASSISTED_SINGLE_TAG`、`CONSTRAINED` 只修正平移，航向标准差置 1e6。分类由[视觉侧](../vision/AGENTS.md#求解约定)随观测传入。
+- 精确对位要求里程计健康且已确认场地基准。显式重置、禁用时的首个合格新鲜多标签可直接初始化。运行中由 `VisionConvergence` 分别累计优质独立单标签与多标签，先与曝光时刻的历史位姿比较，再加权融合。禁用时也允许单标签持续确认。重置或失联会清理累计，只有短时缺样可以用一致的多标签快速复核。运行中视觉不得自动重置或重启命令。阈值与排查见[定位导读](../../../../../../../docs/guidance/localization-walkthrough.md#8-健康与质量)。
 - `reset` 清理旧历史，只动估计器。仿真真值不在这里处理：`Drive.resetPose` 把位姿同时交给 IO，SIM 的 `DriveIOSim` 把模型一起摆到该位姿。
 - 历史查询越界或过期返回缺值。
 - 预测由 `PoseState.predict(horizon)` 提供：用最新速度做恒定速度 SE(2) 积分，返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间，最长前瞻 250 ms。预测输出**不写回估计器或状态**；不可用、前瞻越界或输入超过 100 ms 时返回空。
 
-改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest`）；改发布或读取路径后按[全局状态规则](../../robotstate/AGENTS.md#改动后验证)跑 `DriveStatePublishTest`、`PoseStateTest` 及受影响的消费方测试。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
+改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`VisionConvergenceTest`、`VisionTest`、`FrameObservationTest`、`FrameObservationSolverTest`）；改发布或读取路径后按[全局状态规则](../../robotstate/AGENTS.md#改动后验证)跑 `DriveStatePublishTest`、`PoseStateTest` 及受影响的消费方测试。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
 
 ## 安全边界
 

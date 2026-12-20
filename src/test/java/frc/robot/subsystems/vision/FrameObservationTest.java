@@ -9,8 +9,11 @@ import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveIO;
+import frc.robot.subsystems.vision.FrameObservation.SolveStrategy;
+import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.littletonrobotics.junction.LogTable;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 
@@ -70,16 +73,38 @@ class FrameObservationTest {
         0, 1, 1, 1.06, 0, 2, 3, 0, 0, 0, 0, 1, 2, ambiguity, independent, strategy);
   }
 
-  // Vision 交给定位器的观测：位姿、时间、标准差和航向语义都取自帧。
-  private static VisionObservation observationOf(FrameObservation frame, String camera) {
-    return new VisionObservation(
-        frame.pose(),
-        frame.captureTime(),
-        frame.xyStdDev(),
-        frame.yawStdDev(),
-        frame.independentHeading(),
-        frame.independentHeading() && frame.tagCount() >= 2,
-        camera);
+  @Test
+  void replayPreservesOldStrategyOrdinalsAndSingleTagEvidence() {
+    assertArrayEquals(
+        new SolveStrategy[] {
+          SolveStrategy.MULTITAG, SolveStrategy.HEADING_ASSISTED_SINGLE_TAG,
+              SolveStrategy.LOWEST_AMBIGUITY,
+          SolveStrategy.SINGLE_TAG_PNP, SolveStrategy.NO_SOLUTION, SolveStrategy.CONSTRAINED,
+          SolveStrategy.FREE_HEADING_SINGLE_TAG, SolveStrategy.QUALIFIED_SINGLE_TAG_PNP
+        },
+        SolveStrategy.values());
+    var original = new VisionIOInputsAutoLogged();
+    original.frames =
+        new FrameObservation[] {
+          singleTag(SolveStrategy.SINGLE_TAG_PNP, .05, true),
+          singleTag(SolveStrategy.CONSTRAINED, .05, false),
+          singleTag(SolveStrategy.FREE_HEADING_SINGLE_TAG, .05, true),
+          singleTag(SolveStrategy.QUALIFIED_SINGLE_TAG_PNP, .05, true)
+        };
+    var table = new LogTable(0);
+    original.toLog(table);
+    assertEquals(109 * original.frames.length, table.get("Frames").getRaw().length);
+    var restored = new VisionIOInputsAutoLogged();
+    restored.fromLog(table);
+    assertArrayEquals(original.frames, restored.frames);
+    assertEquals(
+        HeadingSource.SINGLE_TAG, restored.frames[0].toObservation("left").headingSource());
+    assertEquals(HeadingSource.ASSISTED, restored.frames[1].toObservation("left").headingSource());
+    for (int i = 2; i < 4; i++) {
+      assertEquals(
+          HeadingSource.QUALIFIED_SINGLE_TAG,
+          restored.frames[i].toObservation("left").headingSource());
+    }
   }
 
   // 采样覆盖 1.0–1.05 s 的一个静止轮组批次。
@@ -160,8 +185,8 @@ class FrameObservationTest {
     Pose2d expected;
     var referenceState = new PoseState(() -> 1.1);
     try (var reference = driveWithOdometry(referenceState)) {
-      reference.addVisionObservation(observationOf(left, "left"));
-      reference.addVisionObservation(observationOf(right, "right"));
+      reference.addVisionObservation(left.toObservation("left"));
+      reference.addVisionObservation(right.toObservation("right"));
       reference.publishState();
       expected = referenceState.getPose();
     }
