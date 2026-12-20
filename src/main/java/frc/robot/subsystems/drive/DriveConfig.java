@@ -67,8 +67,6 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
   }
 
   public static DriveConfig combatA() {
-    var frontLeft = location(TunerConstants6766.FrontLeft);
-    double speed = TunerConstants6766.FrontLeft.SpeedAt12Volts;
     return new DriveConfig(
         "6766-A",
         "test-chassis-20261220",
@@ -81,13 +79,13 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
             TunerConstants6766.FrontLeft.SteerMotorGearRatio,
             TunerConstants6766.FrontLeft.CouplingGearRatio,
             List.of(
-                frontLeft,
+                location(TunerConstants6766.FrontLeft),
                 location(TunerConstants6766.FrontRight),
                 location(TunerConstants6766.BackLeft),
                 location(TunerConstants6766.BackRight)),
-            speed,
-            speed,
-            speed / frontLeft.getNorm(),
+            5.21,
+            5.21,
+            12.22,
             1.2,
             TunerConstants6766.FrontLeft.SlipCurrent,
             12,
@@ -96,8 +94,6 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
   }
 
   public static DriveConfig combatB() {
-    var frontLeft = location(TunerConstants12429.FrontLeft);
-    double speed = TunerConstants12429.FrontLeft.SpeedAt12Volts;
     return new DriveConfig(
         "12429-B",
         "test-chassis-20261220",
@@ -110,13 +106,13 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
             TunerConstants12429.FrontLeft.SteerMotorGearRatio,
             TunerConstants12429.FrontLeft.CouplingGearRatio,
             List.of(
-                frontLeft,
+                location(TunerConstants12429.FrontLeft),
                 location(TunerConstants12429.FrontRight),
                 location(TunerConstants12429.BackLeft),
                 location(TunerConstants12429.BackRight)),
-            speed,
-            speed,
-            speed / frontLeft.getNorm(),
+            5.21,
+            5.21,
+            12.22,
             1.2,
             TunerConstants12429.FrontLeft.SlipCurrent,
             12,

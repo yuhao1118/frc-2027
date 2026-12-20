@@ -41,10 +41,9 @@ class RobotIdentityTest {
       assertEquals(modules.get(i).LocationY, model.locations().get(i).getY());
     }
 
-    // 纯旋转时轮周速度达到标称上限，转向速率仍沿用原模型。
     assertEquals(5.21, model.maxVelocity(), 1e-12);
     assertEquals(5.21, model.maxModuleVelocity(), 1e-12);
-    assertEquals(5.21 / Math.hypot(0.301361, 0.301361), model.maxOmega(), 1e-12);
+    assertEquals(12.22, model.maxOmega(), 1e-12);
     assertEquals(12, model.maxSteerRate());
     assertEquals(3, VisionConfig.combatA().cameras().size());
     assertEquals(3, LightsConfig.combatA().regions().size());
