@@ -1,6 +1,6 @@
 // 持有底盘控制与物理模型的不可变参数。
 // 轮组几何与传动从官方生成常量读取，读取模型不会创建运动设备。
-// Pro 授权默认开启；drive 与 steer 均用 Voltage+FOC。A/B 同型，B 复用 A 同型基线（非 B 实测）。
+// A 的 MK4i 使用普通电压控制，B 保留原有 Voltage + FOC 配置。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
@@ -65,13 +65,13 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
     };
   }
 
-  /** CombatA 硬件参数（KrakenX60、几何/传动/ID/offset），实测迁移。 */
+  /** 6766 的 MK4i L3，行走 X60、转向 X44。质量、惯量和摩擦仍沿用原模型。 */
   public static DriveConfig combatA() {
-    // FOC 数学模型；轮组几何/传动/打滑电流从生成常量读取。
-    // Pro 授权开启；drive 与 steer 均用 Voltage+FOC。
+    var frontLeft = location(TunerConstants6766.FrontLeft);
+    double speed = TunerConstants6766.FrontLeft.SpeedAt12Volts;
     return new DriveConfig(
         "6766-A",
-        "combat-a-2026-migrated",
+        "combat-a-mk4i-l3-20261220",
         new DriveModel(
             "KrakenX60",
             46.2,
@@ -81,25 +81,22 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
             TunerConstants6766.FrontLeft.SteerMotorGearRatio,
             TunerConstants6766.FrontLeft.CouplingGearRatio,
             List.of(
-                location(TunerConstants6766.FrontLeft),
+                frontLeft,
                 location(TunerConstants6766.FrontRight),
                 location(TunerConstants6766.BackLeft),
                 location(TunerConstants6766.BackRight)),
-            4.0,
-            5.12,
-            6,
+            speed,
+            speed,
+            speed / frontLeft.getNorm(),
             1.2,
             TunerConstants6766.FrontLeft.SlipCurrent,
             12,
-            true,
-            true));
+            false,
+            false));
   }
 
-  /** CombatB 同型基线参数：与 A 同型号结构，复用 A 同型基线值（非 B 实测）。 */
+  /** 12429 保留原有底盘基线和 Voltage + FOC，未在本次标定中测量。 */
   public static DriveConfig combatB() {
-    // B 与 A 同型（KrakenX60），swerve-b.json 与 swerve.json 同结构，仅 team_number 不同。
-    // 轮组几何、传动与打滑电流从 B 生成常量读取；逐车 encoder offset 入口独立。
-    // 行走与转向均使用 Voltage+FOC。
     return new DriveConfig(
         "12429-B",
         "combat-b-same-type-baseline",

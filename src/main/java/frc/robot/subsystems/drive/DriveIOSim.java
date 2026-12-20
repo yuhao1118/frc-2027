@@ -2,8 +2,6 @@
 // 后台只做厂商物理与快照，不做控制决策；关闭先停并 close Notifier 再 close native IO。
 package frc.robot.subsystems.drive;
 
-import com.ctre.phoenix6.configs.CANcoderConfiguration;
-import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.sim.Pigeon2SimState;
 import com.ctre.phoenix6.swerve.SimSwerveDrivetrain;
 import com.ctre.phoenix6.swerve.SwerveModule;
@@ -33,14 +31,7 @@ public final class DriveIOSim extends DriveIOPhoenix {
   private int placements;
 
   public DriveIOSim(DriveConfig config, Pose2d initialPose, TalonFXLimitWriter limitWriter) {
-    this(
-        config,
-        initialPose,
-        limitWriter,
-        simulationModule(TunerConstants6766.FrontLeft),
-        simulationModule(TunerConstants6766.FrontRight),
-        simulationModule(TunerConstants6766.BackLeft),
-        simulationModule(TunerConstants6766.BackRight));
+    this(config, initialPose, limitWriter, simulationModules());
   }
 
   private DriveIOSim(
@@ -60,42 +51,11 @@ public final class DriveIOSim extends DriveIOPhoenix {
     notifier.startPeriodic(0.005);
   }
 
-  // 官方模型独立推进转向和驱动电机，补偿实车的机械耦合会让零轮速转舵产生运动。
-  // Phoenix 的 with 方法就地写入，装配时还会改初始设备配置。每轮都从生成值派生私有副本。
-  private static SwerveModuleConstants<?, ?, ?> simulationModule(
-      SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
-          module) {
-    return new SwerveModuleConstants<
-            TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>()
-        .withSteerMotorId(module.SteerMotorId)
-        .withDriveMotorId(module.DriveMotorId)
-        .withEncoderId(module.EncoderId)
-        .withEncoderOffset(module.EncoderOffset)
-        .withLocationX(module.LocationX)
-        .withLocationY(module.LocationY)
-        .withDriveMotorInverted(module.DriveMotorInverted)
-        .withSteerMotorInverted(module.SteerMotorInverted)
-        .withEncoderInverted(module.EncoderInverted)
-        .withDriveMotorGearRatio(module.DriveMotorGearRatio)
-        .withSteerMotorGearRatio(module.SteerMotorGearRatio)
-        .withCouplingGearRatio(0)
-        .withWheelRadius(module.WheelRadius)
-        .withSteerMotorGains(module.SteerMotorGains.clone())
-        .withDriveMotorGains(module.DriveMotorGains.clone())
-        .withSteerMotorClosedLoopOutput(module.SteerMotorClosedLoopOutput)
-        .withDriveMotorClosedLoopOutput(module.DriveMotorClosedLoopOutput)
-        .withSlipCurrent(module.SlipCurrent)
-        .withSpeedAt12Volts(module.SpeedAt12Volts)
-        .withDriveMotorType(module.DriveMotorType)
-        .withSteerMotorType(module.SteerMotorType)
-        .withFeedbackSource(module.FeedbackSource)
-        .withDriveMotorInitialConfigs(module.DriveMotorInitialConfigs.clone())
-        .withSteerMotorInitialConfigs(module.SteerMotorInitialConfigs.clone())
-        .withEncoderInitialConfigs(module.EncoderInitialConfigs.clone())
-        .withSteerInertia(module.SteerInertia)
-        .withDriveInertia(module.DriveInertia)
-        .withSteerFrictionVoltage(module.SteerFrictionVoltage)
-        .withDriveFrictionVoltage(module.DriveFrictionVoltage);
+  // 官方模型独立推进转向和驱动电机，仅在仿真副本上移除机械耦合补偿。
+  static SwerveModuleConstants<?, ?, ?>[] simulationModules() {
+    var modules = DriveIOCombatA.modules();
+    for (var module : modules) module.withCouplingGearRatio(0);
+    return modules;
   }
 
   private void tick() {

@@ -46,7 +46,7 @@
 | 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | FusionParameters，估计器过程噪声，不代表测量误差 |
 | 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | FrameObservation，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
 | 到点策略 | 5 cm、2°、0.1 m/s、0.15 rad/s，稳定 0.15 s | DriveToPose.Options；自动收敛超时 1 s |
-| 带载模块极速 | 按当车 `TunerConstants` 查，待实测 | CTRE `SpeedAt12Volts` 投影到 DriveModel；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
+| 带载模块极速 | 6766 暂用 5.21 m/s 理论空载值，带载待测 | 6766 的 DriveModel 从 CTRE `SpeedAt12Volts` 读取，影响 PathPlanner torqueLoss。12429 保留原值 |
 
 参数变更记录旧值、新值、测量依据、运行日志和复测结果。底盘硬件参数走官方生成入口，其他机构按实际配置来源更新。影响路径动力学的参数变化后在官方 Choreo 重新求解路线。
 

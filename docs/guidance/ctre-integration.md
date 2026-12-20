@@ -1,7 +1,6 @@
 # CTRE 底盘接入
 
-本工程让真实底盘直接使用 CTRE 官方生成参数，控制与独立仿真读取同一份轮组几何。
-CombatA 已迁移 2026 旧车参数；CombatB 与 A 同型，`swerve-b.json` 与 `swerve.json` 同结构（仅 team_number 不同），B 复用 A 同型基线（非 B 实测）。
+CombatA（6766）使用 MK4i L3，CombatB（12429）保留原底盘。两车分别维护 CTRE 官方输入。SIM 与 A 实车共用轮组几何。
 
 ## 1. 参数入口
 
@@ -9,10 +8,10 @@ CombatA 已迁移 2026 旧车参数；CombatB 与 A 同型，`swerve-b.json` 与
 
 | 维护对象 | 入口 | 实际消费者 |
 | --- | --- | --- |
-| CombatA（6766）硬件 | `generation/ctre/swerve.json` → `TunerConstants6766` | DriveIOCombatA 将官方底盘及四轮常量传给 Phoenix |
-| CombatB（12429）硬件 | `generation/ctre/swerve-b.json` → `TunerConstants12429` | DriveIOCombatB 使用独立 B 常量；与 A 同型基线，逐车 encoder offset 入口独立 |
+| CombatA（6766）硬件 | [swerve.json](../../generation/ctre/swerve.json) → `TunerConstants6766` | `DriveIOCombatA` 和 `DriveIOSim` 各自使用独立的轮组副本 |
+| CombatB（12429）硬件 | [swerve-b.json](../../generation/ctre/swerve-b.json) → `TunerConstants12429` | `DriveIOCombatB` 直接使用 B 的轮组常量 |
 | 质量、惯量、摩擦、驾驶限制与标定状态 | DriveConfig 的 A/B 工厂 | PathPlanner、SIM 模型和装配层读取普通 Java 数据 |
-| 轮径、传动、耦合、模块位置与模块极速 | 官方 SwerveModuleConstants | DriveConfig 只读取并投影，不再重建硬件配置 |
+| 轮径、传动、耦合与模块位置 | 官方 SwerveModuleConstants | DriveConfig 读取轮组几何，A 还从 `SpeedAt12Volts` 读取速度上限 |
 | 相机与灯带 | VisionConfig、LightsConfig | 各模块 Assembly 按模式与标定状态创建 IO |
 | 路线模型与路点 | 官方 Choreo 项目 | 官方求解器生成 `.traj`，ChoreoLib 负责装载 |
 
@@ -39,15 +38,18 @@ python3 scripts/generate_swerve.py
 ./gradlew run -Dfrc.sim.pose=2,2,0
 ```
 
-corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、电流限制、反馈类型和极速示例不等于实测标定。
+脚本同时重生成 A、B。即使只改一台车，也要核对另一台的生成物并保留其已确认的标定值。生成参数的实测范围见[实车标定](calibration.md)。
 标定增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用；不能在 DriveIOPhoenix 追加另一套参数覆盖生成值。
 
 ## 3. 模式与资源
 
-实车 COMBAT_A/B 用各自的生成常量创建原生底盘。REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
+CombatA 使用 CAN_S1 经典 CAN，里程计为 100 Hz。行走和转向都用非 FOC 电压控制，PathPlanner 使用对应的 X60 行走电机模型。实车和 SIM 都从 `TunerConstants6766` 深拷贝四组参数，在副本上把默认的 `FusedCANcoder` 改成 `RemoteCANcoder`，将行走和转向的峰值电压设为 ±12 V。
+
+CombatB 沿用 FOC 电压控制和原有反馈。REPLAY 用 CombatA 配置重算，空 IO 不创建电机或 Pigeon。
+
 ### 仿真轮组的耦合比
 
-[DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份独立轮组参数，交给原生底盘与官方 `SimSwerveDrivetrain`。只把副本的 `CouplingGearRatio` 设为 0。当前模型分别推进转向和驱动电机，转舵不会机械带动驱动转子。按实车比例补偿会让零轮速转舵产生多余运动。
+[DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 只将 SIM 副本的 `CouplingGearRatio` 设为 0，再交给原生底盘与官方 `SimSwerveDrivetrain`。实车保留生成的耦合比。当前模型分别推进转向和驱动电机，转舵不会机械带动驱动转子。按实车比例补偿会让零轮速转舵产生多余运动。
 
 Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初始设备配置。复制轮组时一并复制增益、电机及编码器配置，禁止改写共享的生成值。`DriveConfig` 继续反映实车参数。SIM 原始转数缺少机械耦合，不能用于标定轮径或耦合比。
 
@@ -66,7 +68,7 @@ Phoenix DAQ 回调只复制缓存测量入队；位姿估计由主线程的 `Dri
 增加赛季路线时，在 Choreo 制作和求解 `.traj`，添加对应 `@Autonomous` 类，并在 `AutoFactory` 的 ROUTES 登记。
 一个文件默认整条跟随；`pass / settle` 事件决定运动门，缺少末端 settle 时由跟随器补上。
 
-质量、惯量、轮径、传动或几何变化后，在 Choreo 更新模型并重新求解；新轨迹重新验证，不沿用旧路径成绩。
+质量、惯量、轮径、传动或几何变化后，在 Choreo 更新模型并重新求解。当前 `6766-A.chor` 和测试路线仍采用旧底盘模型。用于 MK4i 实车自动驾驶前，先同步模型、重新求解并验证轨迹。
 原始传感器日志可用于重算定位和控制参数，无法替代参数变化后的真实运动验证。
 
 相关指南：[实车标定](calibration.md) · [调参](tuning.md) · [坐标与参数](../reference/coordinates-config.md) · [CTRE 电机使用手册](ctre-motor-best-practices.md)。

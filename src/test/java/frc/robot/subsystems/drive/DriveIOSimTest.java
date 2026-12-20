@@ -5,6 +5,10 @@ package frc.robot.subsystems.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
+import com.ctre.phoenix6.signals.ControlModeValue;
+import com.ctre.phoenix6.signals.FeedbackSensorSourceValue;
+import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
@@ -22,6 +26,7 @@ import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.system.Timer;
 
@@ -99,6 +104,33 @@ class DriveIOSimTest {
       }
     }
     return true;
+  }
+
+  @Test
+  void combatAAndSimulationShareMotorSettingsButNotMechanicalCoupling() {
+    var hardware = DriveIOCombatA.modules();
+    var simulation = DriveIOSim.simulationModules();
+    assertEquals(4, hardware.length);
+    assertEquals(4, simulation.length);
+    for (int i = 0; i < hardware.length; i++) {
+      var real = hardware[i];
+      var sim = simulation[i];
+      assertEquals(3.5714285714285716, real.CouplingGearRatio);
+      assertEquals(0, sim.CouplingGearRatio);
+      assertEquals(SteerFeedbackType.RemoteCANcoder, real.FeedbackSource);
+      assertEquals(real.FeedbackSource, sim.FeedbackSource);
+      assertNotSame(real.DriveMotorInitialConfigs, sim.DriveMotorInitialConfigs);
+      assertNotSame(real.SteerMotorInitialConfigs, sim.SteerMotorInitialConfigs);
+      assertNotSame(real.EncoderInitialConfigs, sim.EncoderInitialConfigs);
+      for (var settings : List.of(real.DriveMotorInitialConfigs, real.SteerMotorInitialConfigs)) {
+        var voltage = assertInstanceOf(TalonFXConfiguration.class, settings).Voltage;
+        assertEquals(12, voltage.PeakForwardVoltage);
+        assertEquals(-12, voltage.PeakReverseVoltage);
+      }
+    }
+    assertEquals(DCMotor.getKrakenX60(1).Kt, MotorModels.create(DriveConfig.combatA().drive()).Kt);
+    assertEquals(
+        DCMotor.getKrakenX60Foc(1).Kt, MotorModels.create(DriveConfig.combatB().drive()).Kt);
   }
 
   @Test
@@ -218,7 +250,9 @@ class DriveIOSimTest {
     if (!inputs.connected || inputs.deviceReset || inputs.sampleTimestamps.length == 0)
       return false;
     for (int i = 0; i < targets.length; i++) {
-      var error = inputs.moduleVelocities[i].angle.minus(targets[i].angle);
+      // 零轮速下检查轮面方向。Phoenix 可以选择相差 180° 的等效目标。
+      var measured = inputs.moduleVelocities[i].angle;
+      var error = measured.minus(targets[i].optimize(measured).angle);
       if (!Double.isFinite(error.getDegrees()) || Math.abs(error.getDegrees()) > 2) return false;
     }
     return true;
@@ -402,12 +436,12 @@ class DriveIOSimTest {
     var io = new DriveIOSim(config, new Pose2d(2, 2, Rotation2d.fromDegrees(90)), writer);
     var inputs = new DriveIO.DriveIOInputs();
     try {
-      awaitFreshSamples(io, inputs);
-
-      // 查询原生设备的 Pro 许可状态。
-      assertTrue(
-          io.drivetrain.getModule(0).getDriveMotor().getIsProLicensed().getValue(),
-          "Drive motor should be Pro licensed");
+      // 桌面设备可能自带 Pro 授权，仍须使用 6766 的远端反馈。
+      var steer = new TalonFXConfiguration();
+      var module = io.drivetrain.getModule(0);
+      assertTrue(module.getSteerMotor().getConfigurator().refresh(steer).isOK());
+      assertEquals(FeedbackSensorSourceValue.RemoteCANcoder, steer.Feedback.FeedbackSensorSource);
+      assertEquals(11, steer.Feedback.FeedbackRemoteSensorID);
 
       // 模块闭环输出类型为 Voltage。
       assertEquals(
@@ -415,6 +449,8 @@ class DriveIOSimTest {
           io.drivetrain.getModule(0).getDriveClosedLoopOutputType().toString(),
           "Drive closed loop output type should be Voltage");
 
+      // 配置回读是阻塞操作，完成后再取样，避免把回读时间算进里程计延迟。
+      awaitFreshSamples(io, inputs);
       // 有效 sample-major 数组：n 样本 × 4 模块 × 9 信号时间戳。
       int n = inputs.sampleTimestamps.length;
       assertTrue(n > 0);
@@ -450,11 +486,8 @@ class DriveIOSimTest {
         assertTrue(Double.isFinite(inputs.supplyCurrentAmps[i]));
       }
 
-      // Voltage 闭环 + EnableFOC=true + Pro 设备：实际控制模式为 VelocityVoltageFOC。
       assertEquals(
-          "VelocityVoltageFOC",
-          io.drivetrain.getModule(0).getDriveMotor().getControlMode().getValue().toString(),
-          "Drive motor control mode should be VelocityVoltageFOC");
+          ControlModeValue.VelocityVoltage, module.getDriveMotor().getControlMode().getValue());
 
       // 四轮速度跟踪 1 m/s 目标，1±0.20 m/s。
       // 用电压区分电机未启动（电压≈0）与物理已推进但未跟踪（电压正常、速度≈0）。
