@@ -4,6 +4,7 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
@@ -41,6 +42,7 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -344,10 +346,20 @@ class RobotContainerTest {
     assertTrue(io.requestedVelocity.vx > 0);
   }
 
+  // FakeDriveIO 由轮组目标反算车速。12 V 下轮组正转的上限还受 FOC 模型可用扭矩限制。
+  private double forwardWheelSpeedLimit() {
+    var model = drive.driveModel();
+    var motor = DCMotor.getKrakenX60Foc(1).withReduction(model.driveRatio());
+    return Math.min(model.maxVelocity(), motor.getVelocity(0, 12) * model.wheelRadiusMeters());
+  }
+
   @Test
   void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
     startDriving();
-    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
+    var model = drive.driveModel();
+    var request = DriveCommands.robotRelative(controls.driveRequest(), model, Rotation2d.ZERO);
+    assertEquals(model.maxVelocity(), request.vx, 1e-9);
+    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
     driver.slow = true;
     for (int i = 0; i < 120; i++) {
       tick();
@@ -419,7 +431,7 @@ class RobotContainerTest {
     var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
     drive.resetPose(pose);
     startDriving();
-    assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vy, .03);
+    assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
     driver.reset = true;
     for (int i = 0; i < 300; i++) {
       tick();
@@ -427,7 +439,7 @@ class RobotContainerTest {
     assertEquals(pose, poseState.getPose());
     assertEquals(pose.getRotation(), controls.driveRequest().forwardDirection());
     assertEquals(0, io.requestedVelocity.vy, 1e-6);
-    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
   }
 
   @Test
@@ -440,7 +452,7 @@ class RobotContainerTest {
     for (int i = 0; i < 300; i++) {
       tick();
     }
-    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
   }
 
   @Test

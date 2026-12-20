@@ -218,7 +218,9 @@ class DriveIOSimTest {
     if (!inputs.connected || inputs.deviceReset || inputs.sampleTimestamps.length == 0)
       return false;
     for (int i = 0; i < targets.length; i++) {
-      var error = inputs.moduleVelocities[i].angle.minus(targets[i].angle);
+      // 零轮速下检查轮面方向。Phoenix 可以选择相差 180° 的等效目标。
+      var measured = inputs.moduleVelocities[i].angle;
+      var error = measured.minus(targets[i].optimize(measured).angle);
       if (!Double.isFinite(error.getDegrees()) || Math.abs(error.getDegrees()) > 2) return false;
     }
     return true;

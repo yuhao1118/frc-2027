@@ -1,4 +1,4 @@
-// 两车暂用相同的配电配置，实车接线仍需核对。
+// 两个队号的测试底盘均使用 S1 上的 CTRE PDP 13。
 // 这里只放整车保护阈值，单机限额归各机构。
 package frc.robot.subsystems.power;
 
@@ -16,10 +16,10 @@ record PowerConfig(CANPort port, int id, ModuleType type) {
   static final double RECOVERY_SECONDS = 2;
 
   static PowerConfig combatA() {
-    return new PowerConfig(CANPort.CAN_S0, 1, ModuleType.REV);
+    return new PowerConfig(CANPort.CAN_S1, 13, ModuleType.CTRE);
   }
 
   static PowerConfig combatB() {
-    return combatA();
+    return new PowerConfig(CANPort.CAN_S1, 13, ModuleType.CTRE);
   }
 }
