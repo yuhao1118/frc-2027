@@ -1,6 +1,6 @@
 // 持有底盘控制与物理模型的不可变参数。
 // 轮组几何与传动从官方生成常量读取，读取模型不会创建运动设备。
-// A 的 MK4i 使用普通电压控制，B 保留原有 Voltage + FOC 配置。
+// 开题前两个队号共用同一台实测底盘，各自保留生成入口。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
@@ -65,62 +65,53 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
     };
   }
 
-  /** 6766 的 MK4i L3，行走 X60、转向 X44。质量、惯量和摩擦仍沿用原模型。 */
   public static DriveConfig combatA() {
-    var frontLeft = location(TunerConstants6766.FrontLeft);
-    double speed = TunerConstants6766.FrontLeft.SpeedAt12Volts;
-    return new DriveConfig(
+    return testChassis(
         "6766-A",
-        "combat-a-mk4i-l3-20261220",
+        TunerConstants6766.FrontLeft,
+        TunerConstants6766.FrontRight,
+        TunerConstants6766.BackLeft,
+        TunerConstants6766.BackRight);
+  }
+
+  public static DriveConfig combatB() {
+    return testChassis(
+        "12429-B",
+        TunerConstants12429.FrontLeft,
+        TunerConstants12429.FrontRight,
+        TunerConstants12429.BackLeft,
+        TunerConstants12429.BackRight);
+  }
+
+  private static DriveConfig testChassis(
+      String id,
+      SwerveModuleConstants<?, ?, ?> frontLeft,
+      SwerveModuleConstants<?, ?, ?> frontRight,
+      SwerveModuleConstants<?, ?, ?> backLeft,
+      SwerveModuleConstants<?, ?, ?> backRight) {
+    var locations =
+        List.of(location(frontLeft), location(frontRight), location(backLeft), location(backRight));
+    double speed = frontLeft.SpeedAt12Volts;
+    return new DriveConfig(
+        id,
+        "test-chassis-20261220",
         new DriveModel(
             "KrakenX60",
             46.2,
             10.11099365,
-            TunerConstants6766.FrontLeft.WheelRadius,
-            TunerConstants6766.FrontLeft.DriveMotorGearRatio,
-            TunerConstants6766.FrontLeft.SteerMotorGearRatio,
-            TunerConstants6766.FrontLeft.CouplingGearRatio,
-            List.of(
-                frontLeft,
-                location(TunerConstants6766.FrontRight),
-                location(TunerConstants6766.BackLeft),
-                location(TunerConstants6766.BackRight)),
+            frontLeft.WheelRadius,
+            frontLeft.DriveMotorGearRatio,
+            frontLeft.SteerMotorGearRatio,
+            frontLeft.CouplingGearRatio,
+            locations,
             speed,
             speed,
-            speed / frontLeft.getNorm(),
+            speed / locations.getFirst().getNorm(),
             1.2,
-            TunerConstants6766.FrontLeft.SlipCurrent,
+            frontLeft.SlipCurrent,
             12,
             false,
             false));
-  }
-
-  /** 12429 保留原有底盘基线和 Voltage + FOC，未在本次标定中测量。 */
-  public static DriveConfig combatB() {
-    return new DriveConfig(
-        "12429-B",
-        "combat-b-same-type-baseline",
-        new DriveModel(
-            "KrakenX60",
-            46.2,
-            10.11099365,
-            TunerConstants12429.FrontLeft.WheelRadius,
-            TunerConstants12429.FrontLeft.DriveMotorGearRatio,
-            TunerConstants12429.FrontLeft.SteerMotorGearRatio,
-            TunerConstants12429.FrontLeft.CouplingGearRatio,
-            List.of(
-                location(TunerConstants12429.FrontLeft),
-                location(TunerConstants12429.FrontRight),
-                location(TunerConstants12429.BackLeft),
-                location(TunerConstants12429.BackRight)),
-            4.0,
-            5.12,
-            6,
-            1.2,
-            TunerConstants12429.FrontLeft.SlipCurrent,
-            12,
-            true,
-            true));
   }
 
   private static Translation2d location(SwerveModuleConstants<?, ?, ?> module) {

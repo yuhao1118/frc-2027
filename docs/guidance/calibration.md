@@ -30,7 +30,7 @@
 
 刚装好就从左前开始。只换了一个编码器，先查那个角。导师可直接看[转向耦合](#转向耦合)或[有效轮半径](#有效轮半径)。时间只够做一件事，就留下车号、轮位和一条能复查的证据。
 
-1. **找对车。** 看车身标记或现场记录。打开本地配置 [6766](../../generation/ctre/swerve.json) 或 [12429](../../generation/ctre/swerve-b.json)。6766 使用 [MK4i L3 标定值](../../specs/20261220-6766-mk4i/spec.md)，12429 保留原有配置。[程序](../../src/main/java/frc/robot/Constants.java)遇到未知队号也会选 A，不能靠 A 认车。
+1. **找对车。** 看车身标记或现场记录。打开本地配置 [6766](../../generation/ctre/swerve.json) 或 [12429](../../generation/ctre/swerve-b.json)。6766 用的是 2026 年旧参数，12429 沿用同型车基线。两车都要实测。[程序](../../src/main/java/frc/robot/Constants.java)遇到未知队号也会选 A，不能靠 A 认车。
 2. **找对角。** 以从车尾朝车头看的方向分左右。在配置文件里搜 `"id": "FL"` 找左前。右前搜 `FR`，左后 `BL`，右后 `BR`。往下看 `encoder`，它测轮子朝向。`drive_motor` 管滚动，`steer_motor` 管转向，电机编号在各自的 `device` 里。
 3. **只看清单。** 对照 Phoenix Tuner X 设备列表的总线、类型、编号（`canbus`、`model`、`id`）。再用接线表和现场人员确认的实物标签核对它在哪个角。编号齐全不能证明位置正确。看不清就记“未看清”，有冲突先停在这个角，保留两份说法，不改编号或零位。
 4. **找零位。** 零位是轮子正朝车头时的参考位置。记下车头标记、模块机械对齐基准和已有读数。轮面平行仍可能前后相反。没有基准或还没验证滚动方向，记“方向待核”。看完一个角再换下一个。
@@ -45,9 +45,9 @@
 
 **交给下一位**时可照着这三行记。下面是示例，换成自己的记录。
 
-> 6766，程序版本未知。学生说设备列表里能看到 CANcoder 11，总线未看清。
+> 6766，程序版本未知。学生说设备列表里能看到 CANcoder 12，总线未看清。
 >
-> 当前配置预期左前 11，学生说接线表写右后。实物待核，零位与方向未测。
+> 当前配置预期左前 12，学生说接线表写右后。实物待核，零位与方向未测。
 >
 > 本次只看资料，没改设置。下一位先核实左前和右后的实物标签，附当天清单或照片。
 
@@ -79,7 +79,7 @@
 
 Profile、灯效按 A/B 工厂提供硬件配置；按车核对实际启用的相机；更改队号需要重启。相机内参在 PhotonVision 网页标定，外参在安装测量后更新配置。
 
-底盘 Slot0 增益和极速以当车 [6766](../../src/main/java/frc/robot/generated/TunerConstants6766.java) 或 [12429](../../src/main/java/frc/robot/generated/TunerConstants12429.java) 里的 `driveGains`、`steerGains` 和 `kSpeedAt12Volts` 为准。原生轮组构造时应用增益，不在 DriveConfig 或 IO 再写一套。6766 两轴使用非 FOC 电压控制和 RemoteCANcoder，12429 继续使用 Voltage + FOC。
+底盘 Slot0 增益和极速以当车 [6766](../../src/main/java/frc/robot/generated/TunerConstants6766.java) 或 [12429](../../src/main/java/frc/robot/generated/TunerConstants12429.java) 里的 `driveGains`、`steerGains` 和 `kSpeedAt12Volts` 为准。原生轮组构造时应用增益，不在 DriveConfig 或 IO 再写一套。两轴使用 Voltage + FOC。旧控制数据和 Choreo 导入值尚需实车复核。
 
 ## 2. 测量流程
 

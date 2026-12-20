@@ -1,5 +1,5 @@
-// 按 6766 架空试车记录检查 MK4i 四轮接线、零位与传动。
-// 核对实车使用的电压闭环和限流，避免误用辨识候选值。
+// 用同一台测试底盘的实测值检查两个队号的生成常量。
+// 覆盖四轮接线、零位、传动、电压闭环和限流。
 package frc.robot.generated;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -13,7 +13,7 @@ import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-class TunerConstants6766GainsTest {
+class TunerConstantsTest {
   private static final List<
           SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>>
       MODULES =
@@ -21,17 +21,32 @@ class TunerConstants6766GainsTest {
               TunerConstants6766.FrontLeft,
               TunerConstants6766.FrontRight,
               TunerConstants6766.BackLeft,
-              TunerConstants6766.BackRight);
+              TunerConstants6766.BackRight,
+              TunerConstants12429.FrontLeft,
+              TunerConstants12429.FrontRight,
+              TunerConstants12429.BackLeft,
+              TunerConstants12429.BackRight);
 
   @Test
   void moduleWiringMatchesTheCalibratedChassis() {
-    assertEquals("can_s1", TunerConstants6766.DrivetrainConstants.Network.getName());
-    assertEquals(30, TunerConstants6766.DrivetrainConstants.Pigeon2Id);
-    // 车头为 +X，车左为 +Y。偏置已扣除设备先前的磁偏置，单位为圈。
-    assertModule(TunerConstants6766.FrontLeft, 7, 8, 11, -0.4287109375, 0.301361, 0.301361);
-    assertModule(TunerConstants6766.FrontRight, 3, 4, 10, -0.234130859375, 0.301361, -0.301361);
-    assertModule(TunerConstants6766.BackLeft, 5, 6, 12, 0.107421875, -0.301361, 0.301361);
-    assertModule(TunerConstants6766.BackRight, 1, 2, 9, -0.356689453125, -0.301361, -0.301361);
+    for (var drivetrain :
+        List.of(TunerConstants6766.DrivetrainConstants, TunerConstants12429.DrivetrainConstants)) {
+      assertEquals("can_s1", drivetrain.Network.getName());
+      assertEquals(30, drivetrain.Pigeon2Id);
+    }
+    // 车头为 +X，车左为 +Y。磁偏置的单位为圈。
+    for (var module : List.of(TunerConstants6766.FrontLeft, TunerConstants12429.FrontLeft)) {
+      assertModule(module, 7, 8, 11, -0.4287109375, 0.301361, 0.301361);
+    }
+    for (var module : List.of(TunerConstants6766.FrontRight, TunerConstants12429.FrontRight)) {
+      assertModule(module, 3, 4, 10, -0.234130859375, 0.301361, -0.301361);
+    }
+    for (var module : List.of(TunerConstants6766.BackLeft, TunerConstants12429.BackLeft)) {
+      assertModule(module, 5, 6, 12, 0.107421875, -0.301361, 0.301361);
+    }
+    for (var module : List.of(TunerConstants6766.BackRight, TunerConstants12429.BackRight)) {
+      assertModule(module, 1, 2, 9, -0.356689453125, -0.301361, -0.301361);
+    }
   }
 
   private static void assertModule(
@@ -54,8 +69,9 @@ class TunerConstants6766GainsTest {
   }
 
   @Test
-  void allModulesUseMk4iL3TransmissionAndCurrentLimits() {
+  void allModulesUseTestChassisTransmissionAndCurrentLimits() {
     assertEquals(5.21, TunerConstants6766.kSpeedAt12Volts.in(MetersPerSecond), 1e-12);
+    assertEquals(5.21, TunerConstants12429.kSpeedAt12Volts.in(MetersPerSecond), 1e-12);
     for (var module : MODULES) {
       assertEquals(0.0508, module.WheelRadius, 1e-12);
       assertEquals(6.122448979591837, module.DriveMotorGearRatio, 1e-12);

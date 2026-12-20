@@ -75,7 +75,7 @@ SIM 视觉生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.
 
 ### 配电与运动请求
 
-`PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。各台负值按零计，配电模块总电流只供对照。[PowerConfig](src/main/java/frc/robot/subsystems/power/PowerConfig.java) 为 A 选用 CAN_S1 上的 CTRE PDP（ID 13），为 B 选用 CAN_S0 上的 REV PDH（ID 1）。配电模块掉线时改用主控电压。SIM 按电机供电合计用 BatterySim 生成配电电压，不改全局电压。REPLAY 恢复原始输入，不创建设备或执行器。
+`PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。各台负值按零计，PDH 总电流只供对照。两车暂按 CAN_S0 的 REV PDH ID 1 装配，掉线改用主控电压。SIM 按电机供电合计用 BatterySim 生成配电电压，不改全局电压。REPLAY 恢复原始输入，不创建设备或执行器。
 
 主线程在调度后由 `PowerManager.publishState()` 查询 `Superstructure.powerIntent()`。正在执行去上位请求时，四台行走电机各限 40 A，转向和电梯保持原组。无保护时动作结束恢复各自基线。保护从高到低覆盖业务动作，机构只在自己的 `writeOutputs()` 里读取一次 `PowerState.getProfile()`，按本地 Config 决定上限。运动命令和定位停车保留原路径，供电策略不缩放速度。
 
@@ -94,7 +94,7 @@ REAL/SIM 每台电机用一个 `TalonFXPower` 采集电气读数、检测复位�
 
 每个 Drive 拥有自己的 generator 状态、IO 和位姿估计器 `DrivePoseEstimator`；Vision 把合格帧交给 Drive 融合。`PoseState` 由 `RobotContainer` 创建，常规周期在视觉融合后接收 `Drive` 发布的 `DriveStateSnapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量），保存最新一份，提供读取和预测，并把位姿的状态日志记录在 `RobotState/Pose/*`；融合过程的诊断日志留在 `Drive/*`。当命令调用 `Drive.resetPose` 时，Drive 会立即再发布一次，使后续读取看到重置后的值。`PoseState` 不占用资源，不读硬件，只在主线程访问。每个命令拥有自己的计时/控制状态；profile 只包含不可变数据，不保存设备或共享 PID。
 
-A、B 各自用 [CTRE 官方输入](docs/guidance/ctre-integration.md)生成轮组常量。`DriveConfig` 读取轮径、传动和轮组位置，为 PathPlanner 和 SIM 提供控制与物理参数。A 实车和 SIM 各自深拷贝 MK4i L3 轮组常量，在副本上配置转向反馈和电压峰值。B 直接使用原有生成常量。原生 `SwerveModule` 构造时应用 `driveGains` 和 `steerGains`，IO 不再重复写入增益。Choreo 模型和轨迹由官方应用单独维护。
+CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json`/`swerve-b.json` → `TunerConstants6766`/`TunerConstants12429`，A/B 同型，B 复用 A 同型基线非 B 实测）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 SIM 模型使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM 从 CombatA 派生轮组参数，REPLAY 使用空 IO 不创建设备。Choreo 模型和轨迹由官方应用维护，没有项目自定义模型文件或求解脚本。
 
 ### 显示状态
 
@@ -118,7 +118,7 @@ A、B 各自用 [CTRE 官方输入](docs/guidance/ctre-integration.md)生成轮�
 
 ## 5. 模式与边界
 
-实车按队号选择 COMBAT_A（6766）或 COMBAT_B（12429），未知队号默认 A。SIM 与 REPLAY 使用 CombatA 配置。回放通过 AdvantageKit 的 `LogFileUtil` 和 `WPILOGReader` 恢复输入，不创建设备。
+实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；SIM 与 REPLAY 用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
 视觉质量不足可降级至里程计驾驶；精确到点需要 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。轨迹结果区分 `RUNNING / SUCCESS / TIMEOUT / CANCELLED / FAULT / UNKNOWN_ALLIANCE`，进度满格不表示成功。当前生产示例 `straight` 与 `arc` 各运行单段。多段路线的编排位置是具体 OpMode，可运行的协程示例在 [AutoFactoryTest](src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java)，交接要求见[自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。首段 `first` 重置，续段 `next` 核对衔接。每段都要检查调度结果和本段是否成功。根图独占机构动作的调度。
 

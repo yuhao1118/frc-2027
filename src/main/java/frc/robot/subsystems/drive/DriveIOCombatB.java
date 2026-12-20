@@ -1,20 +1,22 @@
-// CombatB 真实底盘 IO：绑定 CombatB 配置，复用共用 Phoenix 后端。
-// 12429 使用独立的轮组常量，装配层按实车代号选用本类。
+// 12429 实车底盘 IO，按队号绑定对应的生成常量。
+// 每次装配使用独立的轮组配置，避免 Phoenix 写回生成常量。
 package frc.robot.subsystems.drive;
 
+import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import frc.robot.generated.TunerConstants12429;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 
-/** CombatB 的真实底盘 IO；配置由 DriveConfig.combatB() 一次绑定。 */
 public final class DriveIOCombatB extends DriveIOPhoenix {
   public DriveIOCombatB(TalonFXLimitWriter limitWriter) {
-    super(
-        limitWriter,
-        DriveConfig.combatB(),
-        TunerConstants12429.DrivetrainConstants,
-        TunerConstants12429.FrontLeft,
-        TunerConstants12429.FrontRight,
-        TunerConstants12429.BackLeft,
-        TunerConstants12429.BackRight);
+    super(limitWriter, DriveConfig.combatB(), TunerConstants12429.DrivetrainConstants, modules());
+  }
+
+  static SwerveModuleConstants<?, ?, ?>[] modules() {
+    return new SwerveModuleConstants<?, ?, ?>[] {
+      moduleCopy(TunerConstants12429.FrontLeft),
+      moduleCopy(TunerConstants12429.FrontRight),
+      moduleCopy(TunerConstants12429.BackLeft),
+      moduleCopy(TunerConstants12429.BackRight)
+    };
   }
 }

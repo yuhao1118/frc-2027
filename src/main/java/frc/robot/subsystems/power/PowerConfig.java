@@ -1,4 +1,4 @@
-// 6766 使用 S1 上的 CTRE PDP，12429 保留 S0 上的 REV PDH。
+// 两个队号的测试底盘均使用 S1 上的 CTRE PDP 13。
 // 这里只放整车保护阈值，单机限额归各机构。
 package frc.robot.subsystems.power;
 
@@ -20,6 +20,6 @@ record PowerConfig(CANPort port, int id, ModuleType type) {
   }
 
   static PowerConfig combatB() {
-    return new PowerConfig(CANPort.CAN_S0, 1, ModuleType.REV);
+    return combatA();
   }
 }

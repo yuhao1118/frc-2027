@@ -1,5 +1,5 @@
 // 用桌面 Phoenix 设备验证仿真装配、摆放、转舵和行驶，物理由 DriveIOSim 的 Notifier 推进。
-// 核对两车供电档位，并在仿真设备上检查配置切换与恢复。
+// 核对两个队号的供电档位，并在仿真设备上检查配置切换与恢复。
 package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -107,30 +107,35 @@ class DriveIOSimTest {
   }
 
   @Test
-  void combatAAndSimulationShareMotorSettingsButNotMechanicalCoupling() {
-    var hardware = DriveIOCombatA.modules();
+  void bothTeamsAndSimulationShareMotorSettingsButNotMechanicalCoupling() {
     var simulation = DriveIOSim.simulationModules();
-    assertEquals(4, hardware.length);
     assertEquals(4, simulation.length);
-    for (int i = 0; i < hardware.length; i++) {
-      var real = hardware[i];
-      var sim = simulation[i];
-      assertEquals(3.5714285714285716, real.CouplingGearRatio);
-      assertEquals(0, sim.CouplingGearRatio);
-      assertEquals(SteerFeedbackType.RemoteCANcoder, real.FeedbackSource);
-      assertEquals(real.FeedbackSource, sim.FeedbackSource);
-      assertNotSame(real.DriveMotorInitialConfigs, sim.DriveMotorInitialConfigs);
-      assertNotSame(real.SteerMotorInitialConfigs, sim.SteerMotorInitialConfigs);
-      assertNotSame(real.EncoderInitialConfigs, sim.EncoderInitialConfigs);
-      for (var settings : List.of(real.DriveMotorInitialConfigs, real.SteerMotorInitialConfigs)) {
-        var voltage = assertInstanceOf(TalonFXConfiguration.class, settings).Voltage;
-        assertEquals(12, voltage.PeakForwardVoltage);
-        assertEquals(-12, voltage.PeakReverseVoltage);
+    for (var hardware : List.of(DriveIOCombatA.modules(), DriveIOCombatB.modules())) {
+      assertEquals(4, hardware.length);
+      for (int i = 0; i < hardware.length; i++) {
+        var real = hardware[i];
+        var sim = simulation[i];
+        assertEquals(real.DriveMotorId, sim.DriveMotorId);
+        assertEquals(real.SteerMotorId, sim.SteerMotorId);
+        assertEquals(real.EncoderId, sim.EncoderId);
+        assertEquals(real.EncoderOffset, sim.EncoderOffset);
+        assertEquals(3.5714285714285716, real.CouplingGearRatio);
+        assertEquals(0, sim.CouplingGearRatio);
+        assertEquals(SteerFeedbackType.RemoteCANcoder, real.FeedbackSource);
+        assertEquals(real.FeedbackSource, sim.FeedbackSource);
+        assertNotSame(real.DriveMotorInitialConfigs, sim.DriveMotorInitialConfigs);
+        assertNotSame(real.SteerMotorInitialConfigs, sim.SteerMotorInitialConfigs);
+        assertNotSame(real.EncoderInitialConfigs, sim.EncoderInitialConfigs);
+        for (var settings : List.of(real.DriveMotorInitialConfigs, real.SteerMotorInitialConfigs)) {
+          var voltage = assertInstanceOf(TalonFXConfiguration.class, settings).Voltage;
+          assertEquals(12, voltage.PeakForwardVoltage);
+          assertEquals(-12, voltage.PeakReverseVoltage);
+        }
       }
     }
-    assertEquals(DCMotor.getKrakenX60(1).Kt, MotorModels.create(DriveConfig.combatA().drive()).Kt);
-    assertEquals(
-        DCMotor.getKrakenX60Foc(1).Kt, MotorModels.create(DriveConfig.combatB().drive()).Kt);
+    for (var config : List.of(DriveConfig.combatA(), DriveConfig.combatB())) {
+      assertEquals(DCMotor.getKrakenX60(1).Kt, MotorModels.create(config.drive()).Kt);
+    }
   }
 
   @Test

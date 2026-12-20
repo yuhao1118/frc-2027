@@ -41,7 +41,7 @@
 ## 4. 运行模式与设备边界
 
 - `Constants.MODE` 启动时解析：实车按队号落 COMBAT_A(6766) / COMBAT_B(12429)，未知默认 A；否则有 `AKIT_LOG_PATH` 是 REPLAY，剩下是 SIM。
-- 只有实车模式（COMBAT_A/B）才创建真实运动硬件。A 的 MK4i L3 与 B 的原底盘使用[各自的生成输入和装配参数](docs/guidance/ctre-integration.md)。仿真和回放一律用 CombatA 配置。
+- 只有实车模式（COMBAT_A/B）才创建真实运动硬件；仿真/回放一律用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。
 - 回放走 AdvantageKit 原生：源日志的原始输入由 `Logger.processInputs` 恢复，控制重算，不自建回放工具。
 
 ## 5. 硬约束

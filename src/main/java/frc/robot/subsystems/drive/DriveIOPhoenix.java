@@ -7,11 +7,14 @@ import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.Utils;
+import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.swerve.*;
 import com.ctre.phoenix6.swerve.SwerveDrivetrain.SwerveDriveState;
 import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
+import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
@@ -27,6 +30,8 @@ import org.wpilib.system.Timer;
 
 /** 唯一真实底盘 IO；按选中 profile 建立原生配置，回调只把缓存测量复制进有界队列。 */
 public class DriveIOPhoenix implements DriveIO {
+  private static final double PEAK_VOLTS = 12;
+
   private record Sample(
       double timestamp,
       double yaw,
@@ -71,6 +76,49 @@ public class DriveIOPhoenix implements DriveIO {
     configureSignals();
     for (var motor : motors) motor.finishSetup(limitWriter);
     drivetrain.registerTelemetry(this::captureSample);
+  }
+
+  // Phoenix 装配时会修改参数。为两个队号和仿真分别复制配置，再设置远端反馈与电压上限。
+  protected static SwerveModuleConstants<?, ?, ?> moduleCopy(
+      SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
+          module) {
+    var copy =
+        new SwerveModuleConstants<
+                TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>()
+            .withSteerMotorId(module.SteerMotorId)
+            .withDriveMotorId(module.DriveMotorId)
+            .withEncoderId(module.EncoderId)
+            .withEncoderOffset(module.EncoderOffset)
+            .withLocationX(module.LocationX)
+            .withLocationY(module.LocationY)
+            .withDriveMotorInverted(module.DriveMotorInverted)
+            .withSteerMotorInverted(module.SteerMotorInverted)
+            .withEncoderInverted(module.EncoderInverted)
+            .withDriveMotorGearRatio(module.DriveMotorGearRatio)
+            .withSteerMotorGearRatio(module.SteerMotorGearRatio)
+            .withCouplingGearRatio(module.CouplingGearRatio)
+            .withWheelRadius(module.WheelRadius)
+            .withSteerMotorGains(module.SteerMotorGains.clone())
+            .withDriveMotorGains(module.DriveMotorGains.clone())
+            .withSteerMotorClosedLoopOutput(module.SteerMotorClosedLoopOutput)
+            .withDriveMotorClosedLoopOutput(module.DriveMotorClosedLoopOutput)
+            .withSlipCurrent(module.SlipCurrent)
+            .withSpeedAt12Volts(module.SpeedAt12Volts)
+            .withDriveMotorType(module.DriveMotorType)
+            .withSteerMotorType(module.SteerMotorType)
+            .withFeedbackSource(SteerFeedbackType.RemoteCANcoder)
+            .withDriveMotorInitialConfigs(module.DriveMotorInitialConfigs.clone())
+            .withSteerMotorInitialConfigs(module.SteerMotorInitialConfigs.clone())
+            .withEncoderInitialConfigs(module.EncoderInitialConfigs.clone())
+            .withSteerInertia(module.SteerInertia)
+            .withDriveInertia(module.DriveInertia)
+            .withSteerFrictionVoltage(module.SteerFrictionVoltage)
+            .withDriveFrictionVoltage(module.DriveFrictionVoltage);
+    copy.DriveMotorInitialConfigs.Voltage.withPeakForwardVoltage(PEAK_VOLTS)
+        .withPeakReverseVoltage(-PEAK_VOLTS);
+    copy.SteerMotorInitialConfigs.Voltage.withPeakForwardVoltage(PEAK_VOLTS)
+        .withPeakReverseVoltage(-PEAK_VOLTS);
+    return copy;
   }
 
   private void configureSignals() {

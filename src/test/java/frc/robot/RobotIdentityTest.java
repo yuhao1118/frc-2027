@@ -1,10 +1,9 @@
-// 核对 6766 的 MK4i 和 12429 的原有底盘配置，防止两套参数互相覆盖。
+// 核对同一台测试底盘的两个队号入口和实测参数。
 // 测试读取 A/B 模型不创建运动设备，不依赖运行模式解析。
 package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.generated.TunerConstants12429;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -14,7 +13,7 @@ import org.junit.jupiter.api.Test;
 
 class RobotIdentityTest {
   @Test
-  void combatAUsesMk4iGeometryAndClassicCan() {
+  void testChassisUsesCalibratedGeometryAndClassicCan() {
     var config = DriveConfig.combatA();
     assertEquals("6766-A", config.id());
     var model = config.drive();
@@ -52,29 +51,13 @@ class RobotIdentityTest {
   }
 
   @Test
-  void combatBKeepsOriginalGeometryAndProSettings() {
-    var config = DriveConfig.combatB();
-    assertEquals("12429-B", config.id());
-    var model = config.drive();
-    assertEquals("KrakenX60", model.motor());
-    assertEquals(46.2, model.massKg());
-    assertEquals(10.11099365, model.inertiaKgMetersSquared());
-    assertTrue(model.proLicensed());
-    assertTrue(model.canFd());
-    assertEquals(250, model.odometryHz());
-    assertEquals(1.96 * 0.0254, model.wheelRadiusMeters(), 1e-12);
-    assertEquals(6.026785714285714, model.driveRatio(), 1e-12);
-    assertEquals(26.09090909090909, model.steerRatio(), 1e-12);
-    assertEquals(3.857142857, model.couplingRatio(), 1e-12);
-    assertEquals(4, model.maxVelocity());
-    assertEquals(5.12, model.maxModuleVelocity());
-    assertEquals(6, model.maxOmega());
-    assertEquals(5.12, TunerConstants12429.FrontLeft.SpeedAt12Volts);
-    assertEquals(12, TunerConstants12429.FrontLeft.EncoderId);
-    assertEquals(0.18677, TunerConstants12429.FrontLeft.EncoderOffset, 1e-12);
-    assertEquals(0.15965973333333333, TunerConstants12429.FrontLeft.DriveMotorGains.kP, 1e-12);
-    assertEquals(2.501277226446281, TunerConstants12429.FrontLeft.SteerMotorGains.kV, 1e-12);
-    assertEquals(TunerConstants12429.BackRight.LocationY, model.locations().get(3).getY());
+  void teamIdentitiesShareOneChassis() {
+    var combatA = DriveConfig.combatA();
+    var combatB = DriveConfig.combatB();
+    assertEquals("6766-A", combatA.id());
+    assertEquals("12429-B", combatB.id());
+    assertEquals(combatA.calibrationVersion(), combatB.calibrationVersion());
+    assertEquals(combatA.drive(), combatB.drive());
     assertEquals(3, LightsConfig.combatB().regions().size());
   }
 }
