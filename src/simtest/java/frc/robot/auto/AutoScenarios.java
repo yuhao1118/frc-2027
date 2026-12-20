@@ -54,7 +54,7 @@ public final class AutoScenarios {
     waitForStop(session);
   }
 
-  private static void selectAndStart(SimSession session, PoseState pose, String route) {
+  public static void selectAndStart(SimSession session, PoseState pose, String route) {
     session.reportOnTimeout("Auto/Result", "Auto/Reason");
     session.select(Mode.AUTO, route);
     session.waitFor("路线预览与定位", () -> pose.healthy() && session.output("Auto/Name").equals(route));
@@ -73,7 +73,7 @@ public final class AutoScenarios {
         });
   }
 
-  private static void waitForStop(SimSession session) {
+  public static void waitForStop(SimSession session) {
     session.waitFor("路线终态", () -> !session.output("Auto/Result").equals("RUNNING"));
     session.hold("观察停车", GamepadState.xbox(), 0.35);
   }

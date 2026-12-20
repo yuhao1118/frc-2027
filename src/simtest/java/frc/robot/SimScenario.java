@@ -5,6 +5,8 @@ package frc.robot;
 import frc.robot.auto.AutoChecks;
 import frc.robot.auto.AutoScenarios;
 import frc.robot.drive.DriveChecks;
+import frc.robot.drive.DriveFaultChecks;
+import frc.robot.drive.DriveFaultScenarios;
 import frc.robot.drive.DriveScenario;
 import frc.robot.elevator.ElevatorChecks;
 import frc.robot.elevator.ElevatorScenario;
@@ -44,6 +46,21 @@ record SimScenario(
               "中途取消后重新启动弧线",
               AutoScenarios::restart,
               List.of(run -> AutoChecks.cancel(run, "arc"), run -> AutoChecks.finish(run, "arc"))),
+          new SimScenario(
+              "odom-brief",
+              "短时缺样后继续跟随",
+              DriveFaultScenarios::briefGap,
+              List.of(DriveFaultChecks::briefGap)),
+          new SimScenario(
+              "odom-loss",
+              "采样超时停车，恢复后不重启",
+              DriveFaultScenarios::odometryLoss,
+              List.of(DriveFaultChecks::odometryLoss)),
+          new SimScenario(
+              "drive-pause",
+              "轮组短暂不执行模块目标",
+              DriveFaultScenarios::drivePause,
+              List.of(DriveFaultChecks::drivePause)),
           new SimScenario(
               "teleop",
               "驾驶、侧向接管和断连",

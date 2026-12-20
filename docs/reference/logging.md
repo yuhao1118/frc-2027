@@ -114,6 +114,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | --- | --- |
 | 定位不足 / 里程计漂移 | `RobotState/Pose/Quality`、`RobotState/Pose/OdometryOnly` |
 | 视觉融合是否接受 | `Vision/<相机>/Decision`、`Vision/Frames` |
+| 桌面扰动（仅 SIM） | `Simulation/DropOdometry` 为真时保留时间与原始转数，只将当批 `Drive/State/SampleValid` 置假。`Simulation/InhibitModules` 为真时模块目标改为厂商 Idle，`Drive/Request` 仍是控制请求。回放从实际输入重算，两个开关与真值只查源日志 |
 | 物理真值（仅 SIM） | `Simulation/GroundTruth`、`Simulation/TrueVelocity`（官方模型位姿） |
 | 控制到点 vs 真值误差 | `Auto/TargetPose`、`RobotState/Pose/FusedPose`、`Simulation/GroundTruth` |
 | 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |

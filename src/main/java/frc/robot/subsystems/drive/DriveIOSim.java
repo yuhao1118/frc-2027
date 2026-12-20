@@ -10,8 +10,12 @@ import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.hardware.hal.SimBoolean;
+import org.wpilib.hardware.hal.SimDevice;
+import org.wpilib.hardware.hal.SimDevice.Direction;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -27,6 +31,11 @@ import org.wpilib.system.Timer;
  * 前一次性写入；控制 {@code resetPose} 把模型一起摆到同一位姿。
  */
 public final class DriveIOSim extends DriveIOPhoenix {
+  // 只在桌面模型提供外部扰动。HAL 可以关闭某类 SimDevice，普通仿真仍应正常运行。
+  private final SimDevice faults = SimDevice.create("6766:Drive");
+  private final SimBoolean dropOdometry;
+  private final SimBoolean inhibitModules;
+  private boolean inhibited;
   private final DriveSimModel simModel;
   private final Notifier notifier;
   private double lastTickTime = Timer.getMonotonicTimestamp();
@@ -49,6 +58,13 @@ public final class DriveIOSim extends DriveIOPhoenix {
       TalonFXLimitWriter limitWriter,
       SwerveModuleConstants<?, ?, ?>... modules) {
     super(limitWriter, config, TunerConstants6766.DrivetrainConstants, modules);
+    if (faults != null) {
+      dropOdometry = faults.createBoolean("DropOdometry", Direction.INPUT, false);
+      inhibitModules = faults.createBoolean("InhibitModules", Direction.INPUT, false);
+    } else {
+      dropOdometry = null;
+      inhibitModules = null;
+    }
     simModel =
         new DriveSimModel(
             initialPose,
@@ -133,15 +149,33 @@ public final class DriveIOSim extends DriveIOPhoenix {
   @Override
   public void updateInputs(DriveIOInputs inputs) {
     super.updateInputs(inputs);
+    // 只让本批不能参与积分，保留原始读数和时间戳供日志复盘。
+    boolean drop = dropOdometry != null && dropOdometry.get();
+    if (drop) Arrays.fill(inputs.sampleValid, false);
+    inhibited = inhibitModules != null && inhibitModules.get();
+    Logger.recordOutput("Simulation/DropOdometry", drop);
+    Logger.recordOutput("Simulation/InhibitModules", inhibited);
+
     // 记录官方模型位姿/速度。
     Logger.recordOutput("Simulation/GroundTruth", simModel.modelPose());
     Logger.recordOutput("Simulation/TrueVelocity", simModel.modelVelocity());
   }
 
   @Override
+  public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
+    // 控制层仍记录原请求，由厂商设备执行 Idle 并自然减速。未模拟碰撞或轮胎打滑。
+    if (inhibited) {
+      super.stop();
+      return;
+    }
+    super.setModuleTargets(targets, x, y);
+  }
+
+  @Override
   public void close() {
     notifier.stop();
     notifier.close();
+    if (faults != null) faults.close();
     super.close();
   }
 
