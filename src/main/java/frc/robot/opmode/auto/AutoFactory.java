@@ -23,7 +23,7 @@ import org.wpilib.math.geometry.Pose2d;
 
 /** 自动装配：预热轨迹缓存，按名取命令与预览；联盟与时钟由调用方注入。 */
 public final class AutoFactory {
-  private static final List<String> ROUTES = List.of("straight", "arc");
+  private static final List<String> ROUTES = List.of("straight", "arc", "back");
 
   private final Map<String, Optional<Trajectory<SwerveSample>>> routes;
   private final Drive drive;

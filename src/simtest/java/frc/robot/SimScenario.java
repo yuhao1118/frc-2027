@@ -22,6 +22,16 @@ record SimScenario(
     List<Consumer<SimLog>> checks) {
   private static final List<SimScenario> SCENARIOS =
       List.of(
+          new SimScenario(
+              "example",
+              "去程停车、电梯就绪、原路返回",
+              (session, pose) -> AutoScenarios.example(session, pose, false),
+              List.of(AutoChecks::example)),
+          new SimScenario(
+              "example-cancel",
+              "等电梯时取消往返",
+              (session, pose) -> AutoScenarios.example(session, pose, true),
+              List.of(AutoChecks::cancelExample)),
           fullRoute("straight", "直线停车"),
           fullRoute("arc", "弧线停车"),
           new SimScenario(

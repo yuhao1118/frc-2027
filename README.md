@@ -13,6 +13,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 - **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合 PhotonVision 的 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。
 - **[自动轨迹跟随](src/main/java/frc/robot/pathplanning/GatedTrajectoryFollower.java)** — 按 Choreo 轨迹中的标记检查过点与停稳条件。到达终点后，位置、朝向和速度须持续满足容差，跟随器才报告成功。
 - **[机构协调](src/main/java/frc/robot/superstructure/Superstructure.java)** — 自动与遥控模式共用一套上层状态机。各机构负责基础动作、到位判断和故障处理，状态机负责动作顺序与切换条件。
+- **[两段自动练习](src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)** — 从驾驶站选择 `example` 或运行 `./gradlew simAcceptance -Pscenario=example`。协程依次等待去程停稳、电梯就绪和返程完成。
 - **[整车仿真测试](src/simtest/java/frc/robot/RobotBehaviorTest.java)** — 模拟驾驶站向实车控制程序提供输入，JUnit 读取本次 AdvantageKit 日志，验证命令调度、仿真模型的运动和退出状态。
 
 ## 快速启动
