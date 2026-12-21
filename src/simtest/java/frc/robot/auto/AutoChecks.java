@@ -17,6 +17,7 @@ public final class AutoChecks {
   // 即使选错轨迹，控制仍可能正确追到它自己报告的目标。这里独立约定场地坐标和朝向。
   private static Pose2d expectedBlueEndpoint(String route) {
     return switch (route) {
+      case "practice-obstacle" -> new Pose2d(14.3, 4, new Rotation2d());
       case "straight" -> new Pose2d(4, 2, new Rotation2d());
       case "arc" -> new Pose2d(4, 3, new Rotation2d(1));
       default -> throw new IllegalArgumentException("未约定蓝方终点 " + route);
@@ -163,7 +164,7 @@ public final class AutoChecks {
                 + " rad");
   }
 
-  private static void checkSettled(List<Frame> active, int end, Pose2d expected) {
+  public static void checkSettled(List<Frame> active, int end, Pose2d expected) {
     Frame done = active.get(end);
     var window = stableWindow(active.subList(0, end + 1));
     for (Frame frame : window) {

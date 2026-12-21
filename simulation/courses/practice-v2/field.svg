@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1260" height="1020" viewBox="0 0 1260 1020" role="img" aria-labelledby="title desc">
+  <title id="title">6766 综合练习场 practice-v2 摆场图</title>
+  <desc id="desc">全场十六米见方，西南角为原点，东为正 X，北为正 Y。北部三桩，中央加速通道，南部过门和绕柱。十四个标签同时存在。</desc>
+  <defs>
+    <pattern id="grid" width="50" height="50" patternUnits="userSpaceOnUse">
+      <path d="M0 50V0H50" stroke="#dce5e8" stroke-width="1.8" fill="none"/>
+    </pattern>
+    <pattern id="low" width="9" height="9" patternTransform="rotate(35)" patternUnits="userSpaceOnUse">
+      <rect width="9" height="9" fill="#e8e0f6"/><path d="M0 0V9" stroke="#a18bbc" stroke-width="3"/>
+    </pattern>
+    <marker id="arr" markerWidth="6" markerHeight="6" refX="4.8" refY="3" orient="auto-start-reverse">
+      <path d="M0 0L6 3L0 6Z" fill="#086e83"/>
+    </marker>
+    <g id="home">
+      <circle r="7" fill="#fff" stroke="#0062a8" stroke-width="2"/>
+      <path d="M-11 0H11M0-11V11M14-25H21M17.5-25V25M14 25H21" fill="none" stroke="#0062a8" stroke-width="2"/>
+    </g>
+    <g id="tag"><path d="M-2-8V8H2V-8Z M4-5L11 0L4 5Z" fill="#00746c"/></g>
+    <g id="cone"><circle r="6" fill="#f17e21" stroke="#a34200" stroke-width="1.5"/></g>
+    <g id="post"><circle r="16" fill="#293e52"/><circle r="10" fill="none" stroke="#ffbf46" stroke-width="4"/></g>
+    <g id="key"><circle cx="54" cy="0" r="4"/><circle cx="157" cy="0" r="4"/><circle cx="260" cy="0" r="4"/></g>
+  </defs>
+  <style>
+    text {font-family: "PingFang SC","Noto Sans CJK SC",sans-serif; font-size:17px; fill:#122d45; text-anchor:middle}
+    text[text-anchor="start"] {text-anchor:start}
+    text[text-anchor="end"] {text-anchor:end}
+    .h {font-size:32px; font-weight:750; text-anchor:start}
+    .label {font-size:19px; font-weight:650; letter-spacing:1px}
+    .side text {text-anchor:start}
+    .muted {font-size:16px;fill:#496175}
+    .coords text {font:15px ui-monospace,monospace;fill:#4c6176}
+    .key text {font-size:15px;font-weight:650;fill:#00746c}
+    .names text {font-size:16px; font-weight:600}
+    .title {font-size:20px; font-weight:700}
+    .travel {fill:none;stroke:#086e83;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;marker-end:url(#arr)}
+    .back {stroke-dasharray:7 5}
+  </style>
+  <rect width="1260" height="1020" fill="#fff"/>
+  <text x="77" y="53" class="h">6766　综合练习场</text>
+  <text x="844" y="50" text-anchor="end" class="label">PRACTICE V2　 /　 16 × 16 m</text>
+  <text x="78" y="87" text-anchor="start" class="muted">所有坐标从蓝方左下角量起，单位为米。每大格 1 m，右为 +X，上为 +Y。</text>
+  <g transform="translate(80 132)">
+    <rect width="800" height="800" fill="#f6f9fb"/>
+    <rect width="800" height="800" fill="url(#grid)"/>
+    <rect width="800" height="800" stroke="#21364a" stroke-width="4" fill="none"/>
+    <path d="M0 400V800" stroke="#196bc1" stroke-width="7"/>
+    <path d="M800 400V800" stroke="#c03948" stroke-width="7"/>
+    <g class="coords">
+      <text x="0" y="825">0</text><text x="-24" y="805">0</text>
+      <text x="100" y="825">2</text><text x="-24" y="705">2</text>
+      <text x="200" y="825">4</text><text x="-24" y="605">4</text>
+      <text x="300" y="825">6</text><text x="-24" y="505">6</text>
+      <text x="400" y="825">8</text><text x="-24" y="405">8</text>
+      <text x="500" y="825">10</text><text x="-24" y="305">10</text>
+      <text x="600" y="825">12</text><text x="-24" y="205">12</text>
+      <text x="700" y="825">14</text><text x="-24" y="105">14</text>
+      <text x="800" y="825">16</text><text x="-24" y="5">16</text>
+      <text x="785" y="851">+X</text><text x="-23" y="-16">+Y</text>
+    </g>
+    <text x="400" y="39" class="label">北区　 /　 三桩计时</text>
+    <rect x="150" y="75" width="500" height="250" fill="#fff9ed" stroke="#c08622" stroke-width="2" stroke-dasharray="8 4"/>
+    <path d="M150 137.5H650 M150 200H650 M150 262.5H650 M212.5 75V325 M275 75V325 M337.5 75V325 M400 75V325 M462.5 75V325 M525 75V325 M587.5 75V325" stroke="#e9d8bb" stroke-width="1.5" fill="none"/>
+    <g class="coords">
+      <text x="150" y="68">3</text>
+      <text x="212.5" y="68">4.25</text>
+      <text x="275" y="68">5.5</text>
+      <text x="337.5" y="68">6.75</text>
+      <text x="400" y="68">8</text>
+      <text x="462.5" y="68">9.25</text>
+      <text x="525" y="68">10.5</text>
+      <text x="587.5" y="68">11.75</text>
+      <text x="650" y="68">13</text>
+      <text x="715" y="80">14.5</text>
+      <text x="715" y="142.5">13.25</text>
+      <text x="715" y="205">12</text>
+      <text x="715" y="267.5">10.75</text>
+      <text x="715" y="330">9.5</text>
+    </g>
+    <path d="M275 95V105M275 100H400M400 95V105M400 100H525M525 95V105" stroke="#926420" fill="none"/>
+    <text x="337.5" y="95" class="muted">2.50</text><text x="462.5" y="95" class="muted">2.50</text>
+    <g fill="none" stroke="#b16b17" stroke-width="3">
+      <path d="M275 122.5v30 M400 122.5v30 M525 122.5v30 M275 247.5v30 M525 247.5v30 M322.5 200h30 M447.5 200h30"/>
+      <circle cx="587.5" cy="200" r="5"/><circle cx="587.5" cy="262.5" r="5"/>
+    </g>
+    <use href="#cone" x="275" y="200"/><use href="#cone" x="400" y="200"/><use href="#cone" x="525" y="200"/>
+    <use href="#home" x="212.5" y="200"/><use href="#home" x="212.5" y="262.5"/><use href="#home" x="400" y="262.5"/>
+    <g class="names">
+      <text x="212.5" y="178">L</text><text x="275" y="178">A</text><text x="337.5" y="178">H</text>
+      <text x="400" y="178">B</text><text x="462.5" y="178">J</text><text x="525" y="178">C</text><text x="587.5" y="178">R</text>
+      <text x="212.5" y="296">P</text><text x="400" y="296">S</text><text x="587.5" y="296">Q</text>
+    </g>
+    <path d="M0 334H800 M0 400H800" stroke="#98adb9" stroke-dasharray="9 8" fill="none"/>
+    <text x="400" y="372" class="label">加速与刹车　 y = 8.75</text>
+    <path class="travel" d="M62.5 362.5H212.5"/><path class="travel" d="M580 362.5H737.5"/>
+    <path class="travel" marker-start="url(#arr)" d="M63 187V312"/><path class="travel" marker-start="url(#arr)" d="M738 414V508"/>
+    <text x="400" y="436" class="label">南区　 /　 抢门与绕柱</text>
+    <rect x="355" y="485" width="90" height="85" rx="2" fill="#293e52"/>
+    <rect x="355" y="630" width="90" height="85" rx="2" fill="#293e52"/>
+    <use href="#post" x="550" y="505"/><use href="#post" x="620" y="600"/><use href="#post" x="550" y="695"/>
+    <rect x="680" y="565" width="70" height="70" rx="3" fill="#e1f5ea" stroke="#228262" stroke-width="2"/>
+    <circle cx="715" cy="600" r="6" fill="#228262"/>
+    <rect x="240" y="710" width="85" height="80" fill="url(#low)" stroke="#856eaa"/>
+    <text x="282" y="696" class="muted">低抓地</text>
+    <text x="715" y="660" class="muted">停车框</text>
+    <path d="M142 550h16M150 550V650M142 650h16" fill="none" stroke="#1a65a4" stroke-width="2"/>
+    <path d="M90 600h20M100 590v20" fill="none" stroke="#1a65a4" stroke-width="2"/>
+    <text x="103" y="630" class="muted">(2,4)</text>
+    <path class="travel" d="M116 600H440 C490 600 500 645 573 650 S673 600 699 600"/>
+    <path class="travel back" d="M190 594C262 571 270 457 380 457H495"/>
+    <text x="162" y="532" class="muted">起跑线</text>
+    <text x="398" y="593" class="muted">1.20</text>
+    <text x="398" y="760" class="muted">1.70</text>
+    <g class="key">
+      <use href="#tag" transform="translate(150 262.5) rotate(0)"/><text x="132" y="267.5">1</text>
+      <use href="#tag" transform="translate(150 137.5) rotate(0)"/><text x="132" y="142.5">2</text>
+      <use href="#tag" transform="translate(650 262.5) rotate(180)"/><text x="668" y="267.5">3</text>
+      <use href="#tag" transform="translate(650 137.5) rotate(180)"/><text x="668" y="142.5">4</text>
+      <use href="#tag" transform="translate(0 725) rotate(0)"/><text x="26" y="730">5</text>
+      <use href="#tag" transform="translate(0 600) rotate(0)"/><text x="26" y="605">6</text>
+      <use href="#tag" transform="translate(0 475) rotate(0)"/><text x="26" y="480">7</text>
+      <use href="#tag" transform="translate(800 725) rotate(180)"/><text x="774" y="730">8</text>
+      <use href="#tag" transform="translate(800 600) rotate(180)"/><text x="774" y="605">9</text>
+      <use href="#tag" transform="translate(800 475) rotate(180)"/><text x="774" y="480">10</text>
+      <use href="#tag" transform="translate(355 695) rotate(180)"/><text x="329" y="700">11</text>
+      <use href="#tag" transform="translate(355 645) rotate(180)"/><text x="329" y="650">12</text>
+      <use href="#tag" transform="translate(445 505) rotate(0)"/><text x="471" y="510">13</text>
+      <use href="#tag" transform="translate(445 555) rotate(0)"/><text x="471" y="560">14</text>
+    </g>
+  </g>
+  <g class="side">
+    <path d="M914 132V932" stroke="#cfdae2" stroke-width="2"/>
+    <text x="942" y="150" class="title">一套桩，三条路线</text>
+    <text x="942" y="180" class="muted">实线去程　虚线回程或第二圈</text>
+    <g transform="translate(924 269)">
+      <use href="#key" fill="#d76a14"/>
+      <path class="travel" d="M157 47C100 47 95-47 54-47C-10-47-10 47 54 47C95 47 100-47 157-47C221-47 221 47 157 47"/>
+      <path class="travel back" d="M157 42C99 42 99-42 157-42C211-42 218 47 260 47C324 47 324-47 260-47C218-47 211 42 157 42"/>
+    </g>
+    <text x="942" y="349" class="title">01　连环双 8</text>
+    <text x="942" y="377" class="muted">S 出发，第一次回 S 不停车</text>
+    <g transform="translate(924 426)">
+      <use href="#key" fill="#d76a14"/>
+      <path class="travel" d="M12 18H299"/>
+      <path class="travel back" d="M299 34H12"/>
+    </g>
+    <text x="942" y="499" class="title">02　急停折返</text>
+    <text x="942" y="527" class="muted">P 冲到 Q，再沿原线倒回 P</text>
+    <g transform="translate(924 608)">
+      <use href="#key" fill="#d76a14"/>
+      <path class="travel" d="M6 0 Q30-82 105 0 T209 0 Q280-82 306 0"/>
+      <path class="travel back" d="M306 0 Q280 82 209 0 T105 0 Q30 82 6 0"/>
+    </g>
+    <text x="942" y="685" class="title">03　变向穿桩</text>
+    <text x="942" y="713" class="muted">L 到 R 再回 L，逐桩交替 ±45°</text>
+    <path d="M942 751H1226" stroke="#cfdae2" stroke-width="2"/>
+    <use href="#home" x="954" y="798"/><text x="995" y="804">起点十字与冲线</text>
+    <use href="#tag" x="954" y="851"/><text x="995" y="857">标签中心与朝向</text>
+    <use href="#cone" x="954" y="906"/><text x="995" y="912">软桩，触碰加 5 秒</text>
+  </g>
+  <text x="80" y="983" text-anchor="start" class="muted">北区胶带和中间通道都能开过去。灰色门墙、立柱和外护栏会挡车。曲线只示意走法，实际参考见 Choreo。</text>
+</svg>

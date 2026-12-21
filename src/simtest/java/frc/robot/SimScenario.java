@@ -84,6 +84,18 @@ record SimScenario(
               List.of(ArenaChecks::field),
               Exercise.FIELD),
           new SimScenario(
+              "arena-tour",
+              "连续穿越练习场南北两区",
+              ArenaScenario::tour,
+              List.of(ArenaChecks::tour),
+              Exercise.TOUR),
+          new SimScenario(
+              "arena-obstacle",
+              "预览各科目后自动过门绕柱停车",
+              ArenaScenario::obstacle,
+              List.of(ArenaChecks::obstacle),
+              Exercise.OBSTACLE),
+          new SimScenario(
               "arena-restart",
               "训练场中途取消再启动",
               AutoScenarios::restart,
@@ -91,10 +103,13 @@ record SimScenario(
               Exercise.RESTART),
           new SimScenario(
               "course-select",
-              "错选路线、未知联盟拒绝和恢复",
+              "拒绝错选路线、红方与未知联盟，再恢复蓝方",
               CourseScenarios::selection,
               List.of(
-                  CourseChecks::wrongCourse, CourseChecks::unknownSide, CourseChecks::recovered),
+                  CourseChecks::wrongCourse,
+                  CourseChecks::redSide,
+                  CourseChecks::unknownSide,
+                  CourseChecks::recovered),
               Exercise.COURSE_SELECT),
           new SimScenario(
               "course-auto",
@@ -114,6 +129,12 @@ record SimScenario(
               (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_BLOCKED),
               List.of(CourseChecks::blocked),
               Exercise.COURSE_BLOCKED),
+          new SimScenario(
+              "course-drive",
+              "手动输入制造短切、错向、抖动、触桩和越界",
+              CourseScenarios::mistakes,
+              List.of(CourseChecks::mistakes),
+              Exercise.COURSE_DRIVE),
           fullRoute("arc", "弧线停车"),
           new SimScenario(
               "disable",

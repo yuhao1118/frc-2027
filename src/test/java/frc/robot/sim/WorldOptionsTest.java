@@ -4,11 +4,13 @@ package frc.robot.sim;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.field.CourseField;
 import frc.robot.field.FieldAssembly;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.List;
 import java.util.Properties;
+import org.frcsim.course.Course;
 import org.junit.jupiter.api.Test;
 
 class WorldOptionsTest {
@@ -17,20 +19,17 @@ class WorldOptionsTest {
     var props = new Properties();
     props.setProperty("frc.sim.world", "course");
     assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+    props.setProperty("frc.sim.world", "practice");
     props.setProperty("frc.sim.course", "sprint");
     var o = WorldOptions.parse(Exercise.COURSE_AUTO, props);
     assertEquals("standard", o.pace());
-    assertEquals(1.25, o.initialPose().getX());
-    assertEquals(1.25, o.initialPose().getY());
+    assertEquals(4.25, o.initialPose().getX());
+    assertEquals(10.75, o.initialPose().getY());
     assertThrows(
         IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.COURSE_CANCEL, props));
     for (String pair :
         List.of(
-            "course=sprint-v2",
-            "pace=fast",
-            "defender=guard",
-            "world=practice",
-            "pose=.47,2.5,45")) {
+            "course=sprint-v2", "pace=fast", "defender=guard", "world=course", "pose=.47,2.5,45")) {
       var invalid = new Properties();
       invalid.putAll(props);
       var kv = pair.split("=");
@@ -80,7 +79,7 @@ class WorldOptionsTest {
   @Test
   void rejectsTiltedBumperAndPostsBeforeAnyDeviceExists() {
     var config = DriveConfig.combatA();
-    try (var field = FieldAssembly.start(FieldAssembly.PRACTICE)) {
+    try (var field = FieldAssembly.start(Course.VERSION, CourseField.create())) {
       for (String pose :
           new String[] {
             ".53,1,45", "8,4,45", "11.9,4,0", "8,2,0", "NaN,2,0", "0,0,0,", "2,2,Infinity", "25,4,0"

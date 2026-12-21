@@ -25,20 +25,16 @@ public final class TrainingWorld implements Simulation {
       layout = null;
       return;
     }
-    if (options.course() != null) {
-      arena = new Arena(ArenaModel.STEP, (x, y) -> 1);
-      layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
-      layout.course(options.course(), options.exercise() == Exercise.COURSE_BLOCKED);
-    } else {
-      arena = new Arena(ArenaModel.STEP, ArenaLayout::surface);
-      layout = new ArenaLayout(16, 8, arena);
-      layout.practice(options.exercise() == Exercise.BLOCKED);
-    }
+    arena = new Arena(ArenaModel.STEP, ArenaLayout::surface);
+    layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
+    layout.practice(options.exercise() == Exercise.BLOCKED);
+    layout.course(options.course(), options.exercise() == Exercise.COURSE_BLOCKED);
     layout.checkStart("Robot", options.initialPose());
   }
 
   Robot.Practice practice() {
-    if (options.course() == null) return null;
+    if (!options.world().equals("practice")) return null;
+    if (options.course() == null) return CourseProgram.free();
     return CourseProgram.single(options.course(), options.pace());
   }
 
@@ -57,11 +53,9 @@ public final class TrainingWorld implements Simulation {
     if (arena == null) return new DriveAssembly.Setup(options.initialPose(), null);
     var chassis = Chassis.of(config, options.condition());
     layout.publish(field);
-    if (options.course() != null) {
-      return new DriveAssembly.Setup(
-          options.initialPose(), ArenaModel.factory(arena, chassis, options.initialPose()));
-    }
-    var factory = ArenaModel.factory(arena, chassis, options.initialPose(), new GateDrill(chassis));
+    var gate = new GateDrill(chassis);
+    var lap = new CourseRecorder(options.course(), chassis);
+    var factory = ArenaModel.factory(arena, chassis, options.initialPose(), gate.andThen(lap));
     return new DriveAssembly.Setup(options.initialPose(), factory);
   }
 }

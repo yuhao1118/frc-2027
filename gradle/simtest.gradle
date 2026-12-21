@@ -6,7 +6,7 @@ import java.time.Instant
 // simadapter 与机器人源码独立编译。桌面组合根与整车场景才可同时看到两者。
 sourceSets {
     course {
-        java.srcDirs = ['simulation/courses/course-v1/java']
+        java.srcDirs = ['simulation/courses/practice-v2/java']
     }
     practice {
         compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.course.output
@@ -16,7 +16,7 @@ sourceSets {
         java.srcDirs = ['simulation/wpilib2027']
     }
     desktop {
-        java.srcDir 'simulation/courses/course-v1/scoring'
+        java.srcDir 'simulation/courses/practice-v2/scoring'
         compileClasspath += sourceSets.practice.compileClasspath + sourceSets.practice.output + sourceSets.simadapter.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.course.output + sourceSets.simadapter.output
     }
@@ -65,8 +65,10 @@ if (streams != null && !(streams in ['true','false'])) {
         propertiesForSim["frc.sim.${key}".toString()] = value
     }
 }
-def courseSession = scenario?.startsWith('course-') || propertiesForSim['frc.sim.world'] == 'course'
-if (courseSession) {
+// 默认训练场允许直接选所有标准项目。原厂、历史图和旧回归不注册练习 OpMode。
+def training = propertiesForSim.getOrDefault('frc.sim.world','practice') == 'practice' &&
+        (scenario == null || scenario?.startsWith('course-') || scenario?.startsWith('arena-'))
+if (training) {
     sourceSets.desktop.runtimeClasspath += sourceSets.practice.output
     sourceSets.simtest.runtimeClasspath += sourceSets.practice.output
 }

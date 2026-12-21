@@ -12,7 +12,9 @@ import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.Arrays;
 import java.util.List;
+import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 
 public final class ArenaChecks {
   private static final String PHYSICS = "RealOutputs/Simulation/Physics/";
@@ -47,6 +49,60 @@ public final class ArenaChecks {
     }
     assertEquals(run.active().getLast().time() - first.time(), time - start, .05, "时钟不一致");
     System.out.printf("物理 %.4f s，开局前丢时 %.4f s，溢出 %d 步%n", time - start, dropped, lost);
+  }
+
+  public static void tour(SimLog run) {
+    run.checkMode("TELEOPERATED", "Teleop");
+    var frames = run.active();
+    var start = frames.getFirst();
+    assertTrue(truth(start).getY() < 5);
+    int north = find(frames, 0, "到达北部桩区", f -> truth(f).getY() > 11.75);
+    int stopped = find(frames, north, "北区刹停", f -> f.modelSpeed() < .10);
+    find(frames, stopped, "穿过中线回到南区", f -> truth(f).getY() < 4.6);
+    var tags = start.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]);
+    assertEquals(14, tags.length);
+    assertEquals("free", start.data().get("Course/RouteSet", ""));
+    var previous = start;
+    for (var f : frames) {
+      assertEquals(Course.VERSION, f.data().get("Field/LayoutId", ""));
+      assertArrayEquals(tags, f.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]));
+      assertTrue(
+          truth(f).getTranslation().getDistance(truth(previous).getTranslation()) < .2, "跨区跳变");
+      assertEquals(0, f.integer(ARENA + "ContactCount"));
+      previous = f;
+    }
+    System.out.printf(
+        "跨区 y %.3f → %.3f → %.3f m，全程 14 张标签，零接触%n",
+        truth(start).getY(), truth(frames.get(stopped)).getY(), truth(frames.getLast()).getY());
+  }
+
+  public static void obstacle(SimLog run) {
+    var frames = run.active();
+    var last = frames.getLast();
+    System.out.printf(
+        "绕柱 %s，接触 %d 次，终点 %s，过门余量 %.4f m，停车 %.4f s，%s%n",
+        last.output("Simulation/Drill/Lane"),
+        last.integer(ARENA + "ContactCount"),
+        truth(last),
+        last.number("RealOutputs/Simulation/Drill/MinimumGap"),
+        last.number("RealOutputs/Simulation/Drill/Elapsed"),
+        last.summary("Auto/Result", "Auto/Reason"));
+    AutoChecks.finish(run, "practice-obstacle");
+    assertEquals(0, last.integer(ARENA + "ContactCount"));
+    assertEquals("MIDDLE", last.output("Simulation/Drill/Lane"));
+    assertTrue(last.number("RealOutputs/Simulation/Drill/MinimumGap") > 0);
+    assertEquals("FINISHED", last.output("Simulation/Drill/Status"));
+    int gate =
+        find(
+            frames,
+            0,
+            "过中门",
+            f -> Math.abs(truth(f).getX() - 8) < .1 && Math.abs(truth(f).getY() - 4) < .15);
+    find(
+        frames,
+        gate,
+        "从南侧绕开中柱",
+        f -> Math.abs(truth(f).getX() - 12.4) < .10 && truth(f).getY() < 3.23);
   }
 
   public static void restarted(SimLog run) {

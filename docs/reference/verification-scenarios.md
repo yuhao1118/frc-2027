@@ -12,12 +12,13 @@
 | --- | --- |
 | arena-drive、arena-grip | 能否转舵、前进、停车与断连退出。后者带 `-Pcondition=nominal`，另试 slick、heavy、worn 对照起步、刹停与轮程 |
 | arena-contact、arena-field | 顶住墙能否退开，车能否通过中门并撞到已知柱子 |
+| arena-tour、arena-obstacle | 同一局能否从南区开到北区再回来。四个练习项目能否一起预览，自动能否过中门绕柱停进框 |
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
 | arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
 
-### 三桩训练场
+### 同一场地的北区绕桩
 
-按[摆场单](../../simulation/courses/course-v1/README.md)选择项目。使用 `./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight -Ppace=standard`。选 `course-cancel` 在第一次回家时禁用。选 `course-blocked -Pcourse=sprint` 检查受阻。用 `course-select -Pcourse=sprint` 检查选错、未知联盟和恢复。长路线单步预算按官方时长加每门 2 s 和额外 3 s，整次 JVM 上限 120 s。其他场景仍是 12 / 60 s。
+按[摆场单](../../simulation/courses/practice-v2/README.md)选择项目。使用 `./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight -Ppace=standard`。选 `course-cancel` 在第一次回家时禁用。选 `course-blocked -Pcourse=sprint` 检查受阻。用 `course-select -Pcourse=sprint` 检查选错、红方拒绝、未知联盟和恢复。用 `course-drive` 配 `-Pcourse=double-eight` 做抄近路反例，改 `sprint` 看压线抖动、倒穿，改 `slalom` 看持续压桩、再次触碰和越界。长路线单步预算按官方时长加每门 2 s 和额外 3 s，整次 JVM 上限 120 s。其他场景仍是 12 / 60 s。
 
 ## 1. Sim IO 能力
 

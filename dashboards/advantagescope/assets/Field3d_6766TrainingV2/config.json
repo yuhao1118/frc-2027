@@ -1,0 +1,261 @@
+{
+  "name": "6766 Training",
+  "locales": {
+    "zh-CN": "6766 综合练习场",
+    "en-US": "6766 Training"
+  },
+  "isFTC": false,
+  "coordinateSystem": "wall-blue",
+  "rotations": [
+    {
+      "axis": "x",
+      "degrees": 90
+    }
+  ],
+  "position": [
+    0,
+    0,
+    0
+  ],
+  "widthInches": 629.9212598425197,
+  "heightInches": 629.9212598425197,
+  "driverStations": [
+    [
+      8,
+      1.5
+    ],
+    [
+      8,
+      4
+    ],
+    [
+      8,
+      6.5
+    ],
+    [
+      -8,
+      6.5
+    ],
+    [
+      -8,
+      4
+    ],
+    [
+      -8,
+      1.5
+    ]
+  ],
+  "aprilTags": [
+    {
+      "variant": "36h11-6.5in",
+      "id": 1,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        5,
+        -2.75,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 2,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        5,
+        -5.25,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 3,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -5,
+        -2.75,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 4,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -5,
+        -5.25,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 5,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        8,
+        6.5,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 6,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        8,
+        4,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 7,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        8,
+        1.5,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 8,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -8,
+        6.5,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 9,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -8,
+        4,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 10,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -8,
+        1.5,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 11,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        0.9,
+        5.9,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 12,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        0.9,
+        4.9,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 13,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        -0.9,
+        2.1,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 14,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        -0.9,
+        3.1,
+        1.3
+      ]
+    }
+  ],
+  "gamePieces": []
+}

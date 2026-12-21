@@ -22,7 +22,9 @@ import org.frcsim.wpilib.PhoenixSwerve;
 import org.frcsim.wpilib.PhoenixSwerve.Mount;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.system.DCMotor;
@@ -45,6 +47,8 @@ public final class ArenaModel implements DriveIOSim.Model {
   private long maxWrite;
   private int overflow;
   private int hitCount;
+  private double lastContact = -1;
+  private Pose3d[] contactMarker = {};
   private Sample current;
 
   record Sample(double time, double lag, double dropped, State car, List<Contact> contacts) {}
@@ -160,6 +164,19 @@ public final class ArenaModel implements DriveIOSim.Model {
     var contacts = samples.stream().flatMap(sample -> sample.contacts().stream()).toList();
     hitCount += (int) contacts.stream().filter(c -> c.phase() == Phase.BEGIN).count();
     Logger.recordOutput("Simulation/Arena/ContactCount", hitCount);
+    // 极短的擦碰也应在实时画面里看得见，标记保留 0.3 s。原始接触仍逐步记录。
+    for (var contact : contacts) {
+      if (contact.phase() == Phase.END || !contact.involves("Robot")) continue;
+      lastContact = contact.time();
+      contactMarker =
+          new Pose3d[] {
+            new Pose3d(
+                contact.point().x(), contact.point().y(), .43, new Rotation3d(0, Math.PI / 2, 0))
+          };
+    }
+    if (contactMarker.length > 0 && current.time() - lastContact > .30)
+      contactMarker = new Pose3d[0];
+    Logger.recordOutput("Simulation/Arena/ContactMarker", contactMarker);
     Logger.recordOutput(
         "Simulation/Arena/ContactTime", contacts.stream().mapToDouble(Contact::time).toArray());
     Logger.recordOutput(

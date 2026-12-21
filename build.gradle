@@ -11,21 +11,21 @@ java {
 }
 
 def exercise = providers.gradleProperty('practiceBuild').orNull
-if (exercise != null && exercise != 'course-v1') {
+if (exercise != null && exercise != 'practice-v2') {
     throw new GradleException("未知练习构建 $exercise")
 }
 def ROBOT_MAIN_CLASS = 'frc.robot.Main'
 if (exercise != null) {
     ROBOT_MAIN_CLASS = 'frc.robot.PracticeMain'
-    application.applicationName = 'frc-2027-practice-course-v1'
+    application.applicationName = 'frc-2027-practice-v2'
 }
 
 // 系统静态部署与 jar 备份共用选择。正式构建无练习轨迹，实车练习只带标准档。
 def deployedFiles = project.fileTree('src/main/deploy') {
     if (exercise == null) {
-        exclude 'choreo/course-*'
+        exclude 'choreo/practice-*'
     } else {
-        include 'choreo/course-v1-6766-a-standard-*.traj'
+        include 'choreo/practice-v2-6766-a-standard-*.traj'
     }
 }
 
@@ -137,11 +137,11 @@ apply from: 'gradle/simtest.gradle'
 
 jar {
     if (exercise != null) {
-        archiveClassifier = 'practice-course-v1'
+        archiveClassifier = 'practice-v2'
         from sourceSets.course.output
         from sourceSets.practice.output
         from('src/practice') { into 'backup/src/practice' }
-        from('simulation/courses/course-v1/java') { into 'backup/course-v1/java' }
+        from('simulation/courses/practice-v2/java') { into 'backup/practice-v2/java' }
     }
     from(deployedFiles) { into 'backup/src/main/deploy' }
     from('src') {

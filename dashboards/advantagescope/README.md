@@ -17,9 +17,12 @@
 
 ## 驾驶训练场
 
-运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。用 Connect to Simulator 连接本机 AdvantageKit，导入 [training.json](training.json)。本布局由 AdvantageScope 27 alpha 6 保存。打开本次源日志也可以沿时间轴复盘。
+1. 在 AdvantageScope 的自定义资产目录中加入 [Field3d_6766TrainingV2](assets/Field3d_6766TrainingV2/) 和 [Robot_1778_2025](assets/Robot_1778_2025/) 两个完整目录。已有个人资产请保留。也可以把用户资产路径指向本仓库的 [assets](assets/)。重载资产，确认场地列表出现 6766 Training。
+2. 运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。用 Connect to Simulator 连接本机 AdvantageKit，导入 [training.json](training.json)。这是 AdvantageScope 27 alpha 6 导出的原生布局。也可直接打开本次源日志。
+3. [练习场摆位与走法](../../simulation/courses/practice-v2/README.md)列出四个自动项目。手动不必选项目。青线是规划，黄框是本车保险杠，北区黄线是实际车心轨迹，紫色箭头指下一道门。发生错序或压桩时分别标出第一次出错和最近触桩时的车心。需要对照定位时，打开隐藏的 FusedPose 影子车。
+4. 在「过门计时」看通过数、首错、加罚、冲线、停稳和左右 8 的时间。「通道计时」显示南区路线、接触、耗时与最小余量。在线几何分只反映路线，自动验收另核控制是否成功及交还后是否停车。
 
-青色线是场界，橙色是实体，粉色是低抓地区，绿色是计时线和停车框。黄色框表示本车保险杠。机器人外观借用内置 1778 演示模型，如资产缺失可换 KitBot。接触以保险杠和日志为准。灰色坐标网格仅作背景。由左向右过起跑线，选一条通道，通过后避开立柱，整车进框停稳 0.30 s。查看 `Simulation/Drill` 读取通道、耗时、接触与最小间距。
+**没有自定义模型时。** 同一 3D 页可把场地改成 FRC:Axes，机器人改用 KitBot。显示隐藏的 Boundary、Solid0–4 和 Mark 线条，保留从日志读出的其余 Solid 和黄色车身外廓。青色外框、橙色实体、斜纹区轮廓和绿色停车框都来自场地坐标。机器人外观借用 1778 展示模型，真实接触看保险杠和日志。
 
 ## 命令行观测
 

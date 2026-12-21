@@ -29,23 +29,23 @@ import org.wpilib.math.geometry.Transform3d;
 class CourseAssetTest {
   @Test
   void sameTagsInRobotAndCoprocessor() throws Exception {
-    var json = Path.of("simulation/courses/course-v1/course-v1.json");
+    var json = Path.of("simulation/courses/practice-v2/practice-v2.json");
     var pv = Jsonb.instance().type(Field.class).fromJson(Files.readString(json));
     var estimator = new PhotonPoseEstimator(pv, new Transform3d());
     for (var field :
         List.of(CourseField.create(), Field.loadFromFile(json), estimator.getFieldTags())) {
-      assertEquals("course-v1", field.getName());
-      assertEquals(10, field.getFieldLength());
-      assertEquals(5, field.getFieldWidth());
-      assertEquals(4, field.getTags().size());
-      for (int id = 1; id <= 4; id++) {
-        var pose = field.getTagPose(id).orElseThrow();
-        assertEquals(id < 3 ? 0 : 10, pose.getX());
-        assertEquals(id % 2 == 1 ? 1.25 : 3.75, pose.getY());
-        assertEquals(.9, pose.getZ());
+      assertEquals("practice-v2", field.getName());
+      assertEquals(16, field.getFieldLength());
+      assertEquals(16, field.getFieldWidth());
+      assertEquals(14, field.getTags().size());
+      for (var tag : Course.TAGS) {
+        var pose = field.getTagPose(tag.id()).orElseThrow();
+        assertEquals(tag.x(), pose.getX());
+        assertEquals(tag.y(), pose.getY());
+        assertEquals(tag.z(), pose.getZ());
         assertEquals(0, pose.getRotation().getX());
         assertEquals(0, pose.getRotation().getY());
-        assertEquals(id < 3 ? 0 : Math.PI, pose.getRotation().getZ(), 1e-8);
+        assertEquals(tag.yaw(), pose.getRotation().getZ(), 1e-8);
       }
     }
   }
@@ -54,8 +54,8 @@ class CourseAssetTest {
   @EnumSource(Course.class)
   void exportsUseActualFollowerAndHaveClearance(Course course) {
     var repo = new TrajectoryRepository();
-    var standard = repo.load("course-v1-6766-a-standard-" + course.id()).orElseThrow();
-    var open = repo.load("course-v1-6766-a-open-" + course.id()).orElseThrow();
+    var standard = repo.load("practice-v2-6766-a-standard-" + course.id()).orElseThrow();
+    var open = repo.load("practice-v2-6766-a-open-" + course.id()).orElseThrow();
     verify(standard, course);
     verify(open, course);
     assertTrue(open.getTotalTime() < standard.getTotalTime());
@@ -105,7 +105,7 @@ class CourseAssetTest {
       assertEquals(0, mid.distance(course.start()), 1e-3);
     } else {
       assertEquals(0, mid.speed(), 1e-3);
-      assertEquals(8.75, mid.x(), 1e-3);
+      assertEquals(11.75, mid.x(), 1e-3);
     }
     var follower = new GatedTrajectoryFollower(path, config, TrajectoryConstants.followerTuning());
     var status = Status.RUNNING;

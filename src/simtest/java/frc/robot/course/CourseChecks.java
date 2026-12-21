@@ -9,16 +9,83 @@ import frc.robot.auto.AutoChecks;
 import frc.robot.sim.WorldOptions;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimLog;
+import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 
 public final class CourseChecks {
   private CourseChecks() {}
+
+  public static void mistakes(SimLog run) {
+    run.checkMode("TELEOPERATED", "Teleop");
+    var course = WorldOptions.read(Exercise.COURSE_DRIVE).course();
+    var trace = CourseTrace.read(run, course, false);
+    var lap = trace.lap();
+    assertFalse(lap.completed());
+    assertNotNull(lap.failure());
+    assertEquals(-1, lap.score());
+    switch (course) {
+      case DOUBLE_EIGHT -> {
+        assertEquals("EXPECTED_H_NORTH_GOT_AS_WEST", lap.failure().reason());
+        assertEquals(0, lap.passed());
+      }
+      case SPRINT -> {
+        int crossings = 0;
+        boolean before = true;
+        for (var step : trace.samples()) {
+          if (before != (step.x() < Course.Point.A.x)) crossings++;
+          before = step.x() < Course.Point.A.x;
+        }
+        System.out.printf("A 南线原始穿越 %d 次，计分过门 %d 次%n", crossings, lap.passed());
+        assertTrue(crossings >= 4, "未实际产生过线抖动");
+        assertEquals(1, lap.passed());
+        assertEquals("EXPECTED_S_EAST_GOT_AS_WEST", lap.failure().reason());
+        assertTrue(lap.failure().at().vx() < -.2, "真正反向而非抖动");
+      }
+      case SLALOM -> {
+        assertEquals("OUT", lap.failure().reason());
+        assertTrue(lap.footprint().boundary() < 0);
+        assertEquals(2, lap.footprint().touches());
+        int episodes = 0;
+        boolean touching = false;
+        int continuous = 0;
+        for (var f : run.active()) {
+          int[] masks = f.data().get("RealOutputs/Simulation/Course/TouchMask", new int[0]);
+          for (int mask : masks) {
+            assertTrue(mask == 0 || mask == 1, "只接触 A 桩");
+            if (mask == 1 && !touching) episodes++;
+            if (mask == 0 && touching) {
+              System.out.printf("A 桩第 %d 次连续接触 %d 步%n", episodes, continuous);
+              assertTrue(continuous >= 40);
+              continuous = 0;
+            }
+            touching = mask == 1;
+            if (touching) continuous++;
+          }
+          assertEquals(5.0 * episodes, f.number("RealOutputs/Simulation/Course/PenaltySeconds"));
+        }
+        assertFalse(touching);
+        assertEquals(2, episodes);
+      }
+    }
+  }
 
   public static void wrongCourse(SimLog run) {
     String other = CourseScenarios.other(WorldOptions.read(Exercise.COURSE_SELECT).course());
     run.checkMode("AUTONOMOUS", other);
     assertEquals(other, run.active().getFirst().output("Auto/PreviewRejected"));
     rejected(run, "UNKNOWN_ROUTE");
+  }
+
+  public static void redSide(SimLog run) {
+    var option = CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course());
+    run.checkMode("AUTONOMOUS", option, 1);
+    var first = run.active().getFirst();
+    assertEquals(option, first.output("Auto/PreviewRejected"));
+    assertEquals(
+        0, first.data().get("RealOutputs/Auto/Trajectory", Pose2d.struct, new Pose2d[0]).length);
+    assertTrue(run.active().getLast().flag("RealOutputs/Course/RedRejected"));
+    rejected(run, "UNKNOWN_ALLIANCE");
   }
 
   public static void unknownSide(SimLog run) {
@@ -44,15 +111,24 @@ public final class CourseChecks {
 
   public static void cancel(SimLog run) {
     verify(run, Exercise.COURSE_CANCEL);
+    var lap = CourseTrace.read(run, Course.DOUBLE_EIGHT, true).lap();
+    assertFalse(lap.completed());
+    assertEquals(8, lap.passed());
+    assertArrayEquals(new int[] {1, -1, 0}, lap.turns());
+    assertEquals("MISSING_H", lap.failure().reason());
     AutoChecks.cancel(run, "course-double-eight");
     assertEquals(2, run.active().getLast().integer("RealOutputs/Auto/GateIndex"));
   }
 
   public static void blocked(SimLog run) {
     verify(run, Exercise.COURSE_BLOCKED);
+    var lap = CourseTrace.read(run, Course.SPRINT, true).lap();
+    assertFalse(lap.completed());
+    assertEquals(1, lap.passed());
+    assertEquals("MISSING_S", lap.failure().reason());
     var last = run.active().getLast();
     assertTrue(last.integer("RealOutputs/Simulation/Arena/ContactCount") > 0);
-    assertTrue(last.pose("Simulation/GroundTruth").getX() < 3.58);
+    assertTrue(last.pose("Simulation/GroundTruth").getX() < 6.58);
     assertTrue(
         last.output("Auto/Result").equals("TIMEOUT") || last.output("Auto/Result").equals("FAULT"),
         last.summary("Auto/Result", "Auto/Reason"));
@@ -61,11 +137,21 @@ public final class CourseChecks {
 
   public static void finish(SimLog run) {
     verify(run, Exercise.COURSE_AUTO);
+    var options = WorldOptions.read(Exercise.COURSE_AUTO);
+    var trace = CourseTrace.read(run, options.course(), true);
+    var lap = trace.lap();
+    CourseMetrics.report(run, options, trace);
+    assertTrue(lap.completed(), () -> "赛道未完成 " + lap.failure());
+    assertEquals(0, lap.penalty(), "主验收只计零罚时");
+    if (options.course() == Course.DOUBLE_EIGHT)
+      assertArrayEquals(new int[] {1, -2, 1}, lap.turns());
     var active = run.active();
     var last = active.getLast();
     assertEquals("SUCCESS", last.output("Auto/Result"), last.summary("Auto/Reason"));
     int end = find(active, 0, "完成跟随", f -> f.event("FollowTrajectory", "FINISH"));
     assertTrue(last.time() - active.get(end).time() >= .50, "停车观察不足");
+    var home = options.course().start();
+    AutoChecks.checkSettled(active, end, new Pose2d(home.x, home.y, Rotation2d.ZERO));
     assertEquals(
         last.integer("RealOutputs/Auto/Gates"), last.integer("RealOutputs/Auto/GateIndex"));
     for (var frame : active.subList(end + 1, active.size())) {
@@ -82,7 +168,7 @@ public final class CourseChecks {
     assertEquals(options.course().id(), first.data().get("Course/RouteSet", ""));
     assertEquals(options.pace(), first.data().get("Course/Pace", ""));
     assertEquals(
-        "course-v1-6766-a-" + options.pace() + "-" + options.course().id(),
+        "practice-v2-6766-a-" + options.pace() + "-" + options.course().id(),
         first.output("Auto/TrajectoryName"));
     assertTrue(
         first.data().get("RealOutputs/Auto/Trajectory", Pose2d.struct, new Pose2d[0]).length > 2);

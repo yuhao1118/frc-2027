@@ -58,8 +58,10 @@ final class ArenaLayout {
   }
 
   void course(Course course, boolean blocked) {
-    if (blocked) box("Block", 4.00, .5, 4.15, 2);
+    if (blocked) box("Block", 7.00, 10, 7.15, 11.5);
+    markings.add(rect(Course.WEST, Course.SOUTH, Course.EAST, Course.NORTH));
     for (var cone : Course.CONES) markings.add(circle(cone.x, cone.y, Course.CONE_RADIUS));
+    if (course == null) return;
     var home = course.start();
     markings.add(circle(home.x, home.y, .10));
     markings.add(
@@ -114,7 +116,7 @@ final class ArenaLayout {
     solids.add(circle(x, y, radius));
   }
 
-  private static Translation2d[] circle(double x, double y, double radius) {
+  static Translation2d[] circle(double x, double y, double radius) {
     var circle = new Translation2d[41];
     for (int i = 0; i < 40; i++) {
       double a = 2 * Math.PI * i / 40;
@@ -132,7 +134,7 @@ final class ArenaLayout {
         "Simulation/Arena/Tags",
         field.getTags().stream().map(t -> t.getPose()).toArray(Pose3d[]::new));
     publish("Solid", solids, 24);
-    publish("Mark", markings, 8);
+    publish("Mark", markings, 12);
     Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[0]);
   }
 

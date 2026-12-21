@@ -41,16 +41,8 @@ final class GateDrill implements Consumer<List<Sample>> {
   public void accept(List<Sample> samples) {
     boolean enabled = RobotState.isEnabled();
     if (enabled && !active) {
-      status = Status.WAITING;
-      lane = "";
       previousX = Double.NaN;
-      entered = -1;
-      crossing = 0;
-      duration = 0;
-      hits = 0;
-      touchTime = 0;
-      minimumGap = Double.POSITIVE_INFINITY;
-      minVolts = Double.POSITIVE_INFINITY;
+      reset();
     }
     if (!enabled && active && status != Status.FINISHED) status = Status.INCOMPLETE;
     active = enabled;
@@ -65,6 +57,18 @@ final class GateDrill implements Consumer<List<Sample>> {
     Logger.recordOutput("Simulation/Drill/MinimumVolts", observed(minVolts));
   }
 
+  private void reset() {
+    status = Status.WAITING;
+    lane = "";
+    entered = -1;
+    crossing = 0;
+    duration = 0;
+    hits = 0;
+    touchTime = 0;
+    minimumGap = Double.POSITIVE_INFINITY;
+    minVolts = Double.POSITIVE_INFINITY;
+  }
+
   private static double observed(double value) {
     if (!Double.isFinite(value)) return -1;
     return value;
@@ -72,7 +76,8 @@ final class GateDrill implements Consumer<List<Sample>> {
 
   private void observe(Sample frame) {
     var p = frame.car().pose();
-    if (status == Status.WAITING && previousX < 3 && p.x() >= 3) {
+    if (status != Status.RUNNING && previousX < 3 && p.x() >= 3 && Math.abs(p.y() - 4) <= 1) {
+      reset();
       status = Status.RUNNING;
       start = frame.time() - ArenaModel.STEP * (p.x() - 3) / (p.x() - previousX);
     }

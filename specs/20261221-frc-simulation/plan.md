@@ -161,7 +161,7 @@ V_bus    = Voc(z_next) − Rs J − p_next
 
 按保险杠高度的可接触截面建模，不按背景图缩放估尺。年度轮廓用项目侧普通 Java 几何构造，记录图纸页码、原点换算、未覆盖结构和近似。核心不出现年份。每张图给独立的合法起点、门线/防守区与检查点。历史地图供驾驶与对抗练习，既有练习轨迹不当作当届比赛路线。
 
-**布局与回放。** 在 Logger.start 后、FieldAssembly 创建唯一 Field 前，以 `Logger.processInputs("Field", …)` 一次记录或恢复 `LayoutId`（含版型与训练版次）。同一份启动输入另存 Schema=1。回放的输入对象初始两项均缺失，均缺按历史 2026 Welded，部分缺失、未知版号或未知布局立即失败。运行元数据只供人查阅。预热前选用 Choreo 原生 mirroredX 或 rotatedAround，传本场尺寸。仅对新环境、专用练习构建与对应回放设置，保护原全局值并关闭时恢复。正式比赛与旧路径不改。赛道使用 10 × 5 m 中心旋转。赛道日志同一启动输入须带可用路线集和速度档，缺失即拒绝，实际选择由原生 OpMode 记录。换边只转换目标一次，真值和日志始终蓝方坐标。回放只恢复输入及布局，不启动设备、对手、世界或模拟电源。
+**布局与回放。** 在 Logger.start 后、FieldAssembly 创建唯一 Field 前，以 `Logger.processInputs("Field", …)` 一次记录或恢复 `LayoutId`（含版型与训练版次）。同一份启动输入另存 Schema=1。回放的输入对象初始两项均缺失，均缺按历史 2026 Welded，部分缺失、未知版号或未知布局立即失败。运行元数据只供人查阅。预热前选用 Choreo 原生 mirroredX 或 rotatedAround，传本场尺寸。仅对新环境、专用练习构建与对应回放设置，保护原全局值并关闭时恢复。正式比赛与旧路径不改。综合练习场以 (8,8) 为几何中心。四个训练科目固定蓝方起点，红方拒绝预览及启动，未知联盟只允许蓝方预览。赛道日志同一启动输入须带可用路线集和速度档，缺失即拒绝，实际选择由原生 OpMode 记录。换边只转换目标一次，真值和日志始终蓝方坐标。回放只恢复输入及布局，不启动设备、对手、世界或模拟电源。
 
 ## 6. 一块空地，三项底盘考试
 
@@ -257,7 +257,7 @@ V_bus    = Voc(z_next) − Rs J − p_next
 
 **首个筛参。** 左前镜头平移标准差系数试 0.025 / 0.05 / 0.10 m，原值 0.05。仅在 arena-vision 场景创建不可变的 Camera 配置副本，保留 0.03 m 下限、航向和其他镜头。物理侧单独选正常、装偏和保留反例。不要同时改采集和解算的安装参数。条件仅由试验入口 `-Pcondition=nominal|offset|reverse` 选择，候选由 `-Ptrial=low|base|high` 选择。每个候选用新 JVM 重新驾驶原 straight，沿用原生帧与生产融合流程，记录实际噪声参数、曝光、有效帧数与误差。用标准 Gradle 入口逐个启动，AI 根据每次 JUnit 与原日志做成对表，不另建验收器、自动优化服务或第二套日志格式。相同种子只约束随机项，不保证异步设备逐帧相同。
 
-场景设置只在桌面初始化阶段解析。对照选项 `-Pcondition` 还用于 arena-grip 的 nominal / slick / heavy / worn 及 arena-power 的 nominal / weak / partial，后者另用 `-PloadTiming=together|stagger` 比较同时和错峰。默认 nominal 与 together。arena-power 固定选 course 下的 sprint 直道，仅用 Teleop，单独记任务线，不执行赛道 OpMode 或计分，课程与速度档由场景指定。course-auto 默认 nominal，单列 slick / heavy / worn / weak 压力组，每次只变一个条件，不混榜。arena-contact 的固定来车和 arena-blocked 的固定挡墙仅为开局物理设置。arena-vision 省略时采用 nominal / base。arena-field 可选择四张新图，arena-defense 可选三种对手模式。按场景检查白名单，手动入口不接收筛参选项。
+场景设置只在桌面初始化阶段解析。对照选项 `-Pcondition` 还用于 arena-grip 的 nominal / slick / heavy / worn 及 arena-power 的 nominal / weak / partial，后者另用 `-PloadTiming=together|stagger` 比较同时和错峰。默认 nominal 与 together。arena-power 用 y=8.75 的中央加速直道，只跑 Teleop，单独记任务线，不执行赛道 OpMode 或计分。course-auto 默认 nominal，单列 slick / heavy / worn / weak 压力组，每次只变一个条件，不混榜。arena-contact 的固定来车和 arena-blocked 的固定挡墙仅为开局物理设置。arena-vision 省略时采用 nominal / base。arena-field 可选择四张新图，arena-defense 可选三种对手模式。按场景检查白名单，手动入口不接收筛参选项。
 
 初版把底盘负载、抓地和电池强弱作为独立试验条件，先报告哪个动作从何时开始失效，可指导减速距离和机构错峰。没有实测支持不声称 PID、限流或保护阈值已整定。任何推荐都不写回正式常量。
 

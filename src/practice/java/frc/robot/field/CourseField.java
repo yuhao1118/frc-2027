@@ -3,7 +3,6 @@
 package frc.robot.field;
 
 import org.frcsim.course.Course;
-import org.frcsim.course.Course.Tag;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.FieldTag;
 import org.wpilib.math.geometry.Pose3d;
@@ -19,9 +18,9 @@ public final class CourseField {
                 tag ->
                     new FieldTag(
                         tag.id(),
-                        new Pose3d(tag.x(), tag.y(), Tag.HEIGHT, new Rotation3d(0, 0, tag.yaw()))))
+                        new Pose3d(tag.x(), tag.y(), tag.z(), new Rotation3d(0, 0, tag.yaw()))))
             .toList();
     return new Field(
-        Course.VERSION, "training", "course", null, Course.LENGTH, Course.WIDTH, "FRC", tags);
+        Course.VERSION, "training", "practice", null, Course.LENGTH, Course.WIDTH, "FRC", tags);
   }
 }

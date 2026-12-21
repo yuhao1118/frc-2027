@@ -49,7 +49,7 @@ public final class AutoFactory {
     this(drive, poseState, alliance, clock, loadRoutes());
   }
 
-  private static Map<String, Optional<Trajectory<SwerveSample>>> loadRoutes() {
+  static Map<String, Optional<Trajectory<SwerveSample>>> loadRoutes() {
     var repository = new TrajectoryRepository();
     return ROUTES.stream().collect(Collectors.toUnmodifiableMap(name -> name, repository::load));
   }
@@ -132,12 +132,19 @@ public final class AutoFactory {
     Logger.recordOutput("Auto/Reason", Reason.NONE.name());
   }
 
+  void rejectPreview(String name) {
+    Logger.recordOutput("Auto/Trajectory", new Pose2d[0]);
+    Logger.recordOutput("Auto/TrajectoryName", "");
+    Logger.recordOutput("Auto/Duration", 0.);
+    Logger.recordOutput("Auto/Gates", 0);
+    Logger.recordOutput("Auto/PreviewRejected", name);
+  }
+
   /** 选中路线时在 disabled 周期预览轨迹位姿与名称，供 AdvantageScope 提前查看。 */
   public void preview(String name) {
     var trajectory = routes.getOrDefault(name, Optional.empty()).orElse(null);
     if (trajectory == null) {
-      Logger.recordOutput("Auto/Trajectory", new Pose2d[0]);
-      Logger.recordOutput("Auto/PreviewRejected", name);
+      rejectPreview(name);
       return;
     }
     Logger.recordOutput("Auto/PreviewRejected", "");

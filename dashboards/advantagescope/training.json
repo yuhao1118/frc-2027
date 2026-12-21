@@ -49,7 +49,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Boundary",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ffff",
                       "size": "bold"
@@ -59,7 +59,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Solid0",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#ff8c00",
                       "size": "bold"
@@ -69,7 +69,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Solid1",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#ff8c00",
                       "size": "bold"
@@ -79,7 +79,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Solid2",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#ff8c00",
                       "size": "bold"
@@ -89,7 +89,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Solid3",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#ff8c00",
                       "size": "bold"
@@ -99,7 +99,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Solid4",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#ff8c00",
                       "size": "bold"
@@ -299,7 +299,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark0",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#ff00ff",
                       "size": "normal"
@@ -309,7 +309,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark1",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ff00",
                       "size": "normal"
@@ -319,7 +319,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark2",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ff00",
                       "size": "normal"
@@ -329,7 +329,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark3",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ff00",
                       "size": "normal"
@@ -339,7 +339,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark4",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ff00",
                       "size": "normal"
@@ -349,7 +349,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark5",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ff00",
                       "size": "normal"
@@ -359,7 +359,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark6",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ff00",
                       "size": "normal"
@@ -369,7 +369,7 @@
                     "type": "trajectory",
                     "logKey": "/RealOutputs/Simulation/Arena/Mark7",
                     "logType": "Translation2d[]",
-                    "visible": true,
+                    "visible": false,
                     "options": {
                       "color": "#00ff00",
                       "size": "normal"
@@ -384,25 +384,144 @@
                       "color": "#ffff00",
                       "size": "normal"
                     }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Auto/Trajectory",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#00ffff",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Simulation/Course/Trail",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ffff00",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Simulation/Course/NextGate",
+                    "logType": "Translation2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff00ff",
+                      "size": "bold"
+                    }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Simulation/Course/Direction",
+                    "logType": "Translation2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff00ff",
+                      "size": "bold"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Simulation/Course/LastTouch",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff0000",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Simulation/Course/FailureAt",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff00ff",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "ghost",
+                    "logKey": "/RealOutputs/RobotState/Pose/FusedPose",
+                    "logType": "Pose2d",
+                    "visible": false,
+                    "options": {
+                      "model": "1778-2025-demo",
+                      "color": "#00ff00"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Simulation/Arena/ContactMarker",
+                    "logType": "Pose3d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff0000",
+                      "position": "center"
+                    }
                   }
                 ],
-                "game": "FRC:Axes"
+                "game": "FRC:6766 Training"
               },
               "controllerUUID": "wgmgouc6402znggubjvl9m4epn3n8l0a",
               "renderer": {
                 "cameraIndex": -1,
-                "orbitFov": 51,
+                "orbitFov": 49,
                 "cameraPosition": [
-                  -0.25,
-                  10.6,
-                  5.000000000000001
+                  -1.9500000000000026,
+                  17.3,
+                  16.000000000000004
                 ],
                 "cameraTarget": [
-                  -0.25,
                   0,
-                  0.5
+                  0.18,
+                  1.1
                 ]
               },
+              "controlsHeight": 0
+            },
+            {
+              "type": 4,
+              "title": "过门计时",
+              "controller": [
+                "/RealOutputs/Simulation/Course/Passed",
+                "/RealOutputs/Simulation/Course/Next",
+                "/RealOutputs/Simulation/Course/Failure",
+                "/RealOutputs/Simulation/Course/PenaltySeconds",
+                "/RealOutputs/Simulation/Course/LineSeconds",
+                "/RealOutputs/Simulation/Course/ParkedSeconds",
+                "/RealOutputs/Simulation/Course/GeometryScore",
+                "/RealOutputs/Simulation/Course/FirstHome",
+                "/RealOutputs/Simulation/Course/RightEight",
+                "/RealOutputs/Simulation/Course/Route",
+                "/RealOutputs/Simulation/Course/Clearance",
+                "/RealOutputs/Simulation/Course/BoundaryGap",
+                "/RealOutputs/Simulation/Course/FailureSeconds"
+              ],
+              "controllerUUID": "ed5m7qmfwdp6ycmtp0n79lsoub2gat79",
+              "renderer": null,
+              "controlsHeight": 0
+            },
+            {
+              "type": 4,
+              "title": "通道计时",
+              "controller": [
+                "/RealOutputs/Simulation/Drill/Lane",
+                "/RealOutputs/Simulation/Drill/Status",
+                "/RealOutputs/Simulation/Drill/Elapsed",
+                "/RealOutputs/Simulation/Drill/Hits",
+                "/RealOutputs/Simulation/Drill/ContactSeconds",
+                "/RealOutputs/Simulation/Drill/PassSeconds",
+                "/RealOutputs/Simulation/Drill/MinimumGap",
+                "/RealOutputs/Simulation/Drill/MinimumVolts"
+              ],
+              "controllerUUID": "q3zyoxy5wmnqnza6o0qk7pynaoe31soo",
+              "renderer": null,
               "controlsHeight": 0
             },
             {

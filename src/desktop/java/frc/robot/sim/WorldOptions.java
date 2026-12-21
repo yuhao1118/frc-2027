@@ -2,7 +2,6 @@
 // 只有明确选择的场景得到相应试验选项。拼写错误或互斥选择在 HAL 启动前失败。
 package frc.robot.sim;
 
-import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.subsystems.drive.DriveAssembly;
 import java.util.HashMap;
@@ -29,6 +28,8 @@ public record WorldOptions(
     GRIP,
     FIELD,
     CONTACT,
+    TOUR,
+    OBSTACLE,
     STRAIGHT,
     BLOCKED,
     RESTART,
@@ -55,9 +56,8 @@ public record WorldOptions(
     String input = properties.getProperty("frc.sim.input", "scenario");
     String expected = "practice";
     if (exercise == Exercise.LEGACY) expected = "phoenix";
-    if (exercise.course()) expected = "course";
     String world = properties.getProperty("frc.sim.world", expected);
-    if (!Set.of("phoenix", "practice", "course").contains(world)
+    if (!Set.of("phoenix", "practice").contains(world)
         || exercise != Exercise.MANUAL && !world.equals(expected))
       throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
     String condition = properties.getProperty("frc.sim.condition", "nominal");
@@ -73,13 +73,14 @@ public record WorldOptions(
         switch (exercise) {
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "5.1,2.5,0";
-          case FIELD -> "2,4,0";
+          case FIELD, OBSTACLE, TOUR -> "2,4,0";
           default -> "2,2,0";
         };
     if (exercise == Exercise.MANUAL && world.equals("phoenix")) start = "0,0,0";
     Course course = null;
     String pace = "";
-    if (world.equals("course")) {
+    boolean chosen = properties.containsKey("frc.sim.course");
+    if (exercise.course() || exercise == Exercise.MANUAL && chosen && world.equals("practice")) {
       course = Course.named(properties.getProperty("frc.sim.course"));
       pace = properties.getProperty("frc.sim.pace", "standard");
       if (!Set.of("standard", "open").contains(pace))
@@ -104,8 +105,7 @@ public record WorldOptions(
 
   public String layoutId() {
     if (world.equals("phoenix")) return FieldConstants.LAYOUT.name();
-    if (world.equals("course")) return Course.VERSION;
-    return FieldAssembly.PRACTICE;
+    return Course.VERSION;
   }
 
   public Map<String, String> metadata() {

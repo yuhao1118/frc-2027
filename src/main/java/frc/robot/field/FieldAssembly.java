@@ -4,27 +4,20 @@ package frc.robot.field;
 
 import choreo.util.ChoreoAllianceFlipUtil;
 import choreo.util.ChoreoAllianceFlipUtil.Flipper;
-import java.util.ArrayList;
-import java.util.List;
 import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.fields.Field;
-import org.wpilib.fields.FieldTag;
 import org.wpilib.fields.Fields;
-import org.wpilib.math.geometry.Pose3d;
-import org.wpilib.math.geometry.Rotation3d;
 
 public final class FieldAssembly implements AutoCloseable {
-  public static final String PRACTICE = "practice-v1";
   private static final String LEGACY = "FRC_2026_REBUILT_WELDED";
   private final Field field;
   private final Flipper previous;
 
   private FieldAssembly(String layout, Field extra) {
-    if (layout.equals(PRACTICE) || (extra != null && layout.equals(extra.getName()))) {
-      if (layout.equals(PRACTICE)) field = practice();
-      else field = extra;
+    if (extra != null && layout.equals(extra.getName())) {
+      field = extra;
       previous = ChoreoAllianceFlipUtil.getFlipper();
       ChoreoAllianceFlipUtil.setFlipper(
           Flipper.rotatedAround(field.getFieldLength(), field.getFieldWidth()));
@@ -77,21 +70,6 @@ public final class FieldAssembly implements AutoCloseable {
 
   public Field field() {
     return field;
-  }
-
-  static Field practice() {
-    List<FieldTag> tags = new ArrayList<>();
-    for (double y : new double[] {1.5, 4, 6.5}) tag(tags, 0, y, 0);
-    for (double y : new double[] {1.5, 4, 6.5}) tag(tags, 16, y, Math.PI);
-    tag(tags, 7.1, 2.1, Math.PI);
-    tag(tags, 7.1, 3.1, Math.PI);
-    tag(tags, 8.9, 5.9, 0);
-    tag(tags, 8.9, 4.9, 0);
-    return new Field(PRACTICE, "training", "practice", null, 16, 8, "FRC", tags);
-  }
-
-  private static void tag(List<FieldTag> tags, double x, double y, double yaw) {
-    tags.add(new FieldTag(tags.size() + 1, new Pose3d(x, y, 1.3, new Rotation3d(0, 0, yaw))));
   }
 
   @Override
