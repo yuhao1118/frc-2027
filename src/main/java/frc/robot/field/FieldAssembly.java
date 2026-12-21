@@ -21,9 +21,10 @@ public final class FieldAssembly implements AutoCloseable {
   private final Field field;
   private final Flipper previous;
 
-  private FieldAssembly(String layout) {
-    if (layout.equals(PRACTICE)) {
-      field = practice();
+  private FieldAssembly(String layout, Field extra) {
+    if (layout.equals(PRACTICE) || (extra != null && layout.equals(extra.getName()))) {
+      if (layout.equals(PRACTICE)) field = practice();
+      else field = extra;
       previous = ChoreoAllianceFlipUtil.getFlipper();
       ChoreoAllianceFlipUtil.setFlipper(
           Flipper.rotatedAround(field.getFieldLength(), field.getFieldWidth()));
@@ -40,9 +41,13 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   public static FieldAssembly start(String layout) {
+    return start(layout, null);
+  }
+
+  public static FieldAssembly start(String layout, Field extra) {
     var inputs = new Startup(layout);
     Logger.processInputs("Field", inputs);
-    return new FieldAssembly(inputs.layout);
+    return new FieldAssembly(inputs.layout, extra);
   }
 
   static final class Startup implements LoggableInputs {

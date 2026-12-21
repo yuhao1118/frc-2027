@@ -7,6 +7,8 @@ import choreo.trajectory.Trajectory;
 import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
+import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -30,6 +32,14 @@ public final class AutoFactory {
   private final PoseState poseState;
   private final Supplier<Optional<Alliance>> alliance;
   private final DoubleSupplier clock;
+  private final Tuning tuning;
+
+  /** 由装配入口选定一份路线表，容器只传入同一组底盘、状态、联盟和时钟。 */
+  @FunctionalInterface
+  public interface Builder {
+    AutoFactory create(
+        Drive drive, PoseState pose, Supplier<Optional<Alliance>> alliance, DoubleSupplier clock);
+  }
 
   public AutoFactory(
       Drive drive,
@@ -50,6 +60,17 @@ public final class AutoFactory {
       Supplier<Optional<Alliance>> alliance,
       DoubleSupplier clock,
       Map<String, Optional<Trajectory<SwerveSample>>> routes) {
+    this(drive, poseState, alliance, clock, routes, TrajectoryConstants.followerTuning());
+  }
+
+  AutoFactory(
+      Drive drive,
+      PoseState poseState,
+      Supplier<Optional<Alliance>> alliance,
+      DoubleSupplier clock,
+      Map<String, Optional<Trajectory<SwerveSample>>> routes,
+      Tuning tuning) {
+    this.tuning = tuning;
     this.routes = Map.copyOf(routes);
     this.drive = drive;
     this.poseState = poseState;
@@ -99,7 +120,8 @@ public final class AutoFactory {
     if (!routes.containsKey(name)) {
       return FollowTrajectory.unknownRoute(drive, poseState, name, clock);
     }
-    return new FollowTrajectory(drive, poseState, name, () -> routes.get(name), side, first, clock);
+    return new FollowTrajectory(
+        drive, poseState, name, () -> routes.get(name), side, first, clock, tuning);
   }
 
   private void recordHold() {
@@ -114,8 +136,14 @@ public final class AutoFactory {
   public void preview(String name) {
     var trajectory = routes.getOrDefault(name, Optional.empty()).orElse(null);
     if (trajectory == null) {
+      Logger.recordOutput("Auto/Trajectory", new Pose2d[0]);
+      Logger.recordOutput("Auto/PreviewRejected", name);
       return;
     }
+    Logger.recordOutput("Auto/PreviewRejected", "");
+    Logger.recordOutput("Auto/TrajectoryName", trajectory.name());
+    Logger.recordOutput("Auto/Duration", trajectory.getTotalTime());
+    Logger.recordOutput("Auto/Gates", trajectory.events().size());
     // 预览与运行用同一个换边；联盟未知时显示蓝方原轨迹。
     var known = alliance.get();
     boolean red = known.isPresent() && known.get() == Alliance.RED;

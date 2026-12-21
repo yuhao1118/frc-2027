@@ -18,6 +18,6 @@ public final class DesktopMain {
     if (!RobotBase.isSimulation() || Constants.MODE != Constants.Mode.SIM)
       throw new IllegalStateException("仅限桌面 SIM");
     System.out.println("桌面仿真 " + training.metadata());
-    return new Robot(training);
+    return new Robot(training, training.practice());
   }
 }

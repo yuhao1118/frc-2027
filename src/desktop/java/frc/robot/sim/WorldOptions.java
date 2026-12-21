@@ -5,10 +5,12 @@ package frc.robot.sim;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.subsystems.drive.DriveAssembly;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
 
 public record WorldOptions(
@@ -17,7 +19,9 @@ public record WorldOptions(
     String world,
     Pose2d initialPose,
     long seed,
-    String condition) {
+    String condition,
+    Course course,
+    String pace) {
   public enum Exercise {
     MANUAL,
     LEGACY,
@@ -27,7 +31,20 @@ public record WorldOptions(
     CONTACT,
     STRAIGHT,
     BLOCKED,
-    RESTART
+    RESTART,
+    COURSE_AUTO,
+    COURSE_CANCEL,
+    COURSE_BLOCKED,
+    COURSE_SELECT,
+    COURSE_DRIVE;
+
+    public boolean course() {
+      return this == COURSE_AUTO
+          || this == COURSE_CANCEL
+          || this == COURSE_BLOCKED
+          || this == COURSE_SELECT
+          || this == COURSE_DRIVE;
+    }
   }
 
   public static WorldOptions read(Exercise exercise) {
@@ -38,17 +55,17 @@ public record WorldOptions(
     String input = properties.getProperty("frc.sim.input", "scenario");
     String expected = "practice";
     if (exercise == Exercise.LEGACY) expected = "phoenix";
+    if (exercise.course()) expected = "course";
     String world = properties.getProperty("frc.sim.world", expected);
-    if (!Set.of("phoenix", "practice").contains(world)
+    if (!Set.of("phoenix", "practice", "course").contains(world)
         || exercise != Exercise.MANUAL && !world.equals(expected))
       throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
     String condition = properties.getProperty("frc.sim.condition", "nominal");
-    if (exercise == Exercise.GRIP) {
+    if (exercise == Exercise.GRIP || exercise == Exercise.COURSE_AUTO) {
       if (!Set.of("nominal", "heavy", "slick", "worn").contains(condition))
         throw new IllegalArgumentException("未知抓地试验 " + condition);
     } else reject(properties, "condition");
-    for (String key : List.of("trial", "battery", "pace", "course", "loadTiming"))
-      reject(properties, key);
+    for (String key : List.of("trial", "battery", "loadTiming")) reject(properties, key);
     if (!properties.getProperty("frc.sim.defender", "off").equals("off"))
       throw new IllegalArgumentException("此场景不支持防守车");
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
@@ -60,8 +77,24 @@ public record WorldOptions(
           default -> "2,2,0";
         };
     if (exercise == Exercise.MANUAL && world.equals("phoenix")) start = "0,0,0";
+    Course course = null;
+    String pace = "";
+    if (world.equals("course")) {
+      course = Course.named(properties.getProperty("frc.sim.course"));
+      pace = properties.getProperty("frc.sim.pace", "standard");
+      if (!Set.of("standard", "open").contains(pace))
+        throw new IllegalArgumentException("无效档位 " + pace);
+      if (exercise == Exercise.COURSE_CANCEL && course != Course.DOUBLE_EIGHT)
+        throw new IllegalArgumentException("取消试验指定连环双 8");
+      if (exercise == Exercise.COURSE_BLOCKED && course != Course.SPRINT)
+        throw new IllegalArgumentException("阻挡试验指定折返");
+      start = course.start().x + "," + course.start().y + ",0";
+    } else {
+      reject(properties, "course");
+      reject(properties, "pace");
+    }
     var pose = DriveAssembly.placement(properties.getProperty("frc.sim.pose", start));
-    return new WorldOptions(exercise, input, world, pose, seed, condition);
+    return new WorldOptions(exercise, input, world, pose, seed, condition, course, pace);
   }
 
   private static void reject(Properties properties, String key) {
@@ -71,6 +104,7 @@ public record WorldOptions(
 
   public String layoutId() {
     if (world.equals("phoenix")) return FieldConstants.LAYOUT.name();
+    if (world.equals("course")) return Course.VERSION;
     return FieldAssembly.PRACTICE;
   }
 
@@ -81,30 +115,37 @@ public record WorldOptions(
       model = "Phoenix/SimSwerveDrivetrain";
       reset = "reposition";
     }
-    return Map.of(
-        "SimModel",
-        model,
-        "SimLayout",
-        layoutId(),
-        "SimWorld",
-        world,
-        "SimInput",
-        input,
-        "SimStart",
-        initialPose.getX()
-            + ","
-            + initialPose.getY()
-            + ","
-            + initialPose.getRotation().getDegrees(),
-        "SimExercise",
-        exercise.name(),
-        "SimSeed",
-        Long.toString(seed),
-        "SimReset",
-        reset,
-        "SimCondition",
-        condition,
-        "SimParameters",
-        "DriveConfig CombatA + training assumptions v1");
+    var values =
+        new HashMap<>(
+            Map.of(
+                "SimModel",
+                model,
+                "SimLayout",
+                layoutId(),
+                "SimWorld",
+                world,
+                "SimInput",
+                input,
+                "SimStart",
+                initialPose.getX()
+                    + ","
+                    + initialPose.getY()
+                    + ","
+                    + initialPose.getRotation().getDegrees(),
+                "SimExercise",
+                exercise.name(),
+                "SimSeed",
+                Long.toString(seed),
+                "SimReset",
+                reset,
+                "SimCondition",
+                condition,
+                "SimParameters",
+                "DriveConfig CombatA + training assumptions v1"));
+    if (course != null) {
+      values.put("SimCourse", course.id());
+      values.put("SimPace", pace);
+    }
+    return Map.copyOf(values);
   }
 }

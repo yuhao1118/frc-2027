@@ -9,6 +9,7 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
@@ -150,7 +151,16 @@ class RobotContainerTest {
         new RobotContainer(
             poseState,
             new RobotContainer.Modules(
-                drive, controls, vision, field, elevator, lights, power, powerState, null));
+                drive,
+                controls,
+                vision,
+                field,
+                elevator,
+                lights,
+                power,
+                powerState,
+                null,
+                AutoFactory::new));
     setMode(RobotMode.TELEOPERATED, true);
   }
 

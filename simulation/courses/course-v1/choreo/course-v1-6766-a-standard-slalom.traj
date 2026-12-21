@@ -1,0 +1,312 @@
+{
+ "name": "course-v1-6766-a-standard-slalom",
+ "version": 3,
+ "snapshot": null,
+ "params": {
+  "waypoints": [
+   {
+    "x": {
+     "exp": "1.25 m",
+     "val": 1.25
+    },
+    "y": {
+     "exp": "2.5 m",
+     "val": 2.5
+    },
+    "heading": {
+     "exp": "0 rad",
+     "val": 0
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "2.5 m",
+     "val": 2.5
+    },
+    "y": {
+     "exp": "3.75 m",
+     "val": 3.75
+    },
+    "heading": {
+     "exp": "0.7853981633974483 rad",
+     "val": 0.7853981633974483
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "5 m",
+     "val": 5
+    },
+    "y": {
+     "exp": "1.25 m",
+     "val": 1.25
+    },
+    "heading": {
+     "exp": "-0.7853981633974483 rad",
+     "val": -0.7853981633974483
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "7.5 m",
+     "val": 7.5
+    },
+    "y": {
+     "exp": "3.75 m",
+     "val": 3.75
+    },
+    "heading": {
+     "exp": "0.7853981633974483 rad",
+     "val": 0.7853981633974483
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "8.75 m",
+     "val": 8.75
+    },
+    "y": {
+     "exp": "2.5 m",
+     "val": 2.5
+    },
+    "heading": {
+     "exp": "0 rad",
+     "val": 0
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "7.5 m",
+     "val": 7.5
+    },
+    "y": {
+     "exp": "1.25 m",
+     "val": 1.25
+    },
+    "heading": {
+     "exp": "-0.7853981633974483 rad",
+     "val": -0.7853981633974483
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "5 m",
+     "val": 5
+    },
+    "y": {
+     "exp": "3.75 m",
+     "val": 3.75
+    },
+    "heading": {
+     "exp": "0.7853981633974483 rad",
+     "val": 0.7853981633974483
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "2.5 m",
+     "val": 2.5
+    },
+    "y": {
+     "exp": "1.25 m",
+     "val": 1.25
+    },
+    "heading": {
+     "exp": "-0.7853981633974483 rad",
+     "val": -0.7853981633974483
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   },
+   {
+    "x": {
+     "exp": "1.25 m",
+     "val": 1.25
+    },
+    "y": {
+     "exp": "2.5 m",
+     "val": 2.5
+    },
+    "heading": {
+     "exp": "0 rad",
+     "val": 0
+    },
+    "intervals": 40,
+    "split": false,
+    "fixTranslation": true,
+    "fixHeading": true,
+    "overrideIntervals": false
+   }
+  ],
+  "constraints": [
+   {
+    "from": "first",
+    "to": null,
+    "data": {
+     "type": "StopPoint",
+     "props": {}
+    },
+    "enabled": true
+   },
+   {
+    "from": "last",
+    "to": null,
+    "data": {
+     "type": "StopPoint",
+     "props": {}
+    },
+    "enabled": true
+   },
+   {
+    "from": 4,
+    "to": null,
+    "data": {
+     "type": "StopPoint",
+     "props": {}
+    },
+    "enabled": true
+   },
+   {
+    "from": "first",
+    "to": "last",
+    "data": {
+     "type": "MaxVelocity",
+     "props": {
+      "max": {
+       "exp": "3 m / s",
+       "val": 3
+      }
+     }
+    },
+    "enabled": true
+   },
+   {
+    "from": "first",
+    "to": "last",
+    "data": {
+     "type": "MaxAcceleration",
+     "props": {
+      "max": {
+       "exp": "2.25 m / s ^ 2",
+       "val": 2.25
+      }
+     }
+    },
+    "enabled": true
+   },
+   {
+    "from": "first",
+    "to": "last",
+    "data": {
+     "type": "MaxAngularVelocity",
+     "props": {
+      "max": {
+       "exp": "2.5 rad / s",
+       "val": 2.5
+      }
+     }
+    },
+    "enabled": true
+   }
+  ],
+  "targetDt": {
+   "exp": "0.05 s",
+   "val": 0.05
+  }
+ },
+ "trajectory": {
+  "config": null,
+  "sampleType": null,
+  "waypoints": [],
+  "samples": [],
+  "splits": []
+ },
+ "events": [
+  {
+   "name": "pass",
+   "from": {
+    "target": 2,
+    "targetTimestamp": null,
+    "offset": {
+     "exp": "0 s",
+     "val": 0
+    }
+   },
+   "event": null
+  },
+  {
+   "name": "pass",
+   "from": {
+    "target": 4,
+    "targetTimestamp": null,
+    "offset": {
+     "exp": "0 s",
+     "val": 0
+    }
+   },
+   "event": null
+  },
+  {
+   "name": "pass",
+   "from": {
+    "target": 6,
+    "targetTimestamp": null,
+    "offset": {
+     "exp": "0 s",
+     "val": 0
+    }
+   },
+   "event": null
+  },
+  {
+   "name": "settle",
+   "from": {
+    "target": 8,
+    "targetTimestamp": null,
+    "offset": {
+     "exp": "0 s",
+     "val": 0
+    }
+   },
+   "event": null
+  }
+ ]
+}

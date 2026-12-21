@@ -7,10 +7,45 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.field.FieldAssembly;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveConfig;
+import java.util.List;
 import java.util.Properties;
 import org.junit.jupiter.api.Test;
 
 class WorldOptionsTest {
+  @Test
+  void onlyTheSelectedCourseMayRun() {
+    var props = new Properties();
+    props.setProperty("frc.sim.world", "course");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+    props.setProperty("frc.sim.course", "sprint");
+    var o = WorldOptions.parse(Exercise.COURSE_AUTO, props);
+    assertEquals("standard", o.pace());
+    assertEquals(1.25, o.initialPose().getX());
+    assertEquals(1.25, o.initialPose().getY());
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.COURSE_CANCEL, props));
+    for (String pair :
+        List.of(
+            "course=sprint-v2",
+            "pace=fast",
+            "defender=guard",
+            "world=practice",
+            "pose=.47,2.5,45")) {
+      var invalid = new Properties();
+      invalid.putAll(props);
+      var kv = pair.split("=");
+      invalid.setProperty("frc.sim." + kv[0], kv[1]);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> new TrainingWorld(WorldOptions.parse(Exercise.MANUAL, invalid)),
+          pair);
+    }
+    props.remove("frc.sim.course");
+    props.setProperty("frc.sim.world", "practice");
+    props.setProperty("frc.sim.pace", "standard");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+  }
+
   @Test
   void selectsOnlyCompatibleWorlds() {
     var properties = new Properties();

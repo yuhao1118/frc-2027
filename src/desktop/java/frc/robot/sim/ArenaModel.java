@@ -38,6 +38,11 @@ public final class ArenaModel implements DriveIOSim.Model {
   private final Consumer<List<Sample>> observer;
   private final Object lock = new Object();
   private List<Sample> pending = new ArrayList<>();
+  // 每个主周期分别保留最长的回调间隔、读设备、解物理和写设备耗时。
+  private double maxGap;
+  private long maxRead;
+  private long maxSolve;
+  private long maxWrite;
   private int overflow;
   private int hitCount;
   private Sample current;
@@ -90,7 +95,9 @@ public final class ArenaModel implements DriveIOSim.Model {
   public void tick(double elapsed, double voltage, SwerveModule<?, ?, ?>... devices) {
     int count = clock.advance(elapsed);
     if (count == 0) return;
+    long start = System.nanoTime();
     bridge.readOutputs(voltage);
+    long read = System.nanoTime();
     List<Sample> batch = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       bridge.apply(STEP);
@@ -99,8 +106,14 @@ public final class ArenaModel implements DriveIOSim.Model {
           new Sample(
               arena.time(), clock.pendingSeconds(), clock.droppedSeconds(), car.state(), contacts));
     }
+    long solved = System.nanoTime();
     bridge.writeSensors(batch.getLast().car(), count * STEP);
+    long written = System.nanoTime();
     synchronized (lock) {
+      maxGap = Math.max(maxGap, elapsed);
+      maxRead = Math.max(maxRead, read - start);
+      maxSolve = Math.max(maxSolve, solved - read);
+      maxWrite = Math.max(maxWrite, written - solved);
       if (pending.size() + count > QUEUE_LIMIT) {
         overflow += pending.size();
         pending.clear();
@@ -113,13 +126,18 @@ public final class ArenaModel implements DriveIOSim.Model {
   public void capture() {
     List<Sample> samples;
     int lost;
+    double[] timings;
     synchronized (lock) {
+      timings = new double[] {maxGap * 1000, maxRead / 1e6, maxSolve / 1e6, maxWrite / 1e6};
+      maxGap = 0;
+      maxRead = maxSolve = maxWrite = 0;
       samples = pending;
       pending = new ArrayList<>();
       lost = overflow;
     }
     if (!samples.isEmpty()) current = samples.getLast();
     observer.accept(samples);
+    Logger.recordOutput("Simulation/Physics/TimingMs", timings);
     Logger.recordOutput(
         "Simulation/Arena/Bumper",
         ArenaLayout.outline(chassis.length(), chassis.width(), modelPose()));

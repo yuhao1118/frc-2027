@@ -6,3 +6,7 @@
 
 视觉与定位共用 FieldAssembly 创建的 WPILib 内置 `FRC_2026_REBUILT_WELDED` 布局，2027 官方场地发布后替换 `field/` 的选择。
 SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemcore/logs`。
+
+## 三桩练习
+
+`course-v1-6766-a-*.traj` 是独立工程 `course-v1-6766-a.chor` 的本车导出，使用 Choreo 2027.0.0-alpha-3。参照[摆场和移植](../../../simulation/courses/course-v1/README.md)按车型重新求解。正式构建的部署清单、源码备份和自动表均排除课程。桌面选 `-PsimWorld=course -Pcourse=sprint`。专用 `./gradlew build -PpracticeBuild=course-v1` 以 PracticeMain 启动，静态部署表只有三条标准轨迹，视觉使用内置的四标签练习坐标。此命令不会发送任何资源。切回比赛时重建正式包，核对所有相机均已恢复当季布局。旧静态文件可能留在目标机上，正式代码不会登记它们。

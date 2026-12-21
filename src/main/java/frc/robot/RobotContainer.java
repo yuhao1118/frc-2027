@@ -60,7 +60,8 @@ public final class RobotContainer implements AutoCloseable {
       Lights lights,
       PowerIO powerIO,
       PowerState powerState,
-      TalonFXLimitWriter limitWriter) {}
+      TalonFXLimitWriter limitWriter,
+      AutoFactory.Builder routes) {}
 
   private final PoseState poseState;
   private final HealthState healthState;
@@ -106,7 +107,7 @@ public final class RobotContainer implements AutoCloseable {
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
     // 为自动和灯效提供联盟状态。
-    this.autoFactory = new AutoFactory(drive, poseState, this::alliance, now());
+    this.autoFactory = modules.routes().create(drive, poseState, this::alliance, now());
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(
         controls, this::alliance, field, drive, poseState, lights, superstructure, now());
@@ -120,7 +121,8 @@ public final class RobotContainer implements AutoCloseable {
       LightsConfig lightsConfig,
       ElevatorConfig elevatorConfig,
       Field field,
-      Simulation simulation) {
+      Simulation simulation,
+      AutoFactory.Builder routes) {
     // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
     var poseState = new PoseState(Timer::getTimestamp);
     var powerState = new PowerState();
@@ -152,7 +154,16 @@ public final class RobotContainer implements AutoCloseable {
       return new RobotContainer(
           poseState,
           new Modules(
-              drive, controls, vision, field, elevator, lights, power, powerState, limitWriter));
+              drive,
+              controls,
+              vision,
+              field,
+              elevator,
+              lights,
+              power,
+              powerState,
+              limitWriter,
+              routes));
     } catch (RuntimeException | Error failure) {
       if (limitWriter != null) limitWriter.close();
       if (vision != null) vision.close();

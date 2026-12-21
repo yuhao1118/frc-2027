@@ -5,12 +5,20 @@ import java.time.Instant
 
 // simadapter 与机器人源码独立编译。桌面组合根与整车场景才可同时看到两者。
 sourceSets {
+    course {
+        java.srcDirs = ['simulation/courses/course-v1/java']
+    }
+    practice {
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.course.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.course.output
+    }
     simadapter {
         java.srcDirs = ['simulation/wpilib2027']
     }
     desktop {
-        compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.simadapter.output
-        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.simadapter.output
+        java.srcDir 'simulation/courses/course-v1/scoring'
+        compileClasspath += sourceSets.practice.compileClasspath + sourceSets.practice.output + sourceSets.simadapter.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.course.output + sourceSets.simadapter.output
     }
     // 输入工具只见当年的 WPILib，避免移植时带入本队的类或厂商依赖。
     simdriver {
@@ -22,8 +30,8 @@ sourceSets {
         runtimeClasspath += sourceSets.simdriver.output + configurations.testRuntimeClasspath
     }
     test {
-        compileClasspath += sourceSets.desktop.output + sourceSets.simadapter.output
-        runtimeClasspath += sourceSets.desktop.runtimeClasspath
+        compileClasspath += sourceSets.desktop.output + sourceSets.simadapter.output + sourceSets.course.output + sourceSets.practice.output
+        runtimeClasspath += sourceSets.desktop.runtimeClasspath + sourceSets.practice.output
     }
     simtest {
         java.srcDirs = ['src/simtest/java']
@@ -46,6 +54,10 @@ def input = providers.gradleProperty('simInput').getOrElse('none')
 def pose = System.getProperty('frc.sim.pose')
 def seed = System.getProperty('frc.sim.seed', '6766')
 def propertiesForSim = [:]
+def streams = System.getProperty('frc.sim.vision.streams')
+if (streams != null && !(streams in ['true','false'])) {
+    throw new GradleException('frc.sim.vision.streams 需要 true 或 false')
+}
 ['simWorld', 'defender', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace'].each { option ->
     def value = providers.gradleProperty(option).orNull
     if (value != null) {
@@ -53,10 +65,21 @@ def propertiesForSim = [:]
         propertiesForSim["frc.sim.${key}".toString()] = value
     }
 }
+def courseSession = scenario?.startsWith('course-') || propertiesForSim['frc.sim.world'] == 'course'
+if (courseSession) {
+    sourceSets.desktop.runtimeClasspath += sourceSets.practice.output
+    sourceSets.simtest.runtimeClasspath += sourceSets.practice.output
+}
 def selectWorld = !propertiesForSim.isEmpty() || scenario != null || input != 'none'
-if (System.getenv('AKIT_LOG_PATH') != null && (selectWorld || pose != null || System.getProperty('frc.sim.seed') != null)) {
+if (System.getenv('AKIT_LOG_PATH') != null && (selectWorld || pose != null || streams != null || System.getProperty('frc.sim.seed') != null)) {
     throw new GradleException('REPLAY 只能从日志恢复布局和试验条件')
 }
+if (project.hasProperty('practiceBuild') && (selectWorld || pose != null || streams != null
+        || System.getProperty('frc.sim.seed') != null || System.getenv('AKIT_LOG_PATH') != null
+        || System.getenv('HALSIM_EXTENSIONS'))) {
+    throw new GradleException('练习构建不能覆盖桌面世界或回放')
+}
+if (streams != null) propertiesForSim['frc.sim.vision.streams'] = streams
 if (pose != null) propertiesForSim['frc.sim.pose'] = pose
 propertiesForSim['frc.sim.seed'] = seed
 propertiesForSim['frc.sim.input'] = scenario == null ? input : 'scenario'
@@ -91,7 +114,15 @@ tasks.named('run', JavaExec) {
             throw new GradleException('请先清除 AKIT_LOG_PATH 和 HALSIM_EXTENSIONS')
         }
     }
-    if (!selectWorld) return
+    if (System.getenv('AKIT_LOG_PATH') != null || project.hasProperty('practiceBuild')) {
+        mainClass.set('frc.robot.PracticeMain')
+        classpath = sourceSets.practice.runtimeClasspath
+        return
+    }
+    if (!selectWorld) {
+        if (streams != null) systemProperty 'frc.sim.vision.streams', streams
+        return
+    }
     systemProperties propertiesForSim
     if (scenario == null) {
         mainClass.set('frc.robot.sim.DesktopMain')
@@ -101,6 +132,7 @@ tasks.named('run', JavaExec) {
     mainClass.set('frc.robot.SimMain')
     classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
+    if (scenario in ['course-auto','course-cancel','course-blocked']) timeout = Duration.ofSeconds(120)
     args scenario
     systemProperty 'frc.log', source.absolutePath
     doFirst {

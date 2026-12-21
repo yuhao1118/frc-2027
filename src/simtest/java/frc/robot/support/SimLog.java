@@ -134,13 +134,17 @@ public record SimLog(List<Frame> active, List<Frame> after) {
   }
 
   public void checkMode(String mode, String option) {
+    checkMode(mode, option, 4);
+  }
+
+  public void checkMode(String mode, String option, long station) {
     System.out.printf(
         "%s %.3f → %.3f s%n", option, active.getFirst().time(), after.getFirst().time());
     for (Frame f : active) {
       assertTrue(f.flag("DriverStation/DSAttached"), "DS 失联 " + f.time());
       assertEquals(mode, f.data.get("DriverStation/RobotMode", ""), "驾驶站模式");
       assertEquals(option, f.data.get("DriverStation/OpMode", ""), "未选中目标 OpMode");
-      assertEquals(4, f.data.get("DriverStation/AllianceStation", -1L), "非蓝方 1 号站");
+      assertEquals(station, f.data.get("DriverStation/AllianceStation", -1L), "驾驶站站位");
     }
   }
 

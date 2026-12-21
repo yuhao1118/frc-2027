@@ -6,6 +6,7 @@ import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
+import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -15,6 +16,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.LoggedOpModeRobot;
 import org.littletonrobotics.junction.Logger;
@@ -25,6 +27,7 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.SchedulerEvent;
+import org.wpilib.fields.Field;
 
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
@@ -33,17 +36,25 @@ public class Robot extends LoggedOpModeRobot {
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
 
+  /** 练习入口提供可选布局。只有开局记录确实选中它才读取对应的路线。 */
+  public record Practice(Field field, Supplier<AutoFactory.Builder> routes) {}
+
   public Robot() {
-    this(null);
+    this(null, null);
   }
 
-  public Robot(Simulation simulation) {
+  public Robot(Simulation simulation, Practice practice) {
     super(Constants.LOOP_PERIOD_SECONDS);
     if (simulation != null && Constants.MODE != Mode.SIM)
       throw new IllegalStateException("仅限桌面 SIM");
     var configs = configsFor(Constants.MODE);
     recordMetadata(configs);
     String layout = FieldConstants.LAYOUT.name();
+    Field extra = null;
+    if (practice != null) {
+      extra = practice.field();
+      layout = extra.getName();
+    }
     if (simulation != null) {
       simulation.metadata().forEach(Logger::recordMetadata);
       layout = simulation.layoutId();
@@ -53,8 +64,10 @@ public class Robot extends LoggedOpModeRobot {
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
-    field = FieldAssembly.start(layout);
+    field = FieldAssembly.start(layout, extra);
     try {
+      AutoFactory.Builder routes = AutoFactory::new;
+      if (practice != null && field.field() == extra) routes = practice.routes().get();
       container =
           RobotContainer.create(
               Constants.MODE,
@@ -63,7 +76,8 @@ public class Robot extends LoggedOpModeRobot {
               configs.lights,
               configs.elevator,
               field.field(),
-              simulation);
+              simulation,
+              routes);
     } catch (RuntimeException | Error failure) {
       field.close();
       throw failure;

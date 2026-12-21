@@ -4,6 +4,8 @@ package frc.robot;
 
 import frc.robot.auto.AutoChecks;
 import frc.robot.auto.AutoScenarios;
+import frc.robot.course.CourseChecks;
+import frc.robot.course.CourseScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
 import frc.robot.drive.DriveChecks;
@@ -87,6 +89,31 @@ record SimScenario(
               AutoScenarios::restart,
               List.of(run -> AutoChecks.cancel(run, "arc"), ArenaChecks::restarted),
               Exercise.RESTART),
+          new SimScenario(
+              "course-select",
+              "错选路线、未知联盟拒绝和恢复",
+              CourseScenarios::selection,
+              List.of(
+                  CourseChecks::wrongCourse, CourseChecks::unknownSide, CourseChecks::recovered),
+              Exercise.COURSE_SELECT),
+          new SimScenario(
+              "course-auto",
+              "平地绕桩赛道与停车",
+              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_AUTO),
+              List.of(CourseChecks::finish),
+              Exercise.COURSE_AUTO),
+          new SimScenario(
+              "course-cancel",
+              "首次回家时取消双 8",
+              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_CANCEL),
+              List.of(CourseChecks::cancel),
+              Exercise.COURSE_CANCEL),
+          new SimScenario(
+              "course-blocked",
+              "折返被挡墙阻断",
+              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_BLOCKED),
+              List.of(CourseChecks::blocked),
+              Exercise.COURSE_BLOCKED),
           fullRoute("arc", "弧线停车"),
           new SimScenario(
               "disable",

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1160 730" role="img" aria-labelledby="title desc">
+  <title id="title">course-v1 三桩计分区俯视尺寸图</title>
+  <desc id="desc">左下为原点，右为正 X，上为正 Y。场长 10 米，宽 5 米，桩心间隔 2.5 米。每小格 1.25 米。</desc>
+  <style>
+    text { font: 18px system-ui,sans-serif; fill: #14243b; text-anchor: middle }
+    .title { font-size: 27px; font-weight: bold; text-anchor:start }
+    .note { font-size: 16px; fill:#425471; text-anchor:end }
+    .label { font-weight:bold; font-size:21px }
+    .cone { fill:#ba410c; font-weight:bold; font-size:21px }
+    .tag { font-weight:bold; fill:#fff }
+    .origin { text-anchor:start; font-weight:bold }
+  </style>
+  <defs>
+    <pattern id="grid" x="80" y="95" width="125" height="125" patternUnits="userSpaceOnUse">
+      <path d="M0 125 V0 H125" fill="none" stroke="#9bacbf" stroke-dasharray="4 5" stroke-width="2"/>
+    </pattern>
+    <g id="cone">
+      <circle r="12" fill="#ffdfbe" stroke="#ba410c" stroke-width="2"/>
+      <path d="M-6 0H6 M0 -6V6" stroke="#ba410c" stroke-width="2"/>
+    </g>
+    <g id="start">
+      <path d="M-10 0H47 M-0 -10V10 M37 -7L47 0L37 7" fill="none" stroke="#027468" stroke-width="3"/>
+    </g>
+    <g id="tick">
+      <path d="M-7 0H7 M0 -7V7" stroke="#32435c" stroke-width="2"/>
+    </g>
+    <g id="tag">
+      <rect x="-40" y="-15" width="30" height="30" rx="4" fill="#14243b"/>
+      <path d="M0 -10V10 M7 0H33 M25 -6L33 0L25 6" fill="none" stroke="#1d58af" stroke-width="3"/>
+    </g>
+  </defs>
+  <rect width="1160" height="730" fill="white"/>
+  <text class="title" x="48" y="46">三桩训练场　10 m × 5 m</text>
+  <text class="note" x="1116" y="44">course-v1　每格 1.25 m　两条对角线均为 11.180 m</text>
+  <rect x="80" y="95" width="1000" height="500" fill="url(#grid)" stroke="#183659" stroke-width="3"/>
+  <path d="M80 345H1080" stroke="#7990a8" stroke-dasharray="4 6"/>
+  <use href="#tag" x="80" y="470"/><text class="tag" x="55" y="476">1</text>
+  <use href="#tag" x="80" y="220"/><text class="tag" x="55" y="226">2</text>
+  <use href="#tag" transform="translate(1080 470) scale(-1 1)"/><text class="tag" x="1105" y="476">3</text>
+  <use href="#tag" transform="translate(1080 220) scale(-1 1)"/><text class="tag" x="1105" y="226">4</text>
+  <use href="#cone" x="330" y="345"/><text class="cone" x="330" y="319">A</text>
+  <use href="#cone" x="580" y="345"/><text class="cone" x="580" y="319">B</text>
+  <use href="#cone" x="830" y="345"/><text class="cone" x="830" y="319">C</text>
+  <use href="#start" x="205" y="345"/><text class="label" x="205" y="319">L</text>
+  <use href="#start" x="205" y="470"/><text class="label" x="205" y="444">P</text>
+  <use href="#start" x="580" y="470"/><text class="label" x="580" y="444">S / B南</text>
+  <use href="#tick" x="455" y="345"/><text class="label" x="455" y="319">H</text>
+  <use href="#tick" x="705" y="345"/><text class="label" x="705" y="319">J</text>
+  <use href="#tick" x="955" y="345"/><text class="label" x="955" y="319">R</text>
+  <use href="#tick" x="955" y="470"/><text class="label" x="955" y="444">Q</text>
+  <use href="#tick" x="330" y="220"/><text x="330" y="194">A北</text>
+  <use href="#tick" x="580" y="220"/><text x="580" y="194">B北</text>
+  <use href="#tick" x="830" y="220"/><text x="830" y="194">C北</text>
+  <use href="#tick" x="330" y="470"/><text x="330" y="444">A南</text>
+  <use href="#tick" x="830" y="470"/><text x="830" y="444">C南</text>
+  <g fill="#425471">
+    <text x="43" y="100">5.00</text><text x="43" y="188">3.75</text>
+    <text x="43" y="351">2.50</text><text x="43" y="438">1.25</text>
+    <text x="80" y="625">0</text><text x="205" y="625">1.25</text><text x="330" y="625">2.50</text>
+    <text x="455" y="625">3.75</text><text x="580" y="625">5.00</text><text x="705" y="625">6.25</text>
+    <text x="830" y="625">7.50</text><text x="955" y="625">8.75</text><text x="1080" y="625">10.00</text>
+  </g>
+  <text class="origin" x="102" y="577">原点 (0, 0)　X →　Y ↑</text>
+  <text x="580" y="671">绿箭头是起点和停车朝向　　橙圈为桩底标线，直径 0.24 m　　蓝箭头是标签朝向，中心高 0.90 m</text>
+  <text x="580" y="704">图外另留安全缓冲。现场按标注量取，标签符号与文字位置不作尺寸依据。</text>
+</svg>

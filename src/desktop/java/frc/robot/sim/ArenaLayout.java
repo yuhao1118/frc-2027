@@ -8,6 +8,7 @@ import java.util.List;
 import org.frcsim.Arena;
 import org.frcsim.Arena.Point;
 import org.frcsim.Arena.Pose;
+import org.frcsim.course.Course;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
@@ -56,6 +57,22 @@ final class ArenaLayout {
     markings.add(new Translation2d[] {new Translation2d(3, 3), new Translation2d(3, 5)});
   }
 
+  void course(Course course, boolean blocked) {
+    if (blocked) box("Block", 4.00, .5, 4.15, 2);
+    for (var cone : Course.CONES) markings.add(circle(cone.x, cone.y, Course.CONE_RADIUS));
+    var home = course.start();
+    markings.add(circle(home.x, home.y, .10));
+    markings.add(
+        new Translation2d[] {
+          new Translation2d(home.x + .35, home.y - .50),
+          new Translation2d(home.x + .35, home.y + .50)
+        });
+    for (var g : course.gates()) {
+      if (g.direction() == Course.Direction.TURN)
+        markings.add(circle(g.point().x, g.point().y, .1));
+    }
+  }
+
   void checkStart(String id, Pose2d start) {
     arena.checkFootprint(
         id,
@@ -94,13 +111,17 @@ final class ArenaLayout {
 
   void disk(String id, double x, double y, double radius) {
     arena.disk(id, new Point(x, y), radius);
+    solids.add(circle(x, y, radius));
+  }
+
+  private static Translation2d[] circle(double x, double y, double radius) {
     var circle = new Translation2d[41];
     for (int i = 0; i < 40; i++) {
       double a = 2 * Math.PI * i / 40;
       circle[i] = new Translation2d(x + radius * Math.cos(a), y + radius * Math.sin(a));
     }
     circle[40] = circle[0];
-    solids.add(circle);
+    return circle;
   }
 
   void publish(Field field) {

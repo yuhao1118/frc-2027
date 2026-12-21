@@ -15,6 +15,10 @@
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
 | arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
 
+### 三桩训练场
+
+按[摆场单](../../simulation/courses/course-v1/README.md)选择项目。使用 `./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight -Ppace=standard`。选 `course-cancel` 在第一次回家时禁用。选 `course-blocked -Pcourse=sprint` 检查受阻。用 `course-select -Pcourse=sprint` 检查选错、未知联盟和恢复。长路线单步预算按官方时长加每门 2 s 和额外 3 s，整次 JVM 上限 120 s。其他场景仍是 12 / 60 s。
+
 ## 1. Sim IO 能力
 
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
