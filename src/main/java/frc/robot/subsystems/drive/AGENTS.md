@@ -25,18 +25,21 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 `DrivePoseEstimator`（包内私有）由 `Drive` 创建，是融合的唯一实现。`Drive` 对外提供 `resetPose()`、`addVisionObservation()`、`sampleHeading()`、`rawHeading()` 和 `publishState()`；位姿、速度和健康状态不从 `Drive` 读取。
 
 - `RobotContainer.beforeScheduler()` 在 `vision.updateInputs()` 之后调用一次 `Drive.publishState()`：本周期的里程计和视觉融合都已完成，`Drive` 把 `DriveStateSnapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量）交给 `PoseState`。读取和融合过程中不发布。若在调度阶段调用 `resetPose()`，则立即再发布一次。
-- `PoseState`（`robotstate/` 包，由 `RobotContainer` 创建）是位姿、速度、健康状态和预测的唯一读取入口。它只保存最新一份快照，不参与融合，不读硬件。位姿的状态日志由它在收到快照时记录，每周期一条：`RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`。融合过程的诊断留在 `Drive`：`FusionParameters`、`RejectedSamples`、`AcceptedVision`、`Vision/<相机>/Decision`。
+- `PoseState`（`robotstate/` 包，由 `RobotContainer` 创建）是位姿、速度、健康状态和预测的唯一读取入口。它只保存最新一份快照，不参与融合，不读硬件。位姿的状态日志由它在收到快照时记录，每周期一条：`RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。融合过程的诊断留在 `Drive`：`FusionParameters`、`RejectedSamples`、`AcceptedVision`、`Vision/<相机>/Decision`。
 - `sampleHeading()` 留在 `Drive`：它是视觉单标签解算的输入，读的是估计器自己的历史；经 `PoseState` 转发会形成 `Drive` → `PoseState` → `Vision` → `Drive` 的环。
 - 在主线程按采样时刻积分原始轮组 / `RawHeading` 里程计，再按曝光时刻融合视觉。估计器内的历史只供视觉融合和航向辅助使用。
 - 同一周期先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，历史里必须已有本周期的轮组批次。顺序由 `beforeScheduler()` 的调用顺序保证。`Vision` 读取输入时调用 `Drive.addVisionObservation`，`Drive` 不缓存视觉观测。
-- `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器不保存第二份来源时间表，只处理 reset 与历史范围。
+- `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器检查重置和历史范围，不再逐相机去重。同一次读取中，曝光时间相同的观测整组送入。普通融合逐相机进行，累计确认只算一次。
 - 历史缓冲由 `updateSamples` 每采样 O(1) 追加，**不在视觉融合后回填重同步**；历史查询返回处理时刻位姿（含此前视觉修正）。过期帧超出历史范围即无法融合，不另设照片年龄上限。
-- 多标签与可靠完整单标签（`SINGLE_TAG_PNP`）是独立视觉航向，按各自标准差融合平移与航向；历史航向辅助（`HEADING_ASSISTED_SINGLE_TAG`）与 Constrained 地面约束解（`CONSTRAINED`）的 `independentHeading=false`，yaw 非独立观测，仅融合平移（yaw 标准差置 1e6）。多标签才能自动初始化位姿：机器人禁用时，首个多标签观测用来播种。
+- 多标签、优质单标签和普通可靠单标签的独立解都按标准差融合位置与朝向。历史辅助解 `HEADING_ASSISTED_SINGLE_TAG`、`CONSTRAINED` 只修正平移，航向标准差置 1e6。分类由[视觉侧](../vision/AGENTS.md#求解约定)随观测传入。
+- 精确对位要求里程计健康且场地上的位置和朝向已确认。`DrivePoseEstimator` 持有 `FieldPoseConfirmation`，后者管理确认、失效和短缺样复核。`VisionConvergence` 只累计两类合格曝光的帧数与跨度。重置或失联会清理累计。确认位置和角度的容差只管放行。经筛选且能对齐里程计历史的观测，即使与历史估计相差大，也会继续修正位置。
+- 确认前先读融合前的曝光历史，核对同组全部优质独立单标签和多标签。任何一项超差就中断累计，全部吻合优先计多标签。已确认且里程计健康时保持许可。运行中使用加权融合，不自动重置或重启命令。
+- 显式重置可直接确认。禁用时若有新鲜多标签，优先用平移标准差最小的多标签核对同组证据，平手按相机逻辑名选。吻合才初始化，冲突则仅融合。禁用时也可用优质单标签持续确认。阈值与排查见[定位导读](../../../../../../../docs/guidance/localization-walkthrough.md#8-健康与质量)。
 - `reset` 清理旧历史，只动估计器。仿真真值不在这里处理：`Drive.resetPose` 把位姿同时交给 IO，SIM 的 `DriveIOSim` 把模型一起摆到该位姿。
 - 历史查询越界或过期返回缺值。
 - 预测由 `PoseState.predict(horizon)` 提供：用最新速度做恒定速度 SE(2) 积分，返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间，最长前瞻 250 ms。预测输出**不写回估计器或状态**；不可用、前瞻越界或输入超过 100 ms 时返回空。
 
-改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest`）；改发布或读取路径后按[全局状态规则](../../robotstate/AGENTS.md#改动后验证)跑 `DriveStatePublishTest`、`PoseStateTest` 及受影响的消费方测试。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
+改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`FieldPoseConfirmationTest`、`VisionConvergenceTest`、`VisionTest`、`VisionFrameTest`、`PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`）；改发布或读取路径后按[全局状态规则](../../robotstate/AGENTS.md#改动后验证)跑 `DriveStatePublishTest`、`PoseStateTest` 及受影响的消费方测试。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
 
 ## 安全边界
 

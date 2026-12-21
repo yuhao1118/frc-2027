@@ -55,7 +55,7 @@ CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，依次运行以下�
 
 真实控制代码在 SIM 中经调度器驱动 Sim IO 获得传感器输入并执行输出（能力见 [仿真验证场景](../reference/verification-scenarios.md)）。**只有 IO 契约或功能变化时才需要同步对应 Sim IO**，纯算法改动可复用现有 Sim IO：
 
-- **改 IO 契约/功能**（新增/删除输入字段、改传感器批次形状、改输出请求、改设备接口）→ 同步对应 Sim IO，保证 SIM 仍生成同形传感器批次并执行输出：改 Drive IO 契约同步 `DriveIOSim`，改视觉 IO 契约检查 `VisionIOPhotonVisionSim` 组合的 `VisionSimProducer` 和共享读取端，改灯效 IO 契约同步 `LightsIOSim`。
+- **改 IO 契约/功能**（新增/删除输入字段、改传感器批次形状、改输出请求、改设备接口）→ 同步对应 Sim IO，保证 SIM 仍生成同形传感器批次并执行输出：改 Drive IO 契约同步 `DriveIOSim`，改视觉 IO 契约检查 `VisionIOPhotonVisionSim`、`VisionIOLimelightSim` 和各自的实车读取端，改灯效 IO 契约同步 `LightsIOSim`。
 - **纯算法改动**（控制器增益/前馈、定位融合策略、跟随器逻辑、灯效动画选择）不改变 IO 契约 → 复用现有 Sim IO，不需要改 `DriveIOSim` 的官方物理或视觉生产端。
 - **改官方物理模型参数**（质量、惯量、轮径、传动等在 DriveConfig/Choreo 中维护）才需要同步 Choreo 重新求解并重跑 SIM 验证；控制器调参不在此列。
 

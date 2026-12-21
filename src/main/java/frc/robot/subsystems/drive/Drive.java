@@ -240,6 +240,11 @@ public final class Drive implements Mechanism, AutoCloseable {
     return poseEstimator.addVisionObservation(observation);
   }
 
+  /** Vision 传入一组非空且曝光时间相同的观测。整组只判断一次许可，普通融合仍逐相机进行。 */
+  public void addVisionObservation(List<VisionObservation> exposure) {
+    poseEstimator.addVisionObservation(exposure);
+  }
+
   /** 曝光时刻的历史航向，供视觉的单标签辅助解算使用；超出历史范围时返回空。 */
   public Optional<Rotation2d> sampleHeading(double timestamp) {
     return poseEstimator.sampleHeading(timestamp);

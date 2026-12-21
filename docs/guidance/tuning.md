@@ -44,7 +44,7 @@
 | --- | --- | --- |
 | 平移、航向反馈 KP | 5；建议 0.1–10，单位分别为 (m/s)/m、(rad/s)/rad | `Drive.TRANSLATION_KP` / `HEADING_KP`，未地毯实测 |
 | 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | FusionParameters，估计器过程噪声，不代表测量误差 |
-| 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | FrameObservation，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
+| 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | `VisionConfig.Camera.noise` 传给 `AprilTagNoise`，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
 | 到点策略 | 5 cm、2°、0.1 m/s、0.15 rad/s，稳定 0.15 s | DriveToPose.Options；自动收敛超时 1 s |
 | 带载模块极速 | 按当车 `TunerConstants` 查，待实测 | CTRE `SpeedAt12Volts` 投影到 DriveModel；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
 

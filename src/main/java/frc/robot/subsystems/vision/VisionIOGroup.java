@@ -2,11 +2,12 @@
 // 不按跨相机时间戳去重，等时刻的不同相机观测仍独立保留。
 package frc.robot.subsystems.vision;
 
+import frc.robot.lib.vision.AprilTagFrame;
 import java.util.ArrayList;
 import java.util.List;
 
 /** 汇集多个后端输入，不丢失等时刻不同相机的帧。 */
-public class VisionIOGroup implements VisionIO {
+public final class VisionIOGroup implements VisionIO {
   private final List<VisionIO> ios;
 
   public VisionIOGroup(List<VisionIO> ios) {
@@ -15,7 +16,8 @@ public class VisionIOGroup implements VisionIO {
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
-    var frames = new ArrayList<FrameObservation>();
+    var frames = new ArrayList<AprilTagFrame>();
+    var methods = new ArrayList<String>();
     var names = new ArrayList<String>();
     var connected = new ArrayList<Boolean>();
     var tagIds = new ArrayList<Integer>();
@@ -25,9 +27,15 @@ public class VisionIOGroup implements VisionIO {
     for (var io : ios) {
       var in = new VisionIOInputs();
       io.updateInputs(in);
-      // 子 IO 的 frames 用本地相机索引；按此前累计的相机数偏移成全局索引。
-      for (var f : in.frames) {
-        frames.add(f.withCameraIndex(f.cameraIndex() + cameraOffset));
+      // 子 IO 的 measurements 用本地相机索引；按此前累计的相机数偏移成全局索引。
+      for (int i = 0; i < in.measurements.length; i++) {
+        var frame = in.measurements[i];
+        frames.add(frame.withCameraIndex(frame.cameraIndex() + cameraOffset));
+        if (i < in.methods.length) {
+          methods.add(in.methods[i]);
+        } else {
+          methods.add("");
+        }
       }
       for (int i = 0; i < in.tagIds.length; i++) {
         tagIds.add(in.tagIds[i]);
@@ -40,7 +48,8 @@ public class VisionIOGroup implements VisionIO {
       cameraOffset += in.cameras.length;
       inputs.droppedFrames += in.droppedFrames;
     }
-    inputs.frames = frames.toArray(FrameObservation[]::new);
+    inputs.methods = methods.toArray(String[]::new);
+    inputs.measurements = frames.toArray(AprilTagFrame[]::new);
     inputs.cameras = names.toArray(String[]::new);
     inputs.tagIds = tagIds.stream().mapToInt(Integer::intValue).toArray();
     inputs.tagCameraIndices = tagCameraIndices.stream().mapToInt(Integer::intValue).toArray();

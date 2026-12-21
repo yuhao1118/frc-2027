@@ -77,7 +77,7 @@
 | 相机内参 / 外参 | m / rad | 标定板及安装测量；相机端 PhotonVision 版本与固定 PhotonLib 匹配 |
 | CANdle 分区 / 通道顺序 | LED 下标 / RGBW 顺序 | 实际灯带长度、左右方向和恢复测试 |
 
-Profile、灯效按 A/B 工厂提供硬件配置；按车核对实际启用的相机；更改队号需要重启。相机内参在 PhotonVision 网页标定，外参在安装测量后更新配置。
+Profile、灯效按 A/B 工厂提供硬件配置；按车核对实际启用的相机；更改队号需要重启。PhotonVision 在网页标定内参，测量外参后更新配置。可选的 Limelight 还要在设备端配置安装位置和地图，核对与项目一致，防止整车位姿重复换算。若要靠单标签完成首次定位，按[视觉接入说明](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#limelight)启用角点输出并核对实际帧。
 
 底盘 Slot0 增益和极速以当车 [6766](../../src/main/java/frc/robot/generated/TunerConstants6766.java) 或 [12429](../../src/main/java/frc/robot/generated/TunerConstants12429.java) 里的 `driveGains`、`steerGains` 和 `kSpeedAt12Volts` 为准。原生轮组构造时应用增益，不在 DriveConfig 或 IO 再写一套。两轴使用 Voltage + FOC。旧控制数据和 Choreo 导入值尚需实车复核。
 

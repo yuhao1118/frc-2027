@@ -11,7 +11,7 @@
 | `Name.java` | 机构类，实现 `Mechanism`；基础动作由工厂方法返回 `Command` 并声明占用本机构；硬件访问只在 IO。不被命令占用的模块是普通类 | `Drive.java` / `Elevator.java`；`Vision.java` / `Lights.java` 是普通类 |
 | `NameConfig.java` | 不可变参数；`combatA()` / `combatB()` 承载两台车差异 | `DriveConfig.java` |
 | `NameAssembly.java` | 按运行模式装配 IO——实车建真实设备、仿真选对应仿真实现、回放留空 | `DriveAssembly.java` |
-| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
+| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`、`VisionIOLimelight`/`VisionIOLimelightSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
@@ -65,7 +65,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 
 按 IO、设备依赖、控制请求和状态信号识别 Phoenix 运动设备；CAN 信号操作条件式见电机手册第 3 章。同一任务跨多类时合并所需文档。
 
-不触发：纯轨迹/定位算法（`GatedTrajectoryFollower`/`DriveToPose` 容差）、仅 CANdle 灯效、纯 PhotonVision 视觉——这些在各模块 AGENTS 和对应 guidance 维护。
+不触发：纯轨迹/定位算法（`GatedTrajectoryFollower`/`DriveToPose` 容差）、仅 CANdle 灯效、纯相机视觉——这些在各模块 AGENTS 和对应 guidance 维护。
 
 ## 模块导航
 

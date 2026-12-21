@@ -10,7 +10,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ## 核心特性
 
 - **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 手动驾驶、辅助对位和自动跟随共用速度控制接口。PathPlanner 根据轮组约束生成转向角、轮速和轮力目标。
-- **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合 PhotonVision 的 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。
+- **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合多路 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。默认三台 PhotonVision，可[按配置接入 Limelight](src/main/java/frc/robot/subsystems/vision/AGENTS.md#增加一台相机)。
 - **[自动轨迹跟随](src/main/java/frc/robot/pathplanning/GatedTrajectoryFollower.java)** — 按 Choreo 轨迹中的标记检查过点与停稳条件。到达终点后，位置、朝向和速度须持续满足容差，跟随器才报告成功。
 - **[机构协调](src/main/java/frc/robot/superstructure/Superstructure.java)** — 自动与遥控模式共用一套上层状态机。各机构负责基础动作、到位判断和故障处理，状态机负责动作顺序与切换条件。
 - **[两段自动练习](src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)** — 从驾驶站选择 `example` 或运行 `./gradlew simAcceptance -Pscenario=example`。协程依次等待去程停稳、电梯就绪和返程完成。

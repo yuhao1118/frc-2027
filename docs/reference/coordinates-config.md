@@ -8,9 +8,11 @@
 | ChassisVelocities、模块目标轮力 | m/s、rad/s、N；机器人 X 前、Y 左 | 控制器转换一次，generator 解算 |
 | 模块数组 | FL / FR / BL / BR；sample-major 展平 | 每个采样时间后接四轮 |
 | IMU / 轮组时间 | WPILib 秒；原生日志时间戳 ns | Phoenix 偏移启动时测量；各缓存信号时间另记 |
-| 相机曝光 / 发布 | 同一 WPILib 秒基准 | 曝光时刻用于融合，发布时刻用于年龄/同步诊断 |
+| 相机曝光 / 发布或接收 | 同一 WPILib 秒基准 | PhotonVision 用同步后的曝光与发布时刻。Limelight 用本地接收时刻减去采集和处理延迟得到曝光时刻，融合只看曝光 |
 | 相机外参 / Pigeon 安装角 | 相机 m/rad；Pigeon 度 | profile，当前未标定 |
 | 预测位姿 | SE(2) 恒速度；最长前瞻 0.25 s | `PoseState.predict`：返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间；不写回估计器或状态，不可用或输入过期时为空 |
+
+相机配置的 `robotToCamera` 从机器人中心指向相机。PhotonVision 交付相机位姿时，适配器用一次安装变换还原整车位姿。Limelight MegaTag1 的 `robotPoseMT1WpiBlue` 已经是蓝方场地坐标下的整车位姿，实车外参在设备上设置。官方 LimelightSim 使用同一安装变换，创建模拟地图时将原生场地标签平移到场地中心坐标，原布局与交付的整车坐标保持不变。
 
 全局主周期与代号在 Constants，算法常量在 TrajectoryConstants 等。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 

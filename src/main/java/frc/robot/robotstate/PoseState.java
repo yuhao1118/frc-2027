@@ -47,6 +47,7 @@ public final class PoseState {
     Logger.recordOutput("RobotState/Pose/OdometryOnly", snapshot.odometryPose());
     Logger.recordOutput("RobotState/Pose/Quality", snapshot.quality().name());
     Logger.recordOutput("RobotState/Pose/Healthy", snapshot.healthy());
+    Logger.recordOutput("RobotState/Pose/Precise", snapshot.precise());
   }
 
   public Pose2d getPose() {
@@ -66,7 +67,7 @@ public final class PoseState {
     return latest.healthy();
   }
 
-  /** 位姿估计精确：可用，并且已经播种或半秒内融合过视觉。 */
+  /** 精确对位许可要求里程计健康且已建立场地基准，不能只凭近期的视觉帧放行。 */
   public boolean precise() {
     return latest.precise();
   }
