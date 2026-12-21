@@ -22,3 +22,18 @@
 [年度设备桥](wpilib2027/org/frcsim/wpilib/PhoenixSwerve.java) 由采用方的单独桌面源集编译。见 [Gradle 配置](../gradle/simtest.gradle) 和 [本队装配](../src/desktop/java/frc/robot/sim/ArenaModel.java)。本版支持 TalonFX、CANcoder 和 Pigeon2，使用零耦合的私有轮组副本。传入机械安装方向、磁偏角和对应电机模型，不要再调用原厂整车 update。
 
 在设备线程按实际经过秒数调用 [StepClock](src/main/java/org/frcsim/StepClock.java)。有待推进子步时，先调一次 `readOutputs`，随后每个子步对所有车调 `apply`，整个场地统一 `step`，最后调用一次 `writeSensors`。主线程只消费已完成的批次。实际接入另一组设备时先对照左右轮驱动符号、原地转舵和陀螺方向，升级 Phoenix 后须重测。
+
+## 一块车载电池
+
+[Battery](src/main/java/org/frcsim/Battery.java) 每车单独创建，在同一时钟按顺序推进。先把各电机供电电流的正值和常驻负载相加。上一组电流维持到下一次测量，所以初次传入的时长为 0。物理子步不重复扣电。
+
+```java
+var cell = new Battery(Battery.Spec.agm(.015), 1.0);
+var on = cell.advance(0, 100);      // 突加 100 A
+var off = cell.advance(1.0, 0);     // 一秒后卸载
+var rest = cell.advance(1.0, 0);    // 又静置一秒
+```
+
+`off.beforeVolts()` 是刚卸载前的端电压，`off.volts()` 是同一时刻刚卸载后的电压。电量 `charge()` 为参考容量比例，`ampHours()` 和 `wattHours()` 是本次累计支出。剩余电量用总电流积分，慢压降对每段恒定电流用指数解。能量以相邻时刻的平均负载电压估算。换车时可用 `Battery.Spec` 传容量、串联电阻、极化电阻、时间常数和静置电压函数。电量耗尽或电压不再为正时 `usable()` 为 false，保留原值供诊断。
+
+默认 18 Ah、5 mΩ 极化电阻、1 s 时间常数及传入的串联电阻用于压力试验。[静置曲线来源和适用边界](../specs/20261221-frc-simulation/research.md#电池到底能信到什么程度)列出校准方法。缺少电池分场实测时不能预测剩余比赛分钟、温升或老化程度。
