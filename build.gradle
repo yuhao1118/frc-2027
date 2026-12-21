@@ -132,6 +132,11 @@ wpi.sim.addDriverstation().defaultEnabled = simInput == 'ds'
 
 application.mainClass = ROBOT_MAIN_CLASS
 
+// 连续切换构建时，Gradle 会把脚本输出目录整体打进分发包。每个入口各占一个目录。
+tasks.named('startScripts') {
+    outputDir = layout.buildDirectory.dir("launchers/${applicationName}").get().asFile
+}
+
 deployArtifact.configureApplication(application)
 wpi.java.configureApplication(application)
 wpi.java.configureTestTasks(test)

@@ -115,3 +115,11 @@ T15 已完成，按预定的首份完整记录取 24 次，另存 16 次丢时�
 - [双车记录](defense.csv)包括防守、假动作、历年防区、独立电池、固定来车和静止。两轮窄门对照都只有关闭对手时车尾完全过线。侧撞后三次估计误差超过 10 cm 时仍有短暂精定位许可，见[回放截图与局限](report.md#被横推后哪一刻才能相信定位)。没有改定位算法。
 - `./gradlew spotlessApply build simChecks simScenarios` 通过。294 项宿主、25 项独立库、6 项驾驶站输入。额外检查了锁定赛道、phoenix、错误模式和旋转车体重叠时拒绝启动。加入红框和真实轮廓检查后，12 组有效，另有 8 次活动期间丢时和 3 次电流超龄，均保留。
 - 原生 REPLAY 复算 `fdc9d6ae`、`2d786063`。每份 110 对中 108 对直接匹配。Console 不同，Scheduler/Events 五组的 12 个事件分别解析后相同。两份日志各另有 175 项未自动比较，包括仿真输出。手动 DS、真实手柄、实车未验。
+
+### E1 正式和练习分发隔离
+
+在 `87d769f` 复核 T01、T13 时，发现交替构建后两种 ZIP 和 TAR 都会多出上一种启动脚本。脚本会尝试加载包里不存在的另一个 jar。前面核对的类、部署轨迹和备份清单正确，但不足以判断启动脚本隔离。
+
+- [Gradle Application](https://docs.gradle.org/current/userguide/application_plugin.html) 把生成的启动脚本一起装入分发包。核对本仓库的 Gradle 9.4.1 `CreateStartScripts.setOutputDir(File)`，将两个入口的输出分别指向 `build/launchers/<应用名>`。第一次使用旧 scripts 目录下面的同名路径，和原来已有的脚本文件冲突。改用独立目录，保留旧文件再测。
+- 旧工作区增量切换一次，干净构建重新切换一次。均按正式 → 练习 → 正式，分别对照 ZIP、TAR 和 installDist 里的 Unix、Windows 启动命令，解包比对内层 jar、入口类、轨迹备份和部署表。正式只含原三条轨迹、原 .chor 和说明。练习只含四条标准轨迹。两种均不带桌面物理、测试驾驶站或 dyn4j。Windows 只核脚本和指向，未在 Windows 启动。
+- `./gradlew clean build :simulation:test simChecks simScenarios :distZip :distTar :installDist` 的 294 项宿主测试、25 项库测试、6 项驾驶站测试通过。独立空目录只复制库与 Passage，离线运行四个尺寸组合并执行库测试。桌面 runtimeClasspath 含本地项目与 dyn4j 5.0.2，机器人 runtimeClasspath 不含。
