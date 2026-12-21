@@ -5,7 +5,6 @@ package frc.robot.sim;
 import frc.robot.field.FieldConstants;
 import frc.robot.subsystems.drive.DriveAssembly;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -19,6 +18,8 @@ public record WorldOptions(
     Pose2d initialPose,
     long seed,
     String condition,
+    String battery,
+    String loadTiming,
     Course course,
     String pace) {
   public enum Exercise {
@@ -29,6 +30,7 @@ public record WorldOptions(
     FIELD,
     CONTACT,
     TOUR,
+    POWER,
     OBSTACLE,
     STRAIGHT,
     BLOCKED,
@@ -62,15 +64,32 @@ public record WorldOptions(
       throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
     String condition = properties.getProperty("frc.sim.condition", "nominal");
     if (exercise == Exercise.GRIP || exercise == Exercise.COURSE_AUTO) {
-      if (!Set.of("nominal", "heavy", "slick", "worn").contains(condition))
+      boolean weakBattery = exercise == Exercise.COURSE_AUTO && condition.equals("weak");
+      if (!weakBattery && !Set.of("nominal", "heavy", "slick", "worn").contains(condition))
         throw new IllegalArgumentException("未知抓地试验 " + condition);
+    } else if (exercise == Exercise.POWER) {
+      if (!Set.of("nominal", "weak", "partial").contains(condition))
+        throw new IllegalArgumentException("未知电池工况 " + condition);
     } else reject(properties, "condition");
-    for (String key : List.of("trial", "battery", "loadTiming")) reject(properties, key);
+    String battery = properties.getProperty("frc.sim.battery", "agm");
+    if (world.equals("phoenix")) {
+      reject(properties, "battery");
+      battery = "telemetry";
+    } else if (!Set.of("agm", "wpilib").contains(battery))
+      throw new IllegalArgumentException("未知供电模型 " + battery);
+    if (battery.equals("wpilib") && (condition.equals("weak") || condition.equals("partial")))
+      throw new IllegalArgumentException("WPILib 默认电池没有内阻和电量档位");
+    String timing = properties.getProperty("frc.sim.loadTiming", "together");
+    if (exercise != Exercise.POWER) reject(properties, "loadTiming");
+    if (!Set.of("together", "stagger").contains(timing))
+      throw new IllegalArgumentException("无效负载时序 " + timing);
+    reject(properties, "trial");
     if (!properties.getProperty("frc.sim.defender", "off").equals("off"))
       throw new IllegalArgumentException("此场景不支持防守车");
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     String start =
         switch (exercise) {
+          case POWER -> "1.25,8.75,0";
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "5.1,2.5,0";
           case FIELD, OBSTACLE, TOUR -> "2,4,0";
@@ -95,7 +114,8 @@ public record WorldOptions(
       reject(properties, "pace");
     }
     var pose = DriveAssembly.placement(properties.getProperty("frc.sim.pose", start));
-    return new WorldOptions(exercise, input, world, pose, seed, condition, course, pace);
+    return new WorldOptions(
+        exercise, input, world, pose, seed, condition, battery, timing, course, pace);
   }
 
   private static void reject(Properties properties, String key) {
@@ -142,6 +162,8 @@ public record WorldOptions(
                 condition,
                 "SimParameters",
                 "DriveConfig CombatA + training assumptions v1"));
+    values.put("SimBattery", battery);
+    if (exercise == Exercise.POWER) values.put("SimLoadTiming", loadTiming);
     if (course != null) {
       values.put("SimCourse", course.id());
       values.put("SimPace", pace);

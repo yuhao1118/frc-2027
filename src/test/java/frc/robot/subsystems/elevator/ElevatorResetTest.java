@@ -26,8 +26,10 @@ import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.system.DCMotor;
+import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.ElevatorSim;
+import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.RobotController;
 
@@ -193,6 +195,36 @@ class ElevatorResetTest {
   void resetsWhenAlreadyAtBottom() {
     ElevatorSim model = limitedModel(config.minMeters());
     assertTrue(resetFor(model, 0.5), "已在底部时 0.5 秒内复位完成");
+  }
+
+  @Test
+  void bothSimulatedControllersSeeTheSharedBattery() {
+    io.close();
+    io = new ElevatorIOSim(config, writer);
+    double original = RoboRioSim.getVInVoltage();
+    try {
+      for (var motor : List.of(io.leader, io.follower))
+        assertTrue(motor.getSupplyVoltage().setUpdateFrequency(100).isOK());
+      for (double amps : new double[] {150, 0}) {
+        double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
+        RoboRioSim.setVInVoltage(expected);
+        io.updateInputs(inputs);
+        for (var motor : List.of(io.leader, io.follower)) {
+          var signal = motor.getSupplyVoltage();
+          for (int i = 0; i < 40; i++) {
+            // CTRE 状态帧晚于实际写入。等待读回，不再推进机构或补写供电。
+            LockSupport.parkNanos(5_000_000L);
+            signal.refresh();
+            if (signal.getStatus().isOK() && Math.abs(signal.getValueAsDouble() - expected) < .05)
+              break;
+          }
+          assertTrue(signal.getStatus().isOK(), signal.getStatus().toString());
+          assertEquals(expected, signal.getValueAsDouble(), .05);
+        }
+      }
+    } finally {
+      RoboRioSim.setVInVoltage(original);
+    }
   }
 
   @Test

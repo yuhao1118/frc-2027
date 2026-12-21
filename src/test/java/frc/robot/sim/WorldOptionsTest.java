@@ -77,6 +77,23 @@ class WorldOptionsTest {
   }
 
   @Test
+  void acceptsOnlyTheSelectedPowerExperiment() {
+    var props = new Properties();
+    var base = WorldOptions.parse(Exercise.POWER, props);
+    assertEquals("agm", base.battery());
+    assertEquals("together", base.loadTiming());
+    props.setProperty("frc.sim.loadTiming", "stagger");
+    props.setProperty("frc.sim.condition", "partial");
+    assertEquals("stagger", WorldOptions.parse(Exercise.POWER, props).loadTiming());
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.GRIP, props));
+    props.setProperty("frc.sim.battery", "wpilib");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.POWER, props));
+    props.clear();
+    props.setProperty("frc.sim.battery", "agm");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.LEGACY, props));
+  }
+
+  @Test
   void rejectsTiltedBumperAndPostsBeforeAnyDeviceExists() {
     var config = DriveConfig.combatA();
     try (var field = FieldAssembly.start(Course.VERSION, CourseField.create())) {

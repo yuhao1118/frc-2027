@@ -17,19 +17,29 @@ public final class TrainingWorld implements Simulation {
   private final WorldOptions options;
   private final Arena arena;
   private final ArenaLayout layout;
+  private final TrainingPower power;
 
   public TrainingWorld(WorldOptions options) {
     this.options = options;
     if (options.world().equals("phoenix")) {
       arena = null;
       layout = null;
+      power = null;
       return;
     }
+    power = new TrainingPower(options.battery(), options.condition(), 5);
     arena = new Arena(ArenaModel.STEP, ArenaLayout::surface);
     layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
     layout.practice(options.exercise() == Exercise.BLOCKED);
     layout.course(options.course(), options.exercise() == Exercise.COURSE_BLOCKED);
     layout.checkStart("Robot", options.initialPose());
+  }
+
+  @Override
+  public Supply supply() {
+    if (power == null) return new Supply(null, null);
+    power.connect();
+    return new Supply(power, power::elevator);
   }
 
   Robot.Practice practice() {
@@ -55,7 +65,8 @@ public final class TrainingWorld implements Simulation {
     layout.publish(field);
     var gate = new GateDrill(chassis);
     var lap = new CourseRecorder(options.course(), chassis);
-    var factory = ArenaModel.factory(arena, chassis, options.initialPose(), gate.andThen(lap));
+    var factory =
+        ArenaModel.factory(arena, chassis, options.initialPose(), gate.andThen(lap), power);
     return new DriveAssembly.Setup(options.initialPose(), factory);
   }
 }

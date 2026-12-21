@@ -40,6 +40,8 @@ public final class PhoenixSwerve {
   private final Pigeon2SimState pigeon;
   private final Wheel[] modules = new Wheel[4];
   private final SwerveChassis chassis;
+  private PhoenixLoads driveLoads;
+  private PhoenixLoads steerLoads;
 
   public PhoenixSwerve(
       SwerveChassis chassis,
@@ -60,10 +62,21 @@ public final class PhoenixSwerve {
     writeSensors(chassis.state(), .005);
   }
 
+  /** 可选的用电采样，与轮位顺序一致。启动设备线程前接入。 */
+  public void monitor(PhoenixLoads driveLoads, PhoenixLoads steerLoads) {
+    this.driveLoads = driveLoads;
+    this.steerLoads = steerLoads;
+  }
+
   /** 设备更新点。Phoenix 自己处理禁用、闭环、制动和电流上限。 */
   public void readOutputs(double volts) {
     check(pigeon.setSupplyVoltage(volts));
-    for (var wheel : modules) wheel.read(volts);
+    for (int i = 0; i < modules.length; i++) {
+      var wheel = modules[i];
+      wheel.read(volts);
+      if (driveLoads != null) driveLoads.read(i, wheel.drive, volts);
+      if (steerLoads != null) steerLoads.read(i, wheel.steer, volts);
+    }
   }
 
   /** 每个物理子步在 Arena.step 前调用。 */

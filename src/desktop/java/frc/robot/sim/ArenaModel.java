@@ -54,11 +54,15 @@ public final class ArenaModel implements DriveIOSim.Model {
   record Sample(double time, double lag, double dropped, State car, List<Contact> contacts) {}
 
   public static DriveIOSim.Factory factory(Arena arena, ChassisSpec spec, Pose2d start) {
-    return factory(arena, spec, start, samples -> {});
+    return factory(arena, spec, start, samples -> {}, null);
   }
 
   static DriveIOSim.Factory factory(
-      Arena arena, ChassisSpec spec, Pose2d start, Consumer<List<Sample>> observer) {
+      Arena arena,
+      ChassisSpec spec,
+      Pose2d start,
+      Consumer<List<Sample>> observer,
+      TrainingPower power) {
     var car =
         arena.car(
             "Robot", spec, new Pose(start.getX(), start.getY(), start.getRotation().getRadians()));
@@ -73,6 +77,7 @@ public final class ArenaModel implements DriveIOSim.Model {
               mounts,
               DCMotor.getKrakenX60Foc(1),
               DCMotor.getKrakenX60Foc(1));
+      if (power != null) power.monitor(bridge);
       return new ArenaModel(arena, car, spec, bridge, observer);
     };
   }

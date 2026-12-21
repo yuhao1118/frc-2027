@@ -20,6 +20,7 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorAssembly;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsAssembly;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -137,7 +138,13 @@ public final class RobotContainer implements AutoCloseable {
     PowerIO power = null;
     try {
       DriveAssembly.Setup training = null;
-      if (simulation != null) training = simulation.drive(driveConfig, field);
+      ElevatorIOSim.Loads loads = null;
+      if (simulation != null) {
+        var supply = simulation.supply();
+        power = supply.distribution();
+        loads = supply.elevator();
+        training = simulation.drive(driveConfig, field);
+      }
       var built =
           DriveAssembly.create(
               mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter, training);
@@ -148,9 +155,9 @@ public final class RobotContainer implements AutoCloseable {
       var controls = ControlsAssembly.create(mode, ALLIANCE);
       elevator =
           ElevatorAssembly.create(
-                  mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter)
+                  mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter, loads)
               .elevator();
-      power = PowerAssembly.createIO(mode);
+      if (power == null) power = PowerAssembly.createIO(mode);
       return new RobotContainer(
           poseState,
           new Modules(
@@ -165,13 +172,15 @@ public final class RobotContainer implements AutoCloseable {
               limitWriter,
               routes));
     } catch (RuntimeException | Error failure) {
-      if (limitWriter != null) limitWriter.close();
-      if (vision != null) vision.close();
-      if (lights != null) lights.close();
-      if (elevator != null) elevator.close();
-      if (drive != null) drive.close();
-      if (power != null) power.close();
-      throw failure;
+      // 逆序关闭已建资源。即便一项释放失败，也会停底盘线程并恢复桌面电压。
+      try (var distribution = power;
+          var chassis = drive;
+          var lift = elevator;
+          var leds = lights;
+          var cameras = vision;
+          var writer = limitWriter) {
+        throw failure;
+      }
     }
   }
 
@@ -260,18 +269,16 @@ public final class RobotContainer implements AutoCloseable {
 
   @Override
   public void close() {
-    // 取消仍占用底盘和电梯的命令；默认驾驶命令在机构空闲时会自动重新调度。
-    var scheduler = Scheduler.getDefault();
-    scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
-    scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
-    // 取消排队配置并等待在途调用退出，最后才释放设备。
-    if (limitWriter != null) {
-      limitWriter.close();
+    // 先取消命令，逆序等待在途配置、关设备，最后恢复桌面电压。
+    try (power;
+        drive;
+        elevator;
+        lights;
+        vision;
+        limitWriter) {
+      var scheduler = Scheduler.getDefault();
+      scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
+      scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
     }
-    vision.close();
-    lights.close();
-    elevator.close();
-    drive.close();
-    power.close();
   }
 }

@@ -18,13 +18,24 @@ public final class ElevatorIOSim extends ElevatorIOPhoenix {
   // 上电时转子传感器的零位未知：读数比真实位置高这么多。
   private static final double SIM_SENSOR_OFFSET_METERS = 0.3;
 
+  @FunctionalInterface
+  public interface Loads {
+    void sample(double supplyVolts, TalonFXSimState leader, TalonFXSimState follower);
+  }
+
+  private final Loads loads;
   private final ElevatorSim elevatorSim;
   // Orientation 按机械安装固定：leader 顺时针为正，follower 与 leader 反向。
   private final TalonFXSimState leaderSim;
   private final TalonFXSimState followerSim;
 
   public ElevatorIOSim(ElevatorConfig config, TalonFXLimitWriter limitWriter) {
+    this(config, limitWriter, null);
+  }
+
+  public ElevatorIOSim(ElevatorConfig config, TalonFXLimitWriter limitWriter, Loads loads) {
     super(config, limitWriter);
+    this.loads = loads;
     leaderSim = leader.getSimState();
     leaderSim.Orientation = ChassisReference.Clockwise_Positive;
     followerSim = follower.getSimState();
@@ -56,8 +67,13 @@ public final class ElevatorIOSim extends ElevatorIOPhoenix {
   @Override
   public void updateInputs(ElevatorIOInputs inputs) {
     double supplyVolts = RobotController.getBatteryVoltage();
-    leaderSim.setSupplyVoltage(supplyVolts);
-    followerSim.setSupplyVoltage(supplyVolts);
+    var leaderStatus = leaderSim.setSupplyVoltage(supplyVolts);
+    var followerStatus = followerSim.setSupplyVoltage(supplyVolts);
+    if (loads != null) {
+      if (!leaderStatus.isOK() || !followerStatus.isOK())
+        throw new IllegalStateException("电梯模拟供电写入失败 " + leaderStatus + " / " + followerStatus);
+      loads.sample(supplyVolts, leaderSim, followerSim);
+    }
 
     // 两台控制器共同驱动同一个负载，等效输入是两者 chassis-frame 输出电压的平均值。
     double combinedVolts = (leaderSim.getMotorVoltage() + followerSim.getMotorVoltage()) / 2;

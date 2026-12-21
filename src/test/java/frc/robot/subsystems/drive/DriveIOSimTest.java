@@ -31,7 +31,9 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.math.system.DCMotor;
+import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.Timer;
 
 class DriveIOSimTest {
@@ -414,6 +416,66 @@ class DriveIOSimTest {
     } finally {
       Unmanaged.feedEnable(0);
     }
+  }
+
+  @Test
+  void simulatedSupplyLimitsTopSpeedButStillTracksLowSpeed() {
+    double original = RoboRioSim.getVInVoltage();
+    try (var io = open(Pose2d.ZERO, true)) {
+      var inputs = new DriveIO.DriveIOInputs();
+      awaitFreshSamples(io, inputs);
+      for (int i = 0; i < 4; i++) {
+        var module = io.drivetrain.getModule(i);
+        for (var motor : List.of(module.getDriveMotor(), module.getSteerMotor())) {
+          assertTrue(motor.getSupplyVoltage().setUpdateFrequency(100).isOK());
+        }
+      }
+      double loaded = topSpeed(io, inputs, 150);
+      double unloaded = topSpeed(io, inputs, 0);
+      System.out.printf("实测模拟车速 9 V %.3f / 12 V %.3f m/s%n", loaded, unloaded);
+      assertTrue(loaded > 2 && loaded < unloaded - .4);
+    } finally {
+      RoboRioSim.setVInVoltage(original);
+    }
+  }
+
+  private static double topSpeed(DriveIOSim io, DriveIO.DriveIOInputs inputs, double amps) {
+    double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
+    RoboRioSim.setVInVoltage(expected);
+    var targets = new SwerveModuleVelocity[4];
+    Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
+    io.setModuleTargets(targets, new double[4], new double[4]);
+    awaitWheelSpeeds(io, inputs, .8, 1.2, 3);
+    assertTrue(allWheelsWithin(inputs, .8, 1.2), Arrays.toString(inputs.moduleVelocities));
+
+    Arrays.setAll(targets, i -> new SwerveModuleVelocity(5.21, Rotation2d.ZERO));
+    io.setModuleTargets(targets, new double[4], new double[4]);
+    // 以车身速度的稳定窗口比较电压影响，不能只看空转轮速。
+    double last = Double.NaN;
+    double stableSince = Timer.getMonotonicTimestamp();
+    double start = stableSince;
+    while (true) {
+      Unmanaged.feedEnable(.5);
+      Timer.delay(.01);
+      io.updateInputs(inputs);
+      double now = Timer.getMonotonicTimestamp();
+      double speed = io.modelVelocity().vx;
+      if (!Double.isFinite(last) || Math.abs(speed - last) > .05 || speed < 2) {
+        last = speed;
+        stableSince = now;
+      }
+      assertTrue(now - start < 4, "车速未稳定 " + speed);
+      if (now - stableSince > .25) break;
+    }
+    for (int i = 0; i < 4; i++) {
+      var module = io.drivetrain.getModule(i);
+      for (var motor : List.of(module.getDriveMotor(), module.getSteerMotor())) {
+        var signal = motor.getSupplyVoltage().refresh();
+        assertTrue(signal.getStatus().isOK(), signal.getStatus().toString());
+        assertEquals(expected, signal.getValueAsDouble(), .05);
+      }
+    }
+    return io.modelVelocity().vx;
   }
 
   @Test

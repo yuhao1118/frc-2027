@@ -65,3 +65,5 @@
 - B2 / r3 改为单一 16 × 16 m 全场，保留 A 和 B1 的历史实测。原生 Choreo 在全场重新求解本车 7 条与增重车 3 条。测试 281 项宿主、11 项库、6 项输入。已验跨区往返、四项预览、错选与红方拒绝、门墙、绕柱、六条绕桩、持续和再次碰桩、越界、抖动、反向、抄近路、漏圈与中途受阻。原生回放 4 份。曾从正式静态表中发现旧 .chor，清理后正式 → 练习 → 正式复核通过。过渡中的 5810 端口占用未启动，待连接释放重跑。丢时与实际控制退出分开记录，未放宽原判据。图证见[报告](report.md)。
 
 - C1 完成 9 项电池库测试、1 项本年度 BatterySim 对照，独立消费工程重新跑库和通道示例。固定负载与 150 s 试验见[报告](report.md)。尚未连接真实电池，固定电流不能用于给整车时序下结论。
+
+- C2 已接入 4 行走、4 转向、2 电梯和 5 A 常驻负载，完成分设备电量、异常保持、主控供电和关闭恢复。macOS 上 `spotlessApply build simChecks simScenarios` 通过 287 项宿主、24 项库和 6 项输入测试。r3 训练场按新电池跑 arena-straight、arena-grip 和 WPILib 版 arena-contact，旧 straight 通过。r4 场地与 T15 时序比较另验。Linux 上 b3e1c84 的两项 DriveIOSimTest 失败并有 TxFailed、RxTimeout，后续只改文档的 5830069 同一代码通过 [CI](https://github.com/yuhao1118/frc-2027/actions/runs/50854408786)。保留波动，未改阈值。

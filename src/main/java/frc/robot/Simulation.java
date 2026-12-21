@@ -4,10 +4,17 @@ package frc.robot;
 
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.elevator.ElevatorIOSim;
+import frc.robot.subsystems.power.PowerIO;
 import java.util.Map;
 import org.wpilib.fields.Field;
 
 public interface Simulation {
+  record Supply(PowerIO distribution, ElevatorIOSim.Loads elevator) {}
+
+  /** 在各机构 IO 启动前设置母线，关闭各 IO 后由配电恢复。 */
+  Supply supply();
+
   String layoutId();
 
   Map<String, String> metadata();
