@@ -86,7 +86,7 @@ class DriveIOSimTest {
     } while (age > 0.05 && Timer.getMonotonicTimestamp() < deadline);
   }
 
-  // 等到四轮速度都落在 [min, max]：仿真物理由 Notifier 线程推进，主机负载高时推进变慢，固定等待不够。
+  // 50 Hz 供电与轮速各自更新。必须在同一份输入里读到有效的八路供电和已跟上的四轮。
   private static void awaitWheelSpeeds(
       DriveIOSim io, DriveIO.DriveIOInputs inputs, double min, double max, double timeoutSeconds) {
     double deadline = Timer.getMonotonicTimestamp() + timeoutSeconds;
@@ -94,7 +94,21 @@ class DriveIOSimTest {
       Unmanaged.feedEnable(0.5);
       Timer.delay(0.005);
       io.updateInputs(inputs);
-    } while (!allWheelsWithin(inputs, min, max) && Timer.getMonotonicTimestamp() < deadline);
+    } while ((!allWheelsWithin(inputs, min, max) || !allSuppliesValid(inputs))
+        && Timer.getMonotonicTimestamp() < deadline);
+    for (int i = 0; i < 8; i++) {
+      assertTrue(
+          inputs.supplyValid[i],
+          "供电 " + i + " " + inputs.supplyStatus[i] + "，读数年龄 " + inputs.supplyAgeSeconds[i]);
+      assertTrue(Double.isFinite(inputs.supplyCurrentAmps[i]));
+    }
+  }
+
+  private static boolean allSuppliesValid(DriveIO.DriveIOInputs inputs) {
+    for (boolean valid : inputs.supplyValid) {
+      if (!valid) return false;
+    }
+    return true;
   }
 
   private static boolean allWheelsWithin(DriveIO.DriveIOInputs inputs, double min, double max) {
@@ -600,13 +614,8 @@ class DriveIOSimTest {
 
       // 等待物理响应：不另推进官方模型（已有 Notifier）。物理由 5 ms Notifier 推进，
       // 主机负载高时 Notifier 会被推迟，固定等待的时间可能不够；
-      // 持续更新模拟设备的运行许可，直到四轮速度都进入目标范围或超时。
+      // 持续更新模拟设备的运行许可，直到四轮速度和电源遥测都就绪或超时。
       awaitWheelSpeeds(io, inputs, 0.80, 1.20, 3.0);
-
-      for (int i = 0; i < 8; i++) {
-        assertTrue(inputs.supplyValid[i], inputs.supplyStatus[i]);
-        assertTrue(Double.isFinite(inputs.supplyCurrentAmps[i]));
-      }
 
       // Voltage 闭环 + EnableFOC=true + Pro 设备：实际控制模式为 VelocityVoltageFOC。
       assertEquals(

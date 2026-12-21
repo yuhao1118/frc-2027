@@ -109,6 +109,8 @@ dependencies {
 }
 
 test {
+    // 缩短普通桌面测试的 JIT 预热，给 Phoenix 信号与 5 ms 物理线程留出运行时间。
+    jvmArgs '-XX:TieredStopAtLevel=1'
     useJUnitPlatform()
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
 }
