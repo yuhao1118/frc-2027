@@ -84,12 +84,13 @@ final class ArenaLayout {
     }
   }
 
-  void checkStart(String id, Pose2d start) {
+  void checkStart(String id, Pose2d start, Pose... others) {
     arena.checkFootprint(
         id,
         new Pose(start.getX(), start.getY(), start.getRotation().getRadians()),
         Chassis.LENGTH,
-        Chassis.WIDTH);
+        Chassis.WIDTH,
+        others);
     for (var corner : outline(Chassis.LENGTH, Chassis.WIDTH, start)) {
       if (corner.getX() <= 0
           || corner.getX() >= length
@@ -178,6 +179,7 @@ final class ArenaLayout {
     publish("Solid", solids, 24);
     publish("Mark", markings, 12);
     Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[0]);
+    Logger.recordOutput("Simulation/Arena/DefenderBumper", new Translation2d[0]);
   }
 
   private static void publish(String key, List<Translation2d[]> layers, int size) {

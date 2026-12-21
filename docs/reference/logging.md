@@ -12,6 +12,9 @@
 | 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。`BASELINE` 表示启动读回成功，`BASELINE_<CTRE 返回名>` 表示最终读失败，`OK` 表示厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
 | `/Field/Schema`、`/Field/LayoutId` | 开局记录，回放按输入恢复 | Schema 1。训练场 practice-v3，历史版 sim- 加 WPILib 枚举名，正式版保留原名。两项都缺的旧记录加载 2026 Welded，缺一项、版本未知或练习版不符时停止 |
 | `/RealOutputs/Simulation/Arena/*` | Boundary、Solid0–23、Mark0–11、Tags、TagIds、Bumper、ContactMarker、ContactTime、ContactPair、ContactPhase、ContactImpulse、ContactPoint | 蓝方坐标。标签姿态与 ID 一一对应。Solid 是固定碰撞轮廓，Mark 只作标记。接触时间为物理子步 s，法向冲量为 N·s。物理输出只看源日志 |
+| `/RealOutputs/Simulation/Arena/*` | DefenderPose、DefenderBumper | 同一子步的陪练车位姿与保险杠闭合框。关闭时两项均为空数组，Defender 下不生成数据 |
+| `/RealOutputs/Simulation/Defender/*` | Action、DecisionTime、ObservedAt、Observed、ObservedVelocity、Forecast、Target、Request | 物理时钟 s，蓝方坐标 m 和 m/s。无观测时 ObservedAt 为 −1，观测数组为空。先看观测时间，再看动作和实际接触时间 |
+| `/RealOutputs/Simulation/Defender/*` | Speed、AccelerationRequest、TorqueNm、Azimuth、Grip、Volts、Amps、AmpHours、TouchSeconds、PressSeconds | 对手实际速度、请求加速度、单轮转矩、舵角 rad、牵引占比、独立电源、累计接触和连续贴压 s。双车接触看 ContactPair，可与撞柱区分 |
 | `/RealOutputs/Simulation/Optics/<相机>/*` | Actual、Nominal、ProjectedAt、ReportedAt、Sequence、Hidden、TargetCount、LatencyMs、LatencyStdDevMs、XYBaseMeters、XYFloorMeters | 光学试验专用。实装与标定外参分开。投影查历史和帧上报的曝光时刻均以 s 计。按相机与序号对照原帧及融合结果，不能用看见的目标数推断里程计接纳 |
 | `/RealOutputs/Simulation/Battery/*` | Time、Duration、WrittenAt、RawVolts、BusVolts、BeforeVolts、TotalAmps、AmpHours、WattHours、Charge、SlowDropVolts | 仅桌面物理世界。Time 是主线程结算时刻，WrittenAt 是写入主控后的时刻。先用上一帧电流积分至 BeforeVolts，再换当前负载得到 RawVolts。Charge、SlowDropVolts 仅 AGM 有 |
 | `/RealOutputs/Simulation/Battery/*` | Devices、SignedAmps、DrawnAmps、DeliveredVolts、DeliveredAt、DeviceAh、DeviceWh、Fresh、AgeSeconds、Valid、RunValid | 4 行走、4 转向、2 电梯、常驻负载，单位 A、V、s。厂家仿真接受供电后记值，负流不抵扣。Fresh 失效保留上次有效负载。Valid 为本周期有效，RunValid 在每次启动后遇到无效读数、电压裁剪或超出模型范围即为假，直到下次启动。另查物理丢时与溢出 |

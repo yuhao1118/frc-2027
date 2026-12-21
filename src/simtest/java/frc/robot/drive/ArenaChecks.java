@@ -255,7 +255,9 @@ public final class ArenaChecks {
   }
 
   public static void contact(SimLog run) {
-    contact(run, "Island", 7.45);
+    var options = WorldOptions.read(Exercise.CONTACT);
+    if (options.condition().equals("nominal")) contact(run, "Island", 7.45);
+    else DefenseChecks.side(run, options);
   }
 
   private static void fieldEvidence(SimLog run, WorldOptions options) {

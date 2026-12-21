@@ -8,6 +8,7 @@ import frc.robot.course.CourseChecks;
 import frc.robot.course.CourseScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
+import frc.robot.drive.DefenseChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
 import frc.robot.elevator.ElevatorChecks;
@@ -101,10 +102,16 @@ record SimScenario(
               Exercise.POWER),
           new SimScenario(
               "arena-contact",
-              "顶住中央障碍后退",
+              "顶住中央障碍后退，另可对照静止与固定侧撞",
               ArenaScenario::contact,
               List.of(ArenaChecks::contact),
               Exercise.CONTACT),
+          new SimScenario(
+              "arena-defense",
+              "相同驾驶动作对照无车、守门、紧逼及假动作",
+              ArenaScenario::defense,
+              List.of(DefenseChecks::defense),
+              Exercise.DEFENSE),
           new SimScenario(
               "arena-field",
               "练习场穿门撞柱或历年场馆接触与脱离",

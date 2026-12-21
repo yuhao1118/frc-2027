@@ -21,6 +21,7 @@ import org.frcsim.SwerveChassis.WheelState;
 import org.frcsim.wpilib.PhoenixSwerve;
 import org.frcsim.wpilib.PhoenixSwerve.Mount;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -34,6 +35,8 @@ public final class ArenaModel implements DriveIOSim.Model {
   private static final int QUEUE_LIMIT = 200;
   private final StepClock clock = new StepClock(STEP, 8);
   private final Arena arena;
+  private final Defender defender;
+  private volatile boolean enabled;
   private final SwerveChassis car;
   private final PhoenixSwerve bridge;
   private final ChassisSpec chassis;
@@ -51,10 +54,16 @@ public final class ArenaModel implements DriveIOSim.Model {
   private Pose3d[] contactMarker = {};
   private Sample current;
 
-  record Sample(double time, double lag, double dropped, State car, List<Contact> contacts) {}
+  record Sample(
+      double time,
+      double lag,
+      double dropped,
+      State car,
+      List<Contact> contacts,
+      Defender.Frame opponent) {}
 
   public static DriveIOSim.Factory factory(Arena arena, ChassisSpec spec, Pose2d start) {
-    return factory(arena, spec, start, samples -> {}, null);
+    return factory(arena, spec, start, samples -> {}, null, null);
   }
 
   static DriveIOSim.Factory factory(
@@ -62,7 +71,8 @@ public final class ArenaModel implements DriveIOSim.Model {
       ChassisSpec spec,
       Pose2d start,
       Consumer<List<Sample>> observer,
-      TrainingPower power) {
+      TrainingPower power,
+      Defender defender) {
     var car =
         arena.car(
             "Robot", spec, new Pose(start.getX(), start.getY(), start.getRotation().getRadians()));
@@ -78,12 +88,12 @@ public final class ArenaModel implements DriveIOSim.Model {
               DCMotor.getKrakenX60Foc(1),
               DCMotor.getKrakenX60Foc(1));
       if (power != null) power.monitor(bridge);
-      return new ArenaModel(arena, car, spec, bridge, observer);
+      return new ArenaModel(arena, car, spec, bridge, observer, defender);
     };
   }
 
   public ArenaModel(Arena arena, SwerveChassis car, ChassisSpec spec, PhoenixSwerve bridge) {
-    this(arena, car, spec, bridge, samples -> {});
+    this(arena, car, spec, bridge, samples -> {}, null);
   }
 
   private ArenaModel(
@@ -91,13 +101,15 @@ public final class ArenaModel implements DriveIOSim.Model {
       SwerveChassis car,
       ChassisSpec spec,
       PhoenixSwerve bridge,
-      Consumer<List<Sample>> observer) {
+      Consumer<List<Sample>> observer,
+      Defender defender) {
+    this.defender = defender;
     this.observer = observer;
     this.arena = arena;
     this.car = car;
     this.chassis = spec;
     this.bridge = bridge;
-    current = new Sample(0, 0, 0, car.state(), List.of());
+    current = new Sample(0, 0, 0, car.state(), List.of(), null);
   }
 
   @Override
@@ -110,10 +122,18 @@ public final class ArenaModel implements DriveIOSim.Model {
     List<Sample> batch = new ArrayList<>(count);
     for (int i = 0; i < count; i++) {
       bridge.apply(STEP);
+      if (defender != null) defender.apply(arena.time(), enabled, car);
       var contacts = arena.step();
+      Defender.Frame other = null;
+      if (defender != null) other = defender.finish(arena.time(), contacts);
       batch.add(
           new Sample(
-              arena.time(), clock.pendingSeconds(), clock.droppedSeconds(), car.state(), contacts));
+              arena.time(),
+              clock.pendingSeconds(),
+              clock.droppedSeconds(),
+              car.state(),
+              contacts,
+              other));
     }
     long solved = System.nanoTime();
     bridge.writeSensors(batch.getLast().car(), count * STEP);
@@ -145,6 +165,10 @@ public final class ArenaModel implements DriveIOSim.Model {
       lost = overflow;
     }
     if (!samples.isEmpty()) current = samples.getLast();
+    if (defender != null) {
+      enabled = RobotState.isEnabled();
+      if (current.opponent() != null) DefenderLog.record(current.opponent(), chassis);
+    }
     observer.accept(samples);
     Logger.recordOutput("Simulation/Physics/TimingMs", timings);
     Logger.recordOutput(

@@ -151,25 +151,40 @@ public final class Arena {
     world.addBody(body);
   }
 
-  /** 在构造运动设备前，用同一套碰撞检测检查车身是否能放下。 */
-  public void checkFootprint(String name, Pose pose, double length, double width) {
+  /** 在构造运动设备前，检查本车与场内实体、其他同尺寸预摆车辆是否重叠。 */
+  public void checkFootprint(
+      String name, Pose pose, double length, double width, Pose... otherStarts) {
+    var body = footprint(pose, length, width);
+    checkOverlap(name, body);
+    for (var start : otherStarts) {
+      var other = footprint(start, length, width);
+      if (overlaps(body, other))
+        throw new IllegalArgumentException("开局车辆重叠 " + name + " / " + start);
+    }
+  }
+
+  private static Body footprint(Pose pose, double length, double width) {
     var body = new Body();
     body.addFixture(Geometry.createRectangle(length, width));
     body.setMass(MassType.NORMAL);
     body.rotate(pose.yaw);
     body.translate(pose.x, pose.y);
-    checkOverlap(name, body);
+    return body;
+  }
+
+  private static boolean overlaps(Body body, Body other) {
+    return new Gjk()
+        .detect(
+            body.getFixture(0).getShape(),
+            body.getTransform(),
+            other.getFixture(0).getShape(),
+            other.getTransform());
   }
 
   private void checkOverlap(String name, Body body) {
-    var detector = new Gjk();
     for (var other : world.getBodies()) {
       if (body.isStatic() && other.isStatic()) continue;
-      if (detector.detect(
-          body.getFixture(0).getShape(),
-          body.getTransform(),
-          other.getFixture(0).getShape(),
-          other.getTransform())) {
+      if (overlaps(body, other)) {
         throw new IllegalArgumentException("开局重叠 " + name + " / " + other.getUserData());
       }
     }

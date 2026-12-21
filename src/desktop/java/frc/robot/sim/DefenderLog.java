@@ -1,0 +1,53 @@
+// 从与本车真值同一子步的只读快照发布陪练车。对手电池和受力不写入本车控制或全局电源。
+// 观测时间按场内物理秒计，未观测时用 -1 和空点列。
+package frc.robot.sim;
+
+import frc.robot.sim.Defender.Frame;
+import org.frcsim.ChassisSpec;
+import org.littletonrobotics.junction.Logger;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Translation2d;
+
+final class DefenderLog {
+  private static final String KEY = "Simulation/Defender/";
+
+  private DefenderLog() {}
+
+  static void record(Frame frame, ChassisSpec chassis) {
+    var order = frame.order();
+    var velocity = frame.velocity();
+    var drive = frame.drive();
+    var supply = drive.supply();
+    var seen = order.seen();
+    double at = -1;
+    Translation2d[] position = {};
+    Translation2d[] velocityAt = {};
+    if (seen != null) {
+      at = seen.time();
+      position = new Translation2d[] {seen.position()};
+      velocityAt = new Translation2d[] {seen.velocity()};
+    }
+    Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[] {frame.pose()});
+    Logger.recordOutput(
+        "Simulation/Arena/DefenderBumper",
+        ArenaLayout.outline(chassis.length(), chassis.width(), frame.pose()));
+    Logger.recordOutput(KEY + "Action", order.action().name());
+    Logger.recordOutput(KEY + "DecisionTime", order.time());
+    Logger.recordOutput(KEY + "ObservedAt", at);
+    Logger.recordOutput(KEY + "Observed", position);
+    Logger.recordOutput(KEY + "ObservedVelocity", velocityAt);
+    Logger.recordOutput(KEY + "Forecast", order.forecast());
+    Logger.recordOutput(KEY + "Target", order.target());
+    Logger.recordOutput(KEY + "Request", new Translation2d(drive.requestX(), drive.requestY()));
+    Logger.recordOutput(KEY + "Speed", Math.hypot(velocity.vx(), velocity.vy()));
+    Logger.recordOutput(KEY + "AccelerationRequest", drive.acceleration());
+    Logger.recordOutput(KEY + "TorqueNm", drive.wheelTorqueNm());
+    Logger.recordOutput(KEY + "Azimuth", drive.angle());
+    Logger.recordOutput(KEY + "Grip", frame.grip());
+    Logger.recordOutput(KEY + "Volts", supply.volts());
+    Logger.recordOutput(KEY + "Amps", supply.amps());
+    Logger.recordOutput(KEY + "AmpHours", supply.ampHours());
+    Logger.recordOutput(KEY + "TouchSeconds", frame.touchSeconds());
+    Logger.recordOutput(KEY + "PressSeconds", frame.pressSeconds());
+  }
+}

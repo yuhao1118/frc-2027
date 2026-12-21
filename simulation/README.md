@@ -17,6 +17,13 @@
 
 [Tire](src/main/java/org/frcsim/Tire.java) 先按轴端转矩积分，再迭代消除接地点相对滑动。每轮纵横冲量合量受摩擦系数 × 轮载 × 步长约束，打滑时轮轴继续转。刚体碰撞由 dyn4j 处理。静态载荷不随加速转移，不表示三维侧翻、轮胎弹性或实测地毯。
 
+## 加一台陪练车
+
+同一 `Arena` 再调用一次 `car`，给车体不同的名字并留开两副保险杠。要让它自己动，可以配 [DefenderDrive](src/main/java/org/frcsim/DefenderDrive.java)，传入这台车对应的底盘参数和自己的电池规格。每个子步在 `Arena.step()` **之前** 调用一次 `drive(dt, active, vx, vy)`。vx、vy 为场地系 m/s。禁用时 active 传 false，交给接触和阻力减速。两台车都准备好之后只推进世界一次。
+
+- 建议先试固定来车，再接[本工程的延迟观察和防守动作](../src/desktop/java/frc/robot/sim/Defender.java)。[防守范围](../src/desktop/java/frc/robot/sim/DefenseZone.java)属于地图，库里没有赛季坐标。
+- 四轮同向，速度请求最多 3 m/s，加速度请求最多 3 m/s²。驱动功率按 80% 效率估计，各轮另加与转矩平方成比例的铜耗和整车待机负载。对手电池随子步结算。本车电池按设备采样结算，两者不共用 HAL。不能用陪练车的电流去标定本车。
+
 ## Phoenix 6 适配
 
 [年度设备桥](wpilib2027/org/frcsim/wpilib/PhoenixSwerve.java) 由采用方的单独桌面源集编译。见 [Gradle 配置](../gradle/simtest.gradle) 和 [本队装配](../src/desktop/java/frc/robot/sim/ArenaModel.java)。本版支持 TalonFX、CANcoder 和 Pigeon2，使用零耦合的私有轮组副本。传入机械安装方向、磁偏角和对应电机模型，不要再调用原厂整车 update。

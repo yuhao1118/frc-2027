@@ -44,6 +44,40 @@ class ArenaTest {
     return vehicle.state();
   }
 
+  @Test
+  void secondCarOnlyReceivesLimitedWheelTorqueFromItsOwnBattery() {
+    double dt = .0025;
+    var arena = new Arena(dt);
+    var spec = car(1, WHEELS);
+    var opponent = arena.car("other", spec, ORIGIN);
+    var parked = arena.car("parked", spec, new Pose(-2, 0, 0));
+    var drive = new DefenderDrive(opponent, spec, Battery.Spec.agm(.015));
+    assertThrows(IllegalArgumentException.class, () -> drive.drive(dt, true, Double.NaN, 0));
+    double peak = 0;
+    for (int i = 0; i < 1000; i++) {
+      var out = drive.drive(dt, true, 6, 8);
+      assertEquals(3, Math.hypot(out.requestX(), out.requestY()), 1e-9);
+      assertTrue(out.acceleration() <= 3 + 1e-9);
+      assertTrue(Math.abs(out.wheelTorqueNm()) <= 3 * 50 * .05 / 4 + 1e-9);
+      peak = Math.max(peak, out.supply().amps());
+      arena.step();
+      var v = opponent.state().fieldVelocity();
+      assertTrue(Math.hypot(v.vx(), v.vy()) < 3.001);
+    }
+    var moving = opponent.state();
+    assertEquals(1.8, moving.fieldVelocity().vx(), .05);
+    assertEquals(2.4, moving.fieldVelocity().vy(), .05);
+    assertTrue(peak > 20);
+    var off = drive.drive(dt, false, 10, -3);
+    assertEquals(0, off.wheelTorqueNm());
+    assertEquals(0, off.acceleration());
+    assertEquals(5, off.supply().amps());
+    assertTrue(off.supply().charge() < 1);
+    arena.step();
+    assertTrue(opponent.state().pose().y() > moving.pose().y());
+    assertEquals(-2, parked.state().pose().x(), 1e-9);
+  }
+
   @ParameterizedTest
   @ValueSource(doubles = {.0025, .00125})
   void rollingAndSaturatedTires(double dt) {

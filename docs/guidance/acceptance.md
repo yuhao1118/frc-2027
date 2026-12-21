@@ -25,12 +25,14 @@
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
-3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。单步上限 12 秒，场景 JVM 上限 60 秒。长赛道在[场景表](../reference/verification-scenarios.md#三桩训练场)中另列。需要减少视频开销可用 `-Dfrc.sim.vision.streams=false` 关闭原始和处理后画面流，保留相机投影和定位。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
+3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。单步上限 12 秒，场景 JVM 上限 60 秒。长赛道在[场景表](../reference/verification-scenarios.md#同一场地的绕桩与长边折返)中另列。需要减少视频开销可用 `-Dfrc.sim.vision.streams=false` 关闭原始和处理后画面流，保留相机投影和定位。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
 4. 使用终端打印的 `.trae/acceptance/<场景>-<唯一编号>/`。`run.txt` 记录时间、工作区、Git 状态和参数，`session.txt` 是输入执行结果，`source.wpilog` 是源日志，`junit/` 和 `report/index.html` 是断言结果。收集终端首错及 PID。启动失败或中断可能只有部分文件。不可拿最近修改的另一份日志补证据。改动后重新执行，保留每次目录。
 
 ## 人辅助验收
 
 手动入口默认进综合训练场。按[布局说明](../../dashboards/advantagescope/README.md#驾驶训练场)加载综合练习场和机器人资产，选择 Connect to Simulator 并导入 [training.json](../../dashboards/advantagescope/training.json)。若要沿用原厂无障碍底盘，加 `-PsimWorld=phoenix`。裸 `run` 和原八项无人场景仍用原厂模型。练习场与自动驾驶站共用同一套物理，训练场复位只重设定位估计。[练习场](../../simulation/courses/practice-v3/README.md)允许手动跨区，到起点后再切自动。要直接摆车可用开局坐标，或用 `-Pcourse=double-eight` 锁定单项。
+
+想练对抗，先用 `./gradlew run -PsimInput=gui -Pdefender=guard`。要换成紧逼用 `-Pdefender=press`。DS 和三张历年图也支持。默认 off。锁定单项考试、原厂底盘和起点重叠会被拒绝。手动从中央障碍下方接近，先试直接穿门，再试晃动后从北边绕门。用[双车对照](../reference/verification-scenarios.md#双车对抗与侧撞)读接触时长、路线与进框计时。对手只在自己的区域选目标，实际碰撞可能把车推到区外。
 
 每年固定障碍可用 `./gradlew run -PsimInput=gui -PsimWorld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。历年图不加载训练课程，地面斜坡按平面处理。
 

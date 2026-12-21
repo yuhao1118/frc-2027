@@ -22,6 +22,21 @@
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
 | arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
 
+### 双车对抗与侧撞
+
+```sh
+./gradlew simAcceptance -Pscenario=arena-contact -Pcondition=still
+./gradlew simAcceptance -Pscenario=arena-contact -Pcondition=side
+./gradlew simAcceptance -Pscenario=arena-defense -Pdefender=off
+./gradlew simAcceptance -Pscenario=arena-defense -Pdefender=guard
+./gradlew simAcceptance -Pscenario=arena-defense -Pdefender=press
+```
+
+- 静止和侧撞都先在禁用时建立视觉历史再启动。侧撞车从 (6.2,1.6) 固定等 1.5 s 避开电梯复位电流，再向北加速 1.1 s，随后制动。观察碰前两车各自的电流、横移、轮程和碰后融合误差。没有 `-Pcondition` 时仍为原来顶中央障碍后退的测试。
+- 防守对照从 (5,4) 起步，绕中央障碍南侧，在门前切回中路。前半程以相同位置触发转弯，过中线后按相同手柄时序开，不读取防守车决定下一步。检查有无接触、回中停下的位置、接触时长和退让。只走到窄门，不要求到红方停框。
+- 追加 `-Pcondition=north` 或 `-Pcondition=south` 对照假动作，搭配 guard。看见至少 150 ms 前的位置和速度，每 100 ms 决定一次，最多外推 0.4 s。另用 `-PsimWorld=2024`、`2025` 或 `2026` 验各年守门起点和横移。
+- 训练中可在驾驶站自行变线。看 `Simulation/Defender/Action`、`ObservedAt`、`Target`、`TouchSeconds` 和 `Simulation/Drill/*`。自动脚本只证明试过这组动作，哪种路线有效还要换打法验证。
+
 ### 历年场地
 
 ```sh

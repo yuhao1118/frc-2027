@@ -22,8 +22,16 @@ public record WorldOptions(
     String battery,
     String loadTiming,
     String trial,
+    Opponent opponent,
     Course course,
     String pace) {
+  public enum Opponent {
+    OFF,
+    GUARD,
+    PRESS,
+    FIXED
+  }
+
   public enum Exercise {
     MANUAL,
     LEGACY,
@@ -32,6 +40,7 @@ public record WorldOptions(
     FIELD,
     PASSAGE,
     CONTACT,
+    DEFENSE,
     TOUR,
     NORTH,
     POWER,
@@ -70,7 +79,7 @@ public record WorldOptions(
     boolean allowed =
         switch (exercise) {
           case MANUAL -> true;
-          case FIELD -> !world.equals("phoenix");
+          case FIELD, DEFENSE -> !world.equals("phoenix");
           case PASSAGE -> historical;
           default -> world.equals(expected);
         };
@@ -81,6 +90,12 @@ public record WorldOptions(
       boolean weakBattery = exercise == Exercise.COURSE_AUTO && condition.equals("weak");
       if (!weakBattery && !Set.of("nominal", "heavy", "slick", "worn").contains(condition))
         throw new IllegalArgumentException("未知抓地试验 " + condition);
+    } else if (exercise == Exercise.CONTACT) {
+      if (!Set.of("nominal", "side", "still").contains(condition))
+        throw new IllegalArgumentException("未知接触对照 " + condition);
+    } else if (exercise == Exercise.DEFENSE) {
+      if (!Set.of("nominal", "north", "south").contains(condition))
+        throw new IllegalArgumentException("未知防守对照 " + condition);
     } else if (exercise == Exercise.POWER) {
       if (!Set.of("nominal", "weak", "partial").contains(condition))
         throw new IllegalArgumentException("未知电池工况 " + condition);
@@ -107,8 +122,23 @@ public record WorldOptions(
     if (exercise != Exercise.VISION) reject(properties, "trial");
     if (!Set.of("base", "low", "high").contains(trial))
       throw new IllegalArgumentException("未知视觉候选 " + trial);
-    if (!properties.getProperty("frc.sim.defender", "off").equals("off"))
+    Opponent opponent =
+        switch (properties.getProperty("frc.sim.defender", "off")) {
+          case "off" -> Opponent.OFF;
+          case "guard" -> Opponent.GUARD;
+          case "press" -> Opponent.PRESS;
+          default -> throw new IllegalArgumentException("defender 只支持 off、guard、press");
+        };
+    if (opponent != Opponent.OFF
+        && (world.equals("phoenix")
+            || properties.containsKey("frc.sim.course")
+            || (exercise != Exercise.MANUAL && exercise != Exercise.DEFENSE)))
       throw new IllegalArgumentException("此场景不支持防守车");
+    if (exercise == Exercise.CONTACT && condition.equals("side")) opponent = Opponent.FIXED;
+    if (exercise == Exercise.DEFENSE
+        && (historical || !condition.equals("nominal"))
+        && opponent != Opponent.GUARD)
+      throw new IllegalArgumentException("历史场地与假动作对照需指定 -Pdefender=guard");
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     String start =
         switch (exercise) {
@@ -116,6 +146,7 @@ public record WorldOptions(
           case OPTICS -> "4.2,3.9,0";
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "6.2,4,0";
+          case DEFENSE -> "5,4,0";
           case FIELD -> "9.95,4,0";
           case OBSTACLE -> "5,4,0";
           case TOUR -> "3,4,0";
@@ -124,6 +155,11 @@ public record WorldOptions(
         };
     if (exercise == Exercise.MANUAL && world.equals("phoenix")) start = "0,0,0";
     if (historical) start = SeasonGeometry.start(Season.forWorld(world), exercise);
+    if (exercise == Exercise.DEFENSE && (historical || !condition.equals("nominal"))) {
+      var home = DefenseZone.forWorld(world).home();
+      start = (home.getX() - 1.65) + "," + home.getY() + ",0";
+      if (!historical) start = "6.8,4,0";
+    }
     Course course = null;
     String pace = "";
     boolean chosen = properties.containsKey("frc.sim.course");
@@ -143,7 +179,8 @@ public record WorldOptions(
     }
     var pose = DriveAssembly.placement(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
-        exercise, input, world, pose, seed, condition, battery, timing, trial, course, pace);
+        exercise, input, world, pose, seed, condition, battery, timing, trial, opponent, course,
+        pace);
   }
 
   private static void reject(Properties properties, String key) {
@@ -192,6 +229,7 @@ public record WorldOptions(
                 "SimParameters",
                 "DriveConfig CombatA + training assumptions v1"));
     values.put("SimBattery", battery);
+    values.put("SimDefender", opponent.name());
     if (exercise == Exercise.POWER) values.put("SimLoadTiming", loadTiming);
     if (exercise == Exercise.VISION) values.put("SimTrial", trial);
     if (exercise == Exercise.VISION || exercise == Exercise.OPTICS)

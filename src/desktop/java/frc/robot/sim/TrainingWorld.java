@@ -44,6 +44,13 @@ public final class TrainingWorld implements Simulation {
       SeasonGeometry.build(layout, options.world(), dimensions.length, dimensions.width);
     }
     layout.checkStart("Robot", options.initialPose());
+    if (options.opponent() != WorldOptions.Opponent.OFF) {
+      var start = options.initialPose();
+      layout.checkStart(
+          "Defender",
+          Defender.start(options),
+          new Arena.Pose(start.getX(), start.getY(), start.getRotation().getRadians()));
+    }
   }
 
   @Override
@@ -87,7 +94,10 @@ public final class TrainingWorld implements Simulation {
       var gate = new GateDrill(chassis, lap::inProgress);
       drills = lap.andThen(gate);
     }
-    var factory = ArenaModel.factory(arena, chassis, options.initialPose(), drills, power);
+    Defender other = null;
+    if (options.opponent() != WorldOptions.Opponent.OFF)
+      other = new Defender(arena, chassis, options);
+    var factory = ArenaModel.factory(arena, chassis, options.initialPose(), drills, power, other);
     return new DriveAssembly.Setup(options.initialPose(), factory);
   }
 }
