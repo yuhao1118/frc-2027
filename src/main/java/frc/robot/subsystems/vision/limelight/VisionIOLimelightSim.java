@@ -5,6 +5,7 @@ package frc.robot.subsystems.vision.limelight;
 import com.google.gson.Gson;
 import com.limelightvision.FieldMap;
 import com.limelightvision.Limelight;
+import com.limelightvision.PipelineConfiguration;
 import com.limelightvision.sim.LimelightHardware;
 import com.limelightvision.sim.LimelightSim;
 import frc.robot.lib.vision.AprilTagFrame;
@@ -21,6 +22,13 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.system.Timer;
 
 public final class VisionIOLimelightSim implements VisionIO {
+  // 官方默认管线不发角点。只在虚拟相机启用，实车由设备端配置。
+  private static final PipelineConfiguration APRIL_TAG_PIPELINE =
+      PipelineConfiguration.fromString(
+          """
+          {"pipeline_type":"pipe_fiducial","send_corners":1}
+          """);
+
   private final LimelightSim simulator;
   private final VisionIOLimelight reader;
   private final Supplier<Pose2d> modelPose;
@@ -42,6 +50,7 @@ public final class VisionIOLimelightSim implements VisionIO {
     reader = new VisionIOLimelight(camera, config, field);
     simulator =
         new LimelightSim(camera, LimelightHardware.LIMELIGHT_4)
+            .withPipeline(0, APRIL_TAG_PIPELINE)
             .withFieldMap(fieldMap(field))
             .withCameraPose(Pose3d.ZERO.transformBy(config.robotToCamera()))
             .withSeed(seed);

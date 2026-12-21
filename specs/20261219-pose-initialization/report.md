@@ -1,5 +1,64 @@
 # 多来源视觉定位与精确对位验收
 
+## r8 只有一台 Limelight 能否首次对位
+
+2026-12-21 · `codex/pose-initialization` · PR #13 · 基线 `0e44bee` · macOS arm64、Java 25、WPILib 2027.0.0-alpha-8
+
+**可以。** 只接一台 Limelight，即使开局只看见一个已知标签，也能靠连续的优质 MegaTag1 观测取得精确对位许可。与 PhotonVision 共用单标签标准，已支持的多标签路径继续生效。底盘的帧数、时长、误差要求和融合权重均未改变。
+
+### 只接 Limelight 的对照
+
+模拟机器人静止，里程计健康，启动时已经使能，未设置起点。底盘估计从原点开始。用官方 LimelightSim、真实读取端、Vision、Drive 和 PoseState 验证。前两项用 [MixedVisionTest](../../src/test/java/frc/robot/subsystems/vision/MixedVisionTest.java)，后两项用 [LimelightFrameAdapterTest](../../src/test/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapterTest.java)。
+
+| 输入 | 预期 | 本轮桌面结果 |
+| --- | --- | --- |
+| 只看一张标签，镜头距标签 1.20 m，标签偏转 30°，输出角点 | 持续一致后单独取得许可，至少跨 0.80 s | 约 1.06 s 放行，估计到达 (2.00 m, 2.00 m)，无重置 |
+| 两张有效标签联合定位 | 按多标签规则，至少跨 0.30 s | 约 0.53 s 放行，估计到达 (2.00 m, 2.00 m)，无重置 |
+| 单标签管线关闭角点，车位 (2 m, 2 m, 8°)，无像素噪声 | 仍修正位置和朝向，不能单独确认 | 连续 300 个 10 ms 周期均未放行，最终位置误差小于 5 cm、角度误差不超过 1° |
+| 一张优质标签的记录与回放 | 保存当时给出的资格，避免依赖回放时的相机配置 | AdvantageKit `LogTable` 往返保留整帧、`QUALIFIED_SINGLE_TAG` 与 `MEGATAG1` |
+
+放行时间来自本次固定场景的计时采样，包含估计追上真实位置所需的时间。自动断言检查最短时长、三秒内能否取得许可、位置误差和重置次数。两种场景是独立试验，不能据此断定实车需要相同时间。
+
+改动前先用官方整帧复现了三项失败，完整单标签被记为普通帧。改动后复测通过。歧义 0.10、占比 0.20%、距离 2.5 m 的边界可通过。角点缺失、畸形、目标在镜头后、车身姿态异常、额外检测等都不能取得优质资格。无效、重复、未知标签和缺少整车位姿沿用原拒绝处理。
+
+### 为什么仍保留确认误差
+
+下图是本次 **PhotonVision 默认整车** 的单标签回归，展示两家共用的底盘行为。Limelight 的结果见上表。运行 `teleop-c74c8dfb`，时间为日志起点后 2.05–5.75 s。蓝线是模型 X，黄色是估计 X，红线是底盘已接受的帧数。紫色为标签 ID，橙色为对位许可。
+
+![单个标签 5 持续纠偏，第 48 帧时获得精确对位许可](assets/r8-single-confirmation.png)
+
+- +3.104 s 已接受 16 帧，曝光跨度 0.845 s，满足帧数和跨度。相机给出 12.5015 m，模型为 12.5000 m，融合后还在 11.6772 m。此时若允许执行精确对位，估计仍会偏约 82 cm。
+- +5.024 s 已接受 48 帧，估计达到 12.4961 m，底盘记录 `SingleTagConverged`。图中光标位于 +5.026 s。累计确认只计算与曝光时历史估计吻合的观测。总接受数包含早期用于纠偏的帧。
+- +5.889 s 和 +6.658 s 两次启动侧向对位，+6.038 s 接管退出，+6.809 s 断连取消。这个过程中只看到了 5 号标签，+6.959 s 才出现其他 ID。
+
+### 构建、整车仿真与回放
+
+执行 `./gradlew --offline spotlessCheck build simChecks` 和 `./gradlew --offline simChecks --rerun`。268 项普通测试、6 项模拟驾驶站检查通过，零失败、零跳过。后续依次执行 `./gradlew --offline simAcceptance -Pscenario=名称`。单标签使用 `teleop` 并追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。本机源日志位于 `.trae/acceptance/<场景>-<完整运行编号>/source.wpilog`。
+
+| 场景和编号前八位 | SIM 进程 | 驾驶站使能（日志绝对秒） | 接受帧数 | 回放比较的字段对 | 调度事件 |
+| --- | ---: | --- | ---: | ---: | ---: |
+| 单标签 teleop-c74c8dfb | 52338 | 278512.699–278514.873 | 112 | 115 | 32 |
+| 默认 teleop-37857852 | 52377 | 278519.881–278522.046 | 153 | 116 | 32 |
+| 直线 straight-3a653c6b | 52427 | 278527.093–278529.907 | 122 | 119 | 14 |
+
+三次整车行为断言通过。默认遥控和直线场景均记录 `InitialMultiTagSeed`。直线停车时估计与目标偏差最大 1.32 cm，模型与目标偏差最大 1.44 cm。上述 SIM 及本次 AdvantageScope 会话均已关闭，5810 端口空闲。
+
+三份新源日志分别用 `AKIT_LOG_PATH="/绝对路径/副本.wpilog" ./gradlew --offline run` 重算。用 `wpilog_query.py replay-compare` 比较，再逐条核对接受数、融合位姿和许可，时刻与值一致。每份都有控制台文本和调度事件 JSON 文本差异。解析后 78 条事件时刻、顺序与内容完全一致。各有 12 个单侧字段，包括驾驶站及 Photon 告警、记录接收器计时和仿真真值。整车源日志不含 Limelight 相机。
+
+### r8 交付复核
+
+| 维度 | 依据 |
+| --- | --- |
+| 需求完整性 | FR-12 对齐单帧质量。FR-13 覆盖只有 Limelight 的单标签、多标签、缺角点对照和当前记录往返。 |
+| 范围控制 | 保留默认三台 PhotonVision、现有日志、底盘和命令。未修改依赖、写入硬件或启用 MegaTag2。 |
+| 设计合理性 | 如预计，两家适配器读取设备证据。[SingleTagQuality](../../src/main/java/frc/robot/subsystems/vision/SingleTagQuality.java) 统一门槛，纯几何在 [AprilTagGeometry](../../src/main/java/frc/robot/lib/vision/AprilTagGeometry.java)。下次只调画面占比修改共同门槛与测试，改持续时长仍去底盘。 |
+| 行为正确性 | 只有单标签也能首次确认。实车读取端复用到 SIM，直接交付蓝方整车位姿，未重复换算安装位置。 |
+| 边界与回归 | 已测缺角点、重连、混接、同曝光冲突、超差纠偏、普通单标签、禁用多标签初始化和原有 PhotonVision 降级。 |
+| 一致性 | 静态走读从[标定说明](../../docs/guidance/calibration.md)进入[视觉接入规则](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#limelight)。单标签未放行可查角点设置及航向来源。多标签无需单标签角点。调整许可时读[定位导读](../../docs/guidance/localization-walkthrough.md#8-健康与质量)，不动厂商 IO。 |
+| 交付可信度 | 按批准的 r8 实施，无方案偏差。截图、测试和本次回放分列。原 PR 待评审，未合并。 |
+
+**未验证项。** 未连接真实 Limelight、未做实车标定或其他平台验证。接入时需核对固件、地图、安装变换和真实管线输出。当前 SDK 的歧义数值无法单独区分字段缺失和真实零值。实车阈值及持续偏差仍需训练确认。后文保留 r7 及更早版本的历史结果。
+
 ## r7 视觉能修正位置，何时可以对位
 
 2026-12-21 · `codex/pose-initialization` · PR #13 · 基线 `0b4a39b` · macOS arm64、Java 25、WPILib 2027.0.0-alpha-8

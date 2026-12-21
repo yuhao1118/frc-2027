@@ -28,6 +28,7 @@
 | `subsystems/vision/VisionObservation.java` | 相机交给底盘位姿估计的观测记录 | 位姿、曝光时刻、XY/航向标准差、航向来源与确认资格、来源相机名 |
 | `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程筛选并逐相机去重，把同一次曝光的合格观测一起交给 `Drive` |
 | `subsystems/vision/VisionAssembly.java` | 一台车上有哪些相机 | 按 `VisionConfig` 构建每路 IO，回放时不访问设备 |
+| `subsystems/vision/SingleTagQuality.java` | 这张标签够不够清楚 | 两种相机共用单帧判断，持续确认留给底盘 |
 | `subsystems/vision/photon/PhotonFrameAdapter.java` | PhotonVision 这张图该用哪个解 | 从 `toFrame` 进入 `solvePose`，实车与仿真共用 |
 | `subsystems/vision/limelight/LimelightFrameAdapter.java` | Limelight 这张图提供什么 | 从 `toFrame` 读取曝光时刻、MegaTag1 整车位姿和参与标签 |
 | `lib/vision/AprilTagFrame.java` | 两家共用的单帧结果 | 时间、解算状态、位姿、航向来源和误差参数 |
@@ -135,7 +136,15 @@
 
 比如只看到 1.5 m 外的一个已知标签，角点完整，歧义 0.05，画面占比 0.4%，算出的车身水平且在场内。此时让算法自己找车头方向。即使陀螺仪的历史方向偏了 5°，这张图也有机会把它修回来。若歧义升到 0.15，就优先借历史方向求位置。地面约束限制了车身高度和倾斜，车头在地面上仍可以自由转动。完整条件见[视觉规则](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#求解约定)。
 
-**换成 Limelight 会怎样？** 假设在 2.00 s 收到一份 MegaTag1 结果，采集加处理共耗时 60 ms。适配器把曝光时间记为 1.94 s，直接使用这份结果里的蓝方整车位姿。若有两个有效标签共同参与，就按独立多标签处理。若只有一个标签且歧义为 0.05，可以修正位置和朝向，但缺少优质单标签所需的角点检查，不能单靠它取得许可。两份结果的方法名都叫 `MEGATAG1`。
+**换成 Limelight 会怎样？** 假设在 2.00 s 收到一份 MegaTag1 结果，采集加处理共耗时 60 ms。适配器把曝光时间记为 1.94 s，直接使用这份结果里的蓝方整车位姿。下面三张照片在日志中都叫 `MEGATAG1`，也都能修正位置和朝向。看 `solution.headingSource` 才知道哪一张能帮助首次确认。
+
+| 这张照片提供了什么 | 记录的航向来源 | 能否参与首次确认 |
+| --- | --- | --- |
+| 两个有效标签一起算出整车位姿 | `MULTI_TAG` | 可以，按多标签规则 |
+| 上例中 1.5 m 外的一张标签，歧义 0.05、占比 0.4%、四角齐全，车在场内且姿态正常 | `QUALIFIED_SINGLE_TAG` | 可以，和 PhotonVision 的优质单标签用同一套标准 |
+| 同样的单标签，关掉了设备的角点输出 | `SINGLE_TAG` | 只能帮助修正，不能累计 |
+
+接入时可按[视觉规则](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#limelight)核对相机配置和实际输出。
 
 两家都经过 [Vision.rejection](../../src/main/java/frc/robot/subsystems/vision/Vision.java)，按下表取第一个失败原因。
 
@@ -238,7 +247,7 @@
 
 **位置已经在修正，为什么按对位键还会退出？** `Quality=VISION` 表示最近融合过视觉。`Precise` 表示是否允许用当前估计执行精确对位。两件事分开判断。
 
-比如机器人刚上电，只有 Limelight 持续看到一个标签。合格的 MegaTag1 单标签可以修正位置和车头方向。它只提供普通单标签的证据，无法单独首次取得许可。此时按完整或侧向对位键会退出，仍可手动驾驶。若之前已确认且里程计保持健康，后来只剩这台相机看见一个标签，已有许可继续生效。
+比如机器人刚上电就进入遥控，只有一台 Limelight 看见一张标签。若估计位置还差 40 cm，清晰的照片会持续把估计往正确位置拉。等位置差缩小到 5 cm 以内、朝向差也在 3° 以内，优质单标签就可以开始累计。即使从头到尾没有看见第二张，也能取得许可。若一直只有普通单标签，仍可手动驾驶，此时按对位键会退出。已有许可且里程计健康时，后来只剩普通单标签也能继续对位。
 
 **怎样首次取得许可？** 显式 `resetPose` 和禁用时通过同组核对的首个新鲜合格多标签可以直接确认位置和朝向。直接进入遥控也能靠下表中的两类观测持续确认。累计时，每帧都要和**照片拍下那一刻、融合这张图之前**的估计比较。比如照片晚到 60 ms，车已向前开了 20 cm，就要找回 60 ms 前的位置来比较。
 
@@ -302,7 +311,7 @@
 | 你想做 | 先读 | 改完验证 |
 | --- | --- | --- |
 | 调融合权重/标准差 | `DrivePoseEstimator.FusionParameters`、`VisionConfig.Camera` 的 `AprilTagNoise`、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`VisionFrameTest` |
-| 调整单标签质量与降级 | `PhotonFrameAdapter`、`LimelightFrameAdapter`、`Vision.rejection` | `PhotonFrameAdapterTest`、`MixedVisionTest`、`VisionFrameTest`、`VisionTest` |
+| 调整单标签质量与降级 | `SingleTagQuality`、`PhotonFrameAdapter`、`LimelightFrameAdapter`、`Vision.rejection` | `PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`、`VisionFrameTest`、`VisionTest` |
 | 调整对位许可 | `FieldPoseConfirmation` 管位置和角度容差，`VisionConvergence` 管帧数和时间 | `FieldPoseConfirmationTest`、`VisionConvergenceTest`、`DrivePoseEstimatorTest`、`VisionTest` |
 | 改发布或读取路径 | `Drive.publishState`、`PoseState` | `DriveStatePublishTest`、`PoseStateTest` |
 | 改视觉回放字段 | `VisionIO.VisionIOInputs`、`Vision.updateInputs`、`scripts/wpilog_query.py` | `VisionFrameTest`、原生回放对照 |

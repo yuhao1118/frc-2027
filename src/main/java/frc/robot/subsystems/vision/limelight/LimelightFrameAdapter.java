@@ -2,26 +2,35 @@
 // MegaTag1 已经应用相机安装变换。这里直接使用蓝方整车坐标。
 package frc.robot.subsystems.vision.limelight;
 
+import com.limelightvision.FiducialTarget;
 import com.limelightvision.LimelightResults;
+import frc.robot.field.FieldGeometry;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagGeometry;
 import frc.robot.lib.vision.AprilTagNoise;
 import frc.robot.lib.vision.AprilTagSolution;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.subsystems.vision.SingleTagQuality;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionIO.CameraFrame;
 import java.util.Arrays;
 import java.util.Set;
+import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Transform3d;
 
 final class LimelightFrameAdapter {
-  private static final double MAX_SINGLE_TAG_AMBIGUITY = .20;
+  private final Field field;
+  private final Transform3d robotToCamera;
   private final Set<Integer> fieldTagIds;
   private final AprilTagNoise noise;
 
-  LimelightFrameAdapter(Set<Integer> fieldTagIds, AprilTagNoise noise) {
-    this.fieldTagIds = fieldTagIds;
-    this.noise = noise;
+  LimelightFrameAdapter(Camera camera, Field field) {
+    this.field = field;
+    fieldTagIds = FieldGeometry.tagIds(field);
+    robotToCamera = camera.robotToCamera();
+    noise = camera.noise();
   }
 
   CameraFrame toFrame(LimelightResults result) {
@@ -72,11 +81,30 @@ final class LimelightFrameAdapter {
     if (ids.length >= 2) {
       return AprilTagSolution.solved(pose, ids.length, distance, -1, HeadingSource.MULTI_TAG);
     }
-    // 仅有设备给出的单标签位姿和歧义，不能推断图像通过了优质角点检查。
-    double ambiguity = used.getFirst().ambiguity;
-    if (!Double.isFinite(ambiguity) || ambiguity < 0 || ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
+    var target = used.getFirst();
+    double ambiguity = target.ambiguity;
+    if (!SingleTagQuality.reliableAmbiguity(ambiguity)) {
       return AprilTagSolution.rejected(Status.WEAK_SINGLE_TAG);
     }
-    return AprilTagSolution.solved(pose, 1, distance, ambiguity, HeadingSource.SINGLE_TAG);
+    var source = HeadingSource.SINGLE_TAG;
+    if (result.fiducialTargets.length == 1 && qualifies(result, target)) {
+      source = HeadingSource.QUALIFIED_SINGLE_TAG;
+    }
+    return AprilTagSolution.solved(pose, 1, distance, ambiguity, source);
+  }
+
+  private boolean qualifies(LimelightResults result, FiducialTarget target) {
+    var robotPose = result.robotPoseMT1WpiBlue;
+    // 在 WPILib 坐标下检查标签是否在镜头前方。外参只用于检查，不修改整车位姿。
+    var cameraPose = robotPose.transformBy(robotToCamera);
+    var tagPose = field.getTagPose(target.fiducialId).orElseThrow();
+    return tagPose.relativeTo(cameraPose).getX() > 0
+        && SingleTagQuality.qualifies(
+            field,
+            robotPose,
+            target.ambiguity,
+            target.targetAreaPercent,
+            result.avgTagDistanceMeters,
+            target.corners);
   }
 }

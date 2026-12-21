@@ -29,7 +29,7 @@ public final class VisionIOLimelight implements VisionIO {
     this.camera = camera;
     logicalName = config.name();
     fieldTagIds = FieldGeometry.tagIds(field);
-    adapter = new LimelightFrameAdapter(fieldTagIds, config.noise());
+    adapter = new LimelightFrameAdapter(config, field);
   }
 
   @Override

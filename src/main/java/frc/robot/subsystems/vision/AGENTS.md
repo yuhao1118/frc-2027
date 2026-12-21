@@ -6,7 +6,7 @@
 
 从 [VisionConfig](VisionConfig.java) 所选车辆的相机清单开始。默认 A/B 各三台 PhotonVision。逻辑名用于日志与逐相机去重，同一厂商的设备名用于连接，两个范围内都不允许重名。[VisionAssembly](VisionAssembly.java) 负责创建各厂商 IO。加同型号相机只改配置，不改容器、筛选或底盘。
 
-例如在 `VisionConfig` 的清单里增加一台后置 Limelight，设备名是 `limelight-rear`，日志里叫 `rear-ll`。下例安装位置仅供演示。实车要在设备上设置同一份相机安装位置、蓝方地图并启用 AprilTag 定位。确认 SDK 与固件匹配，按镜头标定误差参数。
+例如在 `VisionConfig` 的清单里增加一台后置 Limelight，设备名是 `limelight-rear`，日志里叫 `rear-ll`。下例安装位置仅供演示。实车要在设备上设置同一份相机安装位置、蓝方地图并启用 AprilTag 定位。确认 SDK 与固件匹配，按镜头标定误差参数。要靠单张标签完成首次定位，还需在设备管线开启角点输出，核对同一帧返回四个像素角点、歧义和画面占比。
 
 ```java
 new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
@@ -24,18 +24,28 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 ## 求解约定
 
+### 两种相机如何判断优质单标签
+
+两家适配器先核对整帧只有一个检测目标，标签 ID 已知，目标在镜头前方，位姿由视觉独立解出。再按 [SingleTagQuality](SingleTagQuality.java) 检查同一帧的证据。角点和面积不能用上一帧或显示快照补齐。
+
+| 证据 | 训练初值 |
+| --- | --- |
+| 图像 | 四个有限角点依次组成凸四边形，标签占整幅画面 0.20% 至 100% |
+| 歧义和距离 | 歧义在 [0, 0.10]，相机到标签的距离大于 0 且不超过 2.5 m |
+| 整车姿态 | 有限、在场内，高度绝对值 ≤ 0.20 m，横滚和俯仰绝对值各 ≤ 15° |
+
+普通可靠独立解和优质独立解都能修正位置和朝向。只有优质单标签和合格多标签能累计首次确认。持续时间和误差由[底盘](../drive/AGENTS.md)判断。
+
 ### PhotonVision
 
 从 `VisionIOPhotonVision.updateInputs` 进入 [PhotonFrameAdapter.toFrame](photon/PhotonFrameAdapter.java) → `solvePose`。每台相机有自己的解算器。实车和仿真共用同一实现，每张图按以下顺序选择一个结果。
 
 1. 优先用相机的 `MULTITAG` 联合解。它有独立航向，至少两个有效标签才有多标签确认资格。
-2. 无联合解时，从场内已知 ID 里选出歧义有限非负、位姿有限的单标签初值。优先低歧义，平手取较小 ID。整帧只有一个目标且通过下述质量检查时，调用 `estimateConstrainedSolvepnpPose` 自由求航向（`headingFree=true`，权重 0）。用同帧 PnP 填写库需要的航向样本，不能借底盘的历史航向。结果为 `FREE_HEADING_SINGLE_TAG`。没有内参、解算失败或结果与初值不一致时，保留该目标的 `QUALIFIED_SINGLE_TAG_PNP`。两者都可以独立纠正航向并累计确认。
+2. 无联合解时，从场内已知 ID 里选出歧义有限非负、位姿有限的单标签初值。优先低歧义，平手取较小 ID。整帧只有一个目标且通过共同的质量检查时，调用 `estimateConstrainedSolvepnpPose` 自由求航向（`headingFree=true`，权重 0）。用同帧 PnP 填写库需要的航向样本，不能借底盘的历史航向。结果为 `FREE_HEADING_SINGLE_TAG`。没有内参、解算失败或结果与初值不一致时，保留该目标的 `QUALIFIED_SINGLE_TAG_PNP`。两者都可以独立纠正航向并累计确认。
 3. 其他帧仍可用已知目标的四个有限角点、内参、同帧初值和曝光时刻的历史航向求 `CONSTRAINED`。即使多目标参与，它仍只修正平移。保留初值的原始歧义，不因其较高拒绝成功的历史约束解。
 4. 普通约束解不可用时，歧义 ≤ 0.20 的可靠初值回退为 `SINGLE_TAG_PNP`。它独立修正位置和朝向，不能累计确认。再退一级，有历史航向与合格几何时使用 `HEADING_ASSISTED_SINGLE_TAG`，只修正平移。其余交付 `NO_SOLUTION` 供上层拒绝。
 
-优质单标签需要四个有限角点按顺序组成凸四边形，歧义在 [0, 0.10]，面积占画面至少 0.20%，目标在相机前方且距离 ≤ 2.5 m。初值和自由解须有限、在场内，高度绝对值 ≤ 0.20 m，横滚、俯仰绝对值各 ≤ 15°。自由解与同帧初值的平移和最短航向差分别不超过 15 cm、5°。这些是训练初值。
-
-单标签质量只使用本帧证据。保留原始 `poseAmbiguity`，-1、NaN、Infinity 都不能用作初值。
+初值和自由解都要符合共同的整车姿态要求。自由解与同帧初值的平移和最短航向差分别不超过 15 cm、5°。保留原始 `poseAmbiguity`，-1、NaN、Infinity 都不能用作初值。
 
 - 单位：相机外参用 m / rad；Pigeon 安装角用**度**。不要混用。
 - 内参供应：`VisionIOPhotonVision.readCalibration` 从相机取得矩阵和畸变系数，交给 `PhotonFrameAdapter`；SIM 读取端复用同一构造。第一帧 NT 未发布时返回 empty，跳过 Constrained 并回退，不抛异常。不新增 `CalibrationPresent` 诊断字段。
@@ -44,13 +54,21 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 [VisionIOLimelight](limelight/VisionIOLimelight.java) 调用 `readResultsQueue`，无解也记录该帧的时间和状态。连接取最近接收时间和 SDK 超时，空画面仍可在线。仅用同帧中标为 `fielded` 的目标核对参与数，显示可以包含未参与求解的已知目标。
 
-[LimelightFrameAdapter.toFrame](limelight/LimelightFrameAdapter.java) 用接收时间减两段延迟得到曝光时间。例如 2 s 收到的帧拍摄耗时 10 ms、处理耗时 50 ms，曝光为 1.94 s。按 SDK 约定，超时帧和全零位姿不能参与定位。MegaTag1 的蓝方整车位姿直接使用，不再乘安装变换。多标签归为 `MULTI_TAG`，单标签歧义在 [0, 0.20] 时归为 `SINGLE_TAG`，仅参与融合。没有发送配置或朝向，不接入 MegaTag2。
+[LimelightFrameAdapter.toFrame](limelight/LimelightFrameAdapter.java) 用接收时间减两段延迟得到曝光时间。例如 2 s 收到的帧拍摄耗时 10 ms、处理耗时 50 ms，曝光为 1.94 s。按 SDK 约定，超时帧和全零位姿不能参与定位。直接交付 MegaTag1 的蓝方整车位姿。单标签时只用安装变换和地图检查目标是否在镜头前方。真实读取端不发送配置或朝向，不接入 MegaTag2。
+
+| 同一份有效 MegaTag1 结果 | `solution.headingSource` | 首次确认 |
+| --- | --- | --- |
+| 至少两枚不同的已知标签参与，数量与上报一致 | `MULTI_TAG` | 可以，无需单标签角点 |
+| 只有一枚标签，满足共同的优质单标签要求 | `QUALIFIED_SINGLE_TAG` | 可以按单标签累计 |
+| 一个参与标签，歧义在 [0, 0.20]，未满足优质要求，例如没开角点输出 | `SINGLE_TAG` | 仅融合，不能累计 |
+
+若单标签歧义无效或超出普通范围，拒绝该解。日志里的方法名都是 `MEGATAG1`，请从 `Vision/Frames/Measurements` 的航向来源区分。回放沿用当时记录的资格。
 
 ## 仿真
 
 两种模拟器共用场地和底盘模型真值。混合配置时 SIM 的 PhotonVision 读取端合为一组，随后是各台 Limelight。索引以同批 `Cameras` 为准，跨模式比较用逻辑名。
 
-[VisionIOLimelightSim](limelight/VisionIOLimelightSim.java) 将现有布局平移到官方模拟器的场地中心坐标，注入安装位置。用 Limelight 4 预设生成 `results_msgpack`，官方库按蓝方坐标返回位姿，重摆后丢弃旧曝光。仿真能验证接线和时序，实机误差需要另测。
+[VisionIOLimelightSim](limelight/VisionIOLimelightSim.java) 将现有布局平移到官方模拟器的场地中心坐标，注入安装位置。用 Limelight 4 预设，显式开启模拟管线的角点输出后生成 `results_msgpack`，官方库按蓝方坐标返回位姿，重摆后丢弃旧曝光。仿真能验证接线和时序，实机误差需要另测。
 
 ### PhotonVision 的模拟场地
 

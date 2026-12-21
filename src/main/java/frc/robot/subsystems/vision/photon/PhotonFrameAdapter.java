@@ -9,6 +9,7 @@ import frc.robot.lib.vision.AprilTagNoise;
 import frc.robot.lib.vision.AprilTagSolution;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.subsystems.vision.SingleTagQuality;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionIO.CameraFrame;
 import java.util.List;
@@ -32,13 +33,7 @@ final class PhotonFrameAdapter {
   /** PhotonVision 内参；矩阵来自 PhotonCamera.getCameraMatrix/getDistCoeffs 的 NT 读取。 */
   record CameraCalibration(Matrix<N3, N3> cameraMatrix, Matrix<N8, N1> distCoeffs) {}
 
-  // 单标签独立确认用的训练初值。面积单位为整张图的百分比。
-  private static final double MAX_SINGLE_TAG_AMBIGUITY = .20;
-  private static final double MAX_QUALIFIED_AMBIGUITY = .10;
-  private static final double MIN_AREA_PERCENT = .20;
-  private static final double MAX_DISTANCE_METERS = 2.5;
-  private static final double MAX_HEIGHT_METERS = .20;
-  private static final double MAX_TILT_RADIANS = Math.toRadians(15);
+  // 仅限自由解与同帧 PnP 初值之间的一致性检查。
   private static final double MAX_SEED_OFFSET_METERS = .15;
   private static final double MAX_SEED_YAW_ERROR_RADIANS = Math.toRadians(5);
 
@@ -129,7 +124,7 @@ final class PhotonFrameAdapter {
     }
 
     double ambiguity = seed.target().getPoseAmbiguity();
-    if (ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
+    if (!SingleTagQuality.reliableAmbiguity(ambiguity)) {
       return null;
     }
     var strategy = Method.SINGLE_TAG_PNP;
@@ -251,42 +246,26 @@ final class PhotonFrameAdapter {
   private boolean qualifies(Seed seed) {
     var target = seed.target();
     var transform = target.getBestCameraToTarget();
-    double distance = transform.getTranslation().getNorm();
-    return target.getPoseAmbiguity() <= MAX_QUALIFIED_AMBIGUITY
-        && target.getArea() >= MIN_AREA_PERCENT
-        && target.getArea() <= 100
-        && transform.getX() > 0
-        && distance <= MAX_DISTANCE_METERS
-        && formsQuadrilateral(target)
-        && nearGroundOnField(seed.pose());
-  }
-
-  // 四个顶点顺次转向应一致，排除重合、共线和自交。
-  private static boolean formsQuadrilateral(PhotonTrackedTarget target) {
-    var corners = target.getDetectedCorners();
-    double direction = 0;
-    for (int i = 0; i < 4; i++) {
-      var a = corners.get(i);
-      var b = corners.get((i + 1) % 4);
-      var c = corners.get((i + 2) % 4);
-      double cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-      if (!Double.isFinite(cross) || cross == 0 || (i > 0 && Math.signum(cross) != direction)) {
-        return false;
-      }
-      direction = Math.signum(cross);
+    if (transform.getX() <= 0) {
+      return false;
     }
-    return true;
-  }
-
-  private boolean nearGroundOnField(Pose3d pose) {
-    return FieldGeometry.contains(field, pose.getX(), pose.getY(), 0)
-        && Math.abs(pose.getZ()) <= MAX_HEIGHT_METERS
-        && Math.abs(pose.getRotation().getX()) <= MAX_TILT_RADIANS
-        && Math.abs(pose.getRotation().getY()) <= MAX_TILT_RADIANS;
+    var corners = target.getDetectedCorners();
+    var pixels = new double[corners.size()][2];
+    for (int i = 0; i < corners.size(); i++) {
+      pixels[i][0] = corners.get(i).x;
+      pixels[i][1] = corners.get(i).y;
+    }
+    return SingleTagQuality.qualifies(
+        field,
+        seed.pose(),
+        target.getPoseAmbiguity(),
+        target.getArea(),
+        transform.getTranslation().getNorm(),
+        pixels);
   }
 
   private boolean consistentWithSeed(Pose3d pose, Pose3d seed) {
-    if (!AprilTagGeometry.isFinite(pose) || !nearGroundOnField(pose)) {
+    if (!AprilTagGeometry.isFinite(pose) || !SingleTagQuality.nearGroundOnField(field, pose)) {
       return false;
     }
     var delta = pose.toPose2d().minus(seed.toPose2d());

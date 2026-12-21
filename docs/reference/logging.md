@@ -14,7 +14,7 @@
 | `/RealOutputs/Drive/Power/*`、`/RealOutputs/Elevator/Power/*` | DriveAmps、SteerAmps、SupplyAmps 和 DriveCapAmps、SteerCapAmps、CapAmps | 分组取电合计与本周期各台候选上限。Cap 为 0 表示恢复原配置。实际确认看各台 LimitConfirmedAmps |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames/Measurements` | 按 IO 读取顺序记录的 `AprilTagFrame[]`，每帧 144 字节 | 相机索引、帧号、曝光、发布或接收时刻、同步年龄。`solution` 含三维整车位姿、参与标签数、距离、歧义、解算状态和航向来源。`noise` 保存本机的平移和航向误差系数与下限 |
-| `/Vision/Frames/Methods` | 与 Measurements 一一对应的 `String[]` | 仅诊断[求解方法](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#求解约定)。例如两台相机都用 `MEGATAG1` 时，仍要看各帧的 `solution.headingSource` 才能区分单标签与多标签 |
+| `/Vision/Frames/Methods` | 与 Measurements 一一对应的 `String[]` | 仅诊断[求解方法](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#求解约定)。例如两台相机都用 `MEGATAG1` 时，仍要看各帧的 `solution.headingSource` 才能区分普通单标签、优质单标签和多标签 |
 | `/Vision/Frames` 下的相机状态 | Cameras、Connected、TagIds、TagCameraIndices、DroppedFrames | 逻辑名、对应的在线状态、最新可见标签及其相机索引、各路累计可观察掉帧数之和 |
 | `/RealOutputs/Vision/<逻辑名>/Connected` | `Boolean`，逐相机逐周期 | 真实连接状态；Published ≠ Connected ≠ Accepted。Boolean 属于 Discrete Fields，dashboard 用 stripes 展示 |
 | `/RealOutputs/Vision/<逻辑名>/TagPoses` | `Pose3d[]`，检测标签在场地布局中的完整位置和朝向 | 逐相机三维识别线；不依赖定位接受，每周期发布，空数组清除旧线 |

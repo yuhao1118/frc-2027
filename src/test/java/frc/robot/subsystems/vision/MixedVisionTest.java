@@ -29,6 +29,7 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
 class MixedVisionTest {
@@ -154,6 +155,47 @@ class MixedVisionTest {
       assertFalse(inputs.connected[0]);
       assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
       assertArrayEquals(new int[] {1, 1}, inputs.tagCameraIndices);
+    }
+  }
+
+  @Test
+  void oneLimelightCanConfirmWhileEnabledWithOnlyOneClearTag() {
+    // 近处斜看一张标签，官方模拟器能从透视差区分两个朝向。
+    var tag = new FieldTag(1, new Pose3d(3.45, 2, .5, new Rotation3d(0, 0, Math.toRadians(150))));
+    var field = new Field("training", "2027", "single", null, 12, 8, "FRC", List.of(tag));
+    checkEnabledStart("ll-one-tag", field, .80);
+  }
+
+  @Test
+  void oneLimelightCanConfirmWhileEnabledWithTwoTags() {
+    checkEnabledStart("ll-two-tags", FIELD, .30);
+  }
+
+  private static void checkEnabledStart(String name, Field field, double minimumSeconds) {
+    var state = new PoseState(Timer::getTimestamp);
+    var config = new VisionConfig(name, List.of(RIGHT));
+    var io = new FakeDriveIO();
+    SimHooks.pauseTiming();
+    try (var drive = new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
+        var vision =
+            new Vision(
+                VisionAssembly.simIO(config, field, () -> START, () -> 0, drive::sampleHeading, 27),
+                field,
+                drive)) {
+      double start = Timer.getTimestamp();
+      for (int tick = 0; tick < 300 && !state.precise(); tick++) {
+        SimHooks.stepTiming(.01);
+        drive.readInputs();
+        vision.updateInputs();
+        drive.publishState();
+      }
+      double elapsed = Timer.getTimestamp() - start;
+      assertTrue(state.precise(), name + " " + state.getPose());
+      assertTrue(elapsed >= minimumSeconds, name + " " + elapsed);
+      assertTrue(state.getPose().getTranslation().getDistance(START.getTranslation()) < .05);
+      assertEquals(0, io.resets);
+    } finally {
+      SimHooks.resumeTiming();
     }
   }
 

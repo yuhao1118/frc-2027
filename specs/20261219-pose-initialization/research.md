@@ -85,3 +85,10 @@ r4 只评估复用范围。假设保留三台 PhotonVision，再加一台 Limeli
 两次第 15 帧均未放行，第 49 帧放行。仅靠持续时间与帧数放行，可能让对位用到偏差近 1 m 的估计。这是静止冷启动的证据，不能据此确定碰撞时的最佳权重。真实设备还可能因外参或标签地图错误产生稳定偏差。
 
 `VisionLogInputs` 只为缺少 Measurements 的旧输入恢复旧帧。开题前没有此需求。参考同版本 `Drive.java` 和 `Elevator.java` 直接使用各自的自动记录类，避免新增层次。r6 的历史验证仍见原报告。
+
+## r8 单帧质量证据
+
+- 本仓库 `0e44bee` 的 `limelight/LimelightFrameAdapter.readMegaTagPose` 已将有效多标签交为 `MULTI_TAG`。单标签只有普通和拒绝两档。`photon/PhotonFrameAdapter.qualifies` 中的面积、距离、角点和贴地检查可以复用。底盘的 `FieldPoseConfirmation` 与 `VisionConvergence` 已按能力处理两类持续确认，支持混合来源。保留 [r7 的偏差对照](#r7-视觉修正和对位许可)和 r3 对 6766、254、6328 等队独立航向的比较。训练初值来自本项目，不能推断为其他团队或厂商的推荐阈值。
+- [LimelightVision/limelightlib-public 71416e8](https://github.com/LimelightVision/limelightlib-public/commit/71416e81255fd72a2e7be954746cbcd9f23b63b4) 的 2027.1.9-alpha7 Java 源包，`com/limelightvision/ResultsDecoder.java` 读取 `ambig`、`ta`、`pts`。`FiducialTarget` 和 `LimelightTarget` 提供歧义、百分比面积、像素角点。只使用同一包的数据。SDK 的歧义是普通 double，没有单独的字段存在标识，缺失与真实的零不能仅凭该数值区分。接实机时应核对固件和输出。
+- 同版 `sim/SimPipeline.java` 的 `send_corners` 默认关闭。`sim/LimelightSim.java` 的 `withPipeline` 接受 `PipelineConfiguration.fromString`，启用后才写四个像素点，关闭时写空数组。应显式配置虚拟相机，同时覆盖缺角点的降级。相机切勿因上一帧完整就给下一帧补齐。
+- [官方相机坐标约定](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-coordinate-systems)中相机光轴和 WPILib 机器人坐标的前向轴不同。选用已转换的 WPILib 蓝方位姿和共享场地检查标签相对镜头的方向，避免混用坐标系。相机安装变换只用于这个检查。

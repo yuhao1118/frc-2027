@@ -6,19 +6,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.limelightvision.Limelight;
 import com.limelightvision.LimelightResults;
+import com.limelightvision.PipelineConfiguration;
 import com.limelightvision.sim.LimelightHardware;
 import com.limelightvision.sim.LimelightSim;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
-import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionConfig.Backend;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.subsystems.vision.VisionIO.CameraFrame;
+import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
+import frc.robot.support.FakeDriveIO;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.littletonrobotics.junction.LogTable;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.FieldTag;
 import org.wpilib.hardware.hal.HAL;
@@ -28,6 +35,7 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 
 class LimelightFrameAdapterTest {
   private static final Pose2d ROBOT = new Pose2d(2, 2, Rotation2d.ZERO);
@@ -43,8 +51,10 @@ class LimelightFrameAdapterTest {
           List.of(
               new FieldTag(1, new Pose3d(4, 1.5, .5, new Rotation3d(0, 0, Math.PI))),
               new FieldTag(2, new Pose3d(4, 2.5, .5, new Rotation3d(0, 0, Math.PI)))));
-  private final LimelightFrameAdapter adapter =
-      new LimelightFrameAdapter(Set.of(1, 2), VisionConfig.DEFAULT_NOISE);
+  private static final Camera CAMERA =
+      new Camera(
+          "front", Backend.LIMELIGHT, "ll-test", new Transform3d(.25, 0, .5, Rotation3d.ZERO));
+  private final LimelightFrameAdapter adapter = new LimelightFrameAdapter(CAMERA, FIELD);
 
   @BeforeAll
   static void setup() {
@@ -54,7 +64,7 @@ class LimelightFrameAdapterTest {
   private static LimelightSim simulator(Limelight camera) {
     return new LimelightSim(camera, LimelightHardware.LIMELIGHT_4)
         .withFieldMap(VisionIOLimelightSim.fieldMap(FIELD))
-        .withCameraPose(new Pose3d(.25, 0, .5, Rotation3d.ZERO))
+        .withCameraPose(Pose3d.ZERO.transformBy(CAMERA.robotToCamera()))
         .withPixelNoise(0)
         .withCaptureLatencyMillis(10, 10)
         .withTargetingLatencyMillis(50, 50);
@@ -106,6 +116,139 @@ class LimelightFrameAdapterTest {
       assertEquals(
           Status.WEAK_SINGLE_TAG, adapter.toFrame(result).measurement().solution().status());
     }
+  }
+
+  private static LimelightResults singleTag(String name) {
+    var pipeline =
+        PipelineConfiguration.fromString(
+            """
+            {"pipeline_type":"pipe_fiducial","fiducial_idfilters":[1],"send_corners":1}
+            """);
+    try (var camera = new Limelight(name);
+        var sim = simulator(camera).withPipeline(0, pipeline)) {
+      sim.update(ROBOT);
+      var result = camera.readResultsQueue()[0];
+      assertEquals(1, result.reportedTagCount);
+      assertEquals(1, result.fiducialTargets.length);
+      assertEquals(4, result.fiducialTargets[0].corners.length);
+      return result;
+    }
+  }
+
+  @Test
+  void qualifiedMegaTag1PreservesTheBluePoseAndItsEvidenceInReplay() {
+    var result = singleTag("ll-qualified");
+    var frame = adapter.toFrame(result);
+    assertEquals(
+        HeadingSource.QUALIFIED_SINGLE_TAG, frame.measurement().solution().headingSource());
+    assertEquals(result.robotPoseMT1WpiBlue.toPose2d(), frame.measurement().solution().pose());
+
+    var inputs = new VisionIOInputsAutoLogged();
+    inputs.setCamera(CAMERA.name(), true, new int[] {1}, 0, new CameraFrame[] {frame});
+    var table = new LogTable(0);
+    inputs.toLog(table);
+    var restored = new VisionIOInputsAutoLogged();
+    restored.fromLog(table);
+    assertEquals(frame.measurement(), restored.measurements[0]);
+    assertEquals("MEGATAG1", restored.methods[0]);
+  }
+
+  @Test
+  void leavingCornerOutputOffStillCorrectsPoseWithoutGrantingPermission() {
+    var pipeline =
+        PipelineConfiguration.fromString(
+            """
+            {"pipeline_type":"pipe_fiducial","fiducial_idfilters":[1]}
+            """);
+    var camera = new Limelight(CAMERA.deviceName());
+    var state = new PoseState(Timer::getTimestamp);
+    SimHooks.pauseTiming();
+    try (var sim = simulator(camera).withPipeline(0, pipeline);
+        var drive =
+            new Drive(
+                new FakeDriveIO(), DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
+        var vision = new Vision(new VisionIOLimelight(camera, CAMERA, FIELD), FIELD, drive)) {
+      var pose = new Pose2d(2, 2, Rotation2d.fromDegrees(8));
+      for (int tick = 0; tick < 300; tick++) {
+        SimHooks.stepTiming(.01);
+        drive.readInputs();
+        sim.update(pose);
+        vision.updateInputs();
+        drive.publishState();
+        assertFalse(state.precise());
+      }
+      assertTrue(state.healthy());
+      assertTrue(state.getPose().getTranslation().getDistance(pose.getTranslation()) < .05);
+      assertEquals(8, state.getRotation().getDegrees(), 1);
+    } finally {
+      SimHooks.resumeTiming();
+    }
+  }
+
+  @Test
+  void qualityLimitsAreInclusiveAndOnlyApplyToConfirmation() {
+    var result = singleTag("ll-quality");
+    var target = result.fiducialTargets[0];
+    result.avgTagDistanceMeters = 2.5;
+    target.targetAreaPercent = .20;
+    target.ambiguity = .10;
+    assertEquals(HeadingSource.QUALIFIED_SINGLE_TAG, source(result));
+
+    target.ambiguity = .101;
+    assertEquals(HeadingSource.SINGLE_TAG, source(result));
+    target.ambiguity = .10;
+    result.avgTagDistanceMeters = 2.501;
+    assertEquals(HeadingSource.SINGLE_TAG, source(result));
+    result.avgTagDistanceMeters = 2.5;
+    for (double area : new double[] {.199, 101, Double.NaN, Double.POSITIVE_INFINITY}) {
+      target.targetAreaPercent = area;
+      assertEquals(HeadingSource.SINGLE_TAG, source(result));
+    }
+  }
+
+  @Test
+  void missingOrMalformedCornersCannotBorrowThePreviousFramesQuality() {
+    var result = singleTag("ll-corners");
+    var tag = result.fiducialTargets[0];
+    assertEquals(HeadingSource.QUALIFIED_SINGLE_TAG, source(result));
+    for (double[][] invalid :
+        new double[][][] {
+          {},
+          {{0, 0}, {1, 0}, {1, 1}},
+          {{0, 0}, {1, 0}, {1, 1}, {0}},
+          {{0, 0}, {1, 0}, {1, 1}, {0, Double.NaN}},
+          {{0, 0}, {1, 0}, {1, 1}, {1, 1}},
+          {{0, 0}, {1, 1}, {1, 0}, {0, 1}},
+          {{0, 0}, {1, 0}, {.5, .25}, {0, 1}}
+        }) {
+      tag.corners = invalid;
+      assertEquals(HeadingSource.SINGLE_TAG, source(result));
+    }
+  }
+
+  @Test
+  void goodImageStillNeedsAPlausibleRobotPoseAndOnlyOneDetection() {
+    var result = singleTag("ll-geometry");
+    for (var invalid :
+        List.of(
+            new Pose3d(-.05, 2, 0, Rotation3d.ZERO),
+            new Pose3d(2, 2, .21, Rotation3d.ZERO),
+            new Pose3d(2, 2, 0, new Rotation3d(.3, 0, 0)),
+            new Pose3d(2, 2, 0, new Rotation3d(0, -.3, 0)),
+            new Pose3d(2, 2, 0, new Rotation3d(0, 0, Math.PI)),
+            new Pose3d(3.9, 2, 0, Rotation3d.ZERO))) {
+      result.robotPoseMT1WpiBlue = invalid;
+      assertEquals(HeadingSource.SINGLE_TAG, source(result), invalid.toString());
+    }
+    var extra = sample("ll-extra");
+    extra.fiducialTargets[0] = result.fiducialTargets[0];
+    extra.fiducialTargets[1].fielded = false;
+    extra.reportedTagCount = 1;
+    assertEquals(HeadingSource.SINGLE_TAG, source(extra));
+  }
+
+  private HeadingSource source(LimelightResults result) {
+    return adapter.toFrame(result).measurement().solution().headingSource();
   }
 
   @Test

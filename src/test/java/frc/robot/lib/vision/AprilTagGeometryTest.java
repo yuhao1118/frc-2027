@@ -30,6 +30,18 @@ class AprilTagGeometryTest {
   }
 
   @Test
+  void pixelCornersCanBeClockwiseOrCounterclockwise() {
+    assertTrue(
+        AprilTagGeometry.formsQuadrilateral(new double[][] {{0, 0}, {4, 0}, {3, 2}, {1, 2}}));
+    assertTrue(
+        AprilTagGeometry.formsQuadrilateral(new double[][] {{0, 0}, {1, 2}, {3, 2}, {4, 0}}));
+    assertFalse(
+        AprilTagGeometry.formsQuadrilateral(new double[][] {{0, 0}, {1, 0}, {2, 0}, {0, 1}}));
+    assertFalse(AprilTagGeometry.formsQuadrilateral(new double[][] {{0, 0}, {1, 0}, null, {0, 1}}));
+    assertFalse(AprilTagGeometry.formsQuadrilateral(null));
+  }
+
+  @Test
   void rejectsMissingUnknownAndRepeatedTags() {
     var ids = Set.of(1, 2);
     assertTrue(AprilTagGeometry.validTags(ids, new int[] {2, 1}));

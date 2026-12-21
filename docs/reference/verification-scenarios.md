@@ -10,7 +10,7 @@
 | --- | --- |
 | `DriveIOSim` | 继承 `DriveIOPhoenix` 复用请求与反馈，按[仿真轮组的耦合比](../guidance/ctre-integration.md#仿真轮组的耦合比)装配，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。 |
 | `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `PhotonFrameAdapter`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
-| `VisionIOLimelightSim` | 可选相机。官方 LimelightSim 使用相同模型位姿和场地，发布完整帧，复用 `VisionIOLimelight` 和 `LimelightFrameAdapter`。混合来源见 `MixedVisionTest`，默认六个整车场景仍用原三台 PhotonVision。 |
+| `VisionIOLimelightSim` | 可选相机。官方 LimelightSim 使用相同模型位姿和场地，开启角点输出并发布完整帧，复用 `VisionIOLimelight` 和 `LimelightFrameAdapter`。单路首次确认与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`，默认六个整车场景仍用原三台 PhotonVision。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
 | `ElevatorIOSim` | 继承 `ElevatorIOPhoenix` 复用配置、请求和复位逻辑；`ElevatorSim` 自带行程限位，电梯从行程中部开始，转子读数带 0.3 m 零位偏置。顶住底部限位时模型速度为 0，CTRE 官方仿真算出堵转电流，复位经真实 IO 完成。 |
 | [PowerIOSim](../../src/main/java/frc/robot/subsystems/power/PowerIOSim.java) | `BatterySim` 根据本周期十台 TalonFX 的有效正向供电电流合计生成配电遥测，不改物理模型和全局电压。 |
