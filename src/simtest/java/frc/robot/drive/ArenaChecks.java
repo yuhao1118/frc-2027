@@ -6,7 +6,9 @@ import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.auto.AutoChecks;
+import frc.robot.field.Season;
 import frc.robot.sim.WorldOptions;
+import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
@@ -15,6 +17,7 @@ import java.util.List;
 import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Translation2d;
 
 public final class ArenaChecks {
   private static final String PHYSICS = "RealOutputs/Simulation/Physics/";
@@ -255,7 +258,67 @@ public final class ArenaChecks {
     contact(run, "Island", 7.45);
   }
 
+  private static void fieldEvidence(SimLog run, WorldOptions options) {
+    var first = run.active().getFirst();
+    var season = Season.forWorld(options.world());
+    var field = season.layout().loadField();
+    var boundary = first.data().get(ARENA + "Boundary", Translation2d.struct, new Translation2d[0]);
+    assertEquals(5, boundary.length);
+    assertEquals(field.getFieldLength(), boundary[2].getX());
+    assertEquals(field.getFieldWidth(), boundary[2].getY());
+    var tags = first.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]);
+    assertEquals(field.getTags().size(), tags.length);
+    assertArrayEquals(
+        field.getTags().stream().mapToInt(t -> t.getID()).toArray(),
+        first.data().get(ARENA + "TagIds", new int[0]));
+    assertArrayEquals(field.getTags().stream().map(t -> t.getPose()).toArray(Pose3d[]::new), tags);
+    for (var f : run.active()) {
+      assertNull(f.data().get("RealOutputs/Simulation/Drill/Status"));
+      assertEquals(4, f.numbers("RealOutputs/Simulation/Physics/GripUsage").length);
+    }
+    System.out.printf(
+        "场地 %s，%.3f × %.3f m，%d 张标签，合法起点 (%.3f,%.3f)%n",
+        season.name(),
+        boundary[2].getX(),
+        boundary[2].getY(),
+        tags.length,
+        truth(first).getX(),
+        truth(first).getY());
+  }
+
+  public static void passage(SimLog run) {
+    var options = WorldOptions.read(Exercise.PASSAGE);
+    fieldEvidence(run, options);
+    run.checkMode("TELEOPERATED", "Teleop");
+    var first = run.active().getFirst();
+    var last = run.active().getLast();
+    double line =
+        switch (Season.forWorld(options.world())) {
+          case CRESCENDO -> 6.50;
+          case REEFSCAPE -> 10.00;
+          case REBUILT -> 5.85;
+        };
+    assertTrue(truth(last).getX() > line, "未穿过出口");
+    assertTrue(last.modelSpeed() < .10, "出口未停车");
+    assertEquals(0, last.integer(ARENA + "ContactCount"), "开口被封闭");
+    for (var f : run.active()) assertEquals(truth(first).getY(), truth(f).getY(), .10);
+    System.out.printf(
+        "开口 x %.3f → %.3f，y %.3f，零接触%n",
+        truth(first).getX(), truth(last).getX(), truth(last).getY());
+  }
+
   public static void field(SimLog run) {
+    var options = WorldOptions.read(Exercise.FIELD);
+    if (!options.world().equals("practice")) {
+      fieldEvidence(run, options);
+      // 端墙到最近接触面，扣掉本车半长。此处保留图纸换算值独立复核。
+      switch (Season.forWorld(options.world())) {
+        case CRESCENDO -> contact(run, "BlueStage0", 2.765);
+        case REEFSCAPE -> contact(run, "BlueReef", 3.2076);
+        case REBUILT -> contact(run, "BlueHub", 3.5787);
+      }
+      return;
+    }
     contact(run, "MiddlePost", 12.73);
     find(
         run.active(),
@@ -278,7 +341,8 @@ public final class ArenaChecks {
     int contact = hit(frames, id);
     int retreat = find(frames, contact, "倒车", f -> f.number("Driver/Forward") < -.25);
     int clear = find(frames, retreat, "已退离", f -> truth(f).getX() < bound - .25);
-    assertTrue(frames.stream().allMatch(f -> truth(f).getX() < bound + .025), "穿过障碍");
+    double reach = frames.stream().mapToDouble(f -> truth(f).getX()).max().orElseThrow();
+    assertEquals(bound, reach, .025, "接触位置和图纸不符");
     assertTrue(
         frames.subList(clear, frames.size()).stream()
             .allMatch(f -> f.strings(ARENA + "ContactPair").length == 0));
@@ -291,7 +355,7 @@ public final class ArenaChecks {
         id,
         frames.get(contact).time(),
         frames.get(clear).time(),
-        frames.stream().mapToDouble(f -> truth(f).getX()).max().orElseThrow(),
+        reach,
         frames.stream()
             .flatMapToDouble(f -> Arrays.stream(f.numbers(ARENA + "ContactImpulse")))
             .sum());

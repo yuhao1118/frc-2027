@@ -120,6 +120,37 @@ final class ArenaLayout {
     solids.add(rect(left, bottom, right, top));
   }
 
+  void mark(double left, double bottom, double right, double top) {
+    markings.add(rect(left, bottom, right, top));
+  }
+
+  void square(String id, Pose2d center, double side) {
+    arena.box(
+        id, new Pose(center.getX(), center.getY(), center.getRotation().getRadians()), side, side);
+    solids.add(outline(side, side, center));
+  }
+
+  void corner(String id, double x, double y, double dx, double dy) {
+    polygon(
+        id, new Translation2d(x, y), new Translation2d(x + dx, y), new Translation2d(x, y + dy));
+  }
+
+  // 以同一份逆时针顶点生成刚体和闭合显示线。镜像墙的绕序相反。
+  void polygon(String id, Translation2d... vertices) {
+    double area = 0;
+    for (int i = 0; i < vertices.length; i++) {
+      var a = vertices[i];
+      var b = vertices[(i + 1) % vertices.length];
+      area += a.getX() * b.getY() - a.getY() * b.getX();
+    }
+    var ordered = Arrays.asList(vertices);
+    if (area < 0) ordered = ordered.reversed();
+    arena.polygon(id, ordered.stream().map(p -> new Point(p.getX(), p.getY())).toList());
+    var line = ordered.toArray(new Translation2d[ordered.size() + 1]);
+    line[ordered.size()] = ordered.getFirst();
+    solids.add(line);
+  }
+
   void disk(String id, double x, double y, double radius) {
     arena.disk(id, new Point(x, y), radius);
     solids.add(circle(x, y, radius));
@@ -142,6 +173,8 @@ final class ArenaLayout {
     Logger.recordOutput(
         "Simulation/Arena/Tags",
         field.getTags().stream().map(t -> t.getPose()).toArray(Pose3d[]::new));
+    Logger.recordOutput(
+        "Simulation/Arena/TagIds", field.getTags().stream().mapToInt(t -> t.getID()).toArray());
     publish("Solid", solids, 24);
     publish("Mark", markings, 12);
     Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[0]);

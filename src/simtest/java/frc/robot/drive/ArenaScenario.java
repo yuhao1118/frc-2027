@@ -4,6 +4,8 @@ package frc.robot.drive;
 
 import frc.robot.auto.AutoScenarios;
 import frc.robot.robotstate.PoseState;
+import frc.robot.sim.WorldOptions;
+import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimSession;
 import org.frcsim.course.Course;
 import sim.GamepadState;
@@ -75,9 +77,24 @@ public final class ArenaScenario {
     session.hold("停车", pad, .8);
   }
 
+  public static void passage(SimSession s, PoseState pose) {
+    start(s, pose);
+    var pad = GamepadState.xbox();
+    var options = WorldOptions.read(Exercise.PASSAGE);
+    s.hold("历史场地开口", pad.leftStick(0, -.55), .10);
+    s.waitFor("穿过支撑净空", () -> pose.getPose().getX() > options.initialPose().getX() + 3.65);
+    s.hold("松杆停稳", pad, 1.20);
+  }
+
   public static void field(SimSession session, PoseState pose) {
     start(session, pose);
     var pad = GamepadState.xbox();
+    if (!WorldOptions.read(Exercise.FIELD).world().equals("practice")) {
+      session.hold("驶向落地结构", pad.leftStick(0, -.65), 1.45);
+      session.hold("倒车脱离", pad.leftStick(0, .42), .82);
+      session.hold("停车", pad, .9);
+      return;
+    }
     session.hold("穿窄门到末柱", pad.leftStick(0, -.72), 2.15);
     session.hold("倒车脱离", pad.leftStick(0, .48), .76);
     session.hold("停车", pad, .65);

@@ -107,10 +107,16 @@ record SimScenario(
               Exercise.CONTACT),
           new SimScenario(
               "arena-field",
-              "穿窄门、触柱与脱离",
+              "练习场穿门撞柱或历年场馆接触与脱离",
               ArenaScenario::field,
               List.of(ArenaChecks::field),
               Exercise.FIELD),
+          new SimScenario(
+              "arena-passage",
+              "模型车穿过历年场地的实际开口",
+              ArenaScenario::passage,
+              List.of(ArenaChecks::passage),
+              Exercise.PASSAGE),
           new SimScenario(
               "arena-north",
               "从中央障碍上方绕行，左轮压过低抓地带",

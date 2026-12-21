@@ -464,6 +464,42 @@
                       "color": "#ff0000",
                       "position": "center"
                     }
+                  },
+                  {
+                    "type": "aprilTag",
+                    "logKey": "/RealOutputs/Simulation/Arena/Tags",
+                    "logType": "Pose3d[]",
+                    "visible": false,
+                    "options": {
+                      "variant": "36h11-6.5in"
+                    }
+                  },
+                  {
+                    "type": "aprilTagIDs",
+                    "logKey": "/RealOutputs/Simulation/Arena/TagIds",
+                    "logType": "NumberArray",
+                    "visible": true,
+                    "options": {}
+                  },
+                  {
+                    "type": "ghost",
+                    "logKey": "/RealOutputs/RobotState/Pose/OdometryOnly",
+                    "logType": "Pose2d",
+                    "visible": false,
+                    "options": {
+                      "model": "1778-2025-demo",
+                      "color": "#ff8c00"
+                    }
+                  },
+                  {
+                    "type": "ghost",
+                    "logKey": "/RealOutputs/Auto/TargetPose",
+                    "logType": "Pose2d",
+                    "visible": false,
+                    "options": {
+                      "model": "1778-2025-demo",
+                      "color": "#00ffff"
+                    }
                   }
                 ],
                 "game": "FRC:6766 Training"

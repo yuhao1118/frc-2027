@@ -21,6 +21,11 @@ public final class FieldAssembly implements AutoCloseable {
       previous = ChoreoAllianceFlipUtil.getFlipper();
       ChoreoAllianceFlipUtil.setFlipper(
           Flipper.rotatedAround(field.getFieldLength(), field.getFieldWidth()));
+    } else if (layout.startsWith("sim-")) {
+      var season = Season.forLayout(layout);
+      field = Field.loadField(season.layout());
+      previous = ChoreoAllianceFlipUtil.getFlipper();
+      ChoreoAllianceFlipUtil.setFlipper(season.flipper());
     } else {
       if (extra != null && layout.startsWith("practice-"))
         throw new IllegalArgumentException(

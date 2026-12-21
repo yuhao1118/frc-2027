@@ -4,12 +4,15 @@ package frc.robot.sim;
 
 import frc.robot.Robot;
 import frc.robot.Simulation;
+import frc.robot.field.Season;
 import frc.robot.opmode.auto.CourseProgram;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.vision.photon.VisionIOPhotonVisionSim.Factory;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.frcsim.Arena;
 import org.frcsim.course.Course;
 import org.wpilib.fields.Field;
@@ -29,10 +32,17 @@ public final class TrainingWorld implements Simulation {
       return;
     }
     power = new TrainingPower(options.battery(), options.condition(), 5);
-    arena = new Arena(ArenaModel.STEP, ArenaLayout::surface);
-    layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
-    layout.practice(options.exercise() == Exercise.BLOCKED);
-    layout.course(options.course(), options.exercise() == Exercise.COURSE_BLOCKED);
+    if (options.world().equals("practice")) {
+      arena = new Arena(ArenaModel.STEP, ArenaLayout::surface);
+      layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
+      layout.practice(options.exercise() == Exercise.BLOCKED);
+      layout.course(options.course(), options.exercise() == Exercise.COURSE_BLOCKED);
+    } else {
+      var dimensions = Season.forWorld(options.world()).layout();
+      arena = new Arena(ArenaModel.STEP);
+      layout = new ArenaLayout(dimensions.length, dimensions.width, arena);
+      SeasonGeometry.build(layout, options.world(), dimensions.length, dimensions.width);
+    }
     layout.checkStart("Robot", options.initialPose());
   }
 
@@ -71,10 +81,13 @@ public final class TrainingWorld implements Simulation {
     if (arena == null) return new DriveAssembly.Setup(options.initialPose(), null);
     var chassis = Chassis.of(config, options.condition());
     layout.publish(field);
-    var lap = new CourseRecorder(options.course(), chassis);
-    var gate = new GateDrill(chassis, lap::inProgress);
-    var factory =
-        ArenaModel.factory(arena, chassis, options.initialPose(), lap.andThen(gate), power);
+    Consumer<List<ArenaModel.Sample>> drills = samples -> {};
+    if (options.world().equals("practice")) {
+      var lap = new CourseRecorder(options.course(), chassis);
+      var gate = new GateDrill(chassis, lap::inProgress);
+      drills = lap.andThen(gate);
+    }
+    var factory = ArenaModel.factory(arena, chassis, options.initialPose(), drills, power);
     return new DriveAssembly.Setup(options.initialPose(), factory);
   }
 }

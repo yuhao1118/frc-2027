@@ -4,6 +4,7 @@ package frc.robot.field;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import choreo.trajectory.SwerveSample;
 import choreo.util.ChoreoAllianceFlipUtil;
 import frc.robot.field.FieldAssembly.Startup;
 import org.frcsim.course.Course;
@@ -39,6 +40,45 @@ class FieldStartupTest {
             () -> FieldAssembly.start("practice-v2", CourseField.create()));
     assertTrue(mismatch.getMessage().contains("practice-v2"));
     assertTrue(mismatch.getMessage().contains(Course.VERSION));
+  }
+
+  @Test
+  void historicalLayoutsRestoreTheRobotAndWheelForcesAcrossBothSides() {
+    var original = ChoreoAllianceFlipUtil.getFlipper();
+    var blue =
+        new SwerveSample(
+            1, 2, 1, .4, 2, 3, .7, 4, 5, .6, new double[] {1, 2, 3, 4}, new double[] {5, 6, 7, 8});
+    for (var season : Season.values()) {
+      try (var loaded = FieldAssembly.start(season.id())) {
+        var field = loaded.field();
+        var red = blue.flipped();
+        var preview = FieldTransforms.forAlliance(blue.getPose(), true);
+        assertEquals(field.getFieldLength() - 2, red.x, 1e-9);
+        assertEquals(preview, red.getPose());
+        assertEquals(-2, red.vx, 1e-9);
+        if (season == Season.CRESCENDO) {
+          assertEquals(1, red.y, 1e-9);
+          assertEquals(3, red.vy, 1e-9);
+          assertEquals(-.7, red.omega, 1e-9);
+          assertEquals(Math.PI - .4, preview.getRotation().getRadians(), 1e-9);
+          assertArrayEquals(new double[] {-2, -1, -4, -3}, red.moduleForcesX());
+          assertArrayEquals(new double[] {6, 5, 8, 7}, red.moduleForcesY());
+        } else {
+          assertEquals(field.getFieldWidth() - 1, red.y, 1e-9);
+          assertEquals(-3, red.vy, 1e-9);
+          assertEquals(.7, red.omega, 1e-9);
+          assertEquals(
+              0, preview.getRotation().minus(new Rotation2d(.4 + Math.PI)).getRadians(), 1e-9);
+          assertArrayEquals(new double[] {-1, -2, -3, -4}, red.moduleForcesX());
+          assertArrayEquals(new double[] {-5, -6, -7, -8}, red.moduleForcesY());
+        }
+        var restored = red.flipped();
+        assertEquals(blue.getPose(), restored.getPose());
+        assertArrayEquals(blue.moduleForcesX(), restored.moduleForcesX());
+        assertArrayEquals(blue.moduleForcesY(), restored.moduleForcesY());
+      }
+      assertSame(original, ChoreoAllianceFlipUtil.getFlipper());
+    }
   }
 
   @Test

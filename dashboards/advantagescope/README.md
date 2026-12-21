@@ -26,6 +26,14 @@
 
 **没有自定义模型时。** 同一 3D 页可把场地改成 FRC:Axes，机器人改用 KitBot。显示隐藏的 Boundary、Solid0–4 和 Mark 线条，保留从日志读出的其余 Solid 和黄色车身外廓。青色外框、橙色实体、斜纹区轮廓和绿色停车框都来自场地坐标。机器人外观借用 1778 展示模型，真实接触看保险杠和日志。
 
+切换估计与真值时，打开隐藏的绿色 FusedPose、橙色 OdometryOnly、青色 TargetPose。前两项来自底盘，最后一项只在跟踪自动轨迹时出现。Tags 及其 TagIds 子项可显示固定标签。显示场地上的标签和相机当下看到的标签是两件事。
+
+## 历年场地
+
+1. 用 `./gradlew run -PsimInput=gui -PsimWorld=2026` 或打开当年 [arena-field 源日志](../../docs/reference/verification-scenarios.md#历年场地)。导入 [historical.json](historical.json)，默认选内置 2026 Field。本车用 KitBot，黄色方框表示物理外廓。报告中也用 1778 展示模型近看接触点。
+2. 按 `-PsimWorld` 或日志 `/Field/LayoutId` 选择左上角 3D 场地。2024 选 2024 Field，2025 选 2025 Field (Welded)，2026 选 2026 Field。三年都用蓝墙方向。更换 AdvantageScope 底图只改变显示，模拟器需在启动时指定年份。
+3. 青线是内框，橙线是静态碰撞轮廓，红点是近期接触。随背景显示的球、悬挂件或坡面不参与平面碰撞。日志提供的标签按编号放置。无赛季模型时选 Axes，仍按青线看边界，灰色参考框尺寸固定。回到综合训练场用 training.json。
+
 ## 命令行观测
 
 先按[工作区搭建](../../docs/guidance/workspace-setup.md#ascope-cli)确认 CLI 和桌面端可用。从项目根目录启动本次任务的独立会话。`frc-review` 是示例会话名，有并行任务时换一个未占用的名字，并在后续命令中保持一致。

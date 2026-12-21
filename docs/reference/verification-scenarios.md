@@ -14,12 +14,22 @@
 | arena-contact、arena-field | 顶住中央障碍能否退开，车能否通过红方窄门并撞到末柱 |
 | arena-optics | 原装、左前实装横移 20 mm、单镜头遮挡、延迟抖动下，三台镜头是否分别拍摄和交付，哪些帧被接纳 |
 | arena-vision | 只调整左前相机的平移标准差系数，自动直线的定位、停车和精定位许可会怎样变化 |
+| arena-passage | 在 2024 穿过 Stage 支柱，在 2025 从 Barge 中心支撑南边穿过，在 2026 沿南侧 Trench 通过 |
 | arena-power | 同时加速升梯或延迟升梯，记录三米线、电梯上位、压降、恢复与限流实际确认 |
 | arena-power-cycle | 自动中途禁用，再开手动。按周期复算支路与全车电量，检查停机待机与连续耗电 |
 | arena-north | 从中央障碍上方无碰撞通过，左轮驶入紫色带时牵引上限降为 60%，右轮不受影响，驶出后恢复 |
 | arena-tour、arena-obstacle | 同一局能否从蓝方桩区开到红方再回来。四个练习项目能否一起预览，自动能否绕中央障碍、穿窄门、绕末柱、停进框 |
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
 | arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
+
+### 历年场地
+
+```sh
+./gradlew simAcceptance -Pscenario=arena-field -PsimWorld=2025
+./gradlew simAcceptance -Pscenario=arena-passage -PsimWorld=2025
+```
+
+把年份换成 2024 或 2026 即可重跑。第一条要求车撞到图纸上的固定实体，最大前进位置距手算车心 ≤25 mm，并能退离。第二条从开口前向 +X 直行，要求越过远侧截面、全程不碰、松杆后停稳。两条都核对当年的原生标签和内框。换年度不重用训练路线。具体尺寸和近似见[地面结构](../../specs/20261221-frc-simulation/research.md#历年地面结构如何复核)。
 
 ### 相机装偏与短时失视
 

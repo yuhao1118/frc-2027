@@ -51,6 +51,16 @@
 
 **直道值得单留。** 假设加减速对称、起停静止、规划加速度 3.75 m/s²，把直道也压到 6 m，理想峰值只有 √(3.75 × 6) ≈ 4.74 m/s。触及 5.21 m/s 再停下至少要 7.24 m。沿场地长边留 12.50 m，理想情况下可多观察约 1.01 s 的高速段。电压、牵引、纠偏和限流都会影响结果。此计算仅用来选长度，不承诺达速。实车仍只准备标准档。
 
+### 历年地面结构如何复核
+
+各场加载当前 fields-java 2027.0.0-alpha-8 的原生 Field。官方图纸的英寸按 0.0254 m 换算，中心对称处从实际场长宽折回。蓝方 (0,0) 均在左下。以下近似描述固定场地，可用于判断走哪条线，实车擦边仍须按现场尺寸检查。
+
+**2024 CRESCENDO。** [平面图与标签第 239–240 页](https://firstfrc.blob.core.windows.net/frc2024/FieldAssets/2024FieldDrawings.pdf#page=239)正反视角不同，以第 240 页的标签坐标为准。两侧沿 x 镜像。Source 用 76.1 in 和 30° 切去两处底角。[舞台第 76、88 页](https://firstfrc.blob.core.windows.net/frc2024/FieldAssets/2024FieldDrawings.pdf#page=76)给柱间 85.90 in 和 12 in 方桁架。以 14–16 号标签中心确定舞台中轴，按等边布置反推三根柱的中心。柱面净距约 2.18 m，省略底板、上部件及链条，不能据此判断限高。音箱下部取 [FIRST 手册 §5.6.1](https://firstfrc.blob.core.windows.net/frc2024/Manual/HTML/2024GameManual.htm) 的 36⅛ in 深及图纸第 177、179 页的 41、77.96 in 框宽近似成梯形，中心与 7 号标签处于同一个 y 坐标。侧边 AMP 贴墙处理。
+
+**2025 REEFSCAPE，Welded。** [总图第 3–5 页](https://firstfrc.blob.core.windows.net/frc2025/FieldAssets/2025FieldDrawings.pdf#page=3)与[第 162 页 Reef](https://firstfrc.blob.core.windows.net/frc2025/FieldAssets/2025FieldDrawings.pdf#page=162)。蓝方近面距端墙 144 in，正六边形对边 65.49 in，故 x=3.6576 到 5.3210 m。四角设置斜墙，取长向 48+249.49−231.66 in、宽向按端墙 217.25 in 分余量。Barge 支脚对照 [FIRST 手册 §5.4](https://firstfrc.blob.core.windows.net/frc2025/Manual/HTML/2025GameManual.htm)和第 123–125、130–131 页。两侧在场外，只有中间支撑拦车。72 in 底板很薄，取 60 × 12 in 包络近似中央桁架及斜撑低处，省略悬挂笼、枝杈和活动件。
+
+**2026 REBUILT，Welded。** [总图第 3–4 页](https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/2026-field-dimension-dwgs.pdf#page=3)、[Hub 第 25 页](https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/2026-field-dimension-dwgs.pdf#page=25)。蓝方 Hub 中心线距底边墙 182.11 in。取 47 in 正方形的下部，蓝面 x=4.0287 m 左右。上方接球斗超出底座的部分不算墙。Bump 每段沿宽 73 in，沿长 47 in，仅用标线显示。Trench 在通道内侧留 12 in 支撑，支撑外侧到护栏约 50.35–50.67 in。居中的 0.9 m 车理论上左右各约 19 cm。此处只验证平面通行，不表示实车能过 22.25 in 净高。中央道具不占地面。 [第 28 页 Tower 立柱图](https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/2026-field-dimension-dwgs.pdf#page=28)给出两柱内距 32.25 in 和厚度 1.5 in。按后墙向内 40 至 43.5 in 建模，塔架横向中心按场宽中线偏 11.38 in，地板边缘、支架和横梁不增加侧墙。支撑沿行进方向近似为 12 in。
+
 ## 4. 为什么换一套底盘主验收
 
 ### 从 2021 年借来哪些规则

@@ -3,6 +3,7 @@
 package frc.robot.sim;
 
 import frc.robot.field.FieldConstants;
+import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveAssembly;
 import java.util.HashMap;
 import java.util.Map;
@@ -29,6 +30,7 @@ public record WorldOptions(
     DRIVE,
     GRIP,
     FIELD,
+    PASSAGE,
     CONTACT,
     TOUR,
     NORTH,
@@ -63,8 +65,16 @@ public record WorldOptions(
     String expected = "practice";
     if (exercise == Exercise.LEGACY) expected = "phoenix";
     String world = properties.getProperty("frc.sim.world", expected);
-    if (!Set.of("phoenix", "practice").contains(world)
-        || exercise != Exercise.MANUAL && !world.equals(expected))
+    boolean historical = !world.equals("phoenix") && !world.equals("practice");
+    if (historical) Season.forWorld(world);
+    boolean allowed =
+        switch (exercise) {
+          case MANUAL -> true;
+          case FIELD -> !world.equals("phoenix");
+          case PASSAGE -> historical;
+          default -> world.equals(expected);
+        };
+    if (!allowed)
       throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
     String condition = properties.getProperty("frc.sim.condition", "nominal");
     if (exercise == Exercise.GRIP || exercise == Exercise.COURSE_AUTO) {
@@ -113,6 +123,7 @@ public record WorldOptions(
           default -> "2,2,0";
         };
     if (exercise == Exercise.MANUAL && world.equals("phoenix")) start = "0,0,0";
+    if (historical) start = SeasonGeometry.start(Season.forWorld(world), exercise);
     Course course = null;
     String pace = "";
     boolean chosen = properties.containsKey("frc.sim.course");
@@ -142,7 +153,8 @@ public record WorldOptions(
 
   public String layoutId() {
     if (world.equals("phoenix")) return FieldConstants.LAYOUT.name();
-    return Course.VERSION;
+    if (world.equals("practice")) return Course.VERSION;
+    return Season.forWorld(world).id();
   }
 
   public Map<String, String> metadata() {
