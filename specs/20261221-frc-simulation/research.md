@@ -1,4 +1,4 @@
-# 调研与取舍 · r3
+# 调研与取舍 · r4
 
 **r3 场地复核。** [AdvantageScope 27 alpha 6 的坐标变换](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/Field3dRendererImpl.ts#L648-L656) 对 wall-blue 日志平移并绕中心转 180°。静态模型与内置标签采用以中心为原点、朝红墙的反向坐标。试作中用单侧立柱核出镜像错误，不能只看对称双 8。采用常驻一张图，避免切换配置和虚假障碍。[网格合并](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/field3d/OptimizeGeometries.ts)只保证材质色与法线，胶带、桁架和数字使用几何体。
 
@@ -43,6 +43,14 @@
 - 本机 AdvantageKit 27.0.0-alpha-7 Logger.start 在返回前进入首轮更新，Robot 在其后构建容器。使用 processInputs 恢复场地身份，需实际新旧日志验证，不依赖自读日志头。
 - [AdvantageScope 实时源](https://docs.advantagescope.org/overview/live-sources/) 与 [3D Field](https://docs.advantagescope.org/tab-reference/3d-field/)。本机 27.0.0-alpha-6 已有三届底图，其他机器需核对资产。该版 [AxesField](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/field3d/AxesField.ts#L16-L65) 条框固定，[TrajectoryManager](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/field3d/objectManagers/TrajectoryManager.ts#L43-L64) 支持用轨迹画轮廓。资产不代表碰撞存在。
 
+### 训练场为什么取这个尺寸
+
+**先定外框。** 上表三年尺寸不同。按 [FIRST 2026 图纸第 2 页左下角](https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/2026-field-dimension-dwgs.pdf#page=2)，中国区域赛使用 AndyMark 围栏。取 [WPILib 2026.2.2 对应布局的 field](https://github.com/wpilibsuite/allwpilib/blob/v2026.2.2/apriltag/src/main/native/resources/edu/wpi/first/apriltag/2026-rebuilt-andymark.json#L580-L583)，与本工程 fields-java 2027.0.0-alpha-8 的 `org/wpilib/fields/frc/2026-rebuilt-andymark.json` 中 field-dimensions 一致，长 16.518 m、宽 8.043 m。面积 132.854 m²，较 256 m² 减少 48.1%。只借内场长宽，矩形边界、障碍和训练标签自己设计，历年 2026 预设仍用 Welded。不预言下一年尺寸，也不把驾驶台、设备与人员通道算入内场。
+
+**缩短桩距后要防车角切弯。** 以当前练习车宽长各 0.90 m 为假设，中心到车角是 0.6364 m，桩底半径 0.12 m。若单纯将旧锚点缩到半径 1 m，取四分之一圈的直线弦，车心最近只有 0.7071 m，轴正方形的角沿该对角线会侵入 49 mm。同一段用圆弧走，按最远角保守扣除还剩 244 mm。每 45° 放一个约束点，连弦的纸面净空也有 167 mm。实际样条与带误差的车身要各查一次。把穿桩回家线放到 L 南方 0.35 m，向北穿过。若坚持用旧的右侧冲线，半径 1 m 圆弧在 x=1.35 时离 L 的 y 差约 0.76 m，会错过线段半宽 0.50 m。
+
+**直道值得单留。** 假设加减速对称、起停静止、规划加速度 3.75 m/s²，把直道也压到 6 m，理想峰值只有 √(3.75 × 6) ≈ 4.74 m/s。触及 5.21 m/s 再停下至少要 7.24 m。沿场地长边留 12.50 m，理想情况下可多观察约 1.01 s 的高速段。电压、牵引、纠偏和限流都会影响结果。此计算仅用来选长度，不承诺达速。实车仍只准备标准档。
+
 ## 4. 为什么换一套底盘主验收
 
 ### 从 2021 年借来哪些规则
@@ -51,7 +59,7 @@ FIRST [2021 At Home Challenges Manual，§2.4.4](https://firstfrc.blob.core.wind
 
 | 2021 的做法 | 本项目取舍 |
 | --- | --- |
-| 从指定区出发，遵守桩的相对次序，普通桩每碰一次加 5 秒。不可通过罚时换漏桩 | 保留次序、罚时和漏桩无效。改成三条原创路线共用同一排桩，方便在学校反复搭建。保留独立的零碰桩验收。 |
+| 从指定区出发，遵守桩的相对次序，普通桩每碰一次加 5 秒。不可通过罚时换漏桩 | 保留次序、罚时和漏桩无效。改成双 8 和穿桩共用一排桩，折返共用同一块地毯，方便在学校反复搭建。保留独立的零碰桩验收。 |
 | 自动从启动时计时，按顺序完成后保险杠任一部分越过终线即可停表 | 保留自动起表。冲线改用车心，降低车长影响。另计停车，保留程序退出与车身继续滑动的差值。 |
 | 官方未完成的自动路线有 60 秒记分安排，手动另有起表规则 | 本项目未完成单列，不折成一个有竞争力的时间。按实际任务设超时。手动单列，方便比较司机和自动各自的进步。 |
 
