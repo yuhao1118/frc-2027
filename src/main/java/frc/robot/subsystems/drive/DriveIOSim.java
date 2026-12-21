@@ -1,5 +1,5 @@
-// SIM 底盘 IO：继承 DriveIOPhoenix，5 ms Notifier 推进官方 SimSwerveDrivetrain 并记录位姿快照。
-// 后台只做厂商物理与快照，不做控制决策；关闭先停并 close Notifier 再 close native IO。
+// SIM 底盘 IO：继承 DriveIOPhoenix，5 ms Notifier 独占推进选中的物理模型并回填设备。
+// 后台只做物理与快照，不做控制决策；关闭先停并 close Notifier 再 close native IO。
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
@@ -22,21 +22,46 @@ import org.wpilib.system.Notifier;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
 
-/**
- * 继承 {@link DriveIOPhoenix} 复用设备/请求/反馈，额外用 5 ms Notifier 推进官方模型并记录位姿快照。 模型初始摆放由构造参数在启动 Notifier
- * 前一次性写入；控制 {@code resetPose} 把模型一起摆到同一位姿。
- */
 public final class DriveIOSim extends DriveIOPhoenix {
-  private final DriveSimModel simModel;
+  /** 每次装配只建一个模型。主线程只能取快照，不能向后台写控制结果。 */
+  public interface Model {
+    void tick(double dtSeconds, double supplyVoltage, SwerveModule<?, ?, ?>... modules);
+
+    Pose2d modelPose();
+
+    ChassisVelocities modelVelocity();
+
+    default void capture() {}
+
+    default boolean placeAt(Pose2d pose) {
+      return false;
+    }
+  }
+
+  @FunctionalInterface
+  public interface Factory {
+    Model create(
+        Pigeon2SimState pigeon,
+        SwerveModuleConstants<?, ?, ?>[] constants,
+        SwerveModule<?, ?, ?>[] devices);
+  }
+
+  private final Model simModel;
   private final Notifier notifier;
-  private double lastTickTime = Timer.getMonotonicTimestamp();
+  private double lastTickTime;
   private int placements;
 
   public DriveIOSim(DriveConfig config, Pose2d initialPose, TalonFXLimitWriter limitWriter) {
+    this(config, initialPose, limitWriter, null);
+  }
+
+  public DriveIOSim(
+      DriveConfig config, Pose2d initialPose, TalonFXLimitWriter limitWriter, Factory factory) {
     this(
         config,
         initialPose,
         limitWriter,
+        factory,
         simulationModule(TunerConstants6766.FrontLeft),
         simulationModule(TunerConstants6766.FrontRight),
         simulationModule(TunerConstants6766.BackLeft),
@@ -47,20 +72,28 @@ public final class DriveIOSim extends DriveIOPhoenix {
       DriveConfig config,
       Pose2d initialPose,
       TalonFXLimitWriter limitWriter,
+      Factory factory,
       SwerveModuleConstants<?, ?, ?>... modules) {
     super(limitWriter, config, TunerConstants6766.DrivetrainConstants, modules);
-    simModel =
-        new DriveSimModel(
-            initialPose,
-            config.drive().wheelRadiusMeters(),
-            drivetrain.getPigeon2().getSimState(),
-            modules);
-    notifier = new Notifier(this::tick);
-    notifier.setName("DriveSim");
-    notifier.startPeriodic(0.005);
+    try {
+      var pigeon = drivetrain.getPigeon2().getSimState();
+      if (factory == null) {
+        simModel =
+            new DriveSimModel(initialPose, config.drive().wheelRadiusMeters(), pigeon, modules);
+      } else {
+        simModel = factory.create(pigeon, modules, drivetrain.getModules());
+      }
+      notifier = new Notifier(this::tick);
+      notifier.setName("DriveSim");
+      lastTickTime = Timer.getMonotonicTimestamp();
+      notifier.startPeriodic(0.005);
+    } catch (RuntimeException | Error failure) {
+      super.close();
+      throw failure;
+    }
   }
 
-  // 官方模型独立推进转向和驱动电机，补偿实车的机械耦合会让零轮速转舵产生运动。
+  // 两条路径均独立推进转向和驱动电机，补偿实车的机械耦合会让零轮速转舵产生运动。
   // Phoenix 的 with 方法就地写入，装配时还会改初始设备配置。每轮都从生成值派生私有副本。
   private static SwerveModuleConstants<?, ?, ?> simulationModule(
       SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
@@ -108,7 +141,7 @@ public final class DriveIOSim extends DriveIOPhoenix {
     simModel.tick(dt, RobotController.getBatteryVoltage(), drivetrain.getModules());
   }
 
-  /** 当前模型位姿快照（只读）。供视觉 SystemSim.update 使用；resetPose 会把它摆到重置的位姿。 */
+  /** 当前模型位姿快照（只读）。供视觉 SystemSim.update 使用。 */
   public Pose2d modelPose() {
     return simModel.modelPose();
   }
@@ -118,11 +151,10 @@ public final class DriveIOSim extends DriveIOPhoenix {
     return simModel.modelVelocity();
   }
 
-  // 重置位姿时把模型一起摆过去：相当于把车搬到该位姿，视觉观测才与估计一致。
+  // 官方对照可以重摆，桌面训练只重置估计，保留车身位置和在途图像。
   @Override
   public void resetPose(Pose2d pose) {
-    simModel.placeAt(pose);
-    placements++;
+    if (simModel.placeAt(pose)) placements++;
   }
 
   /** 模型被摆放的累计次数。仿真视觉据此丢弃按旧位置渲染、仍在延迟队列里的帧。 */
@@ -133,7 +165,8 @@ public final class DriveIOSim extends DriveIOPhoenix {
   @Override
   public void updateInputs(DriveIOInputs inputs) {
     super.updateInputs(inputs);
-    // 记录官方模型位姿/速度。
+    simModel.capture();
+    Logger.recordOutput("Simulation/Placements", placements);
     Logger.recordOutput("Simulation/GroundTruth", simModel.modelPose());
     Logger.recordOutput("Simulation/TrueVelocity", simModel.modelVelocity());
   }
@@ -149,7 +182,7 @@ public final class DriveIOSim extends DriveIOPhoenix {
    * 极薄官方 {@link SimSwerveDrivetrain} 子类：调用 final {@code update} 推进官方物理， 从 m_modules/m_kinem 用
    * WPILib SE(2) 几何记录模型位姿快照。不增加自建动力学。
    */
-  static final class DriveSimModel extends SimSwerveDrivetrain {
+  static final class DriveSimModel extends SimSwerveDrivetrain implements Model {
     /** 模型位姿和模型航向一起发布，并发读写时拿到的总是完整的一组。 */
     private record ModelPose(Pose2d pose, Rotation2d heading) {}
 
@@ -184,7 +217,8 @@ public final class DriveIOSim extends DriveIOPhoenix {
       return locations;
     }
 
-    void tick(double dtSeconds, double supplyVoltage, SwerveModule<?, ?, ?>... modules) {
+    @Override
+    public void tick(double dtSeconds, double supplyVoltage, SwerveModule<?, ?, ?>... modules) {
       update(dtSeconds, supplyVoltage, modules);
       snapshotModelPose(dtSeconds);
     }
@@ -208,11 +242,13 @@ public final class DriveIOSim extends DriveIOPhoenix {
       model.compareAndSet(current, new ModelPose(current.pose().transformBy(twist.exp()), heading));
     }
 
-    Pose2d modelPose() {
+    @Override
+    public Pose2d modelPose() {
       return model.get().pose();
     }
 
-    ChassisVelocities modelVelocity() {
+    @Override
+    public ChassisVelocities modelVelocity() {
       return modelVelocity;
     }
 
@@ -226,8 +262,10 @@ public final class DriveIOSim extends DriveIOPhoenix {
 
     // 运行中把模型摆到指定位姿。只改模型位姿和模型航向，不碰官方 m_lastAngle：
     // 估计器以重置前的陀螺仪读数为参考、按增量积分航向，读数跳变会被当成一次转向。
-    void placeAt(Pose2d pose) {
+    @Override
+    public boolean placeAt(Pose2d pose) {
       model.set(new ModelPose(pose, pose.getRotation()));
+      return true;
     }
   }
 }

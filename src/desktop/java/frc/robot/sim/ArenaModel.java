@@ -1,0 +1,158 @@
+// 串接 Phoenix 输出、固定子步和传感器反馈。物理线程只写完整子步，跨线程交换短批次。
+// 主线程取到同一份真值用于曝光和日志。估计重置不改变位置或在途图像。
+package frc.robot.sim;
+
+import com.ctre.phoenix6.swerve.SwerveModule;
+import frc.robot.subsystems.drive.DriveIOSim;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.function.ToDoubleFunction;
+import org.frcsim.Arena;
+import org.frcsim.Arena.Contact;
+import org.frcsim.Arena.Phase;
+import org.frcsim.Arena.Pose;
+import org.frcsim.ChassisSpec;
+import org.frcsim.StepClock;
+import org.frcsim.SwerveChassis;
+import org.frcsim.SwerveChassis.State;
+import org.frcsim.SwerveChassis.WheelState;
+import org.frcsim.wpilib.PhoenixSwerve;
+import org.frcsim.wpilib.PhoenixSwerve.Mount;
+import org.littletonrobotics.junction.Logger;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.system.DCMotor;
+
+public final class ArenaModel implements DriveIOSim.Model {
+  public static final double STEP = .0025;
+  private static final int QUEUE_LIMIT = 200;
+  private final StepClock clock = new StepClock(STEP, 8);
+  private final Arena arena;
+  private final SwerveChassis car;
+  private final PhoenixSwerve bridge;
+  private final ChassisSpec chassis;
+  private final Object lock = new Object();
+  private List<Sample> pending = new ArrayList<>();
+  private int overflow;
+  private int hitCount;
+  private Sample current;
+
+  record Sample(double time, double lag, double dropped, State car, List<Contact> contacts) {}
+
+  public static DriveIOSim.Factory factory(Arena arena, ChassisSpec spec, Pose2d start) {
+    var car =
+        arena.car(
+            "Robot", spec, new Pose(start.getX(), start.getY(), start.getRotation().getRadians()));
+    return (pigeon, constants, devices) -> {
+      var mounts = Arrays.stream(constants).map(Mount::nominal).toList();
+      var bridge =
+          new PhoenixSwerve(
+              car,
+              pigeon,
+              constants,
+              devices,
+              mounts,
+              DCMotor.getKrakenX60Foc(1),
+              DCMotor.getKrakenX60Foc(1));
+      return new ArenaModel(arena, car, spec, bridge);
+    };
+  }
+
+  public ArenaModel(Arena arena, SwerveChassis car, ChassisSpec spec, PhoenixSwerve bridge) {
+    this.arena = arena;
+    this.car = car;
+    this.chassis = spec;
+    this.bridge = bridge;
+    current = new Sample(0, 0, 0, car.state(), List.of());
+  }
+
+  @Override
+  public void tick(double elapsed, double voltage, SwerveModule<?, ?, ?>... devices) {
+    int count = clock.advance(elapsed);
+    if (count == 0) return;
+    bridge.readOutputs(voltage);
+    List<Sample> batch = new ArrayList<>(count);
+    for (int i = 0; i < count; i++) {
+      bridge.apply(STEP);
+      var contacts = arena.step();
+      batch.add(
+          new Sample(
+              arena.time(), clock.pendingSeconds(), clock.droppedSeconds(), car.state(), contacts));
+    }
+    bridge.writeSensors(batch.getLast().car(), count * STEP);
+    synchronized (lock) {
+      if (pending.size() + count > QUEUE_LIMIT) {
+        overflow += pending.size();
+        pending.clear();
+      }
+      pending.addAll(batch);
+    }
+  }
+
+  @Override
+  public void capture() {
+    List<Sample> samples;
+    int lost;
+    synchronized (lock) {
+      samples = pending;
+      pending = new ArrayList<>();
+      lost = overflow;
+    }
+    if (!samples.isEmpty()) current = samples.getLast();
+    Logger.recordOutput("Simulation/Physics/Time", current.time());
+    Logger.recordOutput("Simulation/Physics/PendingSeconds", current.lag());
+    Logger.recordOutput("Simulation/Physics/DroppedSeconds", current.dropped());
+    Logger.recordOutput("Simulation/Physics/Overflow", lost);
+    Logger.recordOutput("Simulation/Physics/Steps", samples.size());
+    Logger.recordOutput("Simulation/Physics/MassKg", chassis.massKg());
+    Logger.recordOutput("Simulation/Physics/Inertia", chassis.inertia());
+    Logger.recordOutput("Simulation/Physics/WheelInertia", chassis.wheelInertia());
+    Logger.recordOutput("Simulation/Physics/Radius", chassis.wheelRadius());
+    Logger.recordOutput("Simulation/Physics/Friction", chassis.friction());
+    wheels("WheelAngle", WheelState::radians);
+    wheels("WheelSpeed", WheelState::radiansPerSecond);
+    wheels("Slip", WheelState::longitudinalSlip);
+    wheels("LateralSlip", WheelState::lateralSlip);
+    wheels("NormalNewtons", WheelState::normalNewtons);
+    wheels("GripUsage", WheelState::utilization);
+    var contacts = samples.stream().flatMap(sample -> sample.contacts().stream()).toList();
+    hitCount += (int) contacts.stream().filter(c -> c.phase() == Phase.BEGIN).count();
+    Logger.recordOutput("Simulation/Arena/ContactCount", hitCount);
+    Logger.recordOutput(
+        "Simulation/Arena/ContactTime", contacts.stream().mapToDouble(Contact::time).toArray());
+    Logger.recordOutput(
+        "Simulation/Arena/ContactImpulse",
+        contacts.stream().mapToDouble(Contact::normalImpulse).toArray());
+    Logger.recordOutput(
+        "Simulation/Arena/ContactPair",
+        contacts.stream().map(c -> c.first() + "/" + c.second()).toArray(String[]::new));
+    Logger.recordOutput(
+        "Simulation/Arena/ContactPhase",
+        contacts.stream().map(c -> c.phase().name()).toArray(String[]::new));
+    Logger.recordOutput(
+        "Simulation/Arena/ContactPoint",
+        contacts.stream()
+            .map(c -> new Translation2d(c.point().x(), c.point().y()))
+            .toArray(Translation2d[]::new));
+  }
+
+  private void wheels(String key, ToDoubleFunction<WheelState> read) {
+    Logger.recordOutput(
+        "Simulation/Physics/" + key, current.car().wheels().stream().mapToDouble(read).toArray());
+  }
+
+  @Override
+  public Pose2d modelPose() {
+    var p = current.car().pose();
+    return new Pose2d(p.x(), p.y(), new Rotation2d(p.yaw()));
+  }
+
+  @Override
+  public ChassisVelocities modelVelocity() {
+    var v = current.car().robotVelocity();
+    return new ChassisVelocities(v.vx(), v.vy(), v.omega());
+  }
+}

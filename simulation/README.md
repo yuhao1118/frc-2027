@@ -16,3 +16,9 @@
 4. `state()` 给出当前位置、场地与车身速度、连续轮角、轮速和滑速。按传动比换成转子转数回填设备。传感器用这份物理状态，控制器用自己的估计。碰撞后两者可以不同。
 
 [Tire](src/main/java/org/frcsim/Tire.java) 先按轴端转矩积分，再迭代消除接地点相对滑动。每轮纵横冲量合量受摩擦系数 × 轮载 × 步长约束，打滑时轮轴继续转。刚体碰撞由 dyn4j 处理。静态载荷不随加速转移，不表示三维侧翻、轮胎弹性或实测地毯。
+
+## Phoenix 6 适配
+
+[年度设备桥](wpilib2027/org/frcsim/wpilib/PhoenixSwerve.java) 由采用方的单独桌面源集编译。见 [Gradle 配置](../gradle/simtest.gradle) 和 [本队装配](../src/desktop/java/frc/robot/sim/ArenaModel.java)。本版支持 TalonFX、CANcoder 和 Pigeon2，使用零耦合的私有轮组副本。传入机械安装方向、磁偏角和对应电机模型，不要再调用原厂整车 update。
+
+在设备线程按实际经过秒数调用 [StepClock](src/main/java/org/frcsim/StepClock.java)。有待推进子步时，先调一次 `readOutputs`，随后每个子步对所有车调 `apply`，整个场地统一 `step`，最后调用一次 `writeSensors`。主线程只消费已完成的批次。实际接入另一组设备时先对照左右轮驱动符号、原地转舵和陀螺方向，升级 Phoenix 后须重测。

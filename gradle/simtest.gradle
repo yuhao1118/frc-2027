@@ -3,8 +3,16 @@
 import java.time.Duration
 import java.time.Instant
 
-// 输入工具只见当年的 WPILib，避免移植时带入本队的类或厂商依赖。
+// simadapter 与机器人源码独立编译。桌面组合根与整车场景才可同时看到两者。
 sourceSets {
+    simadapter {
+        java.srcDirs = ['simulation/wpilib2027']
+    }
+    desktop {
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.simadapter.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.simadapter.output
+    }
+    // 输入工具只见当年的 WPILib，避免移植时带入本队的类或厂商依赖。
     simdriver {
         java.srcDirs = ['scripts/sim/common', 'scripts/sim/wpilib2027']
     }
@@ -13,14 +21,23 @@ sourceSets {
         compileClasspath += sourceSets.simdriver.output + configurations.testCompileClasspath
         runtimeClasspath += sourceSets.simdriver.output + configurations.testRuntimeClasspath
     }
+    test {
+        compileClasspath += sourceSets.desktop.output + sourceSets.simadapter.output
+        runtimeClasspath += sourceSets.desktop.runtimeClasspath
+    }
     simtest {
         java.srcDirs = ['src/simtest/java']
-        compileClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testCompileClasspath
-        runtimeClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testRuntimeClasspath
+        compileClasspath += sourceSets.simdriver.output + sourceSets.test.compileClasspath
+        runtimeClasspath += sourceSets.simdriver.output + sourceSets.desktop.runtimeClasspath + configurations.testRuntimeClasspath
     }
 }
 
 dependencies {
+    simadapterImplementation wpi.java.deps.wpilib()
+    simadapterImplementation wpi.java.vendor.java()
+    simadapterImplementation project(':simulation')
+    desktopImplementation project(':simulation')
+    testImplementation project(':simulation')
     simdriverImplementation wpi.java.deps.wpilib()
 }
 

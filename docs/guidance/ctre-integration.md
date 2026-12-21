@@ -47,9 +47,11 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 实车 COMBAT_A/B 用各自的生成常量创建原生底盘。REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
 ### 仿真轮组的耦合比
 
-[DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份独立轮组参数，交给原生底盘与官方 `SimSwerveDrivetrain`。只把副本的 `CouplingGearRatio` 设为 0。当前模型分别推进转向和驱动电机，转舵不会机械带动驱动转子。按实车比例补偿会让零轮速转舵产生多余运动。
+[DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份独立轮组参数，交给原生底盘与所选模型。官方 `SimSwerveDrivetrain` 和[年度设备桥](../../simulation/wpilib2027/org/frcsim/wpilib/PhoenixSwerve.java)二选一。只把副本的 `CouplingGearRatio` 设为 0。当前模型分别推进转向和驱动电机，转舵不会机械带动驱动转子。按实车比例补偿会让零轮速转舵产生多余运动。
 
 Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初始设备配置。复制轮组时一并复制增益、电机及编码器配置，禁止改写共享的生成值。`DriveConfig` 继续反映实车参数。SIM 原始转数缺少机械耦合，不能用于标定轮径或耦合比。
+
+年度设备桥读扭矩电流，按控制器反向与实际安装方向分别转换。升级后要用左右同向与单轮反装两组检查。供电电流只用于电源。用 [ArenaModel](../../src/desktop/java/frc/robot/sim/ArenaModel.java) 的 2.5 ms 子步推进车体和轮轴，5 ms 设备更新只回填一次。
 
 升级 Phoenix 后对照 `SwerveModuleConstants` 复核新增字段，再查官方模型的转子回填逻辑。若已模拟机械耦合，重新评估这处差异。用 [DriveIOSimTest](../../src/test/java/frc/robot/subsystems/drive/DriveIOSimTest.java) 检查纯转舵、前进和配置隔离，随后按[标准场景](../reference/verification-scenarios.md)跑弧线与取消重启。
 

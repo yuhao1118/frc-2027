@@ -9,19 +9,28 @@ import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
+import frc.robot.sim.ArenaModel;
+import frc.robot.sim.Chassis;
 import frc.robot.subsystems.power.PowerProfile;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.frcsim.Arena;
+import org.frcsim.wpilib.PhoenixSwerve;
+import org.frcsim.wpilib.PhoenixSwerve.Mount;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.system.Timer;
 
@@ -136,9 +145,18 @@ class DriveIOSimTest {
         .toList();
   }
 
-  @Test
-  void steeringAtZeroWheelSpeedKeepsChassisStill() {
-    try (var io = new DriveIOSim(DriveConfig.combatA(), Pose2d.ZERO, writer)) {
+  private DriveIOSim open(Pose2d initial, boolean arena) {
+    var config = DriveConfig.combatA();
+    if (!arena) return new DriveIOSim(config, initial, writer);
+    var factory =
+        ArenaModel.factory(new Arena(ArenaModel.STEP), Chassis.of(config, "nominal"), initial);
+    return new DriveIOSim(config, initial, writer, factory);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void steeringAtZeroWheelSpeedKeepsChassisStill(boolean arena) {
+    try (var io = open(Pose2d.ZERO, arena)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
       steerAtRest(io, inputs, 0, 0);
@@ -399,9 +417,79 @@ class DriveIOSimTest {
   }
 
   @Test
-  void nativeAdvanceAndModuleTargetsProduceTracking() {
+  void desktopResetKeepsBodyAndIncomingImages() {
+    var start = new Pose2d(2, 2, Rotation2d.fromDegrees(90));
+    try (var io = open(start, true)) {
+      var inputs = new DriveIO.DriveIOInputs();
+      awaitFreshSamples(io, inputs);
+      io.resetPose(Pose2d.ZERO);
+      awaitFreshSamples(io, inputs);
+      assertEquals(0, io.placements());
+      assertEquals(2, io.modelPose().getX(), .001);
+      assertEquals(2, io.modelPose().getY(), .001);
+      assertEquals(90, io.modelPose().getRotation().getDegrees(), .1);
+      assertEquals(90, inputs.rawHeading.getDegrees(), 2);
+    }
+  }
+
+  @Test
+  void backwardMechanicalInstallationCannotHideBehindMotorFeedback() {
     var config = DriveConfig.combatA();
-    var io = new DriveIOSim(config, new Pose2d(2, 2, Rotation2d.fromDegrees(90)), writer);
+    var spec = Chassis.of(config, "nominal");
+    // 架空四轮，排除另外三轮拖着反装轮走的情况。关掉 Notifier 再比较累计轴角。
+    var arena = new Arena(ArenaModel.STEP, (x, y) -> 0);
+    var car = arena.car("wrong-mount", spec, new Arena.Pose(0, 0, 0));
+    DriveIOSim.Factory factory =
+        (pigeon, constants, devices) -> {
+          var mounts = new ArrayList<>(Arrays.stream(constants).map(Mount::nominal).toList());
+          var fl = mounts.getFirst();
+          mounts.set(
+              0,
+              new Mount(
+                  !fl.driveClockwise(),
+                  fl.steerClockwise(),
+                  fl.encoderClockwise(),
+                  fl.encoderOffsetTurns()));
+          var bridge =
+              new PhoenixSwerve(
+                  car,
+                  pigeon,
+                  constants,
+                  devices,
+                  mounts,
+                  DCMotor.getKrakenX60Foc(1),
+                  DCMotor.getKrakenX60Foc(1));
+          return new ArenaModel(arena, car, spec, bridge);
+        };
+    double[] travel = new double[4];
+    try (var io = new DriveIOSim(config, Pose2d.ZERO, writer, factory)) {
+      var inputs = new DriveIO.DriveIOInputs();
+      awaitFreshSamples(io, inputs);
+      var targets = new SwerveModuleVelocity[4];
+      Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
+      io.setModuleTargets(targets, new double[4], new double[4]);
+      for (int i = 0; i < 50; i++) {
+        Unmanaged.feedEnable(.5);
+        Timer.delay(.01);
+        io.updateInputs(inputs);
+      }
+      System.out.println(
+          "反装 FL，轮速 " + Arrays.toString(inputs.moduleVelocities) + " 真值 " + io.modelPose());
+      Arrays.setAll(travel, i -> inputs.modulePositions[i].distance);
+    }
+    for (int i = 0; i < 4; i++) {
+      double actual = car.state().wheels().get(i).radians() * spec.wheelRadius();
+      System.out.printf("轮 %d 估计 %.3f m 实际 %.3f m%n", i, travel[i], actual);
+      assertTrue(travel[i] > .2);
+      if (i == 0) assertEquals(-travel[i], actual, .08);
+      else assertEquals(travel[i], actual, .08);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void nativeAdvanceAndModuleTargetsProduceTracking(boolean arena) {
+    var io = open(new Pose2d(2, 2, Rotation2d.fromDegrees(90)), arena);
     var inputs = new DriveIO.DriveIOInputs();
     try {
       awaitFreshSamples(io, inputs);
@@ -485,6 +573,9 @@ class DriveIOSimTest {
                 + " batteryVolts="
                 + inputs.batteryVolts);
       }
+      assertEquals(1, modelVel.vx, .25);
+      assertEquals(0, modelVel.vy, .1);
+      assertTrue(io.modelPose().getY() > 2);
     } finally {
       io.close();
     }

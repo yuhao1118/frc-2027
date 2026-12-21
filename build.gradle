@@ -120,7 +120,7 @@ apply from: 'gradle/simtest.gradle'
 
 jar {
     from('src') {
-        exclude 'simtest/**'
+        exclude 'simtest/**', 'desktop/**', 'practice/**'
         into 'backup/src'
     }
     from('vendordeps') { into 'backup/vendordeps' }

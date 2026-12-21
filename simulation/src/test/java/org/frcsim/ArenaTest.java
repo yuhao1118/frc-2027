@@ -166,6 +166,19 @@ class ArenaTest {
   }
 
   @Test
+  void lateTicksRetainFractionsAndAccountForDroppedSteps() {
+    var clock = new StepClock(.0025, 8);
+    assertEquals(0, clock.advance(.0009));
+    assertEquals(2, clock.advance(.0041));
+    assertEquals(8, clock.advance(.028));
+    assertEquals(.0075, clock.droppedSeconds(), 1e-12);
+    assertEquals(.0005, clock.pendingSeconds(), 1e-12);
+    assertEquals(1, clock.advance(.002));
+    assertThrows(IllegalArgumentException.class, () -> clock.advance(-.01));
+    assertThrows(IllegalArgumentException.class, () -> clock.advance(Double.NaN));
+  }
+
+  @Test
   void rejectsInvalidSetupAndOverlaps() {
     assertThrows(IllegalArgumentException.class, () -> new Arena(Double.NaN));
     assertThrows(IllegalArgumentException.class, () -> car(-1, WHEELS));
