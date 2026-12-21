@@ -4,9 +4,9 @@ package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.vision.VisionObservation;
-import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.*;

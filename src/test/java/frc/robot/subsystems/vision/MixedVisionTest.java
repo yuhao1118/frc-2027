@@ -1,0 +1,186 @@
+// 两种官方模拟器共享场地和运动真值，测试从实际取帧、组合到位姿发布的完整路径。
+// 确认单路断连、模型重摆和配置顺序不会污染其他相机。
+package frc.robot.subsystems.vision;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
+import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.vision.VisionConfig.Backend;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
+import frc.robot.subsystems.vision.limelight.VisionIOLimelight;
+import frc.robot.support.FakeDriveIO;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.wpilib.fields.Field;
+import org.wpilib.fields.FieldTag;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.system.Timer;
+
+class MixedVisionTest {
+  private static final Transform3d MOUNT = new Transform3d(.25, 0, .5, Rotation3d.ZERO);
+  private static final Camera LEFT = new Camera("left", Backend.PHOTONVISION, "pv-left", MOUNT);
+  private static final Camera RIGHT =
+      new Camera("right", Backend.LIMELIGHT, "limelight-right", MOUNT);
+  private static final Field FIELD =
+      new Field(
+          "training",
+          "2027",
+          "test",
+          null,
+          12,
+          8,
+          "FRC",
+          List.of(
+              new FieldTag(1, new Pose3d(4, 1.5, .5, new Rotation3d(0, 0, Math.PI))),
+              new FieldTag(2, new Pose3d(4, 2.5, .5, new Rotation3d(0, 0, Math.PI)))));
+  private static final Pose2d START = new Pose2d(2, 2, Rotation2d.ZERO);
+
+  @BeforeAll
+  static void setup() {
+    assertTrue(HAL.initialize());
+  }
+
+  @Test
+  void defaultsAndDuplicateDevicesAreCheckedBeforeOpeningCameras() {
+    for (var config : List.of(VisionConfig.combatA(), VisionConfig.combatB())) {
+      assertEquals(
+          List.of("front-left", "front-right", "rear"),
+          config.cameras().stream().map(Camera::name).toList());
+      for (var camera : config.cameras()) {
+        assertEquals(Backend.PHOTONVISION, camera.backend());
+        assertEquals(camera.name(), camera.deviceName());
+      }
+    }
+    var sameName = new Camera("left", Backend.LIMELIGHT, "limelight-alt", MOUNT);
+    var sameCamera = new Camera("alias", Backend.LIMELIGHT, "limelight-right", MOUNT);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new VisionConfig("same-name", List.of(LEFT, sameName)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new VisionConfig("same-device", List.of(RIGHT, sameCamera)));
+  }
+
+  @Test
+  void configuredRealReadersUseLogicalNamesAndCloseWithoutHardware() {
+    var other = new Camera("another", Backend.LIMELIGHT, "limelight-unplugged", MOUNT);
+    var config = new VisionConfig("real-readers", List.of(RIGHT, other));
+    try (var io = VisionAssembly.realIO(config, FIELD, time -> Optional.empty())) {
+      var inputs = new VisionIO.VisionIOInputs();
+      io.updateInputs(inputs);
+      assertArrayEquals(new String[] {"right", "another"}, inputs.cameras);
+      assertArrayEquals(new boolean[] {false, false}, inputs.connected);
+      assertEquals(0, inputs.measurements.length);
+    }
+  }
+
+  @Test
+  void bothSimulatorsDeliverTheCorrectRobotPoseAfterMovingTheModel() {
+    var config = new VisionConfig("mixed", List.of(RIGHT, LEFT));
+    var pose = new AtomicReference<>(START);
+    var placements = new AtomicInteger();
+    try (var io =
+        VisionAssembly.simIO(
+            config, FIELD, pose::get, placements::get, time -> Optional.empty(), 65)) {
+      checkPlacement(io, pose.get());
+      pose.set(new Pose2d(1.2, 2, Rotation2d.ZERO));
+      placements.incrementAndGet();
+      checkPlacement(io, pose.get());
+    }
+  }
+
+  private static void checkPlacement(VisionIO io, Pose2d pose) {
+    var inputs = new VisionIO.VisionIOInputs();
+    var solved = new HashSet<String>();
+    var detected = new HashSet<String>();
+    for (int tick = 0; tick < 55; tick++) {
+      io.updateInputs(inputs);
+      assertEquals(inputs.measurements.length, inputs.methods.length);
+      for (int i = 0; i < inputs.measurements.length; i++) {
+        var frame = inputs.measurements[i];
+        String name = inputs.cameras[frame.cameraIndex()];
+        assertEquals(name.equals("right"), inputs.methods[i].equals("MEGATAG1"));
+        if (frame.solution().status() != Status.SOLVED) {
+          continue;
+        }
+        assertTrue(frame.captureTime() <= frame.publishTime());
+        assertTrue(
+            frame.solution().pose().getTranslation().getDistance(pose.getTranslation()) < .25,
+            name + " " + frame);
+        if (frame.solution().headingSource() == HeadingSource.MULTI_TAG) {
+          solved.add(name);
+        }
+      }
+      for (int i = 0; i < inputs.tagIds.length; i++) {
+        assertTrue(Set.of(1, 2).contains(inputs.tagIds[i]));
+        detected.add(inputs.cameras[inputs.tagCameraIndices[i]]);
+      }
+      Timer.delay(.01);
+    }
+    assertEquals(Set.of("left", "right"), solved);
+    assertEquals(solved, detected);
+  }
+
+  @Test
+  void cameraWithoutDataDoesNotClearAnotherCamerasTags() {
+    var config = new VisionConfig("live-source", List.of(LEFT));
+    try (var group =
+        new VisionIOGroup(
+            List.of(
+                new VisionIOLimelight(RIGHT, FIELD),
+                VisionAssembly.simIO(
+                    config, FIELD, () -> START, () -> 0, time -> Optional.empty(), 17)))) {
+      var inputs = new VisionIO.VisionIOInputs();
+      for (int tick = 0; tick < 35; tick++) {
+        group.updateInputs(inputs);
+        Timer.delay(.01);
+      }
+      assertArrayEquals(new String[] {"right", "left"}, inputs.cameras);
+      assertFalse(inputs.connected[0]);
+      assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
+      assertArrayEquals(new int[] {1, 1}, inputs.tagCameraIndices);
+    }
+  }
+
+  @Test
+  void singleAndMixedOfficialSourcesReachDriveThroughTheSameVisionEntry() {
+    checkFusion(new VisionConfig("only-ll", List.of(RIGHT)));
+    checkFusion(new VisionConfig("mixed-drive", List.of(LEFT, RIGHT)));
+  }
+
+  private static void checkFusion(VisionConfig config) {
+    var state = new PoseState(Timer::getTimestamp);
+    try (var drive =
+            new Drive(
+                new FakeDriveIO(), DriveConfig.combatA(), () -> true, Timer::getTimestamp, state);
+        var vision =
+            new Vision(
+                VisionAssembly.simIO(config, FIELD, () -> START, () -> 0, drive::sampleHeading, 27),
+                FIELD,
+                drive)) {
+      for (int i = 0; i < 45; i++) {
+        drive.readInputs();
+        vision.updateInputs();
+        drive.publishState();
+        Timer.delay(.01);
+      }
+      assertTrue(state.precise(), config.id());
+      assertTrue(state.getPose().getTranslation().getDistance(START.getTranslation()) < .12);
+    }
+  }
+}

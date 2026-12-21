@@ -1,10 +1,13 @@
 // 验证 PhotonVision 仿真从官方模型位姿产生标签帧和延迟观测。
 // 官方 VisionSystemSim 处理曝光/延迟/投影；检查投影与解算流程。
-package frc.robot.subsystems.vision;
+package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
+import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.VisionIO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -32,15 +35,15 @@ class PhotonPhysicsSimTest {
         new VisionIOPhotonVisionSim(
             vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
-      var frames = new ArrayList<FrameObservation>();
+      var frames = new ArrayList<AprilTagFrame>();
       // 推进约 0.8 秒真实时间，让官方系统曝光并交付帧。
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);
-        frames.addAll(List.of(in.frames));
+        frames.addAll(List.of(in.measurements));
         Timer.delay(.01);
       }
       // 三台相机都应通过 NT 读取端交付帧。
-      var cameras = frames.stream().map(FrameObservation::cameraIndex).distinct().sorted().toList();
+      var cameras = frames.stream().map(AprilTagFrame::cameraIndex).distinct().sorted().toList();
       assertEquals(3, cameras.size(), "All three cameras should deliver frames");
     }
   }

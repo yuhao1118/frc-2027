@@ -2,7 +2,7 @@
 // FieldPoseConfirmation 先核对整组位姿，这里只判断帧数、跨度和间隔。
 package frc.robot.subsystems.drive;
 
-import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 
 final class VisionConvergence {
   private static final double MAX_GAP_SECONDS = .12;
@@ -20,7 +20,7 @@ final class VisionConvergence {
         switch (source) {
           case MULTI_TAG -> multiTag;
           case QUALIFIED_SINGLE_TAG -> singleTag;
-          case ASSISTED, SINGLE_TAG -> null;
+          case NONE, ASSISTED, SINGLE_TAG -> null;
         };
     if (streak == null) {
       return false;

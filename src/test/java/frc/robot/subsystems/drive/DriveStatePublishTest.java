@@ -4,9 +4,9 @@ package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.vision.VisionObservation;
-import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
 import frc.robot.support.FakeDriveIO;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

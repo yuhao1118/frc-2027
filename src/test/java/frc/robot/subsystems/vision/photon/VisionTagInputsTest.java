@@ -1,13 +1,19 @@
 // 验证最新检测快照、相机来源偏移和新格式日志往返。
 // 输入读取与解算共用真实入口；无解帧仍保留可显示的场地标签。
-package frc.robot.subsystems.vision;
+package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
+import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.subsystems.vision.VisionIOGroup;
+import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
@@ -70,12 +76,14 @@ class VisionTagInputsTest {
     var field = FieldAssembly.create();
     try (var nt = NetworkTableInstance.create()) {
       var camera = new CameraQueue(nt, "snapshot");
+      var discarding = new AtomicBoolean();
       try (var reader =
           new VisionIOPhotonVision(
               camera,
               VisionConfig.combatA().cameras().getFirst(),
               field,
-              time -> Optional.empty())) {
+              time -> Optional.empty(),
+              discarding::get)) {
         var inputs = new VisionIO.VisionIOInputs();
         reader.updateInputs(inputs);
         assertEquals(0, inputs.tagIds.length);
@@ -85,13 +93,13 @@ class VisionTagInputsTest {
         assertEquals(2, camera.reads);
         assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
         assertArrayEquals(new int[] {0, 0}, inputs.tagCameraIndices);
-        assertEquals(2, inputs.frames.length);
-        assertEquals(FrameObservation.SolveStrategy.NO_SOLUTION, inputs.frames[1].solve());
-        assertEquals("NoSolution", inputs.frames[1].rejection(field, 1.1));
+        assertEquals(2, inputs.measurements.length);
+        assertEquals("NO_SOLUTION", inputs.methods[1]);
+        assertEquals(Status.NO_SOLUTION, inputs.measurements[1].solution().status());
 
         reader.updateInputs(inputs);
         assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
-        assertEquals(0, inputs.frames.length);
+        assertEquals(0, inputs.measurements.length);
 
         camera.unread = List.of(detection(1), detection());
         reader.updateInputs(inputs);
@@ -100,6 +108,18 @@ class VisionTagInputsTest {
         camera.unread = List.of(detection(2));
         reader.updateInputs(inputs);
         assertArrayEquals(new int[] {2}, inputs.tagIds);
+        discarding.set(true);
+        camera.unread = List.of(detection(3));
+        int previousReads = camera.reads;
+        reader.updateInputs(inputs);
+        assertEquals(previousReads + 1, camera.reads);
+        assertEquals(0, inputs.measurements.length);
+        assertEquals(0, inputs.tagIds.length, "Placement clears stale detections");
+
+        discarding.set(false);
+        camera.unread = List.of(detection(1));
+        reader.updateInputs(inputs);
+        assertArrayEquals(new int[] {1}, inputs.tagIds);
         camera.connected = false;
         reader.updateInputs(inputs);
         assertEquals(0, inputs.tagIds.length, "Disconnect clears cached detections");

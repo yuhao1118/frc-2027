@@ -4,7 +4,7 @@ package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import org.junit.jupiter.api.Test;
 
 class VisionConvergenceTest {

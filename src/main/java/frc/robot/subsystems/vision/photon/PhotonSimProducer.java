@@ -1,7 +1,7 @@
 // 极薄官方 VisionSystemSim 适配：向 update(pose) 提供当前模型位姿即可。
 // 官方系统负责历史、曝光、延迟、投影和 NT；标准 Field2d 由官方发布。
-// 读取端复用实车 VisionIOPhotonVision + PhotonFrameSolver。模型被搬动后丢弃按旧位置渲染的在途帧。
-package frc.robot.subsystems.vision;
+// 读取端复用实车 VisionIOPhotonVision + PhotonFrameAdapter。模型被搬动后丢弃按旧位置渲染的在途帧。
+package frc.robot.subsystems.vision.photon;
 
 import java.util.List;
 import java.util.function.IntSupplier;
@@ -16,15 +16,16 @@ import org.wpilib.system.Timer;
 import org.wpilib.telemetry.TelemetryRegistry;
 
 /** 官方 VisionSystemSim 适配：每周期向 update 提供当前模型位姿，由官方处理历史/曝光/延迟/投影/NT。 */
-final class VisionSimProducer implements AutoCloseable {
+final class PhotonSimProducer implements AutoCloseable {
   private final VisionSystemSim system;
   private final List<VisionIOPhotonVisionSim.CameraSim> cameras;
   private final Supplier<Pose2d> modelPose;
   private final IntSupplier placements;
   private int lastPlacement;
+  private boolean discardingFrames;
   private double discardUntil = Double.NEGATIVE_INFINITY;
 
-  VisionSimProducer(
+  PhotonSimProducer(
       List<VisionIOPhotonVisionSim.CameraSim> cameras,
       Field field,
       Supplier<Pose2d> modelPose,
@@ -67,11 +68,11 @@ final class VisionSimProducer implements AutoCloseable {
       discardUntil = Timer.getMonotonicTimestamp() + inFlightSeconds();
     }
     system.update(modelPose.get());
-    if (Timer.getMonotonicTimestamp() < discardUntil) {
-      for (var camera : cameras) {
-        camera.photonCamera().getAllUnreadResults();
-      }
-    }
+    discardingFrames = Timer.getMonotonicTimestamp() < discardUntil;
+  }
+
+  boolean discardingFrames() {
+    return discardingFrames;
   }
 
   // 在途帧最晚的到达时间：帧周期加平均延迟。

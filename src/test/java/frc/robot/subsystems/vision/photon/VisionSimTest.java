@@ -1,10 +1,13 @@
 // 验证仿真视觉 IO：官方 VisionSystemSim 从模型位姿曝光、NT 往返单次消费、标准 Field2d。
 // 观测经 NT 由 VisionIOPhotonVision 读取并解算。
-package frc.robot.subsystems.vision;
+package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
+import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.VisionIO;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -55,7 +58,7 @@ class VisionSimTest {
       // 推进约 0.8 秒真实时间，收集已交付帧。
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);
-        for (var f : in.frames) {
+        for (var f : in.measurements) {
           seen.add(f.cameraIndex() + ":" + f.sequence());
         }
         Timer.delay(.01);
@@ -140,11 +143,11 @@ class VisionSimTest {
       // 搬到 1.6 m 外的新位置：旧位置的帧若混进来，解算位置会离新位置约 1.6 m。
       modelPose.set(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
       placements.incrementAndGet();
-      var solved = new ArrayList<FrameObservation>();
+      var solved = new ArrayList<AprilTagFrame>();
       for (int i = 0; i < 60; i++) {
         sim.updateInputs(in);
-        for (var f : in.frames) {
-          if (f.tagCount() > 0) {
+        for (var f : in.measurements) {
+          if (f.solution().tagCount() > 0) {
             solved.add(f);
           }
         }
@@ -152,7 +155,7 @@ class VisionSimTest {
       }
       assertFalse(solved.isEmpty(), "Frames should arrive from the new placement");
       for (var f : solved) {
-        double offset = Math.hypot(f.x() - 2.5, f.y() - 3.5);
+        double offset = Math.hypot(f.solution().x() - 2.5, f.solution().y() - 3.5);
         assertTrue(offset < 1.0, "frame solved " + offset + " m away from the new placement");
       }
     }

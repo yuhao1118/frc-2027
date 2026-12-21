@@ -71,7 +71,9 @@ Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数
 
 初始摆放在启动 Notifier 前同时设置模型位姿、官方航向和模拟陀螺仪。运行中 `Drive.resetPose` 把位姿同时交给估计器和 IO，`DriveIOSim.resetPose` 只摆放模型，陀螺仪读数保持连续。模型位姿和航向放在同一对象中发布，避免后台旧快照覆盖主线程的新摆放。
 
-SIM 视觉生产端（`VisionSimProducer`）每周期向官方 `VisionSystemSim.update` 提供当前模型位姿，由官方处理曝光/延迟（固定 60 ms）/投影/NT；模型被搬动后的一段时间（帧周期加平均延迟）内丢弃已发布帧，按旧位置渲染的在途帧不进入定位；读取端复用实车 `VisionIOPhotonVision` 走 `getAllUnreadResults` 加共用 `PhotonFrameSolver`。同一次读取的最后一帧提供检测 Tag ID 快照，组合 IO 保留相机索引；`Vision` 经 `processInputs` 后按场地三维布局输出逐相机 `TagPoses`，显示不依赖融合接受结果。标准 `Field2d`（`VisionSystemSim-main/Sim Field`，经 Telemetry）显示机器人真值、相机与二维可见目标；估计显示直接读 `RobotState/Pose/FusedPose`。REPLAY 不重建生产端，恢复记录的 `FrameObservation`、Tag ID 和相机索引，重算筛选、融合与识别线。标签输入统一使用新契约，不做旧格式转换。
+[视觉装配](src/main/java/frc/robot/subsystems/vision/VisionAssembly.java)按已选车辆的相机清单创建设备。默认三台 PhotonVision，也可以与 Limelight 混用。每台相机排空一次未读帧，在自己的适配器内按曝光生成 `AprilTagFrame`。无解也保留时刻。组合 IO 汇总各路输入并按相机分配索引，帧中的航向来源决定证据类型。厂商方法名只用于排查。
+
+SIM 两种相机同读底盘模型真值。光学投影和延迟由官方 `VisionSystemSim` 与 `LimelightSim` 处理。重摆后丢弃旧位置的曝光。各自的实车读取端读取仿真结果。REPLAY 不创建相机，由 `VisionLogInputs` 恢复通用帧或转换旧版 `FrameObservation`。记录后统一重算筛选、分组、融合与许可。显示使用最新检测快照和场地布局输出各相机的 `TagPoses`，与融合是否接受无关。详见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
 ### 配电与运动请求
 

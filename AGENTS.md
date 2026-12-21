@@ -29,7 +29,7 @@
 | 新机构、电梯动作与流程 | `subsystems/<name>/` 的机构、Config、Assembly 和 IO → 容器接线 → `superstructure/` 流程 → `controls/ControlBindings`。电梯无默认命令，到位后由 TalonFX 保持，状态转移在 `ElevatorGraph`。 |
 | 手柄、驾驶与辅助 | `controls/` 记录输入、仲裁优先级并安装绑定 → `commands/drive/` 处理驾驶、保向和对位 → `Drive.runVelocity`。定位不足、接管或超时按命令退出停车。 |
 | 自动路线与跟随 | [部署资源](src/main/deploy/README.md)中的 Choreo `.traj` → `AutoFactory` 登记裸名和预热 → `opmode/auto/` 的 `@Autonomous` 路线与预览。纯算法和门容差在 `pathplanning/`。 |
-| 场地、视觉和定位 | `field/` 负责赛季几何、布局和换边，容器和视觉共用原生 Field。`subsystems/vision/` 筛选 `FrameObservation`，底盘内部融合。 |
+| 场地、视觉和定位 | `field/` 负责赛季几何、布局和换边，容器和视觉共用原生 Field。`subsystems/vision/` 筛选 `lib/vision/AprilTagFrame`，底盘内部融合。 |
 | 全局状态与配电 | [状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)列出生产方和读取方。配电判断在 `subsystems/power/`。 |
 | 灯效 | `subsystems/lights/` 分区仲裁和渲染，`commands/lights/WithLights` 随命令续租和释放。 |
 | 厂商与生成 | [vendordeps](vendordeps/)、[CTRE 标准输入与原始输出](generation/ctre/)、[生成脚本](scripts/generate_swerve.py)、官方 Choreo。 |

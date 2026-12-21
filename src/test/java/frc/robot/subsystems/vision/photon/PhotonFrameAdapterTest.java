@@ -1,13 +1,17 @@
 // 验证多标签、自由朝向单标签、历史约束解和后续回退顺序。
-// 用构造的 PhotonPipelineResult 直接驱动 PhotonFrameSolver，独立检查策略与航向语义。
-package frc.robot.subsystems.vision;
+// 用构造的 PhotonPipelineResult 直接驱动 PhotonFrameAdapter，独立检查策略与航向语义。
+package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldGeometry;
-import frc.robot.subsystems.vision.PhotonFrameSolver.CameraCalibration;
+import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
+import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.subsystems.vision.VisionIO.CameraFrame;
+import frc.robot.subsystems.vision.photon.PhotonFrameAdapter.CameraCalibration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -44,7 +48,7 @@ import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.util.runtime.RuntimeLoader;
 import org.wpilib.vision.camera.OpenCvLoader;
 
-class PhotonFrameSolverTest {
+class PhotonFrameAdapterTest {
   // Constrained SolvePnP 依赖 photontargetingJNI（含 OpenCV/apriltag）；HAL.initialize() 不加载这些。
   // 标准构建已提取 native 到 build/jni/release，RuntimeLoader 从 java.library.path 加载。
   // 直接加载：缺库时测试失败而非静默跳过。
@@ -263,17 +267,17 @@ class PhotonFrameSolverTest {
     Camera camera = VisionConfig.combatA().cameras().get(0);
     // 历史航向与视觉解不同：可靠单标签仍用完整视觉位姿，不进入辅助分支。
     var heading = new AtomicReference<>(new Rotation2d(1.0));
-    var solver =
-        new PhotonFrameSolver(camera, field, t -> Optional.of(heading.get()), noCalibration());
+    var adapter =
+        new PhotonFrameAdapter(camera, field, t -> Optional.of(heading.get()), noCalibration());
     var frame =
-        solver.solve(
+        adapter.toFrame(
             result(
                 1.0,
                 target(1, .05, new Transform3d(new Translation3d(2, 0, 0), new Rotation3d()))));
-    assertEquals(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, frame.solve());
-    assertTrue(frame.independentHeading());
-    assertEquals(1, frame.tagCount());
-    assertEquals(.05, frame.ambiguity(), 1e-9);
+    assertEquals("SINGLE_TAG_PNP", frame.method());
+    assertTrue(frame.measurement().solution().independentHeading());
+    assertEquals(1, frame.measurement().solution().tagCount());
+    assertEquals(.05, frame.measurement().solution().ambiguity(), 1e-9);
   }
 
   @Test
@@ -284,16 +288,17 @@ class PhotonFrameSolverTest {
 
     // 有曝光历史航向：完整 PnP 不可靠，降级到辅助，仅融合平移。
     var withHistory =
-        new PhotonFrameSolver(camera, field, t -> Optional.of(new Rotation2d(.2)), noCalibration());
-    var assisted = withHistory.solve(result(1.0, target(1, .5, trf)));
-    assertEquals(FrameObservation.SolveStrategy.HEADING_ASSISTED_SINGLE_TAG, assisted.solve());
-    assertFalse(assisted.independentHeading());
+        new PhotonFrameAdapter(
+            camera, field, t -> Optional.of(new Rotation2d(.2)), noCalibration());
+    var assisted = withHistory.toFrame(result(1.0, target(1, .5, trf)));
+    assertEquals("HEADING_ASSISTED_SINGLE_TAG", assisted.method());
+    assertFalse(assisted.measurement().solution().independentHeading());
 
     // 无历史航向：不兜底接受弱 PnP，也不产生仅含历史航向的视觉帧。
-    var noHistory = new PhotonFrameSolver(camera, field, t -> Optional.empty(), noCalibration());
-    var none = noHistory.solve(result(1.0, target(1, .5, trf)));
-    assertEquals(FrameObservation.SolveStrategy.NO_SOLUTION, none.solve());
-    assertEquals(0, none.tagCount());
+    var noHistory = new PhotonFrameAdapter(camera, field, t -> Optional.empty(), noCalibration());
+    var none = noHistory.toFrame(result(1.0, target(1, .5, trf)));
+    assertEquals("NO_SOLUTION", none.method());
+    assertEquals(0, none.measurement().solution().tagCount());
   }
 
   @Test
@@ -303,17 +308,16 @@ class PhotonFrameSolverTest {
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
 
     // ambiguity=-1 不通过 Math.max(0,·) 变成可靠；无历史时无解。
-    var noHistory = new PhotonFrameSolver(camera, field, t -> Optional.empty(), noCalibration());
-    assertEquals(
-        FrameObservation.SolveStrategy.NO_SOLUTION,
-        noHistory.solve(result(1.0, target(1, -1, trf))).solve());
+    var noHistory = new PhotonFrameAdapter(camera, field, t -> Optional.empty(), noCalibration());
+    assertEquals("NO_SOLUTION", noHistory.toFrame(result(1.0, target(1, -1, trf))).method());
 
     // 几何数据可用 + 历史航向可用时仍允许辅助（缺失质量指标不阻止辅助）。
     var withHistory =
-        new PhotonFrameSolver(camera, field, t -> Optional.of(new Rotation2d(.1)), noCalibration());
-    var assisted = withHistory.solve(result(1.0, target(1, -1, trf)));
-    assertEquals(FrameObservation.SolveStrategy.HEADING_ASSISTED_SINGLE_TAG, assisted.solve());
-    assertFalse(assisted.independentHeading());
+        new PhotonFrameAdapter(
+            camera, field, t -> Optional.of(new Rotation2d(.1)), noCalibration());
+    var assisted = withHistory.toFrame(result(1.0, target(1, -1, trf)));
+    assertEquals("HEADING_ASSISTED_SINGLE_TAG", assisted.method());
+    assertFalse(assisted.measurement().solution().independentHeading());
   }
 
   @Test
@@ -321,23 +325,23 @@ class PhotonFrameSolverTest {
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
     // 无历史，迫使走可靠单标签分支；两个标签歧义不同，选较低者。
-    var solver = new PhotonFrameSolver(camera, field, t -> Optional.empty(), noCalibration());
+    var adapter = new PhotonFrameAdapter(camera, field, t -> Optional.empty(), noCalibration());
     var lower =
-        solver.solve(
+        adapter.toFrame(
             result(
                 1.0,
                 target(1, .1, new Transform3d(new Translation3d(2, 0, 0), new Rotation3d())),
                 target(2, .05, new Transform3d(new Translation3d(2, 0, 0), new Rotation3d()))));
-    assertEquals(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, lower.solve());
+    assertEquals("SINGLE_TAG_PNP", lower.method());
     // 记录的歧义对应被选中的标签 2（0.05），不是列表首项标签 1。
-    assertEquals(.05, lower.ambiguity(), 1e-9);
+    assertEquals(.05, lower.measurement().solution().ambiguity(), 1e-9);
 
     // 并列歧义按标签 ID 升序：标签 1 与 2 同为 0.05，选标签 1。两标签场地位姿不同，
     // 解算位姿更接近标签 1 的期望解（用与 Solver 相同的变换公式计算期望位姿）。
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
-    var tied = solver.solve(result(1.0, target(2, .05, trf), target(1, .05, trf)));
-    assertEquals(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, tied.solve());
-    assertEquals(.05, tied.ambiguity(), 1e-9);
+    var tied = adapter.toFrame(result(1.0, target(2, .05, trf), target(1, .05, trf)));
+    assertEquals("SINGLE_TAG_PNP", tied.method());
+    assertEquals(.05, tied.measurement().solution().ambiguity(), 1e-9);
     var expectedFor1 = expectedSingleTagPose(field, camera, 1, trf);
     var expectedFor2 = expectedSingleTagPose(field, camera, 2, trf);
     assertTrue(
@@ -355,8 +359,9 @@ class PhotonFrameSolverTest {
         .transformBy(camera.robotToCamera().inverse());
   }
 
-  private static double poseDistance(FrameObservation f, Pose3d p) {
-    return Math.hypot(f.x() - p.getX(), f.y() - p.getY());
+  private static double poseDistance(CameraFrame f, Pose3d p) {
+    return Math.hypot(
+        f.measurement().solution().x() - p.getX(), f.measurement().solution().y() - p.getY());
   }
 
   @Test
@@ -365,8 +370,8 @@ class PhotonFrameSolverTest {
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
     // 曝光时刻 t=1.0 返回航向 A，其它时刻返回不同航向；辅助应取曝光时刻的 A。
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> {
@@ -374,11 +379,11 @@ class PhotonFrameSolverTest {
               return Optional.of(new Rotation2d(radians));
             },
             noCalibration());
-    var frame = solver.solve(result(1.0, target(1, .5, trf)));
-    assertEquals(FrameObservation.SolveStrategy.HEADING_ASSISTED_SINGLE_TAG, frame.solve());
-    assertFalse(frame.independentHeading());
+    var frame = adapter.toFrame(result(1.0, target(1, .5, trf)));
+    assertEquals("HEADING_ASSISTED_SINGLE_TAG", frame.method());
+    assertFalse(frame.measurement().solution().independentHeading());
     // 辅助 yaw 取曝光历史航向（0.3 rad），不是其它时刻的 0.9。
-    assertEquals(.3, frame.yaw(), 1e-6);
+    assertEquals(.3, frame.measurement().solution().yaw(), 1e-6);
   }
 
   @Test
@@ -386,19 +391,23 @@ class PhotonFrameSolverTest {
     var field = loadField();
     var camera = VisionConfig.combatA().cameras().get(0);
     var scene = findScene(field, camera, .05, 2.5);
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> Optional.of(new Rotation2d(scene.yaw() + Math.toRadians(5))),
             () -> Optional.of(CALIBRATION));
 
-    var frame = solver.solve(result(1.0, scene.target()));
-    assertEquals(FrameObservation.SolveStrategy.FREE_HEADING_SINGLE_TAG, frame.solve());
-    assertTrue(frame.independentHeading());
+    var frame = adapter.toFrame(result(1.0, scene.target()));
+    assertEquals("FREE_HEADING_SINGLE_TAG", frame.method());
+    assertTrue(frame.measurement().solution().independentHeading());
     assertTrue(poseDistance(frame, scene.robotPose()) < .01);
     assertEquals(
-        0, new Rotation2d(frame.yaw()).minus(new Rotation2d(scene.yaw())).getDegrees(), .5);
+        0,
+        new Rotation2d(frame.measurement().solution().yaw())
+            .minus(new Rotation2d(scene.yaw()))
+            .getDegrees(),
+        .5);
   }
 
   private static PhotonTrackedTarget withDetection(
@@ -425,27 +434,27 @@ class PhotonFrameSolverTest {
     var scene = findScene(field, camera, .10, 2.5);
     var tag = scene.target();
     var calibration = new AtomicReference<>(Optional.of(CALIBRATION));
-    var solver = new PhotonFrameSolver(camera, field, t -> fail("不能借历史航向"), calibration::get);
+    var adapter = new PhotonFrameAdapter(camera, field, t -> fail("不能借历史航向"), calibration::get);
 
     // 保持理想角点，单独挪动初值。自由解应能修正 4 cm 的偏差，超过一致性范围则保留原 PnP。
     var smallOffset =
         tag.getBestCameraToTarget().plus(new Transform3d(.04, 0, 0, new Rotation3d()));
     var clear = withDetection(tag, .20, tag.getDetectedCorners(), smallOffset);
-    var solved = solver.solve(result(1, clear));
-    assertEquals(FrameObservation.SolveStrategy.FREE_HEADING_SINGLE_TAG, solved.solve());
+    var solved = adapter.toFrame(result(1, clear));
+    assertEquals("FREE_HEADING_SINGLE_TAG", solved.method());
     assertTrue(poseDistance(solved, scene.robotPose()) < .02, solved.toString());
 
     var largeOffset =
         tag.getBestCameraToTarget().plus(new Transform3d(.23, 0, 0, new Rotation3d()));
     var inconsistent = withDetection(tag, .2, tag.getDetectedCorners(), largeOffset);
-    var fallback = solver.solve(result(1.1, inconsistent));
-    assertEquals(FrameObservation.SolveStrategy.QUALIFIED_SINGLE_TAG_PNP, fallback.solve());
+    var fallback = adapter.toFrame(result(1.1, inconsistent));
+    assertEquals("QUALIFIED_SINGLE_TAG_PNP", fallback.method());
     assertEquals(.23, poseDistance(fallback, scene.robotPose()), 1e-5);
 
     calibration.set(Optional.empty());
-    var noMatrix = solver.solve(result(1.2, clear));
-    assertEquals(FrameObservation.SolveStrategy.QUALIFIED_SINGLE_TAG_PNP, noMatrix.solve());
-    assertTrue(noMatrix.independentHeading());
+    var noMatrix = adapter.toFrame(result(1.2, clear));
+    assertEquals("QUALIFIED_SINGLE_TAG_PNP", noMatrix.method());
+    assertTrue(noMatrix.measurement().solution().independentHeading());
     assertEquals(.04, poseDistance(noMatrix, scene.robotPose()), 1e-5);
   }
 
@@ -453,7 +462,7 @@ class PhotonFrameSolverTest {
   void ordinaryPnpCannotClaimSingleTagQualityFromAmbiguityAlone() {
     var field = loadField();
     var camera = VisionConfig.combatA().cameras().getFirst();
-    var solver = new PhotonFrameSolver(camera, field, t -> Optional.empty(), noCalibration());
+    var adapter = new PhotonFrameAdapter(camera, field, t -> Optional.empty(), noCalibration());
     var scene = findScene(field, camera, .05, 2.5);
     var tag = scene.target();
     var corners = tag.getDetectedCorners();
@@ -469,8 +478,7 @@ class PhotonFrameSolverTest {
             withDetection(tag, 1, crossed, transform),
             findScene(field, camera, .101, 2.5).target(),
             findScene(field, camera, .05, 3.0).target())) {
-      assertEquals(
-          FrameObservation.SolveStrategy.SINGLE_TAG_PNP, solver.solve(result(1, weak)).solve());
+      assertEquals("SINGLE_TAG_PNP", adapter.toFrame(result(1, weak)).method());
     }
 
     // 让 PnP 反推到悬空或倾斜的车身，即便歧义很小也不授予资格。
@@ -482,12 +490,10 @@ class PhotonFrameSolverTest {
             new Transform3d(0, 0, 0, new Rotation3d(0, .27, 0)))) {
       var cameraPose = scene.robotPose().transformBy(change).transformBy(camera.robotToCamera());
       var tilted = withDetection(tag, 1, corners, new Transform3d(cameraPose, fieldToTag));
-      assertEquals(
-          FrameObservation.SolveStrategy.SINGLE_TAG_PNP, solver.solve(result(1, tilted)).solve());
+      assertEquals("SINGLE_TAG_PNP", adapter.toFrame(result(1, tilted)).method());
     }
     assertEquals(
-        FrameObservation.SolveStrategy.SINGLE_TAG_PNP,
-        solver.solve(result(1, tag, target(999, .1, transform))).solve());
+        "SINGLE_TAG_PNP", adapter.toFrame(result(1, tag, target(999, .1, transform))).method());
   }
 
   // === Constrained 路径测试 ===
@@ -498,18 +504,18 @@ class PhotonFrameSolverTest {
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var scene = findScene(field, camera, 0.11, 2.5);
     assertNotNull(scene, "Must find a projectable tag scene for Constrained test");
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> Optional.of(new Rotation2d(scene.yaw())),
             () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, scene.target()));
-    assertEquals(FrameObservation.SolveStrategy.CONSTRAINED, frame.solve());
-    assertFalse(frame.independentHeading());
-    assertEquals(0.11, frame.ambiguity(), 1e-9);
+    var frame = adapter.toFrame(result(1.0, scene.target()));
+    assertEquals("CONSTRAINED", frame.method());
+    assertFalse(frame.measurement().solution().independentHeading());
+    assertEquals(0.11, frame.measurement().solution().ambiguity(), 1e-9);
     // rejection() 返回空串：通过有限值/时间/tagCount/场地/高度全部筛选。
-    assertEquals("", frame.rejection(field, 1.1));
+    assertEquals(Status.SOLVED, frame.measurement().solution().status());
   }
 
   @Test
@@ -518,18 +524,18 @@ class PhotonFrameSolverTest {
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var scene = findScene(field, camera, 0.9, 2.5);
     assertNotNull(scene, "Must find a projectable tag scene for high-ambiguity Constrained");
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> Optional.of(new Rotation2d(scene.yaw())),
             () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, scene.target()));
-    assertEquals(FrameObservation.SolveStrategy.CONSTRAINED, frame.solve());
-    assertFalse(frame.independentHeading());
-    assertEquals(0.9, frame.ambiguity(), 1e-9);
+    var frame = adapter.toFrame(result(1.0, scene.target()));
+    assertEquals("CONSTRAINED", frame.method());
+    assertFalse(frame.measurement().solution().independentHeading());
+    assertEquals(0.9, frame.measurement().solution().ambiguity(), 1e-9);
     // 高歧义 seed 成功的 CONSTRAINED 帧不被 WeakSingleTag 拒绝；rejection() 必须返回空串。
-    assertEquals("", frame.rejection(field, 1.1));
+    assertEquals(Status.SOLVED, frame.measurement().solution().status());
   }
 
   @Test
@@ -554,13 +560,13 @@ class PhotonFrameSolverTest {
       targets.add(target(other, 0.5, trf));
       count++;
     }
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera, field, t -> Optional.of(new Rotation2d(0)), () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, targets.toArray(new PhotonTrackedTarget[0])));
-    assertEquals(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, frame.solve());
-    assertTrue(frame.independentHeading());
-    assertEquals(0.1, frame.ambiguity(), 1e-9);
+    var frame = adapter.toFrame(result(1.0, targets.toArray(new PhotonTrackedTarget[0])));
+    assertEquals("SINGLE_TAG_PNP", frame.method());
+    assertTrue(frame.measurement().solution().independentHeading());
+    assertEquals(0.1, frame.measurement().solution().ambiguity(), 1e-9);
   }
 
   @Test
@@ -585,13 +591,13 @@ class PhotonFrameSolverTest {
       targets.add(target(other, 0.95, trf));
       count++;
     }
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera, field, t -> Optional.of(new Rotation2d(0)), () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, targets.toArray(new PhotonTrackedTarget[0])));
+    var frame = adapter.toFrame(result(1.0, targets.toArray(new PhotonTrackedTarget[0])));
     // 高歧义 seed empty 不当合格观测，回退航向辅助或无解。
-    assertNotEquals(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, frame.solve());
-    assertNotEquals(FrameObservation.SolveStrategy.CONSTRAINED, frame.solve());
+    assertNotEquals("SINGLE_TAG_PNP", frame.method());
+    assertNotEquals("CONSTRAINED", frame.method());
   }
 
   @Test
@@ -618,15 +624,16 @@ class PhotonFrameSolverTest {
           queue.getDistCoeffs().isPresent(),
           "distCoeffs must be present after publishing distortion");
       try (var reader =
-          new VisionIOPhotonVision(queue, camera, field, t -> Optional.of(new Rotation2d(.1)))) {
+          new VisionIOPhotonVision(
+              queue, camera, field, t -> Optional.of(new Rotation2d(.1)), () -> false)) {
         var inputs = new VisionIO.VisionIOInputs();
         reader.updateInputs(inputs);
-        assertEquals(1, inputs.frames.length);
+        assertEquals(1, inputs.measurements.length);
         assertEquals(
-            FrameObservation.SolveStrategy.SINGLE_TAG_PNP,
-            inputs.frames[0].solve(),
+            "SINGLE_TAG_PNP",
+            inputs.methods[0],
             "Missing cameraMatrix must skip Constrained and fall back to reliable single-tag PnP");
-        assertTrue(inputs.frames[0].independentHeading());
+        assertTrue(inputs.measurements[0].solution().independentHeading());
         distPub.close();
       }
     }
@@ -654,15 +661,16 @@ class PhotonFrameSolverTest {
           queue.getDistCoeffs().isEmpty(),
           "distCoeffs must be empty when only intrinsics published");
       try (var reader =
-          new VisionIOPhotonVision(queue, camera, field, t -> Optional.of(new Rotation2d(.1)))) {
+          new VisionIOPhotonVision(
+              queue, camera, field, t -> Optional.of(new Rotation2d(.1)), () -> false)) {
         var inputs = new VisionIO.VisionIOInputs();
         reader.updateInputs(inputs);
-        assertEquals(1, inputs.frames.length);
+        assertEquals(1, inputs.measurements.length);
         assertEquals(
-            FrameObservation.SolveStrategy.SINGLE_TAG_PNP,
-            inputs.frames[0].solve(),
+            "SINGLE_TAG_PNP",
+            inputs.methods[0],
             "Missing cameraDistortion must skip Constrained and fall back to reliable single-tag PnP");
-        assertTrue(inputs.frames[0].independentHeading());
+        assertTrue(inputs.measurements[0].solution().independentHeading());
         intrinsicsPub.close();
       }
     }
@@ -674,10 +682,11 @@ class PhotonFrameSolverTest {
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
     // 缺曝光航向 → 跳过 Constrained；可靠 seed 仍走 SINGLE_TAG_PNP。
-    var solver =
-        new PhotonFrameSolver(camera, field, t -> Optional.empty(), () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, target(1, .05, trf)));
-    assertEquals(FrameObservation.SolveStrategy.SINGLE_TAG_PNP, frame.solve());
+    var adapter =
+        new PhotonFrameAdapter(
+            camera, field, t -> Optional.empty(), () -> Optional.of(CALIBRATION));
+    var frame = adapter.toFrame(result(1.0, target(1, .05, trf)));
+    assertEquals("SINGLE_TAG_PNP", frame.method());
   }
 
   @Test
@@ -686,12 +695,12 @@ class PhotonFrameSolverTest {
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
     // 未知 ID 不在 fieldTagIds，不调用 Constrained，最终无解。
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera, field, t -> Optional.of(new Rotation2d(0)), () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, target(9999, .1, trf)));
-    assertEquals(FrameObservation.SolveStrategy.NO_SOLUTION, frame.solve());
-    assertEquals(0, frame.tagCount());
+    var frame = adapter.toFrame(result(1.0, target(9999, .1, trf)));
+    assertEquals("NO_SOLUTION", frame.method());
+    assertEquals(0, frame.measurement().solution().tagCount());
   }
 
   @Test
@@ -700,12 +709,12 @@ class PhotonFrameSolverTest {
     Camera camera = VisionConfig.combatA().cameras().get(0);
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
     // 歧义 -1 不回填为 0，不进入 seed 候选；无 seed → 跳过 Constrained。
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera, field, t -> Optional.of(new Rotation2d(0)), () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, target(1, -1, trf)));
+    var frame = adapter.toFrame(result(1.0, target(1, -1, trf)));
     // 无 seed 跳过 Constrained；可靠 PnP 也排除 -1；有航向 → 航向辅助。
-    assertEquals(FrameObservation.SolveStrategy.HEADING_ASSISTED_SINGLE_TAG, frame.solve());
+    assertEquals("HEADING_ASSISTED_SINGLE_TAG", frame.method());
   }
 
   @Test
@@ -715,18 +724,18 @@ class PhotonFrameSolverTest {
     // 遍历所有标签对找到双标签均可投影的真实位姿（不构造任意角点）。
     var scene = findTwoTagScene(field, camera, 0.1);
     assertNotNull(scene, "Must find a pose projecting two adjacent tags into the image");
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> Optional.of(new Rotation2d(scene.yaw())),
             () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, scene.target1, scene.target2));
+    var frame = adapter.toFrame(result(1.0, scene.target1, scene.target2));
     // 双已知标签参与 Constrained：必须返回 CONSTRAINED 且 tagCount=2（非 SINGLE_TAG_PNP）。
-    assertEquals(FrameObservation.SolveStrategy.CONSTRAINED, frame.solve());
-    assertEquals(2, frame.tagCount());
-    assertFalse(frame.independentHeading());
-    assertEquals("", frame.rejection(field, 1.1));
+    assertEquals("CONSTRAINED", frame.method());
+    assertEquals(2, frame.measurement().solution().tagCount());
+    assertFalse(frame.measurement().solution().independentHeading());
+    assertEquals(Status.SOLVED, frame.measurement().solution().status());
   }
 
   @Test
@@ -741,19 +750,19 @@ class PhotonFrameSolverTest {
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
     // NaN 歧义目标在前、Infinity 歧义目标居中、正常已知 Tag 在后；三者均有 4 有限角点。
     // NaN 比较均 false，若不 finite 判断会被选为 seed 且阻止后续合法候选替换。
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera, field, t -> Optional.of(new Rotation2d(0)), () -> Optional.of(CALIBRATION));
     var frame =
-        solver.solve(
+        adapter.toFrame(
             result(
                 1.0,
                 target(id1, Double.NaN, trf),
                 target(id2, Double.POSITIVE_INFINITY, trf),
                 target(id3, 0.1, trf)));
     // NaN/Infinity 不进入 seed；正常 Tag（0.1）被选。Constrained 成功或 empty 回退，ambiguity 均为 0.1。
-    assertEquals(0.1, frame.ambiguity(), 1e-9);
-    assertNotEquals(Double.NaN, frame.ambiguity());
+    assertEquals(0.1, frame.measurement().solution().ambiguity(), 1e-9);
+    assertNotEquals(Double.NaN, frame.measurement().solution().ambiguity());
   }
 
   @Test
@@ -763,41 +772,46 @@ class PhotonFrameSolverTest {
     var scene = findSceneNearPi(field, camera, 0.11, 2.5);
     assertNotNull(scene, "Must find a tag scene with robot yaw near +/-pi for boundary test");
     double eps = 0.01;
-    var solverPos =
-        new PhotonFrameSolver(
+    var adapterPos =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> Optional.of(new Rotation2d(Math.PI - eps)),
             () -> Optional.of(CALIBRATION));
-    var solverNeg =
-        new PhotonFrameSolver(
+    var adapterNeg =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> Optional.of(new Rotation2d(-Math.PI + eps)),
             () -> Optional.of(CALIBRATION));
-    var framePos = solverPos.solve(result(1.0, scene.target()));
-    var frameNeg = solverNeg.solve(result(1.0, scene.target()));
+    var framePos = adapterPos.toFrame(result(1.0, scene.target()));
+    var frameNeg = adapterNeg.toFrame(result(1.0, scene.target()));
     // 两侧必须返回 CONSTRAINED（native empty 不能跳过本项）。
-    assertEquals(
-        FrameObservation.SolveStrategy.CONSTRAINED,
-        framePos.solve(),
-        "Positive side must be CONSTRAINED");
-    assertEquals(
-        FrameObservation.SolveStrategy.CONSTRAINED,
-        frameNeg.solve(),
-        "Negative side must be CONSTRAINED");
+    assertEquals("CONSTRAINED", framePos.method(), "Positive side must be CONSTRAINED");
+    assertEquals("CONSTRAINED", frameNeg.method(), "Negative side must be CONSTRAINED");
     // 两侧 finite。
-    assertTrue(Double.isFinite(framePos.x()), "Positive side x must be finite");
-    assertTrue(Double.isFinite(framePos.y()), "Positive side y must be finite");
-    assertTrue(Double.isFinite(framePos.yaw()), "Positive side yaw must be finite");
-    assertTrue(Double.isFinite(frameNeg.x()), "Negative side x must be finite");
-    assertTrue(Double.isFinite(frameNeg.y()), "Negative side y must be finite");
-    assertTrue(Double.isFinite(frameNeg.yaw()), "Negative side yaw must be finite");
+    assertTrue(
+        Double.isFinite(framePos.measurement().solution().x()), "Positive side x must be finite");
+    assertTrue(
+        Double.isFinite(framePos.measurement().solution().y()), "Positive side y must be finite");
+    assertTrue(
+        Double.isFinite(framePos.measurement().solution().yaw()),
+        "Positive side yaw must be finite");
+    assertTrue(
+        Double.isFinite(frameNeg.measurement().solution().x()), "Negative side x must be finite");
+    assertTrue(
+        Double.isFinite(frameNeg.measurement().solution().y()), "Negative side y must be finite");
+    assertTrue(
+        Double.isFinite(frameNeg.measurement().solution().yaw()),
+        "Negative side yaw must be finite");
     // wrap 后 yaw 误差连续：两侧 yaw 经 angleModulus 后差值应很小。
-    double yawPos = Math.IEEEremainder(framePos.yaw(), 2 * Math.PI);
-    double yawNeg = Math.IEEEremainder(frameNeg.yaw(), 2 * Math.PI);
+    double yawPos = Math.IEEEremainder(framePos.measurement().solution().yaw(), 2 * Math.PI);
+    double yawNeg = Math.IEEEremainder(frameNeg.measurement().solution().yaw(), 2 * Math.PI);
     double yawDiff = Math.abs(Math.IEEEremainder(yawPos - yawNeg, 2 * Math.PI));
-    double xyDiff = Math.hypot(framePos.x() - frameNeg.x(), framePos.y() - frameNeg.y());
+    double xyDiff =
+        Math.hypot(
+            framePos.measurement().solution().x() - frameNeg.measurement().solution().x(),
+            framePos.measurement().solution().y() - frameNeg.measurement().solution().y());
     assertTrue(yawDiff < 0.1, "yaw should be continuous across +/-pi, got diff=" + yawDiff);
     // 平移连续而非相同：native 在 ±π 附近对 heading 输入有有限灵敏度，0.1 m 仍能捕捉跳跃式不连续。
     assertTrue(xyDiff < 0.1, "translation should be continuous, got diff=" + xyDiff);
@@ -831,16 +845,16 @@ class PhotonFrameSolverTest {
             0.1,
             nanCorners,
             nanCorners);
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera, field, t -> Optional.of(new Rotation2d(0)), () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, nanTarget));
+    var frame = adapter.toFrame(result(1.0, nanTarget));
     // 非有限角点 → 跳过 Constrained；target 有完整 PnP 变换 → 回退 SINGLE_TAG_PNP。
     assertEquals(
-        FrameObservation.SolveStrategy.SINGLE_TAG_PNP,
-        frame.solve(),
+        "SINGLE_TAG_PNP",
+        frame.method(),
         "Non-finite corners must skip Constrained and fall back to single-tag PnP");
-    assertTrue(frame.independentHeading());
+    assertTrue(frame.measurement().solution().independentHeading());
   }
 
   @Test
@@ -865,16 +879,16 @@ class PhotonFrameSolverTest {
             0.1,
             CORNERS,
             threeCorners);
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera, field, t -> Optional.of(new Rotation2d(0)), () -> Optional.of(CALIBRATION));
-    var frame = solver.solve(result(1.0, badTarget));
+    var frame = adapter.toFrame(result(1.0, badTarget));
     // detectedCorners 数量 != 4 → 跳过 Constrained；target 有完整 PnP 变换 → 回退 SINGLE_TAG_PNP。
     assertEquals(
-        FrameObservation.SolveStrategy.SINGLE_TAG_PNP,
-        frame.solve(),
+        "SINGLE_TAG_PNP",
+        frame.method(),
         "Non-4 detectedCorners must skip Constrained and fall back to single-tag PnP");
-    assertTrue(frame.independentHeading());
+    assertTrue(frame.measurement().solution().independentHeading());
   }
 
   @Test
@@ -886,12 +900,13 @@ class PhotonFrameSolverTest {
     var trf = new Transform3d(new Translation3d(2, 0, 0), new Rotation3d());
     var targets = List.of(target(1, .1, trf), target(1, .2, trf));
     var result = multiTagResult(field, camera, 1.0, MULTI_TAG_ROBOT_POSE, targets);
-    var solver =
-        new PhotonFrameSolver(camera, field, t -> Optional.of(new Rotation2d(0)), noCalibration());
-    var frame = solver.solve(result);
+    var adapter =
+        new PhotonFrameAdapter(camera, field, t -> Optional.of(new Rotation2d(0)), noCalibration());
+    var frame = adapter.toFrame(result);
     // 重复 ID 经 countValidTags 返回 0；MultiTag 路径仍返回，但 tagCount=0 → rejection NoTags。
-    assertEquals(0, frame.tagCount(), "Duplicate IDs must produce tagCount=0");
-    assertEquals("NoTags", frame.rejection(field, 1.1));
+    assertEquals(
+        0, frame.measurement().solution().tagCount(), "Duplicate IDs must produce tagCount=0");
+    assertEquals(Status.NO_TAGS, frame.measurement().solution().status());
   }
 
   // === MultiTag 独立性与不调用 heading/calibration ===
@@ -904,8 +919,8 @@ class PhotonFrameSolverTest {
         projectTagsFromPose(field, camera, 0.1, MULTI_TAG_ROBOT_POSE, MULTI_TAG_YAW, 3, 4);
     var result = multiTagResult(field, camera, 1.0, MULTI_TAG_ROBOT_POSE, targets);
     // heading 与 calibration 回调均抛异常：MultiTag 成功时不应调用。
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> {
@@ -914,10 +929,10 @@ class PhotonFrameSolverTest {
             () -> {
               throw new AssertionError("MultiTag must not read calibration");
             });
-    var frame = solver.solve(result);
-    assertEquals(FrameObservation.SolveStrategy.MULTITAG, frame.solve());
-    assertTrue(frame.independentHeading());
-    assertEquals(2, frame.tagCount());
+    var frame = adapter.toFrame(result);
+    assertEquals("MULTITAG", frame.method());
+    assertTrue(frame.measurement().solution().independentHeading());
+    assertEquals(2, frame.measurement().solution().tagCount());
   }
 
   @Test
@@ -928,24 +943,27 @@ class PhotonFrameSolverTest {
         projectTagsFromPose(field, camera, 0.1, MULTI_TAG_ROBOT_POSE, MULTI_TAG_YAW, 3, 4);
     var result = multiTagResult(field, camera, 1.0, MULTI_TAG_ROBOT_POSE, targets);
     // 历史航向与视觉解不同：MultiTag 仍用独立视觉航向，不被 Constrained 覆盖。
-    var solver =
-        new PhotonFrameSolver(
+    var adapter =
+        new PhotonFrameAdapter(
             camera,
             field,
             t -> Optional.of(new Rotation2d(MULTI_TAG_YAW + 1.0)),
             () -> Optional.of(CALIBRATION));
-    var frame1 = solver.solve(result);
-    assertEquals(FrameObservation.SolveStrategy.MULTITAG, frame1.solve());
-    assertTrue(frame1.independentHeading(), "MultiTag must keep independentHeading=true");
-    assertEquals(2, frame1.tagCount());
-    assertEquals(MULTI_TAG_YAW, frame1.yaw(), 1e-9);
-    // 同 solver 递增时间的第二帧：持续独立航向，不读入偏置历史航向。
-    var result2 = multiTagResult(field, camera, 1.02, MULTI_TAG_ROBOT_POSE, targets);
-    var frame2 = solver.solve(result2);
-    assertEquals(FrameObservation.SolveStrategy.MULTITAG, frame2.solve());
+    var frame1 = adapter.toFrame(result);
+    assertEquals("MULTITAG", frame1.method());
     assertTrue(
-        frame2.independentHeading(), "MultiTag must keep independentHeading=true on second frame");
-    assertEquals(2, frame2.tagCount());
-    assertEquals(MULTI_TAG_YAW, frame2.yaw(), 1e-9);
+        frame1.measurement().solution().independentHeading(),
+        "MultiTag must keep independentHeading=true");
+    assertEquals(2, frame1.measurement().solution().tagCount());
+    assertEquals(MULTI_TAG_YAW, frame1.measurement().solution().yaw(), 1e-9);
+    // 同 adapter 递增时间的第二帧：持续独立航向，不读入偏置历史航向。
+    var result2 = multiTagResult(field, camera, 1.02, MULTI_TAG_ROBOT_POSE, targets);
+    var frame2 = adapter.toFrame(result2);
+    assertEquals("MULTITAG", frame2.method());
+    assertTrue(
+        frame2.measurement().solution().independentHeading(),
+        "MultiTag must keep independentHeading=true on second frame");
+    assertEquals(2, frame2.measurement().solution().tagCount());
+    assertEquals(MULTI_TAG_YAW, frame2.measurement().solution().yaw(), 1e-9);
   }
 }

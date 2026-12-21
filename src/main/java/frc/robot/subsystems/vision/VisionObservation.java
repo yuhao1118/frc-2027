@@ -2,6 +2,8 @@
 // 不绑定具体相机厂商；航向辅助观测不额外加权。
 package frc.robot.subsystems.vision;
 
+import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import org.wpilib.math.geometry.Pose2d;
 
 /** 相机交给底盘位姿估计器的观测数据，不绑定具体相机厂商。 */
@@ -13,15 +15,19 @@ public record VisionObservation(
     HeadingSource headingSource,
     String source) {
 
-  /** 历史辅助只提供平移。普通独立解可以修正航向，优质单标签与多标签还可以累计确认。 */
-  public enum HeadingSource {
-    ASSISTED,
-    SINGLE_TAG,
-    QUALIFIED_SINGLE_TAG,
-    MULTI_TAG
+  static VisionObservation fromFrame(AprilTagFrame frame, String camera) {
+    var solution = frame.solution();
+    var noise = frame.noise();
+    return new VisionObservation(
+        solution.pose(),
+        frame.captureTime(),
+        noise.xyStdDev(solution),
+        noise.yawStdDev(solution),
+        solution.headingSource(),
+        camera);
   }
 
   public boolean hasHeading() {
-    return headingSource != HeadingSource.ASSISTED;
+    return headingSource.independent();
   }
 }

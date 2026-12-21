@@ -42,6 +42,7 @@
 | PathPlanner | `2027.0.0-alpha-4.1` | `PathplannerLib.json`，最终轮组约束解算 |
 | ChoreoLib | `2027.0.0-alpha-3` | `ChoreoLib.json`，读取和采样官方轨迹 |
 | PhotonVision | `dev-v2027.0.0-alpha-2-90-g36248706` | `photonlib.json`，相机结果与视觉解算；相机端版本需匹配 |
+| LimelightLib 2 | `2027.1.9-alpha7` | [LimelightLib-alpha7.json](../../vendordeps/LimelightLib-alpha7.json)，可选的 MegaTag1 整帧读取和官方 LimelightSim，无新增 JNI |
 | VisionRuntime | WPILib `2027.0.0-alpha-8`、OpenCV `2027-4.13.0-3` | `VisionRuntime.json`，补充 apriltag、cscore、cameraserver、OpenCV 的 Java/JNI |
 
 这些库由 Gradle 获取，不需逐个手工安装。VisionRuntime 是本项目对 alpha-8 默认依赖集合的补充，当前不能删除；依赖声明见 [VisionRuntime.json](../../vendordeps/VisionRuntime.json) 和 [构建配置](../../build.gradle)。
@@ -115,4 +116,4 @@ PathPlanner、ChoreoLib、Commands v3 没有自己的 JNI 条目，不把它们�
 
 JNI 加载或 GUI 出错时保留第一条错误，核对系统/CPU、JDK、官方运行库和实际下载的原生 artifact，不把 Java 编译通过当作仿真已通过。
 
-实车部署另需授权和标定。当前 alpha-8 官方要求 Systemcore image 14+、FIRST DS alpha-7+；Phoenix `26.70.0-alpha-2` 要求匹配 `26.70.x` 固件，相机端匹配 PhotonVision 版本。操作见 [实车标定](calibration.md)，本指南的安装和桌面检查不授权部署或输出真实电压。
+实车部署另需授权和标定。当前 alpha-8 官方要求 Systemcore image 14+、FIRST DS alpha-7+；Phoenix `26.70.0-alpha-2` 要求匹配 `26.70.x` 固件，启用的相机端需匹配对应 SDK 的版本和数据协议。操作见 [实车标定](calibration.md)，本指南的安装和桌面检查不授权部署或输出真实电压。

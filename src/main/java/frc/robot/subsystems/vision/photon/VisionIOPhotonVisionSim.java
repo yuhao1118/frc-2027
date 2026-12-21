@@ -1,7 +1,10 @@
 // 仿真视觉 IO：生产端向官方 VisionSystemSim.update 提供当前模型位姿，
 // 读取端与实车共用 VisionIOPhotonVision；标准 Field2d 显示模型位姿、相机与可见目标。
-package frc.robot.subsystems.vision;
+package frc.robot.subsystems.vision.photon;
 
+import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.subsystems.vision.VisionIOGroup;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -21,7 +24,7 @@ import org.wpilib.smartdashboard.Field2d;
  * 往返；所有配置相机默认接入，不增加仿真专用解算入口。
  */
 public final class VisionIOPhotonVisionSim implements VisionIO {
-  private final VisionSimProducer producer;
+  private final PhotonSimProducer producer;
   private final VisionIOGroup readers;
 
   public VisionIOPhotonVisionSim(
@@ -32,11 +35,13 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed) {
     var cameraSims = createCameraSims(visionConfig, field, seed);
-    producer = new VisionSimProducer(cameraSims, field, modelPose, placements);
-    // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 PhotonFrameSolver。
+    producer = new PhotonSimProducer(cameraSims, field, modelPose, placements);
+    // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 PhotonFrameAdapter。
     var readerList = new ArrayList<VisionIO>();
     for (var c : cameraSims) {
-      readerList.add(new VisionIOPhotonVision(c.photonCamera(), c.config(), field, heading));
+      readerList.add(
+          new VisionIOPhotonVision(
+              c.photonCamera(), c.config(), field, heading, producer::discardingFrames));
     }
     readers = new VisionIOGroup(readerList);
   }
@@ -63,7 +68,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       sim.enableRawStream(streams);
       sim.enableProcessedStream(streams);
       sim.setMaxSightRange(6);
-      cameras.add(new CameraSim(index, config, photonCamera, sim));
+      cameras.add(new CameraSim(config, photonCamera, sim));
       index++;
     }
     return cameras;
@@ -88,7 +93,6 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
     return producer.debugField();
   }
 
-  /** 仿真相机：索引、配置、与读取端共用的 PhotonCamera，以及生产端投影用的 PhotonCameraSim。 */
-  record CameraSim(
-      int index, VisionConfig.Camera config, PhotonCamera photonCamera, PhotonCameraSim sim) {}
+  /** 仿真相机：配置、与读取端共用的 PhotonCamera，以及生产端投影用的 PhotonCameraSim。 */
+  record CameraSim(VisionConfig.Camera config, PhotonCamera photonCamera, PhotonCameraSim sim) {}
 }

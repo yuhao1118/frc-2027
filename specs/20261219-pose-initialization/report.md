@@ -1,4 +1,78 @@
-# 场地基准与精确对位验收
+# 多来源视觉定位与精确对位验收
+
+## r6 混接两种相机
+
+2026-12-21 · `codex/pose-initialization` · PR #13 · 基线 `90e6f5f` · macOS arm64、Java 25、WPILib 2027.0.0-alpha-8
+
+**同一台车现在可以同时使用 PhotonVision 和 Limelight。** 默认 A/B 仍各有原来的三台 PhotonVision。增加一台 Limelight 的代码示例见[相机配置](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#增加一台相机)。真实设备还需要设置相同的场地图和安装位置。
+
+### 两台相机交给底盘的是什么
+
+| 这一帧提供的证据 | 可以修正什么 | 可以用来确认场地位姿吗 |
+| --- | --- | --- |
+| PhotonVision 联合解，或 Limelight MegaTag1 有至少两个有效参与标签 | 位置和朝向 | 可以，走同一条多标签规则 |
+| PhotonVision 的优质单标签自由朝向解或同一目标的优质 PnP 备选 | 位置和朝向 | 可以，按优质单标签累计 |
+| 普通可靠 PnP，或歧义合格的 MegaTag1 单标签 | 位置和朝向 | 不能单独确认。后者的整车位姿缺少本项目要求的角点质量验证 |
+| 历史航向辅助解 | 位置 | 不能独立验证朝向 |
+| 无解、标签无效或数据损坏 | 不融合 | 不计数，保留相机、时刻和原因 |
+
+[混合相机测试](../../src/test/java/frc/robot/subsystems/vision/MixedVisionTest.java)把同一份场地图和模型位姿交给官方 VisionSystemSim 与 LimelightSim。两台模拟相机通过各自的实际读取端返回多标签结果。模型从 (2, 2) m 移到 (1.2, 2) m 后，交付的有解帧均距对应位置小于 0.25 m。只开 Limelight 和两种相机混接时，沿 `Vision → Drive → PoseState` 都能确认位置，最终平移误差小于 0.12 m。这两个数字是测试断言的上限。
+
+[Limelight 边界测试](../../src/test/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapterTest.java)从官方 SDK 的整帧开始，2.00 s 接收，采集和处理各用 10 ms、50 ms，得到 1.94 s 的蓝方整车位姿 (2 m, 3 m, π/2 rad)。外参已生效。清空该帧的 MegaTag1 位姿、保留两个标签，首次测试误判为 `SOLVED`。按[官方缺失值约定](research.md#r6-官方整帧与仿真)修正后返回 `NO_SOLUTION`，队列里超时的帧也不会进入融合。两组专项测试共 10 项复测通过。
+
+### 只看见一张标签时
+
+![单标签启动时，黄色估计逐渐接近蓝色真值，后相机确认后对位许可变为真](assets/r6-single.png)
+
+本次 `teleop-669c1169` 的 AdvantageScope 截图，时间相对日志起点 +2.16 至 +6.01 s。蓝线为模型真值 X，黄线为估计 X，单位为米。下方从下到上依次是首个可见标签 ID、后相机决定、精确对位许可和驾驶站使能。
+
+- 期望看到高质量单标签持续一致后即可对位。逐帧检查到 +5.263 s 放行为止，只有 5 号标签。全部 50 帧有解结果都是后相机的 `FREE_HEADING_SINGLE_TAG`。首帧曝光超前，未进入融合，底盘共接收 49 帧。最后 15 帧的曝光跨度为 0.841 s。
+- 虚线处出现 `SingleTagConverged`，`Precise` 变为 true。估计为 (12.4966 m, 1.9994 m, −39.987°)，模型为 (12.5 m, 2 m, −40°)。本次在禁用期间确认，+5.272 s 才使能。使能后开始累计的情况由 [VisionTest](../../src/test/java/frc/robot/subsystems/vision/VisionTest.java) 覆盖。
+- +6.126 s 启动侧向对位，+6.266 s 驾驶员接管。+6.896 s 再次启动，+7.036 s 断连取消。+7.196 s 检测快照才首次出现第二个标签。两个动作均按场景要求退出，未验证最终停靠精度。
+
+### 整车仿真和回放
+
+`./gradlew --offline spotlessCheck build simChecks` 通过，259 项常规测试和 6 项模拟驾驶站检查无失败、无跳过。首次迁移时测试还调用旧的帧筛选入口，编译失败，迁移到 `Vision.rejection` 后复测通过。整车用默认三台 PhotonVision，混合厂商由上面的官方仿真和本地 NetworkTables 测试覆盖。
+
+每次执行 `./gradlew --offline simAcceptance -Pscenario=名称`。单标签场景在 `teleop` 上追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。日志在本机 `.trae/acceptance/<场景>-<运行编号>/source.wpilog`。表中编号取前八位。全部场景的整车断言通过，末三次是修正 Limelight 缺失位姿后的重点复测。
+
+| 场景与编号 | 驾驶站使能区间（日志绝对秒） | 底盘接受帧数，原始与回放相同 | 调度事件条数 |
+| --- | --- | ---: | ---: |
+| 单标签 teleop-669c1169 | 266839.767–266841.931 | 112 | 32 |
+| teleop-5b095c43 | 266846.852–266849.015 | 154 | 32 |
+| straight-ad41048d | 266853.936–266856.740 | 123 | 14 |
+| arc-31e51231 | 266861.717–266864.751 | 132 | 14 |
+| restart-e13dcd18 | 266869.529–266870.171、266870.651–266873.731 | 167 | 26 |
+| disable-804ae44e | 266878.531–266879.174 | 71 | 12 |
+| elevator-fc034fa1 | 266884.432–266887.934 | 216 | 32 |
+| 单标签 teleop-c75c5bf2 | 267177.744–267179.924 | 111 | 32 |
+| teleop-1d320c8c | 267184.856–267187.049 | 157 | 32 |
+| straight-dfd7b771 | 267191.946–267194.780 | 123 | 14 |
+
+复测单标签仍在使能前看到 `SingleTagConverged`，两次默认遥控均由后相机 `InitialMultiTagSeed` 初始化。直线停车期间，估计与目标的最大距离两次分别为 1.23 cm、0.78 cm，模型真值与目标的最大距离分别为 1.33 cm、0.67 cm。
+
+对表中 10 份和下面 3 份旧日志的副本逐个执行 `AKIT_LOG_PATH="/绝对路径/副本.wpilog" ./gradlew --offline run`，用 `wpilog_query.py replay-compare` 比较同一回放日志里的原始输出和重算输出。
+
+| 旧输入 | 原始与重算接受帧数 | 确认结果 |
+| --- | ---: | --- |
+| `90e6f5f` 的 teleop-9458ef9c | 112 | 单标签持续一致后放行，许可变化一致 |
+| `90e6f5f` 的 teleop-4aaab36d | 155 | 多标签初始化，许可变化一致 |
+| `106d953` 的 teleop-c69cb27a | 157 | 多标签初始化。源日志没有 Precise，无法比较此项 |
+
+- 13 份中可比较的定位、对位许可和控制输出均一致。控制台文本有差异，11 份还存在事件 JSON 字符串差异。解析后按时间、顺序和字段逐条比对，表中事件及旧日志各 32 条事件全部一致。
+- 每份各有 12 个单侧字段，分别是驾驶站及 Photon 告警、NT4 与仿真接收器计时、仿真位置与速度真值。最早一份另缺 Precise。用 `stats` 读取新帧的 `solution.headingSource` 和旧帧的 `solve`，枚举均可解码。所有仿真、回放和本次独立 AdvantageScope 会话均已关闭。
+
+### 维护与交付复核
+
+| 复核问题 | 依据 |
+| --- | --- |
+| 需求完整性 | FR-6 至 FR-10 覆盖双适配器、混合装配、[公共库](../../src/main/java/frc/robot/lib/vision/)、实车读取端、官方仿真与旧日志。FR-1 至 FR-5 的降级和确认继续运行。 |
+| 范围控制 | 仅引入官方 [LimelightLib 2](../../vendordeps/LimelightLib-alpha7.json) 2027.1.9-alpha7。删除会绕开传入配置的两套车辆 IO。保留原相机安装参数、默认清单、主循环、物理模型、路线、按键和确认阈值。 |
+| 设计合理性 | 加同款相机只改 [VisionConfig](../../src/main/java/frc/robot/subsystems/vision/VisionConfig.java)。新厂商在 [VisionAssembly](../../src/main/java/frc/robot/subsystems/vision/VisionAssembly.java) 接入自己的 IO。读 [PhotonFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/photon/PhotonFrameAdapter.java) 和 [LimelightFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapter.java) 都从 `toFrame` 开始。改对位时间只查 [VisionConvergence](../../src/main/java/frc/robot/subsystems/drive/VisionConvergence.java)。 |
+| 行为正确性 | 改诊断名称、交换两台相机、同次曝光有冲突、单路断连与恢复、重摆、使能中累计均有测试。公共几何的两套安装变换和每机权重见 [AprilTagGeometryTest](../../src/test/java/frc/robot/lib/vision/AprilTagGeometryTest.java)。 |
+| 边界与回归 | 模拟搬位前，PhotonVision 生产端与读取端曾各取一次队列。现在只在读取端取一次，丢弃在途帧并清空旧快照。[读取测试](../../src/test/java/frc/robot/subsystems/vision/photon/VisionTagInputsTest.java)核对读取次数。[回放测试](../../src/test/java/frc/robot/subsystems/vision/FrameObservationTest.java)固定旧枚举 0–7，新键存在但为空时不补旧值。 |
+| 一致性 | 对照[定位导读](../../docs/guidance/localization-walkthrough.md)、[日志契约](../../docs/reference/logging.md)、[仿真场景](../../docs/reference/verification-scenarios.md)和实际日志。适配器用 `CameraFrame` 绑定测量与方法名，日志按同序分列，定长测量每帧 144 字节。仿真索引可能与实车顺序不同，查同批 Cameras 得到逻辑名。 |
+| 交付可信度 | 仅验证 macOS arm64 桌面环境。未连接真实相机、手柄和机器人，未测试 Windows、Linux、部署或实车时延、固件、精度。实际接入前须核对地图、外参和误差系数，错误外参可以让多帧稳定地偏向同一方向。本次只读取 MegaTag1，未启用 MegaTag2。 |
 
 ## r4 多台相机同时拍照时，能否对位
 
@@ -43,7 +117,7 @@ r3 先运行上述用例，前两项失败。r4 复跑通过。另用四次双�
 
 | 队员的问题 | 按计划找到的实际入口 | 应保持不变 |
 | --- | --- | --- |
-| 想提高优质标签的面积要求 | 从 `VisionIOPhotonVision.updateInputs` 进入 [PhotonFrameSolver.solve](../../src/main/java/frc/robot/subsystems/vision/PhotonFrameSolver.java)，先看选择顺序，再看 `solveFromSeed`、`qualifies` 和 `MIN_AREA_PERCENT`。改解算器及对应测试 | `FrameObservation` 的 109 字节布局、旧枚举序号、检测标签显示和底盘计时 |
+| 想提高优质标签的面积要求 | 从 `VisionIOPhotonVision.updateInputs` 进入 [PhotonFrameSolver.solve](https://github.com/yuhao1118/frc-2027/blob/90e6f5fcd6ca777083015fa032f785cf5e100bec/src/main/java/frc/robot/subsystems/vision/PhotonFrameSolver.java)，先看选择顺序，再看 `solveFromSeed`、`qualifies` 和 `MIN_AREA_PERCENT`。改解算器及对应测试 | `FrameObservation` 的 109 字节布局、旧枚举序号、检测标签显示和底盘计时 |
 | 想调短缺样后的角度容差 | 从 `DriveLateralAlign` 或 `DriveToPose` 的 `precise()` 追到 `PoseState`、`Drive.publishState` 和 `DrivePoseEstimator.precise`。进 [FieldPoseConfirmation.observe](../../src/main/java/frc/robot/subsystems/drive/FieldPoseConfirmation.java) 查 `RECHECK`，测试在 `FieldPoseConfirmationTest` | 多标签持续确认的角度容差、[VisionConvergence](../../src/main/java/frc/robot/subsystems/drive/VisionConvergence.java) 的帧数和时间、手柄绑定及自动首段 |
 
 从[定位导读](../../docs/guidance/localization-walkthrough.md#8-健康与质量)可复核第五张照片的例子。只查识别线仍从 `TagPoses` 进入。[Limelight 复用评估](research.md#下次多接一路-limelight-时)列出装配与数据转换的剩余工作。此次没有接入 Limelight。

@@ -1,23 +1,64 @@
-# 实施计划 r4
+# 实施计划 r6
 
-## 从两个问题进入
+## 读代码时从哪里开始
 
-- **相机到底选了哪个解？** 预计从 `vision/VisionIOPhotonVision` 到 `PhotonFrameSolver.solve`。依次读联合解、单标签初值与地面约束、备用独立解、历史辅助和无解。角点与空间检查放在对应分支之后。
-- **现在能否对位？** 从 `DriveLateralAlign` 或 `DriveToPose` 读取 `PoseState.precise()`，回到 `Drive.publishState` 和 `DrivePoseEstimator`。确认、失效和恢复进入 `FieldPoseConfirmation`，只查连续帧数时再读 `VisionConvergence`。
+1. **接一台新相机**，从 `VisionConfig` 声明设备，沿 `VisionAssembly` 到相应的 `VisionIO`。设备如何读数、是否需要自己求解，在对应厂商目录内看。
+2. **确认某张照片有何用途**，看 `AprilTagFrame` 的解算状态和航向来源。`Vision` 在记录后做通用检查，去重并按曝光时刻交付。
+3. **判断能否对位**，从 `DriveLateralAlign` 或 `DriveToPose` 的 `PoseState.precise()` 回到 `Drive.publishState`。底盘只看 `VisionObservation`，继续由 `FieldPoseConfirmation` 核对资格和误差，`VisionConvergence` 计时。
 
-### 预计布局与取舍
+`同一份配置 → 各设备 IO → VisionIOGroup → 记录与回放 → Vision → Drive → PoseState`
 
-| 位置 | 本次调整与理由 |
+### 两种相机可以给出相同的答案
+
+| 输入 | 设备内部完成的工作 | 交给共用层的含义 |
+| --- | --- | --- |
+| PhotonVision 看清一张标签 | 用角点和内参自由求车头角，必要时回退到同张照片的优质 PnP | 独立位置和车头角，有优质单标签资格 |
+| PhotonVision 的历史航向辅助结果 | 只把图像独立测出的平移交给融合 | 只修正位置，无确认资格 |
+| Limelight MegaTag1 给出整车位姿和两个有效标签 | 读取同一包中的位姿、时间和标签，检查有效性 | 与合格的 PhotonVision 联合解具有相同的多标签能力 |
+| Limelight MegaTag1 给出单标签位姿 | 检查同包单标签歧义和距离 | 可靠时作为普通独立单标签融合，缺少优质角点证据，不能直接累计 |
+| 两家均未解出 | 各自解释无解或无标签 | 保留来源和时刻，公共筛选记录拒绝原因 |
+
+## 文件与职责
+
+相邻先例是 `subsystems/vision/VisionIOGroup` 组合不同 IO、`lib/hardware/reset` 复用纯算法。沿用这两个分工。只有装配知道要实例化哪些实现。
+
+| 预计位置 | 变化与理由 |
 | --- | --- |
-| `vision/PhotonFrameSolver`、`VisionIOPhotonVision` | 现有每台相机一个的内部 Solver 移为包内类，命名沿用 PhotonVision 读取端。把厂商初值、标定与求解集中于此。像相邻 `VisionSimProducer` 一样可从文件名找到算法入口。 |
-| `vision/FrameObservation`、`VisionObservation` | 保留每张照片的日志数据、筛选与给底盘的分类。相机安装变换由视觉包现有相机配置提供，仿真使用同一份外参。 |
-| `vision/Vision` → `drive/Drive` → `DrivePoseEstimator` | 按曝光时刻提交同组观测，保留单帧调用。Drive 继续只转交，估计器查历史、执行融合或重置并记录结果。 |
-| `drive/FieldPoseConfirmation` → `VisionConvergence` | 前者持有确认状态和后者，管理确认与失效。后者只按曝光时间累计一致观测。快速复核与连续确认单独表达容差。 |
-| 对应测试、两个模块规则、定位导读和日志说明 | 解算测试随入口改名，增加同曝顺序与状态转换测试。说明决策与日志如何对应，保留既有截图和修订历史。 |
+| `subsystems/vision/VisionConfig`、`VisionAssembly` | 每台设备具有唯一逻辑名、设备地址和对应类型的配置。只在装配选择实现。移除重复读取相机清单的 `VisionIOCombatA/B`，沿用 `Robot.configsFor` 给出的 A/B 清单。提前拒绝重复逻辑名和同一设备重复订阅 |
+| `vision/photon/` | 将 `VisionIOPhotonVision`、`PhotonFrameAdapter`、`VisionIOPhotonVisionSim`、`PhotonSimProducer` 聚在一起。厂商对象、角点校验、内参、选解顺序和方法名只在这里使用。运行时用传入的布局、安装变换、曝光历史和标定数据 |
+| `vision/limelight/` | 新增 `VisionIOLimelight`、`VisionIOLimelightSim` 和 `LimelightFrameAdapter`。连接、队列和关闭属于 IO。适配器只处理单帧，可单测 |
+| `lib/vision/` | `AprilTagFrame` 保存时刻和相机身份，`AprilTagSolution` 表达解算结果与能力。`AprilTagGeometry` 封装从标签变换反推整车位姿、有限性与参与标签合法性。`AprilTagNoise` 用距离、有效标签数、注入的标定系数和下限求标准差。只依赖 Java 和 WPILib，不加载布局、不访问网络、不读本队配置 |
+| `vision/VisionIO`、`VisionIOGroup` | 继续一套接口。汇总同构的帧、相机状态、逐相机检测快照和丢帧数，偏移局部索引。设备方法名仅作日志诊断 |
+| `vision/Vision`、`VisionObservation` | 保留全局合法性、场地范围、曝光时间、跨相机排序和逐相机去重。把合法帧变成底盘观测。航向来源只定义一次，必要时调整底盘相应类型引用，底盘不查看厂商或诊断名 |
+| `vision/replay/`、`scripts/wpilog_query.py` | 旧 `FrameObservation` 和旧枚举只用于兼容原生回放。查询工具读两版布局，旧策略到通用能力的转换只在旧输入边界 |
+| 测试及文档 | 与生产目录对应，更新视觉规则、底盘引用、定位导读、日志契约、架构及仿真说明，查找旧路径。保留历史报告 |
 
-把新规则继续放进原文件能减少文件移动，但队员找相机算法要先打开回放记录，找确认状态要遍历采样、融合和重置。只移动两项有独立生命周期的职责。保持生产端为单一实现，不加策略注册表、全局状态或额外线程。
+### 哪些数学值得共用
 
-### FR-4 同一时刻只决定一次
+已知标签在场地的位置、镜头看到的标签变换和相机安装变换，即可反推整车位姿。库接收原生几何量。设备已给整车位姿时直接使用。两个来源共用标签 ID 合法性、几何有效性和带参数的距离误差模型。队伍的相机摆放、训练阈值、场地选择、放行策略留在调用方。新布局由 `FieldAssembly` 注入，同一原生 `Field` 供所有设备使用。
+
+如果让所有设备都交角点，已经算出整车位姿的设备就得伪造输入。如果只给公共层一个位姿，历史航向会被当成一次新的方向测量。因此共用观测能力，保留各自的求解入口。不新建第二层 IO 接口、通用策略注册表或按厂商大分支的求解器。
+
+## 装配和时间
+
+- REAL 只为配置中出现的设备创建对应读取端。逻辑名用于日志与去重，设备名用于连接。PhotonVision 做原有每相机最多 32 帧读取。Limelight 按时间戳排空有界 NT 队列，只从同一包取位姿与标签，能观察到的超额按丢帧记。关闭组合时依次释放子 IO，不关闭共享 NT 实例。
+- 使用原版 `vendordeps/LimelightLib-alpha7.json`。两家各自排空一次原始队列，实车和 SIM 调用同一适配器的 `toFrame`，依次取时间、获取解、组装帧。不统一原始类型，不设第二个通用适配器接口。Photon 在 `solvePose` 保留降级链，Limelight 在 `readMegaTagPose` 获取 MT1 蓝方整车解。已见标签与参与定位的标签分开。
+- Limelight 的 `readResultsQueue()` 取得完整 `LimelightResults`。接收时间减拍照和处理延迟一次，保留原帧序号和未知同步年龄。检查解码、同帧场地标签、距离、延迟和位姿，普通单标签歧义取 [0, 0.20]。不发送外参、朝向或管线。连接用接收新鲜度判断，断连清快照，无标签帧仍表示在线。
+- SIM 在各自生产端使用单个 PhotonVision 模拟系统、每台 Limelight 的官方 LimelightSim。按相机名隔离，统一从底盘模型真值和共享场地提供输入，摆放后清理在途旧帧。Limelight 仿真设置放在 SIM IO，有独立生命周期时再提取。验证同一批设备可得到两种来源的帧。若 SDK 与当前版本存在严重不兼容，报告证据，不改包绕过。
+- REPLAY 不建设备。仍先更新里程计，随后读取并记录视觉，再融合、发布。不增线程或第二个位姿源。MT2 暂不发送朝向，后续新增时须以航向辅助能力交付。
+
+## 日志迁移
+
+- 保留 `Logger.processInputs("Vision/Frames", ...)`。新输入记录 `Measurements` 的固定大小 `AprilTagFrame[]`。记录局部转全局后的相机索引、序号、曝光和发布时间、同步信息、蓝方位姿、距离、歧义、标签数、解算状态及航向来源。必要的观测权重参数与该帧关联。`Methods` 为同序的诊断字符串，改名或缺失不影响计算。保留 `Cameras`、`Connected`、`TagIds`、`TagCameraIndices` 和 `DroppedFrames`。
+- 新日志只写一份帧。原生 `fromLog` 在没有新键时才读旧 `Frames`，旧帧沿用 109 字节和枚举 0–7 的含义。新键存在但为空表示没有新帧，不能读回旧值。隔离旧版筛选例外和资格映射，不用最新画面补旧证据。沿用 `@AutoLog` 生成，不手改生成物。
+- 旧查询路径 `/Vision/Frames/Frames` 仅用于旧日志，更新脚本和使用说明，控制与放行输出键不变。新旧回放都重算筛选、去重、融合与许可，不重跑相机端算法。
+
+## 用下一次改动检查结构
+
+- 再加一台同型号相机，只改对应车的配置。再加一个直接输出位姿的品牌，增加其 IO、配置和装配选择，复用现有帧和公共逻辑。
+- 调 PhotonVision 面积门槛只进 `vision/photon/`。变更 Limelight SDK 输入只改 `vision/limelight/`。调整放行时间只改 `VisionConvergence`。另一支队伍可以带走 `lib/vision`，自行传入安装变换、标签集合与误差系数。
+
+## FR-4 同一时刻只决定一次
 
 1. 先沿用逐相机筛选和去重。在本次输入中把完全相同的曝光时间作为一组，不引入时间窗口或跨周期等待。相机编号不参与选择，普通帧可融合但不参与确认。
 2. 未确认时，按同一份融合前历史检查组内所有合格的独立证据。任一超差就清除两类累计，本组不放行。全部吻合时优先多标签，整组只计一次。短缺样后的快速复核也先检查同组冲突。
@@ -26,16 +67,16 @@
 
 ### 用下次改动检验结构
 
-- 将优质单标签的面积门槛调高，只改 `PhotonFrameSolver` 及对应测试。旧日志、显示的 Tag ID 和底盘持续时间都应保持原义。
+- 将优质单标签的面积门槛调高，只改 `PhotonFrameAdapter` 及对应测试。旧日志、显示的 Tag ID 和底盘持续时间都应保持原义。
 - 调整短缺样复核的角度容差，只改 `FieldPoseConfirmation` 及对应测试。多标签持续确认阈值、视觉解算和辅助命令应保持不变。
 
 ## FR-1 这张图能否独立纠正朝向
 
-从 `subsystems/vision/PhotonFrameSolver` 读。REAL/SIM 复用同一解算，先取 MultiTag。无联合解时，单一已知 Tag 需有四个有效角点、歧义度 0～0.10、画面面积至少 0.20%、距离在 (0, 2.5] m，初步位姿有限、场内且贴近地面。初值要求高度偏差 ≤ 0.20 m，俯仰和横滚分别 ≤ 15°。
+从 `subsystems/vision/photon/PhotonFrameAdapter` 读。REAL/SIM 复用同一解算，先取 MultiTag。无联合解时，单一已知 Tag 需有四个有效角点、歧义度 0～0.10、画面面积至少 0.20%、距离在 (0, 2.5] m，初步位姿有限、场内且贴近地面。初值要求高度偏差 ≤ 0.20 m，俯仰和横滚分别 ≤ 15°。
 
 用该目标自身的 PnP 作起点，PhotonVision 调用 `headingFree=true` 且航向权重为 0。按现有版本接口提供所需航向样本，不能使用历史车头角作为答案。检查输出有限、场地范围及与原独立解的一致性。实现时取同帧平移差 ≤ 15 cm、最短航向差 ≤ 5°，供训练验证。自由解不可用时保留合格的原 PnP。低质量目标不走这两个优质分支，维持普通约束解与原降级链，坏角点、无效歧义或无效空间关系不得冒充优质解。
 
-`FrameObservation` 保留原布局和枚举序号，末尾追加自由朝向和优质 PnP 策略，在曝光帧中记录资格，避免用最新检测快照补过去的面积。由 `Vision` 筛选、排序、去重后经 `VisionObservation` 区分普通融合、优质单标签、多标签。旧单标签没有充分质量证据，回放不升级。每张图仅送一个解。
+r4 的 `FrameObservation` 保留原布局和枚举序号供回放。r6 由每个 IO 在新观测中记录资格，避免用最新检测快照补过去的面积。由 `Vision` 筛选、排序、去重后经 `VisionObservation` 区分普通融合、优质单标签、多标签。旧单标签没有充分质量证据，回放不升级。每张图仅送一个解。
 
 ## FR-2/3 什么时候允许精确对位
 
@@ -48,4 +89,4 @@
 
 显式重置或禁用时新鲜多标签初始化优先。新鲜指曝光年龄小于 0.5 s。保留原复核，已确认过且仅出现 [0.1, 0.5) s 的采样中断、设备健康无复位，恢复后新鲜多标签在 10 cm 和 5° 内可立即复核。其余重新完整累计。重置、失效和跨采样缺口清理未完成的累计，重置前或历史外观测不参与。运行中确认和复核均不调用 reset。用已有 Decision 标识确认来源，PoseState 仍只发布快照。
 
-后续调整图像质量只改视觉侧，调整持续时长只改底盘侧。保持驾驶命令、仿真生产端与日志恢复入口不变。同步两个模块 AGENTS、定位导读和日志契约。从“为何不能对位”核对放行证据，从“只看到了哪些 Tag”确认检测显示不受影响。
+后续调整图像质量只改视觉侧，调整持续时长只改底盘侧。保持驾驶命令、官方仿真生产方式与原生回放路径。同步两个模块 AGENTS、定位导读和日志契约。从“为何不能对位”核对放行证据，从“只看到了哪些 Tag”确认检测显示不受影响。

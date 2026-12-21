@@ -2,8 +2,8 @@
 // 每次曝光先核对所有独立证据，再决定初始化、短时缺样后的复核或持续确认。
 package frc.robot.subsystems.drive;
 
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.subsystems.vision.VisionObservation;
-import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -119,7 +119,7 @@ final class FieldPoseConfirmation {
           switch (observation.headingSource()) {
             case MULTI_TAG -> multiTagTolerance.matches(expected, observation.pose());
             case QUALIFIED_SINGLE_TAG -> SINGLE_TAG.matches(expected, observation.pose());
-            case ASSISTED, SINGLE_TAG -> true;
+            case NONE, ASSISTED, SINGLE_TAG -> true;
           };
       if (!matches) {
         return false;

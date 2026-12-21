@@ -42,7 +42,7 @@ HINT_FIELDS = "用 --match 筛选，或用 --out 导出完整列表"
 @wpistruct.make_wpistruct
 @dataclasses.dataclass
 class FrameObservation:
-    """相机解算的一帧观测，对应 frc.robot.subsystems.vision.FrameObservation。
+    """相机解算的一帧观测，对应 frc.robot.subsystems.vision.replay.FrameObservation。
 
     成员名与 Java 记录保持一致。solve 在 Java 中是枚举，枚举名称取自日志记录的布局。
     """
@@ -67,6 +67,47 @@ class FrameObservation:
 
 @wpistruct.make_wpistruct
 @dataclasses.dataclass
+class AprilTagSolution:
+    """已选中的整车位姿、解算状态与航向证据。"""
+
+    x: wpistruct.double
+    y: wpistruct.double
+    z: wpistruct.double
+    roll: wpistruct.double
+    pitch: wpistruct.double
+    yaw: wpistruct.double
+    tagCount: wpistruct.int32
+    distance: wpistruct.double
+    ambiguity: wpistruct.double
+    status: wpistruct.int32
+    headingSource: wpistruct.int32
+
+
+@wpistruct.make_wpistruct
+@dataclasses.dataclass
+class AprilTagNoise:
+    xyBaseMeters: wpistruct.double
+    xyFloorMeters: wpistruct.double
+    yawBaseRadians: wpistruct.double
+    yawFloorRadians: wpistruct.double
+
+
+@wpistruct.make_wpistruct
+@dataclasses.dataclass
+class AprilTagFrame:
+    """当前相机输入，成员与 frc.robot.lib.vision 中的三个记录一致。"""
+
+    cameraIndex: wpistruct.int32
+    sequence: wpistruct.int64
+    captureTime: wpistruct.double
+    publishTime: wpistruct.double
+    timeSyncAge: wpistruct.double
+    solution: AprilTagSolution
+    noise: AprilTagNoise
+
+
+@wpistruct.make_wpistruct
+@dataclasses.dataclass
 class FusionParameters:
     """定位融合的标准差，对应 frc.robot.subsystems.drive.DrivePoseEstimator.FusionParameters。"""
 
@@ -74,7 +115,10 @@ class FusionParameters:
     odometryYaw: wpistruct.double
 
 
-CUSTOM_STRUCTS = {"FrameObservation": FrameObservation, "FusionParameters": FusionParameters}
+CUSTOM_STRUCTS = {
+    cls.__name__: cls
+    for cls in (FrameObservation, AprilTagFrame, AprilTagSolution, AprilTagNoise, FusionParameters)
+}
 
 
 # ── 读取日志 ────────────────────────────────────────────────────────
@@ -259,6 +303,9 @@ def decoding_class(log, name):
             f"{name} 的字段定义与日志布局不一致，请同步修改脚本里的定义\n"
             f"日志：{logged}\n脚本：{defined}"
         )
+    for field_type, _ in struct_fields(cls):
+        if field_type in CUSTOM_STRUCTS:
+            decoding_class(log, field_type)
     return cls
 
 
@@ -307,9 +354,10 @@ def read_member(cls, value, field_name):
     return member
 
 
-def struct_values(cls, value, enums):
+def struct_values(cls, value, enums_by_type):
     """把一个 struct 展开成 {成员路径: 标量}，嵌套的 struct 继续展开。"""
     values = {}
+    enums = enums_by_type.get(cls.__name__, {})
     for field_type, field_name in struct_fields(cls):
         member = read_member(cls, value, field_name)
         if field_name in enums:
@@ -318,7 +366,7 @@ def struct_values(cls, value, enums):
         if nested is None:
             values[field_name] = member
         else:
-            for leaf_name, leaf_value in struct_values(nested, member, enums).items():
+            for leaf_name, leaf_value in struct_values(nested, member, enums_by_type).items():
                 values[field_name + "." + leaf_name] = leaf_value
     return values
 
@@ -343,7 +391,10 @@ def make_flattener(entry, log):
 def make_struct_flattener(entry, log):
     name, is_array = struct_info(entry.kind)
     cls = decoding_class(log, name)
-    enums = enum_tables(log.schemas.get(name, ""))
+    enums = {
+        type_name: enum_tables(log.schemas.get(type_name, ""))
+        for type_name in CUSTOM_STRUCTS
+    }
 
     def flatten_struct(value):
         if not is_array:

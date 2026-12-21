@@ -5,10 +5,13 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
+import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagSolution;
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
+import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.vision.FrameObservation.SolveStrategy;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayDeque;
 import java.util.Arrays;
@@ -21,7 +24,7 @@ import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
 class VisionTest {
-  // 用结构化 FrameObservation 投递帧，复用真实 Vision 的过滤路径（不经 Gson）。
+  // 用结构化 AprilTagFrame 投递帧，复用真实 Vision 的过滤路径（不经 Gson）。
   private static class FakeVision implements VisionIO {
     private long sequence;
     private double captureTime = -1;
@@ -45,28 +48,21 @@ class VisionTest {
       inputs.cameras = new String[] {"test"};
       inputs.connected = new boolean[] {connected};
       if (captureTime < 0) {
-        inputs.frames = new FrameObservation[0];
+        inputs.measurements = new AprilTagFrame[0];
         return;
       }
+      var heading = HeadingSource.ASSISTED;
+      if (tagCount > 1) {
+        heading = HeadingSource.MULTI_TAG;
+      }
+      var solution =
+          new AprilTagSolution(
+              x, 0, .3, 0, 0, Math.toRadians(30), tagCount, 2, .1, Status.SOLVED, heading);
       var frame =
-          new FrameObservation(
-              0,
-              sequence,
-              captureTime,
-              captureTime,
-              0,
-              x,
-              0,
-              0.3,
-              0,
-              0,
-              Math.toRadians(30),
-              tagCount,
-              2,
-              0.1,
-              tagCount > 1,
-              SolveStrategy.MULTITAG);
-      inputs.frames = new FrameObservation[] {frame};
+          new AprilTagFrame(
+              0, sequence, captureTime, captureTime, 0, solution, VisionConfig.DEFAULT_NOISE);
+      inputs.methods = new String[] {"unknown-vendor-" + sequence};
+      inputs.measurements = new AprilTagFrame[] {frame};
     }
   }
 
@@ -110,25 +106,12 @@ class VisionTest {
   }
 
   // 位姿在 (2.5, 3.0, 30°) 的一帧；标签数、距离和是否带独立航向由参数给出。
-  private static FrameObservation frame(
-      double time, int tagCount, double distance, boolean independentHeading, SolveStrategy solve) {
-    return new FrameObservation(
-        0,
-        1,
-        time,
-        time + .01,
-        0,
-        2.5,
-        3.0,
-        0,
-        0,
-        0,
-        Math.toRadians(30),
-        tagCount,
-        distance,
-        .05,
-        independentHeading,
-        solve);
+  private static AprilTagFrame frame(
+      double time, int tagCount, double distance, HeadingSource source) {
+    var solution =
+        new AprilTagSolution(
+            2.5, 3, 0, 0, 0, Math.toRadians(30), tagCount, distance, .05, Status.SOLVED, source);
+    return new AprilTagFrame(0, 1, time, time + .01, 0, solution, VisionConfig.DEFAULT_NOISE);
   }
 
   @Test
@@ -201,53 +184,92 @@ class VisionTest {
 
   @Test
   void constrainedFrameFusesTranslationOnly() {
-    singleTagBeforeMultiTag(SolveStrategy.CONSTRAINED);
+    singleTagBeforeMultiTag(HeadingSource.ASSISTED);
   }
 
   @Test
   void singleTagHeadingCannotClaimTheFirstMultiTagSeed() {
-    singleTagBeforeMultiTag(SolveStrategy.SINGLE_TAG_PNP);
+    singleTagBeforeMultiTag(HeadingSource.SINGLE_TAG);
   }
 
-  private static VisionIO queuedCameras(ArrayDeque<FrameObservation> frames, String... cameras) {
+  private static VisionIO queuedCameras(ArrayDeque<AprilTagFrame> frames, String... cameras) {
     return new VisionIO() {
       @Override
       public void updateInputs(VisionIOInputs inputs) {
         inputs.cameras = cameras;
         inputs.connected = new boolean[cameras.length];
         Arrays.fill(inputs.connected, true);
-        inputs.frames = frames.toArray(FrameObservation[]::new);
+        inputs.measurements = frames.toArray(AprilTagFrame[]::new);
         frames.clear();
       }
     };
   }
 
   @Test
+  void sortingUsesExposureRatherThanArrivalAndDiagnosticsNeverChangeTheDecision() {
+    beginDisabled();
+    try {
+      for (var method : new String[] {"custom", "MULTITAG", "CONSTRAINED"}) {
+        var state = new PoseState(Timer::getTimestamp);
+        var frames = new ArrayDeque<AprilTagFrame>();
+        var io = queuedCameras(frames, "a", "b");
+        try (var drive = drive(state);
+            var vision =
+                new Vision(
+                    new VisionIO() {
+                      @Override
+                      public void updateInputs(VisionIOInputs inputs) {
+                        io.updateInputs(inputs);
+                        inputs.methods = new String[inputs.measurements.length];
+                        Arrays.fill(inputs.methods, method);
+                      }
+                    },
+                    FieldAssembly.create(),
+                    drive)) {
+          drive.readInputs();
+          advance(drive);
+          double now = Timer.getTimestamp();
+          // 晚拍的第二台相机先到，若按到达次序播种会错误地把原点当成初始位姿。
+          var earlier = frame(now - .05, 2, 1, HeadingSource.MULTI_TAG);
+          var later = stationaryFrame(1, 2, HeadingSource.MULTI_TAG, 0);
+          frames.add(later);
+          frames.add(earlier);
+          cycle(drive, vision);
+          assertTrue(state.precise());
+          assertTrue(state.getPose().getX() > 1, method);
+        }
+      }
+    } finally {
+      SimHooks.resumeTiming();
+    }
+  }
+
+  @Test
   void conflictAtFifthExposureBlocksBothCameraOrders() {
-    assertFalse(preciseAfterFiveExposures(0, SolveStrategy.MULTITAG, .30));
-    assertFalse(preciseAfterFiveExposures(1, SolveStrategy.MULTITAG, .30));
+    assertFalse(preciseAfterFiveExposures(0, HeadingSource.MULTI_TAG, .30));
+    assertFalse(preciseAfterFiveExposures(1, HeadingSource.MULTI_TAG, .30));
   }
 
   @Test
   void simultaneousSingleAndMultiTagCountAsMultiInBothOrders() {
-    assertTrue(preciseAfterFiveExposures(0, SolveStrategy.FREE_HEADING_SINGLE_TAG, 0));
-    assertTrue(preciseAfterFiveExposures(1, SolveStrategy.FREE_HEADING_SINGLE_TAG, 0));
+    assertTrue(preciseAfterFiveExposures(0, HeadingSource.QUALIFIED_SINGLE_TAG, 0));
+    assertTrue(preciseAfterFiveExposures(1, HeadingSource.QUALIFIED_SINGLE_TAG, 0));
   }
 
   @Test
   void agreeingMultiTagCamerasAllowAlignmentInBothOrders() {
-    assertTrue(preciseAfterFiveExposures(0, SolveStrategy.MULTITAG, 0));
-    assertTrue(preciseAfterFiveExposures(1, SolveStrategy.MULTITAG, 0));
+    assertTrue(preciseAfterFiveExposures(0, HeadingSource.MULTI_TAG, 0));
+    assertTrue(preciseAfterFiveExposures(1, HeadingSource.MULTI_TAG, 0));
   }
 
   // 使能后静止在原点。前相机始终多标签，后相机可在第 5 次曝光发生偏差。
   private boolean preciseAfterFiveExposures(
-      int frontIndex, SolveStrategy rearSolve, double finalRearX) {
+      int frontIndex, HeadingSource rearSolve, double finalRearX) {
     SimHooks.pauseTiming();
     var names = new String[2];
     names[frontIndex] = "front";
     names[1 - frontIndex] = "rear";
-    var frames = new ArrayDeque<FrameObservation>();
+    var frames = new ArrayDeque<AprilTagFrame>();
     var state = new PoseState(Timer::getTimestamp);
     try (var drive =
             new Drive(
@@ -256,7 +278,7 @@ class VisionTest {
       for (int exposure = 1; exposure <= 5; exposure++) {
         SimHooks.stepTiming(.08);
         double rearX = exposure == 5 ? finalRearX : 0;
-        frames.add(stationaryFrame(frontIndex, exposure, SolveStrategy.MULTITAG, 0));
+        frames.add(stationaryFrame(frontIndex, exposure, HeadingSource.MULTI_TAG, 0));
         frames.add(stationaryFrame(1 - frontIndex, exposure, rearSolve, rearX));
         cycle(drive, vision);
         if (exposure < 5) {
@@ -269,34 +291,37 @@ class VisionTest {
     }
   }
 
-  private static FrameObservation stationaryFrame(
-      int camera, int sequence, SolveStrategy strategy, double x) {
+  private static AprilTagFrame stationaryFrame(
+      int camera, int sequence, HeadingSource strategy, double x) {
     double time = Timer.getTimestamp();
-    int tags = strategy == SolveStrategy.MULTITAG ? 2 : 1;
-    return new FrameObservation(
-        camera, sequence, time, time, 0, x, 0, 0, 0, 0, 0, tags, 1.5, .05, true, strategy);
+    int tags = strategy == HeadingSource.MULTI_TAG ? 2 : 1;
+    return new AprilTagFrame(
+        camera,
+        sequence,
+        time,
+        time,
+        0,
+        new AprilTagSolution(x, 0, 0, 0, 0, 0, tags, 1.5, .05, Status.SOLVED, strategy),
+        VisionConfig.DEFAULT_NOISE);
   }
 
   @Test
   void onlyQualifiedIndependentSingleTagsCanEstablishReference() {
-    verifySingleTagSequence(SolveStrategy.FREE_HEADING_SINGLE_TAG, true, true);
-    verifySingleTagSequence(SolveStrategy.QUALIFIED_SINGLE_TAG_PNP, true, true);
-    verifySingleTagSequence(SolveStrategy.SINGLE_TAG_PNP, true, false);
-    verifySingleTagSequence(SolveStrategy.LOWEST_AMBIGUITY, true, false);
-    verifySingleTagSequence(SolveStrategy.CONSTRAINED, false, false);
-    verifySingleTagSequence(SolveStrategy.HEADING_ASSISTED_SINGLE_TAG, false, false);
+    verifySingleTagSequence(HeadingSource.QUALIFIED_SINGLE_TAG, true, true);
+    verifySingleTagSequence(HeadingSource.SINGLE_TAG, true, false);
+    verifySingleTagSequence(HeadingSource.ASSISTED, false, false);
   }
 
   private void verifySingleTagSequence(
-      SolveStrategy strategy, boolean independent, boolean qualifies) {
+      HeadingSource strategy, boolean independent, boolean qualifies) {
     beginDisabled();
-    var frames = new ArrayDeque<FrameObservation>();
+    var frames = new ArrayDeque<AprilTagFrame>();
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive = drive(poseState);
         var vision = new Vision(queuedCameras(frames, "test"), FieldAssembly.create(), drive)) {
       for (int i = 0; i < 150; i++) {
         SimHooks.stepTiming(.04);
-        frames.add(frame(Timer.getTimestamp(), 1, 1, independent, strategy));
+        frames.add(frame(Timer.getTimestamp(), 1, 1, strategy));
         cycle(drive, vision);
         if (i < 20 || !qualifies) {
           assertFalse(poseState.precise(), strategy.name());
@@ -314,15 +339,15 @@ class VisionTest {
     }
   }
 
-  private void singleTagBeforeMultiTag(SolveStrategy first) {
+  private void singleTagBeforeMultiTag(HeadingSource first) {
     beginDisabled();
-    var frames = new ArrayDeque<FrameObservation>();
+    var frames = new ArrayDeque<AprilTagFrame>();
     var io = queuedCameras(frames, "test");
-    boolean independentHeading = first == SolveStrategy.SINGLE_TAG_PNP;
+    boolean independentHeading = first == HeadingSource.SINGLE_TAG;
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive = drive(poseState);
         var vision = new Vision(io, FieldAssembly.create(), drive)) {
-      frames.add(frame(Timer.getTimestamp(), 1, 2, independentHeading, first));
+      frames.add(frame(Timer.getTimestamp(), 1, 2, first));
       cycle(drive, vision);
       assertTrue(poseState.getPose().getX() > .1);
       if (independentHeading) {
@@ -335,7 +360,7 @@ class VisionTest {
 
       // 同一静止位置，40 ms 后的多标签仍应建立完整场地基准。
       SimHooks.stepTiming(.04);
-      frames.add(frame(Timer.getTimestamp(), 2, 2, true, SolveStrategy.MULTITAG));
+      frames.add(frame(Timer.getTimestamp(), 2, 2, HeadingSource.MULTI_TAG));
       cycle(drive, vision);
       assertTrue(poseState.precise());
       assertEquals(2.5, poseState.getPose().getX(), 1e-9);

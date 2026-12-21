@@ -1,11 +1,16 @@
 // 每台相机独立把 PhotonVision 原始结果解成一张可回放的观测。
 // 真实与仿真按同一顺序尝试联合解、地面约束、单标签 PnP 和航向辅助。
-package frc.robot.subsystems.vision;
+package frc.robot.subsystems.vision.photon;
 
 import frc.robot.field.FieldGeometry;
-import frc.robot.subsystems.vision.FrameObservation.SolveStrategy;
+import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagGeometry;
+import frc.robot.lib.vision.AprilTagNoise;
+import frc.robot.lib.vision.AprilTagSolution;
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
+import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
-import java.util.HashSet;
+import frc.robot.subsystems.vision.VisionIO.CameraFrame;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -23,11 +28,12 @@ import org.wpilib.math.numbers.N1;
 import org.wpilib.math.numbers.N3;
 import org.wpilib.math.numbers.N8;
 
-final class PhotonFrameSolver {
+final class PhotonFrameAdapter {
   /** PhotonVision 内参；矩阵来自 PhotonCamera.getCameraMatrix/getDistCoeffs 的 NT 读取。 */
   record CameraCalibration(Matrix<N3, N3> cameraMatrix, Matrix<N8, N1> distCoeffs) {}
 
   // 单标签独立确认用的训练初值。面积单位为整张图的百分比。
+  private static final double MAX_SINGLE_TAG_AMBIGUITY = .20;
   private static final double MAX_QUALIFIED_AMBIGUITY = .10;
   private static final double MIN_AREA_PERCENT = .20;
   private static final double MAX_DISTANCE_METERS = 2.5;
@@ -38,20 +44,34 @@ final class PhotonFrameSolver {
 
   private record Seed(PhotonTrackedTarget target, Pose3d pose) {}
 
-  private final Transform3d cameraToRobot;
+  private enum Method {
+    MULTITAG,
+    FREE_HEADING_SINGLE_TAG,
+    QUALIFIED_SINGLE_TAG_PNP,
+    CONSTRAINED,
+    SINGLE_TAG_PNP,
+    HEADING_ASSISTED_SINGLE_TAG,
+    NO_SOLUTION
+  }
+
+  private record Estimate(
+      Pose3d pose, List<PhotonTrackedTarget> targets, Method method, double ambiguity) {}
+
+  private final Transform3d robotToCamera;
+  private final AprilTagNoise noise;
   private final Field field;
   private final PhotonPoseEstimator estimator;
   private final DoubleFunction<Optional<Rotation2d>> heading;
   private final Supplier<Optional<CameraCalibration>> calibration;
   private final Set<Integer> fieldTagIds;
 
-  PhotonFrameSolver(
+  PhotonFrameAdapter(
       Camera camera,
       Field field,
       DoubleFunction<Optional<Rotation2d>> heading,
       Supplier<Optional<CameraCalibration>> calibration) {
-    var robotToCamera = camera.robotToCamera();
-    cameraToRobot = robotToCamera.inverse();
+    robotToCamera = camera.robotToCamera();
+    noise = camera.noise();
     this.field = field;
     this.heading = heading;
     this.calibration = calibration;
@@ -60,12 +80,26 @@ final class PhotonFrameSolver {
   }
 
   /** 每张照片只交付一个解。无解也保留相机序号和时间，便于回放时解释拒绝原因。 */
-  FrameObservation solve(PhotonPipelineResult result) {
+  CameraFrame toFrame(PhotonPipelineResult result) {
+    double capture = result.getTimestampSeconds();
+    var estimate = solvePose(result);
+    var frame =
+        new AprilTagFrame(
+            0,
+            result.metadata.sequenceID,
+            capture,
+            result.metadata.publishTimestampNanos / 1e9,
+            result.metadata.timeSinceLastPong / 1e9,
+            solution(estimate),
+            noise);
+    return new CameraFrame(frame, estimate.method().name());
+  }
+
+  private Estimate solvePose(PhotonPipelineResult result) {
     var multi = estimator.estimateCoprocMultiTagPose(result);
     if (multi.isPresent()) {
       var solution = multi.get();
-      return frame(
-          result, solution.estimatedPose, solution.targetsUsed, SolveStrategy.MULTITAG, -1);
+      return new Estimate(solution.estimatedPose, solution.targetsUsed, Method.MULTITAG, -1);
     }
 
     var seed = pickSeed(result);
@@ -80,11 +114,11 @@ final class PhotonFrameSolver {
     if (assisted != null) {
       return assisted;
     }
-    return frame(result, Pose3d.ZERO, List.of(), SolveStrategy.NO_SOLUTION, -1);
+    return new Estimate(Pose3d.ZERO, List.of(), Method.NO_SOLUTION, -1);
   }
 
   /** 同一个单标签 PnP 既是地面解的起点，也是地面解失败时的备选。 */
-  private FrameObservation solveFromSeed(PhotonPipelineResult result, Seed seed) {
+  private Estimate solveFromSeed(PhotonPipelineResult result, Seed seed) {
     boolean validCorners = hasValidCorners(result);
     boolean qualified = result.getTargets().size() == 1 && validCorners && qualifies(seed);
     if (validCorners) {
@@ -95,32 +129,31 @@ final class PhotonFrameSolver {
     }
 
     double ambiguity = seed.target().getPoseAmbiguity();
-    if (ambiguity > FrameObservation.MAX_SINGLE_TAG_AMBIGUITY) {
+    if (ambiguity > MAX_SINGLE_TAG_AMBIGUITY) {
       return null;
     }
-    var strategy = SolveStrategy.SINGLE_TAG_PNP;
+    var strategy = Method.SINGLE_TAG_PNP;
     if (qualified) {
-      strategy = SolveStrategy.QUALIFIED_SINGLE_TAG_PNP;
+      strategy = Method.QUALIFIED_SINGLE_TAG_PNP;
     }
-    return frame(result, seed.pose(), List.of(seed.target()), strategy, ambiguity);
+    return new Estimate(seed.pose(), List.of(seed.target()), strategy, ambiguity);
   }
 
   /** 优质单标签允许自由求车头角，其他地面解需要历史航向。 */
-  private FrameObservation tryConstrained(
-      PhotonPipelineResult result, Seed seed, boolean freeHeading) {
+  private Estimate tryConstrained(PhotonPipelineResult result, Seed seed, boolean freeHeading) {
     var calibrationData = calibration.get();
     if (calibrationData.isEmpty()) {
       return null;
     }
     var calib = calibrationData.get();
     double time = result.getTimestampSeconds();
-    var strategy = SolveStrategy.CONSTRAINED;
+    var strategy = Method.CONSTRAINED;
     double headingWeight = 1;
     if (freeHeading) {
       // 当前 PhotonVision 即使自由求解也读取航向缓冲。只提供本帧视觉初值，权重为零。
       estimator.resetHeadingData(time, seed.pose().getRotation().toRotation2d());
       headingWeight = 0;
-      strategy = SolveStrategy.FREE_HEADING_SINGLE_TAG;
+      strategy = Method.FREE_HEADING_SINGLE_TAG;
     } else {
       var historical = heading.apply(time);
       if (historical.isEmpty()) {
@@ -143,16 +176,12 @@ final class PhotonFrameSolver {
     if (freeHeading && !consistentWithSeed(solution.estimatedPose, seed.pose())) {
       return null;
     }
-    return frame(
-        result,
-        solution.estimatedPose,
-        solution.targetsUsed,
-        strategy,
-        seed.target().getPoseAmbiguity());
+    return new Estimate(
+        solution.estimatedPose, solution.targetsUsed, strategy, seed.target().getPoseAmbiguity());
   }
 
   /** 完整解不可靠时，借曝光时刻的车头角和目标距离估算平移。 */
-  private FrameObservation solveWithHistoricalHeading(PhotonPipelineResult result) {
+  private Estimate solveWithHistoricalHeading(PhotonPipelineResult result) {
     double time = result.getTimestampSeconds();
     var historical = heading.apply(time);
     if (historical.isEmpty()) {
@@ -169,11 +198,10 @@ final class PhotonFrameSolver {
       ambiguity = best.getPoseAmbiguity();
     }
     var solution = assisted.get();
-    return frame(
-        result,
+    return new Estimate(
         solution.estimatedPose,
         solution.targetsUsed,
-        SolveStrategy.HEADING_ASSISTED_SINGLE_TAG,
+        Method.HEADING_ASSISTED_SINGLE_TAG,
         ambiguity);
   }
 
@@ -188,7 +216,7 @@ final class PhotonFrameSolver {
         continue;
       }
       var pose = singleTagPose(target);
-      if (!isFinite(pose)) {
+      if (!AprilTagGeometry.isFinite(pose)) {
         continue;
       }
       if (best == null
@@ -258,7 +286,7 @@ final class PhotonFrameSolver {
   }
 
   private boolean consistentWithSeed(Pose3d pose, Pose3d seed) {
-    if (!isFinite(pose) || !nearGroundOnField(pose)) {
+    if (!AprilTagGeometry.isFinite(pose) || !nearGroundOnField(pose)) {
       return false;
     }
     var delta = pose.toPose2d().minus(seed.toPose2d());
@@ -269,71 +297,36 @@ final class PhotonFrameSolver {
   /** 单标签 PnP 位姿：标签场地位姿经 cameraToTarget 与相机外参反推。 */
   private Pose3d singleTagPose(PhotonTrackedTarget tag) {
     var tagPose = field.getTagPose(tag.getFiducialId()).orElseThrow();
-    return tagPose.transformBy(tag.getBestCameraToTarget().inverse()).transformBy(cameraToRobot);
+    return AprilTagGeometry.robotPose(tagPose, tag.getBestCameraToTarget(), robotToCamera);
   }
 
-  private static boolean isFinite(Pose3d pose) {
-    var t = pose.getTranslation();
-    var r = pose.getRotation();
-    return Double.isFinite(t.getX())
-        && Double.isFinite(t.getY())
-        && Double.isFinite(t.getZ())
-        && Double.isFinite(r.getX())
-        && Double.isFinite(r.getY())
-        && Double.isFinite(r.getZ());
-  }
-
-  /** 组装观测：标签合法性（已知且不重复）在此校验，不合法以 tagCount=0 交付。 */
-  private FrameObservation frame(
-      PhotonPipelineResult result,
-      Pose3d pose,
-      List<PhotonTrackedTarget> targets,
-      SolveStrategy strategy,
-      double ambiguity) {
-    boolean independent =
-        switch (strategy) {
-          case MULTITAG,
-              FREE_HEADING_SINGLE_TAG,
-              QUALIFIED_SINGLE_TAG_PNP,
-              SINGLE_TAG_PNP,
-              LOWEST_AMBIGUITY ->
-              true;
-          case CONSTRAINED, HEADING_ASSISTED_SINGLE_TAG, NO_SOLUTION -> false;
-        };
-    return new FrameObservation(
-        0,
-        result.metadata.sequenceID,
-        result.getTimestampSeconds(),
-        result.metadata.publishTimestampNanos / 1e9,
-        result.metadata.timeSinceLastPong / 1e9,
-        pose.getX(),
-        pose.getY(),
-        pose.getZ(),
-        pose.getRotation().getX(),
-        pose.getRotation().getY(),
-        pose.getRotation().getZ(),
-        countValidTags(targets),
-        averageDistance(targets),
-        ambiguity,
-        independent,
-        strategy);
-  }
-
-  private int countValidTags(List<PhotonTrackedTarget> targets) {
-    var seen = new HashSet<Integer>();
-    for (var target : targets) {
-      int id = target.getFiducialId();
-      if (!fieldTagIds.contains(id) || !seen.add(id)) {
-        return 0;
-      }
+  /** 将最终选中的算法转换为航向证据。历史辅助即使看见多个标签，也只提供平移。 */
+  private AprilTagSolution solution(Estimate estimate) {
+    if (estimate.method() == Method.NO_SOLUTION) {
+      return AprilTagSolution.rejected(Status.NO_SOLUTION);
     }
-    return targets.size();
-  }
-
-  private static double averageDistance(List<PhotonTrackedTarget> targets) {
-    return targets.stream()
-        .mapToDouble(t -> t.getBestCameraToTarget().getTranslation().getNorm())
-        .average()
-        .orElse(0);
+    int[] ids = estimate.targets().stream().mapToInt(PhotonTrackedTarget::getFiducialId).toArray();
+    if (!AprilTagGeometry.validTags(fieldTagIds, ids)) {
+      return AprilTagSolution.rejected(Status.NO_TAGS);
+    }
+    HeadingSource source =
+        switch (estimate.method()) {
+          case MULTITAG -> HeadingSource.MULTI_TAG;
+          case FREE_HEADING_SINGLE_TAG, QUALIFIED_SINGLE_TAG_PNP ->
+              HeadingSource.QUALIFIED_SINGLE_TAG;
+          case SINGLE_TAG_PNP -> HeadingSource.SINGLE_TAG;
+          case CONSTRAINED, HEADING_ASSISTED_SINGLE_TAG -> HeadingSource.ASSISTED;
+          case NO_SOLUTION -> HeadingSource.NONE;
+        };
+    if (ids.length == 1 && source == HeadingSource.MULTI_TAG) {
+      source = HeadingSource.SINGLE_TAG;
+    }
+    double distance =
+        estimate.targets().stream()
+            .mapToDouble(target -> target.getBestCameraToTarget().getTranslation().getNorm())
+            .average()
+            .orElseThrow();
+    return AprilTagSolution.solved(
+        estimate.pose(), ids.length, distance, estimate.ambiguity(), source);
   }
 }

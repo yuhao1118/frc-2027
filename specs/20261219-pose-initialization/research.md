@@ -22,7 +22,9 @@ r2 的 `VisionObservation.hasHeading` 用来决定是否融合航向，`suitable
 
 ## 下次多接一路 Limelight 时
 
-此次只评估复用范围。假设保留三台 PhotonVision，再加一台 Limelight。当前 PR 没有接入设备、增加依赖或更改日志结构。
+以下是 r4 的接入评估。最终实现见 [r6](#r6-官方整帧与仿真)。
+
+r4 只评估复用范围。假设保留三台 PhotonVision，再加一台 Limelight。截至 r4 没有接入设备、增加依赖或更改日志结构。
 
 | 位置 | 可以保留的部分 | 接入时需要做的事 |
 | --- | --- | --- |
@@ -36,3 +38,35 @@ r2 的 `VisionObservation.hasHeading` 用来决定是否融合航向，`suitable
 [Limelight 的网络字段](https://docs.limelightvision.io/docs/docs-limelight/apis/complete-networktables-api)提供蓝方整车位姿、总延迟、标签数和平均距离。[MegaTag2 说明](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization-megatag2)要求已知机器人朝向。例如用机器人自己的 30° 朝向辅助计算，返回的 30° 不能再当成第二次测量。即使看见三个标签，也应归为 `ASSISTED`，只修正平移。若要独立确认，再评估[原始 MegaTag](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization)的独立多标签结果，先做实测。每台相机每次曝光只交付一个解。
 
 与[三队的实现对照](../20261205-vision-constrained-pnp/research.md#2-三队参考源码)一致，本次复核了 [1678 的朝向输入](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/lib/io/vision/limelight/AprilTagLimelightCameraIO.java#L24-L49)、[2910 的辅助解](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/subsystems/vision/VisionIOLimelight.java#L162-L197)和 [254 对同一张图择一使用](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/subsystems/vision/VisionSubsystem.java#L177-L214)。借鉴设备各自转换、同一帧择一交付的做法，保留本项目的底盘融合和确认条件。暂不引入通用求解器接口。
+
+## r5 从设备到通用观测
+
+这里保留方案比较。r5 的手动读取数组方案没有实施，整帧读取和仿真均采用 [r6](#r6-官方整帧与仿真) 的官方 SDK。
+
+### 本仓库 90e6f5f
+
+`Robot.configsFor` 已经选好设备清单，`VisionAssembly.ioFor` 的实车分支又由 `VisionIOCombatA.buildCameras` 重选配置并将每个条目创建成 `PhotonCamera`。B 共用 A 的建机方法，仿真也把整个清单传给 `VisionIOPhotonVisionSim.createCameraSims`。移除重复选择，保留模式与装配职责。
+
+`FrameObservation.headingSource`、`rejection` 根据方法白名单决定能否确认、哪些解跳过单标签歧义检查。新厂商无法只添加 IO 而保持现有语义。`VisionIOGroup.updateInputs` 已能组合多路并偏移相机索引，`DrivePoseEstimator` 已经只需要位姿、时刻、误差、航向来源和逻辑名。保留这两个边界。
+
+### 三队实现
+
+| 代码 | 观察与取舍 |
+| --- | --- |
+| [1678 0f403dd · CameraIO.getLastEstimates](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/lib/io/vision/CameraIO.java) 和同目录 `photon/`、`limelight/` | 不同实现交付共同的估计类型。采用按设备隔离的目录与共同结果。当前模块只做定位，不引入多种管线和道具接口 |
+| [2910 921c85b · VisionIO.VisionIOInputs](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/subsystems/vision/VisionIO.java) | 读取端输出几何量和位置。沿用输入可记录的做法。公共接口不暴露 `getLimelightName` 等设备专用方法 |
+| [254 ae1aa58 · VisionIO.CameraInputs](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/subsystems/vision/VisionIO.java) 和 [VisionSubsystem.processCamera](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/subsystems/vision/VisionSubsystem.java#L177-L214) | 同一相机有多个候选解，最终只选一次。保留每次曝光只交一个解的原则。本项目在设备 IO 内选解，避免通用输入固定两台相机或带有 MegaTag 字段 |
+
+### 接口依据
+
+- [Limelight NT 接口](https://docs.limelightvision.io/docs/docs-limelight/apis/complete-networktables-api)和[官方 Java 读取示例](https://github.com/LimelightVision/limelightlib-wpijava/blob/main/LimelightHelpers.java#L858-L896)给出蓝方整车位姿、延迟、标签数、平均距离、每个标签的附加字段和心跳。读取一个带时间戳的包以免多主题错配。传回的已经是整车位置，安装外参在设备侧生效。
+- 所用 WPILib `ntcore-java 2027.0.0-alpha-8` 源码 `org/wpilib/networktables/TimestampedDoubleArray.java` 指定本地时间为纳秒，`DoubleArraySubscriber.readQueue` 返回带时间的样本。旧 Java 示例按微秒换算，本项目应使用纳秒。无需引入旧版 LimelightHelpers 或额外依赖。
+- AdvantageKit `akit-java 27.0.0-alpha-7` 的 `LogTable.get(String)` 可区分键缺失与空数组，`get(String, R...)` 可按记录类读取结构数组。现有生成的 `VisionIOInputsAutoLogged.fromLog` 恢复同名字段。采用新键与旧版入口，避免改变旧结构体的字节解释。
+- [MegaTag2 文档](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization-megatag2)要求已知朝向。先覆盖只读的 [MegaTag1](https://docs.limelightvision.io/docs/docs-limelight/pipeline-apriltag/apriltag-robot-localization)，避免在未明确外部或内置 IMU 工作方式时增加朝向写入。将来如接入依赖机器人朝向的解，可直接表达只修正位置。
+
+
+## r6 官方整帧与仿真
+
+[LimelightVision/limelightlib-public 71416e8](https://github.com/LimelightVision/limelightlib-public/commit/71416e81255fd72a2e7be954746cbcd9f23b63b4) 发布的 2027.1.9-alpha7 Java 源包中，`com/limelightvision/Limelight.java` 的 `readResultsQueue` 排空并解码完整帧。只读取已接受的位姿会丢失无解、拒绝和显示证据。`LimelightResults.java` 有蓝方 MT1 整车位姿、接收秒、两段延迟和原始标签。`sim/LimelightSim.java` 通过同一 results_msgpack 发布模拟结果，支持 AprilTag 管线、注入地图和安装位姿。使用原版库替代 r5 数组解析，避免再维护一份协议。仿真误差模型不能证明实机精度。项目 GradleRIO alpha-8 的其他 vendordep 也标记为 2027_alpha7，仍需以编译和运行验证兼容性。
+
+同版 `Limelight.java` 的 `readResultsQueue` 为每一帧设置接收时的健康状态。`LimelightResults.hasTarget()` 同时检查新鲜度、解码和有效目标。官方位姿读取逻辑在 `Limelight.java` 第 620–625 行明确把 `Pose3d.ZERO` 视为缺失。适配器沿用该约定，避免只收到标签信息就把场地原点交给底盘。原版依赖已通过本项目桌面编译、读取和混合仿真，证据见[报告](report.md)。
