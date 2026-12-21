@@ -4,7 +4,9 @@ package frc.robot.subsystems.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
@@ -392,6 +394,21 @@ class DriveIOSimTest {
             + Arrays.toString(inputs.limitStatus));
   }
 
+  // 配置回读和异步限流确认是独立的 CAN 传输。只补读丢包，不重发写入，不重试值不符。
+  private static CurrentLimitsConfigs readLimits(TalonFX motor) {
+    var group = new CurrentLimitsConfigs();
+    var reader = motor.getConfigurator();
+    var status = reader.refresh(group, .1);
+    for (int retry = 0;
+        retry < 2 && (status == StatusCode.RxTimeout || status == StatusCode.TxFailed);
+        retry++) {
+      Timer.delay(.020);
+      status = reader.refresh(group, .1);
+    }
+    assertTrue(status.isOK(), "电流限制回读失败 " + status);
+    return group;
+  }
+
   @Test
   void asynchronousSupplyProfilesPreserveSlipCurrentAndSteering() {
     var inputs = new DriveIO.DriveIOInputs();
@@ -399,9 +416,8 @@ class DriveIOSimTest {
     try (var io = new DriveIOSim(config, Pose2d.ZERO, writer);
         var activeWriter = writer) {
       awaitFreshSamples(io, inputs);
-      var baseline = new CurrentLimitsConfigs();
       var motor = io.drivetrain.getModule(0).getDriveMotor();
-      assertTrue(motor.getConfigurator().refresh(baseline).isOK());
+      var baseline = readLimits(motor);
       awaitLimits(io, inputs, config, PowerProfile.ELEVATOR_UP, 1, 0);
       for (int i = 0; i < 4; i++) {
         assertEquals(40, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
@@ -413,8 +429,7 @@ class DriveIOSimTest {
         assertEquals(40, inputs.limitConfirmedAmps[i]);
         assertEquals(8, inputs.limitConfirmedAmps[i + 4]);
       }
-      var actual = new CurrentLimitsConfigs();
-      assertTrue(motor.getConfigurator().refresh(actual).isOK());
+      var actual = readLimits(motor);
       assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
       assertEquals(40, actual.SupplyCurrentLimit);
       awaitLimits(io, inputs, config, PowerProfile.CRITICAL, 2, 2);
@@ -422,13 +437,13 @@ class DriveIOSimTest {
         assertEquals(30, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
         assertEquals(6, inputs.limitConfirmedAmps[i + 4], inputs.limitStatus[i + 4]);
       }
-      assertTrue(motor.getConfigurator().refresh(actual).isOK());
+      actual = readLimits(motor);
       assertEquals(30, actual.SupplyCurrentLimit);
       assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
       assertEquals(baseline.SupplyCurrentLowerLimit, actual.SupplyCurrentLowerLimit);
       assertEquals(baseline.SupplyCurrentLowerTime, actual.SupplyCurrentLowerTime);
       awaitLimits(io, inputs, config, PowerProfile.NORMAL, 3, 3);
-      assertTrue(motor.getConfigurator().refresh(actual).isOK());
+      actual = readLimits(motor);
       assertEquals(baseline.SupplyCurrentLimit, actual.SupplyCurrentLimit);
       assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
       assertEquals(baseline.SupplyCurrentLowerTime, actual.SupplyCurrentLowerTime);
