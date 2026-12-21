@@ -80,11 +80,12 @@
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
 | --- | --- |
 | `DriveIOSim` | 继承 `DriveIOPhoenix` 复用请求与反馈，按[仿真轮组的耦合比](../guidance/ctre-integration.md#仿真轮组的耦合比)装配，5 ms Notifier 在 phoenix 路径推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（独立真值）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。训练场改用独占的桌面模型，从电机扭矩求轮地力与碰撞并回填设备。重置估计不搬车。 |
-| `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `PhotonFrameAdapter`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
-| `VisionIOLimelightSim` | 可选相机。官方 LimelightSim 使用相同模型位姿和场地，开启角点输出并发布完整帧，复用 `VisionIOLimelight` 和 `LimelightFrameAdapter`。单路首次确认与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`，默认六个整车场景仍用原三台 PhotonVision。 |
+| `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光、投影、NT 和延迟，默认 60 ms，[光学试验](#相机装偏与短时失视)可单独扰动。读取端复用实车 `VisionIOPhotonVision` + 共用 `PhotonFrameAdapter`。`frc.sim.seed` 设置相机随机种子。`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
+| `VisionIOLimelightSim` | 可选相机。官方 LimelightSim 使用相同模型位姿和场地，开启角点输出并发布完整帧，复用 `VisionIOLimelight` 和 `LimelightFrameAdapter`。单路首次确认与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`，原有整车场景仍用原三台 PhotonVision。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
 | `ElevatorIOSim` | 继承 `ElevatorIOPhoenix` 复用配置、请求和复位逻辑；`ElevatorSim` 自带行程限位，电梯从行程中部开始，转子读数带 0.3 m 零位偏置。顶住底部限位时模型速度为 0，CTRE 官方仿真算出堵转电流，复位经真实 IO 完成。 |
-| [PowerIOSim](../../src/main/java/frc/robot/subsystems/power/PowerIOSim.java) | `BatterySim` 根据本周期十台 TalonFX 的有效正向供电电流合计生成配电遥测，不改物理模型和全局电压。 |
+| [PowerIOSim](../../src/main/java/frc/robot/subsystems/power/PowerIOSim.java) | 原厂 `BatterySim` 根据本周期十台 TalonFX 的有效正向供电电流合计生成配电遥测，不改物理模型和全局电压。 |
+| [TrainingPower](../../src/desktop/java/frc/robot/sim/TrainingPower.java) | 训练场和历年场地用独立的设备采样、常驻负载和电池累计量更新主控及设备电压。生产保护仍按已记录的输入决策。 |
 | [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) | 各模块 Assembly 按 SIM 选择 IO，再由唯一构造器接线，运行相同控制逻辑。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
 
 按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。

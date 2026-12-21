@@ -16,7 +16,11 @@
 
 全局主周期与代号在 Constants，算法常量在 TrajectoryConstants 等。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
-SIM 用 CombatA 配置，可用 `frc.sim.pose / seed` 设置初始真值与噪声。联盟由容器统一入口读框架 `MatchState`（DS 选择，未知保持未知不兜底为蓝）。`pose=x,y,yawDegrees` 在 DriveAssembly 创建 DriveIOSim 时解析并传入构造器，启动 Notifier 前一次性设置 modelPose/m_lastAngle/PigeonSimState raw yaw；运行中 `DriveIOSim.resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。
+SIM 使用 CombatA 配置。`-Dfrc.sim.pose=x,y,yawDegrees` 设置开局车心（m）和朝向（度），`-Dfrc.sim.seed=6766` 设置可重复的随机输入。实际时间与线程调度仍会影响整车结果。联盟经容器统一读取框架 `MatchState`，未知保持未知。
+
+- 原厂 SIM 在启动 Notifier 前同步模型、航向和模拟陀螺。运行中 `DriveIOSim.resetPose` 可重摆模型，陀螺仪保持连续。
+- [桌面训练](../guidance/acceptance.md#人辅助验收)先按完整保险杠检查起点是否在场内、是否与实体或对手重叠。启动后重设定位不改变车体或在途曝光。局部搭场按[摆场单](../../simulation/courses/practice-v3/README.md#现场怎样摆)换算回全场坐标，不平移日志或标签。地图版本来自开局 `Field/LayoutId`。
+- `Simulation/Physics/Time` 从本次世界起点累计 2.5 ms 子步。接触事件和对手决策使用此时间。用同帧的日志时刻与物理时刻对齐，不能直接把物理秒当作曝光时间戳。物理丢时、事件溢出及供电无效的局次单列。
 
 REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
 

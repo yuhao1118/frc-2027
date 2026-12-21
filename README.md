@@ -41,6 +41,20 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 测试通过时，终端显示 `teleop SUCCESS` 和 `BUILD SUCCESSFUL`，并输出 `source.wpilog` 的路径。使用 [AdvantageScope](dashboards/advantagescope/README.md) 查看本次运行，或通过 [AdvantageKit 回放](docs/guidance/acceptance.md#读日志或回放)在相同输入下重新计算控制输出。
 
+### 进训练场开车
+
+```sh
+./gradlew run -PsimInput=gui
+```
+
+在 SimGUI 把键盘或手柄映射到 0 号口，确认蓝方、Teleop 和摇杆回中，再启动机器人。在 AdvantageScope 选 Connect to Simulator，按[驾驶布局](dashboards/advantagescope/README.md#驾驶训练场)安装场地资产并加载 `training.json`。也可走 [FIRST Driver Station 本机入口](docs/guidance/acceptance.md#人辅助验收)。
+
+![训练场内，本车从左侧绕开中央障碍，正向通过窄门](specs/20261221-frc-simulation/assets/r4-obstacle.png)
+
+- **手动**可沿长边做急停折返、进三桩区变向，或横穿场地进绿框。加 `-Pdefender=guard` 练守门对抗，换成 `-Pdefender=press` 练贴身拦截。加 `-PsimWorld=2025` 可去当年场地练习。仅模拟平面驾驶、固定障碍和标签。
+- **自动**可用 `./gradlew run -PsimInput=gui -Pcourse=double-eight` 预摆起点，再按[摆场单](simulation/courses/practice-v3/README.md)选择对应自动项目。想直接测整车用 `./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight`，不需要驾驶站或图形窗口。
+- [可复用物理库](simulation/README.md)提供轮地作用、刚体接触和分车供电。[整车场景](docs/reference/verification-scenarios.md#物理训练场)覆盖自动、碰撞、视觉偏差和电源策略。[验收记录](specs/20261221-frc-simulation/report.md)列出哪些推断还需要实车复测。正式构建不带训练路线和物理库。
+
 ### 下载程序到机器人
 
 连接机器人网络，在 FIRST Driver Station 中保持机器人禁用（Disabled）。核对[部署队号](.wpilib/wpilib_preferences.json)（默认 `6766`）与目标车一致，经现场负责人同意后在仓库根目录执行以下命令。
@@ -64,7 +78,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 | [`robotstate/`](src/main/java/frc/robot/robotstate/) | 跨模块共享的位姿、电源和健康状态 |
 | [`field/`](src/main/java/frc/robot/field/) | 场地布局、目标点与红蓝联盟坐标变换 |
 
-[单元与集成测试](src/test/java/frc/robot/)位于 `src/test`，[整车仿真场景](src/simtest/java/frc/robot/)位于 `src/simtest`。其他 WPILib 项目可单独复用 [`scripts/sim`](scripts/sim/README.md) 中的驾驶站与手柄模拟接口。
+[单元与集成测试](src/test/java/frc/robot/)位于 `src/test`，[整车仿真场景](src/simtest/java/frc/robot/)位于 `src/simtest`。[桌面训练](src/desktop/java/frc/robot/sim/)负责建场、设备接线、物理快照和日志。[练习自动](src/practice/java/frc/robot/opmode/auto/)由专用构建提供。[simulation](simulation/) 分开存放通用库、年度设备适配和场地资产。其他 WPILib 项目可单独复用 [`scripts/sim`](scripts/sim/README.md) 中的驾驶站与手柄模拟接口。
 
 ## 开发文档
 

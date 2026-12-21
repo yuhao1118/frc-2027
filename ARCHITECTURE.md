@@ -67,17 +67,20 @@ public void robotPeriodic() {
 
 Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数和各信号时间戳，送入最多 256 样本的队列。主线程排空并记录；满队列丢弃最旧样本并增加计数。Logger 的异步写盘线程负责复制表后的落盘，决策不在那里执行。
 
-[DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 继承 DriveIOPhoenix，与实车共用设备请求和反馈读取。原生底盘和官方仿真模型使用同一组[仿真轮组参数](docs/guidance/ctre-integration.md#仿真轮组的耦合比)。5 ms Notifier 调用官方 `SimSwerveDrivetrain.update` 推进物理，用 WPILib SE(2) 几何记录模型位姿快照。平移来自轮速与舵角，模型航向累加官方 `m_lastAngle` 的每周期变化量。后台不做控制决策。
+[DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 继承 DriveIOPhoenix，与实车共用请求和反馈读取。5 ms Notifier 独占物理与设备回填。原生底盘和物理模型共用[零耦合的仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)。每次启动只选一条路径。
 
-初始摆放在启动 Notifier 前同时设置模型位姿、官方航向和模拟陀螺仪。运行中 `Drive.resetPose` 把位姿同时交给估计器和 IO，`DriveIOSim.resetPose` 只摆放模型，陀螺仪读数保持连续。模型位姿和航向放在同一对象中发布，避免后台旧快照覆盖主线程的新摆放。
+- **原厂路径**用于裸跑、原八项整车回归和显式的 `-PsimWorld=phoenix`。官方 `SimSwerveDrivetrain.update` 更新设备，平移取自轮速和舵角，航向累加官方角度变化。重置定位时同时摆放物理模型，陀螺仪读数连续。
+- **训练路径**由[桌面入口](src/desktop/java/frc/robot/sim/TrainingWorld.java)通过 [Simulation](src/main/java/frc/robot/Simulation.java) 提供装配。底盘从厂商 SimState 读取实际输出，按 2.5 ms 子步推进轮轴、车体、地面和接触，回填转子与陀螺。一次回调最多补八步并记录溢出时间。主线程取走整批子步快照，单独判定过门、冲线、停车和碰撞。重置定位不移动车体。对手在相同世界推进，控制程序不接收真值、对手决策或考试成绩。
 
-[视觉装配](src/main/java/frc/robot/subsystems/vision/VisionAssembly.java)按已选车辆的相机清单创建设备。默认三台 PhotonVision，也可以与 Limelight 混用。每台相机排空一次未读帧，在自己的适配器内按曝光生成 `AprilTagFrame`。无解也保留时刻。组合 IO 汇总各路输入并按相机分配索引，帧中的航向来源决定证据类型。厂商方法名只用于排查。
+视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台排空未读帧，按曝光交付 `AprilTagFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
 
-SIM 两种相机同读底盘模型真值。光学投影和延迟由官方 `VisionSystemSim` 与 `LimelightSim` 处理。重摆后丢弃旧位置的曝光。各自的实车读取端读取仿真结果。REPLAY 不创建相机。与底盘和电梯一样，视觉直接使用 AdvantageKit 生成的 `VisionIOInputsAutoLogged` 恢复当前格式的输入。记录后统一重算筛选、分组、融合与许可。显示使用最新检测快照和场地布局输出各相机的 `TagPoses`，与融合是否接受无关。详见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
+在 SIM 中，官方 `VisionSystemSim` 与 `LimelightSim` 读取物理车身位姿。原厂路径重摆后丢弃旧曝光。光学试验只在桌面端改变单台模拟相机的实际安装、成像或可见性，读取、筛选和融合仍走生产链。REPLAY 由记录还原设备输入，无相机和物理世界。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
 ### 配电与运动请求
 
-`PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。各台负值按零计，PDH 总电流只供对照。两车暂按 CAN_S0 的 REV PDH ID 1 装配，掉线改用主控电压。SIM 按电机供电合计用 BatterySim 生成配电电压，不改全局电压。REPLAY 恢复原始输入，不创建设备或执行器。
+`PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。各台负值按零计，配电模块总电流只供对照。两队测试车用 [S1 上的 CTRE PDP 13](src/main/java/frc/robot/subsystems/power/PowerConfig.java)，断连时改用主控电压。
+
+原厂 SIM 由 BatterySim 生成电压遥测。桌面训练用 [TrainingPower](src/desktop/java/frc/robot/sim/TrainingPower.java) 接收设备仿真的独立负载读数和常驻电流，按上次采样积分、按本次负载算压降。每个主周期写一次模拟主控电压，随后各设备读取实际供电。对手自带电池。关停时恢复原 HAL 电压。REPLAY 恢复原始输入，不创建设备或写电压。
 
 主线程在调度后由 `PowerManager.publishState()` 查询 `Superstructure.powerIntent()`。正在执行去上位请求时，四台行走电机各限 40 A，转向和电梯保持原组。无保护时动作结束恢复各自基线。保护从高到低覆盖业务动作，机构只在自己的 `writeOutputs()` 里读取一次 `PowerState.getProfile()`，按本地 Config 决定上限。运动命令和定位停车保留原路径，供电策略不缩放速度。
 
@@ -126,6 +129,6 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
-RobotContainer 经 `FieldAssembly.create()` 创建必需的原生 WPILib `Field`，并把同一对象交给视觉读取、解算、筛选和仿真。`field/` 统一维护布局选择、练习点、几何查询和联盟转换；其他模块不加载或复制场地，不修改原点。尺寸与三维标签位姿直接取布局，缺少布局会使启动失败。
+Logger 启动后，`FieldAssembly.start` 在视觉装配和自动预热前记录或恢复 `Field/Schema` 与 `Field/LayoutId`。同一原生 WPILib `Field` 用于读取、解算、筛选、仿真与路线换边。尺寸和标签位姿直接取布局。历史模拟按年份使用相应变换，练习路线固定蓝方。正式部署不包含桌面入口或练习项目，只有显式的[练习构建](src/main/deploy/README.md)带标准档。旧日志缺少两项时用 2026 Welded，部分缺失和未知版拒绝回放。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

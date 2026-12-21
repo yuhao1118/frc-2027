@@ -32,7 +32,7 @@ description: 讨论目录或命名，开发、重构或修复代码、工具、�
 
 ## 出现异常时
 
-1. **复现**：用 [frc-run](../frc-run/SKILL.md) 记录原始证据，沿用同一输入来源、起点、联盟、种子和步骤复现。先排除环境阻塞或证据缺失，行为场景用新日志，重算用原源日志。
+1. **复现**：用 [frc-run](../frc-run/SKILL.md) 记录原始证据，沿用同一输入来源、起点、联盟、种子和步骤复现。在[物理训练场](../../../docs/reference/verification-scenarios.md#物理训练场)还要对齐场地版次、负载、电池及选定档位。先排除环境阻塞或证据缺失，行为场景用新日志，重算用原源日志。
 2. **取证**：用 [frc-observe](../frc-observe/SKILL.md) 读相关字段（如 `RobotState/Pose/FusedPose`、`Simulation/GroundTruth`、`Auto/Result`、`Scheduler/Events`、`Vision/<相机>/Decision`），定位最早异常点，区分输入/定位/控制/设备执行错误。
 3. **假设**：基于代码与数据提出最小假设，不臆测。
 4. **修复**：在已批准范围内做最小修复；超出当前批准目标或范围时先停止、回 AGENTS.md 走 spec 流程（升级 Lite/Full 并等待 review），不在 debug 里擅自扩大范围。持久改动按 AGENTS 分类。
