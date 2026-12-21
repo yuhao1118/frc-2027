@@ -12,6 +12,12 @@ import java.util.List;
 
 public final class ElevatorChecks {
   public static void moveUpAndDown(SimLog run) {
+    int upper = moveUp(run);
+    move(run.active(), upper, "Down", "MOVE_LOWER", 0.2);
+    assertEquals("IDLE", run.after().getLast().output("Superstructure/RequestStatus"));
+  }
+
+  public static int moveUp(SimLog run) {
     run.checkMode("TELEOPERATED", "Teleop");
     var active = run.active();
     String init = "RealOutputs/Elevator/Initialized";
@@ -22,9 +28,7 @@ public final class ElevatorChecks {
         active.get(ready).number("RealOutputs/Elevator/Position"),
         ElevatorConfig.combatA().toleranceMeters());
     assertTrue(ready > 0);
-    int upper = move(active, ready, "Up", "MOVE_UPPER", 1.1);
-    move(active, upper, "Down", "MOVE_LOWER", 0.2);
-    assertEquals("IDLE", run.after().getLast().output("Superstructure/RequestStatus"));
+    return move(active, ready, "Up", "MOVE_UPPER", 1.1);
   }
 
   private static int move(

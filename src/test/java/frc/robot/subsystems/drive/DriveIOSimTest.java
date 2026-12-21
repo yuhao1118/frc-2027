@@ -357,6 +357,9 @@ class DriveIOSimTest {
         }
       }
       if (confirmed) {
+        assertTrue(inputs.odometryValid);
+        // 限流回执和 100 Hz 采样分属两个线程。四档都在原预算内等到回执和新样本。
+        if (inputs.sampleTimestamps.length == 0) continue;
         System.out.printf(
             "Drive profile %s, all confirmed in %.2f ms, max input %.2f ms, max submit %.2f ms, confirmations %s ms, last writes %s ms%n",
             profile,
@@ -365,11 +368,14 @@ class DriveIOSimTest {
             maxSubmitMs,
             Arrays.toString(confirmedAtMs),
             Arrays.toString(inputs.limitDurationMs));
-        assertTrue(inputs.odometryValid);
         return;
       }
     } while (Timer.getMonotonicTimestamp() - start < 2);
-    fail(Arrays.toString(inputs.limitStatus));
+    fail(
+        "未同时取得限流回执与里程计，样本数 "
+            + inputs.sampleTimestamps.length
+            + "，状态 "
+            + Arrays.toString(inputs.limitStatus));
   }
 
   @Test

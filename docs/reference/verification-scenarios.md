@@ -12,10 +12,23 @@
 | --- | --- |
 | arena-drive、arena-grip | 能否转舵、前进、停车与断连退出。后者带 `-Pcondition=nominal`，另试 slick、heavy、worn 对照起步、刹停与轮程 |
 | arena-contact、arena-field | 顶住中央障碍能否退开，车能否通过红方窄门并撞到末柱 |
+| arena-power | 同时加速升梯或延迟升梯，记录三米线、电梯上位、压降、恢复与限流实际确认 |
+| arena-power-cycle | 自动中途禁用，再开手动。按周期复算支路与全车电量，检查停机待机与连续耗电 |
 | arena-north | 从中央障碍上方无碰撞通过，左轮驶入紫色带时牵引上限降为 60%，右轮不受影响，驶出后恢复 |
 | arena-tour、arena-obstacle | 同一局能否从蓝方桩区开到红方再回来。四个练习项目能否一起预览，自动能否绕中央障碍、穿窄门、绕末柱、停进框 |
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
 | arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
+
+### 电池和升梯先后顺序
+
+```sh
+./gradlew simAcceptance -Pscenario=arena-power -Pbattery=agm -Pcondition=weak -PloadTiming=together
+./gradlew simAcceptance -Pscenario=arena-power -Pbattery=agm -Pcondition=weak -PloadTiming=stagger
+```
+
+两次都等冷启动和回压，再沿 y=1 全推 1 s。十字键上按 0.12 s，第一条和底盘同时，第二条晚 1 s。看 3 m 到线、到达上位和两者都完成的用时。原车会随动作和供电改变限流，先核对实际负载重叠、电压、确认写入和恢复，再比较耗电。明显重叠按行走与升梯同时超过 5 A 计。制动后最终行程不同，不能直接把能量较少称为节电。
+
+训练场默认 `agm`。用 `nominal`、`weak`、`partial` 分别代表满电、高内阻、半电。物理初值是[试验假设](../../specs/20261221-frc-simulation/plan.md#电池计算和初值)。年度 WPILib 默认函数用 `-Pbattery=wpilib -Pcondition=nominal`，没有剩余电量。批量跑可加 `-Dfrc.sim.vision.streams=false`，保留相机投影和原生帧。对比前查 `Simulation/Battery/RunValid` 和物理丢时。失效样本与任务失败分开记录。
 
 ### 同一场地的绕桩与长边折返
 

@@ -14,6 +14,7 @@ import org.frcsim.PowerBus.Snapshot;
 import org.frcsim.wpilib.PhoenixLoads;
 import org.frcsim.wpilib.PhoenixSwerve;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.RobotController;
@@ -30,6 +31,8 @@ final class TrainingPower implements PowerIO {
   private final double initialCharge;
   private double original;
   private boolean connected;
+  private boolean active;
+  private boolean validRun;
 
   TrainingPower(String model, String condition, double auxiliary) {
     if (model.equals("wpilib")) {
@@ -116,7 +119,14 @@ final class TrainingPower implements PowerIO {
     Logger.recordOutput(KEY + "Complete", sample.complete());
     Logger.recordOutput(KEY + "Clipped", clipped);
     Logger.recordOutput(KEY + "OutOfRange", exhausted);
-    Logger.recordOutput(KEY + "Valid", sample.complete() && !clipped && !exhausted);
+    boolean valid = sample.complete() && !clipped && !exhausted;
+    // 单帧恢复后仍保留本次练习的缺测记录，避免拿最后一帧的绿灯给整趟计分。
+    boolean enabled = RobotState.isEnabled();
+    if (enabled && !active) validRun = true;
+    if (enabled && !valid) validRun = false;
+    active = enabled;
+    Logger.recordOutput(KEY + "Valid", valid);
+    Logger.recordOutput(KEY + "RunValid", validRun);
     Logger.recordOutput(KEY + "BeforeVolts", supply.before());
     Logger.recordOutput(KEY + "RawVolts", supply.after());
     Logger.recordOutput(KEY + "TotalAmps", sample.amps());

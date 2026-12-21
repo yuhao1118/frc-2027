@@ -3,8 +3,10 @@
 package frc.robot.subsystems.vision.photon;
 
 import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionIOGroup;
+import frc.robot.subsystems.vision.photon.PhotonFrameAdapter.CameraCalibration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -12,11 +14,15 @@ import java.util.function.DoubleFunction;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.photonvision.PhotonCamera;
+import org.photonvision.estimation.TargetModel;
 import org.photonvision.simulation.PhotonCameraSim;
 import org.photonvision.simulation.SimCameraProperties;
+import org.photonvision.simulation.VisionTargetSim;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.smartdashboard.Field2d;
 
 /**
@@ -62,9 +68,10 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
               .setCalibError(.08, .04)
               .setFPS(30)
               .setAvgLatencyMs(60)
-              .setLatencyStdDevMs(0)
-              .setRandomSeed(seed + index);
+              .setLatencyStdDevMs(0);
       var sim = new PhotonCameraSim(photonCamera, properties, field);
+      if (index == 0) warmUp(sim, config, field);
+      properties.setRandomSeed(seed + index);
       sim.enableRawStream(streams);
       sim.enableProcessedStream(streams);
       sim.setMaxSightRange(6);
@@ -72,6 +79,29 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       index++;
     }
     return cameras;
+  }
+
+  // 车静止在看不到标签的位置时，OpenCV 首次装载可能落在第一脚加速中间。
+  // 用独立的解算器预热单标和多标路径，丢弃结果。不提交帧、不发视频，之后才为各镜头设种子。
+  private static void warmUp(PhotonCameraSim camera, Camera config, Field field) {
+    var targets = new ArrayList<VisionTargetSim>();
+    for (var tag : field.getTags())
+      targets.add(new VisionTargetSim(tag.getPose(), TargetModel.kAprilTag36h11, tag.getID()));
+    if (targets.isEmpty()) return;
+    camera.enableRawStream(false);
+    camera.enableProcessedStream(false);
+    var pose =
+        targets
+            .getFirst()
+            .getPose()
+            .transformBy(new Transform3d(3, 0, 0, new Rotation3d(0, 0, Math.PI)));
+    var calibration =
+        new CameraCalibration(camera.prop.getIntrinsics(), camera.prop.getDistCoeffs());
+    var isolated =
+        new PhotonFrameAdapter(
+            config, field, time -> Optional.of(Rotation2d.ZERO), () -> Optional.of(calibration));
+    isolated.toFrame(camera.process(0, pose, new ArrayList<>(targets.subList(0, 1))));
+    isolated.toFrame(camera.process(0, pose, targets));
   }
 
   @Override

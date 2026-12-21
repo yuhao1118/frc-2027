@@ -12,6 +12,8 @@ import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
 import frc.robot.elevator.ElevatorChecks;
 import frc.robot.elevator.ElevatorScenario;
+import frc.robot.power.PowerChecks;
+import frc.robot.power.PowerScenario;
 import frc.robot.robotstate.PoseState;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimLog;
@@ -71,6 +73,18 @@ record SimScenario(
               ArenaScenario::grip,
               List.of(ArenaChecks::grip),
               Exercise.GRIP),
+          new SimScenario(
+              "arena-power-cycle",
+              "自动中止再手动启动，确认同一电池持续放电",
+              PowerScenario::cycle,
+              List.of(run -> AutoChecks.cancel(run, "straight"), PowerChecks::resumed),
+              Exercise.STRAIGHT),
+          new SimScenario(
+              "arena-power",
+              "底盘加速与升梯同时或错峰，观察电压及逐级恢复",
+              PowerScenario::lift,
+              List.of(PowerChecks::compare),
+              Exercise.POWER),
           new SimScenario(
               "arena-contact",
               "顶住中央障碍后退",

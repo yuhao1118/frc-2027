@@ -72,6 +72,8 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 ### PhotonVision 的模拟场地
 
+启动模拟相机时，先让第一台相机调用官方投影并用独立的 PhotonFrameAdapter 预热。没有提交帧、发送视频或访问车身历史，完成后才设置每台的随机种子。不得把预热结果写入正式相机队列或定位器。
+
 SIM 生产端（`PhotonSimProducer`）每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（由 `DriveIOSim.modelPose()` 供应），由官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision`（`getAllUnreadResults` 加共用 `PhotonFrameAdapter`）。**不增加仿真专用解算入口，也不从 `FusedPose` 反向生成观测**（那是估计值，不是真值）。
 
 - NT 名称与读取端一致（带 `sim-<代号>-` 前缀隔离订阅生命周期），`inputs.cameras` 用逻辑名；所有 PhotonVision 镜头默认接入真实 PhotonCamera，断连由逐相机 `Connected` 展示，无人工跳过开关。
