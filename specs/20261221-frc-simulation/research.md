@@ -1,4 +1,6 @@
-# 调研与取舍 · r2
+# 调研与取舍 · r3
+
+**r3 场地复核。** [AdvantageScope 27 alpha 6 的坐标变换](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/Field3dRendererImpl.ts#L648-L656) 对 wall-blue 日志平移并绕中心转 180°。静态模型与内置标签采用以中心为原点、朝红墙的反向坐标。试作中用单侧立柱核出镜像错误，不能只看对称双 8。采用常驻一张图，避免切换配置和虚假障碍。[网格合并](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/field3d/OptimizeGeometries.ts)只保证材质色与法线，胶带、桁架和数字使用几何体。
 
 ## 1. 用本项目的实际缺口决定改动
 
