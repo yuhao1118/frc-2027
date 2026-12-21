@@ -6,6 +6,7 @@ import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
 import sim.GamepadState;
 import sim.SimDriver.Mode;
+import sim.SimDriver.Station;
 
 public final class AutoScenarios {
   public static void example(SimSession session, PoseState pose, boolean cancel) {
@@ -35,6 +36,14 @@ public final class AutoScenarios {
 
   public static void complete(SimSession session, PoseState pose, String route) {
     selectAndStart(session, pose, route);
+    waitForStop(session);
+  }
+
+  public static void completeRed(SimSession session, PoseState pose, String route) {
+    session.reportOnTimeout("Auto/Result", "Auto/Reason");
+    session.select(Station.RED, Mode.AUTO, route);
+    session.waitFor("红方路线预览与定位", () -> pose.healthy() && session.output("Auto/Name").equals(route));
+    start(session);
     waitForStop(session);
   }
 

@@ -4,6 +4,7 @@ package frc.robot;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
+import frc.robot.field.FieldConstants;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -76,6 +77,8 @@ public class Robot extends LoggedOpModeRobot {
     Logger.recordMetadata(
         "CoordinateFrame",
         "WPILib blue field, X forward, Y left, CCW radians; fixed across alliances");
+    Logger.recordMetadata("FieldLayout", FieldConstants.LAYOUT.name());
+    Logger.recordMetadata("FieldOrigin", FieldConstants.ORIGIN);
     Logger.recordMetadata("Drivetrain", "CTRE corvus 26.70.0 / Phoenix Swerve");
     Logger.recordMetadata(
         "ReplayBoundary", "Raw odometry batches and vision frames; localization recomputed");

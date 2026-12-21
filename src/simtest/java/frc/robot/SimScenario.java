@@ -34,6 +34,8 @@ record SimScenario(
               List.of(AutoChecks::cancelExample)),
           fullRoute("straight", "直线停车"),
           fullRoute("arc", "弧线停车"),
+          redRoute("straight", "红方直线停车"),
+          redRoute("arc", "红方弧线停车"),
           new SimScenario(
               "disable",
               "行驶中禁用",
@@ -61,6 +63,14 @@ record SimScenario(
         description,
         (session, pose) -> AutoScenarios.complete(session, pose, route),
         List.of(run -> AutoChecks.finish(run, route)));
+  }
+
+  private static SimScenario redRoute(String route, String description) {
+    return new SimScenario(
+        route + "-red",
+        description,
+        (session, pose) -> AutoScenarios.completeRed(session, pose, route),
+        List.of(run -> AutoChecks.finishRed(run, route)));
   }
 
   static SimScenario named(String name) {

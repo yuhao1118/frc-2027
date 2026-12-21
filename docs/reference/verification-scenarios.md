@@ -2,7 +2,7 @@
 
 以现有 Sim IO 和官方仿真入口为中心：真实控制代码在 SIM 中经调度器驱动 Sim IO 获得传感器输入并执行输出，先在仿真中看实际行为、取日志数据，再判断结果。普通测试辅助，不能用编译通过替代仿真行为。
 
-场景起点统一 `2,2,0`（与 straight/arc 练习轨迹的起点一致）。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
+默认初始模型位姿为 `2,2,0`。正式自动首段按联盟重置位姿和模型，红方起点为 (14.541 m, 6.0692 m, π rad)。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
 
 ## 1. Sim IO 能力
 
@@ -24,11 +24,11 @@
 
 [整车检查](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)逐次比对 `DriverStation/Enabled` 和 `SuperstructureRoot`。启动的第一帧应出现 `INITIALIZE`，停止的第一帧应出现 `INTERRUPT`，避免回放提前或滞后一轮。最后确认底盘 Idle 和驾驶站断开。缺少新输入或相应事件即失败。
 
-默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。蓝方练习路线的预期终点由 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 独立给出。终点相同的不同路线还需单独检查沿途形状。
+默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。两侧练习路线的预期终点由 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 独立给出。终点相同的不同路线还需单独检查沿途形状。
 
 ### 自动路线如何判定停车
 
-完成段包括 `straight`、`arc` 和 `restart` 重新启动后的弧线。取消段检查运动、取消与停车，无需到达终点。
+单段停车验收覆盖 `straight`、`arc`、对应的红方场景和 `restart` 重新启动后的弧线。取消段检查运动、取消与停车，无需到达终点。
 
 1. **到位并减速**。按独立预期核对 `Auto/TargetPose`。从轨迹进度到达终点开始，成功前连续至少 100 ms 保持 `Drive/Request=Velocity` 且请求的线速度与角速度均为零。估计位置、最短朝向差、轮程线速度和角速度在这段时间到成功帧都要满足[停车条件](../../src/main/java/frc/robot/pathplanning/TrajectoryConstants.java)。最终核对同帧的 `SUCCESS` 与 `FINISH`。
 2. **交还底盘**。成功后继续运行约 0.35 s，底盘全程保持 Idle。停止自动模式前最后 100 ms 内，`Drive/State/Velocity` 和 `RealOutputs/Simulation/TrueVelocity` 两组线速度、角速度均须在原限值内。缺少完整观测或超过限值就失败。
@@ -42,6 +42,8 @@
 | `example-cancel` | 选 example，在等电梯时禁用 | ExampleAuto 取消，Auto/Example 为 INCOMPLETE，不启动返程 |
 | `straight` | 启动前选 straight，等预览和定位就绪再开启自动模式 | FollowTrajectory 初始化，Phase 从零推进，Drive 下发速度且模型运动，在 (4 m, 2 m, 0 rad) 停稳，SUCCESS 和 FINISH 后保持 Idle |
 | `arc` | 同上，改选 arc | 同样检查初始化、运动和退出，在 (4 m, 3 m, 1 rad) 停稳。即使控制报 SUCCESS，走到直线终点也必须失败 |
+| `straight-red` | 红方 1 号站选择正式 straight | 检查布局与原点元数据、首段重置和向负 X 运动，在 (12.541 m, 6.0692 m, π rad) 停稳 |
+| `arc-red` | 红方 1 号站选择正式 arc | 同上，在 (12.541 m, 5.0692 m, 1 + π rad) 停稳，转向符号与蓝方相同 |
 | `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
 | `restart` | arc 行驶中停止自动模式，确认取消后再启动 | 第一段同禁用停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。重启这条路线时模型会回到起点 |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |

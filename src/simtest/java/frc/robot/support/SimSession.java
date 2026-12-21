@@ -65,10 +65,15 @@ public final class SimSession implements LogDataReceiver {
   }
 
   public void select(Mode mode, String option) {
+    select(Station.BLUE, mode, option);
+  }
+
+  public void select(Station station, Mode mode, String option) {
+    System.out.printf("驾驶站 %s 选项 %s%n", station, option);
     steps.add(
         new Step(
             "禁用选择 " + option,
-            () -> ds.select(Station.BLUE, mode, option),
+            () -> ds.select(station, mode, option),
             0.25,
             () ->
                 latest.get("DriverStation/DSAttached", false)

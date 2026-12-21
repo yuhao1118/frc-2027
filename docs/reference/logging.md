@@ -43,6 +43,8 @@
 
 ## 回放与数据边界
 
+坐标核对先看源日志 `/RealMetadata/FieldLayout`、`FieldOrigin` 和 `CoordinateFrame`。当前为 `FRC_2026_REBUILT_WELDED`、`BLUE_CORNER`，红方也不改变原点。重放时对照 `/ReplayMetadata/` 下本次代码的配置。旧日志缺字段时回查生成版本，不以标签 ID 或联盟推断原点。跨原点重算前见[迁移清单](coordinates-config.md#场心坐标迁移清单)。
+
 回放走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`；AdvantageKit WPILOGReader 会跳过旧 ReplayOutputs。日志用 AdvantageScope 查看。
 
 日志不保存或恢复模块配置 JSON，不维护参数或轨迹哈希。标定版本是诊断元数据；重算使用当前代码和配置，设备输入仍以 `Logger.processInputs` 恢复的数据为准。
