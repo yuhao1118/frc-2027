@@ -38,7 +38,7 @@ final class PhotonSimProducer implements AutoCloseable {
     // 标准 AprilTag 注册到官方系统。
     system.addAprilTags(field);
     for (var c : cameras) {
-      system.addCamera(c.sim(), c.config().robotToCamera());
+      system.addCamera(c.sim(), c.actual());
     }
     registerNetworkTablesBackend();
   }

@@ -18,6 +18,8 @@ import frc.robot.robotstate.PoseState;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimSession;
+import frc.robot.vision.OpticsChecks;
+import frc.robot.vision.VisionChecks;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -55,6 +57,18 @@ record SimScenario(
               (session, pose) -> AutoScenarios.complete(session, pose, "straight"),
               List.of(run -> AutoChecks.finish(run, "straight")),
               Exercise.STRAIGHT),
+          new SimScenario(
+              "arena-optics",
+              "三镜头曝光、实装偏差、失视与恢复",
+              ArenaScenario::optics,
+              List.of(OpticsChecks::stationary),
+              Exercise.OPTICS),
+          new SimScenario(
+              "arena-vision",
+              "保持直线控制不变，比较左前相机权重",
+              AutoScenarios::vision,
+              List.of(VisionChecks::straight),
+              Exercise.VISION),
           new SimScenario(
               "arena-drive",
               "训练场驾驶、接管和断连",

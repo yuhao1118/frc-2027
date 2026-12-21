@@ -20,6 +20,7 @@ public record WorldOptions(
     String condition,
     String battery,
     String loadTiming,
+    String trial,
     Course course,
     String pace) {
   public enum Exercise {
@@ -32,6 +33,8 @@ public record WorldOptions(
     TOUR,
     NORTH,
     POWER,
+    OPTICS,
+    VISION,
     OBSTACLE,
     STRAIGHT,
     BLOCKED,
@@ -71,6 +74,12 @@ public record WorldOptions(
     } else if (exercise == Exercise.POWER) {
       if (!Set.of("nominal", "weak", "partial").contains(condition))
         throw new IllegalArgumentException("未知电池工况 " + condition);
+    } else if (exercise == Exercise.OPTICS) {
+      if (!Set.of("nominal", "offset", "blind", "jitter").contains(condition))
+        throw new IllegalArgumentException("未知镜头工况 " + condition);
+    } else if (exercise == Exercise.VISION) {
+      if (!Set.of("nominal", "offset", "reverse").contains(condition))
+        throw new IllegalArgumentException("未知安装工况 " + condition);
     } else reject(properties, "condition");
     String battery = properties.getProperty("frc.sim.battery", "agm");
     if (world.equals("phoenix")) {
@@ -84,13 +93,17 @@ public record WorldOptions(
     if (exercise != Exercise.POWER) reject(properties, "loadTiming");
     if (!Set.of("together", "stagger").contains(timing))
       throw new IllegalArgumentException("无效负载时序 " + timing);
-    reject(properties, "trial");
+    String trial = properties.getProperty("frc.sim.trial", "base");
+    if (exercise != Exercise.VISION) reject(properties, "trial");
+    if (!Set.of("base", "low", "high").contains(trial))
+      throw new IllegalArgumentException("未知视觉候选 " + trial);
     if (!properties.getProperty("frc.sim.defender", "off").equals("off"))
       throw new IllegalArgumentException("此场景不支持防守车");
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     String start =
         switch (exercise) {
           case POWER -> "1.25,1,0";
+          case OPTICS -> "4.2,3.9,0";
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "6.2,4,0";
           case FIELD -> "9.95,4,0";
@@ -119,7 +132,7 @@ public record WorldOptions(
     }
     var pose = DriveAssembly.placement(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
-        exercise, input, world, pose, seed, condition, battery, timing, course, pace);
+        exercise, input, world, pose, seed, condition, battery, timing, trial, course, pace);
   }
 
   private static void reject(Properties properties, String key) {
@@ -168,6 +181,9 @@ public record WorldOptions(
                 "DriveConfig CombatA + training assumptions v1"));
     values.put("SimBattery", battery);
     if (exercise == Exercise.POWER) values.put("SimLoadTiming", loadTiming);
+    if (exercise == Exercise.VISION) values.put("SimTrial", trial);
+    if (exercise == Exercise.VISION || exercise == Exercise.OPTICS)
+      values.put("SimOptics", "PhotonVision / VisionConfig CombatA + VisionTrial");
     if (course != null) {
       values.put("SimCourse", course.id());
       values.put("SimPace", pace);

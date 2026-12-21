@@ -40,14 +40,25 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       IntSupplier placements,
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed) {
-    var cameraSims = createCameraSims(visionConfig, field, seed);
+    this(visionConfig, field, modelPose, placements, heading, seed, STANDARD);
+  }
+
+  public VisionIOPhotonVisionSim(
+      VisionConfig visionConfig,
+      Field field,
+      Supplier<Pose2d> modelPose,
+      IntSupplier placements,
+      DoubleFunction<Optional<Rotation2d>> heading,
+      long seed,
+      Factory factory) {
+    var cameraSims = createCameraSims(visionConfig, field, seed, factory);
     producer = new PhotonSimProducer(cameraSims, field, modelPose, placements);
     // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 PhotonFrameAdapter。
     var readerList = new ArrayList<VisionIO>();
     for (var c : cameraSims) {
       readerList.add(
           new VisionIOPhotonVision(
-              c.photonCamera(), c.config(), field, heading, producer::discardingFrames));
+              c.sim().getCamera(), c.config(), field, heading, producer::discardingFrames));
     }
     readers = new VisionIOGroup(readerList);
   }
@@ -56,7 +67,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
   // 视频流默认开启以便在 AdvantageScope Camera Streams 查看画面与标签检测叠加；
   // 性能敏感时用 -Dfrc.sim.vision.streams=false 关闭。
   private static List<CameraSim> createCameraSims(
-      VisionConfig visionConfig, Field field, long seed) {
+      VisionConfig visionConfig, Field field, long seed, Factory factory) {
     boolean streams = Boolean.parseBoolean(System.getProperty("frc.sim.vision.streams", "true"));
     var cameras = new ArrayList<CameraSim>();
     int index = 0;
@@ -69,13 +80,14 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
               .setFPS(30)
               .setAvgLatencyMs(60)
               .setLatencyStdDevMs(0);
-      var sim = new PhotonCameraSim(photonCamera, properties, field);
+      var installed = factory.create(config, photonCamera, properties, field);
+      var sim = installed.sim();
       if (index == 0) warmUp(sim, config, field);
       properties.setRandomSeed(seed + index);
       sim.enableRawStream(streams);
       sim.enableProcessedStream(streams);
       sim.setMaxSightRange(6);
-      cameras.add(new CameraSim(config, photonCamera, sim));
+      cameras.add(installed);
       index++;
     }
     return cameras;
@@ -123,6 +135,17 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
     return producer.debugField();
   }
 
-  /** 仿真相机：配置、与读取端共用的 PhotonCamera，以及生产端投影用的 PhotonCameraSim。 */
-  record CameraSim(VisionConfig.Camera config, PhotonCamera photonCamera, PhotonCameraSim sim) {}
+  /** 投影使用实装位姿 actual，读取仍按 config 的标定求解。 */
+  public record CameraSim(Camera config, Transform3d actual, PhotonCameraSim sim) {}
+
+  @FunctionalInterface
+  public interface Factory {
+    CameraSim create(
+        Camera config, PhotonCamera device, SimCameraProperties properties, Field field);
+  }
+
+  public static final Factory STANDARD =
+      (config, device, properties, field) ->
+          new CameraSim(
+              config, config.robotToCamera(), new PhotonCameraSim(device, properties, field));
 }

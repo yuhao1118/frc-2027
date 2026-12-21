@@ -37,3 +37,9 @@ var rest = cell.advance(1.0, 0);    // 又静置一秒
 `off.beforeVolts()` 是刚卸载前的端电压，`off.volts()` 是同一时刻刚卸载后的电压。电量 `charge()` 为参考容量比例，`ampHours()` 和 `wattHours()` 是本次累计支出。剩余电量用总电流积分，慢压降对每段恒定电流用指数解。能量以相邻时刻的平均负载电压估算。换车时可用 `Battery.Spec` 传容量、串联电阻、极化电阻、时间常数和静置电压函数。电量耗尽或电压不再为正时 `usable()` 为 false，保留原值供诊断。
 
 默认 18 Ah、5 mΩ 极化电阻、1 s 时间常数及传入的串联电阻用于压力试验。[静置曲线来源和适用边界](../specs/20261221-frc-simulation/research.md#电池到底能信到什么程度)列出校准方法。缺少电池分场实测时不能预测剩余比赛分钟、温升或老化程度。
+
+## 相机曝光
+
+[ExposureCamera](wpilib2027/org/frcsim/wpilib/ExposureCamera.java) 属于年度适配层，依赖对应年度的 PhotonVision 和 WPILib。保留项目原有的 VisionSystemSim 和 PhotonCamera。用这个类替换需要观测的 PhotonCameraSim，按相机分别传入曝光时间判定和只读观察函数。单次遮挡时仍由原库投影空目标列表，其他相机正常。把实际安装位姿交给 `addCamera`，把图纸位姿留给原来的估计器。两者一起改会抵消待测误差。
+
+[本车装配](../src/desktop/java/frc/robot/sim/VisionTrial.java) 和[整车试验](../docs/reference/verification-scenarios.md#相机装偏与短时失视)展示固定偏差与失视。换年度先核对官方 `consumeNextEntryTime` 和 `process` 的调用顺序、纳秒时间单位，再核对投影、相机上报与原始输入三处的时间。普通驾驶沿用原生相机。

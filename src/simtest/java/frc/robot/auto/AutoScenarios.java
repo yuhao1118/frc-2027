@@ -38,6 +38,17 @@ public final class AutoScenarios {
     waitForStop(session);
   }
 
+  public static void vision(SimSession session, PoseState pose) {
+    preview(session, pose, "straight");
+    // 首次电流若迟到，生产保护需连续健康 2 s 才能退出。不能让这个差异替镜头权重决定排名。
+    session.hold("禁用等待电气信号和原车保护恢复", GamepadState.xbox(), 2.5);
+    session.waitFor(
+        "正常供电和定位就绪",
+        () -> pose.healthy() && session.output("RobotState/Power/Profile").equals("NORMAL"));
+    start(session);
+    waitForStop(session);
+  }
+
   public static void disable(SimSession session, PoseState pose) {
     selectAndStart(session, pose, "straight");
     session.hold("运行中取消前行驶", GamepadState.xbox(), 0.55);
@@ -55,10 +66,14 @@ public final class AutoScenarios {
   }
 
   private static void selectAndStart(SimSession session, PoseState pose, String route) {
-    session.reportOnTimeout("Auto/Result", "Auto/Reason");
+    preview(session, pose, route);
+    start(session);
+  }
+
+  private static void preview(SimSession session, PoseState pose, String route) {
+    session.reportOnTimeout("Auto/Result", "Auto/Reason", "RobotState/Power/Profile");
     session.select(Mode.AUTO, route);
     session.waitFor("路线预览与定位", () -> pose.healthy() && session.output("Auto/Name").equals(route));
-    start(session);
   }
 
   private static void start(SimSession session) {

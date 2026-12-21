@@ -18,6 +18,11 @@ public final class ArenaScenario {
     session.enable();
   }
 
+  public static void optics(SimSession session, PoseState pose) {
+    start(session, pose);
+    session.hold("原地核对三路曝光", GamepadState.xbox(), 2.4);
+  }
+
   public static void tour(SimSession s, PoseState pose) {
     start(s, pose);
     var pad = GamepadState.xbox();

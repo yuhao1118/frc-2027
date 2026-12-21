@@ -30,6 +30,7 @@ import frc.robot.subsystems.power.PowerManager;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.photon.VisionIOPhotonVisionSim;
 import frc.robot.superstructure.Superstructure;
 import java.util.List;
 import java.util.Optional;
@@ -138,8 +139,10 @@ public final class RobotContainer implements AutoCloseable {
     PowerIO power = null;
     try {
       DriveAssembly.Setup training = null;
+      var cameras = VisionIOPhotonVisionSim.STANDARD;
       ElevatorIOSim.Loads loads = null;
       if (simulation != null) {
+        cameras = simulation.photonCameras();
         var supply = simulation.supply();
         power = supply.distribution();
         loads = supply.elevator();
@@ -150,7 +153,8 @@ public final class RobotContainer implements AutoCloseable {
               mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter, training);
       drive = built.drive();
       vision =
-          VisionAssembly.create(mode, visionConfig, field, built.io(), drive, Timer::getTimestamp);
+          VisionAssembly.create(
+              mode, visionConfig, field, built.io(), drive, Timer::getTimestamp, cameras);
       lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
       var controls = ControlsAssembly.create(mode, ALLIANCE);
       elevator =

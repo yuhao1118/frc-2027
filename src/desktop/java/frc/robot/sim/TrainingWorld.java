@@ -8,6 +8,7 @@ import frc.robot.opmode.auto.CourseProgram;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.vision.photon.VisionIOPhotonVisionSim.Factory;
 import java.util.Map;
 import org.frcsim.Arena;
 import org.frcsim.course.Course;
@@ -40,6 +41,13 @@ public final class TrainingWorld implements Simulation {
     if (power == null) return new Supply(null, null);
     power.connect();
     return new Supply(power, power::elevator);
+  }
+
+  @Override
+  public Factory photonCameras() {
+    if (options.exercise() == Exercise.OPTICS || options.exercise() == Exercise.VISION)
+      return new VisionTrial(options);
+    return Simulation.super.photonCameras();
   }
 
   Robot.Practice practice() {

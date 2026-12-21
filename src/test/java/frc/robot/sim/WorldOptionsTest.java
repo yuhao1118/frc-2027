@@ -50,6 +50,26 @@ class WorldOptionsTest {
   }
 
   @Test
+  void opticalChangesAreConfinedToTheirTrial() {
+    var p = new Properties();
+    assertEquals("base", WorldOptions.parse(Exercise.VISION, p).trial());
+    p.setProperty("frc.sim.trial", "high");
+    p.setProperty("frc.sim.condition", "reverse");
+    var selected = WorldOptions.parse(Exercise.VISION, p);
+    assertEquals("high", selected.metadata().get("SimTrial"));
+    assertEquals("reverse", selected.metadata().get("SimCondition"));
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, p));
+    p.setProperty("frc.sim.condition", "blind");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.VISION, p));
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.OPTICS, p));
+    p.remove("frc.sim.trial");
+    assertEquals("blind", WorldOptions.parse(Exercise.OPTICS, p).condition());
+    p.setProperty("frc.sim.trial", "unknown");
+    p.setProperty("frc.sim.condition", "offset");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.VISION, p));
+  }
+
+  @Test
   void selectsOnlyCompatibleWorlds() {
     var properties = new Properties();
     assertEquals("phoenix", WorldOptions.parse(Exercise.LEGACY, properties).world());
