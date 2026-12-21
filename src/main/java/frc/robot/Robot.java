@@ -4,6 +4,8 @@ package frc.robot;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
+import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldConstants;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -26,22 +28,46 @@ import org.wpilib.command3.SchedulerEvent;
 
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
+  private final FieldAssembly field;
   private final List<String> schedulerEvents = new ArrayList<>();
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
 
   public Robot() {
+    this(null);
+  }
+
+  public Robot(Simulation simulation) {
     super(Constants.LOOP_PERIOD_SECONDS);
+    if (simulation != null && Constants.MODE != Mode.SIM)
+      throw new IllegalStateException("仅限桌面 SIM");
     var configs = configsFor(Constants.MODE);
     recordMetadata(configs);
+    String layout = FieldConstants.LAYOUT.name();
+    if (simulation != null) {
+      simulation.metadata().forEach(Logger::recordMetadata);
+      layout = simulation.layoutId();
+    }
     configureLogging();
     Logger.start();
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
-    container =
-        RobotContainer.create(
-            Constants.MODE, configs.drive, configs.vision, configs.lights, configs.elevator);
+    field = FieldAssembly.start(layout);
+    try {
+      container =
+          RobotContainer.create(
+              Constants.MODE,
+              configs.drive,
+              configs.vision,
+              configs.lights,
+              configs.elevator,
+              field.field(),
+              simulation);
+    } catch (RuntimeException | Error failure) {
+      field.close();
+      throw failure;
+    }
   }
 
   private record Configs(
@@ -186,6 +212,7 @@ public class Robot extends LoggedOpModeRobot {
     if (container != null) {
       container.close();
     }
+    if (field != null) field.close();
     super.close();
   }
 }

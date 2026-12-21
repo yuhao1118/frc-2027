@@ -35,6 +35,21 @@ public record SimLog(List<Frame> active, List<Frame> after) {
       return data.get(key, Double.NaN);
     }
 
+    public long integer(String key) {
+      require(key);
+      return data.get(key, Long.MIN_VALUE);
+    }
+
+    public double[] numbers(String key) {
+      require(key);
+      return data.get(key, new double[0]);
+    }
+
+    public String[] strings(String key) {
+      require(key);
+      return data.get(key, new String[0]);
+    }
+
     public String output(String key) {
       return data.get("RealOutputs/" + key, "");
     }

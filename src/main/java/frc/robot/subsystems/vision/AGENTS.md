@@ -78,6 +78,6 @@ SIM 生产端（`PhotonSimProducer`）每周期向官方 `VisionSystemSim.update
 - 不自建历史缓冲、延迟队列或 `SensorFaults` 故障注入；官方 `SimCameraProperties` 设固定 60 ms 平均延迟、0 标准差。
 - 标准 `Field2d` 由 `VisionSystemSim` 提供，每周期 `system.update(modelPose.get())` 提供当前模型位姿，官方执行投影/曝光/延迟/Telemetry 并发布到 `VisionSystemSim-main/Sim Field`，无自有投影。`cameras` 只保存本轮 `consumeNextEntryTime` 到期曝光的相机位姿（三台 30 Hz 相机错开曝光，10 ms 主周期显示 1–2 台）。对象（Robot、cameras、visibleTargetPoses）由官方每周期更新；估计位置直接读 `RobotState/Pose/FusedPose`，生产端没有估计显示依赖。三维识别线使用逐相机 TagPoses。
 - 模拟相机视频流（raw/processed）默认开启，供 AdvantageScope Camera Streams 查看画面与标签检测叠加；`-Dfrc.sim.vision.streams=false` 关闭以省 OpenCV 渲染开销。识别与定位共用 `FieldAssembly` 创建的布局。
-- 模型被搬动后（`DriveIOSim.resetPose`，`placements` 计数递增），生产端在「帧周期 + 平均延迟」这段时间内丢弃已发布帧：按旧位置渲染、仍在延迟队列里的帧不进入定位，相当于摆放之后视觉重新出图。
+- 原厂 phoenix 模型被搬动后（`DriveIOSim.resetPose`，`placements` 计数递增），生产端在「帧周期 + 平均延迟」这段时间内丢弃已发布帧：按旧位置渲染、仍在延迟队列里的帧不进入定位，相当于摆放之后视觉重新出图。训练场重设估计不搬车，不能据此清空实际相机帧。
 
 所有相机按已选配置接入，Limelight 实车外参需与设备设置保持一致；逐相机 `Vision/<name>/Connected` 在 `Logger.processInputs` 后输出，`Vision/Healthy` 保留 0.5 s 内 Published 观测语义（Published ≠ Connected ≠ Accepted）。逐相机去重与乱序拒绝统一由 Vision 执行，底盘检查重置与历史范围，按曝光时间累计持续一致的证据。融合与时间逻辑见 [底盘规则](../drive/AGENTS.md)的「位姿估计」，日志键见 `docs/reference/logging.md`。

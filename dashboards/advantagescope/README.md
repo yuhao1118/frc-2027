@@ -15,6 +15,12 @@
 
 检测标签的显示不表示观测已被融合接受；接受结果看 `Vision/<相机>/Decision` 与 `Drive/Vision/<相机>/Decision`。
 
+## 驾驶训练场
+
+运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。用 Connect to Simulator 连接本机 AdvantageKit，导入 [training.json](training.json)。本布局由 AdvantageScope 27 alpha 6 保存。打开本次源日志也可以沿时间轴复盘。
+
+青色线是场界，橙色是实体，粉色是低抓地区，绿色是计时线和停车框。黄色框表示本车保险杠。机器人外观借用内置 1778 演示模型，如资产缺失可换 KitBot。接触以保险杠和日志为准。灰色坐标网格仅作背景。由左向右过起跑线，选一条通道，通过后避开立柱，整车进框停稳 0.30 s。查看 `Simulation/Drill` 读取通道、耗时、接触与最小间距。
+
 ## 命令行观测
 
 先按[工作区搭建](../../docs/guidance/workspace-setup.md#ascope-cli)确认 CLI 和桌面端可用。从项目根目录启动本次任务的独立会话。`frc-review` 是示例会话名，有并行任务时换一个未占用的名字，并在后续命令中保持一致。

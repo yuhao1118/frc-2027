@@ -2,13 +2,24 @@
 
 以现有 Sim IO 和官方仿真入口为中心：真实控制代码在 SIM 中经调度器驱动 Sim IO 获得传感器输入并执行输出，先在仿真中看实际行为、取日志数据，再判断结果。普通测试辅助，不能用编译通过替代仿真行为。
 
-场景起点统一 `2,2,0`（与 straight/arc 练习轨迹的起点一致）。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
+旧版场景起点统一 `2,2,0`（与 straight/arc 练习轨迹的起点一致）。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
+
+## 物理训练场
+
+用 `./gradlew simAcceptance -Pscenario=arena-contact` 检查顶墙和退离。完整场景名以 `simScenarios` 为准。训练默认蓝方。物理步长 2.5 ms，活动期间丢时和事件溢出均判无效。接触记录、真值和计时只作观察。
+
+| 场景 | 要回答的问题 |
+| --- | --- |
+| arena-drive、arena-grip | 能否转舵、前进、停车与断连退出。后者带 `-Pcondition=nominal`，另试 slick、heavy、worn 对照起步、刹停与轮程 |
+| arena-contact、arena-field | 顶住墙能否退开，车能否通过中门并撞到已知柱子 |
+| arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
+| arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
 
 ## 1. Sim IO 能力
 
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
 | --- | --- |
-| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用请求与反馈，按[仿真轮组的耦合比](../guidance/ctre-integration.md#仿真轮组的耦合比)装配，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（官方模型位姿）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。 |
+| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用请求与反馈，按[仿真轮组的耦合比](../guidance/ctre-integration.md#仿真轮组的耦合比)装配，5 ms Notifier 在 phoenix 路径推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（独立真值）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。训练场改用独占的桌面模型，从电机扭矩求轮地力与碰撞并回填设备。重置估计不搬车。 |
 | `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose()`），官方处理曝光/延迟（固定 60 ms）/投影/NT；读取端复用实车 `VisionIOPhotonVision` + 共用 `PhotonFrameAdapter`。`frc.sim.seed` 设置相机随机种子；`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
 | `VisionIOLimelightSim` | 可选相机。官方 LimelightSim 使用相同模型位姿和场地，开启角点输出并发布完整帧，复用 `VisionIOLimelight` 和 `LimelightFrameAdapter`。单路首次确认与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`，默认六个整车场景仍用原三台 PhotonVision。 |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |

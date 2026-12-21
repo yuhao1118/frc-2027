@@ -4,11 +4,14 @@ package frc.robot;
 
 import frc.robot.auto.AutoChecks;
 import frc.robot.auto.AutoScenarios;
+import frc.robot.drive.ArenaChecks;
+import frc.robot.drive.ArenaScenario;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
 import frc.robot.elevator.ElevatorChecks;
 import frc.robot.elevator.ElevatorScenario;
 import frc.robot.robotstate.PoseState;
+import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimSession;
 import java.util.List;
@@ -19,7 +22,16 @@ record SimScenario(
     String name,
     String description,
     BiConsumer<SimSession, PoseState> actions,
-    List<Consumer<SimLog>> checks) {
+    List<Consumer<SimLog>> checks,
+    Exercise exercise) {
+  private SimScenario(
+      String name,
+      String description,
+      BiConsumer<SimSession, PoseState> actions,
+      List<Consumer<SimLog>> checks) {
+    this(name, description, actions, checks, Exercise.LEGACY);
+  }
+
   private static final List<SimScenario> SCENARIOS =
       List.of(
           new SimScenario(
@@ -33,6 +45,48 @@ record SimScenario(
               (session, pose) -> AutoScenarios.example(session, pose, true),
               List.of(AutoChecks::cancelExample)),
           fullRoute("straight", "直线停车"),
+          new SimScenario(
+              "arena-straight",
+              "训练场直线停车",
+              (session, pose) -> AutoScenarios.complete(session, pose, "straight"),
+              List.of(run -> AutoChecks.finish(run, "straight")),
+              Exercise.STRAIGHT),
+          new SimScenario(
+              "arena-drive",
+              "训练场驾驶、接管和断连",
+              DriveScenario::overrideAndDisconnect,
+              List.of(DriveChecks::overrideAndDisconnect),
+              Exercise.DRIVE),
+          new SimScenario(
+              "arena-blocked",
+              "自动直行被挡墙阻断",
+              (session, pose) -> AutoScenarios.complete(session, pose, "straight"),
+              List.of(ArenaChecks::blocked),
+              Exercise.BLOCKED),
+          new SimScenario(
+              "arena-grip",
+              "全速起步与急停",
+              ArenaScenario::grip,
+              List.of(ArenaChecks::grip),
+              Exercise.GRIP),
+          new SimScenario(
+              "arena-contact",
+              "顶门墙后退",
+              ArenaScenario::contact,
+              List.of(ArenaChecks::contact),
+              Exercise.CONTACT),
+          new SimScenario(
+              "arena-field",
+              "穿中门、触柱与脱离",
+              ArenaScenario::field,
+              List.of(ArenaChecks::field),
+              Exercise.FIELD),
+          new SimScenario(
+              "arena-restart",
+              "训练场中途取消再启动",
+              AutoScenarios::restart,
+              List.of(run -> AutoChecks.cancel(run, "arc"), ArenaChecks::restarted),
+              Exercise.RESTART),
           fullRoute("arc", "弧线停车"),
           new SimScenario(
               "disable",

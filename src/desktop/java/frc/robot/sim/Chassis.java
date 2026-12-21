@@ -7,6 +7,9 @@ import org.frcsim.ChassisSpec;
 import org.frcsim.ChassisSpec.Wheel;
 
 public final class Chassis {
+  static final double LENGTH = .90;
+  static final double WIDTH = .90;
+
   private Chassis() {}
 
   public static ChassisSpec of(DriveConfig config, String condition) {
@@ -25,8 +28,8 @@ public final class Chassis {
     return new ChassisSpec(
         d.massKg() * massScale,
         d.inertiaKgMetersSquared() * massScale,
-        .90,
-        .90,
+        LENGTH,
+        WIDTH,
         radius,
         .006,
         friction,

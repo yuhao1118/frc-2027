@@ -4,7 +4,9 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.DriveChecks;
+import frc.robot.sim.WorldOptions;
 import frc.robot.support.SimLog;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,6 +18,7 @@ final class RobotBehaviorTest {
   void verifyCurrentRun() throws IOException {
     var path = Path.of(System.getProperty("evidence"));
     var scenario = SimScenario.named(System.getProperty("scenario"));
+    var options = WorldOptions.read(scenario.exercise());
     var outcome = Files.readString(path.resolve("session.txt")).strip();
     System.out.println("输入会话 " + outcome);
     var runs = SimLog.read(path.resolve("source.wpilog"));
@@ -23,6 +26,7 @@ final class RobotBehaviorTest {
     for (int i = 0; i < runs.size(); i++) {
       var run = runs.get(i);
       checkModeTiming(run);
+      if (!options.world().equals("phoenix")) ArenaChecks.valid(run, options);
       scenario.checks().get(i).accept(run);
       DriveChecks.stoppedAfterDisable(run);
     }

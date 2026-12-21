@@ -145,6 +145,23 @@ public final class Arena {
   private void add(String name, Body body) {
     if (steps != 0) throw new IllegalStateException("运行中不能重新摆场");
     if (name.isBlank() || names.contains(name)) throw new IllegalArgumentException("场内物体名称重复或缺失");
+    checkOverlap(name, body);
+    names.add(name);
+    body.setUserData(name);
+    world.addBody(body);
+  }
+
+  /** 在构造运动设备前，用同一套碰撞检测检查车身是否能放下。 */
+  public void checkFootprint(String name, Pose pose, double length, double width) {
+    var body = new Body();
+    body.addFixture(Geometry.createRectangle(length, width));
+    body.setMass(MassType.NORMAL);
+    body.rotate(pose.yaw);
+    body.translate(pose.x, pose.y);
+    checkOverlap(name, body);
+  }
+
+  private void checkOverlap(String name, Body body) {
     var detector = new Gjk();
     for (var other : world.getBodies()) {
       if (body.isStatic() && other.isStatic()) continue;
@@ -156,9 +173,6 @@ public final class Arena {
         throw new IllegalArgumentException("开局重叠 " + name + " / " + other.getUserData());
       }
     }
-    names.add(name);
-    body.setUserData(name);
-    world.addBody(body);
   }
 
   public double time() {

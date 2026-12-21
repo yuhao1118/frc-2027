@@ -43,16 +43,31 @@ dependencies {
 
 def scenario = providers.gradleProperty('scenario').orNull
 def input = providers.gradleProperty('simInput').getOrElse('none')
-def pose = System.getProperty('frc.sim.pose', '2,2,0')
+def pose = System.getProperty('frc.sim.pose')
 def seed = System.getProperty('frc.sim.seed', '6766')
+def propertiesForSim = [:]
+['simWorld', 'defender', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace'].each { option ->
+    def value = providers.gradleProperty(option).orNull
+    if (value != null) {
+        def key = option == 'simWorld' ? 'world' : option
+        propertiesForSim["frc.sim.${key}".toString()] = value
+    }
+}
+def selectWorld = !propertiesForSim.isEmpty() || scenario != null || input != 'none'
+if (System.getenv('AKIT_LOG_PATH') != null && (selectWorld || pose != null || System.getProperty('frc.sim.seed') != null)) {
+    throw new GradleException('REPLAY 只能从日志恢复布局和试验条件')
+}
+if (pose != null) propertiesForSim['frc.sim.pose'] = pose
+propertiesForSim['frc.sim.seed'] = seed
+propertiesForSim['frc.sim.input'] = scenario == null ? input : 'scenario'
 // 名称用于证据路径。具体选项在 SimScenario 中校验，早于 HAL 和 Robot 的启动。
 if (scenario != null && !(scenario ==~ /[a-z][a-z0-9-]*/)) {
     throw new GradleException('场景名无效，使用 simScenarios 查看列表')
 }
-if ((scenario != null || input != 'none') && project.hasProperty('externalRunConfiguration')) {
+if (selectWorld && project.hasProperty('externalRunConfiguration')) {
     throw new GradleException('请先清除外部仿真配置 externalRunConfiguration')
 }
-if (scenario != null && Long.getLong('frc.sim.seed') == null && System.getProperty('frc.sim.seed') != null) {
+if (!seed.isLong()) {
     throw new GradleException('frc.sim.seed 必须是有效的整数')
 }
 def output = file(".trae/acceptance/${scenario}-${UUID.randomUUID()}")
@@ -70,26 +85,31 @@ tasks.named('run', JavaExec) {
     if (System.getenv('AKIT_LOG_PATH') != null && System.getenv('HALSIM_EXTENSIONS')) {
         throw new GradleException('REPLAY 前请清除 HALSIM_EXTENSIONS')
     }
-    if (scenario != null || input != 'none') {
+    if (selectWorld) {
         if (scenario != null && input != 'none') throw new GradleException('场景与手动输入不能同时启用')
         if (System.getenv('AKIT_LOG_PATH') != null || System.getenv('HALSIM_EXTENSIONS')) {
             throw new GradleException('请先清除 AKIT_LOG_PATH 和 HALSIM_EXTENSIONS')
         }
     }
-    if (scenario == null) return
+    if (!selectWorld) return
+    systemProperties propertiesForSim
+    if (scenario == null) {
+        mainClass.set('frc.robot.sim.DesktopMain')
+        classpath = sourceSets.desktop.runtimeClasspath
+        return
+    }
     mainClass.set('frc.robot.SimMain')
     classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
     args scenario
     systemProperty 'frc.log', source.absolutePath
-    systemProperty 'frc.sim.pose', pose
-    systemProperty 'frc.sim.seed', seed
     doFirst {
         if (!output.mkdirs()) throw new GradleException("无法新建 $output")
         def git = { String... flags ->
             providers.exec { commandLine(['git'] + flags.toList()) }.standardOutput.asText.get().trim()
         }
-        def info = """scenario=$scenario pose=$pose seed=$seed alliance=blue
+        def info = """scenario=$scenario pose=${pose ?: "default"} seed=$seed alliance=blue
+settings=$propertiesForSim
 time=${Instant.now()} cwd=$projectDir
 git=${git('rev-parse','HEAD')}
 ${git('status','--short')}
@@ -114,6 +134,7 @@ tasks.register('simAcceptance', Test) {
     wpi.java.configureTestTasks(delegate)
     outputs.upToDateWhen { false }
     outputs.doNotCacheIf('每次使用独立的 SIM 日志') { true }
+    systemProperties propertiesForSim
     systemProperty 'scenario', scenario ?: ''
     systemProperty 'evidence', output.absolutePath
     reports.junitXml.outputLocation.set(new File(output, 'junit'))

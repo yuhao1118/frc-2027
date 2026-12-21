@@ -2,6 +2,9 @@
 // 正常退出前先禁用并断开，进程退出原因另存，供 JUnit 与源日志交叉核实。
 package frc.robot;
 
+import frc.robot.sim.DesktopMain;
+import frc.robot.sim.TrainingWorld;
+import frc.robot.sim.WorldOptions;
 import frc.robot.support.SimSession;
 import java.io.IOException;
 import java.net.BindException;
@@ -10,6 +13,7 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.framework.RobotBase;
 import org.wpilib.hardware.hal.HAL;
@@ -18,8 +22,14 @@ import sim.SimDriver2027;
 public final class SimMain {
   public static void main(String[] args) throws IOException {
     var scenario = SimScenario.named(args[0]);
+    var options = WorldOptions.read(scenario.exercise());
+    var training = new TrainingWorld(options);
     Path path = checkEnvironment();
-    RobotBase.startRobot(() -> startRobot(scenario, path));
+    Files.writeString(
+        path.resolveSibling("run.txt"),
+        "effective=" + options.metadata() + "\n",
+        StandardOpenOption.APPEND);
+    RobotBase.startRobot(() -> startRobot(scenario, training, path));
   }
 
   private static Path checkEnvironment() throws IOException {
@@ -48,13 +58,13 @@ public final class SimMain {
     }
   }
 
-  private static Robot startRobot(SimScenario scenario, Path path) {
+  private static Robot startRobot(SimScenario scenario, TrainingWorld training, Path path) {
     if (!RobotBase.isSimulation() || Constants.MODE != Constants.Mode.SIM)
       throw new IllegalStateException("仅限桌面 SIM");
     var session = new SimSession(new SimDriver2027());
     Runtime.getRuntime().addShutdownHook(new Thread(() -> closeSession(session, path)));
     Logger.addDataReceiver(session);
-    var robot = new Robot();
+    var robot = DesktopMain.start(training);
     scenario.actions().accept(session, robot.container().poseState());
     session.stopAfterSteps();
     HAL.registerSimPeriodicAfterCallback(

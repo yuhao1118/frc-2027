@@ -7,6 +7,7 @@ import frc.robot.subsystems.drive.DriveIOSim;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Consumer;
 import java.util.function.ToDoubleFunction;
 import org.frcsim.Arena;
 import org.frcsim.Arena.Contact;
@@ -34,6 +35,7 @@ public final class ArenaModel implements DriveIOSim.Model {
   private final SwerveChassis car;
   private final PhoenixSwerve bridge;
   private final ChassisSpec chassis;
+  private final Consumer<List<Sample>> observer;
   private final Object lock = new Object();
   private List<Sample> pending = new ArrayList<>();
   private int overflow;
@@ -43,6 +45,11 @@ public final class ArenaModel implements DriveIOSim.Model {
   record Sample(double time, double lag, double dropped, State car, List<Contact> contacts) {}
 
   public static DriveIOSim.Factory factory(Arena arena, ChassisSpec spec, Pose2d start) {
+    return factory(arena, spec, start, samples -> {});
+  }
+
+  static DriveIOSim.Factory factory(
+      Arena arena, ChassisSpec spec, Pose2d start, Consumer<List<Sample>> observer) {
     var car =
         arena.car(
             "Robot", spec, new Pose(start.getX(), start.getY(), start.getRotation().getRadians()));
@@ -57,11 +64,21 @@ public final class ArenaModel implements DriveIOSim.Model {
               mounts,
               DCMotor.getKrakenX60Foc(1),
               DCMotor.getKrakenX60Foc(1));
-      return new ArenaModel(arena, car, spec, bridge);
+      return new ArenaModel(arena, car, spec, bridge, observer);
     };
   }
 
   public ArenaModel(Arena arena, SwerveChassis car, ChassisSpec spec, PhoenixSwerve bridge) {
+    this(arena, car, spec, bridge, samples -> {});
+  }
+
+  private ArenaModel(
+      Arena arena,
+      SwerveChassis car,
+      ChassisSpec spec,
+      PhoenixSwerve bridge,
+      Consumer<List<Sample>> observer) {
+    this.observer = observer;
     this.arena = arena;
     this.car = car;
     this.chassis = spec;
@@ -102,6 +119,10 @@ public final class ArenaModel implements DriveIOSim.Model {
       lost = overflow;
     }
     if (!samples.isEmpty()) current = samples.getLast();
+    observer.accept(samples);
+    Logger.recordOutput(
+        "Simulation/Arena/Bumper",
+        ArenaLayout.outline(chassis.length(), chassis.width(), modelPose()));
     Logger.recordOutput("Simulation/Physics/Time", current.time());
     Logger.recordOutput("Simulation/Physics/PendingSeconds", current.lag());
     Logger.recordOutput("Simulation/Physics/DroppedSeconds", current.dropped());

@@ -7,7 +7,6 @@ import frc.robot.Constants.Mode;
 import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
-import frc.robot.field.FieldAssembly;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.robotstate.GamePieceState;
@@ -119,7 +118,9 @@ public final class RobotContainer implements AutoCloseable {
       DriveConfig driveConfig,
       VisionConfig visionConfig,
       LightsConfig lightsConfig,
-      ElevatorConfig elevatorConfig) {
+      ElevatorConfig elevatorConfig,
+      Field field,
+      Simulation simulation) {
     // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
     var poseState = new PoseState(Timer::getTimestamp);
     var powerState = new PowerState();
@@ -127,33 +128,40 @@ public final class RobotContainer implements AutoCloseable {
     if (mode != Mode.REPLAY) {
       limitWriter = new TalonFXLimitWriter();
     }
-    var driveBuilt =
-        DriveAssembly.create(
-            mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter);
-    var drive = driveBuilt.drive();
-    var field = FieldAssembly.create();
-    var vision =
-        VisionAssembly.create(
-            mode, visionConfig, field, driveBuilt.io(), drive, Timer::getTimestamp);
-    var lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
-    var controls = ControlsAssembly.create(mode, ALLIANCE);
-    // 为电梯提供使能状态。
-    var elevator =
-        ElevatorAssembly.create(
-                mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter)
-            .elevator();
-    return new RobotContainer(
-        poseState,
-        new Modules(
-            drive,
-            controls,
-            vision,
-            field,
-            elevator,
-            lights,
-            PowerAssembly.createIO(mode),
-            powerState,
-            limitWriter));
+    Drive drive = null;
+    Vision vision = null;
+    Lights lights = null;
+    Elevator elevator = null;
+    PowerIO power = null;
+    try {
+      DriveAssembly.Setup training = null;
+      if (simulation != null) training = simulation.drive(driveConfig, field);
+      var built =
+          DriveAssembly.create(
+              mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter, training);
+      drive = built.drive();
+      vision =
+          VisionAssembly.create(mode, visionConfig, field, built.io(), drive, Timer::getTimestamp);
+      lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
+      var controls = ControlsAssembly.create(mode, ALLIANCE);
+      elevator =
+          ElevatorAssembly.create(
+                  mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter)
+              .elevator();
+      power = PowerAssembly.createIO(mode);
+      return new RobotContainer(
+          poseState,
+          new Modules(
+              drive, controls, vision, field, elevator, lights, power, powerState, limitWriter));
+    } catch (RuntimeException | Error failure) {
+      if (limitWriter != null) limitWriter.close();
+      if (vision != null) vision.close();
+      if (lights != null) lights.close();
+      if (elevator != null) elevator.close();
+      if (drive != null) drive.close();
+      if (power != null) power.close();
+      throw failure;
+    }
   }
 
   /** 位姿状态：位姿、速度和定位健康状态从这里读。 */
@@ -252,7 +260,7 @@ public final class RobotContainer implements AutoCloseable {
     vision.close();
     lights.close();
     elevator.close();
-    power.close();
     drive.close();
+    power.close();
   }
 }
