@@ -63,10 +63,10 @@ public final class TrainingWorld implements Simulation {
     if (arena == null) return new DriveAssembly.Setup(options.initialPose(), null);
     var chassis = Chassis.of(config, options.condition());
     layout.publish(field);
-    var gate = new GateDrill(chassis);
     var lap = new CourseRecorder(options.course(), chassis);
+    var gate = new GateDrill(chassis, lap::inProgress);
     var factory =
-        ArenaModel.factory(arena, chassis, options.initialPose(), gate.andThen(lap), power);
+        ArenaModel.factory(arena, chassis, options.initialPose(), lap.andThen(gate), power);
     return new DriveAssembly.Setup(options.initialPose(), factory);
   }
 }

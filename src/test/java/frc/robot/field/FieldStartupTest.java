@@ -33,6 +33,12 @@ class FieldStartupTest {
     input.fromLog(current);
     assertEquals(Course.VERSION, input.layout);
     assertThrows(IllegalArgumentException.class, () -> FieldAssembly.start("unknown"));
+    var mismatch =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> FieldAssembly.start("practice-v2", CourseField.create()));
+    assertTrue(mismatch.getMessage().contains("practice-v2"));
+    assertTrue(mismatch.getMessage().contains(Course.VERSION));
   }
 
   @Test
@@ -41,16 +47,16 @@ class FieldStartupTest {
     try (var scene = FieldAssembly.start(Course.VERSION, CourseField.create())) {
       var field = scene.field();
       assertEquals(14, field.getTags().size());
-      assertEquals(16, field.getFieldLength());
-      assertEquals(16, field.getFieldWidth());
-      var post = field.getTagPose(11).orElseThrow();
-      assertEquals(7.1, post.getX());
-      assertEquals(2.1, post.getY());
-      assertEquals(1.3, post.getZ());
+      assertEquals(16.518, field.getFieldLength());
+      assertEquals(8.043, field.getFieldWidth());
+      var post = field.getTagPose(3).orElseThrow();
+      assertEquals(7.9, post.getX());
+      assertEquals(3.35, post.getY());
+      assertEquals(.9, post.getZ());
       assertEquals(Math.PI, post.getRotation().getZ(), 1e-9);
       var red = FieldTransforms.forAlliance(new Pose2d(2, 1, Rotation2d.ZERO), true);
-      assertEquals(14, red.getX(), 1e-8);
-      assertEquals(15, red.getY(), 1e-8);
+      assertEquals(14.518, red.getX(), 1e-8);
+      assertEquals(7.043, red.getY(), 1e-8);
     }
     assertSame(prior, ChoreoAllianceFlipUtil.getFlipper());
   }

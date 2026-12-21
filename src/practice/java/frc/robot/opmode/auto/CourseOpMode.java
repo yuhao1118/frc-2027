@@ -29,7 +29,7 @@ abstract class CourseOpMode extends RobotOpMode {
   @Override
   public void start() {
     super.start();
-    // 北区的路线旋转 180° 会开进南区障碍。沿用跟随器拒绝未知联盟时的停车出口。
+    // 蓝方路线旋转 180° 会开进红方障碍。沿用跟随器拒绝未知联盟时的停车出口。
     var side = container.alliance();
     boolean red = side.orElse(null) == Alliance.RED;
     Logger.recordOutput("Course/RedRejected", red);

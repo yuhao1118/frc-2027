@@ -9,4 +9,4 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ## 三桩练习
 
-`practice-v2-6766-a-*.traj` 是独立工程 `practice-v2-6766-a.chor` 的本车导出，使用 Choreo 2027.0.0-alpha-3。参照[摆场和移植](../../../simulation/courses/practice-v2/README.md)按车型重新求解。正式构建的部署清单、源码备份和自动表均排除课程。桌面选 `-PsimInput=gui -Pcourse=sprint`。专用 `./gradlew build -PpracticeBuild=practice-v2` 以 PracticeMain 启动，静态部署表只有三条绕桩和一条绕柱标准轨迹，视觉使用内置的14 张标签的练习坐标。此命令不会发送任何资源。切回比赛时重建正式包，核对所有相机均已恢复当季布局。旧静态文件可能留在目标机上，正式代码不会登记它们。
+`practice-v3-6766-a-*.traj` 是独立工程 `practice-v3-6766-a.chor` 的本车导出，使用 Choreo 2027.0.0-alpha-3。参照[摆场和移植](../../../simulation/courses/practice-v3/README.md)按车型重新求解。正式构建的部署清单、源码备份和自动表均排除课程。桌面选 `-PsimInput=gui -Pcourse=sprint`。专用 `./gradlew build -PpracticeBuild=practice-v3` 以 PracticeMain 启动，静态部署表只有双 8、穿桩、折返与障碍四条标准轨迹，视觉使用该场地的 14 张固定标签。此命令不会发送任何资源。切回比赛时重建正式包，核对所有相机均已恢复当季布局。旧静态文件可能留在目标机上，正式代码不会登记它们。

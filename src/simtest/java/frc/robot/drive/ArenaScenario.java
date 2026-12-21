@@ -21,12 +21,26 @@ public final class ArenaScenario {
   public static void tour(SimSession s, PoseState pose) {
     start(s, pose);
     var pad = GamepadState.xbox();
-    s.hold("沿西侧向北开", pad.leftStick(-.61, 0), .1);
-    s.waitFor("驶过直道进入桩区", () -> pose.getPose().getY() >= 11.95);
-    s.hold("北区停车", pad, .62);
-    s.hold("回到障碍区", pad.leftStick(.61, 0), .1);
-    s.waitFor("回到南区起跑线一侧", () -> pose.getPose().getY() <= 4.45);
+    s.hold("离开绕桩区", pad.leftStick(.53, 0), .1);
+    s.waitFor("驶入长直道", () -> pose.getPose().getY() < 1.45);
+    s.hold("在蓝方回中", pad, .55);
+    s.hold("朝红方直行", pad.leftStick(0, -.68), .1);
+    s.waitFor("经过中央障碍下方", () -> pose.getPose().getX() > 12.5);
+    s.hold("红方停车", pad, .72);
+    s.hold("返回蓝方", pad.leftStick(0, .68), .1);
+    s.waitFor("回到绕桩区南侧", () -> pose.getPose().getX() < 3.5);
     s.hold("回中停稳", pad, .73);
+    s.hold("回到绕桩区", pad.leftStick(-.53, 0), .1);
+    s.waitFor("驶入蓝方胶带框", () -> pose.getPose().getY() > 3.85);
+    s.hold("蓝方停稳", pad, .55);
+  }
+
+  public static void north(SimSession s, PoseState pose) {
+    start(s, pose);
+    var pad = GamepadState.xbox();
+    s.hold("绕中央障碍上方", pad.leftStick(0, -.68), .12);
+    s.waitFor("左轮驶出低抓地带", () -> pose.getPose().getX() > 14.4);
+    s.hold("停车", pad, .82);
   }
 
   public static void obstacle(SimSession s, PoseState pose) {
@@ -51,7 +65,7 @@ public final class ArenaScenario {
   public static void contact(SimSession session, PoseState pose) {
     start(session, pose);
     var pad = GamepadState.xbox();
-    session.hold("顶住门墙", pad.leftStick(0, -.74), 1.25);
+    session.hold("顶住中央障碍", pad.leftStick(0, -.74), 1.25);
     session.hold("反向脱离", pad.leftStick(0, .58), .85);
     session.hold("停车", pad, .8);
   }
@@ -59,8 +73,8 @@ public final class ArenaScenario {
   public static void field(SimSession session, PoseState pose) {
     start(session, pose);
     var pad = GamepadState.xbox();
-    session.hold("穿中门到中柱", pad.leftStick(0, -.72), 5.0);
-    session.hold("倒车脱离", pad.leftStick(0, .48), .95);
+    session.hold("穿窄门到末柱", pad.leftStick(0, -.72), 2.15);
+    session.hold("倒车脱离", pad.leftStick(0, .48), .76);
     session.hold("停车", pad, .65);
   }
 }

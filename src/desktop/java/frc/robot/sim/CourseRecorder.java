@@ -51,7 +51,7 @@ final class CourseRecorder implements Consumer<List<Sample>> {
           if (RobotState.isOpMode("course-" + option.id())) course = option;
       clear();
     }
-    // 自由驾驶可以先从南区开到北区。把车停正到起点才开始手动项目。
+    // 跨区驾驶不自动计时。把车停正到起点才开始手动项目。
     if (next && !autonomous && locked == null && !samples.isEmpty()) {
       var at = samples.getLast().car();
       var v = at.fieldVelocity();
@@ -121,6 +121,10 @@ final class CourseRecorder implements Consumer<List<Sample>> {
     Logger.recordOutput(KEY + "TouchMask", masks);
     if (changed) Logger.recordOutput(KEY + "Trail", trail.toArray(Pose2d[]::new));
     if (lap != null) publish(start);
+  }
+
+  boolean inProgress() {
+    return enabled && lap != null && lap.failure() == null && !lap.completed();
   }
 
   private void clear() {

@@ -473,14 +473,14 @@
                 "cameraIndex": -1,
                 "orbitFov": 49,
                 "cameraPosition": [
-                  -1.9500000000000026,
-                  17.3,
-                  16.000000000000004
+                  0,
+                  11,
+                  10
                 ],
                 "cameraTarget": [
                   0,
-                  0.18,
-                  1.1
+                  0.22,
+                  0
                 ]
               },
               "controlsHeight": 0
@@ -518,7 +518,9 @@
                 "/RealOutputs/Simulation/Drill/ContactSeconds",
                 "/RealOutputs/Simulation/Drill/PassSeconds",
                 "/RealOutputs/Simulation/Drill/MinimumGap",
-                "/RealOutputs/Simulation/Drill/MinimumVolts"
+                "/RealOutputs/Simulation/Drill/MinimumVolts",
+                "/RealOutputs/Simulation/Drill/IslandSide",
+                "/RealOutputs/Simulation/Drill/PostSide"
               ],
               "controllerUUID": "q3zyoxy5wmnqnza6o0qk7pynaoe31soo",
               "renderer": null,

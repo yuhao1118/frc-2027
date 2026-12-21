@@ -30,6 +30,7 @@ public record WorldOptions(
     FIELD,
     CONTACT,
     TOUR,
+    NORTH,
     POWER,
     OBSTACLE,
     STRAIGHT,
@@ -89,10 +90,13 @@ public record WorldOptions(
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     String start =
         switch (exercise) {
-          case POWER -> "1.25,8.75,0";
+          case POWER -> "1.25,1,0";
           case GRIP -> "1.4,2.5,0";
-          case CONTACT -> "5.1,2.5,0";
-          case FIELD, OBSTACLE, TOUR -> "2,4,0";
+          case CONTACT -> "6.2,4,0";
+          case FIELD -> "9.95,4,0";
+          case OBSTACLE -> "5,4,0";
+          case TOUR -> "3,4,0";
+          case NORTH -> "5.25,5.90,0";
           default -> "2,2,0";
         };
     if (exercise == Exercise.MANUAL && world.equals("phoenix")) start = "0,0,0";

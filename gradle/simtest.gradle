@@ -6,7 +6,7 @@ import java.time.Instant
 // simadapter 与机器人源码独立编译。桌面组合根与整车场景才可同时看到两者。
 sourceSets {
     course {
-        java.srcDirs = ['simulation/courses/practice-v2/java']
+        java.srcDirs = ['simulation/courses/practice-v3/java']
     }
     practice {
         compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.course.output
@@ -16,7 +16,7 @@ sourceSets {
         java.srcDirs = ['simulation/wpilib2027']
     }
     desktop {
-        java.srcDir 'simulation/courses/practice-v2/scoring'
+        java.srcDir 'simulation/courses/practice-v3/scoring'
         compileClasspath += sourceSets.practice.compileClasspath + sourceSets.practice.output + sourceSets.simadapter.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.course.output + sourceSets.simadapter.output
     }
@@ -126,6 +126,11 @@ tasks.named('run', JavaExec) {
         return
     }
     systemProperties propertiesForSim
+    // 长时间的 5 ms 物理更新容易被桌面 JVM 停顿打断。仅物理仿真使用低停顿收集器，
+    // 保留 8 个子步的预算及丢时判据，不影响实车、回放和原厂场景。
+    if (training) {
+        jvmArgs '-Xms256m', '-Xmx512m', '-XX:+UseZGC', '-XX:TieredStopAtLevel=1'
+    }
     if (scenario == null) {
         mainClass.set('frc.robot.sim.DesktopMain')
         classpath = sourceSets.desktop.runtimeClasspath

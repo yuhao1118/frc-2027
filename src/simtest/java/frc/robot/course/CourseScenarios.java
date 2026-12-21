@@ -35,15 +35,15 @@ public final class CourseScenarios {
         s.waitFor("先穿过 A 南", () -> pose.getPose().getX() < Course.Point.A.x - .34);
       }
       case SPRINT -> {
-        s.hold("慢慢驶近 A 南", pad.leftStick(0, -.4), .1);
-        s.waitFor("离第一门约 20 cm", () -> pose.getPose().getX() > Course.Point.A.x - .20);
+        s.hold("慢慢驶近直道第一线", pad.leftStick(0, -.4), .1);
+        s.waitFor("离第一门约 20 cm", () -> pose.getPose().getX() > Course.Point.FIRST.x - .20);
         s.hold("低速靠近", pad.leftStick(0, -.19), .05);
-        s.waitFor("压线", () -> pose.getPose().getX() >= Course.Point.A.x + .006);
+        s.waitFor("压线", () -> pose.getPose().getX() >= Course.Point.FIRST.x + .006);
         for (int i = 0; i < 3; i++) {
           s.hold("小幅后退", pad.leftStick(0, .19), .05);
-          s.waitFor("车心略退", () -> pose.getPose().getX() < Course.Point.A.x - .008);
+          s.waitFor("车心略退", () -> pose.getPose().getX() < Course.Point.FIRST.x - .008);
           s.hold("小幅前进", pad.leftStick(0, -.19), .05);
-          s.waitFor("车心略进", () -> pose.getPose().getX() > Course.Point.A.x + .008);
+          s.waitFor("车心略进", () -> pose.getPose().getX() > Course.Point.FIRST.x + .008);
         }
         s.hold("通过第一门", pad.leftStick(0, -.42), .8);
         s.hold("反向穿过同一门", pad.leftStick(0, .42), 1.6);
@@ -52,7 +52,7 @@ public final class CourseScenarios {
         s.hold("直穿 A 桩", pad.leftStick(0, -.44), .1);
         s.waitFor("车身整个越过桩", () -> pose.getPose().getX() > Course.Point.A.x + .88);
         s.hold("倒车再次触桩", pad.leftStick(0, .48), .1);
-        s.waitFor("退到车尾越界", () -> pose.getPose().getX() < Course.WEST + .32);
+        s.waitFor("退到车尾越界", () -> pose.getPose().getX() < Course.CONE_ZONE.west() + .32);
       }
     }
     s.hold("回中停稳", pad, .72);

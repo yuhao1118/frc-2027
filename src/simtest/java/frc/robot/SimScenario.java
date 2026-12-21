@@ -73,19 +73,25 @@ record SimScenario(
               Exercise.GRIP),
           new SimScenario(
               "arena-contact",
-              "顶门墙后退",
+              "顶住中央障碍后退",
               ArenaScenario::contact,
               List.of(ArenaChecks::contact),
               Exercise.CONTACT),
           new SimScenario(
               "arena-field",
-              "穿中门、触柱与脱离",
+              "穿窄门、触柱与脱离",
               ArenaScenario::field,
               List.of(ArenaChecks::field),
               Exercise.FIELD),
           new SimScenario(
+              "arena-north",
+              "从中央障碍上方绕行，左轮压过低抓地带",
+              ArenaScenario::north,
+              List.of(ArenaChecks::north),
+              Exercise.NORTH),
+          new SimScenario(
               "arena-tour",
-              "连续穿越练习场南北两区",
+              "从蓝方桩区开往红方并返回",
               ArenaScenario::tour,
               List.of(ArenaChecks::tour),
               Exercise.TOUR),
@@ -113,7 +119,7 @@ record SimScenario(
               Exercise.COURSE_SELECT),
           new SimScenario(
               "course-auto",
-              "平地绕桩赛道与停车",
+              "绕桩或折返计时与停车",
               (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_AUTO),
               List.of(CourseChecks::finish),
               Exercise.COURSE_AUTO),

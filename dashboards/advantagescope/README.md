@@ -17,10 +17,10 @@
 
 ## 驾驶训练场
 
-1. 在 AdvantageScope 的自定义资产目录中加入 [Field3d_6766TrainingV2](assets/Field3d_6766TrainingV2/) 和 [Robot_1778_2025](assets/Robot_1778_2025/) 两个完整目录。已有个人资产请保留。也可以把用户资产路径指向本仓库的 [assets](assets/)。重载资产，确认场地列表出现 6766 Training。
+1. 在 AdvantageScope 的自定义资产目录中加入 [Field3d_6766TrainingV3](assets/Field3d_6766TrainingV3/) 和 [Robot_1778_2025](assets/Robot_1778_2025/) 两个完整目录。已有个人资产请保留。也可以把用户资产路径指向本仓库的 [assets](assets/)。重载资产，确认场地列表出现 6766 Training。若曾安装同名旧模型，请先把旧资产文件夹移出搜索目录，确认当前显示的是长方形场地。
 2. 运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。用 Connect to Simulator 连接本机 AdvantageKit，导入 [training.json](training.json)。这是 AdvantageScope 27 alpha 6 导出的原生布局。也可直接打开本次源日志。
-3. [练习场摆位与走法](../../simulation/courses/practice-v2/README.md)列出四个自动项目。手动不必选项目。青线是规划，黄框是本车保险杠，北区黄线是实际车心轨迹，紫色箭头指下一道门。发生错序或压桩时分别标出第一次出错和最近触桩时的车心。需要对照定位时，打开隐藏的 FusedPose 影子车。
-4. 在「过门计时」看通过数、首错、加罚、冲线、停稳和左右 8 的时间。「通道计时」显示南区路线、接触、耗时与最小余量。在线几何分只反映路线，自动验收另核控制是否成功及交还后是否停车。
+3. [练习场摆位与走法](../../simulation/courses/practice-v3/README.md)列出四个自动项目。手动不必选项目。青线是规划，黄框是本车保险杠，计时项目的黄线是实际车心轨迹，紫色箭头指下一道门。发生错序或压桩时分别标出第一次出错和最近触桩时的车心。需要对照定位时，打开隐藏的 FusedPose 影子车。
+4. 在「过门计时」看通过数、首错、加罚、冲线、停稳和左右 8 的时间。「通道计时」显示中央绕行方向、红方入口、末柱走法、接触、耗时与最小余量。在线几何分只反映路线，自动验收另核控制是否成功及交还后是否停车。
 
 **没有自定义模型时。** 同一 3D 页可把场地改成 FRC:Axes，机器人改用 KitBot。显示隐藏的 Boundary、Solid0–4 和 Mark 线条，保留从日志读出的其余 Solid 和黄色车身外廓。青色外框、橙色实体、斜纹区轮廓和绿色停车框都来自场地坐标。机器人外观借用 1778 展示模型，真实接触看保险杠和日志。
 

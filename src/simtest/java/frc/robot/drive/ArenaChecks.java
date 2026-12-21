@@ -55,10 +55,12 @@ public final class ArenaChecks {
     run.checkMode("TELEOPERATED", "Teleop");
     var frames = run.active();
     var start = frames.getFirst();
-    assertTrue(truth(start).getY() < 5);
-    int north = find(frames, 0, "到达北部桩区", f -> truth(f).getY() > 11.75);
-    int stopped = find(frames, north, "北区刹停", f -> f.modelSpeed() < .10);
-    find(frames, stopped, "穿过中线回到南区", f -> truth(f).getY() < 4.6);
+    assertTrue(truth(start).getX() < 4 && truth(start).getY() > 3.5);
+    int cross = find(frames, 0, "从下方过中线", f -> truth(f).getX() > 8.259 && truth(f).getY() < 2);
+    int red = find(frames, cross, "进入红方", f -> truth(f).getX() > 12);
+    int stopped = find(frames, red, "红方刹停", f -> f.modelSpeed() < .10);
+    int back = find(frames, stopped, "返回蓝方", f -> truth(f).getX() < 4 && truth(f).getY() < 2);
+    find(frames, back, "重回蓝方桩区", f -> truth(f).getY() > 3.6 && truth(f).getX() < 4);
     var tags = start.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]);
     assertEquals(14, tags.length);
     assertEquals("free", start.data().get("Course/RouteSet", ""));
@@ -72,8 +74,50 @@ public final class ArenaChecks {
       previous = f;
     }
     System.out.printf(
-        "跨区 y %.3f → %.3f → %.3f m，全程 14 张标签，零接触%n",
-        truth(start).getY(), truth(frames.get(stopped)).getY(), truth(frames.getLast()).getY());
+        "跨区 x %.3f → %.3f → %.3f m，全程 14 张标签，零接触%n",
+        truth(start).getX(), truth(frames.get(stopped)).getX(), truth(frames.getLast()).getX());
+  }
+
+  public static void north(SimLog run) {
+    run.checkMode("TELEOPERATED", "Teleop");
+    var frames = run.active();
+    int island =
+        find(
+            frames,
+            0,
+            "上方绕行",
+            f -> Math.abs(truth(f).getX() - 8.25) < .1 && truth(f).getY() > 5.45);
+    int before =
+        find(
+            frames,
+            island,
+            "北柱外侧",
+            f -> Math.abs(truth(f).getX() - 11.5) < .04 && truth(f).getY() > 5.69);
+    int on =
+        find(
+            frames,
+            before,
+            "只有左轮压带",
+            f -> Math.abs(truth(f).getX() - 12.95) < .04 && Math.abs(truth(f).getY() - 5.9) < .06);
+    int after = find(frames, on, "后轮驶出", f -> truth(f).getX() > 14.25);
+    var normal = frames.get(before).numbers(PHYSICS + "GripLimitNewtons");
+    var partial = frames.get(on).numbers(PHYSICS + "GripLimitNewtons");
+    var recovered = frames.get(after).numbers(PHYSICS + "GripLimitNewtons");
+    assertEquals(4, normal.length);
+    assertArrayEquals(normal, recovered, 1e-6);
+    for (int wheel = 0; wheel < 4; wheel++) {
+      assertTrue(normal[wheel] > 0);
+      double scale = 1;
+      if (wheel == 0 || wheel == 2) scale = .60;
+      assertEquals(scale, partial[wheel] / normal[wheel], 1e-6);
+    }
+    var last = frames.getLast();
+    assertEquals(0, last.integer(ARENA + "ContactCount"));
+    assertTrue(last.modelSpeed() < .1);
+    assertNotEquals("FINISHED", last.output("Simulation/Drill/Status"), "没走起跑线不能在停车时计分");
+    System.out.printf(
+        "从上方通过，单轮牵引上限 %.2f N，左轮入带 %.2f N，右轮 %.2f N，退出 %.2f N%n",
+        normal[0], partial[0], partial[1], recovered[0]);
   }
 
   public static void obstacle(SimLog run) {
@@ -92,17 +136,25 @@ public final class ArenaChecks {
     assertEquals("MIDDLE", last.output("Simulation/Drill/Lane"));
     assertTrue(last.number("RealOutputs/Simulation/Drill/MinimumGap") > 0);
     assertEquals("FINISHED", last.output("Simulation/Drill/Status"));
-    int gate =
+    assertEquals("SOUTH", last.output("Simulation/Drill/IslandSide"));
+    assertEquals("SOUTH", last.output("Simulation/Drill/PostSide"));
+    int island =
         find(
             frames,
             0,
-            "过中门",
-            f -> Math.abs(truth(f).getX() - 8) < .1 && Math.abs(truth(f).getY() - 4) < .15);
+            "从下方绕开中央障碍",
+            f -> Math.abs(truth(f).getX() - 8.25) < .1 && truth(f).getY() < 2.55);
+    int gate =
+        find(
+            frames,
+            island,
+            "穿过窄门",
+            f -> Math.abs(truth(f).getX() - 11.5) < .1 && Math.abs(truth(f).getY() - 4) < .15);
     find(
         frames,
         gate,
-        "从南侧绕开中柱",
-        f -> Math.abs(truth(f).getX() - 12.4) < .10 && truth(f).getY() < 3.23);
+        "从南侧绕开末柱",
+        f -> Math.abs(truth(f).getX() - 13.5) < .10 && truth(f).getY() < 3.23);
   }
 
   public static void restarted(SimLog run) {
@@ -200,24 +252,24 @@ public final class ArenaChecks {
   }
 
   public static void contact(SimLog run) {
-    contact(run, "SouthGate", 6.65);
+    contact(run, "Island", 7.45);
   }
 
   public static void field(SimLog run) {
-    contact(run, "MiddlePost", 11.63);
-    var end = run.active().getLast();
-    assertEquals("MIDDLE", end.output("Simulation/Drill/Lane"));
-    assertTrue(end.number("RealOutputs/Simulation/Drill/MinimumGap") > .08);
-    assertEquals("INCOMPLETE", run.after().getLast().output("Simulation/Drill/Status"));
-    assertTrue(
-        run.active().stream()
-            .anyMatch(f -> truth(f).getX() > 8.9 && Math.abs(truth(f).getY() - 4) < .13));
+    contact(run, "MiddlePost", 12.73);
+    find(
+        run.active(),
+        0,
+        "从两柱之间穿门",
+        f -> Math.abs(truth(f).getX() - 11.5) < .05 && Math.abs(truth(f).getY() - 4) < .08);
     assertTrue(
         run.active().stream()
             .noneMatch(
                 f ->
                     Arrays.stream(f.strings(ARENA + "ContactPair"))
-                        .anyMatch(s -> s.contains("Gate"))));
+                        .anyMatch(s -> s.contains("SouthPost") || s.contains("NorthPost"))));
+    // 从障碍后方直接摆车不能得到障碍项目的成绩。
+    assertEquals("WAITING", run.active().getLast().output("Simulation/Drill/Status"));
   }
 
   public static void contact(SimLog run, String id, double bound) {

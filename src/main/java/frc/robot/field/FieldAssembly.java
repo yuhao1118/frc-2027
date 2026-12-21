@@ -22,6 +22,9 @@ public final class FieldAssembly implements AutoCloseable {
       ChoreoAllianceFlipUtil.setFlipper(
           Flipper.rotatedAround(field.getFieldLength(), field.getFieldWidth()));
     } else {
+      if (extra != null && layout.startsWith("practice-"))
+        throw new IllegalArgumentException(
+            "练习场版本不符，日志为 " + layout + "，当前为 " + extra.getName() + "，请用记录当时的版本回放");
       if (!layout.equals(FieldConstants.LAYOUT.name()) && !layout.equals(LEGACY))
         throw new IllegalArgumentException("未知场地 " + layout);
       field = Field.loadField(Fields.valueOf(layout));

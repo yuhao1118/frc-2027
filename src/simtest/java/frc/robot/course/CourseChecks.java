@@ -33,13 +33,13 @@ public final class CourseChecks {
         int crossings = 0;
         boolean before = true;
         for (var step : trace.samples()) {
-          if (before != (step.x() < Course.Point.A.x)) crossings++;
-          before = step.x() < Course.Point.A.x;
+          if (before != (step.x() < Course.Point.FIRST.x)) crossings++;
+          before = step.x() < Course.Point.FIRST.x;
         }
-        System.out.printf("A 南线原始穿越 %d 次，计分过门 %d 次%n", crossings, lap.passed());
+        System.out.printf("直道第一线原始穿越 %d 次，计分过门 %d 次%n", crossings, lap.passed());
         assertTrue(crossings >= 4, "未实际产生过线抖动");
         assertEquals(1, lap.passed());
-        assertEquals("EXPECTED_S_EAST_GOT_AS_WEST", lap.failure().reason());
+        assertEquals("EXPECTED_MID_EAST_GOT_FIRST_WEST", lap.failure().reason());
         assertTrue(lap.failure().at().vx() < -.2, "真正反向而非抖动");
       }
       case SLALOM -> {
@@ -125,10 +125,10 @@ public final class CourseChecks {
     var lap = CourseTrace.read(run, Course.SPRINT, true).lap();
     assertFalse(lap.completed());
     assertEquals(1, lap.passed());
-    assertEquals("MISSING_S", lap.failure().reason());
+    assertEquals("MISSING_MID", lap.failure().reason());
     var last = run.active().getLast();
     assertTrue(last.integer("RealOutputs/Simulation/Arena/ContactCount") > 0);
-    assertTrue(last.pose("Simulation/GroundTruth").getX() < 6.58);
+    assertTrue(last.pose("Simulation/GroundTruth").getX() < 4.58);
     assertTrue(
         last.output("Auto/Result").equals("TIMEOUT") || last.output("Auto/Result").equals("FAULT"),
         last.summary("Auto/Result", "Auto/Reason"));
@@ -141,6 +141,8 @@ public final class CourseChecks {
     var trace = CourseTrace.read(run, options.course(), true);
     var lap = trace.lap();
     CourseMetrics.report(run, options, trace);
+    for (var frame : run.active())
+      assertEquals("WAITING", frame.output("Simulation/Drill/Status"), "计时科目误触障碍计时");
     assertTrue(lap.completed(), () -> "赛道未完成 " + lap.failure());
     assertEquals(0, lap.penalty(), "主验收只计零罚时");
     if (options.course() == Course.DOUBLE_EIGHT)
@@ -168,7 +170,7 @@ public final class CourseChecks {
     assertEquals(options.course().id(), first.data().get("Course/RouteSet", ""));
     assertEquals(options.pace(), first.data().get("Course/Pace", ""));
     assertEquals(
-        "practice-v2-6766-a-" + options.pace() + "-" + options.course().id(),
+        "practice-v3-6766-a-" + options.pace() + "-" + options.course().id(),
         first.output("Auto/TrajectoryName"));
     assertTrue(
         first.data().get("RealOutputs/Auto/Trajectory", Pose2d.struct, new Pose2d[0]).length > 2);

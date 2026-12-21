@@ -1,0 +1,261 @@
+{
+  "name": "6766 Training",
+  "locales": {
+    "zh-CN": "6766 综合练习场",
+    "en-US": "6766 Training"
+  },
+  "isFTC": false,
+  "coordinateSystem": "wall-blue",
+  "rotations": [
+    {
+      "axis": "x",
+      "degrees": 90
+    }
+  ],
+  "position": [
+    0,
+    0,
+    0
+  ],
+  "widthInches": 650.3149606299213,
+  "heightInches": 316.6535433070866,
+  "driverStations": [
+    [
+      8.259,
+      -2.5
+    ],
+    [
+      8.259,
+      0
+    ],
+    [
+      8.259,
+      2.5
+    ],
+    [
+      -8.259,
+      2.5
+    ],
+    [
+      -8.259,
+      0
+    ],
+    [
+      -8.259,
+      -2.5
+    ]
+  ],
+  "aprilTags": [
+    {
+      "variant": "36h11-6.5in",
+      "id": 1,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        8.259,
+        0.0215,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 2,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        8.259,
+        -1.9785,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 3,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        0.359,
+        0.6715,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 4,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        0.359,
+        -0.6285,
+        0.9
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 5,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        8.259,
+        2.7715,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 6,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        8.259,
+        1.2715,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 7,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -8.259,
+        2.7715,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 8,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -8.259,
+        1.0215,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 9,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -8.259,
+        -0.9785,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 10,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 0
+        }
+      ],
+      "position": [
+        -8.259,
+        -2.7785,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 11,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        -0.341,
+        0.6715,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 12,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 180
+        }
+      ],
+      "position": [
+        -0.341,
+        -0.6285,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 13,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 90
+        }
+      ],
+      "position": [
+        6.259,
+        -4.0215,
+        1.3
+      ]
+    },
+    {
+      "variant": "36h11-6.5in",
+      "id": 14,
+      "rotations": [
+        {
+          "axis": "z",
+          "degrees": 90
+        }
+      ],
+      "position": [
+        2.259,
+        -4.0215,
+        1.3
+      ]
+    }
+  ],
+  "gamePieces": []
+}

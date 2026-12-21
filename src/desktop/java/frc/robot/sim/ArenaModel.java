@@ -166,6 +166,7 @@ public final class ArenaModel implements DriveIOSim.Model {
     wheels("LateralSlip", WheelState::lateralSlip);
     wheels("NormalNewtons", WheelState::normalNewtons);
     wheels("GripUsage", WheelState::utilization);
+    wheels("GripLimitNewtons", wheel -> wheel.gripLimit() / STEP);
     var contacts = samples.stream().flatMap(sample -> sample.contacts().stream()).toList();
     hitCount += (int) contacts.stream().filter(c -> c.phase() == Phase.BEGIN).count();
     Logger.recordOutput("Simulation/Arena/ContactCount", hitCount);
