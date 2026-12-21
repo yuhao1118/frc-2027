@@ -23,9 +23,9 @@
 4. 在「过门计时」看通过数、首错、加罚、冲线、停稳和左右 8 的时间。「通道计时」显示中央绕行方向、红方入口、末柱走法、接触、耗时与最小余量。在线几何分只反映路线，自动验收另核控制是否成功及交还后是否停车。
 5. 在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可打开[同起和错峰两份示例波形](../../specs/20261221-frc-simulation/report.md#升梯要不要等一秒)。
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶日志没有试验用曝光字段。
-7. [开启防守车](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)后，红框和 2025 KitBot 代表对手，黄框是本车。模型仅用于辨认，实际碰撞看框。需要看拦截目标时，打开对手下方隐藏的 `Simulation/Defender/Target`，橙线指向它想去的地方。「双车对抗」左轴蓝线是本车电压，红线是对车电压。右轴黄线是两车实际接触的累计秒数，底部显示对手动作。历年布局也提供该页。
+7. [开启防守车](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)后，红框和内置 KitBot 代表对手，黄框是本车。模型仅用于辨认，实际碰撞看框。需要看拦截目标时，打开对手下方隐藏的 `Simulation/Defender/Target`，橙线指向它想去的地方。「双车对抗」左轴蓝线是本车电压，红线是对车电压。右轴黄线是两车实际接触的累计秒数，底部显示对手动作。历年布局也提供该页。
 
-**没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，在「历年场地」的 3D 页选 **FRC:Axes**。这个布局只依赖内置的 KitBot。它会读取当前日志里的青色外框、橙色实体、紫色低抓地区、绿框与标签，仍是本次练习场。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#第一次用没有自定义资产也能排查)核对。需要看训练场模型和单项计时表时，先按第 1 步准备资产再导入 training.json。
+**没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、紫色低抓地区、绿框与标签，仍是本次练习场。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#第一次用没有自定义资产也能排查)核对。需要看训练场模型和单项计时表时，先按第 1 步准备资产再导入 training.json。
 
 **切回无人验收。** 先断开实时观察并结束自己的 SIM。若 `simAcceptance` 提示 5810 无法绑定，按[验收操作](../../docs/guidance/acceptance.md#无人值守-sim)核对进程。即使没有程序监听，上一条连接也可能暂时处于 FIN_WAIT_2 或 TIME_WAIT。等旧连接释放再跑，不必改端口或关掉别人的程序。
 
@@ -33,9 +33,9 @@
 
 ## 历年场地
 
-1. 用 `./gradlew run -PsimInput=gui -PsimWorld=2026` 或打开当年 [arena-field 源日志](../../docs/reference/verification-scenarios.md#历年场地)。导入 [historical.json](historical.json)，默认选内置 2026 Field。本车用 KitBot，黄色方框表示物理外廓。报告中也用 1778 展示模型近看接触点。
+1. 用 `./gradlew run -PsimInput=gui -PsimWorld=2026` 或打开当年 [arena-field 源日志](../../docs/reference/verification-scenarios.md#历年场地)。导入 [historical.json](historical.json)，先看默认的 **FRC:Axes**。本车与对手都用内置 KitBot，黄框是本车，红框是对手。报告中也用 1778 展示模型近看接触点。
 2. 按 `-PsimWorld` 或日志 `/Field/LayoutId` 选择左上角 3D 场地。2024 选 2024 Field，2025 选 2025 Field (Welded)，2026 选 2026 Field。三年都用蓝墙方向。更换 AdvantageScope 底图只改变显示，模拟器需在启动时指定年份。
-3. 青线是内框，橙线是静态碰撞轮廓，红点是近期接触。随背景显示的球、悬挂件或坡面不参与平面碰撞。日志提供的标签按编号放置。无赛季模型时选 Axes，仍按青线看边界，灰色参考框尺寸固定。回到综合训练场用 training.json。
+3. 青线是内框，橙线是静态碰撞轮廓，红点是近期接触。随背景显示的球、悬挂件或坡面不参与平面碰撞。日志提供的标签按编号放置。场地列表没有对应年份时保留 Axes，按青线看边界，灰色参考框尺寸固定。回到综合训练场用 training.json。
 
 ## 命令行观测
 

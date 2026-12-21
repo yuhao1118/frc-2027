@@ -42,7 +42,7 @@
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
-                      "model": "2025 KitBot"
+                      "model": "KitBot"
                     }
                   },
                   {

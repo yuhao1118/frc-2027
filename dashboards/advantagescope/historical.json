@@ -42,7 +42,7 @@
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
-                      "model": "2025 KitBot"
+                      "model": "KitBot"
                     }
                   },
                   {
@@ -452,7 +452,7 @@
                     }
                   }
                 ],
-                "game": "FRC:2026 Field"
+                "game": "FRC:Axes"
               },
               "controllerUUID": "wgmgouc6402znggubjvl9m4epn3n8l0a",
               "renderer": {
