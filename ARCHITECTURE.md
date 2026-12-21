@@ -73,7 +73,7 @@ Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数
 
 [视觉装配](src/main/java/frc/robot/subsystems/vision/VisionAssembly.java)按已选车辆的相机清单创建设备。默认三台 PhotonVision，也可以与 Limelight 混用。每台相机排空一次未读帧，在自己的适配器内按曝光生成 `AprilTagFrame`。无解也保留时刻。组合 IO 汇总各路输入并按相机分配索引，帧中的航向来源决定证据类型。厂商方法名只用于排查。
 
-SIM 两种相机同读底盘模型真值。光学投影和延迟由官方 `VisionSystemSim` 与 `LimelightSim` 处理。重摆后丢弃旧位置的曝光。各自的实车读取端读取仿真结果。REPLAY 不创建相机，由 `VisionLogInputs` 恢复通用帧或转换旧版 `FrameObservation`。记录后统一重算筛选、分组、融合与许可。显示使用最新检测快照和场地布局输出各相机的 `TagPoses`，与融合是否接受无关。详见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
+SIM 两种相机同读底盘模型真值。光学投影和延迟由官方 `VisionSystemSim` 与 `LimelightSim` 处理。重摆后丢弃旧位置的曝光。各自的实车读取端读取仿真结果。REPLAY 不创建相机。与底盘和电梯一样，视觉直接使用 AdvantageKit 生成的 `VisionIOInputsAutoLogged` 恢复当前格式的输入。记录后统一重算筛选、分组、融合与许可。显示使用最新检测快照和场地布局输出各相机的 `TagPoses`，与融合是否接受无关。详见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
 ### 配电与运动请求
 

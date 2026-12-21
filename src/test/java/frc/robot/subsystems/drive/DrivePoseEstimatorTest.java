@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.vision.VisionObservation;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.*;
@@ -35,6 +36,46 @@ class DrivePoseEstimatorTest {
     assertEquals(30, running.current().pose().getRotation().getDegrees(), .1);
     assertTrue(running.precise());
     assertEquals(Pose2d.ZERO, running.odometryPose());
+  }
+
+  @Test
+  void visionCorrectsWheelSlipBeforeAndAfterFieldConfirmation() {
+    for (boolean confirmed : new boolean[] {false, true}) {
+      var running = new DrivePoseEstimator(DriveConfig.combatA(), () -> now, () -> false);
+      now = 1;
+      running.update(stoppedBatch(now));
+      if (confirmed) {
+        running.reset(Pose2d.ZERO);
+      }
+
+      // 机器人实际停在原点，四只轮子空转，里程计在 200 ms 内多算了 60 cm。
+      for (int tick = 1; tick <= 10; tick++) {
+        now = 1 + tick * .02;
+        var slipping = stoppedBatch(now);
+        Arrays.fill(slipping.sampleDistancesMeters, tick * .06);
+        running.update(slipping);
+      }
+      assertTrue(running.healthy());
+      assertEquals(.6, running.current().pose().getX(), 1e-9);
+      assertEquals(confirmed, running.precise());
+
+      // 五次曝光跨过 0.3 s，已满足帧数和时长。位置仍超差时，每帧都要纠偏。
+      for (int i = 0; i < 5; i++) {
+        now = 1.24 + i * .08;
+        var stopped = stoppedBatch(now);
+        Arrays.fill(stopped.sampleDistancesMeters, .6);
+        running.update(stopped);
+        double before = running.current().pose().getX();
+        var sighting =
+            new VisionObservation(Pose2d.ZERO, now, .1, .1, HeadingSource.MULTI_TAG, "front");
+        assertEquals("Accepted", running.addVisionObservation(sighting));
+        double after = running.current().pose().getX();
+        assertTrue(after > 0 && after < before);
+        assertEquals(confirmed, running.precise());
+      }
+      assertTrue(running.current().pose().getX() > .10);
+      assertEquals(.6, running.odometryPose().getX(), 1e-9);
+    }
   }
 
   private String observe(DrivePoseEstimator drive, double time, HeadingSource source) {

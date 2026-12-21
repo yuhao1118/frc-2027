@@ -41,32 +41,6 @@ HINT_FIELDS = "用 --match 筛选，或用 --out 导出完整列表"
 
 @wpistruct.make_wpistruct
 @dataclasses.dataclass
-class FrameObservation:
-    """相机解算的一帧观测，对应 frc.robot.subsystems.vision.replay.FrameObservation。
-
-    成员名与 Java 记录保持一致。solve 在 Java 中是枚举，枚举名称取自日志记录的布局。
-    """
-
-    cameraIndex: wpistruct.int32
-    sequence: wpistruct.int64
-    captureTime: wpistruct.double
-    publishTime: wpistruct.double
-    timeSyncAge: wpistruct.double
-    x: wpistruct.double
-    y: wpistruct.double
-    z: wpistruct.double
-    roll: wpistruct.double
-    pitch: wpistruct.double
-    yaw: wpistruct.double
-    tagCount: wpistruct.int32
-    distance: wpistruct.double
-    ambiguity: wpistruct.double
-    independentHeading: bool
-    solve: wpistruct.int32
-
-
-@wpistruct.make_wpistruct
-@dataclasses.dataclass
 class AprilTagSolution:
     """已选中的整车位姿、解算状态与航向证据。"""
 
@@ -116,8 +90,7 @@ class FusionParameters:
 
 
 CUSTOM_STRUCTS = {
-    cls.__name__: cls
-    for cls in (FrameObservation, AprilTagFrame, AprilTagSolution, AprilTagNoise, FusionParameters)
+    cls.__name__: cls for cls in (AprilTagFrame, AprilTagSolution, AprilTagNoise, FusionParameters)
 }
 
 
@@ -391,10 +364,7 @@ def make_flattener(entry, log):
 def make_struct_flattener(entry, log):
     name, is_array = struct_info(entry.kind)
     cls = decoding_class(log, name)
-    enums = {
-        type_name: enum_tables(log.schemas.get(type_name, ""))
-        for type_name in CUSTOM_STRUCTS
-    }
+    enums = {type_name: enum_tables(log.schemas.get(type_name, "")) for type_name in CUSTOM_STRUCTS}
 
     def flatten_struct(value):
         if not is_array:
@@ -443,9 +413,7 @@ def aligned_rows(columns, start_ns, end_ns):
     columns：[(列名, [(时间戳, 值)])]。窗口开始前的样本只用来确定起始值。
     """
     events = sorted(
-        (timestamp, name, value)
-        for name, samples in columns
-        for timestamp, value in samples
+        (timestamp, name, value) for name, samples in columns for timestamp, value in samples
     )
     current = {}
     rows = []
@@ -643,9 +611,7 @@ def parse_condition(text):
     """'字段 运算符 值' → Condition。"""
     match = CONDITION.fullmatch(text.strip())
     if match is None:
-        raise SystemExit(
-            f'无法解析条件：{text}；格式为 "字段 运算符 值"，运算符用 == != < <= > >='
-        )
+        raise SystemExit(f'无法解析条件：{text}；格式为 "字段 运算符 值"，运算符用 == != < <= > >=')
     path, symbol, literal = match.groups()
     return Condition(path, symbol, parse_literal(literal))
 
@@ -679,9 +645,7 @@ def condition_intervals(rows, conditions, end_ns):
     intervals = []
     opening = None
     for timestamp, values in rows:
-        satisfied = all(
-            holds(condition, values.get(condition.column)) for condition in conditions
-        )
+        satisfied = all(holds(condition, values.get(condition.column)) for condition in conditions)
         if satisfied and opening is None:
             opening = timestamp
         elif not satisfied and opening is not None:
@@ -714,8 +678,7 @@ def cmd_where(args):
         if begin < finish:
             clipped.append((begin, finish))
     table = [
-        [seconds(begin), seconds(finish), seconds(finish - begin)]
-        for begin, finish in clipped
+        [seconds(begin), seconds(finish), seconds(finish - begin)] for begin, finish in clipped
     ]
     emit(["start_s", "end_s", "duration_s"], table, args.out, HINT_WINDOW)
     total = sum(finish - begin for begin, finish in clipped) / NANOSECONDS_PER_SECOND
@@ -777,8 +740,7 @@ class PairResult:
 
 def is_number_pair(first, second):
     return all(
-        isinstance(value, (int, float)) and not isinstance(value, bool)
-        for value in (first, second)
+        isinstance(value, (int, float)) and not isinstance(value, bool) for value in (first, second)
     )
 
 
@@ -938,7 +900,9 @@ def parse_args(argv):
     export = argparse.ArgumentParser(add_help=False)
     export.add_argument("--out", type=Path, help="把完整结果导出为 CSV")
     window = argparse.ArgumentParser(add_help=False)
-    window.add_argument("--start", type=float, help="窗口起点，单位为秒，与 AdvantageScope 的时间一致")
+    window.add_argument(
+        "--start", type=float, help="窗口起点，单位为秒，与 AdvantageScope 的时间一致"
+    )
     window.add_argument("--end", type=float, help="窗口终点，单位为秒")
 
     fields = commands.add_parser(
@@ -964,7 +928,10 @@ def parse_args(argv):
     )
     where.add_argument("log", type=Path)
     where.add_argument(
-        "--cond", action="append", required=True, help='条件，如 "/DriverStation/Enabled == true"，可重复'
+        "--cond",
+        action="append",
+        required=True,
+        help='条件，如 "/DriverStation/Enabled == true"，可重复',
     )
 
     events = commands.add_parser("events", parents=[export, window], help="展开调度器的命令事件")

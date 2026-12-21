@@ -70,3 +70,18 @@ r4 只评估复用范围。假设保留三台 PhotonVision，再加一台 Limeli
 [LimelightVision/limelightlib-public 71416e8](https://github.com/LimelightVision/limelightlib-public/commit/71416e81255fd72a2e7be954746cbcd9f23b63b4) 发布的 2027.1.9-alpha7 Java 源包中，`com/limelightvision/Limelight.java` 的 `readResultsQueue` 排空并解码完整帧。只读取已接受的位姿会丢失无解、拒绝和显示证据。`LimelightResults.java` 有蓝方 MT1 整车位姿、接收秒、两段延迟和原始标签。`sim/LimelightSim.java` 通过同一 results_msgpack 发布模拟结果，支持 AprilTag 管线、注入地图和安装位姿。使用原版库替代 r5 数组解析，避免再维护一份协议。仿真误差模型不能证明实机精度。项目 GradleRIO alpha-8 的其他 vendordep 也标记为 2027_alpha7，仍需以编译和运行验证兼容性。
 
 同版 `Limelight.java` 的 `readResultsQueue` 为每一帧设置接收时的健康状态。`LimelightResults.hasTarget()` 同时检查新鲜度、解码和有效目标。官方位姿读取逻辑在 `Limelight.java` 第 620–625 行明确把 `Pose3d.ZERO` 视为缺失。适配器沿用该约定，避免只收到标签信息就把场地原点交给底盘。原版依赖已通过本项目桌面编译、读取和混合仿真，证据见[报告](report.md)。
+
+## r7 视觉修正和对位许可
+
+本仓库 `0b4a39b`，`DrivePoseEstimator.addVisionObservation` 在曝光有有效历史且未早于重置时处理合格帧。`FieldPoseConfirmation.observe` 在已确认时直接返回 `FUSE_ONLY`。尚未确认时，超出容差会中断确认累计，`fuseExposure` 仍做加权修正。历史是拍照时存下的融合估计，已经包含之前的视觉修正。位置和角度容差没有控制视觉权重。无历史、重置前曝光、无效帧与单纯位置差距是不同情况。
+
+从 [r6 实测](report.md#r6-混接两种相机)的两个单标签启动日志，按首次接受到首次确认的时间段对齐 Measurements、AcceptedVision、FusedPose、GroundTruth 和 Precise。两次均静止在 X=12.5 m。仅统计进入底盘的帧，未计入超前的首张照片。
+
+| 运行 | 第 15 帧时曝光跨度 | 相机 X | 融合 X | 放行时融合 X |
+| --- | ---: | ---: | ---: | ---: |
+| teleop-669c1169 | 0.8361 s | 12.5001 m | 11.5228 m | 12.4966 m |
+| teleop-c75c5bf2 | 0.8362 s | 12.5001 m | 11.5249 m | 12.4966 m |
+
+两次第 15 帧均未放行，第 49 帧放行。仅靠持续时间与帧数放行，可能让对位用到偏差近 1 m 的估计。这是静止冷启动的证据，不能据此确定碰撞时的最佳权重。真实设备还可能因外参或标签地图错误产生稳定偏差。
+
+`VisionLogInputs` 只为缺少 Measurements 的旧输入恢复旧帧。开题前没有此需求。参考同版本 `Drive.java` 和 `Elevator.java` 直接使用各自的自动记录类，避免新增层次。r6 的历史验证仍见原报告。

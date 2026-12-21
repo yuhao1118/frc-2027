@@ -1,5 +1,57 @@
 # 多来源视觉定位与精确对位验收
 
+## r7 视觉能修正位置，何时可以对位
+
+2026-12-21 · `codex/pose-initialization` · PR #13 · 基线 `0b4a39b` · macOS arm64、Java 25、WPILib 2027.0.0-alpha-8
+
+**视觉只维护当前的 Measurements 格式。** 已删除旧视觉帧、转换层和查询脚本里的旧结构定义。保留当前格式的 AdvantageKit 记录和原生回放。历史文件未删除，缺少 Measurements 的旧日志不再支持视觉重算。下方 r6 及更早的结果是对应版本的历史记录。
+
+### 为什么保留首次确认的容差
+
+![单标签起步第 15 帧，模型 X 为 12.5 米，融合 X 为 11.525 米，精确对位尚未放行](assets/r7-position.png)
+
+本次 `teleop-df8f0e21` 的 AdvantageScope 截图，时间相对日志起点 +2.05 至 +5.75 s。蓝线是模型真实 X，黄线是融合 X，都读左轴，单位为米。右轴红线表示底盘累计接受的帧数。紫条是可见标签的第一个 ID，橙条是精确对位许可。逐帧核对该时段的标签数组，只有 5 号标签。
+
+| 时刻 | 已接受帧数 | 相机 X | 融合 X | 模型 X | 对位许可 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| +2.266 s | 1 | 12.5035 m | 1.9557 m | 12.5000 m | 否 |
+| +3.099 s，图中虚线 | 15 | 12.5001 m | 11.5249 m | 12.5000 m | 否 |
+| +5.079 s | 48 | 12.4986 m | 12.4964 m | 12.5000 m | 是 |
+
+第 15 帧时，首尾曝光跨度 0.829 s，前 15 帧的相机 X 都在 12.495 至 12.505 m 左右，融合 X 仍偏了约 98 cm。第 48 帧出现 `SingleTagConverged`。本例中的帧数是底盘已接受的总数，只有与历史估计足够接近的曝光才会累计确认。+5.937 s 和 +6.707 s 两次启动侧向对位，分别在 +6.077 s 接管退出、+6.847 s 断连取消。+7.017 s 才首次出现第二个标签。
+
+### 打滑和普通单标签
+
+- [底盘偏差测试](../../src/test/java/frc/robot/subsystems/drive/DrivePoseEstimatorTest.java)向估计器注入轮子空转后的读数。机器人停在原点，200 ms 里四个轮子各多算 60 cm。接下来 5 次多标签曝光首尾相隔 0.32 s，五帧均被接受，每次都减少偏差且没有直接重置到原点。第 5 次后还有超过 10 cm 的偏差。尚未确认时保持等待，已经确认且里程计健康时保留许可。当前策略不会仅因打滑造成的位置差暂停已经放行的辅助。
+- [Limelight 测试](../../src/test/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapterTest.java)验证合格的单标签 MegaTag1 输出普通独立单标签。[通用视觉测试](../../src/test/java/frc/robot/subsystems/vision/VisionTest.java)连续送入 150 帧该类观测，估计 X 和朝向分别接近 2.5 m 和 30°，仍未获得首次确认。另测禁用时多标签建立许可后回到单标签，许可保持。两组测试分别验证相机分类和底盘行为。
+
+### 本轮验证
+
+`./gradlew --offline spotlessApply spotlessCheck build simChecks` 通过，260 项常规测试和 6 项模拟驾驶站检查，零失败、零跳过。用 `./gradlew --offline simAcceptance -Pscenario=名称` 逐次运行，单标签遥控追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。本机日志位于 `.trae/acceptance/<场景>-<运行编号>/source.wpilog`，下表取编号前八位。
+
+| 场景及编号 | SIM 进程 | 驾驶站使能（日志绝对秒） | 原始与回放接受帧数 | 调度事件数 |
+| --- | ---: | --- | ---: | ---: |
+| 单标签 teleop-df8f0e21 | 47169 | 277260.377–277262.544 | 111 | 32 |
+| 默认 teleop-364c5cee | 47203 | 277267.427–277269.620 | 155 | 32 |
+| 直线 straight-181639c1 | 47247 | 277274.526–277277.352 | 124 | 14 |
+| r6 同格式样本 teleop-669c1169 | 复用日志 | 266839.767–266841.931 | 112 | 32 |
+
+三次整车断言均通过。默认遥控与直线均通过新鲜多标签初始化。直线停车期间，估计与目标最大相差 1.16 cm，模型真值与目标最大相差 1.32 cm。上述进程和本次 AdvantageScope 会话已退出，5810 端口空闲。
+
+按表中顺序执行 `AKIT_LOG_PATH="/绝对路径/副本.wpilog" ./gradlew --offline run` 和 `wpilog_query.py replay-compare`。分别比较 115、116、119、115 对输出。四份日志的融合位姿、许可和接受帧数逐条一致。控制台文本有差异，后三份另有事件 JSON 文本差异。解析后全部 110 条事件的时刻、顺序和内容一致。每份 12 个单侧字段涉及驾驶站与 Photon 告警、接收器计时及仿真真值。
+
+### 交付复核
+
+| 维度 | 可复查的依据 |
+| --- | --- |
+| 需求完整性 | FR-9 只保留当前视觉输入，FR-11 验证明显偏差仍可纠正。保留单标签的分类与对位门槛。 |
+| 范围控制 | 机器人运行代码只涉及视觉记录和旧格式转换。融合权重、许可规则、厂商 IO、相机默认清单及驾驶命令均未调整。 |
+| 设计合理性 | [Vision](../../src/main/java/frc/robot/subsystems/vision/Vision.java) 与底盘、电梯一样直用自动记录类。以后改视觉输入只需同步当前记录、脚本、测试与说明。改对位容差仍去底盘。 |
+| 行为正确性 | 上图和原生回放验证持续修正和取得许可的先后。普通单标签和打滑测试验证已确认、未确认两种情况。 |
+| 边界与回归 | [VisionFrameTest](../../src/test/java/frc/robot/subsystems/vision/VisionFrameTest.java) 验证有解、无解、相机权重、检测、空批次和异常帧。VisionTest 验证两路同时曝光各交付一次，重复读取不再融合。 |
+| 一致性 | 同步[定位导读](../../docs/guidance/localization-walkthrough.md#8-健康与质量)、[日志契约](../../docs/reference/logging.md#回放与数据边界)、架构和模块规则。用 stats 读出嵌套航向来源。Ruff 首次格式检查发现脚本排版差异，格式化后格式与 lint 均通过，四份对照表与格式化前相同。 |
+| 交付可信度 | 整车仿真使用默认 PhotonVision，双厂商和打滑由桌面测试覆盖。没有实车碰撞、硬件精度或 Windows、Linux 的验证。本例无法证明真实比赛中的纠偏速度和最终对位精度。 |
+
 ## r6 混接两种相机
 
 2026-12-21 · `codex/pose-initialization` · PR #13 · 基线 `90e6f5f` · macOS arm64、Java 25、WPILib 2027.0.0-alpha-8
@@ -70,7 +122,7 @@
 | 范围控制 | 仅引入官方 [LimelightLib 2](../../vendordeps/LimelightLib-alpha7.json) 2027.1.9-alpha7。删除会绕开传入配置的两套车辆 IO。保留原相机安装参数、默认清单、主循环、物理模型、路线、按键和确认阈值。 |
 | 设计合理性 | 加同款相机只改 [VisionConfig](../../src/main/java/frc/robot/subsystems/vision/VisionConfig.java)。新厂商在 [VisionAssembly](../../src/main/java/frc/robot/subsystems/vision/VisionAssembly.java) 接入自己的 IO。读 [PhotonFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/photon/PhotonFrameAdapter.java) 和 [LimelightFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapter.java) 都从 `toFrame` 开始。改对位时间只查 [VisionConvergence](../../src/main/java/frc/robot/subsystems/drive/VisionConvergence.java)。 |
 | 行为正确性 | 改诊断名称、交换两台相机、同次曝光有冲突、单路断连与恢复、重摆、使能中累计均有测试。公共几何的两套安装变换和每机权重见 [AprilTagGeometryTest](../../src/test/java/frc/robot/lib/vision/AprilTagGeometryTest.java)。 |
-| 边界与回归 | 模拟搬位前，PhotonVision 生产端与读取端曾各取一次队列。现在只在读取端取一次，丢弃在途帧并清空旧快照。[读取测试](../../src/test/java/frc/robot/subsystems/vision/photon/VisionTagInputsTest.java)核对读取次数。[回放测试](../../src/test/java/frc/robot/subsystems/vision/FrameObservationTest.java)固定旧枚举 0–7，新键存在但为空时不补旧值。 |
+| 边界与回归 | 模拟搬位前，PhotonVision 生产端与读取端曾各取一次队列。现在只在读取端取一次，丢弃在途帧并清空旧快照。[读取测试](../../src/test/java/frc/robot/subsystems/vision/photon/VisionTagInputsTest.java)核对读取次数。[回放测试](https://github.com/yuhao1118/frc-2027/blob/0b4a39b3d8ca9c314507fa97f86d83f532916763/src/test/java/frc/robot/subsystems/vision/FrameObservationTest.java)固定旧枚举 0–7，新键存在但为空时不补旧值。 |
 | 一致性 | 对照[定位导读](../../docs/guidance/localization-walkthrough.md)、[日志契约](../../docs/reference/logging.md)、[仿真场景](../../docs/reference/verification-scenarios.md)和实际日志。适配器用 `CameraFrame` 绑定测量与方法名，日志按同序分列，定长测量每帧 144 字节。仿真索引可能与实车顺序不同，查同批 Cameras 得到逻辑名。 |
 | 交付可信度 | 仅验证 macOS arm64 桌面环境。未连接真实相机、手柄和机器人，未测试 Windows、Linux、部署或实车时延、固件、精度。实际接入前须核对地图、外参和误差系数，错误外参可以让多帧稳定地偏向同一方向。本次只读取 MegaTag1，未启用 MegaTag2。 |
 

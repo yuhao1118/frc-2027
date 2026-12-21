@@ -49,9 +49,9 @@
 
 `cameraIndex` 指向同一批的 Cameras。按逻辑名对照相机，不能假设不同配置或模式下数组下标相同。PhotonVision 的 `publishTime` 是发布时刻，Limelight 的是本地接收时刻，后者的 `timeSyncAge` 用 −1 表示未知。融合一律用 `captureTime`。无解时保留时刻和状态，`headingSource=NONE`，零占位位姿不参与融合。
 
-回放优先读 Measurements，空数组表示本周期无新帧。仅在没有此键时，读取旧的 `/Vision/Frames/Frames`。兼容层保留原 `FrameObservation` 的 109 字节布局及 `solve` 编号 0–7，其中 6 和 7 保留优质单标签资格。只写新格式。查旧帧用原字段，查新帧可用 `wpilog_query.py stats 日志 --field '/Vision/Frames/Measurements[0].solution.headingSource'`。
+视觉回放和查询只支持当前输入格式。`/Vision/Frames/Measurements` 为空数组表示本周期没有新帧。缺少此字段的日志不能用于重算视觉定位。检查航向来源可用 `wpilog_query.py stats 日志 --field '/Vision/Frames/Measurements[0].solution.headingSource'`，其中 `[0]` 是这批的第一帧，具体相机看 `cameraIndex`。
 
-TagIds 与 TagCameraIndices 是新日志的必需输入，数组等长、索引指向 Cameras。单相机最新帧替换快照，无新帧保持，空帧或断连清空。REPLAY 按相同输入重建 TagPoses，不读取相机、仿真地图或旧格式补值。
+TagIds 与 TagCameraIndices 是必需输入，数组等长、索引指向 Cameras。单相机最新帧替换快照，无新帧保持，空帧或断连清空。REPLAY 按相同输入重建 TagPoses，无需访问相机或仿真地图。
 
 没有独立 GroundTruth 的实车日志没有可用的真值误差样本。定位尚未初始化时的误差不能混入标称路径精度验收。
 
@@ -118,7 +118,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 | 现象 | 先看字段 |
 | --- | --- |
-| 定位不足 / 里程计漂移 | `RobotState/Pose/Quality`、`RobotState/Pose/Precise`、`RobotState/Pose/OdometryOnly`。VISION 表示近期融合过视觉，精确对位另需健康且已[确认场地基准](../guidance/localization-walkthrough.md#8-健康与质量)。旧日志可能没有 Precise |
+| 定位不足 / 里程计漂移 | `RobotState/Pose/Quality`、`RobotState/Pose/Precise`、`RobotState/Pose/OdometryOnly`。VISION 表示近期融合过视觉，精确对位另需健康且已[确认场地基准](../guidance/localization-walkthrough.md#8-健康与质量)。已接受一帧视觉时，Precise 仍可能为 false |
 | 视觉融合是否接受 | `Vision/<相机>/Decision` 的 Published 表示通过相机筛选。查底盘是否融合和放行看 `Drive/Vision/<相机>/Decision`，查原帧看 `Vision/Frames`。同一组相机结果冲突时仍可能记录 `Accepted`，表示参与融合。检查是否放行要看 `RobotState/Pose/Precise` 和[同曝光规则](../guidance/localization-walkthrough.md#8-健康与质量) |
 | 物理真值（仅 SIM） | `Simulation/GroundTruth`、`Simulation/TrueVelocity`（官方模型位姿） |
 | 控制到点 vs 真值误差 | `Auto/TargetPose`、`RobotState/Pose/FusedPose`、`Simulation/GroundTruth` |

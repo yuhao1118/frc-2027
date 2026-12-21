@@ -5,7 +5,6 @@ package frc.robot.subsystems.vision;
 import frc.robot.field.FieldGeometry;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.vision.replay.VisionLogInputs;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -26,7 +25,7 @@ public final class Vision implements AutoCloseable {
   private static final double FIELD_MARGIN_METERS = .5;
 
   private final VisionIO io;
-  private final VisionLogInputs inputs = new VisionLogInputs();
+  private final VisionIOInputsAutoLogged inputs = new VisionIOInputsAutoLogged();
   private final Field field;
   private final Drive drive;
   private final DoubleSupplier clock;

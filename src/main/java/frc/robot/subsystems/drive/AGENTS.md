@@ -32,14 +32,14 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 - `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器检查重置和历史范围，不再逐相机去重。同一次读取中，曝光时间相同的观测整组送入。普通融合逐相机进行，累计确认只算一次。
 - 历史缓冲由 `updateSamples` 每采样 O(1) 追加，**不在视觉融合后回填重同步**；历史查询返回处理时刻位姿（含此前视觉修正）。过期帧超出历史范围即无法融合，不另设照片年龄上限。
 - 多标签、优质单标签和普通可靠单标签的独立解都按标准差融合位置与朝向。历史辅助解 `HEADING_ASSISTED_SINGLE_TAG`、`CONSTRAINED` 只修正平移，航向标准差置 1e6。分类由[视觉侧](../vision/AGENTS.md#求解约定)随观测传入。
-- 精确对位要求里程计健康且场地上的位置和朝向已确认。`DrivePoseEstimator` 持有 `FieldPoseConfirmation`，后者管理确认、失效和短缺样复核。`VisionConvergence` 只累计两类合格曝光的帧数与跨度。重置或失联会清理累计。
+- 精确对位要求里程计健康且场地上的位置和朝向已确认。`DrivePoseEstimator` 持有 `FieldPoseConfirmation`，后者管理确认、失效和短缺样复核。`VisionConvergence` 只累计两类合格曝光的帧数与跨度。重置或失联会清理累计。确认位置和角度的容差只管放行。经筛选且能对齐里程计历史的观测，即使与历史估计相差大，也会继续修正位置。
 - 确认前先读融合前的曝光历史，核对同组全部优质独立单标签和多标签。任何一项超差就中断累计，全部吻合优先计多标签。已确认且里程计健康时保持许可。运行中使用加权融合，不自动重置或重启命令。
 - 显式重置可直接确认。禁用时若有新鲜多标签，优先用平移标准差最小的多标签核对同组证据，平手按相机逻辑名选。吻合才初始化，冲突则仅融合。禁用时也可用优质单标签持续确认。阈值与排查见[定位导读](../../../../../../../docs/guidance/localization-walkthrough.md#8-健康与质量)。
 - `reset` 清理旧历史，只动估计器。仿真真值不在这里处理：`Drive.resetPose` 把位姿同时交给 IO，SIM 的 `DriveIOSim` 把模型一起摆到该位姿。
 - 历史查询越界或过期返回缺值。
 - 预测由 `PoseState.predict(horizon)` 提供：用最新速度做恒定速度 SE(2) 积分，返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间，最长前瞻 250 ms。预测输出**不写回估计器或状态**；不可用、前瞻越界或输入超过 100 ms 时返回空。
 
-改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`FieldPoseConfirmationTest`、`VisionConvergenceTest`、`VisionTest`、`FrameObservationTest`、`PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`）；改发布或读取路径后按[全局状态规则](../../robotstate/AGENTS.md#改动后验证)跑 `DriveStatePublishTest`、`PoseStateTest` 及受影响的消费方测试。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
+改融合或时间逻辑后，跑位姿估计 / 视觉测试（`DrivePoseEstimatorTest`、`FieldPoseConfirmationTest`、`VisionConvergenceTest`、`VisionTest`、`VisionFrameTest`、`PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`）；改发布或读取路径后按[全局状态规则](../../robotstate/AGENTS.md#改动后验证)跑 `DriveStatePublishTest`、`PoseStateTest` 及受影响的消费方测试。仿真误差必须对官方 `SimSwerveDrivetrain` 模型参考（`Simulation/GroundTruth`），不能用参与融合的相机反过来证明融合准确；模型参考是官方理想值，不证明实车精度。
 
 ## 安全边界
 

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -94,6 +95,12 @@ class VisionTest {
         RobotState::isDisabled,
         Timer::getTimestamp,
         poseState);
+  }
+
+  // 明确按使能状态处理，避免多标签在禁用状态下直接初始化。
+  private static Drive enabledDrive(PoseState state) {
+    return new Drive(
+        new FakeDriveIO(), DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
   }
 
   private static void advance(Drive drive) {
@@ -206,6 +213,45 @@ class VisionTest {
   }
 
   @Test
+  void equalTimeDifferentCamerasAreDeliveredOnceEach() {
+    SimHooks.pauseTiming();
+    try {
+      double time = Timer.getTimestamp();
+      var left = frame(time, 2, 2, HeadingSource.MULTI_TAG);
+      var right = frame(time, 1, 4, HeadingSource.ASSISTED).withCameraIndex(1);
+
+      // 两台相机各直接送入底盘一次，作为下方重复读取的对照。
+      Pose2d expected;
+      var referenceState = new PoseState(Timer::getTimestamp);
+      try (var reference = enabledDrive(referenceState)) {
+        reference.readInputs();
+        reference.addVisionObservation(VisionObservation.fromFrame(left, "left"));
+        reference.addVisionObservation(VisionObservation.fromFrame(right, "right"));
+        reference.publishState();
+        expected = referenceState.getPose();
+        assertTrue(expected.getX() > 0);
+      }
+
+      var frames = new ArrayDeque<AprilTagFrame>();
+      var io = queuedCameras(frames, "left", "right");
+      var state = new PoseState(Timer::getTimestamp);
+      try (var drive = enabledDrive(state);
+          var vision = new Vision(io, FieldAssembly.create(), drive)) {
+        drive.readInputs();
+        for (int read = 0; read < 2; read++) {
+          frames.add(right);
+          frames.add(left);
+          vision.updateInputs();
+          drive.publishState();
+          assertEquals(expected, state.getPose());
+        }
+      }
+    } finally {
+      SimHooks.resumeTiming();
+    }
+  }
+
+  @Test
   void sortingUsesExposureRatherThanArrivalAndDiagnosticsNeverChangeTheDecision() {
     beginDisabled();
     try {
@@ -271,9 +317,7 @@ class VisionTest {
     names[1 - frontIndex] = "rear";
     var frames = new ArrayDeque<AprilTagFrame>();
     var state = new PoseState(Timer::getTimestamp);
-    try (var drive =
-            new Drive(
-                new FakeDriveIO(), DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
+    try (var drive = enabledDrive(state);
         var vision = new Vision(queuedCameras(frames, names), FieldAssembly.create(), drive)) {
       for (int exposure = 1; exposure <= 5; exposure++) {
         SimHooks.stepTiming(.08);
@@ -366,6 +410,12 @@ class VisionTest {
       assertEquals(2.5, poseState.getPose().getX(), 1e-9);
       assertEquals(3, poseState.getPose().getY(), 1e-9);
       assertEquals(30, poseState.getRotation().getDegrees(), 1e-6);
+
+      // 已经确认后只剩单标签，里程计仍健康，原有许可继续生效。
+      SimHooks.stepTiming(.04);
+      frames.add(frame(Timer.getTimestamp(), 1, 2, first));
+      cycle(drive, vision);
+      assertTrue(poseState.precise());
     } finally {
       SimHooks.resumeTiming();
     }

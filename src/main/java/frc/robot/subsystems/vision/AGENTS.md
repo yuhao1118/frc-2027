@@ -18,7 +18,8 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 - 真实与仿真复用同一读取端。每台相机排空一次原始队列，按 `toFrame` 获取本帧解和诊断名。每次曝光最多一个解，不在 IO 里按其他相机或历史观测筛选。无解仍记录时刻、序号和原因。
 - [AprilTagFrame](../../lib/vision/AprilTagFrame.java) 保存相机索引、时间、[解算结果](../../lib/vision/AprilTagSolution.java)和[误差参数](../../lib/vision/AprilTagNoise.java)。厂商方法名同序单独记录，公共层只读解算状态、航向来源和几何量。已知且不重复的参与标签由适配器按同一场地集合检查。
 - `Logger.processInputs` 记录后，`Vision` 在主线程做帧筛选；合格帧翻译成 `VisionObservation`（相机厂商无关，定义在本包）。按曝光时刻排序，同一时刻按相机逻辑名排序，逐相机去重。本批曝光时刻完全相同的合格观测一起送给底盘，不跨周期等待。
-- 同一次设备读取取最后一帧的有效场地 Tag ID，去重排序后记录 `tagIds` / `tagCameraIndices`。无新帧保持快照，空帧或断连清空；组合 IO 按 cameraOffset 偏移索引。`Vision` 使用 RobotContainer 经 FieldAssembly 创建的同一原生 `Field`，每周期输出 `Vision/<逻辑名>/TagPoses: Pose3d[]`，即使观测被拒绝也能显示检测标签。空输出清除旧线；显示只用记录输入，不反读 NT，不回填旧格式。
+- 同一次设备读取取最后一帧的有效场地 Tag ID，去重排序后记录 `tagIds` / `tagCameraIndices`。无新帧保持快照，空帧或断连清空；组合 IO 按 cameraOffset 偏移索引。`Vision` 使用 RobotContainer 经 FieldAssembly 创建的同一原生 `Field`，每周期输出 `Vision/<逻辑名>/TagPoses: Pose3d[]`，即使观测被拒绝也能显示检测标签。空输出清除旧线；显示只用记录输入，不反读 NT。
+- 使用 `VisionIOInputsAutoLogged` 记录和恢复当前输入，回放不创建设备。赛季开题前只维护当前视觉格式。改动结构时同步[日志契约](../../../../../../../docs/reference/logging.md)、`scripts/wpilog_query.py` 与当前格式的回放测试。
 - 视觉不封装或加载场地，不修改共享布局原点；布局选择、尺寸、标签集合、边界查询与联盟变换在 `field/` 维护，场地是所有运行模式的必需配置。
 
 ## 求解约定
@@ -34,7 +35,7 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 优质单标签需要四个有限角点按顺序组成凸四边形，歧义在 [0, 0.10]，面积占画面至少 0.20%，目标在相机前方且距离 ≤ 2.5 m。初值和自由解须有限、在场内，高度绝对值 ≤ 0.20 m，横滚、俯仰绝对值各 ≤ 15°。自由解与同帧初值的平移和最短航向差分别不超过 15 cm、5°。这些是训练初值。
 
-新帧按能力分类，枚举只能在末尾追加。旧日志在 [replay/](replay/) 内转换，原策略序号 0–7 固定。`LOWEST_AMBIGUITY` 仅供回放。旧记录缺少单标签质量证据，不能根据最近的检测快照补齐。保留原始 `poseAmbiguity`，-1、NaN、Infinity 都不能用作初值。
+单标签质量只使用本帧证据。保留原始 `poseAmbiguity`，-1、NaN、Infinity 都不能用作初值。
 
 - 单位：相机外参用 m / rad；Pigeon 安装角用**度**。不要混用。
 - 内参供应：`VisionIOPhotonVision.readCalibration` 从相机取得矩阵和畸变系数，交给 `PhotonFrameAdapter`；SIM 读取端复用同一构造。第一帧 NT 未发布时返回 empty，跳过 Constrained 并回退，不抛异常。不新增 `CalibrationPresent` 诊断字段。

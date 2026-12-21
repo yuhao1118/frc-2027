@@ -236,9 +236,11 @@
 | `poseState.precise()` | 里程计健康且场地基准已建立 | 允许精确对位，日志 `RobotState/Pose/Precise` |
 | `Quality` 枚举 | `UNAVAILABLE`（不健康）/ `VISION`（0.5 s 内有视觉）/ `SEEDED`（场地基准已建立，近期无视觉）/ `ODOMETRY`（只有里程计） | 日志 + 灯效 |
 
-**为什么已经看到标签，却还不能对位？** `Quality=VISION` 说明最近融合过视觉。刚开机时，估计器可能还以为自己在场地角落，第一张图只把估计往真实位置拉近了一点。等到位置和朝向都持续吻合，`Precise` 才会变成 true。
+**位置已经在修正，为什么按对位键还会退出？** `Quality=VISION` 表示最近融合过视觉。`Precise` 表示是否允许用当前估计执行精确对位。两件事分开判断。
 
-显式 `resetPose` 和禁用时通过同组核对的首个新鲜合格多标签可以直接确认位置和朝向。直接进入遥控也有两种取得许可的方式。每帧都要和**照片拍下那一刻、融合这张图之前**的估计比较。比如照片晚到 60 ms，车已向前开了 20 cm，就要找回 60 ms 前的位置来比较。
+比如机器人刚上电，只有 Limelight 持续看到一个标签。合格的 MegaTag1 单标签可以修正位置和车头方向。它只提供普通单标签的证据，无法单独首次取得许可。此时按完整或侧向对位键会退出，仍可手动驾驶。若之前已确认且里程计保持健康，后来只剩这台相机看见一个标签，已有许可继续生效。
+
+**怎样首次取得许可？** 显式 `resetPose` 和禁用时通过同组核对的首个新鲜合格多标签可以直接确认位置和朝向。直接进入遥控也能靠下表中的两类观测持续确认。累计时，每帧都要和**照片拍下那一刻、融合这张图之前**的估计比较。比如照片晚到 60 ms，车已向前开了 20 cm，就要找回 60 ms 前的位置来比较。
 
 | 观测 | 连续帧数 | 首尾曝光跨度 | 每帧位置差 | 每帧最短角差 | 底盘 Decision |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -249,6 +251,8 @@
 - 只算曝光年龄在 [0, 0.5) s 的合格独立观测。同一曝光不重复计数，倒序帧不推进。任一类合格证据与历史冲突会中断两类累计。同类相邻合格曝光间隔大于 0.12 s 就重新计数。
 - 运行中确认只放行，仍然按原权重修正位置和朝向。先前退出的辅助需要松开再按。短暂看不到标签时，连续健康的里程计可以维持已有基准。
 - 里程计失效会撤销许可并清空累计。已确认过且仅缺样 [0.1, 0.5) s，连接正常、设备无复位、批次结构正常时，恢复后的新鲜多标签满足 10 cm 和 5° 可快速复核，记作 `MultiTagReconfirmed`。断连、复位或长中断后须重新累计或初始化。
+
+**轮子打滑后，视觉跟历史差了 60 cm，照片会被丢掉吗？** 只要帧本身合格、拍照时刻有有效历史，视觉仍会把估计往测量位置拉近。表里的 5 cm 和 10 cm 只决定是否能累计确认。已经放行且里程计健康时，这个位置差也不会撤销许可。调放行容差不会改变纠偏速度，融合权重见第 3、4 步。
 
 **两台相机同时拍照，算几次？** [FieldPoseConfirmation](../../src/main/java/frc/robot/subsystems/drive/FieldPoseConfirmation.java) 先看完同一批、同一曝光时刻的合格证据。假设开机后直接遥控，前四次多标签都吻合，第五次时跨度已经达到 0.32 s。
 
@@ -280,7 +284,7 @@
 | SIM | 内置布局 | `VisionIOPhotonVisionSim` 和 `VisionIOLimelightSim` | 各自官方模拟器从同一模型真值生成帧 | 是 |
 | REPLAY | **内置布局** | 空 IO（`new VisionIO(){}`） | **日志恢复** | 是 |
 
-> 所有模式都由 [FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 加载同一配置的布局。回放用当前算法重新筛选和融合日志中的解算帧，无法用这些帧重跑相机原始图像解算。旧日志缺少面积等证据，普通单标签回放时保持原分类。
+> 所有模式都由 [FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 加载同一配置的布局。回放用当前算法重新筛选和融合日志中的解算帧，无法用这些帧重跑相机原始图像解算。重算视觉定位需要当前格式的 [Measurements](../reference/logging.md#回放与数据边界)。
 
 ## 10. 关键约束速查
 
@@ -297,11 +301,11 @@
 
 | 你想做 | 先读 | 改完验证 |
 | --- | --- | --- |
-| 调融合权重/标准差 | `DrivePoseEstimator.FusionParameters`、`VisionConfig.Camera` 的 `AprilTagNoise`、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`FrameObservationTest` |
-| 调整单标签质量与降级 | `PhotonFrameAdapter`、`LimelightFrameAdapter`、`Vision.rejection` | `PhotonFrameAdapterTest`、`MixedVisionTest`、`FrameObservationTest`、`VisionTest` |
+| 调融合权重/标准差 | `DrivePoseEstimator.FusionParameters`、`VisionConfig.Camera` 的 `AprilTagNoise`、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`VisionFrameTest` |
+| 调整单标签质量与降级 | `PhotonFrameAdapter`、`LimelightFrameAdapter`、`Vision.rejection` | `PhotonFrameAdapterTest`、`MixedVisionTest`、`VisionFrameTest`、`VisionTest` |
 | 调整对位许可 | `FieldPoseConfirmation` 管位置和角度容差，`VisionConvergence` 管帧数和时间 | `FieldPoseConfirmationTest`、`VisionConvergenceTest`、`DrivePoseEstimatorTest`、`VisionTest` |
 | 改发布或读取路径 | `Drive.publishState`、`PoseState` | `DriveStatePublishTest`、`PoseStateTest` |
-| 改回放行为 | `VisionAssembly.create`、`FieldAssembly.create` | 跑回放对照 |
+| 改视觉回放字段 | `VisionIO.VisionIOInputs`、`Vision.updateInputs`、`scripts/wpilog_query.py` | `VisionFrameTest`、原生回放对照 |
 | 看周期顺序 | `Robot.robotPeriodic` + `RobotContainer.beforeScheduler/afterScheduler` | — |
 | 模块规则细节 | [底盘](../../src/main/java/frc/robot/subsystems/drive/AGENTS.md)、[视觉](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md)、[全局状态](../../src/main/java/frc/robot/robotstate/AGENTS.md) | — |
 
