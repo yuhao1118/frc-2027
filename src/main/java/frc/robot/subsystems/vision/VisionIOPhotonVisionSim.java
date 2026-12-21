@@ -33,7 +33,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
       long seed) {
     var cameraSims = createCameraSims(visionConfig, field, seed);
     producer = new VisionSimProducer(cameraSims, field, modelPose, placements);
-    // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 Solver。
+    // 读取端与生产端共用同一 PhotonCamera，走 NT 读取加共用 PhotonFrameSolver。
     var readerList = new ArrayList<VisionIO>();
     for (var c : cameraSims) {
       readerList.add(new VisionIOPhotonVision(c.photonCamera(), c.config(), field, heading));

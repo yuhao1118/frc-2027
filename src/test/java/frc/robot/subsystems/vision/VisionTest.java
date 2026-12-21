@@ -11,6 +11,7 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.vision.FrameObservation.SolveStrategy;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayDeque;
+import java.util.Arrays;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.RobotState;
@@ -208,16 +209,72 @@ class VisionTest {
     singleTagBeforeMultiTag(SolveStrategy.SINGLE_TAG_PNP);
   }
 
-  private static VisionIO queuedCamera(ArrayDeque<FrameObservation> frames) {
+  private static VisionIO queuedCameras(ArrayDeque<FrameObservation> frames, String... cameras) {
     return new VisionIO() {
       @Override
       public void updateInputs(VisionIOInputs inputs) {
-        inputs.cameras = new String[] {"test"};
-        inputs.connected = new boolean[] {true};
+        inputs.cameras = cameras;
+        inputs.connected = new boolean[cameras.length];
+        Arrays.fill(inputs.connected, true);
         inputs.frames = frames.toArray(FrameObservation[]::new);
         frames.clear();
       }
     };
+  }
+
+  @Test
+  void conflictAtFifthExposureBlocksBothCameraOrders() {
+    assertFalse(preciseAfterFiveExposures(0, SolveStrategy.MULTITAG, .30));
+    assertFalse(preciseAfterFiveExposures(1, SolveStrategy.MULTITAG, .30));
+  }
+
+  @Test
+  void simultaneousSingleAndMultiTagCountAsMultiInBothOrders() {
+    assertTrue(preciseAfterFiveExposures(0, SolveStrategy.FREE_HEADING_SINGLE_TAG, 0));
+    assertTrue(preciseAfterFiveExposures(1, SolveStrategy.FREE_HEADING_SINGLE_TAG, 0));
+  }
+
+  @Test
+  void agreeingMultiTagCamerasAllowAlignmentInBothOrders() {
+    assertTrue(preciseAfterFiveExposures(0, SolveStrategy.MULTITAG, 0));
+    assertTrue(preciseAfterFiveExposures(1, SolveStrategy.MULTITAG, 0));
+  }
+
+  // 使能后静止在原点。前相机始终多标签，后相机可在第 5 次曝光发生偏差。
+  private boolean preciseAfterFiveExposures(
+      int frontIndex, SolveStrategy rearSolve, double finalRearX) {
+    SimHooks.pauseTiming();
+    var names = new String[2];
+    names[frontIndex] = "front";
+    names[1 - frontIndex] = "rear";
+    var frames = new ArrayDeque<FrameObservation>();
+    var state = new PoseState(Timer::getTimestamp);
+    try (var drive =
+            new Drive(
+                new FakeDriveIO(), DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
+        var vision = new Vision(queuedCameras(frames, names), FieldAssembly.create(), drive)) {
+      for (int exposure = 1; exposure <= 5; exposure++) {
+        SimHooks.stepTiming(.08);
+        double rearX = exposure == 5 ? finalRearX : 0;
+        frames.add(stationaryFrame(frontIndex, exposure, SolveStrategy.MULTITAG, 0));
+        frames.add(stationaryFrame(1 - frontIndex, exposure, rearSolve, rearX));
+        cycle(drive, vision);
+        if (exposure < 5) {
+          assertFalse(state.precise());
+        }
+      }
+      return state.precise();
+    } finally {
+      SimHooks.resumeTiming();
+    }
+  }
+
+  private static FrameObservation stationaryFrame(
+      int camera, int sequence, SolveStrategy strategy, double x) {
+    double time = Timer.getTimestamp();
+    int tags = strategy == SolveStrategy.MULTITAG ? 2 : 1;
+    return new FrameObservation(
+        camera, sequence, time, time, 0, x, 0, 0, 0, 0, 0, tags, 1.5, .05, true, strategy);
   }
 
   @Test
@@ -236,7 +293,7 @@ class VisionTest {
     var frames = new ArrayDeque<FrameObservation>();
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive = drive(poseState);
-        var vision = new Vision(queuedCamera(frames), FieldAssembly.create(), drive)) {
+        var vision = new Vision(queuedCameras(frames, "test"), FieldAssembly.create(), drive)) {
       for (int i = 0; i < 150; i++) {
         SimHooks.stepTiming(.04);
         frames.add(frame(Timer.getTimestamp(), 1, 1, independent, strategy));
@@ -260,7 +317,7 @@ class VisionTest {
   private void singleTagBeforeMultiTag(SolveStrategy first) {
     beginDisabled();
     var frames = new ArrayDeque<FrameObservation>();
-    var io = queuedCamera(frames);
+    var io = queuedCameras(frames, "test");
     boolean independentHeading = first == SolveStrategy.SINGLE_TAG_PNP;
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive = drive(poseState);

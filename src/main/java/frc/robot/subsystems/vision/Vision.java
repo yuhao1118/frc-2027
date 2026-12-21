@@ -3,7 +3,11 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.subsystems.drive.Drive;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
@@ -39,40 +43,12 @@ public final class Vision implements AutoCloseable {
     io.updateInputs(inputs);
     Logger.processInputs("Vision/Frames", inputs);
     recordTagPoses();
+    recordConnections();
 
-    // 逐相机 Connected：用已记录输入展示真实连接状态，Published ≠ Connected ≠ Accepted。
-    for (int i = 0; i < inputs.cameras.length; i++) {
-      Logger.recordOutput("Vision/" + inputs.cameras[i] + "/Connected", inputs.connected[i]);
-    }
-
-    // 结构化观测直接来自 IO，无需解码；按曝光时刻跨相机排序，各相机独立去重后交给底盘。
     double now = clock.getAsDouble();
-    var frames = new ArrayList<>(List.of(inputs.frames));
-    frames.sort(
-        Comparator.comparingDouble(FrameObservation::captureTime)
-            .thenComparingInt(FrameObservation::cameraIndex));
-    String[] decisions = new String[frames.size()];
-    int i = 0;
-    for (var f : frames) {
-      String camera = inputs.cameras[f.cameraIndex()];
-      String reason = f.rejection(field, now);
-      if (reason.isEmpty()
-          && f.captureTime() <= lastCapture.getOrDefault(camera, Double.NEGATIVE_INFINITY)) {
-        reason = "DuplicateOrOutOfOrder";
-      }
-      if (reason.isEmpty()) {
-        lastCapture.put(camera, f.captureTime());
-        drive.addVisionObservation(f.toObservation(camera));
-        lastAccepted = now;
-        reason = "Published";
-      }
-      decisions[i++] = camera + ":" + f.sequence() + ":" + reason;
-      Logger.recordOutput("Vision/" + camera + "/Decision", reason);
-      Logger.recordOutput("Vision/" + camera + "/CaptureAgeSeconds", now - f.captureTime());
-      Logger.recordOutput("Vision/" + camera + "/ObservedPose", f.pose());
-    }
+    var observations = filterFrames(now);
+    publishByCaptureTime(observations);
 
-    Logger.recordOutput("Vision/Decisions", decisions);
     stale.set(now - lastAccepted > .5);
     Logger.recordOutput("Vision/Healthy", now - lastAccepted <= .5);
   }
@@ -86,6 +62,65 @@ public final class Vision implements AutoCloseable {
       }
     }
     return List.copyOf(missing);
+  }
+
+  /** 同一曝光按逻辑名稳定排序，改变相机配置的排列不会改变融合顺序。 */
+  private List<VisionObservation> filterFrames(double now) {
+    var frames = new ArrayList<>(List.of(inputs.frames));
+    frames.sort(
+        Comparator.comparingDouble(FrameObservation::captureTime)
+            .thenComparing(frame -> inputs.cameras[frame.cameraIndex()]));
+
+    var accepted = new ArrayList<VisionObservation>(frames.size());
+    var decisions = new String[frames.size()];
+    for (int index = 0; index < frames.size(); index++) {
+      var frame = frames.get(index);
+      String camera = inputs.cameras[frame.cameraIndex()];
+      String reason = rejection(frame, camera, now);
+      if (reason.isEmpty()) {
+        accepted.add(frame.toObservation(camera));
+        lastCapture.put(camera, frame.captureTime());
+        lastAccepted = now;
+        reason = "Published";
+      }
+      decisions[index] = camera + ":" + frame.sequence() + ":" + reason;
+      Logger.recordOutput("Vision/" + camera + "/Decision", reason);
+      Logger.recordOutput("Vision/" + camera + "/CaptureAgeSeconds", now - frame.captureTime());
+      Logger.recordOutput("Vision/" + camera + "/ObservedPose", frame.pose());
+    }
+    Logger.recordOutput("Vision/Decisions", decisions);
+    return accepted;
+  }
+
+  private String rejection(FrameObservation frame, String camera, double now) {
+    String reason = frame.rejection(field, now);
+    if (!reason.isEmpty()) {
+      return reason;
+    }
+    if (frame.captureTime() <= lastCapture.getOrDefault(camera, Double.NEGATIVE_INFINITY)) {
+      return "DuplicateOrOutOfOrder";
+    }
+    return "";
+  }
+
+  /** 只合并本批曝光时刻完全相同的观测，不等待下一周期的相机。 */
+  private void publishByCaptureTime(List<VisionObservation> observations) {
+    int start = 0;
+    while (start < observations.size()) {
+      double time = observations.get(start).timestampSeconds();
+      int end = start + 1;
+      while (end < observations.size() && observations.get(end).timestampSeconds() == time) {
+        end++;
+      }
+      drive.addVisionObservation(observations.subList(start, end));
+      start = end;
+    }
+  }
+
+  private void recordConnections() {
+    for (int i = 0; i < inputs.cameras.length; i++) {
+      Logger.recordOutput("Vision/" + inputs.cameras[i] + "/Connected", inputs.connected[i]);
+    }
   }
 
   private void recordTagPoses() {

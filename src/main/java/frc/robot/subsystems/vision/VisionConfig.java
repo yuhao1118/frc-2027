@@ -3,11 +3,17 @@
 package frc.robot.subsystems.vision;
 
 import java.util.List;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
 
-/** 不可变相机配置；曝光时刻的位姿求解在 FrameObservation。 */
+/** 不可变相机配置，解算器与仿真使用同一份安装外参。 */
 public record VisionConfig(String id, List<Camera> cameras) {
   public record Camera(
-      String name, double x, double y, double z, double roll, double pitch, double yaw) {}
+      String name, double x, double y, double z, double roll, double pitch, double yaw) {
+    Transform3d robotToCamera() {
+      return new Transform3d(x, y, z, new Rotation3d(roll, pitch, yaw));
+    }
+  }
 
   public VisionConfig {
     cameras = List.copyOf(cameras);

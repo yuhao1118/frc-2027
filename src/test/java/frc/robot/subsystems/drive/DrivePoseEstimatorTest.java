@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.vision.VisionObservation;
 import frc.robot.subsystems.vision.VisionObservation.HeadingSource;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -219,6 +220,31 @@ class DrivePoseEstimatorTest {
     double first = estimator.current().pose().getX();
     assertEquals("Accepted", estimator.addVisionObservation(b));
     assertTrue(estimator.current().pose().getX() > first);
+  }
+
+  @Test
+  void disabledConflictFusesWithoutResetUntilCamerasAgree() {
+    sample(1, 0, 0);
+    var front =
+        new VisionObservation(
+            new Pose2d(4, 0, Rotation2d.ZERO), now, .1, .1, HeadingSource.MULTI_TAG, "front");
+    var rear =
+        new VisionObservation(
+            new Pose2d(4.3, 0, Rotation2d.ZERO), now, .1, .1, HeadingSource.MULTI_TAG, "rear");
+    assertEquals("Accepted", estimator.addVisionObservation(List.of(front, rear)));
+    assertFalse(estimator.precise());
+    assertTrue(estimator.current().pose().getX() > 0);
+    assertEquals(Pose2d.ZERO, estimator.odometryPose());
+
+    sample(1.08, 0, 0);
+    var first = new VisionObservation(front.pose(), now, .1, .1, HeadingSource.MULTI_TAG, "front");
+    var best =
+        new VisionObservation(
+            new Pose2d(4.04, 0, Rotation2d.ZERO), now, .05, .1, HeadingSource.MULTI_TAG, "rear");
+    assertEquals("InitialMultiTagSeed", estimator.addVisionObservation(List.of(first, best)));
+    assertTrue(estimator.precise());
+    assertEquals(best.pose(), estimator.current().pose());
+    assertEquals(best.pose(), estimator.odometryPose());
   }
 
   @Test

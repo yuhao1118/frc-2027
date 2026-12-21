@@ -1,5 +1,53 @@
 # 场地基准与精确对位验收
 
+## r4 多台相机同时拍照时，能否对位
+
+2026-12-21 · macOS arm64 · Java 25 · PR #13 基线 `70b178c` · 待 PR 评审
+
+**同一批里曝光时刻相同的结果先一起核对，再判断能否放行。** 交换两台相机的配置顺序，结果一致。冲突时仍按各自权重融合，暂停本次确认。已确认且里程计仍健康的机器人保留许可。
+
+### 先复现，再复测
+
+[VisionTest](../../src/test/java/frc/robot/subsystems/vision/VisionTest.java) 通过真实的 `Vision → Drive → PoseState` 交付人工构造的照片。机器人已使能，静止在原点。连续拍五次，间隔 80 ms，首尾跨度 0.32 s。
+
+| 输入 | r3 | r4 两种相机排列 |
+| --- | --- | --- |
+| 前四次都吻合，第五次一台吻合、另一台偏 30 cm | 符合条件的相机先处理时错误放行 | 都不放行，之后须重新累计 |
+| 每次一个优质单标签解和一个多标签解，位置朝向都吻合 | 单标签先处理时未放行 | 都按五次多标签放行 |
+| 两台相机每次都给出吻合的多标签解 | 通过 | 通过，每个曝光时刻仅计一次 |
+
+r3 先运行上述用例，前两项失败。r4 复跑通过。另用四次双相机曝光、跨度 0.33 s 验证帧数不足不会放行。禁用启动时，历史位姿可能还在原点，先用最可靠的多标签结果核对其他证据。两台冲突时仅融合，一致后只重置一次。短缺样复核同样要先排除冲突。
+
+### 单标签启动仍然可用
+
+![本次仿真只看到 5 号标签，黄色的估计位置接近蓝色的模型真值，后相机确认后允许精确对位](assets/pose-confirmation.png)
+
+图中是本次 `teleop-9458ef9c` 日志的 +2.19 到 +5.62 s。蓝线是模型真值 X，黄线是估计 X。下方从下到上分别是标签 ID、标签数、后相机判定、对位许可。[复现参数](test-plan.md)沿用单标签起点。
+
+- +2.261 s 首次发布位置。+5.264 s 后相机记录 `SingleTagConverged`，许可变为 true，约用 3.004 s。+5.274 s 才使能。直接使能后的冷启动由常规测试覆盖。
+- 截至放行，共 50 帧有解，全是后相机的 `FREE_HEADING_SINGLE_TAG`。最后 15 帧的曝光跨度为 0.840 s。当时估计为 (12.4966 m, 1.9994 m, −39.985°)，模型真值为 (12.5 m, 2 m, −40°)。
+- +6.128 s 第一次对位启动，+6.268 s 驾驶员接管。+6.898 s 第二次启动，+7.038 s 断连取消。+7.198 s 首次同时看到两个标签。两个动作都按场景要求中断，未检验最终停靠精度。
+
+### 验证范围
+
+| 范围 | 本次结果 |
+| --- | --- |
+| 构建与常规测试 | `./gradlew --offline spotlessCheck build simChecks` 通过。244 项常规测试和 6 项模拟驾驶站测试均无失败或跳过。覆盖真实桌面 JNI、旧帧结构、顺序、干扰帧、历史缺口和恢复。 |
+| 整车 SIM | 单标签启动及六个标准场景通过。默认 `teleop-4aaab36d` 使用后相机多标签初始化。`straight-9cd9ef2e` 停车期间估计位置与目标最大相差 0.83 cm，模型真值与目标最大相差 0.94 cm。其余为 `arc-1e1f6f7c`、`restart-398adc69`、`disable-df07df8a`、`elevator-965a83c4`。 |
+| 同版 REPLAY | 按上表顺序原生回放 7 份日志。可比较输出分别有 115、116、119、119、119、119、109 对。定位、许可和控制输出都一致。控制台文本有差异，除直线外还存在事件 JSON 文本差异。解析后逐条核对 32、32、14、14、26、12、32 条调度事件，时刻、顺序、字段均相同。每份有 12 个单侧字段，涉及告警、接收器计时和仿真真值。 |
+| 旧版 REPLAY | 复用 `106d953` 的 `teleop-c69cb27a` 副本。旧记录含 110 帧多标签、53 帧历史约束和 2 帧普通 PnP，前后均接收 157 帧。115 对输出只有控制台和事件文本存在差异，32 条事件解析后一致。旧源缺少 Precise，共 13 个单侧字段。 |
+
+7 份新日志都没有同一批中两个合格独立解的曝光时刻完全相同的样本。此分支的证据来自上面的回归测试。不同时间戳分开处理，跨周期到达不追溯。没有测试实车、Windows 或 Linux。容差为训练初值，连续一致不能排除相机安装或场地图的系统误差。
+
+### 下次从哪里读
+
+| 队员的问题 | 按计划找到的实际入口 | 应保持不变 |
+| --- | --- | --- |
+| 想提高优质标签的面积要求 | 从 `VisionIOPhotonVision.updateInputs` 进入 [PhotonFrameSolver.solve](../../src/main/java/frc/robot/subsystems/vision/PhotonFrameSolver.java)，先看选择顺序，再看 `solveFromSeed`、`qualifies` 和 `MIN_AREA_PERCENT`。改解算器及对应测试 | `FrameObservation` 的 109 字节布局、旧枚举序号、检测标签显示和底盘计时 |
+| 想调短缺样后的角度容差 | 从 `DriveLateralAlign` 或 `DriveToPose` 的 `precise()` 追到 `PoseState`、`Drive.publishState` 和 `DrivePoseEstimator.precise`。进 [FieldPoseConfirmation.observe](../../src/main/java/frc/robot/subsystems/drive/FieldPoseConfirmation.java) 查 `RECHECK`，测试在 `FieldPoseConfirmationTest` | 多标签持续确认的角度容差、[VisionConvergence](../../src/main/java/frc/robot/subsystems/drive/VisionConvergence.java) 的帧数和时间、手柄绑定及自动首段 |
+
+从[定位导读](../../docs/guidance/localization-walkthrough.md#8-健康与质量)可复核第五张照片的例子。只查识别线仍从 `TagPoses` 进入。[Limelight 复用评估](research.md#下次多接一路-limelight-时)列出装配与数据转换的剩余工作。此次没有接入 Limelight。
+
 ## r3 单标签启动
 
 2026-12-21 · macOS arm64 · Java 25 · PR #13 基线 `037456f` · 待 PR 评审

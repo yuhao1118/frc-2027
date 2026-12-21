@@ -1,6 +1,6 @@
 // 极薄官方 VisionSystemSim 适配：向 update(pose) 提供当前模型位姿即可。
 // 官方系统负责历史、曝光、延迟、投影和 NT；标准 Field2d 由官方发布。
-// 读取端复用实车 VisionIOPhotonVision + Solver。模型被搬动后丢弃按旧位置渲染的在途帧。
+// 读取端复用实车 VisionIOPhotonVision + PhotonFrameSolver。模型被搬动后丢弃按旧位置渲染的在途帧。
 package frc.robot.subsystems.vision;
 
 import java.util.List;
@@ -37,7 +37,7 @@ final class VisionSimProducer implements AutoCloseable {
     // 标准 AprilTag 注册到官方系统。
     system.addAprilTags(field);
     for (var c : cameras) {
-      system.addCamera(c.sim(), FrameObservation.cameraTransform(c.config()));
+      system.addCamera(c.sim(), c.config().robotToCamera());
     }
     registerNetworkTablesBackend();
   }

@@ -3,7 +3,7 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.field.FieldGeometry;
-import frc.robot.subsystems.vision.FrameObservation.CameraCalibration;
+import frc.robot.subsystems.vision.PhotonFrameSolver.CameraCalibration;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.Optional;
 import java.util.Set;
@@ -16,7 +16,7 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class VisionIOPhotonVision implements VisionIO {
   private final PhotonCamera camera;
   private final String logicalName;
-  private final FrameObservation.Solver solver;
+  private final PhotonFrameSolver solver;
   private final Set<Integer> fieldTagIds;
   private int[] tagIds = new int[0];
   private int dropped;
@@ -29,21 +29,18 @@ public final class VisionIOPhotonVision implements VisionIO {
     this.camera = camera;
     // NT 名称与读取端一致；逻辑名称用于日志、来源与逐相机去重，真实与仿真统一。
     this.logicalName = config.name();
-    // 内参从 PhotonCamera NT 读取；matrix 或 dist 缺失时返回 empty，Solver 跳过 Constrained。
-    solver =
-        new FrameObservation.Solver(
-            config,
-            field,
-            heading,
-            () -> {
-              var matrix = camera.getCameraMatrix();
-              var dist = camera.getDistCoeffs();
-              if (matrix.isEmpty() || dist.isEmpty()) {
-                return Optional.empty();
-              }
-              return Optional.of(new CameraCalibration(matrix.get(), dist.get()));
-            });
+    solver = new PhotonFrameSolver(config, field, heading, this::readCalibration);
     fieldTagIds = FieldGeometry.tagIds(field);
+  }
+
+  // NT 还没发布完整内参时，解算器跳过地面约束，继续尝试其他方法。
+  private Optional<CameraCalibration> readCalibration() {
+    var matrix = camera.getCameraMatrix();
+    var distortion = camera.getDistCoeffs();
+    if (matrix.isEmpty() || distortion.isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(new CameraCalibration(matrix.get(), distortion.get()));
   }
 
   @Override

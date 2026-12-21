@@ -100,7 +100,7 @@ class VisionSimTest {
       // 每台相机的显示位姿等于模型位姿加上它的安装位置。
       var robotPose = new Pose3d(pose);
       for (var camera : vision.cameras()) {
-        var expected = robotPose.plus(FrameObservation.cameraTransform(camera)).toPose2d();
+        var expected = robotPose.plus(camera.robotToCamera()).toPose2d();
         assertTrue(
             containsPose(cameraPoses, expected),
             "camera " + camera.name() + " should be shown at its mount");
