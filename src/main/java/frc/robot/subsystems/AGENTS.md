@@ -31,18 +31,19 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 - 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
 - `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。
-- 后台采样只复制缓存入队；SIM Notifier 只推进官方物理并发布快照，控制与定位决策留在主线程。
+- 后台采样只复制缓存入队；SIM Notifier 只推进选定的物理模型、回填设备并发布快照，控制与定位决策留在主线程。
 
 - CTRE 机构按[模块模板](../../../../../../docs/reference/module-template.md)接入电气信号和供电上限。装配时注入共享 `PowerState` 与 `TalonFXLimitWriter`，提供只读 `powerUsage()`。调度后先由电源管理器发布，再由机构 `writeOutputs()` 读取，空闲和禁用同样执行。
 - 后台写入的例外仅限 `TalonFXLimitWriter` 写入有变化或需要重同步的限流组。单台收紧限额失败后回到队尾，含首次最多 5 次。不得在后台读业务状态、算档位、发运动命令或写 Logger。
 
 ## 仿真边界
 
-- **机构/环境物理**由 Sim IO 或独立物理模型计算，可用 WPILib 物理模型计算电机与负载；CTRE 控制器行为交给官方 SimState（`TalonFXSimState`）。底盘 SIM 由 `DriveIOSim` 继承 `DriveIOPhoenix`，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；不增加自建刚体/接触/轮力/打滑动力学。
-- **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接官方物理与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
+- **机构/环境物理**由 Sim IO 或独立物理模型计算，可用 WPILib 物理模型计算电机与负载；CTRE 控制器行为交给官方 SimState（`TalonFXSimState`）。底盘 SIM 由 `DriveIOSim` 继承 `DriveIOPhoenix`，5 ms Notifier 默认推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照。
+- **桌面训练例外**仅限选择训练世界的 SIM。它用[独立库](../../../../../../simulation/README.md)计算轮轴、抓地、车体惯性、接触与电池，年度适配读写厂商模拟设备。与官方整车更新二选一，禁止双写。物理真值只供生成传感器、观察和判读。实车和 REPLAY 不加载物理库。
+- **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接相应物理模型与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
 - **设备创建边界**：SIM 可创建厂商桌面仿真设备（底盘 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘）；真实硬件仅 REAL 创建；REPLAY 不建设备；主周期顺序与线程约束不变。
 
-闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分 → 回填官方 SimState → 共用 IO 读取反馈。底盘的积分与 SimState 回填由官方 SimSwerveDrivetrain 完成。
+闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分 → 回填官方 SimState → 共用 IO 读取反馈。官方路径的底盘积分与 SimState 回填由 SimSwerveDrivetrain 完成。
 
 复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
 

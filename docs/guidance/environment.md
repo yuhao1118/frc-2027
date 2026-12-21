@@ -36,6 +36,7 @@
 
 | 依赖 | 当前版本 | 来源与作用 |
 | --- | --- | --- |
+| dyn4j | `5.0.2` | [Maven Central](https://central.sonatype.com/artifact/org.dyn4j/dyn4j/5.0.2)，仅独立仿真库的二维刚体与接触计算 |
 | AdvantageKit | `27.0.0-alpha-7` | `AdvantageKit.json`，日志与原始输入回放 |
 | Commands v3 | vendor 定义 `1.0.0`，Java artifact 使用 `wpilib` 版本 | `CommandsV3.json`，调度与资源所有权 |
 | Phoenix 6 | `26.70.0-alpha-2` | `Phoenix6.json`，底盘与设备 API / 仿真 JNI |

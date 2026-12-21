@@ -1,0 +1,18 @@
+# 平面底盘仿真库
+
+面向四轮独立转向底盘。核心只依赖 Java 25 和 dyn4j 5.0.2，使用米、秒、千克、弧度。没有队号、赛题、设备、控制器或日志依赖。所有状态由创建它的调用者持有，物理操作在同一线程执行。
+
+## 先跑一个小例子
+
+在仓库根执行 `./gradlew :simulation:passage :simulation:test`。[Passage](src/example/java/example/Passage.java) 让两种宽度的车以 10° 夹角滑过两种门。仅 0.90 m 车过 1.00 m 门时应碰到墙。
+
+接到另一个 Gradle 工程时可单独复制本目录，在对方 settings.gradle 中加 `include 'simulation'`。在桌面源集的 dependencies 中加 `desktopImplementation project(':simulation')`，若只写独立桌面应用则使用 `implementation`。无需复制机器人源码。项目自己的发布包不应把桌面库放在机器人运行时类路径上。
+
+## 一次物理步
+
+1. 用 [Arena](src/main/java/org/frcsim/Arena.java) 设置固定步长（建议 0.0025 s）。添加静态矩形、圆或逆时针凸多边形。地面函数按世界坐标返回每个接地点的摩擦倍率。
+2. 用 [ChassisSpec](src/main/java/org/frcsim/ChassisSpec.java) 设置质心处矩形外廓、质量、转动惯量、轮径、每只轮轴端的等效惯量、轴承阻力矩、接触参数和各轮位置与静态载荷占比。车身 +X 向前、+Y 向左，逆时针为正。调用 `car` 摆车，初速采用场地坐标。开局不得重叠，第一步后不能搬车。
+3. 每台车调用 [drive](src/main/java/org/frcsim/SwerveChassis.java)，顺序与建车相同，给出实际舵角与有符号轮轴转矩 N·m。保持至下次更新。一个世界的所有车共用一次 `Arena.step()`。返回该子步内每对接触物体的开始、持续或分离，以及法向冲量 N·s。
+4. `state()` 给出当前位置、场地与车身速度、连续轮角、轮速和滑速。按传动比换成转子转数回填设备。传感器用这份物理状态，控制器用自己的估计。碰撞后两者可以不同。
+
+[Tire](src/main/java/org/frcsim/Tire.java) 先按轴端转矩积分，再迭代消除接地点相对滑动。每轮纵横冲量合量受摩擦系数 × 轮载 × 步长约束，打滑时轮轴继续转。刚体碰撞由 dyn4j 处理。静态载荷不随加速转移，不表示三维侧翻、轮胎弹性或实测地毯。
