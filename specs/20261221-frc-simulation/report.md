@@ -39,6 +39,20 @@
 
 四张图均为 `akit_26-12-22_21-24-28.wpilog` 第 8.00 s，车心在蓝方坐标 (2.00, 2.00) m。两列各用相同的相机位置、朝向和视角。对照前一版 GLB，三桩、三根硬柱、中央障碍、坡面和顶缝的变换保持一致。14 张标签的中心和朝向与[标签布局](../../simulation/fields/practice/practice-v3.json)一致。模型由 1,016,744 B 减至 162,260 B。以下较早的实测图保留当时的场地外观。
 
+### 训练底盘外观对照
+
+在 AdvantageScope 的「驾驶训练」里，认车头只看蓝色保险杠上唯一的黄色箭头。车外的黄框仍是地面投影。俯视能看到四角成对镜像的齿轮罩，侧面能看到车轮、轮叉和下角板。
+
+| 改前 · 286bb8f | 改后 · 6766 Practice |
+| --- | --- |
+| ![原车的电机立在角板上方，两侧和车头都有方向标记](assets/chassis-robot-before.png) | ![新版用倒挂电机、低矮齿轮罩和连续包角的保险杠](assets/chassis-robot-after.png) |
+| ![原车俯视，电器和方向标记装在整块深色平板上](assets/chassis-top-before.png) | ![新版俯视，方管、横梁和镂空托盘之间留出走线与轮组位置](assets/chassis-top-after.png) |
+| ![原车侧面，方形保险杠和七段式数字](assets/chassis-low-before.png) | ![新版侧面，圆角包布、白色队号和车轮支架](assets/chassis-low-after.png) |
+
+2026-12-22 在 macOS 的 AdvantageScope 27.0.0-alpha-6 中打开 `akit_26-12-22_21-24-28.wpilog`，两版均停在第 8.00 s。逐行核对相机位置、目标点、视场角和图层绑定，三组一致。点开图片可看原始分辨率。[参考图纸和取舍](../../dashboards/advantagescope/assets/Robot_6766Training/SOURCE.md#外观参考)随资产保存。
+
+**本次只检查显示资产。** 新旧 GLB 按相同坐标转换加载，含胎纹和印字的外廓、四个轮心、三座相机支架的基准点和朝向一致。两版均通过 Khronos glTF Validator，0 错误、0 警告。新版从 431,052 B 增至 1,081,396 B，沿用原配置和布局，无外部纹理。未重跑整车测试。其他章节保留当次录像的原车外观。
+
 ### 手动开车和无人复测
 
 按[环境说明](../../docs/guidance/environment.md)准备工具，再按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)装资源。启动 SimGUI 后将手柄或键盘映射到 0 号口，选蓝方、Teleop，摇杆回中后启动。用外部 DS 时替换成 `-PsimInput=ds`。不想要对手就去掉 `-Pdefender=guard`。

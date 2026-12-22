@@ -79,6 +79,8 @@
 
 ## 交付复核
 
+- [x] 2026-12-22 仅更新 6766 Practice 的显示车模。核对[三组同机位截图](report.md#训练底盘外观对照)、GLB 格式、外廓、轮心和相机基准。配置、运动组件和物理模型未变。
+
 - [x] 2026-12-22 仅精简练习场的 3D 外观。对照 2024–2026 场地并检查[同一局的全场与驾驶站](report.md#练习场外观对照)。原生布局加载成功，核对了标签与障碍位置，CourseAssetTest 四项通过。
 
 - [x] 2026-12-22 按用户要求把场地整理到 [fields](../../simulation/fields/) 下，三届比赛按赛题名分目录，通用练习场放在 practice。启动参数、布局标识、自动路线和几何保持原值。Spotless Java、SeasonGeometryTest、CourseAssetTest、FieldStartupTest 通过，共 9 项测试。
