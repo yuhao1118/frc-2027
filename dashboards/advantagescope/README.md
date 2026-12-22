@@ -21,11 +21,11 @@
 2. 运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。导入 [training.json](training.json)，在 **File → Connect to Simulator → NetworkTables (AdvantageKit)** 连接本机。若只看见场地没有车，核对菜单末尾是否有 `(AdvantageKit)`。普通 NetworkTables 保留 `/AdvantageKit` 前缀，与本布局及原始日志的字段路径不同。这是 AdvantageScope 27 alpha 6 导出的原生布局。也可直接打开本次源日志。
 3. [摆场单](../../simulation/courses/practice-v3/README.md)给出各起点。[自动路线](../../src/main/deploy/README.md)由机器人提供，手动可自由开。黄框是本车保险杠的水平投影，青线是预览。自动时按需打开绿色 `FusedPose`、青色 `Auto/TargetPose`，同一时刻比较程序估计、跟随目标和实车模型。
 4. 在「车辆与自动」核对本次世界、路线文件、结果和退出原因。车辆停了也要看停在哪里。直接重启自动时，程序估计可以重置，实际车不会跟着移回起点。
-5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可打开[同起和错峰两份示例波形](../../specs/20261221-frc-simulation/report.md#电池状态不同要不要错开升梯)。
+5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可打开[同起和错峰两份示例波形](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶也记录曝光，但不会主动遮挡。
 7. [开启防守车](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)后，红框和内置 KitBot 代表对手，黄框是本车。模型仅用于辨认，碰撞看 `Simulation/Arena/ContactPair` 与冲量。需要看拦截目标时，打开对手下方隐藏的 `Simulation/Defender/Target`，橙线指向它想去的地方。「双车对抗」左轴蓝线是本车电压，红线是对车电压。右轴黄线是两车实际接触的累计秒数，底部显示对手动作。历年布局也提供该页。
 
-**没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、停车框与标签，仍是本次练习场。若日志带有直坡，橙色折线会勾出两端和顶缝。可把第一个平面机器人隐藏，再打开列表末尾的 `GroundTruth3d`，用 KitBot 看抬头。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#驾驶和回归验到了哪一步)核对。需要看训练场模型和轮载曲线时，先按第 1 步准备资产再导入 training.json。
+**没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、停车框与标签，仍是本次练习场。若日志带有直坡，橙色折线会勾出两端和顶缝。可把第一个平面机器人隐藏，再打开列表末尾的 `GroundTruth3d`，用 KitBot 看抬头。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#手动开车和无人复测)核对。需要看训练场模型和轮载曲线时，先按第 1 步准备资产再导入 training.json。
 
 **切回无人验收。** 先断开实时观察并结束自己的 SIM。若 `simAcceptance` 提示 5810 无法绑定，按[验收操作](../../docs/guidance/acceptance.md#无人值守-sim)核对进程。即使没有程序监听，上一条连接也可能暂时处于 FIN_WAIT_2 或 TIME_WAIT。等旧连接释放再跑，不必改端口或关掉别人的程序。
 

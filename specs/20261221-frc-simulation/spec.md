@@ -1,8 +1,8 @@
 # 跨赛季 FRC 仿真 · 让 MuJoCo 扮演现实世界
 
-2026-12-21 建档 · 2026-12-22 修订 · **Full r8 已批准，实施中** · `codex/frc-simulation` · [现有程序 d714a99](https://github.com/yuhao1118/frc-2027/tree/d714a99ae0c9d2b25293be1b61fcbfd991b860a8)
+2026-12-21 建档 · 2026-12-22 修订 · **Full r8 已实施，验收有未通过项** · `codex/frc-simulation` · [现有程序 d714a99](https://github.com/yuhao1118/frc-2027/tree/d714a99ae0c9d2b25293be1b61fcbfd991b860a8)
 
-[哪些代码要删](plan.md#从问题找到代码) · [195 做到了哪一步](research.md#195-的车怎么跑起来) · [迁移顺序](tasks.md#先验证最难的一步) · [验收](test-plan.md#先验一辆车) · [r6 实测](report.md)
+[哪些代码要删](plan.md#从问题找到代码) · [195 做到了哪一步](research.md#195-的车怎么跑起来) · [迁移顺序](tasks.md#先验证最难的一步) · [验收](test-plan.md#先验一辆车) · [r8 实测与限制](report.md)
 
 ## 像在一块真实练习场上开车
 
