@@ -1,4 +1,174 @@
-# 跨赛季仿真设计 · r6 已确认
+# r8 设计 · 车手、机器人、场地各管什么
+
+**r8 已批准** · [返回总览](spec.md) · [实现依据](research.md) · [测试编号](test-plan.md)
+
+## 从问题找到代码
+
+从 [d714a99 的目录](https://github.com/yuhao1118/frc-2027/tree/d714a99ae0c9d2b25293be1b61fcbfd991b860a8)走读，先按同级文件名猜位置，再追生产调用。具体选择依据[软件设计](../../docs/guidance/software-design.md)和[代码风格](../../docs/guidance/code-style.md)。
+
+| 队员问什么 | 按目录预计去哪里 | 现有代码在哪里作决定 | r8 只留谁决定 |
+| --- | --- | --- | --- |
+| 接手柄和跑脚本，为什么撞出来不一样 | [驾驶站输入](../../scripts/sim/README.md)、[Gradle 参数](../../gradle/simtest.gradle) | Gradle 决定类路径和主类，[SimMain](../../src/simtest/java/frc/robot/SimMain.java)、[DesktopMain](../../src/desktop/java/frc/robot/sim/DesktopMain.java)、[TrainingWorld](../../src/desktop/java/frc/robot/sim/TrainingWorld.java) 和 [Robot](../../src/main/java/frc/robot/Robot.java) 再决定装什么 | 输入只管 DS。模拟器只读同一份场景条件 |
+| 重置定位会不会把卡住的车救出来 | [Drive.resetPose](../../src/main/java/frc/robot/subsystems/drive/Drive.java#L321) | [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java#L165) 的两套模型答案不同，还影响相机丢帧 | 车只能由开局摆位和力学改变。Drive 只重设估计 |
+| 把左前镜头往外挪 2 cm，要改哪里 | [VisionConfig](../../src/main/java/frc/robot/subsystems/vision/VisionConfig.java) 是车上标称值，实际偏差应在模拟相机 | [VisionTrial](../../src/desktop/java/frc/robot/sim/VisionTrial.java#L38-L58) 同时能换支架位置和读取端的噪声权重 | 装歪在相机生产端。改变被测权重才动 VisionConfig |
+| 谁决定走哪条自动，练完看什么 | [ArcOpMode](../../src/main/java/frc/robot/opmode/auto/ArcOpMode.java) 同级找路线，日志里看跟随和定位 | [CourseProgram](../../src/practice/java/frc/robot/opmode/auto/CourseProgram.java) 还从世界选项取路线和上限，另有两套练习判分 | DS 选择普通 OpMode。看目标、估计、实际轨迹和设备数据 |
+| 换某台车的车梁和电机接线 | [Constants](../../src/main/java/frc/robot/Constants.java) 中的车辆代号 | 桌面装配平铺在 sim，r7 拟以队号命名 | 沿用 COMBAT_A，在 `robots/combat-a/` 找本车几何和接线。场地与防守逻辑独立 |
+
+原来的 `Simulation` 是一份装配清单。它把地图、相机工厂、配电和底盘选项带进了主工程。旁边的 `Robot.Practice` 另传路线表。`DriveIOSim.Factory` 的实际用途是等父类建好 Phoenix 设备，再选用哪套物理模型。项目允许在真实变化点使用工厂。问题是两套模型连“重置会不会搬车”都不一致，判断分散到了上层。确定一种世界后，延后接线就能满足设备创建顺序。
+
+## 预计目录和依赖
+
+```text
+simulation/
+├── src/main/java/org/frcsim/
+│   ├── physics/       MuJoCo 世界、BrushTire、HardStopSim 和固定步时钟
+│   ├── defense/       可选防守车的决策与驱动，防区由场地提供
+│   └── power/         每车电池和各分路负载
+├── src/main/c/        只负责访问官方 MuJoCo C API
+├── wpilib2027/org/frcsim/wpilib/
+│   ├── phoenix/       控制器实际输出 ↔ 轮轴、转向、陀螺仪
+│   ├── vision/        官方相机的曝光、投影与发布
+│   └── power/         设备供电和 HAL 配电表
+├── robots/
+│   └── combat-a/      COMBAT_A 的本车模型和模拟设备接线
+│       ├── java/frc/sim/combata/   本车几何、装配和观测输出
+│       └── resources/               一份 JDK 服务声明
+└── courses/           练习场、历年几何、摆场图与标签
+src/
+├── main/java/frc/robot/  现有启动、装配、IO、自动与赛季地图
+├── main/deploy/choreo/   本车 Choreo 源工程和导出（包括练习自动）
+├── simtest/              模拟驾驶站、输入动作和本次日志判读
+└── test/                 普通机器人测试
+```
+
+**编译依赖。** 本车接线 → 主工程的模拟设备端口、年度适配、场地和独立库。年度适配 → 独立库和厂商 API。独立库只依赖 JDK 与 MuJoCo。场地可以提供几何、防守区域和初始摆位，不认识本车。主工程不依赖任何 `org.frcsim` 类型。手动运行和 simtest 运行时加入同一份接线。
+
+**车辆代号只选一处。** SIM 和回放沿用 CombatA 基线。本轮只有 `robots/combat-a/`，不预建 B 车目录，不引入选车开关。某年度同一车换队号，不需要搬目录。以后有不同车体才增车型目录，构建只打入选中车型的接线。场地、独立库和仪表盘不随车辆复制。原 `6766-a` 是 Choreo 文件及旧日志中的标识，在原有路线登记和旧版读取处保留。
+
+**Gradle 只隔离确有不同依赖的代码。** 保留 `:simulation` 独立工程和只见年度厂商 API 与独立库的 `simadapter`。删掉 `desktop` 和 `practice`。本队的 `simulation/robots/combat-a` 以一个 SIM 接线源码集编译，能看到 main 的输出和年度适配。场地几何继续隔离，不依赖本队。手动和无人 SIM、需要它的普通测试才装接线及原生库。原有 `simdriver` 与 `simtest` 只在无人验收增加驾驶站和判读。正式构建和 REPLAY 无须编译本队接线或安装 MuJoCo 就能打包或启动，单独核对这两条任务的依赖。全量 `build` 包含模拟测试，仍需准备桌面环境。
+
+| 文件或责任 | 处置和阅读顺序 |
+| --- | --- |
+| `simulation/build.gradle`、`src/main/c/mujoco_jni.c`、`physics/MujocoWorld.java` | 移除 dyn4j。一个原生文件负责创建、按名称绑定、批量推进与取数、释放。Java 端持有一个世界的生命周期。无可切换引擎接口 |
+| `Arena / SwerveChassis / VerticalMotion / BoxContact / GroundContact / Friction / Tire / Vector3 / Ramp` | 现有 9 个文件共 1,606 行，删除其积分、碰撞与摩擦求解。保留量纲清楚的参数与测量需求。坡的尺寸只留在场地。该数字是涉及的旧代码总量，不是净减行数 |
+| `ChassisSpec / StepClock`、`Battery / PowerBus` | 分别归 physics 和 power。保留实测来源、固定步余数、丢时、铅酸放电和回压。删重复的力学状态 |
+| `PhoenixSwerve / PhoenixLoads / ExposureCamera` | 按上图归年度设备包。移除舵轴的第二次积分。仅适配真实存在的设备，不传整台 Drive |
+| 原 `ArenaLayout / SeasonGeometry / Obstacles / Chassis` | 几何归场地和本队车辆。场地资产含固定物体和起点，车体资产含梁、板、保险杠和轮位。构建标准 MJCF，AdvantageScope 的 GLB 沿用显示用途 |
+| 原 `TrainingWorld / ArenaModel / WorldOptions` | 只保留本队接线入口 `RobotHardwareSim` 和场景参数解析 `WorldOptions`。世界状态由 MujocoWorld 持有。移除空世界、场景枚举反查自动和旧双模型分支 |
+| 原 `TrainingPower / VisionTrial / ChassisLog` | 电气模型归 power，相机偏差归 vision。本车设备映射、试验初值与 AdvantageKit 输出归 `robots/combat-a/`。禁止仿真更换读取端配置。仪表盘布局继续放在 `dashboards/advantagescope/` |
+| `Defender / DefenseZone / DefenderLog / DefenderDrive` | 集中在独立库 defense 计算延迟决策和有限轴扭矩，使用库内几何量。防区和绕行点归场地，日志归观测端。删除另一套底盘动力学 |
+| `CourseRecorder / GateDrill`、`courses/practice-v3/scoring` | 整体删除。撤掉 `Course` 中门序、绕向和计分区。保留摆车点、桩位和实际障碍。WPILib 原生标签文件替代重复的 `Course.TAGS` 和 `CourseField` |
+| `Robot / RobotContainer / Simulation`、各 Assembly | 恢复无参 Robot，去掉可空的世界、练习、路线生成器。容器只装配、在输入前通知一次及管理关闭。删除 `Simulation.java` |
+| `Drive / DriveIO / DriveIOSim / ElevatorIOSim / PowerIOSim` | 去掉 `io.resetPose`、底盘摆位、跨模块真值、独立物理线程和 `Loads`。保留配置、设备模拟端、真实读取逻辑。电压改读模拟配电设备，删除自产电压的 PowerIOSim |
+| `VisionAssembly / VisionIOPhotonVisionSim / PhotonSimProducer / VisionIOLimelightSim` | 移出两个相机生产端。原有读取端保留，去掉 `instanceof DriveIOSim`、`placements`、清帧和相机工厂。主工程只创建原有读端及其共享相机句柄 |
+| 原 `src/practice`、`FieldAssembly / Season / AutoFactory / FollowTrajectory` | 删两个源码集 `desktop / practice` 及两套额外 main、CourseProgram、AutoFactory.Builder。一般自动和地图见下节。保留生产跟随算法 |
+| `build.gradle / gradle/simtest.gradle / SimMain / SimScenario` | 单一 SIM 运行类路径，手动不带无人输入。脚本只选驾驶动作和传入开局条件。不再由入口决定求解器 |
+
+### 硬限位随模型归仿真库
+
+[HardStopSim](../../src/main/java/frc/robot/lib/hardware/simulation/HardStopSim.java) 是原目录唯一的类。r7 写“用于多个机构”有误，当前只有[三个测试](../../src/test/java/frc/robot/lib/hardware/simulation/HardStopSimTest.java)调用。它是给缺少行程限位的独立模型预留的小工具。将它和测试移至 `:simulation` 的 `org.frcsim.physics`，移除主工程的空包和旧引用。保留纯 Java 实现，单用它不需要加载 MuJoCo。没有转发类。
+
+[电梯](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOSim.java)沿用 WPILib ElevatorSim 的上下限，MuJoCo 关节使用自己的限位。两者都不再加一层位置钳制。复位指令、零位校正以及硬件读数仍在原 IO 和 `lib/hardware/reset`。未来加没有自带限位的机构，只有仿真模型能引用 HardStopSim。若把它留在 main，通用模型要反向依赖车队程序或重复实现。
+
+## 只接一次模拟设备
+
+1. **装车。** `Main` 和 `SimMain` 都交给 `Robot()`。仍由 Constants 定模式，Logger 启动后先恢复名义地图，再由各 Assembly 创建设备。Drive 与 Elevator 已经返回 `Built`，复用它们持有的 IO。只在 SIM 将本次设备的模拟端借给环境，绝不按 CAN ID 重建一套电机。
+2. **唯一接线点。** 提议在组合根 `RobotContainer` 内留一个窄的 `SimHardware` 约定，只有 `connect(设备端口, 名义地图)`、`beforeInputs()` 和 `close()`。端口仅含各厂商 SimState、共享相机句柄、配电地址和只读的标称参数。没有控制句柄、PoseState、路线、调度器、真值 getter 或选择工厂。连接方法无返回值。
+3. **为何保留这个约定。** 若 main 直接构造含本队配置的模拟器，模拟器又要引用本队类型，会形成相互依赖。计划由 JDK `ServiceLoader` 只在 `Mode.SIM` 找到一份 `simulation/robots/combat-a` 中的实现。零个或多个都在启动时报错。没有按场景选择实现、运行期注册表、静态全局设备或默认替代。该选择有一项成本，要检查服务描述文件确实只在 SIM 类路径上。对比旧方案，机器人只把设备交出去，模拟器不能返回一套替换业务的实现。
+4. **运行。** 接齐所有设备后才开物理线程。每个 10 ms 主周期，在 `beforeScheduler` 读第一项输入之前取一次完整快照，发相机结果并记录日志。由容器调用，内部无控制判定。不能仅凭 WPILib 的 `isSimulation()` 启动，桌面回放也满足它。已有调度、限流、采集和状态发布顺序不变。
+5. **停止。** 切换模式、断开手柄、停用机器人不销毁世界，重力和电池继续。退出先拒绝新工作，停 Notifier 并确认没有在途调用，再释放相机生产端、原生数据和模型，恢复 HAL 电压，最后沿原顺序关闭写入线程和 IO。装配半途失败按逆序回收。SimMain 在隔离 JVM 中直接退出，正常结束和 shutdown hook 都要覆盖同一幂等清理，避免在回调中等待自己。
+
+## 一次真实的力和反馈
+
+**世界。** 一个场景持有一个 `mjModel / mjData`。车体为自由刚体，每个模组有竖直转向关节和独立的轮轴关节。轮、保险杠、车梁、角板、墙、柱、两片直坡和对手都有实际高度。轮与底板各有接触几何和身份。以同一套力学判断碰撞、滑动、托底、跳起及着陆。禁止通过手动设置跳跃、粘住或瞬移来复现结果。平地、历史图和训练场只换资产。
+
+**模型输入。** 用 MuJoCo 原生 MJCF 和官方模型编辑 API 拼装。轮位、传动和标称轮径沿 CTRE 生成值，整车质量、惯量和标称摩擦沿 DriveConfig，仿真专有的零件高度、质心假设和碰撞体归车型。输入参数在编译模型前写入一次，轮组子件质量和旋转惯量不能重复计入整车，核对装配后总质量、质心、偏航惯量。等效转子惯量按传动比平方折算一次。胎径磨损只改实体轮，名义换算不变。不同梁高仍是 MK5n 几何对照，不能视作整套模组实测。已有 Choreo 标称模型不随磨损试验改写。改标称质量、传动、轮径或几何时用官方 Choreo 复核并重新求解。
+
+**原生接入。** 首选[官方 MuJoCo 3.11.0](https://github.com/google-deepmind/mujoco/releases/tag/3.11.0) 的未修改发行物，用 JDK 25 的 `javac -h` 和 CMake 构建小型 JNI 接口。无渲染、无第二进程。每个物理子步先批量取两车触点，再批量施力、推进并读回。C 只映射数据和调用 API，不读 FRC 类、不写轮胎算法。按名称找关节、执行器、几何并核对类型与维度。连续的关节角和速度分别用 `jnt_qposadr` 和 `jnt_dofadr`。Java 不猜结构体偏移，原生指针不跨线程流转。核对头文件和运行库版本、加载路径与许可证。模型编译、设备或库不匹配时终止本次 SIM，指出平台与缺项。
+
+**统一时钟。** 保留 5 ms 设备更新，首测 1 ms 物理步，用 0.5 ms 复核。控制器按自己的时钟工作。真实经过时间由单调时钟量取，保留余数和现有 20 ms 追赶上限，超出记录丢时。没有足够时间就不虚构子步。每批只读取一组实际输出，子步间保持。补步无法重现漏掉的控制历史，丢时试次无效。物理线程只碰设备模拟端和固定步世界，不运行机器人命令、不写 Logger。主线程读有界快照，标记时间偏差和溢出。
+
+| 一次设备更新的顺序 | 写入与测量 |
+| --- | --- |
+| 1　上次计算的端电压接到本车 | 电机、编码器、Pigeon、模拟主控和配电表使用同一供电。开局用该电池初态 |
+| 2　读 Phoenix 实际响应 | 读取 4 行走、4 转向的有符号扭矩电流。转为轴端 N·m，方向、扭矩常数和传动比各用一次，MuJoCo 扭矩执行器增益为一。转向同样须经设备试验，不沿用行走符号猜测。禁止以目标轮速、目标电压、轮力前馈或 Supply 电流直接驱动车体 |
+| 3　推进世界 | 仅由 `mj_step` 积分。保存每次求解的接触对、点、法向力和时刻。区分这一步的受力与积分后位置，不能把尚未刷新的派生位置当步末读数。需要步末姿态时由步末广义坐标或刷新后的运动学取，单独保存原求解证据 |
+| 4　回填原设备 | 多圈轴角、角速度转成原始转子和 CANcoder 读数。Pigeon 用连续 yaw、横滚俯仰与机身轴角速度，不能直接拿三个欧拉角的差分充当角速度。逐项检查状态码，失效不能沿用旧值冒充新样本 |
+| 5　计算下一批电压 | 保留电梯的 WPILib ElevatorSim，用两台实际输出驱动，由同一调度点推进并回填，不再在主循环重复积分。十台电机各读一次有符号 Supply，按已有电池模型和常驻负载更新。每车一块电池，对手不写本车 HAL。主车向 `PDPSim` 填模拟分路，`RoboRioSim` 写主控供电。SIM 复用 `PowerIOReal` 的读取逻辑，`PowerDistribution` 连接本机模拟 HAL。REPLAY 仍只读原日志 |
+
+**设备约束。** 依[电机手册](../../docs/guidance/ctre-motor-best-practices.md)和[底盘接入](../../docs/guidance/ctre-integration.md)。保持原生 Velocity / Position、FOC 和限流配置，电梯 Motion Magic 与 Follower 照旧。保留 FL、FR、BL、BR 顺序及 SIM 私有轮组深拷贝，首版独立轴只在副本上清零机械耦合。DAQ 只入队，原始设备频率不因物理子步加快。十台电机 Supply 仍按原 50 Hz 状态信号与时效进入 PowerManager。仿真供电采样独立，绝不从 PowerState 反推电压。PDP 13 的分路映射是模拟假设。若官方 HAL 或转向扭矩读不通，停在 M0，不伪造读数。
+
+**相机。** 共享已有逻辑名与隔离后的模拟设备名，同一个 PhotonCamera 或 Limelight 句柄只由原 IO 关闭一次。实际外参、镜头误差、遮挡和延迟只作用于官方模拟生产端，按曝光时刻对应的历史车体位姿生成观测。核对厂商历史插值与相机时钟误差，不能直接把送达时刻替代曝光。名义外参、噪声权重和读取端相机内参按真实设备接口处理。若测试错标内参，要证明投影和读端标定能独立变化，否则只报告支持的外参与时延。读取和融合仍经 NT、原 VisionIO、Vision、DrivePoseEstimator。模拟器不产生融合位姿。
+
+### 采用 195 的简化刷毛轮胎模型
+
+[方法与依据](research.md#195-的轮胎能直接用吗)。在地毯上急刹并转向时，刹车用掉一部分抓地能力，剩下的才够拐弯。MuJoCo 负责支撑与刚体运动，`physics/BrushTire` 在 Java 侧按接触点算轮胎力。正常运行只有这一条路径。原生轮地摩擦只在独立测试里作对照。
+
+1. **明确接触对象。** 对车轮和地毯、坡面做明确的碰撞配对，设 `condim=1`，检查实际求解只有法向。车底、墙、立柱和保险杠保留原生接触。若轮胎碰到对手，不把对手当成地毯。
+2. **每个物理子步取当前接触。** 设置八轴扭矩，统一清掉上一子步的外力，保留本步其他来源。用 `mj_forward` 在当前状态预求轮载，不推进时间。按接触点批量读取法向、法向力、相对速度和有效质量。无接触或无正支撑的点立刻停止施力。双车共用一次清理，分别累加。5 ms 的电机更新间隔内也要逐步重算。
+3. **从滑动计算抓地力。** 滚动方向用世界轮轴与地面法向的叉积确定，侧向在接触面内与之正交。轮子自转半圈不能改变前进方向。用接触点沿两个方向的滑动速度，各乘本方向刚度，力反向抵抗滑动。两者的合力受 `μ × 预求法向力` 限制。低速平滑，加入随饱和衰减的回正力矩。用当前有效质量、步长和滑速限制冲量，防止一个子步把静止轮推向反方向。多点接触按各点载荷分摊，不把整轮载荷重复给每个点。
+4. **让世界响应。** `mj_applyFT` 将力和力矩施加在实际接触点。全部车辆处理完后只调一次 `mj_step`，车轮反扭矩、车身运动都交给引擎，不再手动修改轴速。预求载荷与最终载荷分别保留，检查强刹载荷转移和最后一个支撑消失的时刻。若预求近似导致轮胎无载仍施力、超出抓地上限或实时性不达标，停在 M1 查明原因。
+5. **参数归属。** 轮径、抓地系数沿本车名义值，磨损和抓地倍率只改模拟轮胎。纵横刚度、低速过渡和回正力臂在本车仿真配置记录来源和单位。初值标明估计。直线起步、横推、斜刹和滑行用于日后实车对照。没有数据时不声称已预测实车刹车距离或断电回正。
+
+**接触的解释。** 使用 `mj_contactForce` 区分接触对及作用方向。距离、解算力和持续时间分别记录。仅有接触候选、轮载为零或车身抬高都不能直接认定飞行。空中轮速改变可能引起机身反转，水平动量应看整车质心。原生触点力与外施胎力分别记录，切向力要看实际施加值。
+
+## 地图和路线各走自己的入口
+
+| 用户动作 | 机器人知道什么 | 环境或测试知道什么 |
+| --- | --- | --- |
+| 裸 `./gradlew run`，或加 `-PsimInput=gui`、`-PsimInput=ds` | 同一个 Robot 和默认练习地图。裸跑没有驾驶输入 | 同一套练习场。只改变输入来源。相同场景、种子和姿态不随入口变化 |
+| `-PsimWorld=2024/2025/2026`（三选一） | 对应的原生 Field、尺寸及换边 | 选择对应固定结构。年度高度不详的部件在资产中标为近似，不据此评判能否从下方通过 |
+| `-Pcourse=double-eight` | 仍要在 DS 选自动，不自动启动 | 手动时仅预摆车。之后可以开到别处，再选其他合法路线。环境不锁定菜单或更正摆位 |
+| `simAcceptance -Pscenario=course-auto -Pcourse=sprint -Ppace=open` | 收到模拟 DS 选中的开放折返 OpMode | 无人脚本解析 course 和 pace，像人一样选菜单。pace 不传入控制程序或物理求解器 |
+| `-PwheelGrip`、`-PwheelWearMm`、`-PframeClearanceMm`、`-Pbattery`、`-Pdefender`、`-Dfrc.sim.pose` | 名义轮径、增益和限流值不变 | WorldOptions 统一校验实际条件、摆位和碰撞。沿用原取值范围、对手隔离和非法组合拒绝 |
+| 旧 `-PsimWorld=phoenix`、改读取端权重的 `-Ptrial`、手动传 `-Ppace` | 不得静默改成默认行为 | 启动前拒绝并指出新用法。旧对照回到 d714a99，权重对照改配置重跑。只对脚本开放的条件不变成手动入口 |
+
+**地图只交付公开资料。** 以 `practice-v3.json` 作为名义标签原件，用 WPILib 原生加载。保留 FieldAssembly 对尺寸、布局身份、换边和恢复的职责。SIM 的 Gradle 参数边界只将 `-PsimWorld` 转为公开的名义布局标识，缺省为 `practice-v3`。Gradle 在进程启动前传入标识，由 FieldAssembly 在装配时读取。脚本也从相同入口传入。实车只读构建选定的资源或默认赛季，回放只认日志。随后 `RobotHardwareSim.connect` 按传入的 Field 身份绑定实体资产，检查版本、尺寸与标签集合，错配即停止。WorldOptions 不再选择地图。现场真值另持有自己的几何和实际标签位置，不能修改名义 Field。2024 镜像 X，2025、2026 和练习地图按原约定旋转，退出恢复 Choreo 全局变换。
+
+**路线跟着车。** 删 `src/practice` 整个目录。四项标准自动与原有 `ArcOpMode` 同级，沿用原 DS 名称和 `@Autonomous`。另给三项开放路线清晰、独立的 DS 名称。每条路线对应明确的 Choreo 裸名、允许联盟和跟随上限。普通 `AutoFactory` 负责登记、预热、预览和命令构造，不按模拟器参数换整张表。仍用 `TrajectoryRepository` 从 `deploy/choreo` 读取官方导出，把练习用 `.chor` 与正式导出统一放入 `src/main/deploy/choreo/`，场地删除工程和重复导出。路线图随部署说明，场地只标摆位。开放档的速度上限由机器人显式声明，只对该路线生效。缺路线、地图不符、练习路线遇红方或未知联盟时清预览、拒绝并停车。
+
+**正式打包。** 保留已批准的 `-PpracticeBuild=practice-v3` 作为实地选材开关，作用仅限构建时选取名义地图、标准自动入口和四份标准导出。删除对应源码集、额外主类和专用启动脚本。默认正式包仍为原赛季入口和部署资源。按同一份明确的文件选择排除非目标训练 OpMode 类及源备份，核对 WPILib 实际扫描结果。共享代码不静态引用可能被剔除的类。实车练习地图作为选定包内的原生资源读取，不能扫描部署目录猜模式，目标机可能留有旧文件。两种构建均用 Main，均不含环境和开放档。SIM 与练习实车使用相同的标准自动类。
+
+**回放。** `AKIT_LOG_PATH` 仍由 Main 进入 REPLAY，排斥现场输入和世界参数。回放包含普通路线与名义布局，缺少物理库仍能启动。先经 `Logger.processInputs` 恢复开局信息，再预热路线。区分三个版本。
+
+- 新日志把可回放的 `Field/Schema` 记为 2，`LayoutId` 含义保持一致。每个 DS 自动 ID 唯一对应一项路线及档位。按 AdvantageKit 原生的 `DriverStation/OpModeId` 调度，`OpMode` 字符串只作核对。原生扫描在 Robot 父构造期间已经发生，不能等看到回放第一帧再临时注册。
+- 继续读取 Schema 1。旧练习自动保留原 ID 对应的注册名，另从 `Course/RouteSet`、`Pace`、`Vehicle` 恢复旧的路线子集及上限，保留错选拒绝。旧同名标准和开放分别检查。**只在回放旧日志时解读这些字段**。无法对应的 ID、车型、路线或不完整输入明确拒绝，并指出使用 d714a99 回看。不能把未识别的旧开放档默认为标准档。
+- 两键全无的历史记录仍取 2026 Welded。单键、未知版次、布局冲突均拒绝。验收用源日志和实际注册表对比 ID、轨迹、档位和事件。回放只重算生产算法，不能用真值或现场参数纠正结果。
+
+### 一块练习场，不设裁判
+
+沿用同一块 16.518 × 8.043 m 场地、14 张标签、坡、蓝区三只软桩和红区窄门。蓝区软桩按现状只作可见标记，压线、漏桩不触发事件。实际墙、中央障碍和红区硬柱仍参与碰撞。连环双 8、直线折返、穿桩各有标准和开放两档。穿门绕柱只用标准档。手动可在整块场地驾驶，无需经过起点、开表或切换地图。重新开始自动不会搬车，先自己回到起点。
+
+- 删除实时判圈、计时成绩、罚秒、门序与出界判定。删 `course-drive` 中专测错门的动作和成绩复算，清理 `CourseTrace / CourseMetrics / Tracking` 的依赖。清除 `Simulation/Course/*`、`Simulation/Drill/*` 及 [training.json](../../dashboards/advantagescope/training.json) 相关图层、面板和说明。保留历史报告和历史日志。
+- 原有 `GatedTrajectoryFollower` 的到点检查决定控制器能否继续前进，仍由生产程序执行。保留正常的 `Auto/Result`、超时、取消、受阻停车。simtest 直接检查本次日志，不在场地或测试里再写评分器。
+- 旧日志的 `Course/RouteSet`、`Course/Pace`、`Course/Vehicle` 属于选择输入，只在兼容回放时读取。禁止从历史分数推断路线或用历史真值校正定位。
+
+### AdvantageScope 怎么看到模拟车
+
+物理线程把带时间的快照交给主线程。主线程的 SIM 观测代码在既有日志周期调用 `Logger.recordOutput`，把原 `DriveIOSim` 的真值写出移到车型装配侧。机器人独立记录目标和估计。现有 [Robot 日志配置](../../src/main/java/frc/robot/Robot.java#L125-L146)把两路输出送入 AdvantageKit，NT4Publisher 用于实时查看，WPILOGWriter 保存原始日志。MuJoCo 无网络连接、无 Logger 依赖。控制代码不订阅模拟真值。关闭显示不关闭摄像头或设备。实车布局无模拟车，回放只读取录制输入，查当时真值打开原始日志。
+
+**日志。** 生产输入与 `RobotState/*` 语义不改。保留 `Simulation/GroundTruth`、`GroundTruth3d`、`TrueVelocity` 和接触、轮载、车底、供电、对手中含义未变的日志项。新世界在 Logger 启动后一次写 `Simulation/Run/*`，记录引擎、模型与参数、初态、步长和读回版本，代替依赖早期构造器注入的 `RealMetadata/Sim*`。旧 `Simulation/Placements` 退役。求解器专有量没有等价物的移出新布局，保留旧日志查看说明。物理失效、丢步及传感器缺测单列。
+
+## 做减法的代价
+
+| 同样要让被顶离地的车继续空转 | 留在机器人程序里的决定 | 后续维护和验证 |
+| --- | --- | --- |
+| 继续补 r6 | 还是要区分平面和训练重置语义 | 必须自己让平面保险杠冲量影响俯仰、横滚和离地，再校验两套接触同时发生的情况 |
+| 让另一个进程运行 MuJoCo | 可以隔离原生崩溃，但仍要传设备输出和反馈 | 多一套进程启动、时钟对齐、超时和丢包处理。本轮不选 |
+| **同 JVM 调用 MuJoCo** | 只留装配、设备和正常业务 | 删除自写刚体求解，增加原生构建、加载与模型校准。原生崩溃会结束当次桌面进程，必须通过独立 JVM 退出和日志完整性验证 |
+
+**下一次改动推演**
+
+- 调整坡宽，从 courses 的训练场几何开始，复核场地图、GLB 与通道最窄间距。无需改车底、相机读端和自动调度。若实体挡住旧轨迹，应当在日志中看到接触和运动变化，不能悄悄移车。
+- 新增一台已有后端的镜头，从 VisionConfig 增加设备和标称外参。实际安装偏差只在设备生产端设置。无需修改物理引擎、入口或自动。
+- 另一支队伍可原样取独立库、同版本的年度设备适配和需要的场地资产。只写自己的车身、设备映射和观察端，不复制 6766 的子系统、路线名或日志判据。选择不同厂商时只复用独立库及资产。
+
+实施时按[文档维护规则](../../docs/AGENTS.md)更新根导航、ARCHITECTURE、子系统及底盘和视觉规则、自动规则、开发与验收、设备接入、环境安装、日志与坐标、标准场景、部署和仪表盘说明。同步硬限位示例、`superstructure-template.md`、`Mechanism.java.template` 和 `.agents/skills` 中的旧入口。沿用软件设计规则，不为此次目录调整另立一套规范。
+
+---
+
+<details>
+<summary>历史记录 · r6 已实施的工程方案。以下保留当时的决定和结果，当前方案以上方 r8 为准。</summary>
 
 [本轮要解决的问题](spec.md) · [实查的源码与几何余量](research.md#飞坡依据) · [沿用的系统设计](#1-从两种使用方式往里读) · [任务](tasks.md#r6-实施顺序) · [验收](test-plan.md#r6-新增验收)
 
@@ -366,3 +536,5 @@ V_bus    = Voc(z_next) − Rs J − p_next
 - 下一年增加地图只动布局登记、几何、练习点和布局视图。另一队改用其他电机只换设备适配和车型，纯库例子仍能跑。多一个电梯只增加对应物理与供电来源，世界不认识电梯命令。变更实际轮组输入走 CTRE 标准生成。用于规划的车型变化时用 Choreo 官方工具重求解相关轨迹，本轮不改正式输入或旧路线。
 - 正式实施同步根与子系统规则、drive / vision / pathplanning 规则、部署资源、ARCHITECTURE、CTRE 接入、坐标与日志契约、场景表、验收、标定、项目与布局 README。复查 frc-run / frc-observe / frc-debug / frc-calibrate 中会误导新路径的描述，沿用既有 Skill 分工。旧任务记录保留。
 - FR-01、07、10 对应第 1–2、8 节及 T01、08、11–12。FR-02–04、13 对应第 3–4 节及 T02–05、15。FR-05–06 对应第 5、7 节及 T06–07、11。FR-08–09 对应第 1、8 节及 T09–10。FR-11–12 对应第 6、8 节及 T13–14。
+
+</details>

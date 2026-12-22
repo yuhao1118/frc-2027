@@ -1,4 +1,63 @@
-# 调研与取舍 · r6
+# r8 调研 · 该把哪些工作交给 MuJoCo
+
+2026-12-22 · [返回方案](spec.md) · [怎么验明白](test-plan.md)。本轮核对源码、厂商头文件、版本化文档和已有结果，尚未把 MuJoCo 接入 6766。下文区分源码里能看到的事实和拟采用的做法。
+
+## 195 的车怎么跑起来
+
+直接核对 Team 195 自有 GitLab 上 [2026_sim 的 README](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/README.md#L1-15)，固定提交 `10d0ab9123d401e2be228ec09961c5f7ed5aa04d`。这是独立 C++ 模拟器，Godot 显示。本次未运行他们的代码。以下是这份实现能支持的结论。
+
+| 源码 | 看到了什么 | 对 6766 的取舍 |
+| --- | --- | --- |
+| [模型装配](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/config/model_builder.cc#L566-610)和[执行器](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/sim/robot_runtime.cc#L17-55) | 每个轮组有转向轴和滚动轴。按关节地址读位置、角速度，给八个执行器写扭矩 | 采用关节划分。让编码器测轴转了多少，不能用车在地上走了多少反推 |
+| [设备和供电](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/drive_controller.cc#L145-245) | 自己算电机输出、底盘供电、定子电流和扭矩 | 保留本项目 Phoenix 控制器与所有机构共用的电池。不能直接移植 195 的控制环 |
+| [运行入口](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/apps/sim_server.cc#L234-240)、[轮胎接触](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/config/model_builder.cc#L226-251)、[施力](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_controller.cc#L129-246) | 实际选择自写胎力，MuJoCo 提供法向支撑。按滑移建立切向力，并关闭原生轮胎切向摩擦 | 借鉴[防止重复施力的试验](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/tests/tire_mode_test.cc#L23-70)。直接采用同类刷毛模型，用现有设备驱动 |
+| [理想传感量](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/config/model_builder.cc#L730-754)、[瞄准](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/apps/sim_server.cc#L1039-1052)、[模型的验证范围](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/docs/MODEL.md#L779-866) | 模型有理想关节、姿态与惯性量。瞄准使用真实位置。十场遥测比对没有验证全部抓地、惯量或传感器链 | 只采用机械建模与实测对照方法。Java、Phoenix、视觉回灌与定位独立性必须由我们自己验 |
+| [MK5n 配置](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/config/mk5n_kraken.toml#L96-114)、[推进循环](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/apps/sim_server.cc#L1127-1144)、[依赖](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/cmake/Dependencies.cmake#L20-65) | 他们用了自己测出的磨损轮径，按子步施力，锁定 3.11.0 并有本地求解器修改 | 不复制轮径、摩擦系数、运行性能或补丁。采用同版本上游原版作为首个候选 |
+
+## 195 的轮胎能直接用吗
+
+**直接采用模型，独立写实现。** r7 优先原生摩擦，是为减少要自己维护的算法。重新检查 195 的[设计说明](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/docs/MODEL.md#L401-468)、[轮胎函数](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_model.cc#L7-61)与本项目的 [Friction](../../simulation/src/main/java/org/frcsim/Friction.java) 后，决定从第一次单轮测试就用同类模型。r6 已有纵向和侧向合力上限。真正新增的能力是能单独调整刚开始侧滑、驱动空转时力的增长速度，以及接近静止时的响应。这样才能拿起步和横推两类数据分别校准。原生摩擦仍用于车底、障碍、碰撞和轮胎试验对照。
+
+| 能复用到哪一层 | 处理 |
+| --- | --- |
+| 数学方法 | 以轮胎接触点的纵向、横向滑动速度为输入。两个方向用不同刚度，合力共享抓地上限。低速平滑并计算回正力矩。参考[步长限制](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_controller.cc#L152-226)，验证牵引力不会把滑动方向来回推反 |
+| C++ 源码 | 2026-12-22 检查 [GitLab 项目信息](https://gitlab.team195.com/api/v4/projects/324?license=true) 与[固定提交文件树](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/tree/10d0ab9123d401e2be228ec09961c5f7ed5aa04d)。项目公开，license 和 license_url 为空，未找到覆盖轮胎源码的复用许可。随后用户确认已向 195 获得复用许可。采用 Java 版计算与原 C++ 函数同输入对照，保留来源，不引入他们的服务器、补丁和构建系统 |
+| 标定值 | 195 自己将 [MK5n 轮胎参数](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/config/mk5n_kraken.toml#L232-250)标为估计。纵横刚度 8000 / 6000 N/(m/s)、回正力臂 12 mm 仅作初次对照，低速过渡 0.01 m/s 是数值参数。抓地系数按[本车配置](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java#L80-L94) 1.20 起步。不得把他们的 1.4 或磨损轮径当成本车实测 |
+| 使用边界 | [195 自述的未解决问题](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/docs/MODEL.md#L469-486)包括断电沿坡滑动时未复现实车的轮组随行回正。因此这一工况记录偏差，不用它给实车调转向参数 |
+
+**飞坡决定了我们要改接触时序。** 195 的[控制器接口注释](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_controller.h#L14-32)明确使用前一步的法向载荷。平地轮载变化小，坡顶可能刚好从承重变成零。首选同一状态先用 [mj_forward](https://mujoco.readthedocs.io/en/3.11.0/APIreference/APIfunctions.html#mj-forward) 预求轮载，再施加胎力并积分一次。这个选择增加了求解开销，预求轮载也可能和最后实际轮载不同。用 [M1](test-plan.md#先验一辆车) 检查两者差异、离地残余牵引和双车实时性。正式实现只保留一种时序。
+
+## 引擎能替掉的代码与不能替掉的代码
+
+[MuJoCo 3.11.0](https://github.com/google-deepmind/mujoco/releases/tag/3.11.0) 固定 `b85fdca54f0e0038b804af146a0b4e94199e00d0`。已核对 [mujoco.h](https://github.com/google-deepmind/mujoco/blob/b85fdca54f0e0038b804af146a0b4e94199e00d0/include/mujoco/mujoco.h)、[mjdata.h](https://github.com/google-deepmind/mujoco/blob/b85fdca54f0e0038b804af146a0b4e94199e00d0/include/mujoco/mjdata.h) 和 [mjtype.h](https://github.com/google-deepmind/mujoco/blob/b85fdca54f0e0038b804af146a0b4e94199e00d0/include/mujoco/mjtype.h)。
+
+- [建模文档](https://mujoco.readthedocs.io/en/3.11.0/modeling.html)和 [MJCF 参考](https://mujoco.readthedocs.io/en/3.11.0/XMLreference.html)支持用一个自由车体、转动关节、固定几何和接触描述本题。车架跨坡由几何和力产生。MuJoCo 不知道 6766 的轮胎、重心、镜头标定和电池内阻，需要外部输入和对照。
+- **一个会把磨损实验做错的细节。** 同优先级几何体的摩擦参数按分量取较大值。若轮胎从 1.20 调到 0.96，地面仍为 1.20，实际接触可能仍是 1.20。用显式接触对让轮地、轮坡都只有法向约束。检查 `contact.dim` 和实际外施的胎力，不能只看配置里的系数。原生对照组才查 `contact.friction`。梁板摩擦单列。软接触有缓慢滑移，要测静置、横向拖动和启停。
+- [仿真时序](https://mujoco.readthedocs.io/en/3.11.0/programming/simulation.html)与 [C API](https://mujoco.readthedocs.io/en/3.11.0/APIreference/APIfunctions.html)区分积分前的动力学结果和积分后的状态。`mj_step` 后不能默认所有派生量已刷新。用 `mj_contactForce` 取接触坐标系下的力，区分接触发生的时间、物体顺序和作用方向。若数值失稳触发内部重置，时间和状态连续性检查必须将其标为失败。
+- [JDK 25 JNI](https://docs.oracle.com/en/java/javase/25/docs/specs/jni/design.html)和 [javac](https://docs.oracle.com/en/java/javase/25/docs/specs/man/javac.html)允许生成接口头并在一个进程批量交换。手写 [FFM](https://docs.oracle.com/en/java/javase/25/core/foreign-function-and-memory-api.html) 只调几个 C 函数很合适，但这里还要取 `mjData.contact`、动态数量和关节地址。`mj_getState` 的枚举不包含完整接触表。手抄结构布局会绑定 ABI，[jextract](https://github.com/openjdk/jextract) 又需要匹配的生成工具。首选小型 JNI，代价是编译器、CMake 和多平台动态库。若其构建成本抵消了删减收益，在 M0 停下来。
+- [JDK 服务加载](https://docs.oracle.com/en/java/javase/25/docs/api/java.base/java/util/ServiceLoader.html)使主程序只依赖设备接线约定。选择它是为了让源代码能静态指向端口，同时让运行库只出现在 SIM。它不保证一定找到一个实现，缺少、重复、构造失败都要主动验证。
+
+## 主工程到底可以再删哪些
+
+- [HardStopSim](../../src/main/java/frc/robot/lib/hardware/simulation/HardStopSim.java) 在工程内只有[测试](../../src/test/java/frc/robot/lib/hardware/simulation/HardStopSimTest.java)和指导文档引用。已有[机构设计](../20261211-mechanism-superstructure-standard/spec.md)保留它给没有内置限位的模型。迁移工具和测试，不改真实的复位处理。
+- [TrainingWorld](../../src/desktop/java/frc/robot/sim/TrainingWorld.java#L90-L97) 同时挂载绕桩和穿门判分。两者和[判分目录](../../simulation/courses/practice-v3/scoring/org/frcsim/course/)五个类合计 906 行。日志复算、场地标线和仪表盘另有引用。这里给出的是受影响旧代码量，净减量要等实施后再算。
+- [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java#L177-L184) 当前写实际位姿。[FollowTrajectory](../../src/main/java/frc/robot/commands/drive/FollowTrajectory.java#L226-L234) 已经写目标，[PoseState](../../src/main/java/frc/robot/robotstate/PoseState.java#L46) 已经写估计。[Robot.java](../../src/main/java/frc/robot/Robot.java#L125-L146) 在 SIM 同时使用 [AdvantageKit 的 NT4 和 WPILOG 输出](https://docs.advantagekit.org/getting-started/installation/existing-projects/)。迁移真值的写出位置即可，无需 MuJoCo 连接仪表盘或单独启动网络服务。
+
+## 6766 的现有证据
+
+机器人以 `1b3b6de` 为 main 比较基线。到 [d714a99](https://github.com/yuhao1118/frc-2027/tree/d714a99ae0c9d2b25293be1b61fcbfd991b860a8)，整个分支对 `src/main/java` 的改动是 15 个文件、+551 / −125 行。`src/desktop` 15 文件 2,398 行，`src/practice` 8 文件 252 行。仅看上一轮 r6 的 5 个主工程文件会低估总影响。转移的文件不计作删掉的职责。
+
+- [启动配置](../../gradle/simtest.gradle)、[容器](../../src/main/java/frc/robot/RobotContainer.java)、[模拟装配](../../src/main/java/frc/robot/Simulation.java)、[底盘](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java)与[训练世界](../../src/desktop/java/frc/robot/sim/TrainingWorld.java)显示入口、装配和运动模型都能影响场景。原始 [SimMain](https://github.com/yuhao1118/frc-2027/blob/1b3b6de/src/simtest/java/frc/robot/SimMain.java#L51-L64) 已能让自动驾驶站操作普通 Robot。
+- [现有设备适配](../../simulation/wpilib2027/org/frcsim/wpilib/PhoenixSwerve.java#L145-L204) 的行走已读扭矩电流，转向仍按电压推进 DCMotorSim。将后者改为扭矩关节是新实验，需核实符号、限流和关节惯量。查 [Phoenix 26.70.0-alpha-2 源码](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.70.0-alpha-2/wpiapi-java-26.70.0-alpha-2-sources.jar) 的 `TalonFXSimState.getTorqueCurrent / getSupplyCurrent / getLastStatusCode`、`CANcoderSimState.setRawPosition`、`Pigeon2SimState.setRawYaw / setAngularVelocityX,Y,Z`。只回填该版本支持的信号，不承诺有加速度注入。
+- 核对本机 WPILib `2027.0.0-alpha-8` 的 `Field.loadFromFile / loadFromResource`、`org.wpilib.simulation.PDPSim` 及 HAL 的 `sim/PowerDistribution.cpp`。模拟配电总电流由通道相加。还要测 S1 模块 13 透过 [PowerIOReal](../../src/main/java/frc/robot/subsystems/power/PowerIOReal.java) 的实际读回。AdvantageKit `27.0.0-alpha-7` 的 `LoggedOpModeRobot.java` 约 700–721、763–768 行只按桌面环境进入仿真钩子，且 periodic 在本轮机器人读取之后，所以不能单靠此钩子防止回放建世界或保证同拍相机输入。
+- 同一版本的 `LoggedDriverStation.java` 第 41–42、107 行，写日志时同时记录自动名称和 ID，回放的 `DriverStationSim.setOpMode` 实际读 `OpModeId`。`LoggedOpModeRobot.java` 第 478–483、530–540、606–630 行在父构造时排序注册，并按 ID 找到 OpMode。新增菜单前后要核对同一录制 ID 还原了哪一项，不能用字符串相同代替检验。
+- [托底案例](report.md#有定位许可时位置也可能差一米)实际测得有精度许可时位置偏差 1.496 m，说明控制结果与物理真值必须分别检查。不能把重现这个数作为新引擎合格条件。相机噪声已经随 [AprilTagFrame](../../src/main/java/frc/robot/lib/vision/AprilTagFrame.java) 进日志。直接改 VisionConfig 再回放旧帧，不能证明候选权重已经生效。
+- 沿用[三队与 MapleSim 的固定源码对照](#2-参考实现)。254 的设备接法可用，真值直接代替定位不可用。2910 保留多模型的证据仅作迁移期对照，本轮撤销长期双引擎选择。1678 的自动受阻判断仍归机器人。MapleSim 的集中推进和独立显示可用，比赛计分与年度道具不引入。
+
+---
+
+<details>
+<summary>历史记录 · r1–r6 调研和选型原文。以下保留当时的决定和结果，当前方案以上方 r8 为准。</summary>
 
 ## 飞坡依据
 
@@ -179,3 +238,5 @@ FIRST [2021 At Home Challenges Manual，§2.4.4](https://firstfrc.blob.core.wind
 本轮只做设计核算。按摆场单将各锚点直线相连，对每根桩累计相邻方位的最短角差再除以 2π，左 8 得 (+1,−1,0)，右 8 得 (0,−1,+1)。按点到线段最短距离减 0.45√2 和 0.12 m，最窄余量为 0.127 m。电池算例按 10 ms 逐步核对，与分段闭式解一致。只有给定坐标与假设负载参与，未运行 Choreo 求解、整车赛道或电池实测。
 
 先前项目外小样的 504 次过门判断与解析几何一致。另用人为给定 150 A 总电流验证现有 PowerIOSim 报 9 V 时底盘仍读 12 V。把桌面模拟电压传过去，直接给轮组 5 m/s 请求，平均前向轮速约从 4.91 降为 3.70 m/s。三次重复只证明接触查询和供电接口可用。未证明整车、真实地毯、真实电池或人的手感。调研只为设计选型，当前版本需重新按[测试计划](test-plan.md)验收。
+
+</details>
