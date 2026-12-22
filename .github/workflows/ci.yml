@@ -32,6 +32,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
+      - name: Test desktop physics and sample consumer
+        run: ./gradlew :simulation:check
+
       - name: Build and test driver inputs
         run: ./gradlew build simChecks
 
@@ -46,6 +49,7 @@ jobs:
           retention-days: 7
           include-hidden-files: true
           path: |
+            simulation/build/reports/tests/
             build/reports/tests/
             build/test-results/*/TEST-*.xml
             .trae/acceptance/teleop-*/

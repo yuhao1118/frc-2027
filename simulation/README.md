@@ -2,6 +2,10 @@
 
 面向四轮独立转向底盘。核心只依赖 Java 25 和 dyn4j 5.0.2，使用米、秒、千克、弧度。没有队号、赛题、设备、控制器或日志依赖。所有状态由创建它的调用者持有，物理操作在同一线程执行。
 
+## 轮胎模型的来源
+
+[BrushTire](src/main/java/org/frcsim/physics/BrushTire.java) 按 Team 195 已确认可复用的 [tire_model.cc](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_model.cc) 用 Java 重新实现。接触冲量限制参考同一版 [tire_controller.cc](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_controller.cc)。纵横刚度 8000、6000 N/(m/s)、低速过渡 0.01 m/s 和力臂 0.012 m 是对照输入。轮胎与地毯组合还需实测。感谢 CyberKnights 团队公开模型并允许复用。
+
 ## 先跑一个小例子
 
 在仓库根执行 `./gradlew :simulation:passage :simulation:test`。[Passage](src/example/java/example/Passage.java) 让两种宽度的车以 10° 夹角滑过两种门。仅 0.90 m 车过 1.00 m 门时应碰到墙。
