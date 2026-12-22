@@ -5,6 +5,7 @@ package frc.robot.support;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -91,8 +92,9 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
     }
   }
 
-  public static List<SimLog> read(Path source) {
+  public static List<SimLog> read(Path source) throws IOException {
     assertTrue(Files.isRegularFile(source), "缺失本次日志 " + source);
+    assertTrue(Files.size(source) > 0, "本次日志为空，请先检查前面的装配和启动错误 " + source);
     var reader = new WPILOGReader(source.toString());
     reader.start();
     var data = new LogTable(0);

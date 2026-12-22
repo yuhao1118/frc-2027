@@ -29,7 +29,7 @@
 | `/RealOutputs/Simulation/Defender/*` | Action、DecisionTime、ObservedAt、Observed、ObservedVelocity、Forecast、Target、Request | 物理时钟 s，蓝方坐标 m 和 m/s。无观测时 ObservedAt 为 −1，观测数组为空。先看观测时间，再看动作和实际接触时间 |
 | `/RealOutputs/Simulation/Defender/*` | MassKg、Radius、Friction、GroundedMask、RunValid | 对手质量 kg、物理轮半径 m、摩擦系数、支撑位和有效性，独立于本车 |
 | `/RealOutputs/Simulation/Defender/*` | Speed、AccelerationRequest、TorqueNm、Azimuth、Grip、Volts、Amps、AmpHours、TouchSeconds、PressSeconds | 对手实际速度、请求加速度、单轮转矩、舵角 rad、牵引占比、独立电源、累计接触和连续贴压 s。双车接触看 ContactPair，可与撞柱区分 |
-| `/RealOutputs/Simulation/Optics/<相机>/*` | Actual、Nominal、CameraPose3d、ProjectedAt、ReportedAt、Sequence、Hidden、TargetCount、LatencyMs、LatencyStdDevMs、XYBaseMeters、XYFloorMeters | 光学、定位和过坡场景。实装与标定外参分开，实际机位对应投影时刻。投影查历史和帧上报的曝光时刻均以 s 计。按相机与序号对照原帧及融合结果，不能用看见的目标数推断里程计接纳 |
+| `/RealOutputs/Simulation/Optics/<相机>/*` | Actual、Nominal、CameraPose3d、ProjectedAt、ReportedAt、Sequence、Hidden、TargetCount、LatencyMs、LatencyStdDevMs、XYBaseMeters、XYFloorMeters | PhotonVision 的实装与标定外参分开，实际机位对应投影时刻。投影查历史和帧上报的曝光时刻均以 s 计。按相机与序号对照原帧及融合结果，不能用看见的目标数推断里程计接纳 |
 | `/RealOutputs/Simulation/Battery/*` | Time、Duration、WrittenAt、RawVolts、BusVolts、BeforeVolts、TotalAmps、AmpHours、WattHours、Charge、SlowDropVolts | Time 是末次设备结算时间，WrittenAt 是主线程写入配电和主控后的时刻。Charge 和 SlowDropVolts 仅 AGM 有 |
 | 同上 | SampleTimes、SampleAmps、SampleBeforeVolts、SampleVolts | 按设备结算顺序保留每次的时刻 s、负载 A、切换前后电压 V。用上一笔电流及前后端电压积分至下一次换载。主循环中可能结算多次 |
 | `/RealOutputs/Simulation/Battery/*` | Devices、SignedAmps、DrawnAmps、DeliveredVolts、DeliveredAt、DeviceAh、DeviceWh、Fresh、AgeSeconds、Valid、RunValid | 4 行走、4 转向、2 电梯、常驻负载，单位 A、V、s。厂家仿真接受供电后记值，负流不抵扣。Fresh 失效保留上次有效负载。Valid 为本周期有效，RunValid 在每次启动后遇到无效读数、电压裁剪或超出模型范围即为假，直到下次启动。另查物理丢时与溢出 |

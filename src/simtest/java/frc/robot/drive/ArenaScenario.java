@@ -177,7 +177,8 @@ public final class ArenaScenario {
     s.hold("收油", pad, .35);
     s.hold("向北切入", pad.leftStick(-.64, 0), 1.15);
     s.hold("门前回中", pad, .28);
-    s.hold("尝试穿门", pad.leftStick(0, -.46), 2.85);
+    // 三组都慢推通过同一段直道，让紧逼车有时间持续贴压、后退、再拦截。
+    s.hold("慢推穿门", pad.leftStick(0, -.36), 5.65);
     s.hold("观察受阻与再拦截", pad, 2.65);
   }
 

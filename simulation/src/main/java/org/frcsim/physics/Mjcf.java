@@ -190,9 +190,7 @@ final class Mjcf {
     return """
         <mujoco>
           <compiler angle='radian' eulerseq='XYZ'/>
-          <option timestep='%s' gravity='0 0 -9.81' integrator='Euler' cone='elliptic' tolerance='1e-12'>
-            <flag warmstart='disable'/>
-          </option>
+          <option timestep='%s' gravity='0 0 -9.81' integrator='Euler' cone='elliptic' tolerance='1e-12'/>
           <default>
             <geom solref='.002 1' solimp='.98 .99 .001' friction='.45' conaffinity='0'/>
             <pair solref='-48000 -800' solimp='.98 .99 .001'/>

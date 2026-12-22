@@ -19,6 +19,7 @@ import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.SwerveModulePosition;
 
 public final class ArenaChecks {
   private static final String PHYSICS = "RealOutputs/Simulation/Physics/";
@@ -280,8 +281,48 @@ public final class ArenaChecks {
       assertEquals(config.massKg() * 1.2, first.number(PHYSICS + "MassKg"), 1e-9);
     else if (condition.equals("worn")) {
       assertEquals(config.wheelRadiusMeters() * .98, radius, 1e-9);
-      assertEquals(1 / .98, wheelDistance(last, first, config.wheelRadiusMeters()) / travel, .01);
     }
+    if (radius < config.wheelRadiusMeters())
+      checkWear(frames.subList(launch, frames.size()), config.wheelRadiusMeters(), radius, wheel);
+  }
+
+  private static void checkWear(
+      List<Frame> frames, double nominalRadius, double radius, double wheel) {
+    // 编码器仍按标称半径换算。与同一段轴角对应的实际轮程比较，不能把制动打滑算成轮径变化。
+    double encoded = encoderDistance(frames.getLast()) - encoderDistance(frames.getFirst());
+    assertEquals(nominalRadius / radius, encoded / wheel, .01, "编码器与轮角换算不符");
+
+    // 另用车身实移独立复核，仅累计相邻两帧都在向前滚动、四轮滑速都很小的区间。
+    double rolling = 0;
+    double travel = 0;
+    Frame previous = null;
+    for (var frame : frames) {
+      if (frame.modelSpeed() < 2
+          || Arrays.stream(frame.numbers(PHYSICS + "Slip")).anyMatch(v -> Math.abs(v) > .01)) {
+        previous = null;
+        continue;
+      }
+      if (previous != null) {
+        rolling += wheelDistance(frame, previous, nominalRadius);
+        travel += truth(frame).getX() - truth(previous).getX();
+      }
+      previous = frame;
+    }
+    assertTrue(travel > .1, "缺少低滑速行程");
+    System.out.printf("编码距离 %.4f m，低滑速名义轮程 %.4f m，实移 %.4f m%n", encoded, rolling, travel);
+    assertEquals(nominalRadius / radius, rolling / travel, .01, "低滑速轮程与实移不符");
+  }
+
+  private static double encoderDistance(Frame frame) {
+    var positions =
+        frame
+            .data()
+            .get(
+                "Drive/State/ModulePositions",
+                SwerveModulePosition.struct,
+                new SwerveModulePosition[0]);
+    assertEquals(4, positions.length);
+    return Arrays.stream(positions).mapToDouble(p -> p.distance).average().orElseThrow();
   }
 
   private static double wheelDistance(Frame frame, Frame first, double radius) {
@@ -370,7 +411,6 @@ public final class ArenaChecks {
                 f ->
                     Arrays.stream(f.strings(ARENA + "ContactPair"))
                         .anyMatch(s -> s.contains("SouthPost") || s.contains("NorthPost"))));
-    // 从障碍后方直接摆车不能得到障碍项目的成绩。
   }
 
   public static void contact(SimLog run, String id, double bound) {

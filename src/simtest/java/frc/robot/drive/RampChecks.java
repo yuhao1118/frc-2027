@@ -195,6 +195,8 @@ public final class RampChecks {
     var first = frames.getFirst();
     var odoStart = first.pose("RobotState/Pose/OdometryOnly");
     var actualStart = first.pose("Simulation/GroundTruth");
+    var prior = first;
+    var cameras = VisionConfig.combatA().cameras();
     double peakOdom = 0, peakFused = 0;
     double lost = -1, recovered = -1;
     double[] angles = null;
@@ -214,6 +216,18 @@ public final class RampChecks {
       minVolts = Math.min(minVolts, f.number("RealOutputs/Simulation/Battery/ControllerVolts"));
       railGap =
           Math.min(railGap, Arrays.stream(f.numbers(KEY + "BodyGap"), 0, 4).min().orElseThrow());
+      // 停用后多标签可以同时重设里程计和融合坐标。决策字段保持到下一帧曝光，只在变更时分段。
+      for (var camera : cameras) {
+        String decision = "Drive/Vision/" + camera.name() + "/Decision";
+        if (f.output(decision).equals("InitialMultiTagSeed")
+            && !prior.output(decision).equals(f.output(decision))) {
+          odoStart = f.pose("RobotState/Pose/OdometryOnly");
+          actualStart = f.pose("Simulation/GroundTruth");
+          System.out.printf("视觉重新定位 %.4f s %s，里程另起一段%n", t, camera.name());
+          break;
+        }
+      }
+      prior = f;
       var moved = f.pose("RobotState/Pose/OdometryOnly").relativeTo(odoStart);
       var actual = f.pose("Simulation/GroundTruth").relativeTo(actualStart);
       peakOdom = Math.max(peakOdom, moved.getTranslation().getDistance(actual.getTranslation()));
@@ -232,7 +246,7 @@ public final class RampChecks {
         peakAmps,
         minVolts);
     System.out.printf(
-        "相对里程/绝对融合峰值偏差 %.3f/%.3f m，最后融合偏差 %.3f m，末次无精度许可/恢复 %.4f/%.4f s（−1 无）%n",
+        "分段里程/绝对融合峰值偏差 %.3f/%.3f m，最后融合偏差 %.3f m，末次无精度许可/恢复 %.4f/%.4f s（−1 无）%n",
         peakOdom, peakFused, error(frames.getLast(), "FusedPose"), lost, recovered);
     for (var s : steps)
       if (s.bodyImpulse() > 1e-6 && s.part() >= 0) {

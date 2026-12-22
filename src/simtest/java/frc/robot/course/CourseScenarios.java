@@ -53,6 +53,8 @@ public final class CourseScenarios {
   private static void start(SimSession s, PoseState pose, Course course) {
     s.reportOnTimeout("Auto/Name", "Auto/PreviewRejected", "Auto/Result", "Auto/Reason");
     s.select(Mode.AUTO, option(course));
+    // 在最后一次起步等待后检查就绪。冷启动时曾短暂有轮程，随后连续几个周期没有样本。
+    s.hold("固定起步等待", GamepadState.xbox(), .75);
     s.waitFor(
         "预览、定位与场地就绪",
         () ->
@@ -60,7 +62,6 @@ public final class CourseScenarios {
                 && s.output("Auto/Name").equals(option(course))
                 && s.number("Auto/Duration") > 0
                 && s.integer("Auto/Gates") > 0);
-    s.hold("固定起步等待", GamepadState.xbox(), .75);
     s.enable();
   }
 
@@ -75,7 +76,7 @@ public final class CourseScenarios {
                 || exercise == Exercise.COURSE_CANCEL && s.integer("Auto/GateIndex") >= 2),
         () -> s.number("Auto/Duration") + 2 * s.integer("Auto/Gates") + 3);
     // pass 在进入 10 cm 圆时就可能放行。继续通过 S 再禁用，保留过线两侧的速度证据。
-    if (exercise == Exercise.COURSE_CANCEL) s.hold("穿过首次回家线", GamepadState.xbox(), .20);
+    if (exercise == Exercise.COURSE_CANCEL) s.hold("继续观察 200 ms 后取消", GamepadState.xbox(), .20);
     else s.hold("观察交还后的停车", GamepadState.xbox(), .65);
   }
 }
