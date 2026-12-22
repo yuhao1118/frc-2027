@@ -4,11 +4,10 @@ package frc.robot.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.sim.ArenaModel;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.Ramp;
 import org.frcsim.course.Obstacles;
+import org.frcsim.physics.Ramp;
 
 final class ClearanceChecks {
   private ClearanceChecks() {}
@@ -20,7 +19,7 @@ final class ClearanceChecks {
     while (end < steps.size() && steps.get(end).frame().number("Driver/Forward") > .1) end++;
     assertTrue(end < steps.size() && end > start, "未见前进后回中");
     var forward = steps.subList(start, end);
-    assertEquals(9.2, forward.size() * ArenaModel.STEP, .05, "给油时长变化");
+    assertEquals(9.2, forward.size() * RampStep.STEP, .05, "给油时长变化");
     assertTrue(
         forward.stream().allMatch(s -> Math.abs(s.frame().number("Driver/Forward") - .415) < 1e-5));
     var attempt = steps.subList(end, steps.size());
@@ -39,7 +38,7 @@ final class ClearanceChecks {
         "前推结束 %s，持续托底 %b，硬件接触 %.4f s，x=%.4f m，回中倒退后 x=%.4f m 掩码 %d%n",
         outcome,
         blocked,
-        loaded.size() * ArenaModel.STEP,
+        loaded.size() * RampStep.STEP,
         last.center().getX(),
         steps.getLast().center().getX(),
         steps.getLast().mask());
@@ -57,7 +56,7 @@ final class ClearanceChecks {
           && s.rampWheels() == 0
           && west > bump.x() + bump.length() / 2) count++;
       else count = 0;
-      if (count * ArenaModel.STEP >= .20) return true;
+      if (count * RampStep.STEP >= .20) return true;
     }
     return false;
   }
@@ -65,7 +64,7 @@ final class ClearanceChecks {
   private static boolean blocked(List<RampStep> forward) {
     double weight =
         forward.getFirst().frame().number("RealOutputs/Simulation/Physics/MassKg") * 9.81;
-    int width = (int) Math.round(.50 / ArenaModel.STEP);
+    int width = (int) Math.round(.50 / RampStep.STEP);
     for (int i = width; i < forward.size(); i++) {
       var last = forward.get(i);
       if (!close(forward.get(i - width), last)) continue;

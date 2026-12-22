@@ -4,9 +4,9 @@ package frc.robot.power;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.sim.WorldOptions;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
+import frc.sim.combata.WorldOptions;
 import java.util.Arrays;
 import java.util.List;
 
@@ -30,7 +30,7 @@ public final class BatteryChecks {
 
   public static void verify(List<SimLog> runs, WorldOptions options) {
     Frame previous = null;
-    Frame earlier = null;
+
     for (var run : runs) {
       var start = run.active().getFirst();
       assertArrayEquals(DEVICES, start.strings(KEY + "Devices"));
@@ -57,14 +57,13 @@ public final class BatteryChecks {
         verifyLoads(frame);
         if (previous != null) {
           verifyEnergy(previous, frame);
-          if (earlier != null) verifyDelivery(earlier, previous, frame);
         }
-        earlier = previous;
+
         previous = frame;
       }
       for (var frame : run.after()) {
         verifyEnergy(previous, frame);
-        earlier = previous;
+
         previous = frame;
       }
       assertTrue(
@@ -97,32 +96,44 @@ public final class BatteryChecks {
         f.number(KEY + "BusVolts"), f.number("RealOutputs/RobotState/Power/VoltageVolts"), 1e-6);
   }
 
-  // 前一帧的负载覆盖整个区间。切换后的电流和瞬时压降不能提前用于这个区间。
+  // 结算按设备时钟进行。每一小段先用旧电流积分，再换成新电流和端电压。
   private static void verifyEnergy(Frame a, Frame b) {
-    double dt = b.number(KEY + "Time") - a.number(KEY + "Time");
-    assertTrue(dt >= 0 && Double.isFinite(dt));
-    assertEquals(dt, b.number(KEY + "Duration"), 1e-7);
-    double average = (a.number(KEY + "RawVolts") + b.number(KEY + "BeforeVolts")) / 2;
-    double ah = a.number(KEY + "TotalAmps") * dt / 3600;
-    assertEquals(a.number(KEY + "AmpHours") + ah, b.number(KEY + "AmpHours"), 1e-9);
-    assertEquals(a.number(KEY + "WattHours") + ah * average, b.number(KEY + "WattHours"), 1e-9);
+    var times = b.numbers(KEY + "SampleTimes");
+    var volts = b.numbers(KEY + "SampleVolts");
+    var before = b.numbers(KEY + "SampleBeforeVolts");
+    var amps = b.numbers(KEY + "SampleAmps");
+    assertEquals(times.length, volts.length);
+    assertEquals(times.length, before.length);
+    assertEquals(times.length, amps.length);
+    double time = a.number(KEY + "Time");
+    double current = a.number(KEY + "TotalAmps");
+    double voltage = a.number(KEY + "RawVolts");
+    double capacity = a.number(KEY + "AmpHours");
+    double energy = a.number(KEY + "WattHours");
+    for (int i = 0; i < times.length; i++) {
+      double dt = times[i] - time;
+      assertTrue(dt >= 0 && Double.isFinite(dt));
+      double ah = current * dt / 3600;
+      capacity += ah;
+      energy += ah * (voltage + before[i]) / 2;
+      if (i == times.length - 1) {
+        assertEquals(dt, b.number(KEY + "Duration"), 1e-7);
+        var delivered = b.numbers(KEY + "DeliveredVolts");
+        assertEquals(DEVICES.length, delivered.length);
+        for (int j = 0; j < 10; j++) assertEquals(voltage, delivered[j], .00001, DEVICES[j]);
+      }
+      time = times[i];
+      current = amps[i];
+      voltage = volts[i];
+    }
+    assertEquals(time, b.number(KEY + "Time"), 1e-7);
+    assertEquals(current, b.number(KEY + "TotalAmps"), 1e-7);
+    assertEquals(voltage, b.number(KEY + "RawVolts"), 1e-7);
+    assertEquals(capacity, b.number(KEY + "AmpHours"), 1e-9);
+    assertEquals(energy, b.number(KEY + "WattHours"), 1e-9);
     assertEquals(
         b.number(KEY + "AmpHours"), Arrays.stream(b.numbers(KEY + "DeviceAh")).sum(), 1e-9);
     assertEquals(
         b.number(KEY + "WattHours"), Arrays.stream(b.numbers(KEY + "DeviceWh")).sum(), 1e-9);
-  }
-
-  private static void verifyDelivery(Frame earlier, Frame previous, Frame frame) {
-    var delivered = frame.numbers(KEY + "DeliveredVolts");
-    var time = frame.numbers(KEY + "DeliveredAt");
-    assertEquals(DEVICES.length, delivered.length);
-    for (int i = 0; i < 10; i++) {
-      // Notifier 可能在主线程写母线的同时给一组设备供电，跨过写入点的回调不能拆成两批。
-      double volts = previous.number(KEY + "BusVolts");
-      if (i < 8
-          && time[i] <= previous.number(KEY + "WrittenAt") + .005
-          && Math.abs(delivered[i] - volts) > .00001) volts = earlier.number(KEY + "BusVolts");
-      assertEquals(volts, delivered[i], .00001, DEVICES[i]);
-    }
   }
 }

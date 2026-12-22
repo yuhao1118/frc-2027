@@ -30,7 +30,7 @@ public final class PowerPanel implements AutoCloseable {
     previousPdp = pdp.getVoltage();
     for (int i = 0; i < previousAmps.length; i++) previousAmps[i] = pdp.getCurrent(i);
     for (int i = 0; i < previousAmps.length; i++) pdp.setCurrent(i, 0);
-    supply();
+    supply(volts());
   }
 
   public void connect(String name, TalonFXSimState motor, double seconds) {
@@ -47,23 +47,26 @@ public final class PowerPanel implements AutoCloseable {
   }
 
   /** 在本批设备已收到供电后读一次负载，结算上一时段并写下批电压。 */
-  public Snapshot update() {
+  public Snapshot sample() {
     double supply = volts();
     for (var circuit : circuits) {
       var motor = circuit.motor();
       double amps = motor.getSupplyCurrent();
       circuit.load().publish(supply, amps, motor.getLastStatusCode().isOK());
     }
-    var frame = bus.sample();
-    for (int i = 0; i < frame.devices().size(); i++)
-      pdp.setCurrent(i, frame.devices().get(i).drawnAmps());
-    supply();
-    return frame;
+    return bus.sample();
   }
 
-  private void supply() {
-    pdp.setVoltage(volts());
-    RoboRioSim.setVInVoltage(volts());
+  /** 在主线程开始读输入前一次写出完整帧。避免读电压与读分路之间跨过一个设备周期。 */
+  public void publish(Snapshot frame) {
+    for (int i = 0; i < frame.devices().size(); i++)
+      pdp.setCurrent(i, frame.devices().get(i).drawnAmps());
+    supply(Math.max(4, frame.voltage().after()));
+  }
+
+  private void supply(double volts) {
+    pdp.setVoltage(volts);
+    RoboRioSim.setVInVoltage(volts);
   }
 
   @Override

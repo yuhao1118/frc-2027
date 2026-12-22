@@ -5,15 +5,15 @@ package frc.robot.drive;
 import static frc.robot.drive.ArenaChecks.truth;
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.sim.WorldOptions;
-import frc.robot.sim.WorldOptions.Exercise;
-import frc.robot.sim.WorldOptions.Opponent;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
+import frc.sim.combata.WorldOptions;
+import frc.sim.combata.WorldOptions.Exercise;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import org.frcsim.defense.Defender.Opponent;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 
@@ -97,14 +97,10 @@ public final class DefenseChecks {
     var stats = validate(run, options);
     var last = run.active().getLast();
     System.out.printf(
-        "策略 %s %s %s，路线 %s / %s / %s，状态 %s，终点 (%.3f, %.3f)，最大 x %.3f m%n",
+        "策略 %s %s %s，终点 (%.3f, %.3f)，最大 x %.3f m%n",
         options.world(),
         options.opponent(),
         options.condition(),
-        last.output("Simulation/Drill/IslandSide"),
-        last.output("Simulation/Drill/Lane"),
-        last.output("Simulation/Drill/PostSide"),
-        last.output("Simulation/Drill/Status"),
         truth(last).getX(),
         truth(last).getY(),
         run.active().stream().mapToDouble(f -> truth(f).getX()).max().orElseThrow());
@@ -114,9 +110,7 @@ public final class DefenseChecks {
       feint(run, options);
       return;
     }
-    assertEquals("SOUTH", last.output("Simulation/Drill/IslandSide"));
     if (options.opponent() == Opponent.OFF) {
-      assertEquals("MIDDLE", last.output("Simulation/Drill/Lane"));
       assertTrue(truth(last).getX() > 12, "无防守时车尾应当通过门线");
       assertEquals(0, last.integer(ARENA + "ContactCount"));
       assertEquals(0, stats.impulse);

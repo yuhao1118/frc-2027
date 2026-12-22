@@ -86,7 +86,6 @@ public final class PhoenixSwerve {
         Mount mount,
         DCMotor driveMotor,
         DCMotor steerMotor) {
-      if (c.CouplingGearRatio != 0) throw new IllegalArgumentException("独立轮轴需要零耦合配置");
       this.drive =
           new Axis(
               drive,

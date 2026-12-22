@@ -1,15 +1,14 @@
-// 从本次整车日志还原 2.5 ms 子步。按接触时间复算车底支撑，检查每轮的抓地预算。
-// 机身原点跟着倾斜，弹道和有没有移动看独立还原的质心。
+// 从本次整车日志还原 1 ms 子步。按接触时间复算车底支撑，检查每轮的抓地预算。
+// 机身原点跟着倾斜，弹道和有没有移动看MuJoCo 报出的整车质心。
 package frc.robot.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.sim.ArenaModel;
 import frc.robot.support.SimLog.Frame;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.Ramp;
+import org.frcsim.physics.Ramp;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation3d;
 
@@ -25,12 +24,16 @@ record RampStep(
     double bodyImpulse,
     double lift,
     int bodyFaces,
-    int part) {
+    int part,
+    boolean touching,
+    double wheelSpeed,
+    double wheelAngle) {
+  static final double STEP = .001;
   private static final String KEY = "RealOutputs/Simulation/Physics/";
   private static final double EPS = 1e-6;
 
   boolean separated() {
-    return mask == 0 && gap > .001 && bodyImpulse <= EPS;
+    return mask == 0 && gap > .001 && bodyImpulse <= EPS && !touching;
   }
 
   boolean supported() {
@@ -55,7 +58,8 @@ record RampStep(
   static List<RampStep> read(List<Frame> frames) {
     var steps = new ArrayList<RampStep>();
     for (var f : frames) {
-      assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"), "碰到水平障碍");
+      if (!f.output("Simulation/Run/Condition").equals("push"))
+        assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"), "碰到水平障碍");
       append(steps, f);
       if (steps.isEmpty()) continue;
       var last = steps.getLast();
@@ -70,7 +74,7 @@ record RampStep(
           last.velocity);
       assertEquals(f.integer(KEY + "GroundedMask"), last.mask);
       assertEquals(
-          Arrays.stream(f.numbers(KEY + "BodySupportNewtons")).sum() * ArenaModel.STEP,
+          Arrays.stream(f.numbers(KEY + "BodySupportNewtons")).sum() * RampStep.STEP,
           last.lift,
           1e-7);
     }
@@ -82,6 +86,7 @@ record RampStep(
     int n = Math.toIntExact(f.integer(KEY + "Steps"));
     var times = f.numbers(KEY + "StepTimes");
     var poses = f.data().get(KEY + "StepPoses3d", Pose3d.struct, new Pose3d[0]);
+    var centers = points(f, "StepCenter");
     var v = points(f, "StepCenterVelocity");
     var z = f.numbers(KEY + "StepVerticalSpeed");
     var masks = integers(f, "StepGroundedMask");
@@ -97,6 +102,7 @@ record RampStep(
         new int[] {
           times.length,
           poses.length,
+          centers.length,
           v.length,
           z.length,
           masks.length,
@@ -109,10 +115,15 @@ record RampStep(
       assertEquals(4 * n, length, "轮胎子步数量不符");
 
     double mu = f.number(KEY + "Friction");
+    var speeds = f.numbers(KEY + "StepWheelSpeed");
+    var angles = f.numbers(KEY + "StepWheelAngle");
+    assertEquals(4 * n, speeds.length);
+    assertEquals(4 * n, angles.length);
+    var touching = chassisContacts(f, times);
     var surfaces = contacts(f, times, impulse, lift, parts);
     for (int i = 0; i < n; i++) {
       if (!steps.isEmpty())
-        assertEquals(ArenaModel.STEP, times[i] - steps.getLast().time, 1e-9, "物理子步跳变");
+        assertEquals(RampStep.STEP, times[i] - steps.getLast().time, 1e-9, "物理子步跳变");
       assertEquals(z[i], v[i].getZ(), 1e-9);
       int mask = 0;
       int ramp = 0;
@@ -128,8 +139,7 @@ record RampStep(
       }
       assertEquals(masks[i], mask);
       assertTrue(minimum >= -.003 && Double.isFinite(minimum), "车轮或车底穿入");
-      var offset = new Translation3d(0, 0, .20).rotateBy(poses[i].getRotation());
-      var center = poses[i].getTranslation().plus(offset);
+      var center = centers[i];
       assertTrue(Double.isFinite(center.getNorm() + v[i].getNorm()));
       steps.add(
           new RampStep(
@@ -144,8 +154,29 @@ record RampStep(
               impulse[i],
               lift[i],
               surfaces[i],
-              parts[i]));
+              parts[i],
+              touching[i],
+              Arrays.stream(speeds, i * 4, 4 * i + 4).average().orElseThrow(),
+              Arrays.stream(angles, i * 4, 4 * i + 4).average().orElseThrow()));
     }
+  }
+
+  // 后车有时在四轮离地后还抵着保险杠。这段也有外力，不能按自由落体核算。
+  private static boolean[] chassisContacts(Frame f, double[] times) {
+    var key = "RealOutputs/Simulation/Arena/Contact";
+    var at = f.numbers(key + "Time");
+    var pair = f.strings(key + "Pair");
+    var phase = f.strings(key + "Phase");
+    assertEquals(at.length, pair.length);
+    assertEquals(at.length, phase.length);
+    var touching = new boolean[times.length];
+    for (int i = 0; i < at.length; i++) {
+      if (phase[i].equals("END") || !pair[i].contains("Robot")) continue;
+      int index = Arrays.binarySearch(times, at[i]);
+      assertTrue(index >= 0, "车身接触与物理时间错位");
+      touching[index] = true;
+    }
+    return touching;
   }
 
   // 触点是稀疏事件。同一子步可能有多个部件，或同一部件有多点同时受力。

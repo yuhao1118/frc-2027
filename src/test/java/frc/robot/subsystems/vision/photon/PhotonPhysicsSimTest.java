@@ -8,6 +8,7 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.subsystems.vision.VisionRig;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -33,8 +34,7 @@ class PhotonPhysicsSimTest {
     var field = FieldAssembly.create();
     var modelPose = new AtomicReference<>(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(
-            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 5)) {
+        new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
       var frames = new ArrayList<AprilTagFrame>();
       // 推进约 0.8 秒真实时间，让官方系统曝光并交付帧。

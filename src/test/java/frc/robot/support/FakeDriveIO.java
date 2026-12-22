@@ -23,7 +23,6 @@ public final class FakeDriveIO implements DriveIO {
   public boolean locked;
   public double timestampOffset;
   public int reads;
-  public int resets;
   public double distanceMeters;
 
   public int submissions;
@@ -86,11 +85,5 @@ public final class FakeDriveIO implements DriveIO {
     stopped = true;
     locked = false;
     requestedVelocity = new ChassisVelocities();
-  }
-
-  @Override
-  public void resetPose(Pose2d pose) {
-    this.pose = pose;
-    resets++;
   }
 }

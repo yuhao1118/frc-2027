@@ -7,6 +7,7 @@ import frc.robot.Constants.Mode;
 import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
+import frc.robot.field.FieldAssembly;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.robotstate.GamePieceState;
@@ -17,6 +18,7 @@ import frc.robot.robotstate.RobotComponentState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorAssembly;
 import frc.robot.subsystems.elevator.ElevatorConfig;
@@ -30,10 +32,10 @@ import frc.robot.subsystems.power.PowerManager;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
-import frc.robot.subsystems.vision.photon.VisionIOPhotonVisionSim;
 import frc.robot.superstructure.Superstructure;
 import java.util.List;
 import java.util.Optional;
+import java.util.ServiceLoader;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.wpilib.command3.Scheduler;
@@ -52,18 +54,40 @@ public final class RobotContainer implements AutoCloseable {
   /** 联盟的唯一来源：框架全局状态，未知保持 empty。 */
   private static final Supplier<Optional<Alliance>> ALLIANCE = MatchState::getAlliance;
 
+  /** 只在 SIM 借出本次装配的模拟设备。设备所有权、控制请求和估计状态始终留在车上。 */
+  public interface SimHardware extends AutoCloseable {
+    void connect(
+        DriveIOSim.Ports drive,
+        ElevatorIOSim.Ports elevator,
+        List<VisionAssembly.Port> cameras,
+        int pdpAddress,
+        Field field);
+
+    void beforeInputs();
+
+    @Override
+    void close();
+  }
+
+  static SimHardware loadSimHardware() {
+    var services = ServiceLoader.load(SimHardware.class).stream().toList();
+    if (services.size() != 1)
+      throw new IllegalStateException("SIM 需要唯一的设备接线，实际找到 " + services.size());
+    return services.getFirst().get();
+  }
+
   /** 已装配的模块。生产由各模块的 Assembly 按运行模式创建，测试用替身 IO 创建。 */
   public record Modules(
       Drive drive,
       DriverControls controls,
       Vision vision,
-      Field field,
+      FieldAssembly layout,
       Elevator elevator,
       Lights lights,
       PowerIO powerIO,
       PowerState powerState,
       TalonFXLimitWriter limitWriter,
-      AutoFactory.Builder routes) {}
+      SimHardware hardware) {}
 
   private final PoseState poseState;
   private final HealthState healthState;
@@ -71,6 +95,7 @@ public final class RobotContainer implements AutoCloseable {
   private final PowerManager power;
   private final TalonFXLimitWriter limitWriter;
   private final Field field;
+  private final SimHardware hardware;
   private final Vision vision;
   private final DriverControls controls;
   private final Elevator elevator;
@@ -87,7 +112,8 @@ public final class RobotContainer implements AutoCloseable {
     this.limitWriter = modules.limitWriter();
     this.controls = modules.controls();
     this.vision = modules.vision();
-    this.field = modules.field();
+    this.field = modules.layout().field();
+    this.hardware = modules.hardware();
     this.elevator = modules.elevator();
     this.lights = modules.lights();
     this.superstructure = new Superstructure(elevator);
@@ -109,7 +135,7 @@ public final class RobotContainer implements AutoCloseable {
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
     // 为自动和灯效提供联盟状态。
-    this.autoFactory = modules.routes().create(drive, poseState, this::alliance, now());
+    this.autoFactory = new AutoFactory(drive, poseState, this::alliance, now(), modules.layout());
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(
         controls, this::alliance, field, drive, poseState, lights, superstructure, now());
@@ -122,9 +148,7 @@ public final class RobotContainer implements AutoCloseable {
       VisionConfig visionConfig,
       LightsConfig lightsConfig,
       ElevatorConfig elevatorConfig,
-      Field field,
-      Simulation simulation,
-      AutoFactory.Builder routes) {
+      FieldAssembly layout) {
     // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
     var poseState = new PoseState(Timer::getTimestamp);
     var powerState = new PowerState();
@@ -137,44 +161,44 @@ public final class RobotContainer implements AutoCloseable {
     Lights lights = null;
     Elevator elevator = null;
     PowerIO power = null;
+    SimHardware hardware = null;
     try {
-      DriveAssembly.Setup training = null;
-      var cameras = VisionIOPhotonVisionSim.STANDARD;
-      ElevatorIOSim.Loads loads = null;
-      if (simulation != null) {
-        cameras = simulation.photonCameras();
-        var supply = simulation.supply();
-        power = supply.distribution();
-        loads = supply.elevator();
-        training = simulation.drive(driveConfig, field);
-      }
-      var built =
+      var chassis =
           DriveAssembly.create(
-              mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter, training);
-      drive = built.drive();
-      vision =
-          VisionAssembly.create(
-              mode, visionConfig, field, built.io(), drive, Timer::getTimestamp, cameras);
+              mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter);
+      drive = chassis.drive();
+      var cameras =
+          VisionAssembly.create(mode, visionConfig, layout.field(), drive, Timer::getTimestamp);
+      vision = cameras.vision();
       lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
       var controls = ControlsAssembly.create(mode, ALLIANCE);
-      elevator =
+      var lift =
           ElevatorAssembly.create(
-                  mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter, loads)
-              .elevator();
-      if (power == null) power = PowerAssembly.createIO(mode);
+              mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter);
+      elevator = lift.elevator();
+      power = PowerAssembly.createIO(mode);
+      if (mode == Mode.SIM) {
+        hardware = loadSimHardware();
+        hardware.connect(
+            ((DriveIOSim) chassis.io()).ports(),
+            ((ElevatorIOSim) lift.io()).ports(),
+            cameras.ports(),
+            PowerAssembly.simulatedAddress(),
+            layout.field());
+      }
       return new RobotContainer(
           poseState,
           new Modules(
               drive,
               controls,
               vision,
-              field,
+              layout,
               elevator,
               lights,
               power,
               powerState,
               limitWriter,
-              routes));
+              hardware));
     } catch (RuntimeException | Error failure) {
       // 逆序关闭已建资源。即便一项释放失败，也会停底盘线程并恢复桌面电压。
       try (var distribution = power;
@@ -182,7 +206,8 @@ public final class RobotContainer implements AutoCloseable {
           var lift = elevator;
           var leds = lights;
           var cameras = vision;
-          var writer = limitWriter) {
+          var writer = limitWriter;
+          var devices = hardware) {
         throw failure;
       }
     }
@@ -242,6 +267,7 @@ public final class RobotContainer implements AutoCloseable {
 
   /** 固定顺序独立于调度器，保证输入先于调度。 */
   public void beforeScheduler() {
+    if (hardware != null) hardware.beforeInputs();
     controls.update();
     elevator.readInputs();
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
@@ -273,13 +299,14 @@ public final class RobotContainer implements AutoCloseable {
 
   @Override
   public void close() {
-    // 先取消命令，逆序等待在途配置、关设备，最后恢复桌面电压。
+    // 先取消命令，停设备模拟，再等待在途配置并关闭 IO。
     try (power;
         drive;
         elevator;
         lights;
         vision;
-        limitWriter) {
+        limitWriter;
+        hardware) {
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
       scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);

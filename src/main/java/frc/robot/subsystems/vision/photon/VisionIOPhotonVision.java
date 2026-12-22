@@ -9,7 +9,6 @@ import frc.robot.subsystems.vision.photon.PhotonFrameAdapter.CameraCalibration;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import java.util.function.DoubleFunction;
 import org.photonvision.PhotonCamera;
 import org.photonvision.targeting.PhotonPipelineResult;
@@ -20,7 +19,6 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class VisionIOPhotonVision implements VisionIO {
   private final PhotonCamera camera;
   private final String logicalName;
-  private final BooleanSupplier discardFrames;
   private final PhotonFrameAdapter adapter;
   private final Set<Integer> fieldTagIds;
   private int[] tagIds = new int[0];
@@ -28,17 +26,15 @@ public final class VisionIOPhotonVision implements VisionIO {
 
   public VisionIOPhotonVision(
       Camera config, Field field, DoubleFunction<Optional<Rotation2d>> heading) {
-    this(new PhotonCamera(config.deviceName()), config, field, heading, () -> false);
+    this(new PhotonCamera(config.deviceName()), config, field, heading);
   }
 
-  VisionIOPhotonVision(
+  public VisionIOPhotonVision(
       PhotonCamera camera,
       Camera config,
       Field field,
-      DoubleFunction<Optional<Rotation2d>> heading,
-      BooleanSupplier discardFrames) {
+      DoubleFunction<Optional<Rotation2d>> heading) {
     this.camera = camera;
-    this.discardFrames = discardFrames;
     // 实车和仿真统一使用配置的逻辑名。
     this.logicalName = config.name();
     adapter = new PhotonFrameAdapter(config, field, heading, this::readCalibration);
@@ -49,11 +45,6 @@ public final class VisionIOPhotonVision implements VisionIO {
   public void updateInputs(VisionIOInputs inputs) {
     var results = camera.getAllUnreadResults();
     boolean connected = camera.isConnected();
-    // 仿真搬位后只排空在途帧，避免把上个位置的检测和观测带到新位置。
-    if (discardFrames.getAsBoolean()) {
-      tagIds = new int[0];
-      results = List.of();
-    }
     updateVisibleTags(connected, results);
     var frames = adaptFrames(results);
     inputs.setCamera(logicalName, connected, tagIds, dropped, frames);

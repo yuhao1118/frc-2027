@@ -6,9 +6,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.auto.AutoChecks;
 import frc.robot.drive.ArenaChecks;
-import frc.robot.sim.WorldOptions;
-import frc.robot.sim.WorldOptions.Exercise;
+import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.support.SimLog;
+import frc.sim.combata.WorldOptions;
+import frc.sim.combata.WorldOptions.Exercise;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -55,7 +56,7 @@ public final class VisionChecks {
     var finalPose = ArenaChecks.truth(last);
     System.out.printf(
         "候选 %s %s %d，结果 %s %s，活动 %.5f s，沿途 P95 %.6f m / %.5f deg，终点 %.6f m / %.5f deg，停车最大 %.6f m / %.5f deg，精定位 %.5f s，错误许可 %.5f s，失效 %.5f s，限流 %.5f s%n",
-        options.trial(),
+        VisionConfig.combatA().cameras().getFirst().noise().xyBaseMeters(),
         options.condition(),
         options.seed(),
         last.output("Auto/Result"),

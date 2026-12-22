@@ -3,11 +3,14 @@
 package example;
 
 import java.util.List;
-import org.frcsim.Arena;
-import org.frcsim.Arena.Pose;
-import org.frcsim.Arena.Velocity;
-import org.frcsim.ChassisSpec;
-import org.frcsim.ChassisSpec.Wheel;
+import org.frcsim.physics.BrushTire;
+import org.frcsim.physics.ChassisSpec;
+import org.frcsim.physics.ChassisSpec.Part;
+import org.frcsim.physics.ChassisSpec.Underbody;
+import org.frcsim.physics.ChassisSpec.Wheel;
+import org.frcsim.physics.MujocoWorld;
+import org.frcsim.physics.MujocoWorld.Pose;
+import org.frcsim.physics.MujocoWorld.Velocity;
 
 public final class Passage {
   public static void main(String[] args) {
@@ -21,22 +24,34 @@ public final class Passage {
   }
 
   static boolean touches(double width, double opening) {
-    var arena = new Arena(.0025);
-    for (int side : new int[] {-1, 1}) {
-      arena.box("side" + side, new Pose(2, side * (opening + 1) / 2, 0), .5, 1);
+    try (var arena = new MujocoWorld(.001)) {
+      for (int side : new int[] {-1, 1}) {
+        arena.box("side" + side, new Pose(2, side * (opening + 1) / 2, 0), .5, 1);
+      }
+      var wheels =
+          List.of(new Wheel(.3, .3), new Wheel(.3, -.3), new Wheel(-.3, .3), new Wheel(-.3, -.3));
+      var vehicle =
+          new ChassisSpec(
+              50,
+              10,
+              new Part("Bumper", 0, 0, .9, width, .1265, .127),
+              .05,
+              .0025,
+              0,
+              0,
+              .4,
+              .01,
+              0,
+              new BrushTire(8000, 6000, .01, 0),
+              wheels,
+              Underbody.estimate(.2, .05, 10, .9, width, .2, List.of()));
+      var car =
+          arena.car("demo", vehicle, new Pose(0, 0, Math.toRadians(10)), new Velocity(2, 0, 0));
+      while (arena.time() < 2) {
+        if (!arena.step().isEmpty()) return true;
+      }
+      if (car.state().pose().x() < 3.9) throw new AssertionError("未穿过通道");
+      return false;
     }
-    var wheels =
-        List.of(
-            new Wheel(.3, .3, .25),
-            new Wheel(.3, -.3, .25),
-            new Wheel(-.3, .3, .25),
-            new Wheel(-.3, -.3, .25));
-    var vehicle = new ChassisSpec(50, 10, .9, width, .05, .0025, 0, 0, .4, 0, wheels);
-    var car = arena.car("demo", vehicle, new Pose(0, 0, Math.toRadians(10)), new Velocity(2, 0, 0));
-    while (arena.time() < 2) {
-      if (!arena.step().isEmpty()) return true;
-    }
-    if (car.state().pose().x() < 3.9) throw new AssertionError("未穿过通道");
-    return false;
   }
 }

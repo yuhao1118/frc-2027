@@ -159,6 +159,8 @@ public final class FollowTrajectory implements Command {
     reason = Reason.NONE;
     passedGates = 0;
     Logger.recordOutput("Auto/Name", name);
+    Logger.recordOutput("Auto/SpeedLimit", tuning.maxSpeedMetersPerSecond());
+    Logger.recordOutput("Auto/AccelerationLimit", tuning.maxAccelMetersPerSecondSquared());
     Logger.recordOutput("Auto/Phase", 0.0);
     Logger.recordOutput("Auto/GateIndex", 0);
     logResult();
@@ -211,6 +213,7 @@ public final class FollowTrajectory implements Command {
     if (resetStart) {
       drive.resetPose(start);
     }
+    Logger.recordOutput("Auto/TrajectoryName", trajectory.name());
     Logger.recordOutput("Auto/Trajectory", trajectory.getPoses());
     return true;
   }

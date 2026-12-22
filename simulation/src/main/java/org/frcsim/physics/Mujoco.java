@@ -29,6 +29,7 @@ final class Mujoco implements AutoCloseable {
   @Native static final int BODY = 40; // 原点和四元数、速度和角速、质心和速度、角动量、八轴、质量、偏航惯量
   @Native static final int MAX_CONTACTS = 256;
   private long handle;
+  long nativeNanos;
   final DoubleBuffer tires = buffer(TIRE * MAX_CONTACTS);
   final DoubleBuffer contacts = buffer(CONTACT * MAX_CONTACTS);
   private DoubleBuffer body;
@@ -83,19 +84,29 @@ final class Mujoco implements AutoCloseable {
   }
 
   int prepare() {
-    return forward(open(), controls, tires);
+    long start = System.nanoTime();
+    int count = forward(open(), controls, tires);
+    nativeNanos += System.nanoTime() - start;
+    return count;
   }
 
   void tryForces() {
+    long start = System.nanoTime();
     preview(open(), tires);
+    nativeNanos += System.nanoTime() - start;
   }
 
   void sample() {
+    long start = System.nanoTime();
     read(open(), body, gaps);
+    nativeNanos += System.nanoTime() - start;
   }
 
   double step() {
-    return advance(open(), contacts);
+    long start = System.nanoTime();
+    double time = advance(open(), contacts);
+    nativeNanos += System.nanoTime() - start;
+    return time;
   }
 
   static native String version();

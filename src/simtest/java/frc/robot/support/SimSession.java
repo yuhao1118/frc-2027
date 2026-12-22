@@ -7,6 +7,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.littletonrobotics.junction.LogDataReceiver;
 import org.littletonrobotics.junction.LogTable;
 import sim.GamepadState;
@@ -121,7 +122,26 @@ public final class SimSession implements LogDataReceiver {
               this.operator = operator;
             },
             seconds,
-            () -> true));
+            () -> true,
+            () -> Math.max(12, seconds + 1)));
+  }
+
+  /** 模拟车手按本周期的机器人反馈连续调整摇杆，达到目标后立即回中。 */
+  public void driveUntil(String label, Supplier<GamepadState> input, BooleanSupplier arrived) {
+    steps.add(
+        new Step(
+            label,
+            () -> operator = GamepadState.UNPLUGGED,
+            0,
+            () -> {
+              if (arrived.getAsBoolean()) {
+                driver = GamepadState.xbox();
+                return true;
+              }
+              driver = input.get();
+              ds.pad(0, driver);
+              return false;
+            }));
   }
 
   public void waitFor(String label, BooleanSupplier ready) {

@@ -8,11 +8,11 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.subsystems.vision.VisionRig;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -51,8 +51,7 @@ class VisionSimTest {
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(
-            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 7)) {
+        new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 7)) {
       var in = new VisionIO.VisionIOInputs();
       var seen = new HashSet<String>();
       // 推进约 0.8 秒真实时间，收集已交付帧。
@@ -75,15 +74,14 @@ class VisionSimTest {
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(
-            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 8)) {
+        new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 8)) {
       var in = new VisionIO.VisionIOInputs();
       // 推进真实时间让官方系统曝光并处理帧。
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);
         Timer.delay(.01);
       }
-      var dbg = sim.simDebugField();
+      var dbg = sim.debugField();
       var pose = modelPose.get();
       // 官方 update 设置 robot pose 到 debugField。
       assertEquals(pose.getX(), dbg.getRobotPose().getX(), 1e-9);
@@ -124,20 +122,16 @@ class VisionSimTest {
   }
 
   @Test
-  void placementDiscardsFramesRenderedAtOldPose() throws Exception {
-    // 模型搬到新位置后，按旧位置渲染、还在延迟队列里的帧不再交付；之后交付的帧来自新位置。
+  void movingTheModelRetainsFramesAlreadyInFlight() throws Exception {
+    // 在固定曝光延迟下改变测试台位置，仍应先收到移动前曝光的画面。
     var vision = isolatedConfig(12);
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2, 2, Rotation2d.ZERO));
-    var placements = new AtomicInteger();
+
     try (var sim =
-        new VisionIOPhotonVisionSim(
-            vision,
-            field,
-            () -> new Pose3d(modelPose.get()),
-            placements::get,
-            t -> Optional.empty(),
-            12)) {
+        new VisionRig(
+            vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 12)) {
+
       var in = new VisionIO.VisionIOInputs();
       // 先在旧位置跑出帧。
       for (int i = 0; i < 60; i++) {
@@ -145,9 +139,9 @@ class VisionSimTest {
         Timer.delay(.01);
       }
 
-      // 搬到 1.6 m 外的新位置：旧位置的帧若混进来，解算位置会离新位置约 1.6 m。
+      double changed = Timer.getMonotonicTimestamp();
       modelPose.set(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
-      placements.incrementAndGet();
+
       var solved = new ArrayList<AprilTagFrame>();
       for (int i = 0; i < 60; i++) {
         sim.updateInputs(in);
@@ -158,10 +152,14 @@ class VisionSimTest {
         }
         Timer.delay(.01);
       }
-      assertFalse(solved.isEmpty(), "Frames should arrive from the new placement");
-      for (var f : solved) {
+      assertTrue(
+          solved.stream().anyMatch(f -> f.captureTime() < changed && f.publishTime() > changed),
+          "飞行中的帧被丢弃");
+      var later = solved.stream().filter(f -> f.captureTime() > changed + .10).toList();
+      assertFalse(later.isEmpty());
+      for (var f : later) {
         double offset = Math.hypot(f.solution().x() - 2.5, f.solution().y() - 3.5);
-        assertTrue(offset < 1.0, "frame solved " + offset + " m away from the new placement");
+        assertTrue(offset < 1, "解算偏离新机位 " + offset);
       }
     }
   }
@@ -173,8 +171,8 @@ class VisionSimTest {
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
-        new VisionIOPhotonVisionSim(
-            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 10)) {
+        new VisionRig(
+            vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 10)) {
       var in = new VisionIO.VisionIOInputs();
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);

@@ -4,7 +4,6 @@ package frc.robot.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.sim.ArenaModel;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.Arrays;
@@ -21,6 +20,10 @@ final class FlightChecks {
           default -> null;
         };
     int flights = 0;
+    RampStep takeoff = null;
+    RampStep finalStep = null;
+    RampStep landing = null;
+    int longestFlight = 0;
     int longest = 0;
     boolean inFlight = false;
     for (int i = 0; i < steps.size(); ) {
@@ -32,7 +35,7 @@ final class FlightChecks {
       int start = i;
       while (i < steps.size() && steps.get(i).separated()) i++;
       int length = i - start;
-      if (length * ArenaModel.STEP < .020) {
+      if (length * RampStep.STEP < .020) {
         longest = Math.max(longest, length);
         continue;
       }
@@ -49,12 +52,18 @@ final class FlightChecks {
           "飞行 %.4f–%.4f s 共 %.1f ms，首落 %.4f s x=%.4f m，首轮 %.4f s 掩码 %d%n",
           first.time(),
           last.time(),
-          length * 1000 * ArenaModel.STEP,
+          length * 1000 * RampStep.STEP,
           land.time(),
           land.center().getX(),
           steps.get(wheel).time(),
           steps.get(wheel).mask());
       flights++;
+      if (length > longestFlight) {
+        longestFlight = length;
+        takeoff = first;
+        finalStep = last;
+        landing = land;
+      }
       if (change == null) continue;
       double time = change.number("RealOutputs/Simulation/Physics/Time");
       if (time < first.time() || time >= last.time()) continue;
@@ -79,9 +88,11 @@ final class FlightChecks {
           first.velocity().getX(),
           last.velocity().getX());
     }
-    System.out.printf("完整腾空 %d 次，最长短暂离地 %.1f ms%n", flights, longest * 1000 * ArenaModel.STEP);
+    System.out.printf("完整腾空 %d 次，最长短暂离地 %.1f ms%n", flights, longest * 1000 * RampStep.STEP);
     if (change != null) assertTrue(inFlight, "回中或停用未落在完整腾空内");
-    if (condition.equals("fast")) assertTrue(flights > 0, "未观测到连续 20 ms 完整腾空");
+    if (condition.equals("fast") || condition.equals("push"))
+      assertTrue(flights > 0, "未观测到连续 20 ms 完整腾空");
+    if (condition.equals("push")) ImpactChecks.verify(run.active(), takeoff, finalStep, landing);
     if (condition.equals("slow") || condition.equals("around"))
       assertEquals(0, flights, "慢推或平路出现完整腾空");
   }

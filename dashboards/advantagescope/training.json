@@ -416,56 +416,6 @@
                     }
                   },
                   {
-                    "type": "trajectory",
-                    "logKey": "/RealOutputs/Simulation/Course/Trail",
-                    "logType": "Pose2d[]",
-                    "visible": true,
-                    "options": {
-                      "color": "#ffff00",
-                      "size": "normal"
-                    }
-                  },
-                  {
-                    "type": "trajectory",
-                    "logKey": "/RealOutputs/Simulation/Course/NextGate",
-                    "logType": "Translation2d[]",
-                    "visible": true,
-                    "options": {
-                      "color": "#ff00ff",
-                      "size": "bold"
-                    }
-                  },
-                  {
-                    "type": "trajectory",
-                    "logKey": "/RealOutputs/Simulation/Course/Direction",
-                    "logType": "Translation2d[]",
-                    "visible": true,
-                    "options": {
-                      "color": "#ff00ff",
-                      "size": "bold"
-                    }
-                  },
-                  {
-                    "type": "cone",
-                    "logKey": "/RealOutputs/Simulation/Course/LastTouch",
-                    "logType": "Pose2d[]",
-                    "visible": true,
-                    "options": {
-                      "color": "#ff0000",
-                      "position": "center"
-                    }
-                  },
-                  {
-                    "type": "cone",
-                    "logKey": "/RealOutputs/Simulation/Course/FailureAt",
-                    "logType": "Pose2d[]",
-                    "visible": true,
-                    "options": {
-                      "color": "#ff00ff",
-                      "position": "center"
-                    }
-                  },
-                  {
                     "type": "ghost",
                     "logKey": "/RealOutputs/RobotState/Pose/FusedPose",
                     "logType": "Pose2d",
@@ -553,42 +503,25 @@
             },
             {
               "type": 4,
-              "title": "过门计时",
+              "title": "车辆与自动",
               "controller": [
-                "/RealOutputs/Simulation/Course/Passed",
-                "/RealOutputs/Simulation/Course/Next",
-                "/RealOutputs/Simulation/Course/Failure",
-                "/RealOutputs/Simulation/Course/PenaltySeconds",
-                "/RealOutputs/Simulation/Course/LineSeconds",
-                "/RealOutputs/Simulation/Course/ParkedSeconds",
-                "/RealOutputs/Simulation/Course/GeometryScore",
-                "/RealOutputs/Simulation/Course/FirstHome",
-                "/RealOutputs/Simulation/Course/RightEight",
-                "/RealOutputs/Simulation/Course/Route",
-                "/RealOutputs/Simulation/Course/Clearance",
-                "/RealOutputs/Simulation/Course/BoundaryGap",
-                "/RealOutputs/Simulation/Course/FailureSeconds"
+                "/RealOutputs/Simulation/Physics/Time",
+                "/RealOutputs/Simulation/Run/Vehicle",
+                "/RealOutputs/Simulation/Run/World",
+                "/RealOutputs/Simulation/Run/WheelGrip",
+                "/RealOutputs/Simulation/Run/WheelWearMm",
+                "/RealOutputs/Simulation/Run/FrameClearanceMm",
+                "/RealOutputs/Simulation/Battery/BusVolts",
+                "/RealOutputs/Simulation/Arena/ContactCount",
+                "/RealOutputs/Simulation/Physics/GroundedMask",
+                "/RealOutputs/RobotState/Pose/Precise",
+                "/RealOutputs/Auto/TrajectoryName",
+                "/RealOutputs/Auto/Result",
+                "/RealOutputs/Auto/Reason",
+                "/RealOutputs/Simulation/Physics/DroppedSeconds",
+                "/RealOutputs/Simulation/Physics/Overflow"
               ],
               "controllerUUID": "ed5m7qmfwdp6ycmtp0n79lsoub2gat79",
-              "renderer": null,
-              "controlsHeight": 0
-            },
-            {
-              "type": 4,
-              "title": "通道计时",
-              "controller": [
-                "/RealOutputs/Simulation/Drill/Lane",
-                "/RealOutputs/Simulation/Drill/Status",
-                "/RealOutputs/Simulation/Drill/Elapsed",
-                "/RealOutputs/Simulation/Drill/Hits",
-                "/RealOutputs/Simulation/Drill/ContactSeconds",
-                "/RealOutputs/Simulation/Drill/PassSeconds",
-                "/RealOutputs/Simulation/Drill/MinimumGap",
-                "/RealOutputs/Simulation/Drill/MinimumVolts",
-                "/RealOutputs/Simulation/Drill/IslandSide",
-                "/RealOutputs/Simulation/Drill/PostSide"
-              ],
-              "controllerUUID": "q3zyoxy5wmnqnza6o0qk7pynaoe31soo",
               "renderer": null,
               "controlsHeight": 0
             },
@@ -732,6 +665,16 @@
                     "visible": true,
                     "options": {
                       "color": "#ffff00",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Simulation/Physics/BodyOutline12",
+                    "logType": "Translation3d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff6048",
                       "size": "normal"
                     }
                   },
@@ -1065,6 +1008,16 @@
                       "color": "#5f4528",
                       "size": "normal"
                     }
+                  },
+                  {
+                    "type": "stepped",
+                    "logKey": "/RealOutputs/Simulation/Physics/BodySupportNewtons/12",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#ce362d",
+                      "size": "normal"
+                    }
                   }
                 ],
                 "discreteSources": [
@@ -1186,7 +1139,7 @@
                 "discreteSources": [
                   {
                     "type": "stripes",
-                    "logKey": "/RealOutputs/Simulation/Drill/Status",
+                    "logKey": "/RealOutputs/Drive/Request",
                     "logType": "String",
                     "visible": true,
                     "options": {
@@ -1195,8 +1148,8 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "/RealOutputs/Simulation/Drill/Lane",
-                    "logType": "String",
+                    "logKey": "/RealOutputs/Simulation/Physics/GroundedMask",
+                    "logType": "Number",
                     "visible": true,
                     "options": {
                       "color": "#d993aa"
@@ -1204,7 +1157,7 @@
                   },
                   {
                     "type": "stripes",
-                    "logKey": "/RealOutputs/Simulation/Drill/Hits",
+                    "logKey": "/RealOutputs/Simulation/Arena/ContactCount",
                     "logType": "Number",
                     "visible": true,
                     "options": {
@@ -1242,6 +1195,26 @@
                     "visible": true,
                     "options": {
                       "color": "#2b66a2",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "stepped",
+                    "logKey": "/RealOutputs/Simulation/Battery/TotalAmps",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#9857b0",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "stepped",
+                    "logKey": "/RealOutputs/Simulation/Battery/SteerAmps",
+                    "logType": "Number",
+                    "visible": true,
+                    "options": {
+                      "color": "#3b875a",
                       "size": "normal"
                     }
                   },

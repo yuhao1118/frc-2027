@@ -6,9 +6,9 @@ import static sim.GamepadState.Button.RIGHT_BUMPER;
 
 import frc.robot.auto.AutoScenarios;
 import frc.robot.robotstate.PoseState;
-import frc.robot.sim.WorldOptions;
-import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimSession;
+import frc.sim.combata.WorldOptions;
+import frc.sim.combata.WorldOptions.Exercise;
 import org.frcsim.course.Course;
 import sim.GamepadState;
 import sim.SimDriver.Mode;
@@ -48,13 +48,20 @@ public final class ArenaScenario {
     var condition = WorldOptions.read(Exercise.RAMP).condition();
     var pad = GamepadState.xbox();
     s.select(Mode.TELEOP, "Teleop");
-    s.hold("原地建立供电和曝光记录", pad, 2.5);
+    // 追撞点远离原点，冷启动时可能只有单标签。固定等待，不能把场地的摆位写给估计器。
+    double startup = 2.5;
+    if (condition.equals("push")) startup = 20;
+    s.hold("原地建立供电和曝光记录", pad, startup);
     s.waitFor(
         "等定位和供电就绪", () -> pose.healthy() && s.output("RobotState/Power/Profile").equals("NORMAL"));
     s.enable();
     switch (condition) {
       case "over", "around" -> route(s, pose, condition.equals("over"));
       case "fast", "brake", "disable" -> charge(s, pose, condition);
+      case "push" -> {
+        s.hold("低速接近坡脚", pad.leftStick(0, -.42), 1.56);
+        s.hold("按固定时刻加速", pad.leftStick(0, -.92), .85);
+      }
       case "clearance" -> {
         s.hold("固定推杆，梁高对照", pad.leftStick(0, -.415), 9.2);
         s.hold("回中观察支撑", pad, .75);
@@ -63,7 +70,8 @@ public final class ArenaScenario {
       case "reverse" -> s.hold("车头向东，倒过坡", pad.leftStick(0, .415), 9.2);
       default -> s.hold("慢速直行", pad.leftStick(0, -.455), 7.3);
     }
-    s.hold("回中观察停车和定位", pad, 1.45);
+    if (condition.equals("push")) s.hold("留足落地恢复观察", pad, 3.45);
+    else s.hold("回中观察停车和定位", pad, 1.45);
   }
 
   private static void charge(SimSession s, PoseState pose, String condition) {
@@ -83,7 +91,8 @@ public final class ArenaScenario {
 
   private static void route(SimSession s, PoseState pose, boolean over) {
     var pad = GamepadState.xbox();
-    double y = 5.90;
+    // 北柱最北端为 5.24，坡侧从 6.35 开始，正中间才能给保险杠两侧都留出余量。
+    double y = 5.80;
     if (over) y = 7.15;
     double turnAt = y - .21;
     s.hold("向东穿起跑线", pad.leftStick(0, -.59), .1);
@@ -116,7 +125,7 @@ public final class ArenaScenario {
           () -> s.output("Auto/Name").equals(route) && s.integer("Auto/Gates") > 0);
     }
     AutoScenarios.complete(s, pose, "practice-obstacle");
-    s.hold("独立停车计时", GamepadState.xbox(), .45);
+    s.hold("停车后继续观察", GamepadState.xbox(), .45);
   }
 
   public static void grip(SimSession session, PoseState pose) {

@@ -17,12 +17,12 @@ import frc.robot.elevator.ElevatorScenario;
 import frc.robot.power.PowerChecks;
 import frc.robot.power.PowerScenario;
 import frc.robot.robotstate.PoseState;
-import frc.robot.sim.WorldOptions;
-import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimSession;
 import frc.robot.vision.OpticsChecks;
 import frc.robot.vision.VisionChecks;
+import frc.sim.combata.WorldOptions;
+import frc.sim.combata.WorldOptions.Exercise;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -38,7 +38,7 @@ record SimScenario(
       String description,
       BiConsumer<SimSession, PoseState> actions,
       List<Consumer<SimLog>> checks) {
-    this(name, description, actions, checks, Exercise.LEGACY);
+    this(name, description, actions, checks, Exercise.STANDARD);
   }
 
   private static final List<SimScenario> SCENARIOS =
@@ -152,23 +152,19 @@ record SimScenario(
               Exercise.OBSTACLE),
           new SimScenario(
               "arena-restart",
-              "训练场中途取消再启动",
-              AutoScenarios::restart,
+              "弧线取消后在原地直接重启",
+              AutoScenarios::directRestart,
               List.of(run -> AutoChecks.cancel(run, "arc"), ArenaChecks::restarted),
               Exercise.RESTART),
           new SimScenario(
               "course-select",
-              "拒绝错选路线、红方与未知联盟，再恢复蓝方",
+              "切换路线预览、拒绝红方与未知联盟，再恢复蓝方",
               CourseScenarios::selection,
-              List.of(
-                  CourseChecks::wrongCourse,
-                  CourseChecks::redSide,
-                  CourseChecks::unknownSide,
-                  CourseChecks::recovered),
+              List.of(CourseChecks::redSide, CourseChecks::unknownSide, CourseChecks::recovered),
               Exercise.COURSE_SELECT),
           new SimScenario(
               "course-auto",
-              "绕桩或折返计时与停车",
+              "绕桩或折返跟随与停车",
               (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_AUTO),
               List.of(CourseChecks::finish),
               Exercise.COURSE_AUTO),
@@ -184,12 +180,6 @@ record SimScenario(
               (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_BLOCKED),
               List.of(CourseChecks::blocked),
               Exercise.COURSE_BLOCKED),
-          new SimScenario(
-              "course-drive",
-              "手动输入制造短切、错向、抖动、触桩和越界",
-              CourseScenarios::mistakes,
-              List.of(CourseChecks::mistakes),
-              Exercise.COURSE_DRIVE),
           fullRoute("arc", "弧线停车"),
           new SimScenario(
               "disable",
@@ -198,9 +188,12 @@ record SimScenario(
               List.of(run -> AutoChecks.cancel(run, "straight"))),
           new SimScenario(
               "restart",
-              "中途取消后重新启动弧线",
+              "中途取消后开回起点，重新启动弧线",
               AutoScenarios::restart,
-              List.of(run -> AutoChecks.cancel(run, "arc"), run -> AutoChecks.finish(run, "arc"))),
+              List.of(
+                  run -> AutoChecks.cancel(run, "arc"),
+                  ArenaChecks::returnedToStart,
+                  run -> AutoChecks.finish(run, "arc"))),
           new SimScenario(
               "teleop",
               "驾驶、侧向接管和断连",

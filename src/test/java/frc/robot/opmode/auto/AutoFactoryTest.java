@@ -11,6 +11,8 @@ import choreo.trajectory.Trajectory;
 import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.commands.drive.FollowTrajectory.Result;
+import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -78,6 +80,7 @@ class AutoFactoryTest {
     graph = root.buildRootGraph();
     scheduler.schedule(graph);
     tick(3);
+    var standard = TrajectoryConstants.followerTuning();
     factory =
         new AutoFactory(
             drive,
@@ -85,12 +88,15 @@ class AutoFactoryTest {
             this::alliance,
             Timer::getTimestamp,
             Map.of(
-                "first", Optional.of(line(1)),
-                "next", Optional.of(line(1.4)),
-                "missing", Optional.empty(),
+                "first", new AutoFactory.Route(Optional.of(line(1)), standard, false),
+                "next", new AutoFactory.Route(Optional.of(line(1.4)), standard, false),
+                "missing", new AutoFactory.Route(Optional.empty(), standard, false),
                 "empty",
-                    Optional.of(
-                        new Trajectory<SwerveSample>("empty", List.of(), List.of(), List.of()))));
+                    new AutoFactory.Route(
+                        Optional.of(
+                            new Trajectory<SwerveSample>("empty", List.of(), List.of(), List.of())),
+                        standard,
+                        false)));
   }
 
   @AfterEach
@@ -240,7 +246,7 @@ class AutoFactoryTest {
     assertEquals(Result.SUCCESS, continuation.result());
     assertTrue(action.ready());
     assertTrue(io.stopped);
-    assertEquals(1, io.resets);
+    assertEquals(1.8, pose.getPose().getX(), .001);
     assertEquals(1, requests);
     assertEquals(1, reads);
   }
@@ -261,7 +267,10 @@ class AutoFactoryTest {
     assertTrue(completed);
     assertFalse(scheduler.isScheduledOrRunning(command));
     assertEquals(Result.SUCCESS, continuation.result());
-    assertEquals(1, io.resets);
+    assertEquals(
+        FieldTransforms.forAlliance(line(1.4), true).getFinalPose(false).orElseThrow().getX(),
+        pose.getPose().getX(),
+        .001);
     assertEquals(1, reads);
   }
 
@@ -273,7 +282,7 @@ class AutoFactoryTest {
     assertFalse(scheduler.isScheduledOrRunning(command));
     assertFalse(completed);
     assertEquals(Reason.DISCONTINUITY, continuation.reason());
-    assertEquals(1, io.resets);
+    assertEquals(1.4, pose.getPose().getX(), .001);
     assertTrue(io.stopped);
   }
 
@@ -286,7 +295,7 @@ class AutoFactoryTest {
     assertFalse(scheduler.isScheduledOrRunning(command));
     assertFalse(completed);
     assertEquals(Reason.DISCONTINUITY, continuation.reason());
-    assertEquals(1, io.resets);
+    assertEquals(1.5, pose.getPose().getX(), .001);
   }
 
   @Test
@@ -418,7 +427,7 @@ class AutoFactoryTest {
     scheduler.schedule(unhealthy);
     tick(2);
     assertEquals(Reason.POSE_UNHEALTHY, unhealthy.reason());
-    assertEquals(0, io.resets);
+    assertEquals(0, pose.getPose().getX(), .001);
   }
 
   @Test
@@ -464,7 +473,7 @@ class AutoFactoryTest {
       scheduler.schedule(command);
       tick(4);
       assertDidNotContinue(command);
-      assertEquals(0, io.resets);
+      assertEquals(0, pose.getPose().getX(), .001);
       assertTrue(io.stopped);
       assertFalse(io.locked);
     }
@@ -477,7 +486,7 @@ class AutoFactoryTest {
     tick(2);
     assertEquals(Reason.UNKNOWN_ROUTE, path.reason());
     assertEquals(Result.FAULT, path.result());
-    assertEquals(0, io.resets);
+    assertEquals(0, pose.getPose().getX(), .001);
     assertTrue(io.stopped);
   }
 

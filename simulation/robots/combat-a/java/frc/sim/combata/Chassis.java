@@ -23,6 +23,17 @@ public final class Chassis {
     return build(config, 1, 1, 0, .100);
   }
 
+  static ChassisSpec of(DriveConfig config, WorldOptions options) {
+    double mass = 1;
+    if (options.condition().equals("heavy")) mass = 1.2;
+    return build(
+        config,
+        mass,
+        options.tires().grip(),
+        options.tires().wearMm(),
+        options.frameClearanceMm() / 1000);
+  }
+
   static ChassisSpec build(
       DriveConfig config, double massScale, double grip, double wearMm, double clearance) {
     var d = config.drive();

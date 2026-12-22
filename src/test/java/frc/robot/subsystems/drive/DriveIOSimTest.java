@@ -1,4 +1,4 @@
-// 用桌面 Phoenix 设备验证仿真装配、摆放、转舵和行驶，物理由 DriveIOSim 的 Notifier 推进。
+// 用桌面 Phoenix 设备验证仿真装配、摆放、转舵和行驶，由独立台架推进轮轴和车身。
 // 核对两车供电档位，并在仿真设备上检查配置切换与恢复。
 package frc.robot.subsystems.drive;
 
@@ -11,28 +11,20 @@ import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
-import frc.robot.sim.ArenaModel;
-import frc.robot.sim.Chassis;
 import frc.robot.subsystems.power.PowerProfile;
-import java.util.ArrayList;
+import frc.sim.combata.DriveRig;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.Arena;
-import org.frcsim.wpilib.PhoenixSwerve;
-import org.frcsim.wpilib.PhoenixSwerve.Mount;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
-import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.RoboRioSim;
@@ -133,7 +125,8 @@ class DriveIOSimTest {
     var combatA = DriveConfig.combatA();
     var combatB = DriveConfig.combatB();
     assertNotEquals(0.0, combatA.drive().couplingRatio());
-    try (var io = new DriveIOSim(combatA, Pose2d.ZERO, writer)) {
+    try (var io = new DriveIOSim(combatA, writer);
+        var rig = new DriveRig(io, Pose2d.ZERO)) {
       awaitFreshSamples(io, new DriveIO.DriveIOInputs());
       assertEquals(originalSettings, hardwareSettings());
     }
@@ -163,30 +156,27 @@ class DriveIOSimTest {
         .toList();
   }
 
-  private DriveIOSim open(Pose2d initial, boolean arena) {
-    var config = DriveConfig.combatA();
-    if (!arena) return new DriveIOSim(config, initial, writer);
-    var factory = ArenaModel.factory(new Arena(ArenaModel.STEP), Chassis.nominal(config), initial);
-    return new DriveIOSim(config, initial, writer, factory);
-  }
-
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void steeringAtZeroWheelSpeedKeepsChassisStill(boolean arena) {
-    try (var io = open(Pose2d.ZERO, arena)) {
+  @Test
+  void steeringAtZeroWheelSpeedKeepsChassisStill() {
+    try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
+        var rig = new DriveRig(io, Pose2d.ZERO)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
-      steerAtRest(io, inputs, 0, 0);
-      steerAtRest(io, inputs, 60, 60);
-      steerAtRest(io, inputs, 0, 0);
-      steerAtRest(io, inputs, 60, -60);
-      steerAtRest(io, inputs, 0, 0);
+      steerAtRest(rig, io, inputs, 0, 0);
+      steerAtRest(rig, io, inputs, 60, 60);
+      steerAtRest(rig, io, inputs, 0, 0);
+      steerAtRest(rig, io, inputs, 60, -60);
+      steerAtRest(rig, io, inputs, 0, 0);
     }
   }
 
   private static void steerAtRest(
-      DriveIOSim io, DriveIO.DriveIOInputs inputs, double leftDegrees, double rightDegrees) {
-    var start = io.modelPose();
+      DriveRig rig,
+      DriveIOSim io,
+      DriveIO.DriveIOInputs inputs,
+      double leftDegrees,
+      double rightDegrees) {
+    var start = rig.pose();
     var initial = inputs.moduleVelocities;
     assertEquals(4, initial.length);
     double[] degrees = {leftDegrees, rightDegrees, leftDegrees, rightDegrees};
@@ -203,12 +193,12 @@ class DriveIOSimTest {
       io.updateInputs(inputs);
 
       // 转舵和回正时的偏移可能相互抵消，逐帧取峰值。
-      var pose = io.modelPose();
+      var pose = rig.pose();
       maxDistance =
           Math.max(maxDistance, pose.getTranslation().getDistance(start.getTranslation()));
       maxYaw =
           Math.max(maxYaw, Math.abs(pose.getRotation().minus(start.getRotation()).getDegrees()));
-      for (var velocity : List.of(io.modelVelocity(), inputs.velocity)) {
+      for (var velocity : List.of(rig.velocity(), inputs.velocity)) {
         maxSpeed = Math.max(maxSpeed, Math.hypot(velocity.vx, velocity.vy));
         maxOmega = Math.max(maxOmega, Math.abs(velocity.omega));
       }
@@ -262,51 +252,16 @@ class DriveIOSimTest {
   }
 
   @Test
-  void resetPoseMovesModelAndKeepsGyroReading() {
-    var io =
-        new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)), writer);
-    var inputs = new DriveIO.DriveIOInputs();
-    try {
-      awaitFreshSamples(io, inputs);
-
-      // 非零初始摆放（2,2,90°）在推进后保持（无目标→无运动）。
-      assertEquals(2, io.modelPose().getX(), 0.001);
-      assertEquals(2, io.modelPose().getY(), 0.001);
-      assertEquals(Math.PI / 2, io.modelPose().getRotation().getRadians(), 0.001);
-      double headingBeforeReset = inputs.rawHeading.getRadians();
-      assertEquals(Math.PI / 2, headingBeforeReset, Math.toRadians(2));
-
-      // resetPose 把模型摆到目标位姿；陀螺仪读数不随模型跳变。
-      var target = new Pose2d(4, 3, Rotation2d.ZERO);
-      io.resetPose(target);
-      Unmanaged.feedEnable(1);
-      Timer.delay(0.05);
-      io.updateInputs(inputs);
-      assertEquals(4, io.modelPose().getX(), 0.001);
-      assertEquals(3, io.modelPose().getY(), 0.001);
-      assertEquals(0, io.modelPose().getRotation().getRadians(), 0.001);
-      assertEquals(headingBeforeReset, inputs.rawHeading.getRadians(), Math.toRadians(2));
-
-      // Phoenix 原生估计器自己的 resetPose 只重置它的估计，不移动模型。
-      io.drivetrain.resetPose(Pose2d.ZERO);
-      Unmanaged.feedEnable(1);
-      Timer.delay(0.05);
-      io.updateInputs(inputs);
-      assertEquals(4, io.modelPose().getX(), 0.001);
-      assertEquals(3, io.modelPose().getY(), 0.001);
-      assertEquals(0, io.modelPose().getRotation().getRadians(), 0.001);
-    } finally {
-      io.close();
-    }
-  }
-
-  @Test
-  void resetPoseKeepsEstimateHeadingAtTarget() {
-    var io =
-        new DriveIOSim(DriveConfig.combatA(), new Pose2d(2, 2, Rotation2d.fromDegrees(90)), writer);
+  void resetOnlyChangesEstimateAndPreservesBothGyroAndBody() {
+    var io = new DriveIOSim(DriveConfig.combatA(), writer);
+    var start = new Pose2d(2, 2, Rotation2d.fromDegrees(90));
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive =
-        new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState)) {
+            new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState);
+        var rig = new DriveRig(io, start)) {
+      var inputs = new DriveIO.DriveIOInputs();
+      awaitFreshSamples(io, inputs);
+      assertEquals(90, inputs.rawHeading.getDegrees(), 2);
       Unmanaged.feedEnable(1);
       Timer.delay(0.1);
       drive.readInputs();
@@ -316,6 +271,13 @@ class DriveIOSimTest {
       awaitFreshSamples(io, new DriveIO.DriveIOInputs());
       drive.readInputs();
       drive.publishState();
+      io.drivetrain.resetPose(Pose2d.ZERO);
+      Timer.delay(.05);
+      io.updateInputs(inputs);
+      assertEquals(90, inputs.rawHeading.getDegrees(), 2);
+      assertEquals(2, rig.pose().getX(), .001);
+      assertEquals(2, rig.pose().getY(), .001);
+      assertEquals(90, rig.pose().getRotation().getDegrees(), .1);
       assertEquals(4, poseState.getPose().getX(), 0.01);
       assertEquals(3, poseState.getPose().getY(), 0.01);
       assertEquals(0, poseState.getPose().getRotation().getRadians(), Math.toRadians(2));
@@ -412,7 +374,8 @@ class DriveIOSimTest {
   void asynchronousSupplyProfilesPreserveSlipCurrentAndSteering() {
     var inputs = new DriveIO.DriveIOInputs();
     var config = DriveConfig.combatA();
-    try (var io = new DriveIOSim(config, Pose2d.ZERO, writer);
+    try (var io = new DriveIOSim(config, writer);
+        var rig = new DriveRig(io, Pose2d.ZERO);
         var activeWriter = writer) {
       awaitFreshSamples(io, inputs);
       var motor = io.drivetrain.getModule(0).getDriveMotor();
@@ -455,7 +418,8 @@ class DriveIOSimTest {
   @Test
   void simulatedSupplyLimitsTopSpeedButStillTracksLowSpeed() {
     double original = RoboRioSim.getVInVoltage();
-    try (var io = open(Pose2d.ZERO, true)) {
+    try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
+        var rig = new DriveRig(io, Pose2d.ZERO)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
       for (int i = 0; i < 4; i++) {
@@ -464,8 +428,8 @@ class DriveIOSimTest {
           assertTrue(motor.getSupplyVoltage().setUpdateFrequency(100).isOK());
         }
       }
-      double loaded = topSpeed(io, inputs, 150);
-      double unloaded = topSpeed(io, inputs, 0);
+      double loaded = topSpeed(rig, io, inputs, 150);
+      double unloaded = topSpeed(rig, io, inputs, 0);
       System.out.printf("实测模拟车速 9 V %.3f / 12 V %.3f m/s%n", loaded, unloaded);
       assertTrue(loaded > 2 && loaded < unloaded - .4);
     } finally {
@@ -473,7 +437,8 @@ class DriveIOSimTest {
     }
   }
 
-  private static double topSpeed(DriveIOSim io, DriveIO.DriveIOInputs inputs, double amps) {
+  private static double topSpeed(
+      DriveRig rig, DriveIOSim io, DriveIO.DriveIOInputs inputs, double amps) {
     double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
     RoboRioSim.setVInVoltage(expected);
     var targets = new SwerveModuleVelocity[4];
@@ -493,7 +458,7 @@ class DriveIOSimTest {
       Timer.delay(.01);
       io.updateInputs(inputs);
       double now = Timer.getMonotonicTimestamp();
-      double speed = io.modelVelocity().vx;
+      double speed = rig.velocity().vx;
       if (!Double.isFinite(last) || Math.abs(speed - last) > .05 || speed < 2) {
         last = speed;
         stableSince = now;
@@ -509,56 +474,14 @@ class DriveIOSimTest {
         assertEquals(expected, signal.getValueAsDouble(), .05);
       }
     }
-    return io.modelVelocity().vx;
-  }
-
-  @Test
-  void desktopResetKeepsBodyAndIncomingImages() {
-    var start = new Pose2d(2, 2, Rotation2d.fromDegrees(90));
-    try (var io = open(start, true)) {
-      var inputs = new DriveIO.DriveIOInputs();
-      awaitFreshSamples(io, inputs);
-      io.resetPose(Pose2d.ZERO);
-      awaitFreshSamples(io, inputs);
-      assertEquals(0, io.placements());
-      assertEquals(2, io.modelPose().getX(), .001);
-      assertEquals(2, io.modelPose().getY(), .001);
-      assertEquals(90, io.modelPose().getRotation().getDegrees(), .1);
-      assertEquals(90, inputs.rawHeading.getDegrees(), 2);
-    }
+    return rig.velocity().vx;
   }
 
   @Test
   void backwardMechanicalInstallationCannotHideBehindMotorFeedback() {
-    var config = DriveConfig.combatA();
-    var spec = Chassis.nominal(config);
-    // 架空四轮，排除另外三轮拖着反装轮走的情况。关掉 Notifier 再比较累计轴角。
-    var arena = new Arena(ArenaModel.STEP, (x, y) -> 0);
-    var car = arena.car("wrong-mount", spec, new Arena.Pose(0, 0, 0));
-    DriveIOSim.Factory factory =
-        (pigeon, constants, devices) -> {
-          var mounts = new ArrayList<>(Arrays.stream(constants).map(Mount::nominal).toList());
-          var fl = mounts.getFirst();
-          mounts.set(
-              0,
-              new Mount(
-                  !fl.driveClockwise(),
-                  fl.steerClockwise(),
-                  fl.encoderClockwise(),
-                  fl.encoderOffsetTurns()));
-          var bridge =
-              new PhoenixSwerve(
-                  car,
-                  pigeon,
-                  constants,
-                  devices,
-                  mounts,
-                  DCMotor.getKrakenX60Foc(1),
-                  DCMotor.getKrakenX60Foc(1));
-          return new ArenaModel(arena, car, spec, bridge);
-        };
     double[] travel = new double[4];
-    try (var io = new DriveIOSim(config, Pose2d.ZERO, writer, factory)) {
+    try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
+        var rig = new DriveRig(io, Pose2d.ZERO, true)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
       var targets = new SwerveModuleVelocity[4];
@@ -570,24 +493,23 @@ class DriveIOSimTest {
         io.updateInputs(inputs);
       }
       System.out.println(
-          "反装 FL，轮速 " + Arrays.toString(inputs.moduleVelocities) + " 真值 " + io.modelPose());
+          "反装 FL，轮速 " + Arrays.toString(inputs.moduleVelocities) + " 真值 " + rig.pose());
       Arrays.setAll(travel, i -> inputs.modulePositions[i].distance);
-    }
-    for (int i = 0; i < 4; i++) {
-      double actual = car.state().wheels().get(i).radians() * spec.wheelRadius();
-      System.out.printf("轮 %d 估计 %.3f m 实际 %.3f m%n", i, travel[i], actual);
-      assertTrue(travel[i] > .2);
-      if (i == 0) assertEquals(-travel[i], actual, .08);
-      else assertEquals(travel[i], actual, .08);
+      for (int i = 0; i < 4; i++) {
+        double actual = rig.travel(i);
+        System.out.printf("轮 %d 估计 %.3f m 实际 %.3f m%n", i, travel[i], actual);
+        assertTrue(travel[i] > .2);
+        if (i == 0) assertEquals(-travel[i], actual, .08);
+        else assertEquals(travel[i], actual, .08);
+      }
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(booleans = {false, true})
-  void nativeAdvanceAndModuleTargetsProduceTracking(boolean arena) {
-    var io = open(new Pose2d(2, 2, Rotation2d.fromDegrees(90)), arena);
+  @Test
+  void nativeAdvanceAndModuleTargetsProduceTracking() {
     var inputs = new DriveIO.DriveIOInputs();
-    try {
+    try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
+        var rig = new DriveRig(io, new Pose2d(2, 2, Rotation2d.fromDegrees(90)))) {
       awaitFreshSamples(io, inputs);
 
       // 查询原生设备的 Pro 许可状态。
@@ -640,7 +562,7 @@ class DriveIOSimTest {
       // 四轮速度跟踪 1 m/s 目标，1±0.20 m/s。
       // 用电压区分电机未启动（电压≈0）与物理已推进但未跟踪（电压正常、速度≈0）。
       assertTrue(inputs.moduleVelocities.length >= 4);
-      var modelVel = io.modelVelocity();
+      var modelVel = rig.velocity();
       for (int i = 0; i < 4; i++) {
         // 轮子朝后并反转与朝前正转等效，检查车体系速度分量。
         var wheel = inputs.moduleVelocities[i];
@@ -666,9 +588,7 @@ class DriveIOSimTest {
       }
       assertEquals(1, modelVel.vx, .25);
       assertEquals(0, modelVel.vy, .1);
-      assertTrue(io.modelPose().getY() > 2);
-    } finally {
-      io.close();
+      assertTrue(rig.pose().getY() > 2);
     }
   }
 }

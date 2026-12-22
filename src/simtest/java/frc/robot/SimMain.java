@@ -2,10 +2,8 @@
 // 正常退出前先禁用并断开，进程退出原因另存，供 JUnit 与源日志交叉核实。
 package frc.robot;
 
-import frc.robot.sim.DesktopMain;
-import frc.robot.sim.TrainingWorld;
-import frc.robot.sim.WorldOptions;
 import frc.robot.support.SimSession;
+import frc.sim.combata.WorldOptions;
 import java.io.IOException;
 import java.net.BindException;
 import java.net.InetSocketAddress;
@@ -23,13 +21,11 @@ public final class SimMain {
   public static void main(String[] args) throws IOException {
     var scenario = SimScenario.named(args[0]);
     var options = WorldOptions.read(scenario.exercise());
-    var training = new TrainingWorld(options);
+    System.setProperty("frc.sim.exercise", scenario.exercise().name());
     Path path = checkEnvironment();
     Files.writeString(
-        path.resolveSibling("run.txt"),
-        "effective=" + options.metadata() + "\n",
-        StandardOpenOption.APPEND);
-    RobotBase.startRobot(() -> startRobot(scenario, training, path));
+        path.resolveSibling("run.txt"), "effective=" + options + "\n", StandardOpenOption.APPEND);
+    RobotBase.startRobot(() -> startRobot(scenario, path));
   }
 
   private static Path checkEnvironment() throws IOException {
@@ -58,13 +54,13 @@ public final class SimMain {
     }
   }
 
-  private static Robot startRobot(SimScenario scenario, TrainingWorld training, Path path) {
+  private static Robot startRobot(SimScenario scenario, Path path) {
     if (!RobotBase.isSimulation() || Constants.MODE != Constants.Mode.SIM)
       throw new IllegalStateException("仅限桌面 SIM");
     var session = new SimSession(new SimDriver2027());
     Runtime.getRuntime().addShutdownHook(new Thread(() -> closeSession(session, path)));
     Logger.addDataReceiver(session);
-    var robot = DesktopMain.start(training);
+    var robot = new Robot();
     scenario.actions().accept(session, robot.container().poseState());
     session.stopAfterSteps();
     HAL.registerSimPeriodicAfterCallback(

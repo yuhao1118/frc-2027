@@ -9,6 +9,22 @@ import java.util.Map;
 
 public final class MujocoWorld implements AutoCloseable {
   public record Point(double x, double y) {
+    public Point plus(Point other) {
+      return new Point(x + other.x, y + other.y);
+    }
+
+    public Point minus(Point other) {
+      return new Point(x - other.x, y - other.y);
+    }
+
+    public Point times(double scale) {
+      return new Point(x * scale, y * scale);
+    }
+
+    public double norm() {
+      return Math.hypot(x, y);
+    }
+
     public Point {
       if (!Double.isFinite(x) || !Double.isFinite(y)) throw new IllegalArgumentException("坐标无效");
     }
@@ -192,6 +208,12 @@ public final class MujocoWorld implements AutoCloseable {
       close();
       throw failure;
     }
+  }
+
+  /** 原生求解和状态交换的累计墙钟时间。只作性能诊断，不参与积分。 */
+  public long nativeNanos() {
+    if (world == null) return 0;
+    return world.nativeNanos;
   }
 
   public List<Contact> step() {

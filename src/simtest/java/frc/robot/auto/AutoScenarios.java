@@ -4,6 +4,8 @@ package frc.robot.auto;
 
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import sim.GamepadState;
 import sim.SimDriver.Mode;
 
@@ -56,13 +58,54 @@ public final class AutoScenarios {
   }
 
   public static void restart(SimSession session, PoseState pose) {
+    cancelArc(session, pose);
+    session.select(Mode.TELEOP, "Teleop");
+    session.enable();
+    var start = new Pose2d(2, 2, Rotation2d.ZERO);
+    session.driveUntil(
+        "按融合位置开回弧线起点",
+        () -> toward(pose.getPose(), start),
+        () -> {
+          var delta = start.relativeTo(pose.getPose());
+          return pose.healthy()
+              && delta.getTranslation().getNorm() < .009
+              && Math.abs(delta.getRotation().getDegrees()) < .5;
+        });
+    session.hold("确认停车", GamepadState.xbox(), .55);
+    session.disable();
+    complete(session, pose, "arc");
+  }
+
+  // 只读车上的估计位置，按驾驶输入的死区和平方曲线拨杆，不从场地取真值。
+  private static GamepadState toward(Pose2d current, Pose2d goal) {
+    var error = goal.getTranslation().minus(current.getTranslation());
+    double distance = error.getNorm();
+    var pad = GamepadState.xbox();
+    if (distance > .004) {
+      double magnitude = .08 + Math.min(.34, .68 * Math.sqrt(distance));
+      pad =
+          pad.leftStick(-error.getY() / distance * magnitude, -error.getX() / distance * magnitude);
+    }
+    double turn = goal.getRotation().minus(current.getRotation()).getRadians();
+    if (Math.abs(turn) > .004) {
+      double magnitude = .08 + Math.min(.30, .49 * Math.sqrt(Math.abs(turn)));
+      pad = pad.rightStick(-Math.copySign(magnitude, turn), 0);
+    }
+    return pad;
+  }
+
+  public static void directRestart(SimSession session, PoseState pose) {
+    cancelArc(session, pose);
+    start(session);
+    waitForStop(session);
+  }
+
+  private static void cancelArc(SimSession session, PoseState pose) {
     selectAndStart(session, pose, "arc");
     session.hold("运行中取消前行驶", GamepadState.xbox(), 0.55);
     session.disable();
     session.waitFor(
         "等待取消", () -> session.output("Auto/Result").equals("CANCELLED") && pose.healthy());
-    start(session);
-    waitForStop(session);
   }
 
   private static void selectAndStart(SimSession session, PoseState pose, String route) {

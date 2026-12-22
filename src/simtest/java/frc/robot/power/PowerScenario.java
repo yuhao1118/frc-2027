@@ -5,8 +5,6 @@ package frc.robot.power;
 import frc.robot.auto.AutoScenarios;
 import frc.robot.drive.ArenaScenario;
 import frc.robot.robotstate.PoseState;
-import frc.robot.sim.WorldOptions;
-import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimSession;
 import sim.GamepadState;
 import sim.GamepadState.Dpad;
@@ -35,7 +33,7 @@ public final class PowerScenario {
     var neutral = GamepadState.xbox();
     var drive = neutral.leftStick(0, -1);
     session.hold("静止等待回压", neutral, 1.5);
-    if (WorldOptions.read(Exercise.POWER).loadTiming().equals("together")) {
+    if (System.getProperty("frc.sim.loadTiming", "together").equals("together")) {
       session.hold("同时加速和上升", drive.dpad(Dpad.UP), .12);
       session.hold("松开十字键并保持前进", drive, .88);
     } else {

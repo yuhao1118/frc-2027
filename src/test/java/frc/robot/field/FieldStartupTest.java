@@ -26,18 +26,20 @@ class FieldStartupTest {
     missingSchema.put("LayoutId", Course.VERSION);
     assertThrows(IllegalArgumentException.class, () -> input.fromLog(missingSchema));
     var future = new LogTable(0);
-    future.put("Schema", 2);
+    future.put("Schema", 3);
     future.put("LayoutId", Course.VERSION);
     assertThrows(IllegalArgumentException.class, () -> input.fromLog(future));
     var current = new LogTable(0);
     new Startup(Course.VERSION).toLog(current);
     input.fromLog(current);
     assertEquals(Course.VERSION, input.layout);
+    assertEquals(2, input.schema);
+    current.put("Schema", 1);
+    input.fromLog(current);
+    assertEquals(1, input.schema);
     assertThrows(IllegalArgumentException.class, () -> FieldAssembly.start("unknown"));
     var mismatch =
-        assertThrows(
-            IllegalArgumentException.class,
-            () -> FieldAssembly.start("practice-v2", CourseField.create()));
+        assertThrows(IllegalArgumentException.class, () -> FieldAssembly.start("practice-v2"));
     assertTrue(mismatch.getMessage().contains("practice-v2"));
     assertTrue(mismatch.getMessage().contains(Course.VERSION));
   }
@@ -84,7 +86,7 @@ class FieldStartupTest {
   @Test
   void practiceUsesBlueCoordinatesAndRestoresPreviousTransform() {
     var prior = ChoreoAllianceFlipUtil.getFlipper();
-    try (var scene = FieldAssembly.start(Course.VERSION, CourseField.create())) {
+    try (var scene = FieldAssembly.start(Course.VERSION)) {
       var field = scene.field();
       assertEquals(14, field.getTags().size());
       assertEquals(16.518, field.getFieldLength());

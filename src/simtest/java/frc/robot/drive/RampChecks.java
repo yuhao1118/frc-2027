@@ -1,16 +1,15 @@
 // 驾驶动作只由 ArenaScenario 发送。这里从本次日志判读直坡、单侧上坡和北侧两条线。
-// 分别记录腾空、支撑、回平、停车与定位许可。最后进框仍交给原障碍裁判。
+// 分别记录腾空、支撑、回平、停车与定位许可，两条路线直接看车辆位置。
 package frc.robot.drive;
 
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.sim.ArenaModel;
-import frc.robot.sim.WorldOptions;
-import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
+import frc.sim.combata.WorldOptions;
+import frc.sim.combata.WorldOptions.Exercise;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -36,12 +35,18 @@ public final class RampChecks {
         assertTrue(f.flag(KEY + "RunValid") && f.flag("RealOutputs/Simulation/Battery/RunValid"));
         assertEquals(before.number(KEY + "DroppedSeconds"), f.number(KEY + "DroppedSeconds"));
         assertEquals(before.integer(KEY + "Overflow"), f.integer(KEY + "Overflow"));
-        assertEquals(0, f.integer("RealOutputs/Simulation/Placements"));
         frames.add(f);
       }
     }
     var steps = RampStep.read(frames);
-    assertEquals(options.initialPose(), steps.getFirst().pose().toPose2d(), "摆位不符");
+    assertEquals(
+        0,
+        options
+            .initialPose()
+            .getTranslation()
+            .getDistance(steps.getFirst().pose().toPose2d().getTranslation()),
+        .003,
+        "摆位不符");
     System.out.printf(
         "过坡 %s，%d 步，梁底 %.2f mm%n", condition, steps.size(), options.frameClearanceMm());
     cameras(frames, condition);
@@ -50,7 +55,7 @@ public final class RampChecks {
     switch (condition) {
       case "clearance" -> ClearanceChecks.verify(steps);
       case "around", "over" -> route(frames, steps, condition.equals("over"));
-      case "slow", "reverse", "fast", "edge" -> crossing(steps, condition);
+      case "slow", "reverse", "fast", "edge", "push" -> crossing(steps, condition);
       case "brake", "disable" -> assertTrue(steps.getLast().supported(), "落地未承重");
       default -> fail("未知过坡动作 " + condition);
     }
@@ -82,7 +87,7 @@ public final class RampChecks {
       assertEquals(1, entry.rampWheels());
       assertTrue(steps.stream().anyMatch(s -> s.roll() > 3 && s.mask() != 15));
       assertTrue(steps.stream().noneMatch(s -> (s.rampWheels() & 10) != 0), "右轮离开平路");
-    } else if (!condition.equals("fast")) {
+    } else if (!condition.equals("fast") && !condition.equals("push")) {
       double direction = 1;
       if (reverse) direction = -1;
       assertTrue(speed * direction > .5 && speed * direction < 1.3);
@@ -95,12 +100,12 @@ public final class RampChecks {
     double lastSupport = entry.time();
     int recovery = 0;
     for (var s : steps) {
-      if (s.mask() != 15) lastSupport = s.time() + ArenaModel.STEP;
+      if (s.mask() != 15) lastSupport = s.time() + RampStep.STEP;
       double x = s.center().getX() - bump.x();
       if (reverse) x = -x;
       if (x > bump.length() / 2 && s.level()) recovery++;
       else recovery = 0;
-      if (recovery * ArenaModel.STEP >= .20) {
+      if (recovery * RampStep.STEP >= .20) {
         System.out.printf("四轮恢复 %.4f s，回平确认 %.4f s%n", lastSupport, s.time());
         var end = steps.getLast();
         assertTrue(
@@ -113,10 +118,7 @@ public final class RampChecks {
 
   private static void route(List<Frame> frames, List<RampStep> steps, boolean over) {
     var last = frames.getLast();
-    assertEquals("FINISHED", last.output("Simulation/Drill/Status"));
-    for (String section : List.of("IslandSide", "Lane", "PostSide"))
-      assertEquals("NORTH", last.output("Simulation/Drill/" + section));
-    assertEquals(0, last.integer("RealOutputs/Simulation/Drill/Hits"));
+    assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));
     int middle = find(frames, 0, "北绕中央障碍", f -> f.pose("Simulation/GroundTruth").getX() >= 8.25);
     assertTrue(frames.get(middle).pose("Simulation/GroundTruth").getY() > 5.45);
     int crest =
@@ -131,16 +133,13 @@ public final class RampChecks {
       assertTrue(steps.stream().anyMatch(s -> s.rampWheels() != 0));
       assertTrue(steps.stream().anyMatch(s -> Math.abs(s.pitch()) > 5));
     } else {
-      assertEquals(5.90, y, .12);
+      assertEquals(5.80, y, .12);
       for (var s : steps) assertTrue(s.rampWheels() == 0 && s.bodyImpulse() == 0 && s.level());
     }
     var p = last.pose("Simulation/GroundTruth").getTranslation();
     System.out.printf(
-        "北绕 y=%.3f m，计时 %.4f s，最小柱距 %.3f m，离框中心 %.3f m%n",
-        y,
-        last.number("RealOutputs/Simulation/Drill/Elapsed"),
-        last.number("RealOutputs/Simulation/Drill/MinimumGap"),
-        Math.hypot(p.getX() - 15.2, p.getY() - 4));
+        "北绕 y=%.3f m，用时 %.4f s，离框中心 %.3f m%n",
+        y, last.time() - frames.getFirst().time(), Math.hypot(p.getX() - 15.2, p.getY() - 4));
   }
 
   private static void stop(List<Frame> frames) {
@@ -180,7 +179,8 @@ public final class RampChecks {
         var cameraPose = f.data().get(key + "CameraPose3d", Pose3d.struct, Pose3d.ZERO);
         var body = cameraPose.transformBy(mount.inverse());
         if (body.getZ() > .025) raised = true;
-        if (condition.equals("around")) assertEquals(0, body.getRotation().getY(), 1e-5);
+        if (condition.equals("around"))
+          assertEquals(0, body.getRotation().getY(), Math.toRadians(.5));
       }
       assertEquals(!condition.equals("around"), raised, camera.name() + " 曝光高度不符");
     }

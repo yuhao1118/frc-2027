@@ -37,7 +37,7 @@ public final class PowerChecks {
     int release = find(frames, start, "前进回中", f -> Math.abs(f.number("Driver/Forward")) < .01);
     int released = find(frames, up, "松开十字键", f -> !f.flag("Driver/DpadUp"));
     var from = frames.get(start);
-    String timing = from.data().get("RealMetadata/SimLoadTiming", "");
+    String timing = System.getProperty("frc.sim.loadTiming", "together");
     var launch = ArenaChecks.truth(from);
     assertEquals(1.25, launch.getX(), .02);
     assertEquals(1, launch.getY(), .02);
@@ -59,10 +59,10 @@ public final class PowerChecks {
     System.out.printf(
         Locale.ROOT,
         "供电 %s %s %s %s  到线 %.4f s，升梯 %.4f s，同时完成 %.4f s，停车 x=%.4f m，负载重叠 %.4f s%n",
-        from.data().get("RealMetadata/SimBattery", ""),
-        from.data().get("RealMetadata/SimCondition", ""),
+        from.output("Simulation/Run/Battery"),
+        from.output("Simulation/Run/Condition"),
         timing,
-        from.data().get("RealMetadata/SimSeed", ""),
+        from.integer("RealOutputs/Simulation/Run/Seed"),
         frames.get(line).time() - from.time(),
         frames.get(upper).time() - from.time(),
         at.time() - from.time(),

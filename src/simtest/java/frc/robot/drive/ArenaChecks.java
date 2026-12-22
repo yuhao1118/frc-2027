@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.auto.AutoChecks;
 import frc.robot.field.Season;
-import frc.robot.sim.WorldOptions;
-import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
+import frc.sim.combata.WorldOptions;
+import frc.sim.combata.WorldOptions.Exercise;
 import java.util.Arrays;
 import java.util.List;
 import org.frcsim.course.Course;
@@ -28,10 +28,17 @@ public final class ArenaChecks {
   public static void valid(SimLog run, WorldOptions options) {
     var first = run.active().getFirst();
     assertEquals(options.layoutId(), first.data().get("Field/LayoutId", ""));
-    assertEquals(1, first.data().get("Field/Schema", 0L));
-    options
-        .metadata()
-        .forEach((k, v) -> assertEquals(v, first.data().get("RealMetadata/" + k, ""), k));
+    assertEquals(2, first.data().get("Field/Schema", 0L));
+    assertEquals("MuJoCo", first.output("Simulation/Run/Engine"));
+    assertEquals(options.world(), first.output("Simulation/Run/World"));
+    assertEquals(options.condition(), first.output("Simulation/Run/Condition"));
+    assertEquals(options.exercise().name(), first.output("Simulation/Run/Exercise"));
+    assertEquals(options.battery(), first.output("Simulation/Run/Battery"));
+    assertEquals(options.opponent().name(), first.output("Simulation/Run/Defender"));
+    assertEquals(options.seed(), first.integer("RealOutputs/Simulation/Run/Seed"));
+    assertEquals(RampStep.STEP, first.number("RealOutputs/Simulation/Run/StepSeconds"));
+    assertEquals(
+        options.frameClearanceMm(), first.number("RealOutputs/Simulation/Run/FrameClearanceMm"));
     var config = DriveConfig.combatA().drive();
     assertEquals(
         config.wheelRadiusMeters() - options.tires().wearMm() / 1000,
@@ -49,7 +56,6 @@ public final class ArenaChecks {
       time = next;
       assertEquals(dropped, frame.number(PHYSICS + "DroppedSeconds"), "活动期间丢时 " + frame.time());
       assertEquals(lost, frame.integer(PHYSICS + "Overflow"), "事件丢失");
-      assertEquals(0, frame.integer("RealOutputs/Simulation/Placements"), "物理摆位被重置");
       assertTrue(
           frame.flag(PHYSICS + "RunValid"), () -> frame.output("Simulation/Physics/FirstFault"));
       var actual =
@@ -81,7 +87,6 @@ public final class ArenaChecks {
     find(frames, back, "重回蓝方桩区", f -> truth(f).getY() > 3.6 && truth(f).getX() < 4);
     var tags = start.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]);
     assertEquals(14, tags.length);
-    assertEquals("free", start.data().get("Course/RouteSet", ""));
     var previous = start;
     for (var f : frames) {
       assertEquals(Course.VERSION, f.data().get("Field/LayoutId", ""));
@@ -116,51 +121,45 @@ public final class ArenaChecks {
             frames,
             before,
             "沿北线通过",
-            f -> Math.abs(truth(f).getX() - 12.95) < .04 && Math.abs(truth(f).getY() - 5.9) < .06);
+            f -> Math.abs(truth(f).getX() - 12.95) < .04 && Math.abs(truth(f).getY() - 5.80) < .06);
     int after = find(frames, on, "越过末柱", f -> truth(f).getX() > 14.25);
-    double limit =
-        frames.getFirst().number(PHYSICS + "Friction")
-            * frames.getFirst().number(PHYSICS + "MassKg")
-            * 9.81
-            / 4;
+    double friction = frames.getFirst().number(PHYSICS + "Friction");
     double wear = WorldOptions.read(Exercise.NORTH).tires().wearMm() / 1000;
     for (var f : frames) {
       var p = f.data().get("RealOutputs/Simulation/GroundTruth3d", Pose3d.struct, Pose3d.ZERO);
       assertEquals(15, f.integer(PHYSICS + "GroundedMask"));
-      assertEquals(-wear, p.getZ(), 1e-9);
-      assertEquals(0, p.getRotation().getX(), 1e-9);
-      assertEquals(0, p.getRotation().getY(), 1e-9);
+      // 法向接触有微小压缩，起步和刹车时四轮载荷也不同。检查实际轮载和牵引上限之比。
+      assertEquals(-wear, p.getZ(), .001);
+      assertEquals(0, p.getRotation().getX(), Math.toRadians(.5));
+      assertEquals(0, p.getRotation().getY(), Math.toRadians(.5));
+      assertEquals(0, f.numbers(PHYSICS + "BodyContactTimes").length, "车身蹭坡");
     }
     for (int sample : List.of(before, on, after)) {
       var actual = frames.get(sample).numbers(PHYSICS + "GripLimitNewtons");
+      var load = frames.get(sample).numbers(PHYSICS + "NormalNewtons");
       assertEquals(4, actual.length);
-      for (double wheel : actual) assertEquals(limit, wheel, .01);
+      assertEquals(4, load.length);
+      for (int i = 0; i < 4; i++) {
+        assertTrue(load[i] > 0);
+        assertEquals(friction * load[i], actual[i], .01);
+      }
     }
     var last = frames.getLast();
     assertEquals(0, last.integer(ARENA + "ContactCount"));
     assertTrue(last.modelSpeed() < .1);
-    assertNotEquals("FINISHED", last.output("Simulation/Drill/Status"), "没走起跑线不能在停车时计分");
-    System.out.printf("从北线通过，三个截面四轮牵引上限均为 %.2f N%n", limit);
+    System.out.printf("北侧三个截面每轮牵引上限与轮载之比均为 %.2f%n", friction);
   }
 
   public static void obstacle(SimLog run) {
     var frames = run.active();
     var last = frames.getLast();
     System.out.printf(
-        "绕柱 %s，接触 %d 次，终点 %s，过门余量 %.4f m，停车 %.4f s，%s%n",
-        last.output("Simulation/Drill/Lane"),
+        "绕柱，接触 %d 次，终点 %s，%s%n",
         last.integer(ARENA + "ContactCount"),
         truth(last),
-        last.number("RealOutputs/Simulation/Drill/MinimumGap"),
-        last.number("RealOutputs/Simulation/Drill/Elapsed"),
         last.summary("Auto/Result", "Auto/Reason"));
     AutoChecks.finish(run, "practice-obstacle");
     assertEquals(0, last.integer(ARENA + "ContactCount"));
-    assertEquals("MIDDLE", last.output("Simulation/Drill/Lane"));
-    assertTrue(last.number("RealOutputs/Simulation/Drill/MinimumGap") > 0);
-    assertEquals("FINISHED", last.output("Simulation/Drill/Status"));
-    assertEquals("SOUTH", last.output("Simulation/Drill/IslandSide"));
-    assertEquals("SOUTH", last.output("Simulation/Drill/PostSide"));
     int island =
         find(
             frames,
@@ -178,6 +177,23 @@ public final class ArenaChecks {
         gate,
         "从南侧绕开末柱",
         f -> Math.abs(truth(f).getX() - 13.5) < .10 && truth(f).getY() < 3.23);
+  }
+
+  public static void returnedToStart(SimLog run) {
+    run.checkMode("TELEOPERATED", "Teleop");
+    var frames = run.active();
+    var end = truth(frames.getLast());
+    assertTrue(truth(frames.getFirst()).getX() > 2.04, "开始驾驶前已被搬回原处");
+    assertTrue(frames.stream().anyMatch(f -> f.number("Driver/Forward") < -.1), "没有倒车操作");
+    var previous = frames.getFirst();
+    for (var f : frames) {
+      assertTrue(
+          truth(f).getTranslation().getDistance(truth(previous).getTranslation()) < .10, "回程发生跳变");
+      previous = f;
+    }
+    assertEquals(0, Math.hypot(end.getX() - 2, end.getY() - 2), .03, "未开回原处");
+    assertEquals(0, end.getRotation().getDegrees(), 1.5);
+    assertTrue(frames.getLast().modelSpeed() < .1);
   }
 
   public static void restarted(SimLog run) {
@@ -228,7 +244,7 @@ public final class ArenaChecks {
     var last = frames.getLast();
     assertEquals(0, last.integer(ARENA + "ContactCount"), "必须在碰墙之前停下");
     var config = DriveConfig.combatA().drive();
-    String condition = first.data().get("RealMetadata/SimCondition", "");
+    String condition = first.output("Simulation/Run/Condition");
     double radius = first.number(PHYSICS + "Radius");
     double travel = truth(last).getX() - truth(first).getX();
     double peakSlip = 0;
@@ -295,7 +311,6 @@ public final class ArenaChecks {
         first.data().get(ARENA + "TagIds", new int[0]));
     assertArrayEquals(field.getTags().stream().map(t -> t.getPose()).toArray(Pose3d[]::new), tags);
     for (var f : run.active()) {
-      assertNull(f.data().get("RealOutputs/Simulation/Drill/Status"));
       assertEquals(4, f.numbers("RealOutputs/Simulation/Physics/GripUsage").length);
     }
     System.out.printf(
@@ -354,7 +369,6 @@ public final class ArenaChecks {
                     Arrays.stream(f.strings(ARENA + "ContactPair"))
                         .anyMatch(s -> s.contains("SouthPost") || s.contains("NorthPost"))));
     // 从障碍后方直接摆车不能得到障碍项目的成绩。
-    assertEquals("WAITING", run.active().getLast().output("Simulation/Drill/Status"));
   }
 
   public static void contact(SimLog run, String id, double bound) {

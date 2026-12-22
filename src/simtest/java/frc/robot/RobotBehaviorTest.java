@@ -7,8 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.power.BatteryChecks;
-import frc.robot.sim.WorldOptions;
 import frc.robot.support.SimLog;
+import frc.sim.combata.WorldOptions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,10 +26,8 @@ final class RobotBehaviorTest {
     var checks = scenario.checks(options);
     assertEquals(checks.size(), runs.size(), "启动次数不符，输入会话 " + outcome);
     // 先核对时间与供电证据。不要把缺测造成的偏差计成某一组的控制失败。
-    if (!options.world().equals("phoenix")) {
-      for (var run : runs) ArenaChecks.valid(run, options);
-      BatteryChecks.verify(runs, options);
-    }
+    for (var run : runs) ArenaChecks.valid(run, options);
+    BatteryChecks.verify(runs, options);
     for (int i = 0; i < runs.size(); i++) {
       var run = runs.get(i);
       checkModeTiming(run);

@@ -12,9 +12,11 @@ import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.sim.combata.Actuators;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.locks.LockSupport;
+import org.frcsim.wpilib.phoenix.PhoenixElevator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -210,7 +212,9 @@ class ElevatorResetTest {
 
   @Test
   void bothSimulatedControllersSeeTheSharedBattery() {
-    io = new ElevatorIOSim(config, writer);
+    var sim = new ElevatorIOSim(config, writer);
+    io = sim;
+    var lift = Actuators.elevator(sim.ports(), config);
     double original = RoboRioSim.getVInVoltage();
     try {
       for (var motor : List.of(io.leader, io.follower))
@@ -218,6 +222,7 @@ class ElevatorResetTest {
       for (double amps : new double[] {150, 0}) {
         double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
         RoboRioSim.setVInVoltage(expected);
+        lift.readOutputs(RobotController.getBatteryVoltage());
         io.updateInputs(inputs);
         for (var motor : List.of(io.leader, io.follower)) {
           var signal = motor.getSupplyVoltage();
@@ -239,17 +244,19 @@ class ElevatorResetTest {
 
   @Test
   void positionControlWorksAfterReset() throws InterruptedException {
-    io = new ElevatorIOSim(config, writer);
+    var sim = new ElevatorIOSim(config, writer);
+    io = sim;
+    var lift = Actuators.elevator(sim.ports(), config);
     var elevator = new Elevator(io, config, () -> true);
     double upperMeters = 1.10;
     Command moveTo = elevator.moveTo(upperMeters);
 
     // 电梯去上位：命令先完成上电复位（电梯从行程中部下到底部），再移动到上位并稳定。
-    readWithTiming(elevator);
+    readWithTiming(elevator, lift);
     Scheduler.getDefault().schedule(moveTo);
     int cycles = (int) (11.0 / LOOP_SECONDS);
     for (int i = 0; i < cycles && Scheduler.getDefault().isScheduledOrRunning(moveTo); i++) {
-      readWithTiming(elevator);
+      readWithTiming(elevator, lift);
       Scheduler.getDefault().run();
       assertFalse(elevator.inFault(), () -> "电梯报告故障 " + elevator.faultReason());
       // CTRE 的设备仿真按真实时间运行：每个周期也等够一个控制周期的真实时间，
@@ -303,8 +310,10 @@ class ElevatorResetTest {
   }
 
   // 读输入需要推进仿真时间：ElevatorIOSim 每次读输入推进一个控制周期。
-  private void readWithTiming(Elevator elevator) {
+  private void readWithTiming(Elevator elevator, PhoenixElevator lift) {
     Unmanaged.feedEnable(1);
+    lift.readOutputs(RobotController.getBatteryVoltage());
+    lift.advance(LOOP_SECONDS);
     SimHooks.stepTiming(LOOP_SECONDS);
     elevator.readInputs();
   }

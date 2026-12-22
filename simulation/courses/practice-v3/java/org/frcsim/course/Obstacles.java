@@ -1,5 +1,5 @@
 // 综合场的刚性障碍与地面标记，使用 Course 相同的蓝方坐标。
-// 圆柱中心、半径和边线供碰撞、摆位及练习计时共用。
+// 圆柱中心、半径和边线供碰撞、摆位及场地显示共用。
 package org.frcsim.course;
 
 import java.util.List;

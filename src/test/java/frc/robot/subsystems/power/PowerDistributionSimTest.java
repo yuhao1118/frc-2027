@@ -67,7 +67,8 @@ class PowerDistributionSimTest {
           assertTrue(sim.setRotorVelocity(0).isOK());
           assertTrue(motor.setControl(new VoltageOut(1.5)).isOK());
           Timer.delay(.005);
-          var frame = panel.update();
+          var frame = panel.sample();
+          panel.publish(frame);
           var load = frame.devices().getFirst();
           assertEquals(2, frame.devices().size());
           assertEquals(initial, load.deliveredVolts(), 1e-5);
@@ -87,6 +88,35 @@ class PowerDistributionSimTest {
     } finally {
       Unmanaged.feedEnable(0);
       pdp.resetData();
+    }
+  }
+
+  @Test
+  void knownLoadIsCountedOnceAndExceptionsRestoreSupply() {
+    assertTrue(HAL.initialize());
+    var config = PowerConfig.combatA();
+    double original = RoboRioSim.getVInVoltage();
+    for (double load : new double[] {150, 0}) {
+      var bus =
+          new PowerBus(
+              Timer::getMonotonicTimestamp, PowerBus.instantaneous(a -> 12 - .02 * a), load);
+      try (var io = new PowerIOReal(config)) {
+        assertThrows(
+            IllegalStateException.class,
+            () -> {
+              try (var panel = new PowerPanel(config.id(), bus)) {
+                panel.publish(panel.sample());
+                var inputs = new PowerIO.PowerIOInputs();
+                io.updateInputs(inputs, 100);
+                assertEquals(load, inputs.totalCurrentAmps, .001);
+                assertEquals(12 - .02 * load, inputs.voltageVolts, .001);
+                assertEquals(inputs.voltageVolts, inputs.controllerVolts, .001);
+                assertEquals(inputs.voltageVolts, RobotController.getBatteryVoltage(), .001);
+                throw new IllegalStateException("模拟后续装配失败");
+              }
+            });
+      }
+      assertEquals(original, RoboRioSim.getVInVoltage(), .0001);
     }
   }
 }
