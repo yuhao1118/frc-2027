@@ -15,7 +15,7 @@
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
-各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口；`lib/hardware/simulation/HardStopSim` 是仿真用的硬限位。
+各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口。独立模型用的 [HardStopSim](../../../../../../simulation/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库，主工程不引用。
 
 RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行模式调用各模块的 Assembly，唯一的构造器接收装配好的模块（`RobotContainer.Modules`），负责连接数据流、周期入口与关闭协调；测试用替身 IO 建好模块后走同一个构造器，不另写连接逻辑。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
@@ -45,7 +45,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 
 闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分 → 回填官方 SimState → 共用 IO 读取反馈。官方路径的底盘积分与 SimState 回填由 SimSwerveDrivetrain 完成。
 
-复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
+复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的在仿真库中用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
 
 验收应确认经过同一配置/请求/反馈链，能发现配置/控制错误；理想运动模型只能验证上层逻辑，不可当 Phoenix 控制链验收。
 

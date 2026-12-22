@@ -224,6 +224,6 @@ public final class <Name> implements Mechanism, AutoCloseable {
 //   isInitialized()      位置读数是否可信
 //
 // 仿真 IO 继承真实 IO，复位逻辑照常执行，只补两项物理事实：行程两端的硬限位（有 WPILib 模型的用模型自带的
-// 限位，没有的用 HardStopSim），以及上电时位置读数的零位偏置。
+// 限位，没有的在仿真库中用 HardStopSim），以及上电时位置读数的零位偏置。
 //
 // 参考实现：subsystems/elevator 的 ElevatorIOPhoenix、ElevatorIOSim。

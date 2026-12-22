@@ -1,5 +1,6 @@
 // 验证仿真用的硬限位：位置限制在行程内，顶在限位上还朝限位方向运动时速度为 0。
-package frc.robot.lib.hardware.simulation;
+// 行程限制只作用于独立模型，不改写设备电流或控制器状态。
+package org.frcsim.physics;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 

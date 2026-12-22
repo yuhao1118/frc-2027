@@ -1,5 +1,6 @@
 // 仿真用的硬限位：机构没有自带限位的 WPILib 模型时，仿真 IO 用它模拟行程两端的硬限位。
-package frc.robot.lib.hardware.simulation;
+// 行程限制只作用于独立模型，不改写设备电流或控制器状态。
+package org.frcsim.physics;
 
 /** 仿真用的硬限位：位置限制在行程内，顶在限位上还朝限位方向运动时速度为 0。 */
 public record HardStopSim(double min, double max) {
