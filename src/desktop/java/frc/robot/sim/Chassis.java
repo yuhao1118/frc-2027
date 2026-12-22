@@ -2,6 +2,7 @@
 // 车身外廓、轴端惯量、滚阻和接触参数均为训练假设，绝不修改控制器配置。
 package frc.robot.sim;
 
+import frc.robot.sim.WorldOptions.Tires;
 import frc.robot.subsystems.drive.DriveConfig;
 import org.frcsim.ChassisSpec;
 import org.frcsim.ChassisSpec.Wheel;
@@ -12,27 +13,29 @@ public final class Chassis {
 
   private Chassis() {}
 
-  public static ChassisSpec of(DriveConfig config, String condition) {
+  public static ChassisSpec nominal(DriveConfig config) {
+    return build(config, 1, Tires.NEW);
+  }
+
+  static ChassisSpec of(DriveConfig config, WorldOptions options) {
+    double massScale = 1;
+    if (options.condition().equals("heavy")) massScale = 1.2;
+    return build(config, massScale, options.tires());
+  }
+
+  private static ChassisSpec build(DriveConfig config, double massScale, Tires tires) {
     var d = config.drive();
     if (!d.motor().equals("KrakenX60") || !d.proLicensed())
       throw new IllegalArgumentException("年度适配需要 Kraken X60 FOC");
-    double massScale = 1;
-    double friction = d.friction();
-    double radius = d.wheelRadiusMeters();
-    switch (condition) {
-      case "slick" -> friction *= .5;
-      case "heavy" -> massScale = 1.2;
-      case "worn" -> radius *= .98;
-    }
     // 只估轮、齿轮和电机反射惯量。0.035 kg·m² 的官方独轮参数不用于另算车重的模型。
     return new ChassisSpec(
         d.massKg() * massScale,
         d.inertiaKgMetersSquared() * massScale,
         LENGTH,
         WIDTH,
-        radius,
+        d.wheelRadiusMeters() - tires.wearMm() / 1000,
         .006,
-        friction,
+        d.friction() * tires.grip(),
         .12,
         .4,
         .03,

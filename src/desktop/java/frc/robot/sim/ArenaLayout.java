@@ -36,23 +36,15 @@ final class ArenaLayout {
     arena.box("North", new Pose(length / 2, width + .1, 0), length, .2);
   }
 
-  static boolean slick(double x, double y) {
-    var area = Obstacles.SLICK;
-    return x >= area.west() && x <= area.east() && y >= area.south() && y <= area.north();
-  }
-
-  static double surface(double x, double y) {
-    if (slick(x, y)) return .6;
-    return 1;
-  }
-
   void practice(boolean blocked) {
     perimeter();
     var island = Obstacles.ISLAND;
     box("Island", island.west(), island.south(), island.east(), island.north());
     for (var post : Obstacles.POSTS) disk(post.name(), post.x(), post.y(), post.radius());
     if (blocked) box("Block", 3.15, 1.1, 3.3, 2.9);
-    for (var area : List.of(Obstacles.SLICK, Obstacles.PARK, Course.CONE_ZONE, Course.STRAIGHT))
+    // Mark0 留给地形，现有停车框、赛道和桩位的布局编号保持不变。
+    markings.add(new Translation2d[0]);
+    for (var area : List.of(Obstacles.PARK, Course.CONE_ZONE, Course.STRAIGHT))
       markings.add(rect(area.west(), area.south(), area.east(), area.north()));
     markings.add(
         new Translation2d[] {

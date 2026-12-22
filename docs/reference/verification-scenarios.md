@@ -17,10 +17,28 @@
 | arena-passage | 在 2024 穿过 Stage 支柱，在 2025 从 Barge 中心支撑南边穿过，在 2026 沿南侧 Trench 通过 |
 | arena-power | 同时加速升梯或延迟升梯，记录三米线、电梯上位、压降、恢复与限流实际确认 |
 | arena-power-cycle | 自动中途禁用，再开手动。按周期复算支路与全车电量，检查停机待机与连续耗电 |
-| arena-north | 从中央障碍上方无碰撞通过，左轮驶入紫色带时牵引上限降为 60%，右轮不受影响，驶出后恢复 |
+| arena-north | 从北柱外侧无碰撞通过，四轮在三个截面的抓地上限与本车平地值相同 |
 | arena-tour、arena-obstacle | 同一局能否从蓝方桩区开到红方再回来。四个练习项目能否一起预览，自动能否绕中央障碍、穿窄门、绕末柱、停进框 |
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
 | arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
+
+### 换轮胎与梁高
+
+在桌面端给一局指定车况。只改本车，地图、陪练车和程序里的标称轮径、控制增益不变。每次重启重新取值。
+
+| 可选参数 | 含义与范围 |
+| --- | --- |
+| `-PwheelGrip=0.8` | 全场抓地上限乘 0.8。倍率大于 0 且不超过 1，默认 1 |
+| `-PwheelWearMm=1` | 轮子**半径**减少 1 mm，允许 0–5 mm，默认 0。量到直径少了 2 mm 就填 1 |
+| `-PframeClearanceMm=69.85` | 仅综合训练场。新轮平地时梁底的离地高度，默认 100 mm。必须大于磨损量。当前阶段记录参数，坡面接入后验证托底 |
+
+```sh
+./gradlew run -PsimInput=gui -PwheelWearMm=1 -PwheelGrip=0.8
+./gradlew simAcceptance -Pscenario=arena-grip -PwheelGrip=0.8
+./gradlew simAcceptance -Pscenario=course-auto -Pcourse=sprint -PwheelWearMm=1
+```
+
+两项轮胎参数可分别或同时用于训练世界，包括历年地图。只给参数不接驾驶站时没有指令输入。显式指定原厂模型、原八个场景、回放和练习构建都不接受。`arena-grip` 与 `course-auto` 的旧条件 `slick`（倍率 0.5）和 `worn`（半径减 2%）仍可用，不能与任一显式轮胎参数叠加。`heavy`、`weak` 等保留各自原有适用范围。用相同档位、初态和输入配对，先看实际抓地上限、滑速、转过的圈数和停车距离，再看纯里程与融合位置分别差多少。
 
 ### 双车对抗与侧撞
 

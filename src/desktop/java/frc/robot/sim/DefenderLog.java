@@ -31,6 +31,9 @@ final class DefenderLog {
     Logger.recordOutput(
         "Simulation/Arena/DefenderBumper",
         ArenaLayout.outline(chassis.length(), chassis.width(), frame.pose()));
+    Logger.recordOutput(KEY + "MassKg", chassis.massKg());
+    Logger.recordOutput(KEY + "Radius", chassis.wheelRadius());
+    Logger.recordOutput(KEY + "Friction", chassis.friction());
     Logger.recordOutput(KEY + "Action", order.action().name());
     Logger.recordOutput(KEY + "DecisionTime", order.time());
     Logger.recordOutput(KEY + "ObservedAt", at);

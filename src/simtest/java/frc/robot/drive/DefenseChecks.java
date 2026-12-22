@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.sim.WorldOptions;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.sim.WorldOptions.Opponent;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.Arrays;
@@ -203,6 +204,7 @@ public final class DefenseChecks {
   private static Stats validate(SimLog run, WorldOptions options) {
     run.checkMode("TELEOPERATED", "Teleop");
     var stats = new Stats();
+    var nominal = DriveConfig.combatA().drive();
     Pose2d start = null;
     double previousAh = 0;
     for (var frame : run.active()) {
@@ -226,7 +228,12 @@ public final class DefenseChecks {
       assertEquals(5, bumper.length);
       assertEquals(bumper[0], bumper[4]);
       var body = bodies[0];
-      if (start == null) start = body;
+      if (start == null) {
+        start = body;
+        assertEquals(nominal.massKg(), frame.number(KEY + "MassKg"), 1e-9);
+        assertEquals(nominal.wheelRadiusMeters(), frame.number(KEY + "Radius"), 1e-9);
+        assertEquals(nominal.friction(), frame.number(KEY + "Friction"), 1e-9);
+      }
       stats.travel =
           Math.max(stats.travel, body.getTranslation().getDistance(start.getTranslation()));
       double speed = frame.number(KEY + "Speed");
@@ -242,7 +249,7 @@ public final class DefenseChecks {
       assertTrue(frame.number(KEY + "AccelerationRequest") <= 3.00001);
       assertTrue(
           Math.abs(frame.number(KEY + "TorqueNm")) * 4
-              <= frame.number(PHYSICS + "MassKg") * 3 * frame.number(PHYSICS + "Radius") + 1e-7);
+              <= frame.number(KEY + "MassKg") * 3 * frame.number(KEY + "Radius") + 1e-7);
       assertTrue(frame.number(KEY + "Grip") >= 0 && frame.number(KEY + "Grip") <= 1.00001);
       var action = frame.output("Simulation/Defender/Action");
       if (action.equals("DISABLED")) continue;

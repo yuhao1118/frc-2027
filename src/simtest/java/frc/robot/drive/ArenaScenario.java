@@ -46,7 +46,7 @@ public final class ArenaScenario {
     start(s, pose);
     var pad = GamepadState.xbox();
     s.hold("绕中央障碍上方", pad.leftStick(0, -.68), .12);
-    s.waitFor("左轮驶出低抓地带", () -> pose.getPose().getX() > 14.4);
+    s.waitFor("沿北线通过红方半场", () -> pose.getPose().getX() > 14.4);
     s.hold("停车", pad, .82);
   }
 

@@ -11,8 +11,9 @@
 | `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
 | 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。`BASELINE` 表示启动读回成功，`BASELINE_<CTRE 返回名>` 表示最终读失败，`OK` 表示厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
 | `/Field/Schema`、`/Field/LayoutId` | 开局记录，回放按输入恢复 | Schema 1。训练场 practice-v3，历史版 sim- 加 WPILib 枚举名，正式版保留原名。两项都缺的旧记录加载 2026 Welded，缺一项、版本未知或练习版不符时停止 |
+| `/RealMetadata/Sim*` | Model、Terrain、WheelGrip、WheelWearMm、FrameClearanceMm、Condition | 桌面模型、地形版次、本车抓地倍率、半径磨损量和新轮梁底净空 mm、原始试验条件。梁高限综合训练场，实际值与原控制参数分开 |
 | `/RealOutputs/Simulation/Physics/*` | Time、Steps、PendingSeconds、DroppedSeconds、Overflow、TimingMs | 从世界启动累计的物理秒、收到的子步数、不足一步的余量、累计丢时、溢出丢弃的子步数。TimingMs 是两次快照间最大的回调间隔、设备读取、求解和回填耗时 |
-| `/RealOutputs/Simulation/Physics/*` | MassKg、Inertia、WheelInertia、Radius、Friction、WheelAngle | 实际质量 kg，整车与轮轴惯量 kg·m²，物理半径 m，地面摩擦系数，连续轮角 rad。轮序 FL、FR、BL、BR |
+| `/RealOutputs/Simulation/Physics/*` | MassKg、Inertia、WheelInertia、Radius、Friction、WheelAngle | 实际质量 kg，整车与轮轴惯量 kg·m²，物理半径 m，轮胎实际摩擦系数，连续轮角 rad。轮序 FL、FR、BL、BR |
 | `/RealOutputs/Simulation/Physics/*` | WheelSpeed、Slip、LateralSlip、NormalNewtons、GripLimitNewtons、GripUsage | 轮轴 rad/s、接地点纵横滑速 m/s、静态轮载与牵引上限 N、牵引占比。接近 1 时一起看车体速度与轮速 |
 | `/RealOutputs/Simulation/Drill/*` | Status、IslandSide、Lane、PostSide、PassSeconds、Elapsed、Hits、ContactSeconds、MinimumGap、MinimumVolts | 障碍路线的分段、接触、间隙和压降。距离 m，时间 s，电压 V。看见门线通过还要等进框停稳 |
 | `/RealOutputs/Simulation/Course/*` | Route、Automatic、StartTime、Times、Poses、FieldSpeeds、TouchMask | 当帧子步由 Physics/Steps 定长。按时刻逐一对应场地位姿、场地速度和触桩位掩码。导出宽表时旧列可能仍有值，只取本帧实际长度 |
@@ -20,6 +21,7 @@
 | `/RealOutputs/Simulation/Arena/*` | Boundary、Solid0–23、Mark0–11、Tags、TagIds、Bumper、ContactMarker、ContactTime、ContactPair、ContactPhase、ContactImpulse、ContactPoint | 蓝方坐标。标签姿态与 ID 一一对应。Solid 是固定碰撞轮廓，Mark 只作标记。接触时间为物理子步 s，法向冲量为 N·s。物理输出只看源日志 |
 | `/RealOutputs/Simulation/Arena/*` | DefenderPose、DefenderBumper | 同一子步的陪练车位姿与保险杠闭合框。关闭时两项均为空数组，Defender 下不生成数据 |
 | `/RealOutputs/Simulation/Defender/*` | Action、DecisionTime、ObservedAt、Observed、ObservedVelocity、Forecast、Target、Request | 物理时钟 s，蓝方坐标 m 和 m/s。无观测时 ObservedAt 为 −1，观测数组为空。先看观测时间，再看动作和实际接触时间 |
+| `/RealOutputs/Simulation/Defender/*` | MassKg、Radius、Friction | 对手质量 kg、物理轮半径 m 和摩擦系数，独立于本车 |
 | `/RealOutputs/Simulation/Defender/*` | Speed、AccelerationRequest、TorqueNm、Azimuth、Grip、Volts、Amps、AmpHours、TouchSeconds、PressSeconds | 对手实际速度、请求加速度、单轮转矩、舵角 rad、牵引占比、独立电源、累计接触和连续贴压 s。双车接触看 ContactPair，可与撞柱区分 |
 | `/RealOutputs/Simulation/Optics/<相机>/*` | Actual、Nominal、ProjectedAt、ReportedAt、Sequence、Hidden、TargetCount、LatencyMs、LatencyStdDevMs、XYBaseMeters、XYFloorMeters | 光学试验专用。实装与标定外参分开。投影查历史和帧上报的曝光时刻均以 s 计。按相机与序号对照原帧及融合结果，不能用看见的目标数推断里程计接纳 |
 | `/RealOutputs/Simulation/Battery/*` | Time、Duration、WrittenAt、RawVolts、BusVolts、BeforeVolts、TotalAmps、AmpHours、WattHours、Charge、SlowDropVolts | 仅桌面物理世界。Time 是主线程结算时刻，WrittenAt 是写入主控后的时刻。先用上一帧电流积分至 BeforeVolts，再换当前负载得到 RawVolts。Charge、SlowDropVolts 仅 AGM 有 |

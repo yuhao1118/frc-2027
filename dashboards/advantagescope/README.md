@@ -25,7 +25,7 @@
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶日志没有试验用曝光字段。
 7. [开启防守车](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)后，红框和内置 KitBot 代表对手，黄框是本车。模型仅用于辨认，实际碰撞看框。需要看拦截目标时，打开对手下方隐藏的 `Simulation/Defender/Target`，橙线指向它想去的地方。「双车对抗」左轴蓝线是本车电压，红线是对车电压。右轴黄线是两车实际接触的累计秒数，底部显示对手动作。历年布局也提供该页。
 
-**没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、紫色低抓地区、绿框与标签，仍是本次练习场。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#第一次用没有自定义资产也能排查)核对。需要看训练场模型和单项计时表时，先按第 1 步准备资产再导入 training.json。
+**没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、停车框与标签，仍是本次练习场。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#第一次用没有自定义资产也能排查)核对。需要看训练场模型和单项计时表时，先按第 1 步准备资产再导入 training.json。
 
 **切回无人验收。** 先断开实时观察并结束自己的 SIM。若 `simAcceptance` 提示 5810 无法绑定，按[验收操作](../../docs/guidance/acceptance.md#无人值守-sim)核对进程。即使没有程序监听，上一条连接也可能暂时处于 FIN_WAIT_2 或 TIME_WAIT。等旧连接释放再跑，不必改端口或关掉别人的程序。
 

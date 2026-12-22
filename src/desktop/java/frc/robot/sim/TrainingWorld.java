@@ -32,14 +32,13 @@ public final class TrainingWorld implements Simulation {
       return;
     }
     power = new TrainingPower(options.battery(), options.condition(), 5);
+    arena = new Arena(ArenaModel.STEP);
     if (options.world().equals("practice")) {
-      arena = new Arena(ArenaModel.STEP, ArenaLayout::surface);
       layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
       layout.practice(options.exercise() == Exercise.BLOCKED);
       layout.course(options.course(), options.exercise() == Exercise.COURSE_BLOCKED);
     } else {
       var dimensions = Season.forWorld(options.world()).layout();
-      arena = new Arena(ArenaModel.STEP);
       layout = new ArenaLayout(dimensions.length, dimensions.width, arena);
       SeasonGeometry.build(layout, options.world(), dimensions.length, dimensions.width);
     }
@@ -86,7 +85,7 @@ public final class TrainingWorld implements Simulation {
   @Override
   public DriveAssembly.Setup drive(DriveConfig config, Field field) {
     if (arena == null) return new DriveAssembly.Setup(options.initialPose(), null);
-    var chassis = Chassis.of(config, options.condition());
+    var chassis = Chassis.of(config, options);
     layout.publish(field);
     Consumer<List<ArenaModel.Sample>> drills = samples -> {};
     if (options.world().equals("practice")) {
@@ -96,7 +95,7 @@ public final class TrainingWorld implements Simulation {
     }
     Defender other = null;
     if (options.opponent() != WorldOptions.Opponent.OFF)
-      other = new Defender(arena, chassis, options);
+      other = new Defender(arena, Chassis.nominal(config), options);
     var factory = ArenaModel.factory(arena, chassis, options.initialPose(), drills, power, other);
     return new DriveAssembly.Setup(options.initialPose(), factory);
   }

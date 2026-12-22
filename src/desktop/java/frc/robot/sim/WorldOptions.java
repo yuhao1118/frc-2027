@@ -5,6 +5,7 @@ package frc.robot.sim;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveAssembly;
+import frc.robot.subsystems.drive.DriveConfig;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -24,7 +25,45 @@ public record WorldOptions(
     String trial,
     Opponent opponent,
     Course course,
-    String pace) {
+    String pace,
+    Tires tires,
+    double frameClearanceMm) {
+  /** 新轮半径减去磨损量得到实际半径。倍率只作用于轮地摩擦。 */
+  public record Tires(double grip, double wearMm) {
+    public static final Tires NEW = new Tires(1, 0);
+
+    static Tires parse(Properties properties, String world, String condition) {
+      if (world.equals("phoenix")) {
+        reject(properties, "wheelGrip");
+        reject(properties, "wheelWearMm");
+        return NEW;
+      }
+      if (condition.equals("slick") || condition.equals("worn")) {
+        for (String key : Set.of("wheelGrip", "wheelWearMm"))
+          if (properties.containsKey("frc.sim." + key))
+            throw new IllegalArgumentException("-Pcondition=" + condition + " 不能同时指定 -P" + key);
+        if (condition.equals("slick")) return new Tires(.5, 0);
+        return new Tires(1, DriveConfig.combatA().drive().wheelRadiusMeters() * 1000 * .02);
+      }
+      double grip = number(properties, "wheelGrip", "1", "(0, 1]");
+      double wear = number(properties, "wheelWearMm", "0", "[0, 5] mm");
+      if (grip <= 0 || grip > 1) throw new IllegalArgumentException("wheelGrip 应在 (0, 1]");
+      if (wear < 0 || wear > 5) throw new IllegalArgumentException("wheelWearMm 应在 [0, 5] mm");
+      return new Tires(grip, wear);
+    }
+  }
+
+  private static double number(Properties properties, String name, String fallback, String range) {
+    String value = properties.getProperty("frc.sim." + name, fallback);
+    try {
+      double parsed = Double.parseDouble(value);
+      if (Double.isFinite(parsed)) return parsed;
+    } catch (NumberFormatException ignored) {
+      // 非数值和非有限值都在这个入口给出可用范围。
+    }
+    throw new IllegalArgumentException("-P" + name + " 需要有限数 " + range + "，收到 " + value);
+  }
+
   public enum Opponent {
     OFF,
     GUARD,
@@ -177,10 +216,15 @@ public record WorldOptions(
       reject(properties, "course");
       reject(properties, "pace");
     }
+    var tires = Tires.parse(properties, world, condition);
+    if (!world.equals("practice")) reject(properties, "frameClearanceMm");
+    double clearance = number(properties, "frameClearanceMm", "100", "大于轮胎磨损量，单位 mm");
+    if (clearance <= tires.wearMm())
+      throw new IllegalArgumentException("frameClearanceMm 必须大于 wheelWearMm，磨损后车梁不能触地");
     var pose = DriveAssembly.placement(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
         exercise, input, world, pose, seed, condition, battery, timing, trial, opponent, course,
-        pace);
+        pace, tires, clearance);
   }
 
   private static void reject(Properties properties, String key) {
@@ -228,6 +272,14 @@ public record WorldOptions(
                 condition,
                 "SimParameters",
                 "DriveConfig CombatA + training assumptions v1"));
+    if (!world.equals("phoenix")) {
+      values.put("SimWheelGrip", Double.toString(tires.grip()));
+      values.put("SimWheelWearMm", Double.toString(tires.wearMm()));
+      values.put("SimTerrain", "flat");
+      values.put("SimParameters", "DriveConfig CombatA + training assumptions v2");
+      if (world.equals("practice"))
+        values.put("SimFrameClearanceMm", Double.toString(frameClearanceMm));
+    }
     values.put("SimBattery", battery);
     values.put("SimDefender", opponent.name());
     if (exercise == Exercise.POWER) values.put("SimLoadTiming", loadTiming);

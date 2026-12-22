@@ -58,7 +58,8 @@ def streams = System.getProperty('frc.sim.vision.streams')
 if (streams != null && !(streams in ['true','false'])) {
     throw new GradleException('frc.sim.vision.streams 需要 true 或 false')
 }
-['simWorld', 'defender', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace'].each { option ->
+['simWorld', 'defender', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
+ 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
     def value = providers.gradleProperty(option).orNull
     if (value != null) {
         def key = option == 'simWorld' ? 'world' : option

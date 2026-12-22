@@ -32,6 +32,13 @@ public final class ArenaChecks {
     options
         .metadata()
         .forEach((k, v) -> assertEquals(v, first.data().get("RealMetadata/" + k, ""), k));
+    var config = DriveConfig.combatA().drive();
+    assertEquals(
+        config.wheelRadiusMeters() - options.tires().wearMm() / 1000,
+        first.number(PHYSICS + "Radius"),
+        1e-10);
+    assertEquals(
+        config.friction() * options.tires().grip(), first.number(PHYSICS + "Friction"), 1e-10);
     double dropped = first.number(PHYSICS + "DroppedSeconds");
     long lost = first.integer(PHYSICS + "Overflow");
     double time = first.number(PHYSICS + "Time");
@@ -100,27 +107,24 @@ public final class ArenaChecks {
         find(
             frames,
             before,
-            "只有左轮压带",
+            "沿北线通过",
             f -> Math.abs(truth(f).getX() - 12.95) < .04 && Math.abs(truth(f).getY() - 5.9) < .06);
-    int after = find(frames, on, "后轮驶出", f -> truth(f).getX() > 14.25);
-    var normal = frames.get(before).numbers(PHYSICS + "GripLimitNewtons");
-    var partial = frames.get(on).numbers(PHYSICS + "GripLimitNewtons");
-    var recovered = frames.get(after).numbers(PHYSICS + "GripLimitNewtons");
-    assertEquals(4, normal.length);
-    assertArrayEquals(normal, recovered, 1e-6);
-    for (int wheel = 0; wheel < 4; wheel++) {
-      assertTrue(normal[wheel] > 0);
-      double scale = 1;
-      if (wheel == 0 || wheel == 2) scale = .60;
-      assertEquals(scale, partial[wheel] / normal[wheel], 1e-6);
+    int after = find(frames, on, "越过末柱", f -> truth(f).getX() > 14.25);
+    double limit =
+        frames.getFirst().number(PHYSICS + "Friction")
+            * frames.getFirst().number(PHYSICS + "MassKg")
+            * 9.81
+            / 4;
+    for (int sample : List.of(before, on, after)) {
+      var actual = frames.get(sample).numbers(PHYSICS + "GripLimitNewtons");
+      assertEquals(4, actual.length);
+      for (double wheel : actual) assertEquals(limit, wheel, .01);
     }
     var last = frames.getLast();
     assertEquals(0, last.integer(ARENA + "ContactCount"));
     assertTrue(last.modelSpeed() < .1);
     assertNotEquals("FINISHED", last.output("Simulation/Drill/Status"), "没走起跑线不能在停车时计分");
-    System.out.printf(
-        "从上方通过，单轮牵引上限 %.2f N，左轮入带 %.2f N，右轮 %.2f N，退出 %.2f N%n",
-        normal[0], partial[0], partial[1], recovered[0]);
+    System.out.printf("从北线通过，三个截面四轮牵引上限均为 %.2f N%n", limit);
   }
 
   public static void obstacle(SimLog run) {

@@ -11,7 +11,6 @@ public final class Obstacles {
   public record Post(String name, double x, double y, double radius) {}
 
   public static final Bounds ISLAND = new Bounds(7.9, 3, 8.6, 5);
-  public static final Bounds SLICK = new Bounds(12.1, 6.05, 13.8, 7.65);
   public static final Bounds PARK = new Bounds(14.5, 3.3, 15.9, 4.7);
   public static final double START_X = 5.5;
   public static final Post SOUTH = new Post("SouthPost", 11.5, 3.08, .32);

@@ -51,7 +51,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 ![训练场内，本车从左侧绕开中央障碍，正向通过窄门](specs/20261221-frc-simulation/assets/r4-obstacle.png)
 
-- **手动**可沿长边做急停折返、进三桩区变向，或横穿场地进绿框。加 `-Pdefender=guard` 练守门对抗，换成 `-Pdefender=press` 练贴身拦截。加 `-PsimWorld=2025` 可去当年场地练习。仅模拟平面驾驶、固定障碍和标签。
+- **手动**可沿长边做急停折返、进三桩区变向，或横穿场地进绿框。加 `-PwheelGrip=0.8` 或 `-PwheelWearMm=1` [模拟旧轮](docs/reference/verification-scenarios.md#换轮胎与梁高)。加 `-Pdefender=guard` 练守门对抗，换成 `-Pdefender=press` 练贴身拦截。加 `-PsimWorld=2025` 可去当年场地练习。仅模拟平面驾驶、固定障碍和标签。
 - **自动**可用 `./gradlew run -PsimInput=gui -Pcourse=double-eight` 预摆起点，再按[摆场单](simulation/courses/practice-v3/README.md)选择对应自动项目。想直接测整车用 `./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight`，不需要驾驶站或图形窗口。
 - [可复用物理库](simulation/README.md)提供轮地作用、刚体接触和分车供电。[整车场景](docs/reference/verification-scenarios.md#物理训练场)覆盖自动、碰撞、视觉偏差和电源策略。[验收记录](specs/20261221-frc-simulation/report.md)列出哪些推断还需要实车复测。正式构建不带训练路线和物理库。
 

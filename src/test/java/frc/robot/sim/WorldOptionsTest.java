@@ -133,9 +133,113 @@ class WorldOptionsTest {
       SwerveSample p = path.sampleAt(t, false).orElseThrow();
       arena.checkFootprint(path.name(), new Pose(p.x, p.y, p.heading), .94, .94);
     }
-    assertEquals(.6, ArenaLayout.surface(13, 7));
-    assertEquals(1, ArenaLayout.surface(13, 1));
-    assertEquals(1, ArenaLayout.surface(11.5, 4));
+  }
+
+  @Test
+  void physicalTiresDoNotChangeControlOrDefender() {
+    var config = DriveConfig.combatA();
+    var defaults = WorldOptions.parse(Exercise.MANUAL, new Properties());
+    assertEquals(100, defaults.frameClearanceMm());
+    assertEquals(Chassis.nominal(config), Chassis.of(config, defaults));
+    var props = new Properties();
+    props.setProperty("frc.sim.wheelGrip", "0.8");
+    props.setProperty("frc.sim.wheelWearMm", "1");
+    props.setProperty("frc.sim.frameClearanceMm", "44.45");
+    for (var kind :
+        List.of(
+            Exercise.MANUAL, Exercise.GRIP, Exercise.POWER, Exercise.OPTICS, Exercise.DEFENSE)) {
+      var options = WorldOptions.parse(kind, props);
+      var spec = Chassis.of(config, options);
+      assertEquals(.96, spec.friction(), 1e-10);
+      assertEquals(.0498, spec.wheelRadius(), 1e-10);
+      assertEquals("44.45", options.metadata().get("SimFrameClearanceMm"));
+      assertEquals(.2008, 10 * config.drive().wheelRadiusMeters() / spec.wheelRadius() - 10, .001);
+      assertEquals(.0508, Chassis.nominal(config).wheelRadius(), 1e-10);
+      assertEquals(1.2, Chassis.nominal(config).friction());
+    }
+    props.setProperty("frc.sim.condition", "heavy");
+    assertEquals(46.2 * 1.2, Chassis.of(config, WorldOptions.parse(Exercise.GRIP, props)).massKg());
+    props.setProperty("frc.sim.condition", "weak");
+    assertEquals(.8, WorldOptions.parse(Exercise.POWER, props).tires().grip());
+    props.remove("frc.sim.condition");
+    props.setProperty("frc.sim.wheelWearMm", "5");
+    props.setProperty("frc.sim.wheelGrip", "0.0001");
+    props.setProperty("frc.sim.world", "2025");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+    props.remove("frc.sim.frameClearanceMm");
+    for (String year : List.of("2024", "2025", "2026")) {
+      props.setProperty("frc.sim.world", year);
+      var old = WorldOptions.parse(Exercise.MANUAL, props);
+      assertEquals(5, old.tires().wearMm());
+      assertEquals(.0001, old.tires().grip());
+    }
+  }
+
+  @Test
+  void aliasesApplyOnceAndCannotBeCombinedWithExplicitTires() {
+    var config = DriveConfig.combatA();
+    for (String alias : List.of("slick", "worn")) {
+      var props = new Properties();
+      props.setProperty("frc.sim.condition", alias);
+      props.setProperty("frc.sim.frameClearanceMm", "69.85");
+      var options = WorldOptions.parse(Exercise.GRIP, props);
+      var car = Chassis.of(config, options);
+      assertEquals(69.85, options.frameClearanceMm());
+      if (alias.equals("slick")) {
+        assertEquals(.6, car.friction());
+        assertEquals(.0508, car.wheelRadius(), 1e-10);
+      } else {
+        assertEquals(1.2, car.friction());
+        assertEquals(.0508 * .98, car.wheelRadius(), 1e-10);
+        assertEquals(1.016, options.tires().wearMm(), 1e-10);
+      }
+      for (String key : List.of("wheelGrip", "wheelWearMm")) {
+        props.setProperty("frc.sim." + key, "1");
+        assertThrows(
+            IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.GRIP, props));
+        props.setProperty("frc.sim.course", "sprint");
+        assertThrows(
+            IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.COURSE_AUTO, props));
+        props.remove("frc.sim.course");
+        props.remove("frc.sim." + key);
+      }
+    }
+  }
+
+  @Test
+  void rejectsInvalidTiresOrFrameBeforeRobotStartup() {
+    for (String key : List.of("wheelGrip", "wheelWearMm", "frameClearanceMm")) {
+      var props = new Properties();
+      for (String value : List.of("", "NaN", "unknown", "Infinity", "-1")) {
+        props.setProperty("frc.sim." + key, value);
+        assertTrue(
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> WorldOptions.parse(Exercise.MANUAL, props))
+                .getMessage()
+                .contains(key));
+      }
+      props.setProperty("frc.sim." + key, "1");
+      assertThrows(
+          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.LEGACY, props));
+      props.setProperty("frc.sim.world", "phoenix");
+      assertThrows(
+          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+    }
+    for (String pair :
+        List.of(
+            "wheelGrip=0",
+            "wheelGrip=1.01",
+            "wheelWearMm=5.01",
+            "frameClearanceMm=0",
+            "frameClearanceMm=1")) {
+      var props = new Properties();
+      props.setProperty("frc.sim.wheelWearMm", "1");
+      var split = pair.split("=");
+      props.setProperty("frc.sim." + split[0], split[1]);
+      assertThrows(
+          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.GRIP, props), pair);
+    }
   }
 
   @Test

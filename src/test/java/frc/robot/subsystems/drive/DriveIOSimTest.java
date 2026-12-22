@@ -166,8 +166,7 @@ class DriveIOSimTest {
   private DriveIOSim open(Pose2d initial, boolean arena) {
     var config = DriveConfig.combatA();
     if (!arena) return new DriveIOSim(config, initial, writer);
-    var factory =
-        ArenaModel.factory(new Arena(ArenaModel.STEP), Chassis.of(config, "nominal"), initial);
+    var factory = ArenaModel.factory(new Arena(ArenaModel.STEP), Chassis.nominal(config), initial);
     return new DriveIOSim(config, initial, writer, factory);
   }
 
@@ -532,7 +531,7 @@ class DriveIOSimTest {
   @Test
   void backwardMechanicalInstallationCannotHideBehindMotorFeedback() {
     var config = DriveConfig.combatA();
-    var spec = Chassis.of(config, "nominal");
+    var spec = Chassis.nominal(config);
     // 架空四轮，排除另外三轮拖着反装轮走的情况。关掉 Notifier 再比较累计轴角。
     var arena = new Arena(ArenaModel.STEP, (x, y) -> 0);
     var car = arena.car("wrong-mount", spec, new Arena.Pose(0, 0, 0));

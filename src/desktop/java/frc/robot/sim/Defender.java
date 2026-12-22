@@ -50,6 +50,7 @@ final class Defender {
       double pressSeconds) {}
 
   private final SwerveChassis body;
+  private final ChassisSpec chassis;
   private final DefenderDrive drive;
   private final Opponent mode;
   private final DefenseZone zone;
@@ -71,6 +72,7 @@ final class Defender {
   }
 
   Defender(Arena arena, ChassisSpec spec, WorldOptions options) {
+    chassis = spec;
     mode = options.opponent();
     zone = DefenseZone.forWorld(options.world());
     var start = start(options);
@@ -80,6 +82,10 @@ final class Defender {
             spec,
             new Pose(start.getX(), start.getY(), start.getRotation().getRadians()));
     drive = new DefenderDrive(body, spec, Battery.Spec.agm(.015));
+  }
+
+  ChassisSpec chassis() {
+    return chassis;
   }
 
   void apply(double time, boolean enabled, SwerveChassis robot) {

@@ -167,7 +167,7 @@ public final class ArenaModel implements DriveIOSim.Model {
     if (!samples.isEmpty()) current = samples.getLast();
     if (defender != null) {
       enabled = RobotState.isEnabled();
-      if (current.opponent() != null) DefenderLog.record(current.opponent(), chassis);
+      if (current.opponent() != null) DefenderLog.record(current.opponent(), defender.chassis());
     }
     observer.accept(samples);
     Logger.recordOutput("Simulation/Physics/TimingMs", timings);

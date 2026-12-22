@@ -126,7 +126,7 @@ record SimScenario(
               Exercise.PASSAGE),
           new SimScenario(
               "arena-north",
-              "从中央障碍上方绕行，左轮压过低抓地带",
+              "从北柱外侧直行，核对全程四轮抓地一致",
               ArenaScenario::north,
               List.of(ArenaChecks::north),
               Exercise.NORTH),

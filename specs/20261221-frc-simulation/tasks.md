@@ -7,11 +7,20 @@
 [场地与直坡](assets/r6-ramp-plan.svg) · [两种安装高度](assets/r6-clearance.svg) · [方案与文件归属](plan.md#代码放在哪里) · [新增验收](test-plan.md#r6-新增验收)
 
 - [x] 用户批准 r6 的轮胎条件、直坡、车底、传感器及整车对照。r4 平路、七份轨迹、估计与相机的对照版本为 `08e7202`。每段保留命令、日志和缺口，验收后沿原任务分支分段提交推送。
-- [ ] **第一段，胎况和梁高。** FR-14、17–18。`gradle/simtest.gradle → WorldOptions → TrainingWorld → Chassis` 只改本车。移除训练场材质回调、紫色标线和旧判据，`arena-north` 改为平路对照。补 `DefenderLog` 和 `DefenseChecks`。按 T16、T02–03 验单项、组合、别名、坏输入、对手不变。同步启动文档，标明梁高尚未接入坡面。
+- [x] **第一段，胎况和梁高。** FR-14、17–18。`gradle/simtest.gradle → WorldOptions → TrainingWorld → Chassis` 只改本车。移除训练场材质回调、紫色标线和旧判据，`arena-north` 改为平路对照。补 `DefenderLog` 和 `DefenseChecks`。按 T16、T02–03 验单项、组合、别名、坏输入、对手不变。同步启动文档，标明梁高尚未接入坡面。
 - [ ] **第二段，先在库里验证支撑和托底。** FR-15、17–19。纯库增加 `Ramp`、`GroundContact`、`VerticalMotion`，由 `Arena`、`SwerveChassis`、`Tire`、`ChassisSpec` 接入。按 T01–02、T17、T20 先做直坡轮缘和长梁中段的手算对照，再试高低梁、倒角近似对照、偏心板、镜像、退回、双车推挤、飞行与步长减半。确认原车速度区间是否确有离地窗口。若不满足，先查几何、惯量与接触，不加起跳开关或强制锁车。
 - [ ] **第三段，用同一车身驱动传感器和整车试验。** FR-15–19。`Obstacles → ArenaLayout` 建一座坡，`Chassis` 装配车梁与 MK5n 四角底板。`ArenaModel` 传两车快照，`PhoenixSwerve` 回填设备，`DriveIOSim` 与两种相机共用机身姿态。`DefenseZone` 调整绕行。`SimScenario` 注册 `arena-ramp`，`ArenaScenario` 送输入，`RampChecks` 读本次日志。按 T18、T20、T05、T07、T11 验真腾空与托底，核对三种高度的同输入样本。主源码只改 SIM 接线，防止真值进入控制。
 - [ ] **第四段，驾驶与回看。** FR-15–19。更新原训练 GLB、标线、轮廓、布局和来源。按 T19 复核直面、坡脚与端面，拍同视角高低梁的承重点、轮载和飞行画面。对照冲坡、平路绕行和落地停车，分别记录软件驾驶、真人操作和 Windows DS 覆盖。未测项单列。
 - [ ] **复核与交付。** FR-14–19。按 T19 复测原赛道、普通测试、实车包隔离和原生回放。复查实际 diff 和新增文件，对照[工程取舍](plan.md#工程取舍与反思)走一遍移坡、换车和加腹板。按[文档归属](../../docs/AGENTS.md)同步入口、日志、时序、场景和练习场说明。依[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)续写 [report.md](report.md)，嵌入本次 AdvantageScope 截图并随报告入库，保留 r4 原始结果。
+
+### 第一段验收 · 2026-12-22，macOS arm64，JDK 25
+
+`./gradlew spotlessApply build simChecks simScenarios` 通过。以下为 `./gradlew simAcceptance -Dfrc.sim.vision.streams=false -Pscenario=…` 的本机源日志短号，默认 6766、蓝方、独立 JVM。完整参数、时间和原始日志保留在 `.trae/acceptance/<场景>-<会话号>/`。不把掉帧或赛道失败计作通过。
+
+- T16 的 `arena-grip` 原胎、抓地 ×0.8、半径减 1 mm、两者合用依次为 `62046ff6 / 61d7b7b3 / 29b1daad / e34e8e6f`。`slick / worn / heavy` 为 `82f4a924 / e1242b01 / 1f6aa285`。抓地减弱后峰值滑速 0.070 → 0.910 m/s。`arena-north` 三处各轮上限 135.97 → 108.77 N（`f9aa3843 / 2a4d6719`）。验了 5 mm 边界 `dc4b595f`、低梁加 worn `db05e065`、69.85 加磨损 `d0a33f8d`。此段梁高只传参。
+- `course-auto -Pcourse=sprint` 新轮两趟完成（`54790638 / c1072dc3`），`-PwheelWearMm=1` 三趟有效样本都在 Q 折返失败（`0543e1ce / 3a13c260 / 6a9e739d`），x 分别到 14.734、14.761、14.759 m。`3a13c260` 前进约 10 m 时，实际轮程 10.004 m，按名义半径 10.205 m，真实位移 10.007 m，融合 10.046 m，峰值滑速 0.0012 m/s。最远时融合与真值只差约 4 mm，已超过 14.5 m 目标约 26 cm。控制结果为 SUCCESS 仍不计过关。保留实际控制和判分。
+- T02–03 的驾驶、顶墙、静止与侧撞对照 `5294e8fd / 9a3c3b99 / 47248e44 / b3fe9e1d`。`arena-defense -Pdefender=press` 原胎与组合 `997480bf / 46098e28` 对手配置一致。`arena-optics`、`arena-power`、2024–26 三图 `arena-passage` 传轮胎条件通过（`29901d0f / 9440e896 / 88007e6e / 2225efad / 7e662f1f`）。`run -PwheelWearMm=1` 进入训练场且无驾驶输入。两别名冲突、净空不足、旧场景、非法倍率、历史图梁高、回放、练习构建、原厂选项共九次按预期拒绝。手动 GUI 和 DS 留到 T19。
+- 首轮磨损 `1f95be92`、两趟紧逼 `4e899cf5 / c41b157d`、两趟侧撞 `9bf90f8a / 09db6747` 和一趟旧轮折返 `10267e1a` 分别丢了 27.5、2.5、10、5、25、2.5 ms，已作废并另跑。侧撞 `09db6747` 的回调间隔达到 43.57 ms，该批求解 1.36 ms。没有改动子步预算或丢时门槛。
 
 最大风险是尖棱与硬件同时承重时的求解稳定性。T17、T20 没有通过时可保留已独立验收的胎况功能。若需要换引擎、改实车控制或模型标定、移动坡或放宽验收，先带失败证据在本目录重审。
 
