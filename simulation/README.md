@@ -11,7 +11,7 @@
 | 想改什么 | 从哪里开始 |
 | --- | --- |
 | 车体几何、轴和接触 | [physics](src/main/java/org/frcsim/physics/) 生成 MJCF，[JNI](src/main/c/) 批量传递数据并调用 MuJoCo 3.11.0 |
-| 轮胎力、电池与防守行为 | [BrushTire](src/main/java/org/frcsim/physics/BrushTire.java)、[power](src/main/java/org/frcsim/power/)、[defense](src/main/java/org/frcsim/defense/) 只依赖独立库 |
+| 轮胎力和电池 | [BrushTire](src/main/java/org/frcsim/physics/BrushTire.java)、[power](src/main/java/org/frcsim/power/) 只依赖独立库 |
 | 接 WPILib / CTRE / 相机 | [wpilib2027](wpilib2027/org/frcsim/wpilib/) 适配对应年度厂商接口 |
 | 修改场地或添加一种车辆 | [2024 Crescendo](fields/crescendo/)、[2025 Reefscape](fields/reefscape/)、[2026 Rebuilt](fields/rebuilt/) 和[通用练习场](fields/practice/) 各自维护几何。[共用代码](src/course/java/org/frcsim/course/) 处理场地选择和布置。[robots/combat-a](robots/combat-a/) 给出本车尺寸、接线、输出与时钟 |
 | 改驾驶输入或自动控制 | 在机器人[整车场景](../src/simtest/java/frc/robot/)、[普通自动](../src/main/java/frc/robot/opmode/auto/)与[部署资源](../src/main/deploy/)中修改 |
@@ -35,9 +35,9 @@
 
 车底使用离散实体。换车时从 [Chassis](robots/combat-a/java/frc/sim/combata/Chassis.java) 对照梁、各模组底板、保险杠、车轴和质心的实际尺寸。梁高从新轮平地量起。降低梁只移动梁。新加腹板要单独描述它的位置与厚度。轮载为零时还可能有车底、保险杠或其他车支撑。看[过坡验证](../docs/reference/verification-scenarios.md#冲坡回中和托底)区分这些情形。
 
-## 加一台陪练车
+## 复现固定碰撞
 
-[Defender](src/main/java/org/frcsim/defense/Defender.java) 和本车在相同世界受力，有自己的动力和电池。守门和紧逼使用延迟约 150 ms 的位置与速度，向前推算 0.4 s，再结合场地给出的可行区域选择目标。追撞验收用预定时间的驱动输入。动作不能读取本车的控制请求、路径或融合位置。
+只有[固定侧撞](../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞会装配 [ImpactCar](robots/combat-a/java/frc/sim/combata/impact/ImpactCar.java)。它有独立的车轮和电池，按物理时间表启动、制动。两车之间的力由 MuJoCo 接触求解。普通驾驶、自动路线和耐久试验都只加载本车。
 
 ## Phoenix 6 适配
 

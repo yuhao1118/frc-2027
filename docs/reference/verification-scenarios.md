@@ -22,11 +22,11 @@
 | arena-tour、arena-obstacle | 同一局能否从蓝方桩区开到红方再回来。机器人能否随选择切换自动预览，自动能否绕中央障碍、穿窄门、绕末柱、停进框 |
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
 | arena-restart | 取消 arc 后不回起点就直接启动，核对程序和实际终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
-| arena-endurance | 连续 60 s 行驶，另加 `-Pdefender=guard` 对照双车。查求解耗时、主循环、队列和丢时 |
+| arena-endurance | 单车连续行驶 60 s。查求解耗时、主循环、队列和丢时 |
 
 ### 换轮胎与梁高
 
-在桌面端给一局指定车况。只改本车，地图、陪练车和程序里的标称轮径、控制增益不变。每次重启重新取值。
+在桌面端给一局指定车况。只改本车，地图、碰撞测试车和程序里的标称轮径、控制增益不变。每次重启重新取值。
 
 | 可选参数 | 含义与范围 |
 | --- | --- |
@@ -69,20 +69,15 @@
 
 判断离地要把轮子和车底一起看。四轮和车底净距都大于 1 mm、无承重或碰撞并连续 20 ms 才算完整腾空。持续要求前进、动力正常、无外部阻挡时，半秒内车心任两点相距不超过 50 mm，且坡面或脊顶支撑车底平均达到车重的 30%，判持续托底。它与最后能否滑过去可以同时成立。详见[过坡验收](../../specs/20261221-frc-simulation/test-plan.md#r6-新增验收)。
 
-### 双车对抗与侧撞
+### 固定侧撞
 
 ```sh
 ./gradlew simAcceptance -Pscenario=arena-contact -Pcondition=still
 ./gradlew simAcceptance -Pscenario=arena-contact -Pcondition=side
-./gradlew simAcceptance -Pscenario=arena-defense -Pdefender=off
-./gradlew simAcceptance -Pscenario=arena-defense -Pdefender=guard
-./gradlew simAcceptance -Pscenario=arena-defense -Pdefender=press
 ```
 
 - 静止和侧撞都先在禁用时建立视觉历史再启动。侧撞车从 (6.2,1.6) 固定等 1.5 s 避开电梯复位电流，再向北加速 1.1 s，随后制动。观察碰前两车各自的电流、横移、轮程和碰后融合误差。没有 `-Pcondition` 时仍为原来顶中央障碍后退的测试。
-- 防守对照从 (5,4) 起步，绕中央障碍南侧，在门前切回中路。前半程以相同位置触发转弯，过中线后按相同手柄时序开，不读取防守车决定下一步。门前回中后，把左杆向前推 36% 保持 5.65 s，再回中 2.65 s。检查有无接触、停车位置、持续贴压、退让和再拦截。只走到窄门，不要求到红方停框。
-- 追加 `-Pcondition=north` 或 `-Pcondition=south` 对照假动作，搭配 guard。看见至少 150 ms 前的位置和速度，每 100 ms 决定一次，最多外推 0.4 s。另用 `-PsimWorld=2024`、`2025` 或 `2026` 验各年守门起点和横移。
-- 训练中可在驾驶站自行变线。看 `Simulation/Defender/Action`、`ObservedAt`、`Target`、`TouchSeconds` 和 `Simulation/Arena/ContactPair`。自动脚本只证明试过这组动作，哪种路线有效还要换打法验证。
+- 在训练布局中看测试车和本车是否接触。对照 `Simulation/ImpactCar/ElapsedSeconds`、`Request` 与 `Simulation/Arena/ContactPair`，区分开始驱动和真正撞上的时刻。
 
 ### 历年场地
 

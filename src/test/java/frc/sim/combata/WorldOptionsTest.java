@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Properties;
 import org.frcsim.course.ArenaLayout;
 import org.frcsim.course.Course;
-import org.frcsim.defense.Defender.Opponent;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.junit.jupiter.api.Test;
@@ -128,7 +127,7 @@ class WorldOptionsTest {
   }
 
   @Test
-  void physicalTiresDoNotChangeControlOrDefender() {
+  void physicalTiresDoNotChangeControlOrNominalChassis() {
     var config = DriveConfig.combatA();
     var defaults = WorldOptions.parse(Exercise.MANUAL, new Properties());
     assertEquals(100, defaults.frameClearanceMm());
@@ -139,7 +138,7 @@ class WorldOptionsTest {
     props.setProperty("frc.sim.frameClearanceMm", "44.45");
     for (var kind :
         List.of(
-            Exercise.MANUAL, Exercise.GRIP, Exercise.POWER, Exercise.OPTICS, Exercise.DEFENSE)) {
+            Exercise.MANUAL, Exercise.GRIP, Exercise.POWER, Exercise.OPTICS, Exercise.CONTACT)) {
       var options = WorldOptions.parse(kind, props);
       var spec = Chassis.of(config, options);
       assertEquals(.96, spec.friction(), 1e-10);
@@ -271,11 +270,14 @@ class WorldOptionsTest {
       var layout = RobotHardwareSim.buildLayout(world, options, field);
       world.car(
           "Robot", spec, RobotHardwareSim.place(layout, "Robot", options.initialPose(), spec));
-      if (options.opponent() != Opponent.OFF)
-        world.car(
-            "Defender",
-            spec,
-            RobotHardwareSim.place(layout, "Defender", options.defenderStart(), spec));
+      options
+          .impactTrial()
+          .ifPresent(
+              trial ->
+                  world.car(
+                      "ImpactCar",
+                      spec,
+                      RobotHardwareSim.place(layout, "ImpactCar", trial.start(), spec)));
     }
   }
 }

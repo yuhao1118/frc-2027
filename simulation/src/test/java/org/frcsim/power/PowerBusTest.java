@@ -85,10 +85,10 @@ class PowerBusTest {
 
   @Test
   void otherCarsAndBackwardsTimeDoNotChangeTheEnergyAccount() {
-    var defender = new PowerBus(() -> time, PowerBus.instantaneous(a -> 12 - .02 * a), 0);
-    var motor = defender.register("Motor", .005);
+    var otherBus = new PowerBus(() -> time, PowerBus.instantaneous(a -> 12 - .02 * a), 0);
+    var motor = otherBus.register("Motor", .005);
     motor.publish(12, 150, true);
-    assertEquals(9, defender.sample().voltage().after());
+    assertEquals(9, otherBus.sample().voltage().after());
     assertEquals(5, bus.sample().amps());
     time = 1;
     var charged = bus.sample();
@@ -100,7 +100,7 @@ class PowerBusTest {
     time = 1.1;
     assertEquals(5.5 / 3600, bus.sample().ampHours(), 1e-12);
     assertThrows(IllegalStateException.class, () -> bus.register("Late", .005));
-    assertEquals(9, defender.volts());
+    assertEquals(9, otherBus.volts());
   }
 
   @Test

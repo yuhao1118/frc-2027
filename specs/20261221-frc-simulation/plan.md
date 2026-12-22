@@ -1,4 +1,44 @@
-# r8 设计 · 车手、机器人、场地各管什么
+# 设计 · 移除自动防守
+
+## r9 移除自动防守
+
+**r9 已批准** · [本轮目标](spec.md#r9-先移除自动防守) · [现状证据](research.md#r9-谁在决定第二台车怎么开) · [D1–D3](test-plan.md#r9-如何验证删除范围)
+
+手动、自动、历史场地及耐久只装配本车。只有 `arena-contact/side` 和 `arena-ramp/push` 通过原场景参数触发固定碰撞。保留同一世界、同一步长、同一设备回调和原有起点校验。其他场景不建第二台车、不分配第二块电池。
+
+| 位置 | 调整 |
+| --- | --- |
+| `simulation/src/main/java/org/frcsim/defense/`、`simulation/src/course/java/org/frcsim/course/DefenseZone.java` | 删除防守包和各场地防区。移除观测历史、预测、目标选择、绕柱、回防、缠斗和脱困。独立库仍能在一个世界内添加多个刚体 |
+| `simulation/robots/combat-a/…/combata/impact/` | 把确有用途的定时动作和原有受限轮轴驱动放入 `ImpactCar`、包内的 `ImpactDrive`。只有该车自己的车身、独立电池、物理时间和启动状态能影响输出。无本车引用、通用策略接口或手动开关 |
+| `WorldOptions`、`RobotHardwareSim`、`PhysicsLoop` | 移除 `DEFENSE` 和 `Opponent`。由既有试验和条件确定是否装配测试车，按现有顺序在物理步前施加轴转矩、步后获取快照。停用时撤掉转矩，重启重计时，关停顺序不变 |
+| `gradle/simtest.gradle`、`src/simtest/` | 删除转发和场景入口。Gradle 对遗留 `-Pdefender` 及直接输入的 `-Dfrc.sim.defender` 明示已移除，避免未知属性被忽略。移除假动作和双车耐久分支。保留原 `side`、`still`、`push` 输入与断言 |
+| `src/test/`、`simulation/src/test/` | 删除策略测试，保留摆位、坡前受撞、接触冲量和两块电池隔离的覆盖。独立多车物理测试不依赖防守代码 |
+| 日志、布局及操作说明 | 依下节清理。只撤下失效命令和使用说明，保留已归档结果及其时代背景 |
+
+**时间表**沿用 r8 的物理时钟和开始时刻。侧撞车在 (6.2, 1.6) m，朝向 90°，等待 1.5 s，向场地 +Y 请求 3 m/s，到 2.6 s 制动。追撞车在 (7.5, 7.15) m，朝向 0°，向 +X 请求 3 m/s，到 1.6 s 制动。保持原来按 0.1 s 取动作的边界。速度为请求值，车轮驱动、打滑、供电、接触和动量仍由原模型决定。禁止直接写位置或速度。
+
+**观测迁移**。删除 `Simulation/Run/Defender`、`Simulation/Defender/*` 和 `Simulation/Arena/Defender*`。只为固定碰撞保留 `Simulation/ImpactCar/` 下的位姿、保险杠和原物理断言用到的运动、受力、供电及有效性字段。接触对中的物体名改为 `ImpactCar`。删除观察、预测、退让等策略字段，禁止用新前缀照搬整张旧表。切换到单车时清空测试车图层。同步 `WorldLog`、`FieldLog`、原 `DefenderLog`、`ArenaChecks`、`ImpactChecks` 和布局。两份布局撤下「双车对抗」，训练图只在撞车试验显示测试车，历年图无此绑定。新布局无法显示旧防守专属字段，可从 r8 对应提交取原布局。机器人 `processInputs` 和 REPLAY 数据源不变。
+
+## 目录讨论稿
+
+以下只回答目录和命名反馈，**不计入 r9 的实施范围**。本次要删去的防守代码不再出现在目标结构中。
+
+- **按直接使用的 SDK 分包**。保留一个 `simadapter` 编译入口。建议根目录 `simulation/adapters/java/org/frcsim/`，下设 `ctre`、`wpilib`、`photonvision`、`limelight`。版本由工程依赖声明。需要同时维护两个不兼容版本时再增设编译边界。允许 CTRE、视觉适配使用 WPILib 通用类型和官方模型。WPILib 包不引入相机或电机厂商。
+- **按本车承担的工作命名**。独立库用物理对象名，适配器用 SDK 名，车型用装配、安装、接线和观测名。保留单一服务入口，目录名 `combat-a` 表示车型。下面是三个问题对应的落点。
+
+| 下次改什么 | 独立库 | 厂商适配 | Combat A |
+| --- | --- | --- | --- |
+| 更换模组与传动 | `SwerveChassis`、`ChassisSpec` 描述运动与输入 | `ctre/PhoenixSwerve` 读写设备 | `installation/ChassisAssembly` 由本车数据装出规格，`MotorWiring` 接电机和编码器 |
+| 增加用电设备 | `Battery`、`PowerBus` 计算供电 | `ctre/PhoenixLoads` 采电流，`wpilib/PowerPanel` 写入和恢复 HAL | `installation/OnboardPower` 确定支路和设备次序，日志另记 |
+| 改相机安装 | 不依赖相机 SDK | `photonvision/PhotonCameraRig` 管曝光历史与 `ExposureCamera`，`limelight/LimelightCameraRig` 管地图与管线 | `installation/InstalledCameras` 选择相机、安装偏差与遮挡，向两端传同一份车身位姿 |
+
+接线入口可从 `RobotHardwareSim` 改为 `CombatASimulation`，同步服务文件。物理时钟只推进一次。车身位姿转换由仿真快照提供，镜头和日志各自消费。将来做轮组动画时，`logging/ChassisLog` 用同一批轮轴数据生成显示位姿，车模和布局仍在 `dashboards/advantagescope`。不为整理目录开放 MuJoCo 内部方法。
+
+**取舍**。现在 `PowerPanel` 自己读电机，若拆分应保留设备去重、每次只取一次实际电流、读后立即检查状态和断开时恢复供电。现有 `PhoenixLoads` 只是候选，不能与旧路径同时采样。视觉拆分保留混装测试、初始化失败清理和各自的曝光时间。后续如要实施，再单独评审导入路径、测试调用和包内可见性。
+
+---
+
+## r8 设计 · 车手、机器人、场地各管什么
 
 **r8 已批准** · [返回总览](spec.md) · [实现依据](research.md) · [测试编号](test-plan.md)
 
@@ -175,7 +215,7 @@ src/
 ---
 
 <details>
-<summary>历史记录 · r6 已实施的工程方案。以下保留当时的决定和结果，当前方案以上方 r8 为准。</summary>
+<summary>历史记录 · r6 已实施的工程方案。以下保留当时的决定和结果，当前范围见页首 r9。</summary>
 
 [本轮要解决的问题](spec.md) · [实查的源码与几何余量](research.md#飞坡依据) · [沿用的系统设计](#1-从两种使用方式往里读) · [任务](tasks.md#r6-实施顺序) · [验收](test-plan.md#r6-新增验收)
 

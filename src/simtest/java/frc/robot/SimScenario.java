@@ -8,7 +8,6 @@ import frc.robot.course.CourseChecks;
 import frc.robot.course.CourseScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
-import frc.robot.drive.DefenseChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
 import frc.robot.drive.RampChecks;
@@ -104,7 +103,7 @@ record SimScenario(
               Exercise.POWER),
           new SimScenario(
               "arena-endurance",
-              "沿长边反复加减速，单车或双车连续观测 60 秒",
+              "沿长边反复加减速，单车连续观测 60 秒",
               DriveScenario::endurance,
               List.of(DriveChecks::endurance),
               Exercise.ENDURANCE),
@@ -114,12 +113,6 @@ record SimScenario(
               ArenaScenario::contact,
               List.of(ArenaChecks::contact),
               Exercise.CONTACT),
-          new SimScenario(
-              "arena-defense",
-              "相同驾驶动作对照无车、守门、紧逼及假动作",
-              ArenaScenario::defense,
-              List.of(DefenseChecks::defense),
-              Exercise.DEFENSE),
           new SimScenario(
               "arena-field",
               "练习场穿门撞柱或历年场馆接触与脱离",

@@ -89,7 +89,7 @@ final class ImpactChecks {
       for (int i = 0; i < pairs.length; i++) {
         if (forces[i] <= 0) continue;
         assertTrue(
-            pairs[i].equals("Defender/Robot") || pairs[i].equals("Robot/Defender"),
+            pairs[i].equals("ImpactCar/Robot") || pairs[i].equals("Robot/ImpactCar"),
             "撞到其他障碍 " + pairs[i]);
         first = Math.min(first, times[i]);
         impulse += forces[i];

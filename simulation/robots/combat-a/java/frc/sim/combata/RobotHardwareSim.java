@@ -11,13 +11,11 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.sim.combata.WorldOptions.Exercise;
+import frc.sim.combata.impact.ImpactCar;
 import java.util.List;
 import org.frcsim.course.ArenaLayout;
 import org.frcsim.course.Course;
-import org.frcsim.course.DefenseZone;
 import org.frcsim.course.SeasonGeometry;
-import org.frcsim.defense.Defender;
-import org.frcsim.defense.Defender.Opponent;
 import org.frcsim.physics.ChassisSpec;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
@@ -31,7 +29,7 @@ public final class RobotHardwareSim implements SimHardware {
   private VehiclePower power;
   private Cameras cameras;
   private PhysicsLoop loop;
-  private Defender defender;
+  private ImpactLog impactLog;
   private WorldLog log;
   private boolean closed;
 
@@ -52,17 +50,14 @@ public final class RobotHardwareSim implements SimHardware {
       var config = DriveConfig.combatA();
       var spec = Chassis.of(config, options);
       var car = world.car("Robot", spec, place(layout, "Robot", options.initialPose(), spec));
-      if (options.opponent() != Opponent.OFF) {
-        var rival = Chassis.nominal(config);
-        var start = place(layout, "Defender", options.defenderStart(), rival);
-        var other = world.car("Defender", rival, start);
-        defender =
-            new Defender(
-                other,
-                rival,
-                options.opponent(),
-                DefenseZone.forWorld(options.world()),
-                PhysicsLoop.STEP);
+      ImpactCar impactCar = null;
+      var trial = options.impactTrial();
+      if (trial.isPresent()) {
+        var nominal = Chassis.nominal(config);
+        var start = place(layout, "ImpactCar", trial.get().start(), nominal);
+        var body = world.car("ImpactCar", nominal, start);
+        impactCar = new ImpactCar(body, nominal, trial.get());
+        impactLog = new ImpactLog(nominal);
       }
       world.start();
       String condition =
@@ -77,7 +72,7 @@ public final class RobotHardwareSim implements SimHardware {
           new PhysicsLoop(
               world,
               car,
-              defender,
+              impactCar,
               Actuators.drive(drive),
               Actuators.elevator(lift, ElevatorConfig.combatA()),
               power);
@@ -134,7 +129,7 @@ public final class RobotHardwareSim implements SimHardware {
     power.publish(current.power(), snapshot.power());
     cameras.update(pose);
     log.record(snapshot, pose);
-    if (last.opponent() != null) DefenderLog.record(last.opponent(), defender.chassis());
+    if (last.impact() != null) impactLog.record(last.impact());
   }
 
   @Override

@@ -23,9 +23,9 @@ final class FieldLog {
     publish("Solid", layout.solids(), 24);
     publish("Mark", layout.markings(), 12);
     Logger.recordOutput("Simulation/Arena/RampOutline", layout.rampOutline());
-    Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[0]);
-    Logger.recordOutput("Simulation/Arena/DefenderPose3d", new Pose3d[0]);
-    Logger.recordOutput("Simulation/Arena/DefenderBumper", new Translation2d[0]);
+    Logger.recordOutput("Simulation/ImpactCar/Pose", new Pose2d[0]);
+    Logger.recordOutput("Simulation/ImpactCar/Pose3d", new Pose3d[0]);
+    Logger.recordOutput("Simulation/ImpactCar/Bumper", new Translation2d[0]);
   }
 
   private static void publish(String key, List<Translation2d[]> layers, int size) {

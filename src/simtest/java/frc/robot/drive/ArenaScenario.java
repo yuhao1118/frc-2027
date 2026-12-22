@@ -151,37 +151,6 @@ public final class ArenaScenario {
     session.hold("停车", pad, .8);
   }
 
-  public static void defense(SimSession s, PoseState pose) {
-    var options = WorldOptions.read(Exercise.DEFENSE);
-    var pad = GamepadState.xbox();
-    s.select(Mode.TELEOP, "Teleop");
-    s.hold("等待冷启动电流信号", pad, 2.50);
-    s.waitFor(
-        "供电和定位就绪", () -> pose.healthy() && s.output("RobotState/Power/Profile").equals("NORMAL"));
-    s.enable();
-    if (!options.world().equals("practice") || !options.condition().equals("nominal")) {
-      double stick = -.46;
-      if (options.condition().equals("south")) stick = .46;
-      s.hold("起步前观察", pad, .45);
-      s.hold("横移试探", pad.leftStick(stick, 0), .85);
-      s.hold("回中观察对手", pad, 1.25);
-      return;
-    }
-    // 同一组输入。中央障碍前只有本车，过中线后不再根据位置或防守车改动作。
-    s.hold("斜向起步", pad.leftStick(.46, -.45), .10);
-    s.waitFor("南侧绕开", () -> pose.getPose().getY() < 2.28);
-    s.hold("回中", pad, .4);
-    s.hold("经过下侧通道", pad.leftStick(0, -.64), .10);
-    s.waitFor("过中线", () -> pose.getPose().getX() > 8.32);
-    s.hold("对准门前", pad.leftStick(0, -.64), .65);
-    s.hold("收油", pad, .35);
-    s.hold("向北切入", pad.leftStick(-.64, 0), 1.15);
-    s.hold("门前回中", pad, .28);
-    // 三组都慢推通过同一段直道，让紧逼车有时间持续贴压、后退、再拦截。
-    s.hold("慢推穿门", pad.leftStick(0, -.36), 5.65);
-    s.hold("观察受阻与再拦截", pad, 2.65);
-  }
-
   public static void passage(SimSession s, PoseState pose) {
     start(s, pose);
     var pad = GamepadState.xbox();

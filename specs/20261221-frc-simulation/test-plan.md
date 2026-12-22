@@ -1,4 +1,37 @@
-# r8 验收 · 先证明物理，再评价机器人
+# 验收 · 单车驾驶与碰撞试验
+
+## r9 如何验证删除范围
+
+**r9 已批准，结果见[报告](report.md)。** 只针对[本轮变化](spec.md#r9-先移除自动防守)。沿用 r8 的有效性和物理判据，不重跑完整参数扫描。
+
+### D1 入口与边界
+
+- 运行 `./gradlew :simulation:test test simChecks simScenarios`。保留碰撞、坡前摆位和两车独立供电等测试。场景列表不含 `arena-defense`，`arena-endurance` 只描述单车。检查构建中的普通机器人和 REPLAY 依赖未改变。
+- 旧的 `-Pdefender=guard`、`press`、`off` 及直接指定旧系统属性应在开局前明确失败。旧 `arena-defense` 无法选择。新启动器没有同义开关。复核 `src/main`、物理参数、自动路线无改动。
+- 从 SimGUI 的 `./gradlew run -PsimInput=gui`、DS 入口和历史场地走读到装配。普通场景只装本车，自动选择仍由机器人提供。未实际接手柄或驾驶站的部分只记走读。
+
+### D2 仍能重复撞车
+
+分别用新日志核对下列场景，保持原有丢时、溢出、车身越界和定位恢复断言。
+
+```sh
+./gradlew simAcceptance -Pscenario=arena-contact
+./gradlew simAcceptance -Pscenario=arena-contact -Pcondition=still
+./gradlew simAcceptance -Pscenario=arena-contact -Pcondition=side
+./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=push -Dfrc.sim.seed=6766
+```
+
+- 普通接触仍能顶住中央障碍再退开。静止对照没有测试车和车间冲量，横移与里程差均小于 1 cm。
+- 侧撞车只按固定时间表运动。冲量大于 1 N·s，横移超过 2.5 cm 且大于轮程，里程差超过 2 cm。保留碰前供电隔离、定位恢复和不重置估计的原检查。
+- 坡前追撞保留 `ImpactChecks` 对后车正冲量、离地、空转与落地恢复的原检查。核对动作时间、停用后撤销驱动力和重启计时，禁止给本车直接加速度或改位姿。
+
+### D3 显示和说明
+
+在 AdvantageScope 中用本轮日志核对训练与历年布局。移除防守目标和双车对抗页。训练布局在侧撞时能看见测试车，切回单车后没有残影。核对新旧键、接触对和引用路径，活动入口不再推荐防守命令。回看历史防守记录时使用旧版布局。保留历史报告，不把静态检查写成驾驶验证。
+
+---
+
+## r8 验收 · 先证明物理，再评价机器人
 
 **已批准的测试计划，实测另记报告。** [总览](spec.md) · [接线与时间](plan.md#一次真实的力和反馈) · [迁移顺序](tasks.md)。M0–M7 对应本轮，原 T01–20 的试验输入与读数门槛留在页末。
 
@@ -66,7 +99,7 @@
 ---
 
 <details>
-<summary>历史记录 · T01–20 的原始输入与量化门槛。以下保留当时的决定和结果，当前方案以上方 r8 为准。</summary>
+<summary>历史记录 · T01–20 的原始输入与量化门槛。以下保留当时的决定和结果，当前范围见页首 r9。</summary>
 
 本轮先看 [T16–20](#r6-新增验收)。[实际结果](tasks.md#第四段验收)与[试次记录](report.md#r6-试次索引)分开列出通过、失败和证据无效的场次。r4 的原始记录见[任务](tasks.md)和[报告](report.md)，原计划保留在 [08e7202](https://github.com/yuhao1118/frc-2027/blob/08e72020da6dfd47f3ca27fe5be65f8ac0956722/specs/20261221-frc-simulation/test-plan.md)。以下 T01–15 沿用已有要求，T06 的场地区域改按 r6 检查。以 [spec](spec.md) 确定范围，以 [实施计划](plan.md) 确定物理与日志语义。
 

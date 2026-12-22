@@ -4,12 +4,12 @@ package frc.sim.combata;
 
 import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.sim.combata.impact.ImpactCar.Trial;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import org.frcsim.course.Course;
-import org.frcsim.course.DefenseZone;
 import org.frcsim.course.SeasonGeometry;
-import org.frcsim.defense.Defender.Opponent;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
@@ -21,7 +21,6 @@ public record WorldOptions(
     long seed,
     String condition,
     String battery,
-    Opponent opponent,
     Course course,
     Tires tires,
     double frameClearanceMm) {
@@ -65,7 +64,6 @@ public record WorldOptions(
     FIELD,
     PASSAGE,
     CONTACT,
-    DEFENSE,
     TOUR,
     NORTH,
     RAMP,
@@ -100,13 +98,14 @@ public record WorldOptions(
     if (historical) Season.forWorld(world);
     boolean allowed =
         switch (exercise) {
-          case MANUAL, FIELD, DEFENSE -> true;
+          case MANUAL, FIELD -> true;
           case PASSAGE -> historical;
           default -> !historical;
         };
     if (!allowed)
       throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
     reject(properties, "trial");
+    reject(properties, "defender");
     String defaultCondition = "nominal";
     if (exercise == Exercise.RAMP) defaultCondition = "slow";
     String condition = properties.getProperty("frc.sim.condition", defaultCondition);
@@ -130,9 +129,6 @@ public record WorldOptions(
     } else if (exercise == Exercise.CONTACT) {
       if (!Set.of("nominal", "side", "still").contains(condition))
         throw new IllegalArgumentException("未知接触对照 " + condition);
-    } else if (exercise == Exercise.DEFENSE) {
-      if (!Set.of("nominal", "north", "south").contains(condition))
-        throw new IllegalArgumentException("未知防守对照 " + condition);
     } else if (exercise == Exercise.POWER) {
       if (!Set.of("nominal", "weak", "partial").contains(condition))
         throw new IllegalArgumentException("未知电池工况 " + condition);
@@ -148,25 +144,6 @@ public record WorldOptions(
       throw new IllegalArgumentException("未知供电模型 " + battery);
     if (battery.equals("wpilib") && (condition.equals("weak") || condition.equals("partial")))
       throw new IllegalArgumentException("WPILib 默认电池没有内阻和电量档位");
-    Opponent opponent =
-        switch (properties.getProperty("frc.sim.defender", "off")) {
-          case "off" -> Opponent.OFF;
-          case "guard" -> Opponent.GUARD;
-          case "press" -> Opponent.PRESS;
-          default -> throw new IllegalArgumentException("defender 只支持 off、guard、press");
-        };
-    if (opponent != Opponent.OFF
-        && (properties.containsKey("frc.sim.course")
-            || (exercise != Exercise.MANUAL
-                && exercise != Exercise.DEFENSE
-                && exercise != Exercise.ENDURANCE)))
-      throw new IllegalArgumentException("此场景不支持防守车");
-    if (exercise == Exercise.RAMP && condition.equals("push")) opponent = Opponent.PUSH;
-    if (exercise == Exercise.CONTACT && condition.equals("side")) opponent = Opponent.FIXED;
-    if (exercise == Exercise.DEFENSE
-        && (historical || !condition.equals("nominal"))
-        && opponent != Opponent.GUARD)
-      throw new IllegalArgumentException("历史场地与假动作对照需指定 -Pdefender=guard");
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     String start =
         switch (exercise) {
@@ -174,7 +151,6 @@ public record WorldOptions(
           case OPTICS -> "4.2,3.9,0";
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "6.2,4,0";
-          case DEFENSE -> "5,4,0";
           case FIELD -> "9.95,4,0";
           case OBSTACLE -> "5,4,0";
           case TOUR -> "3,4,0";
@@ -193,11 +169,6 @@ public record WorldOptions(
       if (exercise == Exercise.PASSAGE) start = SeasonGeometry.passage(world);
       if (exercise == Exercise.FIELD)
         start = "2," + Season.forWorld(world).layout().width / 2 + ",0";
-    }
-    if (exercise == Exercise.DEFENSE && (historical || !condition.equals("nominal"))) {
-      var home = DefenseZone.forWorld(world).home();
-      start = (home.x() - 1.65) + "," + home.y() + ",0";
-      if (!historical) start = "6.8,4,0";
     }
     Course course = null;
     boolean chosen = properties.containsKey("frc.sim.course");
@@ -218,7 +189,7 @@ public record WorldOptions(
       throw new IllegalArgumentException("frameClearanceMm 必须大于 wheelWearMm，磨损后车梁不能触地");
     var pose = placement(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
-        exercise, input, world, pose, seed, condition, battery, opponent, course, tires, clearance);
+        exercise, input, world, pose, seed, condition, battery, course, tires, clearance);
   }
 
   private static void reject(Properties properties, String key) {
@@ -237,11 +208,10 @@ public record WorldOptions(
     return new Pose2d(x, y, Rotation2d.fromDegrees(yaw));
   }
 
-  Pose2d defenderStart() {
-    if (opponent == Opponent.PUSH) return new Pose2d(7.5, 7.15, Rotation2d.ZERO);
-    if (opponent == Opponent.FIXED) return new Pose2d(6.2, 1.6, Rotation2d.fromDegrees(90));
-    var home = DefenseZone.forWorld(world).home();
-    return new Pose2d(home.x(), home.y(), Rotation2d.fromDegrees(180));
+  Optional<Trial> impactTrial() {
+    if (exercise == Exercise.CONTACT && condition.equals("side")) return Optional.of(Trial.SIDE);
+    if (exercise == Exercise.RAMP && condition.equals("push")) return Optional.of(Trial.PUSH);
+    return Optional.empty();
   }
 
   public String layoutId() {

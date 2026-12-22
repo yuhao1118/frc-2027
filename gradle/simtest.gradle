@@ -70,7 +70,11 @@ def streams = System.getProperty('frc.sim.vision.streams')
 if (streams != null && !(streams in ['true','false'])) {
     throw new GradleException('frc.sim.vision.streams 需要 true 或 false')
 }
-['simWorld', 'defender', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
+// 旧参数不能静默退化成单车试跑。
+if (providers.gradleProperty('defender').isPresent() || providers.systemProperty('frc.sim.defender').isPresent()) {
+    throw new GradleException('已移除自动防守，请去掉 -Pdefender 或 -Dfrc.sim.defender')
+}
+['simWorld', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
  'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
     def value = providers.gradleProperty(option).orNull
     if (value != null) {

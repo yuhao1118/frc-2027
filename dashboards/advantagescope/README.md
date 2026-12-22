@@ -23,7 +23,7 @@
 4. 在「车辆与自动」核对本次世界、路线文件、结果和退出原因。车辆停了也要看停在哪里。直接重启自动时，程序估计可以重置，实际车不会跟着移回起点。
 5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可打开[同起和错峰两份示例波形](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶也记录曝光，但不会主动遮挡。
-7. [开启防守车](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)后，红框和内置 KitBot 代表对手，黄框是本车。模型仅用于辨认，碰撞看 `Simulation/Arena/ContactPair` 与冲量。需要看拦截目标时，打开对手下方隐藏的 `Simulation/Defender/Target`，橙线指向它想去的地方。「双车对抗」左轴蓝线是本车电压，红线是对车电压。右轴黄线是两车实际接触的累计秒数，底部显示对手动作。历年布局也提供该页。
+7. [固定侧撞](../../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞日志中，红框和内置 KitBot 代表测试车，黄框是本车。实际碰撞看 `Simulation/Arena/ContactPair` 与冲量。单车日志中红框和测试车会消失。
 
 **没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、停车框与标签，仍是本次练习场。若日志带有直坡，橙色折线会勾出两端和顶缝。可把第一个平面机器人隐藏，再打开列表末尾的 `GroundTruth3d`，用 KitBot 看抬头。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#手动开车和无人复测)核对。需要看训练场模型和轮载曲线时，先按第 1 步准备资产再导入 training.json。
 
@@ -46,7 +46,7 @@
 
 ## 历年场地
 
-1. 用 `./gradlew run -PsimInput=gui -PsimWorld=2026` 或打开当年 [arena-field 源日志](../../docs/reference/verification-scenarios.md#历年场地)。导入 [historical.json](historical.json)，先看默认的 **FRC:Axes**。本车与对手都用内置 KitBot，黄框是本车，红框是对手。报告中也用 1778 展示模型近看接触点。
+1. 用 `./gradlew run -PsimInput=gui -PsimWorld=2026` 或打开当年 [arena-field 源日志](../../docs/reference/verification-scenarios.md#历年场地)。导入 [historical.json](historical.json)，先看默认的 **FRC:Axes**。内置 KitBot 和黄框代表本车。报告中也用 1778 展示模型近看接触点。
 2. 按 `-PsimWorld` 或日志 `/Field/LayoutId` 选择左上角 3D 场地。2024 选 2024 Field，2025 选 2025 Field (Welded)，2026 选 2026 Field。三年都用蓝墙方向。更换 AdvantageScope 底图只改变显示，模拟器需在启动时指定年份。
 3. 青线是内框，橙线是静态碰撞轮廓，红点是近期接触。随背景显示的球、悬挂件或坡面不参与平面碰撞。日志提供的标签按编号放置。场地列表没有对应年份时保留 Axes，按青线看边界，灰色参考框尺寸固定。回到综合训练场用 training.json。
 

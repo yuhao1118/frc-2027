@@ -2,10 +2,10 @@
 // 主线程只接收已经完成的批次。时间不足保留余数，超过追赶上限或队列容量要记明细。
 package frc.sim.combata;
 
+import frc.sim.combata.impact.ImpactCar;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.defense.Defender;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Contact;
 import org.frcsim.physics.StepClock;
@@ -24,7 +24,7 @@ final class PhysicsLoop implements AutoCloseable {
   private final StepClock clock = new StepClock(STEP, 20);
   private final MujocoWorld world;
   private final SwerveChassis car;
-  private final Defender defender;
+  private final ImpactCar impactCar;
   private final PhoenixSwerve drive;
   private final PhoenixElevator lift;
   private final VehiclePower power;
@@ -42,11 +42,11 @@ final class PhysicsLoop implements AutoCloseable {
   private Batch last;
   private final double[] peaks = new double[4];
 
-  record Sample(double time, State car, List<Contact> contacts, Defender.Frame opponent) {
+  record Sample(double time, State car, List<Contact> contacts, ImpactCar.Frame impact) {
     String firstFault() {
       if (!car.spatial().firstFault().isEmpty()) return "Robot " + car.spatial().firstFault();
-      if (opponent != null && !opponent.car().spatial().firstFault().isEmpty())
-        return "Defender " + opponent.car().spatial().firstFault();
+      if (impact != null && !impact.car().spatial().firstFault().isEmpty())
+        return "ImpactCar " + impact.car().spatial().firstFault();
       return "";
     }
   }
@@ -71,13 +71,13 @@ final class PhysicsLoop implements AutoCloseable {
   PhysicsLoop(
       MujocoWorld world,
       SwerveChassis car,
-      Defender defender,
+      ImpactCar impactCar,
       PhoenixSwerve drive,
       PhoenixElevator lift,
       VehiclePower power) {
     this.world = world;
     this.car = car;
-    this.defender = defender;
+    this.impactCar = impactCar;
     this.drive = drive;
     this.lift = lift;
     this.power = power;
@@ -120,10 +120,10 @@ final class PhysicsLoop implements AutoCloseable {
     boolean active = enabled;
     var steps = new ArrayList<Sample>(count);
     for (int i = 0; i < count; i++) {
-      if (defender != null) defender.apply(world.time(), active, car);
+      if (impactCar != null) impactCar.apply(world.time(), active, STEP);
       var contacts = world.step();
-      Defender.Frame other = null;
-      if (defender != null) other = defender.finish(world.time(), contacts);
+      ImpactCar.Frame other = null;
+      if (impactCar != null) other = impactCar.afterStep();
       steps.add(new Sample(world.time(), car.state(), contacts, other));
     }
     long solved = System.nanoTime();

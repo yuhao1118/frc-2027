@@ -40,8 +40,6 @@
 
 手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。自动来自[机器人菜单](../../src/main/deploy/README.md#通用练习路线)，在 DS 选项中切换只改变预览。取消后先开回起点，核实车身、车头与预览重合，再启动。直接重跑可能让定位在新起点、车身还在半路。
 
-练对抗用 `./gradlew run -PsimInput=gui -Pdefender=guard`，改成 `press` 练紧逼。DS 入口和三张历年场地也支持。默认 off。启用对手时请用开局坐标或默认位置，不能同时传 `-Pcourse` 或与对手重叠。按[双车对照](../reference/verification-scenarios.md#双车对抗与侧撞)查接触和运动。对手只在自己的区域选目标，实际碰撞可能把车推到区外。
-
 每年固定障碍可用 `./gradlew run -PsimInput=gui -PsimWorld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。历年图不加载训练课程，地面斜坡按平面处理。
 
 先一次讲清**要验证什么、谁操作哪台机器、接哪个端口、何时停、怎样交回日志**。启动程序后先保持禁用，核实目标、联盟、模式、OpMode、输入回中和相应状态。操作者随时能禁用。目标不对、连接异常、输入不符或运动异常时立即停止验收，由人禁用并确认安全。

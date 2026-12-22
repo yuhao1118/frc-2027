@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Collections;
 import java.util.List;
-import org.frcsim.defense.DefenderDrive;
 import org.frcsim.physics.ChassisSpec.Part;
 import org.frcsim.physics.ChassisSpec.Underbody;
 import org.frcsim.physics.ChassisSpec.Wheel;
@@ -16,7 +15,6 @@ import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
 import org.frcsim.physics.SwerveChassis.Input;
 import org.frcsim.physics.SwerveChassis.State;
-import org.frcsim.power.Battery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -338,40 +336,5 @@ class MujocoWorldTest {
     assertEquals(1, clock.advance(.002));
     assertThrows(IllegalArgumentException.class, () -> clock.advance(-.01));
     assertThrows(IllegalArgumentException.class, () -> clock.advance(Double.NaN));
-  }
-
-  @Test
-  void secondCarOnlyReceivesLimitedWheelTorqueFromItsOwnBattery() {
-    double dt = .001;
-    try (var arena = new MujocoWorld(dt)) {
-      var spec = spec(1, .20, WHEELS);
-      var opponent = arena.car("other", spec, ORIGIN);
-      var parked = arena.car("parked", spec, new Pose(-2, 0, 0));
-      var drive = new DefenderDrive(opponent, spec, Battery.Spec.agm(.015));
-      assertThrows(IllegalArgumentException.class, () -> drive.drive(dt, true, Double.NaN, 0));
-      double peak = 0;
-      for (int i = 0; i < 2500; i++) {
-        var out = drive.drive(dt, true, 6, 8);
-        assertEquals(3, Math.hypot(out.requestX(), out.requestY()), 1e-9);
-        assertTrue(out.acceleration() <= 3 + 1e-9);
-        assertTrue(Math.abs(out.wheelTorqueNm()) <= 3 * 50 * .05 / 4 + 1e-9);
-        peak = Math.max(peak, out.supply().amps());
-        arena.step();
-        var v = opponent.state().fieldVelocity();
-        assertTrue(Math.hypot(v.vx(), v.vy()) < 3.001);
-      }
-      var moving = opponent.state();
-      assertEquals(1.8, moving.fieldVelocity().vx(), .05);
-      assertEquals(2.4, moving.fieldVelocity().vy(), .05);
-      assertTrue(peak > 20);
-      var off = drive.drive(dt, false, 10, -3);
-      assertEquals(0, off.wheelTorqueNm());
-      assertEquals(0, off.acceleration());
-      assertEquals(5, off.supply().amps());
-      assertTrue(off.supply().charge() < 1);
-      arena.step();
-      assertTrue(opponent.state().pose().y() > moving.pose().y());
-      assertEquals(-2, parked.state().pose().x(), 1e-9);
-    }
   }
 }

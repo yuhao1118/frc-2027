@@ -10,7 +10,7 @@ import sim.GamepadState;
 import sim.SimDriver.Mode;
 
 public final class DriveScenario {
-  // 同一段手柄输入比较单车和双车。预热只等待，开始后不根据真值修正方向。
+  // 单车连续行驶。预热只等待，开始后不根据真值修正方向。
   public static void endurance(SimSession session, PoseState pose) {
     var pad = GamepadState.xbox();
     session.select(Mode.TELEOP, "Teleop");

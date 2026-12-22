@@ -1,6 +1,6 @@
-// 供陪练车使用的简化四轮驱动。只给各轮下发有界的行走和转向转矩，不写车身位姿或速度。
-// 由宿主传入场地系平移速度和开关。加速、制动、碰撞与空转仍由同一个 MuJoCo 世界 求解。
-package org.frcsim.defense;
+// 固定碰撞试验车的四轮驱动。只给各轮下发有界的行走和转向转矩，不写车身位姿或速度。
+// 由试验按时钟传入场地系平移速度和开关。加速、制动、碰撞与空转仍由同一个 MuJoCo 世界求解。
+package frc.sim.combata.impact;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -9,10 +9,11 @@ import org.frcsim.physics.SwerveChassis;
 import org.frcsim.physics.SwerveChassis.Input;
 import org.frcsim.physics.SwerveChassis.State;
 import org.frcsim.power.Battery;
+import org.wpilib.math.geometry.Translation2d;
 
-public final class DefenderDrive {
-  public static final double MAX_SPEED = 3;
-  public static final double MAX_ACCELERATION = 3;
+final class ImpactDrive {
+  private static final double MAX_SPEED = 3;
+  private static final double MAX_ACCELERATION = 3;
   private static final double STEER_RATE = 15;
   private static final double IDLE_AMPS = 5;
   private final ChassisSpec spec;
@@ -21,24 +22,19 @@ public final class DefenderDrive {
   private double angle;
   private double previousStep;
 
-  public record Output(
-      double requestX,
-      double requestY,
-      double acceleration,
-      double wheelTorqueNm,
-      double angle,
-      Battery.State supply) {}
+  record Output(
+      Translation2d request, double acceleration, double wheelTorqueNm, Battery.State supply) {}
 
-  public DefenderDrive(SwerveChassis vehicle, ChassisSpec spec, Battery.Spec source) {
+  ImpactDrive(SwerveChassis vehicle, ChassisSpec spec, Battery.Spec source) {
     this.vehicle = vehicle;
     this.spec = spec;
     battery = new Battery(source, 1);
   }
 
   /** 在每个物理子步前调用一次。禁用后撤掉转矩，保留车身和轮轴惯性。 */
-  public Output drive(double dt, boolean active, double vx, double vy) {
+  Output drive(double dt, boolean active, double vx, double vy) {
     if (!(dt > 0 && Double.isFinite(dt) && Double.isFinite(Math.hypot(vx, vy))))
-      throw new IllegalArgumentException("无效的陪练车时间或速度");
+      throw new IllegalArgumentException("无效的测试车时间或速度");
     State state = vehicle.state();
     var bus = battery.state();
     double torque = 0;
@@ -67,7 +63,7 @@ public final class DefenderDrive {
         double change = Math.IEEEremainder(Math.atan2(vy, vx) - yaw - angle, Math.PI);
         angle += Math.clamp(change, -STEER_RATE * dt, STEER_RATE * dt);
       }
-      // 对手没有车上的控制器。按每个真实舵角分配行走力，舵轴同样只能施加有限转矩。
+      // 测试车使用独立的简化驱动。按每个真实舵角分配行走力，舵轴同样只能施加有限转矩。
       for (var wheel : state.wheels()) {
         double heading = yaw + wheel.azimuth();
         double along = ax * Math.cos(heading) + ay * Math.sin(heading);
@@ -90,6 +86,6 @@ public final class DefenderDrive {
     vehicle.drive(inputs);
     var supply = battery.advance(previousStep, amps);
     previousStep = dt;
-    return new Output(vx, vy, acceleration, torque, angle, supply);
+    return new Output(new Translation2d(vx, vy), acceleration, torque, supply);
   }
 }

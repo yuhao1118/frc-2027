@@ -2,6 +2,35 @@
 
 [手动开车与摆场](../../simulation/fields/practice/README.md) · [无人整车场景](../../docs/reference/verification-scenarios.md#物理训练场) · [移植物理库](../../simulation/README.md) · [测试计划](test-plan.md) · [任务与版本](tasks.md)
 
+## r9 单车驾驶与定时碰撞
+
+2026-12-22 · macOS arm64 · Combat A · MuJoCo 3.11.0 · [复测命令](test-plan.md#r9-如何验证删除范围) · [任务](tasks.md#r9-删除清单)
+
+**平时练车，场上只有自己。** 手动和自动都能照常撞墙、绕桩、冲坡。只在固定侧撞和坡前追撞两项试验中，场上会多一台车。它只按时间表开动、刹车，无法读取本车位置。两台车分别供电，通过车身接触传力。
+
+| 侧撞时，红框测试车撞上本车 | 同一窗口切回静止对照，只有黄框本车 |
+| --- | --- |
+| ![训练布局，红框测试车碰到蓝色本车](assets/r9-side.png) | ![同视角切换到单车日志，测试车和红框消失](assets/r9-still.png) |
+
+两张图来自 AdvantageScope 27.0.0-alpha-6，源日志时间分别为 609312.105 s、609324.017 s。两图都在启动约 2.65 s 后截取。
+
+| 整车试验 | 本次观察 | 本地源日志目录前缀 |
+| --- | --- | --- |
+| 静止对照 | 没有测试车，横移和轮程均为 0.0000 m | `arena-contact-755446c6` |
+| 定时侧撞 | 车身横移 12.62 cm，轮程读数 0.0000 m。碰前测试车电流达 42.31 A 时，本车只取 5.60 A | `arena-contact-89bced2c` |
+| 撞中央障碍 | 车头顶住障碍后倒车脱离，累计法向冲量 451.56 N·s | `arena-contact-1302d211` |
+| 坡前追撞 | 最长一次腾空 179 ms，轮速从 66.10 升至 84.22 rad/s。编码距离变化 67.9 cm，质心只前进 32.4 cm | `arena-ramp-03f29223` |
+
+**碰撞能复现，定位仍有风险。** 侧撞后融合位置最多偏了 10.8 cm，约 0.41 s 后稳定回到 3 cm 内。追撞过坡时最大误差 75.4 cm，落地后约 1.53 s 才恢复。误差超过 10 cm 时，程序仍允许精准对位的累计时间分别约 0.03 s、1.43 s。本轮只验证场景和观测链，未调整定位或对位逻辑。这些数值各来自一次仿真。
+
+- **D1 入口**　机器人项目 302 项、物理库 74 项、`simChecks` 6 项、`spotlessJavaCheck` 均通过。`simScenarios` 仅列单车耐久。旧参数的 guard、press、off 和旧系统属性都明确报错，旧场景名提示未知场景。沿 GUI、DS 入口走读至 `WorldOptions.impactTrial()`，手动、自动、历年场地均不装配测试车。比赛程序、自动路线和物理参数无变更。
+- **D2 碰撞**　上表四项 `simAcceptance` 均通过。种子 6766，关闭相机视频流，保持传感器模拟。原始记录在本机 `.trae/acceptance/<目录>/source.wpilog`。
+- **D3 布局**　训练布局只用 `Simulation/ImpactCar/Pose3d` 和 `Bumper` 显示测试车。历年布局用本轮静止日志检查绑定，再打开已有 2025 日志确认显示单车。两套布局均无防守目标和对抗页。旧记录可配合[当时的布局](https://github.com/yuhao1118/frc-2027/tree/d1353934bbf46a35d72f3c56fecf641032c28186/dashboards/advantagescope/)查看。
+
+未接实体手柄或 DS 试驾，未重跑 REPLAY、实车、耐久和全参数扫描。下文保留 r8 及更早测试当时的结果和命令，现行入口见[标准场景](../../docs/reference/verification-scenarios.md#物理训练场)。
+
+---
+
 ## r8 新车上场，哪些事值得先试
 
 2026-12-22 · Combat A · macOS arm64 · [代码 548891c](https://github.com/yuhao1118/frc-2027/tree/548891c4c44e788613817dc42208ec57845da9f6) · [整车试次](#验收范围和原始记录) · [换年怎么改](#下一次换车改哪里)
@@ -1249,7 +1278,7 @@ src/
 | ![黄色框的本车与红色框的防守车相碰](assets/r6-press.png) | ![只用内置模型和轮廓观察实测坡面与车身](assets/r6-axes.png) |
 | `e8b3566e`，567634.6464 s。蓝车黄框为本车，红框内是对手。两车独立供电。框是水平碰撞边界 | `0f8c90a4` 的 567028.2641 s，同首图。空自定义资产目录，`historical.json` 用橙线勾出直坡，内置 KitBot 绑定 `GroundTruth3d`，原点高 78.7 mm |
 
-- [守门和紧逼](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)的关闭、南北试探、三届历史场地都跑过。对手正常北绕从平地通道横穿。另用 [DefenderTest](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/frc/robot/sim/DefenderTest.java) 查被动上坡。它和本车在同一个世界，共用受力规则，传给本车的轮胎设置不会改对手。
+- [守门和紧逼](https://github.com/yuhao1118/frc-2027/blob/d1353934bbf46a35d72f3c56fecf641032c28186/docs/reference/verification-scenarios.md#双车对抗与侧撞)的关闭、南北试探、三届历史场地都跑过。对手正常北绕从平地通道横穿。另用 [DefenderTest](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/frc/robot/sim/DefenderTest.java) 查被动上坡。它和本车在同一个世界，共用受力规则，传给本车的轮胎设置不会改对手。
 - 2024–26 的墙柱和开口用 `arena-field`、`arena-passage` 两两复查。平地 `arena-north`、绕障、前进和接触通过。取消、交还、锁定的练习选择、提前堵截和三条手动计时输入通过。`arena-blocked` 初次 `982c4223` 时钟不一致，同参数复跑 `868d8c5b` 通过。`arena-tour` 六次出现丢时，第七次 `a70bf02f` 完整跑完，从 x=3.00 m 到 12.79 m 再回到 3.18 m，中途没有换场或撞到实体。
 - [平路光学](../../docs/reference/verification-scenarios.md#相机装偏与短时失视)基线 `ce425f33` 左前静止 y 偏差 −2 mm，安装向左偏 20 mm 后 `b51be088` 读 +18 mm。遮挡 `b2c66861` 左前在 41 份已送达结果中有 12 份空帧，右前与后方继续工作。延迟抖动 `c1d56056` 左前实际 41.93–74.90 ms。只改镜头安装位置时仍走原光学试验，换轮只需[启动参数](../../README.md#进训练场开车)。
 - 旧八项的七项首跑通过，`arc` 失效停车一次后复跑通过。另列的 `arena-restart` 和开放赛道的有效失败未改判。[原生回放明细](tasks.md#第三段验收--车身设备和整车)检查了 r4 训练、r6 过坡、旧格式和历史场地共六份，调度事件逐项相同。`practice-v2` 过期输入被拒绝。回放恢复的是原始设备输入，无法通过重放验证另一个车架的物理效果。没有对应的真实比赛源日志。
@@ -2000,7 +2029,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 
 ![同一时刻两台车的实际保险杠，黄框本车，红框来车](assets/r4-side.png)
 
-[固定来车](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)从南边加速，本车手柄回中，四轮朝前。没有来车的对照 `292a35f8` 原地不动。加上来车后，三次车身都横移了 **12.95 cm**，四轮沿行走方向的最大轮程小于 0.1 mm，纯里程计几乎没看见这次横移。碰前已经有精定位许可。碰撞之后没有重设位姿，等新图像到达后才追上。
+[固定来车](https://github.com/yuhao1118/frc-2027/blob/d1353934bbf46a35d72f3c56fecf641032c28186/docs/reference/verification-scenarios.md#双车对抗与侧撞)从南边加速，本车手柄回中，四轮朝前。没有来车的对照 `292a35f8` 原地不动。加上来车后，三次车身都横移了 **12.95 cm**，四轮沿行走方向的最大轮程小于 0.1 mm，纯里程计几乎没看见这次横移。碰前已经有精定位许可。碰撞之后没有重设位姿，等新图像到达后才追上。
 
 | 种子与日志前缀 | 碰后误差峰值 | 从首碰到持续 ≤3 cm | 误差 >10 cm 仍允许精定位的累计时间 |
 | --- | ---: | ---: | ---: |
@@ -2044,7 +2073,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 
 [双车试验记录](#对抗试验明细)按**阶段**区分。initial 是第一轮，visionReady 加入精定位等待，wait1.5 再错开电梯复位，outline 是最终含红框的 12 项。最后一轮取得 12 份有效记录，另有 8 次丢时、3 次电流超龄。首轮试开曾撞到南柱，随后调整驾驶输入并保持三组一致。旧判读把从零累计的轮程与场地绝对坐标相减，已改成按各自起点算变化。所有对照均为桌面 SIM，蓝方、JDK 25、macOS arm64，关闭视频流但保留原生相机。head 是试验时的提交，dirty=1 为本段工作区中的改动。对手电压来自简化轮端功率估计，不能用来标定真实电池。
 
-[复现方式](../../docs/reference/verification-scenarios.md#双车对抗与侧撞) · [驾驶和布局](../../dashboards/advantagescope/README.md#驾驶训练场)
+[复现方式](https://github.com/yuhao1118/frc-2027/blob/d1353934bbf46a35d72f3c56fecf641032c28186/docs/reference/verification-scenarios.md#双车对抗与侧撞) · [驾驶和布局](../../dashboards/advantagescope/README.md#驾驶训练场)
 
 ## 哪些可以先做，哪些必须上车
 

@@ -46,7 +46,6 @@ final class WorldLog {
     Logger.recordOutput(key + "Exercise", options.exercise().name());
     Logger.recordOutput(key + "Seed", options.seed());
     Logger.recordOutput(key + "Battery", options.battery());
-    Logger.recordOutput(key + "Defender", options.opponent().name());
     Logger.recordOutput(key + "Condition", options.condition());
     Logger.recordOutput(key + "WheelGrip", options.tires().grip());
     Logger.recordOutput(key + "WheelWearMm", options.tires().wearMm());

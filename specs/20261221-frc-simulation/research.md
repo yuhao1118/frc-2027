@@ -1,4 +1,19 @@
-# r8 调研 · 该把哪些工作交给 MuJoCo
+# 调研 · 防守策略和固定碰撞的共用代码
+
+## r9 谁在决定第二台车怎么开
+
+2026-12-22 · 只读检查 `codex/frc-simulation` 的 [d135393](https://github.com/yuhao1118/frc-2027/tree/d1353934bbf46a35d72f3c56fecf641032c28186)。本轮研究仓库内的删除边界，不引入新策略、算法或 SDK。
+
+1. 从 `simulation/src/main/java/org/frcsim/defense/Defender.java` 的 `apply` 跟到 `decide`。守门和紧逼观察本车，使用延迟位置做预测。防区与穿门选点在 `simulation/src/course/java/org/frcsim/course/DefenseZone.java`。只隐藏启动开关会把这套代码和测试都留下。
+2. 同一类的 `FIXED` 与 `PUSH` 不调用 `observe`。它们按时间给出速度请求，`DefenderDrive.drive` 只读自己的车况、电池和转矩限制。直接删整包会使 `arena-contact/side` 和 `arena-ramp/push` 失去撞击来源。保留固定输入及物理响应，取消以本车为目标的所有决定。
+3. `src/simtest/java/frc/robot/drive/DefenseChecks.side` 还检查静止基线、里程差、两车供电隔离和撞后恢复。`ImpactChecks` 按接触对名称确认后车冲量。`src/test/java/frc/sim/combata/DefenderTest` 最后一项验证另一辆车能否把停着的车推上坡。保留这些断言。独立库的 `PushTest` 直接向车轮施加转矩，无策略依赖。
+4. 先猜电流采样在 `PhoenixLoads`，实际生产入口是 `simulation/wpilib2027/org/frcsim/wpilib/power/PowerPanel.sample`，同一个类还写 HAL。先猜相机各有目录，实际 `vision/CameraRig` 同时管理两套 SDK，`ExposureCamera` 只服务 PhotonVision。车型的 `Actuators.drive/elevator` 则依赖 6766 的真实端口和配置。由此提出[厂商与车型分工](plan.md#目录讨论稿)，本轮先不改设备库。
+
+对照 [r8 的实测记录](report.md)，保留历史防守证据和失败事实。旧记录不作为 r9 通过证明。
+
+---
+
+## r8 调研 · 该把哪些工作交给 MuJoCo
 
 2026-12-22 · [返回方案](spec.md) · [怎么验明白](test-plan.md)。本轮核对源码、厂商头文件、版本化文档和已有结果，尚未把 MuJoCo 接入 6766。下文区分源码里能看到的事实和拟采用的做法。
 
@@ -57,7 +72,7 @@
 ---
 
 <details>
-<summary>历史记录 · r1–r6 调研和选型原文。以下保留当时的决定和结果，当前方案以上方 r8 为准。</summary>
+<summary>历史记录 · r1–r6 调研和选型原文。以下保留当时的决定和结果，当前范围见页首 r9。</summary>
 
 ## 飞坡依据
 
@@ -127,7 +142,7 @@
 
 ### 现有代码哪些地方会骗过眼睛
 
-1. [Chassis.of](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/Chassis.java) 的 `worn` 只减轮径 2%，`slick` 只减抓地一半。另有 [ArenaLayout.surface](https://github.com/yuhao1118/frc-2027/blob/08e72020da6dfd47f3ca27fe5be65f8ac0956722/src/desktop/java/frc/robot/sim/ArenaLayout.java#L39-L56) 乘 0.6。三者混在一起难以归因。[TrainingWorld.drive](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/TrainingWorld.java) 还把同一辆车的配置交给对手。[DefenseChecks.validate](../../src/simtest/java/frc/robot/drive/DefenseChecks.java) 还用本车的 `Physics/MassKg` 和 `Physics/Radius` 复算对手转矩上限。本车磨损后会误判对方。去掉局部倍率，只在本车装配时改轮胎，复算时各用各的车。按标称半径除以实际半径，`50.8/49.8 − 1 ≈ 2.008%`，这是无滑动纯轮程的解析对照。
+1. [Chassis.of](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/Chassis.java) 的 `worn` 只减轮径 2%，`slick` 只减抓地一半。另有 [ArenaLayout.surface](https://github.com/yuhao1118/frc-2027/blob/08e72020da6dfd47f3ca27fe5be65f8ac0956722/src/desktop/java/frc/robot/sim/ArenaLayout.java#L39-L56) 乘 0.6。三者混在一起难以归因。[TrainingWorld.drive](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/TrainingWorld.java) 还把同一辆车的配置交给对手。[DefenseChecks.validate](https://github.com/yuhao1118/frc-2027/blob/d1353934bbf46a35d72f3c56fecf641032c28186/src/simtest/java/frc/robot/drive/DefenseChecks.java) 还用本车的 `Physics/MassKg` 和 `Physics/Radius` 复算对手转矩上限。本车磨损后会误判对方。去掉局部倍率，只在本车装配时改轮胎，复算时各用各的车。按标称半径除以实际半径，`50.8/49.8 − 1 ≈ 2.008%`，这是无滑动纯轮程的解析对照。
 2. [Tire](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/main/java/org/frcsim/Tire.java) 已经能让轮轴和车身分开运动，但轮载构造后恒定。飞行时如果只抬高画面，轮子仍会在空中刹车。沿用[累计冲量法](https://box2d.org/posts/2024/02/solver2d/)约束接触，每轮支撑变化时重算抓地上限。平地与坡上用同一个轮轴和切向求解。
 3. [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 到 [VisionAssembly](../../src/main/java/frc/robot/subsystems/vision/VisionAssembly.java) 目前只给平面位姿。已用 `javap` 核对本项目 [PhotonVision 36248706 的 VisionSystemSim](https://github.com/PhotonVision/photonvision/blob/3624870651ebade5f0631d94ba6fd51dd8dcac86/photon-lib/src/main/java/org/photonvision/simulation/VisionSystemSim.java#L385-L439) 和 `com.limelightvision:limelightlib-java:2027.1.9-alpha7` 的 `com.limelightvision.sim.LimelightSim` 都有 `update(Pose3d)`。继续使用[官方投影和时序](https://docs.photonvision.org/en/latest/docs/simulation/simulation-java.html)。`SingleTagQuality` 的 0.20 m 和 15° 只限制优质单标签资格，不能写成所有视觉被拒。`Vision` 对通用解另查高度范围。两种相机的动态表现仍须分别实测。
 4. [CTRE 26.70.0-alpha-2 源码包](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.70.0-alpha-2/wpiapi-java-26.70.0-alpha-2-sources.jar) 的 `com/ctre/phoenix6/sim/Pigeon2SimState.java` 支持 `setPitch/setRoll` 度和各轴角速度度/秒。`DriveIOPhoenix` 目前读取航向。回填姿态不会自动让生产算法使用倾角。[WPILib 坐标](https://docs.wpilib.org/en/stable/docs/software/basic-programming/coordinate-system.html)与设备轴向仍需用正反坡读回验证。

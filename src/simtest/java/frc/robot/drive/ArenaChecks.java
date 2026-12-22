@@ -36,7 +36,6 @@ public final class ArenaChecks {
     assertEquals(options.condition(), first.output("Simulation/Run/Condition"));
     assertEquals(options.exercise().name(), first.output("Simulation/Run/Exercise"));
     assertEquals(options.battery(), first.output("Simulation/Run/Battery"));
-    assertEquals(options.opponent().name(), first.output("Simulation/Run/Defender"));
     assertEquals(options.seed(), first.integer("RealOutputs/Simulation/Run/Seed"));
     assertEquals(RampStep.STEP, first.number("RealOutputs/Simulation/Run/StepSeconds"));
     assertEquals(
@@ -336,7 +335,7 @@ public final class ArenaChecks {
   public static void contact(SimLog run) {
     var options = WorldOptions.read(Exercise.CONTACT);
     if (options.condition().equals("nominal")) contact(run, "Island", 7.45);
-    else DefenseChecks.side(run, options);
+    else SideImpactChecks.verify(run, options);
   }
 
   private static void fieldEvidence(SimLog run, WorldOptions options) {
