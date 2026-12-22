@@ -13,6 +13,8 @@ import org.frcsim.Arena.Velocity;
 import org.frcsim.ChassisSpec.Wheel;
 import org.frcsim.SwerveChassis.Input;
 import org.frcsim.SwerveChassis.State;
+import org.frcsim.physics.StepClock;
+import org.frcsim.power.Battery;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

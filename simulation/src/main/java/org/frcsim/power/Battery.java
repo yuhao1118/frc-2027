@@ -1,6 +1,6 @@
 // 一辆车一块电池。按前一次电流结算电量、极化和能量，再计算本次换负载的瞬时压降。
 // 所有电压均保留原始计算值。耗尽或超出模型范围时由宿主记录问题并限制实际送到设备的电压。
-package org.frcsim;
+package org.frcsim.power;
 
 import java.util.Objects;
 import java.util.function.DoubleUnaryOperator;

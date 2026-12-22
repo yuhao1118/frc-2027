@@ -4,8 +4,8 @@ package frc.robot.sim;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.frcsim.Battery;
-import org.frcsim.Battery.Spec;
+import org.frcsim.power.Battery;
+import org.frcsim.power.Battery.Spec;
 import org.junit.jupiter.api.Test;
 import org.wpilib.simulation.BatterySim;
 

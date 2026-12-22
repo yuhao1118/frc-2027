@@ -5,6 +5,7 @@ package org.frcsim;
 import java.util.Collections;
 import org.frcsim.SwerveChassis.Input;
 import org.frcsim.SwerveChassis.State;
+import org.frcsim.power.Battery;
 
 public final class DefenderDrive {
   public static final double MAX_SPEED = 3;

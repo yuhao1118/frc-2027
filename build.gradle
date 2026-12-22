@@ -167,7 +167,7 @@ tasks.withType(JavaCompile) {
 
 spotless {
     java {
-        target 'src/**/*.java', 'scripts/sim/**/*.java', 'simulation/src/**/*.java', 'simulation/wpilib2027/**/*.java', 'simulation/courses/**/*.java'
+        target 'src/**/*.java', 'scripts/sim/**/*.java', 'simulation/src/**/*.java', 'simulation/wpilib2027/**/*.java', 'simulation/robots/**/*.java', 'simulation/courses/**/*.java'
         targetExclude 'src/main/java/frc/robot/generated/**'
         googleJavaFormat('1.28.0')
         removeUnusedImports()

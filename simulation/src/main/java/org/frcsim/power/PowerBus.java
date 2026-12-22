@@ -1,6 +1,6 @@
 // 每辆车一个电源总线。设备线程只交最新供电电流，主线程一次性结算上个区间、计算新电压。
 // 各路单独取正值。丢信号时保持上次有效负载并标记缺测，不能把断连当成节电。
-package org.frcsim;
+package org.frcsim.power;
 
 import java.util.ArrayList;
 import java.util.List;

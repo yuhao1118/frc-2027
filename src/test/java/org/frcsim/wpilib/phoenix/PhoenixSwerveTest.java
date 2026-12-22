@@ -1,17 +1,17 @@
 // 使用桌面 Pigeon 设备读回适配层写出的三轴角度和角速度。
 // 倾斜转弯的解析值按机身轴推导，能识别把欧拉角速度直接写入设备的错误。
-package org.frcsim.wpilib;
+package org.frcsim.wpilib.phoenix;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.hardware.Pigeon2;
 import java.util.List;
-import org.frcsim.Arena.Pose;
-import org.frcsim.Arena.Velocity;
-import org.frcsim.SwerveChassis.Spatial;
-import org.frcsim.SwerveChassis.State;
-import org.frcsim.Vector3;
+import org.frcsim.physics.MujocoWorld.Pose;
+import org.frcsim.physics.MujocoWorld.Velocity;
+import org.frcsim.physics.SwerveChassis.Spatial;
+import org.frcsim.physics.SwerveChassis.State;
+import org.frcsim.physics.Vector3;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.system.Timer;
@@ -41,20 +41,7 @@ class PhoenixSwerveTest {
             Math.toRadians(dx * Math.cos(h) * Math.cos(p) - dy * Math.sin(h)),
             Math.toRadians(dx * Math.sin(h) * Math.cos(p) + dy * Math.cos(h)),
             Math.toRadians(dz - dx * Math.sin(p)));
-    var pose =
-        new Spatial(
-            zero,
-            zero,
-            zero,
-            zero,
-            r,
-            p,
-            Math.toRadians(dx),
-            Math.toRadians(dy),
-            world,
-            List.of(),
-            List.of(),
-            "");
+    var pose = new Spatial(zero, zero, zero, zero, r, p, world, zero, List.of(), List.of(), "");
     var velocity = new Velocity(0, 0, Math.toRadians(dz));
     var state = new State(new Pose(0, 0, h), velocity, velocity, List.of(), pose);
     var sim = sensor.getSimState();

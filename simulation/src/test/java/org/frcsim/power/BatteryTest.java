@@ -1,11 +1,11 @@
 // 用可手算的恒流脉冲、错峰任务和 150 秒负载查电量与端电压。
 // 同一电流序列分别冻结开路电压和慢压降，区分放电、恢复与瞬时内阻。
-package org.frcsim;
+package org.frcsim.power;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.frcsim.Battery.Spec;
-import org.frcsim.Battery.State;
+import org.frcsim.power.Battery.Spec;
+import org.frcsim.power.Battery.State;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;

@@ -15,6 +15,12 @@ sourceSets {
     simadapter {
         java.srcDirs = ['simulation/wpilib2027']
     }
+    simhardware {
+        java.srcDirs = ['simulation/robots/combat-a/java']
+        resources.srcDirs = ['simulation/robots/combat-a/resources']
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.simadapter.output + sourceSets.course.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.simadapter.output + sourceSets.course.output
+    }
     desktop {
         java.srcDir 'simulation/courses/practice-v3/scoring'
         compileClasspath += sourceSets.practice.compileClasspath + sourceSets.practice.output + sourceSets.simadapter.output
@@ -30,8 +36,8 @@ sourceSets {
         runtimeClasspath += sourceSets.simdriver.output + configurations.testRuntimeClasspath
     }
     test {
-        compileClasspath += sourceSets.desktop.output + sourceSets.simadapter.output + sourceSets.course.output + sourceSets.practice.output
-        runtimeClasspath += sourceSets.desktop.runtimeClasspath + sourceSets.practice.output
+        compileClasspath += sourceSets.simhardware.output + sourceSets.desktop.output + sourceSets.simadapter.output + sourceSets.course.output + sourceSets.practice.output
+        runtimeClasspath += sourceSets.simhardware.runtimeClasspath + sourceSets.desktop.runtimeClasspath + sourceSets.practice.output
     }
     simtest {
         java.srcDirs = ['src/simtest/java']
@@ -44,10 +50,18 @@ dependencies {
     simadapterImplementation wpi.java.deps.wpilib()
     simadapterImplementation wpi.java.vendor.java()
     simadapterImplementation project(':simulation')
+    simhardwareImplementation project(':simulation')
     desktopImplementation project(':simulation')
     testImplementation project(':simulation')
     simdriverImplementation wpi.java.deps.wpilib()
 }
+
+def withPhysics = { task ->
+    task.dependsOn ':simulation:buildPhysics'
+    task.jvmArgs '--enable-native-access=ALL-UNNAMED'
+    task.systemProperty 'frcsim.native', project(':simulation').layout.buildDirectory.dir('mujoco/lib').get().asFile.absolutePath
+}
+withPhysics(test)
 
 def scenario = providers.gradleProperty('scenario').orNull
 def input = providers.gradleProperty('simInput').getOrElse('none')

@@ -17,6 +17,7 @@ import org.frcsim.SwerveChassis;
 import org.frcsim.SwerveChassis.Input;
 import org.frcsim.SwerveChassis.State;
 import org.frcsim.SwerveChassis.WheelState;
+import org.frcsim.wpilib.power.PhoenixLoads;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.system.DCMotor;

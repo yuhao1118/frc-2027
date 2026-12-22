@@ -4,7 +4,7 @@
 
 ## 195 的车怎么跑起来
 
-直接核对 Team 195 自有 GitLab 上 [2026_sim 的 README](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/README.md#L1-15)，固定提交 `10d0ab9123d401e2be228ec09961c5f7ed5aa04d`。这是独立 C++ 模拟器，Godot 显示。本次未运行他们的代码。以下是这份实现能支持的结论。
+直接核对 Team 195 自有 GitLab 上 [2026_sim 的 README](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/README.md#L1-15)，固定提交 `10d0ab9123d401e2be228ec09961c5f7ed5aa04d`。这是独立 C++ 模拟器，Godot 显示。设计时只读源码。实施阶段单独编译了上游轮胎函数作数值对照，未运行他们的完整模拟器。以下是这份实现能支持的结论。
 
 | 源码 | 看到了什么 | 对 6766 的取舍 |
 | --- | --- | --- |

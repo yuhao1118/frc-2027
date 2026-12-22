@@ -1,6 +1,6 @@
 // 用有符号的实际扭矩电流核对 Phoenix 两种安装朝向。
 // 单台桌面 Kraken 静置，正反电压由官方控制器产生，不修改车上的配置。
-package org.frcsim.wpilib;
+package org.frcsim.wpilib.phoenix;
 
 import static org.junit.jupiter.api.Assertions.*;
 

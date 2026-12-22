@@ -4,11 +4,18 @@ package frc.robot.subsystems.power;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.controls.VoltageOut;
+import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.unmanaged.Unmanaged;
+import org.frcsim.power.PowerBus;
+import org.frcsim.wpilib.power.PowerPanel;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.PDPSim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
 
 class PowerDistributionSimTest {
   @Test
@@ -32,6 +39,54 @@ class PowerDistributionSimTest {
     } finally {
       pdp.resetData();
       RoboRioSim.setVInVoltage(previous);
+    }
+  }
+
+  @Test
+  void eachMotorContributesOnceAndCloseRestoresHal() {
+    assertTrue(HAL.initialize());
+    var config = PowerConfig.combatA();
+    var pdp = new PDPSim(config.id());
+    var bus =
+        new PowerBus(Timer::getMonotonicTimestamp, PowerBus.instantaneous(a -> 12 - .02 * a), 5);
+    double original = RoboRioSim.getVInVoltage();
+    try (var io = new PowerIOReal(config);
+        var motor = new TalonFX(52, new CANBus())) {
+      pdp.setCurrent(15, 2);
+      pdp.setVoltage(10);
+      try (var panel = new PowerPanel(config.id(), bus)) {
+        var sim = motor.getSimState();
+        panel.connect("drive", sim, .005);
+        assertThrows(IllegalArgumentException.class, () -> panel.connect("duplicate", sim, .005));
+        var inputs = new PowerIO.PowerIOInputs();
+        double deadline = Timer.getMonotonicTimestamp() + 2;
+        do {
+          Unmanaged.feedEnable(.5);
+          double initial = panel.volts();
+          assertTrue(sim.setSupplyVoltage(initial).isOK());
+          assertTrue(sim.setRotorVelocity(0).isOK());
+          assertTrue(motor.setControl(new VoltageOut(1.5)).isOK());
+          Timer.delay(.005);
+          var frame = panel.update();
+          var load = frame.devices().getFirst();
+          assertEquals(2, frame.devices().size());
+          assertEquals(initial, load.deliveredVolts(), 1e-5);
+          if (!frame.complete() || load.drawnAmps() < 1) continue;
+          io.updateInputs(inputs, 0);
+          assertTrue(inputs.connected);
+          assertEquals(5 + load.drawnAmps(), inputs.totalCurrentAmps, 1e-5);
+          assertEquals(12 - .02 * inputs.totalCurrentAmps, inputs.voltageVolts, 1e-5);
+          assertEquals(inputs.voltageVolts, inputs.controllerVolts, 1e-5);
+          break;
+        } while (Timer.getMonotonicTimestamp() < deadline);
+        assertTrue(inputs.totalCurrentAmps > 5);
+      }
+      assertEquals(2, pdp.getCurrent(15));
+      assertEquals(10, pdp.getVoltage());
+      assertEquals(original, RoboRioSim.getVInVoltage(), 1e-5);
+    } finally {
+      Unmanaged.feedEnable(0);
+      pdp.resetData();
     }
   }
 }

@@ -1,10 +1,10 @@
 // 在手动时钟下对照独立支路、电量与电池端电压。
 // 覆盖缺首值、过期、回馈、恢复、时钟倒退和两个世界的供电隔离。
-package org.frcsim;
+package org.frcsim.power;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.frcsim.Battery.Spec;
+import org.frcsim.power.Battery.Spec;
 import org.junit.jupiter.api.Test;
 
 class PowerBusTest {

@@ -1,6 +1,6 @@
 // 将实际回调间隔换成固定物理子步。余数带到下次，超出预算的完整步单独计入丢时。
 // 由设备更新线程独占。宿主应在主线程连同物理状态一起读取统计快照。
-package org.frcsim;
+package org.frcsim.physics;
 
 public final class StepClock {
   private final double step;
