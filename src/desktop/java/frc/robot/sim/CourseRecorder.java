@@ -24,6 +24,7 @@ final class CourseRecorder implements Consumer<List<Sample>> {
   private final ChassisSpec car;
   private final List<Pose2d> trail = new ArrayList<>();
   private boolean enabled;
+  private boolean invalid;
   private boolean auto;
   private Frame latest;
   private Lap lap;
@@ -83,6 +84,7 @@ final class CourseRecorder implements Consumer<List<Sample>> {
     boolean changed = false;
     for (int i = 0; i < samples.size(); i++) {
       var sample = samples.get(i);
+      if (!sample.firstFault().isEmpty()) invalid = true;
       var p = sample.car().pose();
       var v = sample.car().fieldVelocity();
       latest = new Frame(sample.time(), p.x(), p.y(), p.yaw(), v.vx(), v.vy(), v.omega());
@@ -166,7 +168,9 @@ final class CourseRecorder implements Consumer<List<Sample>> {
     Logger.recordOutput(KEY + "LineSeconds", lap.finishSeconds());
     Logger.recordOutput(KEY + "ParkedSeconds", lap.stoppedSeconds());
     Logger.recordOutput(KEY + "PenaltySeconds", lap.penalty());
-    Logger.recordOutput(KEY + "GeometryScore", lap.score());
+    double score = lap.score();
+    if (invalid) score = -1;
+    Logger.recordOutput(KEY + "GeometryScore", score);
     Logger.recordOutput(KEY + "Clearance", foot.clearance());
     Logger.recordOutput(KEY + "BoundaryGap", foot.boundary());
     Logger.recordOutput(KEY + "Touches", foot.touches());
@@ -182,6 +186,7 @@ final class CourseRecorder implements Consumer<List<Sample>> {
       error = new Pose2d[] {pose(lap.failure().at())};
       when = lap.elapsed(lap.failure().at());
     }
+    if (invalid) issue = "PHYSICS";
     Logger.recordOutput(KEY + "Failure", issue);
     Logger.recordOutput(KEY + "FailureAt", error);
     Logger.recordOutput(KEY + "FailureSeconds", when);

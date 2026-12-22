@@ -9,11 +9,11 @@ import org.frcsim.Arena;
 import org.frcsim.Arena.Contact;
 import org.frcsim.Arena.Phase;
 import org.frcsim.Arena.Pose;
-import org.frcsim.Arena.Velocity;
 import org.frcsim.Battery;
 import org.frcsim.ChassisSpec;
 import org.frcsim.DefenderDrive;
 import org.frcsim.SwerveChassis;
+import org.frcsim.SwerveChassis.State;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -41,8 +41,7 @@ final class Defender {
       double time, Action action, Observation seen, Translation2d forecast, Translation2d target) {}
 
   record Frame(
-      Pose2d pose,
-      Velocity velocity,
+      State car,
       Order order,
       DefenderDrive.Output drive,
       double grip,
@@ -182,10 +181,8 @@ final class Defender {
     double pressSeconds = 0;
     if (contactStart >= 0) pressSeconds = time - contactStart;
     var state = body.state();
-    var p = state.pose();
-    var pose = new Pose2d(p.x(), p.y(), new Rotation2d(p.yaw()));
     double grip = 0;
     for (var w : state.wheels()) grip = Math.max(grip, w.utilization());
-    return new Frame(pose, state.fieldVelocity(), order, output, grip, touchSeconds, pressSeconds);
+    return new Frame(state, order, output, grip, touchSeconds, pressSeconds);
   }
 }

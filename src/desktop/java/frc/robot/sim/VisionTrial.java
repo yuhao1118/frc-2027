@@ -1,4 +1,4 @@
-// 只在两个视觉试验中改变实际安装、曝光或读取端噪声副本。
+// 在视觉试验中改变实际安装、曝光或读取端噪声副本。
 // 生产端的投影与读到的估计分别记录，不能用真实安装修正待测的解算。
 package frc.robot.sim;
 
@@ -18,10 +18,17 @@ import org.wpilib.system.Timer;
 
 final class VisionTrial implements Factory {
   private final WorldOptions options;
+  private final String opticalCondition;
   private double start = Double.NaN;
 
   VisionTrial(WorldOptions options) {
     this.options = options;
+    // 直坡的 reverse 只指倒车。相机扰动仅属于光学和定位对照。
+    opticalCondition =
+        switch (options.exercise()) {
+          case OPTICS, VISION -> options.condition();
+          default -> "nominal";
+        };
   }
 
   @Override
@@ -30,12 +37,12 @@ final class VisionTrial implements Factory {
     boolean left = config.name().equals("front-left");
     var mount = config.robotToCamera();
     double shift = 0;
-    if (left && options.condition().equals("offset")) shift = .020;
-    if (left && options.condition().equals("reverse")) shift = -.020;
+    if (left && opticalCondition.equals("offset")) shift = .020;
+    if (left && opticalCondition.equals("reverse")) shift = -.020;
     var actual =
         new Transform3d(mount.getX(), mount.getY() + shift, mount.getZ(), mount.getRotation());
     double jitterMs = 0;
-    if (options.condition().equals("jitter")) jitterMs = 8;
+    if (opticalCondition.equals("jitter")) jitterMs = 8;
     properties.setLatencyStdDevMs(jitterMs);
     var reader = config;
     if (left && options.exercise() == WorldOptions.Exercise.VISION) reader = candidate(config);
@@ -61,7 +68,7 @@ final class VisionTrial implements Factory {
       Logger.recordOutput("Simulation/Optics/Start", start);
     }
     return left
-        && options.condition().equals("blind")
+        && opticalCondition.equals("blind")
         && exposure >= start + .50
         && exposure < start + 1.20;
   }
@@ -83,6 +90,7 @@ final class VisionTrial implements Factory {
 
   private static void record(String key, Exposure frame) {
     Logger.recordOutput(key + "Sequence", frame.sequence());
+    Logger.recordOutput(key + "CameraPose3d", frame.cameraPose());
     Logger.recordOutput(key + "ProjectedAt", frame.projectedAt());
     Logger.recordOutput(key + "ReportedAt", frame.reportedAt());
     Logger.recordOutput(key + "LatencyMs", frame.latencyMs());

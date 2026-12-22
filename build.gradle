@@ -152,7 +152,8 @@ jar {
     }
     from(deployedFiles) { into 'backup/src/main/deploy' }
     from('src') {
-        exclude 'simtest/**', 'desktop/**', 'practice/**', 'main/deploy/**', 'test/java/frc/robot/course/**', 'test/java/frc/robot/sim/**'
+        exclude 'simtest/**', 'desktop/**', 'practice/**', 'main/deploy/**', 'test/java/frc/robot/course/**', 'test/java/frc/robot/sim/**',
+                'test/java/org/frcsim/**'
         into 'backup/src'
     }
     from('vendordeps') { into 'backup/vendordeps' }

@@ -1,5 +1,5 @@
 // 依据蓝方坐标在同一处定义碰撞实体和 AdvantageScope 轮廓。
-// 标线和地面区域只绘制，不产生碰撞。所有摆位按旋转后的完整保险杠检查。
+// 标线只绘制，直坡单独登记以承载车轮和车底。所有摆位按旋转后的完整保险杠检查。
 package frc.robot.sim;
 
 import java.util.ArrayList;
@@ -8,13 +8,16 @@ import java.util.List;
 import org.frcsim.Arena;
 import org.frcsim.Arena.Point;
 import org.frcsim.Arena.Pose;
+import org.frcsim.Ramp;
 import org.frcsim.course.Course;
 import org.frcsim.course.Obstacles;
+import org.frcsim.course.Obstacles.Bump;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Translation3d;
 
 final class ArenaLayout {
   private final Arena arena;
@@ -22,6 +25,7 @@ final class ArenaLayout {
   private final double width;
   private final List<Translation2d[]> solids = new ArrayList<>();
   private final List<Translation2d[]> markings = new ArrayList<>();
+  private Translation3d[] rampOutline = new Translation3d[0];
 
   ArenaLayout(double length, double width, Arena arena) {
     this.arena = arena;
@@ -42,8 +46,23 @@ final class ArenaLayout {
     box("Island", island.west(), island.south(), island.east(), island.north());
     for (var post : Obstacles.POSTS) disk(post.name(), post.x(), post.y(), post.radius());
     if (blocked) box("Block", 3.15, 1.1, 3.3, 2.9);
-    // Mark0 留给地形，现有停车框、赛道和桩位的布局编号保持不变。
-    markings.add(new Translation2d[0]);
+    var bump = Obstacles.BUMP;
+    var ramp =
+        new Ramp(
+            new Pose(bump.x(), bump.y(), 0),
+            bump.length(),
+            bump.width(),
+            bump.lip(),
+            bump.height(),
+            bump.angle());
+    arena.ramp("Bump", ramp);
+    rampOutline = outline(ramp, bump);
+    markings.add(
+        rect(
+            bump.x() - bump.length() / 2,
+            bump.y() - bump.width() / 2,
+            bump.x() + bump.length() / 2,
+            bump.y() + bump.width() / 2));
     for (var area : List.of(Obstacles.PARK, Course.CONE_ZONE, Course.STRAIGHT))
       markings.add(rect(area.west(), area.south(), area.east(), area.north()));
     markings.add(
@@ -159,6 +178,24 @@ final class ArenaLayout {
     return circle;
   }
 
+  // 缺少 3D 场地资产时，沿两端剖面和坡顶画一条连续折线，平面占地另见 Mark0。
+  private static Translation3d[] outline(Ramp ramp, Bump bump) {
+    var line = new ArrayList<Translation3d>();
+    double west = bump.x() - ramp.length() / 2;
+    double east = bump.x() + ramp.length() / 2;
+    for (double y : List.of(bump.y() - ramp.width() / 2, bump.y() + ramp.width() / 2)) {
+      var top = new Translation3d(bump.x() - ramp.crestLength() / 2, y, bump.height());
+      line.add(top);
+      line.add(new Translation3d(west, y, bump.lip()));
+      line.add(new Translation3d(west, y, 0));
+      line.add(new Translation3d(east, y, 0));
+      line.add(new Translation3d(east, y, bump.lip()));
+      line.add(new Translation3d(bump.x() + ramp.crestLength() / 2, y, bump.height()));
+      line.add(top);
+    }
+    return line.toArray(Translation3d[]::new);
+  }
+
   void publish(Field field) {
     if (field.getFieldLength() != length || field.getFieldWidth() != width)
       throw new IllegalArgumentException("视觉与碰撞场地尺寸不同");
@@ -170,7 +207,9 @@ final class ArenaLayout {
         "Simulation/Arena/TagIds", field.getTags().stream().mapToInt(t -> t.getID()).toArray());
     publish("Solid", solids, 24);
     publish("Mark", markings, 12);
+    Logger.recordOutput("Simulation/Arena/RampOutline", rampOutline);
     Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[0]);
+    Logger.recordOutput("Simulation/Arena/DefenderPose3d", new Pose3d[0]);
     Logger.recordOutput("Simulation/Arena/DefenderBumper", new Translation2d[0]);
   }
 

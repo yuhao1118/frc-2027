@@ -10,6 +10,12 @@ public final class Obstacles {
 
   public record Post(String name, double x, double y, double radius) {}
 
+  /** 纵向直坡沿场地 X 轴，坡口和顶高均从地毯量起。 */
+  public record Bump(
+      double x, double y, double length, double width, double lip, double height, double angle) {}
+
+  public static final Bump BUMP =
+      new Bump(12, 7.15, 1.12776, 1.60, .015494, .1654302, Math.toRadians(15));
   public static final Bounds ISLAND = new Bounds(7.9, 3, 8.6, 5);
   public static final Bounds PARK = new Bounds(14.5, 3.3, 15.9, 4.7);
   public static final double START_X = 5.5;

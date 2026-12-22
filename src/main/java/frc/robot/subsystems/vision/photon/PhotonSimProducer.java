@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 import org.photonvision.simulation.VisionSystemSim;
 import org.wpilib.backend.NetworkTablesTelemetryBackend;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.networktables.NetworkTableInstance;
 import org.wpilib.smartdashboard.Field2d;
 import org.wpilib.system.Timer;
@@ -19,7 +19,7 @@ import org.wpilib.telemetry.TelemetryRegistry;
 final class PhotonSimProducer implements AutoCloseable {
   private final VisionSystemSim system;
   private final List<VisionIOPhotonVisionSim.CameraSim> cameras;
-  private final Supplier<Pose2d> modelPose;
+  private final Supplier<Pose3d> modelPose;
   private final IntSupplier placements;
   private int lastPlacement;
   private boolean discardingFrames;
@@ -28,7 +28,7 @@ final class PhotonSimProducer implements AutoCloseable {
   PhotonSimProducer(
       List<VisionIOPhotonVisionSim.CameraSim> cameras,
       Field field,
-      Supplier<Pose2d> modelPose,
+      Supplier<Pose3d> modelPose,
       IntSupplier placements) {
     this.cameras = cameras;
     this.modelPose = modelPose;

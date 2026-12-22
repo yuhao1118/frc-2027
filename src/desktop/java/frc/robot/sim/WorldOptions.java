@@ -82,6 +82,7 @@ public record WorldOptions(
     DEFENSE,
     TOUR,
     NORTH,
+    RAMP,
     POWER,
     OPTICS,
     VISION,
@@ -124,11 +125,17 @@ public record WorldOptions(
         };
     if (!allowed)
       throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
-    String condition = properties.getProperty("frc.sim.condition", "nominal");
+    String defaultCondition = "nominal";
+    if (exercise == Exercise.RAMP) defaultCondition = "slow";
+    String condition = properties.getProperty("frc.sim.condition", defaultCondition);
     if (exercise == Exercise.GRIP || exercise == Exercise.COURSE_AUTO) {
       boolean weakBattery = exercise == Exercise.COURSE_AUTO && condition.equals("weak");
       if (!weakBattery && !Set.of("nominal", "heavy", "slick", "worn").contains(condition))
         throw new IllegalArgumentException("未知抓地试验 " + condition);
+    } else if (exercise == Exercise.RAMP) {
+      if (!Set.of(
+              "slow", "fast", "reverse", "edge", "brake", "disable", "over", "around", "clearance")
+          .contains(condition)) throw new IllegalArgumentException("未知直坡动作 " + condition);
     } else if (exercise == Exercise.CONTACT) {
       if (!Set.of("nominal", "side", "still").contains(condition))
         throw new IllegalArgumentException("未知接触对照 " + condition);
@@ -190,6 +197,13 @@ public record WorldOptions(
           case OBSTACLE -> "5,4,0";
           case TOUR -> "3,4,0";
           case NORTH -> "5.25,5.90,0";
+          case RAMP ->
+              switch (condition) {
+                case "reverse" -> "15.50,7.15,0";
+                case "edge" -> "8.50,6.50,0";
+                case "over", "around" -> "5,4,0";
+                default -> "8.50,7.15,0";
+              };
           default -> "2,2,0";
         };
     if (exercise == Exercise.MANUAL && world.equals("phoenix")) start = "0,0,0";
@@ -239,7 +253,7 @@ public record WorldOptions(
   }
 
   public Map<String, String> metadata() {
-    String model = "frcsim-1/dyn4j-5.0.2";
+    String model = "frcsim-2/dyn4j-5.0.2";
     String reset = "estimate-only";
     if (world.equals("phoenix")) {
       model = "Phoenix/SimSwerveDrivetrain";
@@ -276,9 +290,12 @@ public record WorldOptions(
       values.put("SimWheelGrip", Double.toString(tires.grip()));
       values.put("SimWheelWearMm", Double.toString(tires.wearMm()));
       values.put("SimTerrain", "flat");
-      values.put("SimParameters", "DriveConfig CombatA + training assumptions v2");
-      if (world.equals("practice"))
+      values.put("SimParameters", "DriveConfig CombatA + training assumptions v3");
+      values.put("SimUnderbody", "MK5n-L-v1 h=0.20m friction=0.20");
+      if (world.equals("practice")) {
+        values.put("SimTerrain", "practice-straight-bump-1");
         values.put("SimFrameClearanceMm", Double.toString(frameClearanceMm));
+      }
     }
     values.put("SimBattery", battery);
     values.put("SimDefender", opponent.name());

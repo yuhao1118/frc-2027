@@ -13,6 +13,7 @@ import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import java.util.concurrent.atomic.AtomicReference;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.geometry.Twist2d;
@@ -28,6 +29,10 @@ public final class DriveIOSim extends DriveIOPhoenix {
     void tick(double dtSeconds, double supplyVoltage, SwerveModule<?, ?, ?>... modules);
 
     Pose2d modelPose();
+
+    default Pose3d modelPose3d() {
+      return new Pose3d(modelPose());
+    }
 
     ChassisVelocities modelVelocity();
 
@@ -141,7 +146,11 @@ public final class DriveIOSim extends DriveIOPhoenix {
     simModel.tick(dt, RobotController.getBatteryVoltage(), drivetrain.getModules());
   }
 
-  /** 当前模型位姿快照（只读）。供视觉 SystemSim.update 使用。 */
+  /** 车模与模拟相机读取同一个机身原点。官方平面模型保持零高度。 */
+  public Pose3d modelPose3d() {
+    return simModel.modelPose3d();
+  }
+
   public Pose2d modelPose() {
     return simModel.modelPose();
   }
@@ -167,7 +176,9 @@ public final class DriveIOSim extends DriveIOPhoenix {
     super.updateInputs(inputs);
     simModel.capture();
     Logger.recordOutput("Simulation/Placements", placements);
-    Logger.recordOutput("Simulation/GroundTruth", simModel.modelPose());
+    var truth = simModel.modelPose3d();
+    Logger.recordOutput("Simulation/GroundTruth", truth.toPose2d());
+    Logger.recordOutput("Simulation/GroundTruth3d", truth);
     Logger.recordOutput("Simulation/TrueVelocity", simModel.modelVelocity());
   }
 

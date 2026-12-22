@@ -93,6 +93,10 @@ final class GateDrill implements Consumer<List<Sample>> {
   }
 
   private void observe(Sample frame) {
+    if (!frame.firstFault().isEmpty()) {
+      status = Status.INCOMPLETE;
+      return;
+    }
     var p = frame.car().pose();
     var before = previous;
     previous = p;

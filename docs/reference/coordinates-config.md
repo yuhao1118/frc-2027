@@ -20,6 +20,8 @@ SIM 使用 CombatA 配置。`-Dfrc.sim.pose=x,y,yawDegrees` 设置开局车心�
 
 - 原厂 SIM 在启动 Notifier 前同步模型、航向和模拟陀螺。运行中 `DriveIOSim.resetPose` 可重摆模型，陀螺仪保持连续。
 - [桌面训练](../guidance/acceptance.md#人辅助验收)先按完整保险杠检查起点是否在场内、是否与实体或对手重叠。启动后重设定位不改变车体或在途曝光。局部搭场按[摆场单](../../simulation/courses/practice-v3/README.md#现场怎样摆)换算回全场坐标，不平移日志或标签。地图版本来自开局 `Field/LayoutId`。
+- 综合训练场的直坡按[现场尺寸](../../simulation/courses/practice-v3/README.md#现场怎样摆)设置。起点保险杠也不能压坡。机身原点取新轮平放时投影在地面的底盘中心。先绕车身 X 轴滚转、再绕 Y 轴俯仰、最后绕 Z 轴偏航。车头抬高俯仰为负，左侧抬高横滚为正。相机、轮轴、车梁和模组都在这个坐标系里。轮子磨损 1 mm 时机身和全部硬件随车降低 1 mm。升高车梁不移动轮轴或底板。
+- `Simulation/GroundTruth3d` 是机身原点的姿态。平面投影供原有对照，分析腾空看质心。抬头时两者的水平位置不同。墙柱和对手仍与水平保险杠相碰。坡面支撑不计作水平碰撞。没有姿态真值的旧日志保留平面显示。
 - `Simulation/Physics/Time` 从本次世界起点累计 2.5 ms 子步。接触事件和对手决策使用此时间。用同帧的日志时刻与物理时刻对齐，不能直接把物理秒当作曝光时间戳。物理丢时、事件溢出及供电无效的局次单列。
 
 REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。

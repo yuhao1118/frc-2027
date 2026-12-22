@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.system.Timer;
@@ -31,7 +30,7 @@ public final class VisionIOLimelightSim implements VisionIO {
 
   private final LimelightSim simulator;
   private final VisionIOLimelight reader;
-  private final Supplier<Pose2d> modelPose;
+  private final Supplier<Pose3d> modelPose;
   private final IntSupplier placements;
   private int lastPlacement;
   private double placedAt = Double.NEGATIVE_INFINITY;
@@ -40,7 +39,7 @@ public final class VisionIOLimelightSim implements VisionIO {
       String id,
       Camera config,
       Field field,
-      Supplier<Pose2d> modelPose,
+      Supplier<Pose3d> modelPose,
       IntSupplier placements,
       long seed) {
     this.modelPose = modelPose;

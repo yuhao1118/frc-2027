@@ -23,7 +23,8 @@ final class RobotBehaviorTest {
     var outcome = Files.readString(path.resolve("session.txt")).strip();
     System.out.println("输入会话 " + outcome);
     var runs = SimLog.read(path.resolve("source.wpilog"));
-    assertEquals(scenario.checks().size(), runs.size(), "启动次数不符，输入会话 " + outcome);
+    var checks = scenario.checks(options);
+    assertEquals(checks.size(), runs.size(), "启动次数不符，输入会话 " + outcome);
     // 先核对时间与供电证据。不要把缺测造成的偏差计成某一组的控制失败。
     if (!options.world().equals("phoenix")) {
       for (var run : runs) ArenaChecks.valid(run, options);
@@ -32,7 +33,7 @@ final class RobotBehaviorTest {
     for (int i = 0; i < runs.size(); i++) {
       var run = runs.get(i);
       checkModeTiming(run);
-      scenario.checks().get(i).accept(run);
+      checks.get(i).accept(run);
       DriveChecks.stoppedAfterDisable(run);
     }
     assertEquals("完成", outcome);

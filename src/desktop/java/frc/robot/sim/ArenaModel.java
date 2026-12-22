@@ -40,6 +40,7 @@ public final class ArenaModel implements DriveIOSim.Model {
   private final SwerveChassis car;
   private final PhoenixSwerve bridge;
   private final ChassisSpec chassis;
+  private final ChassisLog chassisLog;
   private final Consumer<List<Sample>> observer;
   private final Object lock = new Object();
   private List<Sample> pending = new ArrayList<>();
@@ -60,10 +61,17 @@ public final class ArenaModel implements DriveIOSim.Model {
       double dropped,
       State car,
       List<Contact> contacts,
-      Defender.Frame opponent) {}
+      Defender.Frame opponent) {
+    String firstFault() {
+      if (!car.spatial().firstFault().isEmpty()) return "Robot " + car.spatial().firstFault();
+      if (opponent != null && !opponent.car().spatial().firstFault().isEmpty())
+        return "Defender " + opponent.car().spatial().firstFault();
+      return "";
+    }
+  }
 
   public static DriveIOSim.Factory factory(Arena arena, ChassisSpec spec, Pose2d start) {
-    return factory(arena, spec, start, samples -> {}, null, null);
+    return factory(arena, spec, start, samples -> {}, null, null, false);
   }
 
   static DriveIOSim.Factory factory(
@@ -72,7 +80,8 @@ public final class ArenaModel implements DriveIOSim.Model {
       Pose2d start,
       Consumer<List<Sample>> observer,
       TrainingPower power,
-      Defender defender) {
+      Defender defender,
+      boolean recordSteps) {
     var car =
         arena.car(
             "Robot", spec, new Pose(start.getX(), start.getY(), start.getRotation().getRadians()));
@@ -88,12 +97,12 @@ public final class ArenaModel implements DriveIOSim.Model {
               DCMotor.getKrakenX60Foc(1),
               DCMotor.getKrakenX60Foc(1));
       if (power != null) power.monitor(bridge);
-      return new ArenaModel(arena, car, spec, bridge, observer, defender);
+      return new ArenaModel(arena, car, spec, bridge, observer, defender, recordSteps);
     };
   }
 
   public ArenaModel(Arena arena, SwerveChassis car, ChassisSpec spec, PhoenixSwerve bridge) {
-    this(arena, car, spec, bridge, samples -> {}, null);
+    this(arena, car, spec, bridge, samples -> {}, null, false);
   }
 
   private ArenaModel(
@@ -102,12 +111,14 @@ public final class ArenaModel implements DriveIOSim.Model {
       ChassisSpec spec,
       PhoenixSwerve bridge,
       Consumer<List<Sample>> observer,
-      Defender defender) {
+      Defender defender,
+      boolean recordSteps) {
     this.defender = defender;
     this.observer = observer;
     this.arena = arena;
     this.car = car;
     this.chassis = spec;
+    chassisLog = new ChassisLog(spec, recordSteps);
     this.bridge = bridge;
     current = new Sample(0, 0, 0, car.state(), List.of(), null);
   }
@@ -170,10 +181,12 @@ public final class ArenaModel implements DriveIOSim.Model {
       if (current.opponent() != null) DefenderLog.record(current.opponent(), defender.chassis());
     }
     observer.accept(samples);
+    chassisLog.record(current, samples);
     Logger.recordOutput("Simulation/Physics/TimingMs", timings);
     Logger.recordOutput(
         "Simulation/Arena/Bumper",
-        ArenaLayout.outline(chassis.length(), chassis.width(), modelPose()));
+        ArenaLayout.outline(
+            chassis.length(), chassis.width(), ChassisLog.bumperPose(current.car())));
     Logger.recordOutput("Simulation/Physics/Time", current.time());
     Logger.recordOutput("Simulation/Physics/PendingSeconds", current.lag());
     Logger.recordOutput("Simulation/Physics/DroppedSeconds", current.dropped());
@@ -232,13 +245,19 @@ public final class ArenaModel implements DriveIOSim.Model {
 
   @Override
   public Pose2d modelPose() {
-    var p = current.car().pose();
-    return new Pose2d(p.x(), p.y(), new Rotation2d(p.yaw()));
+    return modelPose3d().toPose2d();
+  }
+
+  @Override
+  public Pose3d modelPose3d() {
+    return ChassisLog.pose(current.car());
   }
 
   @Override
   public ChassisVelocities modelVelocity() {
-    var v = current.car().robotVelocity();
-    return new ChassisVelocities(v.vx(), v.vy(), v.omega());
+    var state = current.car();
+    var v = state.spatial().originVelocity();
+    var local = new Translation2d(v.x(), v.y()).rotateBy(new Rotation2d(-state.pose().yaw()));
+    return new ChassisVelocities(local.getX(), local.getY(), state.fieldVelocity().omega());
   }
 }

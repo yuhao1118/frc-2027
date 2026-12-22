@@ -23,7 +23,8 @@ public final class ExposureCamera extends PhotonCameraSim {
       double reportedAt,
       double latencyMs,
       boolean hidden,
-      int targets) {}
+      int targets,
+      Pose3d cameraPose) {}
 
   private final DoublePredicate blocked;
   private final Consumer<Exposure> observe;
@@ -63,7 +64,8 @@ public final class ExposureCamera extends PhotonCameraSim {
             frame.metadata.captureTimestampNanos / 1e9,
             latencyMs,
             hidden,
-            frame.getTargets().size()));
+            frame.getTargets().size(),
+            cameraPose));
     return frame;
   }
 }

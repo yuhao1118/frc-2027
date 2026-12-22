@@ -19,7 +19,7 @@ import java.util.function.DoubleSupplier;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 
 /** 视觉装配：模式决定 IO，合格观测交给底盘的位姿估计器。 */
@@ -48,7 +48,7 @@ public final class VisionAssembly {
           yield simIO(
               config,
               field,
-              sim::modelPose,
+              sim::modelPose3d,
               sim::placements,
               heading,
               Long.getLong("frc.sim.seed", 6766),
@@ -75,7 +75,7 @@ public final class VisionAssembly {
   static VisionIO simIO(
       VisionConfig config,
       Field field,
-      Supplier<Pose2d> modelPose,
+      Supplier<Pose3d> modelPose,
       IntSupplier placements,
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed) {
@@ -86,7 +86,7 @@ public final class VisionAssembly {
   private static VisionIO simIO(
       VisionConfig config,
       Field field,
-      Supplier<Pose2d> modelPose,
+      Supplier<Pose3d> modelPose,
       IntSupplier placements,
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed,

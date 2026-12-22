@@ -50,7 +50,15 @@ public final class ArenaChecks {
       assertEquals(dropped, frame.number(PHYSICS + "DroppedSeconds"), "活动期间丢时 " + frame.time());
       assertEquals(lost, frame.integer(PHYSICS + "Overflow"), "事件丢失");
       assertEquals(0, frame.integer("RealOutputs/Simulation/Placements"), "物理摆位被重置");
+      assertTrue(
+          frame.flag(PHYSICS + "RunValid"), () -> frame.output("Simulation/Physics/FirstFault"));
+      var actual =
+          frame.data().get("RealOutputs/Simulation/GroundTruth3d", Pose3d.struct, Pose3d.ZERO);
       var pose = truth(frame);
+      assertEquals(pose, actual.toPose2d(), "三维机身原点投影不一致");
+      assertTrue(
+          Double.isFinite(
+              actual.getZ() + actual.getRotation().getX() + actual.getRotation().getY()));
       assertTrue(
           Double.isFinite(
               pose.getX() + pose.getY() + pose.getRotation().getRadians() + frame.modelSpeed()));
@@ -115,6 +123,14 @@ public final class ArenaChecks {
             * frames.getFirst().number(PHYSICS + "MassKg")
             * 9.81
             / 4;
+    double wear = WorldOptions.read(Exercise.NORTH).tires().wearMm() / 1000;
+    for (var f : frames) {
+      var p = f.data().get("RealOutputs/Simulation/GroundTruth3d", Pose3d.struct, Pose3d.ZERO);
+      assertEquals(15, f.integer(PHYSICS + "GroundedMask"));
+      assertEquals(-wear, p.getZ(), 1e-9);
+      assertEquals(0, p.getRotation().getX(), 1e-9);
+      assertEquals(0, p.getRotation().getY(), 1e-9);
+    }
     for (int sample : List.of(before, on, after)) {
       var actual = frames.get(sample).numbers(PHYSICS + "GripLimitNewtons");
       assertEquals(4, actual.length);

@@ -17,6 +17,8 @@ import org.frcsim.SwerveChassis;
 import org.frcsim.SwerveChassis.Input;
 import org.frcsim.SwerveChassis.State;
 import org.frcsim.SwerveChassis.WheelState;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Translation3d;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.math.system.Models;
 import org.wpilib.simulation.DCMotorSim;
@@ -89,12 +91,22 @@ public final class PhoenixSwerve {
   /** 传感器不随物理子步加速发布。每批最后一次更新后调用，dt 为这批物理步之和。 */
   public void writeSensors(State state, double dt) {
     for (int i = 0; i < 4; i++) modules[i].write(state.wheels().get(i), dt);
-    writeGyro(state);
+    writeGyro(pigeon, state);
   }
 
-  private void writeGyro(State state) {
-    check(pigeon.setRawYaw(Math.toDegrees(state.pose().yaw())));
-    check(pigeon.setAngularVelocityZ(Math.toDegrees(state.robotVelocity().omega())));
+  static void writeGyro(Pigeon2SimState pigeon, State state) {
+    var attitude = state.spatial();
+    double yaw = state.pose().yaw();
+    // 陀螺仪安装方向与车身一致。绕世界竖轴转弯时，倾斜的设备会在多根轴上读到角速。
+    var rotation = new Rotation3d(attitude.roll(), attitude.pitch(), yaw);
+    var omega = attitude.angularVelocity();
+    var rates = new Translation3d(omega.x(), omega.y(), omega.z()).rotateBy(rotation.inverse());
+    check(pigeon.setRawYaw(Math.toDegrees(yaw)));
+    check(pigeon.setPitch(Math.toDegrees(attitude.pitch())));
+    check(pigeon.setRoll(Math.toDegrees(attitude.roll())));
+    check(pigeon.setAngularVelocityX(Math.toDegrees(rates.getX())));
+    check(pigeon.setAngularVelocityY(Math.toDegrees(rates.getY())));
+    check(pigeon.setAngularVelocityZ(Math.toDegrees(rates.getZ())));
   }
 
   private static ChassisReference reference(boolean clockwise) {

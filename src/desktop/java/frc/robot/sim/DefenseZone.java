@@ -40,13 +40,14 @@ record DefenseZone(
     // 窄门间隙不足以保证打横通过。跨柱时先绕北边，同一侧可以直接接近。
     int lane = lane(self.getX());
     int target = lane(x);
-    if (lane != target && self.getY() < 6.0) return new Translation2d(mid(lane), 6.35);
-    if (y < 6.0) {
+    // 北柱外缘 y=5.24，直坡南沿 y=6.35。走中间的 5.80，离目标 2 cm 再横穿，给转向惯性留量。
+    if (lane != target && self.getY() < 5.78) return new Translation2d(mid(lane), 5.80);
+    if (y < 5.78) {
       if (target == 0) x = Math.min(x, 10.46);
       if (target == 1) x = mid(target);
       if (target == 2) x = Math.max(x, 14.54);
-      if (lane != target || self.getY() > 5.9 && Math.abs(self.getX() - x) > .24)
-        return new Translation2d(x, 6.35);
+      if (lane != target || self.getY() >= 5.78 && Math.abs(self.getX() - x) > .24)
+        return new Translation2d(x, 5.80);
     }
     return new Translation2d(x, y);
   }

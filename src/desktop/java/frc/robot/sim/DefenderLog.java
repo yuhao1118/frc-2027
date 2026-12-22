@@ -6,6 +6,7 @@ import frc.robot.sim.Defender.Frame;
 import org.frcsim.ChassisSpec;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation2d;
 
 final class DefenderLog {
@@ -15,7 +16,7 @@ final class DefenderLog {
 
   static void record(Frame frame, ChassisSpec chassis) {
     var order = frame.order();
-    var velocity = frame.velocity();
+    var velocity = frame.car().fieldVelocity();
     var drive = frame.drive();
     var supply = drive.supply();
     var seen = order.seen();
@@ -27,10 +28,14 @@ final class DefenderLog {
       position = new Translation2d[] {seen.position()};
       velocityAt = new Translation2d[] {seen.velocity()};
     }
-    Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[] {frame.pose()});
+    var pose = ChassisLog.pose(frame.car());
+    Logger.recordOutput("Simulation/Arena/DefenderPose", new Pose2d[] {pose.toPose2d()});
+    Logger.recordOutput("Simulation/Arena/DefenderPose3d", new Pose3d[] {pose});
+    Logger.recordOutput(KEY + "GroundedMask", frame.car().groundedMask());
+    Logger.recordOutput(KEY + "RunValid", frame.car().spatial().firstFault().isEmpty());
     Logger.recordOutput(
         "Simulation/Arena/DefenderBumper",
-        ArenaLayout.outline(chassis.length(), chassis.width(), frame.pose()));
+        ArenaLayout.outline(chassis.length(), chassis.width(), ChassisLog.bumperPose(frame.car())));
     Logger.recordOutput(KEY + "MassKg", chassis.massKg());
     Logger.recordOutput(KEY + "Radius", chassis.wheelRadius());
     Logger.recordOutput(KEY + "Friction", chassis.friction());

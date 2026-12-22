@@ -102,9 +102,9 @@
 | 本次新增或变化的记录 | 以源日志为准 |
 | --- | --- |
 | `RealMetadata/SimWheelGrip`、`SimWheelWearMm`、`SimFrameClearanceMm`、`SimUnderbody`、`SimTerrain`、`SimModel` | 记录有效值，包括旧别名解析后的值。部件版次、假设的重心和摩擦入元数据。用现有 `Physics/Radius` 和 `Friction` 核对本车真实生效值。陪练车开启时由 `DefenderLog` 在 `Simulation/Defender` 下记对手自己的 `MassKg`、`Radius`、`Friction` 和原有独立电量。`SimParameters` 更新假设版本 |
-| `Simulation/GroundTruth3d`、`Simulation/Arena/DefenderPose3d` | `Pose3d` 与 `Pose3d[]`，后者 0 或 1 台。旧 `GroundTruth`、`DefenderPose`、`TrueVelocity` 仍表示机身原点 O 的平面投影与速度，含刚体转动引起的原点速度。历史图无坡，姿态平放 |
+| `Simulation/GroundTruth3d`、`Simulation/Arena/DefenderPose3d` | `Pose3d` 与 `Pose3d[]`，后者 0 或 1 台。`Simulation/Arena/RampOutline` 用折线标示坡边和脊线。旧 `GroundTruth`、`DefenderPose`、`TrueVelocity` 仍表示机身原点 O 的平面投影与速度，含刚体转动引起的原点速度。历史图无坡，姿态平放 |
 | `Simulation/Physics/*` | 末样本沿用四轮 `NormalNewtons`、`GripLimitNewtons`、`GripUsage`，轮载改为当步平均支撑。离地抓地为零，空转差不计作地面滑移。新增 `GroundedMask`（从低位到高位 FL、FR、BL、BR，每轮当步 `Jn > 10⁻⁶ N·s` 才置位）、`VerticalSpeed`、`RunValid` 和首个无效原因 |
-| `Simulation/Physics/Body*` | `BodyParts` 为固定顺序的部件名，`BodyGap`、`BodySupportNewtons` 为同序最短有符号间隙 m、竖直支撑 N。`BodyContacts3d` 为一帧内的实际接触点，`BodyContactParts`、`BodyContactTimes` 和 `BodyContactNormals` 对应部件序号、物理秒和接触法向。`BodyContactFaces` 记地面、坡口、斜面、顶缝或侧端面，边角保留全部相邻面，便于排除端面挡车。每次读取后清掉事件，末状态继续有效。另记 `MassCenter` 和 `MassCenterVelocity`，由同一份状态导出，判读飞行和校对碰撞框 |
+| `Simulation/Physics/Body*` | `BodyAxles3d` 标出四轮轴心，`BodyOutline0…` 勾出各部件底面。`BodyParts` 为固定顺序的部件名，`BodyGap`、`BodySupportNewtons` 为同序最短有符号间隙 m、竖直支撑 N。`BodyContacts3d` 为一帧内的实际接触点，`BodyContactParts`、`BodyContactTimes` 和 `BodyContactNormals` 对应部件序号、物理秒和接触法向。`BodyContactFaces` 记地面、坡口、斜面、顶缝或侧端面，边角保留全部相邻面，便于排除端面挡车。每次读取后清掉事件，末状态继续有效。另记 `MassCenter` 和 `MassCenterVelocity`，由同一份状态导出，判读飞行和校对碰撞框 |
 | `Simulation/Physics` 下的子步批次 | `arena-ramp` 保留 `StepTimes`、`StepPoses3d`、`StepVerticalSpeed`（质心）、`StepGroundedMask`，每批各 `Steps` 项。`StepGap`、`StepNormalImpulse`、`StepTractionImpulse` 各 `4×Steps`，按样本再四轮，单位 m、N·s、N·s，后者为切向合量。另记 `StepBodyGap`、`StepBodyImpulse`、`StepBodySupport`、`StepBodyPart`、`StepCenterVelocity`，逐步分别为车底最小间隙、所有硬件法向冲量标量之和、向上支撑冲量、主要承重部件序号（无接触为 −1）和质心三轴速度向量。一条记录覆盖整个子步，步内分段冲量累加、最小间隙取最小，任何实际接触都保留。正间隙表示离开。用物理秒标时，不作曝光时间。坡面支撑不进入 `Arena/ContactCount` |
 
 批次沿用现有快照交换上限和溢出计数，避免每步重复写 Logger。末样本的接地和三维姿态供实时驾驶。400 Hz 的子步数组只在 `arena-ramp` 记录，手动驾驶、其他场景与旧世界无需承担整段细采样的存储和传输。诊断按同一主帧的 WPILib 时刻和物理末时刻对齐，明确曝光采样误差。主线程只组装输出，`REPLAY` 通过原始传感器重算决策，不建世界、注入姿态、重出物理成绩或写设备。

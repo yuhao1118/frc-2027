@@ -2,6 +2,8 @@
 // 直线冲刺留出刹车区，顶墙后下达明确的后退请求，穿门时保持车头不转。
 package frc.robot.drive;
 
+import static sim.GamepadState.Button.RIGHT_BUMPER;
+
 import frc.robot.auto.AutoScenarios;
 import frc.robot.robotstate.PoseState;
 import frc.robot.sim.WorldOptions;
@@ -40,6 +42,61 @@ public final class ArenaScenario {
     s.hold("回到绕桩区", pad.leftStick(-.53, 0), .1);
     s.waitFor("驶入蓝方胶带框", () -> pose.getPose().getY() > 3.85);
     s.hold("蓝方停稳", pad, .55);
+  }
+
+  public static void ramp(SimSession s, PoseState pose) {
+    var condition = WorldOptions.read(Exercise.RAMP).condition();
+    var pad = GamepadState.xbox();
+    s.select(Mode.TELEOP, "Teleop");
+    s.hold("原地建立供电和曝光记录", pad, 2.5);
+    s.waitFor(
+        "等定位和供电就绪", () -> pose.healthy() && s.output("RobotState/Power/Profile").equals("NORMAL"));
+    s.enable();
+    switch (condition) {
+      case "over", "around" -> route(s, pose, condition.equals("over"));
+      case "fast", "brake", "disable" -> charge(s, pose, condition);
+      case "clearance" -> {
+        s.hold("固定推杆，梁高对照", pad.leftStick(0, -.415), 9.2);
+        s.hold("回中观察支撑", pad, .75);
+        s.hold("倒退尝试退出", pad.leftStick(0, .415), 1.05);
+      }
+      case "reverse" -> s.hold("车头向东，倒过坡", pad.leftStick(0, .415), 9.2);
+      default -> s.hold("慢速直行", pad.leftStick(0, -.455), 7.3);
+    }
+    s.hold("回中观察停车和定位", pad, 1.45);
+  }
+
+  private static void charge(SimSession s, PoseState pose, String condition) {
+    var pad = GamepadState.xbox();
+    var full = pad.leftStick(0, -1);
+    s.hold("慢速键全推助跑", full.press(RIGHT_BUMPER), .13);
+    s.waitFor("到坡前松开慢速键", () -> pose.getPose().getX() > 10.60);
+    s.hold("全推出坡", full, .245);
+    if (condition.equals("fast")) s.waitFor("过坡后回中", () -> pose.getPose().getX() > 13.20);
+    if (condition.equals("disable")) {
+      s.disable();
+      s.hold("保持停用，等待落地", pad, 1.0);
+      s.enable();
+      s.hold("重启后不重摆", pad, .5);
+    }
+  }
+
+  private static void route(SimSession s, PoseState pose, boolean over) {
+    var pad = GamepadState.xbox();
+    double y = 5.90;
+    if (over) y = 7.15;
+    double turnAt = y - .21;
+    s.hold("向东穿起跑线", pad.leftStick(0, -.59), .1);
+    s.waitFor("留出北转空间", () -> pose.getPose().getX() > 5.95);
+    s.hold("过线回中", pad, .45);
+    s.hold("沿障碍西侧向北", pad.leftStick(-.61, 0), .1);
+    s.waitFor("对准北绕线", () -> pose.getPose().getY() > turnAt);
+    s.hold("北转回中", pad, .45);
+    s.hold("通过北柱和末柱北面", pad.leftStick(0, -.68), .1);
+    s.waitFor("抵达东侧停车区", () -> pose.getPose().getX() > 14.84);
+    s.hold("停车框上方回中", pad, .6);
+    s.hold("从北往南入框", pad.leftStick(.61, 0), .1);
+    s.waitFor("停入绿框", () -> pose.getPose().getY() < 4.21);
   }
 
   public static void north(SimSession s, PoseState pose) {

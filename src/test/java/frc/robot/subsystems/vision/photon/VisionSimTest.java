@@ -39,7 +39,7 @@ class VisionSimTest {
     return new VisionConfig("iso" + seed, VisionConfig.combatA().cameras());
   }
 
-  // 模型位姿供应者：用 AtomicReference 模拟 DriveIOSim.modelPose()。
+  // 模型位姿供应者：用 AtomicReference 模拟 DriveIOSim.modelPose3d()。
   private static AtomicReference<Pose2d> modelPoseAt(Pose2d initial) {
     return new AtomicReference<>(initial);
   }
@@ -52,7 +52,7 @@ class VisionSimTest {
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
         new VisionIOPhotonVisionSim(
-            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 7)) {
+            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 7)) {
       var in = new VisionIO.VisionIOInputs();
       var seen = new HashSet<String>();
       // 推进约 0.8 秒真实时间，收集已交付帧。
@@ -76,7 +76,7 @@ class VisionSimTest {
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
         new VisionIOPhotonVisionSim(
-            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 8)) {
+            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 8)) {
       var in = new VisionIO.VisionIOInputs();
       // 推进真实时间让官方系统曝光并处理帧。
       for (int i = 0; i < 80; i++) {
@@ -132,7 +132,12 @@ class VisionSimTest {
     var placements = new AtomicInteger();
     try (var sim =
         new VisionIOPhotonVisionSim(
-            vision, field, modelPose::get, placements::get, t -> Optional.empty(), 12)) {
+            vision,
+            field,
+            () -> new Pose3d(modelPose.get()),
+            placements::get,
+            t -> Optional.empty(),
+            12)) {
       var in = new VisionIO.VisionIOInputs();
       // 先在旧位置跑出帧。
       for (int i = 0; i < 60; i++) {
@@ -169,7 +174,7 @@ class VisionSimTest {
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
         new VisionIOPhotonVisionSim(
-            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 10)) {
+            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 10)) {
       var in = new VisionIO.VisionIOInputs();
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);

@@ -61,8 +61,9 @@ public final class TrainingWorld implements Simulation {
 
   @Override
   public Factory photonCameras() {
-    if (options.exercise() == Exercise.OPTICS || options.exercise() == Exercise.VISION)
-      return new VisionTrial(options);
+    if (options.exercise() == Exercise.OPTICS
+        || options.exercise() == Exercise.VISION
+        || options.exercise() == Exercise.RAMP) return new VisionTrial(options);
     return Simulation.super.photonCameras();
   }
 
@@ -96,7 +97,15 @@ public final class TrainingWorld implements Simulation {
     Defender other = null;
     if (options.opponent() != WorldOptions.Opponent.OFF)
       other = new Defender(arena, Chassis.nominal(config), options);
-    var factory = ArenaModel.factory(arena, chassis, options.initialPose(), drills, power, other);
+    var factory =
+        ArenaModel.factory(
+            arena,
+            chassis,
+            options.initialPose(),
+            drills,
+            power,
+            other,
+            options.exercise() == Exercise.RAMP);
     return new DriveAssembly.Setup(options.initialPose(), factory);
   }
 }

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Timer;
 
@@ -33,7 +34,7 @@ class PhotonPhysicsSimTest {
     var modelPose = new AtomicReference<>(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
     try (var sim =
         new VisionIOPhotonVisionSim(
-            vision, field, modelPose::get, () -> 0, t -> Optional.empty(), 5)) {
+            vision, field, () -> new Pose3d(modelPose.get()), () -> 0, t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
       var frames = new ArrayList<AprilTagFrame>();
       // 推进约 0.8 秒真实时间，让官方系统曝光并交付帧。

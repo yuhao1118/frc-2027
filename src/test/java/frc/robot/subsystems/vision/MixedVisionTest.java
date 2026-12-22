@@ -4,6 +4,7 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.limelightvision.Limelight;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.robotstate.PoseState;
@@ -12,6 +13,9 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.vision.VisionConfig.Backend;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.limelight.VisionIOLimelight;
+import frc.robot.subsystems.vision.limelight.VisionIOLimelightSim;
+import frc.robot.subsystems.vision.photon.VisionIOPhotonVisionSim;
+import frc.robot.subsystems.vision.photon.VisionIOPhotonVisionSim.CameraSim;
 import frc.robot.support.FakeDriveIO;
 import java.util.HashSet;
 import java.util.List;
@@ -21,6 +25,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.photonvision.simulation.PhotonCameraSim;
+import org.photonvision.simulation.VisionTargetSim;
+import org.photonvision.targeting.PhotonPipelineResult;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.FieldTag;
 import org.wpilib.hardware.hal.HAL;
@@ -97,11 +104,81 @@ class MixedVisionTest {
     var placements = new AtomicInteger();
     try (var io =
         VisionAssembly.simIO(
-            config, FIELD, pose::get, placements::get, time -> Optional.empty(), 65)) {
+            config,
+            FIELD,
+            () -> new Pose3d(pose.get()),
+            placements::get,
+            time -> Optional.empty(),
+            65)) {
       checkPlacement(io, pose.get());
       pose.set(new Pose2d(1.2, 2, Rotation2d.ZERO));
       placements.incrementAndGet();
       checkPlacement(io, pose.get());
+    }
+  }
+
+  @Test
+  void bothSimulatorsProjectTheSameTagFromTheTiltedBody() {
+    var tag = new Pose3d(4, 2, .5, new Rotation3d(0, 0, Math.PI));
+    var field =
+        new Field("pitch", "2027", "test", null, 12, 8, "FRC", List.of(new FieldTag(1, tag)));
+    var pose = new AtomicReference<>(new Pose3d(START));
+    var photonPitch = new AtomicReference<Double>();
+    var config = new VisionConfig("pitch", List.of(LEFT));
+    try (var photon =
+            new VisionIOPhotonVisionSim(
+                config,
+                field,
+                pose::get,
+                () -> 0,
+                t -> Optional.empty(),
+                76,
+                (camera, device, properties, map) ->
+                    new CameraSim(
+                        camera,
+                        camera.robotToCamera(),
+                        new PhotonCameraSim(device, properties, map) {
+                          @Override
+                          public PhotonPipelineResult process(
+                              double latency, Pose3d cameraPose, List<VisionTargetSim> tags) {
+                            var result = super.process(latency, cameraPose, tags);
+                            if (result.hasTargets())
+                              photonPitch.set(result.getBestTarget().getPitch());
+                            return result;
+                          }
+                        }));
+        var light = new VisionIOLimelightSim("pitch", RIGHT, field, pose::get, () -> 0, 79);
+        var observer = new Limelight("sim-pitch-right")) {
+      var raised = new Pose3d(2, 2, .11, new Rotation3d(0, Math.toRadians(-8), 0));
+      for (var robot : List.of(new Pose3d(START), raised)) {
+        pose.set(robot);
+        var relative = tag.relativeTo(robot.plus(MOUNT));
+        double projection = Math.toDegrees(Math.atan2(relative.getZ(), relative.getX()));
+        var photonInputs = new VisionIO.VisionIOInputs();
+        var lightInputs = new VisionIO.VisionIOInputs();
+        double photonMs = -1;
+        double lightMs = -1;
+        photonPitch.set(null);
+        for (int i = 0; i < 60; i++) {
+          photon.updateInputs(photonInputs);
+          light.updateInputs(lightInputs);
+          for (var frame : photonInputs.measurements)
+            photonMs = 1000 * (frame.publishTime() - frame.captureTime());
+          for (var frame : lightInputs.measurements)
+            lightMs = 1000 * (frame.publishTime() - frame.captureTime());
+          Timer.delay(.01);
+        }
+        var last = observer.getLatestResults();
+        assertTrue(last.hasTarget());
+        double lightPitch = last.fiducialTargets[0].tyDegrees;
+        assertNotNull(photonPitch.get());
+        System.out.printf(
+            "projection %.3f Photon %.3f Limelight %.3f latency %.2f / %.2f ms%n",
+            projection, photonPitch.get(), lightPitch, photonMs, lightMs);
+        assertTrue(photonMs >= 0 && lightMs >= 0);
+        assertEquals(projection, photonPitch.get(), .5);
+        assertEquals(projection, lightPitch, .5);
+      }
     }
   }
 
@@ -145,7 +222,12 @@ class MixedVisionTest {
             List.of(
                 new VisionIOLimelight(RIGHT, FIELD),
                 VisionAssembly.simIO(
-                    config, FIELD, () -> START, () -> 0, time -> Optional.empty(), 17)))) {
+                    config,
+                    FIELD,
+                    () -> new Pose3d(START),
+                    () -> 0,
+                    time -> Optional.empty(),
+                    17)))) {
       var inputs = new VisionIO.VisionIOInputs();
       for (int tick = 0; tick < 35; tick++) {
         group.updateInputs(inputs);
@@ -179,7 +261,8 @@ class MixedVisionTest {
     try (var drive = new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
         var vision =
             new Vision(
-                VisionAssembly.simIO(config, field, () -> START, () -> 0, drive::sampleHeading, 27),
+                VisionAssembly.simIO(
+                    config, field, () -> new Pose3d(START), () -> 0, drive::sampleHeading, 27),
                 field,
                 drive)) {
       double start = Timer.getTimestamp();
@@ -212,7 +295,8 @@ class MixedVisionTest {
                 new FakeDriveIO(), DriveConfig.combatA(), () -> true, Timer::getTimestamp, state);
         var vision =
             new Vision(
-                VisionAssembly.simIO(config, FIELD, () -> START, () -> 0, drive::sampleHeading, 27),
+                VisionAssembly.simIO(
+                    config, FIELD, () -> new Pose3d(START), () -> 0, drive::sampleHeading, 27),
                 FIELD,
                 drive)) {
       for (int i = 0; i < 45; i++) {

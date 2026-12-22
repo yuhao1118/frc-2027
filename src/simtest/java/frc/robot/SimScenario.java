@@ -11,11 +11,13 @@ import frc.robot.drive.ArenaScenario;
 import frc.robot.drive.DefenseChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
+import frc.robot.drive.RampChecks;
 import frc.robot.elevator.ElevatorChecks;
 import frc.robot.elevator.ElevatorScenario;
 import frc.robot.power.PowerChecks;
 import frc.robot.power.PowerScenario;
 import frc.robot.robotstate.PoseState;
+import frc.robot.sim.WorldOptions;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimSession;
@@ -125,6 +127,12 @@ record SimScenario(
               List.of(ArenaChecks::passage),
               Exercise.PASSAGE),
           new SimScenario(
+              "arena-ramp",
+              "双面直坡、偏轮、腾空、换梁与两线对照",
+              ArenaScenario::ramp,
+              List.of(RampChecks::verify),
+              Exercise.RAMP),
+          new SimScenario(
               "arena-north",
               "从北柱外侧直行，核对全程四轮抓地一致",
               ArenaScenario::north,
@@ -210,6 +218,12 @@ record SimScenario(
         description,
         (session, pose) -> AutoScenarios.complete(session, pose, route),
         List.of(run -> AutoChecks.finish(run, route)));
+  }
+
+  List<Consumer<SimLog>> checks(WorldOptions options) {
+    if (exercise == Exercise.RAMP && options.condition().equals("disable"))
+      return List.of(RampChecks::verify, RampChecks::restart);
+    return checks;
   }
 
   static SimScenario named(String name) {

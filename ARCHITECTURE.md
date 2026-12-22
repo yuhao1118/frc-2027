@@ -70,11 +70,11 @@ Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数
 [DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 继承 DriveIOPhoenix，与实车共用请求和反馈读取。5 ms Notifier 独占物理与设备回填。原生底盘和物理模型共用[零耦合的仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)。每次启动只选一条路径。
 
 - **原厂路径**用于裸跑、原八项整车回归和显式的 `-PsimWorld=phoenix`。官方 `SimSwerveDrivetrain.update` 更新设备，平移取自轮速和舵角，航向累加官方角度变化。重置定位时同时摆放物理模型，陀螺仪读数连续。
-- **训练路径**由[桌面入口](src/desktop/java/frc/robot/sim/TrainingWorld.java)通过 [Simulation](src/main/java/frc/robot/Simulation.java) 提供装配。底盘从厂商 SimState 读取实际输出，按 2.5 ms 子步推进轮轴、车体、地面和接触，回填转子与陀螺。一次回调最多补八步并记录溢出时间。主线程取走整批子步快照，单独判定过门、冲线、停车和碰撞。重置定位不移动车体。对手在相同世界推进，控制程序不接收真值、对手决策或考试成绩。
+- **训练路径**由[桌面入口](src/desktop/java/frc/robot/sim/TrainingWorld.java)通过 [Simulation](src/main/java/frc/robot/Simulation.java) 提供装配。底盘从厂商 SimState 读取实际输出，按 2.5 ms 子步推进轮轴、车体、地面和接触，回填转子与陀螺。一次回调最多补八步并记录溢出时间。主线程取走整批子步快照，单独判定过门、冲线、停车和碰撞。在综合训练场，[轮地、车底接触和腾空](simulation/README.md)共用一个车身状态。保险杠碰撞看质心的水平矩形，轮胎逐轮分配抓地。关停驱动时重力和接触继续生效。重置定位不移动车体。对手在相同世界推进，控制程序不接收真值、对手决策或考试成绩。
 
 视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台排空未读帧，按曝光交付 `AprilTagFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
 
-在 SIM 中，官方 `VisionSystemSim` 与 `LimelightSim` 读取物理车身位姿。原厂路径重摆后丢弃旧曝光。光学试验只在桌面端改变单台模拟相机的实际安装、成像或可见性，读取、筛选和融合仍走生产链。REPLAY 由记录还原设备输入，无相机和物理世界。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
+在 SIM 中，官方 `VisionSystemSim` 与 `LimelightSim` 共用 `DriveIOSim.modelPose3d()`。训练路径提供三维机身姿态，原厂路径将平面位姿提升到零高度。原厂路径重摆后丢弃旧曝光。光学试验只在桌面端改变单台模拟相机的实际安装、成像或可见性，读取、筛选和融合仍走生产链。REPLAY 由记录还原设备输入，无相机和物理世界。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
 ### 配电与运动请求
 

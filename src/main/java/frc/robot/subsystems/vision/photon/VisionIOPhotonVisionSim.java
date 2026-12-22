@@ -19,7 +19,7 @@ import org.photonvision.simulation.PhotonCameraSim;
 import org.photonvision.simulation.SimCameraProperties;
 import org.photonvision.simulation.VisionTargetSim;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
@@ -36,7 +36,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
   public VisionIOPhotonVisionSim(
       VisionConfig visionConfig,
       Field field,
-      Supplier<Pose2d> modelPose,
+      Supplier<Pose3d> modelPose,
       IntSupplier placements,
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed) {
@@ -46,7 +46,7 @@ public final class VisionIOPhotonVisionSim implements VisionIO {
   public VisionIOPhotonVisionSim(
       VisionConfig visionConfig,
       Field field,
-      Supplier<Pose2d> modelPose,
+      Supplier<Pose3d> modelPose,
       IntSupplier placements,
       DoubleFunction<Optional<Rotation2d>> heading,
       long seed,
