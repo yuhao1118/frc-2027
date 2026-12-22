@@ -6,6 +6,9 @@ import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.auto.AutoChecks;
+import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.pathplanning.TrajectoryRepository;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.sim.combata.WorldOptions;
 import frc.sim.combata.WorldOptions.Exercise;
@@ -69,14 +72,53 @@ public final class CourseChecks {
     assertEquals("Idle", last.output("Drive/Request"));
   }
 
+  // 预览和实际跟随都要用本车的同一份 Choreo 文件。交叉点按时相取样，不能拿最近的路段代替。
+  public static void reference(SimLog run, String id, String pace) {
+    String file = "practice-v3-6766-a-" + pace + "-" + id;
+    var path = new TrajectoryRepository().load(file).orElseThrow();
+    var preview = run.before().getLast();
+    assertEquals(file, preview.output("Auto/TrajectoryName"));
+    assertArrayEquals(
+        path.getPoses(),
+        preview.data().get("RealOutputs/Auto/Trajectory", Pose2d.struct, new Pose2d[0]));
+    var first = run.active().getFirst();
+    assertEquals(file, first.output("Auto/TrajectoryName"));
+    double speed = TrajectoryConstants.MAX_VELOCITY_METERS_PER_SECOND;
+    double acceleration = TrajectoryConstants.MAX_ACCELERATION_METERS_PER_SECOND_SQUARED;
+    if (pace.equals("open")) {
+      speed = DriveConfig.combatA().drive().maxVelocity();
+      acceleration = 5;
+    }
+    assertEquals(speed, first.number("RealOutputs/Auto/SpeedLimit"));
+    assertEquals(acceleration, first.number("RealOutputs/Auto/AccelerationLimit"));
+    double worstTracking = 0;
+    double worstEstimate = 0;
+    int samples = 0;
+    for (var f : run.active()) {
+      if (!f.output("Auto/Result").equals("RUNNING")) continue;
+      var target = path.sampleAt(f.number("RealOutputs/Auto/Phase"), false).orElseThrow().getPose();
+      assertEquals(target, f.pose("Auto/TargetPose"));
+      var truth = f.pose("Simulation/GroundTruth").getTranslation();
+      worstTracking = Math.max(worstTracking, truth.getDistance(target.getTranslation()));
+      worstEstimate =
+          Math.max(
+              worstEstimate,
+              truth.getDistance(f.pose("RobotState/Pose/FusedPose").getTranslation()));
+      samples++;
+    }
+    assertTrue(samples > 0);
+    System.out.printf(
+        "%s，%d 帧，速度/加速度上限 %.2f / %.2f，真值距目标最远 %.3f m，定位最大偏差 %.3f m%n",
+        file, samples, speed, acceleration, worstTracking, worstEstimate);
+  }
+
   public static void finish(SimLog run) {
     var options = WorldOptions.read(Exercise.COURSE_AUTO);
     run.checkMode("AUTONOMOUS", CourseScenarios.option(options.course()));
     String pace = System.getProperty("frc.sim.pace", "standard");
-    String file = "practice-v3-6766-a-" + pace + "-" + options.course().id();
+    reference(run, options.course().id(), pace);
     var active = run.active();
     var last = active.getLast();
-    assertEquals(file, last.output("Auto/TrajectoryName"));
     assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));
     assertEquals("SUCCESS", last.output("Auto/Result"), last.summary("Auto/Reason"));
     int end = find(active, 0, "完成跟随", f -> f.event("FollowTrajectory", "FINISH"));

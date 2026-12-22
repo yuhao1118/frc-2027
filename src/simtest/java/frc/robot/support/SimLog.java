@@ -15,7 +15,7 @@ import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-public record SimLog(List<Frame> active, List<Frame> after) {
+public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) {
   public record Frame(LogTable data) {
     public double time() {
       return data.getTimestamp() / 1e9;
@@ -114,12 +114,16 @@ public record SimLog(List<Frame> active, List<Frame> after) {
   private static List<SimLog> split(List<Frame> frames) {
     assertFalse(frames.getFirst().flag("DriverStation/Enabled"), "没有初始禁用段");
     List<SimLog> runs = new ArrayList<>();
+    int prep = 0;
     int start = -1;
     int end = -1;
     for (int i = 0; i < frames.size(); i++) {
       if (frames.get(i).flag("DriverStation/Enabled")) {
         if (end >= 0) {
-          runs.add(new SimLog(frames.subList(start, end), frames.subList(end, i)));
+          runs.add(
+              new SimLog(
+                  frames.subList(prep, start), frames.subList(start, end), frames.subList(end, i)));
+          prep = end;
           start = -1;
           end = -1;
         }
@@ -128,7 +132,11 @@ public record SimLog(List<Frame> active, List<Frame> after) {
     }
     assertTrue(start >= 0, "日志中没有本次启动信号");
     assertTrue(end >= 0, "证据不完整：缺少禁用边沿");
-    runs.add(new SimLog(frames.subList(start, end), frames.subList(end, frames.size())));
+    runs.add(
+        new SimLog(
+            frames.subList(prep, start),
+            frames.subList(start, end),
+            frames.subList(end, frames.size())));
     assertFalse(frames.getLast().flag("DriverStation/DSAttached"), "未断开 DS");
     return runs;
   }

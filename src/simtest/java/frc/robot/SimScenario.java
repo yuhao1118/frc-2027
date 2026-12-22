@@ -103,6 +103,12 @@ record SimScenario(
               List.of(PowerChecks::compare),
               Exercise.POWER),
           new SimScenario(
+              "arena-endurance",
+              "沿长边反复加减速，单车或双车连续观测 60 秒",
+              DriveScenario::endurance,
+              List.of(DriveChecks::endurance),
+              Exercise.ENDURANCE),
+          new SimScenario(
               "arena-contact",
               "顶住中央障碍后退，另可对照静止与固定侧撞",
               ArenaScenario::contact,
@@ -181,11 +187,7 @@ record SimScenario(
               List.of(CourseChecks::blocked),
               Exercise.COURSE_BLOCKED),
           fullRoute("arc", "弧线停车"),
-          new SimScenario(
-              "disable",
-              "行驶中禁用",
-              AutoScenarios::disable,
-              List.of(run -> AutoChecks.cancel(run, "straight"))),
+          new SimScenario("disable", "行驶中禁用", AutoScenarios::disable, List.of(AutoChecks::disable)),
           new SimScenario(
               "restart",
               "中途取消后开回起点，重新启动弧线",

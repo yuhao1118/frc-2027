@@ -60,6 +60,7 @@ public record WorldOptions(
     MANUAL,
     STANDARD,
     DRIVE,
+    ENDURANCE,
     GRIP,
     FIELD,
     PASSAGE,
@@ -156,7 +157,9 @@ public record WorldOptions(
         };
     if (opponent != Opponent.OFF
         && (properties.containsKey("frc.sim.course")
-            || (exercise != Exercise.MANUAL && exercise != Exercise.DEFENSE)))
+            || (exercise != Exercise.MANUAL
+                && exercise != Exercise.DEFENSE
+                && exercise != Exercise.ENDURANCE)))
       throw new IllegalArgumentException("此场景不支持防守车");
     if (exercise == Exercise.RAMP && condition.equals("push")) opponent = Opponent.PUSH;
     if (exercise == Exercise.CONTACT && condition.equals("side")) opponent = Opponent.FIXED;
@@ -167,7 +170,7 @@ public record WorldOptions(
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     String start =
         switch (exercise) {
-          case POWER -> "1.25,1,0";
+          case POWER, ENDURANCE -> "1.25,1,0";
           case OPTICS -> "4.2,3.9,0";
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "6.2,4,0";

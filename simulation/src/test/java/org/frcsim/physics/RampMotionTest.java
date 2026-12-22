@@ -82,6 +82,31 @@ class RampMotionTest {
     }
   }
 
+  // 用坡脚前实测速度复现慢推。极小偏航能把两轮同时触棱变成交替触棱。
+  @ParameterizedTest
+  @ValueSource(doubles = {.001, .0005})
+  void walkingSpeedDoesNotLaunchTheRobotAtTheLipOrMountingPlate(double dt) {
+    for (double yaw : new double[] {0, .001, -.002}) {
+      try (var a = arena(dt)) {
+        var car =
+            a.car("drive", new RampRig().spec(), new Pose(-1.70, 0, yaw), new Velocity(.85, 0, 0));
+        int flight = 0;
+        boolean entered = false;
+        for (int i = 0; i < 5 / dt && car.state().pose().x() < 1; i++) {
+          var s = run(a, car, .865);
+          if (!entered && s.pose().x() > -1) {
+            assertEquals(.85, s.fieldVelocity().vx(), .02);
+            entered = true;
+          }
+          if (airborne(s)) flight++;
+          else flight = 0;
+          assertTrue(flight * dt < .020);
+        }
+        assertTrue(entered && car.state().pose().x() >= 1);
+      }
+    }
+  }
+
   @ParameterizedTest
   @ValueSource(doubles = {-1, 1})
   void slowCrossingFollowsTheLeadingAxle(double direction) {

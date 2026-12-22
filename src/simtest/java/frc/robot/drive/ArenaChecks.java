@@ -6,6 +6,7 @@ import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.auto.AutoChecks;
+import frc.robot.course.CourseChecks;
 import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
@@ -158,6 +159,7 @@ public final class ArenaChecks {
         last.integer(ARENA + "ContactCount"),
         truth(last),
         last.summary("Auto/Result", "Auto/Reason"));
+    CourseChecks.reference(run, "obstacle", "standard");
     AutoChecks.finish(run, "practice-obstacle");
     assertEquals(0, last.integer(ARENA + "ContactCount"));
     int island =

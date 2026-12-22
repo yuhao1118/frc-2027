@@ -121,6 +121,8 @@ final class Mjcf {
     for (var p : spec.contactParts()) {
       String material = "priority='1' friction='%s'".formatted(spec.underbody().friction());
       if (spec.underbody().friction() == 0) material = "priority='1' condim='1'";
+      // 梁、角板接触采用直接刚度与阻尼。坡脊擦到角板时，接触持续时间会影响竖直冲量。
+      material += " solref='-40000 -800'";
       if (n == spec.underbody().parts().size()) {
         material = "solref='-5000 -800' friction='%s'".formatted(spec.bumperFriction());
       }
@@ -183,6 +185,7 @@ final class Mjcf {
       pairs.append("<pair geom1='%s' geom2='%s' condim='1'/>".formatted(wheel, s));
   }
 
+  // 法向刚度和阻尼用 MuJoCo 的直接格式。平地和直坡共用一套轮胎接触参数。
   String xml(double dt) {
     return """
         <mujoco>
@@ -192,7 +195,7 @@ final class Mjcf {
           </option>
           <default>
             <geom solref='.002 1' solimp='.98 .99 .001' friction='.45' conaffinity='0'/>
-            <pair solref='-85000 -760' solimp='.98 .99 .001'/>
+            <pair solref='-48000 -800' solimp='.98 .99 .001'/>
           </default>
           <asset>%s</asset>
           <worldbody>%s</worldbody>
