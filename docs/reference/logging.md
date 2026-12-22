@@ -10,6 +10,28 @@
 | `/Power/Inputs` | Version、Present、Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | Version=1 采用逐台供电电流。PDH 总电流只作对照，掉线时改用主控电压。旧版只有电压时按电压与动作推演，整表缺失时只看动作，两者均标 MissingInputs |
 | `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
 | 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。`BASELINE` 表示启动读回成功，`BASELINE_<CTRE 返回名>` 表示最终读失败，`OK` 表示厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
+| `/Field/Schema`、`/Field/LayoutId` | 开局记录，回放按输入恢复 | 新日志用 Schema 2，练习场为 practice-v3，历史版为 sim- 加 WPILib 枚举名，正式版保留原名。Schema 1 从旧 Course 输入读回档位与选项。两键全缺的旧记录加载 2026 Welded，缺一项、版本未知或练习版不符时停止 |
+| `/RealOutputs/Simulation/Run/*` | Engine、Version、World、Vehicle、Start、Input、Exercise、Condition、Seed、Battery | 启动时本次模型与初态。Start 是摆车位置，之后 DS 换路线、定位重置均不改变车身位置。只在 SIM 写出 |
+| 同上 | WheelGrip、WheelWearMm、FrameClearanceMm、Tire、SteerDragNm、SteerInertia、Underbody、DevicePeriod、StepSeconds | 全场抓地倍率、半径减少量和新轮梁高 mm、轮胎与转向参数、车底估算、设备周期和物理步长 s。机器人继续读本车的标称配置 |
+| `/RealOutputs/Simulation/Physics/*` | Time、DeviceTime、AgeSeconds、Steps、PendingSeconds、DroppedSeconds、Overflow | 物理秒、最新设备回调时间 s、快照年龄 s、本批子步数、不足一步的余量 s、累计丢时 s 和溢出计数。对照传感器用 DeviceTime，对照接触用 Time，避免混用两种时钟 |
+| 同上 | TimingMs、SolveMs、NativeMs | 快照间最大的回调间隔、设备读取、求解、回填耗时 ms。逐次回调的求解及原生调用耗时分别存成数组，计算分位数时展开数组 |
+| 同上 | DriveTorqueNm、SteerTorqueNm、Azimuth、SteerRate | 传给物理模型的轮轴与转舵转矩 N·m、物理舵角 rad、舵角速度 rad/s。与 Drive/State 中设备端原始读数分开 |
+| `/RealOutputs/Simulation/Physics/*` | MassKg、Inertia、WheelInertia、Radius、Friction、WheelAngle | 实际质量 kg，整车与轮轴惯量 kg·m²，物理半径 m，轮胎实际摩擦系数，连续轮角 rad。轮序 FL、FR、BL、BR |
+| `/RealOutputs/Simulation/Physics/*` | WheelSpeed、Slip、LateralSlip、NormalNewtons、GripLimitNewtons、GripUsage | 轮轴 rad/s、接地点纵横滑速 m/s、末步轮载与牵引上限 N、牵引占比。接近 1 时一起看车体速度与轮速 |
+| `/RealOutputs/Simulation/GroundTruth3d` | Pose3d | 机身原点。平面投影为 `GroundTruth`。`TrueVelocity` 为原点的机体系平面速度。转动时原点与质心速度可不同 |
+| `/RealOutputs/Simulation/Physics/*` | MassCenter、MassCenterVelocity、VerticalSpeed、GroundedMask、RunValid、FirstFault | 场地系质心坐标 m、速度 m/s、竖直速度 m/s。轮胎支撑从低位到高位为 FL、FR、BL、BR。全零也可能由车架承重。任一车辆越过模型限制就记录首错 |
+| `/RealOutputs/Simulation/Physics/*` | BodyParts、BodyGap、BodySupportNewtons、BodyOutline0–12、BodyAxles3d | 部件名、各部件的最小有符号间隙 m、向上支撑 N、各部件底面闭合折线和四个轮轴中心。前三项按同一部件序号，折线和轮轴用场地坐标 m |
+| `/RealOutputs/Simulation/Physics/*` | BodyContacts3d、BodyContactParts、BodyContactTimes、BodyContactNormals、BodyContactImpulses、BodyContactFaces | 本批逐触点的位置、部件序号、物理子步时刻、单位法向、法向冲量 N·s、接触面位掩码。地面 1、坡口 2、斜面 4、脊顶 8、侧壁 16。与水平碰撞分开 |
+| `/RealOutputs/Simulation/Physics/Step*` | Times、Poses3d、Center、CenterVelocity、VerticalSpeed、GroundedMask、BodyGap、BodyImpulse、BodySupport、BodyPart | 仅 `arena-ramp`。每批 `Steps` 项，逐步时刻、机身、质心位置与速度、支撑位。车底取全部部件最小间隙 m、合计法向和向上冲量 N·s、主要承重部件（无承重为 −1） |
+| `/RealOutputs/Simulation/Physics/Step*` | Gap、NormalImpulse、TractionImpulse、WheelFaces、WheelAngle、WheelSpeed | 同批各 `4 × Steps` 项。先按时刻再按轮序。每轮最小间隙 m、法向与切向合量 N·s、承重面位掩码、连续轮角 rad 和轮速 rad/s。零步时不用上一批数据 |
+| `/RealOutputs/Simulation/Arena/*` | Boundary、Solid0–23、Mark0–11、RampOutline、Tags、TagIds、Bumper、ContactMarker、ContactTime、ContactPair、ContactPhase、ContactImpulse、ContactPoint | 蓝方坐标。标签姿态与 ID 一一对应。Solid 是固定碰撞轮廓，Mark 只作标记，RampOutline 为直坡三维剖面和脊线。接触时间为物理子步 s，法向冲量为 N·s。物理输出只看源日志 |
+| `/RealOutputs/Simulation/ImpactCar/*` | Pose、Pose3d、Bumper | 定时碰撞测试车的位姿和保险杠闭合框。单车运行时三项为空数组，不记录该车其余字段 |
+| `/RealOutputs/Simulation/ImpactCar/*` | ElapsedSeconds、Request、Speed、AccelerationRequest、TorqueNm、Grip | 本次启动后的物理时间（每 0.1 s 更新，停用为 −1）、场地坐标请求速度和实际速率（m/s）、请求加速度（m/s²）、单轮转矩和最大轮胎牵引占比。接触看 Arena/ContactPair |
+| `/RealOutputs/Simulation/ImpactCar/*` | MassKg、Radius、Friction、Volts、Amps、AmpHours | 质量 kg、轮半径 m、摩擦系数、独立电池电压和电流、已用容量 Ah |
+| `/RealOutputs/Simulation/Optics/<相机>/*` | Actual、Nominal、CameraPose3d、ProjectedAt、ReportedAt、Sequence、Hidden、TargetCount、LatencyMs、LatencyStdDevMs、XYBaseMeters、XYFloorMeters | PhotonVision 的实装与标定外参分开，实际机位对应投影时刻。投影查历史和帧上报的曝光时刻均以 s 计。按相机与序号对照原帧及融合结果，不能用看见的目标数推断里程计接纳 |
+| `/RealOutputs/Simulation/Battery/*` | Time、Duration、WrittenAt、RawVolts、BusVolts、BeforeVolts、TotalAmps、AmpHours、WattHours、Charge、SlowDropVolts | Time 是末次设备结算时间，WrittenAt 是主线程写入配电和主控后的时刻。Charge 和 SlowDropVolts 仅 AGM 有 |
+| 同上 | SampleTimes、SampleAmps、SampleBeforeVolts、SampleVolts | 按设备结算顺序保留每次的时刻 s、负载 A、切换前后电压 V。用上一笔电流及前后端电压积分至下一次换载。主循环中可能结算多次 |
+| `/RealOutputs/Simulation/Battery/*` | Devices、SignedAmps、DrawnAmps、DeliveredVolts、DeliveredAt、DeviceAh、DeviceWh、Fresh、AgeSeconds、Valid、RunValid | 4 行走、4 转向、2 电梯、常驻负载，单位 A、V、s。厂家仿真接受供电后记值，负流不抵扣。Fresh 失效保留上次有效负载。Valid 为本周期有效，RunValid 在每次启动后遇到无效读数、电压裁剪或超出模型范围即为假，直到下次启动。另查物理丢时与溢出 |
 | `/RealOutputs/RobotState/Power/*` | Intent、Profile、Reason、VoltageVolts、SupplyCurrentAmps、ValidMotors、MotorCount、MissingInputs | 动作 NORMAL / ELEVATOR_UP，保护 CONSERVE / CRITICAL 优先。合计仅含有效正向取电，缺测时只报部分和。回放比较 `/ReplayOutputs/` 下同名字段 |
 | `/RealOutputs/Drive/Power/*`、`/RealOutputs/Elevator/Power/*` | DriveAmps、SteerAmps、SupplyAmps 和 DriveCapAmps、SteerCapAmps、CapAmps | 分组取电合计与本周期各台候选上限。Cap 为 0 表示恢复原配置。实际确认看各台 LimitConfirmedAmps |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
@@ -22,7 +44,7 @@
 | CameraServer `sim-<代号>-<相机>-raw` / `-processed` | 仅 SIM：PhotonCameraSim 视频流（默认开） | 模拟相机画面；processed 流叠加标签检测角点/包围框，用 AdvantageScope Camera Streams 查看 |
 | `/RealOutputs/Drive/*` | 融合过程诊断：FusionParameters、RejectedSamples、AcceptedVision、`Vision/<相机>/Decision`、PoseReset；控制：请求/执行速度、模块目标、ForceX/Y、Request | 融合由底盘完成，相机融合决定在 `Drive/Vision/<camera>/Decision`。`InitialMultiTagSeed` 表示禁用时初始化，`MultiTagReconfirmed` 表示短时缺样后复核，`SingleTagConverged` 和 `MultiTagConverged` 表示持续一致后放行。后面三种只做加权融合。同相机同周期多帧优先保留确认原因。同一曝光只有被选中的相机记录放行原因，其余按实际融合或重置后的历史边界记录 |
 | `/RealOutputs/RobotState/Pose/*` | 位姿状态：FusedPose、OdometryOnly、Quality、Healthy、Precise，每周期一条；预测：PredictedPose、PredictionHorizonSeconds、PredictionInputAgeSeconds | `PoseState` 收到 `Drive` 发布的快照时记录状态；预测字段只在调用 `PoseState.predict` 时输出，目前没有生产调用方 |
-| `/RealOutputs/Auto/*`、`Assist/*` | 目标、沿/横轨误差、航向、反馈、结果 | 生命周期、连续段、收敛、失败原因 |
+| `/RealOutputs/Auto/*`、`Assist/*` | 目标、沿轨与横轨误差、航向、反馈、结果 | 生命周期、连续段、收敛、失败原因。练习路线另核对 TrajectoryName、SpeedLimit、AccelerationLimit、RedRejected 和 PreviewRejected。双 8 交叉点看 Phase 对应的目标 |
 | `/RealOutputs/Assist/Stage`、`TargetPose`、`FinalPose` | APPROACH 或 FINAL 时 TargetPose 是当前控制点，FinalPose 是冻结的终点。LATERAL 使用 TargetPose 定义目标轴 | 只在对应阶段和命令运行中解读，未知联盟为 INACTIVE |
 | `/RealOutputs/Assist/OnLine`、`LateralErrorMeters`、`AtGoal`、`Result` | OnLine 允许纵向运动。AtGoal 要求最终点稳定 | 侧向或完整对位分别看本模式的标志。接管为 MANUAL_OVERRIDE，取消为 CANCELLED，定位异常为 FAULT，超时为 TIMEOUT，联盟未知为 UNKNOWN_ALLIANCE |
 | `/RealOutputs/Scheduler/Events` | 每周期 JSON 事件数组 | 名称、requirements、初始化/结束/中断者；固定键保留同周期多个事件 |
@@ -37,13 +59,13 @@
 
 ## 如何判断是这次动作
 
-1. 确认工作区、命令和本次源日志。按 `/DriverStation/Enabled` 上升沿到下降沿切段，再保留禁用后到下次使能前的退出记录。按日志时间报告秒数，避免混用墙上时刻。[无人值守场景](../guidance/acceptance.md)还要核对输入会话和原始日志的 SIM 身份。
+1. 确认工作区、命令和本次源日志。按 `/DriverStation/Enabled` 上升沿到下降沿切段，再保留禁用后到下次启动前的退出记录。按日志时间报告秒数，避免混用墙上时刻。[无人值守场景](../guidance/acceptance.md)还要核对输入会话和原始日志的 SIM 身份。
 2. 日志按变化写入，读每周期要保留上次取值。缺少字段不能补成成功条件。禁用预览切到 arc 时，上一段 straight 的 SUCCESS 可能仍在。要找本段对应命令的 INITIALIZE 和 RUNNING、目标变化与实测运动，再判 FINISH 或 INTERRUPT。若当拍直接拒绝，记录实际原因和停车状态。
 3. 手柄看 `/Driver/Connected` 与对应轴、按键的真实边沿。电梯需看本次新请求，单帧 AtGoal 可能来自旧目标。区分回中、断开和禁用。低频 NT 适合看进度，瞬时事件读源文件。解析同周期全部事件 JSON，比较事件字段、顺序和时间，不按对象键排列判差异。
 
 ## 回放与数据边界
 
-回放走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`；AdvantageKit WPILOGReader 会跳过旧 ReplayOutputs。日志用 AdvantageScope 查看。
+回放走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`。WPILOGReader 跳过旧 ReplayOutputs。回放只恢复传感器和驾驶站等输入，不装配 MuJoCo。分析碰撞、轮载或飞坡时用 AdvantageScope 打开本次 SIM 原始日志。实际位置来自桌面设备层写出的 Simulation，接入或断开 AdvantageScope 不影响控制。
 
 日志不保存或恢复模块配置 JSON，不维护参数或轨迹哈希。标定版本是诊断元数据；重算使用当前代码和配置，设备输入仍以 `Logger.processInputs` 恢复的数据为准。
 
@@ -120,7 +142,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | --- | --- |
 | 定位不足 / 里程计漂移 | `RobotState/Pose/Quality`、`RobotState/Pose/Precise`、`RobotState/Pose/OdometryOnly`。VISION 表示近期融合过视觉，精确对位另需健康且已[确认场地基准](../guidance/localization-walkthrough.md#8-健康与质量)。已接受一帧视觉时，Precise 仍可能为 false |
 | 视觉融合是否接受 | `Vision/<相机>/Decision` 的 Published 表示通过相机筛选。查底盘是否融合和放行看 `Drive/Vision/<相机>/Decision`，查原帧看 `Vision/Frames`。同一组相机结果冲突时仍可能记录 `Accepted`，表示参与融合。检查是否放行要看 `RobotState/Pose/Precise` 和[同曝光规则](../guidance/localization-walkthrough.md#8-健康与质量) |
-| 物理真值（仅 SIM） | `Simulation/GroundTruth`、`Simulation/TrueVelocity`（官方模型位姿） |
+| 物理真值（仅 SIM） | `Simulation/GroundTruth3d`、`Simulation/GroundTruth`、`Simulation/TrueVelocity`（MuJoCo 车身真值和机体系速度） |
 | 控制到点 vs 真值误差 | `Auto/TargetPose`、`RobotState/Pose/FusedPose`、`Simulation/GroundTruth` |
 | 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |
 | 自动结果与阶段 | `Auto/Result`、`Auto/Reason`、`Auto/Phase`、`Auto/GateIndex`、`Auto/Name` |

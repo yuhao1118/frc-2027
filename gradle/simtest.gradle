@@ -3,8 +3,27 @@
 import java.time.Duration
 import java.time.Instant
 
-// 输入工具只见当年的 WPILib，避免移植时带入本队的类或厂商依赖。
+// simadapter 与机器人源码独立编译。桌面组合根与整车场景才可同时看到两者。
 sourceSets {
+    course {
+        java.srcDirs = [
+            'simulation/src/course/java',
+            'simulation/fields/crescendo/java',
+            'simulation/fields/reefscape/java',
+            'simulation/fields/rebuilt/java',
+            'simulation/fields/practice/java'
+        ]
+    }
+    simadapter {
+        java.srcDirs = ['simulation/wpilib2027']
+    }
+    simhardware {
+        java.srcDirs = ['simulation/robots/combat-a/java']
+        resources.srcDirs = ['simulation/robots/combat-a/resources']
+        compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.simadapter.output + sourceSets.course.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.simadapter.output + sourceSets.course.output
+    }
+    // 输入工具只见当年的 WPILib，避免移植时带入本队的类或厂商依赖。
     simdriver {
         java.srcDirs = ['scripts/sim/common', 'scripts/sim/wpilib2027']
     }
@@ -13,29 +32,77 @@ sourceSets {
         compileClasspath += sourceSets.simdriver.output + configurations.testCompileClasspath
         runtimeClasspath += sourceSets.simdriver.output + configurations.testRuntimeClasspath
     }
+    test {
+        compileClasspath += sourceSets.simhardware.output + sourceSets.simadapter.output + sourceSets.course.output
+        runtimeClasspath += sourceSets.simhardware.runtimeClasspath
+    }
     simtest {
         java.srcDirs = ['src/simtest/java']
-        compileClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testCompileClasspath
-        runtimeClasspath += sourceSets.simdriver.output + sourceSets.main.output + configurations.testRuntimeClasspath
+        compileClasspath += sourceSets.simdriver.output + sourceSets.test.compileClasspath
+        runtimeClasspath += sourceSets.simdriver.output + sourceSets.simhardware.runtimeClasspath + configurations.testRuntimeClasspath
     }
 }
 
 dependencies {
+    courseImplementation wpi.java.deps.wpilib()
+    courseImplementation project(':simulation')
+    simadapterImplementation wpi.java.deps.wpilib()
+    simadapterImplementation wpi.java.vendor.java()
+    simadapterImplementation project(':simulation')
+    simhardwareImplementation project(':simulation')
+    testImplementation project(':simulation')
     simdriverImplementation wpi.java.deps.wpilib()
 }
 
+def withPhysics = { task ->
+    task.dependsOn ':simulation:buildPhysics'
+    task.jvmArgs '--enable-native-access=ALL-UNNAMED'
+    task.systemProperty 'frcsim.native', project(':simulation').layout.buildDirectory.dir('mujoco/lib').get().asFile.absolutePath
+}
+withPhysics(test)
+
 def scenario = providers.gradleProperty('scenario').orNull
 def input = providers.gradleProperty('simInput').getOrElse('none')
-def pose = System.getProperty('frc.sim.pose', '2,2,0')
+def pose = System.getProperty('frc.sim.pose')
 def seed = System.getProperty('frc.sim.seed', '6766')
+def propertiesForSim = [:]
+def streams = System.getProperty('frc.sim.vision.streams')
+if (streams != null && !(streams in ['true','false'])) {
+    throw new GradleException('frc.sim.vision.streams 需要 true 或 false')
+}
+// 旧参数不能静默退化成单车试跑。
+if (providers.gradleProperty('defender').isPresent() || providers.systemProperty('frc.sim.defender').isPresent()) {
+    throw new GradleException('已移除自动防守，请去掉 -Pdefender 或 -Dfrc.sim.defender')
+}
+['simWorld', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
+ 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
+    def value = providers.gradleProperty(option).orNull
+    if (value != null) {
+        def key = option == 'simWorld' ? 'frc.field' : "frc.sim.${option}".toString()
+        propertiesForSim[key] = value
+    }
+}
+def selectWorld = !propertiesForSim.isEmpty() || scenario != null || input != 'none'
+if (System.getenv('AKIT_LOG_PATH') != null && (selectWorld || pose != null || streams != null || System.getProperty('frc.sim.seed') != null)) {
+    throw new GradleException('REPLAY 只能从日志恢复布局和试验条件')
+}
+if (project.hasProperty('practiceBuild') && (selectWorld || pose != null || streams != null
+        || System.getProperty('frc.sim.seed') != null || System.getenv('AKIT_LOG_PATH') != null
+        || System.getenv('HALSIM_EXTENSIONS'))) {
+    throw new GradleException('练习构建不能覆盖桌面世界或回放')
+}
+if (streams != null) propertiesForSim['frc.sim.vision.streams'] = streams
+if (pose != null) propertiesForSim['frc.sim.pose'] = pose
+propertiesForSim['frc.sim.seed'] = seed
+propertiesForSim['frc.sim.input'] = scenario == null ? input : 'scenario'
 // 名称用于证据路径。具体选项在 SimScenario 中校验，早于 HAL 和 Robot 的启动。
 if (scenario != null && !(scenario ==~ /[a-z][a-z0-9-]*/)) {
     throw new GradleException('场景名无效，使用 simScenarios 查看列表')
 }
-if ((scenario != null || input != 'none') && project.hasProperty('externalRunConfiguration')) {
+if (selectWorld && project.hasProperty('externalRunConfiguration')) {
     throw new GradleException('请先清除外部仿真配置 externalRunConfiguration')
 }
-if (scenario != null && Long.getLong('frc.sim.seed') == null && System.getProperty('frc.sim.seed') != null) {
+if (!seed.isLong()) {
     throw new GradleException('frc.sim.seed 必须是有效的整数')
 }
 def output = file(".trae/acceptance/${scenario}-${UUID.randomUUID()}")
@@ -53,26 +120,46 @@ tasks.named('run', JavaExec) {
     if (System.getenv('AKIT_LOG_PATH') != null && System.getenv('HALSIM_EXTENSIONS')) {
         throw new GradleException('REPLAY 前请清除 HALSIM_EXTENSIONS')
     }
-    if (scenario != null || input != 'none') {
+    if (selectWorld) {
         if (scenario != null && input != 'none') throw new GradleException('场景与手动输入不能同时启用')
         if (System.getenv('AKIT_LOG_PATH') != null || System.getenv('HALSIM_EXTENSIONS')) {
             throw new GradleException('请先清除 AKIT_LOG_PATH 和 HALSIM_EXTENSIONS')
         }
     }
-    if (scenario == null) return
+    if (System.getenv('AKIT_LOG_PATH') != null) return
+    if (project.hasProperty('practiceBuild')) throw new GradleException('practiceBuild 仅选择实车练习部署包，桌面 run 已默认练习场')
+    if (project.hasProperty('trial')) throw new GradleException('视觉权重由车上的 VisionConfig 决定，请修改配置重新运行')
+    if (scenario == null && project.hasProperty('pace')) throw new GradleException('手动运行时请在驾驶站选择标准或开放路线')
+    def world = providers.gradleProperty('simWorld').getOrElse('practice')
+    if (!(world in ['practice','2024','2025','2026'])) throw new GradleException("未知场地 $world，使用 practice、2024、2025 或 2026")
+    if (project.hasProperty('pace') && (!(scenario in ['course-auto','course-cancel','course-blocked','course-select']) ||
+            !(project.property('pace') in ['standard','open']))) {
+        throw new GradleException('pace 仅用于脚本选择 standard 或 open 自动')
+    }
+    if (project.hasProperty('loadTiming') && (scenario != 'arena-power' || !(project.property('loadTiming') in ['together','stagger']))) {
+        throw new GradleException('loadTiming 只用于 arena-power 的 together 或 stagger 动作')
+    }
+    systemProperties propertiesForSim
+    withPhysics(delegate)
+    // 只对有物理世界的桌面进程配置低停顿收集器。主循环和 Phoenix 设备仍用原周期。
+    jvmArgs '-Xms256m', '-Xmx512m', '-XX:+UseZGC', '-XX:TieredStopAtLevel=1'
+    if (scenario == null) {
+        classpath = sourceSets.simhardware.runtimeClasspath
+        return
+    }
     mainClass.set('frc.robot.SimMain')
     classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
+    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance']) timeout = Duration.ofSeconds(120)
     args scenario
     systemProperty 'frc.log', source.absolutePath
-    systemProperty 'frc.sim.pose', pose
-    systemProperty 'frc.sim.seed', seed
     doFirst {
         if (!output.mkdirs()) throw new GradleException("无法新建 $output")
         def git = { String... flags ->
             providers.exec { commandLine(['git'] + flags.toList()) }.standardOutput.asText.get().trim()
         }
-        def info = """scenario=$scenario pose=$pose seed=$seed alliance=blue
+        def info = """scenario=$scenario pose=${pose ?: "default"} seed=$seed alliance=blue
+settings=$propertiesForSim
 time=${Instant.now()} cwd=$projectDir
 git=${git('rev-parse','HEAD')}
 ${git('status','--short')}
@@ -97,6 +184,7 @@ tasks.register('simAcceptance', Test) {
     wpi.java.configureTestTasks(delegate)
     outputs.upToDateWhen { false }
     outputs.doNotCacheIf('每次使用独立的 SIM 日志') { true }
+    systemProperties propertiesForSim
     systemProperty 'scenario', scenario ?: ''
     systemProperty 'evidence', output.absolutePath
     reports.junitXml.outputLocation.set(new File(output, 'junit'))

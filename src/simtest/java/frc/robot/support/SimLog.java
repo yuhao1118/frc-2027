@@ -5,6 +5,7 @@ package frc.robot.support;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonParser;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -15,7 +16,7 @@ import org.littletonrobotics.junction.wpilog.WPILOGReader;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-public record SimLog(List<Frame> active, List<Frame> after) {
+public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) {
   public record Frame(LogTable data) {
     public double time() {
       return data.getTimestamp() / 1e9;
@@ -33,6 +34,21 @@ public record SimLog(List<Frame> active, List<Frame> after) {
     public double number(String key) {
       require(key);
       return data.get(key, Double.NaN);
+    }
+
+    public long integer(String key) {
+      require(key);
+      return data.get(key, Long.MIN_VALUE);
+    }
+
+    public double[] numbers(String key) {
+      require(key);
+      return data.get(key, new double[0]);
+    }
+
+    public String[] strings(String key) {
+      require(key);
+      return data.get(key, new String[0]);
     }
 
     public String output(String key) {
@@ -76,8 +92,9 @@ public record SimLog(List<Frame> active, List<Frame> after) {
     }
   }
 
-  public static List<SimLog> read(Path source) {
+  public static List<SimLog> read(Path source) throws IOException {
     assertTrue(Files.isRegularFile(source), "缺失本次日志 " + source);
+    assertTrue(Files.size(source) > 0, "本次日志为空，请先检查前面的装配和启动错误 " + source);
     var reader = new WPILOGReader(source.toString());
     reader.start();
     var data = new LogTable(0);
@@ -99,12 +116,16 @@ public record SimLog(List<Frame> active, List<Frame> after) {
   private static List<SimLog> split(List<Frame> frames) {
     assertFalse(frames.getFirst().flag("DriverStation/Enabled"), "没有初始禁用段");
     List<SimLog> runs = new ArrayList<>();
+    int prep = 0;
     int start = -1;
     int end = -1;
     for (int i = 0; i < frames.size(); i++) {
       if (frames.get(i).flag("DriverStation/Enabled")) {
         if (end >= 0) {
-          runs.add(new SimLog(frames.subList(start, end), frames.subList(end, i)));
+          runs.add(
+              new SimLog(
+                  frames.subList(prep, start), frames.subList(start, end), frames.subList(end, i)));
+          prep = end;
           start = -1;
           end = -1;
         }
@@ -113,19 +134,27 @@ public record SimLog(List<Frame> active, List<Frame> after) {
     }
     assertTrue(start >= 0, "日志中没有本次启动信号");
     assertTrue(end >= 0, "证据不完整：缺少禁用边沿");
-    runs.add(new SimLog(frames.subList(start, end), frames.subList(end, frames.size())));
+    runs.add(
+        new SimLog(
+            frames.subList(prep, start),
+            frames.subList(start, end),
+            frames.subList(end, frames.size())));
     assertFalse(frames.getLast().flag("DriverStation/DSAttached"), "未断开 DS");
     return runs;
   }
 
   public void checkMode(String mode, String option) {
+    checkMode(mode, option, 4);
+  }
+
+  public void checkMode(String mode, String option, long station) {
     System.out.printf(
         "%s %.3f → %.3f s%n", option, active.getFirst().time(), after.getFirst().time());
     for (Frame f : active) {
       assertTrue(f.flag("DriverStation/DSAttached"), "DS 失联 " + f.time());
       assertEquals(mode, f.data.get("DriverStation/RobotMode", ""), "驾驶站模式");
       assertEquals(option, f.data.get("DriverStation/OpMode", ""), "未选中目标 OpMode");
-      assertEquals(4, f.data.get("DriverStation/AllianceStation", -1L), "非蓝方 1 号站");
+      assertEquals(station, f.data.get("DriverStation/AllianceStation", -1L), "驾驶站站位");
     }
   }
 

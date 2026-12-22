@@ -13,7 +13,6 @@ import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
@@ -76,14 +75,13 @@ class VisionTagInputsTest {
     var field = FieldAssembly.create();
     try (var nt = NetworkTableInstance.create()) {
       var camera = new CameraQueue(nt, "snapshot");
-      var discarding = new AtomicBoolean();
+
       try (var reader =
           new VisionIOPhotonVision(
               camera,
               VisionConfig.combatA().cameras().getFirst(),
               field,
-              time -> Optional.empty(),
-              discarding::get)) {
+              time -> Optional.empty())) {
         var inputs = new VisionIO.VisionIOInputs();
         reader.updateInputs(inputs);
         assertEquals(0, inputs.tagIds.length);
@@ -108,15 +106,14 @@ class VisionTagInputsTest {
         camera.unread = List.of(detection(2));
         reader.updateInputs(inputs);
         assertArrayEquals(new int[] {2}, inputs.tagIds);
-        discarding.set(true);
+
         camera.unread = List.of(detection(3));
         int previousReads = camera.reads;
         reader.updateInputs(inputs);
         assertEquals(previousReads + 1, camera.reads);
-        assertEquals(0, inputs.measurements.length);
-        assertEquals(0, inputs.tagIds.length, "Placement clears stale detections");
+        assertEquals(1, inputs.measurements.length);
+        assertArrayEquals(new int[] {3}, inputs.tagIds);
 
-        discarding.set(false);
         camera.unread = List.of(detection(1));
         reader.updateInputs(inputs);
         assertArrayEquals(new int[] {1}, inputs.tagIds);

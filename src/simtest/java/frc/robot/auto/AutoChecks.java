@@ -6,6 +6,7 @@ import static frc.robot.pathplanning.TrajectoryConstants.*;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.List;
@@ -17,6 +18,7 @@ public final class AutoChecks {
   // 即使选错轨迹，控制仍可能正确追到它自己报告的目标。这里独立约定场地坐标和朝向。
   private static Pose2d expectedBlueEndpoint(String route) {
     return switch (route) {
+      case "practice-obstacle" -> new Pose2d(15.2, 4, new Rotation2d());
       case "straight" -> new Pose2d(4, 2, new Rotation2d());
       case "arc" -> new Pose2d(4, 3, new Rotation2d(1));
       default -> throw new IllegalArgumentException("未约定蓝方终点 " + route);
@@ -95,6 +97,64 @@ public final class AutoChecks {
     return lift;
   }
 
+  public static void disable(SimLog run) {
+    cancel(run, "straight");
+    var first = run.active().getFirst();
+    var before = run.before().getLast();
+    var at = before.pose("Simulation/GroundTruth");
+    var reset = first.pose("Drive/PoseReset");
+    checkReportedTarget("straight", reset, first.pose("RobotState/Pose/FusedPose"));
+    checkReportedTarget("车身摆位", at, first.pose("Simulation/GroundTruth"));
+
+    // 让 DS 从另一处摆位启动直线，第一帧定位重置时车轮仍静止。直接检查在途曝光，不要求融合器收下。
+    if (at.getTranslation().getDistance(reset.getTranslation()) < .10) return;
+    assertTrue(
+        before
+                .pose("RobotState/Pose/FusedPose")
+                .getTranslation()
+                .getDistance(reset.getTranslation())
+            > .05);
+    String charge = "RealOutputs/Simulation/Battery/AmpHours";
+    assertTrue(before.number(charge) > 0 && first.number(charge) >= before.number(charge));
+    for (String name : List.of("SampleDriveRotorRotations", "SampleYawRadians")) {
+      String key = "Drive/State/" + name;
+      double[] previous = sampleNearStart(run.before().reversed(), key, first.time());
+      double[] current = sampleNearStart(run.active(), key, first.time());
+      int width = 1;
+      if (name.equals("SampleDriveRotorRotations")) width = 4;
+      for (int i = 0; i < width; i++)
+        assertEquals(previous[previous.length - width + i], current[i], 1e-4, name);
+    }
+    var raw = new VisionIOInputsAutoLogged();
+    for (var frame : run.active()) {
+      if (frame.time() > first.time() + .2) break;
+      raw.fromLog(frame.data().getSubtable("Vision/Frames"));
+      for (var shot : raw.measurements) {
+        if (shot.captureTime() >= first.time() || shot.publishTime() <= first.time()) continue;
+        System.out.printf(
+            "机身 (%.3f, %.3f) m，定位重置到 (%.3f, %.3f) m。曝光 %.4f s < 重置 %.4f s < 送达 %.4f s%n",
+            at.getX(),
+            at.getY(),
+            reset.getX(),
+            reset.getY(),
+            shot.captureTime(),
+            first.time(),
+            shot.publishTime());
+        return;
+      }
+    }
+    fail("重置前曝光的图像没有在重置后到达");
+  }
+
+  private static double[] sampleNearStart(List<Frame> frames, String key, double resetTime) {
+    for (var frame : frames) {
+      if (Math.abs(frame.time() - resetTime) > .05) break;
+      double[] values = frame.numbers(key);
+      if (values.length != 0) return values;
+    }
+    return fail("重置附近缺少样本 " + key);
+  }
+
   public static void cancel(SimLog run, String route) {
     checkStart(run, route);
     assertEquals("RUNNING", run.active().getLast().output("Auto/Result"));
@@ -163,7 +223,7 @@ public final class AutoChecks {
                 + " rad");
   }
 
-  private static void checkSettled(List<Frame> active, int end, Pose2d expected) {
+  public static void checkSettled(List<Frame> active, int end, Pose2d expected) {
     Frame done = active.get(end);
     var window = stableWindow(active.subList(0, end + 1));
     for (Frame frame : window) {

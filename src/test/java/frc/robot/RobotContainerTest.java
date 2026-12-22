@@ -4,6 +4,7 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.Constants.Mode;
 import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
@@ -132,7 +133,8 @@ class RobotContainerTest {
     var elevatorConfig = ElevatorConfig.combatA();
     var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
     // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
-    var field = FieldAssembly.create();
+    var layout = FieldAssembly.start(Mode.REPLAY);
+    var field = layout.field();
     var vision =
         new Vision(
             new VisionIO() {
@@ -150,7 +152,7 @@ class RobotContainerTest {
         new RobotContainer(
             poseState,
             new RobotContainer.Modules(
-                drive, controls, vision, field, elevator, lights, power, powerState, null));
+                drive, controls, vision, layout, elevator, lights, power, powerState, null, null));
     setMode(RobotMode.TELEOPERATED, true);
   }
 

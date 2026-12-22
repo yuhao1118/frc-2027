@@ -15,6 +15,41 @@
 
 检测标签的显示不表示观测已被融合接受；接受结果看 `Vision/<相机>/Decision` 与 `Drive/Vision/<相机>/Decision`。
 
+## 驾驶训练场
+
+1. 在 AdvantageScope 的自定义资产目录中加入 [Field3d_6766TrainingV3](assets/Field3d_6766TrainingV3/) 和 [Robot_6766Training](assets/Robot_6766Training/) 两个完整目录。已有个人资产请保留。也可以把用户资产路径指向本仓库的 [assets](assets/)。重载资产，确认场地列表出现 6766 Training。若曾安装同名旧模型，请先把旧资产文件夹移出搜索目录，重载后应看到[灰色地毯、黄边直坡和透明驾驶站](../../specs/20261221-frc-simulation/report.md#练习场外观对照)，机器人列表里有 6766 Practice。
+2. 运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。导入 [training.json](training.json)，在 **File → Connect to Simulator → NetworkTables (AdvantageKit)** 连接本机。若只看见场地没有车，核对菜单末尾是否有 `(AdvantageKit)`。普通 NetworkTables 保留 `/AdvantageKit` 前缀，与本布局及原始日志的字段路径不同。这是 AdvantageScope 27 alpha 6 导出的原生布局。也可直接打开本次源日志。
+3. [摆场单](../../simulation/fields/practice/README.md)给出各起点。[自动路线](../../src/main/deploy/README.md)由机器人提供，手动可自由开。黄框是本车保险杠的水平投影，青线是预览。自动时按需打开绿色 `FusedPose`、青色 `Auto/TargetPose`，同一时刻比较程序估计、跟随目标和实车模型。
+4. 在「车辆与自动」核对本次世界、路线文件、结果和退出原因。车辆停了也要看停在哪里。直接重启自动时，程序估计可以重置，实际车不会跟着移回起点。
+5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可打开[同起和错峰两份示例波形](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
+6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶也记录曝光，但不会主动遮挡。
+7. [固定侧撞](../../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞日志中，红框和内置 KitBot 代表测试车，黄框是本车。实际碰撞看 `Simulation/Arena/ContactPair` 与冲量。单车日志中红框和测试车会消失。
+
+**没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、停车框与标签，仍是本次练习场。若日志带有直坡，橙色折线会勾出两端和顶缝。可把第一个平面机器人隐藏，再打开列表末尾的 `GroundTruth3d`，用 KitBot 看抬头。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#手动开车和无人复测)核对。需要看训练场模型和轮载曲线时，先按第 1 步准备资产再导入 training.json。
+
+**切回无人验收。** 先断开实时观察并结束自己的 SIM。若 `simAcceptance` 提示 5810 无法绑定，按[验收操作](../../docs/guidance/acceptance.md#无人值守-sim)核对进程。即使没有程序监听，上一条连接也可能暂时处于 FIN_WAIT_2 或 TIME_WAIT。等旧连接释放再跑，不必改端口或关掉别人的程序。
+
+切换估计与真值时，打开隐藏的绿色 FusedPose、橙色 OdometryOnly、青色 TargetPose。前两项来自底盘，最后一项只在跟踪自动轨迹时出现。Tags 及其 TagIds 子项可显示固定标签。显示场地上的标签和相机当下看到的标签是两件事。
+
+## 怎么看出车架在坡上
+
+在综合练习场从 (8.5, 7.15) 向东开，或按[过坡场景](../../docs/reference/verification-scenarios.md#冲坡回中和托底)生成一份日志。无需切图，下面几个视图共用一个播放时刻。先在「驾驶训练」选中车刚爬到坡顶的画面，再暂停切换。
+
+| 视图 | 第一眼看什么 |
+| --- | --- |
+| 驾驶训练 | 蓝色 6766 车的黄色标记朝前，车壳跟随机身抬头或侧倾。黄框仍在地面。开关隐藏的绿色估计车，比较程序认定的车心与实际车心 |
+| 坡面与车底 | 从南面看。青色是梁底，黄色是四角底板，橘红色是保险杠，白点是轴心，粉色是这一批次内真实发生过的车底触点。只有接触才画点。左右会重叠，可拖动视角看另一侧 |
+| 轮载与托底 | 左轴是四轮法向力，右轴是 13 个部件的竖直支撑力，单位均为 N。0–3 是左、右、前、后梁，4–11 按左前、右前、左后、右后，每角两条。12 是保险杠。若轮载降到零，梁上仍托着车重，车就架住了。先看持续时长，再判断能否靠惯性滑过 |
+| 轮速与腾空 | 左轴轮速 rad/s，右轴紫色为质心沿场地 X 的速度，橙色为竖直速度，单位 m/s。下方 `GroundedMask` 的 15 代表四轮都承重，0 代表四轮均无支撑。确认真腾空还要核对车底也没有受力，并满足[连续子步要求](../../specs/20261221-frc-simulation/test-plan.md#直坡与托底) |
+
+车壳和白色虚圈按新轮绘制，白圈只作直径参考。换梁高或轮径后看日志生成的轮轴位置、青黄轮廓、间隙和受力。侧面看到梁与顶缝重合时，先看粉点和 `BodySupportNewtons`，避免透视误判。旧 r4 日志没有这些三维字段，请搭配 [r4 原布局](https://github.com/yuhao1118/frc-2027/tree/08e72020da6dfd47f3ca27fe5be65f8ac0956722/dashboards/advantagescope) 或历年布局的平面车。
+
+## 历年场地
+
+1. 用 `./gradlew run -PsimInput=gui -PsimWorld=2026` 或打开当年 [arena-field 源日志](../../docs/reference/verification-scenarios.md#历年场地)。导入 [historical.json](historical.json)，先看默认的 **FRC:Axes**。内置 KitBot 和黄框代表本车。报告中也用 1778 展示模型近看接触点。
+2. 按 `-PsimWorld` 或日志 `/Field/LayoutId` 选择左上角 3D 场地。2024 选 2024 Field，2025 选 2025 Field (Welded)，2026 选 2026 Field。三年都用蓝墙方向。更换 AdvantageScope 底图只改变显示，模拟器需在启动时指定年份。
+3. 青线是内框，橙线是静态碰撞轮廓，红点是近期接触。随背景显示的球、悬挂件或坡面不参与平面碰撞。日志提供的标签按编号放置。场地列表没有对应年份时保留 Axes，按青线看边界，灰色参考框尺寸固定。回到综合训练场用 training.json。
+
 ## 命令行观测
 
 先按[工作区搭建](../../docs/guidance/workspace-setup.md#ascope-cli)确认 CLI 和桌面端可用。从项目根目录启动本次任务的独立会话。`frc-review` 是示例会话名，有并行任务时换一个未占用的名字，并在后续命令中保持一致。
@@ -23,7 +58,7 @@
 ascope app start --session frc-review --assets "dashboards/advantagescope/assets" --json
 ```
 
-选择一个数据源。已运行本机仿真时用 `ascope source sim --session frc-review --json`。回看日志时用 `ascope source open "日志实际路径.wpilog" --session frc-review --json`。对照[日志契约](../../docs/reference/logging.md)选择字段。
+选择一个数据源。已运行本机仿真时用 `ascope source sim --mode nt4-akit --session frc-review --json`。回看日志时用 `ascope source open "日志实际路径.wpilog" --session frc-review --json`。对照[日志契约](../../docs/reference/logging.md)选择字段。
 
 ```sh
 ascope source status --session frc-review --json

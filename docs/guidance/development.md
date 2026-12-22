@@ -31,7 +31,7 @@
 
 **新增/修改 subsystem**：先读 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 获取共用开发规则（目录与职责、周期与运行模式）。CTRE 设备/信号/请求设计与诊断按设备文档规则读 [CTRE 电机使用手册](ctre-motor-best-practices.md)；底盘生成/装配/轮组参数与标定回写、整车物理模型同步按设备文档规则读 [CTRE 底盘接入](ctre-integration.md) 或两文，在方案设计前完整读。
 
-代码变化后先停止自己持有的旧仿真进程，再从当前工作区按同一输入重跑，不能继续用旧进程验收。IDE 直接调试 `frc.robot.Main` 前先 `./gradlew compileJava`，确认 class 产物已生成。
+代码变化后停止自己持有的旧进程，从当前工作区按同一输入重跑。桌面入口用 Gradle 的 `run` 或 `simAcceptance`，由任务提供设备服务、可用的厂商 JNI 和 MuJoCo。IDE 调试时同样从 Gradle 的运行任务启动。
 
 ## GitHub CI
 
@@ -44,7 +44,7 @@ CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，依次运行以下�
 ./gradlew simAcceptance -Pscenario=teleop
 ```
 
-第一步检查格式、构建、普通测试和模拟驾驶站输入。第二步启动整车，用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-六个可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
+第一步检查格式、构建、普通测试和模拟驾驶站输入。第二步启动整车，用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
 
 失败时先看 PR 的 **Checks** 中最早报错的步骤。
 
@@ -55,11 +55,11 @@ CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，依次运行以下�
 
 真实控制代码在 SIM 中经调度器驱动 Sim IO 获得传感器输入并执行输出（能力见 [仿真验证场景](../reference/verification-scenarios.md)）。**只有 IO 契约或功能变化时才需要同步对应 Sim IO**，纯算法改动可复用现有 Sim IO：
 
-- **改 IO 契约/功能**（新增/删除输入字段、改传感器批次形状、改输出请求、改设备接口）→ 同步对应 Sim IO，保证 SIM 仍生成同形传感器批次并执行输出：改 Drive IO 契约同步 `DriveIOSim`，改视觉 IO 契约检查 `VisionIOPhotonVisionSim`、`VisionIOLimelightSim` 和各自的实车读取端，改灯效 IO 契约同步 `LightsIOSim`。
-- **纯算法改动**（控制器增益/前馈、定位融合策略、跟随器逻辑、灯效动画选择）不改变 IO 契约 → 复用现有 Sim IO，不需要改 `DriveIOSim` 的官方物理或视觉生产端。
-- **改官方物理模型参数**（质量、惯量、轮径、传动等在 DriveConfig/Choreo 中维护）才需要同步 Choreo 重新求解并重跑 SIM 验证；控制器调参不在此列。
+- **改 IO 契约或设备**时同步生产读写端和[模拟接线](../../simulation/README.md)。底盘用 `DriveIOSim` 提供 Phoenix 端口，视觉由 `VisionAssembly` 交出同一台相机。改动传感器形状后，核对原始批次和回放。
+- **改算法**时复用同一套设备。增益、融合和跟随参数在机器人代码中修改。相机实际安装、磨损和负载在仿真中修改，不能用同一个选项同时改变被测控制。
+- **改标称机械参数**时同步 Choreo 输入，重求解、导出并复跑。仅调整实际磨损、假设载荷或控制增益时保留名义路线作为对照。
 
-验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」。验收固定路线时先给出独立的预期终点，再记录 `Simulation/GroundTruth`（官方模型位姿）与 `RobotState/Pose/FusedPose` 各自对预期的误差。需要扩展测试时按[场景分工](acceptance.md#增加场景或换项目)选择位置。普通测试辅助，不能用编译通过替代仿真行为。自动、驾驶接管和电梯场景见 [仿真验证场景](../reference/verification-scenarios.md)。
+验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」。验收固定路线时先给出独立的预期终点，再记录 `Simulation/GroundTruth`（机身位置与航向）与 `RobotState/Pose/FusedPose` 各自对预期的误差。需要扩展测试时按[场景分工](acceptance.md#增加场景或换项目)选择位置。普通测试辅助，不能用编译通过替代仿真行为。自动、驾驶接管和电梯场景见 [仿真验证场景](../reference/verification-scenarios.md)。
 
 REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS 仿真边界节](../../src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)。
 

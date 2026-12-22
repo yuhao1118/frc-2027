@@ -1,0 +1,135 @@
+// 从本次驾驶站、预览与调度记录核对选路、终态和退出。控制与物理判定分开。
+// 红方和未知联盟必须拒绝，恢复到正确联盟后才允许起步。
+package frc.robot.course;
+
+import static frc.robot.support.SimLog.find;
+import static org.junit.jupiter.api.Assertions.*;
+
+import frc.robot.auto.AutoChecks;
+import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.pathplanning.TrajectoryRepository;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.support.SimLog;
+import frc.sim.combata.WorldOptions;
+import frc.sim.combata.WorldOptions.Exercise;
+import org.frcsim.course.Course;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+
+public final class CourseChecks {
+  private CourseChecks() {}
+
+  public static void redSide(SimLog run) {
+    var option = CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course());
+    run.checkMode("AUTONOMOUS", option, 1);
+    var first = run.active().getFirst();
+    var initial = WorldOptions.read(Exercise.COURSE_SELECT).initialPose();
+    assertEquals(
+        0,
+        initial.getTranslation().getDistance(first.pose("Simulation/GroundTruth").getTranslation()),
+        .003,
+        "切换预览不应搬车");
+    assertEquals(option, first.output("Auto/PreviewRejected"));
+    assertEquals(
+        0, first.data().get("RealOutputs/Auto/Trajectory", Pose2d.struct, new Pose2d[0]).length);
+    assertTrue(run.active().getLast().flag("RealOutputs/Auto/RedRejected"));
+    rejected(run, "UNKNOWN_ALLIANCE");
+  }
+
+  public static void unknownSide(SimLog run) {
+    run.checkMode(
+        "AUTONOMOUS",
+        CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course()),
+        0);
+    rejected(run, "UNKNOWN_ALLIANCE");
+  }
+
+  private static void rejected(SimLog run, String reason) {
+    assertEquals(reason, run.active().getLast().output("Auto/Reason"));
+    for (var f : run.active()) {
+      assertEquals("Idle", f.output("Drive/Request"), f.summary());
+      assertTrue(f.modelSpeed() < .02);
+    }
+  }
+
+  public static void recovered(SimLog run) {
+    AutoChecks.cancel(
+        run, CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course()));
+  }
+
+  public static void cancel(SimLog run) {
+    AutoChecks.cancel(run, CourseScenarios.option(Course.DOUBLE_EIGHT));
+    assertEquals(2, run.active().getLast().integer("RealOutputs/Auto/GateIndex"));
+  }
+
+  public static void blocked(SimLog run) {
+    var last = run.active().getLast();
+    assertTrue(last.integer("RealOutputs/Simulation/Arena/ContactCount") > 0);
+    assertTrue(last.pose("Simulation/GroundTruth").getX() < 4.58);
+    assertTrue(
+        last.output("Auto/Result").equals("TIMEOUT") || last.output("Auto/Result").equals("FAULT"),
+        last.summary("Auto/Result", "Auto/Reason"));
+    assertEquals("Idle", last.output("Drive/Request"));
+  }
+
+  // 预览和实际跟随都要用本车的同一份 Choreo 文件。交叉点按时相取样，不能拿最近的路段代替。
+  public static void reference(SimLog run, String id, String pace) {
+    String file = "practice-v3-6766-a-" + pace + "-" + id;
+    var path = new TrajectoryRepository().load(file).orElseThrow();
+    var preview = run.before().getLast();
+    assertEquals(file, preview.output("Auto/TrajectoryName"));
+    assertArrayEquals(
+        path.getPoses(),
+        preview.data().get("RealOutputs/Auto/Trajectory", Pose2d.struct, new Pose2d[0]));
+    var first = run.active().getFirst();
+    assertEquals(file, first.output("Auto/TrajectoryName"));
+    double speed = TrajectoryConstants.MAX_VELOCITY_METERS_PER_SECOND;
+    double acceleration = TrajectoryConstants.MAX_ACCELERATION_METERS_PER_SECOND_SQUARED;
+    if (pace.equals("open")) {
+      speed = DriveConfig.combatA().drive().maxVelocity();
+      acceleration = 5;
+    }
+    assertEquals(speed, first.number("RealOutputs/Auto/SpeedLimit"));
+    assertEquals(acceleration, first.number("RealOutputs/Auto/AccelerationLimit"));
+    double worstTracking = 0;
+    double worstEstimate = 0;
+    int samples = 0;
+    for (var f : run.active()) {
+      if (!f.output("Auto/Result").equals("RUNNING")) continue;
+      var target = path.sampleAt(f.number("RealOutputs/Auto/Phase"), false).orElseThrow().getPose();
+      assertEquals(target, f.pose("Auto/TargetPose"));
+      var truth = f.pose("Simulation/GroundTruth").getTranslation();
+      worstTracking = Math.max(worstTracking, truth.getDistance(target.getTranslation()));
+      worstEstimate =
+          Math.max(
+              worstEstimate,
+              truth.getDistance(f.pose("RobotState/Pose/FusedPose").getTranslation()));
+      samples++;
+    }
+    assertTrue(samples > 0);
+    System.out.printf(
+        "%s，%d 帧，速度/加速度上限 %.2f / %.2f，真值距目标最远 %.3f m，定位最大偏差 %.3f m%n",
+        file, samples, speed, acceleration, worstTracking, worstEstimate);
+  }
+
+  public static void finish(SimLog run) {
+    var options = WorldOptions.read(Exercise.COURSE_AUTO);
+    run.checkMode("AUTONOMOUS", CourseScenarios.option(options.course()));
+    String pace = System.getProperty("frc.sim.pace", "standard");
+    reference(run, options.course().id(), pace);
+    var active = run.active();
+    var last = active.getLast();
+    assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));
+    assertEquals("SUCCESS", last.output("Auto/Result"), last.summary("Auto/Reason"));
+    int end = find(active, 0, "完成跟随", f -> f.event("FollowTrajectory", "FINISH"));
+    assertTrue(last.time() - active.get(end).time() >= .50, "停车观察不足");
+    var home = options.course().start();
+    AutoChecks.checkSettled(active, end, new Pose2d(home.x(), home.y(), Rotation2d.ZERO));
+    assertEquals(
+        last.integer("RealOutputs/Auto/Gates"), last.integer("RealOutputs/Auto/GateIndex"));
+    for (var frame : active.subList(end + 1, active.size())) {
+      assertEquals("Idle", frame.output("Drive/Request"));
+      assertTrue(frame.modelSpeed() < .10);
+    }
+  }
+}

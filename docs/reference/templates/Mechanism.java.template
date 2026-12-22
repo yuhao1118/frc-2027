@@ -97,12 +97,12 @@ public class <Name>IOPhoenix implements <Name>IO {
 }
 
 // ───────────────────────────── <Name>IOSim.java ─────────────────────────────
-// 仿真 IO 继承真实 IO：设备配置、控制请求和反馈读取都沿用真实实现，这里只连接厂商仿真设备和机构物理模型。
-// 有对应 WPILib 模型的机构直接用模型，例如 ElevatorSim、SingleJointedArmSim。
+// 仿真 IO 继承真实 IO，复用配置、请求、复位和反馈，提供本次装配的设备模拟端。
+// 机构物理在 simulation/ 装配。有对应 WPILib 模型时可用 ElevatorSim 或 SingleJointedArmSim。
 public final class <Name>IOSim extends <Name>IOPhoenix {
   public <Name>IOSim(<Name>Config config, TalonFXLimitWriter limitWriter) {
     super(config, limitWriter);
-    // 每周期：读设备的仿真电压 → 机构模型积分 → 把位置和速度写回设备的仿真状态。
+    // 从父类本次创建的设备取 SimState，按机构需要通过 ports() 交给车型装配。
   }
 }
 
@@ -223,7 +223,7 @@ public final class <Name> implements Mechanism, AutoCloseable {
 // 复位超时和断连按故障处理（零输出并停下，等上层流程取消）。机构类对外的查询只有：
 //   isInitialized()      位置读数是否可信
 //
-// 仿真 IO 继承真实 IO，复位逻辑照常执行，只补两项物理事实：行程两端的硬限位（有 WPILib 模型的用模型自带的
-// 限位，没有的用 HardStopSim），以及上电时位置读数的零位偏置。
+// 机器人只执行生产复位。模型在 simulation/ 里设置硬限位及上电位置偏置。
+// 优先使用 WPILib 模型自带的限位，其他机构可用 org.frcsim.physics.HardStopSim。
 //
 // 参考实现：subsystems/elevator 的 ElevatorIOPhoenix、ElevatorIOSim。

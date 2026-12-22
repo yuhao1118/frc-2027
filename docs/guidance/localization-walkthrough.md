@@ -198,7 +198,7 @@
 | 时机 | 入口 | 做什么 | 例子 |
 | --- | --- | --- | --- |
 | 禁用且首次多标签核对通过 | `addVisionObservation` → `reset(pose)` | 把估计器整体搬到视觉位姿；清历史、`confirmation.isConfirmed()`、`resetTime=now` | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
-| 显式重置（如自动首段起点） | `Drive.resetPose(pose)` → 估计器的 `reset` | 同上，额外 `reseed=true`（让轮组生成器从实测状态重新起步）；位姿同时交给 IO，SIM 下 `DriveIOSim` 把模型一起摆到该位姿 | 首段启动时重置 |
+| 显式重置（如自动首段起点） | `Drive.resetPose(pose)` → 估计器的 `reset` | 同上，额外 `reseed=true`。轮组生成器从实测状态重新起步，模拟车身、陀螺仪和在途图像不变 | 首段启动时重置 |
 | 何时不再播种 | `confirmation.isConfirmed()` 且里程计持续健康 | 后续视觉帧只融合，不 reset | T=0.30 单标签：已播种 → 只融合 |
 
 估计器内部的 `reset` 会清除 `lastVision`。视觉播种在同一次处理里重新写入曝光时间，所以新鲜观测可立即显示 `VISION`。显式 `Drive.resetPose` 还会通知 IO 并重新发布快照。手柄 Start 只重设驾驶参考方向。
@@ -289,11 +289,11 @@
 
 | 模式 | 场地布局 | 视觉 IO | 视觉帧来源 | 是否融合视觉 |
 | --- | --- | --- | --- | --- |
-| 实车 COMBAT_A/B | 内置布局 | 按配置逐台装配 | 默认三台 PhotonVision，可混接 Limelight | 是 |
-| SIM | 内置布局 | `VisionIOPhotonVisionSim` 和 `VisionIOLimelightSim` | 各自官方模拟器从同一模型真值生成帧 | 是 |
-| REPLAY | **内置布局** | 空 IO（`new VisionIO(){}`） | **日志恢复** | 是 |
+| 实车 COMBAT_A/B | 当前部署包的布局 | 按配置逐台装配 | 默认三台 PhotonVision，可混接 Limelight | 是 |
+| SIM | 本次选择的场地 | 同一套实车读端 | 官方相机模拟器根据同一机身三维姿态生成帧 | 是 |
+| REPLAY | 源日志的布局 | 空 IO | 日志恢复 | 是 |
 
-> 所有模式都由 [FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 加载同一配置的布局。回放用当前算法重新筛选和融合日志中的解算帧，无法用这些帧重跑相机原始图像解算。重算视觉定位需要当前格式的 [Measurements](../reference/logging.md#回放与数据边界)。
+> 所有模式都由 [FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 为当次的定位和相机加载同一份布局。回放用当前算法重新筛选和融合日志中的解算帧，无法用这些帧重跑相机原始图像解算。重算视觉定位需要当前格式的 [Measurements](../reference/logging.md#回放与数据边界)。
 
 ## 10. 关键约束速查
 

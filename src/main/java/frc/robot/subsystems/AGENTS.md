@@ -11,11 +11,11 @@
 | `Name.java` | 机构类，实现 `Mechanism`；基础动作由工厂方法返回 `Command` 并声明占用本机构；硬件访问只在 IO。不被命令占用的模块是普通类 | `Drive.java` / `Elevator.java`；`Vision.java` / `Lights.java` 是普通类 |
 | `NameConfig.java` | 不可变参数；`combatA()` / `combatB()` 承载两台车差异 | `DriveConfig.java` |
 | `NameAssembly.java` | 按运行模式装配 IO——实车建真实设备、仿真选对应仿真实现、回放留空 | `DriveAssembly.java` |
-| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`、`VisionIOLimelight`/`VisionIOLimelightSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
+| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`、`VisionIOLimelight`（桌面设备层负责模拟曝光，两种后端沿用实车读端）；`LightsIO` + `LightsIOCANdle` |
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
-各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口；`lib/hardware/simulation/HardStopSim` 是仿真用的硬限位。
+各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口。独立模型用的 [HardStopSim](../../../../../../simulation/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库，主工程不引用。
 
 RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行模式调用各模块的 Assembly，唯一的构造器接收装配好的模块（`RobotContainer.Modules`），负责连接数据流、周期入口与关闭协调；测试用替身 IO 建好模块后走同一个构造器，不另写连接逻辑。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
@@ -31,20 +31,21 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 - 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
 - `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。
-- 后台采样只复制缓存入队；SIM Notifier 只推进官方物理并发布快照，控制与定位决策留在主线程。
+- 后台采样只复制缓存入队；SIM Notifier 只推进选定的物理模型、回填设备并发布快照，控制与定位决策留在主线程。
 
 - CTRE 机构按[模块模板](../../../../../../docs/reference/module-template.md)接入电气信号和供电上限。装配时注入共享 `PowerState` 与 `TalonFXLimitWriter`，提供只读 `powerUsage()`。调度后先由电源管理器发布，再由机构 `writeOutputs()` 读取，空闲和禁用同样执行。
 - 后台写入的例外仅限 `TalonFXLimitWriter` 写入有变化或需要重同步的限流组。单台收紧限额失败后回到队尾，含首次最多 5 次。不得在后台读业务状态、算档位、发运动命令或写 Logger。
 
 ## 仿真边界
 
-- **机构/环境物理**由 Sim IO 或独立物理模型计算，可用 WPILib 物理模型计算电机与负载；CTRE 控制器行为交给官方 SimState（`TalonFXSimState`）。底盘 SIM 由 `DriveIOSim` 继承 `DriveIOPhoenix`，5 ms Notifier 推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；不增加自建刚体/接触/轮力/打滑动力学。
-- **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接官方物理与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
+- **机构和环境**由 [仿真库](../../../../../../simulation/README.md)统一推进。机器人侧 Sim IO 交出已有厂商模拟端。车型装配根据实际电机输出更新轮轴、车身或独立机构，按受力与传感器模型回填设备。每个设备只用一个生产端。
+- **唯一世界**由 [PhysicsLoop](../../../../../../simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java) 的 5 ms 回调推进。真实运动、碰撞和对手状态只供模拟传感器、环境响应、日志与验收。实车和 REPLAY 不建设备仿真或加载模型。
+- **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接相应物理模型与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
 - **设备创建边界**：SIM 可创建厂商桌面仿真设备（底盘 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘）；真实硬件仅 REAL 创建；REPLAY 不建设备；主周期顺序与线程约束不变。
 
-闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分 → 回填官方 SimState → 共用 IO 读取反馈。底盘的积分与 SimState 回填由官方 SimSwerveDrivetrain 完成。
+闭环从共用 IO 下发请求，经官方设备仿真得到电压和电流，机构模型积分后回填 SimState。下周期仍由共用 IO 读反馈。底盘转矩来自实际转矩电流，配电用供电电流。
 
-复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
+复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的在仿真库中用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
 
 验收应确认经过同一配置/请求/反馈链，能发现配置/控制错误；理想运动模型只能验证上层逻辑，不可当 Phoenix 控制链验收。
 

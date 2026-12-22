@@ -1,6 +1,5 @@
 // 验证电梯的堵转复位经过真实 IO 和 CTRE 官方设备仿真：从带零位偏置的位置开始，下到底部判定顶住并清零。
-// 前三个用例由测试自己推进机构模型并回填设备仿真，初始高度和有没有行程限位由用例决定；
-// 位置控制的用例通过电梯的基础命令走 ElevatorIOSim 的完整链路。
+// 限位和复位用例自行推进机构模型。共享电池和位置控制用例由 ElevatorIOSim 推进模型。
 package frc.robot.subsystems.elevator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -13,9 +12,11 @@ import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.sim.combata.Actuators;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.locks.LockSupport;
+import org.frcsim.wpilib.phoenix.PhoenixElevator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,8 +27,10 @@ import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.system.DCMotor;
+import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.ElevatorSim;
+import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.RobotController;
 
@@ -61,8 +64,12 @@ class ElevatorResetTest {
     DriverStationSim.setEnabled(true);
     DriverStationSim.notifyNewData();
     config = ElevatorConfig.combatA();
-    io = new ElevatorIOPhoenix(config, writer);
     inputs = new ElevatorIO.ElevatorIOInputs();
+  }
+
+  // 每个用例只装配一对控制器，避免在同一总线上关掉后立即重新配置相同的 ID。
+  private void setUpExternalModel() {
+    io = new ElevatorIOPhoenix(config, writer);
     leaderSim = io.leader.getSimState();
     leaderSim.Orientation = ChassisReference.Clockwise_Positive;
     followerSim = io.follower.getSimState();
@@ -74,8 +81,12 @@ class ElevatorResetTest {
   @AfterEach
   void tearDown() {
     Scheduler.getDefault().cancelAll();
+    Unmanaged.feedEnable(0);
+    DriverStationSim.setEnabled(false);
+    DriverStationSim.notifyNewData();
+    DriverStationSim.setDsAttached(false);
     writer.close();
-    io.close();
+    if (io != null) io.close();
     SimHooks.resumeTiming();
   }
 
@@ -141,6 +152,7 @@ class ElevatorResetTest {
 
   @Test
   void resetsFromMidTravelWithUnknownSensorZero() {
+    setUpExternalModel();
     ElevatorSim model = limitedModel(0.6);
 
     assertTrue(resetFor(model, 3.0), "从行程中部 3 秒内复位完成");
@@ -163,6 +175,7 @@ class ElevatorResetTest {
 
   @Test
   void supplyLimitPreservesStatorAndRestoresBothMotors() {
+    setUpExternalModel();
     var model = limitedModel(0.6);
     assertTrue(resetFor(model, 3.0));
     awaitLimits(model, OptionalDouble.of(14), 14);
@@ -185,42 +198,80 @@ class ElevatorResetTest {
 
   @Test
   void resetsFromTopOfTravel() {
+    setUpExternalModel();
     ElevatorSim model = limitedModel(config.maxMeters());
     assertTrue(resetFor(model, 5.0), "从行程顶端 5 秒内复位完成");
   }
 
   @Test
   void resetsWhenAlreadyAtBottom() {
+    setUpExternalModel();
     ElevatorSim model = limitedModel(config.minMeters());
     assertTrue(resetFor(model, 0.5), "已在底部时 0.5 秒内复位完成");
   }
 
   @Test
+  void bothSimulatedControllersSeeTheSharedBattery() {
+    var sim = new ElevatorIOSim(config, writer);
+    io = sim;
+    var lift = Actuators.elevator(sim.ports(), config);
+    double original = RoboRioSim.getVInVoltage();
+    try {
+      for (var motor : List.of(io.leader, io.follower))
+        assertTrue(motor.getSupplyVoltage().setUpdateFrequency(100).isOK());
+      for (double amps : new double[] {150, 0}) {
+        double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
+        RoboRioSim.setVInVoltage(expected);
+        lift.readOutputs(RobotController.getBatteryVoltage());
+        io.updateInputs(inputs);
+        for (var motor : List.of(io.leader, io.follower)) {
+          var signal = motor.getSupplyVoltage();
+          for (int i = 0; i < 40; i++) {
+            // CTRE 状态帧晚于实际写入。等待读回，不再推进机构或补写供电。
+            LockSupport.parkNanos(5_000_000L);
+            signal.refresh();
+            if (signal.getStatus().isOK() && Math.abs(signal.getValueAsDouble() - expected) < .05)
+              break;
+          }
+          assertTrue(signal.getStatus().isOK(), signal.getStatus().toString());
+          assertEquals(expected, signal.getValueAsDouble(), .05);
+        }
+      }
+    } finally {
+      RoboRioSim.setVInVoltage(original);
+    }
+  }
+
+  @Test
   void positionControlWorksAfterReset() throws InterruptedException {
-    io.close();
-    io = new ElevatorIOSim(config, writer);
+    var sim = new ElevatorIOSim(config, writer);
+    io = sim;
+    var lift = Actuators.elevator(sim.ports(), config);
     var elevator = new Elevator(io, config, () -> true);
     double upperMeters = 1.10;
     Command moveTo = elevator.moveTo(upperMeters);
 
     // 电梯去上位：命令先完成上电复位（电梯从行程中部下到底部），再移动到上位并稳定。
-    readWithTiming(elevator);
+    readWithTiming(elevator, lift);
     Scheduler.getDefault().schedule(moveTo);
     int cycles = (int) (11.0 / LOOP_SECONDS);
     for (int i = 0; i < cycles && Scheduler.getDefault().isScheduledOrRunning(moveTo); i++) {
-      readWithTiming(elevator);
+      readWithTiming(elevator, lift);
       Scheduler.getDefault().run();
+      assertFalse(elevator.inFault(), () -> "电梯报告故障 " + elevator.faultReason());
       // CTRE 的设备仿真按真实时间运行：每个周期也等够一个控制周期的真实时间，
       // 电梯在仿真时间里才按真实速度移动，运动超时的判定才和实车一致。
       Thread.sleep((long) (LOOP_SECONDS * 1000));
     }
 
     assertFalse(Scheduler.getDefault().isRunning(moveTo), "复位加移动在 11 秒内到位");
+    assertTrue(elevator.motionComplete(), "命令正常到位后结束");
     assertEquals(upperMeters, elevator.positionMeters(), config.toleranceMeters());
   }
 
   @Test
   void resetTimesOutWhenBottomIsNeverReached() {
+    setUpExternalModel();
     ElevatorSim model = unboundedModel();
     int cycles = (int) ((config.limitReset().timeoutSeconds() + 1.0) / LOOP_SECONDS);
     for (int i = 0; i < cycles; i++) {
@@ -234,6 +285,7 @@ class ElevatorResetTest {
 
   @Test
   void stoppingOutputRestartsTheTimeoutClock() {
+    setUpExternalModel();
     ElevatorSim model = unboundedModel();
     double secondsBeforeStop = 3.0;
     double secondsAfterStop = config.limitReset().timeoutSeconds() - 0.5;
@@ -258,8 +310,10 @@ class ElevatorResetTest {
   }
 
   // 读输入需要推进仿真时间：ElevatorIOSim 每次读输入推进一个控制周期。
-  private void readWithTiming(Elevator elevator) {
+  private void readWithTiming(Elevator elevator, PhoenixElevator lift) {
     Unmanaged.feedEnable(1);
+    lift.readOutputs(RobotController.getBatteryVoltage());
+    lift.advance(LOOP_SECONDS);
     SimHooks.stepTiming(LOOP_SECONDS);
     elevator.readInputs();
   }

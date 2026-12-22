@@ -25,46 +25,60 @@
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
-3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。单步上限 12 秒，场景 JVM 上限 60 秒。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
+3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。等待条件默认上限 12 秒。场景 JVM 默认 60 秒，长路线和 60 秒连续驾驶为 120 秒。长赛道在[场景表](../reference/verification-scenarios.md#同一场地的绕桩与长边折返)中另列。需要减少视频开销可用 `-Dfrc.sim.vision.streams=false` 关闭原始和处理后画面流，保留相机投影和定位。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
 4. 使用终端打印的 `.trae/acceptance/<场景>-<唯一编号>/`。`run.txt` 记录时间、工作区、Git 状态和参数，`session.txt` 是输入执行结果，`source.wpilog` 是源日志，`junit/` 和 `report/index.html` 是断言结果。收集终端首错及 PID。启动失败或中断可能只有部分文件。不可拿最近修改的另一份日志补证据。改动后重新执行，保留每次目录。
 
+### 判断训练记录是否有效
+
+一次只启动一辆本车。按[物理场景](../reference/verification-scenarios.md#物理训练场)与 `Simulation/Run/*` 核对引擎、车型、地图、初态、条件和种子。比较不同配置时保留所有日志编号。相同种子仍有设备和主线程调度差异。
+
+1. 从本次源日志检查活动期间 `Simulation/Physics/DroppedSeconds`、`Overflow` 有无增长，物理和电池的 `RunValid` 是否为真，设备是否有缺测。开局前丢时另记。用 `TimingMs`、`SolveMs`、`NativeMs` 和 `AgeSeconds` 查停顿。丢时或超龄样本不能充当通过。关闭视频流、减少机器负载，再按相同输入重试。
+2. 对齐 `Auto/Phase`、`Auto/TargetPose`、`RobotState/Pose/FusedPose` 和 `Simulation/GroundTruth3d`，查控制器何时退出，以及同刻车身是否真的停到目标。程序报成功但实际超差，保留为有效的控制失败。
+3. 回放只恢复源输入并重算控制。判断碰撞、供电和路线几何必须看源日志，不能要求 REPLAY 重新生成世界。
+
 ## 人辅助验收
+
+手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。自动来自[机器人菜单](../../src/main/deploy/README.md#通用练习路线)，在 DS 选项中切换只改变预览。取消后先开回起点，核实车身、车头与预览重合，再启动。直接重跑可能让定位在新起点、车身还在半路。
+
+每年固定障碍可用 `./gradlew run -PsimInput=gui -PsimWorld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。历年图不加载训练课程，地面斜坡按平面处理。
 
 先一次讲清**要验证什么、谁操作哪台机器、接哪个端口、何时停、怎样交回日志**。启动程序后先保持禁用，核实目标、联盟、模式、OpMode、输入回中和相应状态。操作者随时能禁用。目标不对、连接异常、输入不符或运动异常时立即停止验收，由人禁用并确认安全。
 
 ### 实车
 
 1. 现场负责人确认场地、急停条件、目标车、程序版本和人员安全，连接机器人和手柄，打开 FIRST DS，确认通信和手柄端口。实车使用实际目标车，禁用期间核实选择。部署、标定及任何硬件操作按[根规则](../../AGENTS.md)和[实车标定](calibration.md)单独授权。
-2. 由现场人员启动程序，确认就绪，选模式、使能、执行约定动作、禁用、确认停止并结束程序。Agent 只提供步骤和授权范围内的观测，不接管驾驶站。桌面脚本不能控制实车。
+2. 由现场人员启动程序，确认就绪，选模式、启动机器人、执行约定动作、禁用、确认停止并结束程序。Agent 只提供步骤和授权范围内的观测，不接管驾驶站。桌面脚本不能控制实车。
 3. 交回车号、部署版本、联盟、操作时间和日志。可由人提供文件，或授权后按 [frc-observe](../../.agents/skills/frc-observe/SKILL.md) 取原始日志。没有独立测量时只报告估计值。
 
 ### 用真手柄和本机 FIRST DS
 
 1. 人启动 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=2,2,0"`，也可明确委托 Agent 启停本机 SIM。确认只加载 `halsim_ds_socket`，看到 `DriverStationSocket Initialized` 和机器人启动完成。
 2. 人把真手柄接在这台电脑，打开 FIRST DS，核实目标 **127.0.0.1**、通信正常、手柄在 0 号口。选蓝方。保持禁用，拨杆、按键、松开，观察本机程序实际读到的 [Driver 输入](../reference/logging.md)。确认 `Connected` 为真、前推 `Forward` 为正、松开回零、按钮按压与释放对应。
-3. 人选 Teleoperated 下的 `Teleop`，或 Autonomous 下的 `straight` / `arc`。核实所选项后使能，按[场景](../reference/verification-scenarios.md)操作。结束松键回中、禁用、确认停车，再由启动者 `Ctrl+C` 停本次 SIM。交回启动输出指向的日志和操作时段。该路径能测外设，车辆运动仍来自仿真。
+3. 人选 Teleoperated 下的 `Teleop`，或按[摆车表](../../simulation/fields/practice/README.md#第一次开车)先到起点再选 Autonomous 下的练习项目。核实所选项后启动机器人，按[场景](../reference/verification-scenarios.md)操作。结束松键回中、禁用、确认停车，再由启动者 `Ctrl+C` 停本次 SIM。交回启动输出指向的日志和操作时段。该路径能测外设，车辆运动仍来自仿真。
 
 ### 用键盘和 SimGUI
 
 1. 运行 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`。确认只加载 `halsim_gui`。不用 FIRST DS。在 Robot State 选 Autonomous 或 Teleoperated，保持禁用，选蓝方和对应 OpMode。
 2. 打开 **System Joysticks** 和 **Joysticks** 窗口。将 Keyboard 0 拖到 Joystick 0，已分配则直接核实。右键 Keyboard 0 打开 **Keyboard 0 Settings**，检查轴和按键。仓库[默认配置](../../simgui-ds.json)只有三轴和四个按钮。左杆 X、Y 和右杆 X 对应轴 0、1、2。四个主按钮 0 至 3 对应下、右、左、上。
-3. 测电梯时把 **Buttons → Count** 调到至少 13，为 Button 11、12 分别绑定两个空闲键。2027 的 Gamepad 用这两个按钮读方向键上、下，仅配 POV 不会触发本项目的电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。实时 NT 需加 `/AdvantageKit` 前缀。
+3. 测电梯时把 **Buttons → Count** 调到至少 13，为 Button 11、12 分别绑定两个空闲键。2027 的 Gamepad 用这两个按钮读方向键上、下，仅配 POV 不会触发本项目的电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。普通 NT 连接需加 `/AdvantageKit` 前缀，NetworkTables (AdvantageKit) 与原日志无需添加。
 4. 确认后点 Enable。电梯等复位空闲，短按上、松开，等请求成功再按下、松开。结束时回中、Disable、确认停稳，停止本次运行并记录日志时段。保留个人映射，避免将 GUI 自动保存的设置混入功能提交。
 
 ## 读日志或回放
 
 先用[日志契约](../reference/logging.md)和[查询示例](workspace-setup.md)直接检查指定源。要用当前代码重算时，先停 SIM、清除输入扩展，再运行 `AKIT_LOG_PATH="/绝对路径/source.wpilog" ./gradlew run`。PowerShell 在独立终端设 `$env:AKIT_LOG_PATH`，用 `.\gradlew.bat run`，结束清除该变量。核实 `_replayed.wpilog`，用 `wpilog_query.py replay-compare` 比较同一文件中的两组输出。事件 JSON 按字段、时刻、顺序核对，单列未配对字段。回放不会验证新的手柄动作或真实执行效果。
 
+**回放前先核对场地版次。** 有 `/Field/Schema` 和 `/Field/LayoutId` 时由日志选场地。两者都缺时按旧工程的 2026 Welded 解读。单独缺一项或遇到 `练习场版本不符` 要停止分析，切回记录时的代码和资源。WPILib 报 `Could not instantiate robot` 后 Gradle 仍可能显示构建成功。核对本次启动完成、原生回放输出和调度事件，不凭退出码判断。
+
 ## 看懂失败并交付
 
 | 第一个断点 | 下一步 |
 | --- | --- |
 | JVM 未启动、端口冲突、选项或就绪超时 | 查首条错误和最后一步，核实平台 JNI、工作区、输入源、模式与可选名称，说明哪个动作还没有送达 |
-| 缺本次日志、字段、完整使能区间、退出证据或测试报告 | 记录证据不足。中断后确认子进程和端口释放，保留残缺目录 |
-| 有使能，未收到按键或未产生对应请求 | 从 DS、连接、按键边沿查到当前模式和绑定。区分手柄回中、断开和拒绝请求 |
+| 缺本次日志、字段、完整启动区间、退出证据或测试报告 | 记录证据不足。中断后确认子进程和端口释放，保留残缺目录 |
+| 已启动，未收到按键或未产生对应请求 | 从 DS、连接、按键边沿查到当前模式和绑定。区分手柄回中、断开和拒绝请求 |
 | 请求已开始，状态、运动或退出不符合预期 | 留下最早的时间、事件和读数，按 [frc-debug](../../.agents/skills/frc-debug/SKILL.md) 排查。修复后同参数复测，列出前后两次结果 |
 
-交付时写明版本与平台、问题与输入来源、命令、期望和实测、使能时间段、首个偏差、证据路径与清理状态。分开列普通测试、SIM、回放、人工操作和未覆盖项。例子是“蓝方 Teleop 已收到 DpadUp，MOVE_UPPER 后电梯实际到达多少米、多久停稳、请求怎样结束”，不能只报“按过键”。
+交付时写明版本与平台、问题与输入来源、命令、期望和实测、启动区间、首个偏差、证据路径与清理状态。分开列普通测试、SIM、回放、人工操作和未覆盖项。例子是“蓝方 Teleop 已收到 DpadUp，MOVE_UPPER 后电梯实际到达多少米、多久停稳、请求怎样结束”，不能只报“按过键”。
 
 ## 带图验收报告
 
@@ -80,12 +94,13 @@
 
 | 要改什么 | 去哪里 | 怎样验证 |
 | --- | --- | --- |
+| 底盘受力、接触、放电或设备适配 | [独立库测试](../../simulation/src/test/java/org/frcsim/)或 [年度接线测试](../../src/test/java/frc/sim/) | `./gradlew :simulation:test :simulation:passage :test`，物理与控制行为分别判读 |
 | 跟随算法、调度器、替身 IO 或单个模块 | [src/test](../../src/test/java/frc/robot/) | `./gradlew test`。可以用桌面 JNI，独立运行，无需启动整车进程 |
 | 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | 直接运行 `./gradlew simAcceptance -Pscenario=名称`，核对本次整车运行 |
 | 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 2027 用 `./gradlew simChecks` 读回 WPILib 输入，2026 用 `DriveExample`。两者都不启动整车 |
 
-**新增整车场景**时按业务找 [auto](../../src/simtest/java/frc/robot/auto/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。每次使能都核对新事件、动作和退出。预期结果来自任务，日志中的目标也要接受核对。取消、断连等边界通过实际整车场景验证，不给验收逻辑另写单测或造假日志。不可直接启动业务命令、写结果或改物理真值。
+**新增整车场景**时按业务找 [auto](../../src/simtest/java/frc/robot/auto/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。每次启动都核对新事件、动作和退出。预期结果来自任务，日志中的目标也要接受核对。取消、断连等边界通过实际整车场景验证，不给验收逻辑另写单测或造假日志。不可直接启动业务命令、写结果或改物理真值。
 
 **模拟手柄**时在 [SimSession](../../src/simtest/java/frc/robot/support/SimSession.java) 中用 `session.hold("前进", driverPad, 0.4)` 操作 0 号口，1 号口断开。用 `session.hold("同时操作", driverPad, operatorPad, 0.4)` 同时保持两个端口 0.4 秒。手柄状态按[键位表](../../scripts/sim/README.md#按位置选键)组合。当前[生产绑定](../../src/main/java/frc/robot/controls/ControlsAssembly.java)只读 0 号口。验证 1 号口的输入能送达 WPILib 时用 `simChecks`。
 
-在 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 登记名称、描述、操作和每次使能的检查，更新[场景表](../reference/verification-scenarios.md#3-可执行场景)。用 `./gradlew simScenarios` 核对列表。新增业务场景无需改 [Gradle 接线](../../gradle/simtest.gradle)、[整车启动](../../src/simtest/java/frc/robot/SimMain.java)或 [JUnit 入口](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)。[support](../../src/simtest/java/frc/robot/support/) 只放共用的周期推进、清理和读日志逻辑。
+在 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 登记名称、描述、操作和每次启动的检查，更新[场景表](../reference/verification-scenarios.md#3-可执行场景)。用 `./gradlew simScenarios` 核对列表。新增业务场景无需改 [Gradle 接线](../../gradle/simtest.gradle)、[整车启动](../../src/simtest/java/frc/robot/SimMain.java)或 [JUnit 入口](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)。[support](../../src/simtest/java/frc/robot/support/) 只放共用的周期推进、清理和读日志逻辑。

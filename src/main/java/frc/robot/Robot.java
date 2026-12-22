@@ -4,6 +4,7 @@ package frc.robot;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
+import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -26,6 +27,7 @@ import org.wpilib.command3.SchedulerEvent;
 
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
+  private final FieldAssembly field;
   private final List<String> schedulerEvents = new ArrayList<>();
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
@@ -39,9 +41,20 @@ public class Robot extends LoggedOpModeRobot {
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
-    container =
-        RobotContainer.create(
-            Constants.MODE, configs.drive, configs.vision, configs.lights, configs.elevator);
+    field = FieldAssembly.start(Constants.MODE);
+    try {
+      container =
+          RobotContainer.create(
+              Constants.MODE,
+              configs.drive,
+              configs.vision,
+              configs.lights,
+              configs.elevator,
+              field);
+    } catch (RuntimeException | Error failure) {
+      field.close();
+      throw failure;
+    }
   }
 
   private record Configs(
@@ -186,6 +199,7 @@ public class Robot extends LoggedOpModeRobot {
     if (container != null) {
       container.close();
     }
+    if (field != null) field.close();
     super.close();
   }
 }

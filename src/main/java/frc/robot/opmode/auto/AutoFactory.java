@@ -4,18 +4,23 @@ package frc.robot.opmode.auto;
 
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
+import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
+import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
-import java.util.stream.Collectors;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.driverstation.Alliance;
@@ -25,7 +30,9 @@ import org.wpilib.math.geometry.Pose2d;
 public final class AutoFactory {
   private static final List<String> ROUTES = List.of("straight", "arc", "back");
 
-  private final Map<String, Optional<Trajectory<SwerveSample>>> routes;
+  record Route(Optional<Trajectory<SwerveSample>> path, Tuning limits, boolean blueOnly) {}
+
+  private final Map<String, Route> routes;
   private final Drive drive;
   private final PoseState poseState;
   private final Supplier<Optional<Alliance>> alliance;
@@ -35,13 +42,9 @@ public final class AutoFactory {
       Drive drive,
       PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
-      DoubleSupplier clock) {
-    this(drive, poseState, alliance, clock, loadRoutes());
-  }
-
-  private static Map<String, Optional<Trajectory<SwerveSample>>> loadRoutes() {
-    var repository = new TrajectoryRepository();
-    return ROUTES.stream().collect(Collectors.toUnmodifiableMap(name -> name, repository::load));
+      DoubleSupplier clock,
+      FieldAssembly layout) {
+    this(drive, poseState, alliance, clock, loadRoutes(layout, Constants.MODE));
   }
 
   AutoFactory(
@@ -49,12 +52,43 @@ public final class AutoFactory {
       PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
       DoubleSupplier clock,
-      Map<String, Optional<Trajectory<SwerveSample>>> routes) {
+      Map<String, Route> routes) {
     this.routes = Map.copyOf(routes);
     this.drive = drive;
     this.poseState = poseState;
     this.alliance = alliance;
     this.clock = clock;
+  }
+
+  static Map<String, Route> loadRoutes(FieldAssembly layout, Mode mode) {
+    var repository = new TrajectoryRepository();
+    var loaded = new HashMap<String, Route>();
+    boolean examples = true;
+    if (layout.legacyPractice()) {
+      var prior = PracticeRoutes.Legacy.read();
+      examples = prior.includesExamples();
+      addPractice(repository, loaded, prior.routes());
+    } else if (layout.field().getName().equals(FieldAssembly.PRACTICE)) {
+      examples = mode == Mode.SIM || mode == Mode.REPLAY;
+      addPractice(repository, loaded, PracticeRoutes.STANDARD);
+      if (examples) addPractice(repository, loaded, PracticeRoutes.OPEN);
+    }
+    if (examples) {
+      for (var name : ROUTES)
+        loaded.put(
+            name, new Route(repository.load(name), TrajectoryConstants.followerTuning(), false));
+    }
+    return Map.copyOf(loaded);
+  }
+
+  private static void addPractice(
+      TrajectoryRepository repository,
+      Map<String, Route> loaded,
+      List<PracticeRoutes.Route> practice) {
+    for (var entry : practice) {
+      var path = repository.load(entry.file()).filter(t -> t.name().equals(entry.file()));
+      loaded.put(entry.menu(), new Route(path, entry.limits(), true));
+    }
   }
 
   /** 供 OpMode 与测试按名取自动命令；Hold 锁轮，其余为轨迹跟随，未知名称停车。 */
@@ -96,10 +130,24 @@ public final class AutoFactory {
   }
 
   private FollowTrajectory segment(String name, Supplier<Optional<Alliance>> side, boolean first) {
-    if (!routes.containsKey(name)) {
+    var route = routes.get(name);
+    if (route == null) {
+      rejectPreview(name);
       return FollowTrajectory.unknownRoute(drive, poseState, name, clock);
     }
-    return new FollowTrajectory(drive, poseState, name, () -> routes.get(name), side, first, clock);
+    Supplier<Optional<Alliance>> allowed = side;
+    if (route.blueOnly()) allowed = () -> practiceAlliance(name, side.get());
+    if (route.path().isEmpty()) rejectPreview(name);
+    return new FollowTrajectory(
+        drive, poseState, name, route::path, allowed, first, clock, route.limits());
+  }
+
+  // 练习车若按红方旋转路线会撞上实体障碍。和未知联盟共用跟随器的停车出口。
+  private Optional<Alliance> practiceAlliance(String name, Optional<Alliance> side) {
+    Logger.recordOutput("Auto/RedRejected", side.orElse(null) == Alliance.RED);
+    if (side.orElse(null) == Alliance.BLUE) return side;
+    rejectPreview(name);
+    return Optional.empty();
   }
 
   private void recordHold() {
@@ -110,14 +158,30 @@ public final class AutoFactory {
     Logger.recordOutput("Auto/Reason", Reason.NONE.name());
   }
 
+  void rejectPreview(String name) {
+    Logger.recordOutput("Auto/Trajectory", new Pose2d[0]);
+    Logger.recordOutput("Auto/TrajectoryName", "");
+    Logger.recordOutput("Auto/Duration", 0.);
+    Logger.recordOutput("Auto/Gates", 0);
+    Logger.recordOutput("Auto/PreviewRejected", name);
+  }
+
   /** 选中路线时在 disabled 周期预览轨迹位姿与名称，供 AdvantageScope 提前查看。 */
   public void preview(String name) {
-    var trajectory = routes.getOrDefault(name, Optional.empty()).orElse(null);
-    if (trajectory == null) {
+    var route = routes.get(name);
+    var known = alliance.get();
+    if (route == null
+        || route.path().isEmpty()
+        || (route.blueOnly() && known.orElse(null) != Alliance.BLUE)) {
+      rejectPreview(name);
       return;
     }
-    // 预览与运行用同一个换边；联盟未知时显示蓝方原轨迹。
-    var known = alliance.get();
+    var trajectory = route.path().orElseThrow();
+    Logger.recordOutput("Auto/PreviewRejected", "");
+    Logger.recordOutput("Auto/TrajectoryName", trajectory.name());
+    Logger.recordOutput("Auto/Duration", trajectory.getTotalTime());
+    Logger.recordOutput("Auto/Gates", trajectory.events().size());
+    // 赛季样例在联盟未知时仍可预览蓝方原轨迹。
     boolean red = known.isPresent() && known.get() == Alliance.RED;
     Logger.recordOutput("Auto/Trajectory", FieldTransforms.forAlliance(trajectory, red).getPoses());
     Logger.recordOutput("Auto/Name", name);

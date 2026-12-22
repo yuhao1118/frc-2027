@@ -25,7 +25,7 @@ public final class VisionIOLimelight implements VisionIO {
     this(new Limelight(config.deviceName()), config, field);
   }
 
-  VisionIOLimelight(Limelight camera, Camera config, Field field) {
+  public VisionIOLimelight(Limelight camera, Camera config, Field field) {
     this.camera = camera;
     logicalName = config.name();
     fieldTagIds = FieldGeometry.tagIds(field);

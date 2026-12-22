@@ -6,6 +6,8 @@ import java.util.ArrayDeque;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.littletonrobotics.junction.LogDataReceiver;
 import org.littletonrobotics.junction.LogTable;
 import sim.GamepadState;
@@ -14,7 +16,12 @@ import sim.SimDriver.Mode;
 import sim.SimDriver.Station;
 
 public final class SimSession implements LogDataReceiver {
-  private record Step(String label, Runnable start, double seconds, BooleanSupplier ready) {}
+  private record Step(
+      String label, Runnable start, double seconds, BooleanSupplier ready, DoubleSupplier budget) {
+    Step(String label, Runnable start, double seconds, BooleanSupplier ready) {
+      this(label, start, seconds, ready, () -> 12);
+    }
+  }
 
   private final ArrayDeque<Step> steps = new ArrayDeque<>();
   private final SimDriver ds;
@@ -65,10 +72,14 @@ public final class SimSession implements LogDataReceiver {
   }
 
   public void select(Mode mode, String option) {
+    select(Station.BLUE, mode, option);
+  }
+
+  public void select(Station station, Mode mode, String option) {
     steps.add(
         new Step(
             "禁用选择 " + option,
-            () -> ds.select(Station.BLUE, mode, option),
+            () -> ds.select(station, mode, option),
             0.25,
             () ->
                 latest.get("DriverStation/DSAttached", false)
@@ -111,11 +122,42 @@ public final class SimSession implements LogDataReceiver {
               this.operator = operator;
             },
             seconds,
-            () -> true));
+            () -> true,
+            () -> Math.max(12, seconds + 1)));
+  }
+
+  /** 模拟车手按本周期的机器人反馈连续调整摇杆，达到目标后立即回中。 */
+  public void driveUntil(String label, Supplier<GamepadState> input, BooleanSupplier arrived) {
+    steps.add(
+        new Step(
+            label,
+            () -> operator = GamepadState.UNPLUGGED,
+            0,
+            () -> {
+              if (arrived.getAsBoolean()) {
+                driver = GamepadState.xbox();
+                return true;
+              }
+              driver = input.get();
+              ds.pad(0, driver);
+              return false;
+            }));
   }
 
   public void waitFor(String label, BooleanSupplier ready) {
     steps.add(new Step(label, () -> {}, 0, ready));
+  }
+
+  public void waitFor(String label, BooleanSupplier ready, DoubleSupplier budget) {
+    steps.add(new Step(label, () -> {}, 0, ready, budget));
+  }
+
+  public long integer(String key) {
+    return latest.get("RealOutputs/" + key, -1L);
+  }
+
+  public double number(String key) {
+    return latest.get("RealOutputs/" + key, Double.NaN);
   }
 
   public String output(String key) {
@@ -160,7 +202,8 @@ public final class SimSession implements LogDataReceiver {
     long now = System.nanoTime();
     double elapsed = (now - started) / 1e9;
     if (enabled) checkEnabled.run();
-    if (current != null && elapsed > 12) throw new IllegalStateException(timeoutDetails());
+    if (current != null && elapsed > current.budget.getAsDouble())
+      throw new IllegalStateException(timeoutDetails());
     ticks++;
     if (current == null
         || (ticks >= 2 && elapsed >= current.seconds && current.ready.getAsBoolean())) {

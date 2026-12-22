@@ -10,6 +10,21 @@ import sim.GamepadState;
 import sim.SimDriver.Mode;
 
 public final class DriveScenario {
+  // 单车连续行驶。预热只等待，开始后不根据真值修正方向。
+  public static void endurance(SimSession session, PoseState pose) {
+    var pad = GamepadState.xbox();
+    session.select(Mode.TELEOP, "Teleop");
+    session.hold("等待设备与相机预热", pad, 5);
+    session.waitFor("等待驾驶就绪", pose::healthy);
+    session.enable();
+    for (int i = 0; i < 6; i++) {
+      session.hold("沿直道前进", pad.leftStick(0, -.65), 4.5);
+      session.hold("停车", pad, .55);
+      session.hold("沿直道倒回", pad.leftStick(0, .65), 4.5);
+      session.hold("回中", pad, .55);
+    }
+  }
+
   public static void overrideAndDisconnect(SimSession session, PoseState pose) {
     session.reportOnTimeout("Assist/Result");
     session.select(Mode.TELEOP, "Teleop");

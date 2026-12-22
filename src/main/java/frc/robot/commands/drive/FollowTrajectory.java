@@ -7,6 +7,7 @@ import choreo.trajectory.Trajectory;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.GatedTrajectoryFollower;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -56,6 +57,7 @@ public final class FollowTrajectory implements Command {
   private final Supplier<Optional<Alliance>> alliance;
   private final boolean resetStart;
   private final DoubleSupplier clock;
+  private final Tuning tuning;
 
   private Trajectory<SwerveSample> trajectory;
   private GatedTrajectoryFollower follower;
@@ -121,6 +123,27 @@ public final class FollowTrajectory implements Command {
       Supplier<Optional<Alliance>> alliance,
       boolean resetStart,
       DoubleSupplier clock) {
+    this(
+        drive,
+        poseState,
+        name,
+        trajectorySupplier,
+        alliance,
+        resetStart,
+        clock,
+        TrajectoryConstants.followerTuning());
+  }
+
+  public FollowTrajectory(
+      Drive drive,
+      PoseState poseState,
+      String name,
+      Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier,
+      Supplier<Optional<Alliance>> alliance,
+      boolean resetStart,
+      DoubleSupplier clock,
+      Tuning tuning) {
+    this.tuning = tuning;
     this.drive = drive;
     this.poseState = poseState;
     this.name = name;
@@ -136,6 +159,8 @@ public final class FollowTrajectory implements Command {
     reason = Reason.NONE;
     passedGates = 0;
     Logger.recordOutput("Auto/Name", name);
+    Logger.recordOutput("Auto/SpeedLimit", tuning.maxSpeedMetersPerSecond());
+    Logger.recordOutput("Auto/AccelerationLimit", tuning.maxAccelMetersPerSecondSquared());
     Logger.recordOutput("Auto/Phase", 0.0);
     Logger.recordOutput("Auto/GateIndex", 0);
     logResult();
@@ -184,12 +209,11 @@ public final class FollowTrajectory implements Command {
       finish(Result.FAULT, Reason.DISCONTINUITY);
       return false;
     }
-    follower =
-        new GatedTrajectoryFollower(
-            trajectory, TrajectoryConstants.gateConfig(), TrajectoryConstants.followerTuning());
+    follower = new GatedTrajectoryFollower(trajectory, TrajectoryConstants.gateConfig(), tuning);
     if (resetStart) {
       drive.resetPose(start);
     }
+    Logger.recordOutput("Auto/TrajectoryName", trajectory.name());
     Logger.recordOutput("Auto/Trajectory", trajectory.getPoses());
     return true;
   }

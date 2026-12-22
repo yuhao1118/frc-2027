@@ -1,0 +1,122 @@
+// 用两路已知负载区分模拟配电表和主控电压。
+// 通过生产 PowerIO 读回 S1 的模块，防止只写对仿真对象、设备却读错地址。
+package frc.robot.subsystems.power;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.ctre.phoenix6.CANBus;
+import com.ctre.phoenix6.controls.VoltageOut;
+import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.unmanaged.Unmanaged;
+import org.frcsim.power.PowerBus;
+import org.frcsim.wpilib.power.PowerPanel;
+import org.junit.jupiter.api.Test;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.simulation.PDPSim;
+import org.wpilib.simulation.RoboRioSim;
+import org.wpilib.system.RobotController;
+import org.wpilib.system.Timer;
+
+class PowerDistributionSimTest {
+  @Test
+  void readsSupplyAndChannelSumOnS1() {
+    assertTrue(HAL.initialize());
+    double previous = RobotController.getBatteryVoltage();
+    var config = PowerConfig.combatA();
+    var pdp = new PDPSim(config.id());
+    try (var io = new PowerIOReal(config)) {
+      assertTrue(pdp.getInitialized());
+      pdp.setVoltage(10.6);
+      RoboRioSim.setVInVoltage(10.45);
+      pdp.setCurrent(0, 7.5);
+      pdp.setCurrent(15, 14);
+      var inputs = new PowerIO.PowerIOInputs();
+      io.updateInputs(inputs, 0);
+      assertTrue(inputs.connected);
+      assertEquals(10.6, inputs.voltageVolts, 1e-5);
+      assertEquals(10.45, inputs.controllerVolts, 1e-5);
+      assertEquals(21.5, inputs.totalCurrentAmps, 1e-5);
+    } finally {
+      pdp.resetData();
+      RoboRioSim.setVInVoltage(previous);
+    }
+  }
+
+  @Test
+  void eachMotorContributesOnceAndCloseRestoresHal() {
+    assertTrue(HAL.initialize());
+    var config = PowerConfig.combatA();
+    var pdp = new PDPSim(config.id());
+    var bus =
+        new PowerBus(Timer::getMonotonicTimestamp, PowerBus.instantaneous(a -> 12 - .02 * a), 5);
+    double original = RoboRioSim.getVInVoltage();
+    try (var io = new PowerIOReal(config);
+        var motor = new TalonFX(52, new CANBus())) {
+      pdp.setCurrent(15, 2);
+      pdp.setVoltage(10);
+      try (var panel = new PowerPanel(config.id(), bus)) {
+        var sim = motor.getSimState();
+        panel.connect("drive", sim, .005);
+        assertThrows(IllegalArgumentException.class, () -> panel.connect("duplicate", sim, .005));
+        var inputs = new PowerIO.PowerIOInputs();
+        double deadline = Timer.getMonotonicTimestamp() + 2;
+        do {
+          Unmanaged.feedEnable(.5);
+          double initial = panel.volts();
+          assertTrue(sim.setSupplyVoltage(initial).isOK());
+          assertTrue(sim.setRotorVelocity(0).isOK());
+          assertTrue(motor.setControl(new VoltageOut(1.5)).isOK());
+          Timer.delay(.005);
+          var frame = panel.sample();
+          panel.publish(frame);
+          var load = frame.devices().getFirst();
+          assertEquals(2, frame.devices().size());
+          assertEquals(initial, load.deliveredVolts(), 1e-5);
+          if (!frame.complete() || load.drawnAmps() < 1) continue;
+          io.updateInputs(inputs, 0);
+          assertTrue(inputs.connected);
+          assertEquals(5 + load.drawnAmps(), inputs.totalCurrentAmps, 1e-5);
+          assertEquals(12 - .02 * inputs.totalCurrentAmps, inputs.voltageVolts, 1e-5);
+          assertEquals(inputs.voltageVolts, inputs.controllerVolts, 1e-5);
+          break;
+        } while (Timer.getMonotonicTimestamp() < deadline);
+        assertTrue(inputs.totalCurrentAmps > 5);
+      }
+      assertEquals(2, pdp.getCurrent(15));
+      assertEquals(10, pdp.getVoltage());
+      assertEquals(original, RoboRioSim.getVInVoltage(), 1e-5);
+    } finally {
+      Unmanaged.feedEnable(0);
+      pdp.resetData();
+    }
+  }
+
+  @Test
+  void knownLoadIsCountedOnceAndExceptionsRestoreSupply() {
+    assertTrue(HAL.initialize());
+    var config = PowerConfig.combatA();
+    double original = RoboRioSim.getVInVoltage();
+    for (double load : new double[] {150, 0}) {
+      var bus =
+          new PowerBus(
+              Timer::getMonotonicTimestamp, PowerBus.instantaneous(a -> 12 - .02 * a), load);
+      try (var io = new PowerIOReal(config)) {
+        assertThrows(
+            IllegalStateException.class,
+            () -> {
+              try (var panel = new PowerPanel(config.id(), bus)) {
+                panel.publish(panel.sample());
+                var inputs = new PowerIO.PowerIOInputs();
+                io.updateInputs(inputs, 100);
+                assertEquals(load, inputs.totalCurrentAmps, .001);
+                assertEquals(12 - .02 * load, inputs.voltageVolts, .001);
+                assertEquals(inputs.voltageVolts, inputs.controllerVolts, .001);
+                assertEquals(inputs.voltageVolts, RobotController.getBatteryVoltage(), .001);
+                throw new IllegalStateException("模拟后续装配失败");
+              }
+            });
+      }
+      assertEquals(original, RoboRioSim.getVInVoltage(), .0001);
+    }
+  }
+}

@@ -1,4 +1,5 @@
-// 按运行模式选择电梯 IO：实车直接建真实设备，仿真用继承真实 IO 的物理仿真，回放不建设备。
+// 按运行模式选择电梯 IO：实车直接建真实设备，仿真复用真实 IO 并借出模拟端口。
+// 回放不建设备。
 package frc.robot.subsystems.elevator;
 
 import frc.robot.Constants.Mode;

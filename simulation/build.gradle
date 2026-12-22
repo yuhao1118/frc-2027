@@ -1,0 +1,64 @@
+plugins {
+    id 'java-library'
+}
+
+repositories {
+    mavenCentral()
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+    withSourcesJar()
+}
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.1'
+}
+
+test {
+    useJUnitPlatform()
+}
+
+sourceSets {
+    example {
+        compileClasspath += sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+}
+
+tasks.register('passage', JavaExec) {
+    group = 'verification'
+    description = '仅使用物理库，让两种底盘穿过两种宽度的通道'
+    classpath = sourceSets.example.runtimeClasspath
+    mainClass = 'example.Passage'
+}
+check.dependsOn passage
+
+// 单独编译机器人和运行 REPLAY 不依赖本机 C 工具链。
+def nativeBuild = layout.buildDirectory.dir("mujoco")
+def headers = layout.buildDirectory.dir("generated/jni")
+compileJava.options.headerOutputDirectory.set(headers)
+def configurePhysics = tasks.register('configurePhysics', Exec) {
+    dependsOn compileJava
+    inputs.file 'CMakeLists.txt'
+    inputs.dir headers
+    outputs.file nativeBuild.map { it.file("CMakeCache.txt") }
+    environment 'JAVA_HOME', System.getProperty('java.home')
+    commandLine 'cmake', '-S', projectDir, '-B', nativeBuild.get().asFile,
+            '-DCMAKE_BUILD_TYPE=Release', "-DCMAKE_INSTALL_PREFIX=${nativeBuild.get().asFile}", "-DJAVAC_HEADERS=${headers.get().asFile}"
+}
+def buildPhysics = tasks.register('buildPhysics', Exec) {
+    dependsOn configurePhysics
+    inputs.files configurePhysics
+    inputs.dir 'src/main/c'
+    inputs.dir headers
+    outputs.dir nativeBuild.map { it.dir('lib') }
+    commandLine 'cmake', '--build', nativeBuild.get().asFile, '--config', 'Release', '--target', 'install'
+}
+[test, passage].each {
+    it.dependsOn buildPhysics
+    it.systemProperty 'frcsim.native', nativeBuild.get().dir('lib').asFile.absolutePath
+    it.jvmArgs '--enable-native-access=ALL-UNNAMED'
+}

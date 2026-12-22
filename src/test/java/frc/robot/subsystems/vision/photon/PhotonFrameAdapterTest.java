@@ -624,8 +624,7 @@ class PhotonFrameAdapterTest {
           queue.getDistCoeffs().isPresent(),
           "distCoeffs must be present after publishing distortion");
       try (var reader =
-          new VisionIOPhotonVision(
-              queue, camera, field, t -> Optional.of(new Rotation2d(.1)), () -> false)) {
+          new VisionIOPhotonVision(queue, camera, field, t -> Optional.of(new Rotation2d(.1)))) {
         var inputs = new VisionIO.VisionIOInputs();
         reader.updateInputs(inputs);
         assertEquals(1, inputs.measurements.length);
@@ -661,8 +660,7 @@ class PhotonFrameAdapterTest {
           queue.getDistCoeffs().isEmpty(),
           "distCoeffs must be empty when only intrinsics published");
       try (var reader =
-          new VisionIOPhotonVision(
-              queue, camera, field, t -> Optional.of(new Rotation2d(.1)), () -> false)) {
+          new VisionIOPhotonVision(queue, camera, field, t -> Optional.of(new Rotation2d(.1)))) {
         var inputs = new VisionIO.VisionIOInputs();
         reader.updateInputs(inputs);
         assertEquals(1, inputs.measurements.length);

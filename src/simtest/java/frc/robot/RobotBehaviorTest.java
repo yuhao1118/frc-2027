@@ -4,8 +4,11 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.DriveChecks;
+import frc.robot.power.BatteryChecks;
 import frc.robot.support.SimLog;
+import frc.sim.combata.WorldOptions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,14 +19,19 @@ final class RobotBehaviorTest {
   void verifyCurrentRun() throws IOException {
     var path = Path.of(System.getProperty("evidence"));
     var scenario = SimScenario.named(System.getProperty("scenario"));
+    var options = WorldOptions.read(scenario.exercise());
     var outcome = Files.readString(path.resolve("session.txt")).strip();
     System.out.println("输入会话 " + outcome);
     var runs = SimLog.read(path.resolve("source.wpilog"));
-    assertEquals(scenario.checks().size(), runs.size(), "启动次数不符，输入会话 " + outcome);
+    var checks = scenario.checks(options);
+    assertEquals(checks.size(), runs.size(), "启动次数不符，输入会话 " + outcome);
+    // 先核对时间与供电证据。不要把缺测造成的偏差计成某一组的控制失败。
+    for (var run : runs) ArenaChecks.valid(run, options);
+    BatteryChecks.verify(runs, options);
     for (int i = 0; i < runs.size(); i++) {
       var run = runs.get(i);
       checkModeTiming(run);
-      scenario.checks().get(i).accept(run);
+      checks.get(i).accept(run);
       DriveChecks.stoppedAfterDisable(run);
     }
     assertEquals("完成", outcome);

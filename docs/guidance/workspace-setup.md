@@ -218,6 +218,12 @@ Set-Location $projectRoot
 
 确认 Wrapper 的 JVM 是 25，构建成功并查看测试结果。首次下载依赖较慢；失败时保留第一条错误，按环境指南处理，不能把下载或 JNI 错误当作代码已通过。`./gradlew build` 会把 DS 仿真扩展 JNI 提取到 `build/jni/release/`（macOS/Linux）或 `build\jni\release\`（Windows）。
 
+### 桌面物理库
+
+机器人编译与 REPLAY 不加载 MuJoCo。运行物理测试和全量构建前，确认 `./gradlew --version` 的 JVM 为 25，`cmake --version` 至少 3.24。macOS arm64 用 Xcode Command Line Tools 和 CMake。Linux x86_64 安装 CMake、gcc 和 make。Windows x64 构建入口供 Visual Studio 的 C++ 桌面工具与 CMake 使用，未经本机验证的平台见验收报告。
+
+运行 `./gradlew :simulation:test`。首次构建由 CMake 取固定版本的上游二进制、头文件和许可说明，在 `simulation/build/mujoco` 下构建 JNI。无需全局安装 MuJoCo 或执行 Python。换平台、JDK 或 C 工具链后运行 `./gradlew :simulation:clean :simulation:test` 重新配置，清理后再次构建需联网。首次下载失败时检查终端中的平台、下载地址和编译器诊断。
+
 ### 4.1 核实仿真和输入
 
 1. 在任务工作区跑 `./gradlew simAcceptance -Pscenario=elevator`，Windows 用 `.\gradlew.bat simAcceptance -Pscenario=elevator`。确认进程自行退出、终端给出判定和源日志。第 5 节可用这份日志验证本机读取。遇到失败按[验收操作](acceptance.md)区分环境、输入和动作。

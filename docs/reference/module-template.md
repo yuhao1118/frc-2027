@@ -7,7 +7,7 @@
 | 接入步骤 | 修改位置 | 完成条件 |
 | --- | --- | --- |
 | 1 · 定义参数和 IO | 新模块包、模块 *Config | 单位/标定状态明确，IO 只读传感器和写设备。共用开发规则见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md)（目录与职责、周期与运行模式）；若拟用 CTRE 电机，按设备文档节规则从当前任务 worktree 根 Read 完整 [CTRE 电机使用手册](../guidance/ctre-motor-best-practices.md) 再定义 IO |
-| 2 · 装配 | 模块 *Assembly、RobotContainer | 实车代号创建真实设备，SIM 装配厂商仿真设备与机构模型，REPLAY 不建设备 |
+| 2 · 装配 | 模块 *Assembly、RobotContainer | 实车代号创建真实设备，SIM 把厂商模拟端交给[车型装配](../../simulation/robots/combat-a/)，REPLAY 不建设备 |
 | 3 · 排周期 | beforeScheduler 的输入阶段和 afterScheduler 的输出阶段 | 记录一次输入后再执行控制，需响应配电的机构在档位发布后调用 writeOutputs() |
 | 4 · 基础命令与上层流程 | 机构类的基础命令与状态查询、`superstructure/` 的根图、`controls/ControlBindings` | 机构提供基础命令和状态查询，每周期怎么动写在命令里；上层流程只组装这些命令，状态和转移写在流程文件（`XxxGraph`）里（见[上层流程模板](superstructure-template.md)）；按钮绑定只提交请求 |
 | 5 · 验证 | 普通测试及模块闭环 | 禁用、断连、超时、复位和同日志回放可复现 |

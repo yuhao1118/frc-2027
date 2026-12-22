@@ -3,6 +3,7 @@
 package frc.robot;
 
 import frc.robot.support.SimSession;
+import frc.sim.combata.WorldOptions;
 import java.io.IOException;
 import java.net.BindException;
 import java.net.InetSocketAddress;
@@ -10,6 +11,7 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.framework.RobotBase;
 import org.wpilib.hardware.hal.HAL;
@@ -18,7 +20,11 @@ import sim.SimDriver2027;
 public final class SimMain {
   public static void main(String[] args) throws IOException {
     var scenario = SimScenario.named(args[0]);
+    var options = WorldOptions.read(scenario.exercise());
+    System.setProperty("frc.sim.exercise", scenario.exercise().name());
     Path path = checkEnvironment();
+    Files.writeString(
+        path.resolveSibling("run.txt"), "effective=" + options + "\n", StandardOpenOption.APPEND);
     RobotBase.startRobot(() -> startRobot(scenario, path));
   }
 

@@ -85,8 +85,6 @@ public interface DriveIO extends AutoCloseable {
 
   default void stop() {}
 
-  default void resetPose(Pose2d pose) {}
-
   @Override
   default void close() {}
 }

@@ -15,6 +15,7 @@ description: 判读验收场景、为验收报告截取 AdvantageScope 画面、
 ## 先读
 
 - [日志契约](../../../docs/reference/logging.md)：字段含义、单位、NT/源日志/回放路径对应与排障映射。
+- 训练日志先查[证据有效性](../../../docs/guidance/acceptance.md#判断训练记录是否有效)，再从[驾驶布局](../../../dashboards/advantagescope/README.md#驾驶训练场)对齐物理真值、估计、接触和电压。只看源日志时不用启动 SIM。
 - [环境与依赖](../../../docs/guidance/environment.md)：实车 SFTP 主机/账号/日志目录、SDK 版本与安装。
 
 ## 输入
@@ -25,7 +26,7 @@ description: 判读验收场景、为验收报告截取 AdvantageScope 画面、
 
 ### 行为验收
 
-按[验收操作](../../../docs/guidance/acceptance.md)核对本次命令、工作区、参数、输入会话和 JUnit 结果。直接查运行交回的源路径。按[场景](../../../docs/reference/verification-scenarios.md)切出使能和退出区间，查本次输入、调度、输出和实际运动。缺字段、未使能、拒绝和行为失败分别说明。报告第一处异常和各次结果。截图用于展示关键画面，判定以本次运行的完整日志和测试结果为准，不能沿用上次的结论。
+按[验收操作](../../../docs/guidance/acceptance.md)核对本次命令、工作区、参数、输入会话和 JUnit 结果。直接查运行交回的源路径。按[场景](../../../docs/reference/verification-scenarios.md)切出启动和退出区间，查本次输入、调度、输出和实际运动。缺字段、未使能、拒绝和行为失败分别说明。报告第一处异常和各次结果。截图用于展示关键画面，判定以本次运行的完整日志和测试结果为准，不能沿用上次的结论。
 
 ### 图形观测与截图
 
