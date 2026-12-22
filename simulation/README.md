@@ -1,58 +1,53 @@
 # 四轮底盘仿真库
 
-面向四轮独立转向底盘。核心只依赖 Java 25 和 dyn4j 5.0.2，使用米、秒、千克、弧度。没有队号、赛题、设备、控制器或日志依赖。所有状态由创建它的调用者持有，物理操作在同一线程执行。
+[在训练场开车](courses/practice-v3/README.md) · [选择自动](../src/main/deploy/README.md) · [看实际运动和定位](../dashboards/advantagescope/README.md#驾驶训练场)
+
+这一层接收各轴真实输出的转矩，计算车辆和周围物体怎样运动，再把结果送给模拟传感器。前轮撞到坡脚会抬头，角板可能比梁先触底。四轮都离地时转子仍能加速，车身按离地时的速度和重力运动。机器人只能根据设备读数判断自己在哪。
+
+## 先跑一个小例子
+
+在仓库根运行 `./gradlew :simulation:passage :simulation:test`。需要 [Java 25、CMake 3.24+ 和 C 工具链](../docs/guidance/workspace-setup.md#桌面物理库)。[Passage](src/example/java/example/Passage.java) 中两种宽度的车以 10° 夹角通过两种门。只有 0.90 m 宽的车通过 1.00 m 的门时发生碰撞。这个示例没有机器人、相机和驾驶站依赖。
+
+| 想改什么 | 从哪里开始 |
+| --- | --- |
+| 车体几何、轴和接触 | [physics](src/main/java/org/frcsim/physics/) 生成 MJCF，[JNI](src/main/c/) 批量传递数据并调用 MuJoCo 3.11.0 |
+| 轮胎力、电池与防守行为 | [BrushTire](src/main/java/org/frcsim/physics/BrushTire.java)、[power](src/main/java/org/frcsim/power/)、[defense](src/main/java/org/frcsim/defense/) 只依赖独立库 |
+| 接 WPILib / CTRE / 相机 | [wpilib2027](wpilib2027/org/frcsim/wpilib/) 适配对应年度厂商接口 |
+| 修改场地或添加一种车辆 | [courses](courses/) 提供几何和标签。[robots/combat-a](robots/combat-a/) 给出本车尺寸、接线、输出与时钟 |
+| 改驾驶输入或自动控制 | 在机器人[整车场景](../src/simtest/java/frc/robot/)、[普通自动](../src/main/java/frc/robot/opmode/auto/)与[部署资源](../src/main/deploy/)中修改 |
+
+## 一次物理步
+
+1. 用 `new MujocoWorld(.001)` 建立一个世界，先摆障碍，再添加所有车辆，最后 `start()`。读取状态也会触发首次编译。用 try-with-resources 关闭。单位为 m、s、kg、rad，轮序固定为 FL、FR、BL、BR。
+2. 每车的 `drive` 接收四份 `SwerveChassis.Input(driveNm, steerNm)`，单位为轮轴与舵轴上的 N·m。一个世界只由一个线程推进，每步调用一次 `world.step()`，返回普通碰撞事件。轮地与底部支撑从各车 `state()` 读取。
+3. MuJoCo 给出接触点、法向载荷、轮轴速度与车身运动。轮胎配对只开放法向约束，[TireContacts](src/main/java/org/frcsim/physics/TireContacts.java) 迭代复核载荷，把切向力和回正力矩送回同一个求解器。所有车用一次 `mj_step` 推进。空转和惯性可以同时存在。
+4. 车型使用 5 ms 设备回调。一次回调内保持上次读出的实际输出，按实耗时间做 1 ms 子步。余量不足一步留给下次。超过 20 ms 的部分单列为丢时。空闲和停用时重力、相机、配电仍在工作。判读时排除活动中丢时、溢出或物理状态越界的试次。
 
 ## 轮胎模型的来源
 
 [BrushTire](src/main/java/org/frcsim/physics/BrushTire.java) 按 Team 195 已确认可复用的 [tire_model.cc](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_model.cc) 用 Java 重新实现。接触冲量限制参考同一版 [tire_controller.cc](https://gitlab.team195.com/cyberknights/ros2/robots/2026_robot/2026_sim/-/blob/10d0ab9123d401e2be228ec09961c5f7ed5aa04d/src/swerve/tire_controller.cc)。纵横刚度 8000、6000 N/(m/s)、低速过渡 0.01 m/s 和力臂 0.012 m 是对照输入。轮胎与地毯组合还需实测。感谢 CyberKnights 团队公开模型并允许复用。
 
-## 先跑一个小例子
-
-在仓库根执行 `./gradlew :simulation:passage :simulation:test`。[Passage](src/example/java/example/Passage.java) 让两种宽度的车以 10° 夹角滑过两种门。仅 0.90 m 车过 1.00 m 门时应碰到墙。
-
-接到另一个 Gradle 工程时可单独复制本目录，在对方 settings.gradle 中加 `include 'simulation'`。在桌面源集的 dependencies 中加 `desktopImplementation project(':simulation')`，若只写独立桌面应用则使用 `implementation`。无需复制机器人源码。项目自己的发布包不应把桌面库放在机器人运行时类路径上。
-
-## 一次物理步
-
-1. 用 [Arena](src/main/java/org/frcsim/Arena.java) 设置固定步长（建议 0.0025 s）。添加静态矩形、圆或逆时针凸多边形。地面函数按世界坐标返回每个接地点的摩擦倍率。
-2. 用 [ChassisSpec](src/main/java/org/frcsim/ChassisSpec.java) 设置质心处矩形外廓、质量、转动惯量、轮径、每只轮轴端的等效惯量、轴承阻力矩、接触参数和各轮位置与静态载荷占比。车身 +X 向前、+Y 向左，逆时针为正。调用 `car` 摆车，初速采用场地坐标。开局不得重叠，第一步后不能搬车。
-3. 每台车调用 [drive](src/main/java/org/frcsim/SwerveChassis.java)，顺序与建车相同，给出实际舵角与有符号轮轴转矩 N·m。保持至下次更新。一个世界的所有车共用一次 `Arena.step()`。返回该子步内每对接触物体的开始、持续或分离，以及法向冲量 N·s。
-4. `state()` 给出当前位置、场地与车身速度、连续轮角、轮速和滑速。按传动比换成转子转数回填设备。传感器用这份物理状态，控制器用自己的估计。碰撞后两者可以不同。
-
-[Tire](src/main/java/org/frcsim/Tire.java) 先按轴端转矩积分，再迭代消除接地点相对滑动。每轮纵横冲量合量受摩擦系数 × 轮载 × 步长约束，打滑时轮轴继续转。dyn4j 处理水平保险杠碰撞。在平地稳定行驶时使用静载，进入坡面后由接触点分担车重。
+用上游 C++ 单点函数和 Java 实现对照了 411,864 组输入，结果见[试验记录](../specs/20261221-frc-simulation/tasks.md#先验证最难的一步)。这项对照只证明计算一致。接触几何、轮轴惯量、法向响应、地毯和控制器都影响整车表现。磨损减小实际半径，编码器仍按标称值换算。调抓地不会在场地上增加特殊区域。
 
 ## 在同一场地增加直坡
 
-在摆车前把 [Ramp](src/main/java/org/frcsim/Ramp.java) 登记到场地。下面的坡脊位于场地坐标 (12, 7.15)，车沿 +X 或 −X 通过。调整位姿的航向可旋转坡。长度包含两面，宽度沿局部 Y。最后三项分别为入口竖边高、顶高、坡角。
+用 [Ramp](src/main/java/org/frcsim/physics/Ramp.java) 表示坡中心、总长、宽、入口竖边、脊顶高度和坡角。两个坡面为平面。碰撞和支撑使用同一几何。修改练习场只需更新[场地实体](courses/practice-v3/java/org/frcsim/course/Obstacles.java)，并复核摆场图、三维模型和路线净空。
 
-```java
-var arena = new Arena(.0025);
-arena.ramp("Bump", new Ramp(new Pose(12, 7.15, 0),
-    1.12776, 1.60, .015494, .1654302, Math.toRadians(15)));
-```
-
-- 换车从 `ChassisSpec.Underbody` 开始。以新轮平地时的机身原点为基准给出质心高、轮轴高、横滚与俯仰惯量、滑动摩擦和车底长方体清单。`Part` 用部件名、中心 X/Y、长宽、下沿净空和厚度描述一块梁或板。只改实际轮径就能使整车随磨损降低。旧构造器默认无底部硬件，无法检验托底。
-- 用 `state().pose()` 判水平碰撞，用 `state().spatial().origin()`、`roll()`、`pitch()` 与原有航向定位车模和相机。机头上仰时俯仰为负，左轮抬高时横滚为正。`spatial().center()` 是质心，`angularVelocity()` 是场地系角速度。
-- 判断离地先查各轮 `normalImpulse()` 和 `gap()`，再查 `spatial().parts()`。四轮卸载时还有可能是车梁架在坡顶。`contacts()` 含本步实际承重点及法向，面编号可按位组合，地面 1、坡口 2、斜面 4、顶面 8、侧壁 16。坡不触发保险杠碰撞事件。
-- [接触计算](src/main/java/org/frcsim/GroundContact.java)在每次迭代里先统一分配支撑，再统一计算摩擦。每步最早接触处可以细分，仍只向设备交付一次。`spatial().firstFault()` 非空表示出现过倾角超过 30°、穿入超过 3 mm 或求解超出预算等问题，不能再用这一趟判断性能。数值溢出会抛出异常，停止向设备回填。
-- [过坡试验](src/test/java/org/frcsim/RampMotionTest.java)和[底部硬件对照](src/test/java/org/frcsim/UnderbodyTest.java)可单独运行。轮缘斜切按球面近似，硬件按刚性外包。没有模拟胎面压缩、悬挂、底板变形、钩挂和翻车，空中也不能越过水平碰撞框。实车过坡前要复核车底尺寸与地形。
+车底使用离散实体。换车时从 [Chassis](robots/combat-a/java/frc/sim/combata/Chassis.java) 对照梁、各模组底板、保险杠、车轴和质心的实际尺寸。梁高从新轮平地量起。降低梁只移动梁。新加腹板要单独描述它的位置与厚度。轮载为零时还可能有车底、保险杠或其他车支撑。看[过坡验证](../docs/reference/verification-scenarios.md#冲坡回中和托底)区分这些情形。
 
 ## 加一台陪练车
 
-同一 `Arena` 再调用一次 `car`，给车体不同的名字并留开两副保险杠。要让它自己动，可以配 [DefenderDrive](src/main/java/org/frcsim/DefenderDrive.java)，传入这台车对应的底盘参数和自己的电池规格。每个子步在 `Arena.step()` **之前** 调用一次 `drive(dt, active, vx, vy)`。vx、vy 为场地系 m/s。禁用时 active 传 false，交给接触和阻力减速。两台车都准备好之后只推进世界一次。
-
-- 建议先试固定来车，再接[本工程的延迟观察和防守动作](../src/desktop/java/frc/robot/sim/Defender.java)。[防守范围](../src/desktop/java/frc/robot/sim/DefenseZone.java)属于地图，库里没有赛季坐标。
-- 四轮同向，速度请求最多 3 m/s，加速度请求最多 3 m/s²。驱动功率按 80% 效率估计，各轮另加与转矩平方成比例的铜耗和整车待机负载。对手电池随子步结算。本车电池按设备采样结算，两者不共用 HAL。不能用陪练车的电流去标定本车。
+[Defender](src/main/java/org/frcsim/defense/Defender.java) 和本车在相同世界受力，有自己的动力和电池。守门和紧逼使用延迟约 150 ms 的位置与速度，向前推算 0.4 s，再结合场地给出的可行区域选择目标。追撞验收用预定时间的驱动输入。动作不能读取本车的控制请求、路径或融合位置。
 
 ## Phoenix 6 适配
 
-[年度设备桥](wpilib2027/org/frcsim/wpilib/PhoenixSwerve.java) 由采用方的单独桌面源集编译。见 [Gradle 配置](../gradle/simtest.gradle) 和 [本队装配](../src/desktop/java/frc/robot/sim/ArenaModel.java)。本版支持 TalonFX、CANcoder 和 Pigeon2，使用零耦合的私有轮组副本。传入机械安装方向、磁偏角和对应电机模型，不要再调用原厂整车 update。
+[Actuators](robots/combat-a/java/frc/sim/combata/Actuators.java) 把本车现有设备的模拟端、安装方向和传动比交给 [PhoenixSwerve](wpilib2027/org/frcsim/wpilib/phoenix/PhoenixSwerve.java)。TalonFX 处理请求、闭环和限流。模型从实际转矩电流换算轴端转矩，再写转子、CANcoder 和 Pigeon。电梯保留 WPILib 的 ElevatorSim。[硬限位](src/main/java/org/frcsim/physics/HardStopSim.java)同样归机械模型。
 
-在设备线程按实际经过秒数调用 [StepClock](src/main/java/org/frcsim/StepClock.java)。有待推进子步时，先调一次 `readOutputs`，随后每个子步对所有车调 `apply`，整个场地统一 `step`，最后调用一次 `writeSensors`。主线程只消费已完成的批次。实际接入另一组设备时先对照左右轮驱动符号、原地转舵和陀螺方向，升级 Phoenix 后须重测。
+接入另一个项目时，先移植独立库。用 [CMakeLists.txt](CMakeLists.txt) 与 [build.gradle](build.gradle) 构建 `:simulation:buildPhysics`，给桌面 JVM 使用 `--enable-native-access=ALL-UNNAMED` 和指向 `simulation/build/mujoco/lib` 绝对路径的 `-Dfrcsim.native=…`。保留对应平台的完整目录。复用同版本设备适配，另建自己车型的装配和观察端。6766 的做法是在 SIM 装配时由 [RobotContainer](../src/main/java/frc/robot/RobotContainer.java) 加载一个 [服务实现](robots/combat-a/java/frc/sim/combata/RobotHardwareSim.java)，只交接模拟端。实车与回放无需加载原生库。
 
 ## 一块车载电池
 
-[Battery](src/main/java/org/frcsim/Battery.java) 每车单独创建，在同一时钟按顺序推进。先把各电机供电电流的正值和常驻负载相加。上一组电流维持到下一次测量，所以初次传入的时长为 0。物理子步不重复扣电。
+[Battery](src/main/java/org/frcsim/power/Battery.java) 每车单独创建，在同一时钟按顺序推进。先把各电机供电电流的正值和常驻负载相加。上一组电流维持到下一次测量，所以初次传入的时长为 0。物理子步不重复扣电。
 
 ```java
 var cell = new Battery(Battery.Spec.agm(.015), 1.0);
@@ -67,6 +62,4 @@ var rest = cell.advance(1.0, 0);    // 又静置一秒
 
 ## 相机曝光
 
-[ExposureCamera](wpilib2027/org/frcsim/wpilib/ExposureCamera.java) 属于年度适配层，依赖对应年度的 PhotonVision 和 WPILib。保留项目原有的 VisionSystemSim 和 PhotonCamera。用这个类替换需要观测的 PhotonCameraSim，按相机分别传入曝光时间判定和只读观察函数。单次遮挡时仍由原库投影空目标列表，其他相机正常。把实际安装位姿交给 `addCamera`，把图纸位姿留给原来的估计器。两者一起改会抵消待测误差。
-
-[本车装配](../src/desktop/java/frc/robot/sim/VisionTrial.java) 和[整车试验](../docs/reference/verification-scenarios.md#相机装偏与短时失视)展示固定偏差与失视。换年度先核对官方 `consumeNextEntryTime` 和 `process` 的调用顺序、纳秒时间单位，再核对投影、相机上报与原始输入三处的时间。普通驾驶沿用原生相机。
+[CameraRig](wpilib2027/org/frcsim/wpilib/vision/CameraRig.java) 用同一机身三维姿态更新 PhotonVision 与 Limelight。[ExposureCamera](wpilib2027/org/frcsim/wpilib/vision/ExposureCamera.java) 记录曝光、成像和延迟。实际安装偏差与遮挡从本车的 [Cameras](robots/combat-a/java/frc/sim/combata/Cameras.java) 设置。算法以车上的 [VisionConfig](../src/main/java/frc/robot/subsystems/vision/VisionConfig.java) 解算，和真实设备共用读端。模拟器不向定位算法提供机身真值。

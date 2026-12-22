@@ -36,7 +36,7 @@ description: 讨论目录或命名，开发、重构或修复代码、工具、�
 2. **取证**：用 [frc-observe](../frc-observe/SKILL.md) 读相关字段（如 `RobotState/Pose/FusedPose`、`Simulation/GroundTruth`、`Auto/Result`、`Scheduler/Events`、`Vision/<相机>/Decision`），定位最早异常点，区分输入/定位/控制/设备执行错误。
 3. **假设**：基于代码与数据提出最小假设，不臆测。
 4. **修复**：在已批准范围内做最小修复；超出当前批准目标或范围时先停止、回 AGENTS.md 走 spec 流程（升级 Lite/Full 并等待 review），不在 debug 里擅自扩大范围。持久改动按 AGENTS 分类。
-5. **更新对应 Sim IO**：只有 IO 契约或功能变化时才同步对应 Sim IO（见 development.md Sim IO 验收要求）；纯算法改动（控制器增益/前馈、定位融合策略、跟随器逻辑、灯效动画）可复用现有 Sim IO——底盘复用共用 Phoenix 与官方 `SimSwerveDrivetrain`，视觉复用实车读取端，不另建物理或视觉生产端。
+5. **复核设备链路**。按 [Sim IO 约定](../../../docs/guidance/development.md#sim-io-实现与仿真验收)同步变化的端口和模型。纯算法改动沿用现有 Phoenix、相机读端和 MuJoCo 世界。分开比较记录输入、机器人判断和实际运动。
 6. **复测**：按原场景复测，读同一组字段确认异常消失且无回归；保留每轮结果和第一处异常，不用重试成功覆盖先前失败。
 
 ## 输出

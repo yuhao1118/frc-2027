@@ -2,6 +2,8 @@
 
 [手动开车与摆场](../../simulation/courses/practice-v3/README.md) · [无人整车场景](../../docs/reference/verification-scenarios.md#物理训练场) · [移植物理库](../../simulation/README.md) · [测试计划](test-plan.md) · [任务与版本](tasks.md)
 
+> 下面是旧物理模型的历史试验。切到 MuJoCo 后，原成绩和旧日志不能直接代表新车。当前执行记录见 [r8 任务](tasks.md#切换接线后的复测)。
+
 ## 直坡、车底与定位 · r6
 
 **这台模拟车能飞，也会架在坡上。** 选车架高度时，先看有多长一段硬件能跨在坡脊两侧，再看四个角。44.45 mm 低梁车三次都曾被坡顶托住，两次推到松杆也没过去。100 mm 高梁车三次都通过，四角的模组底板仍然擦到了坡。
@@ -73,7 +75,7 @@
 
 四位承重从低到高依次是左前 1、右前 2、左后 4、右后 8，四轮都有载荷为 15。`4de61419` 的首个受阻窗口内四轮都没有载荷，后来滑过了坡。`f9dce738`、`933d5942` 到松杆还受阻，短暂倒车后均未恢复四轮平放。不能保证反推就能脱困。
 
-低梁快速试跑 `f7b9ad6e` 从另一段腾空落到右梁，仍然越过了坡。同一低梁慢倒 `60fe1d61` 未完整通过，保留为失败。纯库的[推离和摩擦对照](../../simulation/src/test/java/org/frcsim/UnderbodyTest.java)表明，换底面摩擦、加腹板或由另一辆车顶一下都可能改变结果。高度没有写成通行开关。
+低梁快速试跑 `f7b9ad6e` 从另一段腾空落到右梁，仍然越过了坡。同一低梁慢倒 `60fe1d61` 未完整通过，保留为失败。纯库的[推离和摩擦对照](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/test/java/org/frcsim/UnderbodyTest.java)表明，换底面摩擦、加腹板或由另一辆车顶一下都可能改变结果。高度没有写成通行开关。
 
 </details>
 
@@ -176,7 +178,7 @@
 
 首飞前的爬升只有数毫秒。左前在这段没有曝光，不能把结果送达的时刻当成拍摄时刻。三台相机各匹配 70 次曝光，左前 / 右前 / 后方分别 26 / 27 / 17 帧无目标，6 / 0 / 5 帧超出场地。左前还有一帧早于重置。另有少数曝光到达时驾驶动作已经结束。
 
-[桌面 Pigeon](../../src/test/java/org/frcsim/wpilib/PhoenixSwerveTest.java) 三轴分别给 ±10°、±30°/s，读回符合 ±0.5° 和 ±1°/s 的门槛。复合姿态 (10°, −15°, 38°)，对应三个角的变化率为 (14, 21, 60)°/s，设备自身三轴实际读到 (29.51, 30.73, 53.41)°/s，与换算吻合。此版本桌面设备的 World 信号几乎复述 Device 读数，未独立证明世界轴角速度。生产定位沿用原来的偏航角输入。
+[桌面 Pigeon](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/org/frcsim/wpilib/PhoenixSwerveTest.java) 三轴分别给 ±10°、±30°/s，读回符合 ±0.5° 和 ±1°/s 的门槛。复合姿态 (10°, −15°, 38°)，对应三个角的变化率为 (14, 21, 60)°/s，设备自身三轴实际读到 (29.51, 30.73, 53.41)°/s，与换算吻合。此版本桌面设备的 World 信号几乎复述 Device 读数，未独立证明世界轴角速度。生产定位沿用原来的偏航角输入。
 
 </details>
 
@@ -319,7 +321,7 @@
 | 折返 开放 6768 | 4.9739 / -5.1336 | 0.7825 | 1.1350 | 2.3155 | -1.06 |
 | 折返 weak 6766 | 2.9589 / -2.9619 | 未到 | 未到 | 1.3397 | 9.62 |
 
-从 `08e7202` 到本次，七条原版导出和部署目录中的自动轨迹都没有改动。[场地测试](../../src/test/java/frc/robot/sim/WorldOptionsTest.java)按 2.5 ms 取带朝向的外廓，用放大的保险杠包络留出采样间隔内的运动空间。另按导出点到坡的最短距离扣掉 0.90 m 方车外接半径，最接近的是绕障，仍余约 1.69 m。实地复搭原课程无需设置飞坡。
+从 `08e7202` 到本次，七条原版导出和部署目录中的自动轨迹都没有改动。[场地测试](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/frc/robot/sim/WorldOptionsTest.java)按 2.5 ms 取带朝向的外廓，用放大的保险杠包络留出采样间隔内的运动空间。另按导出点到坡的最短距离扣掉 0.90 m 方车外接半径，最接近的是绕障，仍余约 1.69 m。实地复搭原课程无需设置飞坡。
 
 </details>
 
@@ -359,7 +361,7 @@
 | 半电 6767 | `d4f86f55 / fd191d0d` | 0.62 / 0.04 | 9.88 / 10.00 | 0.387 / 0.029 | 1.06 / 2.15 | 5.73 / 5.76 |
 | 半电 6768 | `ea927f28 / 8f566835` | 0.66 / 0.04 | 9.93 / 10.01 | 0.341 / 0.051 | 1.18 / 2.14 | 5.70 / 5.77 |
 
-仿真整车的 [AGM 电池](../../simulation/src/main/java/org/frcsim/Battery.java)有电量、内阻和随负载缓慢变化的压降。[分支电流](../../simulation/src/main/java/org/frcsim/PowerBus.java)一起影响下一次送到设备的电压。电池参数是[训练假设](plan.md#电池计算和初值)，复用 r4 数据结构。电机电流来自各自模拟设备，峰值可能错开，不能把各支路最大值相加当成电池峰值。没有验证特定电池的老化和温度。
+仿真整车的 [AGM 电池](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/main/java/org/frcsim/Battery.java)有电量、内阻和随负载缓慢变化的压降。[分支电流](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/main/java/org/frcsim/PowerBus.java)一起影响下一次送到设备的电压。电池参数是[训练假设](plan.md#电池计算和初值)，复用 r4 数据结构。电机电流来自各自模拟设备，峰值可能错开，不能把各支路最大值相加当成电池峰值。没有验证特定电池的老化和温度。
 
 </details>
 
@@ -372,7 +374,7 @@
 | ![黄色框的本车与红色框的防守车相碰](assets/r6-press.png) | ![只用内置模型和轮廓观察实测坡面与车身](assets/r6-axes.png) |
 | `e8b3566e`，567634.6464 s。蓝车黄框为本车，红框内是对手。两车独立供电。框是水平碰撞边界 | `0f8c90a4` 的 567028.2641 s，同首图。空自定义资产目录，`historical.json` 用橙线勾出直坡，内置 KitBot 绑定 `GroundTruth3d`，原点高 78.7 mm |
 
-- [守门和紧逼](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)的关闭、南北试探、三届历史场地都跑过。对手正常北绕从平地通道横穿。另用 [DefenderTest](../../src/test/java/frc/robot/sim/DefenderTest.java) 查被动上坡。它和本车在同一个世界，共用受力规则，传给本车的轮胎设置不会改对手。
+- [守门和紧逼](../../docs/reference/verification-scenarios.md#双车对抗与侧撞)的关闭、南北试探、三届历史场地都跑过。对手正常北绕从平地通道横穿。另用 [DefenderTest](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/frc/robot/sim/DefenderTest.java) 查被动上坡。它和本车在同一个世界，共用受力规则，传给本车的轮胎设置不会改对手。
 - 2024–26 的墙柱和开口用 `arena-field`、`arena-passage` 两两复查。平地 `arena-north`、绕障、前进和接触通过。取消、交还、锁定的练习选择、提前堵截和三条手动计时输入通过。`arena-blocked` 初次 `982c4223` 时钟不一致，同参数复跑 `868d8c5b` 通过。`arena-tour` 六次出现丢时，第七次 `a70bf02f` 完整跑完，从 x=3.00 m 到 12.79 m 再回到 3.18 m，中途没有换场或撞到实体。
 - [平路光学](../../docs/reference/verification-scenarios.md#相机装偏与短时失视)基线 `ce425f33` 左前静止 y 偏差 −2 mm，安装向左偏 20 mm 后 `b51be088` 读 +18 mm。遮挡 `b2c66861` 左前在 41 份已送达结果中有 12 份空帧，右前与后方继续工作。延迟抖动 `c1d56056` 左前实际 41.93–74.90 ms。只改镜头安装位置时仍走原光学试验，换轮只需[启动参数](../../README.md#进训练场开车)。
 - 旧八项的七项首跑通过，`arc` 失效停车一次后复跑通过。另列的 `arena-restart` 和开放赛道的有效失败未改判。[原生回放明细](tasks.md#第三段验收--车身设备和整车)检查了 r4 训练、r6 过坡、旧格式和历史场地共六份，调度事件逐项相同。`practice-v2` 过期输入被拒绝。回放恢复的是原始设备输入，无法通过重放验证另一个车架的物理效果。没有对应的真实比赛源日志。
@@ -440,7 +442,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 #### 这套东西明年怎么带走
 
 - 要改坡的位置、朝向或剖面，先改[练习场障碍](../../simulation/courses/practice-v3/java/org/frcsim/course/Obstacles.java)，再校对 [3D 美术资产](../../dashboards/advantagescope/assets/Field3d_6766TrainingV3/SOURCE.md)、摆场图和已有轨迹的净空。坡的受力取自数值几何，改美术模型不会搬动实体。
-- 要换底盘或加一块低腹板，在[训练车装配](../../src/desktop/java/frc/robot/sim/Chassis.java)给出实际位置、长宽和底面高度。坡和课程都不用动。现成的[库用例](../../simulation/src/test/java/org/frcsim/UnderbodyTest.java)里，给高梁加低腹板也能托住整车。不要在控制器中加“某个高度必定过不去”的分支。
+- 要换底盘或加一块低腹板，在[训练车装配](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/Chassis.java)给出实际位置、长宽和底面高度。坡和课程都不用动。现成的[库用例](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/test/java/org/frcsim/UnderbodyTest.java)里，给高梁加低腹板也能托住整车。不要在控制器中加“某个高度必定过不去”的分支。
 - 跨年带走 [simulation](../../simulation/README.md) 的 Java 库、需要的年度设备桥和赛道。纯库只需要 dyn4j。全车仍通过 Phoenix、模拟相机和配电读数工作。实车软件无需知道直坡。模型用水平刚体处理墙柱和两车接触，另外计算轮子和底部硬件的支撑、重力与姿态。墙和对手不会因腾空而被跨过。平路没有模拟悬挂起伏或完整翻滚。
 - 以 `08e7202` 为界，`src/main` 只有 DriveIOSim、VisionAssembly 和两种相机实现的三份文件有 SIM 接线改动，合计 +25 / −15 行。估计器、控制器、动力参数、机器人状态、设备订阅和标称轨迹未改变。代码检查及分发复核见[实施任务](tasks.md#第四段验收)。
 
@@ -972,7 +974,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 | 电压 V | 11.300 | 10.984 | 12.484 | 12.684 |
 | 参考余量 | 100% | 99.846% | 99.846% | 99.846% |
 
-恢复随电量变化的静置电压曲线，后一秒各点还会低约 1.235 mV。固定 12 V、20 mΩ 且关掉慢压降后，0–300 A 各测试点与当年 WPILib BatterySim 一致。普通测试答案和代码见 [BatteryTest](../../simulation/src/test/java/org/frcsim/BatteryTest.java) 和 [BatterySimTest](../../src/test/java/frc/robot/sim/BatterySimTest.java)。
+恢复随电量变化的静置电压曲线，后一秒各点还会低约 1.235 mV。固定 12 V、20 mΩ 且关掉慢压降后，0–300 A 各测试点与当年 WPILib BatterySim 一致。普通测试答案和代码见 [BatteryTest](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/test/java/org/frcsim/BatteryTest.java) 和 [BatterySimTest](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/frc/robot/sim/BatterySimTest.java)。
 
 **同起与错峰的手算题。** 100 A 行走 1 s、60 A 升梯 0.5 s，同时启动最低 10.08424 V，低于 10.2 V 约 0.22 s。延后 1 s 开始升梯最低 10.98271 V，低于 11 V 约 0.09 s。两者均花 130 A·s，错峰晚 0.5 s 完成。这只说明负载重叠会加深压降。
 
@@ -1176,7 +1178,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 | 现在能复核 | 用到的依据 | 下次带车优先补什么 |
 | --- | --- | --- |
 | 轮位、方向、闭环和实装基线 | [共用测试底盘](../20261220-6766-mk4i/spec.md)与[现场核对](../20261220-6766-mk4i/research.md)有手动驾驶、静止编码器读数和转向核对。两队同一台车。轮心距 602.722 mm、轮径配置 101.6 mm、请求上限 5.21 m/s | 负载下直行实测距离与原始轮圈，磨损前后有效半径。不能从配置直径推断磨损后的滚动半径 |
-| 带载加速和刹车对参数有多敏感 | [历史来源](../20261205-2026-drive-robot-visualization/spec.md)为旧 Choreo 的 46.2 kg、10.111 kg·m²。[当前机械假设](../../src/desktop/java/frc/robot/sim/Chassis.java)包括均分静载、摩擦系数 1.2、每轮惯量 0.006 kg·m²、0.90 m 方形外廓 | 整车称重和四角负载、实际保险杠、外部测速下的加速时间与停止距离，换载荷再测。旋转另测，不能由直线反推惯量 |
+| 带载加速和刹车对参数有多敏感 | [历史来源](../20261205-2026-drive-robot-visualization/spec.md)为旧 Choreo 的 46.2 kg、10.111 kg·m²。[当前机械假设](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/Chassis.java)包括均分静载、摩擦系数 1.2、每轮惯量 0.006 kg·m²、0.90 m 方形外廓 | 整车称重和四角负载、实际保险杠、外部测速下的加速时间与停止距离，换载荷再测。旋转另测，不能由直线反推惯量 |
 | 两项动作错峰的收益和代价 | 供电来自仿真中的厂家设备。电池串联电阻、慢压降、5 A 待机是试验输入 | 按电池编号和接线分组，同步记录电流、母线电压和卸载后 1–5 s 变化。用另一场复核 |
 | 光学安装偏差、时延和碰撞后定位追上的时间 | 多相机用原生帧和原来的融合算法。误差由模拟车身独立计算 | 标定板核对内参，量实装角度和位置，用固定相机与地面标记做独立对照。先测视野和安装，再选融合参数 |
 
@@ -1282,14 +1284,14 @@ ascope source sim --mode nt4-akit --session frc-review --json
 | 实时与手动 | macOS 分别加载 GUI 和 DS socket，在 AdvantageScope 看实时画面和对应源日志。模拟驾驶站的移动、接触、退离、接管、断连、计时验收用整车脚本 | 未接真手柄或 Windows FIRST DS。没有真人试过假动作、从不同位置绕门及连续 60 秒驾驶。三段静置时钟都未满足无丢时 |
 | 原生 REPLAY | 九份日志逐项对照。旧 practice-v2 被拒绝，原无布局日志能回放 | 只校验同输入下控制和记录能否重算，不能替代换参数重跑 |
 | 跨平台 | [Linux x64 的 cf2af40](https://github.com/yuhao1118/frc-2027/actions/runs/50893207201) 通过原工作流。分支上出现过[底盘读数时序](tasks.md#t14-和-t10-的试验次序)与[电梯设备初始化](tasks.md#e4-电梯桌面设备装配)失败 | Linux 没有跑整套训练矩阵或图形。其余平台未验 |
-| 实搭、测量与实车 | 蓝区和全场尺寸图、桩序、标记、自动、[复测记录单](../../simulation/courses/practice-v3/README.md#现场记录单)和相机配置还原步骤已交 | 缺另一名同学独立照图放线、真机 PhotonVision 导入、实搭与实测。实车保护、抓地、电压和参数效果均未验证 |
+| 实搭、测量与实车 | 蓝区和全场尺寸图、桩序、标记、自动、[复测记录单](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/courses/practice-v3/README.md#现场记录单)和相机配置还原步骤已交 | 缺另一名同学独立照图放线、真机 PhotonVision 导入、实搭与实测。实车保护、抓地、电压和参数效果均未验证 |
 
 ### 构建和换车要改多少
 
 **物理核心可独立跑，机器人接入仍需要接线。** 在空 Gradle 项目只复制 [simulation](../../simulation/README.md) 的核心源码、构建定义和示例，离线跑通四个组合并执行库测试。车长 90 cm，沿通道向前滑，车头偏 10°。只有 90 cm 宽车穿 1 m 门会擦到。82 cm 宽车能过，两车也都能过 1.1 m 门。年度 Phoenix / Photon 适配单独编译，不能在其它工程假设设备符号一样。
 
 - 基线 `1b3b6de` 到 `4b10579` 的 `src/main/java` 有 14 个 Java 文件变化，+529 / −113 行。位置集中在模式与装配、自动档位与预览、场地恢复和设备 IO。原控制器、定位融合和保护阈值未调。正式包仍含用于装配的接口，物理库和训练入口只在专用路径可达。
-- 换车先量几何、质量和传动，改 [Chassis](../../src/desktop/java/frc/robot/sim/Chassis.java)、本车配置与 Choreo 车型。三条标准档用第二个假设车型重求解，质量 55.44 kg、惯量 12.133 kg·m²，外廓不变。原生 ChoreoLib 读回双 8、折返、穿桩各 769、221、697 点，中间 pass 数 3、1、3。总时长 17.27115、11.00304、13.80231 s。离胶带最近 30.00、45.00、27.74 cm。同一速度和加速度预算下，两车规划时长之差最多 0.00002 s。几何和门表都复用。这个对照检验路线移植，物理增重的实跑另看[压力试验](#换了电池轮子或者载荷哪些成绩会变)。
+- 换车先量几何、质量和传动，改 [Chassis](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/Chassis.java)、本车配置与 Choreo 车型。三条标准档用第二个假设车型重求解，质量 55.44 kg、惯量 12.133 kg·m²，外廓不变。原生 ChoreoLib 读回双 8、折返、穿桩各 769、221、697 点，中间 pass 数 3、1、3。总时长 17.27115、11.00304、13.80231 s。离胶带最近 30.00、45.00、27.74 cm。同一速度和加速度预算下，两车规划时长之差最多 0.00002 s。几何和门表都复用。这个对照检验路线移植，物理增重的实跑另看[压力试验](#换了电池轮子或者载荷哪些成绩会变)。
 - 正式包只带 straight、arc、back、原 .chor 和说明。练习包只带双 8、穿桩、折返、障碍四条标准轨迹，没有开放档。两边都无 dyn4j。实车练习仍然是原来的视觉和真实设备，电源压力试验仅在桌面模拟。14 张标签中心与朝向已通过 WPILib 和 PhotonVision 的配置解析及估计器读取，未测试真实相机网页导入。
 
 ### 怎样重跑整车回归

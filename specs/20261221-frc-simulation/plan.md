@@ -8,10 +8,10 @@
 
 | 队员问什么 | 按目录预计去哪里 | 现有代码在哪里作决定 | r8 只留谁决定 |
 | --- | --- | --- | --- |
-| 接手柄和跑脚本，为什么撞出来不一样 | [驾驶站输入](../../scripts/sim/README.md)、[Gradle 参数](../../gradle/simtest.gradle) | Gradle 决定类路径和主类，[SimMain](../../src/simtest/java/frc/robot/SimMain.java)、[DesktopMain](../../src/desktop/java/frc/robot/sim/DesktopMain.java)、[TrainingWorld](../../src/desktop/java/frc/robot/sim/TrainingWorld.java) 和 [Robot](../../src/main/java/frc/robot/Robot.java) 再决定装什么 | 输入只管 DS。模拟器只读同一份场景条件 |
+| 接手柄和跑脚本，为什么撞出来不一样 | [驾驶站输入](../../scripts/sim/README.md)、[Gradle 参数](../../gradle/simtest.gradle) | Gradle 决定类路径和主类，[SimMain](../../src/simtest/java/frc/robot/SimMain.java)、[DesktopMain](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/DesktopMain.java)、[TrainingWorld](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/TrainingWorld.java) 和 [Robot](../../src/main/java/frc/robot/Robot.java) 再决定装什么 | 输入只管 DS。模拟器只读同一份场景条件 |
 | 重置定位会不会把卡住的车救出来 | [Drive.resetPose](../../src/main/java/frc/robot/subsystems/drive/Drive.java#L321) | [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java#L165) 的两套模型答案不同，还影响相机丢帧 | 车只能由开局摆位和力学改变。Drive 只重设估计 |
-| 把左前镜头往外挪 2 cm，要改哪里 | [VisionConfig](../../src/main/java/frc/robot/subsystems/vision/VisionConfig.java) 是车上标称值，实际偏差应在模拟相机 | [VisionTrial](../../src/desktop/java/frc/robot/sim/VisionTrial.java#L38-L58) 同时能换支架位置和读取端的噪声权重 | 装歪在相机生产端。改变被测权重才动 VisionConfig |
-| 谁决定走哪条自动，练完看什么 | [ArcOpMode](../../src/main/java/frc/robot/opmode/auto/ArcOpMode.java) 同级找路线，日志里看跟随和定位 | [CourseProgram](../../src/practice/java/frc/robot/opmode/auto/CourseProgram.java) 还从世界选项取路线和上限，另有两套练习判分 | DS 选择普通 OpMode。看目标、估计、实际轨迹和设备数据 |
+| 把左前镜头往外挪 2 cm，要改哪里 | [VisionConfig](../../src/main/java/frc/robot/subsystems/vision/VisionConfig.java) 是车上标称值，实际偏差应在模拟相机 | [VisionTrial](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/VisionTrial.java#L38-L58) 同时能换支架位置和读取端的噪声权重 | 装歪在相机生产端。改变被测权重才动 VisionConfig |
+| 谁决定走哪条自动，练完看什么 | [ArcOpMode](../../src/main/java/frc/robot/opmode/auto/ArcOpMode.java) 同级找路线，日志里看跟随和定位 | [CourseProgram](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/practice/java/frc/robot/opmode/auto/CourseProgram.java) 还从世界选项取路线和上限，另有两套练习判分 | DS 选择普通 OpMode。看目标、估计、实际轨迹和设备数据 |
 | 换某台车的车梁和电机接线 | [Constants](../../src/main/java/frc/robot/Constants.java) 中的车辆代号 | 桌面装配平铺在 sim，r7 拟以队号命名 | 沿用 COMBAT_A，在 `robots/combat-a/` 找本车几何和接线。场地与防守逻辑独立 |
 
 原来的 `Simulation` 是一份装配清单。它把地图、相机工厂、配电和底盘选项带进了主工程。旁边的 `Robot.Practice` 另传路线表。`DriveIOSim.Factory` 的实际用途是等父类建好 Phoenix 设备，再选用哪套物理模型。项目允许在真实变化点使用工厂。问题是两套模型连“重置会不会搬车”都不一致，判断分散到了上层。确定一种世界后，延后接线就能满足设备创建顺序。
@@ -66,7 +66,7 @@ src/
 
 ### 硬限位随模型归仿真库
 
-[HardStopSim](../../src/main/java/frc/robot/lib/hardware/simulation/HardStopSim.java) 是原目录唯一的类。r7 写“用于多个机构”有误，当前只有[三个测试](../../src/test/java/frc/robot/lib/hardware/simulation/HardStopSimTest.java)调用。它是给缺少行程限位的独立模型预留的小工具。将它和测试移至 `:simulation` 的 `org.frcsim.physics`，移除主工程的空包和旧引用。保留纯 Java 实现，单用它不需要加载 MuJoCo。没有转发类。
+[HardStopSim](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/main/java/frc/robot/lib/hardware/simulation/HardStopSim.java) 是原目录唯一的类。r7 写“用于多个机构”有误，当前只有[三个测试](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/frc/robot/lib/hardware/simulation/HardStopSimTest.java)调用。它是给缺少行程限位的独立模型预留的小工具。将它和测试移至 `:simulation` 的 `org.frcsim.physics`，移除主工程的空包和旧引用。保留纯 Java 实现，单用它不需要加载 MuJoCo。没有转发类。
 
 [电梯](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOSim.java)沿用 WPILib ElevatorSim 的上下限，MuJoCo 关节使用自己的限位。两者都不再加一层位置钳制。复位指令、零位校正以及硬件读数仍在原 IO 和 `lib/hardware/reset`。未来加没有自带限位的机构，只有仿真模型能引用 HardStopSim。若把它留在 main，通用模型要反向依赖车队程序或重复实现。
 

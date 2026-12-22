@@ -4,7 +4,7 @@
 
 ## 轨迹装载
 
-- `TrajectoryRepository` 按裸名用 `Choreo.loadTrajectory` 装载并缓存，在 `AutoFactory` 构造时预热。专用练习入口由 `src/practice` 的 `CourseProgram` 提供独立路线表及速度档，沿用默认跟随增益和门。赛道几何与独立成绩在 `simulation/courses/practice-v3`。正式构建不登记练习自动，回放由源日志锁定路线和档位。
+- `TrajectoryRepository` 用裸名经 `Choreo.loadTrajectory` 装载并缓存，`AutoFactory` 在装配时预热。[PracticeRoutes](../opmode/auto/PracticeRoutes.java) 列出机器人提供的四个标准和三个开放自动。正式构建排除练习入口。回放按源日志的驾驶站 ID 和布局恢复，Schema 1 另读旧档位。场地只负责摆位，跟随器的门、超时和停车保护独立生效。
 - 轨迹由官方 Choreo 求解，格式与版本检查由 ChoreoLib 执行，不增加项目资产检查。
 - 装载失败返回空；对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
 

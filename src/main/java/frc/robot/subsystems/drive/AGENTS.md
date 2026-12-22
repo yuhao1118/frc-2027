@@ -35,7 +35,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 - 精确对位要求里程计健康且场地上的位置和朝向已确认。`DrivePoseEstimator` 持有 `FieldPoseConfirmation`，后者管理确认、失效和短缺样复核。`VisionConvergence` 只累计两类合格曝光的帧数与跨度。重置或失联会清理累计。确认位置和角度的容差只管放行。经筛选且能对齐里程计历史的观测，即使与历史估计相差大，也会继续修正位置。
 - 确认前先读融合前的曝光历史，核对同组全部优质独立单标签和多标签。任何一项超差就中断累计，全部吻合优先计多标签。已确认且里程计健康时保持许可。运行中使用加权融合，不自动重置或重启命令。
 - 显式重置可直接确认。禁用时若有新鲜多标签，优先用平移标准差最小的多标签核对同组证据，平手按相机逻辑名选。吻合才初始化，冲突则仅融合。禁用时也可用优质单标签持续确认。阈值与排查见[定位导读](../../../../../../../docs/guidance/localization-walkthrough.md#8-健康与质量)。
-- `reset` 清理旧历史，只动估计器。仿真真值不在这里处理：`Drive.resetPose` 把位姿同时交给 IO，官方 SIM 会重摆，桌面训练只重置估计。
+- `Drive.resetPose` 清理估计历史并即时发布新的估计。IO 没有搬车接口。设备、物理位置和在途相机帧继续按原来的时钟运行。
 - 历史查询越界或过期返回缺值。
 - 预测由 `PoseState.predict(horizon)` 提供：用最新速度做恒定速度 SE(2) 积分，返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间，最长前瞻 250 ms。预测输出**不写回估计器或状态**；不可用、前瞻越界或输入超过 100 ms 时返回空。
 
@@ -50,7 +50,7 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 - A/B 真实 IO 直接使用各自官方 DrivetrainConstants 与 FL/FR/BL/BR 常量，不在 DriveConfig 重建硬件参数。
 - 生成链只有一种官方输入：底盘身份（`swerve.json` → `TunerConstants6766/12429`）。修改输入后 `python scripts/generate_swerve.py` 重生成；官方生成结构不手改，`TunerConstants` 标定参数（增益/极速）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。
 - 标定增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块——不在真实 IO 追加第二次 apply，不 apply 整份 default `TalonFXConfiguration` 覆盖 native feedback/inversion/电流限值。`DriveIOCombatA` 只 `super(Tuner...)` 构造；`DriveIOCombatB` 同理。REPLAY 不创建设备。
-- SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`。修改仿真装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)核对副本、模型和纯转舵回归。
+- SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`，仅提供本车驱动、转向、编码器和 Pigeon 的模拟端。调整装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)复核副本、安装方向和纯转舵回归。
 - 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并重新求解；共享轮组几何只从 CTRE 产物读取。
 - 改真实 IO 接口：普通桌面测试之外，还要在对应 Windows/Linux 环境及实车验收 CAN、固件与精度。
 

@@ -37,7 +37,6 @@
 | 依赖 | 当前版本 | 来源与作用 |
 | --- | --- | --- |
 | MuJoCo | `3.11.0` | 仅桌面仿真库使用。[官方发行版](https://github.com/google-deepmind/mujoco/releases/tag/3.11.0)，Apple Silicon 取[官方 wheel](https://pypi.org/project/mujoco/3.11.0/) 内的 C 库和头文件。具体来源与版本见 [CMake](../../simulation/CMakeLists.txt) |
-| dyn4j | `5.0.2` | [Maven Central](https://central.sonatype.com/artifact/org.dyn4j/dyn4j/5.0.2)，仅独立仿真库的二维刚体与接触计算 |
 | AdvantageKit | `27.0.0-alpha-7` | `AdvantageKit.json`，日志与原始输入回放 |
 | Commands v3 | vendor 定义 `1.0.0`，Java artifact 使用 `wpilib` 版本 | `CommandsV3.json`，调度与资源所有权 |
 | Phoenix 6 | `26.70.0-alpha-2` | `Phoenix6.json`，底盘与设备 API / 仿真 JNI |
@@ -104,7 +103,7 @@ FIRST DS 在 macOS、Windows、Linux 都有安装入口。macOS 需按提示允�
 
 | 平台 | 官方系统基线与当前 JNI 声明 | 项目验收 |
 | --- | --- | --- |
-| macOS Intel / ARM | macOS 15+；桌面 vendor JNI 提供 `osxuniversal` | 本机 macOS 已构建；其他机器仍按自己的环境验收 |
+| macOS Intel / ARM | macOS 15+；桌面 vendor JNI 提供 `osxuniversal` | Apple Silicon 原生 arm64 已构建。当前 MuJoCo 接入仅提供 arm64，Intel 和 Rosetta x86_64 无法跑 SIM 或含物理的全量测试 |
 | Windows x64 | Windows 11 64 位；桌面 JNI 提供 `windowsx86-64` | 待对应平台构建与运行 |
 | Linux x64 | Debian 13 / Ubuntu 26.04；官方要求 glibc 2.41+，桌面 JNI 提供 `linuxx86-64` | Ubuntu 26.04 已通过 [GitHub CI](development.md#github-ci) 的构建、模拟驾驶站输入测试和 `teleop` 整车仿真。Debian 13 待验证 |
 | Linux ARM64 | Phoenix sim / AKit 有相应声明；PhotonLib 与 VisionRuntime 缺少桌面 ARM64 JNI 声明 | 当前不能视为完整视觉仿真运行平台 |

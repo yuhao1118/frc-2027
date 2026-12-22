@@ -43,7 +43,7 @@ flowchart LR
 
 | 阶段 | 实际调用顺序 | 关键边界 |
 | --- | --- | --- |
-| 1 · 输入 | `controls.update()` → `elevator.readInputs()` → `drive.readInputs()` | 输入各读一次并记录或回放，底盘按采样时刻推进里程计 |
+| 1 · 输入 | SIM 交接上批设备反馈，再由 `controls.update()` → `elevator.readInputs()` → `drive.readInputs()` | 输入各读一次并记录或回放，底盘按采样时刻推进里程计 |
 | 2 · 定位与调度前检查 | `vision.updateInputs()` → `drive.publishState()` → `power.readInputs()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 按曝光时刻融合视觉并发布位姿，更新电源保护，最后按定位健康状态停车 |
 | 3 · 调度 | `Scheduler.getDefault().run()`，随后记录并清空本周期调度事件 | 绑定、默认命令和上层图在同一调度器运行。命令调用 `Drive.runVelocity` 时即完成轮组解算与下发 |
 | 4 · 输出与显示 | `afterScheduler()` 内依次调用 `power.publishState()` → `drive.writeOutputs()` → `elevator.writeOutputs()`，再渲染灯效、更新组件和道具、发布上层请求状态、更新健康摘要 | 底盘和电梯按当前档位更新限流。灯效内部续租并按 25 Hz 渲染。显示使用已有快照，不重复读取或融合 |
@@ -67,20 +67,21 @@ public void robotPeriodic() {
 
 Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数和各信号时间戳，送入最多 256 样本的队列。主线程排空并记录；满队列丢弃最旧样本并增加计数。Logger 的异步写盘线程负责复制表后的落盘，决策不在那里执行。
 
-[DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 继承 DriveIOPhoenix，与实车共用请求和反馈读取。5 ms Notifier 独占物理与设备回填。原生底盘和物理模型共用[零耦合的仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)。每次启动只选一条路径。
+[DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 与电梯的 Sim IO 继承真实读写端，沿用 Phoenix 闭环和限流。[主线程](src/main/java/frc/robot/RobotContainer.java)只在 SIM 中发现一个 `SimHardware` 服务，装配时一次交出模拟端。转向耦合只在[仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)归零。
 
-- **原厂路径**用于裸跑、原八项整车回归和显式的 `-PsimWorld=phoenix`。官方 `SimSwerveDrivetrain.update` 更新设备，平移取自轮速和舵角，航向累加官方角度变化。重置定位时同时摆放物理模型，陀螺仪读数连续。
-- **训练路径**由[桌面入口](src/desktop/java/frc/robot/sim/TrainingWorld.java)通过 [Simulation](src/main/java/frc/robot/Simulation.java) 提供装配。底盘从厂商 SimState 读取实际输出，按 2.5 ms 子步推进轮轴、车体、地面和接触，回填转子与陀螺。一次回调最多补八步并记录溢出时间。主线程取走整批子步快照，单独判定过门、冲线、停车和碰撞。在综合训练场，[轮地、车底接触和腾空](simulation/README.md)共用一个车身状态。保险杠碰撞看质心的水平矩形，轮胎逐轮分配抓地。关停驱动时重力和接触继续生效。重置定位不移动车体。对手在相同世界推进，控制程序不接收真值、对手决策或考试成绩。
+1. [设备时钟](simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java)每 5 ms 读取本批实际输出。每个 1 ms 子步根据轮地接触算刷毛胎力，由 MuJoCo 一次推进两台车、各自轮轴和被撞的车身。重力和接触在机器人停用时仍然有效。
+2. 轮轴和舵轴分别更新转子与编码器，三轴姿态更新 Pigeon。回调保留不足一步的时间，超过 20 ms 的部分记录为丢时。回调内不做定位、不运行命令、不写日志。
+3. [车型装配](simulation/robots/combat-a/java/frc/sim/combata/RobotHardwareSim.java)在主线程读完结批次，交付设备输入并把同刻车身、接触和供电交给 AdvantageKit。控制看不到实际车身和对手决策。AdvantageScope 通过 NT4 或 WPILOG 查看记录。
 
 视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台排空未读帧，按曝光交付 `AprilTagFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
 
-在 SIM 中，官方 `VisionSystemSim` 与 `LimelightSim` 共用 `DriveIOSim.modelPose3d()`。训练路径提供三维机身姿态，原厂路径将平面位姿提升到零高度。原厂路径重摆后丢弃旧曝光。光学试验只在桌面端改变单台模拟相机的实际安装、成像或可见性，读取、筛选和融合仍走生产链。REPLAY 由记录还原设备输入，无相机和物理世界。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
+SIM 的[相机安装和成像](simulation/robots/combat-a/java/frc/sim/combata/Cameras.java)根据机身三维姿态、实际安装和标签生成带曝光、延迟的帧。PhotonVision 和 Limelight 各用本次装配的同一端口，机器人按标称安装和本车噪声配置解算。重置估计器不改物理位置或在途帧。REPLAY 用设备输入恢复观测。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
 ### 配电与运动请求
 
 `PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。各台负值按零计，配电模块总电流只供对照。两队测试车用 [S1 上的 CTRE PDP 13](src/main/java/frc/robot/subsystems/power/PowerConfig.java)，断连时改用主控电压。
 
-原厂 SIM 由 BatterySim 生成电压遥测。桌面训练用 [TrainingPower](src/desktop/java/frc/robot/sim/TrainingPower.java) 接收设备仿真的独立负载读数和常驻电流，按上次采样积分、按本次负载算压降。每个主周期写一次模拟主控电压，随后各设备读取实际供电。对手自带电池。关停时恢复原 HAL 电压。REPLAY 恢复原始输入，不创建设备或写电压。
+[本车电源](simulation/robots/combat-a/java/frc/sim/combata/VehiclePower.java)收集十个电机的供电电流和常驻负载，以前一批电流积分，再用当前负载计算压降。本车的电源状态通过 HAL 的主控和配电读数反馈。对手电流不计入本车。关闭时恢复主控和配电读数。REPLAY 只读日志。
 
 主线程在调度后由 `PowerManager.publishState()` 查询 `Superstructure.powerIntent()`。正在执行去上位请求时，四台行走电机各限 40 A，转向和电梯保持原组。无保护时动作结束恢复各自基线。保护从高到低覆盖业务动作，机构只在自己的 `writeOutputs()` 里读取一次 `PowerState.getProfile()`，按本地 Config 决定上限。运动命令和定位停车保留原路径，供电策略不缩放速度。
 
@@ -129,6 +130,6 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
-Logger 启动后，`FieldAssembly.start` 在视觉装配和自动预热前记录或恢复 `Field/Schema` 与 `Field/LayoutId`。同一原生 WPILib `Field` 用于读取、解算、筛选、仿真与路线换边。尺寸和标签位姿直接取布局。历史模拟按年份使用相应变换，练习路线固定蓝方。正式部署不包含桌面入口或练习项目，只有显式的[练习构建](src/main/deploy/README.md)带标准档。旧日志缺少两项时用 2026 Welded，部分缺失和未知版拒绝回放。
+Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的老日志使用 2026 Welded，缺一项或未知版直接报错。正式包排除训练场和练习入口。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

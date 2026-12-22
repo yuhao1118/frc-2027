@@ -25,22 +25,22 @@
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
-3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。单步上限 12 秒，场景 JVM 上限 60 秒。长赛道在[场景表](../reference/verification-scenarios.md#同一场地的绕桩与长边折返)中另列。需要减少视频开销可用 `-Dfrc.sim.vision.streams=false` 关闭原始和处理后画面流，保留相机投影和定位。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
+3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。等待条件默认上限 12 秒。场景 JVM 默认 60 秒，长路线和 60 秒连续驾驶为 120 秒。长赛道在[场景表](../reference/verification-scenarios.md#同一场地的绕桩与长边折返)中另列。需要减少视频开销可用 `-Dfrc.sim.vision.streams=false` 关闭原始和处理后画面流，保留相机投影和定位。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
 4. 使用终端打印的 `.trae/acceptance/<场景>-<唯一编号>/`。`run.txt` 记录时间、工作区、Git 状态和参数，`session.txt` 是输入执行结果，`source.wpilog` 是源日志，`junit/` 和 `report/index.html` 是断言结果。收集终端首错及 PID。启动失败或中断可能只有部分文件。不可拿最近修改的另一份日志补证据。改动后重新执行，保留每次目录。
 
-### 判断训练场成绩是否有效
+### 判断训练记录是否有效
 
-一次只启动一辆本车，等前一局退出。按[物理场景](../reference/verification-scenarios.md#物理训练场)核对地图、版本、条件、随机种子和起点。比较两组参数时保留失败与复测的日志编号。相同种子不能固定整车所有线程的调度时刻。
+一次只启动一辆本车。按[物理场景](../reference/verification-scenarios.md#物理训练场)与 `Simulation/Run/*` 核对引擎、车型、地图、初态、条件和种子。比较不同配置时保留所有日志编号。相同种子仍有设备和主线程调度差异。
 
-1. 先在这次源日志的启动区间看 `Simulation/Physics/DroppedSeconds` 是否增加、`Overflow` 是否非零和 `Simulation/Battery/RunValid` 是否失效。开局前丢时单列。检查 `TimingMs`、各设备 `AgeSeconds` 及 `Fresh` 定位缺口。丢时或电流超龄的记录保留并单独标记，可关闭视频流、减少竞争后按同一输入重试。
-2. 证据完整时，检查程序结果和实际运动。看融合位置决定了什么，真值在什么时候过线，车角有没有扫桩。跟随返回成功但实际冲过折返点仍算失分。任何此类结果都留在原组，排查后按新轮次比较。
+1. 从本次源日志检查活动期间 `Simulation/Physics/DroppedSeconds`、`Overflow` 有无增长，物理和电池的 `RunValid` 是否为真，设备是否有缺测。开局前丢时另记。用 `TimingMs`、`SolveMs`、`NativeMs` 和 `AgeSeconds` 查停顿。丢时或超龄样本不能充当通过。关闭视频流、减少机器负载，再按相同输入重试。
+2. 对齐 `Auto/Phase`、`Auto/TargetPose`、`RobotState/Pose/FusedPose` 和 `Simulation/GroundTruth3d`，查控制器何时退出，以及同刻车身是否真的停到目标。程序报成功但实际超差，保留为有效的控制失败。
 3. 回放只恢复源输入并重算控制。判断碰撞、供电和路线几何必须看源日志，不能要求 REPLAY 重新生成世界。
 
 ## 人辅助验收
 
-手动入口默认进综合训练场。按[布局说明](../../dashboards/advantagescope/README.md#驾驶训练场)加载综合练习场和机器人资产，导入 [training.json](../../dashboards/advantagescope/training.json)，选择 **File → Connect to Simulator → NetworkTables (AdvantageKit)**。若选普通 NetworkTables，实时字段多一层 `/AdvantageKit`，会看得见场地却看不见车。若要沿用原厂无障碍底盘，加 `-PsimWorld=phoenix`。裸 `run` 和原八项无人场景仍用原厂模型。练习场与自动驾驶站共用同一套物理，训练场复位只重设定位估计。[练习场](../../simulation/courses/practice-v3/README.md)允许手动跨区，到起点后再切自动。要直接摆车可用开局坐标，或用 `-Pcourse=double-eight` 锁定单项。取消自动后再跑，先手动开回对应的起点，核对车头和预览再启动。只重设定位可能出现[程序报成功，车没到位](../../specs/20261221-frc-simulation/report.md#取消后直接再跑程序说到了车真的到了吗)。
+手动入口默认进入[综合训练场](../../simulation/courses/practice-v3/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。自动来自[机器人菜单](../../src/main/deploy/README.md#通用练习路线)，在 DS 选项中切换只改变预览。取消后先开回起点，核实车身、车头与预览重合，再启动。直接重跑可能让定位在新起点、车身还在半路。
 
-想练对抗，先用 `./gradlew run -PsimInput=gui -Pdefender=guard`。要换成紧逼用 `-Pdefender=press`。DS 和三张历年图也支持。默认 off。锁定单项考试、原厂底盘和起点重叠会被拒绝。手动从中央障碍下方接近，先试直接穿门，再试晃动后从北边绕门。用[双车对照](../reference/verification-scenarios.md#双车对抗与侧撞)读接触时长、路线与进框计时。对手只在自己的区域选目标，实际碰撞可能把车推到区外。
+练对抗用 `./gradlew run -PsimInput=gui -Pdefender=guard`，改成 `press` 练紧逼。DS 入口和三张历年场地也支持。默认 off。启用对手时请用开局坐标或默认位置，不能同时传 `-Pcourse` 或与对手重叠。按[双车对照](../reference/verification-scenarios.md#双车对抗与侧撞)查接触和运动。对手只在自己的区域选目标，实际碰撞可能把车推到区外。
 
 每年固定障碍可用 `./gradlew run -PsimInput=gui -PsimWorld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。历年图不加载训练课程，地面斜坡按平面处理。
 
@@ -96,6 +96,7 @@
 
 | 要改什么 | 去哪里 | 怎样验证 |
 | --- | --- | --- |
+| 底盘受力、接触、放电或设备适配 | [独立库测试](../../simulation/src/test/java/org/frcsim/)或 [年度接线测试](../../src/test/java/frc/sim/) | `./gradlew :simulation:test :simulation:passage :test`，物理与控制行为分别判读 |
 | 跟随算法、调度器、替身 IO 或单个模块 | [src/test](../../src/test/java/frc/robot/) | `./gradlew test`。可以用桌面 JNI，独立运行，无需启动整车进程 |
 | 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | 直接运行 `./gradlew simAcceptance -Pscenario=名称`，核对本次整车运行 |
 | 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 2027 用 `./gradlew simChecks` 读回 WPILib 输入，2026 用 `DriveExample`。两者都不启动整车 |

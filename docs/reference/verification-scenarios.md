@@ -1,12 +1,12 @@
 # 仿真验证场景
 
-以现有 Sim IO 和官方仿真入口为中心：真实控制代码在 SIM 中经调度器驱动 Sim IO 获得传感器输入并执行输出，先在仿真中看实际行为、取日志数据，再判断结果。普通测试辅助，不能用编译通过替代仿真行为。
+用相同机器人程序、驾驶站和手柄输入测试。Phoenix 模拟设备的控制与限流，MuJoCo 计算车身和车轮的实际运动。控制只读设备。整车检查再从当次日志比较指令、读数和实际运动。
 
 旧版场景起点统一 `2,2,0`（与 straight/arc 练习轨迹的起点一致）。命令从当前任务工作区执行；Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。
 
 ## 物理训练场
 
-用 `./gradlew simAcceptance -Pscenario=arena-contact` 检查顶墙和退离。完整场景名以 `simScenarios` 为准。训练默认蓝方。物理步长 2.5 ms，活动期间丢时和事件溢出均判无效。接触记录、真值和计时只作观察。
+用 `./gradlew simAcceptance -Pscenario=arena-contact` 检查顶墙和退离。完整场景名以 `simScenarios` 为准。默认蓝方。设备每 5 ms 更新，物理每 1 ms 推进。活动期间丢时或事件溢出判无效。接触记录、真值和计时只作观察。
 
 | 场景 | 要回答的问题 |
 | --- | --- |
@@ -19,9 +19,10 @@
 | arena-power-cycle | 自动中途禁用，再开手动。按周期复算支路与全车电量，检查停机待机与连续耗电 |
 | arena-ramp | [比较快慢与方向](#冲坡回中和托底)，验证真腾空、空中撤销动力、不同梁高的受阻情况和两条北绕线 |
 | arena-north | 从北柱外侧无碰撞通过，四轮在三个截面的抓地上限与本车平地值相同 |
-| arena-tour、arena-obstacle | 同一局能否从蓝方桩区开到红方再回来。四个练习项目能否一起预览，自动能否绕中央障碍、穿窄门、绕末柱、停进框 |
+| arena-tour、arena-obstacle | 同一局能否从蓝方桩区开到红方再回来。机器人能否随选择切换自动预览，自动能否绕中央障碍、穿窄门、绕末柱、停进框 |
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
-| arena-restart | 取消 arc 后车留在原地，重新启动时核对程序和真实终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
+| arena-restart | 取消 arc 后不回起点就直接启动，核对程序和实际终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
+| arena-endurance | 连续 60 s 行驶，另加 `-Pdefender=guard` 对照双车。查求解耗时、主循环、队列和丢时 |
 
 ### 换轮胎与梁高
 
@@ -39,14 +40,15 @@
 ./gradlew simAcceptance -Pscenario=course-auto -Pcourse=sprint -PwheelWearMm=1
 ```
 
-两项轮胎参数可分别或同时用于训练世界，包括历年地图。只给参数不接驾驶站时没有指令输入。显式指定原厂模型、原八个场景、回放和练习构建都不接受。`arena-grip` 与 `course-auto` 的旧条件 `slick`（倍率 0.5）和 `worn`（半径减 2%）仍可用，不能与任一显式轮胎参数叠加。`heavy`、`weak` 等保留各自原有适用范围。用相同档位、初态和输入配对，先看实际抓地上限、滑速、转过的圈数和停车距离，再看纯里程与融合位置分别差多少。
+两项轮胎参数可分别或同时用于训练世界，包括历年地图。只给参数不接驾驶站时没有指令输入。回放不创建仿真设备。`arena-grip` 与 `course-auto` 的旧条件 `slick`（倍率 0.5）和 `worn`（半径减 2%）仍可用，不能与任一显式轮胎参数叠加。`heavy`、`weak` 等保留各自原有适用范围。用相同档位、初态和输入配对，先看实际抓地上限、滑速、转过的圈数和停车距离，再看纯里程与融合位置分别差多少。
 
 ### 冲坡、回中和托底
 
-坡就在原训练场北边。开 [SimGUI 或 DS](../guidance/acceptance.md#人辅助验收) 后从 (8.50, 7.15) 朝东可直接驶上去，走 y=5.90 可绕开。启动时车角不能压坡。无需开启某个考题。用 [AdvantageScope 视图](../../dashboards/advantagescope/README.md) 分别看展示车、底部承重、轮速和真值变化。
+坡就在[练习场](../../simulation/courses/practice-v3/README.md)北边。开 [SimGUI 或 DS](../guidance/acceptance.md#人辅助验收) 后从 (8.50, 7.15) 朝东可直接驶上去，走 y=5.80 可绕开。启动时车角不能压坡。无需开启某个考题。用 [AdvantageScope 视图](../../dashboards/advantagescope/README.md) 分别看展示车、底部承重、轮速和真值变化。
 
 ```bash
 ./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=fast
+./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=push -Dfrc.sim.seed=6766
 ./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=clearance -PframeClearanceMm=44.45
 ./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=over -Dfrc.sim.seed=6766
 ./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=around -Dfrc.sim.seed=6766
@@ -57,8 +59,9 @@
 | `slow`（默认）、`reverse`、`edge` | 慢速正向、倒车、左轮压坡。看第一只承重轮、俯仰和侧倾，要求过坡后回平停稳。倒车从东侧起步，不移动镜头 |
 | `fast` | 全推且按住右肩慢速键，到程序估计 x>10.60 m 时松开慢速键。继续全推至估计 x>13.20 m 后回中。至少一次完整腾空 20 ms，落地后回平停稳。超过模型范围的试次作废 |
 | `brake`、`disable` | 同样助跑，松慢速键后约 0.245 s 回中或停用。验实际变化是否落在空中、车身是否继续按惯性和重力运动。停用组落地后再启动 |
-| `clearance` | 推杆 0.415 持续 9.20 s，回中 0.75 s，倒退 1.05 s。可对照 44.45、69.85、100 mm。验收成功表示完成测量，是否托底、通过和脱困分别看日志。保持相同轮胎、电池、种子和驾驶输入 |
-| `over`、`around` | 从 (5,4) 绕中央障碍北侧，分别过坡或从南侧平路绕坡，绕末柱进绿框。看 `Simulation/Drill` 的耗时、柱距及实际停车误差，原自动路线不变 |
+| `push` | 本车从 (10, 7.15) 出发，以 0.42 推杆接近坡脚 1.56 s，换 0.92 推杆 0.85 s，再回中。后车从 (7.5, 7.15) 追撞。看两车分离后，四轮失去支撑时轮速、编码器与质心的变化，再量定位误差和恢复时间 |
+| `clearance` | 推杆 0.415 持续 9.20 s，回中 0.75 s，倒退 1.05 s。对照 44.45、69.85、100 mm。验收成功表示完成测量，是否托底、通过和脱困分别看日志。保持相同轮胎、电池、种子和驾驶输入 |
+| `over`、`around` | 从 (5,4) 绕中央障碍北侧，分别过坡或从南侧平路绕坡，绕末柱进绿框。按 `Simulation/GroundTruth` 比较实际走线与停车位置 |
 
 判断离地要把轮子和车底一起看。四轮和车底净距都大于 1 mm、无承重或碰撞并连续 20 ms 才算完整腾空。持续要求前进、动力正常、无外部阻挡时，半秒内车心任两点相距不超过 50 mm，且坡面或脊顶支撑车底平均达到车重的 30%，判持续托底。它与最后能否滑过去可以同时成立。详见[过坡验收](../../specs/20261221-frc-simulation/test-plan.md#r6-新增验收)。
 
@@ -75,7 +78,7 @@
 - 静止和侧撞都先在禁用时建立视觉历史再启动。侧撞车从 (6.2,1.6) 固定等 1.5 s 避开电梯复位电流，再向北加速 1.1 s，随后制动。观察碰前两车各自的电流、横移、轮程和碰后融合误差。没有 `-Pcondition` 时仍为原来顶中央障碍后退的测试。
 - 防守对照从 (5,4) 起步，绕中央障碍南侧，在门前切回中路。前半程以相同位置触发转弯，过中线后按相同手柄时序开，不读取防守车决定下一步。检查有无接触、回中停下的位置、接触时长和退让。只走到窄门，不要求到红方停框。
 - 追加 `-Pcondition=north` 或 `-Pcondition=south` 对照假动作，搭配 guard。看见至少 150 ms 前的位置和速度，每 100 ms 决定一次，最多外推 0.4 s。另用 `-PsimWorld=2024`、`2025` 或 `2026` 验各年守门起点和横移。
-- 训练中可在驾驶站自行变线。看 `Simulation/Defender/Action`、`ObservedAt`、`Target`、`TouchSeconds` 和 `Simulation/Drill/*`。自动脚本只证明试过这组动作，哪种路线有效还要换打法验证。
+- 训练中可在驾驶站自行变线。看 `Simulation/Defender/Action`、`ObservedAt`、`Target`、`TouchSeconds` 和 `Simulation/Arena/ContactPair`。自动脚本只证明试过这组动作，哪种路线有效还要换打法验证。
 
 ### 历年场地
 
@@ -92,13 +95,13 @@
 # 只遮住左前镜头，另外两台正常
 ./gradlew simAcceptance -Pscenario=arena-optics -Pcondition=blind -Dfrc.sim.vision.streams=false
 
-# 实装向左偏 20 mm，仍按图纸安装位置解算，试用较低权重
-./gradlew simAcceptance -Pscenario=arena-vision -Pcondition=offset -Ptrial=high -Dfrc.sim.seed=6766 -Dfrc.sim.vision.streams=false
+# 实装向左偏 20 mm，仍按图纸安装位置解算
+./gradlew simAcceptance -Pscenario=arena-vision -Pcondition=offset -Dfrc.sim.seed=6766 -Dfrc.sim.vision.streams=false
 ```
 
 静止试验的 `-Pcondition` 可选 nominal、offset、blind、jitter。依次为原装、左前向左偏 20 mm、启动后 0.50–1.20 s 左前失视、各镜头延迟标准差 8 ms。核对 `Simulation/Optics/<相机名>/ProjectedAt` 与 `ReportedAt`，前者决定遮挡，后者来自原生帧。沿 `Sequence` 核对 `Vision/Frames`、`Vision/Decisions` 和 `Drive/Vision`。遮挡时镜头在线，照常交付空帧。
 
-移动试验禁用等待 2.5 s，待保护回到 NORMAL、定位就绪后沿原 straight 开 2 m。只用 nominal、offset、reverse（向右偏 20 mm），与 `-Ptrial=low|base|high` 搭配。左前平移标准差系数依次为 0.025、0.05、0.10 m，越大越不信任该镜头。比较时用相同种子重开整车，同时看真值停车、沿途误差、误许精定位的秒数和保护状态。试验不会改实车参数。完整成对试验见[训练场记录](../../specs/20261221-frc-simulation/report.md)。
+移动试验在禁用时等 2.5 s，保护回到 NORMAL、定位就绪后沿 straight 开 2 m。选 nominal、offset 或 reverse（向右偏 20 mm）。比较不同权重时，固定输入和种子，只在机器人 VisionConfig 改左前相机平移标准差系数，如 0.025、0.05、0.10 m，值越大越不信任这台相机。逐次重启并核对原帧和实际权重，最后恢复配置。仿真器只改变安装与曝光条件。对比停车、沿途误差、误许精定位的秒数和保护状态。见[试验记录](../../specs/20261221-frc-simulation/report.md)。
 
 ### 电池和升梯先后顺序
 
@@ -113,19 +116,29 @@
 
 ### 同一场地的绕桩与长边折返
 
-按[摆场单](../../simulation/courses/practice-v3/README.md)选择项目。使用 `./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight -Ppace=standard`。选 `course-cancel` 在第一次回家时禁用。选 `course-blocked -Pcourse=sprint` 检查受阻。用 `course-select -Pcourse=sprint` 检查选错、红方拒绝、未知联盟和恢复。用 `course-drive` 配 `-Pcourse=double-eight` 做抄近路反例，改 `sprint` 看压线抖动、倒穿，改 `slalom` 看持续压桩、再次触碰和越界。长路线单步预算按官方时长加每门 2 s 和额外 3 s，整次 JVM 上限 120 s。其他场景仍是 12 / 60 s。
+按[摆场单](../../simulation/courses/practice-v3/README.md)摆车，自动路线见[机器人部署资源](../../src/main/deploy/README.md)。人开时从 DS 选路线，`-Pcourse` 只配置模拟起点。整车脚本代替司机在 DS 里选择，`-Ppace` 只传给脚本。换路线不搬车。
+
+```sh
+./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight -Ppace=standard
+./gradlew simAcceptance -Pscenario=course-auto -Pcourse=slalom -Ppace=open
+./gradlew simAcceptance -Pscenario=course-select -Pcourse=double-eight
+./gradlew simAcceptance -Pscenario=course-cancel -Pcourse=double-eight
+./gradlew simAcceptance -Pscenario=course-blocked -Pcourse=sprint
+./gradlew simAcceptance -Pscenario=arena-obstacle
+```
+
+依次检查标准双 8、开放穿桩、切换预览与联盟、双 8 中断、折返受阻和穿门绕柱。用 `Auto/TrajectoryName` 和 `Auto/Phase` 找机器人实际跟随的采样点。比较跟随目标、融合与实际位置，检查到位、取消或受阻后的停车。手动漏桩、逆行或跨区都可以自由继续开。
 
 ## 1. Sim IO 能力
 
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
 | --- | --- |
-| `DriveIOSim` | 继承 `DriveIOPhoenix` 复用请求与反馈，按[仿真轮组的耦合比](../guidance/ctre-integration.md#仿真轮组的耦合比)装配，5 ms Notifier 在 phoenix 路径推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照；`updateInputs` 记录 `Simulation/GroundTruth`（独立真值）、`TrueVelocity`。`setModuleTargets` 把控制请求经 shared `ModuleRequest` 交给官方物理执行。`frc.sim.pose` 在装配时设置模型初始位姿；`resetPose` 把模型摆到重置的位姿，陀螺仪读数保持连续。训练场改用独占的桌面模型，从电机扭矩求轮地力、车身姿态、托底与碰撞，回填设备并记录 `GroundTruth3d`。重置估计不搬车。 |
-| `VisionIOPhotonVisionSim` | 生产端每周期向官方 `VisionSystemSim.update` 提供当前模型位姿（`DriveIOSim.modelPose3d()`），官方处理曝光、投影、NT 和延迟，默认 60 ms，[光学试验](#相机装偏与短时失视)可单独扰动。读取端复用实车 `VisionIOPhotonVision` + 共用 `PhotonFrameAdapter`。`frc.sim.seed` 设置相机随机种子。`-Dfrc.sim.vision.streams` 控制相机流（默认开）。 |
-| `VisionIOLimelightSim` | 可选相机。官方 LimelightSim 使用相同模型位姿和场地，开启角点输出并发布完整帧，复用 `VisionIOLimelight` 和 `LimelightFrameAdapter`。单路首次确认与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`，原有整车场景仍用原三台 PhotonVision。 |
-| `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效；不接 CAN。 |
-| `ElevatorIOSim` | 继承 `ElevatorIOPhoenix` 复用配置、请求和复位逻辑；`ElevatorSim` 自带行程限位，电梯从行程中部开始，转子读数带 0.3 m 零位偏置。顶住底部限位时模型速度为 0，CTRE 官方仿真算出堵转电流，复位经真实 IO 完成。 |
-| [PowerIOSim](../../src/main/java/frc/robot/subsystems/power/PowerIOSim.java) | 原厂 `BatterySim` 根据本周期十台 TalonFX 的有效正向供电电流合计生成配电遥测，不改物理模型和全局电压。 |
-| [TrainingPower](../../src/desktop/java/frc/robot/sim/TrainingPower.java) | 训练场和历年场地用独立的设备采样、常驻负载和电池累计量更新主控及设备电压。生产保护仍按已记录的输入决策。 |
+| `DriveIOSim` | 继承 `DriveIOPhoenix`，把四组设备端口交给 [Combat A 接线](../../simulation/robots/combat-a/java/frc/sim/combata/RobotHardwareSim.java)。取实际转矩电流，按轮地力、惯量和碰撞推进轮轴和机身，回填电机、绝对编码器和 Pigeon。启动可用 `-Dfrc.sim.pose=x,y,角度` 摆车。之后 `resetPose` 只改估计 |
+| PhotonVision | [相机生产端](../../simulation/robots/combat-a/java/frc/sim/combata/Cameras.java)从实际车身姿态和实际安装位置投影，复用实车读取与 `PhotonFrameAdapter`。用 `-Dfrc.sim.seed` 固定相机随机种子，用 `-Dfrc.sim.vision.streams=false` 关闭视频流，保留解算 |
+| Limelight | 官方仿真使用同一机身和场地，开启角点，沿用实车读取与 `LimelightFrameAdapter`。单路与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`。默认三台 PhotonVision |
+| `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效，不接 CAN |
+| `ElevatorIOSim` | 继承 `ElevatorIOPhoenix`，由桌面端将 Phoenix 与 WPILib ElevatorSim 连接。电梯初始位置 0.60 m，转子读数带 0.30 m 偏置。到达限位后模型停止，Phoenix 产生堵转电流，原 IO 完成复位 |
+| [VehiclePower](../../simulation/robots/combat-a/java/frc/sim/combata/VehiclePower.java) | 采集十台电机的供电电流和常驻负载，结算电池后更新主控、配电和设备。原 `PowerIOReal` 照常读取 HAL。保护只看记录过的输入 |
 | [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) | 各模块 Assembly 按 SIM 选择 IO，再由唯一构造器接线，运行相同控制逻辑。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
 
 按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。
@@ -136,7 +149,7 @@
 
 [整车检查](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)逐次比对 `DriverStation/Enabled` 和 `SuperstructureRoot`。启动的第一帧应出现 `INITIALIZE`，停止的第一帧应出现 `INTERRUPT`，避免回放提前或滞后一轮。最后确认底盘 Idle 和驾驶站断开。缺少新输入或相应事件即失败。
 
-默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，红方使用换边轨迹，未知保持未知。蓝方练习路线的预期终点由 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 独立给出。终点相同的不同路线还需单独检查沿途形状。
+默认蓝方 1 号站。机器人统一通过 `MatchState` 读联盟，赛季路线按场地换边，练习路线只接受蓝方，未知保持未知。蓝方练习路线的预期终点由 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 独立给出。终点相同的不同路线还需单独检查沿途形状。
 
 ### 自动路线如何判定停车
 
@@ -155,7 +168,7 @@
 | `straight` | 启动前选 straight，等预览和定位就绪再开启自动模式 | FollowTrajectory 初始化，Phase 从零推进，Drive 下发速度且模型运动，在 (4 m, 2 m, 0 rad) 停稳，SUCCESS 和 FINISH 后保持 Idle |
 | `arc` | 同上，改选 arc | 同样检查初始化、运动和退出，在 (4 m, 3 m, 1 rad) 停稳。即使控制报 SUCCESS，走到直线终点也必须失败 |
 | `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
-| `restart` | arc 行驶中停止自动模式，确认取消后再启动 | 第一段同禁用停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。重启这条路线时模型会回到起点 |
+| `restart` | arc 行驶中停止自动，手动驾驶回起点后再启动 | 第一段确认取消停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。对照不回起点的 `arena-restart` |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
 | `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 

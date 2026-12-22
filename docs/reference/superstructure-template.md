@@ -67,7 +67,7 @@
 
 真实 IO 实现复位需要的设备能力 `PositionReset.Device`（五个一行的方法），持有一个复位对象，并提供推进、中止、读取结果的方法；机构的基础命令每个周期推进复位。电机怎么接线（例如主从跟随）留在 IO 里。写法见 [Mechanism.java.template](templates/Mechanism.java.template) 的末尾，参考实现在 `subsystems/elevator/`。
 
-仿真 IO 继承真实 IO，复位逻辑照常执行，只补物理事实：行程两端的硬限位（有 WPILib 模型的用模型自带的限位，没有的在仿真库中用 [HardStopSim](../../simulation/src/main/java/org/frcsim/physics/HardStopSim.java)），以及上电时位置读数的零位偏置。
+Sim IO 继承真实 IO，复用复位逻辑。模型在 [simulation](../../simulation/README.md) 里设置行程硬限位和转子初始偏置。优先使用 WPILib 模型自带的限位，没有时可用 [HardStopSim](../../simulation/src/main/java/org/frcsim/physics/HardStopSim.java)。堵转电流由厂商模拟产生。
 
 ## 常量放在哪里
 

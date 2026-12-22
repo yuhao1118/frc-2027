@@ -11,7 +11,7 @@
 | `Name.java` | 机构类，实现 `Mechanism`；基础动作由工厂方法返回 `Command` 并声明占用本机构；硬件访问只在 IO。不被命令占用的模块是普通类 | `Drive.java` / `Elevator.java`；`Vision.java` / `Lights.java` 是普通类 |
 | `NameConfig.java` | 不可变参数；`combatA()` / `combatB()` 承载两台车差异 | `DriveConfig.java` |
 | `NameAssembly.java` | 按运行模式装配 IO——实车建真实设备、仿真选对应仿真实现、回放留空 | `DriveAssembly.java` |
-| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`/`VisionIOPhotonVisionSim`、`VisionIOLimelight`/`VisionIOLimelightSim`（仿真复用真实读取端）；`LightsIO` + `LightsIOCANdle` |
+| `NameIO.java` + `NameIO<Backend>.java` | 设备输入输出边界 | `DriveIO` + `DriveIOCombatA`/`DriveIOCombatB`/`DriveIOPhoenix`/`DriveIOSim`；`ElevatorIO` + `ElevatorIOPhoenix`/`ElevatorIOSim`（Sim 继承真实 IO）；`VisionIO` + `VisionIOPhotonVision`、`VisionIOLimelight`（桌面设备层负责模拟曝光，两种后端沿用实车读端）；`LightsIO` + `LightsIOCANdle` |
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
@@ -38,12 +38,12 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 
 ## 仿真边界
 
-- **机构/环境物理**由 Sim IO 或独立物理模型计算，可用 WPILib 物理模型计算电机与负载；CTRE 控制器行为交给官方 SimState（`TalonFXSimState`）。底盘 SIM 由 `DriveIOSim` 继承 `DriveIOPhoenix`，5 ms Notifier 默认推进官方 `SimSwerveDrivetrain.update` 并用 WPILib SE(2) 几何记录位姿快照。
-- **桌面训练例外**仅限选择训练世界的 SIM。它用[独立库](../../../../../../simulation/README.md)计算轮轴、抓地、车体惯性、接触与电池，年度适配读写厂商模拟设备。与官方整车更新二选一，禁止双写。物理真值只供生成传感器、观察和判读。实车和 REPLAY 不加载物理库。
+- **机构和环境**由 [仿真库](../../../../../../simulation/README.md)统一推进。机器人侧 Sim IO 交出已有厂商模拟端。车型装配根据实际电机输出更新轮轴、车身或独立机构，按受力与传感器模型回填设备。每个设备只用一个生产端。
+- **唯一世界**由 [PhysicsLoop](../../../../../../simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java) 的 5 ms 回调推进。真实运动、碰撞和对手状态只供模拟传感器、环境响应、日志与验收。实车和 REPLAY 不建设备仿真或加载模型。
 - **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接相应物理模型与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
 - **设备创建边界**：SIM 可创建厂商桌面仿真设备（底盘 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘）；真实硬件仅 REAL 创建；REPLAY 不建设备；主周期顺序与线程约束不变。
 
-闭环链：共用 IO 下发请求 → 官方设备仿真输出电压/电流 → 机构模型积分 → 回填官方 SimState → 共用 IO 读取反馈。官方路径的底盘积分与 SimState 回填由 SimSwerveDrivetrain 完成。
+闭环从共用 IO 下发请求，经官方设备仿真得到电压和电流，机构模型积分后回填 SimState。下周期仍由共用 IO 读反馈。底盘转矩来自实际转矩电流，配电用供电电流。
 
 复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的在仿真库中用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
 

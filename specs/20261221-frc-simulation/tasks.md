@@ -41,6 +41,18 @@
 - 新增 `arena-endurance`，预热后在练习场长边反复加减速。首轮单车、双车分别丢时 34、58 ms。独立计时进程同步出现停顿，提高试验线程优先级仍会停顿，未更改系统或 JVM 调度策略。第二轮单车丢时 14 ms，双车连续 60.81 s 未丢时、未溢出。峰值与无效试次保留。判据维持 20 ms 上限。
 - 现在 `course-auto`、`arena-obstacle` 直接按 Choreo 原始预览、实际文件名、速度与加速度上限、跟随时相和实时目标逐帧核对。障碍路线通过，839 帧中车身距目标最远 90 mm，定位最大偏差 53 mm。另将开回起点后的 `restart` 与未开回的 `arena-restart` 分开保留。
 
+### 视觉权重对照的固定顺序
+
+沿用 [T10 的判据](test-plan.md)，先用默认值检查标签 3、4 与有效权重。之后按下表从上到下，先完成左列的工况再跑右列。每个单元只改机器人 `VisionConfig` 中左前相机的平移标准差系数，重启整车。A=0.05、B=0.025、C=0.10 m。每批都核对实际配置与帧，最后恢复原文件。丢时或无效数据原样留档，在同一阶段按原顺序补相同条件，不用新试次替换有效的失败。留出组只用于确认结论。
+
+| 种子 | 第一组 | 第二组 |
+| --- | --- | --- |
+| 6766 | 原装 ABC | 左移 BCA |
+| 6767 | 左移 BCA | 原装 CAB |
+| 6768 | 原装 CAB | 左移 ABC |
+| 6776 留出 | 右移 ABC | 原装 BCA |
+| 6777 留出 | 原装 BCA | 右移 CAB |
+
 ## 交付复核
 
 - [ ] 复核每个新增类型的调用方、删除的职责、余下对 main 的改动和外部原生依赖。按[文件归属](plan.md#预计目录和依赖)列新增、移动、修改、删除及每项用途。分别对比原 main 和 r6，移目录不得冒充减少代码。检查旧硬限位引用和练习判分是否完全移除，历史资料除外。
@@ -77,8 +89,8 @@
 ### 第二段验收 · 纯库直坡与受力
 
 - T01–02。将 `simulation/src`、`build.gradle` 和 [Passage](../../simulation/src/example/java/example/Passage.java) 复制进临时 Gradle 消费工程 `/tmp/r6-independent.ZQEaVzh9`，`run :simulation:test :simulation:passage dependencies --configuration runtimeClasspath` 通过。运行时只有本库和 dyn4j 5.0.2。两组相同结果，只有 0.90 m 车斜过 1.00 m 门碰壁。另用不含机器人类的依赖从源码编译年度设备桥。主工程 `./gradlew build :simulation:test :simulation:passage simChecks simScenarios distZip` 通过，普通测试 297 项、simChecks 6 项。正式 runtimeClasspath、jar（含源码备份）及 zip 均无物理库、dyn4j 或桌面实现。
-- T17。`./gradlew :simulation:test :simulation:passage`，56 项通过。样车 46.2 kg，轴距 602.722 mm，轮半径 50.8 mm。纯库从静止给线性转矩转速输入，轮端峰值 7 N·m。0.685 m/s 未整体离地，0.805 m/s 短暂离地 12.5 ms。2.785 m/s 时 2.5 与 1.25 ms 步长均在 1.095 s 开始完整腾空，持续 152.5 ms。首次落地 x 相对坡脊 −661.63 / −662.79 mm，原点峰高 118.05 / 116.40 mm，首次着陆 25 ms 内法向冲量 32.63 / 32.69 N·s。空中刹车、无动力能量、恒坡加速度、偏轮、侧壁、反复正反过坡、穿入和无效首步见 [RampMotionTest](../../simulation/src/test/java/org/frcsim/RampMotionTest.java)。
-- T20。[相切与干涉](../../simulation/src/test/java/org/frcsim/RampGeometryTest.java)和[运动对照](../../simulation/src/test/java/org/frcsim/UnderbodyTest.java)都通过。正对时约 0.845 m/s，100 与 69.85 mm 擦过，44.45 mm 托底。后者在约 2.485 m/s 能靠惯性通过。由其他车推离后四轮能恢复。方形及内缩底板都是前板先碰，单侧慢推先碰前横梁。加中央腹板会托住高梁车，偏置板能改变受力与倾角。前方 60 mm 背板在这条线上没有承重。只改底面摩擦，0 时低梁滑过，0.20 / 0.40 受阻。重心 0.15 / 0.30 m 的同一低梁样本均有持续承重。试验发现逐点更新会放大细小左右次序偏差，改为每轮迭代先一起分配支撑，再一起更新摩擦。对称放置的高低梁、偏心腹板与侧向镜像重新复核。
+- T17。`./gradlew :simulation:test :simulation:passage`，56 项通过。样车 46.2 kg，轴距 602.722 mm，轮半径 50.8 mm。纯库从静止给线性转矩转速输入，轮端峰值 7 N·m。0.685 m/s 未整体离地，0.805 m/s 短暂离地 12.5 ms。2.785 m/s 时 2.5 与 1.25 ms 步长均在 1.095 s 开始完整腾空，持续 152.5 ms。首次落地 x 相对坡脊 −661.63 / −662.79 mm，原点峰高 118.05 / 116.40 mm，首次着陆 25 ms 内法向冲量 32.63 / 32.69 N·s。空中刹车、无动力能量、恒坡加速度、偏轮、侧壁、反复正反过坡、穿入和无效首步见 [RampMotionTest](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/test/java/org/frcsim/RampMotionTest.java)。
+- T20。[相切与干涉](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/test/java/org/frcsim/RampGeometryTest.java)和[运动对照](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/test/java/org/frcsim/UnderbodyTest.java)都通过。正对时约 0.845 m/s，100 与 69.85 mm 擦过，44.45 mm 托底。后者在约 2.485 m/s 能靠惯性通过。由其他车推离后四轮能恢复。方形及内缩底板都是前板先碰，单侧慢推先碰前横梁。加中央腹板会托住高梁车，偏置板能改变受力与倾角。前方 60 mm 背板在这条线上没有承重。只改底面摩擦，0 时低梁滑过，0.20 / 0.40 受阻。重心 0.15 / 0.30 m 的同一低梁样本均有持续承重。试验发现逐点更新会放大细小左右次序偏差，改为每轮迭代先一起分配支撑，再一起更新摩擦。对称放置的高低梁、偏心腹板与侧向镜像重新复核。
 - 刚性轮约 4.775 m/s 直撞坡口会超过 30° 可信范围，已作为失效反例保留。T18 另查原车从起点持续全推工况。可用现有手柄慢速键整段全推，在坡前释放慢速键选择助跑长度。独立试跑后冻结输入，不调物理参数或改验收门槛。
 
 ### 第三段验收 · 车身、设备和整车
@@ -93,7 +105,7 @@
 | 6767 | `f9dce738` | `1e14393d` | `7743aa8d` |
 | 6768 | `933d5942` | `a0142044` | `29f782aa` |
 
-- T05、T07。`arena-optics` 基线、失视、装角和抖动 `ce425f33 / b2c66861 / b51be088 / c1d56056`。`arena-vision` 正反装角 `a8ee9a70 / 0639ff67`。限制反向装角只用于光学试验，倒车过坡的相机保持标称。三轴设备读回与复合转动见 [PhoenixSwerveTest](../../src/test/java/org/frcsim/wpilib/PhoenixSwerveTest.java)，两类相机抬头重投影见 [MixedVisionTest](../../src/test/java/frc/robot/subsystems/vision/MixedVisionTest.java)。初次试验发现陪练车朝 y=5.90 m 转向会触到坡，改从通道中部横穿，补贴地绕行和被推上坡用例。对手关闭、守门、紧逼、南北假动作、三届场地 `89661275 / e783ac34 / c2a1262d / a82403c7 / fa1745ab / 34070a09 / ffde5444 / 7bd009f1`。修正绕行后复跑紧逼和守门 `e8b3566e / 0d9a9759`。
+- T05、T07。`arena-optics` 基线、失视、装角和抖动 `ce425f33 / b2c66861 / b51be088 / c1d56056`。`arena-vision` 正反装角 `a8ee9a70 / 0639ff67`。限制反向装角只用于光学试验，倒车过坡的相机保持标称。三轴设备读回与复合转动见 [PhoenixSwerveTest](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/org/frcsim/wpilib/PhoenixSwerveTest.java)，两类相机抬头重投影见 [MixedVisionTest](../../src/test/java/frc/robot/subsystems/vision/MixedVisionTest.java)。初次试验发现陪练车朝 y=5.90 m 转向会触到坡，改从通道中部横穿，补贴地绕行和被推上坡用例。对手关闭、守门、紧逼、南北假动作、三届场地 `89661275 / e783ac34 / c2a1262d / a82403c7 / fa1745ab / 34070a09 / ffde5444 / 7bd009f1`。修正绕行后复跑紧逼和守门 `e8b3566e / 0d9a9759`。
 - T11。`AKIT_LOG_PATH=… ./gradlew run` 加 `scripts/wpilog_query.py replay-compare`。r4 障碍 `93600797`、r6 飞坡 `0f8c90a4`、无布局历史 SIM `8c3820ef`、2025 `bf0604f7`、r4 双 8 两档 `63dd6cc8 / 2b883d8e` 匹配 124 / 110 / 119 / 108 / 124 / 124 个输出键。仅 Console 与调度事件的原始排列有差异，解析后事件逐项相同。逐帧核对驾驶站、手柄、底盘、相机、电梯、电源和布局输入至回放退出，源尾各多一帧断连后的输入。SIM 独有输出不重算。旧 `practice-v2` 输入 `4c92b636` 在构造时明确拒绝，残缺布局由普通测试覆盖。缺真实比赛日志，不能代替实车回放结论。
 - 可比性。T18、T20 另有 12 趟活动段丢时（5–27.5 ms），1 趟供电失效 `c2074a16`，光学及防守另有 3 趟丢时（7.5–25 ms）。均按原参数另跑，无效样本不计成绩。`./gradlew build :simulation:test :simulation:passage simChecks simScenarios :distZip` 通过，主工程 301、库 56、simChecks 6 项。发现年度桥测试源被带入正式 jar 的代码备份，已沿现有排除规则修复并重新解包检查。
 

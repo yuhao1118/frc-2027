@@ -78,8 +78,8 @@
       <text x="61" y="-19" class="left bold halo">双面直坡 15°</text>
       <text x="61" y="28" class="left tiny halo">y = 7.15　仅仿真</text>
     </g>
-    <path d="M689-424.8H1055" stroke="#007a72" stroke-width="3" stroke-dasharray="12 7" marker-end="url(#teal)"/>
-    <text x="983" y="-433" class="green bold halo">平路 y = 5.90</text>
+    <path d="M689-417.6H1055" stroke="#007a72" stroke-width="3" stroke-dasharray="12 7" marker-end="url(#teal)"/>
+    <text x="983" y="-433" class="green bold halo">平路 y = 5.80</text>
     <rect x="18" y="-136.8" width="1152" height="129.6" fill="#d6f0ee" fill-opacity=".58" stroke="#43948f" stroke-dasharray="10 6" stroke-width="2"/>
     <path d="M288-94V-50M594-94V-50M900-94V-50" stroke="#007a72" stroke-width="3"/>
     <path d="M144-72H1044" stroke="#007a72" stroke-width="4"/>

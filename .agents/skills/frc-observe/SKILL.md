@@ -15,7 +15,7 @@ description: 判读验收场景、为验收报告截取 AdvantageScope 画面、
 ## 先读
 
 - [日志契约](../../../docs/reference/logging.md)：字段含义、单位、NT/源日志/回放路径对应与排障映射。
-- 训练日志先查[证据有效性](../../../docs/guidance/acceptance.md#判断训练场成绩是否有效)，再从[驾驶布局](../../../dashboards/advantagescope/README.md#驾驶训练场)对齐物理真值、估计、接触和电压。只看源日志时不用启动 SIM。
+- 训练日志先查[证据有效性](../../../docs/guidance/acceptance.md#判断训练记录是否有效)，再从[驾驶布局](../../../dashboards/advantagescope/README.md#驾驶训练场)对齐物理真值、估计、接触和电压。只看源日志时不用启动 SIM。
 - [环境与依赖](../../../docs/guidance/environment.md)：实车 SFTP 主机/账号/日志目录、SDK 版本与安装。
 
 ## 输入
