@@ -31,6 +31,31 @@ public record BrushTire(
     return new Force(x * scale, y * scale, -trail * y * scale * (1 - used));
   }
 
+  // 在轮轴很轻时，显式阻尼会在一个子步内反转轮速。用无胎力的
+  // 纵滑预测值求解 v = v0 + dt * Fx(v) / m，再按相同上限保护两轴。
+  Force loaded(
+      double maxForce,
+      double along,
+      double across,
+      double rollingMass,
+      double lateralMass,
+      double dt) {
+    if (maxForce <= 0) return Force.NONE;
+    if (rollingMass <= 0 || along == 0)
+      return atContact(maxForce, along, across, rollingMass, lateralMass, dt);
+    double magnitude = Math.abs(along);
+    double high = magnitude;
+    double low = Math.max(0, high - maxForce * dt / rollingMass);
+    for (int i = 0; i < 14; i++) {
+      double mid = (low + high) / 2;
+      double reaction = Math.abs(force(maxForce, mid, across).rolling) * dt / rollingMass;
+      if (mid + reaction > magnitude) high = mid;
+      else low = mid;
+    }
+    var force = force(maxForce, Math.copySign((low + high) / 2, along), across);
+    return limit(force, along, across, rollingMass, lateralMass, dt);
+  }
+
   // 限制本步冲量，避免低速下轮胎力把滑动方向推反。每个方向都用当前接触点的有效质量。
   Force atContact(
       double maxForce,
@@ -40,6 +65,11 @@ public record BrushTire(
       double lateralMass,
       double dt) {
     Force force = force(maxForce, along, across);
+    return limit(force, along, across, rollingMass, lateralMass, dt);
+  }
+
+  private static Force limit(
+      Force force, double along, double across, double rollingMass, double lateralMass, double dt) {
     double scale =
         Math.min(
             bound(force.rolling, along, rollingMass, dt),

@@ -20,7 +20,7 @@ endif()
 FetchContent_Declare(mujoco URL "${url}" URL_HASH "SHA256=${digest}" SOURCE_SUBDIR "headers-only")
 FetchContent_MakeAvailable(mujoco)
 
-add_library(frcsim SHARED src/main/c/mujoco_jni.c)
+add_library(frcsim SHARED src/main/c/mujoco_jni.c src/main/c/vehicle.c src/main/c/contact.c)
 target_compile_features(frcsim PRIVATE c_std_11)
 target_include_directories(frcsim PRIVATE "${JAVAC_HEADERS}" ${JNI_INCLUDE_DIRS})
 # Gradle 只需加载一个目录。各平台沿用发行物的 soname / install name。

@@ -1,18 +1,19 @@
 // MuJoCo 3.11.0 与 Java 之间的批量数据交换。模型和运行数据一起创建、一起释放。
 // 所有地址通过头文件访问，不在 Java 侧复制 C 结构体布局。
-#include "org_frcsim_physics_Mujoco.h"
-#include <mujoco/mujoco.h>
-#include <stdint.h>
+#include "world.h"
 #include <stdlib.h>
-#include <string.h>
 
-typedef struct {
-  mjModel* model;
-  mjData* data;
-} World;
-
-static void fail(JNIEnv* env, const char* message) {
+void fail(JNIEnv* env, const char* message) {
   (*env)->ThrowNew(env, (*env)->FindClass(env, "java/lang/IllegalStateException"), message);
+}
+
+double* rows(JNIEnv* env, jobject buffer, int count) {
+  if (buffer && (*env)->GetDirectBufferCapacity(env, buffer) >= count) {
+    double* address = (*env)->GetDirectBufferAddress(env, buffer);
+    if (address) return address;
+  }
+  fail(env, "Invalid direct double buffer");
+  return NULL;
 }
 
 JNIEXPORT jstring JNICALL Java_org_frcsim_physics_Mujoco_version(JNIEnv* env, jclass cls) {
@@ -48,14 +49,10 @@ JNIEXPORT jlong JNICALL Java_org_frcsim_physics_Mujoco_create(JNIEnv* env, jclas
   return (jlong)(intptr_t)world;
 }
 
-JNIEXPORT jdouble JNICALL Java_org_frcsim_physics_Mujoco_advance(JNIEnv* env, jclass cls, jlong instance) {
-  World* w = (World*)(intptr_t)instance;
-  mj_step(w->model, w->data);
-  return w->data->time;
-}
-
 JNIEXPORT void JNICALL Java_org_frcsim_physics_Mujoco_destroy(JNIEnv* env, jclass cls, jlong instance) {
   World* w = (World*)(intptr_t)instance;
+  free(w->cars);
+  free(w->wheel);
   mj_deleteData(w->data);
   mj_deleteModel(w->model);
   free(w);

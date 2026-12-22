@@ -2,6 +2,10 @@
 // 一个实例独占模型与数据，关停后拒绝后续调用，C 端不调用 Java 或 FRC 设备。
 package org.frcsim.physics;
 
+import java.lang.annotation.Native;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.DoubleBuffer;
 import java.nio.file.Path;
 
 final class Mujoco implements AutoCloseable {
@@ -19,7 +23,23 @@ final class Mujoco implements AutoCloseable {
     }
   }
 
+  // 这些行宽通过 javac -h 一起导出。一个接触点对应一行，轮地接触与普通接触共享下标。
+  @Native static final int TIRE = 11; // 轮序、预求轮载、纵横滑速、纵横有效质量、纵横力、回正力矩、试算法向力、预求纵向加速度
+  @Native static final int CONTACT = 11; // 两个几何体、接触点、法向、穿入、法向和切向力
+  @Native static final int BODY = 40; // 原点和四元数、速度和角速、质心和速度、角动量、八轴、质量、偏航惯量
+  @Native static final int MAX_CONTACTS = 256;
   private long handle;
+  final DoubleBuffer tires = buffer(TIRE * MAX_CONTACTS);
+  final DoubleBuffer contacts = buffer(CONTACT * MAX_CONTACTS);
+  private DoubleBuffer body;
+  private DoubleBuffer gaps;
+  private DoubleBuffer controls;
+
+  private static DoubleBuffer buffer(int size) {
+    return ByteBuffer.allocateDirect(size * Double.BYTES)
+        .order(ByteOrder.nativeOrder())
+        .asDoubleBuffer();
+  }
 
   Mujoco(String xml) {
     handle = create(xml);
@@ -30,15 +50,69 @@ final class Mujoco implements AutoCloseable {
     return handle;
   }
 
+  void bind(double[] initial) {
+    if (initial.length == 0 || initial.length % 3 != 0 || body != null)
+      throw new IllegalArgumentException("初速度需按车给出一次");
+    int cars = initial.length / 3;
+    int count = configure(open(), initial);
+    controls = buffer(cars * 8);
+    body = buffer(cars * BODY);
+    gaps = buffer(count);
+    sample();
+  }
+
+  int geometry(String name) {
+    return lookup(open(), name);
+  }
+
+  int geomCount() {
+    return gaps.capacity();
+  }
+
+  double gap(int id) {
+    return gaps.get(id);
+  }
+
+  DoubleBuffer car(int car) {
+    return body.slice(car * BODY, BODY);
+  }
+
+  void torque(int axis, double drive, double steer) {
+    controls.put(2 * axis, drive);
+    controls.put(2 * axis + 1, steer);
+  }
+
+  int prepare() {
+    return forward(open(), controls, tires);
+  }
+
+  void tryForces() {
+    preview(open(), tires);
+  }
+
+  void sample() {
+    read(open(), body, gaps);
+  }
+
   double step() {
-    return advance(open());
+    return advance(open(), contacts);
   }
 
   static native String version();
 
   private static native long create(String xml);
 
-  private static native double advance(long instance);
+  private static native int configure(long instance, double[] initial);
+
+  private static native int lookup(long instance, String name);
+
+  private static native int forward(long instance, DoubleBuffer controls, DoubleBuffer tires);
+
+  private static native void preview(long instance, DoubleBuffer tires);
+
+  private static native double advance(long instance, DoubleBuffer contacts);
+
+  private static native void read(long instance, DoubleBuffer body, DoubleBuffer gaps);
 
   private static native void destroy(long instance);
 
