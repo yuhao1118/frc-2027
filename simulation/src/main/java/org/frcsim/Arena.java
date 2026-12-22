@@ -1,4 +1,4 @@
-// 无重力的二维刚体场地，静态障碍和所有车体共用固定物理步。
+// 平面保险杠碰撞与车轮、车底支撑共用同一车体。所有车在同一时刻抵达接触点。
 // dyn4j 只在库内使用。每个子步合并同一对物体的所有接触点并保留法向冲量。
 package org.frcsim;
 
@@ -64,6 +64,8 @@ public final class Arena {
   private final World<Body> world = new World<>();
   private final Set<String> names = new HashSet<>();
   private final List<SwerveChassis> cars = new ArrayList<>();
+  private final List<Ramp> ramps = new ArrayList<>();
+  private final List<Body> rampFootprints = new ArrayList<>();
   private final double stepSeconds;
   private final DoubleBinaryOperator gripScale;
   private long steps;
@@ -106,6 +108,18 @@ public final class Arena {
         left.impulse + right.impulse);
   }
 
+  /** 坡在车前登记。矩形投影只拦截非法开局，不会在行车时产生碰墙冲量。 */
+  public void ramp(String name, Ramp ramp) {
+    if (!cars.isEmpty()) throw new IllegalStateException("请在摆车前登记坡面");
+    var footprint = footprint(ramp.pose(), ramp.length(), ramp.width());
+    checkName(name);
+    checkOverlap(name, footprint);
+    names.add(name);
+    footprint.setUserData(name);
+    rampFootprints.add(footprint);
+    ramps.add(ramp);
+  }
+
   public void box(String name, Pose center, double length, double width) {
     obstacle(name, center, Geometry.createRectangle(length, width));
   }
@@ -142,9 +156,13 @@ public final class Arena {
     return car;
   }
 
-  private void add(String name, Body body) {
+  private void checkName(String name) {
     if (steps != 0) throw new IllegalStateException("运行中不能重新摆场");
     if (name.isBlank() || names.contains(name)) throw new IllegalArgumentException("场内物体名称重复或缺失");
+  }
+
+  private void add(String name, Body body) {
+    checkName(name);
     checkOverlap(name, body);
     names.add(name);
     body.setUserData(name);
@@ -182,6 +200,12 @@ public final class Arena {
   }
 
   private void checkOverlap(String name, Body body) {
+    for (var ramp : rampFootprints) {
+      if (overlaps(body, ramp)) {
+        throw new IllegalArgumentException(
+            "开局与坡重叠 " + name + " / " + ramp.getUserData() + "，请放在整车能平放的空地");
+      }
+    }
     for (var other : world.getBodies()) {
       if (body.isStatic() && other.isStatic()) continue;
       if (overlaps(body, other)) {
@@ -195,12 +219,26 @@ public final class Arena {
   }
 
   public List<Contact> step() {
-    for (var car : cars) car.applyTraction(stepSeconds, gripScale);
+    for (var car : cars) car.begin(stepSeconds, steps + 1);
     var previous = current;
     current = new LinkedHashMap<>();
-    world.step(1, stepSeconds);
+    // 所有车一起走到最早的预计接触时刻，剩余时间在本步内用完。
+    double remaining = stepSeconds;
+    int segments = 0;
+    while (remaining > 1e-12) {
+      double dt = remaining;
+      for (var car : cars) dt = Math.min(dt, car.sweep(ramps, remaining));
+      if (++segments >= 8 && dt < remaining) {
+        for (var car : cars) car.exhaustBudget();
+        dt = remaining;
+      }
+      for (var car : cars) car.applyTraction(dt, gripScale);
+      world.step(1, dt);
+      for (var car : cars) car.finish(dt);
+      remaining -= dt;
+    }
     steps++;
-    for (var car : cars) car.finish(stepSeconds);
+    for (var car : cars) car.end(ramps);
     if (previous.isEmpty() && current.isEmpty()) return List.of();
     List<Contact> events = new ArrayList<>();
     current.forEach(

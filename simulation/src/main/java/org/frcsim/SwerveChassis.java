@@ -29,23 +29,70 @@ public final class SwerveChassis {
       double lateralSlip,
       double normalNewtons,
       double tractionImpulse,
-      double gripLimit) {
+      double gripLimit,
+      double gap,
+      double normalImpulse,
+      int faces) {
     public double utilization() {
       if (gripLimit == 0) return 0;
       return tractionImpulse / gripLimit;
     }
   }
 
+  /** 一步内的硬件接触。部件序号与 Underbody.parts 一致，冲量单位为 N·s。 */
+  public record BodyContact(
+      int part,
+      Vector3 point,
+      Vector3 normal,
+      int faces,
+      double normalImpulse,
+      double tangentImpulse) {}
+
+  public record Support(double gap, double normalImpulse, double upwardImpulse) {}
+
+  /** 机身原点、质心及角速度均用场地坐标。角度与角速度用弧度和弧度每秒。 */
+  public record Spatial(
+      Vector3 origin,
+      Vector3 originVelocity,
+      Vector3 center,
+      Vector3 centerVelocity,
+      double roll,
+      double pitch,
+      double rollRate,
+      double pitchRate,
+      Vector3 angularVelocity,
+      List<Support> parts,
+      List<BodyContact> contacts,
+      String firstFault) {
+    public Spatial {
+      parts = List.copyOf(parts);
+      contacts = List.copyOf(contacts);
+    }
+  }
+
   /** 蓝方场地坐标的位姿与速度，及车身坐标速度。航向和轮轴角度连续。 */
   public record State(
-      Pose pose, Velocity fieldVelocity, Velocity robotVelocity, List<WheelState> wheels) {
+      Pose pose,
+      Velocity fieldVelocity,
+      Velocity robotVelocity,
+      List<WheelState> wheels,
+      Spatial spatial) {
     public State {
       wheels = List.copyOf(wheels);
+    }
+
+    public int groundedMask() {
+      int mask = 0;
+      for (int i = 0; i < wheels.size(); i++) {
+        if (wheels.get(i).normalImpulse() > 1e-6) mask |= 1 << i;
+      }
+      return mask;
     }
   }
 
   private final Body body;
   private final Tire[] tires;
+  private final VerticalMotion vertical;
   private List<Input> inputs = Collections.nCopies(4, new Input(0, 0));
   private double yaw;
 
@@ -67,6 +114,7 @@ public final class SwerveChassis {
     body.setLinearVelocity(initial.vx(), initial.vy());
     body.setAngularVelocity(initial.omega());
     tires = spec.wheels().stream().map(wheel -> new Tire(spec, wheel, body)).toArray(Tire[]::new);
+    vertical = new VerticalMotion(body, spec, tires, yaw);
   }
 
   public void drive(List<Input> commands) {
@@ -82,20 +130,49 @@ public final class SwerveChassis {
         new Pose(center.x, center.y, yaw),
         new Velocity(velocity.x, velocity.y, body.getAngularVelocity()),
         new Velocity(local.x, local.y, body.getAngularVelocity()),
-        Arrays.stream(tires).map(Tire::state).toList());
+        Arrays.stream(tires).map(Tire::state).toList(),
+        vertical.state());
+  }
+
+  void begin(double dt, long step) {
+    for (var tire : tires) tire.begin(dt);
+    vertical.begin(step);
+  }
+
+  double sweep(List<Ramp> ramps, double remaining) {
+    return vertical.sweep(ramps, remaining);
+  }
+
+  void exhaustBudget() {
+    vertical.invalidate("步内接触分段超限");
   }
 
   void applyTraction(double dt, DoubleBinaryOperator gripScale) {
-    for (int i = 0; i < tires.length; i++) tires[i].predict(inputs.get(i), dt, gripScale);
+    try {
+      for (int i = 0; i < tires.length; i++) tires[i].predict(inputs.get(i), dt);
+    } catch (ArithmeticException failure) {
+      vertical.invalidate(failure.getMessage());
+      throw failure;
+    }
+    if (vertical.active()) {
+      yaw += vertical.solve(dt, gripScale);
+      return;
+    }
+    for (var tire : tires) tire.prepareFlat(dt, gripScale);
     // 前后交替，避免始终偏爱第一只轮。每轮在本步的累计冲量始终受同一摩擦圆限制。
     for (int pass = 0; pass < 8; pass++) {
-      for (var tire : tires) tire.solve();
-      for (int i = tires.length - 1; i >= 0; i--) tires[i].solve();
+      for (var tire : tires) tire.solveFlat();
+      for (int i = tires.length - 1; i >= 0; i--) tires[i].solveFlat();
     }
+  }
+
+  void end(List<Ramp> ramps) {
+    vertical.end(ramps);
   }
 
   void finish(double dt) {
     yaw += body.getChangeInOrientation();
     for (var tire : tires) tire.finish(dt);
+    vertical.finish(dt, yaw);
   }
 }

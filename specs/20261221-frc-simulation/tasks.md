@@ -8,7 +8,7 @@
 
 - [x] 用户批准 r6 的轮胎条件、直坡、车底、传感器及整车对照。r4 平路、七份轨迹、估计与相机的对照版本为 `08e7202`。每段保留命令、日志和缺口，验收后沿原任务分支分段提交推送。
 - [x] **第一段，胎况和梁高。** FR-14、17–18。`gradle/simtest.gradle → WorldOptions → TrainingWorld → Chassis` 只改本车。移除训练场材质回调、紫色标线和旧判据，`arena-north` 改为平路对照。补 `DefenderLog` 和 `DefenseChecks`。按 T16、T02–03 验单项、组合、别名、坏输入、对手不变。同步启动文档，标明梁高尚未接入坡面。
-- [ ] **第二段，先在库里验证支撑和托底。** FR-15、17–19。纯库增加 `Ramp`、`GroundContact`、`VerticalMotion`，由 `Arena`、`SwerveChassis`、`Tire`、`ChassisSpec` 接入。按 T01–02、T17、T20 先做直坡轮缘和长梁中段的手算对照，再试高低梁、倒角近似对照、偏心板、镜像、退回、双车推挤、飞行与步长减半。确认原车速度区间是否确有离地窗口。若不满足，先查几何、惯量与接触，不加起跳开关或强制锁车。
+- [x] **第二段，先在库里验证支撑和托底。** FR-15、17–19。纯库增加 `Ramp`、`GroundContact`、`VerticalMotion`，由 `Arena`、`SwerveChassis`、`Tire`、`ChassisSpec` 接入。按 T01–02、T17、T20 先做直坡轮缘和长梁中段的手算对照，再试高低梁、倒角近似对照、偏心板、镜像、退回、双车推挤、飞行与步长减半。确认原车速度区间是否确有离地窗口。若不满足，先查几何、惯量与接触，不加起跳开关或强制锁车。
 - [ ] **第三段，用同一车身驱动传感器和整车试验。** FR-15–19。`Obstacles → ArenaLayout` 建一座坡，`Chassis` 装配车梁与 MK5n 四角底板。`ArenaModel` 传两车快照，`PhoenixSwerve` 回填设备，`DriveIOSim` 与两种相机共用机身姿态。`DefenseZone` 调整绕行。`SimScenario` 注册 `arena-ramp`，`ArenaScenario` 送输入，`RampChecks` 读本次日志。按 T18、T20、T05、T07、T11 验真腾空与托底，核对三种高度的同输入样本。主源码只改 SIM 接线，防止真值进入控制。
 - [ ] **第四段，驾驶与回看。** FR-15–19。更新原训练 GLB、标线、轮廓、布局和来源。按 T19 复核直面、坡脚与端面，拍同视角高低梁的承重点、轮载和飞行画面。对照冲坡、平路绕行和落地停车，分别记录软件驾驶、真人操作和 Windows DS 覆盖。未测项单列。
 - [ ] **复核与交付。** FR-14–19。按 T19 复测原赛道、普通测试、实车包隔离和原生回放。复查实际 diff 和新增文件，对照[工程取舍](plan.md#工程取舍与反思)走一遍移坡、换车和加腹板。按[文档归属](../../docs/AGENTS.md)同步入口、日志、时序、场景和练习场说明。依[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)续写 [report.md](report.md)，嵌入本次 AdvantageScope 截图并随报告入库，保留 r4 原始结果。
@@ -21,6 +21,13 @@
 - `course-auto -Pcourse=sprint` 新轮两趟完成（`54790638 / c1072dc3`），`-PwheelWearMm=1` 三趟有效样本都在 Q 折返失败（`0543e1ce / 3a13c260 / 6a9e739d`），x 分别到 14.734、14.761、14.759 m。`3a13c260` 前进约 10 m 时，实际轮程 10.004 m，按名义半径 10.205 m，真实位移 10.007 m，融合 10.046 m，峰值滑速 0.0012 m/s。最远时融合与真值只差约 4 mm，已超过 14.5 m 目标约 26 cm。控制结果为 SUCCESS 仍不计过关。保留实际控制和判分。
 - T02–03 的驾驶、顶墙、静止与侧撞对照 `5294e8fd / 9a3c3b99 / 47248e44 / b3fe9e1d`。`arena-defense -Pdefender=press` 原胎与组合 `997480bf / 46098e28` 对手配置一致。`arena-optics`、`arena-power`、2024–26 三图 `arena-passage` 传轮胎条件通过（`29901d0f / 9440e896 / 88007e6e / 2225efad / 7e662f1f`）。`run -PwheelWearMm=1` 进入训练场且无驾驶输入。两别名冲突、净空不足、旧场景、非法倍率、历史图梁高、回放、练习构建、原厂选项共九次按预期拒绝。手动 GUI 和 DS 留到 T19。
 - 首轮磨损 `1f95be92`、两趟紧逼 `4e899cf5 / c41b157d`、两趟侧撞 `9bf90f8a / 09db6747` 和一趟旧轮折返 `10267e1a` 分别丢了 27.5、2.5、10、5、25、2.5 ms，已作废并另跑。侧撞 `09db6747` 的回调间隔达到 43.57 ms，该批求解 1.36 ms。没有改动子步预算或丢时门槛。
+
+### 第二段验收 · 纯库直坡与受力
+
+- T01–02。将 `simulation/src`、`build.gradle` 和 [Passage](../../simulation/src/example/java/example/Passage.java) 复制进临时 Gradle 消费工程 `/tmp/r6-independent.ZQEaVzh9`，`run :simulation:test :simulation:passage dependencies --configuration runtimeClasspath` 通过。运行时只有本库和 dyn4j 5.0.2。两组相同结果，只有 0.90 m 车斜过 1.00 m 门碰壁。另用不含机器人类的依赖从源码编译年度设备桥。主工程 `./gradlew build :simulation:test :simulation:passage simChecks simScenarios distZip` 通过，普通测试 297 项、simChecks 6 项。正式 runtimeClasspath、jar（含源码备份）及 zip 均无物理库、dyn4j 或桌面实现。
+- T17。`./gradlew :simulation:test :simulation:passage`，56 项通过。样车 46.2 kg，轴距 602.722 mm，轮半径 50.8 mm。纯库从静止给线性转矩转速输入，轮端峰值 7 N·m。0.685 m/s 未整体离地，0.805 m/s 短暂离地 12.5 ms。2.785 m/s 时 2.5 与 1.25 ms 步长均在 1.095 s 开始完整腾空，持续 152.5 ms。首次落地 x 相对坡脊 −661.63 / −662.79 mm，原点峰高 118.05 / 116.40 mm，首次着陆 25 ms 内法向冲量 32.63 / 32.69 N·s。空中刹车、无动力能量、恒坡加速度、偏轮、侧壁、反复正反过坡、穿入和无效首步见 [RampMotionTest](../../simulation/src/test/java/org/frcsim/RampMotionTest.java)。
+- T20。[相切与干涉](../../simulation/src/test/java/org/frcsim/RampGeometryTest.java)和[运动对照](../../simulation/src/test/java/org/frcsim/UnderbodyTest.java)都通过。正对时约 0.845 m/s，100 与 69.85 mm 擦过，44.45 mm 托底。后者在约 2.485 m/s 能靠惯性通过。由其他车推离后四轮能恢复。方形及内缩底板都是前板先碰，单侧慢推先碰前横梁。加中央腹板会托住高梁车，偏置板能改变受力与倾角。前方 60 mm 背板在这条线上没有承重。只改底面摩擦，0 时低梁滑过，0.20 / 0.40 受阻。重心 0.15 / 0.30 m 的同一低梁样本均有持续承重。试验发现逐点更新会放大细小左右次序偏差，改为每轮迭代先一起分配支撑，再一起更新摩擦。对称放置的高低梁、偏心腹板与侧向镜像重新复核。
+- 刚性轮约 4.775 m/s 直撞坡口会超过 30° 可信范围，已作为失效反例保留。T18 另查原车从起点持续全推工况。可用现有手柄慢速键整段全推，在坡前释放慢速键选择助跑长度。独立试跑后冻结输入，不调物理参数或改验收门槛。
 
 最大风险是尖棱与硬件同时承重时的求解稳定性。T17、T20 没有通过时可保留已独立验收的胎况功能。若需要换引擎、改实车控制或模型标定、移动坡或放宽验收，先带失败证据在本目录重审。
 
