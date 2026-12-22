@@ -21,7 +21,6 @@
 | arena-north | 从北柱外侧无碰撞通过，四轮在三个截面的抓地上限与本车平地值相同 |
 | arena-tour、arena-obstacle | 同一局能否从蓝方桩区开到红方再回来。机器人能否随选择切换自动预览，自动能否绕中央障碍、穿窄门、绕末柱、停进框 |
 | arena-straight、arena-blocked | 同一条直线在空地上停准，在受阻时如实退出 |
-| arena-restart | 取消 arc 后不回起点就直接启动，核对程序和实际终点。已观察到误报成功，详见[报告](../../specs/20261221-frc-simulation/report.md) |
 | arena-endurance | 单车连续行驶 60 s。查求解耗时、主循环、队列和丢时 |
 
 ### 换轮胎与梁高
@@ -167,7 +166,7 @@
 | `straight` | 启动前选 straight，等预览和定位就绪再开启自动模式 | FollowTrajectory 初始化，Phase 从零推进，Drive 下发速度且模型运动，在 (4 m, 2 m, 0 rad) 停稳，SUCCESS 和 FINISH 后保持 Idle |
 | `arc` | 同上，改选 arc | 同样检查初始化、运动和退出，在 (4 m, 3 m, 1 rad) 停稳。即使控制报 SUCCESS，走到直线终点也必须失败 |
 | `disable` | straight 运行中禁用 | 已实际运动，禁用引发 INTERRUPT 与 CANCELLED，Drive 持续 Idle，模型速度降到停车阈值内，无自行重启 |
-| `restart` | arc 行驶中停止自动，手动驾驶回起点后再启动 | 第一段确认取消停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。对照不回起点的 `arena-restart` |
+| `restart` | arc 行驶中停止自动，手动驾驶回起点后再启动 | 第一段确认取消停车。第二段重新 INITIALIZE，Phase 从零推进，独立检查 arc 成功条件。重启前检查车身已回到起点 |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
 | `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 

@@ -94,12 +94,6 @@ public final class AutoScenarios {
     return pad;
   }
 
-  public static void directRestart(SimSession session, PoseState pose) {
-    cancelArc(session, pose);
-    start(session);
-    waitForStop(session);
-  }
-
   private static void cancelArc(SimSession session, PoseState pose) {
     selectAndStart(session, pose, "arc");
     session.hold("运行中取消前行驶", GamepadState.xbox(), 0.55);

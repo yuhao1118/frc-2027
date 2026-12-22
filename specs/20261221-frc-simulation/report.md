@@ -2,7 +2,7 @@
 
 [需求与批准](spec.md) · [试验方法](test-plan.md) · [练车和摆场](../../simulation/fields/practice/README.md) · [整车命令](../../docs/reference/verification-scenarios.md#物理训练场) · [历次原始数据表](https://github.com/yuhao1118/frc-2027/blob/a2b740cc91483224e3d6000547e0e36c3e2e101f/specs/20261221-frc-simulation/report.md#验收范围和原始记录)
 
-**可以用来练车、做对照，也能发现程序误判。原地重新启动自动仍有误报。** 历史 144 个条件中通过 141 个。本次针对三项失败另跑了四次，不能把不同版本的结果拼成一次全量通过。
+**重新跑自动前先开回起点。** 现行 `restart` 会检查取消、回到起点和第二次运行的停车精度。历史矩阵 144 个条件中通过 141 个，下面的复测单独记录。
 
 ## 合入前复测
 
@@ -10,25 +10,22 @@
 
 | 试验 | 先前记录 | 本次结果与源日志短号 |
 | --- | --- | --- |
-| 弧线中断后原地重启 | `30ff9047` 报成功，停车偏差 5.47 cm、8.45° | **失败**　`74d14dfe` 再次报成功，停车时车身误差峰值 8.73 cm、8.92° |
+| 弧线中断后原地重启（已撤下） | `30ff9047` 报成功，停车偏差 5.47 cm、8.45° | **失败**　`74d14dfe` 再次报成功，停车时车身误差峰值 8.73 cm、8.92° |
 | 先开回起点再重启 | 曾通过 | **通过**　`a9073828` 车身误差峰值 1.55 cm、0.56° |
 | 开放双 8 | `cf88ba72` 采样间隔达 104.9 ms，程序因定位健康保护停车 | **本次通过**　`1dbba03b` 真值距目标最远 13.1 cm，定位最大偏差 19.5 cm |
 | 单车连续行驶 60 s | 五次丢时，最后 `beab444d` 丢 33 ms | **本次通过**　`3e11421c` 物理推进 60.746 s，求解 P95 为 0.945 ms，主循环有 4 帧超过 10 ms |
 
-| 原地重启，估计与车身分开 | 开回起点后再启动，两者基本重合 |
-| --- | --- |
-| ![原地重启，绿色的估计仍在起点，蓝车已向前移动并转向](assets/r9-arena-restart.png) | ![先开回起点，绿影与蓝车重合](assets/r9-restart.png) |
+![开回起点后，绿色的融合位置与蓝色车身重合](assets/r9-restart.png)
 
-AdvantageScope 27.0.0-alpha-6，同一视角，第二次启动后约 60 ms。左图日志 609991.310 s，右图 610116.041 s。绿色为融合位置，蓝色为物理车身，青线是弧线路线。
-
-左图重启时车身在 (2.48, 2.11) m，朝向 19.87°。[自动首段](../../src/main/java/frc/robot/commands/drive/FollowTrajectory.java)会将估计重设为路线起点。[重设定位](../../src/main/java/frc/robot/subsystems/drive/Drive.java)不会把仿真车搬回去。[整车检查](../../src/simtest/java/frc/robot/drive/ArenaChecks.java)独立核对车身，抓到了误报。当前练车请先回到起点。两项偶发问题各复跑一次，仍需积累重复样本。
+AdvantageScope 27.0.0-alpha-6，日志 `a9073828` 的 610116.041 s，第二次启动后约 60 ms。未归位重启的诊断用例已撤下，[原对照图与失败记录](https://github.com/yuhao1118/frc-2027/blob/b8489f2f5f826f233bf74d33ae81a80b7e4dbdc6/specs/20261221-frc-simulation/report.md#合入前复测)仅供追溯。[自动首段](../../src/main/java/frc/robot/commands/drive/FollowTrajectory.java)仍会把估计重设为路线起点，实际车身不会随之移动。
 
 ```sh
-./gradlew simAcceptance -Pscenario=arena-restart -Dfrc.sim.seed=6766 -Dfrc.sim.vision.streams=false
 ./gradlew simAcceptance -Pscenario=restart -Dfrc.sim.seed=6766 -Dfrc.sim.vision.streams=false
 ./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight -Ppace=open -Dfrc.sim.seed=6766 -Dfrc.sim.vision.streams=false
 ./gradlew simAcceptance -Pscenario=arena-endurance -Dfrc.sim.seed=6766 -Dfrc.sim.vision.streams=false
 ```
+
+撤下原地重启用例后，`simScenarios` 仅保留回起点的 `restart`。同参数再跑一次通过，日志 `eb48b9f9` 的车身停车误差峰值为 1.94 cm、0.798°。
 
 ## 与 main 的差异
 

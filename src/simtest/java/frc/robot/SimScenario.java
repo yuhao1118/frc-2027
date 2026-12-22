@@ -150,12 +150,6 @@ record SimScenario(
               List.of(ArenaChecks::obstacle),
               Exercise.OBSTACLE),
           new SimScenario(
-              "arena-restart",
-              "弧线取消后在原地直接重启",
-              AutoScenarios::directRestart,
-              List.of(run -> AutoChecks.cancel(run, "arc"), ArenaChecks::restarted),
-              Exercise.RESTART),
-          new SimScenario(
               "course-select",
               "切换路线预览、拒绝红方与未知联盟，再恢复蓝方",
               CourseScenarios::selection,

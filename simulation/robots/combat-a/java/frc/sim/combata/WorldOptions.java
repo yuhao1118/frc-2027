@@ -73,7 +73,6 @@ public record WorldOptions(
     OBSTACLE,
     STRAIGHT,
     BLOCKED,
-    RESTART,
     COURSE_AUTO,
     COURSE_CANCEL,
     COURSE_BLOCKED,

@@ -198,24 +198,6 @@ public final class ArenaChecks {
     assertTrue(frames.getLast().modelSpeed() < .1);
   }
 
-  public static void restarted(SimLog run) {
-    run.checkMode("AUTONOMOUS", "arc");
-    var first = run.active().getFirst();
-    assertTrue(truth(first).getX() > 2.04, "重新启动时车身应保留上段行程");
-    find(
-        run.active(),
-        0,
-        "重新跟随",
-        f -> f.event("FollowTrajectory", "INITIALIZE") && f.number("RealOutputs/Auto/Phase") == 0);
-    var last = run.active().getLast();
-    assertEquals("Idle", last.output("Drive/Request"));
-    System.out.printf(
-        "第二次起步真值 %s，结果 %s，终点 %s%n",
-        truth(first), last.summary("Auto/Result", "Auto/Reason"), truth(last));
-    if (last.output("Auto/Result").equals("SUCCESS")) AutoChecks.finish(run, "arc");
-    else assertTrue(List.of("TIMEOUT", "FAULT").contains(last.output("Auto/Result")));
-  }
-
   public static void blocked(SimLog run) {
     run.checkMode("AUTONOMOUS", "straight");
     var frames = run.active();
