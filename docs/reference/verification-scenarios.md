@@ -46,7 +46,7 @@
 
 ### 冲坡、回中和托底
 
-坡就在[练习场](../../simulation/courses/practice-v3/README.md)北边。开 [SimGUI 或 DS](../guidance/acceptance.md#人辅助验收) 后从 (8.50, 7.15) 朝东可直接驶上去，走 y=5.80 可绕开。启动时车角不能压坡。无需开启某个考题。用 [AdvantageScope 视图](../../dashboards/advantagescope/README.md) 分别看展示车、底部承重、轮速和真值变化。
+坡就在[练习场](../../simulation/fields/practice/README.md)北边。开 [SimGUI 或 DS](../guidance/acceptance.md#人辅助验收) 后从 (8.50, 7.15) 朝东可直接驶上去，走 y=5.80 可绕开。启动时车角不能压坡。无需开启某个考题。用 [AdvantageScope 视图](../../dashboards/advantagescope/README.md) 分别看展示车、底部承重、轮速和真值变化。
 
 ```bash
 ./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=fast
@@ -120,7 +120,7 @@
 
 ### 同一场地的绕桩与长边折返
 
-按[摆场单](../../simulation/courses/practice-v3/README.md)摆车，自动路线见[机器人部署资源](../../src/main/deploy/README.md)。人开时从 DS 选路线，`-Pcourse` 只配置模拟起点。整车脚本代替司机在 DS 里选择，`-Ppace` 只传给脚本。换路线不搬车。
+按[摆场单](../../simulation/fields/practice/README.md)摆车，自动路线见[机器人部署资源](../../src/main/deploy/README.md)。人开时从 DS 选路线，`-Pcourse` 只配置模拟起点。整车脚本代替司机在 DS 里选择，`-Ppace` 只传给脚本。换路线不搬车。
 
 ```sh
 ./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight -Ppace=standard

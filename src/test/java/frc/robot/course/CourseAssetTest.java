@@ -27,7 +27,7 @@ import org.wpilib.math.geometry.Transform3d;
 class CourseAssetTest {
   @Test
   void sameTagsInRobotAndCoprocessor() throws Exception {
-    var json = Path.of("simulation/courses/practice-v3/practice-v3.json");
+    var json = Path.of("simulation/fields/practice/practice-v3.json");
     var pv = Jsonb.instance().type(Field.class).fromJson(Files.readString(json));
     var estimator = new PhotonPoseEstimator(pv, new Transform3d());
     for (var field :

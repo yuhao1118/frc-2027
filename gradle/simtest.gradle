@@ -6,7 +6,13 @@ import java.time.Instant
 // simadapter 与机器人源码独立编译。桌面组合根与整车场景才可同时看到两者。
 sourceSets {
     course {
-        java.srcDirs = ['simulation/courses/java','simulation/courses/practice-v3/java']
+        java.srcDirs = [
+            'simulation/src/course/java',
+            'simulation/fields/crescendo/java',
+            'simulation/fields/reefscape/java',
+            'simulation/fields/rebuilt/java',
+            'simulation/fields/practice/java'
+        ]
     }
     simadapter {
         java.srcDirs = ['simulation/wpilib2027']

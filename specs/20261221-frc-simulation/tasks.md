@@ -79,6 +79,8 @@
 
 ## 交付复核
 
+- [x] 2026-12-22 按用户要求把场地整理到 [fields](../../simulation/fields/) 下，三届比赛按赛题名分目录，通用练习场放在 practice。启动参数、布局标识、自动路线和几何保持原值。Spotless Java、SeasonGeometryTest、CourseAssetTest、FieldStartupTest 通过，共 9 项测试。
+
 - [x] 复核每个新增类型的调用方、删除的职责、余下对 main 的改动和外部原生依赖。按[文件归属](plan.md#预计目录和依赖)列新增、移动、修改、删除及每项用途。分别对比原 main 和 r6，移目录不得冒充减少代码。检查旧硬限位引用和练习判分是否完全移除，历史资料除外。
 - [x] 更新[方案列出的操作入口](plan.md#做减法的代价)。从“换坡”和“换相机”各走一次，再核对“换自动跟随增益”不会要求重做场地。确认开发、设备、测试和仪表盘文档一致。
 - [x] 对照[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)逐项复查。在 [report.md](report.md) 新增 r8 结果与本轮 AdvantageScope 原生截图。保留失败与无效样本，普通测试、整车、回放、平台、真人和实车分别判定。

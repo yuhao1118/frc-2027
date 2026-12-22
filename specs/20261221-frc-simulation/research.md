@@ -40,7 +40,7 @@
 ## 主工程到底可以再删哪些
 
 - [HardStopSim](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/main/java/frc/robot/lib/hardware/simulation/HardStopSim.java) 在工程内只有[测试](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/test/java/frc/robot/lib/hardware/simulation/HardStopSimTest.java)和指导文档引用。已有[机构设计](../20261211-mechanism-superstructure-standard/spec.md)保留它给没有内置限位的模型。迁移工具和测试，不改真实的复位处理。
-- [TrainingWorld](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/TrainingWorld.java#L90-L97) 同时挂载绕桩和穿门判分。两者和[判分目录](../../simulation/courses/practice-v3/scoring/org/frcsim/course/)五个类合计 906 行。日志复算、场地标线和仪表盘另有引用。这里给出的是受影响旧代码量，净减量要等实施后再算。
+- [TrainingWorld](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/TrainingWorld.java#L90-L97) 同时挂载绕桩和穿门判分。两者和[判分目录](https://github.com/yuhao1118/frc-2027/tree/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/courses/practice-v3/scoring/org/frcsim/course/)五个类合计 906 行。日志复算、场地标线和仪表盘另有引用。这里给出的是受影响旧代码量，净减量要等实施后再算。
 - [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java#L177-L184) 当前写实际位姿。[FollowTrajectory](../../src/main/java/frc/robot/commands/drive/FollowTrajectory.java#L226-L234) 已经写目标，[PoseState](../../src/main/java/frc/robot/robotstate/PoseState.java#L46) 已经写估计。[Robot.java](../../src/main/java/frc/robot/Robot.java#L125-L146) 在 SIM 同时使用 [AdvantageKit 的 NT4 和 WPILOG 输出](https://docs.advantagekit.org/getting-started/installation/existing-projects/)。迁移真值的写出位置即可，无需 MuJoCo 连接仪表盘或单独启动网络服务。
 
 ## 6766 的现有证据

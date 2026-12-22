@@ -38,7 +38,7 @@
 
 ## 人辅助验收
 
-手动入口默认进入[综合训练场](../../simulation/courses/practice-v3/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。自动来自[机器人菜单](../../src/main/deploy/README.md#通用练习路线)，在 DS 选项中切换只改变预览。取消后先开回起点，核实车身、车头与预览重合，再启动。直接重跑可能让定位在新起点、车身还在半路。
+手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。自动来自[机器人菜单](../../src/main/deploy/README.md#通用练习路线)，在 DS 选项中切换只改变预览。取消后先开回起点，核实车身、车头与预览重合，再启动。直接重跑可能让定位在新起点、车身还在半路。
 
 练对抗用 `./gradlew run -PsimInput=gui -Pdefender=guard`，改成 `press` 练紧逼。DS 入口和三张历年场地也支持。默认 off。启用对手时请用开局坐标或默认位置，不能同时传 `-Pcourse` 或与对手重叠。按[双车对照](../reference/verification-scenarios.md#双车对抗与侧撞)查接触和运动。对手只在自己的区域选目标，实际碰撞可能把车推到区外。
 
@@ -56,7 +56,7 @@
 
 1. 人启动 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=2,2,0"`，也可明确委托 Agent 启停本机 SIM。确认只加载 `halsim_ds_socket`，看到 `DriverStationSocket Initialized` 和机器人启动完成。
 2. 人把真手柄接在这台电脑，打开 FIRST DS，核实目标 **127.0.0.1**、通信正常、手柄在 0 号口。选蓝方。保持禁用，拨杆、按键、松开，观察本机程序实际读到的 [Driver 输入](../reference/logging.md)。确认 `Connected` 为真、前推 `Forward` 为正、松开回零、按钮按压与释放对应。
-3. 人选 Teleoperated 下的 `Teleop`，或按[摆车表](../../simulation/courses/practice-v3/README.md#第一次开车)先到起点再选 Autonomous 下的练习项目。核实所选项后启动机器人，按[场景](../reference/verification-scenarios.md)操作。结束松键回中、禁用、确认停车，再由启动者 `Ctrl+C` 停本次 SIM。交回启动输出指向的日志和操作时段。该路径能测外设，车辆运动仍来自仿真。
+3. 人选 Teleoperated 下的 `Teleop`，或按[摆车表](../../simulation/fields/practice/README.md#第一次开车)先到起点再选 Autonomous 下的练习项目。核实所选项后启动机器人，按[场景](../reference/verification-scenarios.md)操作。结束松键回中、禁用、确认停车，再由启动者 `Ctrl+C` 停本次 SIM。交回启动输出指向的日志和操作时段。该路径能测外设，车辆运动仍来自仿真。
 
 ### 用键盘和 SimGUI
 

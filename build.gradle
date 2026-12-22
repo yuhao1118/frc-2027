@@ -129,7 +129,7 @@ application.mainClass = ROBOT_MAIN_CLASS
 
 // 布局和路线都随本车构建。实际打包时仅练习版含该资源，旧部署目录不会影响选择。
 processResources {
-    from('simulation/courses/practice-v3/practice-v3.json') { into 'fields' }
+    from('simulation/fields/practice/practice-v3.json') { into 'fields' }
 }
 
 deployArtifact.configureApplication(application)
@@ -169,7 +169,7 @@ tasks.withType(JavaCompile) {
 
 spotless {
     java {
-        target 'src/**/*.java', 'scripts/sim/**/*.java', 'simulation/src/**/*.java', 'simulation/wpilib2027/**/*.java', 'simulation/robots/**/*.java', 'simulation/courses/**/*.java'
+        target 'src/**/*.java', 'scripts/sim/**/*.java', 'simulation/src/**/*.java', 'simulation/wpilib2027/**/*.java', 'simulation/robots/**/*.java', 'simulation/fields/**/*.java'
         targetExclude 'src/main/java/frc/robot/generated/**'
         googleJavaFormat('1.28.0')
         removeUnusedImports()

@@ -25,6 +25,7 @@ simulation/
 │   ├── defense/       可选防守车的决策与驱动，防区由场地提供
 │   └── power/         每车电池和各分路负载
 ├── src/main/c/        只负责访问官方 MuJoCo C API
+├── src/course/java/   场地共用的布置、选择与防区
 ├── wpilib2027/org/frcsim/wpilib/
 │   ├── phoenix/       控制器实际输出 ↔ 轮轴、转向、陀螺仪
 │   ├── vision/        官方相机的曝光、投影与发布
@@ -33,7 +34,11 @@ simulation/
 │   └── combat-a/      COMBAT_A 的本车模型和模拟设备接线
 │       ├── java/frc/sim/combata/   本车几何、装配和观测输出
 │       └── resources/               一份 JDK 服务声明
-└── courses/           练习场、历年几何、摆场图与标签
+└── fields/
+    ├── crescendo/     2024
+    ├── reefscape/     2025
+    ├── rebuilt/       2026
+    └── practice/      通用练习场、摆场图与标签
 src/
 ├── main/java/frc/robot/  现有启动、装配、IO、自动与赛季地图
 ├── main/deploy/choreo/   本车 Choreo 源工程和导出（包括练习自动）

@@ -79,7 +79,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 | [`robotstate/`](src/main/java/frc/robot/robotstate/) | 跨模块共享的位姿、电源和健康状态 |
 | [`field/`](src/main/java/frc/robot/field/) | 场地布局、目标点与红蓝联盟坐标变换 |
 
-[普通测试](src/test/java/frc/robot/)和[整车场景](src/simtest/java/frc/robot/)分开运行。[simulation](simulation/README.md) 管理 MuJoCo、轮胎、电池、设备适配、场地和[车型接线](simulation/robots/combat-a/)。[练习场](simulation/courses/practice-v3/README.md)可直接驾驶，[自动路线](src/main/deploy/README.md)随机器人程序提供。其他队伍也能单独复用 [驾驶站和手柄输入](scripts/sim/README.md)。
+[普通测试](src/test/java/frc/robot/)和[整车场景](src/simtest/java/frc/robot/)分开运行。[simulation](simulation/README.md) 管理 MuJoCo、轮胎、电池、设备适配、场地和[车型接线](simulation/robots/combat-a/)。[练习场](simulation/fields/practice/README.md)可直接驾驶，[自动路线](src/main/deploy/README.md)随机器人程序提供。其他队伍也能单独复用 [驾驶站和手柄输入](scripts/sim/README.md)。
 
 ## 开发文档
 

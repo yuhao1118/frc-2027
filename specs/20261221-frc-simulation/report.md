@@ -1,6 +1,6 @@
 # 这块练习场能在上车前帮我们决定什么
 
-[手动开车与摆场](../../simulation/courses/practice-v3/README.md) · [无人整车场景](../../docs/reference/verification-scenarios.md#物理训练场) · [移植物理库](../../simulation/README.md) · [测试计划](test-plan.md) · [任务与版本](tasks.md)
+[手动开车与摆场](../../simulation/fields/practice/README.md) · [无人整车场景](../../docs/reference/verification-scenarios.md#物理训练场) · [移植物理库](../../simulation/README.md) · [测试计划](test-plan.md) · [任务与版本](tasks.md)
 
 ## r8 新车上场，哪些事值得先试
 
@@ -833,7 +833,7 @@ simulation/
 ├─ src/main/             增改  物理、供电、防守和 MuJoCo 原生接口
 ├─ wpilib2027/           新增  本年度设备适配
 ├─ robots/combat-a/      迁入  本车型、接线、相机、日志和时钟
-└─ courses/practice-v3/  精简  只留场地、硬障碍、地图与放线图
+└─ fields/               迁入  三届比赛场地和通用练习场
 src/
 ├─ desktop/、practice/   删除  原桌面混合目录和练习专用程序
 ├─ main/java/            修改  同一个 Robot、设备接入和自动选择
@@ -843,7 +843,7 @@ src/
 
 按 Java、C 和头文件统计运行源码，含旧桌面与练习代码，不计测试、示例、文档和生成资产。与 r6 的 d714a99 比，运行源码增加 3,730 行、删除 5,090 行，净减 1,360 行。其中比赛工程 `src/main/java` 净减 477 行。与起始 main 的 1b3b6de 比，全套运行源码净增 4,828 行，`src/main/java` 净减 51 行。代价是桌面物理仿真需要 CMake、JNI 和锁定版本的 MuJoCo。
 
-- **改坡**从 [Obstacles.java](../../simulation/courses/practice-v3/java/org/frcsim/course/Obstacles.java) 出发，同步放线图与 AdvantageScope 模型，用 CourseAssetTest 和过坡场景查实体与路线的间距。
+- **改坡**从 [Obstacles.java](../../simulation/fields/practice/java/org/frcsim/course/Obstacles.java) 出发，同步放线图与 AdvantageScope 模型，用 CourseAssetTest 和过坡场景查实体与路线的间距。
 - **换相机**把机器人知道的安装参数写在 [VisionConfig](../../src/main/java/frc/robot/subsystems/vision/VisionConfig.java)，模拟实际装偏和遮挡看 [Cameras](../../simulation/robots/combat-a/java/frc/sim/combata/Cameras.java)。环境不替程序改权重。
 - **改跟随**看车端 [pathplanning](../../src/main/java/frc/robot/pathplanning/) 与[自动入口](../../src/main/java/frc/robot/opmode/auto/)，同一套场地可以直接复跑。换车从 [Combat A 接线示例](../../simulation/robots/combat-a/) 开始。
 
@@ -879,7 +879,7 @@ src/
 
 这张图是 SimGUI 入口的实时连接。取自 `akit_26-12-22_12-35-04.wpilog` 对应运行，约 571014.04 s。车停在北侧坡前，三维原点 (8.50, 7.15, 0) m。关闭的对手没有残影。全新会话选择普通 NetworkTables 时，只有场地模型能显示。切换到菜单中带 `(AdvantageKit)` 的项，驾驶页 31 个绑定全部有了数据。
 
-使用 16.518 × 8.043 m 的 `practice-v3`。没有新增比赛项目或切区开关。[放样图](../../simulation/courses/practice-v3/field.svg)里北侧黄黑坡只用于仿真，原有七条轨迹无需实搭坡。2024–26 历年场地只做平面驾驶、固定障碍与标签。原 r4 日志仍可回放，查看旧地毯请用[当时的布局和资产](https://github.com/yuhao1118/frc-2027/tree/08e72020da6dfd47f3ca27fe5be65f8ac0956722/dashboards/advantagescope)。
+使用 16.518 × 8.043 m 的 `practice-v3`。没有新增比赛项目或切区开关。[放样图](../../simulation/fields/practice/field.svg)里北侧黄黑坡只用于仿真，原有七条轨迹无需实搭坡。2024–26 历年场地只做平面驾驶、固定障碍与标签。原 r4 日志仍可回放，查看旧地毯请用[当时的布局和资产](https://github.com/yuhao1118/frc-2027/tree/08e72020da6dfd47f3ca27fe5be65f8ac0956722/dashboards/advantagescope)。
 
 ### 怎样看出车架在坡上
 
@@ -1288,7 +1288,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 
 #### 这套东西明年怎么带走
 
-- 要改坡的位置、朝向或剖面，先改[练习场障碍](../../simulation/courses/practice-v3/java/org/frcsim/course/Obstacles.java)，再校对 [3D 美术资产](../../dashboards/advantagescope/assets/Field3d_6766TrainingV3/SOURCE.md)、摆场图和已有轨迹的净空。坡的受力取自数值几何，改美术模型不会搬动实体。
+- 要改坡的位置、朝向或剖面，先改[练习场障碍](../../simulation/fields/practice/java/org/frcsim/course/Obstacles.java)，再校对 [3D 美术资产](../../dashboards/advantagescope/assets/Field3d_6766TrainingV3/SOURCE.md)、摆场图和已有轨迹的净空。坡的受力取自数值几何，改美术模型不会搬动实体。
 - 要换底盘或加一块低腹板，在[训练车装配](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/src/desktop/java/frc/robot/sim/Chassis.java)给出实际位置、长宽和底面高度。坡和课程都不用动。现成的[库用例](https://github.com/yuhao1118/frc-2027/blob/d714a99ae0c9d2b25293be1b61fcbfd991b860a8/simulation/src/test/java/org/frcsim/UnderbodyTest.java)里，给高梁加低腹板也能托住整车。不要在控制器中加“某个高度必定过不去”的分支。
 - 跨年带走 [simulation](../../simulation/README.md) 的 Java 库、需要的年度设备桥和赛道。纯库只需要 dyn4j。全车仍通过 Phoenix、模拟相机和配电读数工作。实车软件无需知道直坡。模型用水平刚体处理墙柱和两车接触，另外计算轮子和底部硬件的支撑、重力与姿态。墙和对手不会因腾空而被跨过。平路没有模拟悬挂起伏或完整翻滚。
 - 以 `08e7202` 为界，`src/main` 只有 DriveIOSim、VisionAssembly 和两种相机实现的三份文件有 SIM 接线改动，合计 +25 / −15 行。估计器、控制器、动力参数、机器人状态、设备订阅和标称轨迹未改变。代码检查及分发复核见[实施任务](tasks.md#第四段验收)。
@@ -1624,7 +1624,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 
 ## r4 历史基线
 
-下面保留更换直坡前的训练结果与原始图片。旧版低抓地地毯、场地艺术资产和启动步骤适用于 [08e7202](https://github.com/yuhao1118/frc-2027/tree/08e72020da6dfd47f3ca27fe5be65f8ac0956722)。当前运行按[本页开头](#直坡车底与定位--r6)及[练习场说明](../../simulation/courses/practice-v3/README.md)执行。
+下面保留更换直坡前的训练结果与原始图片。旧版低抓地地毯、场地艺术资产和启动步骤适用于 [08e7202](https://github.com/yuhao1118/frc-2027/tree/08e72020da6dfd47f3ca27fe5be65f8ac0956722)。当前运行按[本页开头](#直坡车底与定位--r6)及[练习场说明](../../simulation/fields/practice/README.md)执行。
 
 ![比赛尺寸练习场，蓝方绕桩、中线一块桁架、红方窄门和长边折返](assets/r4-obstacle.png)
 
@@ -1643,7 +1643,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 
 ## 比赛尺寸训练场 · practice-v3
 
-**想直接开车，先看[摆场与驾驶](../../simulation/courses/practice-v3/README.md)。** 同一块 16.518 × 8.043 m 的地毯上可以手动穿区，也可以选四项自动。仅搭蓝方标线用 7.50 × 4.00 m。缓冲和放标签的位置另留。往年和旧训练版本的记录见后文。
+**想直接开车，先看[摆场与驾驶](../../simulation/fields/practice/README.md)。** 同一块 16.518 × 8.043 m 的地毯上可以手动穿区，也可以选四项自动。仅搭蓝方标线用 7.50 × 4.00 m。缓冲和放标签的位置另留。往年和旧训练版本的记录见后文。
 
 ### 进场先跑这一趟
 
@@ -1783,7 +1783,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 | 6782 | **+11.11** | −1.06 | +8.41 | −0.80 |
 | 6783 | +7.42 | +0.56 | **+13.60** | −1.01 |
 
-1. 在 `87d769f` 的独立副本，复制 [Choreo 模板](../../simulation/courses/practice-v3/choreo/) 中的工程和标准折返输入到空目录。用 2027.0.0-alpha-3 给标准折返从 first 到索引 1 的区间增加一条 MaxVelocity 2.85 m/s。保留原有全程约束，最大加速度 2.25 m/s²。原版有 221 个样本、时长 11.003 s。重求解后此处为 225 个样本、11.156 s。不同平台生成结果可能有小差别。
+1. 在 `87d769f` 的独立副本，复制 [Choreo 模板](https://github.com/yuhao1118/frc-2027/tree/87d769f45210c88a9cfb78dbfcb77b0232711b15/simulation/courses/practice-v3/choreo/) 中的工程和标准折返输入到空目录。用 2027.0.0-alpha-3 给标准折返从 first 到索引 1 的区间增加一条 MaxVelocity 2.85 m/s。保留原有全程约束，最大加速度 2.25 m/s²。原版有 221 个样本、时长 11.003 s。重求解后此处为 225 个样本、11.156 s。不同平台生成结果可能有小差别。
 2. 只在该副本替换 `src/main/deploy/choreo/practice-v3-6766-a-standard-sprint.traj`。对应成绩卡的 2.85 组，工作区只有这一条导出有变化。两种版本分别从全新 JVM 启动。不要把对照工程拷到正式部署目录。
 3. 用下方命令，条件选 nominal、weak，种子按表。全程使用原版中间 pass、末端 settle 和 10 cm 判据。两版均保留本车 3 m/s 速度预算。这里调的是规划目标，反馈纠偏时的实际速度可以超过参考值。
 
@@ -2020,7 +2020,7 @@ ascope source sim --mode nt4-akit --session frc-review --json
 
 ## 哪些可以先做，哪些必须上车
 
-**先在电脑前把容易犯的错找出来。** 一天练车的时间有限。先用 [双 8、穿桩和折返](../../simulation/courses/practice-v3/README.md)检查路线、速度预算、转向、过门、取消和停车，再让真车专门复测最小余量处。上车前可以确定哪些候选值得测，还不能保证一组最终增益适用于所有车。
+**先在电脑前把容易犯的错找出来。** 一天练车的时间有限。先用 [双 8、穿桩和折返](../../simulation/fields/practice/README.md)检查路线、速度预算、转向、过门、取消和停车，再让真车专门复测最小余量处。上车前可以确定哪些候选值得测，还不能保证一组最终增益适用于所有车。
 
 | 现在能复核 | 用到的依据 | 下次带车优先补什么 |
 | --- | --- | --- |

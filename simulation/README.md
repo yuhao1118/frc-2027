@@ -1,6 +1,6 @@
 # 四轮底盘仿真库
 
-[在训练场开车](courses/practice-v3/README.md) · [选择自动](../src/main/deploy/README.md) · [看实际运动和定位](../dashboards/advantagescope/README.md#驾驶训练场)
+[在训练场开车](fields/practice/README.md) · [选择自动](../src/main/deploy/README.md) · [看实际运动和定位](../dashboards/advantagescope/README.md#驾驶训练场)
 
 这一层接收各轴真实输出的转矩，计算车辆和周围物体怎样运动，再把结果送给模拟传感器。前轮撞到坡脚会抬头，角板可能比梁先触底。四轮都离地时转子仍能加速，车身按离地时的速度和重力运动。机器人只能根据设备读数判断自己在哪。
 
@@ -13,7 +13,7 @@
 | 车体几何、轴和接触 | [physics](src/main/java/org/frcsim/physics/) 生成 MJCF，[JNI](src/main/c/) 批量传递数据并调用 MuJoCo 3.11.0 |
 | 轮胎力、电池与防守行为 | [BrushTire](src/main/java/org/frcsim/physics/BrushTire.java)、[power](src/main/java/org/frcsim/power/)、[defense](src/main/java/org/frcsim/defense/) 只依赖独立库 |
 | 接 WPILib / CTRE / 相机 | [wpilib2027](wpilib2027/org/frcsim/wpilib/) 适配对应年度厂商接口 |
-| 修改场地或添加一种车辆 | [courses](courses/) 提供几何和标签。[robots/combat-a](robots/combat-a/) 给出本车尺寸、接线、输出与时钟 |
+| 修改场地或添加一种车辆 | [2024 Crescendo](fields/crescendo/)、[2025 Reefscape](fields/reefscape/)、[2026 Rebuilt](fields/rebuilt/) 和[通用练习场](fields/practice/) 各自维护几何。[共用代码](src/course/java/org/frcsim/course/) 处理场地选择和布置。[robots/combat-a](robots/combat-a/) 给出本车尺寸、接线、输出与时钟 |
 | 改驾驶输入或自动控制 | 在机器人[整车场景](../src/simtest/java/frc/robot/)、[普通自动](../src/main/java/frc/robot/opmode/auto/)与[部署资源](../src/main/deploy/)中修改 |
 
 ## 一次物理步
@@ -31,7 +31,7 @@
 
 ## 在同一场地增加直坡
 
-用 [Ramp](src/main/java/org/frcsim/physics/Ramp.java) 表示坡中心、总长、宽、入口竖边、脊顶高度和坡角。两个坡面为平面。碰撞和支撑使用同一几何。修改练习场只需更新[场地实体](courses/practice-v3/java/org/frcsim/course/Obstacles.java)，并复核摆场图、三维模型和路线净空。
+用 [Ramp](src/main/java/org/frcsim/physics/Ramp.java) 表示坡中心、总长、宽、入口竖边、脊顶高度和坡角。两个坡面为平面。碰撞和支撑使用同一几何。修改练习场只需更新[场地实体](fields/practice/java/org/frcsim/course/Obstacles.java)，并复核摆场图、三维模型和路线净空。
 
 车底使用离散实体。换车时从 [Chassis](robots/combat-a/java/frc/sim/combata/Chassis.java) 对照梁、各模组底板、保险杠、车轴和质心的实际尺寸。梁高从新轮平地量起。降低梁只移动梁。新加腹板要单独描述它的位置与厚度。轮载为零时还可能有车底、保险杠或其他车支撑。看[过坡验证](../docs/reference/verification-scenarios.md#冲坡回中和托底)区分这些情形。
 
