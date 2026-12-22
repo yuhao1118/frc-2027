@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="980" viewBox="0 0 1360 980" role="img" aria-labelledby="title desc">
-  <title id="title">6766 综合练习场 实地摆场图 · 蓝方横排三桩、一个中央障碍、红方窄门与长直道</title>
-  <desc id="desc">俯视图以米为单位。外框 16.518 × 8.043，蓝墙左下为原点。三个桩在 Y 等于 5，X 依次为 2、4、6。橙色绕行线和青色折返线示意行驶方向，不能当作已求解轨迹。</desc>
+  <title id="title">6766 综合练习场 实地摆场图 · 蓝方横排三桩、一个中央障碍、红方窄门、仿真直坡与长直道</title>
+  <desc id="desc">俯视图以米为单位。外框 16.518 × 8.043，蓝墙左下为原点。三个桩在 Y 等于 5，X 依次为 2、4、6。北边双面直坡仅用于仿真。橙色绕行线和青色折返线示意行驶方向，不能当作已求解轨迹。</desc>
   <defs>
     <pattern id="grid" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M0 72V0H72" stroke="#cbd8de" stroke-width="1.4" fill="none"/></pattern>
     <pattern id="pad" width="16" height="16" patternTransform="rotate(40)" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#23384c"/><path d="M0 0V16" stroke="#ffbc52" stroke-width="10"/></pattern>
@@ -67,7 +67,19 @@
     <text x="208" y="-166" class="bold brown">绕过中央障碍 → 穿门 → 绕柱入框</text>
     <path d="M582-166h30M798-288h42" fill="none" stroke="#bb4812" stroke-width="4" marker-end="url(#orange)"/>
     <path d="M720-394V-298M720-278V-182" class="dim" stroke-dasharray="6 8"/>
-    <text x="720" y="-412" class="tiny halo">防守横移</text>
+    <text x="692" y="-370" class="tiny right halo">防守横移</text>
+    <!-- 北侧直坡仅供仿真，中心 (12,7.15)，范围 1.12776 × 1.60 m。 -->
+    <g transform="translate(864 -514.8)">
+      <rect x="-40.618" y="-57.6" width="81.236" height="115.2" fill="#203545" stroke="#be7205" stroke-width="2"/>
+      <path d="M-40-52H40 M-40 52H40 M0-56V56" fill="none" stroke="#ffbd16" stroke-width="4"/>
+      <path d="M-28-29L-12-18 -28-7 M28-29L12-18 28-7 M-28 7L-12 18 -28 29 M28 7L12 18 28 29" fill="none" stroke="#fff" stroke-width="5"/>
+      <path d="M-196 0H-53M53 0H193" fill="none" stroke="#bb7415" stroke-width="2" stroke-dasharray="9 4"/>
+      <path d="M-68-7L-55 0 -68 7M68-7L55 0 68 7" fill="none" stroke="#bb7415" stroke-width="4"/>
+      <text x="61" y="-19" class="left bold halo">双面直坡 15°</text>
+      <text x="61" y="28" class="left tiny halo">y = 7.15　仅仿真</text>
+    </g>
+    <path d="M689-424.8H1055" stroke="#007a72" stroke-width="3" stroke-dasharray="12 7" marker-end="url(#teal)"/>
+    <text x="983" y="-433" class="green bold halo">平路 y = 5.90</text>
     <rect x="18" y="-136.8" width="1152" height="129.6" fill="#d6f0ee" fill-opacity=".58" stroke="#43948f" stroke-dasharray="10 6" stroke-width="2"/>
     <path d="M288-94V-50M594-94V-50M900-94V-50" stroke="#007a72" stroke-width="3"/>
     <path d="M144-72H1044" stroke="#007a72" stroke-width="4"/>
@@ -110,8 +122,8 @@
   <g class="bold"><text x="85" y="805" class="left blue">01　双 8 和变向穿桩</text><text x="520" y="805" class="left brown">02　避障与对抗</text><text x="938" y="805" class="left green">03　全场折返</text></g>
   <text x="85" y="841" class="left">桩心在 y = 5，x 依次为 2、4、6 m。</text>
   <text x="85" y="875" class="left">S 起跑绕双 8，L 起跑穿桩至 R 再回 L。</text>
-  <text x="520" y="841" class="left">橙线示意自动走法。手动可以从上方绕行，</text>
-  <text x="520" y="875" class="left">或把防守车引开再进窄门。</text>
+  <text x="520" y="841" class="left">橙线示意自动走法。手动可以走北线，</text>
+  <text x="520" y="875" class="left">选平路贴柱走，或冲坡绕远。</text>
   <text x="938" y="841" class="left">车头朝右，P 出发，Q 刹停倒回。</text>
   <text x="938" y="875" class="left">起点 (2, 1)，折返点 (14.5, 1)。</text>
   <use href="#tag" x="89" y="933"/><text x="113" y="939" class="left tiny">14 张固定 AprilTag，箭头指向黑面朝向</text>

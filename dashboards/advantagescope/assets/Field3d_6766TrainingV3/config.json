@@ -257,5 +257,26 @@
       ]
     }
   ],
-  "gamePieces": []
+  "gamePieces": [
+    {
+      "name": "Contact",
+      "rotations": [],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "stagedObjects": []
+    },
+    {
+      "name": "Axle",
+      "rotations": [],
+      "position": [
+        0,
+        0,
+        0
+      ],
+      "stagedObjects": []
+    }
+  ]
 }

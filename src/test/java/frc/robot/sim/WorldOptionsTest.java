@@ -4,12 +4,12 @@ package frc.robot.sim;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import choreo.trajectory.SwerveSample;
 import frc.robot.field.CourseField;
 import frc.robot.field.FieldAssembly;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.sim.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveConfig;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import org.frcsim.Arena;
@@ -118,20 +118,40 @@ class WorldOptionsTest {
   }
 
   @Test
-  void newObstacleExportClearsEveryPhysicalShape() {
+  void obstacleExportHasTheExpectedGatesAndEndpoints() {
     var path =
         new TrajectoryRepository().load("practice-v3-6766-a-standard-obstacle").orElseThrow();
-    var arena = new Arena(ArenaModel.STEP);
-    var layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
-    layout.practice(false);
     assertEquals(3, path.getEvents("pass").size());
     assertEquals(1, path.getEvents("settle").size());
     assertEquals(5, path.samples().getFirst().x, 1e-4);
     assertEquals(15.2, path.samples().getLast().x, 1e-4);
-    // 比每边车角多留 2 cm，覆盖 2.5 ms 内小于 8 mm 的最大参考行程。
-    for (double t = 0; t < path.getTotalTime(); t += ArenaModel.STEP) {
-      SwerveSample p = path.sampleAt(t, false).orElseThrow();
-      arena.checkFootprint(path.name(), new Pose(p.x, p.y, p.heading), .94, .94);
+  }
+
+  @Test
+  void everyPracticeExportStaysOnFlatGroundAwayFromObstacles() {
+    var arena = new Arena(ArenaModel.STEP);
+    var layout = new ArenaLayout(Course.LENGTH, Course.WIDTH, arena);
+    layout.practice(false);
+    var repo = new TrajectoryRepository();
+    var routes = new ArrayList<String>();
+    routes.add("standard-obstacle");
+    for (var course : Course.values()) {
+      routes.add("standard-" + course.id());
+      routes.add("open-" + course.id());
+    }
+    for (var route : routes) {
+      var path = repo.load("practice-v3-6766-a-" + route).orElseThrow();
+      var previous = path.samples().getFirst();
+      // 逐段检查车角最多走了多远。给每边额外留 2 cm，覆盖相邻采样之间的平移和旋转。
+      for (double t = 0; t < path.getTotalTime() + ArenaModel.STEP; t += ArenaModel.STEP) {
+        var p = path.sampleAt(Math.min(t, path.getTotalTime()), false).orElseThrow();
+        double travel = Math.hypot(p.x - previous.x, p.y - previous.y);
+        double turn = Math.abs(Math.IEEEremainder(p.heading - previous.heading, 2 * Math.PI));
+        assertTrue(travel + turn * Math.hypot(Chassis.LENGTH, Chassis.WIDTH) / 2 < .02, route);
+        arena.checkFootprint(
+            path.name(), new Pose(p.x, p.y, p.heading), Chassis.LENGTH + .04, Chassis.WIDTH + .04);
+        previous = p;
+      }
     }
   }
 

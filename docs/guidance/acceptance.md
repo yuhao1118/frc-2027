@@ -38,7 +38,7 @@
 
 ## 人辅助验收
 
-手动入口默认进综合训练场。按[布局说明](../../dashboards/advantagescope/README.md#驾驶训练场)加载综合练习场和机器人资产，选择 Connect to Simulator 并导入 [training.json](../../dashboards/advantagescope/training.json)。若要沿用原厂无障碍底盘，加 `-PsimWorld=phoenix`。裸 `run` 和原八项无人场景仍用原厂模型。练习场与自动驾驶站共用同一套物理，训练场复位只重设定位估计。[练习场](../../simulation/courses/practice-v3/README.md)允许手动跨区，到起点后再切自动。要直接摆车可用开局坐标，或用 `-Pcourse=double-eight` 锁定单项。取消自动后再跑，先手动开回对应的起点，核对车头和预览再启动。只重设定位可能出现[程序报成功，车没到位](../../specs/20261221-frc-simulation/report.md#取消后直接再跑程序说到了车真的到了吗)。
+手动入口默认进综合训练场。按[布局说明](../../dashboards/advantagescope/README.md#驾驶训练场)加载综合练习场和机器人资产，导入 [training.json](../../dashboards/advantagescope/training.json)，选择 **File → Connect to Simulator → NetworkTables (AdvantageKit)**。若选普通 NetworkTables，实时字段多一层 `/AdvantageKit`，会看得见场地却看不见车。若要沿用原厂无障碍底盘，加 `-PsimWorld=phoenix`。裸 `run` 和原八项无人场景仍用原厂模型。练习场与自动驾驶站共用同一套物理，训练场复位只重设定位估计。[练习场](../../simulation/courses/practice-v3/README.md)允许手动跨区，到起点后再切自动。要直接摆车可用开局坐标，或用 `-Pcourse=double-eight` 锁定单项。取消自动后再跑，先手动开回对应的起点，核对车头和预览再启动。只重设定位可能出现[程序报成功，车没到位](../../specs/20261221-frc-simulation/report.md#取消后直接再跑程序说到了车真的到了吗)。
 
 想练对抗，先用 `./gradlew run -PsimInput=gui -Pdefender=guard`。要换成紧逼用 `-Pdefender=press`。DS 和三张历年图也支持。默认 off。锁定单项考试、原厂底盘和起点重叠会被拒绝。手动从中央障碍下方接近，先试直接穿门，再试晃动后从北边绕门。用[双车对照](../reference/verification-scenarios.md#双车对抗与侧撞)读接触时长、路线与进框计时。对手只在自己的区域选目标，实际碰撞可能把车推到区外。
 
@@ -62,7 +62,7 @@
 
 1. 运行 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`。确认只加载 `halsim_gui`。不用 FIRST DS。在 Robot State 选 Autonomous 或 Teleoperated，保持禁用，选蓝方和对应 OpMode。
 2. 打开 **System Joysticks** 和 **Joysticks** 窗口。将 Keyboard 0 拖到 Joystick 0，已分配则直接核实。右键 Keyboard 0 打开 **Keyboard 0 Settings**，检查轴和按键。仓库[默认配置](../../simgui-ds.json)只有三轴和四个按钮。左杆 X、Y 和右杆 X 对应轴 0、1、2。四个主按钮 0 至 3 对应下、右、左、上。
-3. 测电梯时把 **Buttons → Count** 调到至少 13，为 Button 11、12 分别绑定两个空闲键。2027 的 Gamepad 用这两个按钮读方向键上、下，仅配 POV 不会触发本项目的电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。实时 NT 需加 `/AdvantageKit` 前缀。
+3. 测电梯时把 **Buttons → Count** 调到至少 13，为 Button 11、12 分别绑定两个空闲键。2027 的 Gamepad 用这两个按钮读方向键上、下，仅配 POV 不会触发本项目的电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。普通 NT 连接需加 `/AdvantageKit` 前缀，NetworkTables (AdvantageKit) 与原日志无需添加。
 4. 确认后点 Enable。电梯等复位空闲，短按上、松开，等请求成功再按下、松开。结束时回中、Disable、确认停稳，停止本次运行并记录日志时段。保留个人映射，避免将 GUI 自动保存的设置混入功能提交。
 
 ## 读日志或回放

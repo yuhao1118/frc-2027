@@ -311,7 +311,17 @@
                     "logType": "Translation2d[]",
                     "visible": true,
                     "options": {
-                      "color": "#ff00ff",
+                      "color": "#ff8c00",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Simulation/Arena/RampOutline",
+                    "logType": "Translation3d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff8c00",
                       "size": "normal"
                     }
                   },
@@ -449,6 +459,15 @@
                     "options": {
                       "color": "#ff0000",
                       "size": "bold"
+                    }
+                  },
+                  {
+                    "type": "robot",
+                    "logKey": "/RealOutputs/Simulation/GroundTruth3d",
+                    "logType": "Pose3d",
+                    "visible": false,
+                    "options": {
+                      "model": "KitBot"
                     }
                   }
                 ],
