@@ -10,7 +10,7 @@
 ./gradlew run -PsimInput=gui
 ```
 
-按[人辅助验收](../../../docs/guidance/acceptance.md#人辅助验收)选择蓝方与 0 号驾驶口，按[驾驶训练场](../../../dashboards/advantagescope/README.md#驾驶训练场)导入布局。手动开车时可以漏桩、逆穿或停下来换方向。黄色十字和方格只帮助摆位。
+按[人辅助验收](../../../docs/guidance/acceptance.md#人辅助验收)选择蓝方与 0 号驾驶口，按[驾驶训练场](../../../dashboards/advantagescope/README.md#驾驶训练场)导入布局。手动开车时可以漏桩、逆穿或停下来换方向。[驾驶画面](../../../specs/20261221-frc-simulation/report.md#练习场外观对照)里，白十字对应 L、S，黄十字在 (5,4)，蓝、红短线分别经过 P、Q。完整的测量线保留在上面的摆场图里。
 
 1. 从黄色十字 (5,4) 出发，绕过中央桁架，穿红方窄门或走外线，绕过末柱后停入绿框。再加 `-Pdefender=guard` 或 `-Pdefender=press` 观察对手堵住通道时的选择。
 2. 平路沿 y=5.80 驶过北柱与坡口之间的间隙。下一趟沿 y=7.15 正对双面直坡。两趟都去同一个绿框，比较车身姿态、打滑和停稳位置。
