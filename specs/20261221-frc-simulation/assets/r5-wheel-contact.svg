@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="610" viewBox="0 0 1440 610" role="img" aria-labelledby="title desc">
+  <title id="title">看到车身升高，怎样分辨四轮有没有离地</title>
+  <desc id="desc">同一坡面的三幅侧视示意。第一幅四轮都接触，第二幅前轮离地，第三幅四轮离地。车头朝右，假定左右车轮状态相同。图中空隙有放大，非仿真结果。</desc>
+  <defs>
+    <style>
+      text {font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;fill:#14314a}
+      .title {font-size:34px;font-weight:700}
+      .meta {font-size:19px;fill:#486378}
+      .name {font-size:24px;font-weight:650;text-anchor:middle}
+      .copy {font-size:21px;text-anchor:middle}
+      .num {font-size:19px;font-weight:650;fill:#00776b}
+      .note {font-size:20px}
+      .bottom {font-size:22px;font-weight:650}
+    </style>
+    <g id="ramp">
+      <path d="M-205 345H-178.5Q-152.25 345 -126 337.125L-94.5 327.675Q0 299.325 94.5 327.675L126 337.125Q152.25 345 178.5 345H205V363H-205Z" fill="#ffe2aa"/>
+      <path d="M-205 345H-178.5Q-152.25 345 -126 337.125L-94.5 327.675Q0 299.325 94.5 327.675L126 337.125Q152.25 345 178.5 345H205" fill="none" stroke="#ac5c16" stroke-width="3"/>
+      <path d="M-205 363H205" stroke="#8096a7" stroke-width="2"/>
+    </g>
+    <g id="wheel">
+      <circle r="11" fill="#102535"/>
+      <circle r="5.6" stroke="#dae9f2" stroke-width="2" fill="#426179"/>
+      <path d="M0 -9V-5" stroke="#fff" stroke-width="2"/>
+    </g>
+    <g id="car">
+      <path d="M-68-23L-46-64H13L58-23M-59-23H62M-46-64L-42-23M13-64L24-23M-46-64L24-23M13-64L-42-23" stroke="#3a5c73" stroke-width="6" stroke-linejoin="round" fill="none"/>
+      <path d="M-47-67H14M-60-21H67" stroke="#122f49" stroke-width="7"/>
+      <rect x="31" y="-65" width="26" height="15" rx="2" fill="#14314a"/>
+      <path d="M57-63V-52" stroke="#00a795" stroke-width="5"/>
+      <path d="M20-51H41V-59" stroke="#14314a" stroke-width="4" fill="none"/>
+      <path d="M-54-23V0M54-23V0" stroke="#506e82" stroke-width="10"/>
+      <rect x="-84" y="-22" width="168" height="14" rx="2" fill="#122f49"/>
+      <rect x="-94" y="-33" width="188" height="20" rx="3" fill="#176bb9"/>
+      <rect x="-89" y="-33" width="178" height="3" rx="1.5" fill="#4995d8"/>
+      <path d="M51-23H73M68-28L75-23L68-18" stroke="white" stroke-width="3" fill="none"/>
+      <text x="0" y="-17" style="font-family:Arial,sans-serif; font-weight:700; font-size:15px;fill:white;text-anchor:middle;letter-spacing:1px">6766</text>
+      <use xlink:href="#wheel" x="-63"/><use xlink:href="#wheel" x="63"/>
+    </g>
+    <g id="touch">
+      <circle r="7" fill="white"/><circle r="5.5" fill="#00776b"/>
+    </g>
+    <g id="air">
+      <path d="M-5-20H5M-5-1H5" fill="none" stroke="#c75218" stroke-width="3"/>
+      <path d="M0-18V-2" stroke="#c75218" stroke-width="2.5" stroke-dasharray="3 3"/>
+    </g>
+  </defs>
+  <path fill="white" d="M0 0H1440V610H0Z"/>
+  <path d="M60 29H136" stroke="#008b7d" stroke-width="7"/>
+  <text class="title" x="60" y="82">车身升高，就一定飞了吗？</text>
+  <text class="meta" x="1380" y="54" text-anchor="end">接地示意　·　车头向右　·　假设左右两侧相同</text>
+  <text class="meta" x="1380" y="84" text-anchor="end">三种情况独立比较，轮下空隙放大，非仿真实测</text>
+  <path d="M60 113H1380M490 145V452M950 145V452" stroke="#cbdbe6" stroke-width="2"/>
+  <g transform="translate(260)">
+    <text class="num" y="154" text-anchor="middle">01</text>
+    <text class="name" y="192">四轮接地</text>
+    <use xlink:href="#ramp"/>
+    <use xlink:href="#car" y="309"/>
+    <use xlink:href="#touch" x="-63" y="320"/><use xlink:href="#touch" x="63" y="320"/>
+    <text class="copy" y="408">四个轮子都能推地。</text>
+    <text class="copy" y="442">慢慢过坡，车身会升高再落下。</text>
+  </g>
+  <g transform="translate(720)">
+    <text class="num" y="154" text-anchor="middle">02</text>
+    <text class="name" y="192">只有后轮接地</text>
+    <use xlink:href="#ramp"/>
+    <use xlink:href="#car" transform="translate(0,309) rotate(-10 -63 0)"/>
+    <use xlink:href="#touch" x="-63" y="320"/><use xlink:href="#air" x="61" y="319"/>
+    <text class="copy" y="408">前轮可以空转，后轮还能刹车。</text>
+    <text class="copy" y="442">车头抬起时，相机也跟着向上看。</text>
+  </g>
+  <g transform="translate(1180)">
+    <text class="num" y="154" text-anchor="middle">03</text>
+    <text class="name" y="192">四轮都离地</text>
+    <use xlink:href="#ramp"/>
+    <use xlink:href="#car" y="285"/>
+    <use xlink:href="#air" x="-63" y="319"/><use xlink:href="#air" x="63" y="319"/>
+    <text class="copy" y="408">空中刹车，轮速能降，车还在往前飞。</text>
+    <text class="copy" y="442">哪只轮子先落地，哪只先恢复抓地。</text>
+  </g>
+  <rect x="60" y="490" width="1320" height="86" rx="6" fill="#edf6f6"/>
+  <use xlink:href="#touch" x="90" y="533"/>
+  <text class="note" x="110" y="540">有支撑</text>
+  <use xlink:href="#air" x="213" y="544"/>
+  <text class="note" x="232" y="540">有间隙</text>
+  <path d="M336 510V556" stroke="#bdd6db" stroke-width="2"/>
+  <text class="bottom" x="366" y="541">验收时对照四轮支撑、轮速和车速，再看落地后程序估计的位置偏了多少。</text>
+</svg>

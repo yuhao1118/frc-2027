@@ -1,4 +1,80 @@
-# 调研与取舍 · r4
+# 调研与取舍 · r6
+
+## 飞坡依据
+
+**设计阶段，2026-12-22。** 核对的是 [6766 的 r4 实现 08e7202](https://github.com/yuhao1118/frc-2027/tree/08e72020da6dfd47f3ca27fe5be65f8ac0956722)。下面的数字来自代码、现有导出、手算和静态剖面取样。尚无飞坡实跑。r1–r4 的选型与当时基线保留在后文。r5 弧顶假设已撤回。
+
+### maple-sim 飞的是道具，底盘还缺哪一步
+
+| 看了什么 | 源码实际做了什么 | 取舍 |
+| --- | --- | --- |
+| maple-sim `1b1e8ea` 的 [GamePieceProjectile](https://github.com/Shenzhen-Robotics-Alliance/maple-sim/blob/1b1e8ea7278de01d40a5ea14dffbaaf13381512a/project/src/main/java/org/ironmaple/simulation/gamepieces/GamePieceProjectile.java#L353-L468) 和 [RebuiltFuelOnFly](https://github.com/Shenzhen-Robotics-Alliance/maple-sim/blob/1b1e8ea7278de01d40a5ea14dffbaaf13381512a/project/src/main/java/org/ironmaple/simulation/seasonspecific/rebuilt2026/RebuiltFuelOnFly.java#L49-L66) | 初速叠加底盘运动，`getPositionAtTime` 单独算高度，`getPose3d` 供显示。下降到设定高度时可换回场上物体。飞行中没有常规碰撞体，[道具重力取了经验值 11](https://github.com/Shenzhen-Robotics-Alliance/maple-sim/blob/1b1e8ea7278de01d40a5ea14dffbaaf13381512a/project/src/main/java/org/ironmaple/simulation/gamepieces/GamePieceProjectile.java#L40-L54) | 借用分开计算高度与平面运动、统一输出三维姿态的做法。底盘用已有重力 9.81 m/s² 和物理子步。保留同一辆车、同一组轮轴和设备。前轮落地时后轮还可能悬空 |
+| 同版 [Arena2026Rebuilt](https://github.com/Shenzhen-Robotics-Alliance/maple-sim/blob/1b1e8ea7278de01d40a5ea14dffbaaf13381512a/project/src/main/java/org/ironmaple/simulation/seasonspecific/rebuilt2026/Arena2026Rebuilt.java#L148-L197)、[SwerveDriveSimulation](https://github.com/Shenzhen-Robotics-Alliance/maple-sim/blob/1b1e8ea7278de01d40a5ea14dffbaaf13381512a/project/src/main/java/org/ironmaple/simulation/drivesims/SwerveDriveSimulation.java#L246-L260) | `AddRampCollider` 默认把坡和 Hub 合成矩形障碍，关闭时仅剩 Hub。轮组施力仍在平面内 | 不能用这个开关得到可驾驶的飞坡。保留现有 dyn4j 处理平面碰撞，在轮子接触地面处补垂直力 |
+| [1678 C2026 · 0f403dd · AutoModeBase.driveOverBump](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/robot/autos/AutoModeBase.java#L188-L272) | 用对齐到场地的陀螺姿态识别下坡与回平，流程包含航向控制、视觉更新与超时 | 把“第一个轮落了、车摆平了、定位又可信了”分开测。生产策略没有验证前不搬阈值和相机权重 |
+| [254 2025 · ae1aa58 · MapleSimSwerveDrivetrain.update](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/utils/simulations/MapleSimSwerveDrivetrain.java#L121-L131)、[2910 2026 · 921c85b · SwerveIOSim](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/subsystems/drive/SwerveIOSim.java#L54-L72) | 前者推进一次再回填 Pigeon 航向与角速，后者选用 Maple 时会覆盖遥测位姿 | 沿用前者的设备边界。这里要测空转造成的定位误差，故禁止把模拟位置覆盖到估计、禁止碰地重置 |
+
+### 为什么只给一个 MK5n 型号不够
+
+| 对照来源 | 读到的内容与决定 |
+| --- | --- |
+| [SDS MK5n 原厂说明](https://www.swervedrivespecialties.com/products/mk5n-swerve-module)及 [Layout Drawing REV1，2025-05-04](https://cdn.shopify.com/s/files/1/0065/4308/1590/files/MK5n_Layout_Drawing_REV1.pdf?v=1746412936) | 主安装板下表面距地 3.75 in，局部底板下表面约 1.44 in，二者中间给出了 2 in 的安装空间。车梁可以在主板的上面或下面。厂商说明底板做了倒角以方便上坡。图画的是 B 版，A/B 互为镜像。图纸没有给出 6766 的底盘腹板、紧固件或保险杠高度 |
+| 同页 CAD 项的 [MK5n A 布局](https://drive.google.com/file/d/19i-jhrW783fDGQcSUCmea8I9wH0cC7Ez/view)，厂商文件 `MK5n, A.x_t`，导出标记 2025-08-08 | 只读核对 Parasolid 的平面、轴心与轮廓点。以轮底平面为 0，主板上下表面约 100.01 / 95.25 mm，底板上下表面约 44.45 / 36.51 mm。转向轴到两条外缘的名义距离均为 66.675 mm。底板低面沿外缘呈 L 形。按标称 6.25 in 长、1 in 宽包络并镜像到四角，省略倒角和孔，不能据此判断数毫米的擦边。未把原厂 CAD 引入库或分发包 |
+| [SDS MK5 增高套件](https://www.swervedrivespecialties.com/products/kit-chassis-lift-mk5)与[9312 公开试车记录](https://www.chiefdelphi.com/t/frc-9312-nerd-spark-2026-build-thread/510180/7) | 原厂套件下移车轮，使模组及车架同时抬高 1 in。另有队伍用已抬高的 MK5n 试验。`frameClearanceMm` 只改梁，不等于装上套件。不能把别队的通过速度搬到我方 |
+| [2026 手册第 5.5 节 和 R405](https://firstfrc.blob.core.windows.net/frc2026/Manual/HTML/2026GameManual.htm)与 [GE-26100 第 19–20 页](https://firstfrc.blob.core.windows.net/frc2026/FieldAssets/2026-field-dimension-dwgs.pdf#page=20) | 纵向剖面用 44.40 in、约 6.513 in、15° 和 0.61 in 的坡口。48.93 in 和 6.56 in 是延长线的虚拟交点尺寸。实际横宽 73 in，通用场只取 1.60 m。规则另约束保险杠覆盖高度，不能从那一条推断实车刚性背板的最低点。忽略软包变形的仿真不能用于验车 |
+| [共用测试车](../20261220-6766-mk4i/spec.md)、[CTRE 输入](../../generation/ctre/swerve.json)、[训练车](../../src/desktop/java/frc/robot/sim/Chassis.java)、[电机接线](../../src/desktop/java/frc/robot/sim/ArenaModel.java) | 轴距、轮距均为 602.722 mm，轮半径 50.8 mm。训练车 0.90 m 是水平保险杠外廓。转向比 21.428571，桌面行走和转向都传入 X60。SDS 标注转向 287/11，原厂转向电机 X44。设计只引入 MK5n 底部几何，对照保持原动力链、轮位、惯量和正式标定。完整动力学迁移须按[底盘接入](../../docs/guidance/ctre-integration.md)另核实装 |
+
+### 约 78 mm 是怎么得到的
+
+把机器人正对坡面、前后轮分列坡脊两侧、车身保持水平。先假设四只轮都在地上，看看车架中间会不会和坡脊重叠。给定点是平地新轮、刚性圆轮，单位 mm。
+
+1. 从坡口到中心的水平距离是 `44.40 × 25.4 / 2 = 563.88`。把两个 15° 斜面延长，交点高度是 `0.61 × 25.4 + 563.88 tan(15°) = 166.585`。实际取高 `6.513 × 25.4 = 165.430`。故最顶上用约 8.62 mm 宽的水平面封住接缝。这是接触模型近似，未量出实物有一段平台。
+2. 只用轮心正下方一点估，半轴距乘坡度是 `301.361 tan(15°) = 80.75`。圆轮与斜坡相切后，轴心比点接触假设多抬高 `50.8 × (1/cos(15°) − 1) = 1.79`。再扣掉虚拟尖顶高出的 1.15，得到 `80.75 − 1.79 − 1.15 ≈ 77.80`（按未舍入数计算）。此时车身参考面比平地升高约 87.63 mm。
+3. 新轮时低梁底距地 `95.25 − 50.80 = 44.45`，假设车梁压在脊线上保持水平，轮胎到坡面的最短距离是 `(77.80 − 44.45) cos(15°) ≈ 32.22`。换成 100 mm 高梁还有约 22.20 mm 的梁下余量。四角底板最内端距轮轴沿车长方向约 92.08 mm。轮子支撑、车身水平时，底板内端竖向余量为 `87.63 + 36.51 − (166.585 − 209.286 tan(15°)) ≈ 13.63 mm`。最低的零件未必先碰。
+4. 保持梁高 80 mm，四轮半径同减 4 mm。梁的有效净空降为 76 mm，圆轮修正也相应变化，要求约 77.94 mm。原来余 2.20 mm，现在约差 1.94 mm。这一组刻意贴近临界，适合发现代码是否漏算或重复算磨损，不能据此断定真车一定会卡。
+
+只要速度、朝向、接触部件、轮胎压缩或载荷改变，这张静态切面就无法决定能否过坡。r5 的弧面临界速度估计不适用于直面。不能把 77.80 mm 或任何车速当成卡住或起跳开关。
+
+### 前轮刚越过坡顶时还要再查一次
+
+[对照图下半页](assets/r6-clearance.svg)给出一个反例。高车梁在正中央有余量，模组底板在另一刻却可能擦到。这里只把四轮放在几何相切的位置，**不模拟碰后怎么动**。
+
+- 取坡脊为横坐标零点，朝东为正。前后轴连线的中点在 −204.1 mm，两轴分别贴在两侧 15° 斜面。两侧圆轮修正相同，前后高差给出 `sin(抬头角) = 204.1 tan(15°) / 301.361`。算得抬头约 10.455°，前轮心 (92.26,194.46)，后轮心 (−500.46,85.08)，高度从地面量。
+- 简化的前底板内端在前轴后 92.075 mm、下方 14.2875 mm。按车身角度旋转后落在 (4.30,163.70)，当地坡高 165.43，等于竖向重叠约 1.73 mm。按 CAD 的低面边缘 158.369 mm 替代外包长度 158.75 mm，仍约重叠 1.56 mm。几毫米的差别会受轮胎压缩和安装公差影响，实车是否擦底仍需实测。
+- 对照 CAD 的倒角。以相邻两条车架外缘为零，沿两边向车内量。底板最下表面投影可用两段短条拼成的 L 形近似，长边范围 3.96875–158.369 mm，横向范围 3.96875–25.019 mm。比方形外包少了外边的约 4 mm 和内端的 0.381 mm。只替换这组短条，按 0.05 mm 间距重查全段，最小竖向余量从约 −1.73 变为 −1.59 mm。两种简化都提示这里有风险。前述 −1.56 mm 对应固定位置，最小值处的轴中点则在 −204.45 mm。侧向撞到倒角的结果仍需另查。
+- 重新用原外包和轴中点 −204.1 mm，四轮半径减 4 mm，间隙再减约 4.14 mm。用 0.25、0.10、0.05 mm 三个间距对轴中点从 −1060 到 +1060 mm 的正对剖面取样，标称底板的最小竖向余量约 −1.73 mm，后轴镜像位置相同。各取样位置先求轮心与地毯、坡口、斜面或坡脊相切的高度，保持轴距，再查硬件下沿端点和跨过的地形折点。若算到重叠，说明这组四轮相切姿态不能成立。动态试验要看底板是否真的受力、持续多久和还能否通过。
+
+### 这座坡为什么放在这里
+
+- 沿用 r5 坡脊中点 (12,7.15)，南边 y=6.35。车正对东沿[原北线](../../src/simtest/java/frc/robot/drive/ArenaScenario.java) y=5.90 行驶，左轮中心到坡边还有 14.9 cm。车架名义外侧到竖边约 8.2 cm，右侧保险杠到北柱 21 cm。若照搬 73 in 宽度，北边将越出场地，南边还会侵占平路。这就是横向缩短的原因。沿中线时车身到北墙约 44.3 cm，东坡脚到红墙约 3.954 m。
+- 在 [7 份 r4 导出](../../src/main/deploy/choreo/)上只读核算。逐车心采样点取到坡面矩形的最短距离，减去 0.90 m 方车的外接圆半径 0.6364 m。下表为保守采样净空，均未涉及实跑。再按相邻线段每段端点较小净距减半段长，折线插值下界仍有 1.679 m。不能代替跟踪测试。
+
+| 轨迹 | 标准档样本 / 最小余量 | 开放档样本 / 最小余量 | 两档中最大的相邻车心距离 |
+| --- | --- | --- | --- |
+| 双 8 | 769 / 3.965 m | 609 / 3.964 m | 0.067 m |
+| 穿桩 | 697 / 3.968 m | 553 / 3.968 m | 0.056 m |
+| 折返 | 221 / 4.713 m | 155 / 4.713 m | 0.250 m |
+| 障碍 | 366 / 1.692 m | 无此档 | 0.062 m |
+
+### 助跑和停车空间够不够
+
+回看 `87d769f` 的 r4 **平地** `arena-grip` 源日志，两次均为蓝方、6766 种子、默认电池、无对手。驾驶输入是全推约 0.77 s 再回中。按 `Driver/Forward` 切段，用 `Simulation/GroundTruth` 和 `TrueVelocity` 量车心位移与速率。两次活动段均无丢时、溢出或碰撞，电池有效，本次会话完成且整车 JUnit 通过。对照基线 `08e7202`，训练物理、驾驶命令、控制与底盘代码没有变化。
+
+| 平地试验及日志编号 | 旧试验取样点（4.13 m/s，不是起跳条件） | 回中时车速 | 回中到低于 0.1 m/s |
+| --- | --- | --- | --- |
+| 原车 `30c76922` | 在 1.142–1.183 m 两帧之间，1.574 m 首次测到 4.5 m/s 以上 | 4.831 m/s | 1.258 m |
+| 抓地减半 `0cb7de4b` | 在 1.487–1.528 m 之间，这趟峰值 4.349 m/s | 4.309 m/s | 1.697 m |
+
+按车头朝东、车身水平量摆位空间。圆轮刚碰到高 15.49 mm 的坡口时，轮心还离坡口约 `√(2 × 50.8 × 15.494 − 15.494²) ≈ 36.53 mm`。从 x=8.50 起，助跑有 `11.43612 − 0.301361 − 0.036526 − 8.50 ≈ 2.60 m`。同理，后轮刚滚出东坡口时，前保险杠至红墙约 `16.518 − 0.45 − 12.56388 − 0.301361 − 0.036526 ≈ 3.17 m`。车梁或突出物先碰、下坡加速和收杆延迟都能改变实际余量。只说明这处能安排对照，不保证起跳或停车。
+
+### 现有代码哪些地方会骗过眼睛
+
+1. [Chassis.of](../../src/desktop/java/frc/robot/sim/Chassis.java) 的 `worn` 只减轮径 2%，`slick` 只减抓地一半。另有 [ArenaLayout.surface](https://github.com/yuhao1118/frc-2027/blob/08e72020da6dfd47f3ca27fe5be65f8ac0956722/src/desktop/java/frc/robot/sim/ArenaLayout.java#L39-L56) 乘 0.6。三者混在一起难以归因。[TrainingWorld.drive](../../src/desktop/java/frc/robot/sim/TrainingWorld.java) 还把同一辆车的配置交给对手。[DefenseChecks.validate](../../src/simtest/java/frc/robot/drive/DefenseChecks.java) 还用本车的 `Physics/MassKg` 和 `Physics/Radius` 复算对手转矩上限。本车磨损后会误判对方。去掉局部倍率，只在本车装配时改轮胎，复算时各用各的车。按标称半径除以实际半径，`50.8/49.8 − 1 ≈ 2.008%`，这是无滑动纯轮程的解析对照。
+2. [Tire](../../simulation/src/main/java/org/frcsim/Tire.java) 已经能让轮轴和车身分开运动，但轮载构造后恒定。飞行时如果只抬高画面，轮子仍会在空中刹车。沿用[累计冲量法](https://box2d.org/posts/2024/02/solver2d/)约束接触，每轮支撑变化时重算抓地上限。平地与坡上用同一个轮轴和切向求解。
+3. [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 到 [VisionAssembly](../../src/main/java/frc/robot/subsystems/vision/VisionAssembly.java) 目前只给平面位姿。已用 `javap` 核对本项目 [PhotonVision 36248706 的 VisionSystemSim](https://github.com/PhotonVision/photonvision/blob/3624870651ebade5f0631d94ba6fd51dd8dcac86/photon-lib/src/main/java/org/photonvision/simulation/VisionSystemSim.java#L385-L439) 和 `com.limelightvision:limelightlib-java:2027.1.9-alpha7` 的 `com.limelightvision.sim.LimelightSim` 都有 `update(Pose3d)`。继续使用[官方投影和时序](https://docs.photonvision.org/en/latest/docs/simulation/simulation-java.html)。`SingleTagQuality` 的 0.20 m 和 15° 只限制优质单标签资格，不能写成所有视觉被拒。`Vision` 对通用解另查高度范围。两种相机的动态表现仍须分别实测。
+4. [CTRE 26.70.0-alpha-2 源码包](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.70.0-alpha-2/wpiapi-java-26.70.0-alpha-2-sources.jar) 的 `com/ctre/phoenix6/sim/Pigeon2SimState.java` 支持 `setPitch/setRoll` 度和各轴角速度度/秒。`DriveIOPhoenix` 目前读取航向。回填姿态不会自动让生产算法使用倾角。[WPILib 坐标](https://docs.wpilib.org/en/stable/docs/software/basic-programming/coordinate-system.html)与设备轴向仍需用正反坡读回验证。
+5. [AdvantageScope 3f064a6 的 RobotManager](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/field3d/objectManagers/RobotManager.ts#L339-L366)按完整旋转和平移带动模型。[3D Field](https://docs.advantagescope.org/tab-reference/3d-field/)能直接用 `Pose3d`。现有 `training.json` 给两台车绑定的是 `Pose2d`，必须连同 GLB 一起调整。回放决策仍只用原始输入。
+
+---
 
 **r3 场地复核。** [AdvantageScope 27 alpha 6 的坐标变换](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/Field3dRendererImpl.ts#L648-L656) 对 wall-blue 日志平移并绕中心转 180°。静态模型与内置标签采用以中心为原点、朝红墙的反向坐标。试作中用单侧立柱核出镜像错误，不能只看对称双 8。采用常驻一张图，避免切换配置和虚假障碍。[网格合并](https://github.com/Mechanical-Advantage/AdvantageScope/blob/3f064a69ae5342fce0b34daffc4d665c9bcc5c47/src/shared/renderers/field3d/OptimizeGeometries.ts)只保证材质色与法线，胶带、桁架和数字使用几何体。
 
