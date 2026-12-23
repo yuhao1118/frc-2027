@@ -1,234 +1,246 @@
-// Algae 模式的流程：登记 Algae 的 13 个状态，每个状态的转移与完成条件写在一起。
-// 机构目标来自状态表 SuperstructureState；这里只决定何时转移、何时完成。
+// Algae 的取料、清障与两条出料路线。所有状态与 Coral 共用同一根图。
+// 只在设备确认取料时提交归属，松键和取消沿图退出。
 package frc.robot.superstructure;
 
+import frc.robot.controls.DriverControls;
+import frc.robot.subsystems.arm.Arm.PivotState;
+import frc.robot.subsystems.arm.Arm.RollerState;
+import frc.robot.subsystems.intake.Intake;
+import frc.robot.superstructure.GameContext.AlgaePickupHeight;
 import frc.robot.superstructure.GameContext.AlgaeScoreTarget;
 import frc.robot.superstructure.GameContext.HeldPiece;
-import frc.robot.superstructure.Superstructure.ActionKey;
-import frc.robot.superstructure.Superstructure.StageKind;
-import frc.robot.superstructure.SuperstructureState.SystemState;
-import java.util.function.BooleanSupplier;
+import frc.robot.superstructure.GameContext.Transfer;
+import frc.robot.superstructure.Superstructure.Goals;
+import java.util.List;
 import org.wpilib.command3.StateMachine;
 import org.wpilib.command3.StateMachine.State;
 
-/** Algae 模式的流程：状态表、每个状态的转移与完成条件。 */
 final class AlgaeGraph {
-  private final Superstructure host;
+  private final Superstructure root;
+  private final GameContext game;
+  private final DriverControls driver;
+  State idle, rest;
+  private State preGet,
+      get,
+      postGet,
+      preGround,
+      ground,
+      exitGround,
+      descore,
+      preBarge,
+      barge,
+      preProcessor,
+      processor;
 
-  // 没有完成条件的状态：只靠转移离开。
-  private static final BooleanSupplier NEVER_COMPLETES = () -> false;
-
-  AlgaeGraph(Superstructure host) {
-    this.host = host;
+  AlgaeGraph(Superstructure root, GameContext game) {
+    this.root = root;
+    this.game = game;
+    driver = game.controls;
   }
 
-  // ===== 第一部分：状态表 =====
-
-  /** 登记 Algae 的状态。完成条件成立时结束命令，结束前完成转入动作。 */
   void addStates(StateMachine machine) {
-    host.stage(machine, SystemState.ALGAE_IDLE, StageKind.IDLE, ActionKey.NONE, host::idleOutdated);
-    host.stage(
-        machine,
-        SystemState.ALGAE_PRE_GET,
-        StageKind.ACTION,
-        ActionKey.Y,
-        () -> host.heldAndReady(ActionKey.Y));
-    host.stage(machine, SystemState.ALGAE_GET, StageKind.ACTION, ActionKey.Y, this::getTookAlgae);
-    host.stage(
-        machine,
-        SystemState.ALGAE_POST_GET,
-        StageKind.ACTION,
-        ActionKey.Y,
-        () -> host.heldAndReady(ActionKey.Y));
-    host.stage(machine, SystemState.ALGAE_REST, StageKind.IDLE, ActionKey.NONE, host::idleOutdated);
-    host.stage(
-        machine,
-        SystemState.ALGAE_PRE_GROUND,
-        StageKind.ACTION,
-        ActionKey.RT,
-        () -> host.held(ActionKey.RT) && host.intake().isDownAndStable());
-    host.stage(
-        machine,
-        SystemState.ALGAE_GROUND,
-        StageKind.ACTION,
-        ActionKey.RT,
-        this::groundIntakeFinished);
-    host.stage(
-        machine,
-        SystemState.ALGAE_EXIT_GROUND,
-        StageKind.ACTION,
-        ActionKey.RT,
-        () -> host.heldAndReady(ActionKey.RT));
-    host.stage(machine, SystemState.ALGAE_DESCORE, StageKind.ACTION, ActionKey.A, NEVER_COMPLETES);
-    host.stage(
-        machine, SystemState.ALGAE_PRE_BARGE, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
-    host.stage(
-        machine,
-        SystemState.ALGAE_SCORE_BARGE,
-        StageKind.ACTION,
-        ActionKey.RB,
-        this::scoreReleasedAlgae);
-    host.stage(
-        machine, SystemState.ALGAE_PRE_PROCESSOR, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
-    host.stage(
-        machine,
-        SystemState.ALGAE_SCORE_PROCESSOR,
-        StageKind.ACTION,
-        ActionKey.RB,
-        this::scoreReleasedAlgae);
-  }
-
-  // ===== 第二部分：每个状态的转移与完成条件 =====
-
-  /** 声明转移。每个状态先写松开动作键的出口，再写推进条件。 */
-  void declareTransitions() {
-    declareIdleRequests();
-    declarePreGet();
-    declareGet();
-    declarePostGet();
-    declarePreGround();
-    declareGround();
-    declareExitGround();
-    declareDescore();
-    declarePreBarge();
-    declareScoreBarge();
-    declarePreProcessor();
-    declareScoreProcessor();
-  }
-
-  // 空载时 RT、Y、A 依次判定取料和清障；持 Algae 时按 LT 准备得分，目标决定去 Barge 还是 Processor。
-  private void declareIdleRequests() {
-    State idle = host.stageState(SystemState.ALGAE_IDLE);
-    idle.switchTo(host.stageState(SystemState.ALGAE_PRE_GROUND))
-        .when(host.request(() -> host.held(ActionKey.RT) && host.heldPiece() == HeldPiece.NONE));
-    idle.switchTo(host.stageState(SystemState.ALGAE_PRE_GET))
-        .when(host.request(() -> host.held(ActionKey.Y) && host.heldPiece() == HeldPiece.NONE));
-    idle.switchTo(host.stageState(SystemState.ALGAE_DESCORE))
-        .when(host.request(() -> host.held(ActionKey.A) && host.heldPiece() == HeldPiece.NONE));
-    declareScoringRequests(idle);
-    idle.switchTo(host.idleState()).whenComplete();
-
-    // 持 Algae 的待机：按 LT 准备得分。
-    State rest = host.stageState(SystemState.ALGAE_REST);
-    declareScoringRequests(rest);
-    rest.switchTo(host.idleState()).whenComplete();
-  }
-
-  private void declareScoringRequests(State state) {
-    state
-        .switchTo(host.stageState(SystemState.ALGAE_PRE_PROCESSOR))
-        .when(
-            host.request(
+    idle = machine.addState(root.rest("ALGAE_IDLE", this::resting));
+    rest = machine.addState(root.rest("ALGAE_REST", this::resting));
+    preGet =
+        machine.addState(
+            root.move(
+                "ALGAE_PRE_GET",
                 () ->
-                    host.held(ActionKey.LT)
-                        && host.heldPiece() == HeldPiece.ALGAE_ARM
-                        && host.game().algaeScoreTarget() == AlgaeScoreTarget.PROCESSOR));
-    state
-        .switchTo(host.stageState(SystemState.ALGAE_PRE_BARGE))
-        .when(
-            host.request(
+                    Goals.stowed(
+                        algaeElevator(game.algaePickupHeight()),
+                        PivotState.SAFE_INSIDE_ROBOT_ANGLE,
+                        RollerState.IN)));
+    get =
+        machine.addState(
+            root.move(
+                "ALGAE_GET",
                 () ->
-                    host.held(ActionKey.LT)
-                        && host.heldPiece() == HeldPiece.ALGAE_ARM
-                        && host.game().algaeScoreTarget() == AlgaeScoreTarget.BARGE));
+                    new Goals(
+                        getAlgaeElevator(game.algaePickupHeight()),
+                        PivotState.GET_ALGAE,
+                        RollerState.IN,
+                        Intake.PivotState.UP,
+                        Intake.RollerState.OFF,
+                        Transfer.ALGAE_IN)));
+    postGet =
+        machine.addState(
+            root.move(
+                "ALGAE_POST_GET",
+                () ->
+                    Goals.stowed(
+                        getAlgaeElevator(game.algaePickupHeight()),
+                        PivotState.POST_ALGAE,
+                        RollerState.ALGAE_IDLE)));
+    preGround =
+        machine.addState(
+            root.move(
+                "ALGAE_PRE_GROUND",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.PRE_HANDOFF,
+                        PivotState.ALGAE_GROUND_PICKUP,
+                        RollerState.OFF,
+                        Intake.PivotState.DOWN,
+                        Intake.RollerState.OFF,
+                        Transfer.NONE)));
+    ground =
+        machine.addState(
+            root.move(
+                "ALGAE_GROUND",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.GROUND_ALGAE_INTAKE,
+                        PivotState.ALGAE_GROUND_PICKUP,
+                        RollerState.IN,
+                        Intake.PivotState.DOWN,
+                        Intake.RollerState.OFF,
+                        Transfer.ALGAE_IN)));
+    exitGround =
+        machine.addState(
+            root.move(
+                "ALGAE_EXIT_GROUND",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.PRE_HANDOFF,
+                        PivotState.EXIT_ALGAE_GROUND_PICKUP,
+                        RollerState.ALGAE_IDLE,
+                        Intake.PivotState.DOWN,
+                        Intake.RollerState.OFF,
+                        Transfer.NONE)));
+    descore =
+        machine.addState(
+            root.move(
+                "ALGAE_DESCORE",
+                () ->
+                    Goals.stowed(
+                        getAlgaeElevator(game.algaePickupHeight()),
+                        PivotState.DESCORE_ALGAE,
+                        RollerState.DESCORE)));
+    preBarge =
+        machine.addState(
+            root.move(
+                "ALGAE_PRE_BARGE",
+                () ->
+                    Goals.stowed(
+                        SuperstructureConstants.BARGE,
+                        PivotState.PRE_BARGE,
+                        RollerState.ALGAE_IDLE)));
+    barge =
+        machine.addState(
+            root.move(
+                "ALGAE_SCORE_BARGE",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.BARGE,
+                        PivotState.BARGE_SCORE,
+                        RollerState.OUT,
+                        Intake.PivotState.UP,
+                        Intake.RollerState.OFF,
+                        Transfer.ALGAE_OUT)));
+    preProcessor =
+        machine.addState(
+            root.move(
+                "ALGAE_PRE_PROCESSOR",
+                () ->
+                    Goals.stowed(
+                        SuperstructureConstants.PROCESSOR,
+                        PivotState.PROCESSOR,
+                        RollerState.ALGAE_IDLE)));
+    processor =
+        machine.addState(
+            root.move(
+                "ALGAE_SCORE_PROCESSOR",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.PROCESSOR,
+                        PivotState.PROCESSOR,
+                        RollerState.SLOW_OUT,
+                        Intake.PivotState.UP,
+                        Intake.RollerState.OFF,
+                        Transfer.ALGAE_OUT)));
   }
 
-  private void declarePreGet() {
-    State preGet = host.stageState(SystemState.ALGAE_PRE_GET);
-    preGet.switchTo(host.idleState()).when(host.keyReleased(ActionKey.Y));
-    preGet.switchTo(host.stageState(SystemState.ALGAE_GET)).whenComplete();
+  List<State> actions() {
+    return List.of(
+        preGet,
+        get,
+        postGet,
+        preGround,
+        ground,
+        exitGround,
+        descore,
+        preBarge,
+        barge,
+        preProcessor,
+        processor);
   }
 
-  // 取料：松开 Y 且手臂无料才回等待状态；手臂已有料时等到观测有效，带着料去 POST_GET。
-  private void declareGet() {
-    State get = host.stageState(SystemState.ALGAE_GET);
-    get.switchTo(host.idleState())
-        .when(host.onKey(() -> !host.held(ActionKey.Y) && !host.arm().hasObject()));
-    get.switchTo(host.stageState(SystemState.ALGAE_POST_GET)).whenComplete();
+  private Goals resting() {
+    return Goals.stowed(
+        SuperstructureConstants.ALGAE_REST, PivotState.ALGAE_UP, RollerState.ALGAE_IDLE);
   }
 
-  // 完成条件：手臂确认有料。确认 Algae 在手臂。
-  private boolean getTookAlgae() {
-    if (!host.arm().hasPiece()) {
-      return false;
+  void transitions() {
+    idle.switchTo(preGround).when(() -> canCollect() && driver.rt());
+    idle.switchTo(preGet).when(() -> canCollect() && driver.y());
+    idle.switchTo(descore).when(() -> canCollect() && driver.a());
+    descore.switchTo(root::idle).when(() -> !driver.a());
+    preGet.switchTo(root::idle).when(() -> !driver.y());
+    preGet.switchTo(get).when(root::ready);
+    get.switchTo(root::idle).when(() -> !driver.y() && !game.arm.hasObject());
+    get.switchTo(postGet).when(game.arm::hasPiece);
+    postGet.onEnter(() -> game.confirm(HeldPiece.ALGAE_ARM));
+    postGet.switchTo(root::idle).when(() -> !driver.y() || root.ready());
+    postGet.onExit(game::markActionCompleted);
+    preGround.switchTo(root::idle).when(() -> !driver.rt());
+    preGround.switchTo(ground).when(root::ready);
+    ground.switchTo(exitGround).when(() -> !driver.rt() || game.arm.hasPiece());
+    ground.onExit(
+        () -> {
+          if (game.arm.hasPiece()) game.confirm(HeldPiece.ALGAE_ARM);
+        });
+    exitGround.switchTo(root::idle).when(() -> !driver.rt() || root.ready());
+    exitGround.onExit(game::markActionCompleted);
+
+    rest.switchTo(preBarge).when(() -> scoreAt(AlgaeScoreTarget.BARGE));
+    rest.switchTo(preProcessor).when(() -> scoreAt(AlgaeScoreTarget.PROCESSOR));
+    scoring(preBarge, barge);
+    scoring(preProcessor, processor);
+  }
+
+  private void scoring(State prepare, State score) {
+    prepare.switchTo(root::idle).when(() -> !driver.lt());
+    prepare.switchTo(score).when(() -> driver.rb() && root.ready());
+    score.switchTo(root::idle).when(() -> !driver.rb() || game.heldPiece() == HeldPiece.NONE);
+    score.onExit(
+        () -> {
+          if (game.heldPiece() == HeldPiece.NONE) game.markActionCompleted();
+        });
+  }
+
+  private boolean canCollect() {
+    return game.acceptsActions() && game.heldPiece() == HeldPiece.NONE;
+  }
+
+  private boolean scoreAt(AlgaeScoreTarget target) {
+    return game.acceptsActions()
+        && driver.lt()
+        && game.heldPiece() == HeldPiece.ALGAE_ARM
+        && game.algaeScoreTarget() == target;
+  }
+
+  private static double algaeElevator(AlgaePickupHeight height) {
+    if (height == AlgaePickupHeight.LOW) {
+      return SuperstructureConstants.LOW_ALGAE;
     }
-    host.confirmPiece(HeldPiece.ALGAE_ARM);
-    return true;
+    return SuperstructureConstants.HIGH_ALGAE;
   }
 
-  private void declarePostGet() {
-    State postGet = host.stageState(SystemState.ALGAE_POST_GET);
-    postGet.switchTo(host.idleState()).when(host.keyReleased(ActionKey.Y));
-    postGet.switchTo(host.idleState()).whenComplete();
-  }
-
-  private void declarePreGround() {
-    State preGround = host.stageState(SystemState.ALGAE_PRE_GROUND);
-    preGround.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RT));
-    preGround.switchTo(host.stageState(SystemState.ALGAE_GROUND)).whenComplete();
-  }
-
-  // 地面取料：松开 RT 或手臂有料都去 EXIT_GROUND，由完成条件统一处理。
-  private void declareGround() {
-    host.stageState(SystemState.ALGAE_GROUND)
-        .switchTo(host.stageState(SystemState.ALGAE_EXIT_GROUND))
-        .whenComplete();
-  }
-
-  // 完成条件（地面取料）：松开 RT 或手臂有料时结束；手臂确认有料时确认 Algae 在手臂。
-  private boolean groundIntakeFinished() {
-    if (host.arm().hasPiece()) {
-      host.confirmPiece(HeldPiece.ALGAE_ARM);
+  // 取料和清障用所选高度之外的另一个：先到高的再降到低的，或者相反。
+  private static double getAlgaeElevator(AlgaePickupHeight height) {
+    if (height == AlgaePickupHeight.LOW) {
+      return SuperstructureConstants.HIGH_ALGAE;
     }
-    return !host.held(ActionKey.RT) || host.arm().hasObject();
-  }
-
-  private void declareExitGround() {
-    State exitGround = host.stageState(SystemState.ALGAE_EXIT_GROUND);
-    exitGround.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RT));
-    exitGround.switchTo(host.idleState()).whenComplete();
-  }
-
-  private void declareDescore() {
-    host.stageState(SystemState.ALGAE_DESCORE)
-        .switchTo(host.idleState())
-        .when(host.keyReleased(ActionKey.A));
-  }
-
-  private void declarePreBarge() {
-    State preBarge = host.stageState(SystemState.ALGAE_PRE_BARGE);
-    preBarge.switchTo(host.idleState()).when(host.keyReleased(ActionKey.LT));
-    preBarge
-        .switchTo(host.stageState(SystemState.ALGAE_SCORE_BARGE))
-        .when(host.onKey(() -> host.held(ActionKey.RB) && host.ready()));
-  }
-
-  private void declareScoreBarge() {
-    State scoreBarge = host.stageState(SystemState.ALGAE_SCORE_BARGE);
-    scoreBarge.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RB));
-    scoreBarge.switchTo(host.idleState()).whenComplete();
-  }
-
-  // 完成条件（得分）：RB 仍按住，手臂确认无料。清除持料归属。
-  private boolean scoreReleasedAlgae() {
-    if (!host.held(ActionKey.RB) || !host.arm().pieceCleared()) {
-      return false;
-    }
-    host.releasePiece();
-    return true;
-  }
-
-  private void declarePreProcessor() {
-    State preProcessor = host.stageState(SystemState.ALGAE_PRE_PROCESSOR);
-    preProcessor.switchTo(host.idleState()).when(host.keyReleased(ActionKey.LT));
-    preProcessor
-        .switchTo(host.stageState(SystemState.ALGAE_SCORE_PROCESSOR))
-        .when(host.onKey(() -> host.held(ActionKey.RB) && host.ready()));
-  }
-
-  private void declareScoreProcessor() {
-    State scoreProcessor = host.stageState(SystemState.ALGAE_SCORE_PROCESSOR);
-    scoreProcessor.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RB));
-    scoreProcessor.switchTo(host.idleState()).whenComplete();
+    return SuperstructureConstants.LOW_ALGAE;
   }
 }

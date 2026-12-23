@@ -2,10 +2,12 @@
 // 进入一个状态时算出这一步的数值目标，每个周期按实测位置限制目标。纯函数，不含赛题规则。
 package frc.robot.superstructure;
 
-import frc.robot.field.ReefGeometry;
+import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.field.ReefGeometry.ReefSide;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.arm.Arm.Side;
+import frc.robot.subsystems.arm.ArmConfig;
+import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake.PivotState;
 import org.wpilib.math.interpolation.InterpolatingDoubleTreeMap;
 import org.wpilib.math.util.MathUtil;
@@ -14,24 +16,15 @@ import org.wpilib.math.util.MathUtil;
 public final class MechanismKinematics {
   // 电梯目标在对应最低高度之上再留的余量（0.5 in）。
   private static final double ELEVATOR_MARGIN_METERS = 0.0127;
-  private static final double MAX_EXTENSION = SuperstructureConstants.BARGE;
-  private static final double PHYSICAL_MIN_RAD = Math.toRadians(-350.0);
-  private static final double PHYSICAL_MAX_RAD = Math.toRadians(350.0);
-
   private static final double PI_EPS = 1e-4;
-  private static final double INTAKE_DOWN_TOLERANCE_RAD = Math.toRadians(7.0);
-  private static final double INTAKE_STABLE_VELOCITY_RAD_S = 0.1;
+  private static final double INTAKE_STOW_CLEARANCE_RAD = Math.toRadians(7.0);
 
   /** 这一步的数值目标：锁定后的电梯高度、手臂角度和 intake 角度。 */
   public record StageTarget(double elevatorMeters, double armRad, double intakeRad) {}
 
-  /** 一次实测：电梯高度，手臂和 intake 的角度与速度。 */
+  /** 同一周期读到的三个位置和 intake 是否已放下并停稳。 */
   public record MeasuredSnapshot(
-      double elevatorMeters,
-      double armRad,
-      double armVelocityRadS,
-      double intakeRad,
-      double intakeVelocityRadS) {}
+      double elevatorMeters, double armRad, double intakeRad, boolean intakeDownAndStable) {}
 
   /** 每个周期的有效目标：按实测位置限制之后，实际下发给三个机构的目标。 */
   public record EffectiveGoals(double elevatorMeters, double armRad, double intakeRad) {}
@@ -83,7 +76,7 @@ public final class MechanismKinematics {
   /**
    * 进入一个状态时调用一次，算出这一步的数值目标。
    *
-   * <p>电梯高度取请求值和“手臂转到目标角度所需的最低高度”中较大的一个。forward 表按最终的 intake 姿态选。手臂角度在 请求姿态的正负两支里选一支：给出 reef 侧时按
+   * <p>电梯高度取请求值和“手臂转到目标角度所需的最低高度”中较大的一个。forward 表按最终的 intake 姿态选。手臂角度在请求姿态的正负两支里选一支：给出 reef 侧时按
    * reef 选转动方向，否则选离实测最近的合法角。
    *
    * @param armMeasuredRad 当前手臂实测角，用来选连续的一支
@@ -96,59 +89,78 @@ public final class MechanismKinematics {
       double armMeasuredRad,
       PivotState finalIntakePivot,
       ReefSide reefSide) {
-    double armTargetRad = resolveContinuousArmTarget(armPivot, side, armMeasuredRad, reefSide);
+    double armTargetRad = selectArmAngle(armPivot.angleFor(side), armMeasuredRad, reefSide);
     double targetFreedom = armFreedomFromAngle(armTargetRad);
     double elevatorMin =
         selectForwardTable(finalIntakePivot).get(targetFreedom) + ELEVATOR_MARGIN_METERS;
-    double finalElevator = Math.clamp(Math.max(requestedElevator, elevatorMin), 0.0, MAX_EXTENSION);
+    double finalElevator =
+        Math.clamp(Math.max(requestedElevator, elevatorMin), 0.0, ElevatorConfig.MAX_HEIGHT_METERS);
     return new StageTarget(finalElevator, armTargetRad, finalIntakePivot.angleRad());
   }
 
-  /**
-   * 选体现指定侧别的连续等价角。
-   *
-   * <p>例：LEFT 侧 -160° 在 +π 分支可用 +200°。实测 +140° 时选 +200°，实测 0 时选 -160°。
-   */
-  static double resolveContinuousArmTarget(
-      Arm.PivotState armPivot, Side side, double armMeasuredRad, ReefSide reefSide) {
-    double raw = armPivot.angleFor(side);
+  // PivotState 的原角在 [-π, π]，±350° 行程内至多还有一个反向绕行的等价角。
+  static double selectArmAngle(double raw, double measured, ReefSide reefSide) {
+    double other = raw - Math.copySign(2.0 * Math.PI, raw);
+    if (other < ArmConfig.MIN_RAD || other > ArmConfig.MAX_RAD) {
+      return raw;
+    }
     if (reefSide == ReefSide.NEITHER) {
-      return nearestEquivalentOnBranch(raw, armMeasuredRad);
-    }
-    return ReefGeometry.resolveReefAwareArmTarget(raw, armMeasuredRad, reefSide);
-  }
-
-  /** 从 raw + 2kπ 的 ±350° 合法等价角中选离实测最近的一个。k 取 -1 到 1 覆盖行程内所有等价角。 */
-  private static double nearestEquivalentOnBranch(double raw, double armMeasuredRad) {
-    double best = raw;
-    double bestDistance = Math.abs(raw - armMeasuredRad);
-    for (int k = -1; k <= 1; k++) {
-      double candidate = raw + 2.0 * k * Math.PI;
-      if (candidate < PHYSICAL_MIN_RAD - 1e-9 || candidate > PHYSICAL_MAX_RAD + 1e-9) {
-        continue;
+      if (Math.abs(other - measured) < Math.abs(raw - measured)) {
+        return other;
       }
-      double distance = Math.abs(candidate - armMeasuredRad);
-      if (distance < bestDistance) {
-        best = candidate;
-        bestDistance = distance;
-      }
+      return raw;
     }
-    return Math.clamp(best, PHYSICAL_MIN_RAD, PHYSICAL_MAX_RAD);
+    // 有 reef 时优先走远离它的一侧。已越过水平位置则留在原分支。
+    boolean usePositive =
+        (reefSide == ReefSide.RIGHT && measured >= Math.PI / 2)
+            || (reefSide == ReefSide.LEFT && measured > -Math.PI / 2);
+    if (usePositive) {
+      return Math.max(raw, other);
+    }
+    return Math.min(raw, other);
   }
 
   /**
-   * 每个周期调用一次，按实测位置限制这一步的目标。
+   * 离 reef 太近时限制手臂的目标，不让它转向 reef。
    *
-   * <p>电梯：按实测手臂还能转多少，抬高到允许的最低高度。手臂：按实测电梯高度允许的转角限制目标。intake：请求收起但手臂还在 不安全的区域时，留在放下的位置。
-   *
-   * @param requestedIntakeRad 请求的 intake 目标角度，用来判断是否要收起
+   * <p>reefClampActive 为 false 时不限制。限制生效但定位不可信时，手臂保持当前角度。定位可信且已离开 reef 的安全距离时，不限制。
    */
-  public static EffectiveGoals constrainMotion(
-      StageTarget stageTarget, MeasuredSnapshot measured, double requestedIntakeRad) {
-    boolean intakeDownAndStable = isIntakeDownAndStable(measured);
+  static double clampReefProximity(
+      double armTarget, double armMeasuredRad, ReefContext reef, boolean reefClampActive) {
+    if (!reefClampActive) {
+      return armTarget;
+    }
+    if (!reef.localizationValid() || !reef.allianceKnown()) {
+      // 不可信时保持当前 arm 角，等待定位恢复。
+      return armMeasuredRad;
+    }
+    if (reef.atSafeReefDistance()) {
+      return armTarget;
+    }
+    // 手臂在上半圈且 reef 在右：目标不能越过车内的安全角度。
+    boolean crossingFromAbove =
+        armMeasuredRad > Math.PI / 2
+            && armTarget < Math.PI / 2
+            && reef.sideCloserToReef() == ReefSide.RIGHT;
+    if (crossingFromAbove) {
+      return Math.max(armTarget, Arm.PivotState.SAFE_INSIDE_ROBOT_ANGLE.angleFor(Side.RIGHT));
+    }
+    // 手臂在下半圈且 reef 在左：目标不能越过车内的安全角度。
+    boolean crossingFromBelow =
+        armMeasuredRad < -Math.PI / 2
+            && armTarget > -Math.PI / 2
+            && reef.sideCloserToReef() == ReefSide.LEFT;
+    if (crossingFromBelow) {
+      return Math.min(armTarget, Arm.PivotState.SAFE_INSIDE_ROBOT_ANGLE.angleFor(Side.LEFT));
+    }
+    return armTarget;
+  }
+
+  /** 每周期按实测位置和 intake 状态计算允许的最低高度、转角和收起位置。 */
+  public static EffectiveGoals constrainMotion(StageTarget stageTarget, MeasuredSnapshot measured) {
     double elevatorMin;
     double armFreedomFromElevator;
-    if (intakeDownAndStable) {
+    if (measured.intakeDownAndStable()) {
       elevatorMin =
           FORWARD_INTAKE_DOWN.get(armFreedomFromAngle(measured.armRad())) + ELEVATOR_MARGIN_METERS;
       armFreedomFromElevator = INVERSE_INTAKE_DOWN.get(measured.elevatorMeters());
@@ -156,31 +168,38 @@ public final class MechanismKinematics {
       elevatorMin = FORWARD_UP.get(armFreedomFromAngle(measured.armRad())) + ELEVATOR_MARGIN_METERS;
       armFreedomFromElevator = INVERSE_UP.get(measured.elevatorMeters());
     }
+    // 收辊中途外辊会穿过最远臂轮下方。先留在预交接高度，再下到原交接目标。
+    if (stageTarget.intakeRad() == PivotState.UP.angleRad()
+        && measured.intakeRad() > INTAKE_STOW_CLEARANCE_RAD
+        && Math.abs(MathUtil.angleModulus(stageTarget.armRad())) < Math.toRadians(20)) {
+      elevatorMin = Math.max(elevatorMin, SuperstructureConstants.PRE_HANDOFF);
+    }
     double effectiveElevator =
-        Math.clamp(Math.max(stageTarget.elevatorMeters(), elevatorMin), 0.0, MAX_EXTENSION);
+        Math.clamp(
+            Math.max(stageTarget.elevatorMeters(), elevatorMin),
+            0.0,
+            ElevatorConfig.MAX_HEIGHT_METERS);
     double effectiveArm =
         constrainArmAngle(stageTarget.armRad(), measured.armRad(), armFreedomFromElevator);
-    double effectiveIntake =
-        constrainIntakeUp(stageTarget.intakeRad(), requestedIntakeRad, measured);
+    double effectiveIntake = constrainIntakeUp(stageTarget.intakeRad(), measured);
     return new EffectiveGoals(effectiveElevator, effectiveArm, effectiveIntake);
   }
 
   /** 手臂有效目标：电梯高度允许的转角是满自由时直接放行，否则限制在以当前朝向为中心的允许范围内。 */
   static double constrainArmAngle(double stageArmRad, double measuredArmRad, double limit) {
     if (Math.abs(limit - Math.PI) < PI_EPS) {
-      return Math.clamp(stageArmRad, PHYSICAL_MIN_RAD, PHYSICAL_MAX_RAD);
+      return Math.clamp(stageArmRad, ArmConfig.MIN_RAD, ArmConfig.MAX_RAD);
     }
     // 中心取离实测较近的竖直方向：实测在正半圈时中心为 +π，反之为 -π。
-    double center = measuredArmRad >= 0 ? Math.PI : -Math.PI;
-    double lowerBound = Math.max(center - limit, PHYSICAL_MIN_RAD);
-    double upperBound = Math.min(center + limit, PHYSICAL_MAX_RAD);
+    double center = Math.copySign(Math.PI, measuredArmRad);
+    double lowerBound = Math.max(center - limit, ArmConfig.MIN_RAD);
+    double upperBound = Math.min(center + limit, ArmConfig.MAX_RAD);
     return Math.clamp(stageArmRad, lowerBound, upperBound);
   }
 
   // intake 收起许可：请求收起、而实测手臂还在收起不安全的区域时，留在放下的位置。始终按 intake 收起的表判断。
-  static double constrainIntakeUp(
-      double stageIntakeRad, double requestedIntakeRad, MeasuredSnapshot measured) {
-    boolean stowing = requestedIntakeRad <= PivotState.UP.angleRad() + 1e-9;
+  private static double constrainIntakeUp(double stageIntakeRad, MeasuredSnapshot measured) {
+    boolean stowing = stageIntakeRad <= PivotState.UP.angleRad() + 1e-9;
     if (!stowing) {
       return stageIntakeRad;
     }
@@ -192,12 +211,6 @@ public final class MechanismKinematics {
       return PivotState.DOWN.angleRad();
     }
     return stageIntakeRad;
-  }
-
-  /** intake 实测在放下位置并且已经停稳。 */
-  static boolean isIntakeDownAndStable(MeasuredSnapshot measured) {
-    return Math.abs(measured.intakeRad() - PivotState.DOWN.angleRad()) < INTAKE_DOWN_TOLERANCE_RAD
-        && Math.abs(measured.intakeVelocityRadS()) < INTAKE_STABLE_VELOCITY_RAD_S;
   }
 
   /** 手臂自由度：竖直向上为 0，水平为 π/2，竖直向下为 π。 */

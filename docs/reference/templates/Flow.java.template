@@ -1,124 +1,55 @@
-// 流程文件模板：新赛题的一条流程怎么写。每条业务流程一个文件，复制为 <Name>Graph.java。
-// 文件固定分两部分：第一部分是状态表，一行一个状态；第二部分每个状态一小块，把转移和完成条件写在一起。
-// 流程不直接写机构：机构目标来自状态表，机构状态来自宿主类的查询。
+// 流程文件模板：一条业务流程怎么写。每条流程一个文件，复制为 <Name>Graph.java。
+// 这里是这条流程的全部内容：状态、故障转移和业务转移，直接使用 WPILib 的状态机 API。
+// 状态的命令直接用机构的基础命令，或用 WPILib 自带的组合拼成；每周期怎么动写在机构里，这里不重复。
 package frc.robot.superstructure;
 
-/** 一条流程：登记状态、声明转移、写完成条件。 */
+/** 一条流程。 */
 final class <Name>Graph {
-  // 没有完成条件的状态：只靠转移离开。
-  private static final BooleanSupplier NEVER_COMPLETES = () -> false;
+  private final XxxMechanism mechanism;
+  private final XxxContext context;
+  // 根图：进入状态时由它记录状态名。
+  private final Superstructure root;
 
-  private final Superstructure host;
-
-  <Name>Graph(Superstructure host) {
-    this.host = host;
+  <Name>Graph(XxxMechanism mechanism, XxxContext context, Superstructure root) {
+    this.mechanism = mechanism;
+    this.context = context;
+    this.root = root;
   }
 
-  // ===== 第一部分：状态表 =====
-  // 登记时依次给出：状态、角色、动作键、完成条件。
-  // 角色有三种：IDLE 等待请求，ACTION 机构动作，SAFE 在安全姿态之间过渡（取消、切换姿态）。
+  /** 把这条流程加进根图：声明状态、故障转移和业务转移，返回流程的入口状态。 */
+  State addTo(StateMachine machine, State stopped) {
+    // 1. 状态：每个状态一个命令。
+    //    能直接用机构基础命令的就直接用（stepOne、stepTwo）；
+    //    需要附加条件的，用 WPILib 自带的组合（idle：保持到来了请求）。
+    State idle =
+        machine.addState(
+            mechanism.hold().until(context::hasPending).named("Superstructure/IDLE"));
+    State stepOne = machine.addState(mechanism.moveTo(XxxConstants.STEP_ONE_TARGET));
+    State stepTwo = machine.addState(mechanism.moveTo(XxxConstants.STEP_TWO_TARGET));
+    idle.onEnter(() -> root.enterState("IDLE"));
+    stepOne.onEnter(() -> root.enterState("STEP_ONE"));
+    stepTwo.onEnter(() -> root.enterState("STEP_TWO"));
+    // 离开能收到请求的状态时提交请求。until 和 when 的条件只做判断、不改状态：
+    // 框架会重复读取同一个条件，所以提交这类动作放在状态的退出回调里。
+    idle.onExit(context::commit);
+    stepOne.onExit(context::commit);
+    stepTwo.onExit(context::commit);
 
-  void addStates(StateMachine machine) {
-    // 这条流程里有跨状态的条件时，在这里登记一次，对全部状态生效。用不到的不登记。
-    //   host.onStageEnter(this::enterStage);      进入状态时调用一次；返回 false 表示目标暂时定不下来
-    //   host.beforeOutputs(this::beforeOutputs);  每周期写目标之前调用一次
-    //   host.freezeWhile(this::waiting);          条件成立时三个机构保持当前位置
-    //   host.limitArmBy(this::limitArmTarget);     每周期在运动学解算之前改写手臂的目标
-    //   host.reefSideFor(() -> lockedReefSide);    锁定目标时使用的场地一侧
-    //   host.recordExtras(this::recordOutputs);    写日志时记录自己的诊断字段
+    // 2. 故障转移：这条流程的任何状态检测到故障，都转入停止状态。全局转移先声明。
+    machine.switchFromAny(idle, stepOne, stepTwo).to(stopped).when(mechanism::inFault);
 
-    host.stage(machine, SystemState.IDLE, StageKind.IDLE, ActionKey.NONE, host::idleOutdated);
-    host.stage(
-        machine,
-        SystemState.STEP_ONE,
-        StageKind.ACTION,
-        ActionKey.RT,
-        this::stepOneTookPiece);
-    host.stage(
-        machine,
-        SystemState.STEP_TWO,
-        StageKind.ACTION,
-        ActionKey.LT,
-        this::stepTwoReleased);
-  }
-
-  // ===== 第二部分：每个状态的转移与完成条件 =====
-
-  /** 声明转移：每个状态先写松开动作键的出口，再写推进条件。 */
-  void declareTransitions(StateMachine machine) {
-    declareIdleRequests();
-    declareStepOne();
-    declareStepTwo();
-  }
-
-  // 等待请求：按键启动动作。request 表示动作完成标记已清除才接受新请求。
-  private void declareIdleRequests() {
-    State idle = host.stageState(SystemState.IDLE);
-    idle
-        .switchTo(host.stageState(SystemState.STEP_ONE))
-        .when(host.request(() -> host.held(ActionKey.RT)));
-    // 提交了排队的选择、等待状态因此改变时，结束并转到新的等待状态。
-    idle.switchTo(host.idleState()).whenComplete();
-  }
-
-  // 第一步：松开 RT 时机构还没有检测到物料，回等待状态；确认拿到物料后进入第二步，之后的动作自动做完。
-  private void declareStepOne() {
-    State stepOne = host.stageState(SystemState.STEP_ONE);
-    stepOne.switchTo(host.idleState()).when(releasedWithoutPiece(ActionKey.RT));
-    stepOne.switchTo(host.stageState(SystemState.STEP_TWO)).whenComplete();
-  }
-
-  // 取料的松键出口：松开动作键时机构还没有检测到物料，回等待状态；已经检测到物料就留着，等确认后自动做完。
-  private BooleanSupplier releasedWithoutPiece(ActionKey key) {
-    return host.onKey(() -> !host.held(key) && !host.intake().hasPiece());
-  }
-
-  // 完成条件：机构确认有料，与动作键无关。确认物料归属，并结束送料计时。
-  private boolean stepOneTookPiece() {
-    boolean confirmed = host.intake().hasPiece();
-    if (!confirmed) {
-      return false;
-    }
-    host.confirmPiece(HeldPiece.CORAL_INTAKE);
-    return true;
-  }
-
-  // 第二步：到位后按住 RB 才出料；松开 LT 回等待状态。
-  private void declareStepTwo() {
-    State stepTwo = host.stageState(SystemState.STEP_TWO);
-    stepTwo.switchTo(host.idleState()).when(host.keyReleased(ActionKey.LT));
-  }
-
-  // 完成条件：出料后确认物料已经离开。清除持料归属。
-  private boolean stepTwoReleased() {
-    if (!host.heldAndReady(ActionKey.LT) || !host.intake().pieceCleared()) {
-      return false;
-    }
-    host.releasePiece();
-    return true;
+    // 3. 业务转移：紧跟在状态后面声明。
+    Supplier<State> requestedStep =
+        () -> {
+          // 按已提交的请求选出动作状态
+          return stepOne;
+        };
+    idle.switchTo(requestedStep).whenComplete();
+    stepOne.switchTo(idle).whenComplete();
+    stepOne.switchTo(requestedStep).when(context::hasPending);   // 动作中来了新请求，立即改目标
+    stepTwo.switchTo(idle).whenComplete();
+    // 停止状态在有新请求时结束，回到入口状态。
+    stopped.switchTo(idle).whenComplete();
+    return idle;
   }
 }
-
-// ───────────────────────────── 流程里可以使用的宿主查询 ─────────────────────────────
-// 节点与转移
-//   host.stageState(状态)                 当前根图里某个状态的节点
-//   host.idleState()                      按持料归属选出的等待状态，转移发生时才读取
-//   host.onKey(条件)                      进入状态后的第一个周期恒为假
-//   host.keyReleased(动作键)              动作键松开
-//   host.request(条件)                    动作完成标记已清除，等待请求的状态用它接受新请求
-//
-// 当前周期的结果
-//   host.held(动作键)                     动作键是否按住
-//   host.ready()                         三个机构都停在目标上并稳定
-//   host.heldAndReady(动作键)             动作键仍按住并且已到位
-//   host.game()                          赛题上下文：选择、持料归属、排队的请求
-//   host.arm()、host.intake()             机构，用来读取物料查询
-//
-// 转入动作
-//   host.confirmPiece(归属)              确认物料归属并结束送料计时
-//   host.releasePiece()                  清除持料归属
-//   host.releasePieceWhenCleared()        手臂确认物料离开时清除归属
-//   host.lockStageTarget()               流程改变了当前状态的目标时，重新锁定并重新计时
-//
-// 一个状态的目标不用状态表里的（例如随子阶段变化）时，在登记后追加：
-//   host.stage(...).targetsFrom(this::targets)

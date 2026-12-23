@@ -4,22 +4,29 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.Constants.Mode;
+import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
-import frc.robot.subsystems.arm.Arm;
-import frc.robot.subsystems.arm.ArmConfig;
+import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
-import frc.robot.subsystems.intake.Intake;
-import frc.robot.subsystems.intake.IntakeConfig;
+import frc.robot.subsystems.lights.Lights;
+import frc.robot.subsystems.lights.LightsConfig;
+import frc.robot.subsystems.lights.LightsIOSim;
+import frc.robot.subsystems.power.PowerIO;
+import frc.robot.subsystems.power.PowerProfile;
+import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionIO;
-import frc.robot.support.FakeArmIO;
+import frc.robot.superstructure.Superstructure.Goal;
 import frc.robot.support.FakeDriveIO;
 import frc.robot.support.FakeElevatorIO;
-import frc.robot.support.FakeIntakeIO;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -36,6 +43,7 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -50,16 +58,26 @@ class RobotContainerTest {
     boolean reset;
     boolean slow;
     boolean robotRelative;
+    boolean align;
+    boolean lateral;
+    boolean heading;
+    boolean up;
+    double left;
     double forward = 1;
 
     @Override
     public void updateInputs(DriverIOInputs inputs) {
       inputs.connected = connected;
+      inputs.dpadUp = up;
       inputs.forward = forward;
       inputs.xLock = lock;
       inputs.resetForward = reset;
       inputs.slow = slow;
       inputs.robotRelative = robotRelative;
+      inputs.alignPose = align;
+      inputs.lateralAlign = lateral;
+      inputs.holdHeading = heading;
+      inputs.left = left;
     }
   }
 
@@ -68,11 +86,12 @@ class RobotContainerTest {
   private DriverControls controls;
   private FakeDriveIO io;
   private FakeElevatorIO elevatorIO;
-  private FakeArmIO armIO;
-  private FakeIntakeIO intakeIO;
+  private PoseState poseState;
   private Drive drive;
   private RobotContainer container;
   private int cameraReads;
+  private double volts = 12;
+  private final PowerState powerState = new PowerState();
 
   @BeforeAll
   static void initializeHal() {
@@ -94,30 +113,56 @@ class RobotContainerTest {
     driver = new Driver();
     controls = new DriverControls(driver, MatchState::getAlliance);
     io = new FakeDriveIO();
-    drive = new Drive(io);
+    poseState = new PoseState(Timer::getTimestamp);
+    PowerIO power =
+        (inputs, amps) -> {
+          inputs.present = true;
+          inputs.version = 1;
+          inputs.voltageVolts = volts;
+          inputs.connected = true;
+        };
+    drive =
+        new Drive(
+            io,
+            DriveConfig.combatA(),
+            RobotState::isDisabled,
+            Timer::getTimestamp,
+            poseState,
+            powerState);
     elevatorIO = new FakeElevatorIO();
-    var elevator =
-        new Elevator(
-            elevatorIO, ElevatorConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
-    armIO = new FakeArmIO();
-    var arm = new Arm(armIO, ArmConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
-    intakeIO = new FakeIntakeIO();
-    var intake =
-        new Intake(intakeIO, IntakeConfig.combatA(), Timer::getTimestamp, RobotState::isEnabled);
-    container =
-        new RobotContainer(
-            drive,
-            controls,
+    var elevatorConfig = ElevatorConfig.combatA();
+    var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
+    // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
+    var layout = FieldAssembly.start(Mode.REPLAY);
+    var field = layout.field();
+    var vision =
+        new Vision(
             new VisionIO() {
               @Override
               public void updateInputs(VisionIOInputs inputs) {
                 cameraReads++;
               }
             },
-            FieldAssembly.create(),
-            elevator,
-            arm,
-            intake);
+            field,
+            drive,
+            Timer::getTimestamp);
+    var lightsConfig = LightsConfig.combatA();
+    var lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
+    container =
+        new RobotContainer(
+            poseState,
+            new RobotContainer.Modules(
+                drive,
+                controls,
+                vision,
+                layout,
+                elevator,
+                lights,
+                power,
+                powerState,
+                null,
+                null,
+                null));
     setMode(RobotMode.TELEOPERATED, true);
   }
 
@@ -136,6 +181,83 @@ class RobotContainerTest {
     SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
     container.beforeScheduler();
     scheduler.run();
+  }
+
+  private void cycle() {
+    tick();
+    container.afterScheduler();
+  }
+
+  @Test
+  void publishesAfterSchedulerAndAppliesToIdleMechanisms() {
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    assertEquals(55, powerState.getSnapshot().motors().amps());
+    assertEquals(10, powerState.getSnapshot().motors().valid());
+    assertTrue(io.driveCap.isEmpty());
+    var up = root.request(Goal.UPPER);
+    for (int i = 0; i < 5 && root.powerIntent() == PowerProfile.NORMAL; i++) cycle();
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
+    assertEquals(40, io.driveCap.orElseThrow());
+    assertTrue(io.steerCap.isEmpty());
+    assertTrue(elevatorIO.cap.isEmpty());
+    up.withdraw();
+    cycle();
+    assertEquals(PowerProfile.NORMAL, powerState.getProfile());
+    assertTrue(io.driveCap.isEmpty());
+    int count = io.submissions;
+    setMode(RobotMode.TELEOPERATED, false);
+    for (int i = 0; i < 1000; i++) cycle();
+    assertEquals(count + 1000, io.submissions);
+    assertEquals(io.submissions, elevatorIO.submissions);
+  }
+
+  @Test
+  void driverButtonGivesPriorityOnlyUntilArrival() {
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    driver.up = true;
+    for (int i = 0; i < 5; i++) cycle();
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
+    assertEquals(40, io.driveCap.orElseThrow());
+    elevatorIO.positionMeters = elevatorIO.targetMeters;
+    for (int i = 0; i < 35; i++) cycle();
+    assertEquals(PowerProfile.NORMAL, powerState.getProfile());
+    assertTrue(io.driveCap.isEmpty());
+    assertTrue(driver.up);
+  }
+
+  @Test
+  void pressureWinsOnFirstTickOfMoveAndSurvivesDisable() {
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    root.requestUpper();
+    volts = 10.1;
+    for (int i = 0; i < 5; i++) {
+      cycle();
+      assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
+      assertEquals(30, io.driveCap.orElseThrow());
+      assertEquals(6, io.steerCap.orElseThrow());
+      assertEquals(14, elevatorIO.cap.orElseThrow());
+    }
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getSnapshot().intent());
+    volts = 12;
+    setMode(RobotMode.TELEOPERATED, false);
+    container.modeChanged();
+    cycle();
+    assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
+    assertEquals(PowerProfile.NORMAL, powerState.getSnapshot().intent());
+    for (int i = 0; i < 201; i++) cycle();
+    assertEquals(40, io.driveCap.orElseThrow());
+    assertEquals(8, io.steerCap.orElseThrow());
+    assertEquals(24, elevatorIO.cap.orElseThrow());
+    for (int i = 0; i < 202; i++) cycle();
+    assertTrue(io.driveCap.isEmpty());
+    assertTrue(io.steerCap.isEmpty());
+    assertTrue(elevatorIO.cap.isEmpty());
   }
 
   private void startDriving() {
@@ -172,9 +294,84 @@ class RobotContainerTest {
   }
 
   @Test
+  void healthUsesSnapshotsAndOnlyRequiresDriverInTeleop() {
+    driver.connected = false;
+    elevatorIO.initialized = false;
+    tick();
+    int reads = io.reads;
+    container.afterScheduler();
+    assertEquals(reads, io.reads);
+    assertEquals(List.of("DRIVER_DISCONNECTED"), container.healthState().getIssues());
+    setMode(RobotMode.AUTONOMOUS, true);
+    tick();
+    container.afterScheduler();
+    assertTrue(container.healthState().getIssues().isEmpty());
+    elevatorIO.connected = false;
+    tick();
+    container.afterScheduler();
+    assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
+  }
+
+  @Test
+  void healthReportsEachLimitReadFailureInMotorOrderAlongsideExistingFaults() {
+    Arrays.fill(io.limitStatus, "BASELINE_RxTimeout");
+    Arrays.fill(elevatorIO.limitStatus, "BASELINE_ConfigFailed");
+    elevatorIO.resetTimedOut = true;
+    cycle();
+    var issues = container.healthState().getIssues();
+    assertEquals(
+        List.of(
+            "ELEVATOR_RESET_TIMEOUT",
+            "DRIVE_LIMIT_READ_FAILED/FL_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FR_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BL_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BR_DRIVE/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/FR_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BL_STEER/RxTimeout",
+            "DRIVE_LIMIT_READ_FAILED/BR_STEER/RxTimeout",
+            "ELEVATOR_LIMIT_READ_FAILED/LEADER/ConfigFailed",
+            "ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed"),
+        issues);
+    cycle();
+    assertSame(issues, container.healthState().getIssues());
+  }
+
+  @Test
+  void limitReadIssuesDoNotBlockDrivingOrElevatorRequests() {
+    io.limitStatus[4] = "BASELINE_RxTimeout";
+    elevatorIO.limitStatus[1] = "BASELINE_ConfigFailed";
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    cycle();
+    root.requestUpper();
+    for (int i = 0; i < 5; i++) cycle();
+    assertEquals(
+        List.of(
+            "DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout",
+            "ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed"),
+        container.healthState().getIssues());
+    assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
+    assertEquals(40, io.driveCap.orElseThrow());
+    assertFalse(elevatorIO.stopped);
+    assertFalse(io.stopped);
+    assertTrue(io.requestedVelocity.vx > 0);
+  }
+
+  // FakeDriveIO 由轮组目标反算车速。12 V 下轮组正转的上限还受 FOC 模型可用扭矩限制。
+  private double forwardWheelSpeedLimit() {
+    var model = drive.driveModel();
+    var motor = DCMotor.getKrakenX60Foc(1).withReduction(model.driveRatio());
+    return Math.min(model.maxVelocity(), motor.getVelocity(0, 12) * model.wheelRadiusMeters());
+  }
+
+  @Test
   void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
     startDriving();
-    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
+    var model = drive.driveModel();
+    var request = DriveCommands.robotRelative(controls.driveRequest(), model, Rotation2d.ZERO);
+    assertEquals(model.maxVelocity(), request.vx, 1e-9);
+    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
     driver.slow = true;
     for (int i = 0; i < 120; i++) {
       tick();
@@ -221,19 +418,40 @@ class RobotContainerTest {
   }
 
   @Test
+  void alignUnknownAllianceHoldsAndStopsReleaseRestoresDriving() {
+    // 未知联盟按住对位只停车不伪造蓝方目标；释放后默认驾驶恢复。
+    startDriving();
+    assertTrue(io.requestedVelocity.vx > 0);
+    driver.align = true;
+    for (int i = 0; i < 5; i++) {
+      tick();
+      // Drive 资源由非 TeleopDrive 命令持有且持续运行，请求速度停/零。
+      var owners = owners();
+      assertFalse(owners.isEmpty());
+      assertTrue(owners.stream().noneMatch(command -> command instanceof TeleopDrive));
+      assertEquals(0, io.requestedVelocity.vx, 1e-9);
+      assertTrue(io.stopped);
+    }
+    driver.align = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    assertTrue(io.requestedVelocity.vx > 0);
+  }
+
+  @Test
   void headingResetChangesOnlyOperatorReferenceAndResumesDefault() {
     var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
     drive.resetPose(pose);
     startDriving();
-    assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vy, .03);
+    assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
     driver.reset = true;
     for (int i = 0; i < 300; i++) {
       tick();
     }
-    assertEquals(pose, drive.getPose());
+    assertEquals(pose, poseState.getPose());
     assertEquals(pose.getRotation(), controls.driveRequest().forwardDirection());
     assertEquals(0, io.requestedVelocity.vy, 1e-6);
-    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
   }
 
   @Test
@@ -246,7 +464,7 @@ class RobotContainerTest {
     for (int i = 0; i < 300; i++) {
       tick();
     }
-    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
+    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
   }
 
   @Test
@@ -302,35 +520,112 @@ class RobotContainerTest {
     assertEquals(moduleBefore + 2, io.reads);
   }
 
-  @Test
-  void autonomousDoesNotScheduleSuperstructureRootGraph() {
+  private boolean owns(String name) {
+    return owners().stream().anyMatch(c -> c.name().equals(name));
+  }
+
+  private void startAligned() {
+    driver.forward = 0;
+    setAlliance(AllianceStationID.BLUE_2);
+    drive.resetPose(new Pose2d(3, 3, Rotation2d.ZERO));
     startDriving();
-    scheduler.cancelAll();
-    setMode(RobotMode.AUTONOMOUS, true);
-    var auto = container.autoFactory().command("Hold");
-    scheduler.schedule(auto);
-    for (int i = 0; i < 10; i++) {
-      tick();
-    }
-    // 根图只由 OpMode.start 注册：容器和绑定不会自行占用电梯/arm/intake。
-    assertTrue(scheduler.getRunningCommandsFor(container.elevator()).isEmpty());
-    assertTrue(scheduler.getRunningCommandsFor(container.arm()).isEmpty());
-    assertTrue(scheduler.getRunningCommandsFor(container.intake()).isEmpty());
-    // auto 只 require drive。
-    assertEquals(List.of(auto), scheduler.getRunningCommandsFor(drive));
-    scheduler.cancel(auto);
   }
 
   @Test
-  void utilityModeDoesNotScheduleSuperstructureRootGraph() {
-    startDriving();
-    scheduler.cancelAll();
-    setMode(RobotMode.UTILITY, true);
-    for (int i = 0; i < 10; i++) {
+  void assistPriorityAndSuppressionSurviveConflictingButtons() {
+    startAligned();
+    driver.heading = true;
+    driver.lateral = true;
+    driver.align = true;
+    tick();
+    assertTrue(owns("DriveToPose"));
+    driver.align = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.lateral = false;
+    driver.heading = false;
+    tick();
+    driver.heading = true;
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    driver.lock = true;
+    tick();
+    assertEquals("LockWheels", owner().name());
+    driver.lock = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+  }
+
+  @Test
+  void reconnectDisableAndOverrideNeedFreshPress() {
+    startAligned();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    driver.connected = false;
+    tick();
+    driver.connected = true;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.lateral = false;
+    tick();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    setMode(RobotMode.TELEOPERATED, false);
+    tick();
+    setMode(RobotMode.TELEOPERATED, true);
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.lateral = false;
+    tick();
+    driver.lateral = true;
+    tick();
+    driver.left = .5;
+    tick();
+    driver.left = 0;
+    tick();
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.align = true;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+  }
+
+  @Test
+  void stalePoseReleasesLeaseAndDoesNotRestartWhileHeld() {
+    startAligned();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    assertEquals("assist-lateral", container.lights().winner("left"));
+    io.timestampOffset = -.4;
+    for (int i = 0; i < 17; i++) {
       tick();
     }
-    assertTrue(scheduler.getRunningCommandsFor(container.elevator()).isEmpty());
-    assertTrue(scheduler.getRunningCommandsFor(container.arm()).isEmpty());
-    assertTrue(scheduler.getRunningCommandsFor(container.intake()).isEmpty());
+    assertFalse(owns("DriveLateralAlign"));
+    assertNotEquals("assist-lateral", container.lights().winner("left"));
+    io.timestampOffset = 0;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+  }
+
+  @Test
+  void higherPriorityCanTakeOverButReleaseDoesNotFallBack() {
+    startAligned();
+    driver.heading = true;
+    tick();
+    assertTrue(owns("DriveWithHeading"));
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DriveLateralAlign"));
+    driver.align = true;
+    tick();
+    assertTrue(owns("DriveToPose"));
+    driver.align = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    assertNotEquals("assist-pose", container.lights().winner("left"));
   }
 }

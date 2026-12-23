@@ -1,51 +1,86 @@
-// 按运行模式选择视觉 IO，把合格观测交给底盘的位姿估计器。
-// 回放不创建相机；所有模式共用容器传入的场地，仿真从模型位姿供应者曝光。
+// 按配置顺序装配相机读取端。实车和 SIM 共用读取逻辑，模拟设备使用隔离的名称。
+// 只在 SIM 借出同一相机的句柄，关闭由读取端负责。回放只恢复记录的输入。
 package frc.robot.subsystems.vision;
 
+import com.limelightvision.Limelight;
 import frc.robot.Constants.Mode;
 import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.drive.DriveIO;
-import frc.robot.subsystems.drive.DriveIOSim;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
+import frc.robot.subsystems.vision.limelight.VisionIOLimelight;
+import frc.robot.subsystems.vision.photon.VisionIOPhotonVision;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
+import org.photonvision.PhotonCamera;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Rotation2d;
 
-/** 视觉装配：模式决定 IO，合格观测交给底盘的位姿估计器。 */
 public final class VisionAssembly {
+  public sealed interface Port permits PhotonPort, LimelightPort {
+    Camera config();
+  }
+
+  public record PhotonPort(Camera config, PhotonCamera camera) implements Port {}
+
+  public record LimelightPort(Camera config, Limelight camera) implements Port {}
+
+  public record Built(Vision vision, List<Port> ports) {}
+
   private VisionAssembly() {}
 
-  public static Vision create(
+  public static Built create(
+      Mode mode, VisionConfig config, Field field, Drive drive, DoubleSupplier clock) {
+    var ports = new ArrayList<Port>();
+    var io = readers(mode, config, field, drive::sampleHeading, ports);
+    try {
+      return new Built(new Vision(io, field, drive, clock), List.copyOf(ports));
+    } catch (RuntimeException | Error failure) {
+      io.close();
+      throw failure;
+    }
+  }
+
+  static VisionIO readers(
       Mode mode,
       VisionConfig config,
       Field field,
-      DriveIO driveIO,
-      Drive drive,
-      DoubleSupplier clock) {
-    return new Vision(ioFor(mode, config, field, driveIO, drive), field, drive, clock);
-  }
-
-  private static VisionIO ioFor(
-      Mode mode, VisionConfig config, Field field, DriveIO driveIO, Drive drive) {
-    // 用曝光时刻的历史航向辅助解算，不能用相机交付时的当前朝向。
-    DoubleFunction<Optional<Rotation2d>> heading = drive::sampleHeading;
-    if (mode == Mode.SIM && driveIO instanceof DriveIOSim sim) {
-      // 模型位姿供应者：官方 VisionSystemSim.update 从此取当前模型位姿；摆放次数用来丢弃搬运前渲染的帧。
-      return new VisionIOPhotonVisionSim(
-          config,
-          field,
-          sim::modelPose,
-          sim::placements,
-          heading,
-          Long.getLong("frc.sim.seed", 6766));
+      DoubleFunction<Optional<Rotation2d>> heading,
+      List<Port> ports) {
+    if (mode == Mode.REPLAY) return new VisionIO() {};
+    var readers = new ArrayList<VisionIO>();
+    try {
+      for (var camera : config.cameras()) {
+        String name = camera.deviceName();
+        if (mode == Mode.SIM) name = "sim-" + config.id() + "-" + camera.name();
+        switch (camera.backend()) {
+          case PHOTONVISION -> {
+            var device = new PhotonCamera(name);
+            try {
+              readers.add(new VisionIOPhotonVision(device, camera, field, heading));
+            } catch (RuntimeException | Error failure) {
+              device.close();
+              throw failure;
+            }
+            if (mode == Mode.SIM) ports.add(new PhotonPort(camera, device));
+          }
+          case LIMELIGHT -> {
+            var device = new Limelight(name);
+            try {
+              readers.add(new VisionIOLimelight(device, camera, field));
+            } catch (RuntimeException | Error failure) {
+              device.close();
+              throw failure;
+            }
+            if (mode == Mode.SIM) ports.add(new LimelightPort(camera, device));
+          }
+        }
+      }
+      return new VisionIOGroup(readers);
+    } catch (RuntimeException | Error failure) {
+      for (var reader : readers) reader.close();
+      throw failure;
     }
-    // 真实相机按代号组合；所有配置相机默认接入真实 PhotonCamera，断连由 Connected 展示。
-    return switch (mode) {
-      case COMBAT_A -> new VisionIOCombatA(field, heading);
-      case COMBAT_B -> new VisionIOCombatB(field, heading);
-      // 回放输入由 Logger 恢复，不创建相机或模拟曝光。
-      default -> new VisionIO() {};
-    };
   }
 }

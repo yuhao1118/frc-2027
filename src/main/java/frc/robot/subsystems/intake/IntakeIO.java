@@ -2,22 +2,33 @@
 // pivot 位置控制归 Phoenix IO（MotionMagicVoltage），roller/centering 用 VoltageOut。
 package frc.robot.subsystems.intake;
 
+import frc.robot.lib.hardware.ctre.TalonFXPower;
+import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
 
 /** intake IO 边界：pivot 位置/速度、linebreak、roller/centering 电压与角度、连接状态。 */
 public interface IntakeIO extends AutoCloseable {
   @AutoLog
-  class IntakeIOInputs {
+  class IntakeIOInputs extends TalonFXPower.Inputs {
+    public IntakeIOInputs() {
+      super(3);
+    }
+
+    public double statorCurrentAmps;
     public double positionRad;
     public double velocityRadS;
     public double appliedVolts;
-    public boolean linebreak; // true=通/无料，false=挡/有料
+    public double rollerStatorCurrentAmps;
+    public double centeringStatorCurrentAmps;
+    public boolean linebreak = true; // true=通/无料，false=挡/有料
     public double rollerVolts;
     public double centeringVolts;
     public double rollerAngleRad;
     public double centeringAngleRad;
     public boolean connected;
   }
+
+  default void setSupplyLimits(OptionalDouble cap) {}
 
   default void updateInputs(IntakeIOInputs inputs) {}
 

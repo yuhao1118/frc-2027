@@ -4,7 +4,6 @@ package frc.robot.superstructure;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.ReefGeometry;
 import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.field.ReefGeometry.ReefSide;
 import frc.robot.subsystems.arm.Arm;
@@ -115,13 +114,15 @@ class MechanismKinematicsTest {
     // LEFT SafeInsideRobotAngle raw=-140°（mirrored）。实测 +140° 时选 +220°（-140°+360°）。
     // |220-140|=80 < |-140-140|=280。
     double resolved =
-        MechanismKinematics.resolveContinuousArmTarget(
-            PivotState.SAFE_INSIDE_ROBOT_ANGLE, Side.LEFT, Math.toRadians(140.0), ReefSide.NEITHER);
+        MechanismKinematics.selectArmAngle(
+            PivotState.SAFE_INSIDE_ROBOT_ANGLE.angleFor(Side.LEFT),
+            Math.toRadians(140.0),
+            ReefSide.NEITHER);
     assertEquals(Math.toRadians(220.0), resolved, EPS);
     // 实测 0 时选 -160°（|-160-0|=160 < |200-0|=200）。
     double resolved2 =
-        MechanismKinematics.resolveContinuousArmTarget(
-            PivotState.SAFE_INSIDE_ROBOT_ANGLE, Side.LEFT, 0.0, ReefSide.NEITHER);
+        MechanismKinematics.selectArmAngle(
+            PivotState.SAFE_INSIDE_ROBOT_ANGLE.angleFor(Side.LEFT), 0.0, ReefSide.NEITHER);
     // raw=-140°，候选 -140°/220°/-500°(越界)。|-140-0|=140 < |220-0|=220 → 选 -140°。
     assertEquals(Math.toRadians(-140.0), resolved2, EPS);
   }
@@ -131,13 +132,13 @@ class MechanismKinematicsTest {
     // UP raw=π（不镜像）。实测 +3π/2 时选 -π（|-π-3π/2|=π/2 < |π-3π/2|=π/2 相等，取原值 π）。
     // 实测接近 π 时选 π。
     double resolved =
-        MechanismKinematics.resolveContinuousArmTarget(
-            Arm.PivotState.UP, Side.RIGHT, Math.PI - 0.1, ReefSide.NEITHER);
+        MechanismKinematics.selectArmAngle(
+            Arm.PivotState.UP.angleFor(Side.RIGHT), Math.PI - 0.1, ReefSide.NEITHER);
     assertEquals(Math.PI, resolved, EPS);
     // 实测接近 -π 时选 -π（候选 π 与 -π 距离相等，取原值 π；但 k=-1 候选 -π 距离 0 更近）。
     double resolved2 =
-        MechanismKinematics.resolveContinuousArmTarget(
-            Arm.PivotState.UP, Side.RIGHT, -Math.PI + 0.1, ReefSide.NEITHER);
+        MechanismKinematics.selectArmAngle(
+            Arm.PivotState.UP.angleFor(Side.RIGHT), -Math.PI + 0.1, ReefSide.NEITHER);
     assertEquals(-Math.PI, resolved2, EPS);
   }
 
@@ -155,8 +156,8 @@ class MechanismKinematicsTest {
   void resolvedArmTargetClampsToPhysicalRange() {
     // 超出 ±350° 的等价角被排除。
     double resolved =
-        MechanismKinematics.resolveContinuousArmTarget(
-            PivotState.UP, Side.RIGHT, Math.toRadians(340.0), ReefSide.NEITHER);
+        MechanismKinematics.selectArmAngle(
+            PivotState.UP.angleFor(Side.RIGHT), Math.toRadians(340.0), ReefSide.NEITHER);
     // raw=π≈180°，候选 180°/-180°/540°(越界)。|180-340|=160 < |-180-340|=520 → 选 180°。
     assertEquals(Math.PI, resolved, EPS);
   }
@@ -169,9 +170,8 @@ class MechanismKinematicsTest {
             0.827198, Math.toRadians(160.0), Intake.PivotState.UP.angleRad());
     var measured =
         new MechanismKinematics.MeasuredSnapshot(
-            0.827198, Math.toRadians(160.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+            0.827198, Math.toRadians(160.0), Intake.PivotState.UP.angleRad(), false);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     assertEquals(Math.toRadians(160.0), eff.armRad(), EPS);
   }
 
@@ -183,10 +183,8 @@ class MechanismKinematicsTest {
         new MechanismKinematics.StageTarget(
             0.14, Math.toRadians(160.0), Intake.PivotState.UP.angleRad());
     var measured =
-        new MechanismKinematics.MeasuredSnapshot(
-            0.14, 0.1, 0.0, Intake.PivotState.UP.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        new MechanismKinematics.MeasuredSnapshot(0.14, 0.1, Intake.PivotState.UP.angleRad(), false);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     double limit = MechanismKinematics.inverseUp().get(0.14);
     double lo = Math.PI - limit;
     double hi = Math.PI + limit;
@@ -202,10 +200,8 @@ class MechanismKinematicsTest {
     var stageTarget =
         new MechanismKinematics.StageTarget(0.5, 0.0, Intake.PivotState.UP.angleRad());
     var measured =
-        new MechanismKinematics.MeasuredSnapshot(
-            0.3, 0.0, 0.0, Intake.PivotState.UP.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+        new MechanismKinematics.MeasuredSnapshot(0.3, 0.0, Intake.PivotState.UP.angleRad(), false);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     double expectedMin = MechanismKinematics.forwardUp().get(Math.PI) + 0.0127;
     assertEquals(expectedMin, eff.elevatorMeters(), 0.001);
   }
@@ -219,9 +215,8 @@ class MechanismKinematicsTest {
             0.0, Math.toRadians(160.0), Intake.PivotState.UP.angleRad());
     var measured =
         new MechanismKinematics.MeasuredSnapshot(
-            0.0, Math.toRadians(160.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+            0.0, Math.toRadians(160.0), Intake.PivotState.UP.angleRad(), false);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     assertTrue(eff.elevatorMeters() > 0.0);
     assertTrue(eff.elevatorMeters() < 0.1);
   }
@@ -234,9 +229,8 @@ class MechanismKinematicsTest {
         new MechanismKinematics.StageTarget(0.5, Math.PI, Intake.PivotState.UP.angleRad());
     var measured =
         new MechanismKinematics.MeasuredSnapshot(
-            0.5, Math.PI, 0.0, Intake.PivotState.DOWN.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+            0.5, Math.PI, Intake.PivotState.DOWN.angleRad(), true);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     assertEquals(Intake.PivotState.UP.angleRad(), eff.intakeRad(), EPS);
   }
 
@@ -248,27 +242,27 @@ class MechanismKinematicsTest {
             0.0, Math.toRadians(160.0), Intake.PivotState.UP.angleRad());
     var measured =
         new MechanismKinematics.MeasuredSnapshot(
-            0.0, Math.toRadians(160.0), 0.0, Intake.PivotState.DOWN.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+            0.0, Math.toRadians(160.0), Intake.PivotState.DOWN.angleRad(), true);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     assertEquals(Intake.PivotState.DOWN.angleRad(), eff.intakeRad(), EPS);
   }
 
   @Test
-  void intakeDownAndStableSelects7PointTable() {
-    // intake 实测 Down+稳定 → 7 点表。
-    var measured =
-        new MechanismKinematics.MeasuredSnapshot(
-            0.14, Math.toRadians(-78.0), 0.0, Intake.PivotState.DOWN.angleRad(), 0.0);
-    assertTrue(MechanismKinematics.isIntakeDownAndStable(measured));
-  }
-
-  @Test
-  void intakeNotDownSelects20PointTable() {
-    var measured =
-        new MechanismKinematics.MeasuredSnapshot(
-            0.5, 0.0, 0.0, Intake.PivotState.UP.angleRad(), 0.0);
-    assertFalse(MechanismKinematics.isIntakeDownAndStable(measured));
+  void onlySettledIntakeUnlocksLowerHeightAtSameAngle() {
+    double arm = Math.toRadians(-78);
+    double down = Intake.PivotState.DOWN.angleRad();
+    var target = new MechanismKinematics.StageTarget(0, arm, down);
+    var moving = new MechanismKinematics.MeasuredSnapshot(.14, arm, down, false);
+    var settled = new MechanismKinematics.MeasuredSnapshot(.14, arm, down, true);
+    double freedom = Math.toRadians(102);
+    assertEquals(
+        MechanismKinematics.forwardUp().get(freedom) + .0127,
+        MechanismKinematics.constrainMotion(target, moving).elevatorMeters(),
+        EPS);
+    assertEquals(
+        MechanismKinematics.forwardIntakeDown().get(freedom) + .0127,
+        MechanismKinematics.constrainMotion(target, settled).elevatorMeters(),
+        EPS);
   }
 
   @Test
@@ -321,14 +315,14 @@ class MechanismKinematicsTest {
   void limitedArmTargetPassesThroughCarClamp() {
     var reef = new ReefContext(ReefSide.RIGHT, false, false, true, true);
     double limitedArmRad =
-        ReefGeometry.clampReefProximity(Math.toRadians(0.0), Math.toRadians(100.0), reef, true);
+        MechanismKinematics.clampReefProximity(
+            Math.toRadians(0.0), Math.toRadians(100.0), reef, true);
     var stageTarget =
         new MechanismKinematics.StageTarget(0.5, limitedArmRad, Intake.PivotState.UP.angleRad());
     var measured =
         new MechanismKinematics.MeasuredSnapshot(
-            0.5, Math.toRadians(100.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+            0.5, Math.toRadians(100.0), Intake.PivotState.UP.angleRad(), false);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     assertTrue(eff.armRad() >= Math.toRadians(140.0) - EPS);
   }
 
@@ -339,9 +333,147 @@ class MechanismKinematicsTest {
         new MechanismKinematics.StageTarget(0.5, 0.0, Intake.PivotState.UP.angleRad());
     var measured =
         new MechanismKinematics.MeasuredSnapshot(
-            0.9, Math.toRadians(100.0), 0.0, Intake.PivotState.UP.angleRad(), 0.0);
-    var eff =
-        MechanismKinematics.constrainMotion(stageTarget, measured, Intake.PivotState.UP.angleRad());
+            0.9, Math.toRadians(100.0), Intake.PivotState.UP.angleRad(), false);
+    var eff = MechanismKinematics.constrainMotion(stageTarget, measured);
     assertEquals(0.0, eff.armRad(), EPS);
+  }
+
+  @Test
+  void elevatorWaitsForTheOuterRollerToPassBelowTheArm() {
+    var target = new MechanismKinematics.StageTarget(.84455, 0, 0);
+    var turning = new MechanismKinematics.MeasuredSnapshot(.9144, 0, .62, false);
+    assertEquals(
+        .9144, MechanismKinematics.constrainMotion(target, turning).elevatorMeters(), 1e-6);
+    var stowed = new MechanismKinematics.MeasuredSnapshot(.9144, 0, 0, false);
+    assertEquals(
+        .84455, MechanismKinematics.constrainMotion(target, stowed).elevatorMeters(), 1e-6);
+  }
+
+  @Test
+  void reefRightArmBelow90SelectsNegativeBranch() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(130.0), 0.0, ReefSide.RIGHT);
+    assertEquals(Math.toRadians(-230.0), resolved, EPS);
+  }
+
+  @Test
+  void reefRightArmAbove90SelectsPositiveBranch() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(130.0), Math.PI, ReefSide.RIGHT);
+    assertEquals(Math.toRadians(130.0), resolved, EPS);
+  }
+
+  @Test
+  void reefLeftArmAboveNeg90SelectsPositiveBranch() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(-130.0), 0.0, ReefSide.LEFT);
+    assertEquals(Math.toRadians(230.0), resolved, EPS);
+  }
+
+  @Test
+  void reefLeftArmBelowNeg90SelectsNegativeBranch() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(-130.0), -Math.PI, ReefSide.LEFT);
+    assertEquals(Math.toRadians(-130.0), resolved, EPS);
+  }
+
+  @Test
+  void neitherSelectsNearestEquivalent() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(130.0), 0.0, ReefSide.NEITHER);
+    assertEquals(Math.toRadians(130.0), resolved, EPS);
+    double resolved2 =
+        MechanismKinematics.selectArmAngle(
+            Math.toRadians(130.0), Math.toRadians(-200.0), ReefSide.NEITHER);
+    assertEquals(Math.toRadians(-230.0), resolved2, EPS);
+  }
+
+  // 1778 角度路径：startup π 向右 160° 就近不绕圈；DOWN 0 向右 160° 走 -200°；左 -160° 走 +200°。
+  @Test
+  void startupPiRight160NoFullCircle() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(160.0), Math.PI, ReefSide.RIGHT);
+    assertEquals(Math.toRadians(160.0), resolved, EPS);
+  }
+
+  @Test
+  void down0Right160GoesNegative200() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(160.0), 0.0, ReefSide.RIGHT);
+    assertEquals(Math.toRadians(-200.0), resolved, EPS);
+  }
+
+  @Test
+  void down0LeftNeg160GoesPositive200() {
+    double resolved =
+        MechanismKinematics.selectArmAngle(Math.toRadians(-160.0), 0.0, ReefSide.LEFT);
+    assertEquals(Math.toRadians(200.0), resolved, EPS);
+  }
+
+  @Test
+  void clampReefProximityRightArmUpTargetDown() {
+    var reef = new ReefContext(ReefSide.RIGHT, false, false, true, true);
+    double clamped =
+        MechanismKinematics.clampReefProximity(
+            Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
+    assertEquals(Math.toRadians(140.0), clamped, EPS);
+  }
+
+  @Test
+  void clampReefProximityLeftArmDownTargetUp() {
+    var reef = new ReefContext(ReefSide.LEFT, false, false, true, true);
+    double clamped =
+        MechanismKinematics.clampReefProximity(
+            Math.toRadians(-80.0), Math.toRadians(-100.0), reef, true);
+    assertEquals(Math.toRadians(-140.0), clamped, EPS);
+  }
+
+  @Test
+  void clampReefProximitySafeDistanceNoClamp() {
+    var reef = new ReefContext(ReefSide.RIGHT, true, true, true, true);
+    double clamped =
+        MechanismKinematics.clampReefProximity(
+            Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
+    assertEquals(Math.toRadians(80.0), clamped, EPS);
+  }
+
+  @Test
+  void clampReefProximityNeitherSideNoClamp() {
+    var reef = new ReefContext(ReefSide.NEITHER, false, false, true, true);
+    double clamped =
+        MechanismKinematics.clampReefProximity(
+            Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
+    assertEquals(Math.toRadians(80.0), clamped, EPS);
+  }
+
+  @Test
+  void clampReefProximityInactiveNoClamp() {
+    // reefClampActive=false：不钳制（L1/Algae/普通取料不受影响）。
+    var reef = ReefContext.invalid();
+    double clamped =
+        MechanismKinematics.clampReefProximity(
+            Math.toRadians(80.0), Math.toRadians(100.0), reef, false);
+    assertEquals(Math.toRadians(80.0), clamped, EPS);
+  }
+
+  @Test
+  void clampReefProximityInvalidActiveHoldsArm() {
+    // reefClampActive=true 且定位不可信：保持当前 arm 角（hold），不放行。
+    var reef = ReefContext.invalid();
+    double clamped =
+        MechanismKinematics.clampReefProximity(
+            Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
+    assertEquals(Math.toRadians(100.0), clamped, EPS);
+  }
+
+  @Test
+  void illegalReefDetourKeepsLegalPivotAndHorizontalTiesStayOnSide() {
+    double small = Math.toRadians(5);
+    assertEquals(small, MechanismKinematics.selectArmAngle(small, 0, ReefSide.RIGHT), EPS);
+    assertEquals(-small, MechanismKinematics.selectArmAngle(-small, 0, ReefSide.LEFT), EPS);
+    assertEquals(
+        Math.PI, MechanismKinematics.selectArmAngle(Math.PI, Math.PI / 2, ReefSide.RIGHT), EPS);
+    assertEquals(
+        -Math.PI, MechanismKinematics.selectArmAngle(Math.PI, -Math.PI / 2, ReefSide.LEFT), EPS);
   }
 }

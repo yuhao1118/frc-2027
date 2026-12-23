@@ -7,10 +7,16 @@ import choreo.trajectory.Trajectory;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.GatedTrajectoryFollower;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
 import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
@@ -18,6 +24,7 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.Alliance;
+import org.wpilib.math.geometry.Pose2d;
 
 /** 单条轨迹的过点门控跟随；普通路段按时间跟随，门处验收后才推进参考进度。 */
 public final class FollowTrajectory implements Command {
@@ -30,25 +37,115 @@ public final class FollowTrajectory implements Command {
     UNKNOWN_ALLIANCE
   }
 
+  public enum Reason {
+    NONE,
+    UNKNOWN_ROUTE,
+    MISSING_TRAJECTORY,
+    EMPTY_TRAJECTORY,
+    UNKNOWN_ALLIANCE,
+    POSE_UNHEALTHY,
+    GATE_TIMEOUT,
+    CANCELLED,
+    REQUEST_FAILED,
+    DISCONTINUITY
+  }
+
   private final Drive drive;
+  private final PoseState poseState;
   private final String name;
   private final Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier;
   private final Supplier<Optional<Alliance>> alliance;
   private final boolean resetStart;
   private final DoubleSupplier clock;
+  private final Tuning tuning;
 
   private Trajectory<SwerveSample> trajectory;
   private GatedTrajectoryFollower follower;
   private Result result = Result.RUNNING;
+  private Reason reason = Reason.NONE;
+  private int passedGates;
+  private Pose2d previousEnd;
+  private final Map<Integer, Runnable> gateActions = new HashMap<>();
+  private boolean registered = true;
+  private BooleanSupplier requestFailed = () -> false;
+
+  /** 续段只核对衔接，不用重置位姿来掩盖偏差。 */
+  public FollowTrajectory afterStopAt(Pose2d previousEnd) {
+    if (resetStart) {
+      throw new IllegalStateException("Continuation cannot reset pose");
+    }
+    this.previousEnd = Objects.requireNonNull(previousEnd);
+    return this;
+  }
+
+  public Pose2d endPose() {
+    return trajectory.getFinalPose(false).orElseThrow();
+  }
+
+  private boolean closeTo(Pose2d start, Pose2d pose) {
+    return start.getTranslation().getDistance(pose.getTranslation())
+            <= TrajectoryConstants.SETTLE_POSITION_METERS
+        && Math.abs(start.getRotation().minus(pose.getRotation()).getRadians())
+            <= TrajectoryConstants.SETTLE_ANGLE_RADIANS;
+  }
+
+  /** 门从 1 开始，每门一个回调。只在实际通过时执行，重新调度后可再次触发。 */
+  public FollowTrajectory onGate(int number, Runnable action) {
+    if (number < 1) {
+      throw new IllegalArgumentException("Gate numbers start at 1");
+    }
+    if (gateActions.putIfAbsent(number, Objects.requireNonNull(action)) != null) {
+      throw new IllegalArgumentException("Duplicate action for gate " + number);
+    }
+    return this;
+  }
+
+  /** 只读本次请求的失败条件，过门提交后在同一拍复核。 */
+  public FollowTrajectory abortWhen(BooleanSupplier requestFailed) {
+    this.requestFailed = Objects.requireNonNull(requestFailed);
+    return this;
+  }
+
+  /** 未登记的名称也通过单段命令停车、记原因，不能把 Hold 当轨迹执行。 */
+  public static FollowTrajectory unknownRoute(
+      Drive drive, PoseState pose, String name, DoubleSupplier clock) {
+    var rejected =
+        new FollowTrajectory(drive, pose, name, Optional::empty, Optional::empty, false, clock);
+    rejected.registered = false;
+    return rejected;
+  }
 
   public FollowTrajectory(
       Drive drive,
+      PoseState poseState,
       String name,
       Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier,
       Supplier<Optional<Alliance>> alliance,
       boolean resetStart,
       DoubleSupplier clock) {
+    this(
+        drive,
+        poseState,
+        name,
+        trajectorySupplier,
+        alliance,
+        resetStart,
+        clock,
+        TrajectoryConstants.followerTuning());
+  }
+
+  public FollowTrajectory(
+      Drive drive,
+      PoseState poseState,
+      String name,
+      Supplier<Optional<Trajectory<SwerveSample>>> trajectorySupplier,
+      Supplier<Optional<Alliance>> alliance,
+      boolean resetStart,
+      DoubleSupplier clock,
+      Tuning tuning) {
+    this.tuning = tuning;
     this.drive = drive;
+    this.poseState = poseState;
     this.name = name;
     this.trajectorySupplier = trajectorySupplier;
     this.alliance = alliance;
@@ -59,6 +156,14 @@ public final class FollowTrajectory implements Command {
   @Override
   public void run(Coroutine coroutine) {
     result = Result.RUNNING;
+    reason = Reason.NONE;
+    passedGates = 0;
+    Logger.recordOutput("Auto/Name", name);
+    Logger.recordOutput("Auto/SpeedLimit", tuning.maxSpeedMetersPerSecond());
+    Logger.recordOutput("Auto/AccelerationLimit", tuning.maxAccelMetersPerSecondSquared());
+    Logger.recordOutput("Auto/Phase", 0.0);
+    Logger.recordOutput("Auto/GateIndex", 0);
+    logResult();
     follower = null;
     trajectory = null;
     if (!loadTrajectory()) {
@@ -75,55 +180,94 @@ public final class FollowTrajectory implements Command {
 
   /** 按已知联盟装载并变换轨迹；联盟未知或轨迹缺失时直接以对应结果结束。 */
   private boolean loadTrajectory() {
+    if (!registered) {
+      finish(Result.FAULT, Reason.UNKNOWN_ROUTE);
+      return false;
+    }
     var known = alliance.get();
     if (known.isEmpty()) {
-      finish(Result.UNKNOWN_ALLIANCE);
+      finish(Result.UNKNOWN_ALLIANCE, Reason.UNKNOWN_ALLIANCE);
       return false;
     }
     var loaded = trajectorySupplier.get().orElse(null);
     if (loaded == null) {
-      finish(Result.FAULT);
+      finish(Result.FAULT, Reason.MISSING_TRAJECTORY);
+      return false;
+    }
+    if (loaded.samples().isEmpty()) {
+      finish(Result.FAULT, Reason.EMPTY_TRAJECTORY);
+      return false;
+    }
+    if (!poseState.healthy()) {
+      finish(Result.FAULT, Reason.POSE_UNHEALTHY);
       return false;
     }
     trajectory = FieldTransforms.forAlliance(loaded, known.get() == Alliance.RED);
-    follower =
-        new GatedTrajectoryFollower(
-            trajectory, TrajectoryConstants.gateConfig(), TrajectoryConstants.followerTuning());
-    if (resetStart) {
-      drive.resetPose(trajectory.getInitialPose(false).orElseThrow());
+    var start = trajectory.getInitialPose(false).orElseThrow();
+    if (previousEnd != null
+        && (!closeTo(start, previousEnd) || !closeTo(start, poseState.getPose()))) {
+      finish(Result.FAULT, Reason.DISCONTINUITY);
+      return false;
     }
+    follower = new GatedTrajectoryFollower(trajectory, TrajectoryConstants.gateConfig(), tuning);
+    if (resetStart) {
+      drive.resetPose(start);
+    }
+    Logger.recordOutput("Auto/TrajectoryName", trajectory.name());
     Logger.recordOutput("Auto/Trajectory", trajectory.getPoses());
-    Logger.recordOutput("Auto/Name", name);
     return true;
   }
 
   private void step() {
-    var res = follower.step(clock.getAsDouble(), drive.getPose(), drive.getVelocity());
-    // 算法输出场地相对速度，按实际车头方向转 robot-relative 交给底盘。
-    drive.runVelocity(res.fieldRelativeVelocity().toRobotRelative(drive.getRotation()));
+    if (!poseState.healthy()) {
+      finish(Result.FAULT, Reason.POSE_UNHEALTHY);
+      return;
+    }
+    if (requestFailed.getAsBoolean()) {
+      finish(Result.FAULT, Reason.REQUEST_FAILED);
+      return;
+    }
+    var res = follower.step(clock.getAsDouble(), poseState.getPose(), poseState.getVelocity());
+
     Logger.recordOutput("Auto/Phase", res.phaseSeconds());
     Logger.recordOutput("Auto/GateIndex", res.gateIndex());
     Logger.recordOutput("Auto/Clamped", res.clamped());
     Logger.recordOutput("Auto/Status", res.status().name());
     Logger.recordOutput(
         "Auto/TargetPose", trajectory.sampleAt(res.phaseSeconds(), false).orElseThrow().getPose());
+    if (res.status() == Status.TIMEOUT) {
+      finish(Result.TIMEOUT, Reason.GATE_TIMEOUT);
+      return;
+    }
+    if (res.gateIndex() > passedGates) {
+      passedGates = res.gateIndex();
+      var action = gateActions.get(passedGates);
+      if (action != null) {
+        action.run();
+        if (requestFailed.getAsBoolean()) {
+          finish(Result.FAULT, Reason.REQUEST_FAILED);
+          return;
+        }
+      }
+    }
     if (res.status() == Status.SUCCESS) {
-      finish(Result.SUCCESS);
-    } else if (res.status() == Status.TIMEOUT) {
-      finish(Result.TIMEOUT);
+      finish(Result.SUCCESS, Reason.NONE);
+    } else {
+      drive.runVelocity(res.fieldRelativeVelocity().toRobotRelative(poseState.getRotation()));
     }
   }
 
-  private void finish(Result value) {
+  private void finish(Result value, Reason cause) {
+    reason = cause;
     result = value;
     drive.stop();
-    Logger.recordOutput("Auto/Result", value.name());
+    logResult();
   }
 
   @Override
   public void onExit() {
     drive.stop();
-    Logger.recordOutput("Auto/Result", result.name());
+    logResult();
   }
 
   // 被取消时记录取消结果；onExit 先于 onCancel 执行，这里最后写入结果。
@@ -131,8 +275,18 @@ public final class FollowTrajectory implements Command {
   public void onCancel() {
     if (result == Result.RUNNING) {
       result = Result.CANCELLED;
+      reason = Reason.CANCELLED;
     }
+    logResult();
+  }
+
+  private void logResult() {
     Logger.recordOutput("Auto/Result", result.name());
+    Logger.recordOutput("Auto/Reason", reason.name());
+  }
+
+  public Reason reason() {
+    return reason;
   }
 
   public Result result() {

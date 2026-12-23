@@ -2,20 +2,31 @@
 // pivot 位置控制归 Phoenix IO（MotionMagicVoltage + native Arm_Cosine），roller 用 DutyCycleOut。
 package frc.robot.subsystems.arm;
 
+import frc.robot.lib.hardware.ctre.TalonFXPower;
+import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
 
 /** 手臂 IO 边界：pivot 位置/速度/电流、roller 电流/角度、连接状态。 */
 public interface ArmIO extends AutoCloseable {
   @AutoLog
-  class ArmIOInputs {
+  class ArmIOInputs extends TalonFXPower.Inputs {
+    public ArmIOInputs() {
+      super(2);
+    }
+
+    public double statorCurrentAmps;
     public double positionRad;
     public double velocityRadS;
     public double appliedVolts;
     public double rollerStatorCurrentAmps;
     public double rollerAppliedVolts;
     public double rollerAngleRad;
+    public double encoderRotations;
+    public boolean initialized;
     public boolean connected;
   }
+
+  default void setSupplyLimits(OptionalDouble cap) {}
 
   default void updateInputs(ArmIOInputs inputs) {}
 

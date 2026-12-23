@@ -1,20 +1,27 @@
-// reef 的几何判断：机器人相对 reef 中心在哪一侧、离得够不够远、手臂能不能朝 reef 转。
+// reef 的几何判断：机器人相对 reef 中心在哪一侧、离得够不够远。
 // 纯函数：只用传入的位姿、reef 中心和定位是否有效，不读设备。reef 中心由 FieldTransforms 按联盟换边后提供。
 package frc.robot.field;
 
+import java.util.Optional;
+import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
-import org.wpilib.math.util.MathUtil;
 
-/** reef 的几何判断：reef 近侧、距离门、手臂的转动方向和近距离限制。 */
+/** reef 的几何判断：reef 近侧、两道距离门和定位有效性。 */
 public final class ReefGeometry {
+  private static final Pose2d BLUE_CENTER = new Pose2d(4.48945, 4.0259, Rotation2d.ZERO);
+
+  public static ReefContext sense(Pose2d pose, Optional<Alliance> alliance, boolean precise) {
+    if (alliance.isEmpty()) return new ReefContext(ReefSide.NEITHER, false, false, precise, false);
+    var center = FieldTransforms.forAlliance(BLUE_CENTER, alliance.get() == Alliance.RED);
+    return compute(pose, center.getTranslation(), true, precise);
+  }
+
   // 70in / 60in，源 1778 Constants.kt L264–265。
   private static final double SAFE_DISTANCE_FROM_REEF_CENTER = 1.778;
   private static final double SAFE_PLACEMENT_DISTANCE = 1.524;
   private static final double DEADZONE_RAD = Math.toRadians(20.0);
-  private static final double SAFE_INSIDE_ROBOT_ANGLE = Math.toRadians(40.0);
-  private static final double PHYSICAL_MIN_RAD = Math.toRadians(-350.0);
-  private static final double PHYSICAL_MAX_RAD = Math.toRadians(350.0);
 
   /** reef 近侧：reef 中心在机器人的右侧还是左侧。 */
   public enum ReefSide {
@@ -74,111 +81,10 @@ public final class ReefGeometry {
         true);
   }
 
-  /**
-   * 手臂转到指定角度时走哪一支。同一个角度有正负两支可选：reef 在右侧且手臂在上半圈时向左绕，reef 在左侧且手臂在 下半圈时向右绕，其余情况选离实测最近的合法角。
-   *
-   * <p>包装到 [0, 2π) 的正分支和 (-2π, 0) 的负分支里，至少有一支在 ±350° 的行程内。
-   */
-  public static double resolveReefAwareArmTarget(
-      double raw, double armMeasuredRad, ReefSide reefSide) {
-    double positiveBranch = wrapToZeroToTwoPi(raw);
-    double negativeBranch = positiveBranch - 2.0 * Math.PI;
-    boolean positiveLegal = positiveBranch <= PHYSICAL_MAX_RAD + 1e-9;
-    boolean negativeLegal = negativeBranch >= PHYSICAL_MIN_RAD - 1e-9;
-
-    double selected;
-    if (reefSide == ReefSide.RIGHT) {
-      if (armMeasuredRad < Math.PI / 2) {
-        // 向左绕（负分支）；负分支不可用时用正分支。
-        if (negativeLegal) {
-          selected = negativeBranch;
-        } else {
-          selected = positiveBranch;
-        }
-      } else {
-        if (positiveLegal) {
-          selected = positiveBranch;
-        } else {
-          selected = negativeBranch;
-        }
-      }
-    } else if (reefSide == ReefSide.LEFT) {
-      if (armMeasuredRad > -Math.PI / 2) {
-        // 向右绕（正分支）；正分支不可用时用负分支。
-        if (positiveLegal) {
-          selected = positiveBranch;
-        } else {
-          selected = negativeBranch;
-        }
-      } else {
-        if (negativeLegal) {
-          selected = negativeBranch;
-        } else {
-          selected = positiveBranch;
-        }
-      }
-    } else {
-      // 判不出侧：选离实测最近的合法候选。
-      double positiveDistance = Math.abs(positiveBranch - armMeasuredRad);
-      double negativeDistance = Math.abs(negativeBranch - armMeasuredRad);
-      if (positiveLegal && (!negativeLegal || positiveDistance <= negativeDistance)) {
-        selected = positiveBranch;
-      } else {
-        selected = negativeBranch;
-      }
-    }
-    return Math.clamp(selected, PHYSICAL_MIN_RAD, PHYSICAL_MAX_RAD);
-  }
-
-  /**
-   * 离 reef 太近时限制手臂的目标，不让它转向 reef。
-   *
-   * <p>reefClampActive 为 false 时不限制。限制生效但定位不可信时，手臂保持当前角度。定位可信且已离开 reef 的安全距离时， 不限制。
-   */
-  public static double clampReefProximity(
-      double armTarget, double armMeasuredRad, ReefContext reef, boolean reefClampActive) {
-    if (!reefClampActive) {
-      return armTarget;
-    }
-    if (!reef.localizationValid() || !reef.allianceKnown()) {
-      // 不可信时保持当前 arm 角，等待定位恢复。
-      return armMeasuredRad;
-    }
-    if (reef.atSafeReefDistance()) {
-      return armTarget;
-    }
-    // 手臂在上半圈且 reef 在右：目标不能越过车内的安全角度。
-    boolean crossingFromAbove =
-        armMeasuredRad > Math.PI / 2
-            && armTarget < Math.PI / 2
-            && reef.sideCloserToReef() == ReefSide.RIGHT;
-    if (crossingFromAbove) {
-      return Math.max(armTarget, Math.PI - SAFE_INSIDE_ROBOT_ANGLE);
-    }
-    // 手臂在下半圈且 reef 在左：目标不能越过车内的安全角度。
-    boolean crossingFromBelow =
-        armMeasuredRad < -Math.PI / 2
-            && armTarget > -Math.PI / 2
-            && reef.sideCloserToReef() == ReefSide.LEFT;
-    if (crossingFromBelow) {
-      return Math.min(armTarget, -Math.PI + SAFE_INSIDE_ROBOT_ANGLE);
-    }
-    return armTarget;
-  }
-
   // 两方向夹角（0..π），用点积公式。
   private static double angleBetween(double first, double second) {
     double cosine = Math.cos(first) * Math.cos(second) + Math.sin(first) * Math.sin(second);
     return Math.acos(Math.clamp(cosine, -1.0, 1.0));
-  }
-
-  // 包装到 [0, 2π)。
-  private static double wrapToZeroToTwoPi(double rad) {
-    double wrapped = MathUtil.angleModulus(rad);
-    if (wrapped < 0) {
-      return wrapped + 2.0 * Math.PI;
-    }
-    return wrapped;
   }
 
   private ReefGeometry() {}

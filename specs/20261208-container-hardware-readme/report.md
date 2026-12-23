@@ -1,5 +1,7 @@
 # 验收报告
 
+以下保留历史验收结论。原始日志与临时测量文件未入库，正文的结果摘要不是原文件下载入口。
+
 - 分支: refactor/container-hardware-readme
 - 基线: 3a6aca5
 - 日期: 2026-12-08（r1）/ 2026-12-09（r2 收敛 / 终轮文档收尾 / r3 联盟职责修正）
@@ -63,7 +65,7 @@
 
 ### 2.1 普通测试
 
-r3 收尾独立解析 `build/test-results/test/TEST-*.xml`：19 套件 **89 测试，failures=0 errors=0 skipped=0**。日志 `/tmp/frc-container-hardware-readme-alliance-r3-final-build.log`（`JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk ./gradlew spotlessApply build`，BUILD SUCCESSFUL in 19s）。`git diff --check` 干净；全仓无 `frc.sim.alliance`/`controls::alliance`/DriverIO 联盟字段残留。r2 基线 85 测试，r3 删 2 旧联盟用例、加手柄读取 3 用例 + 容器原生联盟 1 用例 = 87；收尾再补 2 条用例（未知联盟按住对位持续停车/释放恢复默认驾驶、FollowTrajectory 未知拒绝启动且红方按官方 mirrorY 重置起点）= 89。
+r3 收尾独立解析 `build/test-results/test/TEST-*.xml`：19 套件 **89 测试，failures=0 errors=0 skipped=0**。（`./gradlew spotlessApply build`，BUILD SUCCESSFUL in 19s）。`git diff --check` 干净；全仓无 `frc.sim.alliance`/`controls::alliance`/DriverIO 联盟字段残留。r2 基线 85 测试，r3 删 2 旧联盟用例、加手柄读取 3 用例 + 容器原生联盟 1 用例 = 87；收尾再补 2 条用例（未知联盟按住对位持续停车/释放恢复默认驾驶、FollowTrajectory 未知拒绝启动且红方按官方 mirrorY 重置起点）= 89。
 
 （注：上轮 r3 首个全量 build 中 `VisionSimTest.fieldMapShowsModelPoseAndCameraMounts` 出现一次失败，随后独立套件与最终全量 PASS。此前报告「属既有计时偶发、非本任务所致」缺乏根因证据，现如实记录：该用例一次失败、重跑通过、原因未定位；未为此修改视觉/依赖或跑额外诊断。本次收尾全量 build 一次通过，未复现。）
 
@@ -85,20 +87,20 @@ r3 收尾独立解析 `build/test-results/test/TEST-*.xml`：19 套件 **89 测�
 
 **r2 已取证（联盟仍在 DriverIO 快照时的结果，仅历史参考，不沿用作 r3 验收）**：
 
-**SIM**：`JAVA_HOME=/Users/yuhao1118/wpilib/2027_alpha5/jdk HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.dylib" ./gradlew run -Dfrc.sim.pose=2,2,0`。stdout 确认 `DriverStationSocket Initialized`、`Successfully loaded extension`、`Robot program startup complete`；NT 5810 发布成功。日志 `logs/akit_26-12-09_00-37-34.wpilog`：元数据 SIM，`/Driver/AllianceKnown=true`、`/Driver/RedAlliance=false`（**r3 后这两个键不再存在**，联盟改由框架 `/DriverStation/AllianceStation` 记录），`/RealOutputs/Drive/Request=Idle`，`/RealOutputs/Simulation/GroundTruth=[2,2,0]`，`/RealOutputs/Localization/FusedPose` 172 个变化样本末值 `[1.9992451428822815, 2.000368856747168, 2.132791751430157e-05]`；Lights onboard 由 `health-warning`(BLINK 黄) 转 `base-alliance`(SOLID 蓝)。
+**SIM**：`HALSIM_EXTENSIONS="$PWD/build/jni/release/libhalsim_ds_socket.dylib" ./gradlew run -Dfrc.sim.pose=2,2,0`。stdout 确认 `DriverStationSocket Initialized`、`Successfully loaded extension`、`Robot program startup complete`；NT 5810 发布成功。日志 `akit_26-12-09_00-37-34.wpilog`（历史试次）：元数据 SIM，`/Driver/AllianceKnown=true`、`/Driver/RedAlliance=false`（**r3 后这两个键不再存在**，联盟改由框架 `/DriverStation/AllianceStation` 记录），`/RealOutputs/Drive/Request=Idle`，`/RealOutputs/Simulation/GroundTruth=[2,2,0]`，`/RealOutputs/Localization/FusedPose` 172 个变化样本末值 `[1.9992451428822815, 2.000368856747168, 2.132791751430157e-05]`；Lights onboard 由 `health-warning`(BLINK 黄) 转 `base-alliance`(SOLID 蓝)。
 
-**REPLAY**：`AKIT_LOG_PATH="$PWD/logs/akit_26-12-08_14-24-58.wpilog" JAVA_HOME=... ./gradlew run`，exit 0 `BUILD SUCCESSFUL in 9s`，产物 `logs/akit_26-12-08_14-24-58_replayed.wpilog`。SDK 比对：14 个 `/Driver` 字段时间戳与值完整相同（r3 后 `/Driver` 少 `RedAlliance`/`AllianceKnown` 两键，此比对不能直接沿用）；源 `FusedPose` 3834 / 回放 3833，共同 3833 时间戳全一致、`max_component_error=0`；基础灯效 5 个渲染变化校验 0 失败。
+**REPLAY**：`AKIT_LOG_PATH="$PWD/logs/akit_26-12-08_14-24-58.wpilog" JAVA_HOME=... ./gradlew run`，exit 0 `BUILD SUCCESSFUL in 9s`，产物 `akit_26-12-08_14-24-58_replayed.wpilog`（历史试次）。SDK 比对：14 个 `/Driver` 字段时间戳与值完整相同（r3 后 `/Driver` 少 `RedAlliance`/`AllianceKnown` 两键，此比对不能直接沿用）；源 `FusedPose` 3834 / 回放 3833，共同 3833 时间戳全一致、`max_component_error=0`；基础灯效 5 个渲染变化校验 0 失败。
 
 **r3 协调者已实跑（联盟改原生 `MatchState` 入口后的实际结果）**：
 
-**SIM**：stdout `/tmp/frc-container-hardware-readme-alliance-r3-sim-run.log` 确认官方 ds_socket `Successfully loaded`、`Robot program startup complete`；真实日志 `logs/akit_26-12-09_11-58-45.wpilog`。NT `/tmp/frc-container-hardware-readme-alliance-r3-sim-nt.json`：原生 `AllianceStation=0` UNKNOWN，所有字段 `exists=true` 且 `time_ns` 非 0；`ForwardDirection=0`；Lights 来源 `base-alliance` 且 SOLID 白，常驻三来源都在；`Drive/Request=Idle`；`GroundTruth=[2,2,0]`；`FusedPose` 持续更新。SIM SDK `/tmp/frc-container-hardware-readme-alliance-r3-sim-check.json`：`/Driver` 12 个手柄字段，旧 `AllianceKnown`/`RedAlliance` 均不存在；NativeDS 状态 unknown，两个基础灯效变化均白色 `matches=true`；驾驶前方 0rad 误差 0。不把未知兜底为蓝，不称 DS 交互四场景通过。stdout 初始化有 loop watchdog 提示、终止后 CAN stale 提示，未为此修改模型/依赖；本次仅验收启动与联盟，不宣称 100Hz 时序全部通过。SIM 进程已由 StopCommand 停止、确认 5810 空闲后才跑 REPLAY。
+**SIM**：stdout 确认官方 ds_socket `Successfully loaded`、`Robot program startup complete`；真实日志 `akit_26-12-09_11-58-45.wpilog`（历史试次）。NT 观测：原生 `AllianceStation=0` UNKNOWN，所有字段 `exists=true` 且 `time_ns` 非 0；`ForwardDirection=0`；Lights 来源 `base-alliance` 且 SOLID 白，常驻三来源都在；`Drive/Request=Idle`；`GroundTruth=[2,2,0]`；`FusedPose` 持续更新。SIM SDK 观测：`/Driver` 12 个手柄字段，旧 `AllianceKnown`/`RedAlliance` 均不存在；NativeDS 状态 unknown，两个基础灯效变化均白色 `matches=true`；驾驶前方 0rad 误差 0。不把未知兜底为蓝，不称 DS 交互四场景通过。stdout 初始化有 loop watchdog 提示、终止后 CAN stale 提示，未为此修改模型/依赖；本次仅验收启动与联盟，不宣称 100Hz 时序全部通过。SIM 进程已由 StopCommand 停止、确认 5810 空闲后才跑 REPLAY。
 
-**REPLAY**：`AKIT_LOG_PATH` 指向本 worktree `logs/akit_26-12-08_14-24-58.wpilog`，stdout `/tmp/frc-container-hardware-readme-alliance-r3-replay-run.log`：exit 0 `BUILD SUCCESSFUL in 10s`，产物 `logs/akit_26-12-08_14-24-58_replayed.wpilog`。REPLAY SDK `/tmp/frc-container-hardware-readme-alliance-r3-replay-check.json`：
+**REPLAY**：`AKIT_LOG_PATH` 指向本 worktree `akit_26-12-08_14-24-58.wpilog`（历史试次），stdout：exit 0 `BUILD SUCCESSFUL in 10s`，产物 `akit_26-12-08_14-24-58_replayed.wpilog`（历史试次）。REPLAY SDK 观测：
 - 原生 DS records 与源逐字相同：`(2775533747634000,0)`、`(2775586211474000,1 RED_1)`、`(2775595811455000,4 BLUE_1)`。
 - 12 个实际手柄输入字段时间戳与值全部相同。
 - `ForwardDirection` 3 变化 `0rad→PI→0rad`，按原生 DS 未知/红/蓝逐项误差 0。
 - 基础灯效 5 个变化按原生 DS 未知白/红红/蓝蓝全部 `matches=true`。
-- 源 `FusedPose` 3834、r3 回放 3833、共同 3833 全同、`max_component_error=0`；与已保留 r2 回放 `/tmp/frc-container-hardware-readme-r2-replayed.wpilog` 的 3833 样本全部一致。
+- 源 `FusedPose` 3834、r3 回放 3833、共同 3833 全同、`max_component_error=0`；与已保留 r2 回放 历史记录 的 3833 样本全部一致。
 
 > 关于回放日志 Driver 表列数的澄清：回放日志 Driver 表仍保留源日志已有的旧 `AllianceKnown`/`RedAlliance` 列——这是 AdvantageKit 保留源表的原生行为；生产 `DriverIO` 已移除且没有读取这些字段，**不能声称旧源日志回放表也必然只剩 12 列**。只有新 SIM 录制的 Driver 表为 12 列。不新增兼容代码。
 
@@ -144,5 +146,5 @@ Computer Use `get_app_state(bundle org.wpilib.firstdriverstation)` 多次报 `MA
 
 ## 8. 运行证据归档（2026-12-09，不变目标，未提升 revision）
 
-- 协调者已将本任务运行证据复制到主工作区 `/Users/yuhao1118/frc-workspace/frc-2027/logs/container-hardware-readme/`：原始 wpilog 日志在 `wpilogs/`，本轮（r3）指标快照与 JUnit 结果在 `r3/`。
+- 历史 WPILOG、指标快照与 JUnit 原文件未入库。
 - 主工作区原有的 `simgui-ds.json` 窗口设置改动已存入命名 stash；其他任务 worktree 保留。

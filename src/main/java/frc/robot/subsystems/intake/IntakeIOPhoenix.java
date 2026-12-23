@@ -12,6 +12,9 @@ import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
 import com.ctre.phoenix6.signals.NeutralModeValue;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.robot.lib.hardware.ctre.TalonFXPower;
+import java.util.OptionalDouble;
 import org.wpilib.hardware.discrete.DigitalInput;
 
 /** intake Phoenix IO：pivot MotionMagicVoltage + roller/centering VoltageOut + linebreak DIO。 */
@@ -20,67 +23,62 @@ public class IntakeIOPhoenix implements IntakeIO {
   protected final TalonFX rollerMotor;
   protected final TalonFX centeringMotor;
   protected final DigitalInput linebreak;
-  protected final IntakeConfig config;
-  // 装配健康：apply 与设频均成功才为 true。
-  protected boolean healthy;
-  // 请求健康按电机分别存：pivot/roller/centering 各自独立，某电机失败不被另一成功覆盖。
-  // connected 为三者合取；对应停止成功恢复对应健康。去重只缓存接受的请求。
-  protected boolean pivotRequestHealthy = true;
-  protected boolean rollerRequestHealthy = true;
-  protected boolean centeringRequestHealthy = true;
 
-  // 请求实例复用，FOC 显式 true。
+  private final IntakeConfig config;
+  private final boolean configured;
+  private final BaseStatusSignal positionSignal;
+  private final BaseStatusSignal velocitySignal;
+  private final BaseStatusSignal rollerSignal;
+  private final BaseStatusSignal[] feedback;
+  private final BaseStatusSignal[] supplies;
+  private final BaseStatusSignal centeringSignal;
+  private final TalonFXPower pivot;
+  private final TalonFXPower roller;
+  private final TalonFXPower centering;
   private final MotionMagicVoltage pivotRequest = new MotionMagicVoltage(0).withEnableFOC(true);
   private final VoltageOut pivotStop = new VoltageOut(0).withEnableFOC(true);
   private final VoltageOut rollerRequest = new VoltageOut(0).withEnableFOC(true);
   private final VoltageOut centeringRequest = new VoltageOut(0).withEnableFOC(true);
 
   // pivot 信号。
-  private final BaseStatusSignal pivotPositionSignal;
-  private final BaseStatusSignal pivotVelocitySignal;
-  private final BaseStatusSignal pivotMotorVoltageSignal;
-  private final BaseStatusSignal pivotStatorCurrentSignal;
-  // roller/centering 信号。
-  private final BaseStatusSignal rollerVoltageSignal;
-  private final BaseStatusSignal rollerRotorPositionSignal;
-  private final BaseStatusSignal centeringVoltageSignal;
-  private final BaseStatusSignal centeringRotorPositionSignal;
+  private boolean commandsOk = true;
+  private double lastPivot = Double.NaN;
+  private double lastRoller = Double.NaN;
+  private double lastCentering = Double.NaN;
 
-  // 常驻请求去重：roller/centering 固定电压不每周期重复 setControl。控制模式/请求由机构类维护并 recordOutput。
-  private double lastPivotTarget = Double.NaN;
-  private boolean pivotStopped = true;
-  private double lastRollerVolts = Double.NaN;
-  private double lastCenteringVolts = Double.NaN;
-
-  public IntakeIOPhoenix(IntakeConfig config) {
+  public IntakeIOPhoenix(IntakeConfig config, TalonFXLimitWriter writer) {
     this.config = config;
     pivotMotor = new TalonFX(config.pivotMotorId(), new CANBus());
     rollerMotor = new TalonFX(config.rollerMotorId(), new CANBus());
     centeringMotor = new TalonFX(config.centeringMotorId(), new CANBus());
     linebreak = new DigitalInput(config.linebreakChannel());
-    healthy = configure();
-    pivotPositionSignal = pivotMotor.getPosition();
-    pivotVelocitySignal = pivotMotor.getVelocity();
-    pivotMotorVoltageSignal = pivotMotor.getMotorVoltage();
-    pivotStatorCurrentSignal = pivotMotor.getStatorCurrent();
-    rollerVoltageSignal = rollerMotor.getMotorVoltage();
-    rollerRotorPositionSignal = rollerMotor.getRotorPosition();
-    centeringVoltageSignal = centeringMotor.getMotorVoltage();
-    centeringRotorPositionSignal = centeringMotor.getRotorPosition();
-    StatusCode freqStatus =
-        BaseStatusSignal.setUpdateFrequencyForAll(
-            50,
-            pivotPositionSignal,
-            pivotVelocitySignal,
-            pivotMotorVoltageSignal,
-            pivotStatorCurrentSignal,
-            rollerVoltageSignal,
-            rollerRotorPositionSignal,
-            centeringVoltageSignal,
-            centeringRotorPositionSignal);
-    if (!freqStatus.isOK()) {
-      healthy = false;
-    }
+
+    boolean ready = configure();
+    positionSignal = pivotMotor.getPosition(false);
+    velocitySignal = pivotMotor.getVelocity(false);
+    rollerSignal = rollerMotor.getRotorPosition(false);
+    centeringSignal = centeringMotor.getRotorPosition(false);
+    pivot = new TalonFXPower(pivotMotor);
+    roller = new TalonFXPower(rollerMotor);
+    centering = new TalonFXPower(centeringMotor);
+    feedback =
+        new BaseStatusSignal[] {
+          positionSignal,
+          velocitySignal,
+          rollerSignal,
+          centeringSignal,
+          pivot.voltage,
+          pivot.stator,
+          roller.voltage,
+          roller.stator,
+          centering.voltage,
+          centering.stator
+        };
+    supplies = new BaseStatusSignal[] {pivot.supply, roller.supply, centering.supply};
+    configured = ready && BaseStatusSignal.setUpdateFrequencyForAll(50, feedback).isOK();
+    pivot.finishSetup(writer);
+    roller.finishSetup(writer);
+    centering.finishSetup(writer);
   }
 
   private boolean configure() {
@@ -119,125 +117,79 @@ public class IntakeIOPhoenix implements IntakeIO {
 
   @Override
   public void updateInputs(IntakeIOInputs inputs) {
-    StatusCode refreshStatus =
-        BaseStatusSignal.refreshAll(
-            pivotPositionSignal,
-            pivotVelocitySignal,
-            pivotMotorVoltageSignal,
-            pivotStatorCurrentSignal,
-            rollerVoltageSignal,
-            rollerRotorPositionSignal,
-            centeringVoltageSignal,
-            centeringRotorPositionSignal);
-    // 机构转数 → 弧度在 IO 边界一次换算。
-    double mechRot = pivotPositionSignal.getValueAsDouble();
-    inputs.positionRad = mechRot * 2.0 * Math.PI;
-    inputs.velocityRadS = pivotVelocitySignal.getValueAsDouble() * 2.0 * Math.PI;
-    inputs.appliedVolts = pivotMotorVoltageSignal.getValueAsDouble();
-    // linebreak：DIO 低有效，true=通/无料，false=挡/有料。
-    inputs.linebreak = linebreak.get();
-    inputs.rollerVolts = rollerVoltageSignal.getValueAsDouble();
-    inputs.centeringVolts = centeringVoltageSignal.getValueAsDouble();
-    inputs.rollerAngleRad = rollerRotorPositionSignal.getValueAsDouble() * 2.0 * Math.PI;
-    inputs.centeringAngleRad = centeringRotorPositionSignal.getValueAsDouble() * 2.0 * Math.PI;
+    boolean ok = BaseStatusSignal.refreshAll(feedback).isOK();
+    BaseStatusSignal.refreshAll(supplies);
+    pivot.readInputs(inputs, 0);
+    roller.readInputs(inputs, 1);
+    centering.readInputs(inputs, 2);
+
+    inputs.positionRad = positionSignal.getValueAsDouble() * 2 * Math.PI;
+    inputs.velocityRadS = velocitySignal.getValueAsDouble() * 2 * Math.PI;
+    inputs.appliedVolts = pivot.voltage.getValueAsDouble();
+    inputs.statorCurrentAmps = pivot.stator.getValueAsDouble();
+    inputs.rollerStatorCurrentAmps = roller.stator.getValueAsDouble();
+    inputs.rollerAngleRad = rollerSignal.getValueAsDouble() * 2 * Math.PI;
     inputs.connected =
-        healthy
-            && refreshStatus.isOK()
-            && pivotPositionSignal.getStatus().isOK()
-            && rollerVoltageSignal.getStatus().isOK()
-            && centeringVoltageSignal.getStatus().isOK()
-            && pivotRequestHealthy
-            && rollerRequestHealthy
-            && centeringRequestHealthy;
+        configured
+            && ok
+            && commandsOk
+            && pivot.connected()
+            && roller.connected()
+            && centering.connected();
+
+    inputs.linebreak = linebreak.get();
+    inputs.rollerVolts = roller.voltage.getValueAsDouble();
+    inputs.centeringVolts = centering.voltage.getValueAsDouble();
+    inputs.centeringStatorCurrentAmps = centering.stator.getValueAsDouble();
+    inputs.centeringAngleRad = centeringSignal.getValueAsDouble() * 2 * Math.PI;
   }
 
   @Override
   public void setPivotPositionRad(double rad) {
-    if (rad == lastPivotTarget && !pivotStopped) {
-      return;
-    }
-    double mechRot = rad / (2.0 * Math.PI);
-    StatusCode status = pivotMotor.setControl(pivotRequest.withPosition(mechRot));
-    if (!status.isOK()) {
-      // 失败只影响 pivot 健康，不覆盖 roller/centering 健康；去重不缓存失败请求。
-      pivotRequestHealthy = false;
-      return;
-    }
-    pivotRequestHealthy = true;
-    lastPivotTarget = rad;
-    pivotStopped = false;
+    if (lastPivot == rad) return;
+    commandsOk &= pivotMotor.setControl(pivotRequest.withPosition(rad / (2 * Math.PI))).isOK();
+    if (commandsOk) lastPivot = rad;
   }
 
   @Override
   public void setPivotStop() {
-    // 未停或 pivot 不健康时重发 stop，成功恢复 pivot 健康。
-    if (!pivotStopped || !pivotRequestHealthy) {
-      StatusCode status = pivotMotor.setControl(pivotStop.withOutput(0));
-      if (!status.isOK()) {
-        pivotRequestHealthy = false;
-        return;
-      }
-      pivotRequestHealthy = true;
-      pivotStopped = true;
-      lastPivotTarget = Double.NaN;
-    }
+    if (Double.isNaN(lastPivot) && commandsOk) return;
+    commandsOk = pivotMotor.setControl(pivotStop.withOutput(0)).isOK();
+    lastPivot = Double.NaN;
   }
 
   @Override
-  public void setRollerVoltage(double volts) {
-    if (volts == lastRollerVolts) {
-      return;
-    }
-    StatusCode status = rollerMotor.setControl(rollerRequest.withOutput(volts));
-    if (!status.isOK()) {
-      // 失败只影响 roller 健康，不覆盖 pivot/centering 健康；去重不缓存失败请求。
-      rollerRequestHealthy = false;
-      return;
-    }
-    rollerRequestHealthy = true;
-    lastRollerVolts = volts;
+  public void setRollerVoltage(double output) {
+    if (lastRoller == output && commandsOk) return;
+    commandsOk &= rollerMotor.setControl(rollerRequest.withOutput(output)).isOK();
+    if (commandsOk) lastRoller = output;
   }
 
   @Override
-  public void setCenteringVoltage(double volts) {
-    if (volts == lastCenteringVolts) {
-      return;
-    }
-    StatusCode status = centeringMotor.setControl(centeringRequest.withOutput(volts));
-    if (!status.isOK()) {
-      // 失败只影响 centering 健康，不覆盖 pivot/roller 健康；去重不缓存失败请求。
-      centeringRequestHealthy = false;
-      return;
-    }
-    centeringRequestHealthy = true;
-    lastCenteringVolts = volts;
+  public void setCenteringVoltage(double output) {
+    if (lastCentering == output && commandsOk) return;
+    commandsOk &= centeringMotor.setControl(centeringRequest.withOutput(output)).isOK();
+    if (commandsOk) lastCentering = output;
   }
 
   @Override
   public void setRollerStop() {
-    // 恢复每台零输出去重：非零或不健康时重发零输出，成功恢复对应健康并缓存零输出。
-    if (lastRollerVolts != 0.0 || !rollerRequestHealthy) {
-      StatusCode rollerStatus = rollerMotor.setControl(rollerRequest.withOutput(0));
-      if (!rollerStatus.isOK()) {
-        rollerRequestHealthy = false;
-      } else {
-        rollerRequestHealthy = true;
-        lastRollerVolts = 0.0;
-      }
-    }
-    if (lastCenteringVolts != 0.0 || !centeringRequestHealthy) {
-      StatusCode centeringStatus = centeringMotor.setControl(centeringRequest.withOutput(0));
-      if (!centeringStatus.isOK()) {
-        centeringRequestHealthy = false;
-      } else {
-        centeringRequestHealthy = true;
-        lastCenteringVolts = 0.0;
-      }
-    }
+    setRollerVoltage(0);
+    setCenteringVoltage(0);
+  }
+
+  @Override
+  public void setSupplyLimits(OptionalDouble cap) {
+    pivot.setSupplyLimit(cap);
+    roller.setSupplyLimit(cap);
+    centering.setSupplyLimit(cap);
   }
 
   @Override
   public void close() {
+    pivot.close();
+    roller.close();
+    centering.close();
     pivotMotor.close();
     rollerMotor.close();
     centeringMotor.close();

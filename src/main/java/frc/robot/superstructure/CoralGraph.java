@@ -1,628 +1,451 @@
-// Coral 模式的流程：登记 Coral 的 14 个状态和切换手臂侧，每个状态的转移与完成条件写在一起。
-// reef 侧的锁定、手臂的净空限制和定位等待是本流程里跨状态的条件，登记给宿主类后对全部状态生效。
+// Coral 的取料、双向交接、得分和切侧，直接声明在同一张 WPILib 根图上。
+// Reef 只在得分链开始时锁侧。链中失去确认时暂停，恢复后不因车身朝向改变而跳侧。
 package frc.robot.superstructure;
 
-import frc.robot.field.ReefGeometry;
+import frc.robot.controls.DriverControls;
 import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.field.ReefGeometry.ReefSide;
 import frc.robot.subsystems.arm.Arm;
+import frc.robot.subsystems.arm.Arm.PivotState;
 import frc.robot.subsystems.arm.Arm.RollerState;
 import frc.robot.subsystems.intake.Intake;
-import frc.robot.superstructure.GameContext.ArmSide;
 import frc.robot.superstructure.GameContext.CoralLevel;
 import frc.robot.superstructure.GameContext.HeldPiece;
-import frc.robot.superstructure.Superstructure.ActionKey;
-import frc.robot.superstructure.Superstructure.StageKind;
-import frc.robot.superstructure.SuperstructureState.StageTargets;
-import frc.robot.superstructure.SuperstructureState.SystemState;
-import java.util.function.BooleanSupplier;
-import java.util.function.Supplier;
+import frc.robot.superstructure.GameContext.Transfer;
+import frc.robot.superstructure.Superstructure.Goals;
+import java.util.List;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.StateMachine;
 import org.wpilib.command3.StateMachine.State;
-import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.util.MathUtil;
 
-/** Coral 模式的流程：状态表、每个状态的转移与完成条件，以及 reef 侧锁定和切换手臂侧。 */
 final class CoralGraph {
-  // 切换手臂侧的子阶段：当前侧收好 → 抬到竖直并提交新侧 → 新侧收好。
-  private enum SideChangePhase {
-    CURRENT_SAFE,
-    UP,
-    NEW_SAFE
+  private final Superstructure root;
+  private final GameContext game;
+  private final DriverControls driver;
+  State idle, firstSide;
+  private State ground,
+      preHandoff,
+      handoff,
+      armSource,
+      source,
+      preTransfer,
+      reverse,
+      preTrough,
+      trough;
+  private State prepare, start, place, after, vertical, otherSide;
+  private ReefSide locked = ReefSide.NEITHER;
+  private ReefContext reef = ReefContext.invalid();
+  private boolean scoring;
+  private boolean clamp;
+  private boolean finishing;
+  private boolean placing;
+
+  CoralGraph(Superstructure root, GameContext game) {
+    this.root = root;
+    this.game = game;
+    driver = game.controls;
   }
 
-  private final Superstructure host;
-
-  // 没有完成条件的状态：只靠转移离开。
-  private static final BooleanSupplier NEVER_COMPLETES = () -> false;
-  private final Supplier<Pose2d> poseSupplier;
-  private final BooleanSupplier allianceKnownSupplier;
-  private final BooleanSupplier preciseSupplier;
-  private final Supplier<Translation2d> reefCenterSupplier;
-
-  private SideChangePhase sideChangePhase = SideChangePhase.CURRENT_SAFE;
-
-  // reef 侧的锁定：一次得分链内不变，进入得分链以外的状态时清除。
-  private boolean reefSideLocked;
-  private ReefSide lockedReefSide = ReefSide.NEITHER;
-  // 手臂的净空限制：Coral L2 到 L4 得分链及其安全回收期间生效，回到等待请求的状态并且安全后解除。
-  private boolean reefClampActive;
-
-  // 本周期的 reef 感知结果：每个周期只算一次，停止状态下保持最后一次的结果。
-  private ReefContext reef;
-  private long reefComputedCycle = -1;
-
-  CoralGraph(
-      Superstructure host,
-      Supplier<Pose2d> poseSupplier,
-      BooleanSupplier allianceKnownSupplier,
-      BooleanSupplier preciseSupplier,
-      Supplier<Translation2d> reefCenterSupplier) {
-    this.host = host;
-    this.poseSupplier = poseSupplier;
-    this.allianceKnownSupplier = allianceKnownSupplier;
-    this.preciseSupplier = preciseSupplier;
-    this.reefCenterSupplier = reefCenterSupplier;
-  }
-
-  // ===== 第一部分：状态表 =====
-
-  /** 登记 Coral 的状态，以及对本流程全部状态生效的条件。完成条件成立时结束命令，结束前完成转入动作。 */
   void addStates(StateMachine machine) {
-    // 每次构图，切换手臂侧从第一个子阶段开始。
-    sideChangePhase = SideChangePhase.CURRENT_SAFE;
-    host.onStageEnter(this::enterStage);
-    host.beforeOutputs(this::beforeOutputs);
-    host.freezeWhile(this::waitingForLocalization);
-    host.limitArmBy(this::keepArmAwayFromReef);
-    host.reefSideFor(() -> lockedReefSide);
-    host.recordExtras(this::recordReefOutputs);
-
-    host.stage(machine, SystemState.CORAL_IDLE, StageKind.IDLE, ActionKey.NONE, host::idleOutdated)
-        .targetsFrom(this::idleTargets);
-    host.stage(
-        machine,
-        SystemState.CORAL_GROUND_INTAKE,
-        StageKind.ACTION,
-        ActionKey.RT,
-        this::groundIntakeTookCoral);
-    host.stage(
-        machine, SystemState.CORAL_PRE_HANDOFF, StageKind.ACTION, ActionKey.NONE, host::ready);
-    host.stage(
-        machine,
-        SystemState.CORAL_HANDOFF,
-        StageKind.ACTION,
-        ActionKey.NONE,
-        this::handoffTookCoral);
-    host.stage(
-        machine,
-        SystemState.CORAL_ARM_SOURCE,
-        StageKind.ACTION,
-        ActionKey.A,
-        this::armSourceTookCoral);
-    host.stage(
-        machine,
-        SystemState.CORAL_SOURCE_INTAKE,
-        StageKind.ACTION,
-        ActionKey.Y,
-        this::sourceIntakeTookCoral);
-    host.stage(
-        machine, SystemState.CORAL_PRE_TRANSFER, StageKind.ACTION, ActionKey.NONE, host::ready);
-    host.stage(
-        machine,
-        SystemState.CORAL_REVERSE_HANDOFF,
-        StageKind.ACTION,
-        ActionKey.LT,
-        this::reverseHandoffMovedCoral);
-    host.stage(
-        machine, SystemState.CORAL_PRE_TROUGH, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
-    host.stage(
-        machine,
-        SystemState.CORAL_TROUGH,
-        StageKind.ACTION,
-        ActionKey.RB,
-        this::troughReleasedCoral);
-    host.stage(
-        machine, SystemState.CORAL_PREPARE_SCORE, StageKind.ACTION, ActionKey.LT, NEVER_COMPLETES);
-    host.stage(
-        machine,
-        SystemState.CORAL_START_SCORE,
-        StageKind.ACTION,
-        ActionKey.RB,
-        () -> host.heldAndReady(ActionKey.RB));
-    host.stage(
-        machine,
-        SystemState.CORAL_PLACE_SCORE,
-        StageKind.ACTION,
-        ActionKey.RB,
-        this::placementFinished);
-    host.stage(
-        machine,
-        SystemState.CORAL_AFTER_SCORE,
-        StageKind.ACTION,
-        ActionKey.RB,
-        this::afterScoreFinished);
-    host.stage(
-            machine, SystemState.SIDE_CHANGE, StageKind.SAFE, ActionKey.NONE, this::sideChangeStep)
-        .targetsFrom(this::sideChangeTargets);
-  }
-
-  // ===== 第二部分：每个状态的转移与完成条件 =====
-
-  /** 声明转移。每个状态先写松开动作键的出口，再写推进条件。 */
-  void declareTransitions(StateMachine machine) {
-    declareBackToSideChange(machine);
-    declareIdleRequests();
-    declareGroundIntake();
-    declarePreHandoff();
-    declareHandoff();
-    declareArmSource();
-    declareSourceIntake();
-    declarePreTransfer();
-    declareReverseHandoff();
-    declarePreTrough();
-    declareTrough();
-    declarePrepareScore();
-    declareStartScore();
-    declarePlaceScore();
-    declareAfterScore();
-  }
-
-  // 切换手臂侧的进入与出口：Back 键从除取消和切侧以外的任何状态进入，收好后回到等待状态。
-  // 先于其余 Coral 转移声明，保持它和全局转移的先后次序。
-  private void declareBackToSideChange(StateMachine machine) {
-    machine
-        .switchFromAny(host.allExcept(SystemState.CANCEL, SystemState.SIDE_CHANGE))
-        .to(host.stageState(SystemState.SIDE_CHANGE))
-        .when(host.onKey(host::backPressed));
-    host.stageState(SystemState.SIDE_CHANGE).switchTo(host.idleState()).whenComplete();
-  }
-
-  // 等待请求：按归属和按键启动动作，依次判定 RT、A、Y；持料时再判定 LT。
-  private void declareIdleRequests() {
-    State idle = host.stageState(SystemState.CORAL_IDLE);
-    idle.switchTo(host.stageState(SystemState.CORAL_GROUND_INTAKE))
-        .when(host.request(() -> host.held(ActionKey.RT) && host.heldPiece() == HeldPiece.NONE));
-    idle.switchTo(host.stageState(SystemState.CORAL_ARM_SOURCE))
-        .when(host.request(() -> host.held(ActionKey.A) && host.heldPiece() == HeldPiece.NONE));
-    idle.switchTo(host.stageState(SystemState.CORAL_SOURCE_INTAKE))
-        .when(host.request(() -> host.held(ActionKey.Y) && host.heldPiece() == HeldPiece.NONE));
-    // 持 Coral 在 intake：LT 续转运，L1 直接去槽位准备。
-    idle.switchTo(host.stageState(SystemState.CORAL_PRE_TROUGH))
-        .when(
-            host.request(
+    idle = machine.addState(root.rest("CORAL_IDLE", this::idleTargets));
+    ground =
+        machine.addState(
+            root.move(
+                "CORAL_GROUND_INTAKE",
                 () ->
-                    host.held(ActionKey.LT)
-                        && host.heldPiece() == HeldPiece.CORAL_INTAKE
-                        && host.game().coralLevel() == CoralLevel.L1));
-    idle.switchTo(host.stageState(SystemState.CORAL_PRE_TRANSFER))
-        .when(
-            host.request(
+                    new Goals(
+                        SuperstructureConstants.PRE_HANDOFF,
+                        PivotState.DOWN,
+                        RollerState.IDLE,
+                        Intake.PivotState.DOWN,
+                        Intake.RollerState.IN,
+                        Transfer.INTAKE)));
+    preHandoff = machine.addState(root.move("CORAL_PRE_HANDOFF", this::lineUp));
+    handoff =
+        machine.addState(
+            root.move(
+                "CORAL_HANDOFF",
                 () ->
-                    host.held(ActionKey.LT)
-                        && host.heldPiece() == HeldPiece.CORAL_INTAKE
-                        && host.game().coralLevel() != CoralLevel.L1));
-    // 持 Coral 在手臂：L1 反转转运回 intake，其余档位准备得分。
-    idle.switchTo(host.stageState(SystemState.CORAL_REVERSE_HANDOFF))
-        .when(
-            host.request(
+                    new Goals(
+                        SuperstructureConstants.HANDOFF,
+                        PivotState.DOWN,
+                        RollerState.IN,
+                        Intake.PivotState.UP,
+                        Intake.RollerState.OUT,
+                        Transfer.HANDOFF)));
+    armSource =
+        machine.addState(
+            root.move(
+                "CORAL_ARM_SOURCE",
                 () ->
-                    host.held(ActionKey.LT)
-                        && host.heldPiece() == HeldPiece.CORAL_ARM
-                        && host.game().coralLevel() == CoralLevel.L1));
-    idle.switchTo(host.stageState(SystemState.CORAL_PREPARE_SCORE))
-        .when(
-            host.request(
+                    new Goals(
+                        SuperstructureConstants.DOWN,
+                        PivotState.UP,
+                        RollerState.IN,
+                        Intake.PivotState.UP,
+                        Intake.RollerState.OFF,
+                        Transfer.ARM_SOURCE)));
+    source =
+        machine.addState(
+            root.move(
+                "CORAL_SOURCE_INTAKE",
                 () ->
-                    host.held(ActionKey.LT)
-                        && host.heldPiece() == HeldPiece.CORAL_ARM
-                        && host.game().coralLevel() != CoralLevel.L1));
-    idle.switchTo(host.idleState()).whenComplete();
+                    new Goals(
+                        SuperstructureConstants.SOURCE_INTAKE,
+                        PivotState.DOWN,
+                        RollerState.IDLE,
+                        Intake.PivotState.UP,
+                        Intake.RollerState.IN,
+                        Transfer.INTAKE)));
+    preTransfer = machine.addState(root.move("CORAL_PRE_TRANSFER", this::lineUp));
+    reverse =
+        machine.addState(
+            root.move(
+                "CORAL_REVERSE_HANDOFF",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.PRE_HANDOFF,
+                        PivotState.DOWN,
+                        RollerState.OUT,
+                        Intake.PivotState.UP,
+                        Intake.RollerState.IN,
+                        Transfer.REVERSE)));
+    preTrough =
+        machine.addState(
+            root.move(
+                "CORAL_PRE_TROUGH",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.TROUGH,
+                        PivotState.DOWN,
+                        RollerState.IDLE,
+                        Intake.PivotState.TROUGH,
+                        Intake.RollerState.OFF,
+                        Transfer.NONE)));
+    trough =
+        machine.addState(
+            root.move(
+                "CORAL_TROUGH",
+                () ->
+                    new Goals(
+                        SuperstructureConstants.TROUGH,
+                        PivotState.DOWN,
+                        RollerState.IDLE,
+                        Intake.PivotState.TROUGH,
+                        Intake.RollerState.TROUGH_OUT,
+                        Transfer.TROUGH)));
+
+    prepare =
+        machine.addState(
+            root.score(
+                "CORAL_PREPARE_SCORE",
+                () ->
+                    Goals.stowed(
+                        coralElevator(game.coralLevel()),
+                        PivotState.ABOVE_SCORE_CORAL,
+                        RollerState.IDLE)));
+    start =
+        machine.addState(
+            root.score(
+                "CORAL_START_SCORE",
+                () ->
+                    Goals.stowed(
+                        coralElevator(game.coralLevel()),
+                        startScorePivot(game.coralLevel()),
+                        RollerState.SLOW_IDLE)));
+    place =
+        machine.addState(
+            root.score(
+                "CORAL_PLACE_SCORE",
+                () -> {
+                  placing = true;
+                  var level = game.coralLevel();
+                  return new Goals(
+                      placeScoreElevator(level),
+                      placeScorePivot(level),
+                      RollerState.SLOW_OUT,
+                      Intake.PivotState.UP,
+                      Intake.RollerState.OFF,
+                      Transfer.CORAL_OUT);
+                }));
+    after =
+        machine.addState(
+            root.score(
+                "CORAL_AFTER_SCORE",
+                () -> {
+                  finishing = true;
+                  var level = game.coralLevel();
+                  return new Goals(
+                      afterScoreElevator(level),
+                      afterScorePivot(level),
+                      afterScoreRoller(level),
+                      Intake.PivotState.UP,
+                      Intake.RollerState.OFF,
+                      Transfer.CORAL_OUT);
+                }));
+
+    firstSide = machine.addState(root.move("SIDE_CHANGE", this::safeSide));
+    vertical =
+        machine.addState(
+            root.move(
+                "SIDE_UP",
+                () ->
+                    Goals.stowed(
+                        SuperstructureConstants.PRE_HANDOFF, PivotState.UP, RollerState.OFF)));
+    otherSide = machine.addState(root.move("SIDE_FINISH", this::safeSide));
   }
 
-  // 启动待机时手臂保持朝上，其余时间按状态表。
-  private StageTargets idleTargets() {
-    if (!host.startupIdle()) {
-      return SuperstructureState.targets(SystemState.CORAL_IDLE, host.game());
-    }
-    return StageTargets.of(
-        SuperstructureConstants.DOWN,
-        Arm.PivotState.UP,
-        RollerState.IDLE,
-        Intake.PivotState.UP,
-        Intake.RollerState.OFF);
+  List<State> actions() {
+    return List.of(
+        ground,
+        preHandoff,
+        handoff,
+        armSource,
+        source,
+        preTransfer,
+        reverse,
+        preTrough,
+        trough,
+        prepare,
+        start,
+        place,
+        after,
+        firstSide,
+        vertical,
+        otherSide);
   }
 
-  // 取料的松键出口：松开动作键时 intake 还没有检测到 Coral，回等待状态。
-  // 已经检测到 Coral 时不退出，等 intake 放稳、确认有料后自动转运。
-  private BooleanSupplier releasedWithoutCoral(ActionKey key) {
-    return host.onKey(() -> !host.held(key) && !host.intake().hasPiece());
+  List<State> changeSideStates() {
+    return List.of(firstSide, vertical, otherSide);
   }
 
-  // 地面取料：确认 intake 有料后进入 PRE_HANDOFF，之后的转运自动完成。
-  private void declareGroundIntake() {
-    State groundIntake = host.stageState(SystemState.CORAL_GROUND_INTAKE);
-    groundIntake.switchTo(host.idleState()).when(releasedWithoutCoral(ActionKey.RT));
-    groundIntake.switchTo(host.stageState(SystemState.CORAL_PRE_HANDOFF)).whenComplete();
+  private Goals idleTargets() {
+    if (root.startup())
+      return Goals.stowed(SuperstructureConstants.DOWN, PivotState.UP, RollerState.IDLE);
+    return Goals.stowed(SuperstructureConstants.PRE_HANDOFF, PivotState.DOWN, RollerState.IDLE);
   }
 
-  // 完成条件：intake 放稳并且确认有料。确认 Coral 在 intake。
-  private boolean groundIntakeTookCoral() {
-    boolean confirmed = host.intake().isDownAndStable() && host.intake().hasPiece();
-    if (!confirmed) {
-      return false;
-    }
-    host.confirmPiece(HeldPiece.CORAL_INTAKE);
-    return true;
+  private Goals lineUp() {
+    return Goals.stowed(SuperstructureConstants.HANDOFF, PivotState.DOWN, RollerState.IDLE);
   }
 
-  // 转运准备和转运都不看动作键：到位后推进，松键不打断；要停下用取消键。
-  private void declarePreHandoff() {
-    host.stageState(SystemState.CORAL_PRE_HANDOFF)
-        .switchTo(host.stageState(SystemState.CORAL_HANDOFF))
-        .whenComplete();
+  private Goals safeSide() {
+    return Goals.stowed(
+        SuperstructureConstants.PRE_HANDOFF, PivotState.SAFE_INSIDE_ROBOT_ANGLE, RollerState.OFF);
   }
 
-  // 转运完成：按住 LT 且不是 L1 时接着准备得分，其余回等待状态。
-  private void declareHandoff() {
-    State handoff = host.stageState(SystemState.CORAL_HANDOFF);
-    handoff
-        .switchTo(host.stageState(SystemState.CORAL_PREPARE_SCORE))
-        .whenCompleteAnd(
-            () -> host.held(ActionKey.LT) && host.game().coralLevel() != CoralLevel.L1);
-    handoff.switchTo(host.idleState()).whenComplete();
+  void transitions() {
+    idle.switchTo(ground).when(() -> canCollect() && driver.rt());
+    idle.switchTo(armSource).when(() -> canCollect() && driver.a());
+    idle.switchTo(source).when(() -> canCollect() && driver.y());
+    idle.switchTo(preTrough).when(() -> scoreFrom(HeldPiece.CORAL_INTAKE) && levelOne());
+    idle.switchTo(preTransfer).when(() -> scoreFrom(HeldPiece.CORAL_INTAKE) && !levelOne());
+    idle.switchTo(reverse).when(() -> scoreFrom(HeldPiece.CORAL_ARM) && levelOne());
+    idle.switchTo(prepare).when(() -> scoreFrom(HeldPiece.CORAL_ARM) && !levelOne());
+
+    // 挡光后允许松 RT。在翻转到底并且稳定之前不提交归属。
+    ground.switchTo(idle).when(() -> !driver.rt() && !game.intake.hasPiece());
+    ground.switchTo(preHandoff).when(() -> game.intake.isDownAndStable() && game.intake.hasPiece());
+    preHandoff.onEnter(() -> game.confirm(HeldPiece.CORAL_INTAKE));
+    preHandoff.switchTo(handoff).when(root::ready);
+    source.switchTo(idle).when(() -> !driver.y() && !game.intake.hasPiece());
+    source.switchTo(preTransfer).when(game.intake::hasPiece);
+    preTransfer.onEnter(() -> game.confirm(HeldPiece.CORAL_INTAKE));
+    preTransfer.switchTo(handoff).when(root::ready);
+    handoff.switchTo(prepare).when(() -> received() && driver.lt() && !levelOne());
+    handoff.switchTo(idle).when(this::received);
+    handoff.onExit(
+        () -> {
+          if (received()) {
+            game.confirm(HeldPiece.CORAL_ARM);
+            if (!driver.lt() || levelOne()) game.markActionCompleted();
+          }
+        });
+
+    armSource.switchTo(idle).when(() -> !driver.a() || game.arm.hasPiece());
+    armSource.onExit(
+        () -> {
+          if (driver.a() && game.arm.hasPiece()) {
+            game.confirm(HeldPiece.CORAL_ARM);
+            game.markActionCompleted();
+          }
+        });
+    reverse.switchTo(idle).when(() -> !driver.lt());
+    reverse.switchTo(preTrough).when(game.intake::hasPiece);
+    reverse.onExit(
+        () -> {
+          if (driver.lt() && game.intake.hasPiece()) game.confirm(HeldPiece.CORAL_INTAKE);
+        });
+    preTrough.switchTo(idle).when(() -> !driver.lt());
+    preTrough.switchTo(trough).when(() -> driver.rb() && root.ready());
+    trough.switchTo(idle).when(() -> !driver.rb() || game.intake.pieceCleared());
+    trough.onExit(
+        () -> {
+          if (driver.rb() && game.intake.pieceCleared()) {
+            game.clearHeldPiece();
+            game.markActionCompleted();
+          }
+        });
+
+    prepare.switchTo(idle).when(() -> !driver.lt());
+    prepare.switchTo(start).when(() -> driver.rb() && root.ready());
+    start.switchTo(idle).when(() -> !driver.rb());
+    start.switchTo(place).when(root::ready);
+    place.switchTo(idle).when(() -> !driver.rb());
+    place
+        .switchTo(after)
+        .when(
+            () ->
+                root.ready()
+                    && (game.coralLevel() == CoralLevel.L4 || reef.atSafePlacementDistance()));
+    after
+        .switchTo(idle)
+        .when(() -> !driver.rb() || (root.ready() && game.heldPiece() == HeldPiece.NONE));
+    after.onExit(
+        () -> {
+          if (game.heldPiece() == HeldPiece.NONE) game.markActionCompleted();
+        });
+
+    firstSide.switchTo(vertical).when(root::ready);
+    vertical.switchTo(otherSide).when(root::ready);
+    otherSide.onEnter(
+        () -> {
+          if (game.side() == Arm.Side.LEFT) game.commitSide(Arm.Side.RIGHT);
+          else game.commitSide(Arm.Side.LEFT);
+        });
+    otherSide.switchTo(root::idle).when(root::ready);
+    otherSide.onExit(game::markActionCompleted);
   }
 
-  // 完成条件：到位并且手臂确认有料。确认 Coral 在手臂。
-  private boolean handoffTookCoral() {
-    boolean confirmed = host.ready() && host.arm().hasPiece();
-    if (!confirmed) {
-      return false;
-    }
-    host.confirmPiece(HeldPiece.CORAL_ARM);
-    return true;
+  private boolean canCollect() {
+    return game.acceptsActions() && game.heldPiece() == HeldPiece.NONE;
   }
 
-  private void declareArmSource() {
-    State armSource = host.stageState(SystemState.CORAL_ARM_SOURCE);
-    armSource.switchTo(host.idleState()).when(host.keyReleased(ActionKey.A));
-    armSource.switchTo(host.idleState()).whenComplete();
+  private boolean scoreFrom(HeldPiece held) {
+    return game.acceptsActions() && driver.lt() && game.heldPiece() == held;
   }
 
-  // 完成条件：A 仍按住并且手臂确认有料。确认 Coral 在手臂。
-  private boolean armSourceTookCoral() {
-    boolean confirmed = host.held(ActionKey.A) && host.arm().hasPiece();
-    if (!confirmed) {
-      return false;
-    }
-    host.confirmPiece(HeldPiece.CORAL_ARM);
-    return true;
+  private boolean levelOne() {
+    return game.coralLevel() == CoralLevel.L1;
   }
 
-  // 源站取料：确认 intake 有料后进入 PRE_TRANSFER，之后的转运自动完成。
-  private void declareSourceIntake() {
-    State sourceIntake = host.stageState(SystemState.CORAL_SOURCE_INTAKE);
-    sourceIntake.switchTo(host.idleState()).when(releasedWithoutCoral(ActionKey.Y));
-    sourceIntake.switchTo(host.stageState(SystemState.CORAL_PRE_TRANSFER)).whenComplete();
+  private boolean received() {
+    return root.ready() && game.arm.hasPiece();
   }
 
-  // 完成条件：intake 确认有料。确认 Coral 在 intake。
-  private boolean sourceIntakeTookCoral() {
-    boolean confirmed = host.intake().hasPiece();
-    if (!confirmed) {
-      return false;
-    }
-    host.confirmPiece(HeldPiece.CORAL_INTAKE);
-    return true;
+  boolean feedingAllowed(boolean ready) {
+    return finishing || ready;
   }
 
-  private void declarePreTransfer() {
-    host.stageState(SystemState.CORAL_PRE_TRANSFER)
-        .switchTo(host.stageState(SystemState.CORAL_HANDOFF))
-        .whenComplete();
+  ReefSide locked() {
+    return locked;
   }
 
-  private void declareReverseHandoff() {
-    State reverseHandoff = host.stageState(SystemState.CORAL_REVERSE_HANDOFF);
-    reverseHandoff.switchTo(host.idleState()).when(host.keyReleased(ActionKey.LT));
-    reverseHandoff.switchTo(host.stageState(SystemState.CORAL_PRE_TROUGH)).whenComplete();
+  void begin(boolean score) {
+    scoring = score;
+    placing = false;
+    finishing = false;
+    if (!score) locked = ReefSide.NEITHER;
   }
 
-  // 完成条件（L1 的反转转运）：LT 仍按住并且 intake 确认有料。Coral 回到 intake。
-  private boolean reverseHandoffMovedCoral() {
-    boolean confirmed = host.held(ActionKey.LT) && host.intake().hasPiece();
-    if (!confirmed) {
-      return false;
-    }
-    host.confirmPiece(HeldPiece.CORAL_INTAKE);
-    return true;
-  }
-
-  private void declarePreTrough() {
-    State preTrough = host.stageState(SystemState.CORAL_PRE_TROUGH);
-    preTrough.switchTo(host.idleState()).when(host.keyReleased(ActionKey.LT));
-    preTrough
-        .switchTo(host.stageState(SystemState.CORAL_TROUGH))
-        .when(host.onKey(() -> host.held(ActionKey.RB) && host.ready()));
-  }
-
-  private void declareTrough() {
-    State trough = host.stageState(SystemState.CORAL_TROUGH);
-    trough.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RB));
-    trough.switchTo(host.idleState()).whenComplete();
-  }
-
-  // 完成条件（L1 吐料）：RB 仍按住，intake 确认无料。清除持料归属。
-  private boolean troughReleasedCoral() {
-    if (!host.held(ActionKey.RB) || !host.intake().pieceCleared()) {
-      return false;
-    }
-    host.releasePiece();
-    return true;
-  }
-
-  private void declarePrepareScore() {
-    State prepareScore = host.stageState(SystemState.CORAL_PREPARE_SCORE);
-    prepareScore.switchTo(host.idleState()).when(host.keyReleased(ActionKey.LT));
-    prepareScore
-        .switchTo(host.stageState(SystemState.CORAL_START_SCORE))
-        .when(host.onKey(() -> host.held(ActionKey.RB) && host.ready()));
-  }
-
-  private void declareStartScore() {
-    State startScore = host.stageState(SystemState.CORAL_START_SCORE);
-    startScore.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RB));
-    startScore.switchTo(host.stageState(SystemState.CORAL_PLACE_SCORE)).whenComplete();
-  }
-
-  private void declarePlaceScore() {
-    State placeScore = host.stageState(SystemState.CORAL_PLACE_SCORE);
-    placeScore.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RB));
-    placeScore.switchTo(host.stageState(SystemState.CORAL_AFTER_SCORE)).whenComplete();
-  }
-
-  // 完成条件（放置）：到位并且 RB 仍按住；确认无料即清除归属。L2、L3 还要退到安全放置距离才放行。
-  private boolean placementFinished() {
-    if (!host.heldAndReady(ActionKey.RB)) {
-      return false;
-    }
-    host.releasePieceWhenCleared();
-    CoralLevel level = host.game().coralLevel();
-    boolean waitsForDistance = level == CoralLevel.L2 || level == CoralLevel.L3;
-    return !waitsForDistance || reef().atSafePlacementDistance();
-  }
-
-  private void declareAfterScore() {
-    State afterScore = host.stageState(SystemState.CORAL_AFTER_SCORE);
-    afterScore.switchTo(host.idleState()).when(host.keyReleased(ActionKey.RB));
-    afterScore.switchTo(host.idleState()).whenComplete();
-  }
-
-  // 完成条件（得分后回收）：确认无料即清除归属；已清空且回收到位后结束。
-  private boolean afterScoreFinished() {
-    host.releasePieceWhenCleared();
-    return host.heldPiece() == HeldPiece.NONE && host.ready();
-  }
-
-  // ===== 切换手臂侧 =====
-
-  // 每周期推进一个子阶段，新侧收好到位后结束。
-  private boolean sideChangeStep() {
-    if (!host.ready()) {
-      return false;
-    }
-    if (sideChangePhase == SideChangePhase.CURRENT_SAFE) {
-      sideChangePhase = SideChangePhase.UP;
-      host.lockStageTarget();
-      return false;
-    }
-    if (sideChangePhase == SideChangePhase.UP) {
-      // 抬到竖直时提交新的一侧。
-      commitOtherSide();
-      sideChangePhase = SideChangePhase.NEW_SAFE;
-      host.lockStageTarget();
-      return false;
-    }
-    sideChangePhase = SideChangePhase.CURRENT_SAFE;
-    return true;
-  }
-
-  private void commitOtherSide() {
-    GameContext game = host.game();
-    ArmSide newSide;
-    if (game.side() == ArmSide.LEFT) {
-      newSide = ArmSide.RIGHT;
-    } else {
-      newSide = ArmSide.LEFT;
-    }
-    game.commitSide(newSide);
-  }
-
-  // 切换手臂侧的目标：抬到竖直之前收在当前侧，之后收在新侧。
-  private StageTargets sideChangeTargets() {
-    Arm.PivotState pivot;
-    if (sideChangePhase == SideChangePhase.UP) {
-      pivot = Arm.PivotState.UP;
-    } else {
-      pivot = Arm.PivotState.SAFE_INSIDE_ROBOT_ANGLE;
-    }
-    return StageTargets.of(
-        SuperstructureConstants.PRE_HANDOFF,
-        pivot,
-        RollerState.OFF,
-        Intake.PivotState.UP,
-        Intake.RollerState.OFF);
-  }
-
-  // ===== reef 侧的锁定、净空限制与定位等待 =====
-
-  // 进入一个状态时调用一次：reef 得分链的第一个状态锁定 reef 侧，定位不足时暂时锁不了；其余状态清除锁定。
-  private boolean enterStage() {
-    if (!isScoringChain()) {
-      reefSideLocked = false;
-      lockedReefSide = ReefSide.NEITHER;
-      return true;
-    }
-    return tryLockReefSide();
-  }
-
-  // 得分链进入时锁定 reef 侧。定位或联盟无效、自动选不出侧时返回 false，保持等待。
-  private boolean tryLockReefSide() {
-    if (reefSideLocked) {
-      return true;
-    }
-    ReefContext context = senseReef();
-    if (!context.localizationValid() || !context.allianceKnown()) {
-      return false;
-    }
-    GameContext game = host.game();
-    boolean hasOverride = game.consumeManualSideOverride();
-    if (hasOverride) {
-      lockedReefSide = reefSideOf(game.side());
-    } else {
-      if (context.sideCloserToReef() == ReefSide.NEITHER) {
-        return false;
+  boolean waitForReef(boolean idle, double angle) {
+    reef = game.reef.get();
+    boolean valid = reef.allianceKnown() && reef.localizationValid();
+    if (scoring && locked == ReefSide.NEITHER && valid) {
+      if (game.consumeManualSideOverride()) {
+        locked = ReefSide.LEFT;
+        if (game.side() == Arm.Side.RIGHT) locked = ReefSide.RIGHT;
+      } else if (reef.sideCloserToReef() != ReefSide.NEITHER) {
+        locked = reef.sideCloserToReef();
+        if (locked == ReefSide.LEFT) game.setSideAuto(Arm.Side.LEFT);
+        else game.setSideAuto(Arm.Side.RIGHT);
       }
-      autoSelectSideFromReef(context);
-      lockedReefSide = context.sideCloserToReef();
+      if (locked != ReefSide.NEITHER) clamp = true;
     }
-    reefSideLocked = true;
-    reefClampActive = true;
-    return true;
+    if (clamp
+        && idle
+        && valid
+        && (Math.abs(MathUtil.angleModulus(angle)) < Math.PI / 2 || reef.atSafeReefDistance()))
+      clamp = false;
+    String reason = "None";
+    if (scoring || clamp) {
+      if (!reef.allianceKnown()) reason = "AllianceUnknown";
+      else if (!reef.localizationValid()) reason = "LocalizationInvalid";
+      else if (scoring && locked == ReefSide.NEITHER) reason = "SideIndeterminate";
+      else if (placing && game.coralLevel() != CoralLevel.L4 && !reef.atSafePlacementDistance())
+        reason = "PlacementDistance";
+    }
+    Logger.recordOutput("Superstructure/Reef/WaitingReason", reason);
+    Logger.recordOutput("Superstructure/Reef/SideCloserToReef", reef.sideCloserToReef().name());
+    Logger.recordOutput("Superstructure/Reef/LockedReefSide", locked.name());
+    Logger.recordOutput("Superstructure/Reef/AllianceKnown", reef.allianceKnown());
+    Logger.recordOutput("Superstructure/Reef/LocalizationValid", reef.localizationValid());
+    Logger.recordOutput("Superstructure/Reef/ReefClampActive", clamp);
+    return ((scoring || clamp) && !valid) || (scoring && locked == ReefSide.NEITHER);
   }
 
-  // 按 reef 近侧自动选手臂侧。
-  private void autoSelectSideFromReef(ReefContext context) {
-    if (context.sideCloserToReef() == ReefSide.RIGHT) {
-      host.game().setSideAuto(ArmSide.RIGHT);
-    } else {
-      host.game().setSideAuto(ArmSide.LEFT);
-    }
+  double limit(double target, double measured) {
+    double result = MechanismKinematics.clampReefProximity(target, measured, reef, clamp);
+    if (Math.abs(result - target) > 1e-6)
+      Logger.recordOutput("Superstructure/Reef/WaitingReason", "ReefClearance");
+    return result;
   }
 
-  // 手动切换过手臂侧时，按手臂侧确定 reef 侧。
-  private static ReefSide reefSideOf(ArmSide armSide) {
-    if (armSide == ArmSide.RIGHT) {
-      return ReefSide.RIGHT;
-    }
-    return ReefSide.LEFT;
+  private static double coralElevator(CoralLevel level) {
+    return switch (level) {
+      case L2 -> SuperstructureConstants.L2;
+      case L3 -> SuperstructureConstants.L3;
+      case L4 -> SuperstructureConstants.L4;
+      case L1 -> SuperstructureConstants.TROUGH;
+    };
   }
 
-  // 写本周期输出之前调用一次：回到等待请求的状态后，手臂已到下方区域或机器人已远离 reef，就解除净空限制。
-  private void beforeOutputs() {
-    boolean armInDownRegion =
-        Math.abs(MathUtil.angleModulus(host.arm().positionRad())) < Math.PI / 2;
-    if (reefClampActive
-        && host.waitingForRequest()
-        && (armInDownRegion || reef().atSafeReefDistance())) {
-      reefClampActive = false;
+  private static Arm.PivotState startScorePivot(CoralLevel level) {
+    if (level == CoralLevel.L4) {
+      return Arm.PivotState.L4_SCORE_CORAL;
     }
+    return Arm.PivotState.SCORE_CORAL;
   }
 
-  // 定位等待：reef 得分链里定位或联盟失效、侧还没锁定时冻结三个机构；净空限制生效期间，只在定位失效时冻结。
-  private boolean waitingForLocalization() {
-    if (isScoringChain()) {
-      if (!reefSideLocked) {
-        return true;
-      }
-    } else if (!reefClampActive) {
-      return false;
-    }
-    ReefContext context = reef();
-    return !context.localizationValid() || !context.allianceKnown();
+  private static double placeScoreElevator(CoralLevel level) {
+    return switch (level) {
+      case L2 -> SuperstructureConstants.SCORE_L2;
+      case L3 -> SuperstructureConstants.SCORE_L3;
+      case L4 -> SuperstructureConstants.SCORE_L4;
+      case L1 -> SuperstructureConstants.TROUGH;
+    };
   }
 
-  // 离 reef 近时手臂不朝 reef 转；定位不可信时手臂保持当前角度。
-  private double keepArmAwayFromReef(double armTargetRad) {
-    return ReefGeometry.clampReefProximity(
-        armTargetRad, host.arm().positionRad(), reef(), reefClampActive);
+  private static Arm.PivotState placeScorePivot(CoralLevel level) {
+    if (level == CoralLevel.L4) {
+      return Arm.PivotState.L4_FINISH_SCORE_CORAL;
+    }
+    return Arm.PivotState.FINISH_SCORE_CORAL;
   }
 
-  // Coral L2 到 L4 得分链：PREPARE → START → PLACE → AFTER。
-  private boolean isScoringChain() {
-    if (host.game().coralLevel() == CoralLevel.L1) {
-      return false;
-    }
-    SystemState state = host.state();
-    return state == SystemState.CORAL_PREPARE_SCORE
-        || state == SystemState.CORAL_START_SCORE
-        || state == SystemState.CORAL_PLACE_SCORE
-        || state == SystemState.CORAL_AFTER_SCORE;
+  private static double afterScoreElevator(CoralLevel level) {
+    return switch (level) {
+      case L2 -> SuperstructureConstants.POST_L2;
+      case L3 -> SuperstructureConstants.POST_L3;
+      case L4 -> SuperstructureConstants.PRE_HANDOFF;
+      case L1 -> SuperstructureConstants.TROUGH;
+    };
   }
 
-  // 现算一次 reef 感知。
-  private ReefContext senseReef() {
-    return ReefGeometry.compute(
-        poseSupplier.get(),
-        reefCenterSupplier.get(),
-        allianceKnownSupplier.getAsBoolean(),
-        preciseSupplier.getAsBoolean());
+  private static Arm.PivotState afterScorePivot(CoralLevel level) {
+    return switch (level) {
+      case L2, L3 -> Arm.PivotState.UP;
+      case L4, L1 -> Arm.PivotState.DOWN;
+    };
   }
 
-  // 本周期的 reef 感知结果：同一个周期内不重复计算。
-  private ReefContext reef() {
-    if (reefComputedCycle != host.cycle()) {
-      reef = senseReef();
-      reefComputedCycle = host.cycle();
-    }
-    return reef;
-  }
-
-  boolean reefClampActive() {
-    return reefClampActive;
-  }
-
-  // ===== 日志 =====
-
-  // reef 相关的日志字段。
-  private void recordReefOutputs() {
-    ReefContext context = reef();
-    Logger.recordOutput("Superstructure/Reef/SideCloserToReef", context.sideCloserToReef().name());
-    Logger.recordOutput("Superstructure/Reef/AtSafeReefDistance", context.atSafeReefDistance());
-    Logger.recordOutput(
-        "Superstructure/Reef/AtSafePlacementDistance", context.atSafePlacementDistance());
-    Logger.recordOutput("Superstructure/Reef/LocalizationValid", context.localizationValid());
-    Logger.recordOutput("Superstructure/Reef/AllianceKnown", context.allianceKnown());
-    Logger.recordOutput("Superstructure/Reef/LockedReefSide", lockedReefSide.name());
-    Logger.recordOutput("Superstructure/Reef/ManualSideOverride", host.game().manualSideOverride());
-    Logger.recordOutput("Superstructure/Reef/ReefClampActive", reefClampActive);
-    Logger.recordOutput("Superstructure/Reef/WaitingReason", waitingReason());
-  }
-
-  // 放置距离和侧的等待原因，供日志诊断。
-  private String waitingReason() {
-    // 非得分链：净空限制生效的安全回收期间，手臂确实被 reef 限制时显示净空等待。
-    boolean armHeldByReef =
-        reefClampActive
-            && Math.abs(
-                    keepArmAwayFromReef(host.stageTarget().armRad()) - host.stageTarget().armRad())
-                > 1e-9;
-    if (!isScoringChain()) {
-      if (armHeldByReef) {
-        return "ReefClearance";
-      }
-      return "None";
-    }
-    ReefContext context = reef();
-    if (!context.localizationValid()) {
-      return "LocalizationInvalid";
-    }
-    if (!context.allianceKnown()) {
-      return "AllianceUnknown";
-    }
-    if (!reefSideLocked) {
-      return "SideIndeterminate";
-    }
-    // L2、L3 的放置距离门未达到；L4 没有这道门。
-    boolean waitingPlacementDistance =
-        host.state() == SystemState.CORAL_PLACE_SCORE
-            && host.game().coralLevel() != CoralLevel.L4
-            && !context.atSafePlacementDistance();
-    if (waitingPlacementDistance) {
-      return "PlacementDistance";
-    }
-    return "None";
+  private static Arm.RollerState afterScoreRoller(CoralLevel level) {
+    // L4：准备转运高度、手臂向下、慢速出料；L3：得分后高度、手臂向上、慢速出料；L2：得分后高度、手臂向上、快速出料。
+    return switch (level) {
+      case L2 -> Arm.RollerState.OUT;
+      case L3, L4 -> Arm.RollerState.SLOW_OUT;
+      case L1 -> Arm.RollerState.IDLE;
+    };
   }
 }

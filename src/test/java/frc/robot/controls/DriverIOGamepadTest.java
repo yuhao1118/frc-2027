@@ -9,7 +9,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.wpilib.driverstation.Gamepad;
+import org.littletonrobotics.junction.LogTable;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
@@ -29,8 +29,8 @@ class DriverIOGamepadTest {
   void setUp() {
     SimHooks.pauseTiming();
     attachDs();
-    // 六个轴位全开使手柄视为已连接且摇杆、触发键可读（位掩码，非数量）；按钮位全开。
-    DriverStationSim.setJoystickAxesAvailable(PORT, 0b111111);
+    // 0-3 号轴位全开使手柄视为已连接且四轴可读（位掩码，非数量）；按钮位全开。
+    DriverStationSim.setJoystickAxesAvailable(PORT, 0b1111);
     DriverStationSim.setJoystickButtonsAvailable(PORT, 0xFFFFFFFFFFFFFFFFL);
     clearJoystick();
     notifyDs();
@@ -61,42 +61,22 @@ class DriverIOGamepadTest {
   }
 
   @Test
-  void readsDrivingAndMechanismButtons() {
+  void readsButtonsAndDpad() {
     var io = new DriverIOGamepad(PORT);
     var inputs = new DriverIOInputs();
-    // 驾驶：LB 慢速，L3 锁轮，Start 重置前方；车体坐标切换不设按键。
-    press(Gamepad.Button.LEFT_BUMPER);
-    press(Gamepad.Button.LEFT_STICK);
-    press(Gamepad.Button.START);
-    // 机构与请求：RB、A、B、X、Y、Back 和方向键上。
-    press(Gamepad.Button.RIGHT_BUMPER);
-    press(Gamepad.Button.FACE_DOWN);
-    press(Gamepad.Button.FACE_RIGHT);
-    press(Gamepad.Button.FACE_LEFT);
-    press(Gamepad.Button.FACE_UP);
-    press(Gamepad.Button.BACK);
-    press(Gamepad.Button.DPAD_UP);
-    // LT、RT 是模拟触发键，超过阈值视为按下。
-    setAxis(Gamepad.Axis.LEFT_TRIGGER.value, 1.0);
-    setAxis(Gamepad.Axis.RIGHT_TRIGGER.value, 1.0);
+    setButton(9, true); // left bumper -> robotRelative
+    setButton(10, true); // right bumper -> slow
+    setButton(1, true); // face right -> lateralAlign
+    setButton(0, true); // face down -> xLock
+    setButton(11, true); // dpad up
     notifyDs();
     io.updateInputs(inputs);
+    assertTrue(inputs.robotRelative);
     assertTrue(inputs.slow);
     assertTrue(inputs.xLock);
-    assertTrue(inputs.resetForward);
-    assertFalse(inputs.robotRelative);
-    assertTrue(inputs.lt);
-    assertTrue(inputs.rb);
-    assertTrue(inputs.rt);
-    assertTrue(inputs.a);
-    assertTrue(inputs.b);
-    assertTrue(inputs.x);
-    assertTrue(inputs.y);
-    assertTrue(inputs.back);
+    assertTrue(inputs.lateralAlign);
     assertTrue(inputs.dpadUp);
     assertFalse(inputs.dpadDown);
-    assertFalse(inputs.dpadLeft);
-    assertFalse(inputs.dpadRight);
   }
 
   @Test
@@ -121,10 +101,6 @@ class DriverIOGamepadTest {
     DriverStationBackend.refreshData();
   }
 
-  private static void press(Gamepad.Button button) {
-    setButton(button.value, true);
-  }
-
   private static void setAxis(int axis, double value) {
     DriverStationSim.setJoystickAxis(PORT, axis, value);
   }
@@ -140,5 +116,43 @@ class DriverIOGamepadTest {
     for (int b = 0; b < 16; b++) {
       DriverStationSim.setJoystickButton(PORT, b, false);
     }
+  }
+
+  @Test
+  void previousLogsDefaultToNoLateralAssistAndNewLogsRoundTrip() {
+    var inputs = new DriverIOInputsAutoLogged();
+    var table = new LogTable(0);
+    inputs.fromLog(table);
+    assertFalse(inputs.lateralAlign);
+    inputs.lateralAlign = true;
+    inputs.toLog(table);
+    var restored = new DriverIOInputsAutoLogged();
+    restored.fromLog(table);
+    assertTrue(restored.lateralAlign);
+  }
+
+  @Test
+  void sameButtonsHaveOnlyOneMeaningForEachLayout() {
+    for (int i : new int[] {0, 1, 2, 3, 9, 10, 11}) setButton(i, true);
+    notifyDs();
+    var normal = new DriverIOInputs();
+    new DriverIOGamepad(PORT).updateInputs(normal);
+    var game = new DriverIOInputs();
+    new DriverIOGamepad(PORT, true).updateInputs(game);
+    assertTrue(
+        normal.xLock
+            && normal.slow
+            && normal.holdHeading
+            && normal.robotRelative
+            && normal.alignPose
+            && normal.lateralAlign);
+    assertFalse(normal.a || normal.b || normal.x || normal.y || normal.rb);
+    assertTrue(game.a && game.b && game.x && game.y && game.rb && game.slow);
+    assertFalse(
+        game.xLock
+            || game.holdHeading
+            || game.robotRelative
+            || game.alignPose
+            || game.lateralAlign);
   }
 }

@@ -1,70 +1,18 @@
-// 电梯仿真 IO：继承 ElevatorIOPhoenix，复用配置、请求和信号读取。
-// 只模拟机构物理：两台控制器的输出电压驱动 ElevatorSim，位置和速度回填给设备；闭环由 CTRE 仿真执行。
+// 两台电梯控制器仍由真实 IO 配置、下发指令并读取信号。
+// 模拟环境只拿到同一对控制器的设备模拟端，不能向机构下发动作。
 package frc.robot.subsystems.elevator;
 
-import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
-import frc.robot.Constants;
-import org.wpilib.math.system.DCMotor;
-import org.wpilib.simulation.ElevatorSim;
-import org.wpilib.system.RobotController;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 
-/** 电梯仿真 IO：两台 TalonFXSimState 的输出驱动同一个 ElevatorSim，转子位置和速度回填两台设备。 */
 public final class ElevatorIOSim extends ElevatorIOPhoenix {
-  private final ElevatorSim elevatorSim;
-  // Orientation 按机械安装固定：leader 顺时针为正，follower 与 leader 反向。
-  private final TalonFXSimState leaderSim;
-  private final TalonFXSimState followerSim;
+  public record Ports(TalonFXSimState leader, TalonFXSimState follower) {}
 
-  public ElevatorIOSim(ElevatorConfig config) {
-    super(config);
-    leaderSim = leader.getSimState();
-    leaderSim.Orientation = ChassisReference.Clockwise_Positive;
-    followerSim = follower.getSimState();
-    followerSim.Orientation = ChassisReference.CounterClockwise_Positive;
-    leaderSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
-    followerSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
-    elevatorSim =
-        new ElevatorSim(
-            motorFor(config),
-            config.gearing(),
-            config.carriageMassKg(),
-            config.spoolRadiusMeters(),
-            config.minMeters(),
-            config.maxMeters(),
-            config.gravity(),
-            config.minMeters());
+  public ElevatorIOSim(ElevatorConfig config, TalonFXLimitWriter limitWriter) {
+    super(config, limitWriter);
   }
 
-  // 多电机叠加用 DCMotor 工厂；KrakenX60Foc 对应 FOC 电机模型。
-  private static DCMotor motorFor(ElevatorConfig config) {
-    return switch (config.motorModel()) {
-      case "KrakenX60Foc" -> DCMotor.getKrakenX60Foc(config.motorCount());
-      case "KrakenX60" -> DCMotor.getKrakenX60(config.motorCount());
-      case "Falcon500" -> DCMotor.getFalcon500(config.motorCount());
-      default -> throw new IllegalArgumentException("Unsupported motor " + config.motorModel());
-    };
-  }
-
-  @Override
-  public void updateInputs(ElevatorIOInputs inputs) {
-    double supplyVolts = RobotController.getBatteryVoltage();
-    leaderSim.setSupplyVoltage(supplyVolts);
-    followerSim.setSupplyVoltage(supplyVolts);
-
-    // 两台控制器共同驱动同一个负载，等效输入是两者 chassis-frame 输出电压的平均值。
-    double combinedVolts = (leaderSim.getMotorVoltage() + followerSim.getMotorVoltage()) / 2;
-    elevatorSim.setInputVoltage(combinedVolts);
-    elevatorSim.update(Constants.LOOP_PERIOD_SECONDS);
-
-    // 物理真值 → 机构转数 → 转子转数；符号由两台设备各自的 Orientation 处理。
-    double rotorRotations =
-        elevatorSim.getPosition() / config.metersPerMechRotation() * config.gearing();
-    double rotorRps = elevatorSim.getVelocity() / config.metersPerMechRotation() * config.gearing();
-    leaderSim.setRawRotorPosition(rotorRotations);
-    leaderSim.setRotorVelocity(rotorRps);
-    followerSim.setRawRotorPosition(rotorRotations);
-    followerSim.setRotorVelocity(rotorRps);
-    super.updateInputs(inputs);
+  public Ports ports() {
+    return new Ports(leader.getSimState(), follower.getSimState());
   }
 }

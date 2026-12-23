@@ -22,6 +22,7 @@ public final class SteerQuasistaticForwardOpMode extends RobotOpMode {
         .schedule(
             new CharacterizeDrive(
                 container.drive(),
+                container.poseState(),
                 container.now(),
                 new CharacterizeDrive.Options(Mode.QUASISTATIC, Axis.STEER, Direction.FORWARD)));
   }

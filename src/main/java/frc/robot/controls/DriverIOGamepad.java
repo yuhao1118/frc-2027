@@ -7,8 +7,14 @@ import org.wpilib.driverstation.Gamepad;
 
 public final class DriverIOGamepad implements DriverIO {
   private final Gamepad gamepad;
+  private final boolean reefscape;
 
   public DriverIOGamepad(int port) {
+    this(port, false);
+  }
+
+  DriverIOGamepad(int port, boolean reefscape) {
+    this.reefscape = reefscape;
     gamepad = new Gamepad(port);
     // 轴值原样记录，8% 死区统一由 DriveCommands 处理。
     gamepad.setLeftXDeadband(0.0);
@@ -19,18 +25,23 @@ public final class DriverIOGamepad implements DriverIO {
   @Override
   public void updateInputs(DriverIOInputs inputs) {
     inputs.connected = gamepad.isConnected();
-    // 摇杆：左摇杆 Y=前后，左摇杆 X=左右（左正），右摇杆 X=转向。
     inputs.forward = -gamepad.getLeftY();
     inputs.left = -gamepad.getLeftX();
     inputs.turn = -gamepad.getRightX();
-    // 驾驶：LB=slow，LeftStick(L3)=xLock，robotRelative 固定 false。
-    inputs.slow = gamepad.getLeftBumperButton();
-    inputs.xLock = gamepad.getLeftStickButton();
-    inputs.robotRelative = false;
     inputs.resetForward = gamepad.getStartButton();
-    // Dpad。
     inputs.dpadUp = gamepad.getDpadUpButton();
     inputs.dpadDown = gamepad.getDpadDownButton();
+    if (!reefscape) {
+      inputs.robotRelative = gamepad.getLeftBumperButton();
+      inputs.slow = gamepad.getRightBumperButton();
+      inputs.xLock = gamepad.getFaceDownButton();
+      inputs.holdHeading = gamepad.getFaceUpButton();
+      inputs.alignPose = gamepad.getFaceLeftButton();
+      inputs.lateralAlign = gamepad.getFaceRightButton();
+      return;
+    }
+    inputs.slow = gamepad.getLeftBumperButton();
+    inputs.xLock = gamepad.getLeftStickButton();
     inputs.dpadLeft = gamepad.getDpadLeftButton();
     inputs.dpadRight = gamepad.getDpadRightButton();
     // 机构按钮：LT/RB/RT/A/B/X/Y/Back。LT/RT 是模拟 trigger，超过阈值视为按下。

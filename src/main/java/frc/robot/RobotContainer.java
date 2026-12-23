@@ -1,6 +1,6 @@
-// 纯组合根：调用装配入口并接入各机构、安装绑定与自动工厂。
+// 纯组合根：生产入口按运行模式调用各模块的 Assembly，再用唯一的构造器连接依赖、安装绑定与自动工厂。
 // 灯效语义效果归 Lights，绑定归 ControlBindings，自动归 AutoFactory，上层流程归 Superstructure。
-// 联盟与时间由容器统一暴露入口。
+// 全局状态（PoseState、GamePieceState）在此创建，PoseState 先于底盘装配；联盟与时间由容器统一暴露入口。
 package frc.robot;
 
 import frc.robot.Constants.Mode;
@@ -8,36 +8,50 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldTransforms;
+import frc.robot.field.ReefGeometry;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
-import frc.robot.simulation.MaterialSimulation;
+import frc.robot.robotstate.GamePieceState;
+import frc.robot.robotstate.HealthState;
+import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PowerState;
+import frc.robot.robotstate.RobotComponentState;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.arm.ArmAssembly;
 import frc.robot.subsystems.arm.ArmConfig;
+import frc.robot.subsystems.arm.ArmIOSim;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorAssembly;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.subsystems.intake.IntakeAssembly;
 import frc.robot.subsystems.intake.IntakeConfig;
+import frc.robot.subsystems.intake.IntakeIOSim;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsAssembly;
 import frc.robot.subsystems.lights.LightsConfig;
-import frc.robot.subsystems.lights.LightsIOSim;
+import frc.robot.subsystems.power.PowerAssembly;
+import frc.robot.subsystems.power.PowerIO;
+import frc.robot.subsystems.power.PowerManager;
+import frc.robot.subsystems.power.PowerManager.Load;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionAssembly;
 import frc.robot.subsystems.vision.VisionConfig;
-import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.superstructure.GameContext;
+import frc.robot.superstructure.GameContext.Feeding;
 import frc.robot.superstructure.Superstructure;
-import frc.robot.visualization.GamePieceVisualizer;
-import frc.robot.visualization.HeldGamePieces;
-import frc.robot.visualization.RobotVisualizer;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
+import java.util.ServiceLoader;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.MatchState;
@@ -45,113 +59,260 @@ import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 import org.wpilib.system.Timer;
 
-/** 纯组合根：装配模块、连接依赖、安装绑定与自动；周期入口与关闭协调在此。 */
+/**
+ * 纯组合根：生产入口按运行模式装配模块，唯一的构造器负责连接依赖、安装绑定与自动；周期入口与关闭协调在此。
+ *
+ * <p>生产和测试走同一个构造器，连接逻辑只有一份。两者的差别只在模块用什么 IO 创建：生产由各模块的 Assembly 按运行模式选择，测试用替身 IO。
+ */
 public final class RobotContainer implements AutoCloseable {
+  /** 联盟的唯一来源：框架全局状态，未知保持 empty。 */
+  private static final Supplier<Optional<Alliance>> ALLIANCE = MatchState::getAlliance;
+
+  /** 只在 SIM 借出本次装配的模拟设备。设备所有权、控制请求和估计状态始终留在车上。 */
+  public interface SimHardware extends AutoCloseable {
+    record Tools(ArmIOSim.Ports arm, IntakeIOSim.Ports intake) {
+      public Tools {
+        Objects.requireNonNull(arm);
+        Objects.requireNonNull(intake);
+      }
+    }
+
+    record Ports(
+        RobotVariant variant,
+        DriveIOSim.Ports drive,
+        ElevatorIOSim.Ports elevator,
+        List<VisionAssembly.Port> cameras,
+        int pdpAddress,
+        Field field,
+        Tools tools) {
+      public Ports {
+        if ((variant == RobotVariant.SUBZERO) != (tools != null))
+          throw new IllegalArgumentException("车型与借出的机构端口不符");
+        cameras = List.copyOf(cameras);
+      }
+    }
+
+    void connect(Ports ports);
+
+    void beforeInputs(Feeding feeding);
+
+    @Override
+    void close();
+  }
+
+  static SimHardware loadSimHardware() {
+    var services = ServiceLoader.load(SimHardware.class).stream().toList();
+    if (services.size() != 1)
+      throw new IllegalStateException("SIM 需要唯一的设备接线，实际找到 " + services.size());
+    return services.getFirst().get();
+  }
+
+  /** 已装配的模块。生产由各模块的 Assembly 按运行模式创建，测试用替身 IO 创建。 */
+  public record Mechanisms(Arm arm, Intake intake) {
+    public Mechanisms {
+      Objects.requireNonNull(arm);
+      Objects.requireNonNull(intake);
+    }
+  }
+
+  public record Modules(
+      Drive drive,
+      DriverControls controls,
+      Vision vision,
+      FieldAssembly layout,
+      Elevator elevator,
+      Lights lights,
+      PowerIO powerIO,
+      PowerState powerState,
+      TalonFXLimitWriter limitWriter,
+      SimHardware hardware,
+      Mechanisms mechanisms) {}
+
+  private final PoseState poseState;
+  private final HealthState healthState;
   private final Drive drive;
+  private final PowerManager power;
+  private final TalonFXLimitWriter limitWriter;
   private final Field field;
+  private final SimHardware hardware;
   private final Vision vision;
   private final DriverControls controls;
   private final Elevator elevator;
-  private final Arm arm;
-  private final Intake intake;
+  private final Mechanisms mechanisms;
   private final Lights lights;
   private final Superstructure superstructure;
-  private final MaterialSimulation materialSimulation;
-  private final RobotVisualizer robotVisualizer;
+  private final RobotComponentState robotComponentState;
   private final AutoFactory autoFactory;
-  private final GamePieceVisualizer gamePieceVisualizer;
+  private final GamePieceState gamePieceState;
 
-  // 实车装配：按模式调用各模块装配入口，连接依赖与周期顺序；时间取系统时钟。
-  public RobotContainer(
+  /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与自动工厂。 */
+  public RobotContainer(PoseState poseState, Modules modules) {
+    this.poseState = poseState;
+    this.drive = modules.drive();
+    this.limitWriter = modules.limitWriter();
+    this.controls = modules.controls();
+    this.vision = modules.vision();
+    this.field = modules.layout().field();
+    this.hardware = modules.hardware();
+    this.elevator = modules.elevator();
+    this.lights = modules.lights();
+    this.mechanisms = modules.mechanisms();
+    var loads = new ArrayList<Supplier<Load>>();
+    var issues = new ArrayList<Supplier<List<String>>>();
+    loads.add(drive::powerUsage);
+    loads.add(elevator::powerUsage);
+    issues.add(drive::limitReadIssues);
+    issues.add(elevator::limitReadIssues);
+    if (mechanisms == null) {
+      superstructure = new Superstructure(elevator);
+      robotComponentState = new RobotComponentState(elevator::positionMeters);
+      gamePieceState = new GamePieceState(poseState, List.of());
+    } else {
+      var arm = mechanisms.arm();
+      var intake = mechanisms.intake();
+      var game =
+          new GameContext(
+              arm,
+              intake,
+              controls,
+              () -> ReefGeometry.sense(poseState.getPose(), alliance(), poseState.precise()),
+              RobotState::isTeleopEnabled);
+      superstructure = new Superstructure(elevator, game);
+      loads.add(arm::powerUsage);
+      loads.add(intake::powerUsage);
+      issues.add(arm::limitReadIssues);
+      issues.add(intake::limitReadIssues);
+      issues.add(superstructure::gameIssues);
+      robotComponentState = new RobotComponentState(elevator, arm, intake);
+      gamePieceState =
+          new GamePieceState(poseState, robotComponentState.pieces(superstructure::heldPiece));
+    }
+    power =
+        new PowerManager(
+            modules.powerIO(),
+            Timer::getTimestamp,
+            modules.powerState(),
+            superstructure::powerIntent,
+            loads);
+    healthState =
+        new HealthState(
+            poseState,
+            elevator::faultReason,
+            vision::disconnectedCameras,
+            () -> RobotState.isTeleopEnabled() && !controls.connected(),
+            issues);
+    // 为自动和灯效提供联盟状态。
+    this.autoFactory = new AutoFactory(drive, poseState, this::alliance, now(), modules.layout());
+    lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
+    ControlBindings.install(
+        controls, this::alliance, field, drive, poseState, lights, superstructure, now());
+  }
+
+  /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
+  public static RobotContainer create(
       Mode mode,
+      RobotVariant variant,
       DriveConfig driveConfig,
       VisionConfig visionConfig,
       LightsConfig lightsConfig,
       ElevatorConfig elevatorConfig,
-      ArmConfig armConfig,
-      IntakeConfig intakeConfig) {
-    var driveBuilt = DriveAssembly.create(mode, driveConfig, now());
-    this.drive = driveBuilt.drive();
-    this.field = FieldAssembly.create();
-    this.vision = VisionAssembly.create(mode, visionConfig, field, driveBuilt.io(), drive, now());
-    this.lights = LightsAssembly.create(mode, lightsConfig, now()).lights();
-    this.controls = ControlsAssembly.create(mode, this::alliance);
-    // 为三机构提供使能状态。
-    BooleanSupplier enabled = RobotState::isEnabled;
-    this.elevator = ElevatorAssembly.create(mode, elevatorConfig, now(), enabled).elevator();
-    this.arm = ArmAssembly.create(mode, armConfig, now(), enabled).arm();
-    this.intake = IntakeAssembly.create(mode, intakeConfig, now(), enabled).intake();
-    this.superstructure = buildSuperstructure();
-    // SIM 环境物料模型：仅 SIM 装配，REAL/REPLAY 不创建。
-    if (mode == Mode.SIM) {
-      this.materialSimulation = new MaterialSimulation(now());
-    } else {
-      this.materialSimulation = null;
+      FieldAssembly layout) {
+    // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
+    var poseState = new PoseState(Timer::getTimestamp);
+    var powerState = new PowerState();
+    TalonFXLimitWriter limitWriter = null;
+    if (mode != Mode.REPLAY) {
+      limitWriter = new TalonFXLimitWriter();
     }
-    this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
-    this.gamePieceVisualizer =
-        new GamePieceVisualizer(
-            new HeldGamePieces(
-                    superstructure::heldPiece,
-                    elevator::positionMeters,
-                    arm::positionRad,
-                    intake::positionRad)
-                .sources(),
-            drive::getPose);
-    // 为自动和灯效提供联盟状态。
-    this.autoFactory = new AutoFactory(drive, this::alliance, now());
-    lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, drive, superstructure);
+    Drive drive = null;
+    Vision vision = null;
+    Lights lights = null;
+    Elevator elevator = null;
+    Arm arm = null;
+    Intake intake = null;
+    PowerIO power = null;
+    SimHardware hardware = null;
+    try {
+      var chassis =
+          DriveAssembly.create(
+              mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter);
+      drive = chassis.drive();
+      var cameras =
+          VisionAssembly.create(mode, visionConfig, layout.field(), drive, Timer::getTimestamp);
+      vision = cameras.vision();
+      lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
+      var controls = ControlsAssembly.create(mode, variant, ALLIANCE);
+      var lift =
+          ElevatorAssembly.create(
+              mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter);
+      elevator = lift.elevator();
+      Mechanisms mechanisms = null;
+      SimHardware.Tools tools = null;
+      if (variant == RobotVariant.SUBZERO) {
+        var swing =
+            ArmAssembly.create(
+                mode, ArmConfig.subzero(), RobotState::isEnabled, powerState, limitWriter);
+        arm = swing.arm();
+        var pickup =
+            IntakeAssembly.create(
+                mode, IntakeConfig.subzero(), RobotState::isEnabled, powerState, limitWriter);
+        intake = pickup.intake();
+        mechanisms = new Mechanisms(arm, intake);
+        if (mode == Mode.SIM)
+          tools =
+              new SimHardware.Tools(
+                  ((ArmIOSim) swing.io()).ports(), ((IntakeIOSim) pickup.io()).ports());
+      }
+      power = PowerAssembly.createIO(mode);
+      if (mode == Mode.SIM) {
+        hardware = loadSimHardware();
+        hardware.connect(
+            new SimHardware.Ports(
+                variant,
+                ((DriveIOSim) chassis.io()).ports(),
+                ((ElevatorIOSim) lift.io()).ports(),
+                cameras.ports(),
+                PowerAssembly.simulatedAddress(),
+                layout.field(),
+                tools));
+      }
+      return new RobotContainer(
+          poseState,
+          new Modules(
+              drive,
+              controls,
+              vision,
+              layout,
+              elevator,
+              lights,
+              power,
+              powerState,
+              limitWriter,
+              hardware,
+              mechanisms));
+    } catch (RuntimeException | Error failure) {
+      // 逆序关闭已建资源。即便一项释放失败，也会停底盘线程并恢复桌面电压。
+      try (var distribution = power;
+          var chassis = drive;
+          var lift = elevator;
+          var swing = arm;
+          var pickup = intake;
+          var leds = lights;
+          var cameras = vision;
+          var writer = limitWriter;
+          var devices = hardware) {
+        throw failure;
+      }
+    }
   }
 
-  /** 显式依赖让仿真与调度器测试能驱动真实生产绑定。 */
-  public RobotContainer(
-      Drive drive,
-      DriverControls controls,
-      VisionIO visionIO,
-      Field field,
-      Elevator elevator,
-      Arm arm,
-      Intake intake) {
-    this.drive = drive;
-    this.field = field;
-    this.controls = controls;
-    this.elevator = elevator;
-    this.arm = arm;
-    this.intake = intake;
-    this.superstructure = buildSuperstructure();
-    this.materialSimulation = null;
-    this.vision = new Vision(visionIO, field, drive, now());
-    var lightsConfig = LightsConfig.combatA();
-    this.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, now());
-    this.robotVisualizer = new RobotVisualizer(elevator, arm, intake);
-    this.gamePieceVisualizer =
-        new GamePieceVisualizer(
-            new HeldGamePieces(
-                    superstructure::heldPiece,
-                    elevator::positionMeters,
-                    arm::positionRad,
-                    intake::positionRad)
-                .sources(),
-            drive::getPose);
-    this.autoFactory = new AutoFactory(drive, this::alliance, now());
-    lights.installPersistent(this::alliance, drive::poseHealthy, drive::posePrecise);
-    ControlBindings.install(controls, drive, superstructure);
+  /** 位姿状态：位姿、速度和定位健康状态从这里读。 */
+  public PoseState poseState() {
+    return poseState;
   }
 
-  // 上层流程读定位位姿、联盟与精确度，并只在遥控下接受请求。
-  private Superstructure buildSuperstructure() {
-    return new Superstructure(
-        elevator,
-        arm,
-        intake,
-        controls,
-        now(),
-        drive::getPose,
-        () -> alliance().isPresent(),
-        drive::posePrecise,
-        () -> FieldTransforms.reefCenter(alliance().filter(a -> a == Alliance.RED).isPresent()),
-        RobotState::isTeleop);
+  public HealthState healthState() {
+    return healthState;
   }
 
   public Field field() {
@@ -178,14 +339,6 @@ public final class RobotContainer implements AutoCloseable {
     return elevator;
   }
 
-  public Arm arm() {
-    return arm;
-  }
-
-  public Intake intake() {
-    return intake;
-  }
-
   public Superstructure superstructure() {
     return superstructure;
   }
@@ -202,56 +355,74 @@ public final class RobotContainer implements AutoCloseable {
 
   /** 读取当前联盟。 */
   public Optional<Alliance> alliance() {
-    return MatchState.getAlliance();
+    return ALLIANCE.get();
   }
 
   /** 固定顺序独立于调度器，保证输入先于调度。 */
   public void beforeScheduler() {
+    if (hardware != null) hardware.beforeInputs(superstructure.feeding());
     controls.update();
-    if (materialSimulation != null) {
-      materialSimulation.update(superstructure.state(), arm.lastRoller(), intake.requestedRoller());
-    }
     elevator.readInputs();
-    arm.readInputs();
-    intake.readInputs();
+    if (mechanisms != null) {
+      mechanisms.arm().readInputs();
+      mechanisms.intake().readInputs();
+    }
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
     vision.updateInputs();
+    // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
+    drive.publishState();
+    power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();
   }
 
   public void afterScheduler() {
-    // 持久灯效续租在 Lights.render 内部完成；可视化纯输出层在末端组装。
+    power.publishState();
+    drive.writeOutputs();
+    elevator.writeOutputs();
+    if (mechanisms != null) {
+      mechanisms.arm().writeOutputs();
+      mechanisms.intake().writeOutputs();
+    }
+    // 持久灯效续租在 Lights.render 内部完成；机器人组件和道具状态在末端更新。
     lights.render();
-    robotVisualizer.update();
-    // 道具可视化在 RobotVisualizer 之后发布 field-relative Pose3d[]。
-    gamePieceVisualizer.update();
+    robotComponentState.update();
+    gamePieceState.update();
+    superstructure.publishStatus();
+    healthState.update();
   }
 
   public void modeChanged() {
     lights.modeChanged();
     elevator.handleDisabled();
-    arm.handleDisabled();
-    intake.handleDisabled();
+    if (mechanisms != null) {
+      mechanisms.arm().handleDisabled();
+      mechanisms.intake().handleDisabled();
+    }
   }
 
   @Override
   public void close() {
-    // 取消仍占用底盘和电梯的命令；默认驾驶命令在机构空闲时会自动重新调度。
-    var scheduler = Scheduler.getDefault();
-    scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
-    scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
-    scheduler.getRunningCommandsFor(arm).forEach(scheduler::cancel);
-    scheduler.getRunningCommandsFor(intake).forEach(scheduler::cancel);
-    if (materialSimulation != null) {
-      materialSimulation.close();
+    // 先取消命令，停设备模拟，再等待在途配置并关闭 IO。
+    Arm arm = null;
+    Intake intake = null;
+    if (mechanisms != null) {
+      arm = mechanisms.arm();
+      intake = mechanisms.intake();
     }
-    vision.close();
-    lights.close();
-    intake.close();
-    arm.close();
-    elevator.close();
-    drive.close();
+    try (power;
+        drive;
+        elevator;
+        var swing = arm;
+        var pickup = intake;
+        lights;
+        vision;
+        limitWriter;
+        hardware) {
+      var scheduler = Scheduler.getDefault();
+      scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
+      scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
+    }
   }
 }

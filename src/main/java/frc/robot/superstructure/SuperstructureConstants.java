@@ -1,10 +1,15 @@
-// 上层流程的数值：状态表里各个状态使用的电梯高度（米），沿用 1778 的流程取值。
-// 手臂和 intake 的目标姿态是各自机构枚举里的角度；到位、超时和物料的阈值在各自机构的 Config 里。
+// 练习自动与 Reefscape 联动的滑架行程，单位 m。
+// 机械行程在电梯配置中限定，安全避让由 MechanismKinematics 计算。
 package frc.robot.superstructure;
 
-/** 上层流程的数值：只放数据。 */
-public final class SuperstructureConstants {
-  // 空载、转运和源站取料。
+final class SuperstructureConstants {
+
+  /** 电梯上位的高度（米）。 */
+  public static final double UPPER_METERS = 1.10;
+
+  /** 电梯下位的高度（米）。 */
+  public static final double LOWER_METERS = 0.20;
+
   public static final double DOWN = 0.0;
   public static final double PRE_HANDOFF = 0.9144;
   public static final double HANDOFF = 0.84455;

@@ -2,6 +2,7 @@
 // 原始输入时效决定样本是否可用，标定只报告结果而不修改 profile。
 package frc.robot.commands.drive;
 
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
@@ -15,6 +16,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 /** 原始 IMU 转角与扣除耦合的电机行程；只报告测量值，不改写标定配置。 */
 public final class WheelRadiusCalibration implements Command {
   private final Drive drive;
+  private final PoseState poseState;
   private final DoubleSupplier clock;
   private double[] initialRotor;
   private double[] initialSteer;
@@ -23,8 +25,9 @@ public final class WheelRadiusCalibration implements Command {
   private double started;
   private boolean fault;
 
-  public WheelRadiusCalibration(Drive drive, DoubleSupplier clock) {
+  public WheelRadiusCalibration(Drive drive, PoseState poseState, DoubleSupplier clock) {
     this.drive = drive;
+    this.poseState = poseState;
     this.clock = clock;
   }
 
@@ -48,7 +51,7 @@ public final class WheelRadiusCalibration implements Command {
   }
 
   private void step() {
-    if (fault || !drive.poseHealthy()) {
+    if (fault || !poseState.healthy()) {
       fault = true;
       drive.stop();
       return;

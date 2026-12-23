@@ -1,20 +1,18 @@
-// 验证 ReefGeometry 纯函数：reef 近侧计算、reef 感知等价角分支选择、近距离钳制、不可信回退。
+// 验证 ReefGeometry 纯函数：reef 近侧计算、距离门、换边和无效输入。
 // 不启动 HAL/Logger，只测纯函数。
 package frc.robot.field;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.field.ReefGeometry.ReefSide;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 
-/** ReefGeometry 单元：reef 近侧 + 分支选择 + 钳制 + 不可信回退。 */
+/** ReefGeometry 单元：reef 近侧、距离门与无效输入。 */
 class ReefGeometryTest {
-  private static final double EPS = 1e-6;
-  private static final Translation2d BLUE_REEF = FieldConstants.BLUE_REEF_CENTER;
+  private static final Translation2d BLUE_REEF = new Translation2d(4.48945, 4.0259);
   private static final double REEF_X = BLUE_REEF.getX();
   private static final double REEF_Y = BLUE_REEF.getY();
   private static final Translation2d RED_REEF = new Translation2d(17.548249 - REEF_X, REEF_Y);
@@ -101,117 +99,6 @@ class ReefGeometryTest {
     var ctx = ReefGeometry.compute(null, BLUE_REEF, true, true);
     assertEquals(ReefSide.NEITHER, ctx.sideCloserToReef());
     assertFalse(ctx.localizationValid());
-  }
-
-  @Test
-  void reefRightArmBelow90SelectsNegativeBranch() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(130.0), 0.0, ReefSide.RIGHT);
-    assertEquals(Math.toRadians(-230.0), resolved, EPS);
-  }
-
-  @Test
-  void reefRightArmAbove90SelectsPositiveBranch() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(130.0), Math.PI, ReefSide.RIGHT);
-    assertEquals(Math.toRadians(130.0), resolved, EPS);
-  }
-
-  @Test
-  void reefLeftArmAboveNeg90SelectsPositiveBranch() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(-130.0), 0.0, ReefSide.LEFT);
-    assertEquals(Math.toRadians(230.0), resolved, EPS);
-  }
-
-  @Test
-  void reefLeftArmBelowNeg90SelectsNegativeBranch() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(-130.0), -Math.PI, ReefSide.LEFT);
-    assertEquals(Math.toRadians(-130.0), resolved, EPS);
-  }
-
-  @Test
-  void neitherSelectsNearestEquivalent() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(130.0), 0.0, ReefSide.NEITHER);
-    assertEquals(Math.toRadians(130.0), resolved, EPS);
-    double resolved2 =
-        ReefGeometry.resolveReefAwareArmTarget(
-            Math.toRadians(130.0), Math.toRadians(-200.0), ReefSide.NEITHER);
-    assertEquals(Math.toRadians(-230.0), resolved2, EPS);
-  }
-
-  // 1778 角度路径：startup π 向右 160° 就近不绕圈；DOWN 0 向右 160° 走 -200°；左 -160° 走 +200°。
-  @Test
-  void startupPiRight160NoFullCircle() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(160.0), Math.PI, ReefSide.RIGHT);
-    assertEquals(Math.toRadians(160.0), resolved, EPS);
-  }
-
-  @Test
-  void down0Right160GoesNegative200() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(160.0), 0.0, ReefSide.RIGHT);
-    assertEquals(Math.toRadians(-200.0), resolved, EPS);
-  }
-
-  @Test
-  void down0LeftNeg160GoesPositive200() {
-    double resolved =
-        ReefGeometry.resolveReefAwareArmTarget(Math.toRadians(-160.0), 0.0, ReefSide.LEFT);
-    assertEquals(Math.toRadians(200.0), resolved, EPS);
-  }
-
-  @Test
-  void clampReefProximityRightArmUpTargetDown() {
-    var reef = new ReefContext(ReefSide.RIGHT, false, false, true, true);
-    double clamped =
-        ReefGeometry.clampReefProximity(Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
-    assertEquals(Math.toRadians(140.0), clamped, EPS);
-  }
-
-  @Test
-  void clampReefProximityLeftArmDownTargetUp() {
-    var reef = new ReefContext(ReefSide.LEFT, false, false, true, true);
-    double clamped =
-        ReefGeometry.clampReefProximity(Math.toRadians(-80.0), Math.toRadians(-100.0), reef, true);
-    assertEquals(Math.toRadians(-140.0), clamped, EPS);
-  }
-
-  @Test
-  void clampReefProximitySafeDistanceNoClamp() {
-    var reef = new ReefContext(ReefSide.RIGHT, true, true, true, true);
-    double clamped =
-        ReefGeometry.clampReefProximity(Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
-    assertEquals(Math.toRadians(80.0), clamped, EPS);
-  }
-
-  @Test
-  void clampReefProximityNeitherSideNoClamp() {
-    var reef = new ReefContext(ReefSide.NEITHER, false, false, true, true);
-    double clamped =
-        ReefGeometry.clampReefProximity(Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
-    assertEquals(Math.toRadians(80.0), clamped, EPS);
-  }
-
-  @Test
-  void clampReefProximityInactiveNoClamp() {
-    // reefClampActive=false：不钳制（L1/Algae/普通取料不受影响）。
-    var reef = ReefContext.invalid();
-    double clamped =
-        ReefGeometry.clampReefProximity(Math.toRadians(80.0), Math.toRadians(100.0), reef, false);
-    assertEquals(Math.toRadians(80.0), clamped, EPS);
-  }
-
-  @Test
-  void clampReefProximityInvalidActiveHoldsArm() {
-    // reefClampActive=true 且定位不可信：保持当前 arm 角（hold），不放行。
-    var reef = ReefContext.invalid();
-    double clamped =
-        ReefGeometry.clampReefProximity(Math.toRadians(80.0), Math.toRadians(100.0), reef, true);
-    assertEquals(Math.toRadians(100.0), clamped, EPS);
   }
 
   @Test

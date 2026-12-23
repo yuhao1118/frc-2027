@@ -2,28 +2,81 @@
 // 请求只排队：等待请求的状态当周期提交；动作中先安全回收，回收完成时提交。
 package frc.robot.superstructure;
 
+import frc.robot.controls.DriverControls;
+import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.subsystems.arm.Arm;
-import frc.robot.superstructure.SuperstructureState.SystemState;
+import frc.robot.subsystems.intake.Intake;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /** 赛题上下文：选择、持料归属和排队的请求。 */
 public final class GameContext {
+  /** 上拍正在发生的物料动作。桌面端只据此产生传感器事件，归属仍由实际输入确认。 */
+  public enum Transfer {
+    NONE,
+    INTAKE,
+    ARM_SOURCE,
+    HANDOFF,
+    REVERSE,
+    TROUGH,
+    CORAL_OUT,
+    ALGAE_IN,
+    ALGAE_OUT
+  }
+
+  public record Feeding(Transfer action, Arm.RollerState arm, Intake.RollerState intake) {
+    public static final Feeding OFF =
+        new Feeding(Transfer.NONE, Arm.RollerState.OFF, Intake.RollerState.OFF);
+  }
+
+  final Arm arm;
+  final Intake intake;
+  final DriverControls controls;
+  final Supplier<ReefContext> reef;
+  final BooleanSupplier teleop;
+  private Transfer transfer = Transfer.NONE;
+
+  public GameContext(
+      Arm arm,
+      Intake intake,
+      DriverControls controls,
+      Supplier<ReefContext> reef,
+      BooleanSupplier teleop) {
+    this.arm = arm;
+    this.intake = intake;
+    this.controls = controls;
+    this.reef = reef;
+    this.teleop = teleop;
+  }
+
+  void transfer(Transfer action) {
+    transfer = action;
+  }
+
+  Feeding feeding() {
+    if (!arm.connected() || !intake.connected() || !controls.connected()) return Feeding.OFF;
+    return new Feeding(transfer, arm.lastRoller(), intake.lastRoller());
+  }
+
+  private boolean actionHeld() {
+    return controls.lt() || controls.rb() || controls.rt() || controls.a() || controls.y();
+  }
+
+  boolean requestHeld() {
+    return actionHeld() || controls.back() || controls.x() || controls.b();
+  }
+
+  boolean acceptsActions() {
+    return teleop.getAsBoolean()
+        && controls.connected()
+        && !actionCompleted
+        && !hasPendingSelection();
+  }
+
   /** 操作模式。 */
   public enum Mode {
     CORAL,
     ALGAE
-  }
-
-  /** 手臂侧别（与 Arm.Side 同义）。 */
-  public enum ArmSide {
-    LEFT,
-    RIGHT;
-
-    public Arm.Side toArmSide() {
-      if (this == LEFT) {
-        return Arm.Side.LEFT;
-      }
-      return Arm.Side.RIGHT;
-    }
   }
 
   /** Coral 得分高度。 */
@@ -63,7 +116,7 @@ public final class GameContext {
   }
 
   private Mode mode = Mode.CORAL;
-  private ArmSide side = ArmSide.LEFT;
+  private Arm.Side side = Arm.Side.LEFT;
   private CoralLevel coralLevel = CoralLevel.L4;
   private AlgaePickupHeight algaePickupHeight = AlgaePickupHeight.HIGH;
   private AlgaeScoreTarget algaeScoreTarget = AlgaeScoreTarget.BARGE;
@@ -85,7 +138,7 @@ public final class GameContext {
     return mode;
   }
 
-  public ArmSide side() {
+  public Arm.Side side() {
     return side;
   }
 
@@ -204,31 +257,21 @@ public final class GameContext {
   }
 
   /** 动作键全部松开后清除完成标记，允许新请求。 */
-  void clearActionCompletedIfKeysReleased(boolean anyActionKeyHeld) {
-    if (actionCompleted && !anyActionKeyHeld) {
-      actionCompleted = false;
-    }
-  }
-
-  boolean isActionCompleted() {
-    return actionCompleted;
+  void updateActionRelease() {
+    if (!actionHeld() && !controls.back()) actionCompleted = false;
   }
 
   // ===== 手臂侧 =====
 
   /** Back 切侧：抬到竖直时提交新的一侧。提交后置手动覆盖。 */
-  void commitSide(ArmSide newSide) {
+  void commitSide(Arm.Side newSide) {
     side = newSide;
     manualSideOverride = true;
   }
 
   /** 按 reef 自动选侧：只改侧，不置手动覆盖。 */
-  void setSideAuto(ArmSide newSide) {
+  void setSideAuto(Arm.Side newSide) {
     side = newSide;
-  }
-
-  boolean manualSideOverride() {
-    return manualSideOverride;
   }
 
   /** 消费手动覆盖：按 reef 选侧的得分动作启动时调用一次，返回是否有覆盖并清除标志。 */
@@ -240,26 +283,8 @@ public final class GameContext {
 
   // ===== 持料归属 =====
 
-  void setHeldPiece(HeldPiece piece) {
-    heldPiece = piece;
-  }
-
   void clearHeldPiece() {
     heldPiece = HeldPiece.NONE;
-  }
-
-  /** 等待请求的状态按归属选择：持 Algae 时是带着 Algae 的待机，持 Coral 时是 Coral 的空闲；空载时看当前模式。 */
-  SystemState idleState() {
-    if (heldPiece == HeldPiece.ALGAE_ARM) {
-      return SystemState.ALGAE_REST;
-    }
-    if (heldPiece == HeldPiece.CORAL_ARM || heldPiece == HeldPiece.CORAL_INTAKE) {
-      return SystemState.CORAL_IDLE;
-    }
-    if (mode == Mode.CORAL) {
-      return SystemState.CORAL_IDLE;
-    }
-    return SystemState.ALGAE_IDLE;
   }
 
   /** 根图被取消时重置：丢弃请求和完成标记，保留选择与持料归属。 */
@@ -267,5 +292,11 @@ public final class GameContext {
     discardPendingSelection();
     actionCompleted = false;
     manualSideOverride = false;
+  }
+
+  void confirm(HeldPiece piece) {
+    heldPiece = piece;
+    arm.resetFeedTimer();
+    intake.resetFeedTimer();
   }
 }

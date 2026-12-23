@@ -2,6 +2,8 @@
 // 不绑定具体相机厂商；航向辅助观测不额外加权。
 package frc.robot.subsystems.vision;
 
+import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import org.wpilib.math.geometry.Pose2d;
 
 /** 相机交给底盘位姿估计器的观测数据，不绑定具体相机厂商。 */
@@ -10,6 +12,22 @@ public record VisionObservation(
     double timestampSeconds,
     double xyStdDev,
     double yawStdDev,
-    boolean hasHeading,
-    boolean suitableForInitialization,
-    String source) {}
+    HeadingSource headingSource,
+    String source) {
+
+  static VisionObservation fromFrame(AprilTagFrame frame, String camera) {
+    var solution = frame.solution();
+    var noise = frame.noise();
+    return new VisionObservation(
+        solution.pose(),
+        frame.captureTime(),
+        noise.xyStdDev(solution),
+        noise.yawStdDev(solution),
+        solution.headingSource(),
+        camera);
+  }
+
+  public boolean hasHeading() {
+    return headingSource.independent();
+  }
+}

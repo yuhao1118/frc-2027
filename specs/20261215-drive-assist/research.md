@@ -1,0 +1,7 @@
+# 技术依据 · r1
+
+- 2691d92 的 [ControlBindings](../../src/main/java/frc/robot/controls/ControlBindings.java) 绑定在构造期，未知联盟停车，DriveToPose 开始时冻结目标。[DriverControls.manualOverride](../../src/main/java/frc/robot/controls/DriverControls.java) 用平移模长判断，会误伤侧向辅助中的主动纵向输入。[DriveWithHeading](../../src/main/java/frc/robot/commands/drive/DriveWithHeading.java) 已有手动平移和航向校正。[FieldTransforms](../../src/main/java/frc/robot/field/FieldTransforms.java) 统一换边。复用以上机制，不改底盘后端。
+- [254 · 2025 ae1aa58 · SuperstructureStateMachine.java](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/subsystems/superstructure/SuperstructureStateMachine.java#L477-L504) · 上次最近目标与挑战者比较，要有明显优势才更新。借鉴滞回，保留外部代价输入，不带入六面场地、预测距离或 0.95 系数。
+- [2910 · 2026 921c85b · IntakeSubsystem.java](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/subsystems/intake/IntakeSubsystem.java#L61-L76) · 期望与实际状态分开记录。分别表达侧向对线和最终到位，避免额外状态机。此处只对照状态语义。
+- [1678 · 2026 0f403dd · Superstructure.java](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/robot/subsystems/superstructure/Superstructure.java#L1074-L1084) · 预备与完成的独立条件适用于分阶段提示。该段源码未提供本项目的侧向控制算法，投影规则出自本项目[坐标约定](../../docs/reference/coordinates-config.md)。
+- 遵守 [底盘规则](../../src/main/java/frc/robot/subsystems/drive/AGENTS.md)、[灯效规则](../../src/main/java/frc/robot/subsystems/lights/AGENTS.md)、[调参指南](../../docs/guidance/tuning.md)。所有新增数值都是待验证练习参数。

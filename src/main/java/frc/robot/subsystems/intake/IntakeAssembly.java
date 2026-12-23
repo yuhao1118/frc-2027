@@ -1,36 +1,35 @@
-// intake 装配：按运行模式选 IO（SIM→IOSim, REPLAY→空, COMBAT_A/B→commissioned 才 IOPhoenix）。
+// 按运行模式选择训练机构 IO：仿真复用真实 IO 并借出模拟端口。
+// 回放不建设备。
 package frc.robot.subsystems.intake;
 
 import frc.robot.Constants.Mode;
+import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.robot.robotstate.PowerState;
 import java.util.function.BooleanSupplier;
-import java.util.function.DoubleSupplier;
 
-/** intake 装配：模式决定 IO，目标写入与物料检测由 Intake 持有。 */
+/** 训练机构装配：模式决定 IO，到位判据与基础动作由 Intake 持有。 */
 public final class IntakeAssembly {
   public record Built(Intake intake, IntakeIO io) {}
 
   private IntakeAssembly() {}
 
   public static Built create(
-      Mode mode, IntakeConfig config, DoubleSupplier clock, BooleanSupplier enabled) {
-    IntakeIO io = ioFor(mode, config);
-    var intake = new Intake(io, config, clock, enabled);
+      Mode mode,
+      IntakeConfig config,
+      BooleanSupplier enabled,
+      PowerState powerState,
+      TalonFXLimitWriter limitWriter) {
+    IntakeIO io = ioFor(mode, config, limitWriter);
+    var intake = new Intake(io, config, enabled, powerState);
     return new Built(intake, io);
   }
 
-  private static IntakeIO ioFor(Mode mode, IntakeConfig config) {
+  private static IntakeIO ioFor(Mode mode, IntakeConfig config, TalonFXLimitWriter limitWriter) {
     return switch (mode) {
-      case SIM -> new IntakeIOSim(config);
+      case SIM -> new IntakeIOSim(config, limitWriter);
+      // 回放由 Logger 恢复输入，不建设备。
       case REPLAY -> new IntakeIO() {};
-      default -> realIO(config);
+      case COMBAT_A, COMBAT_B -> throw new IllegalArgumentException("SubZero 仅供桌面仿真与回放");
     };
-  }
-
-  // 实车硬件许可先判定；commissioned=false 不创建运动硬件。
-  private static IntakeIO realIO(IntakeConfig config) {
-    if (!config.commissioned()) {
-      return new IntakeIO() {};
-    }
-    return new IntakeIOPhoenix(config);
   }
 }

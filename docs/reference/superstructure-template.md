@@ -2,63 +2,96 @@
 
 上层流程把业务语义和实际动作分开：机构回答“怎么动”，状态机回答“现在在做哪件事、做完没有、下一步是什么”。两者都不属于的内容单独存放：几个机构之间的运动学关系、机器人相对场地的位置判断。
 
-文件由哪些角色组成、每个角色有几个文件是约束，见[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)。本文说明三份代码模板怎么用，以及机构要向上层流程提供什么。
+上层流程直接使用 WPILib 的状态机，不为状态另建枚举或映射表。文件由哪些角色组成是约束，见[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)。本文说明代码模板怎么用，以及机构要向上层流程提供什么。
 
-## 三份代码模板
+多机构流程共用的纯净空计算放在 `XxxKinematics.java`。输入为本拍实测和原目标，输出为允许目标和受限原因。状态转移和计时留在原流程与机构。
+
+## 动作配电
+
+由 `Superstructure.powerIntent()` 查询当前已执行请求。以电梯为例，根图有效、已使能、复位完成、无故障且 `current()` 是 RUNNING 的 UPPER 时返回 ELEVATOR_UP。待处理请求、按键、瞬时速度及日志文本均不代表当前动作。完成、撤回、替换、取消或禁用后按当前请求重新判断。保护档由 PowerManager 覆盖，根图不持有限额或执行器。
+
+## 代码模板
 
 | 模板 | 用途 |
 | --- | --- |
-| [Mechanism.java.template](templates/Mechanism.java.template) | 新机构：按 Config、IO、真实 IO、仿真 IO、Assembly、机构类分节。仿真 IO 继承真实 IO；机构用 `applyGoal` 写目标，并向上层流程提供查询 |
-| [StateTable.java.template](templates/StateTable.java.template) | 新赛题的状态表：有哪些状态，每个状态让三个机构做什么、手臂滚筒何时转动 |
-| [Flow.java.template](templates/Flow.java.template) | 新赛题的一条流程：先是状态表，一行一个状态；然后每个状态一小块，把转移和完成条件写在一起 |
+| [Mechanism.java.template](templates/Mechanism.java.template) | 新机构：按 Config、IO、真实 IO、仿真 IO、Assembly、机构类分节；机构类提供基础命令，末尾是带时间的判断示例和可选的复位 |
+| [RootGraph.java.template](templates/RootGraph.java.template) | 根图的装配：把各条流程装配成一张根图，提供请求入口、停止状态和状态日志 |
+| [Flow.java.template](templates/Flow.java.template) | 一条业务流程：这条流程的全部状态和转移，每条流程一个文件 |
 
-2025 赛题的现成例子是 `superstructure/` 里的七个文件：宿主类 `Superstructure`，状态表 `SuperstructureState`，流程 `CoralGraph` 和 `AlgaeGraph`，赛题上下文 `GameContext`，数值 `SuperstructureConstants`，机构运动学 `MechanismKinematics`。
+模板只约束结构：文件怎么分工、谁读谁、机构的命令和状态的命令各自负责什么。方法名、查询项和数值按当前机器人和赛题来定，模板里的名字只是示例。现成的例子在 `subsystems/elevator/`（机构）和 `superstructure/`（根图）。
 
-## 机构的标准能力
+## 怎么写
 
-每个机构在写入目标之外提供固定的查询。规则和计时都在机构里，上层流程只读结果。
+上层流程分两类文件，按“谁会变化”分开：
 
-| 查询 | 方法 | 规则 |
+| 文件 | 放什么 | 是否随流程变化 |
 | --- | --- | --- |
-| 写入目标 | `applyGoal(...)` | 上层流程每个周期结束时调用一次 |
-| 进入新的一步 | `startMotion()` | 计时清零；持有物料的机构同时清零送料和清空计时 |
-| 到位 | `atTarget(目标)` | 位置在容差内、速度低于稳定阈值，并保持一段时间 |
-| 可运动时间 | `tickMotion(被限制)` | 每个周期调用一次，被限制住的机构不累计 |
-| 运动超时 | `motionTimedOut(目标)` | 没有停在指定位置，并且可运动时间超过本机构的时限 |
-| 持有物料 | `hasPiece()` | 只有持有物料的机构提供 |
-| 物料离开 | `pieceCleared()` | 同上 |
-| 送料超时 | `feedTimedOut()` | 同上；持续送料超过时限，物料状态还没有变化 |
+| `Superstructure.java` | 根图的装配、请求入口、停止状态、状态日志 | 不变 |
+| `XxxGraph.java` | 一条业务流程的全部状态和转移，每条流程一个文件 | 每加一条流程多一个文件 |
 
-容差、稳定时间和时限放在各机构的 Config 里。三个机构共用 `subsystems/MotionTimer` 计时。
+**流程文件**（`XxxGraph`）直接使用 WPILib 的状态机，从上到下分三步：
 
-`atTarget` 的稳定时间只在调用时推进，所以上层流程每个周期都要对三个机构各调用一次。合并结果时先各自取值再相与；写成一条 `&&` 会让后面的机构在前面的机构没到位时不被查询，稳定时间因此推迟。
+1. **状态**：`machine.addState(命令)`，每个状态一个命令。能直接用机构基础命令的就直接用，例如 `machine.addState(elevator.moveTo(目标))`；需要附加条件的，用 WPILib 自带的组合，例如 `elevator.hold().until(context::hasPending).named(...)`。
+2. **故障转移**：每条流程写一条，`machine.switchFromAny(这条流程的全部状态).to(stopped).when(机构::inFault)`，`stopped` 由根图提供。
+3. **业务转移**：紧跟在状态后面声明，`state.switchTo(目标).whenComplete()` 表示状态完成时转走，`.when(条件)` 表示条件成立时转走。目标可以是一个到转移时才读取的 `Supplier<State>`。
 
-## 一个状态的定义写在哪里
+`addTo(...)` 返回流程的入口状态，根图把它设为状态机的初始状态。请求只保存在上下文里，转移条件读取上下文。
 
-| 内容 | 位置 |
-| --- | --- |
-| 状态的名字 | 状态表里的枚举 |
-| 让三个机构做什么、手臂滚筒何时转动 | 状态表 |
-| 角色、动作键、完成条件 | 流程文件的状态表部分，一行一个状态 |
-| 转移 | 流程文件里这个状态的一小块 |
-| 数值 | `XxxConstants`，或机构自己的 Config |
+`until(...)` 和 `when(...)` 的条件只做判断、不改状态，因为框架会重复读取同一个条件。要提交请求这类动作，写进能收到请求的状态的 `onExit`，退出回调在计算下一个状态之前执行。
 
-## 流程怎么使用宿主类
+请求入口只把请求记进上下文。有限行程的机构在复位完成前收到的请求直接丢弃，复位完成后要重新按键，复位期间按的键不会补执行；故障锁定期间只有新的手动请求可尝试恢复，自动请求拒绝。当前电梯的自动入口返回单次请求句柄，稳定完成、是否仍然就绪和阻塞原因分开查询。
 
-流程通过登记使用宿主类，不在宿主类里写业务状态名。
+**根图**（`Superstructure.buildRootGraph()`）只做装配：创建停止状态，逐条调用流程的 `addTo(...)`，设初始状态，最后返回一个不占用机构的外层命令等待状态机，并在被取消时让机构零输出。
 
-- `host.stage(图, 状态, 角色, 动作键, 完成条件)` 登记一个状态。角色的三种取值是 `IDLE`（等待请求）、`ACTION`（机构动作）、`SAFE`（在安全姿态之间过渡）。
-- 目标不用状态表里的状态，在登记后追加 `targetsFrom`；目标变化时调 `host.lockStageTarget()` 重新锁定并重新计时。
-- 一条流程里有对全部状态生效的条件时，用 `onStageEnter`、`beforeOutputs`、`freezeWhile`、`limitArmBy`、`reefSideFor`、`recordExtras` 登记一次。
-- 流程可用的查询和转入动作列在 [Flow.java.template](templates/Flow.java.template) 的末尾。
+每周期怎么动写在机构的基础命令里（写法见[机构模板](templates/Mechanism.java.template)）：推进复位、检查断连和超时、下发目标、判断到位。检测到故障时，机构的命令自己零输出并停下，流程用 `when(机构::inFault)` 转入停止状态。流程文件不写每周期的逻辑。
+
+## 机构向流程提供什么
+
+机构向流程提供两类东西，流程只组装和读取，不替机构算：
+
+| 提供 | 内容 | 举例（电梯） |
+| --- | --- | --- |
+| 基础命令 | 用 `Mechanism.run(...)` 创建的原子命令，声明占用本机构；每周期怎么动、何时结束、何时出故障都写在命令里 | `moveTo(米)`、`hold()`、`stop()` |
+| 状态查询 | 只提供流程要读的状态；带时间的判断写在机构里，用 WPILib 现成的 `Debouncer` 和 `Timer`，不自己计时 | `inFault()`、`isInitialized()`、`positionMeters()` |
+
+以电梯为例：`moveTo(米)` 每个周期推进复位，复位完成后下发目标，电梯停在目标上并稳定一段时间后结束；一直没到位、可运动时间用完就是运动超时。断连、复位超时、运动超时都会让命令零输出并停下，流程读 `inFault()` 得知故障。容差、稳定时间和时限在 `ElevatorConfig` 里。写法见 [Mechanism.java.template](templates/Mechanism.java.template)。
+
+## 有限行程机构的复位
+
+行程两端有硬限位、又没有绝对位置可读的机构，上电后先复位，位置读数才可信。复位由机构的基础命令每个周期推进，流程不需要参与，只通过故障转移处理复位超时。
+
+复位有几种常见做法，工程把它们做成了现成的类，计时、去抖、读取电流和速度、写入零点的逻辑只写一次，并且不依赖电机厂商。机构按实际设计选一种，由真实 IO 接入：
+
+| 方式 | 类 | 适用 |
+| --- | --- | --- |
+| 堵转复位 | `lib/hardware/reset/LimitReset` | 有硬限位，没有绝对编码器 |
+| 绝对编码器复位 | `lib/hardware/reset/AbsoluteEncoderReset` | 有绝对编码器 |
+
+真实 IO 实现复位需要的设备能力 `PositionReset.Device`（五个一行的方法），持有一个复位对象，并提供推进、中止、读取结果的方法；机构的基础命令每个周期推进复位。电机怎么接线（例如主从跟随）留在 IO 里。写法见 [Mechanism.java.template](templates/Mechanism.java.template) 的末尾，参考实现在 `subsystems/elevator/`。
+
+Sim IO 继承真实 IO，复用复位逻辑。模型在 [simulation](../../simulation/README.md) 里设置行程硬限位和转子初始偏置。优先使用 WPILib 模型自带的限位，没有时可用 [HardStopSim](../../simulation/src/main/java/org/frcsim/physics/HardStopSim.java)。堵转电流由厂商模拟产生。
+
+## 常量放在哪里
+
+按这个数描述的是谁来定：
+
+| 描述什么 | 放哪里 | 举例 |
+| --- | --- | --- |
+| 机构自己的特性 | 机构的 Config | 设备编号、增益、电流限制、行程上下限、到位容差、复位参数 |
+| 几个机构怎么组合成一个姿态，以及机构之间的互锁 | `XxxConstants` | “收纳”时电梯的高度和手臂的角度；手臂没抬到指定角度以上时，电梯不能降到指定高度以下 |
+| 场地和赛题 | `field/`，或赛题自己的常量 | 得分点的高度、站点位置 |
+
+- 机构不知道赛题：它只接受“去某个位置”，不知道为什么要去。
+- 姿态是唯一把多个机构绑在一起的地方，改姿态只改一处。
+- 互锁要同时看多个机构，写在流程这一层；机构自己的行程限制由机构执行。
 
 ## 新赛题的接入步骤
 
-1. 机构按模板提供标准能力。
-2. 写状态表：枚举、每个状态的目标、出料时机。
-3. 每条业务流程写一个流程文件，并在 `Superstructure.buildRootGraph()` 里登记。
-4. 写赛题上下文和数值。
-5. 按新机器人的结构决定机构运动学和场地几何文件是否需要。
-6. 用[标准场景](verification-scenarios.md)验证；机构目标、到位和超时规则不变的重构，用回放对照确认行为不变。
+1. 机构提供基础命令和流程要读的状态查询；有限行程的机构按设计选一种复位，由基础命令推进。
+2. 写请求上下文和数值。
+3. 每条业务流程写一个流程文件，并在 `buildRootGraph()` 里加一行 `addTo(...)`。
+4. 按新机器人的结构决定是否需要机构运动学和场地几何文件。
+5. 走读一次[动作交接](../guidance/tuning.md#动作为什么接不上)。能否从调用方、转移条件和已有日志分清这次请求是否被接受、何时完成、当前能否继续、下一动作实际何时开始？多个机构参与时，注明需要同时满足还是允许先后完成，能否查到具体阻塞原因。缺少的证据按动作指出，不强求每个机构实现电梯的接口。
+6. 用仿真验证，本工程的场景见[标准场景](verification-scenarios.md)；机构目标、到位和超时规则不变的重构，用回放对照确认行为不变。
 
-宿主类 `Superstructure` 提供状态命令的模板、停止和取消两个状态、全局转移、请求入口和日志，新赛题时不需要修改。
+`Superstructure` 持有当前机器人的机构；换成其他机构时，改它持有的机构，以及各条流程文件里的状态和转移。

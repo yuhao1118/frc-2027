@@ -2,6 +2,8 @@
 // 轮组顺序固定 FL、FR、BL、BR，时间戳统一使用 WPILib 秒。
 package frc.robot.subsystems.drive;
 
+import frc.robot.lib.hardware.ctre.TalonFXPower;
+import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -12,7 +14,12 @@ import org.wpilib.math.kinematics.SwerveModuleVelocity;
 /** 可记录的传感器批次边界。模块数组用 FL/FR/BL/BR，时间戳用 WPILib 秒。 */
 public interface DriveIO extends AutoCloseable {
   @AutoLog
-  class DriveIOInputs {
+  class DriveIOInputs extends TalonFXPower.Inputs {
+    // 供电数组顺序为前四行走、后四转向，组内为 FL/FR/BL/BR。
+    public DriveIOInputs() {
+      super(8);
+    }
+
     public boolean connected;
     public boolean odometryValid;
     public boolean deviceReset;
@@ -64,6 +71,8 @@ public interface DriveIO extends AutoCloseable {
     public double batteryVolts = 12;
   }
 
+  default void setSupplyLimits(OptionalDouble drive, OptionalDouble steer) {}
+
   default void updateInputs(DriveIOInputs inputs) {}
 
   default void setVelocity(ChassisVelocities velocity) {}
@@ -75,8 +84,6 @@ public interface DriveIO extends AutoCloseable {
   default void characterize(double volts, boolean steer) {}
 
   default void stop() {}
-
-  default void resetPose(Pose2d pose) {}
 
   @Override
   default void close() {}
