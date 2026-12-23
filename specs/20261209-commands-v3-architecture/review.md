@@ -81,7 +81,7 @@ r2 把代码迁移并入本 spec。迁移方案由助手执笔，独立 Agent �
 - 来源错误：GLM 将旧 stable 引用改为已读取的 latest 页面，区分旧目标设计与1778现有 switch FSM，补完整源码路径及 wpilibj 来源。
 - 自检过满：协调者删除重复风险段，纠正旧计数、阶段状态及章节优先级，不再称全文没有候选信号。
 
-验证记录见 [测试计划](test-plan.md)。原始失败与最终编译日志分别留在主工作区 `.trae/commands-v3-javac.log`、`.trae/commands-v3-javac-final.log`。
+验证记录见 [测试计划](test-plan.md)。原始失败与最终编译的日志未入库，复核以测试计划和本文的结果摘要为准。
 
 ### 扫描与例外
 
