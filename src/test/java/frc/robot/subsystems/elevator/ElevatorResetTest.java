@@ -16,7 +16,6 @@ import frc.sim.combata.Actuators;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.locks.LockSupport;
-import org.frcsim.wpilib.phoenix.PhoenixElevator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +32,7 @@ import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.RobotController;
+import phoenix.PhoenixElevator;
 
 class ElevatorResetTest {
   private static final double LOOP_SECONDS = 0.01;

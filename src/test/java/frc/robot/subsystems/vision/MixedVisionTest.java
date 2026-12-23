@@ -21,7 +21,6 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import org.frcsim.wpilib.vision.CameraRig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.photonvision.PhotonCamera;
@@ -35,6 +34,7 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
+import vision.CameraRig;
 
 class MixedVisionTest {
   private static final Transform3d MOUNT = new Transform3d(.25, 0, .5, Rotation3d.ZERO);

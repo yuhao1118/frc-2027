@@ -10,12 +10,12 @@ import java.util.ArrayList;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
 import java.util.function.Supplier;
-import org.frcsim.wpilib.vision.CameraRig;
 import org.photonvision.simulation.SimCameraProperties;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.smartdashboard.Field2d;
+import vision.CameraRig;
 
 public final class VisionRig implements VisionIO {
   private final VisionIO readers;

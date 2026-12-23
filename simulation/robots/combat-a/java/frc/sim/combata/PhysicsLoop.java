@@ -12,10 +12,10 @@ import org.frcsim.physics.StepClock;
 import org.frcsim.physics.SwerveChassis;
 import org.frcsim.physics.SwerveChassis.Input;
 import org.frcsim.physics.SwerveChassis.State;
-import org.frcsim.wpilib.phoenix.PhoenixElevator;
-import org.frcsim.wpilib.phoenix.PhoenixSwerve;
 import org.wpilib.system.Notifier;
 import org.wpilib.system.Timer;
+import phoenix.PhoenixElevator;
+import phoenix.PhoenixSwerve;
 
 final class PhysicsLoop implements AutoCloseable {
   static final double STEP = .001;

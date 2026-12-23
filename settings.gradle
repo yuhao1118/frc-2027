@@ -38,3 +38,4 @@ Properties props = System.getProperties();
 props.setProperty("org.gradle.internal.native.headers.unresolved.dependencies.ignore", "true");
 
 include 'simulation'
+project(':simulation').projectDir = file('simulation/core')

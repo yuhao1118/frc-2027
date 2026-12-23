@@ -23,7 +23,6 @@ import frc.robot.subsystems.vision.VisionIO.CameraFrame;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import frc.robot.support.FakeDriveIO;
 import java.util.List;
-import org.frcsim.wpilib.vision.CameraRig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
@@ -37,6 +36,7 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
+import vision.CameraRig;
 
 class LimelightFrameAdapterTest {
   private static final Pose2d ROBOT = new Pose2d(2, 2, Rotation2d.ZERO);

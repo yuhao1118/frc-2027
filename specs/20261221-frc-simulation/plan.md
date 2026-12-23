@@ -17,8 +17,8 @@ Phoenix 实际输出 → 轮轴转矩与负载 → MuJoCo 车身与轮轴、车�
 
 | 改动 | 所属位置 | 不应受影响的部分 |
 | --- | --- | --- |
-| 接触、轮胎、硬限位、电池 | [独立库](../../simulation/src/main/java/org/frcsim/)和 [MuJoCo 接口](../../simulation/src/main/c/) | 无 6766 设备编号或年度自动路线 |
-| 设备库升级 | [年度适配](../../simulation/wpilib2027/org/frcsim/wpilib/) | 通用物理与场地 |
+| 接触、轮胎、硬限位、电池 | [独立库](https://github.com/yuhao1118/frc-2027/tree/f994f93484612411c4ef3bc5ace1802474fb1492/simulation/src/main/java/org/frcsim/)和 [MuJoCo 接口](https://github.com/yuhao1118/frc-2027/tree/f994f93484612411c4ef3bc5ace1802474fb1492/simulation/src/main/c/) | 无 6766 设备编号或年度自动路线 |
+| 设备库升级 | [年度适配](https://github.com/yuhao1118/frc-2027/tree/f994f93484612411c4ef3bc5ace1802474fb1492/simulation/wpilib2027/org/frcsim/wpilib/) | 通用物理与场地 |
 | 新车、传动、接线、相机安装 | [车型装配](../../simulation/robots/combat-a/java/frc/sim/combata/) | 复用设备回写和接触求解 |
 | 换赛季、复搭训练场 | [场地](../../simulation/fields/)与[摆场图](../../simulation/fields/practice/README.md) | 路线仍由机器人选择 |
 | 训练路线与速度档 | [Choreo 工程](../../src/main/deploy/README.md)、[自动程序](../../src/main/java/frc/robot/opmode/auto/) | 场地无自动行为和判分 |
@@ -29,7 +29,7 @@ Phoenix 实际输出 → 轮轴转矩与负载 → MuJoCo 车身与轮轴、车�
 ## 每一步计算什么
 
 1. [PhysicsLoop](../../simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java) 的设备回调目标为 5 ms，按经过的时间推进 1 ms 子步。单批超过 20 ms 的时间单独记录。停用后世界继续演化。
-2. MuJoCo 解法向接触，轮地和轮坡的切向力只由[刷毛模型](../../simulation/src/main/java/org/frcsim/physics/BrushTire.java)提供。纵横向滑动共用抓地上限，离地时没有牵引力。轮子角度独立积分。墙、底梁和保险杠仍有实体接触。
+2. MuJoCo 解法向接触，轮地和轮坡的切向力只由[刷毛模型](https://github.com/yuhao1118/frc-2027/blob/f994f93484612411c4ef3bc5ace1802474fb1492/simulation/src/main/java/org/frcsim/physics/BrushTire.java)提供。纵横向滑动共用抓地上限，离地时没有牵引力。轮子角度独立积分。墙、底梁和保险杠仍有实体接触。
 3. 回写电机轴、转向编码器、陀螺仪和供电。相机按曝光时的姿态采样，延迟后交给生产读取链。10 ms 主循环按[日志契约](../../docs/reference/logging.md)记录输入和观察值。
 4. 只有 [ImpactCar](../../simulation/robots/combat-a/java/frc/sim/combata/impact/ImpactCar.java) 的两项试验加载第二台车。侧撞从 (6.2, 1.6) m 出发，在 1.5–2.6 s 请求向北 3 m/s。追撞从 (7.5, 7.15) m 出发，前 1.6 s 请求向东 3 m/s。其后制动，停用撤销驱动。时间表不能读取本车状态，碰撞只靠接触传力。
 
@@ -44,7 +44,7 @@ p_next   = a p + (1 − a) Rp I
 V_bus    = Voc(z_next) − Rs J − p_next
 ```
 
-[电池模型](../../simulation/src/main/java/org/frcsim/power/Battery.java)按上一次电流累计电量，新负载立即改变压降。电量耗尽、供电不可用或设备裁剪电压时保留诊断，不能用来判断参数优劣。
+[电池模型](https://github.com/yuhao1118/frc-2027/blob/f994f93484612411c4ef3bc5ace1802474fb1492/simulation/src/main/java/org/frcsim/power/Battery.java)按上一次电流累计电量，新负载立即改变压降。电量耗尽、供电不可用或设备裁剪电压时保留诊断，不能用来判断参数优劣。
 
 | 条件 | 初始 z | Rs | 共用设置 |
 | --- | --- | --- | --- |

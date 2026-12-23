@@ -11,14 +11,14 @@ import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.SwerveChassis;
 import org.frcsim.physics.SwerveChassis.State;
-import org.frcsim.wpilib.phoenix.PhoenixSwerve;
-import org.frcsim.wpilib.phoenix.PhoenixSwerve.Mount;
-import org.frcsim.wpilib.phoenix.PhoenixSwerve.Wheel;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.Notifier;
+import phoenix.PhoenixSwerve;
+import phoenix.PhoenixSwerve.Mount;
+import phoenix.PhoenixSwerve.Wheel;
 
 public final class DriveRig implements AutoCloseable {
   private final MujocoWorld world = new MujocoWorld(PhysicsLoop.STEP);

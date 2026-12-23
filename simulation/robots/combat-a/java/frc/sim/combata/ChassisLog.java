@@ -5,7 +5,7 @@ package frc.sim.combata;
 import frc.sim.combata.PhysicsLoop.Sample;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.course.ArenaLayout;
+import layout.ArenaLayout;
 import org.frcsim.physics.ChassisSpec;
 import org.frcsim.physics.ChassisSpec.Part;
 import org.frcsim.physics.SwerveChassis.State;

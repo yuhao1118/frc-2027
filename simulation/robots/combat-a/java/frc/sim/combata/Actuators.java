@@ -10,12 +10,12 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
 import java.util.ArrayList;
 import java.util.List;
-import org.frcsim.wpilib.phoenix.PhoenixElevator;
-import org.frcsim.wpilib.phoenix.PhoenixSwerve;
-import org.frcsim.wpilib.phoenix.PhoenixSwerve.Mount;
-import org.frcsim.wpilib.phoenix.PhoenixSwerve.Wheel;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.ElevatorSim;
+import phoenix.PhoenixElevator;
+import phoenix.PhoenixSwerve;
+import phoenix.PhoenixSwerve.Mount;
+import phoenix.PhoenixSwerve.Wheel;
 
 public final class Actuators {
   private Actuators() {}

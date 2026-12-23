@@ -13,11 +13,11 @@ import frc.sim.combata.WorldOptions.Exercise;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.course.Course;
-import org.frcsim.course.Obstacles;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.math.geometry.Translation3d;
+import practice.Course;
+import practice.Obstacles;
 
 public final class RampChecks {
   private static final String KEY = "RealOutputs/Simulation/Physics/";

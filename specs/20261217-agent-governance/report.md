@@ -27,7 +27,7 @@
 | 继续在本 PR 上改手柄 | [根规则](../../AGENTS.md#0-需求入口与-spec-流程) → [先找当前任务](../../docs/guidance/spec-driven-development.md#先找当前任务) → 本目录。已有报告也继续修订。单纯解释不创建文档，独立机构需求另行分类。保留各次实际确认。 |
 | 新增或撤销一项长期规则 | [文档维护](../../docs/AGENTS.md) 先选适用范围和主文，反查 Skill 和模板。临时使用不扩大为全队约束。仅用户点名触发[独立审查](../../docs/guidance/development.md#独立代码审查仅手动触发)。本次未触发。 |
 | 改电梯验收高度 | 按目录直接找到 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)，动作与故障退出在同包 ElevatorScenario。驾驶和手柄协议无需修改。增加场景在 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 登记一次。 |
-| 移植两支手柄 | [公共状态](../../scripts/sim/common/GamepadState.java)按位置和快照描述输入，年度类负责设备差异。未将本队按键和日志带入通用工具。生产仍只读 0 号口。 |
+| 移植两支手柄 | [公共状态](https://github.com/yuhao1118/frc-2027/blob/f994f93484612411c4ef3bc5ace1802474fb1492/scripts/sim/common/GamepadState.java)按位置和快照描述输入，年度类负责设备差异。未将本队按键和日志带入通用工具。生产仍只读 0 号口。 |
 | 验收机器人行为 | [验收指南](../../docs/guidance/acceptance.md) 指向整车任务。当前 `src/simtest` 仅 [RobotBehaviorTest](../../src/simtest/java/frc/robot/RobotBehaviorTest.java) 是 JUnit 入口，删除 4 个判据测试类及假日志工厂。实际禁用、取消和独立终点检查仍运行。 |
 
 以上为入口走读，未另开 Agent 会话。本 PR 的四组记录整理为原目录的六份 Full 文件。保留历次确认和实测，未重写 Git 历史或改动其他任务的 spec。归并时对比 `origin/main` 检查 32 份新增或修改的 Markdown，417 个本地引用、13 个指向本仓库固定提交的引用和展开模板后的 12 个引用均可定位。4 个 Skill 头部可解析，`git diff --check` 通过。未逐个验证外站。

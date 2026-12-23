@@ -3,7 +3,7 @@
 package frc.sim.combata;
 
 import java.util.List;
-import org.frcsim.course.ArenaLayout;
+import layout.ArenaLayout;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;

@@ -13,15 +13,15 @@ import frc.robot.subsystems.vision.VisionAssembly;
 import frc.sim.combata.WorldOptions.Exercise;
 import frc.sim.combata.impact.ImpactCar;
 import java.util.List;
-import org.frcsim.course.ArenaLayout;
-import org.frcsim.course.Course;
-import org.frcsim.course.SeasonGeometry;
+import layout.ArenaLayout;
+import layout.SeasonGeometry;
 import org.frcsim.physics.ChassisSpec;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
+import practice.Course;
 
 public final class RobotHardwareSim implements SimHardware {
   private final Thread shutdown = new Thread(this::close, "Stop robot physics");

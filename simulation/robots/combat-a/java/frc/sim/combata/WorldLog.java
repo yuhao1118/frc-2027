@@ -5,7 +5,7 @@ package frc.sim.combata;
 import frc.sim.combata.PhysicsLoop.Sample;
 import frc.sim.combata.PhysicsLoop.Snapshot;
 import java.util.function.ToDoubleFunction;
-import org.frcsim.course.ArenaLayout;
+import layout.ArenaLayout;
 import org.frcsim.physics.ChassisSpec;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Contact;

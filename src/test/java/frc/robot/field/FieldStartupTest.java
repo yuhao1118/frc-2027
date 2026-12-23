@@ -7,11 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.util.ChoreoAllianceFlipUtil;
 import frc.robot.field.FieldAssembly.Startup;
-import org.frcsim.course.Course;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import practice.Course;
 
 class FieldStartupTest {
   @Test

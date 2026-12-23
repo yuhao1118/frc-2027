@@ -12,12 +12,12 @@ import frc.sim.combata.WorldOptions.Exercise;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
-import org.frcsim.course.ArenaLayout;
-import org.frcsim.course.Course;
+import layout.ArenaLayout;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Field;
+import practice.Course;
 
 class WorldOptionsTest {
   @Test

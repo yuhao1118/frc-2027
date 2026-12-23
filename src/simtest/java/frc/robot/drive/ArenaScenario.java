@@ -9,7 +9,7 @@ import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
 import frc.sim.combata.WorldOptions;
 import frc.sim.combata.WorldOptions.Exercise;
-import org.frcsim.course.Course;
+import practice.Course;
 import sim.GamepadState;
 import sim.SimDriver.Mode;
 

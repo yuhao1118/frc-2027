@@ -9,13 +9,13 @@ import frc.sim.combata.WorldOptions.Exercise;
 import frc.sim.combata.impact.ImpactCar;
 import java.util.List;
 import java.util.Properties;
-import org.frcsim.course.ArenaLayout;
-import org.frcsim.course.Course;
-import org.frcsim.course.Obstacles;
+import layout.ArenaLayout;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
 import org.junit.jupiter.api.Test;
+import practice.Course;
+import practice.Obstacles;
 
 class ImpactCarTest {
   @Test

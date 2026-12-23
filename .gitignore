@@ -139,6 +139,7 @@ $RECYCLE.BIN/
 .gradle
 /build/
 /simulation/build/
+/simulation/core/build/
 
 # Ignore Gradle GUI config
 gradle-app.setting

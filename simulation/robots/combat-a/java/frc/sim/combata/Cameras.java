@@ -6,8 +6,6 @@ import frc.robot.subsystems.vision.VisionAssembly.LimelightPort;
 import frc.robot.subsystems.vision.VisionAssembly.PhotonPort;
 import frc.robot.subsystems.vision.VisionAssembly.Port;
 import java.util.List;
-import org.frcsim.wpilib.vision.CameraRig;
-import org.frcsim.wpilib.vision.ExposureCamera.Exposure;
 import org.littletonrobotics.junction.Logger;
 import org.photonvision.simulation.SimCameraProperties;
 import org.wpilib.driverstation.RobotState;
@@ -16,6 +14,8 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.system.Timer;
+import vision.CameraRig;
+import vision.ExposureCamera.Exposure;
 
 public final class Cameras implements AutoCloseable {
   private final CameraRig rig;

@@ -68,7 +68,7 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 [VisionAssembly](VisionAssembly.java) 按配置顺序创建 PhotonVision、Limelight 或混合读端。SIM 把同一台设备的端口交给 [Cameras](../../../../../../../simulation/robots/combat-a/java/frc/sim/combata/Cameras.java)。一个队列只排空一次。索引取当批 `Cameras`，跨模式比较用逻辑名。
 
-[CameraRig](../../../../../../../simulation/wpilib2027/org/frcsim/wpilib/vision/CameraRig.java) 用同一车身三维位姿更新两类相机。Limelight 使用 Limelight 4 预设、场地中心坐标和实际安装位置。开启模拟管线的角点输出后生成 `results_msgpack`，读取端按蓝方坐标得出位姿。仿真能验证接线和时序，实机误差需要另测。
+[CameraRig](../../../../../../../simulation/devices/vision/CameraRig.java) 用同一车身三维位姿更新两类相机。Limelight 使用 Limelight 4 预设、场地中心坐标和实际安装位置。开启模拟管线的角点输出后生成 `results_msgpack`，读取端按蓝方坐标得出位姿。仿真能验证接线和时序，实机误差需要另测。
 
 ### PhotonVision 的模拟场地
 

@@ -96,7 +96,7 @@
 
 | 要改什么 | 去哪里 | 怎样验证 |
 | --- | --- | --- |
-| 底盘受力、接触、放电或设备适配 | [独立库测试](../../simulation/src/test/java/org/frcsim/)或 [年度接线测试](../../src/test/java/frc/sim/) | `./gradlew :simulation:check :test`，分别验证独立物理库（含 `passage` 示例）和机器人端测试 |
+| 底盘受力、接触、放电或设备适配 | [独立库测试](../../simulation/core/src/test/java/org/frcsim/)或 [年度接线测试](../../src/test/java/frc/sim/) | `./gradlew :simulation:check :test`，分别验证独立物理库（含 `passage` 示例）和机器人端测试 |
 | 跟随算法、调度器、替身 IO 或单个模块 | [src/test](../../src/test/java/frc/robot/) | `./gradlew test`。可以用桌面 JNI，独立运行，无需启动整车进程 |
 | 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | 直接运行 `./gradlew simAcceptance -Pscenario=名称`，核对本次整车运行 |
 | 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 2027 用 `./gradlew simChecks` 读回 WPILib 输入，2026 用 `DriveExample`。两者都不启动整车 |

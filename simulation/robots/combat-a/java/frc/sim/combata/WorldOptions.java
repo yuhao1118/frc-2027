@@ -8,10 +8,10 @@ import frc.sim.combata.impact.ImpactCar.Trial;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
-import org.frcsim.course.Course;
-import org.frcsim.course.SeasonGeometry;
+import layout.SeasonGeometry;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import practice.Course;
 
 public record WorldOptions(
     Exercise exercise,

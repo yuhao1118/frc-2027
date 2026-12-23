@@ -3,7 +3,7 @@
 package frc.sim.combata;
 
 import frc.sim.combata.impact.ImpactCar.Frame;
-import org.frcsim.course.ArenaLayout;
+import layout.ArenaLayout;
 import org.frcsim.physics.ChassisSpec;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;

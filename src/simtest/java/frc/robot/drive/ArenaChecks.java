@@ -15,11 +15,11 @@ import frc.sim.combata.WorldOptions;
 import frc.sim.combata.WorldOptions.Exercise;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.SwerveModulePosition;
+import practice.Course;
 
 public final class ArenaChecks {
   private static final String PHYSICS = "RealOutputs/Simulation/Physics/";

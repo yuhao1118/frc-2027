@@ -12,9 +12,9 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.sim.combata.WorldOptions;
 import frc.sim.combata.WorldOptions.Exercise;
-import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import practice.Course;
 
 public final class CourseChecks {
   private CourseChecks() {}

@@ -9,13 +9,13 @@ import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import org.frcsim.power.PowerBus;
-import org.frcsim.wpilib.power.PowerPanel;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.PDPSim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
+import power.PowerPanel;
 
 class PowerDistributionSimTest {
   @Test

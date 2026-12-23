@@ -16,13 +16,13 @@ import io.avaje.jsonb.Jsonb;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import org.frcsim.course.Course;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.photonvision.PhotonPoseEstimator;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Transform3d;
+import practice.Course;
 
 class CourseAssetTest {
   @Test

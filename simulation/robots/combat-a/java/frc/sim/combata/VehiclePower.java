@@ -10,13 +10,13 @@ import org.frcsim.power.Battery.Spec;
 import org.frcsim.power.PowerBus;
 import org.frcsim.power.PowerBus.Reading;
 import org.frcsim.power.PowerBus.Snapshot;
-import org.frcsim.wpilib.power.PowerPanel;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
+import power.PowerPanel;
 
 final class VehiclePower implements AutoCloseable {
   record Frame(Snapshot bus, Battery.State state) {
