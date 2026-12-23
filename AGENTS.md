@@ -7,7 +7,8 @@
 **所有持久改动先按[spec 驱动开发](docs/guidance/spec-driven-development.md)分类**，包括测试、文档、配置、脚本、生成资产和重构。按影响与风险决定深度。新建目录前[先找当前任务](docs/guidance/spec-driven-development.md#先找当前任务)。同一交付的补充、纠正和扩展默认更新原 spec，已有报告也可续改。
 
 - **Full** 用于大需求、跨模块、新机构、架构、重要控制、定位融合、日志回放契约、物理模型或依赖变更。**Lite** 用于明确的局部小需求。
-- 两者均在[任务分支或 worktree](docs/guidance/git-workflow.md)下按[模板与目录约定](specs/AGENTS.md)写齐 `specs/YYYYMMDD-feature/`，一次呈现当前版本供用户 review。**用户明确批准当前版本后才能实施**。此前可只读调研和写 spec，无需为 spec 再建 spec。需求清楚、Agent 自评和历史批准都不能替代本次批准。
+- 新任务（含 Fast path）默认从最新 `origin/main` [创建独立 worktree](docs/guidance/git-workflow.md#spec-与分支的关系)。续改沿用当前任务工作区。
+- Full / Lite 按[模板与目录约定](specs/AGENTS.md)写齐 `specs/YYYYMMDD-feature/`，一次呈现当前版本供用户 review。**用户明确批准当前版本后才能实施**。此前可只读调研和写 spec，无需为 spec 再建 spec。需求清楚、Agent 自评和历史批准都不能替代本次批准。
 - 记录 revision、状态、变更和实际确认。目标、范围、行为、接口、验收或关键方案变动，先停受影响的实施，在原目录修订并重新 review。批准范围内的修正直接继续，更新任务和验证，不重复问。保留已归档任务的历史事实。
 - **Fast path** 仅限用户明确允许跳过，或小而局部、目标明确、不改公共或日志回放契约、不改变硬件安全与重大运行风险、现有模式与验证足够。先说明范围、任务和理由，直接做，交付写验证结果或跳过理由。用户已授权简单明确的文档、入口和导航调整直接实施后验收，已有任务同步其 spec。范围扩大、风险增加或含糊时升级并等待 review。
 
@@ -61,7 +62,7 @@
 - **生成结构不手改，标定值可手调**。官方生成结构不改；改生成输入后重生成。TunerConstants 标定参数（增益/极速等）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。物理模型变更同步导出路径。
 - **只保留标准工具链**。不新增自建 verify、哈希、自定义模型配置或模拟框架文件的脚本。允许包装官方 API/CLI；Spotless、JUnit 和框架内部检查继续使用。
 - **generator 负责一次离散化与最终轮力**。PathPlanner generator 做一次离散化和最终轮力，不叠加两套相同前馈。模块顺序固定 FL、FR、BL、BR。
-- **权限与验收**。按[Git 规范](docs/guidance/git-workflow.md)在任务分支工作。提交、合并、推送、部署、刷固件和操作真实电压均需用户分别明确授权。严重第三方兼容问题先停验收、报证据和方案，不改厂商依赖或打补丁绕过。
+- **权限与验收**。按 Git 规范[复核合入内容](docs/guidance/git-workflow.md#合入前复核)，[合入后清理](docs/guidance/git-workflow.md#合入后清理)本任务分支和 worktree。提交、合并、推送、部署、刷固件和操作真实电压均需用户分别明确授权。严重第三方兼容问题先停验收、报证据和方案，不改厂商依赖或打补丁绕过。
 
 ## 6. 任务导航
 

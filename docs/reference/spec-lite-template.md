@@ -20,7 +20,7 @@
 
 ## 2. 现状与方案
 
-说明当前入口、职责归属、沿用的先例及最小做法。结构变化时按[目录走读](../../docs/guidance/software-design.md#先从目录找一次)简述队员的问题、预计位置和同级命名先例。
+按[预计结构](../../docs/guidance/software-design.md#从行为找到负责人)写明目录和具体文件名，说明入口、职责归属和最小做法。结构变化时按[目录走读](../../docs/guidance/software-design.md#先从目录找一次)简述队员的问题和同级命名先例。
 涉及长期规定时写明适用范围、维护位置和任务入口。仅写相关项。
 记录相关强队的仓库/commit/文件、本项目差异和采纳结论；
 无相关实现时写不适用及原因。调研规则见 [调研指南](../../docs/guidance/research.md)。
@@ -59,7 +59,7 @@
 
 - [ ] FR-001：按已批准方案修改对应文件。
 - [ ] FR-001：完成 test-plan 的验证并记录结果。
-- [ ] 对照用户要求、最终 diff 和新文件，按[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)复核并写回 `spec.md`。
+- [ ] 对照方案做[合入前复核](../../docs/guidance/git-workflow.md#合入前复核)，清理多余文件并复测，按[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)写回 `spec.md`。
 - [ ] 核对 AdvantageScope 截图会一并入库，交用户 review。
 ```
 

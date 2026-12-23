@@ -110,7 +110,7 @@ Set-Location (Join-Path $workspaceRoot "frc-2027")
 ```text
 工作目录/
 ├── frc-2027/                       主克隆
-├── frc-2027-example-task/           可选的任务 worktree
+├── frc-2027-example-task/           开发新任务时创建的独立 worktree
 └── research/
     └── repos/
         ├── 1678-2025/
@@ -435,4 +435,4 @@ py -3 scripts\generate_swerve.py
 
 脚本自动下载官方 corvus；已有二进制时用 `--corvus` 加它的实际路径，带空格的路径加引号。制作路线用官方 Choreo 打开 `src/main/deploy/choreo/6766-A.chor`，调整模型、求解并导出 `.traj`，不能用自写脚本模拟生成。
 
-后续任务按 [Git 规范](git-workflow.md)建任务分支或 worktree，按 [调研指南](research.md)使用参考源码。主克隆外的研究目录由所有 worktree 共用，构建和生成仍留在当前任务工作区。
+后续开发按 [Git 规范](git-workflow.md#spec-与分支的关系)准备任务工作区，按 [调研指南](research.md)使用参考源码。主克隆外的研究目录由所有 worktree 共用，构建和生成仍留在当前任务工作区。

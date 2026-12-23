@@ -17,7 +17,7 @@
 1. **找先例。** 从相邻的生产调用方、工具命令或测试入口读起，跟到实际输出、日志或断言。指出哪个约定可复用、这次差异在哪里。测试或示例可以说明 API 用法，单独标注生产入口是否存在。
 2. **分清决定。** 用业务动词描述每个职责，例如选目标、算速度、判断到位、切换动作。找出已经负责这个决定的对象。两个地方能各自改变同一结果时，先消除重复决策。
 3. **说明数据怎么走。** 谁产生、谁持有、谁能改、谁读取？有状态时交代何时创建、更新、失效和清理。跨周期、模式或模块时检查重置、取消、未就绪和回放。区分“曾经成功”和“此刻可用”。
-4. **给出预计结构。** 涉及结构变化时，列出相关目录和新增、修改、合并或删除的文件，每项写一句职责和放在这里的理由。说明从哪个调用入口读、跨模块依赖朝哪边走，哪些已有模块无需理解新功能。只展示受影响的部分。
+4. **给出预计结构。** 每份 Full / Lite 方案都用目录树或路径清单列出计划新增、修改、改名、移动或删除的文件，写明目录、文件名、职责和放在这里的理由。只改一个文件时一句话即可。顺着入口说明模块如何协作、依赖朝哪边走。需要引入设计模式时，指出现有做法难以应对的具体变化。
 
 例如修改侧向对位，先从 [ControlBindings.install](../../src/main/java/frc/robot/controls/ControlBindings.java) 找绑定。要改按键优先级，看 [DriverControls.updateAssist](../../src/main/java/frc/robot/controls/DriverControls.java)。要改驾驶员接管条件，看 [DriveLateralAlign.override](../../src/main/java/frc/robot/commands/drive/DriveLateralAlign.java) 和退出路径。共用的输入转换见 [DriveCommands](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)。按钮冲突、某个辅助的退出条件、摇杆整形各有改动位置，不让硬件 IO 理解“驾驶员接管”。
 
