@@ -2,6 +2,8 @@
 // Gradle 列表、整车进程和读日志的 JUnit 进程共用这张表。
 package frc.robot;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoChecks;
 import frc.robot.auto.AutoScenarios;
 import frc.robot.course.CourseChecks;
@@ -20,8 +22,6 @@ import frc.robot.support.SimLog;
 import frc.robot.support.SimSession;
 import frc.robot.vision.OpticsChecks;
 import frc.robot.vision.VisionChecks;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;

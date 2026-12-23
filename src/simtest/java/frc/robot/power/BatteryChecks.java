@@ -4,9 +4,9 @@ package frc.robot.power;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
-import frc.sim.combata.WorldOptions;
 import java.util.Arrays;
 import java.util.List;
 

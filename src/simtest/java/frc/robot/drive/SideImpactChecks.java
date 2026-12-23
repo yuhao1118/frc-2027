@@ -5,10 +5,10 @@ package frc.robot.drive;
 import static frc.robot.drive.ArenaChecks.truth;
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
-import frc.sim.combata.WorldOptions;
 import java.util.Arrays;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;

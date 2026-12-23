@@ -1,10 +1,10 @@
 # 在桌面模拟驾驶站和手柄
 
-[SimDriver](common/SimDriver.java) 选择联盟和模式，控制启动与停止。[GamepadState](common/GamepadState.java) 描述一个端口的全部手柄输入。两个文件一起复制，再选下表中与项目匹配的一个年度实现，保留 `sim` 包名。机器人启动、按键绑定、操作步骤和验收判据由使用方负责。
+[SimDriver](common/sim/SimDriver.java) 选择联盟和模式，控制启动与停止。[GamepadState](common/sim/GamepadState.java) 描述一个端口的全部手柄输入。两个文件一起复制，再选下表中与项目匹配的一个年度实现，让 `sim/` 目录与 `package sim` 对应。机器人启动、按键绑定、操作步骤和验收判据由使用方负责。
 
 | WPILib | 驱动 | 怎样检查输入 |
 | --- | --- | --- |
-| 2027 | [SimDriver2027](wpilib2027/SimDriver2027.java) 使用 XboxControllerSim 和 DualSenseControllerSim，按标准 Gamepad 布局发包。选择已注册的 OpMode，拒绝重名或 Utility | [SimDriver2027Test](tests/SimDriver2027Test.java) 用 JUnit 和桌面 JNI 直接读回输入 |
+| 2027 | [SimDriver2027](wpilib2027/sim/SimDriver2027.java) 使用 XboxControllerSim 和 DualSenseControllerSim，按标准 Gamepad 布局发包。选择已注册的 OpMode，拒绝重名或 Utility | [SimDriver2027Test](tests/sim/SimDriver2027Test.java) 用 JUnit 和桌面 JNI 直接读回输入 |
 | 2026 | [SimDriver2026](wpilib2026/SimDriver2026.java) 使用 XboxControllerSim 和 PS5ControllerSim。选项传 `""`，项目自行处理自动选择器 | [DriveExample](wpilib2026/DriveExample.java) 在 2026.2.1 桌面环境加 `-ea` 运行 |
 
 ## 同时操作两支手柄
@@ -20,7 +20,7 @@ import sim.SimDriver;
 
 各阶段在不同的控制周期执行。**2027 版在周期末调用 `send`，下一轮开始时由机器人主循环统一读取。** 这样本轮日志记录的就是本轮实际使用的输入。场景脚本不要自行刷新驾驶站缓存。
 
-独立测试没有机器人主循环，需像 [SimDriver2027Test](tests/SimDriver2027Test.java) 那样在初始化完成时调用一次 `DriverStationBackend.observeUserProgramStarting()`，每次发包后用 `DriverStationBackend.refreshData()` 模拟下一轮读取。
+独立测试没有机器人主循环，需像 [SimDriver2027Test](tests/sim/SimDriver2027Test.java) 那样在初始化完成时调用一次 `DriverStationBackend.observeUserProgramStarting()`，每次发包后用 `DriverStationBackend.refreshData()` 模拟下一轮读取。
 
 ```java
 // 禁用时选模式并接入手柄。2027 的名称要与项目注册的选项一致。

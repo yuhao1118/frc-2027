@@ -5,21 +5,21 @@ package frc.robot.drive;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoChecks;
 import frc.robot.course.CourseChecks;
 import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import java.util.Arrays;
 import java.util.List;
-import org.frcsim.course.Course;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.SwerveModulePosition;
+import practice.Practice;
 
 public final class ArenaChecks {
   private static final String PHYSICS = "RealOutputs/Simulation/Physics/";
@@ -90,7 +90,7 @@ public final class ArenaChecks {
     assertEquals(14, tags.length);
     var previous = start;
     for (var f : frames) {
-      assertEquals(Course.VERSION, f.data().get("Field/LayoutId", ""));
+      assertEquals(Practice.VERSION, f.data().get("Field/LayoutId", ""));
       assertArrayEquals(tags, f.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]));
       assertTrue(
           truth(f).getTranslation().getDistance(truth(previous).getTranslation()) < .2, "跨区跳变");

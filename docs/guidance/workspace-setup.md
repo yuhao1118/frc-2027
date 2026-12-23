@@ -222,7 +222,7 @@ Set-Location $projectRoot
 
 机器人编译与 REPLAY 不加载 MuJoCo。运行物理测试和全量构建前，确认 `./gradlew --version` 的 JVM 为 25，`cmake --version` 至少 3.24。macOS arm64 用 Xcode Command Line Tools 和 CMake。Linux x86_64 安装 CMake、gcc 和 make。Windows x64 构建入口供 Visual Studio 的 C++ 桌面工具与 CMake 使用，未经本机验证的平台见验收报告。
 
-运行 `./gradlew :simulation:test`。首次构建由 CMake 取固定版本的上游二进制、头文件和许可说明，在 `simulation/build/mujoco` 下构建 JNI。无需全局安装 MuJoCo 或执行 Python。换平台、JDK 或 C 工具链后运行 `./gradlew :simulation:clean :simulation:test` 重新配置，清理后再次构建需联网。首次下载失败时检查终端中的平台、下载地址和编译器诊断。
+运行 `./gradlew :simulation:test`。首次构建由 CMake 取固定版本的上游二进制、头文件和许可说明，在 `simulation/core/build/mujoco` 下构建 JNI。无需全局安装 MuJoCo 或执行 Python。换平台、JDK 或 C 工具链后运行 `./gradlew :simulation:clean :simulation:test` 重新配置，清理后再次构建需联网。首次下载失败时检查终端中的平台、下载地址和编译器诊断。
 
 ### 4.1 核实仿真和输入
 

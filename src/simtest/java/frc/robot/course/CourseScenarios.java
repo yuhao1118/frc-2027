@@ -2,11 +2,11 @@
 // 正向、受阻与取消均通过原生 OpMode，脚本不控制里程计、底盘或场地。
 package frc.robot.course;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
-import org.frcsim.course.Course;
+import practice.PracticeStart;
 import sim.GamepadState;
 import sim.SimDriver.Mode;
 import sim.SimDriver.Station;
@@ -14,14 +14,14 @@ import sim.SimDriver.Station;
 public final class CourseScenarios {
   private CourseScenarios() {}
 
-  static String option(Course course) {
+  static String option(PracticeStart course) {
     if (System.getProperty("frc.sim.pace", "standard").equals("open")) return "open-" + course.id();
     return "course-" + course.id();
   }
 
-  static String other(Course course) {
-    if (course == Course.SPRINT) return option(Course.SLALOM);
-    return option(Course.SPRINT);
+  static String other(PracticeStart course) {
+    if (course == PracticeStart.SPRINT) return option(PracticeStart.SLALOM);
+    return option(PracticeStart.SPRINT);
   }
 
   public static void selection(SimSession s, PoseState pose) {
@@ -50,7 +50,7 @@ public final class CourseScenarios {
     s.hold("蓝方恢复后运行", GamepadState.xbox(), .3);
   }
 
-  private static void start(SimSession s, PoseState pose, Course course) {
+  private static void start(SimSession s, PoseState pose, PracticeStart course) {
     s.reportOnTimeout("Auto/Name", "Auto/PreviewRejected", "Auto/Result", "Auto/Reason");
     s.select(Mode.AUTO, option(course));
     // 在最后一次起步等待后检查就绪。冷启动时曾短暂有轮程，随后连续几个周期没有样本。

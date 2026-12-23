@@ -4,12 +4,12 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.CombatASimulation;
 import frc.robot.RobotContainer.SimHardware;
 import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.vision.VisionAssembly;
-import frc.sim.combata.RobotHardwareSim;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -74,7 +74,7 @@ public class SimHardwareTest {
   @Test
   void startupFailureCanBeClosedTwice() {
     var hardware = RobotContainer.loadSimHardware();
-    assertInstanceOf(RobotHardwareSim.class, hardware);
+    assertInstanceOf(CombatASimulation.class, hardware);
     String previous = System.setProperty("frc.sim.pose", "8,4,0");
     try {
       var map = FieldAssembly.practiceField();

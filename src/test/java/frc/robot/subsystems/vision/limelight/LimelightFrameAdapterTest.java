@@ -23,7 +23,7 @@ import frc.robot.subsystems.vision.VisionIO.CameraFrame;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import frc.robot.support.FakeDriveIO;
 import java.util.List;
-import org.frcsim.wpilib.vision.CameraRig;
+import limelight.LimelightCameraRig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
@@ -64,7 +64,7 @@ class LimelightFrameAdapterTest {
 
   private static LimelightSim simulator(Limelight camera) {
     return new LimelightSim(camera, LimelightHardware.LIMELIGHT_4)
-        .withFieldMap(CameraRig.fieldMap(FIELD))
+        .withFieldMap(LimelightCameraRig.fieldMap(FIELD))
         .withCameraPose(Pose3d.ZERO.transformBy(CAMERA.robotToCamera()))
         .withPixelNoise(0)
         .withCaptureLatencyMillis(10, 10)

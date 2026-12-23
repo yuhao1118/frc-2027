@@ -2,24 +2,39 @@
 // 不给估计器设置真值，也没有丢弃旧图的旁路。
 package frc.robot.subsystems.vision;
 
+import combata.installation.InstalledCameras;
+import combata.installation.InstalledCameras.Observer;
 import frc.robot.Constants.Mode;
-import frc.robot.subsystems.vision.VisionAssembly.LimelightPort;
-import frc.robot.subsystems.vision.VisionAssembly.PhotonPort;
 import frc.robot.subsystems.vision.VisionAssembly.Port;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.ArrayList;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
 import java.util.function.Supplier;
-import org.frcsim.wpilib.vision.CameraRig;
 import org.photonvision.simulation.SimCameraProperties;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.smartdashboard.Field2d;
+import photonvision.ExposureCamera.Exposure;
 
 public final class VisionRig implements VisionIO {
   private final VisionIO readers;
-  private final CameraRig rig;
+  private final InstalledCameras cameras;
+
+  // 没有 AdvantageKit 日志参与时，混装相机也必须向机器人读端独立交付观测。
+  private static final Observer UNRECORDED =
+      new Observer() {
+        @Override
+        public void installed(Camera config, Transform3d actual, double jitterMs) {}
+
+        @Override
+        public void started(double time) {}
+
+        @Override
+        public void exposed(String name, Exposure frame) {}
+      };
   private final Supplier<Pose3d> pose;
 
   public VisionRig(
@@ -31,27 +46,10 @@ public final class VisionRig implements VisionIO {
     this.pose = pose;
     var ports = new ArrayList<Port>();
     readers = VisionAssembly.readers(Mode.SIM, config, field, heading, ports);
-    rig = new CameraRig(field);
     try {
-      for (var port : ports) {
-        var mount = port.config().robotToCamera();
-        switch (port) {
-          case PhotonPort camera ->
-              rig.addPhoton(
-                  camera.camera(),
-                  mount,
-                  properties(),
-                  seed++,
-                  false,
-                  6,
-                  time -> false,
-                  frame -> {});
-          case LimelightPort camera ->
-              rig.addLimelight(camera.camera(), mount, seed + camera.config().name().hashCode());
-        }
-      }
+      cameras = new InstalledCameras(ports, field, seed, "nominal", false, UNRECORDED);
     } catch (RuntimeException | Error e) {
-      close();
+      readers.close();
       throw e;
     }
   }
@@ -65,18 +63,20 @@ public final class VisionRig implements VisionIO {
   }
 
   public Field2d debugField() {
-    return rig.debugField();
+    return cameras.debugField();
   }
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
-    rig.update(pose.get());
+    cameras.update(pose.get());
     readers.updateInputs(inputs);
   }
 
   @Override
   public void close() {
-    rig.close();
-    readers.close();
+    try (readers;
+        cameras) {
+      // 先关模拟端，再由视觉 IO 释放设备。
+    }
   }
 }

@@ -4,12 +4,12 @@ package frc.robot.drive;
 
 import static sim.GamepadState.Button.RIGHT_BUMPER;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoScenarios;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
-import org.frcsim.course.Course;
+import practice.PracticeStart;
 import sim.GamepadState;
 import sim.SimDriver.Mode;
 
@@ -117,7 +117,7 @@ public final class ArenaScenario {
   }
 
   public static void obstacle(SimSession s, PoseState pose) {
-    for (var c : Course.values()) {
+    for (var c : PracticeStart.values()) {
       String route = "course-" + c.id();
       s.select(Mode.AUTO, route);
       s.waitFor(

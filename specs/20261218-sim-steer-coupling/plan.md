@@ -12,7 +12,7 @@
 
 ## 2027 模拟驾驶站何时送入数据
 
-[SimMain](../../src/simtest/java/frc/robot/SimMain.java) 在周期末推进场景。修改 [SimDriver2027.send](../../scripts/sim/wpilib2027/SimDriver2027.java)，调用 WPILib 的 `DriverStationDataJNI.notifyNewData()` 通知新包已就绪。下轮开始交给框架统一刷新，避免把下轮输入写到本轮。独立输入测试没有机器人主循环，由测试显式刷新。共享接口、2026 适配、机器人程序和回放读取方式保持不变。手柄输入和关闭也要核对。
+[SimMain](../../src/simtest/java/frc/robot/SimMain.java) 在周期末推进场景。修改 [SimDriver2027.send](https://github.com/yuhao1118/frc-2027/blob/f994f93484612411c4ef3bc5ace1802474fb1492/scripts/sim/wpilib2027/SimDriver2027.java)，调用 WPILib 的 `DriverStationDataJNI.notifyNewData()` 通知新包已就绪。下轮开始交给框架统一刷新，避免把下轮输入写到本轮。独立输入测试没有机器人主循环，由测试显式刷新。共享接口、2026 适配、机器人程序和回放读取方式保持不变。手柄输入和关闭也要核对。
 
 ## 自动路线怎样停稳
 

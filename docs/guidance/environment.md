@@ -36,7 +36,7 @@
 
 | 依赖 | 当前版本 | 来源与作用 |
 | --- | --- | --- |
-| MuJoCo | `3.11.0` | 仅桌面仿真库使用。[官方发行版](https://github.com/google-deepmind/mujoco/releases/tag/3.11.0)，Apple Silicon 取[官方 wheel](https://pypi.org/project/mujoco/3.11.0/) 内的 C 库和头文件。具体来源与版本见 [CMake](../../simulation/CMakeLists.txt) |
+| MuJoCo | `3.11.0` | 仅桌面仿真库使用。[官方发行版](https://github.com/google-deepmind/mujoco/releases/tag/3.11.0)，Apple Silicon 取[官方 wheel](https://pypi.org/project/mujoco/3.11.0/) 内的 C 库和头文件。具体来源与版本见 [CMake](../../simulation/core/CMakeLists.txt) |
 | AdvantageKit | `27.0.0-alpha-7` | `AdvantageKit.json`，日志与原始输入回放 |
 | Commands v3 | vendor 定义 `1.0.0`，Java artifact 使用 `wpilib` 版本 | `CommandsV3.json`，调度与资源所有权 |
 | Phoenix 6 | `26.70.0-alpha-2` | `Phoenix6.json`，底盘与设备 API / 仿真 JNI |

@@ -15,7 +15,7 @@
 
 回放 IO 不创建硬件，由 Logger 恢复输入。底盘的 A/B + Phoenix 共享后端是底盘的设备方案，不是所有模块的唯一实现——视觉、灯效等模块按各自设备选 IO 实现。Lights 任务通过租期仲裁，`WithLights` 保留被包装命令的资源要求，Lights 不成为任何命令的资源要求。
 
-各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口。独立模型用的 [HardStopSim](../../../../../../simulation/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库，主工程不引用。
+各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口。独立模型用的 [HardStopSim](../../../../../../simulation/core/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库，主工程不引用。
 
 RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行模式调用各模块的 Assembly，唯一的构造器接收装配好的模块（`RobotContainer.Modules`），负责连接数据流、周期入口与关闭协调；测试用替身 IO 建好模块后走同一个构造器，不另写连接逻辑。手柄绑定在 `controls/ControlBindings`，自动命令工厂在 `opmode/auto/AutoFactory`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
@@ -39,7 +39,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 ## 仿真边界
 
 - **机构和环境**由 [仿真库](../../../../../../simulation/README.md)统一推进。机器人侧 Sim IO 交出已有厂商模拟端。车型装配根据实际电机输出更新轮轴、车身或独立机构，按受力与传感器模型回填设备。每个设备只用一个生产端。
-- **唯一世界**由 [PhysicsLoop](../../../../../../simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java) 的 5 ms 回调推进。真实运动、碰撞和对手状态只供模拟传感器、环境响应、日志与验收。实车和 REPLAY 不建设备仿真或加载模型。
+- **唯一世界**由 [PhysicsLoop](../../../../../../simulation/robots/combat-a/java/combata/world/PhysicsLoop.java) 的 5 ms 回调推进。真实运动、碰撞和对手状态只供模拟传感器、环境响应、日志与验收。实车和 REPLAY 不建设备仿真或加载模型。
 - **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接相应物理模型与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
 - **设备创建边界**：SIM 可创建厂商桌面仿真设备（底盘 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘）；真实硬件仅 REAL 创建；REPLAY 不建设备；主周期顺序与线程约束不变。
 

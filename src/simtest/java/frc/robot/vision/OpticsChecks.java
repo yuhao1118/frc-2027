@@ -4,6 +4,8 @@ package frc.robot.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagSolution.Status;
@@ -11,8 +13,6 @@ import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import java.util.Arrays;
 import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;

@@ -8,14 +8,15 @@ import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import ctre.PhoenixLoads;
 import org.frcsim.power.PowerBus;
-import org.frcsim.wpilib.power.PowerPanel;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.PDPSim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
+import wpilib.PowerPanel;
 
 class PowerDistributionSimTest {
   @Test
@@ -54,21 +55,23 @@ class PowerDistributionSimTest {
         var motor = new TalonFX(52, new CANBus())) {
       pdp.setCurrent(15, 2);
       pdp.setVoltage(10);
-      try (var panel = new PowerPanel(config.id(), bus)) {
+      try (var panel = new PowerPanel(config.id(), bus.volts())) {
+        var loads = new PhoenixLoads(bus, PowerPanel.CHANNELS - 1);
         var sim = motor.getSimState();
-        panel.connect("drive", sim, .005);
-        assertThrows(IllegalArgumentException.class, () -> panel.connect("duplicate", sim, .005));
+        loads.connect("drive", sim, .005);
+        assertThrows(IllegalArgumentException.class, () -> loads.connect("duplicate", sim, .005));
         var inputs = new PowerIO.PowerIOInputs();
         double deadline = Timer.getMonotonicTimestamp() + 2;
         do {
           Unmanaged.feedEnable(.5);
-          double initial = panel.volts();
+          double initial = bus.volts();
           assertTrue(sim.setSupplyVoltage(initial).isOK());
           assertTrue(sim.setRotorVelocity(0).isOK());
           assertTrue(motor.setControl(new VoltageOut(1.5)).isOK());
           Timer.delay(.005);
-          var frame = panel.sample();
-          panel.publish(frame);
+          loads.read(initial);
+          var frame = bus.sample();
+          panel.publish(frame, frame.voltage().after());
           var load = frame.devices().getFirst();
           assertEquals(2, frame.devices().size());
           assertEquals(initial, load.deliveredVolts(), 1e-5);
@@ -104,8 +107,9 @@ class PowerDistributionSimTest {
         assertThrows(
             IllegalStateException.class,
             () -> {
-              try (var panel = new PowerPanel(config.id(), bus)) {
-                panel.publish(panel.sample());
+              try (var panel = new PowerPanel(config.id(), bus.volts())) {
+                var frame = bus.sample();
+                panel.publish(frame, frame.voltage().after());
                 var inputs = new PowerIO.PowerIOInputs();
                 io.updateInputs(inputs, 100);
                 assertEquals(load, inputs.totalCurrentAmps, .001);
