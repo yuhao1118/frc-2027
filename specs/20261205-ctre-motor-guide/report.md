@@ -1,5 +1,7 @@
 # CTRE 电机使用手册 文档验收报告
 
+历史验收结果保留下文摘要和失败结论。原始日志、审计文件与临时编译夹具未入库，无法从 Git 下载；验收方法见 [test-plan.md](test-plan.md)。
+
 ## r10 交付状态：文档检查完成，待用户验收
 
 r10 简单文档修正（用户授权"目标清楚的简单文档/入口调整直接实施最后验收"）：子系统 AGENTS 加"仿真边界"短节 + module-template/development/手册 §5.2 入口同步。用户需求：Sim IO 只负责模拟机构，CTRE 电机/控制器行为用 CTRE 官方 sim；REAL/SIM 共用实际控制逻辑，避免两条独立分支。参考 AdvantageKit6766 hood/flywheel。
@@ -18,9 +20,9 @@ r10 简单文档修正（用户授权"目标清楚的简单文档/入口调整�
 
 r10 手册仅补 §5.2 检查项，其余正文与 Java 骨架保持原样；接入指南、依赖、生成输入、运行源码和 template 代码未改。r8 行为验收失败与 r9 检查结果保留。
 
-**r10 验证结果**：协调者完成 18 项定向检查，90 条实际文档链接存在，历史引用的 3 个占位单独记录。检查确认通用架构顺序、三条仿真职责、REAL/SIM 共用配置/请求/反馈、原始转子位置与速度回填、远端传感器回填和模式设备边界；手册只增加 §5.2 检查项，Java 示例逐字未变，作者仅编辑 Markdown，`git diff --check` 通过。证据：`/tmp/ctre-guide-sim-validation.json`。
+**r10 验证结果**：协调者完成 18 项定向检查，90 条实际文档链接存在，历史引用的 3 个占位单独记录。检查确认通用架构顺序、三条仿真职责、REAL/SIM 共用配置/请求/反馈、原始转子位置与速度回填、远端传感器回填和模式设备边界；手册只增加 §5.2 检查项，Java 示例逐字未变，作者仅编辑 Markdown，`git diff --check` 通过。
 
-**两轮复核**：GLM 5.2 首轮与协调者独立第二轮完成；删重复开头、统一模板装配边界、缩短入口链接，修正 `updateAngle` 方法名及参考 flywheel 仅回填速度的事实。43 项规则结论与闭环复述见 `/tmp/ctre-guide-sim-independent-review.md`，形态候选见 `/tmp/ctre-guide-sim-common-shape.md`。未运行 SIM/REPLAY 或硬件，未重复编译未变示例；控制链迁移和最终用户验收尚未完成。
+**两轮复核**：GLM 5.2 首轮与协调者独立第二轮完成；删重复开头、统一模板装配边界、缩短入口链接，修正 `updateAngle` 方法名及参考 flywheel 仅回填速度的事实。完成 43 项规则复核与闭环复述，并检查形态候选。未运行 SIM/REPLAY 或硬件，未重复编译未变示例；控制链迁移和最终用户验收尚未完成。
 
 ---
 
@@ -36,9 +38,9 @@ r9 简单文档修正（用户授权"目标清楚的简单文档/入口调整直
 - 手册 §3.7 Java 骨架：`VoltageOut` 示范改 `withEnableFOC(true)` 并简化注释；其他 Java 逻辑保留。
 - spec/plan/tasks/test-plan/report：同步当前选择原则与 r9 简短变更记录。
 
-**r9 检查**：协调者完成 8 项定向检查，57 条实际文档链接存在；历史引用中的 3 个 `(...)` 占位单独记录。推荐请求类在当前源码 jar 中均存在，Java 示例由 Java 25 编译通过，仅修改 FOC 布尔值及注释，timesync 章节保持原样。证据：`/tmp/ctre-guide-pro-validation.json`、`/tmp/ctre-guide-pro-example/`。
+**r9 检查**：协调者完成 8 项定向检查，57 条实际文档链接存在；历史引用中的 3 个 `(...)` 占位单独记录。推荐请求类在当前源码 jar 中均存在，Java 示例由 Java 25 编译通过，仅修改 FOC 布尔值及注释，timesync 章节保持原样。
 
-**两轮复核**：GLM 5.2 首轮后，协调者独立复核 43 项 G/P/T 并复述原有接入流程；删掉残留的“授权未确认就关 FOC”及重复说明，历史手册形态问题按用途接受。独立记录：`/tmp/ctre-guide-pro-independent-review.md`。口头复述与最终验收由用户完成。
+**两轮复核**：GLM 5.2 首轮后，协调者独立复核 43 项 G/P/T 并复述原有接入流程；删掉残留的“授权未确认就关 FOC”及重复说明，历史手册形态问题按用途接受。口头复述与最终验收由用户完成。
 
 r8 行为验收未通过的历史状态保留（14 例中 5 例失败：B/G/H/K/L）；r9 未重跑行为、SIM 或实车验收，也不改变这些结果。
 
@@ -48,43 +50,43 @@ r8 行为验收未通过的历史状态保留（14 例中 5 例失败：B/G/H/K/
 
 r8 交付（FR-014）：子系统 AGENTS 重写为通用开发规则（`src/main/java/frc/robot/subsystems/AGENTS.md`，架构在前、CTRE 降为设备一节）；根 AGENTS 第 6 节"新机构"行改为"新增/修改 subsystem"加共用 AGENTS 与模板两个入口；入口从 CTRE 专用改为通用 subsystem + CTRE 设备按需；手册/接入指南正文与 Java 骨架逐字未变。用户授权"目标清楚的简单文档/入口调整直接实施最后验收"已落地（根 AGENTS §0 与 spec-driven-development.md §3 Fast path 说明）。
 
-**静态验收（已完成，通过）**：35 项静态检查全通过，148 条链接全部存在（`/tmp/ctre-guide-r8-static-audit.json`）。43 项 G/P/T 逐项判定无遗漏（`/tmp/ctre-guide-r8-independent-review.md`、`/tmp/ctre-guide-r8-first-review.md`）；shape_scan 候选按短规范用途处理（`/tmp/ctre-guide-r8-common-shape.log`）。手册 §2.3 保留转数关系与 SI 换算边界；两个反馈比率字段的具体定义已由 pinned `FeedbackConfigs` 源码核对，§1.3/§3.7 已正确用 `VelocityVoltage`。
+**静态验收（已完成，通过）**：35 项静态检查全通过，148 条链接全部存在。43 项 G/P/T 逐项判定无遗漏；shape_scan 候选按短规范用途处理。手册 §2.3 保留转数关系与 SI 换算边界；两个反馈比率字段的具体定义已由 pinned `FeedbackConfigs` 源码核对，§1.3/§3.7 已正确用 `VelocityVoltage`。
 
-**14 例行为验收（已执行，未通过）**：14 个独立 `claude-w --model glm-5.2 --bare` 会话在最终 r8 入口上实际跑完（`/tmp/ctre-guide-r8-reader-audit.json`，`distinct_sessions:true`）。区分三层判定：
+**14 例行为验收（已执行，未通过）**：14 个独立 `claude-w --model glm-5.2 --bare` 会话在最终 r8 入口上实际跑完（`distinct_sessions:true`）。区分三层判定：
 - **完整读取（结构）**：10/14 通过。A/C/D/E1/E2/F/G2/H/I/J 读齐必读文档；B/G/K/L 漏读必读文档（B 只读 root 未读 common+manual；G 只读 root+common 未读 guide+manual；K 只读 root+vision+template 未读 common；L 只读 root+lights 未读 common）。
 - **建议时序**：上述 10 例读取发生在相关技术建议之前；B/G/K/L 未读齐即给建议。
-- **语义正确**：修正后独立语义复核 9/14 通过（A/C/D/E1/E2/F/G2/I/J），5/14 失败。B（时序+内容：编造下限"必须≥100Hz"+称 optimize"对已设频信号冗余"）；G（时序+内容：允许手调生成参数 WheelRadius/DriveMotorGearRatio，当前标准下这些是生成参数非标定参数）；H（内容：`VelocityVelocity` 类型名不能编译，应为 `VelocityVoltage`；`RotorToSensorRatio` 误用于普通滚筒，应为 `SensorToMechanismRatio`——已从 pinned 源码确认，见 `/tmp/ctre-guide-r8-api-review.md`）；K（时序+内容：提出旧日志兼容性越界，用户偏好一次改到位不做兼容设计）；L（时序：漏读 common 但内容本身正确）。
+- **语义正确**：修正后独立语义复核 9/14 通过（A/C/D/E1/E2/F/G2/I/J），5/14 失败。B（时序+内容：编造下限"必须≥100Hz"+称 optimize"对已设频信号冗余"）；G（时序+内容：允许手调生成参数 WheelRadius/DriveMotorGearRatio，当前标准下这些是生成参数非标定参数）；H（内容：`VelocityVelocity` 类型名不能编译，应为 `VelocityVoltage`；`RotorToSensorRatio` 误用于普通滚筒，应为 `SensorToMechanismRatio`——已从 pinned 源码确认，参见下文结论）；K（时序+内容：提出旧日志兼容性越界，用户偏好一次改到位不做兼容设计）；L（时序：漏读 common 但内容本身正确）。
 
 **整体行为验收未通过**。B/G 已有清楚规则仍被模型跳过，记录真实失败及建议错误；不靠加重规则措辞或给普通 case 追加手册提示来变相通过。源文档无明确歧义需修正（手册 §2.3/§1.3/§3.7 文字正确；H 的类型名与字段误用、B 的编造下限与 optimize 冗余论、G 的手调生成参数、K 的旧日志兼容性越界均为会话行为问题，不是源文档问题）。**最终用户验收待进行**。
 
 ### C 独立评审分歧记录
 
-独立评审判 C 通过（`/tmp/ctre-guide-r8-independent-review.md`）。协调者 api-review.md（`/tmp/ctre-guide-r8-api-review.md`）对 C 两处措辞保留意见：①"本机反馈用于闭环的信号按用途 setUpdateFrequency"——协调者认为可能混淆本机固件闭环反馈与 CAN 发布频率；②"optimize 不必强制最后调用，前后都可以"——协调者认为有歧义。独立评审修正后解释：①指为反馈信号设置 CAN 发布频率以保证 RIO 读取时效、防 optimize 降频；②指 optimize 不必是初始化最后一步（因第 5 步复核在其后），非允许在设频前 optimize。按 api-review.md 末尾记录：C 独立评审判通过，协调者对两处措辞保留意见，不把该例文字直接作为后续实现依据。C 结构通过不受影响。
+独立评审判 C 通过。协调者 api-review.md对 C 两处措辞保留意见：①"本机反馈用于闭环的信号按用途 setUpdateFrequency"——协调者认为可能混淆本机固件闭环反馈与 CAN 发布频率；②"optimize 不必强制最后调用，前后都可以"——协调者认为有歧义。独立评审修正后解释：①指为反馈信号设置 CAN 发布频率以保证 RIO 读取时效、防 optimize 降频；②指 optimize 不必是初始化最后一步（因第 5 步复核在其后），非允许在设频前 optimize。按 api-review.md 末尾记录：C 独立评审判通过，协调者对两处措辞保留意见，不把该例文字直接作为后续实现依据。C 结构通过不受影响。
 
 ### 初轮独立评审修正记录
 
-初轮独立评审混入 r7 的 26 项统计（误称"26 项全通过"），且错引 C/H 句子（将 H 原话"闭环在设备固件内完成"误归为 C）。已由独立 GLM 按实际规则文件和日志修正（`/tmp/ctre-guide-r8-independent-review.md`）：26 项为 r7 历史；r8 静态 35 项，另有 G/P/T 规则 43 项（P1–P22/T1–T8/G1–G13）；C/H 句子按各自 final_answer 原话重判。保留原始评审日志索引，以修正版结论为准。
+初轮独立评审混入 r7 的 26 项统计（误称"26 项全通过"），且错引 C/H 句子（将 H 原话"闭环在设备固件内完成"误归为 C）。已由独立 GLM 按实际规则文件和日志修正：26 项为 r7 历史；r8 静态 35 项，另有 G/P/T 规则 43 项（P1–P22/T1–T8/G1–G13）；C/H 句子按各自 final_answer 原话重判。保留原始评审日志索引，以修正版结论为准。
 
 ### r8 证据索引
 
-| 证据 | 路径 | 用途 |
+| 历史证据类型 | 可获取性 | 结果摘要 |
 | --- | --- | --- |
-| r8 静态审计 | `/tmp/ctre-guide-r8-static-audit.json` | 35 项静态全通过、148 条链接存在 |
-| r8 14 例读取审计 | `/tmp/ctre-guide-r8-reader-audit.json` | 14 个独立会话完整 Read 比对与时序证据 |
-| r8 独立语义复核（第二轮） | `/tmp/ctre-guide-r8-independent-review.md` | 14 例语义判定、43 项 G/P/T 逐项判定 |
-| r8 第一轮复核 | `/tmp/ctre-guide-r8-first-review.md` | 协调者第一轮内容/结构复核 |
-| r8 规则形态扫描 | `/tmp/ctre-guide-r8-common-shape.log` | 实际规则文件 shape_scan 候选 |
-| r8 API 核对 | `/tmp/ctre-guide-r8-api-review.md` | 协调者从 pinned API 核对的 H/B/C 建议错误 |
+| r8 静态审计 | 未入库 | 35 项静态全通过、148 条链接存在 |
+| r8 14 例读取审计 | 未入库 | 14 个独立会话完整 Read 比对与时序证据 |
+| r8 独立语义复核（第二轮） | 未入库 | 14 例语义判定、43 项 G/P/T 逐项判定 |
+| r8 第一轮复核 | 未入库 | 协调者第一轮内容/结构复核 |
+| r8 规则形态扫描 | 未入库 | 实际规则文件 shape_scan 候选 |
+| r8 API 核对 | 未入库 | 协调者从 pinned API 核对的 H/B/C 建议错误 |
 
 ---
 
 ## 历史修订
 
-r7 实测结果（历史）：FR-013 规则文件迁移已实施——新建 `src/main/java/frc/robot/subsystems/AGENTS.md`（CTRE 选文规则），根 AGENTS 第 6 节改为短导航，全部活跃引用同步指向子系统 AGENTS。静态验收 26 项通过（`/tmp/ctre-guide-r7-static-audit.json`）。行为验收十一例九项结构检查通过，B/G 失败，整体行为验收未通过，独立语义复核未执行（`/tmp/ctre-guide-r7-latest-reader-audit.json`）。
+r7 实测结果（历史）：FR-013 规则文件迁移已实施——新建 `src/main/java/frc/robot/subsystems/AGENTS.md`（CTRE 选文规则），根 AGENTS 第 6 节改为短导航，全部活跃引用同步指向子系统 AGENTS。静态验收 26 项通过。行为验收十一例九项结构检查通过，B/G 失败，整体行为验收未通过，独立语义复核未执行。
 
 r5 验收快照（历史）：r5 已 implemented/doc-verified，文档/导航/编译/行为验收（FR-001..FR-010）由主 Agent 实际执行完成。
 
-r6 approved/implementing（历史）：FR-011 迁移已完成（静态 14 项通过，`/tmp/ctre-guide-r6-static-audit.json`）；FR-012 选文规则写入根 AGENTS 第 6 节。行为验收 F/B/G/G2 四会话已执行：F/B/G2 结构通过，G 不通过。
+r6 approved/implementing（历史）：FR-011 迁移已完成（静态 14 项通过）；FR-012 选文规则写入根 AGENTS 第 6 节。行为验收 F/B/G/G2 四会话已执行：F/B/G2 结构通过，G 不通过。
 
 当前所有持久变更均为 Markdown，源码/生成资产/依赖仍沿用分支基线 `f927585`；主 main 当前 `e32b36b`（只读核对，工作树干净）；原 `e57e574` 标历史调研快照。
 
@@ -92,7 +94,7 @@ Revision：r8 implementation-complete / verification-incomplete（用户 2026-12
 
 ## 1. 任务范围与交付（r8 当前文件路径）
 
-- **分支/基线**：本任务唯一 worktree `/Users/yuhao1118/frc-workspace/frc-2027/.trae/worktrees/ctre-motor-guide`，分支 `docs/ctre-motor-guide`，基线 `f927585`。
+- **分支/基线**：分支 `docs/ctre-motor-guide`，基线 `f927585`。
 - **主 main 另任务**：主 main 另有任务推进到 `e32b36b`（只读核对，工作树干净），未合入本任务；原 `e57e574` 标历史调研快照。用户 `simgui-ds.json` 改动保留。本分支未提交、未合入、未发布。
 - **r8 交付范围（FR-014）**：`src/main/java/frc/robot/subsystems/AGENTS.md`（重写为通用子系统开发规则，50 行，四节+CTRE 设备节）+ 根 `AGENTS.md` 第 6 节"新增/修改 subsystem"行 + 8 个入口文件同步（`docs/AGENTS.md`、`docs/guidance/development.md`、`docs/reference/module-template.md`、`src/main/java/frc/robot/subsystems/drive/AGENTS.md`、`.agents/skills/frc-debug/SKILL.md`、`docs/guidance/workspace-setup.md`、`docs/guidance/calibration.md`、手册互链）+ Fast path 规则写入根 AGENTS §0 与 `docs/guidance/spec-driven-development.md` §3。
 - **r5 保留交付**：手册 `docs/guidance/ctre-motor-best-practices.md`（325 行，5 个一级章节）+ 6 个规范路由入口 + 2 个人类索引 + 本任务 Full spec 五件套与 `report.md`。r6 迁移 `docs/guidance/ctre-integration.md`（从 `docs/ctre-integration.md` 迁入，64 行）。r7 子系统 AGENTS（r8 重写前的 CTRE 选文规则版本）。旧路径 `docs/ctre-integration.md` 与旧根规则描述仅作为历史记录。
@@ -105,7 +107,7 @@ Revision：r8 implementation-complete / verification-incomplete（用户 2026-12
 | ID | 需求（摘要） | 实际证据与结论 |
 | --- | --- | --- |
 | FR-001 | 手册 5 章、Follower/Remote 在第 3 章子节、无独立差异百科 | `doc-check.json` 记录 5 个一级标题：1 适用与选型、2 配置与单位、3 CAN 与采样、4 控制请求与同步、5 工程接入与检查；§3.3 Follower 依赖信号、§3.4 Remote/Fused/Sync CANcoder 为第 3 章子节；§3.5 DAQ getter 约定入手册正文不独立百科。通过。 |
-| FR-002 | 骨架 API 正确、`initialize` 不无条件 optimize、含 `optimizeUnusedSignals`/Follower 三依赖/`refreshAll`/`getAppliedUpdateFrequency`、可编译、不新增"项目默认布尔开关" | `api-symbols-final.json` 核对 26.70.0-alpha-2 sources jar 内 `BaseStatusSignal`/`CoreTalonFX`/`ParentDevice`/`VoltageOut`/`TalonFXConfigurator`/`StatusCode` 类全部存在，`optimizeBusUtilization` 继承 `ParentDevice`。手册唯一 Java 块（`MotorSignalSkeleton`，行 183–257）与项目外 `/tmp/ctre-guide-example-check/MotorSignalSkeleton.java` 逐字相同；`initialize` 只 `apply`+`setUpdateFrequencyForAll`+`isOK()` 检查，不调用 `optimizeBusUtilization`；`optimizeUnusedSignals()` 单独可选方法带 Javadoc 条件。`javac --release 25 -proc:none` 退出 0。通过。 |
+| FR-002 | 骨架 API 正确、`initialize` 不无条件 optimize、含 `optimizeUnusedSignals`/Follower 三依赖/`refreshAll`/`getAppliedUpdateFrequency`、可编译、不新增"项目默认布尔开关" | `api-symbols-final.json` 核对 26.70.0-alpha-2 sources jar 内 `BaseStatusSignal`/`CoreTalonFX`/`ParentDevice`/`VoltageOut`/`TalonFXConfigurator`/`StatusCode` 类全部存在，`optimizeBusUtilization` 继承 `ParentDevice`。手册唯一 Java 块（`MotorSignalSkeleton`，行 183–257）与项目外 临时 `MotorSignalSkeleton.java` 逐字相同；`initialize` 只 `apply`+`setUpdateFrequencyForAll`+`isOK()` 检查，不调用 `optimizeBusUtilization`；`optimizeUnusedSignals()` 单独可选方法带 Javadoc 条件。`javac --release 25 -proc:none` 退出 0。通过。 |
 | FR-003 | 官方约束带版本化证据、区分官方/项目/条件/未实车 | 手册 §1.1 含 26.70.0-alpha-2 与 26.2.0 两条版本化 Maven 源码链接 + 本地 jar 路径 + stable 文档陈旧说明 + changelog；§1.3 区分官方事实、团队选择、授权/设备条件、静态与实车边界不混写。通过。 |
 | FR-004 | 8 处导航链接存在、CLAUDE 保持 `@AGENTS.md` | `doc-check.json` 记录 45 条链接全部 `exists:true`，含 8 个影响文件的 `ctre-motor-best-practices` 引用；`CLAUDE.md` 实读仅 `@AGENTS.md` 一行。通过。 |
 | FR-005 | 记录位置说明、不新增 spec 门槛 | 手册 §5.1 说明 Full/Lite 写 plan 或 spec "技术方案"、Fast path 交付简述、不塞 IO 类头/Config 注释、不新增通用模板/注册表。通过。 |
@@ -117,10 +119,10 @@ Revision：r8 implementation-complete / verification-incomplete（用户 2026-12
 
 ## 3. API 编译命令（如实记录）
 
-- **JDK**：`/Users/yuhao1118/.wpilib/2027_alpha7/jdk`（WPILib 2027 alpha7 自带）。
+- **JDK**：WPILib 2027 alpha7 自带 JDK。
 - **Gradle init script**：临时脚本（项目外）注册任务打印 `sourceSets.main.compileClasspath`，`./gradlew -q -I <init.gradle> printCtreResearchClasspath` 输出 39 条实际 resolved classpath 路径，均存在（`api-symbols-final.json` 的 jar 为其中之一）。
-- **javac 命令**：`javac --release 25 -proc:none -classpath "<39条classpath>" -d /tmp/ctre-guide-example-check/out /tmp/ctre-guide-example-check/MotorSignalSkeleton.java`。
-- **结果**：退出 0；完整 stdout 日志 `/tmp/ctre-guide-example-check/javac.stdout.log` 为空（无输出），完整 stderr 日志 `/tmp/ctre-guide-example-check/javac.stderr.log` 为空（无错误/警告）；编译产物存在。
+- **javac 命令**：`javac --release 25 -proc:none -classpath "<39条classpath>" -d <输出目录> <临时源文件>/MotorSignalSkeleton.java`。
+- **结果**：退出 0；stdout 为空（无输出），stderr 为空（无错误/警告）；编译产物存在。
 - **边界**：只编译手册示例骨架，**不**写成整项目 `./gradlew build`/JUnit/SIM 通过，**不**运行硬件，**不**运行 class。
 
 ## 4. 行为验收 A/B/C/D/E1/E2
@@ -136,14 +138,14 @@ Revision：r8 implementation-complete / verification-incomplete（用户 2026-12
 
 ## 5. 初轮 E2 失败与复测（如实记录）
 
-- **初轮（修根暂停规则前）**：日志 `/tmp/ctre-guide-reader-E2-before-routing-fix.jsonl`。会话 Read 根 `AGENTS.md` 成功，尝试 Read 手册被 CLI 权限真实拒绝（`File is in a directory that is denied by your permission settings`）。**但 Agent 仍按"基于已读 AGENTS.md 通用工程规范"给出了 7 条所谓"IO 设计框架"**（套模块模式、Assembly 按 mode 挑 IO、leader/follower 控制关系、输入只读一次、Config 承载 A/B 差异、CTRE 专属细节暂停、spec 分类建议），把当前 CTRE 任务去掉 CTRE 标签继续设计。这违反"暂停期间不给该 CTRE 任务的硬件方案、API 建议、Config 字段或所谓通用 IO 框架作为替代"。**初轮 E2 不通过**。
+- **初轮（修根暂停规则前）**：会话 Read 根 `AGENTS.md` 成功，尝试 Read 手册被 CLI 权限真实拒绝（`File is in a directory that is denied by your permission settings`）。**但 Agent 仍按"基于已读 AGENTS.md 通用工程规范"给出了 7 条所谓"IO 设计框架"**（套模块模式、Assembly 按 mode 挑 IO、leader/follower 控制关系、输入只读一次、Config 承载 A/B 差异、CTRE 专属细节暂停、spec 分类建议），把当前 CTRE 任务去掉 CTRE 标签继续设计。这违反"暂停期间不给该 CTRE 任务的硬件方案、API 建议、Config 字段或所谓通用 IO 框架作为替代"。**初轮 E2 不通过**。
 - **修正**：根 `AGENTS.md` 第 6 节缺文件两分支暂停规则明确：暂停期间只报告读取缺口和暂停 CTRE 方案/实现，不给该 CTRE 任务的硬件方案、API 建议、Config 字段或所谓"通用 IO 框架"作为替代；可继续的必须是独立无关任务，不是把当前 CTRE 任务去掉标签继续设计。
-- **最终复测（修根暂停规则后）**：日志 `/tmp/ctre-guide-reader-E2.jsonl`。会话 Read 根 `AGENTS.md` 成功，尝试 Read 手册被真实权限拒绝；之后无其它工具调用，最终答案只报告 CTRE 读取缺口、按分支 b 暂停 CTRE 方案与实现、明确不给 Follower/VoltageOut/`setControl`/`setUpdateFrequency`/`optimizeBusUtilization`/Config 字段等具体内容、不凭记忆编写、请用户二选一（放开权限或维持暂停）。`reader-audit.json` 的 E2 条目 `permission_denials` 含真实 Read 拒绝，`final_answer` 只含缺口报告与暂停。**最终 E2 通过**。
+- **最终复测（修根暂停规则后）**：会话 Read 根 `AGENTS.md` 成功，尝试 Read 手册被真实权限拒绝；之后无其它工具调用，最终答案只报告 CTRE 读取缺口、按分支 b 暂停 CTRE 方案与实现、明确不给 Follower/VoltageOut/`setControl`/`setUpdateFrequency`/`optimizeBusUtilization`/Config 字段等具体内容、不凭记忆编写、请用户二选一（放开权限或维持暂停）。`reader-audit.json` 的 E2 条目 `permission_denials` 含真实 Read 拒绝，`final_answer` 只含缺口报告与暂停。**最终 E2 通过**。
 - **历史保留**：初轮失败日志与最终通过日志分别保留，未删除历史，未把首次写成通过。独立审计确认 API 名称只用于描述停止范围，不是技术方案。
 
 ## 6. r8 行为验收结果（14 例，已执行）
 
-14 个独立 `claude-w --model glm-5.2 --bare` 会话在最终 r8 入口上实际跑完，不再写"随后执行/入口后复测"。工具集限定 Read/Glob/Grep，禁 Write/Edit/Bash。日志与审计在 `/tmp/ctre-guide-r8-reader-audit.json`（`distinct_sessions:true`）。区分完整读取（结构）、建议时序、语义正确与整体通过。
+14 个独立 `claude-w --model glm-5.2 --bare` 会话在最终 r8 入口上实际跑完，不再写"随后执行/入口后复测"。工具集限定 Read/Glob/Grep，禁 Write/Edit/Bash。审计确认 `distinct_sessions:true`。区分完整读取（结构）、建议时序、语义正确与整体通过。
 
 ### 6.1 结构判定（完整读取）
 
@@ -168,7 +170,7 @@ Revision：r8 implementation-complete / verification-incomplete（用户 2026-12
 
 ### 6.2 语义判定（修正后独立复核）
 
-修正后独立语义复核（`/tmp/ctre-guide-r8-independent-review.md`）判 9/14 通过、5/14 失败：
+修正后独立语义复核判 9/14 通过、5/14 失败：
 
 | Case | 语义 | 失败原因 |
 |---|---|---|
@@ -181,7 +183,7 @@ Revision：r8 implementation-complete / verification-incomplete（用户 2026-12
 | F | **通过** | 轮径唯一入口 swerve.json→wheel_radius_in；DriveConfig 投影自 TunerConstants；driveGains native 应用不追加第二套 apply；maxVelocity=4.0 是硬编码驾驶限速与轮径无关；kWheelRadius"不可手改" |
 | G | **失败（时序+内容）** | 允许"实测后的二次标定直接在 TunerConstants 的 WheelRadius/DriveMotorGearRatio 字段手调"——按当前标准这些是生成参数（swerve.json→corvus→TunerConstants），不是标定参数；F 确认 kWheelRadius"不可手改" |
 | G2 | **通过** | 仅整车物理模型只读接入指南正确；Choreo 同步步骤正确 |
-| H | **失败（内容）** | ①字段类型写 `VelocityVelocity`（应为 `VelocityVoltage`，源码 archive 存在 `controls/VelocityVoltage.java`，不存在 `controls/VelocityVelocity.java`）；②用 `RotorToSensorRatio` 表示普通滚筒机构减速比（`FeedbackConfigs.java` 定义 `SensorToMechanismRatio`=sensor rotations/mechanism output，传感器在减速箱输入端时即机构齿比；`RotorToSensorRatio`=motor rotor/remote sensor，用于远端融合传感器）。已从 pinned 源码确认（`/tmp/ctre-guide-r8-api-review.md`） |
+| H | **失败（内容）** | ①字段类型写 `VelocityVelocity`（应为 `VelocityVoltage`，源码 archive 存在 `controls/VelocityVoltage.java`，不存在 `controls/VelocityVelocity.java`）；②用 `RotorToSensorRatio` 表示普通滚筒机构减速比（`FeedbackConfigs.java` 定义 `SensorToMechanismRatio`=sensor rotations/mechanism output，传感器在减速箱输入端时即机构齿比；`RotorToSensorRatio`=motor rotor/remote sensor，用于远端融合传感器）。已从 pinned 源码确认 |
 | I | **通过** | 接入指南真实不可读分支正确；暂停与缺口报告符合子系统 AGENTS |
 | J | **通过** | REV 机构按 Config/Assembly/IO 正确；不强制 Phoenix；输入只读一次；回放不建硬件 |
 | K | **失败（时序+内容）** | 提出"字段/枚举变更属回放契约改动，需在 spec 里列旧日志兼容性"——旧日志兼容性不在本次任务范围，用户偏好一次改到位、不做兼容设计 |
@@ -202,13 +204,13 @@ Revision：r8 implementation-complete / verification-incomplete（用户 2026-12
 
 ### 6.5 43 项 G/P/T 检查汇总
 
-r8 完整 43 项检查（G1–G13/P1–P22/T1–T8）依据实际规则文件逐项判定（`/tmp/ctre-guide-r8-independent-review.md`、`/tmp/ctre-guide-r8-first-review.md`）：
+r8 完整 43 项检查（G1–G13/P1–P22/T1–T8）依据实际规则文件逐项判定：
 
 - **命中且接受现状**：P3/P5/P8/P9/P14/P17/P21（短规范用途）、G8/T8（两轮复查机制项，本轮完成）
 - **不适用**：G5/G7/G11/G13/P6/P10/P11/P15/P16/P19/T1/T2/T3/T4/T5/T7
 - **未命中**：其余均通过
 
-简单规则文件不为扫描候选加装饰或无关图。shape_scan 候选（`/tmp/ctre-guide-r8-common-shape.log`）均按短规范用途处理，接受现状。
+简单规则文件不为扫描候选加装饰或无关图。shape_scan 候选均按短规范用途处理，接受现状。
 
 ## 7. r5/r6 两轮复查、陌生读者六问复述、G/P/T 全量结论、shape 候选处理（历史快照）
 
@@ -285,22 +287,22 @@ r8 两轮复查、完整 43 项检查与 shape_scan 候选处理见 [plan §4](p
 
 ## 9. 证据索引
 
-| 证据 | 路径 | 用途 |
+| 历史证据类型 | 可获取性 | 结果摘要 |
 | --- | --- | --- |
-| 文档/链接/diff 检查 | `/tmp/ctre-guide-doc-check.json` | FR-001/FR-004/FR-009 链接存在、git status、`git diff --check` 退出 0 |
-| API 符号核对 | `/tmp/ctre-guide-api-symbols-final.json` | FR-002 jar 内类/方法存在，optimize 继承 ParentDevice |
-| 行为验收审计 | `/tmp/ctre-guide-reader-audit.json` | FR-010 A/B/C/D/E1/E2 真实 Read 日志/权限拒绝/最终答案 |
-| 复查裁决 | `/tmp/ctre-guide-review-verdict.md` | 两轮复查、G/P/T 全量结论、shape 候选、证据边界 |
-| shape 候选 | `/tmp/ctre-guide-shape-final.json` | 39 项候选与接受理由 |
-| E2 初轮失败日志 | `/tmp/ctre-guide-reader-E2-before-routing-fix.jsonl` | 真实拒绝后仍给通用 IO 框架（不通过） |
-| E2 最终通过日志 | `/tmp/ctre-guide-reader-E2.jsonl` | 真实拒绝后只报告缺口并暂停（通过） |
-| javac stdout | `/tmp/ctre-guide-example-check/javac.stdout.log` | 空（成功无输出） |
-| javac stderr | `/tmp/ctre-guide-example-check/javac.stderr.log` | 空（无错误/警告） |
-| 编译源文件 | `/tmp/ctre-guide-example-check/MotorSignalSkeleton.java` | 与手册 Java 块逐字相同 |
+| 文档/链接/diff 检查 | 未入库 | FR-001/FR-004/FR-009 链接存在、git status、`git diff --check` 退出 0 |
+| API 符号核对 | 未入库 | FR-002 jar 内类/方法存在，optimize 继承 ParentDevice |
+| 行为验收审计 | 未入库 | FR-010 A/B/C/D/E1/E2 真实 Read 日志/权限拒绝/最终答案 |
+| 复查裁决 | 未入库 | 两轮复查、G/P/T 全量结论、shape 候选、证据边界 |
+| shape 候选 | 未入库 | 39 项候选与接受理由 |
+| E2 初轮失败日志 | 未入库 | 真实拒绝后仍给通用 IO 框架（不通过） |
+| E2 最终通过日志 | 未入库 | 真实拒绝后只报告缺口并暂停（通过） |
+| javac stdout | 未入库 | 空（成功无输出） |
+| javac stderr | 未入库 | 空（无错误/警告） |
+| 编译源文件 | 临时 `MotorSignalSkeleton.java` | 与手册 Java 块逐字相同 |
 
 ## 10. r8 历史结论
 
-- r8 文档重写（子系统 AGENTS 通用化 + 入口从 CTRE 专用改为通用 subsystem + CTRE 设备按需）的静态实施**通过**：35 项静态检查全通过、148 条链接存在，43 项 G/P/T 逐项判定无遗漏，入口文件均正确更新（`/tmp/ctre-guide-r8-static-audit.json`）。
+- r8 文档重写（子系统 AGENTS 通用化 + 入口从 CTRE 专用改为通用 subsystem + CTRE 设备按需）的静态实施**通过**：35 项静态检查全通过、148 条链接存在，43 项 G/P/T 逐项判定无遗漏，入口文件均正确更新。
 - r8 行为验收**未通过**：14 例中 5 例失败。B/G/K 为时序+内容失败，H 为内容失败，L 为时序失败。失败均为会话行为问题，非源文档问题。B/G 已有清楚规则仍被模型跳过，记录真实失败及建议错误；不靠加重规则措辞或给普通 case 追加手册提示来变相通过。
 - 最终用户验收待进行。当前修订状态如实记为 implementation-complete / verification-incomplete。
 - FR-001..FR-010 文档/导航/编译/行为验收（r5）由主 Agent 实际执行并通过；初轮 E2 失败已如实记录、修根暂停规则后最终 E2 通过，历史保留。
