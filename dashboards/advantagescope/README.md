@@ -1,6 +1,6 @@
 # AdvantageScope 布局
 
-`drive.json / vision.json / auto.json` 使用 AdvantageScope 4.x 保存布局结构。导入布局后打开 `logs/` 下的 `.wpilog` 日志；场地页使用官方内置 `FRC:Axes` 通用坐标网格，无需私有机器人模型或 2027 场地资产。
+`drive.json / vision.json / auto.json` 使用 AdvantageScope 4.x 保存布局结构。导入布局后打开实际日志：手动 SIM 默认写到 `logs/`，`simAcceptance` 则打开终端输出的本次 `source.wpilog`；场地页使用官方内置 `FRC:Axes` 通用坐标网格，无需私有机器人模型或 2027 场地资产。
 
 四种颜色对应 GroundTruth、FusedPose、OdometryOnly、TargetPose，均为固定蓝方坐标。底盘图显示速度/供电，视觉图显示残差与决定，自动图显示阶段和灯效来源。批量 harness 日志没有完整灯效/调度数据，这些曲线只在完整 Robot 日志中出现。
 
@@ -20,8 +20,8 @@
 1. 在 AdvantageScope 的自定义资产目录中加入 [Field3d_6766TrainingV3](assets/Field3d_6766TrainingV3/) 和 [Robot_6766Training](assets/Robot_6766Training/) 两个完整目录。已有个人资产请保留。也可以把用户资产路径指向本仓库的 [assets](assets/)。重载资产，确认场地列表出现 6766 Training。若曾安装同名旧模型，请先把旧资产文件夹移出搜索目录，重载后应看到[灰色地毯、黄边直坡和透明驾驶站](../../specs/20261221-frc-simulation/report.md#练习场外观对照)，机器人列表里有 6766 Practice。
 2. 运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。导入 [training.json](training.json)，在 **File → Connect to Simulator → NetworkTables (AdvantageKit)** 连接本机。若只看见场地没有车，核对菜单末尾是否有 `(AdvantageKit)`。普通 NetworkTables 保留 `/AdvantageKit` 前缀，与本布局及原始日志的字段路径不同。这是 AdvantageScope 27 alpha 6 导出的原生布局。也可直接打开本次源日志。
 3. [摆场单](../../simulation/fields/practice/README.md)给出各起点。[自动路线](../../src/main/deploy/README.md)由机器人提供，手动可自由开。黄框是本车保险杠的水平投影，青线是预览。自动时按需打开绿色 `FusedPose`、青色 `Auto/TargetPose`，同一时刻比较程序估计、跟随目标和实车模型。
-4. 在「车辆与自动」核对本次世界、路线文件、结果和退出原因。车辆停了也要看停在哪里。直接重启自动时，程序估计可以重置，实际车不会跟着移回起点。
-5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可打开[同起和错峰两份示例波形](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
+4. 在「车辆与自动」核对本次世界、路线文件、结果和退出原因。车辆停了也要看停在哪里。切换或重新启动自动前先手动摆回对应起点，核对车头和路线预览；程序估计可以重置，实际车不会跟着移回起点。
+5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可参看[同起和错峰的示例波形截图](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶也记录曝光，但不会主动遮挡。
 7. [固定侧撞](../../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞日志中，红框和内置 KitBot 代表测试车，黄框是本车。实际碰撞看 `Simulation/Arena/ContactPair` 与冲量。单车日志中红框和测试车会消失。
 
