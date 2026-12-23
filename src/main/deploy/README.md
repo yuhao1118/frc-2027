@@ -9,7 +9,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ## 通用练习路线
 
-[练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。自动项目、轨迹文件和驾驶站选项随机器人程序提供。手动可以按自己的路线开。运行前先摆正车身，选择项目只切换预览。自动开始会重设定位，车身还在原处。
+[练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。桌面训练有七个项目，专用实车练习包只提供四个标准项目；正式包不包含该练习场的项目与布局。手动可以按自己的路线开。运行前先摆正车身，选择项目只切换预览。自动开始会重设定位，车身还在原处。
 
 | 动作 | 标准自动 | 开放自动，仅桌面 | 起点与观察重点 |
 | --- | --- | --- | --- |
@@ -44,5 +44,5 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 - 在官方 Choreo 打开[本车项目](choreo/practice-v3-6766-a.chor)，核对几何和动力输入后重求解，保留每段的停车、通过事件和裸名。路线由 `PracticeRoutes` 声明，`AutoFactory` 预热，普通 OpMode 在 DS 登记。换增益只改机器人控制和对照试验。
 - 本车求解用 Choreo 2027.0.0-alpha-3。输入 46.2 kg、10.111 kg·m²、轮心 (±0.301361, ±0.301361) m、轮半径 50.8 mm、减速比 6.12245、摩擦系数 1.2。保险杠 0.90 × 0.90 m，Kraken X60 FOC 按 5785 rpm、60 A 估算轴端 1.180 N·m。外廓与电流是练习假设。核对本车实测后再用。
-- 运行 `./gradlew build` 生成正式包，排除练习项目、练习 OpMode 和训练标签资源。`./gradlew build -PpracticeBuild=practice-v3` 仅构建练习包，带标签布局、四个标准项目和四份标准轨迹。两者都走 `Main`，均不携带物理库。两条命令都不会下载到实车。
+- 运行 `./gradlew build` 生成正式包，排除练习项目、练习 OpMode 和训练标签资源。`./gradlew build -PpracticeBuild=practice-v3` 仅构建练习包，带标签布局、四个标准项目和四份标准轨迹。两者都走 `Main`，均不携带物理库。两条命令都不会下载到实车。部署专用练习包需在现场授权后使用同一个 `-PpracticeBuild=practice-v3` 选项；恢复正式包时不得带这个选项，同时按[场地交接步骤](../../../simulation/fields/practice/README.md#现场怎样摆)恢复相机布局。部署任务不会删除设备上残留的静态文件（`deleteOldFiles=false`），但正式包不含练习 OpMode 或练习场资源，残留轨迹不会自行成为练习入口。
 - 每次从 `Auto/TrajectoryName` 核对实际文件，按 `Auto/Phase` 对照目标、融合位置和仿真车身。跟随器的到位、超时和停车保护始终生效。换车后先查[净空和自动验收](../../../docs/reference/verification-scenarios.md#物理训练场)。
