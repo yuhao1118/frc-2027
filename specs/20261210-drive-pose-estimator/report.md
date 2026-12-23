@@ -1,5 +1,7 @@
 # 验收报告
 
+以下保留历史验收结果摘要。原始日志、临时取证文件及未随报告提交的截图不在 Git 中；本报告不提供这些文件的下载。需要新的证据，请按相应试验方法重新采集。
+
 分支与基线：`refactor/localization-into-drive`（worktree `.trae/worktrees/drive-pose-estimator`），基线 `main` `349d017`。spec revision：r1。
 
 ## 最终行为
@@ -17,15 +19,15 @@
 | --- | --- |
 | 代码检查 | test-plan 第 1 节的 grep 结果均符合预期 |
 | 普通测试 | `./gradlew spotlessApply build` 通过，98 项测试，失败、错误和跳过均为 0 |
-| 回放对照 | 用改动前的源日志 `.trae/evidence/localization-ownership/after-source.wpilog` 回放。`FusedPose`（559 个样本）、`AcceptedVision`（559 个）、`OdometryOnly`、`Quality`、`FusionParameters`、`RejectedSamples` 的值和时间戳与源日志逐样本一致；三台相机的 `Vision/<相机>/Decision` 一致 |
+| 回放对照 | 用改动前的源日志 （历史源日志未入库） 回放。`FusedPose`（559 个样本）、`AcceptedVision`（559 个）、`OdometryOnly`、`Quality`、`FusionParameters`、`RejectedSamples` 的值和时间戳与源日志逐样本一致；三台相机的 `Vision/<相机>/Decision` 一致 |
 | 回放对照（同名字段） | `replay-compare` 比较 70 对输出，68 对一致。`Console` 和 `Scheduler/Events` 有差异，与改动前的回放记录相同 |
 | 仿真 | 机器人放在 (2, 2, 0)，由项目外的临时入口运行真实 `Robot` 并注入 DS 状态：禁用 5 秒，遥控使能 10 秒，禁用 2 秒。使能期间的 335 个样本里，`Drive/Quality` 全部为 `VISION`，`Drive/Healthy` 全部为 `true`，`Drive/Request` 全部为 `Idle`。`Drive/FusedPose` 的中位数是 (2.00005, 1.9999)，`Simulation/GroundTruth` 是 (2, 2)，最大偏差 1.7 mm |
-| AdvantageScope：布局绑定 | 导入仓库里的 `dashboards/advantagescope/drive.json` 并打开上面的仿真日志。3D 页的位姿绑定显示为 `/RealOutputs/Drive/FusedPose`、`/RealOutputs/Drive/OdometryOnly` 和 `/RealOutputs/Simulation/GroundTruth`。截图保存在 `.trae/evidence/drive-pose-estimator/advantagescope-drive-layout-3d.png` |
+| AdvantageScope：布局绑定 | 导入仓库里的 `dashboards/advantagescope/drive.json` 并打开上面的仿真日志。3D 页的位姿绑定显示为 `/RealOutputs/Drive/FusedPose`、`/RealOutputs/Drive/OdometryOnly` 和 `/RealOutputs/Simulation/GroundTruth`；历史截图未入库 |
 | AdvantageScope：3D 画面 | 机器人显示在 `Drive/FusedPose` 处，与 `Simulation/GroundTruth` 重合。截图保存在同目录的 `advantagescope-drive-robot-3d.png` 和近景 `advantagescope-drive-robot-3d-closeup.png`。截图里 Poses 列表的读数是：`/RealOutputs/Drive/FusedPose` 为 (2.000 m, 2.000 m)，`/RealOutputs/Simulation/GroundTruth` 为 (2.000 m, 2.000 m)，`/RealOutputs/Drive/OdometryOnly` 为 (1.998 m, 2.001 m)。时间轴光标在使能时间段内 |
 
 这两张 3D 截图用的是布局的临时副本，不是仓库布局原样。仓库布局没有机器人源，副本在 3D 页加了两个源：绑定 `/RealOutputs/Drive/FusedPose` 的机器人（`type: "robot"`）和显示真值的半透明模型（`type: "ghost"`，绑定 `/RealOutputs/Simulation/GroundTruth`）。仓库文件没有因此改动。截图由子代理操作桌面完成，主助手读图核对了画面内容。
 
-日志和中间结果在 `.trae/evidence/drive-pose-estimator/`：`sim-static.wpilog`、`sim-static-enabled.csv`、`after-source_replayed.wpilog`。
+本轮静止仿真和回放结果见上表。
 
 ## 未验证
 
@@ -39,7 +41,7 @@
 
 - 分支改名。`refactor/drive-pose-estimator` 改为 `refactor/localization-into-drive`；worktree 目录和 spec 目录的名字没有变。
 - 回放和仿真的运行方式。test-plan 写的是用 `./gradlew run`，实际用项目外的临时入口运行同一个 `Robot` 主类，没有占用 Gradle 进程。
-- 证据位置。源日志没有复制到任务工作区的 `logs/`，回放在 `/tmp/frc-debug/dp/replay/` 完成，结果复制到 `.trae/evidence/drive-pose-estimator/`。
+- 证据范围。原始记录未入库，不能从 Git 取得本次历史回放文件。
 
 ## 顺带发现（不在本次范围）
 
