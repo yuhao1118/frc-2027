@@ -7,10 +7,10 @@
 ## 第一次开车
 
 ```sh
-./gradlew run -PsimInput=gui
+./gradlew run -PsimInput=gui -Dfrc.sim.pose=5,4,0
 ```
 
-按[人辅助验收](../../../docs/guidance/acceptance.md#人辅助验收)选择蓝方与 0 号驾驶口，按[驾驶训练场](../../../dashboards/advantagescope/README.md#驾驶训练场)导入布局。手动开车时可以漏桩、逆穿或停下来换方向。[驾驶画面](../../../specs/20261221-frc-simulation/report.md#练习场外观对照)里，白十字对应 L、S，黄十字在 (5,4)，蓝、红短线分别经过 P、Q。完整的测量线保留在上面的摆场图里。
+这里显式放在黄色十字 (5,4)，便于按下列路线驾驶；不指定摆位时默认从 (2,2,0°) 开始。按[人辅助验收](../../../docs/guidance/acceptance.md#人辅助验收)选择蓝方与 0 号驾驶口，按[驾驶训练场](../../../dashboards/advantagescope/README.md#驾驶训练场)导入布局。手动开车时可以漏桩、逆穿或停下来换方向。[驾驶画面](../../../specs/20261221-frc-simulation/report.md#练习场外观对照)里，白十字对应 L、S，黄十字在 (5,4)，蓝、红短线分别经过 P、Q。完整的测量线保留在上面的摆场图里。
 
 1. 从黄色十字 (5,4) 出发，绕过中央桁架，穿红方窄门或走外线，绕过末柱后停入绿框。
 2. 平路沿 y=5.80 驶过北柱与坡口之间的间隙。下一趟沿 y=7.15 正对双面直坡。两趟都去同一个绿框，比较车身姿态、打滑和停稳位置。
@@ -23,7 +23,7 @@
 ./gradlew run -PsimInput=gui -Dfrc.sim.pose=8.5,7.15,0 -PframeClearanceMm=100
 ```
 
-坡脊位于 (12, 7.15)，高约 165 mm，两面各 15°。**仅仿真**，不作为实地坡道施工图。按住右肩键缓慢靠近，再试松开肩键加速。回看时用[车底视图](../../../dashboards/advantagescope/README.md#怎么看出车架在坡上)分辨托底和离地，也可[用软件手柄重跑](../../../docs/reference/verification-scenarios.md#冲坡回中和托底)。下方四项自动都走平路，无需实搭这座坡。
+坡脊位于 (12, 7.15)，高约 165 mm，两面各 15°。**仅仿真**，不作为实地坡道施工图。按住右肩键缓慢靠近，再试松开肩键加速。回看时用[车底视图](../../../dashboards/advantagescope/README.md#怎么看出车架在坡上)分辨托底和离地，也可[用软件手柄重跑](../../../docs/reference/verification-scenarios.md#冲坡回中和托底)。下方标准和开放自动项目都走平路，无需实搭这座坡。
 
 **机器人提供自动路线。** 场地只管摆车，车头初始朝 +X。控制程序在驾驶站提供[七个项目和轨迹图](../../../src/main/deploy/README.md#通用练习路线)。选择路线时车身不会移动。
 
