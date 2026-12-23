@@ -1,6 +1,6 @@
 # 工作区搭建
 
-**项目 setup 默认按完整工作站搭建**，包括下表各步。以[工作站工具清单](environment.md#41-完整工作站)为准，逐项检查、补装缺项并记录结果。**只编译**时核对[编译必需项](environment.md#1-编译必需项)，进入项目根运行 [README 的构建命令](../../README.md#快速启动)即可。修复单项工具时直接进入对应步骤。
+**项目 setup 默认按完整工作站搭建**，包括下表各步。以[工作站工具清单](environment.md#41-完整工作站)为准，逐项检查、补装缺项并记录结果。**只编译**时核对[编译必需项](environment.md#1-编译必需项)，进入项目根运行 `./gradlew :compileJava`（Windows 用 `.\gradlew.bat :compileJava`）即可；完整 `build` 含物理测试，需先准备[桌面物理库](#桌面物理库)的 C 工具链。修复单项工具时直接进入对应步骤。
 
 | 步骤 | 操作 | 完成条件 |
 | --- | --- | --- |
@@ -198,14 +198,14 @@ foreach ($repository in $repositories) {
 
 ## 4. 构建与仿真
 
-从原先的项目根执行，保持当前任务 worktree 的源码与产物对应。第 3 节保存的 `PROJECT_ROOT` / `$projectRoot` 是当前工作区，不是主克隆：
+先确认下方[桌面物理库](#桌面物理库)所需的 CMake 和编译工具已安装，再从原先的项目根执行，保持当前任务 worktree 的源码与产物对应。第 3 节保存的 `PROJECT_ROOT` / `$projectRoot` 是当前工作区，不是主克隆：
 
 macOS / Linux：
 
 ```sh
 cd "$PROJECT_ROOT"
 ./gradlew --version
-./gradlew build
+./gradlew build simChecks
 ```
 
 Windows PowerShell：
@@ -213,10 +213,10 @@ Windows PowerShell：
 ```powershell
 Set-Location $projectRoot
 .\gradlew.bat --version
-.\gradlew.bat build
+.\gradlew.bat build simChecks
 ```
 
-确认 Wrapper 的 JVM 是 25，构建成功并查看测试结果。首次下载依赖较慢；失败时保留第一条错误，按环境指南处理，不能把下载或 JNI 错误当作代码已通过。`./gradlew build` 会把 DS 仿真扩展 JNI 提取到 `build/jni/release/`（macOS/Linux）或 `build\jni\release\`（Windows）。
+确认 Wrapper 的 JVM 是 25，构建成功并查看普通测试、仿真库测试和驾驶站输入检查结果。`simChecks` 不启动整车；下一节再独立检查整车动作。首次下载依赖较慢；失败时保留第一条错误，按环境指南处理，不能把下载或 JNI 错误当作代码已通过。`./gradlew build` 会把 DS 仿真扩展 JNI 提取到 `build/jni/release/`（macOS/Linux）或 `build\jni\release\`（Windows）。
 
 ### 桌面物理库
 
