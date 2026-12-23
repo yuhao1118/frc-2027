@@ -4,7 +4,7 @@
 
 ## 实际目录
 
-[改前完整目录](spec.md#完整目标目录和包名)为 r5。下面列出 r6 全部生产类，省略 .java，括号里写原名或拆分来源。目录就是源码根下的包路径。三个桌面源码根不交叠，库沿用 org.frcsim。
+[改前完整目录](https://github.com/yuhao1118/frc-2027/blob/757d7b72f7af21c55bfebe6cdc02e4ffc914ad18/specs/20261223-simulation-layout/spec.md#完整目标目录和包名)为 r5。下面列出 r6 全部生产类，省略 .java，括号里写原名或拆分来源。目录就是源码根下的包路径。三个桌面源码根不交叠，库沿用 org.frcsim。
 
 ```text
 simulation/
@@ -107,6 +107,6 @@ Practice 持有版本、尺寸、区域、软桩及封路布置。Obstacles 保�
 
 SwerveChassis 直接读写世界和轮轴，MujocoTireContacts 直接操作原生载荷行并请求复算。两者留在 physics，依赖 swerve，反向依赖为零。保留 SwerveChassis 公开名，TireContacts 在包内改名标明引擎归属。把四类全移会引入世界和车辆相互依赖，或让调用方接触原生数据。JNI 名称、C、内存布局、接触算法和步长皆不动。
 
-## 同步位置
+## 构建与源码根
 
-沿 Gradle 的 simhardware、simadapter、course、test、simtest 和独立库示例逐一核对。测试源码按新包迁移，更新 ServiceLoader 断言、业务场景与导入。维护 simulation/README.md、练习场说明、根导航、架构、CTRE 接入、视觉规则和仪表盘来源中实际失效的路径。旧验收链接固定到 r5 或对应历史版本。保留旧记录，不沿用旧截图证明新行为。
+[settings.gradle](../../settings.gradle) 将独立项目 `:simulation` 定位到 `simulation/core`。[桌面源码集](../../gradle/simtest.gradle)由根项目编译。设备、场地和车型分别以 devices、fields 和 robots/combat-a/java 为源码根，包名从下一层算起。驾驶站的 common、wpilib2027 和 tests 沿用各自的源码根，包名 sim 对应同名子目录。

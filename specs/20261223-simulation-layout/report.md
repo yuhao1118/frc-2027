@@ -4,6 +4,16 @@
 
 **383 项普通测试通过。六个整车场景首轮通过四个，另外两个复测通过。** Zed 导入与重载都能找到 11 个定义。实时仿真仍有偶发丢时和采样中断，不能保证每次都能跑完。
 
+## 导入问题的前后对照
+
+| Zed 检查 | main 与 r4 | r5 | r6 |
+| --- | ---: | ---: | ---: |
+| 定义跳转 | 8/11 | 11/11 | 11/11 |
+| 驾驶站包及引用错误 | 294 | 0 | 0 |
+| AutoLog 重复类型诊断 | 6 | 6 | 6 |
+
+r5 将独立库移出根工程的桌面源码目录，并对齐驾驶站包路径。沿用 r4 旧索引时，相机构造器一度跳到 Object.java，重新导入该测试工作区后恢复。[r5 原始验收](https://github.com/yuhao1118/frc-2027/blob/757d7b72f7af21c55bfebe6cdc02e4ffc914ad18/specs/20261223-simulation-layout/spec.md#5-最终结果)保留当时的 382 项测试、两张场地图和首次手动驾驶丢时 8 ms 的记录。下文按最终包名和 r6 运行结果验收。
+
 ## 开车与日志
 
 在 macOS、WPILib 2027 alpha 7、JDK 25 下，按测试计划逐条运行 `./gradlew --offline simAcceptance`。表内是 .trae/acceptance 下的运行编号前八位，时段为机器人时钟秒数。r5 手动和通道沿用上轮样本，另四项在独立的 r5 工作区补跑。两张图均来自本次 r6 的 source.wpilog，使用 AdvantageScope 的 training 布局。
@@ -53,4 +63,4 @@
 - **普通测试**　清理根项目和独立库后执行 `./gradlew --offline spotlessCheck :simulation:check :simulation:passage build simChecks compileSimtestJava`。机器人 303、独立库 74、驾驶站 6，XML 中零失败、零跳过。对照 r5 测试方法无删除，新增软桩与两种封路占地检查。覆盖四图、硬限位、重复接线、失败关闭、恢复 HAL、混装相机和倾斜投影。普通测试的 VisionRig 改用实际装配，混装时 Limelight 的测试种子改为按相机名叠加，不再受前面 PhotonVision 镜头数量影响。整车的种子规则未改。未逐个注入厂商内部异常。
 - **边界**　正式 jar 未包含桌面实现、服务注册、练习场及练习路线。桌面服务仅登记 combata.CombatASimulation。独立示例通过。传感器和日志共用同一批车身姿态。
 - **Zed**　1.33.0，Java 扩展 6.8.30，JDT LS 1.64.0。首次导入与重载分别 11/11。窗口中用 F12 复核 ExposureCamera 构造器、ArenaLayout.mark 和 RobotContainer.SimHardware。驾驶站包错误为零。仍有 6 条基线已有的 AutoLog 重复类型诊断，涉及 bin 与 build 两处生成目录。
-- **范围**　按已确认的 r6 实施，未恢复主动防守、独立判分或原地重启。VS Code 和 IntelliJ IDEA 未安装，按约定跳过。未验外部 DS、实体手柄、实车及完整 REPLAY。提交至原草稿 PR 供审阅，未合并。
+- **范围**　按已确认的 r6 实施，未恢复主动防守、独立判分或原地重启。VS Code 和 IntelliJ IDEA 未安装，按约定跳过。未验外部 DS、实体手柄、实车及完整 REPLAY。合并状态见页首 PR。
