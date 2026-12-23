@@ -1,5 +1,7 @@
 # 验收报告
 
+以下保留历史验收结果摘要。原始日志、临时取证文件及未随报告提交的截图不在 Git 中；本报告不提供这些文件的下载。需要新的证据，请按相应试验方法重新采集。
+
 [PR #4](https://github.com/yuhao1118/frc-2027/pull/4) · `codex/agent-governance` · 基线 `80fee95` · [r2 任务记录](spec.md)。2026-12-17 至 18 日，macOS 27.3 arm64、Temurin 25.0.4.1、WPILib 2027.0.0-alpha-8。
 
 **当前结果**为普通测试 179/179、输入检查 5/5。手柄扩展后的直线、禁用、重跑、驾驶、电梯通过。独立弧线复跑 8 次，4 次超时。自动验收能报告失败，停车稳定性仍待查。以下区分本次最新实现 `f44468f`、此前阶段和未验证项。
@@ -43,7 +45,7 @@
 
 ## 无窗口整车仿真
 
-按 `./gradlew --offline simAcceptance -Pscenario=名称` 逐次运行。蓝方，起点 `2,2,0`，种子 `6766`，桌面 HAL 输入。每次都有独立 `source.wpilog`、`run.txt`、`session.txt`（完成）、JUnit XML 和 HTML 报告。手柄扩展阶段已核对 34 个目录。下表单元格记录 UUID 前八位、JUnit 判定和日志使能时段（秒）。当前改动的证据在 `.trae/acceptance/<场景>-<UUID>/`。本轮手柄对照基线用 `git archive e329a99` 解出后独立构建，证据在 `.trae/sim-gamepads/base-e329a99/.trae/acceptance/`，其 `run.txt` 的 Git 状态来自父工作区。各次控制台输出在 `.trae/sim-gamepads/`。
+按 `./gradlew --offline simAcceptance -Pscenario=名称` 逐次运行。蓝方，起点 `2,2,0`，种子 `6766`，桌面 HAL 输入。每次都有独立 `source.wpilog`、`run.txt`、`session.txt`（完成）、JUnit XML 和 HTML 报告。手柄扩展阶段已核对 34 个目录。下表单元格记录 UUID 前八位、JUnit 判定和日志使能时段（秒）。本轮手柄对照基线用 `git archive e329a99` 解出后独立构建；其历史运行记录中的 Git 状态来自父工作区。
 
 | 场景 | 每周期写手柄 | 最终按步骤写手柄 | 最终结果 |
 | --- | --- | --- | --- |
@@ -93,7 +95,7 @@
 
 从[运行入口](../../.agents/skills/frc-run/SKILL.md)及 Full、Lite 模板均可找到[报告截图要求](../../docs/guidance/acceptance.md#带图验收报告)。单跑 `simAcceptance` 或查数值无需启动 AdvantageScope。交付报告要用本次验收的 AdvantageScope 截图。
 
-本次补充报告沿用上面的 SIM 记录，未重跑整车。用 `wpilog_query.py values` 复核电梯和最终版 8 次弧线日志，按使能到路线终态的连续采样核算稳定时间，并对照 JUnit 结果。在 AdvantageScope 27.0.0-alpha-6 中分别打开上述三个运行目录的 `source.wpilog`，用 `ascope time seek --absolute` 定位、`ascope data get` 核对字段，用 `ascope screenshot` 直接截取三张 PNG。采集结束后已关闭本次独立会话。
+本次补充报告沿用上面的 SIM 记录，未重跑整车。用 `wpilog_query.py values` 复核电梯和最终版 8 次弧线日志，按使能到路线终态的连续采样核算稳定时间，并对照 JUnit 结果。在 AdvantageScope 27.0.0-alpha-6 中分别打开当时采集的三份源日志，用 `ascope time seek --absolute` 定位、`ascope data get` 核对字段，用 `ascope screenshot` 直接截取三张 PNG。采集结束后已关闭本次独立会话。
 
 从 Git 暂存区单独导出任务目录并渲染 Markdown，三个相对路径都指向可读取的 PNG，逐一与 AdvantageScope 输出比对，文件内容一致。原始日志、CSV、试截图、临时布局和 JUnit 页面均未入库。
 
