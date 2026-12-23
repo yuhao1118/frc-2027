@@ -1,4 +1,4 @@
-# 四轮底盘仿真库
+# 四轮底盘与多刚体整车仿真库
 
 [在训练场开车](fields/practice/README.md) · [选择自动](../src/main/deploy/README.md) · [看实际运动和定位](../dashboards/advantagescope/README.md#驾驶训练场)
 
@@ -14,6 +14,7 @@
 | 轮胎力和电池 | [BrushTire](src/main/java/org/frcsim/physics/BrushTire.java)、[power](src/main/java/org/frcsim/power/) 只依赖独立库 |
 | 接 WPILib / CTRE / 相机 | [wpilib2027](wpilib2027/org/frcsim/wpilib/) 适配对应年度厂商接口 |
 | 修改场地或添加一种车辆 | [2024 Crescendo](fields/crescendo/)、[2025 Reefscape](fields/reefscape/)、[2026 Rebuilt](fields/rebuilt/) 和[通用练习场](fields/practice/) 各自维护几何。[共用代码](src/course/java/org/frcsim/course/) 处理场地选择和布置。[robots/combat-a](robots/combat-a/) 给出本车尺寸、接线、输出与时钟 |
+| 修改 1778 训练车 | [SubZero 2025](robots/subzero-2025/README.md) 维护刚体、质量、关节、传动和接触。共用同一个桌面服务、设备时钟和电池模型。只选场地不会切换车型 |
 | 改驾驶输入或自动控制 | 在机器人[整车场景](../src/simtest/java/frc/robot/)、[普通自动](../src/main/java/frc/robot/opmode/auto/)与[部署资源](../src/main/deploy/)中修改 |
 
 ## 一次物理步
@@ -22,6 +23,14 @@
 2. 每车的 `drive` 接收四份 `SwerveChassis.Input(driveNm, steerNm)`，单位为轮轴与舵轴上的 N·m。一个世界只由一个线程推进，每步调用一次 `world.step()`，返回普通碰撞事件。轮地与底部支撑从各车 `state()` 读取。
 3. MuJoCo 给出接触点、法向载荷、轮轴速度与车身运动。轮胎配对只开放法向约束，[TireContacts](src/main/java/org/frcsim/physics/TireContacts.java) 迭代复核载荷，把切向力和回正力矩送回同一个求解器。所有车用一次 `mj_step` 推进。空转和惯性可以同时存在。
 4. 车型使用 5 ms 设备回调。一次回调内保持上次读出的实际输出，按实耗时间做 1 ms 子步。余量不足一步留给下次。超过 20 ms 的部分单列为丢时。空闲和停用时重力、相机、配电仍在工作。判读时排除活动中丢时、溢出或物理状态越界的试次。
+
+### 车身上的运动机构
+
+`./gradlew simAcceptance -PsimRobot=subzero-2025 -PsimWorld=2025 -Pscenario=subzero-load` 可在转运后升到 L4 制动。换 `subzero-handoff` 看红蓝两侧转运和退出。完整命令见[场景表](../docs/reference/verification-scenarios.md#subzero-2025)。
+
+`ChassisSpec` 保留四角轮轴、舵轴和独立摆车外廓。可选的 `BodySpec` 定义刚体树、局部惯量与接触形状。`JointSpec` 定义轴、行程、驱动或从动关系。生成 MJCF 时按车命名。JNI 建模时一次解析每轴的坐标、速度和驱动地址。物理步按编译结果施力和采样，底盘八轴的顺序不变，不假设每车恰有八个执行器。
+
+`subzero-2025` 的两级滑轨等行程，主从电机合力只施加给主动级。手臂、翻转轴和滑轨直接影响同一车身。滚轮由设备侧负载计算转速，持料只模拟挡光和堵转。`MaterialSimulation` 不能改业务状态。默认车没有这些额外关节。
 
 ## 轮胎模型的来源
 
@@ -41,7 +50,7 @@
 
 ## Phoenix 6 适配
 
-[Actuators](robots/combat-a/java/frc/sim/combata/Actuators.java) 把本车现有设备的模拟端、安装方向和传动比交给 [PhoenixSwerve](wpilib2027/org/frcsim/wpilib/phoenix/PhoenixSwerve.java)。TalonFX 处理请求、闭环和限流。模型从实际转矩电流换算轴端转矩，再写转子、CANcoder 和 Pigeon。电梯保留 WPILib 的 ElevatorSim。[硬限位](src/main/java/org/frcsim/physics/HardStopSim.java)同样归机械模型。
+[Actuators](robots/combat-a/java/frc/sim/combata/Actuators.java) 把本车现有设备的模拟端、安装方向和传动比交给 [PhoenixSwerve](wpilib2027/org/frcsim/wpilib/phoenix/PhoenixSwerve.java)。TalonFX 处理请求、闭环和限流。模型从实际转矩电流换算轴端转矩，再写转子、CANcoder 和 Pigeon。只有默认车的电梯使用 WPILib 的 ElevatorSim。[硬限位](src/main/java/org/frcsim/physics/HardStopSim.java)同样归机械模型。
 
 接入另一个项目时，先移植独立库。用 [CMakeLists.txt](CMakeLists.txt) 与 [build.gradle](build.gradle) 构建 `:simulation:buildPhysics`，给桌面 JVM 使用 `--enable-native-access=ALL-UNNAMED` 和指向 `simulation/build/mujoco/lib` 绝对路径的 `-Dfrcsim.native=…`。保留对应平台的完整目录。复用同版本设备适配，另建自己车型的装配和观察端。6766 的做法是在 SIM 装配时由 [RobotContainer](../src/main/java/frc/robot/RobotContainer.java) 加载一个 [服务实现](robots/combat-a/java/frc/sim/combata/RobotHardwareSim.java)，只交接模拟端。实车与回放无需加载原生库。
 

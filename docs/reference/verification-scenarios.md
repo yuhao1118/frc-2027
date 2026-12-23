@@ -80,7 +80,7 @@
 
 ### 历年场地
 
-历年场地只支持手动驾驶以及 `arena-field`、`arena-passage`；`arena-passage` 必须明确选择 2024、2025 或 2026。其他整车场景默认使用综合练习场，指定历史年份会在启动前拒绝。
+默认车型在历年场地支持手动驾驶以及 `arena-field`、`arena-passage`；`arena-passage` 必须明确选择 2024、2025 或 2026。SubZero 的专用场景固定使用 2025。其余整车场景使用综合练习场，错配在启动前拒绝。
 
 ```sh
 ./gradlew simAcceptance -Pscenario=arena-field -PsimWorld=2025
@@ -88,6 +88,24 @@
 ```
 
 把年份换成 2024 或 2026 即可重跑。第一条要求车撞到图纸上的固定实体，最大前进位置距手算车心 ≤25 mm，并能退离。第二条从开口前向 +X 直行，要求越过远侧截面、全程不碰、松杆后停稳。两条都核对当年的原生标签和内框。换年度不重用训练路线。具体尺寸和近似见[地面结构](../../specs/20261221-frc-simulation/research.md#历年地面结构如何复核)。
+
+### SubZero 2025
+
+默认车型是 `combat-a`。只选 2025 不会改变机构和相机。以下场景每次运行一个，均须显式指定车型与场地。
+
+```sh
+./gradlew simAcceptance -PsimRobot=subzero-2025 -PsimWorld=2025 -Pscenario=subzero-load
+```
+
+| 更换 `-Pscenario` 的值 | 检查重点 |
+| --- | --- |
+| `subzero-load` | 带偏置回零，交接、升梯同时加速、L4 制动。记录逐步间隙、法向冲量和姿态，核对载荷与相机曝光 |
+| `subzero-handoff` | 蓝红两段遥控，提前取消、松开 RT 后继续交接、锁侧、得分、断连与模式切换 |
+| `subzero-vision` | 实际左右混接四机随车平移旋转，核对逐相机解、融合、确认和误差。左右换侧与单厂商基线由 `MixedVisionTest` 覆盖 |
+| `subzero-endurance` | 单车四机和机构运行 60 s，核对物理进度、电池、批耗时、丢时和溢出 |
+| `subzero-impact` | 首段真实侧撞，继续驾驶和机构动作，双车共 60 s。两段长测的运行超时均为 120 s |
+
+看[手柄和四个视图](../../dashboards/advantagescope/README.md#subzero-2025)。停止 SIM 后，`AKIT_LOG_PATH="/绝对路径/source.wpilog" ./gradlew run` 复算控制。车型和场地从源日志恢复。不要把原始物理轮载当作回放输出。
 
 ### 相机装偏与短时失视
 
@@ -135,10 +153,11 @@
 | --- | --- |
 | `DriveIOSim` | 继承 `DriveIOPhoenix`，把四组设备端口交给 [Combat A 接线](../../simulation/robots/combat-a/java/frc/sim/combata/RobotHardwareSim.java)。取实际转矩电流，按轮地力、惯量和碰撞推进轮轴和机身，回填电机、绝对编码器和 Pigeon。启动可用 `-Dfrc.sim.pose=x,y,角度` 摆车。之后 `resetPose` 只改估计 |
 | PhotonVision | [相机生产端](../../simulation/robots/combat-a/java/frc/sim/combata/Cameras.java)从实际车身姿态和实际安装位置投影，复用实车读取与 `PhotonFrameAdapter`。用 `-Dfrc.sim.seed` 固定相机随机种子，用 `-Dfrc.sim.vision.streams=false` 关闭视频流，保留解算 |
-| Limelight | 官方仿真使用同一机身和场地，开启角点，沿用实车读取与 `LimelightFrameAdapter`。单路与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`。默认三台 PhotonVision |
+| Limelight | 官方仿真使用同一机身和场地，开启角点，沿用实车读取与 `LimelightFrameAdapter`。单路与混接见 `MixedVisionTest`，关闭角点的对照见 `LimelightFrameAdapterTest`。默认三台 PhotonVision。SubZero 左侧两台 PhotonVision，右侧两台 Limelight |
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效，不接 CAN |
-| `ElevatorIOSim` | 继承 `ElevatorIOPhoenix`，由桌面端将 Phoenix 与 WPILib ElevatorSim 连接。电梯初始位置 0.60 m，转子读数带 0.30 m 偏置。到达限位后模型停止，Phoenix 产生堵转电流，原 IO 完成复位 |
-| [VehiclePower](../../simulation/robots/combat-a/java/frc/sim/combata/VehiclePower.java) | 采集十台电机的供电电流和常驻负载，结算电池后更新主控、配电和设备。原 `PowerIOReal` 照常读取 HAL。保护只看记录过的输入 |
+| `ElevatorIOSim` | 继承 `ElevatorIOPhoenix`，默认车连接 WPILib ElevatorSim，SubZero 连接 MuJoCo 两级滑轨。电梯初始位置 0.60 m，转子读数带 0.30 m 偏置。到达限位后模型停止，Phoenix 产生堵转电流，原 IO 完成复位 |
+| `ArmIOSim`、`IntakeIOSim` | 仅 SubZero。继承 Phoenix 读写端，反馈枢轴与辊相位、CANcoder、挡光和供电。物料事件见[手动入口](../../dashboards/advantagescope/README.md#subzero-2025) |
+| [VehiclePower](../../simulation/robots/combat-a/java/frc/sim/combata/VehiclePower.java) | 采集默认 10 台或 SubZero 15 台电机的供电电流和常驻负载，结算电池后更新主控、配电和设备。原 `PowerIOReal` 照常读取 HAL。保护只看记录过的输入 |
 | [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) | 各模块 Assembly 按 SIM 选择 IO，再由唯一构造器接线，运行相同控制逻辑。`AutoFactory` 预热轨迹缓存，联盟取自容器统一入口（框架 `MatchState`）。 |
 
 按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。

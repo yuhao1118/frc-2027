@@ -6,18 +6,34 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import frc.robot.controls.DriverControls;
+import frc.robot.controls.DriverIO;
+import frc.robot.field.ReefGeometry.ReefContext;
+import frc.robot.field.ReefGeometry.ReefSide;
+import frc.robot.robotstate.PowerState;
+import frc.robot.subsystems.arm.Arm;
+import frc.robot.subsystems.arm.ArmConfig;
 import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.intake.Intake;
+import frc.robot.subsystems.intake.IntakeConfig;
 import frc.robot.subsystems.power.PowerProfile;
+import frc.robot.superstructure.GameContext.Dpad;
+import frc.robot.superstructure.GameContext.HeldPiece;
 import frc.robot.superstructure.Superstructure.Goal;
 import frc.robot.superstructure.Superstructure.Status;
+import frc.robot.support.FakeArmIO;
 import frc.robot.support.FakeElevatorIO;
+import frc.robot.support.FakeIntakeIO;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.RobotState;
@@ -79,6 +95,11 @@ class SuperstructureTest {
 
   private void tick() {
     SimHooks.stepTiming(0.01);
+    if (game != null) {
+      game.controls.update();
+      game.arm.readInputs();
+      game.intake.readInputs();
+    }
     elevator.readInputs();
     Scheduler.getDefault().run();
   }
@@ -340,5 +361,416 @@ class SuperstructureTest {
     assertEquals(Status.FAULT, pending.status());
     assertEquals("DISCONNECTED", pending.reason());
     assertTrue(io.stopped);
+  }
+
+  private GameContext game;
+  private final FakeArmIO swing = new FakeArmIO();
+  private final FakeIntakeIO pickup = new FakeIntakeIO();
+  private final DriverIO.DriverIOInputs pad = new DriverIO.DriverIOInputs();
+  private ReefContext reef = new ReefContext(ReefSide.LEFT, true, true, true, true);
+
+  private void installGame() {
+    Scheduler.getDefault().cancel(rootGraph);
+    var power = new PowerState();
+    var arm = new Arm(swing, ArmConfig.subzero(), RobotState::isEnabled, power);
+    var intake = new Intake(pickup, IntakeConfig.subzero(), RobotState::isEnabled, power);
+    pad.connected = true;
+    var controls =
+        new DriverControls(
+            new DriverIO() {
+              @Override
+              public void updateInputs(DriverIOInputs input) {
+                input.connected = pad.connected;
+                input.a = pad.a;
+                input.b = pad.b;
+                input.rt = pad.rt;
+                input.lt = pad.lt;
+                input.rb = pad.rb;
+                input.y = pad.y;
+                input.back = pad.back;
+              }
+            },
+            Optional::empty);
+    game = new GameContext(arm, intake, controls, () -> reef, () -> true);
+    superstructure = new Superstructure(elevator, game);
+    rootGraph = superstructure.buildRootGraph();
+    Scheduler.getDefault().schedule(rootGraph);
+    tick(4);
+  }
+
+  private void followCommands(int count) {
+    for (int i = 0; i < count; i++) {
+      if (!io.stopped) arriveAt(io.targetMeters);
+      if (!swing.stopped) swing.positionRad = swing.lastPivotTarget;
+      if (!pickup.stopped) pickup.positionRad = pickup.lastPivotTarget;
+      tick();
+    }
+  }
+
+  @Test
+  void unknownHeightNeedsFreshAnglesAndVerticalClearance() {
+    io.initialized = false;
+    swing.initialized = false;
+    io.positionMeters = .9;
+    installGame();
+    tick(40);
+    assertEquals(0, io.resetCalls);
+    assertEquals(Status.REJECTED, superstructure.request(Goal.UPPER).status());
+    swing.positionRad = 0;
+    swing.initialized = true;
+    tick(6);
+    assertEquals(0, io.resetCalls);
+    assertEquals("FAULT_LATCHED", superstructure.stateName());
+    assertEquals("UNSAFE_HOME", superstructure.unavailableReason());
+    assertTrue(swing.stopped && pickup.stopped && io.stopped);
+    assertEquals(Status.REJECTED, superstructure.request(Goal.UPPER).status());
+  }
+
+  @Test
+  void armCalibrationDoesNotWaitForever() {
+    swing.initialized = false;
+    io.initialized = false;
+    installGame();
+    tick(120);
+    assertEquals(0, io.resetCalls);
+    assertEquals("ARM_CALIBRATION_TIMEOUT", superstructure.unavailableReason());
+  }
+
+  @Test
+  void safeHomeDoesNotMaskLimitTimeout() {
+    swing.positionRad = -Math.PI;
+    io.initialized = false;
+    installGame();
+    assertTrue(io.resetCalls > 0);
+    io.resetTimedOut = true;
+    tick(5);
+    assertEquals("FAULT_LATCHED", superstructure.stateName());
+    assertTrue(io.stopped && swing.stopped && pickup.stopped);
+    assertEquals("RESET_TIMEOUT", superstructure.unavailableReason());
+  }
+
+  @Test
+  void gameAutoReadinessNeedsAllThreeAndPowerFollowsCurrentRequest() {
+    installGame();
+    var up = superstructure.request(Goal.UPPER);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+    tick(4);
+    assertEquals("MOVE_UPPER", superstructure.stateName());
+    assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
+    assertEquals(UPPER, io.targetMeters);
+    var down = superstructure.request(Goal.LOWER);
+    assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
+    tick(4);
+    assertEquals(Status.SUPERSEDED, up.status());
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+    down.withdraw();
+    tick(4);
+    assertEquals(Status.CANCELLED, down.status());
+    var next = superstructure.request(Goal.UPPER);
+    followCommands(24);
+    assertTrue(next.ready(), next::blockedBy);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+    pickup.positionRad = .3;
+    tick();
+    assertFalse(next.ready());
+    assertTrue(next.succeeded());
+    var lower = superstructure.request(Goal.LOWER);
+    tick(4);
+    swing.connected = false;
+    tick(4);
+    assertEquals(Status.FAULT, lower.status());
+    assertTrue(swing.stopped && pickup.stopped && io.stopped);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+  }
+
+  @Test
+  void handoffContinuesOnBeamThenReefWaitDoesNotExpireOrJumpSides() {
+    installGame();
+    pad.rt = true;
+    followCommands(28);
+    assertEquals("CORAL_GROUND_INTAKE", superstructure.stateName());
+    pickup.linebreak = false;
+    pad.rt = false;
+    followCommands(30);
+    assertEquals("CORAL_HANDOFF", superstructure.stateName());
+    assertEquals(HeldPiece.CORAL_INTAKE, game.heldPiece());
+    swing.rollerStatorCurrentAmps = 45;
+    pickup.linebreak = true;
+    followCommands(35);
+    assertEquals(HeldPiece.CORAL_ARM, game.heldPiece());
+    assertEquals("CORAL_IDLE", superstructure.stateName());
+    reef = new ReefContext(ReefSide.NEITHER, false, false, false, true);
+    pad.lt = true;
+    followCommands(520);
+    assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+    assertEquals(0, swing.lastRollerDuty);
+    assertFalse(superstructure.ready());
+    reef = new ReefContext(ReefSide.NEITHER, false, false, true, false);
+    followCommands(5);
+    assertFalse(superstructure.ready());
+    reef = new ReefContext(ReefSide.RIGHT, true, true, true, true);
+    followCommands(40);
+    assertTrue(superstructure.ready(), superstructure::unavailableReason);
+    assertEquals(Arm.Side.RIGHT, game.side());
+    reef = ReefContext.invalid();
+    tick(420);
+    assertFalse(superstructure.ready());
+    reef = new ReefContext(ReefSide.LEFT, true, true, true, true);
+    followCommands(25);
+    assertEquals(Arm.Side.RIGHT, game.side());
+    assertTrue(superstructure.ready());
+    pad.rb = true;
+    followCommands(44);
+    assertEquals("CORAL_AFTER_SCORE", superstructure.stateName());
+    swing.rollerStatorCurrentAmps = 0;
+    followCommands(26);
+    assertEquals(HeldPiece.NONE, game.heldPiece());
+    assertEquals("CORAL_IDLE", superstructure.stateName());
+  }
+
+  @Test
+  void releaseWithoutBeamAndDisableCannotInventMaterial() {
+    installGame();
+    pad.rt = true;
+    followCommands(6);
+    pad.rt = false;
+    followCommands(6);
+    assertEquals(HeldPiece.NONE, game.heldPiece());
+    assertEquals("CORAL_IDLE", superstructure.stateName());
+    pad.rt = true;
+    followCommands(5);
+    setEnabled(false);
+    tick(4);
+    assertTrue(io.stopped && swing.stopped && pickup.stopped);
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+    assertEquals(0, pickup.rollerVolts);
+  }
+
+  @Test
+  void jamAndDriverDisconnectStopTheWholeGroup() {
+    installGame();
+    pad.rt = true;
+    followCommands(230);
+    assertEquals("MATERIAL_TIMEOUT", superstructure.unavailableReason());
+    assertTrue(io.stopped && swing.stopped && pickup.stopped);
+    pad.rt = false;
+    tick(4);
+    pad.a = true;
+    followCommands(8);
+    assertEquals("CORAL_ARM_SOURCE", superstructure.stateName());
+    pad.connected = false;
+    tick(4);
+    assertEquals("DRIVER_DISCONNECTED", superstructure.unavailableReason());
+    assertTrue(io.stopped && swing.stopped && pickup.stopped);
+  }
+
+  @Test
+  void withdrawingTheOldGoalDoesNotDropASimultaneousReplacement() {
+    installGame();
+    var first = superstructure.request(Goal.UPPER);
+    tick(4);
+    var next = superstructure.request(Goal.LOWER);
+    first.withdraw();
+    followCommands(30);
+    assertEquals(Status.CANCELLED, first.status());
+    assertTrue(next.ready(), next::blockedBy);
+    swing.initialized = false;
+    tick(4);
+    assertFalse(next.ready());
+    assertEquals("CALIBRATION_LOST", superstructure.unavailableReason());
+    assertTrue(swing.stopped && pickup.stopped && io.stopped);
+  }
+
+  @Test
+  void aCancelledActionCannotStealPowerOrRestartUntilRelease() {
+    installGame();
+    pad.rt = true;
+    tick(5);
+    assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
+    pad.b = true;
+    tick(3);
+    assertEquals("CANCEL", superstructure.stateName());
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+    pad.b = false;
+    followCommands(60);
+    assertEquals("CORAL_IDLE", superstructure.stateName());
+    pad.rt = false;
+    tick(3);
+    pad.rt = true;
+    tick(4);
+    assertEquals("CORAL_GROUND_INTAKE", superstructure.stateName());
+  }
+
+  @Test
+  void l1ReturnsThePieceToIntakeWithoutNeedingReefLocalization() {
+    installGame();
+    reef = ReefContext.invalid();
+    game.confirm(HeldPiece.CORAL_ARM);
+    superstructure.requestDpad(Dpad.RIGHT);
+    followCommands(5);
+    assertEquals(GameContext.CoralLevel.L1, game.coralLevel());
+    pad.lt = true;
+    followCommands(30);
+    assertEquals("CORAL_REVERSE_HANDOFF", superstructure.stateName());
+    assertEquals(HeldPiece.CORAL_ARM, game.heldPiece());
+    pickup.linebreak = false;
+    followCommands(30);
+    assertEquals("CORAL_PRE_TROUGH", superstructure.stateName());
+    assertEquals(HeldPiece.CORAL_INTAKE, game.heldPiece());
+    pad.rb = true;
+    followCommands(5);
+    assertEquals("CORAL_TROUGH", superstructure.stateName());
+    assertTrue(pickup.rollerVolts > 0);
+    pickup.linebreak = true;
+    followCommands(25);
+    assertEquals(HeldPiece.NONE, game.heldPiece());
+    assertEquals("CORAL_IDLE", superstructure.stateName());
+  }
+
+  @ParameterizedTest
+  @EnumSource(
+      value = Dpad.class,
+      names = {"LEFT", "DOWN"})
+  void placingWaitsForBackingAwayAndStopsFeedingWhenPoseIsLost(Dpad level) {
+    installGame();
+    game.confirm(HeldPiece.CORAL_ARM);
+    swing.rollerStatorCurrentAmps = 40;
+    superstructure.requestDpad(level);
+    followCommands(6);
+    reef = new ReefContext(ReefSide.LEFT, false, false, true, true);
+    pad.lt = true;
+    followCommands(65);
+    assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
+    if (level == Dpad.LEFT) assertEquals(GameContext.CoralLevel.L3, game.coralLevel());
+    else assertEquals(GameContext.CoralLevel.L2, game.coralLevel());
+    pad.rb = true;
+    followCommands(55);
+    assertEquals("CORAL_PLACE_SCORE", superstructure.stateName());
+    assertEquals(Arm.RollerState.SLOW_OUT, game.arm.lastRoller());
+    reef = ReefContext.invalid();
+    followCommands(350);
+    assertEquals(Arm.RollerState.OFF, game.arm.lastRoller());
+    assertEquals(HeldPiece.CORAL_ARM, game.heldPiece());
+    assertEquals("CORAL_PLACE_SCORE", superstructure.stateName());
+    reef = new ReefContext(ReefSide.RIGHT, true, true, true, true);
+    followCommands(25);
+    assertEquals(Arm.Side.LEFT, game.side());
+    assertEquals("CORAL_AFTER_SCORE", superstructure.stateName());
+    assertTrue(game.arm.lastRoller().isScoring());
+    swing.rollerStatorCurrentAmps = 0;
+    followCommands(35);
+    assertEquals(HeldPiece.NONE, game.heldPiece());
+    assertEquals("CORAL_IDLE", superstructure.stateName());
+  }
+
+  @Test
+  void sideChangeOverridesTheNextReefChoiceOnceAndManualCancelKeepsMaterial() {
+    installGame();
+    game.confirm(HeldPiece.CORAL_ARM);
+    pad.back = true;
+    followCommands(90);
+    assertEquals(Arm.Side.RIGHT, game.side());
+    assertEquals("CORAL_IDLE", superstructure.stateName());
+    pad.back = false;
+    tick(3);
+    pad.lt = true;
+    followCommands(45);
+    assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
+    assertEquals(Arm.Side.RIGHT, game.side());
+    pad.b = true;
+    followCommands(5);
+    assertEquals("CANCEL", superstructure.stateName());
+    pad.b = false;
+    pad.lt = false;
+    followCommands(75);
+    assertEquals(HeldPiece.CORAL_ARM, game.heldPiece());
+    pad.lt = true;
+    followCommands(40);
+    assertEquals(Arm.Side.LEFT, game.side());
+    assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
+  }
+
+  @Test
+  void modeChangesWhileMovingRetractFirstThenAllowGroundAlgaeAndProcessor() {
+    installGame();
+    pad.rt = true;
+    tick(5);
+    superstructure.requestModeToggle();
+    tick(3);
+    assertEquals("CANCEL", superstructure.stateName());
+    assertEquals(GameContext.Mode.CORAL, game.mode());
+    pad.rt = false;
+    followCommands(65);
+    assertEquals("ALGAE_IDLE", superstructure.stateName());
+    superstructure.requestDpad(Dpad.LEFT);
+    followCommands(6);
+    pad.rt = true;
+    followCommands(60);
+    assertEquals("ALGAE_GROUND", superstructure.stateName());
+    swing.rollerStatorCurrentAmps = 42;
+    followCommands(55);
+    assertEquals("ALGAE_REST", superstructure.stateName());
+    assertEquals(HeldPiece.ALGAE_ARM, game.heldPiece());
+    pad.rt = false;
+    followCommands(4);
+    pad.lt = true;
+    followCommands(45);
+    assertEquals("ALGAE_PRE_PROCESSOR", superstructure.stateName());
+    pad.rb = true;
+    followCommands(25);
+    assertEquals("ALGAE_SCORE_PROCESSOR", superstructure.stateName());
+    assertTrue(game.arm.lastRoller().isScoring());
+    swing.rollerStatorCurrentAmps = 0;
+    followCommands(35);
+    assertEquals(HeldPiece.NONE, game.heldPiece());
+    assertEquals("ALGAE_IDLE", superstructure.stateName());
+  }
+
+  @Test
+  void losingLiftFeedbackImmediatelyStopsTheOtherTwoMechanisms() {
+    installGame();
+    pad.rt = true;
+    tick(6);
+    assertTrue(pickup.rollerVolts < 0);
+    io.connected = false;
+    tick(2);
+    assertEquals("MECHANISM_DISCONNECT", superstructure.unavailableReason());
+    assertTrue(io.stopped && pickup.stopped && swing.stopped);
+    assertEquals(0, pickup.rollerVolts);
+    assertEquals(0, swing.rollerAppliedVolts);
+    assertEquals(GameContext.Feeding.OFF, superstructure.feeding());
+    assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
+    assertEquals(Status.REJECTED, superstructure.request(Goal.UPPER).status());
+  }
+
+  @Test
+  void interruptedSelectionDoesNotCommitOnFault() {
+    installGame();
+    pad.rt = true;
+    tick(5);
+    superstructure.requestModeToggle();
+    tick(3);
+    assertEquals("CANCEL", superstructure.stateName());
+    swing.connected = false;
+    tick(4);
+    assertEquals("FAULT_LATCHED", superstructure.stateName());
+    assertEquals(GameContext.Mode.CORAL, game.mode());
+    assertFalse(game.hasPendingSelection());
+  }
+
+  @Test
+  void holdingCancelKeepsOneSafeStateUntilRelease() {
+    installGame();
+    pad.rt = true;
+    tick(5);
+    pad.b = true;
+    pad.rt = false;
+    followCommands(75);
+    assertEquals("CANCEL", superstructure.stateName());
+    assertTrue(superstructure.ready());
+    pad.b = false;
+    followCommands(6);
+    assertEquals("CORAL_IDLE", superstructure.stateName());
   }
 }

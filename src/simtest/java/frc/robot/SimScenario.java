@@ -16,6 +16,8 @@ import frc.robot.elevator.ElevatorScenario;
 import frc.robot.power.PowerChecks;
 import frc.robot.power.PowerScenario;
 import frc.robot.robotstate.PoseState;
+import frc.robot.superstructure.SuperstructureChecks;
+import frc.robot.superstructure.SuperstructureScenario;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimSession;
 import frc.robot.vision.OpticsChecks;
@@ -42,6 +44,36 @@ record SimScenario(
 
   private static final List<SimScenario> SCENARIOS =
       List.of(
+          new SimScenario(
+              "subzero-load",
+              "分级电梯、交接、L4 与高位制动",
+              SuperstructureScenario::load,
+              List.of(SuperstructureChecks::load),
+              Exercise.SUBZERO_LOAD),
+          new SimScenario(
+              "subzero-handoff",
+              "蓝红两侧交接、得分、取消与断连",
+              SuperstructureScenario::handoff,
+              List.of(SuperstructureChecks::blue, SuperstructureChecks::red),
+              Exercise.SUBZERO_HANDOFF),
+          new SimScenario(
+              "subzero-vision",
+              "四机混合观测、平移旋转和视野交接",
+              ArenaScenario::reefscape,
+              List.of(VisionChecks::reefscape),
+              Exercise.SUBZERO_VISION),
+          new SimScenario(
+              "subzero-endurance",
+              "四机和机构随车连续往返 60 秒",
+              (session, pose) -> DriveScenario.endurance(session, pose, true),
+              List.of(DriveChecks::endurance),
+              Exercise.SUBZERO_ENDURANCE),
+          new SimScenario(
+              "subzero-impact",
+              "侧撞后继续横移和机构动作 60 秒",
+              DriveScenario::impact,
+              List.of(DriveChecks::impact),
+              Exercise.SUBZERO_IMPACT),
           new SimScenario(
               "example",
               "去程停车、电梯就绪、原路返回",
@@ -104,7 +136,7 @@ record SimScenario(
           new SimScenario(
               "arena-endurance",
               "沿长边反复加减速，单车连续观测 60 秒",
-              DriveScenario::endurance,
+              (session, pose) -> DriveScenario.endurance(session, pose, false),
               List.of(DriveChecks::endurance),
               Exercise.ENDURANCE),
           new SimScenario(

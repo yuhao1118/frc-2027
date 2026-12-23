@@ -8,6 +8,7 @@ import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import java.util.ArrayList;
 import org.frcsim.power.PowerBus;
 import org.frcsim.wpilib.power.PowerPanel;
 import org.junit.jupiter.api.Test;
@@ -117,6 +118,47 @@ class PowerDistributionSimTest {
             });
       }
       assertEquals(original, RoboRioSim.getVInVoltage(), .0001);
+    }
+  }
+
+  @Test
+  void armRollerUsesChannelElevenAndLeavesFifteenForAuxiliary() {
+    assertTrue(HAL.initialize());
+    var config = PowerConfig.combatA();
+    var pdp = new PDPSim(config.id());
+    var bus =
+        new PowerBus(Timer::getMonotonicTimestamp, PowerBus.instantaneous(a -> 12 - .01 * a), 5);
+    var motors = new ArrayList<TalonFX>();
+    try (var io = new PowerIOReal(config);
+        var panel = new PowerPanel(config.id(), bus)) {
+      for (int i = 0; i < 16; i++) motors.add(new TalonFX(30 + i, new CANBus()));
+      for (int i = 0; i < 15; i++) panel.connect("motor" + i, motors.get(i).getSimState(), .005);
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> panel.connect("extra", motors.get(15).getSimState(), .005));
+      double deadline = Timer.getMonotonicTimestamp() + 2;
+      do {
+        Unmanaged.feedEnable(.5);
+        for (int i = 0; i < 15; i++)
+          assertTrue(motors.get(i).getSimState().setSupplyVoltage(panel.volts()).isOK());
+        assertTrue(motors.get(11).setControl(new VoltageOut(1.5)).isOK());
+        Timer.delay(.01);
+        var frame = panel.sample();
+        panel.publish(frame);
+        assertEquals(16, frame.devices().size());
+        if (!frame.complete() || pdp.getCurrent(11) < 1) continue;
+        assertEquals(5, pdp.getCurrent(15), 1e-6);
+        for (int i = 0; i < 15; i++) if (i != 11) assertEquals(0, pdp.getCurrent(i), 1e-6);
+        var inputs = new PowerIO.PowerIOInputs();
+        io.updateInputs(inputs, 0);
+        assertEquals(pdp.getCurrent(11) + 5, inputs.totalCurrentAmps, 1e-5);
+        return;
+      } while (Timer.getMonotonicTimestamp() < deadline);
+      fail("未读到独立的臂辊取电");
+    } finally {
+      Unmanaged.feedEnable(0);
+      for (var motor : motors) motor.close();
+      pdp.resetData();
     }
   }
 }

@@ -14,7 +14,7 @@ public final class HealthState {
   private final Supplier<Fault> elevator;
   private final Supplier<List<String>> disconnectedCameras;
   private final BooleanSupplier missingDriver;
-  private final List<Supplier<List<String>>> limitIssueSources;
+  private final List<Supplier<List<String>>> issueSources;
   private final List<String> current = new ArrayList<>();
   private List<String> issues = List.of();
   private boolean published;
@@ -24,12 +24,12 @@ public final class HealthState {
       Supplier<Fault> elevator,
       Supplier<List<String>> disconnectedCameras,
       BooleanSupplier missingDriver,
-      List<Supplier<List<String>>> limitIssueSources) {
+      List<Supplier<List<String>>> issueSources) {
     this.pose = pose;
     this.elevator = elevator;
     this.disconnectedCameras = disconnectedCameras;
     this.missingDriver = missingDriver;
-    this.limitIssueSources = List.copyOf(limitIssueSources);
+    this.issueSources = List.copyOf(issueSources);
   }
 
   public void update() {
@@ -47,7 +47,7 @@ public final class HealthState {
     if (missingDriver.getAsBoolean()) {
       current.add("DRIVER_DISCONNECTED");
     }
-    for (var source : limitIssueSources) {
+    for (var source : issueSources) {
       var faults = source.get();
       if (!faults.isEmpty()) current.addAll(faults);
     }

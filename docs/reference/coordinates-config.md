@@ -28,9 +28,9 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 机器人可视化组件坐标
 
-`RobotComponentState` 在 `afterScheduler` 末端发布 `RobotState/RobotComponents`（`Pose3d[]`，恰好 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `RobotState/Pose/FusedPose`）作父变换带动机身与整套组件。
+`RobotComponentState` 在 `afterScheduler` 末端发布 `RobotState/RobotComponents`（`Pose3d[]`，可用时为 9 项，对应 1778 展示模型 model_0..8）。组件位姿是**绝对 robot-relative**——不乘机身 `Pose3d`，AdvantageScope 以 base 位姿（绑 `RobotState/Pose/FusedPose`）作父变换带动机身与整套组件。
 
-| model | 部件 | 位姿（robot-relative） |
+| model | 部件 | 展示零位的位姿（robot-relative） |
 | --- | --- | --- |
 | 0 | 电梯底座 | 原点 |
 | 1 | 电梯一级 | `(0, 0, h/2)` |
@@ -42,7 +42,9 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 | 7 | intake 居中滚筒 | intake 侧板位置 + `(-0.01455935, 0, 0.23578457)` |
 | 8 | 手臂远端轮组 | 手臂支架位置 + `(0.2451235382, 0, 0.5334)` |
 
-`h = Elevator/Position`（本周期已 `processInputs` 的快照，非 goal）。本工程没有手臂和 intake 机构，这两组部件固定在收起位（手臂竖直向上、intake 收起），只有电梯三级和装在滑块上的手臂支架、轮组随 h 升降。组件 rotation 保持 identity；raw Y 向上的 GLB 轴转由 assets config（整体 `Rz90*Rx90`、component `zeroedRotations`）处理，代码不二次乘旋转。base 位姿不进该数组、不输出重复字段。REPLAY 同路径从恢复输入重算。模型拆分与各滚轮轴心来源见 [SOURCE.md](../../dashboards/advantagescope/assets/Robot_1778_2025/SOURCE.md)；电梯一级 h/2、滑块 h 的级联比例是展示假设。
+`h` 取本周期已记录的电梯位置。默认车手臂竖直朝上，intake 收起。SubZero 的手臂传感器以下垂为零，组件 3 从展示零位绕 X 转 `π − armRad`。组件 4 绕 Y 转 `intakeRad`。先旋转表中辊轴偏移再加父轴位置，辊自身绕局部 Y 转，组件 8 和 5 反向。资产的 GLB 轴转换只在 [config](../../dashboards/advantagescope/assets/Robot_1778_2025/SOURCE.md) 处理一次。
+
+控制侧一级取 `h/2`，滑架取 `h`。SubZero 复位前或任一机构离线时 `RobotState/ComponentsAvailable=false`，数组为空。REPLAY 从原始输入重算。对照用的 `Simulation/Mechanisms/Components` 从同批物理关节读取一级位置、累计滑架行程及各角度，父位姿使用该批物理车身。两组按编号比较，允许传感器滞后。
 
 ## 道具可视化坐标
 
@@ -50,9 +52,11 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 | 帧 | 含义 | 变换 |
 | --- | --- | --- |
-| localPiece | 道具在挂点坐标系下的位姿（SimIO 简化逻辑产生） | `Source.localPieces` 供应 |
+| localPiece | 道具在挂点坐标系下的位姿（由持料状态选择） | `Source.localPieces` 供应 |
 | robotAnchor | 挂点在机器人坐标系下的位姿（装配层从已记录机构输入算） | `Source.robotRelativeAnchor` 供应 |
 | fieldPiece | 道具在场地坐标系下的位姿（发布到 `RobotState/GamePieces/<key>`） | `fieldRobot × robotAnchor × localPiece` |
+
+SubZero 的 `Coral` 可在手臂或 intake。手臂挂点位于组件 5 和 8 的中点，方向跟随 3。intake 取 6 和 7 的中点，方向跟随 4。`Algae` 仅在臂端。辊自身转动不带动持料。两者均仅用于显示，不求解抛射或落点。
 
 公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(poseState.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。AS 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel），key 不自动匹配模型名。
 

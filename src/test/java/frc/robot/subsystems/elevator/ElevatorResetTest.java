@@ -1,5 +1,5 @@
 // 验证电梯的堵转复位经过真实 IO 和 CTRE 官方设备仿真：从带零位偏置的位置开始，下到底部判定顶住并清零。
-// 限位和复位用例自行推进机构模型。共享电池和位置控制用例由 ElevatorIOSim 推进模型。
+// 先在独立电梯上验证故障和限流，再用相同的两台模拟控制器驱动整车的两级滑轨。
 package frc.robot.subsystems.elevator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -8,19 +8,27 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
+import com.ctre.phoenix6.controls.NeutralOut;
+import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.sim.combata.Actuators;
+import frc.sim.subzero.ElevatorModel;
+import frc.sim.subzero.SubzeroModelTest;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.locks.LockSupport;
+import org.frcsim.physics.MujocoWorld;
+import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.wpilib.phoenix.PhoenixElevator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.internal.DriverStationBackend;
@@ -76,6 +84,8 @@ class ElevatorResetTest {
     followerSim.Orientation = ChassisReference.CounterClockwise_Positive;
     leaderSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
     followerSim.setMotorType(TalonFXSimState.MotorType.KrakenX60);
+    // 等首个固件版本帧就绪，避免首拍开环请求早于桌面设备上线。
+    assertTrue(io.leader.getVersion().waitForUpdate(.5).getStatus().isOK());
   }
 
   @AfterEach
@@ -148,6 +158,66 @@ class ElevatorResetTest {
       step(model);
     }
     return inputs.initialized;
+  }
+
+  @Test
+  void bothControllersDriveNestedSlides() {
+    var sim = new ElevatorIOSim(config, writer);
+    io = sim;
+    // 同一 JVM 中 Phoenix 会保留上一用例写过的用户零点。先对齐空夹具的原始转子和用户零点，
+    // 再由生产 Lift 写入有偏置的初始位置。此后只允许 LimitReset 写零。
+    var rotor = sim.ports().leader();
+    assertTrue(rotor.setRotorVelocity(0).isOK());
+    assertTrue(rotor.setRawRotorPosition(0).isOK());
+    LockSupport.parkNanos(25_000_000L);
+    assertTrue(sim.setPosition(0));
+    try (var world = new MujocoWorld(.001)) {
+      var car = world.car("lift", SubzeroModelTest.liftRig(.6), new Pose(0, 0, 0));
+      var lift = new Actuators.Lift(sim.ports(), car);
+      var stage = car.axis(ElevatorModel.STAGE);
+      var carriage = car.axis(ElevatorModel.CARRIAGE);
+      boolean descending = false;
+      boolean pushing = false;
+      double previous = .6;
+      int settled = 0;
+      for (int batch = 0; batch < 1300; batch++) {
+        Unmanaged.feedEnable(1);
+        SimHooks.stepTiming(.005);
+        if (batch >= 20 && batch % 2 == 0) {
+          if (!inputs.initialized) io.reset();
+          else io.setPositionMeters(1.10);
+        }
+        lift.readOutputs(12);
+        for (int i = 0; i < 5; i++) world.step();
+        lift.writeSensors(.005);
+        LockSupport.parkNanos(5_000_000L);
+        if (batch % 2 == 0) io.updateInputs(inputs);
+        double h = stage.read().position() + carriage.read().position();
+        assertEquals(previous, h, .025);
+        previous = h;
+        assertEquals(stage.read().position(), carriage.read().position(), .003);
+        if (batch == 18) assertEquals(h + .30, inputs.positionMeters, .025);
+        if (!inputs.initialized && h < .3 && inputs.appliedVolts < -1 && inputs.followerVolts < -1)
+          descending = true;
+        if (h < .001
+            && stage.read().effort() < -700
+            && inputs.statorCurrentAmps > 45
+            && inputs.followerStatorCurrentAmps > 45) pushing = true;
+        if (inputs.initialized
+            && Math.abs(h - 1.1) < config.toleranceMeters()
+            && Math.abs(inputs.velocityMps) < .05) settled++;
+        else settled = 0;
+        if (settled >= 40) break;
+        assertFalse(inputs.resetTimedOut);
+      }
+      assertTrue(descending);
+      assertTrue(pushing, "触底时两台电机均须提供向下的推力");
+      assertTrue(inputs.initialized);
+      assertEquals(1.10, previous, config.toleranceMeters());
+      assertEquals(previous, inputs.positionMeters, .005);
+      assertTrue(settled >= 40);
+      assertTrue(inputs.followerStatorCurrentAmps > 1);
+    }
   }
 
   @Test
@@ -316,5 +386,50 @@ class ElevatorResetTest {
     lift.advance(LOOP_SECONDS);
     SimHooks.stepTiming(LOOP_SECONDS);
     elevator.readInputs();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void eitherMotorAloneDrivesTheSameSlideInBothDirections(boolean leader) {
+    var sim = new ElevatorIOSim(config, writer);
+    io = sim;
+    try (var world = new MujocoWorld(.001)) {
+      var car = world.car("lift", SubzeroModelTest.liftRig(.6), new Pose(0, 0, 0));
+      var lift = new Actuators.Lift(sim.ports(), car);
+      var active = io.leader;
+      var disconnected = io.follower;
+      if (!leader) {
+        active = io.follower;
+        disconnected = io.leader;
+      }
+      // 固定转子的力矩夹具。断开一侧的输出，检查另一侧对主动轴的正反向力。
+      assertTrue(active.getVersion().waitForUpdate(.5).getStatus().isOK());
+      assertTrue(disconnected.getVersion().getStatus().isOK());
+      assertTrue(disconnected.setControl(new NeutralOut()).isOK());
+      for (int direction : new int[] {-1, 1}) {
+        double volts = direction * 1.5;
+        Unmanaged.feedEnable(.5);
+        assertTrue(active.setControl(new VoltageOut(volts).withEnableFOC(true)).isOK());
+        for (int n = 0; n < 32; n++) {
+          lift.readOutputs(12);
+          world.step();
+          SimHooks.stepTiming(.005);
+          LockSupport.parkNanos(5_000_000L);
+        }
+        io.updateInputs(inputs);
+        double effort = car.axis(ElevatorModel.STAGE).read().effort();
+        System.out.printf(
+            "leader %b direction %d effort %.1f N currents %.1f / %.1f A%n",
+            leader, direction, effort, inputs.statorCurrentAmps, inputs.followerStatorCurrentAmps);
+        assertTrue(direction * effort > 300);
+        if (leader) {
+          assertTrue(inputs.statorCurrentAmps > 40);
+          assertEquals(0, inputs.followerStatorCurrentAmps, 1);
+        } else {
+          assertTrue(inputs.followerStatorCurrentAmps > 40);
+          assertEquals(0, inputs.statorCurrentAmps, 1);
+        }
+      }
+    }
   }
 }

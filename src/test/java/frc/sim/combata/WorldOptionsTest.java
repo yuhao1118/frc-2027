@@ -4,11 +4,13 @@ package frc.sim.combata;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.RobotVariant;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.Season;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.sim.combata.WorldOptions.Exercise;
+import frc.sim.subzero.SubzeroModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
@@ -20,6 +22,22 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Field;
 
 class WorldOptionsTest {
+  @Test
+  void requiresExplicitVehicleAndCompatibleField() {
+    var props = new Properties();
+    props.setProperty("frc.field", "2025");
+    assertEquals("combat-a", WorldOptions.parse(Exercise.MANUAL, props).variant().id());
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.SUBZERO_LOAD, props));
+    props.setProperty("frc.sim.robot", "subzero-2025");
+    assertEquals("subzero-2025", WorldOptions.parse(Exercise.SUBZERO_LOAD, props).variant().id());
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.PASSAGE, props));
+    props.remove("frc.field");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+    props.setProperty("frc.sim.robot", "anything");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+  }
+
   @Test
   void courseOnlyPlacesTheVehicle() {
     var props = new Properties();
@@ -266,10 +284,12 @@ class WorldOptionsTest {
     if (options.world().equals("practice")) field = FieldAssembly.practiceField();
     else field = Field.loadField(Season.forWorld(options.world()).layout());
     var spec = Chassis.nominal(DriveConfig.combatA());
+    var robot = spec;
+    if (options.variant() == RobotVariant.SUBZERO) robot = SubzeroModel.assemble(spec);
     try (var world = new MujocoWorld(PhysicsLoop.STEP)) {
       var layout = RobotHardwareSim.buildLayout(world, options, field);
       world.car(
-          "Robot", spec, RobotHardwareSim.place(layout, "Robot", options.initialPose(), spec));
+          "Robot", robot, RobotHardwareSim.place(layout, "Robot", options.initialPose(), robot));
       options
           .impactTrial()
           .ifPresent(
@@ -278,6 +298,7 @@ class WorldOptionsTest {
                       "ImpactCar",
                       spec,
                       RobotHardwareSim.place(layout, "ImpactCar", trial.start(), spec)));
+      if (options.variant() == RobotVariant.SUBZERO) world.start();
     }
   }
 }

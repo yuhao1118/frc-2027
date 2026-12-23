@@ -87,16 +87,26 @@ ascope view bind /RealOutputs/Superstructure/RequestStatus --as discrete --sessi
 3. 把 `RobotState/RobotComponents` 绑到该机器人下面，选择 component（model_0..8）。组件位姿是绝对 robot-relative，AS 以 base 位姿作父变换；base 不进 `RobotState/RobotComponents` 数组。
 4. base yaw 转 90° 后组件仍 robot-relative，AS 不二次 field transform；低/高位截图验收电梯随实测高度伸缩。
 
-config 整体 `Rz90*Rx90`（raw Y 向上 → robot 坐标），component `zeroedRotations(x90,z90)`、`zeroedPosition` 全 0；raw GLB 导出原点已内置 pivot，不二次减。组件 rotation 在代码中保持 identity，轴转由 config 处理；`disableSimplification` 保留轮组上细小的转动标记。
+config 整体 `Rz90*Rx90`（raw Y 向上 → robot 坐标），component `zeroedRotations(x90,z90)`、`zeroedPosition` 全 0；raw GLB 导出原点已内置 pivot，不二次减。默认车固定组件姿态，SubZero 的枢轴与辊自转由关节读数决定。资产轴转只由 config 处理。`disableSimplification` 保留轮组上细小的转动标记。
+
+## SubZero 2025
+
+先按上节装好 `Robot_1778_2025`，确认官方 `FRC:2025 Field (Welded)` 已可选。用 `./gradlew run -PsimInput=gui -PsimRobot=subzero-2025 -PsimWorld=2025`，或打开[验收](../../docs/reference/verification-scenarios.md#subzero-2025)生成的源日志。手动驾驶时在 SimGUI 把手柄映射到 0 号口，先选联盟和 Teleop，摇杆回中后启动机器人。导入 [subzero.json](subzero.json)，核对两页 3D 的场地和 `1778-2025-demo`。缺少场地资产时先补齐官方场地，再重新导入布局，避免沿用训练场。
+
+- **整车真值**用 `Simulation/GroundTruth3d` 和 `Simulation/Mechanisms/Components`。**定位与机构反馈**用 `RobotState/Pose/FusedPose` 和 `RobotState/RobotComponents`，加 Coral、Algae 场地位姿。两页共用同一个简化模型。电梯或臂尚未复位、设备掉线时，反馈组件和道具暂时为空。
+- **轮载与重心**看各轮支撑与质心。**取料与交接**把电梯目标、一级与滑架位置、摆臂和 intake 角度与当前动作、持料、到位状态放在同一时间轴。短时离地要核对连续子步的正间隙和零冲量，不能只看 3D。
+- **驾驶**用左杆平移、右杆转向、LB 慢速、左杆按下锁轮、Start 重设前方。**赛题**用 X 切换，RT 地面取料，按住 LT 准备，到位按 RB 得分。Back 换侧，B 回收，松开 B 退出。未确认定位或联盟时先查 `Superstructure/Reef/WaitingReason`。
+- **Coral** 用 A 从手臂接料、Y 从 intake 接料，方向键上、左、下、右依次选 L4、L3、L2、L1。**Algae** 用 Y 抓取、A 移除，上下选高低，左右选 Processor、Barge。
+- **物料开关**默认自动。需要手动造一次卡料时，在 SimGUI 关闭 `sim:material/automatic`。`sim:arm:rollerBlocked/blocked=true` 阻挡臂辊，`sim:intake:linebreak/clear=false` 遮挡光束。撤销后恢复原值。控制侧仍从电流与光束判定，画面不模拟自由落体、抛射或命中。
 
 ## 道具可视化（GamePieces 字段）
 
-`GamePieceState` 发布 field-relative `Pose3d[]` 到 `RobotState/GamePieces/<key>`（如 `RobotState/GamePieces/coral`、`RobotState/GamePieces/algae`、`RobotState/GamePieces/fuel`）。道具是场地坐标，AS 不做父变换——robot→field 由 Java 侧用 `poseState::getPose` 完成。坐标约定见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「道具可视化坐标」。
+`GamePieceState` 发布 field-relative `Pose3d[]` 到 `RobotState/GamePieces/<key>`（如 `RobotState/GamePieces/Coral`、`RobotState/GamePieces/Algae`、`RobotState/GamePieces/fuel`）。道具是场地坐标，AS 不做父变换——robot→field 由 Java 侧用 `poseState::getPose` 完成。坐标约定见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「道具可视化坐标」。
 
 1. 在 3D Field 中选官方 field（2025 field 含 Coral/Algae 模型、2026 field 含 Fuel 模型）；同页多类型用 2025 field，同类多件用 2026 field。
-2. 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 日志字段（如 `RobotState/GamePieces/coral`）。
+2. 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 日志字段（如 `RobotState/GamePieces/Coral`）。
 3. 先点该字段左侧的 Edit field configuration 按钮，类型选 Game Piece；然后再次点同一个按钮，在菜单顶部选 Coral/Algae/Fuel 变体名称，选择即生效。key 不自动匹配模型，需手动选 Variant。
-4. 多类型并存时为每个 key 重复拖入并选不同 Variant（如 coral→Coral、algae→Algae）。
+4. 多类型并存时为每个 key 重复拖入并选不同 Variant（如 Coral→Coral、Algae→Algae）。
 5. 空数组自动清除该 key 的道具显示（清残影）；无 source 的 key 不输出任何字段。
 
 前文三维识别线步骤使用相同前缀：源日志 `/RealOutputs/RobotState/GamePieces/<key>`，重算日志 `/ReplayOutputs/RobotState/GamePieces/<key>`（完整 NT 增加 `/AdvantageKit` 前缀）。

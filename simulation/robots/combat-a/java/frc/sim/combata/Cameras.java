@@ -28,6 +28,12 @@ public final class Cameras implements AutoCloseable {
     try {
       int i = 0;
       for (var port : cameras) {
+        var config = port.config();
+        String key = "Simulation/Optics/" + config.name() + "/";
+        Logger.recordOutput(key + "Backend", config.backend().name());
+        Logger.recordOutput(key + "Nominal", config.robotToCamera());
+        if (port instanceof LimelightPort)
+          Logger.recordOutput(key + "Actual", config.robotToCamera());
         switch (port) {
           case PhotonPort photon -> install(photon, seed + i++, streams);
           case LimelightPort light ->
@@ -63,7 +69,6 @@ public final class Cameras implements AutoCloseable {
     properties.setLatencyStdDevMs(jitterMs);
     String key = "Simulation/Optics/" + config.name() + "/";
     Logger.recordOutput(key + "Actual", actual);
-    Logger.recordOutput(key + "Nominal", mount);
     Logger.recordOutput(key + "LatencyStdDevMs", jitterMs);
     Logger.recordOutput(key + "XYBaseMeters", config.noise().xyBaseMeters());
     Logger.recordOutput(key + "XYFloorMeters", config.noise().xyFloorMeters());

@@ -29,7 +29,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 - `Drive` 创建并持有位姿估计器 `DrivePoseEstimator`。`drive.readInputs()` 更新里程计，`Vision` 读取输入时调用 `drive.addVisionObservation` 融合视觉（先里程计、后视觉），`Drive` 不缓存视觉观测。
 - 需要位姿、速度或定位健康状态时读 `PoseState`（`robotstate/` 包，由容器创建）。`Drive` 每周期在视觉融合完成后向它发布一次，自己不对外提供这些读取；物理真值不读估计器。
 - 运动命令退出时停止运动输出并释放使用的灯效句柄；机器人禁用时框架取消占用机构的命令，机构的退出钩子负责停车。灯效的联盟色/健康任务跨禁用持续，由 `lights/AGENTS.md` 维护。
-- `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM/REPLAY 用 CombatA 配置。
+- `Constants.MODE` 启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；SIM 和 REPLAY 的底盘沿用 Combat A，机构和相机按 `RobotVariant` 装配。
 - REPLAY 由 `Logger.processInputs` 恢复原始输入、控制重算；SIM 使用实际对应 IO。
 - 后台采样只复制缓存入队；SIM Notifier 只推进选定的物理模型、回填设备并发布快照，控制与定位决策留在主线程。
 
@@ -38,6 +38,8 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 
 ## 仿真边界
 
+- **装配身份**由 `RobotVariant` 在启动时确定。桌面标准车只接电梯。SubZero 成组接入 [arm](arm/)、[intake](intake/) 和电梯，`ArmAssembly` 与 `IntakeAssembly` 拒绝实车模式。仅切换 2025 场地仍使用标准车。REPLAY 从车型输入恢复相同的手柄、相机和机构。
+
 - **机构和环境**由 [仿真库](../../../../../../simulation/README.md)统一推进。机器人侧 Sim IO 交出已有厂商模拟端。车型装配根据实际电机输出更新轮轴、车身或独立机构，按受力与传感器模型回填设备。每个设备只用一个生产端。
 - **唯一世界**由 [PhysicsLoop](../../../../../../simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java) 的 5 ms 回调推进。真实运动、碰撞和对手状态只供模拟传感器、环境响应、日志与验收。实车和 REPLAY 不建设备仿真或加载模型。
 - **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接相应物理模型与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
@@ -45,7 +47,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 
 闭环从共用 IO 下发请求，经官方设备仿真得到电压和电流，机构模型积分后回填 SimState。下周期仍由共用 IO 读反馈。底盘转矩来自实际转矩电流，配电用供电电流。
 
-复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程两端的硬限位——有 WPILib 模型的直接用模型自带的限位，没有的在仿真库中用 `HardStopSim`；顶住时模型速度为 0，堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
+复位仿真走同一条闭环链：仿真 IO 继承真实 IO，复位逻辑完全沿用，仿真只补物理事实。行程限位由物理模型承担。标准车使用 WPILib 的电梯限位，SubZero 用 MuJoCo 的关节限位。堵转电流由官方仿真算出，不改写电流。上电时转子读数的零位偏置——回填转子位置时加一个固定偏置，复位时的 `setPosition` 把它抵消。
 
 验收应确认经过同一配置/请求/反馈链，能发现配置/控制错误；理想运动模型只能验证上层逻辑，不可当 Phoenix 控制链验收。
 

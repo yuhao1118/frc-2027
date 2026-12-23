@@ -9,6 +9,7 @@ import com.ctre.phoenix6.hardware.Pigeon2;
 import java.util.List;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
+import org.frcsim.physics.SwerveChassis.Attitude;
 import org.frcsim.physics.SwerveChassis.Spatial;
 import org.frcsim.physics.SwerveChassis.State;
 import org.frcsim.physics.Vector3;
@@ -43,7 +44,16 @@ class PhoenixSwerveTest {
             Math.toRadians(dz - dx * Math.sin(p)));
     var pose = new Spatial(zero, zero, zero, zero, r, p, world, zero, List.of(), List.of(), "");
     var velocity = new Velocity(0, 0, Math.toRadians(dz));
-    var state = new State(new Pose(0, 0, h), velocity, velocity, List.of(), pose);
+    var state =
+        new State(
+            new Pose(0, 0, h),
+            velocity,
+            velocity,
+            List.of(),
+            pose,
+            new Attitude(1, 0, 0, 0),
+            List.of(),
+            List.of());
     var sim = sensor.getSimState();
     assertTrue(sim.setSupplyVoltage(12).isOK());
     // 本机 Device 轴信号默认 4 Hz，保持超过两个刷新周期。无需改动生产订阅频率。

@@ -149,4 +149,47 @@ public final class DriverControls {
     }
     return Rotation2d.ZERO;
   }
+
+  public boolean dpadLeft() {
+    return inputs.dpadLeft;
+  }
+
+  public boolean dpadRight() {
+    return inputs.dpadRight;
+  }
+
+  /** 左触发键，超过阈值视为按下。 */
+  public boolean lt() {
+    return inputs.lt;
+  }
+
+  /** 右肩键。 */
+  public boolean rb() {
+    return inputs.rb;
+  }
+
+  /** 右触发键，超过阈值视为按下。 */
+  public boolean rt() {
+    return inputs.rt;
+  }
+
+  public boolean a() {
+    return inputs.a;
+  }
+
+  public boolean b() {
+    return inputs.b;
+  }
+
+  public boolean x() {
+    return inputs.x;
+  }
+
+  public boolean y() {
+    return inputs.y;
+  }
+
+  public boolean back() {
+    return inputs.back;
+  }
 }

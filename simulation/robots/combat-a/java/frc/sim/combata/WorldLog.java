@@ -39,7 +39,7 @@ final class WorldLog {
     Logger.recordOutput(key + "Version", MujocoWorld.version());
     Logger.recordOutput(key + "StepSeconds", PhysicsLoop.STEP);
     Logger.recordOutput(key + "DevicePeriod", PhysicsLoop.PERIOD);
-    Logger.recordOutput(key + "Vehicle", "combat-a");
+    Logger.recordOutput(key + "Vehicle", options.variant().id());
     Logger.recordOutput(key + "World", options.world());
     Logger.recordOutput(key + "Start", options.initialPose());
     Logger.recordOutput(key + "Input", options.input());
@@ -53,8 +53,12 @@ final class WorldLog {
     Logger.recordOutput(key + "SteerInertia", spec.steerInertia());
     Logger.recordOutput(key + "SteerDragNm", spec.steerDragNm());
     Logger.recordOutput(key + "Tire", spec.tire().toString());
-    Logger.recordOutput(key + "Underbody", "MK5n 角板与梁几何估计");
-    System.out.println("MuJoCo " + MujocoWorld.version() + " / combat-a / " + options);
+    String basis = "MK5n 角板与梁几何估计";
+    if (spec.structure() != null) basis = "6766 轮位及梁板、分段护垫、1778 估计上装";
+    Logger.recordOutput(key + "ModelRevision", 1);
+    Logger.recordOutput(key + "Underbody", basis);
+    System.out.println(
+        "MuJoCo " + MujocoWorld.version() + " / " + options.variant().id() + " / " + options);
   }
 
   void record(Snapshot snapshot, Pose3d pose) {
@@ -84,6 +88,9 @@ final class WorldLog {
         "Simulation/Physics/NativeMs",
         snapshot.nativeMs().stream().mapToDouble(Double::doubleValue).toArray());
     Logger.recordOutput("Simulation/Physics/TimingMs", timings);
+    Logger.recordOutput(
+        "Simulation/Physics/BatchMs",
+        snapshot.batchMs().stream().mapToDouble(Double::doubleValue).toArray());
     Logger.recordOutput(
         "Simulation/Arena/Bumper",
         ArenaLayout.outline(

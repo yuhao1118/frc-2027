@@ -5,7 +5,6 @@ package org.frcsim.wpilib.phoenix;
 import static org.frcsim.wpilib.phoenix.PhoenixSignals.check;
 
 import com.ctre.phoenix6.sim.CANcoderSimState;
-import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.Pigeon2SimState;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
@@ -68,14 +67,9 @@ public final class PhoenixSwerve {
     check(pigeon.setAngularVelocityZ(Math.toDegrees(rates.getZ())));
   }
 
-  private static ChassisReference reference(boolean clockwise) {
-    if (clockwise) return ChassisReference.Clockwise_Positive;
-    return ChassisReference.CounterClockwise_Positive;
-  }
-
   public static final class Wheel {
-    private final Axis drive;
-    private final Axis steer;
+    private final PhoenixJointMotor drive;
+    private final PhoenixJointMotor steer;
     private final CANcoderSimState encoder;
 
     public Wheel(
@@ -87,21 +81,21 @@ public final class PhoenixSwerve {
         DCMotor driveMotor,
         DCMotor steerMotor) {
       this.drive =
-          new Axis(
+          new PhoenixJointMotor(
               drive,
               driveMotor,
               c.DriveMotorGearRatio,
               c.DriveMotorInverted,
               mount.driveClockwise());
       this.steer =
-          new Axis(
+          new PhoenixJointMotor(
               steer,
               steerMotor,
               c.SteerMotorGearRatio,
               c.SteerMotorInverted,
               mount.steerClockwise());
       this.encoder = encoder;
-      encoder.Orientation = reference(mount.encoderClockwise());
+      encoder.Orientation = PhoenixJointMotor.reference(mount.encoderClockwise());
       encoder.SensorOffset = mount.encoderOffsetTurns();
     }
 
@@ -115,39 +109,6 @@ public final class PhoenixSwerve {
       steer.write(state.azimuth(), state.steerRate(), dt);
       check(encoder.setRawPosition(state.azimuth() / (2 * Math.PI)));
       check(encoder.setVelocity(state.steerRate() / (2 * Math.PI)));
-    }
-  }
-
-  private static final class Axis {
-    private final TalonFXSimState motor;
-    private final double ratio;
-    private final double newtonMetersPerAmp;
-    private double previousRps;
-
-    Axis(TalonFXSimState motor, DCMotor model, double ratio, boolean inverted, boolean clockwise) {
-      this.motor = motor;
-      this.ratio = ratio;
-      motor.Orientation = reference(clockwise);
-      // 26.70.0-alpha-2 的 TorqueCurrent 包含控制器 Inverted 和机械 Orientation。
-      // 先撤销前者，机械安装只算一次。方向矩阵见 MotorDirectionTest。
-      double sign = 1;
-      if (inverted) sign = -1;
-      newtonMetersPerAmp = model.Kt * ratio * sign;
-    }
-
-    double torque(double volts) {
-      check(motor.setSupplyVoltage(volts));
-      double amps = motor.getTorqueCurrent();
-      check(motor.getLastStatusCode());
-      return amps * newtonMetersPerAmp;
-    }
-
-    void write(double radians, double rate, double dt) {
-      double speed = rate * ratio / (2 * Math.PI);
-      check(motor.setRawRotorPosition(radians * ratio / (2 * Math.PI)));
-      check(motor.setRotorVelocity(speed));
-      check(motor.setRotorAcceleration((speed - previousRps) / dt));
-      previousRps = speed;
     }
   }
 }

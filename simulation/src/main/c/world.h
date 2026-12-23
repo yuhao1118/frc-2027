@@ -14,8 +14,12 @@ enum {
 };
 
 typedef struct {
+  int position, velocity, actuator;
+} Axis;
+
+typedef struct {
   int root, origin;
-  int axis[8];
+  Axis axis[8];
   double inertia;
 } Vehicle;
 
@@ -28,6 +32,8 @@ typedef struct {
   mjModel* model;
   mjData* data;
   Vehicle* cars;
+  Axis* joints;
+  int jointCount, bound, driven;
   int* wheel;
   int count;
   int prepared;

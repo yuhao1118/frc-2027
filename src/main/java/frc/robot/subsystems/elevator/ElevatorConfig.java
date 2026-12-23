@@ -34,6 +34,12 @@ public record ElevatorConfig(
     LimitReset.Config limitReset,
     boolean gravity) {
 
+  public static final double MAX_HEIGHT_METERS = 1.397;
+
+  // 联动允许的定位误差与持续时间。复位写零和原练习仍按 20 mm / 0.20 s。
+  public static final double GAME_TOLERANCE_METERS = .030;
+  public static final double GAME_SETTLE_SECONDS = .15;
+
   /** 机构（卷筒）转一圈对应的米行程；米与转数的换算在 IO 边界完成。 */
   public double metersPerMechRotation() {
     return 2.0 * Math.PI * spoolRadiusMeters;
@@ -83,7 +89,7 @@ public record ElevatorConfig(
         0.01905,
         4.0,
         0.0,
-        1.397,
+        MAX_HEIGHT_METERS,
         new LimitReset.Config(-1.5, 15.0, 0.05, 0.1, 5.0, 0.0, toleranceMeters),
         true);
   }

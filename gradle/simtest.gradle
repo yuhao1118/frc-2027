@@ -18,7 +18,7 @@ sourceSets {
         java.srcDirs = ['simulation/wpilib2027']
     }
     simhardware {
-        java.srcDirs = ['simulation/robots/combat-a/java']
+        java.srcDirs = ['simulation/robots/combat-a/java', 'simulation/robots/subzero-2025/java']
         resources.srcDirs = ['simulation/robots/combat-a/resources']
         compileClasspath += sourceSets.main.output + configurations.compileClasspath + sourceSets.simadapter.output + sourceSets.course.output
         runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.simadapter.output + sourceSets.course.output
@@ -74,11 +74,12 @@ if (streams != null && !(streams in ['true','false'])) {
 if (providers.gradleProperty('defender').isPresent() || providers.systemProperty('frc.sim.defender').isPresent()) {
     throw new GradleException('已移除自动防守，请去掉 -Pdefender 或 -Dfrc.sim.defender')
 }
-['simWorld', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
+['simWorld', 'simRobot', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
  'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
     def value = providers.gradleProperty(option).orNull
     if (value != null) {
         def key = option == 'simWorld' ? 'frc.field' : "frc.sim.${option}".toString()
+        if (option == 'simRobot') key = 'frc.sim.robot'
         propertiesForSim[key] = value
     }
 }
@@ -150,7 +151,7 @@ tasks.named('run', JavaExec) {
     mainClass.set('frc.robot.SimMain')
     classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
-    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance']) timeout = Duration.ofSeconds(120)
+    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance','subzero-endurance','subzero-impact']) timeout = Duration.ofSeconds(120)
     args scenario
     systemProperty 'frc.log', source.absolutePath
     doFirst {
@@ -158,7 +159,7 @@ tasks.named('run', JavaExec) {
         def git = { String... flags ->
             providers.exec { commandLine(['git'] + flags.toList()) }.standardOutput.asText.get().trim()
         }
-        def info = """scenario=$scenario pose=${pose ?: "default"} seed=$seed alliance=blue
+        def info = """scenario=$scenario pose=${pose ?: "default"} seed=$seed alliance=DriverStation/AllianceStation
 settings=$propertiesForSim
 time=${Instant.now()} cwd=$projectDir
 git=${git('rev-parse','HEAD')}

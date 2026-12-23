@@ -9,11 +9,11 @@ import com.ctre.phoenix6.configs.MotorOutputConfigs;
 import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.InvertedValue;
-import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.system.DCMotor;
 import org.wpilib.system.Timer;
 
 class MotorDirectionTest {
@@ -29,8 +29,8 @@ class MotorDirectionTest {
         if (inverted) config.Inverted = InvertedValue.Clockwise_Positive;
         assertTrue(motor.getConfigurator().apply(config).isOK());
         for (boolean clockwise : new boolean[] {false, true}) {
-          state.Orientation = ChassisReference.CounterClockwise_Positive;
-          if (clockwise) state.Orientation = ChassisReference.Clockwise_Positive;
+          var model = DCMotor.getKrakenX60Foc(1);
+          var joint = new PhoenixJointMotor(state, model, 4, inverted, clockwise);
           for (int sign : new int[] {1, -1}) {
             // 使用实际输出确认这一轮请求到达，不能把旧电压或短暂无输出当本轮样本。
             int expected = sign;
@@ -41,8 +41,7 @@ class MotorDirectionTest {
             while (settled < 5 && Timer.getMonotonicTimestamp() < deadline) {
               Unmanaged.feedEnable(.5);
               assertTrue(state.setSupplyVoltage(12).isOK());
-              assertTrue(state.setRawRotorPosition(0).isOK());
-              assertTrue(state.setRotorVelocity(0).isOK());
+              joint.write(0, 0, .005);
               assertTrue(motor.setControl(new VoltageOut(sign * 1.5).withEnableFOC(true)).isOK());
               Timer.delay(.005);
               amps = state.getTorqueCurrent();
@@ -59,6 +58,7 @@ class MotorDirectionTest {
             if (inverted) amps = -amps;
             assertTrue(Math.abs(amps) > 1);
             assertEquals(Math.signum(volts), Math.signum(amps));
+            assertEquals(amps * 4 * model.Kt, joint.torque(12), .12);
           }
         }
       }

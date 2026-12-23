@@ -5,6 +5,7 @@ package frc.robot.drive;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.RobotVariant;
 import frc.robot.auto.AutoChecks;
 import frc.robot.course.CourseChecks;
 import frc.robot.field.Season;
@@ -40,13 +41,16 @@ public final class ArenaChecks {
     assertEquals(RampStep.STEP, first.number("RealOutputs/Simulation/Run/StepSeconds"));
     assertEquals(
         options.frameClearanceMm(), first.number("RealOutputs/Simulation/Run/FrameClearanceMm"));
+    assertEquals(options.variant().id(), first.output("Simulation/Run/Vehicle"));
+    assertEquals(options.variant().id(), first.data().get("Robot/Variant/Id", ""));
     var config = DriveConfig.combatA().drive();
-    assertEquals(
-        config.wheelRadiusMeters() - options.tires().wearMm() / 1000,
-        first.number(PHYSICS + "Radius"),
-        1e-10);
-    assertEquals(
-        config.friction() * options.tires().grip(), first.number(PHYSICS + "Friction"), 1e-10);
+    double radius = config.wheelRadiusMeters(), friction = config.friction();
+    if (options.variant() == RobotVariant.SUBZERO) {
+      radius = .0508;
+      friction = 1.2;
+    }
+    assertEquals(radius - options.tires().wearMm() / 1000, first.number(PHYSICS + "Radius"), 1e-10);
+    assertEquals(friction * options.tires().grip(), first.number(PHYSICS + "Friction"), 1e-10);
     double dropped = first.number(PHYSICS + "DroppedSeconds");
     long lost = first.integer(PHYSICS + "Overflow");
     double time = first.number(PHYSICS + "Time");

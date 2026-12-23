@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.List;
 import org.frcsim.course.ArenaLayout;
 import org.frcsim.physics.ChassisSpec;
-import org.frcsim.physics.ChassisSpec.Part;
 import org.frcsim.physics.SwerveChassis.State;
 import org.frcsim.physics.Vector3;
 import org.littletonrobotics.junction.Logger;
@@ -31,7 +30,7 @@ final class ChassisLog {
             .map(w -> new Translation3d(w.x(), w.y(), spec.underbody().axleHeight()))
             .toArray(Translation3d[]::new);
     var parts = spec.contactParts();
-    names = parts.stream().map(Part::name).toArray(String[]::new);
+    names = spec.partNames().toArray(String[]::new);
     outlines = new Translation3d[parts.size()][];
     for (int i = 0; i < parts.size(); i++) {
       var p = parts.get(i);
@@ -84,7 +83,8 @@ final class ChassisLog {
     for (int i = 0; i < names.length; i++) {
       gaps[i] = m.parts().get(i).gap();
       support[i] = m.parts().get(i).upwardImpulse() / PhysicsLoop.STEP;
-      Logger.recordOutput(KEY + "BodyOutline" + i, onField(frame, outlines[i]));
+      if (i < outlines.length)
+        Logger.recordOutput(KEY + "BodyOutline" + i, onField(frame, outlines[i]));
     }
     Logger.recordOutput(KEY + "BodyGap", gaps);
     Logger.recordOutput(KEY + "BodySupportNewtons", support);

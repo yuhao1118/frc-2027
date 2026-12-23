@@ -4,6 +4,7 @@ package frc.robot.power;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.RobotVariant;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import frc.sim.combata.WorldOptions;
@@ -26,14 +27,35 @@ public final class BatteryChecks {
     "Auxiliary"
   };
 
+  private static final String[] SUBZERO = {
+    "Drive0",
+    "Drive1",
+    "Drive2",
+    "Drive3",
+    "Steer0",
+    "Steer1",
+    "Steer2",
+    "Steer3",
+    "Elevator0",
+    "Elevator1",
+    "ArmPivot",
+    "ArmRoller",
+    "IntakePivot",
+    "IntakeRoller",
+    "IntakeCentering",
+    "Auxiliary"
+  };
+
   private BatteryChecks() {}
 
   public static void verify(List<SimLog> runs, WorldOptions options) {
+    String[] devices = DEVICES;
+    if (options.variant() == RobotVariant.SUBZERO) devices = SUBZERO;
     Frame previous = null;
 
     for (var run : runs) {
       var start = run.active().getFirst();
-      assertArrayEquals(DEVICES, start.strings(KEY + "Devices"));
+      assertArrayEquals(devices, start.strings(KEY + "Devices"));
       System.out.printf(
           "开局电池 %s %s  V=%.5f I=%.4f Ah=%.8f",
           options.battery(),
@@ -54,15 +76,15 @@ public final class BatteryChecks {
                     + " s，读数年龄 "
                     + Arrays.toString(frame.numbers(KEY + "AgeSeconds")));
         assertTrue(frame.flag(KEY + "RunValid"), "本轮存在物理电流缺测");
-        verifyLoads(frame);
+        verifyLoads(frame, devices);
         if (previous != null) {
-          verifyEnergy(previous, frame);
+          verifyEnergy(previous, frame, devices);
         }
 
         previous = frame;
       }
       for (var frame : run.after()) {
-        verifyEnergy(previous, frame);
+        verifyEnergy(previous, frame, devices);
 
         previous = frame;
       }
@@ -73,14 +95,21 @@ public final class BatteryChecks {
     }
   }
 
-  private static void verifyLoads(Frame f) {
+  private static void verifyLoads(Frame f, String[] devices) {
     var signed = f.numbers(KEY + "SignedAmps");
     var drawn = f.numbers(KEY + "DrawnAmps");
-    assertEquals(DEVICES.length, drawn.length);
+    assertEquals(devices.length, drawn.length);
     assertEquals(drawn.length, signed.length);
     for (int i = 0; i < drawn.length; i++) assertEquals(Math.max(0, signed[i]), drawn[i], 1e-9);
     double total = Arrays.stream(drawn).sum();
-    assertEquals(5, drawn[10], 1e-9);
+    assertEquals(5, drawn[devices.length - 1], 1e-9);
+    assertEquals(5, f.number(KEY + "AuxiliaryAmps"), 1e-9);
+    double extra = 0;
+    if (devices == SUBZERO) {
+      assertEquals(drawn[10] + drawn[11], f.number(KEY + "ArmAmps"), 1e-7);
+      assertEquals(drawn[12] + drawn[13] + drawn[14], f.number(KEY + "IntakeAmps"), 1e-7);
+      extra = f.number(KEY + "ArmAmps") + f.number(KEY + "IntakeAmps");
+    }
     assertEquals(total, f.number(KEY + "TotalAmps"), 1e-7);
     assertEquals(total, f.number("Power/Inputs/TotalCurrentAmps"), 1e-7);
     assertEquals(
@@ -88,7 +117,8 @@ public final class BatteryChecks {
         f.number(KEY + "DriveAmps")
             + f.number(KEY + "SteerAmps")
             + f.number(KEY + "ElevatorAmps")
-            + f.number(KEY + "AuxiliaryAmps"),
+            + f.number(KEY + "AuxiliaryAmps")
+            + extra,
         1e-7);
     assertEquals(f.number(KEY + "RawVolts"), f.number(KEY + "BusVolts"), 1e-7);
     assertEquals(f.number(KEY + "BusVolts"), f.number(KEY + "ControllerVolts"), 1e-6);
@@ -97,7 +127,7 @@ public final class BatteryChecks {
   }
 
   // 结算按设备时钟进行。每一小段先用旧电流积分，再换成新电流和端电压。
-  private static void verifyEnergy(Frame a, Frame b) {
+  private static void verifyEnergy(Frame a, Frame b, String[] devices) {
     var times = b.numbers(KEY + "SampleTimes");
     var volts = b.numbers(KEY + "SampleVolts");
     var before = b.numbers(KEY + "SampleBeforeVolts");
@@ -119,8 +149,9 @@ public final class BatteryChecks {
       if (i == times.length - 1) {
         assertEquals(dt, b.number(KEY + "Duration"), 1e-7);
         var delivered = b.numbers(KEY + "DeliveredVolts");
-        assertEquals(DEVICES.length, delivered.length);
-        for (int j = 0; j < 10; j++) assertEquals(voltage, delivered[j], .00001, DEVICES[j]);
+        assertEquals(devices.length, delivered.length);
+        for (int j = 0; j < devices.length - 1; j++)
+          assertEquals(voltage, delivered[j], .00001, devices[j]);
       }
       time = times[i];
       current = amps[i];

@@ -212,4 +212,43 @@ class PowerManagerTest {
       assertTrue(io.stopped);
     }
   }
+
+  @Test
+  void missingToolCurrentAndCriticalVoltageOverrideARequestedLift() {
+    var arm = new double[] {0, 25};
+    var status = new boolean[] {true, true};
+    manager.close();
+    manager =
+        new PowerManager(
+            (input, current) -> {
+              input.connected = true;
+              input.present = true;
+              input.version = 1;
+              input.voltageVolts = volts;
+              assertEquals(95 + arm[1], current);
+            },
+            () -> now,
+            state,
+            () -> ELEVATOR_UP,
+            List.of(
+                () -> new Load(95, 10, 10),
+                () -> Load.from(arm, status, 0, 2),
+                () -> new Load(0, 3, 3)));
+    manager.readInputs();
+    manager.publishState();
+    assertEquals(new Load(120, 15, 15), state.getSnapshot().motors());
+    assertEquals(ELEVATOR_UP, state.getProfile());
+    now += .01;
+    status[0] = false;
+    manager.readInputs();
+    manager.publishState();
+    assertEquals(new Load(120, 14, 15), state.getSnapshot().motors());
+    assertTrue(state.getSnapshot().missingInputs());
+    assertEquals(CONSERVE, state.getProfile());
+    volts = 9;
+    now += .01;
+    manager.readInputs();
+    manager.publishState();
+    assertEquals(CRITICAL, state.getProfile());
+  }
 }

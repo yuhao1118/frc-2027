@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.limelightvision.Limelight;
 import frc.robot.Constants.Mode;
+import frc.robot.field.Season;
+import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.robotstate.PoseState;
@@ -24,6 +26,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.frcsim.wpilib.vision.CameraRig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.photonvision.PhotonCamera;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.FieldTag;
@@ -272,5 +276,154 @@ class MixedVisionTest {
       assertTrue(state.precise(), config.id());
       assertTrue(state.getPose().getTranslation().getDistance(START.getTranslation()) < .12);
     }
+  }
+
+  @ParameterizedTest
+  @CsvSource({
+    "PHOTONVISION,LIMELIGHT",
+    "LIMELIGHT,PHOTONVISION",
+    "PHOTONVISION,PHOTONVISION",
+    "LIMELIGHT,LIMELIGHT"
+  })
+  void reefscape(Backend left, Backend right) {
+    var field = Field.loadField(Season.REEFSCAPE.layout());
+    var config = VisionConfig.subzero2025();
+    var cameras = new ArrayList<Camera>();
+    double[] xs = {-.012552, -.012552, -.081165, -.081165};
+    double[] ys = {.319809, -.319809, .322330, -.322330};
+    double[] yaw = {70, -70, 125, -125};
+    for (int i = 0; i < 4; i++) {
+      var camera = config.cameras().get(i);
+      var expected =
+          new Transform3d(
+              xs[i],
+              ys[i],
+              .191168,
+              new Rotation3d(0, Math.toRadians(-20), Math.toRadians(yaw[i])));
+      assertEquals(expected, camera.robotToCamera());
+      var backend = left;
+      if (ys[i] < 0) backend = right;
+      cameras.add(
+          new Camera(camera.name(), backend, camera.deviceName(), expected, camera.noise()));
+    }
+    var driveIO = new FakeDriveIO();
+    var truth = new AtomicReference<>(START);
+    var state = new PoseState(Timer::getTimestamp);
+    var error = new ArrayList<Double>();
+    var yawError = new ArrayList<Double>();
+    var age =
+        List.of(
+            new ArrayList<Double>(),
+            new ArrayList<Double>(),
+            new ArrayList<Double>(),
+            new ArrayList<Double>());
+    int confirm = -1, restored = -1;
+    SimHooks.pauseTiming();
+    try (var drive =
+            new Drive(driveIO, DriveConfig.combatA(), () -> true, Timer::getTimestamp, state);
+        var rig =
+            new VisionRig(
+                new VisionConfig("four-" + left + "-" + right, cameras),
+                field,
+                () -> new Pose3d(truth.get()),
+                drive::sampleHeading,
+                6766)) {
+      // 在原始 IO 边界切断左侧的交付。右侧两路仍由完整厂商读端产生。
+      class Link implements VisionIO {
+        boolean offline;
+        VisionIOInputs latest;
+
+        @Override
+        public void updateInputs(VisionIOInputs inputs) {
+          rig.updateInputs(inputs);
+          if (offline) {
+            inputs.connected[0] = false;
+            inputs.connected[2] = false;
+            var measurements = new ArrayList<AprilTagFrame>();
+            var methods = new ArrayList<String>();
+            for (int i = 0; i < inputs.measurements.length; i++) {
+              var frame = inputs.measurements[i];
+              if (frame.cameraIndex() % 2 == 1) {
+                measurements.add(frame);
+                methods.add(inputs.methods[i]);
+              }
+            }
+            inputs.measurements = measurements.toArray(AprilTagFrame[]::new);
+            inputs.methods = methods.toArray(String[]::new);
+            var ids = new ArrayList<Integer>();
+            var sources = new ArrayList<Integer>();
+            for (int i = 0; i < inputs.tagIds.length; i++) {
+              if (inputs.tagCameraIndices[i] % 2 == 0) continue;
+              ids.add(inputs.tagIds[i]);
+              sources.add(inputs.tagCameraIndices[i]);
+            }
+            inputs.tagIds = ids.stream().mapToInt(Integer::intValue).toArray();
+            inputs.tagCameraIndices = sources.stream().mapToInt(Integer::intValue).toArray();
+          }
+          latest = inputs;
+        }
+      }
+      var link = new Link();
+      try (var vision = new Vision(link, field, drive)) {
+        int surviving = 0;
+        double reconnectedAt = Double.POSITIVE_INFINITY;
+        for (int i = 0; i < 880; i++) {
+          SimHooks.stepTiming(.01);
+          driveIO.distanceMeters = Math.clamp((i - 120) * .020, 0, 13.4);
+          var pose = new Pose2d(2 + driveIO.distanceMeters, 2, Rotation2d.ZERO);
+          truth.set(pose);
+          link.offline = i >= 160 && i < 260;
+          if (i == 260) reconnectedAt = Timer.getTimestamp();
+          drive.readInputs();
+          vision.updateInputs();
+          drive.publishState();
+          if (state.precise() && confirm < 0) confirm = i;
+          if (link.offline) {
+            assertEquals(List.of("front-left", "back-left"), vision.disconnectedCameras());
+            assertTrue(state.precise());
+          }
+          if (i >= 120) {
+            error.add(state.getPose().getTranslation().getDistance(pose.getTranslation()));
+            yawError.add(
+                Math.abs(state.getPose().getRotation().minus(pose.getRotation()).getDegrees()));
+          }
+          var input = link.latest;
+          for (int j = 0; j < input.measurements.length; j++) {
+            var frame = input.measurements[j];
+            int k = frame.cameraIndex();
+            assertEquals(
+                cameras.get(k).backend() == Backend.LIMELIGHT, input.methods[j].equals("MEGATAG1"));
+            double now = Timer.getTimestamp();
+            if (!Vision.rejection(frame, field, now).isEmpty()) continue;
+            assertTrue(frame.publishTime() >= frame.captureTime());
+            age.get(k).add((now - frame.captureTime()) * 1000);
+            if (link.offline) surviving++;
+            if (frame.captureTime() >= reconnectedAt && k % 2 == 0 && restored < 0) restored = i;
+          }
+        }
+        assertTrue(vision.disconnectedCameras().isEmpty());
+        assertTrue(surviving > 0, "右侧没有继续交付");
+      }
+      System.out.printf(
+          "四机对照 %s / %s，确认 %.2f s，恢复后左侧首次新曝光交付 %.2f s，平移 %s m，航向 %s 度%n",
+          left, right, confirm * .01, (restored - 260) * .01, range(error), range(yawError));
+      for (int i = 0; i < 4; i++) {
+        System.out.printf(
+            "%s 有效 %d，年龄 %s ms%n", cameras.get(i).name(), age.get(i).size(), range(age.get(i)));
+      }
+      assertTrue(confirm >= 0 && confirm < 120);
+      assertTrue(restored >= 260);
+      assertTrue(state.precise());
+      assertTrue(state.getPose().getTranslation().getDistance(truth.get().getTranslation()) < .15);
+    } finally {
+      SimHooks.resumeTiming();
+    }
+  }
+
+  private static String range(List<Double> data) {
+    assertFalse(data.isEmpty());
+    var sorted = data.stream().mapToDouble(Double::doubleValue).sorted().toArray();
+    return String.format(
+        "%.4f / %.4f", sorted[sorted.length / 2], sorted[(int) Math.ceil(.95 * sorted.length) - 1]);
   }
 }

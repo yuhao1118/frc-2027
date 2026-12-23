@@ -60,6 +60,28 @@ public record VisionConfig(String id, List<Camera> cameras) {
     return create("12429-B");
   }
 
+  // 1778 公开外参，进料侧为 +X。两组前镜头也在中心后方。
+  public static VisionConfig subzero2025() {
+    return new VisionConfig(
+        "subzero-2025",
+        List.of(
+            mount("front-left", Backend.PHOTONVISION, -.012552, .319809, 70),
+            mount("front-right", Backend.LIMELIGHT, -.012552, -.319809, -70),
+            mount("back-left", Backend.PHOTONVISION, -.081165, .322330, 125),
+            mount("back-right", Backend.LIMELIGHT, -.081165, -.322330, -125)));
+  }
+
+  private static Camera mount(String name, Backend backend, double x, double y, double yawDegrees) {
+    String device = name;
+    if (backend == Backend.LIMELIGHT) device = "limelight-" + name;
+    return new Camera(
+        name,
+        backend,
+        device,
+        new Transform3d(
+            x, y, .191168, new Rotation3d(0, Math.toRadians(-20), Math.toRadians(yawDegrees))));
+  }
+
   private static VisionConfig create(String id) {
     return new VisionConfig(
         id,

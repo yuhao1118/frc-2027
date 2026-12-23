@@ -108,6 +108,9 @@ JNIEXPORT void JNICALL Java_org_frcsim_physics_Mujoco_preview(
     mju_scl3(torque, p->normal, row[8]);
     mj_applyFT(m, d, f, torque, d->contact[i].pos, m->geom_bodyid[p->geom], d->qfrc_applied);
   }
+  // 多体车辆出现整面侧撞时，复用本步上一次预求的加速度作为起点。
+  // 预求只改外力，不走时。最终仍用相同容差做完整接触求解。
+  if (w->jointCount) mju_copy(d->qacc_warmstart, d->qacc, m->nv);
   mj_forwardSkip(m, d, mjSTAGE_VEL, 1);
   for (int i = 0; i < w->prepared; i++) {
     if (w->patches[i].geom < 0) continue;

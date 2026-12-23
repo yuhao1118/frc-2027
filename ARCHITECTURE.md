@@ -19,7 +19,7 @@ flowchart LR
     D -->|Drive 发布| P[PoseState]
     I -->|逐台供电电流和配电电压| W[PowerManager]
     W -->|每周期发布一次| PS[PowerState]
-    PS -->|各机构查询| F[Drive / Elevator 的 writeOutputs]
+    PS -->|各机构查询| F[已装配机构的 writeOutputs]
     F -->|供电上限| IO
     I -->|手柄| B[ControlBindings]
     B --> C[底盘命令]
@@ -31,7 +31,7 @@ flowchart LR
     B -->|机构请求| S[Superstructure 根图]
     O -->|调度根图| S
     S -->|调度后的动作意图| W
-    S --> E[电梯基础命令]
+    S --> E[电梯与可选赛题机构]
     E --> IO
     C --> L[灯效租期与仲裁]
     L --> IO
@@ -43,10 +43,10 @@ flowchart LR
 
 | 阶段 | 实际调用顺序 | 关键边界 |
 | --- | --- | --- |
-| 1 · 输入 | SIM 交接上批设备反馈，再由 `controls.update()` → `elevator.readInputs()` → `drive.readInputs()` | 输入各读一次并记录或回放，底盘按采样时刻推进里程计 |
+| 1 · 输入 | SIM 交接上批设备反馈，再由 `controls.update()` → `elevator.readInputs()` → 已装配的 `arm`、`intake` 读输入 → `drive.readInputs()` | 输入各读一次并记录或回放，底盘按采样时刻推进里程计 |
 | 2 · 定位与调度前检查 | `vision.updateInputs()` → `drive.publishState()` → `power.readInputs()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 按曝光时刻融合视觉并发布位姿，更新电源保护，最后按定位健康状态停车 |
 | 3 · 调度 | `Scheduler.getDefault().run()`，随后记录并清空本周期调度事件 | 绑定、默认命令和上层图在同一调度器运行。命令调用 `Drive.runVelocity` 时即完成轮组解算与下发 |
-| 4 · 输出与显示 | `afterScheduler()` 内依次调用 `power.publishState()` → `drive.writeOutputs()` → `elevator.writeOutputs()`，再渲染灯效、更新组件和道具、发布上层请求状态、更新健康摘要 | 底盘和电梯按当前档位更新限流。灯效内部续租并按 25 Hz 渲染。显示使用已有快照，不重复读取或融合 |
+| 4 · 输出与显示 | `afterScheduler()` 内依次调用 `power.publishState()` → `drive.writeOutputs()` → `elevator.writeOutputs()` → 已装配的 `arm`、`intake` 写输出，再渲染灯效、更新组件和道具、发布上层请求状态、更新健康摘要 | 各机构按当前档位查询上限。灯效内部续租并按 25 Hz 渲染。显示使用已有快照，不重复读取或融合 |
 
 真实入口如下；输入阶段和输出阶段由 RobotContainer 实现。
 
@@ -67,23 +67,23 @@ public void robotPeriodic() {
 
 Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数和各信号时间戳，送入最多 256 样本的队列。主线程排空并记录；满队列丢弃最旧样本并增加计数。Logger 的异步写盘线程负责复制表后的落盘，决策不在那里执行。
 
-[DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 与电梯的 Sim IO 继承真实读写端，沿用 Phoenix 闭环和限流。[主线程](src/main/java/frc/robot/RobotContainer.java)只在 SIM 中发现一个 `SimHardware` 服务，装配时一次交出模拟端。转向耦合只在[仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)归零。
+[DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 与电梯、手臂及 intake 的 Sim IO 继承真实读写端，沿用 Phoenix 闭环和限流。[主线程](src/main/java/frc/robot/RobotContainer.java)只在 SIM 中发现一个 `SimHardware` 服务，装配时一次交出模拟端。转向耦合只在[仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)归零。
 
 1. [设备时钟](simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java)每 5 ms 读取本批实际输出。每个 1 ms 子步根据轮地接触算刷毛胎力，由 MuJoCo 一次推进本车及同一世界中的全部物体；只有固定侧撞和坡前追撞场景额外装配测试车，普通驾驶、自动和耐久场景只装配本车。重力和接触在机器人停用时仍然有效。
-2. 轮轴和舵轴分别更新转子与编码器，三轴姿态更新 Pigeon。回调保留不足一步的时间，超过 20 ms 的部分记录为丢时。回调内不做定位、不运行命令、不写日志。
+2. 轮轴和舵轴分别更新转子与编码器，三轴姿态更新 Pigeon。[SubZero](simulation/robots/subzero-2025/README.md) 的两级滑轨和两个枢轴与底盘一起积分。电梯两台控制器共用滑架位置，主动辊另算转动负载，绝不再用独立电梯推进同一轴。回调保留不足一步的时间，超过 20 ms 的部分记录为丢时。回调内不做定位、不运行命令、不写日志。
 3. [车型装配](simulation/robots/combat-a/java/frc/sim/combata/RobotHardwareSim.java)在主线程读完结批次，交付设备输入并把同刻车身、接触和供电交给 AdvantageKit。控制只读取模拟传感器。AdvantageScope 通过 NT4 或 WPILOG 查看记录。
 
-视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台排空未读帧，按曝光交付 `AprilTagFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
+视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision。SubZero 左侧两台 PhotonVision，右侧两台 Limelight。每台排空未读帧，按曝光交付 `AprilTagFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
 
 SIM 的[相机安装和成像](simulation/robots/combat-a/java/frc/sim/combata/Cameras.java)根据机身三维姿态、实际安装和标签生成带曝光、延迟的帧。PhotonVision 和 Limelight 各用本次装配的同一端口，机器人按标称安装和本车噪声配置解算。重置估计器不改物理位置或在途帧。REPLAY 用设备输入恢复观测。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
 ### 配电与运动请求
 
-`PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。各台负值按零计，配电模块总电流只供对照。两队测试车用 [S1 上的 CTRE PDP 13](src/main/java/frc/robot/subsystems/power/PowerConfig.java)，断连时改用主控电压。
+`PowerManager.readInputs()` 在定位发布后汇总已记录的四行走、四转向和电梯主从的供电电流。SubZero 还计入臂轴、臂辊、intake 翻转与两台送料电机。各台负值按零计，配电模块总电流只供对照。两队测试车用 [S1 上的 CTRE PDP 13](src/main/java/frc/robot/subsystems/power/PowerConfig.java)，断连时改用主控电压。
 
-[本车电源](simulation/robots/combat-a/java/frc/sim/combata/VehiclePower.java)收集十个电机的供电电流和常驻负载，以前一批电流积分，再用当前负载计算压降。本车的电源状态通过 HAL 的主控和配电读数反馈。定时碰撞试验中的测试车单独供电。关闭时恢复主控和配电读数。REPLAY 只读日志。
+[本车电源](simulation/robots/combat-a/java/frc/sim/combata/VehiclePower.java)收集本车 10 台或 15 台电机的供电电流和常驻负载，以前一批电流积分，再用当前负载计算压降。本车的电源状态通过 HAL 的主控和配电读数反馈。定时碰撞试验中的测试车单独供电。关闭时恢复主控和配电读数。REPLAY 只读日志。
 
-主线程在调度后由 `PowerManager.publishState()` 查询 `Superstructure.powerIntent()`。正在执行去上位请求时，四台行走电机各限 40 A，转向和电梯保持原组。无保护时动作结束恢复各自基线。保护从高到低覆盖业务动作，机构只在自己的 `writeOutputs()` 里读取一次 `PowerState.getProfile()`，按本地 Config 决定上限。运动命令和定位停车保留原路径，供电策略不缩放速度。
+主线程在调度后由 `PowerManager.publishState()` 查询 `Superstructure.powerIntent()`。默认车正在执行去上位请求或 SubZero 允许电梯实际向上运动时，四台行走电机各限 40 A，转向和电梯保持原组。无保护时动作结束恢复各自基线。保护从高到低覆盖业务动作，机构只在自己的 `writeOutputs()` 里读取一次 `PowerState.getProfile()`，按本地 Config 决定上限。手臂与 intake 各档暂用本机基线，未标定分档值。运动命令和定位停车保留原路径，供电策略不缩放速度。
 
 | 保护 | 触发条件 | 行走、转向、电梯各台候选上限 |
 | --- | --- | --- |
@@ -104,13 +104,13 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ### 显示状态
 
-`afterScheduler` 先更新 `RobotComponentState`，再更新 `GamePieceState`。前者用已记录的电梯高度计算机器人坐标下的组件位姿，由 AdvantageScope 的机器人主体带动。后者把挂点上的道具转到场地坐标，机身位姿只乘一次。当前容器没有注册道具来源，回放从已记录输入重算，不运行 Sim IO。
+`afterScheduler` 先更新 `RobotComponentState`，再更新 `GamePieceState`。前者从电梯高度和可用的关节读数计算车身局部组件。后者用 `PoseState` 将持有物从挂点转到场地，机身位姿只乘一次。默认车没有道具来源。SubZero 在反馈未就绪时清空组件和挂点。回放从原始输入重算，不运行 Sim IO。
 
-详见[坐标与来源](docs/reference/coordinates-config.md)、[状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)和[仪表盘绑定](dashboards/advantagescope/README.md)。根图随后发布请求状态，`HealthState` 最后更新驾驶端摘要，控制逻辑不依赖这份显示结果。底盘和电梯从本周期已记录的输入提供[启动限流故障](docs/reference/logging.md#启动限流故障)，与运动故障一同显示，无需再次访问 CAN。
+详见[坐标与来源](docs/reference/coordinates-config.md)、[状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)和[仪表盘绑定](dashboards/advantagescope/README.md)。根图随后发布请求状态，`HealthState` 最后更新驾驶端摘要，控制逻辑不依赖这份显示结果。各机构从本周期已记录的输入提供[启动限流故障](docs/reference/logging.md#启动限流故障)，与运动故障一同显示，无需再次访问 CAN。
 
 ### 输入绑定与灯效
 
-`RobotContainer` 构造时调用 [ControlBindings.install](src/main/java/frc/robot/controls/ControlBindings.java)，安装默认驾驶和全局按钮绑定。`DriverControls` 对已记录的按键仲裁一次。对位命令启动时按已知联盟冻结目标，未知联盟时停车。`AutoFactory` 持有轨迹缓存，在禁用期间按选中的路线预览。
+`RobotContainer` 构造时调用 [ControlBindings.install](src/main/java/frc/robot/controls/ControlBindings.java)，安装默认驾驶和全局按钮绑定。`DriverControls` 对已记录的按键仲裁一次。默认车的对位命令启动时按已知联盟冻结目标，未知联盟时停车。`AutoFactory` 持有轨迹缓存，在禁用期间按选中的路线预览。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。
 
@@ -118,18 +118,20 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ## 4. 上层流程与电梯
 
-`superstructure/Superstructure` 是唯一的上层状态机：`buildRootGraph()` 把各条流程装配成根图，提供请求入口、停止状态和状态日志；每条流程（如 `ElevatorGraph`）在自己的文件里直接用 WPILib 的状态机写出全部状态和转移，状态的命令直接用电梯的基础命令，或用 WPILib 自带的组合（例如保持当前位置直到收到新请求）。电梯复位完成前收到的请求直接丢弃，复位完成后要重新按键；故障锁定后仅手动新请求可尝试恢复。自动请求返回独立的结果句柄，稳定完成后还要复核当前资格。上下文 `ElevatorContext` 保存请求，数值在 `SuperstructureConstants`。根图自身不占用机构。每个 OpMode 的 `start` 调一次 `buildRootGraph()` 并交 `Scheduler.getDefault()` 调度，`end` 只取消这张根图。自动和遥控共用同一个图定义，底盘轨迹命令与根图在同一个调度器里运行。
+`superstructure/Superstructure` 是唯一的上层状态机：`buildRootGraph()` 把各条流程装配成根图，提供请求入口、停止状态和状态日志；每条流程（如 `ElevatorGraph`）在自己的文件里直接用 WPILib 的状态机写出全部状态和转移，状态命令按当前装配占用所需机构。电梯复位完成前收到的请求直接丢弃，复位完成后要重新按键；故障锁定后仅手动新请求可尝试恢复。自动请求返回独立的结果句柄，稳定完成后还要复核当前资格。上下文 `ElevatorContext` 保存请求，数值在 `SuperstructureConstants`。根图自身不占用机构。每个 OpMode 的 `start` 调一次 `buildRootGraph()` 并交 `Scheduler.getDefault()` 调度，`end` 只取消这张根图。自动和遥控共用同一个图定义，底盘轨迹命令与根图在同一个调度器里运行。
 
-电梯（`subsystems/elevator/`）实现 `Mechanism`，用 `Mechanism.run(...)` 提供三个基础命令：`moveTo(米)` 每个周期推进复位，复位完成后下发目标，停在目标上并稳定后结束，断连、复位超时或运动超时时零输出并停下；`hold()` 在复位完成后保持当时的位置；`stop()` 零输出。上层流程只组装这些命令，读 `inFault()`、`isInitialized()` 得知机构的状态。位置闭环由两台 TalonFX 完成（`MotionMagicVoltage`，Slot0 带重力前馈），Java 里没有电压计算。电梯没有默认命令：状态之间交接不停输出，到位后由控制器保持在目标位置。电梯的真实 IO 持有堵转复位 `LimitReset`：上电后朝底部限位开环输出，电流和速度同时达到条件并持续一段时间后判定顶住，把底部记为行程下限；判定、计时和写入零点在复位类里，IO 只提供设备访问，基础命令每个周期推进复位；复位完成前不下发目标，复位超时按故障处理。`ElevatorIOPhoenix` 是真实 IO；`ElevatorIOSim` 继承它，只用两台控制器的输出电压驱动机构物理模型，再把位置和速度回填给设备，闭环和堵转电流由 CTRE 仿真执行。仿真里电梯从行程中部开始、转子读数带零位偏置，所以每次仿真都经过复位。机器人禁用时输出零电压；重新使能后根图重新开始。共用复位类放在 `lib/hardware/reset/`；电梯仿真由 WPILib `ElevatorSim` 计算重力与行程限位，和底盘使用同一设备时钟，并不是 MuJoCo 的独立关节。其他独立物理模型使用的 [HardStopSim](simulation/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库。
+SubZero 选择 `CoralGraph` 和 `AlgaeGraph`，两者把状态接到同一个根图。`GameContext` 保留当前持料和待提交的选择，`ReefGeometry` 只用主线位姿、联盟和精确标志推导近侧。状态选择目标，`MechanismKinematics` 限制联动，机构把允许的目标交给控制器。未知高度先核实臂和 intake 净空。中途换目标先回收，掉线锁定故障，重新启动后须松开再请求。驾驶按键见[SubZero 2025](dashboards/advantagescope/README.md#subzero-2025)。
+
+电梯（`subsystems/elevator/`）实现 `Mechanism`，用 `Mechanism.run(...)` 提供三个基础命令：`moveTo(米)` 每个周期推进复位，复位完成后下发目标，停在目标上并稳定后结束，断连、复位超时或运动超时时零输出并停下；`hold()` 在复位完成后保持当时的位置；`stop()` 零输出。默认流程组装这些命令，读 `inFault()`、`isInitialized()` 得知机构的状态。位置闭环由两台 TalonFX 完成（`MotionMagicVoltage`，Slot0 带重力前馈），Java 里没有电压计算。电梯没有默认命令：状态之间交接不停输出，到位后由控制器保持在目标位置。电梯的真实 IO 持有堵转复位 `LimitReset`：上电后朝底部限位开环输出，电流和速度同时达到条件并持续一段时间后判定顶住，把底部记为行程下限；判定、计时和写入零点在复位类里，IO 只提供设备访问，基础命令每个周期推进复位；复位完成前不下发目标，复位超时按故障处理。`ElevatorIOPhoenix` 是真实 IO；`ElevatorIOSim` 继承它，向桌面装配交出两台电机的模拟端。车型按电机输出推进机构并回填位置和速度，闭环和堵转电流由 CTRE 仿真执行。仿真里电梯从行程中部开始、转子读数带零位偏置，所以每次仿真都经过复位。机器人禁用时输出零电压；重新使能后根图重新开始。共用复位类放在 `lib/hardware/reset/`；默认车由 WPILib `ElevatorSim` 计算重力与行程限位，和底盘共用设备时钟。SubZero 的行程限位来自 MuJoCo。其他独立物理模型使用的 [HardStopSim](simulation/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库。
 
 ## 5. 模式与边界
 
-实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；SIM 与 REPLAY 用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
+实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；桌面底盘复用 Combat A。`RobotVariant` 在 SIM 默认选 `combat-a`，`subzero-2025` 须同时选 2025 场地。REPLAY 从 `Robot/Variant` 恢复车型，不接受命令行覆盖。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
 视觉质量不足可降级至里程计驾驶；精确到点需要 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。轨迹结果区分 `RUNNING / SUCCESS / TIMEOUT / CANCELLED / FAULT / UNKNOWN_ALLIANCE`，进度满格不表示成功。`straight` 与 `arc` 各运行单段。驾驶站选择 `example` 可运行[两段协程示例](src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)，交接要求见[自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。首段 `first` 重置，续段 `next` 核对衔接。每段都要检查调度结果和本段是否成功。根图独占机构动作的调度。
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
-Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的老日志使用 2026 Welded，缺一项或未知版直接报错。正式包排除练习场资源与综合训练 OpMode，保留赛季样例 `straight`、`arc`、`example`。桌面 `run` 使用独立仿真 source set，物理库和设备服务不会进入实车 JAR。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
+Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的旧主线日志使用 2026 Welded，旧三机构日志缺少车型时拒绝套用此默认值，缺一项或未知版直接报错。正式包排除练习场资源与综合训练 OpMode，保留赛季样例 `straight`、`arc`、`example`。桌面 `run` 使用独立仿真 source set，物理库和设备服务不会进入实车 JAR。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

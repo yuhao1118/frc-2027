@@ -7,6 +7,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.DoubleBuffer;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.List;
 
 final class Mujoco implements AutoCloseable {
   static {
@@ -35,6 +37,11 @@ final class Mujoco implements AutoCloseable {
   private DoubleBuffer body;
   private DoubleBuffer gaps;
   private DoubleBuffer controls;
+  private DoubleBuffer joints;
+  private int[] wheels;
+  private int[] drives;
+
+  record Binding(int car, String name, String parent, JointSpec joint) {}
 
   private static DoubleBuffer buffer(int size) {
     return ByteBuffer.allocateDirect(size * Double.BYTES)
@@ -52,13 +59,34 @@ final class Mujoco implements AutoCloseable {
   }
 
   void bind(double[] initial) {
+    bind(initial, List.of());
+  }
+
+  void bind(double[] initial, List<Binding> axes) {
     if (initial.length == 0 || initial.length % 3 != 0 || body != null)
       throw new IllegalArgumentException("初速度需按车给出一次");
     int cars = initial.length / 3;
-    int count = configure(open(), initial);
-    controls = buffer(cars * 8);
+    var layout = configure(open(), cars, axes.size());
+    gaps = buffer(layout[0]);
+    controls = buffer(layout[1]);
+    wheels = Arrays.copyOfRange(layout, 2, layout.length);
     body = buffer(cars * BODY);
-    gaps = buffer(count);
+    drives = new int[axes.size()];
+    joints = buffer(2 * axes.size());
+    for (int i = 0; i < axes.size(); i++) {
+      var b = axes.get(i);
+      var j = b.joint();
+      drives[i] =
+          bindJoint(
+              open(),
+              b.car(),
+              b.name(),
+              b.parent(),
+              j.kind() == JointSpec.Kind.SLIDE,
+              j.driven(),
+              j.initial());
+    }
+    initialize(open(), initial);
     sample();
   }
 
@@ -79,8 +107,20 @@ final class Mujoco implements AutoCloseable {
   }
 
   void torque(int axis, double drive, double steer) {
-    controls.put(2 * axis, drive);
-    controls.put(2 * axis + 1, steer);
+    controls.put(wheels[2 * axis], drive);
+    controls.put(wheels[2 * axis + 1], steer);
+  }
+
+  void effort(int index, double value) {
+    controls.put(drives[index], value);
+  }
+
+  double position(int index) {
+    return joints.get(2 * index);
+  }
+
+  double velocity(int index) {
+    return joints.get(2 * index + 1);
   }
 
   int prepare() {
@@ -98,7 +138,7 @@ final class Mujoco implements AutoCloseable {
 
   void sample() {
     long start = System.nanoTime();
-    read(open(), body, gaps);
+    read(open(), body, gaps, joints);
     nativeNanos += System.nanoTime() - start;
   }
 
@@ -113,7 +153,18 @@ final class Mujoco implements AutoCloseable {
 
   private static native long create(String xml);
 
-  private static native int configure(long instance, double[] initial);
+  private static native int[] configure(long instance, int cars, int jointCount);
+
+  private static native int bindJoint(
+      long instance,
+      int car,
+      String name,
+      String parent,
+      boolean slide,
+      boolean driven,
+      double initial);
+
+  private static native void initialize(long instance, double[] initial);
 
   private static native int lookup(long instance, String name);
 
@@ -123,7 +174,8 @@ final class Mujoco implements AutoCloseable {
 
   private static native double advance(long instance, DoubleBuffer contacts);
 
-  private static native void read(long instance, DoubleBuffer body, DoubleBuffer gaps);
+  private static native void read(
+      long instance, DoubleBuffer body, DoubleBuffer gaps, DoubleBuffer joints);
 
   private static native void destroy(long instance);
 

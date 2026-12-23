@@ -35,19 +35,19 @@ public final class VisionRig implements VisionIO {
     try {
       for (var port : ports) {
         var mount = port.config().robotToCamera();
+        long cameraSeed = seed + port.config().name().hashCode();
         switch (port) {
           case PhotonPort camera ->
               rig.addPhoton(
                   camera.camera(),
                   mount,
                   properties(),
-                  seed++,
+                  cameraSeed,
                   false,
                   6,
                   time -> false,
                   frame -> {});
-          case LimelightPort camera ->
-              rig.addLimelight(camera.camera(), mount, seed + camera.config().name().hashCode());
+          case LimelightPort camera -> rig.addLimelight(camera.camera(), mount, cameraSeed);
         }
       }
     } catch (RuntimeException | Error e) {

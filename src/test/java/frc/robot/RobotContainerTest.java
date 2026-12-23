@@ -152,7 +152,17 @@ class RobotContainerTest {
         new RobotContainer(
             poseState,
             new RobotContainer.Modules(
-                drive, controls, vision, layout, elevator, lights, power, powerState, null, null));
+                drive,
+                controls,
+                vision,
+                layout,
+                elevator,
+                lights,
+                power,
+                powerState,
+                null,
+                null,
+                null));
     setMode(RobotMode.TELEOPERATED, true);
   }
 

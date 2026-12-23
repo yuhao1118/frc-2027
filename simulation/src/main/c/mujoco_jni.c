@@ -51,6 +51,7 @@ JNIEXPORT jlong JNICALL Java_org_frcsim_physics_Mujoco_create(JNIEnv* env, jclas
 
 JNIEXPORT void JNICALL Java_org_frcsim_physics_Mujoco_destroy(JNIEnv* env, jclass cls, jlong instance) {
   World* w = (World*)(intptr_t)instance;
+  free(w->joints);
   free(w->cars);
   free(w->wheel);
   mj_deleteData(w->data);

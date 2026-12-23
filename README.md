@@ -52,6 +52,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ![AdvantageScope 驾驶训练视图，蓝方绕桩、中央障碍、北侧直坡和红方窄门](specs/20261221-frc-simulation/assets/field-after.png)
 
 - **手动**可沿长边做急停折返、进三桩区变向，或横穿场地进绿框。加 `-PwheelGrip=0.8` 或 `-PwheelWearMm=1` [模拟旧轮](docs/reference/verification-scenarios.md#换轮胎与梁高)。加 `-PsimWorld=2025` 可去当年场地练习。历年场地保留平面驾驶、固定障碍和标签。
+- **体验 1778 赛题**用 `./gradlew run -PsimInput=gui -PsimRobot=subzero-2025 -PsimWorld=2025`。这是可选的[多刚体训练车](simulation/robots/subzero-2025/README.md)。[手柄与显示](dashboards/advantagescope/README.md#subzero-2025)沿用现有简化模型。[无窗口验收](docs/reference/verification-scenarios.md#subzero-2025)可先跑一次高位制动。
 - **过坡**可沿训练场北侧直接开上去，或加 `-Dfrc.sim.pose=8.5,7.15,0` 从坡前出发。`-PframeClearanceMm=44.45` 把梁底降到 44.45 mm。用[车底视图](dashboards/advantagescope/README.md#怎么看出车架在坡上)看哪里承重，也能[重跑腾空、刹车和托底](docs/reference/verification-scenarios.md#冲坡回中和托底)。
 - **自动**用 `./gradlew run -PsimInput=gui -Pcourse=double-eight` 把车放在双 8 起点，再从 DS 选机器人提供的 `course-double-eight`。若改选另一条[自动路线](src/main/deploy/README.md)，先驾驶到对应起点并让车头与预览重合。切换选项和重置定位都不会移动实际车身。无人运行用 `./gradlew simAcceptance -Pscenario=course-auto -Pcourse=double-eight`。
 - **验证定位**用 `./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=push`。后车从坡前追撞，空转的轮子仍会累计里程。对照实际车身和融合位置，看落地后多久能重新对准。[验收记录](specs/20261221-frc-simulation/report.md)分开记录物理表现、机器人响应和需要实车复核的假设。

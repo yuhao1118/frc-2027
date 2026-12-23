@@ -1,9 +1,8 @@
-// 本车十台 Phoenix 设备共用一个电池和配电表。物理线程只负责取电与结算。
+// 全车 Phoenix 设备共用一个电池和配电表。物理线程只负责取电与结算。
 // 机器人开始读输入前向 HAL 发布同一批电压和电流，随后写出诊断数据。
 package frc.sim.combata;
 
-import frc.robot.subsystems.drive.DriveIOSim;
-import frc.robot.subsystems.elevator.ElevatorIOSim;
+import frc.robot.RobotContainer.SimHardware.Ports;
 import java.util.List;
 import org.frcsim.power.Battery;
 import org.frcsim.power.Battery.Spec;
@@ -40,12 +39,9 @@ final class VehiclePower implements AutoCloseable {
   private boolean active;
   private boolean validRun;
 
-  VehiclePower(
-      int address,
-      String model,
-      String condition,
-      DriveIOSim.Ports drive,
-      ElevatorIOSim.Ports lift) {
+  VehiclePower(int address, String model, String condition, Ports ports) {
+    var drive = ports.drive();
+    var lift = ports.elevator();
     PowerBus bus;
     double initialCharge;
     double auxiliary = 5;
@@ -75,6 +71,15 @@ final class VehiclePower implements AutoCloseable {
         panel.connect("Steer" + i, drive.modules().get(i).steer(), PhysicsLoop.PERIOD);
       panel.connect("Elevator0", lift.leader(), PhysicsLoop.PERIOD);
       panel.connect("Elevator1", lift.follower(), PhysicsLoop.PERIOD);
+      if (ports.tools() != null) {
+        var arm = ports.tools().arm();
+        var intake = ports.tools().intake();
+        panel.connect("ArmPivot", arm.pivot(), PhysicsLoop.PERIOD);
+        panel.connect("ArmRoller", arm.roller(), PhysicsLoop.PERIOD);
+        panel.connect("IntakePivot", intake.pivot(), PhysicsLoop.PERIOD);
+        panel.connect("IntakeRoller", intake.roller(), PhysicsLoop.PERIOD);
+        panel.connect("IntakeCentering", intake.centering(), PhysicsLoop.PERIOD);
+      }
       if (spec != null) {
         Logger.recordOutput(KEY + "CapacityAh", spec.capacityAh());
         Logger.recordOutput(KEY + "SeriesOhms", spec.seriesOhms());
@@ -179,7 +184,11 @@ final class VehiclePower implements AutoCloseable {
     Logger.recordOutput(KEY + "DriveAmps", drawn[0] + drawn[1] + drawn[2] + drawn[3]);
     Logger.recordOutput(KEY + "SteerAmps", drawn[4] + drawn[5] + drawn[6] + drawn[7]);
     Logger.recordOutput(KEY + "ElevatorAmps", drawn[8] + drawn[9]);
-    Logger.recordOutput(KEY + "AuxiliaryAmps", drawn[10]);
+    if (n == 16) {
+      Logger.recordOutput(KEY + "ArmAmps", drawn[10] + drawn[11]);
+      Logger.recordOutput(KEY + "IntakeAmps", drawn[12] + drawn[13] + drawn[14]);
+    }
+    Logger.recordOutput(KEY + "AuxiliaryAmps", drawn[n - 1]);
   }
 
   @Override

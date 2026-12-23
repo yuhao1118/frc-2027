@@ -3,7 +3,10 @@
 package org.frcsim.physics;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import org.frcsim.physics.BodySpec.Inertia;
 
 public record ChassisSpec(
     double massKg,
@@ -18,7 +21,112 @@ public record ChassisSpec(
     double steerDragNm,
     BrushTire tire,
     List<Wheel> wheels,
-    Underbody underbody) {
+    Underbody underbody,
+    List<Part> guards,
+    BodySpec structure) {
+
+  static final double CHILD_MASS = .15;
+  static final double CHILD_INERTIA = .00015;
+
+  /** 兼容只有底盘的车型，外廓同时作为完整保险杠。 */
+  public ChassisSpec(
+      double massKg,
+      double inertia,
+      Part bumper,
+      double wheelRadius,
+      double wheelInertia,
+      double friction,
+      double bearingDragNm,
+      double bumperFriction,
+      double steerInertia,
+      double steerDragNm,
+      BrushTire tire,
+      List<Wheel> wheels,
+      Underbody underbody) {
+    this(
+        massKg,
+        inertia,
+        bumper,
+        wheelRadius,
+        wheelInertia,
+        friction,
+        bearingDragNm,
+        bumperFriction,
+        steerInertia,
+        steerDragNm,
+        tire,
+        wheels,
+        underbody,
+        List.of(bumper),
+        null);
+  }
+
+  /** 保留轮组和车底接触，换用显式质量树及分段护垫。根体预算已扣除八个轴子体。 */
+  public ChassisSpec assemble(Part envelope, List<Part> segments, BodySpec root) {
+    var total = initialInertia(root);
+    var base =
+        new Underbody(
+            total.center().z(),
+            underbody.axleHeight(),
+            total.xx(),
+            total.yy(),
+            underbody.friction(),
+            underbody.parts());
+    return new ChassisSpec(
+        total.mass(),
+        yawAtOrigin(total),
+        envelope,
+        wheelRadius,
+        wheelInertia,
+        friction,
+        bearingDragNm,
+        bumperFriction,
+        steerInertia,
+        steerDragNm,
+        tire,
+        wheels,
+        base,
+        segments,
+        root);
+  }
+
+  private static double yawAtOrigin(Inertia total) {
+    var p = total.center();
+    return total.zz() + total.mass() * (p.x() * p.x() + p.y() * p.y());
+  }
+
+  Inertia initialInertia(BodySpec root) {
+    var result = root.assembled();
+    for (var wheel : wheels) {
+      var axle = new Vector3(wheel.x(), wheel.y(), underbody.axleHeight());
+      result =
+          result.plus(
+              new Inertia(
+                  2 * CHILD_MASS,
+                  axle,
+                  2 * CHILD_INERTIA,
+                  2 * CHILD_INERTIA,
+                  2 * CHILD_INERTIA,
+                  0,
+                  0,
+                  0));
+    }
+    return result;
+  }
+
+  List<BodySpec> movingBodies() {
+    if (structure == null) return List.of();
+    return structure.tree().skip(1).toList();
+  }
+
+  public List<String> partNames() {
+    var result = new ArrayList<String>();
+    for (var p : contactParts()) result.add(p.name());
+    if (structure != null)
+      structure.tree().forEach(b -> b.shapes().forEach(box -> result.add(box.name())));
+    return List.copyOf(result);
+  }
+
   /** 新轮平放时，硬件长方体的平面中心、外形、下沿净空与厚度。 */
   public record Part(
       String name,
@@ -92,10 +200,10 @@ public record ChassisSpec(
     }
   }
 
-  /** 车底梁板沿用输入顺序，末项是也可能触地或碰到坡侧的保险杠。 */
+  /** 车底梁板与护垫均按安装顺序。摆车外廓不额外产生接触。 */
   public List<Part> contactParts() {
     var parts = new ArrayList<>(underbody.parts());
-    parts.add(bumper);
+    parts.addAll(guards);
     return List.copyOf(parts);
   }
 
@@ -105,6 +213,13 @@ public record ChassisSpec(
 
   public ChassisSpec {
     wheels = List.copyOf(wheels);
+    guards = List.copyOf(guards);
+    var names = new HashSet<String>();
+    for (var part : underbody.parts()) names.add(part.name());
+    for (var part : guards)
+      if (!names.add(part.name()) || part.bottom() <= underbody.axleHeight() - wheelRadius)
+        throw new IllegalArgumentException("护垫重复或触地");
+    if (structure != null) validate(structure, names);
     if (!positive(massKg)
         || !positive(inertia)
         || bumper.x() != 0
@@ -130,6 +245,44 @@ public record ChassisSpec(
         || Math.abs(wheels.stream().mapToDouble(Wheel::x).sum()) > 1e-6
         || Math.abs(wheels.stream().mapToDouble(Wheel::y).sum()) > 1e-6) {
       throw new IllegalArgumentException("四轮几何中心须位于车体原点");
+    }
+  }
+
+  private static void validate(BodySpec root, HashSet<String> parts) {
+    if (root.joint() != null || !root.origin().equals(Vector3.ZERO))
+      throw new IllegalArgumentException("根体必须固定在机器人原点");
+    var bodies = new HashMap<String, BodySpec>();
+    var shapes = new HashMap<String, String>();
+    for (var body : root.tree().toList()) {
+      if (bodies.put(body.name(), body) != null)
+        throw new IllegalArgumentException("重复的刚体 " + body.name());
+      for (var box : body.shapes()) {
+        if (!parts.add(box.name())) throw new IllegalArgumentException("重复的接触体 " + box.name());
+        shapes.put(box.name(), body.name());
+      }
+    }
+    var pairs = new HashSet<String>();
+    for (var body : bodies.values()) {
+      var j = body.joint();
+      if (j != null && !j.driven()) {
+        var source = bodies.get(j.follows());
+        if (source == null
+            || source.joint() == null
+            || !source.joint().driven()
+            || source.joint().kind() != j.kind()
+            || source.joint().initial() != j.initial()
+            || source.joint().upper() != j.upper()
+            || source.joint().lower() != j.lower())
+          throw new IllegalArgumentException("从动轴缺少匹配的主动轴 " + body.name());
+      }
+      for (var box : body.shapes())
+        for (String other : box.contacts()) {
+          if (!shapes.containsKey(other)
+              || body.name().equals(shapes.get(other))
+              || pairs.contains(other + "/" + box.name())
+              || !pairs.add(box.name() + "/" + other))
+            throw new IllegalArgumentException("无效的同车接触对 " + box.name() + "/" + other);
+        }
     }
   }
 

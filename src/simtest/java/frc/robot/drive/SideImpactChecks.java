@@ -89,6 +89,30 @@ final class SideImpactChecks {
         time, worst, recovery, wrong, frames.getLast().time() - time);
   }
 
+  static void sustained(SimLog run) {
+    double impulse = validate(run, true);
+    var frames = run.active();
+    int hit =
+        SimLog.find(
+            frames,
+            0,
+            "两车首撞",
+            frame -> {
+              var names = frame.strings(ARENA + "ContactPair");
+              var impulses = frame.numbers(ARENA + "ContactImpulse");
+              for (int i = 0; i < names.length; i++)
+                if (names[i].contains("Robot") && names[i].contains("ImpactCar") && impulses[i] > 0)
+                  return true;
+              return false;
+            });
+    double time = frames.get(hit).time() - frames.getFirst().time();
+    System.out.printf("首次两车接触 %.3f s，累计法向冲量 %.3f N·s%n", time, impulse);
+    assertTrue(time >= 1.5 && time < 4.5 && impulse > 0);
+    assertTrue(
+        frames.stream()
+            .anyMatch(f -> f.number(KEY + "ElapsedSeconds") > 4.5 && f.modelSpeed() > .65));
+  }
+
   private static double validate(SimLog run, boolean hit) {
     run.checkMode("TELEOPERATED", "Teleop");
     double impulse = 0;

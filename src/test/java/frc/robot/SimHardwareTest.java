@@ -6,9 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.RobotContainer.SimHardware;
 import frc.robot.field.FieldAssembly;
-import frc.robot.subsystems.drive.DriveIOSim;
-import frc.robot.subsystems.elevator.ElevatorIOSim;
-import frc.robot.subsystems.vision.VisionAssembly;
+import frc.robot.superstructure.GameContext.Feeding;
 import frc.sim.combata.RobotHardwareSim;
 import java.io.IOException;
 import java.net.URL;
@@ -20,24 +18,19 @@ import java.util.Enumeration;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.wpilib.fields.Field;
+import org.littletonrobotics.junction.LogTable;
 
 public class SimHardwareTest {
   private static final String SERVICES = "META-INF/services/" + SimHardware.class.getName();
 
   public static final class Other implements SimHardware {
     @Override
-    public void connect(
-        DriveIOSim.Ports drive,
-        ElevatorIOSim.Ports elevator,
-        List<VisionAssembly.Port> cameras,
-        int pdp,
-        Field field) {
+    public void connect(Ports ports) {
       fail("遇到重复接线不能创建设备");
     }
 
     @Override
-    public void beforeInputs() {
+    public void beforeInputs(Feeding feeding) {
       fail();
     }
 
@@ -79,14 +72,40 @@ public class SimHardwareTest {
     try {
       var map = FieldAssembly.practiceField();
       assertThrows(
-          IllegalArgumentException.class, () -> hardware.connect(null, null, List.of(), 13, map));
+          IllegalArgumentException.class,
+          () ->
+              hardware.connect(
+                  new SimHardware.Ports(
+                      RobotVariant.STANDARD, null, null, List.of(), 13, map, null)));
       assertThrows(
-          IllegalStateException.class, () -> hardware.connect(null, null, List.of(), 13, map));
+          IllegalStateException.class,
+          () ->
+              hardware.connect(
+                  new SimHardware.Ports(
+                      RobotVariant.STANDARD, null, null, List.of(), 13, map, null)));
       hardware.close();
     } finally {
       hardware.close();
       if (previous == null) System.clearProperty("frc.sim.pose");
       else System.setProperty("frc.sim.pose", previous);
     }
+  }
+
+  @Test
+  void legacyAndExplicitVehicleIdentityStaySeparate() {
+    var log = new LogTable(0);
+    var table = log.getSubtable("Robot/Variant");
+    var startup = new RobotVariant.Startup();
+    startup.fromLog(table);
+    assertEquals(RobotVariant.STANDARD, startup.variant);
+    log.getSubtable("Arm/Inputs").put("PositionRad", 1.25);
+    assertThrows(IllegalArgumentException.class, () -> startup.fromLog(table));
+    table.put("Schema", 1);
+    assertThrows(IllegalArgumentException.class, () -> startup.fromLog(table));
+    table.put("Id", "subzero-2025");
+    startup.fromLog(table);
+    assertEquals(RobotVariant.SUBZERO, startup.variant);
+    table.put("Schema", 2);
+    assertThrows(IllegalArgumentException.class, () -> startup.fromLog(table));
   }
 }

@@ -2,6 +2,8 @@
 // 主线程只接收已经完成的批次。时间不足保留余数，超过追赶上限或队列容量要记明细。
 package frc.sim.combata;
 
+import frc.sim.combata.Actuators.Mechanisms;
+import frc.sim.combata.Actuators.Rollers;
 import frc.sim.combata.impact.ImpactCar;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -12,7 +14,6 @@ import org.frcsim.physics.StepClock;
 import org.frcsim.physics.SwerveChassis;
 import org.frcsim.physics.SwerveChassis.Input;
 import org.frcsim.physics.SwerveChassis.State;
-import org.frcsim.wpilib.phoenix.PhoenixElevator;
 import org.frcsim.wpilib.phoenix.PhoenixSwerve;
 import org.wpilib.system.Notifier;
 import org.wpilib.system.Timer;
@@ -26,7 +27,7 @@ final class PhysicsLoop implements AutoCloseable {
   private final SwerveChassis car;
   private final ImpactCar impactCar;
   private final PhoenixSwerve drive;
-  private final PhoenixElevator lift;
+  private final Mechanisms mechanisms;
   private final VehiclePower power;
   private final Notifier notifier;
   private volatile boolean enabled;
@@ -36,6 +37,7 @@ final class PhysicsLoop implements AutoCloseable {
   private final Object lock = new Object();
   private List<Sample> samples = new ArrayList<>();
   private List<VehiclePower.Frame> loads = new ArrayList<>();
+  private List<Double> batchMs = new ArrayList<>();
   private List<Double> solveMs = new ArrayList<>();
   private List<Double> nativeMs = new ArrayList<>();
   private int overflow;
@@ -55,6 +57,7 @@ final class PhysicsLoop implements AutoCloseable {
       Sample last,
       VehiclePower.Frame power,
       List<Input> torques,
+      Rollers rollers,
       double timestamp,
       double lag,
       double dropped) {}
@@ -66,26 +69,35 @@ final class PhysicsLoop implements AutoCloseable {
       int overflow,
       double[] timingMs,
       List<Double> solveMs,
-      List<Double> nativeMs) {}
+      List<Double> nativeMs,
+      List<Double> batchMs) {}
 
   PhysicsLoop(
       MujocoWorld world,
       SwerveChassis car,
       ImpactCar impactCar,
       PhoenixSwerve drive,
-      PhoenixElevator lift,
+      Mechanisms mechanisms,
       VehiclePower power) {
     this.world = world;
     this.car = car;
     this.impactCar = impactCar;
     this.drive = drive;
-    this.lift = lift;
+    this.mechanisms = mechanisms;
     this.power = power;
     var torques = drive.readOutputs(power.volts());
-    lift.readOutputs(power.volts());
+    mechanisms.readOutputs(power.volts());
     drive.writeSensors(car.state(), PERIOD);
     var initial = new Sample(world.time(), car.state(), List.of(), null);
-    last = new Batch(initial, power.sample(), torques, Timer.getMonotonicTimestamp(), 0, 0);
+    last =
+        new Batch(
+            initial,
+            power.sample(),
+            torques,
+            new Rollers(0, 0, 0),
+            Timer.getMonotonicTimestamp(),
+            0,
+            0);
     notifier = new Notifier(this::tick);
     notifier.setName("Robot physics");
   }
@@ -113,7 +125,7 @@ final class PhysicsLoop implements AutoCloseable {
     long start = System.nanoTime();
     double volts = power.volts();
     var torques = drive.readOutputs(volts);
-    lift.readOutputs(volts);
+    mechanisms.readOutputs(volts);
     car.drive(torques);
     long read = System.nanoTime();
     long initial = world.nativeNanos();
@@ -128,11 +140,17 @@ final class PhysicsLoop implements AutoCloseable {
     }
     long solved = System.nanoTime();
     drive.writeSensors(car.state(), count * STEP);
-    lift.advance(count * STEP);
+    var rollers = mechanisms.writeSensors(count * STEP);
     var supply = power.sample();
     var batch =
         new Batch(
-            steps.getLast(), supply, torques, now, clock.pendingSeconds(), clock.droppedSeconds());
+            steps.getLast(),
+            supply,
+            torques,
+            rollers,
+            now,
+            clock.pendingSeconds(),
+            clock.droppedSeconds());
     long written = System.nanoTime();
     synchronized (lock) {
       if (samples.size() + count > QUEUE_LIMIT) {
@@ -141,12 +159,14 @@ final class PhysicsLoop implements AutoCloseable {
         loads.clear();
         solveMs.clear();
         nativeMs.clear();
+        batchMs.clear();
       }
       samples.addAll(steps);
       loads.add(supply);
       last = batch;
       double solve = (solved - read) / 1e6;
       solveMs.add(solve);
+      batchMs.add((written - start) / 1e6);
       nativeMs.add((world.nativeNanos() - initial) / 1e6);
       peaks[0] = Math.max(peaks[0], elapsed * 1000);
       peaks[1] = Math.max(peaks[1], (read - start) / 1e6);
@@ -159,11 +179,13 @@ final class PhysicsLoop implements AutoCloseable {
     if (failure != null) throw new IllegalStateException("物理线程已停止", failure);
     enabled = active;
     synchronized (lock) {
-      var result = new Snapshot(last, samples, loads, overflow, peaks.clone(), solveMs, nativeMs);
+      var result =
+          new Snapshot(last, samples, loads, overflow, peaks.clone(), solveMs, nativeMs, batchMs);
       samples = new ArrayList<>();
       loads = new ArrayList<>();
       solveMs = new ArrayList<>();
       nativeMs = new ArrayList<>();
+      batchMs = new ArrayList<>();
       Arrays.fill(peaks, 0);
       return result;
     }

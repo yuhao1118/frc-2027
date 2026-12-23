@@ -28,14 +28,16 @@ import org.wpilib.command3.SchedulerEvent;
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
   private final FieldAssembly field;
+  private boolean checkReplayInputs = Constants.MODE == Mode.REPLAY;
   private final List<String> schedulerEvents = new ArrayList<>();
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
 
   public Robot() {
     super(Constants.LOOP_PERIOD_SECONDS);
-    var configs = configsFor(Constants.MODE);
-    recordMetadata(configs);
+    var drive = DriveConfig.combatA();
+    if (Constants.MODE == Mode.COMBAT_B) drive = DriveConfig.combatB();
+    recordMetadata(drive);
     configureLogging();
     Logger.start();
 
@@ -43,10 +45,13 @@ public class Robot extends LoggedOpModeRobot {
     configureScheduler();
     field = FieldAssembly.start(Constants.MODE);
     try {
+      var variant = RobotVariant.start(Constants.MODE, field.reefscape());
+      var configs = configsFor(Constants.MODE, variant);
       container =
           RobotContainer.create(
               Constants.MODE,
-              configs.drive,
+              variant,
+              drive,
               configs.vision,
               configs.lights,
               configs.elevator,
@@ -57,34 +62,31 @@ public class Robot extends LoggedOpModeRobot {
     }
   }
 
-  private record Configs(
-      DriveConfig drive, VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
+  private record Configs(VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
 
-  // 实车按代号取配置；仿真与回放都用 CombatA 配置开发（对齐 AdvantageKit6766 单配置）。
+  // 实车按代号取配置。桌面复用 Combat A 底盘，机构和相机按启动或回放车型装配。
   // 显式 A/B 分支，不在配置工厂选择处用三目，保证可读性。
-  private static Configs configsFor(Mode mode) {
-    DriveConfig drive;
+  private static Configs configsFor(Mode mode, RobotVariant variant) {
     VisionConfig vision;
     LightsConfig lights;
     ElevatorConfig elevator;
     if (mode == Mode.COMBAT_B) {
-      drive = DriveConfig.combatB();
       vision = VisionConfig.combatB();
       lights = LightsConfig.combatB();
       elevator = ElevatorConfig.combatB();
     } else {
-      drive = DriveConfig.combatA();
       vision = VisionConfig.combatA();
       lights = LightsConfig.combatA();
       elevator = ElevatorConfig.combatA();
     }
-    return new Configs(drive, vision, lights, elevator);
+    if (variant == RobotVariant.SUBZERO) vision = VisionConfig.subzero2025();
+    return new Configs(vision, lights, elevator);
   }
 
-  private void recordMetadata(Configs configs) {
+  private void recordMetadata(DriveConfig drive) {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
-    Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
+    Logger.recordMetadata("DriveCalibrationVersion", drive.calibrationVersion());
     Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");
     Logger.recordMetadata(
         "CoordinateFrame",
@@ -182,6 +184,11 @@ public class Robot extends LoggedOpModeRobot {
 
   @Override
   public void robotPeriodic() {
+    // 历史日志首帧只有元数据，机构 Inputs 到第一拍才出现。必须在第一次调度前识别旧三机构车。
+    if (checkReplayInputs) {
+      Logger.processInputs("Robot/Variant", new RobotVariant.Startup());
+      checkReplayInputs = false;
+    }
     container.beforeScheduler();
     Scheduler.getDefault().run();
     Logger.recordOutput("Scheduler/Events", schedulerEvents.toArray(String[]::new));

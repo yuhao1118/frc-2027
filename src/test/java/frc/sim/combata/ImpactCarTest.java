@@ -94,4 +94,28 @@ class ImpactCarTest {
     new ArenaLayout(Course.LENGTH, Course.WIDTH, arena).practice(false, false);
     return arena;
   }
+
+  @Test
+  void sideImpactIsOptInOnReefscape() {
+    var props = new Properties();
+    props.setProperty("frc.field", "2025");
+    props.setProperty("frc.sim.robot", "subzero-2025");
+    for (var exercise :
+        List.of(
+            Exercise.SUBZERO_HANDOFF,
+            Exercise.SUBZERO_LOAD,
+            Exercise.SUBZERO_VISION,
+            Exercise.SUBZERO_ENDURANCE)) {
+      var options = WorldOptions.parse(exercise, props);
+      assertTrue(options.impactTrial().isEmpty());
+      WorldOptionsTest.place(options);
+    }
+    var impact = WorldOptions.parse(Exercise.SUBZERO_IMPACT, props);
+    assertEquals(ImpactCar.Trial.SIDE, impact.impactTrial().orElseThrow());
+    WorldOptionsTest.place(impact);
+    props.setProperty("frc.sim.pose", "6.2,1.6,0");
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> WorldOptionsTest.place(WorldOptions.parse(Exercise.SUBZERO_IMPACT, props)));
+  }
 }

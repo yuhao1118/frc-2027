@@ -2,6 +2,7 @@
 // 只有明确选择的场景得到相应试验选项。拼写错误或互斥选择在物理世界启动前失败。
 package frc.sim.combata;
 
+import frc.robot.RobotVariant;
 import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.sim.combata.impact.ImpactCar.Trial;
@@ -15,6 +16,7 @@ import org.wpilib.math.geometry.Rotation2d;
 
 public record WorldOptions(
     Exercise exercise,
+    RobotVariant variant,
     String input,
     String world,
     Pose2d initialPose,
@@ -57,6 +59,11 @@ public record WorldOptions(
 
   public enum Exercise {
     MANUAL,
+    SUBZERO_LOAD,
+    SUBZERO_HANDOFF,
+    SUBZERO_VISION,
+    SUBZERO_ENDURANCE,
+    SUBZERO_IMPACT,
     STANDARD,
     DRIVE,
     ENDURANCE,
@@ -91,14 +98,27 @@ public record WorldOptions(
   }
 
   static WorldOptions parse(Exercise exercise, Properties properties) {
+    return parse(
+        exercise,
+        properties,
+        RobotVariant.parse(properties.getProperty("frc.sim.robot", RobotVariant.STANDARD.id())));
+  }
+
+  static WorldOptions parse(Exercise exercise, Properties properties, RobotVariant variant) {
     String input = properties.getProperty("frc.sim.input", "scenario");
     String world = properties.getProperty("frc.field", "practice");
+    boolean subzero = variant == RobotVariant.SUBZERO;
+    if (subzero && !world.equals("2025"))
+      throw new IllegalArgumentException("subzero-2025 需要 2025 场地");
     boolean historical = !world.equals("practice");
     if (historical) Season.forWorld(world);
     boolean allowed =
         switch (exercise) {
-          case MANUAL, FIELD -> true;
-          case PASSAGE -> historical;
+          case MANUAL -> true;
+          case FIELD -> !subzero;
+          case SUBZERO_LOAD, SUBZERO_HANDOFF, SUBZERO_VISION, SUBZERO_ENDURANCE, SUBZERO_IMPACT ->
+              subzero;
+          case PASSAGE -> historical && !subzero;
           default -> !historical;
         };
     if (!allowed)
@@ -149,7 +169,8 @@ public record WorldOptions(
           case POWER, ENDURANCE -> "1.25,1,0";
           case OPTICS -> "4.2,3.9,0";
           case GRIP -> "1.4,2.5,0";
-          case CONTACT -> "6.2,4,0";
+          case CONTACT, SUBZERO_IMPACT -> "6.2,4,0";
+          case SUBZERO_HANDOFF -> "6.5,2,90";
           case FIELD -> "9.95,4,0";
           case OBSTACLE -> "5,4,0";
           case TOUR -> "3,4,0";
@@ -188,7 +209,7 @@ public record WorldOptions(
       throw new IllegalArgumentException("frameClearanceMm 必须大于 wheelWearMm，磨损后车梁不能触地");
     var pose = placement(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
-        exercise, input, world, pose, seed, condition, battery, course, tires, clearance);
+        exercise, variant, input, world, pose, seed, condition, battery, course, tires, clearance);
   }
 
   private static void reject(Properties properties, String key) {
@@ -208,6 +229,7 @@ public record WorldOptions(
   }
 
   Optional<Trial> impactTrial() {
+    if (exercise == Exercise.SUBZERO_IMPACT) return Optional.of(Trial.SIDE);
     if (exercise == Exercise.CONTACT && condition.equals("side")) return Optional.of(Trial.SIDE);
     if (exercise == Exercise.RAMP && condition.equals("push")) return Optional.of(Trial.PUSH);
     return Optional.empty();

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.robotstate.GamePieceState.Source;
 import frc.robot.subsystems.drive.DriveStateSnapshot;
+import frc.robot.superstructure.GameContext.HeldPiece;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.Test;
 import org.wpilib.datalog.DataLogReader;
@@ -340,5 +342,31 @@ class GamePieceStateTest {
   private static final class GamePieceLog {
     final Map<String, String> types = new LinkedHashMap<>();
     final Map<String, List<DataLogRecord>> changes = new LinkedHashMap<>();
+  }
+
+  @Test
+  void handoffMovesOnePieceBetweenAnchorsAndReleaseClearsIt() {
+    var components = new RobotComponentState(() -> .85);
+    components.update();
+    var held = new AtomicReference<>(HeldPiece.CORAL_INTAKE);
+    var state = stateAt(components.pieces(held::get), new Pose2d(3, 1, Rotation2d.fromDegrees(90)));
+    state.update();
+    var intake = state.getPieces("Coral").getFirst();
+    assertEquals(3, intake.getX(), .002);
+    assertEquals(1.24131, intake.getY(), .002);
+    assertEquals(.4171, intake.getZ(), .002);
+    held.set(HeldPiece.CORAL_ARM);
+    state.update();
+    assertEquals(1, state.getPieces("Coral").size());
+    var arm = state.getPieces("Coral").getFirst();
+    assertEquals(1.24131, arm.getY(), .002);
+    assertEquals(1.60565, arm.getZ(), .002);
+    held.set(HeldPiece.ALGAE_ARM);
+    state.update();
+    assertTrue(state.getPieces("Coral").isEmpty());
+    assertEquals(List.of(arm), state.getPieces("Algae"));
+    held.set(HeldPiece.NONE);
+    state.update();
+    assertTrue(state.getPieces("Algae").isEmpty());
   }
 }

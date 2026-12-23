@@ -3,6 +3,7 @@
 package frc.robot.controls;
 
 import frc.robot.Constants.Mode;
+import frc.robot.RobotVariant;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.wpilib.driverstation.Alliance;
@@ -11,14 +12,15 @@ import org.wpilib.driverstation.Alliance;
 public final class ControlsAssembly {
   private ControlsAssembly() {}
 
-  public static DriverControls create(Mode mode, Supplier<Optional<Alliance>> alliance) {
-    return new DriverControls(ioFor(mode), alliance);
+  public static DriverControls create(
+      Mode mode, RobotVariant variant, Supplier<Optional<Alliance>> alliance) {
+    return new DriverControls(ioFor(mode, variant), alliance);
   }
 
-  private static DriverIO ioFor(Mode mode) {
+  private static DriverIO ioFor(Mode mode, RobotVariant variant) {
     if (mode == Mode.REPLAY) {
       return new DriverIO() {};
     }
-    return new DriverIOGamepad(0);
+    return new DriverIOGamepad(0, variant == RobotVariant.SUBZERO);
   }
 }

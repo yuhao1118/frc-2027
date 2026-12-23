@@ -242,7 +242,19 @@ public final class SimSession implements LogDataReceiver {
             .append(latest.get("DriverStation/Enabled", false))
             .append(" Connected=")
             .append(latest.get("Driver/Connected", false));
-    for (String key : diagnostics) detail.append(" ").append(key).append("=").append(output(key));
+    for (String key : diagnostics) {
+      var value = latest.get("RealOutputs/" + key);
+      detail.append(" ").append(key).append("=");
+      if (value == null) detail.append("缺测");
+      else
+        switch (value.type) {
+          case Boolean -> detail.append(value.getBoolean());
+          case Integer -> detail.append(value.getInteger());
+          case Double -> detail.append(value.getDouble());
+          case String -> detail.append(value.getString());
+          default -> detail.append(value.type);
+        }
+    }
     return detail.toString();
   }
 }

@@ -72,6 +72,7 @@ public final class MujocoWorld implements AutoCloseable {
   private final Mjcf layout = new Mjcf();
   private Map<Pair, Impact> previous = Map.of();
   private String[] owners;
+  private String[] labels;
   private boolean[] surfaces;
   private Ramp[] ramps;
   private Mujoco world;
@@ -177,6 +178,10 @@ public final class MujocoWorld implements AutoCloseable {
     return time;
   }
 
+  void requireOpen() {
+    if (closed) throw new IllegalStateException("场地已关闭");
+  }
+
   public void start() {
     if (closed) throw new IllegalStateException("场地已关闭");
     if (world != null) return;
@@ -190,7 +195,10 @@ public final class MujocoWorld implements AutoCloseable {
         initial[k++] = car.initial.vy;
         initial[k++] = car.initial.omega;
       }
-      world.bind(initial);
+      var bindings = new ArrayList<Mujoco.Binding>();
+      for (var car : cars) car.register(bindings);
+      world.bind(initial, bindings);
+      labels = new String[world.geomCount()];
       owners = new String[world.geomCount()];
       surfaces = new boolean[owners.length];
       ramps = new Ramp[owners.length];
@@ -203,7 +211,7 @@ public final class MujocoWorld implements AutoCloseable {
         ramps[g] = f.ramp;
         surfaces[g] = f.ramp != null;
       }
-      for (var car : cars) car.bind(world, owners);
+      for (var car : cars) car.bind(world, owners, labels);
     } catch (RuntimeException | Error failure) {
       close();
       throw failure;
@@ -258,6 +266,15 @@ public final class MujocoWorld implements AutoCloseable {
       }
       if (force <= 0) continue;
       String first = owners[a], second = owners[b];
+      for (var car : cars) {
+        if (car.spec.structure() == null) continue;
+        if (first.equals(car.name)) {
+          String other = second;
+          if (first.equals(second)) other = labels[b];
+          car.contact(labels[a], other, p, force * dt);
+        } else if (second.equals(car.name)) car.contact(labels[b], first, p, force * dt);
+      }
+      if (first.equals(second)) continue;
       if (first.compareTo(second) > 0) {
         first = owners[b];
         second = owners[a];

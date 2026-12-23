@@ -20,10 +20,12 @@ public final class FieldAssembly implements AutoCloseable {
   private final Field field;
   private final Flipper previous;
   private final int schema;
+  private final boolean reefscape;
 
   private FieldAssembly(Startup startup) {
     schema = startup.schema;
     var layout = startup.layout;
+    reefscape = layout.equals(Season.REEFSCAPE.id());
     if (layout.equals(PRACTICE)) {
       field = practiceField();
       previous = ChoreoAllianceFlipUtil.getFlipper();
@@ -103,6 +105,10 @@ public final class FieldAssembly implements AutoCloseable {
       if ((schema != 1 && schema != 2) || layout.isBlank())
         throw new IllegalArgumentException("缺失或未知的场地记录版本");
     }
+  }
+
+  public boolean reefscape() {
+    return reefscape;
   }
 
   public boolean legacyPractice() {

@@ -1,4 +1,4 @@
-// 验证 RobotComponentState 组装的 9 项纯 robot-relative 组件位姿：电梯随高度运动，其余部件固定在收起位。
+// 验证九个机器人相对组件的父变换、装配零位与分级运动。
 // 不启动 HAL；除 update 的用例外只测纯函数 computeComponents。
 package frc.robot.robotstate;
 
@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
 
 /** 组件数组坐标与坐标配置文档「机器人可视化组件坐标」表的装配点一致。 */
 class RobotComponentStateTest {
@@ -89,5 +90,22 @@ class RobotComponentStateTest {
     assertEquals(x, pose.getX(), 1e-9);
     assertEquals(y, pose.getY(), 1e-9);
     assertEquals(z, pose.getZ(), 1e-9);
+  }
+
+  @Test
+  void independentSlidesAndLocalRollerAxesFollowTheCorrectParents() {
+    var c = RobotComponentState.computeComponents(.38, .77, Math.PI / 2, .3, Math.PI / 2, .5, -.1);
+    assertAt(c[1], 0, 0, .38);
+    assertAt(c[2], 0, 0, .77);
+    assertAt(c[3], ARM_MOUNT_X, 0, ARM_MOUNT_Z + .77);
+    assertAt(c[5], ARM_MOUNT_X + ARM_ROLLER_NEAR_X, -ARM_ROLLER_Z, ARM_MOUNT_Z + .77);
+    assertAt(c[8], ARM_MOUNT_X + ARM_ROLLER_FAR_X, -ARM_ROLLER_Z, ARM_MOUNT_Z + .77);
+    assertAt(c[6], INTAKE_MOUNT_X + INTAKE_ROLLER_Z, 0, INTAKE_MOUNT_Z - INTAKE_ROLLER_X);
+    assertAt(c[7], INTAKE_MOUNT_X + INTAKE_CENTERING_Z, 0, INTAKE_MOUNT_Z - INTAKE_CENTERING_X);
+    assertEquals(new Rotation3d(Math.PI / 2, 0, 0), c[3].getRotation());
+    assertEquals(new Rotation3d(0, .3, 0), c[5].relativeTo(c[3]).getRotation());
+    assertEquals(new Rotation3d(0, -.3, 0), c[8].relativeTo(c[3]).getRotation());
+    assertEquals(new Rotation3d(0, .5, 0), c[6].relativeTo(c[4]).getRotation());
+    assertEquals(new Rotation3d(0, -.1, 0), c[7].relativeTo(c[4]).getRotation());
   }
 }

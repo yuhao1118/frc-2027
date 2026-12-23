@@ -31,6 +31,9 @@ public final class Elevator implements Mechanism, AutoCloseable {
   private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
   // 到位判断用的上升沿去抖：停在目标上满稳定时间才算到位。
   private final Debouncer settleDebouncer;
+  private final Debouncer gameSettled =
+      new Debouncer(ElevatorConfig.GAME_SETTLE_SECONDS, Debouncer.DebounceType.RISING);
+  private boolean ascending;
   // 进入这次运动以来的可运动时间：复位没完成时暂停计时。
   private final Timer movableTime = new Timer();
 
@@ -83,6 +86,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
 
   /** 模式切到禁用时调用：停止输出。 */
   public void handleDisabled() {
+    ascending = false;
     io.setStop();
   }
 
@@ -152,6 +156,10 @@ public final class Elevator implements Mechanism, AutoCloseable {
 
   // ===== 状态的查询 =====
 
+  public boolean connected() {
+    return inputs.connected;
+  }
+
   /** 位置读数（米）。 */
   public double positionMeters() {
     return inputs.positionMeters;
@@ -207,6 +215,52 @@ public final class Elevator implements Mechanism, AutoCloseable {
       return false;
     }
     return true;
+  }
+
+  /** 三机构联动只在净空经过核对后调用。不会在未知高度时写入位置。 */
+  public void home() {
+    advanceReset();
+  }
+
+  public void startCoordinatedMove() {
+    fault = Fault.NONE;
+    startMotion();
+    ascending = false;
+    gameSettled.calculate(false);
+  }
+
+  public void follow(double requested, double allowed, boolean frozen) {
+    ascending = false;
+    if (!inputs.initialized || !isEnabled()) {
+      handleDisabled();
+      return;
+    }
+    if (!advanceReset()) return;
+    boolean held = frozen || Math.abs(requested - allowed) > 1e-6;
+    if (held) movableTime.stop();
+    else movableTime.start();
+    applyGoal(allowed);
+    motionComplete = gameSettled.calculate(!held && atGameTarget(requested));
+    if (motionComplete) movableTime.reset();
+    if (!held && !atGameTarget(requested) && movableTime.hasElapsed(config.timeoutSeconds())) {
+      raiseFault(Fault.MOTION_TIMEOUT);
+      return;
+    }
+    ascending =
+        !held
+            && !motionComplete
+            && targetMeters > inputs.positionMeters + ElevatorConfig.GAME_TOLERANCE_METERS;
+  }
+
+  public boolean ascending() {
+    return ascending;
+  }
+
+  public boolean atGameTarget(double meters) {
+    return inputs.initialized
+        && inputs.connected
+        && Math.abs(inputs.positionMeters - meters) < ElevatorConfig.GAME_TOLERANCE_METERS
+        && Math.abs(inputs.velocityMps) < config.settleVelocityMps();
   }
 
   /** 进入一次运动时调用一次：可运动时间清零，稳定时间重新计算。 */

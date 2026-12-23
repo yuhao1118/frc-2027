@@ -4,7 +4,7 @@
 
 ## 增加一台相机
 
-从 [VisionConfig](VisionConfig.java) 所选车辆的相机清单开始。默认 A/B 各三台 PhotonVision。逻辑名用于日志与逐相机去重，同一厂商的设备名用于连接，两个范围内都不允许重名。[VisionAssembly](VisionAssembly.java) 负责创建各厂商 IO。加同型号相机只改配置，不改容器、筛选或底盘。
+从 [VisionConfig](VisionConfig.java) 所选车辆的相机清单开始。默认 A/B 各三台 PhotonVision。桌面 SubZero 按 `subzero2025()` 的四个固定安装位，左前、左后用 PhotonVision，右前、右后用 Limelight。厂商换侧只用于普通测试，保持位置、相机名和运动序列一致。逻辑名用于日志与逐相机去重，同一厂商的设备名用于连接，两个范围内都不允许重名。[VisionAssembly](VisionAssembly.java) 负责创建各厂商 IO。加同型号相机只改配置，不改容器、筛选或底盘。
 
 例如在 `VisionConfig` 的清单里增加一台后置 Limelight，设备名是 `limelight-rear`，日志里叫 `rear-ll`。下例安装位置仅供演示。实车要在设备上设置同一份相机安装位置、蓝方地图并启用 AprilTag 定位。确认 SDK 与固件匹配，按镜头标定误差参数。要靠单张标签完成首次定位，还需在设备管线开启角点输出，核对同一帧返回四个像素角点、歧义和画面占比。
 

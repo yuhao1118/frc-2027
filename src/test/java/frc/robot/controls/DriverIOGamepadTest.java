@@ -130,4 +130,29 @@ class DriverIOGamepadTest {
     restored.fromLog(table);
     assertTrue(restored.lateralAlign);
   }
+
+  @Test
+  void sameButtonsHaveOnlyOneMeaningForEachLayout() {
+    for (int i : new int[] {0, 1, 2, 3, 9, 10, 11}) setButton(i, true);
+    notifyDs();
+    var normal = new DriverIOInputs();
+    new DriverIOGamepad(PORT).updateInputs(normal);
+    var game = new DriverIOInputs();
+    new DriverIOGamepad(PORT, true).updateInputs(game);
+    assertTrue(
+        normal.xLock
+            && normal.slow
+            && normal.holdHeading
+            && normal.robotRelative
+            && normal.alignPose
+            && normal.lateralAlign);
+    assertFalse(normal.a || normal.b || normal.x || normal.y || normal.rb);
+    assertTrue(game.a && game.b && game.x && game.y && game.rb && game.slow);
+    assertFalse(
+        game.xLock
+            || game.holdHeading
+            || game.robotRelative
+            || game.alignPose
+            || game.lateralAlign);
+  }
 }

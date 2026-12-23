@@ -1,15 +1,62 @@
-// 一辆车只接收八个轴端转矩。轮速、转向和整车姿态全部来自场内同一次求解。
+// 每辆车各自绑定八个底盘轴和选装机构。轮速、转向和整车姿态全部来自场内同一次求解。
 // 触点与冲量反映刚刚走完的一步，位姿和间隙取步末。机身与整车质心分开记录。
 package org.frcsim.physics;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import org.frcsim.physics.Mujoco.Binding;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
 
 public final class SwerveChassis {
+  public record JointState(double position, double velocity, double effort) {
+    public JointState {
+      if (!Double.isFinite(position + velocity + effort))
+        throw new IllegalArgumentException("非有限的关节状态");
+    }
+  }
+
+  /** 只在装配时按名称获取。转轴用 N·m，滑轨用 N。 */
+  public final class Axis {
+    private final int local;
+    private final JointSpec joint;
+    private double effort;
+
+    private Axis(int local, JointSpec joint) {
+      this.local = local;
+      this.joint = joint;
+    }
+
+    public void apply(double value) {
+      if (!joint.driven() || !Double.isFinite(value))
+        throw new IllegalArgumentException("从动轴或非法驱动力");
+      arena.requireOpen();
+      effort = value;
+    }
+
+    public JointState read() {
+      return state().joints().get(local);
+    }
+
+    public int index() {
+      return local;
+    }
+  }
+
+  public Axis axis(String key) {
+    var result = axes.get(key);
+    if (result == null) throw new IllegalArgumentException("未知关节 " + name + "/" + key);
+    return result;
+  }
+
+  public record Attitude(double w, double x, double y, double z) {}
+
+  public record PartContact(String first, String second, Vector3 point, double impulse) {}
+
   public record Input(double driveNm, double steerNm) {
     public Input {
       if (!Double.isFinite(driveNm) || !Double.isFinite(steerNm))
@@ -70,9 +117,14 @@ public final class SwerveChassis {
       Velocity fieldVelocity,
       Velocity robotVelocity,
       List<WheelState> wheels,
-      Spatial spatial) {
+      Spatial spatial,
+      Attitude attitude,
+      List<JointState> joints,
+      List<PartContact> partContacts) {
     public State {
       wheels = List.copyOf(wheels);
+      joints = List.copyOf(joints);
+      partContacts = List.copyOf(partContacts);
     }
 
     public int groundedMask() {
@@ -101,6 +153,9 @@ public final class SwerveChassis {
   private final WheelLoad[] loads = {
     new WheelLoad(), new WheelLoad(), new WheelLoad(), new WheelLoad()
   };
+  private final Map<String, Axis> axes = new LinkedHashMap<>();
+  private int firstJoint;
+  private final List<PartContact> partContacts = new ArrayList<>();
   private final int[] parts;
   private final double[] support;
   private final double[] upward;
@@ -118,7 +173,8 @@ public final class SwerveChassis {
     this.spec = spec;
     this.initial = initial;
     yaw = pose.yaw();
-    parts = new int[spec.contactParts().size()];
+    for (var body : spec.movingBodies()) axes.put(body.name(), new Axis(axes.size(), body.joint()));
+    parts = new int[spec.partNames().size()];
     support = new double[parts.length];
     upward = new double[parts.length];
   }
@@ -133,17 +189,47 @@ public final class SwerveChassis {
     return state;
   }
 
-  void bind(Mujoco world, String[] owners) {
+  void register(List<Binding> bindings) {
+    firstJoint = bindings.size();
+    if (spec.structure() != null) register(spec.structure(), "v" + index, bindings);
+  }
+
+  private void register(BodySpec parent, String key, List<Binding> bindings) {
+    for (var child : parent.children()) {
+      String id = "v" + index + "_" + child.name();
+      bindings.add(new Binding(index, id, key, child.joint()));
+      register(child, id, bindings);
+    }
+  }
+
+  void contact(String a, String b, Vector3 point, double impulse) {
+    partContacts.add(new PartContact(a, b, point, impulse));
+  }
+
+  void bind(Mujoco world, String[] owners, String[] labels) {
     String prefix = "v" + index;
     for (int i = 0; i < 4; i++) {
       loads[i].geom = world.geometry(prefix + "_w" + i);
       owners[loads[i].geom] = name;
+      labels[loads[i].geom] = "wheel_" + i;
     }
+    var names = spec.partNames();
+    int fixed = spec.contactParts().size();
     for (int i = 0; i < parts.length; i++) {
-      parts[i] = world.geometry(prefix + "_p" + i);
+      String geom = prefix + "_p" + i;
+      if (i >= fixed) geom = prefix + "_shape_" + names.get(i);
+      parts[i] = world.geometry(geom);
       owners[parts[i]] = name;
+      labels[parts[i]] = names.get(i);
     }
     var row = world.car(index);
+    if (spec.structure() != null) {
+      var center = spec.initialInertia(spec.structure()).center();
+      double c = Math.cos(yaw), s = Math.sin(yaw);
+      if (Math.abs(row.get(13) - row.get(0) - c * center.x() + s * center.y()) > 1e-7
+          || Math.abs(row.get(14) - row.get(1) - s * center.x() - c * center.y()) > 1e-7)
+        throw new IllegalStateException("初始水平质心与装配不符 " + name);
+    }
     if (Math.abs(row.get(38) - spec.massKg()) > 1e-7
         || Math.abs(row.get(39) - spec.inertia()) > 1e-7
         || Math.abs(row.get(15) - row.get(2) - spec.underbody().centerHeight()) > 1e-7) {
@@ -160,6 +246,9 @@ public final class SwerveChassis {
     Arrays.fill(support, 0);
     Arrays.fill(upward, 0);
     contacts.clear();
+    partContacts.clear();
+    for (var axis : axes.values())
+      if (axis.joint.driven()) world.effort(firstJoint + axis.local, axis.effort);
     for (int i = 0; i < 4; i++) {
       loads[i].clear();
       var command = inputs.get(i);
@@ -275,6 +364,14 @@ public final class SwerveChassis {
             fault);
     double c = Math.cos(yaw);
     double s = Math.sin(yaw);
+    List<JointState> positions = List.of();
+    if (!axes.isEmpty()) {
+      positions = new ArrayList<>(axes.size());
+      for (var axis : axes.values()) {
+        int id = firstJoint + axis.local;
+        positions.add(new JointState(world.position(id), world.velocity(id), axis.effort));
+      }
+    }
     state =
         new State(
             new Pose(origin.x(), origin.y(), yaw),
@@ -284,6 +381,9 @@ public final class SwerveChassis {
                 c * velocity.y() - s * velocity.x(),
                 omega.z()),
             wheels,
-            spatial);
+            spatial,
+            new Attitude(w, x, y, z),
+            positions,
+            partContacts);
   }
 }

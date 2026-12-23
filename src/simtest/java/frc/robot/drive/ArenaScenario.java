@@ -173,4 +173,14 @@ public final class ArenaScenario {
     session.hold("倒车脱离", pad.leftStick(0, .48), .76);
     session.hold("停车", pad, .65);
   }
+
+  public static void reefscape(SimSession session, PoseState pose) {
+    start(session, pose);
+    var pad = GamepadState.xbox();
+    session.waitFor("等待四机建立场地定位", pose::precise);
+    session.hold("沿 Reef 南侧平移", pad.leftStick(0, -.54), 1.55);
+    session.hold("绕自身旋转，交接视野", pad.rightStick(.44, 0), 2.2);
+    session.hold("回程同时反向旋转", pad.leftStick(0, .54).rightStick(-.44, 0), 1.55);
+    session.hold("等待尾帧到达", pad, .85);
+  }
 }

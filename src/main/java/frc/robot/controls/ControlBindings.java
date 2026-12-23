@@ -14,6 +14,7 @@ import frc.robot.field.FieldTransforms;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.lights.Lights;
+import frc.robot.superstructure.GameContext.Dpad;
 import frc.robot.superstructure.Superstructure;
 import java.util.Optional;
 import java.util.function.DoubleSupplier;
@@ -48,38 +49,68 @@ public final class ControlBindings {
     var teleopConnected = new Trigger(() -> RobotState.isTeleopEnabled() && controls.connected());
 
     // raw dpad Trigger 跟真实按键：跨 disable 持续按住不产生新上升沿，无伪触发。
-    // 遥控使能中且手柄已连接才提交请求；请求只入队，不占用电梯。
-    new Trigger(controls::dpadUp).onTrue(request(superstructure::requestUpper, teleopConnected));
-    new Trigger(controls::dpadDown).onTrue(request(superstructure::requestLower, teleopConnected));
-
+    // 锁轮与赛题操作使用不同按键，避免同一输入占用两种资源。
     teleopConnected.and(controls::xLock).whileTrue(drive.lockWheels());
+    if (superstructure.hasGame()) {
+      new Trigger(controls::x)
+          .onTrue(
+              request(superstructure::requestModeToggle, teleopConnected, "RequestGameSelection"));
+      new Trigger(controls::dpadUp)
+          .onTrue(
+              request(
+                  () -> superstructure.requestDpad(Dpad.UP),
+                  teleopConnected,
+                  "RequestGameSelection"));
+      new Trigger(controls::dpadDown)
+          .onTrue(
+              request(
+                  () -> superstructure.requestDpad(Dpad.DOWN),
+                  teleopConnected,
+                  "RequestGameSelection"));
+      new Trigger(controls::dpadLeft)
+          .onTrue(
+              request(
+                  () -> superstructure.requestDpad(Dpad.LEFT),
+                  teleopConnected,
+                  "RequestGameSelection"));
+      new Trigger(controls::dpadRight)
+          .onTrue(
+              request(
+                  () -> superstructure.requestDpad(Dpad.RIGHT),
+                  teleopConnected,
+                  "RequestGameSelection"));
+    } else {
+      new Trigger(controls::dpadUp)
+          .onTrue(request(superstructure::requestUpper, teleopConnected, "RequestElevator"));
+      new Trigger(controls::dpadDown)
+          .onTrue(request(superstructure::requestLower, teleopConnected, "RequestElevator"));
 
-    teleopConnected
-        .and(() -> controls.assist() == Assist.HEADING)
-        .whileTrue(
-            Command.requiring(drive)
-                .executing(
-                    coroutine -> {
-                      var heading =
-                          new DriveWithHeading(
-                              drive,
-                              poseState,
-                              controls::driveRequest,
-                              poseState::getRotation,
-                              true);
-                      coroutine.await(
-                          WithLights.decorate(
-                              heading, lights, lights.headingAssistTask("assist-heading")));
-                      controls.suppressAssist();
-                    })
-                .named("HoldHeading"));
-    for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
       teleopConnected
-          .and(() -> controls.assist() == mode)
+          .and(() -> controls.assist() == Assist.HEADING)
           .whileTrue(
-              alignmentCommand(mode, drive, poseState, alliance, field, controls, lights, clock));
+              Command.requiring(drive)
+                  .executing(
+                      coroutine -> {
+                        var heading =
+                            new DriveWithHeading(
+                                drive,
+                                poseState,
+                                controls::driveRequest,
+                                poseState::getRotation,
+                                true);
+                        coroutine.await(
+                            WithLights.decorate(
+                                heading, lights, lights.headingAssistTask("assist-heading")));
+                        controls.suppressAssist();
+                      })
+                  .named("HoldHeading"));
+      for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
+        teleopConnected
+            .and(() -> controls.assist() == mode)
+            .whileTrue(
+                alignmentCommand(mode, drive, poseState, alliance, field, controls, lights, clock));
+      }
     }
-
     // 只接受 Start 本身的上升沿，松开辅助键不会补执行方向重置。
     new Trigger(controls::resetForward)
         .onTrue(
@@ -94,15 +125,15 @@ public final class ControlBindings {
                 .named("RequestResetForward"));
   }
 
-  // 电梯请求命令：不占用机构；遥控使能中且手柄已连接时把请求放进根图的队列。
-  private static Command request(Runnable request, Trigger permitted) {
+  // 请求不占用机构。遥控期间且手柄已连接时才向根图入队。
+  private static Command request(Runnable request, Trigger permitted, String name) {
     return Command.noRequirements(
             coroutine -> {
               if (permitted.getAsBoolean()) {
                 request.run();
               }
             })
-        .named("RequestElevator");
+        .named(name);
   }
 
   // 短暂占用底盘，把驾驶员前方参考对齐当前朝向；不改场地位姿或 IMU。

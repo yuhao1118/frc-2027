@@ -6,13 +6,10 @@ import frc.robot.RobotContainer.SimHardware;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DriveIOSim;
-import frc.robot.subsystems.elevator.ElevatorConfig;
-import frc.robot.subsystems.elevator.ElevatorIOSim;
-import frc.robot.subsystems.vision.VisionAssembly;
+import frc.robot.superstructure.GameContext.Feeding;
 import frc.sim.combata.WorldOptions.Exercise;
 import frc.sim.combata.impact.ImpactCar;
-import java.util.List;
+import frc.sim.subzero.SubzeroModel;
 import org.frcsim.course.ArenaLayout;
 import org.frcsim.course.Course;
 import org.frcsim.course.SeasonGeometry;
@@ -22,6 +19,7 @@ import org.frcsim.physics.MujocoWorld.Pose;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.system.Timer;
 
 public final class RobotHardwareSim implements SimHardware {
   private final Thread shutdown = new Thread(this::close, "Stop robot physics");
@@ -29,26 +27,24 @@ public final class RobotHardwareSim implements SimHardware {
   private VehiclePower power;
   private Cameras cameras;
   private PhysicsLoop loop;
+  private MaterialSimulation material;
+  private MechanismLog mechanisms;
   private ImpactLog impactLog;
   private WorldLog log;
   private boolean closed;
 
   @Override
-  public synchronized void connect(
-      DriveIOSim.Ports drive,
-      ElevatorIOSim.Ports lift,
-      List<VisionAssembly.Port> cameras,
-      int pdpAddress,
-      Field field) {
+  public synchronized void connect(Ports ports) {
     if (closed || world != null) throw new IllegalStateException("模拟设备只允许连接一次");
     var exercise = Exercise.valueOf(System.getProperty("frc.sim.exercise", "MANUAL"));
-    var options = WorldOptions.read(exercise);
-    var actual = loadField(options, field);
+    var options = WorldOptions.parse(exercise, System.getProperties(), ports.variant());
+    var actual = loadField(options, ports.field());
     try {
       world = new MujocoWorld(PhysicsLoop.STEP);
       var layout = buildLayout(world, options, actual);
       var config = DriveConfig.combatA();
       var spec = Chassis.of(config, options);
+      if (ports.tools() != null) spec = SubzeroModel.assemble(spec);
       var car = world.car("Robot", spec, place(layout, "Robot", options.initialPose(), spec));
       ImpactCar impactCar = null;
       var trial = options.impactTrial();
@@ -66,17 +62,21 @@ public final class RobotHardwareSim implements SimHardware {
             default -> "nominal";
           };
       boolean streams = Boolean.parseBoolean(System.getProperty("frc.sim.vision.streams", "true"));
-      this.cameras = new Cameras(cameras, actual, options.seed(), condition, streams);
-      power = new VehiclePower(pdpAddress, options.battery(), options.condition(), drive, lift);
+      this.cameras = new Cameras(ports.cameras(), actual, options.seed(), condition, streams);
+      power = new VehiclePower(ports.pdpAddress(), options.battery(), options.condition(), ports);
+      if (ports.tools() != null) {
+        material = new MaterialSimulation(Timer::getTimestamp, ports.tools().intake().linebreak());
+        mechanisms = new MechanismLog(car);
+      }
       loop =
           new PhysicsLoop(
               world,
               car,
               impactCar,
-              Actuators.drive(drive),
-              Actuators.elevator(lift, ElevatorConfig.combatA()),
+              Actuators.drive(ports.drive()),
+              Actuators.connect(ports, car, material),
               power);
-      log = new WorldLog(spec, exercise == Exercise.RAMP);
+      log = new WorldLog(spec, exercise == Exercise.RAMP || exercise == Exercise.SUBZERO_LOAD);
       FieldLog.record(layout, actual);
       WorldLog.start(options, spec);
       Runtime.getRuntime().addShutdownHook(shutdown);
@@ -120,8 +120,9 @@ public final class RobotHardwareSim implements SimHardware {
   }
 
   @Override
-  public synchronized void beforeInputs() {
+  public synchronized void beforeInputs(Feeding feeding) {
     if (closed) return;
+    if (material != null) material.update(feeding);
     var snapshot = loop.capture(RobotState.isEnabled());
     var current = snapshot.current();
     var last = current.last();
@@ -129,6 +130,7 @@ public final class RobotHardwareSim implements SimHardware {
     power.publish(current.power(), snapshot.power());
     cameras.update(pose);
     log.record(snapshot, pose);
+    if (mechanisms != null) mechanisms.record(snapshot);
     if (last.impact() != null) impactLog.record(last.impact());
   }
 
@@ -146,6 +148,7 @@ public final class RobotHardwareSim implements SimHardware {
     try (var panel = power;
         var arena = world;
         var devices = cameras;
+        var events = material;
         var physics = loop) {
       // 逆序关闭，Notifier.close 会等待物理线程退出。
     }
