@@ -1,6 +1,8 @@
 # 整车仿真验收
 
-[需求与批准](spec.md) · [试验方法](test-plan.md) · [练车和摆场](../../simulation/fields/practice/README.md) · [整车命令](../../docs/reference/verification-scenarios.md#物理训练场) · [历次原始数据表](https://github.com/yuhao1118/frc-2027/blob/a2b740cc91483224e3d6000547e0e36c3e2e101f/specs/20261221-frc-simulation/report.md#验收范围和原始记录)
+[需求与批准](spec.md) · [试验方法](test-plan.md) · [练车和摆场](../../simulation/fields/practice/README.md) · [整车命令](../../docs/reference/verification-scenarios.md#物理训练场) · [历次验收结果表](https://github.com/yuhao1118/frc-2027/blob/a2b740cc91483224e3d6000547e0e36c3e2e101f/specs/20261221-frc-simulation/report.md#验收范围和原始记录)
+
+本报告随 Git 提供截图与结果摘要。历史日志短号（试次编号前八位）和时间用于区分试次，不是原日志下载入口；原始 WPILOG 与过程文件未入库。需要独立核验时，按上面的试验方法和整车命令重新生成日志。
 
 **重新跑自动前先开回起点。** 现行 `restart` 会检查取消、回到起点和第二次运行的停车精度。历史矩阵 144 个条件中通过 141 个，下面的复测单独记录。
 
@@ -45,7 +47,7 @@ AdvantageScope 27.0.0-alpha-6，日志 `a9073828` 的 610116.041 s，第二次�
 
 两张图来自 AdvantageScope 27.0.0-alpha-6，源日志时间分别为 609312.105 s、609324.017 s。两图都在启动约 2.65 s 后截取。
 
-| 整车试验 | 本次观察 | 本地源日志目录前缀 |
+| 整车试验 | 本次观察 | 历史试次编号 |
 | --- | --- | --- |
 | 静止对照 | 没有测试车，横移和轮程均为 0.0000 m | `arena-contact-755446c6` |
 | 定时侧撞 | 车身横移 12.62 cm，轮程读数 0.0000 m。碰前测试车电流达 42.31 A 时，本车只取 5.60 A | `arena-contact-89bced2c` |
@@ -55,7 +57,7 @@ AdvantageScope 27.0.0-alpha-6，日志 `a9073828` 的 610116.041 s，第二次�
 **碰撞能复现，定位仍有风险。** 侧撞后融合位置最多偏了 10.8 cm，约 0.41 s 后稳定回到 3 cm 内。追撞过坡时最大误差 75.4 cm，落地后约 1.53 s 才恢复。误差超过 10 cm 时，程序仍允许精准对位的累计时间分别约 0.03 s、1.43 s。本轮只验证场景和观测链，未调整定位或对位逻辑。这些数值各来自一次仿真。
 
 - **D1 入口**　机器人项目 302 项、物理库 74 项、`simChecks` 6 项、`spotlessJavaCheck` 均通过。`simScenarios` 仅列单车耐久。旧参数的 guard、press、off 和旧系统属性都明确报错，旧场景名提示未知场景。沿 GUI、DS 入口走读至 `WorldOptions.impactTrial()`，手动、自动、历年场地均不装配测试车。比赛程序、自动路线和物理参数无变更。
-- **D2 碰撞**　上表四项 `simAcceptance` 均通过。种子 6766，关闭相机视频流，保持传感器模拟。原始记录在本机 `.trae/acceptance/<目录>/source.wpilog`。
+- **D2 碰撞**　上表四项 `simAcceptance` 均通过。种子 6766，关闭相机视频流，保持传感器模拟。
 - **D3 布局**　训练布局只用 `Simulation/ImpactCar/Pose3d` 和 `Bumper` 显示测试车。历年布局用本轮静止日志检查绑定，再打开已有 2025 日志确认显示单车。两套布局均无防守目标和对抗页。旧记录可配合[当时的布局](https://github.com/yuhao1118/frc-2027/tree/d1353934bbf46a35d72f3c56fecf641032c28186/dashboards/advantagescope/)查看。
 
 ## 画面与驾驶
@@ -161,7 +163,7 @@ AdvantageScope 27.0.0-alpha-6，日志 `a9073828` 的 610116.041 s，第二次�
 
 **本次保留 0.05。** 单独改机器人里的视觉系数，按[预留顺序](https://github.com/yuhao1118/frc-2027/blob/a2b740cc91483224e3d6000547e0e36c3e2e101f/specs/20261221-frc-simulation/tasks.md#视觉权重对照的固定顺序)每次重启。前 18 趟中，0.10 在左移时的 P95 中位改善 6.45 mm，小于原先三次试跑的 6.99 mm 极差，原位反而退步 7.64 mm。先锁定原值，再看余下 12 趟。反向装偏时 0.10 一趟更好、一趟更差。没有理由给所有相机统一换权重。
 
-## 验收范围和原始记录
+## 验收范围和历史结果
 
 | 范围 | 验到了哪里 |
 | --- | --- |
@@ -173,4 +175,4 @@ AdvantageScope 27.0.0-alpha-6，日志 `a9073828` 的 610116.041 s，第二次�
 | 独立使用 | 单独带库、原生依赖与示例，宽 90 cm 的车偏 10° 进 1 m 门发生接触，换成 1.1 m 门通过。宽 82 cm 的车都能过 |
 | 实车与其他平台 | 未部署、未做真实对抗、未实地摆场。Windows 和其他处理器未验证。电池、轮胎、底梁、相机和场地参数仍需用实车数据校准 |
 
-日志短号为本机 `.trae/acceptance/<场景>-<UUID>/source.wpilog` 中 UUID 的前八位。此次只复测页首四项，未接真手柄、外部 DS 或实车，未重跑完整矩阵与 REPLAY。[各版本原报告、失败日志索引与已撤销的实验](https://github.com/yuhao1118/frc-2027/blob/a2b740cc91483224e3d6000547e0e36c3e2e101f/specs/20261221-frc-simulation/report.md)保留在合入前的固定提交中。
+此次只复测页首四项，未接真手柄、外部 DS 或实车，未重跑完整矩阵与 REPLAY。[历史报告、失败结果与已撤销的实验](https://github.com/yuhao1118/frc-2027/blob/a2b740cc91483224e3d6000547e0e36c3e2e101f/specs/20261221-frc-simulation/report.md)可查看合入前固定提交中的摘要与截图；其历史本机日志索引不代表仓库提供原文件。
