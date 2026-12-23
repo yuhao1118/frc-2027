@@ -37,14 +37,15 @@
 
 目标为 `main` 的 PR 在创建、重新打开或收到新提交时会触发 [CI](../../.github/workflows/ci.yml)。推送到 `main` 也会触发检查。工作流合入 `main` 后，有写入权限的成员可从 GitHub 的 **Actions → CI → Run workflow** 手动运行。
 
-CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，依次运行以下命令。
+CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，准备[桌面物理工具链](workspace-setup.md#桌面物理库)，依次运行以下命令。
 
 ```sh
+./gradlew :simulation:check
 ./gradlew build simChecks
 ./gradlew simAcceptance -Pscenario=teleop
 ```
 
-第一步检查格式、构建、普通测试和模拟驾驶站输入。第二步启动整车，用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
+第一步检查独立物理库及 `passage` 示例；第二步检查格式、构建、普通测试和模拟驾驶站输入。第三步启动整车，用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
 
 失败时先看 PR 的 **Checks** 中最早报错的步骤。
 
