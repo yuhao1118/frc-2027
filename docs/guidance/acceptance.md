@@ -14,14 +14,14 @@
 
 ## 无人值守 SIM
 
-从当前任务工作区执行。需要[工程编译环境](environment.md#1-编译必需项)和桌面 JNI。Windows PowerShell 将 `./gradlew` 换成 `.\gradlew.bat`，保留带点参数的双引号。
+从当前任务工作区执行。需要[工程编译环境](environment.md#1-编译必需项)、桌面 JNI 和 [CMake/C 工具链](workspace-setup.md#桌面物理库)。Windows PowerShell 将 `./gradlew` 换成 `.\gradlew.bat`，保留带点参数的双引号。
 
 ```sh
 ./gradlew simScenarios
 ./gradlew simAcceptance -Pscenario=elevator
 ```
 
-第二行就能单独完成验收。默认蓝方 1 号站，端口 0，起点 `2,2,0`，相机种子 `6766`。复现时可显式指定，如 `./gradlew simAcceptance -Pscenario=arc "-Dfrc.sim.pose=2,2,0" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。[场景表](../reference/verification-scenarios.md)列出每项实际覆盖和额外人工边界。
+第二行就能单独完成验收。默认蓝方 1 号站，端口 0，相机种子 `6766`。电梯和赛季样例场景默认起点 `2,2,0`；训练场专项按场景布置起点，见[场景表](../reference/verification-scenarios.md)。复现时可显式指定，如 `./gradlew simAcceptance -Pscenario=arc "-Dfrc.sim.pose=2,2,0" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。[场景表](../reference/verification-scenarios.md)列出每项实际覆盖和额外人工边界。
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
@@ -30,7 +30,7 @@
 
 ### 判断训练记录是否有效
 
-一次只启动一辆本车。按[物理场景](../reference/verification-scenarios.md#物理训练场)与 `Simulation/Run/*` 核对引擎、车型、地图、初态、条件和种子。比较不同配置时保留所有日志编号。相同种子仍有设备和主线程调度差异。
+一次只启动一个本车程序；固定侧撞和坡前追撞会在同一 MuJoCo 世界内额外装配测试车。按[物理场景](../reference/verification-scenarios.md#物理训练场)与 `Simulation/Run/*` 核对引擎、车型、地图、初态、条件和种子。比较不同配置时保留所有日志编号。相同种子仍有设备和主线程调度差异。
 
 1. 从本次源日志检查活动期间 `Simulation/Physics/DroppedSeconds`、`Overflow` 有无增长，物理和电池的 `RunValid` 是否为真，设备是否有缺测。开局前丢时另记。用 `TimingMs`、`SolveMs`、`NativeMs` 和 `AgeSeconds` 查停顿。丢时或超龄样本不能充当通过。关闭视频流、减少机器负载，再按相同输入重试。
 2. 对齐 `Auto/Phase`、`Auto/TargetPose`、`RobotState/Pose/FusedPose` 和 `Simulation/GroundTruth3d`，查控制器何时退出，以及同刻车身是否真的停到目标。程序报成功但实际超差，保留为有效的控制失败。
@@ -96,7 +96,7 @@
 
 | 要改什么 | 去哪里 | 怎样验证 |
 | --- | --- | --- |
-| 底盘受力、接触、放电或设备适配 | [独立库测试](../../simulation/src/test/java/org/frcsim/)或 [年度接线测试](../../src/test/java/frc/sim/) | `./gradlew :simulation:test :simulation:passage :test`，物理与控制行为分别判读 |
+| 底盘受力、接触、放电或设备适配 | [独立库测试](../../simulation/src/test/java/org/frcsim/)或 [年度接线测试](../../src/test/java/frc/sim/) | `./gradlew :simulation:check :test`，分别验证独立物理库（含 `passage` 示例）和机器人端测试 |
 | 跟随算法、调度器、替身 IO 或单个模块 | [src/test](../../src/test/java/frc/robot/) | `./gradlew test`。可以用桌面 JNI，独立运行，无需启动整车进程 |
 | 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | 直接运行 `./gradlew simAcceptance -Pscenario=名称`，核对本次整车运行 |
 | 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 2027 用 `./gradlew simChecks` 读回 WPILib 输入，2026 用 `DriveExample`。两者都不启动整车 |
