@@ -24,7 +24,7 @@
 | `/RealOutputs/Simulation/Physics/*` | BodyContacts3d、BodyContactParts、BodyContactTimes、BodyContactNormals、BodyContactImpulses、BodyContactFaces | 本批逐触点的位置、部件序号、物理子步时刻、单位法向、法向冲量 N·s、接触面位掩码。地面 1、坡口 2、斜面 4、脊顶 8、侧壁 16。与水平碰撞分开 |
 | `/RealOutputs/Simulation/Physics/Step*` | Times、Poses3d、Center、CenterVelocity、VerticalSpeed、GroundedMask、BodyGap、BodyImpulse、BodySupport、BodyPart | 仅 `arena-ramp`。每批 `Steps` 项，逐步时刻、机身、质心位置与速度、支撑位。车底取全部部件最小间隙 m、合计法向和向上冲量 N·s、主要承重部件（无承重为 −1） |
 | `/RealOutputs/Simulation/Physics/Step*` | Gap、NormalImpulse、TractionImpulse、WheelFaces、WheelAngle、WheelSpeed | 同批各 `4 × Steps` 项。先按时刻再按轮序。每轮最小间隙 m、法向与切向合量 N·s、承重面位掩码、连续轮角 rad 和轮速 rad/s。零步时不用上一批数据 |
-| `/RealOutputs/Simulation/Arena/*` | Boundary、Solid0–23、Mark0–11、RampOutline、Tags、TagIds、Bumper、ContactMarker、ContactTime、ContactPair、ContactPhase、ContactImpulse、ContactPoint | 蓝方坐标。标签姿态与 ID 一一对应。Solid 是固定碰撞轮廓，Mark 只作标记，RampOutline 为直坡三维剖面和脊线。接触时间为物理子步 s，法向冲量为 N·s。物理输出只看源日志 |
+| `/RealOutputs/Simulation/Arena/*` | Boundary、Solid0–23、Mark0–11、RampOutline、Tags、TagIds、Bumper、ContactCount、ContactMarker、ContactTime、ContactPair、ContactPhase、ContactImpulse、ContactPoint | 蓝方坐标。标签姿态与 ID 一一对应。Solid 是固定碰撞轮廓，Mark 只作标记，RampOutline 为直坡三维剖面和脊线。ContactCount 累计接触开始（BEGIN）次数；接触时间为物理子步 s，法向冲量为 N·s。物理输出只看源日志 |
 | `/RealOutputs/Simulation/ImpactCar/*` | Pose、Pose3d、Bumper | 定时碰撞测试车的位姿和保险杠闭合框。单车运行时三项为空数组，不记录该车其余字段 |
 | `/RealOutputs/Simulation/ImpactCar/*` | ElapsedSeconds、Request、Speed、AccelerationRequest、TorqueNm、Grip | 本次启动后的物理时间（每 0.1 s 更新，停用为 −1）、场地坐标请求速度和实际速率（m/s）、请求加速度（m/s²）、单轮转矩和最大轮胎牵引占比。接触看 Arena/ContactPair |
 | `/RealOutputs/Simulation/ImpactCar/*` | MassKg、Radius、Friction、Volts、Amps、AmpHours | 质量 kg、轮半径 m、摩擦系数、独立电池电压和电流、已用容量 Ah |
@@ -93,7 +93,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 ## 机构请求与反馈
 
-[容器](../../src/main/java/frc/robot/RobotContainer.java#L212)在调度前读输入，调度后发布上层请求状态。先按[本次动作](#如何判断是这次动作)核对事件和时段。不同机构按各自实现找对应证据，不预设有相同字段。
+[容器](../../src/main/java/frc/robot/RobotContainer.java)在调度前读输入，调度后发布上层请求状态。先按[本次动作](#如何判断是这次动作)核对事件和时段。不同机构按各自实现找对应证据，不预设有相同字段。
 
 | 现有电梯证据 | 如何解释 |
 | --- | --- |

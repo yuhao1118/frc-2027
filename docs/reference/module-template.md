@@ -2,7 +2,7 @@
 
 新机构拥有自己的机构类（实现 `Mechanism`）、不可变模块配置（*Config）和 IO。真实与仿真设备通过模块 *Assembly 装配，回放 IO 留空，由 Logger 恢复输入；命令通过 `requirements()` 声明占用机构。
 
-实际示例源码见 [Mechanism.java.template](templates/Mechanism.java.template)，按 Config、IO、真实 IO、仿真 IO、Assembly 和机构类分节，末尾是带时间的判断示例和有限行程机构可选的复位；可复制后替换名称、单位和 IO 实现。模板只约束结构，方法名和查询项按机构的需要定。仿真 IO 继承真实 IO；机构提供基础的原子命令，每周期怎么动、到位、超时和故障判断都写在命令里，上层流程只组装这些命令、读取它要的状态。CTRE 机构以电梯为现成参考：`ElevatorIOPhoenix` 是真实 IO，`ElevatorIOSim` 继承它并只模拟机构物理；REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 仿真边界节。
+实际示例源码见 [Mechanism.java.template](templates/Mechanism.java.template)，按 Config、IO、真实 IO、仿真 IO、Assembly 和机构类分节，末尾是带时间的判断示例和有限行程机构可选的复位；可复制后替换名称、单位和 IO 实现。模板只约束结构，方法名和查询项按机构的需要定。仿真 IO 继承真实 IO；机构提供基础的原子命令，每周期怎么动、到位、超时和故障判断都写在命令里，上层流程只组装这些命令、读取它要的状态。CTRE 机构以电梯为现成参考：`ElevatorIOPhoenix` 是真实 IO，`ElevatorIOSim` 继承它并交出两台电机的模拟端口，[车型装配](../../simulation/robots/combat-a/java/frc/sim/combata/Actuators.java)创建机构模型，由同一 5 ms 设备时钟推进；REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 仿真边界节。
 
 | 接入步骤 | 修改位置 | 完成条件 |
 | --- | --- | --- |

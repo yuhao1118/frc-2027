@@ -1,5 +1,7 @@
 # 验收报告
 
+以下保留历史验收结果摘要。原始日志、临时取证文件及未随报告提交的截图不在 Git 中；本报告不提供这些文件的下载。需要新的证据，请按相应试验方法重新采集。
+
 分支与基线：`refactor/robot-state`（worktree `frc-workspace/frc-2027-robot-state`），基线 `main` `757df5a`。spec revision：r7。r2 已由用户确认；r3 到 r7 按用户 2026-12-13 到 2026-12-15 的反馈修订，都已实施；r7 已确认（2026-12-15，「合入 main 并推送」）。
 
 ## 最终行为
@@ -30,7 +32,7 @@
 | 回放对照 | 用改动前代码录制的 30 s 仿真日志回放。源日志的 `Drive/FusedPose` 与回放日志的 `RobotState/Pose/FusedPose`：1851 个样本中前 1850 个逐样本一致，时间戳也一致。`OdometryOnly`、`Quality`、`Healthy` 同样逐样本一致。留在 `Drive/` 的 `RejectedSamples`、`AcceptedVision`、`FusionParameters` 和三台相机的 `Decision` 逐样本一致 |
 | 仿真 | 改动后代码运行 30 s：`RobotState/Pose/Quality` 全程为 `VISION`，`RobotState/Pose/Healthy` 全程为 `true`；`RobotState/Pose/FusedPose` 的中位数是 (1.99995, 2.00003)，`Simulation/GroundTruth` 是 (2, 2)，最大偏差约 2 mm。`RobotState/Pose/FusedPose` 有 1382 个样本，每个时间戳都对应一条 `Drive/AcceptedVision`，每周期一条；日志结束的最后一个周期在视觉融合之后、发布之前中断，所以 `Drive/AcceptedVision` 多一条。机器人上没有道具来源，所以日志里没有 `RobotState/GamePieces/*`。`RobotState/RobotComponents` 在日志里，共 419 个样本 |
 
-回放对照的源日志由 `39cc5b6` 的代码录制：机器人放在 (2, 2, 0)，禁用状态下由视觉播种并持续融合。源日志、回放日志和逐字段比较结果在 `.trae/evidence/robot-state/`：`baseline-source.wpilog`、`baseline-source_replayed.wpilog`、`compare/`。
+回放对照的源日志由 `39cc5b6` 的代码录制：机器人放在 (2, 2, 0)，禁用状态下由视觉播种并持续融合。原始日志与逐字段比较文件未入库。
 
 `FusedPose` 缺少的最后一个样本是源日志结束时刻的样本。回放日志本身比源日志早 10 ms 结束，回放的输入是 4102 个样本，源日志是 4103 个，也就是回放没有处理源日志的最后一个输入批次。这是回放在日志末尾的边界，与本次改动无关。
 

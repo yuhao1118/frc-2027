@@ -69,7 +69,7 @@ Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数
 
 [DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 与电梯的 Sim IO 继承真实读写端，沿用 Phoenix 闭环和限流。[主线程](src/main/java/frc/robot/RobotContainer.java)只在 SIM 中发现一个 `SimHardware` 服务，装配时一次交出模拟端。转向耦合只在[仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)归零。
 
-1. [设备时钟](simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java)每 5 ms 读取本批实际输出。每个 1 ms 子步根据轮地接触算刷毛胎力，由 MuJoCo 一次推进两台车、各自轮轴和被撞的车身。重力和接触在机器人停用时仍然有效。
+1. [设备时钟](simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java)每 5 ms 读取本批实际输出。每个 1 ms 子步根据轮地接触算刷毛胎力，由 MuJoCo 一次推进本车及同一世界中的全部物体；只有固定侧撞和坡前追撞场景额外装配测试车，普通驾驶、自动和耐久场景只装配本车。重力和接触在机器人停用时仍然有效。
 2. 轮轴和舵轴分别更新转子与编码器，三轴姿态更新 Pigeon。回调保留不足一步的时间，超过 20 ms 的部分记录为丢时。回调内不做定位、不运行命令、不写日志。
 3. [车型装配](simulation/robots/combat-a/java/frc/sim/combata/RobotHardwareSim.java)在主线程读完结批次，交付设备输入并把同刻车身、接触和供电交给 AdvantageKit。控制只读取模拟传感器。AdvantageScope 通过 NT4 或 WPILOG 查看记录。
 
@@ -120,7 +120,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 `superstructure/Superstructure` 是唯一的上层状态机：`buildRootGraph()` 把各条流程装配成根图，提供请求入口、停止状态和状态日志；每条流程（如 `ElevatorGraph`）在自己的文件里直接用 WPILib 的状态机写出全部状态和转移，状态的命令直接用电梯的基础命令，或用 WPILib 自带的组合（例如保持当前位置直到收到新请求）。电梯复位完成前收到的请求直接丢弃，复位完成后要重新按键；故障锁定后仅手动新请求可尝试恢复。自动请求返回独立的结果句柄，稳定完成后还要复核当前资格。上下文 `ElevatorContext` 保存请求，数值在 `SuperstructureConstants`。根图自身不占用机构。每个 OpMode 的 `start` 调一次 `buildRootGraph()` 并交 `Scheduler.getDefault()` 调度，`end` 只取消这张根图。自动和遥控共用同一个图定义，底盘轨迹命令与根图在同一个调度器里运行。
 
-电梯（`subsystems/elevator/`）实现 `Mechanism`，用 `Mechanism.run(...)` 提供三个基础命令：`moveTo(米)` 每个周期推进复位，复位完成后下发目标，停在目标上并稳定后结束，断连、复位超时或运动超时时零输出并停下；`hold()` 在复位完成后保持当时的位置；`stop()` 零输出。上层流程只组装这些命令，读 `inFault()`、`isInitialized()` 得知机构的状态。位置闭环由两台 TalonFX 完成（`MotionMagicVoltage`，Slot0 带重力前馈），Java 里没有电压计算。电梯没有默认命令：状态之间交接不停输出，到位后由控制器保持在目标位置。电梯的真实 IO 持有堵转复位 `LimitReset`：上电后朝底部限位开环输出，电流和速度同时达到条件并持续一段时间后判定顶住，把底部记为行程下限；判定、计时和写入零点在复位类里，IO 只提供设备访问，基础命令每个周期推进复位；复位完成前不下发目标，复位超时按故障处理。`ElevatorIOPhoenix` 是真实 IO；`ElevatorIOSim` 继承它，只用两台控制器的输出电压驱动机构物理模型，再把位置和速度回填给设备，闭环和堵转电流由 CTRE 仿真执行。仿真里电梯从行程中部开始、转子读数带零位偏置，所以每次仿真都经过复位。机器人禁用时输出零电压；重新使能后根图重新开始。各机构共用的复位类和仿真用的硬限位放在 `lib/`。
+电梯（`subsystems/elevator/`）实现 `Mechanism`，用 `Mechanism.run(...)` 提供三个基础命令：`moveTo(米)` 每个周期推进复位，复位完成后下发目标，停在目标上并稳定后结束，断连、复位超时或运动超时时零输出并停下；`hold()` 在复位完成后保持当时的位置；`stop()` 零输出。上层流程只组装这些命令，读 `inFault()`、`isInitialized()` 得知机构的状态。位置闭环由两台 TalonFX 完成（`MotionMagicVoltage`，Slot0 带重力前馈），Java 里没有电压计算。电梯没有默认命令：状态之间交接不停输出，到位后由控制器保持在目标位置。电梯的真实 IO 持有堵转复位 `LimitReset`：上电后朝底部限位开环输出，电流和速度同时达到条件并持续一段时间后判定顶住，把底部记为行程下限；判定、计时和写入零点在复位类里，IO 只提供设备访问，基础命令每个周期推进复位；复位完成前不下发目标，复位超时按故障处理。`ElevatorIOPhoenix` 是真实 IO；`ElevatorIOSim` 继承它，只用两台控制器的输出电压驱动机构物理模型，再把位置和速度回填给设备，闭环和堵转电流由 CTRE 仿真执行。仿真里电梯从行程中部开始、转子读数带零位偏置，所以每次仿真都经过复位。机器人禁用时输出零电压；重新使能后根图重新开始。共用复位类放在 `lib/hardware/reset/`；电梯仿真由 WPILib `ElevatorSim` 计算重力与行程限位，和底盘使用同一设备时钟，并不是 MuJoCo 的独立关节。其他独立物理模型使用的 [HardStopSim](simulation/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库。
 
 ## 5. 模式与边界
 
@@ -130,6 +130,6 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
-Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的老日志使用 2026 Welded，缺一项或未知版直接报错。正式包排除训练场和练习入口。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
+Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的老日志使用 2026 Welded，缺一项或未知版直接报错。正式包排除练习场资源与综合训练 OpMode，保留赛季样例 `straight`、`arc`、`example`。桌面 `run` 使用独立仿真 source set，物理库和设备服务不会进入实车 JAR。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

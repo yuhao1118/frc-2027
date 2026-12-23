@@ -6,7 +6,7 @@
 
 ## 物理训练场
 
-用 `./gradlew simAcceptance -Pscenario=arena-contact` 检查顶墙和退离。完整场景名以 `simScenarios` 为准。默认蓝方。设备每 5 ms 更新，物理每 1 ms 推进。活动期间丢时或事件溢出判无效。接触记录、真值和计时只作观察。
+用 `./gradlew simAcceptance -Pscenario=arena-contact` 检查顶墙和退离。完整场景名以 `simScenarios` 为准。默认蓝方。训练专项按场景选择摆位（可用 `-Dfrc.sim.pose=x,y,yawDegrees` 明确覆盖）。设备每 5 ms 更新，物理每 1 ms 推进。活动期间丢时或事件溢出判无效。接触记录、真值和计时只作观察。
 
 | 场景 | 要回答的问题 |
 | --- | --- |
@@ -79,6 +79,8 @@
 - 在训练布局中看测试车和本车是否接触。对照 `Simulation/ImpactCar/ElapsedSeconds`、`Request` 与 `Simulation/Arena/ContactPair`，区分开始驱动和真正撞上的时刻。
 
 ### 历年场地
+
+历年场地只支持手动驾驶以及 `arena-field`、`arena-passage`；`arena-passage` 必须明确选择 2024、2025 或 2026。其他整车场景默认使用综合练习场，指定历史年份会在启动前拒绝。
 
 ```sh
 ./gradlew simAcceptance -Pscenario=arena-field -PsimWorld=2025

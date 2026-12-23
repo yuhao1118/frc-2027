@@ -1,5 +1,7 @@
 # 自动路线和电梯验收
 
+以下保留历史验收结果摘要。原始日志、临时取证文件及未随报告提交的截图不在 Git 中；本报告不提供这些文件的下载。需要新的证据，请按相应试验方法重新采集。
+
 2026-12-16 · 6766 · 桌面仿真与回放 · 未上实车
 
 **定位失效时，程序会停止驱动。电梯到达目标后，还会等它稳住。** 自动路线还不能保证每次跑完。仿真里有 3 次因定位数据过旧而中止，电梯下降时也有约 5 厘米的过冲。
@@ -20,12 +22,12 @@
 
 在 1778 模型上查看同一次升降。40.71 秒时电梯位于约 1.10 米，43.78 秒时回到约 0.20 米。模型只用于展示。
 
-本机图文版保存在 `.trae/acceptance/6766-acceptance.html`。截图和日志随工作区保留，不随代码分发。
+历史图文版及过程日志未入库。
 
 <details>
 <summary>查看截图来源和技术记录</summary>
 
-使用本地 ascope 0.1.0 操作 AdvantageScope WPILib 27.0.0-alpha-6，打开回放、定位时间、绑定字段并截取原图。曲线取自这版代码的 ReplayOutputs，手柄取自 Driver。日志位于本工作区 `.trae/`。`auto-r2_replayed.wpilog`。在 55.09 秒查看时，定位异常和停止驱动两项最后更新时间均为 55.080305 秒。40.71 和 43.78 秒截图时，电梯最近高度样本分别在 40.668 和 43.690 秒。
+使用本地 ascope 0.1.0 操作 AdvantageScope WPILib 27.0.0-alpha-6，打开回放、定位时间、绑定字段并截取原图。曲线取自这版代码的 ReplayOutputs，手柄取自 Driver。`auto-r2_replayed.wpilog`。在 55.09 秒查看时，定位异常和停止驱动两项最后更新时间均为 55.080305 秒。40.71 和 43.78 秒截图时，电梯最近高度样本分别在 40.668 和 43.690 秒。
 
 以下保留之前各轮的测试记录，原表用日志原始时间戳，测试数量以报告开头的最终版本为准。
 
@@ -33,17 +35,17 @@
 
 2026-12-16 · `codex/auto-readiness` · 基线 `2691d92` · 用户批准 r2，已完成桌面验收
 
-### 当前使用方式
+### r2 的用法（历史）
 
-- 只跑一段沿用 `factory.command(name)`。Hold、straight、arc 和禁用预览保持原样。A1–A3 仍有效。两段直接参考 [AutoFactoryTest.runTwoLines](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java#L149)，按 [自动规则](../../src/main/java/frc/robot/pathplanning/AGENTS.md) 写进赛季 OpMode。
+- 只跑一段沿用 `factory.command(name)`。Hold、straight、arc 和禁用预览保持原样。A1–A3 仍有效。r2 的两段演练见调度测试 [AutoFactoryTest.runTwoLines](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java#L155)。当前驾驶站可选的 `example` 见 [ExampleOpMode.runExample](../../src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)，编写赛季路线时参照[自动规则](../../src/main/java/frc/robot/pathplanning/AGENTS.md)。
 - 删除 r1 的固定两段例程。工厂只检查登记名、构造首段和续段。跟随命令负责实际过门和失败停车。每一段都检查调度和路线结果。等机构时用原生 waitUntil，停车命令占有 Drive，示例预算 1 s。退出只撤回自己还在进行的动作。
 - 不再输出三项组合日志。看 [日志契约](../../docs/reference/logging.md) 中的单段结果、过门数量、调度事件和根图请求状态。只有上一个轨迹段 SUCCESS 时，不推断后续动作成功。
 
 ### 本次验收
 
 - macOS arm64，WPILib 2027.0.0-alpha-8 自带 JDK 25。按 [测试计划](test-plan.md) 定向运行四个测试类，46 项通过。`./gradlew spotlessCheck build` 通过 159 项。20 个 AutoFactoryTest 用例覆盖两段红蓝换边、重启与多门、等待超时、请求被替换、抢占、拒绝、失联、位姿偏差和错误名称。另验证电梯先就绪但首段卡门时不启动续段。重复绑定同一门或门号小于 1 在装配时拒绝。
-- 用 `logs/akit_26-12-15_23-23-22.wpilog` 的副本执行 `AKIT_LOG_PATH=... ./gradlew run` 和 `scripts/wpilog_query.py replay-compare`。99/100 对输出相同，仅 Console 文本不同。含自动和根图在内的控制结果一致。11 项无配对，含仿真真值、告警及 NT 发布耗时。
-- 将两个工作区叠加到临时源码副本，4 个共同文件自动合并。组合 `./gradlew spotlessCheck build` 通过 172 项。组合回放自动源日志和驾驶红方源日志，分别 99/100 对和 97/98 对相同，均仅 Console 文本不同。记录见本机 `.trae/native-build.log`、`.trae/auto-r2-compare.log` 及 `.trae/combined/*r2*`。
+- 用 `akit_26-12-15_23-23-22.wpilog`（历史试次） 的副本执行 `AKIT_LOG_PATH=... ./gradlew run` 和 `scripts/wpilog_query.py replay-compare`。99/100 对输出相同，仅 Console 文本不同。含自动和根图在内的控制结果一致。11 项无配对，含仿真真值、告警及 NT 发布耗时。
+- 将两个工作区叠加到临时源码副本，4 个共同文件自动合并。组合 `./gradlew spotlessCheck build` 通过 172 项。组合回放自动源日志和驾驶红方源日志，分别 99/100 对和 97/98 对相同，均仅 Console 文本不同。
 - r2 双段演练用真实调度器与现有测试 IO。回放沿用 r1 桌面源日志，未重采物理仿真，未试真车。没有新增部署资产、模式、日志输入或依赖。没有提交、合并分支、推送或部署。
 
 ---
@@ -74,7 +76,7 @@ macOS arm64，WPILib 2027.0.0-alpha-8，安装目录 `~/wpilib/2027_alpha7`，�
 
 ### 桌面仿真与回放
 
-2026-12-15 的源日志 `logs/akit_26-12-15_23-23-22.wpilog`，起点 (2 m, 2 m, 0°)，种子 6766，蓝方。先经官方 DS socket 验证本机连接。运行取证使用工程运行时类路径和 JDK JShell 启动原程序，直接用 WPILib 的 `DriverStationSim.getOpModeOptions/setOpMode` 选择项目注册的 OpMode。临时加载官方 `halsim_ws_server`，通过本机 `/wpilibws` 输入模式、使能、联盟和按键。没有修改 Gradle 或设备配置。日志采集后修正了无效组合中 Hold 的处理，该分支由调度测试覆盖，最终组合代码另做了回放。
+2026-12-15 的源日志 `akit_26-12-15_23-23-22.wpilog`（历史试次），起点 (2 m, 2 m, 0°)，种子 6766，蓝方。先经官方 DS socket 验证本机连接。运行取证使用工程运行时类路径和 JDK JShell 启动原程序，直接用 WPILib 的 `DriverStationSim.getOpModeOptions/setOpMode` 选择项目注册的 OpMode。临时加载官方 `halsim_ws_server`，通过本机 `/wpilibws` 输入模式、使能、联盟和按键。没有修改 Gradle 或设备配置。日志采集后修正了无效组合中 Hold 的处理，该分支由调度测试覆盖，最终组合代码另做了回放。
 
 以下时刻单位为秒。成功时分别对照 `Auto/TargetPose` 记录位置误差和最短角误差绝对值。
 
@@ -94,7 +96,7 @@ macOS arm64，WPILib 2027.0.0-alpha-8，安装目录 `~/wpilib/2027_alpha7`，�
 
 ### 摘要流量
 
-在禁用 SIM 上用同一台本机 NT4 客户端依次以 0.2 s 周期订阅两项和整个 `/AdvantageKit/`。跳过首次同步，用 macOS nettop 取 6 秒左右的进程接收字节增量。两项共 290 B，约 48 B/s。全量 460 项共 848001 B，约 142 kB/s。该场景几乎没有状态变化，结果用于决定驾驶页订阅范围。比赛链路、其他客户端、运动及故障频繁变化时需另测。原始记录位于本机 `.trae/traffic.log`。
+在禁用 SIM 上用同一台本机 NT4 客户端依次以 0.2 s 周期订阅两项和整个 `/AdvantageKit/`。跳过首次同步，用 macOS nettop 取 6 秒左右的进程接收字节增量。两项共 290 B，约 48 B/s。全量 460 项共 848001 B，约 142 kB/s。该场景几乎没有状态变化，结果用于决定驾驶页订阅范围。比赛链路、其他客户端、运动及故障频繁变化时需另测。
 
 构建、比较和误差表在本机 `.trae/`，组合构建和回放摘要在 `.trae/combined/`。两项工作均保留在独立工作区。未实测实体手柄、实车、场地无线与其他平台，当时尚未合入，未操作实车。
 

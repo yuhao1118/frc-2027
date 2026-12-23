@@ -1,5 +1,7 @@
 # 多来源视觉定位与精确对位验收
 
+以下保留历史验收结果摘要。原始日志、临时取证文件及未随报告提交的截图不在 Git 中；本报告不提供这些文件的下载。需要新的证据，请按相应试验方法重新采集。
+
 ## r8 只有一台 Limelight 能否首次对位
 
 2026-12-21 · `codex/pose-initialization` · PR #13 · 基线 `0e44bee` · macOS arm64、Java 25、WPILib 2027.0.0-alpha-8
@@ -33,7 +35,7 @@
 
 ### 构建、整车仿真与回放
 
-执行 `./gradlew --offline spotlessCheck build simChecks` 和 `./gradlew --offline simChecks --rerun`。268 项普通测试、6 项模拟驾驶站检查通过，零失败、零跳过。后续依次执行 `./gradlew --offline simAcceptance -Pscenario=名称`。单标签使用 `teleop` 并追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。本机源日志位于 `.trae/acceptance/<场景>-<完整运行编号>/source.wpilog`。
+执行 `./gradlew --offline spotlessCheck build simChecks` 和 `./gradlew --offline simChecks --rerun`。268 项普通测试、6 项模拟驾驶站检查通过，零失败、零跳过。后续依次执行 `./gradlew --offline simAcceptance -Pscenario=名称`。单标签使用 `teleop` 并追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。
 
 | 场景和编号前八位 | SIM 进程 | 驾驶站使能（日志绝对秒） | 接受帧数 | 回放比较的字段对 | 调度事件 |
 | --- | ---: | --- | ---: | ---: | ---: |
@@ -86,7 +88,7 @@
 
 ### 本轮验证
 
-`./gradlew --offline spotlessApply spotlessCheck build simChecks` 通过，260 项常规测试和 6 项模拟驾驶站检查，零失败、零跳过。用 `./gradlew --offline simAcceptance -Pscenario=名称` 逐次运行，单标签遥控追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。本机日志位于 `.trae/acceptance/<场景>-<运行编号>/source.wpilog`，下表取编号前八位。
+`./gradlew --offline spotlessApply spotlessCheck build simChecks` 通过，260 项常规测试和 6 项模拟驾驶站检查，零失败、零跳过。用 `./gradlew --offline simAcceptance -Pscenario=名称` 逐次运行，单标签遥控追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。下表取历史试次编号前八位。
 
 | 场景及编号 | SIM 进程 | 驾驶站使能（日志绝对秒） | 原始与回放接受帧数 | 调度事件数 |
 | --- | ---: | --- | ---: | ---: |
@@ -145,7 +147,7 @@
 
 `./gradlew --offline spotlessCheck build simChecks` 通过，259 项常规测试和 6 项模拟驾驶站检查无失败、无跳过。首次迁移时测试还调用旧的帧筛选入口，编译失败，迁移到 `Vision.rejection` 后复测通过。整车用默认三台 PhotonVision，混合厂商由上面的官方仿真和本地 NetworkTables 测试覆盖。
 
-每次执行 `./gradlew --offline simAcceptance -Pscenario=名称`。单标签场景在 `teleop` 上追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。日志在本机 `.trae/acceptance/<场景>-<运行编号>/source.wpilog`。表中编号取前八位。全部场景的整车断言通过，末三次是修正 Limelight 缺失位姿后的重点复测。
+每次执行 `./gradlew --offline simAcceptance -Pscenario=名称`。单标签场景在 `teleop` 上追加 `"-Dfrc.sim.pose=12.5,2,-40" "-Dfrc.sim.seed=6766"`。表中取历史试次编号前八位。全部场景的整车断言通过，末三次是修正 Limelight 缺失位姿后的重点复测。
 
 | 场景与编号 | 驾驶站使能区间（日志绝对秒） | 底盘接受帧数，原始与回放相同 | 调度事件条数 |
 | --- | --- | ---: | ---: |
