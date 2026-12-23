@@ -35,9 +35,9 @@
 
 2026-12-16 · `codex/auto-readiness` · 基线 `2691d92` · 用户批准 r2，已完成桌面验收
 
-### 当前使用方式
+### r2 的用法（历史）
 
-- 只跑一段沿用 `factory.command(name)`。Hold、straight、arc 和禁用预览保持原样。A1–A3 仍有效。两段直接参考 [AutoFactoryTest.runTwoLines](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java#L149)，按 [自动规则](../../src/main/java/frc/robot/pathplanning/AGENTS.md) 写进赛季 OpMode。
+- 只跑一段沿用 `factory.command(name)`。Hold、straight、arc 和禁用预览保持原样。A1–A3 仍有效。r2 的两段演练见调度测试 [AutoFactoryTest.runTwoLines](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java#L155)。当前驾驶站可选的 `example` 见 [ExampleOpMode.runExample](../../src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)，编写赛季路线时参照[自动规则](../../src/main/java/frc/robot/pathplanning/AGENTS.md)。
 - 删除 r1 的固定两段例程。工厂只检查登记名、构造首段和续段。跟随命令负责实际过门和失败停车。每一段都检查调度和路线结果。等机构时用原生 waitUntil，停车命令占有 Drive，示例预算 1 s。退出只撤回自己还在进行的动作。
 - 不再输出三项组合日志。看 [日志契约](../../docs/reference/logging.md) 中的单段结果、过门数量、调度事件和根图请求状态。只有上一个轨迹段 SUCCESS 时，不推断后续动作成功。
 

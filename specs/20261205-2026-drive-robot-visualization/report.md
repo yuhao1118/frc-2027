@@ -132,11 +132,7 @@ JAVA_HOME="<WPILib JDK 路径>" \
 ./gradlew run
 ```
 
-AS 截图：AdvantageScope 26.0.0 打开自行采集的源日志。
-
-assets 父目录选本 worktree 的 `dashboards/advantagescope/assets`。
-
-`base` 字段绑 `/RealOutputs/Localization/FusedPose`、`component` 字段绑 `/RealOutputs/Robot/Components`，模型 `1778-2025-demo`。
+用当前程序重新采集后，在 AdvantageScope 打开源日志，按 [1778 展示模型说明](../../dashboards/advantagescope/README.md#机器人-3d-可视化1778-展示模型)加载 `1778-2025-demo`。将 `base` 绑定到 `/RealOutputs/RobotState/Pose/FusedPose`，将 `component` 绑定到 `/RealOutputs/RobotState/RobotComponents`。第 2 节中的旧字段名仅适用于当时的日志。
 
 实施细节、组件位姿公式与生成链两入口说明见 [spec.md](spec.md) §3、[plan.md](plan.md) 改动 1–5，不在本报告展开。
 
