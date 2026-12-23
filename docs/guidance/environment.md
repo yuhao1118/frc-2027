@@ -50,7 +50,7 @@
 
 ## 4. 工具分类
 
-只编译或跑普通测试，核对第 1–3 节即可。新电脑完整搭建还要逐项核实 4.1、4.2 和 4.3，按[工作区搭建](workspace-setup.md)安装、验证和报告缺项。单项排障只补该任务缺少的工具。第 4.4 节按需选用。
+只编译主程序（`./gradlew :compileJava`）核对第 1–3 节即可。运行普通测试或全量构建还需第 1 节所列 CMake 和 C 工具链，因为根 `test` 依赖 `:simulation:buildPhysics`。新电脑完整搭建还要逐项核实 4.1、4.2 和 4.3，按[工作区搭建](workspace-setup.md)安装、验证和报告缺项。单项排障只补该任务缺少的工具。第 4.4 节按需选用。
 
 版本/平台/安装来源由本节维护；RobotPy 数据读取 SDK 的具体包输入由 [scripts/requirements-agent.txt](../../scripts/requirements-agent.txt) 维护；Skill 引用它们，不复制版本规定。
 
@@ -93,7 +93,7 @@ NT4 协议与 `.wpilog` 文件格式版本稳定；几何数据须用 `robotpy-w
 | Phoenix Tuner X / Phoenix Diagnostic Server / Caniv | 设备、固件、CAN 诊断 |
 | SysId / PathPlanner 桌面应用 / Passerine / WPILibInstaller CLI | 各专项用途 |
 
-AdvantageKit 原生回放与 `replayWatch` 任务已在 `build.gradle` 内，不需单独安装。`build`、普通测试和[无人值守 SIM](acceptance.md#无人值守-sim)无需启动 FIRST DS、SimGUI 或安装观测工具。行为场景需当前年度桌面 JNI，跨年示例仅在目标年度工程运行。完整 setup 仍需逐项核对上方清单。
+AdvantageKit 原生回放与 `replayWatch` 任务已在 `build.gradle` 内，不需单独安装。`build`、普通测试和[无人值守 SIM](acceptance.md#无人值守-sim)需要桌面物理工具链，但无需启动 FIRST DS、SimGUI 或安装观测工具。行为场景需当前年度桌面 JNI，跨年示例仅在目标年度工程运行。完整 setup 仍需逐项核对上方清单。
 
 FIRST DS 在 macOS、Windows、Linux 都有安装入口。macOS 需按提示允许输入监控和本地网络；Linux 手柄访问权限按官方指南处理，不用 Windows 专属工具作为所有平台的前提。
 
