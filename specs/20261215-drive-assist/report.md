@@ -1,5 +1,7 @@
 # 驾驶辅助验收
 
+以下保留历史验收结果摘要。原始日志、临时取证文件及未随报告提交的截图不在 Git 中；本报告不提供这些文件的下载。需要新的证据，请按相应试验方法重新采集。
+
 2026-12-16 · 6766 · 桌面仿真与回放 · 未上实车
 
 **三种辅助都能让驾驶员接管。完整对位能到达目标，但这次没有一直停稳。** 保向只管车头，侧向对齐还会帮你靠线，完整对位连前后距离也一起管。
@@ -24,14 +26,14 @@
 
 34.13 秒首次显示 SUCCESS，估计位置距终点约 9 毫米，车头偏差约 0.54°。约 0.29 秒后又偏出允许范围，状态回到 RUNNING。首次到位通过，能否持续停稳还要调。
 
-本机图文版保存在 `.trae/acceptance/6766-acceptance.html`。截图和日志随工作区保留，不随代码分发。
+历史图文版及过程日志未入库。
 
 <details>
 <summary>查看截图来源和技术记录</summary>
 
-使用本地 ascope 0.1.0 操作 AdvantageScope WPILib 27.0.0-alpha-6，打开回放、定位时间、绑定字段并截取原图。曲线取自这版代码的 ReplayOutputs，手柄取自 Driver。日志位于本工作区 `.trae/`。保向使用 `ascope-heading_replayed.wpilog`，在 15.73 秒查看时，推杆和接管都发生在 15.720333 秒。侧向和完整对位使用 `heading-r2_replayed.wpilog`，29.69 秒和 34.13 秒截图对应的接管与到位时刻分别为 29.660 秒、34.129 秒。
+使用本地 ascope 0.1.0 操作 AdvantageScope WPILib 27.0.0-alpha-6，打开回放、定位时间、绑定字段并截取原图。曲线取自这版代码的 ReplayOutputs，手柄取自 Driver。保向使用 `ascope-heading_replayed.wpilog`，在 15.73 秒查看时，推杆和接管都发生在 15.720333 秒。侧向和完整对位使用 `heading-r2_replayed.wpilog`，29.69 秒和 34.13 秒截图对应的接管与到位时刻分别为 29.660 秒、34.129 秒。
 
-本次用 WPILib 模拟驾驶站和手柄，通过本机 WebSocket 输入前进、保向和转向。起点 (2 m, 2 m, 15°)，种子 6766。源日志 `logs/akit_26-12-16_16-13-23.wpilog`。启动和运行中控制台出现超时及 CAN 数据过旧提示，保向测试窗口内定位健康没有变为 false。原生回放 89 对输出中 87 对一致，另两项是控制台和调度事件文本，14 组调度事件按 JSON 解析后内容、顺序、时间一致。11 项无配对。详情见本机 `.trae/ascope-sim.log` 和 `.trae/ascope-heading-compare.log`。
+本次用 WPILib 模拟驾驶站和手柄，通过本机 WebSocket 输入前进、保向和转向。起点 (2 m, 2 m, 15°)，种子 6766。源日志 `akit_26-12-16_16-13-23.wpilog`（历史试次）。启动和运行中控制台出现超时及 CAN 数据过旧提示，保向测试窗口内定位健康没有变为 false。原生回放 89 对输出中 87 对一致，另两项是控制台和调度事件文本，14 组调度事件按 JSON 解析后内容、顺序、时间一致。11 项无配对。
 
 以下保留之前各轮的测试记录，原表用日志原始时间戳，测试数量以报告开头的最终版本为准。
 
@@ -68,9 +70,9 @@ macOS arm64，WPILib 2027.0.0-alpha-8，自带 Temurin 25.0.4.1。定向运行 F
 
 在 `AKIT_LOG_PATH` 指向源日志时执行 `./gradlew run`，用 `scripts/wpilog_query.py replay-compare` 检查结果。
 
-- `logs/akit_26-12-15_23-20-17.wpilog` 有 93/95 对输出逐值相同，Console 与 Scheduler/Events 原始字符串不同。解析 JSON 后 46 个事件的时间、顺序和字段均相同。独立分支另有 11 项未配对，含真值、告警和 NT 耗时。组合副本重算该日志另多 3 个健康和就绪输出。两次辅助输出均一致。
-- 旧格式 `.trae/old-driver.wpilog` 取自自动工作区，缺少 LateralAlign。原生回放正常完成，无额外侧向动作。组合副本回放此日志的 100 对输出中仅 Console 不同。
-- 红方组合副本日志 `.trae/combined/akit_26-12-16_10-10-21.wpilog` 有 97/98 对输出相同，仅 Console 不同。另有 11 项无配对。构建和比较记录见本机 `.trae/` 和 `.trae/combined/`。
+- `akit_26-12-15_23-20-17.wpilog`（历史试次） 有 93/95 对输出逐值相同，Console 与 Scheduler/Events 原始字符串不同。解析 JSON 后 46 个事件的时间、顺序和字段均相同。独立分支另有 11 项未配对，含真值、告警和 NT 耗时。组合副本重算该日志另多 3 个健康和就绪输出。两次辅助输出均一致。
+- 旧格式 `old-driver.wpilog`（历史试次） 取自自动工作区，缺少 LateralAlign。原生回放正常完成，无额外侧向动作。组合副本回放此日志的 100 对输出中仅 Console 不同。
+- 红方组合副本日志 `akit_26-12-16_10-10-21.wpilog`（历史试次） 有 97/98 对输出相同，仅 Console 不同。另有 11 项无配对。构建和比较
 
 未连接实体手柄，未进行实车、CANdle 实物和其他平台测试。当时尚未合入，未操作实车。
 
@@ -78,8 +80,8 @@ macOS arm64，WPILib 2027.0.0-alpha-8，自带 Temurin 25.0.4.1。定向运行 F
 
 角速度的比例控制、最大转速与单拍变化限制收在 [DriveCommands.headingVelocity](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)。保向直接传入保向的角加速度，侧向和完整对位从 ramp 传入原有 options。没有改增益、手柄、优先级或 IO。
 
-本次 `./gradlew test --tests '*DriveAssistTest' --tests '*RobotContainerTest'` 通过 24 项，`./gradlew spotlessCheck build` 通过 143 项。用原蓝红 SIM 日志 `akit_26-12-15_23-20-17.wpilog` 的副本执行原生 REPLAY，见本机 `.trae/heading-r2-compare.log`。95 对输出中 93 对一致，控制与辅助输出未变。29 组调度事件解析 JSON 后时间、顺序和内容一致，Console 原始文本不同。11 项无配对。没有重新运行实车或采集新的物理仿真日志。
+本次 `./gradlew test --tests '*DriveAssistTest' --tests '*RobotContainerTest'` 通过 24 项，`./gradlew spotlessCheck build` 通过 143 项。用原蓝红 SIM 日志 `akit_26-12-15_23-20-17.wpilog` 的副本执行原生 REPLAY。95 对输出中 93 对一致，控制与辅助输出未变。29 组调度事件解析 JSON 后时间、顺序和内容一致，Console 原始文本不同。11 项无配对。没有重新运行实车或采集新的物理仿真日志。
 
-将此版本与自动 r2 在临时源码副本叠加，4 个共同文件自动合并。组合构建通过 172 项。组合副本对红方驾驶和自动源日志回放分别有 97/98 和 99/100 对输出一致，仅 Console 文本不同，分别有 11 项无配对。记录见本机 `.trae/combined/*r2*`。当时尚未合入。
+将此版本与自动 r2 在临时源码副本叠加，4 个共同文件自动合并。组合构建通过 172 项。组合副本对红方驾驶和自动源日志回放分别有 97/98 和 99/100 对输出一致，仅 Console 文本不同，分别有 11 项无配对。当时尚未合入。
 
 </details>
