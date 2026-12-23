@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import practice.Course;
+import practice.Practice;
 
 class FieldStartupTest {
   @Test
@@ -23,16 +23,16 @@ class FieldStartupTest {
     table.put("Schema", 1);
     assertThrows(IllegalArgumentException.class, () -> input.fromLog(table));
     var missingSchema = new LogTable(0);
-    missingSchema.put("LayoutId", Course.VERSION);
+    missingSchema.put("LayoutId", Practice.VERSION);
     assertThrows(IllegalArgumentException.class, () -> input.fromLog(missingSchema));
     var future = new LogTable(0);
     future.put("Schema", 3);
-    future.put("LayoutId", Course.VERSION);
+    future.put("LayoutId", Practice.VERSION);
     assertThrows(IllegalArgumentException.class, () -> input.fromLog(future));
     var current = new LogTable(0);
-    new Startup(Course.VERSION).toLog(current);
+    new Startup(Practice.VERSION).toLog(current);
     input.fromLog(current);
-    assertEquals(Course.VERSION, input.layout);
+    assertEquals(Practice.VERSION, input.layout);
     assertEquals(2, input.schema);
     current.put("Schema", 1);
     input.fromLog(current);
@@ -41,7 +41,7 @@ class FieldStartupTest {
     var mismatch =
         assertThrows(IllegalArgumentException.class, () -> FieldAssembly.start("practice-v2"));
     assertTrue(mismatch.getMessage().contains("practice-v2"));
-    assertTrue(mismatch.getMessage().contains(Course.VERSION));
+    assertTrue(mismatch.getMessage().contains(Practice.VERSION));
   }
 
   @Test
@@ -86,7 +86,7 @@ class FieldStartupTest {
   @Test
   void practiceUsesBlueCoordinatesAndRestoresPreviousTransform() {
     var prior = ChoreoAllianceFlipUtil.getFlipper();
-    try (var scene = FieldAssembly.start(Course.VERSION)) {
+    try (var scene = FieldAssembly.start(Practice.VERSION)) {
       var field = scene.field();
       assertEquals(14, field.getTags().size());
       assertEquals(16.518, field.getFieldLength());

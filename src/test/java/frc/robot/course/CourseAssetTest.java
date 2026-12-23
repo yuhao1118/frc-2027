@@ -22,7 +22,8 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.photonvision.PhotonPoseEstimator;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Transform3d;
-import practice.Course;
+import practice.Practice;
+import practice.PracticeStart;
 
 class CourseAssetTest {
   @Test
@@ -44,14 +45,14 @@ class CourseAssetTest {
         assertEquals(0, tag.getRotation().getY(), 1e-8);
       }
       assertEquals(4, field.getTagPose(1).orElseThrow().getY());
-      assertEquals(Course.LENGTH, field.getTagPose(10).orElseThrow().getX());
-      assertEquals(Course.WIDTH, field.getTagPose(14).orElseThrow().getY());
+      assertEquals(Practice.LENGTH, field.getTagPose(10).orElseThrow().getX());
+      assertEquals(Practice.WIDTH, field.getTagPose(14).orElseThrow().getY());
     }
   }
 
   @ParameterizedTest
-  @EnumSource(Course.class)
-  void exportsUseActualFollowerAndHaveClearance(Course course) {
+  @EnumSource(PracticeStart.class)
+  void exportsUseActualFollowerAndHaveClearance(PracticeStart course) {
     var repo = new TrajectoryRepository();
     var standard = repo.load("practice-v3-6766-a-standard-" + course.id()).orElseThrow();
     var open = repo.load("practice-v3-6766-a-open-" + course.id()).orElseThrow();
@@ -60,9 +61,9 @@ class CourseAssetTest {
     assertTrue(open.getTotalTime() < standard.getTotalTime());
   }
 
-  private void verify(Trajectory<SwerveSample> path, Course course) {
-    var bounds = Course.CONE_ZONE;
-    if (course == Course.SPRINT) bounds = Course.STRAIGHT;
+  private void verify(Trajectory<SwerveSample> path, PracticeStart course) {
+    var bounds = Practice.CONE_ZONE;
+    if (course == PracticeStart.SPRINT) bounds = Practice.STRAIGHT;
     double cone = Double.POSITIVE_INFINITY;
     double edge = Double.POSITIVE_INFINITY;
     // 每毫秒按实际车头方向检查保险杠外缘。与柱体净空、行程起末速度各自独立。
@@ -77,11 +78,11 @@ class CourseAssetTest {
                       Math.min(p.x - bounds.west(), bounds.east() - p.x),
                       Math.min(p.y - bounds.south(), bounds.north() - p.y))
                   - half);
-      for (var post : Course.CONES) {
+      for (var post : Practice.CONES) {
         double x = post.x() - p.x, y = post.y() - p.y;
         double dx = Math.max(0, Math.abs(c * x + s * y) - .45);
         double dy = Math.max(0, Math.abs(c * y - s * x) - .45);
-        cone = Math.min(cone, Math.hypot(dx, dy) - Course.CONE_RADIUS);
+        cone = Math.min(cone, Math.hypot(dx, dy) - Practice.CONE_RADIUS);
       }
     }
     System.out.printf(
@@ -96,7 +97,7 @@ class CourseAssetTest {
       assertEquals(0, p.omega, 1e-4);
     }
     int passes = 3;
-    if (course == Course.SPRINT) passes = 1;
+    if (course == PracticeStart.SPRINT) passes = 1;
     var config = TrajectoryConstants.gateConfig();
     var gates = config.buildGates(path);
     assertEquals(passes, path.getEvents("pass").size());
@@ -106,13 +107,13 @@ class CourseAssetTest {
     assertEquals(path.getTotalTime(), gates.getLast().timeSeconds(), 1e-5);
     var mid = path.sampleAt(gates.get(passes / 2).timeSeconds(), false).orElseThrow();
     double speed = Math.hypot(mid.vx, mid.vy);
-    if (course == Course.DOUBLE_EIGHT) {
+    if (course == PracticeStart.DOUBLE_EIGHT) {
       assertTrue(speed > .1);
       assertEquals(4, mid.x, .001);
       assertEquals(4, mid.y, .001);
     } else {
       assertEquals(0, speed, .001);
-      if (course == Course.SPRINT) {
+      if (course == PracticeStart.SPRINT) {
         assertEquals(14.5, mid.x, .001);
         assertEquals(1, mid.y, .001);
       } else {

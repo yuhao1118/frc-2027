@@ -2,8 +2,8 @@
 // 正常退出前先禁用并断开，进程退出原因另存，供 JUnit 与源日志交叉核实。
 package frc.robot;
 
+import combata.world.WorldOptions;
 import frc.robot.support.SimSession;
-import frc.sim.combata.WorldOptions;
 import java.io.IOException;
 import java.net.BindException;
 import java.net.InetSocketAddress;

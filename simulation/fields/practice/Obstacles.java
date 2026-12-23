@@ -1,9 +1,9 @@
-// 综合场的刚性障碍与地面标记，使用 Course 相同的蓝方坐标。
+// 综合场的刚性障碍与地面标记，使用 PracticeStart 相同的蓝方坐标。
 // 圆柱中心、半径和边线供碰撞、摆位及场地显示共用。
 package practice;
 
 import java.util.List;
-import practice.Course.Bounds;
+import practice.Practice.Bounds;
 
 public final class Obstacles {
   private Obstacles() {}

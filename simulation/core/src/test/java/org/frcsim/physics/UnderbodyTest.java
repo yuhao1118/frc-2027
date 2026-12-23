@@ -5,8 +5,8 @@ package org.frcsim.physics;
 import static org.frcsim.physics.RampRig.*;
 import static org.junit.jupiter.api.Assertions.*;
 
-import org.frcsim.physics.ChassisSpec.Part;
 import org.frcsim.physics.MujocoWorld.Pose;
+import org.frcsim.swerve.ChassisSpec.Part;
 import org.junit.jupiter.api.Test;
 
 class UnderbodyTest {

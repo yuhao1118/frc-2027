@@ -39,7 +39,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 ## 仿真边界
 
 - **机构和环境**由 [仿真库](../../../../../../simulation/README.md)统一推进。机器人侧 Sim IO 交出已有厂商模拟端。车型装配根据实际电机输出更新轮轴、车身或独立机构，按受力与传感器模型回填设备。每个设备只用一个生产端。
-- **唯一世界**由 [PhysicsLoop](../../../../../../simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java) 的 5 ms 回调推进。真实运动、碰撞和对手状态只供模拟传感器、环境响应、日志与验收。实车和 REPLAY 不建设备仿真或加载模型。
+- **唯一世界**由 [PhysicsLoop](../../../../../../simulation/robots/combat-a/java/combata/world/PhysicsLoop.java) 的 5 ms 回调推进。真实运动、碰撞和对手状态只供模拟传感器、环境响应、日志与验收。实车和 REPLAY 不建设备仿真或加载模型。
 - **REAL/SIM 复用**：用继承或组合共用配置、请求、单位转换、信号读取；Sim IO 只连接相应物理模型与 SimState，不另写 PID/MM/Follower/设备限流，不把目标直接当反馈；共享控制层按相同逻辑运行。
 - **设备创建边界**：SIM 可创建厂商桌面仿真设备（底盘 SIM 复用 CombatA 的 TunerConstants6766 创建原生底盘）；真实硬件仅 REAL 创建；REPLAY 不建设备；主周期顺序与线程约束不变。
 

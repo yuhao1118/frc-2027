@@ -12,9 +12,6 @@ import org.frcsim.physics.Ramp;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.geometry.Translation3d;
-import practice.Course;
-import practice.Obstacles;
-import practice.Obstacles.Bump;
 
 public final class ArenaLayout {
   private final MujocoWorld arena;
@@ -30,45 +27,32 @@ public final class ArenaLayout {
     this.width = width;
   }
 
-  void perimeter() {
+  public void perimeter() {
     arena.box("West", new Pose(-.1, width / 2, 0), .2, width + .4);
     arena.box("East", new Pose(length + .1, width / 2, 0), .2, width + .4);
     arena.box("South", new Pose(length / 2, -.1, 0), length, .2);
     arena.box("North", new Pose(length / 2, width + .1, 0), length, .2);
   }
 
-  public void practice(boolean blocked, boolean blockLane) {
-    perimeter();
-    var island = Obstacles.ISLAND;
-    box("Island", island.west(), island.south(), island.east(), island.north());
-    for (var post : Obstacles.POSTS) disk(post.name(), post.x(), post.y(), post.radius());
-    if (blocked) box("Block", 3.15, 1.1, 3.3, 2.9);
-    var bump = Obstacles.BUMP;
-    var ramp =
-        new Ramp(
-            new Pose(bump.x(), bump.y(), 0),
-            bump.length(),
-            bump.width(),
-            bump.lip(),
-            bump.height(),
-            bump.angle());
-    arena.ramp("Bump", ramp);
-    rampOutline = outline(ramp, bump);
+  public void ramp(String name, Ramp ramp) {
+    arena.ramp(name, ramp);
+    rampOutline = outline(ramp);
+    double x = ramp.pose().x();
+    double y = ramp.pose().y();
     markings.add(
         rect(
-            bump.x() - bump.length() / 2,
-            bump.y() - bump.width() / 2,
-            bump.x() + bump.length() / 2,
-            bump.y() + bump.width() / 2));
-    for (var area : List.of(Obstacles.PARK, Course.CONE_ZONE, Course.STRAIGHT))
-      markings.add(rect(area.west(), area.south(), area.east(), area.north()));
-    markings.add(
-        new Translation2d[] {
-          new Translation2d(Obstacles.START_X, 3), new Translation2d(Obstacles.START_X, 5)
-        });
-    if (blockLane) box("Block", 5, .25, 5.15, 1.75);
-    for (var cone : Course.CONES) markings.add(circle(cone.x(), cone.y(), Course.CONE_RADIUS));
-    for (var spot : Course.values()) markings.add(circle(spot.start().x(), spot.start().y(), .10));
+            x - ramp.length() / 2,
+            y - ramp.width() / 2,
+            x + ramp.length() / 2,
+            y + ramp.width() / 2));
+  }
+
+  public void markCircle(double x, double y, double radius) {
+    markings.add(circle(x, y, radius));
+  }
+
+  public void markLine(double x, double bottom, double top) {
+    markings.add(new Translation2d[] {new Translation2d(x, bottom), new Translation2d(x, top)});
   }
 
   public void checkStart(String id, Pose2d start, double bumperLength, double bumperWidth) {
@@ -154,12 +138,12 @@ public final class ArenaLayout {
     solids.add(line);
   }
 
-  void disk(String id, double x, double y, double radius) {
+  public void disk(String id, double x, double y, double radius) {
     arena.disk(id, new Point(x, y), radius);
     solids.add(circle(x, y, radius));
   }
 
-  static Translation2d[] circle(double x, double y, double radius) {
+  private static Translation2d[] circle(double x, double y, double radius) {
     var circle = new Translation2d[41];
     for (int i = 0; i < 40; i++) {
       double a = 2 * Math.PI * i / 40;
@@ -170,18 +154,19 @@ public final class ArenaLayout {
   }
 
   // 缺少 3D 场地资产时，沿两端剖面和坡顶画一条连续折线，平面占地另见 Mark0。
-  private static Translation3d[] outline(Ramp ramp, Bump bump) {
+  private static Translation3d[] outline(Ramp ramp) {
     var line = new ArrayList<Translation3d>();
-    double west = bump.x() - ramp.length() / 2;
-    double east = bump.x() + ramp.length() / 2;
-    for (double y : List.of(bump.y() - ramp.width() / 2, bump.y() + ramp.width() / 2)) {
-      var top = new Translation3d(bump.x() - ramp.halfCrest(), y, bump.height());
+    double west = ramp.pose().x() - ramp.length() / 2;
+    double east = ramp.pose().x() + ramp.length() / 2;
+    for (double y :
+        List.of(ramp.pose().y() - ramp.width() / 2, ramp.pose().y() + ramp.width() / 2)) {
+      var top = new Translation3d(ramp.pose().x() - ramp.halfCrest(), y, ramp.height());
       line.add(top);
-      line.add(new Translation3d(west, y, bump.lip()));
+      line.add(new Translation3d(west, y, ramp.lip()));
       line.add(new Translation3d(west, y, 0));
       line.add(new Translation3d(east, y, 0));
-      line.add(new Translation3d(east, y, bump.lip()));
-      line.add(new Translation3d(bump.x() + ramp.halfCrest(), y, bump.height()));
+      line.add(new Translation3d(east, y, ramp.lip()));
+      line.add(new Translation3d(ramp.pose().x() + ramp.halfCrest(), y, ramp.height()));
       line.add(top);
     }
     return line.toArray(Translation3d[]::new);

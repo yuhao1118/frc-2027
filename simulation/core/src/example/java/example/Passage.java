@@ -3,14 +3,14 @@
 package example;
 
 import java.util.List;
-import org.frcsim.physics.BrushTire;
-import org.frcsim.physics.ChassisSpec;
-import org.frcsim.physics.ChassisSpec.Part;
-import org.frcsim.physics.ChassisSpec.Underbody;
-import org.frcsim.physics.ChassisSpec.Wheel;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
+import org.frcsim.swerve.BrushTire;
+import org.frcsim.swerve.ChassisSpec;
+import org.frcsim.swerve.ChassisSpec.Part;
+import org.frcsim.swerve.ChassisSpec.Underbody;
+import org.frcsim.swerve.ChassisSpec.Wheel;
 
 public final class Passage {
   public static void main(String[] args) {

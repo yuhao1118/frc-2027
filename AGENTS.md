@@ -30,7 +30,7 @@
 | 手柄、驾驶与辅助 | `controls/` 记录输入、仲裁优先级并安装绑定 → `commands/drive/` 处理驾驶、保向和对位 → `Drive.runVelocity`。定位不足、接管或超时按命令退出停车。 |
 | 自动路线与跟随 | [部署资源](src/main/deploy/README.md)中的 Choreo `.traj` → `AutoFactory` 登记裸名和预热 → `opmode/auto/` 的 `@Autonomous` 路线与预览。纯算法和门容差在 `pathplanning/`。 |
 | 场地、视觉和定位 | `field/` 负责赛季几何、布局和换边，容器和视觉共用原生 Field。`subsystems/vision/` 筛选 `lib/vision/AprilTagFrame`，底盘内部融合。 |
-| 训练场、桌面物理和练习自动 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，自动走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
+| 训练场、桌面物理和练习自动 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，自动走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
 | 全局状态与配电 | [状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)列出生产方和读取方。配电判断在 `subsystems/power/`。 |
 | 灯效 | `subsystems/lights/` 分区仲裁和渲染，`commands/lights/WithLights` 随命令续租和释放。 |
 | 厂商与生成 | [vendordeps](vendordeps/)、[CTRE 标准输入与原始输出](generation/ctre/)、[生成脚本](scripts/generate_swerve.py)、官方 Choreo。 |

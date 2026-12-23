@@ -5,16 +5,16 @@ package frc.robot.course;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoChecks;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import practice.Course;
+import practice.PracticeStart;
 
 public final class CourseChecks {
   private CourseChecks() {}
@@ -58,7 +58,7 @@ public final class CourseChecks {
   }
 
   public static void cancel(SimLog run) {
-    AutoChecks.cancel(run, CourseScenarios.option(Course.DOUBLE_EIGHT));
+    AutoChecks.cancel(run, CourseScenarios.option(PracticeStart.DOUBLE_EIGHT));
     assertEquals(2, run.active().getLast().integer("RealOutputs/Auto/GateIndex"));
   }
 

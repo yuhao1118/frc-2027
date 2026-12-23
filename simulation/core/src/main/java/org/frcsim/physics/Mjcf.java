@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.frcsim.physics.MujocoWorld.Point;
 import org.frcsim.physics.MujocoWorld.Pose;
+import org.frcsim.swerve.ChassisSpec;
 
 final class Mjcf {
   private final StringBuilder assets = new StringBuilder();

@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
+import org.frcsim.swerve.ChassisSpec;
 
 public final class SwerveChassis {
   public record Input(double driveNm, double steerNm) {

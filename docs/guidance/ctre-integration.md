@@ -51,7 +51,7 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 
 Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初始设备配置。复制轮组时一并复制增益、电机及编码器配置，禁止改写共享的生成值。`DriveConfig` 继续反映实车参数。SIM 原始转数缺少机械耦合，不能用于标定轮径或耦合比。
 
-[Phoenix 设备仿真](../../simulation/devices/phoenix/PhoenixSwerve.java) 把各电机的转矩电流按安装方向和传动比折到轴端。供电电流只用于电源。[设备回调](../../simulation/robots/combat-a/java/frc/sim/combata/PhysicsLoop.java) 每 5 ms 接收输出，按 1 ms 物理步推进，一批只回填一次转子、编码器和 Pigeon。升级后检查左右同向与单轮反装。
+[Phoenix 设备仿真](../../simulation/devices/ctre/PhoenixSwerve.java) 把各电机的转矩电流按安装方向和传动比折到轴端。供电电流只用于电源。[设备回调](../../simulation/robots/combat-a/java/combata/world/PhysicsLoop.java) 每 5 ms 接收输出，按 1 ms 物理步推进，一批只回填一次转子、编码器和 Pigeon。升级后检查左右同向与单轮反装。
 
 升级时对照 `SwerveModuleConstants` 复核新增字段，再查转子与编码器反馈。若模型已模拟机械耦合，重新评估这处差异。用 [DriveIOSimTest](../../src/test/java/frc/robot/subsystems/drive/DriveIOSimTest.java) 和独立物理测试检查配置、纯转舵和方向。
 

@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.frcsim.swerve.ChassisSpec;
 
 public final class MujocoWorld implements AutoCloseable {
   public record Point(double x, double y) {
@@ -220,7 +221,7 @@ public final class MujocoWorld implements AutoCloseable {
     start();
     for (var car : cars) car.prepare(world);
     int count = world.prepare();
-    TireContacts.apply(world, cars, count, dt);
+    MujocoTireContacts.apply(world, cars, count, dt);
     time = world.step();
     var contacts = collect(count);
     world.sample();

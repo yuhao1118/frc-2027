@@ -11,8 +11,9 @@ import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import combata.installation.MotorWiring;
+import ctre.PhoenixElevator;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
-import frc.sim.combata.Actuators;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.locks.LockSupport;
@@ -32,7 +33,6 @@ import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.RobotController;
-import phoenix.PhoenixElevator;
 
 class ElevatorResetTest {
   private static final double LOOP_SECONDS = 0.01;
@@ -214,7 +214,7 @@ class ElevatorResetTest {
   void bothSimulatedControllersSeeTheSharedBattery() {
     var sim = new ElevatorIOSim(config, writer);
     io = sim;
-    var lift = Actuators.elevator(sim.ports(), config);
+    var lift = MotorWiring.elevator(sim.ports(), config);
     double original = RoboRioSim.getVInVoltage();
     try {
       for (var motor : List.of(io.leader, io.follower))
@@ -246,7 +246,7 @@ class ElevatorResetTest {
   void positionControlWorksAfterReset() throws InterruptedException {
     var sim = new ElevatorIOSim(config, writer);
     io = sim;
-    var lift = Actuators.elevator(sim.ports(), config);
+    var lift = MotorWiring.elevator(sim.ports(), config);
     var elevator = new Elevator(io, config, () -> true);
     double upperMeters = 1.10;
     Command moveTo = elevator.moveTo(upperMeters);

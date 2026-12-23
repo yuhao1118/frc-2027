@@ -4,12 +4,12 @@ package frc.robot.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoChecks;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.support.SimLog;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

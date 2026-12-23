@@ -5,19 +5,19 @@ package frc.robot.drive;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.math.geometry.Translation3d;
-import practice.Course;
 import practice.Obstacles;
+import practice.Practice;
 
 public final class RampChecks {
   private static final String KEY = "RealOutputs/Simulation/Physics/";
@@ -144,14 +144,14 @@ public final class RampChecks {
 
   private static void stop(List<Frame> frames) {
     int start = frames.size();
-    double margin = Course.LENGTH;
+    double margin = Practice.LENGTH;
     for (int i = frames.size() - 1; i >= 0; i--) {
       var f = frames.get(i);
       double yaw = f.pose("Simulation/GroundTruth").getRotation().getRadians();
       double edge =
           f.data().get(KEY + "MassCenter", Translation3d.struct, Translation3d.ZERO).getX()
               + .45 * (Math.abs(Math.sin(yaw)) + Math.abs(Math.cos(yaw)));
-      margin = Math.min(margin, Course.LENGTH - edge);
+      margin = Math.min(margin, Practice.LENGTH - edge);
       if (i == start - 1
           && f.modelSpeed() < .1
           && Math.abs(f.velocity("RealOutputs/Simulation/TrueVelocity").omega) < .15) start = i;

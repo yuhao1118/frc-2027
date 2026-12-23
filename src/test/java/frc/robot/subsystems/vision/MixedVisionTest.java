@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
+import limelight.LimelightCameraRig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.photonvision.PhotonCamera;
@@ -34,7 +35,7 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
-import vision.CameraRig;
+import photonvision.PhotonCameraRig;
 
 class MixedVisionTest {
   private static final Transform3d MOUNT = new Transform3d(.25, 0, .5, Rotation3d.ZERO);
@@ -121,9 +122,10 @@ class MixedVisionTest {
         new Field("pitch", "2027", "test", null, 12, 8, "FRC", List.of(new FieldTag(1, tag)));
     try (var photon = new PhotonCamera("sim-pitch-left");
         var device = new Limelight("sim-pitch-right");
-        var rig = new CameraRig(field)) {
-      rig.addPhoton(photon, MOUNT, VisionRig.properties(), 78, false, 6, t -> false, q -> {});
-      rig.addLimelight(device, MOUNT, 79);
+        var photons = new PhotonCameraRig(field);
+        var lights = new LimelightCameraRig(field)) {
+      photons.add(photon, MOUNT, VisionRig.properties(), 78, false, 6, t -> false, q -> {});
+      lights.add(device, MOUNT, 79);
       var raised = new Pose3d(2, 2, .11, new Rotation3d(0, Math.toRadians(-8), 0));
       for (var robot : List.of(new Pose3d(START), raised)) {
 
@@ -132,7 +134,8 @@ class MixedVisionTest {
         double photonPitch = Double.NaN;
         double photonMs = -1;
         for (int i = 0; i < 60; i++) {
-          rig.update(robot);
+          photons.update(robot);
+          lights.update(robot);
           for (var frame : photon.getAllUnreadResults()) {
             if (frame.hasTargets()) {
               photonPitch = frame.getBestTarget().getPitch();

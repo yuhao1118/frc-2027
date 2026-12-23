@@ -4,11 +4,11 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.power.BatteryChecks;
 import frc.robot.support.SimLog;
-import frc.sim.combata.WorldOptions;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

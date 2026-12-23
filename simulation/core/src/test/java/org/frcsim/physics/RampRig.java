@@ -6,12 +6,14 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.frcsim.physics.ChassisSpec.Part;
-import org.frcsim.physics.ChassisSpec.Underbody;
-import org.frcsim.physics.ChassisSpec.Wheel;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.SwerveChassis.Input;
 import org.frcsim.physics.SwerveChassis.State;
+import org.frcsim.swerve.BrushTire;
+import org.frcsim.swerve.ChassisSpec;
+import org.frcsim.swerve.ChassisSpec.Part;
+import org.frcsim.swerve.ChassisSpec.Underbody;
+import org.frcsim.swerve.ChassisSpec.Wheel;
 
 final class RampRig {
   static final double STEP = .001;
