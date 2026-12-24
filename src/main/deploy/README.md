@@ -24,6 +24,8 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 [FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局，[FieldAssembly.Grid](../java/frc/robot/field/FieldAssembly.java) 按布局从桌面资源读取原图，与部署文件全文比对。`src/main/navigation/<布局>/practice.properties` 给出目标（m、度）、格距和通行、禁行校验点。缺文件或不匹配时拒绝寻路。练习包、正式包指同一工程的两种构建选项。两包都不注册寻路自动、不绑定 Back，也不启动搜索线程。更换设备队号不会切换地图。
 
+动态导航默认使用当前底盘模型的速度和加速能力。需要策略限速时在 Choreo 编辑点区间设置 MaxVelocity 或 MaxAcceleration。直线也受轮力、电压与制动距离限制，弯中还要留出转向和跟随余量。固定轨迹的速度设置独立。
+
 **文件在哪里。** 用 [Gradle 的场地选择](../../../gradle/simtest.gradle) 启动，桌面每个场地从 `build/sim/<场地>/src/main/deploy/pathplanner/navgrid.json` 读取唯一选中的原图。换场地请重启。原项目 `src/main/deploy/pathplanner/` 若有 GUI 留下的同名文件，打包和运行均忽略。[实车构建](../../../build.gradle) 从 `build/deploy/<地图目录>/` 提供静态文件和 jar 内备份，目标路径为 `/home/systemcore/deploy/pathplanner/navgrid.json`。回放从[日志](../../../docs/reference/logging.md#动态寻路)恢复地图和候选。
 
 **维护和换季。** 6766 用 PathPlanner 编辑器维护训练场地图，按[实地几何](../../../simulation/fields/practice/README.md#现场怎样摆)绘制 0.20 m 栅格，墙、岛、柱外接框和坡面投影预留 0.90 m，软桩可通行。试验车 0.90 m 方形保险杠的外接圆直径约 1.27 m，动态路线绕开 1.20 m 柱门。穿门继续用固定的 `practice-obstacle`。历年原图来自 PathPlanner 发布资产，见[上游版本](../../../specs/20261224-dynamic-pathfinding/research.md)与[许可](../navigation/PathPlanner-License.txt)。Java 库只读选中的文件。2027 发布后核对围栏、标签、图源、车身和目标，再更新场地枚举、正式布局与 Gradle 选图，补独立物理几何和[地图测试](../../test/java/frc/robot/field/FieldGridTest.java)，重跑双入口和回放。缺图时不能借用去年的图。

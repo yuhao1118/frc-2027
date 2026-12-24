@@ -405,12 +405,28 @@ public final class FieldAssembly implements AutoCloseable {
       for (int y = 1; y < occupied.length - 1; y++) {
         for (int x = 1; x < occupied[y].length - 1; x++) {
           if (occupied[y][x]) continue;
-          if (exposed(x - 1, y) || exposed(x + 1, y)) {
+          // 对凸角两个外法向都保留一格搜索余量，避免高速切向经过时紧贴栅格角。
+          if (exposed(x - 1, y)
+              || exposed(x + 1, y)
+              || verticalMargin(x, y, -1)
+              || verticalMargin(x, y, 1)) {
             points.add(new Translation2d((x + .5) * node, (y + .5) * node));
           }
         }
       }
       return List.copyOf(points);
+    }
+
+    // 横穿窄通道时沿用原来的入口余量。两侧各占一格会把三格通道
+    // 挤成单行，迫使平滑路径靠近对面障碍。仅在对面还有空间时补纵向余量。
+    private boolean verticalMargin(int x, int y, int side) {
+      var row = occupied[y + side];
+      if (!row[x] || (row[x - 1] && row[x + 1])) return false;
+      for (int step = 1; step <= 3; step++) {
+        int opposite = y - step * side;
+        if (opposite < 0 || opposite >= occupied.length || occupied[opposite][x]) return false;
+      }
+      return true;
     }
 
     private boolean exposed(int x, int y) {

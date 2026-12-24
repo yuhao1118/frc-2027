@@ -20,6 +20,7 @@ import frc.robot.pathplanning.GatedTrajectoryFollower.Kind;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Reference;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tolerance;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -46,12 +47,13 @@ public final class RoutePlanner {
     }
   }
 
-  private static final PathConstraints CONSTRAINTS =
-      new PathConstraints(
-          TrajectoryConstants.PATHFIND_REFERENCE_SPEED,
-          TrajectoryConstants.PATHFIND_REFERENCE_ACCELERATION,
-          TrajectoryConstants.PATHFIND_OMEGA,
-          TrajectoryConstants.PATHFIND_ANGULAR_ACCELERATION);
+  private final PathConstraints limits;
+  private final double steerRate;
+
+  public PathConstraints limits() {
+    return limits;
+  }
+
   private static final Translation2d[] EMPTY = new Translation2d[0];
   private static final double GOAL_TOLERANCE = .001;
 
@@ -77,10 +79,12 @@ public final class RoutePlanner {
           position, poses[0].getTranslation(), target);
     }
 
-    public static Plan settle(Pose2d start, Pose2d goal) {
+    public static Plan settle(Pose2d start, Pose2d goal, PathConstraints limits) {
       var stopped = new Reference(goal, new ChassisVelocities());
       return new Plan(
-          new GatedTrajectoryFollower(0, goal, time -> stopped), 0, new Pose2d[] {start, goal});
+          new GatedTrajectoryFollower(0, goal, limits, time -> stopped),
+          0,
+          new Pose2d[] {start, goal});
     }
   }
 
@@ -113,30 +117,31 @@ public final class RoutePlanner {
 
   public static RoutePlanner create(Mode mode, FieldAssembly layout, Drive drive) {
     var map = FieldAssembly.loadGrid(mode, layout);
-    if (!map.ready()) return new RoutePlanner(map, null, null);
-    var model = Drive.robotConfig(drive.driveModel());
-    if (mode == Mode.REPLAY) return new RoutePlanner(map, model, null);
-    // 只在装配时加载轨迹采样与跟随所需的类，避免首次接收候选占用大半个周期。
-    // 这段局部坐标下的试算立即丢弃。它不调用 AD*、不访问 Drive，也不产生请求。
-    warmUp(model);
-    return new RoutePlanner(map, model, Search.INSTANCE);
+    Pathfinder search = null;
+    if (map.ready() && mode == Mode.SIM) search = Search.INSTANCE;
+    var planner = new RoutePlanner(map, drive.driveModel(), search);
+    if (search != null) planner.warmUp();
+    return planner;
   }
 
-  private static void warmUp(RobotConfig model) {
+  // 预热时间参数化和跟随，不提交搜索或运动请求。
+  private void warmUp() {
     var goal = new Pose2d(1, 0, Rotation2d.ZERO);
     var path =
         new PathPlannerPath(
             PathPlannerPath.waypointsFromPoses(Pose2d.ZERO, goal),
-            CONSTRAINTS,
+            limits,
             null,
             new GoalEndState(0, goal.getRotation()));
-    var trajectory = path.generateTrajectory(new ChassisVelocities(), Rotation2d.ZERO, model);
+    var trajectory = path.generateTrajectory(new ChassisVelocities(), Rotation2d.ZERO, config);
     plan(trajectory, goal).follower().step(0, Pose2d.ZERO, new ChassisVelocities());
   }
 
-  RoutePlanner(Grid map, RobotConfig config, Pathfinder search) {
+  RoutePlanner(Grid map, DriveModel drive, Pathfinder search) {
     this.map = map;
-    this.config = config;
+    config = Drive.robotConfig(drive);
+    limits = TrajectoryConstants.navigationLimits(drive, config);
+    steerRate = drive.maxSteerRate();
     this.search = search;
     end = new GoalEndState(0, map.goal().getRotation());
     margins = map.cornerMargins();
@@ -234,7 +239,7 @@ public final class RoutePlanner {
           inputs.error = submitError;
         } else if (search.isNewPathAvailable()) {
           inputs.newPath = true;
-          var path = search.getCurrentPath(CONSTRAINTS, end);
+          var path = search.getCurrentPath(limits, end);
           if (path != null) {
             inputs.points = coordinates(path);
           }
@@ -309,7 +314,8 @@ public final class RoutePlanner {
       List<PathPoint> points, Pose2d pose, ChassisVelocities velocity) {
     var path =
         PathPlannerPath.fromPathPoints(
-            points, CONSTRAINTS, new GoalEndState(0, destination.getRotation()));
+            points, limits, new GoalEndState(0, destination.getRotation()));
+    constrainBrakingAndTurns(points);
     for (int i = 1; i < points.size() - 1; i++) {
       var point = points.get(i);
       var limit = point.constraints;
@@ -325,7 +331,52 @@ public final class RoutePlanner {
     return path.generateTrajectory(velocity, pose.getRotation(), config);
   }
 
-  private static Plan plan(PathPlannerTrajectory trajectory, Pose2d goal) {
+  // 终点前给制动响应留一个停车观察窗口。解 v²/(2a) + vT ≤ 剩余弧长，
+  // 只在停车距离不足时提前减速，普通经过门不额外停车。
+  static double stoppingSpeed(double remaining, double acceleration) {
+    double reserve = acceleration * TrajectoryConstants.SETTLE_STABLE_SECONDS;
+    return Math.sqrt(reserve * reserve + 2 * acceleration * remaining) - reserve;
+  }
+
+  // 库的曲率速度只约束向心加速度。弯中须在反馈响应时间内守住过点横向误差，
+  // 且进弯前要能用剩余附着力制动。直线曲率为零，不设巡航档位。
+  private void constrainBrakingAndTurns(List<PathPoint> points) {
+    double response = 1 / Drive.TRANSLATION_KP;
+    double lateral = 2 * TrajectoryConstants.PASS_TOLERANCE_METERS / (response * response);
+    double exitSpeed = 0;
+    double remaining = 0;
+    for (int i = points.size() - 2; i > 0; i--) {
+      var point = points.get(i);
+      var before = points.get(i - 1).position;
+      var after = points.get(i + 1).position;
+      var entering = point.position.minus(before);
+      var leaving = after.minus(point.position);
+      double turn =
+          leaving.getAngle().orElseThrow().minus(entering.getAngle().orElseThrow()).getRadians();
+      double curvature = 2 * Math.abs(Math.sin(turn)) / before.getDistance(after);
+      double accel = point.constraints.maxAccelerationMPSSq();
+      remaining += leaving.getNorm();
+      point.maxV = Math.min(point.maxV, stoppingSpeed(remaining, accel));
+      if (curvature > 0) {
+        point.maxV =
+            Math.min(point.maxV, Math.min(Math.sqrt(lateral / curvature), steerRate / curvature));
+      }
+      // 同时满足向心和制动需求，解 (κv²)² + ((v² - 出弯速度²) / 2s)² ≤ a²。
+      double exitSquared = exitSpeed * exitSpeed;
+      if (point.maxV > exitSpeed) {
+        double twiceDistance = 2 * leaving.getNorm();
+        double bend = curvature * twiceDistance;
+        double available = twiceDistance * accel;
+        double root =
+            (1 + bend * bend) * available * available - bend * bend * exitSquared * exitSquared;
+        double allowed = (exitSquared + Math.sqrt(Math.max(0, root))) / (1 + bend * bend);
+        point.maxV = Math.min(point.maxV, Math.sqrt(allowed));
+      }
+      exitSpeed = point.maxV;
+    }
+  }
+
+  private Plan plan(PathPlannerTrajectory trajectory, Pose2d goal) {
     var states = trajectory.getStates();
     var poses = new Pose2d[states.size()];
     for (int i = 0; i < poses.length; i++) poses[i] = states.get(i).pose;
@@ -334,6 +385,7 @@ public final class RoutePlanner {
         new GatedTrajectoryFollower(
             duration,
             goal,
+            limits,
             time -> {
               var sample = trajectory.sample(time);
               return new Reference(sample.pose, sample.fieldSpeeds);
@@ -519,7 +571,7 @@ public final class RoutePlanner {
       var path =
           new PathPlannerPath(
               List.of(begin, finish),
-              CONSTRAINTS,
+              limits,
               null,
               new GoalEndState(0, point.pose().getRotation()));
       var positions = coordinates(path);
@@ -565,21 +617,25 @@ public final class RoutePlanner {
       previous = delta.getAngle().orElseThrow();
       last = positions[i];
     }
-    var prior = point;
-    if (next > 0) prior = task.points().get(next - 1);
-    var limit =
-        new PathConstraints(
-            Math.min(CONSTRAINTS.maxVelocityMPS(), Math.min(prior.maxSpeed(), point.maxSpeed())),
-            Math.min(
-                CONSTRAINTS.maxAccelerationMPSSq(), Math.min(prior.maxAccel(), point.maxAccel())),
-            CONSTRAINTS.maxAngularVelocityRadPerSec(),
-            CONSTRAINTS.maxAngularAccelerationRadPerSecSq());
+    var limit = intervalLimits(next);
     for (int i = 1; i < positions.length; i++)
       samples.add(new PathPoint(positions[i], null, limit));
     return true;
   }
 
-  private static boolean withinLimits(PathPlannerTrajectory trajectory, List<PathPoint> points) {
+  // 限制区间包括相邻两端。跟随时按门序使用同一要求，不把局部曲率上限当成任务限速。
+  private PathConstraints intervalLimits(int index) {
+    var point = task.points().get(index);
+    var prior = point;
+    if (index > 0) prior = task.points().get(index - 1);
+    return new PathConstraints(
+        Math.min(limits.maxVelocityMPS(), Math.min(prior.maxSpeed(), point.maxSpeed())),
+        Math.min(limits.maxAccelerationMPSSq(), Math.min(prior.maxAccel(), point.maxAccel())),
+        limits.maxAngularVelocityRadPerSec(),
+        limits.maxAngularAccelerationRadPerSecSq());
+  }
+
+  private boolean withinLimits(PathPlannerTrajectory trajectory, List<PathPoint> points) {
     var states = trajectory.getStates();
     if (states.size() != points.size()) return false;
     for (int i = 1; i < states.size(); i++) {
@@ -590,7 +646,7 @@ public final class RoutePlanner {
       if (current.linearVelocity > limit.maxVelocityMPS() + 1e-6
           || Math.abs(current.fieldSpeeds.omega) > limit.maxAngularVelocityRadPerSec() + 1e-6)
         return false;
-      if (limit.maxAccelerationMPSSq() < CONSTRAINTS.maxAccelerationMPSSq()
+      if (limit.maxAccelerationMPSSq() < limits.maxAccelerationMPSSq()
           && Math.abs(current.linearVelocity - previous.linearVelocity)
               > limit.maxAccelerationMPSSq() * seconds + 1e-6) return false;
     }
@@ -632,7 +688,9 @@ public final class RoutePlanner {
           if (required.face()) angle = TrajectoryConstants.SETTLE_ANGLE_RADIANS;
           tolerance = new Tolerance(TrajectoryConstants.PASS_TOLERANCE_METERS, angle, 0, 0, 0);
         }
-        gates.add(new Gate(state.timeSeconds, kind, required.pose(), tolerance));
+        gates.add(
+            new Gate(
+                state.timeSeconds, kind, required.pose(), tolerance, intervalLimits(first + j)));
       }
       double duration = trajectory.getTotalTimeSeconds();
       total += duration + TrajectoryConstants.SETTLE_STABLE_SECONDS;
@@ -642,6 +700,7 @@ public final class RoutePlanner {
             new GatedTrajectoryFollower(
                 duration,
                 gates,
+                limits,
                 time -> {
                   var sample = trajectory.sample(time);
                   return new Reference(sample.pose, sample.fieldSpeeds);

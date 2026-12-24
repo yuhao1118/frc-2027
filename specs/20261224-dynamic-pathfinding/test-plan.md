@@ -1,3 +1,20 @@
+# r10 验收
+
+复跑 build、simChecks、pathfind-three-post 三组原摆位、pathfind-auto、pathfind-teleop、接管及拒绝。旧判据只把人为输出上限替换为独立模型上界。查实际过门与停止、曲率、跟随误差、速度与角速、加减速、电流、电压、周期、失败和原生回放，保留所有运行。物理丢时单独标记。不得把仿真峰值作为现场能力。详见 [r10 实测记录](report-r10.md)。
+
+在 JDK 25 清除 `AKIT_LOG_PATH` 与 `HALSIM_EXTENSIONS`。下列每个摆位分别启动 JVM，完整命令中的参数保持引号。历史场地双入口按下文 H 运行，接管、拒绝、禁行起点按 B、D 运行。固定路线补 `arena-obstacle` 和 `course-auto -Pcourse=double-eight -Ppace=standard`。
+
+```sh
+./gradlew --offline build simChecks simScenarios
+./gradlew --offline simAcceptance -Pscenario=pathfind-three-post "-Dfrc.sim.pose=1.20,4.00,0"
+./gradlew --offline simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5,4,0"
+./gradlew --offline simAcceptance -Pscenario=pathfind-teleop "-Dfrc.sim.pose=9.8,4,0"
+```
+
+三桩另测 (1.20, 4.00, 30°)、(2.10, 3.90, 0°)。单目标自动另测 (5.35, 4.35, 10°)、(4.65, 3.65, −10°)。从各次源日志用原生 REPLAY 和 `replay-compare` 比较控制输出。
+
+---
+
 # 实时路径任务验收 · r9 验收计划
 
 [需求](spec.md) · [设计](plan.md) · [r4 已有证据](report.md)。实测范围与失败记录见 [r9 报告](report-r9.md)。保留 practice-pathfind，新增 practice-three-post。沿用下方 A–E、H 中的 r4 单点判据。r6 单包、实车、限速与菜单要求不在本轮。

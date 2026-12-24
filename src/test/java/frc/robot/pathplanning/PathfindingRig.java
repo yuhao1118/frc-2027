@@ -9,7 +9,6 @@ import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.field.NavigationFixture;
-import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.Arrays;
 import java.util.List;
@@ -31,7 +30,7 @@ public final class PathfindingRig implements Pathfinder {
   }
 
   public PathfindingRig(Grid map) {
-    planner = new RoutePlanner(map, Drive.robotConfig(DriveConfig.combatA().drive()), this);
+    planner = new RoutePlanner(map, DriveConfig.combatA().drive(), this);
   }
 
   public void offer(Translation2d... points) {

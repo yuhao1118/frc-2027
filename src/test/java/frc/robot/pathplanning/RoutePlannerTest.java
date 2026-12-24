@@ -46,6 +46,17 @@ class RoutePlannerTest {
   }
 
   @Test
+  void brakingReservesResponseDistanceWithoutCappingCruiseSpeed() {
+    double acceleration = planner.limits().maxAccelerationMPSSq();
+    assertEquals(0, RoutePlanner.stoppingSpeed(0, acceleration), 1e-9);
+    double speed = RoutePlanner.stoppingSpeed(.8, acceleration);
+    double distance =
+        speed * TrajectoryConstants.SETTLE_STABLE_SECONDS + speed * speed / (2 * acceleration);
+    assertEquals(.8, distance, 1e-9);
+    assertTrue(RoutePlanner.stoppingSpeed(5, acceleration) > planner.limits().maxVelocityMPS());
+  }
+
+  @Test
   void fixedAndEditedPathsCacheSeparatelyInEitherOrder() {
     for (boolean fixedFirst : List.of(false, true)) {
       var loader = new ChoreoPathLoader();

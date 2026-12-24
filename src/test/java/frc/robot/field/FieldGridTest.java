@@ -65,6 +65,17 @@ class FieldGridTest {
   }
 
   @Test
+  void narrowCorridorKeepsBothSidesAvailableToThePlanner() {
+    var map = load(Season.forWorld("2026").id(), "2026");
+    var margins = map.cornerMargins();
+    for (double y : List.of(1.95, 2.25, 2.55)) {
+      var cell = new Translation2d(3.75, y);
+      assertTrue(map.open(cell));
+      assertFalse(margins.contains(cell));
+    }
+  }
+
+  @Test
   void reefscapeGoalLeavesClearanceEvenWithParkingError() {
     var map = load(Season.REEFSCAPE.id(), "2025");
     var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();
@@ -166,6 +177,7 @@ class FieldGridTest {
     assertEquals(margins.size(), new HashSet<>(margins).size());
     assertTrue(margins.stream().allMatch(map::open));
     assertTrue(margins.contains(new Translation2d(14.9, 2.7)));
+    assertTrue(margins.contains(new Translation2d(14.7, 2.5)));
     assertFalse(margins.contains(new Translation2d(14.9, 4.1)));
     assertFalse(margins.contains(new Translation2d(1.1, 3.1)));
     assertFalse(map.open(new Translation2d(14.7, 2.7)));

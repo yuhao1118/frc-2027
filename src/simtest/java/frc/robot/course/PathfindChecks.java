@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.io.IOException;
@@ -282,6 +283,7 @@ public final class PathfindChecks {
     var reference = new PathClearance(accepted);
     var actual = new PathClearance(accepted);
     var previous = frames.getFirst();
+    var model = DriveConfig.combatA().drive();
     double maxError = 0;
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
@@ -289,8 +291,8 @@ public final class PathfindChecks {
       reference.measure(previous.pose(PATH + "TargetPose"), f.pose(PATH + "TargetPose"), f.time());
       if (f.output("Drive/Request").equals("Velocity")) {
         var request = f.velocity("RealOutputs/Drive/RequestedVelocity");
-        assertTrue(Math.hypot(request.vx, request.vy) <= PATHFIND_SPEED + 1e-9);
-        assertTrue(Math.abs(request.omega) <= PATHFIND_OMEGA + 1e-9);
+        assertTrue(Math.hypot(request.vx, request.vy) <= model.maxVelocity() + 1e-9);
+        assertTrue(Math.abs(request.omega) <= model.maxOmega() + 1e-9);
       }
       maxError = Math.max(maxError, f.number(OUTPUT + "ErrorMeters"));
       previous = f;

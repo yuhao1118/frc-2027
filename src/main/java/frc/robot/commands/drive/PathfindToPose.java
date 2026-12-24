@@ -259,8 +259,8 @@ public final class PathfindToPose implements Command {
     Logger.recordOutput("Auto/GateIndex", 0);
     Logger.recordOutput("Auto/Clamped", false);
     Logger.recordOutput("Auto/Status", "");
-    Logger.recordOutput("Auto/SpeedLimit", TrajectoryConstants.PATHFIND_SPEED);
-    Logger.recordOutput("Auto/AccelerationLimit", TrajectoryConstants.PATHFIND_ACCELERATION);
+    Logger.recordOutput("Auto/SpeedLimit", planner.limits().maxVelocityMPS());
+    Logger.recordOutput("Auto/AccelerationLimit", planner.limits().maxAccelerationMPSSq());
   }
 
   @Override
@@ -284,6 +284,12 @@ public final class PathfindToPose implements Command {
     previousTarget = previous;
     var problem = readiness();
     logReadiness(problem);
+    var limits = planner.limits();
+    Logger.recordOutput("Pathfinding/SpeedLimit", limits.maxVelocityMPS());
+    Logger.recordOutput("Pathfinding/AccelerationLimit", limits.maxAccelerationMPSSq());
+    Logger.recordOutput("Pathfinding/OmegaLimit", limits.maxAngularVelocityRadPerSec());
+    Logger.recordOutput(
+        "Pathfinding/AngularAccelerationLimit", limits.maxAngularAccelerationRadPerSecSq());
     Logger.recordOutput("Pathfinding/StartPose", pose);
     Logger.recordOutput("Pathfinding/TargetPose", pose);
     Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
@@ -313,7 +319,7 @@ public final class PathfindToPose implements Command {
     Logger.recordOutput("Pathfinding/SubmitMs", (System.nanoTime() - begin) / 1e6);
     Logger.recordOutput("Pathfinding/RequestId", planner.requestId());
     if (nearby) {
-      follow(Plan.settle(pose, goal()));
+      follow(Plan.settle(pose, goal(), planner.limits()));
     } else {
       drive.stop();
       Logger.recordOutput("Pathfinding/Stage", "WAITING");

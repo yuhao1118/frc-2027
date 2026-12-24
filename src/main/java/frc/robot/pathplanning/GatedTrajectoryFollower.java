@@ -4,6 +4,7 @@ package frc.robot.pathplanning;
 
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
+import com.pathplanner.lib.path.PathConstraints;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -47,7 +48,12 @@ public final class GatedTrajectoryFollower {
   }
 
   /** 一个门：轨迹时间、类型、目标位姿与容差。 */
-  public record Gate(double timeSeconds, Kind kind, Pose2d pose, Tolerance tolerance) {}
+  public record Gate(
+      double timeSeconds, Kind kind, Pose2d pose, Tolerance tolerance, PathConstraints approach) {
+    public Gate(double timeSeconds, Kind kind, Pose2d pose, Tolerance tolerance) {
+      this(timeSeconds, kind, pose, tolerance, null);
+    }
+  }
 
   /** 门容差配置：pass/settle 各按序号配置，越界用默认；末端无 settle 自动补一个。 */
   public record GateConfig(
@@ -144,7 +150,7 @@ public final class GatedTrajectoryFollower {
   private final List<Gate> gates;
   private final Tuning tuning;
   private final double totalTime;
-  private final double maxOmega;
+  private final PathConstraints navigation;
 
   private double phase;
   private int gateIndex;
@@ -172,30 +178,32 @@ public final class GatedTrajectoryFollower {
     this.gates = config.buildGates(trajectory);
     this.tuning = tuning;
     totalTime = trajectory.getTotalTime();
-    maxOmega = Double.POSITIVE_INFINITY;
+    navigation = null;
   }
 
   /** 单目标动态路线只有终点停车门，包括原地调朝向的零时长参考。 */
   public GatedTrajectoryFollower(
-      double duration, Pose2d goal, DoubleFunction<Reference> reference) {
-    this.reference = reference;
-    totalTime = duration;
-    maxOmega = TrajectoryConstants.PATHFIND_OMEGA;
-    gates =
+      double duration, Pose2d goal, PathConstraints limits, DoubleFunction<Reference> reference) {
+    this(
+        duration,
         List.of(
             new Gate(
-                duration, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle()));
-    tuning = TrajectoryConstants.pathfindTuning();
+                duration, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle())),
+        limits,
+        reference);
   }
 
   /** 有序门使用建轨后对应的采样时刻，时间窗与扫过判断沿用固定轨迹逻辑。 */
   public GatedTrajectoryFollower(
-      double duration, List<Gate> gates, DoubleFunction<Reference> reference) {
+      double duration,
+      List<Gate> gates,
+      PathConstraints limits,
+      DoubleFunction<Reference> reference) {
     this.gates = List.copyOf(gates);
     this.reference = reference;
     this.totalTime = duration;
-    tuning = TrajectoryConstants.pathfindTuning();
-    maxOmega = TrajectoryConstants.PATHFIND_OMEGA;
+    tuning = TrajectoryConstants.pathfindTuning(limits);
+    navigation = limits;
   }
 
   public Result step(double now, Pose2d pose, ChassisVelocities robotRelativeVelocity) {
@@ -210,7 +218,7 @@ public final class GatedTrajectoryFollower {
     lastNowSet = true;
     lastNow = now;
 
-    advancePhase(dt);
+    advancePhase(progressStep(dt, pose, robotRelativeVelocity));
     var sample = reference.apply(phase);
     boolean clampedNow = isClampedAtGate();
     // 卡在 settle 门时才按剩余距离降速（要停车）；pass 门让前馈带车流过，不降速。
@@ -222,7 +230,7 @@ public final class GatedTrajectoryFollower {
 
     updateTimeout(now, clampedNow);
     if (status == Status.RUNNING) {
-      validateGate(now, pose, robotRelativeVelocity);
+      validateGate(now, pose, robotRelativeVelocity, command);
     }
 
     if (gateIndex >= gates.size()) {
@@ -237,6 +245,35 @@ public final class GatedTrajectoryFollower {
     lastPose = pose;
     lastCommand = command;
     return new Result(status, command, phase, gateIndex, clampedNow, sample.pose());
+  }
+
+  // 动态参考从静止建轨，轮组对准前车辆未必能立刻按模型加速。
+  // 仅按沿轨运动修正时钟。横向误差仍由位置反馈和独立的跟偏保护处理。
+  private double progressStep(double dt, Pose2d pose, ChassisVelocities velocity) {
+    if (navigation == null || dt <= 0 || isClampedAtGate()) return dt;
+    var sample = reference.apply(phase);
+    var tangent = sample.fieldSpeeds();
+    double speed = Math.hypot(tangent.vx, tangent.vy);
+    if (speed < 1e-6) return dt;
+    var measured = velocity.toFieldRelative(pose.getRotation());
+    double along = (measured.vx * tangent.vx + measured.vy * tangent.vy) / speed;
+    var delta = pose.getTranslation().minus(sample.pose().getTranslation());
+    double lead = (delta.getX() * tangent.vx + delta.getY() * tangent.vy) / speed;
+    double reachable = along + approachLimits().maxAccelerationMPSSq() * dt + tuning.kpXy() * lead;
+    return dt * Math.clamp(reachable / speed, 0, 1);
+  }
+
+  // 只在下一段更慢时提前制动。不能在过门瞬间裁切速度而违反加速度限制。
+  private boolean requiresBrakingAtPass() {
+    if (navigation == null || gateIndex + 1 >= gates.size()) return false;
+    var next = gates.get(gateIndex + 1).approach();
+    return next != null && next.maxVelocityMPS() < approachLimits().maxVelocityMPS();
+  }
+
+  private PathConstraints approachLimits() {
+    if (gateIndex < gates.size() && gates.get(gateIndex).approach() != null)
+      return gates.get(gateIndex).approach();
+    return navigation;
   }
 
   private void advancePhase(double dt) {
@@ -268,10 +305,22 @@ public final class GatedTrajectoryFollower {
   private ChassisVelocities smooth(
       ChassisVelocities raw, boolean convergingToStop, Pose2d target, Pose2d pose, double dt) {
     double maxSpeed = tuning.maxSpeedMetersPerSecond();
+    double maxAccel = tuning.maxAccelMetersPerSecondSquared();
+    var interval = approachLimits();
+    if (interval != null) {
+      maxSpeed = Math.min(maxSpeed, interval.maxVelocityMPS());
+      maxAccel = Math.min(maxAccel, interval.maxAccelerationMPSSq());
+    }
+    if (requiresBrakingAtPass()) {
+      var gate = gates.get(gateIndex);
+      double distance = pose.getTranslation().getDistance(gate.pose().getTranslation());
+      double remaining = Math.max(0, distance - gate.tolerance().positionMeters());
+      double exit = gates.get(gateIndex + 1).approach().maxVelocityMPS();
+      maxSpeed = Math.min(maxSpeed, Math.sqrt(exit * exit + 2 * maxAccel * remaining));
+    }
     if (convergingToStop) {
       double remaining = pose.getTranslation().getDistance(target.getTranslation());
-      maxSpeed =
-          Math.min(maxSpeed, Math.sqrt(2 * tuning.maxAccelMetersPerSecondSquared() * remaining));
+      maxSpeed = Math.min(maxSpeed, Math.sqrt(2 * maxAccel * remaining));
     }
 
     double targetVx = raw.vx;
@@ -288,7 +337,7 @@ public final class GatedTrajectoryFollower {
     double vy = targetVy;
     double deltaSpeed = Math.hypot(targetVx - lastCommand.vx, targetVy - lastCommand.vy);
     if (deltaSpeed > 0) {
-      double maxDelta = tuning.maxAccelMetersPerSecondSquared() * dt;
+      double maxDelta = maxAccel * dt;
       double ramp = 1;
       if (maxDelta < deltaSpeed) {
         ramp = maxDelta / deltaSpeed;
@@ -301,10 +350,15 @@ public final class GatedTrajectoryFollower {
     double omega =
         Math.clamp(raw.omega, lastCommand.omega - maxOmegaStep, lastCommand.omega + maxOmegaStep);
 
-    return new ChassisVelocities(vx, vy, Math.clamp(omega, -maxOmega, maxOmega));
+    if (navigation != null) {
+      double maxOmega = navigation.maxAngularVelocityRadPerSec();
+      omega = Math.clamp(omega, -maxOmega, maxOmega);
+    }
+    return new ChassisVelocities(vx, vy, omega);
   }
 
-  private void validateGate(double now, Pose2d pose, ChassisVelocities velocity) {
+  private void validateGate(
+      double now, Pose2d pose, ChassisVelocities velocity, ChassisVelocities command) {
     if (gateIndex >= gates.size()) {
       return;
     }
@@ -318,6 +372,10 @@ public final class GatedTrajectoryFollower {
       if (angle > 0
           && Math.abs(pose.getRotation().minus(gate.pose().getRotation()).getRadians()) > angle)
         return;
+      if (requiresBrakingAtPass()) {
+        double exit = gates.get(gateIndex + 1).approach().maxVelocityMPS();
+        if (Math.hypot(command.vx, command.vy) > exit + 1e-9) return;
+      }
       if (withinPassTolerance(pose, gate)) {
         passGate(gate);
       }
@@ -396,6 +454,11 @@ public final class GatedTrajectoryFollower {
       return false;
     }
     double seconds = tol.stableSeconds();
+    // 高速制动后定位仍可能收敛。动态停车先纠到一个稳定窗口的低速行程内，
+    // 给估计偏差留余量，再开始原有的零输出、速度和预测检查。
+    if (navigation != null
+        && pose.getTranslation().getDistance(gate.pose().getTranslation())
+            > tol.speedMetersPerSecond() * seconds) return false;
     var motion =
         new Twist2d(velocity.vx * seconds, velocity.vy * seconds, velocity.omega * seconds);
     return withinPoseTolerance(pose.plus(motion.exp()), gate);
