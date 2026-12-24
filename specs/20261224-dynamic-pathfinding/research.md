@@ -1,4 +1,43 @@
-# 动态寻路、底盘调校与性能依据
+# 实时多点规划的接口与代价 · r9
+
+[设计](plan.md) · [待核事项](tasks.md) · 只读源码与既有记录，未运行程序。
+
+r7 核对 [PR #24 源码](https://github.com/yuhao1118/frc-2027/tree/ecf3c13f0d51dc4fbec557adeb395607a9012fae) 与远端 main `5242ae9`，共同基线即该 main。主线已有固定 Choreo 跟随，PR 增加的单点规划和回放是迁移起点。r6 仍是提案。沿用下方[三队源码](#本队历史与三队源码)的延迟取位姿、接近与实测交接经验，均不能证明任意多点可直接连续通过。
+
+### r9 实施前核对
+
+[官方 Choreo 2027 alpha-3](https://github.com/SleipnirGroup/Choreo/tree/3a9e15f022f081c93420c3ccc712fd1809e49d9e/src/document) 的 path/HolonomicPathStore.ts 监听 serialize，50 ms 防抖保存 params，DocumentManager.writeTrajectory 不要求先求解。ExpressionStore.tsx 在数值有效时才更新 val。先支持可与 val 核对的 SI 字面量，拒绝未能确认的变量与表达式。ConstraintDefinitions.tsx 定义 MaxVelocity 与 MaxAcceleration 的 max，范围用零起始索引或 first / last。
+
+原图 0.20 m 栅格中 R(7,5) 落在占用格 (35,25)，L(1,5) 紧贴封闭列。两处参考取测量门内侧，仍按原标线 10 cm 检验，保持 5 cm 净距、门方向和顺序。未改地图。
+
+### r9 命名与依赖复核
+
+- [ControlBindings](../../src/main/java/frc/robot/controls/ControlBindings.java) 和 [沿线辅助](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/commands/drive/DriveLateralAlign.java) 表明驾驶员可沿锁定轴前后开，自动修正横向和朝向。建议采用 AssistDriveAlongLine。Assist 表示辅助驾驶，AlongLine 点明驾驶员可沿线运动。类头明确写出两方控制的轴，避免误读成自动循迹或仅修侧偏。
+- [跟随器 step](../../src/main/java/frc/robot/pathplanning/GatedTrajectoryFollower.java) 首拍 dt 为零，随后按时钟差推进，稳定停车时会主动请求零速度。[DriveCommands](../../src/main/java/frc/robot/commands/drive/DriveCommands.java) 按底盘控制周期计算，headingVelocity 还供保向使用。强行统一会影响旧轨迹和保向。r9 只在命令层共享同义步骤，保留跟随器内的门计时和限幅。
+- [TrajectoryRepository](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/pathplanning/TrajectoryRepository.java) 现有缓存以裸名为键，含装载失败的 Optional。[AutoFactory.loadRoutes](../../src/main/java/frc/robot/opmode/auto/AutoFactory.java) 装配时逐名调用 load，另管练习表、内部名称核对和历史选择。新目录按输入来源划分，移动现有文件即可。CourseChecks、CourseAssetTest、WorldOptionsTest 也直接构造该类，迁移不能只改生产导入。
+
+### r8 从现有代码能合并什么
+
+- [DriveToPose](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/commands/drive/DriveToPose.java) 和 [DriveLateralAlign](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/commands/drive/DriveLateralAlign.java) 已共用 Options、Result 和 [DriveCommands.ramp](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)。前者按全速度判到位，后者只看目标系横向速度。两者各有稳定计时。前者首次到位后持续保持，后者丢线后重开到线期限。合并超时规则会改变行为。
+- [PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 又声明了相同六项 Result，另有详细 Reason。跟随器 smooth 和 ramp 都限制合速度增量，但前者用实际 dt、带前馈与停车限速，后者用控制周期、先限角速度再限变化量。抽公共数学步骤，保留调用顺序。限值、历史速度或时间步不同会改变原日志重算结果。
+- [构建选图](../../build.gradle)只把所选图复制到官方路径，jar 备份来自同一部署目录，无法独立发现选错目录。[FieldAssembly](../../src/main/java/frc/robot/field/FieldAssembly.java) 记录的 LayoutId 来自布局。[NavigationMap.validate](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/field/NavigationMap.java) 还检查格距、边界和少量地标，不能识别所有同尺寸错图。删除该文件的前提是分别接住这些检查、角点余量和运行期穿障检查。
+- 场地见证点优先核实官方 Choreo 项目命名位姿是否适用。当前 [practice 工程](../../src/main/deploy/choreo/practice-v3-6766-a.chor) 的 variables.poses 为空，不能据此承诺跨场可用。保留此项为数据设计缺口，不发明第二种地图格式。
+
+### 编辑器数据能读到什么
+
+- [ChoreoLib 2027.0.0-alpha-3](../../vendordeps/ChoreoLib.json) 的 `choreo/Choreo.java` 装载已求解轨迹、分段和事件，没有读取编辑点的公开入口。[仓库穿桩文件](../../src/main/deploy/choreo/practice-v3-6766-a-standard-slalom.traj) 的 v3 `params.waypoints` 有 x、y、heading 的 exp 与 val、fixTranslation 和 fixHeading。`params.constraints` 有 from/to、enabled 及 StopPoint、MaxVelocity 等。项目 .chor v2 无此点列，trajectory.waypoints 是时刻。
+- 拟用已有 Gson 在装配边界读编辑参数的数值和明确支持的约束，不解释表达式。文件扩展名不能说明依赖时间轨迹。未求解保存、变量改值后 val 的新鲜度、区间端点与单位、加速度约束的确切字段仍须核验。若必须先求解才有可信点列，暂停该适配并修订输入方案，不能退回取 samples。
+
+### 哪一步最费时
+
+- [官方寻路说明](https://pathplanner.dev/pplib-pathfinding.html)描述两点搜索及后台改进。按下方[锁定版本源码](#库的可用边界)复核 `path/PathPlannerPath.java` 的带 Waypoint、RotationTarget 和约束区的构造入口，以及 `PathPoint.java` 的 rotationTarget、constraints。当前 [PathPlannerRoute.accept](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/pathplanning/PathPlannerRoute.java) 从坐标重建 PathPoint 并回填曲率限速。fromPathPoints 接受现成采样，不能把折线直接交给它就假定接头平滑。宜先生成共享切向的曲线，再核对重采样后的必经点和限值。
+- `trajectory/PathPlannerTrajectory.java` 的 forwardAccelPass、reverseAccelPass 和旋转插值可用于连续区间的时间参数化。库不替我们验证实车过点、全部约束或动作就绪。[跟随器](../../src/main/java/frc/robot/pathplanning/GatedTrajectoryFollower.java) 的动态构造器现在只建终点门，普通 pass 只查位置。须补有序门和可选朝向，不能直接串起多个 PathfindToPose。
+- [r4 桌面记录](report.md)首次寻路曾占 8.741 ms，全车 12.169 ms。预热后同例 3.343 / 4.812 ms。逐段搜索会累积等待，平滑复检和定时随采样增加。只在受阻处搜索，单次接受后停止追更。须测首次与热态、最坏帧、点数上界和整车超周期，不能据单点桌面耗时承诺多点或控制器达标。
+- [三桩场地](../../simulation/fields/practice/README.md)的软锥是标志，物理接触计数不能证明绕对桩。用局部边界、桩心和半径作任务约束，按实际车体扫掠独立核对。历史穿桩约 18.80 m，双 8 约 25.10 m。按当前参考上限 1.70 m/s，后者仅路程下界已约 14.76 s，超过 14 s 总限。选择缩短的连续变向测量段，保留转向特征，不提高限速或沿用旧成绩。
+
+---
+
+## 历史调研 · 动态寻路、底盘调校与性能依据
 
 2026-12-24 · [当前方案与修订记录](spec.md) · r6 见[单一构建与换场](#换场复用练习任务)。r5 新增[短程绕岛](#短程绕岛)、[速度基线](#r5-的速度基线)、[输出方式](#转向和行走分别调什么)。前文保留 r1–r4 当时的事实。
 

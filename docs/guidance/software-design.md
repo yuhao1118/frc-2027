@@ -19,7 +19,7 @@
 3. **说明数据怎么走。** 谁产生、谁持有、谁能改、谁读取？有状态时交代何时创建、更新、失效和清理。跨周期、模式或模块时检查重置、取消、未就绪和回放。区分“曾经成功”和“此刻可用”。
 4. **给出预计结构。** 每份 Full / Lite 方案都用目录树或路径清单列出计划新增、修改、改名、移动或删除的文件，写明目录、文件名、职责和放在这里的理由。只改一个文件时一句话即可。顺着入口说明模块如何协作、依赖朝哪边走。需要引入设计模式时，指出现有做法难以应对的具体变化。
 
-例如修改侧向对位，先从 [ControlBindings.install](../../src/main/java/frc/robot/controls/ControlBindings.java) 找绑定。要改按键优先级，看 [DriverControls.updateAssist](../../src/main/java/frc/robot/controls/DriverControls.java)。要改驾驶员接管条件，看 [DriveLateralAlign.override](../../src/main/java/frc/robot/commands/drive/DriveLateralAlign.java) 和退出路径。共用的输入转换见 [DriveCommands](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)。按钮冲突、某个辅助的退出条件、摇杆整形各有改动位置，不让硬件 IO 理解“驾驶员接管”。
+例如修改侧向对位，先从 [ControlBindings.install](../../src/main/java/frc/robot/controls/ControlBindings.java) 找绑定。要改按键优先级，看 [DriverControls.updateAssist](../../src/main/java/frc/robot/controls/DriverControls.java)。要改驾驶员接管条件，看 [DriveCommands.lateralOverride](../../src/main/java/frc/robot/commands/drive/DriveCommands.java) 和退出路径。共用的输入转换见 [DriveCommands](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)。按钮冲突、某个辅助的退出条件、摇杆整形各有改动位置，不让硬件 IO 理解“驾驶员接管”。
 
 ## 选能解释当前需求的最小结构
 

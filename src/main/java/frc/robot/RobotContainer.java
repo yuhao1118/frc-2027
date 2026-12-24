@@ -10,7 +10,7 @@ import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
-import frc.robot.pathplanning.PathPlannerRoute;
+import frc.robot.pathplanning.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
 import frc.robot.robotstate.PoseState;
@@ -83,7 +83,7 @@ public final class RobotContainer implements AutoCloseable {
       DriverControls controls,
       Vision vision,
       FieldAssembly layout,
-      PathPlannerRoute planner,
+      RoutePlanner planner,
       Elevator elevator,
       Lights lights,
       PowerIO powerIO,
@@ -105,7 +105,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
   private final AutoFactory autoFactory;
-  private final PathPlannerRoute planner;
+  private final RoutePlanner planner;
   private final GamePieceState gamePieceState;
 
   /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与自动工厂。 */
@@ -198,7 +198,7 @@ public final class RobotContainer implements AutoCloseable {
               controls,
               vision,
               layout,
-              PathPlannerRoute.create(mode, layout, drive),
+              RoutePlanner.create(mode, layout, drive),
               elevator,
               lights,
               power,

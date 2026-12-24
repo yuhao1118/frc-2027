@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.EventMarker;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Gate;
 import frc.robot.pathplanning.GatedTrajectoryFollower.GateConfig;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Kind;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Reference;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tolerance;
@@ -20,6 +22,22 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 class GatedTrajectoryFollowerTest {
+  @Test
+  void dynamicPassRequiresSpecifiedHeadingAndTakesShortestAngle() {
+    var goal = new Pose2d(2, 1, Rotation2d.fromDegrees(179.5));
+    var pass = new Gate(.1, Kind.PASS, goal, new Tolerance(.1, Math.toRadians(1.5), 0, 0, 0));
+    var end = new Gate(1, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle());
+    var speed = new ChassisVelocities(1, 0, 0);
+    var follower =
+        new GatedTrajectoryFollower(1, List.of(pass, end), t -> new Reference(goal, speed));
+    var wrong = new Pose2d(2, 1, Rotation2d.ZERO);
+    assertEquals(0, follower.step(0, wrong, speed).gateIndex());
+    assertEquals(0, follower.step(.1, wrong, speed).gateIndex());
+    var correct = new Pose2d(2, 1, Rotation2d.fromDegrees(-179.5));
+    assertEquals(1, follower.step(.11, correct, speed).gateIndex());
+    assertEquals(1, follower.step(.12, correct, speed).gateIndex());
+  }
+
   private static final double DT = 0.02;
 
   // 测试调参与容差：增益取 spec 示例，提前窗口与超时与 TrajectoryConstants 一致。

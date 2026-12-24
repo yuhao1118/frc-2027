@@ -4,17 +4,22 @@ package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.commands.drive.DriveCommands.Result;
 import frc.robot.commands.drive.PathfindToPose.Reason;
-import frc.robot.commands.drive.PathfindToPose.Result;
+import frc.robot.field.FieldAssembly;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.PathfindingRig;
+import frc.robot.pathplanning.RoutePlanner.Point;
+import frc.robot.pathplanning.RoutePlanner.Request;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.drive.DriveStateSnapshot;
 import frc.robot.subsystems.drive.DriveStateSnapshot.Quality;
 import frc.robot.support.FakeDriveIO;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +33,7 @@ import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -69,6 +75,98 @@ class PathfindToPoseTest {
   private PathfindToPose command(PathfindingRig source) {
     return new PathfindToPose(
         drive, state, () -> Optional.ofNullable(side), () -> now, source.planner);
+  }
+
+  @Test
+  void failedActionAbortsBeforeLaterGatesAndWithdrawsOnce() {
+    var actions = new AtomicInteger();
+    var withdrawn = new AtomicInteger();
+    var request =
+        new Request(
+            "action",
+            FieldAssembly.PRACTICE,
+            List.of(
+                new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, false, 2, 2),
+                new Point(GOAL, true, true, 2, 2)),
+            false);
+    command =
+        new PathfindToPose(
+                drive, state, () -> Optional.of(side), () -> now, rig.planner, null, request)
+            .onGate(request, 1, actions::incrementAndGet)
+            .onGate(request, 2, () -> fail("late gate"))
+            .monitor(() -> actions.get() > 0, withdrawn::incrementAndGet);
+    var changed = new Request(request.name(), request.layout(), request.points().reversed(), false);
+    assertThrows(
+        IllegalArgumentException.class, () -> command.onGate(changed, 1, actions::incrementAndGet));
+    assertThrows(IllegalArgumentException.class, () -> command.waitAt(request, 1, () -> true));
+    start(START);
+    var position = START;
+    for (int i = 1; i < 400 && scheduler.isRunning(command); i++) {
+      tick(position, i * .01);
+      speed = io.requestedVelocity;
+      position =
+          position.plus(new Twist2d(speed.vx * .01, speed.vy * .01, speed.omega * .01).exp());
+    }
+    finished(Result.FAULT, Reason.ACTION_FAILED);
+    assertEquals(1, actions.get());
+    assertEquals(1, withdrawn.get());
+  }
+
+  @Test
+  void stoppedActionWaitsForReadinessAndContinuesFromRest() {
+    exerciseStop(true);
+  }
+
+  @Test
+  void stoppedActionCannotExtendTheOverallDeadline() {
+    exerciseStop(false);
+  }
+
+  private void exerciseStop(boolean release) {
+    var actions = new AtomicInteger();
+    var withdrawn = new AtomicInteger();
+    var polls = new AtomicInteger();
+    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2);
+    var request =
+        new Request(
+            "wait",
+            FieldAssembly.PRACTICE,
+            List.of(first, new Point(GOAL, true, true, 2, 2)),
+            false);
+    command =
+        new PathfindToPose(
+                drive, state, () -> Optional.of(side), () -> now, rig.planner, null, request)
+            .onGate(request, 1, actions::incrementAndGet)
+            .waitAt(
+                request,
+                1,
+                () -> {
+                  assertTrue(io.stopped);
+                  assertEquals(1, actions.get());
+                  return polls.incrementAndGet() >= 25 && release;
+                })
+            .onGate(request, 2, actions::incrementAndGet)
+            .monitor(() -> false, withdrawn::incrementAndGet);
+    start(START);
+    var position = START;
+    for (int i = 1; i <= 1410 && scheduler.isRunning(command); i++) {
+      tick(position, i * .01);
+      speed = io.requestedVelocity;
+      position =
+          position.plus(new Twist2d(speed.vx * .01, speed.vy * .01, speed.omega * .01).exp());
+    }
+    assertEquals(1, rig.planner.requestId());
+    if (release) {
+      finished(Result.SUCCESS, Reason.NONE);
+      assertEquals(25, polls.get());
+      assertEquals(2, actions.get());
+      assertEquals(0, withdrawn.get());
+    } else {
+      finished(Result.TIMEOUT, Reason.TOTAL_TIMEOUT);
+      assertTrue(polls.get() > 25);
+      assertEquals(1, actions.get());
+      assertEquals(1, withdrawn.get());
+    }
   }
 
   private static void enable(boolean enabled) {

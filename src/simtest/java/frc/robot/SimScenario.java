@@ -152,6 +152,11 @@ record SimScenario(
               List.of(ArenaChecks::obstacle),
               Exercise.OBSTACLE),
           new SimScenario(
+              "pathfind-three-post",
+              "按实际位置接入三桩，核对连续过点与末端停车",
+              PathfindScenarios::threePost,
+              List.of(PathfindChecks::threePost)),
+          new SimScenario(
               "pathfind-auto",
               "从当前摆位绕障到绿框",
               (s, p) -> PathfindScenarios.complete(s, p, true),

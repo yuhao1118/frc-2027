@@ -114,7 +114,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 `RobotContainer` 构造时调用 [ControlBindings.install](src/main/java/frc/robot/controls/ControlBindings.java)，安装默认驾驶和全局按钮绑定。`DriverControls` 对已记录的按键仲裁一次。对位命令启动时按已知联盟冻结目标，未知联盟时停车。`AutoFactory` 持有轨迹缓存，在禁用期间按选中的路线预览。
 
-桌面另有一条[动态寻路入口](src/main/java/frc/robot/pathplanning/AGENTS.md#动态寻路)。自动 `practice-pathfind` 和手动 Back 共用 `PathfindToPose`，在当前场地从 `PoseState` 取本次起点。`PathPlannerRoute` 在装配期读取已选地图，周期内只交付首条通过检查的时间轨迹。`GatedTrajectoryFollower` 复用终点稳定门，Drive 始终掌握最终轮力。寻路不改变场地基准。
+桌面另有一条[动态寻路入口](src/main/java/frc/robot/pathplanning/AGENTS.md#动态寻路)。自动 `practice-pathfind`、`practice-three-post` 和手动 Back 共用 `PathfindToPose`，在当前场地从 `PoseState` 取本次起点。`FieldAssembly` 核对部署图。`AutoFactory` 从 `pathplanning/pathloader/ChoreoPathLoader` 取编辑点，`RoutePlanner` 按序预检整条路径，仅在明确停车处分段定时。`GatedTrajectoryFollower` 检查经过方向以外的位姿和稳定门，`PathfindToPose` 核对过门方向并触发动作，Drive 始终掌握最终轮力。寻路不改变场地基准。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。
 

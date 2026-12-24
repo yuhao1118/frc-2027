@@ -1,0 +1,21 @@
+{
+ "name":"practice-three-post",
+ "version":3,
+ "snapshot":{"waypoints":[],"constraints":[],"targetDt":0.05},
+ "params":{
+  "waypoints":[
+   {"x":{"exp":"1.05 m","val":1.05},"y":{"exp":"5 m","val":5},"heading":{"exp":"0 rad","val":0},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":false,"overrideIntervals":false},
+   {"x":{"exp":"2 m","val":2},"y":{"exp":"6 m","val":6},"heading":{"exp":"45 deg","val":0.7853981633974483},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":true,"overrideIntervals":false},
+   {"x":{"exp":"3 m","val":3},"y":{"exp":"5 m","val":5},"heading":{"exp":"0 rad","val":0},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":false,"overrideIntervals":false},
+   {"x":{"exp":"4 m","val":4},"y":{"exp":"4 m","val":4},"heading":{"exp":"-45 deg","val":-0.7853981633974483},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":true,"overrideIntervals":false},
+   {"x":{"exp":"5 m","val":5},"y":{"exp":"5 m","val":5},"heading":{"exp":"0 rad","val":0},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":false,"overrideIntervals":false},
+   {"x":{"exp":"6 m","val":6},"y":{"exp":"6 m","val":6},"heading":{"exp":"45 deg","val":0.7853981633974483},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":true,"overrideIntervals":false},
+   {"x":{"exp":"6.95 m","val":6.95},"y":{"exp":"5 m","val":5},"heading":{"exp":"0 rad","val":0},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":false,"overrideIntervals":false},
+   {"x":{"exp":"6 m","val":6},"y":{"exp":"4 m","val":4},"heading":{"exp":"0 rad","val":0},"intervals":10,"split":false,"fixTranslation":true,"fixHeading":true,"overrideIntervals":false}
+  ],
+  "constraints":[{"from":"last","to":null,"data":{"type":"StopPoint","props":{}},"enabled":true}],
+  "targetDt":{"exp":"0.05 s","val":0.05}
+ },
+ "trajectory":{"config":null,"waypoints":[],"samples":[],"splits":[]},
+ "events":[]
+}

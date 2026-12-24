@@ -12,9 +12,10 @@ import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
-import frc.robot.pathplanning.PathPlannerRoute;
+import frc.robot.pathplanning.RoutePlanner;
+import frc.robot.pathplanning.RoutePlanner.Request;
 import frc.robot.pathplanning.TrajectoryConstants;
-import frc.robot.pathplanning.TrajectoryRepository;
+import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.HashMap;
@@ -39,7 +40,8 @@ public final class AutoFactory {
   private final PoseState poseState;
   private final Supplier<Optional<Alliance>> alliance;
   private final DoubleSupplier clock;
-  private final PathPlannerRoute planner;
+  private final RoutePlanner planner;
+  private Request threePost;
 
   public AutoFactory(
       Drive drive,
@@ -47,8 +49,17 @@ public final class AutoFactory {
       Supplier<Optional<Alliance>> alliance,
       DoubleSupplier clock,
       FieldAssembly layout,
-      PathPlannerRoute planner) {
+      RoutePlanner planner) {
     this(drive, poseState, alliance, clock, planner, loadRoutes(layout, Constants.MODE));
+    if (planner != null && planner.map().practice()) {
+      threePost =
+          loadTask(
+              new ChoreoPathLoader(),
+              PracticeRoutes.THREE_POST,
+              layout.layoutId(),
+              Constants.MODE,
+              true);
+    }
   }
 
   AutoFactory(
@@ -56,7 +67,7 @@ public final class AutoFactory {
       PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
       DoubleSupplier clock,
-      PathPlannerRoute planner,
+      RoutePlanner planner,
       Map<String, Route> routes) {
     this.planner = planner;
     this.routes = Map.copyOf(routes);
@@ -67,7 +78,7 @@ public final class AutoFactory {
   }
 
   static Map<String, Route> loadRoutes(FieldAssembly layout, Mode mode) {
-    var repository = new TrajectoryRepository();
+    var repository = new ChoreoPathLoader();
     var loaded = new HashMap<String, Route>();
     boolean examples = true;
     if (layout.legacyPractice()) {
@@ -88,9 +99,7 @@ public final class AutoFactory {
   }
 
   private static void addPractice(
-      TrajectoryRepository repository,
-      Map<String, Route> loaded,
-      List<PracticeRoutes.Route> practice) {
+      ChoreoPathLoader repository, Map<String, Route> loaded, List<PracticeRoutes.Route> practice) {
     for (var entry : practice) {
       var path = repository.load(entry.file()).filter(t -> t.name().equals(entry.file()));
       loaded.put(entry.menu(), new Route(path, entry.limits(), true));
@@ -98,6 +107,21 @@ public final class AutoFactory {
   }
 
   /** 动态目标单独预览和调度，不进入 Choreo 文件表，也不走首段的位姿重置。 */
+  static Request loadTask(
+      ChoreoPathLoader loader, String name, String layout, Mode mode, boolean local) {
+    return new Request(name, layout, loader.loadWaypoints(name, mode), local);
+  }
+
+  public PathfindToPose pathfind(Request request) {
+    return new PathfindToPose(drive, poseState, alliance, clock, planner, null, request);
+  }
+
+  PathfindToPose threePost() {
+    if (threePost == null)
+      return pathfind(new Request(PracticeRoutes.THREE_POST, "", List.of(), true));
+    return pathfind(threePost);
+  }
+
   PathfindToPose pathfind() {
     return new PathfindToPose(drive, poseState, alliance, clock, planner);
   }

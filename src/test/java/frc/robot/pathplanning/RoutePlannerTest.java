@@ -11,12 +11,16 @@ import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.path.Waypoint;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
+import frc.robot.pathplanning.RoutePlanner.Point;
+import frc.robot.pathplanning.RoutePlanner.Request;
+import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
@@ -29,16 +33,112 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.system.Timer;
 
-class PathPlannerRouteTest {
+class RoutePlannerTest {
   private static final Translation2d START = new Translation2d(15.1, 1.5);
   private static final Translation2d MID = new Translation2d(15.1, 2.7);
   private static final Translation2d GOAL = new Translation2d(15.2, 4);
   private final PathfindingRig rig = new PathfindingRig();
-  private final PathPlannerRoute planner = rig.planner;
+  private final RoutePlanner planner = rig.planner;
 
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+  }
+
+  @Test
+  void fixedAndEditedPathsCacheSeparatelyInEitherOrder() {
+    for (boolean fixedFirst : List.of(false, true)) {
+      var loader = new ChoreoPathLoader();
+      if (fixedFirst) loader.load("straight").orElseThrow();
+      var points = loader.loadWaypoints("straight", Mode.SIM);
+      assertEquals(2, points.size());
+      assertEquals(1.5, points.getFirst().maxSpeed());
+      var path = loader.load("straight").orElseThrow();
+      assertTrue(path.getTotalTime() > 0);
+      assertSame(points, loader.loadWaypoints("straight", Mode.SIM));
+      assertSame(path, loader.load("straight").orElseThrow());
+    }
+  }
+
+  @Test
+  void explicitStopRebuildsOnlyTheRemainderFromMeasuredPose() {
+    var stop = new Point(pose(MID), true, true, 2, 2);
+    var goal = new Point(pose(GOAL), true, true, 2, 2);
+    var request = new Request("stops", FieldAssembly.PRACTICE, List.of(stop, goal), false);
+    planner.begin(request, 0, START);
+    var zero = new ChassisVelocities();
+    assertTrue(planner.accept(pose(START), zero).isEmpty());
+    assertTrue(planner.accept(pose(START), zero).isEmpty());
+    var first = planner.accept(pose(START), zero).orElseThrow();
+    assertEquals(stop.pose(), first.poses()[first.poses().length - 1]);
+    var measured = new Translation2d(15.12, 2.7);
+    planner.begin(request, 1, measured);
+    assertEquals(1, planner.requestId());
+    assertTrue(planner.accept(pose(measured), zero).isEmpty());
+    var second = planner.accept(pose(measured), zero).orElseThrow();
+    assertEquals(pose(measured), second.poses()[0]);
+    assertEquals(goal.pose(), second.poses()[second.poses().length - 1]);
+  }
+
+  @Test
+  void longestPointListIsPreflightedBeforeMotionAndExtraPointIsRejected() {
+    var points = new ArrayList<Point>();
+    // 只用一段已知畅通的直线，避免把跨出场地误认成点数限制。
+    for (int i = 0; i < 32; i++) {
+      points.add(
+          new Point(pose(new Translation2d(15.1, 1.5 + .15 * (i + 1))), true, i == 31, 2, 2));
+    }
+    var request = new Request("max", FieldAssembly.PRACTICE, points, false);
+    points.add(new Point(pose(GOAL), true, true, 2, 2));
+    assertFalse(planner.ready(new Request("extra", FieldAssembly.PRACTICE, points, false)));
+    assertTrue(planner.ready(request));
+    planner.begin(request, 0, START);
+    var zero = new ChassisVelocities();
+    for (int i = 0; i < 32; i++) {
+      assertTrue(planner.accept(pose(START), zero).isEmpty());
+      assertEquals("", planner.rejected());
+    }
+    var plan =
+        planner.accept(pose(START), zero).orElseThrow(() -> new AssertionError(planner.rejected()));
+    assertEquals(request.goal(), plan.poses()[plan.poses().length - 1]);
+  }
+
+  @Test
+  void threePostPlansFromMeasuredStartAndKeepsAllGates() {
+    var points = new ChoreoPathLoader().loadWaypoints("practice-three-post", Mode.SIM);
+    var request = new Request("practice-three-post", FieldAssembly.PRACTICE, points, true);
+    assertTrue(planner.ready(request));
+    var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
+    planner.begin(request, 0, start.getTranslation());
+    for (int i = 0; i < points.size(); i++) {
+      assertTrue(planner.accept(start, new ChassisVelocities()).isEmpty());
+      assertEquals("", planner.rejected());
+    }
+    var plan =
+        planner
+            .accept(start, new ChassisVelocities())
+            .orElseThrow(() -> new AssertionError(planner.rejected()));
+    assertEquals(start, plan.poses()[0]);
+    assertEquals(request.goal(), plan.poses()[plan.poses().length - 1]);
+    int gate = 0;
+    for (var sample : plan.poses()) {
+      if (gate < points.size()
+          && sample.getTranslation().getDistance(points.get(gate).pose().getTranslation()) < .001)
+        gate++;
+    }
+    assertEquals(8, gate);
+    assertTrue(plan.duration() < 14);
+    assertFalse(planner.clear(request, new Translation2d(1.1, 5), new Translation2d(3, 5)));
+  }
+
+  @Test
+  void rejectsWrongLayoutAndLateBlockedPointBeforeStarting() {
+    var goal = new Point(pose(GOAL), true, true, 1, 1);
+    var blocked = new Point(pose(new Translation2d(8.25, 4)), true, true, 1, 1);
+    assertFalse(planner.ready(new Request("wrong", "unknown", List.of(goal), false)));
+    assertFalse(
+        planner.ready(
+            new Request("blocked", FieldAssembly.PRACTICE, List.of(goal, blocked), false)));
   }
 
   private static Pose2d pose(Translation2d translation) {
@@ -170,12 +270,12 @@ class PathPlannerRouteTest {
             new PathConstraints(2, 2, 3, 6),
             new GoalEndState(0, Rotation2d.ZERO));
     // 缺少锚点或锚点离得太远时，不能拿请求的目标给候选补点。
-    assertArrayEquals(new Translation2d[] {START, MID, sample}, PathPlannerRoute.coordinates(path));
+    assertArrayEquals(new Translation2d[] {START, MID, sample}, RoutePlanner.coordinates(path));
     path.getWaypoints().add(new Waypoint(null, new Translation2d(15.2, 4.01), null));
-    assertEquals(3, PathPlannerRoute.coordinates(path).length);
+    assertEquals(3, RoutePlanner.coordinates(path).length);
     path.getWaypoints().add(new Waypoint(null, GOAL, null));
     assertArrayEquals(
-        new Translation2d[] {START, MID, sample, GOAL}, PathPlannerRoute.coordinates(path));
+        new Translation2d[] {START, MID, sample, GOAL}, RoutePlanner.coordinates(path));
   }
 
   @Test
@@ -198,7 +298,7 @@ class PathPlannerRouteTest {
                 "-cp",
                 System.getProperty("java.class.path"),
                 "-Djava.library.path=" + System.getProperty("java.library.path"),
-                PathPlannerRouteTest.class.getName(),
+                RoutePlannerTest.class.getName(),
                 scenario)
             .directory(root.toFile())
             .redirectErrorStream(true)
@@ -230,10 +330,10 @@ class PathPlannerRouteTest {
                   Timer::getTimestamp,
                   state)) {
         for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.REPLAY)) {
-          assertFalse(PathPlannerRoute.create(mode, layout, drive).map().ready());
+          assertFalse(RoutePlanner.create(mode, layout, drive).map().ready());
         }
         assertEquals(i, workers());
-        var route = PathPlannerRoute.create(Mode.SIM, layout, drive);
+        var route = RoutePlanner.create(Mode.SIM, layout, drive);
         assertEquals(0, route.requestId());
         if (!args[0].equals("practice")) {
           assertFalse(route.map().ready());

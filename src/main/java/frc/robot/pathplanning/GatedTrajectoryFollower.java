@@ -175,7 +175,7 @@ public final class GatedTrajectoryFollower {
     maxOmega = Double.POSITIVE_INFINITY;
   }
 
-  /** 动态路线只有终点停车门，包括原地调朝向的零时长参考。 */
+  /** 单目标动态路线只有终点停车门，包括原地调朝向的零时长参考。 */
   public GatedTrajectoryFollower(
       double duration, Pose2d goal, DoubleFunction<Reference> reference) {
     this.reference = reference;
@@ -186,6 +186,16 @@ public final class GatedTrajectoryFollower {
             new Gate(
                 duration, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle()));
     tuning = TrajectoryConstants.pathfindTuning();
+  }
+
+  /** 有序门使用建轨后对应的采样时刻，时间窗与扫过判断沿用固定轨迹逻辑。 */
+  public GatedTrajectoryFollower(
+      double duration, List<Gate> gates, DoubleFunction<Reference> reference) {
+    this.gates = List.copyOf(gates);
+    this.reference = reference;
+    this.totalTime = duration;
+    tuning = TrajectoryConstants.pathfindTuning();
+    maxOmega = TrajectoryConstants.PATHFIND_OMEGA;
   }
 
   public Result step(double now, Pose2d pose, ChassisVelocities robotRelativeVelocity) {
@@ -304,6 +314,10 @@ public final class GatedTrajectoryFollower {
       return;
     }
     if (gate.kind() == Kind.PASS) {
+      double angle = gate.tolerance().angleRadians();
+      if (angle > 0
+          && Math.abs(pose.getRotation().minus(gate.pose().getRotation()).getRadians()) > angle)
+        return;
       if (withinPassTolerance(pose, gate)) {
         passGate(gate);
       }

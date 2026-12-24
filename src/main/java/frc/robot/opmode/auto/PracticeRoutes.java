@@ -11,6 +11,7 @@ import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
 
 final class PracticeRoutes {
+  static final String THREE_POST = "practice-three-post";
   static final String DOUBLE_EIGHT = "course-double-eight";
   static final String SPRINT = "course-sprint";
   static final String SLALOM = "course-slalom";

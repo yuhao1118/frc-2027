@@ -8,7 +8,7 @@ import combata.installation.ChassisAssembly;
 import combata.world.WorldOptions.Exercise;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.Season;
-import frc.robot.pathplanning.TrajectoryRepository;
+import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.ArrayList;
 import java.util.List;
@@ -129,8 +129,7 @@ class WorldOptionsTest {
 
   @Test
   void obstacleExportHasTheExpectedGatesAndEndpoints() {
-    var path =
-        new TrajectoryRepository().load("practice-v3-6766-a-standard-obstacle").orElseThrow();
+    var path = new ChoreoPathLoader().load("practice-v3-6766-a-standard-obstacle").orElseThrow();
     assertEquals(3, path.getEvents("pass").size());
     assertEquals(1, path.getEvents("settle").size());
     assertEquals(5, path.samples().getFirst().x, 1e-4);
@@ -142,7 +141,7 @@ class WorldOptionsTest {
     try (var arena = new MujocoWorld(PhysicsLoop.STEP)) {
       var layout = new ArenaLayout(Practice.LENGTH, Practice.WIDTH, arena);
       Practice.build(layout, false, false);
-      var repo = new TrajectoryRepository();
+      var repo = new ChoreoPathLoader();
       var routes = new ArrayList<String>();
       routes.add("standard-obstacle");
       var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();

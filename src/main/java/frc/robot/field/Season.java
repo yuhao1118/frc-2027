@@ -18,6 +18,10 @@ public enum Season {
     this.layout = layout;
   }
 
+  String year() {
+    return year;
+  }
+
   public Fields layout() {
     return layout;
   }

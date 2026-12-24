@@ -4,16 +4,16 @@
 
 ## 动态寻路
 
-- 桌面蓝方从 [PathfindOpMode](../opmode/auto/PathfindOpMode.java) 的 `practice-pathfind` 或 [ControlBindings](../controls/ControlBindings.java) 的 Back 进入同一个 [PathfindToPose](../commands/drive/PathfindToPose.java)。通过 v3 独占 Drive。禁用预览只看目标和准入。使能取 `PoseState`，不重置，不向 Choreo 注册文件。
-- 选图、布局与目标查[部署说明](../../../../deploy/README.md#动态寻路和地图)和 [NavigationMap](../field/NavigationMap.java)。只用静态栅格。外凸角空格经 `setDynamicObstacles` 给官方搜索留余量，排除起终点。原图逐段检查候选、连接段、参考与估计运动。没有合格结果就停车。
-- [PathPlannerRoute](PathPlannerRoute.java) 封装官方搜索和建轨。仅 SIM 允许一个 `LocalADStar`，进程内复用。主线程在发布位姿后读取候选，等路 1 s 内只收首条合格结果，再用库的曲率限速和时间参数化。REPLAY 只从[日志](../../../../../../docs/reference/logging.md#动态寻路)恢复原始图和候选，不重跑搜索。
-- 动态参考只用终点稳定门。距目标不超过 0.40 m 时检查短线后直接纠偏，偏差按距这段线的最短距离计。运动输出由跟随器限幅，只转一次到车体系。Drive 的 generator 独占离散化和最终轮力。
-- 改动后重跑[四场双入口](../../../../../../docs/reference/verification-scenarios.md#动态寻路)、取消、拒绝、原固定路线与回放。升级到原生 v3 后优先从规划适配和命令内部替换，保留安全检查、停车交接、回放和计时验证。实车不启用本功能。
+- 桌面蓝方从 [PracticeNavigateToGoalOpMode](../opmode/auto/PracticeNavigateToGoalOpMode.java) 的 `practice-pathfind`、[PracticeThreePostOpMode](../opmode/auto/PracticeThreePostOpMode.java) 的 `practice-three-post` 或 [ControlBindings](../controls/ControlBindings.java) 的 Back 进入同一个 [PathfindToPose](../commands/drive/PathfindToPose.java)。通过 v3 独占 Drive。禁用时预览点序、约束和准入。启动时取 `PoseState`，不重置。
+- 选图、布局与目标查[部署说明](../../../../deploy/README.md#动态寻路和地图)和 [FieldAssembly.Grid](../field/FieldAssembly.java)。只用静态栅格。外凸角空格经 `setDynamicObstacles` 给官方搜索留余量，排除起终点。原图逐段检查候选、连接段、参考与估计运动。没有合格结果就停车。
+- [RoutePlanner](RoutePlanner.java) 封装官方搜索和建轨。仅 SIM 允许一个 `LocalADStar`，进程内复用。主线程在发布位姿后读取候选，等路 1 s 内只收首条合格结果，再用库的曲率限速和时间参数化。REPLAY 只从[日志](../../../../../../docs/reference/logging.md#动态寻路)恢复原始图、场地参数、编辑点和候选，不重跑搜索。
+- 多点先校验全程，普通门连续通过，指定朝向同时检查角差。仅停车门允许等动作，随后从实测位置规划余段。单目标距目标不超过 0.40 m 时检查短线后直接纠偏，偏差按距这段线的最短距离计。运动输出由跟随器限幅，只转一次到车体系。Drive 的 generator 独占离散化和最终轮力。
+- 改动后重跑三桩、[四场双入口](../../../../../../docs/reference/verification-scenarios.md#动态寻路)、取消、拒绝、原固定路线与回放。升级到原生 v3 后优先从规划适配和命令内部替换，保留安全检查、停车交接、回放和计时验证。实车不启用本功能。
 
 ## 轨迹装载
 
-- `TrajectoryRepository` 用裸名经 `Choreo.loadTrajectory` 装载并缓存，`AutoFactory` 在装配时预热。[PracticeRoutes](../opmode/auto/PracticeRoutes.java) 列出机器人提供的四个标准和三个开放自动。正式构建排除练习入口。回放按源日志的驾驶站 ID 和布局恢复，Schema 1 另读旧档位。场地只负责摆位，跟随器的门、超时和停车保护独立生效。
-- 轨迹由官方 Choreo 求解，格式与版本检查由 ChoreoLib 执行，不增加项目资产检查。
+- [ChoreoPathLoader](pathloader/ChoreoPathLoader.java) 用裸名经 `Choreo.loadTrajectory` 装载并缓存，`AutoFactory` 在装配时预热。[PracticeRoutes](../opmode/auto/PracticeRoutes.java) 列出机器人提供的四个标准和三个开放自动。正式构建排除练习入口。回放按源日志的驾驶站 ID 和布局恢复，Schema 1 另读旧档位。场地只负责摆位，跟随器的门、超时和停车保护独立生效。
+- 实时任务从 v3 文件的 `params` 读取编辑值，按名独立缓存，禁用和运行期间均不读文件。失败仅拒绝该任务。固定轨迹由官方 Choreo 求解，格式与版本检查由 ChoreoLib 执行，不增加项目资产检查。
 - 装载失败返回空；对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
 
 ## 自动模式选择
@@ -47,8 +47,8 @@
 
 ## 边界
 
-- 分段不在跟随器内拼接：一条轨迹一次跟随，需要分段就显式拆成两个命令。算法测试继续覆盖连续参考，起始工程不预制复杂路线。
+- 固定轨迹不在跟随器内拼接：一条轨迹一次跟随，需要分段就显式拆成两个命令。算法测试继续覆盖连续参考，起始工程不预制复杂路线。
 - 取消或故障时停车。`TIMEOUT` / `CANCELLED` / `FAULT` 都不是成功，进度满格也不等于成功。
-- 标定及赛季路线都由官方 Choreo 求解导出；模型变化后重新求解并复测，不沿用旧轨迹成绩。
+- 预生成的标定及赛季路线都由官方 Choreo 求解导出；模型变化后重新求解并复测，不沿用旧轨迹成绩。
 
 算法实现见 `GatedTrajectoryFollower`；与 Choreo 原生跟随的差异见根 AGENTS 的开发导航。

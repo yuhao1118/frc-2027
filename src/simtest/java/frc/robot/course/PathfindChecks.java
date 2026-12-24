@@ -51,6 +51,74 @@ public final class PathfindChecks {
     System.out.println("手动开回指定摆位 " + actual);
   }
 
+  public static void threePost(SimLog run) {
+    run.checkMode("AUTONOMOUS", "practice-three-post");
+    var frames = run.active();
+    int init = find(frames, 0, "启动", f -> f.event(COMMAND, "INITIALIZE"));
+    int end = find(frames, init, "结束", f -> f.event(COMMAND, "FINISH"));
+    var done = frames.get(end);
+    assertEquals(
+        "SUCCESS",
+        done.output(PATH + "Result"),
+        done.summary(PATH + "Reason", PATH + "RejectReason", PATH + "GenerationError"));
+    int accept = find(frames, init, "开始跟随", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
+    var received = frames.get(accept);
+    var moving = frames.subList(init, end + 1);
+    assertTrue(done.time() - frames.get(init).time() <= 14);
+    assertTrue(received.number(OUTPUT + "WaitSeconds") < 1);
+    var goal = new Pose2d(6, 4, Rotation2d.ZERO);
+    expected(received);
+    checkStart(run, init, accept);
+    checkMotion(moving, received, goal);
+    checkStop(frames, end, goal, true);
+    timing(moving, received);
+
+    // 测量线固定在放线图上，接入阶段提前擦过后续标记不计。判据只读物理真值。
+    double[][] marks = {
+      {1, 5, 0, 1},
+      {2, 6, 1, 0},
+      {3, 5, 0, -1},
+      {4, 4, 1, 0},
+      {5, 5, 0, 1},
+      {6, 6, 1, 0},
+      {7, 5, 0, -1}
+    };
+    int index = accept;
+    double entrance = 0;
+    for (int i = 0; i < marks.length; i++) {
+      double[] mark = marks[i];
+      var center = new Translation2d(mark[0], mark[1]);
+      int gate = i + 1;
+      index =
+          find(
+              frames,
+              index,
+              "穿过第 " + gate + " 门",
+              frame -> {
+                var p = frame.pose(TRUTH);
+                if (p.getTranslation().getDistance(center) > .10) return false;
+                var v =
+                    frame
+                        .velocity("RealOutputs/Simulation/TrueVelocity")
+                        .toFieldRelative(p.getRotation());
+                return v.vx * mark[2] + v.vy * mark[3] > .10;
+              });
+      assertTrue(index < end);
+      if (i == 0) entrance = frames.get(index).time();
+      int passed =
+          find(frames, accept, "门事件 " + gate, f -> f.integer("RealOutputs/Auto/GateIndex") == gate);
+      var actual = frames.get(passed).pose(TRUTH);
+      if (i == 1 || i == 3 || i == 5) {
+        double heading = 45;
+        if (i == 3) heading = -45;
+        assertEquals(heading, actual.getRotation().getDegrees(), 1.5);
+      }
+    }
+    assertEquals(8, done.integer("RealOutputs/Auto/GateIndex"));
+    System.out.printf(
+        "接入 %.3f s，连续变向与停车 %.3f s%n", entrance - frames.get(init).time(), done.time() - entrance);
+  }
+
   public static void auto(SimLog run) {
     run.checkMode("AUTONOMOUS", PathfindScenarios.OPTION);
     var preview = run.before().getLast();
@@ -184,6 +252,12 @@ public final class PathfindChecks {
       assertTrue(f.modelSpeed() < .02);
     }
     var accepted = active.get(accept);
+    for (var f : active) {
+      assertNull(f.data().get("RealOutputs/Drive/PoseReset"), "寻路不得重置位姿");
+      assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
+    }
+    // 多点的无遮挡区间直接生成曲线，最后一拍不要求收到后台搜索结果。
+    if (accepted.output("Auto/Name").equals("practice-three-post")) return;
     assertTrue(accepted.flag("Pathfinding/Inputs/NewPath"));
     var raw =
         accepted
@@ -193,10 +267,6 @@ public final class PathfindChecks {
     assertTrue(raw[0].getDistance(start.getTranslation()) <= .10);
     assertTrue(
         raw[raw.length - 1].getDistance(accepted.pose(PATH + "GoalPose").getTranslation()) <= .001);
-    for (var f : active) {
-      assertNull(f.data().get("RealOutputs/Drive/PoseReset"), "寻路不得重置位姿");
-      assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
-    }
   }
 
   private static void checkMotion(List<Frame> frames, Frame accepted, Pose2d goal) {
@@ -205,7 +275,8 @@ public final class PathfindChecks {
     assertTrue(points.length > 2);
     assertEquals(accepted.pose(FUSED), points[0]);
     checkPose(points[points.length - 1], goal);
-    geometry.checkDetour(points[0], goal);
+    if (!accepted.output("Auto/Name").equals("practice-three-post"))
+      geometry.checkDetour(points[0], goal);
     for (int i = 1; i < points.length; i++) geometry.measure(points[i - 1], points[i], i);
     geometry.verify("建轨");
     var reference = new PathClearance(accepted);

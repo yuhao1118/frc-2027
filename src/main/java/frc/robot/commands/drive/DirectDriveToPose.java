@@ -1,10 +1,12 @@
-// 使用统一的位姿控制器完成驾驶对位与自动终点到位。
+// 直接向已知目标对位，不寻路。保持期间偏离目标会继续修正。
 // 起点冻结目标，稳定到位、超时、接管和定位故障分别结束命令。
 package frc.robot.commands.drive;
 
+import frc.robot.commands.drive.DriveCommands.Completion;
+import frc.robot.commands.drive.DriveCommands.Options;
+import frc.robot.commands.drive.DriveCommands.Result;
 import frc.robot.field.FieldGeometry;
 import frc.robot.field.FieldTransforms;
-import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -20,52 +22,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** 一个控制器同时服务自动终点到位与驾驶对位；目标在命令开始时冻结。 */
-public final class DriveToPose implements Command {
-  public enum Completion {
-    FINISH,
-    HOLD
-  }
-
-  public enum Result {
-    RUNNING,
-    SUCCESS,
-    TIMEOUT,
-    CANCELLED,
-    FAULT,
-    MANUAL_OVERRIDE
-  }
-
-  /** 到位判定与运动限制由场景选择：settle 用于自动到位，held 用于持续对位。 */
-  public record Options(
-      Completion completion,
-      double timeout,
-      double positionTolerance,
-      double angleTolerance,
-      double speedTolerance,
-      double omegaTolerance,
-      double stableSeconds,
-      double maxSpeed,
-      double acceleration,
-      double angularAcceleration) {
-    public static Options settle() {
-      return new Options(
-          Completion.FINISH,
-          TrajectoryConstants.SETTLE_TIMEOUT_SECONDS,
-          .05,
-          Math.toRadians(2),
-          .1,
-          .15,
-          .15,
-          3,
-          3,
-          10);
-    }
-
-    public static Options held() {
-      return new Options(Completion.HOLD, 5, .05, Math.toRadians(2), .1, .15, .15, 2, 3, 10);
-    }
-  }
-
+public final class DirectDriveToPose implements Command {
   private final Drive drive;
   private final PoseState poseState;
   private final Supplier<Pose2d> targetSupplier;
@@ -80,7 +37,6 @@ public final class DriveToPose implements Command {
   private Pose2d target;
   private double started;
   private double stableSince;
-  private boolean stabilityActive;
 
   // 限加速度后的输出速度，场地坐标。
   private ChassisVelocities velocity;
@@ -89,7 +45,7 @@ public final class DriveToPose implements Command {
   private boolean atGoal;
   private Result result = Result.RUNNING;
 
-  public DriveToPose(
+  public DirectDriveToPose(
       Drive drive,
       PoseState poseState,
       Supplier<Pose2d> target,
@@ -99,7 +55,7 @@ public final class DriveToPose implements Command {
     this(drive, poseState, target, options, clock, manualOverride, null, 0);
   }
 
-  public DriveToPose(
+  public DirectDriveToPose(
       Drive drive,
       PoseState poseState,
       Supplier<Pose2d> target,
@@ -138,7 +94,7 @@ public final class DriveToPose implements Command {
   // 开始时冻结目标，并用实测速度作为限加速度的起点。
   private void start() {
     started = clock.getAsDouble();
-    stabilityActive = false;
+    stableSince = Double.NaN;
     settledOnce = false;
     atGoal = false;
     result = Result.RUNNING;
@@ -187,7 +143,7 @@ public final class DriveToPose implements Command {
             <= Math.toRadians(5)) {
       target = finalPose;
       approaching = false;
-      stabilityActive = false;
+      stableSince = Double.NaN;
       logTarget();
     }
     double xError = target.getX() - pose.getX();
@@ -221,13 +177,8 @@ public final class DriveToPose implements Command {
             && Math.abs(headingError) <= options.angleTolerance()
             && Math.hypot(measured.vx, measured.vy) <= options.speedTolerance()
             && Math.abs(measured.omega) <= options.omegaTolerance();
-    if (!within) {
-      stabilityActive = false;
-    } else if (!stabilityActive) {
-      stableSince = now;
-      stabilityActive = true;
-    }
-    atGoal = stabilityActive && now - stableSince >= options.stableSeconds();
+    stableSince = DriveCommands.stableSince(within, stableSince, now);
+    atGoal = now - stableSince >= options.stableSeconds();
     if (atGoal) {
       settledOnce = true;
       result = Result.SUCCESS;
@@ -247,10 +198,9 @@ public final class DriveToPose implements Command {
   }
 
   private void finish(Result r) {
-    result = r;
+    result = DriveCommands.stop(drive, r);
     atGoal = false;
     Logger.recordOutput("Assist/AtGoal", false);
-    drive.stop();
     Logger.recordOutput("Assist/Result", r.name());
   }
 
@@ -268,7 +218,7 @@ public final class DriveToPose implements Command {
   // 被取消时记录取消结果；onExit 先于 onCancel 执行，这里最后写入结果。
   @Override
   public void onCancel() {
-    finish(Result.CANCELLED);
+    if (result == Result.RUNNING || result == Result.SUCCESS) finish(Result.CANCELLED);
   }
 
   public Result result() {

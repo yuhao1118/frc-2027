@@ -51,7 +51,8 @@ final class PathClearance {
     bumper = Math.hypot(body.length(), body.width()) / 2;
     var world = frame.output("Simulation/Run/World");
     boolean practice = world.equals("practice");
-    if (!practice) sections = new double[0];
+    boolean local = frame.output("Auto/Name").equals("practice-three-post");
+    if (!practice || local) sections = new double[0];
     else if (frame.pose("Pathfinding/StartPose").getX() < 8.25)
       sections = new double[] {8.25, 11.50, 13.50};
     else sections = new double[] {11.50, 13.50};
@@ -104,6 +105,21 @@ final class PathClearance {
       shapes.add(new Shape("坡面", ramp, 0));
     }
     obstacle = shapes.get(obstacleIndex + 1);
+    if (local) {
+      for (double x : new double[] {2, 4, 6})
+        shapes.add(new Shape("软桩 " + x, new Translation2d[] {new Translation2d(x, 5)}, .12));
+      shapes.add(
+          new Shape(
+              "三桩边线",
+              new Translation2d[] {
+                new Translation2d(.25, 3),
+                new Translation2d(7.75, 3),
+                new Translation2d(7.75, 7),
+                new Translation2d(.25, 7),
+                new Translation2d(.25, 3)
+              },
+              0));
+    }
   }
 
   private static Translation2d[] outline(Frame frame, String key) {

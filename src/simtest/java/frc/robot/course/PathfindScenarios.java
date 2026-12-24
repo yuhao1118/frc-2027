@@ -21,6 +21,20 @@ public final class PathfindScenarios {
 
   private PathfindScenarios() {}
 
+  public static void threePost(SimSession s, PoseState pose) {
+    s.select(Mode.AUTO, "practice-three-post");
+    s.reportOnTimeout(
+        "Pathfinding/MapError",
+        "Pathfinding/InvalidTask/practice-three-post",
+        "Pathfinding/ReadyReason",
+        "Pathfinding/RejectReason");
+    s.hold("相机和设备预热", CENTER, .75);
+    s.waitFor("实际定位和三桩任务可用", () -> pose.precise() && s.flag("Pathfinding/Ready"), () -> 5);
+    s.enable();
+    s.waitFor("三桩终态", () -> s.output("Pathfinding/Stage").equals("EXIT"), () -> 15);
+    s.hold("停车观察", CENTER, .72);
+  }
+
   private static void ready(SimSession s, PoseState pose, boolean auto) {
     s.reportOnTimeout(
         "Pathfinding/MapError",

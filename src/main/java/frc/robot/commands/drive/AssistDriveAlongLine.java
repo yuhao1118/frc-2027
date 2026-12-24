@@ -2,8 +2,8 @@
 // 到线允许纵向运动，不能作为最终到位或机构动作的许可。
 package frc.robot.commands.drive;
 
-import frc.robot.commands.drive.DriveToPose.Options;
-import frc.robot.commands.drive.DriveToPose.Result;
+import frc.robot.commands.drive.DriveCommands.Options;
+import frc.robot.commands.drive.DriveCommands.Result;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -15,10 +15,9 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-public final class DriveLateralAlign implements Command {
+public final class AssistDriveAlongLine implements Command {
   private static final double MAX_LATERAL_MPS = 1.0;
   private final Options options = Options.held();
   private final Drive drive;
@@ -32,7 +31,7 @@ public final class DriveLateralAlign implements Command {
   private boolean onLine;
   private Result result;
 
-  public DriveLateralAlign(
+  public AssistDriveAlongLine(
       Drive drive,
       PoseState pose,
       Supplier<DriveRequest> driver,
@@ -65,25 +64,13 @@ public final class DriveLateralAlign implements Command {
     return robot.toFieldRelative(pose.getRotation()).toRobotRelative(target.getRotation());
   }
 
-  // 接管检查保留原始摇杆幅度，不用死区、平方或慢速后的速度判断意图。
-  static boolean override(DriveRequest input, Rotation2d heading, Rotation2d axis) {
-    Rotation2d reference = input.forwardDirection();
-    if (input.robotRelative()) {
-      reference = heading;
-    }
-    double norm = Math.max(1, Math.hypot(input.forward(), input.left()));
-    var raw = new ChassisVelocities(input.forward() / norm, input.left() / norm, 0);
-    double lateral = raw.toRobotRelative(axis.minus(reference)).vy;
-    return Math.abs(input.turn()) > .15 || Math.abs(lateral) > .25;
-  }
-
   private boolean step() {
     var input = driver.get();
     if (!DriveCommands.valid(input) || !pose.precise()) {
       result = Result.FAULT;
       return false;
     }
-    if (override(input, pose.getRotation(), target.getRotation())) {
+    if (DriveCommands.lateralOverride(input, pose.getRotation(), target.getRotation())) {
       result = Result.MANUAL_OVERRIDE;
       return false;
     }
@@ -124,13 +111,9 @@ public final class DriveLateralAlign implements Command {
         deadline = now + options.timeout();
       }
       onLine = false;
-      stableSince = Double.NaN;
-    } else {
-      if (Double.isNaN(stableSince)) {
-        stableSince = now;
-      }
-      onLine = now - stableSince >= options.stableSeconds();
     }
+    stableSince = DriveCommands.stableSince(within, stableSince, now);
+    onLine = now - stableSince >= options.stableSeconds();
   }
 
   public boolean onLine() {
@@ -143,11 +126,9 @@ public final class DriveLateralAlign implements Command {
 
   @Override
   public void onExit() {
-    drive.stop();
+    if (result == Result.RUNNING) result = Result.CANCELLED;
+    result = DriveCommands.stop(drive, result);
     onLine = false;
-    if (result == Result.RUNNING) {
-      result = Result.CANCELLED;
-    }
     Logger.recordOutput("Assist/OnLine", false);
     Logger.recordOutput("Assist/Result", result.name());
   }

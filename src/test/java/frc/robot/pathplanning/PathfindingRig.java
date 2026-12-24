@@ -7,8 +7,8 @@ import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.pathfinding.Pathfinder;
+import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.field.NavigationFixture;
-import frc.robot.field.NavigationMap;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.Arrays;
@@ -17,7 +17,7 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.util.Pair;
 
 public final class PathfindingRig implements Pathfinder {
-  public final PathPlannerRoute planner;
+  public final RoutePlanner planner;
   public Translation2d start;
   public Translation2d goal;
   public int submitted;
@@ -30,8 +30,8 @@ public final class PathfindingRig implements Pathfinder {
     this(NavigationFixture.practice());
   }
 
-  public PathfindingRig(NavigationMap map) {
-    planner = new PathPlannerRoute(map, Drive.robotConfig(DriveConfig.combatA().drive()), this);
+  public PathfindingRig(Grid map) {
+    planner = new RoutePlanner(map, Drive.robotConfig(DriveConfig.combatA().drive()), this);
   }
 
   public void offer(Translation2d... points) {

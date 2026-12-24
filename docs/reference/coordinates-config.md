@@ -20,7 +20,7 @@ SIM 使用 CombatA 配置。`-Dfrc.sim.pose=x,y,yawDegrees` 设置开局车心�
 
 - 物理世界按摆位建立车身姿态并同步模拟陀螺。所有模拟驾驶都走同一条设备链路。
 - [桌面训练](../guidance/acceptance.md#人辅助验收)先按完整保险杠检查起点是否在场内、是否与障碍物或碰撞测试车重叠。启动后重设定位不改变车体或在途曝光。局部搭场按[摆场单](../../simulation/fields/practice/README.md#现场怎样摆)换算回全场坐标，不平移日志或标签。地图版本来自开局 `Field/LayoutId`。
-- [动态寻路地图](../../src/main/deploy/README.md#动态寻路和地图)与定位使用同一个蓝方原点。`grid[y][x]` 的列沿 +X、行沿 +Y，索引是对应米数除以格长后向下取整。`true` 表示车心禁入。`field_size` 两轴分别与原生布局核对，容差 2 mm。练习场格长 0.20 m，三张历年图为 0.30 m。车上读取原图做连续线段检查，独立仿真用实际几何测净距。目标由 [NavigationMap](../../src/main/java/frc/robot/field/NavigationMap.java) 按布局决定，只开放蓝方，不换边。
+- [动态寻路地图](../../src/main/deploy/README.md#动态寻路和地图)与定位使用同一个蓝方原点。`grid[y][x]` 的列沿 +X、行沿 +Y，索引是对应米数除以格长后向下取整。`true` 表示车心禁入。`field_size` 两轴分别与原生布局核对，容差 2 mm。练习场格长 0.20 m，三张历年图为 0.30 m。车上读取原图做连续线段检查，独立仿真用实际几何测净距。目标由 [FieldAssembly.Grid](../../src/main/java/frc/robot/field/FieldAssembly.java) 按布局决定，只开放蓝方，不换边。
 - 综合训练场的直坡按[现场尺寸](../../simulation/fields/practice/README.md#现场怎样摆)设置。起点保险杠也不能压坡。机身原点取新轮平放时投影在地面的底盘中心。先绕车身 X 轴滚转、再绕 Y 轴俯仰、最后绕 Z 轴偏航。车头抬高俯仰为负，左侧抬高横滚为正。相机、轮轴、车梁和模组都在这个坐标系里。轮子磨损 1 mm 时机身和全部硬件随车降低 1 mm。升高车梁不移动轮轴或底板。
 - `Simulation/GroundTruth3d` 是机身原点的三维姿态，`GroundTruth` 为它在场地平面的投影。自由飞行看质心，抬头时两者的水平位置不同。墙柱、碰撞测试车、轮胎和底部接触由同一 MuJoCo 场景求解。没有三维姿态的旧日志只看平面。
 - `Simulation/Physics/Time` 从世界起点累计 1 ms 子步。碰撞试验从启动时按这个时基计时。对齐设备曝光时，用同一批的 `DeviceTime` 减去从子步到批末的物理时间差，另查消息送达和记录时间。物理丢时、队列溢出或供电无效的试次单列。

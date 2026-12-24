@@ -150,6 +150,11 @@ application.mainClass = ROBOT_MAIN_CLASS
 
 // 布局和路线都随本车构建。实际打包时仅练习版含该资源，旧部署目录不会影响选择。
 processResources {
+    // 按布局独立寻址，用源图核对部署目录的实际内容。
+    from('src/main/navigation') {
+        include '*/navgrid.json', '*/practice.properties'
+        into 'navigation'
+    }
     from('simulation/fields/practice/practice-v3.json') { into 'fields' }
 }
 
@@ -159,9 +164,11 @@ wpi.java.configureTestTasks(test)
 apply from: 'gradle/simtest.gradle'
 
 jar {
+    // 按布局的原图核对资源只给桌面类路径。实车包继续只保留所选图备份。
+    exclude 'navigation/**'
     def training = ['PracticeAuto','DoubleEightOpMode','SlalomOpMode','SprintOpMode','ObstacleOpMode']
     def examples = ['ArcOpMode','StraightOpMode','ExampleOpMode']
-    def omit = ['PathfindOpMode','OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
+    def omit = ['PracticeNavigateToGoalOpMode','PracticeThreePostOpMode','OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
     if (exercise == null) {
         omit += training
         exclude 'fields/practice-v3.json'

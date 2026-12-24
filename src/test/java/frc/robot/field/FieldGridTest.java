@@ -10,7 +10,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import combata.installation.ChassisAssembly;
 import frc.robot.Constants.Mode;
-import frc.robot.field.NavigationMap.Inputs;
+import frc.robot.field.FieldAssembly.MapInputs;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,7 +27,7 @@ import practice.Obstacles;
 import practice.Practice;
 import practice.Practice.Bounds;
 
-class NavigationMapTest {
+class FieldGridTest {
   private static final double GRID = .20;
 
   @Test
@@ -175,7 +175,7 @@ class NavigationMapTest {
   void realModesAndMissingReplayInputsCannotUseLocalFiles() {
     try (var layout = FieldAssembly.start(Practice.VERSION)) {
       for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.REPLAY)) {
-        assertFalse(NavigationMap.load(mode, layout).ready());
+        assertFalse(FieldAssembly.loadGrid(mode, layout).ready());
       }
     }
     try (var layout = FieldAssembly.start(FieldConstants.LAYOUT.name())) {
@@ -186,35 +186,54 @@ class NavigationMapTest {
   @Test
   void readingAndReplayingAreIndependentOfFiles(@TempDir Path dir) throws IOException {
     try (var layout = FieldAssembly.start(Practice.VERSION)) {
-      var inputs = new Inputs();
+      var inputs = new MapInputs();
       var path = dir.resolve("navgrid.json");
       inputs.read(Practice.VERSION, path);
-      assertTrue(NavigationMap.validate(layout, inputs).error().contains("navgrid.json"));
+      assertTrue(FieldAssembly.validate(layout, inputs).error().contains("navgrid.json"));
       var failure = new LogTable(0);
       inputs.toLog(failure);
       Files.copy(file(Practice.VERSION), path);
-      var captured = new Inputs();
+      var captured = new MapInputs();
       captured.read(Practice.VERSION, path);
       var good = new LogTable(1);
       captured.toLog(good);
       Files.delete(path);
-      var replay = new Inputs();
+      var replay = new MapInputs();
       replay.fromLog(good);
       assertEquals(captured.json, replay.json);
-      assertTrue(NavigationMap.validate(layout, replay).ready());
+      assertTrue(FieldAssembly.validate(layout, replay).ready());
       replay.layoutId = Season.CRESCENDO.id();
-      assertFalse(NavigationMap.validate(layout, replay).ready());
+      assertFalse(FieldAssembly.validate(layout, replay).ready());
       replay.fromLog(failure);
-      assertFalse(NavigationMap.validate(layout, replay).ready());
+      assertFalse(FieldAssembly.validate(layout, replay).ready());
       replay.fromLog(new LogTable(2));
-      assertFalse(NavigationMap.validate(layout, replay).ready());
+      assertFalse(FieldAssembly.validate(layout, replay).ready());
+    }
+  }
+
+  @Test
+  void sameShapeMismatchAndIncompleteNewReplayCannotUseLegacyFallback() throws IOException {
+    try (var layout = FieldAssembly.start(Practice.VERSION)) {
+      var inputs = new MapInputs();
+      inputs.read(Practice.VERSION, file(Practice.VERSION));
+      inputs.version = 1;
+      inputs.data = Files.readString(file(Practice.VERSION).resolveSibling("practice.properties"));
+      assertFalse(FieldAssembly.validate(layout, inputs).ready());
+      inputs.matched = true;
+      assertTrue(FieldAssembly.validate(layout, inputs).ready());
+      var partial = new LogTable(1);
+      partial.put("LayoutId", Practice.VERSION);
+      partial.put("Json", inputs.json);
+      partial.put("Matched", true);
+      inputs.fromLog(partial);
+      assertFalse(FieldAssembly.validate(layout, inputs).ready());
     }
   }
 
   @Test
   void corruptMalformedOrEmptyGridNeverDefaultsToOpenSpace() throws IOException {
     try (var layout = FieldAssembly.start(Practice.VERSION)) {
-      var inputs = new Inputs();
+      var inputs = new MapInputs();
       inputs.layoutId = Practice.VERSION;
       for (String invalid :
           List.of(
@@ -227,7 +246,7 @@ class NavigationMapTest {
               "{\"field_size\":true}",
               "/*bad*/" + Files.readString(file(Practice.VERSION)))) {
         inputs.json = invalid;
-        assertFalse(NavigationMap.validate(layout, inputs).ready());
+        assertFalse(FieldAssembly.validate(layout, inputs).ready());
       }
       List<Consumer<JsonObject>> changes =
           List.of(
@@ -271,7 +290,7 @@ class NavigationMapTest {
             JsonParser.parseString(Files.readString(file(Practice.VERSION))).getAsJsonObject();
         change.accept(json);
         inputs.json = json.toString();
-        assertFalse(NavigationMap.validate(layout, inputs).ready());
+        assertFalse(FieldAssembly.validate(layout, inputs).ready());
       }
     }
   }
