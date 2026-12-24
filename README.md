@@ -47,7 +47,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ./gradlew run -PsimInput=gui
 ```
 
-在 SimGUI 把键盘或手柄映射到 0 号口，确认蓝方、Teleop 和摇杆回中，再启动机器人。按[驾驶布局](dashboards/advantagescope/README.md#驾驶训练场)安装场地和车辆，导入 `training.json`。在 AdvantageScope 选 **File → Connect to Simulator → NetworkTables (AdvantageKit)**。也可走 [FIRST Driver Station 本机入口](docs/guidance/acceptance.md#人辅助验收)。
+SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0 已映射到 0 号口。换真实手柄时仍可手动映射，确认蓝方、Teleop 和摇杆回中，再启动机器人。详见[键盘与 SimGUI](docs/guidance/acceptance.md#用键盘和-simgui)。按[驾驶布局](dashboards/advantagescope/README.md#驾驶训练场)安装场地和车辆，导入 `training.json`。在 AdvantageScope 选 **File → Connect to Simulator → NetworkTables (AdvantageKit)**。也可走 [FIRST Driver Station 本机入口](docs/guidance/acceptance.md#人辅助验收)。
 
 ![AdvantageScope 驾驶训练视图，蓝方绕桩、中央障碍、北侧直坡和红方窄门](specs/20261221-frc-simulation/assets/field-after.png)
 
