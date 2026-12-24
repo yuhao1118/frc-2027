@@ -7,9 +7,28 @@
 正式构建的视觉与定位共用 FieldAssembly 创建的 WPILib 内置 `FRC_2026_REBUILT_WELDED` 布局，2027 官方场地发布后替换 `field/` 的选择。
 SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemcore/logs`。
 
+## 动态寻路和地图
+
+桌面蓝方用 `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用预览看 `Pathfinding/Ready` 和 `ReadyReason`，使能时再取一次融合位置。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
+
+| 启动或构建 | 视觉与定位布局 | 选中的 PathPlanner 原图 | 蓝方练习终点 |
+| --- | --- | --- | --- |
+| 桌面默认或 `-PsimWorld=practice` | [practice-v3](../../../simulation/fields/practice/practice-v3.json) | [6766 训练场](../navigation/practice-v3/navgrid.json) | 绿框 (15.20, 4.00, 0°) |
+| `-PsimWorld=2024` | Crescendo | [2024.1.7](../navigation/2024/navgrid.json) | (7.25, 4.05, 0°) |
+| `-PsimWorld=2025` | Reefscape Welded | [v2025.2.7](../navigation/2025/navgrid.json) | 同上 |
+| `-PsimWorld=2026` | Rebuilt Welded | [v2026.1.2](../navigation/2026/navgrid.json) | 同上 |
+| 实车练习包 `-PpracticeBuild=practice-v3` | jar 自带 practice-v3 | 同桌面训练场 | 实车未开放 |
+| 默认实车正式包 | [FieldConstants.LAYOUT](../java/frc/robot/field/FieldConstants.java)，当前为 2026 Welded | 同 2026 | 实车未开放 |
+
+[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局，[NavigationMap](../java/frc/robot/field/NavigationMap.java) 按完整布局标识验证障碍格和目标。练习包、正式包指同一工程的两种构建选项。两包都不注册寻路自动、不绑定 Back，也不启动搜索线程。更换设备队号不会切换地图。
+
+**文件在哪里。** 用 [Gradle 的场地选择](../../../gradle/simtest.gradle) 启动，桌面每个场地从 `build/sim/<场地>/src/main/deploy/pathplanner/navgrid.json` 读取唯一选中的原图。换场地请重启。原项目 `src/main/deploy/pathplanner/` 若有 GUI 留下的同名文件，打包和运行均忽略。[实车构建](../../../build.gradle) 从 `build/deploy/<地图目录>/` 提供静态文件和 jar 内备份，目标路径为 `/home/systemcore/deploy/pathplanner/navgrid.json`。回放从[日志](../../../docs/reference/logging.md#动态寻路)恢复地图和候选。
+
+**维护和换季。** 6766 用 PathPlanner 编辑器维护训练场地图，按[实地几何](../../../simulation/fields/practice/README.md#现场怎样摆)绘制 0.20 m 栅格，墙、岛、柱外接框和坡面投影预留 0.90 m，软桩可通行。试验车 0.90 m 方形保险杠的外接圆直径约 1.27 m，动态路线绕开 1.20 m 柱门。穿门继续用固定的 `practice-obstacle`。历年原图来自 PathPlanner 发布资产，见[上游版本](../../../specs/20261224-dynamic-pathfinding/research.md)与[许可](../navigation/PathPlanner-License.txt)。Java 库只读选中的文件。2027 发布后核对围栏、标签、图源、车身和目标，再更新场地枚举、正式布局与 Gradle 选图，补独立物理几何和[地图测试](../../test/java/frc/robot/field/NavigationMapTest.java)，重跑双入口和回放。缺图时不能借用去年的图。
+
 ## 通用练习路线
 
-[练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。桌面训练有七个项目，专用实车练习包只提供四个标准项目；正式包不包含该练习场的项目与布局。手动可以按自己的路线开。运行前先摆正车身，选择项目只切换预览。自动开始会重设定位，车身还在原处。
+[练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。桌面训练有七个固定 Choreo 项目，专用实车练习包只提供四个标准项目；正式包不包含该练习场的项目与布局。手动可以按自己的路线开。固定路线运行前先摆正车身，选择项目只切换预览。固定路线开始会重设定位，车身还在原处。
 
 | 动作 | 标准自动 | 开放自动，仅桌面 | 起点与观察重点 |
 | --- | --- | --- | --- |

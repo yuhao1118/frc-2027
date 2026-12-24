@@ -2,6 +2,14 @@
 
 自动由 `pathplanning/`（轨迹装载与跟随算法）和 `opmode/auto/`（DS 可选的自动模式）配合实现。
 
+## 动态寻路
+
+- 桌面蓝方从 [PathfindOpMode](../opmode/auto/PathfindOpMode.java) 的 `practice-pathfind` 或 [ControlBindings](../controls/ControlBindings.java) 的 Back 进入同一个 [PathfindToPose](../commands/drive/PathfindToPose.java)。通过 v3 独占 Drive。禁用预览只看目标和准入。使能取 `PoseState`，不重置，不向 Choreo 注册文件。
+- 选图、布局与目标查[部署说明](../../../../deploy/README.md#动态寻路和地图)和 [NavigationMap](../field/NavigationMap.java)。只用静态栅格。外凸角空格经 `setDynamicObstacles` 给官方搜索留余量，排除起终点。原图逐段检查候选、连接段、参考与估计运动。没有合格结果就停车。
+- [PathPlannerRoute](PathPlannerRoute.java) 封装官方搜索和建轨。仅 SIM 允许一个 `LocalADStar`，进程内复用。主线程在发布位姿后读取候选，等路 1 s 内只收首条合格结果，再用库的曲率限速和时间参数化。REPLAY 只从[日志](../../../../../../docs/reference/logging.md#动态寻路)恢复原始图和候选，不重跑搜索。
+- 动态参考只用终点稳定门。距目标不超过 0.40 m 时检查短线后直接纠偏，偏差按距这段线的最短距离计。运动输出由跟随器限幅，只转一次到车体系。Drive 的 generator 独占离散化和最终轮力。
+- 改动后重跑[四场双入口](../../../../../../docs/reference/verification-scenarios.md#动态寻路)、取消、拒绝、原固定路线与回放。升级到原生 v3 后优先从规划适配和命令内部替换，保留安全检查、停车交接、回放和计时验证。实车不启用本功能。
+
 ## 轨迹装载
 
 - `TrajectoryRepository` 用裸名经 `Choreo.loadTrajectory` 装载并缓存，`AutoFactory` 在装配时预热。[PracticeRoutes](../opmode/auto/PracticeRoutes.java) 列出机器人提供的四个标准和三个开放自动。正式构建排除练习入口。回放按源日志的驾驶站 ID 和布局恢复，Schema 1 另读旧档位。场地只负责摆位，跟随器的门、超时和停车保护独立生效。

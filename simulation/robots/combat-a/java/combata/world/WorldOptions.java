@@ -63,6 +63,7 @@ public record WorldOptions(
     GRIP,
     FIELD,
     PASSAGE,
+    PATHFIND,
     CONTACT,
     TOUR,
     NORTH,
@@ -98,7 +99,7 @@ public record WorldOptions(
     boolean allowed =
         switch (exercise) {
           case MANUAL, FIELD -> true;
-          case PASSAGE -> historical;
+          case PASSAGE, PATHFIND -> historical;
           default -> !historical;
         };
     if (!allowed)

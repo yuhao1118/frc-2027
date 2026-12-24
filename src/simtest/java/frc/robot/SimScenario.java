@@ -8,6 +8,8 @@ import frc.robot.auto.AutoChecks;
 import frc.robot.auto.AutoScenarios;
 import frc.robot.course.CourseChecks;
 import frc.robot.course.CourseScenarios;
+import frc.robot.course.PathfindChecks;
+import frc.robot.course.PathfindScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
 import frc.robot.drive.DriveChecks;
@@ -149,6 +151,55 @@ record SimScenario(
               ArenaScenario::obstacle,
               List.of(ArenaChecks::obstacle),
               Exercise.OBSTACLE),
+          new SimScenario(
+              "pathfind-auto",
+              "从当前摆位绕障到绿框",
+              (s, p) -> PathfindScenarios.complete(s, p, true),
+              List.of(PathfindChecks::auto)),
+          new SimScenario(
+              "pathfind-teleop",
+              "按住 Back 绕过硬柱，停车后交还驾驶权",
+              PathfindScenarios::fromPosts,
+              List.of(PathfindChecks::acquire, PathfindChecks::returned, PathfindChecks::teleop)),
+          new SimScenario(
+              "pathfind-season-auto",
+              "历年场地自动绕障",
+              (s, p) -> PathfindScenarios.complete(s, p, true),
+              List.of(PathfindChecks::auto),
+              Exercise.PATHFIND),
+          new SimScenario(
+              "pathfind-season-teleop",
+              "历年场地按住 Back 绕障",
+              (s, p) -> PathfindScenarios.complete(s, p, false),
+              List.of(PathfindChecks::teleop),
+              Exercise.PATHFIND),
+          new SimScenario(
+              "pathfind-reject",
+              "红方与未知联盟拒绝寻路",
+              PathfindScenarios::reject,
+              List.of(
+                  r -> PathfindChecks.denied(r, 1, "RED_ALLIANCE"),
+                  r -> PathfindChecks.denied(r, 0, "UNKNOWN_ALLIANCE"))),
+          new SimScenario(
+              "pathfind-blocked-start",
+              "已定位但起点落入禁行格",
+              PathfindScenarios::blocked,
+              List.of(
+                  PathfindChecks::acquire,
+                  PathfindChecks::returned,
+                  r -> PathfindChecks.denied(r, 4, "BLOCKED_START"))),
+          new SimScenario(
+              "pathfind-cancel",
+              "松开、接管、重试、锁轮、断连、禁用和切模式",
+              PathfindScenarios::cancel,
+              List.of(
+                  r -> PathfindChecks.cancel(r, "RELEASED"),
+                  PathfindChecks::retry,
+                  r -> PathfindChecks.cancel(r, "LOCKED"),
+                  r -> PathfindChecks.cancel(r, "DISCONNECTED"),
+                  r -> PathfindChecks.cancel(r, "DISABLED"),
+                  PathfindChecks::disableAuto,
+                  PathfindChecks::resumed)),
           new SimScenario(
               "course-select",
               "切换路线预览、拒绝红方与未知联盟，再恢复蓝方",

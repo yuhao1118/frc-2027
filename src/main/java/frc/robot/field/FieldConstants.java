@@ -10,7 +10,7 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class FieldConstants {
   private FieldConstants() {}
 
-  // 2027 官方场地发布后只在这里更新选择；尺寸和标签位置直接从布局读取。
+  // 正式标签和尺寸取自本布局。换季同时核对 build.gradle 的 deploymentMap 和对应障碍图。
   public static final Fields LAYOUT = Fields.FRC_2026_REBUILT_WELDED;
 
   // 驾驶对位练习点；红方由 FieldTransforms 换边得到。

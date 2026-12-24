@@ -12,6 +12,7 @@ import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.commands.drive.FollowTrajectory.Result;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.PathfindingRig;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -37,6 +38,8 @@ import org.wpilib.driverstation.RobotState;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -49,6 +52,7 @@ class AutoFactoryTest {
   private Drive drive;
   private Elevator elevator;
   private Superstructure root;
+  private final PathfindingRig pathfinding = new PathfindingRig();
   private AutoFactory factory;
   private Superstructure.Action action;
   private Alliance side = Alliance.BLUE;
@@ -87,6 +91,7 @@ class AutoFactoryTest {
             pose,
             this::alliance,
             Timer::getTimestamp,
+            pathfinding.planner,
             Map.of(
                 "first", new AutoFactory.Route(Optional.of(line(1)), standard, false),
                 "next", new AutoFactory.Route(Optional.of(line(1.4)), standard, false),
@@ -97,6 +102,31 @@ class AutoFactoryTest {
                             new Trajectory<SwerveSample>("empty", List.of(), List.of(), List.of())),
                         standard,
                         false)));
+  }
+
+  @Test
+  void switchingPreviewsDoesNotSearchOrResetAndStartUsesLatestPose() {
+    var dynamic = factory.pathfind();
+    var preview = new Pose2d(5, 4, Rotation2d.ZERO);
+    drive.resetPose(preview);
+    factory.preview("first");
+    dynamic.preview();
+    dynamic.clearPreview();
+    factory.preview("next");
+    dynamic.preview();
+    assertEquals(0, pathfinding.planner.requestId());
+    assertEquals(preview, pose.getPose());
+    var actual = new Pose2d(5.35, 4.35, Rotation2d.fromDegrees(10));
+    drive.resetPose(actual);
+    scheduler.schedule(dynamic);
+    tick(1);
+    assertEquals(1, pathfinding.submitted);
+    assertEquals(actual.getTranslation(), pathfinding.start);
+    assertEquals(actual, pose.getPose());
+    assertTrue(io.stopped);
+    scheduler.cancel(dynamic);
+    assertTrue(io.stopped);
+    assertTrue(scheduler.isRunning(graph));
   }
 
   @AfterEach

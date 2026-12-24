@@ -16,6 +16,14 @@ public final class TrajectoryConstants {
   public static final double MAX_ACCELERATION_METERS_PER_SECOND_SQUARED = 3;
   public static final double SETTLE_TIMEOUT_SECONDS = 1;
 
+  // 库按较低速度生成参考，给跟随器留出纠偏余量。底盘请求仍受四项公共上限约束。
+  public static final double PATHFIND_REFERENCE_SPEED = 1.70;
+  public static final double PATHFIND_REFERENCE_ACCELERATION = 1.15;
+  public static final double PATHFIND_SPEED = 2;
+  public static final double PATHFIND_ACCELERATION = 2;
+  public static final double PATHFIND_OMEGA = 3;
+  public static final double PATHFIND_ANGULAR_ACCELERATION = 6;
+
   // 过点门控参数。
   public static final double PASS_TOLERANCE_METERS = 0.10;
   public static final double SETTLE_POSITION_METERS = 0.03;
@@ -39,6 +47,18 @@ public final class TrajectoryConstants {
             SETTLE_SPEED_METERS_PER_SECOND,
             SETTLE_OMEGA_RADIANS_PER_SECOND,
             SETTLE_STABLE_SECONDS));
+  }
+
+  public static Tuning pathfindTuning() {
+    return new Tuning(
+        Drive.TRANSLATION_KP,
+        Drive.HEADING_KP,
+        PATHFIND_SPEED,
+        PATHFIND_ACCELERATION,
+        PATHFIND_ANGULAR_ACCELERATION,
+        ADVANCE_WINDOW_SECONDS,
+        GATE_CORRECTION_TIMEOUT_SECONDS,
+        SWEEP_MAX_STEP_METERS);
   }
 
   /** 跟随器调参：增益沿用 Drive 示例值，限速用标定路线限制。 */

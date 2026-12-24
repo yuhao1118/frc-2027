@@ -10,6 +10,7 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.pathplanning.PathfindingRig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
@@ -61,6 +62,8 @@ class RobotContainerTest {
     boolean align;
     boolean lateral;
     boolean heading;
+    boolean pathfind;
+    double turn;
     boolean up;
     double left;
     double forward = 1;
@@ -77,11 +80,14 @@ class RobotContainerTest {
       inputs.alignPose = align;
       inputs.lateralAlign = lateral;
       inputs.holdHeading = heading;
+      inputs.pathfind = pathfind;
+      inputs.turn = turn;
       inputs.left = left;
     }
   }
 
   private final Scheduler scheduler = Scheduler.getDefault();
+  private final PathfindingRig pathfinding = new PathfindingRig();
   private Driver driver;
   private DriverControls controls;
   private FakeDriveIO io;
@@ -152,7 +158,17 @@ class RobotContainerTest {
         new RobotContainer(
             poseState,
             new RobotContainer.Modules(
-                drive, controls, vision, layout, elevator, lights, power, powerState, null, null));
+                drive,
+                controls,
+                vision,
+                layout,
+                pathfinding.planner,
+                elevator,
+                lights,
+                power,
+                powerState,
+                null,
+                null));
     setMode(RobotMode.TELEOPERATED, true);
   }
 
@@ -519,6 +535,125 @@ class RobotContainerTest {
     setAlliance(AllianceStationID.BLUE_2);
     drive.resetPose(new Pose2d(3, 3, Rotation2d.ZERO));
     startDriving();
+  }
+
+  private void back(boolean pressed) {
+    driver.pathfind = pressed;
+    tick();
+  }
+
+  @Test
+  void backRespondsToBothOverrideThresholdsAndSuppressesStart() {
+    startAligned();
+    drive.resetPose(new Pose2d(3, 3, Rotation2d.fromDegrees(40)));
+    driver.reset = true;
+    driver.turn = .15;
+    driver.forward = .25;
+    back(true);
+    assertTrue(owns("PathfindToPose"));
+    assertEquals(Rotation2d.ZERO, controls.driveRequest().forwardDirection());
+    driver.turn = .151;
+    tick();
+    driver.forward = 0;
+    driver.turn = 0;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    back(false);
+    assertEquals(Rotation2d.ZERO, controls.driveRequest().forwardDirection());
+    back(true);
+    assertTrue(owns("PathfindToPose"));
+    driver.forward = .20;
+    driver.left = .16;
+    tick();
+    driver.left = 0;
+    driver.forward = 0;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    assertEquals(2, pathfinding.submitted);
+  }
+
+  @Test
+  void backConflictsSuppressAllAssistsUntilReleasedAndLockWins() {
+    startAligned();
+    driver.align = true;
+    back(true);
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.align = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    back(false);
+    back(true);
+    assertTrue(owns("PathfindToPose"));
+    driver.lateral = true;
+    tick();
+    back(false);
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.lateral = false;
+    tick();
+    driver.heading = true;
+    tick();
+    assertTrue(owns("DriveWithHeading"));
+    back(true);
+    assertInstanceOf(TeleopDrive.class, owner());
+    driver.heading = false;
+    back(false);
+    back(true);
+    driver.lock = true;
+    tick();
+    assertEquals("LockWheels", owner().name());
+    driver.lock = false;
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    assertEquals(2, pathfinding.submitted);
+  }
+
+  @Test
+  void disconnectDisableAndModeChangesRequireAFreshBackPress() {
+    startAligned();
+    back(true);
+    assertTrue(owns("PathfindToPose"));
+    driver.connected = false;
+    back(false);
+    driver.connected = true;
+    back(true);
+    assertInstanceOf(TeleopDrive.class, owner());
+    back(false);
+    back(true);
+    assertTrue(owns("PathfindToPose"));
+    setMode(RobotMode.TELEOPERATED, false);
+    tick();
+    setMode(RobotMode.AUTONOMOUS, true);
+    tick();
+    assertFalse(owns("PathfindToPose"));
+    setMode(RobotMode.TELEOPERATED, true);
+    tick();
+    tick();
+    assertInstanceOf(TeleopDrive.class, owner());
+    back(false);
+    back(true);
+    assertTrue(owns("PathfindToPose"));
+    assertEquals(3, pathfinding.submitted);
+  }
+
+  @Test
+  void pressingBackWhileMovingOrWithUnknownSideDoesNotArmALaterStart() {
+    startAligned();
+    io.measuredVelocity.vx = .3;
+    back(true);
+    io.measuredVelocity.vx = 0;
+    tick();
+    tick();
+    assertEquals(0, pathfinding.submitted);
+    assertInstanceOf(TeleopDrive.class, owner());
+    back(false);
+    setAlliance(AllianceStationID.UNKNOWN);
+    back(true);
+    setAlliance(AllianceStationID.BLUE_2);
+    tick();
+    assertEquals(0, pathfinding.submitted);
+    back(false);
+    back(true);
+    assertEquals(1, pathfinding.submitted);
   }
 
   @Test

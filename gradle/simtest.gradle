@@ -1,5 +1,6 @@
 // 桌面运行复用 GradleRIO 的 run/JNI 配置。只在请求场景时替换该次 JVM 的入口。
 // 行为断言在另一个 JVM 读原始日志，避免 RobotBase 关闭进程吞掉测试失败。
+import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
 
@@ -109,6 +110,16 @@ tasks.register('simScenarios', JavaExec) {
     classpath = sourceSets.simtest.runtimeClasspath
 }
 
+// 各场地的桌面 deploy 隔离，Sync 只管理部署子目录，不能清空手柄和窗口设置。
+def world = providers.gradleProperty('simWorld').getOrElse('practice')
+if (!(world in ['practice','2024','2025','2026'])) throw new GradleException("未知场地 $world，使用 practice、2024、2025 或 2026")
+def simDirectory = layout.buildDirectory.dir("sim/$world").get().asFile
+def stageSimDeploy = tasks.register('stageSimDeploy', Sync) {
+    into new File(simDirectory, 'src/main/deploy')
+    from('src/main/deploy') { exclude 'pathplanner/navgrid.json' }
+    stageNavigation(delegate, world == 'practice' ? 'practice-v3' : world)
+}
+
 tasks.named('run', JavaExec) {
     if (!(input in ['none', 'gui', 'ds'])) throw new GradleException("未知 simInput: $input")
     if (System.getenv('AKIT_LOG_PATH') != null && System.getenv('HALSIM_EXTENSIONS')) {
@@ -124,8 +135,8 @@ tasks.named('run', JavaExec) {
     if (project.hasProperty('practiceBuild')) throw new GradleException('practiceBuild 仅选择实车练习部署包，桌面 run 已默认练习场')
     if (project.hasProperty('trial')) throw new GradleException('视觉权重由车上的 VisionConfig 决定，请修改配置重新运行')
     if (scenario == null && project.hasProperty('pace')) throw new GradleException('手动运行时请在驾驶站选择标准或开放路线')
-    def world = providers.gradleProperty('simWorld').getOrElse('practice')
-    if (!(world in ['practice','2024','2025','2026'])) throw new GradleException("未知场地 $world，使用 practice、2024、2025 或 2026")
+    dependsOn stageSimDeploy
+    workingDir simDirectory
     if (project.hasProperty('pace') && (!(scenario in ['course-auto','course-cancel','course-blocked','course-select']) ||
             !(project.property('pace') in ['standard','open']))) {
         throw new GradleException('pace 仅用于脚本选择 standard 或 open 自动')
@@ -138,6 +149,16 @@ tasks.named('run', JavaExec) {
     // 只对有物理世界的桌面进程配置低停顿收集器。主循环和 Phoenix 设备仍用原周期。
     jvmArgs '-Xms256m', '-Xmx512m', '-XX:+UseZGC', '-XX:TieredStopAtLevel=1'
     if (scenario == null) {
+        systemProperty 'frc.log', file('logs').absolutePath
+        if (input == 'gui') {
+            doFirst {
+                // 首次使用仓库布局。SimGUI 退出后的个人修改留在该场地的工作目录。
+                fileTree(projectDir) { include 'simgui*.json' }.each { config ->
+                    def local = new File(simDirectory, config.name)
+                    if (!local.exists()) Files.copy(config.toPath(), local.toPath())
+                }
+            }
+        }
         classpath = sourceSets.simhardware.runtimeClasspath
         return
     }

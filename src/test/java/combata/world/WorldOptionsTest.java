@@ -100,6 +100,22 @@ class WorldOptionsTest {
   }
 
   @Test
+  void pathfindingKeepsHistoricalWorldsSeparateFromPractice() {
+    var props = new Properties();
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.PATHFIND, props));
+    for (var world : List.of("2024", "2025", "2026")) {
+      props.setProperty("frc.field", world);
+      props.setProperty("frc.sim.pose", "2.25,4.05,0");
+      var options = WorldOptions.parse(Exercise.PATHFIND, props);
+      assertEquals(Season.forWorld(world).id(), options.layoutId());
+      assertEquals(2.25, options.initialPose().getX());
+      assertThrows(
+          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.STANDARD, props));
+    }
+  }
+
+  @Test
   void acceptsOnlyTheSelectedPowerExperiment() {
     var props = new Properties();
     var base = WorldOptions.parse(Exercise.POWER, props);

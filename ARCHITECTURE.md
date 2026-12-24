@@ -63,6 +63,8 @@ public void robotPeriodic() {
 
 ## 3. 线程与所有权
 
+动态寻路仅在 SIM 中使用 PathPlanner 自带的一个 `LocalADStar` 搜索线程。线程只按栅格搜索，主线程在调度前读取并记录新候选，命令在主线程验证路径、生成轨迹并发令。实车不启动搜索，REPLAY 从日志恢复原始地图与候选。
+
 ### 采样与仿真
 
 Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数和各信号时间戳，送入最多 256 样本的队列。主线程排空并记录；满队列丢弃最旧样本并增加计数。Logger 的异步写盘线程负责复制表后的落盘，决策不在那里执行。
@@ -112,6 +114,8 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 `RobotContainer` 构造时调用 [ControlBindings.install](src/main/java/frc/robot/controls/ControlBindings.java)，安装默认驾驶和全局按钮绑定。`DriverControls` 对已记录的按键仲裁一次。对位命令启动时按已知联盟冻结目标，未知联盟时停车。`AutoFactory` 持有轨迹缓存，在禁用期间按选中的路线预览。
 
+桌面另有一条[动态寻路入口](src/main/java/frc/robot/pathplanning/AGENTS.md#动态寻路)。自动 `practice-pathfind` 和手动 Back 共用 `PathfindToPose`，在当前场地从 `PoseState` 取本次起点。`PathPlannerRoute` 在装配期读取已选地图，周期内只交付首条通过检查的时间轨迹。`GatedTrajectoryFollower` 复用终点稳定门，Drive 始终掌握最终轮力。寻路不改变场地基准。
+
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。
 
 `Lights.installPersistent` 提交联盟色、故障和警告任务，在 `Lights.render` 内续租。辅助命令通过 `WithLights.decorate` 并行运行灯效租期与原命令，任一结束就取消另一个。装饰后保留原资源要求，Lights 不成为命令资源。
@@ -130,6 +134,6 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
-Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的老日志使用 2026 Welded，缺一项或未知版直接报错。正式包排除练习场资源与综合训练 OpMode，保留赛季样例 `straight`、`arc`、`example`。桌面 `run` 使用独立仿真 source set，物理库和设备服务不会进入实车 JAR。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
+Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个固定练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的老日志使用 2026 Welded，缺一项或未知版直接报错。正式包排除练习场资源与综合训练 OpMode，保留赛季样例 `straight`、`arc`、`example`。桌面 `run` 使用独立仿真 source set，物理库和设备服务不会进入实车 JAR。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

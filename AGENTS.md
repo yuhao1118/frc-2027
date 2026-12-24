@@ -29,7 +29,7 @@
 | 装配与周期 | `Robot` → `RobotContainer.create` 和唯一构造器。容器只连依赖、周期与关闭，不做控制决策。 |
 | 新机构、电梯动作与流程 | `subsystems/<name>/` 的机构、Config、Assembly 和 IO → 容器接线 → `superstructure/` 流程 → `controls/ControlBindings`。电梯无默认命令，到位后由 TalonFX 保持，状态转移在 `ElevatorGraph`。 |
 | 手柄、驾驶与辅助 | `controls/` 记录输入、仲裁优先级并安装绑定 → `commands/drive/` 处理驾驶、保向和对位 → `Drive.runVelocity`。定位不足、接管或超时按命令退出停车。 |
-| 自动路线与跟随 | [部署资源](src/main/deploy/README.md)中的 Choreo `.traj` → `AutoFactory` 登记裸名和预热 → `opmode/auto/` 的 `@Autonomous` 路线与预览。纯算法和门容差在 `pathplanning/`。 |
+| 自动路线与跟随 | [部署资源](src/main/deploy/README.md)中的 Choreo `.traj` → `AutoFactory` 登记裸名和预热 → `opmode/auto/` 的 `@Autonomous` 路线与预览。动态入口从 `PathfindOpMode` 或 `ControlBindings` 到 `PathfindToPose`，选图见 `field/NavigationMap`。纯算法和门容差在 `pathplanning/`。 |
 | 场地、视觉和定位 | `field/` 负责赛季几何、布局和换边，容器和视觉共用原生 Field。`subsystems/vision/` 筛选 `lib/vision/AprilTagFrame`，底盘内部融合。 |
 | 训练场、桌面物理和练习自动 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，自动走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
 | 全局状态与配电 | [状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)列出生产方和读取方。配电判断在 `subsystems/power/`。 |
@@ -54,7 +54,7 @@
 - **上层流程只有一张根图**。上层流程只在 `Superstructure.buildRootGraph()` 定义，请求只入队，不为一次请求新建状态机；OpMode `start` 构图并调度，`end` 只取消这张根图，不调用 `cancelAll`。
 - **绑定在初始化阶段创建**。默认命令和按钮绑定在 `RobotContainer` 构造时由 `ControlBindings.install` 安装。此时驾驶站尚未确定运行模式，绑定全局有效。在某个模式运行期间创建的绑定随该模式结束而移除。
 - **仿真与实车同一套控制链**。运动机构的 Sim IO 继承真实 IO，交出本次装配的模拟设备端。闭环、限流和设备配置交给厂商仿真。车体、轮轴、供电与相机成像归 `simulation/`。控制程序只用传感器读数，定位重置不移动模型。
-- **固定周期顺序**：读输入并更新位姿估计与电源保护 → 调度 → 发布配电档位 → 各机构输出 → 灯效。`periodic()` 不重复读取或融合；控制与定位决策留在主线程。除采样缓存、官方仿真和[桌面物理子步](src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)外，允许 REAL/SIM 全车共用一个 `TalonFXLimitWriter`，仅在目标变化、失败后的有限重试或重同步时由 IO 写 TalonFX 限流组并回传结果。REPLAY 不建写入线程。
+- **固定周期顺序**：读输入并更新位姿估计与电源保护 → 调度 → 发布配电档位 → 各机构输出 → 灯效。`periodic()` 不重复读取或融合；控制与定位决策留在主线程。除采样缓存、官方仿真和[桌面物理子步](src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)外，允许 REAL/SIM 全车共用一个 `TalonFXLimitWriter`，仅在目标变化、失败后的有限重试或重同步时由 IO 写 TalonFX 限流组并回传结果。REPLAY 不建写入线程。仅 SIM 的[动态寻路](src/main/java/frc/robot/pathplanning/AGENTS.md)允许复用一个官方 `LocalADStar` 搜索线程，主线程接收候选、校验并跟随，回放只恢复记录的输入。
 - **融合归底盘，位姿只读 PoseState**。容器先创建 `PoseState` 再装配 Drive。Drive 独占 `DrivePoseEstimator`，定位边界只暴露 `resetPose`、`addVisionObservation`、`sampleHeading`、`rawHeading` 和 `publishState`。里程计先按采样时刻更新，Vision 再按曝光时刻交付合格观测，融合结束统一发布。位姿、速度、定位健康和预测从 `PoseState` 读，状态日志在 `RobotState/Pose/*`。Phoenix 位姿只作诊断，不二次融合，物理真值不读估计器。
 - **全局状态只放在 robotstate**。跨模块共享的传感器、解算结果等用一个 `XxxState`。生产方每周期发布一次，状态类保存最新值并记日志，消费方只读，不另缓存或访问生产方内部对象。位姿重置的即时发布见[状态规则](src/main/java/frc/robot/robotstate/AGENTS.md)。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；不虚构第二队号。联盟与时间同属框架全局状态：由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，自动、常驻灯效与驾驶视角共用这一入口；不在 `DriverIO` 复制记录，未知保持 empty 不兜底为蓝，回放由框架 `DriverStation/AllianceStation` 恢复。

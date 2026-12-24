@@ -9,6 +9,7 @@ import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
+import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import frc.robot.subsystems.power.PowerManager.Load;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
@@ -88,6 +89,12 @@ public final class Drive implements Mechanism, AutoCloseable {
 
     // generator 与物理导出共用模型，模块配置保持每台底盘独立。
     var model = config.drive();
+    generator = new SwerveSetpointGenerator(robotConfig(model), model.maxSteerRate());
+    kinematics = new SwerveDriveKinematics(model.moduleTranslations());
+  }
+
+  /** 轨迹时间参数化与轮组目标生成使用同一车模，轮力只由后者输出。 */
+  public static RobotConfig robotConfig(DriveModel model) {
     var motor = MotorModels.create(model.motor());
     var module =
         new ModuleConfig(
@@ -98,12 +105,8 @@ public final class Drive implements Mechanism, AutoCloseable {
             model.driveRatio(),
             model.slipCurrentAmps(),
             1);
-    generator =
-        new SwerveSetpointGenerator(
-            new RobotConfig(
-                model.massKg(), model.inertiaKgMetersSquared(), module, model.moduleTranslations()),
-            model.maxSteerRate());
-    kinematics = new SwerveDriveKinematics(model.moduleTranslations());
+    return new RobotConfig(
+        model.massKg(), model.inertiaKgMetersSquared(), module, model.moduleTranslations());
   }
 
   public List<String> limitReadIssues() {
@@ -268,7 +271,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   /** 驱动模型：质量、几何、增益与限速；命令按此整形驾驶输入。 */
-  public DriveConfig.DriveModel driveModel() {
+  public DriveModel driveModel() {
     return config.drive();
   }
 

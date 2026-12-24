@@ -61,9 +61,15 @@ public final class AutoScenarios {
     cancelArc(session, pose);
     session.select(Mode.TELEOP, "Teleop");
     session.enable();
-    var start = new Pose2d(2, 2, Rotation2d.ZERO);
+    returnTo(session, pose, new Pose2d(2, 2, Rotation2d.ZERO));
+    session.disable();
+    complete(session, pose, "arc");
+  }
+
+  /** 各项起步试验复用手柄回车，只允许在已确认的场地坐标内操作。 */
+  public static void returnTo(SimSession session, PoseState pose, Pose2d start) {
     session.driveUntil(
-        "按融合位置开回弧线起点",
+        "按融合位置开回测试起点",
         () -> toward(pose.getPose(), start),
         () -> {
           var delta = start.relativeTo(pose.getPose());
@@ -72,8 +78,6 @@ public final class AutoScenarios {
               && Math.abs(delta.getRotation().getDegrees()) < .5;
         });
     session.hold("确认停车", GamepadState.xbox(), .55);
-    session.disable();
-    complete(session, pose, "arc");
   }
 
   // 只读车上的估计位置，按驾驶输入的死区和平方曲线拨杆，不从场地取真值。

@@ -6,11 +6,13 @@ package frc.robot.controls;
 import frc.robot.commands.drive.DriveLateralAlign;
 import frc.robot.commands.drive.DriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
+import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.PathPlannerRoute;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.lights.Lights;
@@ -42,6 +44,7 @@ public final class ControlBindings {
       PoseState poseState,
       Lights lights,
       Superstructure superstructure,
+      PathPlannerRoute planner,
       DoubleSupplier clock) {
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
     drive.setDefaultCommand(new TeleopDrive(drive, poseState, controls::driveRequest));
@@ -78,6 +81,13 @@ public final class ControlBindings {
           .and(() -> controls.assist() == mode)
           .whileTrue(
               alignmentCommand(mode, drive, poseState, alliance, field, controls, lights, clock));
+    }
+
+    if (planner.map().ready()) {
+      controls.enablePathfind();
+      teleopConnected
+          .and(() -> controls.assist() == Assist.PATHFIND)
+          .whileTrue(new PathfindToPose(drive, poseState, alliance, clock, planner, controls));
     }
 
     // 只接受 Start 本身的上升沿，松开辅助键不会补执行方向重置。

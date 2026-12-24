@@ -7,6 +7,7 @@ import choreo.trajectory.Trajectory;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.geometry.Twist2d;
@@ -125,20 +126,25 @@ public final class GatedTrajectoryFollower {
     TIMEOUT
   }
 
+  /** 两种轨迹只需提供场地位姿与场地速度。 */
+  public record Reference(Pose2d pose, ChassisVelocities fieldSpeeds) {}
+
   /** 单周期输出：场地相对速度、参考进度、当前门序号与是否卡住。 */
   public record Result(
       Status status,
       ChassisVelocities fieldRelativeVelocity,
       double phaseSeconds,
       int gateIndex,
-      boolean clamped) {}
+      boolean clamped,
+      Pose2d target) {}
 
   private static final double TIME_EPSILON = 1e-6;
 
-  private final Trajectory<SwerveSample> trajectory;
+  private final DoubleFunction<Reference> reference;
   private final List<Gate> gates;
   private final Tuning tuning;
   private final double totalTime;
+  private final double maxOmega;
 
   private double phase;
   private int gateIndex;
@@ -157,15 +163,35 @@ public final class GatedTrajectoryFollower {
 
   public GatedTrajectoryFollower(
       Trajectory<SwerveSample> trajectory, GateConfig config, Tuning tuning) {
-    this.trajectory = trajectory;
+    reference =
+        time -> {
+          var sample = trajectory.sampleAt(time, false).orElseThrow();
+          return new Reference(
+              sample.getPose(), new ChassisVelocities(sample.vx, sample.vy, sample.omega));
+        };
     this.gates = config.buildGates(trajectory);
     this.tuning = tuning;
     totalTime = trajectory.getTotalTime();
+    maxOmega = Double.POSITIVE_INFINITY;
+  }
+
+  /** 动态路线只有终点停车门，包括原地调朝向的零时长参考。 */
+  public GatedTrajectoryFollower(
+      double duration, Pose2d goal, DoubleFunction<Reference> reference) {
+    this.reference = reference;
+    totalTime = duration;
+    maxOmega = TrajectoryConstants.PATHFIND_OMEGA;
+    gates =
+        List.of(
+            new Gate(
+                duration, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle()));
+    tuning = TrajectoryConstants.pathfindTuning();
   }
 
   public Result step(double now, Pose2d pose, ChassisVelocities robotRelativeVelocity) {
     if (status != Status.RUNNING) {
-      return new Result(status, new ChassisVelocities(), phase, gateIndex, false);
+      return new Result(
+          status, new ChassisVelocities(), phase, gateIndex, false, reference.apply(phase).pose());
     }
     double dt = 0;
     if (lastNowSet) {
@@ -175,14 +201,14 @@ public final class GatedTrajectoryFollower {
     lastNow = now;
 
     advancePhase(dt);
-    var sample = trajectory.sampleAt(phase, false).orElseThrow();
+    var sample = reference.apply(phase);
     boolean clampedNow = isClampedAtGate();
     // 卡在 settle 门时才按剩余距离降速（要停车）；pass 门让前馈带车流过，不降速。
     boolean convergingToStop =
         clampedNow && gateIndex < gates.size() && gates.get(gateIndex).kind() == Kind.SETTLE;
 
     var raw = fieldVelocity(sample, pose);
-    var command = smooth(raw, convergingToStop, sample.getPose(), pose, dt);
+    var command = smooth(raw, convergingToStop, sample.pose(), pose, dt);
 
     updateTimeout(now, clampedNow);
     if (status == Status.RUNNING) {
@@ -200,7 +226,7 @@ public final class GatedTrajectoryFollower {
 
     lastPose = pose;
     lastCommand = command;
-    return new Result(status, command, phase, gateIndex, clampedNow);
+    return new Result(status, command, phase, gateIndex, clampedNow, sample.pose());
   }
 
   private void advancePhase(double dt) {
@@ -217,14 +243,15 @@ public final class GatedTrajectoryFollower {
 
   // 跟随和纠偏都用轨迹速度前馈加位置反馈。进度暂停时，pass 保留过点速度，settle 前馈为零。
   // 终点稳定期间由 step 直接请求零速度。
-  private ChassisVelocities fieldVelocity(SwerveSample sample, Pose2d pose) {
-    double xError = sample.x - pose.getX();
-    double yError = sample.y - pose.getY();
-    double headingError = sample.getPose().getRotation().minus(pose.getRotation()).getRadians();
+  private ChassisVelocities fieldVelocity(Reference sample, Pose2d pose) {
+    double xError = sample.pose().getX() - pose.getX();
+    double yError = sample.pose().getY() - pose.getY();
+    double headingError = sample.pose().getRotation().minus(pose.getRotation()).getRadians();
+    var velocity = sample.fieldSpeeds();
     return new ChassisVelocities(
-        sample.vx + tuning.kpXy() * xError,
-        sample.vy + tuning.kpXy() * yError,
-        sample.omega + tuning.kpHeading() * headingError);
+        velocity.vx + tuning.kpXy() * xError,
+        velocity.vy + tuning.kpXy() * yError,
+        velocity.omega + tuning.kpHeading() * headingError);
   }
 
   // 限速与限加速度：向 settle 停车点收敛时按剩余距离降速，平移合速度与角速度分别限制本周变化量。
@@ -264,7 +291,7 @@ public final class GatedTrajectoryFollower {
     double omega =
         Math.clamp(raw.omega, lastCommand.omega - maxOmegaStep, lastCommand.omega + maxOmegaStep);
 
-    return new ChassisVelocities(vx, vy, omega);
+    return new ChassisVelocities(vx, vy, Math.clamp(omega, -maxOmega, maxOmega));
   }
 
   private void validateGate(double now, Pose2d pose, ChassisVelocities velocity) {
@@ -325,8 +352,7 @@ public final class GatedTrajectoryFollower {
     return distance <= tol;
   }
 
-  private static double pointToSegmentDistance(
-      Translation2d point, Translation2d a, Translation2d b) {
+  static double pointToSegmentDistance(Translation2d point, Translation2d a, Translation2d b) {
     double dx = b.getX() - a.getX();
     double dy = b.getY() - a.getY();
     double lenSq = dx * dx + dy * dy;

@@ -52,6 +52,8 @@ class FieldStartupTest {
             1, 2, 1, .4, 2, 3, .7, 4, 5, .6, new double[] {1, 2, 3, 4}, new double[] {5, 6, 7, 8});
     for (var season : Season.values()) {
       try (var loaded = FieldAssembly.start(season.id())) {
+        assertEquals(season.id(), loaded.layoutId());
+        assertTrue(loaded.supportsNavigation());
         var field = loaded.field();
         var red = blue.flipped();
         var preview = FieldTransforms.forAlliance(blue.getPose(), true);
@@ -87,6 +89,8 @@ class FieldStartupTest {
   void practiceUsesBlueCoordinatesAndRestoresPreviousTransform() {
     var prior = ChoreoAllianceFlipUtil.getFlipper();
     try (var scene = FieldAssembly.start(Practice.VERSION)) {
+      assertEquals(Practice.VERSION, scene.layoutId());
+      assertTrue(scene.supportsNavigation());
       var field = scene.field();
       assertEquals(14, field.getTags().size());
       assertEquals(16.518, field.getFieldLength());

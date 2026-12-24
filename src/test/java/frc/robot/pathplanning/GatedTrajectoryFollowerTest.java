@@ -8,6 +8,7 @@ import choreo.trajectory.EventMarker;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import frc.robot.pathplanning.GatedTrajectoryFollower.GateConfig;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Reference;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tolerance;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
@@ -44,6 +45,56 @@ class GatedTrajectoryFollowerTest {
               t, 2 + 3 * u, 2, 0, 3 * dudt, 0, 0, 0, 0, 0, new double[4], new double[4]));
     }
     return new Trajectory<>("test", samples, List.of(0), events);
+  }
+
+  @Test
+  void dynamicCorrectionsLimitTranslationAndRotationEvenAtTheStopGate() {
+    var atGoal = pose(5, 2);
+    var reference = new Reference(atGoal, new ChassisVelocities());
+    var follower = new GatedTrajectoryFollower(0, atGoal, t -> reference);
+    var pose = new Pose2d(2, 2, Rotation2d.PI);
+    var last = new ChassisVelocities();
+    for (int step = 0; step < 80; step++) {
+      var output = follower.step(step * DT, pose, new ChassisVelocities());
+      var speed = output.fieldRelativeVelocity();
+      assertTrue(Math.hypot(speed.vx, speed.vy) <= 2);
+      assertTrue(Math.abs(speed.omega) <= 3);
+      assertTrue(Math.hypot(speed.vx - last.vx, speed.vy - last.vy) <= 2 * DT + 1e-9);
+      assertTrue(Math.abs(speed.omega - last.omega) <= 6 * DT + 1e-9);
+      last = speed;
+    }
+    assertEquals(3, Math.abs(last.omega), 1e-9);
+  }
+
+  @Test
+  void identicalSamplesHaveIdenticalLimitsAndStopGates() {
+    var line = straightLine(4, List.of());
+    var fixed =
+        new GatedTrajectoryFollower(
+            line, TrajectoryConstants.gateConfig(), TrajectoryConstants.pathfindTuning());
+    var dynamic =
+        new GatedTrajectoryFollower(
+            4,
+            pose(5, 2),
+            time -> {
+              var s = line.sampleAt(time, false).orElseThrow();
+              return new Reference(s.getPose(), new ChassisVelocities(s.vx, s.vy, s.omega));
+            });
+    for (int i = 0; i <= 420; i++) {
+      double t = i * .01;
+      var sample = line.sampleAt(t, false).orElseThrow();
+      var velocity = new ChassisVelocities(sample.vx, sample.vy, sample.omega);
+      var a = fixed.step(t, sample.getPose(), velocity);
+      var b = dynamic.step(t, sample.getPose(), velocity);
+      assertEquals(a.phaseSeconds(), b.phaseSeconds());
+      assertEquals(a.clamped(), b.clamped());
+      assertEquals(a.target(), b.target());
+      assertEquals(a.status(), b.status());
+      assertEquals(a.fieldRelativeVelocity().vx, b.fieldRelativeVelocity().vx);
+      assertEquals(a.fieldRelativeVelocity().vy, b.fieldRelativeVelocity().vy);
+      assertEquals(a.fieldRelativeVelocity().omega, b.fieldRelativeVelocity().omega);
+      if (i == 420) assertEquals(Status.SUCCESS, b.status());
+    }
   }
 
   private static Pose2d pose(double x, double y) {

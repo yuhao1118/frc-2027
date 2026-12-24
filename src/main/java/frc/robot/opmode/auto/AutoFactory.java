@@ -8,9 +8,11 @@ import frc.robot.Constants;
 import frc.robot.Constants.Mode;
 import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
+import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
+import frc.robot.pathplanning.PathPlannerRoute;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.TrajectoryRepository;
 import frc.robot.robotstate.PoseState;
@@ -37,14 +39,16 @@ public final class AutoFactory {
   private final PoseState poseState;
   private final Supplier<Optional<Alliance>> alliance;
   private final DoubleSupplier clock;
+  private final PathPlannerRoute planner;
 
   public AutoFactory(
       Drive drive,
       PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
       DoubleSupplier clock,
-      FieldAssembly layout) {
-    this(drive, poseState, alliance, clock, loadRoutes(layout, Constants.MODE));
+      FieldAssembly layout,
+      PathPlannerRoute planner) {
+    this(drive, poseState, alliance, clock, planner, loadRoutes(layout, Constants.MODE));
   }
 
   AutoFactory(
@@ -52,7 +56,9 @@ public final class AutoFactory {
       PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
       DoubleSupplier clock,
+      PathPlannerRoute planner,
       Map<String, Route> routes) {
+    this.planner = planner;
     this.routes = Map.copyOf(routes);
     this.drive = drive;
     this.poseState = poseState;
@@ -89,6 +95,11 @@ public final class AutoFactory {
       var path = repository.load(entry.file()).filter(t -> t.name().equals(entry.file()));
       loaded.put(entry.menu(), new Route(path, entry.limits(), true));
     }
+  }
+
+  /** 动态目标单独预览和调度，不进入 Choreo 文件表，也不走首段的位姿重置。 */
+  PathfindToPose pathfind() {
+    return new PathfindToPose(drive, poseState, alliance, clock, planner);
   }
 
   /** 供 OpMode 与测试按名取自动命令；Hold 锁轮，其余为轨迹跟随，未知名称停车。 */

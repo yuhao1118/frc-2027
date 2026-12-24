@@ -24,11 +24,13 @@ public final class DriverControls {
     NONE,
     HEADING,
     LATERAL,
-    POSE
+    POSE,
+    PATHFIND
   }
 
   private Assist active = Assist.NONE;
   private boolean waitForRelease;
+  private boolean pathfindEnabled;
   private final DriverIO io;
   // 联盟取自框架 DriverStation（容器统一入口），与系统时钟同类全局状态。
   private final Supplier<Optional<Alliance>> alliance;
@@ -86,7 +88,13 @@ public final class DriverControls {
       suppressAssist();
       return;
     }
-    if (inputs.alignPose) {
+    // Back 与旧辅助不互相抢占，冲突后必须全部松开。原有三个辅助之间仍按原优先级。
+    if (pathfindHeld()) {
+      if (alignmentHeld()) suppressAssist();
+      else active = Assist.PATHFIND;
+    } else if (active == Assist.PATHFIND) {
+      suppressAssist();
+    } else if (inputs.alignPose) {
       active = Assist.POSE;
     } else if (active == Assist.POSE) {
       suppressAssist();
@@ -99,12 +107,24 @@ public final class DriverControls {
     }
   }
 
-  void suppressAssist() {
+  void enablePathfind() {
+    pathfindEnabled = true;
+  }
+
+  public boolean pathfindHeld() {
+    return pathfindEnabled && inputs.pathfind;
+  }
+
+  public void suppressAssist() {
     waitForRelease = true;
     active = Assist.NONE;
   }
 
   boolean assistHeld() {
+    return pathfindHeld() || alignmentHeld();
+  }
+
+  public boolean alignmentHeld() {
     return inputs.alignPose || inputs.lateralAlign || inputs.holdHeading;
   }
 

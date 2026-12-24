@@ -80,7 +80,7 @@
 
 ### 历年场地
 
-历年场地只支持手动驾驶以及 `arena-field`、`arena-passage`；`arena-passage` 必须明确选择 2024、2025 或 2026。其他整车场景默认使用综合练习场，指定历史年份会在启动前拒绝。
+历年场地支持手动驾驶、`arena-field`、`arena-passage` 和下方两项年度寻路。`arena-passage` 和年度寻路必须明确选择 2024、2025 或 2026。其余整车场景沿用各自的场地限制。
 
 ```sh
 ./gradlew simAcceptance -Pscenario=arena-field -PsimWorld=2025
@@ -88,6 +88,27 @@
 ```
 
 把年份换成 2024 或 2026 即可重跑。第一条要求车撞到图纸上的固定实体，最大前进位置距手算车心 ≤25 mm，并能退离。第二条从开口前向 +X 直行，要求越过远侧截面、全程不碰、松杆后停稳。两条都核对当年的原生标签和内框。换年度不重用训练路线。具体尺寸和近似见[地面结构](../../specs/20261221-frc-simulation/research.md#历年地面结构如何复核)。
+
+### 动态寻路
+
+蓝方在禁用时确认位置。自动选 `practice-pathfind`，手动等车停稳再按住 Back。定位精度看 `RobotState/Pose/Precise`，就绪和失败原因见[日志](logging.md#动态寻路)。换年度要重启进程，障碍图和目标按[场地](../../src/main/deploy/README.md#动态寻路和地图)自动选好。
+
+```sh
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5.35,4.35,10"
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=4.65,3.65,-10"
+./gradlew simAcceptance -Pscenario=pathfind-teleop "-Dfrc.sim.pose=9.8,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-cancel "-Dfrc.sim.pose=5,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-reject "-Dfrc.sim.pose=5,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-blocked-start "-Dfrc.sim.pose=7.2,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-season-auto -PsimWorld=2025 "-Dfrc.sim.pose=2.25,4.05,0"
+./gradlew simAcceptance -Pscenario=pathfind-season-teleop -PsimWorld=2025 "-Dfrc.sim.pose=2.25,4.05,0"
+```
+
+- 自动先切换固定预览，再从使能时估计位置规划。不得重置起点。训练场绕岛、硬柱和坡到绿框，柱门关闭。柱前与岛前的冷启动没有足够的标签，脚本用两个手动准备段开到可见处、禁用确认，再驶回给定摆位。只有日志验收读取仿真真值。
+- 年度两条命令分别换成 2024、2025、2026。起终点直线必须经过 Stage 西支脚、蓝 Reef 或蓝 Hub。对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。检查 2025 终点到 Barge 的余量。
+- 等路最多 1 s，期间停车。总预算 14 s，跟随偏差超过 25 cm 即中止。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。只搜索一次，途中不重规划，不感知移动对手。
+- `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和自动切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
 
 ### 相机装偏与短时失视
 
@@ -206,6 +227,8 @@
 | 左 | 完整对位。先到接近点，再到目标点。已经接近时直接去目标点 |
 | 右 | 侧向对齐。驾驶员控制进退，程序校正侧偏和朝向 |
 | 上 | 保持按下时的车头朝向，驾驶员控制平移 |
+
+桌面蓝方另有[按住 Back 寻路](#动态寻路)。锁轮优先。Back 和任一对位或保向同时按下会取消辅助。平移原始合量超过 0.25 或转向绝对值超过 0.15 时驾驶员接管。断连、换模式或起步未停稳都要松开再按。
 
 锁轮、接管、失效或高优先级辅助退出后，松开所有辅助键再重按。没有按住辅助键或锁轮键时，按 Start 重置驾驶参考。蓝方[练习目标](../../src/main/java/frc/robot/field/FieldConstants.java)为 (3 m, 3 m, 0°)，红方按场地换边。仅在已确认净空的区域使用。详见[对位目标和接管条件](coordinates-config.md#驾驶辅助的目标坐标)。
 
