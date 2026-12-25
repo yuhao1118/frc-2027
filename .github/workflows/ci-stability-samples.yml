@@ -1,0 +1,155 @@
+name: CI stability sampling (temporary)
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  stability:
+    if: github.event.pull_request.number == 26
+    runs-on: ubuntu-26.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          cache-read-only: true
+      - name: Compare independent baseline and candidate runs
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/frc-baseline"
+          candidate="$GITHUB_WORKSPACE"
+          evidence="$RUNNER_TEMP/ci-stability-evidence"
+          mkdir -p "$evidence"
+          git worktree add --detach "$base" df415f9e107628f5da623f9430ffa86dae52a432
+          for tree in "$base" "$candidate"; do
+            (cd "$tree"; ./gradlew testClasses simtestClasses :simulation:buildPhysics --console=plain)
+            mkdir -p "$tree/.trae/acceptance"
+          done
+          printf 'side\ttest\tattempt\texit\tseconds\n' > "$evidence/results.tsv"
+          candidate_fail=0
+          sample() {
+            local side=$1 kind=$2 n=$3 tree out rc started xml dir
+            local -a args created
+            tree="$candidate"; [[ $side != baseline ]] || tree="$base"
+            out="$evidence/$side/$kind/$n"; mkdir -p "$out"
+            touch "$out/begin"
+            started=$SECONDS
+            if [[ $kind == elevator ]]; then
+              if (cd "$tree"; timeout 120s ./gradlew test --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --rerun --no-build-cache --console=plain) >"$out/run.log" 2>&1; then rc=0; else rc=$?; fi
+              xml="$tree/build/test-results/test/TEST-frc.robot.subsystems.elevator.ElevatorResetTest.xml"
+              if [[ -s "$xml" && "$xml" -nt "$out/begin" ]]; then
+                cp "$xml" "$out/"
+                if [[ $rc == 0 ]] && ! grep -q 'tests="1"' "$xml"; then rc=90; fi
+              elif [[ $rc == 0 ]]; then rc=90; fi
+            else
+              find "$tree/.trae/acceptance" -maxdepth 1 -type d -name 'teleop-*' -printf '%f\n' | sort > "$out/before.txt"
+              args=(simAcceptance -Pscenario=teleop --no-build-cache --console=plain)
+              if [[ $side == candidate ]]; then args+=(-Dfrc.sim.vision.streams=false); fi
+              if (cd "$tree"; timeout 120s ./gradlew "${args[@]}") >"$out/run.log" 2>&1; then rc=0; else rc=$?; fi
+              find "$tree/.trae/acceptance" -maxdepth 1 -type d -name 'teleop-*' -printf '%f\n' | sort > "$out/after.txt"
+              mapfile -t created < <(comm -13 "$out/before.txt" "$out/after.txt")
+              for dir in "${created[@]}"; do cp -a "$tree/.trae/acceptance/$dir" "$out/"; done
+              if [[ $rc == 0 ]]; then
+                if [[ ${#created[@]} != 1 ]]; then rc=90
+                elif [[ ! -s "$out/${created[0]}/source.wpilog" || ! -s "$out/${created[0]}/junit/TEST-frc.robot.RobotBehaviorTest.xml" ]]; then rc=90; fi
+              fi
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\n' "$side" "$kind" "$n" "$rc" "$((SECONDS-started))" | tee -a "$evidence/results.tsv"
+            if [[ $rc != 0 ]]; then
+              tail -60 "$out/run.log"
+              if [[ $side == candidate ]]; then candidate_fail=$((candidate_fail+1)); fi
+            fi
+          }
+          for n in $(seq 1 20); do
+            for kind in elevator teleop; do
+              if [[ $n -le 10 ]]; then sample baseline "$kind" "$n"; fi
+              sample candidate "$kind" "$n"
+            done
+          done
+          cat "$evidence/results.tsv"
+          printf 'candidate failures: %s\n' "$candidate_fail"
+          [[ $candidate_fail == 0 ]]
+      - name: Verify fresh wrong and stale-frame rejection
+        shell: bash
+        run: |
+          set -euo pipefail
+          file=src/test/java/frc/robot/subsystems/elevator/ElevatorResetTest.java
+          evidence="$RUNNER_TEMP/ci-stability-evidence/negative"
+          xml=build/test-results/test/TEST-frc.robot.subsystems.elevator.ElevatorResetTest.xml
+          mkdir -p "$evidence"
+          trap 'git restore --source=HEAD -- "$file"' EXIT
+          for kind in fresh-wrong stale; do
+            out="$evidence/$kind"
+            mkdir -p "$out"
+            git restore --source=HEAD -- "$file"
+            python - "$file" "$kind" <<'PY'
+          import pathlib, sys
+          p=pathlib.Path(sys.argv[1])
+          kind=sys.argv[2]
+          text=p.read_text()
+          if kind == "fresh-wrong":
+              old="    lift.readOutputs(deliveredVolts);"
+              new=old+"\n    if (loadAmps == 150) {\n      assertTrue(io.follower.getSimState().setSupplyVoltage(expectedVolts + .5).isOK());\n    }"
+          else:
+              old="    double writtenAt = Utils.getCurrentTimeSeconds();"
+              new=old+"\n    if (loadAmps == 150) writtenAt += 60.0;"
+          assert text.count(old) == 1
+          p.write_text(text.replace(old,new))
+          PY
+            git diff -- "$file" > "$out/injection.patch"
+            touch "$out/begin"
+            if timeout 120s ./gradlew test --rerun --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --no-build-cache --console=plain >"$out/run.log" 2>&1; then
+              echo "Negative case unexpectedly passed: $kind"
+              exit 1
+            fi
+            [[ -s "$xml" && "$xml" -nt "$out/begin" ]]
+            cp "$xml" "$out/"
+            python - "$xml" "$kind" <<'PY'
+          import re, sys, xml.etree.ElementTree as ET
+          root=ET.parse(sys.argv[1]).getroot()
+          failure=root.find(".//testcase/failure")
+          assert failure is not None
+          message=failure.get("message","")+"\n"+(failure.text or "")
+          assert "负载压降" in message, message
+          match=re.search(r"CTRE 写入 ([\d.]+) s",message)
+          assert match, message
+          written=float(match.group(1))
+          signals=re.findall(r"电机 (\d+)，([\d.]+) V，([\d.]+) Hz，([^，\n]+)，帧 ([\d.]+) s，前帧 ([\d.]+) s，有效 true",message)
+          assert len(signals)>=2, message
+          a,b=signals[:2]
+          assert a[3]=="OK" and b[3]=="OK", signals
+          if sys.argv[2]=="fresh-wrong":
+              assert abs(float(a[1])-9)<=.05 and abs(float(b[1])-9.5)<=.05, signals
+              for signal in (a,b):
+                  assert float(signal[4])>max(float(signal[5]),written), signal
+          else:
+              for signal in (a,b):
+                  assert abs(float(signal[1])-9)<=.05 and float(signal[4])<written, signal
+          print("Expected assertion failure with verified evidence:",sys.argv[2])
+          PY
+          done
+          git restore --source=HEAD -- "$file"
+          git diff --exit-code -- "$file"
+          ./gradlew test --rerun --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --no-build-cache --console=plain >"$evidence/restored-positive.log" 2>&1
+          cp "$xml" "$evidence/restored-positive.xml"
+      - name: Upload every sampling result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ci-stability-evidence
+          retention-days: 7
+          include-hidden-files: true
+          path: ${{ runner.temp }}/ci-stability-evidence/
