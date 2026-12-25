@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.ctre.phoenix6.BaseStatusSignal;
+import com.ctre.phoenix6.Utils;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
@@ -212,34 +214,100 @@ class ElevatorResetTest {
 
   @Test
   void bothSimulatedControllersSeeTheSharedBattery() {
-    var sim = new ElevatorIOSim(config, writer);
-    io = sim;
-    var lift = MotorWiring.elevator(sim.ports(), config);
+    // 此用例观察实时设备状态帧，无需冻结 HAL 时钟。
+    SimHooks.resumeTiming();
     double original = RoboRioSim.getVInVoltage();
     try {
-      for (var motor : List.of(io.leader, io.follower))
-        assertTrue(motor.getSupplyVoltage().setUpdateFrequency(100).isOK());
-      for (double amps : new double[] {150, 0}) {
-        double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
-        RoboRioSim.setVInVoltage(expected);
-        lift.readOutputs(RobotController.getBatteryVoltage());
-        io.updateInputs(inputs);
-        for (var motor : List.of(io.leader, io.follower)) {
-          var signal = motor.getSupplyVoltage();
-          for (int i = 0; i < 40; i++) {
-            // CTRE 状态帧晚于实际写入。等待读回，不再推进机构或补写供电。
-            LockSupport.parkNanos(5_000_000L);
-            signal.refresh();
-            if (signal.getStatus().isOK() && Math.abs(signal.getValueAsDouble() - expected) < .05)
-              break;
-          }
-          assertTrue(signal.getStatus().isOK(), signal.getStatus().toString());
-          assertEquals(expected, signal.getValueAsDouble(), .05);
-        }
-      }
+      var sim = new ElevatorIOSim(config, writer);
+      io = sim;
+      var lift = MotorWiring.elevator(sim.ports(), config);
+      // 沿用设备的状态帧频率；本用例只验证共享供电，不额外配置 CAN。
+      var leaderVoltage = io.leader.getSupplyVoltage(false);
+      var followerVoltage = io.follower.getSupplyVoltage(false);
+
+      verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 0, "空载基线");
+      verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 150, "负载压降");
+      verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 0, "空载恢复");
     } finally {
       RoboRioSim.setVInVoltage(original);
+      SimHooks.pauseTiming();
     }
+  }
+
+  private void verifySharedSupplyVoltage(
+      PhoenixElevator lift,
+      BaseStatusSignal leaderVoltage,
+      BaseStatusSignal followerVoltage,
+      double loadAmps,
+      String stage) {
+    BaseStatusSignal.refreshAll(leaderVoltage, followerVoltage);
+    double leaderFrameBefore = supplyFrameTime(leaderVoltage);
+    double followerFrameBefore = supplyFrameTime(followerVoltage);
+
+    double expectedVolts = BatterySim.calculateDefaultBatteryLoadedVoltage(loadAmps);
+    RoboRioSim.setVInVoltage(expectedVolts);
+    double deliveredVolts = RobotController.getBatteryVoltage();
+    assertEquals(expectedVolts, deliveredVolts, 1e-5, stage + " HAL 供电");
+    lift.readOutputs(deliveredVolts);
+    double writtenAt = Utils.getCurrentTimeSeconds();
+    long startedAt = System.nanoTime();
+    io.updateInputs(inputs);
+
+    // CTRE 帧时间与宿主等待期限使用不同的时钟；这里只等读回，不补写供电或推进机构。
+    long deadline = startedAt + 1_000_000_000L;
+    boolean bothCorrect = false;
+    while (System.nanoTime() < deadline) {
+      BaseStatusSignal.refreshAll(leaderVoltage, followerVoltage);
+      if (supplyMatchesAfter(leaderVoltage, expectedVolts, Math.max(leaderFrameBefore, writtenAt))
+          && supplyMatchesAfter(
+              followerVoltage, expectedVolts, Math.max(followerFrameBefore, writtenAt))
+          && System.nanoTime() <= deadline) {
+        bothCorrect = true;
+        break;
+      }
+      LockSupport.parkNanos(5_000_000L);
+    }
+
+    String evidence =
+        String.format(
+            "%s：负载 %.0f A，期望 %.3f V，HAL %.3f V，等待 %.2f ms，CTRE 写入 %.6f s，当前 %.6f s%n%s%n%s",
+            stage,
+            loadAmps,
+            expectedVolts,
+            deliveredVolts,
+            (System.nanoTime() - startedAt) / 1e6,
+            writtenAt,
+            Utils.getCurrentTimeSeconds(),
+            supplyEvidence(io.leader.getDeviceID(), leaderVoltage, leaderFrameBefore),
+            supplyEvidence(io.follower.getDeviceID(), followerVoltage, followerFrameBefore));
+    System.out.println(evidence);
+    assertTrue(bothCorrect, evidence);
+  }
+
+  private static double supplyFrameTime(BaseStatusSignal signal) {
+    var timestamp = signal.getAllTimestamps().getSystemTimestamp();
+    if (!timestamp.isValid()) return Double.NEGATIVE_INFINITY;
+    return timestamp.getTime();
+  }
+
+  private static boolean supplyMatchesAfter(
+      BaseStatusSignal signal, double expectedVolts, double afterSeconds) {
+    return signal.getStatus().isOK()
+        && supplyFrameTime(signal) > afterSeconds
+        && Math.abs(signal.getValueAsDouble() - expectedVolts) <= .05;
+  }
+
+  private static String supplyEvidence(int motorId, BaseStatusSignal signal, double previousFrame) {
+    var timestamp = signal.getAllTimestamps().getSystemTimestamp();
+    return String.format(
+        "电机 %d，%.3f V，%.1f Hz，%s，帧 %.6f s，前帧 %.6f s，有效 %b",
+        motorId,
+        signal.getValueAsDouble(),
+        signal.getAppliedUpdateFrequency(),
+        signal.getStatus(),
+        timestamp.getTime(),
+        previousFrame,
+        timestamp.isValid());
   }
 
   @Test
