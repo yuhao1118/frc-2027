@@ -17,7 +17,7 @@
 | 任务信号 | 必读与产出 |
 | --- | --- |
 | 收到可能影响后续任务的反馈、增删约束、改文档或 Skill、引入长期工具或流程 | 先按[文档维护规则](docs/AGENTS.md)判断是否需要改规则，再确定维护位置和任务入口。改完用适用和不适用的任务走读。 |
-| 讨论命名或目录分工，开发、修复、重构代码、工具、脚本或测试 | 提方案前先打开[软件设计](docs/guidance/software-design.md)、[代码风格](docs/guidance/code-style.md)和相关模块规则。结构变化先对照同级目录预测改动位置，交付用实际文件和下一次改动复核。 |
+| 讨论命名或目录分工，开发、修复、重构代码、工具、脚本或测试 | 提方案前先打开[软件设计](docs/guidance/software-design.md)、[代码风格](docs/guidance/code-style.md)和相关模块规则。设计或重定职责、接口时，以及交付这些改动前，按第 7 节做设计复核；只复测或改笔误不启动专项评审。 |
 | 改动影响既有行为、命令、配置、目录或日志 | 同时沿[文档维护规则](docs/AGENTS.md)查找受影响的说明、模板、操作步骤与验证入口。 |
 
 ## 2. 开发不同功能，改哪里
@@ -80,13 +80,14 @@
 
 ## 7. Agent 工作流与 Skill
 
-按阶段读文档、调用对应 Skill。Skill 引用规则和权威来源，不另设审批或版本要求。已有 SIM/REPLAY 运行、临时只读取证和数据判读可直接做。持久改动按第 0 节分类，实车权限见第 5 节。
+日常实施按[开发入门](docs/guidance/development.md)，遇到下列任务再选对应 Skill。Skill 引用规则和权威来源，不另设审批或版本要求。已有 SIM/REPLAY 运行、临时只读取证和数据判读可直接做。持久改动按第 0 节分类，实车权限见第 5 节。
 
 | 阶段 | 先读 | Skill |
 | --- | --- | --- |
 | 项目 setup、首次搭建、编译环境或缺工具 | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | [frc-setup](.agents/skills/frc-setup/SKILL.md) |
 | 机构标定、轮子调正、换件复核、抖动或跟不上、动作衔接、SysId、PID 试调与接手 | [实车标定](docs/guidance/calibration.md) · [调参](docs/guidance/tuning.md) · 第 6 节按实际机构、设备和流程选读 | [frc-calibrate](.agents/skills/frc-calibrate/SKILL.md)，一般故障直接走观测或排障 |
-| 开发、定位与修复 | [开发入门](docs/guidance/development.md)和相关模块规则 | [frc-debug](.agents/skills/frc-debug/SKILL.md) |
+| 定方案、实质修订；验收或提交前复查这次设计 | [软件设计](docs/guidance/software-design.md) · [代码风格](docs/guidance/code-style.md) | [frc-design-review](.agents/skills/frc-design-review/SKILL.md)，只复核受影响的职责和调用路径 |
+| 定位并修复异常 | [开发入门](docs/guidance/development.md)和相关模块规则 | [frc-debug](.agents/skills/frc-debug/SKILL.md) |
 | 验收行为、看效果、运行 SIM 或 REPLAY | [验收操作](docs/guidance/acceptance.md) · [标准场景](docs/reference/verification-scenarios.md) | [frc-run](.agents/skills/frc-run/SKILL.md) → [frc-observe](.agents/skills/frc-observe/SKILL.md)，异常交 [frc-debug](.agents/skills/frc-debug/SKILL.md) |
 | 观测、图形取证或取实车日志 | [日志契约](docs/reference/logging.md) · [环境与依赖](docs/guidance/environment.md) | [frc-observe](.agents/skills/frc-observe/SKILL.md) |
 

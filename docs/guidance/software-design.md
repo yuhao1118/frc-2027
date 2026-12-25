@@ -34,6 +34,8 @@
 
 优先沿用同类模块的组织方式和领域词汇。具体角色与限制看[子系统](../../src/main/java/frc/robot/subsystems/AGENTS.md)、[全局状态](../../src/main/java/frc/robot/robotstate/AGENTS.md)和[上层流程](../../src/main/java/frc/robot/superstructure/AGENTS.md)。不要绕过模块角色表，也不要把一个模块的文件清单套给所有模块。行数、文件数量和想象中的第二种实现都不能单独证明需要拆分。
 
+**从调用方检验公共接口。** 从真实调用处读；有多个使用者时，把两个入口并排比较。只看调用顺序和方法名，能否说出它们读什么、做哪个相同的决定、结果交给谁？例如 [DriveCommands.applyMotion](../../src/main/java/frc/robot/commands/drive/DriveCommands.java) 清楚区分读输入、算速度、向底盘输出。再看同名的 `resolveTarget`：[直接对位](../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java)返回当前目标位姿，[沿线辅助](../../src/main/java/frc/robot/commands/drive/AssistDriveAlongLine.java)返回目标系中的偏移。共用调用顺序不代表两段计算也该合并。保留 WPILib 自己的生命周期钩子，不再用 `start/step/end` 包一层藏住业务动作。
+
 ## 用下一次改动检验设计
 
 对重要取舍，比较直接扩展现有实现和候选方案。用同一条需求看读者要经过哪些文件、谁拥有决定、哪些依赖会变化、如何测试。挑一两个有现实依据的后续需求，写出**要改哪里、哪里应保持不变、为什么**。如果小变更会穿过无关模块，回查职责和依赖。如果候选方案只多一层转发，优先去掉。推演不扩大本次实现范围。

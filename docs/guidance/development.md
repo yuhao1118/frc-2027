@@ -24,7 +24,7 @@
 | 4 | 运行 | 如 `./gradlew simAcceptance -Pscenario=elevator` | 按影响范围验证正常行为与相关反例，保留当次命令、源日志和断言 |
 | 5 | 观测分析 | 读 NT / `.wpilog`（见 [日志契约](../reference/logging.md)） | 取实际数据判断行为，区分输入/定位/控制/设备 |
 | 6 | 修复重试 | 异常交定位，最小修复后回第 3 步 | 异常消失且无回归 |
-| 7 | [合入前复核](git-workflow.md#合入前复核) | 对照方案逐目录、逐文件检查实际改动，清理后复测 | 在原结果中记录实际阅读路径与取舍，发现偏差按 spec 流程处理 |
+| 7 | [合入前复核](git-workflow.md#合入前复核) | 对照方案逐目录、逐文件检查实际改动；职责或接口有变化时走 [frc-design-review](../../.agents/skills/frc-design-review/SKILL.md) 的交付步骤，清理后复测 | 在原结果中记录实际阅读路径与取舍，发现偏差按 spec 流程处理 |
 | 8 | 交付 | 完成[带图验收报告](acceptance.md#带图验收报告)或 Fast 交付说明 | 区分普通测试、仿真、实车与各平台，未跑不填通过 |
 
 新增机构从 [模板](../reference/module-template.md) 复制到独立包，注入配置和 IO。装配入口注册设备、命令和灯效任务；机构类的硬件访问留在 IO。
