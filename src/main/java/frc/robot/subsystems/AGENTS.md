@@ -66,7 +66,7 @@ RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行�
 
 按 IO、设备依赖、控制请求和状态信号识别 Phoenix 运动设备；CAN 信号操作条件式见电机手册第 3 章。同一任务跨多类时合并所需文档。
 
-不触发：纯轨迹/定位算法（`GatedTrajectoryFollower`/`DriveToPose` 容差）、仅 CANdle 灯效、纯相机视觉——这些在各模块 AGENTS 和对应 guidance 维护。
+不触发：纯轨迹/定位算法（`GatedTrajectoryFollower`/`DirectDriveToPose` 容差）、仅 CANdle 灯效、纯相机视觉——这些在各模块 AGENTS 和对应 guidance 维护。
 
 ## 模块导航
 

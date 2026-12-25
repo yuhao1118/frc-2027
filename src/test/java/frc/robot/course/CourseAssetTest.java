@@ -11,7 +11,7 @@ import frc.robot.pathplanning.GatedTrajectoryFollower;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Kind;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.TrajectoryConstants;
-import frc.robot.pathplanning.TrajectoryRepository;
+import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import io.avaje.jsonb.Jsonb;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,7 +53,7 @@ class CourseAssetTest {
   @ParameterizedTest
   @EnumSource(PracticeStart.class)
   void exportsUseActualFollowerAndHaveClearance(PracticeStart course) {
-    var repo = new TrajectoryRepository();
+    var repo = new ChoreoPathLoader();
     var standard = repo.load("practice-v3-6766-a-standard-" + course.id()).orElseThrow();
     var open = repo.load("practice-v3-6766-a-open-" + course.id()).orElseThrow();
     verify(standard, course);

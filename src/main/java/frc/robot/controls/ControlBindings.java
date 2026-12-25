@@ -3,14 +3,17 @@
 // 联盟取自容器统一入口，对位目标在命令开始时按已知联盟冻结，未知不伪造蓝方。
 package frc.robot.controls;
 
-import frc.robot.commands.drive.DriveLateralAlign;
-import frc.robot.commands.drive.DriveToPose;
+import frc.robot.commands.drive.AssistDriveAlongLine;
+import frc.robot.commands.drive.DirectDriveToPose;
+import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.DriveWithHeading;
+import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.RoutePlanner;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.lights.Lights;
@@ -42,6 +45,7 @@ public final class ControlBindings {
       PoseState poseState,
       Lights lights,
       Superstructure superstructure,
+      RoutePlanner planner,
       DoubleSupplier clock) {
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
     drive.setDefaultCommand(new TeleopDrive(drive, poseState, controls::driveRequest));
@@ -78,6 +82,13 @@ public final class ControlBindings {
           .and(() -> controls.assist() == mode)
           .whileTrue(
               alignmentCommand(mode, drive, poseState, alliance, field, controls, lights, clock));
+    }
+
+    if (planner.map().ready()) {
+      controls.enablePathfind();
+      teleopConnected
+          .and(() -> controls.assist() == Assist.PATHFIND)
+          .whileTrue(new PathfindToPose(drive, poseState, alliance, clock, planner, controls));
     }
 
     // 只接受 Start 本身的上升沿，松开辅助键不会补执行方向重置。
@@ -139,17 +150,18 @@ public final class ControlBindings {
               var target = FieldTransforms.alignmentPose(known.get() == Alliance.RED);
               if (mode == Assist.LATERAL) {
                 var lateral =
-                    new DriveLateralAlign(drive, poseState, controls::driveRequest, target, clock);
+                    new AssistDriveAlongLine(
+                        drive, poseState, controls::driveRequest, target, clock);
                 coroutine.await(
                     WithLights.decorate(
                         lateral, lights, lights.headingAssistTask("assist-lateral")));
               } else {
                 var pose =
-                    new DriveToPose(
+                    new DirectDriveToPose(
                         drive,
                         poseState,
                         () -> target,
-                        DriveToPose.Options.held(),
+                        DriveCommands.Options.held(),
                         clock,
                         controls::manualOverride,
                         field,

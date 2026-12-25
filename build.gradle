@@ -15,14 +15,30 @@ if (exercise != null && exercise != 'practice-v3') {
     throw new GradleException("未知练习构建 $exercise")
 }
 def ROBOT_MAIN_CLASS = 'frc.robot.Main'
-// 系统静态部署与 jar 备份共用选择。正式构建无练习轨迹，实车练习只带标准档。
-def deployedFiles = project.fileTree('src/main/deploy') {
-    if (exercise == null) {
-        exclude 'choreo/practice-*', 'routes.svg'
-    } else {
-        include 'choreo/practice-v3-6766-a-standard-*.traj'
-    }
+// PathPlanner 只读取 deploy/pathplanner/navgrid.json。所有构建共用一份按场地选图的规则。
+ext.stageNavigation = { Sync stage, String layoutId ->
+    def grid = file("src/main/navigation/$layoutId/navgrid.json")
+    stage.inputs.file(grid)
+    stage.duplicatesStrategy = DuplicatesStrategy.FAIL
+    stage.from(grid) { into 'pathplanner' }
+    stage.from('src/main/navigation/PathPlanner-License.txt') { into 'pathplanner' }
 }
+
+// 与 FieldConstants.LAYOUT 同步换季。静态部署与 jar 源码备份消费同一份目录。
+def deploymentMap = exercise ?: '2026'
+def stageDeploy = tasks.register('stageDeploy', Sync) {
+    into layout.buildDirectory.dir("deploy/$deploymentMap")
+    from('src/main/deploy') {
+        exclude 'pathplanner/navgrid.json'
+        if (exercise == null) {
+            exclude 'choreo/practice-*', 'routes.svg'
+        } else {
+            include 'choreo/practice-v3-6766-a-standard-*.traj'
+        }
+    }
+    stageNavigation(delegate, deploymentMap)
+}
+def deployedFiles = files(stageDeploy).asFileTree
 
 // Define my targets (SystemCore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
@@ -104,6 +120,11 @@ dependencies {
 }
 
 test {
+    dependsOn stageDeploy
+    systemProperty 'frc.test.deploymentMap', deploymentMap
+    systemProperty 'frc.test.practiceBuild', exercise != null
+    inputs.dir('src/main/navigation')
+    inputs.files(stageDeploy)
     // 缩短普通桌面测试的 JIT 预热，给 Phoenix 信号与 5 ms 物理线程留出运行时间。
     jvmArgs '-XX:TieredStopAtLevel=1'
     useJUnitPlatform()
@@ -129,6 +150,11 @@ application.mainClass = ROBOT_MAIN_CLASS
 
 // 布局和路线都随本车构建。实际打包时仅练习版含该资源，旧部署目录不会影响选择。
 processResources {
+    // 按布局独立寻址，用源图核对部署目录的实际内容。
+    from('src/main/navigation') {
+        include '*/navgrid.json', '*/practice.properties'
+        into 'navigation'
+    }
     from('simulation/fields/practice/practice-v3.json') { into 'fields' }
 }
 
@@ -138,9 +164,11 @@ wpi.java.configureTestTasks(test)
 apply from: 'gradle/simtest.gradle'
 
 jar {
+    // 按布局的原图核对资源只给桌面类路径。实车包继续只保留所选图备份。
+    exclude 'navigation/**'
     def training = ['PracticeAuto','DoubleEightOpMode','SlalomOpMode','SprintOpMode','ObstacleOpMode']
     def examples = ['ArcOpMode','StraightOpMode','ExampleOpMode']
-    def omit = ['OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
+    def omit = ['PracticeNavigateToGoalOpMode','PracticeThreePostOpMode','OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
     if (exercise == null) {
         omit += training
         exclude 'fields/practice-v3.json'
@@ -155,7 +183,7 @@ jar {
     from('src') {
         includeEmptyDirs = false
         omit.each { entry -> exclude "main/java/frc/robot/opmode/auto/${entry}.java" }
-        exclude 'simtest/**', 'main/deploy/**', 'test/**'
+        exclude 'simtest/**', 'main/deploy/**', 'main/navigation/**', 'test/**'
         into 'backup/src'
     }
     from('vendordeps') { into 'backup/vendordeps' }

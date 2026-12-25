@@ -15,8 +15,23 @@ import org.junit.jupiter.api.io.TempDir;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
 
 class FieldTest {
+  @Test
+  void segmentDistanceClampsProjectionAndHandlesMillimeterSegments() {
+    var start = new Translation2d(0, 0);
+    var end = new Translation2d(2, 0);
+    assertEquals(1, FieldGeometry.distanceToSegment(new Translation2d(1, 1), start, end), 1e-12);
+    assertEquals(1, FieldGeometry.distanceToSegment(new Translation2d(3, 0), start, end), 1e-12);
+    var point = new Translation2d(1, 0);
+    assertEquals(1, FieldGeometry.distanceToSegment(point, start, start), 1e-12);
+    assertEquals(
+        1, FieldGeometry.distanceToSegment(point, start, new Translation2d(.001, 0)), 1e-12);
+    assertEquals(
+        .998, FieldGeometry.distanceToSegment(point, start, new Translation2d(.002, 0)), 1e-12);
+  }
+
   @Test
   void layoutRoundTripPreservesFullTagPoses(@TempDir Path temp) throws Exception {
     var source = FieldAssembly.create();

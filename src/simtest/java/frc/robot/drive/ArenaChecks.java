@@ -30,6 +30,7 @@ public final class ArenaChecks {
   public static void valid(SimLog run, WorldOptions options) {
     var first = run.active().getFirst();
     assertEquals(options.layoutId(), first.data().get("Field/LayoutId", ""));
+    if (options.exercise() == Exercise.PATHFIND) fieldEvidence(run, options);
     assertEquals(2, first.data().get("Field/Schema", 0L));
     assertEquals("MuJoCo", first.output("Simulation/Run/Engine"));
     assertEquals(options.world(), first.output("Simulation/Run/World"));

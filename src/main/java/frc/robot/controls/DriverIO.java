@@ -17,6 +17,7 @@ public interface DriverIO {
     public boolean slow;
     public boolean xLock;
     public boolean resetForward;
+    public boolean pathfind;
     public boolean holdHeading;
     public boolean alignPose;
     public boolean lateralAlign;

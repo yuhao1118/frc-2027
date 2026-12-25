@@ -7,10 +7,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.EventMarker;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
+import com.pathplanner.lib.path.PathConstraints;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Gate;
 import frc.robot.pathplanning.GatedTrajectoryFollower.GateConfig;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Kind;
+import frc.robot.pathplanning.GatedTrajectoryFollower.Reference;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tolerance;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
+import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -19,6 +25,99 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 class GatedTrajectoryFollowerTest {
+  private static PathConstraints limits() {
+    var drive = DriveConfig.combatA().drive();
+    return TrajectoryConstants.navigationLimits(drive, Drive.robotConfig(drive));
+  }
+
+  @Test
+  void explicitApproachConstrainsFeedbackAndPhysicalDefaultsExceedTheOldProfile() {
+    var model = limits();
+    assertEquals(5.21, model.maxVelocityMPS(), 1e-9);
+    assertTrue(
+        model.maxAccelerationMPSSq() > 2 && model.maxAccelerationMPSSq() <= 1.2 * 9.8 + 1e-9);
+    assertTrue(
+        model.maxAngularVelocityRadPerSec() > 3 && model.maxAngularVelocityRadPerSec() <= 12.22);
+    assertTrue(model.maxAngularAccelerationRadPerSecSq() > 6);
+    var goal = pose(3, 2);
+    var stop =
+        new Gate(
+            5,
+            Kind.SETTLE,
+            goal,
+            TrajectoryConstants.gateConfig().defaultSettle(),
+            new PathConstraints(.4, .5, 3, 6));
+    var follower =
+        new GatedTrajectoryFollower(
+            5, List.of(stop), model, t -> new Reference(goal, new ChassisVelocities(4, 0, 0)));
+    for (int i = 0; i <= 70; i++) {
+      var command =
+          follower.step(i * DT, pose(0, 2), new ChassisVelocities()).fieldRelativeVelocity();
+      assertEquals(Math.min(.4, i * DT * .5), command.vx, 1e-9);
+    }
+  }
+
+  @Test
+  void navigationWaitsForWheelMotionAndReservesRoomForPoseConvergence() {
+    var stopped = new ChassisVelocities();
+    var goal = pose(3, 2);
+    var rolling = new ChassisVelocities(3, 0, 0);
+    var moving =
+        new GatedTrajectoryFollower(1, goal, limits(), t -> new Reference(pose(3 * t, 2), rolling));
+    moving.step(0, pose(0, 2), stopped);
+    var lagging = moving.step(DT, pose(0, 2), stopped);
+    assertTrue(lagging.phaseSeconds() > 0 && lagging.phaseSeconds() < DT);
+    var following = moving.step(2 * DT, lagging.target(), rolling);
+    assertEquals(DT, following.phaseSeconds() - lagging.phaseSeconds(), 1e-9);
+
+    var end = new GatedTrajectoryFollower(0, goal, limits(), t -> new Reference(goal, stopped));
+    end.step(0, pose(2.98, 2), stopped);
+    var correcting = end.step(.15, pose(2.98, 2), stopped);
+    assertEquals(Status.RUNNING, correcting.status());
+    assertTrue(correcting.fieldRelativeVelocity().vx > 0);
+    assertEquals(Status.RUNNING, end.step(.2, goal, stopped).status());
+    assertEquals(Status.SUCCESS, end.step(.31, goal, stopped).status());
+  }
+
+  @Test
+  void tighterNextIntervalBrakesBeforeThePassAndLimitsTheFirstOutgoingCommand() {
+    var gate = new Gate(.2, Kind.PASS, pose(1, 0), Tolerance.pass(.10), limits());
+    var next =
+        new Gate(
+            1,
+            Kind.SETTLE,
+            pose(2, 0),
+            TrajectoryConstants.gateConfig().defaultSettle(),
+            new PathConstraints(.5, 1, 3, 6));
+    var speed = new ChassisVelocities(2, 0, 0);
+    var follower =
+        new GatedTrajectoryFollower(
+            1, List.of(gate, next), limits(), t -> new Reference(pose(1, 0), speed));
+    follower.step(0, pose(0, 0), speed);
+    assertTrue(follower.step(.1, pose(.5, 0), speed).fieldRelativeVelocity().vx > .5);
+    var crossing = follower.step(.2, gate.pose(), new ChassisVelocities(.5, 0, 0));
+    assertEquals(1, crossing.gateIndex());
+    assertEquals(.5, crossing.fieldRelativeVelocity().vx, 1e-9);
+    assertEquals(.5, follower.step(.21, gate.pose(), speed).fieldRelativeVelocity().vx, 1e-9);
+  }
+
+  @Test
+  void dynamicPassRequiresSpecifiedHeadingAndTakesShortestAngle() {
+    var goal = new Pose2d(2, 1, Rotation2d.fromDegrees(179.5));
+    var pass = new Gate(.1, Kind.PASS, goal, new Tolerance(.1, Math.toRadians(1.5), 0, 0, 0));
+    var end = new Gate(1, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle());
+    var speed = new ChassisVelocities(1, 0, 0);
+    var follower =
+        new GatedTrajectoryFollower(
+            1, List.of(pass, end), limits(), t -> new Reference(goal, speed));
+    var wrong = new Pose2d(2, 1, Rotation2d.ZERO);
+    assertEquals(0, follower.step(0, wrong, speed).gateIndex());
+    assertEquals(0, follower.step(.1, wrong, speed).gateIndex());
+    var correct = new Pose2d(2, 1, Rotation2d.fromDegrees(-179.5));
+    assertEquals(1, follower.step(.11, correct, speed).gateIndex());
+    assertEquals(1, follower.step(.12, correct, speed).gateIndex());
+  }
+
   private static final double DT = 0.02;
 
   // 测试调参与容差：增益取 spec 示例，提前窗口与超时与 TrajectoryConstants 一致。
@@ -44,6 +143,62 @@ class GatedTrajectoryFollowerTest {
               t, 2 + 3 * u, 2, 0, 3 * dudt, 0, 0, 0, 0, 0, new double[4], new double[4]));
     }
     return new Trajectory<>("test", samples, List.of(0), events);
+  }
+
+  @Test
+  void dynamicCorrectionsLimitTranslationAndRotationEvenAtTheStopGate() {
+    var model = limits();
+    var atGoal = pose(5, 2);
+    var reference = new Reference(atGoal, new ChassisVelocities());
+    var follower = new GatedTrajectoryFollower(0, atGoal, limits(), t -> reference);
+    var pose = new Pose2d(2, 2, Rotation2d.PI);
+    var last = new ChassisVelocities();
+    for (int step = 0; step < 80; step++) {
+      var output = follower.step(step * DT, pose, new ChassisVelocities());
+      var speed = output.fieldRelativeVelocity();
+      assertTrue(Math.hypot(speed.vx, speed.vy) <= model.maxVelocityMPS() + 1e-9);
+      assertTrue(Math.abs(speed.omega) <= model.maxAngularVelocityRadPerSec() + 1e-9);
+      assertTrue(
+          Math.hypot(speed.vx - last.vx, speed.vy - last.vy)
+              <= model.maxAccelerationMPSSq() * DT + 1e-9);
+      assertTrue(
+          Math.abs(speed.omega - last.omega)
+              <= model.maxAngularAccelerationRadPerSecSq() * DT + 1e-9);
+      last = speed;
+    }
+    assertEquals(model.maxAngularVelocityRadPerSec(), Math.abs(last.omega), 1e-9);
+  }
+
+  @Test
+  void identicalSamplesHaveIdenticalLimitsAndStopGates() {
+    var line = straightLine(4, List.of());
+    var fixed =
+        new GatedTrajectoryFollower(
+            line, TrajectoryConstants.gateConfig(), TrajectoryConstants.pathfindTuning(limits()));
+    var dynamic =
+        new GatedTrajectoryFollower(
+            4,
+            pose(5, 2),
+            limits(),
+            time -> {
+              var s = line.sampleAt(time, false).orElseThrow();
+              return new Reference(s.getPose(), new ChassisVelocities(s.vx, s.vy, s.omega));
+            });
+    for (int i = 0; i <= 420; i++) {
+      double t = i * .01;
+      var sample = line.sampleAt(t, false).orElseThrow();
+      var velocity = new ChassisVelocities(sample.vx, sample.vy, sample.omega);
+      var a = fixed.step(t, sample.getPose(), velocity);
+      var b = dynamic.step(t, sample.getPose(), velocity);
+      assertEquals(a.phaseSeconds(), b.phaseSeconds());
+      assertEquals(a.clamped(), b.clamped());
+      assertEquals(a.target(), b.target());
+      assertEquals(a.status(), b.status());
+      assertEquals(a.fieldRelativeVelocity().vx, b.fieldRelativeVelocity().vx);
+      assertEquals(a.fieldRelativeVelocity().vy, b.fieldRelativeVelocity().vy);
+      assertEquals(a.fieldRelativeVelocity().omega, b.fieldRelativeVelocity().omega);
+      if (i == 420) assertEquals(Status.SUCCESS, b.status());
+    }
   }
 
   private static Pose2d pose(double x, double y) {

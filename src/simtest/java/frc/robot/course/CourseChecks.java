@@ -9,7 +9,7 @@ import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoChecks;
 import frc.robot.pathplanning.TrajectoryConstants;
-import frc.robot.pathplanning.TrajectoryRepository;
+import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import org.wpilib.math.geometry.Pose2d;
@@ -75,7 +75,7 @@ public final class CourseChecks {
   // 预览和实际跟随都要用本车的同一份 Choreo 文件。交叉点按时相取样，不能拿最近的路段代替。
   public static void reference(SimLog run, String id, String pace) {
     String file = "practice-v3-6766-a-" + pace + "-" + id;
-    var path = new TrajectoryRepository().load(file).orElseThrow();
+    var path = new ChoreoPathLoader().load(file).orElseThrow();
     var preview = run.before().getLast();
     assertEquals(file, preview.output("Auto/TrajectoryName"));
     assertArrayEquals(

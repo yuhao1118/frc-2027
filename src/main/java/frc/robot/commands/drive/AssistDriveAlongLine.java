@@ -2,11 +2,13 @@
 // 到线允许纵向运动，不能作为最终到位或机构动作的许可。
 package frc.robot.commands.drive;
 
-import frc.robot.commands.drive.DriveToPose.Options;
-import frc.robot.commands.drive.DriveToPose.Result;
+import frc.robot.commands.drive.DriveCommands.Motion;
+import frc.robot.commands.drive.DriveCommands.Options;
+import frc.robot.commands.drive.DriveCommands.Result;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
@@ -15,14 +17,13 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-public final class DriveLateralAlign implements Command {
+public final class AssistDriveAlongLine implements Command, Motion<DriveRequest, Pose2d> {
   private static final double MAX_LATERAL_MPS = 1.0;
   private final Options options = Options.held();
   private final Drive drive;
-  private final PoseState pose;
+  private final PoseState poseState;
   private final Supplier<DriveRequest> driver;
   private final Pose2d target;
   private final DoubleSupplier clock;
@@ -32,14 +33,14 @@ public final class DriveLateralAlign implements Command {
   private boolean onLine;
   private Result result;
 
-  public DriveLateralAlign(
+  public AssistDriveAlongLine(
       Drive drive,
       PoseState pose,
       Supplier<DriveRequest> driver,
       Pose2d target,
       DoubleSupplier clock) {
     this.drive = drive;
-    this.pose = pose;
+    this.poseState = pose;
     this.driver = driver;
     this.target = target;
     this.clock = clock;
@@ -51,50 +52,51 @@ public final class DriveLateralAlign implements Command {
     onLine = false;
     stableSince = Double.NaN;
     deadline = clock.getAsDouble() + options.timeout();
-    velocity = inTargetFrame(pose.getVelocity());
+    velocity = inTargetFrame(poseState.getVelocity());
     Logger.recordOutput("Assist/Stage", "LATERAL");
     Logger.recordOutput("Assist/TargetPose", target);
     Logger.recordOutput("Assist/AtGoal", false);
     Logger.recordOutput("Assist/Result", result.name());
-    while (step()) {
-      coroutine.yield();
+    while (result == Result.RUNNING) {
+      DriveCommands.applyMotion(drive, poseState, this);
+      if (result == Result.RUNNING) coroutine.yield();
     }
   }
 
   private ChassisVelocities inTargetFrame(ChassisVelocities robot) {
-    return robot.toFieldRelative(pose.getRotation()).toRobotRelative(target.getRotation());
+    return robot.toFieldRelative(poseState.getRotation()).toRobotRelative(target.getRotation());
   }
 
-  // 接管检查保留原始摇杆幅度，不用死区、平方或慢速后的速度判断意图。
-  static boolean override(DriveRequest input, Rotation2d heading, Rotation2d axis) {
-    Rotation2d reference = input.forwardDirection();
-    if (input.robotRelative()) {
-      reference = heading;
-    }
-    double norm = Math.max(1, Math.hypot(input.forward(), input.left()));
-    var raw = new ChassisVelocities(input.forward() / norm, input.left() / norm, 0);
-    double lateral = raw.toRobotRelative(axis.minus(reference)).vy;
-    return Math.abs(input.turn()) > .15 || Math.abs(lateral) > .25;
-  }
-
-  private boolean step() {
+  @Override
+  public Optional<DriveRequest> readInput(Pose2d pose) {
     var input = driver.get();
-    if (!DriveCommands.valid(input) || !pose.precise()) {
+    if (!DriveCommands.valid(input) || !poseState.precise()) {
       result = Result.FAULT;
-      return false;
+      return Optional.empty();
     }
-    if (override(input, pose.getRotation(), target.getRotation())) {
+    if (DriveCommands.lateralOverride(input, pose.getRotation(), target.getRotation())) {
       result = Result.MANUAL_OVERRIDE;
-      return false;
+      return Optional.empty();
     }
-    double error = -pose.getPose().relativeTo(target).getY();
+    return Optional.of(input);
+  }
+
+  @Override
+  public Optional<Pose2d> resolveTarget(Pose2d pose, DriveRequest input) {
+    // 目标轴上的纵向距离由驾驶员控制。只取目标系的横向误差和最短角差。
+    var offset = pose.relativeTo(target);
     double angle = target.getRotation().minus(pose.getRotation()).getRadians();
     double now = clock.getAsDouble();
-    updateLine(now, error, angle);
+    updateAlignment(now, -offset.getY(), angle);
     if (!onLine && now >= deadline) {
       result = Result.TIMEOUT;
-      return false;
+      return Optional.empty();
     }
+    return Optional.of(offset);
+  }
+
+  @Override
+  public Optional<ChassisVelocities> solveVelocity(Pose2d pose, DriveRequest input, Pose2d offset) {
     var joystick = DriveCommands.robotRelative(input, drive.driveModel(), pose.getRotation());
     double scale = input.slow() ? .25 : 1;
     double limit = Math.min(options.maxSpeed(), drive.driveModel().maxVelocity()) * scale;
@@ -102,35 +104,27 @@ public final class DriveLateralAlign implements Command {
     // 先给纵向留足空间，剩余速度预算才用于自动纠偏。
     double remaining = Math.sqrt(Math.max(0, limit * limit - forward * forward));
     double maxSide = Math.min(remaining, MAX_LATERAL_MPS * scale);
-    double side = Math.clamp(Drive.TRANSLATION_KP * error, -maxSide, maxSide);
+    double side = Math.clamp(Drive.TRANSLATION_KP * -offset.getY(), -maxSide, maxSide);
+    double angle = target.getRotation().minus(pose.getRotation()).getRadians();
     velocity = DriveCommands.ramp(drive, options, velocity, forward, side, angle);
-    drive.runVelocity(
-        velocity.toFieldRelative(target.getRotation()).toRobotRelative(pose.getRotation()));
-    Logger.recordOutput("Assist/LateralErrorMeters", error);
-    Logger.recordOutput("Assist/HeadingErrorRadians", angle);
-    Logger.recordOutput("Assist/OnLine", onLine);
-    return true;
+    return Optional.of(velocity.toFieldRelative(target.getRotation()));
   }
 
-  private void updateLine(double now, double error, double angle) {
-    var measured = inTargetFrame(pose.getVelocity());
+  @Override
+  public void updateStatus(Pose2d pose, DriveRequest input, Pose2d offset) {
+    Logger.recordOutput("Assist/LateralErrorMeters", -offset.getY());
+    Logger.recordOutput(
+        "Assist/HeadingErrorRadians", target.getRotation().minus(pose.getRotation()).getRadians());
+    Logger.recordOutput("Assist/OnLine", onLine);
+  }
+
+  private void updateAlignment(double now, double error, double angle) {
+    var measured = inTargetFrame(poseState.getVelocity());
     boolean within =
-        Math.abs(error) <= options.positionTolerance()
-            && Math.abs(angle) <= options.angleTolerance()
-            && Math.abs(measured.vy) <= options.speedTolerance()
-            && Math.abs(measured.omega) <= options.omegaTolerance();
-    if (!within) {
-      if (onLine) {
-        deadline = now + options.timeout();
-      }
-      onLine = false;
-      stableSince = Double.NaN;
-    } else {
-      if (Double.isNaN(stableSince)) {
-        stableSince = now;
-      }
-      onLine = now - stableSince >= options.stableSeconds();
-    }
+        options.withinTolerance(Math.abs(error), angle, Math.abs(measured.vy), measured.omega);
+    if (!within && onLine) deadline = now + options.timeout();
+    stableSince = DriveCommands.stableSince(within, stableSince, now);
+    onLine = now - stableSince >= options.stableSeconds();
   }
 
   public boolean onLine() {
@@ -143,11 +137,9 @@ public final class DriveLateralAlign implements Command {
 
   @Override
   public void onExit() {
-    drive.stop();
+    if (result == Result.RUNNING) result = Result.CANCELLED;
+    result = DriveCommands.stop(drive, result);
     onLine = false;
-    if (result == Result.RUNNING) {
-      result = Result.CANCELLED;
-    }
     Logger.recordOutput("Assist/OnLine", false);
     Logger.recordOutput("Assist/Result", result.name());
   }

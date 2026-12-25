@@ -5,6 +5,7 @@ package frc.robot.controls;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.controls.DriverIO.DriverIOInputs;
+import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,6 +62,18 @@ class DriverIOGamepadTest {
   }
 
   @Test
+  void backWithoutAMatchingMapLeavesDriverAndOtherButtonsAlone() {
+    var controls = new DriverControls(new DriverIOGamepad(PORT), Optional::empty);
+    setButton(4, true);
+    setAxis(1, -.45);
+    notifyDs();
+    controls.update();
+    assertFalse(controls.pathfindHeld());
+    assertFalse(controls.assistHeld());
+    assertEquals(.45, controls.driveRequest().forward(), 1e-6);
+  }
+
+  @Test
   void readsButtonsAndDpad() {
     var io = new DriverIOGamepad(PORT);
     var inputs = new DriverIOInputs();
@@ -68,6 +81,7 @@ class DriverIOGamepadTest {
     setButton(10, true); // right bumper -> slow
     setButton(1, true); // face right -> lateralAlign
     setButton(0, true); // face down -> xLock
+    setButton(4, true); // Back / View
     setButton(11, true); // dpad up
     notifyDs();
     io.updateInputs(inputs);
@@ -75,6 +89,7 @@ class DriverIOGamepadTest {
     assertTrue(inputs.slow);
     assertTrue(inputs.xLock);
     assertTrue(inputs.lateralAlign);
+    assertTrue(inputs.pathfind);
     assertTrue(inputs.dpadUp);
     assertFalse(inputs.dpadDown);
   }
@@ -119,15 +134,18 @@ class DriverIOGamepadTest {
   }
 
   @Test
-  void previousLogsDefaultToNoLateralAssistAndNewLogsRoundTrip() {
+  void previousLogsDefaultToReleasedAndNewLogsRoundTrip() {
     var inputs = new DriverIOInputsAutoLogged();
     var table = new LogTable(0);
     inputs.fromLog(table);
     assertFalse(inputs.lateralAlign);
+    assertFalse(inputs.pathfind);
+    inputs.pathfind = true;
     inputs.lateralAlign = true;
     inputs.toLog(table);
     var restored = new DriverIOInputsAutoLogged();
     restored.fromLog(table);
     assertTrue(restored.lateralAlign);
+    assertTrue(restored.pathfind);
   }
 }
