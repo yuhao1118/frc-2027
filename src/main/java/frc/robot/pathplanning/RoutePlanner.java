@@ -15,6 +15,7 @@ import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldAssembly.Grid;
+import frc.robot.field.FieldGeometry;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Gate;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Kind;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Reference;
@@ -75,8 +76,7 @@ public final class RoutePlanner {
     /** 就近停车直接以终点作参考，按偏离短线段的距离保护，避免把剩余距离误判为偏差。 */
     public double trackingError(Translation2d position, Translation2d target) {
       if (duration > 0) return position.getDistance(target);
-      return GatedTrajectoryFollower.pointToSegmentDistance(
-          position, poses[0].getTranslation(), target);
+      return FieldGeometry.distanceToSegment(position, poses[0].getTranslation(), target);
     }
 
     public static Plan settle(Pose2d start, Pose2d goal, PathConstraints limits) {
@@ -101,14 +101,13 @@ public final class RoutePlanner {
   private final List<PathPoint> samples = new ArrayList<>();
   private final List<Integer> anchors = new ArrayList<>();
   private final List<Rotation2d> crossingDirections = new ArrayList<>();
-  private final List<Translation2d> posts = new ArrayList<>();
-  private double[] bounds = {};
-  private double[] directions = {};
-  private double exclusion;
-  private List<Translation2d> restrictedCells = List.of();
+  private final double[] bounds;
+  private final double[] directions;
+  private final double exclusion;
+  private final List<Translation2d> restrictedCells = new ArrayList<>();
   // 0.90 m 方形练习车的外接半径，加独立验收要求的 5 cm。
   private static final double EDGE = Math.hypot(.45, .45) + .05;
-  private final List<Translation2d> margins;
+  private final List<Translation2d> margins = new ArrayList<>();
   private final PathInputsAutoLogged inputs = new PathInputsAutoLogged();
   private Translation2d start;
   private int requestId;
@@ -144,17 +143,61 @@ public final class RoutePlanner {
     steerRate = drive.maxSteerRate();
     this.search = search;
     end = new GoalEndState(0, map.goal().getRotation());
-    margins = map.cornerMargins();
     destination = map.goal();
-    if (map.practice()) {
-      bounds = map.dimensions("bounds");
-      directions = map.dimensions("directions");
-      exclusion = EDGE + map.dimensions("postRadius")[0];
-      var centers = map.dimensions("posts");
-      for (int i = 0; i < centers.length; i += 2)
-        posts.add(new Translation2d(centers[i], centers[i + 1]));
-      restrictedCells = map.excludedCells(bounds, EDGE, posts, exclusion);
+    bounds = map.bounds();
+    directions = map.directions();
+    exclusion = EDGE + map.postRadius();
+    if (map.ready()) collectSearchHints();
+  }
+
+  // 开局按行扫描一次。两类提示分开保存，只有局部路线才限制在练习区内。
+  private void collectSearchHints() {
+    for (int row = 1; row < map.rows() - 1; row++) {
+      for (int col = 1; col < map.columns() - 1; col++) {
+        if (!map.isCellFree(col, row)) continue;
+        var center = map.cellCenter(col, row);
+        if (needsCornerMargin(col, row)) margins.add(center);
+        if (map.practice() && !insideCourse(center)) restrictedCells.add(center);
+      }
     }
+  }
+
+  // 只在凸角的外法向留一格搜索余量，不能把整面平墙往外推。
+  private boolean needsCornerMargin(int x, int y) {
+    return besideCorner(x - 1, y)
+        || besideCorner(x + 1, y)
+        || verticalMargin(x, y, -1)
+        || verticalMargin(x, y, 1);
+  }
+
+  private boolean besideCorner(int x, int y) {
+    return !map.isCellFree(x, y) && (map.isCellFree(x, y - 1) || map.isCellFree(x, y + 1));
+  }
+
+  // 上下各占一格会把三行窄通道挤成一行。对面至少还有三格空间才加纵向余量。
+  private boolean verticalMargin(int x, int y, int side) {
+    int row = y + side;
+    if (map.isCellFree(x, row)) return false;
+    if (!map.isCellFree(x - 1, row) && !map.isCellFree(x + 1, row)) return false;
+    for (int step = 1; step <= 3; step++) {
+      if (!map.isCellFree(x, y - step * side)) return false;
+    }
+    return true;
+  }
+
+  private boolean insideBounds(Translation2d point) {
+    return point.getX() >= bounds[0] + EDGE
+        && point.getY() >= bounds[1] + EDGE
+        && point.getX() <= bounds[2] - EDGE
+        && point.getY() <= bounds[3] - EDGE;
+  }
+
+  private boolean insideCourse(Translation2d center) {
+    if (!insideBounds(center)) return false;
+    for (var post : map.posts()) {
+      if (post.getDistance(center) < exclusion) return false;
+    }
+    return true;
   }
 
   public Grid map() {
@@ -170,7 +213,7 @@ public final class RoutePlanner {
   }
 
   /** 先清空上次的输入窗口。编号只供日志关联，不代表库返回了本次的结果。 */
-  public void begin(Translation2d position, boolean nearby) {
+  public void planToGoal(Translation2d position, boolean nearby) {
     cancel();
     requestId++;
     rejected = "";
@@ -183,26 +226,32 @@ public final class RoutePlanner {
     destination = target;
     end = new GoalEndState(0, target.getRotation());
     if (search == null) return;
+    var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
+    var goal = target.getTranslation();
+    addSearchObstacles(guards, margins, start, goal);
+    if (task != null && task.local()) {
+      addSearchObstacles(guards, restrictedCells, start, goal);
+    }
+
     try {
-      // 只在提交时设置静态凸角余量，点对两端重合表示单格。端点所在格始终留给原图判断。
-      var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
-      for (var point : margins) {
-        if (!map.sameCell(point, start) && !map.sameCell(point, destination.getTranslation())) {
-          guards.add(Pair.of(point, point));
-        }
-      }
-      if (task != null && task.local()) {
-        for (var cell : restrictedCells) {
-          if (!map.sameCell(cell, start) && !map.sameCell(cell, target.getTranslation()))
-            guards.add(Pair.of(cell, cell));
-        }
-      }
       search.setDynamicObstacles(guards, start);
       search.setStartPosition(start);
-      search.setGoalPosition(destination.getTranslation());
+      search.setGoalPosition(goal);
     } catch (RuntimeException failure) {
       // 提交失败也必须在下一次输入采集时记录，保证回放在同一拍获知。
       submitError = failure.toString();
+    }
+  }
+
+  // 两端相同表示单格。起终点只受原图和连续几何约束，不能被额外提示封死。
+  private void addSearchObstacles(
+      List<Pair<Translation2d, Translation2d>> guards,
+      List<Translation2d> cells,
+      Translation2d start,
+      Translation2d goal) {
+    for (var cell : cells) {
+      if (map.sharesGridCell(cell, start) || map.sharesGridCell(cell, goal)) continue;
+      guards.add(Pair.of(cell, cell));
     }
   }
 
@@ -276,8 +325,8 @@ public final class RoutePlanner {
   }
 
   /** 只交出首条合格路径。被拒绝时仍在等路，后续改进可能合格。 */
-  public Optional<Plan> accept(Pose2d pose, ChassisVelocities velocity) {
-    if (task != null) return advance(pose, velocity);
+  public Optional<Plan> tryBuildPlan(Pose2d pose, ChassisVelocities velocity) {
+    if (task != null) return advanceRoute(pose, velocity);
     if (start == null || !inputs.newPath || failed()) return Optional.empty();
     inputs.newPath = false;
     long before = System.nanoTime();
@@ -293,7 +342,7 @@ public final class RoutePlanner {
       points.add(new PathPoint(pose.getTranslation()));
       for (int i = 1; i < inputs.points.length; i++) points.add(new PathPoint(inputs.points[i]));
       var trajectory = generate(points, pose, velocity);
-      if (!valid(trajectory, pose)) {
+      if (!validTrajectory(trajectory, pose)) {
         rejected = "INVALID_TRAJECTORY";
         return Optional.empty();
       }
@@ -354,67 +403,85 @@ public final class RoutePlanner {
       double turn =
           leaving.getAngle().orElseThrow().minus(entering.getAngle().orElseThrow()).getRadians();
       double curvature = 2 * Math.abs(Math.sin(turn)) / before.getDistance(after);
+
       double accel = point.constraints.maxAccelerationMPSSq();
-      remaining += leaving.getNorm();
+      double distance = leaving.getNorm();
+      remaining += distance;
       point.maxV = Math.min(point.maxV, stoppingSpeed(remaining, accel));
       if (curvature > 0) {
-        point.maxV =
-            Math.min(point.maxV, Math.min(Math.sqrt(lateral / curvature), steerRate / curvature));
+        double turnSpeed = Math.min(Math.sqrt(lateral / curvature), steerRate / curvature);
+        point.maxV = Math.min(point.maxV, turnSpeed);
       }
-      // 同时满足向心和制动需求，解 (κv²)² + ((v² - 出弯速度²) / 2s)² ≤ a²。
-      double exitSquared = exitSpeed * exitSpeed;
+
       if (point.maxV > exitSpeed) {
-        double twiceDistance = 2 * leaving.getNorm();
-        double bend = curvature * twiceDistance;
-        double available = twiceDistance * accel;
-        double root =
-            (1 + bend * bend) * available * available - bend * bend * exitSquared * exitSquared;
-        double allowed = (exitSquared + Math.sqrt(Math.max(0, root))) / (1 + bend * bend);
-        point.maxV = Math.min(point.maxV, Math.sqrt(allowed));
+        double entrySpeed = brakingSpeed(exitSpeed, distance, curvature, accel);
+        point.maxV = Math.min(point.maxV, entrySpeed);
       }
       exitSpeed = point.maxV;
     }
   }
 
+  // 同时满足向心和制动需求，解 (κv²)² + ((v² - 出弯速度²) / 2s)² ≤ a²。
+  private static double brakingSpeed(
+      double exitSpeed, double distance, double curvature, double accel) {
+    double exitSquared = exitSpeed * exitSpeed;
+    double twiceDistance = 2 * distance;
+    double bend = curvature * twiceDistance;
+    double available = twiceDistance * accel;
+    double root =
+        (1 + bend * bend) * available * available - bend * bend * exitSquared * exitSquared;
+    double allowed = (exitSquared + Math.sqrt(Math.max(0, root))) / (1 + bend * bend);
+    return Math.sqrt(allowed);
+  }
+
   private Plan plan(PathPlannerTrajectory trajectory, Pose2d goal) {
-    var states = trajectory.getStates();
-    var poses = new Pose2d[states.size()];
-    for (int i = 0; i < poses.length; i++) poses[i] = states.get(i).pose;
+    var stop =
+        new Gate(
+            trajectory.getTotalTimeSeconds(),
+            Kind.SETTLE,
+            goal,
+            TrajectoryConstants.gateConfig().defaultSettle());
+    return plan(trajectory, List.of(stop));
+  }
+
+  private Plan plan(PathPlannerTrajectory trajectory, List<Gate> gates) {
     double duration = trajectory.getTotalTimeSeconds();
     var follower =
         new GatedTrajectoryFollower(
             duration,
-            goal,
+            gates,
             limits,
             time -> {
               var sample = trajectory.sample(time);
               return new Reference(sample.pose, sample.fieldSpeeds);
             });
+    var poses = trajectory.getStates().stream().map(state -> state.pose).toArray(Pose2d[]::new);
     return new Plan(follower, duration, poses);
   }
 
   private String checkPoints(Translation2d[] points, Translation2d current) {
     if (points.length < 2) return "EMPTY_PATH";
-    if (!map.open(points[0])
-        || !map.sameCell(start, points[0])
+    if (!map.isCellFree(points[0])
+        || !map.sharesGridCell(start, points[0])
         || points[0].getDistance(start) > .10) {
       return "WRONG_START";
     }
     if (current.getDistance(start) > .05) return "START_DRIFT";
     var goal = destination.getTranslation();
     var last = points[points.length - 1];
-    if (!map.open(last) || goal.getDistance(last) > GOAL_TOLERANCE) return "WRONG_GOAL";
-    if (!map.clear(current, points[0]) || !map.clear(last, goal)) return "BLOCKED_CONNECTION";
+    if (!map.isCellFree(last) || goal.getDistance(last) > GOAL_TOLERANCE) return "WRONG_GOAL";
+    if (!map.isSegmentFree(current, points[0]) || !map.isSegmentFree(last, goal))
+      return "BLOCKED_CONNECTION";
     for (int i = 1; i < points.length; i++) {
       if (points[i].getDistance(points[i - 1]) < 1e-6) return "DUPLICATE_POINT";
-      if (!map.clear(points[i - 1], points[i])) return "BLOCKED_PATH";
+      if (!map.isSegmentFree(points[i - 1], points[i])) return "BLOCKED_PATH";
     }
-    if (current.getDistance(points[1]) < 1e-6 || !map.clear(current, points[1]))
+    if (current.getDistance(points[1]) < 1e-6 || !map.isSegmentFree(current, points[1]))
       return "BLOCKED_JOIN";
     return "";
   }
 
-  private boolean valid(PathPlannerTrajectory trajectory, Pose2d pose) {
+  private boolean validTrajectory(PathPlannerTrajectory trajectory, Pose2d pose) {
     double lastTime = -1;
     var previous = pose.getTranslation();
     for (var state : trajectory.getStates()) {
@@ -425,7 +492,7 @@ public final class RoutePlanner {
           || !Double.isFinite(state.fieldSpeeds.vy)
           || !Double.isFinite(state.fieldSpeeds.omega)
           || !Double.isFinite(state.linearVelocity)
-          || !clear(task, previous, state.pose.getTranslation())) return false;
+          || !canTraverse(task, previous, state.pose.getTranslation())) return false;
       lastTime = state.timeSeconds;
       previous = state.pose.getTranslation();
     }
@@ -435,19 +502,17 @@ public final class RoutePlanner {
         && trajectory.getInitialPose().equals(pose)
         && previous.getDistance(goal.getTranslation()) <= GOAL_TOLERANCE
         && Math.abs(last.getRotation().minus(goal.getRotation()).getRadians()) <= 1e-6
-        && map.clear(previous, goal.getTranslation());
+        && map.isSegmentFree(previous, goal.getTranslation());
   }
 
-  public boolean clear(Request request, Translation2d a, Translation2d b) {
-    if (!map.clear(a, b)) return false;
+  public boolean canTraverse(Request request, Translation2d a, Translation2d b) {
+    if (!map.isSegmentFree(a, b)) return false;
     if (request == null || !request.local()) return true;
-    if (bounds.length != 4) return false;
-    if (Math.min(a.getX(), b.getX()) < bounds[0] + EDGE
-        || Math.max(a.getX(), b.getX()) > bounds[2] - EDGE
-        || Math.min(a.getY(), b.getY()) < bounds[1] + EDGE
-        || Math.max(a.getY(), b.getY()) > bounds[3] - EDGE) return false;
-    for (var post : posts)
-      if (GatedTrajectoryFollower.pointToSegmentDistance(post, a, b) < exclusion) return false;
+    // 矩形内两点的连线仍在矩形内，但可能从桩中间穿过。
+    if (!map.practice() || !insideBounds(a) || !insideBounds(b)) return false;
+    for (var post : map.posts()) {
+      if (FieldGeometry.distanceToSegment(post, a, b) < exclusion) return false;
+    }
     return true;
   }
 
@@ -460,7 +525,7 @@ public final class RoutePlanner {
       return false;
     for (var point : request.points()) {
       var position = point.pose().getTranslation();
-      if (!clear(request, position, position)
+      if (!canTraverse(request, position, position)
           || !Double.isFinite(point.pose().getRotation().getRadians())
           || !(point.maxSpeed() > 0)
           || !(point.maxAccel() > 0)
@@ -472,7 +537,7 @@ public final class RoutePlanner {
   }
 
   /** 一次预检整条路线。停车等待后只从当前实测位置重新规划剩余部分。 */
-  public void begin(Request request, int offset, Translation2d position) {
+  public void planRoute(Request request, int offset, Translation2d position) {
     cancel();
     if (offset == 0) requestId++;
     task = request;
@@ -497,10 +562,10 @@ public final class RoutePlanner {
     return field.vx * direction.getCos() + field.vy * direction.getSin() > .10;
   }
 
-  private Optional<Plan> advance(Pose2d pose, ChassisVelocities velocity) {
+  private Optional<Plan> advanceRoute(Pose2d pose, ChassisVelocities velocity) {
     if (failed() || invalidSection()) return Optional.empty();
     if (origin.getDistance(pose.getTranslation()) > .05
-        || !clear(task, origin, pose.getTranslation())) {
+        || !canTraverse(task, origin, pose.getTranslation())) {
       rejected = "START_DRIFT";
       return Optional.empty();
     }
@@ -511,29 +576,11 @@ public final class RoutePlanner {
         Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(before));
         return Optional.of(plan);
       }
+
       var point = task.points().get(next);
-      var from = samples.getLast().position;
-      var to = point.pose().getTranslation();
       long before = System.nanoTime();
-      if (start == null) {
-        if (!curve(from, to, point)) {
-          submit(from, point.pose());
-          return Optional.empty();
-        }
-      } else {
-        if (!inputs.newPath) return Optional.empty();
-        inputs.newPath = false;
-        String issue = checkPoints(inputs.points, from);
-        if (!issue.isEmpty()) {
-          rejected = issue;
-          return Optional.empty();
-        }
-        if (!detour(inputs.points, point)) {
-          rejected = "BLOCKED_JOIN_" + (next + 1);
-          return Optional.empty();
-        }
-        start = null;
-      }
+      if (!connectWaypoint(point)) return Optional.empty();
+
       rejected = "";
       anchors.add(samples.size() - 1);
       crossingDirections.add(tangent);
@@ -548,6 +595,27 @@ public final class RoutePlanner {
       Logger.recordOutput("Pathfinding/GenerationError", failure.toString());
     }
     return Optional.empty();
+  }
+
+  // 先尝试平滑直连。需要绕障时只提交一次搜索，后续周期再检查候选。
+  private boolean connectWaypoint(Point point) {
+    var from = samples.getLast().position;
+    if (start == null) {
+      if (curve(from, point.pose().getTranslation(), point)) return true;
+      submit(from, point.pose());
+      return false;
+    }
+
+    if (!inputs.newPath) return false;
+    inputs.newPath = false;
+    rejected = checkPoints(inputs.points, from);
+    if (!rejected.isEmpty()) return false;
+    if (!detour(inputs.points, point)) {
+      rejected = "BLOCKED_JOIN_" + (next + 1);
+      return false;
+    }
+    start = null;
+    return true;
   }
 
   private Rotation2d exitDirection(Translation2d from, Translation2d to, Point point) {
@@ -610,7 +678,7 @@ public final class RoutePlanner {
     var previous = tangent;
     for (int i = 1; i < positions.length; i++) {
       var delta = positions[i].minus(last);
-      if (delta.getNorm() < 1e-6 || !clear(task, last, positions[i])) return false;
+      if (delta.getNorm() < 1e-6 || !canTraverse(task, last, positions[i])) return false;
       if (previous != null
           && Math.abs(delta.getAngle().orElseThrow().minus(previous).getRadians()) > Math.PI / 4)
         return false;
@@ -628,9 +696,12 @@ public final class RoutePlanner {
     var point = task.points().get(index);
     var prior = point;
     if (index > 0) prior = task.points().get(index - 1);
+    // 区间两端的编辑约束都生效，再与底盘能力取交集。
+    double intervalSpeed = Math.min(prior.maxSpeed(), point.maxSpeed());
+    double intervalAccel = Math.min(prior.maxAccel(), point.maxAccel());
     return new PathConstraints(
-        Math.min(limits.maxVelocityMPS(), Math.min(prior.maxSpeed(), point.maxSpeed())),
-        Math.min(limits.maxAccelerationMPSSq(), Math.min(prior.maxAccel(), point.maxAccel())),
+        Math.min(limits.maxVelocityMPS(), intervalSpeed),
+        Math.min(limits.maxAccelerationMPSSq(), intervalAccel),
         limits.maxAngularVelocityRadPerSec(),
         limits.maxAngularAccelerationRadPerSecSq());
   }
@@ -664,53 +735,19 @@ public final class RoutePlanner {
       destination = point.pose();
       var points = new ArrayList<>(samples.subList(from, anchors.get(i) + 1));
       points.set(0, new PathPoint(pose.getTranslation()));
-      if (points.size() < 3 || !clear(task, pose.getTranslation(), points.get(1).position))
+      if (points.size() < 3 || !canTraverse(task, pose.getTranslation(), points.get(1).position))
         throw new IllegalArgumentException("join");
       var trajectory = generate(points, pose, velocity);
-      if (!valid(trajectory, pose) || !withinLimits(trajectory, points))
+      if (!validTrajectory(trajectory, pose) || !withinLimits(trajectory, points))
         throw new IllegalArgumentException("invalid trajectory at " + (first + i + 1));
-      var states = trajectory.getStates();
-      var gates = new ArrayList<Gate>();
-      for (int j = initialGate; j <= i; j++) {
-        var required = task.points().get(first + j);
-        var state = states.get(anchors.get(j) - from);
-        var tolerance = TrajectoryConstants.gateConfig().defaultSettle();
-        var kind = Kind.SETTLE;
-        if (required.face()
-            && Math.abs(state.pose.getRotation().minus(required.pose().getRotation()).getRadians())
-                > TrajectoryConstants.SETTLE_ANGLE_RADIANS)
-          throw new IllegalArgumentException("heading " + (first + j + 1));
-        if (!required.stop()) {
-          if (state.linearVelocity <= .1)
-            throw new IllegalArgumentException("stopped at pass " + (first + j + 1));
-          kind = Kind.PASS;
-          double angle = 0;
-          if (required.face()) angle = TrajectoryConstants.SETTLE_ANGLE_RADIANS;
-          tolerance = new Tolerance(TrajectoryConstants.PASS_TOLERANCE_METERS, angle, 0, 0, 0);
-        }
-        gates.add(
-            new Gate(
-                state.timeSeconds, kind, required.pose(), tolerance, intervalLimits(first + j)));
-      }
+
+      var gates = sectionGates(trajectory, initialGate, i, from);
       double duration = trajectory.getTotalTimeSeconds();
       total += duration + TrajectoryConstants.SETTLE_STABLE_SECONDS;
       if (total > 14) throw new IllegalArgumentException("route duration");
-      if (current == null) {
-        var follower =
-            new GatedTrajectoryFollower(
-                duration,
-                gates,
-                limits,
-                time -> {
-                  var sample = trajectory.sample(time);
-                  return new Reference(sample.pose, sample.fieldSpeeds);
-                });
-        current =
-            new Plan(
-                follower,
-                duration,
-                states.stream().map(state -> state.pose).toArray(Pose2d[]::new));
-      }
+
+      // 预检所有停车段，只执行第一段。其余段等停车后按实测位置重建。
+      if (current == null) current = plan(trajectory, gates);
       from = anchors.get(i);
       initialGate = i + 1;
       pose = destination;
@@ -718,6 +755,33 @@ public final class RoutePlanner {
     }
     if (current == null) throw new IllegalStateException("no final gate");
     return current;
+  }
+
+  private List<Gate> sectionGates(
+      PathPlannerTrajectory trajectory, int initialGate, int finalGate, int sampleOffset) {
+    var states = trajectory.getStates();
+    var gates = new ArrayList<Gate>();
+    for (int j = initialGate; j <= finalGate; j++) {
+      var required = task.points().get(first + j);
+      var state = states.get(anchors.get(j) - sampleOffset);
+      var tolerance = TrajectoryConstants.gateConfig().defaultSettle();
+      var kind = Kind.SETTLE;
+      if (required.face()
+          && Math.abs(state.pose.getRotation().minus(required.pose().getRotation()).getRadians())
+              > TrajectoryConstants.SETTLE_ANGLE_RADIANS)
+        throw new IllegalArgumentException("heading " + (first + j + 1));
+      if (!required.stop()) {
+        if (state.linearVelocity <= .1)
+          throw new IllegalArgumentException("stopped at pass " + (first + j + 1));
+        kind = Kind.PASS;
+        double angle = 0;
+        if (required.face()) angle = TrajectoryConstants.SETTLE_ANGLE_RADIANS;
+        tolerance = new Tolerance(TrajectoryConstants.PASS_TOLERANCE_METERS, angle, 0, 0, 0);
+      }
+      gates.add(
+          new Gate(state.timeSeconds, kind, required.pose(), tolerance, intervalLimits(first + j)));
+    }
+    return gates;
   }
 
   private static double elapsedMs(long start) {

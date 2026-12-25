@@ -1,3 +1,20 @@
+# r11 驾驶和地图边界
+
+- 基线 1cbc655。Drive.java 第 168–206、230–234 行，runVelocity 经 generator 写轮速与轮力，stop 让 IO 停车并要求下拍重新初始化。两者不能用一条零速度请求互换。DirectDriveToPose.java 第 126–155 行先发速度再更新到位，AssistDriveAlongLine.java 第 67–99 行先判接管和超时。PathfindToPose.java 第 336–480 行必须在输出前核对过门回调与动作失败。
+- FieldAssembly.java 第 356–372、402–434 行两次枚举同一批空格。排除练习边界与凸角提示都是规划选择。第 449–468 行是通用线段查格，留在 Grid。GatedTrajectoryFollower.java 第 427–438 行的距离算法同时服务过门、近距跟偏和桩距，归已有 FieldGeometry。
+
+## 实施时核对
+
+- 旧跟随器将线段长度的平方与 `1e-6` 比较。最初方案写成了 `1e-9`，已按原实现纠正。在 FieldTest 保留 1 mm 分界用例，避免迁移距离计算时改变短段判定。
+- LocalADStar.java 第 175–187 行仅在起点格变化时更新精确起点。同格重按 Back 可能拿到旧起点，见[本轮复测](report.md)。继续拒绝起点偏差超过 10 cm 的候选。
+
+## 复用官方加载的边界
+
+- 本队 swerve-6766-2025 `6c3c74a` 的 src/main/deploy/pathplanner/navgrid.json 配合 src/main/java/frc/robot/commands/AutoTargetCommand.java 第 41 行的 AutoBuilder.pathfindToPose。沿用交付格式。当前 build.gradle 已把训练场和年度地图送到同一个原生路径。
+- 本机 PathplannerLib-java 2027.0.0-alpha-4.1 源码 LocalADStar.java 第 86–127 行自行加载该文件，捕获加载异常，障碍集合为私有。仅凭搜索器创建成功无法确认选图正确，也无法调用它复核任意线段。保留应用侧原图校验及记录。文件全文比对防部署错位，独立见证点防源目录放错图，两者覆盖不同错误。
+- 同一源码包的 AutoBuilder.java 导入 org.wpilib.command2.Command，pathfindToPose 返回该类型。下方 r4 调研保留了当时的类加载失败记录。只换成年度场地也不会改变这个接口。现有 v3 命令仍直接消费官方搜索和建轨结果。
+- [r10 的 C、G、H 记录](report-r10.md)显示曾触发 BLOCKED_MOTION，2026 又曾因通道两侧同时加余量只剩 29.9 mm 建轨净距，调整后为 251.2 mm。没有证据支持直接移除所有凸角处理。保留搜索提示和独立 50 mm 验收线，简化提示提交。
+
 # r10 限速来源
 
 基线 2edc962。三桩 v3 文件仅在末点启用 StopPoint，无隐含速度、加速度或时间样本。旧档位在 TrajectoryConstants，路径与跟随分别取值。PathPlanner 2027 alpha-4.1 源码 config/RobotConfig、trajectory/PathPlannerTrajectory 的轮地摩擦转矩、驱动电流、速度反电动势和转矩损耗用于时间参数化。按相同力矩关系推导轴向上界，组合运动仍受各轮约束。模块几何、质量和惯量由 Drive.robotConfig 提供。

@@ -1,3 +1,158 @@
+# r11 三个命令如何发出同一份底盘请求
+
+Yuhao 已批准以下调用顺序。下方 r10、r9 保留当时方案。Java 路径相对 `src/main/java/frc/robot/`。
+
+## 一、三条命令共用同一段驾驶代码
+
+各自的 `run` 调用 `DriveCommands.applyMotion(drive, poseState, this)`。共享方法只处理当前一拍的驾驶请求，不循环、不 yield、不调度命令。启动时冻结目标、停车等待、判定命令是否结束以及 onExit / onCancel 仍归各命令。
+
+```java
+var pose = poseState.getPose();                         // 1 读本拍定位
+var input = motion.readInput(pose);                     // 2 检查驾驶输入与接管
+if (input.isEmpty()) return;
+
+var target = motion.resolveTarget(pose, input.get());    // 3 确定当前目标
+if (target.isEmpty()) return;
+
+var fieldVelocity = motion.solveVelocity(pose, input.get(), target.get()); // 4 解算并审核场地速度
+if (fieldVelocity.isEmpty()) return;
+
+drive.runVelocity(fieldVelocity.get().toRobotRelative(pose.getRotation())); // 5 输出
+motion.updateStatus(pose, input.get(), target.get());    // 6 更新输出后的状态
+```
+
+### 三个命令并排看
+
+| 同一处调用 | PathfindToPose | DirectDriveToPose | AssistDriveAlongLine |
+| --- | --- | --- | --- |
+| `poseState.getPose()` | 当前估计位姿 | 同左 | 同左 |
+| `readInput` | 读时钟，依次查接管、联盟、地图、定位、总时限、实测扫过线段和动作故障 | 先验定位和接管，再取时钟 | `driver.get()` 取一次原始手柄请求，查断连、定位和侧向或转向接管 |
+| `resolveTarget` | 处理 `stoppedAtGate` 或 `tryBuildPlan`。有新路当拍 `follow(plan)`，返回当前计划 | 依据接近容差决定用接近点还是最终点。切换时只清稳定计时 | 由位姿相对目标轴的偏差求对齐误差，`updateAlignment` 后判超时 |
+| `solveVelocity` | 跟随器推进一次，查有限值、穿障、跟偏、方向、过门动作与结果，放行跟随速度 | 按场地误差求速度并限幅，复用 `ramp` | 把驾驶员请求投影到目标轴，优先保留进退速度，余量修侧偏，目标轴斜坡后转回场地系 |
+| `drive.runVelocity` | 统一转成车体速度，交给原 generator | 同左 | 同左 |
+| `updateStatus` | 采用默认空实现，过门和停车在输出前已判完 | 判到位和首次超时，再记误差。FINISH 交还，HOLD 可继续纠偏 | 记录侧偏、角差和对齐状态。对齐后仍可进退 |
+
+### 共用代码放在哪里
+
+`commands/drive/DriveCommands.java` 中的包内接口为 `Motion<I, T>`，三个现有命令直接实现。I 只传后续步骤依然需要的当拍输入，T 是本拍解算依据。导航传本拍时间和 Plan，直接对位传本拍时间和 Pose2d，沿线辅助传 DriveRequest 和相对目标的 Pose2d。沿线的计时仍在计算侧偏后读取。直接对位的最终点仍只在启动取一次。无需给自动命令伪造手柄，也无需把各命令的临时数据存成字段。
+
+```java
+interface Motion<I, T> {
+  Optional<I> readInput(Pose2d pose);
+  Optional<T> resolveTarget(Pose2d pose, I input);
+  Optional<ChassisVelocities> solveVelocity(Pose2d pose, I input, T target);
+  default void updateStatus(Pose2d pose, I input, T target) {}
+}
+```
+
+这一个接口让三条命令共用真实调用点，避免各写一份业务顺序。没有新文件、公共基类或模式开关。代价是实现方法须 public，时间参数会装箱，Optional 也可能产生临时对象。实施时对照原版检查 10 ms 周期和分配开销。只给包内的 applyMotion 调用，不把这些方法作为调度入口。
+
+- `DriveCommands` 继续管手柄整形、投影、斜坡、稳定计时和停车。两种对位共用 `Options.withinTolerance`，直接对位传平面距离和合速度，沿线传侧偏与侧速绝对值。导航不再额外限一次速度。
+- `Optional.empty()` 表示本拍不允许发速度。返回前必须已执行该分支原有的停车或退出处理。沿线的终止分支由 run 当拍返回、onExit 停车。等待路径时停车且维持 RUNNING。禁止仅跳过输出而继续沿用上一拍请求。原跟随器的零速度仍经 runVelocity，不能换成 stop。
+- 近距单目标可当拍跟随，普通请求首拍仍停车并 yield。过门动作后立即查失败，停车门先停再等，余段从实测位置重规划。直接对位保留输出后判完成，沿线保留输出前判超时。原有 onExit 早于 onCancel，故障结果不能被覆盖。
+
+## 二、场地回答哪里有障碍，规划器决定离它多远
+
+只跑 2024–26 时，Gradle 选图到 `deploy/pathplanner/navgrid.json`，LocalADStar 自己加载并搜索。额外保留三件事。缺图或错图必须拒绝，平滑后和跟随中要能查任意一条线，回放要能还原当时的地图和候选。当前库没有提供这三项保证，且 AutoBuilder 用 command2。[库源码与历史证据](research.md)
+
+| 文件 | 保留或移入 | 删除或移出 |
+| --- | --- | --- |
+| `field/FieldAssembly.java` | 按布局选择原图和附加数据、校验、记录和恢复。保留内部 Grid，提供格数、格心、落点、同格和线段查询 | 移走 `cornerMargins`、`verticalMargin`、`exposed` 和 `excludedCells`。删除按字符串反复解析的 `dimensions`，校验后的布局 ID 直接比较 |
+| `field/FieldGeometry.java` | 增加 `distanceToSegment(point, a, b)`，复用跟随器原算法。保留平方长度 ≤ 1e-6 m² 时退回端点距离的数值行为 | 距离计算不再借用跟随器的时间常量 |
+| `pathplanning/RoutePlanner.java` | 决定转角留几格、何时保留窄通道、哪些任务限制活动区、如何将两类提示提交给官方搜索。`canTraverse` 复核实际线段 | 合并两次空格扫描、两段起终点排除和重复的活动区边界判断。去掉对 `GatedTrajectoryFollower.pointToSegmentDistance` 的依赖 |
+| `pathplanning/GatedTrajectoryFollower.java` | 决定两拍之间是否经过门、参考前进多少、是否该减速或停稳 | 删除原点到线段距离实现，调用 `FieldGeometry.distanceToSegment` |
+| `commands/drive/PathfindToPose.java` | 判断超时、动作、接管和停车原因。短距离直达也调用 `planner.canTraverse(task, start, goal)` | 去掉命令自己选用原图或局部地图的分支。继续读取目标和地图可用性 |
+
+### 同一张图，两个不同的问题
+
+```java
+map.isCellFree(point)                        // 这个落点所在格可用吗
+map.sharesGridCell(start, first)             // 候选从请求起点所在格出发吗
+map.isSegmentFree(from, to)                  // 整段连线是否畅通，擦角也算阻挡
+planner.canTraverse(task, from, to)          // 连同本次任务的边界和桩距，能走吗
+```
+
+例如一条直线穿过一根可移动的练习桩。原图允许这段路，单目标任务仍走原图。只有三桩任务还需要检查与桩的距离。固定障碍只画在原生 navgrid。`practice.properties` 继续提供目标、校验点和练习附加数据。field 只读出并校验数值，规划器才决定何时使用活动区、半径和通过方向。历史记录中的字段、r4 回退以及损坏新日志的拒绝条件不变。
+
+### 开局算一次，提交时只排除本次起终点
+
+```java
+// RoutePlanner.collectSearchHints，沿用原来按行再按列的顺序
+for (int row = 1; row < map.rows() - 1; row++) {
+  for (int col = 1; col < map.columns() - 1; col++) {
+    if (!map.isCellFree(col, row)) continue;
+    var center = map.cellCenter(col, row);
+    if (needsCornerMargin(col, row)) margins.add(center);
+    if (map.practice() && !insideCourse(center)) restrictedCells.add(center);
+  }
+}
+```
+
+只在有效图上执行。Grid 只读暴露尺寸、格心和按索引查空格的能力，越界视为不可通行，不暴露可写数组。`needsCornerMargin` 用邻格查询保留凸角与对侧三格规则。`insideCourse` 按原比较符检查内缩后的矩形与桩半径。连续线段还要检查最近点，不能只检查两个端点。两个列表单独保留，提交时先凸角后练习区，保留跨表重合项。只给局部任务提交练习区提示。现有 `RoutePlanner.Search` 是延迟创建官方搜索线程的入口，几何与提示计算不引用它，REPLAY 不创建线程。
+
+2026 的 29.9 mm 与 251.2 mm 对照说明窄通道例外有用，未单独验证关闭全部提示。r11 保留该策略。换年份改布局和数据，改转角余量只看规划器。没有 NavigationGrid 文件、第二份障碍图或新增地图框架。
+
+## 规划代码改前与改后
+
+原文取自 `1cbc655`，改后示例对应本次实现。
+
+### RoutePlanner.java 第 189–199 行 · 只写一次起终格排除
+
+```java
+for (var point : margins) {
+  if (!map.sameCell(point, start) && !map.sameCell(point, destination.getTranslation())) {
+    guards.add(Pair.of(point, point));
+  }
+}
+if (task != null && task.local()) {
+  for (var cell : restrictedCells) {
+    if (!map.sameCell(cell, start) && !map.sameCell(cell, target.getTranslation()))
+      guards.add(Pair.of(cell, cell));
+  }
+}
+```
+
+改为以下两处调用和一段共用循环。两处目的地相同，submit 开头已赋值 `destination = target`。保留顺序、重复格和端点例外。
+
+```java
+var goal = target.getTranslation();
+addSearchObstacles(guards, margins, start, goal);
+if (task != null && task.local()) {
+  addSearchObstacles(guards, restrictedCells, start, goal);
+}
+
+// addSearchObstacles 内
+for (var cell : cells) {
+  if (map.sharesGridCell(cell, start) || map.sharesGridCell(cell, goal)) continue;
+  guards.add(Pair.of(cell, cell));
+}
+```
+
+### GatedTrajectoryFollower.java 第 259–263 行 · 看清参考时间为什么放慢
+
+```java
+double along = (measured.vx * tangent.vx + measured.vy * tangent.vy) / speed;
+var delta = pose.getTranslation().minus(sample.pose().getTranslation());
+double lead = (delta.getX() * tangent.vx + delta.getY() * tangent.vy) / speed;
+double reachable = along + approachLimits().maxAccelerationMPSSq() * dt + tuning.kpXy() * lead;
+return dt * Math.clamp(reachable / speed, 0, 1);
+```
+
+改为以下局部量。先算沿轨实测速度与领先距离，再估算下一拍能跟上的速度。横向误差不推进时间，保留原先零速、固定路线和卡门分支。
+
+```java
+double alongSpeed = (measured.vx * tangent.vx + measured.vy * tangent.vy) / speed;
+var offset = pose.getTranslation().minus(sample.pose().getTranslation());
+double leadMeters = (offset.getX() * tangent.vx + offset.getY() * tangent.vy) / speed;
+
+double speedGain = approachLimits().maxAccelerationMPSSq() * dt;
+double reachableSpeed = alongSpeed + speedGain + tuning.kpXy() * leadMeters;
+double progressRatio = Math.clamp(reachableSpeed / speed, 0, 1);
+return dt * progressRatio;
+```
+
+其他复核同样以行为为准。保留提交错误下一拍记录、候选读取失败、单点建轨失败和多点区间失败的区别。检查 ChoreoPathLoader 文件与格式异常、绑定、OpMode、整车检查和说明。只合并恢复方式、日志及生效时间相同的分支。独立验收仍用真值判读。
+
 # r10 实施方案
 
 TrajectoryConstants 从现有 DriveModel 和对应 RobotConfig 推导有限边界。RoutePlanner 使用同一边界调用官方搜索和时间参数化，保留曲率限速、前后向加减速和逐段复核。显式区间与车模取交集。经过门后的区间更慢时，按至门容差边缘的剩余距离提前制动，命令速度降至新上限才放行。GatedTrajectoryFollower 用同一能力约束参考加反馈后的命令，固定路线沿用原调参。Drive 的 generator 继续按实际电压、车速、轮速、转向速率和轮力决定最终输出。PathfindToPose 记录实际采用的边界。保留旧日志重算入口，重算采用当前策略，跨版运动差异单列。

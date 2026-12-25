@@ -2,6 +2,7 @@
 // 等路、跟随、终点纠偏都有时限。失败和取消交还底盘，不重置定位，不直线兜底。
 package frc.robot.commands.drive;
 
+import frc.robot.commands.drive.DriveCommands.Motion;
 import frc.robot.commands.drive.DriveCommands.Result;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly.Grid;
@@ -30,7 +31,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-public final class PathfindToPose implements Command {
+public final class PathfindToPose implements Command, Motion<Double, Plan> {
   public static final String AUTO_NAME = "practice-pathfind";
   private static final double WAIT_SECONDS = 1;
   private static final double TOTAL_SECONDS = 14;
@@ -170,9 +171,11 @@ public final class PathfindToPose implements Command {
     }
     var start = state.getPose().getTranslation();
     if (task != null && !planner.ready(task)) return Reason.INVALID_TASK;
-    if (!planner.clear(task, start, start)) return Reason.BLOCKED_START;
+    if (!planner.canTraverse(task, start, start)) return Reason.BLOCKED_START;
     var goal = goal().getTranslation();
-    if (task == null && start.getDistance(goal) <= NEARBY_METERS && !map.clear(start, goal)) {
+    if (task == null
+        && start.getDistance(goal) <= NEARBY_METERS
+        && !planner.canTraverse(task, start, goal)) {
       return Reason.BLOCKED_SHORT_SEGMENT;
     }
     return Reason.NONE;
@@ -284,38 +287,14 @@ public final class PathfindToPose implements Command {
     previousTarget = previous;
     var problem = readiness();
     logReadiness(problem);
-    var limits = planner.limits();
-    Logger.recordOutput("Pathfinding/SpeedLimit", limits.maxVelocityMPS());
-    Logger.recordOutput("Pathfinding/AccelerationLimit", limits.maxAccelerationMPSSq());
-    Logger.recordOutput("Pathfinding/OmegaLimit", limits.maxAngularVelocityRadPerSec());
-    Logger.recordOutput(
-        "Pathfinding/AngularAccelerationLimit", limits.maxAngularAccelerationRadPerSecSq());
-    Logger.recordOutput("Pathfinding/StartPose", pose);
-    Logger.recordOutput("Pathfinding/TargetPose", pose);
-    Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
-    Logger.recordOutput("Pathfinding/ErrorMeters", 0.);
-    Logger.recordOutput("Pathfinding/WaitSeconds", 0.);
-    Logger.recordOutput("Pathfinding/RejectReason", "");
-    Logger.recordOutput("Pathfinding/GenerationError", "");
-    Logger.recordOutput("Pathfinding/SubmitMs", 0.);
-    Logger.recordOutput("Pathfinding/ReceiveMs", 0.);
-    Logger.recordOutput("Pathfinding/StepMs", 0.);
-    Logger.recordOutput("Pathfinding/ValidateMs", 0.);
-    Logger.recordOutput("Pathfinding/GenerateMs", 0.);
-    if (controls == null) {
-      Logger.recordOutput("Pathfinding/Source", "AUTO");
-      resetAuto();
-    } else {
-      Logger.recordOutput("Pathfinding/Source", "TELEOP");
-    }
-    logResult();
+    logStart(pose);
     if (problem != Reason.NONE) {
       reject(problem);
       return;
     }
     boolean nearby = task == null && previous.getDistance(goal().getTranslation()) <= NEARBY_METERS;
-    if (task == null) planner.begin(previous, nearby);
-    else planner.begin(task, 0, previous);
+    if (task == null) planner.planToGoal(previous, nearby);
+    else planner.planRoute(task, 0, previous);
     Logger.recordOutput("Pathfinding/SubmitMs", (System.nanoTime() - begin) / 1e6);
     Logger.recordOutput("Pathfinding/RequestId", planner.requestId());
     if (nearby) {
@@ -327,72 +306,84 @@ public final class PathfindToPose implements Command {
     }
     while (result == Result.RUNNING) {
       long before = System.nanoTime();
-      step(clock.getAsDouble());
+      DriveCommands.applyMotion(drive, state, this);
       Logger.recordOutput("Pathfinding/StepMs", (System.nanoTime() - before) / 1e6);
       if (result == Result.RUNNING) coroutine.yield();
     }
   }
 
-  private void step(double now) {
+  @Override
+  public Optional<Double> readInput(Pose2d pose) {
+    double now = clock.getAsDouble();
     var problem = ongoingIssue();
     if (problem != Reason.NONE) {
       reject(problem);
-      return;
+      return Optional.empty();
     }
     double elapsed = now - started;
     if (elapsed >= TOTAL_SECONDS) {
       finish(Result.TIMEOUT, Reason.TOTAL_TIMEOUT);
-      return;
+      return Optional.empty();
     }
-    var pose = state.getPose();
     var position = pose.getTranslation();
-    if (!planner.clear(task, previous, position)) {
+    if (!planner.canTraverse(task, previous, position)) {
       finish(Result.FAULT, Reason.BLOCKED_MOTION);
-      return;
+      return Optional.empty();
     }
     previous = position;
     if (actionFailed.getAsBoolean()) {
       finish(Result.FAULT, Reason.ACTION_FAILED);
-      return;
+      return Optional.empty();
     }
+    return Optional.of(now);
+  }
+
+  @Override
+  public Optional<Plan> resolveTarget(Pose2d pose, Double now) {
     if (waitingAction) {
       stoppedAtGate(now, pose);
-      return;
+      return Optional.empty();
     }
-    if (plan == null) {
-      Logger.recordOutput("Pathfinding/WaitSeconds", now - planningSince);
-      if (now - planningSince >= WAIT_SECONDS) {
-        finish(Result.TIMEOUT, Reason.PLAN_TIMEOUT);
-        return;
-      }
-      if (planner.failed()) {
-        finish(Result.FAULT, Reason.SEARCH_ERROR);
-        return;
-      }
-      var candidate = planner.accept(pose, state.getVelocity());
-      Logger.recordOutput("Pathfinding/RejectReason", planner.rejected());
-      if (planner.invalidSection()) {
-        finish(Result.FAULT, Reason.INVALID_TASK);
-        return;
-      }
-      if (candidate.isEmpty()) {
-        drive.stop();
-        return;
-      }
-      if (task != null && elapsed + candidate.get().duration() > TOTAL_SECONDS) {
-        finish(Result.TIMEOUT, Reason.TOTAL_TIMEOUT);
-        return;
-      }
-      follow(candidate.get());
+    if (plan != null) return Optional.of(plan);
+
+    Logger.recordOutput("Pathfinding/WaitSeconds", now - planningSince);
+    if (now - planningSince >= WAIT_SECONDS) {
+      finish(Result.TIMEOUT, Reason.PLAN_TIMEOUT);
+      return Optional.empty();
+    }
+    if (planner.failed()) {
+      finish(Result.FAULT, Reason.SEARCH_ERROR);
+      return Optional.empty();
     }
 
-    var output = plan.follower().step(now, pose, state.getVelocity());
+    var candidate = planner.tryBuildPlan(pose, state.getVelocity());
+    Logger.recordOutput("Pathfinding/RejectReason", planner.rejected());
+    if (planner.invalidSection()) {
+      finish(Result.FAULT, Reason.INVALID_TASK);
+      return Optional.empty();
+    }
+    if (candidate.isEmpty()) {
+      drive.stop();
+      return Optional.empty();
+    }
+    if (task != null && now - started + candidate.get().duration() > TOTAL_SECONDS) {
+      finish(Result.TIMEOUT, Reason.TOTAL_TIMEOUT);
+      return Optional.empty();
+    }
+    follow(candidate.get());
+    return candidate;
+  }
+
+  @Override
+  public Optional<ChassisVelocities> solveVelocity(Pose2d pose, Double now, Plan activePlan) {
+    var position = pose.getTranslation();
+    var output = activePlan.follower().step(now, pose, state.getVelocity());
     if (!finite(output.target(), output.fieldRelativeVelocity())) {
       finish(Result.FAULT, Reason.INVALID_STATE);
-      return;
+      return Optional.empty();
     }
     var target = output.target().getTranslation();
-    double error = plan.trackingError(position, target);
+    double error = activePlan.trackingError(position, target);
     Logger.recordOutput("Pathfinding/TargetPose", output.target());
     Logger.recordOutput("Pathfinding/ErrorMeters", error);
     if (controls == null) {
@@ -402,50 +393,61 @@ public final class PathfindToPose implements Command {
       Logger.recordOutput("Auto/Status", output.status().name());
       Logger.recordOutput("Auto/TargetPose", output.target());
     }
-    if (!planner.clear(task, position, target) || !planner.clear(task, previousTarget, target)) {
+
+    if (!planner.canTraverse(task, position, target)
+        || !planner.canTraverse(task, previousTarget, target)) {
       finish(Result.FAULT, Reason.BLOCKED_MOTION);
-      return;
+      return Optional.empty();
     }
     previousTarget = target;
     if (error > MAX_ERROR_METERS) {
       finish(Result.FAULT, Reason.TRACKING_ERROR);
-      return;
-    }
-    if (task != null && output.status() != Status.TIMEOUT && offset + output.gateIndex() > passed) {
-      var point = task.points().get(passed);
-      if (!point.stop()
-          && !planner.advancing(
-              task, passed, state.getVelocity().toFieldRelative(pose.getRotation()))) {
-        finish(Result.FAULT, Reason.WRONG_DIRECTION);
-        return;
-      }
-      passed++;
-      Logger.recordOutput("Pathfinding/Passed", passed);
-      var action = actions.get(passed);
-      if (action != null) {
-        Logger.recordOutput("Pathfinding/ActionGate", passed);
-        action.run();
-      }
-      if (actionFailed.getAsBoolean()) {
-        finish(Result.FAULT, Reason.ACTION_FAILED);
-        return;
-      }
-      if (point.stop()) {
-        waitingAction = true;
-        stoppedAtGate(now, pose);
-        return;
-      }
+      return Optional.empty();
     }
     if (output.status() == Status.TIMEOUT) {
       finish(Result.TIMEOUT, Reason.GATE_TIMEOUT);
-    } else if (output.status() == Status.SUCCESS) {
-      finish(Result.SUCCESS, Reason.NONE);
-    } else {
-      String stage = "FOLLOWING";
-      if (output.clamped()) stage = "SETTLING";
-      Logger.recordOutput("Pathfinding/Stage", stage);
-      drive.runVelocity(output.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
+      return Optional.empty();
     }
+    if (task != null && offset + output.gateIndex() > passed) {
+      if (!passGate(now, pose)) return Optional.empty();
+    }
+    if (output.status() == Status.SUCCESS) {
+      finish(Result.SUCCESS, Reason.NONE);
+      return Optional.empty();
+    }
+
+    String stage = "FOLLOWING";
+    if (output.clamped()) stage = "SETTLING";
+    Logger.recordOutput("Pathfinding/Stage", stage);
+    return Optional.of(output.fieldRelativeVelocity());
+  }
+
+  private boolean passGate(double now, Pose2d pose) {
+    var point = task.points().get(passed);
+    if (!point.stop()
+        && !planner.advancing(
+            task, passed, state.getVelocity().toFieldRelative(pose.getRotation()))) {
+      finish(Result.FAULT, Reason.WRONG_DIRECTION);
+      return false;
+    }
+    passed++;
+    Logger.recordOutput("Pathfinding/Passed", passed);
+    var action = actions.get(passed);
+    if (action != null) {
+      Logger.recordOutput("Pathfinding/ActionGate", passed);
+      action.run();
+    }
+    if (actionFailed.getAsBoolean()) {
+      finish(Result.FAULT, Reason.ACTION_FAILED);
+      return false;
+    }
+    if (point.stop()) {
+      waitingAction = true;
+      stoppedAtGate(now, pose);
+      // 即使动作当拍就绪，也要等下一拍才能跟随余段。
+      return false;
+    }
+    return true;
   }
 
   private void stoppedAtGate(double now, Pose2d pose) {
@@ -475,7 +477,7 @@ public final class PathfindToPose implements Command {
     planningSince = now;
     plan = null;
     previousTarget = pose.getTranslation();
-    planner.begin(task, offset, previousTarget);
+    planner.planRoute(task, offset, previousTarget);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
 
@@ -530,6 +532,34 @@ public final class PathfindToPose implements Command {
     if (controls.alignmentHeld()) return Reason.ASSIST_CONFLICT;
     if (!controls.pathfindHeld()) return Reason.RELEASED;
     return Reason.INTERRUPTED;
+  }
+
+  private void logStart(Pose2d pose) {
+    var limits = planner.limits();
+    Logger.recordOutput("Pathfinding/SpeedLimit", limits.maxVelocityMPS());
+    Logger.recordOutput("Pathfinding/AccelerationLimit", limits.maxAccelerationMPSSq());
+    Logger.recordOutput("Pathfinding/OmegaLimit", limits.maxAngularVelocityRadPerSec());
+    Logger.recordOutput(
+        "Pathfinding/AngularAccelerationLimit", limits.maxAngularAccelerationRadPerSecSq());
+    Logger.recordOutput("Pathfinding/StartPose", pose);
+    Logger.recordOutput("Pathfinding/TargetPose", pose);
+    Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
+    Logger.recordOutput("Pathfinding/ErrorMeters", 0.);
+    Logger.recordOutput("Pathfinding/WaitSeconds", 0.);
+    Logger.recordOutput("Pathfinding/RejectReason", "");
+    Logger.recordOutput("Pathfinding/GenerationError", "");
+    Logger.recordOutput("Pathfinding/SubmitMs", 0.);
+    Logger.recordOutput("Pathfinding/ReceiveMs", 0.);
+    Logger.recordOutput("Pathfinding/StepMs", 0.);
+    Logger.recordOutput("Pathfinding/ValidateMs", 0.);
+    Logger.recordOutput("Pathfinding/GenerateMs", 0.);
+    if (controls == null) {
+      Logger.recordOutput("Pathfinding/Source", "AUTO");
+      resetAuto();
+    } else {
+      Logger.recordOutput("Pathfinding/Source", "TELEOP");
+    }
+    logResult();
   }
 
   private void logResult() {

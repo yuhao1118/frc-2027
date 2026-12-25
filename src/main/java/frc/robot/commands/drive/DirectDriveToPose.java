@@ -3,12 +3,14 @@
 package frc.robot.commands.drive;
 
 import frc.robot.commands.drive.DriveCommands.Completion;
+import frc.robot.commands.drive.DriveCommands.Motion;
 import frc.robot.commands.drive.DriveCommands.Options;
 import frc.robot.commands.drive.DriveCommands.Result;
 import frc.robot.field.FieldGeometry;
 import frc.robot.field.FieldTransforms;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -22,7 +24,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** 一个控制器同时服务自动终点到位与驾驶对位；目标在命令开始时冻结。 */
-public final class DirectDriveToPose implements Command {
+public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> {
   private final Drive drive;
   private final PoseState poseState;
   private final Supplier<Pose2d> targetSupplier;
@@ -81,9 +83,9 @@ public final class DirectDriveToPose implements Command {
 
   @Override
   public void run(Coroutine coroutine) {
-    start();
+    freezeTarget();
     while (result == Result.RUNNING || result == Result.SUCCESS) {
-      step();
+      DriveCommands.applyMotion(drive, poseState, this);
       if (isFinished()) {
         return;
       }
@@ -92,7 +94,7 @@ public final class DirectDriveToPose implements Command {
   }
 
   // 开始时冻结目标，并用实测速度作为限加速度的起点。
-  private void start() {
+  private void freezeTarget() {
     started = clock.getAsDouble();
     stableSince = Double.NaN;
     settledOnce = false;
@@ -123,19 +125,21 @@ public final class DirectDriveToPose implements Command {
     Logger.recordOutput("Assist/TargetPose", target);
   }
 
-  private void step() {
+  @Override
+  public Optional<Double> readInput(Pose2d pose) {
     if (!poseState.precise()) {
       finish(Result.FAULT);
-      return;
+      return Optional.empty();
     }
     if (manualOverride.getAsBoolean()) {
       finish(Result.MANUAL_OVERRIDE);
-      return;
+      return Optional.empty();
     }
+    return Optional.of(clock.getAsDouble());
+  }
 
-    // 目标与误差在场地坐标计算，输出按当前估计朝向转换。
-    double now = clock.getAsDouble();
-    var pose = poseState.getPose();
+  @Override
+  public Optional<Pose2d> resolveTarget(Pose2d pose, Double now) {
     // 切换只发生一次，保留速度斜坡和总超时。先切目标，再计算本周期的误差。
     if (approaching
         && pose.getTranslation().getDistance(target.getTranslation()) <= .10
@@ -146,18 +150,14 @@ public final class DirectDriveToPose implements Command {
       stableSince = Double.NaN;
       logTarget();
     }
-    double xError = target.getX() - pose.getX();
-    double yError = target.getY() - pose.getY();
-    double headingError = target.getRotation().minus(pose.getRotation()).getRadians();
-    updateVelocity(xError, yError, headingError);
-    drive.runVelocity(velocity.toRobotRelative(pose.getRotation()));
-    updateCompletion(now, xError, yError, headingError);
-    logErrors(xError, yError, headingError);
+    return Optional.of(target);
   }
 
-  private void updateVelocity(double xError, double yError, double headingError) {
-    double targetVx = Drive.TRANSLATION_KP * xError;
-    double targetVy = Drive.TRANSLATION_KP * yError;
+  @Override
+  public Optional<ChassisVelocities> solveVelocity(Pose2d pose, Double now, Pose2d goal) {
+    double targetVx = Drive.TRANSLATION_KP * (goal.getX() - pose.getX());
+    double targetVy = Drive.TRANSLATION_KP * (goal.getY() - pose.getY());
+    double headingError = goal.getRotation().minus(pose.getRotation()).getRadians();
     double targetSpeed = Math.hypot(targetVx, targetVy);
     double maxSpeed = Math.min(options.maxSpeed(), drive.driveModel().maxVelocity());
     if (targetSpeed > maxSpeed) {
@@ -166,17 +166,18 @@ public final class DirectDriveToPose implements Command {
     }
 
     velocity = DriveCommands.ramp(drive, options, velocity, targetVx, targetVy, headingError);
+    return Optional.of(velocity);
   }
 
-  /** 稳定到位要求位置、航向与实测速度同时达标并保持约定时长。 */
-  private void updateCompletion(double now, double xError, double yError, double headingError) {
+  @Override
+  public void updateStatus(Pose2d pose, Double now, Pose2d goal) {
+    double distance = Math.hypot(goal.getX() - pose.getX(), goal.getY() - pose.getY());
+    double headingError = goal.getRotation().minus(pose.getRotation()).getRadians();
     var measured = poseState.getVelocity();
     boolean within =
         !approaching
-            && Math.hypot(xError, yError) <= options.positionTolerance()
-            && Math.abs(headingError) <= options.angleTolerance()
-            && Math.hypot(measured.vx, measured.vy) <= options.speedTolerance()
-            && Math.abs(measured.omega) <= options.omegaTolerance();
+            && options.withinTolerance(
+                distance, headingError, Math.hypot(measured.vx, measured.vy), measured.omega);
     stableSince = DriveCommands.stableSince(within, stableSince, now);
     atGoal = now - stableSince >= options.stableSeconds();
     if (atGoal) {
@@ -188,10 +189,8 @@ public final class DirectDriveToPose implements Command {
     if (!settledOnce && now - started >= options.timeout() && !atGoal) {
       finish(Result.TIMEOUT);
     }
-  }
 
-  private void logErrors(double xError, double yError, double headingError) {
-    Logger.recordOutput("Assist/PositionErrorMeters", Math.hypot(xError, yError));
+    Logger.recordOutput("Assist/PositionErrorMeters", distance);
     Logger.recordOutput("Assist/HeadingErrorRadians", headingError);
     Logger.recordOutput("Assist/AtGoal", atGoal);
     Logger.recordOutput("Assist/Result", result.name());

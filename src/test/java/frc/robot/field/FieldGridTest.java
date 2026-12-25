@@ -15,7 +15,6 @@ import frc.robot.subsystems.drive.DriveConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashSet;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -54,24 +53,13 @@ class FieldGridTest {
       assertTrue(map.ready(), map.error());
       var a = new Translation2d(2.25, 4.05);
       var b = new Translation2d(7.25, 4.05);
-      assertTrue(map.open(a));
-      assertTrue(map.open(b));
+      assertTrue(map.isCellFree(a));
+      assertTrue(map.isCellFree(b));
       assertEquals(b, map.goal().getTranslation());
-      assertFalse(map.clear(a, b));
+      assertFalse(map.isSegmentFree(a, b));
       for (String wrong : List.of(Practice.VERSION, "2024", "2025", "2026")) {
         if (!wrong.equals(year)) assertFalse(load(id, wrong).ready());
       }
-    }
-  }
-
-  @Test
-  void narrowCorridorKeepsBothSidesAvailableToThePlanner() {
-    var map = load(Season.forWorld("2026").id(), "2026");
-    var margins = map.cornerMargins();
-    for (double y : List.of(1.95, 2.25, 2.55)) {
-      var cell = new Translation2d(3.75, y);
-      assertTrue(map.open(cell));
-      assertFalse(margins.contains(cell));
     }
   }
 
@@ -98,14 +86,14 @@ class FieldGridTest {
     var goal = map.goal().getTranslation();
     assertEquals((Obstacles.PARK.east() + Obstacles.PARK.west()) / 2, goal.getX(), 1e-9);
     assertEquals((Obstacles.PARK.north() + Obstacles.PARK.south()) / 2, goal.getY(), 1e-9);
-    assertTrue(map.open(goal));
-    assertFalse(map.open(new Translation2d(11.5, 4)));
+    assertTrue(map.isCellFree(goal));
+    assertFalse(map.isCellFree(new Translation2d(11.5, 4)));
     int closed = 0;
     for (int y = 0; y < Math.ceil(Practice.WIDTH / GRID); y++) {
       for (int x = 0; x < Math.ceil(Practice.LENGTH / GRID); x++) {
         var center = new Translation2d((x + .5) * GRID, (y + .5) * GRID);
-        assertEquals(!blocked(x * GRID, y * GRID), map.open(center), "格 " + x + "," + y);
-        if (!map.open(center)) closed++;
+        assertEquals(!blocked(x * GRID, y * GRID), map.isCellFree(center), "格 " + x + "," + y);
+        if (!map.isCellFree(center)) closed++;
       }
     }
     assertEquals(1979, closed);
@@ -154,33 +142,20 @@ class FieldGridTest {
             new Translation2d(3, 8.05),
             new Translation2d(Double.NaN, 3),
             new Translation2d(2, Double.POSITIVE_INFINITY))) {
-      assertFalse(map.open(point));
+      assertFalse(map.isCellFree(point));
     }
     var west = new Translation2d(5, 4);
     var east = new Translation2d(9.8, 4);
-    assertTrue(map.open(west));
-    assertTrue(map.open(east));
-    assertFalse(map.clear(west, east));
-    assertFalse(map.clear(east, west));
+    assertTrue(map.isCellFree(west));
+    assertTrue(map.isCellFree(east));
+    assertFalse(map.isSegmentFree(west, east));
+    assertFalse(map.isSegmentFree(east, west));
     var corner = new Translation2d(14.7, 2.5);
-    assertFalse(map.clear(corner, new Translation2d(14.9, 2.7)));
-    assertFalse(map.clear(new Translation2d(14.9, 2.7), corner));
-    assertTrue(map.clear(corner, new Translation2d(14.9, 2.69)));
-    assertTrue(map.clear(new Translation2d(5, 1.5), new Translation2d(15.2, 1.5)));
-    assertTrue(map.clear(new Translation2d(15.2, 1.5), map.goal().getTranslation()));
-  }
-
-  @Test
-  void cornerHintsNeverReplaceTheOriginalMap() {
-    var map = NavigationFixture.practice();
-    var margins = map.cornerMargins();
-    assertEquals(margins.size(), new HashSet<>(margins).size());
-    assertTrue(margins.stream().allMatch(map::open));
-    assertTrue(margins.contains(new Translation2d(14.9, 2.7)));
-    assertTrue(margins.contains(new Translation2d(14.7, 2.5)));
-    assertFalse(margins.contains(new Translation2d(14.9, 4.1)));
-    assertFalse(margins.contains(new Translation2d(1.1, 3.1)));
-    assertFalse(map.open(new Translation2d(14.7, 2.7)));
+    assertFalse(map.isSegmentFree(corner, new Translation2d(14.9, 2.7)));
+    assertFalse(map.isSegmentFree(new Translation2d(14.9, 2.7), corner));
+    assertTrue(map.isSegmentFree(corner, new Translation2d(14.9, 2.69)));
+    assertTrue(map.isSegmentFree(new Translation2d(5, 1.5), new Translation2d(15.2, 1.5)));
+    assertTrue(map.isSegmentFree(new Translation2d(15.2, 1.5), map.goal().getTranslation()));
   }
 
   @Test

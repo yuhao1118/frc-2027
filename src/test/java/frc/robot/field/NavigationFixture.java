@@ -31,7 +31,7 @@ public final class NavigationFixture {
     return Path.of("src/main/navigation", directory, "navgrid.json");
   }
 
-  static Grid load(String layoutId, String directory) {
+  public static Grid load(String layoutId, String directory) {
     try (var layout = FieldAssembly.start(layoutId)) {
       var inputs = new MapInputs();
       inputs.read(layoutId, file(directory));

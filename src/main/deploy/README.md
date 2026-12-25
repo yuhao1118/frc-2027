@@ -22,7 +22,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 | 实车练习包 `-PpracticeBuild=practice-v3` | jar 自带 practice-v3 | 同桌面训练场 | 实车未开放 |
 | 默认实车正式包 | [FieldConstants.LAYOUT](../java/frc/robot/field/FieldConstants.java)，当前为 2026 Welded | 同 2026 | 实车未开放 |
 
-[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局，[FieldAssembly.Grid](../java/frc/robot/field/FieldAssembly.java) 按布局从桌面资源读取原图，与部署文件全文比对。`src/main/navigation/<布局>/practice.properties` 给出目标（m、度）、格距和通行、禁行校验点。缺文件或不匹配时拒绝寻路。练习包、正式包指同一工程的两种构建选项。两包都不注册寻路自动、不绑定 Back，也不启动搜索线程。更换设备队号不会切换地图。
+[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局。`loadGrid` 按布局取出桌面资源中的原图，与部署文件全文比对，再交给只读的 `Grid` 做几何查询。`src/main/navigation/<布局>/practice.properties` 给出目标（m、度）、格距和通行、禁行校验点。缺文件或不匹配时拒绝寻路。练习包、正式包指同一工程的两种构建选项。两包都不注册寻路自动、不绑定 Back，也不启动搜索线程。更换设备队号不会切换地图。
 
 动态导航默认使用当前底盘模型的速度和加速能力。需要策略限速时在 Choreo 编辑点区间设置 MaxVelocity 或 MaxAcceleration。直线也受轮力、电压与制动距离限制，弯中还要留出转向和跟随余量。固定轨迹的速度设置独立。
 

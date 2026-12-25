@@ -62,31 +62,28 @@ public final class ChoreoPathLoader {
   /** 保存原始编辑值，回放从源日志恢复，绝不读取当前磁盘上的新路线。 */
   public List<Point> loadWaypoints(String name, Mode mode) {
     if (!name.matches("[A-Za-z0-9_-]+")) throw new IllegalArgumentException(name);
-    return waypoints.computeIfAbsent(
-        name,
-        key -> {
-          var inputs = new EditorInputsAutoLogged();
-          if (mode == Mode.SIM) {
-            try {
-              inputs.source =
-                  Files.readString(
-                      Filesystem.getDeployDirectory()
-                          .toPath()
-                          .resolve("choreo")
-                          .resolve(key + ".traj"));
-            } catch (IOException failure) {
-              inputs.error = failure.toString();
-            }
-          }
-          Logger.processInputs("Pathfinding/Editor/" + key, inputs);
-          try {
-            require(inputs.error.isEmpty(), inputs.error);
-            return parse(key, inputs.source);
-          } catch (RuntimeException invalid) {
-            Logger.recordOutput("Pathfinding/InvalidTask/" + key, invalid.toString());
-            return List.of();
-          }
-        });
+    return waypoints.computeIfAbsent(name, key -> readWaypoints(key, mode));
+  }
+
+  private List<Point> readWaypoints(String name, Mode mode) {
+    var inputs = new EditorInputsAutoLogged();
+    if (mode == Mode.SIM) {
+      var file = Filesystem.getDeployDirectory().toPath().resolve("choreo").resolve(name + ".traj");
+      try {
+        inputs.source = Files.readString(file);
+      } catch (IOException failure) {
+        inputs.error = failure.toString();
+      }
+    }
+    // 读取错误也要记录下来，回放才能拒绝同一个任务。
+    Logger.processInputs("Pathfinding/Editor/" + name, inputs);
+    try {
+      require(inputs.error.isEmpty(), inputs.error);
+      return parse(name, inputs.source);
+    } catch (RuntimeException invalid) {
+      Logger.recordOutput("Pathfinding/InvalidTask/" + name, invalid.toString());
+      return List.of();
+    }
   }
 
   static List<Point> parse(String name, String source) {

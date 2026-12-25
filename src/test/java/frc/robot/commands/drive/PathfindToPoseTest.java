@@ -289,14 +289,17 @@ class PathfindToPoseTest {
   void checksAllianceAndLocalizationBeforeActingOnAPendingCandidate() {
     start(START);
     offerPath();
+    int before = io.velocityWrites;
     side = Alliance.RED;
     tick(START, .02);
+    assertEquals(before, io.velocityWrites);
     finished(Result.FAULT, Reason.RED_ALLIANCE);
     side = Alliance.BLUE;
     start(START);
     offerPath();
     tick(START, .02);
     assertFalse(io.stopped);
+    assertEquals(before + 1, io.velocityWrites);
     precise = false;
     tick(START, .03);
     finished(Result.FAULT, Reason.POSE_NOT_PRECISE);
@@ -368,7 +371,7 @@ class PathfindToPoseTest {
   @Test
   void sameCellCorrectionHasItsOwnTimeout() {
     var near = new Pose2d(15.15, 4.08, Rotation2d.ZERO);
-    assertTrue(rig.planner.map().sameCell(near.getTranslation(), GOAL.getTranslation()));
+    assertTrue(rig.planner.map().sharesGridCell(near.getTranslation(), GOAL.getTranslation()));
     start(near);
     tick(GOAL, 1.95);
     tick(near, 2.01);

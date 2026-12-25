@@ -12,6 +12,7 @@ import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -318,6 +319,49 @@ class DriveAssistTest {
       drive.resetPose(far.target());
       runUntilFinished(drive, far, 30);
       assertEquals(DriveCommands.Result.TIMEOUT, far.result());
+      assertTrue(io.stopped);
+    }
+  }
+
+  @Test
+  void timeoutStopsBothButOnlyDirectDriveSendsTheLastVelocity() {
+    var io = new FakeDriveIO();
+    var pose = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, pose)) {
+      tick(drive);
+      drive.resetPose(Pose2d.ZERO);
+      var goal = new Pose2d(1, 1, Rotation2d.ZERO);
+      var now = new AtomicReference<>(0.);
+      var direct =
+          new DirectDriveToPose(
+              drive, pose, () -> goal, DriveCommands.Options.held(), now::get, () -> false);
+      scheduleAndTick(drive, direct);
+      int before = io.velocityWrites;
+      now.set(5.);
+      tick(drive);
+      assertEquals(DriveCommands.Result.TIMEOUT, direct.result());
+      assertEquals(before + 1, io.velocityWrites);
+      assertTrue(io.stopped);
+
+      var reads = new AtomicInteger();
+      var assist =
+          new AssistDriveAlongLine(
+              drive,
+              pose,
+              () -> {
+                reads.incrementAndGet();
+                return new DriveRequest(true, .5, 0, 0, false, false, Rotation2d.ZERO);
+              },
+              goal,
+              now::get);
+      scheduleAndTick(drive, assist);
+      before = io.velocityWrites;
+      int previousReads = reads.get();
+      now.set(10.);
+      tick(drive);
+      assertEquals(DriveCommands.Result.TIMEOUT, assist.result());
+      assertEquals(previousReads + 1, reads.get());
+      assertEquals(before, io.velocityWrites);
       assertTrue(io.stopped);
     }
   }

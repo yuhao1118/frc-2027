@@ -5,8 +5,11 @@ package frc.robot.commands.drive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
+import java.util.Optional;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.util.MathUtil;
@@ -14,6 +17,34 @@ import org.wpilib.math.util.MathUtil;
 /** 集中处理驾驶输入、坐标转换和辅助命令的速度限制。 */
 public final class DriveCommands {
   private DriveCommands() {}
+
+  /** I 是本拍有效输入，T 是当前目标。空结果表示命令已安排停车或退出，不能重用上一拍速度。 */
+  interface Motion<I, T> {
+    Optional<I> readInput(Pose2d pose);
+
+    Optional<T> resolveTarget(Pose2d pose, I input);
+
+    /** 只返回已经过安全检查的场地速度。 */
+    Optional<ChassisVelocities> solveVelocity(Pose2d pose, I input, T target);
+
+    // 导航已在输出前完成过门判定。直接对位则要先发速度，再判断是否交还。
+    default void updateStatus(Pose2d pose, I input, T target) {}
+  }
+
+  static <I, T> void applyMotion(Drive drive, PoseState poseState, Motion<I, T> motion) {
+    var pose = poseState.getPose();
+    var input = motion.readInput(pose);
+    if (input.isEmpty()) return;
+
+    var target = motion.resolveTarget(pose, input.get());
+    if (target.isEmpty()) return;
+
+    var fieldVelocity = motion.solveVelocity(pose, input.get(), target.get());
+    if (fieldVelocity.isEmpty()) return;
+
+    drive.runVelocity(fieldVelocity.get().toRobotRelative(pose.getRotation()));
+    motion.updateStatus(pose, input.get(), target.get());
+  }
 
   public enum Completion {
     FINISH,
@@ -41,6 +72,14 @@ public final class DriveCommands {
       double maxSpeed,
       double acceleration,
       double angularAcceleration) {
+    // 调用方选择全平面或侧向的距离和速率，这里只比较四项容差。
+    boolean withinTolerance(double distance, double angleError, double speed, double omega) {
+      return distance <= positionTolerance
+          && Math.abs(angleError) <= angleTolerance
+          && speed <= speedTolerance
+          && Math.abs(omega) <= omegaTolerance;
+    }
+
     public static Options settle() {
       return new Options(
           Completion.FINISH,

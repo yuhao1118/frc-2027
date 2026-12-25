@@ -23,6 +23,7 @@ public final class FakeDriveIO implements DriveIO {
   public boolean locked;
   public double timestampOffset;
   public int reads;
+  public int velocityWrites;
   public double distanceMeters;
 
   public int submissions;
@@ -61,6 +62,7 @@ public final class FakeDriveIO implements DriveIO {
 
   @Override
   public void setVelocity(ChassisVelocities velocity) {
+    velocityWrites++;
     requestedVelocity = velocity;
     stopped = false;
     locked = false;

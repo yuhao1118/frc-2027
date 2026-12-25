@@ -114,6 +114,8 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 `RobotContainer` 构造时调用 [ControlBindings.install](src/main/java/frc/robot/controls/ControlBindings.java)，安装默认驾驶和全局按钮绑定。`DriverControls` 对已记录的按键仲裁一次。对位命令启动时按已知联盟冻结目标，未知联盟时停车。`AutoFactory` 持有轨迹缓存，在禁用期间按选中的路线预览。
 
+`DirectDriveToPose`、`AssistDriveAlongLine` 和 `PathfindToPose` 每拍调用 [DriveCommands.applyMotion](src/main/java/frc/robot/commands/drive/DriveCommands.java)。它读定位和输入，确定目标，求出允许发送的场地速度，转为车体速度交给 Drive，最后更新结果。直接对位发出速度后才判到位或超时。沿线辅助先查接管和超时，再用驾驶员进退后的剩余速度修正侧偏。寻路在发速度前检查碰撞、过门和动作结果。各命令仍负责等待、停车和交还。
+
 桌面另有一条[动态寻路入口](src/main/java/frc/robot/pathplanning/AGENTS.md#动态寻路)。自动 `practice-pathfind`、`practice-three-post` 和手动 Back 共用 `PathfindToPose`，在当前场地从 `PoseState` 取本次起点。`FieldAssembly` 核对部署图。`AutoFactory` 从 `pathplanning/pathloader/ChoreoPathLoader` 取编辑点，`RoutePlanner` 按序预检整条路径，仅在明确停车处分段定时。`GatedTrajectoryFollower` 检查经过方向以外的位姿和稳定门，`PathfindToPose` 核对过门方向并触发动作，Drive 始终掌握最终轮力。寻路不改变场地基准。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。

@@ -5,12 +5,12 @@ package frc.robot.pathplanning;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import com.pathplanner.lib.path.PathConstraints;
+import frc.robot.field.FieldGeometry;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
@@ -256,11 +256,14 @@ public final class GatedTrajectoryFollower {
     double speed = Math.hypot(tangent.vx, tangent.vy);
     if (speed < 1e-6) return dt;
     var measured = velocity.toFieldRelative(pose.getRotation());
-    double along = (measured.vx * tangent.vx + measured.vy * tangent.vy) / speed;
-    var delta = pose.getTranslation().minus(sample.pose().getTranslation());
-    double lead = (delta.getX() * tangent.vx + delta.getY() * tangent.vy) / speed;
-    double reachable = along + approachLimits().maxAccelerationMPSSq() * dt + tuning.kpXy() * lead;
-    return dt * Math.clamp(reachable / speed, 0, 1);
+    double alongSpeed = (measured.vx * tangent.vx + measured.vy * tangent.vy) / speed;
+    var offset = pose.getTranslation().minus(sample.pose().getTranslation());
+    double leadMeters = (offset.getX() * tangent.vx + offset.getY() * tangent.vy) / speed;
+
+    double speedGain = approachLimits().maxAccelerationMPSSq() * dt;
+    double reachableSpeed = alongSpeed + speedGain + tuning.kpXy() * leadMeters;
+    double progressRatio = Math.clamp(reachableSpeed / speed, 0, 1);
+    return dt * progressRatio;
   }
 
   // 只在下一段更慢时提前制动。不能在过门瞬间裁切速度而违反加速度限制。
@@ -419,22 +422,9 @@ public final class GatedTrajectoryFollower {
       return false;
     }
     double distance =
-        pointToSegmentDistance(
+        FieldGeometry.distanceToSegment(
             gate.pose().getTranslation(), lastPose.getTranslation(), pose.getTranslation());
     return distance <= tol;
-  }
-
-  static double pointToSegmentDistance(Translation2d point, Translation2d a, Translation2d b) {
-    double dx = b.getX() - a.getX();
-    double dy = b.getY() - a.getY();
-    double lenSq = dx * dx + dy * dy;
-    if (lenSq <= TIME_EPSILON) {
-      return point.getDistance(a);
-    }
-    double t = ((point.getX() - a.getX()) * dx + (point.getY() - a.getY()) * dy) / lenSq;
-    t = Math.clamp(t, 0, 1);
-    var closest = new Translation2d(a.getX() + t * dx, a.getY() + t * dy);
-    return point.getDistance(closest);
   }
 
   private boolean readyToSettle(Pose2d pose, ChassisVelocities velocity, Gate gate) {
