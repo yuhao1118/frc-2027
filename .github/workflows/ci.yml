@@ -39,7 +39,7 @@ jobs:
         run: ./gradlew build simChecks
 
       - name: Run teleop simulation
-        run: ./gradlew simAcceptance -Pscenario=teleop
+        run: ./gradlew simAcceptance -Pscenario=teleop -Dfrc.sim.vision.streams=false
 
       - name: Upload test reports and simulation log on failure
         if: failure()

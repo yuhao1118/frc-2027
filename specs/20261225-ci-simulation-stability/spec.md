@@ -1,6 +1,6 @@
 # 消除桌面仿真 CI 随机失败 Lite Spec
 
-日期：2026-12-25；r1；draft，待用户确认。基线：`df415f9e107628f5da623f9430ffa86dae52a432`。
+日期：2026-12-25；r1；approved，用户于 2026-12-25 18:17（北京时间）确认。基线：`df415f9e107628f5da623f9430ffa86dae52a432`。
 
 ## 1. 需求与边界
 
@@ -45,8 +45,8 @@
 
 | Revision | 改变 | 文档 | 用户确认 |
 | --- | --- | --- | --- |
-| r1 | 初版 | spec、tasks、test-plan | 待 review |
+| r1 | 初版 | spec、tasks、test-plan | 2026-12-25 18:17 用户确认 |
 
 ## 5. 最终结果
 
-未实施。已核对历史 CI 原始源日志、JUnit XML 和对应厂商源码；Dot 云已备 JDK25/CMake，但 Gradle Java 网络下载不可达，尚无本地业务测试结果。使用 GitHub CI 验证并报告真实次数和缺口。
+实施中。已核对历史 CI 原始源日志、JUnit XML 和对应厂商源码；Dot 云已备 JDK25/CMake，但 Gradle Java 网络下载不可达，尚无本地业务测试结果。使用 GitHub CI 验证并报告真实次数和缺口。
