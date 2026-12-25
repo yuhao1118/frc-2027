@@ -1,4 +1,36 @@
-# 四场动态寻路验收
+# PR #24 交付复核 · 实时规划与跟随
+
+2026-12-25 · `codex/dynamic-pathfinding` 相对 `origin/main` 的 `5242ae9`。本次在 `d935910` 上收尾，保留草稿。**桌面蓝方有条件通过。** 见[当前需求](spec.md)、[文件职责](plan.md)、[复现](test-plan.md)、[r10 能力与失败记录](report-r10.md)、[r9 多点与回放](report-r9.md)。下方 r4 是原单点报告。
+
+| 复核项 | 证据与结论 |
+| --- | --- |
+| 需求 | 自动单点、Back 与三桩共用实测起点、静态地图、规划和门控跟随。三桩只取 Choreo 编辑点，固定路线继续读取时间轨迹。比赛策略未编写 |
+| 范围 | 保留两种构建、原 Utility、模型、配电与停车要求。移除当前清单和计划里未实施的 r6 操作，保留[原提案](https://github.com/yuhao1118/frc-2027/tree/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding)和历史证据 |
+| 设计 | 每次装配共用一个 ChoreoPathLoader，两个缓存独立。删除仅转交五个参数的 loadTask。两个 Practice 类各对应一个驾驶站入口。三个驾驶意图保留原控制权，共用 DriveCommands。规划包不反向依赖命令 |
+| 行为 | r10 的 18 个场景均有通过记录。64 次运行中 20 次未通过，含开发中跟偏、净距、失准、物理丢时和独立验收失败。收尾复测单列如下 |
+| 边界 | 换场查 navigation、FieldAssembly 和 Gradle 选图。运动验收独立查 PathClearance。接管查 DriverControls 和绑定。改过点查 RoutePlanner 与 GatedTrajectoryFollower。r9 记录旧日志回放和超预算起点拒绝 |
+| 一致性 | 从 README 复查按键、预览、门数、字段、场景和固定双 8。更正 r4 两个旧类链接，回指当时提交。四张原图、许可、四份参数和编辑点均有用途。截图随报告入库，运行目录与原始日志不提交 |
+| 可信度 | r10 单目标最高 5.03 m/s，三桩最高 3.23 m/s。七次训练场对照均曾进入 CRITICAL。自动 B 的融合跟随峰差 20.25 cm，真值与参考峰差 26.23 cm。需继续诊断定位、供电和整车超周期，不能承诺实车能力或任意起点必达 |
+
+## 收尾复测
+
+MacBook Air、Java 25，清除 HALSIM_EXTENSIONS 和 AKIT_LOG_PATH。首次构建被 Spotless 换行检查拦下。执行 `./gradlew --offline spotlessApply` 后，`./gradlew --offline build simChecks simScenarios` 通过，机器人 355、仿真库 74、驾驶站输入 6，零跳过。另跑 `./gradlew --offline jar -PpracticeBuild=practice-v3`。检查两份 jar，均含选图备份，均无两个动态入口类或三桩文件。练习包保留四条标准路线。
+
+按[测试计划](test-plan.md)启动 `./gradlew --offline simAcceptance`，NT 5810，以下三次均通过，独立于前述 64 次。
+
+| 参数与运行编号 | 日志证据 |
+| --- | --- |
+| `-Pscenario=pathfind-three-post "-Dfrc.sim.pose=1.20,4.00,0"` · 1c5e4b9d · PID 82785 | 接入 0.734 s，后段 5.340 s。真值净距 0.1729 m，停车峰差 11.7 mm。寻路最多 7.256 ms，整车 607 拍中 1 拍超周期 |
+| `-Pscenario=pathfind-auto "-Dfrc.sim.pose=5,4,0"` · 1a873837 · PID 82802 | 全程 5.153 s，真值净距 0.6593 m，停车峰差 10.5 mm。寻路最多 4.469 ms，整车 515 拍中 1 拍超周期 |
+| `-Pscenario=course-auto -Pcourse=double-eight -Ppace=standard` · e56a5f8e · PID 82825 | 1722 帧，原固定路线保持 3 m/s、3 m/s²，真值距目标最大 0.091 m，820717.298–820717.407 s 主动停车 |
+
+![收尾三桩，青线为参考，蓝车为仿真真值，绿色为融合估计](assets/r10-review.png)
+
+图为 1c5e4b9d 的 820677.15 s。三份日志按测试 E 原生回放，配对控制输出一致。差异限于 Console、寻路耗时与调度事件 JSON 表达，按时间、顺序和解析内容比较 42 个事件一致。未重跑全部历史场景，未验证最坏 32 点复杂任务、全部动作组合、实车、红方导航或其他平台。
+
+---
+
+# r4 历史报告 · 四场动态寻路验收
 
 2026-12-24 · [Full r4](spec.md) · `codex/dynamic-pathfinding` · 基线 `5242ae9`
 
@@ -173,12 +205,12 @@ macOS 27.3.1 arm64，JDK 25.0.4.1，Gradle 9.4.1，CMake 3.31.10（临时加入 
 | --- | --- | --- |
 | 需求完整性 | 覆盖 FR-1 至 8 | 第 1–2 节为四场和两入口，第 3 节为回放及周期，第 5 节为旧行为与构建 |
 | 范围控制 | 符合 r4 | 用户批准 r3 的静态角点搜索余量和弯道降速，授权自行决定 r4。没有更改训练目标、物理模型、定位保护、依赖或既有 Choreo 文件 |
-| 设计合理性 | 共用一个 v3 命令和单个库搜索实例 | [PathPlannerRoute](../../src/main/java/frc/robot/pathplanning/PathPlannerRoute.java) 使用官方 AD* 和参数化，[PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 负责准入和退出，沿用同一跟随器、Drive 和最终轮力 |
+| 设计合理性 | 共用一个 v3 命令和单个库搜索实例 | [PathPlannerRoute](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/pathplanning/PathPlannerRoute.java) 使用官方 AD* 和参数化，[PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 负责准入和退出，沿用同一跟随器、Drive 和最终轮力 |
 | 行为正确性 | 有条件通过 | 四场到点、独立净距、稳定门与接管均有证据。保留失准中断及复测记录 |
 | 边界与回归 | 通过所列测试 | 固定路线、场地碰撞与通道、坏图、手动优先级、超时、回放及双包选图 |
 | 一致性 | 已走读 | [README](../../README.md) → [部署](../../src/main/deploy/README.md) → [场景](../../docs/reference/verification-scenarios.md#动态寻路) → [日志](../../docs/reference/logging.md) 能定位蓝方、Back、目标和失败原因。反查固定穿门仍走 Choreo。根规则、架构、坐标、验收与训练场说明同步 |
 | 交付可信度 | 桌面可复现 | 六张图来自当次 AdvantageScope，原始日志和会话仅本机保留，未纳入 Git。未跑 Linux、Windows、真实手柄、实车 CAN、部署或场上标定 |
 
-[计划](plan.md)中的生产职责与实际文件一致。测试按实际边界把仲裁放在 `RobotContainerTest`，`NavigationFixture` 和 `PathfindingRig` 提供测试输入。复用 `ArenaChecks` 的年度证据，独立净距归 `PathClearance`。增加目标从 [NavigationMap](../../src/main/java/frc/robot/field/NavigationMap.java) 和选择入口着手。新赛季另核对布局、官方地图、Gradle 对应关系和物理几何。官方 v3 制品具备等价能力时优先在上述两处命令和规划适配中替换，按键、OpMode、车模与固定路线保持稳定。
+[计划](plan.md)中的生产职责与实际文件一致。测试按实际边界把仲裁放在 `RobotContainerTest`，`NavigationFixture` 和 `PathfindingRig` 提供测试输入。复用 `ArenaChecks` 的年度证据，独立净距归 `PathClearance`。增加目标从 [NavigationMap](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/src/main/java/frc/robot/field/NavigationMap.java) 和选择入口着手。新赛季另核对布局、官方地图、Gradle 对应关系和物理几何。官方 v3 制品具备等价能力时优先在上述两处命令和规划适配中替换，按键、OpMode、车模与固定路线保持稳定。
 
 当前待评审。未提交、合并、推送或部署。

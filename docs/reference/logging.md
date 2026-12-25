@@ -177,7 +177,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 同上 | WaitSeconds、RejectReason、GenerationError、ErrorMeters、Result、Reason | 最后一次拒绝候选的原因与最终结果分别保留。ErrorMeters 为平移跟随偏差，≤ 0.40 m 的就近停车用偏离起终点线段的距离。手动推杆接管是 MANUAL_OVERRIDE，松开、禁用和断连是 CANCELLED，其他分 SUCCESS、TIMEOUT、FAULT |
 | 同上 | SubmitMs、ReceiveMs、ValidateMs、GenerateMs、StepMs | 主线程实耗，单位 ms。StepMs 包含校验和建轨，接收另计。只在对应操作时更新，不能累加上一拍的旧值或作为控制输入 |
 
-禁用预览只显示目标与就绪情况。自动接受轨迹后再填 `Auto/Trajectory`、`Duration` 和一个终点门，`TrajectoryName` 为空。手动只写寻路组。回放从输入重建时间轨迹，既不读本机地图也不启动搜索线程。旧日志没有地图或 Back 输入时，寻路关闭。对比调度事件用解析后的 JSON 顺序和时刻，主线程实耗和仿真真值单列。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
+禁用预览显示目标和就绪情况，多点任务另有点序与约束。自动接受轨迹后再填 `Auto/Trajectory`、`Duration` 和 `Gates`。单目标为一个终点门，三桩为八个门，`TrajectoryName` 为空。手动只写寻路组。回放从输入重建时间轨迹，既不读本机地图也不启动搜索线程。旧日志没有地图或 Back 输入时，寻路关闭。对比调度事件用解析后的 JSON 顺序和时刻，主线程实耗和仿真真值单列。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
 
 ### 启动限流故障
 

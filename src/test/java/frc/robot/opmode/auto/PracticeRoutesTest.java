@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
+import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.List;
 import java.util.Set;
@@ -16,7 +17,7 @@ class PracticeRoutesTest {
   @Test
   void deployablePracticeVehicleHasFourStandardChoicesOnly() {
     try (var layout = FieldAssembly.start(Mode.SIM)) {
-      var choices = AutoFactory.loadRoutes(layout, Mode.COMBAT_A);
+      var choices = AutoFactory.loadRoutes(layout, Mode.COMBAT_A, new ChoreoPathLoader());
       assertEquals(
           Set.of("course-double-eight", "course-slalom", "course-sprint", "practice-obstacle"),
           choices.keySet());
@@ -31,7 +32,7 @@ class PracticeRoutesTest {
   void newLogAndSimulatorUseTheSameMenu() {
     try (var layout = FieldAssembly.start(Mode.SIM)) {
       for (var mode : List.of(Mode.SIM, Mode.REPLAY)) {
-        var choices = AutoFactory.loadRoutes(layout, mode);
+        var choices = AutoFactory.loadRoutes(layout, mode, new ChoreoPathLoader());
         assertEquals(10, choices.size());
         for (var name : List.of("double-eight", "slalom", "sprint")) {
           var standard = choices.get("course-" + name);

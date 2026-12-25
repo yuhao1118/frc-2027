@@ -1,5 +1,5 @@
-// 自动命令工厂：按名构造自动命令并预览轨迹，缓存 Choreo 轨迹。
-// 联盟来自容器统一入口（框架 MatchState）；Hold 锁轮，其余为轨迹跟随，未知名称停车。
+// 自动装配时用同一个 Choreo 加载器分别预热固定轨迹和动态任务编辑点。
+// 固定路线按名预览和跟随，动态任务由 PathfindToPose 从实际位置起步。
 package frc.robot.opmode.auto;
 
 import choreo.trajectory.SwerveSample;
@@ -50,15 +50,11 @@ public final class AutoFactory {
       DoubleSupplier clock,
       FieldAssembly layout,
       RoutePlanner planner) {
-    this(drive, poseState, alliance, clock, planner, loadRoutes(layout, Constants.MODE));
+    var loader = new ChoreoPathLoader();
+    this(drive, poseState, alliance, clock, planner, loadRoutes(layout, Constants.MODE, loader));
     if (planner != null && planner.map().practice()) {
-      threePost =
-          loadTask(
-              new ChoreoPathLoader(),
-              PracticeRoutes.THREE_POST,
-              layout.layoutId(),
-              Constants.MODE,
-              true);
+      var points = loader.loadWaypoints(PracticeRoutes.THREE_POST, Constants.MODE);
+      threePost = new Request(PracticeRoutes.THREE_POST, layout.layoutId(), points, true);
     }
   }
 
@@ -77,41 +73,34 @@ public final class AutoFactory {
     this.clock = clock;
   }
 
-  static Map<String, Route> loadRoutes(FieldAssembly layout, Mode mode) {
-    var repository = new ChoreoPathLoader();
+  static Map<String, Route> loadRoutes(FieldAssembly layout, Mode mode, ChoreoPathLoader loader) {
     var loaded = new HashMap<String, Route>();
     boolean examples = true;
     if (layout.legacyPractice()) {
       var prior = PracticeRoutes.Legacy.read();
       examples = prior.includesExamples();
-      addPractice(repository, loaded, prior.routes());
+      addPractice(loader, loaded, prior.routes());
     } else if (layout.field().getName().equals(FieldAssembly.PRACTICE)) {
       examples = mode == Mode.SIM || mode == Mode.REPLAY;
-      addPractice(repository, loaded, PracticeRoutes.STANDARD);
-      if (examples) addPractice(repository, loaded, PracticeRoutes.OPEN);
+      addPractice(loader, loaded, PracticeRoutes.STANDARD);
+      if (examples) addPractice(loader, loaded, PracticeRoutes.OPEN);
     }
     if (examples) {
       for (var name : ROUTES)
-        loaded.put(
-            name, new Route(repository.load(name), TrajectoryConstants.followerTuning(), false));
+        loaded.put(name, new Route(loader.load(name), TrajectoryConstants.followerTuning(), false));
     }
     return Map.copyOf(loaded);
   }
 
   private static void addPractice(
-      ChoreoPathLoader repository, Map<String, Route> loaded, List<PracticeRoutes.Route> practice) {
+      ChoreoPathLoader loader, Map<String, Route> loaded, List<PracticeRoutes.Route> practice) {
     for (var entry : practice) {
-      var path = repository.load(entry.file()).filter(t -> t.name().equals(entry.file()));
+      var path = loader.load(entry.file()).filter(t -> t.name().equals(entry.file()));
       loaded.put(entry.menu(), new Route(path, entry.limits(), true));
     }
   }
 
   /** 动态目标单独预览和调度，不进入 Choreo 文件表，也不走首段的位姿重置。 */
-  static Request loadTask(
-      ChoreoPathLoader loader, String name, String layout, Mode mode, boolean local) {
-    return new Request(name, layout, loader.loadWaypoints(name, mode), local);
-  }
-
   public PathfindToPose pathfind(Request request) {
     return new PathfindToPose(drive, poseState, alliance, clock, planner, null, request);
   }
