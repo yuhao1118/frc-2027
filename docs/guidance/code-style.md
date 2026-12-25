@@ -1,45 +1,88 @@
 # 代码可读性规则
 
-采用 WPILib 官方推荐的 Spotless + Google Java Format。formatter 负责空格、缩进和换行；代码职责、命名与复杂度仍由开发者维护。
+队员在场边排查“电梯已经到过目标，为什么自动还不能返程？”时，应该能从调用处看懂程序在等什么、什么情况会停下。先按[软件设计](software-design.md)确定谁负责，再用名字和代码顺序表达这个决定。
+
+## 让名字和阅读顺序说明行为
+
+先用队员熟悉的话说出意图，再选项目已有的英文词。把名字放回目录、调用或条件里读。读者能分清相邻的两件事，名字就够具体了。
+
+### 目录、文件和类型
+
+目录说清到哪里找，文件说清打开后能找到什么。看一下同级名字，想想队员会用什么词搜索。
+
+- [commands/drive](../../src/main/java/frc/robot/commands/drive/) 下，`AssistDriveAlongLine.java` 表达沿线辅助，`DirectDriveToPose.java` 表达直接驶向目标位姿。若只看到 `DriveHelper`，读者还得打开文件才知道哪一个允许驾驶员控制前进。
+- [整车驾驶场景](../../src/simtest/java/frc/robot/drive/) 里，`DriveScenario` 安排手柄操作，`DriveChecks` 检查这次日志。改推杆步骤和改通过条件各有入口。新文件沿用同类角色，先确认它确实承担这个职责。
+- 遇到 `Manager`、`Helper`、`Utils`，试着把后缀换成它负责的动作或对象。如果只能列出一串无关的事，先检查分工。保留已有公开接口、框架和生成工具要求的名称。
+
+Java 源目录和包目录用小写，如 `robotstate`、`pathplanning`。公开类型用大驼峰，文件与公开类型同名。方法、参数和局部变量用小驼峰。其他目录、脚本与 Gradle 任务沿用各自的约定。
+
+### 函数和方法
+
+调用方最需要知道两件事。调用会改变什么？返回值能证明什么？动作写出动词和对象，条件读起来像一个能回答“是”或“否”的问题。查询不能顺手推进计时、去抖或状态机。
+
+以[电梯请求 Action](../../src/main/java/frc/robot/superstructure/Superstructure.java) 为例，下面几个名字决定了调用方可以做什么。
+
+| 调用 | 能告诉读者什么 |
+| --- | --- |
+| `lift.isFinished()` | 这次请求已经结束，可能失败 |
+| `lift.succeeded()` | 这次请求曾经成功，之后电梯可能离开了目标 |
+| `lift.ready()` | 现在仍满足继续的条件。请求被替换或电梯离开目标都会影响它 |
+| `lift.blockedBy()` | 当前受什么条件阻挡 |
+| `lift.withdraw()` | 尝试撤回这次请求，可能改变状态 |
+
+若统一写成 `checkLift()` 或 `done()`，最容易在自动衔接时用错。给新方法命名时，试着举出一个能把两个候选名字区分开的情况。比如“曾经成功，随后被替换”就能区分 `succeeded()` 和 `ready()`。
+
+### 参数、变量和常量
+
+选名字时，先找这一段里最容易拿错的两个值。下面是命名示例，按实际含义选词。
+
+| 容易混淆的量 | 建议写法 | 读者能分清什么 |
+| --- | --- | --- |
+| 电梯的两个高度 | `targetHeightMeters`、`measuredHeightMeters` | 要去哪里、传感器读到了哪里 |
+| 沿线辅助的两个横向量 | `lateralStickInput`、`lateralErrorMeters` | 驾驶员推了多少、车偏了多少米 |
+| 同一速度的两种表达 | `fieldVelocity`、`robotVelocity` | 沿场地坐标轴还是车体坐标轴 |
+| 视觉的两个时刻 | `captureTime`、`receiveTime` | 相机曝光时刻、程序收到观测的时刻 |
+
+物理量用普通数值传递且单位可能混淆时，写出单位。类型或上下文已经交代的内容可以省略。例如 `elevator.moveTo(targetHeightMeters)` 已经说清机构。短公式里坐标系明确的 `x`、`y` 可以保留，跨过坐标转换后要能看出基准变了。
+
+中间变量用来解释业务含义、标明转换结果或复用计算。不要给常量起临时别名。看到 `value`、`flag`、`ex` 或 `c` 时，把它代入使用处试读，若还要回头找赋值才能理解条件，就换成具体含义。
+
+## 方法、注释与边界
+
+### 顺着执行顺序读
+
+先让读者看到对外行为，再展开私有细节。命令按开始、每周期、完成或取消来读。方法里把同一步的计算放在一起，用空行隔开不同阶段。长公式或分支挡住主流程时，把能独立说清的步骤提成方法。只有一行转发、名字又没增加信息时，优先直接调用。
+
+[ExampleOpMode](../../src/main/java/frc/robot/opmode/auto/ExampleOpMode.java) 在去程完成、等待电梯之后，有这样一段返程判断。
+
+```java
+if (!container.poseState().healthy() || !lift.ready()) {
+  return;
+}
+
+Logger.recordOutput("Auto/Example", "BACK");
+var back = factory.next("back", side, out.endPose());
+```
+
+先看出哪两种情况不能返程，再读返程从哪里开始。请求被替换、离开目标等细节由 `Action` 判断。若自动程序也逐项重写这些条件，下一次修改就容易漏掉一处。
+
+### 让失败和副作用看得见
+
+- 检查外部配置、设备输入和文件格式时，在进入程序的边界处理一次。内部沿用已经成立的类型和条件，避免每层重复检查空值、长度和类型。
+- 断连、重启、禁用、身份未知和观测过期随运行变化。保留相应检查，写清失败后本次输出、状态和退出由谁处理。提前返回前，确认需要的停车或清理仍会执行。
+- 简单条件直接写 `if`。优先避免三目表达式，禁止把三目内联到实参、返回值、字符串拼接或另一层三目中。确需条件选值时，用有业务含义的变量接住结果。
+- 每个 Java 文件在 `package` 前写 2–3 行中文，说明职责和边界。生成文件的说明写在模板中。复杂处解释原因，例如“接管判断保留原始推杆幅度，避免慢速档改变接管意图”。省去逐行翻译代码的注释。
+- 类型统一在文件顶部 `import`。正文不用 `frc.robot.*`、`java.*` 等包全名引用类型。字符串里的配置键和日志字段照原契约保留。
 
 ## 格式与 lint
+
+Java 用 Spotless 和 Google Java Format，统一两空格缩进、LF。IDE 使用 `config/format/java-google-style.xml` 中的 GoogleStyle。Python CLI 包装按 `pyproject.toml` 使用 Ruff。
 
 ```sh
 ./gradlew spotlessApply
 ./gradlew spotlessCheck
 ```
 
-Java 使用两空格缩进，统一 LF；IDE 使用 `config/format/java-google-style.xml` 中的 GoogleStyle。职责、命名、分块和注释由编写与评审落实，不追加自建扫描器。Python CLI 包装按 `pyproject.toml` 使用 Ruff。
+标准 `build` 包含 Spotless 和普通功能测试。格式化处理排版，职责、命名、分块和注释在读代码时检查，不追加自建扫描器。
 
-## 让名字和阅读顺序说明行为
-
-文件和包的职责按[软件设计](software-design.md)选择。文件内优先让读者先看到它提供的行为，再按调用顺序展开细节。把同一阶段的私有方法放在一起，按“开始、每周期、完成或取消”组织有生命周期的命令。
-
-- 新目录先看同级先例。Java 源目录和包目录用小写，沿用 `main`、`test`、`robotstate`、`pathplanning` 的写法。优先用队员会搜索的业务词。Java 类名继续用大驼峰，Gradle 任务名沿用既有接口。其他目录遵循各自约定，保留第三方和生成工具要求的名称。
-- 类型名用团队已有的领域词。看到 `Helper`、`Manager` 或 `Utils` 时，试着说出它具体做的决定。若只负责解算，`ShotSolver` 更容易定位。如果负责多件无关的事，先检查职责。
-- 方法名说明动作和副作用。查询不推进状态。比如 `succeeded()` 回答一次请求是否成功，`ready()` 回答现在能否继续，`withdraw()` 主动撤回请求。
-- 变量和参数让人看出物理意义。容易混淆时写出单位、参考系和时刻，例如 `captureTime`、`flightTimeSeconds`。沿用已有 API 和类型已经表达的信息。
-
-把名字放回队员会问的问题里读。例如“沿线辅助时，驾驶员横推摇杆，谁决定退出辅助？”
-
-- **目录和文件**。在 [commands/drive/AssistDriveAlongLine.java](../../src/main/java/frc/robot/commands/drive/AssistDriveAlongLine.java) 找沿线辅助的退出逻辑。若取名为 `InputHelper.java`，队员只能猜它和输入有关。
-- **函数**。读到 `DriveCommands.lateralOverride(...)`，能看出这里检查驾驶员接管。调用方根据结果记录 `MANUAL_OVERRIDE` 并结束本次输入处理。若叫 `checkInput()`，就很难和检查手柄数据是否有效区分开。
-- **变量和参数**。假设要同时用到横向推杆量和横向位置误差，可以分别叫 `lateralStickInput` 和 `lateralErrorMeters`。前者表达驾驶员意图，后者表示车偏了多少米。只写 `y` 或 `value` 容易把两者用反。
-
-读者从上下文已经能看懂时，保留短名。比如 `elevator.moveTo(targetHeightMeters)` 里，参数名无需再写一遍机构名。
-
-## 方法、注释与边界
-
-- 方法围绕一个职责命名。长流程按输入、转换、状态推进和输出分块；复杂算法的阶段抽成有意义的方法，用空行分隔。
-- 每个 Java 文件在 package 前写 2–3 行中文说明，交代职责与边界。生成文件的说明写在生成模板中。
-- 类型引用统一放在顶层 import；正文不使用 `frc.robot.*`、`java.*` 等包全名。字符串中的配置键、日志字段不受此限制。
-- 中间结果只有表达业务含义、坐标系、单位或复用价值时才独立命名；不用临时变量转抄已有常量，避免 `ex`、`c` 等无法说明用途的业务变量。
-- 复杂处写简短中文注释，解释时间对齐、坐标系、生命周期或算法依据；不重复逐行翻译代码。
-- 外部配置、设备输入和文件解析集中在边界。内部使用已经成立的类型与不变量，删除逐层重复的 null/长度/类型防御。
-- 真实变化点用策略、工厂、组合或状态表示；普通业务条件保持清楚的判定，避免为了消除 if 而新增无意义的类层级。
-- 优先避免三目表达式。不得把三目内联到参数、return、字符串拼接或另一个三目中；确需条件选值时先取得有含义的命名变量。
-- 未知身份、禁用、断连、重启、时效和外部观测合法性是设备/数据边界，不因减少分支而删除。
-
-官方依据：[WPILib Java 格式化指南](https://docs.wpilib.org/en/stable/docs/software/advanced-gradlerio/code-formatting.html)、
-[WPILib Java Style Guide](https://github.com/wpilibsuite/styleguide/blob/main/javaguide.html)。
-中文注释、方法职责和三目使用约束是本项目的编写规则；标准 `build` 执行 Spotless 与普通功能测试。
+参考 [WPILib Java 格式化指南](https://docs.wpilib.org/en/stable/docs/software/advanced-gradlerio/code-formatting.html)和 [WPILib Java Style Guide](https://github.com/wpilibsuite/styleguide/blob/main/javaguide.html)。中文注释、方法职责和三目使用限制是本项目的约定。

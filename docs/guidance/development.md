@@ -10,7 +10,7 @@
 
 ## 动手前与交付前
 
-开发、重构和修复时，先读对应模块规则。定方案或调整方案时按[设计自查](software-design.md#设计自查)从目录找到入口，跟一遍相关调用。按[任务深度](spec-driven-development.md#设计与维护的深度)交代谁负责、代码放在哪里以及为什么。文件内的写法见[代码风格](code-style.md)。长期约束、工具或使用方式有变化时，同时按[文档维护规则](../AGENTS.md)确定维护位置。
+开发、重构和修复时，先读对应模块规则。定方案、修订和实施后验收时，用 [frc-design-review](../../.agents/skills/frc-design-review/SKILL.md) 按[设计自查](software-design.md#设计自查)从目录找到入口，跟一遍相关调用。按[任务深度](spec-driven-development.md#设计与维护的深度)交代谁负责、代码放在哪里以及为什么。文件内的写法见[代码风格](code-style.md)。长期约束、工具或使用方式有变化时，同时按[文档维护规则](../AGENTS.md)确定维护位置。
 
 ## 主流程
 
