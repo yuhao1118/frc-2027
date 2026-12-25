@@ -26,6 +26,7 @@ jobs:
         with:
           cache-read-only: true
       - name: Compare independent baseline and candidate runs
+        id: paired_samples
         shell: bash
         run: |
           set -euo pipefail
@@ -48,7 +49,7 @@ jobs:
             touch "$out/begin"
             started=$SECONDS
             if [[ $kind == elevator ]]; then
-              if (cd "$tree"; timeout 120s ./gradlew test --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --rerun --no-build-cache --console=plain) >"$out/run.log" 2>&1; then rc=0; else rc=$?; fi
+              if (cd "$tree"; timeout 120s ./gradlew :test --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --rerun --no-build-cache --console=plain) >"$out/run.log" 2>&1; then rc=0; else rc=$?; fi
               xml="$tree/build/test-results/test/TEST-frc.robot.subsystems.elevator.ElevatorResetTest.xml"
               if [[ -s "$xml" && "$xml" -nt "$out/begin" ]]; then
                 cp "$xml" "$out/"
@@ -81,7 +82,8 @@ jobs:
           done
           cat "$evidence/results.tsv"
           printf 'candidate failures: %s\n' "$candidate_fail"
-          [[ $candidate_fail == 0 ]]
+          [[ $(wc -l < "$evidence/results.tsv") == 61 ]]
+          echo "candidate_fail=$candidate_fail" >> "$GITHUB_OUTPUT"
       - name: Verify fresh wrong and stale-frame rejection
         shell: bash
         run: |
@@ -111,7 +113,7 @@ jobs:
           PY
             git diff -- "$file" > "$out/injection.patch"
             touch "$out/begin"
-            if timeout 120s ./gradlew test --rerun --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --no-build-cache --console=plain >"$out/run.log" 2>&1; then
+            if timeout 120s ./gradlew :test --rerun --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --no-build-cache --console=plain >"$out/run.log" 2>&1; then
               echo "Negative case unexpectedly passed: $kind"
               exit 1
             fi
@@ -143,8 +145,13 @@ jobs:
           done
           git restore --source=HEAD -- "$file"
           git diff --exit-code -- "$file"
-          ./gradlew test --rerun --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --no-build-cache --console=plain >"$evidence/restored-positive.log" 2>&1
+          ./gradlew :test --rerun --tests '*ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery' --no-build-cache --console=plain >"$evidence/restored-positive.log" 2>&1
           cp "$xml" "$evidence/restored-positive.xml"
+      - name: Enforce candidate acceptance
+        if: always() && steps.paired_samples.outcome == 'success'
+        env:
+          CANDIDATE_FAILURES: ${{ steps.paired_samples.outputs.candidate_fail }}
+        run: test "$CANDIDATE_FAILURES" = 0
       - name: Upload every sampling result
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

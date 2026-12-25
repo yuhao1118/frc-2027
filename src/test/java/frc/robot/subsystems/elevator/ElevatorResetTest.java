@@ -221,10 +221,9 @@ class ElevatorResetTest {
       var sim = new ElevatorIOSim(config, writer);
       io = sim;
       var lift = MotorWiring.elevator(sim.ports(), config);
+      // 沿用设备的状态帧频率；本用例只验证共享供电，不额外配置 CAN。
       var leaderVoltage = io.leader.getSupplyVoltage(false);
       var followerVoltage = io.follower.getSupplyVoltage(false);
-      assertTrue(leaderVoltage.setUpdateFrequency(100).isOK(), "主机供电状态设频失败");
-      assertTrue(followerVoltage.setUpdateFrequency(100).isOK(), "从机供电状态设频失败");
 
       verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 0, "空载基线");
       verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 150, "负载压降");

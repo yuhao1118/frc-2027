@@ -13,7 +13,7 @@
 **电梯供电测试。** `ElevatorResetTest.bothSimulatedControllersSeeTheSharedBattery()` 报告预期 9.0 V、实测 11.325 V。不是容差过严。当前 CTRE 100 Hz 设频后固定约 200 ms 轮询 `refresh()`，未核对实际设频或写入后的新帧。供电差究竟来自旧帧、过渡值、HAL 输入还是模拟设备尚未确定。
 
 - 建立有效无负载基线，再验证 150 A 压降和无负载恢复。每阶段检查 HAL 实际交给 `lift.readOutputs` 的电压，沿原链路对两电机各写一次。
-- 保持两台电机独立状态信号，检查实际设频；以切换前后的 CTRE system timestamp 判断有效新帧，用单独的宿主单调时钟设置有界等待。参考 [CTRE 仿真文档](https://v6.docs.ctr-electronics.com/en/latest/docs/api-reference/simulation/simulation-intro.html) 和 [当前 Phoenix 6 源码](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.70.0-alpha-2/wpiapi-java-26.70.0-alpha-2-sources.jar)。CAN 2.0 默认 4 Hz（250 ms），不得把请求设频等同于实际频率。实测帧收敛时间和时钟行为后确定有限等待期限，原则上不改变数值判据。
+- 保持两台电机独立状态信号，记录设备实际发布频率，沿用现有频率而不额外发送设频命令；以切换前后的 CTRE system timestamp 判断有效新帧，用单独的宿主单调时钟设置有界等待。参考 [CTRE 仿真文档](https://v6.docs.ctr-electronics.com/en/latest/docs/api-reference/simulation/simulation-intro.html) 和 [当前 Phoenix 6 源码](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.70.0-alpha-2/wpiapi-java-26.70.0-alpha-2-sources.jar)。CAN 2.0 默认 4 Hz（250 ms），不得把请求设频等同于实际频率。实测帧收敛时间和时钟行为后确定有限等待期限，原则上不改变数值判据。
 - 超时报告电机 ID、阶段、HAL 真值、实际频率、状态、帧时间和读值；不补写电压或反复推进机构，不用输出电压代替供电读回。持续新帧错误仍失败。
 
 **物理时钟。** 第一轮源 WPILOG：启用后 1.516 s 设备读取耗时 20.848 ms（P95 约 0.071 ms），下次回调间隔 25.005 ms，MuJoCo 求解约 0.954 ms。20 ms 追赶预算导致丢掉 5 个 1 ms 子步。不是 MuJoCo 算力不足；暂无法区分 CTRE 调用与 OS 抢占。输入会话完成，但正式功能断言未执行。
@@ -49,4 +49,4 @@
 
 ## 5. 最终结果
 
-实施中。已核对历史 CI 原始源日志、JUnit XML 和对应厂商源码；Dot 云已备 JDK25/CMake，但 Gradle Java 网络下载不可达，尚无本地业务测试结果。使用 GitHub CI 验证并报告真实次数和缺口。
+实施中。第一版完整 CI [51769876612](https://github.com/yuhao1118/frc-2027/actions/runs/51769876612) 通过；第二次 [51770534773](https://github.com/yuhao1118/frc-2027/actions/runs/51770534773) 失败于电梯额外的状态帧设频命令超时，尚未进入供电验证。因此删除与共享供电验证无关的额外设频命令，仍记录实际频率并要求每台电机的有效新帧及原电压精度。临时对照 [51770534836](https://github.com/yuhao1118/frc-2027/actions/runs/51770534836)：旧版 teleop 10/10，候选 19/20（一次 0.291 s 丢时与 CAN 配置错误，未通过）；电梯 30 次调用使用未限定 Gradle 任务名，匹配了无该测试的 :simulation:test，全部属于测量脚本错误，不能作为电梯结果。修正为 :test 并重新采样。已核对历史 CI 原始源日志、JUnit XML 和对应厂商源码；Dot 云已备 JDK25/CMake，但 Gradle Java 网络下载不可达，尚无本地业务测试结果。使用 GitHub CI 验证并报告真实次数和缺口。
