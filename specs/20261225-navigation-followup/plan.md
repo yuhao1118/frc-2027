@@ -111,7 +111,7 @@ D/M 预计更新 `src/test/java/frc/robot/{RobotContainerTest,controls/DriverIOG
 | [field.properties](../../src/main/navigation/field.properties) | **保留**。`build.gradle → stageDeploy` 在 Java 运行前选图，`gradle/simtest.gradle` 允许覆盖，`FieldConstants.defaultField()` 在运行时读取同一资源。只留 Java 常量会让构建另抄默认值，反过来也要再生成 Java 输入。两处 Gradle 的合法年份列表可在新增年份时一起收拢，此轮不改构建和 #29 的超时配置。 |
 | `Robot.addAnnotatedOpModeClasses → AutoFactory.hiddenAutos` | **保留**。父类扫描后立即发布，等到容器构造才过滤已太迟。`selectedLayout/selectedShortCourse` 是发布前的启动选择，`FieldAssembly.shortCourse()` 是装配或回放恢复的事实。继续区分 schema 3 和历史输入。普通训练场留单目标、三桩，短程和历年仅单目标。2027 SimDriver 走 Utility，2026 继续拒绝。 |
 | `WorldOptions.shortCourse`、`Exercise.RESPONSE` | **保留**。短程是同一张训练图的局部范围。复用 `PracticeStart` 会让 `Practice`、`ArenaScenario` 等枚举遍历把它当有固定场地标线的训练。响应默认摆位 (4,2,0°) 与一般驾驶不同。保留默认短程 (6.3,3.1,0°) 及显式摆位优先级。`WorldOptions` 先取默认再覆盖的两行可在下一次修改摆位时归入 `WorldAssembly.defaultStart`，本次不更动仿真装配。 |
-| [Grid.Braking](../../src/main/java/frc/robot/field/FieldAssembly.java#L396) | **保留成对参数，改分量名**。`shortGoal`、`shortBounds` 和 `shortBraking` 来自同一份 [practice.properties](../../src/main/navigation/practice-v3/practice.properties)。`3.0 m/s²` 和 `0.10 s` 一起校验、一起生效，数组下标易颠倒，两项哨兵值还要额外表示缺失。沿用仅短程有值，`deceleration → decelerationMetersPerSecondSquared`，保留 `responseSeconds`。Grid 不计算限速或停车距离。 |
+| [Grid.Braking](../../src/main/java/frc/robot/field/FieldAssembly.java#L396) | **保留成对参数，改分量名**。`shortGoal`、`shortBounds` 和 `shortBraking` 来自同一份 [practice.properties](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/navigation/practice-v3/practice.properties)。`3.0 m/s²` 和 `0.10 s` 一起校验、一起生效，数组下标易颠倒，两项哨兵值还要额外表示缺失。沿用仅短程有值，`deceleration → decelerationMetersPerSecondSquared`，保留 `responseSeconds`。Grid 不计算限速或停车距离。 |
 | [RoutePlanner](../../src/main/java/frc/robot/pathplanning/RoutePlanner.java#L445) | **保留分工，统一跟偏余量**。`accelerationLimit` 取能力与短程减速度的较小值，`brakingDistance` 单独计算响应路程和制动路程。`shortCourseSpeed → maxShortCourseSpeed` 建轨时另预留跟随修正，`canBrake` 运行时核对实际请求。停车净距为 `EDGE + 0.05 m`，规划净距再加 `TrajectoryConstants.MAX_TRACKING_ERROR_METERS`。从 [PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L415) 移入原 0.25 m，消除两处可能分开变化的数值。独立 `PathClearance` 保留自己的几何核算。 |
 | `validateCandidate → checkCandidateAndRefreshStaleStart` | **改名并保留一次尝试**。`checkPoints` 只判断。收到 WRONG_START 后还会切换搜索起点再恢复，原候选仍拒绝。`refreshedStart → startRefreshAttempted`，调用前置位，每次提交重置。失败也消耗一次，不能用可被下一条候选覆盖的 `rejected` 推断。在同格刷新、起点漂移和多段起步三处共用 0.05 m 起点漂移限值，和同数值的定位余量分开。 |
 | `DriveCommands.lateralOverride`、`GatedTrajectoryFollower.Result.referenceSpeedMps` | **保留**。沿线接管用原始杆量在目标横向的投影，不能从死区、平方和慢速处理后的速度反推。跟随器跨门时已推进下一时相，按 `sampledPhase` 记录本拍参考速度可区分原轨迹、反馈修正和物理执行。保留原消费点与 #29 的评分口径。 |
@@ -172,3 +172,145 @@ src/test/java/frc/robot/
 ```
 
 另外在本目录按实回填验证。与 #29 直接重叠的计划改动只有 `SimScenario.java`，保留它的调参注册。暂不改 Gradle、世界装配、`Robot`、`RobotContainer`、`AutoFactory`、`FollowTrajectory`、菜单测试预期或评分脚本。若叠加检查发现行为冲突，先呈现具体差异再决定范围。
+
+## r4 场地定义和通用规划
+
+**2026-12-26 已批准。** 对照 [#27 r3](https://github.com/yuhao1118/frc-2027/tree/28880c835316c942b8f18e8772994b4f49ddace3) 与[来源和实图](research.md#r4-从哪里来的限制)。上面的 r2、r3 保留当时的判断。下面替换 S 的软件准入、B 的装配分工以及 C 的人工诊断方案。
+
+### 短程就是换个终点
+
+驾驶员仍用 `-PsimWorld=practice -Pcourse=pathfind-short`。SIM 从 (6.3, 3.1, 0°) 摆车，目标为 (9.9, 3.1, 0°)，只装 3、4、11、12 号标签。自动和 Back 走同一条单目标流程。短程和长程位于同一实体训练场，复用 `practice-v3/navgrid.json`。不用另一张人为封边的图。以后真实障碍或场地尺寸变了，用相符的布局、地图和物理几何。
+
+| 位置 | 方案 |
+| --- | --- |
+| [RoutePlanner](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/pathplanning/RoutePlanner.java#L146-L221) | 构造器直接 `limits = TrajectoryConstants.navigationLimits(drive, config)`。删除 `SHORT_*`、`accelerationLimit`、`brakingDistance`、`maxShortCourseSpeed`、`canBrake`、短程专属角点豁免、受限格和短程分支。所有场地共用原有凸角与窄道判断、LocalADStar、候选校验和建轨。 |
+| [PathfindToPose](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/commands/drive/PathfindToPose.java#L324-L341) | 删当前速度、目标速度两次制动外推和 `INSUFFICIENT_BRAKING_SPACE`。保留 `BLOCKED_SHORT_SEGMENT`，这里的 short 指距离不超过 0.40 m 的近点直连，仍需查线段穿障。仅命令再读 0.25 m 跟偏阈值时收回命令。保留定位、拒绝、取消、接管、跟偏、断连、超时、稳定到位和退出停车。 |
+| [FieldAssembly.Grid](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/field/FieldAssembly.java#L387-L470) | 删 `Braking`、短程制动参数、矩形和以 `braking != null` 判断课程的办法。课程身份由启动选择及回放记录决定。旧参数不再参与计算。 |
+| [验收](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/simtest/java/frc/robot/course/PathfindChecks.java#L356-L388) | 撤下 `pathfind-boundary` 虚拟越界拒绝场景及注册、[虚拟矩形](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/simtest/java/frc/robot/course/PathClearance.java#L110-L122)、停车距离外推和专属 3 m/s² 断言。保留实体障碍、真值净距、终点速度、行程、盲区与接管检查。原“必经南侧”的虚拟限制取消，仍验证确实绕过中央岛。 |
+
+原生地图处理静态占用，`PathConstraints` 和 `GoalEndState(0, …)` 参与时间参数化。沿用 main 已有的 `stoppingSpeed`、`brakingSpeed` 与过门稳定性校验。它们是所有路线的跟随条件。另造制动策略、给小场设置约束区或把旧公式搬进 Field 都会保留用户已撤销的行为。移除后**不再保证**轨迹或任意时刻的停车位置落在旧胶带矩形内。
+
+### 三桩由训练任务提供条件
+
+若只删短程分支，[规划器](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/pathplanning/RoutePlanner.java#L587-L613) 仍会解释 `practice`、三根软桩、矩形、车宽和八个切向。把软桩写入公共原图会误伤其他练习。只用动态障碍又无法检查两点之间擦桩或切角。复用现有 [PracticeRoutes](../../src/main/java/frc/robot/opmode/auto/PracticeRoutes.java) 和 `Request`，不新增规划器子类、场地策略接口或搜索线程。
+
+```java
+// 通用规划器只收路线本身需要的条件。下列是签名草图。
+record Request(String name, String layout, List<Point> points,
+               List<Rotation2d> tangents, List<Translation2d> excludedCells,
+               BiPredicate<Translation2d, Translation2d> allowsSegment) {}
+
+// PracticeRoutes 在 AutoFactory 预热时组装一次，普通单点完全不走这里。
+static Request threePost(Grid grid, List<Point> gates)
+
+// RoutePlanner 的通过判据与练习名称无关。
+boolean canTraverse(Request request, Translation2d a, Translation2d b) {
+  if (!map.isSegmentFree(a, b)) return false;
+  return request == null || request.allowsSegment().test(a, b);
+}
+```
+
+- 只给 `Request` 加切向表和线段判据也能表达全部几何，但每次提交搜索都要重扫地图才能算出排除格。这里保留已有的开局预计算，将排除格从规划器成员移到同一份任务。三个列表在构造时冻结，线段判据只读冻结数据，不能读取真值、设备或时钟。
+- `PracticeRoutes.threePost` 从本次记录的练习参数取软桩、边线与切向。保留原精确点到线段距离、车体净距和八门数量校验。用同一个线段判据检查格心到自身，开局生成排除格。任务数据只读，缺参数或方向数不符就拒绝三桩，不退化成无约束路线。
+- `RoutePlanner` 去掉 `local`、桩坐标、边线、`EDGE`、`insideCourse` 与练习名判断。提交搜索只叠加任务给出的格子。连续检查先查原图，再查任务允许的线段。非空切向表与点数一致时用于出门及绕行衔接。普通多点构造沿用空列表、无附加线段限制。单点不带 Request，维持现有路径。保留全部过门动作与失败停车。
+- 不让任意调用方用错任务组合。由 `AutoFactory` 按本场资格创建，完整训练才有三桩。`DriveResponse` 仍要求完整训练场与试验净空。二者通过场地和课程身份判断，不能用删除后的制动数据判断。`practice-pathfind` 是既有 DS 与回放 ID，本轮不改名、不改 OpMode。
+
+### 一场一份定义
+
+现有 `Season` 已能列三届比赛，但新增一年还得改两份 Gradle 名单，训练场加载、标签筛选和资源目录选择也写在 [FieldAssembly](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/field/FieldAssembly.java#L31-L125)。每年加一个 Java 类再注册到枚举会多维护一份名单。建议沿用现有四份属性文件，移到与 `field` 包同名的资源目录。用 `FieldDefinition` 替换 `Season`，不建第二套注册表。保留顶层 `src/main/navigation/field.properties` 作为唯一默认选择。
+
+```properties
+# src/main/resources/frc/robot/field/2025.properties
+layout=REEFSCAPE
+wpilib=FRC_2025_REEFSCAPE_WELDED
+flip=rotate
+nodeMeters=0.3
+goal=7.25 4.05 0
+open=2.25 4.05
+blocked=4.49 4.03 3.2 4.105
+```
+
+```java
+// FieldDefinition，按 world 安全查同名资源，历史输入按布局 ID 恢复。
+static FieldDefinition forWorld(String world, String course)
+static FieldDefinition forLayout(String layoutId, String course)
+Field loadField()
+Flipper flipper(Field field)
+
+// FieldAssembly 保留装配入口，按本次记录选择定义。
+static FieldAssembly start(Mode mode)
+static Grid loadGrid(Mode mode, FieldAssembly layout)
+```
+
+这里的 `course` 是场地日志中的课程选择，普通布局为空，Schema 3 使用 `pathfind-short`。不把固定训练项目名 `sprint` 等当成新布局。`loadField()` 每次独立建图，调用方不用传短程开关。
+
+1. 年度文件明确 WPILib 围栏版与换边。2024 用 `mirrorX`，2025、2026 用 `rotate`。训练文件用自定义原生布局资源、`layout=practice-v3`、`flip=rotate`，保留普通目标、短程目标、局部可见标签和三桩数据。不复制地图、坐标或年度枚举。非训练定义不接受短程选择。`FieldDefinition` 管加载与参数校验，`FieldAssembly` 管启动记录、换边安装与恢复、地图校验。未知身份和版型拒绝，缺图、错图、坏目标只让导航不可用。
+2. Gradle 和 Java 只认 `practice` 或四位年份，先验键名再查同名资源。年度图按年份目录，训练图按定义内的版本标识。去掉两份年度白名单，部署继续只下发选中地图、核准的固定轨迹和相应备份。桌面可读全部核对源图，实车包保留默认定义及必需布局。`WorldAssembly` 通过同一定义**另建**真值布局，保留与机器人布局的独立比对。传给视觉的仍为原生 `Field`。
+3. `FieldAssembly.loadGrid` 处理 `MapInputs` 后，将本次的目标与几何参数冻结为只读数据。`Grid` 保留静态几何和目标查询，`grid.definition()` 供 `PracticeRoutes.threePost` 读取本次定义中的桩位、边线与切向。不公开可变数组，不另存第二份 `Properties`，任务不再读磁盘。`Grid.matches` 同时比布局和课程时，可用于完整训练资格判断。
+4. 保持 `FieldAssembly.selectedLayout`、`selectedShortCourse`、`PRACTICE`、`layoutId`、`shortCourse`、`legacyPractice` 及菜单初次发布时序。`WorldOptions.shortCourse` 还被 #29 的客户端识别。回放先还原 `Field`，无键沿用旧 Welded 及其换边行为，Schema 1 旧档、2 普通、3 局部标签均可读。地图 v0 沿用对应旧目标，v1 按 `Json/Practice/Matched` 读取原图和参数。历史 `shortBraking/shortBounds` 只作为旧证据。旧短程控制输出允许按新通用约束变化，逐拍复原旧行为用 `28880c8`。
+5. **换季边界** 已有定义只改顶层 `world`。WPILib 已提供该场地且支持其换边时，机器人端新增 `field/<年>.properties` 和 `navigation/<年>/navgrid.json` 即可识别，切换默认另改一个值。完整物理场另需 `simulation/fields/<赛季>/` 实物几何、[SeasonGeometry](../../simulation/fields/seasons/SeasonGeometry.java) 的入口和独立验收样本。标签布局不包含碰撞实体。此次不引入插件发现、按字符串反射构造或空场兜底。
+
+### 额外发现与建议
+
+| 实际调用 | 取舍 |
+| --- | --- |
+| [ControlBindings](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/controls/ControlBindings.java#L80-L85) → [FieldTransforms.alignmentPose](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/field/FieldTransforms.java#L29-L31) → [FieldConstants](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/field/FieldConstants.java#L30-L32) | **已确认的驾驶行为**。当前年度场也会使用训练点 (3,3,0°) 与 0.60 m 接近距，直达命令只查场内。建议仅在训练定义声明这组数据。`RobotContainer` 将已有布局交给初始化绑定，`forAlliance` 仍只换边一次。未配目标时不安装 POSE 和 LATERAL，[DriverControls](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/controls/DriverControls.java#L64-L116) 同时忽略这两个输入，防止占住 Back 或保向。旧年度日志中若按下这两个按钮，重算会改变。用户已确认本项调整。 |
+| 视觉、底盘定位、场地相对驾驶、仿真 core 与 devices | 使用注入的布局或物理端口。保留本周期定位、联盟和失效处理。未发现需要迁出的训练路径规则。 |
+| `WorldOptions/WorldAssembly` 的起点、`simulation/fields` 的几何、`ArenaChecks/PathClearance` 的年度实物预期 | 保留场景装配和独立验收。用待测属性反推期望会让放错图也通过。移除 `Season` 枚举时，物理检查按独立维护的年度样本取预期。 |
+| `AutoFactory/PracticeRoutes`、`DriveResponse`、CI、`scripts/sim` | 练习是否提供给驾驶员、试验场地资格、显式 practice 回归、驾驶站 API 版本适配各有实际消费者。保留原入口和限制，不按字符串出现次数删代码。 |
+
+### Phoenix 的回读保留到哪一步
+
+[DriveIOPhoenix:100–223](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java#L100-L223) 的工作分成设备读取、准入判断和人读诊断。优先删没有消费者的逐台明细。只换 `formatted` 虽能缩短源码，成功时仍输出整套配置。直接跳过电压读回会让响应试验失去真实前提。
+
+- **精简成功日志**。保留 `ControllerSetup` 的八台顺序与字符串类型。旧日志仍能读，依赖成功行内明细的外部工具需要调整。正常只记 ID、选定输出和核验结果，如 `ID=1 Voltage OK`。读回超时就记返回码，校验不符才记相关实测值。去掉每次成功时的完整 PID、峰值、两组传动比和反向拼接。传动比和反向本来就没参与此处的放行。普通电压无需为这段诊断单独取 Pro 信号，实际电压模式和原生 FOC 回退仍由运行反馈判断。电流请求逐台读取有效许可，失败保留设备 ID 和原因，构造失败不能依赖后续日志。
+- **保留回读**。启动每台刷新一次，只有首次 `RxTimeout` 重试一次。`SetupVerified` 保留全车结果，电压未确认仍可普通驾驶但禁响应。任一轴用电流时全车均须核验。`ControlFault` 保留运行故障锁存。配置、许可、实际模式和反馈时效不能互相代替。保留原有 32 路反馈、首拍保护、模式切换宽限、停机及 REPLAY 行为。
+- **校验逐项去重**。`readMotorSetup` 只做一次读、一次判断和一次诊断。`checkMotorSetup` 保留纯函数和现有分轴选择。输出类型不符立即拒绝。读回失败先按是否为电流决定抛错或返回 false，不再继续解读失败结构。电流逐项对核准值包含正反峰值、I/A/G 零值及静摩擦符号，所有轴再核对实际 Slot0 和下发副本。两处共用同一个数值容差函数。避免抽取新配置对象或把两个独立校验折成一次。保持 `checkMotorSetup(control, index, output, requested, licensed, status, actual)`，硬件访问留在调用者。
+- **不改 DriveAssembly**。例如副本与设备都把 P 写成 777，二者相等仍不符合核准值。反之设备保留上一次正确配置也不能掩盖错误副本。复用 `currentSlot` 生成独立期望会让相同映射错误通过。保留 [DriveControlTest](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/test/java/frc/robot/subsystems/drive/DriveControlTest.java#L315-L389) 的反例。不新增审批或硬件能力，不宣称启动提速。
+
+### r4 预计目录
+
+```text
+M build.gradle、gradle/simtest.gradle       共用场地资源查找、打包和场景资格
+src/main/
+├─ navigation/
+│  ├─ = field.properties                    唯一默认 world
+│  └─ = {practice-v3,2024,2025,2026}/navgrid.json
+├─ resources/frc/robot/field/
+│  ├─ R practice.properties                 来自 navigation/practice-v3/practice.properties
+│  └─ R {2024,2025,2026}.properties         来自各年 navigation/<年>/practice.properties
+└─ java/frc/robot/
+   ├─ field/
+   │  ├─ R Season.java → FieldDefinition.java  按资源解析布局、换边和目标
+   │  ├─ M FieldAssembly.java                启动、地图、回放，去掉具体几何与制动
+   │  └─ M FieldConstants.java、FieldTransforms.java  去掉年度名单与固定训练点
+   ├─ pathplanning/
+   │  ├─ M RoutePlanner.java、TrajectoryConstants.java  回到全场通用约束
+   │  └─ M AGENTS.md                         更新规划与任务分工
+   ├─ commands/drive/
+   │  ├─ M PathfindToPose.java               去掉虚拟停车空间检查
+   │  └─ M DriveResponse.java                按身份保留试验资格
+   ├─ opmode/auto/
+   │  ├─ M PracticeRoutes.java、AutoFactory.java  在预热时组装三桩条件
+   │  └─ = 各 OpMode                          不改菜单和 ID
+   ├─ M RobotContainer.java、controls/{ControlBindings,DriverControls}.java  按目标可用性安装对位
+   └─ subsystems/drive/
+      ├─ M DriveIOPhoenix.java               精简启动回读与诊断
+      └─ = DriveAssembly.java、DriveConfig.java
+M simulation/robots/combat-a/java/combata/world/{WorldOptions,WorldAssembly}.java
+M src/simtest/java/frc/robot/SimScenario.java
+M src/simtest/java/frc/robot/course/{PathClearance,PathfindChecks,PathfindScenarios}.java
+M src/simtest/java/frc/robot/drive/ArenaChecks.java
+M src/test/java/ 下 field、pathplanning、commands/drive、controls、subsystems/drive、combata/world 的现有测试
+M src/main/deploy/README.md、simulation/fields/practice/README.md、docs/guidance/ 与 docs/reference/ 的相关说明
+```
+
+`R` 为迁移，`M` 为拟修改，`=` 为重要的保留项。无需新增规划器、注册层、验收框架或地图副本。`FieldDefinition` 替换既有年度枚举。两项对位的接线和仲裁同时调整。#29 必须在独立目录复查重叠文件，不能直接改它的分支。
+
+## r5 短程终点朝向候选
+
+**2026-12-26 已批准，补充 r4。** 用户要求小场地只用对应地图与通用规划。r4 已按此移除特判，[整车对照](report.md#短程偏差)显示原 0° 终点末段没有视觉纠偏。保持原目标坐标 (9.9, 3.1)，只把训练任务的最终车头改到 −45°。车头向场地 +X 右偏 45°，后镜朝向左后方的 12 号标签。这是同一个 `shortGoal` 的第三个值。用户已单独确认终点朝向调整。
+
+- 现有普通训练与年度场、起步摆位、局部四标签、地图、通用速度与加速度、控制、定位、所有故障停车和整车容差不动。不引入视觉追踪、动态切换朝向、自动重试或额外校正逻辑。转动车头后仍然存在滑移，需要可用视觉。此提议不解决所有无视觉区的里程计误差。
+- 仅改 [practice.properties](../../src/main/resources/frc/robot/field/practice.properties)、[独立整车期望](../../src/simtest/java/frc/robot/course/PathfindChecks.java)、[资源反例](../../src/test/java/frc/robot/field/FieldGridTest.java)、[八起点建轨](../../src/test/java/frc/robot/pathplanning/RoutePlannerTest.java)及对应操作说明。保留旧输入的 0°，从日志读旧目标。保留本版失败证据。若要求朝向 0°，则保持 r4 未通过的状态，另审车辆可用轮力依据。
+- 验收必须复跑短程 Auto、Back、原边界点、±10°、盲区、取消、旧样本与新样本回放。沿用稳定停车后 650 ms 的 30 mm、1.5° 与速度、真值扫掠、接管判据。普通场和年度场应保持原行为。若未通过，不继续更换参数凑结果。

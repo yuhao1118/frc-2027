@@ -73,3 +73,24 @@
 ### r3 电机身份
 
 [原车确认记录第 20 行](../20261205-2026-drive-robot-visualization/research.md) 只确认 6766-A 实车行走轴是 Kraken X60。[A 车](../../generation/ctre/swerve.json)和 [B 车](../../generation/ctre/swerve-b.json)的原始输入按轴标识 TalonFX 控制器、安装方式与转速，不能据此识别电机型号。B 车复用同型模型，缺少本车实测。A 转向与 B 两轴的实车型号均未核实，电流请求应表明拒绝原因。SIM [MotorWiring.drive](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java#L31) 分别给行走和转向端设置 Kraken X60，并核对设置状态。此证据仅限 SIM。即便型号已知，仍无可用的核准安培参数。
+
+## r4 从哪里来的限制
+
+以下依据为 2026-12-26 的 [#27](https://github.com/yuhao1118/frc-2027/pull/27) `28880c8` 与本机依赖源码。只读核查，没有跑新版代码。
+
+### 两种停车要求
+
+1. [PR #24 r6 第 27–37 行和 FR-9](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding/spec.md#L27-L37) 曾设想只搭中央岛南边的实车训练区，防止绕入未搭建的一侧。#27 [r2](plan.md#s--训练场短程) 把约 6 × 4 m 的标线、0.10 s 与 3 m/s² 当成 SIM 条件。[r3](plan.md#mbsr--场地制动和同格重按) 保留这组模型。用户现已撤销这组**控制规则**。原实测、围挡和现场授权仍是独立的实车前提。
+2. [#27 之前的 RoutePlanner](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/pathplanning/RoutePlanner.java#L367-L438) 已对所有路线做弯道、过门和到位约束，`stoppingSpeed` 里的时间来自到位稳定窗口，不读短场参数。清除本次专属逻辑不撤销原有通用跟随保护。
+3. 读取 [practice-v3 图](../../src/main/navigation/practice-v3/navgrid.json)，16.518 × 8.043 m、0.2 m 栅格。蓝方固定坐标 (6.3, 3.1)、(9.9, 3.1) 与旧假边界反例 (5.7, 3.1) 均为空格，(8.25, 3.1) 被中央岛占用。[物理验收](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/simtest/java/frc/robot/course/PathClearance.java#L110-L122) 另画了短程矩形，现有实体场地没有对应墙体。三桩中心 (2, 5)、(4, 5)、(6, 5) 在公共原图上为空格，只在三桩任务布软桩。不能把它们永久写进整张图。
+
+### 原生库已经做了什么
+
+- 项目[锁定的 PathPlanner](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/vendordeps/PathplannerLib.json#L10) 为 `2027.0.0-alpha-4.1`。本机同版本源码包中 `pathfinding/LocalADStar.java:87–136,156–196,218–239` 从部署目录读唯一的 `pathplanner/navgrid.json`，合并动态障碍，把受阻端点移到邻近空格。读图异常可能继续用默认数据。因此仍要在开局比对布局、图与探针，先拒绝被占起点，再复核曲线、连接段和实际运动。搜索成功本身不能证明真值车身净距。
+- `path/PathPlannerPath.java:693–699` 的约束区按沿路径的位置选取。`trajectory/PathPlannerTrajectory.java:84–102,308,454` 前向算加速，按目标末速做反向减速。现有 `GoalEndState(0, …)` 和底盘 `navigationLimits` 已可表达相同终点停车要求。库没有提供给任意实时姿态做 6 × 4 m 标线内制动预测的承诺，本轮也不再要求这个能力。
+- 本机 WPILib `fields-java 2027.0.0-alpha-8` 的 `Fields.java` 提供 `season` 和完整布局枚举。旧 `sim-FRC_2025_REEFSCAPE_WELDED` 可通过原生枚举取得 `2025`，再核对定义中的完整布局名。同年不同围栏版不得互用。当前 [Season](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/field/Season.java) 另写三项年份和 2024 换边分支，[构建](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/build.gradle#L14-L38) 与[桌面](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/gradle/simtest.gradle#L115-L132) 各有年份表。
+- Phoenix `26.70.0-alpha-2` 的 `TalonFXConfigurator.java:600–607,732–739,1128–1135` 整机与分组刷新各调一次 `getConfigsPrivate`。拆开回读无益。`SwerveModule` 输出类型来自装配，实际模式还得看反馈。`Slot0Configs` 没有与当前 ±0.001 逐项比较等效的对象相等判断。[现有代码](https://github.com/yuhao1118/frc-2027/blob/28880c835316c942b8f18e8772994b4f49ddace3/src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java#L117-L223) 中 131–167 行主要是文本拼接。仓库内找不到消费 `ControllerSetup` 文本格式的程序，`SetupVerified`、`ControlFault` 及各路反馈均有独立消费者。仓库外的人工作业可能依赖旧明细，需说明变化。
+
+## r5 终点的视觉覆盖
+
+[整车对照与摄像机视场](report.md#短程偏差)显示，原目标前的出弯滑移与末段无视觉叠加。两张前向标签在岛的另一侧，11 号标签上沿落在后镜画外。后镜在最终车头 −45° 时朝向 135°，从车心到 12 号标签的方位约 130°。[临时对照](report.md#单变量对照)确认确实能看到 12 号。−30° 默认一次也有解，−45° 更接近该标签方向，并补了三个不同起点的观察。保留实际安装、轮胎模型、地图和全场通用约束。本次改变的是短程练习的车头目标。年度任务的入位角须按真实动作确定。
