@@ -12,6 +12,7 @@ import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
+import frc.robot.support.SimLog.Frame;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import practice.PracticeStart;
@@ -134,7 +135,7 @@ public final class CourseChecks {
     finish(run, options.course(), CourseScenarios.option(options.course()));
   }
 
-  static void finish(SimLog run, PracticeStart course, String option) {
+  static Frame finish(SimLog run, PracticeStart course, String option) {
     run.checkMode(expectedMode(), option);
     assertEquals(CourseScenarios.option(course), run.active().getFirst().output("Auto/Name"));
     String pace = System.getProperty("frc.sim.pace", "standard");
@@ -154,5 +155,6 @@ public final class CourseChecks {
       assertTrue(frame.modelSpeed() < .10);
       assertEquals(0., frame.number("RealOutputs/Auto/ReferenceSpeedMps"));
     }
+    return active.get(end);
   }
 }

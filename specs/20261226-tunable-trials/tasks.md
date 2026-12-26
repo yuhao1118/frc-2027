@@ -35,3 +35,8 @@
 - [x] FR-001 至 FR-008 · 按 [frc-design-review](../../.agents/skills/frc-design-review/SKILL.md) 从实际调用复核目录与决策位置。与预计结构比较，检查分支、差异和未跟踪文件，确认未夹入其他工作区、生成物或原始日志。按[合入前复核](../../docs/guidance/git-workflow.md#合入前复核)复测最终内容。
 - [x] T9 · 已记录实车未验证。本次授权限于桌面测试、提交和草稿 PR。后续需要另行明确车辆、操作、允许范围和现场负责人。
 - [x] 按[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)复核每项需求、边界和证据。在 `report.md` 中分别列普通测试、SIM、REPLAY、实车与平台，嵌入本次 AdvantageScope 截图和 `assets/` 相对路径。说明实际结果、偏差和复测，更新本目录索引，交用户评审。
+
+## 合入前整理常驻回归
+
+- [x] 用户授权直接整理。核对本分支独有的测试、整车入口和 CI。
+- [x] 按[测试计划](test-plan.md#合入前整理常驻回归)精简重复验证，保留两个独立启动反例，记录[计时、复测和临时叠加结果](report.md#合入前整理常驻回归)。

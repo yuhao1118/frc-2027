@@ -192,11 +192,12 @@ class CourseTuningTest {
   }
 
   @Test
-  void aBrokenAckWithAnOldIdentityCannotCancelTheNewWindow() {
+  void validPacketAtStartStillWorksAfterStaleBrokenAcks() {
     accept(1);
+    var accepted = receipt();
     submit(.56, request(1, 5, 1001).replace(BOOT, "c".repeat(32)));
     submit(.57, request(1, 6, 1001).replace("|1|" + TRIAL, "|99|" + TRIAL));
-    assertEquals("ACCEPTED", state());
+    assertEquals(accepted, receipt());
     inputs.capture(request(1, 7, 2), ++revision);
     tick(.6, false);
     assertEquals(5.125, tuning.take("course-sprint", defaults).orElseThrow().kpXy(), 1e-9);
@@ -226,10 +227,12 @@ class CourseTuningTest {
   }
 
   @Test
-  void staleBootAndWindowCannotOverrideAValidOffer() {
+  void staleBootAndWindowCannotOverrideAValidOfferWithoutANewPacket() {
     accept(1);
+    var accepted = receipt();
     submit(.6, request(-1, 6, 2).replace(BOOT, "c".repeat(32)));
     submit(.7, request(-1, 7, 2).replace("|1|" + TRIAL, "|89|" + TRIAL));
+    assertEquals(accepted, receipt());
     tick(.8, false);
     assertEquals(5.125, tuning.take("course-sprint", defaults).orElseThrow().kpXy(), 1e-9);
   }
@@ -370,12 +373,12 @@ class CourseTuningTest {
   @Test
   void replayOfRawInputsYieldsSameDecision() {
     var other = new CourseTuning();
+    var replayed = new CourseTuningInputs();
     for (double t : List.of(0., .12, .25, .5, .61)) {
       if (t == .25) inputs.capture(request(-2, 1, 0), ++revision);
       if (t == .5) inputs.capture(request(-2, 2, 1), ++revision);
       var table = new LogTable(0);
       inputs.toLog(table);
-      var replayed = new CourseTuningInputs();
       replayed.fromLog(table);
       tick(t, t < .6);
       other.update(replayed, t, option, defaults, t < .6, true, true);
@@ -384,5 +387,10 @@ class CourseTuningTest {
     assertEquals(
         tuning.take("course-sprint", defaults).orElseThrow(),
         other.take("course-sprint", defaults).orElseThrow());
+
+    var changed = new LogTable(0);
+    inputs.toLog(changed);
+    changed.put("Boot", "c".repeat(32));
+    assertThrows(IllegalArgumentException.class, () -> replayed.fromLog(changed));
   }
 }

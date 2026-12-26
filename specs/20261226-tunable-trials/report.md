@@ -256,3 +256,34 @@ src/test/java/frc/robot/opmode/auto/
   ~ AutoFactoryTest.java             +75/-0       验证现场准入与 FMS 中止
   + CourseTuningTest.java            +388/-0      协议、期限、试次和回放边界
 ```
+
+## 合入前整理常驻回归
+
+#29 基于 #27 的 `07e1f9b`，只统计本分支增加的用例。工作流只对以 main 为目标的 PR、main 推送和手动触发运行。本分支没有增加 CI 作业。`gradle/simtest.gradle` 的三种超时和五轮日志判读堆大小只影响显式选择的场景。
+
+- [CourseTuningTest](../../src/test/java/frc/robot/opmode/auto/CourseTuningTest.java) 保留两个旧包反例。旧窗口的冲突值仍留在输入中时，无新包也应能正常启动。旧包带坏确认号后，启动当拍再来有效确认也应正常启动。合并后若只测后者，启动时误读最后一个缓存窗口就可能漏检。两条路径都查已接纳的整份回执未变。五档、非规范输入、超限、抢写、启动边沿和各自超时仍独立检查。回放沿用同一个输入实例，另查中途改变启动身份必须拒绝。
+- [AutoFactoryTest](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java) 保留真实驾驶站状态和运动过程中 FMS 接入后的调度取消与停车。协议单测无法证明这段接线。菜单分组与真实发布 ID 分别由普通测试和 `pathfind-menu` 校验。
+- [TuningChecks](../../src/simtest/java/frc/robot/course/TuningChecks.java) 首拍按默认值和档位计算预期，后续运行帧对照首次采用的完整回执，覆盖默认增益和六项轨迹参数。独立的启动身份、轮次、采用状态、两个增益继续逐拍核对。复用 [CourseChecks](../../src/simtest/java/frc/robot/course/CourseChecks.java) 找到的 FINISH 帧验证同拍交还，停车观察结束时回执也须一致。
+- 五项按需场景各有独立目的。无申请要拒绝，断连或过期要撤回，取消要交还，三轮核对同进程换档及恢复，五轮检查再次验证同一档或试探另一档。临时回环探针、多路线独立试验和手算只在原报告保留。
+
+**本轮计时。** macOS arm64、JDK 25，在本分支上串行运行 `./gradlew --offline --max-workers=2 --console=plain :test --rerun`，先编译再计时，用 `/usr/bin/time -p` 的 real 对照 JUnit XML。`ba57f8e` 的 449 项用时 93.63 s，整理后 449 项用时 93.16 s，均无失败或跳过。本分支新增的 51 项保持不变，其中 `CourseTuningTest` 49 项、`AutoFactoryTest` 两项。合并旧包用例的中间版本跑过 448 项，缺少无新包启动的反例，未采用。分支基线和 #27 当前版本不同，不能直接相减。前后各一次，不含独立物理库、驾驶输入和整车，不据此预估 CI 提速。
+
+**复测。** `:simulation:check build :simChecks :simtestClasses` 和格式检查通过。物理 74 项与驾驶输入 8 项复用 Gradle 已有结果。仅运行桌面仿真与回放，未上车、部署或验证 Windows。
+
+第一轮四项通过。`course-tuning`（`6f8e5a81`）第三次折返时，相邻里程计样本间隔 154.9 ms，超过 100 ms 门限。`Pose/Healthy` 变为 false 当拍，`Auto/Result` 为 FAULT，原因为 POSE_UNHEALTHY，`Drive/Request` 已为 Idle。客户端停止，离线评分拒绝不完整会话。未查明采样停顿原因。保留这份日志，按原参数复测，不调整门限。
+
+加强整份回执检查后，拒绝、取消、过期和三轮均通过。五轮（`0f664aeb`）完成前两轮，第三个申请窗口打开时真值位置距起点 30.35 mm，航向偏差 0.02°。之后到日志结束，位置偏差仍为 30.30–30.35 mm。客户端按 30 mm 上限拒绝申请（START_OUT_OF_RANGE），底盘空闲，场景等不到第三轮而超时。离线评分拒绝不完整会话。此检查独立于跟随结束的定位估计判据，继续保留。
+
+| 最终用例 | 日志前缀 | Gradle 耗时 | 核对结果 |
+| --- | --- | --- | --- |
+| `course-tuning-reject` | `282d9508` | 7 s | 无申请不能启动，停车后恢复普通练习 |
+| `course-tuning-cancel` | `ad5d446e` | 7 s | 取消当拍交还，跟随只中断一次 |
+| `course-tuning-expire` | `1b2d191b` | 12 s | 切换模式、断开驾驶站和停止续发均撤回申请 |
+| `course-tuning` | `d0d97231` | 46 s | 0、+1、0，建议复测，恢复默认值 |
+| `course-search` | `30fae566` | 75 s | 原参数重跑 0、+1、0、+1、0，再试未复现收益，保留默认值 |
+
+三轮和五轮的在线与离线指标、决策一致，差异只在剩余时间、评分时间和离线标记。五轮第一次改善 107.81 mm，第二次反而增加 50.94 mm，仅作为本次仿真证据。
+
+五份通过日志加两份失败日志均完成 REPLAY。928 对输出中 915 对直接一致，另有 7 对控制台输出和 6 对调度事件文本不同。按时间戳和 JSON 内容复核，234 个事件完全一致，七份均以 Idle 结束。采样停顿的 FAULT 和起点越界后未进入第三轮也得到复现。
+
+**与 #27 隔离叠加。** 在临时副本叠加 #27 的 `c872359`，未合入本分支。八个相关测试类共 156 项、格式检查、整车场景编译通过。取消场景（`80820316`）通过。首次三轮（`6acb4a28`）在第一个申请窗口前出现 344.3 ms 帧间隔，客户端因 WINDOW_GAP 拒绝发车，整份日志驾驶站均处于禁用状态。原条件重跑（`5a7461ec`）通过，三轮结束已恢复默认值，在线与离线评分一致。

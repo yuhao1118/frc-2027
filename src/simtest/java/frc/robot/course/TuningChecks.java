@@ -27,8 +27,10 @@ public final class TuningChecks {
     if (round % 2 == 1) assertEquals(0, offer.step(), "对照轮应恢复原值");
     else if (rounds == 5) assertEquals(1, Math.abs(offer.step()), "搜索只允许正负一档");
     else assertNotEquals(0, offer.step(), "中间轮应显式申请试值");
-    CourseChecks.finish(run, course, "tune-" + course.id());
-    checkEnded(run.active().getLast(), offer, "SUCCESS");
+    var done = CourseChecks.finish(run, course, "tune-" + course.id());
+    checkEnded(done, offer, "SUCCESS");
+    assertEquals(
+        done.output("CourseTuning/Receipt"), run.active().getLast().output("CourseTuning/Receipt"));
   }
 
   public static void cancel(SimLog run) {
@@ -97,15 +99,18 @@ public final class TuningChecks {
     assertEquals("RUNNING", start.output("Auto/Result"));
     assertEquals(expected, start.pose("Drive/PoseReset"));
     checkLimits(start);
+    var applied = receipt(start);
+    assertEquals("APPLIED", applied.state());
+    assertTrue(offer.sameTrial(applied), applied::toString);
+    assertEquals(round, applied.run());
+    assertEquals(offer.step(), applied.step());
+    assertTrue(applied.matches(course), applied::toString);
+    // 同一次运行只发布一次采用回执，默认值和约束也要保持不变。
+    String frozen = start.output("CourseTuning/Receipt");
     for (var frame : run.active()) {
       if (!frame.output("Auto/Result").equals("RUNNING")) continue;
       assertEquals(offer.boot(), frame.data().get("CourseTuning/Boot", ""));
-      var snapshot = receipt(frame);
-      assertEquals("APPLIED", snapshot.state());
-      assertTrue(offer.sameTrial(snapshot), snapshot::toString);
-      assertEquals(round, snapshot.run());
-      assertEquals(offer.step(), snapshot.step());
-      assertTrue(snapshot.matches(course), snapshot::toString);
+      assertEquals(frozen, frame.output("CourseTuning/Receipt"), frame::summary);
       assertEquals(round, frame.integer("RealOutputs/CourseTuning/Run"));
       assertTrue(frame.flag("RealOutputs/CourseTuning/Applied"));
       assertEquals(offer.kpXy(), frame.number("RealOutputs/CourseTuning/KpXy"));
