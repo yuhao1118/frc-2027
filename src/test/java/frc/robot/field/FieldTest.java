@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import choreo.util.ChoreoAllianceFlipUtil;
+import frc.robot.Constants.Mode;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,11 +60,12 @@ class FieldTest {
 
   @Test
   void choreoFlipperMatchesLoadedField() {
-    // 换边由 Choreo 按它的场地常量完成，这里确认它与项目加载的官方布局一致。
-    var field = FieldAssembly.create();
-    var flipper = ChoreoAllianceFlipUtil.getFlipper();
-    assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
-    assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
+    try (var layout = FieldAssembly.start(Mode.COMBAT_A)) {
+      var field = layout.field();
+      var flipper = ChoreoAllianceFlipUtil.getFlipper();
+      assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
+      assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
+    }
   }
 
   @Test

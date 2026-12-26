@@ -53,7 +53,7 @@ class SeasonGeometryTest {
     }
     assertThrows(
         IllegalArgumentException.class,
-        () -> WorldOptions.parse(Exercise.PASSAGE, new Properties()));
+        () -> WorldOptions.parse(Exercise.PASSAGE, WorldOptionsTest.practiceOptions()));
     assertThrows(IllegalArgumentException.class, () -> place("2023", "2,2,0"));
   }
 

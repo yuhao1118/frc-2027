@@ -3,6 +3,7 @@
 package frc.robot;
 
 import combata.world.WorldOptions;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimSession;
 import java.io.IOException;
 import java.net.BindException;
@@ -23,6 +24,11 @@ public final class SimMain {
     var options = WorldOptions.read(scenario.exercise());
     System.setProperty("frc.sim.exercise", scenario.exercise().name());
     Path path = checkEnvironment();
+    // 在框架的启动异常处理之前报告错误参数，避免空日志遮住具体拒绝原因。
+    if (System.getProperty("frc.sim.driveOutput") != null
+        || System.getProperty("frc.sim.steerOutput") != null) {
+      DriveConfig.simulation();
+    }
     Files.writeString(
         path.resolveSibling("run.txt"), "effective=" + options + "\n", StandardOpenOption.APPEND);
     RobotBase.startRobot(() -> startRobot(scenario, path));

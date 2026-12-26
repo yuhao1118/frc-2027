@@ -56,6 +56,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     TOTAL_TIMEOUT,
     GATE_TIMEOUT,
     BLOCKED_MOTION,
+    INSUFFICIENT_BRAKING_SPACE,
     TRACKING_ERROR,
     MANUAL_OVERRIDE,
     DISABLED,
@@ -256,6 +257,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     Logger.recordOutput("Auto/Duration", 0.);
     Logger.recordOutput("Auto/Gates", 0);
     Logger.recordOutput("Auto/PreviewRejected", "");
+    Logger.recordOutput("Auto/PreviewReason", "");
     Logger.recordOutput("Auto/RedRejected", alliance.get().orElse(null) == Alliance.RED);
     Logger.recordOutput("Auto/TargetPose", goal());
     Logger.recordOutput("Auto/Phase", 0.);
@@ -330,6 +332,11 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       finish(Result.FAULT, Reason.BLOCKED_MOTION);
       return Optional.empty();
     }
+    if (map.shortCourse()
+        && !planner.canBrake(position, state.getVelocity().toFieldRelative(pose.getRotation()))) {
+      finish(Result.FAULT, Reason.INSUFFICIENT_BRAKING_SPACE);
+      return Optional.empty();
+    }
     previous = position;
     if (actionFailed.getAsBoolean()) {
       finish(Result.FAULT, Reason.ACTION_FAILED);
@@ -385,6 +392,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     var target = output.target().getTranslation();
     double error = activePlan.trackingError(position, target);
     Logger.recordOutput("Pathfinding/TargetPose", output.target());
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", output.referenceSpeedMps());
     Logger.recordOutput("Pathfinding/ErrorMeters", error);
     if (controls == null) {
       Logger.recordOutput("Auto/Phase", output.phaseSeconds());
@@ -397,6 +405,10 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     if (!planner.canTraverse(task, position, target)
         || !planner.canTraverse(task, previousTarget, target)) {
       finish(Result.FAULT, Reason.BLOCKED_MOTION);
+      return Optional.empty();
+    }
+    if (!planner.canBrake(position, output.fieldRelativeVelocity())) {
+      finish(Result.FAULT, Reason.INSUFFICIENT_BRAKING_SPACE);
       return Optional.empty();
     }
     previousTarget = target;
@@ -477,6 +489,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     planningSince = now;
     plan = null;
     previousTarget = pose.getTranslation();
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
     planner.planRoute(task, offset, previousTarget);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
@@ -507,6 +520,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
 
   @Override
   public void onExit() {
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
     planner.cancel();
     if (result != Result.SUCCESS) withdraw.run();
     drive.stop();
@@ -542,6 +556,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     Logger.recordOutput(
         "Pathfinding/AngularAccelerationLimit", limits.maxAngularAccelerationRadPerSecSq());
     Logger.recordOutput("Pathfinding/StartPose", pose);
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
     Logger.recordOutput("Pathfinding/TargetPose", pose);
     Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
     Logger.recordOutput("Pathfinding/ErrorMeters", 0.);

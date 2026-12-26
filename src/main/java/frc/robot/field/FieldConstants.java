@@ -1,8 +1,10 @@
 // 存放场地尺寸、布局来源和公共目标点位，供视觉、命令与 OpMode 共用。
-// 点位采用固定蓝方场地坐标，联盟变换由 FieldTransforms 处理；2027 官方场地发布前用 2026 Rebuilt。
+// 点位采用固定蓝方场地坐标，联盟变换由 FieldTransforms 处理；默认场地与部署清单共用选择。
 package frc.robot.field;
 
-import org.wpilib.fields.Fields;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.Properties;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 
@@ -10,8 +12,20 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class FieldConstants {
   private FieldConstants() {}
 
-  // 正式标签和尺寸取自本布局。换季同时核对 build.gradle 的 deploymentMap 和对应障碍图。
-  public static final Fields LAYOUT = Fields.FRC_2026_REBUILT_WELDED;
+  public static final String DEFAULT_FIELD = defaultField();
+
+  private static String defaultField() {
+    var settings = new Properties();
+    try (var in = FieldConstants.class.getResourceAsStream("/fields/field.properties")) {
+      if (in == null) throw new IllegalStateException("缺少场地选择");
+      settings.load(in);
+      var world = settings.getProperty("world");
+      if (!"practice".equals(world)) Season.forWorld(world);
+      return world;
+    } catch (IOException failure) {
+      throw new UncheckedIOException("无法读取默认场地", failure);
+    }
+  }
 
   // 驾驶对位练习点；红方由 FieldTransforms 换边得到。
   public static final double PRACTICE_APPROACH_METERS = 0.60;

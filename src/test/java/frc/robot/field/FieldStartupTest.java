@@ -45,6 +45,30 @@ class FieldStartupTest {
   }
 
   @Test
+  void shortCourseRestoresOnlyItsLocalTagsAndRejectsMixedSchemas() {
+    var input = new Startup(Practice.VERSION);
+    input.schema = 3;
+    var table = new LogTable(0);
+    input.toLog(table);
+    var replay = new Startup(null);
+    replay.fromLog(table);
+    try (var scene = FieldAssembly.start(replay.layout, replay.schema == 3)) {
+      assertTrue(scene.shortCourse());
+      assertEquals(4, scene.field().getTags().size());
+      for (int id : new int[] {3, 4, 11, 12}) assertTrue(scene.field().getTagPose(id).isPresent());
+    }
+    table.put("LayoutId", Season.REEFSCAPE.id());
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    table.put("LayoutId", Practice.VERSION);
+    table.put("Course", "unknown");
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    table.put("Schema", 2);
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    assertThrows(
+        IllegalArgumentException.class, () -> FieldAssembly.start(Season.REEFSCAPE.id(), true));
+  }
+
+  @Test
   void historicalLayoutsRestoreTheRobotAndWheelForcesAcrossBothSides() {
     var original = ChoreoAllianceFlipUtil.getFlipper();
     var blue =

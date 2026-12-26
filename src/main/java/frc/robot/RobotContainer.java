@@ -8,6 +8,7 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.pathplanning.RoutePlanner;
@@ -230,6 +231,10 @@ public final class RobotContainer implements AutoCloseable {
 
   public Field field() {
     return field;
+  }
+
+  public Grid navigationGrid() {
+    return planner.map();
   }
 
   public Drive drive() {

@@ -17,6 +17,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.wpilib.hardware.hal.OpModeOption;
+import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -120,6 +122,56 @@ public final class PathfindChecks {
         "接入 %.3f s，连续变向与停车 %.3f s%n", entrance - frames.get(init).time(), done.time() - entrance);
   }
 
+  public static void menu(SimLog run) {
+    run.checkMode("TELEOPERATED", "Teleop");
+    var before = run.before();
+    int first =
+        find(before, 0, "预览单点", f -> f.output("Auto/Name").equals(PathfindScenarios.OPTION));
+    long old = OpModeOption.makeId(RobotMode.AUTONOMOUS, "course-slalom".hashCode());
+    int stale =
+        find(before, 0, "旧 Auto ID", f -> f.data().get("DriverStation/OpModeId", -1L) == old);
+    assertTrue(stale < first);
+    assertTrue(
+        find(before, stale, "清空选择", f -> f.data().get("DriverStation/OpModeId", -1L) == 0) < first);
+    for (var f : before.subList(stale, first)) {
+      assertTrue(f.output("Auto/Name").isEmpty());
+      assertTrue(f.output("Auto/TrajectoryName").isEmpty());
+      assertFalse(f.event("FollowTrajectory", "INITIALIZE"));
+      assertFalse(f.event(COMMAND, "INITIALIZE"));
+    }
+    int last = first;
+    if (before.get(first).output("Simulation/Run/World").equals("practice")) {
+      last = find(before, first, "预览三桩", f -> f.output("Auto/Name").equals("practice-three-post"));
+    }
+    int detached = find(before, last, "断开", f -> !f.flag("DriverStation/DSAttached"));
+    int again =
+        find(
+            before,
+            detached,
+            "重新选择单点",
+            f -> f.output("Auto/Name").equals(PathfindScenarios.OPTION));
+    long unknown = OpModeOption.makeId(RobotMode.AUTONOMOUS, "missing-auto".hashCode());
+    assertTrue(
+        find(
+                before,
+                detached,
+                "重连缓存无效 ID",
+                f -> f.data().get("DriverStation/OpModeId", -1L) == unknown)
+            < again);
+    assertEquals(
+        before.get(first).pose("Auto/TargetPose"), before.get(again).pose("Auto/TargetPose"));
+    assertEquals("", before.getLast().output("Auto/Name"));
+    assertEquals("INACTIVE", before.getLast().output(PATH + "Stage"));
+    for (var f : before.subList(first, before.size())) {
+      assertFalse(f.event(COMMAND, "INITIALIZE"));
+      assertTrue(f.modelSpeed() < .02);
+    }
+    for (var f : run.active()) {
+      assertFalse(f.event(COMMAND, "INITIALIZE"));
+      assertTrue(f.modelSpeed() < .02);
+    }
+  }
+
   public static void auto(SimLog run) {
     run.checkMode("AUTONOMOUS", PathfindScenarios.OPTION);
     var preview = run.before().getLast();
@@ -128,6 +180,11 @@ public final class PathfindChecks {
     assertEquals(0., preview.number("RealOutputs/Auto/Duration"));
     assertEquals(0, preview.integer("RealOutputs/Auto/Gates"));
     assertEquals("", preview.output("Auto/TrajectoryName"));
+    if (preview.data().get("Field/Course", "").equals("pathfind-short")) {
+      assertEquals(0, preview.integer(OUTPUT + "RequestId"));
+      success(run, true);
+      return;
+    }
     int fixed =
         find(
             run.before(),
@@ -214,6 +271,10 @@ public final class PathfindChecks {
     if (world.equals("practice")) {
       directory = Practice.VERSION;
       goal = new Pose2d(15.2, 4, Rotation2d.ZERO);
+      if (WorldOptions.read(Exercise.STANDARD).shortCourse()) {
+        assertEquals("pathfind-short", f.data().get("Field/Course", ""));
+        goal = new Pose2d(9.9, 3.1, Rotation2d.ZERO);
+      }
     }
     assertTrue(f.flag(OUTPUT + "MapReady"));
     assertEquals(f.data().get("Field/LayoutId", ""), f.data().get("Pathfinding/Map/LayoutId", ""));
@@ -282,12 +343,23 @@ public final class PathfindChecks {
     geometry.verify("建轨");
     var reference = new PathClearance(accepted);
     var actual = new PathClearance(accepted);
+    var braking = new PathClearance(accepted);
+    boolean shortCourse = accepted.data().get("Field/Course", "").equals("pathfind-short");
     var previous = frames.getFirst();
     var model = DriveConfig.combatA().drive();
     double maxError = 0;
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
       actual.measure(previous.pose(TRUTH), f.pose(TRUTH), f.time());
+      if (shortCourse) {
+        // 按独立真值速度和本次 SIM 制动假设，逐段检查到完全停车的外接圆。
+        var truth = f.pose(TRUTH);
+        var velocity =
+            f.velocity("RealOutputs/Simulation/TrueVelocity").toFieldRelative(truth.getRotation());
+        var travel = new Translation2d(velocity.vx, velocity.vy).times(.1 + f.modelSpeed() / 6);
+        var predicted = new Pose2d(truth.getTranslation().plus(travel), truth.getRotation());
+        braking.measure(truth, predicted, f.time());
+      }
       reference.measure(previous.pose(PATH + "TargetPose"), f.pose(PATH + "TargetPose"), f.time());
       if (f.output("Drive/Request").equals("Velocity")) {
         var request = f.velocity("RealOutputs/Drive/RequestedVelocity");
@@ -301,6 +373,9 @@ public final class PathfindChecks {
     assertTrue(maxError <= .25);
     reference.verify("参考");
     actual.verify("真值");
+    assertTrue(frames.stream().anyMatch(f -> f.data().get(OUTPUT + "ReferenceSpeedMps", 0.) > 0));
+    assertEquals(0., frames.getLast().number(OUTPUT + "ReferenceSpeedMps"));
+    if (shortCourse) braking.verify("真值速度外推的停车包络");
   }
 
   private static void checkStop(List<Frame> frames, int end, Pose2d target, boolean auto) {
@@ -394,7 +469,8 @@ public final class PathfindChecks {
     var last = run.before().getLast();
     assertFalse(last.flag(OUTPUT + "Ready"));
     assertEquals(reason, last.output(PATH + "ReadyReason"));
-    assertTrue(last.flag("RealOutputs/RobotState/Pose/Precise"));
+    assertEquals(
+        !reason.equals("POSE_NOT_PRECISE"), last.flag("RealOutputs/RobotState/Pose/Precise"));
     assertEquals(1, run.active().stream().filter(f -> f.event(COMMAND, "INITIALIZE")).count());
     assertEquals(1, run.active().stream().filter(f -> f.event(COMMAND, "FINISH")).count());
     for (var frame : run.active()) {

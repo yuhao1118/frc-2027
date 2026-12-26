@@ -11,10 +11,12 @@ import com.google.gson.JsonParser;
 import combata.installation.ChassisAssembly;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly.MapInputs;
+import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -31,13 +33,14 @@ class FieldGridTest {
 
   @Test
   void selectedDeployTreeMatchesBuildAndField() throws IOException {
-    String selected = System.getProperty("frc.test.deploymentMap");
-    if (Boolean.getBoolean("frc.test.practiceBuild")) {
-      assertEquals(Practice.VERSION, selected);
-    } else {
-      assertEquals(FieldConstants.LAYOUT, Season.forWorld(selected).layout());
+    String selected = FieldConstants.DEFAULT_FIELD;
+    if (selected.equals("practice")) selected = Practice.VERSION;
+    for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.SIM)) {
+      try (var layout = FieldAssembly.start(mode)) {
+        assertEquals(FieldAssembly.create().getName(), layout.field().getName());
+      }
     }
-    var deploy = Path.of("build/deploy", selected);
+    var deploy = Path.of("build/deploy/robot");
     var actual = deploy.resolve("pathplanner/navgrid.json");
     try (var files = Files.walk(deploy)) {
       assertEquals(List.of(actual), files.filter(f -> f.endsWith("navgrid.json")).toList());
@@ -60,6 +63,24 @@ class FieldGridTest {
       for (String wrong : List.of(Practice.VERSION, "2024", "2025", "2026")) {
         if (!wrong.equals(year)) assertFalse(load(id, wrong).ready());
       }
+    }
+  }
+
+  @Test
+  void clearSlalomEndpointsHideAnActualReefIntersection() {
+    var path =
+        new ChoreoPathLoader().load("practice-v3-6766-a-standard-slalom").orElseThrow().getPoses();
+    var map = load(Season.REEFSCAPE.id(), "2025");
+    assertTrue(map.isCellFree(path[0].getTranslation()));
+    assertTrue(map.isCellFree(path[path.length - 1].getTranslation()));
+    try (var layout = FieldAssembly.start(Season.REEFSCAPE.id())) {
+      // 与 Reefscape.build 的蓝方实体六边形核对。车心已进入内切圆，和栅格膨胀无关。
+      var center =
+          new Translation2d(
+              Units.inchesToMeters(144 + 65.49 / 2), layout.field().getFieldWidth() / 2);
+      double radius = Units.inchesToMeters(65.49 / 2);
+      assertTrue(
+          Arrays.stream(path).anyMatch(pose -> pose.getTranslation().getDistance(center) < radius));
     }
   }
 
@@ -165,7 +186,7 @@ class FieldGridTest {
         assertFalse(FieldAssembly.loadGrid(mode, layout).ready());
       }
     }
-    try (var layout = FieldAssembly.start(FieldConstants.LAYOUT.name())) {
+    try (var layout = FieldAssembly.start("FRC_2026_REBUILT_WELDED")) {
       assertFalse(layout.supportsNavigation());
     }
   }
@@ -214,6 +235,30 @@ class FieldGridTest {
       partial.put("Matched", true);
       inputs.fromLog(partial);
       assertFalse(FieldAssembly.validate(layout, inputs).ready());
+    }
+  }
+
+  @Test
+  void shortCourseRequiresItsOwnPositiveBrakingEvidenceAndBounds() throws IOException {
+    try (var layout = FieldAssembly.start(Practice.VERSION, true)) {
+      var inputs = new MapInputs();
+      inputs.read(Practice.VERSION, file(Practice.VERSION));
+      assertFalse(FieldAssembly.validate(layout, inputs).ready());
+      inputs.matched = true;
+      inputs.version = 1;
+      var source = Files.readString(file(Practice.VERSION).resolveSibling("practice.properties"));
+      inputs.data = source;
+      var grid = FieldAssembly.validate(layout, inputs);
+      assertTrue(grid.ready(), grid.error());
+      assertEquals(1.8, grid.brakingDistance(3), 1e-9);
+      for (var invalid : List.of("", "0 .1", "-1 .1", "3 0", "3 NaN", "Infinity 1", "1")) {
+        inputs.data = source.replace("3.0 0.10", invalid);
+        assertFalse(FieldAssembly.validate(layout, inputs).ready(), invalid);
+      }
+      for (var key : List.of("shortBounds", "shortGoal", "shortBraking")) {
+        inputs.data = source.replace(key, "missing");
+        assertFalse(FieldAssembly.validate(layout, inputs).ready(), key);
+      }
     }
   }
 

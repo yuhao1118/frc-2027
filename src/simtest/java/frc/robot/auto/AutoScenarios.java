@@ -113,7 +113,9 @@ public final class AutoScenarios {
 
   private static void preview(SimSession session, PoseState pose, String route) {
     session.reportOnTimeout("Auto/Result", "Auto/Reason", "RobotState/Power/Profile");
-    session.select(Mode.AUTO, route);
+    var mode = Mode.AUTO;
+    if (route.equals("practice-obstacle")) mode = Mode.UTILITY;
+    session.select(mode, route);
     session.waitFor("路线预览与定位", () -> pose.healthy() && session.output("Auto/Name").equals(route));
   }
 

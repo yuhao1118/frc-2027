@@ -64,6 +64,7 @@ public record WorldAssembly(
         switch (exercise) {
           case POWER, ENDURANCE -> "1.25,1,0";
           case OPTICS -> "4.2,3.9,0";
+          case RESPONSE -> "4,2,0";
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "6.2,4,0";
           case FIELD -> "9.95,4,0";
@@ -91,7 +92,8 @@ public record WorldAssembly(
   // 实体标签与车上的名义布局各自持有一份。相机只接收实体那份。
   private static Field loadField(WorldOptions options, Field nominal) {
     Field actual;
-    if (options.world().equals("practice")) actual = FieldAssembly.practiceField();
+    if (options.world().equals("practice"))
+      actual = FieldAssembly.practiceField(options.shortCourse());
     else actual = Field.loadField(Season.forWorld(options.world()).layout());
     if (!actual.getName().equals(nominal.getName())
         || actual.getFieldLength() != nominal.getFieldLength()

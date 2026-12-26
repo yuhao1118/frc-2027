@@ -4,21 +4,21 @@
 
 ## 动态寻路
 
-- 桌面蓝方从 [PracticeNavigateToGoalOpMode](../opmode/auto/PracticeNavigateToGoalOpMode.java) 的 `practice-pathfind`、[PracticeThreePostOpMode](../opmode/auto/PracticeThreePostOpMode.java) 的 `practice-three-post` 或 [ControlBindings](../controls/ControlBindings.java) 的 Back 进入同一个 [PathfindToPose](../commands/drive/PathfindToPose.java)。通过 v3 独占 Drive。禁用时预览点序、约束和准入。启动时取 `PoseState`，不重置。
+- 桌面蓝方从 [PracticeNavigateToGoalOpMode](../opmode/auto/PracticeNavigateToGoalOpMode.java) 的 `practice-pathfind`、[PracticeThreePostOpMode](../opmode/auto/PracticeThreePostOpMode.java) 的 `practice-three-post` 或 [ControlBindings](../controls/ControlBindings.java) 的 Back 进入同一个 [PathfindToPose](../commands/drive/PathfindToPose.java)。短程用同一单目标或 Back，按 Schema 3 恢复局部边界和四个标签。通过 v3 独占 Drive。禁用时预览点序、约束和准入。启动时取 `PoseState`，不重置。
 - 选图、布局与目标查[部署说明](../../../../deploy/README.md#动态寻路和地图)和 [FieldAssembly.loadGrid](../field/FieldAssembly.java)。`Grid` 提供原图的格子和线段查询。`RoutePlanner` 开局扫描一次空格，按凸角和窄通道确定搜索余量。仅局部任务叠加练习区与桩的限制。提交 `setDynamicObstacles` 时跳过起终格。`canTraverse` 独立复核候选、连接段、参考与估计运动，起终格也要检查。没有合格结果就停车。
-- [RoutePlanner](RoutePlanner.java) 封装官方搜索和建轨。仅 SIM 允许一个 `LocalADStar`，进程内复用。主线程在发布位姿后读取候选，等路 1 s 内只收首条合格结果，再用库的曲率限速和时间参数化。REPLAY 只从[日志](../../../../../../docs/reference/logging.md#动态寻路)恢复原始图、场地参数、编辑点和候选，不重跑搜索。
+- [RoutePlanner](RoutePlanner.java) 封装官方搜索和建轨。仅 SIM 允许一个 `LocalADStar`，进程内复用。主线程在发布位姿后读取候选，拒收同格旧起点后至多重提一次，起点容差仍是 10 cm。原请求 1 s 内只收首条合格结果，再用库的曲率限速和时间参数化。REPLAY 只从[日志](../../../../../../docs/reference/logging.md#动态寻路)恢复原始图、场地参数、编辑点和候选，不重跑搜索。
 - 多点先校验全程，普通门连续通过，指定朝向同时检查角差。仅停车门允许等动作，随后从实测位置规划余段。单目标距目标不超过 0.40 m 时检查短线后直接纠偏，偏差按距这段线的最短距离计。运动输出由跟随器限幅，只转一次到车体系。Drive 的 generator 独占离散化和最终轮力。
 - 改动后重跑三桩、[四场双入口](../../../../../../docs/reference/verification-scenarios.md#动态寻路)、取消、拒绝、原固定路线与回放。升级到原生 v3 后优先从规划适配和命令内部替换，保留安全检查、停车交接、回放和计时验证。实车不启用本功能。
 
 ## 轨迹装载
 
-- [ChoreoPathLoader](pathloader/ChoreoPathLoader.java) 用裸名经 `Choreo.loadTrajectory` 装载并缓存，`AutoFactory` 在装配时预热。[PracticeRoutes](../opmode/auto/PracticeRoutes.java) 列出机器人提供的四个标准和三个开放自动。正式构建排除练习入口。回放按源日志的驾驶站 ID 和布局恢复，Schema 1 另读旧档位。场地只负责摆位，跟随器的门、超时和停车保护独立生效。
+- [ChoreoPathLoader](pathloader/ChoreoPathLoader.java) 用裸名经 `Choreo.loadTrajectory` 装载并缓存，`AutoFactory` 在装配时预热。[PracticeRoutes](../opmode/auto/PracticeRoutes.java) 列出四个标准项目和三条历史开放档。只在适用布局预热。历年地图缺少全线核准时返回 `UNREVIEWED_LAYOUT`。实车包保留标准训练，不加载动态或历史示例。回放按源日志的驾驶站 ID 和布局恢复，Schema 1 另读旧档位。场地只负责摆位，跟随器的门、超时和停车保护独立生效。
 - 实时任务从 v3 文件的 `params` 读取编辑值，按名独立缓存，禁用和运行期间均不读文件。失败仅拒绝该任务。固定轨迹由官方 Choreo 求解，格式与版本检查由 ChoreoLib 执行，不增加项目资产检查。
 - 装载失败返回空；对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
 
 ## 自动模式选择
 
-走 WPILib 2027 原生注解 OpMode：`@Autonomous` 标注的 Hold、`straight`、`arc` 和两段练习 `example`由 `LoggedOpModeRobot` 自动扫描 `frc.robot` 子包注册，DS 原生下拉直接选。不再用 `CommandOpMode` 包装或 `registerOpModes`。
+使用 WPILib 2027 原生注解。训练场桌面 Auto 保留单目标和三桩，历年只保留单目标。固定四项由 [CourseOpModes](../opmode/auto/CourseOpModes.java) 登记为 Utility。父类扫描完立即发布，[Robot](../Robot.java) 在扫描回调返回前按模式与名称移除历史 Auto。保留旧回放与指定场景的 Hold、straight、arc、example 和原固定路线 ID。同名 Utility 不接收旧 Auto ID。
 
 - 路线 OpMode 选中（disabled）时经 `disabledPeriodic` 预览 `Auto/Trajectory` 与 `Auto/Name`，供 AdvantageScope 提前查看；预览按当前联盟换边，与运行时一致。
 - 在 `FollowTrajectory.run` 开始时冻结联盟。联盟未知、轨迹缺失或为空、定位不健康都拒绝起步，不重置位姿。途中定位失效立即结束，恢复后需重新启动。
@@ -37,7 +37,7 @@
 
 ## 停车交接
 
-单段仍用 `factory.command("straight")`。多段在具体 OpMode 中用 Commands v3 的 `Command.noRequirements` 和协程写顺序。根图由 `super.start()` 建立，电梯只通过根图请求。从驾驶站选 [example](../opmode/auto/ExampleOpMode.java) 可练习往返。调度边界见 [AutoFactoryTest 的 twoLines 和 runTwoLines](../../../../../test/java/frc/robot/opmode/auto/AutoFactoryTest.java)。
+单段仍用 `factory.command("straight")`。多段在具体 OpMode 中用 Commands v3 的 `Command.noRequirements` 和协程写顺序。根图由 `super.start()` 建立，电梯只通过根图请求。用 `./gradlew simAcceptance -Pscenario=example` 复查[往返示例](../opmode/auto/ExampleOpMode.java)。调度边界见 [AutoFactoryTest 的 twoLines 和 runTwoLines](../../../../../test/java/frc/robot/opmode/auto/AutoFactoryTest.java)。
 
 1. 先用 `factory.rejectUnknown("out", "back")` 检查登记名。若有拒绝命令，执行它停车并返回。Hold 只用于选模式。运行开始时读一次 `var side = container.alliance()`，全部段共用。
 2. `var out = factory.first("out", side)`。用 `out.onGate(1, ...)` 在实测通过时提交一次请求。门从 1 开始，包含末端补的 settle。每门注册一个回调，不同门可以各自绑定。回调只做短操作，不能阻塞。可用 `abortWhen` 读取本次请求是否失败，过门后同拍复核。

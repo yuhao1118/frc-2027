@@ -52,7 +52,9 @@ final class PathClearance {
     var world = frame.output("Simulation/Run/World");
     boolean practice = world.equals("practice");
     boolean local = frame.output("Auto/Name").equals("practice-three-post");
-    if (!practice || local) sections = new double[0];
+    boolean shortCourse = frame.data().get("Field/Course", "").equals("pathfind-short");
+    if (shortCourse) sections = new double[] {8.25};
+    else if (!practice || local) sections = new double[0];
     else if (frame.pose("Pathfinding/StartPose").getX() < 8.25)
       sections = new double[] {8.25, 11.50, 13.50};
     else sections = new double[] {11.50, 13.50};
@@ -105,6 +107,19 @@ final class PathClearance {
       shapes.add(new Shape("坡面", ramp, 0));
     }
     obstacle = shapes.get(obstacleIndex + 1);
+    if (shortCourse) {
+      shapes.add(
+          new Shape(
+              "短程边界",
+              new Translation2d[] {
+                new Translation2d(5, .8),
+                new Translation2d(11, .8),
+                new Translation2d(11, 4.8),
+                new Translation2d(5, 4.8),
+                new Translation2d(5, .8)
+              },
+              0));
+    }
     if (local) {
       for (double x : new double[] {2, 4, 6})
         shapes.add(new Shape("软桩 " + x, new Translation2d[] {new Translation2d(x, 5)}, .12));

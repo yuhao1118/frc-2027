@@ -11,13 +11,17 @@ import java.nio.file.Path;
 public final class NavigationFixture {
   private NavigationFixture() {}
 
+  public static FieldAssembly practiceLayout() {
+    return FieldAssembly.start(FieldAssembly.PRACTICE);
+  }
+
   public static Grid practice() {
     return load(FieldAssembly.PRACTICE, FieldAssembly.PRACTICE);
   }
 
   /** 在绿框前封一格，构造两端空闲而短连线切角的场景。 */
   public static Grid blockedApproach() {
-    try (var layout = FieldAssembly.start(FieldAssembly.PRACTICE)) {
+    try (var layout = practiceLayout()) {
       var inputs = new MapInputs();
       inputs.read(layout.layoutId(), file(FieldAssembly.PRACTICE));
       var json = JsonParser.parseString(inputs.json).getAsJsonObject();

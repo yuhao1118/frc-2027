@@ -3,6 +3,8 @@
 package combata.world;
 
 import combata.impact.ImpactCar.Trial;
+import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldConstants;
 import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.Optional;
@@ -22,6 +24,7 @@ public record WorldOptions(
     String condition,
     String battery,
     PracticeStart course,
+    boolean shortCourse,
     Tires tires,
     double frameClearanceMm) {
   /** 新轮半径减去磨损量得到实际半径。倍率只作用于轮地摩擦。 */
@@ -60,6 +63,7 @@ public record WorldOptions(
     STANDARD,
     DRIVE,
     ENDURANCE,
+    RESPONSE,
     GRIP,
     FIELD,
     PASSAGE,
@@ -93,7 +97,7 @@ public record WorldOptions(
 
   static WorldOptions parse(Exercise exercise, Properties properties) {
     String input = properties.getProperty("frc.sim.input", "scenario");
-    String world = properties.getProperty("frc.field", "practice");
+    String world = properties.getProperty("frc.field", FieldConstants.DEFAULT_FIELD);
     boolean historical = !world.equals("practice");
     if (historical) Season.forWorld(world);
     boolean allowed =
@@ -147,7 +151,14 @@ public record WorldOptions(
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     PracticeStart course = null;
     boolean chosen = properties.containsKey("frc.sim.course");
-    if (exercise.course() || exercise == Exercise.MANUAL && chosen && world.equals("practice")) {
+    boolean shortCourse =
+        FieldAssembly.SHORT_COURSE.equals(properties.getProperty("frc.sim.course"));
+    if (shortCourse) {
+      if (historical || (exercise != Exercise.MANUAL && exercise != Exercise.STANDARD)) {
+        throw new IllegalArgumentException("短程只能在训练场单目标寻路时选择");
+      }
+    } else if (exercise.course()
+        || exercise == Exercise.MANUAL && chosen && world.equals("practice")) {
       course = PracticeStart.named(properties.getProperty("frc.sim.course"));
       if (exercise == Exercise.COURSE_CANCEL && course != PracticeStart.DOUBLE_EIGHT)
         throw new IllegalArgumentException("取消试验指定连环双 8");
@@ -163,9 +174,20 @@ public record WorldOptions(
     if (clearance <= tires.wearMm())
       throw new IllegalArgumentException("frameClearanceMm 必须大于 wheelWearMm，磨损后车梁不能触地");
     String start = WorldAssembly.defaultStart(exercise, condition, world, course);
+    if (shortCourse) start = "6.3,3.1,0";
     var pose = placement(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
-        exercise, input, world, pose, seed, condition, battery, course, tires, clearance);
+        exercise,
+        input,
+        world,
+        pose,
+        seed,
+        condition,
+        battery,
+        course,
+        shortCourse,
+        tires,
+        clearance);
   }
 
   private static void reject(Properties properties, String key) {

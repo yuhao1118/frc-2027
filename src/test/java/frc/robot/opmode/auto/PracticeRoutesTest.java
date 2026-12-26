@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.List;
@@ -15,35 +16,59 @@ import org.littletonrobotics.junction.LogTable;
 
 class PracticeRoutesTest {
   @Test
-  void deployablePracticeVehicleHasFourStandardChoicesOnly() {
-    try (var layout = FieldAssembly.start(Mode.SIM)) {
-      var choices = AutoFactory.loadRoutes(layout, Mode.COMBAT_A, new ChoreoPathLoader());
-      assertEquals(
-          Set.of("course-double-eight", "course-slalom", "course-sprint", "practice-obstacle"),
-          choices.keySet());
-      for (var entry : choices.values()) {
-        assertTrue(entry.blueOnly());
-        assertTrue(entry.path().orElseThrow().name().contains("-standard-"));
+  void normalMenuExcludesOnlyTheKnownLegacyEntriesAndIncompatibleThreePost() {
+    var names = AutoFactory.hiddenAutos(FieldAssembly.PRACTICE);
+    assertEquals(11, names.size());
+    assertEquals(
+        Set.of(
+            "Hold",
+            "straight",
+            "arc",
+            "example",
+            "course-double-eight",
+            "course-slalom",
+            "course-sprint",
+            "practice-obstacle",
+            "open-sprint",
+            "open-slalom",
+            "open-double-eight"),
+        Set.copyOf(names));
+    var season = AutoFactory.hiddenAutos("sim-2025");
+    assertEquals(12, season.size());
+    assertTrue(season.containsAll(names));
+    assertTrue(season.contains("practice-three-post"));
+  }
+
+  @Test
+  void trainingAndDesktopOnlyPreloadTheFourApprovedFixedCourses() {
+    try (var layout = NavigationFixture.practiceLayout()) {
+      for (var mode : List.of(Mode.SIM, Mode.COMBAT_A, Mode.COMBAT_B)) {
+        var choices = AutoFactory.loadRoutes(layout, mode, new ChoreoPathLoader());
+        assertEquals(
+            Set.of("course-double-eight", "course-slalom", "course-sprint", "practice-obstacle"),
+            choices.keySet());
+        for (var entry : choices.values()) {
+          assertTrue(entry.blueOnly());
+          assertTrue(entry.path().orElseThrow().name().contains("-standard-"));
+        }
       }
     }
   }
 
   @Test
-  void newLogAndSimulatorUseTheSameMenu() {
-    try (var layout = FieldAssembly.start(Mode.SIM)) {
-      for (var mode : List.of(Mode.SIM, Mode.REPLAY)) {
-        var choices = AutoFactory.loadRoutes(layout, mode, new ChoreoPathLoader());
-        assertEquals(10, choices.size());
-        for (var name : List.of("double-eight", "slalom", "sprint")) {
-          var standard = choices.get("course-" + name);
-          var open = choices.get("open-" + name);
-          assertEquals("practice-v3-6766-a-standard-" + name, standard.path().orElseThrow().name());
-          assertEquals("practice-v3-6766-a-open-" + name, open.path().orElseThrow().name());
-          assertEquals(3, standard.limits().maxSpeedMetersPerSecond());
-          assertEquals(
-              DriveConfig.combatA().drive().maxVelocity(), open.limits().maxSpeedMetersPerSecond());
-          assertEquals(5, open.limits().maxAccelMetersPerSecondSquared());
-        }
+  void replayStillPreloadsBothPacesAndExamples() {
+    try (var layout = NavigationFixture.practiceLayout()) {
+      var choices = AutoFactory.loadRoutes(layout, Mode.REPLAY, new ChoreoPathLoader());
+      assertEquals(10, choices.size());
+      for (var name : List.of("double-eight", "slalom", "sprint")) {
+        var standard = choices.get("course-" + name);
+        var open = choices.get("open-" + name);
+        assertEquals("practice-v3-6766-a-standard-" + name, standard.path().orElseThrow().name());
+        assertEquals("practice-v3-6766-a-open-" + name, open.path().orElseThrow().name());
+        assertEquals(3, standard.limits().maxSpeedMetersPerSecond());
+        assertEquals(
+            DriveConfig.combatA().drive().maxVelocity(), open.limits().maxSpeedMetersPerSecond());
+        assertEquals(5, open.limits().maxAccelMetersPerSecondSquared());
       }
     }
   }

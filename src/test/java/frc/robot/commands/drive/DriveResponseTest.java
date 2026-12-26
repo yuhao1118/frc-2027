@@ -1,0 +1,100 @@
+// 检查一次启动、越界、超时和信号失效的退出拍。
+// 用当前起步方向和相对位移驱动命令，不模拟电机内部回路。
+package frc.robot.commands.drive;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import frc.robot.field.NavigationFixture;
+import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
+import java.util.List;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.system.Timer;
+
+class DriveResponseTest extends DriveUtilityFixture {
+  private DriveResponse start(DriveResponse.Test action) {
+    var command =
+        new DriveResponse(action, drive, pose, NavigationFixture.practice(), Timer::getTimestamp);
+    scheduler.schedule(command);
+    tick();
+    return command;
+  }
+
+  @ParameterizedTest
+  @EnumSource(DriveResponse.Test.class)
+  void cancelledAndTimedOutCommandsReleaseDrive(DriveResponse.Test action) {
+    var command = start(action);
+    assertEquals("RUNNING", command.result());
+    scheduler.cancel(command);
+    tick();
+    assertEquals("CANCELLED", command.result());
+    assertTrue(sensors.odometry.stopped);
+    command = start(action);
+    for (int i = 0; i < 1201 && scheduler.isRunning(command); i++) tick();
+    assertEquals("TIMEOUT", command.result());
+    assertTrue(sensors.odometry.stopped);
+  }
+
+  @ParameterizedTest
+  @EnumSource(DriveResponse.Test.class)
+  void faultStopsBeforeAnyNewTarget(DriveResponse.Test action) {
+    for (var invalid :
+        List.<Consumer<DriveIOInputs>>of(
+            in -> in.setupVerified = false,
+            in -> in.feedbackStatus[3] = "Missing",
+            in -> in.feedbackTimestampSeconds[31] -= .2,
+            in -> in.feedbackFrequencyHz[1] = 50,
+            in -> in.controlMode[5] = "DisabledOutput",
+            in -> in.moduleVelocities = new SwerveModuleVelocity[0])) {
+      sensors.change = in -> {};
+      var command = start(action);
+      for (int i = 0; i < 15; i++) tick();
+      assertEquals("RUNNING", command.result());
+      int writes = sensors.odometry.velocityWrites;
+      sensors.change = invalid;
+      tick();
+      assertEquals("FEEDBACK_FAULT", command.result());
+      assertEquals(writes, sensors.odometry.velocityWrites);
+      assertTrue(sensors.odometry.stopped);
+    }
+  }
+
+  @ParameterizedTest
+  @EnumSource(DriveResponse.Test.class)
+  void resetOrDriftOutsideLaneAborts(DriveResponse.Test action) {
+    var command = start(action);
+    int writes = sensors.odometry.velocityWrites;
+    drive.resetPose(new Pose2d(4, 2.25, Rotation2d.ZERO));
+    tick();
+    assertEquals("OUT_OF_BOUNDS", command.result());
+    assertTrue(sensors.odometry.stopped);
+    assertEquals(writes, sensors.odometry.velocityWrites);
+  }
+
+  @Test
+  void noRunUpSpaceOrNonFiniteCurrentPreventsStart() {
+    drive.resetPose(new Pose2d(6, 4, Rotation2d.ZERO));
+    assertEquals("NOT_READY", start(DriveResponse.Test.FORWARD).result());
+    drive.resetPose(new Pose2d(4, 2, Rotation2d.ZERO));
+    sensors.change = in -> in.torqueCurrentAmps[4] = Double.NaN;
+    assertEquals("FEEDBACK_FAULT", start(DriveResponse.Test.REVERSE).result());
+    assertEquals(0, sensors.odometry.velocityWrites);
+  }
+
+  @Test
+  void equivalentHalfTurnIsAcceptedButOneStuckCornerIsNot() {
+    sensors.change =
+        in -> in.moduleVelocities[3] = new SwerveModuleVelocity(0, Rotation2d.fromDegrees(-179));
+    tick();
+    assertTrue(drive.anglesSettled(Rotation2d.ZERO));
+    sensors.change =
+        in -> in.moduleVelocities[3] = new SwerveModuleVelocity(0, Rotation2d.fromDegrees(170));
+    tick();
+    assertFalse(drive.anglesSettled(Rotation2d.ZERO));
+  }
+}

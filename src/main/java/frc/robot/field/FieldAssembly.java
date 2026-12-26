@@ -1,5 +1,5 @@
 // 开局只记录一次布局身份，回放在视觉和自动预热前恢复。无布局键的历史日志沿用 Welded。
-// SIM 只接受公开布局标识，实车只认包内资源。Choreo 按本场尺寸换边，关闭时恢复原变换。
+// SIM 只接受公开布局标识，实车只认构建时的默认选择。Choreo 按本场尺寸换边，关闭时恢复原变换。
 package frc.robot.field;
 
 import choreo.util.ChoreoAllianceFlipUtil;
@@ -31,6 +31,7 @@ import org.wpilib.system.Filesystem;
 
 public final class FieldAssembly implements AutoCloseable {
   public static final String PRACTICE = "practice-v3";
+  public static final String SHORT_COURSE = "pathfind-short";
   private static final String RESOURCE = "/fields/" + PRACTICE + ".json";
   private static final String LEGACY = "FRC_2026_REBUILT_WELDED";
   private final Field field;
@@ -42,7 +43,7 @@ public final class FieldAssembly implements AutoCloseable {
     schema = startup.schema;
     layout = startup.layout;
     if (layout.equals(PRACTICE)) {
-      field = practiceField();
+      field = practiceField(shortCourse());
       previous = ChoreoAllianceFlipUtil.getFlipper();
       ChoreoAllianceFlipUtil.setFlipper(
           Flipper.rotatedAround(field.getFieldLength(), field.getFieldWidth()));
@@ -55,41 +56,70 @@ public final class FieldAssembly implements AutoCloseable {
       if (layout.startsWith("practice-"))
         throw new IllegalArgumentException(
             "练习场版本不符，日志为 " + layout + "，当前为 " + PRACTICE + "，请用记录当时的版本回放");
-      if (!layout.equals(FieldConstants.LAYOUT.name()) && !layout.equals(LEGACY))
-        throw new IllegalArgumentException("未知场地 " + layout);
+      if (!layout.equals(LEGACY)) throw new IllegalArgumentException("未知场地 " + layout);
       field = Field.loadField(Fields.valueOf(layout));
       previous = null;
     }
   }
 
   public static Field create() {
-    return Field.loadField(FieldConstants.LAYOUT);
+    if (FieldConstants.DEFAULT_FIELD.equals("practice")) return practiceField();
+    return Field.loadField(Season.forWorld(FieldConstants.DEFAULT_FIELD).layout());
   }
 
   public static Field practiceField() {
+    return practiceField(false);
+  }
+
+  public static Field practiceField(boolean shortCourse) {
     try {
       var field = Field.loadFromResource(RESOURCE);
       if (!PRACTICE.equals(field.getName())) throw new IllegalArgumentException("练习场标识与资源不符");
+      if (shortCourse) {
+        // 只装配岛两面的四张标签。相机与定位各自持有一份独立的局部布局。
+        var ids = List.of(3, 4, 11, 12);
+        var tags = field.getTags().stream().filter(t -> ids.contains(t.getID())).toList();
+        require(tags.size() == ids.size(), "短程训练标签缺失");
+        return new Field(
+            field.name,
+            field.season,
+            field.game,
+            field.fieldImage,
+            field.length,
+            field.width,
+            field.program,
+            tags);
+      }
       return field;
     } catch (IOException error) {
       throw new UncheckedIOException("无法读取 " + RESOURCE, error);
     }
   }
 
+  /** 菜单首次发布和装配从同一处选图。REPLAY 的占位布局只供没有布局字段的旧记录使用。 */
+  public static String selectedLayout(Mode mode) {
+    if (mode == Mode.REPLAY) return LEGACY;
+    String world = FieldConstants.DEFAULT_FIELD;
+    if (mode == Mode.SIM) world = System.getProperty("frc.field", world);
+    if (world.equals("practice")) return PRACTICE;
+    return Season.forWorld(world).id();
+  }
+
   public static FieldAssembly start(Mode mode) {
-    String layout = FieldConstants.LAYOUT.name();
-    if (mode == Mode.SIM) {
-      String name = System.getProperty("frc.field", "practice");
-      layout = PRACTICE;
-      if (!name.equals("practice")) layout = Season.forWorld(name).id();
-    } else if (mode != Mode.REPLAY && FieldAssembly.class.getResource(RESOURCE) != null) {
-      layout = PRACTICE;
-    }
-    return start(layout);
+    boolean small = mode == Mode.SIM && SHORT_COURSE.equals(System.getProperty("frc.sim.course"));
+    return start(selectedLayout(mode), small);
   }
 
   static FieldAssembly start(String layout) {
+    return start(layout, false);
+  }
+
+  static FieldAssembly start(String layout, boolean shortCourse) {
     var inputs = new Startup(layout);
+    if (shortCourse) {
+      require(PRACTICE.equals(layout), "短程训练布局不符");
+      inputs.schema = 3;
+    }
     Logger.processInputs("Field", inputs);
     return new FieldAssembly(inputs);
   }
@@ -106,18 +136,23 @@ public final class FieldAssembly implements AutoCloseable {
     public void toLog(LogTable table) {
       table.put("Schema", schema);
       table.put("LayoutId", layout);
+      if (schema == 3) table.put("Course", SHORT_COURSE);
     }
 
     @Override
     public void fromLog(LogTable table) {
-      if (table.get("Schema") == null && table.get("LayoutId") == null) {
+      if (table.get("Schema") == null
+          && table.get("LayoutId") == null
+          && table.get("Course") == null) {
         schema = 0;
         layout = LEGACY;
         return;
       }
       schema = table.get("Schema", 0);
       layout = table.get("LayoutId", "");
-      if ((schema != 1 && schema != 2) || layout.isBlank())
+      if (schema == 3 && layout.equals(PRACTICE) && SHORT_COURSE.equals(table.get("Course", "")))
+        return;
+      if ((schema != 1 && schema != 2) || layout.isBlank() || table.get("Course") != null)
         throw new IllegalArgumentException("缺失或未知的场地记录版本");
     }
   }
@@ -127,7 +162,11 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   boolean supportsNavigation() {
-    return schema == 2 && (layout.equals(PRACTICE) || layout.startsWith("sim-"));
+    return shortCourse() || schema == 2 && (layout.equals(PRACTICE) || layout.startsWith("sim-"));
+  }
+
+  public boolean shortCourse() {
+    return schema == 3;
   }
 
   public boolean legacyPractice() {
@@ -213,7 +252,7 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   private static Grid unavailable(Pose2d goal, String error) {
-    return new Grid("", goal, 0, new boolean[0][], new Properties(), error);
+    return new Grid("", goal, 0, new boolean[0][], new Properties(), false, error);
   }
 
   private String asset(String name) throws IOException {
@@ -246,7 +285,9 @@ public final class FieldAssembly implements AutoCloseable {
           layout.supportsNavigation() && id.equals(inputs.layoutId), "LayoutId " + inputs.layoutId);
       require(inputs.readError.isEmpty(), inputs.readError);
       var data = readLayoutData(layout, inputs);
-      var target = numbers(data, "goal");
+      String key = "goal";
+      if (layout.shortCourse()) key = "shortGoal";
+      var target = numbers(data, key);
       require(target.length == 3, "goal");
       goal = new Pose2d(target[0], target[1], Rotation2d.fromDegrees(target[2]));
       double node = Double.parseDouble(data.getProperty("nodeMeters", "0"));
@@ -262,6 +303,7 @@ public final class FieldAssembly implements AutoCloseable {
     var id = layout.layoutId();
     var data = new Properties();
     if (inputs.version == 0) {
+      require(!layout.shortCourse(), "missing short course inputs");
       // r4 只记录了地图。固定使用该版布局对应的练习目标，不读取部署图。
       data.load(new StringReader(layout.asset("practice.properties")));
     } else {
@@ -290,7 +332,7 @@ public final class FieldAssembly implements AutoCloseable {
     int rows = (int) Math.ceil(width / node);
     int columns = (int) Math.ceil(length / node);
     var grid = readGrid(root.getAsJsonArray("grid"), rows, columns);
-    var map = new Grid(layout.layoutId(), goal, node, grid, data, "");
+    var map = new Grid(layout.layoutId(), goal, node, grid, data, layout.shortCourse(), "");
     require(map.isCellFree(goal.getTranslation()), "blocked goal");
 
     // 比对源图与部署图无法识别源目录本身放错图，另用场地上的已知点核实。
@@ -347,6 +389,10 @@ public final class FieldAssembly implements AutoCloseable {
 
     private final String layoutId;
     private final double[] bounds;
+
+    private record Braking(double deceleration, double responseSeconds) {}
+
+    private final Braking braking;
     private final double[] directions;
     private final List<Translation2d> posts;
     private final double postRadius;
@@ -357,13 +403,20 @@ public final class FieldAssembly implements AutoCloseable {
         double node,
         boolean[][] occupied,
         Properties data,
+        boolean shortCourse,
         String error) {
       this.layoutId = layoutId;
       this.goal = goal;
       this.node = node;
       this.occupied = occupied;
       this.error = error;
-
+      if (shortCourse) {
+        var model = numbers(data, "shortBraking");
+        require(model.length == 2 && model[0] > 0 && model[1] > 0, "shortBraking");
+        braking = new Braking(model[0], model[1]);
+      } else {
+        braking = null;
+      }
       if (!practice()) {
         bounds = new double[0];
         directions = new double[0];
@@ -372,13 +425,15 @@ public final class FieldAssembly implements AutoCloseable {
         return;
       }
 
-      bounds = numbers(data, "bounds");
+      if (shortCourse) bounds = numbers(data, "shortBounds");
+      else bounds = numbers(data, "bounds");
       postRadius = numbers(data, "postRadius")[0];
       var centers = numbers(data, "posts");
       directions = numbers(data, "directions");
       require(
           bounds.length == 4 && postRadius > 0 && centers.length == 6 && directions.length > 0,
           "practice");
+      require(bounds[0] < bounds[2] && bounds[1] < bounds[3], "invalid bounds");
       var positions = new ArrayList<Translation2d>();
       for (int i = 0; i < centers.length; i += 2) {
         positions.add(new Translation2d(centers[i], centers[i + 1]));
@@ -392,6 +447,21 @@ public final class FieldAssembly implements AutoCloseable {
 
     public boolean practice() {
       return PRACTICE.equals(layoutId);
+    }
+
+    public boolean shortCourse() {
+      return braking != null;
+    }
+
+    /** 仿真短程的制动模型。在设备响应时间之后按匀减速计算。 */
+    public double brakingDistance(double speed) {
+      if (!shortCourse()) return Double.POSITIVE_INFINITY;
+      return speed * braking.responseSeconds() + speed * speed / (2 * braking.deceleration());
+    }
+
+    public double accelerationLimit(double available) {
+      if (!shortCourse()) return available;
+      return Math.min(available, braking.deceleration());
     }
 
     public double[] bounds() {
