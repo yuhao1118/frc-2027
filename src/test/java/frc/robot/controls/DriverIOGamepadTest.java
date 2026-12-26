@@ -77,7 +77,8 @@ class DriverIOGamepadTest {
   void readsButtonsAndDpad() {
     var io = new DriverIOGamepad(PORT);
     var inputs = new DriverIOInputs();
-    setButton(9, true); // left bumper -> robotRelative
+    setButton(9, true); // LB 原始输入
+    setButton(6, true); // Start 原始输入
     setButton(10, true); // right bumper -> slow
     setButton(1, true); // face right -> lateralAlign
     setButton(0, true); // face down -> xLock
@@ -86,6 +87,7 @@ class DriverIOGamepadTest {
     notifyDs();
     io.updateInputs(inputs);
     assertTrue(inputs.robotRelative);
+    assertTrue(inputs.resetForward);
     assertTrue(inputs.slow);
     assertTrue(inputs.xLock);
     assertTrue(inputs.lateralAlign);

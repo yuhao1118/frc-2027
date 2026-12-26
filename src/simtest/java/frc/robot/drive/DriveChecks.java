@@ -88,6 +88,44 @@ public final class DriveChecks {
         f ->
             "Idle".equals(f.output("Drive/Request"))
                 && "CANCELLED".equals(f.output("Assist/Result")));
+    int straight =
+        find(
+            active,
+            unplug,
+            "重新前推",
+            f -> f.flag("Driver/Connected") && f.number("Driver/Forward") > .4);
+    int both =
+        find(
+            active,
+            straight,
+            "同时按 Start 与 LB",
+            f -> f.flag("Driver/ResetForward") && f.flag("Driver/RobotRelative"));
+    int released =
+        find(
+            active,
+            both,
+            "释放两键",
+            f -> !f.flag("Driver/ResetForward") && !f.flag("Driver/RobotRelative"));
+    int stop = find(active, released, "回中停车", f -> f.number("Driver/Forward") == 0);
+    var from = active.get(straight).pose("Simulation/GroundTruth");
+    var to = active.get(stop).pose("Simulation/GroundTruth");
+    assertTrue(Math.abs(from.getRotation().getSin()) > .45, "车头与场地前方没有明显夹角 " + from);
+    for (Frame f : active.subList(straight, stop)) {
+      assertFalse(f.event("ResetForward", "INITIALIZE"));
+      assertFalse(f.event("RequestResetForward", "INITIALIZE"));
+      assertFalse(f.event("TeleopDrive", "INTERRUPT"));
+      assertEquals("Velocity", f.output("Drive/Request"));
+      var request =
+          f.velocity("RealOutputs/Drive/RequestedVelocity")
+              .toFieldRelative(f.pose("RobotState/Pose/FusedPose").getRotation());
+      assertTrue(request.vx > .5);
+      assertEquals(0, request.vy, 1e-6);
+    }
+    assertTrue(to.getX() - from.getX() > .45, "场地前向位移不足 " + from + " -> " + to);
+    assertEquals(from.getY(), to.getY(), .1, "按键改变了行进方向");
+    System.out.printf(
+        "车头 %.1f°，前推场地位移 (%.3f, %.3f) m%n",
+        from.getRotation().getDegrees(), to.getX() - from.getX(), to.getY() - from.getY());
     System.out.printf(
         "接管 %.3f，重按 %.3f，断连 %.3f s%n",
         active.get(manual).time(), active.get(restart).time(), active.get(unplug).time());

@@ -3,6 +3,8 @@
 package frc.robot.drive;
 
 import static sim.GamepadState.Button.FACE_RIGHT;
+import static sim.GamepadState.Button.LEFT_BUMPER;
+import static sim.GamepadState.Button.START;
 
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
@@ -44,5 +46,14 @@ public final class DriveScenario {
     session.hold("重新按下", align, 0.12);
     session.waitFor("辅助重新启动", () -> session.output("Assist/Result").equals("RUNNING"));
     session.hold("拔出手柄", GamepadState.UNPLUGGED, 0.4);
+    session.hold("重连并转动车头", center.rightStick(-.55, 0), .48);
+    session.hold("等车头停稳", center, .4);
+    var forward = center.leftStick(0, -.42);
+    session.hold("按场地前进", forward, .35);
+    session.hold("保持前推并按 Start", forward.press(START), .2);
+    session.hold("保持前推并按 LB", forward.press(LEFT_BUMPER), .2);
+    session.hold("两键同时按住", forward.press(LEFT_BUMPER, START), .2);
+    session.hold("松开两键继续前进", forward, .2);
+    session.hold("回中停车", center, .35);
   }
 }

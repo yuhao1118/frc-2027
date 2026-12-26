@@ -407,7 +407,7 @@ class RobotContainerTest {
   }
 
   @Test
-  void lockHasPriorityOverHeadingResetAndDisconnectCancelsLock() {
+  void startLeavesLockAloneAndDisconnectCancelsLock() {
     startDriving();
     driver.lock = true;
     driver.reset = true;
@@ -445,32 +445,69 @@ class RobotContainerTest {
   }
 
   @Test
-  void headingResetChangesOnlyOperatorReferenceAndResumesDefault() {
+  void startAndLeftBumperNeverRotateTheFieldOrInterruptTheDriver() {
     var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
     drive.resetPose(pose);
+    setAlliance(AllianceStationID.BLUE_2);
     startDriving();
-    assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
-    driver.reset = true;
-    for (int i = 0; i < 300; i++) {
+    var driving = owner();
+    assertInstanceOf(TeleopDrive.class, driving);
+    for (int buttons : new int[] {1, 0, 2, 3, 0}) {
+      driver.reset = (buttons & 1) != 0;
+      driver.robotRelative = (buttons & 2) != 0;
       tick();
+      assertSame(driving, owner());
+      assertEquals(pose, poseState.getPose());
+      assertEquals(Rotation2d.ZERO, controls.driveRequest().forwardDirection());
+      assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
+      assertEquals(0, io.requestedVelocity.vx, 1e-6);
     }
-    assertEquals(pose, poseState.getPose());
-    assertEquals(pose.getRotation(), controls.driveRequest().forwardDirection());
-    assertEquals(0, io.requestedVelocity.vy, 1e-6);
-    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
+    driver.heading = true;
+    tick();
+    var heading =
+        owners().stream().filter(c -> c.name().equals("HoldHeading")).findFirst().orElseThrow();
+    // 默认命令退场后 generator 以实测速度重新起步。
+    for (int i = 0; i < 300; i++) tick();
+    driver.reset = true;
+    driver.robotRelative = true;
+    tick();
+    assertTrue(scheduler.isRunning(heading));
+    assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
   }
 
   @Test
-  void redPerspectiveAndRobotRelativeOverrideAreCommandBehavior() {
-    // 红方驾驶员前方朝 -X，forward=1 在场地坐标产生负 vx；联盟由框架 DS 提供。
-    setAlliance(AllianceStationID.RED_1);
-    startDriving();
-    assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vx, .03);
+  void allianceSetsFieldDirectionAcrossDisableAndReconnect() {
+    setMode(RobotMode.TELEOPERATED, false);
+    driver.reset = true;
     driver.robotRelative = true;
-    for (int i = 0; i < 300; i++) {
+    tick();
+    setMode(RobotMode.TELEOPERATED, true);
+    for (var station :
+        List.of(AllianceStationID.RED_1, AllianceStationID.BLUE_2, AllianceStationID.UNKNOWN)) {
+      setAlliance(station);
+      driver.connected = false;
       tick();
+      assertTrue(io.stopped);
+      driver.connected = true;
+      var sign = 1;
+      if (station == AllianceStationID.RED_1) sign = -1;
+      for (int angle : new int[] {0, -90, 90, 180}) {
+        var heading = Rotation2d.fromDegrees(angle);
+        drive.resetPose(new Pose2d(2, 3, heading));
+        for (int forward : new int[] {0, 1}) {
+          driver.forward = forward;
+          driver.left = forward - 1;
+          tick();
+          var request =
+              DriveCommands.robotRelative(controls.driveRequest(), drive.driveModel(), heading);
+          var field = request.toFieldRelative(heading);
+          double speed = sign * drive.driveModel().maxVelocity();
+          assertEquals(driver.forward * speed, field.vx, 1e-8);
+          assertEquals(driver.left * speed, field.vy, 1e-8);
+          assertInstanceOf(TeleopDrive.class, owner());
+        }
+      }
     }
-    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
   }
 
   @Test
@@ -543,7 +580,7 @@ class RobotContainerTest {
   }
 
   @Test
-  void backRespondsToBothOverrideThresholdsAndSuppressesStart() {
+  void backRespondsToBothOverrideThresholdsWithStartHeld() {
     startAligned();
     drive.resetPose(new Pose2d(3, 3, Rotation2d.fromDegrees(40)));
     driver.reset = true;

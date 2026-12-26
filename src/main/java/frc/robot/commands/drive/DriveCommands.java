@@ -100,14 +100,10 @@ public final class DriveCommands {
   }
 
   // 接管检查保留原始摇杆幅度，不用死区、平方或慢速后的速度判断意图。
-  static boolean lateralOverride(DriveRequest input, Rotation2d heading, Rotation2d axis) {
-    Rotation2d reference = input.forwardDirection();
-    if (input.robotRelative()) {
-      reference = heading;
-    }
+  static boolean lateralOverride(DriveRequest input, Rotation2d axis) {
     double norm = Math.max(1, Math.hypot(input.forward(), input.left()));
     var raw = new ChassisVelocities(input.forward() / norm, input.left() / norm, 0);
-    double lateral = raw.toRobotRelative(axis.minus(reference)).vy;
+    double lateral = raw.toRobotRelative(axis.minus(input.forwardDirection())).vy;
     return DriverControls.manualOverride(input.turn(), lateral);
   }
 
@@ -177,9 +173,6 @@ public final class DriveCommands {
     var velocity =
         new ChassisVelocities(
             vx, vy, Math.copySign(turn * turn, turn) * model.maxOmega() * speedScale);
-    if (r.robotRelative()) {
-      return velocity;
-    }
     return velocity.toRobotRelative(heading.minus(r.forwardDirection()));
   }
 }

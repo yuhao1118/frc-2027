@@ -74,7 +74,7 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
       result = Result.FAULT;
       return Optional.empty();
     }
-    if (DriveCommands.lateralOverride(input, pose.getRotation(), target.getRotation())) {
+    if (DriveCommands.lateralOverride(input, target.getRotation())) {
       result = Result.MANUAL_OVERRIDE;
       return Optional.empty();
     }

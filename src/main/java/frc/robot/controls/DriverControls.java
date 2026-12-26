@@ -16,7 +16,6 @@ public final class DriverControls {
       double forward,
       double left,
       double turn,
-      boolean robotRelative,
       boolean slow,
       Rotation2d forwardDirection) {}
 
@@ -35,7 +34,6 @@ public final class DriverControls {
   // 联盟取自框架 DriverStation（容器统一入口），与系统时钟同类全局状态。
   private final Supplier<Optional<Alliance>> alliance;
   private final DriverIOInputsAutoLogged inputs = new DriverIOInputsAutoLogged();
-  private Rotation2d headingOffset = Rotation2d.ZERO;
 
   public DriverControls(DriverIO io, Supplier<Optional<Alliance>> alliance) {
     this.io = io;
@@ -47,18 +45,12 @@ public final class DriverControls {
     // 记录本周期手柄快照，回放由 Logger 恢复。
     Logger.processInputs("Driver", inputs);
     updateAssist();
-    Logger.recordOutput("Driver/ForwardDirection", forwardDirection());
+    Logger.recordOutput("Driver/ForwardDirection", allianceForward());
   }
 
   public DriveRequest driveRequest() {
     return new DriveRequest(
-        inputs.connected,
-        inputs.forward,
-        inputs.left,
-        inputs.turn,
-        inputs.robotRelative,
-        inputs.slow,
-        forwardDirection());
+        inputs.connected, inputs.forward, inputs.left, inputs.turn, inputs.slow, allianceForward());
   }
 
   public boolean connected() {
@@ -67,10 +59,6 @@ public final class DriverControls {
 
   public boolean xLock() {
     return inputs.xLock;
-  }
-
-  public boolean resetForward() {
-    return inputs.resetForward;
   }
 
   /** 从已记录的按键快照只仲裁一次。高优先级退出时，低优先级必须重新按。 */
@@ -156,14 +144,6 @@ public final class DriverControls {
   /** 沿线辅助传入横向投影，完整接管传入平移合量。 */
   public static boolean manualOverride(double turn, double translation) {
     return Math.abs(turn) > .15 || Math.abs(translation) > .25;
-  }
-
-  public void resetForward(Rotation2d robotHeading) {
-    headingOffset = robotHeading.minus(allianceForward());
-  }
-
-  private Rotation2d forwardDirection() {
-    return allianceForward().plus(headingOffset);
   }
 
   // 红方驾驶员前方朝 -X；未知联盟用零角数学基准，不把未知报告为蓝方。

@@ -28,7 +28,7 @@ import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 
-/** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助、对位与方向重置；调用一次安装全部绑定。 */
+/** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助与对位；调用一次安装全部绑定。 */
 public final class ControlBindings {
   private ControlBindings() {}
 
@@ -90,19 +90,6 @@ public final class ControlBindings {
           .and(() -> controls.assist() == Assist.PATHFIND)
           .whileTrue(new PathfindToPose(drive, poseState, alliance, clock, planner, controls));
     }
-
-    // 只接受 Start 本身的上升沿，松开辅助键不会补执行方向重置。
-    new Trigger(controls::resetForward)
-        .onTrue(
-            Command.noRequirements(
-                    coroutine -> {
-                      if (teleopConnected.getAsBoolean()
-                          && !controls.xLock()
-                          && !controls.assistHeld()) {
-                        coroutine.await(resetForward(drive, poseState, controls));
-                      }
-                    })
-                .named("RequestResetForward"));
   }
 
   // 电梯请求命令：不占用机构；遥控使能中且手柄已连接时把请求放进根图的队列。
@@ -114,17 +101,6 @@ public final class ControlBindings {
               }
             })
         .named("RequestElevator");
-  }
-
-  // 短暂占用底盘，把驾驶员前方参考对齐当前朝向；不改场地位姿或 IMU。
-  private static Command resetForward(Drive drive, PoseState poseState, DriverControls controls) {
-    return drive
-        .run(
-            coroutine -> {
-              drive.stop();
-              controls.resetForward(poseState.getRotation());
-            })
-        .named("ResetForward");
   }
 
   // 每次按下只查一次联盟。未知时维持停车，直到松开，避免中途突然启动。

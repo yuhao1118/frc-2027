@@ -22,6 +22,7 @@ public final class DriverIOGamepad implements DriverIO {
     inputs.forward = -gamepad.getLeftY();
     inputs.left = -gamepad.getLeftX();
     inputs.turn = -gamepad.getRightX();
+    // 沿用日志里的 LB 和 Start 键名。两键均不改变驾驶方向。
     inputs.robotRelative = gamepad.getLeftBumperButton();
     inputs.slow = gamepad.getRightBumperButton();
     inputs.xLock = gamepad.getFaceDownButton();
