@@ -162,6 +162,7 @@ public final class FollowTrajectory implements Command {
     Logger.recordOutput("Auto/SpeedLimit", tuning.maxSpeedMetersPerSecond());
     Logger.recordOutput("Auto/AccelerationLimit", tuning.maxAccelMetersPerSecondSquared());
     Logger.recordOutput("Auto/Phase", 0.0);
+    Logger.recordOutput("Auto/ReferenceSpeedMps", 0.);
     Logger.recordOutput("Auto/GateIndex", 0);
     logResult();
     follower = null;
@@ -233,8 +234,8 @@ public final class FollowTrajectory implements Command {
     Logger.recordOutput("Auto/GateIndex", res.gateIndex());
     Logger.recordOutput("Auto/Clamped", res.clamped());
     Logger.recordOutput("Auto/Status", res.status().name());
-    Logger.recordOutput(
-        "Auto/TargetPose", trajectory.sampleAt(res.phaseSeconds(), false).orElseThrow().getPose());
+    Logger.recordOutput("Auto/TargetPose", res.target());
+    Logger.recordOutput("Auto/ReferenceSpeedMps", res.referenceSpeedMps());
     if (res.status() == Status.TIMEOUT) {
       finish(Result.TIMEOUT, Reason.GATE_TIMEOUT);
       return;
@@ -266,6 +267,7 @@ public final class FollowTrajectory implements Command {
 
   @Override
   public void onExit() {
+    Logger.recordOutput("Auto/ReferenceSpeedMps", 0.);
     drive.stop();
     logResult();
   }

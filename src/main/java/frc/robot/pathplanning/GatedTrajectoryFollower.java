@@ -142,7 +142,8 @@ public final class GatedTrajectoryFollower {
       double phaseSeconds,
       int gateIndex,
       boolean clamped,
-      Pose2d target) {}
+      Pose2d target,
+      double referenceSpeedMps) {}
 
   private static final double TIME_EPSILON = 1e-6;
 
@@ -209,7 +210,13 @@ public final class GatedTrajectoryFollower {
   public Result step(double now, Pose2d pose, ChassisVelocities robotRelativeVelocity) {
     if (status != Status.RUNNING) {
       return new Result(
-          status, new ChassisVelocities(), phase, gateIndex, false, reference.apply(phase).pose());
+          status,
+          new ChassisVelocities(),
+          phase,
+          gateIndex,
+          false,
+          reference.apply(phase).pose(),
+          0);
     }
     double dt = 0;
     if (lastNowSet) {
@@ -219,7 +226,9 @@ public final class GatedTrajectoryFollower {
     lastNow = now;
 
     advancePhase(progressStep(dt, pose, robotRelativeVelocity));
-    var sample = reference.apply(phase);
+    // 通过门时内部进度会前移。对外的时相、目标和速度始终对应本拍实际采样。
+    double sampledPhase = phase;
+    var sample = reference.apply(sampledPhase);
     boolean clampedNow = isClampedAtGate();
     // 卡在 settle 门时才按剩余距离降速（要停车）；pass 门让前馈带车流过，不降速。
     boolean convergingToStop =
@@ -244,7 +253,15 @@ public final class GatedTrajectoryFollower {
 
     lastPose = pose;
     lastCommand = command;
-    return new Result(status, command, phase, gateIndex, clampedNow, sample.pose());
+    var velocity = sample.fieldSpeeds();
+    return new Result(
+        status,
+        command,
+        sampledPhase,
+        gateIndex,
+        clampedNow,
+        sample.pose(),
+        Math.hypot(velocity.vx, velocity.vy));
   }
 
   // 动态参考从静止建轨，轮组对准前车辆未必能立刻按模型加速。

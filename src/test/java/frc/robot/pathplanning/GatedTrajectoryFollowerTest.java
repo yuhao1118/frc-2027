@@ -239,7 +239,7 @@ class GatedTrajectoryFollowerTest {
     }
     // now=1.60，phase=1.60 < 1.70 窗口未开，不放行。
     assertEquals(0, res.gateIndex(), "should not pass before advance window");
-    // 继续推进，进入窗口即放行；放行那一步 phase 对齐到门时间。
+    // 继续推进，进入窗口即放行；核对本拍采样与下一拍起点。
     int passStep = -1;
     for (int i = 80; i < 200; i++) {
       res = f.step((i + 1) * DT, atGate, still);
@@ -249,9 +249,15 @@ class GatedTrajectoryFollowerTest {
       }
     }
     assertTrue(passStep >= 0, "should pass inside advance window");
-    assertEquals(2.0, res.phaseSeconds(), 1e-3);
-    // 放生发生在窗口打开之后（now>=1.70）。
-    assertTrue((passStep + 1) * DT >= 1.70 - 1e-9);
+    double sampled = passStep * DT;
+    assertTrue(sampled >= 1.70 - 1e-9 && sampled < 2.0);
+    assertEquals(sampled, res.phaseSeconds(), 1e-9);
+    var point = trajectory.sampleAt(sampled, false).orElseThrow();
+    assertEquals(point.getPose(), res.target());
+    assertEquals(Math.hypot(point.vx, point.vy), res.referenceSpeedMps(), 1e-9);
+    // 过门不回退到车身后方。下一拍从门的时刻继续推进。
+    var next = f.step((passStep + 2) * DT, atGate, still);
+    assertEquals(2.0 + DT, next.phaseSeconds(), 1e-9);
   }
 
   @Test
