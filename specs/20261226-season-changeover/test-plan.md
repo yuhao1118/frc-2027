@@ -1,8 +1,67 @@
 # 换季验收步骤
 
-[这次实际做过的检查](research.md) · [决定改哪些文件](plan.md) · [勾选任务](tasks.md)
+[r1 实际做过的检查](research.md#本次离线检查) · [决定改哪些文件](plan.md) · [勾选任务](tasks.md)
 
 A、B 可以在其他人运行仿真时执行。C 至 H 是开题后实施的验收计划，下面的历史数据只用来复现已知场地。命令在对应版本的仓库根目录运行，使用 JDK 25 和项目桌面依赖。`--offline` 适用于已备齐依赖的机器。
+
+## r2 接入演练
+
+**以下是获批后的试验步骤。** 只在[指定的隔离副本](plan.md#r2-演练文件)运行。各阶段保留输入、命令、版本、首错和恢复后的结果。临时用例只在该副本可用，直接在原分支执行不会得到 r2 证据。
+
+### 1　重建 2025 输入
+
+1. 记录 Git 版本和初始状态。移出 `src/main/navigation/2025/`，执行 `./gradlew :stageSimDeploy -PsimWorld=2025`，要求失败原因明确指向缺失的本年原图。重建目录，从[固定来源](research.md#逐项对照历史资产)取回原图，重新填写下列 `practice.properties`。导航目标向西移 0.25 m，便于发现仍在读 r1 资产的情况。
+2. 执行 `./gradlew :processResources :stageSimDeploy -PsimWorld=2025`，核对打包前原图、类路径资源和桌面暂存图原文一致。检查 `sim-FRC_2025_REEFSCAPE_WELDED`、17.548 × 8.052 m、标签 1–22 和 18 号位置，逐 ID 对照 WPILib Welded 数据及实际装配姿态。确认新目标、探针、原点与换边。
+3. 用下节的测试方法验证。导航点 (7,4.05,0°) 只作装载和拒绝检查。固定路线停车朝向为 30°，独立于导航参数。原年度动态场景仍约定 (7.25,4.05,0°)，仅在恢复原参数后使用。
+
+```properties
+layout=REEFSCAPE
+nodeMeters=0.3
+goal=7.00 4.05 0
+open=2.25 4.05 4.50 1.80 7.00 4.05
+blocked=4.49 4.03 3.20 4.105
+```
+
+### 2　每次只配错一处
+
+| 试次 | 实际输入与入口 | 必须观察到 |
+| --- | --- | --- |
+| G0 → G1 → G0 | 2025 布局、类路径原图和参数不变。普通测试在自身部署路径先放正确图，再放 2026 图，最后放回 2025。每次重新 `FieldAssembly.loadGrid(Mode.SIM, layout)` | 两次正例 `ready` 且读到新目标。中间一次 `!ready`、`navgrid identity`，真实调度的 `PathfindToPose` 返回 `FAULT / MAP_UNAVAILABLE`，`PathfindingRig.submitted=0`，无位姿重置、底盘停、线速度和角速度请求为零 |
+| G2 → G0 | 另一次在 2025 目录误放 2026 原图，重新处理资源，部署也取同一错图。保留 2025 布局与属性。恢复后重建 | 原文相等仍因 `field_size` 拒绝，恢复后可用。不得预置匹配标记，不能用旧版日志解析代替 |
+| T0 → T1 → T0 | 2025 世界，每次新建物理世界并调 `WorldAssembly.build`。只将名义 18 号换成 2026 的同号姿态，场名、长宽、22 个 ID 和其余姿态不变 | 两次正例装配成功。错配在建车前抛出含“名义布局与实体场地不符”的异常。先断言仅该姿态有差异，避免用错名拒绝冒充标签拒绝 |
+
+下列方法只在临时副本添加。第二条命令前换错源图并重新暂存，执行后恢复源图、重新暂存并再跑第一条。逐轮核对实际用例数与 XML。
+
+```sh
+./gradlew :test --no-build-cache --tests 'frc.robot.commands.drive.PathfindToPoseTest.reefDeploy' \
+  --tests 'combata.world.SeasonGeometryTest.reefTags'
+./gradlew :test --no-build-cache --tests 'frc.robot.commands.drive.PathfindToPoseTest.reefWrongSource'
+```
+
+所有临时图和系统属性随试次恢复。错图只证明动态寻路拒绝，标签错配只证明仿真装配拒绝。两者都不证明实车能识别错误贴标。
+
+### 3　从编辑点到导出文件
+
+沿用本车 `practice-v3-6766-a.chor`，仅改副本 `arc.traj` 的编辑输入。蓝方拟定车心点依次为 (2.25,4.05,0°)、(3.10,1.80,−20°)、(5.95,1.80,20°)、(7.00,4.05,30°)。中间连续通过，首末 StopPoint。保留 1.5 m/s、1.5 m/s²、1 rad/s 的上限。若净距不足，可调整中间点再求解，保留失败版本的读数，不改起终点和通过门槛。
+
+在副本 Choreo 目录用官方 2027.0.0-alpha-3 的 `choreo-cli --chor practice-v3-6766-a.chor --generate --trajectory arc`。记录工具版本、编辑前后各点、求解日志、时长和样本数。确认新快照与编辑值、车型相符，时间递增，首末速度为零，导出与桌面加载文件逐字节相同。不得手改时间样本或轮力。先离线对照图纸实体和车身半径，直连穿 Reef、绕行有余量后才进入整车试验。
+
+### 4　看两侧预览，只跑蓝方
+
+先确认 Tunable 已结束本轮使用，再查 5810 及进程归属。任一仍在用时只做离线工作。禁止停止其他进程、抢占短暂空档或换端口并行。清除回放和输入扩展，只运行一个场景，关闭视频流。运行后确认进程退出、端口释放，再交还时段。
+
+```sh
+unset AKIT_LOG_PATH HALSIM_EXTENSIONS
+lsof -nP -iTCP:5810 -sTCP:LISTEN
+# 确认已交接且没有监听者，再单独执行下一条
+./gradlew simAcceptance -Pscenario=reef-arc -PsimWorld=2025 \
+  "-Dfrc.sim.pose=2.25,4.05,0" -Dfrc.sim.vision.streams=false --no-build-cache
+```
+
+- 禁用时先红后蓝。按 `DriverStation/AllianceStation` 1、4 和各自稳定的禁用帧核对 `arc`、`Auto/TrajectoryName`、非空 `Auto/Trajectory`。蓝方逐点对照导出，红方独立算 (17.548−x, 8.052−y, θ+π)，航向按整圈归一。红方起终点应为 (15.298,4.002,180°) 和 (10.548,4.002,−150°)。核对样本数及每点误差不超过 10⁻⁶ m、10⁻⁶ rad，不调用生产换边函数产生期望。蓝方执行轨迹与最后预览一致，首段重置与真实摆位相符。红方没有启动区间。
+- 按实体轮廓逐段量红蓝预览、蓝方 `Auto/TargetPose` 和 `Simulation/GroundTruth`。独立确认直连分别穿过蓝、红 Reef，四条折线均非空且包含起终段。用边界及七个实体，扣除保险杠外接半径约 0.6364 m，最小净距各 ≥ 0.05 m，分别记录最近对象、时刻或样本号。真值零碰撞。净距依据不读取 `navgrid`。
+- 沿用 [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 和[停车阈值](../../src/main/java/frc/robot/pathplanning/TrajectoryConstants.java)。目标从本页约定读取，核对 `SUCCESS` 和 `FollowTrajectory FINISH`。完成前连续 0.10 s 停车，核对零请求、3 cm、1.5°、0.10 m/s、0.12 rad/s。完成时交还底盘，继续观察 0.35 s，核对观察期真值与融合位姿各自误差峰值和末段速度，禁用后仍停稳。
+- 保留 `RobotBehaviorTest` 的时间、供电、模式和退出检查。活动期丢时、溢出、缺失证据或 JUnit 失败均不能通过。报告列运行号、场景结果、源日志区间和本次 AdvantageScope 画面。恢复原资源后按 A 回归，确认原分支无部署差异。未运行的动态整车、回放、人工驾驶和实车各自列明。
 
 ## 离线检查
 
