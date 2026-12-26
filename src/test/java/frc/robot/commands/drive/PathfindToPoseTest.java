@@ -126,9 +126,13 @@ class PathfindToPoseTest {
     var withdrawn = new AtomicInteger();
     var polls = new AtomicInteger();
     var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2);
+    // 停车后的首个普通门使用本段方向，动作编号仍按整条路线递增。
+    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2);
     var request =
         new Request(
-            "wait", FieldAssembly.PRACTICE, List.of(first, new Point(GOAL, true, true, 2, 2)));
+            "wait",
+            FieldAssembly.PRACTICE,
+            List.of(first, pass, new Point(GOAL, true, true, 2, 2)));
     command =
         new PathfindToPose(
                 drive, state, () -> Optional.of(side), () -> now, rig.planner, null, request)
@@ -142,6 +146,7 @@ class PathfindToPoseTest {
                   return polls.incrementAndGet() >= 25 && release;
                 })
             .onGate(request, 2, actions::incrementAndGet)
+            .onGate(request, 3, actions::incrementAndGet)
             .monitor(() -> false, withdrawn::incrementAndGet);
     start(START);
     var position = START;
@@ -155,7 +160,7 @@ class PathfindToPoseTest {
     if (release) {
       finished(Result.SUCCESS, Reason.NONE);
       assertEquals(25, polls.get());
-      assertEquals(2, actions.get());
+      assertEquals(3, actions.get());
       assertEquals(0, withdrawn.get());
     } else {
       finished(Result.TIMEOUT, Reason.TOTAL_TIMEOUT);

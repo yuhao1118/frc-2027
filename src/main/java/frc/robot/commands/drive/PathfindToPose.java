@@ -170,15 +170,16 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       return Reason.MOVING;
     }
     var start = state.getPose().getTranslation();
-    if (task != null && !planner.ready(task)) return Reason.INVALID_TASK;
+    if (task != null && !planner.isValidRequest(task)) return Reason.INVALID_TASK;
     if (!planner.canTraverse(task, start, start)) return Reason.BLOCKED_START;
-    var goal = goal().getTranslation();
-    if (task == null
-        && start.getDistance(goal) <= NEARBY_METERS
-        && !planner.canTraverse(task, start, goal)) {
+    if (isNearbyGoal(start) && !planner.canTraverse(task, start, goal().getTranslation())) {
       return Reason.BLOCKED_SHORT_SEGMENT;
     }
     return Reason.NONE;
+  }
+
+  private boolean isNearbyGoal(Translation2d position) {
+    return task == null && position.getDistance(goal().getTranslation()) <= NEARBY_METERS;
   }
 
   private Reason ongoingIssue() {
@@ -293,9 +294,9 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       reject(problem);
       return;
     }
-    boolean nearby = task == null && previous.getDistance(goal().getTranslation()) <= NEARBY_METERS;
-    if (task == null) planner.planToGoal(previous, nearby);
-    else planner.planRoute(task, 0, previous);
+    boolean nearby = isNearbyGoal(previous);
+    if (task == null) planner.startGoalPlan(previous, goal(), nearby);
+    else planner.startRoutePlan(task, 0, previous);
     Logger.recordOutput("Pathfinding/SubmitMs", (System.nanoTime() - begin) / 1e6);
     Logger.recordOutput("Pathfinding/RequestId", planner.requestId());
     if (nearby) {
@@ -342,24 +343,28 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   @Override
   public Optional<Plan> resolveTarget(Pose2d pose, Double now) {
     if (waitingAction) {
-      stoppedAtGate(now, pose);
+      waitForGateAction(now, pose);
       return Optional.empty();
     }
     if (plan != null) return Optional.of(plan);
+    return awaitPlan(pose, now);
+  }
+
+  private Optional<Plan> awaitPlan(Pose2d pose, double now) {
 
     Logger.recordOutput("Pathfinding/WaitSeconds", now - planningSince);
     if (now - planningSince >= WAIT_SECONDS) {
       finish(Result.TIMEOUT, Reason.PLAN_TIMEOUT);
       return Optional.empty();
     }
-    if (planner.failed()) {
+    if (planner.searchFailed()) {
       finish(Result.FAULT, Reason.SEARCH_ERROR);
       return Optional.empty();
     }
 
     var candidate = planner.tryBuildPlan(pose, state.getVelocity());
-    Logger.recordOutput("Pathfinding/RejectReason", planner.rejected());
-    if (planner.invalidSection()) {
+    Logger.recordOutput("Pathfinding/RejectReason", planner.rejectionReason());
+    if (planner.sectionFailed()) {
       finish(Result.FAULT, Reason.INVALID_TASK);
       return Optional.empty();
     }
@@ -411,7 +416,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       return Optional.empty();
     }
     if (task != null && offset + output.gateIndex() > passed) {
-      if (!passGate(now, pose)) return Optional.empty();
+      if (!passGate(activePlan, now, pose)) return Optional.empty();
     }
     if (output.status() == Status.SUCCESS) {
       finish(Result.SUCCESS, Reason.NONE);
@@ -424,11 +429,11 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     return Optional.of(output.fieldRelativeVelocity());
   }
 
-  private boolean passGate(double now, Pose2d pose) {
+  private boolean passGate(Plan activePlan, double now, Pose2d pose) {
     var point = task.points().get(passed);
     if (!point.stop()
-        && !planner.advancing(
-            task, passed, state.getVelocity().toFieldRelative(pose.getRotation()))) {
+        && !activePlan.crossingGateForward(
+            task, passed - offset, state.getVelocity().toFieldRelative(pose.getRotation()))) {
       finish(Result.FAULT, Reason.WRONG_DIRECTION);
       return false;
     }
@@ -445,14 +450,14 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     }
     if (point.stop()) {
       waitingAction = true;
-      stoppedAtGate(now, pose);
+      waitForGateAction(now, pose);
       // 即使动作当拍就绪，也要等下一拍才能跟随余段。
       return false;
     }
     return true;
   }
 
-  private void stoppedAtGate(double now, Pose2d pose) {
+  private void waitForGateAction(double now, Pose2d pose) {
     drive.stop();
     var stop = task.points().get(passed - 1).pose();
     var speed = state.getVelocity();
@@ -480,7 +485,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     plan = null;
     previousTarget = pose.getTranslation();
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
-    planner.planRoute(task, offset, previousTarget);
+    planner.startRoutePlan(task, offset, previousTarget);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
 
@@ -522,10 +527,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   @Override
   public void onCancel() {
     if (result != Result.RUNNING) return;
-    result = Result.CANCELLED;
-    reason = cancellation();
-    Logger.recordOutput("Pathfinding/Stage", "EXIT");
-    logResult();
+    finish(Result.CANCELLED, cancellation());
   }
 
   private Reason cancellation() {
