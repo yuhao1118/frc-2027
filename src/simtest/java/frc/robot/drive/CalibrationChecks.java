@@ -1,4 +1,4 @@
-// 逐轮核对驱动模式、闭环反馈和采样时效。位移与停车只按独立物理真值判断。
+// 从实测轮组和车身真值复核定角、正反直行和停车，逐路核对反馈及采样时效。
 // 中途禁用辨识时，核对动作次数、轴向、电压和停车事件。
 package frc.robot.drive;
 
@@ -6,83 +6,74 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
-import java.util.ArrayList;
 import java.util.List;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 
 public final class CalibrationChecks {
   private CalibrationChecks() {}
 
-  public static void cancelled(SimLog run, String option) {
+  public static void cancelled(SimLog run, String option, boolean steer) {
     run.checkMode("UTILITY", option);
+    var active = run.active();
     assertEquals(
-        1, run.active().stream().filter(f -> f.event("CharacterizeDrive", "INITIALIZE")).count());
-    var last = run.active().getLast();
-    assertEquals("quasistatic-forward", last.output("SysId/State"));
-    assertEquals(option.contains("Steer"), last.flag("RealOutputs/SysId/Steer"));
-    assertTrue(last.number("RealOutputs/SysId/RequestedVolts") > .1);
-    assertEquals("CANCELLED", run.after().getLast().output("SysId/Result"));
+        1, active.stream().filter(f -> f.event("CharacterizeDrive", "INITIALIZE")).count());
+    int first = SimLog.find(active, 0, "辨识开始", f -> "RUNNING".equals(f.output("SysId/Result")));
+    for (var frame : active.subList(first, active.size())) {
+      assertEquals("RUNNING", frame.output("SysId/Result"));
+      assertEquals("SysId", frame.output("Drive/Request"));
+      assertEquals("quasistatic-forward", frame.output("SysId/State"));
+      assertEquals(steer, frame.flag("RealOutputs/SysId/Steer"));
+      assertTrue(frame.number("RealOutputs/SysId/RequestedVolts") >= 0);
+    }
+    assertTrue(active.getLast().number("RealOutputs/SysId/RequestedVolts") > .1);
     for (var frame : run.after()) {
+      assertEquals("CANCELLED", frame.output("SysId/Result"));
       assertEquals("none", frame.output("SysId/State"));
       assertEquals(0, frame.number("RealOutputs/SysId/RequestedVolts"));
       assertEquals("Idle", frame.output("Drive/Request"));
     }
   }
 
-  public static void response(SimLog run, String option) {
+  public static void response(SimLog run, String option, double travelMeters) {
     run.checkMode("UTILITY", option);
     var active = run.active();
-    var start = active.getFirst().pose("Simulation/GroundTruth");
     var last = active.getLast();
     assertEquals(
         "COMPLETE",
         last.output("Response/Result"),
         last.summary("Response/Result", "Drive/Request"));
-    int finish = SimLog.find(active, 0, "动作结束", f -> f.event("DriveResponse", "FINISH"));
     assertEquals(1, active.stream().filter(f -> f.event("DriveResponse", "INITIALIZE")).count());
-    boolean steer = option.equals("SteerResponse");
-    double target = 2;
-    if (option.equals("DriveResponseReverse")) target = -2;
-    if (steer) target = 0;
-    var angles = new ArrayList<Double>();
+    int begin = SimLog.find(active, 0, "响应开始", f -> "RUNNING".equals(f.output("Response/Result")));
+    int finish = SimLog.find(active, begin, "动作结束", f -> f.event("DriveResponse", "FINISH"));
+    var frames = active.subList(begin, finish + 1);
+    var start = frames.getFirst().pose("Simulation/GroundTruth");
+    assertEquals(travelMeters, frames.getFirst().number("RealOutputs/Response/TargetMeters"));
+    boolean steer = travelMeters == 0;
+    double steady = 0;
+    if (steer) checkAngleSequence(frames);
+    else steady = checkTravel(frames, start, Math.signum(travelMeters));
+
     double min = Double.POSITIVE_INFINITY;
     double max = Double.NEGATIVE_INFINITY;
     double worstAge = 0;
-    double steady = 0;
-    double steadySince = Double.NaN;
-    for (var f : active.subList(0, finish)) {
-      if (!"RUNNING".equals(f.output("Response/Result"))) continue;
+    int firstMotor = 0;
+    if (steer) firstMotor = 4;
+    for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
       assertTrue(f.flag("Drive/State/SetupVerified"));
       assertFalse(f.flag("Drive/State/ControlFault"));
       var offset = f.pose("Simulation/GroundTruth").relativeTo(start);
       assertTrue(Math.abs(offset.getY()) <= .15);
-      if (steer) {
-        checkSteer(f, angles);
-        assertTrue(offset.getTranslation().getNorm() < .1);
-      } else {
-        double request = f.number("RealOutputs/Response/SpeedMps");
-        assertTrue(Math.abs(request) <= 1 && request * target >= 0);
-        // 按日志时间取最长连续稳速段，不能把多次短暂穿过目标速度累加。
-        if (f.modelSpeed() >= .9 && f.modelSpeed() <= 1.1 && Math.abs(request) == 1) {
-          if (Double.isNaN(steadySince)) steadySince = f.time();
-          steady = Math.max(steady, f.time() - steadySince);
-        } else {
-          steadySince = Double.NaN;
-        }
-      }
-      if (f.number("RealOutputs/Response/Elapsed") < .1) continue;
-      worstAge = Math.max(worstAge, checkMeasurements(f));
+      if (steer) assertTrue(offset.getTranslation().getNorm() < .1);
+      long elapsed = f.data().getTimestamp() - frames.getFirst().data().getTimestamp();
+      worstAge = Math.max(worstAge, checkMeasurements(f, elapsed));
       var currents = f.numbers("Drive/State/TorqueCurrentAmps");
-      int first = 0;
-      if (steer) first = 4;
-      for (int i = first; i < first + 4; i++) {
+      for (int i = firstMotor; i < firstMotor + 4; i++) {
         min = Math.min(min, currents[i]);
         max = Math.max(max, currents[i]);
       }
     }
-    if (steer) assertEquals(List.of(0., 15., -15., 0., 60., 0., -60., 0.), angles);
-    else assertTrue(steady > .2, "没有有效稳速段");
     assertTrue(max > 0 && min < 0, "未观察到带符号电流");
     for (var f : active.subList(finish, active.size())) {
       assertEquals("Idle", f.output("Drive/Request"));
@@ -98,14 +89,49 @@ public final class CalibrationChecks {
         max,
         worstAge * 1000,
         last.number("RealOutputs/Response/Elapsed"));
-    assertEquals(target, end.getX(), .05);
+    assertEquals(travelMeters, end.getX(), .05);
     assertTrue(Math.abs(end.getY()) < .05 && last.modelSpeed() < .05);
     assertTrue(Math.abs(end.getRotation().getDegrees()) < 2);
   }
 
-  private static void checkSteer(Frame f, List<Double> angles) {
-    double angle = f.number("RealOutputs/Response/Degrees");
-    if (angles.isEmpty() || angles.getLast() != angle) angles.add(angle);
+  private static void checkAngleSequence(List<Frame> frames) {
+    double[] degrees = {0, 15, -15, 0, 60, 0, -60, 0};
+    int i = 0;
+    for (int step = 0; step < degrees.length; step++) {
+      long settledSince = -1;
+      while (i < frames.size() && frames.get(i).integer("RealOutputs/Response/Step") == step) {
+        var f = frames.get(i++);
+        assertEquals(degrees[step], f.number("RealOutputs/Response/Degrees"));
+        // 切步拍仍发本步目标。最后的 FINISH 拍只读实测输入，输出已切到 Idle。
+        if (i < frames.size()) checkSteerTargets(f, degrees[step]);
+        if (!settled(f, degrees[step])) settledSince = -1;
+        else if (settledSince < 0) settledSince = f.data().getTimestamp();
+      }
+      assertTrue(settledSince >= 0, "定角第 " + step + " 步缺失或结束时未到位");
+      long held = frames.get(i - 1).data().getTimestamp() - settledSince;
+      assertTrue(held >= 150_000_000L, "定角第 " + step + " 步仅连续到位 " + held + " ns");
+    }
+    assertEquals(frames.size(), i, "预期八步后仍有定角动作");
+  }
+
+  private static boolean settled(Frame f, double degrees) {
+    var wheels =
+        f.data()
+            .get(
+                "Drive/State/ModuleVelocities",
+                SwerveModuleVelocity.struct,
+                new SwerveModuleVelocity[0]);
+    assertEquals(4, wheels.length);
+    for (var wheel : wheels) {
+      double error = Math.IEEEremainder(wheel.angle.getDegrees() - degrees, 180);
+      if (!(Math.abs(error) <= 2 && Math.abs(wheel.velocity) < .1)) return false;
+    }
+    var velocity = f.velocity("RealOutputs/Simulation/TrueVelocity");
+    return Math.hypot(velocity.vx, velocity.vy) <= .05 && Math.abs(velocity.omega) <= .08;
+  }
+
+  private static void checkSteerTargets(Frame f, double angle) {
+    assertEquals("SteerResponse", f.output("Drive/Request"));
     var targets =
         f.data()
             .get(
@@ -121,11 +147,38 @@ public final class CalibrationChecks {
       assertArrayEquals(new double[4], f.numbers("RealOutputs/Drive/Force" + axis + "Newtons"));
   }
 
-  private static double checkMeasurements(Frame f) {
+  private static double checkTravel(List<Frame> frames, Pose2d start, double direction) {
+    long steadySince = -1;
+    long longest = 0;
+    for (var f : frames) {
+      double request = f.number("RealOutputs/Response/SpeedMps");
+      assertTrue(Math.abs(request) <= 1 && request * direction >= 0);
+      // 真值速度先转到场地，再投影到起步纵轴。反向滑动或横移不能计入稳速段。
+      var truth = f.pose("Simulation/GroundTruth");
+      var velocity =
+          f.velocity("RealOutputs/Simulation/TrueVelocity").toFieldRelative(truth.getRotation());
+      double speed = direction * velocity.toRobotRelative(start.getRotation()).vx;
+      if (request == direction && speed >= .9 && speed <= 1.1) {
+        long now = f.data().getTimestamp();
+        if (steadySince < 0) steadySince = now;
+        longest = Math.max(longest, now - steadySince);
+      } else {
+        steadySince = -1;
+      }
+    }
+    assertTrue(longest > 200_000_000L, "同向满速最长连续 " + longest + " ns");
+    return longest / 1e9;
+  }
+
+  private static double checkMeasurements(Frame f, long elapsedNanos) {
     var modes = f.strings("Drive/State/ControlMode");
     var rates = f.numbers("Drive/State/FeedbackFrequencyHz");
     var times = f.numbers("Drive/State/FeedbackTimestampSeconds");
     var status = f.strings("Drive/State/FeedbackStatus");
+    assertEquals(8, modes.length);
+    assertEquals(32, rates.length);
+    assertEquals(32, times.length);
+    assertEquals(32, status.length);
     for (var key : List.of("TorqueCurrentAmps", "ClosedLoopReference", "ClosedLoopError")) {
       var values = f.numbers("Drive/State/" + key);
       assertEquals(8, values.length);
@@ -137,12 +190,16 @@ public final class CalibrationChecks {
       assertTrue(age >= -.02 && age <= .06);
       worst = Math.max(worst, age);
       assertEquals("OK", status[i]);
+      assertTrue(Double.isFinite(rates[i]));
       if (i % 4 == 3) assertTrue(rates[i] >= 50);
       else assertTrue(rates[i] >= 100);
     }
+    // 首次输出后只允许模式名称延迟到达，其他反馈从第一拍起逐路核对。
+    if (elapsedNanos < 100_000_000L) return worst;
     for (int i = 0; i < 4; i++) {
-      assertTrue(modes[i].startsWith("VelocityVoltage"));
-      assertTrue(modes[i + 4].startsWith("PositionVoltage"));
+      assertTrue(List.of("VelocityVoltage", "VelocityVoltageFOC").contains(modes[i]), modes[i]);
+      assertTrue(
+          List.of("PositionVoltage", "PositionVoltageFOC").contains(modes[i + 4]), modes[i + 4]);
     }
     return worst;
   }

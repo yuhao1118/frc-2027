@@ -8,15 +8,12 @@
 
 先核对车号、软件与标定版本、场地、车头、手柄、方向、周围净空、回中和停车条件。信号缺失、姿态失准、设备复位、车辆跑偏、打滑、碰撞、温度或电气异常时立即禁用并确认停稳。保留源日志与操作时刻。取消后不续跑，不用补跑覆盖失败。
 
-桌面只开一个仿真进程。下面每条命令独立启动一次，脚本代操作 DS。换成人手动操作时按[本机驾驶站流程](acceptance.md#用真手柄和本机-first-ds)，响应项目都用 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=4,2,0"`，选择蓝方。先停稳、确认定位精确，再选对应 Utility。
+桌面只开一个仿真进程。下面每条命令独立启动一次，脚本代操作 DS。换成人手动操作时按[本机驾驶站流程](acceptance.md#用真手柄和本机-first-ds)，响应项目都用 `./gradlew run -PsimWorld=practice -PsimInput=ds "-Dfrc.sim.pose=4,2,0"`，选择蓝方。先停稳、确认定位精确，再选对应 Utility。
 
 ```sh
-./gradlew simAcceptance -Pscenario=steer-response
-./gradlew simAcceptance -Pscenario=drive-response-forward
-./gradlew simAcceptance -Pscenario=drive-response-reverse
-./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short
-./gradlew simAcceptance -Pscenario=pathfind-teleop -Pcourse=pathfind-short
-./gradlew simAcceptance -Pscenario=course-auto -Pcourse=sprint
+./gradlew simAcceptance -PsimWorld=practice -Pscenario=steer-response
+./gradlew simAcceptance -PsimWorld=practice -Pscenario=drive-response-forward
+./gradlew simAcceptance -PsimWorld=practice -Pscenario=drive-response-reverse
 ```
 
 以下俯视图用米，右为 +X，上为 +Y。详细放样见[训练场](../../simulation/fields/practice/README.md)和[固定路线](../../src/main/deploy/README.md#通用练习路线)。
@@ -32,17 +29,16 @@
 | --- | --- | --- |
 | Utility · SteerResponse | 全部行走目标和轮力为零。依次 0、+15、−15、0、+60、0、−60、0°。四轮等效误差在 2° 内、轮速小于 0.1 m/s 且车体停稳持续 0.15 s 才换步。位移超过 0.1 m 或满 12 s 退出 | 四轮目标、实测角、最大超调、进入并保持的时间、带符号电流、车身是否移动 |
 | Utility · DriveResponseForward / DriveResponseReverse | 每次一个方向。沿起步方向投影 2 m，上限 1 m/s。起点两侧检查横向走廊，前方另留 0.35 m。偏出 0.15 m、偏航超过 8°、越界、超速或满 8 s 即退出。距目标 3 cm 内停稳 0.15 s 才完成 | 原点和停车点、真实距离、横偏、车头角、有效稳速段、轮滑、压降、供电档和停车后变化 |
-| Auto · practice-pathfind / Teleop · Back | `-Pcourse=pathfind-short`。仅 3、4、11、12 号标签，区域 x=5–11、y=0.8–4.8。等路 1 s，全程 14 s。跟偏超过 25 cm、边界或制动余量不足即停。松开 Back 退出 | 起点误差、候选与拒绝原因、车角净距、停车余量、定位和独立终点 |
-| Utility · Course · course-sprint | `-Pcourse=sprint`。确认预览和起点重合，折返不调头。偏摆、方向或停车空间不对就停 | 对齐起步、过门、制动、换向、稳定停住和交还，另用穿桩复验 |
-| 原有轮径和八项电压辨识 | 另见[轮径限制](calibration.md#有效轮半径)和[选项及摆位](calibration.md#底盘-sysid)。先查旧记录。一次只选一轴、一种激励、一个方向 | 缺样、超时、故障和取消分开记。仅在 SIM 用 `sysid-drive-cancel` 与 `sysid-steer-cancel` 复核退出停车 |
+| Auto · practice-pathfind / Teleop · Back | 按[短程场景](../reference/verification-scenarios.md#动态寻路)选场和摆位。余量不足即停，松开 Back 退出 | 起点误差、候选与拒绝原因、车角净距、停车余量、定位和独立终点 |
+| Utility · Course · course-sprint | 按[固定路线](../../src/main/deploy/README.md#通用练习路线)核对预览和起点。折返不调头，方向或停车空间不对就停 | 对齐起步、过门、制动、换向、停车和交还，另用穿桩复验 |
+| 轮径和八项电压辨识 | 查[轮径限制](calibration.md#有效轮半径)或[选项及摆位](calibration.md#底盘-sysid)，一次只选一项 | 分开记缺样、超时、故障和取消。SIM 用 `sysid-drive-cancel` 和 `sysid-steer-cancel` 核对停车 |
 
 ## 导师和 AI 怎样判读
 
-1. 由 [frc-calibrate](../../.agents/skills/frc-calibrate/SKILL.md) 和 [frc-observe](../../.agents/skills/frc-observe/SKILL.md) 核对身份，用 [wpilog_query.py](../../scripts/wpilog_query.py) 按 DS 启动区间、模式、选项、请求号及调度事件切段。保留启动前和禁用后的记录。以同一任务、同一车、同一负载下的完整记录为对照。
-2. 沿参考速度、请求、可执行速度、模块目标、控制器模式和反馈、车体真值、融合位置依次找首个偏离。按[分轴反馈](../reference/logging.md#分轴反馈)检查时间戳、状态、实际采样率、DAQ、丢时和供电限制。消除重复样本，标出缺失、限流、饱和和滑移段。旧日志缺键时保留缺口。
-3. 先核对轮序与转向等效方向。轮角相差 180° 且速度反号时先换到同一表示。角差走最短弧，逐轮列跨零、峰值、进带和稳态。行走用起步方向的有符号速度和位移，比较正反。桌面取连续满目标且真值速率在 0.9–1.1 m/s 内超过 0.2 s 的区间作稳速检查。只有短暂穿越就不拟合。
-4. 开环电压按[前馈估算](calibration.md#从数据估算前馈)单列。闭环含轮力前馈，缺独立激励不估加速度增益，不重复叠加。一次只试一个有来源、有单位的变化，固定其他条件，交替复测至少三对。比较全程中位数、最慢值、散布、成功率、误差、净距、功率和周期。另留一项独立动作。改进小于波动、失败增多或保护退步时恢复原值并复测。
-5. 电压为默认。电流候选要逐轴、逐车核对控制类型、A 单位增益、峰值、许可、回读、极性和标定版本。行走核对打滑电流，转向核对角度反馈比。当前没有获准的电流候选，桌面加 `-PdriveOutput=TorqueCurrentFOC` 或 `-PsteerOutput=TorqueCurrentFOC` 只验证拒绝。回退时去除参数，重启并核对实际模式。实车变更或回退按[接入指南](ctre-integration.md)单独评审和授权。
+1. 用 [frc-calibrate](../../.agents/skills/frc-calibrate/SKILL.md) 和 [frc-observe](../../.agents/skills/frc-observe/SKILL.md) 按车号、选项和调度事件切段。先查[记录是否有效](acceptance.md#判断训练记录是否有效)和[分轴反馈](../reference/logging.md#分轴反馈)，再对齐目标、实测与车身真值，找首个偏离。
+2. 定角逐步检查四轮。角度按半圈等效，分别列出超调和切步前连续到位时长，最后回中也要计入。直行将真值速度投影到起步纵轴。请求 +1 或 −1 m/s 时，同方向速度在 0.9–1.1 m/s 内连续超过 0.2 s 才算稳速。反向滑动和横移不计。
+3. [开环估算](calibration.md#从数据估算前馈)与闭环分开。按[单变量复测](tuning.md#一次只试一个变化)交替跑至少三对，再用一项独立动作复验。保留全部失败，改进小于散布或保护退步时恢复原值并复测。
+4. 默认双电压，尚无核准的电流参数。桌面加 `-PdriveOutput=TorqueCurrentFOC` 或 `-PsteerOutput=TorqueCurrentFOC` 只验证拒绝。去掉选项、重启并核对实际模式。实车变更和回退见[分轴准入](ctre-integration.md#3-模式与资源)。
 
 **交接示例**　桌面 CombatA 标准折返只把抓地倍率从 1 降到 0.85，最大纵向滑速为 0.234 m/s，定位峰差为 9.2 cm。撤掉 `-PwheelGrip=0.85` 后重跑，分别为 0.169 m/s 和 6.3 cm。两次都停住，单对数据只能提示先复核轮胎和路面。没有据此改变 PID、车上轮径或限流。[逐次记录](../../specs/20261225-navigation-followup/report.md#固定路线逐次记录)保留了其他轮次和无效样本。
 

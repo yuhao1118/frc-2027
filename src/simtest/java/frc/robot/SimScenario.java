@@ -13,7 +13,6 @@ import frc.robot.course.PathfindScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
 import frc.robot.drive.CalibrationChecks;
-import frc.robot.drive.CalibrationScenarios;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
 import frc.robot.drive.RampChecks;
@@ -44,25 +43,33 @@ record SimScenario(
     this(name, description, actions, checks, Exercise.STANDARD);
   }
 
-  private static SimScenario calibration(String name, String description, String option) {
-    boolean cancel = name.endsWith("-cancel");
-    Consumer<SimLog> check = run -> CalibrationChecks.response(run, option);
-    if (cancel) check = run -> CalibrationChecks.cancelled(run, option);
+  private static SimScenario response(
+      String name, String description, String option, double travelMeters) {
     return new SimScenario(
         name,
         description,
-        (s, pose) -> CalibrationScenarios.run(s, pose, option, cancel),
-        List.of(check),
+        (s, pose) -> DriveScenario.response(s, pose, option),
+        List.of(run -> CalibrationChecks.response(run, option, travelMeters)),
+        Exercise.RESPONSE);
+  }
+
+  private static SimScenario cancelSysId(
+      String name, String description, String option, boolean steer) {
+    return new SimScenario(
+        name,
+        description,
+        (s, pose) -> DriveScenario.cancelSysId(s, pose, option),
+        List.of(run -> CalibrationChecks.cancelled(run, option, steer)),
         Exercise.RESPONSE);
   }
 
   private static final List<SimScenario> SCENARIOS =
       List.of(
-          calibration("steer-response", "静止定角响应与回中", "SteerResponse"),
-          calibration("drive-response-forward", "行走正向两米并制动", "DriveResponseForward"),
-          calibration("drive-response-reverse", "行走反向两米并制动", "DriveResponseReverse"),
-          calibration("sysid-drive-cancel", "取消行走电压辨识", "SysIdDriveQuasistaticForward"),
-          calibration("sysid-steer-cancel", "取消转向电压辨识", "SysIdSteerQuasistaticForward"),
+          response("steer-response", "静止定角响应与回中", "SteerResponse", 0),
+          response("drive-response-forward", "行走正向两米并制动", "DriveResponseForward", 2),
+          response("drive-response-reverse", "行走反向两米并制动", "DriveResponseReverse", -2),
+          cancelSysId("sysid-drive-cancel", "取消行走电压辨识", "SysIdDriveQuasistaticForward", false),
+          cancelSysId("sysid-steer-cancel", "取消转向电压辨识", "SysIdSteerQuasistaticForward", true),
           new SimScenario(
               "example",
               "去程停车、电梯就绪、原路返回",
