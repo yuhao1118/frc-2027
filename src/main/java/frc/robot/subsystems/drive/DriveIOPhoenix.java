@@ -7,11 +7,15 @@ import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.Utils;
+import com.ctre.phoenix6.configs.Slot0Configs;
+import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.hardware.TalonFX;
+import com.ctre.phoenix6.signals.ControlModeValue;
 import com.ctre.phoenix6.swerve.*;
 import com.ctre.phoenix6.swerve.SwerveDrivetrain.SwerveDriveState;
 import com.ctre.phoenix6.swerve.SwerveModule;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
+import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
 import com.ctre.phoenix6.swerve.SwerveRequest;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
@@ -47,6 +51,12 @@ public class DriveIOPhoenix implements DriveIO {
   private final CANBus canBus;
   private final TalonFXPower[] motors = new TalonFXPower[8];
   private final BaseStatusSignal[] electrical = new BaseStatusSignal[motors.length * 3];
+  private final BaseStatusSignal[] feedback = new BaseStatusSignal[motors.length * 4];
+  private final double[] feedbackHz = new double[feedback.length];
+  private final String[] controllerSetup = new String[motors.length];
+  private boolean setupVerified = true;
+  private double closedLoopSince = Double.NaN;
+  private boolean controlFault;
   private boolean resetFault;
   private boolean baseline;
   private int dropped;
@@ -68,9 +78,97 @@ public class DriveIOPhoenix implements DriveIO {
     double before = Timer.getMonotonicTimestamp();
     double phoenixNow = Utils.getCurrentTimeSeconds();
     clockOffset = (before + Timer.getMonotonicTimestamp()) / 2 - phoenixNow;
-    configureSignals();
+    try {
+      configureSignals();
+      readConfiguration(modules);
+      if (config.control().usesCurrent() && !setupVerified) {
+        throw new IllegalStateException("电流组合需要全车增益读回一致");
+      }
+    } catch (RuntimeException failure) {
+      drivetrain.close();
+      throw failure;
+    }
     for (var motor : motors) motor.finishSetup(limitWriter);
     drivetrain.registerTelemetry(this::captureSample);
+  }
+
+  // 只在构造时读回。首个 RxTimeout 与限流基线一样只重试一次，不在控制周期调用 Configurator，也不二次写入厂家配置。
+  private void readConfiguration(SwerveModuleConstants<?, ?, ?>[] modules) {
+    for (int i = 0; i < 4; i++) {
+      var module = drivetrain.getModule(i);
+      readMotorSetup(
+          i,
+          module.getDriveMotor(),
+          module.getDriveClosedLoopOutputType(),
+          modules[i].DriveMotorGains);
+      readMotorSetup(
+          i + 4,
+          module.getSteerMotor(),
+          module.getSteerClosedLoopOutputType(),
+          modules[i].SteerMotorGains);
+    }
+  }
+
+  private void readMotorSetup(
+      int index, TalonFX motor, ClosedLoopOutputType output, Slot0Configs requested) {
+    var actual = new TalonFXConfiguration();
+    var status = motor.getConfigurator().refresh(actual);
+    if (status == StatusCode.RxTimeout) status = motor.getConfigurator().refresh(actual);
+    var pro = motor.getIsProLicensed();
+    boolean licensed = pro.getStatus().isOK() && pro.getValue();
+    var expected = config.control().steer();
+    var gains = config.control().steerGains();
+    if (index < 4) {
+      expected = config.control().drive();
+      gains = config.control().driveGains();
+    }
+    if (output != expected)
+      throw new IllegalStateException("TalonFX 输出类型不匹配 " + motor.getDeviceID());
+    if (expected == ClosedLoopOutputType.TorqueCurrentFOC) {
+      if (!status.isOK()) throw new IllegalStateException("TalonFX 参数读回失败 " + motor.getDeviceID());
+      DriveControl.checkCurrentReadback(gains, licensed, output, actual);
+    }
+    controllerSetup[index] =
+        "ID="
+            + motor.getDeviceID()
+            + " "
+            + output
+            + " "
+            + status.getName()
+            + " Pro="
+            + pro.getValue()
+            + "("
+            + pro.getStatus().getName()
+            + ")";
+    if (!status.isOK()) {
+      setupVerified = false;
+      return;
+    }
+    var slot = actual.Slot0;
+    setupVerified &= DriveControl.matchesGains(requested, slot);
+    controllerSetup[index] +=
+        " P="
+            + slot.kP
+            + " I="
+            + slot.kI
+            + " D="
+            + slot.kD
+            + " S="
+            + slot.kS
+            + " V="
+            + slot.kV
+            + " A="
+            + slot.kA
+            + " peakA="
+            + actual.TorqueCurrent.PeakForwardTorqueCurrent
+            + "/"
+            + actual.TorqueCurrent.PeakReverseTorqueCurrent
+            + " ratio="
+            + actual.Feedback.RotorToSensorRatio
+            + "/"
+            + actual.Feedback.SensorToMechanismRatio
+            + " "
+            + actual.MotorOutput.Inverted;
   }
 
   private void configureSignals() {
@@ -89,10 +187,13 @@ public class DriveIOPhoenix implements DriveIO {
       raw.add(m.getDriveMotor().getRotorPosition());
       raw.add(m.getSteerMotor().getPosition());
     }
-    drivetrain.optimizeBusUtilization();
     BaseStatusSignal.setUpdateFrequencyForAll(5, slow.toArray(BaseStatusSignal[]::new));
     BaseStatusSignal.setUpdateFrequencyForAll(
         config.drive().odometryHz(), raw.toArray(BaseStatusSignal[]::new));
+    drivetrain.optimizeBusUtilization();
+    for (int i = 0; i < feedback.length; i++) {
+      feedbackHz[i] = feedback[i].getAppliedUpdateFrequency();
+    }
   }
 
   private void bindMotor(int index, TalonFX motor) {
@@ -101,7 +202,15 @@ public class DriveIOPhoenix implements DriveIO {
     electrical[3 * index] = signals.voltage;
     electrical[3 * index + 1] = signals.stator;
     electrical[3 * index + 2] = signals.supply;
-    BaseStatusSignal.setUpdateFrequencyForAll(50, signals.voltage, signals.stator);
+    int offset = 4 * index;
+    feedback[offset] = motor.getTorqueCurrent(false);
+    feedback[offset + 1] = motor.getClosedLoopReference(false);
+    feedback[offset + 2] = motor.getClosedLoopError(false);
+    feedback[offset + 3] = motor.getControlMode(false);
+    BaseStatusSignal.setUpdateFrequencyForAll(
+        100, feedback[offset], feedback[offset + 1], feedback[offset + 2]);
+    BaseStatusSignal.setUpdateFrequencyForAll(
+        50, signals.voltage, signals.stator, feedback[offset + 3]);
   }
 
   @Override
@@ -174,7 +283,20 @@ public class DriveIOPhoenix implements DriveIO {
     double now = Timer.getTimestamp();
     readSlowStatus(in, now);
     readModuleStatus(in);
+    readFeedback(in);
     copyState(in, state);
+    in.controllerSetup = controllerSetup;
+    in.setupVerified = setupVerified;
+    if (config.control().usesCurrent() && Double.isFinite(closedLoopSince)) {
+      // 设备切换控制帧有延迟。确认后若模式变更或采样失效，锁存停车直至重启。
+      controlFault |= !in.feedbackValid(now);
+      if (now - closedLoopSince >= .1) {
+        for (int i = 0; i < motors.length; i++)
+          controlFault |= !config.control().matchesMode(i, in.controlMode[i]);
+      }
+      if (controlFault) stop();
+    }
+    in.controlFault = controlFault;
     copyBatch(in, drainSamples(in));
   }
 
@@ -224,6 +346,25 @@ public class DriveIOPhoenix implements DriveIO {
     in.connected = connected;
     in.deviceReset = resetFault;
     in.odometryValid = drivetrain.isOdometryValid();
+  }
+
+  // 在原输入阶段只刷新缓存，不等待下一帧。信号缺失影响响应试验，不替代里程计健康。
+  private void readFeedback(DriveIOInputs in) {
+    BaseStatusSignal.refreshAll(feedback);
+    for (int i = 0; i < feedback.length; i++) {
+      var signal = feedback[i];
+      in.feedbackStatus[i] = signal.getStatus().getName();
+      in.feedbackTimestampSeconds[i] = signal.getTimestamp().getTime() + clockOffset;
+      in.feedbackFrequencyHz[i] = feedbackHz[i];
+    }
+    for (int i = 0; i < motors.length; i++) {
+      int offset = i * 4;
+      in.torqueCurrentAmps[i] = feedback[offset].getValueAsDouble();
+      in.closedLoopReference[i] = feedback[offset + 1].getValueAsDouble();
+      in.closedLoopError[i] = feedback[offset + 2].getValueAsDouble();
+      in.controlMode[i] =
+          ControlModeValue.valueOf((int) feedback[offset + 3].getValueAsDouble()).name();
+    }
   }
 
   private void copyState(DriveIOInputs in, SwerveDriveState state) {
@@ -281,10 +422,12 @@ public class DriveIOPhoenix implements DriveIO {
 
   @Override
   public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
-    if (resetFault) {
+    if (resetFault || controlFault) {
       stop();
       return;
     }
+    if (config.control().usesCurrent() && !Double.isFinite(closedLoopSince))
+      closedLoopSince = Timer.getTimestamp();
     drivetrain.setControl(new ModuleRequest(targets, x, y, config.drive().proLicensed()));
   }
 
@@ -300,15 +443,17 @@ public class DriveIOPhoenix implements DriveIO {
 
   @Override
   public void stop() {
+    closedLoopSince = Double.NaN;
     drivetrain.setControl(idle);
   }
 
   @Override
   public void characterize(double volts, boolean steer) {
-    if (resetFault) {
+    if (resetFault || controlFault) {
       stop();
       return;
     }
+    closedLoopSince = Double.NaN;
     SwerveRequest request = new SwerveRequest.SysIdSwerveTranslation().withVolts(volts);
     if (steer) {
       request = new SwerveRequest.SysIdSwerveSteerGains().withVolts(volts);

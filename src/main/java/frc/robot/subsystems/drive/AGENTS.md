@@ -47,9 +47,10 @@ Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存�
 
 ## 改动后验证
 
-- A/B 真实 IO 直接使用各自官方 DrivetrainConstants 与 FL/FR/BL/BR 常量，不在 DriveConfig 重建硬件参数。
+- A/B 使用各自生成的 DrivetrainConstants 和四角模块参数。`DriveAssembly.modules` 按 FL/FR/BL/BR 为当前装配复制，防止原生装配修改共享对象。只在 SIM 的副本中去掉机械耦合。
 - 生成链只有一种官方输入：底盘身份（`swerve.json` → `TunerConstants6766/12429`）。修改输入后 `python scripts/generate_swerve.py` 重生成；官方生成结构不手改，`TunerConstants` 标定参数（增益/极速）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。
-- 标定增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用到四模块——不在真实 IO 追加第二次 apply，不 apply 整份 default `TalonFXConfiguration` 覆盖 native feedback/inversion/电流限值。`DriveIOCombatA` 只 `super(Tuner...)` 构造；`DriveIOCombatB` 同理。REPLAY 不创建设备。
+- 电压基线从 `TunerConstants` 读取。原生模块构造时应用增益，不二次写完整设备配置。分轴输出只在启动装配时选择，按 [DriveControl](DriveControl.java) 查车、轴、单位、许可、峰值、配置读回和实际反馈。缺本车证据就拒绝电流模式。REPLAY 不创建设备。
+- 轮径命令每拍在发令前取同批四轮和航向。新增响应试验只给桌面，独立于八个电压辨识入口。逐台核对[反馈时效](../../../../../../../docs/reference/logging.md#分轴反馈)和[停车与回退](../../../../../../../docs/guidance/drive-validation.md)。
 - SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`，仅提供本车驱动、转向、编码器和 Pigeon 的模拟端。调整装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)复核副本、安装方向和纯转舵回归。
 - 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并重新求解；共享轮组几何只从 CTRE 产物读取。
 - 改真实 IO 接口：普通桌面测试之外，还要在对应 Windows/Linux 环境及实车验收 CAN、固件与精度。

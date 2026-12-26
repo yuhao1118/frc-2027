@@ -4,6 +4,7 @@
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
+import frc.robot.Constants.Mode;
 import frc.robot.generated.TunerConstants12429;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.subsystems.power.PowerProfile;
@@ -12,7 +13,8 @@ import java.util.OptionalDouble;
 import org.wpilib.math.geometry.Translation2d;
 
 /** 控制数据与硬件配置分离；原生设备由 Assembly 按模式在真实 IO 中创建。 */
-public record DriveConfig(String id, String calibrationVersion, DriveModel drive) {
+public record DriveConfig(
+    String id, String calibrationVersion, DriveModel drive, DriveControl control) {
 
   /** SI 单位的控制与物理参数；轮组平移固定按 FL/FR/BL/BR。 */
   public record DriveModel(
@@ -90,7 +92,17 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
             TunerConstants6766.FrontLeft.SlipCurrent,
             12,
             false,
-            true));
+            true),
+        DriveControl.voltage());
+  }
+
+  /** 桌面覆盖只在建车前读取，不改变生成常量、实车选择或回放源。 */
+  public static DriveConfig simulation() {
+    var base = combatA();
+    var sim =
+        new DriveConfig(base.id, base.calibrationVersion, base.drive, base.control.forSimulation());
+    sim.control.check(Mode.SIM, sim);
+    return sim;
   }
 
   public static DriveConfig combatB() {
@@ -117,7 +129,8 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
             TunerConstants12429.FrontLeft.SlipCurrent,
             12,
             false,
-            true));
+            true),
+        DriveControl.voltage());
   }
 
   private static Translation2d location(SwerveModuleConstants<?, ?, ?> module) {

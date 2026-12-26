@@ -217,6 +217,41 @@ public final class Drive implements Mechanism, AutoCloseable {
     reseed = false;
   }
 
+  /** 只有定角响应试验允许原地指定四轮角度。恢复驾驶前重新读取实测轮速。 */
+  public void pointModules(Rotation2d angle) {
+    if (disabled.getAsBoolean() || !poseHealthy()) {
+      stop();
+      return;
+    }
+    var targets = new SwerveModuleVelocity[4];
+    Arrays.setAll(targets, i -> new SwerveModuleVelocity(0, angle));
+    var zero = new double[4];
+    io.setModuleTargets(targets, zero, zero);
+    reseed = true;
+    Logger.recordOutput("Drive/ModuleTargets", targets);
+    Logger.recordOutput("Drive/ForceXNewtons", zero);
+    Logger.recordOutput("Drive/ForceYNewtons", zero);
+    Logger.recordOutput("Drive/Request", "SteerResponse");
+  }
+
+  /** 静止转向时，模组优化允许轮子反向等效。误差按半圈取最短角。 */
+  public boolean anglesSettled(Rotation2d target) {
+    if (inputs.moduleVelocities.length != 4) return false;
+    for (var wheel : inputs.moduleVelocities) {
+      double error = Math.IEEEremainder(wheel.angle.minus(target).getRadians(), Math.PI);
+      if (!(Math.abs(error) <= Math.toRadians(2) && Math.abs(wheel.velocity) < .1)) return false;
+    }
+    return true;
+  }
+
+  public boolean responseFeedbackReady(double now, boolean checkMode) {
+    if (!inputs.setupVerified || inputs.controlFault || !inputs.feedbackValid(now)) return false;
+    for (int i = 0; i < 8; i++) {
+      if (checkMode && !config.control().matchesMode(i, inputs.controlMode[i])) return false;
+    }
+    return true;
+  }
+
   public void stopWithX() {
     if (disabled.getAsBoolean() || !poseHealthy()) {
       stop();
@@ -255,7 +290,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   /** 位姿估计可用：设备已连接，轮组采样新鲜且有效。只供底盘内部判断是否放行。 */
   private boolean poseHealthy() {
-    return poseEstimator.healthy();
+    return poseEstimator.healthy() && !inputs.controlFault;
   }
 
   /** 尚未产生第一份目标时，可执行速度以零报告。 */
@@ -286,38 +321,49 @@ public final class Drive implements Mechanism, AutoCloseable {
     }
     reseed = true;
     io.characterize(Math.clamp(volts, -6, 6), steer);
+    Logger.recordOutput("Drive/Request", "SysId");
     Logger.recordOutput("SysId/RequestedVolts", volts);
     Logger.recordOutput("SysId/Steer", steer);
   }
 
-  /** 最近的原始转数缓存；标定只在 IO 提供有效原始样本时可用。 */
-  public double[] rawRotorPositions() {
-    if (inputs.sampleDriveRotorRotations.length < 4 || !latestRawSampleValid()) {
-      return new double[0];
-    }
-    return Arrays.copyOfRange(
-        inputs.sampleDriveRotorRotations,
-        inputs.sampleDriveRotorRotations.length - 4,
-        inputs.sampleDriveRotorRotations.length);
-  }
+  /** 从同一条 DAQ 样本取四角和航向。数组为当前批次的副本，后续读数不覆盖标定起点。 */
+  public record WheelSample(double time, Rotation2d yaw, double[] rotor, double[] steer) {}
 
-  public double[] rawSteerPositions() {
-    if (inputs.sampleSteerRotations.length < 4 || !latestRawSampleValid()) {
-      return new double[0];
+  public Optional<WheelSample> wheelSample(double now) {
+    int n = inputs.sampleTimestamps.length;
+    if (n == 0
+        || inputs.sampleRawValid.length != n
+        || inputs.sampleValid.length != n
+        || inputs.sampleYawRadians.length != n
+        || inputs.sampleDriveRotorRotations.length != 4 * n
+        || inputs.sampleSteerRotations.length != 4 * n
+        || inputs.sampleSignalTimestamps.length != 9 * n
+        || !inputs.sampleValid[n - 1]
+        || !inputs.sampleRawValid[n - 1]) return Optional.empty();
+
+    double time = inputs.sampleTimestamps[n - 1];
+    double yaw = inputs.sampleYawRadians[n - 1];
+    double age = now - time;
+    if (!(age >= -.01 && age < .1) || !Double.isFinite(yaw)) return Optional.empty();
+    // 回放和实车共用原生 DAQ 允许的 15 ms 对时窗口。
+    for (int i = 9 * (n - 1); i < 9 * n; i++) {
+      if (!(Math.abs(inputs.sampleSignalTimestamps[i] - time) <= .015)) return Optional.empty();
     }
-    return Arrays.copyOfRange(
-        inputs.sampleSteerRotations,
-        inputs.sampleSteerRotations.length - 4,
-        inputs.sampleSteerRotations.length);
+    int first = 4 * (n - 1);
+    for (int i = first; i < 4 * n; i++) {
+      if (!Double.isFinite(inputs.sampleDriveRotorRotations[i])
+          || !Double.isFinite(inputs.sampleSteerRotations[i])) return Optional.empty();
+    }
+    return Optional.of(
+        new WheelSample(
+            time,
+            Rotation2d.fromRadians(yaw),
+            Arrays.copyOfRange(inputs.sampleDriveRotorRotations, first, 4 * n),
+            Arrays.copyOfRange(inputs.sampleSteerRotations, first, 4 * n)));
   }
 
   public Rotation2d rawHeading() {
     return inputs.rawHeading;
-  }
-
-  private boolean latestRawSampleValid() {
-    int n = inputs.sampleRawValid.length;
-    return n > 0 && inputs.sampleRawValid[n - 1];
   }
 
   /** 重置估计并立即发布。原始传感器、在途图像和车身位置保持连续。 */

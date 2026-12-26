@@ -3,6 +3,7 @@
 package frc.robot.subsystems.drive;
 
 import frc.robot.lib.hardware.ctre.TalonFXPower;
+import java.util.Arrays;
 import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
 import org.wpilib.math.geometry.Pose2d;
@@ -18,6 +19,9 @@ public interface DriveIO extends AutoCloseable {
     // 供电数组顺序为前四行走、后四转向，组内为 FL/FR/BL/BR。
     public DriveIOInputs() {
       super(8);
+      Arrays.fill(controllerSetup, "Unknown");
+      Arrays.fill(controlMode, "Unknown");
+      Arrays.fill(feedbackStatus, "Missing");
     }
 
     public boolean connected;
@@ -35,6 +39,19 @@ public interface DriveIO extends AutoCloseable {
     public SwerveModulePosition[] modulePositions = new SwerveModulePosition[0];
     public SwerveModuleVelocity[] moduleVelocities = new SwerveModuleVelocity[0];
     public SwerveModuleVelocity[] moduleTargets = new SwerveModuleVelocity[0];
+    // 每个量均按行走四轮、转向四轮排列。闭环单位由实际模式决定，扭矩电流有正负。
+    public double[] torqueCurrentAmps = new double[8];
+    public double[] closedLoopReference = new double[8];
+    public double[] closedLoopError = new double[8];
+    public String[] controlMode = new String[8];
+    public String[] controllerSetup = new String[8];
+    public boolean setupVerified;
+    public boolean controlFault;
+
+    // 每台电机按扭矩电流、参考、误差、控制模式连续记录四项。旧日志没有可用时间。
+    public double[] feedbackTimestampSeconds = new double[32];
+    public double[] feedbackFrequencyHz = new double[32];
+    public String[] feedbackStatus = new String[32];
     public double[] driveVolts = new double[4];
     public double[] steerVolts = new double[4];
     public double[] driveCurrentAmps = new double[4];
@@ -58,9 +75,11 @@ public interface DriveIO extends AutoCloseable {
     public double[] sampleAnglesRadians = new double[0];
     public double[] sampleDriveRotorRotations = new double[0];
     public double[] sampleSteerRotations = new double[0];
+
+    /** 每个样本按四角依次记录转子、转向，最后是陀螺仪。时间戳已转 WPILib 秒。 */
     public double[] sampleSignalTimestamps = new double[0];
 
-    /** 每样本四个驱动转子 + 四个转向 + 一个陀螺缓存时间戳，已转 WPILib 秒。 */
+    /** 每个样本独立检查原始信号状态和对时。定位有效也可能缺标定读数。 */
     public boolean[] sampleRawValid = new boolean[0];
 
     public double phoenixClockOffsetSeconds;
@@ -69,6 +88,36 @@ public interface DriveIO extends AutoCloseable {
     public int droppedSamples;
     public int malformedSamples;
     public double batteryVolts = 12;
+
+    /** 调校与电流闭环要求八个设备都能给出信号，旧日志中的空记录不会被接纳。 */
+    public boolean feedbackValid(double now) {
+      if (moduleVelocities.length != 4
+          || feedbackStatus.length != 32
+          || feedbackTimestampSeconds.length != 32
+          || feedbackFrequencyHz.length != 32
+          || controlMode.length != 8
+          || closedLoopReference.length != 8
+          || closedLoopError.length != 8
+          || torqueCurrentAmps.length != 8) return false;
+      for (var wheel : moduleVelocities) {
+        if (!Double.isFinite(wheel.velocity) || !Double.isFinite(wheel.angle.getRadians()))
+          return false;
+      }
+      for (int i = 0; i < 32; i++) {
+        double age = now - feedbackTimestampSeconds[i];
+        double hz = 100;
+        if (i % 4 == 3) hz = 50;
+        if (!"OK".equals(feedbackStatus[i])
+            || !(feedbackFrequencyHz[i] >= hz)
+            || !(age >= -.02 && age <= .06)) return false;
+      }
+      for (int i = 0; i < 8; i++) {
+        if (!Double.isFinite(torqueCurrentAmps[i])
+            || !Double.isFinite(closedLoopReference[i])
+            || !Double.isFinite(closedLoopError[i])) return false;
+      }
+      return true;
+    }
   }
 
   default void setSupplyLimits(OptionalDouble drive, OptionalDouble steer) {}
