@@ -13,9 +13,11 @@ import org.frcsim.swerve.ChassisSpec;
 import org.frcsim.swerve.ChassisSpec.Part;
 import org.frcsim.swerve.ChassisSpec.Underbody;
 import org.frcsim.swerve.ChassisSpec.Wheel;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class ImpactDriveTest {
+  @Tag("world")
   @Test
   void secondCarOnlyReceivesLimitedWheelTorqueFromItsOwnBattery() {
     double dt = .001;

@@ -1,0 +1,53 @@
+name: Extended checks
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 补充对照单独报告。三个任务互不取消，不参与 CI 的合入判定。
+jobs:
+  compare:
+    name: Compare ${{ matrix.check }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [physics, arena-north, arena-tour]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Compare native friction
+        if: matrix.check == 'physics'
+        run: ./gradlew :simulation:test -PtestTier=advisory
+
+      - name: Run field comparison
+        if: matrix.check != 'physics'
+        env:
+          SCENARIO: ${{ matrix.check }}
+        run: |
+          ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
+          ./gradlew --max-workers=1 :simAcceptance -Pscenario="$SCENARIO" -PsimWorld=practice -Dfrc.sim.vision.streams=false --no-build-cache
+
+      - name: Upload comparison evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: comparison-${{ matrix.check }}
+          retention-days: 7
+          include-hidden-files: true
+          path: |
+            simulation/core/build/reports/tests/
+            simulation/core/build/test-results/*/TEST-*.xml
+            .trae/acceptance/${{ matrix.check }}-*/

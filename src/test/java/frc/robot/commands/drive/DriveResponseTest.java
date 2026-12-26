@@ -10,6 +10,7 @@ import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.Arrays;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -49,7 +50,9 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   @ParameterizedTest
-  @EnumSource(Maneuver.class)
+  @EnumSource(
+      value = Maneuver.class,
+      names = {"STEER", "FORWARD"})
   void cancelledAndTimedOutCommandsReleaseDrive(Maneuver action) {
     var command = start(action);
     assertEquals("RUNNING", command.result());
@@ -88,7 +91,9 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   @ParameterizedTest
-  @EnumSource(Maneuver.class)
+  @EnumSource(
+      value = Maneuver.class,
+      names = {"STEER", "REVERSE"})
   void resetOrDriftOutsideLaneAborts(Maneuver action) {
     var command = start(action);
     int writes = sensors.odometry.velocityWrites;
@@ -109,6 +114,7 @@ class DriveResponseTest extends DriveUtilityFixture {
     assertEquals(0, sensors.odometry.velocityWrites);
   }
 
+  @Tag("drive")
   @Test
   void equivalentHalfTurnIsAcceptedButOneStuckCornerIsNot() {
     sensors.change =

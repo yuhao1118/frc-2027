@@ -7,9 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import combata.world.WorldOptions.Exercise;
 import java.util.List;
 import java.util.Properties;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class SeasonGeometryTest {
+  @Tag("world")
   @Test
   void eachSeasonHasAnOpenLaneAndAClosedFace() {
     // 车头朝 +X，0.90 m 方车，接触前后各留 20 mm。
@@ -37,6 +39,7 @@ class SeasonGeometryTest {
     solid("2026", "11.9,6.6,0");
   }
 
+  @Tag("world")
   @Test
   void historicalFieldsDoNotLoadPracticeStarts() {
     for (String year : List.of("2024", "2025", "2026")) {

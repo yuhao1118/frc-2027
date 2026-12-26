@@ -18,6 +18,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.wpilib.fields.Field;
@@ -71,6 +72,7 @@ public class SimHardwareTest {
     }
   }
 
+  @Tag("world")
   @Test
   void startupFailureCanBeClosedTwice() {
     var hardware = RobotContainer.loadSimHardware();

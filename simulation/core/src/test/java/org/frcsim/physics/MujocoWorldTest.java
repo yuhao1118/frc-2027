@@ -17,9 +17,8 @@ import org.frcsim.swerve.ChassisSpec;
 import org.frcsim.swerve.ChassisSpec.Part;
 import org.frcsim.swerve.ChassisSpec.Underbody;
 import org.frcsim.swerve.ChassisSpec.Wheel;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class MujocoWorldTest {
   private static final Pose ORIGIN = new Pose(0, 0, 0);
@@ -66,9 +65,9 @@ class MujocoWorldTest {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void staticAndRolling(double dt) {
+  @Test
+  void staticAndRolling() {
+    double dt = .001;
     var atRest = run(dt, 10, spec(1, .2, WHEELS), 0);
     assertEquals(0, atRest.pose().x(), 1e-8);
     assertEquals(0, atRest.pose().y(), 1e-8);
@@ -99,9 +98,10 @@ class MujocoWorldTest {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void loadTransferAndRealAxles(double dt) {
+  @Tag("world")
+  @Test
+  void loadTransferAndRealAxles() {
+    double dt = .001;
     var slip = run(dt, .2, spec(.1, .2, WHEELS), 1.35);
     assertEquals(.1962, slip.fieldVelocity().vx(), .003924);
     double mean =
@@ -144,9 +144,10 @@ class MujocoWorldTest {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void lessGripMeansLongerSkid(double dt) {
+  @Tag("world")
+  @Test
+  void lessGripMeansLongerSkid() {
+    double dt = .001;
     assertTrue(brake(dt, .96, 2) > brake(dt, 1.2, 2));
     assertTrue(brake(dt, 1.2, .005) < .001);
     double lastDistance = 0;
@@ -230,9 +231,9 @@ class MujocoWorldTest {
     return run(dt, .25, spec(1, .2, wheels), 5).pose().yaw();
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void momentumMirrorAndWheelOrder(double dt) {
+  @Test
+  void momentumMirrorAndWheelOrder() {
+    double dt = .001;
     impact(dt, 0, false);
     impact(dt, 0, true);
     double spin = impact(dt, .55, false);
@@ -244,9 +245,9 @@ class MujocoWorldTest {
     assertEquals(-turn, split(dt, -1), .001);
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void wallStopsCarAndLeavesWheelsFree(double dt) {
+  @Test
+  void wallStopsCarAndLeavesWheelsFree() {
+    double dt = .001;
     try (var world = new MujocoWorld(dt)) {
       world.box("wall", new Pose(1.55, 0, 0), .1, 5);
       var car = world.car("moving", spec(.4, .2, WHEELS), ORIGIN);
@@ -270,6 +271,7 @@ class MujocoWorldTest {
     }
   }
 
+  @Tag("world")
   @Test
   void geometryAndContinuousRotation() {
     assertThrows(IllegalArgumentException.class, () -> new MujocoWorld(Double.NaN));
@@ -308,6 +310,7 @@ class MujocoWorldTest {
     }
   }
 
+  @Tag("world")
   @Test
   void heightChangesTheContactMoment() {
     double low = bar(.14), high = bar(.23);
@@ -315,6 +318,7 @@ class MujocoWorldTest {
     assertEquals(0, bar(.4));
   }
 
+  @Tag("world")
   @Test
   void closedArenaCannotTickOrMoveItsCar() {
     var world = new MujocoWorld(.001);

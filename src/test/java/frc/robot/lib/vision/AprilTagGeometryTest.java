@@ -7,12 +7,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 
 class AprilTagGeometryTest {
+  @Tag("vision")
   @Test
   void reconstructsRobotFromBothMounts() {
     var robot = new Pose3d(3, 2, 0, new Rotation3d(0, 0, .6));
@@ -51,6 +53,7 @@ class AprilTagGeometryTest {
     assertFalse(AprilTagGeometry.isFinite(new Pose3d(Double.NaN, 0, 0, Rotation3d.ZERO)));
   }
 
+  @Tag("vision")
   @Test
   void noiseUsesCameraCoefficientsDistanceAndActualTagCount() {
     var noise = new AprilTagNoise(.05, .03, .15, .05);

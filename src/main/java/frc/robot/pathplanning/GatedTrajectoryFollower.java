@@ -53,6 +53,11 @@ public final class GatedTrajectoryFollower {
     public Gate(double timeSeconds, Kind kind, Pose2d pose, Tolerance tolerance) {
       this(timeSeconds, kind, pose, tolerance, null);
     }
+
+    static Gate finalStop(double duration, Pose2d goal) {
+      return new Gate(
+          duration, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle());
+    }
   }
 
   /** 门容差配置：pass/settle 各按序号配置，越界用默认；末端无 settle 自动补一个。 */
@@ -185,13 +190,7 @@ public final class GatedTrajectoryFollower {
   /** 单目标动态路线只有终点停车门，包括原地调朝向的零时长参考。 */
   public GatedTrajectoryFollower(
       double duration, Pose2d goal, PathConstraints limits, DoubleFunction<Reference> reference) {
-    this(
-        duration,
-        List.of(
-            new Gate(
-                duration, Kind.SETTLE, goal, TrajectoryConstants.gateConfig().defaultSettle())),
-        limits,
-        reference);
+    this(duration, List.of(Gate.finalStop(duration, goal)), limits, reference);
   }
 
   /** 有序门使用建轨后对应的采样时刻，时间窗与扫过判断沿用固定轨迹逻辑。 */

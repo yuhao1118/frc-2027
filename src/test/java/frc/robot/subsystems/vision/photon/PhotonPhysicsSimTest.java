@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
@@ -27,6 +28,7 @@ class PhotonPhysicsSimTest {
     assertTrue(HAL.initialize());
   }
 
+  @Tag("vision")
   @Test
   void officialSystemDeliversAllThreeCamerasAfterLatency() throws Exception {
     // 官方 VisionSystemSim 按单调时钟/FPS 推进；Timer.delay 让真实时间经过延迟。

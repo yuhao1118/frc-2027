@@ -18,6 +18,7 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
@@ -120,21 +121,6 @@ class DriveIOSimTest {
     return true;
   }
 
-  @Test
-  void simulationLeavesHardwareSettingsUntouched() {
-    var combatA = DriveConfig.combatA();
-    var combatB = DriveConfig.combatB();
-    assertNotEquals(0.0, combatA.drive().couplingRatio());
-    try (var io = new DriveIOSim(combatA, writer);
-        var rig = new DriveRig(io, Pose2d.ZERO)) {
-      awaitFreshSamples(io, new DriveIO.DriveIOInputs());
-      assertEquals(originalSettings, hardwareSettings());
-    }
-    assertEquals(originalSettings, hardwareSettings());
-    assertEquals(combatA, DriveConfig.combatA());
-    assertEquals(combatB, DriveConfig.combatB());
-  }
-
   // 原生模块装配时会写入初始设备配置，比较数值快照才能发现浅拷贝。
   private record ModuleSettings(
       double coupling, double statorLimit, int remoteSensorId, double magnetOffset) {}
@@ -158,16 +144,23 @@ class DriveIOSimTest {
 
   @Test
   void steeringAtZeroWheelSpeedKeepsChassisStill() {
-    try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
+    var combatA = DriveConfig.combatA();
+    var combatB = DriveConfig.combatB();
+    assertNotEquals(0.0, combatA.drive().couplingRatio());
+    try (var io = new DriveIOSim(combatA, writer);
         var rig = new DriveRig(io, Pose2d.ZERO)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
+      assertEquals(originalSettings, hardwareSettings());
       steerAtRest(rig, io, inputs, 0, 0);
       steerAtRest(rig, io, inputs, 60, 60);
       steerAtRest(rig, io, inputs, 0, 0);
       steerAtRest(rig, io, inputs, 60, -60);
       steerAtRest(rig, io, inputs, 0, 0);
     }
+    assertEquals(originalSettings, hardwareSettings());
+    assertEquals(combatA, DriveConfig.combatA());
+    assertEquals(combatB, DriveConfig.combatB());
   }
 
   private static void steerAtRest(
@@ -415,6 +408,7 @@ class DriveIOSimTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void simulatedSupplyLimitsTopSpeedButStillTracksLowSpeed() {
     double original = RoboRioSim.getVInVoltage();

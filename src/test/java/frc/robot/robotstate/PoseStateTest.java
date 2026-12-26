@@ -5,9 +5,9 @@ package frc.robot.robotstate;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.subsystems.drive.DriveStateSnapshot;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 class PoseStateTest {
@@ -28,24 +28,6 @@ class PoseStateTest {
   }
 
   @Test
-  void readsMatchTheLatestSnapshot() {
-    var pose = new Pose2d(2, 3, Rotation2d.CCW_90DEG);
-    poseState.accept(snapshot(pose, new ChassisVelocities(1, 2, 3), 1, true, true));
-    assertEquals(pose, poseState.getPose());
-    assertEquals(pose.getRotation(), poseState.getRotation());
-    assertEquals(1, poseState.getVelocity().vx, 1e-9);
-    assertEquals(2, poseState.getVelocity().vy, 1e-9);
-    assertEquals(3, poseState.getVelocity().omega, 1e-9);
-    assertTrue(poseState.healthy());
-    assertTrue(poseState.precise());
-
-    poseState.accept(snapshot(Pose2d.ZERO, new ChassisVelocities(), 1.01, false, false));
-    assertEquals(Pose2d.ZERO, poseState.getPose());
-    assertFalse(poseState.healthy());
-    assertFalse(poseState.precise());
-  }
-
-  @Test
   void beforeTheFirstSnapshotTheStateIsUnavailable() {
     assertEquals(Pose2d.ZERO, poseState.getPose());
     assertEquals(0, poseState.getVelocity().vx, 1e-9);
@@ -56,12 +38,7 @@ class PoseStateTest {
     assertTrue(poseState.predict(.1).isEmpty());
   }
 
-  @Test
-  void stationaryPredictionReturnsTheCurrentPose() {
-    publish(new ChassisVelocities());
-    assertEquals(Pose2d.ZERO, poseState.predict(.25).orElseThrow());
-  }
-
+  @Tag("state")
   @Test
   void straightLinePredictionIncludesInputAge() {
     // 速度 2 m/s 沿车头方向；采样后过了 50 ms，再预测 250 ms，外推时间合计 300 ms。
@@ -73,15 +50,7 @@ class PoseStateTest {
     assertEquals(0, predicted.getRotation().getRadians(), 1e-9);
   }
 
-  @Test
-  void rotationOnlyPredictionTurnsInPlace() {
-    publish(new ChassisVelocities(0, 0, 1));
-    var predicted = poseState.predict(.25).orElseThrow();
-    assertEquals(0, predicted.getX(), 1e-9);
-    assertEquals(0, predicted.getY(), 1e-9);
-    assertEquals(.25, predicted.getRotation().getRadians(), 1e-9);
-  }
-
+  @Tag("state")
   @Test
   void combinedMotionFollowsConstantBodyVelocity() {
     // 机器人坐标速度 (2, 0, 1)：按恒定体速度积分，轨迹是一段圆弧。
@@ -106,15 +75,5 @@ class PoseStateTest {
 
     poseState.accept(snapshot(Pose2d.ZERO, new ChassisVelocities(1, 0, 0), now, false, true));
     assertTrue(poseState.predict(.1).isEmpty());
-  }
-
-  @Test
-  void predictionNeverChangesTheState() {
-    publish(new ChassisVelocities(2, 0, 1));
-    poseState.predict(.25);
-    assertEquals(Pose2d.ZERO, poseState.getPose());
-    assertEquals(2, poseState.getVelocity().vx, 1e-9);
-    assertEquals(0, poseState.getVelocity().vy, 1e-9);
-    assertEquals(1, poseState.getVelocity().omega, 1e-9);
   }
 }

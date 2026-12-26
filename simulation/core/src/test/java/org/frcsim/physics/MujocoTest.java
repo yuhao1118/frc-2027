@@ -6,11 +6,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Collections;
 import org.frcsim.physics.SwerveChassis.Input;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class MujocoTest {
+  @Tag("world")
   @Test
   void nativeLifecycle() {
     assertEquals("3.11.0", Mujoco.version());
@@ -58,6 +60,7 @@ class MujocoTest {
     }
   }
 
+  @Tag("advisory")
   @ParameterizedTest
   @ValueSource(doubles = {.001, .0005})
   void compareNativeOnlyOnSeparateTestBench(double dt) {

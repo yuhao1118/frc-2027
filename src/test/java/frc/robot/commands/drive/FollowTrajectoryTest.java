@@ -18,6 +18,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
@@ -83,6 +84,7 @@ class FollowTrajectoryTest {
     return new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState);
   }
 
+  @Tag("course")
   @Test
   void followsStraightLineAndSettlesAtEnd() {
     // 纯命令逻辑测试：沿轨迹 sample 调 resetPose 提供状态机输入，验证 SUCCESS。

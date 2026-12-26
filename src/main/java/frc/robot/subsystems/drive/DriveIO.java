@@ -50,7 +50,7 @@ public interface DriveIO extends AutoCloseable {
     public boolean setupVerified;
     public boolean controlFault;
 
-    // 每台电机按扭矩电流、参考、误差、控制模式连续记录四项。旧日志没有可用时间。
+    // 每台电机按扭矩电流、参考、误差、控制模式连续记录四项。时间戳用于检查各项新鲜度。
     public double[] feedbackTimestampSeconds = new double[32];
     public double[] feedbackFrequencyHz = new double[32];
     public String[] feedbackStatus = new String[32];
@@ -122,7 +122,7 @@ public interface DriveIO extends AutoCloseable {
       return true;
     }
 
-    /** 调校与电流闭环要求八个设备都能给出信号，旧日志中的空记录不会被接纳。 */
+    /** 调校与电流闭环要求八个设备都能给出信号，缺测时拒绝运行。 */
     public boolean feedbackValid(double now) {
       if (moduleVelocities.length != 4
           || feedbackStatus.length != 32

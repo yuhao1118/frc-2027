@@ -61,6 +61,25 @@ class DriverIOGamepadTest {
     assertEquals(0.5, inputs.forward, 1e-9); // -getLeftY
     assertEquals(0.25, inputs.left, 1e-9); // -getLeftX
     assertEquals(-0.75, inputs.turn, 1e-9); // -getRightX
+
+    clearJoystick();
+    setButton(9, true); // LB 原始输入
+    setButton(6, true); // Start 原始输入
+    setButton(10, true); // right bumper -> slow
+    setButton(1, true); // face right -> lateralAlign
+    setButton(0, true); // face down -> xLock
+    setButton(4, true); // Back / View
+    setButton(11, true); // dpad up
+    notifyDs();
+    io.updateInputs(inputs);
+    assertTrue(inputs.robotRelative);
+    assertTrue(inputs.resetForward);
+    assertTrue(inputs.slow);
+    assertTrue(inputs.xLock);
+    assertTrue(inputs.lateralAlign);
+    assertTrue(inputs.pathfind);
+    assertTrue(inputs.dpadUp);
+    assertFalse(inputs.dpadDown);
   }
 
   @Test
@@ -110,29 +129,6 @@ class DriverIOGamepadTest {
   }
 
   @Test
-  void readsButtonsAndDpad() {
-    var io = new DriverIOGamepad(PORT);
-    var inputs = new DriverIOInputs();
-    setButton(9, true); // LB 原始输入
-    setButton(6, true); // Start 原始输入
-    setButton(10, true); // right bumper -> slow
-    setButton(1, true); // face right -> lateralAlign
-    setButton(0, true); // face down -> xLock
-    setButton(4, true); // Back / View
-    setButton(11, true); // dpad up
-    notifyDs();
-    io.updateInputs(inputs);
-    assertTrue(inputs.robotRelative);
-    assertTrue(inputs.resetForward);
-    assertTrue(inputs.slow);
-    assertTrue(inputs.xLock);
-    assertTrue(inputs.lateralAlign);
-    assertTrue(inputs.pathfind);
-    assertTrue(inputs.dpadUp);
-    assertFalse(inputs.dpadDown);
-  }
-
-  @Test
   void disconnectedWhenNoAxesOrButtonsAvailable() {
     DriverStationSim.setJoystickAxesAvailable(PORT, 0);
     DriverStationSim.setJoystickButtonsAvailable(PORT, 0);
@@ -172,18 +168,21 @@ class DriverIOGamepadTest {
   }
 
   @Test
-  void previousLogsDefaultToReleasedAndNewLogsRoundTrip() {
+  void buttonPressAndReleaseRoundTripOnTheSameReader() {
     var inputs = new DriverIOInputsAutoLogged();
-    var table = new LogTable(0);
-    inputs.fromLog(table);
-    assertFalse(inputs.lateralAlign);
-    assertFalse(inputs.pathfind);
-    inputs.pathfind = true;
-    inputs.lateralAlign = true;
-    inputs.toLog(table);
     var restored = new DriverIOInputsAutoLogged();
-    restored.fromLog(table);
-    assertTrue(restored.lateralAlign);
-    assertTrue(restored.pathfind);
+    for (boolean pressed : new boolean[] {true, false}) {
+      inputs.pathfind = pressed;
+      inputs.lateralAlign = pressed;
+      inputs.robotRelative = pressed;
+      inputs.resetForward = pressed;
+      var table = new LogTable(0);
+      inputs.toLog(table);
+      restored.fromLog(table);
+      assertEquals(pressed, restored.lateralAlign);
+      assertEquals(pressed, restored.pathfind);
+      assertEquals(pressed, restored.robotRelative);
+      assertEquals(pressed, restored.resetForward);
+    }
   }
 }

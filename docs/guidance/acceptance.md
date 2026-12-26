@@ -8,11 +8,13 @@
 | 实车能否完成，接线、负载和手感如何 | [实车](#实车) | 现场队员全程控制 |
 | 实体手柄与按键映射是否正确 | [本机 FIRST DS](#用真手柄和本机-first-ds) | 队员接手柄、操作 DS |
 | 想手动试任意动作、没有外设 | [SimGUI](#用键盘和-simgui) | 队员操作虚拟驾驶站和键盘 |
-| 昨天发生了什么，同样的输入换代码会怎样 | [读日志或回放](#读日志或回放) | Agent 离线分析，只有重算才启动 REPLAY |
+| 源日志中发生了什么，同版控制能否重现 | [读日志或回放](#读日志或回放) | Agent 离线分析，只有重算才启动 REPLAY |
 
 只检查编译、算法、文档时做对应构建、JUnit 或入口走读。需要验收行为时按改动选择最小的正常场景和相关反例。例如改自动取消就跑对应路线和 `disable` 或 `restart`。[ascope CLI](../../dashboards/advantagescope/README.md#命令行观测) 按需使用，单跑 `simAcceptance` 无需启动 AdvantageScope。交付报告时按[截图要求](#带图验收报告)取证。验收失败不自动转 Computer Use 点击窗口。
 
 ## 无人值守 SIM
+
+每次开发和提交先按[测试分级](development.md#改动后跑哪些测试)执行普通测试和整车遥控。其余整车按行为和输入选择。
 
 从当前任务工作区执行。需要[工程编译环境](environment.md#1-编译必需项)、桌面 JNI 和 [CMake/C 工具链](workspace-setup.md#桌面物理库)。Windows PowerShell 将 `./gradlew` 换成 `.\gradlew.bat`，保留带点参数的双引号。
 
@@ -21,7 +23,7 @@
 ./gradlew simAcceptance -Pscenario=elevator
 ```
 
-第二行就能单独完成验收。默认蓝方 1 号站，端口 0，相机种子 `6766`。电梯和赛季样例场景默认起点 `2,2,0`；训练场专项按场景布置起点，见[场景表](../reference/verification-scenarios.md)。复现时可显式指定，如 `./gradlew simAcceptance -Pscenario=arc "-Dfrc.sim.pose=2,2,0" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。[场景表](../reference/verification-scenarios.md)列出每项实际覆盖和额外人工边界。
+第二行就能单独完成验收。默认蓝方 1 号站，端口 0，相机种子 `6766`。各场景按[场景表](../reference/verification-scenarios.md)布置起点。复现时可显式指定，例如 `./gradlew simAcceptance -Pscenario=restart -Pcourse=slalom "-Dfrc.sim.pose=1,5,0" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
@@ -81,6 +83,8 @@
 默认窗口布局来自 [AdvantageKit 2027 Beta 1 模板](https://github.com/Mechanical-Advantage/AdvantageKit/tree/v27.0.0-beta-1/template_projects/template)，[许可证](../../AdvantageKit-License.md)随仓库保留。每个场地首次启动时，从仓库根目录复制 [窗口](../../simgui-window.json)、[面板](../../simgui.json)和[手柄映射](../../simgui-ds.json)到 `build/sim/<场地>/`，默认场地目录为 `practice`。以后优先保留该目录的个人设置。重启同场可沿用，换场地各自保存。执行 `clean` 前备份需要保留的配置。还原某项时先关闭 SimGUI，仅替换对应副本。
 
 ## 读日志或回放
+
+旧记录可以直接观测。要重算，使用与源程序同一版本的代码、场地和固定路线资源，先核实当次日志的来源。
 
 先用[日志契约](../reference/logging.md)和[查询示例](workspace-setup.md)直接检查指定源。要用当前代码重算时，先停 SIM、清除输入扩展，再运行 `AKIT_LOG_PATH="/绝对路径/source.wpilog" ./gradlew run`。PowerShell 在独立终端设 `$env:AKIT_LOG_PATH`，用 `.\gradlew.bat run`，结束清除该变量。核实 `_replayed.wpilog`，用 `wpilog_query.py replay-compare` 比较同一文件中的两组输出。事件 JSON 按字段、时刻、顺序核对，单列未配对字段。回放不会验证新的手柄动作或真实执行效果。
 

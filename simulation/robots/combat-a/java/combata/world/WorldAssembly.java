@@ -105,10 +105,7 @@ public record WorldAssembly(
     if (options.world().equals("practice")) {
       if (field.getFieldLength() != Practice.LENGTH || field.getFieldWidth() != Practice.WIDTH)
         throw new IllegalArgumentException("练习场版本与尺寸不符");
-      Practice.build(
-          layout,
-          options.exercise() == Exercise.BLOCKED,
-          options.exercise() == Exercise.COURSE_BLOCKED);
+      Practice.build(layout, options.exercise() == Exercise.COURSE_BLOCKED);
     } else {
       SeasonGeometry.build(layout, options.world(), field.getFieldLength(), field.getFieldWidth());
     }

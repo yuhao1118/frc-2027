@@ -169,61 +169,12 @@ class GatedTrajectoryFollowerTest {
     assertEquals(model.maxAngularVelocityRadPerSec(), Math.abs(last.omega), 1e-9);
   }
 
-  @Test
-  void identicalSamplesHaveIdenticalLimitsAndStopGates() {
-    var line = straightLine(4, List.of());
-    var fixed =
-        new GatedTrajectoryFollower(
-            line, TrajectoryConstants.gateConfig(), TrajectoryConstants.pathfindTuning(limits()));
-    var dynamic =
-        new GatedTrajectoryFollower(
-            4,
-            pose(5, 2),
-            limits(),
-            time -> {
-              var s = line.sampleAt(time, false).orElseThrow();
-              return new Reference(s.getPose(), new ChassisVelocities(s.vx, s.vy, s.omega));
-            });
-    for (int i = 0; i <= 420; i++) {
-      double t = i * .01;
-      var sample = line.sampleAt(t, false).orElseThrow();
-      var velocity = new ChassisVelocities(sample.vx, sample.vy, sample.omega);
-      var a = fixed.step(t, sample.getPose(), velocity);
-      var b = dynamic.step(t, sample.getPose(), velocity);
-      assertEquals(a.phaseSeconds(), b.phaseSeconds());
-      assertEquals(a.clamped(), b.clamped());
-      assertEquals(a.target(), b.target());
-      assertEquals(a.status(), b.status());
-      assertEquals(a.fieldRelativeVelocity().vx, b.fieldRelativeVelocity().vx);
-      assertEquals(a.fieldRelativeVelocity().vy, b.fieldRelativeVelocity().vy);
-      assertEquals(a.fieldRelativeVelocity().omega, b.fieldRelativeVelocity().omega);
-      if (i == 420) assertEquals(Status.SUCCESS, b.status());
-    }
-  }
-
   private static Pose2d pose(double x, double y) {
     return new Pose2d(x, y, new Rotation2d());
   }
 
   private static GatedTrajectoryFollower follower(Trajectory<SwerveSample> trajectory) {
     return new GatedTrajectoryFollower(trajectory, CONFIG, TUNING);
-  }
-
-  @Test
-  void phaseClampsAtUnpassedGate() {
-    // 中点 pass 在 t=2.0 处 (3.5,2)；车停在 (2,2) 不进容差，phase 应卡在 2.0。
-    var trajectory = straightLine(4, List.of(new EventMarker(2.0, "pass")));
-    var f = follower(trajectory);
-    var stuck = pose(2, 2);
-    var still = new ChassisVelocities();
-    GatedTrajectoryFollower.Result res = null;
-    for (int i = 0; i < 150; i++) {
-      res = f.step((i + 1) * DT, stuck, still);
-    }
-    assertEquals(Status.RUNNING, res.status());
-    assertEquals(0, res.gateIndex());
-    assertTrue(res.clamped());
-    assertEquals(2.0, res.phaseSeconds(), 1e-3);
   }
 
   @Test
@@ -377,7 +328,14 @@ class GatedTrajectoryFollowerTest {
     var stuck = pose(2, 2);
     var still = new ChassisVelocities();
     GatedTrajectoryFollower.Result res = null;
-    for (int i = 0; i < 202; i++) {
+    for (int i = 0; i < 150; i++) {
+      res = f.step((i + 1) * DT, stuck, still);
+    }
+    assertEquals(Status.RUNNING, res.status());
+    assertEquals(0, res.gateIndex());
+    assertTrue(res.clamped());
+    assertEquals(2.0, res.phaseSeconds(), 1e-3);
+    for (int i = 150; i < 202; i++) {
       res = f.step((i + 1) * DT, stuck, still);
     }
     // 卡住从 t=2.0 起计，2.0 s 后超时（now≈4.04）。

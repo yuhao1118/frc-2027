@@ -22,14 +22,27 @@ class ChoreoPathLoaderTest {
     var input = JsonParser.parseString(source()).getAsJsonObject();
     assertTrue(input.getAsJsonObject("trajectory").getAsJsonArray("samples").isEmpty());
     var points = ChoreoPathLoader.parse(NAME, input.toString());
-    assertEquals(8, points.size());
+    assertEquals(16, points.size());
     assertFalse(points.getFirst().stop());
     assertFalse(points.getFirst().face());
-    assertEquals(-45, points.get(3).pose().getRotation().getDegrees(), 1e-9);
+    assertEquals(0, points.getFirst().extraTurns());
+    assertEquals(6, points.getLast().extraTurns());
+    assertEquals(0, points.getLast().pose().getRotation().getDegrees(), 1e-9);
+    assertEquals(2.22, points.get(3).maxSpeed(), 1e-9);
     assertTrue(points.getLast().stop());
     input.remove("snapshot");
     input.remove("trajectory");
     assertEquals(points, ChoreoPathLoader.parse(NAME, input.toString()));
+  }
+
+  @Test
+  void rejectsTurnsAtAPassGate() throws IOException {
+    var input = JsonParser.parseString(source()).getAsJsonObject();
+    var points = input.getAsJsonObject("params").getAsJsonArray("waypoints");
+    var rotation = points.get(points.size() - 1).getAsJsonObject().get("heading");
+    points.get(0).getAsJsonObject().add("heading", rotation);
+    assertThrows(
+        IllegalArgumentException.class, () -> ChoreoPathLoader.parse(NAME, input.toString()));
   }
 
   @Test
@@ -38,8 +51,8 @@ class ChoreoPathLoaderTest {
     assertThrows(IllegalArgumentException.class, () -> ChoreoPathLoader.parse("other", input));
     for (String invalid :
         new String[] {
-          input.replace("1.05 m", "2 m"),
-          input.replace("1.05 m", "other.x"),
+          input.replace("1.08 m", "2 m"),
+          input.replace("1.08 m", "other.x"),
           input.replace("StopPoint", "Event")
         })
       assertThrows(IllegalArgumentException.class, () -> ChoreoPathLoader.parse(NAME, invalid));

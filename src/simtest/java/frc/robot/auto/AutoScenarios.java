@@ -10,30 +10,7 @@ import sim.GamepadState;
 import sim.SimDriver.Mode;
 
 public final class AutoScenarios {
-  public static void example(SimSession session, PoseState pose, boolean cancel) {
-    session.reportOnTimeout("Auto/Example", "Auto/Reason", "Superstructure/BlockedBy");
-    session.select(Mode.AUTO, "example");
-    session.waitFor("去程预览", () -> pose.healthy() && session.output("Auto/Name").equals("straight"));
-    session.enable();
-    session.checkWhileEnabled(
-        () -> {
-          if ("INCOMPLETE".equals(session.output("Auto/Example"))) {
-            throw new IllegalStateException(
-                "往返失败 "
-                    + session.output("Auto/Reason")
-                    + " "
-                    + session.output("Superstructure/BlockedBy"));
-          }
-        });
-    session.waitFor(
-        "等电梯",
-        () ->
-            "WAITING".equals(session.output("Auto/Example"))
-                && "MOVE_UPPER".equals(session.output("Superstructure/State")));
-    if (cancel) return;
-    session.waitFor("完成返程", () -> "SUCCESS".equals(session.output("Auto/Example")));
-    session.hold("观察停车", GamepadState.xbox(), .35);
-  }
+  private AutoScenarios() {}
 
   public static void complete(SimSession session, PoseState pose, String route) {
     selectAndStart(session, pose, route);
@@ -41,7 +18,7 @@ public final class AutoScenarios {
   }
 
   public static void vision(SimSession session, PoseState pose) {
-    preview(session, pose, "straight");
+    preview(session, pose, "course-sprint");
     // 首次电流若迟到，生产保护需连续健康 2 s 才能退出。不能让这个差异替镜头权重决定排名。
     session.hold("禁用等待电气信号和原车保护恢复", GamepadState.xbox(), 2.5);
     session.waitFor(
@@ -51,19 +28,23 @@ public final class AutoScenarios {
     waitForStop(session);
   }
 
-  public static void disable(SimSession session, PoseState pose) {
-    selectAndStart(session, pose, "straight");
+  public static void interruptSprint(SimSession session, PoseState pose) {
+    selectAndStart(session, pose, "course-sprint");
     session.hold("运行中取消前行驶", GamepadState.xbox(), 0.55);
-    // 场景结束时统一回中并禁用。
+    session.disable();
   }
 
   public static void restart(SimSession session, PoseState pose) {
-    cancelArc(session, pose);
+    selectAndStart(session, pose, "course-slalom");
+    session.hold("穿桩转向后中断", GamepadState.xbox(), .8);
+    session.disable();
+    session.waitFor(
+        "等待取消", () -> session.output("Auto/Result").equals("CANCELLED") && pose.healthy());
     session.select(Mode.TELEOP, "Teleop");
     session.enable();
-    returnTo(session, pose, new Pose2d(2, 2, Rotation2d.ZERO));
+    returnTo(session, pose, new Pose2d(1, 5, Rotation2d.ZERO));
     session.disable();
-    complete(session, pose, "arc");
+    complete(session, pose, "course-slalom");
   }
 
   /** 各项起步试验复用手柄回车，只允许在已确认的场地坐标内操作。 */
@@ -98,14 +79,6 @@ public final class AutoScenarios {
     return pad;
   }
 
-  private static void cancelArc(SimSession session, PoseState pose) {
-    selectAndStart(session, pose, "arc");
-    session.hold("运行中取消前行驶", GamepadState.xbox(), 0.55);
-    session.disable();
-    session.waitFor(
-        "等待取消", () -> session.output("Auto/Result").equals("CANCELLED") && pose.healthy());
-  }
-
   private static void selectAndStart(SimSession session, PoseState pose, String route) {
     preview(session, pose, route);
     start(session);
@@ -113,9 +86,7 @@ public final class AutoScenarios {
 
   private static void preview(SimSession session, PoseState pose, String route) {
     session.reportOnTimeout("Auto/Result", "Auto/Reason", "RobotState/Power/Profile");
-    var mode = Mode.AUTO;
-    if (route.equals("practice-obstacle")) mode = Mode.UTILITY;
-    session.select(mode, route);
+    session.select(Mode.UTILITY, route);
     session.waitFor("路线预览与定位", () -> pose.healthy() && session.output("Auto/Name").equals(route));
   }
 
@@ -132,7 +103,10 @@ public final class AutoScenarios {
   }
 
   private static void waitForStop(SimSession session) {
-    session.waitFor("路线终态", () -> !session.output("Auto/Result").equals("RUNNING"));
+    session.waitFor(
+        "路线终态",
+        () -> !session.output("Auto/Result").equals("RUNNING"),
+        () -> session.number("Auto/Duration") + 2 * session.integer("Auto/Gates") + 3);
     session.hold("观察停车", GamepadState.xbox(), 0.35);
   }
 }

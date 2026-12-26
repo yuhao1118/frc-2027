@@ -41,7 +41,7 @@ def prepare_corvus(binary_override):
 
 
 def integrate_ctre(generated, class_name):
-    # Keep only the constants + native CTRE subclass. Drive is our sole Commands v2 Subsystem.
+    # Keep only the constants + native CTRE subclass. Drive owns the drivetrain resource in Commands v3.
     generated = generated.replace("import first.robot.subsystems.CommandSwerveDrivetrain;\n", "")
     generated = re.sub(
         r"    /\*\*\n     \* Creates a CommandSwerveDrivetrain instance\..*?\n    }\n",

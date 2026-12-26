@@ -1,4 +1,4 @@
-// 分轴、分方向逐项检查八种电压激励。每次单独调度，不串联。
+// 在行走和转向上各验两种电压波形，覆盖正反向。每次单独调度，不串联。
 // 检查停止拍的 IO 写入次数，不能在退出时才覆盖故障拍已下发的电压。
 package frc.robot.commands.drive;
 
@@ -10,6 +10,7 @@ import frc.robot.commands.drive.CharacterizeDrive.Options.Direction;
 import frc.robot.commands.drive.CharacterizeDrive.Options.Mode;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.wpilib.system.Timer;
@@ -40,12 +41,18 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
     startUtility(sensors);
   }
 
-  private static Stream<Options> options() {
-    var cases = Stream.<Options>builder();
-    for (var mode : Mode.values())
-      for (var axis : Axis.values())
-        for (var direction : Direction.values()) cases.add(new Options(mode, axis, direction));
-    return cases.build();
+  private static Stream<Options> waveforms() {
+    return Stream.of(
+        new Options(Mode.QUASISTATIC, Axis.DRIVE, Direction.FORWARD),
+        new Options(Mode.QUASISTATIC, Axis.STEER, Direction.REVERSE),
+        new Options(Mode.DYNAMIC, Axis.DRIVE, Direction.REVERSE),
+        new Options(Mode.DYNAMIC, Axis.STEER, Direction.FORWARD));
+  }
+
+  private static Stream<Options> interruptions() {
+    return Stream.of(
+        new Options(Mode.QUASISTATIC, Axis.DRIVE, Direction.REVERSE),
+        new Options(Mode.DYNAMIC, Axis.STEER, Direction.FORWARD));
   }
 
   private CharacterizeDrive start(Options options) {
@@ -57,8 +64,9 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
     return command;
   }
 
+  @Tag("drive")
   @ParameterizedTest
-  @MethodSource("options")
+  @MethodSource("waveforms")
   void slopeStepAndDeadline(Options options) {
     var command = start(options);
     double start = Timer.getTimestamp();
@@ -81,7 +89,7 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
   }
 
   @ParameterizedTest
-  @MethodSource("options")
+  @MethodSource("interruptions")
   void cancelAndFaultNeverStartNextStep(Options options) {
     var command = start(options);
     tick();

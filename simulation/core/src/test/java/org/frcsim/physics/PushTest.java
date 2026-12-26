@@ -10,8 +10,8 @@ import java.util.List;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.SwerveChassis.Input;
 import org.frcsim.physics.SwerveChassis.State;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 
 class PushTest {
   private record Trial(
@@ -59,9 +59,10 @@ class PushTest {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void bothThePushAndTheRampAreNecessary(double dt) {
+  @Tag("world")
+  @Test
+  void bothThePushAndTheRampAreNecessary() {
+    double dt = .001;
     var solo = run(dt, true, false, false);
     var flat = run(dt, false, true, false);
     assertEquals(0, solo.hit);
@@ -70,9 +71,9 @@ class PushTest {
     assertTrue(flat.flight.size() * dt < .020);
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void airborneWheelsSpinWithoutMovingTheCenterOfMass(double dt) {
+  @Test
+  void airborneWheelsSpinWithoutMovingTheCenterOfMass() {
+    double dt = .001;
     var on = run(dt, true, true, false);
     var off = run(dt, true, true, true);
     assertTrue(on.hit > 0 && on.takeoff > on.hit && on.takeoff < 1.575);

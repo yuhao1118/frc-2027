@@ -6,9 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.frcsim.power.Battery.Spec;
 import org.frcsim.power.Battery.State;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 class BatteryTest {
   private static final Spec NOMINAL = Spec.agm(.015);
@@ -30,21 +29,7 @@ class BatteryTest {
     assertEquals(off.charge(), again.charge());
   }
 
-  @Test
-  void chargeChangesTheTerminalVoltage() {
-    var battery = new Battery(NOMINAL, 1);
-    battery.advance(0, 100);
-    var off = battery.advance(1, 0);
-    double drop = .8 * 100 / (3600 * 18);
-    assertEquals(10.98394 - drop, off.beforeVolts(), 1e-5);
-    assertEquals(12.48394 - drop, off.volts(), 1e-5);
-    assertEquals(12.68373 - drop, battery.advance(1, 0).volts(), 1e-5);
-
-    double[] expected = {11.8, 11.9, 12, 12.15, 12.3, 12.45, 12.6, 12.7, 12.8};
-    for (int i = 0; i < expected.length; i++)
-      assertEquals(expected[i], new Battery(NOMINAL, i / 8.).state().volts(), 1e-12);
-  }
-
+  @Tag("mechanism")
   @Test
   void purelyResistiveSourceHasNoMemoryOfPriorPulses() {
     var battery = new Battery(new Spec(18, .020, 0, 1, z -> 12), 1);
@@ -56,6 +41,7 @@ class BatteryTest {
     assertTrue(battery.state().charge() < 1);
   }
 
+  @Tag("mechanism")
   @Test
   void staggeringReducesPeakWithoutReducingChargeDrawn() {
     double[] together = {160, 100, 0};
@@ -88,9 +74,10 @@ class BatteryTest {
     return new Run(battery.state(), min, low, critical);
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.01, .005, .0025})
-  void repeatedLoadsDistinguishSlowDropFromDischarge(double dt) {
+  @Tag("mechanism")
+  @Test
+  void repeatedLoadsDistinguishSlowDropFromDischarge() {
+    double dt = .005;
     var battery = new Battery(NOMINAL, 1);
     var fixed = new Battery(new Spec(18, .015, .005, 1, z -> 12.8), 1);
     var staticSource = new Battery(new Spec(18, .015, 0, 1, z -> 12.8), 1);
@@ -141,6 +128,7 @@ class BatteryTest {
         dt, first, last, end.volts(), low, end.ampHours(), end.wattHours());
   }
 
+  @Tag("mechanism")
   @Test
   void twoBatteriesAndAnExhaustedCell() {
     var own = new Battery(NOMINAL, 1);

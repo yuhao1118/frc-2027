@@ -1,8 +1,12 @@
 # AdvantageScope 布局
 
-`drive.json / vision.json / auto.json` 使用 AdvantageScope 4.x 保存布局结构。导入布局后打开实际日志：手动 SIM 默认写到 `logs/`，`simAcceptance` 则打开终端输出的本次 `source.wpilog`；场地页使用官方内置 `FRC:Axes` 通用坐标网格，无需私有机器人模型或 2027 场地资产。
+`auto.json` 由 AdvantageScope 27.0.0-beta-2 导出。`drive.json` 与 `vision.json` 沿用 4.x 原生布局，27 版的 ascope CLI 不能直接导入它们。三者的场地页用内置 `FRC:Axes` 坐标网格，不依赖私有模型。
 
-四种颜色对应 GroundTruth、FusedPose、OdometryOnly、TargetPose，均为固定蓝方坐标。底盘图显示速度/供电，视觉图显示残差与决定，自动图显示阶段和灯效来源。批量 harness 日志没有完整灯效/调度数据，这些曲线只在完整 Robot 日志中出现。
+导入匹配版本的布局，打开本次 `source.wpilog`。运行 `simAcceptance` 后按终端输出找文件，手动 SIM 则看 `logs/`。
+
+`auto.json` 的蓝线是 `/RealOutputs/Auto/Phase`，表示轨迹进度秒数。机器人等待过门时它可以停住，实际耗时看横轴。
+
+四种颜色对应 GroundTruth、FusedPose、OdometryOnly、TargetPose，均为固定蓝方坐标。底盘图显示速度/供电，视觉图显示残差与决定，自动图显示阶段和灯效来源。灯效与调度信息取自完整 Robot 日志。
 
 布局采用 AdvantageScope 原生保存格式，直接在软件中导入和调整。字段绑定按实际日志键维护，不添加版本、来源数量或 JSON 结构的项目检查器；导入与交互结果按实际运行记录填写。
 
@@ -42,7 +46,7 @@
 | 轮载与托底 | 左轴是四轮法向力，右轴是 13 个部件的竖直支撑力，单位均为 N。0–3 是左、右、前、后梁，4–11 按左前、右前、左后、右后，每角两条。12 是保险杠。若轮载降到零，梁上仍托着车重，车就架住了。先看持续时长，再判断能否靠惯性滑过 |
 | 轮速与腾空 | 左轴轮速 rad/s，右轴紫色为质心沿场地 X 的速度，橙色为竖直速度，单位 m/s。下方 `GroundedMask` 的 15 代表四轮都承重，0 代表四轮均无支撑。确认真腾空还要核对车底也没有受力，并满足[连续子步要求](../../specs/20261221-frc-simulation/test-plan.md#直坡与托底) |
 
-车壳和白色虚圈按新轮绘制，白圈只作直径参考。换梁高或轮径后看日志生成的轮轴位置、青黄轮廓、间隙和受力。侧面看到梁与顶缝重合时，先看粉点和 `BodySupportNewtons`，避免透视误判。旧 r4 日志没有这些三维字段，请搭配 [r4 原布局](https://github.com/yuhao1118/frc-2027/tree/08e72020da6dfd47f3ca27fe5be65f8ac0956722/dashboards/advantagescope) 或历年布局的平面车。
+车壳和白色虚圈按新轮绘制，白圈只作直径参考。换梁高或轮径后看日志生成的轮轴位置、青黄轮廓、间隙和受力。侧面看到梁与顶缝重合时，先看粉点和 `BodySupportNewtons`，避免透视误判。
 
 ## 历年场地
 

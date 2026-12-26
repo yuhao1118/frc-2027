@@ -37,6 +37,27 @@ public final class TrajectoryConstants {
         speed, force * config.numModules / config.massKG, omega, moment / config.MOI);
   }
 
+  // 只给单目标参考轨迹留出反馈纠偏余量。搜索、跟随及多点区间仍以 navigationLimits 为界。
+  static PathConstraints goalTrackingLimits(PathConstraints limits, RobotConfig config) {
+    double accel = Math.min(limits.maxAccelerationMPSSq(), trackingAcceleration());
+    var module = config.moduleConfig;
+    var motor = module.driveMotor;
+    double noLoad =
+        motor.getVelocity(module.torqueLoss, motor.nominalVoltage) * module.wheelRadiusMeters;
+    double speed = noLoad - Drive.TRANSLATION_KP * PASS_TOLERANCE_METERS;
+    return new PathConstraints(
+        Math.min(limits.maxVelocityMPS(), speed),
+        accel,
+        limits.maxAngularVelocityRadPerSec(),
+        limits.maxAngularAccelerationRadPerSecSq());
+  }
+
+  // 一个反馈响应时间内，由加速度引起的位移不超过过门容差。
+  static double trackingAcceleration() {
+    double response = 1 / Drive.TRANSLATION_KP;
+    return 2 * PASS_TOLERANCE_METERS / (response * response);
+  }
+
   // 过点门控参数。
   public static final double PASS_TOLERANCE_METERS = 0.10;
   public static final double SETTLE_POSITION_METERS = 0.03;

@@ -17,6 +17,7 @@ import java.util.List;
 import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import practice.Practice;
@@ -164,8 +165,8 @@ public final class ArenaChecks {
         last.integer(ARENA + "ContactCount"),
         truth(last),
         last.summary("Auto/Result", "Auto/Reason"));
-    CourseChecks.reference(run, "obstacle", "standard");
-    AutoChecks.finish(run, "practice-obstacle");
+    CourseChecks.reference(run, "obstacle");
+    AutoChecks.finish(run, "practice-obstacle", new Pose2d(15.2, 4, Rotation2d.ZERO));
     assertEquals(0, last.integer(ARENA + "ContactCount"));
     int island =
         find(
@@ -190,7 +191,10 @@ public final class ArenaChecks {
     run.checkMode("TELEOPERATED", "Teleop");
     var frames = run.active();
     var end = truth(frames.getLast());
-    assertTrue(truth(frames.getFirst()).getX() > 2.04, "开始驾驶前已被搬回原处");
+    var start = truth(frames.getFirst());
+    assertTrue(start.getTranslation().getDistance(new Translation2d(1, 5)) > .04, "开始驾驶前已被搬回原处");
+    assertTrue(Math.abs(start.getRotation().getDegrees()) > 1.5, "自动中断前未转向");
+    assertTrue(frames.stream().anyMatch(f -> Math.abs(f.number("Driver/Turn")) > .1), "没有修正朝向");
     assertTrue(frames.stream().anyMatch(f -> f.number("Driver/Forward") < -.1), "没有倒车操作");
     var previous = frames.getFirst();
     for (var f : frames) {
@@ -198,28 +202,9 @@ public final class ArenaChecks {
           truth(f).getTranslation().getDistance(truth(previous).getTranslation()) < .10, "回程发生跳变");
       previous = f;
     }
-    assertEquals(0, Math.hypot(end.getX() - 2, end.getY() - 2), .03, "未开回原处");
+    assertEquals(0, Math.hypot(end.getX() - 1, end.getY() - 5), .03, "未开回原处");
     assertEquals(0, end.getRotation().getDegrees(), 1.5);
     assertTrue(frames.getLast().modelSpeed() < .1);
-  }
-
-  public static void blocked(SimLog run) {
-    run.checkMode("AUTONOMOUS", "straight");
-    var frames = run.active();
-    int begin = find(frames, 0, "启动跟随", f -> f.event("FollowTrajectory", "INITIALIZE"));
-    int hit = hit(frames, "Block");
-    assertTrue(hit > begin);
-    var last = frames.getLast();
-    System.out.printf(
-        "挡墙后 %s，估计 x=%.3f，真值 x=%.3f%n",
-        last.summary("Auto/Result", "Auto/Reason"),
-        last.pose("RobotState/Pose/FusedPose").getX(),
-        truth(last).getX());
-    assertTrue(frames.stream().allMatch(f -> truth(f).getX() < 2.73));
-    assertTrue(
-        List.of("TIMEOUT", "FAULT").contains(last.output("Auto/Result")),
-        "实际被墙挡住，自动意外结束 " + last.output("Auto/Result"));
-    assertEquals("Idle", last.output("Drive/Request"));
   }
 
   public static void grip(SimLog run) {
@@ -261,14 +246,14 @@ public final class ArenaChecks {
         travel,
         wheelDistance(last, first, config.wheelRadiusMeters()));
     assertTrue(travel > 1 && last.modelSpeed() < .1);
-    if (condition.equals("slick")) {
+    var tires = WorldOptions.read(Exercise.GRIP).tires();
+    if (tires.grip() == .5) {
       assertEquals(config.friction() * .5, first.number(PHYSICS + "Friction"), 1e-9);
       assertTrue(peakSlip > .25 && maxGap > .02, "激励不足以观察打滑");
-    } else if (condition.equals("heavy"))
-      assertEquals(config.massKg() * 1.2, first.number(PHYSICS + "MassKg"), 1e-9);
-    else if (condition.equals("worn")) {
-      assertEquals(config.wheelRadiusMeters() * .98, radius, 1e-9);
     }
+    if (condition.equals("heavy"))
+      assertEquals(config.massKg() * 1.2, first.number(PHYSICS + "MassKg"), 1e-9);
+    if (tires.wearMm() == 1.016) assertEquals(config.wheelRadiusMeters() * .98, radius, 1e-9);
     if (radius < config.wheelRadiusMeters())
       checkWear(frames.subList(launch, frames.size()), config.wheelRadiusMeters(), radius, wheel);
   }
@@ -434,7 +419,7 @@ public final class ArenaChecks {
             .sum());
   }
 
-  private static int hit(List<Frame> frames, String obstacle) {
+  public static int hit(List<Frame> frames, String obstacle) {
     return find(
         frames,
         0,

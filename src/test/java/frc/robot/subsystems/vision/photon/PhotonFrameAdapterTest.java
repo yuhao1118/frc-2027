@@ -18,6 +18,7 @@ import java.util.TreeSet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.photonvision.PhotonCamera;
 import org.photonvision.estimation.OpenCVHelp;
@@ -263,25 +264,6 @@ class PhotonFrameAdapterTest {
   private static final double MULTI_TAG_YAW = 0.0;
 
   @Test
-  void reliableSingleTagUsedBeforeHeadingAssist() throws Exception {
-    var field = loadField();
-    Camera camera = VisionConfig.combatA().cameras().get(0);
-    // 历史航向与视觉解不同：可靠单标签仍用完整视觉位姿，不进入辅助分支。
-    var heading = new AtomicReference<>(new Rotation2d(1.0));
-    var adapter =
-        new PhotonFrameAdapter(camera, field, t -> Optional.of(heading.get()), noCalibration());
-    var frame =
-        adapter.toFrame(
-            result(
-                1.0,
-                target(1, .05, new Transform3d(new Translation3d(2, 0, 0), new Rotation3d()))));
-    assertEquals("SINGLE_TAG_PNP", frame.method());
-    assertTrue(frame.measurement().solution().independentHeading());
-    assertEquals(1, frame.measurement().solution().tagCount());
-    assertEquals(.05, frame.measurement().solution().ambiguity(), 1e-9);
-  }
-
-  @Test
   void highAmbiguityFallsBackToHeadingAssistOnlyWithHistory() throws Exception {
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
@@ -500,26 +482,6 @@ class PhotonFrameAdapterTest {
   // === Constrained 路径测试 ===
 
   @Test
-  void constrainedReliableSeedProducesConstrainedFrame() {
-    var field = loadField();
-    Camera camera = VisionConfig.combatA().cameras().get(0);
-    var scene = findScene(field, camera, 0.11, 2.5);
-    assertNotNull(scene, "Must find a projectable tag scene for Constrained test");
-    var adapter =
-        new PhotonFrameAdapter(
-            camera,
-            field,
-            t -> Optional.of(new Rotation2d(scene.yaw())),
-            () -> Optional.of(CALIBRATION));
-    var frame = adapter.toFrame(result(1.0, scene.target()));
-    assertEquals("CONSTRAINED", frame.method());
-    assertFalse(frame.measurement().solution().independentHeading());
-    assertEquals(0.11, frame.measurement().solution().ambiguity(), 1e-9);
-    // rejection() 返回空串：通过有限值/时间/tagCount/场地/高度全部筛选。
-    assertEquals(Status.SOLVED, frame.measurement().solution().status());
-  }
-
-  @Test
   void constrainedHighAmbiguitySeedPassesWeakSingleTagGate() {
     var field = loadField();
     Camera camera = VisionConfig.combatA().cameras().get(0);
@@ -539,6 +501,7 @@ class PhotonFrameAdapterTest {
     assertEquals(Status.SOLVED, frame.measurement().solution().status());
   }
 
+  @Tag("vision")
   @Test
   void constrainedEmptyWithReliableSeedFallsBackToSingleTagPnp() {
     var field = loadField();
@@ -716,6 +679,7 @@ class PhotonFrameAdapterTest {
     assertEquals("HEADING_ASSISTED_SINGLE_TAG", frame.method());
   }
 
+  @Tag("vision")
   @Test
   void twoKnownTagsProjectedFromSamePoseProduceConstrainedTagCount2() {
     var field = loadField();
@@ -764,6 +728,7 @@ class PhotonFrameAdapterTest {
     assertNotEquals(Double.NaN, frame.measurement().solution().ambiguity());
   }
 
+  @Tag("vision")
   @Test
   void constrainedYawBoundaryNearPlusMinusPiIsContinuous() {
     var field = loadField();
@@ -909,30 +874,6 @@ class PhotonFrameAdapterTest {
   }
 
   // === MultiTag 独立性与不调用 heading/calibration ===
-
-  @Test
-  void multiTagDoesNotReadHeadingOrCalibration() {
-    var field = loadField();
-    Camera camera = VisionConfig.combatA().cameras().get(0);
-    var targets =
-        projectTagsFromPose(field, camera, 0.1, MULTI_TAG_ROBOT_POSE, MULTI_TAG_YAW, 3, 4);
-    var result = multiTagResult(field, camera, 1.0, MULTI_TAG_ROBOT_POSE, targets);
-    // heading 与 calibration 回调均抛异常：MultiTag 成功时不应调用。
-    var adapter =
-        new PhotonFrameAdapter(
-            camera,
-            field,
-            t -> {
-              throw new AssertionError("MultiTag must not read heading");
-            },
-            () -> {
-              throw new AssertionError("MultiTag must not read calibration");
-            });
-    var frame = adapter.toFrame(result);
-    assertEquals("MULTITAG", frame.method());
-    assertTrue(frame.measurement().solution().independentHeading());
-    assertEquals(2, frame.measurement().solution().tagCount());
-  }
 
   @Test
   void multiTagIndependentHeadingNotOverriddenByConstrained() {

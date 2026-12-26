@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import limelight.LimelightCameraRig;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.photonvision.PhotonCamera;
 import org.wpilib.fields.Field;
@@ -61,6 +62,7 @@ class MixedVisionTest {
     assertTrue(HAL.initialize());
   }
 
+  @Tag("vision")
   @Test
   void defaultsAndDuplicateDevicesAreCheckedBeforeOpeningCameras() {
     for (var config : List.of(VisionConfig.combatA(), VisionConfig.combatB())) {
@@ -82,6 +84,7 @@ class MixedVisionTest {
         () -> new VisionConfig("same-device", List.of(RIGHT, sameCamera)));
   }
 
+  @Tag("vision")
   @Test
   void configuredRealReadersUseLogicalNamesAndCloseWithoutHardware() {
     var other = new Camera("another", Backend.LIMELIGHT, "limelight-unplugged", MOUNT);
@@ -97,6 +100,7 @@ class MixedVisionTest {
     }
   }
 
+  @Tag("vision")
   @Test
   void bothSimulatorsDeliverTheCorrectRobotPoseAfterMovingTheModel() {
     var config = new VisionConfig("mixed", List.of(RIGHT, LEFT));
@@ -115,6 +119,7 @@ class MixedVisionTest {
     }
   }
 
+  @Tag("vision")
   @Test
   void bothSimulatorsProjectTheSameTagFromTheTiltedBody() {
     var tag = new Pose3d(4, 2, .5, new Rotation3d(0, 0, Math.PI));

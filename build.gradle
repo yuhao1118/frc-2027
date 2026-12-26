@@ -91,9 +91,6 @@ def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
 // Set to true to use debug for simulation including JNI
 wpi.java.runSimWithDebugJni = false
 
-// Set this to true to enable desktop support.
-def includeDesktopSupport = true
-
 // Configuration for AdvantageKit
 task(replayWatch, type: JavaExec) {
     mainClass = "org.littletonrobotics.junction.ReplayWatch"
@@ -129,13 +126,67 @@ dependencies {
     annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
 }
 
+// 只筛两个普通 test。未标记的方法默认必跑，驾驶站输入和整车场景始终独立执行。
+def testTier = providers.gradleProperty('testTier').getOrElse('all')
+def groups = ['drive', 'course', 'world', 'vision', 'mechanism', 'pieces', 'state']
+def special = providers.gradleProperty('special')
+def selected = []
+if (!(testTier in ['all', 'required', 'withSpecial', 'special', 'advisory'])) {
+    throw new GradleException("未知的 testTier: $testTier")
+}
+if (special.isPresent()) {
+    selected = special.get().split(',', -1).toList()
+    if (testTier != 'required' || !groups.containsAll(selected)) {
+        throw new GradleException("special 仅与 -PtestTier=required 连用，按逗号选择 $groups")
+    }
+}
+allprojects {
+    tasks.withType(Test).configureEach {
+        if (name != 'test') return
+        if (testTier == 'advisory' && path != ':simulation:test') {
+            doFirst { throw new GradleException('补充对照请用 :simulation:test -PtestTier=advisory') }
+        }
+        useJUnitPlatform {
+            switch (testTier) {
+                case 'required':
+                    excludeTags(*(['advisory'] + (groups - selected)))
+                    break
+                case 'withSpecial':
+                    excludeTags('advisory')
+                    break
+                case 'special':
+                    includeTags(*groups)
+                    break
+                case 'advisory':
+                    includeTags('advisory')
+                    break
+            }
+        }
+    }
+}
+
+// Choreo 固定从工作目录下的 deploy 读取。测试数据仅放进隔离工作目录。
+def testWorkspace = layout.buildDirectory.dir('test-work')
+def stageTestFiles = tasks.register('stageTestFiles', Sync) {
+    into testWorkspace
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from('src/main') {
+        include 'deploy/choreo/*.traj', 'navigation/**', 'resources/frc/robot/field/*.properties'
+        into 'src/main'
+    }
+    from('src/test/fixtures') { into 'src/main/deploy' }
+    from('simulation/fields/practice') {
+        include '*.json'
+        into 'simulation/fields/practice'
+    }
+    from(stageDeploy) { into 'build/deploy/robot' }
+}
+
 test {
-    dependsOn stageDeploy
-    inputs.dir('src/main/navigation')
-    inputs.files(stageDeploy)
+    inputs.files(stageTestFiles)
+    workingDir testWorkspace
     // 缩短普通桌面测试的 JIT 预热，给 Phoenix 信号与 5 ms 物理线程留出运行时间。
     jvmArgs '-XX:TieredStopAtLevel=1'
-    useJUnitPlatform()
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
 }
 
@@ -181,10 +232,8 @@ jar {
     if (defaultWorld != 'practice') exclude 'fields/practice-*.json'
     // 按布局的原图核对资源只给桌面类路径。实车包继续只保留所选图备份。
     exclude 'navigation/**', 'frc/robot/opmode/utility/ResponseOpModes*.class', 'frc/robot/commands/drive/DriveResponse*.class'
-    // 动态练习目前只在 SIM 放行。历史自动仅供桌面回归和回放。
-    def omit = ['HoldAuto','ArcOpMode','StraightOpMode','ExampleOpMode',
-                'PracticeNavigateToGoalOpMode','PracticeThreePostOpMode',
-                'OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
+    // 动态练习只在桌面放行，实车包和源码备份一起排除。
+    def omit = ['PracticeNavigateToGoalOpMode', 'PracticeThreePostOpMode']
     omit.each { entry ->
         exclude "frc/robot/opmode/auto/${entry}*.class"
     }

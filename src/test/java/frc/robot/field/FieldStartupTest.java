@@ -1,4 +1,4 @@
-// 启动记录按布局标识恢复，只有完全缺表的旧日志可以走历史默认值。
+// 启动记录必须给出布局和版本，短程还须声明课程。
 // 训练版核对物理标签、场地尺寸及原生变换关闭后的隔离。
 package frc.robot.field;
 
@@ -8,6 +8,7 @@ import choreo.trajectory.SwerveSample;
 import choreo.util.ChoreoAllianceFlipUtil;
 import frc.robot.field.FieldAssembly.Startup;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
 import org.wpilib.fields.Fields;
@@ -17,12 +18,11 @@ import practice.Practice;
 
 class FieldStartupTest {
   @Test
-  void requiresBothFieldsOrNeither() {
+  void requiresCurrentSchemaAndLayout() {
     var input = new Startup(null);
     var table = new LogTable(0);
-    input.fromLog(table);
-    assertEquals("FRC_2026_REBUILT_WELDED", input.layout);
-    table.put("Schema", 1);
+    assertThrows(IllegalArgumentException.class, () -> input.fromLog(table));
+    table.put("Schema", 2);
     assertThrows(IllegalArgumentException.class, () -> input.fromLog(table));
     var missingSchema = new LogTable(0);
     missingSchema.put("LayoutId", Practice.VERSION);
@@ -37,8 +37,7 @@ class FieldStartupTest {
     assertEquals(Practice.VERSION, input.layout);
     assertEquals(2, input.schema);
     current.put("Schema", 1);
-    input.fromLog(current);
-    assertEquals(1, input.schema);
+    assertThrows(IllegalArgumentException.class, () -> input.fromLog(current));
     assertThrows(IllegalArgumentException.class, () -> FieldAssembly.start("unknown"));
     var mismatch =
         assertThrows(IllegalArgumentException.class, () -> FieldAssembly.start("practice-v2"));
@@ -56,6 +55,7 @@ class FieldStartupTest {
     replay.fromLog(table);
     try (var scene = FieldAssembly.start(replay.layout, replay.schema == 3)) {
       assertTrue(scene.shortCourse());
+      assertFalse(scene.fullPractice());
       assertEquals(4, scene.field().getTags().size());
       for (int id : new int[] {3, 4, 11, 12}) assertTrue(scene.field().getTagPose(id).isPresent());
     }
@@ -71,6 +71,7 @@ class FieldStartupTest {
         () -> FieldAssembly.start("sim-FRC_2025_REEFSCAPE_WELDED", true));
   }
 
+  @Tag("course")
   @Test
   void rejectsUnknownKeysAndOtherFenceVersionsBeforeChangingFlipper() {
     var prior = ChoreoAllianceFlipUtil.getFlipper();
@@ -101,7 +102,8 @@ class FieldStartupTest {
       assertEquals(id, FieldDefinition.forWorld(season.season, "").layoutId());
       try (var loaded = FieldAssembly.start(id)) {
         assertEquals(id, loaded.layoutId());
-        assertTrue(loaded.supportsNavigation());
+        assertFalse(loaded.fullPractice());
+        assertTrue(loaded.alignmentPose().isEmpty(), id);
         var field = loaded.field();
         var red = blue.flipped();
         var preview = FieldTransforms.forAlliance(blue.getPose(), true);
@@ -138,7 +140,7 @@ class FieldStartupTest {
     var prior = ChoreoAllianceFlipUtil.getFlipper();
     try (var scene = FieldAssembly.start(Practice.VERSION)) {
       assertEquals(Practice.VERSION, scene.layoutId());
-      assertTrue(scene.supportsNavigation());
+      assertTrue(scene.fullPractice());
       var field = scene.field();
       assertEquals(14, field.getTags().size());
       assertEquals(16.518, field.getFieldLength());

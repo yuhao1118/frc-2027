@@ -94,8 +94,8 @@ public final class PowerManager implements AutoCloseable {
         inputs.connected && Double.isFinite(inputs.voltageVolts) && inputs.voltageVolts > 0;
     voltage = inputs.controllerVolts;
     if (useDistribution) voltage = inputs.voltageVolts;
-    if (inputs.present) evaluate(clock.getAsDouble());
-    offline.set(inputs.present && !useDistribution);
+    evaluate(clock.getAsDouble());
+    offline.set(!useDistribution);
     limited.set(protection == PowerProfile.CONSERVE);
     severe.set(protection == PowerProfile.CRITICAL);
   }
@@ -104,7 +104,7 @@ public final class PowerManager implements AutoCloseable {
     var requested = intent.get();
     var profile = protection;
     if (protection == PowerProfile.NORMAL) profile = requested;
-    boolean missing = !inputs.present || inputs.version == 0 || !motors.complete();
+    boolean missing = !motors.complete();
     state.accept(new Snapshot(requested, profile, reason, voltage, motors, missing));
   }
 
@@ -139,8 +139,6 @@ public final class PowerManager implements AutoCloseable {
 
   private boolean healthy() {
     if (voltage <= PowerConfig.RECOVERY_VOLTS) return false;
-    // 旧日志没有供电电流，只按电压推演。
-    if (inputs.version == 0) return true;
     return motors.complete() && motors.amps() < PowerConfig.RECOVERY_AMPS;
   }
 
@@ -159,9 +157,8 @@ public final class PowerManager implements AutoCloseable {
 
   private void checkConservation(double now) {
     boolean weak = conserve.update(voltage < PowerConfig.CONSERVE_VOLTS, now);
-    boolean overloadActive =
-        overload.update(inputs.version > 0 && motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
-    if (inputs.version > 0 && !motors.complete()) {
+    boolean overloadActive = overload.update(motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
+    if (!motors.complete()) {
       reason = "MISSING_CURRENT";
     } else if (overloadActive) {
       reason = "OVERLOAD";

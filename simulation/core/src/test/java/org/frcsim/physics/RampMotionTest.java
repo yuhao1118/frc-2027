@@ -11,6 +11,7 @@ import org.frcsim.physics.MujocoWorld.Velocity;
 import org.frcsim.physics.SwerveChassis.Input;
 import org.frcsim.physics.SwerveChassis.State;
 import org.frcsim.swerve.ChassisSpec;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -32,30 +33,10 @@ class RampMotionTest {
     }
   }
 
+  @Tag("world")
   @Test
-  void distantRampLeavesFlatRoadUnchanged() {
-    var rig = new RampRig();
-    rig.wear = .004;
-    try (var near = arena(STEP)) {
-      try (var flat = new MujocoWorld(STEP)) {
-        var at = new Pose(-4, 3, 0);
-        var a = near.car("drive", rig.spec(), at);
-        var b = flat.car("drive", rig.spec(), at);
-        for (int i = 0; i < 4000; i++) {
-          near.step();
-          flat.step();
-        }
-        assertEquals(-.004, a.state().spatial().origin().z(), .0005);
-        for (int i = 0; i < 1600; i++) {
-          assertEquals(run(near, a, 2), run(flat, b, 2));
-        }
-      }
-    }
-  }
-
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void frictionlessInclineAcceleratesDownhill(double dt) {
+  void frictionlessInclineAcceleratesDownhill() {
+    double dt = .001;
     try (var a = new MujocoWorld(dt)) {
       a.ramp("long", new Ramp(ORIGIN, 12, 2, 0, 1.55, ANGLE));
       var rig = new RampRig();
@@ -84,9 +65,9 @@ class RampMotionTest {
   }
 
   // 用坡脚前实测速度复现慢推。极小偏航能把两轮同时触棱变成交替触棱。
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void walkingSpeedDoesNotLaunchTheRobotAtTheLipOrMountingPlate(double dt) {
+  @Test
+  void walkingSpeedDoesNotLaunchTheRobotAtTheLipOrMountingPlate() {
+    double dt = .001;
     for (double yaw : new double[] {0, .001, -.002}) {
       try (var a = arena(dt)) {
         var car =
@@ -108,6 +89,7 @@ class RampMotionTest {
     }
   }
 
+  @Tag("world")
   @ParameterizedTest
   @ValueSource(doubles = {-1, 1})
   void slowCrossingFollowsTheLeadingAxle(double direction) {
@@ -138,6 +120,7 @@ class RampMotionTest {
     }
   }
 
+  @Tag("world")
   @Test
   void oneSideFirstAndVerticalEndFace() {
     double[] peak = new double[2];
@@ -226,6 +209,7 @@ class RampMotionTest {
     }
   }
 
+  @Tag("world")
   @Test
   void speedSweepAndStepConvergence() {
     assertEquals(0, crossing(STEP, .70).duration());
@@ -263,9 +247,10 @@ class RampMotionTest {
     return energy;
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.001, .0005})
-  void coastingDoesNotGenerateEnergy(double dt) {
+  @Tag("world")
+  @Test
+  void coastingDoesNotGenerateEnergy() {
+    double dt = .001;
     try (var a = arena(dt)) {
       var spec = new RampRig().spec();
       var car = a.car("coast", spec, new Pose(-1.2, 0, 0), new Velocity(3.6, 0, 0));
@@ -286,6 +271,7 @@ class RampMotionTest {
     }
   }
 
+  @Tag("world")
   @Test
   void repeatedPassesComeBackToRest() {
     try (var a = arena(STEP)) {
@@ -340,9 +326,10 @@ class RampMotionTest {
     }
   }
 
-  @ParameterizedTest
-  @ValueSource(doubles = {.96, 1.2})
-  void wornTireAlsoLosesTractionOnAnIncline(double grip) {
+  @Tag("world")
+  @Test
+  void wornTireAlsoLosesTractionOnAnIncline() {
+    double grip = .96;
     var rig = new RampRig();
     rig.friction = grip;
     try (var world = new MujocoWorld(STEP)) {

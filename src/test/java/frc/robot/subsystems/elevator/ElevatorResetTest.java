@@ -22,6 +22,7 @@ import java.util.concurrent.locks.LockSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
@@ -198,6 +199,7 @@ class ElevatorResetTest {
     }
   }
 
+  @Tag("mechanism")
   @Test
   void resetsFromTopOfTravel() {
     setUpExternalModel();

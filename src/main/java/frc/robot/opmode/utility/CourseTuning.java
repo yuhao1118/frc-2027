@@ -1,6 +1,6 @@
 // 固定训练路线的单次试调。禁用时按窗口确认申请，启动拍复核，命令只能取一次。
 // 采用值来自跟随器构造点，运行中的新报文不会改变快照或下一次启动资格。
-package frc.robot.opmode.auto;
+package frc.robot.opmode.utility;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
@@ -8,21 +8,26 @@ import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.commands.drive.FollowTrajectory.Result;
 import frc.robot.commands.drive.FollowTrajectory.Trial;
 import frc.robot.field.FieldAssembly;
+import frc.robot.opmode.auto.AutoFactory;
+import frc.robot.opmode.auto.PracticeRoutes;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
 import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.robotstate.PoseState;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.OpModeOption;
 import org.wpilib.hardware.hal.RobotMode;
 
-public final class CourseTuning implements Trial {
-  public static final String SPRINT = "tune-sprint";
-  public static final String SLALOM = "tune-slalom";
-  public static final String DOUBLE_EIGHT = "tune-double-eight";
+public final class CourseTuning implements Trial, AutoCloseable {
+  static final String SPRINT = "tune-sprint";
+  static final String SLALOM = "tune-slalom";
+  static final String DOUBLE_EIGHT = "tune-double-eight";
 
-  public enum Option {
+  enum Option {
     SPRINT(CourseTuning.SPRINT, PracticeRoutes.SPRINT, "kpXy"),
     SLALOM(CourseTuning.SLALOM, PracticeRoutes.SLALOM, "kpHeading"),
     DOUBLE_EIGHT(CourseTuning.DOUBLE_EIGHT, PracticeRoutes.DOUBLE_EIGHT, "kpXy");
@@ -44,23 +49,18 @@ public final class CourseTuning implements Trial {
     }
   }
 
-  public static List<String> hiddenUtilities(Mode mode) {
-    // 回放只按源 ID 找入口。具体资格由记录中的身份、场地和驾驶站状态重算。
-    if (mode == Mode.REPLAY
-        || supports(
-            mode,
-            CourseTuningInputs.team(mode),
-            FieldAssembly.selectedLayout(mode),
-            FieldAssembly.selectedShortCourse(mode))) {
-      return List.of();
-    }
-    return List.of(SPRINT, SLALOM, DOUBLE_EIGHT);
+  public static final List<String> UTILITIES = List.of(SPRINT, SLALOM, DOUBLE_EIGHT);
+
+  public static boolean supported(Mode mode) {
+    return CourseTuningInputs.supported(mode.name(), CourseTuningInputs.team(mode));
   }
 
-  static boolean supports(Mode mode, int team, String layout, boolean shortCourse) {
-    return FieldAssembly.PRACTICE.equals(layout)
-        && !shortCourse
-        && CourseTuningInputs.supported(mode.name(), team);
+  public boolean supported() {
+    return CourseTuningInputs.supported(inputs.mode, inputs.team);
+  }
+
+  public boolean simulated() {
+    return inputs.mode.equals("SIM");
   }
 
   private enum State {
@@ -139,7 +139,41 @@ public final class CourseTuning implements Trial {
   private boolean armed;
   private boolean running;
 
+  private final CourseTuningInputs inputs = new CourseTuningInputs();
+
   CourseTuning() {}
+
+  public CourseTuning(Mode mode, FieldAssembly layout) {
+    inputs.start(mode, layout.fullPractice());
+    // 初始化也会单独写一拍，源身份和注册时的修订号从这拍起可见。
+    inputs.read();
+  }
+
+  public void readInputs(
+      AutoFactory factory, Optional<Alliance> alliance, PoseState pose, double now) {
+    inputs.read();
+    var selected = Option.selected(RobotState.getRobotMode(), RobotState.getOpModeId());
+    Tuning limits = null;
+    if (selected != null) limits = factory.defaultTuning(selected.route).orElse(null);
+    boolean ready = limits != null && stationReady(alliance) && pose.healthy();
+    var speed = pose.getVelocity();
+    boolean stationary =
+        Math.hypot(speed.vx, speed.vy) <= TrajectoryConstants.SETTLE_SPEED_METERS_PER_SECOND
+            && Math.abs(speed.omega) <= TrajectoryConstants.SETTLE_OMEGA_RADIANS_PER_SECOND;
+    update(inputs, now, selected, limits, RobotState.isDisabled(), ready, stationary);
+  }
+
+  static boolean stationReady(Optional<Alliance> alliance) {
+    return RobotState.isDSAttached()
+        && !RobotState.isFMSAttached()
+        && !RobotState.isEStopped()
+        && alliance.orElse(null) == Alliance.BLUE;
+  }
+
+  @Override
+  public void close() {
+    inputs.close();
+  }
 
   /** 每拍仅在位姿和原始输入都已更新后调用。启动时命令已入队，尚未执行。 */
   void update(
@@ -150,11 +184,6 @@ public final class CourseTuning implements Trial {
       boolean disabled,
       boolean ready,
       boolean stationary) {
-    if (inputs.boot.isEmpty()) {
-      // 旧日志没有这一组输入。普通模式继续回算，调参入口不能退回默认值。
-      if (selected != null) throw new IllegalArgumentException("缺少调参入口的源输入");
-      return;
-    }
     boolean changed = current != null && revision != inputs.revision;
     revision = inputs.revision;
     boolean starting = wasDisabled && !disabled;

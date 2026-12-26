@@ -12,7 +12,6 @@ import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.commands.drive.FollowTrajectory.Result;
 import frc.robot.field.FieldTransforms;
-import frc.robot.opmode.auto.CourseTuning.Option;
 import frc.robot.pathplanning.PathfindingRig;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
@@ -30,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.Tag;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Coroutine.WaitResult;
@@ -130,80 +130,6 @@ class AutoFactoryTest {
     assertTrue(scheduler.isRunning(graph));
   }
 
-  @Test
-  void tuningRequiresPracticeDriverStationAndBlueAlliance() {
-    var blue = Optional.of(Alliance.BLUE);
-    assertTrue(AutoFactory.tuningStationReady(blue));
-    assertFalse(AutoFactory.tuningStationReady(Optional.empty()));
-    assertFalse(AutoFactory.tuningStationReady(Optional.of(Alliance.RED)));
-    try {
-      DriverStationSim.setFmsAttached(true);
-      DriverStationSim.notifyNewData();
-      assertFalse(AutoFactory.tuningStationReady(blue));
-      DriverStationSim.setFmsAttached(false);
-      // notifyNewData 会把模拟驾驶站重新连上。这里只刷新框架缓存。
-      DriverStationSim.setDsAttached(false);
-      DriverStationBackend.refreshData();
-      assertFalse(AutoFactory.tuningStationReady(blue));
-      DriverStationSim.setDsAttached(true);
-      DriverStationSim.setEStop(true);
-      DriverStationSim.notifyNewData();
-      assertFalse(AutoFactory.tuningStationReady(blue));
-    } finally {
-      DriverStationSim.setFmsAttached(false);
-      DriverStationSim.setDsAttached(true);
-      DriverStationSim.setEStop(false);
-      DriverStationSim.notifyNewData();
-    }
-  }
-
-  @Test
-  void attachingFmsDuringATrialCancelsAndStopsTheDrive() {
-    var trial = new CourseTuning();
-    var inputs = new CourseTuningInputs();
-    inputs.mode = "SIM";
-    inputs.team = 6766;
-    inputs.boot = "a".repeat(32);
-    inputs.registered = true;
-    var limits = TrajectoryConstants.followerTuning();
-    var option = Option.SPRINT;
-    trial.update(inputs, 0, option, limits, true, true, true);
-    trial.update(inputs, .2, option, limits, true, true, true);
-    var packet = "v1|" + inputs.boot + "|1|" + "b".repeat(32) + "|course-sprint|kpXy|1|";
-    inputs.capture(packet + "1|0", 1);
-    trial.update(inputs, .3, option, limits, true, true, true);
-    inputs.capture(packet + "2|1", 2);
-    trial.update(inputs, .4, option, limits, true, true, true);
-    trial.update(
-        inputs, .5, option, limits, false, AutoFactory.tuningStationReady(alliance()), true);
-    var command =
-        new FollowTrajectory(
-                drive,
-                pose,
-                option.route,
-                () -> Optional.of(line(1)),
-                this::alliance,
-                true,
-                Timer::getTimestamp)
-            .forTrial(trial);
-    scheduler.schedule(command);
-    tick(2);
-    assertEquals(Result.RUNNING, command.result());
-    try {
-      DriverStationSim.setFmsAttached(true);
-      DriverStationSim.notifyNewData();
-      trial.update(
-          inputs, .52, option, limits, false, AutoFactory.tuningStationReady(alliance()), false);
-      tick(1);
-      assertEquals(Result.CANCELLED, command.result());
-      assertEquals(Reason.CANCELLED, command.reason());
-      assertTrue(io.stopped);
-    } finally {
-      DriverStationSim.setFmsAttached(false);
-      DriverStationSim.notifyNewData();
-    }
-  }
-
   @AfterEach
   void stop() {
     scheduler.cancelAll();
@@ -245,7 +171,7 @@ class AutoFactoryTest {
     return Optional.of(side);
   }
 
-  // 赛季路线示例。外层不占用机构，底盘依次交给跟随、停车等待和续段。
+  // 两段共用一次联盟选择。外层不占用机构，底盘依次交给跟随、停车等待和续段。
   private Command twoLines(int gate, String next) {
     return Command.noRequirements(coroutine -> runTwoLines(coroutine, gate, next))
         .whenExited(
@@ -356,6 +282,7 @@ class AutoFactoryTest {
     assertEquals(1, reads);
   }
 
+  @Tag("course")
   @Test
   void redUsesFinalSettleAndFreezesAlliance() {
     side = Alliance.RED;
@@ -414,40 +341,6 @@ class AutoFactoryTest {
   }
 
   @Test
-  void rejectedAtGateDoesNotWaitOrRetry() {
-    lift.initialized = false;
-    var command = begin(1, "next");
-    lift.initialized = true;
-    tick(50);
-    assertDidNotContinue(command);
-    assertEquals(Reason.REQUEST_FAILED, first.reason());
-    assertEquals("RESETTING", action.blockedBy());
-    assertEquals(1, requests);
-    assertTrue(io.stopped);
-  }
-
-  @Test
-  void cancellingRootFailsHandoff() {
-    var command = begin(1, "next");
-    scheduler.cancel(graph);
-    tick(5);
-    assertDidNotContinue(command);
-    assertEquals(Status.CANCELLED, action.status());
-    assertTrue(io.stopped);
-  }
-
-  @Test
-  void interruptionDoesNotWithdrawAnotherRequest() {
-    var command = begin(1, "next");
-    var replacement = root.request(Goal.LOWER);
-    scheduler.cancel(command);
-    tick(5);
-    assertDidNotContinue(command);
-    assertEquals(Status.RUNNING, replacement.status());
-    assertTrue(io.stopped);
-  }
-
-  @Test
   void losingDriveReleasesOnlyOurAction() {
     var command = begin(1, "next");
     var lock = drive.lockWheels();
@@ -480,21 +373,8 @@ class AutoFactoryTest {
   }
 
   @Test
-  void invalidOrDuplicateGateCannotReplaceTheFirstCallback() {
-    var path = factory.first("first", alliance());
-    assertThrows(IllegalArgumentException.class, () -> path.onGate(0, () -> fail()));
-    path.onGate(1, () -> requests++);
-    assertThrows(IllegalArgumentException.class, () -> path.onGate(1, () -> fail()));
-    scheduler.schedule(path);
-    tick(30);
-    io.distanceMeters = .2;
-    tick(5);
-    assertEquals(1, requests);
-  }
-
-  @Test
   void stationaryRobotTimesOutAndRescheduleStartsFresh() {
-    var path = (FollowTrajectory) factory.command("first");
+    var path = factory.command("first");
     scheduler.schedule(path);
     tick(270);
     assertEquals(Reason.GATE_TIMEOUT, path.reason());
@@ -512,23 +392,25 @@ class AutoFactoryTest {
 
   @Test
   void invalidStartsDoNotMoveOrReset() {
-    var missing = (FollowTrajectory) factory.command("missing");
+    var missing = factory.command("missing");
     scheduler.schedule(missing);
     tick(2);
     assertEquals(Reason.MISSING_TRAJECTORY, missing.reason());
-    var empty = (FollowTrajectory) factory.command("empty");
+    var empty = factory.command("empty");
     scheduler.schedule(empty);
     tick(2);
     assertEquals(Reason.EMPTY_TRAJECTORY, empty.reason());
-    scheduler.schedule(factory.command("Hold"));
-    tick(2);
-    assertTrue(io.locked);
-    scheduler.schedule(factory.command("typo"));
-    tick(2);
-    assertTrue(io.stopped);
+    for (var unknown : List.of(factory.first("typo", alliance()), factory.command("typo"))) {
+      scheduler.schedule(unknown);
+      tick(2);
+      assertEquals(Reason.UNKNOWN_ROUTE, unknown.reason());
+      assertEquals(Result.FAULT, unknown.result());
+      assertEquals(0, pose.getPose().getX(), .001);
+      assertTrue(io.stopped);
+    }
     io.connected = false;
     tick(15);
-    var unhealthy = (FollowTrajectory) factory.command("first");
+    var unhealthy = factory.command("first");
     scheduler.schedule(unhealthy);
     tick(2);
     assertEquals(Reason.POSE_UNHEALTHY, unhealthy.reason());
@@ -536,80 +418,33 @@ class AutoFactoryTest {
   }
 
   @Test
-  void missingGateIsExplicitAndNewRunHasNoStaleResult() {
-    var command = begin(3, "next");
-    assertDidNotContinue(command);
-    assertEquals(Result.SUCCESS, first.result());
-    assertNull(action);
-    assertEquals(0, requests);
+  void invalidContinuationStopsBeforeFirstReset() {
+    var command = twoLines(1, "typo");
     scheduler.schedule(command);
-    tick(2);
-    assertTrue(scheduler.isRunning(command));
-    assertEquals(Result.RUNNING, first.result());
-    assertEquals(Reason.NONE, first.reason());
-  }
-
-  @Test
-  void switchingModeDoesNotLeaveAWaitingRequest() {
-    var command = begin(1, "next");
-    DriverStationSim.setRobotMode(RobotMode.TELEOPERATED);
-    DriverStationSim.notifyNewData();
     tick(4);
     assertDidNotContinue(command);
-    assertEquals(Status.CANCELLED, action.status());
-    assertTrue(io.stopped);
-  }
-
-  @Test
-  void stalePoseDuringHandoffStopsAndWithdraws() {
-    var command = begin(1, "next");
-    io.timestampOffset = -.4;
-    tick(20);
-    assertDidNotContinue(command);
-    assertFalse(pose.healthy());
-    assertEquals(Status.CANCELLED, action.status());
-    assertTrue(io.stopped);
-  }
-
-  @Test
-  void invalidContinuationStopsBeforeFirstReset() {
-    for (String name : List.of("Hold", "typo")) {
-      var command = twoLines(1, name);
-      scheduler.schedule(command);
-      tick(4);
-      assertDidNotContinue(command);
-      assertEquals(0, pose.getPose().getX(), .001);
-      assertTrue(io.stopped);
-      assertFalse(io.locked);
-    }
-  }
-
-  @Test
-  void unknownSegmentHasItsOwnReason() {
-    var path = factory.first("typo", alliance());
-    scheduler.schedule(path);
-    tick(2);
-    assertEquals(Reason.UNKNOWN_ROUTE, path.reason());
-    assertEquals(Result.FAULT, path.result());
     assertEquals(0, pose.getPose().getX(), .001);
     assertTrue(io.stopped);
+    assertFalse(io.locked);
   }
 
+  @Tag("course")
   @Test
   void separateGateCallbacksRunOncePerPassAndRestart() {
     var passed = new ArrayList<Integer>();
-    var path =
-        factory
-            .first("first", alliance())
-            .onGate(1, () -> passed.add(1))
-            .onGate(2, () -> passed.add(2));
+    var path = factory.first("first", alliance());
+    assertThrows(IllegalArgumentException.class, () -> path.onGate(0, () -> fail()));
+    path.onGate(1, () -> passed.add(1)).onGate(2, () -> passed.add(2));
+    assertThrows(IllegalArgumentException.class, () -> path.onGate(1, () -> fail()));
     for (int run = 0; run < 2; run++) {
       passed.clear();
       scheduler.schedule(path);
       tick(30);
       assertTrue(passed.isEmpty());
       io.distanceMeters += .2;
-      tick(25);
+      tick(5);
+      assertEquals(List.of(1), passed);
+      tick(20);
       assertEquals(List.of(1), passed);
       io.distanceMeters += .2;
       tick(40);

@@ -53,15 +53,14 @@ Java 源目录和包目录用小写，如 `robotstate`、`pathplanning`。公开
 
 先让读者看到对外行为，再展开私有细节。命令按开始、每周期、完成或取消来读。方法里把同一步的计算放在一起，用空行隔开不同阶段。长公式或分支挡住主流程时，把能独立说清的步骤提成方法。只有一行转发、名字又没增加信息时，优先直接调用。
 
-[ExampleOpMode](../../src/main/java/frc/robot/opmode/auto/ExampleOpMode.java) 在去程完成、等待电梯之后，有这样一段返程判断。
+[AutoFactoryTest](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java) 的两段自动示例在等电梯后检查返程条件。
 
 ```java
-if (!container.poseState().healthy() || !lift.ready()) {
+if (!pose.healthy() || !action.ready()) {
   return;
 }
 
-Logger.recordOutput("Auto/Example", "BACK");
-var back = factory.next("back", side, out.endPose());
+continuation = factory.next(next, frozen, first.endPose());
 ```
 
 先看出哪两种情况不能返程，再读返程从哪里开始。请求被替换、离开目标等细节由 `Action` 判断。若自动程序也逐项重写这些条件，下一次修改就容易漏掉一处。

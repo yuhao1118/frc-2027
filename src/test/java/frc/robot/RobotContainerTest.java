@@ -11,6 +11,8 @@ import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.PathfindingRig;
+import frc.robot.pathplanning.RoutePlanner.Point;
+import frc.robot.pathplanning.RoutePlanner.Request;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
@@ -97,6 +99,7 @@ class RobotContainerTest {
   private Drive drive;
   private RobotContainer container;
   private int cameraReads;
+  private boolean cameraConnected = true;
   private double volts = 12;
   private final PowerState powerState = new PowerState();
 
@@ -123,8 +126,6 @@ class RobotContainerTest {
     poseState = new PoseState(Timer::getTimestamp);
     PowerIO power =
         (inputs, amps) -> {
-          inputs.present = true;
-          inputs.version = 1;
           inputs.voltageVolts = volts;
           inputs.connected = true;
         };
@@ -148,6 +149,7 @@ class RobotContainerTest {
               @Override
               public void updateInputs(VisionIOInputs inputs) {
                 cameraReads++;
+                inputs.setCamera("front-left", cameraConnected, new int[0], 0, new CameraFrame[0]);
               }
             },
             field,
@@ -318,6 +320,19 @@ class RobotContainerTest {
     tick();
     container.afterScheduler();
     assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
+
+    cameraConnected = false;
+    io.odometryValid = false;
+    cycle();
+    var faults = container.healthState().getIssues();
+    assertEquals(
+        List.of("POSE_UNHEALTHY", "ELEVATOR_DISCONNECTED", "CAMERA_DISCONNECTED/front-left"),
+        faults);
+    cameraConnected = true;
+    io.odometryValid = true;
+    cycle();
+    assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
+    assertEquals(3, faults.size());
   }
 
   @Test
@@ -479,6 +494,7 @@ class RobotContainerTest {
 
   @Test
   void allianceSetsFieldDirectionAcrossDisableAndReconnect() {
+    assertTrue(container.alliance().isEmpty());
     setMode(RobotMode.TELEOPERATED, false);
     driver.reset = true;
     driver.robotRelative = true;
@@ -487,6 +503,11 @@ class RobotContainerTest {
     for (var station :
         List.of(AllianceStationID.RED_1, AllianceStationID.BLUE_2, AllianceStationID.UNKNOWN)) {
       setAlliance(station);
+      switch (station) {
+        case RED_1 -> assertEquals(Alliance.RED, container.alliance().orElseThrow());
+        case BLUE_2 -> assertEquals(Alliance.BLUE, container.alliance().orElseThrow());
+        default -> assertTrue(container.alliance().isEmpty());
+      }
       driver.connected = false;
       tick();
       assertTrue(io.stopped);
@@ -513,29 +534,26 @@ class RobotContainerTest {
   }
 
   @Test
-  void nativeAllianceReflectsDriverStationUnknownRedBlueUnknown() {
-    // 容器 alliance() 直接返回框架原生 Optional，未知保持 empty 不被兜底为蓝。
-    setAlliance(AllianceStationID.UNKNOWN);
-    assertTrue(container.alliance().isEmpty());
-    setAlliance(AllianceStationID.RED_1);
-    assertEquals(Alliance.RED, container.alliance().orElseThrow());
-    setAlliance(AllianceStationID.BLUE_2);
-    assertEquals(Alliance.BLUE, container.alliance().orElseThrow());
-    setAlliance(AllianceStationID.UNKNOWN);
-    assertTrue(container.alliance().isEmpty());
-  }
-
-  @Test
   void autonomousReservesDriveAndUtilityNeverRunsTeleopOutputs() {
-    startDriving();
+    startAligned();
+    driver.forward = 1;
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
-    var auto = container.autoFactory().command("Hold");
+    var goal = new Point(pathfinding.planner.map().goal(), true, true, 2, 2);
+    var auto =
+        container
+            .autoFactory()
+            .pathfind(new Request("goal", FieldAssembly.PRACTICE, List.of(goal)));
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;
     tick();
     assertSame(auto, owner());
+    assertEquals(1, pathfinding.planner.requestId());
+    assertTrue(io.stopped);
+    tick();
+    assertSame(auto, owner());
+    assertEquals(1, pathfinding.submitted);
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
     scheduler.cancelAll();
     setMode(RobotMode.UTILITY, true);

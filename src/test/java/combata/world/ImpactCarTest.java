@@ -6,43 +6,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import combata.impact.ImpactCar;
 import combata.installation.ChassisAssembly;
-import combata.world.WorldOptions.Exercise;
 import frc.robot.subsystems.drive.DriveConfig;
-import java.util.List;
-import java.util.Properties;
 import layout.ArenaLayout;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import practice.Obstacles;
 import practice.Practice;
 
 class ImpactCarTest {
-  @Test
-  void testCarOnlyExistsForTheTwoFixedImpacts() {
-    for (String name : List.of("practice", "2024", "2025", "2026")) {
-      var p = new Properties();
-      p.setProperty("frc.field", name);
-      var manual = WorldOptions.parse(Exercise.MANUAL, p);
-      assertTrue(manual.impactTrial().isEmpty());
-      WorldOptionsTest.place(manual);
-    }
-    for (var exercise : List.of(Exercise.CONTACT, Exercise.RAMP)) {
-      var p = WorldOptionsTest.practiceOptions();
-      assertTrue(WorldOptions.parse(exercise, p).impactTrial().isEmpty());
-      if (exercise == Exercise.CONTACT) p.setProperty("frc.sim.condition", "side");
-      else p.setProperty("frc.sim.condition", "push");
-      var options = WorldOptions.parse(exercise, p);
-      var start = options.impactTrial().orElseThrow().start();
-      WorldOptionsTest.place(options);
-      p.setProperty("frc.sim.pose", start.getX() + "," + start.getY() + ",0");
-      assertThrows(
-          IllegalArgumentException.class,
-          () -> WorldOptionsTest.place(WorldOptions.parse(exercise, p)));
-    }
-  }
-
+  @Tag("world")
   @Test
   void pushBrakesAtTheDeadlineAndRestartStartsANewRun() {
     try (var arena = practice()) {
@@ -62,6 +37,7 @@ class ImpactCarTest {
     }
   }
 
+  @Tag("world")
   @Test
   void startMustClearTheRampButAnotherCarCanPushUsOntoIt() {
     try (var arena = practice()) {
@@ -91,7 +67,7 @@ class ImpactCarTest {
 
   private static MujocoWorld practice() {
     var arena = new MujocoWorld(PhysicsLoop.STEP);
-    Practice.build(new ArenaLayout(Practice.LENGTH, Practice.WIDTH, arena), false, false);
+    Practice.build(new ArenaLayout(Practice.LENGTH, Practice.WIDTH, arena), false);
     return arena;
   }
 }

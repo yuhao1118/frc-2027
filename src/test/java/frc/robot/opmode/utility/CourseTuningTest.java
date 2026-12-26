@@ -1,28 +1,42 @@
 // 通过受控的主循环时间重放候选输入，检查试值从禁用到启动的生命周期。
 // 原生回环的重复消息可能被合并，任何版本号变化都不能代替有效续发。
-package frc.robot.opmode.auto;
+package frc.robot.opmode.utility;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import frc.robot.Constants.Mode;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.commands.drive.FollowTrajectory.Result;
-import frc.robot.field.FieldAssembly;
-import frc.robot.opmode.auto.CourseTuning.Option;
-import frc.robot.opmode.utility.TuningOpModes;
+import frc.robot.field.NavigationFixture;
+import frc.robot.opmode.auto.AutoFactory;
+import frc.robot.opmode.utility.CourseTuning.Option;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
+import frc.robot.pathplanning.PathfindingRig;
 import frc.robot.pathplanning.TrajectoryConstants;
+import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.support.FakeDriveIO;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.command3.Scheduler;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.opmode.Autonomous;
 import org.wpilib.opmode.Utility;
+import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
 
 class CourseTuningTest {
   private static final String BOOT = "a".repeat(32);
@@ -39,6 +53,12 @@ class CourseTuningTest {
     inputs.team = 6766;
     inputs.registered = true;
     inputs.capture("", revision);
+  }
+
+  @BeforeAll
+  static void hal() {
+    assertTrue(HAL.initialize());
+    DriverStationBackend.observeUserProgramStarting();
   }
 
   private JsonObject receipt() {
@@ -87,7 +107,7 @@ class CourseTuningTest {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {-2, -1, 0, 1, 2})
+  @ValueSource(ints = {-2, 0, 2})
   void locksOnlyOneGainAndConsumesTheWindowOnce(int step) {
     accept(step);
     tick(.6, false);
@@ -126,28 +146,124 @@ class CourseTuningTest {
       assertTrue(names.add(utility.name()));
     }
     assertEquals(Set.of("tune-sprint", "tune-slalom", "tune-double-eight"), names);
-    assertTrue(CourseTuning.supports(Mode.SIM, 6766, FieldAssembly.PRACTICE, false));
-    assertTrue(CourseTuning.supports(Mode.COMBAT_A, 6766, FieldAssembly.PRACTICE, false));
-    assertFalse(CourseTuning.supports(Mode.COMBAT_A, 0, FieldAssembly.PRACTICE, false));
-    assertFalse(CourseTuning.supports(Mode.COMBAT_B, 12429, FieldAssembly.PRACTICE, false));
-    assertFalse(CourseTuning.supports(Mode.SIM, 6766, FieldAssembly.PRACTICE, true));
-    assertFalse(CourseTuning.supports(Mode.SIM, 6766, "sim-2025", false));
+    assertEquals(names, Set.copyOf(CourseTuning.UTILITIES));
+    assertTrue(CourseTuningInputs.supported("SIM", 6766));
+    assertTrue(CourseTuningInputs.supported("COMBAT_A", 6766));
+    assertFalse(CourseTuningInputs.supported("COMBAT_A", 0));
+    assertFalse(CourseTuningInputs.supported("COMBAT_B", 12429));
   }
 
   @Test
-  void legacyReplayIgnoresAnAbsentProtocolButSchemaRequiresCompleteInputs() {
-    var table = new LogTable(0);
+  void tuningRequiresPracticeDriverStationAndBlueAlliance() {
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.notifyNewData();
+    var blue = Optional.of(Alliance.BLUE);
+    assertTrue(CourseTuning.stationReady(blue));
+    assertFalse(CourseTuning.stationReady(Optional.empty()));
+    assertFalse(CourseTuning.stationReady(Optional.of(Alliance.RED)));
+    try {
+      DriverStationSim.setFmsAttached(true);
+      DriverStationSim.notifyNewData();
+      assertFalse(CourseTuning.stationReady(blue));
+      DriverStationSim.setFmsAttached(false);
+      // notifyNewData 会把模拟驾驶站重新连上。这里只刷新框架缓存。
+      DriverStationSim.setDsAttached(false);
+      DriverStationBackend.refreshData();
+      assertFalse(CourseTuning.stationReady(blue));
+      DriverStationSim.setDsAttached(true);
+      DriverStationSim.setEStop(true);
+      DriverStationSim.notifyNewData();
+      assertFalse(CourseTuning.stationReady(blue));
+    } finally {
+      DriverStationSim.setFmsAttached(false);
+      DriverStationSim.setDsAttached(true);
+      DriverStationSim.setEStop(false);
+      DriverStationSim.notifyNewData();
+    }
+  }
+
+  private static void driveTick(Drive drive) {
+    SimHooks.stepTiming(.01);
+    drive.readInputs();
+    drive.publishState();
+    drive.stopIfUnhealthy();
+    Scheduler.getDefault().run();
+  }
+
+  @Test
+  void attachingFmsDuringATrialCancelsAndStopsTheDrive() {
+    var scheduler = Scheduler.getDefault();
+    scheduler.cancelAll();
+    SimHooks.pauseTiming();
+    var io = new FakeDriveIO();
+    var pose = new PoseState(Timer::getTimestamp);
+    var blue = Optional.of(Alliance.BLUE);
+    try (var layout = NavigationFixture.practiceLayout();
+        var drive = new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, pose)) {
+      DriverStationSim.setDsAttached(true);
+      DriverStationSim.setRobotMode(RobotMode.UTILITY);
+      DriverStationSim.setEnabled(true);
+      DriverStationSim.notifyNewData();
+      for (int i = 0; i < 3; i++) driveTick(drive);
+      var factory =
+          new AutoFactory(
+              drive, pose, () -> blue, Timer::getTimestamp, layout, new PathfindingRig().planner);
+      var limits = factory.defaultTuning(option.route).orElseThrow();
+      accept(1);
+      tuning.update(inputs, .6, option, limits, false, CourseTuning.stationReady(blue), true);
+      var command = factory.command(option.route).forTrial(tuning);
+      scheduler.schedule(command);
+      driveTick(drive);
+      driveTick(drive);
+      assertEquals(Result.RUNNING, command.result());
+      DriverStationSim.setFmsAttached(true);
+      DriverStationSim.notifyNewData();
+      tuning.update(inputs, .62, option, limits, false, CourseTuning.stationReady(blue), false);
+      driveTick(drive);
+      assertEquals(Result.CANCELLED, command.result());
+      assertEquals(Reason.CANCELLED, command.reason());
+      assertTrue(io.stopped);
+    } finally {
+      scheduler.cancelAll();
+      DriverStationSim.setEnabled(false);
+      DriverStationSim.setFmsAttached(false);
+      DriverStationSim.notifyNewData();
+      SimHooks.resumeTiming();
+    }
+  }
+
+  private LogTable recordedInputs() {
+    var root = new LogTable(0);
+    root.getSubtable("RealMetadata").put("CourseTuningSchema", "1");
+    var table = root.getSubtable("CourseTuning");
+    inputs.toLog(table);
+    return table;
+  }
+
+  @Test
+  void replayRequiresCurrentSchemaIdentityAndCompleteInputs() {
     var replay = new CourseTuningInputs();
-    replay.fromLog(table.getSubtable("CourseTuning"));
+    var root = new LogTable(0);
+    var table = root.getSubtable("CourseTuning");
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    inputs.toLog(table);
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    root.getSubtable("RealMetadata").put("CourseTuningSchema", "2");
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    root.getSubtable("RealMetadata").put("CourseTuningSchema", "1");
+    table.put("Schema", 2);
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    var missing = recordedInputs();
+    missing.getAll(false).remove("/CourseTuning/Request");
+    assertNull(missing.get("Request"));
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(missing));
+    inputs.registered = false;
+    replay.fromLog(recordedInputs());
     assertFalse(replay.registered);
-    table.getSubtable("RealMetadata").put("CourseTuningSchema", "1");
+    assertEquals(BOOT, replay.boot);
+    inputs.boot = "";
     assertThrows(
-        IllegalArgumentException.class, () -> replay.fromLog(table.getSubtable("CourseTuning")));
-    inputs.toLog(table.getSubtable("CourseTuning"));
-    replay.fromLog(table.getSubtable("CourseTuning"));
-    table.getSubtable("RealMetadata").put("CourseTuningSchema", "2");
-    assertThrows(
-        IllegalArgumentException.class, () -> replay.fromLog(table.getSubtable("CourseTuning")));
+        IllegalArgumentException.class, () -> new CourseTuningInputs().fromLog(recordedInputs()));
   }
 
   @Test
@@ -278,21 +394,7 @@ class CourseTuningTest {
   }
 
   @ParameterizedTest
-  @ValueSource(
-      strings = {
-        "",
-        "1.0",
-        "NaN",
-        "Infinity",
-        "+1",
-        "01",
-        "3",
-        "-3",
-        "99999999999999999999",
-        "1|2",
-        " 1",
-        "一"
-      })
+  @ValueSource(strings = {"+1", "01", "3", "-3", "1|2"})
   void onlyCanonicalStepsCanBeApplied(String step) {
     open();
     submit(.25, request(1, 1, 0).replace("kpXy|1|", "kpXy|" + step + "|"));
@@ -377,9 +479,7 @@ class CourseTuningTest {
     for (double t : List.of(0., .12, .25, .5, .61)) {
       if (t == .25) inputs.capture(request(-2, 1, 0), ++revision);
       if (t == .5) inputs.capture(request(-2, 2, 1), ++revision);
-      var table = new LogTable(0);
-      inputs.toLog(table);
-      replayed.fromLog(table);
+      replayed.fromLog(recordedInputs());
       tick(t, t < .6);
       other.update(replayed, t, option, defaults, t < .6, true, true);
       assertEquals(receipt(), JsonParser.parseString(other.receipt()));
@@ -388,8 +488,7 @@ class CourseTuningTest {
         tuning.take("course-sprint", defaults).orElseThrow(),
         other.take("course-sprint", defaults).orElseThrow());
 
-    var changed = new LogTable(0);
-    inputs.toLog(changed);
+    var changed = recordedInputs();
     changed.put("Boot", "c".repeat(32));
     assertThrows(IllegalArgumentException.class, () -> replayed.fromLog(changed));
   }

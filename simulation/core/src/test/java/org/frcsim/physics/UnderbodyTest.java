@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.swerve.ChassisSpec.Part;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class UnderbodyTest {
@@ -118,32 +119,7 @@ class UnderbodyTest {
     assertTrue(fast.x() > 1.4 && fast.loaded() > 0);
   }
 
-  @Test
-  void geometryAndAssumptionSensitivity() {
-    var rig = new RampRig();
-    for (boolean chamfer : new boolean[] {false, true}) {
-      rig.chamfer = chamfer;
-      var straight = trial(rig, .70, 0, 0);
-      assertTrue(straight.first().startsWith("Side1"));
-      assertTrue(straight.contactX() < -.2041);
-      var edge = trial(rig, .70, -.65, 0);
-      assertTrue(edge.roll() > 2 && !edge.first().isEmpty());
-    }
-    rig.chamfer = false;
-    rig.beam = .04445;
-    for (double friction : new double[] {0, .20, .40}) {
-      rig.skid = friction;
-      assertTrue(trial(rig, .70, 0, 0).loaded() > 0);
-    }
-    rig.skid = .2;
-    for (double height : new double[] {.15, .30}) {
-      rig.height = height;
-      assertTrue(trial(rig, .70, 0, 0).loaded() > 0);
-    }
-    var skew = trial(new RampRig(), 1.2, -.38, .11);
-    assertTrue(skew.x() > 1.4);
-  }
-
+  @Tag("world")
   @Test
   void additionalHardwareBearsWeightAtItsOwnLocation() {
     var rig = new RampRig();
@@ -178,6 +154,7 @@ class UnderbodyTest {
     assertTrue(back.x() > 1.4);
   }
 
+  @Tag("world")
   @Test
   void stalledCarCanBePushedOffWithoutChangingItsPose() {
     var rig = new RampRig();

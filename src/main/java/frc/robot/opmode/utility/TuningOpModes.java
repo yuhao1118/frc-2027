@@ -4,8 +4,7 @@ package frc.robot.opmode.utility;
 
 import frc.robot.Robot;
 import frc.robot.opmode.RobotOpMode;
-import frc.robot.opmode.auto.CourseTuning;
-import frc.robot.opmode.auto.CourseTuning.Option;
+import frc.robot.opmode.utility.CourseTuning.Option;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.opmode.Utility;
 
@@ -19,13 +18,14 @@ public abstract class TuningOpModes extends RobotOpMode {
 
   @Override
   public final void disabledPeriodic() {
-    container.autoFactory().previewTuning(option);
+    container.autoFactory().preview(option.route);
   }
 
   @Override
   public final void start() {
     super.start();
-    Scheduler.getDefault().schedule(container.autoFactory().tuningCommand(option));
+    var command = container.autoFactory().command(option.route).forTrial(container.courseTuning());
+    Scheduler.getDefault().schedule(command);
   }
 
   @Utility(name = CourseTuning.SPRINT, group = "Tuning")

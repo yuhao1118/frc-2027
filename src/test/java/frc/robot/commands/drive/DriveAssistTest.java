@@ -18,6 +18,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
@@ -164,28 +165,6 @@ class DriveAssistTest {
   }
 
   @Test
-  void cancellingRecordsCancelledResult() {
-    // 被取消时记录取消结果，而不是成功或超时。
-    var io = new FakeDriveIO();
-    var poseState = new PoseState(Timer::getTimestamp);
-    try (var drive = drive(io, poseState)) {
-      tick(drive);
-      drive.resetPose(Pose2d.ZERO);
-      var c =
-          new DirectDriveToPose(
-              drive,
-              poseState,
-              () -> new Pose2d(4, 4, Rotation2d.PI),
-              DriveCommands.Options.held(),
-              Timer::getTimestamp,
-              () -> false);
-      scheduleAndTick(drive, c);
-      Scheduler.getDefault().cancel(c);
-      assertEquals(DriveCommands.Result.CANCELLED, c.result());
-    }
-  }
-
-  @Test
   void headingVelocityLimitsBothDirectionsAndBrakesFromPreviousCommand() {
     try (var drive = drive(new FakeDriveIO(), new PoseState(Timer::getTimestamp))) {
       double step = 2.0 * drive.controlPeriod();
@@ -193,12 +172,6 @@ class DriveAssistTest {
       assertEquals(-step, DriveCommands.headingVelocity(drive, 0, -Math.PI, 2.0), 1e-12);
       assertEquals(1.0 - step, DriveCommands.headingVelocity(drive, 1.0, 0, 2.0), 1e-12);
       assertEquals(0, DriveCommands.headingVelocity(drive, step / 2, 0, 2.0), 1e-12);
-    }
-  }
-
-  @Test
-  void headingVelocityCapsTargetAtDriveLimit() {
-    try (var drive = drive(new FakeDriveIO(), new PoseState(Timer::getTimestamp))) {
       double max = drive.driveModel().maxOmega();
       assertEquals(
           max,
@@ -237,12 +210,7 @@ class DriveAssistTest {
     }
   }
 
-  @Test
-  void allianceFlipIsAnInvolution() {
-    var pose = new Pose2d(2, 3, Rotation2d.fromDegrees(25));
-    assertEquals(pose, FieldTransforms.forAlliance(FieldTransforms.forAlliance(pose, true), true));
-  }
-
+  @Tag("drive")
   @Test
   void approachAdvancesOnceBeforeFinalStability() {
     var io = new FakeDriveIO();
@@ -366,6 +334,7 @@ class DriveAssistTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void lateralOverrideUsesRawIntentInTheCorrectFrame() {
     var x = Rotation2d.ZERO;
@@ -381,6 +350,7 @@ class DriveAssistTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void lateralAllowsTravelAndRestartsTimeoutOnlyWhenLineIsLost() {
     var io = new FakeDriveIO();

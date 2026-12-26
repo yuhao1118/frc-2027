@@ -6,7 +6,6 @@ import combata.impact.ImpactCar.Trial;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldDefinition;
-import frc.robot.subsystems.drive.DriveConfig;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
@@ -28,16 +27,7 @@ public record WorldOptions(
     double frameClearanceMm) {
   /** 新轮半径减去磨损量得到实际半径。倍率只作用于轮地摩擦。 */
   public record Tires(double grip, double wearMm) {
-    public static final Tires NEW = new Tires(1, 0);
-
-    static Tires parse(Properties properties, String condition) {
-      if (condition.equals("slick") || condition.equals("worn")) {
-        for (String key : Set.of("wheelGrip", "wheelWearMm"))
-          if (properties.containsKey("frc.sim." + key))
-            throw new IllegalArgumentException("-Pcondition=" + condition + " 不能同时指定 -P" + key);
-        if (condition.equals("slick")) return new Tires(.5, 0);
-        return new Tires(1, DriveConfig.combatA().drive().wheelRadiusMeters() * 1000 * .02);
-      }
+    static Tires parse(Properties properties) {
       double grip = number(properties, "wheelGrip", "1", "(0, 1]");
       double wear = number(properties, "wheelWearMm", "0", "[0, 5] mm");
       if (grip <= 0 || grip > 1) throw new IllegalArgumentException("wheelGrip 应在 (0, 1]");
@@ -60,7 +50,6 @@ public record WorldOptions(
   public enum Exercise {
     MANUAL,
     STANDARD,
-    DRIVE,
     ENDURANCE,
     RESPONSE,
     GRIP,
@@ -75,14 +64,14 @@ public record WorldOptions(
     OPTICS,
     VISION,
     OBSTACLE,
-    STRAIGHT,
-    BLOCKED,
+    POWER_CYCLE,
+    RESTART,
     COURSE_AUTO,
     COURSE_CANCEL,
     COURSE_BLOCKED,
     COURSE_SELECT;
 
-    public boolean course() {
+    private boolean course() {
       return this == COURSE_AUTO
           || this == COURSE_CANCEL
           || this == COURSE_BLOCKED
@@ -107,6 +96,7 @@ public record WorldOptions(
         };
     if (!allowed)
       throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
+    reject(properties, "pace");
     reject(properties, "trial");
     reject(properties, "defender");
     String defaultCondition = "nominal";
@@ -114,7 +104,7 @@ public record WorldOptions(
     String condition = properties.getProperty("frc.sim.condition", defaultCondition);
     if (exercise == Exercise.GRIP || exercise == Exercise.COURSE_AUTO) {
       boolean weakBattery = exercise == Exercise.COURSE_AUTO && condition.equals("weak");
-      if (!weakBattery && !Set.of("nominal", "heavy", "slick", "worn").contains(condition))
+      if (!weakBattery && !Set.of("nominal", "heavy").contains(condition))
         throw new IllegalArgumentException("未知抓地试验 " + condition);
     } else if (exercise == Exercise.RAMP) {
       if (!Set.of(
@@ -156,6 +146,13 @@ public record WorldOptions(
       if (historical || (exercise != Exercise.MANUAL && exercise != Exercise.STANDARD)) {
         throw new IllegalArgumentException("短程只能在训练场单目标寻路时选择");
       }
+    } else if (exercise == Exercise.POWER_CYCLE
+        || exercise == Exercise.VISION
+        || exercise == Exercise.RESTART) {
+      course = PracticeStart.SPRINT;
+      if (exercise == Exercise.RESTART) course = PracticeStart.SLALOM;
+      if (chosen && !course.id().equals(properties.getProperty("frc.sim.course")))
+        throw new IllegalArgumentException(exercise + " 需要 -Pcourse=" + course.id());
     } else if (exercise.course()
         || exercise == Exercise.MANUAL && chosen && world.equals("practice")) {
       course = PracticeStart.named(properties.getProperty("frc.sim.course"));
@@ -167,7 +164,7 @@ public record WorldOptions(
     } else {
       reject(properties, "course");
     }
-    var tires = Tires.parse(properties, condition);
+    var tires = Tires.parse(properties);
     if (!world.equals("practice")) reject(properties, "frameClearanceMm");
     double clearance = number(properties, "frameClearanceMm", "100", "大于轮胎磨损量，单位 mm");
     if (clearance <= tires.wearMm())

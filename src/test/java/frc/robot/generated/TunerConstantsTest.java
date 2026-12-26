@@ -12,6 +12,7 @@ import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class TunerConstantsTest {
@@ -28,6 +29,7 @@ class TunerConstantsTest {
               TunerConstants12429.BackLeft,
               TunerConstants12429.BackRight);
 
+  @Tag("drive")
   @Test
   void moduleWiringMatchesTheCalibratedChassis() {
     for (var drivetrain :
@@ -69,6 +71,7 @@ class TunerConstantsTest {
     assertFalse(module.EncoderInverted);
   }
 
+  @Tag("drive")
   @Test
   void allModulesUseTestChassisTransmissionAndCurrentLimits() {
     assertEquals(5.21, TunerConstants6766.kSpeedAt12Volts.in(MetersPerSecond), 1e-12);
@@ -89,6 +92,7 @@ class TunerConstantsTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void bothTeamsUsePhoenixFeedbackAndVoltageDefaults() {
     for (var module : MODULES) {
@@ -100,6 +104,7 @@ class TunerConstantsTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void driveGainsMatchInstalledRotorValues() {
     // drive 增益为转子单位电压值（Voltage 输出）。
@@ -115,6 +120,7 @@ class TunerConstantsTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void steerGainsMatchInstalledAzimuthValues() {
     // steer 增益作用在方位（齿轮比后），Voltage 输出；保留 UseClosedLoopSign。

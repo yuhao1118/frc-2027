@@ -66,10 +66,12 @@ if (streams != null && !(streams in ['true','false'])) {
     throw new GradleException('frc.sim.vision.streams 需要 true 或 false')
 }
 // 旧参数不能静默退化成单车试跑。
-if (providers.gradleProperty('defender').isPresent() || providers.systemProperty('frc.sim.defender').isPresent()) {
-    throw new GradleException('已移除自动防守，请去掉 -Pdefender 或 -Dfrc.sim.defender')
+['defender', 'trial', 'pace'].each { name ->
+    if (providers.gradleProperty(name).isPresent() || providers.systemProperty("frc.sim.${name}").isPresent()) {
+        throw new GradleException("已移除 -P${name} 和 -Dfrc.sim.${name}，请使用当前仿真选项")
+    }
 }
-['simWorld', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
+['simWorld', 'condition', 'battery', 'loadTiming', 'course',
  'wheelGrip', 'wheelWearMm', 'frameClearanceMm', 'driveOutput', 'steerOutput'].each { option ->
     def value = providers.gradleProperty(option).orNull
     if (value != null) {
@@ -85,12 +87,6 @@ if (streams != null) propertiesForSim['frc.sim.vision.streams'] = streams
 if (pose != null) propertiesForSim['frc.sim.pose'] = pose
 propertiesForSim['frc.sim.seed'] = seed
 propertiesForSim['frc.sim.input'] = scenario == null ? input : 'scenario'
-// 只有依赖旧 Auto 的回归会注册原 ID。手动、菜单验收及常规训练均用当前选项。
-if (scenario in ['example', 'example-cancel', 'straight', 'arc', 'disable', 'restart',
-                 'arena-straight', 'arena-blocked', 'arena-vision', 'pathfind-auto', 'pathfind-season-auto']
-        || (scenario != null && project.hasProperty('pace'))) {
-    propertiesForSim['frc.sim.legacyAutos'] = 'true'
-}
 // 名称用于证据路径。具体选项在 SimScenario 中校验，早于 HAL 和 Robot 的启动。
 if (scenario != null && !(scenario ==~ /[a-z][a-z0-9-]*/)) {
     throw new GradleException('场景名无效，使用 simScenarios 查看列表')
@@ -123,7 +119,6 @@ if (project.findProperty('course') == 'pathfind-short') {
             'pathfind-blind', 'pathfind-menu']))) {
         throw new GradleException('pathfind-short 只用于训练场的单目标寻路')
     }
-    propertiesForSim.remove('frc.sim.legacyAutos')
 }
 def simDirectory = layout.buildDirectory.dir("sim/$world").get().asFile
 def stageSimDeploy = tasks.register('stageSimDeploy', Sync) {
@@ -144,14 +139,8 @@ tasks.named('run', JavaExec) {
         }
     }
     if (System.getenv('AKIT_LOG_PATH') != null) return
-    if (project.hasProperty('trial')) throw new GradleException('视觉权重由车上的 VisionConfig 决定，请修改配置重新运行')
-    if (scenario == null && project.hasProperty('pace')) throw new GradleException('速度档只用于旧版路线回归，日常固定练习从 Utility 选择')
     dependsOn stageSimDeploy
     workingDir simDirectory
-    if (project.hasProperty('pace') && (!(scenario in ['course-auto','course-cancel','course-blocked','course-select']) ||
-            !(project.property('pace') in ['standard','open']))) {
-        throw new GradleException('pace 仅用于脚本选择 standard 或 open 自动')
-    }
     if (project.hasProperty('loadTiming') && (scenario != 'arena-power' || !(project.property('loadTiming') in ['together','stagger']))) {
         throw new GradleException('loadTiming 只用于 arena-power 的 together 或 stagger 动作')
     }

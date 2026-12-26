@@ -5,6 +5,7 @@ package org.frcsim.power;
 import static org.junit.jupiter.api.Assertions.*;
 
 import org.frcsim.power.Battery.Spec;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class PowerBusTest {
@@ -103,6 +104,7 @@ class PowerBusTest {
     assertEquals(9, otherBus.volts());
   }
 
+  @Tag("mechanism")
   @Test
   void deviceNamesAndPeriodsAreCheckedAtRegistration() {
     bus.register("Left", .005);

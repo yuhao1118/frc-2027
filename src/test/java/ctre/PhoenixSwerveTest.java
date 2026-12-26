@@ -12,11 +12,13 @@ import org.frcsim.physics.MujocoWorld.Velocity;
 import org.frcsim.physics.SwerveChassis.Spatial;
 import org.frcsim.physics.SwerveChassis.State;
 import org.frcsim.physics.Vector3;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.system.Timer;
 
 class PhoenixSwerveTest {
+  @Tag("world")
   @Test
   void deviceAxesFollowTheTiltedChassis() {
     assertTrue(HAL.initialize());

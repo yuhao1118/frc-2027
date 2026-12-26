@@ -5,11 +5,13 @@ package frc.robot.subsystems.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class VisionConvergenceTest {
   private final VisionConvergence convergence = new VisionConvergence();
 
+  @Tag("vision")
   @Test
   void differentSourcesCannotPoolFrames() {
     for (int i = 0; i < 14; i++) {
@@ -31,6 +33,7 @@ class VisionConvergenceTest {
     assertTrue(convergence.observe(1.48, HeadingSource.MULTI_TAG));
   }
 
+  @Tag("vision")
   @Test
   void conflictBlocksSameTimestampAndOlderConflictsDoNotEraseProgress() {
     convergence.conflict(1);

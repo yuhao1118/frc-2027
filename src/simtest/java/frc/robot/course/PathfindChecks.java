@@ -64,20 +64,31 @@ public final class PathfindChecks {
         "SUCCESS",
         done.output(PATH + "Result"),
         done.summary(PATH + "Reason", PATH + "RejectReason", PATH + "GenerationError"));
-    int accept = find(frames, init, "开始跟随", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
+    int accept = find(frames, init, "交付三桩轨迹", f -> f.integer("RealOutputs/Auto/Gates") == 16);
+    assertEquals("FOLLOWING", frames.get(accept + 1).output(PATH + "Stage"));
+    assertTrue(frames.get(accept + 1).time() - frames.get(init).time() < 1);
     var received = frames.get(accept);
     var moving = frames.subList(init, end + 1);
     assertTrue(done.time() - frames.get(init).time() <= 14);
     assertTrue(received.number(OUTPUT + "WaitSeconds") < 1);
     var goal = new Pose2d(6, 4, Rotation2d.ZERO);
     expected(received);
-    checkStart(run, init, accept);
+    // 轨迹首点必须等于交付当拍的融合位姿。这一拍仍保持停车，下一拍才开始跟随。
+    checkStart(run, init, accept + 1);
     checkMotion(moving, received, goal);
     checkStop(frames, end, goal, true);
     timing(moving, received);
 
     // 测量线固定在放线图上，接入阶段提前擦过后续标记不计。判据只读物理真值。
     double[][] marks = {
+      {1, 5, 0, 1},
+      {2, 6, 1, 0},
+      {3, 5, 0, -1},
+      {4, 4, 1, 0},
+      {5, 5, 0, 1},
+      {4, 6, -1, 0},
+      {3, 5, 0, -1},
+      {2, 4, -1, 0},
       {1, 5, 0, 1},
       {2, 6, 1, 0},
       {3, 5, 0, -1},
@@ -110,14 +121,19 @@ public final class PathfindChecks {
       if (i == 0) entrance = frames.get(index).time();
       int passed =
           find(frames, accept, "门事件 " + gate, f -> f.integer("RealOutputs/Auto/GateIndex") == gate);
-      var actual = frames.get(passed).pose(TRUTH);
-      if (i == 1 || i == 3 || i == 5) {
-        double heading = 45;
-        if (i == 3) heading = -45;
-        assertEquals(heading, actual.getRotation().getDegrees(), 1.5);
-      }
+      assertTrue(passed < end);
     }
-    assertEquals(8, done.integer("RealOutputs/Auto/GateIndex"));
+    assertEquals(16, done.integer("RealOutputs/Auto/GateIndex"));
+    // 跨 ±π 展开真值车头，终点同向不能代替转过了指定圈数。
+    double rotation = 0;
+    var prior = received.pose(TRUTH).getRotation();
+    for (var f : frames.subList(accept, end + 1)) {
+      var heading = f.pose(TRUTH).getRotation();
+      rotation += heading.minus(prior).getRadians();
+      prior = heading;
+    }
+    assertEquals(6 * 2 * Math.PI, rotation, Math.toRadians(1.5));
+    System.out.printf("累计真值自转 %.4f 圈，完成 16 门%n", rotation / (2 * Math.PI));
     System.out.printf(
         "接入 %.3f s，连续变向与停车 %.3f s%n", entrance - frames.get(init).time(), done.time() - entrance);
   }
@@ -127,9 +143,9 @@ public final class PathfindChecks {
     var before = run.before();
     int first =
         find(before, 0, "预览单点", f -> f.output("Auto/Name").equals(PathfindScenarios.OPTION));
-    long old = OpModeOption.makeId(RobotMode.AUTONOMOUS, "course-slalom".hashCode());
+    long invalid = OpModeOption.makeId(RobotMode.AUTONOMOUS, "invalid-selection".hashCode());
     int stale =
-        find(before, 0, "旧 Auto ID", f -> f.data().get("DriverStation/OpModeId", -1L) == old);
+        find(before, 0, "无效的 Auto ID", f -> f.data().get("DriverStation/OpModeId", -1L) == invalid);
     assertTrue(stale < first);
     assertTrue(
         find(before, stale, "清空选择", f -> f.data().get("DriverStation/OpModeId", -1L) == 0) < first);
@@ -149,7 +165,7 @@ public final class PathfindChecks {
       find(
           before.subList(stale, first),
           0,
-          "旧三桩 ID",
+          "不适用场地的三桩 ID",
           f -> f.data().get("DriverStation/OpModeId", -1L) == threePost);
       for (var frame : before) assertNotEquals("practice-three-post", frame.output("Auto/Name"));
     }
@@ -182,6 +198,10 @@ public final class PathfindChecks {
     }
   }
 
+  private static int firstPreview(SimLog run, String name) {
+    return find(run.before(), 0, "首次预览 " + name, f -> f.output("Auto/Name").equals(name));
+  }
+
   public static void auto(SimLog run) {
     run.checkMode("AUTONOMOUS", PathfindScenarios.OPTION);
     var preview = run.before().getLast();
@@ -190,19 +210,23 @@ public final class PathfindChecks {
     assertEquals(0., preview.number("RealOutputs/Auto/Duration"));
     assertEquals(0, preview.integer("RealOutputs/Auto/Gates"));
     assertEquals("", preview.output("Auto/TrajectoryName"));
-    if (preview.data().get("Field/Course", "").equals("pathfind-short")) {
-      assertEquals(0, preview.integer(OUTPUT + "RequestId"));
+    assertEquals(0, preview.integer(OUTPUT + "RequestId"));
+    boolean fullPractice =
+        preview.output("Simulation/Run/World").equals("practice")
+            && !preview.data().get("Field/Course", "").equals("pathfind-short");
+    String firstName = PathfindScenarios.OPTION;
+    if (fullPractice) firstName = "course-sprint";
+    int first = firstPreview(run, firstName);
+    for (var frame : run.before().subList(first, run.before().size())) {
+      assertFalse(frame.event("FollowTrajectory", "INITIALIZE"));
+      assertFalse(frame.event(COMMAND, "INITIALIZE"));
+      assertTrue(frame.modelSpeed() < .02);
+    }
+    if (!fullPractice) {
       success(run, true);
       return;
     }
-    int fixed =
-        find(
-            run.before(),
-            0,
-            "预览固定路线",
-            f ->
-                f.output("Auto/Name").equals("straight")
-                    && f.number("RealOutputs/Auto/Duration") > 0);
+    assertTrue(run.before().get(first).number("RealOutputs/Auto/Duration") > 0);
     assertEquals(
         0,
         preview
@@ -210,24 +234,19 @@ public final class PathfindChecks {
             .get("RealOutputs/Auto/Trajectory", Pose2d.struct, new Pose2d[] {Pose2d.ZERO})
             .length);
     int dynamic =
-        find(run.before(), fixed, "显示动态目标", f -> f.output(PATH + "Stage").equals("PREVIEW"));
+        find(run.before(), first, "显示动态目标", f -> f.output(PATH + "Stage").equals("PREVIEW"));
     int restored =
         find(
             run.before(),
             dynamic,
             "恢复固定预览",
             f ->
-                f.output("Auto/Name").equals("straight")
+                f.output("Auto/Name").equals("course-sprint")
                     && f.number("RealOutputs/Auto/Duration") > 0);
     var cleared = run.before().get(restored);
     assertEquals("INACTIVE", cleared.output(PATH + "Stage"));
     assertFalse(cleared.flag(OUTPUT + "Ready"));
     assertEquals(Pose2d.ZERO, cleared.pose("Auto/TargetPose"));
-    assertEquals(0, preview.integer(OUTPUT + "RequestId"));
-    for (var f : run.before().subList(fixed, run.before().size())) {
-      assertFalse(f.event(COMMAND, "INITIALIZE"));
-      assertTrue(f.modelSpeed() < .02);
-    }
     success(run, true);
   }
 

@@ -1,6 +1,6 @@
 # 部署资源
 
-主机器人队号为 6766。`choreo/` 保存官方 Choreo 项目和 `straight`、`arc`、`back` 三条练习轨迹。脚本回归中的 `example` 先走 `straight`，等电梯就绪后用 `back` 返回。`back` 不单独登记为驾驶站选项。开发者在官方应用中制作、求解并导出，不手改轨迹样本。完整赛季路线留到 2027 开题后设计。
+主机器人队号为 6766。`choreo/` 保存本车官方项目、四份固定训练轨迹和一份三桩编辑文件。固定轨迹在官方应用中制作、求解并导出，不手改样本。完整赛季路线留到 2027 开题后设计。
 
 模型变化后在 Choreo 更新质量、惯量、几何、传动和电机参数并重新求解。PathPlanner 与独立物理仿真直接读 Java 模型，没有 deploy 模型 JSON。
 
@@ -9,7 +9,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ## 动态寻路和地图
 
-普通训练场蓝方可在桌面选择三桩 `practice-three-post`。短程和历年场地只显示单目标。[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，首点为经过门。装配时读取固定平移和可选车头，停车点须固定车头。仅支持可核对的数值常量（m、rad 或 deg、m/s、m/s^2），允许 StopPoint、MaxVelocity、MaxAcceleration。变量、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，修改后重启。软桩半径、中心、边界与各门行进方向（度）见[练习参数](../resources/frc/robot/field/practice.properties)，只约束三桩任务。
+普通训练场蓝方可在桌面选择三桩 `practice-three-post`。短程和历年场地只显示单目标。[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。装配时读取固定平移和可选车头，停车点须固定车头。只有停车点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。仅支持可核对的数值常量（m、rad 或 deg、m/s、m/s^2），允许 StopPoint、MaxVelocity、MaxAcceleration。变量、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，修改后重启。软桩半径、中心、边界与各门行进方向（度）见[练习参数](../resources/frc/robot/field/practice.properties)，只约束三桩任务。
 
 桌面蓝方用 `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用预览看 `Pathfinding/Ready` 和 `ReadyReason`，启动时再取一次融合位置。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
 
@@ -32,16 +32,16 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ## 通用练习路线
 
-[练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。在 Utility → Course 中选择四个标准项目。开放档仅用于指定的桌面脚本和历史回放。历年场地不加载这些训练文件，端点可达不足以保证途中车身有净空。手动可以按自己的路线开。固定路线运行前先摆正车身，选择项目只切换预览。固定路线开始会重设定位，车身还在原处。
+[练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。在 Utility → Course 中选择四个标准项目。历年场地不加载这些训练文件，端点可达不足以保证途中车身有净空。手动可以按自己的路线开。固定路线运行前先摆正车身，选择项目只切换预览。固定路线开始会重设定位，车身还在原处。
 
 反复试平移或航向反馈时，完整练习场的 6766 A 可另选 [Utility → Tuning](../../../docs/guidance/tuning.md#固定练习轨迹的多轮试调)。折返、穿桩、双八字复用下表标准文件和原预览。专用入口每次启动都要有新申请，未接纳则停车。普通项目不取临时值。
 
-| 动作 | 标准 Utility | 开放档历史 Auto | 起点与观察重点 |
-| --- | --- | --- | --- |
-| 连环双 8 | `course-double-eight` | `open-double-eight` | S (4,4)，第一次经过 S 不停车 |
-| 长边折返 | `course-sprint` | `open-sprint` | P (2,1)，到 Q (14.5,1) 后反向回 P |
-| 穿桩 | `course-slalom` | `open-slalom` | L (1,5)，确认末弯转向与回家停车 |
-| 穿门绕柱 | `practice-obstacle` | 无 | (5,4)，绕桁架南面、穿门、绕末柱南面、停入绿框 |
+| 动作 | 标准 Utility | 起点与观察重点 |
+| --- | --- | --- |
+| 连环双 8 | `course-double-eight` | S (4,4)，第一次经过 S 不停车 |
+| 长边折返 | `course-sprint` | P (2,1)，到 Q (14.5,1) 后反向回 P |
+| 穿桩 | `course-slalom` | L (1,5)，确认末弯转向与回家停车 |
+| 穿门绕柱 | `practice-obstacle` | (5,4)，绕桁架南面、穿门、绕末柱南面、停入绿框 |
 
 ![本车轨迹和三桩放线](routes.svg)
 
@@ -53,17 +53,17 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ### 选择和运行
 
-蓝方，车头朝 +X。用 GUI 或 DS 选择[固定训练](../java/frc/robot/opmode/auto/CourseOpModes.java)，预览应与实际摆位重合。红方、联盟未知、当前地图不符或文件缺失时不要启动。练习自动会拒绝这些条件。实车练习前由负责人确认场地、车辆净空和相机标签布局。
+蓝方，车头朝 +X。用 GUI 或 DS 选择[固定训练](../java/frc/robot/opmode/utility/CourseOpModes.java)，预览应与实际摆位重合。红方、联盟未知、当前地图不符或文件缺失时不要启动。练习自动会拒绝这些条件。实车练习前由负责人确认场地、车辆净空和相机标签布局。
 
 ```sh
 ./gradlew run -PsimInput=gui -Pcourse=double-eight
 ./gradlew run -PsimInput=gui -Dfrc.sim.pose=5,4,0
 ./gradlew simAcceptance -Pscenario=course-auto -Pcourse=sprint
-./gradlew simAcceptance -Pscenario=course-auto -Pcourse=slalom -Ppace=open
+./gradlew simAcceptance -Pscenario=course-auto -Pcourse=slalom
 ./gradlew simAcceptance -Pscenario=arena-obstacle
 ```
 
-前两条只摆车。后面三条由模拟驾驶站分别运行标准 Utility、历史开放档和穿门项目。`course-auto` 等固定训练脚本显式加 `-Ppace=standard` 或 `-Ppace=open` 时使用原 Auto 名称验证旧日志兼容性。标准档的跟随上限为 3 m/s 和 3 m/s²。开放档用本车标称极速 5.21 m/s 和 5 m/s²。Choreo 中两档的规划加速度分别为 2.25 和 3.75 m/s²，给纠偏留出余量。
+前两条只摆车。后面三条由模拟驾驶站分别运行折返、穿桩和穿门。固定训练的跟随上限为 3 m/s 和 3 m/s²。Choreo 的规划加速度为 2.25 m/s²，给纠偏留出余量。
 
 ### 换车和打包
 

@@ -43,7 +43,7 @@ public final class TalonFXPower implements AutoCloseable {
       Arrays.fill(limitConfirmedAmps, Double.NaN);
     }
 
-    /** 只报告启动读回最终失败。运行中写入的返回码和旧日志的缺失标记不属于这类故障。 */
+    /** 只报告启动读回最终失败。运行中写入的返回码和缺测标记不属于这类故障。 */
     public List<String> limitReadIssues(String mechanism, List<String> motorNames) {
       List<String> issues = List.of();
       int count = Math.min(limitStatus.length, motorNames.size());

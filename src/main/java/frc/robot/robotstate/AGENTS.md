@@ -64,7 +64,7 @@ drive.runVelocity(DriveCommands.robotRelative(request, drive.driveModel(), poseS
 ## 改动后验证
 
 - 增删状态或改变发布时机时，同步上方清单、[架构数据流](../../../../../../ARCHITECTURE.md)和[日志契约](../../../../../../docs/reference/logging.md)中受影响的部分。按实际调用核对生产方和消费方。
-- 改 `PowerState` 时检查 `PowerManagerTest` 及 `RobotContainerTest`。改 `HealthState` 时检查 `HealthStateTest`，机构故障接入见 `RobotContainerTest`。
+- 改 `PowerState` 时检查 `PowerManagerTest` 及 `RobotContainerTest`。改 `HealthState` 时检查 `RobotContainerTest` 的故障摘要、恢复和各电机限流读回。
 - 改 `PoseState`：跑 `PoseStateTest`、`DriveStatePublishTest`，以及读取位姿的 `RobotContainerTest`、`DriveAssistTest`、`FollowTrajectoryTest`、`VisionTest`。
 - 改 `GamePieceState`：跑 `GamePieceStateTest`，其中包含 SIM 记录与 REPLAY 恢复的一致性检查。
 - 改 `RobotComponentState`：跑 `RobotComponentStateTest`。

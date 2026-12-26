@@ -1,4 +1,4 @@
-// 在同一条生产直线上按时钟逐帧比较融合与真值，再交给原自动判据判停。
+// 在同一条生产折返路线上按时钟逐帧比较融合与真值，再交给原自动判据判停。
 // 没到位也先打印候选的误差和退出结果，筛参时不能只统计宣布成功的试次。
 package frc.robot.vision;
 
@@ -19,12 +19,12 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class VisionChecks {
   private VisionChecks() {}
 
-  public static void straight(SimLog run) {
+  public static void sprint(SimLog run) {
     var options = WorldOptions.read(Exercise.VISION);
     var active = run.active();
     assertEquals("NORMAL", active.getFirst().output("RobotState/Power/Profile"), "起步保护档不一致");
     var last = active.getLast();
-    var endpoint = new Pose2d(4, 2, Rotation2d.ZERO);
+    var endpoint = new Pose2d(2, 1, Rotation2d.ZERO);
     var translation = new ArrayList<Double>();
     var angles = new ArrayList<Double>();
     double wrong = 0, unhealthy = 0, limited = 0, precise = 0;
@@ -73,7 +73,7 @@ public final class VisionChecks {
         unhealthy,
         limited);
     OpticsChecks.check(run, options);
-    AutoChecks.finish(run, "straight");
+    AutoChecks.finish(run, "course-sprint", endpoint);
   }
 
   private static double distance(Pose2d a, Pose2d b) {

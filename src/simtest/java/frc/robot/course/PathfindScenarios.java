@@ -37,7 +37,8 @@ public final class PathfindScenarios {
     if (fullPractice) expected = List.of(OPTION, "practice-three-post");
     else expected = List.of(OPTION);
     checkMenu(expected, fullPractice);
-    s.restoreDisabledAuto(OpModeOption.makeId(RobotMode.AUTONOMOUS, "course-slalom".hashCode()));
+    s.restoreDisabledAuto(
+        OpModeOption.makeId(RobotMode.AUTONOMOUS, "invalid-selection".hashCode()));
     if (!fullPractice) {
       s.restoreDisabledAuto(
           OpModeOption.makeId(RobotMode.AUTONOMOUS, "practice-three-post".hashCode()));
@@ -168,12 +169,13 @@ public final class PathfindScenarios {
   }
 
   public static void complete(SimSession s, PoseState pose, boolean auto) {
-    if (auto && !"pathfind-short".equals(System.getProperty("frc.sim.course"))) {
-      s.select(Mode.AUTO, "straight");
+    var options = WorldOptions.read(Exercise.MANUAL);
+    if (auto && options.world().equals("practice") && !options.shortCourse()) {
+      s.select(Mode.UTILITY, "course-sprint");
       s.waitFor("先显示固定路线", () -> s.number("Auto/Duration") > 0);
       s.select(Mode.AUTO, OPTION);
       s.waitFor("只显示动态目标", () -> s.output("Pathfinding/Stage").equals("PREVIEW"));
-      s.select(Mode.AUTO, "straight");
+      s.select(Mode.UTILITY, "course-sprint");
       s.waitFor("恢复固定路线预览", () -> s.number("Auto/Duration") > 0);
     }
     ready(s, pose, auto);

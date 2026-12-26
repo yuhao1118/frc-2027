@@ -22,6 +22,7 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -191,6 +192,7 @@ class DriveControlTest {
         vehicle.id() + " TorqueCurrentFOC 拒绝启动 " + axis + " 缺本车本轴已核实的电机型号", failure.getMessage());
   }
 
+  @Tag("drive")
   @Test
   void eachCombinationUsesPrivateModuleCopiesAndRestoresOriginalVoltageGains() {
     var config = DriveConfig.combatA();
@@ -348,7 +350,7 @@ class DriveControlTest {
         Arrays.fill(inputs.controlMode, 0, 4, "VelocityVoltageFOC");
         Arrays.fill(inputs.controlMode, 4, 8, "PositionVoltageFOC");
         assertEquals(drive == Voltage && steer == Voltage, inputs.closedLoopReady(1, choice, true));
-        // 只有模式的值有切换宽限，旧日志缺设备时始终拒绝。
+        // 只有模式的值有切换宽限，缺设备反馈时始终拒绝。
         inputs.controlMode = Arrays.copyOf(inputs.controlMode, 7);
         assertFalse(inputs.closedLoopReady(1, choice, false));
         assertFalse(inputs.closedLoopReady(1, choice, true));

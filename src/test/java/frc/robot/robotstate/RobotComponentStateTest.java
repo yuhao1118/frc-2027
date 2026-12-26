@@ -55,13 +55,8 @@ class RobotComponentStateTest {
     assertAt(c[4], INTAKE_MOUNT_X, 0, INTAKE_MOUNT_Z);
     assertAt(c[6], INTAKE_MOUNT_X + INTAKE_ROLLER_X, 0, INTAKE_MOUNT_Z + INTAKE_ROLLER_Z);
     assertAt(c[7], INTAKE_MOUNT_X + INTAKE_CENTERING_X, 0, INTAKE_MOUNT_Z + INTAKE_CENTERING_Z);
-  }
-
-  @Test
-  void rotationsAreIdentitySoAssetsConfigHandlesAxisTransform() {
-    Pose3d[] c = RobotComponentState.computeComponents(0.3);
     // 组件 rotation 保持 identity，raw 轴转由 assets config 处理，不在此乘旋转。
-    for (Pose3d p : c) {
+    for (Pose3d p : RobotComponentState.computeComponents(0.3)) {
       assertEquals(0, p.getRotation().getX(), 1e-12);
       assertEquals(0, p.getRotation().getY(), 1e-12);
       assertEquals(0, p.getRotation().getZ(), 1e-12);

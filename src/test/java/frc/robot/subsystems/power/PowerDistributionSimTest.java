@@ -11,7 +11,9 @@ import com.ctre.phoenix6.unmanaged.Unmanaged;
 import ctre.PhoenixLoads;
 import org.frcsim.power.PowerBus;
 import org.junit.jupiter.api.Test;
+import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.power.PowerDistribution.ModuleType;
 import org.wpilib.simulation.PDPSim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.system.RobotController;
@@ -21,6 +23,9 @@ import wpilib.PowerPanel;
 class PowerDistributionSimTest {
   @Test
   void readsSupplyAndChannelSumOnS1() {
+    var expected = new PowerConfig(CANPort.CAN_S1, 13, ModuleType.CTRE);
+    assertEquals(expected, PowerConfig.combatA());
+    assertEquals(expected, PowerConfig.combatB());
     assertTrue(HAL.initialize());
     double previous = RobotController.getBatteryVoltage();
     var config = PowerConfig.combatA();

@@ -7,6 +7,7 @@ import static frc.robot.field.NavigationFixture.file;
 import static frc.robot.field.NavigationFixture.load;
 import static org.junit.jupiter.api.Assertions.*;
 
+import choreo.util.ChoreoAllianceFlipUtil;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import combata.installation.ChassisAssembly;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.littletonrobotics.junction.LogTable;
@@ -30,13 +32,18 @@ import practice.Practice.Bounds;
 class FieldGridTest {
   private static final double GRID = .20;
 
+  @Tag("course")
   @Test
   void selectedDeployTreeMatchesBuildAndField() throws IOException {
     String selected = FieldConstants.DEFAULT_FIELD;
     if (selected.equals("practice")) selected = Practice.VERSION;
     for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.SIM)) {
       try (var layout = FieldAssembly.start(mode)) {
-        assertEquals(FieldAssembly.create().getName(), layout.field().getName());
+        var field = layout.field();
+        assertEquals(FieldAssembly.create().getName(), field.getName());
+        var flipper = ChoreoAllianceFlipUtil.getFlipper();
+        assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
+        assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
       }
     }
     var deploy = Path.of("build/deploy/robot");
@@ -47,6 +54,7 @@ class FieldGridTest {
     assertEquals(-1, Files.mismatch(file(selected), actual));
   }
 
+  @Tag("course")
   @Test
   void everySeasonHasItsOwnObstaclesAndGoal() {
     for (String year : List.of("2024", "2025", "2026")) {
@@ -65,6 +73,7 @@ class FieldGridTest {
     }
   }
 
+  @Tag("course")
   @Test
   void reefscapeGoalLeavesClearanceEvenWithParkingError() {
     var map = load("sim-FRC_2025_REEFSCAPE_WELDED", "2025");
@@ -79,6 +88,7 @@ class FieldGridTest {
     }
   }
 
+  @Tag("course")
   @Test
   void practiceMatchesPhysicalFootprintsAndClosesTheNarrowGate() {
     var map = NavigationFixture.practice();
@@ -167,11 +177,6 @@ class FieldGridTest {
         assertFalse(FieldAssembly.loadGrid(mode, layout).ready());
       }
     }
-    try (var layout = FieldAssembly.start("FRC_2026_REBUILT_WELDED")) {
-      var map = FieldAssembly.loadGrid(Mode.REPLAY, layout);
-      assertFalse(map.ready());
-      assertEquals("UNSUPPORTED_LAYOUT", map.error());
-    }
   }
 
   @Test
@@ -179,13 +184,14 @@ class FieldGridTest {
     try (var layout = FieldAssembly.start(Practice.VERSION)) {
       var inputs = new MapInputs();
       var path = dir.resolve("navgrid.json");
-      inputs.read(Practice.VERSION, path);
-      assertTrue(FieldAssembly.validate(layout, inputs).error().contains("navgrid.json"));
+      inputs.read(layout, path);
+      assertTrue(inputs.readError.contains(path.toString()));
+      assertTrue(FieldAssembly.validate(layout, inputs).error().contains(inputs.readError));
       var failure = new LogTable(0);
       inputs.toLog(failure);
       Files.copy(file(Practice.VERSION), path);
       var captured = new MapInputs();
-      captured.read(Practice.VERSION, path);
+      captured.read(layout, path);
       var good = new LogTable(1);
       captured.toLog(good);
       Files.delete(path);
@@ -196,28 +202,37 @@ class FieldGridTest {
       replay.layoutId = "sim-FRC_2024_CRESCENDO";
       assertFalse(FieldAssembly.validate(layout, replay).ready());
       replay.fromLog(failure);
-      assertFalse(FieldAssembly.validate(layout, replay).ready());
+      assertTrue(FieldAssembly.validate(layout, replay).error().contains(inputs.readError));
       replay.fromLog(new LogTable(2));
       assertFalse(FieldAssembly.validate(layout, replay).ready());
     }
   }
 
   @Test
-  void sameShapeMismatchAndIncompleteNewReplayCannotUseLegacyFallback() throws IOException {
+  void requiresMatchingGridAndCompleteMapRecord() throws IOException {
     try (var layout = FieldAssembly.start(Practice.VERSION)) {
       var inputs = new MapInputs();
-      inputs.read(Practice.VERSION, file(Practice.VERSION));
-      inputs.version = 1;
-      inputs.data = definition("practice");
-      assertFalse(FieldAssembly.validate(layout, inputs).ready());
-      inputs.matched = true;
+      inputs.read(layout, file(Practice.VERSION));
       assertTrue(FieldAssembly.validate(layout, inputs).ready());
+      inputs.matched = false;
+      assertTrue(FieldAssembly.validate(layout, inputs).error().contains("navgrid identity"));
       var partial = new LogTable(1);
       partial.put("LayoutId", Practice.VERSION);
       partial.put("Json", inputs.json);
       partial.put("Matched", true);
+      partial.put("Practice", inputs.data);
+      partial.put("ReadError", "");
       inputs.fromLog(partial);
-      assertFalse(FieldAssembly.validate(layout, inputs).ready());
+      assertTrue(FieldAssembly.validate(layout, inputs).error().contains("navgrid identity"));
+      partial.put("Version", 1);
+      inputs.fromLog(partial);
+      assertTrue(FieldAssembly.validate(layout, inputs).ready());
+      for (String key : List.of("layout", "resource", "flip")) {
+        inputs.data = definition("practice").replace(key + "=", "missing=");
+        assertTrue(FieldAssembly.validate(layout, inputs).error().contains(key));
+      }
+      inputs.data = definition("practice") + "\nflip=mirrorX";
+      assertTrue(FieldAssembly.validate(layout, inputs).error().contains("flip"));
     }
   }
 
@@ -225,12 +240,8 @@ class FieldGridTest {
   void shortCourseUsesTheRecordedGoalAndSameUnrestrictedGrid() throws IOException {
     try (var layout = FieldAssembly.start(Practice.VERSION, true)) {
       var inputs = new MapInputs();
-      inputs.read(Practice.VERSION, file(Practice.VERSION));
-      assertFalse(FieldAssembly.validate(layout, inputs).ready());
-      inputs.matched = true;
-      inputs.version = 1;
-      var source = definition("practice");
-      inputs.data = source;
+      inputs.read(layout, file(Practice.VERSION));
+      var source = inputs.data;
       var grid = FieldAssembly.validate(layout, inputs);
       assertTrue(grid.ready(), grid.error());
       assertTrue(grid.matches(Practice.VERSION, FieldAssembly.SHORT_COURSE));
@@ -239,18 +250,8 @@ class FieldGridTest {
       assertEquals(-45., grid.goal().getRotation().getDegrees(), 1e-9);
       assertTrue(grid.isCellFree(new Translation2d(5.7, 3.1)));
       assertFalse(grid.isSegmentFree(new Translation2d(6.3, 3.1), grid.goal().getTranslation()));
-      // 旧日志只记录课程目标和地图数据。旧边线和制动参数不参与重算。
-      inputs.data =
-          """
-          layout=practice-v3
-          nodeMeters=0.2
-          goal=15.2 4 0
-          shortGoal=9.7 3.1 0
-          shortBounds=5.0 0.8 11.0 4.8
-          shortBraking=3.0 0.10
-          open=5 4 9.8 4
-          blocked=8.25 4
-          """;
+      // 日志中的目标与本机不同，必须沿用源目标。
+      inputs.data = source.replace("shortGoal=9.9 3.1 -45", "shortGoal=9.7 3.1 0");
       var replay = FieldAssembly.validate(layout, inputs);
       assertTrue(replay.ready(), replay.error());
       assertEquals(9.7, replay.goal().getX());
@@ -267,10 +268,8 @@ class FieldGridTest {
   void postGeometryComesOnlyFromThisMapRecord() throws IOException {
     try (var layout = NavigationFixture.practiceLayout()) {
       var inputs = new MapInputs();
-      inputs.read(Practice.VERSION, file(Practice.VERSION));
-      inputs.matched = true;
-      inputs.version = 1;
-      var source = definition("practice");
+      inputs.read(layout, file(Practice.VERSION));
+      var source = inputs.data;
       inputs.data =
           source
               .replace("postRadius=0.12", "postRadius=0.15")
@@ -295,13 +294,14 @@ class FieldGridTest {
     var id = "sim-FRC_2025_REEFSCAPE_WELDED";
     try (var layout = FieldAssembly.start(id)) {
       var inputs = new MapInputs();
-      inputs.read(id, file("2025"));
-      inputs.version = 1;
-      inputs.matched = true;
-      inputs.data = definition("2025");
+      inputs.read(layout, file("2025"));
+      var source = inputs.data;
       assertTrue(FieldAssembly.validate(layout, inputs).ready());
-      inputs.data = inputs.data.replace("WELDED", "ANDY_MARK");
-      assertFalse(FieldAssembly.validate(layout, inputs).ready());
+      inputs.data = source.replace("wpilib=", "missing=");
+      assertTrue(FieldAssembly.validate(layout, inputs).error().contains("wpilib"));
+      inputs.data =
+          source.replace("wpilib=FRC_2025_REEFSCAPE_WELDED", "wpilib=FRC_2025_REEFSCAPE_ANDY_MARK");
+      assertTrue(FieldAssembly.validate(layout, inputs).error().contains("wpilib"));
       inputs.data = definition("2024");
       assertFalse(FieldAssembly.validate(layout, inputs).ready());
     }
@@ -311,7 +311,8 @@ class FieldGridTest {
   void corruptMalformedOrEmptyGridNeverDefaultsToOpenSpace() throws IOException {
     try (var layout = FieldAssembly.start(Practice.VERSION)) {
       var inputs = new MapInputs();
-      inputs.layoutId = Practice.VERSION;
+      inputs.read(layout, file(Practice.VERSION));
+      assertTrue(FieldAssembly.validate(layout, inputs).ready());
       for (String invalid :
           List.of(
               "",

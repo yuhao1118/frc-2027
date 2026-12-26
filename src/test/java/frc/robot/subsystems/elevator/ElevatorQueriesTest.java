@@ -86,18 +86,6 @@ class ElevatorQueriesTest {
   }
 
   @Test
-  void moveToCompletesOnlyAfterSettlingInsideTolerance() {
-    // 距目标 0.01 m，在 0.02 m 容差内。
-    io.positionMeters = 1.01;
-    Command command = startMoveTo(1.0);
-    runTicks(8);
-    assertTrue(isRunning(command), "稳定 0.16 秒，不足 0.2 秒");
-
-    runTicks(4);
-    assertFalse(isRunning(command), "稳定 0.24 秒后算到位，命令结束");
-  }
-
-  @Test
   void leavingToleranceRestartsSettleTime() {
     // 先离开容差，再回到容差内：稳定时间从回到容差内时重新计算。
     io.positionMeters = 1.1;

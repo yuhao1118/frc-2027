@@ -25,7 +25,7 @@ public final class NavigationFixture {
   public static Grid blockedApproach() {
     try (var layout = practiceLayout()) {
       var inputs = new MapInputs();
-      inputs.read(layout.layoutId(), file(FieldAssembly.PRACTICE));
+      inputs.read(layout, file(FieldAssembly.PRACTICE));
       var json = JsonParser.parseString(inputs.json).getAsJsonObject();
       json.getAsJsonArray("grid").get(19).getAsJsonArray().set(75, new JsonPrimitive(true));
       inputs.json = json.toString();
@@ -44,7 +44,7 @@ public final class NavigationFixture {
   public static Grid load(String layoutId, String directory) {
     try (var layout = FieldAssembly.start(layoutId)) {
       var inputs = new MapInputs();
-      inputs.read(layoutId, file(directory));
+      inputs.read(layout, file(directory));
       return FieldAssembly.validate(layout, inputs);
     }
   }

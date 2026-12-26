@@ -73,11 +73,11 @@ public final class SimSession implements LogDataReceiver {
     return outcome;
   }
 
-  /** 模拟客户端在禁用时恢复缓存的旧 ID。正常选择和启动仍必须经过 SimDriver。 */
+  /** 模拟客户端在禁用时恢复缓存的选项 ID。正常选择和启动仍必须经过 SimDriver。 */
   public void restoreDisabledAuto(long id) {
     steps.add(
         new Step(
-            "禁用恢复旧 Auto " + id,
+            "禁用恢复 Auto ID " + id,
             () -> {
               if (enabled) throw new IllegalStateException("只在禁用时恢复选项");
               detached = false;

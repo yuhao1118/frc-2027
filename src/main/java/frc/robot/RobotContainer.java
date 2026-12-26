@@ -11,6 +11,7 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
+import frc.robot.opmode.utility.CourseTuning;
 import frc.robot.pathplanning.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
@@ -106,6 +107,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
   private final AutoFactory autoFactory;
+  private final CourseTuning courseTuning;
   private final RoutePlanner planner;
   private final GamePieceState gamePieceState;
 
@@ -145,6 +147,7 @@ public final class RobotContainer implements AutoCloseable {
         controls, this::alliance, field, drive, poseState, lights, superstructure, planner, now());
     this.autoFactory =
         new AutoFactory(drive, poseState, this::alliance, now(), modules.layout(), planner);
+    courseTuning = new CourseTuning(Constants.MODE, modules.layout());
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
@@ -266,6 +269,10 @@ public final class RobotContainer implements AutoCloseable {
     return autoFactory;
   }
 
+  public CourseTuning courseTuning() {
+    return courseTuning;
+  }
+
   /** 提供系统时钟。 */
   public DoubleSupplier now() {
     return Timer::getTimestamp;
@@ -286,7 +293,7 @@ public final class RobotContainer implements AutoCloseable {
     vision.updateInputs();
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    autoFactory.readTuningInputs();
+    courseTuning.readInputs(autoFactory, alliance(), poseState, Timer.getTimestamp());
     planner.readInputs();
     power.readInputs();
     lights.readInputs();
@@ -320,7 +327,7 @@ public final class RobotContainer implements AutoCloseable {
         vision;
         limitWriter;
         hardware;
-        autoFactory) {
+        courseTuning) {
       planner.cancel();
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);

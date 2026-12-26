@@ -169,13 +169,15 @@ public final class FieldDefinition {
   Navigation navigation(String recorded) throws IOException {
     var data = properties(recorded);
     require(identity.equals(data.getProperty("layout")), "layout");
-    // 早期地图记录没有围栏和换边字段。若有，不能与开局布局矛盾。
-    if (data.containsKey("wpilib")) {
-      require(wpilib != null && wpilib.name().equals(data.getProperty("wpilib")), "wpilib");
+    if (wpilib == null) {
+      require(
+          resource.equals(data.getProperty("resource")) && !data.containsKey("wpilib"), "resource");
+    } else {
+      require(
+          wpilib.name().equals(data.getProperty("wpilib")) && !data.containsKey("resource"),
+          "wpilib");
     }
-    if (data.containsKey("resource"))
-      require(data.getProperty("resource").equals(resource), "resource");
-    if (data.containsKey("flip")) require(flip.equals(data.getProperty("flip")), "flip");
+    require(flip.equals(data.getProperty("flip")), "flip");
     String key = "goal";
     if (!course.isEmpty()) key = "shortGoal";
     var goal = pose(data, key);

@@ -6,6 +6,8 @@ import static frc.robot.pathplanning.TrajectoryConstants.*;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
@@ -16,23 +18,10 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class AutoChecks {
   // 即使选错轨迹，控制仍可能正确追到它自己报告的目标。这里独立约定场地坐标和朝向。
-  private static Pose2d expectedBlueEndpoint(String route) {
-    return switch (route) {
-      case "practice-obstacle" -> new Pose2d(15.2, 4, new Rotation2d());
-      case "straight" -> new Pose2d(4, 2, new Rotation2d());
-      case "arc" -> new Pose2d(4, 3, new Rotation2d(1));
-      default -> throw new IllegalArgumentException("未约定蓝方终点 " + route);
-    };
-  }
-
-  public static void finish(SimLog run, String route) {
+  public static void finish(SimLog run, String route, Pose2d expected) {
     int moving = checkStart(run, route, route);
     var active = run.active();
     int end = find(active, moving, "路线终态", frame -> !"RUNNING".equals(frame.output("Auto/Result")));
-    checkFinish(active, end, route, expectedBlueEndpoint(route));
-  }
-
-  private static void checkFinish(List<Frame> active, int end, String route, Pose2d expected) {
     Frame done = active.get(end);
     assertEquals("SUCCESS", done.output("Auto/Result"), summary(done));
     assertTrue(done.event("FollowTrajectory", "FINISH"), "成功时缺少 FollowTrajectory 结束事件");
@@ -49,65 +38,22 @@ public final class AutoChecks {
         () -> checkParkedPose(parking, expected, "Simulation/GroundTruth"));
   }
 
-  public static void example(SimLog run) {
-    int lift = checkLiftStart(run);
-    var active = run.active();
-    int back = find(active, lift, "返程", f -> f.event("FollowTrajectory", "INITIALIZE"));
-    var start = active.get(back);
-    assertEquals("back", start.output("Auto/Name"));
-    assertEquals("SUCCESS", start.output("Superstructure/RequestStatus"));
-    assertEquals("NONE", start.output("Superstructure/BlockedBy"));
-    assertEquals(1.1, start.number("RealOutputs/Elevator/Position"), .03);
-    assertTrue(start.flag("RealOutputs/Elevator/AtGoal"));
-    assertEquals(2, start.pose("Drive/PoseReset").getX(), 1e-6, "返程重置了位姿");
-    int end = find(active, back, "返程停车", f -> f.event("FollowTrajectory", "FINISH"));
-    assertEquals(2, active.stream().filter(f -> f.event("FollowTrajectory", "INITIALIZE")).count());
-    assertEquals("SUCCESS", active.getLast().output("Auto/Example"));
-    checkFinish(
-        active.subList(back, active.size()), end - back, "back", new Pose2d(2, 2, Rotation2d.ZERO));
-  }
-
-  public static void cancelExample(SimLog run) {
-    checkLiftStart(run);
-    assertEquals("WAITING", run.active().getLast().output("Auto/Example"));
-    assertTrue(run.after().getFirst().event("ExampleAuto", "INTERRUPT"));
-    assertEquals("INCOMPLETE", run.after().getLast().output("Auto/Example"));
-    assertTrue(run.after().stream().noneMatch(f -> f.event("FollowTrajectory", "INITIALIZE")));
-  }
-
-  private static int checkLiftStart(SimLog run) {
-    run.checkMode("AUTONOMOUS", "example");
-    var active = run.active();
-    int out = find(active, 0, "去程", f -> f.event("FollowTrajectory", "INITIALIZE"));
-    assertEquals("straight", active.get(out).output("Auto/Name"));
-    int stop = find(active, out, "去程结束", f -> f.event("FollowTrajectory", "FINISH"));
-    assertEquals("SUCCESS", active.get(stop).output("Auto/Result"));
-    var expected = expectedBlueEndpoint("straight");
-    checkSettled(active, stop, expected);
-    int lift =
-        find(active, stop, "等待上升", f -> "MOVE_UPPER".equals(f.output("Superstructure/State")));
-    int resume = lift;
-    while (resume < active.size() && !active.get(resume).event("FollowTrajectory", "INITIALIZE"))
-      resume++;
-    for (Frame frame : active.subList(stop, resume)) {
-      assertEquals("Idle", frame.output("Drive/Request"));
-      assertTrue(
-          PoseError.between(frame.pose("Simulation/GroundTruth"), expected).withinTolerance());
-    }
-    return lift;
-  }
-
-  public static void disable(SimLog run) {
-    cancel(run, "straight");
+  public static void interruptedSprint(SimLog run) {
+    cancel(run, "course-sprint");
     var first = run.active().getFirst();
     var before = run.before().getLast();
     var at = before.pose("Simulation/GroundTruth");
     var reset = first.pose("Drive/PoseReset");
-    checkReportedTarget("straight", reset, first.pose("RobotState/Pose/FusedPose"));
+    var start = new Pose2d(2, 1, Rotation2d.ZERO);
+    checkReportedTarget("折返起点", start, reset);
+    checkReportedTarget("融合位姿", reset, first.pose("RobotState/Pose/FusedPose"));
     checkReportedTarget("车身摆位", at, first.pose("Simulation/GroundTruth"));
 
-    // 让 DS 从另一处摆位启动直线，第一帧定位重置时车轮仍静止。直接检查在途曝光，不要求融合器收下。
-    if (at.getTranslation().getDistance(reset.getTranslation()) < .10) return;
+    var placement = WorldOptions.read(Exercise.POWER_CYCLE).initialPose();
+    assertEquals(0, at.getTranslation().getDistance(placement.getTranslation()), .01);
+    if (placement.equals(start)) return;
+    // 偏置场景若误用了默认摆位，必须失败，不能跳过在途曝光、航向和轮程的检查。
+    assertTrue(at.getTranslation().getDistance(reset.getTranslation()) >= .10, "起步偏置不足 10 cm");
     assertTrue(
         before
                 .pose("RobotState/Pose/FusedPose")
@@ -182,12 +128,7 @@ public final class AutoChecks {
   }
 
   private static int checkStart(SimLog run, String option, String route) {
-    String mode = "AUTONOMOUS";
-    if (route.equals("practice-obstacle")
-        || (route.startsWith("course-") && System.getProperty("frc.sim.pace") == null)) {
-      mode = "UTILITY";
-    }
-    run.checkMode(mode, option);
+    run.checkMode("UTILITY", option);
     var active = run.active();
     int init =
         find(

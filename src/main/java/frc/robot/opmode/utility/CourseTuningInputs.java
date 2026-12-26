@@ -1,6 +1,6 @@
 // 原生 Tunable 只交付完整请求。这里限制日志中的文本长度并记录来源与修订号。
 // 回放仅恢复源输入，既不创建发布端，也不生成新身份。
-package frc.robot.opmode.auto;
+package frc.robot.opmode.utility;
 
 import frc.robot.Constants;
 import frc.robot.Constants.Mode;
@@ -83,8 +83,8 @@ final class CourseTuningInputs implements LoggableInputs, AutoCloseable {
   @Override
   public void fromLog(LogTable table) {
     var marker = table.getAll(false).get("/RealMetadata/CourseTuningSchema");
-    if (marker == null && table.get("Schema") == null && table.get("Boot") == null) return;
-    if ((marker != null && !marker.getString("").equals("1"))
+    if (marker == null
+        || !marker.getString("").equals("1")
         || table.get("Schema", 0) != 1
         || table.get("Team") == null
         || table.get("Registered") == null

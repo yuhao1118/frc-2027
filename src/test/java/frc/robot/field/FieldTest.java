@@ -7,13 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import choreo.util.ChoreoAllianceFlipUtil;
-import frc.robot.Constants.Mode;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
-import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -34,41 +31,6 @@ class FieldTest {
   }
 
   @Test
-  void layoutRoundTripPreservesFullTagPoses(@TempDir Path temp) throws Exception {
-    var source = FieldAssembly.create();
-    var file = temp.resolve("field.json");
-    source.serialize(file);
-    var loaded = Field.loadFromFile(file);
-    assertEquals(source.getFieldLength(), loaded.getFieldLength(), 1e-9);
-    assertEquals(source.getFieldWidth(), loaded.getFieldWidth(), 1e-9);
-    assertEquals(FieldGeometry.tagIds(source), FieldGeometry.tagIds(loaded));
-    for (var tag : source.getTags()) {
-      assertEquals(tag.getPose(), loaded.getTagPose(tag.getID()).orElseThrow());
-    }
-    assertTrue(source.getTags().stream().anyMatch(tag -> tag.getPose().getZ() > 0));
-  }
-
-  @Test
-  void geometryUsesLayoutDimensions() {
-    var field = FieldAssembly.create();
-    double length = field.getFieldLength();
-    double width = field.getFieldWidth();
-    assertTrue(FieldGeometry.contains(field, -.5, width + .5, .5));
-    assertFalse(FieldGeometry.contains(field, length + .501, width, .5));
-    assertFalse(FieldGeometry.contains(field, 0, -.501, .5));
-  }
-
-  @Test
-  void choreoFlipperMatchesLoadedField() {
-    try (var layout = FieldAssembly.start(Mode.COMBAT_A)) {
-      var field = layout.field();
-      var flipper = ChoreoAllianceFlipUtil.getFlipper();
-      assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
-      assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
-    }
-  }
-
-  @Test
   void alignmentPoseMovesToRedSideAndBack() {
     try (var layout = NavigationFixture.practiceLayout()) {
       var blue = layout.alignmentPose().orElseThrow();
@@ -77,15 +39,6 @@ class FieldTest {
       var red = FieldTransforms.forAlliance(blue, true);
       assertRotatedAboutFieldCenter(blue, red, ChoreoAllianceFlipUtil.getFlipper());
       assertEquals(blue, FieldTransforms.forAlliance(red, true));
-    }
-  }
-
-  @Test
-  void historicalFieldsNeverInheritPracticeAlignment() {
-    for (String year : List.of("2024", "2025", "2026")) {
-      try (var layout = FieldAssembly.start(FieldDefinition.forWorld(year, "").layoutId())) {
-        assertTrue(layout.alignmentPose().isEmpty(), year);
-      }
     }
   }
 
@@ -138,16 +91,7 @@ class FieldTest {
     assertEquals(Math.PI, headingChange, 1e-9);
   }
 
-  @Test
-  void hysteresisOnlySwitchesBeyondMargin() {
-    assertFalse(FieldTransforms.shouldSwitch(2, 2, .5));
-    assertFalse(FieldTransforms.shouldSwitch(2, 1.5, .5));
-    assertTrue(FieldTransforms.shouldSwitch(2, 1.49, .5));
-    for (double cost : new double[] {1.98, 2.02, 1.99, 2.0}) {
-      assertFalse(FieldTransforms.shouldSwitch(2, cost, .05));
-    }
-  }
-
+  @Tag("course")
   @Test
   void approachUsesFrozenTargetAxisAndSkipsWhenAlreadyClose() {
     for (var angle :

@@ -9,9 +9,11 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.vision.VisionConfig;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class RobotIdentityTest {
+  @Tag("drive")
   @Test
   void testChassisUsesCalibratedGeometryAndClassicCan() {
     var config = DriveConfig.combatA();

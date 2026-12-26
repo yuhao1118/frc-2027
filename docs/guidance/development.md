@@ -20,7 +20,7 @@
 | --- | --- | --- | --- |
 | 1 | 基线复现 | 按任务选择构建、已有测试或 `./gradlew simScenarios` 中的相关场景 | 记录改动前的行为和复现条件 |
 | 2 | 实施 | 按批准方案改模块，按需同步 Sim IO | 改动在批准范围内，布局调整同步到原方案 |
-| 3 | 标准检查 | `./gradlew build` | 格式、编译与普通测试通过；JNI 在桌面加载 |
+| 3 | 标准检查 | [必跑与相关专项](#改动后跑哪些测试) | 格式、编译、测试、打包和遥控整车通过，桌面可加载 JNI |
 | 4 | 运行 | 如 `./gradlew simAcceptance -Pscenario=elevator` | 按影响范围验证正常行为与相关反例，保留当次命令、源日志和断言 |
 | 5 | 观测分析 | 读 NT / `.wpilog`（见 [日志契约](../reference/logging.md)） | 取实际数据判断行为，区分输入/定位/控制/设备 |
 | 6 | 修复重试 | 异常交定位，最小修复后回第 3 步 | 异常消失且无回归 |
@@ -33,24 +33,40 @@
 
 代码变化后停止自己持有的旧进程，从当前工作区按同一输入重跑。桌面入口用 Gradle 的 `run` 或 `simAcceptance`，由任务提供设备服务、可用的厂商 JNI 和 MuJoCo。IDE 调试时同样从 Gradle 的运行任务启动。
 
-## GitHub CI
+## 改动后跑哪些测试
 
-目标为 `main` 的 PR 在创建、重新打开或收到新提交时会触发 [CI](../../.github/workflows/ci.yml)。推送到 `main` 也会触发检查。工作流合入 `main` 后，有写入权限的成员可从 GitHub 的 **Actions → CI → Run workflow** 手动运行。
-
-CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，准备[桌面物理工具链](workspace-setup.md#桌面物理库)，依次运行以下命令。
+每次开发和提交先跑必需的普通测试、物理样车和驾驶站输入，再独占 5810 端口跑[遥控整车](acceptance.md#无人值守-sim)。相关专项可在第一条同时选。`build` 包含物理库的 `check` 和 `passage`。
 
 ```sh
-./gradlew :simulation:check
-./gradlew build simChecks
+./gradlew build :simChecks -PtestTier=required --continue
+./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
 ./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -PsimWorld=practice -Dfrc.sim.vision.streams=false --no-build-cache
 ```
 
-第一步检查独立物理库及 `passage` 示例；第二步检查格式、构建、普通测试和模拟驾驶站输入。第三步固定使用训练场，切换构建默认场地不影响这项回归。用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
+| 改动涉及 | 在第一条加 `-Pspecial=` | 补看[整车场景](../reference/verification-scenarios.md) |
+| --- | --- | --- |
+| 底盘、手柄、辅助、标定和生成 | `drive` | 接管、断连、响应或辨识中止 |
+| 自动、跟随、地图、固定和试调项目 | `course` | 菜单、过门、拒绝、取消、试调与同版回放 |
+| 相机、场地标签和融合 | `vision` | 成像、装偏和运动定位 |
+| 位姿读取、显示和灯效 | `state` | 预测、分区、租期和恢复 |
+| 道具、场地坐标和相关日志 | `pieces` | 原始坐标、清空、回放 |
+| 电梯、配电、机构和上层流程 | `mechanism` | 复位、跨模式耗电和保护 |
+| 车体、设备、场地、接触和物理库 | `world` | 对应实体、坡道、轮胎和持续运行 |
 
-失败时先看 PR 的 **Checks** 中最早报错的步骤。
+按实际调用合并选项。改跟随与驾驶接管加 `-Pspecial=drive,course`，改位姿融合加 `-Pspecial=drive,vision,state,pieces,course`。轮径、装配几何另加 `world`。脚本、配置、测试和夹具按所属功能选。涉及公共入口、构建、依赖或范围不明时把第一条换成 `./gradlew build :simChecks -PtestTier=withSpecial --continue`。整车专项和相应的回放仍要另跑。
 
-- 下载依赖或编译失败时可能还没有报告。若 Maven Central 返回 [HTTP 429](https://central.sonatype.org/faq/429-error/)，等待限流解除后，在该次运行中选择 **Re-run jobs → Re-run failed jobs**。
-- 测试或仿真失败时，在该次运行的 **Artifacts → test-results** 下载已生成的测试报告和仿真日志，保留期为 7 天。
+- 无参数 `./gradlew build :simChecks` 跑全部普通测试，含补充对照。单跑专项用 `./gradlew :test :simulation:test -PtestTier=special`，单跑补充对照用 `./gradlew :simulation:test -PtestTier=advisory`。`:simChecks` 只检查驾驶站输入。
+- 普通 JUnit 方法默认必跑。只在确实需要专项条件时用对应的 `@Tag`。真实故障回归留在必跑组。整车测试启动控制程序，核对本次日志，沿用[场景分工](acceptance.md#增加场景或换项目)。
+
+## GitHub CI
+
+目标为 `main` 的 PR、推送到 `main` 和手动触发的 [CI](../../.github/workflows/ci.yml) 都执行同一套检查，包括纯文档、删除和改名。Ubuntu 26.04 x64、Temurin 25，两个任务使用不同的机器。
+
+- **Build, physics and driver** 跑 `build :simChecks -PtestTier=withSpecial --continue`。本地准备[桌面物理工具链](workspace-setup.md#桌面物理库)。
+- **Teleop simulation** 先编译再按上面的命令跑训练场遥控。关闭相机画面流，保留成像、定位、接管和断连停车。
+- **Build and test** 汇总。两个任务都成功才放行。失败先查最早出错的步骤，7 天内可从 Artifacts 下载已生成的 `test-results` 或 `teleop-results`。编译或下载依赖失败时可能还没有报告。
+
+手动运行 [Extended checks](../../.github/workflows/extended.yml) 分别看原生摩擦对照、`arena-north` 和 `arena-tour`，结果不影响上述汇总。改动对应的摩擦模型或路线时仍须验证相关对照。
 
 ## Sim IO 实现与仿真验收
 

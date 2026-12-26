@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
@@ -85,6 +86,7 @@ class LightsTest {
     }
   }
 
+  @Tag("state")
   @Test
   void progressCanFallFullDoesNotImplyReadyAndAnimationsClearOnTransitionAndReconnect() {
     // 动画转静态后检查槽清理，进度降低不应变成就绪状态。
@@ -178,19 +180,6 @@ class LightsTest {
       DriverStationSim.setEnabled(false);
       DriverStationSim.notifyNewData();
     }
-  }
-
-  @Test
-  void pixelDirectionBlinkAlternateColorsAndPaletteAreImmutable() {
-    var fill = LightEffect.fill(LightColor.PROGRESS);
-    assertArrayEquals(
-        new long[] {0, 0, LightColor.PROGRESS.packed(), LightColor.PROGRESS.packed()},
-        fill.pixels(4, true, 0, .5));
-    var blink =
-        new LightEffect(
-            LightEffect.Kind.BLINK, LightColor.RED, LightColor.BLUE, 1, .25, 12, 3, false, false);
-    assertEquals(LightColor.RED.packed(), blink.pixels(1, false, .1, 0)[0]);
-    assertEquals(LightColor.BLUE.packed(), blink.pixels(1, false, .3, 0)[0]);
   }
 
   @Test

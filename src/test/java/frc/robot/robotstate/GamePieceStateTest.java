@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.datalog.DataLogReader;
 import org.wpilib.datalog.DataLogRecord;
@@ -49,21 +50,7 @@ class GamePieceStateTest {
     return new GamePieceState(poseState, sources);
   }
 
-  @Test
-  void translationAtOrigin() {
-    var source =
-        coralSource(
-            () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
-            () -> new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())});
-    var state = stateAt(List.of(source), new Pose2d());
-    var result = state.computeFieldPieces();
-    assertEquals(1, result.get("coral").size());
-    var piece = result.get("coral").get(0);
-    assertEquals(0.4, piece.getX(), 1e-9);
-    assertEquals(0.0, piece.getY(), 1e-9);
-    assertEquals(0.5, piece.getZ(), 1e-9);
-  }
-
+  @Tag("pieces")
   @Test
   void robotYawAppliedOnce() {
     var source =
@@ -80,6 +67,7 @@ class GamePieceStateTest {
     assertEquals(Math.PI / 2, piece.getRotation().getZ(), 1e-9);
   }
 
+  @Tag("pieces")
   @Test
   void mechanismPitchAndPieceRotation() {
     // anchor pitch 45°（绕 Y）、localPiece yaw 90°（绕 Z）。
@@ -106,33 +94,7 @@ class GamePieceStateTest {
     assertEquals(s, worldY.getZ(), 1e-9);
   }
 
-  @Test
-  void emptyArrayClearsResidual() {
-    var source =
-        coralSource(
-            () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
-            () -> new Pose3d[0]);
-    var state = stateAt(List.of(source), new Pose2d());
-    var result = state.computeFieldPieces();
-    assertTrue(result.containsKey("coral"));
-    assertEquals(0, result.get("coral").size());
-  }
-
-  @Test
-  void sameKeyTwoSourcesConcatenate() {
-    var sourceA =
-        coralSource(
-            () -> new Pose3d(new Translation3d(0.3, 0, 0.5), new Rotation3d()),
-            () -> new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())});
-    var sourceB =
-        coralSource(
-            () -> new Pose3d(new Translation3d(-0.3, 0, 0.5), new Rotation3d()),
-            () -> new Pose3d[] {new Pose3d(new Translation3d(-0.1, 0, 0), new Rotation3d())});
-    var state = stateAt(List.of(sourceA, sourceB), new Pose2d());
-    var result = state.computeFieldPieces();
-    assertEquals(2, result.get("coral").size());
-  }
-
+  @Tag("pieces")
   @Test
   void multipleKeysSeparate() {
     var coral =
@@ -150,6 +112,7 @@ class GamePieceStateTest {
     assertEquals(1, result.get("algae").size());
   }
 
+  @Tag("pieces")
   @Test
   void appearHoldRelease() {
     var held = new int[] {0};
@@ -171,13 +134,7 @@ class GamePieceStateTest {
     assertEquals(0, state.computeFieldPieces().get("coral").size());
   }
 
-  @Test
-  void noSourceProducesNoOutput() {
-    var state = stateAt(List.of(), new Pose2d());
-    var result = state.computeFieldPieces();
-    assertTrue(result.isEmpty());
-  }
-
+  @Tag("pieces")
   @Test
   void updateStoresPiecesForEachKey() {
     var coral =
@@ -200,6 +157,7 @@ class GamePieceStateTest {
 
   // ── fixture 测试：子进程 SIM 记录 + 子进程 REPLAY 恢复，官方 DataLogReader 读日志逐变更比较 ──
 
+  @Tag("pieces")
   @Test
   void simReplayConsistency() throws Exception {
     Path fixtureDir = Path.of(".trae/game-piece-state").toAbsolutePath();

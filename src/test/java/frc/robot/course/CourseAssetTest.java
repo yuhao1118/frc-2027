@@ -4,8 +4,6 @@ package frc.robot.course;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import choreo.trajectory.SwerveSample;
-import choreo.trajectory.Trajectory;
 import frc.robot.field.FieldAssembly;
 import frc.robot.pathplanning.GatedTrajectoryFollower;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Kind;
@@ -16,6 +14,7 @@ import io.avaje.jsonb.Jsonb;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -26,6 +25,7 @@ import practice.Practice;
 import practice.PracticeStart;
 
 class CourseAssetTest {
+  @Tag("course")
   @Test
   void sameTagsInRobotAndCoprocessor() throws Exception {
     var json = Path.of("simulation/fields/practice/practice-v3.json");
@@ -50,18 +50,12 @@ class CourseAssetTest {
     }
   }
 
+  @Tag("course")
   @ParameterizedTest
   @EnumSource(PracticeStart.class)
   void exportsUseActualFollowerAndHaveClearance(PracticeStart course) {
     var repo = new ChoreoPathLoader();
-    var standard = repo.load("practice-v3-6766-a-standard-" + course.id()).orElseThrow();
-    var open = repo.load("practice-v3-6766-a-open-" + course.id()).orElseThrow();
-    verify(standard, course);
-    verify(open, course);
-    assertTrue(open.getTotalTime() < standard.getTotalTime());
-  }
-
-  private void verify(Trajectory<SwerveSample> path, PracticeStart course) {
+    var path = repo.load("practice-v3-6766-a-standard-" + course.id()).orElseThrow();
     var bounds = Practice.CONE_ZONE;
     if (course == PracticeStart.SPRINT) bounds = Practice.STRAIGHT;
     double cone = Double.POSITIVE_INFINITY;

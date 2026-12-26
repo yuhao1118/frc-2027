@@ -10,6 +10,10 @@ import org.wpilib.command3.Scheduler;
 import org.wpilib.opmode.Utility;
 
 public abstract class ResponseOpModes extends RobotOpMode {
+  public static final String STEER = "SteerResponse";
+  public static final String FORWARD = "DriveResponseForward";
+  public static final String REVERSE = "DriveResponseReverse";
+
   private final Maneuver maneuver;
 
   private ResponseOpModes(Robot robot, Maneuver maneuver) {
@@ -30,21 +34,21 @@ public abstract class ResponseOpModes extends RobotOpMode {
                 container.now()));
   }
 
-  @Utility(name = "SteerResponse", group = "Response")
+  @Utility(name = STEER, group = "Response")
   public static final class Steer extends ResponseOpModes {
     public Steer(Robot robot) {
       super(robot, Maneuver.STEER);
     }
   }
 
-  @Utility(name = "DriveResponseForward", group = "Response")
+  @Utility(name = FORWARD, group = "Response")
   public static final class Forward extends ResponseOpModes {
     public Forward(Robot robot) {
       super(robot, Maneuver.FORWARD);
     }
   }
 
-  @Utility(name = "DriveResponseReverse", group = "Response")
+  @Utility(name = REVERSE, group = "Response")
   public static final class Reverse extends ResponseOpModes {
     public Reverse(Robot robot) {
       super(robot, Maneuver.REVERSE);

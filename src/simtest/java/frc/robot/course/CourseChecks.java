@@ -8,9 +8,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoChecks;
+import frc.robot.drive.ArenaChecks;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
-import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import org.wpilib.math.geometry.Pose2d;
@@ -19,11 +19,6 @@ import practice.PracticeStart;
 
 public final class CourseChecks {
   private CourseChecks() {}
-
-  private static String expectedMode() {
-    if (System.getProperty("frc.sim.pace") != null) return "AUTONOMOUS";
-    return "UTILITY";
-  }
 
   public static void unreviewed(SimLog run) {
     run.checkMode("UTILITY", "course-slalom");
@@ -36,7 +31,7 @@ public final class CourseChecks {
 
   public static void redSide(SimLog run) {
     var option = CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course());
-    run.checkMode(expectedMode(), option, 1);
+    run.checkMode("UTILITY", option, 1);
     var first = run.active().getFirst();
     var initial = WorldOptions.read(Exercise.COURSE_SELECT).initialPose();
     assertEquals(
@@ -53,9 +48,7 @@ public final class CourseChecks {
 
   public static void unknownSide(SimLog run) {
     run.checkMode(
-        expectedMode(),
-        CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course()),
-        0);
+        "UTILITY", CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course()), 0);
     rejected(run, "UNKNOWN_ALLIANCE");
   }
 
@@ -77,10 +70,24 @@ public final class CourseChecks {
     assertEquals(2, run.active().getLast().integer("RealOutputs/Auto/GateIndex"));
   }
 
-  public static void blocked(SimLog run) {
+  public static void restarted(SimLog run) {
+    reference(run, "slalom");
+    AutoChecks.finish(run, "course-slalom", new Pose2d(1, 5, Rotation2d.ZERO));
     var last = run.active().getLast();
+    assertEquals(
+        last.integer("RealOutputs/Auto/Gates"), last.integer("RealOutputs/Auto/GateIndex"));
+    assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));
+  }
+
+  public static void blocked(SimLog run) {
+    run.checkMode("UTILITY", "course-sprint");
+    var frames = run.active();
+    int begin = find(frames, 0, "启动跟随", f -> f.event("FollowTrajectory", "INITIALIZE"));
+    int hit = ArenaChecks.hit(frames, "Block");
+    assertTrue(hit > begin, "启动前已接触挡墙");
+    assertTrue(frames.stream().allMatch(f -> ArenaChecks.truth(f).getX() < 4.58), "距墙不足 42 cm");
+    var last = frames.getLast();
     assertTrue(last.integer("RealOutputs/Simulation/Arena/ContactCount") > 0);
-    assertTrue(last.pose("Simulation/GroundTruth").getX() < 4.58);
     assertTrue(
         last.output("Auto/Result").equals("TIMEOUT") || last.output("Auto/Result").equals("FAULT"),
         last.summary("Auto/Result", "Auto/Reason"));
@@ -88,8 +95,8 @@ public final class CourseChecks {
   }
 
   // 预览和实际跟随都要用本车的同一份 Choreo 文件。交叉点按时相取样，不能拿最近的路段代替。
-  public static void reference(SimLog run, String id, String pace) {
-    String file = "practice-v3-6766-a-" + pace + "-" + id;
+  public static void reference(SimLog run, String id) {
+    String file = "practice-v3-6766-a-standard-" + id;
     var path = new ChoreoPathLoader().load(file).orElseThrow();
     var preview = run.before().getLast();
     assertEquals(file, preview.output("Auto/TrajectoryName"));
@@ -100,10 +107,6 @@ public final class CourseChecks {
     assertEquals(file, first.output("Auto/TrajectoryName"));
     double speed = TrajectoryConstants.MAX_VELOCITY_METERS_PER_SECOND;
     double acceleration = TrajectoryConstants.MAX_ACCELERATION_METERS_PER_SECOND_SQUARED;
-    if (pace.equals("open")) {
-      speed = DriveConfig.combatA().drive().maxVelocity();
-      acceleration = 5;
-    }
     assertEquals(speed, first.number("RealOutputs/Auto/SpeedLimit"));
     assertEquals(acceleration, first.number("RealOutputs/Auto/AccelerationLimit"));
     double worstTracking = 0;
@@ -136,10 +139,9 @@ public final class CourseChecks {
   }
 
   static Frame finish(SimLog run, PracticeStart course, String option) {
-    run.checkMode(expectedMode(), option);
+    run.checkMode("UTILITY", option);
     assertEquals(CourseScenarios.option(course), run.active().getFirst().output("Auto/Name"));
-    String pace = System.getProperty("frc.sim.pace", "standard");
-    reference(run, course.id(), pace);
+    reference(run, course.id());
     var active = run.active();
     var last = active.getLast();
     assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));

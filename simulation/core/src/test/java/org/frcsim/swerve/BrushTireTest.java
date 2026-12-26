@@ -4,11 +4,13 @@ package org.frcsim.swerve;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class BrushTireTest {
   private final BrushTire tire = new BrushTire(8000, 6000, .01, .012);
 
+  @Tag("world")
   @Test
   void longitudinalAndLateralForcesShareTheSameContact() {
     assertEquals(-96, tire.force(120, .012, 0).rolling(), 1e-12);

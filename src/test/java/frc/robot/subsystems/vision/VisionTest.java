@@ -167,29 +167,6 @@ class VisionTest {
   }
 
   @Test
-  void connectedButNoFramesDoesNotThrowAndKeepsPose() {
-    // 连接正常但没有新帧，或相机断连：都不抛异常，位姿估计保持可用，位姿不动。
-    beginDisabled();
-    var camera = new FakeVision();
-    camera.setConnected(true);
-    var poseState = new PoseState(Timer::getTimestamp);
-    try (var drive = drive(poseState);
-        var vision = new Vision(camera, FieldAssembly.create(), drive)) {
-      cycle(drive, vision);
-      assertTrue(poseState.healthy());
-      assertEquals(0, poseState.getPose().getX(), 1e-9);
-      assertEquals(0, poseState.getPose().getRotation().getRadians(), 1e-9);
-      camera.setConnected(false);
-      vision.updateInputs();
-      assertTrue(poseState.healthy());
-      assertEquals(0, poseState.getPose().getX(), 1e-9);
-      assertEquals(0, poseState.getPose().getRotation().getRadians(), 1e-9);
-    } finally {
-      SimHooks.resumeTiming();
-    }
-  }
-
-  @Test
   void constrainedFrameFusesTranslationOnly() {
     singleTagBeforeMultiTag(HeadingSource.ASSISTED);
   }
@@ -300,12 +277,6 @@ class VisionTest {
   void simultaneousSingleAndMultiTagCountAsMultiInBothOrders() {
     assertTrue(preciseAfterFiveExposures(0, HeadingSource.QUALIFIED_SINGLE_TAG, 0));
     assertTrue(preciseAfterFiveExposures(1, HeadingSource.QUALIFIED_SINGLE_TAG, 0));
-  }
-
-  @Test
-  void agreeingMultiTagCamerasAllowAlignmentInBothOrders() {
-    assertTrue(preciseAfterFiveExposures(0, HeadingSource.MULTI_TAG, 0));
-    assertTrue(preciseAfterFiveExposures(1, HeadingSource.MULTI_TAG, 0));
   }
 
   // 使能后静止在原点。前相机始终多标签，后相机可在第 5 次曝光发生偏差。

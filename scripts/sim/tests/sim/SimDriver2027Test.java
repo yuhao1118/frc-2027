@@ -187,7 +187,7 @@ class SimDriver2027Test {
   }
 
   @Test
-  void utilityAndLegacyAutoWithTheSameNameHaveIndependentIds() {
+  void utilityAndAutoWithTheSameNameHaveIndependentIds() {
     DriverStationBackend.addOpMode(RobotMode.AUTONOMOUS, "Calibrate");
     DriverStationBackend.publishOpModes();
     driver.select(Station.BLUE, Mode.AUTO, "Calibrate");

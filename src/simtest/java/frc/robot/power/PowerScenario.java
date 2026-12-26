@@ -13,8 +13,7 @@ public final class PowerScenario {
   private PowerScenario() {}
 
   public static void cycle(SimSession session, PoseState pose) {
-    AutoScenarios.disable(session, pose);
-    session.disable();
+    AutoScenarios.interruptSprint(session, pose);
     ArenaScenario.start(session, pose);
     var pad = GamepadState.xbox();
     session.hold("手动重新加速", pad.leftStick(0, -.62), .65);

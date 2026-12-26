@@ -10,7 +10,6 @@ import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionRig;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -45,29 +44,6 @@ class VisionSimTest {
   }
 
   @Test
-  void ntRoundTripDeliversFramesThroughOfficialSystem() throws Exception {
-    // 官方 VisionSystemSim.update 从模型位姿曝光，经 NT 由读取端消费一次。
-    var vision = isolatedConfig(7);
-    var field = loadField();
-    var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
-    try (var sim =
-        new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 7)) {
-      var in = new VisionIO.VisionIOInputs();
-      var seen = new HashSet<String>();
-      // 推进约 0.8 秒真实时间，收集已交付帧。
-      for (int i = 0; i < 80; i++) {
-        sim.updateInputs(in);
-        for (var f : in.measurements) {
-          seen.add(f.cameraIndex() + ":" + f.sequence());
-        }
-        Timer.delay(.01);
-      }
-      // 已交付帧的 (cameraIndex, sequence) 唯一，验证单次消费。
-      assertFalse(seen.isEmpty(), "Frames should arrive through NT after latency");
-    }
-  }
-
-  @Test
   void fieldMapShowsModelPoseAndCameraMounts() throws Exception {
     // 机器人和相机安装位置均由模型位姿确定，显示不再依赖估计器。
     var vision = isolatedConfig(8);
@@ -81,6 +57,20 @@ class VisionSimTest {
         sim.updateInputs(in);
         Timer.delay(.01);
       }
+      // 标准 NT 字段包含 Robot、cameras 和 visibleTargetPoses。
+      var topics = NetworkTableInstance.getDefault().getTopics("");
+      boolean robot = false;
+      boolean cameras = false;
+      boolean targets = false;
+      for (var t : topics) {
+        String name = t.getName();
+        if (name.contains("/VisionSystemSim-main/Sim Field/Robot")) robot = true;
+        if (name.contains("/VisionSystemSim-main/Sim Field/cameras")) cameras = true;
+        if (name.contains("/VisionSystemSim-main/Sim Field/visibleTargetPoses")) targets = true;
+      }
+      assertTrue(robot, "Robot field should be published to NT");
+      assertTrue(cameras, "cameras field should be published to NT");
+      assertTrue(targets, "visibleTargetPoses field should be published to NT");
       var dbg = sim.debugField();
       var pose = modelPose.get();
       // 官方 update 设置 robot pose 到 debugField。
@@ -161,37 +151,6 @@ class VisionSimTest {
         double offset = Math.hypot(f.solution().x() - 2.5, f.solution().y() - 3.5);
         assertTrue(offset < 1, "解算偏离新机位 " + offset);
       }
-    }
-  }
-
-  @Test
-  void standardSimFieldPublishedToNetworkTables() throws Exception {
-    // 标准 Field2d 经 Telemetry.log 发布到 NT，供兼容 Field2d 的仪表盘查看。
-    var vision = isolatedConfig(10);
-    var field = loadField();
-    var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
-    try (var sim =
-        new VisionRig(
-            vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 10)) {
-      var in = new VisionIO.VisionIOInputs();
-      for (int i = 0; i < 80; i++) {
-        sim.updateInputs(in);
-        Timer.delay(.01);
-      }
-      // 标准 NT 字段包含 Robot、cameras 和 visibleTargetPoses。
-      var topics = NetworkTableInstance.getDefault().getTopics("");
-      boolean robot = false;
-      boolean cameras = false;
-      boolean targets = false;
-      for (var t : topics) {
-        String name = t.getName();
-        if (name.contains("/VisionSystemSim-main/Sim Field/Robot")) robot = true;
-        if (name.contains("/VisionSystemSim-main/Sim Field/cameras")) cameras = true;
-        if (name.contains("/VisionSystemSim-main/Sim Field/visibleTargetPoses")) targets = true;
-      }
-      assertTrue(robot, "Robot field should be published to NT");
-      assertTrue(cameras, "cameras field should be published to NT");
-      assertTrue(targets, "visibleTargetPoses field should be published to NT");
     }
   }
 }

@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Timer;
@@ -123,6 +124,7 @@ class WheelRadiusCalibrationTest extends DriveUtilityFixture {
     assertEquals(written, sensors.odometry.velocityWrites);
   }
 
+  @Tag("drive")
   @Test
   void onlyFourMovingWheelsCanFinishAcrossWrappedHeading() {
     for (int direction : new int[] {1, -1}) {

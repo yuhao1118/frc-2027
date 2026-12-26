@@ -24,12 +24,11 @@ public final class Practice {
   public static final List<Point> CONES =
       List.of(new Point(2, 5), new Point(4, 5), new Point(6, 5));
 
-  public static void build(ArenaLayout layout, boolean blocked, boolean blockLane) {
+  public static void build(ArenaLayout layout, boolean blockLane) {
     layout.perimeter();
     var island = Obstacles.ISLAND;
     layout.box("Island", island.west(), island.south(), island.east(), island.north());
     for (var post : Obstacles.POSTS) layout.disk(post.name(), post.x(), post.y(), post.radius());
-    if (blocked) layout.box("Block", 3.15, 1.1, 3.3, 2.9);
     var bump = Obstacles.BUMP;
     var ramp =
         new Ramp(

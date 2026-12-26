@@ -48,11 +48,8 @@ jobs:
           include-hidden-files: true
           path: .trae/acceptance/teleop-*/
 
-  build:
-    # 保留原 Build and test 检查的语义：独立 teleop 失败也必须使它失败。
-    needs: teleop
-    if: ${{ !cancelled() }}
-    name: Build and test
+  checks:
+    name: Build, physics and driver
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -67,17 +64,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Test desktop physics and sample consumer
-        run: ./gradlew :simulation:check
-
-      - name: Build and test driver inputs
-        run: ./gradlew build simChecks
-
-      - name: Require teleop acceptance
-        if: ${{ needs.teleop.result != 'success' }}
-        run: |
-          echo 'Independent teleop acceptance did not pass.' >&2
-          exit 1
+      # 所有改动跑 A+C。build 已包含物理库的 check 和独立样车 passage。
+      - name: Build and run required and specialist tests
+        run: ./gradlew build :simChecks -PtestTier=withSpecial --continue
 
       - name: Upload test reports on failure
         if: failure()
@@ -88,5 +77,20 @@ jobs:
           include-hidden-files: true
           path: |
             simulation/core/build/reports/tests/
+            simulation/core/build/test-results/*/TEST-*.xml
             build/reports/tests/
             build/test-results/*/TEST-*.xml
+
+  # 保留现有必过检查名，两台 runner 都明确成功才放行。
+  build:
+    name: Build and test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    needs: [checks, teleop]
+    if: ${{ always() }}
+    steps:
+      - name: Require both results
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          TELEOP: ${{ needs.teleop.result }}
+        run: test "$CHECKS" = success && test "$TELEOP" = success

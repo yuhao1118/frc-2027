@@ -4,9 +4,11 @@ package frc.robot;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
+import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldAssembly;
-import frc.robot.opmode.auto.AutoFactory;
-import frc.robot.opmode.auto.CourseTuning;
+import frc.robot.opmode.auto.PracticeRoutes;
+import frc.robot.opmode.utility.CourseTuning;
+import frc.robot.opmode.utility.ResponseOpModes;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -39,16 +41,33 @@ public class Robot extends LoggedOpModeRobot {
   @Override
   public void addAnnotatedOpModeClasses(Package pkg) {
     super.addAnnotatedOpModeClasses(pkg);
-    for (var name : CourseTuning.hiddenUtilities(Constants.MODE)) {
-      removeOpMode(RobotMode.UTILITY, name);
+    // 回放在这里还没有源日志。等开局输入恢复后，按同一组条件裁剪。
+    if (Constants.MODE == Mode.REPLAY) return;
+    boolean fullPractice =
+        FieldAssembly.PRACTICE.equals(FieldAssembly.selectedLayout(Constants.MODE))
+            && !FieldAssembly.selectedShortCourse(Constants.MODE);
+    filterPracticeModes(fullPractice, CourseTuning.supported(Constants.MODE));
+  }
+
+  private void filterPracticeModes(boolean fullPractice, boolean tuningSupported) {
+    if (!fullPractice) removeOpMode(RobotMode.AUTONOMOUS, PracticeRoutes.THREE_POST);
+    if (!fullPractice || !tuningSupported) {
+      for (var name : CourseTuning.UTILITIES) removeOpMode(RobotMode.UTILITY, name);
     }
-    if (!AutoFactory.includeLegacy(Constants.MODE)) {
-      var layout = FieldAssembly.selectedLayout(Constants.MODE);
-      boolean shortCourse = FieldAssembly.selectedShortCourse(Constants.MODE);
-      for (var name : AutoFactory.hiddenAutos(layout, shortCourse)) {
-        removeOpMode(RobotMode.AUTONOMOUS, name);
-      }
+  }
+
+  // 同版实车包不含桌面入口。源驾驶站给出无效 ID 时，回放也必须拒绝它。
+  private void restoreMenu() {
+    var source = container.courseTuning();
+    filterPracticeModes(field.fullPractice(), source.supported());
+    if (!source.simulated()) {
+      removeOpMode(RobotMode.AUTONOMOUS, PathfindToPose.AUTO_NAME);
+      removeOpMode(RobotMode.AUTONOMOUS, PracticeRoutes.THREE_POST);
+      removeOpMode(RobotMode.UTILITY, ResponseOpModes.STEER);
+      removeOpMode(RobotMode.UTILITY, ResponseOpModes.FORWARD);
+      removeOpMode(RobotMode.UTILITY, ResponseOpModes.REVERSE);
     }
+    publishOpModes();
   }
 
   public Robot() {
@@ -70,6 +89,7 @@ public class Robot extends LoggedOpModeRobot {
               configs.lights,
               configs.elevator,
               field);
+      if (Constants.MODE == Mode.REPLAY) restoreMenu();
     } catch (RuntimeException | Error failure) {
       field.close();
       throw failure;

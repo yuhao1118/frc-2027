@@ -1,0 +1,22 @@
+{
+  "name": "cache-fixture",
+  "version": 3,
+  "events": [],
+  "params": {
+    "waypoints": [
+      {"x":{"exp":"1 m","val":1},"y":{"exp":"2 m","val":2},"heading":{"exp":"0 rad","val":0},"fixTranslation":true,"fixHeading":true,"split":false},
+      {"x":{"exp":"2 m","val":2},"y":{"exp":"2 m","val":2},"heading":{"exp":"0 rad","val":0},"fixTranslation":true,"fixHeading":true,"split":false}
+    ],
+    "constraints": [
+      {"from":"first","to":"last","enabled":true,"data":{"type":"MaxVelocity","props":{"max":{"exp":"1.5 m/s","val":1.5}}}}
+    ]
+  },
+  "trajectory": {
+    "sampleType": "Swerve",
+    "splits": [0],
+    "samples": [
+      {"t":0,"x":1,"y":2,"heading":0,"vx":1,"vy":0,"omega":0,"ax":0,"ay":0,"alpha":0,"fx":[0,0,0,0],"fy":[0,0,0,0]},
+      {"t":1,"x":2,"y":2,"heading":0,"vx":1,"vy":0,"omega":0,"ax":0,"ay":0,"alpha":0,"fx":[0,0,0,0],"fy":[0,0,0,0]}
+    ]
+  }
+}

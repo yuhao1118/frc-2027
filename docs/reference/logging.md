@@ -6,11 +6,11 @@
 | --- | --- | --- |
 | `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
 | `/DriverStation/*` | DSAttached、AllianceStation、RobotMode、OpMode、Enabled | 驾驶站附着、站位、模式、具体选项和使能。与元数据的 SIM / 实车身份分开 |
-| `/Driver` | 摇杆、按钮、连接，含 `LateralAlign`、`Pathfind` | 旧日志缺键默认 false。Back 仅在桌面有可用地图时参与辅助仲裁。没有对位目标时仍记录左右面键，驾驶仲裁忽略这两个输入。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
-| `/Power/Inputs` | Version、Present、Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | Version=1 采用逐台供电电流。PDH 总电流只作对照，掉线时改用主控电压。旧版只有电压时按电压与动作推演，整表缺失时只看动作，两者均标 MissingInputs |
+| `/Driver` | 摇杆、按钮、连接，含 `LateralAlign`、`Pathfind` | Back 仅在桌面有可用地图时参与辅助仲裁。没有对位目标时仍记录左右面键，驾驶仲裁忽略这两个输入。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
+| `/Power/Inputs` | Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | PDH 总电流只作对照。PDH 断连或电压无效时改用主控电压。两路均失效当拍进入 CRITICAL。`MissingInputs` 表示逐台电机取电数据不全 |
 | `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
 | 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。`BASELINE` 表示启动读回成功，`BASELINE_<CTRE 返回名>` 表示最终读失败，`OK` 表示厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
-| `/Field/Schema`、`/Field/LayoutId`、`/Field/Course` | 开局一次，回放按原场地恢复 | 普通任务用 Schema 2。短程专用 Schema 3，布局 practice-v3 且 Course 为 pathfind-short，恢复四个标签与短程目标。Schema 1 另读旧档位。字段全缺按早期 2026 Welded 回放，部分缺失、未知组合或版本报错 |
+| `/Field/Schema`、`/Field/LayoutId`、`/Field/Course` | 开局记录一次，回放按源场地恢复 | 普通任务用 Schema 2，不写 Course。短程用 Schema 3，布局 practice-v3 且 Course 为 pathfind-short，恢复四个标签与短程目标。缺必需项、版本不符或组合不成立时报错 |
 | `/RealOutputs/Simulation/Run/*` | Engine、Version、World、Vehicle、Start、Input、Exercise、Condition、Seed、Battery | 启动时本次模型与初态。Start 是摆车位置，之后 DS 换路线、定位重置均不改变车身位置。只在 SIM 写出 |
 | 同上 | WheelGrip、WheelWearMm、FrameClearanceMm、Tire、SteerDragNm、SteerInertia、Underbody、DevicePeriod、StepSeconds | 全场抓地倍率、半径减少量和新轮梁高 mm、轮胎与转向参数、车底估算、设备周期和物理步长 s。机器人继续读本车的标称配置 |
 | `/RealOutputs/Simulation/Physics/*` | Time、DeviceTime、AgeSeconds、Steps、PendingSeconds、DroppedSeconds、Overflow | 物理秒、最新设备回调时间 s、快照年龄 s、本批子步数、不足一步的余量 s、累计丢时 s 和溢出计数。对照传感器用 DeviceTime，对照接触用 Time，避免混用两种时钟 |
@@ -34,7 +34,7 @@
 | `/RealOutputs/Simulation/Battery/*` | Devices、SignedAmps、DrawnAmps、DeliveredVolts、DeliveredAt、DeviceAh、DeviceWh、Fresh、AgeSeconds、Valid、RunValid | 4 行走、4 转向、2 电梯、常驻负载，单位 A、V、s。厂家仿真接受供电后记值，负流不抵扣。Fresh 失效保留上次有效负载。Valid 为本周期有效，RunValid 在每次启动后遇到无效读数、电压裁剪或超出模型范围即为假，直到下次启动。另查物理丢时与溢出 |
 | `/RealOutputs/RobotState/Power/*` | Intent、Profile、Reason、VoltageVolts、SupplyCurrentAmps、ValidMotors、MotorCount、MissingInputs | 动作 NORMAL / ELEVATOR_UP，保护 CONSERVE / CRITICAL 优先。合计仅含有效正向取电，缺测时只报部分和。回放比较 `/ReplayOutputs/` 下同名字段 |
 | `/RealOutputs/Drive/Power/*`、`/RealOutputs/Elevator/Power/*` | DriveAmps、SteerAmps、SupplyAmps 和 DriveCapAmps、SteerCapAmps、CapAmps | 分组取电合计与本周期各台候选上限。Cap 为 0 表示恢复原配置。实际确认看各台 LimitConfirmedAmps |
-| `/Driver/*`、`/RealOutputs/Driver/ForwardDirection` | Forward、Left、Turn、ResetForward、RobotRelative、Pathfind 与驾驶前方 | 左杆前推 Forward 为正，右推 Left 为负。Start 与 LB 保留原始按键，已去除重设和临时切换。蓝方 0、红方 π rad，未知时只取零偏角。旧日志按新程序重算时检查输入相同、方向和调度的预期变化 |
+| `/Driver/*`、`/RealOutputs/Driver/ForwardDirection` | Forward、Left、Turn、ResetForward、RobotRelative、Pathfind 与驾驶前方 | 左杆前推 Forward 为正，右推 Left 为负。Start 与 LB 保留原始按键，已去除重设和临时切换。蓝方 0、红方 π rad，未知时只取零偏角。回放核对输入、方向和调度 |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz 温度/CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames/Measurements` | 按 IO 读取顺序记录的 `AprilTagFrame[]`，每帧 144 字节 | 相机索引、帧号、曝光、发布或接收时刻、同步年龄。`solution` 含三维整车位姿、参与标签数、距离、歧义、解算状态和航向来源。`noise` 保存本机的平移和航向误差系数与下限 |
 | `/Vision/Frames/Methods` | 与 Measurements 一一对应的 `String[]` | 仅诊断[求解方法](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#求解约定)。例如两台相机都用 `MEGATAG1` 时，仍要看各帧的 `solution.headingSource` 才能区分普通单标签、优质单标签和多标签 |
@@ -61,12 +61,14 @@
 ## 如何判断是这次动作
 
 1. 确认工作区、命令和本次源日志。按 `/DriverStation/Enabled` 上升沿到下降沿切段，再保留禁用后到下次启动前的退出记录。按日志时间报告秒数，避免混用墙上时刻。[无人值守场景](../guidance/acceptance.md)还要核对输入会话和原始日志的 SIM 身份。
-2. 日志按变化写入，读每周期要保留上次取值。缺少字段不能补成成功条件。禁用预览切到 arc 时，上一段 straight 的 SUCCESS 可能仍在。要找本段对应命令的 INITIALIZE 和 RUNNING、目标变化与实测运动，再判 FINISH 或 INTERRUPT。若当拍直接拒绝，记录实际原因和停车状态。
+2. 日志按变化写入，读每周期要保留上次取值。缺少字段不能补成成功条件。禁用预览切到穿桩时，上一段折返的 SUCCESS 可能仍在。要找本段对应命令的 INITIALIZE 和 RUNNING、目标变化与实测运动，再判 FINISH 或 INTERRUPT。若当拍直接拒绝，记录实际原因和停车状态。
 3. 手柄看 `/Driver/Connected` 与对应轴、按键的真实边沿。电梯需看本次新请求，单帧 AtGoal 可能来自旧目标。区分回中、断开和禁用。低频 NT 适合看进度，瞬时事件读源文件。解析同周期全部事件 JSON，比较事件字段、顺序和时间，不按对象键排列判差异。
 
 ## 回放与数据边界
 
-回放走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`。WPILOGReader 跳过旧 ReplayOutputs。回放只恢复传感器和驾驶站等输入，不装配 MuJoCo。分析碰撞、轮载或飞坡时用 AdvantageScope 打开本次 SIM 原始日志。实际位置来自桌面设备层写出的 Simulation，接入或断开 AdvantageScope 不影响控制。
+回放只支持同版程序产生的日志。走 AdvantageKit 原生 REPLAY 模式，输出在 `/ReplayOutputs/`。WPILOGReader 跳过旧 ReplayOutputs。回放只恢复传感器和驾驶站等输入，不装配 MuJoCo。分析碰撞、轮载或飞坡时用 AdvantageScope 打开本次 SIM 原始日志。实际位置来自桌面设备层写出的 Simulation，接入或断开 AdvantageScope 不影响控制。
+
+比对时先核源文件和回放文件的 `/Timestamp` 首尾。当前原生读端到文件末尾时会停止，回放可能少最后一拍。用源文件确认运行结束、停车和退出事件都已落在共同时间段内。若关键事件只出现在未覆盖的尾部，不能据回放判定通过。
 
 日志不保存或恢复模块配置 JSON，不维护参数或轨迹哈希。标定版本是诊断元数据；重算使用当前代码和配置，设备输入仍以 `Logger.processInputs` 恢复的数据为准。
 
@@ -130,7 +132,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 | 字段 | 如何判读 |
 | --- | --- |
-| ControllerSetup | 8 条启动诊断。成功只记设备 ID、选定输出与结果，如 `ID=1 Voltage OK`。读回失败记最终返回码，增益不符附 Slot0 实际值。旧日志仍可回放，依赖成功行内参数、许可或传动比明细的外部工具需调整 |
+| ControllerSetup | 8 条启动诊断。成功只记设备 ID、选定输出与结果，如 `ID=1 Voltage OK`。读回失败记最终返回码，增益不符附 Slot0 实际值 |
 | SetupVerified、ControlFault | 分别表示全车启动配置是否核验通过、运行故障是否锁存。实际输出模式查 ControlMode。若启动被拒绝，直接查启动错误中的设备 ID 和原因，见[分轴准入](../guidance/ctre-integration.md#3-模式与资源) |
 | TorqueCurrentAmps、ClosedLoopReference、ClosedLoopError、ControlMode | 每项 8 个值。分别是带符号扭矩电流 A、控制器参考、误差和实际模式。行走速度环以转子圈/s 计，转向位置环以轮组圈计。开环、禁用和锁轮时不能沿用上次闭环参考 |
 | FeedbackFrequencyHz、FeedbackStatus、FeedbackTimestampSeconds | 每项 32 个值。第 i 台从 4i 起依次为电流、参考、误差、模式。前三项申请 100 Hz，模式 50 Hz，按优化后的实际频率、状态和每信号时间核对。响应试验要求 OK，年龄 −20 到 60 ms，模式切换留 100 ms |
@@ -177,15 +179,13 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 跟随器用了什么 | 查 `CourseTuning/Applied`、`Run`、`KpXy`、`KpHeading`，以 [FollowTrajectory](../../src/main/java/frc/robot/commands/drive/FollowTrajectory.java) 创建跟随器时的 APPLIED 快照为准。数值会保留，应同时核对 Applied、当前试次和状态。用 `Auto/SpeedLimit` 和 `Auto/AccelerationLimit` 复核原限制。 |
 | 中途写入或失败 | `CourseTuning/InputReason` 记录过期包、无效输入和运行中忽略。`CourseTuning/LastEnded` 与 `Auto/Result`、`Auto/Reason`、`Drive/Request` 区分完成、取消和停车。无有效申请的专用入口为 `FAULT / TUNING_REJECTED`。 |
 
-回放用 `/RealMetadata/CourseTuningSchema` 和源输入重算。没有协议的旧日志仍按原入口运行。有版本标记却缺字段或版本未知时应报告输入错误。回放不注册 Tunable，不把源回执当作控制输入。离线按完整循环取数，稀疏在线曲线只作辅助。
+回放用 `/RealMetadata/CourseTuningSchema=1` 和 `/CourseTuning/*` 重算。缺少标记或必需字段、未知版本和中途改变源身份均报错。回放不注册 Tunable，不把源回执当作控制输入。离线按完整循环取数，稀疏在线曲线只作辅助。
 
 ## 自动结果与驾驶摘要
 
 `Auto/TargetPose` 是控制器按当前路线和进度采样的参考位姿。检查选对路线时，先按[练习场景](verification-scenarios.md#3-可执行场景)确定预期终点，再分别核对成功时的参考位姿和估计位姿。选错路线也可能让这两份日志彼此吻合。
 
-`Auto/Result` 对应单段。新段开始时重置为 RUNNING。Hold 使用 HOLD，未知名称为 FAULT 和 UNKNOWN_ROUTE。固定训练在未审核地图上预览看 `PreviewReason=UNREVIEWED_LAYOUT`，未加载的入口不能执行。缺文件、空样本、未知联盟、定位异常、卡门超时、请求失败、交接不连续和取消分别记在 `Auto/Reason`。禁用预览会更新 Name 和 Trajectory，上一段的结果不代表新选择已经运行。多段时结合 `Auto/Name`、`Auto/GateIndex`、`Scheduler/Events` 与 `Superstructure/RequestStatus`、`Superstructure/BlockedBy` 查看。上一段 SUCCESS 只说明它已停稳。若在等机构时超时，单段结果仍为 SUCCESS，实际是否续行要看下一段是否开始。
-
-赛前 `example` 在 `Auto/Example` 记录整次往返的阶段。OUT 是去程，WAITING 表示停车等电梯，BACK 是返程。两段都完成才记 SUCCESS，取消或任一条件不满足时记 INCOMPLETE。结合当次 `DriverStation/OpMode` 阅读，切换其他模式后该键会保留上次值。
+`Auto/Result` 对应单段。新段开始时重置为 RUNNING。未知名称为 FAULT 和 UNKNOWN_ROUTE。固定训练在未审核地图上预览看 `PreviewReason=UNREVIEWED_LAYOUT`，未加载的入口不能执行。缺文件、空样本、未知联盟、定位异常、卡门超时、请求失败、交接不连续和取消分别记在 `Auto/Reason`。禁用预览会更新 Name 和 Trajectory，上一段的结果不代表新选择已经运行。多段时结合 `Auto/Name`、`Auto/GateIndex`、`Scheduler/Events` 与 `Superstructure/RequestStatus`、`Superstructure/BlockedBy` 查看。上一段 SUCCESS 只说明它已停稳。若在等机构时超时，单段结果仍为 SUCCESS，实际是否续行要看下一段是否开始。
 
 驾驶端可按 5 Hz 只取两个 NT 最新值。订阅 `/AdvantageKit/RealOutputs/RobotState/Health/Issues` 和 `/AdvantageKit/RealOutputs/Superstructure/BlockedBy`，调试再展开模块原始输入。复位中属于等待，空视觉帧不代表相机掉线。瞬态故障回看本地日志。其他客户端全量订阅时，总流量仍会增加。
 
@@ -195,9 +195,9 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 | 原始输入或输出前缀 | 字段 | 读法 |
 | --- | --- | --- |
-| `/Pathfinding/Map/` | LayoutId、Json、ReadError、Version、Practice、Matched | 版本 1 增加场地参数原文和布局原图核对结果。旧单点日志按对应布局补足目标与校验点。启动时一次，完整布局 ID、原始 navgrid 文本和读取错误。和 `/Field/Schema`、`/Field/LayoutId` 一起恢复 |
+| `/Pathfinding/Map/` | LayoutId、Json、ReadError、Version、Practice、Matched | 开局记录版本 1、场地参数原文、布局原图核对结果、完整布局 ID、原始 navgrid 和读取错误。与 `/Field/Schema`、`/Field/LayoutId` 一起恢复。地图验证失败不得规划 |
 | `/Pathfinding/Editor/<任务>/` | Source、Error | 装配时记录编辑文件和读取错误。回放不读本地点文件。解析失败看 `Pathfinding/InvalidTask/<任务>` |
-| `/RealOutputs/Pathfinding/` | ReferenceSpeedMps | 当前参考的场地平移速度模长 m/s。与本拍 TargetPose 同源，退出归零。旧短程日志的虚拟边界和制动参数仅作历史证据，当前按通用约束重算。同格旧起点仍记 WRONG_START，最多刷新一次，原请求和超时不变 |
+| `/RealOutputs/Pathfinding/` | ReferenceSpeedMps | 当前参考的场地平移速度模长 m/s。与本拍 TargetPose 同源，退出归零。同格旧起点仍记 WRONG_START，最多刷新一次，原请求和超时不变 |
 | `/Pathfinding/Inputs/` | NewPath、Points、Error、Request、Interval | 每拍候选是否到达、原始 Translation2d[]（m）、库错误。新结果允许为空。含库可能单独给出的末端锚点。读取发生在发布定位之后、调度之前 |
 | `/RealOutputs/Pathfinding/` | MapFile、MapReady、MapError、Ready、ReadyReason、PreviewPose | MapFile 只在 SIM 记录实际文件路径。地图可用后再查预览和请求当拍的就绪情况，运行状态以 Stage 为准 |
 | 同上 | SpeedLimit、AccelerationLimit、OmegaLimit、AngularAccelerationLimit | 请求开始时的底盘单轴上界，依次为 m/s、m/s²、rad/s、rad/s²。局部曲率和编辑区间可进一步收紧。比较 Drive/RequestedVelocity、ExecutableVelocity 与实测速度确认实际输出 |
@@ -206,7 +206,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 同上 | WaitSeconds、RejectReason、GenerationError、ErrorMeters、Result、Reason | 最后一次拒绝候选的原因与最终结果分别保留。ErrorMeters 为平移跟随偏差，≤ 0.40 m 的就近停车用偏离起终点线段的距离。手动推杆接管是 MANUAL_OVERRIDE，松开、禁用和断连是 CANCELLED，其他分 SUCCESS、TIMEOUT、FAULT |
 | 同上 | SubmitMs、ReceiveMs、ValidateMs、GenerateMs、StepMs | 主线程实耗，单位 ms。StepMs 包含校验和建轨，接收另计。只在对应操作时更新，不能累加上一拍的旧值或作为控制输入 |
 
-禁用预览显示目标和就绪情况，多点任务另有点序与约束。自动接受轨迹后再填 `Auto/Trajectory`、`Duration` 和 `Gates`。单目标为一个终点门，三桩为八个门，`TrajectoryName` 为空。手动只写寻路组。回放从输入重建时间轨迹，既不读本机地图也不启动搜索线程。旧日志没有地图或 Back 输入时，寻路关闭。对比调度事件用解析后的 JSON 顺序和时刻，主线程实耗和仿真真值单列。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
+禁用预览显示目标和就绪情况，多点任务另有点序与约束。自动接受轨迹后再填 `Auto/Trajectory`、`Duration` 和 `Gates`。单目标为一个终点门，三桩为 16 个门，`TrajectoryName` 为空。手动只写寻路组。三桩用 `Auto/Gates` 首次为 16 标记交付，交付当拍底盘为 Idle，下一拍进入 FOLLOWING。整圈数取自编辑源，`Pathfinding/Requirements` 的点描述中可看 `extraTurns`。要核算实际圈数，逐拍累加真值航向的最短角差。回放从输入重建时间轨迹，既不读本机地图也不启动搜索线程。对比调度事件用解析后的 JSON 顺序和时刻，主线程实耗和仿真真值单列。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
 
 ### 启动限流故障
 
@@ -217,6 +217,6 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | `DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout` | 左前转向读取超时 | `/Drive/State/LimitStatus` 先行走（DRIVE）后转向（STEER），两组均按 FL、FR、BL、BR 排列 |
 | `ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed` | 电梯从机读配置失败 | `/Elevator/Inputs/LimitStatus` 先主机（LEADER）后从机（FOLLOWER） |
 
-只有 `BASELINE_` 开头的状态会生成这类故障码。单独的 `RxTimeout` 是运行中写入超时，旧日志缺字段时为 `MISSING`。这两种情况都不会生成启动故障码。
+只有 `BASELINE_` 开头的状态会生成这类故障码。单独的 `RxTimeout` 表示运行中写入超时，不能据此判定启动失败。
 
 查 `/RealOutputs/AlertGroups/Power/errors` 定位总线和设备号。该电机继续使用设备原配置，换档、禁用或重连都不会恢复动态限流。排查设备与 CAN 连接后，重新启动机器人程序，确认读回成功并检查 `LimitConfirmedAmps`。回放时在 `/ReplayOutputs/RobotState/Health/Issues` 查看重算结果。回放不创建设备，设备告警看原日志的 `RealOutputs`。

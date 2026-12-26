@@ -87,23 +87,6 @@ record SimScenario(
           cancelSysId("sysid-drive-cancel", "取消行走电压辨识", "SysIdDriveQuasistaticForward", false),
           cancelSysId("sysid-steer-cancel", "取消转向电压辨识", "SysIdSteerQuasistaticForward", true),
           new SimScenario(
-              "example",
-              "去程停车、电梯就绪、原路返回",
-              (session, pose) -> AutoScenarios.example(session, pose, false),
-              List.of(AutoChecks::example)),
-          new SimScenario(
-              "example-cancel",
-              "等电梯时取消往返",
-              (session, pose) -> AutoScenarios.example(session, pose, true),
-              List.of(AutoChecks::cancelExample)),
-          fullRoute("straight", "直线停车"),
-          new SimScenario(
-              "arena-straight",
-              "训练场直线停车",
-              (session, pose) -> AutoScenarios.complete(session, pose, "straight"),
-              List.of(run -> AutoChecks.finish(run, "straight")),
-              Exercise.STRAIGHT),
-          new SimScenario(
               "arena-optics",
               "三镜头曝光、实装偏差、失视与恢复",
               ArenaScenario::optics,
@@ -111,22 +94,10 @@ record SimScenario(
               Exercise.OPTICS),
           new SimScenario(
               "arena-vision",
-              "保持直线控制不变，比较左前相机权重",
+              "保持折返控制不变，比较左前相机权重",
               AutoScenarios::vision,
-              List.of(VisionChecks::straight),
+              List.of(VisionChecks::sprint),
               Exercise.VISION),
-          new SimScenario(
-              "arena-drive",
-              "训练场驾驶、接管和断连",
-              DriveScenario::overrideAndDisconnect,
-              List.of(DriveChecks::overrideAndDisconnect),
-              Exercise.DRIVE),
-          new SimScenario(
-              "arena-blocked",
-              "自动直行被挡墙阻断",
-              (session, pose) -> AutoScenarios.complete(session, pose, "straight"),
-              List.of(ArenaChecks::blocked),
-              Exercise.BLOCKED),
           new SimScenario(
               "arena-grip",
               "全速起步与急停",
@@ -135,10 +106,10 @@ record SimScenario(
               Exercise.GRIP),
           new SimScenario(
               "arena-power-cycle",
-              "自动中止再手动启动，确认同一电池持续放电",
+              "折返中止再手动启动，确认同一电池持续放电",
               PowerScenario::cycle,
-              List.of(run -> AutoChecks.cancel(run, "straight"), PowerChecks::resumed),
-              Exercise.STRAIGHT),
+              List.of(AutoChecks::interruptedSprint, PowerChecks::resumed),
+              Exercise.POWER_CYCLE),
           new SimScenario(
               "arena-power",
               "底盘加速与升梯同时或错峰，观察电压及逐级恢复",
@@ -308,16 +279,15 @@ record SimScenario(
               (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_BLOCKED),
               List.of(CourseChecks::blocked),
               Exercise.COURSE_BLOCKED),
-          fullRoute("arc", "弧线停车"),
-          new SimScenario("disable", "行驶中禁用", AutoScenarios::disable, List.of(AutoChecks::disable)),
           new SimScenario(
               "restart",
-              "中途取消后开回起点，重新启动弧线",
+              "中途取消后开回起点，重新启动穿桩",
               AutoScenarios::restart,
               List.of(
-                  run -> AutoChecks.cancel(run, "arc"),
+                  run -> AutoChecks.cancel(run, "course-slalom"),
                   ArenaChecks::returnedToStart,
-                  run -> AutoChecks.finish(run, "arc"))),
+                  CourseChecks::restarted),
+              Exercise.RESTART),
           new SimScenario(
               "teleop",
               "驾驶、侧向接管和断连",
@@ -328,14 +298,6 @@ record SimScenario(
               "冷启动复位和上下行",
               (session, pose) -> ElevatorScenario.moveUpAndDown(session),
               List.of(ElevatorChecks::moveUpAndDown)));
-
-  private static SimScenario fullRoute(String route, String description) {
-    return new SimScenario(
-        route,
-        description,
-        (session, pose) -> AutoScenarios.complete(session, pose, route),
-        List.of(run -> AutoChecks.finish(run, route)));
-  }
 
   List<Consumer<SimLog>> checks(WorldOptions options) {
     if (options.shortCourse() && name.equals("pathfind-teleop"))

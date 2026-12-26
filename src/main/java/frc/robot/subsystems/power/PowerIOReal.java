@@ -23,8 +23,7 @@ final class PowerIOReal implements PowerIO {
 
   @Override
   public void updateInputs(PowerIOInputs inputs, double motorAmps) {
-    inputs.version = 1;
-    inputs.present = true;
+
     inputs.controllerVolts = RobotController.getBatteryVoltage();
     inputs.connected = false;
     inputs.voltageVolts = 0;

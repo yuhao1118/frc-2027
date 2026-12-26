@@ -1,4 +1,4 @@
-// 注入时钟、动作与读取次数，验证电压保护、逐级恢复和回放兼容。
+// 注入时钟、动作与读取次数，验证电压保护、逐级恢复和输入失效。
 // 用真实 generator 核对保护时的运动请求和定位停车。
 package frc.robot.subsystems.power;
 
@@ -24,8 +24,7 @@ class PowerManagerTest {
   private double amps = 100;
   private boolean online = true;
   private int valid = 10;
-  private boolean present = true;
-  private int version = 1;
+
   private double now;
   private int reads;
   private int intents;
@@ -45,8 +44,7 @@ class PowerManagerTest {
             (inputs, measured) -> {
               reads++;
               assertEquals(amps, measured);
-              inputs.present = present;
-              inputs.version = version;
+
               inputs.connected = online;
               inputs.voltageVolts = volts;
               inputs.controllerVolts = backup;
@@ -175,22 +173,6 @@ class PowerManagerTest {
     backup = Double.NaN;
     check(2, CRITICAL);
     assertEquals("NO_VOLTAGE", state.getSnapshot().reason());
-  }
-
-  @Test
-  void legacyLogsHaveNoFictitiousCurrentOrVoltageFault() {
-    version = 0;
-    valid = 0;
-    amps = 0;
-    present = false;
-    volts = 0;
-    check(0, ELEVATOR_UP);
-    assertTrue(state.getSnapshot().missingInputs());
-    present = true;
-    volts = 12;
-    check(1, ELEVATOR_UP);
-    volts = 9;
-    check(2, CRITICAL);
   }
 
   @Test

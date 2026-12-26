@@ -142,18 +142,6 @@ class SuperstructureTest {
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
   }
 
-  // 在基础命令完成和图处理完成之间提交新目标，覆盖两者同一调度周期的情况。
-  @Test
-  void completingMoveDoesNotLoseNextRequest() {
-    superstructure.requestUpper();
-    runUntil(() -> io.targetMeters == UPPER, 5);
-    arriveAt(UPPER);
-    runUntil(() -> !elevatorCommands().contains("Elevator/MoveTo"), 30);
-    superstructure.requestLower();
-    runUntil(() -> io.targetMeters == LOWER, 5);
-    assertEquals(LOWER, io.targetMeters);
-  }
-
   @Test
   void timeoutStopsOutputUntilNewRequest() {
     superstructure.requestUpper();

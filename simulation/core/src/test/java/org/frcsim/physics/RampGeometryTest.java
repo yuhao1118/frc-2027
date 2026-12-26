@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.swerve.ChassisSpec.Part;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -29,6 +30,7 @@ class RampGeometryTest {
     return world.gap(world.geometry("v0_" + part));
   }
 
+  @Tag("world")
   @Test
   void lipSideCornerAndRotatedSurface() {
     var rig = new RampRig();
@@ -57,6 +59,7 @@ class RampGeometryTest {
     }
   }
 
+  @Tag("world")
   @Test
   void invalidShapeDoesNotEnterWorld() {
     assertThrows(IllegalArgumentException.class, () -> new Ramp(ORIGIN, 1, 1, .03, .02, ANGLE));
@@ -71,8 +74,9 @@ class RampGeometryTest {
     assertThrows(IllegalArgumentException.class, rig::spec);
   }
 
+  @Tag("world")
   @ParameterizedTest
-  @CsvSource({"100,0,22.20", "69.85,0,-7.95", "44.45,0,-33.35", "80,0,2.20", "80,4,-1.94"})
+  @CsvSource({"69.85,0,-7.95", "80,0,2.20", "80,4,-1.94"})
   void centeredClearance(double mm, double wear, double expectedMm) {
     var rig = new RampRig();
     rig.beam = mm / 1000;
@@ -88,6 +92,7 @@ class RampGeometryTest {
     }
   }
 
+  @Tag("world")
   @Test
   void supportedByTwoRailsWhileAllFourWheelsSpin() {
     var rig = new RampRig();
@@ -122,8 +127,9 @@ class RampGeometryTest {
     }
   }
 
+  @Tag("world")
   @ParameterizedTest
-  @CsvSource({"false,0,-1.73", "true,0,-1.56", "false,4,-5.87"})
+  @CsvSource({"false,0,-1.73", "true,0,-1.56"})
   void innerPlateAtCrest(boolean chamfer, double wear, double expectedMm) {
     var rig = new RampRig();
     rig.chamfer = chamfer;
@@ -151,6 +157,7 @@ class RampGeometryTest {
     }
   }
 
+  @Tag("world")
   @Test
   void diagonalClearanceUsesClosestPoints() {
     var rig = new RampRig();

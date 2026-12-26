@@ -1,4 +1,4 @@
-// 开局只记录一次布局身份，回放在视觉和自动预热前恢复。无布局键的历史日志沿用 Welded。
+// 开局只记录一次布局身份，回放在视觉和自动预热前恢复。场地身份不全时不能借本机默认布局。
 // SIM 只接受公开布局标识，实车只认构建时的默认选择。Choreo 按本场尺寸换边，关闭时恢复原变换。
 package frc.robot.field;
 
@@ -22,7 +22,6 @@ import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.fields.Field;
-import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.system.Filesystem;
@@ -30,7 +29,6 @@ import org.wpilib.system.Filesystem;
 public final class FieldAssembly implements AutoCloseable {
   public static final String PRACTICE = "practice-v3";
   public static final String SHORT_COURSE = "pathfind-short";
-  private static final String LEGACY = "FRC_2026_REBUILT_WELDED";
   private final Field field;
   private final Flipper previous;
   private final int schema;
@@ -40,13 +38,6 @@ public final class FieldAssembly implements AutoCloseable {
   private FieldAssembly(Startup startup) {
     schema = startup.schema;
     layout = startup.layout;
-    if (layout.equals(LEGACY)) {
-      // 最早的回放没有场地记录，沿用当时的原生布局和默认换边。
-      definition = null;
-      field = Field.loadField(Fields.valueOf(layout));
-      previous = null;
-      return;
-    }
     String course = "";
     if (shortCourse()) course = SHORT_COURSE;
     definition = FieldDefinition.forLayout(layout, course);
@@ -63,9 +54,9 @@ public final class FieldAssembly implements AutoCloseable {
     return FieldDefinition.forWorld("practice", "").loadField();
   }
 
-  /** 菜单首次发布和装配从同一处选图。REPLAY 的占位布局只供没有布局字段的旧记录使用。 */
+  /** 菜单首次发布和装配从同一处选图。REPLAY 等待源布局记录。 */
   public static String selectedLayout(Mode mode) {
-    if (mode == Mode.REPLAY) return LEGACY;
+    if (mode == Mode.REPLAY) return "";
     String world = FieldConstants.DEFAULT_FIELD;
     if (mode == Mode.SIM) world = System.getProperty("frc.field", world);
     return FieldDefinition.forWorld(world, "").layoutId();
@@ -110,18 +101,11 @@ public final class FieldAssembly implements AutoCloseable {
 
     @Override
     public void fromLog(LogTable table) {
-      if (table.get("Schema") == null
-          && table.get("LayoutId") == null
-          && table.get("Course") == null) {
-        schema = 0;
-        layout = LEGACY;
-        return;
-      }
       schema = table.get("Schema", 0);
       layout = table.get("LayoutId", "");
       if (schema == 3 && layout.equals(PRACTICE) && SHORT_COURSE.equals(table.get("Course", "")))
         return;
-      if ((schema != 1 && schema != 2) || layout.isBlank() || table.get("Course") != null)
+      if (schema != 2 || layout.isBlank() || table.get("Course") != null)
         throw new IllegalArgumentException("缺失或未知的场地记录版本");
     }
   }
@@ -130,25 +114,19 @@ public final class FieldAssembly implements AutoCloseable {
     return layout;
   }
 
-  boolean supportsNavigation() {
-    return definition != null && (schema == 2 || schema == 3);
+  public boolean fullPractice() {
+    return PRACTICE.equals(layout) && !shortCourse();
   }
 
   public boolean shortCourse() {
     return schema == 3;
   }
 
-  public boolean legacyPractice() {
-    return schema == 1 && PRACTICE.equals(field.getName());
-  }
-
   public Optional<Pose2d> alignmentPose() {
-    if (definition == null) return Optional.empty();
     return definition.alignmentPose();
   }
 
   public double approachMeters() {
-    if (definition == null) return 0;
     return definition.approachMeters();
   }
 
@@ -158,7 +136,7 @@ public final class FieldAssembly implements AutoCloseable {
 
   @Override
   public void close() {
-    if (previous != null) ChoreoAllianceFlipUtil.setFlipper(previous);
+    ChoreoAllianceFlipUtil.setFlipper(previous);
   }
 
   private static final String FILE = "pathplanner/navgrid.json";
@@ -172,10 +150,13 @@ public final class FieldAssembly implements AutoCloseable {
     String data = "";
     boolean matched;
 
-    void read(String id, Path path) {
-      layoutId = id;
+    void read(FieldAssembly layout, Path path) {
+      version = 1;
+      layoutId = layout.layoutId();
+      data = layout.definition.source();
       try {
         json = Files.readString(path);
+        matched = json.equals(layout.sourceGrid());
       } catch (IOException failure) {
         readError = failure.toString();
       }
@@ -183,11 +164,9 @@ public final class FieldAssembly implements AutoCloseable {
 
     @Override
     public void toLog(LogTable table) {
-      if (version > 0) {
-        table.put("Version", version);
-        table.put("Practice", data);
-        table.put("Matched", matched);
-      }
+      table.put("Version", version);
+      table.put("Practice", data);
+      table.put("Matched", matched);
       table.put("LayoutId", layoutId);
       table.put("Json", json);
       table.put("ReadError", readError);
@@ -196,8 +175,6 @@ public final class FieldAssembly implements AutoCloseable {
     @Override
     public void fromLog(LogTable table) {
       version = table.get("Version", 0);
-      if (version == 0 && (table.get("Practice") != null || table.get("Matched") != null))
-        version = -1;
       data = table.get("Practice", "");
       matched = table.get("Matched", false);
       layoutId = table.get("LayoutId", "");
@@ -207,21 +184,14 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   public static Grid loadGrid(Mode mode, FieldAssembly layout) {
-    if ((mode != Mode.SIM && mode != Mode.REPLAY) || !layout.supportsNavigation()) {
+    if (mode != Mode.SIM && mode != Mode.REPLAY) {
       return unavailable(Pose2d.ZERO, "UNSUPPORTED_LAYOUT");
     }
     var inputs = new MapInputs();
     if (mode == Mode.SIM) {
       var path = Filesystem.getDeployDirectory().toPath().resolve(FILE);
       Logger.recordOutput("Pathfinding/MapFile", path.toAbsolutePath().toString());
-      inputs.read(layout.layoutId(), path);
-      inputs.version = 1;
-      try {
-        inputs.data = layout.definition.source();
-        inputs.matched = inputs.json.equals(layout.sourceGrid());
-      } catch (IOException missing) {
-        inputs.readError = missing.toString();
-      }
+      inputs.read(layout, path);
     }
     Logger.processInputs("Pathfinding/Map", inputs);
     var map = validate(layout, inputs);
@@ -248,15 +218,8 @@ public final class FieldAssembly implements AutoCloseable {
     try {
       require(id.equals(inputs.layoutId), "LayoutId " + inputs.layoutId);
       require(inputs.readError.isEmpty(), inputs.readError);
-      String recorded = inputs.data;
-      if (inputs.version == 0) {
-        // 旧单点日志只存原图，按当时的布局补目标和校验点。短程从未使用此格式。
-        require(!layout.shortCourse(), "missing short course inputs");
-        recorded = layout.definition.source();
-      } else {
-        require(inputs.version == 1 && inputs.matched, "navgrid identity");
-      }
-      var data = layout.definition.navigation(recorded);
+      require(inputs.version == 1 && inputs.matched, "navgrid identity");
+      var data = layout.definition.navigation(inputs.data);
       goal = data.goal();
       return parseGrid(layout, inputs.json, data);
     } catch (IOException | RuntimeException failure) {

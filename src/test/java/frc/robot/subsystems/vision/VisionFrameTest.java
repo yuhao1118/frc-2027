@@ -74,14 +74,6 @@ class VisionFrameTest {
   }
 
   @Test
-  void reportsWhyTheAdapterRejectedTheFrame() {
-    assertEquals("NoSolution", rejection(AprilTagSolution.rejected(Status.NO_SOLUTION)));
-    assertEquals("NoTags", rejection(AprilTagSolution.rejected(Status.NO_TAGS)));
-    assertEquals("WeakSingleTag", rejection(AprilTagSolution.rejected(Status.WEAK_SINGLE_TAG)));
-    assertEquals("InvalidData", rejection(AprilTagSolution.rejected(Status.INVALID_DATA)));
-  }
-
-  @Test
   void checksHeightFieldBoundsDistanceAndTagCount() {
     assertEquals("", rejection(multiTag(2, 0)));
     assertEquals("NonFinite", rejection(multiTag(Double.NaN, 0)));

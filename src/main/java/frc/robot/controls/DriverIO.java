@@ -14,13 +14,13 @@ public interface DriverIO {
     public double left;
     public double turn;
 
-    /** 历史日志键。仅记录 LB 原始状态。 */
+    /** 仅记录 LB 原始状态。 */
     public boolean robotRelative;
 
     public boolean slow;
     public boolean xLock;
 
-    /** 历史日志键。仅记录 Start 原始状态。 */
+    /** 仅记录 Start 原始状态。 */
     public boolean resetForward;
 
     public boolean pathfind;
