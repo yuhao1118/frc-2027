@@ -304,6 +304,31 @@ class RoutePlannerTest {
   }
 
   @Test
+  void openBendsAreRoundedWithoutASpeedSpikeBetweenThem() {
+    var drive = DriveConfig.combatA().drive();
+    var generator =
+        new RouteTrajectoryGenerator(
+            Drive.robotConfig(drive), planner.limits(), drive.maxSteerRate());
+    // 两个直角弯之间只有 1.2 m，原始点间距 0.2 m。
+    var points = new Translation2d[27];
+    for (int i = 0; i <= 10; i++) points[i] = new Translation2d(2 + i * .2, 3);
+    for (int i = 1; i <= 6; i++) points[10 + i] = new Translation2d(4, 3 + i * .2);
+    for (int i = 1; i <= 10; i++) points[16 + i] = new Translation2d(4 + i * .2, 4.2);
+
+    var states =
+        generator
+            .generateToGoal(
+                points, pose(points[0]), new ChassisVelocities(), pose(points[26]), planner.map())
+            .getStates();
+    var firstTurn = states.get(10).pose.getTranslation();
+    assertTrue(firstTurn.getX() < 4 && firstTurn.getY() > 3);
+    // 两弯中点仍在行进，速度不应形成一个孤立尖峰。
+    double middle = states.get(13).linearVelocity;
+    assertTrue(middle > 0);
+    assertTrue(middle <= Math.max(states.get(12).linearVelocity, states.get(14).linearVelocity));
+  }
+
+  @Test
   void smoothingAcrossABlockedCornerRestoresTheEntireCheckedPath() {
     // 沿禁行区下沿绕到右边。两侧同时取平均会把拐点切回禁行格。
     var start = new Translation2d(13.85, 2.55);
