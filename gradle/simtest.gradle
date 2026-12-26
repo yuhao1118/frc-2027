@@ -176,7 +176,8 @@ tasks.named('run', JavaExec) {
     mainClass.set('frc.robot.SimMain')
     classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
-    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance']) timeout = Duration.ofSeconds(120)
+    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance','course-tuning-expire']) timeout = Duration.ofSeconds(120)
+    if (scenario == 'course-tuning') timeout = Duration.ofSeconds(180)
     args scenario
     systemProperty 'frc.log', source.absolutePath
     doFirst {

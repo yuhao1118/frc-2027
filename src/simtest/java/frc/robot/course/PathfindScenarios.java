@@ -11,6 +11,7 @@ import frc.robot.auto.AutoScenarios;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -31,20 +32,20 @@ public final class PathfindScenarios {
   // 直接核对 HAL 对外发布的选项，选择与断开仍由模拟驾驶站完成。
   public static void menu(SimSession s, PoseState pose) {
     var options = WorldOptions.read(Exercise.MANUAL);
-    boolean threePost = options.world().equals("practice") && !options.shortCourse();
+    boolean fullPractice = options.world().equals("practice") && !options.shortCourse();
     List<String> expected;
-    if (threePost) expected = List.of(OPTION, "practice-three-post");
+    if (fullPractice) expected = List.of(OPTION, "practice-three-post");
     else expected = List.of(OPTION);
-    checkMenu(expected);
+    checkMenu(expected, fullPractice);
     s.restoreDisabledAuto(OpModeOption.makeId(RobotMode.AUTONOMOUS, "course-slalom".hashCode()));
-    if (!threePost) {
+    if (!fullPractice) {
       s.restoreDisabledAuto(
           OpModeOption.makeId(RobotMode.AUTONOMOUS, "practice-three-post".hashCode()));
     }
     s.restoreDisabledAuto(0);
     s.select(Mode.AUTO, OPTION);
     s.waitFor("显示单目标", () -> OPTION.equals(s.output("Auto/Name")));
-    if (threePost) {
+    if (fullPractice) {
       s.select(Mode.AUTO, "practice-three-post");
       s.waitFor("显示三桩", () -> "practice-three-post".equals(s.output("Auto/Name")));
     }
@@ -54,7 +55,7 @@ public final class PathfindScenarios {
     s.waitFor(
         "重连后恢复单目标",
         () -> {
-          checkMenu(expected);
+          checkMenu(expected, fullPractice);
           return OPTION.equals(s.output("Auto/Name"));
         });
     s.select(Mode.TELEOP, "Teleop");
@@ -63,7 +64,7 @@ public final class PathfindScenarios {
     s.hold("手柄回中", CENTER, .3);
   }
 
-  private static void checkMenu(List<String> expected) {
+  private static void checkMenu(List<String> expected, boolean fullPractice) {
     var options = Arrays.asList(DriverStationSim.getOpModeOptions());
     var autos =
         options.stream()
@@ -94,6 +95,10 @@ public final class PathfindScenarios {
             "SysIdSteerQuasistaticReverse",
             "SysIdSteerDynamicForward",
             "SysIdSteerDynamicReverse");
+    if (fullPractice) {
+      expectedTools = new HashSet<>(expectedTools);
+      expectedTools.addAll(Set.of("tune-sprint", "tune-slalom", "tune-double-eight"));
+    }
     long ids = options.stream().map(o -> o.id).distinct().count();
     System.out.println("DS Auto " + autos + " Utility " + utilities);
     if (!autos.equals(expected)

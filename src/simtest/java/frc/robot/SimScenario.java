@@ -10,6 +10,8 @@ import frc.robot.course.CourseChecks;
 import frc.robot.course.CourseScenarios;
 import frc.robot.course.PathfindChecks;
 import frc.robot.course.PathfindScenarios;
+import frc.robot.course.TuningChecks;
+import frc.robot.course.TuningScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
 import frc.robot.drive.CalibrationChecks;
@@ -259,6 +261,33 @@ record SimScenario(
               "绕桩或折返跟随与停车",
               (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_AUTO),
               List.of(CourseChecks::finish),
+              Exercise.COURSE_AUTO),
+          new SimScenario(
+              "course-tuning",
+              "等外部客户端逐轮申请，原值、试值、原值连续跟随",
+              TuningScenarios::trials,
+              List.of(
+                  run -> TuningChecks.finish(run, 1),
+                  run -> TuningChecks.finish(run, 2),
+                  run -> TuningChecks.finish(run, 3)),
+              Exercise.COURSE_AUTO),
+          new SimScenario(
+              "course-tuning-reject",
+              "无调参申请时拒绝运动，再切回普通练习",
+              TuningScenarios::reject,
+              List.of(TuningChecks::reject),
+              Exercise.COURSE_AUTO),
+          new SimScenario(
+              "course-tuning-expire",
+              "改选、断开驾驶站、停止续发后拒绝旧申请",
+              TuningScenarios::expire,
+              List.of(TuningChecks::expire),
+              Exercise.COURSE_AUTO),
+          new SimScenario(
+              "course-tuning-cancel",
+              "试调运动中禁用，切换到遥控",
+              TuningScenarios::cancel,
+              List.of(TuningChecks::cancel, TuningChecks::teleop),
               Exercise.COURSE_AUTO),
           new SimScenario(
               "course-cancel",
