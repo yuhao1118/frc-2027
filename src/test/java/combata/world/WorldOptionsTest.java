@@ -6,9 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import combata.installation.ChassisAssembly;
 import combata.world.WorldOptions.Exercise;
-import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
-import frc.robot.field.Season;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.ArrayList;
@@ -18,7 +16,7 @@ import layout.ArenaLayout;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.junit.jupiter.api.Test;
-import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import practice.Practice;
@@ -78,6 +76,24 @@ class WorldOptionsTest {
   }
 
   @Test
+  void shortCourseLoadsLocalTagsInTheSameWorldAndHonorsExplicitPlacement() {
+    var props = practiceOptions();
+    props.setProperty("frc.sim.course", "pathfind-short");
+    var options = WorldOptions.parse(Exercise.STANDARD, props);
+    assertTrue(options.shortCourse());
+    assertEquals(Practice.VERSION, options.layoutId());
+    assertEquals(new Pose2d(6.3, 3.1, Rotation2d.ZERO), options.initialPose());
+    var field = options.definition().loadField();
+    assertEquals(
+        List.of(3, 4, 11, 12), field.getTags().stream().map(t -> t.getID()).sorted().toList());
+    assertNotSame(field, options.definition().loadField());
+    props.setProperty("frc.sim.pose", "5.7,3.1,0");
+    assertEquals(5.7, WorldOptions.parse(Exercise.MANUAL, props).initialPose().getX());
+    props.setProperty("frc.field", "2025");
+    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+  }
+
+  @Test
   void opticalChangesAreConfinedToTheirTrial() {
     var p = practiceOptions();
     p.setProperty("frc.sim.condition", "reverse");
@@ -118,11 +134,15 @@ class WorldOptionsTest {
     var props = practiceOptions();
     assertThrows(
         IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.PATHFIND, props));
-    for (var world : List.of("2024", "2025", "2026")) {
-      props.setProperty("frc.field", world);
+    for (var expected :
+        List.of(
+            Fields.FRC_2024_CRESCENDO,
+            Fields.FRC_2025_REEFSCAPE_WELDED,
+            Fields.FRC_2026_REBUILT_WELDED)) {
+      props.setProperty("frc.field", expected.season);
       props.setProperty("frc.sim.pose", "2.25,4.05,0");
       var options = WorldOptions.parse(Exercise.PATHFIND, props);
-      assertEquals(Season.forWorld(world).id(), options.layoutId());
+      assertEquals("sim-" + expected.name(), options.layoutId());
       assertEquals(2.25, options.initialPose().getX());
       assertThrows(
           IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.STANDARD, props));
@@ -321,9 +341,7 @@ class WorldOptionsTest {
   }
 
   static void place(WorldOptions options) {
-    Field field;
-    if (options.world().equals("practice")) field = FieldAssembly.practiceField();
-    else field = Field.loadField(Season.forWorld(options.world()).layout());
+    var field = options.definition().loadField();
     var spec = ChassisAssembly.nominal(DriveConfig.combatA());
     try (var world = new MujocoWorld(PhysicsLoop.STEP)) {
       var layout = WorldAssembly.buildLayout(world, options, field);

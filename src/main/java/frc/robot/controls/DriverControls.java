@@ -30,6 +30,7 @@ public final class DriverControls {
   private Assist active = Assist.NONE;
   private boolean waitForRelease;
   private boolean pathfindEnabled;
+  private boolean alignmentEnabled;
   private final DriverIO io;
   // 联盟取自框架 DriverStation（容器统一入口），与系统时钟同类全局状态。
   private final Supplier<Optional<Alliance>> alliance;
@@ -82,17 +83,21 @@ public final class DriverControls {
       else active = Assist.PATHFIND;
     } else if (active == Assist.PATHFIND) {
       suppressAssist();
-    } else if (inputs.alignPose) {
+    } else if (alignPose()) {
       active = Assist.POSE;
     } else if (active == Assist.POSE) {
       suppressAssist();
-    } else if (inputs.lateralAlign) {
+    } else if (lateralAlign()) {
       active = Assist.LATERAL;
     } else if (active == Assist.LATERAL) {
       suppressAssist();
     } else {
       active = Assist.HEADING;
     }
+  }
+
+  void enableAlignment() {
+    alignmentEnabled = true;
   }
 
   void enablePathfind() {
@@ -113,7 +118,7 @@ public final class DriverControls {
   }
 
   public boolean alignmentHeld() {
-    return inputs.alignPose || inputs.lateralAlign || inputs.holdHeading;
+    return alignPose() || lateralAlign() || inputs.holdHeading;
   }
 
   Assist assist() {
@@ -125,7 +130,11 @@ public final class DriverControls {
   }
 
   public boolean alignPose() {
-    return inputs.alignPose;
+    return alignmentEnabled && inputs.alignPose;
+  }
+
+  private boolean lateralAlign() {
+    return alignmentEnabled && inputs.lateralAlign;
   }
 
   public boolean dpadUp() {

@@ -13,8 +13,28 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.math.geometry.Translation2d;
 
 class PracticeRoutesTest {
+  @Test
+  void onlyThreePostReservesThePracticeBoxAndSoftPosts() {
+    var grid = NavigationFixture.practice();
+    var gates = new ChoreoPathLoader().loadWaypoints(PracticeRoutes.THREE_POST, Mode.SIM);
+    var route = PracticeRoutes.threePost(grid, gates);
+    assertEquals(8, route.tangents().size());
+    assertEquals(90, route.tangents().getFirst().getDegrees(), 1e-9);
+    var west = new Translation2d(3, 5);
+    var east = new Translation2d(5, 5);
+    assertTrue(grid.isSegmentFree(west, east));
+    assertTrue(route.allowsSegment().test(west, west));
+    assertTrue(route.allowsSegment().test(east, east));
+    assertFalse(route.allowsSegment().test(west, east));
+    assertFalse(route.allowsSegment().test(west, new Translation2d(3, 2)));
+    assertTrue(
+        route.excludedCells().stream().anyMatch(p -> p.getDistance(new Translation2d(4, 5)) < .2));
+    assertTrue(PracticeRoutes.threePost(grid, gates.subList(1, 8)).points().isEmpty());
+  }
+
   @Test
   void normalMenuExcludesOnlyTheKnownLegacyEntriesAndIncompatibleThreePost() {
     var names = AutoFactory.hiddenAutos(FieldAssembly.PRACTICE, false);

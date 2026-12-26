@@ -70,9 +70,11 @@ public final class AutoFactory {
       RoutePlanner planner) {
     var loader = new ChoreoPathLoader();
     this(drive, poseState, alliance, clock, planner, loadRoutes(layout, Constants.MODE, loader));
-    if (planner != null && planner.map().practice() && !layout.shortCourse()) {
+    if (planner != null
+        && planner.map().matches(FieldAssembly.PRACTICE, "")
+        && !layout.shortCourse()) {
       var points = loader.loadWaypoints(PracticeRoutes.THREE_POST, Constants.MODE);
-      threePost = new Request(PracticeRoutes.THREE_POST, layout.layoutId(), points, true);
+      threePost = PracticeRoutes.threePost(planner.map(), points);
     }
   }
 
@@ -124,8 +126,7 @@ public final class AutoFactory {
   }
 
   PathfindToPose threePost() {
-    if (threePost == null)
-      return pathfind(new Request(PracticeRoutes.THREE_POST, "", List.of(), true));
+    if (threePost == null) return pathfind(new Request(PracticeRoutes.THREE_POST, "", List.of()));
     return pathfind(threePost);
   }
 

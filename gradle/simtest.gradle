@@ -113,14 +113,14 @@ tasks.register('simScenarios', JavaExec) {
 
 // 各场地的桌面 deploy 隔离，Sync 只管理部署子目录，不能清空手柄和窗口设置。
 def world = providers.gradleProperty('simWorld').getOrElse(defaultWorld)
-if (!(world in ['practice','2024','2025','2026'])) throw new GradleException("未知场地 $world，使用 practice、2024、2025 或 2026")
-if (scenario in ['pathfind-boundary', 'pathfind-blind'] && project.findProperty('course') != 'pathfind-short') {
+def simMap = mapDirectory(world)
+if (scenario == 'pathfind-blind' && project.findProperty('course') != 'pathfind-short') {
     throw new GradleException('短程拒绝场景需要 -Pcourse=pathfind-short')
 }
 if (project.findProperty('course') == 'pathfind-short') {
     if (world != 'practice' || (scenario != null && !(scenario in [
             'pathfind-auto', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
-            'pathfind-boundary', 'pathfind-blind', 'pathfind-menu']))) {
+            'pathfind-blind', 'pathfind-menu']))) {
         throw new GradleException('pathfind-short 只用于训练场的单目标寻路')
     }
     propertiesForSim.remove('frc.sim.legacyAutos')
@@ -129,7 +129,7 @@ def simDirectory = layout.buildDirectory.dir("sim/$world").get().asFile
 def stageSimDeploy = tasks.register('stageSimDeploy', Sync) {
     into new File(simDirectory, 'src/main/deploy')
     from('src/main/deploy') { exclude 'pathplanner/navgrid.json' }
-    stageNavigation(delegate, mapDirectory(world))
+    stageNavigation(delegate, simMap)
 }
 
 tasks.named('run', JavaExec) {

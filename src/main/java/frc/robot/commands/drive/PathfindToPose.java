@@ -36,6 +36,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   private static final double WAIT_SECONDS = 1;
   private static final double TOTAL_SECONDS = 14;
   private static final double NEARBY_METERS = .40;
+  private static final double MAX_TRACKING_ERROR_METERS = .25;
 
   public enum Reason {
     NONE,
@@ -55,7 +56,6 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     TOTAL_TIMEOUT,
     GATE_TIMEOUT,
     BLOCKED_MOTION,
-    INSUFFICIENT_BRAKING_SPACE,
     TRACKING_ERROR,
     MANUAL_OVERRIDE,
     DISABLED,
@@ -331,11 +331,6 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       finish(Result.FAULT, Reason.BLOCKED_MOTION);
       return Optional.empty();
     }
-    if (map.shortCourse()
-        && !planner.canBrake(position, state.getVelocity().toFieldRelative(pose.getRotation()))) {
-      finish(Result.FAULT, Reason.INSUFFICIENT_BRAKING_SPACE);
-      return Optional.empty();
-    }
     previous = position;
     if (actionFailed.getAsBoolean()) {
       finish(Result.FAULT, Reason.ACTION_FAILED);
@@ -406,12 +401,8 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       finish(Result.FAULT, Reason.BLOCKED_MOTION);
       return Optional.empty();
     }
-    if (!planner.canBrake(position, output.fieldRelativeVelocity())) {
-      finish(Result.FAULT, Reason.INSUFFICIENT_BRAKING_SPACE);
-      return Optional.empty();
-    }
     previousTarget = target;
-    if (error > TrajectoryConstants.MAX_TRACKING_ERROR_METERS) {
+    if (error > MAX_TRACKING_ERROR_METERS) {
       finish(Result.FAULT, Reason.TRACKING_ERROR);
       return Optional.empty();
     }

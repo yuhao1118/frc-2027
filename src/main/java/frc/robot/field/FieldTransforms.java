@@ -26,10 +26,6 @@ public final class FieldTransforms {
     return goal.transformBy(new Transform2d(-distance, 0, Rotation2d.ZERO));
   }
 
-  public static Pose2d alignmentPose(boolean red) {
-    return forAlliance(FieldConstants.ALIGN_PRACTICE_POSE, red);
-  }
-
   /** 红方轨迹与红方位姿都是蓝方版本换边到红方的结果。 */
   public static Trajectory<SwerveSample> forAlliance(Trajectory<SwerveSample> blue, boolean red) {
     if (red) {

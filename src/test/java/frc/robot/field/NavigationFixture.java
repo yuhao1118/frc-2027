@@ -6,6 +6,8 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.field.FieldAssembly.MapInputs;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class NavigationFixture {
@@ -33,6 +35,10 @@ public final class NavigationFixture {
 
   static Path file(String directory) {
     return Path.of("src/main/navigation", directory, "navgrid.json");
+  }
+
+  static String definition(String world) throws IOException {
+    return Files.readString(Path.of("src/main/resources/frc/robot/field", world + ".properties"));
   }
 
   public static Grid load(String layoutId, String directory) {

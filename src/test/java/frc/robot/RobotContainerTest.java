@@ -4,12 +4,12 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.Constants.Mode;
 import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.PathfindingRig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
@@ -88,6 +88,7 @@ class RobotContainerTest {
 
   private final Scheduler scheduler = Scheduler.getDefault();
   private final PathfindingRig pathfinding = new PathfindingRig();
+  private FieldAssembly layout;
   private Driver driver;
   private DriverControls controls;
   private FakeDriveIO io;
@@ -139,7 +140,7 @@ class RobotContainerTest {
     var elevatorConfig = ElevatorConfig.combatA();
     var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
     // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
-    var layout = FieldAssembly.start(Mode.REPLAY);
+    layout = NavigationFixture.practiceLayout();
     var field = layout.field();
     var vision =
         new Vision(
@@ -178,6 +179,7 @@ class RobotContainerTest {
     if (container != null) {
       container.close();
     }
+    if (layout != null) layout.close();
     setAlliance(AllianceStationID.UNKNOWN);
     setMode(RobotMode.TELEOPERATED, false);
     SimHooks.resumeTiming();

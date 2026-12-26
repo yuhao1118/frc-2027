@@ -5,8 +5,7 @@ package combata.world;
 import combata.impact.ImpactCar;
 import combata.installation.ChassisAssembly;
 import combata.world.WorldOptions.Exercise;
-import frc.robot.field.FieldAssembly;
-import frc.robot.field.Season;
+import frc.robot.field.FieldDefinition;
 import frc.robot.subsystems.drive.DriveConfig;
 import layout.ArenaLayout;
 import org.frcsim.physics.MujocoWorld;
@@ -84,17 +83,14 @@ public record WorldAssembly(
     if (!world.equals("practice")) {
       if (exercise == Exercise.PASSAGE) start = SeasonGeometry.passage(world);
       if (exercise == Exercise.FIELD)
-        start = "2," + Season.forWorld(world).layout().width / 2 + ",0";
+        start = "2," + FieldDefinition.forWorld(world, "").loadField().getFieldWidth() / 2 + ",0";
     }
     return start;
   }
 
   // 实体标签与车上的名义布局各自持有一份。相机只接收实体那份。
   private static Field loadField(WorldOptions options, Field nominal) {
-    Field actual;
-    if (options.world().equals("practice"))
-      actual = FieldAssembly.practiceField(options.shortCourse());
-    else actual = Field.loadField(Season.forWorld(options.world()).layout());
+    var actual = options.definition().loadField();
     if (!actual.getName().equals(nominal.getName())
         || actual.getFieldLength() != nominal.getFieldLength()
         || actual.getFieldWidth() != nominal.getFieldWidth()

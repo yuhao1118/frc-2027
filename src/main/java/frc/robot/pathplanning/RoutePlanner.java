@@ -25,6 +25,7 @@ import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
@@ -36,10 +37,22 @@ import org.wpilib.util.Pair;
 public final class RoutePlanner {
   public record Point(Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel) {}
 
-  /** 起点不在任务表里，启动时才由 PoseState 提供。 */
-  public record Request(String name, String layout, List<Point> points, boolean local) {
+  /** 起点在启动时由 PoseState 提供。切向按门排列，排除格只提示搜索，线段还须逐段通过检查。 */
+  public record Request(
+      String name,
+      String layout,
+      List<Point> points,
+      List<Rotation2d> tangents,
+      List<Translation2d> excludedCells,
+      BiPredicate<Translation2d, Translation2d> allowsSegment) {
     public Request {
       points = List.copyOf(points);
+      tangents = List.copyOf(tangents);
+      excludedCells = List.copyOf(excludedCells);
+    }
+
+    public Request(String name, String layout, List<Point> points) {
+      this(name, layout, points, List.of(), List.of(), (a, b) -> true);
     }
 
     public Pose2d goal() {
@@ -58,13 +71,6 @@ public final class RoutePlanner {
   private static final Translation2d[] EMPTY = new Translation2d[0];
   private static final double GOAL_TOLERANCE = .001;
   private static final double MAX_START_DRIFT_METERS = .05;
-
-  // 0.90 m 方形练习车的外接半径，加独立验收要求的 5 cm。
-  private static final double EDGE = Math.hypot(.45, .45) + .05;
-  // 短程停车时还要留出 5 cm 定位误差，规划时再留出允许的跟偏距离。
-  private static final double SHORT_BRAKING_INSET = EDGE + .05;
-  private static final double SHORT_PLANNING_INSET =
-      SHORT_BRAKING_INSET + TrajectoryConstants.MAX_TRACKING_ERROR_METERS;
 
   // 构造即启动 daemon，库没有关闭 API。每个 SIM 进程只装载一张地图。
   private static final class Search {
@@ -109,10 +115,6 @@ public final class RoutePlanner {
   private final List<PathPoint> samples = new ArrayList<>();
   private final List<Integer> anchors = new ArrayList<>();
   private final List<Rotation2d> crossingDirections = new ArrayList<>();
-  private final double[] bounds;
-  private final double[] directions;
-  private final double exclusion;
-  private final List<Translation2d> restrictedCells = new ArrayList<>();
   private final List<Translation2d> margins = new ArrayList<>();
   private final PathInputsAutoLogged inputs = new PathInputsAutoLogged();
   private Translation2d start;
@@ -146,37 +148,20 @@ public final class RoutePlanner {
   RoutePlanner(Grid map, DriveModel drive, Pathfinder search) {
     this.map = map;
     config = Drive.robotConfig(drive);
-    var capability = TrajectoryConstants.navigationLimits(drive, config);
-    limits =
-        new PathConstraints(
-            capability.maxVelocityMPS(),
-            accelerationLimit(capability.maxAccelerationMPSSq()),
-            capability.maxAngularVelocityRadPerSec(),
-            capability.maxAngularAccelerationRadPerSecSq());
+    limits = TrajectoryConstants.navigationLimits(drive, config);
     steerRate = drive.maxSteerRate();
     this.search = search;
     end = new GoalEndState(0, map.goal().getRotation());
     destination = map.goal();
-    bounds = map.bounds();
-    directions = map.directions();
-    exclusion = EDGE + map.postRadius();
     if (map.ready()) collectSearchHints();
   }
 
-  // 短程按能验证的制动能力同时限制加速和减速，避免直道出口需要瞬时急刹。
-  private double accelerationLimit(double available) {
-    if (!map.shortCourse()) return available;
-    return Math.min(available, map.braking().decelerationMetersPerSecondSquared());
-  }
-
-  // 开局按行扫描一次。两类提示分开保存，只有局部路线才限制在练习区内。
+  // 开局只扫描原图，任务附加的排除格在提交搜索时叠加。
   private void collectSearchHints() {
     for (int row = 1; row < map.rows() - 1; row++) {
       for (int col = 1; col < map.columns() - 1; col++) {
-        if (!map.isCellFree(col, row)) continue;
-        var center = map.cellCenter(col, row);
-        if (needsCornerMargin(col, row)) margins.add(center);
-        if (map.practice() && !insideCourse(center)) restrictedCells.add(center);
+        if (map.isCellFree(col, row) && needsCornerMargin(col, row))
+          margins.add(map.cellCenter(col, row));
       }
     }
   }
@@ -184,8 +169,6 @@ public final class RoutePlanner {
   // 只在凸角的外法向留一格搜索余量，不能把整面平墙往外推。
   private boolean needsCornerMargin(int x, int y) {
     if (besideCorner(x - 1, y) || besideCorner(x + 1, y)) return true;
-    // 短程扣除车身和跟偏余量后，岛南侧只有一行通道。不能再把它设成禁行。
-    if (map.shortCourse()) return false;
     return verticalMargin(x, y, -1) || verticalMargin(x, y, 1);
   }
 
@@ -200,22 +183,6 @@ public final class RoutePlanner {
     if (!map.isCellFree(x - 1, row) && !map.isCellFree(x + 1, row)) return false;
     for (int step = 1; step <= 3; step++) {
       if (!map.isCellFree(x, y - step * side)) return false;
-    }
-    return true;
-  }
-
-  private boolean insideBounds(Translation2d point, double inset) {
-    return point.getX() >= bounds[0] + inset
-        && point.getY() >= bounds[1] + inset
-        && point.getX() <= bounds[2] - inset
-        && point.getY() <= bounds[3] - inset;
-  }
-
-  private boolean insideCourse(Translation2d center) {
-    if (map.shortCourse()) return insideBounds(center, SHORT_PLANNING_INSET);
-    if (!insideBounds(center, EDGE)) return false;
-    for (var post : map.posts()) {
-      if (post.getDistance(center) < exclusion) return false;
     }
     return true;
   }
@@ -250,9 +217,7 @@ public final class RoutePlanner {
     var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
     var goal = target.getTranslation();
     addSearchObstacles(guards, margins, start, goal);
-    if (map.shortCourse() || task != null && task.local()) {
-      addSearchObstacles(guards, restrictedCells, start, goal);
-    }
+    if (task != null) addSearchObstacles(guards, task.excludedCells(), start, goal);
 
     try {
       search.setDynamicObstacles(guards, start);
@@ -434,49 +399,12 @@ public final class RoutePlanner {
         point.maxV = Math.min(point.maxV, turnSpeed);
       }
 
-      if (map.shortCourse()) {
-        point.maxV = maxShortCourseSpeed(point.position, leaving.div(distance), point.maxV);
-      }
       if (point.maxV > exitSpeed) {
         double entrySpeed = brakingSpeed(exitSpeed, distance, curvature, accel);
         point.maxV = Math.min(point.maxV, entrySpeed);
       }
       exitSpeed = point.maxV;
     }
-  }
-
-  // 规划限速和运行中停车检查共用同一模型。先计响应期间的行程，再按匀减速停车。
-  double brakingDistance(double speed) {
-    if (!map.shortCourse()) return Double.POSITIVE_INFINITY;
-    var braking = map.braking();
-    double responseDistance = speed * braking.responseSeconds();
-    double decelerationDistance =
-        speed * speed / (2 * braking.decelerationMetersPerSecondSquared());
-    return responseDistance + decelerationDistance;
-  }
-
-  // 只在建轨时求沿当前行进方向能安全刹停的最高速度。终点及路径仍需通过原图。
-  private double maxShortCourseSpeed(Translation2d from, Translation2d direction, double upper) {
-    double lower = 0;
-    for (int i = 0; i < 12; i++) {
-      double speed = (lower + upper) / 2;
-      // 还要给跟随器留下修正沿程误差的时间。实际停车判据仍按同一个制动模型。
-      double reserve = speed / Drive.TRANSLATION_KP;
-      var stop = from.plus(direction.times(brakingDistance(speed) + reserve));
-      if (insideBounds(stop, SHORT_PLANNING_INSET) && map.isSegmentFree(from, stop)) lower = speed;
-      else upper = speed;
-    }
-    return lower;
-  }
-
-  public boolean canBrake(Translation2d from, ChassisVelocities velocity) {
-    if (!map.shortCourse()) return true;
-    double speed = Math.hypot(velocity.vx, velocity.vy);
-    if (!Double.isFinite(speed) || !insideBounds(from, SHORT_BRAKING_INSET)) return false;
-    if (speed < 1e-6) return map.isCellFree(from);
-    var travel = new Translation2d(velocity.vx, velocity.vy).times(brakingDistance(speed) / speed);
-    var stop = from.plus(travel);
-    return insideBounds(stop, SHORT_BRAKING_INSET) && map.isSegmentFree(from, stop);
   }
 
   // 同时满足向心和制动需求，解 (κv²)² + ((v² - 出弯速度²) / 2s)² ≤ a²。
@@ -551,13 +479,13 @@ public final class RoutePlanner {
     var goal = destination.getTranslation();
     var last = points[points.length - 1];
     if (!map.isCellFree(last) || goal.getDistance(last) > GOAL_TOLERANCE) return "WRONG_GOAL";
-    if (!map.isSegmentFree(current, points[0]) || !map.isSegmentFree(last, goal))
+    if (!canTraverse(task, current, points[0]) || !canTraverse(task, last, goal))
       return "BLOCKED_CONNECTION";
     for (int i = 1; i < points.length; i++) {
       if (points[i].getDistance(points[i - 1]) < 1e-6) return "DUPLICATE_POINT";
-      if (!map.isSegmentFree(points[i - 1], points[i])) return "BLOCKED_PATH";
+      if (!canTraverse(task, points[i - 1], points[i])) return "BLOCKED_PATH";
     }
-    if (current.getDistance(points[1]) < 1e-6 || !map.isSegmentFree(current, points[1]))
+    if (current.getDistance(points[1]) < 1e-6 || !canTraverse(task, current, points[1]))
       return "BLOCKED_JOIN";
     return "";
   }
@@ -573,7 +501,6 @@ public final class RoutePlanner {
           || !Double.isFinite(state.fieldSpeeds.vy)
           || !Double.isFinite(state.fieldSpeeds.omega)
           || !Double.isFinite(state.linearVelocity)
-          || !canBrake(state.pose.getTranslation(), state.fieldSpeeds)
           || !canTraverse(task, previous, state.pose.getTranslation())) return false;
       lastTime = state.timeSeconds;
       previous = state.pose.getTranslation();
@@ -584,32 +511,24 @@ public final class RoutePlanner {
         && trajectory.getInitialPose().equals(pose)
         && previous.getDistance(goal.getTranslation()) <= GOAL_TOLERANCE
         && Math.abs(last.getRotation().minus(goal.getRotation()).getRadians()) <= 1e-6
-        && map.isSegmentFree(previous, goal.getTranslation());
+        && canTraverse(task, previous, goal.getTranslation());
   }
 
   public boolean canTraverse(Request request, Translation2d a, Translation2d b) {
     if (!map.isSegmentFree(a, b)) return false;
-    if (map.shortCourse()) {
-      return request == null
-          && insideBounds(a, SHORT_PLANNING_INSET)
-          && insideBounds(b, SHORT_PLANNING_INSET);
-    }
-    if (request == null || !request.local()) return true;
-    // 矩形内两点的连线仍在矩形内，但可能从桩中间穿过。
-    if (!map.practice() || !insideBounds(a, EDGE) || !insideBounds(b, EDGE)) return false;
-    for (var post : map.posts()) {
-      if (FieldGeometry.distanceToSegment(post, a, b) < exclusion) return false;
-    }
-    return true;
+    return request == null || request.allowsSegment().test(a, b);
   }
 
   public boolean ready(Request request) {
     if (request.points().isEmpty()
         || request.points().size() > 32
         || !request.points().getLast().stop()) return false;
-    if (map.shortCourse() || !map.matches(request.layout())) return false;
-    if (request.local() && (!map.practice() || directions.length != request.points().size()))
+    if (!map.matches(request.layout())) return false;
+    if (!request.tangents().isEmpty() && request.tangents().size() != request.points().size())
       return false;
+    for (var direction : request.tangents()) {
+      if (!Double.isFinite(direction.getRadians())) return false;
+    }
     for (var point : request.points()) {
       var position = point.pose().getTranslation();
       if (!canTraverse(request, position, position)
@@ -706,7 +625,7 @@ public final class RoutePlanner {
   }
 
   private Rotation2d exitDirection(Translation2d from, Translation2d to, Point point) {
-    if (task.local()) return Rotation2d.fromDegrees(directions[next]);
+    if (!task.tangents().isEmpty()) return task.tangents().get(next);
     if (point.stop()) return to.minus(from).getAngle().orElseThrow();
     var after = task.points().get(next + 1).pose().getTranslation();
     return after.minus(from).getAngle().orElseThrow();
@@ -746,7 +665,7 @@ public final class RoutePlanner {
     positions[positions.length - 1] = point.pose().getTranslation();
     var outgoing =
         exitDirection(positions[positions.length - 2], positions[positions.length - 1], point);
-    if (!point.stop() || task.local()) {
+    if (!point.stop() || !task.tangents().isEmpty()) {
       var actual =
           positions[positions.length - 1]
               .minus(positions[positions.length - 2])

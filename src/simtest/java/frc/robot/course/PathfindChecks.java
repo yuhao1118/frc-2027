@@ -353,23 +353,12 @@ public final class PathfindChecks {
     geometry.verify("建轨");
     var reference = new PathClearance(accepted);
     var actual = new PathClearance(accepted);
-    var braking = new PathClearance(accepted);
-    boolean shortCourse = accepted.data().get("Field/Course", "").equals("pathfind-short");
     var previous = frames.getFirst();
     var model = DriveConfig.combatA().drive();
     double maxError = 0;
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
       actual.measure(previous.pose(TRUTH), f.pose(TRUTH), f.time());
-      if (shortCourse) {
-        // 按独立真值速度和本次 SIM 制动假设，逐段检查到完全停车的外接圆。
-        var truth = f.pose(TRUTH);
-        var velocity =
-            f.velocity("RealOutputs/Simulation/TrueVelocity").toFieldRelative(truth.getRotation());
-        var travel = new Translation2d(velocity.vx, velocity.vy).times(.1 + f.modelSpeed() / 6);
-        var predicted = new Pose2d(truth.getTranslation().plus(travel), truth.getRotation());
-        braking.measure(truth, predicted, f.time());
-      }
       reference.measure(previous.pose(PATH + "TargetPose"), f.pose(PATH + "TargetPose"), f.time());
       if (f.output("Drive/Request").equals("Velocity")) {
         var request = f.velocity("RealOutputs/Drive/RequestedVelocity");
@@ -385,7 +374,6 @@ public final class PathfindChecks {
     actual.verify("真值");
     assertTrue(frames.stream().anyMatch(f -> f.data().get(OUTPUT + "ReferenceSpeedMps", 0.) > 0));
     assertEquals(0., frames.getLast().number(OUTPUT + "ReferenceSpeedMps"));
-    if (shortCourse) braking.verify("真值速度外推的停车包络");
   }
 
   private static void checkStop(List<Frame> frames, int end, Pose2d target, boolean auto) {

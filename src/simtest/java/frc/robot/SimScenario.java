@@ -218,11 +218,6 @@ record SimScenario(
                   r -> PathfindChecks.denied(r, 1, "RED_ALLIANCE"),
                   r -> PathfindChecks.denied(r, 0, "UNKNOWN_ALLIANCE"))),
           new SimScenario(
-              "pathfind-boundary",
-              "短程拒绝车心在原图内但车身缺少边界余量的摆位",
-              PathfindScenarios::boundary,
-              List.of(r -> PathfindChecks.denied(r, 4, "BLOCKED_START"))),
-          new SimScenario(
               "pathfind-blind",
               "短程无局部视觉基准时拒绝运动",
               PathfindScenarios::blind,

@@ -11,7 +11,7 @@ import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
-import frc.robot.field.FieldConstants;
+import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.RoutePlanner;
 import frc.robot.robotstate.PoseState;
@@ -26,7 +26,7 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Pose2d;
 
 /** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助与对位；调用一次安装全部绑定。 */
 public final class ControlBindings {
@@ -40,7 +40,7 @@ public final class ControlBindings {
   public static void install(
       DriverControls controls,
       Supplier<Optional<Alliance>> alliance,
-      Field field,
+      FieldAssembly layout,
       Drive drive,
       PoseState poseState,
       Lights lights,
@@ -77,11 +77,25 @@ public final class ControlBindings {
                       controls.suppressAssist();
                     })
                 .named("HoldHeading"));
-    for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
-      teleopConnected
-          .and(() -> controls.assist() == mode)
-          .whileTrue(
-              alignmentCommand(mode, drive, poseState, alliance, field, controls, lights, clock));
+    // 未配置对位点的场地不安装位置辅助，两个面键也不参与 Back 和保向的仲裁。
+    var alignment = layout.alignmentPose();
+    if (alignment.isPresent()) {
+      controls.enableAlignment();
+      for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
+        teleopConnected
+            .and(() -> controls.assist() == mode)
+            .whileTrue(
+                alignmentCommand(
+                    mode,
+                    drive,
+                    poseState,
+                    alliance,
+                    layout,
+                    alignment.get(),
+                    controls,
+                    lights,
+                    clock));
+      }
     }
 
     if (planner.map().ready()) {
@@ -109,7 +123,8 @@ public final class ControlBindings {
       Drive drive,
       PoseState poseState,
       Supplier<Optional<Alliance>> alliance,
-      Field field,
+      FieldAssembly layout,
+      Pose2d blueTarget,
       DriverControls controls,
       Lights lights,
       DoubleSupplier clock) {
@@ -123,7 +138,7 @@ public final class ControlBindings {
                 drive.stop();
                 coroutine.park();
               }
-              var target = FieldTransforms.alignmentPose(known.get() == Alliance.RED);
+              var target = FieldTransforms.forAlliance(blueTarget, known.get() == Alliance.RED);
               if (mode == Assist.LATERAL) {
                 var lateral =
                     new AssistDriveAlongLine(
@@ -140,8 +155,8 @@ public final class ControlBindings {
                         DriveCommands.Options.held(),
                         clock,
                         controls::manualOverride,
-                        field,
-                        FieldConstants.PRACTICE_APPROACH_METERS);
+                        layout.field(),
+                        layout.approachMeters());
                 coroutine.await(
                     WithLights.decorate(
                         pose, lights, lights.alignAssistTask("assist-pose", pose::atGoal)));

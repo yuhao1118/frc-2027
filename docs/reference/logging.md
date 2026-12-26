@@ -6,11 +6,11 @@
 | --- | --- | --- |
 | `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
 | `/DriverStation/*` | DSAttached、AllianceStation、RobotMode、OpMode、Enabled | 驾驶站附着、站位、模式、具体选项和使能。与元数据的 SIM / 实车身份分开 |
-| `/Driver` | 摇杆、按钮、连接，含 `LateralAlign`、`Pathfind` | 旧日志缺键默认 false。Back 仅在桌面有可用地图时参与辅助仲裁。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
+| `/Driver` | 摇杆、按钮、连接，含 `LateralAlign`、`Pathfind` | 旧日志缺键默认 false。Back 仅在桌面有可用地图时参与辅助仲裁。没有对位目标时仍记录左右面键，驾驶仲裁忽略这两个输入。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
 | `/Power/Inputs` | Version、Present、Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | Version=1 采用逐台供电电流。PDH 总电流只作对照，掉线时改用主控电压。旧版只有电压时按电压与动作推演，整表缺失时只看动作，两者均标 MissingInputs |
 | `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
 | 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。`BASELINE` 表示启动读回成功，`BASELINE_<CTRE 返回名>` 表示最终读失败，`OK` 表示厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
-| `/Field/Schema`、`/Field/LayoutId`、`/Field/Course` | 开局一次，回放按原场地恢复 | 普通任务用 Schema 2。短程专用 Schema 3，布局 practice-v3 且 Course 为 pathfind-short，恢复四个标签和制动边界。Schema 1 另读旧档位。字段全缺按早期 2026 Welded 回放，部分缺失、未知组合或版本报错 |
+| `/Field/Schema`、`/Field/LayoutId`、`/Field/Course` | 开局一次，回放按原场地恢复 | 普通任务用 Schema 2。短程专用 Schema 3，布局 practice-v3 且 Course 为 pathfind-short，恢复四个标签与短程目标。Schema 1 另读旧档位。字段全缺按早期 2026 Welded 回放，部分缺失、未知组合或版本报错 |
 | `/RealOutputs/Simulation/Run/*` | Engine、Version、World、Vehicle、Start、Input、Exercise、Condition、Seed、Battery | 启动时本次模型与初态。Start 是摆车位置，之后 DS 换路线、定位重置均不改变车身位置。只在 SIM 写出 |
 | 同上 | WheelGrip、WheelWearMm、FrameClearanceMm、Tire、SteerDragNm、SteerInertia、Underbody、DevicePeriod、StepSeconds | 全场抓地倍率、半径减少量和新轮梁高 mm、轮胎与转向参数、车底估算、设备周期和物理步长 s。机器人继续读本车的标称配置 |
 | `/RealOutputs/Simulation/Physics/*` | Time、DeviceTime、AgeSeconds、Steps、PendingSeconds、DroppedSeconds、Overflow | 物理秒、最新设备回调时间 s、快照年龄 s、本批子步数、不足一步的余量 s、累计丢时 s 和溢出计数。对照传感器用 DeviceTime，对照接触用 Time，避免混用两种时钟 |
@@ -130,7 +130,8 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 | 字段 | 如何判读 |
 | --- | --- |
-| ControllerSetup、SetupVerified、ControlFault | 启动时的设备配置、核对结果、运行时锁存故障。配置读回不能代替实际运动模式与设备许可 |
+| ControllerSetup | 8 条启动诊断。成功只记设备 ID、选定输出与结果，如 `ID=1 Voltage OK`。读回失败记最终返回码，增益不符附 Slot0 实际值。旧日志仍可回放，依赖成功行内参数、许可或传动比明细的外部工具需调整 |
+| SetupVerified、ControlFault | 分别表示全车启动配置是否核验通过、运行故障是否锁存。实际输出模式查 ControlMode。若启动被拒绝，直接查启动错误中的设备 ID 和原因，见[分轴准入](../guidance/ctre-integration.md#3-模式与资源) |
 | TorqueCurrentAmps、ClosedLoopReference、ClosedLoopError、ControlMode | 每项 8 个值。分别是带符号扭矩电流 A、控制器参考、误差和实际模式。行走速度环以转子圈/s 计，转向位置环以轮组圈计。开环、禁用和锁轮时不能沿用上次闭环参考 |
 | FeedbackFrequencyHz、FeedbackStatus、FeedbackTimestampSeconds | 每项 32 个值。第 i 台从 4i 起依次为电流、参考、误差、模式。前三项申请 100 Hz，模式 50 Hz，按优化后的实际频率、状态和每信号时间核对。响应试验要求 OK，年龄 −20 到 60 ms，模式切换留 100 ms |
 
@@ -181,9 +182,9 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 | 原始输入或输出前缀 | 字段 | 读法 |
 | --- | --- | --- |
-| `/Pathfinding/Map/` | LayoutId、Json、ReadError、Version、Practice、Matched | 版本 1 增加场地参数原文和布局原图核对结果。旧单点日志按 r4 布局补足目标与校验点。启动时一次，完整布局 ID、原始 navgrid 文本和读取错误。和 `/Field/Schema`、`/Field/LayoutId` 一起恢复 |
+| `/Pathfinding/Map/` | LayoutId、Json、ReadError、Version、Practice、Matched | 版本 1 增加场地参数原文和布局原图核对结果。旧单点日志按对应布局补足目标与校验点。启动时一次，完整布局 ID、原始 navgrid 文本和读取错误。和 `/Field/Schema`、`/Field/LayoutId` 一起恢复 |
 | `/Pathfinding/Editor/<任务>/` | Source、Error | 装配时记录编辑文件和读取错误。回放不读本地点文件。解析失败看 `Pathfinding/InvalidTask/<任务>` |
-| `/RealOutputs/Pathfinding/` | ReferenceSpeedMps | 当前参考的场地平移速度模长 m/s。与本拍 TargetPose 同源，退出归零。短程停车余量不足报 INSUFFICIENT_BRAKING_SPACE。同格旧起点仍记 WRONG_START，最多刷新一次，原请求和超时不变 |
+| `/RealOutputs/Pathfinding/` | ReferenceSpeedMps | 当前参考的场地平移速度模长 m/s。与本拍 TargetPose 同源，退出归零。旧短程日志的虚拟边界和制动参数仅作历史证据，当前按通用约束重算。同格旧起点仍记 WRONG_START，最多刷新一次，原请求和超时不变 |
 | `/Pathfinding/Inputs/` | NewPath、Points、Error、Request、Interval | 每拍候选是否到达、原始 Translation2d[]（m）、库错误。新结果允许为空。含库可能单独给出的末端锚点。读取发生在发布定位之后、调度之前 |
 | `/RealOutputs/Pathfinding/` | MapFile、MapReady、MapError、Ready、ReadyReason、PreviewPose | MapFile 只在 SIM 记录实际文件路径。地图可用后再查预览和请求当拍的就绪情况，运行状态以 Stage 为准 |
 | 同上 | SpeedLimit、AccelerationLimit、OmegaLimit、AngularAccelerationLimit | 请求开始时的底盘单轴上界，依次为 m/s、m/s²、rad/s、rad/s²。局部曲率和编辑区间可进一步收紧。比较 Drive/RequestedVelocity、ExecutableVelocity 与实测速度确认实际输出 |

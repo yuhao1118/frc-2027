@@ -182,10 +182,6 @@ public final class PathfindScenarios {
     }
   }
 
-  public static void boundary(SimSession s, PoseState pose) {
-    denied(s, pose, Station.BLUE, "BLOCKED_START");
-  }
-
   public static void blind(SimSession s, PoseState pose) {
     s.select(Mode.AUTO, OPTION);
     s.hold("禁用等待局部标签", CENTER, 2);

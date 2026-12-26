@@ -5,14 +5,13 @@ package combata.world;
 import combata.impact.ImpactCar.Trial;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
-import frc.robot.field.Season;
+import frc.robot.field.FieldDefinition;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import practice.Practice;
 import practice.PracticeStart;
 
 public record WorldOptions(
@@ -99,7 +98,7 @@ public record WorldOptions(
     String input = properties.getProperty("frc.sim.input", "scenario");
     String world = properties.getProperty("frc.field", FieldConstants.DEFAULT_FIELD);
     boolean historical = !world.equals("practice");
-    if (historical) Season.forWorld(world);
+    if (historical) FieldDefinition.forWorld(world, "");
     boolean allowed =
         switch (exercise) {
           case MANUAL, FIELD -> true;
@@ -212,8 +211,12 @@ public record WorldOptions(
     return Optional.empty();
   }
 
+  public FieldDefinition definition() {
+    if (shortCourse) return FieldDefinition.forWorld(world, FieldAssembly.SHORT_COURSE);
+    return FieldDefinition.forWorld(world, "");
+  }
+
   public String layoutId() {
-    if (world.equals("practice")) return Practice.VERSION;
-    return Season.forWorld(world).id();
+    return definition().layoutId();
   }
 }

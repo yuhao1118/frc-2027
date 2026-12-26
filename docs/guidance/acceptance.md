@@ -59,11 +59,11 @@
 
 | 体验 | 摆车参数，与上面第一步的参数互换 | 操作 |
 | --- | --- | --- |
-| 手动 | `"-Dfrc.sim.pose=5,4,0"` | Teleoperated → Teleop。左杆推向要去的场地方向，右杆转车头。RB 慢速，Y 保向，A 锁轮。Start 和 LB 都不会改前方 |
+| 手动 | `"-Dfrc.sim.pose=5,4,0"` | Teleoperated → Teleop。左杆推向要去的场地方向，右杆转车头。RB 慢速，Y 保向，A 锁轮。Start 和 LB 都不会改前方。仅有对位点时，左面键完整对位、右面键侧向对位。历年场地不绑定这两个键 |
 | 手动途中寻路 | 同上 | 原地停稳、摇杆回中，按住 Back / View。松开、推杆或锁轮可接管。再试要先松开所有辅助键 |
 | 自动去绿框 | 同上 | Autonomous → `practice-pathfind`。禁用时预览，启动时从当前位置规划。已在终点时重新摆车再试 |
 | 三桩 | `"-Dfrc.sim.pose=1.2,4,0"` | Autonomous → `practice-three-post`。在放线框内起步 |
-| 短程 | `-Pcourse=pathfind-short` | 用 Back 或 `practice-pathfind` 从 (6.3,3.1) 去 (9.9,3.1)。只用局部标记，Auto 仅显示单目标 |
+| 短程 | `-Pcourse=pathfind-short` | 用 Back 或 `practice-pathfind` 从 (6.3,3.1) 去 (9.9,3.1)。使用训练场原图和通用运动约束，只用局部标记，Auto 仅显示单目标 |
 | 固定训练 | `-Pcourse=double-eight` | Utility → Course → `course-double-eight`。其余三项查[起点表](../../src/main/deploy/README.md#通用练习路线) |
 
 蓝方前推沿场地 +X，右推沿 −Y。红方两个方向一起反转。联盟未知时手动的角度偏移为零，自动练习仍需确认蓝方。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。

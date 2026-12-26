@@ -250,7 +250,7 @@ class DriveAssistTest {
     try (var drive = drive(io, pose)) {
       tick(drive);
       drive.resetPose(new Pose2d(1, 3, Rotation2d.ZERO));
-      var goal = FieldTransforms.alignmentPose(false);
+      var goal = new Pose2d(3, 3, Rotation2d.ZERO);
       var target = new AtomicReference<>(goal);
       var align =
           new DirectDriveToPose(
@@ -263,7 +263,7 @@ class DriveAssistTest {
               FieldAssembly.create(),
               .6);
       scheduleAndTick(drive, align);
-      target.set(FieldTransforms.alignmentPose(true));
+      target.set(FieldTransforms.forAlliance(goal, true));
       assertEquals(2.4, align.target().getX(), 1e-9);
       drive.resetPose(align.target());
       tick(drive);
@@ -308,7 +308,7 @@ class DriveAssistTest {
           new DirectDriveToPose(
               drive,
               pose,
-              () -> FieldTransforms.alignmentPose(false),
+              () -> new Pose2d(3, 3, Rotation2d.ZERO),
               DriveCommands.Options.held(),
               Timer::getTimestamp,
               () -> false,
@@ -392,7 +392,7 @@ class DriveAssistTest {
       var request = new AtomicReference<>(new DriveRequest(true, 1, 0, 0, false, Rotation2d.ZERO));
       var align =
           new AssistDriveAlongLine(
-              drive, pose, request::get, FieldTransforms.alignmentPose(false), Timer::getTimestamp);
+              drive, pose, request::get, new Pose2d(3, 3, Rotation2d.ZERO), Timer::getTimestamp);
       scheduleAndTick(drive, align);
       runUntilFinished(drive, align, 530);
       assertTrue(align.onLine());

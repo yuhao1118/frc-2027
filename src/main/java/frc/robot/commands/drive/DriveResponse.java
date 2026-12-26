@@ -4,6 +4,7 @@ package frc.robot.commands.drive;
 
 import frc.robot.Constants;
 import frc.robot.Constants.Mode;
+import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -83,7 +84,7 @@ public final class DriveResponse implements Command {
 
   // 地图已扣除车体。双向保留停车余量，并检查横向偏差两边的完整走廊。
   private boolean hasClearCorridor() {
-    if (!map.practice() || map.shortCourse()) return false;
+    if (!map.matches(FieldAssembly.PRACTICE, "")) return false;
     for (double y : new double[] {-.15, 0, .15}) {
       if (!map.isSegmentFree(
           point(-.15 * maneuver.travelSign, y),

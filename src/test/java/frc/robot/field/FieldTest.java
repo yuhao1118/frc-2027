@@ -70,12 +70,23 @@ class FieldTest {
 
   @Test
   void alignmentPoseMovesToRedSideAndBack() {
-    var flipper = ChoreoAllianceFlipUtil.getFlipper();
-    var blue = FieldTransforms.alignmentPose(false);
-    assertEquals(FieldConstants.ALIGN_PRACTICE_POSE, blue);
-    var red = FieldTransforms.alignmentPose(true);
-    assertRotatedAboutFieldCenter(blue, red, flipper);
-    assertEquals(blue, FieldTransforms.forAlliance(red, true));
+    try (var layout = NavigationFixture.practiceLayout()) {
+      var blue = layout.alignmentPose().orElseThrow();
+      assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), blue);
+      assertEquals(.60, layout.approachMeters());
+      var red = FieldTransforms.forAlliance(blue, true);
+      assertRotatedAboutFieldCenter(blue, red, ChoreoAllianceFlipUtil.getFlipper());
+      assertEquals(blue, FieldTransforms.forAlliance(red, true));
+    }
+  }
+
+  @Test
+  void historicalFieldsNeverInheritPracticeAlignment() {
+    for (String year : List.of("2024", "2025", "2026")) {
+      try (var layout = FieldAssembly.start(FieldDefinition.forWorld(year, "").layoutId())) {
+        assertTrue(layout.alignmentPose().isEmpty(), year);
+      }
+    }
   }
 
   @Test

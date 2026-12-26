@@ -2,6 +2,7 @@
 // 逐格检查练习图的车心余量，逐段覆盖穿障、切角与倒序，不依赖 AD* 的路径。
 package frc.robot.field;
 
+import static frc.robot.field.NavigationFixture.definition;
 import static frc.robot.field.NavigationFixture.file;
 import static frc.robot.field.NavigationFixture.load;
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,7 +52,7 @@ class FieldGridTest {
   @Test
   void everySeasonHasItsOwnObstaclesAndGoal() {
     for (String year : List.of("2024", "2025", "2026")) {
-      var id = Season.forWorld(year).id();
+      var id = FieldDefinition.forWorld(year, "").layoutId();
       var map = load(id, year);
       assertTrue(map.ready(), map.error());
       var a = new Translation2d(2.25, 4.05);
@@ -70,10 +71,10 @@ class FieldGridTest {
   void clearSlalomEndpointsHideAnActualReefIntersection() {
     var path =
         new ChoreoPathLoader().load("practice-v3-6766-a-standard-slalom").orElseThrow().getPoses();
-    var map = load(Season.REEFSCAPE.id(), "2025");
+    var map = load("sim-FRC_2025_REEFSCAPE_WELDED", "2025");
     assertTrue(map.isCellFree(path[0].getTranslation()));
     assertTrue(map.isCellFree(path[path.length - 1].getTranslation()));
-    try (var layout = FieldAssembly.start(Season.REEFSCAPE.id())) {
+    try (var layout = FieldAssembly.start("sim-FRC_2025_REEFSCAPE_WELDED")) {
       // 与 Reefscape.build 的蓝方实体六边形核对。车心已进入内切圆，和栅格膨胀无关。
       var center =
           new Translation2d(
@@ -86,10 +87,10 @@ class FieldGridTest {
 
   @Test
   void reefscapeGoalLeavesClearanceEvenWithParkingError() {
-    var map = load(Season.REEFSCAPE.id(), "2025");
+    var map = load("sim-FRC_2025_REEFSCAPE_WELDED", "2025");
     var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();
     double radius = Math.hypot(bumper.length(), bumper.width()) / 2;
-    try (var layout = FieldAssembly.start(Season.REEFSCAPE.id())) {
+    try (var layout = FieldAssembly.start("sim-FRC_2025_REEFSCAPE_WELDED")) {
       // Reefscape.build 的中心桁架向两端各延伸 30 英寸。
       double west = layout.field().getFieldLength() / 2 - Units.inchesToMeters(30);
       double clearance = west - map.goal().getX() - radius;
@@ -210,7 +211,7 @@ class FieldGridTest {
       replay.fromLog(good);
       assertEquals(captured.json, replay.json);
       assertTrue(FieldAssembly.validate(layout, replay).ready());
-      replay.layoutId = Season.CRESCENDO.id();
+      replay.layoutId = "sim-FRC_2024_CRESCENDO";
       assertFalse(FieldAssembly.validate(layout, replay).ready());
       replay.fromLog(failure);
       assertFalse(FieldAssembly.validate(layout, replay).ready());
@@ -225,7 +226,7 @@ class FieldGridTest {
       var inputs = new MapInputs();
       inputs.read(Practice.VERSION, file(Practice.VERSION));
       inputs.version = 1;
-      inputs.data = Files.readString(file(Practice.VERSION).resolveSibling("practice.properties"));
+      inputs.data = definition("practice");
       assertFalse(FieldAssembly.validate(layout, inputs).ready());
       inputs.matched = true;
       assertTrue(FieldAssembly.validate(layout, inputs).ready());
@@ -239,27 +240,86 @@ class FieldGridTest {
   }
 
   @Test
-  void shortCourseRequiresItsOwnPositiveBrakingEvidenceAndBounds() throws IOException {
+  void shortCourseUsesTheRecordedGoalAndSameUnrestrictedGrid() throws IOException {
     try (var layout = FieldAssembly.start(Practice.VERSION, true)) {
       var inputs = new MapInputs();
       inputs.read(Practice.VERSION, file(Practice.VERSION));
       assertFalse(FieldAssembly.validate(layout, inputs).ready());
       inputs.matched = true;
       inputs.version = 1;
-      var source = Files.readString(file(Practice.VERSION).resolveSibling("practice.properties"));
+      var source = definition("practice");
       inputs.data = source;
       var grid = FieldAssembly.validate(layout, inputs);
       assertTrue(grid.ready(), grid.error());
-      assertEquals(3.0, grid.braking().decelerationMetersPerSecondSquared());
-      assertEquals(.10, grid.braking().responseSeconds());
-      for (var invalid : List.of("", "0 .1", "-1 .1", "3 0", "3 NaN", "Infinity 1", "1")) {
-        inputs.data = source.replace("3.0 0.10", invalid);
+      assertTrue(grid.matches(Practice.VERSION, FieldAssembly.SHORT_COURSE));
+      assertFalse(grid.matches(Practice.VERSION, ""));
+      assertEquals(9.9, grid.goal().getX());
+      assertTrue(grid.isCellFree(new Translation2d(5.7, 3.1)));
+      assertFalse(grid.isSegmentFree(new Translation2d(6.3, 3.1), grid.goal().getTranslation()));
+      // 旧日志只记录课程目标和地图数据。旧边线和制动参数不参与重算。
+      inputs.data =
+          """
+          layout=practice-v3
+          nodeMeters=0.2
+          goal=15.2 4 0
+          shortGoal=9.7 3.1 0
+          shortBounds=5.0 0.8 11.0 4.8
+          shortBraking=3.0 0.10
+          open=5 4 9.8 4
+          blocked=8.25 4
+          """;
+      var replay = FieldAssembly.validate(layout, inputs);
+      assertTrue(replay.ready(), replay.error());
+      assertEquals(9.7, replay.goal().getX());
+      assertTrue(replay.isCellFree(new Translation2d(5.7, 3.1)));
+      for (var invalid : List.of("", "1 2", "3 NaN 0", "8.25 4 0", "Infinity 1 0")) {
+        inputs.data = source.replace("shortGoal=9.9 3.1 0", "shortGoal=" + invalid);
         assertFalse(FieldAssembly.validate(layout, inputs).ready(), invalid);
       }
-      for (var key : List.of("shortBounds", "shortGoal", "shortBraking")) {
-        inputs.data = source.replace(key, "missing");
-        assertFalse(FieldAssembly.validate(layout, inputs).ready(), key);
-      }
+    }
+  }
+
+  @Test
+  void postGeometryComesOnlyFromThisMapRecord() throws IOException {
+    try (var layout = NavigationFixture.practiceLayout()) {
+      var inputs = new MapInputs();
+      inputs.read(Practice.VERSION, file(Practice.VERSION));
+      inputs.matched = true;
+      inputs.version = 1;
+      var source = definition("practice");
+      inputs.data =
+          source
+              .replace("postRadius=0.12", "postRadius=0.15")
+              .replace("directions=90", "directions=85");
+      var grid = FieldAssembly.validate(layout, inputs);
+      assertTrue(grid.matches(Practice.VERSION, ""));
+      assertEquals(.15, grid.definition().postRadius());
+      assertEquals(85., grid.definition().directions().getFirst());
+      assertThrows(UnsupportedOperationException.class, () -> grid.definition().posts().clear());
+      inputs.data = source.replace("postRadius=", "missing=");
+      var missing = FieldAssembly.validate(layout, inputs);
+      assertTrue(missing.ready(), missing.error());
+      assertTrue(missing.definition().posts().isEmpty());
+      assertEquals(.15, grid.definition().postRadius());
+      inputs.data = source.replace("postRadius=0.12", "postRadius=NaN");
+      assertFalse(FieldAssembly.validate(layout, inputs).ready());
+    }
+  }
+
+  @Test
+  void replayRejectsMismatchedIdentityOrFenceEvenOnTheRightMap() throws IOException {
+    var id = "sim-FRC_2025_REEFSCAPE_WELDED";
+    try (var layout = FieldAssembly.start(id)) {
+      var inputs = new MapInputs();
+      inputs.read(id, file("2025"));
+      inputs.version = 1;
+      inputs.matched = true;
+      inputs.data = definition("2025");
+      assertTrue(FieldAssembly.validate(layout, inputs).ready());
+      inputs.data = inputs.data.replace("WELDED", "ANDY_MARK");
+      assertFalse(FieldAssembly.validate(layout, inputs).ready());
+      inputs.data = definition("2024");
+      assertFalse(FieldAssembly.validate(layout, inputs).ready());
     }
   }
 
