@@ -1,10 +1,10 @@
 # 联合验收 · 测试精简、同版回放与三桩六圈
 
-2026-12-27，`codex/test-tiers` 的本地候选。基于 [main](https://github.com/yuhao1118/frc-2027/tree/307ffdafbc37b3b5aa65a52208b6dc0d0dc07fff) 和 [PR30 r5](https://github.com/yuhao1118/frc-2027/tree/0dd3ebd71c964c5df4457b051cb0f871eb1dcf60)。[需求与评审记录](spec.md) · [文件取舍](plan.md) · [原始清单](research.md) · [操作与判据](test-plan.md)
+2026-12-27，[统一草稿 PR #31](https://github.com/yuhao1118/frc-2027/pull/31)。基于 [main](https://github.com/yuhao1118/frc-2027/tree/307ffdafbc37b3b5aa65a52208b6dc0d0dc07fff) 和 [PR30 r5](https://github.com/yuhao1118/frc-2027/tree/0dd3ebd71c964c5df4457b051cb0f871eb1dcf60)。[需求与评审记录](spec.md) · [文件取舍](plan.md) · [原始清单](research.md) · [操作与判据](test-plan.md)
 
-**可以评审本地候选。** 开发必跑从 559 次全量缩到 361 次，预热后中位数从 133.18 秒到 67.66 秒，另跑一次遥控。普通全量保留 470 次，两个动态 Auto 在原目录，四项固定训练与三项试调归 Utility。三桩同一入口五次都过完 16 门，实际连续转满六圈。
+**联合验收完成。** 开发必跑从 559 次全量缩到 361 次，预热后中位数从 133.18 秒到 67.66 秒，另跑一次遥控。普通全量保留 470 次，两个动态 Auto 在原目录，四项固定训练与三项试调归 Utility。三桩同一入口五次都过完 16 门，实际连续转满六圈。
 
-**合入前请看三处。** 旧 Auto、固定路线的 open 档和旧日志兼容有意撤下。五次整车首错均保留，复测通过仍有实时抖动和摆位风险。本节记录提交前的本机验收。托管结果以[统一分支的 CI](https://github.com/yuhao1118/frc-2027/actions/workflows/ci.yml?query=branch%3Acodex%2Ftest-tiers)为准。main 尚未强制要求检查通过。未做实车、真手柄、部署或合并验证。
+**合入前请看三处。** 旧 Auto、固定路线的 open 档和旧日志兼容有意撤下。五次整车首错均保留，复测通过仍有实时抖动和摆位风险。[首轮托管 CI](#托管实测) 已通过，最新状态见 [PR 检查](https://github.com/yuhao1118/frc-2027/pull/31/checks)。main 尚未强制要求检查通过。未做实车、真手柄、部署或合并验证。
 
 ## 1. 普通测试与耗时　T1、T4、T6
 
@@ -47,7 +47,15 @@
 
 **CI。** [主工作流](../../.github/workflows/ci.yml) 无路径过滤。两台 Ubuntu 26.04 机器分别跑构建与遥控，合并判断仍叫 `Build and test`。本地按两项的成功、失败、取消、跳过枚举 16 种组合，仅双成功返回 0。[补充工作流](../../.github/workflows/extended.yml) 手动运行物理 B 及 `arena-north`、`arena-tour`。对应物理或场地变更仍须在交付前通过相关对照。失败证据设置保留 7 天。14 组错误档位、空组、错误任务和已退役构建参数均报错。任务图包含普通测试、Spotless、打包、独立 `passage` 和驾驶站输入。actionlint 1.7.12 只报告四处现役 `ubuntu-26.04` 标签未收录，未改运行镜像。
 
-[三次托管历史样本](research.md#精简前的-ci-门槛)从首任务开始至最后任务结束为 202、239、247 秒。按两台机器同时起跑、汇总另需 5–15 秒估算中位数 167–177 秒，排队另计。没有把 Mac 节省的秒数叠加进去。只读复核 main 显示 `protected=false`、`required_status_checks` 为空且仓库规则集为空，保护详情接口未授权。若要 GitHub 强制禁止红灯合入，需另行在 main 要求 `Build and test` 成功。未改远端设置，未实测并发、失败上传和下载。
+[三次托管历史样本](research.md#精简前的-ci-门槛)从首任务开始至最后任务结束为 202、239、247 秒。按两台机器同时起跑、汇总另需 5–15 秒估算中位数 167–177 秒，排队另计。没有把 Mac 节省的秒数叠加进去。只读复核 main 显示 `protected=false`、`required_status_checks` 为空且仓库规则集为空，保护详情接口未授权。若要 GitHub 强制禁止红灯合入，需另行在 main 要求 `Build and test` 成功。未改保护设置。
+
+### 托管实测
+
+[PR #31 首轮 CI](https://github.com/yuhao1118/frc-2027/actions/runs/51990926988) 在 Ubuntu 26.04 上通过。已核对 GitHub 生成的合并预览与[本次提交](https://github.com/yuhao1118/frc-2027/commit/03527e8b40316caeb3861524e25443590666b6a3)的文件树一致。从首个任务第一行日志到汇总任务最后一行约 166.6 秒，不含首次排队。这是一次实测，仍保留上方的历史中位数与估算。
+
+- [构建、物理与驾驶站](https://github.com/yuhao1118/frc-2027/actions/runs/51990926988/job/160748729415) 约 157.5 秒。30 项 Gradle 任务全部执行，包含打包、Spotless、`passage` 和 `:simulation:test`。线上打印的 416 条通过记录按测试名逐项与本机相符。物理库只打印任务结果，52 次来自同一候选的本机 XML。
+- [独立遥控](https://github.com/yuhao1118/frc-2027/actions/runs/51990926988/job/160748729699) 约 50.1 秒，全部与构建重叠。`493416cc` 当局日志判读通过，单列于本机 94 局之外。
+- [Build and test](https://github.com/yuhao1118/frc-2027/actions/runs/51990926988/job/160749781771) 确认 `CHECKS` 和 `TELEOP` 均为 `success`。未触发失败附件上传，未验证下载。
 
 ## 2. 目录、部署与整车　T2、T5
 
@@ -172,7 +180,7 @@
 |行为正确性|同一候选的普通测试、打包、真实驾驶站输入脚本、整车物理和回放分别列证据。六圈用逐拍真值判断。保留原验收阈值。|
 |边界与回归|保留失效拒绝、物理丢时、跨模式电量、三桩交付、试调取消和同版输入损坏等保护。首错见第 2、3、5 节。|
 |一致性|[开发入口](../../docs/guidance/development.md)走读车底承重变更选 world 与实际涉及的底盘组，另查接触、坡道。只改灯效渲染选 A + state，不展开全场和试调。固定项目从 Utility 进，年度场地走场地定义与实体，不再查旧隐藏名单。已核活动文档链接与命令。|
-|交付可信度|macOS arm64、WPILib 项目 Java 25、Gradle 9.4.1。仅本机验证。未用物理真值替代控制输入，未用回放证明真实耗时。此表不含实车、Windows 或托管 Linux 结论。|
+|交付可信度|本机用 macOS arm64、WPILib 项目 Java 25、Gradle 9.4.1。托管 Linux 结果另列。未用物理真值替代控制输入，未用回放证明真实耗时。未验实车、Windows。|
 
 ## 7. 整车逐局索引
 
