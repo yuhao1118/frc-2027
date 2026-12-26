@@ -1,6 +1,6 @@
 # 实施计划
 
-[已批准范围](spec.md) · [验收](test-plan.md) · [实施结果](report.md)。前半段记录 r1 的选择依据，后半段记录获批的 r2。
+[需求与批准记录](spec.md) · [验收](test-plan.md) · [r2 实施结果](report.md)。r1、r2 原样保留。[r3 设计复审](#r3-合入前设计复审)已确认。
 
 ## D · 谁决定推杆方向
 
@@ -63,3 +63,112 @@ D/M 预计更新 `src/test/java/frc/robot/{RobotContainerTest,controls/DriverIOG
 - T 在 Utility 加三个独立响应入口，复用底盘资源及已有轮组请求。SIM 做转向 ±15°、±60° 与回中，最多 12 s。直行每次只选一个方向，2 m、最多 1 m/s、8 s，按起步方向投影减速停车。每项故障、越界、断信号、超时或取消均停车。按 r6 §9 的顺序和频率记录带符号电流、实际控制模式、参考、误差、时间和状态。原电压辨识不串联。新增动作默认不准实车运行。
 - C 以 T 的电压结果为对照。启动时分轴选择、校验输出单位与增益、许可、整车适用性及读回，禁止热切。只在有可比数据与有效许可时试四种组合，缺条件显式拒绝并给出缺项。电压保持默认，不借用电压参数、跨车参数或用模拟结果批准实车。若无法获得有效候选，交付可验证的准入检查和实测步骤，保留缺失的验证。
 - P 用官方 Choreo 重求解固定训练候选，保留历史档和正式样本。比较至少 3 对同条件结果和独立动作。未超过散布、不稳定或退步就保留原解。H 在标定与调参入口给出逐车卡、外测记录、单变量复验与回退。用本次 SIM 填一份判读样例，实车外测保持空白。F、V 按 r1 保留，不开实车、不改厂商依赖。
+
+## r3 合入前设计复审
+
+**2026-12-26 已确认。** 先问下一位队员要改哪个决定。换电机参数只找底盘配置，改试验动作只找对应命令，判断试验是否真的做完则看独立记录。按[实际调用和原始日志](research.md#r3-复核依据)，建议从现有 diff 撤去两个新增文件，不新增替代文件。其余新增文件的取舍如下。
+
+### C · 谁选输出，谁有权拒绝
+
+**先试最小方案。** A、B 继续从生成常量装配，在 `DriveConfig.simulation()` 一律拒绝电流。这能满足今天的启动现状，但会删掉 r2 要求的错车、错轴、错单位、许可、读回和四种组合隔离检查。反过来，原样保留 [DriveControl](https://github.com/yuhao1118/frc-2027/blob/07e1f9b167d25f8c49422c47d5665dedfde5ac9c/src/main/java/frc/robot/subsystems/drive/DriveControl.java) 会让改一次设备回读容差也要进入存放车型参数的 record。建议删其独立文件，保留以下有调用者的部分。
+
+| 从使用处看 | 拟使用的现有位置 | 具体取舍 |
+| --- | --- | --- |
+| `SimMain.main → DriveConfig.simulation()`，`Robot.configsFor → recordMetadata` | [DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) | 保留 `control()`，嵌套只表达两轴请求的 `DriveControl`。平铺到根 record 会把四个输出字段带到每个车型构造点，还得自己拼日志。保持简单类名、分量名与次序，核对 `RealMetadata/DriveControl` 原文。SIM 选项只在配置入口读，实车和 REPLAY 不读。 |
+| `sim.control.check(SIM, sim)` 和 `control.check(mode, config)` | 改为 `config.checkOutputs(mode)` | 用配置自身核对车辆、模式、轴、电机、标定版本、批准位、A 单位、有限增益、峰值和 FOC 请求。SIM 显式选项须在框架启动前报出具体缺项，直接装配也要拒绝错误配置。共用检查，保留两个入口，去掉把所属配置再传给子对象的写法。 |
+| `CurrentGains`、`Axis` | 限在底盘配置和同包装配使用 | 不生成候选表、审批服务或新的运行模式。候选需携带原始归属，若从目标配置反填就无法检出跨车或轴互换。仅凭两个字段的位置也查不出互换。审批位是参数约束，不能授予设备许可。`CharacterizeDrive.Options.Axis` 属于上层开环命令，底盘不反向导入命令。生产仍无候选。 |
+| `DriveAssembly.modules → module` | [DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) | 建设备前核对模式与车型，逐角复制生成常量，保留 SIM 耦合处理、原生电压基线、打滑电流和转向限流。把 `CurrentGains.slot()` 的厂商对象构造移到这里。Phoenix 的 `with…` 会改原对象，共用一个可写副本会污染下一轮装配。 |
+| `readConfiguration → readMotorSetup` | [DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) | 由 IO 统一核对输出类型一次。逐台保留许可状态、读回状态、正负峰值、Slot0 各项、静摩擦符号与量化容差。电流回读分别核对核准值和实际下发副本。直接从候选字段读取核准值，避免同一个 Slot0 构造错误同时污染下发值与预期值。电压沿用原回读策略。保留可用合成数据验证的纯比较，无需新建设备。 |
+| `Drive.closedLoopFeedbackReady` 和 `DriveIOPhoenix.updateInputs` | [DriveIOInputs](../../src/main/java/frc/robot/subsystems/drive/DriveIO.java#L93) 的 `feedbackValid` 旁统一八台实际模式的匹配 | 前四台 Velocity、后四台 Position。电压允许原有两种报告，电流仅接受对应 TorqueCurrentFOC。只读已记录输入，REPLAY 可重算。两处启用检查的时机不同，各自决定何时检查，禁止把 Phoenix 设备对象交给命令。 |
+
+**分轴补充。** 原 `config.drive().motor()` 用于行走模型，不能证明另一轴或 B 车身份。按[已有证据](research.md#r3-电机身份)区分 SIM 两轴、A 车行走与未知轴。未知轴即使收到带批准位和同名型号的候选也拒绝，报明车型、轴与型号未核实。不从电机控制器型号或转速反推，不增设审批体系。
+
+**首拍复核。** `stop()` 重置闭环计时后，运行期 IO 还没有正在跟踪的闭环。按本版“反馈时效立即检查”的约定，`Drive` 在电流模式的速度请求、定角和锁轮下发前都检查已记录反馈，用 `canCommandModules()` 复用响应动作的 `closedLoopFeedbackReady`。首拍不要求已处于目标模式，失效时停在 Idle。已进入闭环后的模式延迟与 IO 故障锁存不变。电压常规驾驶、开环辨识和历史回放不增加反馈前置条件。
+
+**哪些状态不能合并。** `controllerSetup` 是逐设备诊断。`setupVerified` 反映启动读回，普通电压下读回未确认会挡住响应试验，沿用原来的日常驾驶策略。电流启动还必须通过全车核验。`closedLoopSince` 标记首次闭环下发，切换后的 100 ms 只宽限模式更新，32 路时效、状态和频率立即检查。`controlFault` 在运行中锁存到重启，停车重置计时不会清故障。保留 `DriveModel.proLicensed` 的既有访问器和请求含义，不用它替代逐台许可。
+
+### T、W · 从驾驶站读到停车
+
+| 新增文件 | 若沿用旧结构 | 结论 |
+| --- | --- | --- |
+| [CourseOpModes](../../src/main/java/frc/robot/opmode/auto/CourseOpModes.java) | 恢复四个只差注解和路线的文件，或把它们并入仍服务旧 Open 路线的 `PracticeAuto` | **保留**四个嵌套入口。用原生注解区分模式与同名历史 ID，共用 `PracticeAuto` 的预览和执行。新固定训练只改这组登记。 |
+| [SysIdOpModes](../../src/main/java/frc/robot/opmode/utility/SysIdOpModes.java) | 八个文件各写一次调度，或者自行注册 ID | **保留**八个注解入口。只把 `Options(mode, axis, direction)` 交给 `CharacterizeDrive`，斜坡、电压和时限各有唯一实现。 |
+| [ResponseOpModes](../../src/main/java/frc/robot/opmode/utility/ResponseOpModes.java) | 并入 SysId 的父类，给实车保留的类引入桌面命令引用，还要为打包加例外 | **保留**三个入口与独立打包边界。`start → new DriveResponse(…, container.navigationGrid(), …)`。保留只读地图访问，避免交出可提交搜索的 planner。实车包继续排除这组入口和命令。 |
+| [DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java) | 给开环 `CharacterizeDrive` 增加目标角、行程、精定位、走廊和反馈判断，或让三个 OpMode 各写故障出口 | **保留**单个闭环命令。开环按时间输出电压，闭环按实测角度和起步轴位移给轮组目标。只共用已有 Drive 资源、原生调度和到位计时。 |
+
+建议按以下顺序读写 `DriveResponse`。
+
+1. `Test → Maneuver`，变量用 `maneuver`，保留 STEER、FORWARD、REVERSE 和 `Response/Test` 原文。`sign` 改为 `travelSign`，`timeout` 标秒。一个动作同时约束方向和时限，拆成两个布尔会容许“定角后退”。无需再建动作类或试验状态枚举。
+2. `run` 冻结起点和启动时刻，检查模式、定位、静止和走廊。`roomToStop → hasClearCorridor`，保留按起步坐标变换的 `point`、横向三条线与停车余量。定角没有纵向行程，仍须验证原地空间。`stationary` 看车身，`Drive.anglesSettled` 看四轮半圈等效角和轮速，不能互相代替。
+3. 保留 `while (step()) coroutine.yield()`，与辨识和轮径相同。`step` 表示推进一拍，只有仍需下一拍才返回 true。一次读钟，用 `now` 检查反馈，用 `elapsed` 判断时限。先拒绝失效、越界和异常速度，再分到 `steer → runAngleSequence` 或 `travel → driveStraight`。`stage → angleIndex` 只供定角。沿用原拍切步、最后一拍不再发目标。
+4. 删除有副作用的 `stable()`，像 `DirectDriveToPose` 和 `AssistDriveAlongLine` 一样调用 [DriveCommands.stableSince](../../src/main/java/frc/robot/commands/drive/DriveCommands.java#L110)。连续 0.15 s 由试验自己判断，离带和换步重置为 `NaN`。删除始终返回 false 的 `finish(reason)`，在各终止分支写明结果并返回 false。`onExit` 统一停车，随后 `onCancel` 可覆盖为 CANCELLED。保留单一结果和已有日志，避免再维护一份结束标志。
+5. 轮径继续经 `Drive.wheelSample(now) → WheelRadiusCalibration.measure`。`WheelSample` 同时携带同拍时间、原始航向和两组四轮拷贝。散取最新航向与前批轮转数会混拍。`initial` 保留累计起点，`last` 拒绝重复时间并解开跨零角，累计量和超时分别保留。`result()`、`radiusMeters()` 供普通测试断言，数组返回副本。无需共用闭环命令的状态机。
+
+### M、B、S、R · 场地、制动和同格重按
+
+| 现有选择 | 复用推演与建议 |
+| --- | --- |
+| [field.properties](../../src/main/navigation/field.properties) | **保留**。`build.gradle → stageDeploy` 在 Java 运行前选图，`gradle/simtest.gradle` 允许覆盖，`FieldConstants.defaultField()` 在运行时读取同一资源。只留 Java 常量会让构建另抄默认值，反过来也要再生成 Java 输入。两处 Gradle 的合法年份列表可在新增年份时一起收拢，此轮不改构建和 #29 的超时配置。 |
+| `Robot.addAnnotatedOpModeClasses → AutoFactory.hiddenAutos` | **保留**。父类扫描后立即发布，等到容器构造才过滤已太迟。`selectedLayout/selectedShortCourse` 是发布前的启动选择，`FieldAssembly.shortCourse()` 是装配或回放恢复的事实。继续区分 schema 3 和历史输入。普通训练场留单目标、三桩，短程和历年仅单目标。2027 SimDriver 走 Utility，2026 继续拒绝。 |
+| `WorldOptions.shortCourse`、`Exercise.RESPONSE` | **保留**。短程是同一张训练图的局部范围。复用 `PracticeStart` 会让 `Practice`、`ArenaScenario` 等枚举遍历把它当有固定场地标线的训练。响应默认摆位 (4,2,0°) 与一般驾驶不同。保留默认短程 (6.3,3.1,0°) 及显式摆位优先级。`WorldOptions` 先取默认再覆盖的两行可在下一次修改摆位时归入 `WorldAssembly.defaultStart`，本次不更动仿真装配。 |
+| [Grid.Braking](../../src/main/java/frc/robot/field/FieldAssembly.java#L396) | **保留成对参数，改分量名**。`shortGoal`、`shortBounds` 和 `shortBraking` 来自同一份 [practice.properties](../../src/main/navigation/practice-v3/practice.properties)。`3.0 m/s²` 和 `0.10 s` 一起校验、一起生效，数组下标易颠倒，两项哨兵值还要额外表示缺失。沿用仅短程有值，`deceleration → decelerationMetersPerSecondSquared`，保留 `responseSeconds`。Grid 不计算限速或停车距离。 |
+| [RoutePlanner](../../src/main/java/frc/robot/pathplanning/RoutePlanner.java#L445) | **保留分工，统一跟偏余量**。`accelerationLimit` 取能力与短程减速度的较小值，`brakingDistance` 单独计算响应路程和制动路程。`shortCourseSpeed → maxShortCourseSpeed` 建轨时另预留跟随修正，`canBrake` 运行时核对实际请求。停车净距为 `EDGE + 0.05 m`，规划净距再加 `TrajectoryConstants.MAX_TRACKING_ERROR_METERS`。从 [PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L415) 移入原 0.25 m，消除两处可能分开变化的数值。独立 `PathClearance` 保留自己的几何核算。 |
+| `validateCandidate → checkCandidateAndRefreshStaleStart` | **改名并保留一次尝试**。`checkPoints` 只判断。收到 WRONG_START 后还会切换搜索起点再恢复，原候选仍拒绝。`refreshedStart → startRefreshAttempted`，调用前置位，每次提交重置。失败也消耗一次，不能用可被下一条候选覆盖的 `rejected` 推断。在同格刷新、起点漂移和多段起步三处共用 0.05 m 起点漂移限值，和同数值的定位余量分开。 |
+| `DriveCommands.lateralOverride`、`GatedTrajectoryFollower.Result.referenceSpeedMps` | **保留**。沿线接管用原始杆量在目标横向的投影，不能从死区、平方和慢速处理后的速度反推。跟随器跨门时已推进下一时相，按 `sampledPhase` 记录本拍参考速度可区分原轨迹、反馈修正和物理执行。保留原消费点与 #29 的评分口径。 |
+
+### T、W、H · 试验输入、判读和交接
+
+| 新增文件 | 放回现有结构会怎样 | 建议 |
+| --- | --- | --- |
+| `CalibrationScenarios.java` | 仅一段选择 Utility、等待精定位和启动的流程，现有 [DriveScenario](../../src/simtest/java/frc/robot/drive/DriveScenario.java) 已负责向同一底盘发送驾驶站输入 | **并入 DriveScenario**。共用启动步骤，分成等响应结束与 0.45 s 中止辨识两个动作。`SimScenario` 显式配对动作和判读，去掉 `name.endsWith("-cancel")`。场景名不指挥机器人。 |
+| [CalibrationChecks](../../src/simtest/java/frc/robot/drive/CalibrationChecks.java) | 并入 `DriveChecks` 会把 32 路反馈、响应分段和辨识电压混入断连与耐久判读。直接复用命令会把同一错误带到验收 | **保留独立判读**。登记时为三项响应分别给出 0、+2、−2 m，为两项辨识给出预期轴。去掉 `option.contains("Steer")` 和未知项默认为前进。补[定角与正反稳速判据](test-plan.md#r3-拟验收范围)。不读生产判定函数，不另写验收器的单测。 |
+| [DriveUtilityFixture](../../src/test/java/frc/robot/commands/drive/DriveUtilityFixture.java) | `FakeDriveIO` 已会记录请求，但不负责暂停时钟、启动 Utility、调度顺序和恢复。删掉夹具会在三套命令测试中重写 | **保留并缩小**。只共用调度生命周期、`Sensors` 对 `FakeDriveIO` 的委托、请求计数和故障注入。用现有输入回调先填本试验的有效样本，再叠加指定失效。让具体测试决定首个 tick 前所需样本，不给所有测试伪造响应反馈或重置位姿。 |
+| `WheelRadiusCalibrationTest.java` | 已重复了一套 `Sensors`、启动、`tick` 和关闭；整车成功路径无法逐拍制造九路错时 | **删除重复装配，保留测试**。复用夹具。本类持有转数、舵角、航向、九路时标和中断注入，保留首拍和故障拍的写入次数断言。 |
+| `DriveResponseTest.java`、`CharacterizeDriveTest.java` | 合成一个参数化类需按开环与闭环分支创建两种完全不同的输入和预期 | **分开保留**。前者设置 (4,2) 与响应信号，覆盖三种动作、超时、越界和信号失效。后者只核对八种电压曲线、截止和取消，不依赖响应起点。 |
+| `DriveControlTest.java` | 改用 `DriveIOSimTest` 会依赖仿真设备许可，也难以隔离故意错误的读回 | **保留原测试文件**，对应嵌套配置和装配入口。调整调用，补审批、版本和副本同时写错的反例。仍用原 JUnit 入口。 |
+| [drive-validation.md](../../docs/guidance/drive-validation.md) | 全并入 `calibration.md` 的现场卡会把 SIM 操作和现场许可混在一起。平均拆给三篇指南又要来回拼逐车表 | **保留一张短卡**。保留停机条件、一次一项的入口、定角与有符号稳速判据、三对复测与独立复验、缺参拒绝示例、SIM 样例、交接和十次空白外测。删去重复的短程边界说明、辨识步骤、采样规则、通用调参和准入解释，分别链接到场景表、标定、日志、调参和 CTRE 指南。复用现有锚点，不改 #29 也在维护的通用入口。 |
+
+原任务的五份方案文档继续跟踪历次批准。`report.md` 与三张 AdvantageScope 截图分别承载原结论和当次观测，保留原证据，不将旧结果改写成 r3 通过。
+
+### r3 最小改动目录
+
+以下是 r3 确认的实现范围。共 26 个现有路径，M 修改 24 个，D 撤去本 PR 新增的 2 个。按分轴配置、试验与判读、短程规划三组分别验证。保留的类型在原文件内调整，不另建包或公共基类。
+
+```text
+docs/guidance/
+├─ M ctre-integration.md                改指配置、装配和回读入口
+└─ M drive-validation.md                缩为操作和交接卡
+src/main/java/frc/robot/
+├─ subsystems/drive/
+│  ├─ D DriveControl.java               拆回下列现有职责
+│  ├─ M DriveConfig.java                车型、两轴选项与适用性
+│  ├─ M DriveAssembly.java              模块副本、Slot0 与限值
+│  ├─ M DriveIOPhoenix.java             逐台读回与运行保护
+│  ├─ M DriveIO.java、Drive.java        共用输入模式检查，保留回放
+│  └─ M AGENTS.md                       修正旧文件引用
+├─ commands/drive/
+│  ├─ M DriveResponse.java              明确动作、连续计时和退出
+│  └─ M PathfindToPose.java             读取共用跟偏阈值
+├─ M opmode/utility/ResponseOpModes.java 调整动作类型
+├─ M field/FieldAssembly.java           明确制动参数单位
+└─ pathplanning/
+   ├─ M RoutePlanner.java               停车、规划余量和一次刷新
+   ├─ M TrajectoryConstants.java        跟偏限值唯一来源
+   └─ M AGENTS.md                       补短程仅单目标的例外
+src/simtest/java/frc/robot/
+├─ M SimScenario.java                   五项输入和预期显式配对
+└─ drive/
+   ├─ D CalibrationScenarios.java       并入现有驾驶场景
+   ├─ M DriveScenario.java              两类 Utility 输入
+   └─ M CalibrationChecks.java          四轮到位和带方向稳速
+src/test/java/frc/robot/
+├─ M subsystems/drive/DriveControlTest.java  适用性、许可、读回反例
+├─ M field/FieldGridTest.java           对齐单位名，保留独立数值
+└─ commands/drive/
+   ├─ M DriveUtilityFixture.java        公共周期、故障注入和清理
+   ├─ M DriveResponseTest.java          响应样本与摆位
+   ├─ M CharacterizeDriveTest.java      显式准备首拍，保留八种激励
+   └─ M WheelRadiusCalibrationTest.java 复用夹具，保留九路原始批次
+```
+
+另外在本目录按实回填验证。与 #29 直接重叠的计划改动只有 `SimScenario.java`，保留它的调参注册。暂不改 Gradle、世界装配、`Robot`、`RobotContainer`、`AutoFactory`、`FollowTrajectory`、菜单测试预期或评分脚本。若叠加检查发现行为冲突，先呈现具体差异再决定范围。

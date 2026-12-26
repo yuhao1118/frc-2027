@@ -59,3 +59,34 @@ r1 评审时只做了历史核查、旧日志取证和静态文档检查。实�
 - U、B 对照原生模式列表、按模式选择、同名回放和拒绝条件。默认打包和桌面 2025、practice 交替，检查文件和地图，实车不部署。切到 2025 默认时，`pathfind-menu` 随默认布局，`teleop` 不指定场地须拒绝，加 `-PsimWorld=practice` 便应通过。固定四项分别查预览、启动、取消、缺文件及错场，保留例程和旧档回归。
 - S 用短程参数跑 pathfind-auto、pathfind-teleop 和取消，查八个边界样本及三种偏摆、遮挡与制动证据，逐段复核净距、轨迹到真值与真值停车。普通长程和三桩复跑。
 - T、C 先跑电压对照，核对 Utility 隔离、正反向、过零、时效、取消与保护。四组合检查准入，单列可实际启动的模式及缺失依据。P、H 按上表保留每次记录及失败。统一执行 build、simChecks、simScenarios，选取新日志走 REPLAY 和 AdvantageScope。外场、真实硬件、未测平台与 F、V 单列。
+
+## r3 拟验收范围
+
+**r3 已确认。** [复测结果](report.md#r3-分轴与规划复测)单列改动前后的对照。[旧日志复算](research.md#从-r2-原始日志核对新判据)只检验现有数据能否回答问题。下面按新实现逐项取证。
+
+### 普通测试、打包和拒绝
+
+```sh
+./gradlew :test --tests '*DriveControlTest' --tests '*DriveIOSimTest' --tests '*DriveResponseTest' --tests '*CharacterizeDriveTest' --tests '*WheelRadiusCalibrationTest'
+./gradlew :test --tests '*FieldGridTest' --tests '*RoutePlannerTest' --tests '*PathfindToPoseTest'
+./gradlew build
+```
+
+- 查 A、B、SIM、REPLAY 的装配边界，四种请求的独立模块副本、复原与错误轴诊断。合成候选逐项翻转批准位、车型、标定版本、轴、模式、单位、峰值、许可和回读。单独构造 A 转向、B 两轴同名且批准的候选，确保未知型号直接拒绝。已知轴单改电机型号也须拒绝。停车后首拍构造健康里程计与单路过期反馈，验证电流请求、定角和锁轮均不下发。普通电压不受影响。另造“副本与设备同错”的样本。保留电压两种实际模式、错误模式、时效、故障锁存及试验取消后的停车检查。核对 jar 与源码备份排除响应入口和命令，仍含八项 SysId。
+- `./gradlew run -Pscenario=drive-response-forward -PsimWorld=practice` 分别添加 `-PdriveOutput=TorqueCurrentFOC`、`-PsteerOutput=TorqueCurrentFOC` 和两者。三次均须非零退出，建运动设备前报告对应缺项。再以显式双 Voltage 验证恢复。不下发电流。
+- 三组命令分别独跑和一起跑，检查首拍、超时、取消、中断、下一次启动。故障当拍不得再写运动目标，轮径另查九路缺失、错时和重复批次。用既有命令测试和整车入口，不增加判读程序的单测层。
+
+### SIM 与独立判读
+
+每次运行 `./gradlew simAcceptance -PsimWorld=practice -Pscenario=名称 -Dfrc.sim.vision.streams=false`。保留失败样本。优先核对下列两处原检查可能放过的错误。
+
+1. `steer-response` 按 `Response/Step` 与目标序列核对八步。保留运行拍四轮目标和零附加轮力断言。另读 `Drive/State/ModuleVelocities` 及 `Simulation/TrueVelocity`，用时间戳独立核对步末连续 0.15 s 的半圈等效角差、轮速和车身静止，阈值见[复算方法](research.md#从-r2-原始日志核对新判据)。中间出带即重计。切步拍仍发旧角度，末步计入 FINISH 拍的实测输入并核对 Idle，不能再要求这拍发角度目标。
+2. `drive-response-forward`、`drive-response-reverse` 预期分别为 +2、−2 m。按 [PathfindChecks](../../src/simtest/java/frc/robot/course/PathfindChecks.java#L368) 的坐标转换，把真值速度投影到起步纵轴。请求为对应的 ±1 m/s，实测同向 0.9–1.1 m/s 连续超过 0.2 s。反向或仅横移均打断区间。停车仍查速度模长、位移、横偏和角度。三项均核对 32 路有效反馈，前 100 ms 只豁免实际模式匹配，之后逐台核对允许的完整模式名。
+3. `sysid-drive-cancel`、`sysid-steer-cancel` 分别只出现一次预期轴的开环激励，取消后零电压、Idle、无下一项。`teleop` 复核日常电压驾驶。`pathfind-menu`、`pathfind-auto`、`pathfind-teleop`、`pathfind-cancel` 分别跑普通场和 `-Pcourse=pathfind-short`，另跑短程 `pathfind-boundary`、`pathfind-blind` 和普通场 `pathfind-three-post`。按[规定摆位](../../docs/reference/verification-scenarios.md#动态寻路)选择 `-Dfrc.sim.pose`。普通场 Auto、取消用 `5,4,0`，Back 用 `9.8,4,0`，三桩用 `1.2,4,0`。短程边界与盲区分别用 `5.7,3.1,0`、`2,1,180`。核对既有独立净距、制动、同格拒绝和最多一次刷新，保持原请求号和时限。另用 `-PsimWorld=2025` 查年度菜单。
+
+### REPLAY、交接与依赖
+
+- 按[原生回放命令](report.md#原生回放)对照改前与改后的同输入结果。取三项响应、辨识取消、短程、重按和旧 Auto。检查元数据文本、输入字段、输出顺序、调度事件、停车拍及结果。REPLAY 不创建设备或搜索线程。
+- 走读短卡的学生选动作、导师复算、拒绝电流和现场外测交接。检查上游链接、旧锚点、失效文件名及新的引用位置，十次外测表留空。
+- 以当时 #29 的实际基线和提交在隔离目录检查叠加，不写 #29 分支。先查冲突，再跑该版的 `CourseTuningTest`、`AutoFactoryTest` 与三种菜单。#27 普通训练场的 16 项 Utility 在 #29 加入 `tune-sprint`、`tune-slalom`、`tune-double-eight`，短程和历年不加。保留 `course-tuning`、`course-search`、`course-tuning-reject`、`course-tuning-expire`、`course-tuning-cancel`，按 #29 的测试计划配套客户端复核评分、取消、过期和回放。
+- 任何保护、菜单或日志差异都先查原因。不能解释时撤回对应改动，保留 r2 行为和失败证据。分开报告普通测试、SIM、REPLAY、叠加及未测平台，不在本轮合入、部署或实车验证。

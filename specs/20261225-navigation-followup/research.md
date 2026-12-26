@@ -40,3 +40,36 @@
 - WPILib `wpilibj-java:2027.0.0-alpha-8` 源码包的 OpModeRobot 构造时扫描并发布，removeOpMode 同时删除工厂，之后要 publishOpModes。DriverStationBackend.addOpMode 用模式和名字计算 ID。改组不能隐藏，改 Utility 会换 ID。要测首次连接和重新连接，不能只数源码文件。
 - [打包脚本](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/build.gradle)、[桌面参数](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/gradle/simtest.gradle)与 [FieldAssembly](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/field/FieldAssembly.java) 分别决定可见类、世界、场地与寻路准入。正式包保留 Hold 和三个示例，练习包保留 Hold 和四个标准，两个包都排除动态 Auto。桌面 [PracticeRoutes](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/opmode/auto/PracticeRoutes.java) 仍有两档和旧布局恢复。
 - [旧计划第 7–10 节](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding/plan.md)与[验证 G–M](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding/test-plan.md)对照 [SimDriver2027.select](../../scripts/sim/wpilib2027/sim/SimDriver2027.java)、[Utility](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/opmode/utility/)、[轮径命令](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/commands/drive/WheelRadiusCalibration.java)、[现场卡](../../docs/guidance/calibration.md)及原[三队调校、建图和换季调研](../20261224-dynamic-pathfinding/research.md)。已有标定流程和动态路径证据可复用。没有独立实测支持实车制动或模式切换。
+
+## r3 复核依据
+
+2026-12-26 以 [PR #27](https://github.com/yuhao1118/frc-2027/pull/27) 的 `7f3ada4...07e1f9b` 为准，按 `git diff --name-status` 统计新增 23、修改 91、删除 12，合计 +3853/−822。新增中 6 份为本任务 Full 文档、3 张为报告中嵌入的截图，其余 14 个文件逐项见[设计](plan.md#r3-合入前设计复审)。以下位置和行号对应复审时的版本。CI 结果仅说明原检查跑过哪些分支。
+
+### 生产和测试分别用了什么
+
+- [DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java#L71) 的 A、B 均取 `voltage()`。SIM 只覆盖两轴输出名。`git grep 'new CurrentGains' -- '*.java'` 唯一构造点在 [DriveControlTest.fixture](../../src/test/java/frc/robot/subsystems/drive/DriveControlTest.java#L22)。`approved=true` 是合成样本。当前负例包含错车、错轴、错模式和错单位，没有单独翻转批准位或只改标定版本。
+- [DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java#L114) 先比配置和模块输出，再查逐台许可、峰值和 Slot0。输出类型重复检查。两次增益比较的输入不同，分别来自候选和可能被修改的模块副本。若副本写错且设备照收，只比较后两者会放过错误。`DriveModel.proLicensed` 表示请求 FOC，设备许可取 `getIsProLicensed()` 及状态。
+- [DriveUtilityFixture](../../src/test/java/frc/robot/commands/drive/DriveUtilityFixture.java#L31) 和 [轮径测试](../../src/test/java/frc/robot/commands/drive/WheelRadiusCalibrationTest.java#L31) 各自包装 `FakeDriveIO`，并重复计时、驾驶站、调度、关闭。前者另填 32 路响应反馈和固定起点，后者另填九路原始采样。两类输入的失效条件不同。
+- [试验卡](../../docs/guidance/drive-validation.md) 在本任务以外有 9 个非 spec 文件引用。通用步骤分别已有[标定](../../docs/guidance/calibration.md)、[调参](../../docs/guidance/tuning.md)、[验收](../../docs/guidance/acceptance.md)和[日志](../../docs/reference/logging.md)主文。学生需要同一处的单动作选择、交接示例和逐车外测表。
+
+### 从 r2 原始日志核对新判据
+
+[CalibrationChecks](../../src/simtest/java/frc/robot/drive/CalibrationChecks.java#L37) 检查目标、零轮力及命令终态，跳过 FINISH 拍。若命令提前切步，正确的目标次序仍可通过。直行取 [modelSpeed](../../src/simtest/java/frc/robot/support/SimLog.java#L79) 的模长，反向滑行也可计入稳速。终点带符号能发现最终走反，无法证明中段方向。
+
+复读 [r2 报告的三份 WPILOG](report.md#tc--分轴试验与准入)。按日志时间在每个控制拍取截至该拍的最近记录，定角以目标变更分段，末段含完成拍。轮角按半圈等效，四轮误差均 ≤2°、轮速绝对值均 <0.1 m/s，真值平动 ≤0.05 m/s、转动绝对值 ≤0.08 rad/s。直行按当拍真值车头转到场地坐标，再投影到起步纵轴。在请求满速且同向速度为 0.9–1.1 m/s 时统计最长连续区间。
+
+| 日志 | 只读复算结果 |
+| --- | --- |
+| 定角 `8146e16d` | 0、15、−15、0、60、0、−60、0° 的步末连续到位约 153.9、150.6、150.5、159.5、150.2、160.3、159.9、160.0 ms |
+| 前进 `b9c43144` | 正向连续 1.314 s |
+| 后退 `cf40315a` | 反向连续 1.320 s |
+
+旧样本能提供需要的证据。最短一步仅高出 150 ms 约 0.2 ms。实施后用原始时间核对，区分命令的传感器判据与独立真值，保留异常帧，不以四舍五入或累计拍数放宽门槛。这次没有运行新的 SIM、REPLAY 或实车试验。
+
+### PR #29 的交界
+
+[PR #29](https://github.com/yuhao1118/frc-2027/pull/29) 的 `ba57f8e` 以 `07e1f9b` 为基线。两份改动涉及 16 个相同路径。底盘子系统未被 #29 改写。实际交界包括 `Robot` 的菜单过滤和 `CourseTuningSchema`、`RobotContainer` 的装配与关闭、`AutoFactory` 的训练场条件、`FollowTrajectory` 的跟随与日志、`SimScenario` 的五个调参场景以及 `PathfindScenarios` 的三个调参选项。`course_score.py` 与 `tune_course.py` 消费现有速度数据。保留 `Drive/State/Velocity` 和 `ModuleVelocities` 的键、坐标、单位、顺序及采样时机。两份 diff 的路径交集只提示需复核的位置，实际叠加结果见[隔离验收](report.md#与-pr-29-隔离叠加)。
+
+### r3 电机身份
+
+[原车确认记录第 20 行](../20261205-2026-drive-robot-visualization/research.md) 只确认 6766-A 实车行走轴是 Kraken X60。[A 车](../../generation/ctre/swerve.json)和 [B 车](../../generation/ctre/swerve-b.json)的原始输入按轴标识 TalonFX 控制器、安装方式与转速，不能据此识别电机型号。B 车复用同型模型，缺少本车实测。A 转向与 B 两轴的实车型号均未核实，电流请求应表明拒绝原因。SIM [MotorWiring.drive](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java#L31) 分别给行走和转向端设置 Kraken X60，并核对设置状态。此证据仅限 SIM。即便型号已知，仍无可用的核准安培参数。
