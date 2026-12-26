@@ -248,6 +248,7 @@ class CourseTuningTest {
   void aLateRenewalCannotReviveAnExpiredCandidate() {
     accept(1);
     submit(2, request(1, 5, 2));
+    assertEquals("EXPIRED", receipt().get("reason").getAsString());
     rejectedAtStart(2.01);
   }
 
@@ -255,14 +256,19 @@ class CourseTuningTest {
   void absoluteBudgetSurvivesRegularRenewals() {
     accept(1);
     for (int i = 1; i <= 29; i++) submit(i + .25, request(1, i + 4, 2));
+    submit(30.249, request(1, 34, 2));
     assertEquals("ACCEPTED", state());
     rejectedAtStart(30.25);
+    assertEquals("EXPIRED", receipt().get("reason").getAsString());
   }
 
   @Test
   void firstOfferCannotWaitForever() {
     open();
-    tick(10.12, true);
+    tick(10.109, true);
+    assertEquals("OPEN", state());
+    submit(.11 + 10, request(1, 1, 0));
+    assertEquals("EXPIRED", receipt().get("reason").getAsString());
     submit(10.13, request(1, 1, 0));
     submit(10.14, request(1, 2, 1));
     rejectedAtStart(10.15);
@@ -287,7 +293,8 @@ class CourseTuningTest {
   void onlyCanonicalStepsCanBeApplied(String step) {
     open();
     submit(.25, request(1, 1, 0).replace("kpXy|1|", "kpXy|" + step + "|"));
-    assertNotEquals("PENDING", state());
+    assertEquals("REJECTED", state());
+    assertEquals("INVALID", receipt().get("reason").getAsString());
     rejectedAtStart(.3);
   }
 
@@ -309,6 +316,12 @@ class CourseTuningTest {
           case "zero" -> request(1, 0, 2);
           default -> request(1, 1001, 2);
         });
+    String reason =
+        switch (problem) {
+          case "trial", "ack" -> "CONFLICT";
+          default -> "INVALID";
+        };
+    assertEquals(reason, receipt().get("reason").getAsString());
     rejectedAtStart(.8);
   }
 
