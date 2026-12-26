@@ -12,13 +12,14 @@ import statistics
 import tempfile
 import time
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import ntcore
 from wpimath import ChassisVelocities, Pose2d
 from wpiutil import wpistruct
 
+from course_score import SCORE_OUTPUTS, decide, score_run
 from wpilog_query import read_log
 
 AXES = {"sprint": "kpXy", "slalom": "kpHeading", "double-eight": "kpXy"}
@@ -37,6 +38,7 @@ STEPS = range(-2, 3)
 SOURCE_FIELDS = {
     "/Timestamp",
     "/Drive/State/Velocity",
+    "/Drive/State/ModuleVelocities",
     "/DriverStation/DSAttached",
     "/DriverStation/Enabled",
     "/DriverStation/OpMode",
@@ -49,7 +51,7 @@ SOURCE_FIELDS = {
     "/CourseTuning/Mode",
     "/CourseTuning/Registered",
 }
-OUTPUTS = {
+OUTPUTS = SCORE_OUTPUTS | {
     RECEIPT,
     "CourseTuning/Run",
     "CourseTuning/Applied",
@@ -94,26 +96,27 @@ class Parser(argparse.ArgumentParser):
 def options():
     parser = Parser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
-        "command", choices=("status", "offer", "session"), nargs="?", default="status"
+        "command", choices=("status", "offer", "session", "score"), nargs="?", default="status"
     )
-    mode = parser.add_mutually_exclusive_group(required=True)
+    mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--sim", action="store_true")
     mode.add_argument("--real", action="store_true")
     parser.add_argument("--source", type=Path, required=True, help="本次 WPILOG 的绝对路径")
     parser.add_argument("--course", choices=AXES)
     parser.add_argument("--axis", choices=GAINS)
     parser.add_argument("--step", type=int, choices=STEPS)
-    parser.add_argument("--steps", help="仅 SIM 固定三轮，例如 0,1,0")
+    plan = parser.add_mutually_exclusive_group()
+    plan.add_argument("--steps", help="仅 SIM 固定三轮，例如 0,1,0")
+    plan.add_argument("--allowed-steps", help="授权档位，须包含 0，例如 --allowed-steps=-1,0,1")
+    parser.add_argument("--rounds", type=int)
     real = parser.add_argument_group("实车单轮授权")
     real.add_argument("--team", type=int)
-    real.add_argument("--rounds", type=int)
     real_fields = (
         "host",
         "version",
         "deployed-version",
         "calibration",
         "boot",
-        "allowed-steps",
         "deadline",
         "stop-on",
         "operator",
@@ -122,37 +125,77 @@ def options():
         real.add_argument("--" + name)
     args = parser.parse_args()
     require(args.source.is_absolute(), "EXPECTED_ABSOLUTE_PATH")
+    if args.allowed_steps is not None:
+        args.allowed_steps = [int(step) for step in args.allowed_steps.split(",")]
+        allowed = set(args.allowed_steps)
+        require(
+            0 in allowed and allowed.issubset(STEPS) and len(allowed) == len(args.allowed_steps),
+            "INVALID_ALLOWED_STEPS",
+        )
+    if not args.real:
+        require(
+            args.team is None
+            and all(getattr(args, name.replace("-", "_")) is None for name in real_fields),
+            "UNEXPECTED_REAL_OPTIONS",
+        )
+    args.search = False
+    if args.command == "score":
+        require(
+            not (args.sim or args.real or args.course or args.axis or args.steps)
+            and args.step is None
+            and args.rounds is None,
+            "OFFLINE_SOURCE_ONLY",
+        )
+        verify_sim(args)
+        return args
+    require(args.sim or args.real, "EXPECTED_SIM_OR_REAL")
     if args.command != "status":
         require(args.course and args.axis == AXES[args.course], "COURSE_AXIS_MISMATCH")
     if args.command == "session":
-        require(args.sim and args.step is None and args.steps, "SIM_STEPS_REQUIRED")
-        args.steps = [int(item) for item in args.steps.split(",")]
-        require(
-            len(args.steps) == 3
-            and args.steps[0] == args.steps[2] == 0
-            and args.steps[1] in STEPS
-            and args.steps[1] != 0,
-            "EXPECTED_A_B_A",
-        )
+        require(args.sim and args.step is None, "SIM_SESSION_REQUIRED")
+        if args.steps is not None:
+            require(args.rounds is None, "FIXED_STEPS_ONLY")
+            args.steps = [int(item) for item in args.steps.split(",")]
+            require(
+                len(args.steps) == 3
+                and args.steps[0] == args.steps[2] == 0
+                and args.steps[1] in STEPS
+                and args.steps[1] != 0,
+                "EXPECTED_A_B_A",
+            )
+            args.rounds = 3
+        else:
+            require(args.allowed_steps and args.rounds == 5, "EXPECTED_FIVE_ROUND_SEARCH")
+            args.search = True
+            args.steps = search_steps(args)
     else:
         require(
             args.steps is None and (args.command == "offer") == (args.step is not None),
             "EXPECTED_SINGLE_STEP_FOR_OFFER",
         )
+        if args.sim:
+            require(args.rounds is None and args.allowed_steps is None, "UNEXPECTED_REAL_OPTIONS")
     args.mode = "SIM" if args.sim else "COMBAT_A"
-    args.end = time.monotonic() + (150 if args.command == "session" else 60)
+    duration = 60
+    if args.command == "session":
+        duration = 240 if args.search else 150
+    args.end = time.monotonic() + duration
     if args.sim:
-        require(
-            args.team is None
-            and args.rounds is None
-            and all(getattr(args, name.replace("-", "_")) is None for name in real_fields),
-            "UNEXPECTED_REAL_OPTIONS",
-        )
         args.host = "127.0.0.1"
         verify_sim(args)
     else:
         verify_real(args)
     return args
+
+
+def search_steps(args):
+    """只生成前三轮。另一方向与复跑须等 A2 完整日志后才决定。"""
+    require(args.course in ("sprint", "slalom"), "HOLDOUT_COURSE")
+    require(set(args.allowed_steps).issubset({-1, 0, 1}), "UNSUPPORTED_SEARCH_STEP")
+    for step in (1, -1):
+        if step in args.allowed_steps:
+            return [0, step, 0]
+    return [0]
 
 
 def verify_sim(args):
@@ -176,13 +219,25 @@ def verify_sim(args):
         scenario
         in (
             "course-tuning",
+            "course-search",
             "course-tuning-expire",
             "course-tuning-cancel",
             "course-tuning-reject",
         ),
         "NOT_TUNING_SCENARIO",
     )
-    require(args.command != "session" or scenario == "course-tuning", "SESSION_SCENARIO_MISMATCH")
+    if args.command == "score":
+        require(scenario in ("course-tuning", "course-search"), "EXPECTED_COMPLETE_GROUP")
+        args.search = scenario == "course-search"
+        args.rounds = 5 if args.search else 3
+        args.axis = AXES[course[1]]
+        require(args.search or args.allowed_steps is None, "FIXED_STEPS_ONLY")
+        if args.search and args.allowed_steps is None:
+            args.allowed_steps = [-1, 0, 1]
+    if args.command == "session":
+        expected = "course-search" if args.search else "course-tuning"
+        require(scenario == expected, "SESSION_SCENARIO_MISMATCH")
+    require(scenario != "course-search" or args.command != "offer", "SEARCH_SESSION_REQUIRED")
     require(scenario != "course-tuning-reject" or args.command == "status", "READ_ONLY_SCENARIO")
     args.course = course[1]
     args.version = lines[3][4:]
@@ -208,6 +263,7 @@ def verify_sim(args):
         source=str(args.source),
         version=args.version,
         scenario=scenario,
+        allowedSteps=args.allowed_steps,
         settings=lines[1],
         effective=effective,
         changes=lines[4 : lines.index(f"log={args.source}")],
@@ -242,8 +298,7 @@ def verify_real(args):
             and args.calibration.strip(),
             "DEPLOYMENT_MISMATCH",
         )
-        allowed = {int(step) for step in args.allowed_steps.split(",")}
-        require(allowed.issubset(STEPS) and {0, args.step} <= allowed, "STEP_NOT_APPROVED")
+        require(args.step in args.allowed_steps, "STEP_NOT_APPROVED")
         deadline = datetime.fromisoformat(args.deadline)
         require(deadline.tzinfo and deadline.timestamp() > time.time(), "DEADLINE_INVALID")
         args.end = min(args.end, time.monotonic() + deadline.timestamp() - time.time())
@@ -347,13 +402,29 @@ def check_start(frames, course, reference_volts):
     return {"x": pose.x, "y": pose.y, "heading": angle, "volts": volts}
 
 
-def check_round(frames, applied, number, course, reference_volts):
-    """同一日志按 DS 边沿切段。只有 FINISH 后停车和禁用均已落盘才允许下一轮。"""
-    edges = [
+def ds_edges(frames):
+    return [
         i
         for i in range(1, len(frames))
         if frames[i]["DriverStation/Enabled"] != frames[i - 1]["DriverStation/Enabled"]
     ]
+
+
+def expected_trial(opening, step, trial):
+    """在线和离线共用同一计算，从默认值核对本轮唯一变化和原始限制。"""
+    axis = opening["axis"]
+    target = {k: opening[k] for k in ("boot", "window", "route", "axis", *GAINS.values(), *LIMITS)}
+    target.update(trial=trial, step=step)
+    for key, default in GAINS.items():
+        value = opening[default] * (1 + 0.025 * step if key == axis else 1)
+        require(math.isfinite(value) and value > 0, "INVALID_GAIN")
+        target[key] = value
+    return target
+
+
+def check_round(frames, applied, number, course, reference_volts):
+    """同一日志按 DS 边沿切段。只有 FINISH 后停车和禁用均已落盘才允许下一轮。"""
+    edges = ds_edges(frames)
     require(
         len(edges) == 2 * number and not frames[0]["DriverStation/Enabled"],
         "UNEXPECTED_DS_SEGMENTS",
@@ -362,8 +433,24 @@ def check_round(frames, applied, number, course, reference_volts):
     before = check_start(frames[:start], course, reference_volts)
     offer = frames[start - 1][RECEIPT]
     require(
+        applied["state"] == "APPLIED"
+        and applied["run"] == number
+        and applied["route"] == "course-" + course
+        and applied["axis"] == AXES[course]
+        and applied["mode"] == "SIM"
+        and applied["team"] == 6766
+        and applied["schema"] == 1
+        and re.fullmatch("[0-9a-f]{32}", applied["boot"])
+        and re.fullmatch("[0-9a-f]{32}", applied["trial"])
+        and applied["step"] in STEPS
+        and 0 < applied["firstSeq"] < applied["seq"] <= 1000,
+        "INVALID_APPLIED",
+    )
+    expected = expected_trial(offer, applied["step"], applied["trial"])
+    require(
         offer["state"] == "ACCEPTED"
-        and all(offer[key] == applied[key] for key in ("boot", "window", "trial", "seq")),
+        and all(offer[k] == applied[k] for k in ("trial", "seq", "firstSeq", "step"))
+        and all(offer[k] == applied[k] == v for k, v in expected.items()),
         "NO_MATCHING_ACCEPTANCE",
     )
     active = frames[start:stop]
@@ -372,6 +459,17 @@ def check_round(frames, applied, number, course, reference_volts):
     first = active[0]
     require(first["Auto/Result"] == "RUNNING" and first[RECEIPT] == applied, "NO_MATCHING_RUN")
     for i, f in enumerate(active):
+        require(
+            f["CourseTuning/Boot"] == applied["boot"]
+            and f["CourseTuning/Team"] == 6766
+            and f["CourseTuning/Schema"] == 1
+            and f["CourseTuning/Mode"] == "SIM"
+            and f["RealMetadata/RobotMode"] == "SIM"
+            and f["CourseTuning/Registered"],
+            "INVALID_SOURCE",
+        )
+        if i:
+            require(0 < f["time"] - active[i - 1]["time"] < 0.1, "ACTIVE_GAP")
         require(
             f["DriverStation/DSAttached"]
             and f["DriverStation/RobotMode"] == "UTILITY"
@@ -431,7 +529,6 @@ def check_round(frames, applied, number, course, reference_volts):
             if f["time"] != finish:
                 # 沿用 CourseChecks.finish，Idle 还要与模型实际停车和零参考速度一致。
                 speed = wpistruct.unpack(ChassisVelocities, f["Simulation/TrueVelocity"])
-                require(0 < f["time"] - active[i - 1]["time"] < 0.1, "PARKING_GAP")
                 require(
                     math.hypot(speed.vx, speed.vy) < 0.1 and f["Auto/ReferenceSpeedMps"] == 0,
                     "PARKING_UNSTABLE",
@@ -447,6 +544,8 @@ def check_round(frames, applied, number, course, reference_volts):
     return {
         "run": applied["run"],
         "trial": applied["trial"],
+        "calibration": first["RealMetadata/DriveCalibrationVersion"],
+        "metrics": score_run(active),
         "start": before,
         "startSec": first["time"],
         "finishSec": finish,
@@ -574,15 +673,7 @@ class Client:
         """首包 ack=0。只有回执中递增的已接纳序号可维持人工启动提示。"""
         axis = self.args.axis
         trial = uuid.uuid4().hex
-        target = {
-            key: opening[key]
-            for key in ("boot", "window", "route", "axis", *GAINS.values(), *LIMITS)
-        }
-        target.update(trial=trial, step=step)
-        for key, default in GAINS.items():
-            value = opening[default] * (1 + 0.025 * step if key == axis else 1)
-            require(math.isfinite(value) and value > 0, "INVALID_GAIN")
-            target[key] = value
+        target = expected_trial(opening, step, trial)
         seq = ack = seen = accepted = 0
         sent_at = {}
         publishing = True
@@ -676,7 +767,7 @@ class Client:
                     if self.enabled.get():
                         continue
             else:
-                require(number == len(self.args.steps), "DISCONNECTED")
+                require(number == self.args.rounds, "DISCONNECTED")
             deadline = min(deadline, time.monotonic() + 20)
             frames = snapshot(self.args.source)
             if not frames or frames[-1]["DriverStation/Enabled"]:
@@ -687,43 +778,169 @@ class Client:
         raise ValueError("ROUND_TIMEOUT")
 
 
-def run(client):
-    args = client.args
-    previous = 0
-    reference_volts = None
-    deadline = min(args.end, time.monotonic() + 30)
-    if args.command == "status":
-        client.wait_window(deadline, previous, reference_volts)
-        return
-    if args.command == "offer":
-        opening = client.wait_window(deadline, previous, reference_volts)
-        client.offer(opening, args.step, args.end)
-        return
-    baseline = None
-    for number, step in enumerate(args.steps, 1):
-        opening = client.wait_window(deadline, previous, reference_volts)
-        settings = {k: opening[k] for k in (*GAINS.values(), *LIMITS)}
-        require(baseline is None or baseline == settings, "SETTINGS_CHANGED")
-        baseline = settings
-        previous = opening["window"]
-        applied = client.offer(opening, step, deadline)
-        require(applied["run"] == number, "RUN_MISMATCH")
-        result, deadline = client.completed(applied, number, reference_volts)
-        if number == 1:
-            reference_volts = result["start"]["volts"]
+class Group:
+    """同一日志的一组对照。在线交接下一轮，离线按同样顺序复算和核对实际档位。"""
+
+    def __init__(self, args):
+        self.args = args
+        self.history = []
+        self.decisions = []
+        self.previous_window = 0
+        self.reference_volts = None
+
+    def check_window(self, receipt):
+        require(receipt["window"] > self.previous_window, "REUSED_WINDOW")
+        if self.history:
+            baseline = self.history[0]["receipt"]
+            require(
+                all(receipt[k] == baseline[k] for k in ("boot", *GAINS.values(), *LIMITS)),
+                "SETTINGS_CHANGED",
+            )
+
+    def record(self, result, applied):
+        args = self.args
+        number = len(self.history) + 1
+        require(
+            number <= len(args.steps) and applied["step"] == args.steps[number - 1],
+            "STEP_DIFFERS_FROM_DECISION",
+        )
+        self.check_window(applied)
+        self.previous_window = applied["window"]
+        require(all(row["trial"] != result["trial"] for row in self.history), "REUSED_TRIAL")
+        if not self.history:
+            self.reference_volts = result["start"]["volts"]
+        else:
+            require(result["calibration"] == self.history[0]["calibration"], "CALIBRATION_CHANGED")
+        result["receipt"] = applied
+        self.history.append(result)
+        offline = args.command == "score"
+        remaining = None
+        if not offline:
+            remaining = args.end - time.monotonic()
+            require(remaining > 0, "BUDGET_EXPIRED")
+        decision = None
+        if number in (3, 5):
+            step = args.steps[number - 2]
+            allowed = args.allowed_steps or [0, step]
+            decision = decide(
+                [row["metrics"] for row in self.history[-3:]], args.axis, step, allowed
+            )
+            self.decisions.append(decision)
+            if number == 3 and args.search and decision["nextStep"] is not None:
+                # 必须先判读 A2，才生成 B2 的档位。A3 始终显式回退。
+                require(
+                    decision["nextStep"] in allowed and decision["nextStep"] != 0,
+                    "UNAPPROVED_DECISION",
+                )
+                args.steps.extend([decision["nextStep"], 0])
+            else:
+                decision["nextStep"] = None
         emit(
             "round",
             **result,
-            receipt=applied,
-            remainingSec=args.end - time.monotonic(),
+            remainingSec=remaining,
             nextStep=args.steps[number] if number < len(args.steps) else None,
         )
+        if decision:
+            emit(
+                "decision",
+                **decision,
+                offline=offline,
+                afterRun=number,
+                step=step,
+                boot=applied["boot"],
+                source=str(args.source),
+                version=args.version,
+                atUtc=datetime.now(timezone.utc).isoformat(),
+                disabledSec=result["disabledSec"],
+                trials=[row["trial"] for row in self.history[-3:]],
+            )
+
+    def finish(self):
+        # 两组三轮共享 A2，只能给出独立复验建议，不把它计为两份独立证据。
+        verdict = "KEEP_DEFAULT"
+        candidate = None
+        steps = [row["receipt"]["step"] for row in self.history]
+        require(steps[-1] == 0, "NO_DEFAULT_ROLLBACK")
+        if len(steps) == 1:
+            verdict = "BASELINE_ONLY"
+        elif self.args.course == "double-eight":
+            if not self.decisions[-1]["regressions"]:
+                verdict = "HOLDOUT_NO_REGRESSION"
+        elif self.decisions[-1]["worthRetesting"]:
+            candidate = steps[-2]
+            verdict = "PENDING_RETEST"
+            if len(steps) == 5 and steps[1] == candidate and self.decisions[0]["worthRetesting"]:
+                verdict = "INDEPENDENT_RETEST_REQUIRED"
+        emit(
+            "summary",
+            steps=steps,
+            course=self.args.course,
+            axis=self.args.axis,
+            verdict=verdict,
+            candidateStep=candidate,
+            defaultRestored=True,
+            complete=len(steps) == self.args.rounds,
+        )
+
+
+def score(args):
+    """仅在本次 SIM 已结束后复算。不得以离线结果替代现场第三轮的决策时间。"""
+    require(
+        args.source.with_name("session.txt").read_text().strip() == "完成", "INCOMPLETE_SESSION"
+    )
+    frames = snapshot(args.source)
+    edges = ds_edges(frames)
+    require(
+        len(edges) == args.rounds * 2 and not frames[-1]["DriverStation/DSAttached"],
+        "INCOMPLETE_SESSION",
+    )
+    if args.search:
+        args.steps = search_steps(args)
+    else:
+        step = frames[edges[2]][RECEIPT]["step"]
+        require(step in STEPS and step != 0, "EXPECTED_A_B_A")
+        args.steps = [0, step, 0]
+    group = Group(args)
+    for i in range(0, len(edges), 2):
+        start, stop = edges[i : i + 2]
+        applied = frames[start][RECEIPT]
+        result = check_round(
+            frames[: stop + 1], applied, i // 2 + 1, args.course, group.reference_volts
+        )
+        group.record(result, applied)
+    group.finish()
+
+
+def run(client):
+    args = client.args
+    deadline = min(args.end, time.monotonic() + 30)
+    if args.command == "status":
+        client.wait_window(deadline, 0, None)
+        return
+    if args.command == "offer":
+        opening = client.wait_window(deadline, 0, None)
+        client.offer(opening, args.step, args.end)
+        return
+    group = Group(args)
+    while len(group.history) < len(args.steps):
+        number = len(group.history) + 1
+        opening = client.wait_window(deadline, group.previous_window, group.reference_volts)
+        group.check_window(opening)
+        applied = client.offer(opening, args.steps[number - 1], deadline)
+        require(applied["run"] == number, "RUN_MISMATCH")
+        result, deadline = client.completed(applied, number, group.reference_volts)
+        group.record(result, applied)
+    group.finish()
 
 
 def main():
     client = None
     try:
         args = options()
+        if args.command == "score":
+            score(args)
+            return 0
         client = Client(args)
         run(client)
     except (Exception, SystemExit, KeyboardInterrupt) as error:

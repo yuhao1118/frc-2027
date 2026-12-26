@@ -189,6 +189,18 @@ AI 先在项目根目录运行下面的场景，另一个终端用同一工作�
 - `course-tuning-reject` 配 `-Pcourse=sprint`，不提交申请，检查拒绝、停车与普通预览。取消和过期也用折返，把客户端命令换成 `offer --sim --source "$SOURCE" --course sprint --axis kpXy --step 1`。
 - `course-tuning-cancel` 申请一次，核对运动中禁用和遥控接回。`course-tuning-expire` 分别在切回普通项目、驾驶站断开、停发三次操作中检查资格失效。前两次客户端报失效，等重选后再开下一次。第三次在 `ready=true` 后关闭写端，保留只读连接，等待机器人过期拒绝。负例按日志与 JUnit 判断，客户端中断不算采用成功。
 
+### 五轮对照与离线复算
+
+先完成上面的三轮验证，再从独立初态开始。将场景换成 `course-search`，沿用 `-Pcourse=sprint`。等本次 `log=` 后运行第一条客户端命令。最后等场景和客户端都结束，对同一文件执行第二条。
+
+```sh
+"$AGENT_VENV/bin/python" scripts/tune_course.py session --sim --source "$SOURCE" \
+  --course sprint --axis kpXy --allowed-steps=-1,0,1 --rounds 5
+"$AGENT_VENV/bin/python" scripts/tune_course.py score --source "$SOURCE"
+```
+
+按 [T8](../../specs/20261226-tunable-trials/test-plan.md#t8-第二阶段的五轮决策与独立复验--fr-007fr-008) 留存标准输出。第三轮后要能先找到 `decision`，再找到第四轮申请和实际采用的档位。第五轮实际恢复到 0 档。任一轮不合格时立即停止，记录首错，不把短日志当作完整组。只在同一工作树、同一版本和未改动的轨迹文件上做离线复算。`score` 不连接 NT。
+
 ## 1. Sim IO 能力
 
 | 组件 | 怎样让真实控制代码在 SIM 获得输入并执行输出 |
