@@ -30,26 +30,24 @@ final class RouteTrajectoryGenerator {
     this.steerRate = steerRate;
   }
 
-  PathPlannerTrajectory generateToGoal(
+  PathPlannerTrajectory generateLiveTrajectory(
       Translation2d[] candidate, Pose2d start, ChassisVelocities velocity, Pose2d goal, Grid map) {
     // 日志保留原候选。接入实测起点的线段已在候选检查中通过。
     var positions = candidate.clone();
     positions[0] = start.getTranslation();
     var points = smoothIfClear(positions, map);
-    var path =
-        PathPlannerPath.fromPathPoints(points, limits, new GoalEndState(0, goal.getRotation()));
-    var curvature = calculateCurvatures(points);
-    limitForBrakingAndTurns(points, curvature);
-    limitForAcceleration(points, curvature, velocity);
-    reduceSpeedPeaks(points, velocity);
-    return applyLimitsAndGenerateTrajectory(path, start.getRotation(), velocity);
+    return new TrajectoryPipeline(points, velocity, goal.getRotation())
+        .limitForBrakingAndTurns()
+        .limitForAcceleration()
+        .reduceSpeedPeaks()
+        .generate(start.getRotation());
   }
 
-  PathPlannerTrajectory generateSection(
+  PathPlannerTrajectory generateSegmentTrajectory(
       List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Rotation2d endHeading) {
-    var path = PathPlannerPath.fromPathPoints(points, limits, new GoalEndState(0, endHeading));
-    limitForBrakingAndTurns(points, calculateCurvatures(points));
-    return applyLimitsAndGenerateTrajectory(path, start.getRotation(), velocity);
+    return new TrajectoryPipeline(points, velocity, endHeading)
+        .limitForBrakingAndTurns()
+        .generate(start.getRotation());
   }
 
   private List<PathPoint> smoothIfClear(Translation2d[] positions, Grid map) {
@@ -120,39 +118,6 @@ final class RouteTrajectoryGenerator {
     return curvature;
   }
 
-  // 从停车点往回算。转向速度和反馈误差限制弯速，剩余附着力决定入弯前能否刹住。
-  private void limitForBrakingAndTurns(List<PathPoint> points, double[] curvature) {
-    double lateral = TrajectoryConstants.trackingAcceleration();
-    double remaining = 0;
-    double exitSpeed = 0;
-    for (int i = points.size() - 2; i > 0; i--) {
-      var point = points.get(i);
-      double distance = points.get(i + 1).position.getDistance(point.position);
-      double accel = point.constraints.maxAccelerationMPSSq();
-      remaining += distance;
-      point.maxV = Math.min(point.maxV, stoppingSpeed(remaining, accel));
-      if (curvature[i] > 0) {
-        double turnSpeed = Math.min(Math.sqrt(lateral / curvature[i]), steerRate / curvature[i]);
-        point.maxV = Math.min(point.maxV, turnSpeed);
-      }
-      point.maxV = reachableSpeed(point.maxV, exitSpeed, distance, curvature[i], accel);
-      exitSpeed = point.maxV;
-    }
-  }
-
-  // 从实测初速往前算，在削峰前剔除出弯时加不到的速度。
-  private static void limitForAcceleration(
-      List<PathPoint> points, double[] curvature, ChassisVelocities velocity) {
-    double entrySpeed = Math.hypot(velocity.vx, velocity.vy);
-    for (int i = 1; i < points.size() - 1; i++) {
-      var point = points.get(i);
-      double distance = point.position.getDistance(points.get(i - 1).position);
-      double accel = point.constraints.maxAccelerationMPSSq();
-      point.maxV = reachableSpeed(point.maxV, entrySpeed, distance, curvature[i], accel);
-      entrySpeed = point.maxV;
-    }
-  }
-
   // 两个方向共用相邻点的已知速度。解 (κv²)² + ((v² - 已知速度²) / 2s)² ≤ a²。
   private static double reachableSpeed(
       double limit, double adjacentSpeed, double distance, double curvature, double accel) {
@@ -174,40 +139,88 @@ final class RouteTrajectoryGenerator {
     return Math.sqrt(reserve * reserve + 2 * acceleration * remaining) - reserve;
   }
 
-  // 在一个反馈响应时间内平滑 v²，只降低局部峰值，保留制动和转弯上界。
-  private static void reduceSpeedPeaks(List<PathPoint> points, ChassisVelocities velocity) {
-    int last = points.size() - 1;
-    double[] square = new double[last + 1];
-    square[0] = velocity.vx * velocity.vx + velocity.vy * velocity.vy;
-    for (int i = 1; i < last; i++) square[i] = points.get(i).maxV * points.get(i).maxV;
-    double step = points.getLast().distanceAlongPath / last;
-    for (int i = 1; i < last; i++) {
-      var point = points.get(i);
-      int span = (int) Math.round(point.maxV / Drive.TRANSLATION_KP / step);
-      span = Math.min(span, Math.min(i, last - i));
-      double sum = square[i];
-      for (int j = 1; j <= span; j++) sum += square[i - j] + square[i + j];
-      point.maxV = Math.min(point.maxV, Math.sqrt(sum / (2 * span + 1)));
-    }
-  }
+  // 一次建轨只修改同一组原生点。链中各步只收紧上限，最终由 PathPlanner 定时。
+  private final class TrajectoryPipeline {
+    private final PathPlannerPath path;
+    private final List<PathPoint> points;
+    private final ChassisVelocities velocity;
+    private final double[] curvature;
 
-  // fromPathPoints 算出弧长和原生曲率限速。时间参数化从 constraints 取限速，
-  // 因而要将更低的点速上界写回同一条路径。起步与停车速度由库单独处理。
-  private PathPlannerTrajectory applyLimitsAndGenerateTrajectory(
-      PathPlannerPath path, Rotation2d heading, ChassisVelocities velocity) {
-    var points = path.getAllPathPoints();
-    for (int i = 1; i < points.size() - 1; i++) {
-      var point = points.get(i);
-      var limit = point.constraints;
-      if (point.maxV < limit.maxVelocityMPS()) {
-        point.constraints =
-            new PathConstraints(
-                point.maxV,
-                limit.maxAccelerationMPSSq(),
-                limit.maxAngularVelocityRadPerSec(),
-                limit.maxAngularAccelerationRadPerSecSq());
-      }
+    TrajectoryPipeline(List<PathPoint> points, ChassisVelocities velocity, Rotation2d endHeading) {
+      path = PathPlannerPath.fromPathPoints(points, limits, new GoalEndState(0, endHeading));
+      this.points = path.getAllPathPoints();
+      this.velocity = velocity;
+      curvature = calculateCurvatures(this.points);
     }
-    return path.generateTrajectory(velocity, heading, config);
+
+    // 从停车点往回算。转向速度和反馈误差限制弯速，剩余附着力决定入弯前能否刹住。
+    private TrajectoryPipeline limitForBrakingAndTurns() {
+      double lateral = TrajectoryConstants.trackingAcceleration();
+      double remaining = 0;
+      double exitSpeed = 0;
+      for (int i = points.size() - 2; i > 0; i--) {
+        var point = points.get(i);
+        double distance = points.get(i + 1).position.getDistance(point.position);
+        double accel = point.constraints.maxAccelerationMPSSq();
+        remaining += distance;
+        point.maxV = Math.min(point.maxV, stoppingSpeed(remaining, accel));
+        if (curvature[i] > 0) {
+          double turnSpeed = Math.min(Math.sqrt(lateral / curvature[i]), steerRate / curvature[i]);
+          point.maxV = Math.min(point.maxV, turnSpeed);
+        }
+        point.maxV = reachableSpeed(point.maxV, exitSpeed, distance, curvature[i], accel);
+        exitSpeed = point.maxV;
+      }
+      return this;
+    }
+
+    // 从实测初速往前算，在削峰前剔除出弯时加不到的速度。
+    private TrajectoryPipeline limitForAcceleration() {
+      double entrySpeed = Math.hypot(velocity.vx, velocity.vy);
+      for (int i = 1; i < points.size() - 1; i++) {
+        var point = points.get(i);
+        double distance = point.position.getDistance(points.get(i - 1).position);
+        double accel = point.constraints.maxAccelerationMPSSq();
+        point.maxV = reachableSpeed(point.maxV, entrySpeed, distance, curvature[i], accel);
+        entrySpeed = point.maxV;
+      }
+      return this;
+    }
+
+    // 在一个反馈响应时间内平滑 v²，只降低局部峰值，保留制动和转弯上界。
+    private TrajectoryPipeline reduceSpeedPeaks() {
+      int last = points.size() - 1;
+      double[] square = new double[last + 1];
+      square[0] = velocity.vx * velocity.vx + velocity.vy * velocity.vy;
+      for (int i = 1; i < last; i++) square[i] = points.get(i).maxV * points.get(i).maxV;
+      double step = points.getLast().distanceAlongPath / last;
+      for (int i = 1; i < last; i++) {
+        var point = points.get(i);
+        int span = (int) Math.round(point.maxV / Drive.TRANSLATION_KP / step);
+        span = Math.min(span, Math.min(i, last - i));
+        double sum = square[i];
+        for (int j = 1; j <= span; j++) sum += square[i - j] + square[i + j];
+        point.maxV = Math.min(point.maxV, Math.sqrt(sum / (2 * span + 1)));
+      }
+      return this;
+    }
+
+    // fromPathPoints 算出弧长和原生曲率限速。时间参数化从 constraints 取限速，
+    // 因而要将更低的点速上界写回同一条路径。起步与停车速度由库单独处理。
+    private PathPlannerTrajectory generate(Rotation2d heading) {
+      for (int i = 1; i < points.size() - 1; i++) {
+        var point = points.get(i);
+        var limit = point.constraints;
+        if (point.maxV < limit.maxVelocityMPS()) {
+          point.constraints =
+              new PathConstraints(
+                  point.maxV,
+                  limit.maxAccelerationMPSSq(),
+                  limit.maxAngularVelocityRadPerSec(),
+                  limit.maxAngularAccelerationRadPerSecSq());
+        }
+      }
+      return path.generateTrajectory(velocity, heading, config);
+    }
   }
 }

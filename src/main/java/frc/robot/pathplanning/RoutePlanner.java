@@ -89,7 +89,7 @@ public final class RoutePlanner {
       crossingDirections = List.copyOf(crossingDirections);
     }
 
-    public static Plan settle(Pose2d start, Pose2d goal, PathConstraints limits) {
+    static Plan nearbyGo(Pose2d start, Pose2d goal, PathConstraints limits) {
       var stopped = new Reference(goal, new ChassisVelocities());
       return new Plan(
           new GatedTrajectoryFollower(0, goal, limits, time -> stopped),
@@ -99,12 +99,12 @@ public final class RoutePlanner {
           List.of());
     }
 
-    static Plan toGoal(PathPlannerTrajectory trajectory, Pose2d goal, PathConstraints limits) {
+    static Plan liveGo(PathPlannerTrajectory trajectory, Pose2d goal, PathConstraints limits) {
       var stop = Gate.finalStop(trajectory.getTotalTimeSeconds(), goal);
       return fromTrajectory(trajectory, List.of(stop), limits, null, List.of());
     }
 
-    static Plan forSection(
+    static Plan segmentGo(
         PathPlannerTrajectory trajectory,
         List<Gate> gates,
         PathConstraints limits,
@@ -162,15 +162,7 @@ public final class RoutePlanner {
   private boolean startRefreshAttempted;
   private String submitError = "";
 
-  // 多点路线逐门接入。接完全部门后才预检各停车段。
-  private Request task;
-  private int firstGate;
-  private int nextGate;
-  private Translation2d routeStart;
-  private Rotation2d tangent;
-  private final List<PathPoint> samples = new ArrayList<>();
-  private final List<Integer> anchors = new ArrayList<>();
-  private final List<Rotation2d> crossingDirections = new ArrayList<>();
+  private RouteDraft draft;
 
   public static RoutePlanner create(Mode mode, FieldAssembly layout, Drive drive) {
     var map = FieldAssembly.loadGrid(mode, layout);
@@ -200,9 +192,9 @@ public final class RoutePlanner {
             null,
             new GoalEndState(0, goal.getRotation()));
     var trajectory =
-        trajectories.generateToGoal(
+        trajectories.generateLiveTrajectory(
             coordinates(path), Pose2d.ZERO, new ChassisVelocities(), goal, map);
-    Plan.toGoal(trajectory, goal, limits).follower().step(0, Pose2d.ZERO, new ChassisVelocities());
+    Plan.liveGo(trajectory, goal, limits).follower().step(0, Pose2d.ZERO, new ChassisVelocities());
   }
 
   public PathConstraints limits() {
@@ -249,26 +241,27 @@ public final class RoutePlanner {
     return true;
   }
 
-  /** 先清空上次的输入窗口。编号只供日志关联，不代表库返回了本次的结果。 */
-  public void startGoalPlan(Translation2d position, Pose2d goal, boolean nearby) {
-    cancel();
-    requestId++;
-    rejected = "";
-    if (nearby) return;
+  /** 近目标当场交付，不提交搜索。 */
+  public Plan startNearbyGo(Pose2d pose, Pose2d goal) {
+    beginRequest(0);
+    return Plan.nearbyGo(pose, goal, limits);
+  }
+
+  public void startLiveGo(Translation2d position, Pose2d goal) {
+    beginRequest(0);
     submitSearch(position, goal);
   }
 
   /** 停车等待后只从实测位置重新规划余段，沿用整条路线的请求号。 */
-  public void startRoutePlan(Request request, int offset, Translation2d position) {
+  public void startSegmentGo(Request request, int passedGates, Translation2d position) {
+    beginRequest(passedGates);
+    draft = new RouteDraft(request, passedGates, position);
+  }
+
+  private void beginRequest(int passedGates) {
     cancel();
-    if (offset == 0) requestId++;
-    task = request;
-    firstGate = offset;
-    nextGate = offset;
-    routeStart = position;
-    tangent = null;
+    if (passedGates == 0) requestId++;
     rejected = "";
-    samples.add(new PathPoint(position));
   }
 
   /** 在发布位姿后、调度前调用一次。非等待期也要记录空值，避免回放沿用上次的候选。 */
@@ -276,33 +269,48 @@ public final class RoutePlanner {
     if (!map.ready()) return;
     clearInputs();
     long before = System.nanoTime();
-    if (task != null && search != null) {
+    if (draft != null && search != null) {
       inputs.request = requestId;
-      inputs.interval = nextGate + 1;
+      inputs.interval = draft.nextGate + 1;
     }
     if (searchStart != null && search != null) readSearchResult();
     Logger.processInputs("Pathfinding/Inputs", inputs);
     // 编号只校验回放输入窗口。无编号的库结果还必须通过当前区间的真实端点和整段检查。
-    if (task != null
+    if (draft != null
         && inputs.newPath
-        && (inputs.request != requestId || inputs.interval != nextGate + 1)) {
+        && (inputs.request != requestId || inputs.interval != draft.nextGate + 1)) {
       inputs.error = "candidate window";
     }
     if (searchStart != null) Logger.recordOutput("Pathfinding/ReceiveMs", elapsedMs(before));
   }
 
   /** 单目标只取第一条合格候选。多点每拍接入一个门，接完后预检所有停车段。 */
-  public Optional<Plan> tryBuildPlan(Pose2d pose, ChassisVelocities velocity) {
+  public Optional<Plan> pollPlan(Pose2d pose, ChassisVelocities velocity) {
     if (searchFailed()) return Optional.empty();
-    if (task != null) return advanceRoutePlan(pose, velocity);
-    return tryPlanToGoal(pose, velocity);
+    if (draft != null) return draft.pollSegmentGo(pose, velocity);
+    return pollLiveGo(pose, velocity);
   }
 
-  private Optional<Plan> tryPlanToGoal(Pose2d pose, ChassisVelocities velocity) {
+  public boolean searchFailed() {
+    return !inputs.error.isEmpty();
+  }
+
+  public boolean segmentFailed() {
+    return draft != null && searchStart == null && !rejected.isEmpty();
+  }
+
+  public void cancel() {
+    draft = null;
+    searchStart = null;
+    submitError = "";
+    clearInputs();
+  }
+
+  private Optional<Plan> pollLiveGo(Pose2d pose, ChassisVelocities velocity) {
     if (searchStart == null || !inputs.newPath) return Optional.empty();
 
     long before = System.nanoTime();
-    String issue = consumeCandidate(pose.getTranslation());
+    String issue = consumeCandidate(pose.getTranslation(), null);
     Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
     if (!issue.isEmpty()) {
       rejected = issue;
@@ -311,12 +319,13 @@ public final class RoutePlanner {
 
     long build = System.nanoTime();
     try {
-      var trajectory = trajectories.generateToGoal(inputs.points, pose, velocity, searchGoal, map);
-      if (!isValidTrajectory(trajectory, pose, searchGoal)) {
+      var trajectory =
+          trajectories.generateLiveTrajectory(inputs.points, pose, velocity, searchGoal, map);
+      if (!isValidTrajectory(trajectory, pose, searchGoal, null)) {
         rejected = "INVALID_TRAJECTORY";
         return Optional.empty();
       }
-      var accepted = Plan.toGoal(trajectory, searchGoal, limits);
+      var accepted = Plan.liveGo(trajectory, searchGoal, limits);
       searchStart = null;
       return Optional.of(accepted);
     } catch (RuntimeException failure) {
@@ -328,57 +337,268 @@ public final class RoutePlanner {
     }
   }
 
-  public boolean searchFailed() {
-    return !inputs.error.isEmpty();
-  }
+  // 仅在多点任务中存在。等待绕障时保留当前门。停车后按实测位置另建草稿。
+  private final class RouteDraft {
+    private final Request request;
+    private final int firstGate;
+    private final Translation2d routeStart;
+    private final List<PathPoint> samples = new ArrayList<>();
+    private final List<Integer> anchors = new ArrayList<>();
+    private final List<Rotation2d> crossingDirections = new ArrayList<>();
+    private int nextGate;
+    private Rotation2d tangent;
 
-  public boolean sectionFailed() {
-    return task != null && searchStart == null && !rejected.isEmpty();
-  }
-
-  public void cancel() {
-    task = null;
-    samples.clear();
-    anchors.clear();
-    crossingDirections.clear();
-    searchStart = null;
-    submitError = "";
-    clearInputs();
-  }
-
-  private Optional<Plan> advanceRoutePlan(Pose2d pose, ChassisVelocities velocity) {
-    if (sectionFailed()) return Optional.empty();
-    if (routeStart.getDistance(pose.getTranslation()) > MAX_START_DRIFT_METERS
-        || !canTraverse(task, routeStart, pose.getTranslation())) {
-      rejected = "START_DRIFT";
-      return Optional.empty();
+    RouteDraft(Request request, int passedGates, Translation2d position) {
+      this.request = request;
+      firstGate = passedGates;
+      nextGate = passedGates;
+      routeStart = position;
+      samples.add(new PathPoint(position));
     }
-    try {
-      if (nextGate == task.points().size()) {
+
+    private Optional<Plan> pollSegmentGo(Pose2d pose, ChassisVelocities velocity) {
+      if (segmentFailed()) return Optional.empty();
+      if (routeStart.getDistance(pose.getTranslation()) > MAX_START_DRIFT_METERS
+          || !canTraverse(request, routeStart, pose.getTranslation())) {
+        rejected = "START_DRIFT";
+        return Optional.empty();
+      }
+      try {
         long before = System.nanoTime();
-        var plan = validateSectionsAndPlanFirst(pose, velocity);
+        if (nextGate < request.points().size()) {
+          if (connectNextGate()) {
+            Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
+            Logger.recordOutput("Pathfinding/Interval", nextGate);
+          }
+          return Optional.empty();
+        }
+        var plan = preflightSegments(pose, velocity);
         Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(before));
         return Optional.of(plan);
+      } catch (RuntimeException failure) {
+        searchStart = null;
+        rejected = "INVALID_SECTION_" + Math.min(nextGate + 1, request.points().size());
+        Logger.recordOutput("Pathfinding/GenerationError", failure.toString());
       }
+      return Optional.empty();
+    }
 
-      var point = task.points().get(nextGate);
-      long before = System.nanoTime();
-      if (!connectNextGate(point)) return Optional.empty();
-
+    private boolean connectNextGate() {
+      var point = request.points().get(nextGate);
+      if (!appendGatePath(point)) return false;
       rejected = "";
       anchors.add(samples.size() - 1);
       crossingDirections.add(tangent);
       if (point.face())
         samples.getLast().rotationTarget = new RotationTarget(nextGate, point.pose().getRotation());
       if (point.stop()) tangent = null;
-      Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
-      Logger.recordOutput("Pathfinding/Interval", ++nextGate);
-    } catch (RuntimeException failure) {
-      searchStart = null;
-      rejected = "INVALID_SECTION_" + Math.min(nextGate + 1, task.points().size());
-      Logger.recordOutput("Pathfinding/GenerationError", failure.toString());
+      nextGate++;
+      return true;
     }
-    return Optional.empty();
+
+    // 先尝试平滑直连。需要绕障时提交搜索，后续周期再检查候选。
+    private boolean appendGatePath(Point point) {
+      var from = samples.getLast().position;
+      if (searchStart == null) {
+        if (appendDirectCurve(from, point)) return true;
+        submitSearch(from, point.pose());
+        return false;
+      }
+
+      if (!inputs.newPath) return false;
+      rejected = consumeCandidate(from, request);
+      if (!rejected.isEmpty()) return false;
+      if (!appendSearchDetour(inputs.points, point)) {
+        rejected = "BLOCKED_JOIN_" + (nextGate + 1);
+        return false;
+      }
+      searchStart = null;
+      return true;
+    }
+
+    private Rotation2d gateTangent(Translation2d from, Translation2d to, Point point) {
+      if (!request.tangents().isEmpty()) return request.tangents().get(nextGate);
+      if (point.stop()) return to.minus(from).getAngle().orElseThrow();
+      var after = request.points().get(nextGate + 1).pose().getTranslation();
+      return after.minus(from).getAngle().orElseThrow();
+    }
+
+    // 普通门两侧共用切向。路径切向独立于轮组平移时车头的朝向。
+    private boolean appendDirectCurve(Translation2d from, Point point) {
+      var to = point.pose().getTranslation();
+      double length = from.getDistance(to);
+      if (length < .04) return false;
+      var incoming = tangent;
+      if (incoming == null) incoming = to.minus(from).getAngle().orElseThrow();
+      var outgoing = gateTangent(from, to, point);
+      for (double scale : new double[] {.39, .26, .15}) {
+        double arm = length * scale;
+        var begin = new Waypoint(null, from, from.plus(new Translation2d(arm, incoming)));
+        var finish = new Waypoint(to.minus(new Translation2d(arm, outgoing)), to, null);
+        var path =
+            new PathPlannerPath(
+                List.of(begin, finish),
+                limits,
+                null,
+                new GoalEndState(0, point.pose().getRotation()));
+        var positions = coordinates(path);
+        if (positions.length >= 2
+            && positions[positions.length - 1].getDistance(to) < 1e-6
+            && appendValidatedSegment(positions, point)) {
+          tangent = outgoing;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    private boolean appendSearchDetour(Translation2d[] candidate, Point point) {
+      var positions = candidate.clone();
+      positions[0] = samples.getLast().position;
+      positions[positions.length - 1] = point.pose().getTranslation();
+      var outgoing =
+          gateTangent(positions[positions.length - 2], positions[positions.length - 1], point);
+      if (!point.stop() || !request.tangents().isEmpty()) {
+        var actual =
+            positions[positions.length - 1]
+                .minus(positions[positions.length - 2])
+                .getAngle()
+                .orElseThrow();
+        if (Math.abs(actual.minus(outgoing).getRadians()) > .35) return false;
+      }
+      if (!appendValidatedSegment(positions, point)) return false;
+      tangent = outgoing;
+      return true;
+    }
+
+    private boolean appendValidatedSegment(Translation2d[] positions, Point point) {
+      if (samples.size() + positions.length > 512) return false;
+      var last = samples.getLast().position;
+      var previous = tangent;
+      for (int i = 1; i < positions.length; i++) {
+        var delta = positions[i].minus(last);
+        if (delta.getNorm() < 1e-6 || !canTraverse(request, last, positions[i])) return false;
+        if (previous != null
+            && Math.abs(delta.getAngle().orElseThrow().minus(previous).getRadians()) > Math.PI / 4)
+          return false;
+        previous = delta.getAngle().orElseThrow();
+        last = positions[i];
+      }
+      var limit = intervalLimits(nextGate);
+      for (int i = 1; i < positions.length; i++)
+        samples.add(new PathPoint(positions[i], null, limit));
+      return true;
+    }
+
+    // 限制区间包括相邻两端。跟随时按门序使用同一要求，不把局部曲率上限当成任务限速。
+    private PathConstraints intervalLimits(int index) {
+      var point = request.points().get(index);
+      var prior = point;
+      if (index > 0) prior = request.points().get(index - 1);
+      // 区间两端的编辑约束都生效，再与底盘能力取交集。
+      double intervalSpeed = Math.min(prior.maxSpeed(), point.maxSpeed());
+      double intervalAccel = Math.min(prior.maxAccel(), point.maxAccel());
+      return new PathConstraints(
+          Math.min(limits.maxVelocityMPS(), intervalSpeed),
+          Math.min(limits.maxAccelerationMPSSq(), intervalAccel),
+          limits.maxAngularVelocityRadPerSec(),
+          limits.maxAngularAccelerationRadPerSecSq());
+    }
+
+    // 先预检余下所有停车段，仅交付第一段。
+    private Plan preflightSegments(Pose2d pose, ChassisVelocities velocity) {
+      Plan current = null;
+      int from = 0;
+      int initialGate = 0;
+      double total = 0;
+      for (int i = 0; i < anchors.size(); i++) {
+        var point = request.points().get(firstGate + i);
+        if (!point.stop()) continue;
+        var stop = point.pose();
+        var points = new ArrayList<>(samples.subList(from, anchors.get(i) + 1));
+        points.set(0, new PathPoint(pose.getTranslation()));
+        if (points.size() < 3
+            || !canTraverse(request, pose.getTranslation(), points.get(1).position))
+          throw new IllegalArgumentException("join");
+        var trajectory =
+            trajectories.generateSegmentTrajectory(points, pose, velocity, stop.getRotation());
+        if (!isValidTrajectory(trajectory, pose, stop, request)
+            || !respectsSegmentLimits(trajectory, points))
+          throw new IllegalArgumentException("invalid trajectory at " + (firstGate + i + 1));
+
+        var gates = buildSegmentGates(trajectory, initialGate, i, from);
+        double duration = trajectory.getTotalTimeSeconds();
+        total += duration + TrajectoryConstants.SETTLE_STABLE_SECONDS;
+        if (total > 14) throw new IllegalArgumentException("route duration");
+
+        if (current == null)
+          current = Plan.segmentGo(trajectory, gates, limits, request, crossingDirections);
+        from = anchors.get(i);
+        initialGate = i + 1;
+        pose = stop;
+        velocity = new ChassisVelocities();
+      }
+      if (current == null) throw new IllegalStateException("no final gate");
+      return current;
+    }
+
+    private boolean respectsSegmentLimits(
+        PathPlannerTrajectory trajectory, List<PathPoint> points) {
+      var states = trajectory.getStates();
+      if (states.size() != points.size()) return false;
+      for (int i = 1; i < states.size(); i++) {
+        var previous = states.get(i - 1);
+        var current = states.get(i);
+        var limit = points.get(i).constraints;
+        double seconds = current.timeSeconds - previous.timeSeconds;
+        if (current.linearVelocity > limit.maxVelocityMPS() + 1e-6
+            || Math.abs(current.fieldSpeeds.omega) > limit.maxAngularVelocityRadPerSec() + 1e-6)
+          return false;
+        if (limit.maxAccelerationMPSSq() < limits.maxAccelerationMPSSq()
+            && Math.abs(current.linearVelocity - previous.linearVelocity)
+                > limit.maxAccelerationMPSSq() * seconds + 1e-6) return false;
+      }
+      return true;
+    }
+
+    private List<Gate> buildSegmentGates(
+        PathPlannerTrajectory trajectory, int initialGate, int finalGate, int sampleOffset) {
+      var states = trajectory.getStates();
+      var gates = new ArrayList<Gate>();
+      var defaults = TrajectoryConstants.gateConfig();
+      for (int j = initialGate; j <= finalGate; j++) {
+        var required = request.points().get(firstGate + j);
+        var state = states.get(anchors.get(j) - sampleOffset);
+        var tolerance = defaults.defaultSettle();
+        var kind = Kind.SETTLE;
+        if (required.face()
+            && Math.abs(state.pose.getRotation().minus(required.pose().getRotation()).getRadians())
+                > TrajectoryConstants.SETTLE_ANGLE_RADIANS)
+          throw new IllegalArgumentException("heading " + (firstGate + j + 1));
+        if (!required.stop()) {
+          if (state.linearVelocity <= .1)
+            throw new IllegalArgumentException("stopped at pass " + (firstGate + j + 1));
+          kind = Kind.PASS;
+          tolerance = defaults.defaultPass();
+          if (required.face())
+            tolerance =
+                new Tolerance(
+                    TrajectoryConstants.PASS_TOLERANCE_METERS,
+                    TrajectoryConstants.SETTLE_ANGLE_RADIANS,
+                    0,
+                    0,
+                    0);
+        }
+        gates.add(
+            new Gate(
+                state.timeSeconds,
+                kind,
+                required.pose(),
+                tolerance,
+                intervalLimits(firstGate + j)));
+      }
+      return gates;
+    }
   }
 
   private void clearInputs() {
@@ -428,7 +648,7 @@ public final class RoutePlanner {
     var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
     var goal = target.getTranslation();
     addSearchObstacles(guards, margins, searchStart, goal);
-    if (task != null) addSearchObstacles(guards, task.excludedCells(), searchStart, goal);
+    if (draft != null) addSearchObstacles(guards, draft.request.excludedCells(), searchStart, goal);
 
     try {
       search.setDynamicObstacles(guards, searchStart);
@@ -483,7 +703,7 @@ public final class RoutePlanner {
   }
 
   // 每条候选只消费一次。单目标接实测位置，多点绕障接上个门。
-  private String consumeCandidate(Translation2d current) {
+  private String consumeCandidate(Translation2d current, Request request) {
     inputs.newPath = false;
     var points = inputs.points;
     if (points.length < 2) return "EMPTY_PATH";
@@ -500,13 +720,13 @@ public final class RoutePlanner {
     var last = points[points.length - 1];
     if (!map.isCellFree(last) || goal.getDistance(last) > GOAL_TOLERANCE_METERS)
       return "WRONG_GOAL";
-    if (!canTraverse(task, current, points[0]) || !canTraverse(task, last, goal))
+    if (!canTraverse(request, current, points[0]) || !canTraverse(request, last, goal))
       return "BLOCKED_CONNECTION";
     for (int i = 1; i < points.length; i++) {
       if (points[i].getDistance(points[i - 1]) < 1e-6) return "DUPLICATE_POINT";
-      if (!canTraverse(task, points[i - 1], points[i])) return "BLOCKED_PATH";
+      if (!canTraverse(request, points[i - 1], points[i])) return "BLOCKED_PATH";
     }
-    if (current.getDistance(points[1]) < 1e-6 || !canTraverse(task, current, points[1]))
+    if (current.getDistance(points[1]) < 1e-6 || !canTraverse(request, current, points[1]))
       return "BLOCKED_JOIN";
     return "";
   }
@@ -525,7 +745,8 @@ public final class RoutePlanner {
     }
   }
 
-  private boolean isValidTrajectory(PathPlannerTrajectory trajectory, Pose2d pose, Pose2d goal) {
+  private boolean isValidTrajectory(
+      PathPlannerTrajectory trajectory, Pose2d pose, Pose2d goal, Request request) {
     double lastTime = -1;
     var previous = pose.getTranslation();
     for (var state : trajectory.getStates()) {
@@ -536,7 +757,7 @@ public final class RoutePlanner {
           || !Double.isFinite(state.fieldSpeeds.vy)
           || !Double.isFinite(state.fieldSpeeds.omega)
           || !Double.isFinite(state.linearVelocity)
-          || !canTraverse(task, previous, state.pose.getTranslation())) return false;
+          || !canTraverse(request, previous, state.pose.getTranslation())) return false;
       lastTime = state.timeSeconds;
       previous = state.pose.getTranslation();
     }
@@ -545,203 +766,7 @@ public final class RoutePlanner {
         && trajectory.getInitialPose().equals(pose)
         && previous.getDistance(goal.getTranslation()) <= GOAL_TOLERANCE_METERS
         && Math.abs(last.getRotation().minus(goal.getRotation()).getRadians()) <= 1e-6
-        && canTraverse(task, previous, goal.getTranslation());
-  }
-
-  // 先尝试平滑直连。需要绕障时提交搜索，后续周期再检查候选。
-  private boolean connectNextGate(Point point) {
-    var from = samples.getLast().position;
-    if (searchStart == null) {
-      if (tryDirectCurve(from, point)) return true;
-      submitSearch(from, point.pose());
-      return false;
-    }
-
-    if (!inputs.newPath) return false;
-    rejected = consumeCandidate(from);
-    if (!rejected.isEmpty()) return false;
-    if (!trySearchDetour(inputs.points, point)) {
-      rejected = "BLOCKED_JOIN_" + (nextGate + 1);
-      return false;
-    }
-    searchStart = null;
-    return true;
-  }
-
-  private Rotation2d gateTangent(Translation2d from, Translation2d to, Point point) {
-    if (!task.tangents().isEmpty()) return task.tangents().get(nextGate);
-    if (point.stop()) return to.minus(from).getAngle().orElseThrow();
-    var after = task.points().get(nextGate + 1).pose().getTranslation();
-    return after.minus(from).getAngle().orElseThrow();
-  }
-
-  // 普通门两侧共用切向。路径切向独立于轮组平移时车头的朝向。
-  private boolean tryDirectCurve(Translation2d from, Point point) {
-    var to = point.pose().getTranslation();
-    double length = from.getDistance(to);
-    if (length < .04) return false;
-    var incoming = tangent;
-    if (incoming == null) incoming = to.minus(from).getAngle().orElseThrow();
-    var outgoing = gateTangent(from, to, point);
-    for (double scale : new double[] {.39, .26, .15}) {
-      double arm = length * scale;
-      var begin = new Waypoint(null, from, from.plus(new Translation2d(arm, incoming)));
-      var finish = new Waypoint(to.minus(new Translation2d(arm, outgoing)), to, null);
-      var path =
-          new PathPlannerPath(
-              List.of(begin, finish),
-              limits,
-              null,
-              new GoalEndState(0, point.pose().getRotation()));
-      var positions = coordinates(path);
-      if (positions.length >= 2
-          && positions[positions.length - 1].getDistance(to) < 1e-6
-          && appendValidatedSegment(positions, point)) {
-        tangent = outgoing;
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private boolean trySearchDetour(Translation2d[] candidate, Point point) {
-    var positions = candidate.clone();
-    positions[0] = samples.getLast().position;
-    positions[positions.length - 1] = point.pose().getTranslation();
-    var outgoing =
-        gateTangent(positions[positions.length - 2], positions[positions.length - 1], point);
-    if (!point.stop() || !task.tangents().isEmpty()) {
-      var actual =
-          positions[positions.length - 1]
-              .minus(positions[positions.length - 2])
-              .getAngle()
-              .orElseThrow();
-      if (Math.abs(actual.minus(outgoing).getRadians()) > .35) return false;
-    }
-    if (!appendValidatedSegment(positions, point)) return false;
-    tangent = outgoing;
-    return true;
-  }
-
-  private boolean appendValidatedSegment(Translation2d[] positions, Point point) {
-    if (samples.size() + positions.length > 512) return false;
-    var last = samples.getLast().position;
-    var previous = tangent;
-    for (int i = 1; i < positions.length; i++) {
-      var delta = positions[i].minus(last);
-      if (delta.getNorm() < 1e-6 || !canTraverse(task, last, positions[i])) return false;
-      if (previous != null
-          && Math.abs(delta.getAngle().orElseThrow().minus(previous).getRadians()) > Math.PI / 4)
-        return false;
-      previous = delta.getAngle().orElseThrow();
-      last = positions[i];
-    }
-    var limit = intervalLimits(nextGate);
-    for (int i = 1; i < positions.length; i++)
-      samples.add(new PathPoint(positions[i], null, limit));
-    return true;
-  }
-
-  // 限制区间包括相邻两端。跟随时按门序使用同一要求，不把局部曲率上限当成任务限速。
-  private PathConstraints intervalLimits(int index) {
-    var point = task.points().get(index);
-    var prior = point;
-    if (index > 0) prior = task.points().get(index - 1);
-    // 区间两端的编辑约束都生效，再与底盘能力取交集。
-    double intervalSpeed = Math.min(prior.maxSpeed(), point.maxSpeed());
-    double intervalAccel = Math.min(prior.maxAccel(), point.maxAccel());
-    return new PathConstraints(
-        Math.min(limits.maxVelocityMPS(), intervalSpeed),
-        Math.min(limits.maxAccelerationMPSSq(), intervalAccel),
-        limits.maxAngularVelocityRadPerSec(),
-        limits.maxAngularAccelerationRadPerSecSq());
-  }
-
-  private Plan validateSectionsAndPlanFirst(Pose2d pose, ChassisVelocities velocity) {
-    Plan current = null;
-    int from = 0;
-    int initialGate = 0;
-    double total = 0;
-    for (int i = 0; i < anchors.size(); i++) {
-      var point = task.points().get(firstGate + i);
-      if (!point.stop()) continue;
-      var stop = point.pose();
-      var points = new ArrayList<>(samples.subList(from, anchors.get(i) + 1));
-      points.set(0, new PathPoint(pose.getTranslation()));
-      if (points.size() < 3 || !canTraverse(task, pose.getTranslation(), points.get(1).position))
-        throw new IllegalArgumentException("join");
-      var trajectory = trajectories.generateSection(points, pose, velocity, stop.getRotation());
-      if (!isValidTrajectory(trajectory, pose, stop) || !respectsSectionLimits(trajectory, points))
-        throw new IllegalArgumentException("invalid trajectory at " + (firstGate + i + 1));
-
-      var gates = sectionGates(trajectory, initialGate, i, from);
-      double duration = trajectory.getTotalTimeSeconds();
-      total += duration + TrajectoryConstants.SETTLE_STABLE_SECONDS;
-      if (total > 14) throw new IllegalArgumentException("route duration");
-
-      // 预检所有停车段，只执行第一段。其余段等停车后按实测位置重建。
-      if (current == null)
-        current = Plan.forSection(trajectory, gates, limits, task, crossingDirections);
-      from = anchors.get(i);
-      initialGate = i + 1;
-      pose = stop;
-      velocity = new ChassisVelocities();
-    }
-    if (current == null) throw new IllegalStateException("no final gate");
-    return current;
-  }
-
-  private boolean respectsSectionLimits(PathPlannerTrajectory trajectory, List<PathPoint> points) {
-    var states = trajectory.getStates();
-    if (states.size() != points.size()) return false;
-    for (int i = 1; i < states.size(); i++) {
-      var previous = states.get(i - 1);
-      var current = states.get(i);
-      var limit = points.get(i).constraints;
-      double seconds = current.timeSeconds - previous.timeSeconds;
-      if (current.linearVelocity > limit.maxVelocityMPS() + 1e-6
-          || Math.abs(current.fieldSpeeds.omega) > limit.maxAngularVelocityRadPerSec() + 1e-6)
-        return false;
-      if (limit.maxAccelerationMPSSq() < limits.maxAccelerationMPSSq()
-          && Math.abs(current.linearVelocity - previous.linearVelocity)
-              > limit.maxAccelerationMPSSq() * seconds + 1e-6) return false;
-    }
-    return true;
-  }
-
-  private List<Gate> sectionGates(
-      PathPlannerTrajectory trajectory, int initialGate, int finalGate, int sampleOffset) {
-    var states = trajectory.getStates();
-    var gates = new ArrayList<Gate>();
-    var defaults = TrajectoryConstants.gateConfig();
-    for (int j = initialGate; j <= finalGate; j++) {
-      var required = task.points().get(firstGate + j);
-      var state = states.get(anchors.get(j) - sampleOffset);
-      var tolerance = defaults.defaultSettle();
-      var kind = Kind.SETTLE;
-      if (required.face()
-          && Math.abs(state.pose.getRotation().minus(required.pose().getRotation()).getRadians())
-              > TrajectoryConstants.SETTLE_ANGLE_RADIANS)
-        throw new IllegalArgumentException("heading " + (firstGate + j + 1));
-      if (!required.stop()) {
-        if (state.linearVelocity <= .1)
-          throw new IllegalArgumentException("stopped at pass " + (firstGate + j + 1));
-        kind = Kind.PASS;
-        tolerance = defaults.defaultPass();
-        if (required.face())
-          tolerance =
-              new Tolerance(
-                  TrajectoryConstants.PASS_TOLERANCE_METERS,
-                  TrajectoryConstants.SETTLE_ANGLE_RADIANS,
-                  0,
-                  0,
-                  0);
-      }
-      gates.add(
-          new Gate(
-              state.timeSeconds, kind, required.pose(), tolerance, intervalLimits(firstGate + j)));
-    }
-    return gates;
+        && canTraverse(request, previous, goal.getTranslation());
   }
 
   private static double elapsedMs(long start) {

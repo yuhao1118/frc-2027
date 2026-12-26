@@ -294,13 +294,14 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       reject(problem);
       return;
     }
-    boolean nearby = isNearbyGoal(previous);
-    if (task == null) planner.startGoalPlan(previous, goal(), nearby);
-    else planner.startRoutePlan(task, 0, previous);
+    Plan immediate = null;
+    if (isNearbyGoal(previous)) immediate = planner.startNearbyGo(pose, goal());
+    else if (task == null) planner.startLiveGo(previous, goal());
+    else planner.startSegmentGo(task, 0, previous);
     Logger.recordOutput("Pathfinding/SubmitMs", (System.nanoTime() - begin) / 1e6);
     Logger.recordOutput("Pathfinding/RequestId", planner.requestId());
-    if (nearby) {
-      follow(Plan.settle(pose, goal(), planner.limits()));
+    if (immediate != null) {
+      follow(immediate);
     } else {
       drive.stop();
       Logger.recordOutput("Pathfinding/Stage", "WAITING");
@@ -351,7 +352,6 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   }
 
   private Optional<Plan> awaitPlan(Pose2d pose, double now) {
-
     Logger.recordOutput("Pathfinding/WaitSeconds", now - planningSince);
     if (now - planningSince >= WAIT_SECONDS) {
       finish(Result.TIMEOUT, Reason.PLAN_TIMEOUT);
@@ -362,9 +362,9 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       return Optional.empty();
     }
 
-    var candidate = planner.tryBuildPlan(pose, state.getVelocity());
+    var candidate = planner.pollPlan(pose, state.getVelocity());
     Logger.recordOutput("Pathfinding/RejectReason", planner.rejectionReason());
-    if (planner.sectionFailed()) {
+    if (planner.segmentFailed()) {
       finish(Result.FAULT, Reason.INVALID_TASK);
       return Optional.empty();
     }
@@ -485,7 +485,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     plan = null;
     previousTarget = pose.getTranslation();
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
-    planner.startRoutePlan(task, offset, previousTarget);
+    planner.startSegmentGo(task, offset, previousTarget);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
 

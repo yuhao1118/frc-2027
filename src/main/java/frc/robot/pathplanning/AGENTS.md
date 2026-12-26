@@ -6,9 +6,9 @@
 
 - 桌面蓝方从 [PracticeNavigateToGoalOpMode](../opmode/auto/PracticeNavigateToGoalOpMode.java) 的 `practice-pathfind`、[PracticeThreePostOpMode](../opmode/auto/PracticeThreePostOpMode.java) 的 `practice-three-post` 或 [ControlBindings](../controls/ControlBindings.java) 的 Back 进入同一个 [PathfindToPose](../commands/drive/PathfindToPose.java)。短程用同一单目标或 Back，按 Schema 3 恢复终点和四个标签，使用原图及通用约束。通过 v3 独占 Drive。禁用时预览点序、约束和准入。启动时取 `PoseState`，不重置。
 - 选图、布局与目标查[部署说明](../../../../deploy/README.md#动态寻路和地图)和 [FieldAssembly.loadGrid](../field/FieldAssembly.java)。`Grid` 提供原图的格子和线段查询。`RoutePlanner` 开局扫描一次空格，按凸角和窄通道确定搜索余量。三桩由 [PracticeRoutes](../opmode/auto/PracticeRoutes.java) 在预热时提供过门切向、排除格与线段判据。提交 `setDynamicObstacles` 时跳过起终格。`canTraverse` 独立复核候选、连接段、参考与估计运动，起终格也要检查。没有合格结果就停车。
-- [RoutePlanner](RoutePlanner.java) 管理搜索、候选校验和多点接入。单目标由命令传入目标位姿，搜索、建轨和复核沿用同一目标。预热使用自己的合成目标。仅 SIM 允许一个 `LocalADStar`，进程内复用。主线程在发布位姿后读取候选，拒收同格旧起点后至多重提一次，起点容差仍是 10 cm。原请求 1 s 内只收首条合格结果，建轨后还要复核时间、运动状态、起终点和每段通行性。REPLAY 只从[日志](../../../../../../docs/reference/logging.md#动态寻路)恢复原始图、场地参数、编辑点和候选，不重跑搜索。
-- [RouteTrajectoryGenerator](RouteTrajectoryGenerator.java) 将点列交给 PathPlanner 建轨。单目标先等距采样、平滑并逐段验障，遇阻整条退回已检查的原折线。两种路线都从停车点反推制动与弯速上限，单目标再从实测速率正推并削峰。多点保留过门几何和区间约束。[TrajectoryConstants](TrajectoryConstants.java) 分开计算底盘物理上限和单目标参考轨迹的纠偏余量，跟随器仍可用完整底盘能力。
-- `Plan.settle`、`Plan.toGoal` 和 `Plan.forSection` 分别创建就近纠偏、单目标和带门计划。每段独占跟随进度，带门计划只保存本段的过门方向快照。命令用段内序号检查方向，用全程门号交付动作。
+- [RoutePlanner](RoutePlanner.java) 管理搜索、候选校验和多点接入。命令调用 startNearbyGo 立即拿到近目标计划，或由 startLiveGo、startSegmentGo 启动后用 pollPlan 取结果。单目标由命令传入目标位姿，搜索、建轨和复核沿用同一目标。预热使用自己的合成目标。仅 SIM 允许一个 `LocalADStar`，进程内复用。主线程在发布位姿后读取候选，拒收同格旧起点后至多重提一次，起点容差仍是 10 cm。原请求 1 s 内只收首条合格结果，建轨后还要复核时间、运动状态、起终点和每段通行性。REPLAY 只从[日志](../../../../../../docs/reference/logging.md#动态寻路)恢复原始图、场地参数、编辑点和候选，不重跑搜索。
+- [RouteTrajectoryGenerator](RouteTrajectoryGenerator.java) 将点列交给 PathPlanner 建轨。单目标先等距采样、平滑并逐段验障，遇阻整条退回已检查的原折线。内部 TrajectoryPipeline 在同一组原生点上按顺序收紧上限。两种路线都从停车点反推制动与弯速上限，单目标再从实测速率正推并削峰。多点保留过门几何和区间约束。[TrajectoryConstants](TrajectoryConstants.java) 分开计算底盘物理上限和单目标参考轨迹的纠偏余量，跟随器仍可用完整底盘能力。
+- `Plan.nearbyGo`、`Plan.liveGo` 和 `Plan.segmentGo` 分别创建就近纠偏、单目标和带门计划。RouteDraft 持有多点拼接所需的跨拍草稿。每段独占跟随进度，带门计划只保存本段的过门方向快照。命令用段内序号检查方向，用全程门号交付动作。
 - 多点先校验全程，普通门连续通过，指定朝向同时检查角差。仅停车门允许等动作，随后从实测位置规划余段。单目标距目标不超过 0.40 m 时检查短线后直接纠偏，偏差按距这段线的最短距离计。运动输出由跟随器限幅，只转一次到车体系。Drive 的 generator 独占离散化和最终轮力。
 - 改动后重跑三桩、[四场双入口](../../../../../../docs/reference/verification-scenarios.md#动态寻路)、取消、拒绝、原固定路线与回放。升级到原生 v3 后优先从规划适配和命令内部替换，保留安全检查、停车交接、回放和计时验证。实车不启用本功能。
 
