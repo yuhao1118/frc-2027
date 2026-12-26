@@ -11,6 +11,7 @@ import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
+import frc.robot.opmode.auto.CourseTuning.Option;
 import frc.robot.pathplanning.GatedTrajectoryFollower.Tuning;
 import frc.robot.pathplanning.RoutePlanner;
 import frc.robot.pathplanning.RoutePlanner.Request;
@@ -28,10 +29,11 @@ import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 
 /** 自动装配：预热轨迹缓存，按名取命令与预览；联盟与时钟由调用方注入。 */
-public final class AutoFactory {
+public final class AutoFactory implements AutoCloseable {
   private static final List<String> ROUTES = List.of("straight", "arc", "back");
 
   record Route(Optional<Trajectory<SwerveSample>> path, Tuning limits, boolean blueOnly) {}
@@ -43,6 +45,8 @@ public final class AutoFactory {
   private final DoubleSupplier clock;
   private final RoutePlanner planner;
   private Request threePost;
+  private final CourseTuningInputs inputs = new CourseTuningInputs();
+  private final CourseTuning tuning = new CourseTuning();
 
   /** 旧日志按原生模式和名称还原。桌面仅指定的脚本回归可选旧 Auto。 */
   public static boolean includeLegacy(Mode mode) {
@@ -74,6 +78,13 @@ public final class AutoFactory {
       var points = loader.loadWaypoints(PracticeRoutes.THREE_POST, Constants.MODE);
       threePost = PracticeRoutes.threePost(planner.map(), points);
     }
+    inputs.start(
+        Constants.MODE,
+        layout.layoutId().equals(FieldAssembly.PRACTICE)
+            && !layout.shortCourse()
+            && !layout.legacyPractice());
+    // 初始化也会单独写一拍日志，身份和首次注册时的修订号从这拍起可见。
+    inputs.read();
   }
 
   AutoFactory(
@@ -116,6 +127,45 @@ public final class AutoFactory {
       var path = loader.load(entry.file()).filter(t -> t.name().equals(entry.file()));
       loaded.put(entry.menu(), new Route(path, entry.limits(), true));
     }
+  }
+
+  /** 只有专用 Utility 能申请一次调参，原有固定路线照常读取预热时的默认值。 */
+  public void readTuningInputs() {
+    inputs.read();
+    var selected = Option.selected(RobotState.getRobotMode(), RobotState.getOpModeId());
+    Route route = null;
+    if (selected != null) route = routes.get(selected.route);
+    Tuning limits = null;
+    if (route != null && route.path().isPresent() && !route.path().get().samples().isEmpty()) {
+      limits = route.limits();
+    }
+    boolean ready = limits != null && tuningStationReady(alliance.get()) && poseState.healthy();
+    var speed = poseState.getVelocity();
+    boolean stationary =
+        Math.hypot(speed.vx, speed.vy) <= TrajectoryConstants.SETTLE_SPEED_METERS_PER_SECOND
+            && Math.abs(speed.omega) <= TrajectoryConstants.SETTLE_OMEGA_RADIANS_PER_SECOND;
+    tuning.update(
+        inputs, clock.getAsDouble(), selected, limits, RobotState.isDisabled(), ready, stationary);
+  }
+
+  static boolean tuningStationReady(Optional<Alliance> alliance) {
+    return RobotState.isDSAttached()
+        && !RobotState.isFMSAttached()
+        && !RobotState.isEStopped()
+        && alliance.orElse(null) == Alliance.BLUE;
+  }
+
+  public void previewTuning(Option selected) {
+    preview(selected.route);
+  }
+
+  public FollowTrajectory tuningCommand(Option selected) {
+    return segment(selected.route, alliance, true).forTrial(tuning);
+  }
+
+  @Override
+  public void close() {
+    inputs.close();
   }
 
   /** 动态目标单独预览和调度，不进入 Choreo 文件表，也不走首段的位姿重置。 */

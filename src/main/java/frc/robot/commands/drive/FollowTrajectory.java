@@ -47,7 +47,19 @@ public final class FollowTrajectory implements Command {
     GATE_TIMEOUT,
     CANCELLED,
     REQUEST_FAILED,
+    TUNING_REJECTED,
     DISCONTINUITY
+  }
+
+  /** 仅试调命令在启动时取一份参数；普通路线不读试调输入。 */
+  public interface Trial {
+    Optional<Tuning> take(String route, Tuning defaults);
+
+    void applied(Tuning actual);
+
+    boolean allowed();
+
+    void ended(Result result, Reason reason);
   }
 
   private final Drive drive;
@@ -58,6 +70,7 @@ public final class FollowTrajectory implements Command {
   private final boolean resetStart;
   private final DoubleSupplier clock;
   private final Tuning tuning;
+  private Trial trial;
 
   private Trajectory<SwerveSample> trajectory;
   private GatedTrajectoryFollower follower;
@@ -68,6 +81,11 @@ public final class FollowTrajectory implements Command {
   private final Map<Integer, Runnable> gateActions = new HashMap<>();
   private boolean registered = true;
   private BooleanSupplier requestFailed = () -> false;
+
+  public FollowTrajectory forTrial(Trial trial) {
+    this.trial = Objects.requireNonNull(trial);
+    return this;
+  }
 
   /** 续段只核对衔接，不用重置位姿来掩盖偏差。 */
   public FollowTrajectory afterStopAt(Pose2d previousEnd) {
@@ -167,7 +185,16 @@ public final class FollowTrajectory implements Command {
     logResult();
     follower = null;
     trajectory = null;
-    if (!loadTrajectory()) {
+    Tuning actual = tuning;
+    if (trial != null) {
+      var selected = trial.take(name, tuning);
+      if (selected.isEmpty()) {
+        finish(Result.FAULT, Reason.TUNING_REJECTED);
+        return;
+      }
+      actual = selected.get();
+    }
+    if (!loadTrajectory(actual)) {
       return;
     }
     while (true) {
@@ -180,7 +207,7 @@ public final class FollowTrajectory implements Command {
   }
 
   /** 按已知联盟装载并变换轨迹；联盟未知或轨迹缺失时直接以对应结果结束。 */
-  private boolean loadTrajectory() {
+  private boolean loadTrajectory(Tuning actual) {
     if (!registered) {
       finish(Result.FAULT, Reason.UNKNOWN_ROUTE);
       return false;
@@ -210,7 +237,8 @@ public final class FollowTrajectory implements Command {
       finish(Result.FAULT, Reason.DISCONTINUITY);
       return false;
     }
-    follower = new GatedTrajectoryFollower(trajectory, TrajectoryConstants.gateConfig(), tuning);
+    follower = new GatedTrajectoryFollower(trajectory, TrajectoryConstants.gateConfig(), actual);
+    if (trial != null) trial.applied(actual);
     if (resetStart) {
       drive.resetPose(start);
     }
@@ -222,6 +250,10 @@ public final class FollowTrajectory implements Command {
   private void step() {
     if (!poseState.healthy()) {
       finish(Result.FAULT, Reason.POSE_UNHEALTHY);
+      return;
+    }
+    if (trial != null && !trial.allowed()) {
+      finish(Result.CANCELLED, Reason.CANCELLED);
       return;
     }
     if (requestFailed.getAsBoolean()) {
@@ -263,6 +295,7 @@ public final class FollowTrajectory implements Command {
     result = value;
     drive.stop();
     logResult();
+    if (trial != null && cause != Reason.TUNING_REJECTED) trial.ended(result, reason);
   }
 
   @Override
@@ -277,6 +310,7 @@ public final class FollowTrajectory implements Command {
     if (result == Result.RUNNING) {
       result = Result.CANCELLED;
       reason = Reason.CANCELLED;
+      if (trial != null && follower != null) trial.ended(result, reason);
     }
     logResult();
   }
