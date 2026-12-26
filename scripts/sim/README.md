@@ -4,8 +4,8 @@
 
 | WPILib | 驱动 | 怎样检查输入 |
 | --- | --- | --- |
-| 2027 | [SimDriver2027](wpilib2027/sim/SimDriver2027.java) 使用 XboxControllerSim 和 DualSenseControllerSim，按标准 Gamepad 布局发包。选择已注册的 OpMode，拒绝重名或 Utility | [SimDriver2027Test](tests/sim/SimDriver2027Test.java) 用 JUnit 和桌面 JNI 直接读回输入 |
-| 2026 | [SimDriver2026](wpilib2026/SimDriver2026.java) 使用 XboxControllerSim 和 PS5ControllerSim。选项传 `""`，项目自行处理自动选择器 | [DriveExample](wpilib2026/DriveExample.java) 在 2026.2.1 桌面环境加 `-ea` 运行 |
+| 2027 | [SimDriver2027](wpilib2027/sim/SimDriver2027.java) 使用 XboxControllerSim 和 DualSenseControllerSim，按标准 Gamepad 布局发包。按模式和名称选择 OpMode，支持 Utility。缺项或同模式同名有歧义时拒绝启动 | [SimDriver2027Test](tests/sim/SimDriver2027Test.java) 用 JUnit 和桌面 JNI 直接读回输入 |
+| 2026 | [SimDriver2026](wpilib2026/SimDriver2026.java) 使用 XboxControllerSim 和 PS5ControllerSim。选项传 `""`，项目自行处理自动选择器。拒绝 Utility | [DriveExample](wpilib2026/DriveExample.java) 在 2026.2.1 桌面环境加 `-ea` 运行 |
 
 ## 同时操作两支手柄
 
