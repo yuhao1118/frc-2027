@@ -19,9 +19,23 @@ import practice.PracticeStart;
 public final class CourseChecks {
   private CourseChecks() {}
 
+  private static String expectedMode() {
+    if (System.getProperty("frc.sim.pace") != null) return "AUTONOMOUS";
+    return "UTILITY";
+  }
+
+  public static void unreviewed(SimLog run) {
+    run.checkMode("UTILITY", "course-slalom");
+    var preview = run.before().getLast();
+    assertEquals("course-slalom", preview.output("Auto/PreviewRejected"));
+    assertEquals("UNREVIEWED_LAYOUT", preview.output("Auto/PreviewReason"));
+    assertEquals("", preview.output("Auto/TrajectoryName"));
+    rejected(run, "UNKNOWN_ROUTE");
+  }
+
   public static void redSide(SimLog run) {
     var option = CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course());
-    run.checkMode("AUTONOMOUS", option, 1);
+    run.checkMode(expectedMode(), option, 1);
     var first = run.active().getFirst();
     var initial = WorldOptions.read(Exercise.COURSE_SELECT).initialPose();
     assertEquals(
@@ -38,7 +52,7 @@ public final class CourseChecks {
 
   public static void unknownSide(SimLog run) {
     run.checkMode(
-        "AUTONOMOUS",
+        expectedMode(),
         CourseScenarios.option(WorldOptions.read(Exercise.COURSE_SELECT).course()),
         0);
     rejected(run, "UNKNOWN_ALLIANCE");
@@ -96,7 +110,10 @@ public final class CourseChecks {
     int samples = 0;
     for (var f : run.active()) {
       if (!f.output("Auto/Result").equals("RUNNING")) continue;
-      var target = path.sampleAt(f.number("RealOutputs/Auto/Phase"), false).orElseThrow().getPose();
+      var sample = path.sampleAt(f.number("RealOutputs/Auto/Phase"), false).orElseThrow();
+      assertEquals(
+          Math.hypot(sample.vx, sample.vy), f.number("RealOutputs/Auto/ReferenceSpeedMps"), 1e-6);
+      var target = sample.getPose();
       assertEquals(target, f.pose("Auto/TargetPose"));
       var truth = f.pose("Simulation/GroundTruth").getTranslation();
       worstTracking = Math.max(worstTracking, truth.getDistance(target.getTranslation()));
@@ -114,7 +131,7 @@ public final class CourseChecks {
 
   public static void finish(SimLog run) {
     var options = WorldOptions.read(Exercise.COURSE_AUTO);
-    run.checkMode("AUTONOMOUS", CourseScenarios.option(options.course()));
+    run.checkMode(expectedMode(), CourseScenarios.option(options.course()));
     String pace = System.getProperty("frc.sim.pace", "standard");
     reference(run, options.course().id(), pace);
     var active = run.active();
@@ -130,6 +147,7 @@ public final class CourseChecks {
     for (var frame : active.subList(end + 1, active.size())) {
       assertEquals("Idle", frame.output("Drive/Request"));
       assertTrue(frame.modelSpeed() < .10);
+      assertEquals(0., frame.number("RealOutputs/Auto/ReferenceSpeedMps"));
     }
   }
 }

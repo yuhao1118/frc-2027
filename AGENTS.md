@@ -4,7 +4,7 @@
 
 ## 0. 需求入口与 spec 流程
 
-**所有持久改动先按[spec 驱动开发](docs/guidance/spec-driven-development.md)分类**，包括测试、文档、配置、脚本、生成资产和重构。按影响与风险决定深度。新建目录前[先找当前任务](docs/guidance/spec-driven-development.md#先找当前任务)。同一交付的补充、纠正和扩展默认更新原 spec，已有报告也可续改。
+**所有持久改动先按[spec 驱动开发](docs/guidance/spec-driven-development.md)分类**，包括测试、文档、配置、脚本、生成资产和重构。按影响与风险决定深度。新建目录前[先找当前任务](docs/guidance/spec-driven-development.md#先找当前任务)。同一交付默认更新原 spec，已有报告也可续改。按[修订规则](docs/guidance/spec-driven-development.md#4-修正与再评审)合并历次意图，未明确撤回的需求不能因换版消失。
 
 - **Full** 用于大需求、跨模块、新机构、架构、重要控制、定位融合、日志回放契约、物理模型或依赖变更。**Lite** 用于明确的局部小需求。
 - 新任务（含 Fast path）默认从最新 `origin/main` [创建独立 worktree](docs/guidance/git-workflow.md#spec-与分支的关系)。续改沿用当前任务工作区。
@@ -29,7 +29,7 @@
 | 装配与周期 | `Robot` → `RobotContainer.create` 和唯一构造器。容器只连依赖、周期与关闭，不做控制决策。 |
 | 新机构、电梯动作与流程 | `subsystems/<name>/` 的机构、Config、Assembly 和 IO → 容器接线 → `superstructure/` 流程 → `controls/ControlBindings`。电梯无默认命令，到位后由 TalonFX 保持，状态转移在 `ElevatorGraph`。 |
 | 手柄、驾驶与辅助 | `controls/` 记录输入、仲裁优先级并安装绑定 → `commands/drive/` 处理驾驶、保向和对位 → `Drive.runVelocity`。定位不足、接管或超时按命令退出停车。 |
-| 自动路线与跟随 | [部署资源](src/main/deploy/README.md)中的 Choreo `.traj` → `AutoFactory` 登记裸名和预热 → `opmode/auto/` 的 `@Autonomous` 路线与预览。动态入口从 `PracticeNavigateToGoalOpMode`、`PracticeThreePostOpMode` 或 `ControlBindings` 到 `PathfindToPose`，选图见 `field/FieldAssembly`。纯算法和门容差在 `pathplanning/`。 |
+| 自动路线与跟随 | [部署资源](src/main/deploy/README.md)中的 Choreo `.traj` → `AutoFactory` 登记裸名和预热 → `opmode/auto/` 的路线与预览。固定四项在 `CourseOpModes` 的 Utility，历史 Auto 只供指定脚本和回放。动态入口从 `PracticeNavigateToGoalOpMode`、`PracticeThreePostOpMode` 或 `ControlBindings` 到 `PathfindToPose`，默认场地见 `src/main/navigation/field.properties`，选图见 `field/FieldAssembly`。纯算法和门容差在 `pathplanning/`。 |
 | 场地、视觉和定位 | `field/` 负责赛季几何、布局和换边，容器和视觉共用原生 Field。`subsystems/vision/` 筛选 `lib/vision/AprilTagFrame`，底盘内部融合。 |
 | 训练场、桌面物理和练习自动 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，自动走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
 | 全局状态与配电 | [状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)列出生产方和读取方。配电判断在 `subsystems/power/`。 |

@@ -29,6 +29,13 @@ public class DriveExample {
   }
 
   private static void drive(SimDriver ds) {
+    try {
+      ds.select(Station.BLUE, Mode.UTILITY, "");
+      throw new AssertionError("2026 不应接受 Utility");
+    } catch (IllegalArgumentException expected) {
+      assert expected.getMessage().contains("Utility");
+      assert !DriverStation.isEnabled();
+    }
     var driver = new XboxController(0);
     var operator = new PS5Controller(1);
     var xbox = GamepadState.xbox();

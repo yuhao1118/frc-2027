@@ -21,6 +21,7 @@ public final class SimDriver2026 implements SimDriver {
   @Override
   public void select(Station station, Mode mode, String option) {
     if (DriverStationSim.getEnabled()) throw new IllegalStateException("先禁用再选项");
+    if (mode == Mode.UTILITY) throw new IllegalArgumentException("WPILib 2026 不支持 Utility");
     if (!option.isEmpty()) throw new IllegalArgumentException("2026 没有命名 OpMode，请传空字符串");
     DriverStationSim.setDsAttached(true);
     DriverStationSim.setTest(false);

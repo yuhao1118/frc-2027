@@ -18,6 +18,7 @@ import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,23 @@ public final class AutoFactory {
   private final RoutePlanner planner;
   private Request threePost;
 
+  /** 旧日志按原生模式和名称还原。桌面仅指定的脚本回归可选旧 Auto。 */
+  public static boolean includeLegacy(Mode mode) {
+    return mode == Mode.REPLAY
+        || (mode == Mode.SIM
+            && "scenario".equals(System.getProperty("frc.sim.input"))
+            && Boolean.getBoolean("frc.sim.legacyAutos"));
+  }
+
+  /** 只裁掉已知旧项目，避免误删将来新增的赛季策略。原生工厂与选项一起移除。 */
+  public static List<String> hiddenAutos(String layout, boolean shortCourse) {
+    var names = new ArrayList<>(List.of("Hold", "straight", "arc", "example"));
+    for (var route : PracticeRoutes.STANDARD) names.add(route.menu());
+    for (var route : PracticeRoutes.OPEN) names.add(route.menu());
+    if (shortCourse || !layout.equals(FieldAssembly.PRACTICE)) names.add(PracticeRoutes.THREE_POST);
+    return names;
+  }
+
   public AutoFactory(
       Drive drive,
       PoseState poseState,
@@ -52,9 +70,9 @@ public final class AutoFactory {
       RoutePlanner planner) {
     var loader = new ChoreoPathLoader();
     this(drive, poseState, alliance, clock, planner, loadRoutes(layout, Constants.MODE, loader));
-    if (planner != null && planner.map().practice()) {
+    if (planner.map().matches(FieldAssembly.PRACTICE)) {
       var points = loader.loadWaypoints(PracticeRoutes.THREE_POST, Constants.MODE);
-      threePost = new Request(PracticeRoutes.THREE_POST, layout.layoutId(), points, true);
+      threePost = PracticeRoutes.threePost(planner.map(), points);
     }
   }
 
@@ -74,14 +92,14 @@ public final class AutoFactory {
   }
 
   static Map<String, Route> loadRoutes(FieldAssembly layout, Mode mode, ChoreoPathLoader loader) {
+    if (layout.shortCourse()) return Map.of();
     var loaded = new HashMap<String, Route>();
-    boolean examples = true;
+    boolean examples = includeLegacy(mode);
     if (layout.legacyPractice()) {
       var prior = PracticeRoutes.Legacy.read();
       examples = prior.includesExamples();
       addPractice(loader, loaded, prior.routes());
     } else if (layout.field().getName().equals(FieldAssembly.PRACTICE)) {
-      examples = mode == Mode.SIM || mode == Mode.REPLAY;
       addPractice(loader, loaded, PracticeRoutes.STANDARD);
       if (examples) addPractice(loader, loaded, PracticeRoutes.OPEN);
     }
@@ -89,7 +107,7 @@ public final class AutoFactory {
       for (var name : ROUTES)
         loaded.put(name, new Route(loader.load(name), TrajectoryConstants.followerTuning(), false));
     }
-    return Map.copyOf(loaded);
+    return loaded;
   }
 
   private static void addPractice(
@@ -106,8 +124,7 @@ public final class AutoFactory {
   }
 
   PathfindToPose threePost() {
-    if (threePost == null)
-      return pathfind(new Request(PracticeRoutes.THREE_POST, "", List.of(), true));
+    if (threePost == null) return pathfind(new Request(PracticeRoutes.THREE_POST, "", List.of()));
     return pathfind(threePost);
   }
 
@@ -188,6 +205,15 @@ public final class AutoFactory {
     Logger.recordOutput("Auto/Duration", 0.);
     Logger.recordOutput("Auto/Gates", 0);
     Logger.recordOutput("Auto/PreviewRejected", name);
+    var route = routes.get(name);
+    String reason = "UNKNOWN_ROUTE";
+    if (route != null) {
+      if (route.path().isEmpty()) reason = "MISSING_ASSET";
+      else reason = "ALLIANCE_NOT_ALLOWED";
+    } else if (PracticeRoutes.STANDARD.stream().anyMatch(entry -> entry.menu().equals(name))) {
+      reason = "UNREVIEWED_LAYOUT";
+    }
+    Logger.recordOutput("Auto/PreviewReason", reason);
   }
 
   /** 选中路线时在 disabled 周期预览轨迹位姿与名称，供 AdvantageScope 提前查看。 */
@@ -202,6 +228,7 @@ public final class AutoFactory {
     }
     var trajectory = route.path().orElseThrow();
     Logger.recordOutput("Auto/PreviewRejected", "");
+    Logger.recordOutput("Auto/PreviewReason", "");
     Logger.recordOutput("Auto/TrajectoryName", trajectory.name());
     Logger.recordOutput("Auto/Duration", trajectory.getTotalTime());
     Logger.recordOutput("Auto/Gates", trajectory.events().size());

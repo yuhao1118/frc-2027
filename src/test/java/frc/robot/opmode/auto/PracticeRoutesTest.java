@@ -6,44 +6,90 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.math.geometry.Translation2d;
 
 class PracticeRoutesTest {
   @Test
-  void deployablePracticeVehicleHasFourStandardChoicesOnly() {
-    try (var layout = FieldAssembly.start(Mode.SIM)) {
-      var choices = AutoFactory.loadRoutes(layout, Mode.COMBAT_A, new ChoreoPathLoader());
-      assertEquals(
-          Set.of("course-double-eight", "course-slalom", "course-sprint", "practice-obstacle"),
-          choices.keySet());
-      for (var entry : choices.values()) {
-        assertTrue(entry.blueOnly());
-        assertTrue(entry.path().orElseThrow().name().contains("-standard-"));
+  void onlyThreePostReservesThePracticeBoxAndSoftPosts() {
+    var grid = NavigationFixture.practice();
+    var gates = new ChoreoPathLoader().loadWaypoints(PracticeRoutes.THREE_POST, Mode.SIM);
+    var route = PracticeRoutes.threePost(grid, gates);
+    assertEquals(8, route.tangents().size());
+    assertEquals(90, route.tangents().getFirst().getDegrees(), 1e-9);
+    var west = new Translation2d(3, 5);
+    var east = new Translation2d(5, 5);
+    assertTrue(grid.isSegmentFree(west, east));
+    assertTrue(route.allowsSegment().test(west, west));
+    assertTrue(route.allowsSegment().test(east, east));
+    assertFalse(route.allowsSegment().test(west, east));
+    assertFalse(route.allowsSegment().test(west, new Translation2d(3, 2)));
+    assertTrue(
+        route.excludedCells().stream().anyMatch(p -> p.getDistance(new Translation2d(4, 5)) < .2));
+    assertTrue(PracticeRoutes.threePost(grid, gates.subList(1, 8)).points().isEmpty());
+  }
+
+  @Test
+  void normalMenuExcludesOnlyTheKnownLegacyEntriesAndIncompatibleThreePost() {
+    var names = AutoFactory.hiddenAutos(FieldAssembly.PRACTICE, false);
+    assertEquals(11, names.size());
+    assertEquals(
+        Set.of(
+            "Hold",
+            "straight",
+            "arc",
+            "example",
+            "course-double-eight",
+            "course-slalom",
+            "course-sprint",
+            "practice-obstacle",
+            "open-sprint",
+            "open-slalom",
+            "open-double-eight"),
+        Set.copyOf(names));
+    var season = AutoFactory.hiddenAutos("sim-2025", false);
+    assertEquals(12, season.size());
+    assertTrue(season.containsAll(names));
+    assertTrue(season.contains("practice-three-post"));
+    assertEquals(season, AutoFactory.hiddenAutos(FieldAssembly.PRACTICE, true));
+  }
+
+  @Test
+  void trainingAndDesktopOnlyPreloadTheFourApprovedFixedCourses() {
+    try (var layout = NavigationFixture.practiceLayout()) {
+      for (var mode : List.of(Mode.SIM, Mode.COMBAT_A, Mode.COMBAT_B)) {
+        var choices = AutoFactory.loadRoutes(layout, mode, new ChoreoPathLoader());
+        assertEquals(
+            Set.of("course-double-eight", "course-slalom", "course-sprint", "practice-obstacle"),
+            choices.keySet());
+        for (var entry : choices.values()) {
+          assertTrue(entry.blueOnly());
+          assertTrue(entry.path().orElseThrow().name().contains("-standard-"));
+        }
       }
     }
   }
 
   @Test
-  void newLogAndSimulatorUseTheSameMenu() {
-    try (var layout = FieldAssembly.start(Mode.SIM)) {
-      for (var mode : List.of(Mode.SIM, Mode.REPLAY)) {
-        var choices = AutoFactory.loadRoutes(layout, mode, new ChoreoPathLoader());
-        assertEquals(10, choices.size());
-        for (var name : List.of("double-eight", "slalom", "sprint")) {
-          var standard = choices.get("course-" + name);
-          var open = choices.get("open-" + name);
-          assertEquals("practice-v3-6766-a-standard-" + name, standard.path().orElseThrow().name());
-          assertEquals("practice-v3-6766-a-open-" + name, open.path().orElseThrow().name());
-          assertEquals(3, standard.limits().maxSpeedMetersPerSecond());
-          assertEquals(
-              DriveConfig.combatA().drive().maxVelocity(), open.limits().maxSpeedMetersPerSecond());
-          assertEquals(5, open.limits().maxAccelMetersPerSecondSquared());
-        }
+  void replayStillPreloadsBothPacesAndExamples() {
+    try (var layout = NavigationFixture.practiceLayout()) {
+      var choices = AutoFactory.loadRoutes(layout, Mode.REPLAY, new ChoreoPathLoader());
+      assertEquals(10, choices.size());
+      for (var name : List.of("double-eight", "slalom", "sprint")) {
+        var standard = choices.get("course-" + name);
+        var open = choices.get("open-" + name);
+        assertEquals("practice-v3-6766-a-standard-" + name, standard.path().orElseThrow().name());
+        assertEquals("practice-v3-6766-a-open-" + name, open.path().orElseThrow().name());
+        assertEquals(3, standard.limits().maxSpeedMetersPerSecond());
+        assertEquals(
+            DriveConfig.combatA().drive().maxVelocity(), open.limits().maxSpeedMetersPerSecond());
+        assertEquals(5, open.limits().maxAccelMetersPerSecondSquared());
       }
     }
   }

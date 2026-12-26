@@ -42,10 +42,10 @@ CI 使用 Ubuntu 26.04 x64 和 JDK 25。在本地复现时，准备[桌面物理
 ```sh
 ./gradlew :simulation:check
 ./gradlew build simChecks
-./gradlew simAcceptance -Pscenario=teleop
+./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -PsimWorld=practice -Dfrc.sim.vision.streams=false --no-build-cache
 ```
 
-第一步检查独立物理库及 `passage` 示例；第二步检查格式、构建、普通测试和模拟驾驶站输入。第三步启动整车，用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
+第一步检查独立物理库及 `passage` 示例；第二步检查格式、构建、普通测试和模拟驾驶站输入。第三步固定使用训练场，切换构建默认场地不影响这项回归。用本次日志检查[遥控驾驶、接管和断连停车](../reference/verification-scenarios.md#3-可执行场景)。改动涉及自动路线或电梯时，仍需按[验收操作](acceptance.md)另跑对应场景。
 
 失败时先看 PR 的 **Checks** 中最早报错的步骤。
 

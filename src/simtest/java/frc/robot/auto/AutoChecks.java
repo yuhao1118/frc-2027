@@ -178,7 +178,12 @@ public final class AutoChecks {
   }
 
   private static int checkStart(SimLog run, String route) {
-    run.checkMode("AUTONOMOUS", route);
+    String mode = "AUTONOMOUS";
+    if (route.equals("practice-obstacle")
+        || (route.startsWith("course-") && System.getProperty("frc.sim.pace") == null)) {
+      mode = "UTILITY";
+    }
+    run.checkMode(mode, route);
     var active = run.active();
     int init =
         find(

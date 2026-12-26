@@ -14,6 +14,20 @@ import sim.SimDriver.Station;
 public final class CourseScenarios {
   private CourseScenarios() {}
 
+  public static void unreviewed(SimSession session) {
+    session.select(Mode.UTILITY, "course-slalom");
+    session.waitFor(
+        "拒绝跨场预览", () -> "UNREVIEWED_LAYOUT".equals(session.output("Auto/PreviewReason")));
+    session.enable();
+    session.hold("选错场地保持停车", GamepadState.xbox(), .35);
+  }
+
+  // 显式指定历史档位时要走原来的 Auto ID。日常训练只通过 Utility。
+  static Mode mode() {
+    if (System.getProperty("frc.sim.pace") != null) return Mode.AUTO;
+    return Mode.UTILITY;
+  }
+
   static String option(PracticeStart course) {
     if (System.getProperty("frc.sim.pace", "standard").equals("open")) return "open-" + course.id();
     return "course-" + course.id();
@@ -27,19 +41,19 @@ public final class CourseScenarios {
   public static void selection(SimSession s, PoseState pose) {
     var course = WorldOptions.read(Exercise.COURSE_SELECT).course();
     s.reportOnTimeout("Auto/PreviewRejected", "Auto/Name", "Auto/Result", "Auto/Reason");
-    s.select(Mode.AUTO, other(course));
+    s.select(mode(), other(course));
     s.waitFor(
         "切到另一条路线可正常预览",
         () -> s.output("Auto/Name").equals(other(course)) && s.number("Auto/Duration") > 0);
     s.hold("只改预览，等待底盘保持静止", GamepadState.xbox(), .4);
-    s.select(Station.RED, Mode.AUTO, option(course));
+    s.select(Station.RED, mode(), option(course));
     s.waitFor("红方不旋转预览", () -> s.output("Auto/PreviewRejected").equals(option(course)));
     s.enable();
     s.waitFor(
         "红方停车",
         () -> s.flag("Auto/RedRejected") && s.output("Auto/Result").equals("UNKNOWN_ALLIANCE"));
     s.disable();
-    s.select(Station.UNKNOWN, Mode.AUTO, option(course));
+    s.select(Station.UNKNOWN, mode(), option(course));
     s.waitFor("未知联盟拒绝预览", () -> s.output("Auto/PreviewRejected").equals(option(course)));
     s.enable();
     s.waitFor(
@@ -52,7 +66,7 @@ public final class CourseScenarios {
 
   private static void start(SimSession s, PoseState pose, PracticeStart course) {
     s.reportOnTimeout("Auto/Name", "Auto/PreviewRejected", "Auto/Result", "Auto/Reason");
-    s.select(Mode.AUTO, option(course));
+    s.select(mode(), option(course));
     // 在最后一次起步等待后检查就绪。冷启动时曾短暂有轮程，随后连续几个周期没有样本。
     s.hold("固定起步等待", GamepadState.xbox(), .75);
     s.waitFor(

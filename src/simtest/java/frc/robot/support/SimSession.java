@@ -10,6 +10,8 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.LogDataReceiver;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.simulation.DriverStationSim;
 import sim.GamepadState;
 import sim.SimDriver;
 import sim.SimDriver.Mode;
@@ -71,6 +73,25 @@ public final class SimSession implements LogDataReceiver {
     return outcome;
   }
 
+  /** 模拟客户端在禁用时恢复缓存的旧 ID。正常选择和启动仍必须经过 SimDriver。 */
+  public void restoreDisabledAuto(long id) {
+    steps.add(
+        new Step(
+            "禁用恢复旧 Auto " + id,
+            () -> {
+              if (enabled) throw new IllegalStateException("只在禁用时恢复选项");
+              detached = false;
+              DriverStationSim.setDsAttached(true);
+              DriverStationSim.setRobotMode(RobotMode.AUTONOMOUS);
+              DriverStationSim.setOpMode(id);
+            },
+            .10,
+            () ->
+                latest.get("DriverStation/DSAttached", false)
+                    && !latest.get("DriverStation/Enabled", true)
+                    && DriverStationSim.getOpMode() == id));
+  }
+
   public void select(Mode mode, String option) {
     select(Station.BLUE, mode, option);
   }
@@ -79,7 +100,10 @@ public final class SimSession implements LogDataReceiver {
     steps.add(
         new Step(
             "禁用选择 " + option,
-            () -> ds.select(station, mode, option),
+            () -> {
+              ds.select(station, mode, option);
+              detached = false;
+            },
             0.25,
             () ->
                 latest.get("DriverStation/DSAttached", false)
@@ -170,6 +194,10 @@ public final class SimSession implements LogDataReceiver {
 
   public void stopAfterSteps() {
     disable();
+    detach();
+  }
+
+  public void detach() {
     steps.add(
         new Step(
             "断开",

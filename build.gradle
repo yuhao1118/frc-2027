@@ -10,10 +10,24 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-def exercise = providers.gradleProperty('practiceBuild').orNull
-if (exercise != null && exercise != 'practice-v3') {
-    throw new GradleException("未知练习构建 $exercise")
+// 机器人、默认桌面世界和部署地图共用这一个值。桌面覆盖不会改变机器人包。
+def fieldSettings = new Properties()
+file('src/main/navigation/field.properties').withInputStream { fieldSettings.load(it) }
+ext.defaultWorld = fieldSettings.getProperty('world')
+// 与 FieldDefinition 按同一个键取文件。先验证名称，不接受路径或独立的年份名单。
+ext.mapDirectory = { String world ->
+    if (!(world ==~ /practice|[0-9]{4}/)) throw new GradleException("未知场地 $world")
+    def definition = file("src/main/resources/frc/robot/field/${world}.properties")
+    if (!definition.isFile()) throw new GradleException("缺少场地定义 $world")
+    if (world != 'practice') return world
+    def training = new Properties()
+    definition.withInputStream { training.load(it) }
+    def id = training.getProperty('layout')
+    if (!(id ==~ /practice-v[0-9]+/)) throw new GradleException("无效的训练场版号 $id")
+    return id
 }
+def deploymentMap = mapDirectory(defaultWorld)
+if (project.hasProperty('practiceBuild')) throw new GradleException('已统一为单一构建，请去掉 -PpracticeBuild')
 def ROBOT_MAIN_CLASS = 'frc.robot.Main'
 // PathPlanner 只读取 deploy/pathplanner/navgrid.json。所有构建共用一份按场地选图的规则。
 ext.stageNavigation = { Sync stage, String layoutId ->
@@ -24,16 +38,12 @@ ext.stageNavigation = { Sync stage, String layoutId ->
     stage.from('src/main/navigation/PathPlanner-License.txt') { into 'pathplanner' }
 }
 
-// 与 FieldConstants.LAYOUT 同步换季。静态部署与 jar 源码备份消费同一份目录。
-def deploymentMap = exercise ?: '2026'
+// 只下发本场审核过的训练轨迹。静态部署与 jar 内备份共用 Sync 结果。
 def stageDeploy = tasks.register('stageDeploy', Sync) {
-    into layout.buildDirectory.dir("deploy/$deploymentMap")
-    from('src/main/deploy') {
-        exclude 'pathplanner/navgrid.json'
-        if (exercise == null) {
-            exclude 'choreo/practice-*', 'routes.svg'
-        } else {
-            include 'choreo/practice-v3-6766-a-standard-*.traj'
+    into layout.buildDirectory.dir('deploy/robot')
+    if (defaultWorld == 'practice') {
+        from('src/main/deploy') {
+            include "choreo/${deploymentMap}-6766-a-standard-*.traj"
         }
     }
     stageNavigation(delegate, deploymentMap)
@@ -121,8 +131,6 @@ dependencies {
 
 test {
     dependsOn stageDeploy
-    systemProperty 'frc.test.deploymentMap', deploymentMap
-    systemProperty 'frc.test.practiceBuild', exercise != null
     inputs.dir('src/main/navigation')
     inputs.files(stageDeploy)
     // 缩短普通桌面测试的 JIT 预热，给 Phoenix 信号与 5 ms 物理线程留出运行时间。
@@ -148,14 +156,15 @@ wpi.sim.addDriverstation().defaultEnabled = simInput == 'ds'
 
 application.mainClass = ROBOT_MAIN_CLASS
 
-// 布局和路线都随本车构建。实际打包时仅练习版含该资源，旧部署目录不会影响选择。
+// 场地选择随机器人程序打包，旧部署目录不会影响选择。
 processResources {
+    from('src/main/navigation/field.properties') { into 'fields' }
     // 按布局独立寻址，用源图核对部署目录的实际内容。
     from('src/main/navigation') {
-        include '*/navgrid.json', '*/practice.properties'
+        include '*/navgrid.json'
         into 'navigation'
     }
-    from('simulation/fields/practice/practice-v3.json') { into 'fields' }
+    from("simulation/fields/practice/${mapDirectory('practice')}.json") { into 'fields' }
 }
 
 deployArtifact.configureApplication(application)
@@ -164,18 +173,18 @@ wpi.java.configureTestTasks(test)
 apply from: 'gradle/simtest.gradle'
 
 jar {
-    // 按布局的原图核对资源只给桌面类路径。实车包继续只保留所选图备份。
-    exclude 'navigation/**'
-    def training = ['PracticeAuto','DoubleEightOpMode','SlalomOpMode','SprintOpMode','ObstacleOpMode']
-    def examples = ['ArcOpMode','StraightOpMode','ExampleOpMode']
-    def omit = ['PracticeNavigateToGoalOpMode','PracticeThreePostOpMode','OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
-    if (exercise == null) {
-        omit += training
-        exclude 'fields/practice-v3.json'
-    } else {
-        archiveClassifier = 'practice-v3'
-        omit += examples
+    // 运行资源和源码备份都只留本次构建选择的场地定义。
+    exclude { entry ->
+        entry.path.contains('frc/robot/field/') && entry.name.endsWith('.properties') &&
+                entry.name != "${defaultWorld}.properties"
     }
+    if (defaultWorld != 'practice') exclude 'fields/practice-*.json'
+    // 按布局的原图核对资源只给桌面类路径。实车包继续只保留所选图备份。
+    exclude 'navigation/**', 'frc/robot/opmode/utility/ResponseOpModes*.class', 'frc/robot/commands/drive/DriveResponse*.class'
+    // 动态练习目前只在 SIM 放行。历史自动仅供桌面回归和回放。
+    def omit = ['HoldAuto','ArcOpMode','StraightOpMode','ExampleOpMode',
+                'PracticeNavigateToGoalOpMode','PracticeThreePostOpMode',
+                'OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
     omit.each { entry ->
         exclude "frc/robot/opmode/auto/${entry}*.class"
     }
@@ -183,9 +192,11 @@ jar {
     from('src') {
         includeEmptyDirs = false
         omit.each { entry -> exclude "main/java/frc/robot/opmode/auto/${entry}.java" }
+        exclude 'main/java/frc/robot/opmode/utility/ResponseOpModes.java', 'main/java/frc/robot/commands/drive/DriveResponse.java'
         exclude 'simtest/**', 'main/deploy/**', 'main/navigation/**', 'test/**'
         into 'backup/src'
     }
+    from('src/main/navigation/field.properties') { into 'backup/src/main/navigation' }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
 }

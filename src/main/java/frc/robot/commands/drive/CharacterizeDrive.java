@@ -92,6 +92,7 @@ public final class CharacterizeDrive implements Command {
   public void run(Coroutine coroutine) {
     started = clock.getAsDouble();
     result = "RUNNING";
+    Logger.recordOutput("SysId/Result", result);
     while (step()) {
       coroutine.yield();
     }
@@ -101,17 +102,16 @@ public final class CharacterizeDrive implements Command {
   private boolean step() {
     if (!poseState.healthy()) {
       result = "FAULT";
-      drive.stop();
       return false;
     }
     double elapsed = clock.getAsDouble() - started;
-    drive.characterize(options.voltage(elapsed), options.axis() == Options.Axis.STEER);
     Logger.recordOutput("SysId/State", options.logState());
     Logger.recordOutput("SysId/Elapsed", elapsed);
     if (elapsed >= options.duration()) {
       result = "COMPLETE";
       return false;
     }
+    drive.characterize(options.voltage(elapsed), options.axis() == Options.Axis.STEER);
     return true;
   }
 
@@ -119,13 +119,19 @@ public final class CharacterizeDrive implements Command {
   public void onExit() {
     drive.stop();
     Logger.recordOutput("SysId/State", "none");
+    Logger.recordOutput("SysId/RequestedVolts", 0.);
     Logger.recordOutput("SysId/Result", result);
   }
 
   // 被取消时覆盖结果；onExit 先于 onCancel 执行，这里最后写入结果。
   @Override
   public void onCancel() {
-    Logger.recordOutput("SysId/Result", "CANCELLED");
+    result = "CANCELLED";
+    Logger.recordOutput("SysId/Result", result);
+  }
+
+  String result() {
+    return result;
   }
 
   @Override

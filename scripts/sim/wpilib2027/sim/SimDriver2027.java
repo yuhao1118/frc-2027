@@ -36,6 +36,7 @@ public final class SimDriver2027 implements SimDriver {
         switch (mode) {
           case AUTO -> RobotMode.AUTONOMOUS;
           case TELEOP -> RobotMode.TELEOPERATED;
+          case UTILITY -> RobotMode.UTILITY;
         };
     var options = DriverStationSim.getOpModeOptions();
     var matches =

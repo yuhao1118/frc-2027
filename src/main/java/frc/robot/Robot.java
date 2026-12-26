@@ -5,6 +5,7 @@ package frc.robot;
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
+import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -24,6 +25,7 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.SchedulerEvent;
+import org.wpilib.hardware.hal.RobotMode;
 
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
@@ -31,6 +33,19 @@ public class Robot extends LoggedOpModeRobot {
   private final List<String> schedulerEvents = new ArrayList<>();
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
+
+  // 父构造器在扫描返回后立即向 DS 发布。此处只能读取启动参数，不能访问尚未装配的容器。
+  @Override
+  public void addAnnotatedOpModeClasses(Package pkg) {
+    super.addAnnotatedOpModeClasses(pkg);
+    if (!AutoFactory.includeLegacy(Constants.MODE)) {
+      var layout = FieldAssembly.selectedLayout(Constants.MODE);
+      boolean shortCourse = FieldAssembly.selectedShortCourse(Constants.MODE);
+      for (var name : AutoFactory.hiddenAutos(layout, shortCourse)) {
+        removeOpMode(RobotMode.AUTONOMOUS, name);
+      }
+    }
+  }
 
   public Robot() {
     super(Constants.LOOP_PERIOD_SECONDS);
@@ -73,7 +88,8 @@ public class Robot extends LoggedOpModeRobot {
       lights = LightsConfig.combatB();
       elevator = ElevatorConfig.combatB();
     } else {
-      drive = DriveConfig.combatA();
+      if (mode == Mode.SIM) drive = DriveConfig.simulation();
+      else drive = DriveConfig.combatA();
       vision = VisionConfig.combatA();
       lights = LightsConfig.combatA();
       elevator = ElevatorConfig.combatA();
@@ -85,6 +101,7 @@ public class Robot extends LoggedOpModeRobot {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
     Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
+    Logger.recordMetadata("DriveControl", configs.drive.control().toString());
     Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");
     Logger.recordMetadata(
         "CoordinateFrame",

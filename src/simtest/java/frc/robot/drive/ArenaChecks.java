@@ -9,12 +9,12 @@ import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
 import frc.robot.auto.AutoChecks;
 import frc.robot.course.CourseChecks;
-import frc.robot.field.Season;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.Arrays;
 import java.util.List;
+import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Translation2d;
@@ -31,7 +31,11 @@ public final class ArenaChecks {
     var first = run.active().getFirst();
     assertEquals(options.layoutId(), first.data().get("Field/LayoutId", ""));
     if (options.exercise() == Exercise.PATHFIND) fieldEvidence(run, options);
-    assertEquals(2, first.data().get("Field/Schema", 0L));
+    if (options.shortCourse()) {
+      assertEquals(3, first.data().get("Field/Schema", 0L));
+      assertEquals("pathfind-short", first.data().get("Field/Course", ""));
+      assertArrayEquals(new int[] {3, 4, 11, 12}, first.data().get(ARENA + "TagIds", new int[0]));
+    } else assertEquals(2, first.data().get("Field/Schema", 0L));
     assertEquals("MuJoCo", first.output("Simulation/Run/Engine"));
     assertEquals(options.world(), first.output("Simulation/Run/World"));
     assertEquals(options.condition(), first.output("Simulation/Run/Condition"));
@@ -245,7 +249,8 @@ public final class ArenaChecks {
     }
     double wheel = wheelDistance(last, first, radius);
     System.out.printf(
-        "抓地 %s，至 2 m/s %.3f s，峰速 %.3f m/s，制动 %.3f m，滑速峰值 %.3f m/s，最大轮程差 %.3f m，轮程 %.3f m，实移 %.3f m，名义轮程 %.3f m%n",
+        "抓地 %s，至 2 m/s %.3f s，峰速 %.3f m/s，制动 %.3f m，滑速峰值 %.3f m/s，最大轮程差 %.3f m，轮程 %.3f m，实移 %.3f"
+            + " m，名义轮程 %.3f m%n",
         condition,
         frames.get(moving).time() - first.time(),
         frames.stream().mapToDouble(Frame::modelSpeed).max().orElseThrow(),
@@ -323,8 +328,15 @@ public final class ArenaChecks {
 
   private static void fieldEvidence(SimLog run, WorldOptions options) {
     var first = run.active().getFirst();
-    var season = Season.forWorld(options.world());
-    var field = season.layout().loadField();
+    // 以图纸对应的原生围栏版型独立复核，不从被测定义反推期望。
+    var season =
+        switch (options.world()) {
+          case "2024" -> Fields.FRC_2024_CRESCENDO;
+          case "2025" -> Fields.FRC_2025_REEFSCAPE_WELDED;
+          case "2026" -> Fields.FRC_2026_REBUILT_WELDED;
+          default -> throw new IllegalArgumentException("缺少年度验收样本 " + options.world());
+        };
+    var field = season.loadField();
     var boundary = first.data().get(ARENA + "Boundary", Translation2d.struct, new Translation2d[0]);
     assertEquals(5, boundary.length);
     assertEquals(field.getFieldLength(), boundary[2].getX());
@@ -355,10 +367,11 @@ public final class ArenaChecks {
     var first = run.active().getFirst();
     var last = run.active().getLast();
     double line =
-        switch (Season.forWorld(options.world())) {
-          case CRESCENDO -> 6.50;
-          case REEFSCAPE -> 10.00;
-          case REBUILT -> 5.85;
+        switch (options.world()) {
+          case "2024" -> 6.50;
+          case "2025" -> 10.00;
+          case "2026" -> 5.85;
+          default -> throw new IllegalArgumentException("缺少年度通道样本 " + options.world());
         };
     assertTrue(truth(last).getX() > line, "未穿过出口");
     assertTrue(last.modelSpeed() < .10, "出口未停车");
@@ -374,10 +387,10 @@ public final class ArenaChecks {
     if (!options.world().equals("practice")) {
       fieldEvidence(run, options);
       // 端墙到最近接触面，扣掉本车半长。此处保留图纸换算值独立复核。
-      switch (Season.forWorld(options.world())) {
-        case CRESCENDO -> contact(run, "BlueStage0", 2.765);
-        case REEFSCAPE -> contact(run, "BlueReef", 3.2076);
-        case REBUILT -> contact(run, "BlueHub", 3.5787);
+      switch (options.world()) {
+        case "2024" -> contact(run, "BlueStage0", 2.765);
+        case "2025" -> contact(run, "BlueReef", 3.2076);
+        case "2026" -> contact(run, "BlueHub", 3.5787);
       }
       return;
     }

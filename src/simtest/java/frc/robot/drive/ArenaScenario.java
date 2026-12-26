@@ -119,7 +119,7 @@ public final class ArenaScenario {
   public static void obstacle(SimSession s, PoseState pose) {
     for (var c : PracticeStart.values()) {
       String route = "course-" + c.id();
-      s.select(Mode.AUTO, route);
+      s.select(Mode.UTILITY, route);
       s.waitFor(
           "自由场预览 " + route,
           () -> s.output("Auto/Name").equals(route) && s.integer("Auto/Gates") > 0);

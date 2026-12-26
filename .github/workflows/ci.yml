@@ -37,7 +37,7 @@ jobs:
         run: ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
 
       - name: Run teleop simulation
-        run: ./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -Dfrc.sim.vision.streams=false --no-build-cache
+        run: ./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -PsimWorld=practice -Dfrc.sim.vision.streams=false --no-build-cache
 
       - name: Upload teleop evidence on failure
         if: failure()

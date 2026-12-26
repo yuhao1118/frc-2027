@@ -7,8 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.util.ChoreoAllianceFlipUtil;
 import frc.robot.field.FieldAssembly.Startup;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import practice.Practice;
@@ -45,14 +47,60 @@ class FieldStartupTest {
   }
 
   @Test
+  void shortCourseRestoresOnlyItsLocalTagsAndRejectsMixedSchemas() {
+    var input = new Startup(Practice.VERSION);
+    input.schema = 3;
+    var table = new LogTable(0);
+    input.toLog(table);
+    var replay = new Startup(null);
+    replay.fromLog(table);
+    try (var scene = FieldAssembly.start(replay.layout, replay.schema == 3)) {
+      assertTrue(scene.shortCourse());
+      assertEquals(4, scene.field().getTags().size());
+      for (int id : new int[] {3, 4, 11, 12}) assertTrue(scene.field().getTagPose(id).isPresent());
+    }
+    table.put("LayoutId", "sim-FRC_2025_REEFSCAPE_WELDED");
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    table.put("LayoutId", Practice.VERSION);
+    table.put("Course", "unknown");
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    table.put("Schema", 2);
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> FieldAssembly.start("sim-FRC_2025_REEFSCAPE_WELDED", true));
+  }
+
+  @Test
+  void rejectsUnknownKeysAndOtherFenceVersionsBeforeChangingFlipper() {
+    var prior = ChoreoAllianceFlipUtil.getFlipper();
+    for (String world : List.of("", "../field/2025", "2025.properties", "practice-v3", "9999")) {
+      assertThrows(IllegalArgumentException.class, () -> FieldDefinition.forWorld(world, ""));
+    }
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> FieldDefinition.forWorld("2025", FieldAssembly.SHORT_COURSE));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> FieldAssembly.start("sim-FRC_2025_REEFSCAPE_ANDY_MARK"));
+    assertSame(prior, ChoreoAllianceFlipUtil.getFlipper());
+  }
+
+  @Test
   void historicalLayoutsRestoreTheRobotAndWheelForcesAcrossBothSides() {
     var original = ChoreoAllianceFlipUtil.getFlipper();
     var blue =
         new SwerveSample(
             1, 2, 1, .4, 2, 3, .7, 4, 5, .6, new double[] {1, 2, 3, 4}, new double[] {5, 6, 7, 8});
-    for (var season : Season.values()) {
-      try (var loaded = FieldAssembly.start(season.id())) {
-        assertEquals(season.id(), loaded.layoutId());
+    for (var season :
+        List.of(
+            Fields.FRC_2024_CRESCENDO,
+            Fields.FRC_2025_REEFSCAPE_WELDED,
+            Fields.FRC_2026_REBUILT_WELDED)) {
+      String id = "sim-" + season.name();
+      assertEquals(id, FieldDefinition.forWorld(season.season, "").layoutId());
+      try (var loaded = FieldAssembly.start(id)) {
+        assertEquals(id, loaded.layoutId());
         assertTrue(loaded.supportsNavigation());
         var field = loaded.field();
         var red = blue.flipped();
@@ -60,7 +108,7 @@ class FieldStartupTest {
         assertEquals(field.getFieldLength() - 2, red.x, 1e-9);
         assertEquals(preview, red.getPose());
         assertEquals(-2, red.vx, 1e-9);
-        if (season == Season.CRESCENDO) {
+        if (season == Fields.FRC_2024_CRESCENDO) {
           assertEquals(1, red.y, 1e-9);
           assertEquals(3, red.vy, 1e-9);
           assertEquals(-.7, red.omega, 1e-9);

@@ -38,7 +38,7 @@
 
 ## 人辅助验收
 
-手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。自动来自[机器人菜单](../../src/main/deploy/README.md#通用练习路线)，在 DS 选项中切换只改变预览。取消后先开回起点，核实车身、车头与预览重合，再启动。直接重跑可能让定位在新起点、车身还在半路。
+手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。动态 Auto 与固定训练 Utility 来自[机器人菜单](../../src/main/deploy/README.md#通用练习路线)，在 DS 选项中切换只改变预览。取消后先开回起点，核实车身、车头与预览重合，再启动。直接重跑可能让定位在新起点、车身还在半路。
 
 每年固定障碍可用 `./gradlew run -PsimInput=gui -PsimWorld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。历年图不加载训练课程，地面斜坡按平面处理。
 
@@ -52,9 +52,21 @@
 
 ### 用真手柄和本机 FIRST DS
 
-1. 人启动 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=2,2,0"`，也可明确委托 Agent 启停本机 SIM。确认只加载 `halsim_ds_socket`，看到 `DriverStationSocket Initialized` 和机器人启动完成。
-2. 人把真手柄接在这台电脑，打开 FIRST DS，核实目标 **127.0.0.1**、通信正常、手柄在 0 号口。选蓝方。保持禁用，拨杆、按键、松开，观察本机程序实际读到的 [Driver 输入](../reference/logging.md)。确认 `Connected` 为真、前推 `Forward` 为正、松开回零、按钮按压与释放对应。
-3. 人选 Teleoperated 下的 `Teleop`，或按[摆车表](../../simulation/fields/practice/README.md#第一次开车)先到起点再选 Autonomous 下的练习项目。核实所选项后启动机器人，按[场景](../reference/verification-scenarios.md)操作。结束松键回中、禁用、确认停车，再由启动者 `Ctrl+C` 停本次 SIM。交回启动输出指向的日志和操作时段。该路径能测外设，车辆运动仍来自仿真。
+1. 人启动 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"`，也可明确委托 Agent 启停本机 SIM。确认只加载 `halsim_ds_socket`，看到 `DriverStationSocket Initialized` 和机器人启动完成。
+2. 人把真手柄接在这台电脑，打开 FIRST DS，核实目标 **127.0.0.1**、通信正常、手柄在 0 号口。选蓝方。保持禁用，拨杆、按键、松开，观察本机程序实际读到的 [Driver 输入](../reference/logging.md)。确认 `Connected` 为真、前推 `Forward` 为正、右推 `Left` 为负、松开回零、按钮按压与释放对应。
+3. 在禁用时选下表的模式并确认预览。动态任务使用当前融合位置，等 `RobotState/Pose/Precise` 成立，Auto 再核对 `Pathfinding/Ready` 和原因。启动后保持观察，随时可以禁用。切换项目先禁用，重摆初始位置要先停本次 SIM。
+4. 结束时松键回中、禁用并确认停车。由启动者按 `Ctrl+C` 停本次 SIM，交回启动输出里的日志和操作时段。这条路径能检查外设，车辆运动来自仿真。
+
+| 体验 | 摆车参数，与上面第一步的参数互换 | 操作 |
+| --- | --- | --- |
+| 手动 | `"-Dfrc.sim.pose=5,4,0"` | Teleoperated → Teleop。左杆推向要去的场地方向，右杆转车头。RB 慢速，Y 保向，A 锁轮。Start 和 LB 都不会改前方。仅有对位点时，左面键完整对位、右面键侧向对位。历年场地不绑定这两个键 |
+| 手动途中寻路 | 同上 | 原地停稳、摇杆回中，按住 Back / View。松开、推杆或锁轮可接管。再试要先松开所有辅助键 |
+| 自动去绿框 | 同上 | Autonomous → `practice-pathfind`。禁用时预览，启动时从当前位置规划。已在终点时重新摆车再试 |
+| 三桩 | `"-Dfrc.sim.pose=1.2,4,0"` | Autonomous → `practice-three-post`。在放线框内起步 |
+| 短程 | `-Pcourse=pathfind-short` | 用 Back 或 `practice-pathfind` 从 (6.3,3.1) 去 (9.9,3.1)，终点车头朝场地 −45°。使用训练场原图和通用运动约束，只用局部标记，Auto 仅显示单目标 |
+| 固定训练 | `-Pcourse=double-eight` | Utility → Course → `course-double-eight`。其余三项查[起点表](../../src/main/deploy/README.md#通用练习路线) |
+
+蓝方前推沿场地 +X，右推沿 −Y。红方两个方向一起反转。联盟未知时手动的角度偏移为零，自动练习仍需确认蓝方。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。
 
 ### 用键盘和 SimGUI
 

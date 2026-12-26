@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import choreo.trajectory.SwerveSample;
 import choreo.trajectory.Trajectory;
 import choreo.util.ChoreoAllianceFlipUtil;
+import frc.robot.Constants.Mode;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,21 +60,33 @@ class FieldTest {
 
   @Test
   void choreoFlipperMatchesLoadedField() {
-    // 换边由 Choreo 按它的场地常量完成，这里确认它与项目加载的官方布局一致。
-    var field = FieldAssembly.create();
-    var flipper = ChoreoAllianceFlipUtil.getFlipper();
-    assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
-    assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
+    try (var layout = FieldAssembly.start(Mode.COMBAT_A)) {
+      var field = layout.field();
+      var flipper = ChoreoAllianceFlipUtil.getFlipper();
+      assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
+      assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
+    }
   }
 
   @Test
   void alignmentPoseMovesToRedSideAndBack() {
-    var flipper = ChoreoAllianceFlipUtil.getFlipper();
-    var blue = FieldTransforms.alignmentPose(false);
-    assertEquals(FieldConstants.ALIGN_PRACTICE_POSE, blue);
-    var red = FieldTransforms.alignmentPose(true);
-    assertRotatedAboutFieldCenter(blue, red, flipper);
-    assertEquals(blue, FieldTransforms.forAlliance(red, true));
+    try (var layout = NavigationFixture.practiceLayout()) {
+      var blue = layout.alignmentPose().orElseThrow();
+      assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), blue);
+      assertEquals(.60, layout.approachMeters());
+      var red = FieldTransforms.forAlliance(blue, true);
+      assertRotatedAboutFieldCenter(blue, red, ChoreoAllianceFlipUtil.getFlipper());
+      assertEquals(blue, FieldTransforms.forAlliance(red, true));
+    }
+  }
+
+  @Test
+  void historicalFieldsNeverInheritPracticeAlignment() {
+    for (String year : List.of("2024", "2025", "2026")) {
+      try (var layout = FieldAssembly.start(FieldDefinition.forWorld(year, "").layoutId())) {
+        assertTrue(layout.alignmentPose().isEmpty(), year);
+      }
+    }
   }
 
   @Test

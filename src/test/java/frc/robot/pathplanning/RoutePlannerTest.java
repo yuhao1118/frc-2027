@@ -11,8 +11,9 @@ import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.path.Waypoint;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.field.NavigationFixture;
-import frc.robot.field.Season;
+import frc.robot.opmode.auto.PracticeRoutes;
 import frc.robot.pathplanning.RoutePlanner.Point;
 import frc.robot.pathplanning.RoutePlanner.Request;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
@@ -78,7 +79,7 @@ class RoutePlannerTest {
   void explicitStopRebuildsOnlyTheRemainderFromMeasuredPose() {
     var stop = new Point(pose(MID), true, true, 2, 2);
     var goal = new Point(pose(GOAL), true, true, 2, 2);
-    var request = new Request("stops", FieldAssembly.PRACTICE, List.of(stop, goal), false);
+    var request = new Request("stops", FieldAssembly.PRACTICE, List.of(stop, goal));
     planner.planRoute(request, 0, START);
     var zero = new ChassisVelocities();
     assertTrue(planner.tryBuildPlan(pose(START), zero).isEmpty());
@@ -102,9 +103,9 @@ class RoutePlannerTest {
       points.add(
           new Point(pose(new Translation2d(15.1, 1.5 + .15 * (i + 1))), true, i == 31, 2, 2));
     }
-    var request = new Request("max", FieldAssembly.PRACTICE, points, false);
+    var request = new Request("max", FieldAssembly.PRACTICE, points);
     points.add(new Point(pose(GOAL), true, true, 2, 2));
-    assertFalse(planner.ready(new Request("extra", FieldAssembly.PRACTICE, points, false)));
+    assertFalse(planner.ready(new Request("extra", FieldAssembly.PRACTICE, points)));
     assertTrue(planner.ready(request));
     planner.planRoute(request, 0, START);
     var zero = new ChassisVelocities();
@@ -122,7 +123,7 @@ class RoutePlannerTest {
   @Test
   void threePostPlansFromMeasuredStartAndKeepsAllGates() {
     var points = new ChoreoPathLoader().loadWaypoints("practice-three-post", Mode.SIM);
-    var request = new Request("practice-three-post", FieldAssembly.PRACTICE, points, true);
+    var request = PracticeRoutes.threePost(planner.map(), points);
     assertTrue(planner.ready(request));
     var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
     planner.planRoute(request, 0, start.getTranslation());
@@ -143,6 +144,16 @@ class RoutePlannerTest {
         gate++;
     }
     assertEquals(8, gate);
+    double[] tangents = {90, 0, -90, 0, 90, 0, -90, 180};
+    for (int i = 0; i < tangents.length; i++) {
+      var direction = Rotation2d.fromDegrees(tangents[i]);
+      assertTrue(
+          planner.advancing(
+              request, i, new ChassisVelocities(direction.getCos(), direction.getSin(), 0)));
+      assertFalse(
+          planner.advancing(
+              request, i, new ChassisVelocities(-direction.getCos(), -direction.getSin(), 0)));
+    }
     assertTrue(plan.duration() < 14);
     var a = new Translation2d(1.1, 5);
     var b = new Translation2d(3, 5);
@@ -151,13 +162,35 @@ class RoutePlannerTest {
   }
 
   @Test
+  void threePostSearchExclusionsDoNotCarryOverToTheNextGoal() {
+    var points = new ChoreoPathLoader().loadWaypoints("practice-three-post", Mode.SIM);
+    var request = PracticeRoutes.threePost(planner.map(), points);
+    var start = new Translation2d(3, 5);
+    var post = new Translation2d(2, 5);
+    assertTrue(planner.map().isCellFree(post));
+    // 从第一根桩的另一侧起步，让首段无法直连，检查真正提交给搜索器的排除格。
+    planner.planRoute(request, 0, start);
+    assertTrue(planner.tryBuildPlan(pose(start), new ChassisVelocities()).isEmpty());
+    assertEquals(1, rig.submitted);
+    assertTrue(rig.guards.stream().anyMatch(cell -> cell.getFirst().getDistance(post) < .2));
+    rig.offer(start, post, rig.goal);
+    planner.readInputs();
+    assertTrue(planner.tryBuildPlan(pose(start), new ChassisVelocities()).isEmpty());
+    assertEquals("BLOCKED_PATH", planner.rejected());
+
+    planner.planToGoal(start, false);
+    assertEquals(2, rig.submitted);
+    assertTrue(rig.guards.stream().noneMatch(cell -> cell.getFirst().getDistance(post) < .2));
+    assertTrue(planner.canTraverse(null, start, post));
+  }
+
+  @Test
   void rejectsWrongLayoutAndLateBlockedPointBeforeStarting() {
     var goal = new Point(pose(GOAL), true, true, 1, 1);
     var blocked = new Point(pose(new Translation2d(8.25, 4)), true, true, 1, 1);
-    assertFalse(planner.ready(new Request("wrong", "unknown", List.of(goal), false)));
+    assertFalse(planner.ready(new Request("wrong", "unknown", List.of(goal))));
     assertFalse(
-        planner.ready(
-            new Request("blocked", FieldAssembly.PRACTICE, List.of(goal, blocked), false)));
+        planner.ready(new Request("blocked", FieldAssembly.PRACTICE, List.of(goal, blocked))));
   }
 
   private static Pose2d pose(Translation2d translation) {
@@ -203,11 +236,22 @@ class RoutePlannerTest {
     var far = new Translation2d(15.01, 1.41);
     assertTrue(planner.map().sharesGridCell(START, far));
     reject("WRONG_START", START, far, MID, GOAL);
+    assertEquals(2, rig.submitted);
+    assertEquals(START, rig.start);
+    assertEquals(GOAL, rig.goal);
+    reject("WRONG_START", START, far, MID, GOAL);
+    reject("WRONG_START", START, GOAL, MID, GOAL);
+    assertEquals(2, rig.submitted);
+    assertEquals(1, planner.requestId());
     var nearEdge = new Translation2d(15.199, 1.5);
     planner.planToGoal(nearEdge, false);
     reject("WRONG_START", nearEdge, new Translation2d(15.201, 1.5), MID, GOAL);
+    assertEquals(3, rig.submitted);
     planner.planToGoal(START, false);
-    reject("START_DRIFT", new Translation2d(15.1, 1.551), START, MID, GOAL);
+    var drifted = new Translation2d(15.1, 1.551);
+    reject("WRONG_START", drifted, far, MID, GOAL);
+    reject("START_DRIFT", drifted, START, MID, GOAL);
+    assertEquals(4, rig.submitted);
     var now = new Pose2d(15.1, 1.54, Rotation2d.fromDegrees(8));
     rig.offer(
         new Translation2d(15.12, 1.5),
@@ -261,7 +305,7 @@ class RoutePlannerTest {
 
   @Test
   void narrowCorridorKeepsBothSidesAvailableToThePlanner() {
-    var map = NavigationFixture.load(Season.forWorld("2026").id(), "2026");
+    var map = NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026");
     var search = new PathfindingRig(map);
     search.planner.planToGoal(new Translation2d(2.25, 4.05), false);
     var margins = search.guards.stream().map(pair -> pair.getFirst()).toList();
@@ -335,6 +379,7 @@ class RoutePlannerTest {
     runSearch(root, "bad");
     Files.write(file, Files.readAllBytes(Path.of("src/main/navigation/practice-v3/navgrid.json")));
     runSearch(root, "practice");
+    runSearch(root, "short");
   }
 
   private static void runSearch(Path root, String scenario) throws Exception {
@@ -366,6 +411,10 @@ class RoutePlannerTest {
 
   public static void main(String[] args) throws Exception {
     hal();
+    // 子进程的部署目录只摆了训练场图，不受当次实车构建选图影响。
+    System.setProperty("frc.field", "practice");
+    boolean shortCourse = args[0].equals("short");
+    if (shortCourse) System.setProperty("frc.sim.course", FieldAssembly.SHORT_COURSE);
     for (int i = 0; i < 2; i++) {
       var state = new PoseState(Timer::getTimestamp);
       try (var layout = FieldAssembly.start(Mode.SIM);
@@ -382,7 +431,7 @@ class RoutePlannerTest {
         assertEquals(i, workers());
         var route = RoutePlanner.create(Mode.SIM, layout, drive);
         assertEquals(0, route.requestId());
-        if (!args[0].equals("practice")) {
+        if (!shortCourse && !args[0].equals("practice")) {
           assertFalse(route.map().ready());
           assertTrue(route.map().error().contains("navgrid.json"));
           assertEquals(0, workers());
@@ -390,33 +439,61 @@ class RoutePlannerTest {
         }
         assertTrue(route.map().ready(), route.map().error());
         assertEquals(1, workers());
-        if (i == 0) {
-          var start = new Pose2d(5, 4, Rotation2d.ZERO);
-          route.planToGoal(start.getTranslation(), false);
-          long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
-          while (true) {
-            route.readInputs();
-            var path = route.tryBuildPlan(start, new ChassisVelocities());
-            if (path.isPresent()) {
-              var poses = path.get().poses();
-              assertEquals(start, poses[0]);
-              assertEquals(route.map().goal(), poses[poses.length - 1]);
-              assertFalse(route.map().isSegmentFree(start.getTranslation(), GOAL));
-              for (int p = 1; p < poses.length; p++) {
-                assertTrue(
-                    route
-                        .map()
-                        .isSegmentFree(poses[p - 1].getTranslation(), poses[p].getTranslation()));
-              }
-              break;
-            }
-            assertFalse(route.failed());
-            assertTrue(System.nanoTime() < timeout, route.rejected());
-            Thread.sleep(10);
-          }
+        var model = drive.driveModel();
+        var limits = TrajectoryConstants.navigationLimits(model, Drive.robotConfig(model));
+        assertEquals(limits.maxVelocityMPS(), route.limits().maxVelocityMPS());
+        assertEquals(limits.maxAccelerationMPSSq(), route.limits().maxAccelerationMPSSq());
+        assertEquals(
+            limits.maxAngularVelocityRadPerSec(), route.limits().maxAngularVelocityRadPerSec());
+        assertEquals(
+            limits.maxAngularAccelerationRadPerSecSq(),
+            route.limits().maxAngularAccelerationRadPerSecSq());
+        if (shortCourse) {
+          assertTrue(route.map().matches(FieldAssembly.PRACTICE, FieldAssembly.SHORT_COURSE));
+          assertEquals(new Pose2d(9.9, 3.1, Rotation2d.fromDegrees(-45)), route.map().goal());
+          var start = new Translation2d(6.3, 3.1);
+          var formerBoundary = new Translation2d(5.7, 3.1);
+          assertTrue(route.canTraverse(null, formerBoundary, formerBoundary));
+          assertTrue(route.canTraverse(null, start, formerBoundary));
+          assertFalse(route.canTraverse(null, start, new Translation2d(8.25, 3.1)));
+          assertFalse(route.canTraverse(null, start, route.map().goal().getTranslation()));
+          // 保留默认起点及两侧偏航起步。其余摆位用于选定短程目标时的验收。
+          navigate(route, new Pose2d(start, Rotation2d.ZERO));
+          navigate(route, new Pose2d(6.1, 3.3, Rotation2d.fromDegrees(10)));
+          navigate(route, new Pose2d(6.5, 2.9, Rotation2d.fromDegrees(-10)));
+          assertEquals(1, workers());
+          return;
         }
-        route.cancel();
+        // 同一进程内再次按 Back。两个实测起点在同一格，间距超过候选允许的 10 cm。
+        var start = new Pose2d(5.00079, 3.99948, Rotation2d.ZERO);
+        if (i == 1) start = new Pose2d(5.11639, 3.85910, Rotation2d.ZERO);
+        navigate(route, start);
       }
     }
+  }
+
+  private static void navigate(RoutePlanner route, Pose2d start) throws InterruptedException {
+    route.planToGoal(start.getTranslation(), false);
+    long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+    while (true) {
+      route.readInputs();
+      var path = route.tryBuildPlan(start, new ChassisVelocities());
+      if (path.isPresent()) {
+        var poses = path.get().poses();
+        assertEquals(start, poses[0]);
+        assertEquals(route.map().goal(), poses[poses.length - 1]);
+        assertFalse(
+            route.map().isSegmentFree(start.getTranslation(), route.map().goal().getTranslation()));
+        for (int p = 1; p < poses.length; p++) {
+          assertTrue(
+              route.canTraverse(null, poses[p - 1].getTranslation(), poses[p].getTranslation()));
+        }
+        break;
+      }
+      assertFalse(route.failed());
+      assertTrue(System.nanoTime() < timeout, () -> start + " " + route.rejected());
+      Thread.sleep(10);
+    }
+    route.cancel();
   }
 }

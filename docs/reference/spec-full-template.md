@@ -47,7 +47,9 @@
 
 ## 6. 修订与交付
 
-| Revision | 改变了什么 | 文档同步 | 用户确认 |
+续改按[修订规则](../../docs/guidance/spec-driven-development.md#4-修正与再评审)核对历次用户意图。写明受影响项由哪条需求和验收承接、还缺什么，暂缓写恢复条件，撤回写用户依据。范围冲突随本版提请决定，交付时复核未完成项。
+
+| Revision | 改变与原需求去向 | 文档同步 | 用户确认 |
 | --- | --- | --- | --- |
 | r1 | 初版 | spec、plan、research、tasks、test-plan | 待 review |
 

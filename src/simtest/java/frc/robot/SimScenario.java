@@ -12,6 +12,7 @@ import frc.robot.course.PathfindChecks;
 import frc.robot.course.PathfindScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
+import frc.robot.drive.CalibrationChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
 import frc.robot.drive.RampChecks;
@@ -42,8 +43,33 @@ record SimScenario(
     this(name, description, actions, checks, Exercise.STANDARD);
   }
 
+  private static SimScenario response(
+      String name, String description, String option, double travelMeters) {
+    return new SimScenario(
+        name,
+        description,
+        (s, pose) -> DriveScenario.response(s, pose, option),
+        List.of(run -> CalibrationChecks.response(run, option, travelMeters)),
+        Exercise.RESPONSE);
+  }
+
+  private static SimScenario cancelSysId(
+      String name, String description, String option, boolean steer) {
+    return new SimScenario(
+        name,
+        description,
+        (s, pose) -> DriveScenario.cancelSysId(s, pose, option),
+        List.of(run -> CalibrationChecks.cancelled(run, option, steer)),
+        Exercise.RESPONSE);
+  }
+
   private static final List<SimScenario> SCENARIOS =
       List.of(
+          response("steer-response", "静止定角响应与回中", "SteerResponse", 0),
+          response("drive-response-forward", "行走正向两米并制动", "DriveResponseForward", 2),
+          response("drive-response-reverse", "行走反向两米并制动", "DriveResponseReverse", -2),
+          cancelSysId("sysid-drive-cancel", "取消行走电压辨识", "SysIdDriveQuasistaticForward", false),
+          cancelSysId("sysid-steer-cancel", "取消转向电压辨识", "SysIdSteerQuasistaticForward", true),
           new SimScenario(
               "example",
               "去程停车、电梯就绪、原路返回",
@@ -157,6 +183,12 @@ record SimScenario(
               PathfindScenarios::threePost,
               List.of(PathfindChecks::threePost)),
           new SimScenario(
+              "pathfind-menu",
+              "核对普通桌面自动菜单、预览切换与驾驶站重连",
+              PathfindScenarios::menu,
+              List.of(PathfindChecks::menu),
+              Exercise.MANUAL),
+          new SimScenario(
               "pathfind-auto",
               "从当前摆位绕障到绿框",
               (s, p) -> PathfindScenarios.complete(s, p, true),
@@ -186,6 +218,11 @@ record SimScenario(
                   r -> PathfindChecks.denied(r, 1, "RED_ALLIANCE"),
                   r -> PathfindChecks.denied(r, 0, "UNKNOWN_ALLIANCE"))),
           new SimScenario(
+              "pathfind-blind",
+              "短程无局部视觉基准时拒绝运动",
+              PathfindScenarios::blind,
+              List.of(r -> PathfindChecks.denied(r, 4, "POSE_NOT_PRECISE"))),
+          new SimScenario(
               "pathfind-blocked-start",
               "已定位但起点落入禁行格",
               PathfindScenarios::blocked,
@@ -205,6 +242,12 @@ record SimScenario(
                   r -> PathfindChecks.cancel(r, "DISABLED"),
                   PathfindChecks::disableAuto,
                   PathfindChecks::resumed)),
+          new SimScenario(
+              "course-unreviewed",
+              "历年场地拒绝未核准的固定穿桩",
+              (s, pose) -> CourseScenarios.unreviewed(s),
+              List.of(CourseChecks::unreviewed),
+              Exercise.PATHFIND),
           new SimScenario(
               "course-select",
               "切换路线预览、拒绝红方与未知联盟，再恢复蓝方",
@@ -259,6 +302,8 @@ record SimScenario(
   }
 
   List<Consumer<SimLog>> checks(WorldOptions options) {
+    if (options.shortCourse() && name.equals("pathfind-teleop"))
+      return List.of(PathfindChecks::teleop);
     if (exercise == Exercise.RAMP && options.condition().equals("disable"))
       return List.of(RampChecks::verify, RampChecks::restart);
     return checks;

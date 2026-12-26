@@ -25,6 +25,7 @@ import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
@@ -36,10 +37,22 @@ import org.wpilib.util.Pair;
 public final class RoutePlanner {
   public record Point(Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel) {}
 
-  /** 起点不在任务表里，启动时才由 PoseState 提供。 */
-  public record Request(String name, String layout, List<Point> points, boolean local) {
+  /** 起点在启动时由 PoseState 提供。切向按门排列，排除格只提示搜索，线段还须逐段通过检查。 */
+  public record Request(
+      String name,
+      String layout,
+      List<Point> points,
+      List<Rotation2d> tangents,
+      List<Translation2d> excludedCells,
+      BiPredicate<Translation2d, Translation2d> allowsSegment) {
     public Request {
       points = List.copyOf(points);
+      tangents = List.copyOf(tangents);
+      excludedCells = List.copyOf(excludedCells);
+    }
+
+    public Request(String name, String layout, List<Point> points) {
+      this(name, layout, points, List.of(), List.of(), (a, b) -> true);
     }
 
     public Pose2d goal() {
@@ -57,6 +70,7 @@ public final class RoutePlanner {
 
   private static final Translation2d[] EMPTY = new Translation2d[0];
   private static final double GOAL_TOLERANCE = .001;
+  private static final double MAX_START_DRIFT_METERS = .05;
 
   // 构造即启动 daemon，库没有关闭 API。每个 SIM 进程只装载一张地图。
   private static final class Search {
@@ -101,17 +115,12 @@ public final class RoutePlanner {
   private final List<PathPoint> samples = new ArrayList<>();
   private final List<Integer> anchors = new ArrayList<>();
   private final List<Rotation2d> crossingDirections = new ArrayList<>();
-  private final double[] bounds;
-  private final double[] directions;
-  private final double exclusion;
-  private final List<Translation2d> restrictedCells = new ArrayList<>();
-  // 0.90 m 方形练习车的外接半径，加独立验收要求的 5 cm。
-  private static final double EDGE = Math.hypot(.45, .45) + .05;
   private final List<Translation2d> margins = new ArrayList<>();
   private final PathInputsAutoLogged inputs = new PathInputsAutoLogged();
   private Translation2d start;
   private int requestId;
   private String rejected = "";
+  private boolean startRefreshAttempted;
   private String submitError = "";
 
   public static RoutePlanner create(Mode mode, FieldAssembly layout, Drive drive) {
@@ -144,30 +153,23 @@ public final class RoutePlanner {
     this.search = search;
     end = new GoalEndState(0, map.goal().getRotation());
     destination = map.goal();
-    bounds = map.bounds();
-    directions = map.directions();
-    exclusion = EDGE + map.postRadius();
     if (map.ready()) collectSearchHints();
   }
 
-  // 开局按行扫描一次。两类提示分开保存，只有局部路线才限制在练习区内。
+  // 开局只扫描原图，任务附加的排除格在提交搜索时叠加。
   private void collectSearchHints() {
     for (int row = 1; row < map.rows() - 1; row++) {
       for (int col = 1; col < map.columns() - 1; col++) {
-        if (!map.isCellFree(col, row)) continue;
-        var center = map.cellCenter(col, row);
-        if (needsCornerMargin(col, row)) margins.add(center);
-        if (map.practice() && !insideCourse(center)) restrictedCells.add(center);
+        if (map.isCellFree(col, row) && needsCornerMargin(col, row))
+          margins.add(map.cellCenter(col, row));
       }
     }
   }
 
   // 只在凸角的外法向留一格搜索余量，不能把整面平墙往外推。
   private boolean needsCornerMargin(int x, int y) {
-    return besideCorner(x - 1, y)
-        || besideCorner(x + 1, y)
-        || verticalMargin(x, y, -1)
-        || verticalMargin(x, y, 1);
+    if (besideCorner(x - 1, y) || besideCorner(x + 1, y)) return true;
+    return verticalMargin(x, y, -1) || verticalMargin(x, y, 1);
   }
 
   private boolean besideCorner(int x, int y) {
@@ -181,21 +183,6 @@ public final class RoutePlanner {
     if (!map.isCellFree(x - 1, row) && !map.isCellFree(x + 1, row)) return false;
     for (int step = 1; step <= 3; step++) {
       if (!map.isCellFree(x, y - step * side)) return false;
-    }
-    return true;
-  }
-
-  private boolean insideBounds(Translation2d point) {
-    return point.getX() >= bounds[0] + EDGE
-        && point.getY() >= bounds[1] + EDGE
-        && point.getX() <= bounds[2] - EDGE
-        && point.getY() <= bounds[3] - EDGE;
-  }
-
-  private boolean insideCourse(Translation2d center) {
-    if (!insideBounds(center)) return false;
-    for (var post : map.posts()) {
-      if (post.getDistance(center) < exclusion) return false;
     }
     return true;
   }
@@ -222,6 +209,7 @@ public final class RoutePlanner {
   }
 
   private void submit(Translation2d position, Pose2d target) {
+    startRefreshAttempted = false;
     start = position;
     destination = target;
     end = new GoalEndState(0, target.getRotation());
@@ -229,9 +217,7 @@ public final class RoutePlanner {
     var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
     var goal = target.getTranslation();
     addSearchObstacles(guards, margins, start, goal);
-    if (task != null && task.local()) {
-      addSearchObstacles(guards, restrictedCells, start, goal);
-    }
+    if (task != null) addSearchObstacles(guards, task.excludedCells(), start, goal);
 
     try {
       search.setDynamicObstacles(guards, start);
@@ -330,7 +316,7 @@ public final class RoutePlanner {
     if (start == null || !inputs.newPath || failed()) return Optional.empty();
     inputs.newPath = false;
     long before = System.nanoTime();
-    String issue = checkPoints(inputs.points, pose.getTranslation());
+    String issue = checkCandidateAndRefreshStaleStart(pose.getTranslation());
     Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
     if (!issue.isEmpty()) {
       rejected = issue;
@@ -459,26 +445,43 @@ public final class RoutePlanner {
     return new Plan(follower, duration, poses);
   }
 
-  private String checkPoints(Translation2d[] points, Translation2d current) {
+  private String checkCandidateAndRefreshStaleStart(Translation2d current) {
+    var points = inputs.points;
     if (points.length < 2) return "EMPTY_PATH";
-    if (!map.isCellFree(points[0])
-        || !map.sharesGridCell(start, points[0])
-        || points[0].getDistance(start) > .10) {
+    if (!map.isCellFree(points[0]) || !map.sharesGridCell(start, points[0])) return "WRONG_START";
+    boolean withinStartTolerance = current.getDistance(start) <= MAX_START_DRIFT_METERS;
+    if (points[0].getDistance(start) > .10) {
+      // LocalADStar 同格时不更新精确起点。刷新后仍拒绝旧候选，不重置请求号和计时。
+      if (withinStartTolerance) refreshStaleStart();
       return "WRONG_START";
     }
-    if (current.getDistance(start) > .05) return "START_DRIFT";
+    if (!withinStartTolerance) return "START_DRIFT";
     var goal = destination.getTranslation();
     var last = points[points.length - 1];
     if (!map.isCellFree(last) || goal.getDistance(last) > GOAL_TOLERANCE) return "WRONG_GOAL";
-    if (!map.isSegmentFree(current, points[0]) || !map.isSegmentFree(last, goal))
+    if (!canTraverse(task, current, points[0]) || !canTraverse(task, last, goal))
       return "BLOCKED_CONNECTION";
     for (int i = 1; i < points.length; i++) {
       if (points[i].getDistance(points[i - 1]) < 1e-6) return "DUPLICATE_POINT";
-      if (!map.isSegmentFree(points[i - 1], points[i])) return "BLOCKED_PATH";
+      if (!canTraverse(task, points[i - 1], points[i])) return "BLOCKED_PATH";
     }
-    if (current.getDistance(points[1]) < 1e-6 || !map.isSegmentFree(current, points[1]))
+    if (current.getDistance(points[1]) < 1e-6 || !canTraverse(task, current, points[1]))
       return "BLOCKED_JOIN";
     return "";
+  }
+
+  private void refreshStaleStart() {
+    var goal = destination.getTranslation();
+    if (search == null || startRefreshAttempted || map.sharesGridCell(start, goal)) return;
+    startRefreshAttempted = true;
+    try {
+      // 借已知可用的目标格切换缓存，随即恢复本次请求的两个端点。
+      search.setStartPosition(goal);
+      search.setStartPosition(start);
+      search.setGoalPosition(goal);
+    } catch (RuntimeException failure) {
+      submitError = failure.toString();
+    }
   }
 
   private boolean validTrajectory(PathPlannerTrajectory trajectory, Pose2d pose) {
@@ -502,18 +505,12 @@ public final class RoutePlanner {
         && trajectory.getInitialPose().equals(pose)
         && previous.getDistance(goal.getTranslation()) <= GOAL_TOLERANCE
         && Math.abs(last.getRotation().minus(goal.getRotation()).getRadians()) <= 1e-6
-        && map.isSegmentFree(previous, goal.getTranslation());
+        && canTraverse(task, previous, goal.getTranslation());
   }
 
   public boolean canTraverse(Request request, Translation2d a, Translation2d b) {
     if (!map.isSegmentFree(a, b)) return false;
-    if (request == null || !request.local()) return true;
-    // 矩形内两点的连线仍在矩形内，但可能从桩中间穿过。
-    if (!map.practice() || !insideBounds(a) || !insideBounds(b)) return false;
-    for (var post : map.posts()) {
-      if (FieldGeometry.distanceToSegment(post, a, b) < exclusion) return false;
-    }
-    return true;
+    return request == null || request.allowsSegment().test(a, b);
   }
 
   public boolean ready(Request request) {
@@ -521,8 +518,11 @@ public final class RoutePlanner {
         || request.points().size() > 32
         || !request.points().getLast().stop()) return false;
     if (!map.matches(request.layout())) return false;
-    if (request.local() && (!map.practice() || directions.length != request.points().size()))
+    if (!request.tangents().isEmpty() && request.tangents().size() != request.points().size())
       return false;
+    for (var direction : request.tangents()) {
+      if (!Double.isFinite(direction.getRadians())) return false;
+    }
     for (var point : request.points()) {
       var position = point.pose().getTranslation();
       if (!canTraverse(request, position, position)
@@ -564,7 +564,7 @@ public final class RoutePlanner {
 
   private Optional<Plan> advanceRoute(Pose2d pose, ChassisVelocities velocity) {
     if (failed() || invalidSection()) return Optional.empty();
-    if (origin.getDistance(pose.getTranslation()) > .05
+    if (origin.getDistance(pose.getTranslation()) > MAX_START_DRIFT_METERS
         || !canTraverse(task, origin, pose.getTranslation())) {
       rejected = "START_DRIFT";
       return Optional.empty();
@@ -597,7 +597,7 @@ public final class RoutePlanner {
     return Optional.empty();
   }
 
-  // 先尝试平滑直连。需要绕障时只提交一次搜索，后续周期再检查候选。
+  // 先尝试平滑直连。需要绕障时提交搜索，后续周期再检查候选。
   private boolean connectWaypoint(Point point) {
     var from = samples.getLast().position;
     if (start == null) {
@@ -608,7 +608,7 @@ public final class RoutePlanner {
 
     if (!inputs.newPath) return false;
     inputs.newPath = false;
-    rejected = checkPoints(inputs.points, from);
+    rejected = checkCandidateAndRefreshStaleStart(from);
     if (!rejected.isEmpty()) return false;
     if (!detour(inputs.points, point)) {
       rejected = "BLOCKED_JOIN_" + (next + 1);
@@ -619,7 +619,7 @@ public final class RoutePlanner {
   }
 
   private Rotation2d exitDirection(Translation2d from, Translation2d to, Point point) {
-    if (task.local()) return Rotation2d.fromDegrees(directions[next]);
+    if (!task.tangents().isEmpty()) return task.tangents().get(next);
     if (point.stop()) return to.minus(from).getAngle().orElseThrow();
     var after = task.points().get(next + 1).pose().getTranslation();
     return after.minus(from).getAngle().orElseThrow();
@@ -659,7 +659,7 @@ public final class RoutePlanner {
     positions[positions.length - 1] = point.pose().getTranslation();
     var outgoing =
         exitDirection(positions[positions.length - 2], positions[positions.length - 1], point);
-    if (!point.stop() || task.local()) {
+    if (!point.stop() || !task.tangents().isEmpty()) {
       var actual =
           positions[positions.length - 1]
               .minus(positions[positions.length - 2])

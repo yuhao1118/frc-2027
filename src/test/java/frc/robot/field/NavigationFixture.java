@@ -6,10 +6,16 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.field.FieldAssembly.MapInputs;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class NavigationFixture {
   private NavigationFixture() {}
+
+  public static FieldAssembly practiceLayout() {
+    return FieldAssembly.start(FieldAssembly.PRACTICE);
+  }
 
   public static Grid practice() {
     return load(FieldAssembly.PRACTICE, FieldAssembly.PRACTICE);
@@ -17,7 +23,7 @@ public final class NavigationFixture {
 
   /** 在绿框前封一格，构造两端空闲而短连线切角的场景。 */
   public static Grid blockedApproach() {
-    try (var layout = FieldAssembly.start(FieldAssembly.PRACTICE)) {
+    try (var layout = practiceLayout()) {
       var inputs = new MapInputs();
       inputs.read(layout.layoutId(), file(FieldAssembly.PRACTICE));
       var json = JsonParser.parseString(inputs.json).getAsJsonObject();
@@ -29,6 +35,10 @@ public final class NavigationFixture {
 
   static Path file(String directory) {
     return Path.of("src/main/navigation", directory, "navgrid.json");
+  }
+
+  static String definition(String world) throws IOException {
+    return Files.readString(Path.of("src/main/resources/frc/robot/field", world + ".properties"));
   }
 
   public static Grid load(String layoutId, String directory) {

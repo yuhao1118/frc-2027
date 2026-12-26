@@ -11,7 +11,8 @@ public interface SimDriver {
 
   enum Mode {
     AUTO,
-    TELEOP
+    TELEOP,
+    UTILITY
   }
 
   void select(Station station, Mode mode, String option);

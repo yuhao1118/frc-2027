@@ -87,15 +87,14 @@ class PathfindToPoseTest {
             FieldAssembly.PRACTICE,
             List.of(
                 new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, false, 2, 2),
-                new Point(GOAL, true, true, 2, 2)),
-            false);
+                new Point(GOAL, true, true, 2, 2)));
     command =
         new PathfindToPose(
                 drive, state, () -> Optional.of(side), () -> now, rig.planner, null, request)
             .onGate(request, 1, actions::incrementAndGet)
             .onGate(request, 2, () -> fail("late gate"))
             .monitor(() -> actions.get() > 0, withdrawn::incrementAndGet);
-    var changed = new Request(request.name(), request.layout(), request.points().reversed(), false);
+    var changed = new Request(request.name(), request.layout(), request.points().reversed());
     assertThrows(
         IllegalArgumentException.class, () -> command.onGate(changed, 1, actions::incrementAndGet));
     assertThrows(IllegalArgumentException.class, () -> command.waitAt(request, 1, () -> true));
@@ -129,10 +128,7 @@ class PathfindToPoseTest {
     var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2);
     var request =
         new Request(
-            "wait",
-            FieldAssembly.PRACTICE,
-            List.of(first, new Point(GOAL, true, true, 2, 2)),
-            false);
+            "wait", FieldAssembly.PRACTICE, List.of(first, new Point(GOAL, true, true, 2, 2)));
     command =
         new PathfindToPose(
                 drive, state, () -> Optional.of(side), () -> now, rig.planner, null, request)

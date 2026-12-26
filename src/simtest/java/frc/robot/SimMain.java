@@ -3,6 +3,7 @@
 package frc.robot;
 
 import combata.world.WorldOptions;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimSession;
 import java.io.IOException;
 import java.net.BindException;
@@ -23,6 +24,11 @@ public final class SimMain {
     var options = WorldOptions.read(scenario.exercise());
     System.setProperty("frc.sim.exercise", scenario.exercise().name());
     Path path = checkEnvironment();
+    // RobotBase 捕获构造异常后仍以 0 退出。显式试验参数须在进入框架前向 Gradle 报错。
+    if (System.getProperty("frc.sim.driveOutput") != null
+        || System.getProperty("frc.sim.steerOutput") != null) {
+      DriveConfig.simulation().checkOutputs(Constants.Mode.SIM);
+    }
     Files.writeString(
         path.resolveSibling("run.txt"), "effective=" + options + "\n", StandardOpenOption.APPEND);
     RobotBase.startRobot(() -> startRobot(scenario, path));
@@ -55,8 +61,7 @@ public final class SimMain {
   }
 
   private static Robot startRobot(SimScenario scenario, Path path) {
-    if (!RobotBase.isSimulation() || Constants.MODE != Constants.Mode.SIM)
-      throw new IllegalStateException("仅限桌面 SIM");
+    if (Constants.MODE != Constants.Mode.SIM) throw new IllegalStateException("仅限桌面 SIM");
     var session = new SimSession(new SimDriver2027());
     Runtime.getRuntime().addShutdownHook(new Thread(() -> closeSession(session, path)));
     Logger.addDataReceiver(session);

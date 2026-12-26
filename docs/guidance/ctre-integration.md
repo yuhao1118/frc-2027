@@ -40,14 +40,21 @@ python3 scripts/generate_swerve.py
 ```
 
 corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、电流限制、反馈类型和极速示例不等于实测标定。
-标定增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用；不能在 DriveIOPhoenix 追加另一套参数覆盖生成值。
+电压基线增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用；不能在 DriveIOPhoenix 追加另一套参数覆盖生成值。
 
 ## 3. 模式与资源
 
 实车 COMBAT_A/B 用各自的生成常量创建原生底盘。REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
+
+[DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) 的 `checkOutputs` 在装配前核对车型，按电流轴检查模式、电机型号、标定版本、批准记录、安培增益和峰值。桌面场景显式传入输出选项时，[SimMain](../../src/simtest/java/frc/robot/SimMain.java) 在启动框架前调用同一检查，让 Gradle 能收到参数错误。6766-A 实车只确认了行走轴为 Kraken X60。该车转向和 12429-B 两轴型号未核实，拒绝电流模式。TalonFX 只标识控制器。仿真两轴的 [Kraken X60 设置](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java) 只适用于 SIM。当前没有核准的电流候选，默认双电压。
+
+[DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) 每次装配复制模块参数，行走峰值匹配打滑电流，转向峰值不得超过定子上限。[DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 启动时逐台读一次整机配置，仅首次返回 `RxTimeout` 时重试一次。输出类型与装配不符立即拒绝启动。双电压只核对各台 Slot0 与下发副本，不额外查询 Pro 许可。读回失败或增益未确认时可普通驾驶，禁止响应试验。
+
+任一轴选择电流时，八台设备都要核验通过。电流轴还要逐台确认 Pro 许可有效，将正负峰值和 Slot0 读数独立对照核准参数。失败时查看启动错误里的设备 ID 和原因，不得沿用电流参数回退到电压。首次下发前即检查反馈时效，首次下发后 100 ms 再查实际模式，运行故障锁存停车。参见[分轴反馈](../reference/logging.md#分轴反馈)与[逐车试验卡](drive-validation.md)。
+
 ### 仿真轮组的耦合比
 
-[DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份轮组副本，只将副本的 `CouplingGearRatio` 置零。仿真中行走和转向是独立关节，转舵不会机械带动驱动转子。按真实耦合比补偿会在静止转舵时引入轮程。
+`DriveAssembly.modules` 为 [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份轮组副本，只将副本的 `CouplingGearRatio` 置零。仿真中行走和转向是独立关节，转舵不会机械带动驱动转子。按真实耦合比补偿会在静止转舵时引入轮程。
 
 Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初始设备配置。复制轮组时一并复制增益、电机及编码器配置，禁止改写共享的生成值。`DriveConfig` 继续反映实车参数。SIM 原始转数缺少机械耦合，不能用于标定轮径或耦合比。
 
@@ -58,7 +65,7 @@ Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初�
 ### 资源边界
 
 Drive 是唯一底盘 Mechanism，官方生成的 TunerSwerveDrivetrain 只作为设备后端。
-Phoenix DAQ 回调只复制缓存测量入队；位姿估计由主线程的 `Drive` 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。
+Phoenix DAQ 回调[批量刷新原始信号缓存](ctre-motor-best-practices.md#35-daq-getter-refresh-约定)后复制测量入队。位姿估计由主线程的 `Drive` 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。
 
 轮径标定按各模块到机器人中心的实际距离计算，结果只写日志，不自动修改参数。
 部署、真实电压和固件操作需要用户明确授权。

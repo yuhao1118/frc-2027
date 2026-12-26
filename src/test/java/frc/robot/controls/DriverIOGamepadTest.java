@@ -4,6 +4,7 @@ package frc.robot.controls;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.controls.DriverControls.Assist;
 import frc.robot.controls.DriverIO.DriverIOInputs;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -39,6 +40,7 @@ class DriverIOGamepadTest {
 
   @AfterEach
   void cleanUp() {
+    DriverStationSim.setEnabled(false);
     DriverStationSim.setJoystickAxesAvailable(PORT, 0);
     DriverStationSim.setJoystickButtonsAvailable(PORT, 0);
     DriverStationSim.setDsAttached(false);
@@ -74,10 +76,45 @@ class DriverIOGamepadTest {
   }
 
   @Test
+  void unavailableAlignmentCannotStealManualHeadingOrBack() {
+    DriverStationBackend.observeUserProgramStarting();
+    DriverStationSim.setEnabled(true);
+    var controls = new DriverControls(new DriverIOGamepad(PORT), Optional::empty);
+    controls.enablePathfind();
+    setAxis(1, -.4);
+    setButton(1, true);
+    setButton(2, true);
+    notifyDs();
+    controls.update();
+    assertEquals(Assist.NONE, controls.assist());
+    assertFalse(controls.alignmentHeld());
+    assertEquals(.4, controls.driveRequest().forward(), 1e-6);
+
+    setAxis(1, 0);
+    setButton(3, true);
+    notifyDs();
+    controls.update();
+    assertEquals(Assist.HEADING, controls.assist());
+    setButton(3, false);
+    notifyDs();
+    controls.update();
+    setButton(4, true);
+    notifyDs();
+    controls.update();
+    assertEquals(Assist.PATHFIND, controls.assist());
+    setButton(0, true);
+    notifyDs();
+    controls.update();
+    assertTrue(controls.xLock());
+    assertEquals(Assist.NONE, controls.assist());
+  }
+
+  @Test
   void readsButtonsAndDpad() {
     var io = new DriverIOGamepad(PORT);
     var inputs = new DriverIOInputs();
-    setButton(9, true); // left bumper -> robotRelative
+    setButton(9, true); // LB 原始输入
+    setButton(6, true); // Start 原始输入
     setButton(10, true); // right bumper -> slow
     setButton(1, true); // face right -> lateralAlign
     setButton(0, true); // face down -> xLock
@@ -86,6 +123,7 @@ class DriverIOGamepadTest {
     notifyDs();
     io.updateInputs(inputs);
     assertTrue(inputs.robotRelative);
+    assertTrue(inputs.resetForward);
     assertTrue(inputs.slow);
     assertTrue(inputs.xLock);
     assertTrue(inputs.lateralAlign);

@@ -52,7 +52,9 @@ final class PathClearance {
     var world = frame.output("Simulation/Run/World");
     boolean practice = world.equals("practice");
     boolean local = frame.output("Auto/Name").equals("practice-three-post");
-    if (!practice || local) sections = new double[0];
+    boolean shortCourse = frame.data().get("Field/Course", "").equals("pathfind-short");
+    if (shortCourse) sections = new double[] {8.25};
+    else if (!practice || local) sections = new double[0];
     else if (frame.pose("Pathfinding/StartPose").getX() < 8.25)
       sections = new double[] {8.25, 11.50, 13.50};
     else sections = new double[] {11.50, 13.50};

@@ -8,6 +8,7 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.AutoFactory;
 import frc.robot.pathplanning.RoutePlanner;
@@ -96,7 +97,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Drive drive;
   private final PowerManager power;
   private final TalonFXLimitWriter limitWriter;
-  private final Field field;
+  private final FieldAssembly field;
   private final SimHardware hardware;
   private final Vision vision;
   private final DriverControls controls;
@@ -115,7 +116,7 @@ public final class RobotContainer implements AutoCloseable {
     this.limitWriter = modules.limitWriter();
     this.controls = modules.controls();
     this.vision = modules.vision();
-    this.field = modules.layout().field();
+    this.field = modules.layout();
     this.hardware = modules.hardware();
     this.elevator = modules.elevator();
     this.lights = modules.lights();
@@ -229,7 +230,11 @@ public final class RobotContainer implements AutoCloseable {
   }
 
   public Field field() {
-    return field;
+    return field.field();
+  }
+
+  public Grid navigationGrid() {
+    return planner.map();
   }
 
   public Drive drive() {

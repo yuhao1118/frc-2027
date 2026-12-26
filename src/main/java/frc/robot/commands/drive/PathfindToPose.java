@@ -36,7 +36,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   private static final double WAIT_SECONDS = 1;
   private static final double TOTAL_SECONDS = 14;
   private static final double NEARBY_METERS = .40;
-  private static final double MAX_ERROR_METERS = .25;
+  private static final double MAX_TRACKING_ERROR_METERS = .25;
 
   public enum Reason {
     NONE,
@@ -256,6 +256,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     Logger.recordOutput("Auto/Duration", 0.);
     Logger.recordOutput("Auto/Gates", 0);
     Logger.recordOutput("Auto/PreviewRejected", "");
+    Logger.recordOutput("Auto/PreviewReason", "");
     Logger.recordOutput("Auto/RedRejected", alliance.get().orElse(null) == Alliance.RED);
     Logger.recordOutput("Auto/TargetPose", goal());
     Logger.recordOutput("Auto/Phase", 0.);
@@ -385,6 +386,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     var target = output.target().getTranslation();
     double error = activePlan.trackingError(position, target);
     Logger.recordOutput("Pathfinding/TargetPose", output.target());
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", output.referenceSpeedMps());
     Logger.recordOutput("Pathfinding/ErrorMeters", error);
     if (controls == null) {
       Logger.recordOutput("Auto/Phase", output.phaseSeconds());
@@ -400,7 +402,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       return Optional.empty();
     }
     previousTarget = target;
-    if (error > MAX_ERROR_METERS) {
+    if (error > MAX_TRACKING_ERROR_METERS) {
       finish(Result.FAULT, Reason.TRACKING_ERROR);
       return Optional.empty();
     }
@@ -477,6 +479,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     planningSince = now;
     plan = null;
     previousTarget = pose.getTranslation();
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
     planner.planRoute(task, offset, previousTarget);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
@@ -499,7 +502,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   }
 
   private void finish(Result status, Reason issue) {
-    result = DriveCommands.stop(drive, status);
+    result = status;
     reason = issue;
     Logger.recordOutput("Pathfinding/Stage", "EXIT");
     logResult();
@@ -507,9 +510,10 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
 
   @Override
   public void onExit() {
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
+    drive.stop();
     planner.cancel();
     if (result != Result.SUCCESS) withdraw.run();
-    drive.stop();
     if (controls != null && (controls.pathfindHeld() || controls.alignmentHeld())) {
       controls.suppressAssist();
     }
@@ -542,6 +546,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     Logger.recordOutput(
         "Pathfinding/AngularAccelerationLimit", limits.maxAngularAccelerationRadPerSecSq());
     Logger.recordOutput("Pathfinding/StartPose", pose);
+    Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
     Logger.recordOutput("Pathfinding/TargetPose", pose);
     Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
     Logger.recordOutput("Pathfinding/ErrorMeters", 0.);

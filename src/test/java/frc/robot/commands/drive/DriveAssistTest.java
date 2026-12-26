@@ -12,6 +12,7 @@ import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
@@ -214,8 +215,7 @@ class DriveAssistTest {
   void headingWrapsAndDriverTurningEndsAssist() {
     // 179° 与 -179° 只差 2°，验证航向缠绕；驾驶员转向即释放。
     var io = new FakeDriveIO();
-    var request =
-        new AtomicReference<>(new DriveRequest(true, .3, 0, 0, false, false, Rotation2d.ZERO));
+    var request = new AtomicReference<>(new DriveRequest(true, .3, 0, 0, false, Rotation2d.ZERO));
     var poseState = new PoseState(Timer::getTimestamp);
     try (var drive = drive(io, poseState)) {
       tick(drive);
@@ -231,7 +231,7 @@ class DriveAssistTest {
       assertTrue(Scheduler.getDefault().isRunning(command));
       assertTrue(
           Math.abs(Rotation2d.fromDegrees(-179).minus(poseState.getRotation()).getDegrees()) < 2);
-      request.set(new DriveRequest(true, .3, 0, .3, false, false, Rotation2d.ZERO));
+      request.set(new DriveRequest(true, .3, 0, .3, false, Rotation2d.ZERO));
       tick(drive);
       assertFalse(Scheduler.getDefault().isRunning(command));
     }
@@ -250,7 +250,7 @@ class DriveAssistTest {
     try (var drive = drive(io, pose)) {
       tick(drive);
       drive.resetPose(new Pose2d(1, 3, Rotation2d.ZERO));
-      var goal = FieldTransforms.alignmentPose(false);
+      var goal = new Pose2d(3, 3, Rotation2d.ZERO);
       var target = new AtomicReference<>(goal);
       var align =
           new DirectDriveToPose(
@@ -263,7 +263,7 @@ class DriveAssistTest {
               FieldAssembly.create(),
               .6);
       scheduleAndTick(drive, align);
-      target.set(FieldTransforms.alignmentPose(true));
+      target.set(FieldTransforms.forAlliance(goal, true));
       assertEquals(2.4, align.target().getX(), 1e-9);
       drive.resetPose(align.target());
       tick(drive);
@@ -308,7 +308,7 @@ class DriveAssistTest {
           new DirectDriveToPose(
               drive,
               pose,
-              () -> FieldTransforms.alignmentPose(false),
+              () -> new Pose2d(3, 3, Rotation2d.ZERO),
               DriveCommands.Options.held(),
               Timer::getTimestamp,
               () -> false,
@@ -350,7 +350,7 @@ class DriveAssistTest {
               pose,
               () -> {
                 reads.incrementAndGet();
-                return new DriveRequest(true, .5, 0, 0, false, false, Rotation2d.ZERO);
+                return new DriveRequest(true, .5, 0, 0, false, Rotation2d.ZERO);
               },
               goal,
               now::get);
@@ -370,22 +370,15 @@ class DriveAssistTest {
   void lateralOverrideUsesRawIntentInTheCorrectFrame() {
     var x = Rotation2d.ZERO;
     var y = Rotation2d.CCW_90DEG;
-    var forward = new DriveRequest(true, 1, 0, 0, false, false, x);
-    assertFalse(DriveCommands.lateralOverride(forward, y, x));
-    assertTrue(DriveCommands.lateralOverride(forward, y, y));
-    var robot = new DriveRequest(true, -1, 0, 0, true, false, x);
-    assertFalse(DriveCommands.lateralOverride(robot, y, y));
-    assertTrue(DriveCommands.lateralOverride(robot, y, x));
-    var reset = new DriveRequest(true, 1, 0, 0, false, true, y);
-    assertFalse(DriveCommands.lateralOverride(reset, x, y));
-    assertTrue(DriveCommands.lateralOverride(reset, x, x));
-    assertFalse(
-        DriveCommands.lateralOverride(
-            new DriveRequest(true, 1, 0, 0, false, false, Rotation2d.PI), x, Rotation2d.PI));
-    assertFalse(
-        DriveCommands.lateralOverride(new DriveRequest(true, 0, .25, .15, false, false, x), x, x));
-    assertTrue(
-        DriveCommands.lateralOverride(new DriveRequest(true, 0, .251, 0, false, true, x), x, x));
+    for (var reference : List.of(x, Rotation2d.PI)) {
+      var forward = new DriveRequest(true, 1, 0, 0, false, reference);
+      assertFalse(DriveCommands.lateralOverride(forward, x));
+      assertTrue(DriveCommands.lateralOverride(forward, y));
+      var edge = new DriveRequest(true, 0, .25, .15, false, reference);
+      assertFalse(DriveCommands.lateralOverride(edge, x));
+      var slow = new DriveRequest(true, 0, .251, 0, true, reference);
+      assertTrue(DriveCommands.lateralOverride(slow, x));
+    }
   }
 
   @Test
@@ -396,21 +389,20 @@ class DriveAssistTest {
       tick(drive);
       drive.resetPose(new Pose2d(1, 3, Rotation2d.ZERO));
       io.measuredVelocity = new ChassisVelocities(1, 0, 0);
-      var request =
-          new AtomicReference<>(new DriveRequest(true, 1, 0, 0, false, false, Rotation2d.ZERO));
+      var request = new AtomicReference<>(new DriveRequest(true, 1, 0, 0, false, Rotation2d.ZERO));
       var align =
           new AssistDriveAlongLine(
-              drive, pose, request::get, FieldTransforms.alignmentPose(false), Timer::getTimestamp);
+              drive, pose, request::get, new Pose2d(3, 3, Rotation2d.ZERO), Timer::getTimestamp);
       scheduleAndTick(drive, align);
       runUntilFinished(drive, align, 530);
       assertTrue(align.onLine());
       assertEquals(2, io.requestedVelocity.vx, .03);
-      request.set(new DriveRequest(true, -1, 0, 0, false, true, Rotation2d.ZERO));
+      request.set(new DriveRequest(true, -1, 0, 0, true, Rotation2d.ZERO));
       runUntilFinished(drive, align, 130);
       assertEquals(-.5, io.requestedVelocity.vx, .03);
       io.measuredVelocity = new ChassisVelocities();
       drive.resetPose(new Pose2d(1, 2, Rotation2d.ZERO));
-      request.set(new DriveRequest(true, 0, 0, 0, false, true, Rotation2d.ZERO));
+      request.set(new DriveRequest(true, 0, 0, 0, true, Rotation2d.ZERO));
       runUntilFinished(drive, align, 90);
       assertFalse(align.onLine());
       assertEquals(0, io.requestedVelocity.vx, .02);

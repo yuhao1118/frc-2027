@@ -187,6 +187,35 @@ class SimDriver2027Test {
   }
 
   @Test
+  void utilityAndLegacyAutoWithTheSameNameHaveIndependentIds() {
+    DriverStationBackend.addOpMode(RobotMode.AUTONOMOUS, "Calibrate");
+    DriverStationBackend.publishOpModes();
+    driver.select(Station.BLUE, Mode.AUTO, "Calibrate");
+    sendAndRefresh(false);
+    long autoId = DriverStationSim.getOpMode();
+    driver.select(Station.BLUE, Mode.UTILITY, "Calibrate");
+    sendAndRefresh(true);
+    assertEquals(RobotMode.UTILITY, DriverStationSim.getRobotMode());
+    assertNotEquals(autoId, DriverStationSim.getOpMode());
+    sendAndRefresh(false);
+    assertThrows(
+        IllegalArgumentException.class, () -> driver.select(Station.BLUE, Mode.UTILITY, "missing"));
+    assertThrows(IllegalStateException.class, () -> driver.send(true));
+  }
+
+  @Test
+  void noEnabledPacketForClearedStaleOrUnknownSelection() {
+    for (long id :
+        new long[] {0, OpModeOption.makeId(RobotMode.AUTONOMOUS, "Calibrate".hashCode()), 123456}) {
+      driver.select(Station.BLUE, Mode.UTILITY, "Calibrate");
+      sendAndRefresh(false);
+      DriverStationSim.setOpMode(id);
+      assertThrows(IllegalStateException.class, () -> driver.send(true));
+      assertFalse(DriverStationSim.getEnabled());
+    }
+  }
+
+  @Test
   void rejectsInvalidSelectionsAndPorts() {
     assertThrows(
         IllegalArgumentException.class, () -> driver.select(Station.BLUE, Mode.AUTO, "Drive"));

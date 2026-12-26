@@ -162,6 +162,7 @@ public final class FollowTrajectory implements Command {
     Logger.recordOutput("Auto/SpeedLimit", tuning.maxSpeedMetersPerSecond());
     Logger.recordOutput("Auto/AccelerationLimit", tuning.maxAccelMetersPerSecondSquared());
     Logger.recordOutput("Auto/Phase", 0.0);
+    Logger.recordOutput("Auto/ReferenceSpeedMps", 0.);
     Logger.recordOutput("Auto/GateIndex", 0);
     logResult();
     follower = null;
@@ -233,8 +234,8 @@ public final class FollowTrajectory implements Command {
     Logger.recordOutput("Auto/GateIndex", res.gateIndex());
     Logger.recordOutput("Auto/Clamped", res.clamped());
     Logger.recordOutput("Auto/Status", res.status().name());
-    Logger.recordOutput(
-        "Auto/TargetPose", trajectory.sampleAt(res.phaseSeconds(), false).orElseThrow().getPose());
+    Logger.recordOutput("Auto/TargetPose", res.target());
+    Logger.recordOutput("Auto/ReferenceSpeedMps", res.referenceSpeedMps());
     if (res.status() == Status.TIMEOUT) {
       finish(Result.TIMEOUT, Reason.GATE_TIMEOUT);
       return;
@@ -266,13 +267,13 @@ public final class FollowTrajectory implements Command {
 
   @Override
   public void onExit() {
-    drive.stop();
-    logResult();
+    Logger.recordOutput("Auto/ReferenceSpeedMps", 0.);
   }
 
-  // 被取消时记录取消结果；onExit 先于 onCancel 执行，这里最后写入结果。
+  // 外部取消会直接退出协程，跳过 finish。
   @Override
   public void onCancel() {
+    drive.stop();
     if (result == Result.RUNNING) {
       result = Result.CANCELLED;
       reason = Reason.CANCELLED;

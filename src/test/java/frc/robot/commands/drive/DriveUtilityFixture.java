@@ -1,0 +1,88 @@
+// 驾驶站以 Utility 启动真实调度器，测试按需让单路反馈失效。
+// 只替代底盘传感器输入和指令接收端，不建立 Phoenix 设备。
+package frc.robot.commands.drive;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import frc.robot.Constants;
+import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.subsystems.drive.DriveIO;
+import frc.robot.support.FakeDriveIO;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.wpilib.command3.Scheduler;
+import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.kinematics.SwerveModuleVelocity;
+import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.simulation.SimHooks;
+import org.wpilib.system.Timer;
+
+abstract class DriveUtilityFixture {
+  static class Sensors implements DriveIO {
+    final FakeDriveIO odometry = new FakeDriveIO();
+    Consumer<DriveIOInputs> change = in -> {};
+
+    @Override
+    public void updateInputs(DriveIOInputs in) {
+      odometry.updateInputs(in);
+      sample(in);
+      change.accept(in);
+    }
+
+    // 由各试验提供正常输入，最后再叠加本拍故障。
+    void sample(DriveIOInputs in) {}
+
+    @Override
+    public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
+      odometry.setModuleTargets(targets, x, y);
+    }
+
+    @Override
+    public void stop() {
+      odometry.stop();
+    }
+  }
+
+  final Scheduler scheduler = Scheduler.getDefault();
+  final PoseState pose = new PoseState(Timer::getTimestamp);
+  Drive drive;
+
+  @BeforeAll
+  static void hal() {
+    assertTrue(HAL.initialize());
+    DriverStationBackend.observeUserProgramStarting();
+  }
+
+  void startUtility(Sensors sensors) {
+    SimHooks.pauseTiming();
+    scheduler.cancelAll();
+    DriverStationSim.setDsAttached(true);
+    DriverStationSim.setRobotMode(RobotMode.UTILITY);
+    DriverStationSim.setEnabled(true);
+    DriverStationSim.notifyNewData();
+    drive = new Drive(sensors, DriveConfig.combatA(), () -> false, Timer::getTimestamp, pose);
+    tick();
+  }
+
+  @AfterEach
+  void close() {
+    scheduler.cancelAll();
+    drive.close();
+    DriverStationSim.setEnabled(false);
+    DriverStationSim.notifyNewData();
+    SimHooks.resumeTiming();
+  }
+
+  void tick() {
+    SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
+    drive.readInputs();
+    drive.publishState();
+    drive.stopIfUnhealthy();
+    scheduler.run();
+  }
+}

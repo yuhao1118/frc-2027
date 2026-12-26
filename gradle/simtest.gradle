@@ -70,7 +70,7 @@ if (providers.gradleProperty('defender').isPresent() || providers.systemProperty
     throw new GradleException('已移除自动防守，请去掉 -Pdefender 或 -Dfrc.sim.defender')
 }
 ['simWorld', 'trial', 'condition', 'battery', 'loadTiming', 'course', 'pace',
- 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
+ 'wheelGrip', 'wheelWearMm', 'frameClearanceMm', 'driveOutput', 'steerOutput'].each { option ->
     def value = providers.gradleProperty(option).orNull
     if (value != null) {
         def key = option == 'simWorld' ? 'frc.field' : "frc.sim.${option}".toString()
@@ -81,15 +81,16 @@ def selectWorld = !propertiesForSim.isEmpty() || scenario != null || input != 'n
 if (System.getenv('AKIT_LOG_PATH') != null && (selectWorld || pose != null || streams != null || System.getProperty('frc.sim.seed') != null)) {
     throw new GradleException('REPLAY 只能从日志恢复布局和试验条件')
 }
-if (project.hasProperty('practiceBuild') && (selectWorld || pose != null || streams != null
-        || System.getProperty('frc.sim.seed') != null || System.getenv('AKIT_LOG_PATH') != null
-        || System.getenv('HALSIM_EXTENSIONS'))) {
-    throw new GradleException('练习构建不能覆盖桌面世界或回放')
-}
 if (streams != null) propertiesForSim['frc.sim.vision.streams'] = streams
 if (pose != null) propertiesForSim['frc.sim.pose'] = pose
 propertiesForSim['frc.sim.seed'] = seed
 propertiesForSim['frc.sim.input'] = scenario == null ? input : 'scenario'
+// 只有依赖旧 Auto 的回归会注册原 ID。手动、菜单验收及常规训练均用当前选项。
+if (scenario in ['example', 'example-cancel', 'straight', 'arc', 'disable', 'restart',
+                 'arena-straight', 'arena-blocked', 'arena-vision', 'pathfind-auto', 'pathfind-season-auto']
+        || (scenario != null && project.hasProperty('pace'))) {
+    propertiesForSim['frc.sim.legacyAutos'] = 'true'
+}
 // 名称用于证据路径。具体选项在 SimScenario 中校验，早于 HAL 和 Robot 的启动。
 if (scenario != null && !(scenario ==~ /[a-z][a-z0-9-]*/)) {
     throw new GradleException('场景名无效，使用 simScenarios 查看列表')
@@ -111,13 +112,24 @@ tasks.register('simScenarios', JavaExec) {
 }
 
 // 各场地的桌面 deploy 隔离，Sync 只管理部署子目录，不能清空手柄和窗口设置。
-def world = providers.gradleProperty('simWorld').getOrElse('practice')
-if (!(world in ['practice','2024','2025','2026'])) throw new GradleException("未知场地 $world，使用 practice、2024、2025 或 2026")
+def world = providers.gradleProperty('simWorld').getOrElse(defaultWorld)
+def simMap = mapDirectory(world)
+if (scenario == 'pathfind-blind' && project.findProperty('course') != 'pathfind-short') {
+    throw new GradleException('短程拒绝场景需要 -Pcourse=pathfind-short')
+}
+if (project.findProperty('course') == 'pathfind-short') {
+    if (world != 'practice' || (scenario != null && !(scenario in [
+            'pathfind-auto', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
+            'pathfind-blind', 'pathfind-menu']))) {
+        throw new GradleException('pathfind-short 只用于训练场的单目标寻路')
+    }
+    propertiesForSim.remove('frc.sim.legacyAutos')
+}
 def simDirectory = layout.buildDirectory.dir("sim/$world").get().asFile
 def stageSimDeploy = tasks.register('stageSimDeploy', Sync) {
     into new File(simDirectory, 'src/main/deploy')
     from('src/main/deploy') { exclude 'pathplanner/navgrid.json' }
-    stageNavigation(delegate, world == 'practice' ? 'practice-v3' : world)
+    stageNavigation(delegate, simMap)
 }
 
 tasks.named('run', JavaExec) {
@@ -132,9 +144,8 @@ tasks.named('run', JavaExec) {
         }
     }
     if (System.getenv('AKIT_LOG_PATH') != null) return
-    if (project.hasProperty('practiceBuild')) throw new GradleException('practiceBuild 仅选择实车练习部署包，桌面 run 已默认练习场')
     if (project.hasProperty('trial')) throw new GradleException('视觉权重由车上的 VisionConfig 决定，请修改配置重新运行')
-    if (scenario == null && project.hasProperty('pace')) throw new GradleException('手动运行时请在驾驶站选择标准或开放路线')
+    if (scenario == null && project.hasProperty('pace')) throw new GradleException('速度档只用于旧版路线回归，日常固定练习从 Utility 选择')
     dependsOn stageSimDeploy
     workingDir simDirectory
     if (project.hasProperty('pace') && (!(scenario in ['course-auto','course-cancel','course-blocked','course-select']) ||

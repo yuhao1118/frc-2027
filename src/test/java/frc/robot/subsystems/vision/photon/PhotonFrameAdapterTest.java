@@ -4,7 +4,6 @@ package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldGeometry;
 import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.subsystems.vision.VisionConfig;
@@ -31,6 +30,7 @@ import org.photonvision.targeting.PhotonTrackedTarget;
 import org.photonvision.targeting.PnpResult;
 import org.photonvision.targeting.TargetCorner;
 import org.wpilib.fields.Field;
+import org.wpilib.fields.Fields;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -104,7 +104,8 @@ class PhotonFrameAdapterTest {
   }
 
   private static Field loadField() {
-    return FieldAssembly.create();
+    // 投影用例的固定拍摄位置和标签编号取自 2026 Welded。
+    return Field.loadField(Fields.FRC_2026_REBUILT_WELDED);
   }
 
   // 构造单标签：给定 ID、歧义与相机到标签的变换；yaw/pitch 为 0，距离取变换平移长度。

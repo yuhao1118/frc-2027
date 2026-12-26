@@ -21,15 +21,15 @@ import practice.Practice;
 class ImpactCarTest {
   @Test
   void testCarOnlyExistsForTheTwoFixedImpacts() {
-    var p = new Properties();
     for (String name : List.of("practice", "2024", "2025", "2026")) {
+      var p = new Properties();
       p.setProperty("frc.field", name);
       var manual = WorldOptions.parse(Exercise.MANUAL, p);
       assertTrue(manual.impactTrial().isEmpty());
       WorldOptionsTest.place(manual);
     }
-    p.clear();
     for (var exercise : List.of(Exercise.CONTACT, Exercise.RAMP)) {
+      var p = WorldOptionsTest.practiceOptions();
       assertTrue(WorldOptions.parse(exercise, p).impactTrial().isEmpty());
       if (exercise == Exercise.CONTACT) p.setProperty("frc.sim.condition", "side");
       else p.setProperty("frc.sim.condition", "push");
@@ -40,7 +40,6 @@ class ImpactCarTest {
       assertThrows(
           IllegalArgumentException.class,
           () -> WorldOptionsTest.place(WorldOptions.parse(exercise, p)));
-      p.clear();
     }
   }
 
