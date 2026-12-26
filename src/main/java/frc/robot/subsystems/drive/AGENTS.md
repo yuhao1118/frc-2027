@@ -49,7 +49,7 @@ Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个�
 
 - A/B 使用各自生成的 DrivetrainConstants 和四角模块参数。`DriveAssembly.modules` 按 FL/FR/BL/BR 为当前装配复制，防止原生装配修改共享对象。只在 SIM 的副本中去掉机械耦合。
 - 生成链只有一种官方输入：底盘身份（`swerve.json` → `TunerConstants6766/12429`）。修改输入后 `python scripts/generate_swerve.py` 重生成；官方生成结构不手改，`TunerConstants` 标定参数（增益/极速）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。
-- 电压基线从 `TunerConstants` 读取。原生模块构造时应用增益，不二次写完整设备配置。分轴输出只在启动装配时选择，按 [DriveControl](DriveControl.java) 查车、轴、单位、许可、峰值、配置读回和实际反馈。缺本车证据就拒绝电流模式。REPLAY 不创建设备。
+- 电压基线从 `TunerConstants` 读取。原生模块构造时应用增益，不二次写完整设备配置。分轴输出只在启动装配时选择，[DriveConfig](DriveConfig.java) 逐车逐轴核对电机身份与参数，缺本轴已核实型号或安培标定就拒绝电流模式。[DriveAssembly](DriveAssembly.java) 只改本次装配副本，[DriveIOPhoenix](DriveIOPhoenix.java) 查逐台许可和读回，[DriveIOInputs](DriveIO.java) 按记录核对实际模式。REPLAY 不创建设备。
 - 轮径命令每拍在发令前取同批四轮和航向。新增响应试验只给桌面，独立于八个电压辨识入口。逐台核对[反馈时效](../../../../../../../docs/reference/logging.md#分轴反馈)和[停车与回退](../../../../../../../docs/guidance/drive-validation.md)。
 - SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`，仅提供本车驱动、转向、编码器和 Pigeon 的模拟端。调整装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)复核副本、安装方向和纯转舵回归。
 - 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并重新求解；共享轮组几何只从 CTRE 产物读取。

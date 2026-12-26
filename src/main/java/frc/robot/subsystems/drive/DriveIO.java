@@ -2,7 +2,9 @@
 // 轮组顺序固定 FL、FR、BL、BR，时间戳统一使用 WPILib 秒。
 package frc.robot.subsystems.drive;
 
+import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
 import frc.robot.lib.hardware.ctre.TalonFXPower;
+import frc.robot.subsystems.drive.DriveConfig.DriveControl;
 import java.util.Arrays;
 import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
@@ -88,6 +90,24 @@ public interface DriveIO extends AutoCloseable {
     public int droppedSamples;
     public int malformedSamples;
     public double batteryVolts = 12;
+
+    /** 只看日志中的实际模式，电压允许设备按许可使用或回退 FOC，电流不允许回退。 */
+    boolean matchesClosedLoopModes(DriveControl control) {
+      if (controlMode.length != 8) return false;
+      for (int i = 0; i < 4; i++) {
+        String drive = controlMode[i];
+        String steer = controlMode[i + 4];
+        if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC) {
+          if (!"VelocityTorqueCurrentFOC".equals(drive)) return false;
+        } else if (!"VelocityVoltage".equals(drive) && !"VelocityVoltageFOC".equals(drive))
+          return false;
+        if (control.steer() == ClosedLoopOutputType.TorqueCurrentFOC) {
+          if (!"PositionTorqueCurrentFOC".equals(steer)) return false;
+        } else if (!"PositionVoltage".equals(steer) && !"PositionVoltageFOC".equals(steer))
+          return false;
+      }
+      return true;
+    }
 
     /** 调校与电流闭环要求八个设备都能给出信号，旧日志中的空记录不会被接纳。 */
     public boolean feedbackValid(double now) {

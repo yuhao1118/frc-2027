@@ -4,101 +4,38 @@ package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.Constants;
-import frc.robot.robotstate.PoseState;
-import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DriveIO;
-import frc.robot.support.FakeDriveIO;
+import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.wpilib.command3.Scheduler;
-import org.wpilib.driverstation.internal.DriverStationBackend;
-import org.wpilib.hardware.hal.HAL;
-import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.kinematics.SwerveModuleVelocity;
-import org.wpilib.simulation.DriverStationSim;
-import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
-class WheelRadiusCalibrationTest {
-  private static final class Sensors implements DriveIO {
-    final FakeDriveIO odometry = new FakeDriveIO();
-    Consumer<DriveIOInputs> change = in -> {};
-    double turns;
-    double angle;
-
-    @Override
-    public void updateInputs(DriveIOInputs in) {
-      odometry.updateInputs(in);
-      in.rawHeading = Rotation2d.fromRadians(angle);
-      in.sampleYawRadians[0] = in.rawHeading.getRadians();
-      in.sampleRawValid = new boolean[] {true};
-      in.sampleDriveRotorRotations = new double[4];
-      Arrays.fill(in.sampleDriveRotorRotations, turns);
-      in.sampleSteerRotations = new double[4];
-      in.sampleSignalTimestamps = new double[9];
-      Arrays.fill(in.sampleSignalTimestamps, in.timestampSeconds);
-      change.accept(in);
-    }
-
-    @Override
-    public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
-      odometry.setModuleTargets(targets, x, y);
-    }
-
-    @Override
-    public void stop() {
-      odometry.stop();
-    }
-  }
-
-  private final Sensors sensors = new Sensors();
-  private final Scheduler scheduler = Scheduler.getDefault();
-  private final PoseState pose = new PoseState(Timer::getTimestamp);
-  private Drive drive;
+class WheelRadiusCalibrationTest extends DriveUtilityFixture {
   private WheelRadiusCalibration command;
-
-  @BeforeAll
-  static void hal() {
-    assertTrue(HAL.initialize());
-    DriverStationBackend.observeUserProgramStarting();
-  }
+  private double turns;
+  private double angle;
+  private final Sensors sensors =
+      new Sensors() {
+        @Override
+        void sample(DriveIOInputs in) {
+          in.rawHeading = Rotation2d.fromRadians(angle);
+          in.sampleYawRadians[0] = in.rawHeading.getRadians();
+          in.sampleRawValid = new boolean[] {true};
+          in.sampleDriveRotorRotations = new double[4];
+          Arrays.fill(in.sampleDriveRotorRotations, turns);
+          in.sampleSteerRotations = new double[4];
+          in.sampleSignalTimestamps = new double[9];
+          Arrays.fill(in.sampleSignalTimestamps, in.timestampSeconds);
+        }
+      };
 
   @BeforeEach
   void setUp() {
-    SimHooks.pauseTiming();
-    scheduler.cancelAll();
-    DriverStationSim.setDsAttached(true);
-    DriverStationSim.setRobotMode(RobotMode.UTILITY);
-    DriverStationSim.setEnabled(true);
-    DriverStationSim.notifyNewData();
-    drive = new Drive(sensors, DriveConfig.combatA(), () -> false, Timer::getTimestamp, pose);
+    startUtility(sensors);
     command = new WheelRadiusCalibration(drive, pose, Timer::getTimestamp);
-    tick();
-  }
-
-  @AfterEach
-  void close() {
-    scheduler.cancelAll();
-    drive.close();
-    DriverStationSim.setEnabled(false);
-    DriverStationSim.notifyNewData();
-    SimHooks.resumeTiming();
-  }
-
-  private void tick() {
-    SimHooks.stepTiming(Constants.LOOP_PERIOD_SECONDS);
-    drive.readInputs();
-    drive.publishState();
-    drive.stopIfUnhealthy();
-    scheduler.run();
   }
 
   @Test
@@ -118,15 +55,15 @@ class WheelRadiusCalibrationTest {
   }
 
   private void turn(int step) {
-    sensors.angle = Math.atan2(Math.sin(step * 1.6), Math.cos(step * 1.6));
-    sensors.turns = step * 12;
+    angle = Math.atan2(Math.sin(step * 1.6), Math.cos(step * 1.6));
+    turns = step * 12;
     tick();
   }
 
   private void start() {
     sensors.change = in -> {};
-    sensors.turns = 0;
-    sensors.angle = 0;
+    turns = 0;
+    angle = 0;
     scheduler.schedule(command);
     tick();
     assertEquals("RUNNING", command.result());
@@ -136,7 +73,7 @@ class WheelRadiusCalibrationTest {
   @Test
   void malformedRawDataCannotStartOrCompleteEvenWithGoodOdometry() {
     var corruptions =
-        List.<Consumer<DriveIO.DriveIOInputs>>of(
+        List.<Consumer<DriveIOInputs>>of(
             in -> in.sampleRawValid = new boolean[0],
             in -> in.sampleRawValid = new boolean[] {true, true},
             in -> in.sampleDriveRotorRotations = new double[0],

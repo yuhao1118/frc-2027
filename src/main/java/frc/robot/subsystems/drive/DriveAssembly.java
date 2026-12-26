@@ -3,6 +3,7 @@
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
+import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
@@ -12,6 +13,8 @@ import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
+import frc.robot.subsystems.drive.DriveConfig.CurrentGains;
+import frc.robot.subsystems.drive.DriveConfig.DriveControl;
 import java.util.function.DoubleSupplier;
 import org.wpilib.driverstation.RobotState;
 
@@ -42,7 +45,7 @@ public final class DriveAssembly {
   static SwerveModuleConstants<?, ?, ?>[] modules(Mode mode, DriveConfig config) {
     if (mode == Mode.REPLAY) throw new IllegalArgumentException("回放不装配设备");
     var control = config.control();
-    control.check(mode, config);
+    config.checkOutputs(mode);
     if (mode == Mode.COMBAT_B) {
       if (!config.id().equals(DriveConfig.combatB().id()))
         throw new IllegalArgumentException("COMBAT_B 标定不匹配");
@@ -107,7 +110,7 @@ public final class DriveAssembly {
             .withDriveFrictionVoltage(module.DriveFrictionVoltage);
     if (mode == Mode.SIM) copy.withCouplingGearRatio(0);
     if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC) {
-      copy.withDriveMotorGains(control.driveGains().slot());
+      copy.withDriveMotorGains(currentSlot(control.driveGains()));
     }
     if (control.steer() == ClosedLoopOutputType.TorqueCurrentFOC) {
       var gains = control.steerGains();
@@ -117,8 +120,16 @@ public final class DriveAssembly {
         throw new IllegalArgumentException("STEER 峰值缺定子保护或超过定子上限");
       initial.TorqueCurrent.withPeakForwardTorqueCurrent(gains.peakAmps())
           .withPeakReverseTorqueCurrent(-gains.peakAmps());
-      copy.withSteerMotorGains(gains.slot());
+      copy.withSteerMotorGains(currentSlot(gains));
     }
     return copy;
+  }
+
+  private static Slot0Configs currentSlot(CurrentGains gains) {
+    return new Slot0Configs()
+        .withKP(gains.kP())
+        .withKD(gains.kD())
+        .withKS(gains.kS())
+        .withKV(gains.kV());
   }
 }

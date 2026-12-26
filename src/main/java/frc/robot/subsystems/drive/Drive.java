@@ -50,6 +50,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   private final PowerState powerState;
 
   private final BooleanSupplier disabled;
+  private final DoubleSupplier clock;
   private final double controlPeriod;
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
   private final SwerveSetpointGenerator generator;
@@ -83,6 +84,7 @@ public final class Drive implements Mechanism, AutoCloseable {
     this.io = io;
     this.config = config;
     this.disabled = disabled;
+    this.clock = clock;
     this.poseState = poseState;
     this.controlPeriod = Constants.LOOP_PERIOD_SECONDS;
     this.poseEstimator = new DrivePoseEstimator(config, clock, disabled);
@@ -166,7 +168,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   public void runVelocity(ChassisVelocities requested) {
-    if (disabled.getAsBoolean() || !poseHealthy()) {
+    if (!canCommandModules()) {
       stop();
       return;
     }
@@ -219,7 +221,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   /** 只有定角响应试验允许原地指定四轮角度。恢复驾驶前重新读取实测轮速。 */
   public void pointModules(Rotation2d angle) {
-    if (disabled.getAsBoolean() || !poseHealthy()) {
+    if (!canCommandModules()) {
       stop();
       return;
     }
@@ -244,16 +246,19 @@ public final class Drive implements Mechanism, AutoCloseable {
     return true;
   }
 
-  public boolean responseFeedbackReady(double now, boolean checkMode) {
+  // 停车后尚未发过闭环目标，IO 没有模式计时。电流模式首拍也必须先确认反馈新鲜。
+  private boolean canCommandModules() {
+    if (disabled.getAsBoolean() || !poseHealthy()) return false;
+    return !config.control().usesCurrent() || closedLoopFeedbackReady(clock.getAsDouble(), false);
+  }
+
+  public boolean closedLoopFeedbackReady(double now, boolean checkMode) {
     if (!inputs.setupVerified || inputs.controlFault || !inputs.feedbackValid(now)) return false;
-    for (int i = 0; i < 8; i++) {
-      if (checkMode && !config.control().matchesMode(i, inputs.controlMode[i])) return false;
-    }
-    return true;
+    return !checkMode || inputs.matchesClosedLoopModes(config.control());
   }
 
   public void stopWithX() {
-    if (disabled.getAsBoolean() || !poseHealthy()) {
+    if (!canCommandModules()) {
       stop();
       return;
     }

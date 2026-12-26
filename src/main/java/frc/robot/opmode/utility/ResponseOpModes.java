@@ -4,17 +4,17 @@ package frc.robot.opmode.utility;
 
 import frc.robot.Robot;
 import frc.robot.commands.drive.DriveResponse;
-import frc.robot.commands.drive.DriveResponse.Test;
+import frc.robot.commands.drive.DriveResponse.Maneuver;
 import frc.robot.opmode.RobotOpMode;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.opmode.Utility;
 
 public abstract class ResponseOpModes extends RobotOpMode {
-  private final Test test;
+  private final Maneuver maneuver;
 
-  private ResponseOpModes(Robot robot, Test test) {
+  private ResponseOpModes(Robot robot, Maneuver maneuver) {
     super(robot);
-    this.test = test;
+    this.maneuver = maneuver;
   }
 
   @Override
@@ -23,7 +23,7 @@ public abstract class ResponseOpModes extends RobotOpMode {
     Scheduler.getDefault()
         .schedule(
             new DriveResponse(
-                test,
+                maneuver,
                 container.drive(),
                 container.poseState(),
                 container.navigationGrid(),
@@ -33,21 +33,21 @@ public abstract class ResponseOpModes extends RobotOpMode {
   @Utility(name = "SteerResponse", group = "Response")
   public static final class Steer extends ResponseOpModes {
     public Steer(Robot robot) {
-      super(robot, Test.STEER);
+      super(robot, Maneuver.STEER);
     }
   }
 
   @Utility(name = "DriveResponseForward", group = "Response")
   public static final class Forward extends ResponseOpModes {
     public Forward(Robot robot) {
-      super(robot, Test.FORWARD);
+      super(robot, Maneuver.FORWARD);
     }
   }
 
   @Utility(name = "DriveResponseReverse", group = "Response")
   public static final class Reverse extends ResponseOpModes {
     public Reverse(Robot robot) {
-      super(robot, Test.REVERSE);
+      super(robot, Maneuver.REVERSE);
     }
   }
 }

@@ -11,6 +11,7 @@ import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.ControlModeValue;
+import com.ctre.phoenix6.signals.StaticFeedforwardSignValue;
 import com.ctre.phoenix6.swerve.*;
 import com.ctre.phoenix6.swerve.SwerveDrivetrain.SwerveDriveState;
 import com.ctre.phoenix6.swerve.SwerveModule;
@@ -20,6 +21,8 @@ import com.ctre.phoenix6.swerve.SwerveRequest;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.lib.hardware.ctre.TalonFXPower;
+import frc.robot.subsystems.drive.DriveConfig.CurrentGains;
+import frc.robot.subsystems.drive.DriveConfig.DriveControl;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -118,17 +121,12 @@ public class DriveIOPhoenix implements DriveIO {
     if (status == StatusCode.RxTimeout) status = motor.getConfigurator().refresh(actual);
     var pro = motor.getIsProLicensed();
     boolean licensed = pro.getStatus().isOK() && pro.getValue();
-    var expected = config.control().steer();
-    var gains = config.control().steerGains();
-    if (index < 4) {
-      expected = config.control().drive();
-      gains = config.control().driveGains();
-    }
-    if (output != expected)
-      throw new IllegalStateException("TalonFX 输出类型不匹配 " + motor.getDeviceID());
-    if (expected == ClosedLoopOutputType.TorqueCurrentFOC) {
-      if (!status.isOK()) throw new IllegalStateException("TalonFX 参数读回失败 " + motor.getDeviceID());
-      DriveControl.checkCurrentReadback(gains, licensed, output, actual);
+    try {
+      setupVerified &=
+          checkMotorSetup(config.control(), index, output, requested, licensed, status, actual);
+    } catch (IllegalStateException failure) {
+      throw new IllegalStateException(
+          "TalonFX " + motor.getDeviceID() + " " + failure.getMessage(), failure);
     }
     controllerSetup[index] =
         "ID="
@@ -142,12 +140,8 @@ public class DriveIOPhoenix implements DriveIO {
             + "("
             + pro.getStatus().getName()
             + ")";
-    if (!status.isOK()) {
-      setupVerified = false;
-      return;
-    }
+    if (!status.isOK()) return;
     var slot = actual.Slot0;
-    setupVerified &= DriveControl.matchesGains(requested, slot);
     controllerSetup[index] +=
         " P="
             + slot.kP
@@ -171,6 +165,62 @@ public class DriveIOPhoenix implements DriveIO {
             + actual.Feedback.SensorToMechanismRatio
             + " "
             + actual.MotorOutput.Inverted;
+  }
+
+  // 电压未确认时禁止响应试验。只要有一轴用电流，构造器还要求全车 setupVerified。
+  static boolean checkMotorSetup(
+      DriveControl control,
+      int index,
+      ClosedLoopOutputType output,
+      Slot0Configs requested,
+      boolean licensed,
+      StatusCode status,
+      TalonFXConfiguration actual) {
+    var expected = control.steer();
+    var gains = control.steerGains();
+    if (index < 4) {
+      expected = control.drive();
+      gains = control.driveGains();
+    }
+    if (output != expected) throw new IllegalStateException("输出类型不匹配");
+    if (expected == ClosedLoopOutputType.TorqueCurrentFOC) {
+      if (!status.isOK()) throw new IllegalStateException("参数读回失败 " + status.getName());
+      if (!licensed) throw new IllegalStateException("缺少设备 Pro 许可");
+      if (!matchesCurrentGains(gains, actual))
+        throw new IllegalStateException("TorqueCurrentFOC 增益或峰值读回不符");
+    }
+    return status.isOK() && matchesGains(requested, actual.Slot0);
+  }
+
+  // 直接对照核准参数。下发副本若在装配时就填错，设备照收仍然不能通过。
+  private static boolean matchesCurrentGains(CurrentGains gains, TalonFXConfiguration actual) {
+    var slot = actual.Slot0;
+    return matches(slot.kP, gains.kP())
+        && matches(slot.kI, 0)
+        && matches(slot.kD, gains.kD())
+        && matches(slot.kS, gains.kS())
+        && matches(slot.kV, gains.kV())
+        && matches(slot.kA, 0)
+        && matches(slot.kG, 0)
+        && slot.StaticFeedforwardSign == StaticFeedforwardSignValue.UseVelocitySign
+        && matches(actual.TorqueCurrent.PeakForwardTorqueCurrent, gains.peakAmps())
+        && matches(actual.TorqueCurrent.PeakReverseTorqueCurrent, -gains.peakAmps());
+  }
+
+  // Phoenix 的静摩擦等增益按固件精度量化。比较读回，不把回读值重写为目标值。
+  private static boolean matchesGains(Slot0Configs requested, Slot0Configs actual) {
+    return matches(actual.kP, requested.kP)
+        && matches(actual.kI, requested.kI)
+        && matches(actual.kD, requested.kD)
+        && matches(actual.kS, requested.kS)
+        && matches(actual.kV, requested.kV)
+        && matches(actual.kA, requested.kA)
+        && matches(actual.kG, requested.kG)
+        && actual.StaticFeedforwardSign == requested.StaticFeedforwardSign;
+  }
+
+  private static boolean matches(double actual, double expected) {
+    return Math.abs(actual - expected) <= .001;
   }
 
   private void configureSignals() {
@@ -292,10 +342,7 @@ public class DriveIOPhoenix implements DriveIO {
     if (config.control().usesCurrent() && Double.isFinite(closedLoopSince)) {
       // 设备切换控制帧有延迟。确认后若模式变更或采样失效，锁存停车直至重启。
       controlFault |= !in.feedbackValid(now);
-      if (now - closedLoopSince >= .1) {
-        for (int i = 0; i < motors.length; i++)
-          controlFault |= !config.control().matchesMode(i, in.controlMode[i]);
-      }
+      if (now - closedLoopSince >= .1) controlFault |= !in.matchesClosedLoopModes(config.control());
       if (controlFault) stop();
     }
     in.controlFault = controlFault;

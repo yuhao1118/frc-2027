@@ -4,10 +4,13 @@ package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.commands.drive.DriveResponse.Maneuver;
 import frc.robot.field.NavigationFixture;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -17,7 +20,28 @@ import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.Timer;
 
 class DriveResponseTest extends DriveUtilityFixture {
-  private DriveResponse start(DriveResponse.Test action) {
+  private final Sensors sensors =
+      new Sensors() {
+        @Override
+        void sample(DriveIOInputs in) {
+          in.setupVerified = true;
+          in.moduleVelocities = new SwerveModuleVelocity[4];
+          Arrays.setAll(in.moduleVelocities, i -> new SwerveModuleVelocity(0, Rotation2d.ZERO));
+          Arrays.fill(in.feedbackStatus, "OK");
+          Arrays.fill(in.feedbackFrequencyHz, 100);
+          Arrays.fill(in.feedbackTimestampSeconds, in.timestampSeconds);
+          Arrays.fill(in.controlMode, 0, 4, "VelocityVoltageFOC");
+          Arrays.fill(in.controlMode, 4, 8, "PositionVoltageFOC");
+        }
+      };
+
+  @BeforeEach
+  void setUp() {
+    startUtility(sensors);
+    drive.resetPose(new Pose2d(4, 2, Rotation2d.ZERO));
+  }
+
+  private DriveResponse start(Maneuver action) {
     var command =
         new DriveResponse(action, drive, pose, NavigationFixture.practice(), Timer::getTimestamp);
     scheduler.schedule(command);
@@ -26,8 +50,8 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   @ParameterizedTest
-  @EnumSource(DriveResponse.Test.class)
-  void cancelledAndTimedOutCommandsReleaseDrive(DriveResponse.Test action) {
+  @EnumSource(Maneuver.class)
+  void cancelledAndTimedOutCommandsReleaseDrive(Maneuver action) {
     var command = start(action);
     assertEquals("RUNNING", command.result());
     scheduler.cancel(command);
@@ -41,8 +65,8 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   @ParameterizedTest
-  @EnumSource(DriveResponse.Test.class)
-  void faultStopsBeforeAnyNewTarget(DriveResponse.Test action) {
+  @EnumSource(Maneuver.class)
+  void faultStopsBeforeAnyNewTarget(Maneuver action) {
     for (var invalid :
         List.<Consumer<DriveIOInputs>>of(
             in -> in.setupVerified = false,
@@ -65,8 +89,8 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   @ParameterizedTest
-  @EnumSource(DriveResponse.Test.class)
-  void resetOrDriftOutsideLaneAborts(DriveResponse.Test action) {
+  @EnumSource(Maneuver.class)
+  void resetOrDriftOutsideLaneAborts(Maneuver action) {
     var command = start(action);
     int writes = sensors.odometry.velocityWrites;
     drive.resetPose(new Pose2d(4, 2.25, Rotation2d.ZERO));
@@ -79,10 +103,10 @@ class DriveResponseTest extends DriveUtilityFixture {
   @Test
   void noRunUpSpaceOrNonFiniteCurrentPreventsStart() {
     drive.resetPose(new Pose2d(6, 4, Rotation2d.ZERO));
-    assertEquals("NOT_READY", start(DriveResponse.Test.FORWARD).result());
+    assertEquals("NOT_READY", start(Maneuver.FORWARD).result());
     drive.resetPose(new Pose2d(4, 2, Rotation2d.ZERO));
     sensors.change = in -> in.torqueCurrentAmps[4] = Double.NaN;
-    assertEquals("FEEDBACK_FAULT", start(DriveResponse.Test.REVERSE).result());
+    assertEquals("FEEDBACK_FAULT", start(Maneuver.REVERSE).result());
     assertEquals(0, sensors.odometry.velocityWrites);
   }
 

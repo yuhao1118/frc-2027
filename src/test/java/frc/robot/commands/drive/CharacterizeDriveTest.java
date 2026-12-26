@@ -9,11 +9,37 @@ import frc.robot.commands.drive.CharacterizeDrive.Options.Axis;
 import frc.robot.commands.drive.CharacterizeDrive.Options.Direction;
 import frc.robot.commands.drive.CharacterizeDrive.Options.Mode;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.wpilib.system.Timer;
 
 class CharacterizeDriveTest extends DriveUtilityFixture {
+  private int voltWrites;
+  private boolean steer;
+  private double volts;
+  private final Sensors sensors =
+      new Sensors() {
+        @Override
+        public void characterize(double requestedVolts, boolean steerAxis) {
+          volts = requestedVolts;
+          steer = steerAxis;
+          voltWrites++;
+          odometry.stopped = false;
+        }
+
+        @Override
+        public void stop() {
+          volts = 0;
+          super.stop();
+        }
+      };
+
+  @BeforeEach
+  void setUp() {
+    startUtility(sensors);
+  }
+
   private static Stream<Options> options() {
     var cases = Stream.<Options>builder();
     for (var mode : Mode.values())
@@ -27,7 +53,7 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
     scheduler.schedule(command);
     tick();
     assertEquals("RUNNING", command.result());
-    assertEquals(options.axis() == Axis.STEER, sensors.steer);
+    assertEquals(options.axis() == Axis.STEER, steer);
     return command;
   }
 
@@ -45,13 +71,13 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
       assertTrue(elapsed <= seconds + .001);
       double expected = 4;
       if (options.mode() == Mode.QUASISTATIC) expected = .5 * elapsed;
-      assertEquals(direction * expected, sensors.volts, 1e-6);
+      assertEquals(direction * expected, volts, 1e-6);
       tick();
     }
     assertEquals(seconds, Timer.getTimestamp() - start, .011);
     assertEquals("COMPLETE", command.result());
     assertTrue(sensors.odometry.stopped);
-    assertEquals(0, sensors.volts);
+    assertEquals(0, volts);
   }
 
   @ParameterizedTest
@@ -64,12 +90,12 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
     assertEquals("CANCELLED", command.result());
     assertTrue(sensors.odometry.stopped);
     command = start(options);
-    int writes = sensors.voltWrites;
+    int writes = voltWrites;
     sensors.odometry.deviceReset = true;
     tick();
     tick();
     assertEquals("FAULT", command.result());
-    assertEquals(writes, sensors.voltWrites);
+    assertEquals(writes, voltWrites);
     assertTrue(sensors.odometry.stopped);
   }
 }

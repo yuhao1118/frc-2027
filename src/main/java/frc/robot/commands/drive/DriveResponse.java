@@ -20,36 +20,39 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class DriveResponse implements Command {
-  public enum Test {
+  public enum Maneuver {
     STEER(0, 12),
     FORWARD(1, 8),
     REVERSE(-1, 8);
 
-    private final int sign;
-    private final double timeout;
+    private final int travelSign;
+    private final double timeoutSeconds;
 
-    Test(int sign, double timeout) {
-      this.sign = sign;
-      this.timeout = timeout;
+    Maneuver(int travelSign, double timeoutSeconds) {
+      this.travelSign = travelSign;
+      this.timeoutSeconds = timeoutSeconds;
     }
   }
 
   private static final double[] ANGLES_DEGREES = {0, 15, -15, 0, 60, 0, -60, 0};
   private static final double DISTANCE_METERS = 2;
-  private final Test test;
+  private static final double STABLE_SECONDS = .15;
+
+  private final Maneuver maneuver;
   private final Drive drive;
   private final PoseState state;
   private final Grid map;
   private final DoubleSupplier clock;
 
   private Pose2d start;
-  private double started;
+  private double startedAtSeconds;
   private double stableSince;
-  private int stage;
+  private int angleIndex;
   private String result;
 
-  public DriveResponse(Test test, Drive drive, PoseState state, Grid map, DoubleSupplier clock) {
-    this.test = test;
+  public DriveResponse(
+      Maneuver maneuver, Drive drive, PoseState state, Grid map, DoubleSupplier clock) {
+    this.maneuver = maneuver;
     this.drive = drive;
     this.state = state;
     this.map = map;
@@ -59,19 +62,19 @@ public final class DriveResponse implements Command {
   @Override
   public void run(Coroutine coroutine) {
     start = state.getPose();
-    started = clock.getAsDouble();
+    startedAtSeconds = clock.getAsDouble();
     stableSince = Double.NaN;
-    stage = 0;
+    angleIndex = 0;
     result = "RUNNING";
-    Logger.recordOutput("Response/Test", test.name());
+    Logger.recordOutput("Response/Test", maneuver.name());
     Logger.recordOutput("Response/Result", result);
     Logger.recordOutput("Response/Start", start);
-    Logger.recordOutput("Response/TargetMeters", DISTANCE_METERS * test.sign);
+    Logger.recordOutput("Response/TargetMeters", DISTANCE_METERS * maneuver.travelSign);
     if (Constants.MODE != Mode.SIM && Constants.MODE != Mode.REPLAY) {
       result = "SIM_ONLY";
       return;
     }
-    if (!state.precise() || !stationary() || !roomToStop()) {
+    if (!state.precise() || !stationary() || !hasClearCorridor()) {
       result = "NOT_READY";
       return;
     }
@@ -79,11 +82,12 @@ public final class DriveResponse implements Command {
   }
 
   // 地图已扣除车体。双向保留停车余量，并检查横向偏差两边的完整走廊。
-  private boolean roomToStop() {
+  private boolean hasClearCorridor() {
     if (!map.practice() || map.shortCourse()) return false;
     for (double y : new double[] {-.15, 0, .15}) {
       if (!map.isSegmentFree(
-          point(-.15 * test.sign, y), point((DISTANCE_METERS + .35) * test.sign, y))) return false;
+          point(-.15 * maneuver.travelSign, y),
+          point((DISTANCE_METERS + .35) * maneuver.travelSign, y))) return false;
     }
     return true;
   }
@@ -97,63 +101,80 @@ public final class DriveResponse implements Command {
     return Math.hypot(speed.vx, speed.vy) <= .05 && Math.abs(speed.omega) <= .08;
   }
 
+  // 先查整车和反馈，再发本拍目标。只有还需下一拍才返回 true，退出统一由 onExit 停车。
   private boolean step() {
-    double elapsed = clock.getAsDouble() - started;
+    double now = clock.getAsDouble();
+    double elapsed = now - startedAtSeconds;
     Logger.recordOutput("Response/Elapsed", elapsed);
-    if (!(elapsed >= 0 && elapsed < test.timeout)) return finish("TIMEOUT");
+    if (!(elapsed >= 0 && elapsed < maneuver.timeoutSeconds)) {
+      result = "TIMEOUT";
+      return false;
+    }
     // 初次下发后允许控制模式信号到达，任何时候都要有完整、新鲜的八电机数据。
-    if (!state.precise() || !drive.responseFeedbackReady(started + elapsed, elapsed >= .10)) {
-      return finish("FEEDBACK_FAULT");
+    if (!state.precise() || !drive.closedLoopFeedbackReady(now, elapsed >= .10)) {
+      result = "FEEDBACK_FAULT";
+      return false;
     }
     var offset = state.getPose().relativeTo(start);
     Logger.recordOutput("Response/TravelMeters", offset.getX());
     Logger.recordOutput("Response/LateralMeters", offset.getY());
     if (!(Math.abs(offset.getY()) <= .15 && Math.abs(offset.getRotation().getDegrees()) <= 8)
-        || !map.isCellFree(state.getPose().getTranslation())) return finish("OUT_OF_BOUNDS");
-    if (test == Test.STEER) return steer(offset, elapsed);
-    return travel(offset, elapsed);
+        || !map.isCellFree(state.getPose().getTranslation())) {
+      result = "OUT_OF_BOUNDS";
+      return false;
+    }
+    if (maneuver == Maneuver.STEER) return runAngleSequence(offset, elapsed);
+    return driveStraight(offset, elapsed);
   }
 
-  private boolean steer(Pose2d offset, double elapsed) {
-    if (!(offset.getTranslation().getNorm() <= .1)) return finish("OUT_OF_BOUNDS");
-    double target = ANGLES_DEGREES[stage];
+  private boolean runAngleSequence(Pose2d offset, double elapsed) {
+    if (!(offset.getTranslation().getNorm() <= .1)) {
+      result = "OUT_OF_BOUNDS";
+      return false;
+    }
+    double target = ANGLES_DEGREES[angleIndex];
     var angle = Rotation2d.fromDegrees(target);
-    Logger.recordOutput("Response/Step", stage);
+    Logger.recordOutput("Response/Step", angleIndex);
     Logger.recordOutput("Response/Degrees", target);
-    if (stable(drive.anglesSettled(angle) && stationary(), elapsed)) {
-      stage++;
-      if (stage == ANGLES_DEGREES.length) return finish("COMPLETE");
+    stableSince =
+        DriveCommands.stableSince(drive.anglesSettled(angle) && stationary(), stableSince, elapsed);
+    if (elapsed - stableSince >= STABLE_SECONDS) {
+      angleIndex++;
+      if (angleIndex == ANGLES_DEGREES.length) {
+        result = "COMPLETE";
+        return false;
+      }
       stableSince = Double.NaN;
     }
     drive.pointModules(angle);
     return true;
   }
 
-  private boolean travel(Pose2d offset, double elapsed) {
-    double progress = offset.getX() * test.sign;
-    if (!(progress >= -.10 && progress <= DISTANCE_METERS + .12)) return finish("OUT_OF_BOUNDS");
+  private boolean driveStraight(Pose2d offset, double elapsed) {
+    double progress = offset.getX() * maneuver.travelSign;
+    if (!(progress >= -.10 && progress <= DISTANCE_METERS + .12)) {
+      result = "OUT_OF_BOUNDS";
+      return false;
+    }
     var speed = state.getVelocity();
-    if (!(Math.hypot(speed.vx, speed.vy) <= 1.3 && Math.abs(speed.omega) < .6))
-      return finish("UNSTABLE");
+    if (!(Math.hypot(speed.vx, speed.vy) <= 1.3 && Math.abs(speed.omega) < .6)) {
+      result = "UNSTABLE";
+      return false;
+    }
     double remaining = DISTANCE_METERS - progress;
-    if (stable(Math.abs(remaining) <= .03 && stationary(), elapsed)) return finish("COMPLETE");
+    stableSince =
+        DriveCommands.stableSince(Math.abs(remaining) <= .03 && stationary(), stableSince, elapsed);
+    if (elapsed - stableSince >= STABLE_SECONDS) {
+      result = "COMPLETE";
+      return false;
+    }
     // 正反向各自单次启动，接近终点时缩短步长，绝不自动掉头。
-    double request = test.sign * Math.clamp(remaining * 2.5, 0, Math.min(1, elapsed * 1.5));
+    double request =
+        maneuver.travelSign * Math.clamp(remaining * 2.5, 0, Math.min(1, elapsed * 1.5));
     Logger.recordOutput("Response/SpeedMps", request);
     var velocity = new ChassisVelocities(request, 0, 0);
     drive.runVelocity(velocity.toRobotRelative(offset.getRotation()));
     return true;
-  }
-
-  private boolean stable(boolean inRange, double elapsed) {
-    if (!inRange) stableSince = Double.NaN;
-    else if (Double.isNaN(stableSince)) stableSince = elapsed;
-    return elapsed - stableSince >= .15;
-  }
-
-  private boolean finish(String reason) {
-    result = reason;
-    return false;
   }
 
   String result() {

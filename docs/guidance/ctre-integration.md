@@ -46,7 +46,9 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 
 实车 COMBAT_A/B 用各自的生成常量创建原生底盘。REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
 
-[DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) 为每次装配复制模块参数。[DriveControl](../../src/main/java/frc/robot/subsystems/drive/DriveControl.java) 在启动时分轴核对输出单位、车辆、运行模式、标定版本和峰值。电流模式还需要逐台 Pro 许可、Slot0 和正负扭矩峰值读回。配置失败不得回退到同数值的电压增益。控制帧到达后核对实际模式，失效停车。当前没有通过审核的电流参数。按[逐车试验卡](drive-validation.md)复核和回退。
+[DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) 启动时逐轴核对车辆、模式、电机型号、标定版本、批准记录、安培增益和峰值。6766-A 实车只确认了行走轴为 Kraken X60。该车转向和 12429-B 两轴型号未核实，拒绝电流模式。TalonFX 只标识控制器。仿真两轴的 [Kraken X60 设置](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java) 只适用于 SIM。当前没有核准的电流候选，默认双电压。
+
+[DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) 每次装配复制模块参数，行走峰值匹配打滑电流，转向峰值不得超过定子上限。[DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 对电流模式逐台查 Pro 许可、正负峰值和 Slot0 读回，同时核对核准值与下发副本。配置失败不得回退到同数值的电压增益。反馈时效立即检查，首次下发后 100 ms 再查实际模式，故障锁存停车。按[逐车试验卡](drive-validation.md)复核和回退。
 
 ### 仿真轮组的耦合比
 
