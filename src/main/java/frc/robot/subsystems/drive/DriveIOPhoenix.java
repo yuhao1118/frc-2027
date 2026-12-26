@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
@@ -86,9 +87,6 @@ public class DriveIOPhoenix implements DriveIO {
     try {
       configureSignals();
       readConfiguration(modules);
-      if (config.control().usesCurrent() && !setupVerified) {
-        throw new IllegalStateException("电流组合需要全车增益读回一致");
-      }
     } catch (RuntimeException failure) {
       drivetrain.close();
       throw failure;
@@ -117,57 +115,31 @@ public class DriveIOPhoenix implements DriveIO {
   private void readMotorSetup(
       int index, TalonFX motor, ClosedLoopOutputType output, Slot0Configs requested) {
     var actual = new TalonFXConfiguration();
-    var status = motor.getConfigurator().refresh(actual);
-    if (status == StatusCode.RxTimeout) status = motor.getConfigurator().refresh(actual);
-    var pro = motor.getIsProLicensed();
-    boolean licensed = pro.getStatus().isOK() && pro.getValue();
-    try {
-      setupVerified &=
-          checkMotorSetup(config.control(), index, output, requested, licensed, status, actual);
-    } catch (IllegalStateException failure) {
-      throw new IllegalStateException(
-          "TalonFX " + motor.getDeviceID() + " " + failure.getMessage(), failure);
+    var status = refreshConfiguration(() -> motor.getConfigurator().refresh(actual));
+    boolean licensed = false;
+    if (output == ClosedLoopOutputType.TorqueCurrentFOC && status.isOK()) {
+      var pro = motor.getIsProLicensed();
+      licensed = pro.getStatus().isOK() && pro.getValue();
     }
-    controllerSetup[index] =
-        "ID="
-            + motor.getDeviceID()
-            + " "
-            + output
-            + " "
-            + status.getName()
-            + " Pro="
-            + pro.getValue()
-            + "("
-            + pro.getStatus().getName()
-            + ")";
-    if (!status.isOK()) return;
-    var slot = actual.Slot0;
-    controllerSetup[index] +=
-        " P="
-            + slot.kP
-            + " I="
-            + slot.kI
-            + " D="
-            + slot.kD
-            + " S="
-            + slot.kS
-            + " V="
-            + slot.kV
-            + " A="
-            + slot.kA
-            + " peakA="
-            + actual.TorqueCurrent.PeakForwardTorqueCurrent
-            + "/"
-            + actual.TorqueCurrent.PeakReverseTorqueCurrent
-            + " ratio="
-            + actual.Feedback.RotorToSensorRatio
-            + "/"
-            + actual.Feedback.SensorToMechanismRatio
-            + " "
-            + actual.MotorOutput.Inverted;
+
+    String device = "ID=" + motor.getDeviceID() + " " + output + " ";
+    try {
+      boolean verified =
+          checkMotorSetup(config.control(), index, output, requested, licensed, status, actual);
+      setupVerified &= verified;
+      controllerSetup[index] = device + setupResult(verified, status, actual);
+    } catch (IllegalStateException failure) {
+      throw new IllegalStateException(device + failure.getMessage(), failure);
+    }
   }
 
-  // 电压未确认时禁止响应试验。只要有一轴用电流，构造器还要求全车 setupVerified。
+  static StatusCode refreshConfiguration(Supplier<StatusCode> refresh) {
+    var status = refresh.get();
+    if (status == StatusCode.RxTimeout) return refresh.get();
+    return status;
+  }
+
+  // 双电压未确认时禁响应试验。任一轴用电流时，另一轴也必须核验通过。
   static boolean checkMotorSetup(
       DriveControl control,
       int index,
@@ -182,14 +154,38 @@ public class DriveIOPhoenix implements DriveIO {
       expected = control.drive();
       gains = control.driveGains();
     }
-    if (output != expected) throw new IllegalStateException("输出类型不匹配");
-    if (expected == ClosedLoopOutputType.TorqueCurrentFOC) {
-      if (!status.isOK()) throw new IllegalStateException("参数读回失败 " + status.getName());
-      if (!licensed) throw new IllegalStateException("缺少设备 Pro 许可");
-      if (!matchesCurrentGains(gains, actual))
-        throw new IllegalStateException("TorqueCurrentFOC 增益或峰值读回不符");
+    if (output != expected) throw new IllegalStateException("输出类型不匹配，要求 " + expected);
+    if (!status.isOK()) {
+      if (control.usesCurrent()) throw new IllegalStateException("参数读回失败 " + status.getName());
+      return false;
     }
-    return status.isOK() && matchesGains(requested, actual.Slot0);
+    if (output == ClosedLoopOutputType.TorqueCurrentFOC) {
+      if (!licensed) throw new IllegalStateException("缺少有效设备 Pro 许可");
+      if (!matchesCurrentGains(gains, actual)) {
+        var peaks = actual.TorqueCurrent;
+        String peakValues =
+            " peakA=%s/%s"
+                .formatted(peaks.PeakForwardTorqueCurrent, peaks.PeakReverseTorqueCurrent);
+        throw new IllegalStateException("与核准参数不符 " + slotValues(actual.Slot0) + peakValues);
+      }
+    }
+    boolean verified = matchesGains(requested, actual.Slot0);
+    if (!verified && control.usesCurrent())
+      throw new IllegalStateException(setupResult(false, status, actual));
+    return verified;
+  }
+
+  static String setupResult(boolean verified, StatusCode status, TalonFXConfiguration actual) {
+    if (!status.isOK()) return status.getName();
+    if (verified) return "OK";
+    return "Slot0 与下发副本不符 " + slotValues(actual.Slot0);
+  }
+
+  private static String slotValues(Slot0Configs slot) {
+    return "P=%s I=%s D=%s S=%s V=%s A=%s G=%s"
+            .formatted(slot.kP, slot.kI, slot.kD, slot.kS, slot.kV, slot.kA, slot.kG)
+        + " sign="
+        + slot.StaticFeedforwardSign;
   }
 
   // 直接对照核准参数。下发副本若在装配时就填错，设备照收仍然不能通过。
