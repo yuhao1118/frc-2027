@@ -69,18 +69,25 @@
 
 从下文提取临时改动并应用到已恢复的副本，重跑三项错配用例及恢复步骤，重新生成轨迹、编译整车场景并暂存。五次测试执行通过，第二次求解输出与本次实际使用的文件逐字节一致。没有再次占用 5810。撤销临时测试和资产后 Git 工作区干净，已移除副本。
 
-五个临时测试文件各保留原有分工。命令测试观察停车，几何测试观察装配，场景只发驾驶站输入，路线判据读取本次日志，原停车检查只增加显式终点参数。换一条同车型路线只需更换编辑点、独立终点和摆位，换场地还要复核尺寸、实体和运行入口。借用 `arc` 限于本次演练，不能替代将来独立登记、打包和验收。PR 的文件都在本任务目录，实际部署目录、菜单和 CI 没有变动。
+日常回归沿用 [FieldGridTest](../../src/test/java/frc/robot/field/FieldGridTest.java) 的地图校验、[SeasonGeometryTest](../../src/test/java/combata/world/SeasonGeometryTest.java) 的实体与通道检查，以及现有命令和整车场景。附录中的五份改动只服务这次演练。PR 的文件都在本任务目录，实际部署目录、菜单和 CI 没有变动。
+
+- `reefDeploy` 和 `reefWrongSource` 实际换图，检查寻路命令拒绝、零提交和停车。`reefTags` 只换一个同号标签的姿态，检查整车装配能否发现错配。三项普通测试都在隔离副本运行。
+- `reef-arc` 临时借用 `arc` 入口。场景发送驾驶站输入，`SeasonRouteChecks` 分别核对预览、参考和车身真值，`AutoChecks.finish` 使用演练终点检查停车。正式路线仍须独立登记、打包和验收。
+
+**2026-12-26 复核主线复现入口。** 在 `7f3ada4` 的独立副本执行下文第 1、2 步。缺图时 `stageSimDeploy` 按预期失败。恢复后，附录补丁可直接应用。三轮 Gradle 分别用时 7、1、1 秒，JUnit 分别通过 2、1、2 项，无跳过。两种错图和单张标签错位均得到上表中的拒绝原因。恢复后再次读到 22 张标签和目标 (7,4.05,0°)，类路径图、桌面部署图与原图逐字节相同。撤销补丁和临时输入后副本干净，已移除。本轮未重新求解或启动整车。
+
+**本次复核计时。** 在 macOS arm64、JDK 25 上，对 `88dbe62` 和整理后的分支各跑一次 `./gradlew --offline --max-workers=2 --console=plain :test --rerun`。两次 JUnit XML 都是 51 类、357 项通过，零跳过。按 `/usr/bin/time -p` 的 real 计时，分别为 97.49 s 和 87.61 s。两份测试代码完全相同，时差不能归因于文档整理。此前的 217 项为定向回归，临时副本的 2 + 1 + 2 次执行单列，不计入日常测试。
 
 ## 如何复现
 
-从带本报告的 #28 分支根目录操作。JDK 25、[桌面依赖](../../docs/guidance/environment.md)和官方 Choreo CLI 需就绪。下例使用离线依赖缓存。临时测试差异完整附在文末，固定到 r2 基线，便于重跑后直接丢弃。不能在日常工作区替换标定路线。
+从含本报告的仓库根目录操作。复现副本取主线 [7f3ada4](https://github.com/yuhao1118/frc-2027/tree/7f3ada4ed53e1f36606a481071414cb325c3132d)，它与当时演练用的 `81d9c8e` 在 `specs/` 以外完全一致。报告和输入从当前目录读取。准备 JDK 25 和[桌面依赖](../../docs/guidance/environment.md)，下例使用离线缓存。只有重新求解才需要官方 Choreo CLI。不能在日常工作区替换标定路线。
 
 ### 1. 建副本，接入资产
 
 ```sh
 D="$PWD/specs/20261226-season-changeover"
 R=$(mktemp -d)
-git worktree add --detach "$R/robot" 81d9c8e26aebb49053fc9e26a4c74e8b38fc8565
+git worktree add --detach "$R/robot" 7f3ada4ed53e1f36606a481071414cb325c3132d
 cd "$R/robot"
 unset HALSIM_EXTENSIONS AKIT_LOG_PATH
 mv src/main/navigation/2025 "$R/original"
@@ -103,6 +110,8 @@ git apply --check "$R/tests.diff" && git apply "$R/tests.diff"
 ### 2. 配错、恢复、再检查
 
 `reefDeploy` 在测试进程的部署目录临时放入真实文件，经版本 1 的 `loadGrid` 和调度器验证。G2 须另起测试进程才能同时换掉类路径原图。`reefTags` 逐次建独立物理世界，经 `WorldAssembly.build` 校验。测试代码在下面折叠区，含所有 import 和接线。
+
+每条 Gradle 命令结束后，先保存 `build/test-results/test/` 下的 XML，再运行下一条。只复核错配时，三轮结束后按第 4 步末尾的撤销命令恢复副本，跳过求解和整车运行。
 
 ```sh
 ./gradlew --offline --max-workers=2 :test --no-build-cache \
