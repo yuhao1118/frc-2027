@@ -446,7 +446,7 @@ class RoutePlannerTest {
             route.limits().maxAngularAccelerationRadPerSecSq());
         if (shortCourse) {
           assertTrue(route.map().matches(FieldAssembly.PRACTICE, FieldAssembly.SHORT_COURSE));
-          assertEquals(new Pose2d(9.9, 3.1, Rotation2d.ZERO), route.map().goal());
+          assertEquals(new Pose2d(9.9, 3.1, Rotation2d.fromDegrees(-45)), route.map().goal());
           var start = new Translation2d(6.3, 3.1);
           var formerBoundary = new Translation2d(5.7, 3.1);
           assertTrue(route.canTraverse(null, formerBoundary, formerBoundary));

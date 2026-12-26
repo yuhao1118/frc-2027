@@ -283,7 +283,7 @@ public final class PathfindChecks {
       goal = new Pose2d(15.2, 4, Rotation2d.ZERO);
       if (WorldOptions.read(Exercise.STANDARD).shortCourse()) {
         assertEquals("pathfind-short", f.data().get("Field/Course", ""));
-        goal = new Pose2d(9.9, 3.1, Rotation2d.ZERO);
+        goal = new Pose2d(9.9, 3.1, Rotation2d.fromDegrees(-45));
       }
     }
     assertTrue(f.flag(OUTPUT + "MapReady"));

@@ -93,7 +93,7 @@
 
 用 `./gradlew simAcceptance -Pscenario=pathfind-menu -PsimWorld=practice` 核对原生菜单。普通训练场 Auto 有单目标和三桩。加 `-Pcourse=pathfind-short` 的短程训练只显示单目标。把场地参数换成 `-PsimWorld=2025` 时也只有单目标。断连重连和旧 ID 不得启动同名 Utility。示例与旧轨迹回归会额外加载历史 Auto，不能用来数日常选项。
 
-短程从 (6.3,3.1,0°) 到 (9.9,3.1,0°)，仅保留 3、4、11、12 号标签。使用训练场原图和全场通用约束，检查绕岛、实体净距和停车。局部标签不可见时拒绝运动。以下命令均在桌面运行。
+短程从 (6.3,3.1,0°) 到 (9.9,3.1,−45°)，仅保留 3、4、11、12 号标签。车头向右偏 45° 停车，让后镜看向 12 号标签。使用训练场原图和全场通用约束，检查绕岛、实体净距和停车。局部标签不可见时拒绝运动。以下命令均在桌面运行。
 
 ```sh
 ./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short

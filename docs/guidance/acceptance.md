@@ -63,7 +63,7 @@
 | 手动途中寻路 | 同上 | 原地停稳、摇杆回中，按住 Back / View。松开、推杆或锁轮可接管。再试要先松开所有辅助键 |
 | 自动去绿框 | 同上 | Autonomous → `practice-pathfind`。禁用时预览，启动时从当前位置规划。已在终点时重新摆车再试 |
 | 三桩 | `"-Dfrc.sim.pose=1.2,4,0"` | Autonomous → `practice-three-post`。在放线框内起步 |
-| 短程 | `-Pcourse=pathfind-short` | 用 Back 或 `practice-pathfind` 从 (6.3,3.1) 去 (9.9,3.1)。使用训练场原图和通用运动约束，只用局部标记，Auto 仅显示单目标 |
+| 短程 | `-Pcourse=pathfind-short` | 用 Back 或 `practice-pathfind` 从 (6.3,3.1) 去 (9.9,3.1)，终点车头朝场地 −45°。使用训练场原图和通用运动约束，只用局部标记，Auto 仅显示单目标 |
 | 固定训练 | `-Pcourse=double-eight` | Utility → Course → `course-double-eight`。其余三项查[起点表](../../src/main/deploy/README.md#通用练习路线) |
 
 蓝方前推沿场地 +X，右推沿 −Y。红方两个方向一起反转。联盟未知时手动的角度偏移为零，自动练习仍需确认蓝方。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。

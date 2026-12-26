@@ -254,6 +254,7 @@ class FieldGridTest {
       assertTrue(grid.matches(Practice.VERSION, FieldAssembly.SHORT_COURSE));
       assertFalse(grid.matches(Practice.VERSION, ""));
       assertEquals(9.9, grid.goal().getX());
+      assertEquals(-45., grid.goal().getRotation().getDegrees(), 1e-9);
       assertTrue(grid.isCellFree(new Translation2d(5.7, 3.1)));
       assertFalse(grid.isSegmentFree(new Translation2d(6.3, 3.1), grid.goal().getTranslation()));
       // 旧日志只记录课程目标和地图数据。旧边线和制动参数不参与重算。
@@ -271,9 +272,10 @@ class FieldGridTest {
       var replay = FieldAssembly.validate(layout, inputs);
       assertTrue(replay.ready(), replay.error());
       assertEquals(9.7, replay.goal().getX());
+      assertEquals(0., replay.goal().getRotation().getDegrees(), 1e-9);
       assertTrue(replay.isCellFree(new Translation2d(5.7, 3.1)));
       for (var invalid : List.of("", "1 2", "3 NaN 0", "8.25 4 0", "Infinity 1 0")) {
-        inputs.data = source.replace("shortGoal=9.9 3.1 0", "shortGoal=" + invalid);
+        inputs.data = source.replace("shortGoal=9.9 3.1 -45", "shortGoal=" + invalid);
         assertFalse(FieldAssembly.validate(layout, inputs).ready(), invalid);
       }
     }
