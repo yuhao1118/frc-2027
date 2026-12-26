@@ -1,0 +1,42 @@
+# 需求是在哪一版移走的
+
+## 证据范围
+
+核对了 [PR #24](https://github.com/yuhao1118/frc-2027/pull/24) 五个提交、[修订记录](../20261224-dynamic-pathfinding/spec.md#4-评审与历史)、旧版五份方案、变更前的基线代码，以及本机可见的评审对话和语音转述。PR 讨论时间线为空。语音转述能证明当时交接了什么，不能还原全部原话。r1、r5、r7、r8 没有各自独立的 PR 提交。找不到依据的取舍仍待确认。
+
+| 版本与证据 | 当时的决定、实际结果 | 本次去向 |
+| --- | --- | --- |
+| r1–4 · [历史报告](../20261224-dynamic-pathfinding/report.md#r4-历史报告--四场动态寻路验收) | 从单图矩形改为标准 navgrid，四场双入口、搜索凸角余量、历年目标改为 x=7.25 m、接管和回放已有桌面证据 | FR-1–8 继续回归。旧坐标和自定义矩形方案已有替代，不恢复 |
+| r5–6 · [ecf3c13 需求](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding/spec.md)、[任务](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding/tasks.md) | 合并底盘验收初稿，加入 FR-9 至 13。r5 被单一构建方案修订，r6 仍是待审草案。该提交带入 r4 代码与 r6 计划 | FR-9 → S，10 → M/U/B，11 → W/T/C，12 → P，13 → H |
+| r7–8 · 评审转述与修订表 | 用户扩大到比赛关键点、手动单点和综合调车。r7 把 9–13 留作历史，未逐项确认去向。后续明确单点与三桩都放 Auto，原有 Utility 不动，接入段也可用于辨识 | M 数量有冲突。U 的四项迁移、八个 SysId 合并代码和三项响应须与保留现有 Utility 区分。V 另议 |
+| r9 · [2edc962 的交付](../20261224-dynamic-pathfinding/report-r9.md) | FR-14–21 共用规划、Choreo 编辑点、实际过门与动作接口、三桩、直接对位和沿线辅助。保留旧菜单及打包。已有动作测试，练习车未在三桩联动机构 | F、V 继续。沿用原 DS ID，未把单点更名为 practice-navigate-to-goal |
+| r10 · [d935910 实测](../20261224-dynamic-pathfinding/report-r10.md) | FR-22/23 撤动态低速档。单目标曾到 5.03 m/s，三桩 3.23 m/s。对照每起点各取一次，不能证明连续极限或满足 r6 的多轮择优。该轮交接明确限制范围 | P 部分完成，R 保留失败。限制当轮改动不能证明用户撤回其他目标 |
+| [1cbc655 收尾](../20261224-dynamic-pathfinding/report.md#pr-24-交付复核--实时规划与跟随) → [ddbf8fb 最终版](../20261224-dynamic-pathfinding/report.md) | 收尾报告明确写了从计划和清单移除 r6 操作。FR-24–26 统一驾驶请求、分离几何与规划、简化结构。21 项整车首轮 19 项通过，两项复跑通过。最后提交与合入树 bad5012 一致 | 旧目标只剩历史链接，后续检查没有逐项追回。R 仍未关闭。[原任务](../20261224-dynamic-pathfinding/tasks.md)列有两组未勾选诊断 |
+
+**明确取舍。** 用户要求保留 PathfindToPose、采用 DirectDriveToPose、把 ChoreoPathLoader 放进 pathloader。最终沿线辅助为 AssistDriveAlongLine。没有再建 DriveFeedback、NavigationGrid 或通用生命周期层。具体名称提议、旧地图表达、另加一条综合练习与新增加载器只是备选。备选的目标已有现行实现或明确未来触发条件。移动对手感知、在线写参和自动部署没有列为本次遗漏。
+
+**关键点的能力边界。** [ChoreoPathLoader](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/pathplanning/pathloader/ChoreoPathLoader.java) 读取固定位置、可选朝向、StopPoint、MaxVelocity 和 MaxAcceleration。后两项表示上限，不能承诺在某一点精确达到非零速度或指定瞬时加速度。动态任务不读取编辑器事件，动作由 OpMode 按实际过门绑定。若 F 需要更强的约束，须明确表达和不可达判据，不能把现有的点序支持当成已实现。
+
+## 为什么能把推杆方向转过近 90°
+
+[旧测试](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/test/java/frc/robot/RobotContainerTest.java) 的 `headingResetChangesOnlyOperatorReferenceAndResumesDefault` 明确要求在车头转过 90° 时，可让驾驶员把那一刻的车头认作前方，车的位置和姿态不变。它适合临时重新定向。未找到必须在比赛中保留此按键的要求。
+
+本次 Mac 本机 SIM 接 USB Xbox，源记录 `akit_26-12-25_21-14-25.wpilog`。用项目的 wpilog_query.py 核对 861433.26–861433.43 s。861433.317086 s 时 ResetForward 为真、RobotRelative 为假，调度出现 RequestResetForward、ResetForward。下一拍 861433.327438 s，ForwardDirection 从 0 变为 −1.64368 rad。只能确认程序收到了按钮事件，无法判断是否有意按下。随后禁用状态的前推、右推，Forward 和 Left 主分量依次为 +1 和 −1。没有交换轴的依据，未在 Windows 对测。
+
+[DriverIOGamepad](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/controls/DriverIOGamepad.java) 记录两轴与按键。[ControlBindings](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/controls/ControlBindings.java) 在 Teleop 连接、无锁轮和辅助时响应 Start 上升沿。[DriverControls](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/controls/DriverControls.java) 将车头减去联盟前方，保留偏移供后续各拍使用。LB 则只在按住时改变 [DriveCommands](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/commands/drive/DriveCommands.java) 的换算与横向接管判断。
+
+## 三队如何处理
+
+逐份读取下列公开仓库对应提交的生产源码。三队都有场地相对驾驶，重设参考的方式各异。采用联盟视角、保留单一坐标变换。去掉随手改前方的能力是针对本队本次操作的取舍。
+
+| 队伍、版本与入口 | 观察与取舍 |
+| --- | --- |
+| frc1678/C2026-Public · [0f403dd ControlBoard.configureBindings](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/robot/controlboard/ControlBoard.java#L48-L57) 和 [DriveConstants.teleopRequest](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/robot/subsystems/drive/DriveConstants.java#L154-L163) | 默认 FieldCentric，Back 可 seedFieldCentric。6766 的 Back 用于寻路，不移植该绑定 |
+| FRCTeam2910/2026CompetitionRobot-Public · [921c85b SwerveSubsystem.getChassisSpeedsFromJoysticks](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/subsystems/drive/SwerveSubsystem.java#L617-L665) 和 [RobotContainer](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/RobotContainer.java#L215) | 按联盟处理平移，转向独立。Back 调 resetRotationBasedOnAlliance，转给 IO。沿用联盟平移语义，避免通过按键修改姿态 |
+| Team254/FRC-2025-Public · [ae1aa58 DriveMaintainingHeadingCommand](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/commands/DriveMaintainingHeadingCommand.java#L59-L76) 和 [RobotContainer](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/RobotContainer.java#L313-L328) | 默认驾驶有 FieldCentric 和保向请求。存在重置里程计角度的方法，未据此认定有按键调用。6766 保留 Y 保向，不动估计器 |
+
+## 菜单与其余核查依据
+
+- WPILib `wpilibj-java:2027.0.0-alpha-8` 源码包的 OpModeRobot 构造时扫描并发布，removeOpMode 同时删除工厂，之后要 publishOpModes。DriverStationBackend.addOpMode 用模式和名字计算 ID。改组不能隐藏，改 Utility 会换 ID。要测首次连接和重新连接，不能只数源码文件。
+- [打包脚本](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/build.gradle)、[桌面参数](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/gradle/simtest.gradle)与 [FieldAssembly](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/field/FieldAssembly.java) 分别决定可见类、世界、场地与寻路准入。正式包保留 Hold 和三个示例，练习包保留 Hold 和四个标准，两个包都排除动态 Auto。桌面 [PracticeRoutes](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/opmode/auto/PracticeRoutes.java) 仍有两档和旧布局恢复。
+- [旧计划第 7–10 节](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding/plan.md)与[验证 G–M](https://github.com/yuhao1118/frc-2027/blob/ecf3c13f0d51dc4fbec557adeb395607a9012fae/specs/20261224-dynamic-pathfinding/test-plan.md)对照 [SimDriver2027.select](../../scripts/sim/wpilib2027/sim/SimDriver2027.java)、[Utility](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/opmode/utility/)、[轮径命令](https://github.com/yuhao1118/frc-2027/blob/7f3ada4ed53e1f36606a481071414cb325c3132d/src/main/java/frc/robot/commands/drive/WheelRadiusCalibration.java)、[现场卡](../../docs/guidance/calibration.md)及原[三队调校、建图和换季调研](../20261224-dynamic-pathfinding/research.md)。已有标定流程和动态路径证据可复用。没有独立实测支持实车制动或模式切换。
