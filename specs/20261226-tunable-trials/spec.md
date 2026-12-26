@@ -1,10 +1,10 @@
 # 固定轨迹在线调参 Full Spec
 
-2026-12-26 · Full · r2 · approved · 第一阶段已通过
+2026-12-26 · Full · r2 · approved · 两阶段桌面验收见报告
 
 **目标是部署一次，连续试多轮。** 现场人员选好练习路线、确认摆位和净空、操作驾驶站。AI 在每轮禁用期间提出一个试值，读到机器人回执后才提示可以启动。跑完由 AI 核对跟随器实际使用的值、比较日志，决定复验、换值、回退或结束。各轮之间无需改源码、重新下载或重启机器人。
 
-[方案与接口](plan.md) · [调研依据](research.md) · [实施任务](tasks.md) · [测试计划](test-plan.md) · [验收报告](report.md)
+[方案与接口](plan.md) · [调研依据](research.md) · [实施任务](tasks.md) · [测试计划](test-plan.md) · [验收报告](report.md) · [草稿 PR #29](https://github.com/yuhao1118/frc-2027/pull/29)
 
 ## 1. 两阶段分别交付
 
