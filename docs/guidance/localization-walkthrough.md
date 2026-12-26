@@ -45,7 +45,7 @@
 | --- | --- |
 | 运行模式 | SIM（仿真，有独立物理真值可供对照，控制和定位不读取真值） |
 | 机器人代号 | COMBAT_A (6766) |
-| 场地 | 采用 `FieldConstants.LAYOUT` 的内置标签布局 |
+| 场地 | 按 [field.properties](../../src/main/navigation/field.properties) 选布局，桌面可指定场地，回放从日志恢复 |
 | 物理真值位姿 | (4.0, 3.0, 30°)——机器人被放在场地这个位置 |
 | 时钟 | 从 T=0 开始，周期 10 ms |
 
@@ -201,7 +201,7 @@
 | 显式重置（如自动首段起点） | `Drive.resetPose(pose)` → 估计器的 `reset` | 同上，额外 `reseed=true`。轮组生成器从实测状态重新起步，模拟车身、陀螺仪和在途图像不变 | 首段启动时重置 |
 | 何时不再播种 | `confirmation.isConfirmed()` 且里程计持续健康 | 后续视觉帧只融合，不 reset | T=0.30 单标签：已播种 → 只融合 |
 
-估计器内部的 `reset` 会清除 `lastVision`。视觉播种在同一次处理里重新写入曝光时间，所以新鲜观测可立即显示 `VISION`。显式 `Drive.resetPose` 还会通知 IO 并重新发布快照。手柄 Start 只重设驾驶参考方向。
+估计器内部的 `reset` 会清除 `lastVision`。视觉播种在同一次处理里重新写入曝光时间，所以新鲜观测可立即显示 `VISION`。显式 `Drive.resetPose` 还会通知 IO 并重新发布快照。手柄 Start 和 LB 只记录原始输入。驾驶前方由联盟决定，转车头不改场地坐标。
 
 ## 第 6 步｜查询接口
 

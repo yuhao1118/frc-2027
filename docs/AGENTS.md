@@ -52,6 +52,7 @@
 | [research.md](guidance/research.md) | 技术调研方法与参考仓库 |
 | [localization-walkthrough.md](guidance/localization-walkthrough.md) | 从一次采样、视觉融合走到位姿查询的代码导读 |
 | [calibration.md](guidance/calibration.md) | 实车标定流程 |
+| [drive-validation.md](guidance/drive-validation.md) | 底盘分轴响应、独立外测、复验与交接卡 |
 | [tuning.md](guidance/tuning.md) | 调参与故障定位 |
 | [ctre-motor-best-practices.md](guidance/ctre-motor-best-practices.md) | CTRE 电机编程标准：选型/配置/CAN 采样/控制请求/工程接入（条件式必读，见 [子系统 AGENTS](../src/main/java/frc/robot/subsystems/AGENTS.md) 设备文档节） |
 | [ctre-integration.md](guidance/ctre-integration.md) | CTRE 底盘接入：测量→生成→路线→验证/维护，参数归属与标定值恢复（底盘生成/装配/标定/物理模型任务必读，见 [子系统 AGENTS](../src/main/java/frc/robot/subsystems/AGENTS.md) 设备文档节） |

@@ -40,14 +40,17 @@ python3 scripts/generate_swerve.py
 ```
 
 corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、电流限制、反馈类型和极速示例不等于实测标定。
-标定增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用；不能在 DriveIOPhoenix 追加另一套参数覆盖生成值。
+电压基线增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用；不能在 DriveIOPhoenix 追加另一套参数覆盖生成值。
 
 ## 3. 模式与资源
 
 实车 COMBAT_A/B 用各自的生成常量创建原生底盘。REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
+
+[DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) 为每次装配复制模块参数。[DriveControl](../../src/main/java/frc/robot/subsystems/drive/DriveControl.java) 在启动时分轴核对输出单位、车辆、运行模式、标定版本和峰值。电流模式还需要逐台 Pro 许可、Slot0 和正负扭矩峰值读回。配置失败不得回退到同数值的电压增益。控制帧到达后核对实际模式，失效停车。当前没有通过审核的电流参数。按[逐车试验卡](drive-validation.md)复核和回退。
+
 ### 仿真轮组的耦合比
 
-[DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份轮组副本，只将副本的 `CouplingGearRatio` 置零。仿真中行走和转向是独立关节，转舵不会机械带动驱动转子。按真实耦合比补偿会在静止转舵时引入轮程。
+`DriveAssembly.modules` 为 [DriveIOSim](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 从 `TunerConstants6766` 按 FL、FR、BL、BR 派生四份轮组副本，只将副本的 `CouplingGearRatio` 置零。仿真中行走和转向是独立关节，转舵不会机械带动驱动转子。按真实耦合比补偿会在静止转舵时引入轮程。
 
 Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初始设备配置。复制轮组时一并复制增益、电机及编码器配置，禁止改写共享的生成值。`DriveConfig` 继续反映实车参数。SIM 原始转数缺少机械耦合，不能用于标定轮径或耦合比。
 

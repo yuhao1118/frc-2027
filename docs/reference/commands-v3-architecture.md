@@ -63,6 +63,7 @@ flowchart TB
 - **默认命令**：hold、stop 这类默认命令在 RobotContainer 构造机构的阶段安装，优先级取 `Command.LOWEST_PRIORITY`。
   - 在运行中的命令或 OpMode 里设置默认命令，只在它活跃期间生效，退出后恢复原设置，所以不放进去。
   - 停止还是保持，按机构需要决定。电梯没有默认命令：状态之间交接不停输出，到位后由 TalonFX 继续保持目标。
+- **原生菜单**由 [Robot](../../src/main/java/frc/robot/Robot.java) 在扫描回调内完成裁剪。父类构造期间还没有容器，不能等到装配设备后才移除旧项。按模式和名称共同查找，保留历史自动回放和[固定训练 Utility](../../src/main/java/frc/robot/opmode/auto/CourseOpModes.java) 的独立身份。
 - **绑定的作用域按创建时的机器人模式确定**：默认命令和按钮绑定必须在初始化阶段（`Robot` 构造、`RobotContainer` 装配）创建。此时框架把 DS 模式屏蔽为未知，绑定得到全局作用域；使能后创建的绑定只属于当时的模式，离开该模式时会被移除。
 - **OpMode 生命周期**：`Superstructure` 对象长期存在，每次 `OpMode.start` 调一次 `buildRootGraph()`，得到新的根图实例并交给 `Scheduler.getDefault()` 调度。
   - 框架在机器人从禁用转为使能时调用 `start()`，转回禁用时调用 `end()`，所以每次使能都会得到一张新的根图。

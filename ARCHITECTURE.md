@@ -132,10 +132,12 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；SIM 与 REPLAY 用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
-视觉质量不足可降级至里程计驾驶；精确到点需要 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。轨迹结果区分 `RUNNING / SUCCESS / TIMEOUT / CANCELLED / FAULT / UNKNOWN_ALLIANCE`，进度满格不表示成功。`straight` 与 `arc` 各运行单段。驾驶站选择 `example` 可运行[两段协程示例](src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)，交接要求见[自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。首段 `first` 重置，续段 `next` 核对衔接。每段都要检查调度结果和本段是否成功。根图独占机构动作的调度。
+视觉质量不足可降级至里程计驾驶；精确到点需要 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。轨迹结果区分 `RUNNING / SUCCESS / TIMEOUT / CANCELLED / FAULT / UNKNOWN_ALLIANCE`，进度满格不表示成功。`straight` 与 `arc` 各运行单段。`./gradlew simAcceptance -Pscenario=example` 运行[两段协程示例](src/main/java/frc/robot/opmode/auto/ExampleOpMode.java)，交接要求见[自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。首段 `first` 重置，续段 `next` 核对衔接。每段都要检查调度结果和本段是否成功。根图独占机构动作的调度。
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
-Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java)记录或恢复 `Field/Schema`、`Field/LayoutId`，供视觉和自动共用。Schema 2 的七个固定练习项目各有独立 DS 名称。回放 Schema 1 时，旧档位由当时的日志还原。缺两项的老日志使用 2026 Welded，缺一项或未知版直接报错。正式包排除练习场资源与综合训练 OpMode，保留赛季样例 `straight`、`arc`、`example`。桌面 `run` 使用独立仿真 source set，物理库和设备服务不会进入实车 JAR。[实车练习包](src/main/deploy/README.md)提供同一块场地的标签布局和四个标准自动。
+[Robot](src/main/java/frc/robot/Robot.java) 在父类第一次发布 OpMode 前按启动配置移除历史 Auto。原生模式和名称共同标识入口。普通桌面训练场 Auto 提供单目标和三桩，历年只提供单目标。固定训练在 Utility。手动平移使用联盟视角的场地坐标，车头、Start 和 LB 不改变参考。
+
+Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java) 记录或恢复 `Field/Schema`、`Field/LayoutId` 和第 3 版新增的 `Field/Course`。Schema 1 还原旧档位，Schema 2 还原独立的练习名称。前两项都缺的早期日志按 2026 Welded 解读。缺必需项或版本未知则报错。构建默认使用[训练场](src/main/navigation/field.properties)。[实车包](src/main/deploy/README.md)保留四个标准训练工具，桌面物理库、设备服务、动态 Auto、响应试验与历史示例只在桌面运行。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。
