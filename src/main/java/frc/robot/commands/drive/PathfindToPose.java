@@ -36,7 +36,6 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   private static final double WAIT_SECONDS = 1;
   private static final double TOTAL_SECONDS = 14;
   private static final double NEARBY_METERS = .40;
-  private static final double MAX_ERROR_METERS = .25;
 
   public enum Reason {
     NONE,
@@ -412,7 +411,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       return Optional.empty();
     }
     previousTarget = target;
-    if (error > MAX_ERROR_METERS) {
+    if (error > TrajectoryConstants.MAX_TRACKING_ERROR_METERS) {
       finish(Result.FAULT, Reason.TRACKING_ERROR);
       return Optional.empty();
     }

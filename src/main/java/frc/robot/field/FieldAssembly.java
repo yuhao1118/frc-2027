@@ -394,7 +394,7 @@ public final class FieldAssembly implements AutoCloseable {
     private final double[] bounds;
 
     /** 短程训练的制动参数，减速度为正值，单位 m/s²。 */
-    public record Braking(double deceleration, double responseSeconds) {}
+    public record Braking(double decelerationMetersPerSecondSquared, double responseSeconds) {}
 
     private final Braking braking;
     private final double[] directions;

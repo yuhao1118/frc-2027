@@ -19,6 +19,9 @@ public final class TrajectoryConstants {
   public static final double MAX_ACCELERATION_METERS_PER_SECOND_SQUARED = 3;
   public static final double SETTLE_TIMEOUT_SECONDS = 1;
 
+  /** 动态寻路超过此跟偏距离就停车，短程建轨时预留同样的余量。 */
+  public static final double MAX_TRACKING_ERROR_METERS = 0.25;
+
   /** 动态导航的单轴能力。组合运动、随速度下降的可用轮力和制动由库按各轮再约束。 */
   public static PathConstraints navigationLimits(DriveModel drive, RobotConfig config) {
     var module = config.moduleConfig;

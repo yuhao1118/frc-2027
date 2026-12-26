@@ -18,7 +18,7 @@
 
 ## 自动模式选择
 
-使用 WPILib 2027 原生注解。训练场桌面 Auto 保留单目标和三桩，历年只保留单目标。固定四项由 [CourseOpModes](../opmode/auto/CourseOpModes.java) 登记为 Utility。父类扫描完立即发布，[Robot](../Robot.java) 在扫描回调返回前按模式与名称移除历史 Auto。保留旧回放与指定场景的 Hold、straight、arc、example 和原固定路线 ID。同名 Utility 不接收旧 Auto ID。
+使用 WPILib 2027 原生注解。普通训练场的桌面 Auto 保留单目标和三桩，短程训练和历年场地只保留单目标。固定四项由 [CourseOpModes](../opmode/auto/CourseOpModes.java) 登记为 Utility。父类扫描完立即发布，[Robot](../Robot.java) 在扫描回调返回前按模式与名称移除历史 Auto。保留旧回放与指定场景的 Hold、straight、arc、example 和原固定路线 ID。同名 Utility 不接收旧 Auto ID。
 
 - 路线 OpMode 选中（disabled）时经 `disabledPeriodic` 预览 `Auto/Trajectory` 与 `Auto/Name`，供 AdvantageScope 提前查看；预览按当前联盟换边，与运行时一致。
 - 在 `FollowTrajectory.run` 开始时冻结联盟。联盟未知、轨迹缺失或为空、定位不健康都拒绝起步，不重置位姿。途中定位失效立即结束，恢复后需重新启动。
