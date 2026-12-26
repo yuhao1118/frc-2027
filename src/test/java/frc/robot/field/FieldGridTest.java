@@ -188,7 +188,9 @@ class FieldGridTest {
       }
     }
     try (var layout = FieldAssembly.start("FRC_2026_REBUILT_WELDED")) {
-      assertFalse(layout.supportsNavigation());
+      var map = FieldAssembly.loadGrid(Mode.REPLAY, layout);
+      assertFalse(map.ready());
+      assertEquals("UNSUPPORTED_LAYOUT", map.error());
     }
   }
 

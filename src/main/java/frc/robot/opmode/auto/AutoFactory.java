@@ -70,9 +70,7 @@ public final class AutoFactory {
       RoutePlanner planner) {
     var loader = new ChoreoPathLoader();
     this(drive, poseState, alliance, clock, planner, loadRoutes(layout, Constants.MODE, loader));
-    if (planner != null
-        && planner.map().matches(FieldAssembly.PRACTICE, "")
-        && !layout.shortCourse()) {
+    if (planner.map().matches(FieldAssembly.PRACTICE)) {
       var points = loader.loadWaypoints(PracticeRoutes.THREE_POST, Constants.MODE);
       threePost = PracticeRoutes.threePost(planner.map(), points);
     }
@@ -109,7 +107,7 @@ public final class AutoFactory {
       for (var name : ROUTES)
         loaded.put(name, new Route(loader.load(name), TrajectoryConstants.followerTuning(), false));
     }
-    return Map.copyOf(loaded);
+    return loaded;
   }
 
   private static void addPractice(

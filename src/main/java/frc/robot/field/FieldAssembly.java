@@ -246,8 +246,7 @@ public final class FieldAssembly implements AutoCloseable {
     var id = layout.layoutId();
     var goal = Pose2d.ZERO;
     try {
-      require(
-          layout.supportsNavigation() && id.equals(inputs.layoutId), "LayoutId " + inputs.layoutId);
+      require(id.equals(inputs.layoutId), "LayoutId " + inputs.layoutId);
       require(inputs.readError.isEmpty(), inputs.readError);
       String recorded = inputs.data;
       if (inputs.version == 0) {

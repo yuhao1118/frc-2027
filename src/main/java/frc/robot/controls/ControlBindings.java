@@ -58,8 +58,8 @@ public final class ControlBindings {
 
     teleopConnected.and(controls::xLock).whileTrue(drive.lockWheels());
 
-    teleopConnected
-        .and(() -> controls.assist() == Assist.HEADING)
+    // 本拍辅助仲裁已在调度前检查遥控模式、连接和互斥。原始方向键和锁轮仍单独判断。
+    new Trigger(() -> controls.assist() == Assist.HEADING)
         .whileTrue(
             Command.requiring(drive)
                 .executing(
@@ -82,8 +82,7 @@ public final class ControlBindings {
     if (alignment.isPresent()) {
       controls.enableAlignment();
       for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
-        teleopConnected
-            .and(() -> controls.assist() == mode)
+        new Trigger(() -> controls.assist() == mode)
             .whileTrue(
                 alignmentCommand(
                     mode,
@@ -100,8 +99,7 @@ public final class ControlBindings {
 
     if (planner.map().ready()) {
       controls.enablePathfind();
-      teleopConnected
-          .and(() -> controls.assist() == Assist.PATHFIND)
+      new Trigger(() -> controls.assist() == Assist.PATHFIND)
           .whileTrue(new PathfindToPose(drive, poseState, alliance, clock, planner, controls));
     }
   }

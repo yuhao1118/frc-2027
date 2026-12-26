@@ -2,8 +2,6 @@
 // 使用传感器与起步方向计算行程。试验不会重置位姿，也不修改电机参数。
 package frc.robot.commands.drive;
 
-import frc.robot.Constants;
-import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.robotstate.PoseState;
@@ -71,10 +69,6 @@ public final class DriveResponse implements Command {
     Logger.recordOutput("Response/Result", result);
     Logger.recordOutput("Response/Start", start);
     Logger.recordOutput("Response/TargetMeters", DISTANCE_METERS * maneuver.travelSign);
-    if (Constants.MODE != Mode.SIM && Constants.MODE != Mode.REPLAY) {
-      result = "SIM_ONLY";
-      return;
-    }
     if (!state.precise() || !stationary() || !hasClearCorridor()) {
       result = "NOT_READY";
       return;
@@ -84,7 +78,7 @@ public final class DriveResponse implements Command {
 
   // 地图已扣除车体。双向保留停车余量，并检查横向偏差两边的完整走廊。
   private boolean hasClearCorridor() {
-    if (!map.matches(FieldAssembly.PRACTICE, "")) return false;
+    if (!map.matches(FieldAssembly.PRACTICE)) return false;
     for (double y : new double[] {-.15, 0, .15}) {
       if (!map.isSegmentFree(
           point(-.15 * maneuver.travelSign, y),
@@ -116,11 +110,12 @@ public final class DriveResponse implements Command {
       result = "FEEDBACK_FAULT";
       return false;
     }
-    var offset = state.getPose().relativeTo(start);
+    var pose = state.getPose();
+    var offset = pose.relativeTo(start);
     Logger.recordOutput("Response/TravelMeters", offset.getX());
     Logger.recordOutput("Response/LateralMeters", offset.getY());
-    if (!(Math.abs(offset.getY()) <= .15 && Math.abs(offset.getRotation().getDegrees()) <= 8)
-        || !map.isCellFree(state.getPose().getTranslation())) {
+    if (!(Math.abs(offset.getRotation().getDegrees()) <= 8)
+        || !map.isCellFree(pose.getTranslation())) {
       result = "OUT_OF_BOUNDS";
       return false;
     }
@@ -153,7 +148,9 @@ public final class DriveResponse implements Command {
 
   private boolean driveStraight(Pose2d offset, double elapsed) {
     double progress = offset.getX() * maneuver.travelSign;
-    if (!(progress >= -.10 && progress <= DISTANCE_METERS + .12)) {
+    if (!(Math.abs(offset.getY()) <= .15
+        && progress >= -.10
+        && progress <= DISTANCE_METERS + .12)) {
       result = "OUT_OF_BOUNDS";
       return false;
     }

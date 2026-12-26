@@ -64,7 +64,7 @@ public final class DriverControls {
 
   /** 从已记录的按键快照只仲裁一次。高优先级退出时，低优先级必须重新按。 */
   private void updateAssist() {
-    if (!inputs.connected || (!RobotState.isTeleopEnabled() && assistHeld())) {
+    if (!inputs.connected) {
       suppressAssist();
       return;
     }
@@ -73,7 +73,7 @@ public final class DriverControls {
       waitForRelease = false;
       return;
     }
-    if (inputs.xLock || waitForRelease) {
+    if (!RobotState.isTeleopEnabled() || inputs.xLock || waitForRelease) {
       suppressAssist();
       return;
     }
@@ -125,11 +125,7 @@ public final class DriverControls {
     return active;
   }
 
-  public boolean holdHeading() {
-    return inputs.holdHeading;
-  }
-
-  public boolean alignPose() {
+  private boolean alignPose() {
     return alignmentEnabled && inputs.alignPose;
   }
 

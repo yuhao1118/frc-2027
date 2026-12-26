@@ -446,36 +446,16 @@ public final class RoutePlanner {
   }
 
   private String checkCandidateAndRefreshStaleStart(Translation2d current) {
-    var issue = checkPoints(inputs.points, current);
-    // LocalADStar 同格时不更新精确起点。只在确实收到同格旧起点时刷新一次。
-    // 仍拒绝这条候选，后续异步结果逐条校验。不能重置请求号、计时或车辆位置。
-    if (issue.equals("WRONG_START")
-        && search != null
-        && !startRefreshAttempted
-        && map.sharesGridCell(start, inputs.points[0])
-        && current.getDistance(start) <= MAX_START_DRIFT_METERS
-        && !map.sharesGridCell(start, destination.getTranslation())) {
-      startRefreshAttempted = true;
-      try {
-        // 借已知可用的目标格切换缓存，随即恢复本次请求的两个端点。
-        search.setStartPosition(destination.getTranslation());
-        search.setStartPosition(start);
-        search.setGoalPosition(destination.getTranslation());
-      } catch (RuntimeException failure) {
-        submitError = failure.toString();
-      }
-    }
-    return issue;
-  }
-
-  private String checkPoints(Translation2d[] points, Translation2d current) {
+    var points = inputs.points;
     if (points.length < 2) return "EMPTY_PATH";
-    if (!map.isCellFree(points[0])
-        || !map.sharesGridCell(start, points[0])
-        || points[0].getDistance(start) > .10) {
+    if (!map.isCellFree(points[0]) || !map.sharesGridCell(start, points[0])) return "WRONG_START";
+    boolean withinStartTolerance = current.getDistance(start) <= MAX_START_DRIFT_METERS;
+    if (points[0].getDistance(start) > .10) {
+      // LocalADStar 同格时不更新精确起点。刷新后仍拒绝旧候选，不重置请求号和计时。
+      if (withinStartTolerance) refreshStaleStart();
       return "WRONG_START";
     }
-    if (current.getDistance(start) > MAX_START_DRIFT_METERS) return "START_DRIFT";
+    if (!withinStartTolerance) return "START_DRIFT";
     var goal = destination.getTranslation();
     var last = points[points.length - 1];
     if (!map.isCellFree(last) || goal.getDistance(last) > GOAL_TOLERANCE) return "WRONG_GOAL";
@@ -488,6 +468,20 @@ public final class RoutePlanner {
     if (current.getDistance(points[1]) < 1e-6 || !canTraverse(task, current, points[1]))
       return "BLOCKED_JOIN";
     return "";
+  }
+
+  private void refreshStaleStart() {
+    var goal = destination.getTranslation();
+    if (search == null || startRefreshAttempted || map.sharesGridCell(start, goal)) return;
+    startRefreshAttempted = true;
+    try {
+      // 借已知可用的目标格切换缓存，随即恢复本次请求的两个端点。
+      search.setStartPosition(goal);
+      search.setStartPosition(start);
+      search.setGoalPosition(goal);
+    } catch (RuntimeException failure) {
+      submitError = failure.toString();
+    }
   }
 
   private boolean validTrajectory(PathPlannerTrajectory trajectory, Pose2d pose) {

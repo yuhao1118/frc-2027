@@ -502,7 +502,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   }
 
   private void finish(Result status, Reason issue) {
-    result = DriveCommands.stop(drive, status);
+    result = status;
     reason = issue;
     Logger.recordOutput("Pathfinding/Stage", "EXIT");
     logResult();
@@ -511,9 +511,9 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
   @Override
   public void onExit() {
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
+    drive.stop();
     planner.cancel();
     if (result != Result.SUCCESS) withdraw.run();
-    drive.stop();
     if (controls != null && (controls.pathfindHeld() || controls.alignmentHeld())) {
       controls.suppressAssist();
     }

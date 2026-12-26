@@ -63,18 +63,14 @@ public final class PracticeRoutes {
   // 仅三桩布置软桩。0.90 m 方形练习车取外接半径，再保留 5 cm 净距。
   private static final double CLEARANCE_METERS = Math.hypot(.45, .45) + .05;
 
-  /** 在预热时组装一次。搜索按格心避桩，连续轨迹仍按整条线段校验。 */
+  /** 由 AutoFactory 传入已匹配的完整训练图。搜索按格心避桩，连续轨迹仍按整条线段校验。 */
   public static Request threePost(Grid grid, List<Point> gates) {
-    if (!grid.matches(FieldAssembly.PRACTICE, "") || gates.size() != 8)
-      return new Request(THREE_POST, "", List.of());
     var data = grid.definition();
-    var bounds = data.bounds();
     var posts = data.posts();
-    if (bounds.size() != 4
-        || posts.size() != 3
-        || !(data.postRadius() > 0)
-        || data.directions().size() != gates.size()) return new Request(THREE_POST, "", List.of());
+    if (posts.size() != 3 || gates.size() != 8 || data.directions().size() != gates.size())
+      return new Request(THREE_POST, "", List.of());
 
+    var bounds = data.bounds();
     var tangents = data.directions().stream().map(Rotation2d::fromDegrees).toList();
     double radius = CLEARANCE_METERS + data.postRadius();
     BiPredicate<Translation2d, Translation2d> clear =

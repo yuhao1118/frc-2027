@@ -102,7 +102,6 @@ public final class CharacterizeDrive implements Command {
   private boolean step() {
     if (!poseState.healthy()) {
       result = "FAULT";
-      drive.stop();
       return false;
     }
     double elapsed = clock.getAsDouble() - started;

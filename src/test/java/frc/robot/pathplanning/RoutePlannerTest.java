@@ -246,8 +246,12 @@ class RoutePlannerTest {
     var nearEdge = new Translation2d(15.199, 1.5);
     planner.planToGoal(nearEdge, false);
     reject("WRONG_START", nearEdge, new Translation2d(15.201, 1.5), MID, GOAL);
+    assertEquals(3, rig.submitted);
     planner.planToGoal(START, false);
-    reject("START_DRIFT", new Translation2d(15.1, 1.551), START, MID, GOAL);
+    var drifted = new Translation2d(15.1, 1.551);
+    reject("WRONG_START", drifted, far, MID, GOAL);
+    reject("START_DRIFT", drifted, START, MID, GOAL);
+    assertEquals(4, rig.submitted);
     var now = new Pose2d(15.1, 1.54, Rotation2d.fromDegrees(8));
     rig.offer(
         new Translation2d(15.12, 1.5),

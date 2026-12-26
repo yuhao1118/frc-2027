@@ -268,13 +268,12 @@ public final class FollowTrajectory implements Command {
   @Override
   public void onExit() {
     Logger.recordOutput("Auto/ReferenceSpeedMps", 0.);
-    drive.stop();
-    logResult();
   }
 
-  // 被取消时记录取消结果；onExit 先于 onCancel 执行，这里最后写入结果。
+  // 外部取消会直接退出协程，跳过 finish。
   @Override
   public void onCancel() {
+    drive.stop();
     if (result == Result.RUNNING) {
       result = Result.CANCELLED;
       reason = Reason.CANCELLED;
