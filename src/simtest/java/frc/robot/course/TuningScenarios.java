@@ -8,6 +8,8 @@ import combata.world.WorldOptions.Exercise;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.IntPredicate;
 import practice.PracticeStart;
 import sim.GamepadState;
@@ -18,6 +20,7 @@ public final class TuningScenarios {
   private final PoseState pose;
   private final PracticeStart course = WorldOptions.read(Exercise.COURSE_AUTO).course();
   private final long started = System.nanoTime();
+  private final Set<String> trials = new HashSet<>();
   private Receipt firstAcceptance;
   private Receipt accepted;
 
@@ -29,12 +32,19 @@ public final class TuningScenarios {
     session.hold("等待车轮与相机预热", GamepadState.xbox(), .75);
   }
 
-  public static void trials(SimSession s, PoseState pose) {
+  public static void trials(SimSession s, PoseState pose, int rounds) {
     var script = new TuningScenarios(s, pose);
-    for (int round = 1; round <= 3; round++) {
+    double groupSeconds = 150;
+    IntPredicate candidate = step -> step != 0;
+    if (rounds == 5) {
+      groupSeconds = 240;
+      // 第四轮复验还是反向由客户端按前三轮日志决定，驾驶站只核对授权档位。
+      candidate = step -> step == 1 || step == -1;
+    }
+    for (int round = 1; round <= rounds; round++) {
       if (round > 1) s.disable();
-      if (round == 2) script.start(round, step -> step != 0);
-      else script.start(round, step -> step == 0);
+      if (round % 2 == 0) script.start(round, groupSeconds, candidate);
+      else script.start(round, groupSeconds, step -> step == 0);
       s.waitFor("本轮跟随成功", script::finish, script::routeBudget);
       s.hold("观察交还后的停车", GamepadState.xbox(), .65);
     }
@@ -74,7 +84,7 @@ public final class TuningScenarios {
 
   public static void cancel(SimSession s, PoseState pose) {
     var script = new TuningScenarios(s, pose);
-    script.start(1, step -> true);
+    script.start(1, 150, step -> true);
     s.waitFor("轨迹推进至 0.65 秒", () -> s.number("Auto/Phase") >= .65);
     s.disable();
     s.select(Mode.TELEOP, "Teleop");
@@ -94,20 +104,19 @@ public final class TuningScenarios {
     }
     if (!ready() || !now.state().equals("ACCEPTED")) return false;
     if (accepted != null
-        && (!accepted.boot().equals(now.boot())
-            || now.window() <= accepted.window()
-            || accepted.trial().equals(now.trial()))) {
+        && (!accepted.boot().equals(now.boot()) || now.window() <= accepted.window())) {
       throw new IllegalStateException("本轮没有独立的新试次 " + now);
     }
     if (!now.matches(course)) throw new IllegalStateException("申请与预览不符 " + now);
     if (firstAcceptance == null) firstAcceptance = now;
     if (now.seq() <= firstAcceptance.seq()) return false;
+    if (!trials.add(now.trial())) throw new IllegalStateException("重复使用试次 " + now.trial());
     accepted = now;
     firstAcceptance = null;
     return true;
   }
 
-  private void start(int round, IntPredicate allowedStep) {
+  private void start(int round, double groupSeconds, IntPredicate allowedStep) {
     double wait = 20;
     if (round == 1) wait = 30;
     waitForOffer(wait);
@@ -122,8 +131,8 @@ public final class TuningScenarios {
               || !allowedStep.test(now.step())) {
             throw new IllegalStateException("申请与本轮不符 " + now);
           }
-          if ((System.nanoTime() - started) / 1e9 + routeBudget() + .65 > 150) {
-            throw new IllegalStateException("三轮总预算不足，保持禁用");
+          if ((System.nanoTime() - started) / 1e9 + routeBudget() + .65 > groupSeconds) {
+            throw new IllegalStateException("本组总预算不足，保持禁用");
           }
           return true;
         });

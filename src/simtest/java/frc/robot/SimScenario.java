@@ -30,6 +30,7 @@ import frc.robot.vision.VisionChecks;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 
 record SimScenario(
     String name,
@@ -63,6 +64,19 @@ record SimScenario(
         (s, pose) -> DriveScenario.cancelSysId(s, pose, option),
         List.of(run -> CalibrationChecks.cancelled(run, option, steer)),
         Exercise.RESPONSE);
+  }
+
+  private static SimScenario tuning(String name, String description, int rounds) {
+    var checks =
+        IntStream.rangeClosed(1, rounds)
+            .<Consumer<SimLog>>mapToObj(round -> run -> TuningChecks.finish(run, round, rounds))
+            .toList();
+    return new SimScenario(
+        name,
+        description,
+        (s, pose) -> TuningScenarios.trials(s, pose, rounds),
+        checks,
+        Exercise.COURSE_AUTO);
   }
 
   private static final List<SimScenario> SCENARIOS =
@@ -262,15 +276,8 @@ record SimScenario(
               (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_AUTO),
               List.of(CourseChecks::finish),
               Exercise.COURSE_AUTO),
-          new SimScenario(
-              "course-tuning",
-              "等外部客户端逐轮申请，原值、试值、原值连续跟随",
-              TuningScenarios::trials,
-              List.of(
-                  run -> TuningChecks.finish(run, 1),
-                  run -> TuningChecks.finish(run, 2),
-                  run -> TuningChecks.finish(run, 3)),
-              Exercise.COURSE_AUTO),
+          tuning("course-tuning", "等外部客户端逐轮申请，原值、试值、原值连续跟随", 3),
+          tuning("course-search", "五轮试调，客户端根据前三轮选择第四轮试值，末轮恢复原值", 5),
           new SimScenario(
               "course-tuning-reject",
               "无调参申请时拒绝运动，再切回普通练习",

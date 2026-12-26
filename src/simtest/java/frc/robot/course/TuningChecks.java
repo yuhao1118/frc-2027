@@ -21,11 +21,12 @@ import practice.PracticeStart;
 public final class TuningChecks {
   private TuningChecks() {}
 
-  public static void finish(SimLog run, int round) {
+  public static void finish(SimLog run, int round, int rounds) {
     var course = WorldOptions.read(Exercise.COURSE_AUTO).course();
     var offer = checkApplied(run, course, round);
-    if (round == 2) assertNotEquals(0, offer.step(), "中间轮应显式申请试值");
-    else assertEquals(0, offer.step(), "对照轮应恢复原值");
+    if (round % 2 == 1) assertEquals(0, offer.step(), "对照轮应恢复原值");
+    else if (rounds == 5) assertEquals(1, Math.abs(offer.step()), "搜索只允许正负一档");
+    else assertNotEquals(0, offer.step(), "中间轮应显式申请试值");
     CourseChecks.finish(run, course, "tune-" + course.id());
     checkEnded(run.active().getLast(), offer, "SUCCESS");
   }
