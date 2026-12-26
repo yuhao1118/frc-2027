@@ -6,7 +6,7 @@
 
 ## r2 接入前核对
 
-以下是选取试验方法的依据，尚无 r2 运行结果。
+以下是选取试验方法的依据。[本次报告](report.md)给出 r2 运行结果、已知局限和复现方法。
 
 - [选图](../../build.gradle)由 `stageNavigation` 声明必需的原图输入。[NavigationFixture.load](../../src/test/java/frc/robot/field/NavigationFixture.java) 沿用旧版输入，不能证明现行 SIM 会核对部署原文。改用 [FieldAssembly.loadGrid](../../src/main/java/frc/robot/field/FieldAssembly.java) 的版本 1 路径，让实际文件决定 `matched`。[PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 在检查起点前拒绝不可用地图。固定跟随没有这项检查。
 - [WorldAssembly.build](../../simulation/robots/combat-a/java/combata/world/WorldAssembly.java) 先比场名、长宽，再比标签。整套换成年份不同的场地会在前几项提前退出。`buildLayout` 又跳过了标签比较。因此用表中 18 号做单一变量，保留同名、同尺寸、同 ID 集。若名义与实体同时加载同一错误数据，仍需独立地标检查。
