@@ -43,12 +43,9 @@ public final class DriveAssembly {
   }
 
   static SwerveModuleConstants<?, ?, ?>[] modules(Mode mode, DriveConfig config) {
-    if (mode == Mode.REPLAY) throw new IllegalArgumentException("回放不装配设备");
-    var control = config.control();
     config.checkOutputs(mode);
+    var control = config.control();
     if (mode == Mode.COMBAT_B) {
-      if (!config.id().equals(DriveConfig.combatB().id()))
-        throw new IllegalArgumentException("COMBAT_B 标定不匹配");
       return new SwerveModuleConstants<?, ?, ?>[] {
         module(mode, control, TunerConstants12429.FrontLeft),
         module(mode, control, TunerConstants12429.FrontRight),
@@ -56,8 +53,6 @@ public final class DriveAssembly {
         module(mode, control, TunerConstants12429.BackRight)
       };
     }
-    if (!config.id().equals(DriveConfig.combatA().id()))
-      throw new IllegalArgumentException("COMBAT_A 标定不匹配");
     return new SwerveModuleConstants<?, ?, ?>[] {
       module(mode, control, TunerConstants6766.FrontLeft),
       module(mode, control, TunerConstants6766.FrontRight),
@@ -76,53 +71,61 @@ public final class DriveAssembly {
     if (module.DriveMotorClosedLoopOutput != ClosedLoopOutputType.Voltage
         || module.SteerMotorClosedLoopOutput != ClosedLoopOutputType.Voltage)
       throw new IllegalArgumentException("生成基线已变，请复核电压参数单位");
-    var copy =
-        new SwerveModuleConstants<
-                TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>()
-            .withSteerMotorId(module.SteerMotorId)
-            .withDriveMotorId(module.DriveMotorId)
-            .withEncoderId(module.EncoderId)
-            .withEncoderOffset(module.EncoderOffset)
-            .withLocationX(module.LocationX)
-            .withLocationY(module.LocationY)
-            .withDriveMotorInverted(module.DriveMotorInverted)
-            .withSteerMotorInverted(module.SteerMotorInverted)
-            .withEncoderInverted(module.EncoderInverted)
-            .withDriveMotorGearRatio(module.DriveMotorGearRatio)
-            .withSteerMotorGearRatio(module.SteerMotorGearRatio)
-            .withCouplingGearRatio(module.CouplingGearRatio)
-            .withWheelRadius(module.WheelRadius)
-            .withSteerMotorGains(module.SteerMotorGains.clone())
-            .withDriveMotorGains(module.DriveMotorGains.clone())
-            .withSteerMotorClosedLoopOutput(control.steer())
-            .withDriveMotorClosedLoopOutput(control.drive())
-            .withSlipCurrent(module.SlipCurrent)
-            .withSpeedAt12Volts(module.SpeedAt12Volts)
-            .withDriveMotorType(module.DriveMotorType)
-            .withSteerMotorType(module.SteerMotorType)
-            .withFeedbackSource(module.FeedbackSource)
-            .withDriveMotorInitialConfigs(module.DriveMotorInitialConfigs.clone())
-            .withSteerMotorInitialConfigs(module.SteerMotorInitialConfigs.clone())
-            .withEncoderInitialConfigs(module.EncoderInitialConfigs.clone())
-            .withSteerInertia(module.SteerInertia)
-            .withDriveInertia(module.DriveInertia)
-            .withSteerFrictionVoltage(module.SteerFrictionVoltage)
-            .withDriveFrictionVoltage(module.DriveFrictionVoltage);
-    if (mode == Mode.SIM) copy.withCouplingGearRatio(0);
-    if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC) {
-      copy.withDriveMotorGains(currentSlot(control.driveGains()));
-    }
+
+    double couplingRatio = module.CouplingGearRatio;
+    if (mode == Mode.SIM) couplingRatio = 0;
+    Slot0Configs driveGains;
+    if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC)
+      driveGains = currentSlot(control.driveGains());
+    else driveGains = module.DriveMotorGains.clone();
+
+    var steerInitial = module.SteerMotorInitialConfigs.clone();
+    Slot0Configs steerGains;
     if (control.steer() == ClosedLoopOutputType.TorqueCurrentFOC) {
       var gains = control.steerGains();
-      var initial = copy.SteerMotorInitialConfigs;
-      if (!initial.CurrentLimits.StatorCurrentLimitEnable
-          || gains.peakAmps() > initial.CurrentLimits.StatorCurrentLimit)
+      if (!steerInitial.CurrentLimits.StatorCurrentLimitEnable
+          || gains.peakAmps() > steerInitial.CurrentLimits.StatorCurrentLimit)
         throw new IllegalArgumentException("STEER 峰值缺定子保护或超过定子上限");
-      initial.TorqueCurrent.withPeakForwardTorqueCurrent(gains.peakAmps())
+      steerInitial
+          .TorqueCurrent
+          .withPeakForwardTorqueCurrent(gains.peakAmps())
           .withPeakReverseTorqueCurrent(-gains.peakAmps());
-      copy.withSteerMotorGains(currentSlot(gains));
+      steerGains = currentSlot(gains);
+    } else {
+      steerGains = module.SteerMotorGains.clone();
     }
-    return copy;
+
+    return new SwerveModuleConstants<
+            TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>()
+        .withSteerMotorId(module.SteerMotorId)
+        .withDriveMotorId(module.DriveMotorId)
+        .withEncoderId(module.EncoderId)
+        .withEncoderOffset(module.EncoderOffset)
+        .withLocationX(module.LocationX)
+        .withLocationY(module.LocationY)
+        .withDriveMotorInverted(module.DriveMotorInverted)
+        .withSteerMotorInverted(module.SteerMotorInverted)
+        .withEncoderInverted(module.EncoderInverted)
+        .withDriveMotorGearRatio(module.DriveMotorGearRatio)
+        .withSteerMotorGearRatio(module.SteerMotorGearRatio)
+        .withCouplingGearRatio(couplingRatio)
+        .withWheelRadius(module.WheelRadius)
+        .withSteerMotorGains(steerGains)
+        .withDriveMotorGains(driveGains)
+        .withSteerMotorClosedLoopOutput(control.steer())
+        .withDriveMotorClosedLoopOutput(control.drive())
+        .withSlipCurrent(module.SlipCurrent)
+        .withSpeedAt12Volts(module.SpeedAt12Volts)
+        .withDriveMotorType(module.DriveMotorType)
+        .withSteerMotorType(module.SteerMotorType)
+        .withFeedbackSource(module.FeedbackSource)
+        .withDriveMotorInitialConfigs(module.DriveMotorInitialConfigs.clone())
+        .withSteerMotorInitialConfigs(steerInitial)
+        .withEncoderInitialConfigs(module.EncoderInitialConfigs.clone())
+        .withSteerInertia(module.SteerInertia)
+        .withDriveInertia(module.DriveInertia)
+        .withSteerFrictionVoltage(module.SteerFrictionVoltage)
+        .withDriveFrictionVoltage(module.DriveFrictionVoltage);
   }
 
   private static Slot0Configs currentSlot(CurrentGains gains) {

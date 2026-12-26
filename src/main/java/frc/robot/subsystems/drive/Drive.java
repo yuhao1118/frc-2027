@@ -10,6 +10,7 @@ import frc.robot.Constants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
+import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.power.PowerManager.Load;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
@@ -249,12 +250,12 @@ public final class Drive implements Mechanism, AutoCloseable {
   // 停车后尚未发过闭环目标，IO 没有模式计时。电流模式首拍也必须先确认反馈新鲜。
   private boolean canCommandModules() {
     if (disabled.getAsBoolean() || !poseHealthy()) return false;
-    return !config.control().usesCurrent() || closedLoopFeedbackReady(clock.getAsDouble(), false);
+    return !config.control().usesCurrent()
+        || inputs.closedLoopReady(clock.getAsDouble(), config.control(), false);
   }
 
   public boolean closedLoopFeedbackReady(double now, boolean checkMode) {
-    if (!inputs.setupVerified || inputs.controlFault || !inputs.feedbackValid(now)) return false;
-    return !checkMode || inputs.matchesClosedLoopModes(config.control());
+    return !inputs.controlFault && inputs.closedLoopReady(now, config.control(), checkMode);
   }
 
   public void stopWithX() {
@@ -350,10 +351,8 @@ public final class Drive implements Mechanism, AutoCloseable {
     double yaw = inputs.sampleYawRadians[n - 1];
     double age = now - time;
     if (!(age >= -.01 && age < .1) || !Double.isFinite(yaw)) return Optional.empty();
-    // 回放和实车共用原生 DAQ 允许的 15 ms 对时窗口。
-    for (int i = 9 * (n - 1); i < 9 * n; i++) {
-      if (!(Math.abs(inputs.sampleSignalTimestamps[i] - time) <= .015)) return Optional.empty();
-    }
+    if (!DriveIOInputs.rawSignalsAligned(inputs.sampleSignalTimestamps, 9 * (n - 1), time))
+      return Optional.empty();
     int first = 4 * (n - 1);
     for (int i = first; i < 4 * n; i++) {
       if (!Double.isFinite(inputs.sampleDriveRotorRotations[i])

@@ -58,6 +58,9 @@ class DriveControlTest {
     }
     assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.REPLAY, a));
     assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.COMBAT_B, a));
+    var b = DriveConfig.combatB();
+    assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.SIM, b));
+    assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.COMBAT_A, b));
   }
 
   @Test
@@ -237,11 +240,13 @@ class DriveControlTest {
         new DriveIO() {
           boolean stale;
           boolean verified = true;
+          boolean fault;
 
           @Override
           public void updateInputs(DriveIOInputs in) {
             odometry.updateInputs(in);
             in.setupVerified = verified;
+            in.controlFault = fault;
             in.moduleVelocities = new SwerveModuleVelocity[4];
             Arrays.setAll(in.moduleVelocities, i -> new SwerveModuleVelocity(0, Rotation2d.ZERO));
             Arrays.fill(in.feedbackStatus, "OK");
@@ -268,6 +273,7 @@ class DriveControlTest {
     var pose = new PoseState(Timer::getTimestamp);
     try (var drive = new Drive(io, config, () -> false, Timer::getTimestamp, pose)) {
       var speed = new ChassisVelocities(.2, 0, 0);
+      assertFalse(drive.anglesSettled(Rotation2d.ZERO));
       drive.readInputs();
       drive.runVelocity(speed);
       assertEquals(1, odometry.velocityWrites);
@@ -297,6 +303,21 @@ class DriveControlTest {
         drive.runVelocity(speed);
         assertEquals(4, odometry.velocityWrites);
       }
+
+      // 反馈已恢复，锁存的故障仍禁止运动和响应试验。
+      io.stale = false;
+      io.verified = true;
+      io.fault = true;
+      drive.readInputs();
+      drive.publishState();
+      int writes = odometry.velocityWrites;
+      assertFalse(drive.closedLoopFeedbackReady(Timer.getTimestamp(), false));
+      drive.runVelocity(speed);
+      drive.pointModules(Rotation2d.ZERO);
+      drive.stopWithX();
+      assertEquals(writes, odometry.velocityWrites);
+      assertFalse(odometry.locked);
+      assertTrue(odometry.stopped);
     }
   }
 
@@ -306,20 +327,31 @@ class DriveControlTest {
       for (var steer : ClosedLoopOutputType.values()) {
         var choice = new DriveControl(drive, steer, null, null);
         var inputs = new DriveIOInputs();
+        inputs.setupVerified = true;
+        inputs.moduleVelocities = new SwerveModuleVelocity[4];
+        Arrays.setAll(inputs.moduleVelocities, i -> new SwerveModuleVelocity(0, Rotation2d.ZERO));
+        Arrays.fill(inputs.feedbackStatus, "OK");
+        Arrays.fill(inputs.feedbackFrequencyHz, 100);
+        Arrays.fill(inputs.feedbackTimestampSeconds, 1);
         Arrays.fill(inputs.controlMode, 0, 4, "Velocity" + drive.name());
         Arrays.fill(inputs.controlMode, 4, 8, "Position" + steer.name());
-        assertTrue(inputs.matchesClosedLoopModes(choice));
+        assertTrue(inputs.closedLoopReady(1, choice, true));
         if (drive == Voltage) inputs.controlMode[0] = "VelocityVoltageFOC";
         if (steer == Voltage) inputs.controlMode[7] = "PositionVoltageFOC";
-        assertTrue(inputs.matchesClosedLoopModes(choice));
+        assertTrue(inputs.closedLoopReady(1, choice, true));
         inputs.controlMode[3] = "Position" + steer.name();
-        assertFalse(inputs.matchesClosedLoopModes(choice));
+        assertFalse(inputs.closedLoopReady(1, choice, true));
         inputs.controlMode[3] = "Velocity" + drive.name();
         inputs.controlMode[4] = "DisabledOutput";
-        assertFalse(inputs.matchesClosedLoopModes(choice));
+        assertTrue(inputs.closedLoopReady(1, choice, false));
+        assertFalse(inputs.closedLoopReady(1, choice, true));
         Arrays.fill(inputs.controlMode, 0, 4, "VelocityVoltageFOC");
         Arrays.fill(inputs.controlMode, 4, 8, "PositionVoltageFOC");
-        assertEquals(drive == Voltage && steer == Voltage, inputs.matchesClosedLoopModes(choice));
+        assertEquals(drive == Voltage && steer == Voltage, inputs.closedLoopReady(1, choice, true));
+        // 只有模式的值有切换宽限，旧日志缺设备时始终拒绝。
+        inputs.controlMode = Arrays.copyOf(inputs.controlMode, 7);
+        assertFalse(inputs.closedLoopReady(1, choice, false));
+        assertFalse(inputs.closedLoopReady(1, choice, true));
       }
     }
   }

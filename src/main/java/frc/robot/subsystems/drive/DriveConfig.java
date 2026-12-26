@@ -18,6 +18,8 @@ import org.wpilib.math.geometry.Translation2d;
 public record DriveConfig(
     String id, String calibrationVersion, DriveModel drive, DriveControl control) {
 
+  private static final String COMBAT_A_ID = "6766-A";
+  private static final String COMBAT_B_ID = "12429-B";
   private static final String COMBAT_A_DRIVE_MOTOR = "KrakenX60";
 
   public record DriveControl(
@@ -111,7 +113,7 @@ public record DriveConfig(
 
   public static DriveConfig combatA() {
     return new DriveConfig(
-        "6766-A",
+        COMBAT_A_ID,
         "test-chassis-20261220",
         new DriveModel(
             COMBAT_A_DRIVE_MOTOR,
@@ -148,14 +150,12 @@ public record DriveConfig(
             ClosedLoopOutputType.valueOf(steerOutput),
             null,
             null);
-    var sim = new DriveConfig(base.id, base.calibrationVersion, base.drive, control);
-    sim.checkOutputs(Mode.SIM);
-    return sim;
+    return new DriveConfig(base.id, base.calibrationVersion, base.drive, control);
   }
 
   public static DriveConfig combatB() {
     return new DriveConfig(
-        "12429-B",
+        COMBAT_B_ID,
         "test-chassis-20261220",
         new DriveModel(
             "KrakenX60",
@@ -181,10 +181,19 @@ public record DriveConfig(
         DriveControl.voltage());
   }
 
-  // 仿真显式选项在框架启动前报告缺项，直接装配也必须走同一检查。
-  void checkOutputs(Mode mode) {
+  /** 装配前统一核对车型与分轴输出。桌面场景也用此入口向调用方报告参数错误。 */
+  public void checkOutputs(Mode mode) {
+    String vehicle =
+        switch (mode) {
+          case SIM, COMBAT_A -> COMBAT_A_ID;
+          case COMBAT_B -> COMBAT_B_ID;
+          case REPLAY -> throw new IllegalArgumentException("回放不装配设备");
+        };
+    if (!vehicle.equals(id)) throw new IllegalArgumentException(mode + " 标定不匹配");
+    if (!control.usesCurrent()) return;
+
     var issues = new ArrayList<String>();
-    if (control.usesCurrent() && !drive.proLicensed()) issues.add("未启用 FOC");
+    if (!drive.proLicensed()) issues.add("未启用 FOC");
     if (control.drive == ClosedLoopOutputType.TorqueCurrentFOC)
       checkGains(mode, Axis.DRIVE, control.driveGains, issues);
     if (control.steer == ClosedLoopOutputType.TorqueCurrentFOC)

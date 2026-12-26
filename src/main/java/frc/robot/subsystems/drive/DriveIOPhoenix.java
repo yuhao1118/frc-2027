@@ -155,24 +155,13 @@ public class DriveIOPhoenix implements DriveIO {
       gains = control.driveGains();
     }
     if (output != expected) throw new IllegalStateException("输出类型不匹配，要求 " + expected);
-    if (!status.isOK()) {
-      if (control.usesCurrent()) throw new IllegalStateException("参数读回失败 " + status.getName());
-      return false;
+    if (status.isOK()) {
+      if (output == ClosedLoopOutputType.TorqueCurrentFOC)
+        checkCurrentReadback(gains, licensed, actual);
+      if (matchesGains(requested, actual.Slot0)) return true;
     }
-    if (output == ClosedLoopOutputType.TorqueCurrentFOC) {
-      if (!licensed) throw new IllegalStateException("缺少有效设备 Pro 许可");
-      if (!matchesCurrentGains(gains, actual)) {
-        var peaks = actual.TorqueCurrent;
-        String peakValues =
-            " peakA=%s/%s"
-                .formatted(peaks.PeakForwardTorqueCurrent, peaks.PeakReverseTorqueCurrent);
-        throw new IllegalStateException("与核准参数不符 " + slotValues(actual.Slot0) + peakValues);
-      }
-    }
-    boolean verified = matchesGains(requested, actual.Slot0);
-    if (!verified && control.usesCurrent())
-      throw new IllegalStateException(setupResult(false, status, actual));
-    return verified;
+    if (control.usesCurrent()) throw new IllegalStateException(setupResult(false, status, actual));
+    return false;
   }
 
   static String setupResult(boolean verified, StatusCode status, TalonFXConfiguration actual) {
@@ -189,9 +178,12 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   // 直接对照核准参数。下发副本若在装配时就填错，设备照收仍然不能通过。
-  private static boolean matchesCurrentGains(CurrentGains gains, TalonFXConfiguration actual) {
+  private static void checkCurrentReadback(
+      CurrentGains gains, boolean licensed, TalonFXConfiguration actual) {
+    if (!licensed) throw new IllegalStateException("缺少有效设备 Pro 许可");
     var slot = actual.Slot0;
-    return matches(slot.kP, gains.kP())
+    var peaks = actual.TorqueCurrent;
+    if (matches(slot.kP, gains.kP())
         && matches(slot.kI, 0)
         && matches(slot.kD, gains.kD())
         && matches(slot.kS, gains.kS())
@@ -199,8 +191,11 @@ public class DriveIOPhoenix implements DriveIO {
         && matches(slot.kA, 0)
         && matches(slot.kG, 0)
         && slot.StaticFeedforwardSign == StaticFeedforwardSignValue.UseVelocitySign
-        && matches(actual.TorqueCurrent.PeakForwardTorqueCurrent, gains.peakAmps())
-        && matches(actual.TorqueCurrent.PeakReverseTorqueCurrent, -gains.peakAmps());
+        && matches(peaks.PeakForwardTorqueCurrent, gains.peakAmps())
+        && matches(peaks.PeakReverseTorqueCurrent, -gains.peakAmps())) return;
+    String peakValues =
+        " peakA=%s/%s".formatted(peaks.PeakForwardTorqueCurrent, peaks.PeakReverseTorqueCurrent);
+    throw new IllegalStateException("与核准参数不符 " + slotValues(slot) + peakValues);
   }
 
   // Phoenix 的静摩擦等增益按固件精度量化。比较读回，不把回读值重写为目标值。
@@ -296,13 +291,12 @@ public class DriveIOPhoenix implements DriveIO {
     var yaw = raw[8];
     times[8] = yaw.getTimestamp().getTime() + clockOffset;
     rawValid &= yaw.getStatus().isOK();
-    for (double t : times) {
-      rawValid &= Math.abs(t - (state.Timestamp + clockOffset)) <= .015;
-    }
+    double sampleTime = state.Timestamp + clockOffset;
+    rawValid &= DriveIOInputs.rawSignalsAligned(times, 0, sampleTime);
 
     var sample =
         new Sample(
-            state.Timestamp + clockOffset,
+            sampleTime,
             state.RawHeading.getRadians(),
             distances,
             angles,
@@ -335,10 +329,9 @@ public class DriveIOPhoenix implements DriveIO {
     copyState(in, state);
     in.controllerSetup = controllerSetup;
     in.setupVerified = setupVerified;
-    if (config.control().usesCurrent() && Double.isFinite(closedLoopSince)) {
-      // 设备切换控制帧有延迟。确认后若模式变更或采样失效，锁存停车直至重启。
-      controlFault |= !in.feedbackValid(now);
-      if (now - closedLoopSince >= .1) controlFault |= !in.matchesClosedLoopModes(config.control());
+    if (Double.isFinite(closedLoopSince)) {
+      // 仅电流闭环下发时开始计时。模式不符或采样失效锁存停车直至重启。
+      controlFault |= !in.closedLoopReady(now, config.control(), now - closedLoopSince >= .1);
       if (controlFault) stop();
     }
     in.controlFault = controlFault;

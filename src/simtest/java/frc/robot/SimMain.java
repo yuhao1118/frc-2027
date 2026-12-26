@@ -24,10 +24,10 @@ public final class SimMain {
     var options = WorldOptions.read(scenario.exercise());
     System.setProperty("frc.sim.exercise", scenario.exercise().name());
     Path path = checkEnvironment();
-    // 在框架的启动异常处理之前报告错误参数，避免空日志遮住具体拒绝原因。
+    // RobotBase 捕获构造异常后仍以 0 退出。显式试验参数须在进入框架前向 Gradle 报错。
     if (System.getProperty("frc.sim.driveOutput") != null
         || System.getProperty("frc.sim.steerOutput") != null) {
-      DriveConfig.simulation();
+      DriveConfig.simulation().checkOutputs(Constants.Mode.SIM);
     }
     Files.writeString(
         path.resolveSibling("run.txt"), "effective=" + options + "\n", StandardOpenOption.APPEND);
@@ -61,8 +61,7 @@ public final class SimMain {
   }
 
   private static Robot startRobot(SimScenario scenario, Path path) {
-    if (!RobotBase.isSimulation() || Constants.MODE != Constants.Mode.SIM)
-      throw new IllegalStateException("仅限桌面 SIM");
+    if (Constants.MODE != Constants.Mode.SIM) throw new IllegalStateException("仅限桌面 SIM");
     var session = new SimSession(new SimDriver2027());
     Runtime.getRuntime().addShutdownHook(new Thread(() -> closeSession(session, path)));
     Logger.addDataReceiver(session);

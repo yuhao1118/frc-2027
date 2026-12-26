@@ -88,8 +88,8 @@ public class Robot extends LoggedOpModeRobot {
       lights = LightsConfig.combatB();
       elevator = ElevatorConfig.combatB();
     } else {
-      drive = DriveConfig.combatA();
       if (mode == Mode.SIM) drive = DriveConfig.simulation();
+      else drive = DriveConfig.combatA();
       vision = VisionConfig.combatA();
       lights = LightsConfig.combatA();
       elevator = ElevatorConfig.combatA();

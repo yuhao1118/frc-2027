@@ -91,9 +91,22 @@ public interface DriveIO extends AutoCloseable {
     public int malformedSamples;
     public double batteryVolts = 12;
 
+    // DAQ 记录一组九路，回放从展开的批次取同一组。两处都不能用错时样本标定。
+    static boolean rawSignalsAligned(double[] times, int first, double sampleTime) {
+      for (int i = first; i < first + 9; i++) {
+        if (!(Math.abs(times[i] - sampleTime) <= .015)) return false;
+      }
+      return true;
+    }
+
+    /** 控制帧允许稍后到达，设备配置、数组形状和信号时效从第一拍就要有效。 */
+    boolean closedLoopReady(double now, DriveControl control, boolean checkMode) {
+      if (!setupVerified || !feedbackValid(now)) return false;
+      return !checkMode || matchesClosedLoopModes(control);
+    }
+
     /** 只看日志中的实际模式，电压允许设备按许可使用或回退 FOC，电流不允许回退。 */
-    boolean matchesClosedLoopModes(DriveControl control) {
-      if (controlMode.length != 8) return false;
+    private boolean matchesClosedLoopModes(DriveControl control) {
       for (int i = 0; i < 4; i++) {
         String drive = controlMode[i];
         String steer = controlMode[i + 4];
