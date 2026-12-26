@@ -61,7 +61,7 @@ Phoenix 的 `with` 方法直接修改对象，原生模块装配也会写入初�
 ### 资源边界
 
 Drive 是唯一底盘 Mechanism，官方生成的 TunerSwerveDrivetrain 只作为设备后端。
-Phoenix DAQ 回调只复制缓存测量入队；位姿估计由主线程的 `Drive` 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。
+Phoenix DAQ 回调[批量刷新原始信号缓存](ctre-motor-best-practices.md#35-daq-getter-refresh-约定)后复制测量入队。位姿估计由主线程的 `Drive` 处理。PathPlanner 负责最终轮组约束与轮力，不叠加第二套前馈。
 
 轮径标定按各模块到机器人中心的实际距离计算，结果只写日志，不自动修改参数。
 部署、真实电压和固件操作需要用户明确授权。

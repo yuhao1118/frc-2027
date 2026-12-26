@@ -29,7 +29,7 @@ unset AKIT_LOG_PATH HALSIM_EXTENSIONS
 
 ### M、U、B · 实际菜单与构建
 
-- 用上文第一条命令启动，确认只有 `halsim_ds_socket` 加载、`DriverStationSocket Initialized`、训练场摆位 (5,4,0°) 和 `Robot program startup complete`。另测裸 `./gradlew run` 无扩展，以及 `./gradlew run -PsimInput=gui -PsimWorld=2025` 只加载 GUI，2025 场地摆位 (2,2,0°)。三次均在禁用时结束。未用改后程序实操手柄、确认客户端旧选择冷启动和断线重连画面。
+- 逐条执行上方三种 DS 启动命令，确认只有 `halsim_ds_socket` 加载、`DriverStationSocket Initialized` 和 `Robot program startup complete`。长程、三桩、短程分别摆在 (5,4,0°)、(1.2,4,0°)、(6.3,3.1,0°)。短程的 Schema 为 3，实际标签为 3、4、11、12。另测裸 `./gradlew run` 无扩展，以及 `./gradlew run -PsimInput=gui -PsimWorld=2025` 只加载 GUI，2025 场地摆位 (2,2,0°)。五次均在禁用时结束，地图和精确定位就绪，驱动 Idle。未用改后程序实操手柄、确认客户端旧选择冷启动和断线重连画面。
 - `pathfind-menu` 在 HAL 的原生选项中核对名称。训练场是 `practice-pathfind`、`practice-three-post`，2024、2025、2026 各只有单目标。原有九个 Utility 加入四个标准项目和三个桌面响应项目，共 16 项。断连、重选、旧 Auto ID 和未知 ID 经过禁用预览验证，手动回中无自主运动。2027 脚本按模式和名称区分同名入口，选项缺失或歧义时拒绝启动。
 - 2026.2.1 的 Java 与桌面 JNI 用 `javac --release 17` 编译共用输入和 2026 适配器，`java -ea` 运行 `sim.DriveExample`。Xbox、PS5 输入和 Utility 拒绝分支通过。没有用 2026 启动 2027 机器人程序。
 - 单一默认值在 [field.properties](../../src/main/navigation/field.properties)。不清缓存，依次选 practice、2025、practice，桌面用相反的 `-PsimWorld`。逐次执行 `./gradlew --build-cache :jar :stageSimDeploy :test --tests '*FieldGridTest.selectedDeployTreeMatchesBuildAndField'`。静态部署与 jar 内备份逐字节一致，地图各一份，训练场有四份标准轨迹，2025 为零。旧 `-PpracticeBuild=practice-v3` 明确报错。实车 jar 没有动态、历史示例、开放档、新增响应或仿真设备入口。
@@ -219,6 +219,28 @@ python scripts/wpilog_query.py replay-compare "${source%.wpilog}_replayed.wpilog
 | 旧例程、重复单点与固定路线 | 9 / 12 | 直线、弧线、长程、接管及显式双电压通过。双 8 两档与开放穿桩丢时 |
 | 固定复测，第一次 | 0 / 3 | 三次均因定位不健康停车，详见 R |
 | 固定复测，第二次 | 3 / 3 | 参数、判据均未改变。保留间断风险 |
+
+### Linux CI 首次运行与复测
+
+[首次整车运行](https://github.com/yuhao1118/frc-2027/actions/runs/51868088151/job/160358399738) b1025e3d 没有通过。[构建和普通测试](https://github.com/yuhao1118/frc-2027/actions/runs/51868088151/job/160358749529)中的物理库、build 和 simChecks 步骤均通过，总检查按原规则因整车失败判红。取 CI 上传的源 WPILOG，核对 `Simulation/Physics/TimingMs`、`DroppedSeconds`、`Drive/State`、`Driver` 和 `LoggedOpModeRobot`。
+
+- 62.355607 s 开始前推。62.425305 s 快照中设备读取峰值达 52.080 ms。62.542777 s 回调间隔 55.003 ms，第一次丢 35 ms，全程累计丢 545 ms。活动期回调、设备读、物理求解、设备回填的独立峰值为 225.010、222.761、1.941、114.657 ms。底盘未复位，限流代次保持 0。仅靠分段计时不能判断内部具体哪个调用或线程阻塞。
+- 65.478765–66.658765 s 转头后持续前推、按键和释放。车头 55.2°，真值位移 (0.7013,−0.0005) m。118 拍驾驶请求均为 Velocity，换回场地系后横向速度绝对值低于 10⁻⁶ m/s。此段晚于丢时，保留为诊断。该样本在 Mac 原生回放的 116/118 对输出原始一致，仅控制台和事件序列化不同。32 个事件含时间相同，最终 Idle。
+
+[同一提交第二次](https://github.com/yuhao1118/frc-2027/actions/runs/51868088151/job/160359798911) 7fbbe9ca 仍失败。119.149559 s 对位已进入 RUNNING，119.229313 s 快照记录设备读 57.489 ms，119.369372 s 首次丢 40 ms，定位 Precise 转假，对位以 FAULT 退出。脚本随后因等不到 RUNNING 超时，期间不会自动重启。累计丢 435 ms，设备读峰值 294.264 ms，求解峰值 1.876 ms，原始九路信号最大时间差 283.610 ms。不能把这次失败解释成脚本等待不够久。
+
+**采样复核。** 核对所用 Phoenix 26.70.0-alpha-2 源码。原生 `SwerveDrivetrain.registerTelemetry` 持状态锁调用回调。原来四个转子、四个转向和 Pigeon2 在锁内逐个调用默认 getter，各会刷新一次。主循环另分两次读电气和闭环反馈。现在两种采样时机各用一次 `BaseStatusSignal.refreshAll` 非阻塞刷新。DAQ 批次 9 路，主循环批次 24 路电气加 32 路反馈。不等下一帧，逐路校验，不改变设频、时限、供电或物理时钟。保留设备分段计时，仍没有能归因到具体原生函数的证据。
+
+| Mac 手动对照，按活动期统计 | 运行号 | 整车 | 有效原始样本 | 最大对时差 ms | 三次全车周期 P95 ms | 物理丢时 / 溢出 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 分次读取 | 3651f3fa、a9666b7d、ed8327f4 | 3/3 | 1385/1385 | 8.955 | 3.922、3.902、3.602 | 0 / 0 |
+| 批量读取 | 1c1efc8b、e2bf8a15、7bc3ac9d | 3/3 | 1380/1380 | 8.469 | 3.437、3.477、3.569 | 0 / 0 |
+
+两组的每次手动试验各有一拍全车超周期。Mac 这六次都未复现 Linux 长停顿，仅证明同样的功能、原始样本和时标仍可用。批量后的分轴复验中，转向 bc813b78、前进 83d8895b、后退 ac820bf2 完成。真值行程分别为 0.0000、1.9945、−1.9926 m，最旧反馈为 10.8、4.4、10.7 ms。
+
+批量后 Mac 共 15/15 次通过。除上面的六次，还包括长程 2dab9f58、短程 2804b353、三桩 12618df0、Back b0c6157b、接管 0abdfffb、双 8 fa5656e2、冲刺 a4cc33d9 和行走、转向辨识取消 d1e5fcf4、4d7d5146。按驾驶站每次启动到禁用的全部区间统计，8,916 个周期包含 8,917 个原始样本，全部有效。九路最大时间差 9.907 ms，32 路反馈状态均为 OK。活动期无新增物理丢时或溢出，仍有 22 个周期超过 10 ms，最长 27.201 ms。原生设备测试另确认两个批次的每路时间均已越过检查起点，避免把初始化缓存当新帧。启动阶段出现过 Phoenix 旧帧警告。
+
+批量后重新执行默认构建与检查，398 + 74 + 8 项通过。将手动、三项分轴、长短程、三桩、接管、Back 和两份 Linux 失败输入分别用原生 REPLAY 重算，共 11 份。只计能配对的输出，原始一致 1,436/1,481，差异仅为控制台、调度事件的 JSON 序列化和寻路耗时。解析后 316 个事件及时间一致，末拍均为 Idle。第二份 Linux 样本也在 119.369372 s 从 RUNNING 转为 FAULT。回放能核实控制响应，无法重跑底层设备时序。批量后的 Linux 整车与构建结果见 [PR #27 的最新检查](https://github.com/yuhao1118/frc-2027/pull/27/checks)。
 
 ### 按最终实现复核
 

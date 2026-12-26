@@ -589,6 +589,36 @@ class DriveIOSimTest {
       assertEquals(1, modelVel.vx, .25);
       assertEquals(0, modelVel.vy, .1);
       assertTrue(rig.pose().getY() > 2);
+      checkFreshBatches(io, inputs);
     }
+  }
+
+  // 轮子已经在转。要求两批信号都收到本次检查之后的新帧，初始缓存不能当成更新。
+  private static void checkFreshBatches(DriveIOSim io, DriveIO.DriveIOInputs inputs) {
+    double start = Timer.getMonotonicTimestamp();
+    while (Timer.getMonotonicTimestamp() - start < 1) {
+      Unmanaged.feedEnable(.5);
+      Timer.delay(.01);
+      io.updateInputs(inputs);
+      int n = inputs.sampleTimestamps.length;
+      if (n == 0 || !inputs.sampleRawValid[n - 1]) continue;
+      if (!allSuppliesValid(inputs) || !inputs.feedbackValid(Timer.getMonotonicTimestamp()))
+        continue;
+      if (Arrays.stream(inputs.feedbackTimestampSeconds).anyMatch(t -> t <= start)) continue;
+
+      int first = (n - 1) * 9;
+      var times = inputs.sampleSignalTimestamps;
+      assertEquals(n * 9, times.length);
+      if (Arrays.stream(times, first, times.length).anyMatch(t -> t <= start)) continue;
+      for (int i = first; i < times.length; i++) {
+        assertEquals(inputs.sampleTimestamps[n - 1], times[i], .015);
+      }
+      return;
+    }
+    fail(
+        "没有收到九路标定和八台电机的完整新帧，原始有效位 "
+            + Arrays.toString(inputs.sampleRawValid)
+            + "，闭环状态 "
+            + Arrays.toString(inputs.feedbackStatus));
   }
 }

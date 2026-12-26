@@ -67,7 +67,7 @@ public void robotPeriodic() {
 
 ### 采样与仿真
 
-Phoenix DAQ 回调只复制模块位置、RawHeading、缓存驱动/转向转数和各信号时间戳，送入最多 256 样本的队列。主线程排空并记录；满队列丢弃最旧样本并增加计数。Logger 的异步写盘线程负责复制表后的落盘，决策不在那里执行。
+Phoenix DAQ 回调一次读取九路原始信号缓存，复制模块位置、RawHeading、行走和转向转数及时间戳，送入最多 256 样本的队列。电气和闭环反馈在主循环输入阶段另读一批。主线程排空并记录；满队列丢弃最旧样本并增加计数。Logger 的异步写盘线程负责复制表后的落盘，决策不在那里执行。
 
 [DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 与电梯的 Sim IO 继承真实读写端，沿用 Phoenix 闭环和限流。[主线程](src/main/java/frc/robot/RobotContainer.java)只在 SIM 中发现一个 `SimHardware` 服务，装配时一次交出模拟端。转向耦合只在[仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)归零。
 

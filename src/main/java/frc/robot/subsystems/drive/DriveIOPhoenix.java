@@ -1,5 +1,5 @@
 // 封装真实 Phoenix 设备，读取状态并发布四轮目标。
-// DAQ 回调只复制缓存测量入队，定位融合留给主线程。
+// DAQ 回调批量读取原始信号缓存后入队，定位融合留给主线程。
 // REAL/SIM 共用原生设备、请求和反馈，仿真轮组参数由 DriveIOSim 在构造时传入。
 package frc.robot.subsystems.drive;
 
@@ -29,7 +29,7 @@ import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
 
-/** 唯一真实底盘 IO；按选中 profile 建立原生配置，回调只把缓存测量复制进有界队列。 */
+/** 唯一真实底盘 IO；按选中 profile 建立原生配置，回调把同批缓存测量复制进有界队列。 */
 public class DriveIOPhoenix implements DriveIO {
   private record Sample(
       double timestamp,
@@ -50,7 +50,9 @@ public class DriveIOPhoenix implements DriveIO {
   private final SwerveRequest.Idle idle = new SwerveRequest.Idle();
   private final CANBus canBus;
   private final TalonFXPower[] motors = new TalonFXPower[8];
-  private final BaseStatusSignal[] electrical = new BaseStatusSignal[motors.length * 3];
+  // 两个采样时机各持有自己的信号。轮组和航向属 DAQ，电气与闭环反馈属主循环。
+  private final BaseStatusSignal[] raw = new BaseStatusSignal[9];
+  private final List<BaseStatusSignal> motorSignals = new ArrayList<>();
   private final BaseStatusSignal[] feedback = new BaseStatusSignal[motors.length * 4];
   private final double[] feedbackHz = new double[feedback.length];
   private final String[] controllerSetup = new String[motors.length];
@@ -174,9 +176,8 @@ public class DriveIOPhoenix implements DriveIO {
   private void configureSignals() {
     resetCheckers.add(drivetrain.getPigeon2().getResetOccurredChecker());
 
-    List<BaseStatusSignal> raw = new ArrayList<>();
     List<BaseStatusSignal> slow = new ArrayList<>();
-    raw.add(drivetrain.getPigeon2().getYaw());
+    raw[8] = drivetrain.getPigeon2().getYaw(false);
     for (int i = 0; i < 4; i++) {
       var m = drivetrain.getModule(i);
       resetCheckers.add(m.getEncoder().getResetOccurredChecker());
@@ -184,12 +185,12 @@ public class DriveIOPhoenix implements DriveIO {
       bindMotor(i + 4, m.getSteerMotor());
       slow.add(m.getDriveMotor().getDeviceTemp());
       slow.add(m.getSteerMotor().getDeviceTemp());
-      raw.add(m.getDriveMotor().getRotorPosition());
-      raw.add(m.getSteerMotor().getPosition());
+      raw[2 * i] = m.getDriveMotor().getRotorPosition(false);
+      raw[2 * i + 1] = m.getSteerMotor().getPosition(false);
     }
     BaseStatusSignal.setUpdateFrequencyForAll(5, slow.toArray(BaseStatusSignal[]::new));
-    BaseStatusSignal.setUpdateFrequencyForAll(
-        config.drive().odometryHz(), raw.toArray(BaseStatusSignal[]::new));
+    BaseStatusSignal.setUpdateFrequencyForAll(config.drive().odometryHz(), raw);
+    motorSignals.addAll(List.of(feedback));
     drivetrain.optimizeBusUtilization();
     for (int i = 0; i < feedback.length; i++) {
       feedbackHz[i] = feedback[i].getAppliedUpdateFrequency();
@@ -199,9 +200,9 @@ public class DriveIOPhoenix implements DriveIO {
   private void bindMotor(int index, TalonFX motor) {
     var signals = new TalonFXPower(motor);
     motors[index] = signals;
-    electrical[3 * index] = signals.voltage;
-    electrical[3 * index + 1] = signals.stator;
-    electrical[3 * index + 2] = signals.supply;
+    motorSignals.add(signals.voltage);
+    motorSignals.add(signals.stator);
+    motorSignals.add(signals.supply);
     int offset = 4 * index;
     feedback[offset] = motor.getTorqueCurrent(false);
     feedback[offset + 1] = motor.getClosedLoopReference(false);
@@ -230,13 +231,13 @@ public class DriveIOPhoenix implements DriveIO {
     boolean valid = Double.isFinite(state.RawHeading.getRadians());
     boolean rawValid = true;
 
-    // 复制 Phoenix DAQ 测量入队，定位融合由主线程执行。
+    // 非阻塞批量读一次，避免在原生遥测锁内逐个 getter 刷新九次。逐项核对状态和时间。
+    BaseStatusSignal.refreshAll(raw);
     for (int i = 0; i < 4; i++) {
       distances[i] = state.ModulePositions[i].distance;
       angles[i] = state.ModulePositions[i].angle.getRadians();
-      var module = drivetrain.getModule(i);
-      var rotor = module.getDriveMotor().getRotorPosition();
-      var azimuth = module.getSteerMotor().getPosition();
+      var rotor = raw[2 * i];
+      var azimuth = raw[2 * i + 1];
       drive[i] = rotor.getValueAsDouble();
       steer[i] = azimuth.getValueAsDouble();
       times[i * 2] = rotor.getTimestamp().getTime() + clockOffset;
@@ -246,7 +247,7 @@ public class DriveIOPhoenix implements DriveIO {
     }
 
     // 原始转数与 IMU 时间单独校验，不借用位置样本的有效标志。
-    var yaw = drivetrain.getPigeon2().getYaw();
+    var yaw = raw[8];
     times[8] = yaw.getTimestamp().getTime() + clockOffset;
     rawValid &= yaw.getStatus().isOK();
     for (double t : times) {
@@ -282,6 +283,7 @@ public class DriveIOPhoenix implements DriveIO {
     var state = drivetrain.getStateCopy();
     double now = Timer.getTimestamp();
     readSlowStatus(in, now);
+    BaseStatusSignal.refreshAll(motorSignals);
     readModuleStatus(in);
     readFeedback(in);
     copyState(in, state);
@@ -319,7 +321,6 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   private void readModuleStatus(DriveIOInputs in) {
-    BaseStatusSignal.refreshAll(electrical);
     boolean connected = drivetrain.getPigeon2().isConnected();
     boolean reset = false;
     for (var checker : resetCheckers) {
@@ -348,9 +349,8 @@ public class DriveIOPhoenix implements DriveIO {
     in.odometryValid = drivetrain.isOdometryValid();
   }
 
-  // 在原输入阶段只刷新缓存，不等待下一帧。信号缺失影响响应试验，不替代里程计健康。
+  // 与电气组共用刚读到的缓存。信号缺失影响响应试验，不替代里程计健康。
   private void readFeedback(DriveIOInputs in) {
-    BaseStatusSignal.refreshAll(feedback);
     for (int i = 0; i < feedback.length; i++) {
       var signal = feedback[i];
       in.feedbackStatus[i] = signal.getStatus().getName();

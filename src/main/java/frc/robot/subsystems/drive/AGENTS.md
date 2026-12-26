@@ -14,7 +14,7 @@
 
 ## 高频输入
 
-Phoenix DAQ 回调把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。`Drive.readInputs()` 记录输入后调用 `DrivePoseEstimator.update`，按采样时刻更新里程计。此时仍在输入阶段，等视觉融合后才发布，见[主循环](../../../../../../../ARCHITECTURE.md#2-主循环)。
+Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个采样时刻的四轮位置、`RawHeading`、缓存转数和时间戳复制入队（最多 256 样本），主线程排空并记录。模块顺序固定 **FL / FR / BL / BR**，数组 sample-major 展平（每个采样时间后接四轮）。`Drive.readInputs()` 记录输入后调用 `DrivePoseEstimator.update`，按采样时刻更新里程计。此时仍在输入阶段，等视觉融合后才发布，见[主循环](../../../../../../../ARCHITECTURE.md#2-主循环)。
 
 - `sampleValid`：该采样位置观测是否可用于控制。
 - `sampleRawValid`：该采样的缓存转数/时间是否可用于标定。
