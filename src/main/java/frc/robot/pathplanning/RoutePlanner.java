@@ -143,11 +143,10 @@ public final class RoutePlanner {
     this.map = map;
     config = Drive.robotConfig(drive);
     var capability = TrajectoryConstants.navigationLimits(drive, config);
-    // 短程按能验证的制动能力双向限加速度，避免直道出口要靠瞬时急刹才能入弯。
     limits =
         new PathConstraints(
             capability.maxVelocityMPS(),
-            map.accelerationLimit(capability.maxAccelerationMPSSq()),
+            accelerationLimit(capability.maxAccelerationMPSSq()),
             capability.maxAngularVelocityRadPerSec(),
             capability.maxAngularAccelerationRadPerSecSq());
     steerRate = drive.maxSteerRate();
@@ -158,6 +157,12 @@ public final class RoutePlanner {
     directions = map.directions();
     exclusion = EDGE + map.postRadius();
     if (map.ready()) collectSearchHints();
+  }
+
+  // 短程按能验证的制动能力同时限制加速和减速，避免直道出口需要瞬时急刹。
+  private double accelerationLimit(double available) {
+    if (!map.shortCourse()) return available;
+    return Math.min(available, map.braking().deceleration());
   }
 
   // 开局按行扫描一次。两类提示分开保存，只有局部路线才限制在练习区内。
@@ -436,6 +441,13 @@ public final class RoutePlanner {
     }
   }
 
+  // 规划限速和运行中停车检查共用同一模型。先计响应期间的行程，再按匀减速停车。
+  double brakingDistance(double speed) {
+    if (!map.shortCourse()) return Double.POSITIVE_INFINITY;
+    var braking = map.braking();
+    return speed * braking.responseSeconds() + speed * speed / (2 * braking.deceleration());
+  }
+
   // 只在建轨时求沿当前行进方向能安全刹停的最高速度。终点及路径仍需通过原图。
   private double shortCourseSpeed(Translation2d from, Translation2d direction, double upper) {
     double lower = 0;
@@ -443,7 +455,7 @@ public final class RoutePlanner {
       double speed = (lower + upper) / 2;
       // 还要给跟随器留下修正沿程误差的时间。实际停车判据仍按同一个制动模型。
       double reserve = speed / Drive.TRANSLATION_KP;
-      var stop = from.plus(direction.times(map.brakingDistance(speed) + reserve));
+      var stop = from.plus(direction.times(brakingDistance(speed) + reserve));
       if (insideBounds(stop, SHORT_EDGE) && map.isSegmentFree(from, stop)) lower = speed;
       else upper = speed;
     }
@@ -455,8 +467,7 @@ public final class RoutePlanner {
     double speed = Math.hypot(velocity.vx, velocity.vy);
     if (!Double.isFinite(speed) || !insideBounds(from, EDGE + .05)) return false;
     if (speed < 1e-6) return map.isCellFree(from);
-    var travel =
-        new Translation2d(velocity.vx, velocity.vy).times(map.brakingDistance(speed) / speed);
+    var travel = new Translation2d(velocity.vx, velocity.vy).times(brakingDistance(speed) / speed);
     var stop = from.plus(travel);
     return insideBounds(stop, EDGE + .05) && map.isSegmentFree(from, stop);
   }

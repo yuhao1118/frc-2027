@@ -91,7 +91,7 @@
 
 ### 动态寻路
 
-先用 `./gradlew simAcceptance -Pscenario=pathfind-menu` 核对日常原生菜单。训练场 Auto 两项，启动参数加 `-PsimWorld=2025` 后仅一项。断连重连和旧 ID 不得启动同名 Utility。示例与旧轨迹回归会额外加载历史 Auto，不能用来数日常选项。
+用 `./gradlew simAcceptance -Pscenario=pathfind-menu -PsimWorld=practice` 核对原生菜单。普通训练场 Auto 有单目标和三桩。加 `-Pcourse=pathfind-short` 的短程训练只显示单目标。把场地参数换成 `-PsimWorld=2025` 时也只有单目标。断连重连和旧 ID 不得启动同名 Utility。示例与旧轨迹回归会额外加载历史 Auto，不能用来数日常选项。
 
 短程在训练场 x=5–11 m、y=0.8–4.8 m 内绕岛，默认从 (6.3,3.1,0°) 到 (9.9,3.1,0°)。仅保留 3、4、11、12 号标签。整车检查每步车体和制动余量。负例应拒绝运动。以下命令均在桌面运行。
 

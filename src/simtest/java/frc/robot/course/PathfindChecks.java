@@ -140,8 +140,18 @@ public final class PathfindChecks {
       assertFalse(f.event(COMMAND, "INITIALIZE"));
     }
     int last = first;
-    if (before.get(first).output("Simulation/Run/World").equals("practice")) {
+    var preview = before.get(first);
+    if (preview.output("Simulation/Run/World").equals("practice")
+        && !preview.data().get("Field/Course", "").equals("pathfind-short")) {
       last = find(before, first, "预览三桩", f -> f.output("Auto/Name").equals("practice-three-post"));
+    } else {
+      long threePost = OpModeOption.makeId(RobotMode.AUTONOMOUS, "practice-three-post".hashCode());
+      find(
+          before.subList(stale, first),
+          0,
+          "旧三桩 ID",
+          f -> f.data().get("DriverStation/OpModeId", -1L) == threePost);
+      for (var frame : before) assertNotEquals("practice-three-post", frame.output("Auto/Name"));
     }
     int detached = find(before, last, "断开", f -> !f.flag("DriverStation/DSAttached"));
     int again =

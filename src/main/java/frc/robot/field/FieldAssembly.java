@@ -105,9 +105,12 @@ public final class FieldAssembly implements AutoCloseable {
     return Season.forWorld(world).id();
   }
 
+  public static boolean selectedShortCourse(Mode mode) {
+    return mode == Mode.SIM && SHORT_COURSE.equals(System.getProperty("frc.sim.course"));
+  }
+
   public static FieldAssembly start(Mode mode) {
-    boolean small = mode == Mode.SIM && SHORT_COURSE.equals(System.getProperty("frc.sim.course"));
-    return start(selectedLayout(mode), small);
+    return start(selectedLayout(mode), selectedShortCourse(mode));
   }
 
   static FieldAssembly start(String layout) {
@@ -390,7 +393,8 @@ public final class FieldAssembly implements AutoCloseable {
     private final String layoutId;
     private final double[] bounds;
 
-    private record Braking(double deceleration, double responseSeconds) {}
+    /** 短程训练的制动参数，减速度为正值，单位 m/s²。 */
+    public record Braking(double deceleration, double responseSeconds) {}
 
     private final Braking braking;
     private final double[] directions;
@@ -453,15 +457,9 @@ public final class FieldAssembly implements AutoCloseable {
       return braking != null;
     }
 
-    /** 仿真短程的制动模型。在设备响应时间之后按匀减速计算。 */
-    public double brakingDistance(double speed) {
-      if (!shortCourse()) return Double.POSITIVE_INFINITY;
-      return speed * braking.responseSeconds() + speed * speed / (2 * braking.deceleration());
-    }
-
-    public double accelerationLimit(double available) {
-      if (!shortCourse()) return available;
-      return Math.min(available, braking.deceleration());
+    /** 只在短程训练中提供。 */
+    public Braking braking() {
+      return braking;
     }
 
     public double[] bounds() {

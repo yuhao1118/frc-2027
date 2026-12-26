@@ -35,7 +35,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 ```sh
 ./gradlew simScenarios
-./gradlew simAcceptance -Pscenario=teleop
+./gradlew simAcceptance -Pscenario=teleop -PsimWorld=practice
 ```
 
 `simScenarios` 列出可用场景。`teleop` 场景模拟遥控驾驶、驾驶员接管和手柄断连，无需连接机器人、驾驶站或手柄。
@@ -50,7 +50,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"
 ```
 
-选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 去绿框，松开退出。切到 Autonomous 后选 **practice-pathfind** 可从当前位置自动规划。另一个选项 **practice-three-post** 需从三桩放线框出发。详见[手柄、短程和自动起步](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
+选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 去绿框，松开退出。切到 Autonomous 后选 **practice-pathfind** 可从当前位置自动规划。普通训练场还可选 **practice-three-post**，需从三桩放线框出发。短程只显示单目标。详见[手柄、短程和自动起步](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
 
 用键盘练习时，先停止上一条命令，再运行下面的 SimGUI。
 

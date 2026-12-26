@@ -30,26 +30,31 @@ public final class PathfindScenarios {
 
   // 直接核对 HAL 对外发布的选项，选择与断开仍由模拟驾驶站完成。
   public static void menu(SimSession s, PoseState pose) {
-    var world = WorldOptions.read(Exercise.MANUAL).world();
-    var expected = List.of(OPTION);
-    if (world.equals("practice")) expected = List.of(OPTION, "practice-three-post");
+    var options = WorldOptions.read(Exercise.MANUAL);
+    boolean threePost = options.world().equals("practice") && !options.shortCourse();
+    List<String> expected;
+    if (threePost) expected = List.of(OPTION, "practice-three-post");
+    else expected = List.of(OPTION);
     checkMenu(expected);
     s.restoreDisabledAuto(OpModeOption.makeId(RobotMode.AUTONOMOUS, "course-slalom".hashCode()));
+    if (!threePost) {
+      s.restoreDisabledAuto(
+          OpModeOption.makeId(RobotMode.AUTONOMOUS, "practice-three-post".hashCode()));
+    }
     s.restoreDisabledAuto(0);
     s.select(Mode.AUTO, OPTION);
     s.waitFor("显示单目标", () -> OPTION.equals(s.output("Auto/Name")));
-    if (world.equals("practice")) {
+    if (threePost) {
       s.select(Mode.AUTO, "practice-three-post");
       s.waitFor("显示三桩", () -> "practice-three-post".equals(s.output("Auto/Name")));
     }
     s.detach();
     s.restoreDisabledAuto(OpModeOption.makeId(RobotMode.AUTONOMOUS, "missing-auto".hashCode()));
     s.select(Mode.AUTO, OPTION);
-    var choices = expected;
     s.waitFor(
         "重连后恢复单目标",
         () -> {
-          checkMenu(choices);
+          checkMenu(expected);
           return OPTION.equals(s.output("Auto/Name"));
         });
     s.select(Mode.TELEOP, "Teleop");

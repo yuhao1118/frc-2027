@@ -39,7 +39,9 @@ public class Robot extends LoggedOpModeRobot {
   public void addAnnotatedOpModeClasses(Package pkg) {
     super.addAnnotatedOpModeClasses(pkg);
     if (!AutoFactory.includeLegacy(Constants.MODE)) {
-      for (var name : AutoFactory.hiddenAutos(FieldAssembly.selectedLayout(Constants.MODE))) {
+      var layout = FieldAssembly.selectedLayout(Constants.MODE);
+      boolean shortCourse = FieldAssembly.selectedShortCourse(Constants.MODE);
+      for (var name : AutoFactory.hiddenAutos(layout, shortCourse)) {
         removeOpMode(RobotMode.AUTONOMOUS, name);
       }
     }

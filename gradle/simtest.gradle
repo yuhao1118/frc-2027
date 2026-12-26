@@ -120,7 +120,7 @@ if (scenario in ['pathfind-boundary', 'pathfind-blind'] && project.findProperty(
 if (project.findProperty('course') == 'pathfind-short') {
     if (world != 'practice' || (scenario != null && !(scenario in [
             'pathfind-auto', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
-            'pathfind-boundary', 'pathfind-blind']))) {
+            'pathfind-boundary', 'pathfind-blind', 'pathfind-menu']))) {
         throw new GradleException('pathfind-short 只用于训练场的单目标寻路')
     }
     propertiesForSim.remove('frc.sim.legacyAutos')

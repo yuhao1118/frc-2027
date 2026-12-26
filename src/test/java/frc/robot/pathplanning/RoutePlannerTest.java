@@ -406,6 +406,7 @@ class RoutePlannerTest {
           assertTrue(route.map().shortCourse());
           assertEquals(new Pose2d(9.9, 3.1, Rotation2d.ZERO), route.map().goal());
           assertEquals(3, route.limits().maxAccelerationMPSSq());
+          assertEquals(1.8, route.brakingDistance(3), 1e-9);
           var start = new Translation2d(6.3, 3.1);
           assertFalse(route.canTraverse(null, start, new Translation2d(5.7, 3.1)));
           assertFalse(route.canTraverse(null, start, new Translation2d(6.3, 1.75)));

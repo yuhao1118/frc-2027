@@ -9,7 +9,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ## 动态寻路和地图
 
-三桩选 `practice-three-post`，只在桌面训练场蓝方使用。[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，首点为经过门。装配时读取固定平移和可选车头，停车点须固定车头。仅支持可核对的数值常量（m、rad 或 deg、m/s、m/s^2），允许 StopPoint、MaxVelocity、MaxAcceleration。变量、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，修改后重启。软桩半径、中心、边界与各门行进方向（度）见[练习参数](../navigation/practice-v3/practice.properties)，只约束三桩任务。
+普通训练场蓝方可在桌面选择三桩 `practice-three-post`。短程和历年场地只显示单目标。[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，首点为经过门。装配时读取固定平移和可选车头，停车点须固定车头。仅支持可核对的数值常量（m、rad 或 deg、m/s、m/s^2），允许 StopPoint、MaxVelocity、MaxAcceleration。变量、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，修改后重启。软桩半径、中心、边界与各门行进方向（度）见[练习参数](../navigation/practice-v3/practice.properties)，只约束三桩任务。
 
 桌面蓝方用 `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用预览看 `Pathfinding/Ready` 和 `ReadyReason`，启动时再取一次融合位置。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
 
@@ -22,7 +22,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 | 桌面 `-Pcourse=pathfind-short` | practice-v3 的 3、4、11、12 号标签 | 训练场原图加 6 × 4 m 局部边界 | (9.90, 3.10, 0°) |
 | 实车构建 | 默认 practice-v3，按配置选图 | 与部署备份相同 | 实车未开放 |
 
-[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局。`loadGrid` 按布局取出桌面资源中的原图，与部署文件全文比对，再交给只读的 `Grid` 做几何查询。`src/main/navigation/<布局>/practice.properties` 给出目标（m、度）、格距和通行、禁行校验点。缺文件或不匹配时拒绝寻路。实车不注册寻路自动、不绑定 Back，也不启动搜索线程。更换设备队号不会切换地图。
+[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局。`loadGrid` 按布局取出桌面资源中的原图，与部署文件全文比对，再交给只读的 `Grid` 做几何查询。短程的减速度和响应时间由 `Grid` 提供，`RoutePlanner` 据此限制加速度、计算停车距离。`src/main/navigation/<布局>/practice.properties` 给出目标（m、度）、格距和通行、禁行校验点。缺文件或不匹配时拒绝寻路。实车不注册寻路自动、不绑定 Back，也不启动搜索线程。更换设备队号不会切换地图。
 
 动态导航默认使用当前底盘模型的速度和加速能力。需要策略限速时在 Choreo 编辑点区间设置 MaxVelocity 或 MaxAcceleration。直线也受轮力、电压与制动距离限制，弯中还要留出转向和跟随余量。固定轨迹的速度设置独立。
 

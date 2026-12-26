@@ -17,7 +17,7 @@ import org.littletonrobotics.junction.LogTable;
 class PracticeRoutesTest {
   @Test
   void normalMenuExcludesOnlyTheKnownLegacyEntriesAndIncompatibleThreePost() {
-    var names = AutoFactory.hiddenAutos(FieldAssembly.PRACTICE);
+    var names = AutoFactory.hiddenAutos(FieldAssembly.PRACTICE, false);
     assertEquals(11, names.size());
     assertEquals(
         Set.of(
@@ -33,10 +33,11 @@ class PracticeRoutesTest {
             "open-slalom",
             "open-double-eight"),
         Set.copyOf(names));
-    var season = AutoFactory.hiddenAutos("sim-2025");
+    var season = AutoFactory.hiddenAutos("sim-2025", false);
     assertEquals(12, season.size());
     assertTrue(season.containsAll(names));
     assertTrue(season.contains("practice-three-post"));
+    assertEquals(season, AutoFactory.hiddenAutos(FieldAssembly.PRACTICE, true));
   }
 
   @Test

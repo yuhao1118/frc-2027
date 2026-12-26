@@ -250,7 +250,8 @@ class FieldGridTest {
       inputs.data = source;
       var grid = FieldAssembly.validate(layout, inputs);
       assertTrue(grid.ready(), grid.error());
-      assertEquals(1.8, grid.brakingDistance(3), 1e-9);
+      assertEquals(3.0, grid.braking().deceleration());
+      assertEquals(.10, grid.braking().responseSeconds());
       for (var invalid : List.of("", "0 .1", "-1 .1", "3 0", "3 NaN", "Infinity 1", "1")) {
         inputs.data = source.replace("3.0 0.10", invalid);
         assertFalse(FieldAssembly.validate(layout, inputs).ready(), invalid);

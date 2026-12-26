@@ -53,11 +53,11 @@ public final class AutoFactory {
   }
 
   /** 只裁掉已知旧项目，避免误删将来新增的赛季策略。原生工厂与选项一起移除。 */
-  public static List<String> hiddenAutos(String layout) {
+  public static List<String> hiddenAutos(String layout, boolean shortCourse) {
     var names = new ArrayList<>(List.of("Hold", "straight", "arc", "example"));
     for (var route : PracticeRoutes.STANDARD) names.add(route.menu());
     for (var route : PracticeRoutes.OPEN) names.add(route.menu());
-    if (!layout.equals(FieldAssembly.PRACTICE)) names.add(PracticeRoutes.THREE_POST);
+    if (shortCourse || !layout.equals(FieldAssembly.PRACTICE)) names.add(PracticeRoutes.THREE_POST);
     return names;
   }
 
