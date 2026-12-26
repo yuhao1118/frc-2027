@@ -4,7 +4,7 @@
 
 ## 0. 需求入口与 spec 流程
 
-**所有持久改动先按[spec 驱动开发](docs/guidance/spec-driven-development.md)分类**，包括测试、文档、配置、脚本、生成资产和重构。按影响与风险决定深度。新建目录前[先找当前任务](docs/guidance/spec-driven-development.md#先找当前任务)。同一交付的补充、纠正和扩展默认更新原 spec，已有报告也可续改。
+**所有持久改动先按[spec 驱动开发](docs/guidance/spec-driven-development.md)分类**，包括测试、文档、配置、脚本、生成资产和重构。按影响与风险决定深度。新建目录前[先找当前任务](docs/guidance/spec-driven-development.md#先找当前任务)。同一交付默认更新原 spec，已有报告也可续改。按[修订规则](docs/guidance/spec-driven-development.md#4-修正与再评审)合并历次意图，未明确撤回的需求不能因换版消失。
 
 - **Full** 用于大需求、跨模块、新机构、架构、重要控制、定位融合、日志回放契约、物理模型或依赖变更。**Lite** 用于明确的局部小需求。
 - 新任务（含 Fast path）默认从最新 `origin/main` [创建独立 worktree](docs/guidance/git-workflow.md#spec-与分支的关系)。续改沿用当前任务工作区。

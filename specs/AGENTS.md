@@ -1,6 +1,6 @@
 # specs 目录维护
 
-Full / Lite 新建目录前[先找当前任务](../docs/guidance/spec-driven-development.md#先找当前任务)。同一交付沿用最初的 `specs/YYYYMMDD-feature/`，按最新要求更新相关文件。Fast path 不单独建目录。
+Full / Lite 新建目录前[先找当前任务](../docs/guidance/spec-driven-development.md#先找当前任务)。同一交付沿用最初的 `specs/YYYYMMDD-feature/`，按[修订规则](../docs/guidance/spec-driven-development.md#4-修正与再评审)核对历次需求去向，更新相关文件。Fast path 不单独建目录。
 
 ## 目录约定
 
