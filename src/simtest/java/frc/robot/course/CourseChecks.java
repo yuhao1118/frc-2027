@@ -12,6 +12,7 @@ import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
+import frc.robot.support.SimLog.Frame;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import practice.PracticeStart;
@@ -58,7 +59,7 @@ public final class CourseChecks {
     rejected(run, "UNKNOWN_ALLIANCE");
   }
 
-  private static void rejected(SimLog run, String reason) {
+  static void rejected(SimLog run, String reason) {
     assertEquals(reason, run.active().getLast().output("Auto/Reason"));
     for (var f : run.active()) {
       assertEquals("Idle", f.output("Drive/Request"), f.summary());
@@ -131,16 +132,21 @@ public final class CourseChecks {
 
   public static void finish(SimLog run) {
     var options = WorldOptions.read(Exercise.COURSE_AUTO);
-    run.checkMode(expectedMode(), CourseScenarios.option(options.course()));
+    finish(run, options.course(), CourseScenarios.option(options.course()));
+  }
+
+  static Frame finish(SimLog run, PracticeStart course, String option) {
+    run.checkMode(expectedMode(), option);
+    assertEquals(CourseScenarios.option(course), run.active().getFirst().output("Auto/Name"));
     String pace = System.getProperty("frc.sim.pace", "standard");
-    reference(run, options.course().id(), pace);
+    reference(run, course.id(), pace);
     var active = run.active();
     var last = active.getLast();
     assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));
     assertEquals("SUCCESS", last.output("Auto/Result"), last.summary("Auto/Reason"));
     int end = find(active, 0, "完成跟随", f -> f.event("FollowTrajectory", "FINISH"));
     assertTrue(last.time() - active.get(end).time() >= .50, "停车观察不足");
-    var home = options.course().start();
+    var home = course.start();
     AutoChecks.checkSettled(active, end, new Pose2d(home.x(), home.y(), Rotation2d.ZERO));
     assertEquals(
         last.integer("RealOutputs/Auto/Gates"), last.integer("RealOutputs/Auto/GateIndex"));
@@ -149,5 +155,6 @@ public final class CourseChecks {
       assertTrue(frame.modelSpeed() < .10);
       assertEquals(0., frame.number("RealOutputs/Auto/ReferenceSpeedMps"));
     }
+    return active.get(end);
   }
 }

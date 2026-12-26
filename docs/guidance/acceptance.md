@@ -28,6 +28,8 @@
 3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。等待条件默认上限 12 秒。场景 JVM 默认 60 秒，长路线和 60 秒连续驾驶为 120 秒。长赛道在[场景表](../reference/verification-scenarios.md#同一场地的绕桩与长边折返)中另列。需要减少视频开销可用 `-Dfrc.sim.vision.streams=false` 关闭原始和处理后画面流，保留相机投影和定位。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
 4. 使用终端打印的 `.trae/acceptance/<场景>-<唯一编号>/`。`run.txt` 记录时间、工作区、Git 状态和参数，`session.txt` 是输入执行结果，`source.wpilog` 是源日志，`junit/` 和 `report/index.html` 是断言结果。收集终端首错及 PID。启动失败或中断可能只有部分文件。不可拿最近修改的另一份日志补证据。改动后重新执行，保留每次目录。
 
+[固定轨迹试调](../reference/verification-scenarios.md#固定轨迹试调)另需本机客户端向原生 Tunable 提交参数。驾驶输入仍由场景独占。按本次 `log=` 明确传入源文件，先等机器人回执，再分别核对客户端退出、场景成功与整组日志。固定三轮的会话限 150 秒，JVM 限 180 秒。五轮的会话限 240 秒，JVM 限 300 秒。回环客户端关闭后，若端口仍处于 TIME_WAIT，等系统释放后再开下一组。
+
 ### 判断训练记录是否有效
 
 一次只启动一个本车程序；固定侧撞和坡前追撞会在同一 MuJoCo 世界内额外装配测试车。按[物理场景](../reference/verification-scenarios.md#物理训练场)与 `Simulation/Run/*` 核对引擎、车型、地图、初态、条件和种子。比较不同配置时保留所有日志编号。相同种子仍有设备和主线程调度差异。

@@ -166,6 +166,19 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 实车日志匹配运行的字段（RobotMode、Auto/Name、Scheduler/Events）已由本表覆盖。版本对应优先核对日志已有元数据与部署记录；当前 Robot.java 无 GitSHA/精确部署 commit，是明确缺口，不将当前 HEAD 当那次实测版本。
 
+## 固定轨迹试调
+
+按 `boot + window + trial` 找申请，再用 `run` 对齐 [Tuning Utility](../../src/main/java/frc/robot/opmode/utility/TuningOpModes.java) 的启动区间和 `Scheduler/Events`。本节输出在 NT 前缀 `/AdvantageKit/RealOutputs/` 下。
+
+| 想知道什么 | 查看 |
+| --- | --- |
+| 网络收到了什么 | `/Tunables/Course/Request/tune` 一条完整的 v1 字符串。`/value` 是网络回显，停写后可能保留。原始输入在源日志 `/CourseTuning/`，含 Schema、Mode、Team、Boot、Registered、Revision、Request、Length 和 Oversized。 |
+| 可以启动吗 | `CourseTuning/Receipt` 一条 JSON 包含身份、路线、档位、序号、原因和两项参数。禁用时 OPEN → PENDING → ACCEPTED。候选仅在续发有效时可用。过期、冲突、改选必须重新申请。 |
+| 跟随器用了什么 | 查 `CourseTuning/Applied`、`Run`、`KpXy`、`KpHeading`，以 [FollowTrajectory](../../src/main/java/frc/robot/commands/drive/FollowTrajectory.java) 创建跟随器时的 APPLIED 快照为准。数值会保留，应同时核对 Applied、当前试次和状态。用 `Auto/SpeedLimit` 和 `Auto/AccelerationLimit` 复核原限制。 |
+| 中途写入或失败 | `CourseTuning/InputReason` 记录过期包、无效输入和运行中忽略。`CourseTuning/LastEnded` 与 `Auto/Result`、`Auto/Reason`、`Drive/Request` 区分完成、取消和停车。无有效申请的专用入口为 `FAULT / TUNING_REJECTED`。 |
+
+回放用 `/RealMetadata/CourseTuningSchema` 和源输入重算。没有协议的旧日志仍按原入口运行。有版本标记却缺字段或版本未知时应报告输入错误。回放不注册 Tunable，不把源回执当作控制输入。离线按完整循环取数，稀疏在线曲线只作辅助。
+
 ## 自动结果与驾驶摘要
 
 `Auto/TargetPose` 是控制器按当前路线和进度采样的参考位姿。检查选对路线时，先按[练习场景](verification-scenarios.md#3-可执行场景)确定预期终点，再分别核对成功时的参考位姿和估计位姿。选错路线也可能让这两份日志彼此吻合。

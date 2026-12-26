@@ -26,7 +26,7 @@ public final class AutoChecks {
   }
 
   public static void finish(SimLog run, String route) {
-    int moving = checkStart(run, route);
+    int moving = checkStart(run, route, route);
     var active = run.active();
     int end = find(active, moving, "路线终态", frame -> !"RUNNING".equals(frame.output("Auto/Result")));
     checkFinish(active, end, route, expectedBlueEndpoint(route));
@@ -156,7 +156,11 @@ public final class AutoChecks {
   }
 
   public static void cancel(SimLog run, String route) {
-    checkStart(run, route);
+    cancel(run, route, route);
+  }
+
+  public static void cancel(SimLog run, String option, String route) {
+    checkStart(run, option, route);
     assertEquals("RUNNING", run.active().getLast().output("Auto/Result"));
     var disabled = run.after();
     int cancelled =
@@ -177,13 +181,13 @@ public final class AutoChecks {
     assertTrue(disabled.getLast().modelSpeed() <= SETTLE_SPEED_METERS_PER_SECOND, "禁用后模型仍在运动");
   }
 
-  private static int checkStart(SimLog run, String route) {
+  private static int checkStart(SimLog run, String option, String route) {
     String mode = "AUTONOMOUS";
     if (route.equals("practice-obstacle")
         || (route.startsWith("course-") && System.getProperty("frc.sim.pace") == null)) {
       mode = "UTILITY";
     }
-    run.checkMode(mode, route);
+    run.checkMode(mode, option);
     var active = run.active();
     int init =
         find(
@@ -260,7 +264,11 @@ public final class AutoChecks {
     assertTrue(last - parking.getFirst().time() > 0.2, "缺少停车后的观测");
     for (Frame frame : parking) assertEquals("Idle", frame.output("Drive/Request"), summary(frame));
 
-    var tail = stableWindow(parking);
+    checkStopped(parking);
+  }
+
+  public static void checkStopped(List<Frame> frames) {
+    var tail = stableWindow(frames);
     checkStopped(tail, "Drive/State/Velocity");
     checkStopped(tail, "RealOutputs/Simulation/TrueVelocity");
   }

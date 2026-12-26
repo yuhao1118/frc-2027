@@ -176,7 +176,9 @@ tasks.named('run', JavaExec) {
     mainClass.set('frc.robot.SimMain')
     classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
-    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance']) timeout = Duration.ofSeconds(120)
+    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance','course-tuning-expire']) timeout = Duration.ofSeconds(120)
+    if (scenario == 'course-tuning') timeout = Duration.ofSeconds(180)
+    if (scenario == 'course-search') timeout = Duration.ofSeconds(300)
     args scenario
     systemProperty 'frc.log', source.absolutePath
     doFirst {
@@ -203,6 +205,8 @@ tasks.register('simAcceptance', Test) {
         if (scenario == null) throw new GradleException('请提供 -Pscenario=名称，使用 simScenarios 查看列表')
         println "判读 $scenario  $source"
     }
+    // JUnit 逐拍保留同一份五轮日志，只有离线判读进程需要更大的堆。
+    if (scenario == 'course-search') maxHeapSize = '1536m'
     include '**/RobotBehaviorTest.class'
     testClassesDirs = sourceSets.simtest.output.classesDirs
     classpath = sourceSets.simtest.runtimeClasspath

@@ -34,6 +34,8 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 [练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。在 Utility → Course 中选择四个标准项目。开放档仅用于指定的桌面脚本和历史回放。历年场地不加载这些训练文件，端点可达不足以保证途中车身有净空。手动可以按自己的路线开。固定路线运行前先摆正车身，选择项目只切换预览。固定路线开始会重设定位，车身还在原处。
 
+反复试平移或航向反馈时，完整练习场的 6766 A 可另选 [Utility → Tuning](../../../docs/guidance/tuning.md#固定练习轨迹的多轮试调)。折返、穿桩、双八字复用下表标准文件和原预览。专用入口每次启动都要有新申请，未接纳则停车。普通项目不取临时值。
+
 | 动作 | 标准 Utility | 开放档历史 Auto | 起点与观察重点 |
 | --- | --- | --- | --- |
 | 连环双 8 | `course-double-eight` | `open-double-eight` | S (4,4)，第一次经过 S 不停车 |

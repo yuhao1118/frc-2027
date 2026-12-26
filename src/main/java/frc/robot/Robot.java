@@ -6,6 +6,7 @@ import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
 import frc.robot.opmode.auto.AutoFactory;
+import frc.robot.opmode.auto.CourseTuning;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -38,6 +39,9 @@ public class Robot extends LoggedOpModeRobot {
   @Override
   public void addAnnotatedOpModeClasses(Package pkg) {
     super.addAnnotatedOpModeClasses(pkg);
+    for (var name : CourseTuning.hiddenUtilities(Constants.MODE)) {
+      removeOpMode(RobotMode.UTILITY, name);
+    }
     if (!AutoFactory.includeLegacy(Constants.MODE)) {
       var layout = FieldAssembly.selectedLayout(Constants.MODE);
       boolean shortCourse = FieldAssembly.selectedShortCourse(Constants.MODE);
@@ -100,6 +104,7 @@ public class Robot extends LoggedOpModeRobot {
   private void recordMetadata(Configs configs) {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
+    Logger.recordMetadata("CourseTuningSchema", "1");
     Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
     Logger.recordMetadata("DriveControl", configs.drive.control().toString());
     Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");

@@ -140,11 +140,11 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceState = new GamePieceState(poseState, List.of());
     // 为自动和灯效提供联盟状态。
     this.planner = modules.planner();
-    this.autoFactory =
-        new AutoFactory(drive, poseState, this::alliance, now(), modules.layout(), planner);
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(
         controls, this::alliance, field, drive, poseState, lights, superstructure, planner, now());
+    this.autoFactory =
+        new AutoFactory(drive, poseState, this::alliance, now(), modules.layout(), planner);
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
@@ -286,6 +286,7 @@ public final class RobotContainer implements AutoCloseable {
     vision.updateInputs();
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
+    autoFactory.readTuningInputs();
     planner.readInputs();
     power.readInputs();
     lights.readInputs();
@@ -318,7 +319,8 @@ public final class RobotContainer implements AutoCloseable {
         lights;
         vision;
         limitWriter;
-        hardware) {
+        hardware;
+        autoFactory) {
       planner.cancel();
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);

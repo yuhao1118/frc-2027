@@ -12,6 +12,7 @@ import frc.robot.commands.drive.FollowTrajectory;
 import frc.robot.commands.drive.FollowTrajectory.Reason;
 import frc.robot.commands.drive.FollowTrajectory.Result;
 import frc.robot.field.FieldTransforms;
+import frc.robot.opmode.auto.CourseTuning.Option;
 import frc.robot.pathplanning.PathfindingRig;
 import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
@@ -127,6 +128,80 @@ class AutoFactoryTest {
     scheduler.cancel(dynamic);
     assertTrue(io.stopped);
     assertTrue(scheduler.isRunning(graph));
+  }
+
+  @Test
+  void tuningRequiresPracticeDriverStationAndBlueAlliance() {
+    var blue = Optional.of(Alliance.BLUE);
+    assertTrue(AutoFactory.tuningStationReady(blue));
+    assertFalse(AutoFactory.tuningStationReady(Optional.empty()));
+    assertFalse(AutoFactory.tuningStationReady(Optional.of(Alliance.RED)));
+    try {
+      DriverStationSim.setFmsAttached(true);
+      DriverStationSim.notifyNewData();
+      assertFalse(AutoFactory.tuningStationReady(blue));
+      DriverStationSim.setFmsAttached(false);
+      // notifyNewData 会把模拟驾驶站重新连上。这里只刷新框架缓存。
+      DriverStationSim.setDsAttached(false);
+      DriverStationBackend.refreshData();
+      assertFalse(AutoFactory.tuningStationReady(blue));
+      DriverStationSim.setDsAttached(true);
+      DriverStationSim.setEStop(true);
+      DriverStationSim.notifyNewData();
+      assertFalse(AutoFactory.tuningStationReady(blue));
+    } finally {
+      DriverStationSim.setFmsAttached(false);
+      DriverStationSim.setDsAttached(true);
+      DriverStationSim.setEStop(false);
+      DriverStationSim.notifyNewData();
+    }
+  }
+
+  @Test
+  void attachingFmsDuringATrialCancelsAndStopsTheDrive() {
+    var trial = new CourseTuning();
+    var inputs = new CourseTuningInputs();
+    inputs.mode = "SIM";
+    inputs.team = 6766;
+    inputs.boot = "a".repeat(32);
+    inputs.registered = true;
+    var limits = TrajectoryConstants.followerTuning();
+    var option = Option.SPRINT;
+    trial.update(inputs, 0, option, limits, true, true, true);
+    trial.update(inputs, .2, option, limits, true, true, true);
+    var packet = "v1|" + inputs.boot + "|1|" + "b".repeat(32) + "|course-sprint|kpXy|1|";
+    inputs.capture(packet + "1|0", 1);
+    trial.update(inputs, .3, option, limits, true, true, true);
+    inputs.capture(packet + "2|1", 2);
+    trial.update(inputs, .4, option, limits, true, true, true);
+    trial.update(
+        inputs, .5, option, limits, false, AutoFactory.tuningStationReady(alliance()), true);
+    var command =
+        new FollowTrajectory(
+                drive,
+                pose,
+                option.route,
+                () -> Optional.of(line(1)),
+                this::alliance,
+                true,
+                Timer::getTimestamp)
+            .forTrial(trial);
+    scheduler.schedule(command);
+    tick(2);
+    assertEquals(Result.RUNNING, command.result());
+    try {
+      DriverStationSim.setFmsAttached(true);
+      DriverStationSim.notifyNewData();
+      trial.update(
+          inputs, .52, option, limits, false, AutoFactory.tuningStationReady(alliance()), false);
+      tick(1);
+      assertEquals(Result.CANCELLED, command.result());
+      assertEquals(Reason.CANCELLED, command.reason());
+      assertTrue(io.stopped);
+    } finally {
+      DriverStationSim.setFmsAttached(false);
+      DriverStationSim.notifyNewData();
+    }
   }
 
   @AfterEach
