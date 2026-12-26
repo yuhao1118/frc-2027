@@ -38,22 +38,6 @@ class WheelRadiusCalibrationTest extends DriveUtilityFixture {
     command = new WheelRadiusCalibration(drive, pose, Timer::getTimestamp);
   }
 
-  @Test
-  void missingSampleMidTurnStopsBeforeIssuingAnotherRequest() {
-    scheduler.schedule(command);
-    tick();
-    assertTrue(scheduler.isRunning(command));
-    int writes = sensors.odometry.velocityWrites;
-    sensors.change = in -> in.sampleRawValid[0] = false;
-    tick();
-    assertTrue(pose.healthy());
-    assertFalse(scheduler.isRunning(command));
-    assertTrue(sensors.odometry.stopped);
-    assertEquals(writes, sensors.odometry.velocityWrites);
-    assertEquals("FAULT", command.result());
-    assertEquals(0, command.radiusMeters().length);
-  }
-
   private void turn(int step) {
     angle = Math.atan2(Math.sin(step * 1.6), Math.cos(step * 1.6));
     turns = step * 12;
@@ -71,7 +55,7 @@ class WheelRadiusCalibrationTest extends DriveUtilityFixture {
   }
 
   @Test
-  void malformedRawDataCannotStartOrCompleteEvenWithGoodOdometry() {
+  void malformedRawDataCannotStartCalibration() {
     var corruptions =
         List.<Consumer<DriveIOInputs>>of(
             in -> in.sampleRawValid = new boolean[0],
@@ -86,23 +70,32 @@ class WheelRadiusCalibrationTest extends DriveUtilityFixture {
             in -> in.sampleYawRadians[0] = Double.NaN,
             in -> in.sampleRawValid[0] = false);
     for (var change : corruptions) {
-      for (var phase : new int[] {0, 2, 8}) {
-        if (phase == 0) scheduler.schedule(command);
-        else {
-          start();
-          for (int i = 1; i < phase; i++) turn(i);
-          assertEquals(4, command.radiusMeters().length);
-        }
-        int writes = sensors.odometry.velocityWrites;
-        sensors.change = change;
-        turn(phase);
-        assertFalse(scheduler.isRunning(command));
-        assertTrue(sensors.odometry.stopped);
-        assertEquals(writes, sensors.odometry.velocityWrites);
-        assertEquals("FAULT", command.result());
-        assertEquals(0, command.radiusMeters().length);
-      }
+      scheduler.schedule(command);
+      sensors.change = change;
+      assertFaultBeforeTurn(0);
     }
+  }
+
+  @Test
+  void lostSampleClearsPartialRadiusEvenOnTheLastTurn() {
+    for (int step : new int[] {2, 8}) {
+      start();
+      for (int i = 1; i < step; i++) turn(i);
+      assertEquals(4, command.radiusMeters().length);
+      sensors.change = in -> in.sampleRawValid[0] = false;
+      assertFaultBeforeTurn(step);
+      assertTrue(pose.healthy());
+    }
+  }
+
+  private void assertFaultBeforeTurn(int step) {
+    int writes = sensors.odometry.velocityWrites;
+    turn(step);
+    assertFalse(scheduler.isRunning(command));
+    assertTrue(sensors.odometry.stopped);
+    assertEquals(writes, sensors.odometry.velocityWrites);
+    assertEquals("FAULT", command.result());
+    assertEquals(0, command.radiusMeters().length);
   }
 
   @Test

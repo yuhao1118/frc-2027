@@ -8,7 +8,6 @@ import frc.robot.commands.drive.DriveResponse.Maneuver;
 import frc.robot.field.NavigationFixture;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.Arrays;
-import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,28 +63,28 @@ class DriveResponseTest extends DriveUtilityFixture {
     assertTrue(sensors.odometry.stopped);
   }
 
-  @ParameterizedTest
-  @EnumSource(Maneuver.class)
-  void faultStopsBeforeAnyNewTarget(Maneuver action) {
-    for (var invalid :
-        List.<Consumer<DriveIOInputs>>of(
-            in -> in.setupVerified = false,
-            in -> in.feedbackStatus[3] = "Missing",
-            in -> in.feedbackTimestampSeconds[31] -= .2,
-            in -> in.feedbackFrequencyHz[1] = 50,
-            in -> in.controlMode[5] = "DisabledOutput",
-            in -> in.moduleVelocities = new SwerveModuleVelocity[0])) {
-      sensors.change = in -> {};
-      var command = start(action);
-      for (int i = 0; i < 15; i++) tick();
-      assertEquals("RUNNING", command.result());
-      int writes = sensors.odometry.velocityWrites;
-      sensors.change = invalid;
-      tick();
-      assertEquals("FEEDBACK_FAULT", command.result());
-      assertEquals(writes, sensors.odometry.velocityWrites);
-      assertTrue(sensors.odometry.stopped);
-    }
+  @Test
+  void faultStopsBeforeAnyNewTarget() {
+    // 反馈在定角和直行分流前检查。每个动作都要验证故障当拍没有新请求。
+    assertFeedbackFault(Maneuver.STEER, in -> in.setupVerified = false);
+    assertFeedbackFault(Maneuver.STEER, in -> in.controlMode[5] = "DisabledOutput");
+    assertFeedbackFault(Maneuver.FORWARD, in -> in.feedbackStatus[3] = "Missing");
+    assertFeedbackFault(Maneuver.FORWARD, in -> in.feedbackFrequencyHz[1] = 50);
+    assertFeedbackFault(Maneuver.REVERSE, in -> in.feedbackTimestampSeconds[31] -= .2);
+    assertFeedbackFault(Maneuver.REVERSE, in -> in.moduleVelocities = new SwerveModuleVelocity[0]);
+  }
+
+  private void assertFeedbackFault(Maneuver action, Consumer<DriveIOInputs> invalid) {
+    sensors.change = in -> {};
+    var command = start(action);
+    for (int i = 0; i < 15; i++) tick();
+    assertEquals("RUNNING", command.result());
+    int writes = sensors.odometry.velocityWrites;
+    sensors.change = invalid;
+    tick();
+    assertEquals("FEEDBACK_FAULT", command.result());
+    assertEquals(writes, sensors.odometry.velocityWrites);
+    assertTrue(sensors.odometry.stopped);
   }
 
   @ParameterizedTest

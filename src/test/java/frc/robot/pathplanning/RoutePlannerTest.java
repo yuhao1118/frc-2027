@@ -457,19 +457,10 @@ class RoutePlannerTest {
           assertTrue(route.canTraverse(null, start, formerBoundary));
           assertFalse(route.canTraverse(null, start, new Translation2d(8.25, 3.1)));
           assertFalse(route.canTraverse(null, start, route.map().goal().getTranslation()));
-          for (var pose :
-              new double[][] {
-                {6.3, 3.1, 0},
-                {6, 2.8, 0},
-                {6.1, 3.3, 10},
-                {6.5, 2.9, -10},
-                {6.1, 2.9, 0},
-                {6.5, 3.3, 0},
-                {6.2, 2.8, 0},
-                {6.6, 3.4, 0}
-              }) {
-            navigate(route, new Pose2d(pose[0], pose[1], Rotation2d.fromDegrees(pose[2])));
-          }
+          // 保留默认起点及两侧偏航起步。其余摆位用于选定短程目标时的验收。
+          navigate(route, new Pose2d(start, Rotation2d.ZERO));
+          navigate(route, new Pose2d(6.1, 3.3, Rotation2d.fromDegrees(10)));
+          navigate(route, new Pose2d(6.5, 2.9, Rotation2d.fromDegrees(-10)));
           assertEquals(1, workers());
           return;
         }

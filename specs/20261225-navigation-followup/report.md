@@ -2,6 +2,8 @@
 
 2026-12-25 至 26 日 · `codex/navigation-followup` 基于 `main` 7f3ada4 · Full r2 · macOS arm64 · JDK 25 · WPILib 2027 alpha 8 · 桌面 CombatA · 默认种子 6766
 
+**[常驻回归整理](#合入前整理常驻回归)**　机器人普通测试 429 → 426 项。三项相关整车场景复测通过。
+
 **[r6 合入前复核](#r6-合入前精简与复测)**　去掉内部重复判断，保留配置、设备与停车保护。33 项整车场景首轮通过 31 项，短程接管和固定冲刺在采样停顿后单独重跑通过。见[截图和失败证据](#r6-整车证据)与[47 份新旧回放](#r6-构建和回放)。
 
 **r5 结论**　[短程终点改为 −45°](#r5-短程终点改向) 后，五次到位测试的最大真值误差为 18.4 mm。Auto 和 Back 使用相同地图与底盘约束。保留[改向前的失败证据](#短程偏差)和[调参叠加记录](#pr-29-隔离复核)。本轮仍有里程计采样停顿，详见下文。
@@ -614,3 +616,19 @@ src/test/、src/simtest/          17 项  +415 / −137  M 反例、整车期望
 - 这五份调参日志回放 644 / 654 对输出原始一致，差异仅控制台和事件序列化。164 个调度事件含时间吻合，结束均为 `Idle`。
 
 本轮只在桌面运行，未用真实手柄复测，未验证 Windows 或实车。没有部署、写入电流参数、更新 #29 分支或合入 main。
+
+## 合入前整理常驻回归
+
+本轮只修改测试和本目录。相对 `origin/main`，CI 仅给已有 `teleop` 显式指定 `-PsimWorld=practice`。换季后仍需在同一训练场验证手动驾驶。`simChecks` 运行驾驶输入工具的测试，其余整车场景通过 `simAcceptance` 选用。没有把历年选场、整车矩阵和回放加入每次 CI。
+
+| 位置 | 长期保留和移出原因 |
+| --- | --- |
+| [FieldGridTest](../../src/test/java/frc/robot/field/FieldGridTest.java) | 删除依赖旧穿桩轨迹必须穿过 Reef 的断言。将来合法改线不应导致回归失败。保留[车心距 Reef 中心仅 0.086 m 的证据](#mub--实际菜单与构建)。年度图和通用线段仍查起终点空闲、途中受阻。误选路线由 `course-unreviewed` 查拒绝和停车。 |
+| [RoutePlannerTest](../../src/test/java/frc/robot/pathplanning/RoutePlannerTest.java) | 短程起点从八个收为 (6.3,3.1,0°)、(6.1,3.3,10°)、(6.5,2.9,−10°)。另五个零偏航点 (6,2.8)、(6.1,2.9)、(6.5,3.3)、(6.2,2.8)、(6.6,3.4) 留作选终点时的实验记录。保留 5.7 m 旧边界、原生避障、全段扫掠、同格旧候选只刷新一次和单搜索线程。 |
+| [WheelRadiusCalibrationTest](../../src/test/java/frc/robot/commands/drive/WheelRadiusCalibrationTest.java) | 11 种坏样本共用发令前的入口。原先每种都跑首拍、中途和最后一拍，另测一次缺样。现在每种单独拒绝启动，已有部分测量及即将完成时分别丢失有效位，共 13 次。检查里程计仍健康、当拍零新请求、停车并清空半径。 |
+| [DriveResponseTest](../../src/test/java/frc/robot/commands/drive/DriveResponseTest.java) | 三种动作分流前共用反馈校验，18 次故障注入收为 6 次。定角查配置及模式，前进查状态及频率，倒车查时间及缺轮。各自继续验证故障拍、越界、超时和取消。 |
+| 其余测试 | `CharacterizeDriveTest` 每条激励的轴、方向、波形、截止和退出都要核对。`DriveControlTest` 的许可、分轴身份、读回、宽限、锁存及 `DriveIOSimTest` 的真实新帧分别防不同错误。手柄、调度、HAL 菜单、三桩方向、跟随时相和旧回放各有独立输入或观察点，全部保留。 |
+
+**本轮计时。** macOS arm64、JDK 25，在本分支上串行运行 `./gradlew --offline --max-workers=2 --console=plain :test --rerun`，先编译再计时，用 `/usr/bin/time -p` 的 real 对照 JUnit XML。`b7a74ed` 的 429 项用时 93.35 s，整理后 426 项用时 92.81 s，均无失败或跳过。受影响的四个测试类合计 44 → 41 项。八点探索与轮径循环的次数不计为独立 JUnit 用例。前后各一次，不含独立物理库、驾驶输入和整车，不据此预估 CI 提速。
+
+**复测。** `:simulation:check build :simChecks :simtestClasses` 通过，含格式检查。物理库 74 项和驾驶输入 8 项复用 Gradle 已有结果。分别运行 `course-unreviewed`（2025 年度场拒跑穿桩并停车，6 s）、`pathfind-auto`（短程，停车后最大真值误差 1.61 cm / 0.040°，10 s）、`drive-response-reverse`（倒车 1.9961 m，横偏 0.4 mm，9 s），三项均通过。括号内用时含 Gradle 启动与判读。本轮只动测试与记录，未重跑其余整车、手柄、Windows 或实车，未部署。

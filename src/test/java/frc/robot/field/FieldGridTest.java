@@ -12,12 +12,10 @@ import com.google.gson.JsonParser;
 import combata.installation.ChassisAssembly;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly.MapInputs;
-import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -64,24 +62,6 @@ class FieldGridTest {
       for (String wrong : List.of(Practice.VERSION, "2024", "2025", "2026")) {
         if (!wrong.equals(year)) assertFalse(load(id, wrong).ready());
       }
-    }
-  }
-
-  @Test
-  void clearSlalomEndpointsHideAnActualReefIntersection() {
-    var path =
-        new ChoreoPathLoader().load("practice-v3-6766-a-standard-slalom").orElseThrow().getPoses();
-    var map = load("sim-FRC_2025_REEFSCAPE_WELDED", "2025");
-    assertTrue(map.isCellFree(path[0].getTranslation()));
-    assertTrue(map.isCellFree(path[path.length - 1].getTranslation()));
-    try (var layout = FieldAssembly.start("sim-FRC_2025_REEFSCAPE_WELDED")) {
-      // 与 Reefscape.build 的蓝方实体六边形核对。车心已进入内切圆，和栅格膨胀无关。
-      var center =
-          new Translation2d(
-              Units.inchesToMeters(144 + 65.49 / 2), layout.field().getFieldWidth() / 2);
-      double radius = Units.inchesToMeters(65.49 / 2);
-      assertTrue(
-          Arrays.stream(path).anyMatch(pose -> pose.getTranslation().getDistance(center) < radius));
     }
   }
 
