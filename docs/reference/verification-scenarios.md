@@ -107,12 +107,12 @@
 
 下面验证普通场地。
 
-训练场蓝方的 `practice-three-post` 从实际定位接入。默认摆位在框外，请显式传入框内的合理位置。检查北向入口、三桩交替过门、平移时转头、末桩回弯和停车。保留接入全程，按首门拆分比较。详见[测量门和分组](../../specs/20261224-dynamic-pathfinding/test-plan.md#p三桩连续变向fr-1417)。
+训练场蓝方的 `practice-three-post` 从实际定位接入。默认摆位在框外，请显式传入框内的合理位置。检查北向入口，按顺序穿过 15 个测量门，在第 16 门稳定停车。按真值累计车头转角，要求八字绕行期间连续自转六圈，累计角度误差不超过 1.5°。保留接入全程，按首门拆分比较。详见[三桩验收](../../specs/20261226-route-speed-planning/test-plan.md#r5-增量)。
 
 蓝方在禁用时确认位置。自动选 `practice-pathfind`，手动等车停稳再按住 Back。定位精度看 `RobotState/Pose/Precise`，就绪和失败原因见[日志](logging.md#动态寻路)。换年度要重启进程，障碍图和目标按[场地](../../src/main/deploy/README.md#动态寻路和地图)自动选好。
 
 ```sh
-./gradlew simAcceptance -Pscenario=pathfind-three-post "-Dfrc.sim.pose=1.20,4.00,0"
+./gradlew simAcceptance -PsimWorld=practice -Pscenario=pathfind-three-post "-Dfrc.sim.pose=1.20,4.00,0"
 ./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5,4,0"
 ./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5.35,4.35,10"
 ./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=4.65,3.65,-10"

@@ -9,13 +9,18 @@ import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import frc.robot.field.FieldAssembly.Grid;
+import frc.robot.pathplanning.RoutePlanner.Point;
 import frc.robot.subsystems.drive.Drive;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.trajectory.TrapezoidProfile;
+import org.wpilib.math.trajectory.TrapezoidProfile.Constraints;
+import org.wpilib.math.trajectory.TrapezoidProfile.State;
 
 final class RouteTrajectoryGenerator {
   private final RobotConfig config;
@@ -48,6 +53,39 @@ final class RouteTrajectoryGenerator {
     return new TrajectoryPipeline(points, velocity, endHeading)
         .limitForBrakingAndTurns()
         .generate(start.getRotation());
+  }
+
+  // 编辑器的终点角可显式包含整圈。只在这种情况下按本段总时长解梯形角速度，
+  // 平移沿用库的原始时间表，门与跟随器共用同一组朝向和角速度。
+  DoubleFunction<State> applySpinProfile(
+      PathPlannerTrajectory trajectory, Pose2d start, Point finish) {
+    if (finish.extraTurns() == 0) return null;
+    double goal = finish.pose().getRotation().getRadians() + 2 * Math.PI * finish.extraTurns();
+    double initial = start.getRotation().getRadians();
+    double distance = Math.abs(goal - initial);
+    // 平移到站前预留两个航向响应时间，给实际角速度回零留出余量。
+    double duration = trajectory.getTotalTimeSeconds() - 2 / Drive.HEADING_KP;
+    if (duration <= 0) throw new IllegalArgumentException("rotation time");
+    double accel = Math.min(Drive.HEADING_ACCELERATION, limits.maxAngularAccelerationRadPerSecSq());
+    double discriminant = duration * duration - 4 * distance / accel;
+    if (discriminant < 0) throw new IllegalArgumentException("angular acceleration");
+    double peak = 2 * distance / (duration + Math.sqrt(discriminant));
+    if (peak > limits.maxAngularVelocityRadPerSec()) throw new IllegalArgumentException("omega");
+    var profile = new TrapezoidProfile(new Constraints(peak, accel));
+    var begin = new State(initial, 0);
+    var end = new State(goal, 0);
+    DoubleFunction<State> spin = t -> profile.calculate(t, begin, end);
+    for (var state : trajectory.getStates()) {
+      var angle = spin.apply(state.timeSeconds);
+      state.pose = new Pose2d(state.pose.getTranslation(), new Rotation2d(angle.position));
+      state.fieldSpeeds.omega = angle.velocity;
+      var robot = state.fieldSpeeds.toRobotRelative(state.pose.getRotation());
+      for (var module : config.toSwerveModuleStates(robot)) {
+        if (Math.abs(module.velocity) > config.moduleConfig.maxDriveVelocityMPS)
+          throw new IllegalArgumentException("combined wheel speed");
+      }
+    }
+    return spin;
   }
 
   private List<PathPoint> smoothIfClear(Translation2d[] positions, Grid map) {

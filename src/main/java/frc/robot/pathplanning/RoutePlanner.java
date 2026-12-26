@@ -25,16 +25,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BiPredicate;
+import java.util.function.DoubleFunction;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.trajectory.TrapezoidProfile.State;
 import org.wpilib.util.Pair;
 
 public final class RoutePlanner {
-  public record Point(Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel) {}
+  public record Point(
+      Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel, int extraTurns) {
+    public Point(Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel) {
+      this(pose, face, stop, maxSpeed, maxAccel, 0);
+    }
+  }
 
   /** 起点在启动时由 PoseState 提供。切向按门排列，排除格只提示搜索，线段还须逐段通过检查。 */
   public record Request(
@@ -84,34 +91,38 @@ public final class RoutePlanner {
       double duration,
       Pose2d[] poses,
       Request route,
-      List<Rotation2d> crossingDirections) {
+      List<Rotation2d> crossingDirections,
+      boolean multiTurn) {
     public Plan {
       crossingDirections = List.copyOf(crossingDirections);
     }
 
-    static Plan nearbyGo(Pose2d start, Pose2d goal, PathConstraints limits) {
+    static Plan nearbyGoal(Pose2d start, Pose2d goal, PathConstraints limits) {
       var stopped = new Reference(goal, new ChassisVelocities());
       return new Plan(
           new GatedTrajectoryFollower(0, goal, limits, time -> stopped),
           0,
           new Pose2d[] {start, goal},
           null,
-          List.of());
+          List.of(),
+          false);
     }
 
-    static Plan liveGo(PathPlannerTrajectory trajectory, Pose2d goal, PathConstraints limits) {
+    static Plan liveGoal(PathPlannerTrajectory trajectory, Pose2d goal, PathConstraints limits) {
       var stop = Gate.finalStop(trajectory.getTotalTimeSeconds(), goal);
-      return fromTrajectory(trajectory, List.of(stop), limits, null, List.of());
+      return fromTrajectory(trajectory, List.of(stop), limits, null, List.of(), null);
     }
 
-    static Plan segmentGo(
+    static Plan segmentGoal(
         PathPlannerTrajectory trajectory,
         List<Gate> gates,
         PathConstraints limits,
         Request route,
-        List<Rotation2d> directions) {
+        List<Rotation2d> directions,
+        DoubleFunction<State> spin) {
       // 后续停车段只做预检，实际方向要等停车后从实测位置重建。
-      return fromTrajectory(trajectory, gates, limits, route, directions.subList(0, gates.size()));
+      return fromTrajectory(
+          trajectory, gates, limits, route, directions.subList(0, gates.size()), spin);
     }
 
     private static Plan fromTrajectory(
@@ -119,7 +130,8 @@ public final class RoutePlanner {
         List<Gate> gates,
         PathConstraints limits,
         Request route,
-        List<Rotation2d> directions) {
+        List<Rotation2d> directions,
+        DoubleFunction<State> spin) {
       double duration = trajectory.getTotalTimeSeconds();
       var follower =
           new GatedTrajectoryFollower(
@@ -128,10 +140,16 @@ public final class RoutePlanner {
               limits,
               time -> {
                 var sample = trajectory.sample(time);
-                return new Reference(sample.pose, sample.fieldSpeeds);
+                if (spin == null) return new Reference(sample.pose, sample.fieldSpeeds);
+                // 每拍按跟随相位计算车头与角速度，避免稀疏平移节点间的线性插角。
+                var angle = spin.apply(time);
+                var pose = new Pose2d(sample.pose.getTranslation(), new Rotation2d(angle.position));
+                var linear = sample.fieldSpeeds;
+                return new Reference(
+                    pose, new ChassisVelocities(linear.vx, linear.vy, angle.velocity));
               });
       var poses = trajectory.getStates().stream().map(state -> state.pose).toArray(Pose2d[]::new);
-      return new Plan(follower, duration, poses, route, directions);
+      return new Plan(follower, duration, poses, route, directions, spin != null);
     }
 
     /** 就近停车直接以终点作参考，偏差按到短线段的距离计算。 */
@@ -182,19 +200,32 @@ public final class RoutePlanner {
     if (map.ready()) collectSearchHints();
   }
 
-  // 走一次单目标建轨和跟随，不提交搜索或运动请求。
+  // 用同一条合成直线预热单目标和带自转的分段建轨，不提交搜索或运动请求。
   private void warmUp() {
-    var goal = new Pose2d(1, 0, Rotation2d.ZERO);
+    // 用接近长段的点数预热库内计算。直线只生成样本，不代表地图上的可通行距离。
+    var goal = new Pose2d(24, 0, Rotation2d.ZERO);
+    var stop = new Point(goal, true, true, 2, 2, 1);
     var path =
         new PathPlannerPath(
             PathPlannerPath.waypointsFromPoses(Pose2d.ZERO, goal),
-            limits,
+            new PathConstraints(
+                stop.maxSpeed(),
+                stop.maxAccel(),
+                limits.maxAngularVelocityRadPerSec(),
+                limits.maxAngularAccelerationRadPerSecSq()),
             null,
             new GoalEndState(0, goal.getRotation()));
     var trajectory =
         trajectories.generateLiveTrajectory(
             coordinates(path), Pose2d.ZERO, new ChassisVelocities(), goal, map);
-    Plan.liveGo(trajectory, goal, limits).follower().step(0, Pose2d.ZERO, new ChassisVelocities());
+    Plan.liveGoal(trajectory, goal, limits)
+        .follower()
+        .step(0, Pose2d.ZERO, new ChassisVelocities());
+
+    var segment =
+        trajectories.generateSegmentTrajectory(
+            path.getAllPathPoints(), Pose2d.ZERO, new ChassisVelocities(), goal.getRotation());
+    trajectories.applySpinProfile(segment, Pose2d.ZERO, stop);
   }
 
   public PathConstraints limits() {
@@ -242,18 +273,18 @@ public final class RoutePlanner {
   }
 
   /** 近目标当场交付，不提交搜索。 */
-  public Plan startNearbyGo(Pose2d pose, Pose2d goal) {
+  public Plan startNearbyGoal(Pose2d pose, Pose2d goal) {
     beginRequest(0);
-    return Plan.nearbyGo(pose, goal, limits);
+    return Plan.nearbyGoal(pose, goal, limits);
   }
 
-  public void startLiveGo(Translation2d position, Pose2d goal) {
+  public void startLiveGoal(Translation2d position, Pose2d goal) {
     beginRequest(0);
     submitSearch(position, goal);
   }
 
   /** 停车等待后只从实测位置重新规划余段，沿用整条路线的请求号。 */
-  public void startSegmentGo(Request request, int passedGates, Translation2d position) {
+  public void startSegmentGoal(Request request, int passedGates, Translation2d position) {
     beginRequest(passedGates);
     draft = new RouteDraft(request, passedGates, position);
   }
@@ -287,8 +318,8 @@ public final class RoutePlanner {
   /** 单目标只取第一条合格候选。多点每拍接入一个门，接完后预检所有停车段。 */
   public Optional<Plan> pollPlan(Pose2d pose, ChassisVelocities velocity) {
     if (searchFailed()) return Optional.empty();
-    if (draft != null) return draft.pollSegmentGo(pose, velocity);
-    return pollLiveGo(pose, velocity);
+    if (draft != null) return draft.pollSegmentGoal(pose, velocity);
+    return pollLiveGoal(pose, velocity);
   }
 
   public boolean searchFailed() {
@@ -306,7 +337,7 @@ public final class RoutePlanner {
     clearInputs();
   }
 
-  private Optional<Plan> pollLiveGo(Pose2d pose, ChassisVelocities velocity) {
+  private Optional<Plan> pollLiveGoal(Pose2d pose, ChassisVelocities velocity) {
     if (searchStart == null || !inputs.newPath) return Optional.empty();
 
     long before = System.nanoTime();
@@ -325,7 +356,7 @@ public final class RoutePlanner {
         rejected = "INVALID_TRAJECTORY";
         return Optional.empty();
       }
-      var accepted = Plan.liveGo(trajectory, searchGoal, limits);
+      var accepted = Plan.liveGoal(trajectory, searchGoal, limits);
       searchStart = null;
       return Optional.of(accepted);
     } catch (RuntimeException failure) {
@@ -356,7 +387,7 @@ public final class RoutePlanner {
       samples.add(new PathPoint(position));
     }
 
-    private Optional<Plan> pollSegmentGo(Pose2d pose, ChassisVelocities velocity) {
+    private Optional<Plan> pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
       if (segmentFailed()) return Optional.empty();
       if (routeStart.getDistance(pose.getTranslation()) > MAX_START_DRIFT_METERS
           || !canTraverse(request, routeStart, pose.getTranslation())) {
@@ -522,6 +553,7 @@ public final class RoutePlanner {
           throw new IllegalArgumentException("join");
         var trajectory =
             trajectories.generateSegmentTrajectory(points, pose, velocity, stop.getRotation());
+        var spin = trajectories.applySpinProfile(trajectory, pose, point);
         if (!isValidTrajectory(trajectory, pose, stop, request)
             || !respectsSegmentLimits(trajectory, points))
           throw new IllegalArgumentException("invalid trajectory at " + (firstGate + i + 1));
@@ -532,7 +564,7 @@ public final class RoutePlanner {
         if (total > 14) throw new IllegalArgumentException("route duration");
 
         if (current == null)
-          current = Plan.segmentGo(trajectory, gates, limits, request, crossingDirections);
+          current = Plan.segmentGoal(trajectory, gates, limits, request, crossingDirections, spin);
         from = anchors.get(i);
         initialGate = i + 1;
         pose = stop;

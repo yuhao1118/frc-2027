@@ -67,7 +67,7 @@ public final class PracticeRoutes {
   public static Request threePost(Grid grid, List<Point> gates) {
     var data = grid.definition();
     var posts = data.posts();
-    if (posts.size() != 3 || gates.size() != 8 || data.directions().size() != gates.size())
+    if (posts.size() != 3 || gates.isEmpty() || data.directions().size() != gates.size())
       return new Request(THREE_POST, "", List.of());
 
     var bounds = data.bounds();

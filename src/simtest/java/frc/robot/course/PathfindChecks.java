@@ -64,20 +64,31 @@ public final class PathfindChecks {
         "SUCCESS",
         done.output(PATH + "Result"),
         done.summary(PATH + "Reason", PATH + "RejectReason", PATH + "GenerationError"));
-    int accept = find(frames, init, "开始跟随", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
+    int accept = find(frames, init, "交付三桩轨迹", f -> f.integer("RealOutputs/Auto/Gates") == 16);
+    assertEquals("FOLLOWING", frames.get(accept + 1).output(PATH + "Stage"));
+    assertTrue(frames.get(accept + 1).time() - frames.get(init).time() < 1);
     var received = frames.get(accept);
     var moving = frames.subList(init, end + 1);
     assertTrue(done.time() - frames.get(init).time() <= 14);
     assertTrue(received.number(OUTPUT + "WaitSeconds") < 1);
     var goal = new Pose2d(6, 4, Rotation2d.ZERO);
     expected(received);
-    checkStart(run, init, accept);
+    // 轨迹首点必须等于交付当拍的融合位姿。这一拍仍保持停车，下一拍才开始跟随。
+    checkStart(run, init, accept + 1);
     checkMotion(moving, received, goal);
     checkStop(frames, end, goal, true);
     timing(moving, received);
 
     // 测量线固定在放线图上，接入阶段提前擦过后续标记不计。判据只读物理真值。
     double[][] marks = {
+      {1, 5, 0, 1},
+      {2, 6, 1, 0},
+      {3, 5, 0, -1},
+      {4, 4, 1, 0},
+      {5, 5, 0, 1},
+      {4, 6, -1, 0},
+      {3, 5, 0, -1},
+      {2, 4, -1, 0},
       {1, 5, 0, 1},
       {2, 6, 1, 0},
       {3, 5, 0, -1},
@@ -110,14 +121,19 @@ public final class PathfindChecks {
       if (i == 0) entrance = frames.get(index).time();
       int passed =
           find(frames, accept, "门事件 " + gate, f -> f.integer("RealOutputs/Auto/GateIndex") == gate);
-      var actual = frames.get(passed).pose(TRUTH);
-      if (i == 1 || i == 3 || i == 5) {
-        double heading = 45;
-        if (i == 3) heading = -45;
-        assertEquals(heading, actual.getRotation().getDegrees(), 1.5);
-      }
+      assertTrue(passed < end);
     }
-    assertEquals(8, done.integer("RealOutputs/Auto/GateIndex"));
+    assertEquals(16, done.integer("RealOutputs/Auto/GateIndex"));
+    // 跨 ±π 展开真值车头，终点同向不能代替转过了指定圈数。
+    double rotation = 0;
+    var prior = received.pose(TRUTH).getRotation();
+    for (var f : frames.subList(accept, end + 1)) {
+      var heading = f.pose(TRUTH).getRotation();
+      rotation += heading.minus(prior).getRadians();
+      prior = heading;
+    }
+    assertEquals(6 * 2 * Math.PI, rotation, Math.toRadians(1.5));
+    System.out.printf("累计真值自转 %.4f 圈，完成 16 门%n", rotation / (2 * Math.PI));
     System.out.printf(
         "接入 %.3f s，连续变向与停车 %.3f s%n", entrance - frames.get(init).time(), done.time() - entrance);
   }

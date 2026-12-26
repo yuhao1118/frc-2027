@@ -295,9 +295,9 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       return;
     }
     Plan immediate = null;
-    if (isNearbyGoal(previous)) immediate = planner.startNearbyGo(pose, goal());
-    else if (task == null) planner.startLiveGo(previous, goal());
-    else planner.startSegmentGo(task, 0, previous);
+    if (isNearbyGoal(previous)) immediate = planner.startNearbyGoal(pose, goal());
+    else if (task == null) planner.startLiveGoal(previous, goal());
+    else planner.startSegmentGoal(task, 0, previous);
     Logger.recordOutput("Pathfinding/SubmitMs", (System.nanoTime() - begin) / 1e6);
     Logger.recordOutput("Pathfinding/RequestId", planner.requestId());
     if (immediate != null) {
@@ -377,6 +377,11 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
       return Optional.empty();
     }
     follow(candidate.get());
+    // 多圈轨迹在建轨当拍交付，组合轮速预检和首次运动输出分两拍完成。
+    if (plan.multiTurn()) {
+      drive.stop();
+      return Optional.empty();
+    }
     return candidate;
   }
 
@@ -485,7 +490,7 @@ public final class PathfindToPose implements Command, Motion<Double, Plan> {
     plan = null;
     previousTarget = pose.getTranslation();
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
-    planner.startSegmentGo(task, offset, previousTarget);
+    planner.startSegmentGoal(task, offset, previousTarget);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
 

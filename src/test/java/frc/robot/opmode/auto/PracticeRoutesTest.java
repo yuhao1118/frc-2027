@@ -21,7 +21,7 @@ class PracticeRoutesTest {
     var grid = NavigationFixture.practice();
     var gates = new ChoreoPathLoader().loadWaypoints(PracticeRoutes.THREE_POST, Mode.SIM);
     var route = PracticeRoutes.threePost(grid, gates);
-    assertEquals(8, route.tangents().size());
+    assertEquals(16, route.tangents().size());
     assertEquals(90, route.tangents().getFirst().getDegrees(), 1e-9);
     var west = new Translation2d(3, 5);
     var east = new Translation2d(5, 5);
@@ -32,7 +32,7 @@ class PracticeRoutesTest {
     assertFalse(route.allowsSegment().test(west, new Translation2d(3, 2)));
     assertTrue(
         route.excludedCells().stream().anyMatch(p -> p.getDistance(new Translation2d(4, 5)) < .2));
-    assertTrue(PracticeRoutes.threePost(grid, gates.subList(1, 8)).points().isEmpty());
+    assertTrue(PracticeRoutes.threePost(grid, gates.subList(1, gates.size())).points().isEmpty());
   }
 
   @Test

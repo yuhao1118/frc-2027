@@ -146,14 +146,21 @@ public final class ChoreoPathLoader {
         require(flag(w, "fixTranslation") && !flag(w, "split"), "floating or split");
         boolean face = flag(w, "fixHeading");
         require(!stops[i] || face, "stop heading");
-        var pose =
-            new Pose2d(
-                value(w, "x", "m"), value(w, "y", "m"), new Rotation2d(value(w, "heading", "rad")));
+        // Rotation2d 只保存朝向，保留编辑器的展开角才能分辨整圈。
+        double heading = value(w, "heading", "rad");
+        var pose = new Pose2d(value(w, "x", "m"), value(w, "y", "m"), new Rotation2d(heading));
         if (i > 0)
           require(
               pose.getTranslation().getDistance(result.getLast().pose().getTranslation()) > .02,
               "duplicate");
-        result.add(new Point(pose, face, stops[i], speed[i], accel[i]));
+        int turns = 0;
+        if (Math.abs(heading) >= 2 * Math.PI) {
+          require(stops[i], "turns require a stop");
+          turns =
+              Math.toIntExact(
+                  Math.round((heading - pose.getRotation().getRadians()) / (2 * Math.PI)));
+        }
+        result.add(new Point(pose, face, stops[i], speed[i], accel[i], turns));
       } catch (RuntimeException invalid) {
         throw new IllegalArgumentException(
             "point " + (i + 1) + " " + invalid.getMessage(), invalid);

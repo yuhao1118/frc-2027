@@ -78,19 +78,32 @@ class RoutePlannerTest {
   }
 
   @Test
+  void rejectsMoreTurnsThanTheSegmentCanComplete() {
+    var stop = new Point(pose(GOAL), true, true, 2, 2, 40);
+    var request = new Request("spin", FieldAssembly.PRACTICE, List.of(stop));
+    planner.startSegmentGoal(request, 0, START);
+    var zero = new ChassisVelocities();
+    assertTrue(planner.pollPlan(pose(START), zero).isEmpty());
+    assertTrue(planner.pollPlan(pose(START), zero).isEmpty());
+    assertTrue(planner.segmentFailed());
+    assertEquals("INVALID_SECTION_1", planner.rejectionReason());
+  }
+
+  @Test
   void explicitStopRebuildsOnlyTheRemainderFromMeasuredPose() {
     var stop = new Point(pose(MID), true, true, 2, 2);
     var goal = new Point(pose(GOAL), true, true, 2, 2);
     var request = new Request("stops", FieldAssembly.PRACTICE, List.of(stop, goal));
-    planner.startSegmentGo(request, 0, START);
+    planner.startSegmentGoal(request, 0, START);
     var zero = new ChassisVelocities();
     assertTrue(planner.pollPlan(pose(START), zero).isEmpty());
     assertTrue(planner.pollPlan(pose(START), zero).isEmpty());
     var first = planner.pollPlan(pose(START), zero).orElseThrow();
+    assertFalse(first.multiTurn());
     assertEquals(stop.pose(), first.poses()[first.poses().length - 1]);
     assertEquals(1, first.crossingDirections().size());
     var measured = new Translation2d(15.12, 2.7);
-    planner.startSegmentGo(request, 1, measured);
+    planner.startSegmentGoal(request, 1, measured);
     assertEquals(1, planner.requestId());
     assertTrue(planner.pollPlan(pose(measured), zero).isEmpty());
     var second = planner.pollPlan(pose(measured), zero).orElseThrow();
@@ -110,7 +123,7 @@ class RoutePlannerTest {
     points.add(new Point(pose(GOAL), true, true, 2, 2));
     assertFalse(planner.isValidRequest(new Request("extra", FieldAssembly.PRACTICE, points)));
     assertTrue(planner.isValidRequest(request));
-    planner.startSegmentGo(request, 0, START);
+    planner.startSegmentGoal(request, 0, START);
     var zero = new ChassisVelocities();
     for (int i = 0; i < 32; i++) {
       assertTrue(planner.pollPlan(pose(START), zero).isEmpty());
@@ -129,7 +142,7 @@ class RoutePlannerTest {
     var request = PracticeRoutes.threePost(planner.map(), points);
     assertTrue(planner.isValidRequest(request));
     var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
-    planner.startSegmentGo(request, 0, start.getTranslation());
+    planner.startSegmentGoal(request, 0, start.getTranslation());
     for (int i = 0; i < points.size(); i++) {
       assertTrue(planner.pollPlan(start, new ChassisVelocities()).isEmpty());
       assertEquals("", planner.rejectionReason());
@@ -146,12 +159,12 @@ class RoutePlannerTest {
           && sample.getTranslation().getDistance(points.get(gate).pose().getTranslation()) < .001)
         gate++;
     }
-    assertEquals(8, gate);
+    assertEquals(16, gate);
     // 清理规划草稿后，已交付的各门方向仍由本段持有。
     planner.cancel();
     var unrelated = new Request("other", FieldAssembly.PRACTICE, points);
     assertFalse(plan.crossingGateForward(unrelated, 0, new ChassisVelocities(0, 1, 0)));
-    double[] tangents = {90, 0, -90, 0, 90, 0, -90, 180};
+    double[] tangents = {90, 0, -84, 0, 96, 180, -96, 180, 90, 0, -84, 0, 84, 0, -90, 180};
     for (int i = 0; i < tangents.length; i++) {
       var direction = Rotation2d.fromDegrees(tangents[i]);
       assertTrue(
@@ -161,6 +174,7 @@ class RoutePlannerTest {
           plan.crossingGateForward(
               request, i, new ChassisVelocities(-direction.getCos(), -direction.getSin(), 0)));
     }
+    assertTrue(plan.multiTurn());
     assertTrue(plan.duration() < 14);
     var a = new Translation2d(1.1, 5);
     var b = new Translation2d(3, 5);
@@ -176,7 +190,7 @@ class RoutePlannerTest {
     var post = new Translation2d(2, 5);
     assertTrue(planner.map().isCellFree(post));
     // 从第一根桩的另一侧起步，让首段无法直连，检查真正提交给搜索器的排除格。
-    planner.startSegmentGo(request, 0, start);
+    planner.startSegmentGoal(request, 0, start);
     assertTrue(planner.pollPlan(pose(start), new ChassisVelocities()).isEmpty());
     assertEquals(1, rig.submitted);
     assertTrue(rig.guards.stream().anyMatch(cell -> cell.getFirst().getDistance(post) < .2));
@@ -185,7 +199,7 @@ class RoutePlannerTest {
     assertTrue(planner.pollPlan(pose(start), new ChassisVelocities()).isEmpty());
     assertEquals("BLOCKED_PATH", planner.rejectionReason());
 
-    planner.startLiveGo(start, planner.map().goal());
+    planner.startLiveGoal(start, planner.map().goal());
     assertEquals(2, rig.submitted);
     assertTrue(rig.guards.stream().noneMatch(cell -> cell.getFirst().getDistance(post) < .2));
     assertTrue(planner.canTraverse(null, start, post));
@@ -215,7 +229,7 @@ class RoutePlannerTest {
 
   @Test
   void noCandidateOrBadGeometryCanNeverBecomeADirectRoute() {
-    planner.startLiveGo(START, planner.map().goal());
+    planner.startLiveGoal(START, planner.map().goal());
     planner.readInputs();
     assertTrue(planner.pollPlan(pose(START), new ChassisVelocities()).isEmpty());
     reject("EMPTY_PATH", START);
@@ -231,14 +245,14 @@ class RoutePlannerTest {
         new Translation2d(14.9, 2.7),
         GOAL);
     var west = new Translation2d(5, 4);
-    planner.startLiveGo(west, planner.map().goal());
+    planner.startLiveGoal(west, planner.map().goal());
     reject("BLOCKED_PATH", west, west, new Translation2d(9.8, 4), GOAL);
     assertEquals(2, planner.requestId());
   }
 
   @Test
   void candidateMustMatchFrozenStartAndCurrentPoseThenLocksOnce() {
-    planner.startLiveGo(START, planner.map().goal());
+    planner.startLiveGoal(START, planner.map().goal());
     assertEquals(START, rig.start);
     assertEquals(GOAL, rig.goal);
     var far = new Translation2d(15.01, 1.41);
@@ -252,10 +266,10 @@ class RoutePlannerTest {
     assertEquals(2, rig.submitted);
     assertEquals(1, planner.requestId());
     var nearEdge = new Translation2d(15.199, 1.5);
-    planner.startLiveGo(nearEdge, planner.map().goal());
+    planner.startLiveGoal(nearEdge, planner.map().goal());
     reject("WRONG_START", nearEdge, new Translation2d(15.201, 1.5), MID, GOAL);
     assertEquals(3, rig.submitted);
-    planner.startLiveGo(START, planner.map().goal());
+    planner.startLiveGoal(START, planner.map().goal());
     var drifted = new Translation2d(15.1, 1.551);
     reject("WRONG_START", drifted, far, MID, GOAL);
     reject("START_DRIFT", drifted, START, MID, GOAL);
@@ -290,7 +304,7 @@ class RoutePlannerTest {
   void searchAndTrajectoryUseTheRequestedGoalInsteadOfTheMapDefault() {
     var requested = new Pose2d(15.1, 3.6, Rotation2d.fromDegrees(-45));
     assertNotEquals(planner.map().goal(), requested);
-    planner.startLiveGo(START, requested);
+    planner.startLiveGoal(START, requested);
     assertEquals(requested.getTranslation(), rig.goal);
     reject("WRONG_GOAL", START, START, MID, GOAL);
 
@@ -338,7 +352,7 @@ class RoutePlannerTest {
     var candidate = List.of(start, approach, corner, exit, new Translation2d(15.08, 3.48), GOAL);
     assertFalse(planner.map().isCellFree(approach.plus(corner).plus(exit).div(3)));
 
-    planner.startLiveGo(start, planner.map().goal());
+    planner.startLiveGoal(start, planner.map().goal());
     rig.offer(candidate.toArray(Translation2d[]::new));
     planner.readInputs();
     var plan =
@@ -353,20 +367,20 @@ class RoutePlannerTest {
 
   @Test
   void cancellationClearsBufferedCandidateAndNoSearchRunsDuringShortMoves() {
-    planner.startLiveGo(START, planner.map().goal());
+    planner.startLiveGoal(START, planner.map().goal());
     rig.offer(START, MID, GOAL);
     planner.readInputs();
     planner.cancel();
     assertTrue(planner.pollPlan(pose(START), new ChassisVelocities()).isEmpty());
     rig.offer(START, MID, GOAL);
     planner.readInputs();
-    var nearby = planner.startNearbyGo(pose(GOAL), planner.map().goal());
+    var nearby = planner.startNearbyGoal(pose(GOAL), planner.map().goal());
     assertEquals(0, nearby.duration());
     planner.readInputs();
     assertEquals(1, rig.reads);
     assertEquals(1, rig.submitted);
     var changed = new Translation2d(15.1, 2.1);
-    planner.startLiveGo(changed, planner.map().goal());
+    planner.startLiveGoal(changed, planner.map().goal());
     planner.readInputs();
     assertTrue(planner.pollPlan(pose(changed), new ChassisVelocities()).isEmpty());
     assertEquals("WRONG_START", planner.rejectionReason());
@@ -381,7 +395,7 @@ class RoutePlannerTest {
   void narrowCorridorKeepsBothSidesAvailableToThePlanner() {
     var map = NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026");
     var search = new PathfindingRig(map);
-    search.planner.startLiveGo(new Translation2d(2.25, 4.05), search.planner.map().goal());
+    search.planner.startLiveGoal(new Translation2d(2.25, 4.05), search.planner.map().goal());
     var margins = search.guards.stream().map(pair -> pair.getFirst()).toList();
     for (double y : List.of(1.95, 2.25, 2.55)) {
       var cell = new Translation2d(3.75, y);
@@ -393,7 +407,7 @@ class RoutePlannerTest {
   @Test
   void cornerHintsNeverReplaceTheOriginalMap() {
     var map = planner.map();
-    planner.startLiveGo(START, planner.map().goal());
+    planner.startLiveGoal(START, planner.map().goal());
     var margins = rig.guards.stream().map(pair -> pair.getFirst()).toList();
     assertEquals(margins.size(), new HashSet<>(margins).size());
     assertTrue(margins.stream().allMatch(map::isCellFree));
@@ -407,7 +421,7 @@ class RoutePlannerTest {
   @Test
   void cornerHintsAreReplacedEveryTimeAndNeverBlockEndpoints() {
     var corner = new Translation2d(14.9, 2.7);
-    planner.startLiveGo(START, planner.map().goal());
+    planner.startLiveGoal(START, planner.map().goal());
     var all = rig.guards;
     assertFalse(all.isEmpty());
     assertTrue(all.stream().anyMatch(pair -> pair.getFirst().equals(corner)));
@@ -416,13 +430,13 @@ class RoutePlannerTest {
       assertTrue(planner.map().isCellFree(pair.getFirst()));
       assertFalse(planner.map().sharesGridCell(pair.getFirst(), GOAL));
     }
-    planner.startLiveGo(corner, planner.map().goal());
+    planner.startLiveGoal(corner, planner.map().goal());
     assertEquals(corner, rig.start);
     assertEquals(all.size() - 1, rig.guards.size());
     assertTrue(
         rig.guards.stream()
             .noneMatch(pair -> planner.map().sharesGridCell(pair.getFirst(), corner)));
-    planner.startLiveGo(START, planner.map().goal());
+    planner.startLiveGoal(START, planner.map().goal());
     assertEquals(all, rig.guards);
   }
 
@@ -547,7 +561,7 @@ class RoutePlannerTest {
   }
 
   private static void navigate(RoutePlanner route, Pose2d start) throws InterruptedException {
-    route.startLiveGo(start.getTranslation(), route.map().goal());
+    route.startLiveGoal(start.getTranslation(), route.map().goal());
     long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
     while (true) {
       route.readInputs();
