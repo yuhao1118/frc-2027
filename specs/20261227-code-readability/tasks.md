@@ -43,3 +43,27 @@ Full r10 已获用户批准。[实车与仿真共用寻路](examples/TunableDoub
 
 - [x] FR-1、2　从改门速、查对位、调反馈和读日志等操作回看全仓手写源码。给 51 份 Java 和 2 份 C 补充或校正说明，重点解释时序、约束和测试预期值的来由。方法名已说清的操作不逐行注解。
 - [x] 源码差异只有独占一行的注释和空行。259 份手写 Java 的语法树、3 份 C 的未优化 LLVM 中间代码与上次排版后的版本一致。`./gradlew spotlessCheck --rerun-tasks` 通过。
+
+## 同进程重启复查
+
+- [x] FR-5、8　逐拍检查开发和验收期间全部 6 份默认 `restart`，分开统计第一趟中止、第二趟启动与完成。NT 试写另计。结果见[同进程三桩重启对照](report.md#同进程三桩重启对照)。
+- [x] 用 `main` 的原三桩 Auto 做对照。两边均在练习场用蓝方、起点 (1.20, 4.00, 0°)、种子 6766、标称 AGM 电池、抓地系数 1、磨损 0，平移与航向增益均为 5。关闭视频流仍保留视觉测量。
+
+### 怎样复现对照
+
+原版 [restart](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/simtest/java/frc/robot/SimScenario.java#L283-L290) 跑固定穿桩。仅在独立的 `a7a0a66` 工作区改 `src/simtest` 的五份文件，生产代码、场地、物理模型和保护不动。
+
+1. 在 [pathfind-three-post](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/simtest/java/frc/robot/SimScenario.java#L168-L171) 接入本版的[重启步骤](../../src/simtest/java/frc/robot/course/PathfindScenarios.java#L136-L181)。仍选 Auto 下的 `practice-three-post`，用 `STANDARD` 和显式起点，避开原版 `RESTART` 的固定摆位。归位复用原版 `AutoScenarios.returnTo`。
+2. 依次检查[中断](../../src/simtest/java/frc/robot/course/PathfindChecks.java#L191)、[归位](../../src/simtest/java/frc/robot/drive/ArenaChecks.java#L180)和[第二趟](../../src/simtest/java/frc/robot/course/PathfindChecks.java#L64)，沿用 [PathClearance](../../src/simtest/java/frc/robot/course/PathClearance.java) 的净距判据。对应替换模式、场景名与原版常量引用。原版没有逐拍增益字段，改查 [Drive 的两个常量](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/subsystems/drive/Drive.java#L31-L32)。本版按跟随帧核对两项实际值。
+
+```sh
+# 原版要先临时接入上述步骤。直接运行原版命令只会跑一趟。
+./gradlew --offline --max-workers=2 --console=plain simAcceptance \
+  -PsimWorld=practice -Pscenario=pathfind-three-post \
+  -Dfrc.sim.pose=1.20,4.00,0 -Dfrc.sim.vision.streams=false
+
+# 本版用现成的三桩重启场景，复查时直接读已有日志。
+./gradlew simAcceptance -PsimWorld=practice -Pscenario=restart -Dfrc.sim.vision.streams=false
+```
+
+临时改动与源日志只留本机。复查对比了 `DriveIOPhoenix`、`DriveIOSim`、`DrivePoseEstimator`、`FieldPoseConfirmation`、`PoseState`、`PhoenixSwerve` 和 `PhysicsLoop`。原版与本版含嵌套类型共 23 个类的 `javap -p -c` 输出相同。这个检查只覆盖上述类的指令，不能证明运行时调度相同。
