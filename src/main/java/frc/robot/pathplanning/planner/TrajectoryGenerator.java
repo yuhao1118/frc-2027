@@ -195,6 +195,8 @@ final class TrajectoryGenerator {
 
     double accel =
         Math.min(model.headingAcceleration(), model.limits().maxAngularAccelerationRadPerSecSq());
+
+    // 梯形角速度曲线的面积就是转角。若整个时段都用来加速、减速仍转不够，判别式就为负。
     double discriminant = duration * duration - 4 * distance / accel;
 
     if (discriminant < 0) {
@@ -238,6 +240,7 @@ final class TrajectoryGenerator {
       distance[i] = distance[i - 1] + positions[i].getDistance(positions[i - 1]);
     }
 
+    // 按路程等距采样，让平滑窗口在原本疏密不同的路段覆盖相近的实际距离。
     double step = distance[last] / last;
     var uniform = resampleByDistance(positions, distance, step);
     int radius = (int) Math.round(2 * model.config().modulePivotDistance[0] / step);

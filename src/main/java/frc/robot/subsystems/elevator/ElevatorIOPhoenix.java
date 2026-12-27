@@ -146,8 +146,8 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
     followerPower.setSupplyLimit(cap);
   }
 
-  // ===== PositionReset.Device：堵转复位需要的设备访问，每个方法一行 =====
-  // 主从跟随留在这里：只驱动 leader，follower 靠 Follower 请求跟随；电流和速度读 leader 的信号。
+  // 堵转复位通过 PositionReset.Device 操作电梯。
+  // 只给主电机下电压并读取它的电流和速度，从电机继续跟随。
 
   @Override
   public void setVoltage(double volts) {

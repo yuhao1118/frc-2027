@@ -331,6 +331,7 @@ public final class RobotContainer implements AutoCloseable {
   }
 
   public void afterScheduler() {
+    // 调度器可能刚切换电梯动作。合并最新需求与本拍保护结果，让底盘和电梯按同一档位限流。
     power.publishState();
     drive.writeOutputs();
     elevator.writeOutputs();

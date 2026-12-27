@@ -59,7 +59,7 @@ public final class GatedTrajectoryFollower {
   private Pose2d lastPose;
   private final ChassisVelocities lastCommand = new ChassisVelocities();
 
-  // 纠偏超时计时：卡住某门起计，离开卡住状态则重置。
+  // 参考点已到门、车还没过门时开始计纠偏超时。停车门的持稳时间另算。
   private boolean correctionActive;
   private double correctionSince;
   private boolean settleTiming;
@@ -146,6 +146,7 @@ public final class GatedTrajectoryFollower {
       return dt;
     }
 
+    // 只把沿切线的速度和位置偏差计入进度。横向纠偏再快，也不应把参考点推得更远。
     var measured = velocity.toFieldRelative(pose.getRotation());
     double alongSpeed = (measured.vx * tangent.vx() + measured.vy * tangent.vy()) / speed;
     var offset = pose.getTranslation().minus(tangent.pose().getTranslation());
@@ -189,6 +190,8 @@ public final class GatedTrajectoryFollower {
     if (status == Status.TIMEOUT) {
       return false;
     }
+
+    // 路线绕回同一地点时，车可能提前经过门区。轨迹进度也接近这道门时才判定通过。
     if (phase < gate.timeSeconds() - ADVANCE_WINDOW_SECONDS) {
       return false;
     }

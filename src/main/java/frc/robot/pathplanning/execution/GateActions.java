@@ -43,6 +43,7 @@ public final class GateActions {
   }
 
   private void checkGate(RouteGoal reviewed, int number) {
+    // 同一门号在新路线里可能已经换了位置。动作只能绑定到编排时核对过的那条路线。
     if (!goal.equals(reviewed)) {
       throw new IllegalArgumentException("changed route");
     }

@@ -103,6 +103,8 @@ class RampGeometryTest {
     for (double scale : new double[] {1, .8}) {
       rig.friction = 1.2 * scale;
 
+      // 新轮居中时，车身比平地高 0.087627784 m，等于轮心正下方的坡高加上 R / cos(坡角) − R。
+      // 磨损量 wear 沿坡面法线量取，换算成竖直降幅要除以 cos(坡角)。
       try (var world = level(rig, .087627784 - rig.wear / Math.cos(ANGLE))) {
         for (int i = 0; i < 4; i++) {
           assertEquals(0, gap(world, "w" + i), 1e-5);

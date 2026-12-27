@@ -3,6 +3,7 @@
 #include "world.h"
 #include <math.h>
 
+// 在接触点沿给定方向施加单位力。同方向加速度的倒数就是轮胎模型用的有效质量。
 static double effectiveMass(
     const mjModel* m, mjData* d, const mjContact* c, int body, const double direction[3],
     double* accel) {
@@ -34,6 +35,8 @@ static void readPatch(World* w, int index, double* row) {
   double force[6], velocity[6], offset[3], spin[3];
 
   mj_contactForce(m, d, index, force);
+
+  // velocity 前三项是角速度，后三项是线速度。轮面滑速取接触点速度 v + ω × r，不能只看轮心。
   mj_objectVelocity(m, d, mjOBJ_GEOM, g, velocity, 0);
   mju_sub3(offset, c->pos, d->geom_xpos + 3 * g);
   mju_cross(spin, velocity, offset);
@@ -113,6 +116,7 @@ JNIEXPORT jint JNICALL Java_org_frcsim_physics_Mujoco_forward(
       continue;
     }
 
+    // 轮地接触只让 MuJoCo 解法向支撑，纵向和侧向力由 Java 轮胎模型给出。否则摩擦会算两遍。
     if (c->dim != 1) {
       fail(env, "Wheel/surface contact has additional native friction");
       return 0;

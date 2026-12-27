@@ -115,7 +115,8 @@ public final class PathfindChecks {
     checkStop(frames, end, goal, true);
     timing(moving, received);
 
-    // 测量线固定在放线图上，接入阶段提前擦过后续标记不计。判据只读物理真值。
+    // 放线图给出门心 (x, y) 和通过方向 (dx, dy)。用真值位置和速度投影核对过门方向。
+    // 同一地点会反复经过。每次从上一门通过的位置继续找，接入时提前擦过后面的门不算。
     double[][] marks = {
       {1, 5, 0, 1},
       {2, 6, 1, 0},
@@ -551,6 +552,7 @@ public final class PathfindChecks {
       checkPose(pose.plus(prediction.exp()), target);
     }
 
+    // 命令结束前用车上的估计判断停稳。交还底盘后继续看物理真值，才能发现估计已到位但车仍在滑。
     int last = find(frames, end, "交还后观察 650 ms", f -> f.time() - done.time() >= .65);
     double maxTruth = 0, maxEstimate = 0, maxYaw = 0;
 
@@ -609,6 +611,7 @@ public final class PathfindChecks {
     int late = 0;
     double longest = 0;
 
+    // StepMs 包含校验和建轨。首次提交和调度前的候选接收另计，不能把所有分项直接相加。
     for (var f : moving) {
       double elapsed = f.number(OUTPUT + "StepMs");
 
@@ -691,6 +694,7 @@ public final class PathfindChecks {
       assertEquals("Idle", f.output("Drive/Request"));
     }
 
+    // 摇杆接管由命令主动退出，调度器记录 FINISH。松键、停用或被抢占时则记录 INTERRUPT。
     boolean override = reason.equals("MANUAL_OVERRIDE");
     String exitEvent;
     String result;

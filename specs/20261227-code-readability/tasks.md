@@ -38,3 +38,8 @@ Full r10 已获用户批准。[实车与仿真共用寻路](examples/TunableDoub
 
 - [x] FR-1、2　按[代码风格](../../docs/guidance/code-style.md#格式与-lint)展开全仓手写控制流，按步骤分段。扫描 259 份手写 Java，调整 225 份。保留生成文件和原有逻辑。
 - [x] `./gradlew spotlessCheck --rerun-tasks` 通过。忽略单语句控制体外的花括号后，Java 语法树一致。三个 C 实现的未优化 LLVM 中间代码和四份 Gradle 脚本的字节码指令分别与改前一致。
+
+## 注释复查
+
+- [x] FR-1、2　从改门速、查对位、调反馈和读日志等操作回看全仓手写源码。给 51 份 Java 和 2 份 C 补充或校正说明，重点解释时序、约束和测试预期值的来由。方法名已说清的操作不逐行注解。
+- [x] 源码差异只有独占一行的注释和空行。259 份手写 Java 的语法树、3 份 C 的未优化 LLVM 中间代码与上次排版后的版本一致。`./gradlew spotlessCheck --rerun-tasks` 通过。

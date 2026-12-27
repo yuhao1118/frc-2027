@@ -62,6 +62,7 @@ public final class VisionChecks {
       assertTrue(dt >= 0 && dt < .2);
       double error = distance(truth, pose);
 
+      // 只把系统仍允许精确对位、但位置误差已超过 10 cm 的时段计为错误许可。
       if (frame.flag("RealOutputs/RobotState/Pose/Precise")) {
         precise += dt;
 

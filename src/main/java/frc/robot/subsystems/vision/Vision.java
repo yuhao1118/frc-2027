@@ -90,6 +90,7 @@ public final class Vision implements AutoCloseable {
       String reason = rejection(frame, camera, now);
 
       if (reason.isEmpty()) {
+        // Published 只表示通过相机侧筛选。曝光是否落在可用的里程计历史内，还要由底盘判断。
         accepted.add(VisionObservation.fromFrame(frame, camera));
         lastCapture.put(camera, frame.captureTime());
         lastAccepted = now;

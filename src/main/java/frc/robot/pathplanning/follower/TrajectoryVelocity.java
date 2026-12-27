@@ -27,7 +27,7 @@ record TrajectoryVelocity(Gains feedback) {
       return raw;
     }
 
-    // 慢出口提前制动；只有停车门才会在卡门时把目标速度压到零。
+    // 下一段更慢时，车要在进入门区时就降到出口限速。制动距离只算到容差区边缘。
     var limit = gate.approach();
     double speedLimit = limit.maxVelocityMPS();
     double acceleration = limit.maxAccelerationMPSSq();

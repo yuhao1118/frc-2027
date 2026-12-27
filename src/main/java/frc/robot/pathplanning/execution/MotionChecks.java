@@ -62,6 +62,7 @@ public final class MotionChecks {
   public boolean advanceReference(Pose2d pose, Step step) {
     var target = step.reference().pose().getTranslation();
 
+    // 实测位置到参考点的连线可能切弯穿障。即使这条线安全，前后两个参考点之间也可能跨过障碍。
     if (!goal.canTraverse(map, pose.getTranslation(), target)) {
       return false;
     }

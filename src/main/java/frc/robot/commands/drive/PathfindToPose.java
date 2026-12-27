@@ -42,6 +42,7 @@ public final class PathfindToPose implements Command {
       return;
     }
 
+    // 0 表示刚出发。普通门在跟随途中交付动作，只有停车门放行后才从实测位置重新规划。
     int stoppedAt = 0;
 
     while (stoppedAt < goal.lastGateNumber()) {
@@ -274,6 +275,8 @@ public final class PathfindToPose implements Command {
     checks.resetForRun(pose);
 
     var issue = startIssue(pose, measured, side);
+
+    // 整趟只在启动时读取一次增益。停车后即使重建轨迹，下一段也沿用这次的值。
     var gains = readFeedback.get();
 
     if (issue == Reason.NONE && gains.isEmpty()) {
@@ -290,6 +293,7 @@ public final class PathfindToPose implements Command {
     return true;
   }
 
+  // 等路、跟随和等动作都从这里进入下一拍。等待也占用整趟时间，恢复后先复查车况。
   private boolean awaitNextCycle(Coroutine coroutine) {
     log.endStep();
     coroutine.yield();

@@ -180,6 +180,8 @@ public final class PhysicsLoop implements AutoCloseable {
     }
 
     long solved = System.nanoTime();
+
+    // 按已完成的子步数更新传感器。回调迟到并丢步时，直接用 elapsed 会把没模拟的时间也算进去。
     drive.writeSensors(car.state(), count * STEP);
     lift.advance(count * STEP);
     var supply = power.sample();
@@ -218,6 +220,7 @@ public final class PhysicsLoop implements AutoCloseable {
     enabled = active;
 
     synchronized (lock) {
+      // 把这一批列表交给主线程，再换空列表。原地 clear 会连主线程正要读的样本一起删掉。
       var result = new Snapshot(last, samples, loads, overflow, peaks.clone(), solveMs, nativeMs);
       samples = new ArrayList<>();
       loads = new ArrayList<>();

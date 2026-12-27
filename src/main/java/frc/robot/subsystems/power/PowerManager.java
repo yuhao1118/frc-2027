@@ -126,6 +126,7 @@ public final class PowerManager implements AutoCloseable {
   }
 
   private void updateProtection(double now) {
+    // 时钟回退会打断连续计时，但不能凭此解除已经生效的保护。
     if (now < lastTime) {
       conserve.reset();
       overload.reset();
@@ -189,6 +190,7 @@ public final class PowerManager implements AutoCloseable {
     boolean weak = conserve.update(voltage < PowerConfig.CONSERVE_VOLTS, now);
     boolean overloadActive = overload.update(motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
 
+    // 电流缺测时，已读到的总和可能偏低。直接进入节电档，恢复时也必须等所有电机数据齐全。
     if (!motors.complete()) {
       reason = "MISSING_CURRENT";
     } else if (overloadActive) {

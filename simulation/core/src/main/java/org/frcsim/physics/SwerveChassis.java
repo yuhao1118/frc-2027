@@ -212,6 +212,7 @@ public final class SwerveChassis {
               + row.get(k + 1));
     }
 
+    // 同一只轮在坡棱上可能同时压住两个面。先累加各点载荷，发布时按载荷加权求滑速。
     load.predicted += row.get(k + 1);
     load.normal += normal;
     load.traction += force;
@@ -254,6 +255,8 @@ public final class SwerveChassis {
     double roll = Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y));
     double pitch = Math.asin(Math.clamp(2 * (w * y - z * x), -1, 1));
     double angle = Math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z));
+
+    // 四元数解出的角度会在 ±π 处跳变。每步只累加最短角差，保留整圈数。
     yaw += Math.IEEEremainder(angle - yaw, 2 * Math.PI);
     var origin = Vector3.at(row, 0);
     var velocity = Vector3.at(row, 7);

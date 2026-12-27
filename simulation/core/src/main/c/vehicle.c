@@ -51,6 +51,7 @@ JNIEXPORT jint JNICALL Java_org_frcsim_physics_Mujoco_configure(
   mjData* d = w->data;
   int count = (*env)->GetArrayLength(env, initial) / 3;
 
+  // 车身位姿用 3 个位置分量和 4 个四元数分量，速度只需 6 项。再各加 8 个单轴关节的读数。
   if (w->cars || count < 1 || m->nq != 15 * count || m->nv != 14 * count ||
       m->nu != 8 * count || m->njnt != 9 * count) {
     fail(env, "Expected one free joint and eight actuated hinges per car");
@@ -93,6 +94,7 @@ JNIEXPORT jint JNICALL Java_org_frcsim_physics_Mujoco_configure(
     d->qvel[start + 1] = speed[1];
     d->qvel[start + 5] = speed[2];
 
+    // 用单位偏航角速度乘质量矩阵，取同一轴上的动量分量，得到整车偏航惯量。
     mju_zero(yaw, m->nv);
     yaw[start + 5] = 1;
     mj_mulM(m, d, momentum, yaw);

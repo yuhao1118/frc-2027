@@ -113,6 +113,7 @@ final class ClearanceChecks {
         }
       }
 
+      // load 累加的是车底向上的冲量。除以同一段时间内的重力冲量，才是车底分担的车重比例。
       double share = load / (.50 * weight);
 
       if (!driving

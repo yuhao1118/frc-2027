@@ -283,6 +283,7 @@ public final class MujocoWorld implements AutoCloseable {
       car.prepare(world);
     }
 
+    // 先在同一姿态下试算支撑和轮胎力，只有 step 推进时间。接触取自本步，车身状态取自步末。
     int count = world.prepare();
     MujocoTireContacts.apply(world, cars, count, dt);
     time = world.step();
@@ -342,6 +343,7 @@ public final class MujocoWorld implements AutoCloseable {
         continue;
       }
 
+      // 同一对物体可能有多个接触点。按名称排序以便跨步识别同一对，再合并本步的冲量。
       String first = owners[a], second = owners[b];
 
       if (first.compareTo(second) > 0) {

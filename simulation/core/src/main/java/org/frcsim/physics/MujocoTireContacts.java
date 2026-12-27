@@ -21,6 +21,8 @@ final class MujocoTireContacts {
         }
 
         var car = cars.get(axis / 4);
+
+        // 第一轮用未施加轮胎力时的支撑力。驱动和制动会改变各轮载荷，后续轮次改用上次试算结果。
         double load = rows.get(k + 1);
 
         if (attempt != 0) {

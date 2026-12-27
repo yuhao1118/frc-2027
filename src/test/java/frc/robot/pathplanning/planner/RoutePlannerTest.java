@@ -344,6 +344,8 @@ class RoutePlannerTest {
   @Test
   void searchAndTrajectoryUseTheRequestedGoalInsteadOfTheMapDefault() {
     var base = NavigationFixture.practice();
+
+    // 连同目标一起平移到负坐标区，格子编号不变。若计算依赖零原点，移回后的轨迹就会偏。
     var offset = new Translation2d(-16.125, -3.125);
     var original = requestedGoal(base, Translation2d.ZERO);
     var shifted = requestedGoal(shiftedView(base, offset), offset);

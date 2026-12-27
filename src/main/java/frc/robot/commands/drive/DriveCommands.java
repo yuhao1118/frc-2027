@@ -28,7 +28,7 @@ public final class DriveCommands {
     /** 只返回已经过安全检查的场地速度。 */
     Optional<ChassisVelocities> solveVelocity(Pose2d pose, I input, T target);
 
-    // 导航已在输出前完成过门判定。直接对位则要先发速度，再判断是否交还。
+    // 先下发速度，再用同一拍的位姿判断是否到位。直接对位即使本拍超时，也会先发最后一次速度。
     default void updateStatus(Pose2d pose, I input, T target) {}
   }
 
@@ -176,6 +176,7 @@ public final class DriveCommands {
   /** 按机器人限制整形驾驶输入，并转换驾驶员参考坐标。 */
   public static ChassisVelocities robotRelative(
       DriveRequest r, DriveModel model, Rotation2d heading) {
+    // 死区和平方曲线只作用于摇杆合量。两轴共用同一个缩放比例，斜推时方向才不会偏。
     double magnitude = Math.hypot(r.forward(), r.left());
     double shaped = MathUtil.applyDeadband(Math.min(magnitude, 1), .08);
     double speedScale = r.slow() ? .25 : 1;

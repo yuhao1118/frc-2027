@@ -21,6 +21,7 @@ public record RouteGoal(
   private static final double NEARBY_METERS = .40;
   private static final BiPredicate<Translation2d, Translation2d> NO_EXCLUSIONS = (a, b) -> true;
 
+  // face 为真时，过门要对准 pose 的车头角。可选的 tangents 约束行进方向，车可以横着过门。
   public record Point(
       Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel, int extraTurns) {
     public Point(Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel) {

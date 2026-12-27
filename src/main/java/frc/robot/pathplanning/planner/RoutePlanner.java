@@ -23,6 +23,8 @@ public final class RoutePlanner {
   private int requestId;
   private String lastRejection = "";
   private GatePathBuilder path;
+
+  // 建轨后会清空 path。保留区间号，回放时仍能核对候选所属的区间。
   private int retainedInterval;
 
   public RoutePlanner(NavigationGrid map, TrajectoryConfig config, Pathfinder search) {
@@ -217,6 +219,7 @@ public final class RoutePlanner {
     Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
     Logger.recordOutput("Pathfinding/Interval", path.nextInterval() - 1);
 
+    // 接好当前门还不能发车。每拍最多接一道门，全部接好后再建轨。
     return Signal.WAITING;
   }
 
@@ -226,6 +229,7 @@ public final class RoutePlanner {
         "INVALID_SECTION_" + Math.min(path.nextInterval(), path.goal().points().size()));
   }
 
+  // 搜索还可能交付新候选。拒收这一条时沿用原来的等待截止时间。
   private Poll waitAfterRejection(String reason) {
     lastRejection = reason;
     return Signal.WAITING;

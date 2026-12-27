@@ -106,6 +106,7 @@ public final class FieldAssembly implements AutoCloseable {
     return new FieldAssembly(inputs);
   }
 
+  // 常规场地记为版本 2。短程训练和完整训练共用布局名，版本 3 还要记录课程才能在回放时区分。
   static final class Startup implements LoggableInputs {
     int schema = 2;
     String layout;
@@ -432,7 +433,11 @@ public final class FieldAssembly implements AutoCloseable {
 
       double dx = b.getX() - a.getX();
       double dy = b.getY() - a.getY();
+
+      // 沿线段法向 (−dy, dx) 投影，extent 是方格投影宽度的一半。
       double extent = node * (Math.abs(dx) + Math.abs(dy)) / 2;
+
+      // 端点恰落在网格线上时，两侧的格子都要查，所以左边和下边要包含前一格。
       int left = (int) Math.ceil(Math.min(a.getX(), b.getX()) / node) - 1;
       int bottom = (int) Math.ceil(Math.min(a.getY(), b.getY()) / node) - 1;
       int right = cell(Math.max(a.getX(), b.getX()));

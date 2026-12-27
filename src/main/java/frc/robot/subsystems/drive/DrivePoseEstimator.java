@@ -187,6 +187,7 @@ final class DrivePoseEstimator {
     return odometry.getPose();
   }
 
+  // VISION 表示近期接纳过视觉观测。精确对位看 precise()，健康的里程计也能维持已确认的场地基准。
   private DriveStateSnapshot.Quality quality() {
     if (!healthy) {
       return DriveStateSnapshot.Quality.UNAVAILABLE;

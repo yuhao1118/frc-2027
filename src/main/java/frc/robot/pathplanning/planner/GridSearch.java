@@ -237,6 +237,7 @@ final class GridSearch {
       }
     }
 
+    // 建轨时会用接入点替换第 0 个采样点，这里要查替换后到第 1 个点的新连线。
     if (current.getDistance(points[1]) < 1e-6 || !allowed.test(current, points[1])) {
       return Optional.of(Rejection.BLOCKED_JOIN);
     }

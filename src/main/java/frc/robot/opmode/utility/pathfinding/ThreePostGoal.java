@@ -1,5 +1,5 @@
 // 用练习场的桩位、方向和 Choreo 编辑点构建三桩目标。
-// 搜索时排除格心，真正通过还要检查整条线段与桩的距离。
+// 搜索时排除离桩太近的格心。两个安全格心之间的连线仍可能擦桩，所以建轨和行驶时还要查整段。
 package frc.robot.opmode.utility.pathfinding;
 
 import frc.robot.field.FieldAssembly;

@@ -96,8 +96,7 @@ public class Robot extends LoggedOpModeRobot {
   private record Configs(
       DriveConfig drive, VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
 
-  // 实车按代号取配置；仿真与回放都用 CombatA 配置开发（对齐 AdvantageKit6766 单配置）。
-  // 显式 A/B 分支，不在配置工厂选择处用三目，保证可读性。
+  // 实车按代号选配置。SIM 和 REPLAY 共用 CombatA 基线，只有 SIM 可覆盖底盘输出模式。
   private static Configs configsFor(Mode mode) {
     DriveConfig drive;
     VisionConfig vision;

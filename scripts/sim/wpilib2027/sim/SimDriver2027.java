@@ -36,6 +36,7 @@ public final class SimDriver2027 implements SimDriver {
       throw new IllegalStateException("先禁用再选项");
     }
 
+    // 先撤销旧选择。新名称匹配失败后，即使调用方继续发包，也不能启动上一次选中的任务。
     selected = null;
 
     RobotMode target =

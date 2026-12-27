@@ -138,6 +138,8 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
           runs.add(
               new SimLog(
                   frames.subList(prep, start), frames.subList(start, end), frames.subList(end, i)));
+
+          // 两次启动之间的停用记录，既是上一趟的收尾，也是下一趟的准备。两边都要保留。
           prep = end;
           start = -1;
           end = -1;

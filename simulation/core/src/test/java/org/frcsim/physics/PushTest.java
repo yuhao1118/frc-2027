@@ -106,6 +106,7 @@ class PushTest {
     assertTrue(on.landing.groundedMask() != 0);
     assertEquals(on.takeoff, off.takeoff);
 
+    // 改变空中轮速会改变车身俯仰，两次着陆时刻可能不同。只比较两次都没有接触地面的时段。
     var initial = on.flight.getFirst().spatial();
     int n = Math.min(on.flight.size(), off.flight.size());
 

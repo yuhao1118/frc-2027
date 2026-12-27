@@ -1,4 +1,4 @@
-// 每辆车一个电源总线。设备线程只交最新供电电流，主线程一次性结算上个区间、计算新电压。
+// 每辆车共用一条电源总线。设备提交最新电流，物理线程调用 sample 结算耗电并更新电压。
 // 各路单独取正值。丢信号时保持上次有效负载并标记缺测，不能把断连当成节电。
 package org.frcsim.power;
 
@@ -176,6 +176,7 @@ public final class PowerBus {
       amps += Math.max(0, device.signed);
     }
 
+    // 刚结束的区间用旧电流和换负载前的电压结算。新电流引起的瞬时压降从下个区间才计入耗电。
     var voltage = source.step(dt, previousAmps, amps);
     double average = (lastVolts + voltage.before()) / 2;
     double hours = dt / 3600;

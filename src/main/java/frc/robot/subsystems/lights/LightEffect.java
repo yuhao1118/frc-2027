@@ -59,6 +59,7 @@ public record LightEffect(
 
       int physical = i;
 
+      // 灯带安装方向和灯效方向都反过来时，两次反转正好抵消。
       if (reversed ^ regionReversed) {
         physical = count - 1 - i;
       }

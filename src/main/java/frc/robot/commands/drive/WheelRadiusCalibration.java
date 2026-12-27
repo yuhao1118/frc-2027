@@ -90,6 +90,8 @@ public final class WheelRadiusCalibration implements Command {
     var model = drive.driveModel();
     var values = new double[4];
 
+    // 原地旋转时，每个轮心走过的弧长等于车身转角乘以该轮到车心的距离。
+    // 从行走电机转数中扣掉转舵带来的转数，再用弧长除以车轮转角求有效半径。
     for (int i = 0; i < 4; i++) {
       double rotor = current.rotor()[i] - initial.rotor()[i];
       double steer = current.steer()[i] - initial.steer()[i];

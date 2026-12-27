@@ -121,6 +121,7 @@ final class GatePathBuilder {
 
     var outgoing = gateTangent(from, to, point);
 
+    // 先试较长的贝塞尔控制臂。弧线绕得太远时逐次缩短，保持两端切向不变。
     for (double scale : new double[] {.39, .26, .15}) {
       double arm = length * scale;
       var begin = new Waypoint(null, from, from.plus(new Translation2d(arm, incoming)));

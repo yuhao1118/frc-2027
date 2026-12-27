@@ -35,6 +35,7 @@ record Footprint(List<Point> points, double radius) {
     return !separates(other) && !other.separates(this);
   }
 
+  // 凸多边形沿各边的法向找分离轴。圆没有边，还要检查圆心到对方各顶点的方向。
   private boolean separates(Footprint other) {
     var previous = points.getLast();
 
@@ -60,6 +61,7 @@ record Footprint(List<Point> points, double radius) {
       return false;
     }
 
+    // 投影轴没有归一化，圆的半径也要乘轴长，才能和顶点的投影比较。
     double extra = (radius + other.radius) * Math.hypot(x, y);
     return max(x, y) + other.max(-x, -y) + extra < 0 || max(-x, -y) + other.max(x, y) + extra < 0;
   }

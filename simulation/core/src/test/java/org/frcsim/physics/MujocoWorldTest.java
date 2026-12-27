@@ -87,6 +87,9 @@ class MujocoWorldTest {
       var state = run(dt, 1, chassis, 1.35);
 
       assertEquals(state, run(dt, 1, chassis, 1.35));
+
+      // 纯滚动时，每轮转动惯量折合 1 kg（I / r²）。四轮力矩折算成 4 × 1.35 / 0.05 = 108 N。
+      // 等效质量为 54 kg，车从静止加速 1 s 后速度应为 2 m/s，行程为 1 m。
       assertEquals(2, state.fieldVelocity().vx(), .02);
       assertEquals(1, state.pose().x(), .01);
       assertEquals(0, state.pose().y(), .005);
@@ -97,6 +100,8 @@ class MujocoWorldTest {
         assertEquals(20, wheel.radians(), .2);
       }
 
+      // 打滑时车身加速度受限于 0.1g。按均分轮载估算，每轮摩擦力为 50 × 0.1g / 4 = 12.2625 N。
+      // 余下的力矩让轮缘加速，0.2 s 后轮缘速度为 (27 − 12.2625) × 0.2 / 1 = 2.9475 m/s。
       var slip = run(dt, .2, spec(.1, .05, wheels), 1.35);
       assertEquals(.1962, slip.fieldVelocity().vx(), .003924);
 

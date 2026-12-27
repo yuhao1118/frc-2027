@@ -88,6 +88,7 @@ public class LightsIOCANdle implements LightsIO {
       return;
     }
 
+    // 同一种灯效重新开始时，参数可能完全相同。用播放时间回退识别这次重启，让硬件也从头播放。
     boolean changed =
         !effect.equals(effects.get(r.name()))
             || effectTime < previousTime.getOrDefault(r.name(), -1.0);

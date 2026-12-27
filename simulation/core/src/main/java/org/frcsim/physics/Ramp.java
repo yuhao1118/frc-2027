@@ -37,6 +37,7 @@ public record Ramp(
     double axial = Math.abs(c * x + s * y);
     int result = 0;
 
+    // 接触点在棱边附近时可能同时属于两个面。保留所有命中的位，不能按互斥分支选一个。
     if (Math.abs(c * y - s * x) >= width / 2 - .002) {
       result |= SIDE;
     }

@@ -147,6 +147,7 @@ public final class PowerChecks {
     int line = find(frames, start, "车心前进三米", f -> ArenaChecks.truth(f).getX() >= 4.25);
     int done = Math.max(line, upper);
 
+    // 严重保护需先退到节电档再恢复正常，每级连续健康 2 s。留足两级恢复时间，再观察半秒。
     assertTrue(last.time() - frames.get(done).time() >= 4.5, "需要观察恢复");
     assertTrue(
         frames.subList(up, upper).stream().anyMatch(f -> f.output(INTENT).equals("ELEVATOR_UP")));

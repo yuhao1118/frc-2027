@@ -253,6 +253,7 @@ public final class SimSession implements LogDataReceiver {
 
     ticks++;
 
+    // 周期末发出的新输入，机器人下一拍才会读取。至少等两拍再查，避免读到上一步的反馈。
     if (current == null
         || (ticks >= 2 && elapsed >= current.seconds && current.ready.getAsBoolean())) {
       current = steps.poll();

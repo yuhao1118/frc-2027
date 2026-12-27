@@ -55,6 +55,7 @@ final class FlightChecks {
         ballistic(first, q);
       }
 
+      // 车底可能先于车轮落地，所以要分别找首次受支撑和首个车轮承重的时刻。
       int touch = i;
 
       while (touch < steps.size() && !steps.get(touch).supported()) {

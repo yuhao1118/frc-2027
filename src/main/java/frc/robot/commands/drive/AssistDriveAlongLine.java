@@ -136,6 +136,7 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
     boolean within =
         options.withinTolerance(Math.abs(error), angle, Math.abs(measured.vy), measured.omega);
 
+    // 沿线行驶可以持续很久。已经对齐后再偏出时，给这次重新对齐一段完整的超时时间。
     if (!within && onLine) {
       deadline = now + options.timeout();
     }

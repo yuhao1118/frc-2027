@@ -1,5 +1,5 @@
 // 从本次整车日志还原 1 ms 子步。按接触时间复算车底支撑，检查每轮的抓地预算。
-// 机身原点跟着倾斜，弹道和有没有移动看MuJoCo 报出的整车质心。
+// 机身原点随俯仰和侧倾移动。判断弹道与行进距离时，使用 MuJoCo 给出的整车质心。
 package frc.robot.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,6 +32,7 @@ record RampStep(
   private static final String KEY = "RealOutputs/Simulation/Physics/";
   private static final double EPS = 1e-6;
 
+  // 四轮都不承重时，车梁仍可能架在坡上，保险杠也可能被后车顶住。这些时段不能拿来验算弹道。
   boolean separated() {
     return mask == 0 && gap > .001 && bodyImpulse <= EPS && !touching;
   }

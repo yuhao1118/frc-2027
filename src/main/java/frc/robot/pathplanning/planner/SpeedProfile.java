@@ -31,7 +31,7 @@ final class SpeedProfile {
     curvature = calculateCurvatures(this.points);
   }
 
-  // SpeedProfile。倒序使用已收紧的下一点速度，不能把各点独立并行计算。
+  // 从停车点往回算。下一点的限速收紧后，这一段也可能要提前减速。
   void limitForBrakingAndTurns() {
     double remaining = 0;
     double exitSpeed = 0;
@@ -53,6 +53,7 @@ final class SpeedProfile {
       return Double.POSITIVE_INFINITY;
     }
 
+    // 速度为 v、曲率为 κ 时，向心加速度是 v²κ。用路径方向的变化率 vκ 估算轮组转向需求。
     return Math.min(
         Math.sqrt(model.trackingAcceleration() / curvature), model.steerRate() / curvature);
   }
@@ -132,7 +133,8 @@ final class SpeedProfile {
     return curvature;
   }
 
-  // 两个方向共用相邻点的已知速度。解 (κv²)² + ((v² - 已知速度²) / 2s)² ≤ a²。
+  // 向心和切向加速度合成后不能超过 a。由相邻点速度 u、间距 s 和曲率 κ 求最大速度 v。
+  // (κv²)² + ((v² − u²) / (2s))² ≤ a²。
   private static double reachableSpeed(
       double limit, double adjacentSpeed, double distance, double curvature, double accel) {
     if (!(limit > adjacentSpeed)) {

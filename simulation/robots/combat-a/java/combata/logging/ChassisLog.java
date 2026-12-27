@@ -210,6 +210,7 @@ final class ChassisLog {
         surfaces[index] = wheel.faces();
       }
 
+      // 最小间隙和最大支撑冲量可能来自不同零件。part 标记向上冲量最大的零件，没有支撑时为 −1。
       bodyGap[i] = Double.POSITIVE_INFINITY;
       part[i] = -1;
       double largest = 0;

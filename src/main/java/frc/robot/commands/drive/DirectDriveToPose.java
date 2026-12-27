@@ -193,6 +193,7 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
     stableSince = DriveCommands.stableSince(within, stableSince, now);
     atGoal = now - stableSince >= options.stableSeconds();
 
+    // 持续对位只限制第一次到位的时间。之后被推离目标会继续纠偏，不会因最初的计时已过而退出。
     if (atGoal) {
       settledOnce = true;
       result = Result.SUCCESS;

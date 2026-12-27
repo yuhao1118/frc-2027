@@ -219,6 +219,7 @@ class GatedTrajectoryFollowerTest {
     f.step(0, Pose2d.ZERO, ZERO);
     f.step(.98, Pose2d.ZERO, ZERO);
 
+    // 停车速度上限乘稳定时间得到 10 mm。偏差 9 mm 应保持停车，11 mm 要恢复纠偏并重新计时。
     assertEquals(Status.RUNNING, f.step(1, Pose2d.ZERO, ZERO).status());
     assertEquals(0, f.step(1.05, pose(.009, 0), ZERO).fieldRelativeVelocity().vx);
 

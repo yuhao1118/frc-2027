@@ -76,6 +76,8 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/Passed", 0);
     Logger.recordOutput("Pathfinding/ActionGate", 0);
     Logger.recordOutput("Pathfinding/Interval", 0);
+
+    // 先清掉上一趟的增益。等跟随器给出第一帧参考，recordReference 才写入实际使用值。
     Logger.recordOutput("Pathfinding/KpXy", 0.);
     Logger.recordOutput("Pathfinding/KpHeading", 0.);
     String source = "TELEOP";

@@ -88,6 +88,8 @@ public final class RampChecks {
     assertTrue(first > 0 && first < steps.size(), "未驶上坡面");
     var entry = steps.get(first);
     boolean reverse = condition.equals("reverse");
+
+    // 从最低位起依次是左前、右前、左后、右后。前轴掩码为 3，后轴为 12，右侧两轮为 10。
     int axis = 3;
 
     if (reverse) {

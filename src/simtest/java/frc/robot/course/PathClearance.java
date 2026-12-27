@@ -146,6 +146,7 @@ public final class PathClearance {
 
     obstacle = shapes.get(obstacleIndex + 1);
 
+    // 用放线尺寸独立复核三桩。若直接取被测任务的避障参数，任务和检查可能一起漏掉同一根桩。
     if (local) {
       for (double x : new double[] {2, 4, 6}) {
         shapes.add(new Shape("软桩 " + x, new Translation2d[] {new Translation2d(x, 5)}, .12));
