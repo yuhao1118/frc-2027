@@ -1,5 +1,5 @@
 {
-  "version": "27.0.0-alpha-6",
+  "version": "27.0.0-beta-2",
   "hubs": [
     {
       "x": 602,
@@ -19,7 +19,7 @@
               "title": "",
               "controller": null,
               "controllerUUID": "inhznedd3fez711bg1fhk93r3118z8fg",
-              "renderer": "",
+              "renderer": "/",
               "controlsHeight": 0
             },
             {
@@ -505,7 +505,7 @@
                 "/RealOutputs/Simulation/Arena/ContactCount",
                 "/RealOutputs/Simulation/Physics/GroundedMask",
                 "/RealOutputs/RobotState/Pose/Precise",
-                "/RealOutputs/Auto/TrajectoryName",
+                "/RealOutputs/Auto/Name",
                 "/RealOutputs/Auto/Result",
                 "/RealOutputs/Auto/Reason",
                 "/RealOutputs/Simulation/Physics/DroppedSeconds",

@@ -7,7 +7,7 @@
 命令给出底盘速度请求 → `Drive` 先按配置限速 → PathPlanner 的 `SwerveSetpointGenerator` 做一次离散化和转向/轮速/轮力约束 → `DriveIOPhoenix` 用 `ModuleRequest` 只下发四轮状态与轮力。
 
 - 调用前后都不要再做一次离散化，也不要叠加第二套轮力。
-- 执行的前馈以 generator 导出的轮力为准；Choreo `.traj` 里的每轮轮力只作诊断对照。
+- 执行的前馈以 generator 导出的轮力为准。寻路只交付速度，Choreo 只提供编辑点和约束。
 - 位姿由 `Drive` 融合，读取只走 `PoseState`；Phoenix 内部位姿只作诊断，不当独立观测融合。
 
 供电限制与速度请求独立。调度后 `Drive.writeOutputs()` 读 `PowerState`，行走与转向分别采用 `DriveConfig` 的供电上限。IO 在总线优化前设置电气信号频率，优化后核对 Supply。电流缺测不改里程计有效性。仅按组写 `CurrentLimitsConfigs`，保留原生打滑电流和转向标定。限流重同步不能清除设备复位停车故障。
@@ -52,7 +52,7 @@ Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个�
 - 电压基线从 `TunerConstants` 读取。原生模块构造时应用增益，不二次写完整设备配置。分轴输出只在启动装配时选择，[DriveConfig](DriveConfig.java) 逐车逐轴核对电机身份与参数，缺本轴已核实型号或安培标定就拒绝电流模式。[DriveAssembly](DriveAssembly.java) 只改本次装配副本，[DriveIOPhoenix](DriveIOPhoenix.java) 查逐台许可和读回，[DriveIOInputs](DriveIO.java) 按记录核对实际模式。REPLAY 不创建设备。
 - 轮径命令每拍在发令前取同批四轮和航向。新增响应试验只给桌面，独立于八个电压辨识入口。逐台核对[反馈时效](../../../../../../../docs/reference/logging.md#分轴反馈)和[停车与回退](../../../../../../../docs/guidance/drive-validation.md)。
 - SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`，仅提供本车驱动、转向、编码器和 Pigeon 的模拟端。调整装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)复核副本、安装方向和纯转舵回归。
-- 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并重新求解；共享轮组几何只从 CTRE 产物读取。
+- 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并复测寻路；共享轮组几何只从 CTRE 产物读取。
 - 改真实 IO 接口：普通桌面测试之外，还要在对应 Windows/Linux 环境及实车验收 CAN、固件与精度。
 
 相关：[子系统 AGENTS](../AGENTS.md)（共用开发规则，本文件不复制）、[根 AGENTS](../../../../../../../AGENTS.md)、ARCHITECTURE、`docs/guidance/calibration.md`、`docs/reference/logging.md`、[CTRE 电机使用手册](../../../../../../../docs/guidance/ctre-motor-best-practices.md) · [CTRE 底盘接入](../../../../../../../docs/guidance/ctre-integration.md)。改 native Swerve 信号设频/optimize、控制请求（含 Follower/MM/FOC/timesync）或设备间依赖边界，按子系统 AGENTS 设备文档节读电机手册；改生成输入/`TunerConstants`/native 装配/`DriveConfig` 生成物投影/轮组极速/底盘标定参数回写、或同步整车物理模型，按设备文档节读接入指南或两文，方案设计前完整读。

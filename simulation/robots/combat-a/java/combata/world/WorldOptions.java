@@ -63,20 +63,8 @@ public record WorldOptions(
     POWER,
     OPTICS,
     VISION,
-    OBSTACLE,
     POWER_CYCLE,
-    RESTART,
-    COURSE_AUTO,
-    COURSE_CANCEL,
-    COURSE_BLOCKED,
-    COURSE_SELECT;
-
-    private boolean course() {
-      return this == COURSE_AUTO
-          || this == COURSE_CANCEL
-          || this == COURSE_BLOCKED
-          || this == COURSE_SELECT;
-    }
+    RESTART
   }
 
   public static WorldOptions read(Exercise exercise) {
@@ -102,9 +90,8 @@ public record WorldOptions(
     String defaultCondition = "nominal";
     if (exercise == Exercise.RAMP) defaultCondition = "slow";
     String condition = properties.getProperty("frc.sim.condition", defaultCondition);
-    if (exercise == Exercise.GRIP || exercise == Exercise.COURSE_AUTO) {
-      boolean weakBattery = exercise == Exercise.COURSE_AUTO && condition.equals("weak");
-      if (!weakBattery && !Set.of("nominal", "heavy").contains(condition))
+    if (exercise == Exercise.GRIP) {
+      if (!Set.of("nominal", "heavy").contains(condition))
         throw new IllegalArgumentException("未知抓地试验 " + condition);
     } else if (exercise == Exercise.RAMP) {
       if (!Set.of(
@@ -146,21 +133,8 @@ public record WorldOptions(
       if (historical || (exercise != Exercise.MANUAL && exercise != Exercise.STANDARD)) {
         throw new IllegalArgumentException("短程只能在训练场单目标寻路时选择");
       }
-    } else if (exercise == Exercise.POWER_CYCLE
-        || exercise == Exercise.VISION
-        || exercise == Exercise.RESTART) {
-      course = PracticeStart.SPRINT;
-      if (exercise == Exercise.RESTART) course = PracticeStart.SLALOM;
-      if (chosen && !course.id().equals(properties.getProperty("frc.sim.course")))
-        throw new IllegalArgumentException(exercise + " 需要 -Pcourse=" + course.id());
-    } else if (exercise.course()
-        || exercise == Exercise.MANUAL && chosen && world.equals("practice")) {
+    } else if (exercise == Exercise.MANUAL && chosen && !historical) {
       course = PracticeStart.named(properties.getProperty("frc.sim.course"));
-      if (exercise == Exercise.COURSE_CANCEL && course != PracticeStart.DOUBLE_EIGHT)
-        throw new IllegalArgumentException("取消试验指定连环双 8");
-      if (exercise == Exercise.COURSE_BLOCKED && course != PracticeStart.SPRINT)
-        throw new IllegalArgumentException("阻挡试验指定折返");
-
     } else {
       reject(properties, "course");
     }

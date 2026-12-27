@@ -7,8 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
-import frc.robot.auto.AutoChecks;
-import frc.robot.course.CourseChecks;
+import frc.robot.course.PathClearance;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
@@ -17,7 +16,6 @@ import java.util.List;
 import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
-import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import practice.Practice;
@@ -157,53 +155,28 @@ public final class ArenaChecks {
     System.out.printf("北侧三个截面每轮牵引上限与轮载之比均为 %.2f%n", friction);
   }
 
-  public static void obstacle(SimLog run) {
-    var frames = run.active();
-    var last = frames.getLast();
-    System.out.printf(
-        "绕柱，接触 %d 次，终点 %s，%s%n",
-        last.integer(ARENA + "ContactCount"),
-        truth(last),
-        last.summary("Auto/Result", "Auto/Reason"));
-    CourseChecks.reference(run, "obstacle");
-    AutoChecks.finish(run, "practice-obstacle", new Pose2d(15.2, 4, Rotation2d.ZERO));
-    assertEquals(0, last.integer(ARENA + "ContactCount"));
-    int island =
-        find(
-            frames,
-            0,
-            "从下方绕开中央障碍",
-            f -> Math.abs(truth(f).getX() - 8.25) < .1 && truth(f).getY() < 2.55);
-    int gate =
-        find(
-            frames,
-            island,
-            "穿过窄门",
-            f -> Math.abs(truth(f).getX() - 11.5) < .1 && Math.abs(truth(f).getY() - 4) < .15);
-    find(
-        frames,
-        gate,
-        "从南侧绕开末柱",
-        f -> Math.abs(truth(f).getX() - 13.5) < .10 && truth(f).getY() < 3.23);
-  }
-
   public static void returnedToStart(SimLog run) {
     run.checkMode("TELEOPERATED", "Teleop");
     var frames = run.active();
     var end = truth(frames.getLast());
     var start = truth(frames.getFirst());
-    assertTrue(start.getTranslation().getDistance(new Translation2d(1, 5)) > .04, "开始驾驶前已被搬回原处");
-    assertTrue(Math.abs(start.getRotation().getDegrees()) > 1.5, "自动中断前未转向");
+    var goal = WorldOptions.read(Exercise.RESTART).initialPose();
+    var towards = goal.getTranslation().minus(start.getTranslation());
+    assertTrue(towards.getNorm() > .04, "开始驾驶前已被搬回原处");
+    assertTrue(
+        Math.abs(start.getRotation().minus(goal.getRotation()).getDegrees()) > 1.5, "中断前未转向");
     assertTrue(frames.stream().anyMatch(f -> Math.abs(f.number("Driver/Turn")) > .1), "没有修正朝向");
-    assertTrue(frames.stream().anyMatch(f -> f.number("Driver/Forward") < -.1), "没有倒车操作");
-    var previous = frames.getFirst();
-    for (var f : frames) {
-      assertTrue(
-          truth(f).getTranslation().getDistance(truth(previous).getTranslation()) < .10, "回程发生跳变");
-      previous = f;
-    }
-    assertEquals(0, Math.hypot(end.getX() - 1, end.getY() - 5), .03, "未开回原处");
-    assertEquals(0, end.getRotation().getDegrees(), 1.5);
+    assertTrue(
+        frames.stream()
+            .anyMatch(
+                f ->
+                    f.number("Driver/Forward") * towards.getX()
+                            + f.number("Driver/Left") * towards.getY()
+                        > .1 * towards.getNorm()),
+        "没有朝起点拨杆");
+    PathClearance.verifyTravel(run, "手动归位");
+    assertEquals(0, end.getTranslation().getDistance(goal.getTranslation()), .03, "未开回原处");
+    assertEquals(0, end.getRotation().minus(goal.getRotation()).getDegrees(), 1.5);
     assertTrue(frames.getLast().modelSpeed() < .1);
   }
 

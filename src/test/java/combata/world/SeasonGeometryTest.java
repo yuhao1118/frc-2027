@@ -50,7 +50,7 @@ class SeasonGeometryTest {
       WorldOptionsTest.place(options);
       assertTrue(options.layoutId().contains(year));
       assertDoesNotThrow(() -> WorldOptionsTest.place(WorldOptions.parse(Exercise.PASSAGE, p)));
-      assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.OBSTACLE, p));
+      assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.TOUR, p));
       p.setProperty("frc.sim.course", "sprint");
       assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, p));
     }

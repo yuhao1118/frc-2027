@@ -5,9 +5,12 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.drive.DriveResponse.Maneuver;
+import frc.robot.field.FieldAssembly.Grid;
+import frc.robot.field.FieldDefinition;
 import frc.robot.field.NavigationFixture;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.Arrays;
+import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -42,8 +45,11 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   private DriveResponse start(Maneuver action) {
-    var command =
-        new DriveResponse(action, drive, pose, NavigationFixture.practice(), Timer::getTimestamp);
+    return start(action, NavigationFixture.practice());
+  }
+
+  private DriveResponse start(Maneuver action, Grid grid) {
+    var command = new DriveResponse(action, drive, pose, grid, Timer::getTimestamp);
     scheduler.schedule(command);
     tick();
     return command;
@@ -109,6 +115,17 @@ class DriveResponseTest extends DriveUtilityFixture {
     drive.resetPose(new Pose2d(6, 4, Rotation2d.ZERO));
     assertEquals("NOT_READY", start(Maneuver.FORWARD).result());
     drive.resetPose(new Pose2d(4, 2, Rotation2d.ZERO));
+    var season = NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026");
+    var wrong =
+        NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "practice-v3");
+    var shortCourse = NavigationFixture.load("practice-v3", "practice-v3", true);
+    assertTrue(season.ready());
+    assertTrue(shortCourse.ready());
+    assertFalse(wrong.ready());
+    for (var grid : List.of(season, shortCourse, wrong)) {
+      assertEquals("NOT_READY", start(Maneuver.STEER, grid).result());
+      assertTrue(sensors.odometry.stopped);
+    }
     sensors.change = in -> in.torqueCurrentAmps[4] = Double.NaN;
     assertEquals("FEEDBACK_FAULT", start(Maneuver.REVERSE).result());
     assertEquals(0, sensors.odometry.velocityWrites);

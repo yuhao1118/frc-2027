@@ -27,26 +27,29 @@ ext.mapDirectory = { String world ->
     return id
 }
 def deploymentMap = mapDirectory(defaultWorld)
+def robotCourse = fieldSettings.getProperty('robotCourse', '')
+if (robotCourse && (defaultWorld != 'practice' || robotCourse != 'pathfind-short')) {
+    throw new GradleException("场地 $defaultWorld 不支持课程 $robotCourse")
+}
 if (project.hasProperty('practiceBuild')) throw new GradleException('已统一为单一构建，请去掉 -PpracticeBuild')
 def ROBOT_MAIN_CLASS = 'frc.robot.Main'
 // PathPlanner 只读取 deploy/pathplanner/navgrid.json。所有构建共用一份按场地选图的规则。
-ext.stageNavigation = { Sync stage, String layoutId ->
+ext.stageNavigation = { Sync stage, String layoutId, boolean shortCourse ->
     def grid = file("src/main/navigation/$layoutId/navgrid.json")
     stage.inputs.file(grid)
     stage.duplicatesStrategy = DuplicatesStrategy.FAIL
     stage.from(grid) { into 'pathplanner' }
     stage.from('src/main/navigation/PathPlanner-License.txt') { into 'pathplanner' }
+    if (layoutId == mapDirectory('practice') && !shortCourse) {
+        // 编辑文件只供三桩使用。缺失时其余任务仍能使用地图。
+        stage.from('src/main/deploy') { include 'choreo/practice-three-post.traj' }
+    }
 }
 
-// 只下发本场审核过的训练轨迹。静态部署与 jar 内备份共用 Sync 结果。
+// 静态部署与 jar 备份共用一份选图与编辑点。
 def stageDeploy = tasks.register('stageDeploy', Sync) {
     into layout.buildDirectory.dir('deploy/robot')
-    if (defaultWorld == 'practice') {
-        from('src/main/deploy') {
-            include "choreo/${deploymentMap}-6766-a-standard-*.traj"
-        }
-    }
-    stageNavigation(delegate, deploymentMap)
+    stageNavigation(delegate, deploymentMap, robotCourse == 'pathfind-short')
 }
 def deployedFiles = files(stageDeploy).asFileTree
 
@@ -171,10 +174,9 @@ def stageTestFiles = tasks.register('stageTestFiles', Sync) {
     into testWorkspace
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('src/main') {
-        include 'deploy/choreo/*.traj', 'navigation/**', 'resources/frc/robot/field/*.properties'
+        include 'deploy/choreo/practice-three-post.traj', 'navigation/**', 'resources/frc/robot/field/*.properties'
         into 'src/main'
     }
-    from('src/test/fixtures') { into 'src/main/deploy' }
     from('simulation/fields/practice') {
         include '*.json'
         into 'simulation/fields/practice'
@@ -230,18 +232,14 @@ jar {
                 entry.name != "${defaultWorld}.properties"
     }
     if (defaultWorld != 'practice') exclude 'fields/practice-*.json'
-    // 按布局的原图核对资源只给桌面类路径。实车包继续只保留所选图备份。
-    exclude 'navigation/**', 'frc/robot/opmode/utility/ResponseOpModes*.class', 'frc/robot/commands/drive/DriveResponse*.class'
-    // 动态练习只在桌面放行，实车包和源码备份一起排除。
-    def omit = ['PracticeNavigateToGoalOpMode', 'PracticeThreePostOpMode']
-    omit.each { entry ->
-        exclude "frc/robot/opmode/auto/${entry}*.class"
+    // 实车要用所选布局的原图核对 deploy 文件，不携带其他布局的导航数据。
+    exclude { entry ->
+        entry.path.startsWith('navigation/') && !entry.directory &&
+                entry.path != "navigation/${deploymentMap}/navgrid.json"
     }
     from(deployedFiles) { into 'backup/src/main/deploy' }
     from('src') {
         includeEmptyDirs = false
-        omit.each { entry -> exclude "main/java/frc/robot/opmode/auto/${entry}.java" }
-        exclude 'main/java/frc/robot/opmode/utility/ResponseOpModes.java', 'main/java/frc/robot/commands/drive/DriveResponse.java'
         exclude 'simtest/**', 'main/deploy/**', 'main/navigation/**', 'test/**'
         into 'backup/src'
     }

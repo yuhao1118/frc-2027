@@ -94,7 +94,7 @@ public final class PowerManager implements AutoCloseable {
         inputs.connected && Double.isFinite(inputs.voltageVolts) && inputs.voltageVolts > 0;
     voltage = inputs.controllerVolts;
     if (useDistribution) voltage = inputs.voltageVolts;
-    evaluate(clock.getAsDouble());
+    updateProtection(clock.getAsDouble());
     offline.set(!useDistribution);
     limited.set(protection == PowerProfile.CONSERVE);
     severe.set(protection == PowerProfile.CRITICAL);
@@ -108,7 +108,7 @@ public final class PowerManager implements AutoCloseable {
     state.accept(new Snapshot(requested, profile, reason, voltage, motors, missing));
   }
 
-  private void evaluate(double now) {
+  private void updateProtection(double now) {
     if (now < lastTime) {
       conserve.reset();
       overload.reset();

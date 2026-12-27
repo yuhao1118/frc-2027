@@ -2,7 +2,6 @@
 // 全推一秒，十字键上按 0.12 秒。两个工况均只操作 0 号手柄。
 package frc.robot.power;
 
-import frc.robot.auto.AutoScenarios;
 import frc.robot.drive.ArenaScenario;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
@@ -13,7 +12,9 @@ public final class PowerScenario {
   private PowerScenario() {}
 
   public static void cycle(SimSession session, PoseState pose) {
-    AutoScenarios.interruptSprint(session, pose);
+    ArenaScenario.start(session, pose);
+    session.hold("前进中禁用", GamepadState.xbox().leftStick(0, -.62), .55);
+    session.disable();
     ArenaScenario.start(session, pose);
     var pad = GamepadState.xbox();
     session.hold("手动重新加速", pad.leftStick(0, -.62), .65);

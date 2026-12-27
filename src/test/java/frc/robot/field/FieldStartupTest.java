@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import choreo.trajectory.SwerveSample;
 import choreo.util.ChoreoAllianceFlipUtil;
+import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly.Startup;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -47,6 +48,12 @@ class FieldStartupTest {
 
   @Test
   void shortCourseRestoresOnlyItsLocalTagsAndRejectsMixedSchemas() {
+    for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B)) {
+      assertEquals(
+          FieldAssembly.SHORT_COURSE.equals(FieldConstants.ROBOT_COURSE),
+          FieldAssembly.selectedShortCourse(mode));
+    }
+    assertFalse(FieldAssembly.selectedShortCourse(Mode.REPLAY));
     var input = new Startup(Practice.VERSION);
     input.schema = 3;
     var table = new LogTable(0);

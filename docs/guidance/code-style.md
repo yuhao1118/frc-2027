@@ -53,17 +53,20 @@ Java 源目录和包目录用小写，如 `robotstate`、`pathplanning`。公开
 
 先让读者看到对外行为，再展开私有细节。命令按开始、每周期、完成或取消来读。方法里把同一步的计算放在一起，用空行隔开不同阶段。长公式或分支挡住主流程时，把能独立说清的步骤提成方法。只有一行转发、名字又没增加信息时，优先直接调用。
 
-[AutoFactoryTest](../../src/test/java/frc/robot/opmode/auto/AutoFactoryTest.java) 的两段自动示例在等电梯后检查返程条件。
+[PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 的主循环按停车段推进。
 
 ```java
-if (!pose.healthy() || !action.ready()) {
-  return;
+while (stoppedAt < goal.lastGateNumber()) {
+  var route = awaitRoute(coroutine, stoppedAt);
+  if (route.isEmpty()) return;
+  var segment = route.get();
+  if (!followSegment(coroutine, segment)) return;
+  if (!holdAtStop(coroutine, segment.stopNumber())) return;
+  stoppedAt = segment.stopNumber();
 }
-
-continuation = factory.next(next, frozen, first.endPose());
 ```
 
-先看出哪两种情况不能返程，再读返程从哪里开始。请求被替换、离开目标等细节由 `Action` 判断。若自动程序也逐项重写这些条件，下一次修改就容易漏掉一处。
+先看等路、跟随和停稳放行的顺序。想查哪一步没过，再读对应方法。最后一段也要通过放行检查，任何提前退出都由同一处生命周期回调停车。
 
 ### 让失败和副作用看得见
 

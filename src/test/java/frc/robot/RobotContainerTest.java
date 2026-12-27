@@ -5,14 +5,16 @@ package frc.robot;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.drive.DriveCommands;
+import frc.robot.commands.drive.PathfindToPose;
+import frc.robot.commands.drive.PathfindToPose.Reason;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.NavigationFixture;
-import frc.robot.pathplanning.PathfindingRig;
-import frc.robot.pathplanning.RoutePlanner.Point;
-import frc.robot.pathplanning.RoutePlanner.Request;
+import frc.robot.pathplanning.input.RouteGoal;
+import frc.robot.pathplanning.input.RouteGoal.Point;
+import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
@@ -26,9 +28,12 @@ import frc.robot.subsystems.power.PowerIO;
 import frc.robot.subsystems.power.PowerProfile;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionIO;
+import frc.robot.superstructure.Superstructure.Action;
 import frc.robot.superstructure.Superstructure.Goal;
+import frc.robot.superstructure.Superstructure.Status;
 import frc.robot.support.FakeDriveIO;
 import frc.robot.support.FakeElevatorIO;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -89,7 +94,8 @@ class RobotContainerTest {
   }
 
   private final Scheduler scheduler = Scheduler.getDefault();
-  private final PathfindingRig pathfinding = new PathfindingRig();
+  private final FieldAssembly.Grid grid = NavigationFixture.practice();
+  private final PathfindingRig pathfinding = new PathfindingRig(grid);
   private FieldAssembly layout;
   private Driver driver;
   private DriverControls controls;
@@ -165,6 +171,7 @@ class RobotContainerTest {
                 controls,
                 vision,
                 layout,
+                grid,
                 pathfinding.planner,
                 elevator,
                 lights,
@@ -539,11 +546,8 @@ class RobotContainerTest {
     driver.forward = 1;
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
-    var goal = new Point(pathfinding.planner.map().goal(), true, true, 2, 2);
-    var auto =
-        container
-            .autoFactory()
-            .pathfind(new Request("goal", FieldAssembly.PRACTICE, List.of(goal)));
+    assertSame(container.navigationGrid(), container.pathfinding().planner().map());
+    var auto = new PathfindToPose(container.pathfinding(), container.mapGoal());
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;
@@ -556,16 +560,87 @@ class RobotContainerTest {
     assertEquals(1, pathfinding.submitted);
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
     scheduler.cancelAll();
-    setMode(RobotMode.UTILITY, true);
+    setMode(RobotMode.UTILITY, false);
     tick();
+    assertFalse(scheduler.isRunning(auto));
+    var training = new PathfindToPose(container.pathfinding(), container.threePostGoal());
+    var preview = new Pose2d(5, 4, Rotation2d.ZERO);
+    drive.resetPose(preview);
+    auto.preview();
+    auto.clearPreview();
+    training.preview();
+    training.clearPreview();
+    auto.preview();
+    assertEquals(1, pathfinding.planner.requestId());
+    assertEquals(preview, poseState.getPose());
+    var actual = new Pose2d(5.35, 4.35, Rotation2d.fromDegrees(10));
+    drive.resetPose(actual);
+    setMode(RobotMode.UTILITY, true);
+    var graph = container.superstructure().buildRootGraph();
+    scheduler.schedule(graph);
+    scheduler.schedule(auto);
+    tick();
+    assertEquals(DriveCommands.Result.RUNNING, auto.result(), () -> String.valueOf(auto.reason()));
+    assertSame(auto, owner());
+    assertEquals(2, pathfinding.submitted);
+    assertEquals(actual.getTranslation(), pathfinding.start);
+    assertEquals(actual, poseState.getPose());
+    assertTrue(io.stopped);
+    scheduler.cancel(auto);
     tick();
     assertTrue(io.stopped);
+    assertTrue(scheduler.isRunning(graph));
+    scheduler.cancel(graph);
+    tick();
+    assertFalse(scheduler.isRunning(graph));
     setMode(RobotMode.TELEOPERATED, true);
     driver.lock = false;
     driver.reset = false;
     tick();
     tick();
     assertTrue(io.requestedVelocity.vx > 0);
+  }
+
+  @Test
+  void replacingTheLiftRequestAtAStopCancelsOnlyTheRoute() {
+    setMode(RobotMode.UTILITY, true);
+    setAlliance(AllianceStationID.BLUE_2);
+    var root = container.superstructure();
+    scheduler.schedule(root.buildRootGraph());
+    var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
+    var goal =
+        RouteGoal.through(
+            "lift", FieldAssembly.PRACTICE, List.of(new Point(gate, true, true, 2, 2)));
+    var lift = new ArrayList<Action>();
+    var path = new PathfindToPose(container.pathfinding(), goal);
+    path.actions()
+        .onGate(goal, 1, () -> lift.add(root.request(Goal.UPPER)))
+        .releaseWhen(goal, 1, () -> lift.getFirst().ready())
+        .monitor(
+            () -> !lift.isEmpty() && lift.getFirst().isFinished() && !lift.getFirst().ready(),
+            () -> {
+              if (!lift.isEmpty()) lift.getFirst().withdraw();
+            });
+
+    // 用替身位姿走最后一小段，让实际根图处理同拍替换。
+    var start = new Pose2d(15.2, 3.25, Rotation2d.ZERO);
+    drive.resetPose(start);
+    tick();
+    scheduler.schedule(path);
+    for (int i = 0; i < 320 && lift.isEmpty(); i++) {
+      double dy = Math.min(.75, i * .008);
+      drive.resetPose(new Pose2d(start.getX(), start.getY() + dy, Rotation2d.ZERO));
+      tick();
+    }
+    assertEquals(1, lift.size(), () -> "停门前退出 " + path.reason() + " / " + poseState.getPose());
+    assertTrue(io.stopped);
+    var next = root.request(Goal.LOWER);
+    for (int i = 0; i < 10 && scheduler.isRunning(path); i++) tick();
+    assertEquals(Reason.ACTION_FAILED, path.reason());
+    assertEquals(Status.SUPERSEDED, lift.getFirst().status());
+    assertTrue(io.stopped);
+    assertFalse(scheduler.isRunning(path));
+    assertTrue(next.status() == Status.RUNNING || next.status() == Status.SUCCESS);
   }
 
   @Test

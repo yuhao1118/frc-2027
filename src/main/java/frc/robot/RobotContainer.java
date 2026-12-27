@@ -1,5 +1,5 @@
-// 纯组合根：生产入口按运行模式调用各模块的 Assembly，再用唯一的构造器连接依赖、安装绑定与自动工厂。
-// 灯效语义效果归 Lights，绑定归 ControlBindings，自动归 AutoFactory，上层流程归 Superstructure。
+// 纯组合根：生产入口按运行模式调用各模块的 Assembly，再用唯一的构造器连接依赖、安装绑定与寻路入口。
+// 灯效语义效果归 Lights，绑定归 ControlBindings，寻路交给 PathfindToPose，上层流程归 Superstructure。
 // 全局状态（PoseState、GamePieceState）在此创建，PoseState 先于底盘装配；联盟与时间由容器统一暴露入口。
 package frc.robot;
 
@@ -10,9 +10,11 @@ import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
-import frc.robot.opmode.auto.AutoFactory;
-import frc.robot.opmode.utility.CourseTuning;
-import frc.robot.pathplanning.RoutePlanner;
+import frc.robot.opmode.utility.pathfinding.PathfindingOpModes;
+import frc.robot.opmode.utility.pathfinding.ThreePostGoal;
+import frc.robot.pathplanning.input.ChoreoWaypoints;
+import frc.robot.pathplanning.input.RouteGoal;
+import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
 import frc.robot.robotstate.PoseState;
@@ -49,7 +51,7 @@ import org.wpilib.fields.Field;
 import org.wpilib.system.Timer;
 
 /**
- * 纯组合根：生产入口按运行模式装配模块，唯一的构造器负责连接依赖、安装绑定与自动；周期入口与关闭协调在此。
+ * 纯组合根：生产入口按运行模式装配模块，唯一的构造器负责连接依赖、安装绑定与寻路入口；周期入口与关闭协调在此。
  *
  * <p>生产和测试走同一个构造器，连接逻辑只有一份。两者的差别只在模块用什么 IO 创建：生产由各模块的 Assembly 按运行模式选择，测试用替身 IO。
  */
@@ -85,6 +87,7 @@ public final class RobotContainer implements AutoCloseable {
       DriverControls controls,
       Vision vision,
       FieldAssembly layout,
+      Grid grid,
       RoutePlanner planner,
       Elevator elevator,
       Lights lights,
@@ -106,12 +109,14 @@ public final class RobotContainer implements AutoCloseable {
   private final Lights lights;
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
-  private final AutoFactory autoFactory;
-  private final CourseTuning courseTuning;
+  private final Grid grid;
+  private final PathfindingAssembly pathfinding;
+  private final RouteGoal mapGoal;
+  private final RouteGoal threePostGoal;
   private final RoutePlanner planner;
   private final GamePieceState gamePieceState;
 
-  /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与自动工厂。 */
+  /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与寻路入口。 */
   public RobotContainer(PoseState poseState, Modules modules) {
     this.poseState = poseState;
     this.drive = modules.drive();
@@ -140,14 +145,14 @@ public final class RobotContainer implements AutoCloseable {
     this.robotComponentState = new RobotComponentState(elevator::positionMeters);
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
-    // 为自动和灯效提供联盟状态。
-    this.planner = modules.planner();
+
+    planner = modules.planner();
+    pathfinding = new PathfindingAssembly(drive, poseState, this::alliance, now(), planner);
+    grid = modules.grid();
+    mapGoal = RouteGoal.toPose(PathfindingOpModes.MAP_GOAL, grid.goal());
+    threePostGoal = ThreePostGoal.load(grid, new ChoreoWaypoints());
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
-    ControlBindings.install(
-        controls, this::alliance, field, drive, poseState, lights, superstructure, planner, now());
-    this.autoFactory =
-        new AutoFactory(drive, poseState, this::alliance, now(), modules.layout(), planner);
-    courseTuning = new CourseTuning(Constants.MODE, modules.layout());
+    ControlBindings.install(controls, field, lights, superstructure, pathfinding, mapGoal);
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
@@ -195,6 +200,7 @@ public final class RobotContainer implements AutoCloseable {
             PowerAssembly.simulatedAddress(),
             layout.field());
       }
+      var grid = FieldAssembly.loadGrid(mode, layout);
       return new RobotContainer(
           poseState,
           new Modules(
@@ -202,7 +208,8 @@ public final class RobotContainer implements AutoCloseable {
               controls,
               vision,
               layout,
-              RoutePlanner.create(mode, layout, drive),
+              grid,
+              PathfindingAssembly.createPlanner(mode, grid, drive),
               elevator,
               lights,
               power,
@@ -237,7 +244,7 @@ public final class RobotContainer implements AutoCloseable {
   }
 
   public Grid navigationGrid() {
-    return planner.map();
+    return grid;
   }
 
   public Drive drive() {
@@ -264,13 +271,16 @@ public final class RobotContainer implements AutoCloseable {
     return superstructure;
   }
 
-  /** 自动工厂：OpMode 与测试经此取命令与预览。 */
-  public AutoFactory autoFactory() {
-    return autoFactory;
+  public PathfindingAssembly pathfinding() {
+    return pathfinding;
   }
 
-  public CourseTuning courseTuning() {
-    return courseTuning;
+  public RouteGoal mapGoal() {
+    return mapGoal;
+  }
+
+  public RouteGoal threePostGoal() {
+    return threePostGoal;
   }
 
   /** 提供系统时钟。 */
@@ -293,7 +303,6 @@ public final class RobotContainer implements AutoCloseable {
     vision.updateInputs();
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    courseTuning.readInputs(autoFactory, alliance(), poseState, Timer.getTimestamp());
     planner.readInputs();
     power.readInputs();
     lights.readInputs();
@@ -326,8 +335,7 @@ public final class RobotContainer implements AutoCloseable {
         lights;
         vision;
         limitWriter;
-        hardware;
-        courseTuning) {
+        hardware) {
       planner.cancel();
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);

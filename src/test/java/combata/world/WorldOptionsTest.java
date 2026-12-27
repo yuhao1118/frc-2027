@@ -7,14 +7,11 @@ import static org.junit.jupiter.api.Assertions.*;
 import combata.installation.ChassisAssembly;
 import combata.world.WorldOptions.Exercise;
 import frc.robot.field.FieldConstants;
-import frc.robot.pathplanning.pathloader.ChoreoPathLoader;
 import frc.robot.subsystems.drive.DriveConfig;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import layout.ArenaLayout;
 import org.frcsim.physics.MujocoWorld;
-import org.frcsim.physics.MujocoWorld.Pose;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.fields.Fields;
@@ -42,17 +39,16 @@ class WorldOptionsTest {
   @Tag("world")
   @Test
   void softConesAndTemporaryBlocksHaveDifferentFootprints() {
-    for (var exercise : List.of(Exercise.MANUAL, Exercise.COURSE_BLOCKED)) {
+    for (boolean blocked : List.of(false, true)) {
       try (var world = new MujocoWorld(PhysicsLoop.STEP)) {
         var layout = new ArenaLayout(Practice.LENGTH, Practice.WIDTH, world);
-        Practice.build(layout, exercise == Exercise.COURSE_BLOCKED);
+        Practice.build(layout, blocked);
         for (var cone : Practice.CONES) {
           layout.checkStart("cone", new Pose2d(cone.x(), cone.y(), Rotation2d.ZERO), .1, .1);
         }
         Runnable sprint =
             () -> layout.checkStart("sprint", new Pose2d(5.07, 1, Rotation2d.ZERO), .1, .1);
-        if (exercise == Exercise.COURSE_BLOCKED)
-          assertThrows(IllegalArgumentException.class, sprint::run);
+        if (blocked) assertThrows(IllegalArgumentException.class, sprint::run);
         else sprint.run();
       }
     }
@@ -145,39 +141,20 @@ class WorldOptionsTest {
 
   @Tag("world")
   @Test
-  void everyPracticeExportStaysOnFlatGroundAwayFromObstacles() {
+  void manualPlacementsStayAvailableWithoutARoute() {
     try (var arena = new MujocoWorld(PhysicsLoop.STEP)) {
       var layout = new ArenaLayout(Practice.LENGTH, Practice.WIDTH, arena);
       Practice.build(layout, false);
-      var repo = new ChoreoPathLoader();
-      var routes = new ArrayList<String>();
-      routes.add("obstacle");
-      var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();
       for (var course : PracticeStart.values()) {
-        routes.add(course.id());
-      }
-      for (var route : routes) {
-        var path = repo.load("practice-v3-6766-a-standard-" + route).orElseThrow();
-        if (route.equals("obstacle")) {
-          assertEquals(3, path.getEvents("pass").size());
-          assertEquals(1, path.getEvents("settle").size());
-          assertEquals(5, path.samples().getFirst().x, 1e-4);
-          assertEquals(15.2, path.samples().getLast().x, 1e-4);
-        }
-        var previous = path.samples().getFirst();
-        // 逐段检查车角最多走了多远。给每边额外留 2 cm，覆盖相邻采样之间的平移和旋转。
-        for (double t = 0; t < path.getTotalTime() + PhysicsLoop.STEP; t += PhysicsLoop.STEP) {
-          var p = path.sampleAt(Math.min(t, path.getTotalTime()), false).orElseThrow();
-          double travel = Math.hypot(p.x - previous.x, p.y - previous.y);
-          double turn = Math.abs(Math.IEEEremainder(p.heading - previous.heading, 2 * Math.PI));
-          assertTrue(travel + turn * Math.hypot(bumper.length(), bumper.width()) / 2 < .02, route);
-          arena.checkFootprint(
-              path.name(),
-              new Pose(p.x, p.y, p.heading),
-              bumper.length() + .04,
-              bumper.width() + .04);
-          previous = p;
-        }
+        var properties = practiceOptions();
+        properties.setProperty("frc.sim.course", course.id());
+        var pose = WorldOptions.parse(Exercise.MANUAL, properties).initialPose();
+        assertEquals(course.start().x(), pose.getX());
+        assertEquals(course.start().y(), pose.getY());
+        WorldAssembly.place(
+            layout, course.id(), pose, ChassisAssembly.nominal(DriveConfig.combatA()));
+        assertThrows(
+            IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.RESTART, properties));
       }
     }
   }

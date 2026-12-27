@@ -6,8 +6,11 @@ import static frc.robot.power.BatteryChecks.KEY;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.elevator.ElevatorChecks;
+import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.Arrays;
@@ -20,13 +23,81 @@ public final class PowerChecks {
 
   private PowerChecks() {}
 
+  public static void interrupted(SimLog run) {
+    run.checkMode("TELEOPERATED", "Teleop");
+    var first = run.active().getFirst();
+    var start = WorldOptions.read(Exercise.POWER_CYCLE).initialPose();
+    assertEquals(
+        0, ArenaChecks.truth(first).getTranslation().getDistance(start.getTranslation()), .01);
+    var moving = run.active().getLast();
+    assertTrue(moving.number("Driver/Forward") > .40);
+    assertTrue(moving.modelSpeed() > .1);
+    assertTrue(ArenaChecks.truth(moving).getX() - ArenaChecks.truth(first).getX() > .04);
+    var disabled = run.after().getFirst();
+    assertFalse(disabled.flag("DriverStation/Enabled"));
+    assertEquals("Idle", disabled.output("Drive/Request"));
+    assertTrue(run.after().getLast().modelSpeed() < .10);
+    checkContinuity(run.active(), run.after());
+  }
+
   public static void resumed(SimLog run) {
     run.checkMode("TELEOPERATED", "Teleop");
     var frames = run.active();
     var last = frames.getLast();
+    checkContinuity(run.before(), frames);
     assertTrue(ArenaChecks.truth(frames.getFirst()).getX() > 2.04, "禁用前的行程丢失");
     assertTrue(ArenaChecks.truth(last).getX() > 3.1, "再次加速未前进");
     assertTrue(last.modelSpeed() < .10);
+  }
+
+  // 移动中禁用仍会滑行。车身、轮程和陀螺连续，切换前曝光的图像也要照常交付。
+  private static void checkContinuity(List<Frame> before, List<Frame> after) {
+    var previous = before.getLast();
+    var next = after.getFirst();
+    double gap =
+        ArenaChecks.truth(previous)
+            .getTranslation()
+            .getDistance(ArenaChecks.truth(next).getTranslation());
+    assertTrue(gap < .10, "车身位置跳变");
+    assertNull(next.data().get("RealOutputs/Drive/PoseReset"));
+    for (String key :
+        List.of("Drive/State/SampleDriveRotorRotations", "Drive/State/SampleYawRadians")) {
+      var old = near(before.reversed(), key, next.time());
+      var fresh = near(after, key, next.time());
+      if (key.endsWith("YawRadians")) {
+        assertEquals(old[old.length - 1], fresh[0], .03);
+      } else {
+        for (int i = 0; i < 4; i++) {
+          // 两端都已前进，逐轮核对转子保留累计圈数和方向。
+          double turns = old[old.length - 4 + i];
+          assertTrue(Math.abs(turns) > 1);
+          assertTrue(fresh[i] * Math.signum(turns) >= Math.abs(turns) - .10);
+        }
+      }
+    }
+    var raw = new VisionIOInputsAutoLogged();
+    for (var f : after) {
+      if (f.time() - next.time() > .2) break;
+      raw.fromLog(f.data().getSubtable("Vision/Frames"));
+      for (var shot : raw.measurements) {
+        if (shot.captureTime() < next.time() && shot.publishTime() > next.time()) {
+          System.out.printf(
+              "曝光 %.4f s < 切换 %.4f s < 送达 %.4f s，车身位移 %.4f m%n",
+              shot.captureTime(), next.time(), shot.publishTime(), gap);
+          return;
+        }
+      }
+    }
+    fail("切换前曝光的图像没有在切换后到达");
+  }
+
+  private static double[] near(List<Frame> frames, String key, double time) {
+    for (var frame : frames) {
+      if (Math.abs(frame.time() - time) > .05) break;
+      var samples = frame.numbers(key);
+      if (samples.length > 0) return samples;
+    }
+    return fail("切换附近缺少样本 " + key);
   }
 
   public static void compare(SimLog run) {

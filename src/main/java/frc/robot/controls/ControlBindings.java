@@ -3,6 +3,7 @@
 // 联盟取自容器统一入口，对位目标在命令开始时按已知联盟冻结，未知不伪造蓝方。
 package frc.robot.controls;
 
+import frc.robot.PathfindingAssembly;
 import frc.robot.commands.drive.AssistDriveAlongLine;
 import frc.robot.commands.drive.DirectDriveToPose;
 import frc.robot.commands.drive.DriveCommands;
@@ -13,7 +14,7 @@ import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
-import frc.robot.pathplanning.RoutePlanner;
+import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.lights.Lights;
@@ -39,14 +40,15 @@ public final class ControlBindings {
    */
   public static void install(
       DriverControls controls,
-      Supplier<Optional<Alliance>> alliance,
       FieldAssembly layout,
-      Drive drive,
-      PoseState poseState,
       Lights lights,
       Superstructure superstructure,
-      RoutePlanner planner,
-      DoubleSupplier clock) {
+      PathfindingAssembly pathfinding,
+      RouteGoal mapGoal) {
+    var drive = pathfinding.drive();
+    var poseState = pathfinding.poseState();
+    var alliance = pathfinding.alliance();
+    var clock = pathfinding.clock();
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
     drive.setDefaultCommand(new TeleopDrive(drive, poseState, controls::driveRequest));
     var teleopConnected = new Trigger(() -> RobotState.isTeleopEnabled() && controls.connected());
@@ -97,10 +99,10 @@ public final class ControlBindings {
       }
     }
 
-    if (planner.map().ready()) {
+    if (pathfinding.planner().map().ready()) {
       controls.enablePathfind();
       new Trigger(() -> controls.assist() == Assist.PATHFIND)
-          .whileTrue(new PathfindToPose(drive, poseState, alliance, clock, planner, controls));
+          .whileTrue(new PathfindToPose(pathfinding, mapGoal, controls));
     }
   }
 

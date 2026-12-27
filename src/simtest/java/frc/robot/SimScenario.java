@@ -4,14 +4,8 @@ package frc.robot;
 
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
-import frc.robot.auto.AutoChecks;
-import frc.robot.auto.AutoScenarios;
-import frc.robot.course.CourseChecks;
-import frc.robot.course.CourseScenarios;
 import frc.robot.course.PathfindChecks;
 import frc.robot.course.PathfindScenarios;
-import frc.robot.course.TuningChecks;
-import frc.robot.course.TuningScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
 import frc.robot.drive.CalibrationChecks;
@@ -30,7 +24,6 @@ import frc.robot.vision.VisionChecks;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
-import java.util.stream.IntStream;
 
 record SimScenario(
     String name,
@@ -66,19 +59,6 @@ record SimScenario(
         Exercise.RESPONSE);
   }
 
-  private static SimScenario tuning(String name, String description, int rounds) {
-    var checks =
-        IntStream.rangeClosed(1, rounds)
-            .<Consumer<SimLog>>mapToObj(round -> run -> TuningChecks.finish(run, round, rounds))
-            .toList();
-    return new SimScenario(
-        name,
-        description,
-        (s, pose) -> TuningScenarios.trials(s, pose, rounds),
-        checks,
-        Exercise.COURSE_AUTO);
-  }
-
   private static final List<SimScenario> SCENARIOS =
       List.of(
           response("steer-response", "静止定角响应与回中", "SteerResponse", 0),
@@ -94,9 +74,9 @@ record SimScenario(
               Exercise.OPTICS),
           new SimScenario(
               "arena-vision",
-              "保持折返控制不变，比较左前相机权重",
-              AutoScenarios::vision,
-              List.of(VisionChecks::sprint),
+              "保持各阶段手柄输入不变，比较运动中视觉融合",
+              ArenaScenario::vision,
+              List.of(VisionChecks::driving),
               Exercise.VISION),
           new SimScenario(
               "arena-grip",
@@ -106,9 +86,9 @@ record SimScenario(
               Exercise.GRIP),
           new SimScenario(
               "arena-power-cycle",
-              "折返中止再手动启动，确认同一电池持续放电",
+              "手动前进中禁用再加速，确认同一电池持续放电",
               PowerScenario::cycle,
-              List.of(AutoChecks::interruptedSprint, PowerChecks::resumed),
+              List.of(PowerChecks::interrupted, PowerChecks::resumed),
               Exercise.POWER_CYCLE),
           new SimScenario(
               "arena-power",
@@ -159,37 +139,31 @@ record SimScenario(
               List.of(ArenaChecks::tour),
               Exercise.TOUR),
           new SimScenario(
-              "arena-obstacle",
-              "预览各科目后自动过门绕柱停车",
-              ArenaScenario::obstacle,
-              List.of(ArenaChecks::obstacle),
-              Exercise.OBSTACLE),
-          new SimScenario(
               "pathfind-three-post",
               "按实际位置接入三桩，核对连续过点与末端停车",
               PathfindScenarios::threePost,
               List.of(PathfindChecks::threePost)),
           new SimScenario(
               "pathfind-menu",
-              "核对普通桌面自动菜单、预览切换与驾驶站重连",
+              "核对 Utility 菜单、预览切换与驾驶站重连",
               PathfindScenarios::menu,
               List.of(PathfindChecks::menu),
               Exercise.MANUAL),
           new SimScenario(
-              "pathfind-auto",
+              "pathfind-utility",
               "从当前摆位绕障到绿框",
               (s, p) -> PathfindScenarios.complete(s, p, true),
-              List.of(PathfindChecks::auto)),
+              List.of(PathfindChecks::utility)),
           new SimScenario(
               "pathfind-teleop",
               "按住 Back 绕过硬柱，停车后交还驾驶权",
               PathfindScenarios::fromPosts,
               List.of(PathfindChecks::acquire, PathfindChecks::returned, PathfindChecks::teleop)),
           new SimScenario(
-              "pathfind-season-auto",
-              "历年场地自动绕障",
+              "pathfind-season-utility",
+              "历年场地 Utility 绕障",
               (s, p) -> PathfindScenarios.complete(s, p, true),
-              List.of(PathfindChecks::auto),
+              List.of(PathfindChecks::utility),
               Exercise.PATHFIND),
           new SimScenario(
               "pathfind-season-teleop",
@@ -227,66 +201,16 @@ record SimScenario(
                   r -> PathfindChecks.cancel(r, "LOCKED"),
                   r -> PathfindChecks.cancel(r, "DISCONNECTED"),
                   r -> PathfindChecks.cancel(r, "DISABLED"),
-                  PathfindChecks::disableAuto,
+                  PathfindChecks::disableUtility,
                   PathfindChecks::resumed)),
           new SimScenario(
-              "course-unreviewed",
-              "历年场地拒绝未核准的固定穿桩",
-              (s, pose) -> CourseScenarios.unreviewed(s),
-              List.of(CourseChecks::unreviewed),
-              Exercise.PATHFIND),
-          new SimScenario(
-              "course-select",
-              "切换路线预览、拒绝红方与未知联盟，再恢复蓝方",
-              CourseScenarios::selection,
-              List.of(CourseChecks::redSide, CourseChecks::unknownSide, CourseChecks::recovered),
-              Exercise.COURSE_SELECT),
-          new SimScenario(
-              "course-auto",
-              "绕桩或折返跟随与停车",
-              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_AUTO),
-              List.of(CourseChecks::finish),
-              Exercise.COURSE_AUTO),
-          tuning("course-tuning", "等外部客户端逐轮申请，原值、试值、原值连续跟随", 3),
-          tuning("course-search", "五轮试调，客户端根据前三轮选择第四轮试值，末轮恢复原值", 5),
-          new SimScenario(
-              "course-tuning-reject",
-              "无调参申请时拒绝运动，再切回普通练习",
-              TuningScenarios::reject,
-              List.of(TuningChecks::reject),
-              Exercise.COURSE_AUTO),
-          new SimScenario(
-              "course-tuning-expire",
-              "改选、断开驾驶站、停止续发后拒绝旧申请",
-              TuningScenarios::expire,
-              List.of(TuningChecks::expire),
-              Exercise.COURSE_AUTO),
-          new SimScenario(
-              "course-tuning-cancel",
-              "试调运动中禁用，切换到遥控",
-              TuningScenarios::cancel,
-              List.of(TuningChecks::cancel, TuningChecks::teleop),
-              Exercise.COURSE_AUTO),
-          new SimScenario(
-              "course-cancel",
-              "首次回家时取消双 8",
-              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_CANCEL),
-              List.of(CourseChecks::cancel),
-              Exercise.COURSE_CANCEL),
-          new SimScenario(
-              "course-blocked",
-              "折返被挡墙阻断",
-              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_BLOCKED),
-              List.of(CourseChecks::blocked),
-              Exercise.COURSE_BLOCKED),
-          new SimScenario(
               "restart",
-              "中途取消后开回起点，重新启动穿桩",
-              AutoScenarios::restart,
+              "三桩第八门后中断，手动归位并从首门重启",
+              PathfindScenarios::restart,
               List.of(
-                  run -> AutoChecks.cancel(run, "course-slalom"),
+                  PathfindChecks::interruptedThreePost,
                   ArenaChecks::returnedToStart,
-                  CourseChecks::restarted),
+                  PathfindChecks::restarted),
               Exercise.RESTART),
           new SimScenario(
               "teleop",

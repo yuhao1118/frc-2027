@@ -4,7 +4,6 @@ package frc.robot.commands.drive;
 
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
-import frc.robot.pathplanning.TrajectoryConstants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
@@ -16,6 +15,8 @@ import org.wpilib.math.util.MathUtil;
 
 /** 集中处理驾驶输入、坐标转换和辅助命令的速度限制。 */
 public final class DriveCommands {
+  private static final double SETTLE_TIMEOUT_SECONDS = 1;
+
   private DriveCommands() {}
 
   /** I 是本拍有效输入，T 是当前目标。空结果表示命令已安排停车或退出，不能重用上一拍速度。 */
@@ -83,7 +84,7 @@ public final class DriveCommands {
     public static Options settle() {
       return new Options(
           Completion.FINISH,
-          TrajectoryConstants.SETTLE_TIMEOUT_SECONDS,
+          SETTLE_TIMEOUT_SECONDS,
           .05,
           Math.toRadians(2),
           .1,

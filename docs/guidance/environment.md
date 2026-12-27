@@ -41,7 +41,7 @@
 | Commands v3 | vendor 定义 `1.0.0`，Java artifact 使用 `wpilib` 版本 | `CommandsV3.json`，调度与资源所有权 |
 | Phoenix 6 | `26.70.0-alpha-2` | `Phoenix6.json`，底盘与设备 API / 仿真 JNI |
 | PathPlanner | `2027.0.0-alpha-4.1` | `PathplannerLib.json`，最终轮组约束解算 |
-| ChoreoLib | `2027.0.0-alpha-3` | `ChoreoLib.json`，读取和采样官方轨迹 |
+| ChoreoLib | `2027.0.0-alpha-3` | `ChoreoLib.json`，保留官方依赖，三桩只读编辑点 |
 | PhotonVision | `dev-v2027.0.0-alpha-2-90-g36248706` | `photonlib.json`，相机结果与视觉解算；相机端版本需匹配 |
 | LimelightLib 2 | `2027.1.9-alpha7` | [LimelightLib-alpha7.json](../../vendordeps/LimelightLib-alpha7.json)，可选的 MegaTag1 整帧读取和官方 LimelightSim，无新增 JNI |
 | VisionRuntime | WPILib `2027.0.0-alpha-8`、OpenCV `2027-4.13.0-3` | `VisionRuntime.json`，补充 apriltag、cscore、cameraserver、OpenCV 的 Java/JNI |

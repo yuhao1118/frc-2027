@@ -13,6 +13,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldDefinition.Navigation;
+import frc.robot.pathplanning.input.NavigationGrid;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -63,7 +64,9 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   public static boolean selectedShortCourse(Mode mode) {
-    return mode == Mode.SIM && SHORT_COURSE.equals(System.getProperty("frc.sim.course"));
+    if (mode == Mode.REPLAY) return false;
+    if (mode == Mode.SIM) return SHORT_COURSE.equals(System.getProperty("frc.sim.course"));
+    return SHORT_COURSE.equals(FieldConstants.ROBOT_COURSE);
   }
 
   public static FieldAssembly start(Mode mode) {
@@ -184,11 +187,8 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   public static Grid loadGrid(Mode mode, FieldAssembly layout) {
-    if (mode != Mode.SIM && mode != Mode.REPLAY) {
-      return unavailable(Pose2d.ZERO, "UNSUPPORTED_LAYOUT");
-    }
     var inputs = new MapInputs();
-    if (mode == Mode.SIM) {
+    if (mode != Mode.REPLAY) {
       var path = Filesystem.getDeployDirectory().toPath().resolve(FILE);
       Logger.recordOutput("Pathfinding/MapFile", path.toAbsolutePath().toString());
       inputs.read(layout, path);
@@ -287,7 +287,7 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   /** 开局冻结的原图。只提供只读的栅格几何运算，路径是否可接受归规划器。 */
-  public static final class Grid {
+  public static final class Grid implements NavigationGrid {
     private final String layoutId;
     private final String course;
     private final Navigation definition;

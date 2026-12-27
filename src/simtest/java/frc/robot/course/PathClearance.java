@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import combata.installation.ChassisAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
+import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.awt.geom.Line2D;
 import java.util.ArrayList;
@@ -14,7 +15,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import practice.Obstacles;
 
-final class PathClearance {
+public final class PathClearance {
   private static final String ARENA = "RealOutputs/Simulation/Arena/";
 
   private record Shape(String name, Translation2d[] outline, double radius) {
@@ -51,7 +52,9 @@ final class PathClearance {
     bumper = Math.hypot(body.length(), body.width()) / 2;
     var world = frame.output("Simulation/Run/World");
     boolean practice = world.equals("practice");
-    boolean local = frame.output("Auto/Name").equals("practice-three-post");
+    boolean local =
+        frame.output("Auto/Name").equals("practice-three-post")
+            || frame.output("Simulation/Run/Exercise").equals("RESTART");
     boolean shortCourse = frame.data().get("Field/Course", "").equals("pathfind-short");
     if (shortCourse) sections = new double[] {8.25};
     else if (!practice || local) sections = new double[0];
@@ -162,6 +165,24 @@ final class PathClearance {
       double y = a.getY() + portion * (b.getY() - a.getY());
       assertTrue(y < Obstacles.SOUTH.y() || y > Obstacles.NORTH.y(), "动态路线穿门");
     }
+  }
+
+  // 同一局的中断滑行与手动归位也在三桩区域内，查相邻两次启动的衔接。
+  public static void verifyTravel(SimLog run, String label) {
+    var clearance = new PathClearance(run.active().getLast());
+    var previous = run.before().getLast().pose("Simulation/GroundTruth");
+    var frames = new ArrayList<>(run.active());
+    frames.addAll(run.after());
+    for (var f : frames) {
+      var pose = f.pose("Simulation/GroundTruth");
+      assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
+      assertEquals(0, f.integer(ARENA + "ContactCount"));
+      assertTrue(
+          pose.getTranslation().getDistance(previous.getTranslation()) < .10, label + "出现跳变");
+      clearance.measure(previous, pose, f.time());
+      previous = pose;
+    }
+    clearance.verify(label);
   }
 
   void verify(String label) {

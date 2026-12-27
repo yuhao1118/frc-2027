@@ -42,7 +42,11 @@ public final class NavigationFixture {
   }
 
   public static Grid load(String layoutId, String directory) {
-    try (var layout = FieldAssembly.start(layoutId)) {
+    return load(layoutId, directory, false);
+  }
+
+  public static Grid load(String layoutId, String directory, boolean shortCourse) {
+    try (var layout = FieldAssembly.start(layoutId, shortCourse)) {
       var inputs = new MapInputs();
       inputs.read(layout, file(directory));
       return FieldAssembly.validate(layout, inputs);

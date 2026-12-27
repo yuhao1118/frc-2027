@@ -9,16 +9,18 @@ import java.util.Properties;
 public final class FieldConstants {
   private FieldConstants() {}
 
-  public static final String DEFAULT_FIELD = defaultField();
+  public static final String DEFAULT_FIELD;
+  public static final String ROBOT_COURSE;
 
-  private static String defaultField() {
+  static {
     var settings = new Properties();
     try (var in = FieldConstants.class.getResourceAsStream("/fields/field.properties")) {
       if (in == null) throw new IllegalStateException("缺少场地选择");
       settings.load(in);
       var world = settings.getProperty("world");
       if (world == null) throw new IllegalStateException("缺少默认场地 world");
-      return world;
+      DEFAULT_FIELD = world;
+      ROBOT_COURSE = settings.getProperty("robotCourse", "");
     } catch (IOException failure) {
       throw new UncheckedIOException("无法读取默认场地", failure);
     }

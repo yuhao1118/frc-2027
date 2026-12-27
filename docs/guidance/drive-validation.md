@@ -2,7 +2,7 @@
 
 先说清哪台车、哪个动作、哪里不对。一次只补一个缺口。例如，右后轮转向跟不上时，先查该轮的零位、安装和有效反馈。此时调四轮共享的增益会掩盖故障。
 
-**范围**　下面的响应动作和短程只在桌面开放。实车只能按[现场流程](calibration.md#底盘现场卡)做单独获准的项目。部署、真实电压、硬件操作需要分别确认。驾驶站由现场人员掌控。模拟参数、车辆 A 的标定和车辆 B 的同型基线都不能当作另一台车的实测。
+**范围**　响应和短程在 SIM 与实车使用同一入口。实车按[现场流程](calibration.md#底盘现场卡)做已获准的项目。部署、真实电压、硬件操作需要分别确认。驾驶站由现场人员掌控。仿真参数与同型配置都要在本车复核。
 
 ## 学生从哪一项开始
 
@@ -16,31 +16,31 @@
 ./gradlew simAcceptance -PsimWorld=practice -Pscenario=drive-response-reverse
 ```
 
-以下俯视图用米，右为 +X，上为 +Y。详细放样见[训练场](../../simulation/fields/practice/README.md)和[固定路线](../../src/main/deploy/README.md#通用练习路线)。
+以下俯视图用米，右为 +X，上为 +Y。详细放样见[训练场](../../simulation/fields/practice/README.md)和[三桩练习](../../src/main/deploy/README.md#三桩练习)。三项响应只在完整练习图发令，短程和年度场地可见选项，但场地检查会拒绝。
 
 ```text
 定角      四个轮组原地变向   车心 (4,2)，车头 →
 直行      (2,2) ← 后退一次 ← (4,2) → 前进另一次 → (6,2)
 短程      (6.3,3.1) → 绕开中央岛 → (9.9,3.1,−45°)
-折返      (2,1) → (14.5,1) → (2,1)，车头始终 →
+三桩      (1.2,4) → 八字绕桩，连续自转六圈 → 末门停车
 ```
 
 | 选择 | 启动和停止 | 交回的证据 |
 | --- | --- | --- |
 | Utility · SteerResponse | 全部行走目标和轮力为零。依次 0、+15、−15、0、+60、0、−60、0°。四轮等效误差在 2° 内、轮速小于 0.1 m/s 且车体停稳持续 0.15 s 才换步。位移超过 0.1 m 或满 12 s 退出 | 四轮目标、实测角、最大超调、进入并保持的时间、带符号电流、车身是否移动 |
 | Utility · DriveResponseForward / DriveResponseReverse | 每次一个方向。沿起步方向投影 2 m，上限 1 m/s。起点两侧检查横向走廊，前方另留 0.35 m。偏出 0.15 m、偏航超过 8°、越界、超速或满 8 s 即退出。距目标 3 cm 内停稳 0.15 s 才完成 | 原点和停车点、真实距离、横偏、车头角、有效稳速段、轮滑、压降、供电档和停车后变化 |
-| Auto · practice-pathfind / Teleop · Back | 按[短程场景](../reference/verification-scenarios.md#动态寻路)选场和摆位。按原图绕岛，松开 Back 或定位失效时退出停车 | 起点误差、候选与拒绝原因、实体净距、定位与独立终点 |
-| Utility · Course · course-sprint | 按[固定路线](../../src/main/deploy/README.md#通用练习路线)核对预览和起点。折返不调头，方向或停车空间不对就停 | 对齐起步、过门、制动、换向、停车和交还，另用穿桩复验 |
-| 轮径和八项电压辨识 | 查[轮径限制](calibration.md#有效轮半径)或[选项及摆位](calibration.md#底盘-sysid)，一次只选一项 | 分开记缺样、超时、故障和取消。SIM 用 `sysid-drive-cancel` 和 `sysid-steer-cancel` 核对停车 |
+| Utility · Pathfinding · practice-pathfind / Teleop · Back | 按[短程场景](../reference/verification-scenarios.md#动态寻路)选场和摆位。按原图绕岛，松开 Back 或定位失效时退出停车 | 起点误差、候选与拒绝原因、实体净距、定位与独立终点 |
+| Utility · Pathfinding · practice-three-post | 按[部署说明](../../src/main/deploy/README.md#选择和运行)核对预览和起点。核车头、软桩和停车空间 | 启动增益、实际增益、过门、转角、净距、制动和停车 |
+| 轮径和八项电压辨识 | 查[轮径步骤](calibration.md#有效轮半径)或[选项及摆位](calibration.md#底盘-sysid)，一次只选一项 | 分开记缺样、超时、故障和取消。SIM 用 `sysid-drive-cancel` 和 `sysid-steer-cancel` 核对停车 |
 
 ## 导师和 AI 怎样判读
 
 1. 用 [frc-calibrate](../../.agents/skills/frc-calibrate/SKILL.md) 和 [frc-observe](../../.agents/skills/frc-observe/SKILL.md) 按车号、选项和调度事件切段。先查[记录是否有效](acceptance.md#判断训练记录是否有效)和[分轴反馈](../reference/logging.md#分轴反馈)，再对齐目标、实测与车身真值，找首个偏离。
 2. 定角逐步检查四轮。角度按半圈等效，分别列出超调和切步前连续到位时长，最后回中也要计入。直行将真值速度投影到起步纵轴。请求 +1 或 −1 m/s 时，同方向速度在 0.9–1.1 m/s 内连续超过 0.2 s 才算稳速。反向滑动和横移不计。
-3. [开环估算](calibration.md#从数据估算前馈)与闭环分开。按[单变量复测](tuning.md#一次只试一个变化)交替跑至少三对，再用一项独立动作复验。保留全部失败，改进小于散布或保护退步时恢复原值并复测。
+3. [开环估算](calibration.md#从数据估算前馈)与闭环分开。按[同条件复测](tuning.md#设计试调与复测)交替跑至少三对，再用一项独立动作复验。保留全部失败，改进小于散布或保护退步时恢复原值并复测。
 4. 默认双电压，尚无核准的电流参数。桌面加 `-PdriveOutput=TorqueCurrentFOC` 或 `-PsteerOutput=TorqueCurrentFOC` 只验证拒绝。去掉选项、重启并核对实际模式。实车变更和回退见[分轴准入](ctre-integration.md#3-模式与资源)。
 
-**交接示例**　桌面 CombatA 标准折返只把抓地倍率从 1 降到 0.85，最大纵向滑速为 0.234 m/s，定位峰差为 9.2 cm。撤掉 `-PwheelGrip=0.85` 后重跑，分别为 0.169 m/s 和 6.3 cm。两次都停住，单对数据只能提示先复核轮胎和路面。没有据此改变 PID、车上轮径或限流。[逐次记录](../../specs/20261225-navigation-followup/report.md#固定路线逐次记录)保留了其他轮次和无效样本。
+**旧版记录读法**　当时的桌面 CombatA 标准折返只把抓地倍率从 1 降到 0.85，最大纵向滑速为 0.234 m/s，定位峰差为 9.2 cm。撤掉 `-PwheelGrip=0.85` 后重跑，分别为 0.169 m/s 和 6.3 cm。两次都停住，单对数据只能提示先复核轮胎和路面。没有据此改变 PID、车上轮径或限流。[逐次记录](../../specs/20261225-navigation-followup/report.md#固定路线逐次记录)保留了其他轮次和无效样本。
 
 ## 逐车交接单
 

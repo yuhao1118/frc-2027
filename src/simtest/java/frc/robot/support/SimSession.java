@@ -74,15 +74,15 @@ public final class SimSession implements LogDataReceiver {
   }
 
   /** 模拟客户端在禁用时恢复缓存的选项 ID。正常选择和启动仍必须经过 SimDriver。 */
-  public void restoreDisabledAuto(long id) {
+  public void restoreDisabledOption(RobotMode mode, long id) {
     steps.add(
         new Step(
-            "禁用恢复 Auto ID " + id,
+            "禁用恢复 " + mode + " ID " + id,
             () -> {
               if (enabled) throw new IllegalStateException("只在禁用时恢复选项");
               detached = false;
               DriverStationSim.setDsAttached(true);
-              DriverStationSim.setRobotMode(RobotMode.AUTONOMOUS);
+              DriverStationSim.setRobotMode(mode);
               DriverStationSim.setOpMode(id);
             },
             .10,

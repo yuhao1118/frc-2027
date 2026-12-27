@@ -46,7 +46,7 @@
 | 改动涉及 | 在第一条加 `-Pspecial=` | 补看[整车场景](../reference/verification-scenarios.md) |
 | --- | --- | --- |
 | 底盘、手柄、辅助、标定和生成 | `drive` | 接管、断连、响应或辨识中止 |
-| 自动、跟随、地图、固定和试调项目 | `course` | 菜单、过门、拒绝、取消、试调与同版回放 |
+| 寻路、跟随、地图与三桩反馈 | `course` | 菜单、过门、拒绝、取消、实际值与同版回放 |
 | 相机、场地标签和融合 | `vision` | 成像、装偏和运动定位 |
 | 位姿读取、显示和灯效 | `state` | 预测、分区、租期和恢复 |
 | 道具、场地坐标和相关日志 | `pieces` | 原始坐标、清空、回放 |
@@ -74,9 +74,9 @@
 
 - **改 IO 契约或设备**时同步生产读写端和[模拟接线](../../simulation/README.md)。底盘用 `DriveIOSim` 提供 Phoenix 端口，视觉由 `VisionAssembly` 交出同一台相机。改动传感器形状后，核对原始批次和回放。
 - **改算法**时复用同一套设备。增益、融合和跟随参数在机器人代码中修改。相机实际安装、磨损和负载在仿真中修改，不能用同一个选项同时改变被测控制。
-- **改标称机械参数**时同步 Choreo 输入，重求解、导出并复跑。仅调整实际磨损、假设载荷或控制增益时保留名义路线作为对照。
+- **改标称机械参数**时同步 Choreo 输入，核对编辑点和约束并复跑。仅调整实际磨损、假设载荷或控制增益时保留标称模型作为对照。
 
-验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」。验收固定路线时先给出独立的预期终点，再记录 `Simulation/GroundTruth`（机身位置与航向）与 `RobotState/Pose/FusedPose` 各自对预期的误差。需要扩展测试时按[场景分工](acceptance.md#增加场景或换项目)选择位置。普通测试辅助，不能用编译通过替代仿真行为。自动、驾驶接管和电梯场景见 [仿真验证场景](../reference/verification-scenarios.md)。
+验收写「如何启动 SIM、如何提供/触发输入、看什么数据、怎样判定、证据是什么」。验收寻路时先给出独立的预期终点，再记录 `Simulation/GroundTruth`（机身位置与航向）与 `RobotState/Pose/FusedPose` 各自对预期的误差。需要扩展测试时按[场景分工](acceptance.md#增加场景或换项目)选择位置。普通测试辅助，不能用编译通过替代仿真行为。自动、驾驶接管和电梯场景见 [仿真验证场景](../reference/verification-scenarios.md)。
 
 REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS 仿真边界节](../../src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)。
 
@@ -88,7 +88,7 @@ REPLAY 不要与 SIM 并行启动——Robot 超类会启动 NT4 服务（端口
 
 按[日志契约](../reference/logging.md)比较输出，需要画面时用 AdvantageScope 查看。源日志 `/RealOutputs/` 与回放 `/ReplayOutputs/` 同名字段可对应。实车日志获取与匹配见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
 
-硬件参数改 corvus 标准输入后重新生成。物理模型变化后在官方 Choreo 更新模型并求解导出轨迹；PathPlanner 和独立仿真直接使用 Java 模型，不维护中间配置文件。技术调研方法见 [调研指南](research.md)。
+硬件参数改 corvus 标准输入后重新生成。物理模型变化后在官方 Choreo 更新模型并复跑实际任务；PathPlanner 和独立仿真直接使用 Java 模型，不维护中间配置文件。技术调研方法见 [调研指南](research.md)。
 
 ## 独立代码审查（仅手动触发）
 

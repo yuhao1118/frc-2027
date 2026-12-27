@@ -4,11 +4,8 @@ package frc.robot;
 
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
-import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldAssembly;
-import frc.robot.opmode.auto.PracticeRoutes;
-import frc.robot.opmode.utility.CourseTuning;
-import frc.robot.opmode.utility.ResponseOpModes;
+import frc.robot.opmode.utility.pathfinding.ThreePostGoal;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -46,27 +43,16 @@ public class Robot extends LoggedOpModeRobot {
     boolean fullPractice =
         FieldAssembly.PRACTICE.equals(FieldAssembly.selectedLayout(Constants.MODE))
             && !FieldAssembly.selectedShortCourse(Constants.MODE);
-    filterPracticeModes(fullPractice, CourseTuning.supported(Constants.MODE));
+    filterPracticeModes(fullPractice);
   }
 
-  private void filterPracticeModes(boolean fullPractice, boolean tuningSupported) {
-    if (!fullPractice) removeOpMode(RobotMode.AUTONOMOUS, PracticeRoutes.THREE_POST);
-    if (!fullPractice || !tuningSupported) {
-      for (var name : CourseTuning.UTILITIES) removeOpMode(RobotMode.UTILITY, name);
-    }
+  private void filterPracticeModes(boolean fullPractice) {
+    if (!fullPractice) removeOpMode(RobotMode.UTILITY, ThreePostGoal.NAME);
   }
 
-  // 同版实车包不含桌面入口。源驾驶站给出无效 ID 时，回放也必须拒绝它。
+  // 回放在开局输入恢复布局后，按与在线相同的条件发布菜单。
   private void restoreMenu() {
-    var source = container.courseTuning();
-    filterPracticeModes(field.fullPractice(), source.supported());
-    if (!source.simulated()) {
-      removeOpMode(RobotMode.AUTONOMOUS, PathfindToPose.AUTO_NAME);
-      removeOpMode(RobotMode.AUTONOMOUS, PracticeRoutes.THREE_POST);
-      removeOpMode(RobotMode.UTILITY, ResponseOpModes.STEER);
-      removeOpMode(RobotMode.UTILITY, ResponseOpModes.FORWARD);
-      removeOpMode(RobotMode.UTILITY, ResponseOpModes.REVERSE);
-    }
+    filterPracticeModes(field.fullPractice());
     publishOpModes();
   }
 
@@ -124,7 +110,6 @@ public class Robot extends LoggedOpModeRobot {
   private void recordMetadata(Configs configs) {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
-    Logger.recordMetadata("CourseTuningSchema", "1");
     Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
     Logger.recordMetadata("DriveControl", configs.drive.control().toString());
     Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");

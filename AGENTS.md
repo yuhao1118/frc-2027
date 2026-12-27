@@ -29,9 +29,9 @@
 | 装配与周期 | `Robot` → `RobotContainer.create` 和唯一构造器。容器只连依赖、周期与关闭，不做控制决策。 |
 | 新机构、电梯动作与流程 | `subsystems/<name>/` 的机构、Config、Assembly 和 IO → 容器接线 → `superstructure/` 流程 → `controls/ControlBindings`。电梯无默认命令，到位后由 TalonFX 保持，状态转移在 `ElevatorGraph`。 |
 | 手柄、驾驶与辅助 | `controls/` 记录输入、仲裁优先级并安装绑定 → `commands/drive/` 处理驾驶、保向和对位 → `Drive.runVelocity`。定位不足、接管或超时按命令退出停车。 |
-| 自动路线与跟随 | [部署资源](src/main/deploy/README.md)中的 Choreo `.traj` → `AutoFactory` 登记裸名和预热 → `opmode/utility/CourseOpModes` 的四项固定训练。试调在同目录的 `TuningOpModes`。动态入口从 `PracticeNavigateToGoalOpMode`、`PracticeThreePostOpMode` 或 `ControlBindings` 到 `PathfindToPose`，默认场地见 `src/main/navigation/field.properties`，选图见 `field/FieldAssembly`。纯算法和门容差在 `pathplanning/`。 |
+| 实时寻路与跟随 | 从 [PathfindingOpModes](src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java) 的两个 Utility 或 `ControlBindings` 的 Back 进入 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。选图、Choreo 编辑点与打包见[部署资源](src/main/deploy/README.md)。本车装配在 `PathfindingAssembly`，三桩几何在 `ThreePostGoal`。共用输入、建轨、跟随和执行检查见[寻路库](src/main/java/frc/robot/pathplanning/AGENTS.md)。 |
 | 场地、视觉和定位 | `field/` 负责赛季几何、布局和换边，容器和视觉共用原生 Field。`subsystems/vision/` 筛选 `lib/vision/AprilTagFrame`，底盘内部融合。 |
-| 训练场、桌面物理和练习自动 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，自动走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
+| 训练场、桌面物理和练习任务 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，训练任务走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
 | 全局状态与配电 | [状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)列出生产方和读取方。配电判断在 `subsystems/power/`。 |
 | 灯效 | `subsystems/lights/` 分区仲裁和渲染，`commands/lights/WithLights` 随命令续租和释放。 |
 | 厂商与生成 | [vendordeps](vendordeps/)、[CTRE 标准输入与原始输出](generation/ctre/)、[生成脚本](scripts/generate_swerve.py)、官方 Choreo。 |
@@ -54,7 +54,7 @@
 - **上层流程只有一张根图**。上层流程只在 `Superstructure.buildRootGraph()` 定义，请求只入队，不为一次请求新建状态机；OpMode `start` 构图并调度，`end` 只取消这张根图，不调用 `cancelAll`。
 - **绑定在初始化阶段创建**。默认命令和按钮绑定在 `RobotContainer` 构造时由 `ControlBindings.install` 安装。此时驾驶站尚未确定运行模式，绑定全局有效。在某个模式运行期间创建的绑定随该模式结束而移除。
 - **仿真与实车同一套控制链**。运动机构的 Sim IO 继承真实 IO，交出本次装配的模拟设备端。闭环、限流和设备配置交给厂商仿真。车体、轮轴、供电与相机成像归 `simulation/`。控制程序只用传感器读数，定位重置不移动模型。
-- **固定周期顺序**：读输入并更新位姿估计与电源保护 → 调度 → 发布配电档位 → 各机构输出 → 灯效。`periodic()` 不重复读取或融合；控制与定位决策留在主线程。除采样缓存、官方仿真和[桌面物理子步](src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)外，允许 REAL/SIM 全车共用一个 `TalonFXLimitWriter`，仅在目标变化、失败后的有限重试或重同步时由 IO 写 TalonFX 限流组并回传结果。REPLAY 不建写入线程。仅 SIM 的[动态寻路](src/main/java/frc/robot/pathplanning/AGENTS.md)允许复用一个官方 `LocalADStar` 搜索线程，主线程接收候选、校验并跟随，回放只恢复记录的输入。
+- **固定周期顺序**：读输入并更新位姿估计与电源保护 → 调度 → 发布配电档位 → 各机构输出 → 灯效。`periodic()` 不重复读取或融合；控制与定位决策留在主线程。除采样缓存、官方仿真和[桌面物理子步](src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)外，允许 REAL/SIM 全车共用一个 `TalonFXLimitWriter`，仅在目标变化、失败后的有限重试或重同步时由 IO 写 TalonFX 限流组并回传结果。REPLAY 不建写入线程。实车和 SIM 的[动态寻路](src/main/java/frc/robot/pathplanning/AGENTS.md)每进程共用一个官方 `LocalADStar` 搜索线程，主线程接收候选、校验并跟随，回放只恢复记录的输入。
 - **融合归底盘，位姿只读 PoseState**。容器先创建 `PoseState` 再装配 Drive。Drive 独占 `DrivePoseEstimator`，定位边界只暴露 `resetPose`、`addVisionObservation`、`sampleHeading`、`rawHeading` 和 `publishState`。里程计先按采样时刻更新，Vision 再按曝光时刻交付合格观测，融合结束统一发布。位姿、速度、定位健康和预测从 `PoseState` 读，状态日志在 `RobotState/Pose/*`。Phoenix 位姿只作诊断，不二次融合，物理真值不读估计器。
 - **全局状态只放在 robotstate**。跨模块共享的传感器、解算结果等用一个 `XxxState`。生产方每周期发布一次，状态类保存最新值并记日志，消费方只读，不另缓存或访问生产方内部对象。位姿重置的即时发布见[状态规则](src/main/java/frc/robot/robotstate/AGENTS.md)。
 - **模式先定再建设备**。模式（含机器人代号）启动时确定，各模块 Assembly 据此创建设备。实车代号直接创建真实硬件；不虚构第二队号。联盟与时间同属框架全局状态：由 `RobotContainer.alliance()` 统一返回原生 `MatchState.getAlliance()`，自动、常驻灯效与驾驶视角共用这一入口；不在 `DriverIO` 复制记录，未知保持 empty 不兜底为蓝，回放由框架 `DriverStation/AllianceStation` 恢复。
@@ -73,7 +73,7 @@
 | 新增或修改机构、上层流程 | [子系统](src/main/java/frc/robot/subsystems/AGENTS.md) · [模块模板](docs/reference/module-template.md) · [Commands v3](docs/reference/commands-v3-architecture.md)。改上层另读[流程规则](src/main/java/frc/robot/superstructure/AGENTS.md)和[模板](docs/reference/superstructure-template.md) | 实际 IO、REAL/SIM/REPLAY 边界、禁用与取消、Mechanism、唯一根图和 OpMode 生命周期 |
 | 全局状态、道具与 Sim IO | [状态规则](src/main/java/frc/robot/robotstate/AGENTS.md) · [日志契约](docs/reference/logging.md)。道具另读[坐标配置](docs/reference/coordinates-config.md)和[模块模板](docs/reference/module-template.md) | 发布时机、读取最新值、日志。道具核对 `RobotState/GamePieces/<key>` 场地坐标与 REPLAY |
 | 底盘、定位和视觉 | [底盘](src/main/java/frc/robot/subsystems/drive/AGENTS.md) · [视觉](src/main/java/frc/robot/subsystems/vision/AGENTS.md) · [坐标配置](docs/reference/coordinates-config.md) · [日志契约](docs/reference/logging.md) | 普通测试，改模型或融合后跑位姿估计与视觉测试 |
-| 自动与辅助 | [自动规则](src/main/java/frc/robot/pathplanning/AGENTS.md) · [标定](docs/guidance/calibration.md) · [调参](docs/guidance/tuning.md) | 连续段、稳定到位、超时、接管和模式切换 |
+| 自动与辅助 | [寻路规则](src/main/java/frc/robot/pathplanning/AGENTS.md) · [标定](docs/guidance/calibration.md) · [调参](docs/guidance/tuning.md) | 连续段、稳定到位、超时、接管和模式切换 |
 | 灯效 | [灯效规则](src/main/java/frc/robot/subsystems/lights/AGENTS.md) | 分区仲裁、租期、释放、断连恢复，实机动画另测 |
 | vendor 或生成 | [CTRE 输入](generation/ctre/)、相关迁移记录和设备必读文档 | 标准 `build` 与桌面 JNI，部署和实车另行授权 |
 | 技术调研 | [调研指南](docs/guidance/research.md) | 记录仓库、commit、文件路径与采用或不采用原因 |

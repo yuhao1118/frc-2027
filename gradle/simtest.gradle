@@ -115,7 +115,7 @@ if (scenario == 'pathfind-blind' && project.findProperty('course') != 'pathfind-
 }
 if (project.findProperty('course') == 'pathfind-short') {
     if (world != 'practice' || (scenario != null && !(scenario in [
-            'pathfind-auto', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
+            'pathfind-utility', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
             'pathfind-blind', 'pathfind-menu']))) {
         throw new GradleException('pathfind-short 只用于训练场的单目标寻路')
     }
@@ -123,8 +123,7 @@ if (project.findProperty('course') == 'pathfind-short') {
 def simDirectory = layout.buildDirectory.dir("sim/$world").get().asFile
 def stageSimDeploy = tasks.register('stageSimDeploy', Sync) {
     into new File(simDirectory, 'src/main/deploy')
-    from('src/main/deploy') { exclude 'pathplanner/navgrid.json' }
-    stageNavigation(delegate, simMap)
+    stageNavigation(delegate, simMap, project.findProperty('course') == 'pathfind-short')
 }
 
 tasks.named('run', JavaExec) {
@@ -165,9 +164,7 @@ tasks.named('run', JavaExec) {
     mainClass.set('frc.robot.SimMain')
     classpath = sourceSets.simtest.runtimeClasspath
     timeout = Duration.ofSeconds(60)
-    if (scenario in ['course-auto','course-cancel','course-blocked','arena-endurance','course-tuning-expire']) timeout = Duration.ofSeconds(120)
-    if (scenario == 'course-tuning') timeout = Duration.ofSeconds(180)
-    if (scenario == 'course-search') timeout = Duration.ofSeconds(300)
+    if (scenario == 'arena-endurance') timeout = Duration.ofSeconds(120)
     args scenario
     systemProperty 'frc.log', source.absolutePath
     doFirst {
@@ -195,7 +192,6 @@ tasks.register('simAcceptance', Test) {
         println "判读 $scenario  $source"
     }
     // JUnit 逐拍保留同一份五轮日志，只有离线判读进程需要更大的堆。
-    if (scenario == 'course-search') maxHeapSize = '1536m'
     include '**/RobotBehaviorTest.class'
     testClassesDirs = sourceSets.simtest.output.classesDirs
     classpath = sourceSets.simtest.runtimeClasspath

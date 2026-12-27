@@ -1,15 +1,13 @@
 // 练习场固定驾驶输入。只通过驾驶站发手柄和启停，判定使用本次源日志。
-// 直线冲刺留出刹车区，顶墙后下达明确的后退请求，穿门时保持车头不转。
+// 运动视觉和起步测量各用固定的拨杆时长，穿越与顶墙场景保留独立驾驶输入。
 package frc.robot.drive;
 
 import static sim.GamepadState.Button.RIGHT_BUMPER;
 
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
-import frc.robot.auto.AutoScenarios;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
-import practice.PracticeStart;
 import sim.GamepadState;
 import sim.SimDriver.Mode;
 
@@ -116,16 +114,19 @@ public final class ArenaScenario {
     s.hold("停车", pad, .82);
   }
 
-  public static void obstacle(SimSession s, PoseState pose) {
-    for (var c : PracticeStart.values()) {
-      String route = "course-" + c.id();
-      s.select(Mode.UTILITY, route);
-      s.waitFor(
-          "自由场预览 " + route,
-          () -> s.output("Auto/Name").equals(route) && s.integer("Auto/Gates") > 0);
-    }
-    AutoScenarios.complete(s, pose, "practice-obstacle");
-    s.hold("停车后继续观察", GamepadState.xbox(), .45);
+  public static void vision(SimSession session, PoseState pose) {
+    var pad = GamepadState.xbox();
+    session.select(Mode.TELEOP, "Teleop");
+    // 首次电流若迟到，需连续健康两秒才能恢复；保持各跑次起步条件相同。
+    session.hold("等待首轮曝光和供电恢复", pad, 2.5);
+    session.waitFor(
+        "正常供电和定位就绪",
+        () -> pose.healthy() && session.output("RobotState/Power/Profile").equals("NORMAL"));
+    session.enable();
+    session.hold("前进", pad.leftStick(0, -.60), 1.15);
+    session.hold("前进回中", pad, .72);
+    session.hold("后退", pad.leftStick(0, .60), 1.15);
+    session.hold("后退回中", pad, 1.0);
   }
 
   public static void grip(SimSession session, PoseState pose) {

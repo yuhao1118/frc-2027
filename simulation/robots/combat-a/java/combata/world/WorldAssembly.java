@@ -67,7 +67,8 @@ public record WorldAssembly(
           case GRIP -> "1.4,2.5,0";
           case CONTACT -> "6.2,4,0";
           case FIELD -> "9.95,4,0";
-          case OBSTACLE -> "5,4,0";
+          case VISION, POWER_CYCLE -> "2,1,0";
+          case RESTART -> "1.2,4,0";
           case TOUR -> "3,4,0";
           case NORTH -> "5.25,5.80,0";
           case RAMP ->
@@ -105,7 +106,7 @@ public record WorldAssembly(
     if (options.world().equals("practice")) {
       if (field.getFieldLength() != Practice.LENGTH || field.getFieldWidth() != Practice.WIDTH)
         throw new IllegalArgumentException("练习场版本与尺寸不符");
-      Practice.build(layout, options.exercise() == Exercise.COURSE_BLOCKED);
+      Practice.build(layout, false);
     } else {
       SeasonGeometry.build(layout, options.world(), field.getFieldLength(), field.getFieldWidth());
     }

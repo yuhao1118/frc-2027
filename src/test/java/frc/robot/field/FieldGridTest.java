@@ -52,6 +52,9 @@ class FieldGridTest {
       assertEquals(List.of(actual), files.filter(f -> f.endsWith("navgrid.json")).toList());
     }
     assertEquals(-1, Files.mismatch(file(selected), actual));
+    boolean fullPractice =
+        selected.equals(Practice.VERSION) && FieldConstants.ROBOT_COURSE.isEmpty();
+    assertEquals(fullPractice, Files.exists(deploy.resolve("choreo/practice-three-post.traj")));
   }
 
   @Tag("course")
@@ -171,11 +174,22 @@ class FieldGridTest {
   }
 
   @Test
-  void realModesAndMissingReplayInputsCannotUseLocalFiles() {
+  void onlineReadsTheSelectedGridAndReplayNeverFallsBackToIt() throws IOException {
+    var staged = Path.of("src/main/deploy/pathplanner/navgrid.json");
+    Files.createDirectories(staged.getParent());
     try (var layout = FieldAssembly.start(Practice.VERSION)) {
-      for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.REPLAY)) {
-        assertFalse(FieldAssembly.loadGrid(mode, layout).ready());
+      Files.copy(file(Practice.VERSION), staged);
+      for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.SIM)) {
+        var grid = FieldAssembly.loadGrid(mode, layout);
+        assertTrue(grid.ready(), grid.error());
       }
+      assertFalse(FieldAssembly.loadGrid(Mode.REPLAY, layout).ready());
+      Files.writeString(staged, Files.readString(file("2026")));
+      assertFalse(FieldAssembly.loadGrid(Mode.COMBAT_A, layout).ready());
+      Files.writeString(staged, "{}");
+      assertFalse(FieldAssembly.loadGrid(Mode.COMBAT_B, layout).ready());
+    } finally {
+      Files.deleteIfExists(staged);
     }
   }
 

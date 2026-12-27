@@ -84,6 +84,6 @@ SIM 每周期用机身姿态调用 `VisionSystemSim.update`，由官方库处理
 
 ### 单相机试验
 
-用 `arena-optics` 复查实际安装偏差、遮挡与延迟抖动，用 `arena-vision` 比较同一直线的融合结果。安装误差只影响成像。权重变化属于机器人配置。如需候选对照，在 [VisionConfig](VisionConfig.java) 改一台相机的基准值，重启后复核实际帧的标准差，其余镜头保持不变。比较完成后恢复基线。
+用 `arena-optics` 复查实际安装偏差、遮挡与延迟抖动，用 `arena-vision` 用同一套直行响应比较原装、装偏和反向的融合结果。安装误差只影响成像。权重变化属于机器人配置。如需候选对照，在 [VisionConfig](VisionConfig.java) 改一台相机的基准值，重启后复核实际帧的标准差，其余镜头保持不变。比较完成后恢复基线。
 
 所有相机按已选配置接入，Limelight 实车外参需与设备设置保持一致；逐相机 `Vision/<name>/Connected` 在 `Logger.processInputs` 后输出，`Vision/Healthy` 保留 0.5 s 内 Published 观测语义（Published ≠ Connected ≠ Accepted）。逐相机去重与乱序拒绝统一由 Vision 执行，底盘检查重置与历史范围，按曝光时间累计持续一致的证据。融合与时间逻辑见 [底盘规则](../drive/AGENTS.md)的「位姿估计」，日志键见 `docs/reference/logging.md`。
