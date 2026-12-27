@@ -21,19 +21,27 @@ final class RobotBehaviorTest {
     var scenario = SimScenario.named(System.getProperty("scenario"));
     var options = WorldOptions.read(scenario.exercise());
     var outcome = Files.readString(path.resolve("session.txt")).strip();
+
     System.out.println("输入会话 " + outcome);
     var runs = SimLog.read(path.resolve("source.wpilog"));
     var checks = scenario.checks(options);
+
     assertEquals(checks.size(), runs.size(), "启动次数不符，输入会话 " + outcome);
+
     // 先核对时间与供电证据。不要把缺测造成的偏差计成某一组的控制失败。
-    for (var run : runs) ArenaChecks.valid(run, options);
+    for (var run : runs) {
+      ArenaChecks.valid(run, options);
+    }
+
     BatteryChecks.verify(runs, options);
+
     for (int i = 0; i < runs.size(); i++) {
       var run = runs.get(i);
       checkModeTiming(run);
       checks.get(i).accept(run);
       DriveChecks.stoppedAfterDisable(run);
     }
+
     assertEquals("完成", outcome);
   }
 
@@ -41,6 +49,7 @@ final class RobotBehaviorTest {
   private static void checkModeTiming(SimLog run) {
     var start = run.active().getFirst();
     var stop = run.after().getFirst();
+
     assertTrue(start.event("SuperstructureRoot", "INITIALIZE"), start.time() + " s 启动时缺少根命令");
     assertTrue(stop.event("SuperstructureRoot", "INTERRUPT"), stop.time() + " s 停止时根命令未取消");
   }

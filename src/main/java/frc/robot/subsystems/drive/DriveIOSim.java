@@ -26,6 +26,7 @@ public final class DriveIOSim extends DriveIOPhoenix {
 
   public Ports ports() {
     var endpoints = new ArrayList<Module>();
+
     for (var device : drivetrain.getModules()) {
       endpoints.add(
           new Module(
@@ -33,6 +34,7 @@ public final class DriveIOSim extends DriveIOPhoenix {
               device.getSteerMotor().getSimState(),
               device.getEncoder().getSimState()));
     }
+
     return new Ports(drivetrain.getPigeon2().getSimState(), List.copyOf(endpoints));
   }
 }

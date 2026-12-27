@@ -47,12 +47,16 @@ public record TrajectoryConfig(
     double speed = Math.min(maxVelocity, module.maxDriveVelocityMPS);
     double omega = maxOmega;
     double moment = 0;
+
     for (double radius : config.modulePivotDistance) {
       omega = Math.min(omega, module.maxDriveVelocityMPS / radius);
       moment += force * radius;
     }
-    if (!(force > 0 && speed > 0 && omega > 0 && moment > 0))
+
+    if (!(force > 0 && speed > 0 && omega > 0 && moment > 0)) {
       throw new IllegalArgumentException("drive limits");
+    }
+
     return new PathConstraints(
         speed, force * config.numModules / config.massKG, omega, moment / config.MOI);
   }
@@ -65,6 +69,7 @@ public record TrajectoryConfig(
     double noLoad =
         motor.getVelocity(module.torqueLoss, motor.nominalVoltage) * module.wheelRadiusMeters;
     double speed = noLoad - gains.kpXy() * PASS_TOLERANCE_METERS;
+
     return new PathConstraints(
         Math.min(limits.maxVelocityMPS(), speed),
         accel,

@@ -13,8 +13,9 @@ public final class ElevatorScenario {
         "Superstructure/State", "Superstructure/RequestStatus", "Elevator/FaultReason");
     session.checkWhileEnabled(
         () -> {
-          if (session.output("Superstructure/State").equals("FAULT_LATCHED"))
+          if (session.output("Superstructure/State").equals("FAULT_LATCHED")) {
             throw new IllegalStateException("电梯故障 " + session.output("Elevator/FaultReason"));
+          }
         });
     session.select(Mode.TELEOP, "Teleop");
     session.enable();

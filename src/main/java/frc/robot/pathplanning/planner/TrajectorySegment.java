@@ -69,10 +69,17 @@ public final class TrajectorySegment {
   }
 
   public Sample sample(double phase) {
-    if (timed == null) return new Sample(gates.getLast().pose(), 0, 0, 0);
+    if (timed == null) {
+      return new Sample(gates.getLast().pose(), 0, 0, 0);
+    }
+
     var point = timed.path().sample(phase);
     var speed = point.fieldSpeeds;
-    if (timed.spin().isEmpty()) return new Sample(point.pose, speed.vx, speed.vy, speed.omega);
+
+    if (timed.spin().isEmpty()) {
+      return new Sample(point.pose, speed.vx, speed.vy, speed.omega);
+    }
+
     // 不在稀疏平移节点间线性插角，自转沿用建轨时验证过的解。
     var angle = timed.spin().get().apply(phase);
     var pose = new Pose2d(point.pose.getTranslation(), new Rotation2d(angle.position));
@@ -105,16 +112,28 @@ public final class TrajectorySegment {
 
   // 近点直接瞄准终点，偏差按起终点间的短线测量。
   public double trackingError(Translation2d position, Translation2d target) {
-    if (timed != null) return position.getDistance(target);
+    if (timed != null) {
+      return position.getDistance(target);
+    }
+
     return NavigationGrid.distanceToSegment(position, preview.getFirst().getTranslation(), target);
   }
 
   // TrajectorySegment 内只有这里把全程门号换成本段索引。带门任务保存所有门的方向。
   public boolean crossingGateForward(RouteGoal expected, int number, ChassisVelocities field) {
-    if (route == null || expected != route) return false;
+    if (route == null || expected != route) {
+      return false;
+    }
+
     int index = number - firstNumber();
-    if (index < 0 || index >= gates.size()) return false;
-    if (Math.hypot(field.vx, field.vy) <= SETTLE_SPEED_METERS_PER_SECOND) return false;
+
+    if (index < 0 || index >= gates.size()) {
+      return false;
+    }
+    if (Math.hypot(field.vx, field.vy) <= SETTLE_SPEED_METERS_PER_SECOND) {
+      return false;
+    }
+
     var direction = gates.get(index).direction().orElseThrow();
     return field.vx * direction.getCos() + field.vy * direction.getSin() > .10;
   }

@@ -16,15 +16,18 @@ final class VisionConvergence {
     if (time <= latest) {
       return false;
     }
+
     var streak =
         switch (source) {
           case MULTI_TAG -> multiTag;
           case QUALIFIED_SINGLE_TAG -> singleTag;
           case NONE, ASSISTED, SINGLE_TAG -> null;
         };
+
     if (streak == null) {
       return false;
     }
+
     latest = time;
     return streak.add(time);
   }
@@ -61,6 +64,7 @@ final class VisionConvergence {
         count = 0;
         first = time;
       }
+
       last = time;
       count++;
       return count >= minimumFrames && time >= Math.nextDown(first + minimumSeconds);

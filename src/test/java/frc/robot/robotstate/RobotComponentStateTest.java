@@ -24,15 +24,19 @@ class RobotComponentStateTest {
   @Test
   void nineComponentsAtZeroHeightMatchAssemblyPoints() {
     Pose3d[] c = RobotComponentState.computeComponents(0.0);
+
     assertEquals(9, c.length);
+
     // h=0 时电梯底座、一级、滑块都落在原点。
     assertAt(c[0], 0, 0, 0);
     assertAt(c[1], 0, 0, 0);
     assertAt(c[2], 0, 0, 0);
+
     // 手臂支架与两组轮组。
     assertAt(c[3], ARM_MOUNT_X, 0, ARM_MOUNT_Z);
     assertAt(c[5], ARM_MOUNT_X + ARM_ROLLER_NEAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z);
     assertAt(c[8], ARM_MOUNT_X + ARM_ROLLER_FAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z);
+
     // intake 侧板与两组滚筒。
     assertAt(c[4], INTAKE_MOUNT_X, 0, INTAKE_MOUNT_Z);
     assertAt(c[6], INTAKE_MOUNT_X + INTAKE_ROLLER_X, 0, INTAKE_MOUNT_Z + INTAKE_ROLLER_Z);
@@ -43,18 +47,22 @@ class RobotComponentStateTest {
   void elevatorStagesAndArmRiseWithHeightWhileIntakeStaysFixed() {
     double h = 0.5;
     Pose3d[] c = RobotComponentState.computeComponents(h);
+
     // 一级升到 h/2、滑块升到 h。
     assertAt(c[0], 0, 0, 0);
     assertAt(c[1], 0, 0, h / 2);
     assertAt(c[2], 0, 0, h);
+
     // 装在滑块上的手臂支架和轮组随 h 上升，水平位置不变。
     assertAt(c[3], ARM_MOUNT_X, 0, ARM_MOUNT_Z + h);
     assertAt(c[5], ARM_MOUNT_X + ARM_ROLLER_NEAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z + h);
     assertAt(c[8], ARM_MOUNT_X + ARM_ROLLER_FAR_X, 0, ARM_MOUNT_Z + ARM_ROLLER_Z + h);
+
     // intake 整组固定在底盘上，不随 h。
     assertAt(c[4], INTAKE_MOUNT_X, 0, INTAKE_MOUNT_Z);
     assertAt(c[6], INTAKE_MOUNT_X + INTAKE_ROLLER_X, 0, INTAKE_MOUNT_Z + INTAKE_ROLLER_Z);
     assertAt(c[7], INTAKE_MOUNT_X + INTAKE_CENTERING_X, 0, INTAKE_MOUNT_Z + INTAKE_CENTERING_Z);
+
     // 组件 rotation 保持 identity，raw 轴转由 assets config 处理，不在此乘旋转。
     for (Pose3d p : RobotComponentState.computeComponents(0.3)) {
       assertEquals(0, p.getRotation().getX(), 1e-12);
@@ -67,11 +75,13 @@ class RobotComponentStateTest {
   void updateStoresComponentsForTheCurrentHeight() {
     var height = new double[] {0};
     var state = new RobotComponentState(() -> height[0]);
+
     // 更新之前按电梯高度 0 组装。
     assertAt(state.getComponents()[2], 0, 0, 0);
 
     height[0] = 0.5;
     state.update();
+
     assertAt(state.getComponents()[2], 0, 0, 0.5);
     assertAt(state.getComponents()[4], INTAKE_MOUNT_X, 0, INTAKE_MOUNT_Z);
 

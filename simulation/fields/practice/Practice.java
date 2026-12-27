@@ -28,7 +28,11 @@ public final class Practice {
     layout.perimeter();
     var island = Obstacles.ISLAND;
     layout.box("Island", island.west(), island.south(), island.east(), island.north());
-    for (var post : Obstacles.POSTS) layout.disk(post.name(), post.x(), post.y(), post.radius());
+
+    for (var post : Obstacles.POSTS) {
+      layout.disk(post.name(), post.x(), post.y(), post.radius());
+    }
+
     var bump = Obstacles.BUMP;
     var ramp =
         new Ramp(
@@ -38,13 +42,25 @@ public final class Practice {
             bump.lip(),
             bump.height(),
             bump.angle());
+
     layout.ramp("Bump", ramp);
-    for (var area : List.of(Obstacles.PARK, CONE_ZONE, STRAIGHT))
+
+    for (var area : List.of(Obstacles.PARK, CONE_ZONE, STRAIGHT)) {
       layout.mark(area.west(), area.south(), area.east(), area.north());
+    }
+
     layout.markLine(Obstacles.START_X, 3, 5);
-    if (blockLane) layout.box("Block", 5, .25, 5.15, 1.75);
-    for (var cone : CONES) layout.markCircle(cone.x(), cone.y(), CONE_RADIUS);
-    for (var spot : PracticeStart.values())
+
+    if (blockLane) {
+      layout.box("Block", 5, .25, 5.15, 1.75);
+    }
+
+    for (var cone : CONES) {
+      layout.markCircle(cone.x(), cone.y(), CONE_RADIUS);
+    }
+
+    for (var spot : PracticeStart.values()) {
       layout.markCircle(spot.start().x(), spot.start().y(), .10);
+    }
   }
 }

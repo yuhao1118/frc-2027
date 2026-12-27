@@ -105,7 +105,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | `/Elevator/Inputs/AppliedVolts`、`FollowerVolts`、`StatorCurrentAmps`、`FollowerStatorCurrentAmps` | 主从实际读回的电压 V 与定子电流 A，按安装和跟随方向解释。结合供电有效性、`LimitStatus` 和 `LimitConfirmedAmps`。限流目标不代表已应用或已经触发限流 |
 | `/RealOutputs/Elevator/Goal`、`AtGoal`、`FaultReason` | 读取输入时记录当时的目标（m），没有设备内部逐点规划曲线。切换动作当拍可能仍指向旧目标。`AtGoal` 没有检查稳定时间，也不能单独证明复位完成 |
 
-先确认新目标，再按[机构实现](../../src/main/java/frc/robot/subsystems/elevator/Elevator.java)和对应配置找位置与速度同时满足条件的区间。以该次请求的成功记录核实稳定完成，不能只拿两条变化记录逆推去抖器。回到 IDLE 后保持目标可能重新锁定。`SUCCESS` 与 `LEFT_TARGET` 可同时出现，[当前就绪](../../src/main/java/frc/robot/superstructure/Superstructure.java#L98)还要核对原目标、动作是否仍有效和阻塞原因。没有独立 `ready()` 日志。下一动作是否执行还要看调用方和输出。
+先确认新目标，再按[机构实现](../../src/main/java/frc/robot/subsystems/elevator/Elevator.java)和对应配置找位置与速度同时满足条件的区间。以该次请求的成功记录核实稳定完成，不能只拿两条变化记录逆推去抖器。回到 IDLE 后保持目标可能重新锁定。`SUCCESS` 与 `LEFT_TARGET` 可同时出现，[当前就绪](../../src/main/java/frc/robot/superstructure/Superstructure.java#L101)还要核对原目标、动作是否仍有效和阻塞原因。没有独立 `ready()` 日志。下一动作是否执行还要看调用方和输出。
 
 ## 底盘标定
 

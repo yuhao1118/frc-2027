@@ -87,28 +87,34 @@ final class PhotonFrameAdapter {
             result.metadata.timeSinceLastPong / 1e9,
             solution(estimate),
             noise);
+
     return new CameraFrame(frame, estimate.method().name());
   }
 
   private Estimate solvePose(PhotonPipelineResult result) {
     var multi = estimator.estimateCoprocMultiTagPose(result);
+
     if (multi.isPresent()) {
       var solution = multi.get();
       return new Estimate(solution.estimatedPose, solution.targetsUsed, Method.MULTITAG, -1);
     }
 
     var seed = pickSeed(result);
+
     if (seed != null) {
       var solution = solveFromSeed(result, seed);
+
       if (solution != null) {
         return solution;
       }
     }
 
     var assisted = solveWithHistoricalHeading(result);
+
     if (assisted != null) {
       return assisted;
     }
+
     return new Estimate(Pose3d.ZERO, List.of(), Method.NO_SOLUTION, -1);
   }
 
@@ -116,34 +122,43 @@ final class PhotonFrameAdapter {
   private Estimate solveFromSeed(PhotonPipelineResult result, Seed seed) {
     boolean validCorners = hasValidCorners(result);
     boolean qualified = result.getTargets().size() == 1 && validCorners && qualifies(seed);
+
     if (validCorners) {
       var constrained = tryConstrained(result, seed, qualified);
+
       if (constrained != null) {
         return constrained;
       }
     }
 
     double ambiguity = seed.target().getPoseAmbiguity();
+
     if (!SingleTagQuality.reliableAmbiguity(ambiguity)) {
       return null;
     }
+
     var strategy = Method.SINGLE_TAG_PNP;
+
     if (qualified) {
       strategy = Method.QUALIFIED_SINGLE_TAG_PNP;
     }
+
     return new Estimate(seed.pose(), List.of(seed.target()), strategy, ambiguity);
   }
 
   /** 优质单标签允许自由求车头角，其他地面解需要历史航向。 */
   private Estimate tryConstrained(PhotonPipelineResult result, Seed seed, boolean freeHeading) {
     var calibrationData = calibration.get();
+
     if (calibrationData.isEmpty()) {
       return null;
     }
+
     var calib = calibrationData.get();
     double time = result.getTimestampSeconds();
     var strategy = Method.CONSTRAINED;
     double headingWeight = 1;
+
     if (freeHeading) {
       // 当前 PhotonVision 即使自由求解也读取航向缓冲。只提供本帧视觉初值，权重为零。
       estimator.resetHeadingData(time, seed.pose().getRotation().toRotation2d());
@@ -151,11 +166,14 @@ final class PhotonFrameAdapter {
       strategy = Method.FREE_HEADING_SINGLE_TAG;
     } else {
       var historical = heading.apply(time);
+
       if (historical.isEmpty()) {
         return null;
       }
+
       estimator.resetHeadingData(time, historical.get());
     }
+
     var constrained =
         estimator.estimateConstrainedSolvepnpPose(
             result,
@@ -164,13 +182,17 @@ final class PhotonFrameAdapter {
             seed.pose(),
             freeHeading,
             headingWeight);
+
     if (constrained.isEmpty()) {
       return null;
     }
+
     var solution = constrained.get();
+
     if (freeHeading && !consistentWithSeed(solution.estimatedPose, seed.pose())) {
       return null;
     }
+
     return new Estimate(
         solution.estimatedPose, solution.targetsUsed, strategy, seed.target().getPoseAmbiguity());
   }
@@ -179,19 +201,25 @@ final class PhotonFrameAdapter {
   private Estimate solveWithHistoricalHeading(PhotonPipelineResult result) {
     double time = result.getTimestampSeconds();
     var historical = heading.apply(time);
+
     if (historical.isEmpty()) {
       return null;
     }
+
     estimator.resetHeadingData(time, historical.get());
     var assisted = estimator.estimatePnpDistanceTrigSolvePose(result);
+
     if (assisted.isEmpty()) {
       return null;
     }
+
     var best = result.getBestTarget();
     double ambiguity = -1;
+
     if (best != null) {
       ambiguity = best.getPoseAmbiguity();
     }
+
     var solution = assisted.get();
     return new Estimate(
         solution.estimatedPose,
@@ -203,17 +231,22 @@ final class PhotonFrameAdapter {
   /** 已知且位姿有效的目标中，优先低歧义，平手取 ID 较小者。 */
   private Seed pickSeed(PhotonPipelineResult result) {
     Seed best = null;
+
     for (var target : result.getTargets()) {
       double ambiguity = target.getPoseAmbiguity();
+
       if (!fieldTagIds.contains(target.getFiducialId())
           || !Double.isFinite(ambiguity)
           || ambiguity < 0) {
         continue;
       }
+
       var pose = singleTagPose(target);
+
       if (!AprilTagGeometry.isFinite(pose)) {
         continue;
       }
+
       if (best == null
           || ambiguity < best.target().getPoseAmbiguity()
           || (ambiguity == best.target().getPoseAmbiguity()
@@ -221,6 +254,7 @@ final class PhotonFrameAdapter {
         best = new Seed(target, pose);
       }
     }
+
     return best;
   }
 
@@ -230,31 +264,39 @@ final class PhotonFrameAdapter {
       if (!fieldTagIds.contains(target.getFiducialId())) {
         continue;
       }
+
       var corners = target.getDetectedCorners();
+
       if (corners == null || corners.size() != 4) {
         return false;
       }
+
       for (var corner : corners) {
         if (!Double.isFinite(corner.x) || !Double.isFinite(corner.y)) {
           return false;
         }
       }
     }
+
     return true;
   }
 
   private boolean qualifies(Seed seed) {
     var target = seed.target();
     var transform = target.getBestCameraToTarget();
+
     if (transform.getX() <= 0) {
       return false;
     }
+
     var corners = target.getDetectedCorners();
     var pixels = new double[corners.size()][2];
+
     for (int i = 0; i < corners.size(); i++) {
       pixels[i][0] = corners.get(i).x;
       pixels[i][1] = corners.get(i).y;
     }
+
     return SingleTagQuality.qualifies(
         field,
         seed.pose(),
@@ -268,6 +310,7 @@ final class PhotonFrameAdapter {
     if (!AprilTagGeometry.isFinite(pose) || !SingleTagQuality.nearGroundOnField(field, pose)) {
       return false;
     }
+
     var delta = pose.toPose2d().minus(seed.toPose2d());
     return delta.getTranslation().getNorm() <= MAX_SEED_OFFSET_METERS
         && Math.abs(delta.getRotation().getRadians()) <= MAX_SEED_YAW_ERROR_RADIANS;
@@ -284,10 +327,13 @@ final class PhotonFrameAdapter {
     if (estimate.method() == Method.NO_SOLUTION) {
       return AprilTagSolution.rejected(Status.NO_SOLUTION);
     }
+
     int[] ids = estimate.targets().stream().mapToInt(PhotonTrackedTarget::getFiducialId).toArray();
+
     if (!AprilTagGeometry.validTags(fieldTagIds, ids)) {
       return AprilTagSolution.rejected(Status.NO_TAGS);
     }
+
     HeadingSource source =
         switch (estimate.method()) {
           case MULTITAG -> HeadingSource.MULTI_TAG;
@@ -297,9 +343,11 @@ final class PhotonFrameAdapter {
           case CONSTRAINED, HEADING_ASSISTED_SINGLE_TAG -> HeadingSource.ASSISTED;
           case NO_SOLUTION -> HeadingSource.NONE;
         };
+
     if (ids.length == 1 && source == HeadingSource.MULTI_TAG) {
       source = HeadingSource.SINGLE_TAG;
     }
+
     double distance =
         estimate.targets().stream()
             .mapToDouble(target -> target.getBestCameraToTarget().getTranslation().getNorm())

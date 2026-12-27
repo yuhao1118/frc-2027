@@ -31,7 +31,10 @@ public final class ImpactCar {
     }
 
     private Translation2d request(double seconds) {
-      if (seconds >= beginSeconds && seconds < endSeconds) return velocity;
+      if (seconds >= beginSeconds && seconds < endSeconds) {
+        return velocity;
+      }
+
       return Translation2d.ZERO;
     }
   }
@@ -60,8 +63,12 @@ public final class ImpactCar {
   /** 停用后撤掉转矩，下次启动从零计时，保留实际车位和电量。 */
   public void apply(double time, boolean enabled, double step) {
     Translation2d request;
+
     if (enabled) {
-      if (started < 0) started = time;
+      if (started < 0) {
+        started = time;
+      }
+
       // 原动作在每个 100 ms 边界切换，避免浮点累积导致晚一个物理步。
       elapsed = Math.floor((time - started + 1e-9) * 10) / 10;
       request = trial.request(elapsed);
@@ -70,6 +77,7 @@ public final class ImpactCar {
       elapsed = -1;
       request = Translation2d.ZERO;
     }
+
     output = drive.drive(step, enabled, request.getX(), request.getY());
   }
 

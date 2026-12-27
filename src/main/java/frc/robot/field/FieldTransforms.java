@@ -16,6 +16,7 @@ public final class FieldTransforms {
     if (distance <= 0 || current.relativeTo(goal).getX() >= -distance) {
       return goal;
     }
+
     return goal.transformBy(new Transform2d(-distance, 0, Rotation2d.ZERO));
   }
 
@@ -23,6 +24,7 @@ public final class FieldTransforms {
     if (red) {
       return ChoreoAllianceFlipUtil.flip(blue);
     }
+
     return blue;
   }
 }

@@ -10,7 +10,9 @@ enum {
   CONTACT = org_frcsim_physics_Mujoco_CONTACT,
   BODY = org_frcsim_physics_Mujoco_BODY,
   MAX_CONTACTS = org_frcsim_physics_Mujoco_MAX_CONTACTS,
-  SURFACE = 1, WHEEL = 2, PART = 3
+  SURFACE = 1,
+  WHEEL = 2,
+  PART = 3
 };
 
 typedef struct {

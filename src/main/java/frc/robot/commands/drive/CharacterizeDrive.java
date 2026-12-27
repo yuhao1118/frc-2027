@@ -93,6 +93,7 @@ public final class CharacterizeDrive implements Command {
     started = clock.getAsDouble();
     result = "RUNNING";
     Logger.recordOutput("SysId/Result", result);
+
     while (step()) {
       coroutine.yield();
     }
@@ -104,13 +105,16 @@ public final class CharacterizeDrive implements Command {
       result = "FAULT";
       return false;
     }
+
     double elapsed = clock.getAsDouble() - started;
     Logger.recordOutput("SysId/State", options.logState());
     Logger.recordOutput("SysId/Elapsed", elapsed);
+
     if (elapsed >= options.duration()) {
       result = "COMPLETE";
       return false;
     }
+
     drive.characterize(options.voltage(elapsed), options.axis() == Options.Axis.STEER);
     return true;
   }

@@ -15,11 +15,16 @@ public final class PowerManager implements AutoCloseable {
     public static Load from(double[] supply, boolean[] valid, int start, int count) {
       int samples = 0;
       double amps = 0;
+
       for (int i = start; i < start + count; i++) {
-        if (!valid[i] || !Double.isFinite(supply[i])) continue;
+        if (!valid[i] || !Double.isFinite(supply[i])) {
+          continue;
+        }
+
         amps += Math.max(0, supply[i]);
         samples++;
       }
+
       return new Load(amps, samples, count);
     }
 
@@ -46,9 +51,11 @@ public final class PowerManager implements AutoCloseable {
   private final Supplier<PowerProfile> intent;
   private final List<Supplier<Load>> sources;
   private final PowerState state;
+
   private final Hold conserve = new Hold(PowerConfig.CONSERVE_SECONDS);
   private final Hold overload = new Hold(PowerConfig.OVERLOAD_SECONDS);
   private final Hold recovery = new Hold(PowerConfig.RECOVERY_SECONDS);
+
   private PowerProfile protection = PowerProfile.NORMAL;
   private String reason = "NONE";
   private Load motors = new Load(0, 0, 0);
@@ -85,15 +92,21 @@ public final class PowerManager implements AutoCloseable {
 
   public void readInputs() {
     motors = new Load(0, 0, 0);
+
     for (var source : sources) {
       motors = motors.plus(source.get());
     }
+
     io.updateInputs(inputs, motors.amps());
     Logger.processInputs("Power/Inputs", inputs);
     boolean useDistribution =
         inputs.connected && Double.isFinite(inputs.voltageVolts) && inputs.voltageVolts > 0;
     voltage = inputs.controllerVolts;
-    if (useDistribution) voltage = inputs.voltageVolts;
+
+    if (useDistribution) {
+      voltage = inputs.voltageVolts;
+    }
+
     updateProtection(clock.getAsDouble());
     offline.set(!useDistribution);
     limited.set(protection == PowerProfile.CONSERVE);
@@ -103,7 +116,11 @@ public final class PowerManager implements AutoCloseable {
   public void publishState() {
     var requested = intent.get();
     var profile = protection;
-    if (protection == PowerProfile.NORMAL) profile = requested;
+
+    if (protection == PowerProfile.NORMAL) {
+      profile = requested;
+    }
+
     boolean missing = !motors.complete();
     state.accept(new Snapshot(requested, profile, reason, voltage, motors, missing));
   }
@@ -114,7 +131,9 @@ public final class PowerManager implements AutoCloseable {
       overload.reset();
       recovery.reset();
     }
+
     lastTime = now;
+
     if (!Double.isFinite(voltage) || voltage <= 0) {
       enterCritical("NO_VOLTAGE");
     } else if (voltage < PowerConfig.CRITICAL_VOLTS) {
@@ -122,10 +141,16 @@ public final class PowerManager implements AutoCloseable {
     } else if (protection != PowerProfile.NORMAL && healthy()) {
       conserve.reset();
       overload.reset();
-      if (recovery.update(true, now)) recoverOneLevel(now);
+
+      if (recovery.update(true, now)) {
+        recoverOneLevel(now);
+      }
     } else {
       recovery.reset();
-      if (protection != PowerProfile.CRITICAL) checkConservation(now);
+
+      if (protection != PowerProfile.CRITICAL) {
+        checkConservation(now);
+      }
     }
   }
 
@@ -138,15 +163,20 @@ public final class PowerManager implements AutoCloseable {
   }
 
   private boolean healthy() {
-    if (voltage <= PowerConfig.RECOVERY_VOLTS) return false;
+    if (voltage <= PowerConfig.RECOVERY_VOLTS) {
+      return false;
+    }
+
     return motors.complete() && motors.amps() < PowerConfig.RECOVERY_AMPS;
   }
 
   private void recoverOneLevel(double now) {
     recovery.reset();
+
     if (protection == PowerProfile.CRITICAL) {
       protection = PowerProfile.CONSERVE;
       reason = "RECOVERING";
+
       // 本帧也是下一级连续健康的起点。
       recovery.update(true, now);
     } else {
@@ -158,6 +188,7 @@ public final class PowerManager implements AutoCloseable {
   private void checkConservation(double now) {
     boolean weak = conserve.update(voltage < PowerConfig.CONSERVE_VOLTS, now);
     boolean overloadActive = overload.update(motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
+
     if (!motors.complete()) {
       reason = "MISSING_CURRENT";
     } else if (overloadActive) {
@@ -167,6 +198,7 @@ public final class PowerManager implements AutoCloseable {
     } else {
       return;
     }
+
     protection = PowerProfile.CONSERVE;
   }
 
@@ -183,7 +215,11 @@ public final class PowerManager implements AutoCloseable {
         reset();
         return false;
       }
-      if (Double.isNaN(start) || now < start) start = now;
+
+      if (Double.isNaN(start) || now < start) {
+        start = now;
+      }
+
       return now >= start + seconds;
     }
 

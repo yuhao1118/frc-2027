@@ -5,6 +5,7 @@ package frc.robot.superstructure;
 public final class Superstructure {
   // ……持有机构和请求上下文
   private final XxxContext context = new XxxContext();
+
   // 当前状态的名称：进入状态时更新。
   private String stateName = "IDLE";
 
@@ -28,6 +29,7 @@ public final class Superstructure {
             mechanism.stop().until(context::hasPending).named("Superstructure/FAULT_LATCHED"));
     stopped.onEnter(context::discardPending);
     stopped.onEnter(() -> enterState("FAULT_LATCHED"));
+
     // 每条流程把自己的状态和转移加进根图，并返回流程的入口状态。
     State entry = new XxxGraph(mechanism, context, this).addTo(machine, stopped);
     machine.setInitialState(entry);

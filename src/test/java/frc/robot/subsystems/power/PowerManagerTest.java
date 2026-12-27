@@ -72,8 +72,11 @@ class PowerManagerTest {
     now = time;
     int before = reads;
     manager.readInputs();
+
     assertEquals(before, intents);
+
     manager.publishState();
+
     assertEquals(before + 1, reads);
     assertEquals(reads, loads);
     assertEquals(reads, intents);
@@ -87,8 +90,13 @@ class PowerManagerTest {
     var flags = new boolean[] {true, true, true, false, true};
     var drive = Load.from(supply, flags, 0, 3);
     var elevator = Load.from(supply, flags, 3, 2);
+
     assertEquals(new Load(6, 3, 5), drive.plus(elevator));
-    for (int i = 0; i < 1000; i++) check(i / 100.0, ELEVATOR_UP);
+
+    for (int i = 0; i < 1000; i++) {
+      check(i / 100.0, ELEVATOR_UP);
+    }
+
     assertEquals(100, state.getSnapshot().motors().amps());
   }
 
@@ -96,8 +104,10 @@ class PowerManagerTest {
   void immediateCriticalAndTwoHealthySecondsPerLevel() {
     volts = 10.2;
     check(0, ELEVATOR_UP);
+
     volts = 10.1;
     check(.01, CRITICAL);
+
     volts = 12;
     check(1, CRITICAL);
     check(2.99, CRITICAL);
@@ -111,26 +121,32 @@ class PowerManagerTest {
   void interruptedRecoveryAndRollbackCannotUnlockEarly() {
     volts = 9;
     check(0, CRITICAL);
+
     volts = 12;
     check(1, CRITICAL);
     volts = 11.6;
     check(2.9, CRITICAL);
     volts = 12;
     check(3, CRITICAL);
+
     amps = 240;
     check(5, CRITICAL);
     amps = 239;
     check(6, CRITICAL);
     check(5, CRITICAL);
     check(6.99, CRITICAL);
+
     valid = 9;
     check(7, CRITICAL);
+
     assertTrue(state.getSnapshot().missingInputs());
+
     valid = 10;
     intent = NORMAL;
     check(8, CRITICAL);
     check(10, CONSERVE);
     check(11, CONSERVE);
+
     volts = 10;
     check(12, CRITICAL);
     volts = 12;
@@ -146,18 +162,22 @@ class PowerManagerTest {
     amps = 264;
     check(0, ELEVATOR_UP);
     check(2, ELEVATOR_UP);
+
     volts = 10.9;
     check(3, ELEVATOR_UP);
     check(3.49, ELEVATOR_UP);
     check(3.5, CONSERVE);
+
     volts = 12;
     amps = 100;
     check(4, CONSERVE);
     check(6, ELEVATOR_UP);
+
     amps = 265;
     check(7, ELEVATOR_UP);
     check(7.99, ELEVATOR_UP);
     check(8, CONSERVE);
+
     assertEquals("OVERLOAD", state.getSnapshot().reason());
   }
 
@@ -165,13 +185,18 @@ class PowerManagerTest {
   void missingCurrentAndControllerFallback() {
     valid = 9;
     check(0, CONSERVE);
+
     assertEquals("MISSING_CURRENT", state.getSnapshot().reason());
+
     online = false;
     backup = 10;
     check(1, CRITICAL);
+
     assertEquals(10, state.getSnapshot().voltageVolts());
+
     backup = Double.NaN;
     check(2, CRITICAL);
+
     assertEquals("NO_VOLTAGE", state.getSnapshot().reason());
   }
 
@@ -179,18 +204,25 @@ class PowerManagerTest {
   void criticalDoesNotScaleVelocityAndPreservesStop() {
     var io = new FakeDriveIO();
     var pose = new PoseState(Timer::getTimestamp);
+
     try (var drive =
         new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, pose, state)) {
       drive.readInputs();
       drive.publishState();
       volts = 10;
       check(0, CRITICAL);
-      for (int i = 0; i < 100; i++) drive.runVelocity(new ChassisVelocities(1, 0, 0));
+
+      for (int i = 0; i < 100; i++) {
+        drive.runVelocity(new ChassisVelocities(1, 0, 0));
+      }
+
       assertEquals(1, io.requestedVelocity.vx, 1e-6);
+
       io.connected = false;
       drive.readInputs();
       drive.publishState();
       drive.runVelocity(new ChassisVelocities(1, 0, 0));
+
       assertTrue(io.stopped);
     }
   }

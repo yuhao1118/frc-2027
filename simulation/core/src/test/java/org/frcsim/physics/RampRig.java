@@ -57,51 +57,67 @@ final class RampRig {
   static State run(MujocoWorld arena, SwerveChassis car, double freeSpeed) {
     drive(car, freeSpeed);
     assertTrue(arena.step().isEmpty());
+
     var state = car.state();
     assertLoads(state);
+
     return state;
   }
 
   static void assertLoads(State state) {
     var m = state.spatial();
     assertEquals("", m.firstFault());
+
     for (var w : state.wheels()) {
       assertTrue(w.gap() >= -.003 && w.normalImpulse() >= 0);
       assertTrue(w.tractionImpulse() <= w.gripLimit() + 1e-6);
       assertEquals(1.2 * w.normalImpulse(), w.gripLimit(), 1e-6);
+
       if (w.normalImpulse() == 0) {
         assertEquals(0, w.longitudinalSlip());
         assertEquals(0, w.tractionImpulse());
       }
     }
-    for (var part : m.parts()) assertTrue(part.gap() >= -.003 && part.normalImpulse() >= 0);
+
+    for (var part : m.parts()) {
+      assertTrue(part.gap() >= -.003 && part.normalImpulse() >= 0);
+    }
   }
 
   static boolean airborne(State state) {
     for (var wheel : state.wheels()) {
-      if (wheel.gap() <= .001 || wheel.normalImpulse() > 1e-6 || wheel.tractionImpulse() > 1e-6)
+      if (wheel.gap() <= .001 || wheel.normalImpulse() > 1e-6 || wheel.tractionImpulse() > 1e-6) {
         return false;
+      }
     }
+
     for (var part : state.spatial().parts()) {
-      if (part.gap() <= .001 || part.normalImpulse() > 1e-6) return false;
+      if (part.gap() <= .001 || part.normalImpulse() > 1e-6) {
+        return false;
+      }
     }
+
     return true;
   }
 
   ChassisSpec spec() {
     var parts = new ArrayList<Part>();
+
     for (int sign : new int[] {1, -1}) {
       parts.add(new Part("Rail" + sign, 0, sign * .355336, .736072, .0254, beam, .0508));
       parts.add(new Part("Cross" + sign, sign * .355336, 0, .0254, .685272, beam, .0508));
     }
+
     double outer = .368036;
     double inner = .209286;
     double shortEdge = .342636;
+
     if (chamfer) {
       outer -= .00396875;
       inner += .000381;
       shortEdge += .000381;
     }
+
     for (int x : new int[] {1, -1}) {
       for (int y : new int[] {1, -1}) {
         parts.add(
@@ -124,6 +140,7 @@ final class RampRig {
                 .00794));
       }
     }
+
     parts.addAll(extras);
     return new ChassisSpec(
         46.2,

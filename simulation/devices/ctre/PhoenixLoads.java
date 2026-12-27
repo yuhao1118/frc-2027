@@ -24,6 +24,7 @@ public final class PhoenixLoads {
     if (circuits.size() >= capacity || circuits.stream().anyMatch(c -> c.motor() == motor)) {
       throw new IllegalArgumentException("配电表接线重复或已满 " + name);
     }
+
     circuits.add(new Circuit(motor, bus.register(name, seconds)));
   }
 
@@ -31,6 +32,7 @@ public final class PhoenixLoads {
     for (var circuit : circuits) {
       var motor = circuit.motor();
       double amps = motor.getSupplyCurrent();
+
       circuit.load().publish(supply, amps, motor.getLastStatusCode().isOK());
     }
   }

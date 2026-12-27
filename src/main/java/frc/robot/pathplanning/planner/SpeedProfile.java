@@ -35,6 +35,7 @@ final class SpeedProfile {
   void limitForBrakingAndTurns() {
     double remaining = 0;
     double exitSpeed = 0;
+
     for (int i = points.size() - 2; i > 0; i--) {
       var point = points.get(i);
       double distance = points.get(i + 1).position.getDistance(point.position);
@@ -48,7 +49,10 @@ final class SpeedProfile {
   }
 
   private double turnSpeed(double curvature) {
-    if (curvature == 0) return Double.POSITIVE_INFINITY;
+    if (curvature == 0) {
+      return Double.POSITIVE_INFINITY;
+    }
+
     return Math.min(
         Math.sqrt(model.trackingAcceleration() / curvature), model.steerRate() / curvature);
   }
@@ -56,6 +60,7 @@ final class SpeedProfile {
   // 从实测初速往前算，在削峰前剔除出弯时加不到的速度。
   void limitForAcceleration() {
     double entrySpeed = Math.hypot(velocity.vx, velocity.vy);
+
     for (int i = 1; i < points.size() - 1; i++) {
       var point = points.get(i);
       double distance = point.position.getDistance(points.get(i - 1).position);
@@ -70,14 +75,23 @@ final class SpeedProfile {
     int last = points.size() - 1;
     double[] square = new double[last + 1];
     square[0] = velocity.vx * velocity.vx + velocity.vy * velocity.vy;
-    for (int i = 1; i < last; i++) square[i] = points.get(i).maxV * points.get(i).maxV;
+
+    for (int i = 1; i < last; i++) {
+      square[i] = points.get(i).maxV * points.get(i).maxV;
+    }
+
     double step = points.getLast().distanceAlongPath / last;
+
     for (int i = 1; i < last; i++) {
       var point = points.get(i);
       int span = (int) Math.round(point.maxV / model.gains().kpXy() / step);
       span = Math.min(span, Math.min(i, last - i));
       double sum = square[i];
-      for (int j = 1; j <= span; j++) sum += square[i - j] + square[i + j];
+
+      for (int j = 1; j <= span; j++) {
+        sum += square[i - j] + square[i + j];
+      }
+
       point.maxV = Math.min(point.maxV, Math.sqrt(sum / (2 * span + 1)));
     }
   }
@@ -88,6 +102,7 @@ final class SpeedProfile {
     for (int i = 1; i < points.size() - 1; i++) {
       var point = points.get(i);
       var limit = point.constraints;
+
       if (point.maxV < limit.maxVelocityMPS()) {
         point.constraints =
             new PathConstraints(
@@ -97,11 +112,13 @@ final class SpeedProfile {
                 limit.maxAngularAccelerationRadPerSecSq());
       }
     }
+
     return path.generateTrajectory(velocity, heading, model.config());
   }
 
   private static double[] calculateCurvatures(List<PathPoint> points) {
     double[] curvature = new double[points.size()];
+
     for (int i = 1; i < points.size() - 1; i++) {
       var before = points.get(i - 1).position;
       var position = points.get(i).position;
@@ -111,13 +128,17 @@ final class SpeedProfile {
       double turn = leaving.minus(entering).getRadians();
       curvature[i] = 2 * Math.abs(Math.sin(turn)) / before.getDistance(after);
     }
+
     return curvature;
   }
 
   // 两个方向共用相邻点的已知速度。解 (κv²)² + ((v² - 已知速度²) / 2s)² ≤ a²。
   private static double reachableSpeed(
       double limit, double adjacentSpeed, double distance, double curvature, double accel) {
-    if (!(limit > adjacentSpeed)) return limit;
+    if (!(limit > adjacentSpeed)) {
+      return limit;
+    }
+
     double adjacentSquared = adjacentSpeed * adjacentSpeed;
     double twiceDistance = 2 * distance;
     double bend = curvature * twiceDistance;
@@ -125,6 +146,7 @@ final class SpeedProfile {
     double root =
         (1 + bend * bend) * available * available - bend * bend * adjacentSquared * adjacentSquared;
     double allowed = (adjacentSquared + Math.sqrt(Math.max(0, root))) / (1 + bend * bend);
+
     return Math.min(limit, Math.sqrt(allowed));
   }
 

@@ -18,7 +18,10 @@ public final class Passage {
       for (double opening : new double[] {1.1, 1.0}) {
         boolean contact = touches(width, opening);
         System.out.printf("width=%.2f m opening=%.2f m contact=%b%n", width, opening, contact);
-        if (contact != (width == .90 && opening == 1.0)) throw new AssertionError("通道净空不符");
+
+        if (contact != (width == .90 && opening == 1.0)) {
+          throw new AssertionError("通道净空不符");
+        }
       }
     }
   }
@@ -28,6 +31,7 @@ public final class Passage {
       for (int side : new int[] {-1, 1}) {
         arena.box("side" + side, new Pose(2, side * (opening + 1) / 2, 0), .5, 1);
       }
+
       var wheels =
           List.of(new Wheel(.3, .3), new Wheel(.3, -.3), new Wheel(-.3, .3), new Wheel(-.3, -.3));
       var vehicle =
@@ -47,10 +51,17 @@ public final class Passage {
               Underbody.estimate(.2, .05, 10, .9, width, .2, List.of()));
       var car =
           arena.car("demo", vehicle, new Pose(0, 0, Math.toRadians(10)), new Velocity(2, 0, 0));
+
       while (arena.time() < 2) {
-        if (!arena.step().isEmpty()) return true;
+        if (!arena.step().isEmpty()) {
+          return true;
+        }
       }
-      if (car.state().pose().x() < 3.9) throw new AssertionError("未穿过通道");
+
+      if (car.state().pose().x() < 3.9) {
+        throw new AssertionError("未穿过通道");
+      }
+
       return false;
     }
   }

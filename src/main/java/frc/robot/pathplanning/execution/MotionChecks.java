@@ -13,6 +13,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class MotionChecks {
   private static final double MAX_TRACKING_ERROR_METERS = .25;
+
   private final RouteGoal goal;
   private final NavigationGrid map;
   private final double budgetSeconds;
@@ -31,7 +32,10 @@ public final class MotionChecks {
   }
 
   public boolean shortSegmentClear(Pose2d current) {
-    if (!goal.nearby(current)) return true;
+    if (!goal.nearby(current)) {
+      return true;
+    }
+
     return goal.canTraverse(map, current.getTranslation(), goal.target().getTranslation());
   }
 
@@ -46,15 +50,25 @@ public final class MotionChecks {
 
   public boolean advanceMotion(Pose2d pose) {
     var current = pose.getTranslation();
-    if (!goal.canTraverse(map, previous, current)) return false;
+
+    if (!goal.canTraverse(map, previous, current)) {
+      return false;
+    }
+
     previous = current;
     return true;
   }
 
   public boolean advanceReference(Pose2d pose, Step step) {
     var target = step.reference().pose().getTranslation();
-    if (!goal.canTraverse(map, pose.getTranslation(), target)) return false;
-    if (!goal.canTraverse(map, previousTarget, target)) return false;
+
+    if (!goal.canTraverse(map, pose.getTranslation(), target)) {
+      return false;
+    }
+    if (!goal.canTraverse(map, previousTarget, target)) {
+      return false;
+    }
+
     previousTarget = target;
     return true;
   }
@@ -71,6 +85,7 @@ public final class MotionChecks {
     var stop = goal.points().get(number - 1).pose();
     double distance = stop.getTranslation().getDistance(pose.getTranslation());
     double angle = Math.abs(stop.getRotation().minus(pose.getRotation()).getRadians());
+
     return distance <= TrajectoryConfig.SETTLE_POSITION_METERS
         && angle <= TrajectoryConfig.SETTLE_ANGLE_RADIANS
         && isStationary(speed);

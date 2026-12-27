@@ -6,11 +6,11 @@
 
 **查车什么时候能走，先读 [PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L40)。** 训练在 Utility 选 `practice-pathfind` 或 `practice-three-post`。手柄 Back 和单点训练共用地图终点。两车与桌面共用相同的软件路径。当前没有比赛 Auto 选项，旧 Auto ID 需重新选择。
 
-**验证结论**　本机 410 项通过，30 个整车场景各有通过记录。默认三桩跨批次 31/36，最后一组 5/5。默认重启 3/6，最近两次因里程计间断停车。停车真值超差和物理丢时也有记录，尚不能认为稳定。现场没有部署、接入或操作任何一台车。以下行驶结果均来自桌面仿真。没有更改默认增益、停车容差、底盘限流或定位时限。
+**验证结论**　本机 410 项通过，30 个整车场景各有通过记录。默认三桩跨批次 31/36，最后一组 5/5。默认重启 3/6，最近两次因里程计间断停车。停车真值超差和物理丢时也有记录，尚不能认为稳定。现场没有部署、接入或操作任何一台车。以下行驶结果均来自桌面仿真。没有更改默认增益、停车容差、底盘限流或定位时限。评审后的[排版复查](tasks.md#排版复查)通过 Spotless，本机未另跑整车场景。
 
 ## 一　看懂车什么时候发速
 
-旧实现读完 [run](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/commands/drive/PathfindToPose.java#L272) 后，需要到 `DriveCommands.applyMotion` 找速度出口，再回到命令查 `resolveTarget → solveVelocity → passGate`，最后返回模板确认会不会发速。现在顺着同一个命令的头两个方法读。下方省略注解。
+旧实现读完 [run](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/commands/drive/PathfindToPose.java#L272) 后，需要到 `DriveCommands.applyMotion` 找速度出口，再回到命令查 `resolveTarget → solveVelocity → passGate`，最后返回模板确认会不会发速。现在顺着同一个命令的头两个方法读。下方省略注解，代码摘录和行数取自[功能验收时的版本](https://github.com/yuhao1118/frc-2027/tree/0f17f770a9e99788f8151f5751c7a47f06ac0b9d)。[当前实现](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L40-L108)已展开单行分支，全文件从 370 行变为 536 行。
 
 ```java
 public void run(Coroutine coroutine) {
@@ -48,21 +48,21 @@ private boolean followSegment(Coroutine coroutine, TrajectorySegment segment) {
 }
 ```
 
-- **一趟归命令。** [等待候选](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L138)每拍至多调一次 `planner.poll`，按等待、搜索错误、无效任务或已就绪处理。等路或等动作放行都要停车。总预算 14 秒，单次等路 1 秒。多圈轨迹交付时停车，下一拍重验后再跟。取消和故障经 [onExit](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L102) 停车、清搜索、撤回未完成动作。
+- **一趟归命令。** [等待候选](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L222)每拍至多调一次 `planner.poll`，按等待、搜索错误、无效任务或已就绪处理。等路或等动作放行都要停车。总预算 14 秒，单次等路 1 秒。多圈轨迹交付时停车，下一拍重验后再跟。取消和故障经 [onExit](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java#L164) 停车、清搜索、撤回未完成动作。
 - **每拍只用一份参考。** 判门可把内部进度对齐到下一拍，几何检查、跟偏、记录与本拍速度仍使用同一个采样。末门先交动作，失败会在报成功和发速度前退出。手柄接管、失去定位或超过预算，均不能拿上一拍结果继续走。
 - **三种建段入口。** 近点校验直线后立即返回，远点等原生搜索，带门任务逐拍接门、预检所有段、只交付下一停车段。每次放行都从实测位置重算。三种来源得到同一个 `TrajectorySegment`，后面只有这一套跟随与退出顺序。
 
 **设计模式在代码里怎么认。** [三个静态工厂](../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java#L55)把近点、远点和带门结果适配为同一个 `sample(phase)`。近点返回终点和零前馈，带自转的段按时间叠加朝向。`Command` 只向跟随器取一步结果，完全不用识别目标类别来选速度算法。
 
-**同一条线在不同任务中可以有不同答案。** [通行策略](../../src/main/java/frc/robot/pathplanning/input/RouteGoal.java#L78)只有 `map.isSegmentFree(a, b) && allowsSegment.test(a, b)`。[三桩](../../src/main/java/frc/robot/opmode/utility/pathfinding/ThreePostGoal.java#L31)注入额外净距。比如[从 (1.1, 5) 到 (3, 5) m](../../src/test/java/frc/robot/opmode/utility/pathfinding/ThreePostGoalTest.java#L102)，原图允许，三桩任务因线段穿过桩心而拒绝。新目标可以收紧通行条件，不能取消地图上的障碍。
+**同一条线在不同任务中可以有不同答案。** [通行策略](../../src/main/java/frc/robot/pathplanning/input/RouteGoal.java#L86)只有 `map.isSegmentFree(a, b) && allowsSegment.test(a, b)`。[三桩](../../src/main/java/frc/robot/opmode/utility/pathfinding/ThreePostGoal.java#L39)注入额外净距。比如[从 (1.1, 5) 到 (3, 5) m](../../src/test/java/frc/robot/opmode/utility/pathfinding/ThreePostGoalTest.java#L125)，原图允许，三桩任务因线段穿过桩心而拒绝。新目标可以收紧通行条件，不能取消地图上的障碍。
 
 ### 从场边问题反查文件
 
 | 要改或查什么 | 打开哪里就够 | 不需要跟着改什么 |
 | --- | --- | --- |
 | 这拍过门后还会发速吗 | 上述命令的 `followSegment → deliverGate`，1 份文件。查某门具体动作再看调用方对 [GateActions](../../src/main/java/frc/robot/pathplanning/execution/GateActions.java) 的绑定 | 规划、限速和日志 |
-| 降低单点两弯间的峰值 | [timeLiveGoal](../../src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java#L75) 与相邻的 `timeSection` 决定应用范围。公式在 [SpeedProfile.reduceSpeedPeaks](../../src/main/java/frc/robot/pathplanning/planner/SpeedProfile.java)，共 2 份 | 三桩、过门、反馈和手柄。跟随中的制动另看 [TrajectoryVelocity](../../src/main/java/frc/robot/pathplanning/follower/TrajectoryVelocity.java) |
-| 只调这一趟的平移或航向 | [ThreePost.readFeedback](../../src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java#L87) 锁定本次输入。跟随帧核 `Pathfinding/KpXy、KpHeading` | 标称进度计算、建轨和停车阈值 |
+| 降低单点两弯间的峰值 | [timeLiveGoal](../../src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java#L94) 与相邻的 `timeSection` 决定应用范围。公式在 [SpeedProfile.reduceSpeedPeaks](../../src/main/java/frc/robot/pathplanning/planner/SpeedProfile.java)，共 2 份 | 三桩、过门、反馈和手柄。跟随中的制动另看 [TrajectoryVelocity](../../src/main/java/frc/robot/pathplanning/follower/TrajectoryVelocity.java) |
+| 只调这一趟的平移或航向 | [ThreePost.readFeedback](../../src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java#L90) 锁定本次输入。跟随帧核 `Pathfinding/KpXy、KpHeading` | 标称进度计算、建轨和停车阈值 |
 | 换一个赛季目标 | 按 [ThreePostGoal](../../src/main/java/frc/robot/opmode/utility/pathfinding/ThreePostGoal.java) 提供已有语义的 `RouteGoal`。在相应 OpMode 或绑定中选择它，外部来源需记录输入 | 现有命令、跟随器和 Drive。新寻路算法放 `planner`，继续交付段 |
 | 查电压恢复后何时解除保护 | [PowerManager.updateProtection](../../src/main/java/frc/robot/subsystems/power/PowerManager.java) | 只改方法名和唯一调用，保护顺序、档位和设备写入不变 |
 
@@ -104,7 +104,7 @@ private boolean followSegment(Coroutine coroutine, TrajectorySegment segment) {
 
 **哪些检查留在了哪里。** 开局把部署图与原图比对，按文件和点号报告编辑错误。装配命令时只核一次目标和约束是否符合这张图。每拍只读地图已就绪的标志来决定故障优先级。搜索返回的候选、圆角和新接入点会改变实际路线，所以仍须检查通行性。NT 数值只在启动时读。有限正数做乘法仍可能溢出，需要在角速度限幅掩盖错误前拒绝。取消、动作和停稳用当前输入。
 
-断站时 WPILib 2027 alpha-8 的 `OpModeRobot.loopFunc` 将选项置零、关闭当前实例。`DriverStationBackend.isEnabled` 要求驾驶站在线，Commands v3 的 `Scheduler.run` 在推进协程前取消失去作用域或不能运行的命令。删掉绕过框架向已关闭命令问预览的场景，直接检查取消及停车。FMS 和急停会影响训练资格，保留在 Utility。框架在创建选项时会立即调一次 [disabledPeriodic](../../src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java#L39)，即使此时机器人已启动。保留停用判断，避免把这次调用当成停稳预览。近点建好前协程没有让出，复用起步读数，跨拍才查位姿连续性。到门当拍已有停稳结论，等待放行跨拍后才再次查位姿与速度。没有动作则不重复询问同一拍的动作失败状态。
+断站时 WPILib 2027 alpha-8 的 `OpModeRobot.loopFunc` 将选项置零、关闭当前实例。`DriverStationBackend.isEnabled` 要求驾驶站在线，Commands v3 的 `Scheduler.run` 在推进协程前取消失去作用域或不能运行的命令。删掉绕过框架向已关闭命令问预览的场景，直接检查取消及停车。FMS 和急停会影响训练资格，保留在 Utility。框架在创建选项时会立即调一次 [disabledPeriodic](../../src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java#L40)，即使此时机器人已启动。保留停用判断，避免把这次调用当成停稳预览。近点建好前协程没有让出，复用起步读数，跨拍才查位姿连续性。到门当拍已有停稳结论，等待放行跨拍后才再次查位姿与速度。没有动作则不重复询问同一拍的动作失败状态。
 
 ## 二　整车测量
 
@@ -128,7 +128,7 @@ private boolean followSegment(Coroutine coroutine, TrajectorySegment segment) {
 | 8cc74bc8 | 12.840 | 6.0022 | 0.1069 | 0.1190 | 0.0096 / 0.781 | 6.409 | 1 / 1,283，30.170 |
 | be300b49 | 12.872 | 6.0013 | 0.1129 | 0.1069 | 0.0105 / 0.479 | 6.039 | 1 / 1,286，30.137 |
 
-表中的十次改后样本都在 14 s 内，旋转满足 2160° ±1.5°，最大跟偏低于 0.25 m。同步工作按 [timing](../../src/simtest/java/frc/robot/course/PathfindChecks.java#L508) 计算，整车超周期另列。以 f0023c5b 为例，整车最长拍在开始等路时，同拍 `SubmitMs` 为 1.409 ms。各次输入时刻、估计与供电有差别，不能由这些数推断提速。其他批次的失败见下文。
+表中的十次改后样本都在 14 s 内，旋转满足 2160° ±1.5°，最大跟偏低于 0.25 m。同步工作按 [timing](../../src/simtest/java/frc/robot/course/PathfindChecks.java#L607) 计算，整车超周期另列。以 f0023c5b 为例，整车最长拍在开始等路时，同拍 `SubmitMs` 为 1.409 ms。各次输入时刻、估计与供电有差别，不能由这些数推断提速。其他批次的失败见下文。
 
 ![绕过第一根桩后，车沿青色参考驶向下一段](assets/three-post.png)
 
@@ -185,7 +185,7 @@ private boolean followSegment(Coroutine coroutine, TrajectorySegment segment) {
 | 默认三桩 abbdd160 | 1047507.592713 s 物理丢时由 0 变为 1 ms，下一拍累计 9 ms | 命令成功，整车失败。下一组首趟通过 |
 | 默认三桩 5403c3d6 | 见图 4。退出时真值比估计偏了约 0.87°，650 ms 后仍有 1.742° | 未用真值参与控制。复测 53b13ca3 通过 |
 | NT 重启 66f06eb4 | 第二趟已采用 5.5 / 4.5。1047542.050979 s 时底盘输入年龄 70.29 ms，仿真真值与估计分别在 (2.256, 3.967)、(2.397, 4.046) m。第 8 门真值最近 16.15 cm | 1047542.301343 s 跟偏 0.2743 m，`TRACKING_ERROR` 停车。未把采样间断归因于参数 |
-| 重启 47d22f74、复测 bb01d296 | 第二趟分别已过 5、0 门，相邻里程计时间戳相差 101.657、108.595 ms。两次均在新数据到达时从 VISION 降到 ODOMETRY | 按[原有 100 ms 条件](../../src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java#L221)中断定位历史。命令报 `POSE_NOT_PRECISE`，同拍 Idle。默认重启共 3/6，最后两次均未完成 |
+| 重启 47d22f74、复测 bb01d296 | 第二趟分别已过 5、0 门，相邻里程计时间戳相差 101.657、108.595 ms。两次均在新数据到达时从 VISION 降到 ODOMETRY | 按[原有 100 ms 条件](../../src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java#L234)中断定位历史。命令报 `POSE_NOT_PRECISE`，同拍 Idle。默认重启共 3/6，最后两次均未完成 |
 
 ![命令判成功时，融合航向仍在容差内，仿真真值已超出 1.5 度](assets/heading.png)
 
@@ -200,7 +200,7 @@ private boolean followSegment(Coroutine coroutine, TrajectorySegment segment) {
 ### 本机检查
 
 - `./gradlew --offline --max-workers=2 --console=plain build :simChecks simScenarios --continue`。机器人 348、仿真库 54、驾驶站 8，共 410 项，失败与跳过均为 0。清单保留 30 项。`build :simChecks -PtestTier=withSpecial --continue` 另跑一次，348 + 52 + 8，共 408 项。两组重叠，不相加。
-- [负坐标样例](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L297)将查询和目标平移 (−16.125, −3.125) m，按 0、1/2、1 三处还原采样，比较位置、方向、速度和时长。真实年度地图未改。A、B、SIM 在分开的进程用假设备和官方搜索类，重复装配共用一个搜索线程。无图、REPLAY 均不建。
+- [负坐标样例](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L345)将查询和目标平移 (−16.125, −3.125) m，按 0、1/2、1 三处还原采样，比较位置、方向、速度和时长。真实年度地图未改。A、B、SIM 在分开的进程用假设备和官方搜索类，重复装配共用一个搜索线程。无图、REPLAY 均不建。
 - 用 [field.properties](../../src/main/navigation/field.properties) 换四次配置，执行 `jar stageDeploy stageSimDeploy stageTestFiles :test --tests '*FieldGridTest.selectedDeployTreeMatchesBuildAndField'`。用 `jar tf`、`javap -c` 和逐字节比对复核本车原图、部署副本、源码备份、两个寻路选项和三项响应。完整练习图菜单为 Auto 0、Utility 14、Teleop 1。短程和年度少三桩。驾驶站仍可能保留旧 ID，旧选择明确失败。
 - 配置分别为本车完整 / 桌面短程、本车短程 / 桌面完整、本车 2025 / 桌面短程、恢复两端完整。两端文件数分别为 3/2、2/3、2/2、3/3。拒绝年度加短程和不存在的课程。只在完整场附编辑文件。试验发现原先打包要求它必须存在，已改成按文件名收录。临时移走后，单点 18a0c706 和 Back 2344937a 完成，三桩 8627cdd8 预览报 `INVALID_TASK`。已还原输入并核对两份副本。
 - 近点 f1f04dff，`run -Pscenario=pathfind-utility -PsimWorld=practice -Dfrc.sim.pose=14.90,4,0`。原整车判据专门验证远点必须收到候选，近点直接看源日志。距目标 0.30 m，1048600.061924 s 请求号从 0 变 1，当拍 SETTLING，NewPath 始终为 false。0.930 s 后 SUCCESS、Idle，末帧距目标约 9.4 mm。

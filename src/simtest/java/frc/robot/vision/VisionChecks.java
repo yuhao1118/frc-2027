@@ -22,6 +22,7 @@ public final class VisionChecks {
     run.checkMode("TELEOPERATED", "Teleop");
     var options = WorldOptions.read(Exercise.VISION);
     var active = run.active();
+
     assertEquals("NORMAL", active.getFirst().output("RobotState/Power/Profile"), "起步保护档不一致");
     var last = active.getLast();
     int forward = find(active, 0, "前进", f -> f.number("Driver/Forward") > .4);
@@ -33,6 +34,7 @@ public final class VisionChecks {
     var endpoint = ArenaChecks.truth(active.get(stopped));
     double out = turn.getX() - ArenaChecks.truth(active.get(forward)).getX();
     double back = turn.getX() - endpoint.getX();
+
     assertTrue(out > .5 && back > .5, "双向行程不足");
     assertTrue(active.get(reverse).modelSpeed() < .10);
     assertTrue(last.time() - active.get(stopped).time() > .4);
@@ -46,23 +48,43 @@ public final class VisionChecks {
     var angles = new ArrayList<Double>();
     double wrong = 0, unhealthy = 0, limited = 0, precise = 0;
     double worstParked = 0, worstAngle = 0;
+
     for (int i = 0; i < active.size(); i++) {
       var frame = active.get(i);
       var truth = ArenaChecks.truth(frame);
       var pose = frame.pose("RobotState/Pose/FusedPose");
       double dt = 0;
-      if (i + 1 < active.size()) dt = active.get(i + 1).time() - frame.time();
+
+      if (i + 1 < active.size()) {
+        dt = active.get(i + 1).time() - frame.time();
+      }
+
       assertTrue(dt >= 0 && dt < .2);
       double error = distance(truth, pose);
+
       if (frame.flag("RealOutputs/RobotState/Pose/Precise")) {
         precise += dt;
-        if (error > .10) wrong += dt;
+
+        if (error > .10) {
+          wrong += dt;
+        }
       }
-      if (!frame.flag("RealOutputs/RobotState/Pose/Healthy")) unhealthy += dt;
-      if (!frame.output("RobotState/Power/Profile").equals("NORMAL")) limited += dt;
+
+      if (!frame.flag("RealOutputs/RobotState/Pose/Healthy")) {
+        unhealthy += dt;
+      }
+
+      if (!frame.output("RobotState/Power/Profile").equals("NORMAL")) {
+        limited += dt;
+      }
+
       assertNull(frame.data().get("RealOutputs/Drive/PoseReset"));
       assertEquals(0, frame.integer("RealOutputs/Simulation/Arena/ContactCount"));
-      if (i < forward) continue;
+
+      if (i < forward) {
+        continue;
+      }
+
       if (i < stopped) {
         translation.add(error);
         angles.add(angle(truth, pose));
@@ -72,6 +94,7 @@ public final class VisionChecks {
         worstAngle = Math.max(worstAngle, angle(truth, endpoint));
       }
     }
+
     var finalPose = ArenaChecks.truth(last);
     System.out.printf(
         "机位 %s %s %d，前进 %.4f m 后退 %.4f m，活动 %.5f s，沿途 P95 %.6f m / %.5f deg，停车漂移 %.6f m / %.5f deg，停车最大 %.6f m / %.5f deg，精定位 %.5f s，错误许可 %.5f s，失效 %.5f s，限流 %.5f s%n",

@@ -19,6 +19,7 @@ public final class ControlsAssembly {
     if (mode == Mode.REPLAY) {
       return new DriverIO() {};
     }
+
     return new DriverIOGamepad(0);
   }
 }

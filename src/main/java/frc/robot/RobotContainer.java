@@ -76,8 +76,11 @@ public final class RobotContainer implements AutoCloseable {
 
   static SimHardware loadSimHardware() {
     var services = ServiceLoader.load(SimHardware.class).stream().toList();
-    if (services.size() != 1)
+
+    if (services.size() != 1) {
       throw new IllegalStateException("SIM 需要唯一的设备接线，实际找到 " + services.size());
+    }
+
     return services.getFirst().get();
   }
 
@@ -98,6 +101,7 @@ public final class RobotContainer implements AutoCloseable {
 
   private final PoseState poseState;
   private final HealthState healthState;
+
   private final Drive drive;
   private final PowerManager power;
   private final TalonFXLimitWriter limitWriter;
@@ -109,6 +113,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Lights lights;
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
+
   private final Grid grid;
   private final PathfindingAssembly pathfinding;
   private final RouteGoal mapGoal;
@@ -127,6 +132,7 @@ public final class RobotContainer implements AutoCloseable {
     this.hardware = modules.hardware();
     this.elevator = modules.elevator();
     this.lights = modules.lights();
+
     this.superstructure = new Superstructure(elevator);
     this.power =
         new PowerManager(
@@ -135,6 +141,7 @@ public final class RobotContainer implements AutoCloseable {
             modules.powerState(),
             superstructure::powerIntent,
             List.of(drive::powerUsage, elevator::powerUsage));
+
     this.healthState =
         new HealthState(
             poseState,
@@ -143,6 +150,7 @@ public final class RobotContainer implements AutoCloseable {
             () -> RobotState.isTeleopEnabled() && !controls.connected(),
             List.of(drive::limitReadIssues, elevator::limitReadIssues));
     this.robotComponentState = new RobotComponentState(elevator::positionMeters);
+
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
@@ -151,6 +159,7 @@ public final class RobotContainer implements AutoCloseable {
     grid = modules.grid();
     mapGoal = RouteGoal.toPose(PathfindingOpModes.MAP_GOAL, grid.goal());
     threePostGoal = ThreePostGoal.load(grid, new ChoreoWaypoints());
+
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(controls, field, lights, superstructure, pathfinding, mapGoal);
   }
@@ -167,30 +176,36 @@ public final class RobotContainer implements AutoCloseable {
     var poseState = new PoseState(Timer::getTimestamp);
     var powerState = new PowerState();
     TalonFXLimitWriter limitWriter = null;
+
     if (mode != Mode.REPLAY) {
       limitWriter = new TalonFXLimitWriter();
     }
+
     Drive drive = null;
     Vision vision = null;
     Lights lights = null;
     Elevator elevator = null;
     PowerIO power = null;
     SimHardware hardware = null;
+
     try {
       var chassis =
           DriveAssembly.create(
               mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter);
       drive = chassis.drive();
+
       var cameras =
           VisionAssembly.create(mode, visionConfig, layout.field(), drive, Timer::getTimestamp);
       vision = cameras.vision();
       lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
       var controls = ControlsAssembly.create(mode, ALLIANCE);
+
       var lift =
           ElevatorAssembly.create(
               mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter);
       elevator = lift.elevator();
       power = PowerAssembly.createIO(mode);
+
       if (mode == Mode.SIM) {
         hardware = loadSimHardware();
         hardware.connect(
@@ -200,6 +215,7 @@ public final class RobotContainer implements AutoCloseable {
             PowerAssembly.simulatedAddress(),
             layout.field());
       }
+
       var grid = FieldAssembly.loadGrid(mode, layout);
       return new RobotContainer(
           poseState,
@@ -295,12 +311,17 @@ public final class RobotContainer implements AutoCloseable {
 
   /** 固定顺序独立于调度器，保证输入先于调度。 */
   public void beforeScheduler() {
-    if (hardware != null) hardware.beforeInputs();
+    if (hardware != null) {
+      hardware.beforeInputs();
+    }
+
     controls.update();
     elevator.readInputs();
+
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
     vision.updateInputs();
+
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
     planner.readInputs();
@@ -313,6 +334,7 @@ public final class RobotContainer implements AutoCloseable {
     power.publishState();
     drive.writeOutputs();
     elevator.writeOutputs();
+
     // 持久灯效续租在 Lights.render 内部完成；机器人组件和道具状态在末端更新。
     lights.render();
     robotComponentState.update();

@@ -43,11 +43,13 @@ public final class FakeDriveIO implements DriveIO {
     inputs.pose = pose;
     inputs.velocity = measuredVelocity;
     inputs.connected = connected;
+
     for (int i = 0; i < 8; i++) {
       inputs.limitStatus[i] = limitStatus[i];
       inputs.supplyValid[i] = connected;
       inputs.supplyCurrentAmps[i] = 1 + i;
     }
+
     inputs.odometryValid = odometryValid;
     inputs.deviceReset = deviceReset;
     inputs.timestampSeconds = Timer.getTimestamp() + timestampOffset;

@@ -28,13 +28,19 @@ final class PowerIOReal implements PowerIO {
     inputs.connected = false;
     inputs.voltageVolts = 0;
     inputs.totalCurrentAmps = 0;
-    if (module == null) return;
+
+    if (module == null) {
+      return;
+    }
+
     try {
       inputs.voltageVolts = module.getVoltage();
     } catch (UncleanStatusException unavailable) {
       return;
     }
+
     inputs.connected = Double.isFinite(inputs.voltageVolts) && inputs.voltageVolts >= 4;
+
     // 总电流仅供诊断，单独读失败不能丢掉有效的低压样本。
     try {
       inputs.totalCurrentAmps = module.getTotalCurrent();
@@ -45,6 +51,8 @@ final class PowerIOReal implements PowerIO {
 
   @Override
   public void close() {
-    if (module != null) module.close();
+    if (module != null) {
+      module.close();
+    }
   }
 }

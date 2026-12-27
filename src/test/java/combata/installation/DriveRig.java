@@ -36,11 +36,15 @@ public final class DriveRig implements AutoCloseable {
   public DriveRig(DriveIOSim io, Pose2d pose, boolean reversed) {
     var config = DriveConfig.combatA();
     var spec = ChassisAssembly.nominal(config);
+
     // 反装时用无摩擦地面隔离其余三轮的拖动。
     if (reversed) {
       spec = ChassisAssembly.build(config, 1, 0, 0, .10);
       ports = reverseFirst(io.ports());
-    } else ports = MotorWiring.drive(io.ports());
+    } else {
+      ports = MotorWiring.drive(io.ports());
+    }
+
     car =
         world.car(
             "Robot", spec, new Pose(pose.getX(), pose.getY(), pose.getRotation().getRadians()));
@@ -52,7 +56,11 @@ public final class DriveRig implements AutoCloseable {
 
   private void tick() {
     car.drive(ports.readOutputs(RoboRioSim.getVInVoltage()));
-    for (int step = 0; step < 5; step++) world.step();
+
+    for (int step = 0; step < 5; step++) {
+      world.step();
+    }
+
     state = car.state();
     ports.writeSensors(state, PhysicsLoop.PERIOD);
   }
@@ -78,19 +86,24 @@ public final class DriveRig implements AutoCloseable {
             TunerConstants6766.BackRight);
     var wheels = new ArrayList<Wheel>();
     var motor = DCMotor.getKrakenX60Foc(1);
+
     for (int i = 0; i < 4; i++) {
       var c = configs.get(i);
       var p = devices.modules().get(i);
       var mount = Mount.nominal(c);
-      if (i == 0)
+
+      if (i == 0) {
         mount =
             new Mount(
                 !mount.driveClockwise(),
                 mount.steerClockwise(),
                 mount.encoderClockwise(),
                 mount.encoderOffsetTurns());
+      }
+
       wheels.add(new Wheel(p.drive(), p.steer(), p.encoder(), c, mount, motor, motor));
     }
+
     return new PhoenixSwerve(devices.pigeon(), wheels);
   }
 

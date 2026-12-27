@@ -21,6 +21,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class AssistDriveAlongLine implements Command, Motion<DriveRequest, Pose2d> {
   private static final double MAX_LATERAL_MPS = 1.0;
+
   private final Options options = Options.held();
   private final Drive drive;
   private final PoseState poseState;
@@ -57,9 +58,13 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
     Logger.recordOutput("Assist/TargetPose", target);
     Logger.recordOutput("Assist/AtGoal", false);
     Logger.recordOutput("Assist/Result", result.name());
+
     while (result == Result.RUNNING) {
       DriveCommands.applyMotion(drive, poseState, this);
-      if (result == Result.RUNNING) coroutine.yield();
+
+      if (result == Result.RUNNING) {
+        coroutine.yield();
+      }
     }
   }
 
@@ -70,14 +75,17 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
   @Override
   public Optional<DriveRequest> readInput(Pose2d pose) {
     var input = driver.get();
+
     if (!DriveCommands.valid(input) || !poseState.precise()) {
       result = Result.FAULT;
       return Optional.empty();
     }
+
     if (DriveCommands.lateralOverride(input, target.getRotation())) {
       result = Result.MANUAL_OVERRIDE;
       return Optional.empty();
     }
+
     return Optional.of(input);
   }
 
@@ -87,11 +95,14 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
     var offset = pose.relativeTo(target);
     double angle = target.getRotation().minus(pose.getRotation()).getRadians();
     double now = clock.getAsDouble();
+
     updateAlignment(now, -offset.getY(), angle);
+
     if (!onLine && now >= deadline) {
       result = Result.TIMEOUT;
       return Optional.empty();
     }
+
     return Optional.of(offset);
   }
 
@@ -101,12 +112,14 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
     double scale = input.slow() ? .25 : 1;
     double limit = Math.min(options.maxSpeed(), drive.driveModel().maxVelocity()) * scale;
     double forward = Math.clamp(inTargetFrame(joystick).vx, -limit, limit);
+
     // 先给纵向留足空间，剩余速度预算才用于自动纠偏。
     double remaining = Math.sqrt(Math.max(0, limit * limit - forward * forward));
     double maxSide = Math.min(remaining, MAX_LATERAL_MPS * scale);
     double side = Math.clamp(Drive.TRANSLATION_KP * -offset.getY(), -maxSide, maxSide);
     double angle = target.getRotation().minus(pose.getRotation()).getRadians();
     velocity = DriveCommands.ramp(drive, options, velocity, forward, side, angle);
+
     return Optional.of(velocity.toFieldRelative(target.getRotation()));
   }
 
@@ -122,7 +135,11 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
     var measured = inTargetFrame(poseState.getVelocity());
     boolean within =
         options.withinTolerance(Math.abs(error), angle, Math.abs(measured.vy), measured.omega);
-    if (!within && onLine) deadline = now + options.timeout();
+
+    if (!within && onLine) {
+      deadline = now + options.timeout();
+    }
+
     stableSince = DriveCommands.stableSince(within, stableSince, now);
     onLine = now - stableSince >= options.stableSeconds();
   }
@@ -137,7 +154,10 @@ public final class AssistDriveAlongLine implements Command, Motion<DriveRequest,
 
   @Override
   public void onExit() {
-    if (result == Result.RUNNING) result = Result.CANCELLED;
+    if (result == Result.RUNNING) {
+      result = Result.CANCELLED;
+    }
+
     result = DriveCommands.stop(drive, result);
     onLine = false;
     Logger.recordOutput("Assist/OnLine", false);

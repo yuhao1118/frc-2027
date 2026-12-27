@@ -49,6 +49,7 @@ public final class ControlBindings {
     var poseState = pathfinding.poseState();
     var alliance = pathfinding.alliance();
     var clock = pathfinding.clock();
+
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
     drive.setDefaultCommand(new TeleopDrive(drive, poseState, controls::driveRequest));
     var teleopConnected = new Trigger(() -> RobotState.isTeleopEnabled() && controls.connected());
@@ -79,10 +80,13 @@ public final class ControlBindings {
                       controls.suppressAssist();
                     })
                 .named("HoldHeading"));
+
     // 未配置对位点的场地不安装位置辅助，两个面键也不参与 Back 和保向的仲裁。
     var alignment = layout.alignmentPose();
+
     if (alignment.isPresent()) {
       controls.enableAlignment();
+
       for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
         new Trigger(() -> controls.assist() == mode)
             .whileTrue(
@@ -132,13 +136,16 @@ public final class ControlBindings {
         .executing(
             coroutine -> {
               var known = alliance.get();
+
               if (known.isEmpty()) {
                 Logger.recordOutput("Assist/Stage", "INACTIVE");
                 Logger.recordOutput("Assist/Result", "UNKNOWN_ALLIANCE");
                 drive.stop();
                 coroutine.park();
               }
+
               var target = FieldTransforms.forAlliance(blueTarget, known.get() == Alliance.RED);
+
               if (mode == Assist.LATERAL) {
                 var lateral =
                     new AssistDriveAlongLine(
@@ -161,6 +168,7 @@ public final class ControlBindings {
                     WithLights.decorate(
                         pose, lights, lights.alignAssistTask("assist-pose", pose::atGoal)));
               }
+
               controls.suppressAssist();
             })
         .named("Align/" + mode.name());

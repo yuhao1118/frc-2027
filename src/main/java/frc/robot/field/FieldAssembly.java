@@ -30,6 +30,7 @@ import org.wpilib.system.Filesystem;
 public final class FieldAssembly implements AutoCloseable {
   public static final String PRACTICE = "practice-v3";
   public static final String SHORT_COURSE = "pathfind-short";
+
   private final Field field;
   private final Flipper previous;
   private final int schema;
@@ -40,7 +41,11 @@ public final class FieldAssembly implements AutoCloseable {
     schema = startup.schema;
     layout = startup.layout;
     String course = "";
-    if (shortCourse()) course = SHORT_COURSE;
+
+    if (shortCourse()) {
+      course = SHORT_COURSE;
+    }
+
     definition = FieldDefinition.forLayout(layout, course);
     field = definition.loadField();
     previous = ChoreoAllianceFlipUtil.getFlipper();
@@ -57,15 +62,27 @@ public final class FieldAssembly implements AutoCloseable {
 
   /** 菜单首次发布和装配从同一处选图。REPLAY 等待源布局记录。 */
   public static String selectedLayout(Mode mode) {
-    if (mode == Mode.REPLAY) return "";
+    if (mode == Mode.REPLAY) {
+      return "";
+    }
+
     String world = FieldConstants.DEFAULT_FIELD;
-    if (mode == Mode.SIM) world = System.getProperty("frc.field", world);
+
+    if (mode == Mode.SIM) {
+      world = System.getProperty("frc.field", world);
+    }
+
     return FieldDefinition.forWorld(world, "").layoutId();
   }
 
   public static boolean selectedShortCourse(Mode mode) {
-    if (mode == Mode.REPLAY) return false;
-    if (mode == Mode.SIM) return SHORT_COURSE.equals(System.getProperty("frc.sim.course"));
+    if (mode == Mode.REPLAY) {
+      return false;
+    }
+    if (mode == Mode.SIM) {
+      return SHORT_COURSE.equals(System.getProperty("frc.sim.course"));
+    }
+
     return SHORT_COURSE.equals(FieldConstants.ROBOT_COURSE);
   }
 
@@ -79,10 +96,12 @@ public final class FieldAssembly implements AutoCloseable {
 
   static FieldAssembly start(String layout, boolean shortCourse) {
     var inputs = new Startup(layout);
+
     if (shortCourse) {
       require(PRACTICE.equals(layout), "短程训练布局不符");
       inputs.schema = 3;
     }
+
     Logger.processInputs("Field", inputs);
     return new FieldAssembly(inputs);
   }
@@ -99,17 +118,24 @@ public final class FieldAssembly implements AutoCloseable {
     public void toLog(LogTable table) {
       table.put("Schema", schema);
       table.put("LayoutId", layout);
-      if (schema == 3) table.put("Course", SHORT_COURSE);
+
+      if (schema == 3) {
+        table.put("Course", SHORT_COURSE);
+      }
     }
 
     @Override
     public void fromLog(LogTable table) {
       schema = table.get("Schema", 0);
       layout = table.get("LayoutId", "");
-      if (schema == 3 && layout.equals(PRACTICE) && SHORT_COURSE.equals(table.get("Course", "")))
+
+      if (schema == 3 && layout.equals(PRACTICE) && SHORT_COURSE.equals(table.get("Course", ""))) {
         return;
-      if (schema != 2 || layout.isBlank() || table.get("Course") != null)
+      }
+
+      if (schema != 2 || layout.isBlank() || table.get("Course") != null) {
         throw new IllegalArgumentException("缺失或未知的场地记录版本");
+      }
     }
   }
 
@@ -157,6 +183,7 @@ public final class FieldAssembly implements AutoCloseable {
       version = 1;
       layoutId = layout.layoutId();
       data = layout.definition.source();
+
       try {
         json = Files.readString(path);
         matched = json.equals(layout.sourceGrid());
@@ -188,15 +215,18 @@ public final class FieldAssembly implements AutoCloseable {
 
   public static Grid loadGrid(Mode mode, FieldAssembly layout) {
     var inputs = new MapInputs();
+
     if (mode != Mode.REPLAY) {
       var path = Filesystem.getDeployDirectory().toPath().resolve(FILE);
       Logger.recordOutput("Pathfinding/MapFile", path.toAbsolutePath().toString());
       inputs.read(layout, path);
     }
+
     Logger.processInputs("Pathfinding/Map", inputs);
     var map = validate(layout, inputs);
     Logger.recordOutput("Pathfinding/MapReady", map.ready());
     Logger.recordOutput("Pathfinding/MapError", map.error());
+
     return map;
   }
 
@@ -206,8 +236,12 @@ public final class FieldAssembly implements AutoCloseable {
 
   private String sourceGrid() throws IOException {
     String resource = "/navigation/" + definition.mapDirectory() + "/navgrid.json";
+
     try (var stream = FieldAssembly.class.getResourceAsStream(resource)) {
-      if (stream == null) throw new IOException(resource);
+      if (stream == null) {
+        throw new IOException(resource);
+      }
+
       return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
     }
   }
@@ -215,12 +249,14 @@ public final class FieldAssembly implements AutoCloseable {
   static Grid validate(FieldAssembly layout, MapInputs inputs) {
     var id = layout.layoutId();
     var goal = Pose2d.ZERO;
+
     try {
       require(id.equals(inputs.layoutId), "LayoutId " + inputs.layoutId);
       require(inputs.readError.isEmpty(), inputs.readError);
       require(inputs.version == 1 && inputs.matched, "navgrid identity");
       var data = layout.definition.navigation(inputs.data);
       goal = data.goal();
+
       return parseGrid(layout, inputs.json, data);
     } catch (IOException | RuntimeException failure) {
       return unavailable(goal, id + " " + FILE + " " + failure.getMessage());
@@ -231,10 +267,12 @@ public final class FieldAssembly implements AutoCloseable {
     double node = data.nodeMeters();
     var gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
     var root = gson.fromJson(json, JsonObject.class);
+
     require(root != null && root.has("field_size"), "missing field_size");
     var size = root.getAsJsonObject("field_size");
     double length = number(size, "x");
     double width = number(size, "y");
+
     require(
         Math.abs(length - layout.field().getFieldLength()) <= FIELD_TOLERANCE
             && Math.abs(width - layout.field().getFieldWidth()) <= FIELD_TOLERANCE,
@@ -244,15 +282,18 @@ public final class FieldAssembly implements AutoCloseable {
     int columns = (int) Math.ceil(length / node);
     var grid = readGrid(root.getAsJsonArray("grid"), rows, columns);
     var map = new Grid(layout.layoutId(), layout.definition.course(), data, data.goal(), grid, "");
+
     require(map.isCellFree(data.goal().getTranslation()), "blocked goal");
 
     // 部署图与源图可能一起放错，用本次记录的已知通行点和障碍点核对。
     for (var point : data.open()) {
       require(inField(point, length, width) && map.isCellFree(point), "open");
     }
+
     for (var point : data.blocked()) {
       require(inField(point, length, width) && !map.isCellFree(point), "blocked");
     }
+
     return map;
   }
 
@@ -265,24 +306,29 @@ public final class FieldAssembly implements AutoCloseable {
     require(value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber(), key);
     double n = value.getAsDouble();
     require(Double.isFinite(n) && n > 0, key);
+
     return n;
   }
 
   private static boolean[][] readGrid(JsonArray grid, int rows, int columns) {
     require(grid != null && grid.size() == rows, "grid height");
     var cells = new boolean[rows][columns];
+
     for (int y = 0; y < rows; y++) {
       var row = grid.get(y).getAsJsonArray();
       require(row.size() == columns, "grid width at row " + y);
+
       for (int x = 0; x < columns; x++) {
         var cell = row.get(x).getAsJsonPrimitive();
         require(cell.isBoolean(), "non-boolean cell");
         cells[y][x] = cell.getAsBoolean();
+
         if (x == 0 || x == columns - 1 || y == 0 || y == rows - 1) {
           require(cells[y][x], "open boundary");
         }
       }
     }
+
     return cells;
   }
 
@@ -309,8 +355,12 @@ public final class FieldAssembly implements AutoCloseable {
       this.goal = goal;
       this.occupied = occupied;
       this.error = error;
-      if (definition == null) node = 0;
-      else node = definition.nodeMeters();
+
+      if (definition == null) {
+        node = 0;
+      } else {
+        node = definition.nodeMeters();
+      }
     }
 
     public boolean matches(String id) {
@@ -351,7 +401,10 @@ public final class FieldAssembly implements AutoCloseable {
     }
 
     public int columns() {
-      if (!ready()) return 0;
+      if (!ready()) {
+        return 0;
+      }
+
       return occupied[0].length;
     }
 
@@ -373,7 +426,10 @@ public final class FieldAssembly implements AutoCloseable {
 
     /** 连线在 X、Y 投影内的每个占用格，还需在连线法向上与线段分离。擦过格角也拒绝。 */
     public boolean isSegmentFree(Translation2d a, Translation2d b) {
-      if (!isCellFree(a) || !isCellFree(b)) return false;
+      if (!isCellFree(a) || !isCellFree(b)) {
+        return false;
+      }
+
       double dx = b.getX() - a.getX();
       double dy = b.getY() - a.getY();
       double extent = node * (Math.abs(dx) + Math.abs(dy)) / 2;
@@ -381,14 +437,22 @@ public final class FieldAssembly implements AutoCloseable {
       int bottom = (int) Math.ceil(Math.min(a.getY(), b.getY()) / node) - 1;
       int right = cell(Math.max(a.getX(), b.getX()));
       int top = cell(Math.max(a.getY(), b.getY()));
+
       for (int y = bottom; y <= top; y++) {
         for (int x = left; x <= right; x++) {
-          if (!occupied[y][x]) continue;
+          if (!occupied[y][x]) {
+            continue;
+          }
+
           double cx = (x + .5) * node - a.getX();
           double cy = (y + .5) * node - a.getY();
-          if (Math.abs(dx * cy - dy * cx) <= extent + 1e-12) return false;
+
+          if (Math.abs(dx * cy - dy * cx) <= extent + 1e-12) {
+            return false;
+          }
         }
       }
+
       return true;
     }
   }

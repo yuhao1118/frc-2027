@@ -35,19 +35,25 @@ public record WorldAssembly(
     ImpactCar impactCar = null;
     ChassisSpec nominal = null;
     var trial = options.impactTrial();
+
     if (trial.isPresent()) {
       nominal = ChassisAssembly.nominal(config);
       var start = place(layout, "ImpactCar", trial.get().start(), nominal);
       var body = world.car("ImpactCar", nominal, start);
       impactCar = new ImpactCar(body, nominal, trial.get());
     }
+
     world.start();
     return new WorldAssembly(actual, layout, spec, car, impactCar, nominal);
   }
 
   static ChassisSpec chassis(DriveConfig config, WorldOptions options) {
     double massScale = 1;
-    if (options.condition().equals("heavy")) massScale = 1.2;
+
+    if (options.condition().equals("heavy")) {
+      massScale = 1.2;
+    }
+
     return ChassisAssembly.build(
         config,
         massScale,
@@ -58,7 +64,10 @@ public record WorldAssembly(
 
   static String defaultStart(
       Exercise exercise, String condition, String world, PracticeStart course) {
-    if (course != null) return course.start().x() + "," + course.start().y() + ",0";
+    if (course != null) {
+      return course.start().x() + "," + course.start().y() + ",0";
+    }
+
     String start =
         switch (exercise) {
           case POWER, ENDURANCE -> "1.25,1,0";
@@ -81,35 +90,47 @@ public record WorldAssembly(
               };
           default -> "2,2,0";
         };
+
     if (!world.equals("practice")) {
-      if (exercise == Exercise.PASSAGE) start = SeasonGeometry.passage(world);
-      if (exercise == Exercise.FIELD)
+      if (exercise == Exercise.PASSAGE) {
+        start = SeasonGeometry.passage(world);
+      }
+
+      if (exercise == Exercise.FIELD) {
         start = "2," + FieldDefinition.forWorld(world, "").loadField().getFieldWidth() / 2 + ",0";
+      }
     }
+
     return start;
   }
 
   // 实体标签与车上的名义布局各自持有一份。相机只接收实体那份。
   private static Field loadField(WorldOptions options, Field nominal) {
     var actual = options.definition().loadField();
+
     if (!actual.getName().equals(nominal.getName())
         || actual.getFieldLength() != nominal.getFieldLength()
         || actual.getFieldWidth() != nominal.getFieldWidth()
         || !actual.getTags().equals(nominal.getTags())) {
       throw new IllegalArgumentException("名义布局与实体场地不符 " + nominal.getName());
     }
+
     return actual;
   }
 
   static ArenaLayout buildLayout(MujocoWorld world, WorldOptions options, Field field) {
     var layout = new ArenaLayout(field.getFieldLength(), field.getFieldWidth(), world);
+
     if (options.world().equals("practice")) {
-      if (field.getFieldLength() != Practice.LENGTH || field.getFieldWidth() != Practice.WIDTH)
+      if (field.getFieldLength() != Practice.LENGTH || field.getFieldWidth() != Practice.WIDTH) {
         throw new IllegalArgumentException("练习场版本与尺寸不符");
+      }
+
       Practice.build(layout, false);
     } else {
       SeasonGeometry.build(layout, options.world(), field.getFieldLength(), field.getFieldWidth());
     }
+
     return layout;
   }
 

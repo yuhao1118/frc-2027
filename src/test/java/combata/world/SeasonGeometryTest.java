@@ -46,14 +46,19 @@ class SeasonGeometryTest {
       var p = new Properties();
       p.setProperty("frc.field", year);
       var options = WorldOptions.parse(Exercise.MANUAL, p);
+
       assertNull(options.course());
+
       WorldOptionsTest.place(options);
+
       assertTrue(options.layoutId().contains(year));
       assertDoesNotThrow(() -> WorldOptionsTest.place(WorldOptions.parse(Exercise.PASSAGE, p)));
       assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.TOUR, p));
+
       p.setProperty("frc.sim.course", "sprint");
       assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, p));
     }
+
     assertThrows(
         IllegalArgumentException.class,
         () -> WorldOptions.parse(Exercise.PASSAGE, WorldOptionsTest.practiceOptions()));

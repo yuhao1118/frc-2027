@@ -54,6 +54,7 @@ public final class Vision implements AutoCloseable {
 
     double now = clock.getAsDouble();
     var observations = filterFrames(now);
+
     publishByCaptureTime(observations);
 
     stale.set(now - lastAccepted > .5);
@@ -63,11 +64,13 @@ public final class Vision implements AutoCloseable {
   /** 只读本周期已记录的连接状态，不把无可见标签当作断连。 */
   public List<String> disconnectedCameras() {
     var missing = new ArrayList<String>();
+
     for (int index = 0; index < inputs.cameras.length; index++) {
       if (!inputs.connected[index]) {
         missing.add(inputs.cameras[index]);
       }
     }
+
     return List.copyOf(missing);
   }
 
@@ -80,39 +83,46 @@ public final class Vision implements AutoCloseable {
 
     var accepted = new ArrayList<VisionObservation>(frames.size());
     var decisions = new String[frames.size()];
+
     for (int index = 0; index < frames.size(); index++) {
       var frame = frames.get(index);
       String camera = inputs.cameras[frame.cameraIndex()];
       String reason = rejection(frame, camera, now);
+
       if (reason.isEmpty()) {
         accepted.add(VisionObservation.fromFrame(frame, camera));
         lastCapture.put(camera, frame.captureTime());
         lastAccepted = now;
         reason = "Published";
       }
+
       decisions[index] = camera + ":" + frame.sequence() + ":" + reason;
       Logger.recordOutput("Vision/" + camera + "/Decision", reason);
       Logger.recordOutput("Vision/" + camera + "/CaptureAgeSeconds", now - frame.captureTime());
       Logger.recordOutput("Vision/" + camera + "/ObservedPose", frame.solution().pose());
     }
+
     Logger.recordOutput("Vision/Decisions", decisions);
     return accepted;
   }
 
   private String rejection(AprilTagFrame frame, String camera, double now) {
     String reason = rejection(frame, field, now);
+
     if (!reason.isEmpty()) {
       return reason;
     }
     if (frame.captureTime() <= lastCapture.getOrDefault(camera, Double.NEGATIVE_INFINITY)) {
       return "DuplicateOrOutOfOrder";
     }
+
     return "";
   }
 
   /** 回放和现场共用物理边界。参与标签和解算能力已由每帧自身提供。 */
   static String rejection(AprilTagFrame frame, Field field, double now) {
     var solution = frame.solution();
+
     if (!Double.isFinite(frame.captureTime())
         || !Double.isFinite(frame.publishTime())
         || !Double.isFinite(frame.timeSyncAge())
@@ -123,6 +133,7 @@ public final class Vision implements AutoCloseable {
         || frame.publishTime() < frame.captureTime()) {
       return "TimestampOutOfRange";
     }
+
     switch (solution.status()) {
       case NO_SOLUTION -> {
         return "NoSolution";
@@ -138,6 +149,7 @@ public final class Vision implements AutoCloseable {
       }
       case SOLVED -> {}
     }
+
     if (solution.tagCount() <= 0) {
       return "NoTags";
     }
@@ -150,18 +162,22 @@ public final class Vision implements AutoCloseable {
     if (!FieldGeometry.contains(field, solution.x(), solution.y(), FIELD_MARGIN_METERS)) {
       return "OutsideField";
     }
+
     return "";
   }
 
   /** 只合并本批曝光时刻完全相同的观测，不等待下一周期的相机。 */
   private void publishByCaptureTime(List<VisionObservation> observations) {
     int start = 0;
+
     while (start < observations.size()) {
       double time = observations.get(start).timestampSeconds();
       int end = start + 1;
+
       while (end < observations.size() && observations.get(end).timestampSeconds() == time) {
         end++;
       }
+
       drive.addVisionObservation(observations.subList(start, end));
       start = end;
     }
@@ -175,12 +191,15 @@ public final class Vision implements AutoCloseable {
 
   private void recordTagPoses() {
     var targets = new ArrayList<List<Pose3d>>();
+
     for (int i = 0; i < inputs.cameras.length; i++) {
       targets.add(new ArrayList<>());
     }
+
     for (int i = 0; i < inputs.tagIds.length; i++) {
       targets.get(inputs.tagCameraIndices[i]).add(field.getTagPose(inputs.tagIds[i]).orElseThrow());
     }
+
     for (int i = 0; i < inputs.cameras.length; i++) {
       // 空数组同样逐周期输出，清除该相机上一帧的识别线。
       Logger.recordOutput(

@@ -45,8 +45,10 @@ public final class InstalledCameras implements AutoCloseable {
     opticalCondition = condition;
     photons = new PhotonCameraRig(field);
     lights = new LimelightCameraRig(field);
+
     try {
       int i = 0;
+
       for (var port : cameras) {
         switch (port) {
           case PhotonPort photon -> install(photon, seed + i++, streams);
@@ -74,12 +76,23 @@ public final class InstalledCameras implements AutoCloseable {
     boolean left = config.name().equals("front-left");
     var mount = config.robotToCamera();
     double shift = 0;
-    if (left && opticalCondition.equals("offset")) shift = .020;
-    if (left && opticalCondition.equals("reverse")) shift = -.020;
+
+    if (left && opticalCondition.equals("offset")) {
+      shift = .020;
+    }
+
+    if (left && opticalCondition.equals("reverse")) {
+      shift = -.020;
+    }
+
     var actual =
         new Transform3d(mount.getX(), mount.getY() + shift, mount.getZ(), mount.getRotation());
     double jitterMs = 0;
-    if (opticalCondition.equals("jitter")) jitterMs = 8;
+
+    if (opticalCondition.equals("jitter")) {
+      jitterMs = 8;
+    }
+
     properties.setLatencyStdDevMs(jitterMs);
     observer.installed(config, actual, jitterMs);
     photons.add(
@@ -115,10 +128,12 @@ public final class InstalledCameras implements AutoCloseable {
       start = Double.NaN;
       return false;
     }
+
     if (Double.isNaN(start)) {
       start = Timer.getMonotonicTimestamp();
       observer.started(start);
     }
+
     return left
         && opticalCondition.equals("blind")
         && exposure >= start + .50

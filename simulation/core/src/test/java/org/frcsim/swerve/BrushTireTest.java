@@ -14,10 +14,14 @@ class BrushTireTest {
   @Test
   void longitudinalAndLateralForcesShareTheSameContact() {
     assertEquals(-96, tire.force(120, .012, 0).rolling(), 1e-12);
+
     var side = tire.force(120, 0, .012);
+
     assertEquals(-72, side.lateral(), 1e-12);
     assertEquals(.012 * 72 * .4, side.aligning(), 1e-12);
+
     var both = tire.force(120, .02, .02);
+
     assertEquals(-96, both.rolling(), 1e-12);
     assertEquals(-72, both.lateral(), 1e-12);
     assertEquals(0, both.aligning(), 1e-12);
@@ -35,6 +39,7 @@ class BrushTireTest {
   @Test
   void aSingleStepCannotPushThroughRest() {
     var force = tire.atContact(120, .012, -.01, 2, 50, .001);
+
     assertEquals(-24, force.rolling(), 1e-10);
     assertEquals(15, force.lateral(), 1e-10);
     assertEquals(tire.force(120, 1, -1), tire.atContact(120, 1, -1, 2, 50, .001));

@@ -24,16 +24,23 @@ public final class PathClearance {
         var center = outline[0];
         return motion.ptSegDist(center.getX(), center.getY()) - radius;
       }
+
       // 两线段若不相交，最近点对至少有一个点是某条线段的端点。
       double best = Double.POSITIVE_INFINITY;
+
       for (int i = 1; i < outline.length; i++) {
         var edge = line(outline[i - 1], outline[i]);
-        if (edge.intersectsLine(motion)) return 0;
+
+        if (edge.intersectsLine(motion)) {
+          return 0;
+        }
+
         best = Math.min(best, edge.ptSegDist(motion.x1, motion.y1));
         best = Math.min(best, edge.ptSegDist(motion.x2, motion.y2));
         best = Math.min(best, motion.ptSegDist(edge.x1, edge.y1));
         best = Math.min(best, motion.ptSegDist(edge.x2, edge.y2));
       }
+
       return best;
     }
   }
@@ -56,14 +63,21 @@ public final class PathClearance {
         frame.output("Auto/Name").equals("practice-three-post")
             || frame.output("Simulation/Run/Exercise").equals("RESTART");
     boolean shortCourse = frame.data().get("Field/Course", "").equals("pathfind-short");
-    if (shortCourse) sections = new double[] {8.25};
-    else if (!practice || local) sections = new double[0];
-    else if (frame.pose("Pathfinding/StartPose").getX() < 8.25)
+
+    if (shortCourse) {
+      sections = new double[] {8.25};
+    } else if (!practice || local) {
+      sections = new double[0];
+    } else if (frame.pose("Pathfinding/StartPose").getX() < 8.25) {
       sections = new double[] {8.25, 11.50, 13.50};
-    else sections = new double[] {11.50, 13.50};
+    } else {
+      sections = new double[] {11.50, 13.50};
+    }
+
     var boundary = outline(frame, "Boundary");
     assertEquals(5, boundary.length);
     shapes.add(new Shape("内墙", boundary, 0));
+
     int obstacleIndex =
         switch (world) {
           case "practice", "2026" -> 0;
@@ -71,6 +85,7 @@ public final class PathClearance {
           case "2025" -> 4;
           default -> throw new IllegalArgumentException(world);
         };
+
     String name =
         switch (world) {
           case "practice" -> "中央岛";
@@ -79,23 +94,40 @@ public final class PathClearance {
           case "2026" -> "蓝 Hub";
           default -> throw new IllegalArgumentException(world);
         };
+
     for (int i = 0; i < 24; i++) {
       var points = outline(frame, "Solid" + i);
-      if (points.length == 0) break;
+
+      if (points.length == 0) {
+        break;
+      }
+
       if (practice && i > 0) {
         // 圆柱图层只是显示折线，按物理半径精确计算。
         var post = Obstacles.POSTS.get(i - 1);
         var center = new Translation2d(post.x(), post.y());
-        for (var point : points) assertEquals(post.radius(), point.getDistance(center), 1e-7);
+
+        for (var point : points) {
+          assertEquals(post.radius(), point.getDistance(center), 1e-7);
+        }
+
         shapes.add(new Shape(post.name(), new Translation2d[] {center}, post.radius()));
       } else {
         String label = "Solid" + i;
-        if (i == obstacleIndex) label = name;
-        if (world.equals("2025") && i == 6) label = "Barge";
+
+        if (i == obstacleIndex) {
+          label = name;
+        }
+
+        if (world.equals("2025") && i == 6) {
+          label = "Barge";
+        }
+
         assertEquals(points[0], points[points.length - 1]);
         shapes.add(new Shape(label, points, 0));
       }
     }
+
     int expected =
         switch (world) {
           case "practice" -> 4;
@@ -103,16 +135,22 @@ public final class PathClearance {
           case "2025" -> 7;
           default -> throw new IllegalArgumentException(world);
         };
+
     assertEquals(expected + 1, shapes.size(), "物理障碍图层缺失");
+
     if (practice) {
       var ramp = outline(frame, "Mark0");
       assertEquals(5, ramp.length);
       shapes.add(new Shape("坡面", ramp, 0));
     }
+
     obstacle = shapes.get(obstacleIndex + 1);
+
     if (local) {
-      for (double x : new double[] {2, 4, 6})
+      for (double x : new double[] {2, 4, 6}) {
         shapes.add(new Shape("软桩 " + x, new Translation2d[] {new Translation2d(x, 5)}, .12));
+      }
+
       shapes.add(
           new Shape(
               "三桩边线",
@@ -138,6 +176,7 @@ public final class PathClearance {
 
   void checkDetour(Pose2d start, Pose2d goal) {
     var direct = line(start.getTranslation(), goal.getTranslation());
+
     if (start.getX() > 9) {
       assertTrue(
           shapes.stream().anyMatch(shape -> shape.radius() > 0 && shape.distance(direct) < bumper));
@@ -149,20 +188,27 @@ public final class PathClearance {
   void measure(Pose2d a, Pose2d b, double at) {
     while (crossed < sections.length
         && a.getX() < sections[crossed]
-        && b.getX() >= sections[crossed]) crossed++;
+        && b.getX() >= sections[crossed]) {
+      crossed++;
+    }
+
     var motion = line(a.getTranslation(), b.getTranslation());
+
     for (var shape : shapes) {
       double space = shape.distance(motion) - bumper;
       assertTrue(Double.isFinite(space));
+
       if (space < minimum) {
         minimum = space;
         nearest = shape.name();
         time = at;
       }
     }
+
     if (a.getX() < 11.5 && b.getX() >= 11.5 && obstacle.name().equals("中央岛")) {
       double portion = (11.5 - a.getX()) / (b.getX() - a.getX());
       double y = a.getY() + portion * (b.getY() - a.getY());
+
       assertTrue(y < Obstacles.SOUTH.y() || y > Obstacles.NORTH.y(), "动态路线穿门");
     }
   }
@@ -172,7 +218,9 @@ public final class PathClearance {
     var clearance = new PathClearance(run.active().getLast());
     var previous = run.before().getLast().pose("Simulation/GroundTruth");
     var frames = new ArrayList<>(run.active());
+
     frames.addAll(run.after());
+
     for (var f : frames) {
       var pose = f.pose("Simulation/GroundTruth");
       assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
@@ -182,6 +230,7 @@ public final class PathClearance {
       clearance.measure(previous, pose, f.time());
       previous = pose;
     }
+
     clearance.verify(label);
   }
 

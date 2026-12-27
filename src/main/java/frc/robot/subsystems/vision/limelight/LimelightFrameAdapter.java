@@ -46,6 +46,7 @@ final class LimelightFrameAdapter {
             AprilTagFrame.UNKNOWN_SYNC_AGE,
             solution,
             noise);
+
     return new CameraFrame(frame, "MEGATAG1");
   }
 
@@ -64,37 +65,49 @@ final class LimelightFrameAdapter {
         || result.targetingLatencyMillis < 0) {
       return AprilTagSolution.rejected(Status.INVALID_DATA);
     }
+
     // 官方协议用全零位姿表示缺失，即使同一包里有标签也不能用它初始化机器人。
     var pose = result.robotPoseMT1WpiBlue;
+
     if (!result.hasTarget() || result.reportedTagCount == 0 || pose.equals(Pose3d.ZERO)) {
       return AprilTagSolution.rejected(Status.NO_SOLUTION);
     }
+
     var used = Arrays.stream(result.fiducialTargets).filter(tag -> tag.fielded).toList();
     int[] ids = used.stream().mapToInt(tag -> tag.fiducialId).toArray();
+
     if (ids.length != result.reportedTagCount || !AprilTagGeometry.validTags(fieldTagIds, ids)) {
       return AprilTagSolution.rejected(Status.NO_TAGS);
     }
+
     double distance = result.avgTagDistanceMeters;
+
     if (!AprilTagGeometry.isFinite(pose) || !Double.isFinite(distance) || distance <= 0) {
       return AprilTagSolution.rejected(Status.INVALID_DATA);
     }
     if (ids.length >= 2) {
       return AprilTagSolution.solved(pose, ids.length, distance, -1, HeadingSource.MULTI_TAG);
     }
+
     var target = used.getFirst();
     double ambiguity = target.ambiguity;
+
     if (!SingleTagQuality.reliableAmbiguity(ambiguity)) {
       return AprilTagSolution.rejected(Status.WEAK_SINGLE_TAG);
     }
+
     var source = HeadingSource.SINGLE_TAG;
+
     if (result.fiducialTargets.length == 1 && qualifies(result, target)) {
       source = HeadingSource.QUALIFIED_SINGLE_TAG;
     }
+
     return AprilTagSolution.solved(pose, 1, distance, ambiguity, source);
   }
 
   private boolean qualifies(LimelightResults result, FiducialTarget target) {
     var robotPose = result.robotPoseMT1WpiBlue;
+
     // 在 WPILib 坐标下检查标签是否在镜头前方。外参只用于检查，不修改整车位姿。
     var cameraPose = robotPose.transformBy(robotToCamera);
     var tagPose = field.getTagPose(target.fiducialId).orElseThrow();

@@ -55,6 +55,7 @@ abstract class DriveUtilityFixture {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+
     DriverStationBackend.observeUserProgramStarting();
   }
 

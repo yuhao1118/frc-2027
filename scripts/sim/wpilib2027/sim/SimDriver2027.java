@@ -25,23 +25,31 @@ public final class SimDriver2027 implements SimDriver {
   private final GenericHIDSim[] pads = new GenericHIDSim[6];
 
   public SimDriver2027() {
-    if (!RobotBase.isSimulation()) throw new IllegalStateException("仅允许桌面仿真");
+    if (!RobotBase.isSimulation()) {
+      throw new IllegalStateException("仅允许桌面仿真");
+    }
   }
 
   @Override
   public void select(Station station, Mode mode, String name) {
-    if (DriverStationSim.getEnabled()) throw new IllegalStateException("先禁用再选项");
+    if (DriverStationSim.getEnabled()) {
+      throw new IllegalStateException("先禁用再选项");
+    }
+
     selected = null;
+
     RobotMode target =
         switch (mode) {
           case AUTO -> RobotMode.AUTONOMOUS;
           case TELEOP -> RobotMode.TELEOPERATED;
           case UTILITY -> RobotMode.UTILITY;
         };
+
     var options = DriverStationSim.getOpModeOptions();
     var matches =
         Arrays.stream(options).filter(o -> o.getMode() == target && o.name.equals(name)).toList();
-    if (matches.size() != 1)
+
+    if (matches.size() != 1) {
       throw new IllegalArgumentException(
           "无法唯一选择 "
               + target
@@ -49,6 +57,8 @@ public final class SimDriver2027 implements SimDriver {
               + name
               + "，可用 "
               + Arrays.stream(options).map(o -> o.getMode() + "/" + o.name).toList());
+    }
+
     selected = matches.getFirst();
     DriverStationSim.setDsAttached(true);
     DriverStationSim.setAllianceStationId(
@@ -64,6 +74,7 @@ public final class SimDriver2027 implements SimDriver {
   @Override
   public void pad(int port, GamepadState state) {
     SimDriver.checkPort(port);
+
     if (state.model == Model.UNPLUGGED) {
       unplug(port);
       return;
@@ -76,6 +87,7 @@ public final class SimDriver2027 implements SimDriver {
       unplug(port);
       pads[port] = new DualSenseControllerSim(port);
     }
+
     DriverStationSim.setJoystickIsGamepad(port, true);
     write(pads[port], state);
   }
@@ -88,21 +100,26 @@ public final class SimDriver2027 implements SimDriver {
     device.setRawAxis(Axis.RIGHT_Y.value, state.right.y());
     device.setRawAxis(Axis.LEFT_TRIGGER.value, state.leftTrigger);
     device.setRawAxis(Axis.RIGHT_TRIGGER.value, state.rightTrigger);
+
     device.setRawButton(Button.FACE_DOWN.value, state.pressed(FACE_DOWN));
     device.setRawButton(Button.FACE_RIGHT.value, state.pressed(FACE_RIGHT));
     device.setRawButton(Button.FACE_LEFT.value, state.pressed(FACE_LEFT));
     device.setRawButton(Button.FACE_UP.value, state.pressed(FACE_UP));
+
     device.setRawButton(Button.LEFT_BUMPER.value, state.pressed(LEFT_BUMPER));
     device.setRawButton(Button.RIGHT_BUMPER.value, state.pressed(RIGHT_BUMPER));
     device.setRawButton(Button.LEFT_STICK.value, state.pressed(LEFT_STICK));
     device.setRawButton(Button.RIGHT_STICK.value, state.pressed(RIGHT_STICK));
+
     device.setRawButton(Button.BACK.value, state.pressed(BACK));
     device.setRawButton(Button.START.value, state.pressed(START));
     device.setRawButton(Button.GUIDE.value, state.pressed(GUIDE));
+
     if (device instanceof DualSenseControllerSim ps5) {
       ps5.setTouchpadButton(state.pressed(TOUCHPAD));
       ps5.setMicrophoneButton(state.pressed(MICROPHONE));
     }
+
     writeDpad(device, state.dpad);
   }
 
@@ -122,7 +139,11 @@ public final class SimDriver2027 implements SimDriver {
 
   private void unplug(int port) {
     var device = pads[port];
-    if (device == null) return;
+
+    if (device == null) {
+      return;
+    }
+
     write(device, GamepadState.UNPLUGGED);
     device.setAxesAvailable(0);
     device.setButtonsAvailable(0);
@@ -139,19 +160,26 @@ public final class SimDriver2027 implements SimDriver {
         && (selected == null
             || !DriverStationSim.getDsAttached()
             || DriverStationSim.getOpMode() != selected.id
-            || DriverStationSim.getRobotMode() != selected.getMode()))
+            || DriverStationSim.getRobotMode() != selected.getMode())) {
       throw new IllegalStateException("DS 选项未就绪");
+    }
+
     DriverStationSim.setEnabled(enabled);
+
     // 周期末只通知 HAL 新包已到。缓存由机器人下轮刷新，否则日志会提前记录下轮输入。
     DriverStationDataJNI.notifyNewData();
   }
 
   @Override
   public void detach() {
-    for (int port = 0; port < pads.length; port++) unplug(port);
+    for (int port = 0; port < pads.length; port++) {
+      unplug(port);
+    }
+
     send(false);
     DriverStationSim.setDsAttached(false);
     DriverStationSim.setOpMode(0);
+
     // HAL 在每次 notifyNewData 时都会重新置位 dsAttached。断开后不能再发包。
     selected = null;
   }

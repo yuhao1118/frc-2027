@@ -35,7 +35,10 @@ public final class PhoenixSwerve {
   private final List<Wheel> wheels;
 
   public PhoenixSwerve(Pigeon2SimState pigeon, List<Wheel> wheels) {
-    if (wheels.size() != 4) throw new IllegalArgumentException("应按 FL、FR、BL、BR 接四组设备");
+    if (wheels.size() != 4) {
+      throw new IllegalArgumentException("应按 FL、FR、BL、BR 接四组设备");
+    }
+
     this.pigeon = pigeon;
     this.wheels = List.copyOf(wheels);
   }
@@ -44,22 +47,31 @@ public final class PhoenixSwerve {
   public List<Input> readOutputs(double volts) {
     check(pigeon.setSupplyVoltage(volts));
     var commands = new ArrayList<Input>(4);
-    for (var wheel : wheels) commands.add(wheel.read(volts));
+
+    for (var wheel : wheels) {
+      commands.add(wheel.read(volts));
+    }
+
     return List.copyOf(commands);
   }
 
   public void writeSensors(State state, double dt) {
-    for (int i = 0; i < 4; i++) wheels.get(i).write(state.wheels().get(i), dt);
+    for (int i = 0; i < 4; i++) {
+      wheels.get(i).write(state.wheels().get(i), dt);
+    }
+
     writeGyro(pigeon, state);
   }
 
   static void writeGyro(Pigeon2SimState pigeon, State state) {
     var attitude = state.spatial();
     double yaw = state.pose().yaw();
+
     // Pigeon 读取机身轴角速。倾斜的车绕世界竖轴转弯时，多根轴会同时有读数。
     var rotation = new Rotation3d(attitude.roll(), attitude.pitch(), yaw);
     var omega = attitude.angularVelocity();
     var rates = new Translation3d(omega.x(), omega.y(), omega.z()).rotateBy(rotation.inverse());
+
     check(pigeon.setRawYaw(Math.toDegrees(yaw)));
     check(pigeon.setPitch(Math.toDegrees(attitude.pitch())));
     check(pigeon.setRoll(Math.toDegrees(attitude.roll())));
@@ -69,7 +81,10 @@ public final class PhoenixSwerve {
   }
 
   private static ChassisReference reference(boolean clockwise) {
-    if (clockwise) return ChassisReference.Clockwise_Positive;
+    if (clockwise) {
+      return ChassisReference.Clockwise_Positive;
+    }
+
     return ChassisReference.CounterClockwise_Positive;
   }
 
@@ -128,10 +143,15 @@ public final class PhoenixSwerve {
       this.motor = motor;
       this.ratio = ratio;
       motor.Orientation = reference(clockwise);
+
       // 26.70.0-alpha-2 的 TorqueCurrent 包含控制器 Inverted 和机械 Orientation。
       // 先撤销前者，机械安装只算一次。方向矩阵见 MotorDirectionTest。
       double sign = 1;
-      if (inverted) sign = -1;
+
+      if (inverted) {
+        sign = -1;
+      }
+
       newtonMetersPerAmp = model.Kt * ratio * sign;
     }
 
@@ -139,6 +159,7 @@ public final class PhoenixSwerve {
       check(motor.setSupplyVoltage(volts));
       double amps = motor.getTorqueCurrent();
       check(motor.getLastStatusCode());
+
       return amps * newtonMetersPerAmp;
     }
 

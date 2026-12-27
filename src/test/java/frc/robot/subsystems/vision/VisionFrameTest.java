@@ -37,12 +37,15 @@ class VisionFrameTest {
     var frames =
         new CameraFrame[] {new CameraFrame(solved, "joint"), new CameraFrame(missing, "none")};
     var inputs = new VisionIOInputsAutoLogged();
+
     inputs.setCamera("front", true, new int[] {1, 2}, 3, frames);
 
     var restored = new VisionIOInputsAutoLogged();
     var table = new LogTable(0);
+
     inputs.toLog(table);
     restored.fromLog(table);
+
     assertArrayEquals(new AprilTagFrame[] {solved, missing}, restored.measurements);
     assertArrayEquals(new String[] {"joint", "none"}, restored.methods);
     assertArrayEquals(new String[] {"front"}, restored.cameras);
@@ -56,6 +59,7 @@ class VisionFrameTest {
     var next = new LogTable(10_000_000);
     inputs.toLog(next);
     restored.fromLog(next);
+
     assertEquals(0, restored.measurements.length);
     assertEquals(0, restored.methods.length);
     assertEquals(0, restored.tagIds.length);
@@ -66,6 +70,7 @@ class VisionFrameTest {
   @Test
   void checksTimestampsButLeavesHistoryAvailabilityToDrive() {
     var solution = multiTag(2, 0);
+
     assertEquals("TimestampOutOfRange", rejectionAt(1.2, 1.26, 0, solution));
     assertEquals("TimestampOutOfRange", rejectionAt(1, .99, 0, solution));
     assertEquals("NonFinite", rejectionAt(1, 1.06, Double.NaN, solution));
@@ -80,7 +85,9 @@ class VisionFrameTest {
     assertEquals("NonPlanarPose", rejection(multiTag(2, 1.5)));
     assertEquals("NonPlanarPose", rejection(multiTag(2, -.6)));
     assertEquals("OutsideField", rejection(multiTag(field.getFieldLength() + 1, 0)));
+
     var pose = new Pose3d(2, 3, 0, Rotation3d.ZERO);
+
     assertEquals(
         "NoTags", rejection(AprilTagSolution.solved(pose, 0, 2, -1, HeadingSource.MULTI_TAG)));
     assertEquals(
@@ -93,14 +100,18 @@ class VisionFrameTest {
   void acceptedSingleTagsKeepTheirHeadingSourceAndStillNeedAPlanarPose() {
     var pose = new Pose3d(2, 3, 0, Rotation3d.ZERO);
     var single = AprilTagSolution.solved(pose, 1, 2, .1, HeadingSource.SINGLE_TAG);
+
     assertEquals("", rejection(single));
     assertTrue(single.independentHeading());
+
     // 历史航向辅助解可保留高歧义或缺失的歧义值，公共层只检查通用条件。
     for (double ambiguity : new double[] {0, .1, .9, -1}) {
       var assisted = AprilTagSolution.solved(pose, 1, 2, ambiguity, HeadingSource.ASSISTED);
+
       assertEquals("", rejection(assisted));
       assertFalse(assisted.independentHeading());
     }
+
     var high = new Pose3d(2, 3, 1.5, Rotation3d.ZERO);
     assertEquals(
         "NonPlanarPose",

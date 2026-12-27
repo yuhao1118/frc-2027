@@ -44,10 +44,12 @@ public final class GatedTrajectoryFollower {
       boolean gatePassed) {}
 
   private static final double TIME_EPSILON = 1e-6;
+
   private final TrajectorySegment segment;
   private final TrajectoryConfig model;
   private final TrajectoryVelocity velocityControl;
   private final List<Gate> gates;
+
   private double phase;
   private int gateIndex;
   private Status status = Status.RUNNING;
@@ -76,7 +78,10 @@ public final class GatedTrajectoryFollower {
   }
 
   public Step step(double now, Pose2d pose, ChassisVelocities measured) {
-    if (status != Status.RUNNING) return stoppedStep();
+    if (status != Status.RUNNING) {
+      return stoppedStep();
+    }
+
     var gate = gates.get(gateIndex);
     double dt = elapsed(now);
     double advance = progressStep(dt, pose, measured, gate.approach());
@@ -89,26 +94,39 @@ public final class GatedTrajectoryFollower {
     var exit = slowerExit(gate);
     var velocity = velocityControl.calculate(target, pose, gate, clamped, exit, lastCommand, dt);
     double error = segment.trackingError(pose.getTranslation(), target.pose().getTranslation());
-    if (!TrajectoryVelocity.isFinite(velocity))
+
+    if (!TrajectoryVelocity.isFinite(velocity)) {
       return new Step(
           status, velocity, sampledPhase, gate.number() - 1, clamped, target, error, false);
+    }
+
     boolean passed = checkGate(now, pose, measured, velocity, gate, clamped, exit);
 
-    if (status != Status.RUNNING || settleTiming) velocity = new ChassisVelocities();
+    if (status != Status.RUNNING || settleTiming) {
+      velocity = new ChassisVelocities();
+    }
+
     lastCommand.vx = velocity.vx;
     lastCommand.vy = velocity.vy;
     lastCommand.omega = velocity.omega;
     lastPose = pose;
+
     int gateNumber = gate.number() - 1;
-    if (passed) gateNumber = gate.number();
+
+    if (passed) {
+      gateNumber = gate.number();
+    }
+
     return new Step(status, velocity, sampledPhase, gateNumber, clamped, target, error, passed);
   }
 
   private double elapsed(double now) {
     double dt = 0;
+
     if (lastNowSet) {
       dt = Math.max(0, now - lastNow);
     }
+
     lastNowSet = true;
     lastNow = now;
     return dt;
@@ -117,10 +135,17 @@ public final class GatedTrajectoryFollower {
   // 时间只推进到车体可跟上的位置，进度使用标称模型，不随着试调值移动。
   private double progressStep(
       double dt, Pose2d pose, ChassisVelocities velocity, PathConstraints limits) {
-    if (dt <= 0 || atGate(gates.get(gateIndex))) return dt;
+    if (dt <= 0 || atGate(gates.get(gateIndex))) {
+      return dt;
+    }
+
     var tangent = segment.sample(phase);
     double speed = tangent.speed();
-    if (speed < 1e-6) return dt;
+
+    if (speed < 1e-6) {
+      return dt;
+    }
+
     var measured = velocity.toFieldRelative(pose.getRotation());
     double alongSpeed = (measured.vx * tangent.vx() + measured.vy * tangent.vy()) / speed;
     var offset = pose.getTranslation().minus(tangent.pose().getTranslation());
@@ -129,6 +154,7 @@ public final class GatedTrajectoryFollower {
     double speedGain = limits.maxAccelerationMPSSq() * dt;
     double reachableSpeed = alongSpeed + speedGain + model.gains().kpXy() * leadMeters;
     double progressRatio = Math.clamp(reachableSpeed / speed, 0, 1);
+
     return dt * progressRatio;
   }
 
@@ -137,9 +163,16 @@ public final class GatedTrajectoryFollower {
   }
 
   private OptionalDouble slowerExit(Gate gate) {
-    if (gateIndex + 1 == gates.size()) return OptionalDouble.empty();
+    if (gateIndex + 1 == gates.size()) {
+      return OptionalDouble.empty();
+    }
+
     double next = gates.get(gateIndex + 1).approach().maxVelocityMPS();
-    if (next < gate.approach().maxVelocityMPS()) return OptionalDouble.of(next);
+
+    if (next < gate.approach().maxVelocityMPS()) {
+      return OptionalDouble.of(next);
+    }
+
     return OptionalDouble.empty();
   }
 
@@ -152,34 +185,61 @@ public final class GatedTrajectoryFollower {
       boolean clamped,
       OptionalDouble exit) {
     updateTimeout(now, clamped);
-    if (status == Status.TIMEOUT) return false;
-    if (phase < gate.timeSeconds() - ADVANCE_WINDOW_SECONDS) return false;
+
+    if (status == Status.TIMEOUT) {
+      return false;
+    }
+    if (phase < gate.timeSeconds() - ADVANCE_WINDOW_SECONDS) {
+      return false;
+    }
+
     if (gate.kind() == Kind.SETTLE) {
-      if (!stableAtStop(now, pose, measured, gate, clamped)) return false;
+      if (!stableAtStop(now, pose, measured, gate, clamped)) {
+        return false;
+      }
     } else if (!canPass(pose, velocity, gate, exit)) {
       return false;
     }
+
     phase = gate.timeSeconds();
     gateIndex++;
     settleTiming = false;
-    if (gateIndex == gates.size()) status = Status.SUCCESS;
+
+    if (gateIndex == gates.size()) {
+      status = Status.SUCCESS;
+    }
+
     return true;
   }
 
   private boolean canPass(Pose2d pose, ChassisVelocities velocity, Gate gate, OptionalDouble exit) {
     if (gate.kind() == Kind.PASS_WITH_HEADING
         && Math.abs(pose.getRotation().minus(gate.pose().getRotation()).getRadians())
-            > SETTLE_ANGLE_RADIANS) return false;
-    if (exit.isPresent() && Math.hypot(velocity.vx, velocity.vy) > exit.getAsDouble() + 1e-9)
+            > SETTLE_ANGLE_RADIANS) {
       return false;
+    }
+    if (exit.isPresent() && Math.hypot(velocity.vx, velocity.vy) > exit.getAsDouble() + 1e-9) {
+      return false;
+    }
+
     var target = gate.pose().getTranslation();
     var current = pose.getTranslation();
-    if (current.getDistance(target) <= PASS_TOLERANCE_METERS) return true;
+
+    if (current.getDistance(target) <= PASS_TOLERANCE_METERS) {
+      return true;
+    }
 
     // 相邻正常观测的连线也能穿过容差区。位姿跳变不算过门。
-    if (lastPose == null) return false;
+    if (lastPose == null) {
+      return false;
+    }
+
     var previous = lastPose.getTranslation();
-    if (previous.getDistance(current) > SWEEP_MAX_STEP_METERS) return false;
+
+    if (previous.getDistance(current) > SWEEP_MAX_STEP_METERS) {
+      return false;
+    }
+
     return NavigationGrid.distanceToSegment(target, previous, current) <= PASS_TOLERANCE_METERS;
   }
 
@@ -189,20 +249,28 @@ public final class GatedTrajectoryFollower {
       settleTiming = false;
       return false;
     }
+
     if (!settleTiming) {
       settleTiming = true;
       settleSince = now;
     }
+
     return now - settleSince >= SETTLE_STABLE_SECONDS;
   }
 
   private boolean readyToSettle(Pose2d pose, ChassisVelocities velocity, Gate gate) {
     if (Math.hypot(velocity.vx, velocity.vy) > SETTLE_SPEED_METERS_PER_SECOND
         || Math.abs(velocity.omega) > SETTLE_OMEGA_RADIANS_PER_SECOND
-        || !withinPoseTolerance(pose, gate)) return false;
+        || !withinPoseTolerance(pose, gate)) {
+      return false;
+    }
+
     // 进入一个稳定窗口内的低速行程，且按实测速度再走一个窗口也不会出界。
     if (pose.getTranslation().getDistance(gate.pose().getTranslation())
-        > SETTLE_SPEED_METERS_PER_SECOND * SETTLE_STABLE_SECONDS) return false;
+        > SETTLE_SPEED_METERS_PER_SECOND * SETTLE_STABLE_SECONDS) {
+      return false;
+    }
+
     var motion =
         new Twist2d(
             velocity.vx * SETTLE_STABLE_SECONDS,
@@ -222,10 +290,12 @@ public final class GatedTrajectoryFollower {
       correctionActive = false;
       return;
     }
+
     if (!correctionActive) {
       correctionActive = true;
       correctionSince = now;
     }
+
     if (now - correctionSince > GATE_CORRECTION_TIMEOUT_SECONDS) {
       status = Status.TIMEOUT;
     }

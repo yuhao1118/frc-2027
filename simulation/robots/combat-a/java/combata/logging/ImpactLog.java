@@ -16,6 +16,7 @@ public record ImpactLog(ChassisSpec chassis) {
   public void record(Frame frame) {
     var pose = Sample.pose(frame.car());
     var velocity = frame.car().fieldVelocity();
+
     Logger.recordOutput(KEY + "Pose", new Pose2d[] {pose.toPose2d()});
     Logger.recordOutput(KEY + "Pose3d", new Pose3d[] {pose});
     Logger.recordOutput(
@@ -31,7 +32,11 @@ public record ImpactLog(ChassisSpec chassis) {
     Logger.recordOutput(KEY + "AccelerationRequest", frame.acceleration());
     Logger.recordOutput(KEY + "TorqueNm", frame.wheelTorqueNm());
     double grip = 0;
-    for (var wheel : frame.car().wheels()) grip = Math.max(grip, wheel.utilization());
+
+    for (var wheel : frame.car().wheels()) {
+      grip = Math.max(grip, wheel.utilization());
+    }
+
     Logger.recordOutput(KEY + "Grip", grip);
     Logger.recordOutput(KEY + "Volts", frame.supply().volts());
     Logger.recordOutput(KEY + "Amps", frame.supply().amps());

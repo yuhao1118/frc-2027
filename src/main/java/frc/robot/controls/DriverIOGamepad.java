@@ -10,6 +10,7 @@ public final class DriverIOGamepad implements DriverIO {
 
   public DriverIOGamepad(int port) {
     gamepad = new Gamepad(port);
+
     // 轴值原样记录，8% 死区统一由 DriveCommands 处理。
     gamepad.setLeftXDeadband(0.0);
     gamepad.setLeftYDeadband(0.0);
@@ -22,6 +23,7 @@ public final class DriverIOGamepad implements DriverIO {
     inputs.forward = -gamepad.getLeftY();
     inputs.left = -gamepad.getLeftX();
     inputs.turn = -gamepad.getRightX();
+
     // 沿用日志里的 LB 和 Start 键名。两键均不改变驾驶方向。
     inputs.robotRelative = gamepad.getLeftBumperButton();
     inputs.slow = gamepad.getRightBumperButton();

@@ -31,6 +31,7 @@ public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
   private final FieldAssembly field;
   private final List<String> schedulerEvents = new ArrayList<>();
+
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
 
@@ -38,8 +39,12 @@ public class Robot extends LoggedOpModeRobot {
   @Override
   public void addAnnotatedOpModeClasses(Package pkg) {
     super.addAnnotatedOpModeClasses(pkg);
+
     // 回放在这里还没有源日志。等开局输入恢复后，按同一组条件裁剪。
-    if (Constants.MODE == Mode.REPLAY) return;
+    if (Constants.MODE == Mode.REPLAY) {
+      return;
+    }
+
     boolean fullPractice =
         FieldAssembly.PRACTICE.equals(FieldAssembly.selectedLayout(Constants.MODE))
             && !FieldAssembly.selectedShortCourse(Constants.MODE);
@@ -47,7 +52,9 @@ public class Robot extends LoggedOpModeRobot {
   }
 
   private void filterPracticeModes(boolean fullPractice) {
-    if (!fullPractice) removeOpMode(RobotMode.UTILITY, ThreePostGoal.NAME);
+    if (!fullPractice) {
+      removeOpMode(RobotMode.UTILITY, ThreePostGoal.NAME);
+    }
   }
 
   // 回放在开局输入恢复布局后，按与在线相同的条件发布菜单。
@@ -66,6 +73,7 @@ public class Robot extends LoggedOpModeRobot {
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
     field = FieldAssembly.start(Constants.MODE);
+
     try {
       container =
           RobotContainer.create(
@@ -75,7 +83,10 @@ public class Robot extends LoggedOpModeRobot {
               configs.lights,
               configs.elevator,
               field);
-      if (Constants.MODE == Mode.REPLAY) restoreMenu();
+
+      if (Constants.MODE == Mode.REPLAY) {
+        restoreMenu();
+      }
     } catch (RuntimeException | Error failure) {
       field.close();
       throw failure;
@@ -92,18 +103,24 @@ public class Robot extends LoggedOpModeRobot {
     VisionConfig vision;
     LightsConfig lights;
     ElevatorConfig elevator;
+
     if (mode == Mode.COMBAT_B) {
       drive = DriveConfig.combatB();
       vision = VisionConfig.combatB();
       lights = LightsConfig.combatB();
       elevator = ElevatorConfig.combatB();
     } else {
-      if (mode == Mode.SIM) drive = DriveConfig.simulation();
-      else drive = DriveConfig.combatA();
+      if (mode == Mode.SIM) {
+        drive = DriveConfig.simulation();
+      } else {
+        drive = DriveConfig.combatA();
+      }
+
       vision = VisionConfig.combatA();
       lights = LightsConfig.combatA();
       elevator = ElevatorConfig.combatA();
     }
+
     return new Configs(drive, vision, lights, elevator);
   }
 
@@ -165,6 +182,7 @@ public class Robot extends LoggedOpModeRobot {
       }
       case SchedulerEvent.Canceled canceled -> {
         Command command = canceled.command();
+
         // 已记录过 Interrupted 的取消不重复记录。
         if (!interruptedCommands.remove(command)) {
           recordCommand(command, "INTERRUPT", "cancel/mode-change");
@@ -226,7 +244,11 @@ public class Robot extends LoggedOpModeRobot {
     if (container != null) {
       container.close();
     }
-    if (field != null) field.close();
+
+    if (field != null) {
+      field.close();
+    }
+
     super.close();
   }
 }

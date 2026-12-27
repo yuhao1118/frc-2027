@@ -51,11 +51,18 @@ public final class ExposureCamera extends PhotonCameraSim {
   public PhotonPipelineResult process(
       double latencyMs, Pose3d cameraPose, List<VisionTargetSim> targets) {
     // 直接调用 process 的预热不属于正式曝光。
-    if (next.isEmpty()) return super.process(latencyMs, cameraPose, targets);
+    if (next.isEmpty()) {
+      return super.process(latencyMs, cameraPose, targets);
+    }
+
     double projectedAt = next.get() / 1e9 - latencyMs / 1000;
     next = Optional.empty();
     boolean hidden = blocked.test(projectedAt);
-    if (hidden) targets = new ArrayList<>();
+
+    if (hidden) {
+      targets = new ArrayList<>();
+    }
+
     var frame = super.process(latencyMs, cameraPose, targets);
     observe.accept(
         new Exposure(

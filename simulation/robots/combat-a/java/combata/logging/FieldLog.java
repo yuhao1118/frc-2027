@@ -29,10 +29,17 @@ public final class FieldLog {
   }
 
   private static void publish(String key, List<Translation2d[]> layers, int size) {
-    if (layers.size() > size) throw new IllegalStateException("请同步增加布局预留图层 " + key);
+    if (layers.size() > size) {
+      throw new IllegalStateException("请同步增加布局预留图层 " + key);
+    }
+
     for (int i = 0; i < size; i++) {
       Translation2d[] layer = new Translation2d[0];
-      if (i < layers.size()) layer = layers.get(i);
+
+      if (i < layers.size()) {
+        layer = layers.get(i);
+      }
+
       Logger.recordOutput("Simulation/Arena/" + key + i, layer);
     }
   }

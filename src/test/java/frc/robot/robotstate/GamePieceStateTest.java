@@ -60,6 +60,7 @@ class GamePieceStateTest {
     var state = stateAt(List.of(source), new Pose2d(2, 1, new Rotation2d(Math.PI / 2)));
     var result = state.computeFieldPieces();
     var piece = result.get("coral").get(0);
+
     // rot90° × (0.4, 0, 0.5) = (0, 0.4, 0.5)；field (2,1,0)+(0,0.4,0.5)=(2,1.4,0.5)。
     assertEquals(2.0, piece.getX(), 1e-9);
     assertEquals(1.4, piece.getY(), 1e-9);
@@ -76,19 +77,25 @@ class GamePieceStateTest {
     var source = coralSource(() -> anchor, () -> new Pose3d[] {piece});
     var state = stateAt(List.of(source), new Pose2d());
     var result = state.computeFieldPieces().get("coral").get(0);
+
     // anchor pitch 45° 把 localPiece (0.1,0,0) 转到 (0.1cos45, 0, -0.1sin45)。
     double s = Math.sin(Math.PI / 4);
     double c = Math.cos(Math.PI / 4);
+
     assertEquals(0.3 + 0.1 * c, result.getX(), 1e-9);
     assertEquals(0.0, result.getY(), 1e-9);
     assertEquals(1.0 - 0.1 * s, result.getZ(), 1e-9);
+
     // 朝向：R_y(45)×R_z(90) 作用到 (1,0,0) → R_z(90) 得 (0,1,0)，再 R_y(45) 仍为 (0,1,0)。
     var worldX = new Translation3d(1, 0, 0).rotateBy(result.getRotation());
+
     assertEquals(0.0, worldX.getX(), 1e-9);
     assertEquals(1.0, worldX.getY(), 1e-9);
     assertEquals(0.0, worldX.getZ(), 1e-9);
+
     // 朝向：R_y(45)×R_z(90) 作用到 (0,1,0) → R_z(90) 得 (-1,0,0)，再 R_y(45) 得 (-cos45,0,sin45)。
     var worldY = new Translation3d(0, 1, 0).rotateBy(result.getRotation());
+
     assertEquals(-c, worldY.getX(), 1e-9);
     assertEquals(0.0, worldY.getY(), 1e-9);
     assertEquals(s, worldY.getZ(), 1e-9);
@@ -108,6 +115,7 @@ class GamePieceStateTest {
             () -> new Pose3d[] {new Pose3d(new Translation3d(0, 0.1, 0), new Rotation3d())});
     var state = stateAt(List.of(coral, algae), new Pose2d());
     var result = state.computeFieldPieces();
+
     assertEquals(1, result.get("coral").size());
     assertEquals(1, result.get("algae").size());
   }
@@ -123,13 +131,16 @@ class GamePieceStateTest {
               if (held[0] == 1) {
                 return new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())};
               }
+
               return new Pose3d[0];
             });
     var state = stateAt(List.of(source), new Pose2d());
 
     assertEquals(0, state.computeFieldPieces().get("coral").size());
+
     held[0] = 1;
     assertEquals(1, state.computeFieldPieces().get("coral").size());
+
     held[0] = 0;
     assertEquals(0, state.computeFieldPieces().get("coral").size());
   }
@@ -146,10 +157,13 @@ class GamePieceStateTest {
 
     // 更新之前没有任何道具。
     assertTrue(state.getPieces("coral").isEmpty());
+
     state.update();
     var piece = state.getPieces("coral").get(0);
+
     assertEquals(2.0, piece.getX(), 1e-9);
     assertEquals(1.4, piece.getY(), 1e-9);
+
     // 已注册的 key 没有道具时是空列表；没有注册的 key 也是空列表。
     assertTrue(state.getPieces("algae").isEmpty());
     assertTrue(state.getPieces("fuel").isEmpty());
@@ -186,6 +200,7 @@ class GamePieceStateTest {
 
     List<String> keys = List.of("coral", "algae", "fuel");
     int poseSize = Pose3d.struct.getSize();
+
     assertEquals(56, poseSize, "Pose3d struct 大小应为 56");
 
     boolean hasEmpty = false;
@@ -195,31 +210,39 @@ class GamePieceStateTest {
     for (String key : keys) {
       assertEquals("struct:Pose3d[]", simLog2.types.get(key), "SIM key=" + key + " 类型不准确");
       assertEquals("struct:Pose3d[]", replayLog2.types.get(key), "REPLAY key=" + key + " 类型不准确");
+
       var simList = simLog2.changes.get(key);
       var replayList = replayLog2.changes.get(key);
+
       assertNotNull(simList, "SIM 缺少 key=" + key);
       assertNotNull(replayList, "REPLAY 缺少 key=" + key);
       assertFalse(simList.isEmpty(), "SIM key=" + key + " 无变更记录");
       assertFalse(replayList.isEmpty(), "REPLAY key=" + key + " 无变更记录");
       assertEquals(simList.size(), replayList.size(), key + " 变更记录数不匹配");
+
       for (int i = 0; i < simList.size(); i++) {
         var simRec = simList.get(i);
         var replayRec = replayList.get(i);
+
         assertEquals(simRec.getTimestamp(), replayRec.getTimestamp(), key + " 第" + i + "条时间戳不匹配");
         assertArrayEquals(simRec.getRaw(), replayRec.getRaw(), key + " 第" + i + "条原始字节不匹配");
       }
+
       for (var rec : simList) {
         int len = rec.getRaw().length;
+
         if (len == 0) {
           hasEmpty = true;
         } else {
           hasNonEmpty = true;
+
           if (key.equals("fuel") && len == 3 * poseSize) {
             fuelHas3 = true;
           }
         }
       }
     }
+
     assertTrue(hasEmpty, "源日志未出现空数组");
     assertTrue(hasNonEmpty, "源日志未出现非空数组");
     assertTrue(fuelHas3, "Fuel 未出现 3 件（" + 3 * poseSize + " 字节）记录");
@@ -236,9 +259,11 @@ class GamePieceStateTest {
     cmd.add("-Djava.library.path=" + libPath);
     cmd.add("frc.robot.robotstate.GamePieceStateFixture");
     cmd.add(mode);
+
     for (String a : fixtureArgs) {
       cmd.add(a);
     }
+
     return cmd;
   }
 
@@ -249,15 +274,20 @@ class GamePieceStateTest {
     pb.redirectError(stderrFile.toFile());
     Process process = pb.start();
     boolean finished = process.waitFor(90, TimeUnit.SECONDS);
+
     if (!finished) {
       process.destroyForcibly();
       String stderr = Files.exists(stderrFile) ? Files.readString(stderrFile) : "(no stderr)";
+
       fail(label + " 子进程 90s 未结束，已终止；stderr:\n" + stderr);
     }
+
     int exitCode = process.exitValue();
+
     if (exitCode != 0) {
       String stdout = Files.exists(stdoutFile) ? Files.readString(stdoutFile) : "(no stdout)";
       String stderr = Files.exists(stderrFile) ? Files.readString(stderrFile) : "(no stderr)";
+
       fail(label + " 子进程退出码 " + exitCode + "；stdout:\n" + stdout + "\nstderr:\n" + stderr);
     }
   }
@@ -267,26 +297,32 @@ class GamePieceStateTest {
       throws IOException {
     DataLogReader reader = new DataLogReader(logPath.toString());
     assertTrue(reader.isValid(), "日志无效: " + logPath);
+
     Map<Integer, String> entryToName = new HashMap<>();
     GamePieceLog out = new GamePieceLog();
     String prefix = "/" + outputPrefix + "/RobotState/GamePieces/";
+
     for (DataLogRecord record : reader) {
       if (record.isStart()) {
         var data = record.getStartData();
         entryToName.put(data.entry, data.name);
+
         if (data.name.startsWith(prefix)) {
           String key = data.name.substring(prefix.length());
           out.types.put(key, data.type);
         }
       } else if (!record.isControl()) {
         String name = entryToName.get(record.getEntry());
+
         if (name == null || !name.startsWith(prefix)) {
           continue;
         }
+
         String key = name.substring(prefix.length());
         out.changes.computeIfAbsent(key, k -> new ArrayList<>()).add(record);
       }
     }
+
     return out;
   }
 

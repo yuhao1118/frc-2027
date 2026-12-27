@@ -11,11 +11,18 @@ import java.nio.file.Path;
 final class Mujoco implements AutoCloseable {
   static {
     String location = System.getProperty("frcsim.native");
-    if (location == null) throw new IllegalStateException("缺少 frcsim.native，请用 Gradle 启动 SIM");
+
+    if (location == null) {
+      throw new IllegalStateException("缺少 frcsim.native，请用 Gradle 启动 SIM");
+    }
+
     Path dir = Path.of(location).toAbsolutePath();
+
     try {
-      if (System.getProperty("os.name").startsWith("Windows"))
+      if (System.getProperty("os.name").startsWith("Windows")) {
         System.load(dir.resolve("mujoco.dll").toString());
+      }
+
       System.load(dir.resolve(System.mapLibraryName("frcsim")).toString());
     } catch (UnsatisfiedLinkError e) {
       throw new IllegalStateException(
@@ -28,6 +35,7 @@ final class Mujoco implements AutoCloseable {
   @Native static final int CONTACT = 11; // 两个几何体、接触点、法向、穿入、法向和切向力
   @Native static final int BODY = 40; // 原点和四元数、速度和角速、质心和速度、角动量、八轴、质量、偏航惯量
   @Native static final int MAX_CONTACTS = 256;
+
   private long handle;
   long nativeNanos;
   final DoubleBuffer tires = buffer(TIRE * MAX_CONTACTS);
@@ -47,13 +55,18 @@ final class Mujoco implements AutoCloseable {
   }
 
   private long open() {
-    if (handle == 0) throw new IllegalStateException("物理世界已关闭");
+    if (handle == 0) {
+      throw new IllegalStateException("物理世界已关闭");
+    }
+
     return handle;
   }
 
   void bind(double[] initial) {
-    if (initial.length == 0 || initial.length % 3 != 0 || body != null)
+    if (initial.length == 0 || initial.length % 3 != 0 || body != null) {
       throw new IllegalArgumentException("初速度需按车给出一次");
+    }
+
     int cars = initial.length / 3;
     int count = configure(open(), initial);
     controls = buffer(cars * 8);
@@ -87,6 +100,7 @@ final class Mujoco implements AutoCloseable {
     long start = System.nanoTime();
     int count = forward(open(), controls, tires);
     nativeNanos += System.nanoTime() - start;
+
     return count;
   }
 
@@ -106,6 +120,7 @@ final class Mujoco implements AutoCloseable {
     long start = System.nanoTime();
     double time = advance(open(), contacts);
     nativeNanos += System.nanoTime() - start;
+
     return time;
   }
 
@@ -129,7 +144,10 @@ final class Mujoco implements AutoCloseable {
 
   @Override
   public void close() {
-    if (handle == 0) return;
+    if (handle == 0) {
+      return;
+    }
+
     destroy(handle);
     handle = 0;
   }

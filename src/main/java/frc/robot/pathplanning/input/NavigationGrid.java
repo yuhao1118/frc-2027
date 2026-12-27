@@ -28,12 +28,15 @@ public interface NavigationGrid {
     double dx = b.getX() - a.getX();
     double dy = b.getY() - a.getY();
     double lenSq = dx * dx + dy * dy;
+
     if (lenSq <= 1e-6) {
       return point.getDistance(a);
     }
+
     double t = ((point.getX() - a.getX()) * dx + (point.getY() - a.getY()) * dy) / lenSq;
     t = Math.clamp(t, 0, 1);
     var closest = new Translation2d(a.getX() + t * dx, a.getY() + t * dy);
+
     return point.getDistance(closest);
   }
 }

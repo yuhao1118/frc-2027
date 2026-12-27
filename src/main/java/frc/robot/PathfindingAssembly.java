@@ -43,13 +43,19 @@ public record PathfindingAssembly(
             new Gains(Drive.TRANSLATION_KP, Drive.HEADING_KP),
             ROUTE_TOTAL_SECONDS);
     Pathfinder search = null;
-    if (grid.ready() && mode != Mode.REPLAY) search = Search.INSTANCE;
+
+    if (grid.ready() && mode != Mode.REPLAY) {
+      search = Search.INSTANCE;
+    }
+
     var planner = new RoutePlanner(grid, config, search);
+
     if (search != null) {
       var sample = planner.warmUp();
       new GatedTrajectoryFollower(sample, config, config.gains())
           .step(0, Pose2d.ZERO, new ChassisVelocities());
     }
+
     return planner;
   }
 }

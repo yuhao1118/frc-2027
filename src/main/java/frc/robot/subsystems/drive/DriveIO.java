@@ -41,6 +41,7 @@ public interface DriveIO extends AutoCloseable {
     public SwerveModulePosition[] modulePositions = new SwerveModulePosition[0];
     public SwerveModuleVelocity[] moduleVelocities = new SwerveModuleVelocity[0];
     public SwerveModuleVelocity[] moduleTargets = new SwerveModuleVelocity[0];
+
     // 每个量均按行走四轮、转向四轮排列。闭环单位由实际模式决定，扭矩电流有正负。
     public double[] torqueCurrentAmps = new double[8];
     public double[] closedLoopReference = new double[8];
@@ -94,14 +95,20 @@ public interface DriveIO extends AutoCloseable {
     // DAQ 记录一组九路，回放从展开的批次取同一组。两处都不能用错时样本标定。
     static boolean rawSignalsAligned(double[] times, int first, double sampleTime) {
       for (int i = first; i < first + 9; i++) {
-        if (!(Math.abs(times[i] - sampleTime) <= .015)) return false;
+        if (!(Math.abs(times[i] - sampleTime) <= .015)) {
+          return false;
+        }
       }
+
       return true;
     }
 
     /** 控制帧允许稍后到达，设备配置、数组形状和信号时效从第一拍就要有效。 */
     boolean closedLoopReady(double now, DriveControl control, boolean checkMode) {
-      if (!setupVerified || !feedbackValid(now)) return false;
+      if (!setupVerified || !feedbackValid(now)) {
+        return false;
+      }
+
       return !checkMode || matchesClosedLoopModes(control);
     }
 
@@ -110,15 +117,24 @@ public interface DriveIO extends AutoCloseable {
       for (int i = 0; i < 4; i++) {
         String drive = controlMode[i];
         String steer = controlMode[i + 4];
+
         if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC) {
-          if (!"VelocityTorqueCurrentFOC".equals(drive)) return false;
-        } else if (!"VelocityVoltage".equals(drive) && !"VelocityVoltageFOC".equals(drive))
+          if (!"VelocityTorqueCurrentFOC".equals(drive)) {
+            return false;
+          }
+        } else if (!"VelocityVoltage".equals(drive) && !"VelocityVoltageFOC".equals(drive)) {
           return false;
+        }
+
         if (control.steer() == ClosedLoopOutputType.TorqueCurrentFOC) {
-          if (!"PositionTorqueCurrentFOC".equals(steer)) return false;
-        } else if (!"PositionVoltage".equals(steer) && !"PositionVoltageFOC".equals(steer))
+          if (!"PositionTorqueCurrentFOC".equals(steer)) {
+            return false;
+          }
+        } else if (!"PositionVoltage".equals(steer) && !"PositionVoltageFOC".equals(steer)) {
           return false;
+        }
       }
+
       return true;
     }
 
@@ -131,24 +147,39 @@ public interface DriveIO extends AutoCloseable {
           || controlMode.length != 8
           || closedLoopReference.length != 8
           || closedLoopError.length != 8
-          || torqueCurrentAmps.length != 8) return false;
-      for (var wheel : moduleVelocities) {
-        if (!Double.isFinite(wheel.velocity) || !Double.isFinite(wheel.angle.getRadians()))
-          return false;
+          || torqueCurrentAmps.length != 8) {
+        return false;
       }
+
+      for (var wheel : moduleVelocities) {
+        if (!Double.isFinite(wheel.velocity) || !Double.isFinite(wheel.angle.getRadians())) {
+          return false;
+        }
+      }
+
       for (int i = 0; i < 32; i++) {
         double age = now - feedbackTimestampSeconds[i];
         double hz = 100;
-        if (i % 4 == 3) hz = 50;
+
+        if (i % 4 == 3) {
+          hz = 50;
+        }
+
         if (!"OK".equals(feedbackStatus[i])
             || !(feedbackFrequencyHz[i] >= hz)
-            || !(age >= -.02 && age <= .06)) return false;
+            || !(age >= -.02 && age <= .06)) {
+          return false;
+        }
       }
+
       for (int i = 0; i < 8; i++) {
         if (!Double.isFinite(torqueCurrentAmps[i])
             || !Double.isFinite(closedLoopReference[i])
-            || !Double.isFinite(closedLoopError[i])) return false;
+            || !Double.isFinite(closedLoopError[i])) {
+          return false;
+        }
       }
+
       return true;
     }
   }

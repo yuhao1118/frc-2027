@@ -51,6 +51,7 @@ public record ChassisSpec(
       List<Part> parts) {
     public Underbody {
       parts = List.copyOf(parts);
+
       if (!positive(centerHeight)
           || !positive(axleHeight)
           || !positive(rollInertia)
@@ -87,8 +88,9 @@ public record ChassisSpec(
     }
 
     public Wheel {
-      if (!Double.isFinite(x) || !Double.isFinite(y) || !nonnegative(gripScale))
+      if (!Double.isFinite(x) || !Double.isFinite(y) || !nonnegative(gripScale)) {
         throw new IllegalArgumentException("轮位或抓地倍率无效");
+      }
     }
   }
 
@@ -105,6 +107,7 @@ public record ChassisSpec(
 
   public ChassisSpec {
     wheels = List.copyOf(wheels);
+
     if (!positive(massKg)
         || !positive(inertia)
         || bumper.x() != 0
@@ -119,7 +122,9 @@ public record ChassisSpec(
         || tire == null) {
       throw new IllegalArgumentException("车身、轮轴或接触参数无效");
     }
+
     double wear = underbody.axleHeight() - wheelRadius;
+
     if (underbody.centerHeight() <= wear
         || bumper.bottom() <= wear
         || underbody.parts().stream().anyMatch(p -> p.name().equals(bumper.name()))

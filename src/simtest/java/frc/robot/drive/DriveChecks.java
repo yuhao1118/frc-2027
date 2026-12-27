@@ -15,6 +15,7 @@ public final class DriveChecks {
     var frames = run.active();
     assertTrue(frames.getLast().time() - frames.getFirst().time() >= 60);
     assertTrue(frames.stream().filter(f -> f.modelSpeed() > 1).count() > 4000, "行驶样本不足");
+
     for (String key : new String[] {"SolveMs", "NativeMs"}) {
       double[] values =
           frames.stream()
@@ -28,6 +29,7 @@ public final class DriveChecks {
           "%s 共 %d 批，P95 %.3f ms，最大 %.3f ms%n", key, values.length, p95, values[values.length - 1]);
       assertTrue(p95 < 5, key + " 超过设备回调周期");
     }
+
     var cycles =
         frames.stream()
             .mapToDouble(f -> f.number("RealOutputs/LoggedOpModeRobot/FullCycleMS"))
@@ -74,13 +76,17 @@ public final class DriveChecks {
                     && Math.abs(f.number("Driver/Turn")) > 0.15
                     && f.output("Assist/Result").equals("MANUAL_OVERRIDE"));
     int release = find(active, manual, "释放按键", f -> !f.flag("Driver/LateralAlign"));
+
     assertTrue(active.get(release).time() - active.get(manual).time() > 0.2, "没有持续按住");
+
     for (Frame f : active.subList(manual, release)) {
       assertEquals("MANUAL_OVERRIDE", f.output("Assist/Result"));
       assertFalse(f.event("Align/LATERAL", "INITIALIZE"), "未释放即重启");
     }
+
     int restart = find(active, release, "重新对齐", DriveChecks::alignmentStarted);
     int unplug = find(active, restart, "断连", f -> !f.flag("Driver/Connected"));
+
     find(
         active,
         unplug,
@@ -109,7 +115,9 @@ public final class DriveChecks {
     int stop = find(active, released, "回中停车", f -> f.number("Driver/Forward") == 0);
     var from = active.get(straight).pose("Simulation/GroundTruth");
     var to = active.get(stop).pose("Simulation/GroundTruth");
+
     assertTrue(Math.abs(from.getRotation().getSin()) > .45, "车头与场地前方没有明显夹角 " + from);
+
     for (Frame f : active.subList(straight, stop)) {
       assertFalse(f.event("ResetForward", "INITIALIZE"));
       assertFalse(f.event("RequestResetForward", "INITIALIZE"));
@@ -121,6 +129,7 @@ public final class DriveChecks {
       assertTrue(request.vx > .5);
       assertEquals(0, request.vy, 1e-6);
     }
+
     assertTrue(to.getX() - from.getX() > .45, "场地前向位移不足 " + from + " -> " + to);
     assertEquals(from.getY(), to.getY(), .1, "按键改变了行进方向");
     System.out.printf(

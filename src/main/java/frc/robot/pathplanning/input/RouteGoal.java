@@ -60,13 +60,21 @@ public record RouteGoal(
   }
 
   public Pose2d target() {
-    if (singleTarget.isPresent()) return singleTarget.get();
-    if (points.isEmpty()) return Pose2d.ZERO;
+    if (singleTarget.isPresent()) {
+      return singleTarget.get();
+    }
+    if (points.isEmpty()) {
+      return Pose2d.ZERO;
+    }
+
     return points.getLast().pose();
   }
 
   public int lastGateNumber() {
-    if (requiresWaypoints()) return points.size();
+    if (requiresWaypoints()) {
+      return points.size();
+    }
+
     return 1;
   }
 
@@ -85,6 +93,7 @@ public record RouteGoal(
     var start = points.get(Math.max(0, index - 1));
     double speed = Math.min(start.maxSpeed(), end.maxSpeed());
     double acceleration = Math.min(start.maxAccel(), end.maxAccel());
+
     return new PathConstraints(
         Math.min(drive.maxVelocityMPS(), speed),
         Math.min(drive.maxAccelerationMPSSq(), acceleration),
@@ -97,22 +106,36 @@ public record RouteGoal(
       return Double.isFinite(target().getRotation().getRadians())
           && map.isCellFree(target().getTranslation());
     }
-    if (points.isEmpty() || points.size() > 32 || !points.getLast().stop()) return false;
-    if (!map.matches(layout)) return false;
-    if (!tangents.isEmpty() && tangents.size() != points.size()) return false;
-    for (var direction : tangents) {
-      if (!Double.isFinite(direction.getRadians())) return false;
+    if (points.isEmpty() || points.size() > 32 || !points.getLast().stop()) {
+      return false;
     }
+    if (!map.matches(layout)) {
+      return false;
+    }
+    if (!tangents.isEmpty() && tangents.size() != points.size()) {
+      return false;
+    }
+
+    for (var direction : tangents) {
+      if (!Double.isFinite(direction.getRadians())) {
+        return false;
+      }
+    }
+
     for (var point : points) {
       var position = point.pose().getTranslation();
+
       if (!canTraverse(map, position, position)
           || !Double.isFinite(point.pose().getRotation().getRadians())
           || !(point.maxSpeed() > 0)
           || !(point.maxAccel() > 0)
           || !Double.isFinite(point.maxSpeed())
           || !Double.isFinite(point.maxAccel())
-          || (point.stop() && !point.face())) return false;
+          || (point.stop() && !point.face())) {
+        return false;
+      }
     }
+
     return true;
   }
 }

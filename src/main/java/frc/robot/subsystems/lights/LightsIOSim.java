@@ -10,14 +10,12 @@ import java.util.Map;
 public final class LightsIOSim implements LightsIO {
   private final long[] pixels;
   private final Map<Integer, LightEffect> animations = new HashMap<>();
-  private int cleared;
 
+  private int cleared;
   private int writes;
 
   private boolean connected = true;
-
   private boolean previous = true;
-
   private boolean reset;
 
   public LightsIOSim(LightsConfig config) {
@@ -32,10 +30,12 @@ public final class LightsIOSim implements LightsIO {
   @Override
   public void updateInputs(LightsIOInputs inputs) {
     reset = connected && !previous;
+
     if (reset) {
       cleared += animations.size();
       animations.clear();
     }
+
     inputs.connected = connected;
     inputs.configured = connected;
     inputs.reset = reset;
@@ -50,13 +50,16 @@ public final class LightsIOSim implements LightsIO {
     if (!connected) {
       return;
     }
+
     if (animations.containsKey(region.animationSlot()) && !effect.hardwareAnimation()) {
       animations.remove(region.animationSlot());
       cleared++;
     }
+
     if (effect.hardwareAnimation()) {
       animations.put(region.animationSlot(), effect);
     }
+
     System.arraycopy(value, 0, pixels, region.start(), value.length);
     writes++;
   }

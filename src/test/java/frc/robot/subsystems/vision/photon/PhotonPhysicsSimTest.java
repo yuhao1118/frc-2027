@@ -35,16 +35,19 @@ class PhotonPhysicsSimTest {
     var vision = new VisionConfig("iso5", VisionConfig.combatA().cameras());
     var field = FieldAssembly.create();
     var modelPose = new AtomicReference<>(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
+
     try (var sim =
         new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
       var frames = new ArrayList<AprilTagFrame>();
+
       // 推进约 0.8 秒真实时间，让官方系统曝光并交付帧。
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);
         frames.addAll(List.of(in.measurements));
         Timer.delay(.01);
       }
+
       // 三台相机都应通过 NT 读取端交付帧。
       var cameras = frames.stream().map(AprilTagFrame::cameraIndex).distinct().sorted().toList();
       assertEquals(3, cameras.size(), "All three cameras should deliver frames");

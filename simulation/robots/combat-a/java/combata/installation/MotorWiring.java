@@ -29,9 +29,11 @@ public final class MotorWiring {
             TunerConstants6766.BackLeft,
             TunerConstants6766.BackRight);
     var motor = DCMotor.getKrakenX60Foc(1);
+
     for (int i = 0; i < modules.size(); i++) {
       var port = drive.modules().get(i);
       var config = modules.get(i);
+
       kraken(port.drive());
       kraken(port.steer());
       wheels.add(
@@ -44,19 +46,26 @@ public final class MotorWiring {
               motor,
               motor));
     }
+
     return new PhoenixSwerve(drive.pigeon(), wheels);
   }
 
   private static void kraken(TalonFXSimState motor) {
     var status = motor.setMotorType(TalonFXSimState.MotorType.KrakenX60);
-    if (!status.isOK()) throw new IllegalStateException("无法设置模拟电机型号 " + status);
+
+    if (!status.isOK()) {
+      throw new IllegalStateException("无法设置模拟电机型号 " + status);
+    }
   }
 
   public static PhoenixElevator elevator(ElevatorIOSim.Ports ports, ElevatorConfig config) {
     ports.leader().Orientation = ChassisReference.Clockwise_Positive;
     ports.follower().Orientation = ChassisReference.CounterClockwise_Positive;
-    if (!config.motorModel().equals("KrakenX60Foc") || config.motorCount() != 2)
+
+    if (!config.motorModel().equals("KrakenX60Foc") || config.motorCount() != 2) {
       throw new IllegalArgumentException("本车电梯需要两台 Kraken X60 FOC");
+    }
+
     kraken(ports.leader());
     kraken(ports.follower());
     var model =
@@ -69,6 +78,7 @@ public final class MotorWiring {
             config.maxMeters(),
             config.gravity(),
             .60);
+
     return new PhoenixElevator(
         ports.leader(),
         ports.follower(),

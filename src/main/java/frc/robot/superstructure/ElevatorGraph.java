@@ -12,6 +12,7 @@ import org.wpilib.command3.StateMachine.State;
 final class ElevatorGraph {
   private final Elevator elevator;
   private final ElevatorContext context;
+
   // 根图：进入状态时由它记录状态名。
   private final Superstructure root;
 
@@ -29,9 +30,11 @@ final class ElevatorGraph {
         machine.addState(elevator.hold().until(context::hasPending).named("Superstructure/IDLE"));
     State moveToUpper = machine.addState(elevator.moveTo(SuperstructureConstants.UPPER_METERS));
     State moveToLower = machine.addState(elevator.moveTo(SuperstructureConstants.LOWER_METERS));
+
     idle.onEnter(() -> root.enterState("IDLE"));
     moveToUpper.onEnter(() -> root.enterState("MOVE_UPPER"));
     moveToLower.onEnter(() -> root.enterState("MOVE_LOWER"));
+
     // 离开能收到请求的状态时提交请求；退出回调先于计算下一个状态执行。
     idle.onExit(context::commit);
     moveToUpper.onExit(this::leaveMove);
@@ -53,16 +56,20 @@ final class ElevatorGraph {
           if (context.current().goal == Goal.UPPER) {
             return moveToUpper;
           }
+
           return moveToLower;
         };
+
     // 等待请求的状态在请求到来时结束，转到请求对应的动作状态。
     idle.switchTo(requestedAction).whenComplete();
+
     // 动作完成后回到等待；动作中来了新请求，立即转到新请求对应的动作状态。
     machine.switchFromAny(moveToUpper, moveToLower).to(idle).when(context::withdrawn);
     moveToUpper.switchTo(idle).whenComplete();
     moveToUpper.switchTo(requestedAction).when(context::hasPending);
     moveToLower.switchTo(idle).whenComplete();
     moveToLower.switchTo(requestedAction).when(context::hasPending);
+
     // 停止状态在有新请求时结束，回到等待状态。
     stopped.switchTo(idle).whenComplete();
     return idle;

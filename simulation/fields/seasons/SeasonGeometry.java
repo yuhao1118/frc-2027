@@ -21,6 +21,7 @@ public final class SeasonGeometry {
 
   public static void build(ArenaLayout layout, String world, double length, double width) {
     layout.perimeter();
+
     switch (world) {
       case "2024" -> Crescendo.build(layout, length, width);
       case "2025" -> Reefscape.build(layout, length, width);

@@ -38,21 +38,32 @@ public final class ExecutionLog {
       Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
       Logger.recordOutput("Pathfinding/TargetPose", goal.target());
     }
+
     previewing = true;
     Logger.recordOutput("Pathfinding/Stage", "PREVIEW");
     Logger.recordOutput("Pathfinding/PreviewPose", pose);
     recordReadiness(request, reason, ready);
-    if (fromMenu) resetAuto(side);
+
+    if (fromMenu) {
+      resetAuto(side);
+    }
   }
 
   public void clearPreview() {
-    if (!previewing) return;
+    if (!previewing) {
+      return;
+    }
+
     previewing = false;
     Logger.recordOutput("Pathfinding/Stage", "INACTIVE");
     Logger.recordOutput("Pathfinding/Ready", false);
     Logger.recordOutput("Pathfinding/ReadyReason", "");
     Logger.recordOutput("Pathfinding/TargetPose", Pose2d.ZERO);
-    if (!fromMenu) return;
+
+    if (!fromMenu) {
+      return;
+    }
+
     Logger.recordOutput("Auto/Name", "");
     Logger.recordOutput("Auto/TargetPose", Pose2d.ZERO);
   }
@@ -68,33 +79,45 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/KpXy", 0.);
     Logger.recordOutput("Pathfinding/KpHeading", 0.);
     String source = "TELEOP";
-    if (fromMenu) source = modeName;
+
+    if (fromMenu) {
+      source = modeName;
+    }
+
     Logger.recordOutput("Pathfinding/Source", source);
   }
 
   public void recordStart(
       Pose2d pose, int request, Optional<Alliance> side, String reason, boolean ready) {
     recordReadiness(request, reason, ready);
+
     var limits = model.limits();
     Logger.recordOutput("Pathfinding/SpeedLimit", limits.maxVelocityMPS());
     Logger.recordOutput("Pathfinding/AccelerationLimit", limits.maxAccelerationMPSSq());
     Logger.recordOutput("Pathfinding/OmegaLimit", limits.maxAngularVelocityRadPerSec());
     Logger.recordOutput(
         "Pathfinding/AngularAccelerationLimit", limits.maxAngularAccelerationRadPerSecSq());
+
     Logger.recordOutput("Pathfinding/StartPose", pose);
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
     Logger.recordOutput("Pathfinding/TargetPose", pose);
     Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
     Logger.recordOutput("Pathfinding/ErrorMeters", 0.);
+
     Logger.recordOutput("Pathfinding/WaitSeconds", 0.);
     Logger.recordOutput("Pathfinding/RejectReason", "");
     Logger.recordOutput("Pathfinding/GenerationError", "");
+
     Logger.recordOutput("Pathfinding/SubmitMs", 0.);
     Logger.recordOutput("Pathfinding/ReceiveMs", 0.);
     Logger.recordOutput("Pathfinding/StepMs", 0.);
     Logger.recordOutput("Pathfinding/ValidateMs", 0.);
     Logger.recordOutput("Pathfinding/GenerateMs", 0.);
-    if (fromMenu) resetAuto(side);
+
+    if (fromMenu) {
+      resetAuto(side);
+    }
+
     recordResult("RUNNING", "NONE");
   }
 
@@ -114,7 +137,11 @@ public final class ExecutionLog {
   public void recordSegment(TrajectorySegment segment) {
     var poses = segment.poses();
     Logger.recordOutput("Pathfinding/Trajectory", poses);
-    if (!fromMenu) return;
+
+    if (!fromMenu) {
+      return;
+    }
+
     Logger.recordOutput("Auto/Trajectory", poses);
     Logger.recordOutput("Auto/Duration", segment.duration());
     Logger.recordOutput("Auto/Gates", goal.lastGateNumber());
@@ -127,7 +154,11 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/TargetPose", reference.pose());
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", reference.speed());
     Logger.recordOutput("Pathfinding/ErrorMeters", step.errorMeters());
-    if (!fromMenu) return;
+
+    if (!fromMenu) {
+      return;
+    }
+
     Logger.recordOutput("Auto/Phase", step.phaseSeconds());
     Logger.recordOutput("Auto/GateIndex", step.gateNumber());
     Logger.recordOutput("Auto/Clamped", step.clamped());
@@ -137,13 +168,20 @@ public final class ExecutionLog {
 
   public void recordFollowing(boolean clamped) {
     String stage = "FOLLOWING";
-    if (clamped) stage = "SETTLING";
+
+    if (clamped) {
+      stage = "SETTLING";
+    }
+
     Logger.recordOutput("Pathfinding/Stage", stage);
   }
 
   public void recordGate(int number, boolean hasAction) {
     Logger.recordOutput("Pathfinding/Passed", number);
-    if (hasAction) Logger.recordOutput("Pathfinding/ActionGate", number);
+
+    if (hasAction) {
+      Logger.recordOutput("Pathfinding/ActionGate", number);
+    }
   }
 
   public void recordWaitingForAction() {
@@ -163,6 +201,7 @@ public final class ExecutionLog {
   private void recordResult(String result, String reason) {
     Logger.recordOutput("Pathfinding/Result", result);
     Logger.recordOutput("Pathfinding/Reason", reason);
+
     if (fromMenu) {
       Logger.recordOutput("Auto/Result", result);
       Logger.recordOutput("Auto/Reason", reason);
@@ -176,7 +215,10 @@ public final class ExecutionLog {
   }
 
   public void endStep() {
-    if (!timingStep) return;
+    if (!timingStep) {
+      return;
+    }
+
     timingStep = false;
     Logger.recordOutput("Pathfinding/StepMs", (System.nanoTime() - stepStart) / 1e6);
   }
@@ -204,14 +246,17 @@ public final class ExecutionLog {
     Logger.recordOutput("Auto/TrajectoryName", "");
     Logger.recordOutput("Auto/Duration", 0.);
     Logger.recordOutput("Auto/Gates", 0);
+
     Logger.recordOutput("Auto/PreviewRejected", "");
     Logger.recordOutput("Auto/PreviewReason", "");
     Logger.recordOutput("Auto/RedRejected", side.orElse(null) == Alliance.RED);
+
     Logger.recordOutput("Auto/TargetPose", goal.target());
     Logger.recordOutput("Auto/Phase", 0.);
     Logger.recordOutput("Auto/GateIndex", 0);
     Logger.recordOutput("Auto/Clamped", false);
     Logger.recordOutput("Auto/Status", "");
+
     Logger.recordOutput("Auto/SpeedLimit", model.limits().maxVelocityMPS());
     Logger.recordOutput("Auto/AccelerationLimit", model.limits().maxAccelerationMPSSq());
   }

@@ -14,11 +14,19 @@ public final class FieldConstants {
 
   static {
     var settings = new Properties();
+
     try (var in = FieldConstants.class.getResourceAsStream("/fields/field.properties")) {
-      if (in == null) throw new IllegalStateException("缺少场地选择");
+      if (in == null) {
+        throw new IllegalStateException("缺少场地选择");
+      }
+
       settings.load(in);
       var world = settings.getProperty("world");
-      if (world == null) throw new IllegalStateException("缺少默认场地 world");
+
+      if (world == null) {
+        throw new IllegalStateException("缺少默认场地 world");
+      }
+
       DEFAULT_FIELD = world;
       ROBOT_COURSE = settings.getProperty("robotCourse", "");
     } catch (IOException failure) {

@@ -16,6 +16,7 @@ public final class WithLights {
         Command.noRequirements(
                 coroutine -> {
                   handle[0] = lights.submit(task);
+
                   while (true) {
                     handle[0].renew();
                     coroutine.yield();

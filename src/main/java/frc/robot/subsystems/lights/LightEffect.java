@@ -47,6 +47,7 @@ public record LightEffect(
     int fill = (int) Math.round(Math.clamp(progress, 0, 1) * count);
     int travel = Math.max(1, count - Math.min(tail, count));
     int head = chaseHead(time, travel, count);
+
     for (int i = 0; i < count; i++) {
       boolean on =
           switch (kind) {
@@ -55,16 +56,22 @@ public record LightEffect(
             case FILL -> i < fill;
             case CHASE -> chasePixel(i, head, count);
           };
+
       int physical = i;
+
       if (reversed ^ regionReversed) {
         physical = count - 1 - i;
       }
+
       LightColor color = background;
+
       if (on) {
         color = foreground;
       }
+
       result[physical] = color.packed();
     }
+
     return result;
   }
 
@@ -72,6 +79,7 @@ public record LightEffect(
     if (nativeAnimation) {
       return index >= head && index < head + tail;
     }
+
     return Math.floorMod(head - index, count) < tail;
   }
 
@@ -79,6 +87,7 @@ public record LightEffect(
     if (nativeAnimation) {
       return (int) Math.round(Math.abs((time * speed) % (2 * travel) - travel));
     }
+
     return (int) Math.floor(time * speed) % count;
   }
 }

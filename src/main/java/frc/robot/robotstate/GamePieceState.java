@@ -27,6 +27,7 @@ public final class GamePieceState {
 
   private final PoseState poseState;
   private final List<Source> sources;
+
   // 各 key 的场地坐标道具位姿；已注册的 key 即使没有道具也保留空列表。
   private final Map<String, List<Pose3d>> fieldPieces = new LinkedHashMap<>();
 
@@ -40,7 +41,9 @@ public final class GamePieceState {
     if (sources.isEmpty()) {
       return;
     }
+
     fieldPieces.clear();
+
     for (var entry : computeFieldPieces().entrySet()) {
       var pieces = entry.getValue().toArray(new Pose3d[0]);
       fieldPieces.put(entry.getKey(), List.of(pieces));
@@ -61,16 +64,19 @@ public final class GamePieceState {
   Map<String, List<Pose3d>> computeFieldPieces() {
     Pose3d fieldRobot = new Pose3d(poseState.getPose());
     var byKey = new LinkedHashMap<String, List<Pose3d>>();
+
     for (var source : sources) {
       // computeIfAbsent 保证已注册 key 即使 localPieces 全空也在结果中（发空数组清残影）。
       byKey.computeIfAbsent(source.key(), k -> new ArrayList<>());
       Pose3d anchor = source.robotRelativeAnchor().get();
       Transform3d toAnchor = new Transform3d(anchor.getTranslation(), anchor.getRotation());
+
       for (var piece : source.localPieces().get()) {
         Transform3d toPiece = new Transform3d(piece.getTranslation(), piece.getRotation());
         byKey.get(source.key()).add(fieldRobot.transformBy(toAnchor).transformBy(toPiece));
       }
     }
+
     return byKey;
   }
 }

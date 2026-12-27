@@ -19,6 +19,7 @@ class RampGeometryTest {
     mjcf.car(0, rig.spec(), center, height + rig.wear - rig.height, pitch, 0);
     var world = new Mujoco(mjcf.xml(STEP));
     world.bind(new double[3]);
+
     return world;
   }
 
@@ -35,26 +36,41 @@ class RampGeometryTest {
   void lipSideCornerAndRotatedSurface() {
     var rig = new RampRig();
     assertEquals(.008621, 2 * BUMP.halfCrest(), 1e-6);
+
     var foot = new Pose(-.56388 - .036525 - AXLE, 0, 0);
+
     try (var world = place(rig, foot, rig.height, 0, BUMP)) {
       int count = world.prepare();
       boolean onLip = false;
+
       for (int k = 0; k < count * Mujoco.TIRE; k += Mujoco.TIRE) {
-        if (world.tires.get(k) == 0) onLip = true;
+        if (world.tires.get(k) == 0) {
+          onLip = true;
+        }
       }
+
       assertTrue(onLip);
       assertEquals(0, gap(world, "w0"), 1e-6);
     }
+
     for (int sign : new int[] {1, -1}) {
       var side = new Pose(-AXLE, sign * (.8 + RADIUS + AXLE), 0);
       int i = 0;
-      if (sign > 0) i = 1;
+
+      if (sign > 0) {
+        i = 1;
+      }
+
       try (var world = place(rig, side, TOP + rig.height, 0, BUMP)) {
         assertEquals((Math.sqrt(2) - 1) * RADIUS, gap(world, "w" + i), 1e-5);
       }
+
       var at = new Pose(2, 3, Math.PI / 2);
+
       try (var world = place(rig, at, .087627784 + rig.height, 0, ramp(at))) {
-        for (int j = 0; j < 4; j++) assertEquals(0, gap(world, "w" + j), 1e-5);
+        for (int j = 0; j < 4; j++) {
+          assertEquals(0, gap(world, "w" + j), 1e-5);
+        }
       }
     }
   }
@@ -68,9 +84,11 @@ class RampGeometryTest {
     assertThrows(IllegalArgumentException.class, () -> new Ramp(ORIGIN, 1, 1, 0, .1, Math.PI / 2));
     assertThrows(
         IllegalArgumentException.class, () -> new Ramp(ORIGIN, 1, Double.NaN, 0, .1, ANGLE));
+
     var rig = new RampRig();
     rig.extras.add(new Part("Board", 0, 0, .3, .3, .002, .01));
     rig.wear = .004;
+
     assertThrows(IllegalArgumentException.class, rig::spec);
   }
 
@@ -81,10 +99,15 @@ class RampGeometryTest {
     var rig = new RampRig();
     rig.beam = mm / 1000;
     rig.wear = wear / 1000;
+
     for (double scale : new double[] {1, .8}) {
       rig.friction = 1.2 * scale;
+
       try (var world = level(rig, .087627784 - rig.wear / Math.cos(ANGLE))) {
-        for (int i = 0; i < 4; i++) assertEquals(0, gap(world, "w" + i), 1e-5);
+        for (int i = 0; i < 4; i++) {
+          assertEquals(0, gap(world, "w" + i), 1e-5);
+        }
+
         assertEquals(expectedMm, 1000 * gap(world, "p0"), .05);
         assertEquals(
             13.63 - wear / Math.cos(ANGLE), 1000 * gap(world, "p4") / Math.cos(ANGLE), .05);
@@ -97,32 +120,63 @@ class RampGeometryTest {
   void supportedByTwoRailsWhileAllFourWheelsSpin() {
     var rig = new RampRig();
     rig.beam = .04445;
+
     try (var world = level(rig, TOP - rig.beam)) {
-      for (int i = 0; i < 4; i++) assertEquals(.03222, gap(world, "w" + i), .0001);
+      for (int i = 0; i < 4; i++) {
+        assertEquals(.03222, gap(world, "w" + i), .0001);
+      }
+
       assertEquals(0, gap(world, "p0"), 1e-5);
       assertEquals(0, gap(world, "p2"), 1e-5);
+
       for (int step = 0; step < 1100; step++) {
         double torque = 1;
-        if (step >= 500) torque = -1;
-        for (int i = 0; i < 4; i++) world.torque(i, torque, 0);
+
+        if (step >= 500) {
+          torque = -1;
+        }
+
+        for (int i = 0; i < 4; i++) {
+          world.torque(i, torque, 0);
+        }
+
         int count = world.prepare();
-        for (int j = 0; j < count; j++) assertEquals(-1, world.tires.get(j * Mujoco.TIRE));
+
+        for (int j = 0; j < count; j++) {
+          assertEquals(-1, world.tires.get(j * Mujoco.TIRE));
+        }
+
         world.step();
         world.sample();
-        if (step == 499) assertTrue(world.car(0).get(23) > 0);
-        if (step < 100) continue;
+
+        if (step == 499) {
+          assertTrue(world.car(0).get(23) > 0);
+        }
+
+        if (step < 100) {
+          continue;
+        }
+
         double force = 0;
+
         for (int k = 0; k < count * Mujoco.CONTACT; k += Mujoco.CONTACT) {
           int a = (int) world.contacts.get(k);
           int b = (int) world.contacts.get(k + 1);
           int part = a;
-          if (a == world.geometry("ridge")) part = b;
+
+          if (a == world.geometry("ridge")) {
+            part = b;
+          }
+
           assertTrue(part == world.geometry("v0_p0") || part == world.geometry("v0_p2"));
+
           force += world.contacts.get(k + 9);
         }
+
         assertEquals(9.81 * rig.spec().massKg(), force, 1);
         assertEquals(0, world.car(0).get(13), .001);
       }
+
       assertTrue(world.car(0).get(23) < 0);
     }
   }
@@ -134,6 +188,7 @@ class RampGeometryTest {
     var rig = new RampRig();
     rig.chamfer = chamfer;
     rig.wear = wear / 1000;
+
     for (int sign : new int[] {1, -1}) {
       double pitch = -sign * Math.asin(.2041 * Math.tan(ANGLE) / AXLE);
       double z =
@@ -142,16 +197,27 @@ class RampGeometryTest {
               + (RADIUS - rig.wear) / Math.cos(ANGLE);
       double x = -sign * .2041 + (rig.height - RADIUS) * Math.sin(pitch);
       double height = z + (rig.height - RADIUS) * Math.cos(pitch);
+
       try (var world = place(rig, new Pose(x, 0, 0), height, pitch, BUMP)) {
-        for (int j = 0; j < 4; j++) assertEquals(0, gap(world, "w" + j), 1e-5);
+        for (int j = 0; j < 4; j++) {
+          assertEquals(0, gap(world, "w" + j), 1e-5);
+        }
+
         int count = 0;
+
         for (var part : rig.spec().underbody().parts()) {
           double distance = gap(world, "p" + rig.spec().underbody().parts().indexOf(part));
-          if (distance >= 0) continue;
+
+          if (distance >= 0) {
+            continue;
+          }
+
           assertTrue(part.name().startsWith("Side" + sign + ":"));
           assertEquals(expectedMm, 1000 * distance / Math.cos(pitch), .15);
+
           count++;
         }
+
         assertEquals(2, count);
       }
     }
@@ -162,6 +228,7 @@ class RampGeometryTest {
   void diagonalClearanceUsesClosestPoints() {
     var rig = new RampRig();
     rig.extras.add(new Part("edge", 0, .88, .3, .1, TOP + .04, .02));
+
     try (var world = level(rig, 0)) {
       assertEquals(.05, gap(world, "p12"), 1e-5);
     }

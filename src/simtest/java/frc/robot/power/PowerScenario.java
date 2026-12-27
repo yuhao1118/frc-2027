@@ -32,7 +32,9 @@ public final class PowerScenario {
                 && session.output("Superstructure/State").equals("IDLE"));
     var neutral = GamepadState.xbox();
     var drive = neutral.leftStick(0, -1);
+
     session.hold("静止等待回压", neutral, 1.5);
+
     if (System.getProperty("frc.sim.loadTiming", "together").equals("together")) {
       session.hold("同时加速和上升", drive.dpad(Dpad.UP), .12);
       session.hold("松开十字键并保持前进", drive, .88);
@@ -40,6 +42,7 @@ public final class PowerScenario {
       session.hold("先加速", drive, 1);
       session.hold("回中并上升", neutral.dpad(Dpad.UP), .12);
     }
+
     session.hold("松开摇杆和十字键", neutral, .35);
     session.waitFor(
         "等待上升结束", () -> !"RUNNING".equals(session.output("Superstructure/RequestStatus")));

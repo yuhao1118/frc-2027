@@ -20,16 +20,14 @@ public class LightsIOCANdle implements LightsIO {
   private final Map<String, LightEffect> effects = new HashMap<>();
   private final Map<String, long[]> previousPixels = new HashMap<>();
   private final Map<String, Double> previousTime = new HashMap<>();
+
   private double retryAfter;
   private boolean previousConnected;
-
   private boolean configured;
-
   private final BooleanSupplier resetChecker;
+
   private int writes;
-
   private int cleared;
-
   private String error = "";
 
   public LightsIOCANdle(LightsConfig config) {
@@ -43,12 +41,14 @@ public class LightsIOCANdle implements LightsIO {
   public void updateInputs(LightsIOInputs inputs) {
     boolean connected = candle.isConnected();
     boolean reset = resetChecker.getAsBoolean();
+
     if (reset || !previousConnected) {
       configured = false;
     }
 
     // 重连或重启后有界重试配置，成功时使全部动画缓存失效。
     double now = Timer.getTimestamp();
+
     if (connected && !configured && now >= retryAfter) {
       retryAfter = now + .5;
       var cfg = new CANdleConfiguration();
@@ -57,13 +57,16 @@ public class LightsIOCANdle implements LightsIO {
       var status = candle.getConfigurator().apply(cfg, .005);
       configured = status.isOK();
       error = "";
+
       if (!configured) {
         error = status.toString();
       }
+
       if (configured) {
         for (var region : config.regions()) {
           clear(region.animationSlot());
         }
+
         effects.clear();
         previousPixels.clear();
         previousTime.clear();
@@ -84,19 +87,23 @@ public class LightsIOCANdle implements LightsIO {
     if (!previousConnected || !configured) {
       return;
     }
+
     boolean changed =
         !effect.equals(effects.get(r.name()))
             || effectTime < previousTime.getOrDefault(r.name(), -1.0);
     previousTime.put(r.name(), effectTime);
     boolean applied;
+
     if (effect.hardwareAnimation()) {
       if (!changed) {
         return;
       }
+
       applied = renderAnimation(r, effect);
     } else {
       applied = renderPixels(r, pixels, changed);
     }
+
     if (applied) {
       effects.put(r.name(), effect);
       previousPixels.put(r.name(), pixels.clone());
@@ -106,6 +113,7 @@ public class LightsIOCANdle implements LightsIO {
   private boolean renderAnimation(Region r, LightEffect effect) {
     clear(r.animationSlot());
     var color = color(effect.foreground());
+
     var status =
         switch (effect.kind()) {
           case BLINK ->
@@ -123,11 +131,13 @@ public class LightsIOCANdle implements LightsIO {
                       .withBounceMode(LarsonBounceValue.Front)
                       .withFrameRate(effect.speed()));
         };
+
     if (!status.isOK()) {
       error = status.toString();
       effects.remove(r.name());
       return false;
     }
+
     writes++;
     return true;
   }
@@ -136,6 +146,7 @@ public class LightsIOCANdle implements LightsIO {
     if (changed) {
       clear(r.animationSlot());
     }
+
     if (!changed && Arrays.equals(pixels, previousPixels.get(r.name()))) {
       return false;
     }
@@ -143,6 +154,7 @@ public class LightsIOCANdle implements LightsIO {
     // 合并相邻同色像素，减少静态与进度效果的 CAN 写入。
     for (int start = 0; start < pixels.length; ) {
       int end = start + 1;
+
       while (end < pixels.length && pixels[end] == pixels[start]) {
         end++;
       }
@@ -157,14 +169,17 @@ public class LightsIOCANdle implements LightsIO {
       var status =
           candle.setControl(
               new SolidColor(r.start() + start, r.start() + end - 1).withColor(color));
+
       if (!status.isOK()) {
         error = status.toString();
         previousPixels.remove(r.name());
         return false;
       }
+
       writes++;
       start = end;
     }
+
     return true;
   }
 
@@ -174,9 +189,11 @@ public class LightsIOCANdle implements LightsIO {
 
   private void clear(int slot) {
     var status = candle.setControl(new EmptyAnimation(slot));
+
     if (!status.isOK()) {
       error = status.toString();
     }
+
     cleared++;
   }
 
@@ -185,6 +202,7 @@ public class LightsIOCANdle implements LightsIO {
     for (var r : config.regions()) {
       clear(r.animationSlot());
     }
+
     candle.close();
   }
 }

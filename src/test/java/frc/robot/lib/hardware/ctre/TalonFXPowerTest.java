@@ -19,6 +19,7 @@ class TalonFXPowerTest {
     var recorded = new ElevatorIOInputsAutoLogged();
     var restored = new ElevatorIOInputsAutoLogged();
     var motors = List.of("LEADER", "FOLLOWER");
+
     restored.fromLog(log);
     assertTrue(restored.limitReadIssues("ELEVATOR", motors).isEmpty());
 
@@ -26,12 +27,14 @@ class TalonFXPowerTest {
     recorded.limitStatus[1] = "RxTimeout";
     recorded.toLog(log);
     restored.fromLog(log);
+
     assertTrue(restored.limitReadIssues("ELEVATOR", motors).isEmpty());
 
     recorded.limitStatus[0] = "DISCONNECTED";
     recorded.limitStatus[1] = "BASELINE_RxTimeout";
     recorded.toLog(log);
     restored.fromLog(log);
+
     assertEquals(
         List.of("ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/RxTimeout"),
         restored.limitReadIssues("ELEVATOR", motors));
@@ -44,23 +47,29 @@ class TalonFXPowerTest {
     var elevator = new ElevatorIOInputsAutoLogged();
     var driveLog = table.getSubtable("Drive/State");
     var elevatorLog = table.getSubtable("Elevator/Inputs");
+
     drive.fromLog(driveLog);
     elevator.fromLog(elevatorLog);
+
     assertEquals(8, drive.supplyValid.length);
     assertEquals(2, elevator.supplyValid.length);
     assertFalse(drive.supplyValid[7]);
     assertEquals("MISSING", elevator.supplyStatus[1]);
     assertTrue(Double.isNaN(elevator.limitConfirmedAmps[0]));
+
     fill(drive, 10);
     fill(elevator, 100);
     drive.toLog(driveLog);
     elevator.toLog(elevatorLog);
+
     assertArrayEquals(drive.supplyCurrentAmps, driveLog.get("SupplyCurrentAmps", new double[0]));
     assertArrayEquals(elevator.limitStatus, elevatorLog.get("LimitStatus", new String[0]));
+
     checkCopy(drive, drive.clone());
     checkCopy(elevator, elevator.clone());
     var restoredDrive = new DriveIOInputsAutoLogged();
     var restoredElevator = new ElevatorIOInputsAutoLogged();
+
     restoredDrive.fromLog(driveLog);
     restoredElevator.fromLog(elevatorLog);
     checkCopy(drive, restoredDrive);
@@ -99,6 +108,7 @@ class TalonFXPowerTest {
   void rejectsStaleNonfiniteOrUnhealthySupply() {
     var ok = StatusCode.OK;
     var error = StatusCode.RxTimeout;
+
     assertEquals("OK", TalonFXPower.validate(true, ok, 50, ok, true, .1, -5));
     assertEquals("STALE", TalonFXPower.validate(true, ok, 50, ok, true, .101, 1));
     assertEquals("STALE", TalonFXPower.validate(true, ok, 50, ok, false, 0, 1));

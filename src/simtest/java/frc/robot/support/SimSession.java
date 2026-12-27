@@ -79,7 +79,10 @@ public final class SimSession implements LogDataReceiver {
         new Step(
             "禁用恢复 " + mode + " ID " + id,
             () -> {
-              if (enabled) throw new IllegalStateException("只在禁用时恢复选项");
+              if (enabled) {
+                throw new IllegalStateException("只在禁用时恢复选项");
+              }
+
               detached = false;
               DriverStationSim.setDsAttached(true);
               DriverStationSim.setRobotMode(mode);
@@ -162,6 +165,7 @@ public final class SimSession implements LogDataReceiver {
                 driver = GamepadState.xbox();
                 return true;
               }
+
               driver = input.get();
               ds.pad(0, driver);
               return false;
@@ -210,12 +214,21 @@ public final class SimSession implements LogDataReceiver {
   }
 
   public void tick() {
-    if (finished()) return;
+    if (finished()) {
+      return;
+    }
+
     try {
-      if (cancelled && failure == null) throw new IllegalStateException("任务中断");
+      if (cancelled && failure == null) {
+        throw new IllegalStateException("任务中断");
+      }
+
       advance();
     } catch (RuntimeException e) {
-      if (failure != null) throw e;
+      if (failure != null) {
+        throw e;
+      }
+
       failure = outcome + " " + e;
       System.err.println(failure);
       steps.clear();
@@ -229,19 +242,32 @@ public final class SimSession implements LogDataReceiver {
   private void advance() {
     long now = System.nanoTime();
     double elapsed = (now - started) / 1e9;
-    if (enabled) checkEnabled.run();
-    if (current != null && elapsed > current.budget.getAsDouble())
+
+    if (enabled) {
+      checkEnabled.run();
+    }
+
+    if (current != null && elapsed > current.budget.getAsDouble()) {
       throw new IllegalStateException(timeoutDetails());
+    }
+
     ticks++;
+
     if (current == null
         || (ticks >= 2 && elapsed >= current.seconds && current.ready.getAsBoolean())) {
       current = steps.poll();
+
       if (current == null) {
         outcome = "完成";
-        if (failure != null) outcome = failure;
+
+        if (failure != null) {
+          outcome = failure;
+        }
+
         finished.countDown();
         return;
       }
+
       started = now;
       ticks = 0;
       outcome = "未完成 " + current.label;
@@ -255,7 +281,10 @@ public final class SimSession implements LogDataReceiver {
   }
 
   private void sendStepInputs() {
-    if (detached) return;
+    if (detached) {
+      return;
+    }
+
     ds.pad(0, driver);
     ds.pad(1, operator);
     ds.send(enabled);
@@ -270,7 +299,11 @@ public final class SimSession implements LogDataReceiver {
             .append(latest.get("DriverStation/Enabled", false))
             .append(" Connected=")
             .append(latest.get("Driver/Connected", false));
-    for (String key : diagnostics) detail.append(" ").append(key).append("=").append(output(key));
+
+    for (String key : diagnostics) {
+      detail.append(" ").append(key).append("=").append(output(key));
+    }
+
     return detail.toString();
   }
 }

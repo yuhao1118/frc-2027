@@ -6,8 +6,9 @@ public record BrushTire(
     double longitudinalStiffness, double lateralStiffness, double creepSpeed, double trail) {
   public BrushTire {
     if (!(longitudinalStiffness > 0 && lateralStiffness > 0 && creepSpeed >= 0 && trail >= 0)
-        || !Double.isFinite(longitudinalStiffness + lateralStiffness + creepSpeed + trail))
+        || !Double.isFinite(longitudinalStiffness + lateralStiffness + creepSpeed + trail)) {
       throw new IllegalArgumentException("轮胎刚度、低速过渡和回正力臂无效");
+    }
   }
 
   /** 纵向和侧向单位为 N，回正力矩为 N·m。 */
@@ -20,13 +21,24 @@ public record BrushTire(
   }
 
   Force force(double maxForce, double along, double across) {
-    if (maxForce <= 0) return Force.NONE;
+    if (maxForce <= 0) {
+      return Force.NONE;
+    }
+
     double x = -longitudinalStiffness * along;
     double y = -lateralStiffness * across;
     double demand = Math.hypot(x, y);
-    if (demand == 0) return Force.NONE;
+
+    if (demand == 0) {
+      return Force.NONE;
+    }
+
     double scale = Math.min(1, maxForce / demand);
-    if (creepSpeed > 0) scale *= Math.min(1, Math.hypot(along, across) / creepSpeed);
+
+    if (creepSpeed > 0) {
+      scale *= Math.min(1, Math.hypot(along, across) / creepSpeed);
+    }
+
     double used = Math.min(1, demand * scale / maxForce);
     return new Force(x * scale, y * scale, -trail * y * scale * (1 - used));
   }
@@ -40,18 +52,28 @@ public record BrushTire(
       double rollingMass,
       double lateralMass,
       double dt) {
-    if (maxForce <= 0) return Force.NONE;
-    if (rollingMass <= 0 || along == 0)
+    if (maxForce <= 0) {
+      return Force.NONE;
+    }
+    if (rollingMass <= 0 || along == 0) {
       return atContact(maxForce, along, across, rollingMass, lateralMass, dt);
+    }
+
     double magnitude = Math.abs(along);
     double high = magnitude;
     double low = Math.max(0, high - maxForce * dt / rollingMass);
+
     for (int i = 0; i < 14; i++) {
       double mid = (low + high) / 2;
       double reaction = Math.abs(force(maxForce, mid, across).rolling) * dt / rollingMass;
-      if (mid + reaction > magnitude) high = mid;
-      else low = mid;
+
+      if (mid + reaction > magnitude) {
+        high = mid;
+      } else {
+        low = mid;
+      }
     }
+
     var force = force(maxForce, Math.copySign((low + high) / 2, along), across);
     return limit(force, along, across, rollingMass, lateralMass, dt);
   }
@@ -74,12 +96,19 @@ public record BrushTire(
         Math.min(
             bound(force.rolling, along, rollingMass, dt),
             bound(force.lateral, across, lateralMass, dt));
-    if (scale >= 1) return force;
+
+    if (scale >= 1) {
+      return force;
+    }
+
     return force.scaled(scale);
   }
 
   private static double bound(double force, double slip, double mass, double dt) {
-    if (mass <= 0 || force == 0) return 1;
+    if (mass <= 0 || force == 0) {
+      return 1;
+    }
+
     return mass * Math.abs(slip) / (dt * Math.abs(force));
   }
 }

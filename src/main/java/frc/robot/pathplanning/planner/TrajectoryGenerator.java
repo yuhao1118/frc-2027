@@ -39,7 +39,11 @@ final class TrajectoryGenerator {
   Optional<TrajectorySegment> buildLiveGoal(
       Translation2d[] raw, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
     var timed = timeLiveGoal(raw, start, velocity, goal);
-    if (!validTrajectory(timed.path(), start, goal, map::isSegmentFree)) return Optional.empty();
+
+    if (!validTrajectory(timed.path(), start, goal, map::isSegmentFree)) {
+      return Optional.empty();
+    }
+
     return Optional.of(TrajectorySegment.liveGoal(timed, goal, model.limits()));
   }
 
@@ -47,27 +51,42 @@ final class TrajectoryGenerator {
       GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
     TrajectorySegment first = null;
     double budget = 0;
+
     for (var section : path.sections()) {
       var points = section.newPoints(start);
-      if (points.size() < 3 || !path.canTraverse(start.getTranslation(), points.get(1).position))
+
+      if (points.size() < 3 || !path.canTraverse(start.getTranslation(), points.get(1).position)) {
         throw new IllegalArgumentException("join");
+      }
+
       var stop = section.finish();
       var timed = timeSection(points, start, velocity, stop);
+
       if (!validTrajectory(timed.path(), start, stop.pose(), path::canTraverse)
-          || !respectsSegmentLimits(timed.path(), points))
+          || !respectsSegmentLimits(timed.path(), points)) {
         throw new IllegalArgumentException("invalid trajectory at " + section.stopNumber());
+      }
 
       // 每段都要付出一次停稳时间。预检的后续段不能用于停车后的再出发。
       var gates = section.buildGates(timed.path());
       budget += timed.path().getTotalTimeSeconds() + SETTLE_STABLE_SECONDS;
-      if (budget > model.budgetSeconds()) throw new IllegalArgumentException("route duration");
+
+      if (budget > model.budgetSeconds()) {
+        throw new IllegalArgumentException("route duration");
+      }
+
       if (first == null) {
         first = TrajectorySegment.segmentGoal(timed, gates, path.goal());
       }
+
       start = stop.pose();
       velocity = new ChassisVelocities();
     }
-    if (first == null) throw new IllegalStateException("no final gate");
+
+    if (first == null) {
+      throw new IllegalStateException("no final gate");
+    }
+
     return first;
   }
 
@@ -77,9 +96,11 @@ final class TrajectoryGenerator {
     positions[0] = start.getTranslation();
     var points = smoothIfClear(positions, map);
     var profile = new SpeedProfile(points, velocity, goal.getRotation(), model);
+
     profile.limitForBrakingAndTurns();
     profile.limitForAcceleration();
     profile.reduceSpeedPeaks();
+
     return new Timed(profile.generate(start.getRotation()), Optional.empty());
   }
 
@@ -88,7 +109,11 @@ final class TrajectoryGenerator {
     var profile = new SpeedProfile(points, velocity, stop.pose().getRotation(), model);
     profile.limitForBrakingAndTurns();
     var path = profile.generate(start.getRotation());
-    if (stop.extraTurns() == 0) return new Timed(path, Optional.empty());
+
+    if (stop.extraTurns() == 0) {
+      return new Timed(path, Optional.empty());
+    }
+
     var spin = solveSpin(path.getTotalTimeSeconds(), start, stop);
     applyAndCheckWheelSpeeds(path, spin);
     return new Timed(path, Optional.of(spin));
@@ -101,6 +126,7 @@ final class TrajectoryGenerator {
       BiPredicate<Translation2d, Translation2d> allowed) {
     double lastTime = -1;
     var previous = pose.getTranslation();
+
     for (var state : trajectory.getStates()) {
       if (!Double.isFinite(state.timeSeconds)
           || state.timeSeconds <= lastTime
@@ -109,10 +135,14 @@ final class TrajectoryGenerator {
           || !Double.isFinite(state.fieldSpeeds.vy)
           || !Double.isFinite(state.fieldSpeeds.omega)
           || !Double.isFinite(state.linearVelocity)
-          || !allowed.test(previous, state.pose.getTranslation())) return false;
+          || !allowed.test(previous, state.pose.getTranslation())) {
+        return false;
+      }
+
       lastTime = state.timeSeconds;
       previous = state.pose.getTranslation();
     }
+
     // 末样本仍可能与真终点有间隙，走完全部状态后还要查这条短线。
     var last = trajectory.getEndState().pose;
     return lastTime > 0
@@ -124,19 +154,28 @@ final class TrajectoryGenerator {
 
   private boolean respectsSegmentLimits(PathPlannerTrajectory trajectory, List<PathPoint> points) {
     var states = trajectory.getStates();
-    if (states.size() != points.size()) return false;
+
+    if (states.size() != points.size()) {
+      return false;
+    }
+
     for (int i = 1; i < states.size(); i++) {
       var previous = states.get(i - 1);
       var current = states.get(i);
       var limit = points.get(i).constraints;
       double seconds = current.timeSeconds - previous.timeSeconds;
+
       if (current.linearVelocity > limit.maxVelocityMPS() + 1e-6
-          || Math.abs(current.fieldSpeeds.omega) > limit.maxAngularVelocityRadPerSec() + 1e-6)
+          || Math.abs(current.fieldSpeeds.omega) > limit.maxAngularVelocityRadPerSec() + 1e-6) {
         return false;
+      }
       if (limit.maxAccelerationMPSSq() < model.limits().maxAccelerationMPSSq()
           && Math.abs(current.linearVelocity - previous.linearVelocity)
-              > limit.maxAccelerationMPSSq() * seconds + 1e-6) return false;
+              > limit.maxAccelerationMPSSq() * seconds + 1e-6) {
+        return false;
+      }
     }
+
     return true;
   }
 
@@ -146,19 +185,32 @@ final class TrajectoryGenerator {
     double goal = finish.pose().getRotation().getRadians() + 2 * Math.PI * finish.extraTurns();
     double initial = start.getRotation().getRadians();
     double distance = Math.abs(goal - initial);
+
     // 平移到站前预留两个航向响应时间，给实际角速度回零留出余量。
     double duration = time - 2 / model.gains().kpHeading();
-    if (duration <= 0) throw new IllegalArgumentException("rotation time");
+
+    if (duration <= 0) {
+      throw new IllegalArgumentException("rotation time");
+    }
+
     double accel =
         Math.min(model.headingAcceleration(), model.limits().maxAngularAccelerationRadPerSecSq());
     double discriminant = duration * duration - 4 * distance / accel;
-    if (discriminant < 0) throw new IllegalArgumentException("angular acceleration");
+
+    if (discriminant < 0) {
+      throw new IllegalArgumentException("angular acceleration");
+    }
+
     double peak = 2 * distance / (duration + Math.sqrt(discriminant));
-    if (peak > model.limits().maxAngularVelocityRadPerSec())
+
+    if (peak > model.limits().maxAngularVelocityRadPerSec()) {
       throw new IllegalArgumentException("omega");
+    }
+
     var profile = new TrapezoidProfile(new Constraints(peak, accel));
     var begin = new State(initial, 0);
     var end = new State(goal, 0);
+
     return t -> profile.calculate(t, begin, end);
   }
 
@@ -169,9 +221,11 @@ final class TrajectoryGenerator {
       state.pose = new Pose2d(state.pose.getTranslation(), new Rotation2d(angle.position));
       state.fieldSpeeds.omega = angle.velocity;
       var robot = state.fieldSpeeds.toRobotRelative(state.pose.getRotation());
+
       for (var module : model.config().toSwerveModuleStates(robot)) {
-        if (Math.abs(module.velocity) > model.config().moduleConfig.maxDriveVelocityMPS)
+        if (Math.abs(module.velocity) > model.config().moduleConfig.maxDriveVelocityMPS) {
           throw new IllegalArgumentException("combined wheel speed");
+        }
       }
     }
   }
@@ -179,9 +233,11 @@ final class TrajectoryGenerator {
   private List<PathPoint> smoothIfClear(Translation2d[] positions, NavigationGrid map) {
     int last = positions.length - 1;
     double[] distance = new double[positions.length];
+
     for (int i = 1; i <= last; i++) {
       distance[i] = distance[i - 1] + positions[i].getDistance(positions[i - 1]);
     }
+
     double step = distance[last] / last;
     var uniform = resampleByDistance(positions, distance, step);
     int radius = (int) Math.round(2 * model.config().modulePivotDistance[0] / step);
@@ -189,16 +245,24 @@ final class TrajectoryGenerator {
     // 平滑会切弯。包括终点接线在内，任一段退化或碰障就退回整条原折线。
     var points = new ArrayList<PathPoint>(positions.length);
     points.add(new PathPoint(positions[0], null, goalLimits));
+
     for (int i = 1; i <= last; i++) {
       var position = averagePosition(uniform, i, radius);
       var previous = points.getLast().position;
+
       if (previous.getDistance(position) < 1e-6 || !map.isSegmentFree(previous, position)) {
         points.clear();
-        for (var original : positions) points.add(new PathPoint(original, null, goalLimits));
+
+        for (var original : positions) {
+          points.add(new PathPoint(original, null, goalLimits));
+        }
+
         break;
       }
+
       points.add(new PathPoint(position, null, goalLimits));
     }
+
     return points;
   }
 
@@ -209,12 +273,18 @@ final class TrajectoryGenerator {
     uniform[0] = positions[0];
     uniform[last] = positions[last];
     int end = 1;
+
     for (int i = 1; i < last; i++) {
       double target = i * step;
-      while (distance[end] < target) end++;
+
+      while (distance[end] < target) {
+        end++;
+      }
+
       double fraction = (target - distance[end - 1]) / (distance[end] - distance[end - 1]);
       uniform[i] = positions[end - 1].interpolate(positions[end], fraction);
     }
+
     return uniform;
   }
 
@@ -223,10 +293,12 @@ final class TrajectoryGenerator {
     int span = Math.min(radius, Math.min(i, samples.length - 1 - i));
     double x = samples[i].getX();
     double y = samples[i].getY();
+
     for (int j = 1; j <= span; j++) {
       x = x + samples[i - j].getX() + samples[i + j].getX();
       y = y + samples[i - j].getY() + samples[i + j].getY();
     }
+
     return new Translation2d(x, y).div(2 * span + 1);
   }
 }

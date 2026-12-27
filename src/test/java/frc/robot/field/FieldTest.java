@@ -18,9 +18,12 @@ class FieldTest {
   void segmentDistanceClampsProjectionAndHandlesMillimeterSegments() {
     var start = new Translation2d(0, 0);
     var end = new Translation2d(2, 0);
+
     assertEquals(1, NavigationGrid.distanceToSegment(new Translation2d(1, 1), start, end), 1e-12);
     assertEquals(1, NavigationGrid.distanceToSegment(new Translation2d(3, 0), start, end), 1e-12);
+
     var point = new Translation2d(1, 0);
+
     assertEquals(1, NavigationGrid.distanceToSegment(point, start, start), 1e-12);
     assertEquals(
         1, NavigationGrid.distanceToSegment(point, start, new Translation2d(.001, 0)), 1e-12);
@@ -32,9 +35,12 @@ class FieldTest {
   void alignmentPoseMovesToRedSideAndBack() {
     try (var layout = NavigationFixture.practiceLayout()) {
       var blue = layout.alignmentPose().orElseThrow();
+
       assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), blue);
       assertEquals(.60, layout.approachMeters());
+
       var red = FieldTransforms.forAlliance(blue, true);
+
       assertRotatedAboutFieldCenter(blue, red, ChoreoAllianceFlipUtil.getFlipper());
       assertEquals(blue, FieldTransforms.forAlliance(red, true));
     }
@@ -45,6 +51,7 @@ class FieldTest {
       Pose2d blue, Pose2d red, ChoreoAllianceFlipUtil.Flipper flipper) {
     assertEquals(flipper.getFieldLength(), blue.getX() + red.getX(), 1e-9);
     assertEquals(flipper.getFieldWidth(), blue.getY() + red.getY(), 1e-9);
+
     double headingChange = Math.abs(blue.getRotation().minus(red.getRotation()).getRadians());
     assertEquals(Math.PI, headingChange, 1e-9);
   }
@@ -61,6 +68,7 @@ class FieldTest {
         var start =
             new Pose2d(goal.getX() - heading.getCos(), goal.getY() - heading.getSin(), heading);
         var approach = FieldTransforms.firstTarget(start, goal, .6);
+
         assertEquals(-.6, approach.relativeTo(goal).getX(), 1e-9);
         assertEquals(0, approach.relativeTo(goal).getY(), 1e-9);
         assertEquals(goal, FieldTransforms.firstTarget(start, goal, 0));

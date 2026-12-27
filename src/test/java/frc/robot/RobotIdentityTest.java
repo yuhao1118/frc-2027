@@ -18,7 +18,9 @@ class RobotIdentityTest {
   void testChassisUsesCalibratedGeometryAndClassicCan() {
     var config = DriveConfig.combatA();
     assertEquals("6766-A", config.id());
+
     var model = config.drive();
+
     assertEquals("KrakenX60", model.motor());
     assertEquals(46.2, model.massKg());
     assertEquals(10.11099365, model.inertiaKgMetersSquared());
@@ -31,6 +33,7 @@ class RobotIdentityTest {
     assertEquals(21.428571428571427, model.steerRatio(), 1e-12);
     assertEquals(3.5714285714285716, model.couplingRatio(), 1e-12);
     assertEquals(60, model.slipCurrentAmps());
+
     var modules =
         List.of(
             TunerConstants6766.FrontLeft,
@@ -38,6 +41,7 @@ class RobotIdentityTest {
             TunerConstants6766.BackLeft,
             TunerConstants6766.BackRight);
     assertEquals(modules.size(), model.locations().size());
+
     for (int i = 0; i < modules.size(); i++) {
       assertEquals(modules.get(i).LocationX, model.locations().get(i).getX());
       assertEquals(modules.get(i).LocationY, model.locations().get(i).getY());
@@ -55,6 +59,7 @@ class RobotIdentityTest {
   void teamIdentitiesShareOneChassis() {
     var combatA = DriveConfig.combatA();
     var combatB = DriveConfig.combatB();
+
     assertEquals("6766-A", combatA.id());
     assertEquals("12429-B", combatB.id());
     assertEquals(combatA.calibrationVersion(), combatB.calibrationVersion());

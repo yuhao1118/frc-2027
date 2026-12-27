@@ -52,6 +52,7 @@ class DriveResponseTest extends DriveUtilityFixture {
     var command = new DriveResponse(action, drive, pose, grid, Timer::getTimestamp);
     scheduler.schedule(command);
     tick();
+
     return command;
   }
 
@@ -62,12 +63,19 @@ class DriveResponseTest extends DriveUtilityFixture {
   void cancelledAndTimedOutCommandsReleaseDrive(Maneuver action) {
     var command = start(action);
     assertEquals("RUNNING", command.result());
+
     scheduler.cancel(command);
     tick();
+
     assertEquals("CANCELLED", command.result());
     assertTrue(sensors.odometry.stopped);
+
     command = start(action);
-    for (int i = 0; i < 1201 && scheduler.isRunning(command); i++) tick();
+
+    for (int i = 0; i < 1201 && scheduler.isRunning(command); i++) {
+      tick();
+    }
+
     assertEquals("TIMEOUT", command.result());
     assertTrue(sensors.odometry.stopped);
   }
@@ -86,11 +94,17 @@ class DriveResponseTest extends DriveUtilityFixture {
   private void assertFeedbackFault(Maneuver action, Consumer<DriveIOInputs> invalid) {
     sensors.change = in -> {};
     var command = start(action);
-    for (int i = 0; i < 15; i++) tick();
+
+    for (int i = 0; i < 15; i++) {
+      tick();
+    }
+
     assertEquals("RUNNING", command.result());
+
     int writes = sensors.odometry.velocityWrites;
     sensors.change = invalid;
     tick();
+
     assertEquals("FEEDBACK_FAULT", command.result());
     assertEquals(writes, sensors.odometry.velocityWrites);
     assertTrue(sensors.odometry.stopped);
@@ -103,8 +117,10 @@ class DriveResponseTest extends DriveUtilityFixture {
   void resetOrDriftOutsideLaneAborts(Maneuver action) {
     var command = start(action);
     int writes = sensors.odometry.velocityWrites;
+
     drive.resetPose(new Pose2d(4, 2.25, Rotation2d.ZERO));
     tick();
+
     assertEquals("OUT_OF_BOUNDS", command.result());
     assertTrue(sensors.odometry.stopped);
     assertEquals(writes, sensors.odometry.velocityWrites);
@@ -114,19 +130,24 @@ class DriveResponseTest extends DriveUtilityFixture {
   void noRunUpSpaceOrNonFiniteCurrentPreventsStart() {
     drive.resetPose(new Pose2d(6, 4, Rotation2d.ZERO));
     assertEquals("NOT_READY", start(Maneuver.FORWARD).result());
+
     drive.resetPose(new Pose2d(4, 2, Rotation2d.ZERO));
     var season = NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026");
     var wrong =
         NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "practice-v3");
     var shortCourse = NavigationFixture.load("practice-v3", "practice-v3", true);
+
     assertTrue(season.ready());
     assertTrue(shortCourse.ready());
     assertFalse(wrong.ready());
+
     for (var grid : List.of(season, shortCourse, wrong)) {
       assertEquals("NOT_READY", start(Maneuver.STEER, grid).result());
       assertTrue(sensors.odometry.stopped);
     }
+
     sensors.change = in -> in.torqueCurrentAmps[4] = Double.NaN;
+
     assertEquals("FEEDBACK_FAULT", start(Maneuver.REVERSE).result());
     assertEquals(0, sensors.odometry.velocityWrites);
   }
@@ -137,10 +158,13 @@ class DriveResponseTest extends DriveUtilityFixture {
     sensors.change =
         in -> in.moduleVelocities[3] = new SwerveModuleVelocity(0, Rotation2d.fromDegrees(-179));
     tick();
+
     assertTrue(drive.anglesSettled(Rotation2d.ZERO));
+
     sensors.change =
         in -> in.moduleVelocities[3] = new SwerveModuleVelocity(0, Rotation2d.fromDegrees(170));
     tick();
+
     assertFalse(drive.anglesSettled(Rotation2d.ZERO));
   }
 }

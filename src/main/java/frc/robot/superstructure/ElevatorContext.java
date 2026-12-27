@@ -13,6 +13,7 @@ final class ElevatorContext {
     if (pending != null) {
       pending.transition(Status.SUPERSEDED, "REPLACED");
     }
+
     pending = action;
   }
 
@@ -28,6 +29,7 @@ final class ElevatorContext {
     if (pending != null) {
       return pending;
     }
+
     return current;
   }
 
@@ -35,9 +37,11 @@ final class ElevatorContext {
     if (pending == null) {
       return;
     }
+
     if (current != null) {
       current.transition(Status.SUPERSEDED, "REPLACED");
     }
+
     current = pending;
     pending = null;
     current.transition(Status.RUNNING, "MOVING");
@@ -62,6 +66,7 @@ final class ElevatorContext {
     } else if (action != current) {
       return;
     }
+
     action.transition(Status.CANCELLED, "WITHDRAWN");
   }
 
@@ -69,9 +74,11 @@ final class ElevatorContext {
     if (current != null) {
       current.transition(result, reason);
     }
+
     if (pending != null) {
       pending.transition(result, reason);
     }
+
     current = null;
     pending = null;
   }

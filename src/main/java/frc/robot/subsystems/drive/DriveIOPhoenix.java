@@ -54,6 +54,7 @@ public class DriveIOPhoenix implements DriveIO {
   private final SwerveRequest.Idle idle = new SwerveRequest.Idle();
   private final CANBus canBus;
   private final TalonFXPower[] motors = new TalonFXPower[8];
+
   // 两个采样时机各持有自己的信号。轮组和航向属 DAQ，电气与闭环反馈属主循环。
   private final BaseStatusSignal[] raw = new BaseStatusSignal[9];
   private final List<BaseStatusSignal> motorSignals = new ArrayList<>();
@@ -75,15 +76,18 @@ public class DriveIOPhoenix implements DriveIO {
       SwerveModuleConstants<?, ?, ?>... modules) {
     this.config = config;
     canBus = constants.Network;
+
     // 先完成原生 drivetrain 创建，再做时钟夹取。
     drivetrain =
         new TunerConstants6766.TunerSwerveDrivetrain(
             constants, config.drive().odometryHz(), modules);
+
     // 用单调时钟夹取 Phoenix 信号时钟偏移：Logger.start() 会把 Timer.getTimestamp 重定向到
     // 日志时钟，构造期间该时钟只在周期入口更新，夹取窗口会被冻结时间压扁。单调时钟不受影响。
     double before = Timer.getMonotonicTimestamp();
     double phoenixNow = Utils.getCurrentTimeSeconds();
     clockOffset = (before + Timer.getMonotonicTimestamp()) / 2 - phoenixNow;
+
     try {
       configureSignals();
       readConfiguration(modules);
@@ -91,7 +95,11 @@ public class DriveIOPhoenix implements DriveIO {
       drivetrain.close();
       throw failure;
     }
-    for (var motor : motors) motor.finishSetup(limitWriter);
+
+    for (var motor : motors) {
+      motor.finishSetup(limitWriter);
+    }
+
     drivetrain.registerTelemetry(this::captureSample);
   }
 
@@ -117,12 +125,14 @@ public class DriveIOPhoenix implements DriveIO {
     var actual = new TalonFXConfiguration();
     var status = refreshConfiguration(() -> motor.getConfigurator().refresh(actual));
     boolean licensed = false;
+
     if (output == ClosedLoopOutputType.TorqueCurrentFOC && status.isOK()) {
       var pro = motor.getIsProLicensed();
       licensed = pro.getStatus().isOK() && pro.getValue();
     }
 
     String device = "ID=" + motor.getDeviceID() + " " + output + " ";
+
     try {
       boolean verified =
           checkMotorSetup(config.control(), index, output, requested, licensed, status, actual);
@@ -135,7 +145,11 @@ public class DriveIOPhoenix implements DriveIO {
 
   static StatusCode refreshConfiguration(Supplier<StatusCode> refresh) {
     var status = refresh.get();
-    if (status == StatusCode.RxTimeout) return refresh.get();
+
+    if (status == StatusCode.RxTimeout) {
+      return refresh.get();
+    }
+
     return status;
   }
 
@@ -150,23 +164,41 @@ public class DriveIOPhoenix implements DriveIO {
       TalonFXConfiguration actual) {
     var expected = control.steer();
     var gains = control.steerGains();
+
     if (index < 4) {
       expected = control.drive();
       gains = control.driveGains();
     }
-    if (output != expected) throw new IllegalStateException("输出类型不匹配，要求 " + expected);
-    if (status.isOK()) {
-      if (output == ClosedLoopOutputType.TorqueCurrentFOC)
-        checkCurrentReadback(gains, licensed, actual);
-      if (matchesGains(requested, actual.Slot0)) return true;
+
+    if (output != expected) {
+      throw new IllegalStateException("输出类型不匹配，要求 " + expected);
     }
-    if (control.usesCurrent()) throw new IllegalStateException(setupResult(false, status, actual));
+
+    if (status.isOK()) {
+      if (output == ClosedLoopOutputType.TorqueCurrentFOC) {
+        checkCurrentReadback(gains, licensed, actual);
+      }
+
+      if (matchesGains(requested, actual.Slot0)) {
+        return true;
+      }
+    }
+
+    if (control.usesCurrent()) {
+      throw new IllegalStateException(setupResult(false, status, actual));
+    }
+
     return false;
   }
 
   static String setupResult(boolean verified, StatusCode status, TalonFXConfiguration actual) {
-    if (!status.isOK()) return status.getName();
-    if (verified) return "OK";
+    if (!status.isOK()) {
+      return status.getName();
+    }
+    if (verified) {
+      return "OK";
+    }
+
     return "Slot0 与下发副本不符 " + slotValues(actual.Slot0);
   }
 
@@ -180,9 +212,13 @@ public class DriveIOPhoenix implements DriveIO {
   // 直接对照核准参数。下发副本若在装配时就填错，设备照收仍然不能通过。
   private static void checkCurrentReadback(
       CurrentGains gains, boolean licensed, TalonFXConfiguration actual) {
-    if (!licensed) throw new IllegalStateException("缺少有效设备 Pro 许可");
+    if (!licensed) {
+      throw new IllegalStateException("缺少有效设备 Pro 许可");
+    }
+
     var slot = actual.Slot0;
     var peaks = actual.TorqueCurrent;
+
     if (matches(slot.kP, gains.kP())
         && matches(slot.kI, 0)
         && matches(slot.kD, gains.kD())
@@ -192,7 +228,10 @@ public class DriveIOPhoenix implements DriveIO {
         && matches(slot.kG, 0)
         && slot.StaticFeedforwardSign == StaticFeedforwardSignValue.UseVelocitySign
         && matches(peaks.PeakForwardTorqueCurrent, gains.peakAmps())
-        && matches(peaks.PeakReverseTorqueCurrent, -gains.peakAmps())) return;
+        && matches(peaks.PeakReverseTorqueCurrent, -gains.peakAmps())) {
+      return;
+    }
+
     String peakValues =
         " peakA=%s/%s".formatted(peaks.PeakForwardTorqueCurrent, peaks.PeakReverseTorqueCurrent);
     throw new IllegalStateException("与核准参数不符 " + slotValues(slot) + peakValues);
@@ -219,6 +258,7 @@ public class DriveIOPhoenix implements DriveIO {
 
     List<BaseStatusSignal> slow = new ArrayList<>();
     raw[8] = drivetrain.getPigeon2().getYaw(false);
+
     for (int i = 0; i < 4; i++) {
       var m = drivetrain.getModule(i);
       resetCheckers.add(m.getEncoder().getResetOccurredChecker());
@@ -229,10 +269,12 @@ public class DriveIOPhoenix implements DriveIO {
       raw[2 * i] = m.getDriveMotor().getRotorPosition(false);
       raw[2 * i + 1] = m.getSteerMotor().getPosition(false);
     }
+
     BaseStatusSignal.setUpdateFrequencyForAll(5, slow.toArray(BaseStatusSignal[]::new));
     BaseStatusSignal.setUpdateFrequencyForAll(config.drive().odometryHz(), raw);
     motorSignals.addAll(List.of(feedback));
     drivetrain.optimizeBusUtilization();
+
     for (int i = 0; i < feedback.length; i++) {
       feedbackHz[i] = feedback[i].getAppliedUpdateFrequency();
     }
@@ -274,6 +316,7 @@ public class DriveIOPhoenix implements DriveIO {
 
     // 非阻塞批量读一次，避免在原生遥测锁内逐个 getter 刷新九次。逐项核对状态和时间。
     BaseStatusSignal.refreshAll(raw);
+
     for (int i = 0; i < 4; i++) {
       distances[i] = state.ModulePositions[i].distance;
       angles[i] = state.ModulePositions[i].angle.getRadians();
@@ -314,6 +357,7 @@ public class DriveIOPhoenix implements DriveIO {
         samples.removeFirst();
         dropped++;
       }
+
       samples.addLast(sample);
     }
   }
@@ -322,6 +366,7 @@ public class DriveIOPhoenix implements DriveIO {
   public void updateInputs(DriveIOInputs in) {
     var state = drivetrain.getStateCopy();
     double now = Timer.getTimestamp();
+
     readSlowStatus(in, now);
     BaseStatusSignal.refreshAll(motorSignals);
     readModuleStatus(in);
@@ -329,11 +374,16 @@ public class DriveIOPhoenix implements DriveIO {
     copyState(in, state);
     in.controllerSetup = controllerSetup;
     in.setupVerified = setupVerified;
+
     if (Double.isFinite(closedLoopSince)) {
       // 仅电流闭环下发时开始计时。模式不符或采样失效锁存停车直至重启。
       controlFault |= !in.closedLoopReady(now, config.control(), now - closedLoopSince >= .1);
-      if (controlFault) stop();
+
+      if (controlFault) {
+        stop();
+      }
     }
+
     in.controlFault = controlFault;
     copyBatch(in, drainSamples(in));
   }
@@ -347,6 +397,7 @@ public class DriveIOPhoenix implements DriveIO {
       in.canTransmitErrors = status.TEC;
       in.canBusOffCount = status.BusOffCount;
       in.canStatus = status.Status.getName();
+
       for (int i = 0; i < 4; i++) {
         in.driveTemperatureCelsius[i] =
             drivetrain.getModule(i).getDriveMotor().getDeviceTemp(false).getValueAsDouble();
@@ -359,13 +410,17 @@ public class DriveIOPhoenix implements DriveIO {
   private void readModuleStatus(DriveIOInputs in) {
     boolean connected = drivetrain.getPigeon2().isConnected();
     boolean reset = false;
+
     for (var checker : resetCheckers) {
       reset |= checker.getAsBoolean();
     }
+
     var modules = drivetrain.getModules();
+
     for (int i = 0; i < 4; i++) {
       var drive = motors[i];
       var steer = motors[i + 4];
+
       drive.readInputs(in, i);
       steer.readInputs(in, i + 4);
       connected &= drive.connected() && steer.connected() && modules[i].getEncoder().isConnected();
@@ -375,10 +430,12 @@ public class DriveIOPhoenix implements DriveIO {
       in.driveCurrentAmps[i] = drive.stator.getValueAsDouble();
       in.steerCurrentAmps[i] = steer.stator.getValueAsDouble();
     }
+
     // 设备重启在首次连上后才记录，避免启动瞬间的噪声误报。
     if (baseline) {
       resetFault |= reset;
     }
+
     baseline |= connected && drivetrain.isOdometryValid();
     in.connected = connected;
     in.deviceReset = resetFault;
@@ -393,6 +450,7 @@ public class DriveIOPhoenix implements DriveIO {
       in.feedbackTimestampSeconds[i] = signal.getTimestamp().getTime() + clockOffset;
       in.feedbackFrequencyHz[i] = feedbackHz[i];
     }
+
     for (int i = 0; i < motors.length; i++) {
       int offset = i * 4;
       in.torqueCurrentAmps[i] = feedback[offset].getValueAsDouble();
@@ -423,11 +481,13 @@ public class DriveIOPhoenix implements DriveIO {
 
   private List<Sample> drainSamples(DriveIOInputs in) {
     List<Sample> batch;
+
     synchronized (samples) {
       batch = new ArrayList<>(samples);
       samples.clear();
       in.droppedSamples = dropped;
     }
+
     return batch;
   }
 
@@ -442,6 +502,7 @@ public class DriveIOPhoenix implements DriveIO {
     in.sampleSteerRotations = new double[n * 4];
     in.sampleSignalTimestamps = new double[n * 9];
     in.sampleRawValid = new boolean[n];
+
     for (int s = 0; s < n; s++) {
       var v = batch.get(s);
       in.sampleTimestamps[s] = v.timestamp;
@@ -462,8 +523,11 @@ public class DriveIOPhoenix implements DriveIO {
       stop();
       return;
     }
-    if (config.control().usesCurrent() && !Double.isFinite(closedLoopSince))
+
+    if (config.control().usesCurrent() && !Double.isFinite(closedLoopSince)) {
       closedLoopSince = Timer.getTimestamp();
+    }
+
     drivetrain.setControl(new ModuleRequest(targets, x, y, config.drive().proLicensed()));
   }
 
@@ -471,9 +535,11 @@ public class DriveIOPhoenix implements DriveIO {
   public void lockWheels() {
     var t = new SwerveModuleVelocity[4];
     var loc = config.drive().moduleTranslations();
+
     for (int i = 0; i < 4; i++) {
       t[i] = new SwerveModuleVelocity(0, loc[i].getAngle().orElseThrow());
     }
+
     setModuleTargets(t, new double[4], new double[4]);
   }
 
@@ -489,18 +555,25 @@ public class DriveIOPhoenix implements DriveIO {
       stop();
       return;
     }
+
     closedLoopSince = Double.NaN;
     SwerveRequest request = new SwerveRequest.SysIdSwerveTranslation().withVolts(volts);
+
     if (steer) {
       request = new SwerveRequest.SysIdSwerveSteerGains().withVolts(volts);
     }
+
     drivetrain.setControl(request);
   }
 
   @Override
   public void close() {
     stop();
-    for (var motor : motors) motor.close();
+
+    for (var motor : motors) {
+      motor.close();
+    }
+
     drivetrain.close();
   }
 
@@ -513,9 +586,11 @@ public class DriveIOPhoenix implements DriveIO {
 
     ModuleRequest(SwerveModuleVelocity[] targets, double[] x, double[] y, boolean pro) {
       this.targets = new SwerveModuleVelocity[4];
+
       for (int i = 0; i < 4; i++) {
         this.targets[i] = new SwerveModuleVelocity(targets[i].velocity, targets[i].angle);
       }
+
       this.x = x.clone();
       this.y = y.clone();
       this.pro = pro;
@@ -536,6 +611,7 @@ public class DriveIOPhoenix implements DriveIO {
                 .withUpdatePeriod(0)
                 .withEnableFOC(pro));
       }
+
       return StatusCode.OK;
     }
   }

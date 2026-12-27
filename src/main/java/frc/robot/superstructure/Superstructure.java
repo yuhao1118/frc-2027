@@ -82,7 +82,9 @@ public final class Superstructure {
       if (isFinished() && !succeeded()) {
         return reason;
       }
+
       String unavailable = unavailableReason();
+
       if (!unavailable.equals("NONE")) {
         return unavailable;
       }
@@ -92,6 +94,7 @@ public final class Superstructure {
       if (succeeded() && !elevator.stillAt(goal.meters)) {
         return "LEFT_TARGET";
       }
+
       return reason;
     }
 
@@ -125,6 +128,7 @@ public final class Superstructure {
   /** 待处理请求尚未接管机构，不能替换正在执行的动作意图。 */
   public PowerProfile powerIntent() {
     var action = context.current();
+
     if (action != null
         && action.status() == Status.RUNNING
         && action.goal == Goal.UPPER
@@ -132,6 +136,7 @@ public final class Superstructure {
         && unavailableReason().equals("NONE")) {
       return PowerProfile.ELEVATOR_UP;
     }
+
     return PowerProfile.NORMAL;
   }
 
@@ -139,13 +144,16 @@ public final class Superstructure {
     if (graph == null || !Scheduler.getDefault().isScheduledOrRunning(graph)) {
       return "NO_ROOT";
     }
+
     Fault fault = elevator.faultReason();
+
     if (fault != Fault.NONE) {
       return fault.name();
     }
     if (!elevator.isInitialized()) {
       return "RESETTING";
     }
+
     return "NONE";
   }
 
@@ -153,11 +161,13 @@ public final class Superstructure {
     Action action = new Action(goal);
     String reason = unavailableReason();
     boolean recover = manual && elevator.inFault() && !reason.equals("NO_ROOT");
+
     if (!recover && !reason.equals("NONE")) {
       action.transition(Status.REJECTED, reason);
       rejected = action;
       return action;
     }
+
     rejected = null;
     context.submit(action);
     return action;
@@ -170,7 +180,9 @@ public final class Superstructure {
       rejected = null;
       return;
     }
+
     Action action = context.latest();
+
     if (action == null) {
       logStatus("IDLE", unavailableReason());
     } else {
@@ -183,6 +195,7 @@ public final class Superstructure {
       Logger.recordOutput("Superstructure/RequestStatus", status);
       loggedStatus = status;
     }
+
     if (!blocker.equals(loggedBlocker)) {
       Logger.recordOutput("Superstructure/BlockedBy", blocker);
       loggedBlocker = blocker;

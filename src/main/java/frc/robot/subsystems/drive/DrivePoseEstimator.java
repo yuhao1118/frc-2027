@@ -54,10 +54,12 @@ final class DrivePoseEstimator {
   private final DoubleSupplier clock;
   private final BooleanSupplier disabled;
   private final FusionParameters parameters = FusionParameters.defaults();
+
   private SwerveModulePosition[] positions = zeroPositions();
   private Rotation2d heading = Rotation2d.ZERO;
   private ChassisVelocities velocity = new ChassisVelocities();
   private double timestamp = Double.NEGATIVE_INFINITY;
+
   private double resetTime = Double.NEGATIVE_INFINITY;
   private double lastVision = Double.NEGATIVE_INFINITY;
   private boolean healthy;
@@ -87,6 +89,7 @@ final class DrivePoseEstimator {
     velocity = inputs.velocity;
     healthy = inputs.connected && inputs.odometryValid && !inputs.deviceReset;
     double now = clock.getAsDouble();
+
     if (consistentBatchShape(inputs)) {
       updateSamples(inputs, now);
     } else {
@@ -99,10 +102,12 @@ final class DrivePoseEstimator {
     double age = now - timestamp;
     boolean connected = healthy;
     healthy = connected && age >= -.01 && age < ODOMETRY_TIMEOUT_SECONDS;
+
     if (!healthy) {
       interruptHistory(
           connected && age >= ODOMETRY_TIMEOUT_SECONDS && age < MAX_RECHECK_GAP_SECONDS);
     }
+
     log();
   }
 
@@ -113,24 +118,30 @@ final class DrivePoseEstimator {
   /** 同一曝光共用一次历史查询和许可判断，随后逐相机记录本次融合结果。 */
   String addVisionObservation(List<VisionObservation> exposure) {
     double time = exposure.getFirst().timestampSeconds();
+
     if (time < resetTime) {
       return reject(exposure, "BeforeReset");
     }
+
     var historical = samplePose(time);
+
     if (historical.isEmpty()) {
       return reject(exposure, "NoOdometryHistory");
     }
 
     var decision = Decision.FUSE_ONLY;
     double age = clock.getAsDouble() - time;
+
     if (age >= 0 && age < VISION_FRESH_SECONDS) {
       decision = confirmation.observe(exposure, historical.get(), disabled.getAsBoolean());
     }
+
     if (decision.initialize()) {
       initializeFromVision(exposure, decision);
     } else {
       fuseExposure(exposure, decision);
     }
+
     lastVision = Math.max(lastVision, time);
     log();
     return decision.reason();
@@ -186,6 +197,7 @@ final class DrivePoseEstimator {
     if (confirmation.isConfirmed()) {
       return DriveStateSnapshot.Quality.SEEDED;
     }
+
     return DriveStateSnapshot.Quality.ODOMETRY;
   }
 
@@ -208,6 +220,7 @@ final class DrivePoseEstimator {
   private void updateSamples(DriveIOInputs inputs, double now) {
     for (int s = 0; s < inputs.sampleTimestamps.length; s++) {
       double time = inputs.sampleTimestamps[s];
+
       if (!healthy
           || !inputs.sampleValid[s]
           || time <= timestamp
@@ -219,6 +232,7 @@ final class DrivePoseEstimator {
 
       // 一批新样本可能掩盖中间的缺口。禁止在缺口两端插值，显式重置从新基准算起。
       double gap = time - Math.max(timestamp, resetTime);
+
       if (gap >= ODOMETRY_TIMEOUT_SECONDS) {
         interruptHistory(gap < MAX_RECHECK_GAP_SECONDS);
       }
@@ -235,12 +249,14 @@ final class DrivePoseEstimator {
 
   private static SwerveModulePosition[] moduleSample(DriveIOInputs inputs, int index) {
     var sample = new SwerveModulePosition[4];
+
     for (int module = 0; module < 4; module++) {
       int k = index * 4 + module;
       sample[module] =
           new SwerveModulePosition(
               inputs.sampleDistancesMeters[k], new Rotation2d(inputs.sampleAnglesRadians[k]));
     }
+
     return sample;
   }
 
@@ -248,9 +264,11 @@ final class DrivePoseEstimator {
   private <T extends Interpolatable<T>> Optional<T> sample(
       TimeInterpolatableBuffer<T> buffer, double time) {
     var values = buffer.getInternalBuffer();
+
     if (!healthy || values.isEmpty() || time < values.firstKey() || time > values.lastKey()) {
       return Optional.empty();
     }
+
     return buffer.getSample(time);
   }
 
@@ -258,6 +276,7 @@ final class DrivePoseEstimator {
     for (var observation : exposure) {
       recordDecision(observation.source(), reason);
     }
+
     return reason;
   }
 
@@ -272,9 +291,11 @@ final class DrivePoseEstimator {
     for (var observation : exposure) {
       if (observation != seed) {
         String reason = "NoOdometryHistory";
+
         if (observation.timestampSeconds() < resetTime) {
           reason = "BeforeReset";
         }
+
         recordDecision(observation.source(), reason);
       }
     }
@@ -284,6 +305,7 @@ final class DrivePoseEstimator {
     for (var observation : exposure) {
       fuseObservation(observation);
       acceptedVision++;
+
       if (observation == decision.confirmedBy()) {
         recordDecision(observation.source(), decision.reason());
         confirmedByThisCycle = observation.source();
@@ -296,9 +318,11 @@ final class DrivePoseEstimator {
   private void fuseObservation(VisionObservation observation) {
     // IMU 辅助求解的视觉航向与陀螺仪相关，只融合平移。
     double yawStdDev = 1e6;
+
     if (observation.hasHeading()) {
       yawStdDev = observation.yawStdDev();
     }
+
     fused.addVisionMeasurement(
         observation.pose(),
         observation.timestampSeconds(),

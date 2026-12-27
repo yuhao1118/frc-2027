@@ -38,16 +38,28 @@ public final class WheelRadiusCalibration implements Command {
     yaw = 0;
     started = clock.getAsDouble();
     record("RUNNING", new double[0]);
-    while (step()) coroutine.yield();
+
+    while (step()) {
+      coroutine.yield();
+    }
   }
 
   private boolean step() {
     double now = clock.getAsDouble();
     var sample = drive.wheelSample(now);
-    if (!poseState.healthy() || sample.isEmpty()) return fail("FAULT");
+
+    if (!poseState.healthy() || sample.isEmpty()) {
+      return fail("FAULT");
+    }
+
     var current = sample.get();
-    if (last != null && current.time() <= last.time()) return fail("FAULT");
-    if (now - started >= 30) return fail("TIMEOUT");
+
+    if (last != null && current.time() <= last.time()) {
+      return fail("FAULT");
+    }
+    if (now - started >= 30) {
+      return fail("TIMEOUT");
+    }
 
     if (initial == null) {
       initial = current;
@@ -55,14 +67,20 @@ public final class WheelRadiusCalibration implements Command {
       // 累计最短角差，允许跨越 ±π，不混入与四角不同拍的航向。
       yaw += current.yaw().minus(last.yaw()).getRadians();
     }
+
     last = current;
     boolean done = Math.abs(yaw) >= 4 * Math.PI;
     var measured = measure(current);
+
     if (done) {
-      if (measured.length != 4) return fail("FAULT");
+      if (measured.length != 4) {
+        return fail("FAULT");
+      }
+
       record("COMPLETE", measured);
       return false;
     }
+
     record("RUNNING", measured);
     drive.runVelocity(new ChassisVelocities(0, 0, Math.min(.6, (now - started) * .2)));
     return true;
@@ -71,14 +89,20 @@ public final class WheelRadiusCalibration implements Command {
   private double[] measure(WheelSample current) {
     var model = drive.driveModel();
     var values = new double[4];
+
     for (int i = 0; i < 4; i++) {
       double rotor = current.rotor()[i] - initial.rotor()[i];
       double steer = current.steer()[i] - initial.steer()[i];
       double wheelRadians =
           Math.abs((rotor - model.couplingRatio() * steer) / model.driveRatio() * 2 * Math.PI);
-      if (!Double.isFinite(wheelRadians) || wheelRadians < 1e-6) return new double[0];
+
+      if (!Double.isFinite(wheelRadians) || wheelRadians < 1e-6) {
+        return new double[0];
+      }
+
       values[i] = Math.abs(yaw) * model.locations().get(i).getNorm() / wheelRadians;
     }
+
     return values;
   }
 

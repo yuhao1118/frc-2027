@@ -24,6 +24,8 @@ public interface SimDriver {
   void detach();
 
   static void checkPort(int port) {
-    if (port < 0 || port >= 6) throw new IllegalArgumentException("手柄端口越界 " + port);
+    if (port < 0 || port >= 6) {
+      throw new IllegalArgumentException("手柄端口越界 " + port);
+    }
   }
 }

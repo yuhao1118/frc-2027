@@ -13,8 +13,9 @@ import org.frcsim.swerve.ChassisSpec;
 public final class SwerveChassis {
   public record Input(double driveNm, double steerNm) {
     public Input {
-      if (!Double.isFinite(driveNm) || !Double.isFinite(steerNm))
+      if (!Double.isFinite(driveNm) || !Double.isFinite(steerNm)) {
         throw new IllegalArgumentException("轮端转矩须为有限值");
+      }
     }
   }
 
@@ -33,7 +34,10 @@ public final class SwerveChassis {
       double normalImpulse,
       int faces) {
     public double utilization() {
-      if (gripLimit == 0) return 0;
+      if (gripLimit == 0) {
+        return 0;
+      }
+
       return tractionImpulse / gripLimit;
     }
   }
@@ -78,7 +82,13 @@ public final class SwerveChassis {
 
     public int groundedMask() {
       int mask = 0;
-      for (int i = 0; i < 4; i++) if (wheels.get(i).normalImpulse() > 1e-6) mask |= 1 << i;
+
+      for (int i = 0; i < 4; i++) {
+        if (wheels.get(i).normalImpulse() > 1e-6) {
+          mask |= 1 << i;
+        }
+      }
+
       return mask;
     }
   }
@@ -125,31 +135,42 @@ public final class SwerveChassis {
   }
 
   public void drive(List<Input> commands) {
-    if (commands.size() != 4) throw new IllegalArgumentException("每台车需要四组行走和转向转矩");
+    if (commands.size() != 4) {
+      throw new IllegalArgumentException("每台车需要四组行走和转向转矩");
+    }
+
     inputs = List.copyOf(commands);
   }
 
   public State state() {
-    if (state == null) arena.start();
+    if (state == null) {
+      arena.start();
+    }
+
     return state;
   }
 
   void bind(Mujoco world, String[] owners) {
     String prefix = "v" + index;
+
     for (int i = 0; i < 4; i++) {
       loads[i].geom = world.geometry(prefix + "_w" + i);
       owners[loads[i].geom] = name;
     }
+
     for (int i = 0; i < parts.length; i++) {
       parts[i] = world.geometry(prefix + "_p" + i);
       owners[parts[i]] = name;
     }
+
     var row = world.car(index);
+
     if (Math.abs(row.get(38) - spec.massKg()) > 1e-7
         || Math.abs(row.get(39) - spec.inertia()) > 1e-7
         || Math.abs(row.get(15) - row.get(2) - spec.underbody().centerHeight()) > 1e-7) {
       throw new IllegalStateException("模型的质量、偏航惯量或质心与车型不符 " + name);
     }
+
     publish(world, 0, 0);
   }
 
@@ -161,6 +182,7 @@ public final class SwerveChassis {
     Arrays.fill(support, 0);
     Arrays.fill(upward, 0);
     contacts.clear();
+
     for (int i = 0; i < 4; i++) {
       loads[i].clear();
       var command = inputs.get(i);
@@ -173,6 +195,7 @@ public final class SwerveChassis {
     int k = contact * Mujoco.TIRE;
     var row = world.tires;
     double force = Math.hypot(row.get(k + 6), row.get(k + 7));
+
     if ((force - spec.grip(axis) * normal) * dt > 1e-6 || normal == 0 && force != 0) {
       throw new IllegalStateException(
           "切向力超过实际支撑上限 "
@@ -188,32 +211,45 @@ public final class SwerveChassis {
               + " pre "
               + row.get(k + 1));
     }
+
     load.predicted += row.get(k + 1);
     load.normal += normal;
     load.traction += force;
     load.along += row.get(k + 2) * normal;
     load.across += row.get(k + 3) * normal;
-    if (normal > 0) load.faces |= faces;
+
+    if (normal > 0) {
+      load.faces |= faces;
+    }
   }
 
   boolean support(int geom, Vector3 p, Vector3 n, int faces, double normal, double tangent) {
     for (int i = 0; i < parts.length; i++) {
-      if (parts[i] != geom) continue;
+      if (parts[i] != geom) {
+        continue;
+      }
+
       if (normal > 0) {
         support[i] += normal;
         upward[i] += normal * n.z();
         contacts.add(new BodyContact(i, p, n, faces, normal, tangent));
       }
+
       return true;
     }
+
     return false;
   }
 
   void publish(Mujoco world, double dt, double time) {
     var row = world.car(index);
-    for (int i = 0; i < row.capacity(); i++)
-      if (!Double.isFinite(row.get(i)))
+
+    for (int i = 0; i < row.capacity(); i++) {
+      if (!Double.isFinite(row.get(i))) {
         throw new IllegalStateException("非法物理读数 " + name + " " + time);
+      }
+    }
+
     double w = row.get(3), x = row.get(4), y = row.get(5), z = row.get(6);
     double roll = Math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y));
     double pitch = Math.asin(Math.clamp(2 * (w * y - z * x), -1, 1));
@@ -224,16 +260,19 @@ public final class SwerveChassis {
     var omega = Vector3.at(row, 10);
     var wheels = new ArrayList<WheelState>(4);
     double min = 1;
+
     for (int i = 0; i < 4; i++) {
       var a = loads[i];
       int j = 22 + i * 4;
       double gap = world.gap(a.geom);
       min = Math.min(min, gap);
       double along = 0, across = 0;
+
       if (a.normal > 0) {
         along = a.along / a.normal;
         across = a.across / a.normal;
       }
+
       wheels.add(
           new WheelState(
               row.get(j),
@@ -250,17 +289,24 @@ public final class SwerveChassis {
               a.normal * dt,
               a.faces));
     }
+
     var supports = new ArrayList<Support>(parts.length);
+
     for (int i = 0; i < parts.length; i++) {
       double gap = world.gap(parts[i]);
       min = Math.min(min, gap);
       supports.add(new Support(gap, support[i], upward[i]));
     }
-    if (!Double.isFinite(min)) throw new IllegalStateException("几何间隙无效 " + name + " " + time);
+
+    if (!Double.isFinite(min)) {
+      throw new IllegalStateException("几何间隙无效 " + name + " " + time);
+    }
+
     if (fault.isEmpty()
         && (Math.max(Math.abs(roll), Math.abs(pitch)) > Math.PI / 6 || min < -.003)) {
       fault = "t=" + time + " gap=" + min + " roll=" + roll + " pitch=" + pitch;
     }
+
     var spatial =
         new Spatial(
             origin,

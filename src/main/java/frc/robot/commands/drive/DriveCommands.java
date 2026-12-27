@@ -35,13 +35,22 @@ public final class DriveCommands {
   static <I, T> void applyMotion(Drive drive, PoseState poseState, Motion<I, T> motion) {
     var pose = poseState.getPose();
     var input = motion.readInput(pose);
-    if (input.isEmpty()) return;
+
+    if (input.isEmpty()) {
+      return;
+    }
 
     var target = motion.resolveTarget(pose, input.get());
-    if (target.isEmpty()) return;
+
+    if (target.isEmpty()) {
+      return;
+    }
 
     var fieldVelocity = motion.solveVelocity(pose, input.get(), target.get());
-    if (fieldVelocity.isEmpty()) return;
+
+    if (fieldVelocity.isEmpty()) {
+      return;
+    }
 
     drive.runVelocity(fieldVelocity.get().toRobotRelative(pose.getRotation()));
     motion.updateStatus(pose, input.get(), target.get());
@@ -105,12 +114,18 @@ public final class DriveCommands {
     double norm = Math.max(1, Math.hypot(input.forward(), input.left()));
     var raw = new ChassisVelocities(input.forward() / norm, input.left() / norm, 0);
     double lateral = raw.toRobotRelative(axis.minus(input.forwardDirection())).vy;
+
     return DriverControls.manualOverride(input.turn(), lateral);
   }
 
   static double stableSince(boolean within, double since, double now) {
-    if (!within) return Double.NaN;
-    if (Double.isNaN(since)) return now;
+    if (!within) {
+      return Double.NaN;
+    }
+    if (Double.isNaN(since)) {
+      return now;
+    }
+
     return since;
   }
 
@@ -136,9 +151,11 @@ public final class DriveCommands {
     double dy = vy - previous.vy;
     double delta = Math.hypot(dx, dy);
     double scale = 1;
+
     if (delta > 0) {
       scale = Math.min(1, options.acceleration() * drive.controlPeriod() / delta);
     }
+
     double omega =
         headingVelocity(drive, previous.omega, headingError, options.angularAcceleration());
     return new ChassisVelocities(previous.vx + dx * scale, previous.vy + dy * scale, omega);
@@ -166,10 +183,12 @@ public final class DriveCommands {
 
     double vx = 0;
     double vy = 0;
+
     if (magnitude > 0) {
       vx = r.forward() / magnitude * speed;
       vy = r.left() / magnitude * speed;
     }
+
     double turn = MathUtil.applyDeadband(Math.clamp(r.turn(), -1, 1), .08);
     var velocity =
         new ChassisVelocities(

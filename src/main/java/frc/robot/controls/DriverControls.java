@@ -32,6 +32,7 @@ public final class DriverControls {
   private boolean pathfindEnabled;
   private boolean alignmentEnabled;
   private final DriverIO io;
+
   // 联盟取自框架 DriverStation（容器统一入口），与系统时钟同类全局状态。
   private final Supplier<Optional<Alliance>> alliance;
   private final DriverIOInputsAutoLogged inputs = new DriverIOInputsAutoLogged();
@@ -43,6 +44,7 @@ public final class DriverControls {
 
   public void update() {
     io.updateInputs(inputs);
+
     // 记录本周期手柄快照，回放由 Logger 恢复。
     Logger.processInputs("Driver", inputs);
     updateAssist();
@@ -68,19 +70,25 @@ public final class DriverControls {
       suppressAssist();
       return;
     }
+
     if (!assistHeld()) {
       active = Assist.NONE;
       waitForRelease = false;
       return;
     }
+
     if (!RobotState.isTeleopEnabled() || inputs.xLock || waitForRelease) {
       suppressAssist();
       return;
     }
+
     // Back 与旧辅助不互相抢占，冲突后必须全部松开。原有三个辅助之间仍按原优先级。
     if (pathfindHeld()) {
-      if (alignmentHeld()) suppressAssist();
-      else active = Assist.PATHFIND;
+      if (alignmentHeld()) {
+        suppressAssist();
+      } else {
+        active = Assist.PATHFIND;
+      }
     } else if (active == Assist.PATHFIND) {
       suppressAssist();
     } else if (alignPose()) {
@@ -154,9 +162,11 @@ public final class DriverControls {
   // 红方驾驶员前方朝 -X；未知联盟用零角数学基准，不把未知报告为蓝方。
   private Rotation2d allianceForward() {
     var known = alliance.get();
+
     if (known.isPresent() && known.get() == Alliance.RED) {
       return Rotation2d.PI;
     }
+
     return Rotation2d.ZERO;
   }
 }

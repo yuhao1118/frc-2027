@@ -35,6 +35,7 @@ public final class VisionRig implements VisionIO {
         @Override
         public void exposed(String name, Exposure frame) {}
       };
+
   private final Supplier<Pose3d> pose;
 
   public VisionRig(
@@ -46,6 +47,7 @@ public final class VisionRig implements VisionIO {
     this.pose = pose;
     var ports = new ArrayList<Port>();
     readers = VisionAssembly.readers(Mode.SIM, config, field, heading, ports);
+
     try {
       cameras = new InstalledCameras(ports, field, seed, "nominal", false, UNRECORDED);
     } catch (RuntimeException | Error e) {

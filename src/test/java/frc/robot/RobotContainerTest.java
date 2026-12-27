@@ -96,6 +96,7 @@ class RobotContainerTest {
   private final Scheduler scheduler = Scheduler.getDefault();
   private final FieldAssembly.Grid grid = NavigationFixture.practice();
   private final PathfindingRig pathfinding = new PathfindingRig(grid);
+
   private FieldAssembly layout;
   private Driver driver;
   private DriverControls controls;
@@ -104,6 +105,7 @@ class RobotContainerTest {
   private PoseState poseState;
   private Drive drive;
   private RobotContainer container;
+
   private int cameraReads;
   private boolean cameraConnected = true;
   private double volts = 12;
@@ -112,6 +114,7 @@ class RobotContainerTest {
   @BeforeAll
   static void initializeHal() {
     assertTrue(HAL.initialize());
+
     // Alpha 8 masks the robot mode until TimedRobot signals the end of initialization.
     // This scheduler-only test has no TimedRobot.startCompetition(), so signal it explicitly.
     DriverStationBackend.observeUserProgramStarting();
@@ -121,13 +124,17 @@ class RobotContainerTest {
   void setUp() {
     scheduler.cancelAll();
     SimHooks.pauseTiming();
+
     // v3 绑定的作用域取创建时的机器人模式。与实车的初始化阶段一样，DS 模式未知时构造容器，
     // 默认命令和按钮绑定才是全局作用域；使能中创建的绑定会在离开该模式时被移除。
     setMode(RobotMode.UNKNOWN, false);
+
     // 联盟由框架 DriverStation 提供；每个用例从未知开始，避免静态 DS 状态跨用例污染。
     setAlliance(AllianceStationID.UNKNOWN);
+
     driver = new Driver();
     controls = new DriverControls(driver, MatchState::getAlliance);
+
     io = new FakeDriveIO();
     poseState = new PoseState(Timer::getTimestamp);
     PowerIO power =
@@ -135,6 +142,7 @@ class RobotContainerTest {
           inputs.voltageVolts = volts;
           inputs.connected = true;
         };
+
     drive =
         new Drive(
             io,
@@ -143,9 +151,11 @@ class RobotContainerTest {
             Timer::getTimestamp,
             poseState,
             powerState);
+
     elevatorIO = new FakeElevatorIO();
     var elevatorConfig = ElevatorConfig.combatA();
     var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
+
     // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
     layout = NavigationFixture.practiceLayout();
     var field = layout.field();
@@ -161,8 +171,10 @@ class RobotContainerTest {
             field,
             drive,
             Timer::getTimestamp);
+
     var lightsConfig = LightsConfig.combatA();
     var lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
+
     container =
         new RobotContainer(
             poseState,
@@ -185,10 +197,15 @@ class RobotContainerTest {
   @AfterEach
   void cleanUp() {
     scheduler.cancelAll();
+
     if (container != null) {
       container.close();
     }
-    if (layout != null) layout.close();
+
+    if (layout != null) {
+      layout.close();
+    }
+
     setAlliance(AllianceStationID.UNKNOWN);
     setMode(RobotMode.TELEOPERATED, false);
     SimHooks.resumeTiming();
@@ -210,22 +227,35 @@ class RobotContainerTest {
     var root = container.superstructure();
     scheduler.schedule(root.buildRootGraph());
     cycle();
+
     assertEquals(55, powerState.getSnapshot().motors().amps());
     assertEquals(10, powerState.getSnapshot().motors().valid());
     assertTrue(io.driveCap.isEmpty());
+
     var up = root.request(Goal.UPPER);
-    for (int i = 0; i < 5 && root.powerIntent() == PowerProfile.NORMAL; i++) cycle();
+
+    for (int i = 0; i < 5 && root.powerIntent() == PowerProfile.NORMAL; i++) {
+      cycle();
+    }
+
     assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
     assertEquals(40, io.driveCap.orElseThrow());
     assertTrue(io.steerCap.isEmpty());
     assertTrue(elevatorIO.cap.isEmpty());
+
     up.withdraw();
     cycle();
+
     assertEquals(PowerProfile.NORMAL, powerState.getProfile());
     assertTrue(io.driveCap.isEmpty());
+
     int count = io.submissions;
     setMode(RobotMode.TELEOPERATED, false);
-    for (int i = 0; i < 1000; i++) cycle();
+
+    for (int i = 0; i < 1000; i++) {
+      cycle();
+    }
+
     assertEquals(count + 1000, io.submissions);
     assertEquals(io.submissions, elevatorIO.submissions);
   }
@@ -236,11 +266,20 @@ class RobotContainerTest {
     scheduler.schedule(root.buildRootGraph());
     cycle();
     driver.up = true;
-    for (int i = 0; i < 5; i++) cycle();
+
+    for (int i = 0; i < 5; i++) {
+      cycle();
+    }
+
     assertEquals(PowerProfile.ELEVATOR_UP, powerState.getProfile());
     assertEquals(40, io.driveCap.orElseThrow());
+
     elevatorIO.positionMeters = elevatorIO.targetMeters;
-    for (int i = 0; i < 35; i++) cycle();
+
+    for (int i = 0; i < 35; i++) {
+      cycle();
+    }
+
     assertEquals(PowerProfile.NORMAL, powerState.getProfile());
     assertTrue(io.driveCap.isEmpty());
     assertTrue(driver.up);
@@ -253,25 +292,38 @@ class RobotContainerTest {
     cycle();
     root.requestUpper();
     volts = 10.1;
+
     for (int i = 0; i < 5; i++) {
       cycle();
+
       assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
       assertEquals(30, io.driveCap.orElseThrow());
       assertEquals(6, io.steerCap.orElseThrow());
       assertEquals(14, elevatorIO.cap.orElseThrow());
     }
+
     assertEquals(PowerProfile.ELEVATOR_UP, powerState.getSnapshot().intent());
+
     volts = 12;
     setMode(RobotMode.TELEOPERATED, false);
     container.modeChanged();
     cycle();
+
     assertEquals(PowerProfile.CRITICAL, powerState.getProfile());
     assertEquals(PowerProfile.NORMAL, powerState.getSnapshot().intent());
-    for (int i = 0; i < 201; i++) cycle();
+
+    for (int i = 0; i < 201; i++) {
+      cycle();
+    }
+
     assertEquals(40, io.driveCap.orElseThrow());
     assertEquals(8, io.steerCap.orElseThrow());
     assertEquals(24, elevatorIO.cap.orElseThrow());
-    for (int i = 0; i < 202; i++) cycle();
+
+    for (int i = 0; i < 202; i++) {
+      cycle();
+    }
+
     assertTrue(io.driveCap.isEmpty());
     assertTrue(io.steerCap.isEmpty());
     assertTrue(elevatorIO.cap.isEmpty());
@@ -281,6 +333,7 @@ class RobotContainerTest {
     for (int i = 0; i < 300; i++) {
       tick();
     }
+
     assertInstanceOf(TeleopDrive.class, owner());
   }
 
@@ -293,6 +346,7 @@ class RobotContainerTest {
   private Command owner() {
     var owners = owners();
     assertEquals(1, owners.size());
+
     return owners.get(0);
   }
 
@@ -317,27 +371,35 @@ class RobotContainerTest {
     tick();
     int reads = io.reads;
     container.afterScheduler();
+
     assertEquals(reads, io.reads);
     assertEquals(List.of("DRIVER_DISCONNECTED"), container.healthState().getIssues());
+
     setMode(RobotMode.AUTONOMOUS, true);
     tick();
     container.afterScheduler();
+
     assertTrue(container.healthState().getIssues().isEmpty());
+
     elevatorIO.connected = false;
     tick();
     container.afterScheduler();
+
     assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
 
     cameraConnected = false;
     io.odometryValid = false;
     cycle();
     var faults = container.healthState().getIssues();
+
     assertEquals(
         List.of("POSE_UNHEALTHY", "ELEVATOR_DISCONNECTED", "CAMERA_DISCONNECTED/front-left"),
         faults);
+
     cameraConnected = true;
     io.odometryValid = true;
     cycle();
+
     assertEquals(List.of("ELEVATOR_DISCONNECTED"), container.healthState().getIssues());
     assertEquals(3, faults.size());
   }
@@ -349,6 +411,7 @@ class RobotContainerTest {
     elevatorIO.resetTimedOut = true;
     cycle();
     var issues = container.healthState().getIssues();
+
     assertEquals(
         List.of(
             "ELEVATOR_RESET_TIMEOUT",
@@ -363,6 +426,7 @@ class RobotContainerTest {
             "ELEVATOR_LIMIT_READ_FAILED/LEADER/ConfigFailed",
             "ELEVATOR_LIMIT_READ_FAILED/FOLLOWER/ConfigFailed"),
         issues);
+
     cycle();
     assertSame(issues, container.healthState().getIssues());
   }
@@ -375,7 +439,11 @@ class RobotContainerTest {
     scheduler.schedule(root.buildRootGraph());
     cycle();
     root.requestUpper();
-    for (int i = 0; i < 5; i++) cycle();
+
+    for (int i = 0; i < 5; i++) {
+      cycle();
+    }
+
     assertEquals(
         List.of(
             "DRIVE_LIMIT_READ_FAILED/FL_STEER/RxTimeout",
@@ -400,18 +468,26 @@ class RobotContainerTest {
     startDriving();
     var model = drive.driveModel();
     var request = DriveCommands.robotRelative(controls.driveRequest(), model, Rotation2d.ZERO);
+
     assertEquals(model.maxVelocity(), request.vx, 1e-9);
     assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
+
     driver.slow = true;
+
     for (int i = 0; i < 120; i++) {
       tick();
     }
+
     assertEquals(drive.driveModel().maxVelocity() * 0.25, io.requestedVelocity.vx, .03);
+
     driver.connected = false;
     tick();
+
     assertTrue(io.stopped);
+
     driver.connected = true;
     tick();
+
     assertFalse(io.stopped);
   }
 
@@ -420,12 +496,15 @@ class RobotContainerTest {
     startDriving();
     driver.lock = true;
     tick();
+
     assertEquals("LockWheels", owner().name());
     assertTrue(io.locked);
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
+
     // v3 在触发器轮询之后的同一周期调度默认命令，释放锁轮当周期就恢复驾驶。
     driver.lock = false;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
     assertTrue(io.requestedVelocity.vx > 0);
   }
@@ -437,12 +516,16 @@ class RobotContainerTest {
     driver.reset = true;
     tick();
     var owner = owner();
+
     assertEquals("LockWheels", owner.name());
+
     tick();
     assertSame(owner, owner());
+
     driver.connected = false;
     tick();
     tick();
+
     assertFalse(scheduler.isRunning(owner));
     assertTrue(io.stopped);
   }
@@ -452,18 +535,24 @@ class RobotContainerTest {
     // 未知联盟按住对位只停车不伪造蓝方目标；释放后默认驾驶恢复。
     startDriving();
     assertTrue(io.requestedVelocity.vx > 0);
+
     driver.align = true;
+
     for (int i = 0; i < 5; i++) {
       tick();
+
       // Drive 资源由非 TeleopDrive 命令持有且持续运行，请求速度停/零。
       var owners = owners();
+
       assertFalse(owners.isEmpty());
       assertTrue(owners.stream().noneMatch(command -> command instanceof TeleopDrive));
       assertEquals(0, io.requestedVelocity.vx, 1e-9);
       assertTrue(io.stopped);
     }
+
     driver.align = false;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
     assertTrue(io.requestedVelocity.vx > 0);
   }
@@ -475,26 +564,35 @@ class RobotContainerTest {
     setAlliance(AllianceStationID.BLUE_2);
     startDriving();
     var driving = owner();
+
     assertInstanceOf(TeleopDrive.class, driving);
+
     for (int buttons : new int[] {1, 0, 2, 3, 0}) {
       driver.reset = (buttons & 1) != 0;
       driver.robotRelative = (buttons & 2) != 0;
       tick();
+
       assertSame(driving, owner());
       assertEquals(pose, poseState.getPose());
       assertEquals(Rotation2d.ZERO, controls.driveRequest().forwardDirection());
       assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
       assertEquals(0, io.requestedVelocity.vx, 1e-6);
     }
+
     driver.heading = true;
     tick();
     var heading =
         owners().stream().filter(c -> c.name().equals("HoldHeading")).findFirst().orElseThrow();
+
     // 默认命令退场后 generator 以实测速度重新起步。
-    for (int i = 0; i < 300; i++) tick();
+    for (int i = 0; i < 300; i++) {
+      tick();
+    }
+
     driver.reset = true;
     driver.robotRelative = true;
     tick();
+
     assertTrue(scheduler.isRunning(heading));
     assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
   }
@@ -502,28 +600,39 @@ class RobotContainerTest {
   @Test
   void allianceSetsFieldDirectionAcrossDisableAndReconnect() {
     assertTrue(container.alliance().isEmpty());
+
     setMode(RobotMode.TELEOPERATED, false);
     driver.reset = true;
     driver.robotRelative = true;
     tick();
     setMode(RobotMode.TELEOPERATED, true);
+
     for (var station :
         List.of(AllianceStationID.RED_1, AllianceStationID.BLUE_2, AllianceStationID.UNKNOWN)) {
       setAlliance(station);
+
       switch (station) {
         case RED_1 -> assertEquals(Alliance.RED, container.alliance().orElseThrow());
         case BLUE_2 -> assertEquals(Alliance.BLUE, container.alliance().orElseThrow());
         default -> assertTrue(container.alliance().isEmpty());
       }
+
       driver.connected = false;
       tick();
+
       assertTrue(io.stopped);
+
       driver.connected = true;
       var sign = 1;
-      if (station == AllianceStationID.RED_1) sign = -1;
+
+      if (station == AllianceStationID.RED_1) {
+        sign = -1;
+      }
+
       for (int angle : new int[] {0, -90, 90, 180}) {
         var heading = Rotation2d.fromDegrees(angle);
         drive.resetPose(new Pose2d(2, 3, heading));
+
         for (int forward : new int[] {0, 1}) {
           driver.forward = forward;
           driver.left = forward - 1;
@@ -532,6 +641,7 @@ class RobotContainerTest {
               DriveCommands.robotRelative(controls.driveRequest(), drive.driveModel(), heading);
           var field = request.toFieldRelative(heading);
           double speed = sign * drive.driveModel().maxVelocity();
+
           assertEquals(driver.forward * speed, field.vx, 1e-8);
           assertEquals(driver.left * speed, field.vy, 1e-8);
           assertInstanceOf(TeleopDrive.class, owner());
@@ -546,33 +656,44 @@ class RobotContainerTest {
     driver.forward = 1;
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
+
     assertSame(container.navigationGrid(), container.pathfinding().planner().map());
+
     var auto = new PathfindToPose(container.pathfinding(), container.mapGoal());
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;
     tick();
+
     assertSame(auto, owner());
     assertEquals(1, pathfinding.planner.requestId());
     assertTrue(io.stopped);
+
     tick();
+
     assertSame(auto, owner());
     assertEquals(1, pathfinding.submitted);
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
+
     scheduler.cancelAll();
     setMode(RobotMode.UTILITY, false);
     tick();
+
     assertFalse(scheduler.isRunning(auto));
+
     var training = new PathfindToPose(container.pathfinding(), container.threePostGoal());
     var preview = new Pose2d(5, 4, Rotation2d.ZERO);
+
     drive.resetPose(preview);
     auto.preview();
     auto.clearPreview();
     training.preview();
     training.clearPreview();
     auto.preview();
+
     assertEquals(1, pathfinding.planner.requestId());
     assertEquals(preview, poseState.getPose());
+
     var actual = new Pose2d(5.35, 4.35, Rotation2d.fromDegrees(10));
     drive.resetPose(actual);
     setMode(RobotMode.UTILITY, true);
@@ -580,24 +701,31 @@ class RobotContainerTest {
     scheduler.schedule(graph);
     scheduler.schedule(auto);
     tick();
+
     assertEquals(DriveCommands.Result.RUNNING, auto.result(), () -> String.valueOf(auto.reason()));
     assertSame(auto, owner());
     assertEquals(2, pathfinding.submitted);
     assertEquals(actual.getTranslation(), pathfinding.start);
     assertEquals(actual, poseState.getPose());
     assertTrue(io.stopped);
+
     scheduler.cancel(auto);
     tick();
+
     assertTrue(io.stopped);
     assertTrue(scheduler.isRunning(graph));
+
     scheduler.cancel(graph);
     tick();
+
     assertFalse(scheduler.isRunning(graph));
+
     setMode(RobotMode.TELEOPERATED, true);
     driver.lock = false;
     driver.reset = false;
     tick();
     tick();
+
     assertTrue(io.requestedVelocity.vx > 0);
   }
 
@@ -613,13 +741,16 @@ class RobotContainerTest {
             "lift", FieldAssembly.PRACTICE, List.of(new Point(gate, true, true, 2, 2)));
     var lift = new ArrayList<Action>();
     var path = new PathfindToPose(container.pathfinding(), goal);
+
     path.actions()
         .onGate(goal, 1, () -> lift.add(root.request(Goal.UPPER)))
         .releaseWhen(goal, 1, () -> lift.getFirst().ready())
         .monitor(
             () -> !lift.isEmpty() && lift.getFirst().isFinished() && !lift.getFirst().ready(),
             () -> {
-              if (!lift.isEmpty()) lift.getFirst().withdraw();
+              if (!lift.isEmpty()) {
+                lift.getFirst().withdraw();
+              }
             });
 
     // 用替身位姿走最后一小段，让实际根图处理同拍替换。
@@ -627,15 +758,22 @@ class RobotContainerTest {
     drive.resetPose(start);
     tick();
     scheduler.schedule(path);
+
     for (int i = 0; i < 320 && lift.isEmpty(); i++) {
       double dy = Math.min(.75, i * .008);
       drive.resetPose(new Pose2d(start.getX(), start.getY() + dy, Rotation2d.ZERO));
       tick();
     }
+
     assertEquals(1, lift.size(), () -> "停门前退出 " + path.reason() + " / " + poseState.getPose());
     assertTrue(io.stopped);
+
     var next = root.request(Goal.LOWER);
-    for (int i = 0; i < 10 && scheduler.isRunning(path); i++) tick();
+
+    for (int i = 0; i < 10 && scheduler.isRunning(path); i++) {
+      tick();
+    }
+
     assertEquals(Reason.ACTION_FAILED, path.reason());
     assertEquals(Status.SUPERSEDED, lift.getFirst().status());
     assertTrue(io.stopped);
@@ -649,9 +787,11 @@ class RobotContainerTest {
     var command = owner();
     int cameraBefore = cameraReads;
     int moduleBefore = io.reads;
+
     setMode(RobotMode.TELEOPERATED, false);
     tick();
     tick();
+
     assertFalse(scheduler.isRunning(command));
     assertTrue(io.stopped);
     assertEquals(cameraBefore + 2, cameraReads);
@@ -682,24 +822,31 @@ class RobotContainerTest {
     driver.turn = .15;
     driver.forward = .25;
     back(true);
+
     assertTrue(owns("PathfindToPose"));
     assertEquals(Rotation2d.ZERO, controls.driveRequest().forwardDirection());
+
     driver.turn = .151;
     tick();
     driver.forward = 0;
     driver.turn = 0;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     back(false);
     assertEquals(Rotation2d.ZERO, controls.driveRequest().forwardDirection());
+
     back(true);
     assertTrue(owns("PathfindToPose"));
+
     driver.forward = .20;
     driver.left = .16;
     tick();
     driver.left = 0;
     driver.forward = 0;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
     assertEquals(2, pathfinding.submitted);
   }
@@ -709,32 +856,46 @@ class RobotContainerTest {
     startAligned();
     driver.align = true;
     back(true);
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     driver.align = false;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     back(false);
     back(true);
+
     assertTrue(owns("PathfindToPose"));
+
     driver.lateral = true;
     tick();
     back(false);
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     driver.lateral = false;
     tick();
     driver.heading = true;
     tick();
+
     assertTrue(owns("DriveWithHeading"));
+
     back(true);
     assertInstanceOf(TeleopDrive.class, owner());
+
     driver.heading = false;
     back(false);
     back(true);
     driver.lock = true;
     tick();
+
     assertEquals("LockWheels", owner().name());
+
     driver.lock = false;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
     assertEquals(2, pathfinding.submitted);
   }
@@ -743,26 +904,37 @@ class RobotContainerTest {
   void disconnectDisableAndModeChangesRequireAFreshBackPress() {
     startAligned();
     back(true);
+
     assertTrue(owns("PathfindToPose"));
+
     driver.connected = false;
     back(false);
     driver.connected = true;
     back(true);
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     back(false);
     back(true);
+
     assertTrue(owns("PathfindToPose"));
+
     setMode(RobotMode.TELEOPERATED, false);
     tick();
     setMode(RobotMode.AUTONOMOUS, true);
     tick();
+
     assertFalse(owns("PathfindToPose"));
+
     setMode(RobotMode.TELEOPERATED, true);
     tick();
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     back(false);
     back(true);
+
     assertTrue(owns("PathfindToPose"));
     assertEquals(3, pathfinding.submitted);
   }
@@ -775,16 +947,21 @@ class RobotContainerTest {
     io.measuredVelocity.vx = 0;
     tick();
     tick();
+
     assertEquals(0, pathfinding.submitted);
     assertInstanceOf(TeleopDrive.class, owner());
+
     back(false);
     setAlliance(AllianceStationID.UNKNOWN);
     back(true);
     setAlliance(AllianceStationID.BLUE_2);
     tick();
+
     assertEquals(0, pathfinding.submitted);
+
     back(false);
     back(true);
+
     assertEquals(1, pathfinding.submitted);
   }
 
@@ -795,22 +972,31 @@ class RobotContainerTest {
     driver.lateral = true;
     driver.align = true;
     tick();
+
     assertTrue(owns("DriveToPose"));
+
     driver.align = false;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     driver.lateral = false;
     driver.heading = false;
     tick();
     driver.heading = true;
     driver.lateral = true;
     tick();
+
     assertTrue(owns("DriveLateralAlign"));
+
     driver.lock = true;
     tick();
+
     assertEquals("LockWheels", owner().name());
+
     driver.lock = false;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
   }
 
@@ -819,22 +1005,30 @@ class RobotContainerTest {
     startAligned();
     driver.lateral = true;
     tick();
+
     assertTrue(owns("DriveLateralAlign"));
+
     driver.connected = false;
     tick();
     driver.connected = true;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     driver.lateral = false;
     tick();
     driver.lateral = true;
     tick();
+
     assertTrue(owns("DriveLateralAlign"));
+
     setMode(RobotMode.TELEOPERATED, false);
     tick();
     setMode(RobotMode.TELEOPERATED, true);
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     driver.lateral = false;
     tick();
     driver.lateral = true;
@@ -844,9 +1038,12 @@ class RobotContainerTest {
     driver.left = 0;
     tick();
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
+
     driver.align = true;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
   }
 
@@ -855,16 +1052,22 @@ class RobotContainerTest {
     startAligned();
     driver.lateral = true;
     tick();
+
     assertTrue(owns("DriveLateralAlign"));
     assertEquals("assist-lateral", container.lights().winner("left"));
+
     io.timestampOffset = -.4;
+
     for (int i = 0; i < 17; i++) {
       tick();
     }
+
     assertFalse(owns("DriveLateralAlign"));
     assertNotEquals("assist-lateral", container.lights().winner("left"));
+
     io.timestampOffset = 0;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
   }
 
@@ -873,15 +1076,22 @@ class RobotContainerTest {
     startAligned();
     driver.heading = true;
     tick();
+
     assertTrue(owns("DriveWithHeading"));
+
     driver.lateral = true;
     tick();
+
     assertTrue(owns("DriveLateralAlign"));
+
     driver.align = true;
     tick();
+
     assertTrue(owns("DriveToPose"));
+
     driver.align = false;
     tick();
+
     assertInstanceOf(TeleopDrive.class, owner());
     assertNotEquals("assist-pose", container.lights().winner("left"));
   }

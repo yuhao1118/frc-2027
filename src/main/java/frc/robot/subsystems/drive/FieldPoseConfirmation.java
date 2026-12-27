@@ -45,6 +45,7 @@ final class FieldPoseConfirmation {
   /** 短缺样期间可能连续几个周期没有数据，保留已确认过的资格直到故障加重。 */
   void interrupt(boolean canRecheck) {
     convergence.clear();
+
     if (!canRecheck) {
       status = Status.UNCONFIRMED;
     } else if (isConfirmed()) {
@@ -57,21 +58,25 @@ final class FieldPoseConfirmation {
     if (isConfirmed()) {
       return Decision.FUSE_ONLY;
     }
+
     var candidate =
         bestOfType(exposure, HeadingSource.MULTI_TAG)
             .or(() -> bestOfType(exposure, HeadingSource.QUALIFIED_SINGLE_TAG));
+
     if (candidate.isEmpty()) {
       return Decision.FUSE_ONLY;
     }
 
     var best = candidate.get();
     boolean multiTag = best.headingSource() == HeadingSource.MULTI_TAG;
+
     if (disabled && multiTag) {
       return initialize(exposure, best);
     }
     if (multiTag && status == Status.AWAITING_RECHECK && agrees(exposure, historical, RECHECK)) {
       return confirmWith(best, "MultiTagReconfirmed");
     }
+
     return checkConvergence(exposure, historical, best);
   }
 
@@ -81,6 +86,7 @@ final class FieldPoseConfirmation {
       convergence.conflict(seed.timestampSeconds());
       return Decision.FUSE_ONLY;
     }
+
     return new Decision(seed, "InitialMultiTagSeed", true);
   }
 
@@ -90,12 +96,14 @@ final class FieldPoseConfirmation {
       convergence.conflict(best.timestampSeconds());
       return Decision.FUSE_ONLY;
     }
+
     if (!convergence.observe(best.timestampSeconds(), best.headingSource())) {
       return Decision.FUSE_ONLY;
     }
     if (best.headingSource() == HeadingSource.MULTI_TAG) {
       return confirmWith(best, "MultiTagConverged");
     }
+
     return confirmWith(best, "SingleTagConverged");
   }
 
@@ -121,10 +129,12 @@ final class FieldPoseConfirmation {
             case QUALIFIED_SINGLE_TAG -> SINGLE_TAG.matches(expected, observation.pose());
             case NONE, ASSISTED, SINGLE_TAG -> true;
           };
+
       if (!matches) {
         return false;
       }
     }
+
     return true;
   }
 

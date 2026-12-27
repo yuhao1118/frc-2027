@@ -49,47 +49,68 @@ class VisionSimTest {
     var vision = isolatedConfig(8);
     var field = loadField();
     var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
+
     try (var sim =
         new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 8)) {
       var in = new VisionIO.VisionIOInputs();
+
       // 推进真实时间让官方系统曝光并处理帧。
       for (int i = 0; i < 80; i++) {
         sim.updateInputs(in);
         Timer.delay(.01);
       }
+
       // 标准 NT 字段包含 Robot、cameras 和 visibleTargetPoses。
       var topics = NetworkTableInstance.getDefault().getTopics("");
       boolean robot = false;
       boolean cameras = false;
       boolean targets = false;
+
       for (var t : topics) {
         String name = t.getName();
-        if (name.contains("/VisionSystemSim-main/Sim Field/Robot")) robot = true;
-        if (name.contains("/VisionSystemSim-main/Sim Field/cameras")) cameras = true;
-        if (name.contains("/VisionSystemSim-main/Sim Field/visibleTargetPoses")) targets = true;
+
+        if (name.contains("/VisionSystemSim-main/Sim Field/Robot")) {
+          robot = true;
+        }
+
+        if (name.contains("/VisionSystemSim-main/Sim Field/cameras")) {
+          cameras = true;
+        }
+
+        if (name.contains("/VisionSystemSim-main/Sim Field/visibleTargetPoses")) {
+          targets = true;
+        }
       }
+
       assertTrue(robot, "Robot field should be published to NT");
       assertTrue(cameras, "cameras field should be published to NT");
       assertTrue(targets, "visibleTargetPoses field should be published to NT");
+
       var dbg = sim.debugField();
       var pose = modelPose.get();
+
       // 官方 update 设置 robot pose 到 debugField。
       assertEquals(pose.getX(), dbg.getRobotPose().getX(), 1e-9);
       assertEquals(pose.getY(), dbg.getRobotPose().getY(), 1e-9);
+
       // 官方 VisionSystemSim 每次只把“这一次 update 里出了帧的相机”写进 cameras。
       // 相机按 30 FPS 各自排帧，一次 update 里通常只有一两台出帧；
       // 每次等待超过一个帧周期再更新，直到三台相机在同一次出帧。
       List<Pose2d> cameraPoses = List.of();
       double deadline = Timer.getMonotonicTimestamp() + 2;
+
       while (cameraPoses.size() != 3 && Timer.getMonotonicTimestamp() < deadline) {
         Timer.delay(.05);
         sim.updateInputs(in);
         cameraPoses = dbg.getObject("cameras").getPoses();
       }
+
       // 三台相机都应在 debugField 上显示。
       assertEquals(3, cameraPoses.size());
+
       // 每台相机的显示位姿等于模型位姿加上它的安装位置。
       var robotPose = new Pose3d(pose);
+
       for (var camera : vision.cameras()) {
         var expected = robotPose.plus(camera.robotToCamera()).toPose2d();
         assertTrue(
@@ -103,11 +124,13 @@ class VisionSimTest {
   private static boolean containsPose(List<Pose2d> poses, Pose2d expected) {
     for (var pose : poses) {
       var delta = pose.minus(expected);
+
       if (delta.getTranslation().getNorm() < 1e-6
           && Math.abs(delta.getRotation().getRadians()) < 1e-6) {
         return true;
       }
     }
+
     return false;
   }
 
@@ -123,6 +146,7 @@ class VisionSimTest {
             vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 12)) {
 
       var in = new VisionIO.VisionIOInputs();
+
       // 先在旧位置跑出帧。
       for (int i = 0; i < 60; i++) {
         sim.updateInputs(in);
@@ -133,20 +157,26 @@ class VisionSimTest {
       modelPose.set(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
 
       var solved = new ArrayList<AprilTagFrame>();
+
       for (int i = 0; i < 60; i++) {
         sim.updateInputs(in);
+
         for (var f : in.measurements) {
           if (f.solution().tagCount() > 0) {
             solved.add(f);
           }
         }
+
         Timer.delay(.01);
       }
+
       assertTrue(
           solved.stream().anyMatch(f -> f.captureTime() < changed && f.publishTime() > changed),
           "飞行中的帧被丢弃");
+
       var later = solved.stream().filter(f -> f.captureTime() > changed + .10).toList();
       assertFalse(later.isEmpty());
+
       for (var f : later) {
         double offset = Math.hypot(f.solution().x() - 2.5, f.solution().y() - 3.5);
         assertTrue(offset < 1, "解算偏离新机位 " + offset);

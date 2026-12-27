@@ -64,6 +64,7 @@ public record AprilTagSolution(
     if (reason == Status.SOLVED) {
       throw new IllegalArgumentException("Missing pose for solved frame");
     }
+
     return new AprilTagSolution(0, 0, 0, 0, 0, 0, 0, 0, -1, reason, HeadingSource.NONE);
   }
 

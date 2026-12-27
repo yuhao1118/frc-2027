@@ -70,16 +70,21 @@ public final class PowerBus {
     /** 在模拟设备成功接受供电后调用。电流异常与供电写入是两件事。 */
     public void publish(double acceptedVolts, double signedAmps, boolean currentValid) {
       synchronized (PowerBus.this) {
-        if (!(acceptedVolts >= 0 && Double.isFinite(acceptedVolts)))
+        if (!(acceptedVolts >= 0 && Double.isFinite(acceptedVolts))) {
           throw new IllegalArgumentException("模拟设备供电值无效");
+        }
+
         double now = clock.getAsDouble();
+
         if (!Double.isFinite(now) || now < deliveredAt) {
           valid = false;
           return;
         }
+
         volts = acceptedVolts;
         deliveredAt = now;
         valid = currentValid && Double.isFinite(signedAmps);
+
         if (valid) {
           lastValid = now;
           signed = signedAmps;
@@ -92,7 +97,11 @@ public final class PowerBus {
       wh += previous * hours * averageVolts;
       previous = Math.max(0, signed);
       double age = now - lastValid;
-      if (Double.isNaN(lastValid)) age = -1;
+
+      if (Double.isNaN(lastValid)) {
+        age = -1;
+      }
+
       boolean fresh = valid && age >= 0 && age <= maxAge + 1e-9;
       return new Reading(name, signed, previous, volts, deliveredAt, age, fresh, ah, wh);
     }
@@ -109,8 +118,11 @@ public final class PowerBus {
   public PowerBus(DoubleSupplier clock, Source source, double auxiliaryAmps) {
     this.clock = Objects.requireNonNull(clock);
     this.source = Objects.requireNonNull(source);
-    if (!(auxiliaryAmps >= 0 && Double.isFinite(auxiliaryAmps)))
+
+    if (!(auxiliaryAmps >= 0 && Double.isFinite(auxiliaryAmps))) {
       throw new IllegalArgumentException("常驻负载无效");
+    }
+
     auxiliary = new Device("Auxiliary", 0);
     auxiliary.signed = auxiliaryAmps;
     auxiliary.valid = true;
@@ -120,12 +132,16 @@ public final class PowerBus {
 
   /** 在启动设备线程前按固定顺序登记，电流失效限为两个设备周期。 */
   public Device register(String name, double periodSeconds) {
-    if (!Double.isNaN(lastTime)) throw new IllegalStateException("结算开始后不能增加设备");
+    if (!Double.isNaN(lastTime)) {
+      throw new IllegalStateException("结算开始后不能增加设备");
+    }
     if (name.isBlank()
         || name.equals(auxiliary.name)
         || devices.stream().anyMatch(d -> d.name.equals(name))
-        || !(periodSeconds > 0 && Double.isFinite(periodSeconds)))
+        || !(periodSeconds > 0 && Double.isFinite(periodSeconds))) {
       throw new IllegalArgumentException("设备名称冲突或周期无效 " + name);
+    }
+
     var device = new Device(name, periodSeconds * 2);
     devices.add(device);
     return device;
@@ -141,32 +157,48 @@ public final class PowerBus {
     boolean first = Double.isNaN(lastTime);
     boolean complete = Double.isFinite(now) && (first || now >= lastTime);
     double dt = 0;
+
     if (complete) {
-      if (!first) dt = now - lastTime;
+      if (!first) {
+        dt = now - lastTime;
+      }
+
       lastTime = now;
-    } else if (first) now = 0;
-    else now = lastTime;
+    } else if (first) {
+      now = 0;
+    } else {
+      now = lastTime;
+    }
+
     double amps = auxiliary.signed;
-    for (var device : devices) amps += Math.max(0, device.signed);
+
+    for (var device : devices) {
+      amps += Math.max(0, device.signed);
+    }
+
     var voltage = source.step(dt, previousAmps, amps);
     double average = (lastVolts + voltage.before()) / 2;
     double hours = dt / 3600;
     var samples = new ArrayList<Reading>(devices.size() + 1);
+
     for (var device : devices) {
       var reading = device.settle(now, hours, average);
       complete &= reading.valid();
       samples.add(reading);
     }
+
     auxiliary.lastValid = auxiliary.deliveredAt = now;
     auxiliary.volts = voltage.after();
     var aux = auxiliary.settle(now, hours, average);
     samples.add(aux);
     double ah = 0;
     double wh = 0;
+
     for (var reading : samples) {
       ah += reading.ampHours();
       wh += reading.wattHours();
     }
+
     previousAmps = amps;
     lastVolts = voltage.after();
     return new Snapshot(now, dt, voltage, amps, ah, wh, complete, List.copyOf(samples));

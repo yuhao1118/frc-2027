@@ -42,25 +42,35 @@ final class Mjcf {
 
   void polygon(String id, List<Point> points, double height) {
     var vertices = new StringBuilder();
+
     for (var p : points) {
       vertex(vertices, p.x(), p.y(), 0);
       vertex(vertices, p.x(), p.y(), height);
     }
+
     mesh(id, vertices, new Pose(0, 0, 0), 0);
   }
 
   void ramp(String id, Ramp ramp) {
     var vertices = new StringBuilder();
+
     for (int end : new int[] {-1, 1}) {
       for (int side : new int[] {-1, 1}) {
         double x = end * ramp.length() / 2;
         double y = side * ramp.width() / 2;
+
         vertex(vertices, x, y, 0);
-        if (ramp.lip() > 0) vertex(vertices, x, y, ramp.lip());
-        if (end == 1 || ramp.halfCrest() > 0)
+
+        if (ramp.lip() > 0) {
+          vertex(vertices, x, y, ramp.lip());
+        }
+
+        if (end == 1 || ramp.halfCrest() > 0) {
           vertex(vertices, end * ramp.halfCrest(), y, ramp.height());
+        }
       }
     }
+
     mesh(id, vertices, ramp.pose(), 1);
     surfaces.add(id);
   }
@@ -90,6 +100,7 @@ final class Mjcf {
     double roll = base.rollInertia() - vertical;
     double pitch = base.pitchInertia() - vertical;
     double yaw = spec.inertia();
+
     for (var p : spec.wheels()) {
       double x = CHILD_MASS * p.x() * p.x();
       double y = CHILD_MASS * p.y() * p.y();
@@ -97,36 +108,47 @@ final class Mjcf {
       pitch -= 2 * (x + CHILD_INERTIA);
       yaw -= 2 * (x + y + CHILD_INERTIA);
     }
+
     if (mass <= 0
         || spec.wheelInertia() <= CHILD_INERTIA
         || spec.steerInertia() <= 2 * CHILD_INERTIA) {
       throw new IllegalArgumentException("子件超过整车质量或轴端惯量预算");
     }
+
     return "<inertial pos='0 0 %s' mass='%s' diaginertia='%s %s %s'/>"
         .formatted(dz, mass, roll, pitch, yaw);
   }
 
   void car(int index, ChassisSpec spec, Pose start, double lift, double pitch, double roll) {
     String id = "v" + index;
+
     // 自由关节放在整车质心，使整车在无支撑时的平动不受轮轴反扭矩影响。
     double cg = spec.underbody().centerHeight();
     double z = spec.wheelRadius() - spec.underbody().axleHeight() + lift;
     int bit = 1 << (index + 1);
     String collision = "contype='%s' conaffinity='%s'".formatted(bit, Integer.MAX_VALUE ^ bit);
+
     bodies.append(
         "<body name='%s' pos='%s %s %s' euler='%s %s %s'><freejoint/>"
             .formatted(id, start.x(), start.y(), z + cg, roll, pitch, start.yaw()));
     bodies.append("<site name='%s' pos='0 0 %s'/>".formatted(id, -cg));
     bodies.append(inertia(spec));
     int n = 0;
+
     for (var p : spec.contactParts()) {
       String material = "priority='1' friction='%s'".formatted(spec.underbody().friction());
-      if (spec.underbody().friction() == 0) material = "priority='1' condim='1'";
+
+      if (spec.underbody().friction() == 0) {
+        material = "priority='1' condim='1'";
+      }
+
       // 梁、角板接触采用直接刚度与阻尼。坡脊擦到角板时，接触持续时间会影响竖直冲量。
       material += " solref='-40000 -800'";
+
       if (n == spec.underbody().parts().size()) {
         material = "solref='-5000 -800' friction='%s'".formatted(spec.bumperFriction());
       }
+
       bodies.append(
           """
         <geom name='%s_p%s' %s group='3' type='box' size='%s %s %s' pos='%s %s %s' %s/>
@@ -143,7 +165,11 @@ final class Mjcf {
                   p.bottom() + p.thickness() / 2 - cg,
                   material));
     }
-    for (int i = 0; i < 4; i++) module(spec, id, i, collision);
+
+    for (int i = 0; i < 4; i++) {
+      module(spec, id, i, collision);
+    }
+
     bodies.append("</body>");
   }
 
@@ -154,6 +180,7 @@ final class Mjcf {
     String child =
         "<inertial mass='%s' pos='0 0 0' diaginertia='%s %s %s'/>"
             .formatted(CHILD_MASS, CHILD_INERTIA, CHILD_INERTIA, CHILD_INERTIA);
+
     bodies.append(
         """
         <body pos='%s %s %s'>%s
@@ -179,11 +206,14 @@ final class Mjcf {
                 wheel,
                 collision,
                 spec.wheelRadius()));
+
     for (String axis : List.of(wheel, steer)) {
       motors.append("<motor name='%s' joint='%s' gear='1'/>".formatted(axis, axis));
     }
-    for (String s : surfaces)
+
+    for (String s : surfaces) {
       pairs.append("<pair geom1='%s' geom2='%s' condim='1'/>".formatted(wheel, s));
+    }
   }
 
   // 法向刚度和阻尼用 MuJoCo 的直接格式。平地和直坡共用一套轮胎接触参数。

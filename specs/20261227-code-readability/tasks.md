@@ -33,3 +33,8 @@ Full r10 已获用户批准。[实车与仿真共用寻路](examples/TunableDoub
 - [x] FR-2、5–9　按[测试和文档清单](test-plan.md#测试和文档目录对照)同步根规则中 LocalADStar 的适用范围、响应、轮径、两项同改、模块规则、日志、Skill、布局和使用步骤。用改门速、改反馈、换地图、增目标、独立轮径和读旧日志反查入口。
 - [x] FR-1–9　按[运行验证](test-plan.md#获批后的运行顺序)核编译方向、30 项登记、菜单、打包、普通测试、SIM 和同版回放。复查 10 ms 周期、同步峰值和所有失效停车，独立报告平台与硬件空白。
 - [x] FR-1–9　执行[设计自查](../../docs/guidance/software-design.md)和[合入前复核](../../docs/guidance/git-workflow.md#合入前复核)，记录实际文件长度、差异、静态走读、未做的队员试读、失败与复测，在 report.md 附当次 AdvantageScope 截图。旧报告保留原版本事实。
+
+## 排版复查
+
+- [x] FR-1、2　按[代码风格](../../docs/guidance/code-style.md#格式与-lint)展开全仓手写控制流，按步骤分段。扫描 259 份手写 Java，调整 225 份。保留生成文件和原有逻辑。
+- [x] `./gradlew spotlessCheck --rerun-tasks` 通过。忽略单语句控制体外的花括号后，Java 语法树一致。三个 C 实现的未优化 LLVM 中间代码和四份 Gradle 脚本的字节码指令分别与改前一致。

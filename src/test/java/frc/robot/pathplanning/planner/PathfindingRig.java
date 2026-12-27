@@ -72,6 +72,7 @@ public final class PathfindingRig implements Pathfinder {
             state.timeSeconds = time;
             state.pose = value.pose();
             state.fieldSpeeds = new ChassisVelocities(value.vx(), value.vy(), value.omega());
+
             return state;
           }
         };
@@ -86,7 +87,11 @@ public final class PathfindingRig implements Pathfinder {
   @Override
   public boolean isNewPathAvailable() {
     reads++;
-    if (fail) throw new IllegalStateException("missing candidate");
+
+    if (fail) {
+      throw new IllegalStateException("missing candidate");
+    }
+
     return candidate != null;
   }
 
@@ -94,7 +99,11 @@ public final class PathfindingRig implements Pathfinder {
   public PathPlannerPath getCurrentPath(PathConstraints constraints, GoalEndState end) {
     var points = candidate;
     candidate = null;
-    if (points.length == 0) return null;
+
+    if (points.length == 0) {
+      return null;
+    }
+
     return PathPlannerPath.fromPathPoints(
         Arrays.stream(points).map(PathPoint::new).toList(), constraints, end);
   }

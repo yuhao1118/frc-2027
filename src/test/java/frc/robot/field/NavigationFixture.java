@@ -29,6 +29,7 @@ public final class NavigationFixture {
       var json = JsonParser.parseString(inputs.json).getAsJsonObject();
       json.getAsJsonArray("grid").get(19).getAsJsonArray().set(75, new JsonPrimitive(true));
       inputs.json = json.toString();
+
       return FieldAssembly.validate(layout, inputs);
     }
   }

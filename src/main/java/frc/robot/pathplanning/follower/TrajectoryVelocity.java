@@ -22,22 +22,28 @@ record TrajectoryVelocity(Gains feedback) {
       ChassisVelocities lastCommand,
       double dt) {
     var raw = fieldVelocity(target, pose);
-    if (!isFinite(raw)) return raw;
+
+    if (!isFinite(raw)) {
+      return raw;
+    }
 
     // 慢出口提前制动；只有停车门才会在卡门时把目标速度压到零。
     var limit = gate.approach();
     double speedLimit = limit.maxVelocityMPS();
     double acceleration = limit.maxAccelerationMPSSq();
+
     if (exit.isPresent()) {
       double distance = pose.getTranslation().getDistance(gate.pose().getTranslation());
       double remaining = Math.max(0, distance - PASS_TOLERANCE_METERS);
       double speed = exit.getAsDouble();
       speedLimit = Math.min(speedLimit, Math.sqrt(speed * speed + 2 * acceleration * remaining));
     }
+
     if (clamped && gate.kind() == Kind.SETTLE) {
       double remaining = pose.getTranslation().getDistance(target.pose().getTranslation());
       speedLimit = Math.min(speedLimit, Math.sqrt(2 * acceleration * remaining));
     }
+
     return limitVelocity(
         raw,
         speedLimit,
@@ -52,6 +58,7 @@ record TrajectoryVelocity(Gains feedback) {
     double x = target.pose().getX() - pose.getX();
     double y = target.pose().getY() - pose.getY();
     double heading = target.pose().getRotation().minus(pose.getRotation()).getRadians();
+
     return new ChassisVelocities(
         target.vx() + feedback.kpXy() * x,
         target.vy() + feedback.kpXy() * y,
@@ -73,6 +80,7 @@ record TrajectoryVelocity(Gains feedback) {
     double targetVx = raw.vx;
     double targetVy = raw.vy;
     double targetSpeed = Math.hypot(targetVx, targetVy);
+
     if (targetSpeed > maxSpeed) {
       double scale = maxSpeed / targetSpeed;
       targetVx *= scale;
@@ -83,12 +91,15 @@ record TrajectoryVelocity(Gains feedback) {
     double vx = targetVx;
     double vy = targetVy;
     double deltaSpeed = Math.hypot(targetVx - lastCommand.vx, targetVy - lastCommand.vy);
+
     if (deltaSpeed > 0) {
       double maxDelta = maxAccel * dt;
       double ramp = 1;
+
       if (maxDelta < deltaSpeed) {
         ramp = maxDelta / deltaSpeed;
       }
+
       vx = lastCommand.vx + (targetVx - lastCommand.vx) * ramp;
       vy = lastCommand.vy + (targetVy - lastCommand.vy) * ramp;
     }

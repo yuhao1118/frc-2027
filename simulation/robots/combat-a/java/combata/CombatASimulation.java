@@ -42,18 +42,26 @@ public final class CombatASimulation implements SimHardware {
       List<VisionAssembly.Port> cameras,
       int pdpAddress,
       Field field) {
-    if (closed || world != null) throw new IllegalStateException("模拟设备只允许连接一次");
+    if (closed || world != null) {
+      throw new IllegalStateException("模拟设备只允许连接一次");
+    }
+
     try {
       var exercise = Exercise.valueOf(System.getProperty("frc.sim.exercise", "MANUAL"));
       var options = WorldOptions.read(exercise);
       world = new MujocoWorld(PhysicsLoop.STEP);
       var scene = WorldAssembly.build(world, options, field);
-      if (scene.impactCar() != null) impactLog = new ImpactLog(scene.impactSpec());
+
+      if (scene.impactCar() != null) {
+        impactLog = new ImpactLog(scene.impactSpec());
+      }
+
       String condition =
           switch (exercise) {
             case VISION, OPTICS -> options.condition();
             default -> "nominal";
           };
+
       boolean streams = Boolean.parseBoolean(System.getProperty("frc.sim.vision.streams", "true"));
       this.cameras =
           new InstalledCameras(
@@ -83,22 +91,33 @@ public final class CombatASimulation implements SimHardware {
 
   @Override
   public synchronized void beforeInputs() {
-    if (closed) return;
+    if (closed) {
+      return;
+    }
+
     var snapshot = loop.capture(RobotState.isEnabled());
     var current = snapshot.current();
     var last = current.last();
     var pose = last.pose();
+
     power.publish(current.power());
     powerLog.record(current.power(), snapshot.power());
     cameras.update(pose);
     log.record(snapshot, pose);
-    if (last.impact() != null) impactLog.record(last.impact());
+
+    if (last.impact() != null) {
+      impactLog.record(last.impact());
+    }
   }
 
   @Override
   public synchronized void close() {
-    if (closed) return;
+    if (closed) {
+      return;
+    }
+
     closed = true;
+
     if (Thread.currentThread() != shutdown) {
       try {
         Runtime.getRuntime().removeShutdownHook(shutdown);
@@ -106,6 +125,7 @@ public final class CombatASimulation implements SimHardware {
         // 系统退出已经开始，同一个清理入口可重复调用。
       }
     }
+
     try (var panel = power;
         var arena = world;
         var devices = cameras;

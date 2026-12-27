@@ -9,20 +9,25 @@ public final class StepClock {
   private long skipped;
 
   public StepClock(double stepSeconds, int maxSteps) {
-    if (!(stepSeconds > 0 && stepSeconds <= .02) || maxSteps < 1)
+    if (!(stepSeconds > 0 && stepSeconds <= .02) || maxSteps < 1) {
       throw new IllegalArgumentException("无效子步预算");
+    }
+
     this.step = stepSeconds;
     this.maxSteps = maxSteps;
   }
 
   public int advance(double elapsedSeconds) {
-    if (!Double.isFinite(elapsedSeconds) || elapsedSeconds < 0)
+    if (!Double.isFinite(elapsedSeconds) || elapsedSeconds < 0) {
       throw new IllegalArgumentException("时间必须单调");
+    }
+
     remainder += elapsedSeconds;
     long whole = (long) Math.floor((remainder + 1e-12) / step);
     remainder = Math.max(0, remainder - whole * step);
     int count = (int) Math.min(maxSteps, whole);
     skipped += whole - count;
+
     return count;
   }
 

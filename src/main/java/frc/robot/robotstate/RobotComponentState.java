@@ -32,6 +32,7 @@ public final class RobotComponentState {
   private static final Rotation3d IDENTITY = new Rotation3d();
 
   private final DoubleSupplier elevatorHeightMeters;
+
   // 尚未更新时的组件位姿：按电梯高度 0 组装。
   private Pose3d[] components = computeComponents(0);
 
@@ -55,10 +56,12 @@ public final class RobotComponentState {
   // 手臂竖直向上、intake 收起时各组件旋转都是 identity，raw 轴转由 assets config 处理。
   static Pose3d[] computeComponents(double h) {
     Pose3d[] components = new Pose3d[9];
+
     // 电梯底座固定在原点，一级升到 h/2，滑块升到 h。
     components[0] = new Pose3d();
     components[1] = new Pose3d(new Translation3d(0, 0, h / 2), IDENTITY);
     components[2] = new Pose3d(new Translation3d(0, 0, h), IDENTITY);
+
     // 手臂支架装在滑块上，两组轮组跟着支架一起升降。
     Translation3d armMount = ARM_MOUNT.plus(new Translation3d(0, 0, h));
     components[3] = new Pose3d(armMount, IDENTITY);
@@ -67,6 +70,7 @@ public final class RobotComponentState {
     components[6] = new Pose3d(INTAKE_MOUNT.plus(INTAKE_ROLLER_OFFSET), IDENTITY);
     components[7] = new Pose3d(INTAKE_MOUNT.plus(INTAKE_CENTERING_OFFSET), IDENTITY);
     components[8] = new Pose3d(armMount.plus(ARM_ROLLER_FAR_OFFSET), IDENTITY);
+
     return components;
   }
 }

@@ -8,6 +8,8 @@ final class PhoenixSignals {
   private PhoenixSignals() {}
 
   static void check(StatusCode status) {
-    if (!status.isOK()) throw new IllegalStateException("Phoenix 模拟端读写失败 " + status);
+    if (!status.isOK()) {
+      throw new IllegalStateException("Phoenix 模拟端读写失败 " + status);
+    }
   }
 }

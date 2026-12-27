@@ -23,6 +23,7 @@ class HardStopSimTest {
     // 离开限位方向运动。
     assertEquals(0.4, limit.stopAtLimit(-1.0, 0.4));
     assertEquals(-0.4, limit.stopAtLimit(2.0, -0.4));
+
     // 在行程内运动。
     assertEquals(0.6, limit.stopAtLimit(0.5, 0.6));
   }

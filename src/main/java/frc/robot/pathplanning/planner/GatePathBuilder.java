@@ -75,18 +75,29 @@ final class GatePathBuilder {
   }
 
   Translation2d end() {
-    if (legs.isEmpty()) return start;
+    if (legs.isEmpty()) {
+      return start;
+    }
+
     return legs.getLast().positions().getLast();
   }
 
   private Rotation2d incomingTangent() {
-    if (legs.isEmpty() || goal.points().get(legs.getLast().index()).stop()) return null;
+    if (legs.isEmpty() || goal.points().get(legs.getLast().index()).stop()) {
+      return null;
+    }
+
     return legs.getLast().outgoing();
   }
 
   private Rotation2d gateTangent(Translation2d from, Translation2d to, Point point) {
-    if (!goal.tangents().isEmpty()) return goal.tangents().get(nextIndex());
-    if (point.stop()) return to.minus(from).getAngle().orElseThrow();
+    if (!goal.tangents().isEmpty()) {
+      return goal.tangents().get(nextIndex());
+    }
+    if (point.stop()) {
+      return to.minus(from).getAngle().orElseThrow();
+    }
+
     var after = goal.points().get(nextIndex() + 1).pose().getTranslation();
     return after.minus(from).getAngle().orElseThrow();
   }
@@ -97,10 +108,19 @@ final class GatePathBuilder {
     var point = goal.points().get(nextIndex());
     var to = point.pose().getTranslation();
     double length = from.getDistance(to);
-    if (length < .04) return false;
+
+    if (length < .04) {
+      return false;
+    }
+
     var incoming = incomingTangent();
-    if (incoming == null) incoming = to.minus(from).getAngle().orElseThrow();
+
+    if (incoming == null) {
+      incoming = to.minus(from).getAngle().orElseThrow();
+    }
+
     var outgoing = gateTangent(from, to, point);
+
     for (double scale : new double[] {.39, .26, .15}) {
       double arm = length * scale;
       var begin = new Waypoint(null, from, from.plus(new Translation2d(arm, incoming)));
@@ -112,12 +132,14 @@ final class GatePathBuilder {
               null,
               new GoalEndState(0, point.pose().getRotation()));
       var positions = GridSearch.coordinates(path);
+
       if (positions.length >= 2
           && positions[positions.length - 1].getDistance(to) < 1e-6
           && appendIfValid(positions, outgoing)) {
         return true;
       }
     }
+
     return false;
   }
 
@@ -128,39 +150,61 @@ final class GatePathBuilder {
     positions[positions.length - 1] = point.pose().getTranslation();
     var outgoing =
         gateTangent(positions[positions.length - 2], positions[positions.length - 1], point);
+
     if (!point.stop() || !goal.tangents().isEmpty()) {
       var actual =
           positions[positions.length - 1]
               .minus(positions[positions.length - 2])
               .getAngle()
               .orElseThrow();
-      if (Math.abs(actual.minus(outgoing).getRadians()) > .35) return false;
+
+      if (Math.abs(actual.minus(outgoing).getRadians()) > .35) {
+        return false;
+      }
     }
+
     return appendIfValid(positions, outgoing);
   }
 
   // 点表含首个起点，各条连接只存新增的点。
   private int sampleCount() {
     int count = 1;
-    for (var leg : legs) count += leg.positions().size();
+
+    for (var leg : legs) {
+      count += leg.positions().size();
+    }
+
     return count;
   }
 
   private boolean appendIfValid(Translation2d[] points, Rotation2d outgoing) {
-    if (sampleCount() + points.length > 512) return false;
+    if (sampleCount() + points.length > 512) {
+      return false;
+    }
+
     var last = end();
     var previous = incomingTangent();
+
     for (int i = 1; i < points.length; i++) {
       var delta = points[i].minus(last);
-      if (delta.getNorm() < 1e-6 || !canTraverse(last, points[i])) return false;
-      var direction = delta.getAngle().orElseThrow();
-      if (previous != null && Math.abs(direction.minus(previous).getRadians()) > Math.PI / 4)
+
+      if (delta.getNorm() < 1e-6 || !canTraverse(last, points[i])) {
         return false;
+      }
+
+      var direction = delta.getAngle().orElseThrow();
+
+      if (previous != null && Math.abs(direction.minus(previous).getRadians()) > Math.PI / 4) {
+        return false;
+      }
+
       previous = direction;
       last = points[i];
     }
+
     int index = nextIndex();
     var added = List.copyOf(Arrays.asList(points).subList(1, points.length));
+
     legs.add(new Leg(index, added, outgoing, goal.intervalLimits(index, limits)));
     return true;
   }
@@ -168,11 +212,16 @@ final class GatePathBuilder {
   List<Section> sections() {
     var result = new ArrayList<Section>();
     int first = 0;
+
     for (int i = 0; i < legs.size(); i++) {
-      if (!goal.points().get(legs.get(i).index()).stop()) continue;
+      if (!goal.points().get(legs.get(i).index()).stop()) {
+        continue;
+      }
+
       result.add(new Section(goal, legs.subList(first, i + 1)));
       first = i + 1;
     }
+
     return result;
   }
 
@@ -188,15 +237,20 @@ final class GatePathBuilder {
     List<PathPoint> newPoints(Pose2d measured) {
       var points = new ArrayList<PathPoint>();
       points.add(new PathPoint(measured.getTranslation()));
+
       for (var leg : legs) {
         for (var position : leg.positions()) {
           points.add(new PathPoint(position, null, leg.limits()));
         }
+
         var point = goal.points().get(leg.index());
-        if (point.face())
+
+        if (point.face()) {
           points.getLast().rotationTarget =
               new RotationTarget(leg.index(), point.pose().getRotation());
+        }
       }
+
       return points;
     }
 
@@ -204,21 +258,33 @@ final class GatePathBuilder {
     List<Gate> buildGates(PathPlannerTrajectory path) {
       var gates = new ArrayList<Gate>();
       int anchor = 0;
+
       for (var leg : legs) {
         anchor += leg.positions().size();
         var state = path.getStates().get(anchor);
         var target = goal.points().get(leg.index());
         int number = leg.index() + 1;
+
         if (target.face()
             && Math.abs(state.pose.getRotation().minus(target.pose().getRotation()).getRadians())
-                > SETTLE_ANGLE_RADIANS) throw new IllegalArgumentException("heading " + number);
-        var kind = Kind.SETTLE;
-        if (!target.stop()) {
-          if (state.linearVelocity <= .1)
-            throw new IllegalArgumentException("stopped at pass " + number);
-          kind = Kind.PASS;
-          if (target.face()) kind = Kind.PASS_WITH_HEADING;
+                > SETTLE_ANGLE_RADIANS) {
+          throw new IllegalArgumentException("heading " + number);
         }
+
+        var kind = Kind.SETTLE;
+
+        if (!target.stop()) {
+          if (state.linearVelocity <= .1) {
+            throw new IllegalArgumentException("stopped at pass " + number);
+          }
+
+          kind = Kind.PASS;
+
+          if (target.face()) {
+            kind = Kind.PASS_WITH_HEADING;
+          }
+        }
+
         gates.add(
             new Gate(
                 number,
@@ -228,6 +294,7 @@ final class GatePathBuilder {
                 leg.limits(),
                 Optional.of(leg.outgoing())));
       }
+
       return gates;
     }
   }

@@ -50,19 +50,25 @@ public class SimHardwareTest {
   void missingOrConflictingServicesDoNotFallBack(@TempDir Path temp) throws IOException {
     var thread = Thread.currentThread();
     var original = thread.getContextClassLoader();
+
     try (var empty =
         new URLClassLoader(new URL[0], original) {
           @Override
           public Enumeration<URL> getResources(String name) throws IOException {
-            if (name.equals(SERVICES)) return Collections.emptyEnumeration();
+            if (name.equals(SERVICES)) {
+              return Collections.emptyEnumeration();
+            }
+
             return super.getResources(name);
           }
         }) {
       thread.setContextClassLoader(empty);
       assertThrows(IllegalStateException.class, RobotContainer::loadSimHardware);
+
       var file = temp.resolve(SERVICES);
       Files.createDirectories(file.getParent());
       Files.writeString(file, Other.class.getName());
+
       try (var second = new URLClassLoader(new URL[] {temp.toUri().toURL()}, original)) {
         thread.setContextClassLoader(second);
         assertThrows(IllegalStateException.class, RobotContainer::loadSimHardware);
@@ -77,18 +83,26 @@ public class SimHardwareTest {
   void startupFailureCanBeClosedTwice() {
     var hardware = RobotContainer.loadSimHardware();
     assertInstanceOf(CombatASimulation.class, hardware);
+
     String previous = System.setProperty("frc.sim.pose", "8,4,0");
+
     try {
       var map = FieldAssembly.practiceField();
+
       assertThrows(
           IllegalArgumentException.class, () -> hardware.connect(null, null, List.of(), 13, map));
       assertThrows(
           IllegalStateException.class, () -> hardware.connect(null, null, List.of(), 13, map));
+
       hardware.close();
     } finally {
       hardware.close();
-      if (previous == null) System.clearProperty("frc.sim.pose");
-      else System.setProperty("frc.sim.pose", previous);
+
+      if (previous == null) {
+        System.clearProperty("frc.sim.pose");
+      } else {
+        System.setProperty("frc.sim.pose", previous);
+      }
     }
   }
 }

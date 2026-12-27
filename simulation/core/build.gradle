@@ -47,7 +47,9 @@ def configurePhysics = tasks.register('configurePhysics', Exec) {
     outputs.file nativeBuild.map { it.file("CMakeCache.txt") }
     environment 'JAVA_HOME', System.getProperty('java.home')
     commandLine 'cmake', '-S', projectDir, '-B', nativeBuild.get().asFile,
-            '-DCMAKE_BUILD_TYPE=Release', "-DCMAKE_INSTALL_PREFIX=${nativeBuild.get().asFile}", "-DJAVAC_HEADERS=${headers.get().asFile}"
+            '-DCMAKE_BUILD_TYPE=Release',
+            "-DCMAKE_INSTALL_PREFIX=${nativeBuild.get().asFile}",
+            "-DJAVAC_HEADERS=${headers.get().asFile}"
 }
 def buildPhysics = tasks.register('buildPhysics', Exec) {
     dependsOn configurePhysics
@@ -55,7 +57,8 @@ def buildPhysics = tasks.register('buildPhysics', Exec) {
     inputs.dir 'src/main/c'
     inputs.dir headers
     outputs.dir nativeBuild.map { it.dir('lib') }
-    commandLine 'cmake', '--build', nativeBuild.get().asFile, '--config', 'Release', '--target', 'install'
+    commandLine 'cmake', '--build', nativeBuild.get().asFile,
+            '--config', 'Release', '--target', 'install'
 }
 [test, passage].each {
     it.dependsOn buildPhysics

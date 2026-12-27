@@ -36,10 +36,23 @@ public record Ramp(
     double y = p.y() - pose.y();
     double axial = Math.abs(c * x + s * y);
     int result = 0;
-    if (Math.abs(c * y - s * x) >= width / 2 - .002) result |= SIDE;
-    if (axial >= length / 2 - .002) result |= LIP;
-    if (axial <= halfCrest() + .002) result |= CREST;
-    if (axial >= halfCrest() - .002 && p.z() >= lip - .002) result |= SLOPE;
+
+    if (Math.abs(c * y - s * x) >= width / 2 - .002) {
+      result |= SIDE;
+    }
+
+    if (axial >= length / 2 - .002) {
+      result |= LIP;
+    }
+
+    if (axial <= halfCrest() + .002) {
+      result |= CREST;
+    }
+
+    if (axial >= halfCrest() - .002 && p.z() >= lip - .002) {
+      result |= SLOPE;
+    }
+
     return result;
   }
 }

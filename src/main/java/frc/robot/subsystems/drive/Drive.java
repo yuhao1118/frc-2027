@@ -120,6 +120,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   public Load powerUsage() {
     var drive = Load.from(inputs.supplyCurrentAmps, inputs.supplyValid, 0, 4);
     var steer = Load.from(inputs.supplyCurrentAmps, inputs.supplyValid, 4, 4);
+
     Logger.recordOutput("Drive/Power/DriveAmps", drive.amps());
     Logger.recordOutput("Drive/Power/SteerAmps", steer.amps());
     return drive.plus(steer);
@@ -130,6 +131,7 @@ public final class Drive implements Mechanism, AutoCloseable {
     var profile = powerState.getProfile();
     var drive = config.driveLimit(profile);
     var steer = config.steerLimit(profile);
+
     Logger.recordOutput("Drive/Power/DriveCapAmps", drive.orElse(0));
     Logger.recordOutput("Drive/Power/SteerCapAmps", steer.orElse(0));
     io.setSupplyLimits(drive, steer);
@@ -138,6 +140,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   public void readInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Drive/State", inputs);
+
     // 先更新里程计；本周期随后的视觉融合要按曝光时刻取历史位姿。
     poseEstimator.update(inputs);
   }
@@ -163,6 +166,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   public void stopIfUnhealthy() {
     boolean healthy = poseHealthy();
     fault.set(!healthy);
+
     if (disabled.getAsBoolean() || !healthy) {
       stop();
     }
@@ -173,6 +177,7 @@ public final class Drive implements Mechanism, AutoCloseable {
       stop();
       return;
     }
+
     if (reseed) {
       seedGenerator();
     }
@@ -180,9 +185,11 @@ public final class Drive implements Mechanism, AutoCloseable {
     // 驾驶请求先限制总平移与旋转，轮组可执行限制再交给 generator。
     double norm = Math.hypot(requested.vx, requested.vy);
     double scale = 1;
+
     if (norm > config.drive().maxVelocity()) {
       scale = config.drive().maxVelocity() / norm;
     }
+
     var limited =
         new ChassisVelocities(
             requested.vx * scale,
@@ -216,6 +223,7 @@ public final class Drive implements Mechanism, AutoCloseable {
     if (states.length == 0) {
       states = kinematics.toSwerveModuleVelocities(getVelocity());
     }
+
     previous = new SwerveSetpoint(getVelocity(), states, DriveFeedforwards.zeros(4));
     reseed = false;
   }
@@ -226,6 +234,7 @@ public final class Drive implements Mechanism, AutoCloseable {
       stop();
       return;
     }
+
     var targets = new SwerveModuleVelocity[4];
     Arrays.setAll(targets, i -> new SwerveModuleVelocity(0, angle));
     var zero = new double[4];
@@ -239,17 +248,27 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   /** 静止转向时，模组优化允许轮子反向等效。误差按半圈取最短角。 */
   public boolean anglesSettled(Rotation2d target) {
-    if (inputs.moduleVelocities.length != 4) return false;
+    if (inputs.moduleVelocities.length != 4) {
+      return false;
+    }
+
     for (var wheel : inputs.moduleVelocities) {
       double error = Math.IEEEremainder(wheel.angle.minus(target).getRadians(), Math.PI);
-      if (!(Math.abs(error) <= Math.toRadians(2) && Math.abs(wheel.velocity) < .1)) return false;
+
+      if (!(Math.abs(error) <= Math.toRadians(2) && Math.abs(wheel.velocity) < .1)) {
+        return false;
+      }
     }
+
     return true;
   }
 
   // 停车后尚未发过闭环目标，IO 没有模式计时。电流模式首拍也必须先确认反馈新鲜。
   private boolean canCommandModules() {
-    if (disabled.getAsBoolean() || !poseHealthy()) return false;
+    if (disabled.getAsBoolean() || !poseHealthy()) {
+      return false;
+    }
+
     return !config.control().usesCurrent()
         || inputs.closedLoopReady(clock.getAsDouble(), config.control(), false);
   }
@@ -263,6 +282,7 @@ public final class Drive implements Mechanism, AutoCloseable {
       stop();
       return;
     }
+
     io.lockWheels();
     reseed = true;
     Logger.recordOutput("Drive/Request", "Brake");
@@ -304,6 +324,7 @@ public final class Drive implements Mechanism, AutoCloseable {
     if (previous == null) {
       return new ChassisVelocities();
     }
+
     return previous.robotRelativeSpeeds();
   }
 
@@ -325,6 +346,7 @@ public final class Drive implements Mechanism, AutoCloseable {
       stop();
       return;
     }
+
     reseed = true;
     io.characterize(Math.clamp(volts, -6, 6), steer);
     Logger.recordOutput("Drive/Request", "SysId");
@@ -337,6 +359,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   public Optional<WheelSample> wheelSample(double now) {
     int n = inputs.sampleTimestamps.length;
+
     if (n == 0
         || inputs.sampleRawValid.length != n
         || inputs.sampleValid.length != n
@@ -345,19 +368,30 @@ public final class Drive implements Mechanism, AutoCloseable {
         || inputs.sampleSteerRotations.length != 4 * n
         || inputs.sampleSignalTimestamps.length != 9 * n
         || !inputs.sampleValid[n - 1]
-        || !inputs.sampleRawValid[n - 1]) return Optional.empty();
+        || !inputs.sampleRawValid[n - 1]) {
+      return Optional.empty();
+    }
 
     double time = inputs.sampleTimestamps[n - 1];
     double yaw = inputs.sampleYawRadians[n - 1];
     double age = now - time;
-    if (!(age >= -.01 && age < .1) || !Double.isFinite(yaw)) return Optional.empty();
-    if (!DriveIOInputs.rawSignalsAligned(inputs.sampleSignalTimestamps, 9 * (n - 1), time))
+
+    if (!(age >= -.01 && age < .1) || !Double.isFinite(yaw)) {
       return Optional.empty();
+    }
+    if (!DriveIOInputs.rawSignalsAligned(inputs.sampleSignalTimestamps, 9 * (n - 1), time)) {
+      return Optional.empty();
+    }
+
     int first = 4 * (n - 1);
+
     for (int i = first; i < 4 * n; i++) {
       if (!Double.isFinite(inputs.sampleDriveRotorRotations[i])
-          || !Double.isFinite(inputs.sampleSteerRotations[i])) return Optional.empty();
+          || !Double.isFinite(inputs.sampleSteerRotations[i])) {
+        return Optional.empty();
+      }
     }
+
     return Optional.of(
         new WheelSample(
             time,

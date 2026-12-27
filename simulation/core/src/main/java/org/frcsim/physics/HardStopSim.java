@@ -13,9 +13,11 @@ public record HardStopSim(double min, double max) {
   public double stopAtLimit(double position, double velocity) {
     boolean pushingLower = position <= min && velocity < 0;
     boolean pushingUpper = position >= max && velocity > 0;
+
     if (pushingLower || pushingUpper) {
       return 0.0;
     }
+
     return velocity;
   }
 }

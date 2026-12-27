@@ -18,10 +18,12 @@ class VisionConvergenceTest {
       assertFalse(convergence.observe(1 + .07 * i, HeadingSource.QUALIFIED_SINGLE_TAG));
       assertFalse(convergence.observe(1.01 + .07 * i, HeadingSource.SINGLE_TAG));
       assertFalse(convergence.observe(1.02 + .07 * i, HeadingSource.ASSISTED));
+
       if (i >= 10) {
         assertFalse(convergence.observe(1.03 + .07 * i, HeadingSource.MULTI_TAG));
       }
     }
+
     assertTrue(convergence.observe(1.98, HeadingSource.QUALIFIED_SINGLE_TAG));
   }
 
@@ -30,6 +32,7 @@ class VisionConvergenceTest {
     for (int i = 0; i < 4; i++) {
       assertFalse(convergence.observe(1 + i * .12, HeadingSource.MULTI_TAG));
     }
+
     assertTrue(convergence.observe(1.48, HeadingSource.MULTI_TAG));
   }
 
@@ -38,9 +41,11 @@ class VisionConvergenceTest {
   void conflictBlocksSameTimestampAndOlderConflictsDoNotEraseProgress() {
     convergence.conflict(1);
     assertFalse(convergence.observe(1, HeadingSource.MULTI_TAG));
+
     for (int i = 1; i <= 4; i++) {
       assertFalse(convergence.observe(1 + i * .08, HeadingSource.MULTI_TAG));
     }
+
     convergence.conflict(1.1);
     assertTrue(convergence.observe(1.4, HeadingSource.MULTI_TAG));
   }

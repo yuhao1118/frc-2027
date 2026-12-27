@@ -29,6 +29,7 @@ public final class PhysicsLoop implements AutoCloseable {
   public static final double STEP = .001;
   public static final double PERIOD = .005;
   private static final int QUEUE_LIMIT = 500;
+
   private final StepClock clock = new StepClock(STEP, 20);
   private final MujocoWorld world;
   private final SwerveChassis car;
@@ -37,10 +38,12 @@ public final class PhysicsLoop implements AutoCloseable {
   private final PhoenixElevator lift;
   private final OnboardPower power;
   private final Notifier notifier;
+
   private volatile boolean enabled;
   private volatile boolean closed;
   private volatile Throwable failure;
   private double previous;
+
   private final Object lock = new Object();
   private List<Sample> samples = new ArrayList<>();
   private List<OnboardPower.Frame> loads = new ArrayList<>();
@@ -74,9 +77,13 @@ public final class PhysicsLoop implements AutoCloseable {
     }
 
     public String firstFault() {
-      if (!car.spatial().firstFault().isEmpty()) return "Robot " + car.spatial().firstFault();
-      if (impact != null && !impact.car().spatial().firstFault().isEmpty())
+      if (!car.spatial().firstFault().isEmpty()) {
+        return "Robot " + car.spatial().firstFault();
+      }
+      if (impact != null && !impact.car().spatial().firstFault().isEmpty()) {
         return "ImpactCar " + impact.car().spatial().firstFault();
+      }
+
       return "";
     }
   }
@@ -126,13 +133,19 @@ public final class PhysicsLoop implements AutoCloseable {
   }
 
   private void tick() {
-    if (closed || failure != null) return;
+    if (closed || failure != null) {
+      return;
+    }
+
     try {
       double now = Timer.getMonotonicTimestamp();
       double elapsed = now - previous;
       previous = now;
       int count = clock.advance(elapsed);
-      if (count > 0) advance(now, elapsed, count);
+
+      if (count > 0) {
+        advance(now, elapsed, count);
+      }
     } catch (RuntimeException | Error error) {
       // 报错和停止由主线程处理。回调内不能关闭并等待自己。
       failure = error;
@@ -143,19 +156,29 @@ public final class PhysicsLoop implements AutoCloseable {
     long start = System.nanoTime();
     double volts = power.volts();
     var torques = drive.readOutputs(volts);
+
     lift.readOutputs(volts);
     car.drive(torques);
     long read = System.nanoTime();
     long initial = world.nativeNanos();
     boolean active = enabled;
     var steps = new ArrayList<Sample>(count);
+
     for (int i = 0; i < count; i++) {
-      if (impactCar != null) impactCar.apply(world.time(), active, STEP);
+      if (impactCar != null) {
+        impactCar.apply(world.time(), active, STEP);
+      }
+
       var contacts = world.step();
       ImpactCar.Frame other = null;
-      if (impactCar != null) other = impactCar.afterStep();
+
+      if (impactCar != null) {
+        other = impactCar.afterStep();
+      }
+
       steps.add(new Sample(world.time(), car.state(), contacts, other));
     }
+
     long solved = System.nanoTime();
     drive.writeSensors(car.state(), count * STEP);
     lift.advance(count * STEP);
@@ -164,6 +187,7 @@ public final class PhysicsLoop implements AutoCloseable {
         new Batch(
             steps.getLast(), supply, torques, now, clock.pendingSeconds(), clock.droppedSeconds());
     long written = System.nanoTime();
+
     synchronized (lock) {
       if (samples.size() + count > QUEUE_LIMIT) {
         overflow += samples.size();
@@ -172,6 +196,7 @@ public final class PhysicsLoop implements AutoCloseable {
         solveMs.clear();
         nativeMs.clear();
       }
+
       samples.addAll(steps);
       loads.add(supply);
       last = batch;
@@ -186,8 +211,12 @@ public final class PhysicsLoop implements AutoCloseable {
   }
 
   public Snapshot capture(boolean active) {
-    if (failure != null) throw new IllegalStateException("物理线程已停止", failure);
+    if (failure != null) {
+      throw new IllegalStateException("物理线程已停止", failure);
+    }
+
     enabled = active;
+
     synchronized (lock) {
       var result = new Snapshot(last, samples, loads, overflow, peaks.clone(), solveMs, nativeMs);
       samples = new ArrayList<>();
@@ -195,6 +224,7 @@ public final class PhysicsLoop implements AutoCloseable {
       solveMs = new ArrayList<>();
       nativeMs = new ArrayList<>();
       Arrays.fill(peaks, 0);
+
       return result;
     }
   }

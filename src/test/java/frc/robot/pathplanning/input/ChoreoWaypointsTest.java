@@ -35,7 +35,9 @@ class ChoreoWaypointsTest {
   void readsEditedPointsWithoutSolvedSamples() {
     var input = JsonParser.parseString(source()).getAsJsonObject();
     assertTrue(input.getAsJsonObject("trajectory").getAsJsonArray("samples").isEmpty());
+
     var points = ChoreoWaypoints.parse(NAME, input.toString());
+
     assertEquals(5, points.size());
     assertFalse(points.getFirst().stop());
     assertFalse(points.getFirst().face());
@@ -44,8 +46,10 @@ class ChoreoWaypointsTest {
     assertEquals(0, points.getLast().pose().getRotation().getDegrees(), 1e-9);
     assertEquals(2.22, points.get(3).maxSpeed(), 1e-9);
     assertTrue(points.getLast().stop());
+
     input.remove("snapshot");
     input.remove("trajectory");
+
     assertEquals(points, ChoreoWaypoints.parse(NAME, input.toString()));
   }
 
@@ -54,6 +58,7 @@ class ChoreoWaypointsTest {
     var input = JsonParser.parseString(source()).getAsJsonObject();
     var points = input.getAsJsonObject("params").getAsJsonArray("waypoints");
     var rotation = points.get(points.size() - 1).getAsJsonObject().get("heading");
+
     points.get(0).getAsJsonObject().add("heading", rotation);
     assertThrows(
         IllegalArgumentException.class, () -> ChoreoWaypoints.parse(NAME, input.toString()));
@@ -63,25 +68,30 @@ class ChoreoWaypointsTest {
   void failsClosedOnStaleValueUnknownConstraintAndWrongName() {
     var input = source();
     assertThrows(IllegalArgumentException.class, () -> ChoreoWaypoints.parse("other", input));
+
     for (String invalid :
         new String[] {
           input.replace("1.08 m", "2 m"),
           input.replace("1.08 m", "other.x"),
           input.replace("StopPoint", "Event"),
           input.replace("\"events\":[]", "\"events\":[{}]")
-        }) assertThrows(IllegalArgumentException.class, () -> ChoreoWaypoints.parse(NAME, invalid));
+        }) {
+      assertThrows(IllegalArgumentException.class, () -> ChoreoWaypoints.parse(NAME, invalid));
+    }
   }
 
   @Test
   void enabledLimitsUseZeroBasedInclusiveRanges() {
     var root = JsonParser.parseString(source()).getAsJsonObject();
     var constraints = root.getAsJsonObject("params").getAsJsonArray("constraints");
+
     constraints.add(
         JsonParser.parseString(
             """
             {"from":1,"to":3,"enabled":true,"data":{"type":"MaxAcceleration","props":{"max":{"exp":"0.8 m / s^2","val":0.8}}}}
             """));
     var points = ChoreoWaypoints.parse(NAME, root.toString());
+
     assertTrue(points.getFirst().maxAccel() > .8);
     assertEquals(.8, points.get(1).maxAccel());
     assertEquals(.8, points.get(3).maxAccel());

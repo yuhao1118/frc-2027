@@ -29,12 +29,19 @@ public final class ArenaChecks {
   public static void valid(SimLog run, WorldOptions options) {
     var first = run.active().getFirst();
     assertEquals(options.layoutId(), first.data().get("Field/LayoutId", ""));
-    if (options.exercise() == Exercise.PATHFIND) fieldEvidence(run, options);
+
+    if (options.exercise() == Exercise.PATHFIND) {
+      fieldEvidence(run, options);
+    }
+
     if (options.shortCourse()) {
       assertEquals(3, first.data().get("Field/Schema", 0L));
       assertEquals("pathfind-short", first.data().get("Field/Course", ""));
       assertArrayEquals(new int[] {3, 4, 11, 12}, first.data().get(ARENA + "TagIds", new int[0]));
-    } else assertEquals(2, first.data().get("Field/Schema", 0L));
+    } else {
+      assertEquals(2, first.data().get("Field/Schema", 0L));
+    }
+
     assertEquals("MuJoCo", first.output("Simulation/Run/Engine"));
     assertEquals(options.world(), first.output("Simulation/Run/World"));
     assertEquals(options.condition(), first.output("Simulation/Run/Condition"));
@@ -55,6 +62,7 @@ public final class ArenaChecks {
     long lost = first.integer(PHYSICS + "Overflow");
     double time = first.number(PHYSICS + "Time");
     double start = time;
+
     for (var frame : run.active()) {
       double next = frame.number(PHYSICS + "Time");
       assertTrue(next >= time && next - time < .2, "物理时间异常 " + frame.time());
@@ -66,6 +74,7 @@ public final class ArenaChecks {
       var actual =
           frame.data().get("RealOutputs/Simulation/GroundTruth3d", Pose3d.struct, Pose3d.ZERO);
       var pose = truth(frame);
+
       assertEquals(pose, actual.toPose2d(), "三维机身原点投影不一致");
       assertTrue(
           Double.isFinite(
@@ -73,9 +82,12 @@ public final class ArenaChecks {
       assertTrue(
           Double.isFinite(
               pose.getX() + pose.getY() + pose.getRotation().getRadians() + frame.modelSpeed()));
-      for (double value : frame.numbers(PHYSICS + "GripUsage"))
+
+      for (double value : frame.numbers(PHYSICS + "GripUsage")) {
         assertTrue(value >= 0 && value <= 1.00001);
+      }
     }
+
     assertEquals(run.active().getLast().time() - first.time(), time - start, .05, "时钟不一致");
     System.out.printf("物理 %.4f s，开局前丢时 %.4f s，溢出 %d 步%n", time - start, dropped, lost);
   }
@@ -84,15 +96,18 @@ public final class ArenaChecks {
     run.checkMode("TELEOPERATED", "Teleop");
     var frames = run.active();
     var start = frames.getFirst();
+
     assertTrue(truth(start).getX() < 4 && truth(start).getY() > 3.5);
     int cross = find(frames, 0, "从下方过中线", f -> truth(f).getX() > 8.259 && truth(f).getY() < 2);
     int red = find(frames, cross, "进入红方", f -> truth(f).getX() > 12);
     int stopped = find(frames, red, "红方刹停", f -> f.modelSpeed() < .10);
     int back = find(frames, stopped, "返回蓝方", f -> truth(f).getX() < 4 && truth(f).getY() < 2);
+
     find(frames, back, "重回蓝方桩区", f -> truth(f).getY() > 3.6 && truth(f).getX() < 4);
     var tags = start.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]);
     assertEquals(14, tags.length);
     var previous = start;
+
     for (var f : frames) {
       assertEquals(Practice.VERSION, f.data().get("Field/LayoutId", ""));
       assertArrayEquals(tags, f.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]));
@@ -101,6 +116,7 @@ public final class ArenaChecks {
       assertEquals(0, f.integer(ARENA + "ContactCount"));
       previous = f;
     }
+
     System.out.printf(
         "跨区 x %.3f → %.3f → %.3f m，全程 14 张标签，零接触%n",
         truth(start).getX(), truth(frames.get(stopped)).getX(), truth(frames.getLast()).getX());
@@ -130,25 +146,31 @@ public final class ArenaChecks {
     int after = find(frames, on, "越过末柱", f -> truth(f).getX() > 14.25);
     double friction = frames.getFirst().number(PHYSICS + "Friction");
     double wear = WorldOptions.read(Exercise.NORTH).tires().wearMm() / 1000;
+
     for (var f : frames) {
       var p = f.data().get("RealOutputs/Simulation/GroundTruth3d", Pose3d.struct, Pose3d.ZERO);
       assertEquals(15, f.integer(PHYSICS + "GroundedMask"));
+
       // 法向接触有微小压缩，起步和刹车时四轮载荷也不同。检查实际轮载和牵引上限之比。
       assertEquals(-wear, p.getZ(), .001);
       assertEquals(0, p.getRotation().getX(), Math.toRadians(.5));
       assertEquals(0, p.getRotation().getY(), Math.toRadians(.5));
       assertEquals(0, f.numbers(PHYSICS + "BodyContactTimes").length, "车身蹭坡");
     }
+
     for (int sample : List.of(before, on, after)) {
       var actual = frames.get(sample).numbers(PHYSICS + "GripLimitNewtons");
       var load = frames.get(sample).numbers(PHYSICS + "NormalNewtons");
+
       assertEquals(4, actual.length);
       assertEquals(4, load.length);
+
       for (int i = 0; i < 4; i++) {
         assertTrue(load[i] > 0);
         assertEquals(friction * load[i], actual[i], .01);
       }
     }
+
     var last = frames.getLast();
     assertEquals(0, last.integer(ARENA + "ContactCount"));
     assertTrue(last.modelSpeed() < .1);
@@ -162,6 +184,7 @@ public final class ArenaChecks {
     var start = truth(frames.getFirst());
     var goal = WorldOptions.read(Exercise.RESTART).initialPose();
     var towards = goal.getTranslation().minus(start.getTranslation());
+
     assertTrue(towards.getNorm() > .04, "开始驾驶前已被搬回原处");
     assertTrue(
         Math.abs(start.getRotation().minus(goal.getRotation()).getDegrees()) > 1.5, "中断前未转向");
@@ -189,6 +212,7 @@ public final class ArenaChecks {
     int rest = find(frames, release, "停稳", f -> f.modelSpeed() < .1);
     var first = frames.get(launch);
     var last = frames.getLast();
+
     assertEquals(0, last.integer(ARENA + "ContactCount"), "必须在碰墙之前停下");
     var config = DriveConfig.combatA().drive();
     String condition = first.output("Simulation/Run/Condition");
@@ -196,8 +220,12 @@ public final class ArenaChecks {
     double travel = truth(last).getX() - truth(first).getX();
     double peakSlip = 0;
     double maxGap = 0;
+
     for (var frame : frames) {
-      for (double v : frame.numbers(PHYSICS + "Slip")) peakSlip = Math.max(peakSlip, Math.abs(v));
+      for (double v : frame.numbers(PHYSICS + "Slip")) {
+        peakSlip = Math.max(peakSlip, Math.abs(v));
+      }
+
       maxGap =
           Math.max(
               maxGap,
@@ -205,6 +233,7 @@ public final class ArenaChecks {
                   wheelDistance(frame, first, radius)
                       - (truth(frame).getX() - truth(first).getX())));
     }
+
     double wheel = wheelDistance(last, first, radius);
     System.out.printf(
         "抓地 %s，至 2 m/s %.3f s，峰速 %.3f m/s，制动 %.3f m，滑速峰值 %.3f m/s，最大轮程差 %.3f m，轮程 %.3f m，实移 %.3f"
@@ -220,15 +249,23 @@ public final class ArenaChecks {
         wheelDistance(last, first, config.wheelRadiusMeters()));
     assertTrue(travel > 1 && last.modelSpeed() < .1);
     var tires = WorldOptions.read(Exercise.GRIP).tires();
+
     if (tires.grip() == .5) {
       assertEquals(config.friction() * .5, first.number(PHYSICS + "Friction"), 1e-9);
       assertTrue(peakSlip > .25 && maxGap > .02, "激励不足以观察打滑");
     }
-    if (condition.equals("heavy"))
+
+    if (condition.equals("heavy")) {
       assertEquals(config.massKg() * 1.2, first.number(PHYSICS + "MassKg"), 1e-9);
-    if (tires.wearMm() == 1.016) assertEquals(config.wheelRadiusMeters() * .98, radius, 1e-9);
-    if (radius < config.wheelRadiusMeters())
+    }
+
+    if (tires.wearMm() == 1.016) {
+      assertEquals(config.wheelRadiusMeters() * .98, radius, 1e-9);
+    }
+
+    if (radius < config.wheelRadiusMeters()) {
       checkWear(frames.subList(launch, frames.size()), config.wheelRadiusMeters(), radius, wheel);
+    }
   }
 
   private static void checkWear(
@@ -241,18 +278,22 @@ public final class ArenaChecks {
     double rolling = 0;
     double travel = 0;
     Frame previous = null;
+
     for (var frame : frames) {
       if (frame.modelSpeed() < 2
           || Arrays.stream(frame.numbers(PHYSICS + "Slip")).anyMatch(v -> Math.abs(v) > .01)) {
         previous = null;
         continue;
       }
+
       if (previous != null) {
         rolling += wheelDistance(frame, previous, nominalRadius);
         travel += truth(frame).getX() - truth(previous).getX();
       }
+
       previous = frame;
     }
+
     assertTrue(travel > .1, "缺少低滑速行程");
     System.out.printf("编码距离 %.4f m，低滑速名义轮程 %.4f m，实移 %.4f m%n", encoded, rolling, travel);
     assertEquals(nominalRadius / radius, rolling / travel, .01, "低滑速轮程与实移不符");
@@ -274,18 +315,27 @@ public final class ArenaChecks {
     var start = first.numbers(PHYSICS + "WheelAngle");
     var end = frame.numbers(PHYSICS + "WheelAngle");
     double distance = 0;
-    for (int i = 0; i < 4; i++) distance += (end[i] - start[i]) * radius;
+
+    for (int i = 0; i < 4; i++) {
+      distance += (end[i] - start[i]) * radius;
+    }
+
     return distance / 4;
   }
 
   public static void contact(SimLog run) {
     var options = WorldOptions.read(Exercise.CONTACT);
-    if (options.condition().equals("nominal")) contact(run, "Island", 7.45);
-    else SideImpactChecks.verify(run, options);
+
+    if (options.condition().equals("nominal")) {
+      contact(run, "Island", 7.45);
+    } else {
+      SideImpactChecks.verify(run, options);
+    }
   }
 
   private static void fieldEvidence(SimLog run, WorldOptions options) {
     var first = run.active().getFirst();
+
     // 以图纸对应的原生围栏版型独立复核，不从被测定义反推期望。
     var season =
         switch (options.world()) {
@@ -294,8 +344,10 @@ public final class ArenaChecks {
           case "2026" -> Fields.FRC_2026_REBUILT_WELDED;
           default -> throw new IllegalArgumentException("缺少年度验收样本 " + options.world());
         };
+
     var field = season.loadField();
     var boundary = first.data().get(ARENA + "Boundary", Translation2d.struct, new Translation2d[0]);
+
     assertEquals(5, boundary.length);
     assertEquals(field.getFieldLength(), boundary[2].getX());
     assertEquals(field.getFieldWidth(), boundary[2].getY());
@@ -305,9 +357,11 @@ public final class ArenaChecks {
         field.getTags().stream().mapToInt(t -> t.getID()).toArray(),
         first.data().get(ARENA + "TagIds", new int[0]));
     assertArrayEquals(field.getTags().stream().map(t -> t.getPose()).toArray(Pose3d[]::new), tags);
+
     for (var f : run.active()) {
       assertEquals(4, f.numbers("RealOutputs/Simulation/Physics/GripUsage").length);
     }
+
     System.out.printf(
         "场地 %s，%.3f × %.3f m，%d 张标签，合法起点 (%.3f,%.3f)%n",
         season.name(),
@@ -324,6 +378,7 @@ public final class ArenaChecks {
     run.checkMode("TELEOPERATED", "Teleop");
     var first = run.active().getFirst();
     var last = run.active().getLast();
+
     double line =
         switch (options.world()) {
           case "2024" -> 6.50;
@@ -331,10 +386,15 @@ public final class ArenaChecks {
           case "2026" -> 5.85;
           default -> throw new IllegalArgumentException("缺少年度通道样本 " + options.world());
         };
+
     assertTrue(truth(last).getX() > line, "未穿过出口");
     assertTrue(last.modelSpeed() < .10, "出口未停车");
     assertEquals(0, last.integer(ARENA + "ContactCount"), "开口被封闭");
-    for (var f : run.active()) assertEquals(truth(first).getY(), truth(f).getY(), .10);
+
+    for (var f : run.active()) {
+      assertEquals(truth(first).getY(), truth(f).getY(), .10);
+    }
+
     System.out.printf(
         "开口 x %.3f → %.3f，y %.3f，零接触%n",
         truth(first).getX(), truth(last).getX(), truth(last).getY());
@@ -342,16 +402,20 @@ public final class ArenaChecks {
 
   public static void field(SimLog run) {
     var options = WorldOptions.read(Exercise.FIELD);
+
     if (!options.world().equals("practice")) {
       fieldEvidence(run, options);
+
       // 端墙到最近接触面，扣掉本车半长。此处保留图纸换算值独立复核。
       switch (options.world()) {
         case "2024" -> contact(run, "BlueStage0", 2.765);
         case "2025" -> contact(run, "BlueReef", 3.2076);
         case "2026" -> contact(run, "BlueHub", 3.5787);
       }
+
       return;
     }
+
     contact(run, "MiddlePost", 12.73);
     find(
         run.active(),
@@ -373,6 +437,7 @@ public final class ArenaChecks {
     int retreat = find(frames, contact, "倒车", f -> f.number("Driver/Forward") < -.25);
     int clear = find(frames, retreat, "已退离", f -> truth(f).getX() < bound - .25);
     double reach = frames.stream().mapToDouble(f -> truth(f).getX()).max().orElseThrow();
+
     assertEquals(bound, reach, .025, "接触位置和图纸不符");
     assertTrue(
         frames.subList(clear, frames.size()).stream()
@@ -401,11 +466,16 @@ public final class ArenaChecks {
           String[] ids = f.strings(ARENA + "ContactPair");
           String[] phases = f.strings(ARENA + "ContactPhase");
           double[] impulses = f.numbers(ARENA + "ContactImpulse");
+
           assertEquals(ids.length, phases.length);
           assertEquals(ids.length, impulses.length);
-          for (int i = 0; i < ids.length; i++)
-            if (ids[i].contains(obstacle) && phases[i].equals("BEGIN") && impulses[i] > 0)
+
+          for (int i = 0; i < ids.length; i++) {
+            if (ids[i].contains(obstacle) && phases[i].equals("BEGIN") && impulses[i] > 0) {
               return true;
+            }
+          }
+
           return false;
         });
   }

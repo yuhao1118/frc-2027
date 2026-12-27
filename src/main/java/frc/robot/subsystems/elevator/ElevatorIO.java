@@ -20,9 +20,11 @@ public interface ElevatorIO extends AutoCloseable {
     public double velocityMps;
     public double appliedVolts;
     public double statorCurrentAmps;
+
     // follower 的电压和电流：验收时核对两台电机是否一起出力。
     public double followerVolts;
     public double followerStatorCurrentAmps;
+
     // 复位状态：位置读数是否可信、复位是否超时。
     public boolean initialized;
     public boolean resetTimedOut;

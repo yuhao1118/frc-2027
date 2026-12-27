@@ -71,6 +71,7 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
         || (approachDistance > 0 && field == null)) {
       throw new IllegalArgumentException("Invalid approach distance or missing field");
     }
+
     this.field = field;
     this.approachDistance = approachDistance;
     this.drive = drive;
@@ -84,11 +85,14 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
   @Override
   public void run(Coroutine coroutine) {
     freezeTarget();
+
     while (result == Result.RUNNING || result == Result.SUCCESS) {
       DriveCommands.applyMotion(drive, poseState, this);
+
       if (isFinished()) {
         return;
       }
+
       coroutine.yield();
     }
   }
@@ -105,10 +109,12 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
     approaching = !target.equals(finalPose);
     Logger.recordOutput("Assist/FinalPose", finalPose);
     logTarget();
+
     if (!poseState.precise() || !insideField(finalPose) || !insideField(target)) {
       finish(Result.FAULT);
       return;
     }
+
     velocity = poseState.getVelocity().toFieldRelative(poseState.getRotation());
   }
 
@@ -118,9 +124,11 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
 
   private void logTarget() {
     String stage = "FINAL";
+
     if (approaching) {
       stage = "APPROACH";
     }
+
     Logger.recordOutput("Assist/Stage", stage);
     Logger.recordOutput("Assist/TargetPose", target);
   }
@@ -131,10 +139,12 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
       finish(Result.FAULT);
       return Optional.empty();
     }
+
     if (manualOverride.getAsBoolean()) {
       finish(Result.MANUAL_OVERRIDE);
       return Optional.empty();
     }
+
     return Optional.of(clock.getAsDouble());
   }
 
@@ -150,6 +160,7 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
       stableSince = Double.NaN;
       logTarget();
     }
+
     return Optional.of(target);
   }
 
@@ -160,6 +171,7 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
     double headingError = goal.getRotation().minus(pose.getRotation()).getRadians();
     double targetSpeed = Math.hypot(targetVx, targetVy);
     double maxSpeed = Math.min(options.maxSpeed(), drive.driveModel().maxVelocity());
+
     if (targetSpeed > maxSpeed) {
       targetVx *= maxSpeed / targetSpeed;
       targetVy *= maxSpeed / targetSpeed;
@@ -180,12 +192,14 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
                 distance, headingError, Math.hypot(measured.vx, measured.vy), measured.omega);
     stableSince = DriveCommands.stableSince(within, stableSince, now);
     atGoal = now - stableSince >= options.stableSeconds();
+
     if (atGoal) {
       settledOnce = true;
       result = Result.SUCCESS;
     } else if (result == Result.SUCCESS) {
       result = Result.RUNNING;
     }
+
     if (!settledOnce && now - started >= options.timeout() && !atGoal) {
       finish(Result.TIMEOUT);
     }
@@ -217,7 +231,9 @@ public final class DirectDriveToPose implements Command, Motion<Double, Pose2d> 
   // 被取消时记录取消结果；onExit 先于 onCancel 执行，这里最后写入结果。
   @Override
   public void onCancel() {
-    if (result == Result.RUNNING || result == Result.SUCCESS) finish(Result.CANCELLED);
+    if (result == Result.RUNNING || result == Result.SUCCESS) {
+      finish(Result.CANCELLED);
+    }
   }
 
   public Result result() {

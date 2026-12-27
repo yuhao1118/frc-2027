@@ -224,21 +224,29 @@ record SimScenario(
               List.of(ElevatorChecks::moveUpAndDown)));
 
   List<Consumer<SimLog>> checks(WorldOptions options) {
-    if (options.shortCourse() && name.equals("pathfind-teleop"))
+    if (options.shortCourse() && name.equals("pathfind-teleop")) {
       return List.of(PathfindChecks::teleop);
-    if (exercise == Exercise.RAMP && options.condition().equals("disable"))
+    }
+    if (exercise == Exercise.RAMP && options.condition().equals("disable")) {
       return List.of(RampChecks::verify, RampChecks::restart);
+    }
+
     return checks;
   }
 
   static SimScenario named(String name) {
     for (var scenario : SCENARIOS) {
-      if (scenario.name.equals(name)) return scenario;
+      if (scenario.name.equals(name)) {
+        return scenario;
+      }
     }
+
     throw new IllegalArgumentException("未知场景 " + name + "，使用 simScenarios 查看列表");
   }
 
   public static void main(String[] args) {
-    for (var scenario : SCENARIOS) System.out.println(scenario.name + "  " + scenario.description);
+    for (var scenario : SCENARIOS) {
+      System.out.println(scenario.name + "  " + scenario.description);
+    }
   }
 }

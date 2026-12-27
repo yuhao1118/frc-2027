@@ -47,9 +47,11 @@ public final class DriveWithHeading implements Command {
   @Override
   public void run(Coroutine coroutine) {
     omega = poseState.getVelocity().omega;
+
     if (freeze) {
       frozenHeading = target.get();
     }
+
     while (step()) {
       coroutine.yield();
     }
@@ -61,12 +63,15 @@ public final class DriveWithHeading implements Command {
 
     // 转向超过接管阈值即释放；其余退出条件是输入失效或位姿估计不可用。
     boolean override = DriveCommands.valid(driverRequest) && Math.abs(driverRequest.turn()) > .15;
+
     if (override || !DriveCommands.valid(driverRequest) || !poseState.healthy()) {
       drive.stop();
       String reason = "InvalidInput";
+
       if (override) {
         reason = "ManualOverride";
       }
+
       Logger.recordOutput("HeadingAssist/Result", reason);
       return false;
     }
@@ -83,6 +88,7 @@ public final class DriveWithHeading implements Command {
     Logger.recordOutput("HeadingAssist/Target", heading);
     Logger.recordOutput("HeadingAssist/ErrorRadians", error);
     Logger.recordOutput("HeadingAssist/Result", "Running");
+
     return true;
   }
 
@@ -90,6 +96,7 @@ public final class DriveWithHeading implements Command {
     if (freeze) {
       return frozenHeading;
     }
+
     return target.get();
   }
 

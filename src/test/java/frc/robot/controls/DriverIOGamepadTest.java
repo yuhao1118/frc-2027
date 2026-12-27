@@ -31,6 +31,7 @@ class DriverIOGamepadTest {
   void setUp() {
     SimHooks.pauseTiming();
     attachDs();
+
     // 0-3 号轴位全开使手柄视为已连接且四轴可读（位掩码，非数量）；按钮位全开。
     DriverStationSim.setJoystickAxesAvailable(PORT, 0b1111);
     DriverStationSim.setJoystickButtonsAvailable(PORT, 0xFFFFFFFFFFFFFFFFL);
@@ -51,12 +52,15 @@ class DriverIOGamepadTest {
   void readsAxesAndInvertsToDriverFrame() {
     var io = new DriverIOGamepad(PORT);
     var inputs = new DriverIOInputs();
+
     setAxis(1, -0.5); // leftY
     setAxis(0, -0.25); // leftX
     setAxis(2, 0.75); // rightX
     notifyDs();
     io.updateInputs(inputs);
+
     assertTrue(inputs.connected);
+
     // 驾驶前方/左/转向按驾驶员坐标系取反。
     assertEquals(0.5, inputs.forward, 1e-9); // -getLeftY
     assertEquals(0.25, inputs.left, 1e-9); // -getLeftX
@@ -72,6 +76,7 @@ class DriverIOGamepadTest {
     setButton(11, true); // dpad up
     notifyDs();
     io.updateInputs(inputs);
+
     assertTrue(inputs.robotRelative);
     assertTrue(inputs.resetForward);
     assertTrue(inputs.slow);
@@ -89,6 +94,7 @@ class DriverIOGamepadTest {
     setAxis(1, -.45);
     notifyDs();
     controls.update();
+
     assertFalse(controls.pathfindHeld());
     assertFalse(controls.assistHeld());
     assertEquals(.45, controls.driveRequest().forward(), 1e-6);
@@ -105,6 +111,7 @@ class DriverIOGamepadTest {
     setButton(2, true);
     notifyDs();
     controls.update();
+
     assertEquals(Assist.NONE, controls.assist());
     assertFalse(controls.alignmentHeld());
     assertEquals(.4, controls.driveRequest().forward(), 1e-6);
@@ -113,17 +120,22 @@ class DriverIOGamepadTest {
     setButton(3, true);
     notifyDs();
     controls.update();
+
     assertEquals(Assist.HEADING, controls.assist());
+
     setButton(3, false);
     notifyDs();
     controls.update();
     setButton(4, true);
     notifyDs();
     controls.update();
+
     assertEquals(Assist.PATHFIND, controls.assist());
+
     setButton(0, true);
     notifyDs();
     controls.update();
+
     assertTrue(controls.xLock());
     assertEquals(Assist.NONE, controls.assist());
   }
@@ -135,6 +147,7 @@ class DriverIOGamepadTest {
     notifyDs();
     var io = new DriverIOGamepad(PORT);
     var inputs = new DriverIOInputs();
+
     io.updateInputs(inputs);
     assertFalse(inputs.connected);
   }
@@ -162,6 +175,7 @@ class DriverIOGamepadTest {
     for (int a = 0; a < 4; a++) {
       DriverStationSim.setJoystickAxis(PORT, a, 0.0);
     }
+
     for (int b = 0; b < 16; b++) {
       DriverStationSim.setJoystickButton(PORT, b, false);
     }
@@ -171,6 +185,7 @@ class DriverIOGamepadTest {
   void buttonPressAndReleaseRoundTripOnTheSameReader() {
     var inputs = new DriverIOInputsAutoLogged();
     var restored = new DriverIOInputsAutoLogged();
+
     for (boolean pressed : new boolean[] {true, false}) {
       inputs.pathfind = pressed;
       inputs.lateralAlign = pressed;
@@ -179,6 +194,7 @@ class DriverIOGamepadTest {
       var table = new LogTable(0);
       inputs.toLog(table);
       restored.fromLog(table);
+
       assertEquals(pressed, restored.lateralAlign);
       assertEquals(pressed, restored.pathfind);
       assertEquals(pressed, restored.robotRelative);

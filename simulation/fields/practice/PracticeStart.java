@@ -26,7 +26,12 @@ public enum PracticeStart {
   }
 
   public static PracticeStart named(String name) {
-    for (var course : values()) if (course.id.equals(name)) return course;
+    for (var course : values()) {
+      if (course.id.equals(name)) {
+        return course;
+      }
+    }
+
     throw new IllegalArgumentException("摆位需要 course=double-eight、sprint 或 slalom，实际为 " + name);
   }
 }

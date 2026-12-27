@@ -25,6 +25,7 @@ import org.wpilib.tunable.Tunables;
 
 public abstract class PathfindingOpModes extends RobotOpMode {
   public static final String MAP_GOAL = "practice-pathfind";
+
   private final PathfindToPose command;
   protected final Gains defaults;
   protected double readySince = Double.NaN;
@@ -71,12 +72,14 @@ public abstract class PathfindingOpModes extends RobotOpMode {
   public static final class ThreePost extends PathfindingOpModes {
     private static final String XY = "ThreePost/KpXy";
     private static final String HEADING = "ThreePost/KpHeading";
+
     private final FeedbackInputs inputs = new FeedbackInputs();
     private TunableDouble xy;
     private TunableDouble heading;
 
     public ThreePost(Robot robot) {
       super(robot, robot.container().threePostGoal());
+
       if (Constants.MODE != Mode.REPLAY) {
         xy = publish(XY, defaults.kpXy());
         heading = publish(HEADING, defaults.kpHeading());
@@ -86,18 +89,34 @@ public abstract class PathfindingOpModes extends RobotOpMode {
     @Override
     protected Optional<Gains> readFeedback() {
       if (Constants.MODE != Mode.REPLAY) {
-        if (xy != null) inputs.kpXy = xy.get();
-        if (heading != null) inputs.kpHeading = heading.get();
+        if (xy != null) {
+          inputs.kpXy = xy.get();
+        }
+
+        if (heading != null) {
+          inputs.kpHeading = heading.get();
+        }
       }
+
       Logger.processInputs("Pathfinding/Feedback", inputs);
 
-      if (!validGain(inputs.kpXy) || !validGain(inputs.kpHeading)) return Optional.empty();
+      if (!validGain(inputs.kpXy) || !validGain(inputs.kpHeading)) {
+        return Optional.empty();
+      }
+
       var gains = new Gains(inputs.kpXy, inputs.kpHeading);
-      if (gains.equals(defaults)) return Optional.of(defaults);
+
+      if (gains.equals(defaults)) {
+        return Optional.of(defaults);
+      }
 
       // 改过反馈时，只有停用预览连续合格才采用本次组合。
       double now = container.now().getAsDouble();
-      if (now >= readySince + TrajectoryConfig.SETTLE_STABLE_SECONDS) return Optional.of(gains);
+
+      if (now >= readySince + TrajectoryConfig.SETTLE_STABLE_SECONDS) {
+        return Optional.of(gains);
+      }
+
       return Optional.empty();
     }
 
@@ -107,7 +126,11 @@ public abstract class PathfindingOpModes extends RobotOpMode {
 
     private static TunableDouble publish(String key, double base) {
       var channel = TunableDouble.createConfig(base, TunableConfig.of(TunableOption.ROBUST));
-      if (!Tunables.publish(key, channel)) return null;
+
+      if (!Tunables.publish(key, channel)) {
+        return null;
+      }
+
       // 首次发布可能读到上一个客户端留在 /tune 的值。
       channel.set(base);
       return channel;
@@ -116,8 +139,15 @@ public abstract class PathfindingOpModes extends RobotOpMode {
     @Override
     public void close() {
       super.close();
-      if (xy != null) Tunables.remove(XY);
-      if (heading != null) Tunables.remove(HEADING);
+
+      if (xy != null) {
+        Tunables.remove(XY);
+      }
+
+      if (heading != null) {
+        Tunables.remove(HEADING);
+      }
+
       xy = null;
       heading = null;
     }
@@ -140,8 +170,11 @@ public abstract class PathfindingOpModes extends RobotOpMode {
 
       private static double read(LogTable table, String key) {
         var raw = table.get(key);
-        if (raw == null || raw.type != LoggableType.Double)
+
+        if (raw == null || raw.type != LoggableType.Double) {
           throw new IllegalArgumentException("三桩反馈记录缺失或类型不符 " + key);
+        }
+
         return table.get(key, Double.NaN);
       }
     }

@@ -39,6 +39,7 @@ public final class ArenaLayout {
     rampOutline = outline(ramp);
     double x = ramp.pose().x();
     double y = ramp.pose().y();
+
     markings.add(
         rect(
             x - ramp.length() / 2,
@@ -61,11 +62,14 @@ public final class ArenaLayout {
         new Pose(start.getX(), start.getY(), start.getRotation().getRadians()),
         bumperLength,
         bumperWidth);
+
     for (var corner : outline(bumperLength, bumperWidth, start)) {
       if (corner.getX() <= 0
           || corner.getX() >= length
           || corner.getY() <= 0
-          || corner.getY() >= width) throw new IllegalArgumentException("保险杠超出场地 " + corner);
+          || corner.getY() >= width) {
+        throw new IllegalArgumentException("保险杠超出场地 " + corner);
+      }
     }
   }
 
@@ -125,13 +129,19 @@ public final class ArenaLayout {
   // 以同一份逆时针顶点生成刚体和闭合显示线。镜像墙的绕序相反。
   public void polygon(String id, Translation2d... vertices) {
     double area = 0;
+
     for (int i = 0; i < vertices.length; i++) {
       var a = vertices[i];
       var b = vertices[(i + 1) % vertices.length];
       area += a.getX() * b.getY() - a.getY() * b.getX();
     }
+
     var ordered = Arrays.asList(vertices);
-    if (area < 0) ordered = ordered.reversed();
+
+    if (area < 0) {
+      ordered = ordered.reversed();
+    }
+
     arena.polygon(id, ordered.stream().map(p -> new Point(p.getX(), p.getY())).toList());
     var line = ordered.toArray(new Translation2d[ordered.size() + 1]);
     line[ordered.size()] = ordered.getFirst();
@@ -145,10 +155,12 @@ public final class ArenaLayout {
 
   private static Translation2d[] circle(double x, double y, double radius) {
     var circle = new Translation2d[41];
+
     for (int i = 0; i < 40; i++) {
       double a = 2 * Math.PI * i / 40;
       circle[i] = new Translation2d(x + radius * Math.cos(a), y + radius * Math.sin(a));
     }
+
     circle[40] = circle[0];
     return circle;
   }
@@ -158,6 +170,7 @@ public final class ArenaLayout {
     var line = new ArrayList<Translation3d>();
     double west = ramp.pose().x() - ramp.length() / 2;
     double east = ramp.pose().x() + ramp.length() / 2;
+
     for (double y :
         List.of(ramp.pose().y() - ramp.width() / 2, ramp.pose().y() + ramp.width() / 2)) {
       var top = new Translation3d(ramp.pose().x() - ramp.halfCrest(), y, ramp.height());
@@ -169,6 +182,7 @@ public final class ArenaLayout {
       line.add(new Translation3d(ramp.pose().x() + ramp.halfCrest(), y, ramp.height()));
       line.add(top);
     }
+
     return line.toArray(Translation3d[]::new);
   }
 }

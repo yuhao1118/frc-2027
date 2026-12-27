@@ -23,6 +23,7 @@ class CourseAssetTest {
     var json = Path.of("simulation/fields/practice/practice-v3.json");
     var pv = Jsonb.instance().type(Field.class).fromJson(Files.readString(json));
     var estimator = new PhotonPoseEstimator(pv, new Transform3d());
+
     for (var field :
         List.of(
             FieldAssembly.practiceField(), Field.loadFromFile(json), estimator.getFieldTags())) {
@@ -30,12 +31,15 @@ class CourseAssetTest {
       assertEquals(16.518, field.getFieldLength());
       assertEquals(8.043, field.getFieldWidth());
       assertEquals(14, field.getTags().size());
+
       for (int id = 1; id <= 14; id++) {
         var tag = field.getTagPose(id).orElseThrow();
+
         assertEquals(pv.getTagPose(id).orElseThrow(), tag);
         assertEquals(0, tag.getRotation().getX(), 1e-8);
         assertEquals(0, tag.getRotation().getY(), 1e-8);
       }
+
       assertEquals(4, field.getTagPose(1).orElseThrow().getY());
       assertEquals(Practice.LENGTH, field.getTagPose(10).orElseThrow().getX());
       assertEquals(Practice.WIDTH, field.getTagPose(14).orElseThrow().getY());

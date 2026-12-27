@@ -34,6 +34,7 @@ public final class VisionAssembly {
       Mode mode, VisionConfig config, Field field, Drive drive, DoubleSupplier clock) {
     var ports = new ArrayList<Port>();
     var io = readers(mode, config, field, drive::sampleHeading, ports);
+
     try {
       return new Built(new Vision(io, field, drive, clock), List.copyOf(ports));
     } catch (RuntimeException | Error failure) {
@@ -48,38 +49,58 @@ public final class VisionAssembly {
       Field field,
       DoubleFunction<Optional<Rotation2d>> heading,
       List<Port> ports) {
-    if (mode == Mode.REPLAY) return new VisionIO() {};
+    if (mode == Mode.REPLAY) {
+      return new VisionIO() {};
+    }
+
     var readers = new ArrayList<VisionIO>();
+
     try {
       for (var camera : config.cameras()) {
         String name = camera.deviceName();
-        if (mode == Mode.SIM) name = "sim-" + config.id() + "-" + camera.name();
+
+        if (mode == Mode.SIM) {
+          name = "sim-" + config.id() + "-" + camera.name();
+        }
+
         switch (camera.backend()) {
           case PHOTONVISION -> {
             var device = new PhotonCamera(name);
+
             try {
               readers.add(new VisionIOPhotonVision(device, camera, field, heading));
             } catch (RuntimeException | Error failure) {
               device.close();
               throw failure;
             }
-            if (mode == Mode.SIM) ports.add(new PhotonPort(camera, device));
+
+            if (mode == Mode.SIM) {
+              ports.add(new PhotonPort(camera, device));
+            }
           }
           case LIMELIGHT -> {
             var device = new Limelight(name);
+
             try {
               readers.add(new VisionIOLimelight(device, camera, field));
             } catch (RuntimeException | Error failure) {
               device.close();
               throw failure;
             }
-            if (mode == Mode.SIM) ports.add(new LimelightPort(camera, device));
+
+            if (mode == Mode.SIM) {
+              ports.add(new LimelightPort(camera, device));
+            }
           }
         }
       }
+
       return new VisionIOGroup(readers);
     } catch (RuntimeException | Error failure) {
-      for (var reader : readers) reader.close();
+      for (var reader : readers) {
+        reader.close();
+      }
+
       throw failure;
     }
   }

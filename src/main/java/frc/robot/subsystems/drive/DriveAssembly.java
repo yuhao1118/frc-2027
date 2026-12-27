@@ -38,6 +38,7 @@ public final class DriveAssembly {
           case COMBAT_A -> new DriveIOCombatA(config, limitWriter);
           case COMBAT_B -> new DriveIOCombatB(config, limitWriter);
         };
+
     var drive = new Drive(io, config, RobotState::isDisabled, clock, poseState, powerState);
     return new Built(drive, io);
   }
@@ -45,6 +46,7 @@ public final class DriveAssembly {
   static SwerveModuleConstants<?, ?, ?>[] modules(Mode mode, DriveConfig config) {
     config.checkOutputs(mode);
     var control = config.control();
+
     if (mode == Mode.COMBAT_B) {
       return new SwerveModuleConstants<?, ?, ?>[] {
         module(mode, control, TunerConstants12429.FrontLeft),
@@ -53,6 +55,7 @@ public final class DriveAssembly {
         module(mode, control, TunerConstants12429.BackRight)
       };
     }
+
     return new SwerveModuleConstants<?, ?, ?>[] {
       module(mode, control, TunerConstants6766.FrontLeft),
       module(mode, control, TunerConstants6766.FrontRight),
@@ -69,23 +72,35 @@ public final class DriveAssembly {
       SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
           module) {
     if (module.DriveMotorClosedLoopOutput != ClosedLoopOutputType.Voltage
-        || module.SteerMotorClosedLoopOutput != ClosedLoopOutputType.Voltage)
+        || module.SteerMotorClosedLoopOutput != ClosedLoopOutputType.Voltage) {
       throw new IllegalArgumentException("生成基线已变，请复核电压参数单位");
+    }
 
     double couplingRatio = module.CouplingGearRatio;
-    if (mode == Mode.SIM) couplingRatio = 0;
+
+    if (mode == Mode.SIM) {
+      couplingRatio = 0;
+    }
+
     Slot0Configs driveGains;
-    if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC)
+
+    if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC) {
       driveGains = currentSlot(control.driveGains());
-    else driveGains = module.DriveMotorGains.clone();
+    } else {
+      driveGains = module.DriveMotorGains.clone();
+    }
 
     var steerInitial = module.SteerMotorInitialConfigs.clone();
     Slot0Configs steerGains;
+
     if (control.steer() == ClosedLoopOutputType.TorqueCurrentFOC) {
       var gains = control.steerGains();
+
       if (!steerInitial.CurrentLimits.StatorCurrentLimitEnable
-          || gains.peakAmps() > steerInitial.CurrentLimits.StatorCurrentLimit)
+          || gains.peakAmps() > steerInitial.CurrentLimits.StatorCurrentLimit) {
         throw new IllegalArgumentException("STEER 峰值缺定子保护或超过定子上限");
+      }
+
       steerInitial
           .TorqueCurrent
           .withPeakForwardTorqueCurrent(gains.peakAmps())

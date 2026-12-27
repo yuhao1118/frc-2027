@@ -54,6 +54,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
     follower = new TalonFX(config.followerMotorId(), new CANBus());
     StatusCode leaderConfigStatus = leader.getConfigurator().apply(configuration());
     StatusCode followerConfigStatus = follower.getConfigurator().apply(configuration());
+
     // follower 是常驻请求，只下发一次。
     StatusCode followerRequestStatus =
         follower.setControl(new Follower(leader.getDeviceID(), MotorAlignmentValue.Opposed));
@@ -61,6 +62,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
     velocitySignal = leader.getVelocity();
     leaderPower = new TalonFXPower(leader);
     followerPower = new TalonFXPower(follower);
+
     // Follower 依赖主机的 MotorVoltage 持续发布。
     StatusCode frequencyStatus =
         BaseStatusSignal.setUpdateFrequencyForAll(
@@ -78,6 +80,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
             && followerConfigStatus.isOK()
             && followerRequestStatus.isOK()
             && frequencyStatus.isOK();
+
     // 设备就绪后再创建复位：它通过这个类实现的 Device 方法访问电机。
     reset = new LimitReset(this, config.limitReset());
   }
@@ -87,12 +90,15 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
     var configs = new TalonFXConfiguration();
     configs.MotorOutput.Inverted = InvertedValue.Clockwise_Positive;
     configs.MotorOutput.NeutralMode = NeutralModeValue.Brake;
+
     // 转数关系用配置比率表达，米的换算不进配置。
     configs.Feedback.SensorToMechanismRatio = config.gearing();
+
     // kP 从 V/m 换算到 V/机构转数，kG 保持 V。
     configs.Slot0.kP = config.kPVoltsPerMeter() * config.metersPerMechRotation();
     configs.Slot0.kG = config.kGVolts();
     configs.Slot0.GravityType = GravityTypeValue.Elevator_Static;
+
     // Motion Magic 的速度和加速度换算到机构转数每秒。
     configs.MotionMagic.MotionMagicCruiseVelocity =
         config.mmCruiseMps() / config.metersPerMechRotation();
@@ -104,6 +110,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
             .withStatorCurrentLimit(config.statorCurrentLimitAmps())
             .withSupplyCurrentLimitEnable(true)
             .withSupplyCurrentLimit(config.supplyCurrentLimitAmps());
+
     return configs;
   }
 
@@ -126,6 +133,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
     inputs.initialized = reset.isInitialized();
     inputs.resetTimedOut = reset.isTimedOut();
     inputs.connected = configured && refreshStatus.isOK();
+
     // 供电采样失败只影响配电摘要，不改变复位与运动健康判据。
     BaseStatusSignal.refreshAll(leaderPower.supply, followerPower.supply);
     leaderPower.readInputs(inputs, 0);
@@ -170,6 +178,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
   @Override
   public void reset() {
     reset.update();
+
     // 复位期间不是零输出：之后的停止要真正下发零电压。
     stopped = false;
     lastPositionTarget = Double.NaN;
@@ -180,6 +189,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
     if (meters == lastPositionTarget && !stopped) {
       return;
     }
+
     double mechanismRotations = meters / config.metersPerMechRotation();
     leader.setControl(positionRequest.withPosition(mechanismRotations));
     lastPositionTarget = meters;
@@ -190,9 +200,11 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
   public void setStop() {
     // 停止输出同时中止当前的复位：下一次复位重新计时。
     reset.cancel();
+
     if (stopped) {
       return;
     }
+
     leader.setControl(stopRequest.withOutput(0));
     stopped = true;
     lastPositionTarget = Double.NaN;

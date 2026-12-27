@@ -41,10 +41,16 @@ class DriveControlTest {
   // 合成记录独立给出所属车、轴和版本，不能从待查配置抄回。
   private static CurrentGains fixture(Mode mode, Axis axis) {
     String id = "6766-A";
-    if (mode == Mode.COMBAT_B) id = "12429-B";
-    if (axis == Axis.DRIVE)
+
+    if (mode == Mode.COMBAT_B) {
+      id = "12429-B";
+    }
+
+    if (axis == Axis.DRIVE) {
       return new CurrentGains(
           id, mode, axis, "KrakenX60", "test-chassis-20261220", "A", true, 60, 1, .02, .04, .05);
+    }
+
     return new CurrentGains(
         id, mode, axis, "KrakenX60", "test-chassis-20261220", "A", true, 20, 2, .03, .06, .07);
   }
@@ -52,14 +58,18 @@ class DriveControlTest {
   @Test
   void voltageMetadataAndReplayBoundaryAreUnchanged() {
     var a = DriveConfig.combatA();
+
     for (var vehicle : List.of(a, DriveConfig.combatB())) {
       assertEquals(
           "DriveControl[drive=Voltage, steer=Voltage, driveGains=null, steerGains=null]",
           vehicle.control().toString());
     }
+
     assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.REPLAY, a));
     assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.COMBAT_B, a));
+
     var b = DriveConfig.combatB();
+
     assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.SIM, b));
     assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(Mode.COMBAT_A, b));
   }
@@ -68,21 +78,33 @@ class DriveControlTest {
   void noUncalibratedAxisCanFallBackToVoltage() {
     for (var mode : List.of(Mode.SIM, Mode.COMBAT_A, Mode.COMBAT_B)) {
       var vehicle = DriveConfig.combatA();
-      if (mode == Mode.COMBAT_B) vehicle = DriveConfig.combatB();
+
+      if (mode == Mode.COMBAT_B) {
+        vehicle = DriveConfig.combatB();
+      }
+
       for (var drive : ClosedLoopOutputType.values()) {
         for (var steer : ClosedLoopOutputType.values()) {
           var choice = new DriveControl(drive, steer, null, null);
           var config = choose(vehicle, choice);
+
           if (drive == Voltage && steer == Voltage) {
             var modules = DriveAssembly.modules(mode, config);
             assertEquals(4, modules.length);
+
             for (int i = 0; i < 4; i++) {
               var m = modules[i];
               var location = config.drive().locations().get(i);
+
               assertEquals(location.getX(), m.LocationX);
               assertEquals(location.getY(), m.LocationY);
-              if (mode == Mode.SIM) assertEquals(0, m.CouplingGearRatio);
-              else assertEquals(config.drive().couplingRatio(), m.CouplingGearRatio);
+
+              if (mode == Mode.SIM) {
+                assertEquals(0, m.CouplingGearRatio);
+              } else {
+                assertEquals(config.drive().couplingRatio(), m.CouplingGearRatio);
+              }
+
               assertEquals(Voltage, m.DriveMotorClosedLoopOutput);
               assertEquals(Voltage, m.SteerMotorClosedLoopOutput);
             }
@@ -91,6 +113,7 @@ class DriveControlTest {
                 assertThrows(
                         IllegalArgumentException.class, () -> DriveAssembly.modules(mode, config))
                     .getMessage();
+
             assertEquals(drive == TorqueCurrentFOC, why.contains("DRIVE"));
             assertEquals(steer == TorqueCurrentFOC, why.contains("STEER"));
           }
@@ -126,6 +149,7 @@ class DriveControlTest {
             vehicle, mode, axis, motor, version, unit, approved, peak, kP, .02, .04, .05);
     var config =
         choose(DriveConfig.combatA(), new DriveControl(TorqueCurrentFOC, Voltage, gains, null));
+
     assertThrows(IllegalArgumentException.class, () -> config.checkOutputs(Mode.SIM));
   }
 
@@ -148,6 +172,7 @@ class DriveControlTest {
     var control = new DriveControl(Voltage, TorqueCurrentFOC, null, steer);
     var config = choose(DriveConfig.combatA(), control);
     var failure = assertThrows(IllegalArgumentException.class, () -> config.checkOutputs(Mode.SIM));
+
     assertTrue(failure.getMessage().contains("STEER 电机型号不符"));
   }
 
@@ -156,7 +181,9 @@ class DriveControlTest {
     var drive = fixture(Mode.COMBAT_A, Axis.DRIVE);
     var vehicle = DriveConfig.combatA();
     var valid = choose(vehicle, new DriveControl(TorqueCurrentFOC, Voltage, drive, null));
+
     assertDoesNotThrow(() -> valid.checkOutputs(Mode.COMBAT_A));
+
     var other =
         new CurrentGains(
             "6766-A",
@@ -174,6 +201,7 @@ class DriveControlTest {
     var wrong = choose(vehicle, new DriveControl(TorqueCurrentFOC, Voltage, other, null));
     var failure =
         assertThrows(IllegalArgumentException.class, () -> wrong.checkOutputs(Mode.COMBAT_A));
+
     assertTrue(failure.getMessage().contains("DRIVE 电机型号不符"));
   }
 
@@ -181,13 +209,22 @@ class DriveControlTest {
   @CsvSource({"COMBAT_A, STEER", "COMBAT_B, DRIVE", "COMBAT_B, STEER"})
   void anApprovedNameCannotProveAnUnconfirmedMotor(Mode mode, Axis axis) {
     var vehicle = DriveConfig.combatA();
-    if (mode == Mode.COMBAT_B) vehicle = DriveConfig.combatB();
+
+    if (mode == Mode.COMBAT_B) {
+      vehicle = DriveConfig.combatB();
+    }
+
     var gains = fixture(mode, axis);
     var control = new DriveControl(Voltage, TorqueCurrentFOC, null, gains);
-    if (axis == Axis.DRIVE) control = new DriveControl(TorqueCurrentFOC, Voltage, gains, null);
+
+    if (axis == Axis.DRIVE) {
+      control = new DriveControl(TorqueCurrentFOC, Voltage, gains, null);
+    }
+
     var config = choose(vehicle, control);
     var failure =
         assertThrows(IllegalArgumentException.class, () -> DriveAssembly.modules(mode, config));
+
     assertEquals(
         vehicle.id() + " TorqueCurrentFOC 拒绝启动 " + axis + " 缺本车本轴已核实的电机型号", failure.getMessage());
   }
@@ -199,27 +236,39 @@ class DriveControlTest {
     var original = TunerConstants6766.FrontLeft;
     double driveP = original.DriveMotorGains.kP;
     double steerP = original.SteerMotorGains.kP;
+
     for (var drive : ClosedLoopOutputType.values()) {
       for (var steer : ClosedLoopOutputType.values()) {
         var choice =
             new DriveControl(
                 drive, steer, fixture(Mode.SIM, Axis.DRIVE), fixture(Mode.SIM, Axis.STEER));
         var selected = DriveAssembly.modules(Mode.SIM, choose(config, choice));
+
         for (var m : selected) {
           assertEquals(drive, m.DriveMotorClosedLoopOutput);
           assertEquals(steer, m.SteerMotorClosedLoopOutput);
-          if (drive == Voltage) assertEquals(driveP, m.DriveMotorGains.kP);
-          else assertEquals(1, m.DriveMotorGains.kP);
-          if (steer == Voltage) assertEquals(steerP, m.SteerMotorGains.kP);
-          else {
+
+          if (drive == Voltage) {
+            assertEquals(driveP, m.DriveMotorGains.kP);
+          } else {
+            assertEquals(1, m.DriveMotorGains.kP);
+          }
+
+          if (steer == Voltage) {
+            assertEquals(steerP, m.SteerMotorGains.kP);
+          } else {
             assertEquals(2, m.SteerMotorGains.kP);
+
             var initial = assertInstanceOf(TalonFXConfiguration.class, m.SteerMotorInitialConfigs);
+
             assertEquals(20, initial.TorqueCurrent.PeakForwardTorqueCurrent);
             assertEquals(-20, initial.TorqueCurrent.PeakReverseTorqueCurrent);
           }
         }
+
         selected[0].DriveMotorGains.kP = 777;
         selected[0].SteerMotorGains.kP = 888;
+
         assertNotSame(original.SteerMotorInitialConfigs, selected[0].SteerMotorInitialConfigs);
         assertEquals(driveP, DriveAssembly.modules(Mode.SIM, config)[0].DriveMotorGains.kP);
         assertEquals(steerP, original.SteerMotorGains.kP);
@@ -232,9 +281,13 @@ class DriveControlTest {
   @EnumSource(ClosedLoopOutputType.class)
   void onlyCurrentRequiresFreshFeedbackOnFirstRequestAfterIdle(ClosedLoopOutputType output) {
     assertTrue(HAL.initialize());
+
     var control = DriveControl.voltage();
-    if (output == TorqueCurrentFOC)
+
+    if (output == TorqueCurrentFOC) {
       control = new DriveControl(output, Voltage, fixture(Mode.SIM, Axis.DRIVE), null);
+    }
+
     var config = choose(DriveConfig.combatA(), control);
     config.checkOutputs(Mode.SIM);
     var odometry = new FakeDriveIO();
@@ -254,7 +307,10 @@ class DriveControlTest {
             Arrays.fill(in.feedbackStatus, "OK");
             Arrays.fill(in.feedbackFrequencyHz, 100);
             Arrays.fill(in.feedbackTimestampSeconds, in.timestampSeconds);
-            if (stale) in.feedbackTimestampSeconds[0] -= .08;
+
+            if (stale) {
+              in.feedbackTimestampSeconds[0] -= .08;
+            }
           }
 
           @Override
@@ -273,20 +329,27 @@ class DriveControlTest {
           }
         };
     var pose = new PoseState(Timer::getTimestamp);
+
     try (var drive = new Drive(io, config, () -> false, Timer::getTimestamp, pose)) {
       var speed = new ChassisVelocities(.2, 0, 0);
       assertFalse(drive.anglesSettled(Rotation2d.ZERO));
+
       drive.readInputs();
       drive.runVelocity(speed);
+
       assertEquals(1, odometry.velocityWrites);
+
       drive.stop();
       io.stale = true;
       drive.readInputs();
       drive.publishState();
+
       assertTrue(pose.healthy());
+
       drive.runVelocity(speed);
       drive.pointModules(Rotation2d.ZERO);
       drive.stopWithX();
+
       if (output == TorqueCurrentFOC) {
         assertEquals(1, odometry.velocityWrites);
         assertFalse(odometry.locked);
@@ -301,7 +364,9 @@ class DriveControlTest {
         io.stale = false;
         io.verified = false;
         drive.readInputs();
+
         assertFalse(drive.closedLoopFeedbackReady(Timer.getTimestamp(), false));
+
         drive.runVelocity(speed);
         assertEquals(4, odometry.velocityWrites);
       }
@@ -313,10 +378,13 @@ class DriveControlTest {
       drive.readInputs();
       drive.publishState();
       int writes = odometry.velocityWrites;
+
       assertFalse(drive.closedLoopFeedbackReady(Timer.getTimestamp(), false));
+
       drive.runVelocity(speed);
       drive.pointModules(Rotation2d.ZERO);
       drive.stopWithX();
+
       assertEquals(writes, odometry.velocityWrites);
       assertFalse(odometry.locked);
       assertTrue(odometry.stopped);
@@ -337,21 +405,36 @@ class DriveControlTest {
         Arrays.fill(inputs.feedbackTimestampSeconds, 1);
         Arrays.fill(inputs.controlMode, 0, 4, "Velocity" + drive.name());
         Arrays.fill(inputs.controlMode, 4, 8, "Position" + steer.name());
+
         assertTrue(inputs.closedLoopReady(1, choice, true));
-        if (drive == Voltage) inputs.controlMode[0] = "VelocityVoltageFOC";
-        if (steer == Voltage) inputs.controlMode[7] = "PositionVoltageFOC";
+
+        if (drive == Voltage) {
+          inputs.controlMode[0] = "VelocityVoltageFOC";
+        }
+
+        if (steer == Voltage) {
+          inputs.controlMode[7] = "PositionVoltageFOC";
+        }
+
         assertTrue(inputs.closedLoopReady(1, choice, true));
+
         inputs.controlMode[3] = "Position" + steer.name();
         assertFalse(inputs.closedLoopReady(1, choice, true));
+
         inputs.controlMode[3] = "Velocity" + drive.name();
         inputs.controlMode[4] = "DisabledOutput";
+
         assertTrue(inputs.closedLoopReady(1, choice, false));
         assertFalse(inputs.closedLoopReady(1, choice, true));
+
         Arrays.fill(inputs.controlMode, 0, 4, "VelocityVoltageFOC");
         Arrays.fill(inputs.controlMode, 4, 8, "PositionVoltageFOC");
+
         assertEquals(drive == Voltage && steer == Voltage, inputs.closedLoopReady(1, choice, true));
+
         // 只有模式的值有切换宽限，缺设备反馈时始终拒绝。
         inputs.controlMode = Arrays.copyOf(inputs.controlMode, 7);
+
         assertFalse(inputs.closedLoopReady(1, choice, false));
         assertFalse(inputs.closedLoopReady(1, choice, true));
       }
@@ -368,6 +451,7 @@ class DriveControlTest {
             List.of(StatusCode.RxTimeout, StatusCode.ConfigFailed),
             List.of(StatusCode.RxTimeout, StatusCode.RxTimeout))) {
       var remaining = new ArrayDeque<>(replies);
+
       assertEquals(replies.getLast(), DriveIOPhoenix.refreshConfiguration(remaining::removeFirst));
       assertTrue(remaining.isEmpty());
     }
@@ -385,6 +469,7 @@ class DriveControlTest {
         () ->
             DriveIOPhoenix.checkMotorSetup(
                 control, 0, TorqueCurrentFOC, requested, true, StatusCode.OK, read);
+
     assertTrue(readbackMatches.getAsBoolean());
     assertThrows(
         IllegalStateException.class,
@@ -401,9 +486,12 @@ class DriveControlTest {
         () ->
             DriveIOPhoenix.checkMotorSetup(
                 control, 0, TorqueCurrentFOC, requested, true, StatusCode.RxTimeout, null));
+
     read.TorqueCurrent.PeakReverseTorqueCurrent = -55;
     var failure = assertThrows(IllegalStateException.class, readbackMatches::getAsBoolean);
+
     assertTrue(failure.getMessage().contains("peakA=60.0/-55.0"));
+
     read.TorqueCurrent.withPeakReverseTorqueCurrent(-60).withPeakForwardTorqueCurrent(55);
     assertThrows(IllegalStateException.class, readbackMatches::getAsBoolean);
   }
@@ -414,6 +502,7 @@ class DriveControlTest {
     var requested =
         DriveAssembly.modules(Mode.SIM, choose(DriveConfig.combatA(), control))[0].SteerMotorGains;
     var read = new TalonFXConfiguration();
+
     read.TorqueCurrent.withPeakForwardTorqueCurrent(20).withPeakReverseTorqueCurrent(-20);
     read.Slot0 = requested.clone();
     read.Slot0.kD += .0005;
@@ -421,21 +510,29 @@ class DriveControlTest {
         () ->
             DriveIOPhoenix.checkMotorSetup(
                 control, 4, TorqueCurrentFOC, requested, true, StatusCode.OK, read);
+
     assertTrue(readbackMatches.getAsBoolean());
+
     read.Slot0.kP = Double.NaN;
     assertThrows(IllegalStateException.class, readbackMatches::getAsBoolean);
+
     read.Slot0 = requested.clone();
     requested.kP = 777;
     var wrongCopy = assertThrows(IllegalStateException.class, readbackMatches::getAsBoolean);
+
     assertTrue(wrongCopy.getMessage().contains("下发副本"));
     assertTrue(wrongCopy.getMessage().contains("P=2.0"));
+
     read.Slot0.kP = requested.kP;
     var wrongBoth = assertThrows(IllegalStateException.class, readbackMatches::getAsBoolean);
+
     assertTrue(wrongBoth.getMessage().contains("核准参数"));
     assertTrue(wrongBoth.getMessage().contains("P=777.0"));
+
     requested.kP = 2;
     requested.StaticFeedforwardSign = StaticFeedforwardSignValue.UseClosedLoopSign;
     read.Slot0 = requested.clone();
+
     assertThrows(IllegalStateException.class, readbackMatches::getAsBoolean);
   }
 
@@ -445,7 +542,9 @@ class DriveControlTest {
     var slot =
         DriveAssembly.modules(Mode.SIM, choose(DriveConfig.combatA(), control))[0].DriveMotorGains;
     var read = new TalonFXConfiguration();
+
     read.TorqueCurrent.withPeakForwardTorqueCurrent(60).withPeakReverseTorqueCurrent(-60);
+
     for (var wrong :
         List.of(slot.clone().withKI(.1), slot.clone().withKA(.1), slot.clone().withKG(.1))) {
       read.Slot0 = wrong.clone();
@@ -455,9 +554,11 @@ class DriveControlTest {
               DriveIOPhoenix.checkMotorSetup(
                   control, 0, TorqueCurrentFOC, wrong, true, StatusCode.OK, read));
     }
+
     // 读回值与核准值相差 0.0016，只比较相邻的两个 0.0008 会误放行。
     var copy = slot.clone().withKP(1.0008);
     read.Slot0 = slot.clone().withKP(1.0016);
+
     assertThrows(
         IllegalStateException.class,
         () ->
@@ -474,9 +575,11 @@ class DriveControlTest {
             drive, steer, fixture(Mode.SIM, Axis.DRIVE), fixture(Mode.SIM, Axis.STEER));
     var requested = new Slot0Configs();
     var read = new TalonFXConfiguration();
+
     assertTrue(
         DriveIOPhoenix.checkMotorSetup(
             control, voltageMotor, Voltage, requested, false, StatusCode.OK, read));
+
     var timeout =
         assertThrows(
             IllegalStateException.class,
@@ -484,6 +587,7 @@ class DriveControlTest {
                 DriveIOPhoenix.checkMotorSetup(
                     control, voltageMotor, Voltage, requested, false, StatusCode.RxTimeout, null));
     assertTrue(timeout.getMessage().contains("RxTimeout"));
+
     read.Slot0.kD = 5;
     var wrong =
         assertThrows(
@@ -491,6 +595,7 @@ class DriveControlTest {
             () ->
                 DriveIOPhoenix.checkMotorSetup(
                     control, voltageMotor, Voltage, requested, false, StatusCode.OK, read));
+
     assertTrue(wrong.getMessage().contains("D=5.0"));
   }
 
@@ -499,6 +604,7 @@ class DriveControlTest {
     var control = DriveConfig.combatA().control();
     var read = new TalonFXConfiguration();
     var requested = new Slot0Configs();
+
     assertTrue(
         DriveIOPhoenix.checkMotorSetup(control, 0, Voltage, requested, false, StatusCode.OK, read));
     assertEquals("OK", DriveIOPhoenix.setupResult(true, StatusCode.OK, read));
@@ -506,7 +612,9 @@ class DriveControlTest {
         DriveIOPhoenix.checkMotorSetup(
             control, 0, Voltage, requested, false, StatusCode.RxTimeout, null));
     assertEquals("RxTimeout", DriveIOPhoenix.setupResult(false, StatusCode.RxTimeout, null));
+
     read.Slot0.kV = 1;
+
     assertFalse(
         DriveIOPhoenix.checkMotorSetup(control, 0, Voltage, requested, false, StatusCode.OK, read));
     assertTrue(DriveIOPhoenix.setupResult(false, StatusCode.OK, read).contains("V=1.0"));

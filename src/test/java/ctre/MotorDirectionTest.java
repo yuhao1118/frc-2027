@@ -20,43 +20,73 @@ class MotorDirectionTest {
   @Test
   void torqueSignIncludesBothSoftwareAndInstallation() {
     assertTrue(HAL.initialize());
+
     try (var motor = new TalonFX(54, new CANBus())) {
       var state = motor.getSimState();
       assertTrue(state.setMotorType(TalonFXSimState.MotorType.KrakenX60).isOK());
+
       for (boolean inverted : new boolean[] {false, true}) {
         var config = new MotorOutputConfigs();
         config.Inverted = InvertedValue.CounterClockwise_Positive;
-        if (inverted) config.Inverted = InvertedValue.Clockwise_Positive;
+
+        if (inverted) {
+          config.Inverted = InvertedValue.Clockwise_Positive;
+        }
+
         assertTrue(motor.getConfigurator().apply(config).isOK());
+
         for (boolean clockwise : new boolean[] {false, true}) {
           state.Orientation = ChassisReference.CounterClockwise_Positive;
-          if (clockwise) state.Orientation = ChassisReference.Clockwise_Positive;
+
+          if (clockwise) {
+            state.Orientation = ChassisReference.Clockwise_Positive;
+          }
+
           for (int sign : new int[] {1, -1}) {
             // 使用实际输出确认这一轮请求到达，不能把旧电压或短暂无输出当本轮样本。
             int expected = sign;
-            if (clockwise != inverted) expected = -sign;
+
+            if (clockwise != inverted) {
+              expected = -sign;
+            }
+
             double amps = 0, volts = 0;
             double deadline = Timer.getMonotonicTimestamp() + 1;
             int settled = 0;
+
             while (settled < 5 && Timer.getMonotonicTimestamp() < deadline) {
               Unmanaged.feedEnable(.5);
+
               assertTrue(state.setSupplyVoltage(12).isOK());
               assertTrue(state.setRawRotorPosition(0).isOK());
               assertTrue(state.setRotorVelocity(0).isOK());
               assertTrue(motor.setControl(new VoltageOut(sign * 1.5).withEnableFOC(true)).isOK());
+
               Timer.delay(.005);
               amps = state.getTorqueCurrent();
+
               assertTrue(state.getLastStatusCode().isOK());
+
               volts = state.getMotorVoltage();
               assertTrue(state.getLastStatusCode().isOK());
-              if (Math.abs(volts - expected * 1.5) < .05) settled++;
-              else settled = 0;
+
+              if (Math.abs(volts - expected * 1.5) < .05) {
+                settled++;
+              } else {
+                settled = 0;
+              }
             }
+
             assertEquals(5, settled, "未读到连续稳定的模拟输出");
+
             System.out.printf(
                 "inverted=%b clockwise=%b demand=%d measured=%.3f V, %.3f A%n",
                 inverted, clockwise, sign, volts, amps);
-            if (inverted) amps = -amps;
+
+            if (inverted) {
+              amps = -amps;
+            }
+
             assertTrue(Math.abs(amps) > 1);
             assertEquals(Math.signum(volts), Math.signum(amps));
           }

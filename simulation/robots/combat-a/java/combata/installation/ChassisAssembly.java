@@ -26,11 +26,15 @@ public final class ChassisAssembly {
   public static ChassisSpec build(
       DriveConfig config, double massScale, double grip, double wearMm, double clearance) {
     var d = config.drive();
-    if (!d.motor().equals("KrakenX60") || !d.proLicensed())
+
+    if (!d.motor().equals("KrakenX60") || !d.proLicensed()) {
       throw new IllegalArgumentException("年度适配需要 Kraken X60 FOC");
+    }
+
     // Team 195 的转子与舵盘惯量估计。用本车减速比折到轴端，转子在每条轴上只加一次。
     double rotor = 1.03e-4;
     double wheel = .45 * d.wheelRadiusMeters() * d.wheelRadiusMeters() / 2;
+
     // 按本车舵轴的摩擦电压，折算静止时刚好能驱动关节的轴端转矩。
     var motor = DCMotor.getKrakenX60Foc(1);
     double frictionVolts = TunerConstants6766.FrontLeft.SteerFrictionVoltage;
@@ -40,6 +44,7 @@ public final class ChassisAssembly {
     var underside =
         Underbody.estimate(
             .20, d.wheelRadiusMeters(), inertia, LENGTH, WIDTH, .20, hardware(wheels, clearance));
+
     return new ChassisSpec(
         d.massKg() * massScale,
         inertia,
@@ -63,6 +68,7 @@ public final class ChassisAssembly {
     double band = .0254;
     double x = wheels.getFirst().x() + overhang;
     double y = wheels.getFirst().y() + overhang;
+
     parts.add(new Part("LeftRail", 0, y - band / 2, 2 * x, band, clearance, .0508));
     parts.add(new Part("RightRail", 0, -y + band / 2, 2 * x, band, clearance, .0508));
     parts.add(new Part("FrontRail", x - band / 2, 0, band, 2 * (y - band), clearance, .0508));
@@ -73,12 +79,14 @@ public final class ChassisAssembly {
     double length = .15875;
     double bottom = .0365125;
     double thickness = .00794;
+
     for (int i = 0; i < wheels.size(); i++) {
       var w = wheels.get(i);
       double sx = Math.signum(w.x());
       double sy = Math.signum(w.y());
       double outerX = w.x() + sx * overhang;
       double outerY = w.y() + sy * overhang;
+
       parts.add(
           new Part(
               corners.get(i) + "Side",
@@ -98,6 +106,7 @@ public final class ChassisAssembly {
               bottom,
               thickness));
     }
+
     return parts;
   }
 }

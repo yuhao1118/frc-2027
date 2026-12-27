@@ -45,6 +45,7 @@ class PoseStateTest {
     publish(new ChassisVelocities(2, 0, 0));
     now += .05;
     var predicted = poseState.predict(.25).orElseThrow();
+
     assertEquals(.6, predicted.getX(), 1e-9);
     assertEquals(0, predicted.getY(), 1e-9);
     assertEquals(0, predicted.getRotation().getRadians(), 1e-9);
@@ -56,6 +57,7 @@ class PoseStateTest {
     // 机器人坐标速度 (2, 0, 1)：按恒定体速度积分，轨迹是一段圆弧。
     publish(new ChassisVelocities(2, 0, 1));
     var predicted = poseState.predict(.25).orElseThrow();
+
     assertEquals(2 * Math.sin(.25), predicted.getX(), 1e-9);
     assertEquals(2 * (1 - Math.cos(.25)), predicted.getY(), 1e-9);
     assertEquals(.25, predicted.getRotation().getRadians(), 1e-9);
@@ -64,13 +66,16 @@ class PoseStateTest {
   @Test
   void predictionRejectsInvalidHorizonStaleInputAndUnavailableState() {
     publish(new ChassisVelocities(1, 0, 0));
+
     assertTrue(poseState.predict(-.01).isEmpty());
     assertTrue(poseState.predict(.251).isEmpty());
+
     // 上限之内可用：1 m/s 外推 250 ms。
     assertEquals(.25, poseState.predict(.25).orElseThrow().getX(), 1e-9);
 
     now += .101;
     assertTrue(poseState.predict(.1).isEmpty());
+
     now -= .101;
 
     poseState.accept(snapshot(Pose2d.ZERO, new ChassisVelocities(1, 0, 0), now, false, true));

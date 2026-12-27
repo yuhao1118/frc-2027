@@ -46,6 +46,7 @@ class VisionTagInputsTest {
       reads++;
       var results = unread;
       unread = List.of();
+
       return results;
     }
 
@@ -61,11 +62,13 @@ class VisionTagInputsTest {
             new TargetCorner(0, 0), new TargetCorner(1, 0),
             new TargetCorner(1, 1), new TargetCorner(0, 1));
     var targets = new ArrayList<PhotonTrackedTarget>();
+
     for (int id : ids) {
       targets.add(
           new PhotonTrackedTarget(
               0, 0, 1, 0, id, -1, -1f, new Transform3d(), new Transform3d(), .9, corners, corners));
     }
+
     return new PhotonPipelineResult(
         new PhotonPipelineMetadata(1_000_000_000, 1_060_000_000, 1, 0), targets, Optional.empty());
   }
@@ -73,6 +76,7 @@ class VisionTagInputsTest {
   @Test
   void latestDetectionIsSortedAndRetainedEvenWhenSolveIsRejected() {
     var field = FieldAssembly.create();
+
     try (var nt = NetworkTableInstance.create()) {
       var camera = new CameraQueue(nt, "snapshot");
 
@@ -84,10 +88,12 @@ class VisionTagInputsTest {
               time -> Optional.empty())) {
         var inputs = new VisionIO.VisionIOInputs();
         reader.updateInputs(inputs);
+
         assertEquals(0, inputs.tagIds.length);
 
         camera.unread = List.of(detection(3), detection(2, 1, 2, 999));
         reader.updateInputs(inputs);
+
         assertEquals(2, camera.reads);
         assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
         assertArrayEquals(new int[] {0, 0}, inputs.tagCameraIndices);
@@ -96,29 +102,36 @@ class VisionTagInputsTest {
         assertEquals(Status.NO_SOLUTION, inputs.measurements[1].solution().status());
 
         reader.updateInputs(inputs);
+
         assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
         assertEquals(0, inputs.measurements.length);
 
         camera.unread = List.of(detection(1), detection());
         reader.updateInputs(inputs);
+
         assertEquals(0, inputs.tagIds.length, "Last empty frame replaces earlier detections");
 
         camera.unread = List.of(detection(2));
         reader.updateInputs(inputs);
+
         assertArrayEquals(new int[] {2}, inputs.tagIds);
 
         camera.unread = List.of(detection(3));
         int previousReads = camera.reads;
         reader.updateInputs(inputs);
+
         assertEquals(previousReads + 1, camera.reads);
         assertEquals(1, inputs.measurements.length);
         assertArrayEquals(new int[] {3}, inputs.tagIds);
 
         camera.unread = List.of(detection(1));
         reader.updateInputs(inputs);
+
         assertArrayEquals(new int[] {1}, inputs.tagIds);
+
         camera.connected = false;
         reader.updateInputs(inputs);
+
         assertEquals(0, inputs.tagIds.length, "Disconnect clears cached detections");
         assertEquals(0, inputs.tagCameraIndices.length);
       }
@@ -137,20 +150,25 @@ class VisionTagInputsTest {
     right.connected = new boolean[] {true, true};
     right.tagIds = new int[] {2, 1};
     right.tagCameraIndices = new int[] {0, 1};
+
     try (var group =
         new VisionIOGroup(List.of(copied(left), new VisionIOGroup(List.of(copied(right)))))) {
       var combined = new VisionIOInputsAutoLogged();
       group.updateInputs(combined);
+
       assertArrayEquals(new String[] {"left", "right", "rear"}, combined.cameras);
       assertArrayEquals(new int[] {1, 2, 2, 1}, combined.tagIds);
       assertArrayEquals(new int[] {0, 0, 1, 2}, combined.tagCameraIndices);
 
       var table = new LogTable(100);
       combined.toLog(table);
+
       assertArrayEquals(combined.tagIds, table.get("TagIds", new int[0]));
       assertArrayEquals(combined.tagCameraIndices, table.get("TagCameraIndices", new int[0]));
+
       var restored = new VisionIOInputsAutoLogged();
       restored.fromLog(table);
+
       assertArrayEquals(combined.cameras, restored.cameras);
       assertArrayEquals(combined.tagIds, restored.tagIds);
       assertArrayEquals(combined.tagCameraIndices, restored.tagCameraIndices);
@@ -158,6 +176,7 @@ class VisionTagInputsTest {
       left.tagIds = new int[0];
       left.tagCameraIndices = new int[0];
       group.updateInputs(combined);
+
       assertArrayEquals(new int[] {2, 1}, combined.tagIds);
       assertArrayEquals(new int[] {1, 2}, combined.tagCameraIndices);
     }

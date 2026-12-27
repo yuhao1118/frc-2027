@@ -29,11 +29,13 @@ public final class PhoenixElevator {
 
   public void readOutputs(double supplyVolts) {
     double volts = 0;
+
     for (var motor : motors) {
       check(motor.setSupplyVoltage(supplyVolts));
       volts += motor.getMotorVoltage();
       check(motor.getLastStatusCode());
     }
+
     // DCMotor 已含两台电机，在机构正方向取等效平均电压。
     elevator.setInputVoltage(volts / motors.size());
   }
@@ -46,6 +48,7 @@ public final class PhoenixElevator {
   private void writeSensors() {
     double rotations = (elevator.getPosition() + initialOffset) * turnsPerMeter;
     double speed = elevator.getVelocity() * turnsPerMeter;
+
     for (var motor : motors) {
       check(motor.setRawRotorPosition(rotations));
       check(motor.setRotorVelocity(speed));

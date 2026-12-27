@@ -55,6 +55,7 @@ class LimelightFrameAdapterTest {
   private static final Camera CAMERA =
       new Camera(
           "front", Backend.LIMELIGHT, "ll-test", new Transform3d(.25, 0, .5, Rotation3d.ZERO));
+
   private final LimelightFrameAdapter adapter = new LimelightFrameAdapter(CAMERA, FIELD);
 
   @BeforeAll
@@ -76,9 +77,11 @@ class LimelightFrameAdapterTest {
         var sim = simulator(camera)) {
       sim.update(ROBOT);
       var frames = camera.readResultsQueue();
+
       assertEquals(1, frames.length);
       assertEquals("", frames[0].error);
       assertEquals(2, frames[0].reportedTagCount);
+
       return frames[0];
     }
   }
@@ -89,6 +92,7 @@ class LimelightFrameAdapterTest {
     result.receiveTimestampSeconds = 2;
     result.robotPoseMT1WpiBlue = new Pose3d(2, 3, 0, new Rotation3d(0, 0, Math.PI / 2));
     var frame = adapter.toFrame(result).measurement();
+
     assertEquals(1.94, frame.captureTime(), 1e-9);
     assertEquals(2, frame.publishTime());
     assertEquals(AprilTagFrame.UNKNOWN_SYNC_AGE, frame.timeSyncAge());
@@ -103,15 +107,20 @@ class LimelightFrameAdapterTest {
   void onlyFieldedTagsCountAndSingleTagRequiresValidAmbiguity() {
     var result = sample("ll-single");
     result.fiducialTargets[1].fielded = false;
+
     assertEquals(Status.NO_TAGS, adapter.toFrame(result).measurement().solution().status());
+
     result.reportedTagCount = 1;
     var single = result.fiducialTargets[0];
+
     for (double ambiguity : new double[] {0, .2}) {
       single.ambiguity = ambiguity;
       var pose = adapter.toFrame(result).measurement().solution();
+
       assertEquals(HeadingSource.SINGLE_TAG, pose.headingSource());
       assertEquals(1, pose.tagCount());
     }
+
     for (double ambiguity : new double[] {-1, .201, Double.NaN, Double.POSITIVE_INFINITY}) {
       single.ambiguity = ambiguity;
       assertEquals(
@@ -125,13 +134,16 @@ class LimelightFrameAdapterTest {
             """
             {"pipeline_type":"pipe_fiducial","fiducial_idfilters":[1],"send_corners":1}
             """);
+
     try (var camera = new Limelight(name);
         var sim = simulator(camera).withPipeline(0, pipeline)) {
       sim.update(ROBOT);
       var result = camera.readResultsQueue()[0];
+
       assertEquals(1, result.reportedTagCount);
       assertEquals(1, result.fiducialTargets.length);
       assertEquals(4, result.fiducialTargets[0].corners.length);
+
       return result;
     }
   }
@@ -140,6 +152,7 @@ class LimelightFrameAdapterTest {
   void qualifiedMegaTag1PreservesTheBluePoseAndItsEvidenceInReplay() {
     var result = singleTag("ll-qualified");
     var frame = adapter.toFrame(result);
+
     assertEquals(
         HeadingSource.QUALIFIED_SINGLE_TAG, frame.measurement().solution().headingSource());
     assertEquals(result.robotPoseMT1WpiBlue.toPose2d(), frame.measurement().solution().pose());
@@ -150,6 +163,7 @@ class LimelightFrameAdapterTest {
     inputs.toLog(table);
     var restored = new VisionIOInputsAutoLogged();
     restored.fromLog(table);
+
     assertEquals(frame.measurement(), restored.measurements[0]);
     assertEquals("MEGATAG1", restored.methods[0]);
   }
@@ -163,21 +177,26 @@ class LimelightFrameAdapterTest {
             """);
     var camera = new Limelight(CAMERA.deviceName());
     var state = new PoseState(Timer::getTimestamp);
+
     SimHooks.pauseTiming();
+
     try (var sim = simulator(camera).withPipeline(0, pipeline);
         var drive =
             new Drive(
                 new FakeDriveIO(), DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
         var vision = new Vision(new VisionIOLimelight(camera, CAMERA, FIELD), FIELD, drive)) {
       var pose = new Pose2d(2, 2, Rotation2d.fromDegrees(8));
+
       for (int tick = 0; tick < 300; tick++) {
         SimHooks.stepTiming(.01);
         drive.readInputs();
         sim.update(pose);
         vision.updateInputs();
         drive.publishState();
+
         assertFalse(state.precise());
       }
+
       assertTrue(state.healthy());
       assertTrue(state.getPose().getTranslation().getDistance(pose.getTranslation()) < .05);
       assertEquals(8, state.getRotation().getDegrees(), 1);
@@ -193,14 +212,19 @@ class LimelightFrameAdapterTest {
     result.avgTagDistanceMeters = 2.5;
     target.targetAreaPercent = .20;
     target.ambiguity = .10;
+
     assertEquals(HeadingSource.QUALIFIED_SINGLE_TAG, source(result));
 
     target.ambiguity = .101;
     assertEquals(HeadingSource.SINGLE_TAG, source(result));
+
     target.ambiguity = .10;
     result.avgTagDistanceMeters = 2.501;
+
     assertEquals(HeadingSource.SINGLE_TAG, source(result));
+
     result.avgTagDistanceMeters = 2.5;
+
     for (double area : new double[] {.199, 101, Double.NaN, Double.POSITIVE_INFINITY}) {
       target.targetAreaPercent = area;
       assertEquals(HeadingSource.SINGLE_TAG, source(result));
@@ -211,7 +235,9 @@ class LimelightFrameAdapterTest {
   void missingOrMalformedCornersCannotBorrowThePreviousFramesQuality() {
     var result = singleTag("ll-corners");
     var tag = result.fiducialTargets[0];
+
     assertEquals(HeadingSource.QUALIFIED_SINGLE_TAG, source(result));
+
     for (double[][] invalid :
         new double[][][] {
           {},
@@ -230,6 +256,7 @@ class LimelightFrameAdapterTest {
   @Test
   void goodImageStillNeedsAPlausibleRobotPoseAndOnlyOneDetection() {
     var result = singleTag("ll-geometry");
+
     for (var invalid :
         List.of(
             new Pose3d(-.05, 2, 0, Rotation3d.ZERO),
@@ -241,10 +268,12 @@ class LimelightFrameAdapterTest {
       result.robotPoseMT1WpiBlue = invalid;
       assertEquals(HeadingSource.SINGLE_TAG, source(result), invalid.toString());
     }
+
     var extra = sample("ll-extra");
     extra.fiducialTargets[0] = result.fiducialTargets[0];
     extra.fiducialTargets[1].fielded = false;
     extra.reportedTagCount = 1;
+
     assertEquals(HeadingSource.SINGLE_TAG, source(extra));
   }
 
@@ -257,6 +286,7 @@ class LimelightFrameAdapterTest {
     var result = sample("ll-missing-mt1");
     result.robotPoseMT1WpiBlue = Pose3d.ZERO;
     var solution = adapter.toFrame(result).measurement().solution();
+
     assertEquals(Status.NO_SOLUTION, solution.status());
     assertEquals(HeadingSource.NONE, solution.headingSource());
   }
@@ -265,19 +295,29 @@ class LimelightFrameAdapterTest {
   void incompleteOrInvalidFramesCannotProduceEvidence() {
     var result = sample("ll-invalid");
     result.fiducialTargets[1].fiducialId = result.fiducialTargets[0].fiducialId;
+
     assertEquals(Status.NO_TAGS, adapter.toFrame(result).measurement().solution().status());
+
     result.fiducialTargets[1].fiducialId = 99;
     assertEquals(Status.NO_TAGS, adapter.toFrame(result).measurement().solution().status());
+
     result.fiducialTargets[1].fiducialId = 3 - result.fiducialTargets[0].fiducialId;
     result.avgTagDistanceMeters = Double.NaN;
+
     assertEquals(Status.INVALID_DATA, adapter.toFrame(result).measurement().solution().status());
+
     result.avgTagDistanceMeters = 2;
     result.receiveTimestampSeconds = .04;
+
     assertEquals(Status.INVALID_DATA, adapter.toFrame(result).measurement().solution().status());
+
     result.receiveTimestampSeconds = 2;
     result.captureLatencyMillis = -1;
+
     assertEquals(Status.INVALID_DATA, adapter.toFrame(result).measurement().solution().status());
+
     var incomplete = Limelight.decode(new byte[] {(byte) 0x81}, 2_000_000_000L);
+
     assertFalse(incomplete.error.isEmpty());
     assertEquals(
         Status.INVALID_DATA, adapter.toFrame(incomplete).measurement().solution().status());
@@ -288,21 +328,28 @@ class LimelightFrameAdapterTest {
     SimHooks.pauseTiming();
     var camera = new Limelight("ll-reconnect");
     var config = new Camera("optional", Backend.LIMELIGHT, camera.getName(), Transform3d.ZERO);
+
     try (var io = new VisionIOLimelight(camera, config, FIELD);
         var sim = simulator(camera)) {
       var inputs = new VisionIO.VisionIOInputs();
       io.updateInputs(inputs);
+
       assertFalse(inputs.connected[0]);
       assertEquals(0, inputs.measurements.length);
+
       for (int i = 0; i < 3; i++) {
         SimHooks.stepTiming(.08);
         sim.update(ROBOT);
       }
+
       io.updateInputs(inputs);
+
       assertTrue(inputs.connected[0]);
       assertEquals(3, inputs.measurements.length);
       assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
+
       io.updateInputs(inputs);
+
       assertEquals(0, inputs.measurements.length);
       assertEquals(2, inputs.tagIds.length);
 
@@ -313,22 +360,28 @@ class LimelightFrameAdapterTest {
       SimHooks.stepTiming(.4);
       sim.update(ROBOT);
       io.updateInputs(inputs);
+
       assertFalse(inputs.connected[0]);
       assertEquals(0, inputs.tagIds.length);
       assertEquals(1, inputs.measurements.length);
       assertEquals(Status.NO_SOLUTION, inputs.measurements[0].solution().status());
+
       sim.setConnected(true);
       SimHooks.stepTiming(.1);
       sim.update(ROBOT);
       io.updateInputs(inputs);
+
       assertTrue(inputs.connected[0]);
       assertEquals(1, inputs.measurements.length);
       assertEquals(HeadingSource.MULTI_TAG, inputs.measurements[0].solution().headingSource());
+
       for (int i = 0; i < 3; i++) {
         SimHooks.stepTiming(.1);
         sim.update(new Pose2d(6, 2, Rotation2d.ZERO));
       }
+
       io.updateInputs(inputs);
+
       assertTrue(inputs.connected[0]);
       assertEquals(0, inputs.tagIds.length);
       assertEquals(Status.NO_SOLUTION, inputs.measurements[2].solution().status());

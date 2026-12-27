@@ -59,8 +59,10 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
     var command = new CharacterizeDrive(drive, pose, Timer::getTimestamp, options);
     scheduler.schedule(command);
     tick();
+
     assertEquals("RUNNING", command.result());
     assertEquals(options.axis() == Axis.STEER, steer);
+
     return command;
   }
 
@@ -71,17 +73,32 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
     var command = start(options);
     double start = Timer.getTimestamp();
     double direction = 1;
-    if (options.direction() == Direction.REVERSE) direction = -1;
+
+    if (options.direction() == Direction.REVERSE) {
+      direction = -1;
+    }
+
     double seconds = 8;
-    if (options.mode() == Mode.DYNAMIC) seconds = 3;
+
+    if (options.mode() == Mode.DYNAMIC) {
+      seconds = 3;
+    }
+
     while (scheduler.isRunning(command)) {
       double elapsed = Timer.getTimestamp() - start;
       assertTrue(elapsed <= seconds + .001);
+
       double expected = 4;
-      if (options.mode() == Mode.QUASISTATIC) expected = .5 * elapsed;
+
+      if (options.mode() == Mode.QUASISTATIC) {
+        expected = .5 * elapsed;
+      }
+
       assertEquals(direction * expected, volts, 1e-6);
+
       tick();
     }
+
     assertEquals(seconds, Timer.getTimestamp() - start, .011);
     assertEquals("COMPLETE", command.result());
     assertTrue(sensors.odometry.stopped);
@@ -95,13 +112,16 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
     tick();
     scheduler.cancel(command);
     tick();
+
     assertEquals("CANCELLED", command.result());
     assertTrue(sensors.odometry.stopped);
+
     command = start(options);
     int writes = voltWrites;
     sensors.odometry.deviceReset = true;
     tick();
     tick();
+
     assertEquals("FAULT", command.result());
     assertEquals(writes, voltWrites);
     assertTrue(sensors.odometry.stopped);

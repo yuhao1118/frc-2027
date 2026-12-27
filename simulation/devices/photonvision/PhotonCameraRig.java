@@ -23,12 +23,14 @@ import photonvision.ExposureCamera.Exposure;
 
 public final class PhotonCameraRig implements AutoCloseable {
   private static boolean registered;
+
   private final Field field;
   private final VisionSystemSim photon = new VisionSystemSim("main");
 
   public PhotonCameraRig(Field field) {
     this.field = field;
     photon.addAprilTags(field);
+
     // 仿真进程只注册一次官方 Field2d 输出，供 SimGUI 和调试面板读取。
     if (!registered) {
       TelemetryRegistry.registerBackend(
@@ -47,8 +49,12 @@ public final class PhotonCameraRig implements AutoCloseable {
       DoublePredicate hidden,
       Consumer<Exposure> report) {
     var camera = new ExposureCamera(device, properties, field, hidden, report);
+
     try {
-      if (photon.getCameraSims().isEmpty()) warmUp(camera);
+      if (photon.getCameraSims().isEmpty()) {
+        warmUp(camera);
+      }
+
       properties.setRandomSeed(seed);
       camera.enableRawStream(streams);
       camera.enableProcessedStream(streams);
@@ -63,9 +69,15 @@ public final class PhotonCameraRig implements AutoCloseable {
   // 首次加载 OpenCV 放在启动期间。只计算预热帧，不发布，不消耗试验随机序列。
   private void warmUp(PhotonCameraSim camera) {
     var targets = new ArrayList<VisionTargetSim>();
-    for (var tag : field.getTags())
+
+    for (var tag : field.getTags()) {
       targets.add(new VisionTargetSim(tag.getPose(), TargetModel.kAprilTag36h11, tag.getID()));
-    if (targets.isEmpty()) return;
+    }
+
+    if (targets.isEmpty()) {
+      return;
+    }
+
     camera.enableRawStream(false);
     camera.enableProcessedStream(false);
     var pose =
@@ -78,7 +90,9 @@ public final class PhotonCameraRig implements AutoCloseable {
   }
 
   public void update(Pose3d body) {
-    if (!photon.getCameraSims().isEmpty()) photon.update(body);
+    if (!photon.getCameraSims().isEmpty()) {
+      photon.update(body);
+    }
   }
 
   public Field2d debugField() {
@@ -87,7 +101,10 @@ public final class PhotonCameraRig implements AutoCloseable {
 
   @Override
   public void close() {
-    for (var camera : photon.getCameraSims()) camera.close();
+    for (var camera : photon.getCameraSims()) {
+      camera.close();
+    }
+
     photon.clearCameras();
   }
 }

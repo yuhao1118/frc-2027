@@ -31,21 +31,25 @@ public final class WorldLog {
     Logger.recordOutput(key + "Version", MujocoWorld.version());
     Logger.recordOutput(key + "StepSeconds", PhysicsLoop.STEP);
     Logger.recordOutput(key + "DevicePeriod", PhysicsLoop.PERIOD);
+
     Logger.recordOutput(key + "Vehicle", "combat-a");
     Logger.recordOutput(key + "World", options.world());
     Logger.recordOutput(key + "Start", options.initialPose());
     Logger.recordOutput(key + "Input", options.input());
     Logger.recordOutput(key + "Exercise", options.exercise().name());
     Logger.recordOutput(key + "Seed", options.seed());
+
     Logger.recordOutput(key + "Battery", options.battery());
     Logger.recordOutput(key + "Condition", options.condition());
     Logger.recordOutput(key + "WheelGrip", options.tires().grip());
     Logger.recordOutput(key + "WheelWearMm", options.tires().wearMm());
     Logger.recordOutput(key + "FrameClearanceMm", options.frameClearanceMm());
+
     Logger.recordOutput(key + "SteerInertia", spec.steerInertia());
     Logger.recordOutput(key + "SteerDragNm", spec.steerDragNm());
     Logger.recordOutput(key + "Tire", spec.tire().toString());
     Logger.recordOutput(key + "Underbody", "MK5n 角板与梁几何估计");
+
     System.out.println("MuJoCo " + MujocoWorld.version() + " / combat-a / " + options);
   }
 
@@ -54,6 +58,7 @@ public final class WorldLog {
     var current = batch.last();
     var samples = snapshot.steps();
     var timings = snapshot.timingMs();
+
     Logger.recordOutput("Simulation/Physics/DeviceTime", batch.timestamp());
     Logger.recordOutput(
         "Simulation/Physics/AgeSeconds", Timer.getMonotonicTimestamp() - batch.timestamp());
@@ -70,12 +75,17 @@ public final class WorldLog {
     Logger.recordOutput("Simulation/Physics/DroppedSeconds", batch.dropped());
     Logger.recordOutput("Simulation/Physics/Overflow", snapshot.overflow());
     Logger.recordOutput("Simulation/Physics/Steps", samples.size());
+
     var contacts = samples.stream().flatMap(sample -> sample.contacts().stream()).toList();
     hitCount += (int) contacts.stream().filter(c -> c.phase() == Phase.BEGIN).count();
     Logger.recordOutput("Simulation/Arena/ContactCount", hitCount);
+
     // 极短的擦碰也应在实时画面里看得见，标记保留 0.3 s。原始接触仍逐步记录。
     for (var contact : contacts) {
-      if (contact.phase() == Phase.END || !contact.involves("Robot")) continue;
+      if (contact.phase() == Phase.END || !contact.involves("Robot")) {
+        continue;
+      }
+
       lastContact = contact.time();
       contactMarker =
           new Pose3d[] {
@@ -83,8 +93,11 @@ public final class WorldLog {
                 contact.point().x(), contact.point().y(), .43, new Rotation3d(0, Math.PI / 2, 0))
           };
     }
-    if (contactMarker.length > 0 && current.time() - lastContact > .30)
+
+    if (contactMarker.length > 0 && current.time() - lastContact > .30) {
       contactMarker = new Pose3d[0];
+    }
+
     Logger.recordOutput("Simulation/Arena/ContactMarker", contactMarker);
     Logger.recordOutput(
         "Simulation/Arena/ContactTime", contacts.stream().mapToDouble(Contact::time).toArray());

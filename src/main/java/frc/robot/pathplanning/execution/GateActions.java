@@ -21,23 +21,34 @@ public final class GateActions {
 
   public GateActions onGate(RouteGoal reviewed, int number, Runnable action) {
     checkGate(reviewed, number);
-    if (actions.putIfAbsent(number, Objects.requireNonNull(action)) != null)
+
+    if (actions.putIfAbsent(number, Objects.requireNonNull(action)) != null) {
       throw new IllegalArgumentException("duplicate gate " + number);
+    }
+
     return this;
   }
 
   public GateActions releaseWhen(RouteGoal reviewed, int number, BooleanSupplier ready) {
     checkGate(reviewed, number);
-    if (!goal.points().get(number - 1).stop()) throw new IllegalArgumentException("stop " + number);
-    if (permissions.putIfAbsent(number, Objects.requireNonNull(ready)) != null)
+
+    if (!goal.points().get(number - 1).stop()) {
+      throw new IllegalArgumentException("stop " + number);
+    }
+    if (permissions.putIfAbsent(number, Objects.requireNonNull(ready)) != null) {
       throw new IllegalArgumentException("duplicate wait " + number);
+    }
+
     return this;
   }
 
   private void checkGate(RouteGoal reviewed, int number) {
-    if (!goal.equals(reviewed)) throw new IllegalArgumentException("changed route");
-    if (!goal.requiresWaypoints() || number < 1 || number > goal.lastGateNumber())
+    if (!goal.equals(reviewed)) {
+      throw new IllegalArgumentException("changed route");
+    }
+    if (!goal.requiresWaypoints() || number < 1 || number > goal.lastGateNumber()) {
       throw new IllegalArgumentException("gate " + number);
+    }
   }
 
   public GateActions monitor(BooleanSupplier failed, Runnable withdrawPending) {

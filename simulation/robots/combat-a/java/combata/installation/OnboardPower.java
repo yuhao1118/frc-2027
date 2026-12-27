@@ -43,6 +43,7 @@ public final class OnboardPower implements AutoCloseable {
       ElevatorIOSim.Ports lift,
       double period) {
     double auxiliary = 5;
+
     if (model.equals("wpilib")) {
       spec = null;
       battery = null;
@@ -54,20 +55,35 @@ public final class OnboardPower implements AutoCloseable {
               auxiliary);
     } else {
       double resistance = .015;
-      if (condition.equals("weak")) resistance = .020;
+
+      if (condition.equals("weak")) {
+        resistance = .020;
+      }
+
       spec = Spec.agm(resistance);
-      if (condition.equals("partial")) initialCharge = .5;
-      else initialCharge = 1;
+
+      if (condition.equals("partial")) {
+        initialCharge = .5;
+      } else {
+        initialCharge = 1;
+      }
+
       battery = new Battery(spec, initialCharge);
       bus = new PowerBus(Timer::getMonotonicTimestamp, PowerBus.dynamic(battery), auxiliary);
     }
+
     loads = new PhoenixLoads(bus, PowerPanel.CHANNELS - 1);
     panel = new PowerPanel(address, volts());
+
     try {
-      for (int i = 0; i < 4; i++)
+      for (int i = 0; i < 4; i++) {
         loads.connect("Drive" + i, drive.modules().get(i).drive(), period);
-      for (int i = 0; i < 4; i++)
+      }
+
+      for (int i = 0; i < 4; i++) {
         loads.connect("Steer" + i, drive.modules().get(i).steer(), period);
+      }
+
       loads.connect("Elevator0", lift.leader(), period);
       loads.connect("Elevator1", lift.follower(), period);
     } catch (RuntimeException | Error failure) {
@@ -88,7 +104,11 @@ public final class OnboardPower implements AutoCloseable {
   public Frame sample() {
     loads.read(volts());
     var load = bus.sample();
-    if (battery == null) return new Frame(load, null);
+
+    if (battery == null) {
+      return new Frame(load, null);
+    }
+
     return new Frame(load, battery.state());
   }
 

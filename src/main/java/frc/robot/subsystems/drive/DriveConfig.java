@@ -90,6 +90,7 @@ public record DriveConfig(
       if (canFd) {
         return 250;
       }
+
       return 100;
     }
   }
@@ -150,6 +151,7 @@ public record DriveConfig(
             ClosedLoopOutputType.valueOf(steerOutput),
             null,
             null);
+
     return new DriveConfig(base.id, base.calibrationVersion, base.drive, control);
   }
 
@@ -189,15 +191,29 @@ public record DriveConfig(
           case COMBAT_B -> COMBAT_B_ID;
           case REPLAY -> throw new IllegalArgumentException("回放不装配设备");
         };
-    if (!vehicle.equals(id)) throw new IllegalArgumentException(mode + " 标定不匹配");
-    if (!control.usesCurrent()) return;
+
+    if (!vehicle.equals(id)) {
+      throw new IllegalArgumentException(mode + " 标定不匹配");
+    }
+
+    if (!control.usesCurrent()) {
+      return;
+    }
 
     var issues = new ArrayList<String>();
-    if (!drive.proLicensed()) issues.add("未启用 FOC");
-    if (control.drive == ClosedLoopOutputType.TorqueCurrentFOC)
+
+    if (!drive.proLicensed()) {
+      issues.add("未启用 FOC");
+    }
+
+    if (control.drive == ClosedLoopOutputType.TorqueCurrentFOC) {
       checkGains(mode, Axis.DRIVE, control.driveGains, issues);
-    if (control.steer == ClosedLoopOutputType.TorqueCurrentFOC)
+    }
+
+    if (control.steer == ClosedLoopOutputType.TorqueCurrentFOC) {
       checkGains(mode, Axis.STEER, control.steerGains, issues);
+    }
+
     if (!issues.isEmpty()) {
       throw new IllegalArgumentException(id + " TorqueCurrentFOC 拒绝启动 " + String.join("，", issues));
     }
@@ -205,14 +221,21 @@ public record DriveConfig(
 
   private void checkGains(Mode mode, Axis axis, CurrentGains gains, List<String> issues) {
     String motor = confirmedMotor(mode, axis);
-    if (motor == null) issues.add(axis + " 缺本车本轴已核实的电机型号");
+
+    if (motor == null) {
+      issues.add(axis + " 缺本车本轴已核实的电机型号");
+    }
+
     if (gains == null) {
       issues.add(axis + " 缺本车核准的 A 单位增益、峰值与标定记录");
       return;
     }
+
     if (motor != null
-        && (!motor.equals(gains.motor) || axis == Axis.DRIVE && !motor.equals(drive.motor)))
+        && (!motor.equals(gains.motor) || axis == Axis.DRIVE && !motor.equals(drive.motor))) {
       issues.add(axis + " 电机型号不符");
+    }
+
     if (!gains.approved
         || mode != gains.mode
         || axis != gains.axis
@@ -220,17 +243,21 @@ public record DriveConfig(
         || !calibrationVersion.equals(gains.calibration)) {
       issues.add(axis + " 车型、运行模式、轴或标定审批不符");
     }
+
     if (!"A".equals(gains.unit)
         || !(gains.kP > 0)
         || !Double.isFinite(gains.kP)
         || !nonnegative(gains.kD)
         || !nonnegative(gains.kS)
         || !nonnegative(gains.kV)
-        || !(gains.peakAmps > 0 && Double.isFinite(gains.peakAmps)))
+        || !(gains.peakAmps > 0 && Double.isFinite(gains.peakAmps))) {
       issues.add(axis + " 单位、增益或峰值不合法");
+    }
+
     // Phoenix 原生行走轴同时使用打滑电流设置定子上限和正负峰值。不能只改其中之一。
-    if (axis == Axis.DRIVE && gains.peakAmps != drive.slipCurrentAmps())
+    if (axis == Axis.DRIVE && gains.peakAmps != drive.slipCurrentAmps()) {
       issues.add("DRIVE 峰值与打滑电流不符");
+    }
   }
 
   private static boolean nonnegative(double value) {
@@ -239,8 +266,13 @@ public record DriveConfig(
 
   // MotorWiring 分别设置两轴模拟电机。实车只核实过 A 行走，TalonFX 和 B 同型基线都不能证明型号。
   private static String confirmedMotor(Mode mode, Axis axis) {
-    if (mode == Mode.SIM) return "KrakenX60";
-    if (mode == Mode.COMBAT_A && axis == Axis.DRIVE) return COMBAT_A_DRIVE_MOTOR;
+    if (mode == Mode.SIM) {
+      return "KrakenX60";
+    }
+    if (mode == Mode.COMBAT_A && axis == Axis.DRIVE) {
+      return COMBAT_A_DRIVE_MOTOR;
+    }
+
     return null;
   }
 

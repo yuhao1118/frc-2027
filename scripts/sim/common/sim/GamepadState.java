@@ -50,8 +50,9 @@ public final class GamepadState {
 
   record Stick(double x, double y) {
     Stick {
-      if (!(Math.abs(x) <= 1 && Math.abs(y) <= 1))
+      if (!(Math.abs(x) <= 1 && Math.abs(y) <= 1)) {
         throw new IllegalArgumentException("摇杆各轴应在 [-1, 1] 内");
+      }
     }
   }
 
@@ -118,8 +119,11 @@ public final class GamepadState {
 
   public GamepadState triggers(double leftPressure, double rightPressure) {
     requireConnected();
-    if (!(leftPressure >= 0 && leftPressure <= 1 && rightPressure >= 0 && rightPressure <= 1))
+
+    if (!(leftPressure >= 0 && leftPressure <= 1 && rightPressure >= 0 && rightPressure <= 1)) {
       throw new IllegalArgumentException("扳机应在 [0, 1] 内");
+    }
+
     return new GamepadState(model, left, right, leftPressure, rightPressure, dpad, buttons);
   }
 
@@ -134,9 +138,12 @@ public final class GamepadState {
     var pressed = EnumSet.noneOf(Button.class);
     pressed.addAll(buttons);
     Collections.addAll(pressed, additional);
+
     if (model == Model.XBOX
-        && (pressed.contains(Button.TOUCHPAD) || pressed.contains(Button.MICROPHONE)))
+        && (pressed.contains(Button.TOUCHPAD) || pressed.contains(Button.MICROPHONE))) {
       throw new IllegalArgumentException("Xbox 没有触控板或麦克风键");
+    }
+
     return new GamepadState(
         model, left, right, leftTrigger, rightTrigger, dpad, Set.copyOf(pressed));
   }
@@ -146,6 +153,8 @@ public final class GamepadState {
   }
 
   private void requireConnected() {
-    if (model == Model.UNPLUGGED) throw new IllegalStateException("不能操作已拔出的手柄");
+    if (model == Model.UNPLUGGED) {
+      throw new IllegalStateException("不能操作已拔出的手柄");
+    }
   }
 }

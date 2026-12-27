@@ -25,6 +25,7 @@ public final class PoseState {
   private static final double MAX_INPUT_AGE_SECONDS = .1;
 
   private final DoubleSupplier clock;
+
   // 尚未收到快照时的读数：位姿与速度为零、不可用；时间戳为负无穷，预测因此返回空。
   private DriveStateSnapshot latest =
       new DriveStateSnapshot(
@@ -75,20 +76,24 @@ public final class PoseState {
   /** 预测“当前时刻 + 前瞻时间”的位姿：按最新速度做恒定速度积分，输入年龄计入外推时间。 结果不写回状态；不可用、前瞻越界或输入过期时返回空。 */
   public Optional<Pose2d> predict(double horizon) {
     double age = clock.getAsDouble() - latest.timestamp();
+
     if (!latest.healthy()
         || horizon < 0
         || horizon > MAX_PREDICTION_SECONDS
         || age > MAX_INPUT_AGE_SECONDS) {
       return Optional.empty();
     }
+
     // 从最新采样时刻外推到“当前时刻 + 前瞻时间”。
     double time = age + horizon;
     var velocity = latest.velocity();
     var twist = new Twist2d(velocity.vx * time, velocity.vy * time, velocity.omega * time);
     var predicted = latest.pose().plus(twist.exp());
+
     Logger.recordOutput("RobotState/Pose/PredictedPose", predicted);
     Logger.recordOutput("RobotState/Pose/PredictionHorizonSeconds", horizon);
     Logger.recordOutput("RobotState/Pose/PredictionInputAgeSeconds", age);
+
     return Optional.of(predicted);
   }
 }

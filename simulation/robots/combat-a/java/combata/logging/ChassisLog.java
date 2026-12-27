@@ -20,6 +20,7 @@ import org.wpilib.math.geometry.Translation3d;
 
 final class ChassisLog {
   private static final String KEY = "Simulation/Physics/";
+
   private final ChassisSpec chassis;
   private final boolean recordSteps;
   private final String[] names;
@@ -36,6 +37,7 @@ final class ChassisLog {
     var parts = spec.contactParts();
     names = parts.stream().map(Part::name).toArray(String[]::new);
     outlines = new Translation3d[parts.size()][];
+
     for (int i = 0; i < parts.size(); i++) {
       var p = parts.get(i);
       double dx = p.length() / 2;
@@ -54,8 +56,11 @@ final class ChassisLog {
 
   private static Translation3d[] onField(Pose3d frame, Translation3d[] points) {
     var result = new Translation3d[points.length];
-    for (int i = 0; i < points.length; i++)
+
+    for (int i = 0; i < points.length; i++) {
       result[i] = frame.getTranslation().plus(points[i].rotateBy(frame.getRotation()));
+    }
+
     return result;
   }
 
@@ -64,6 +69,7 @@ final class ChassisLog {
     Logger.recordOutput("Simulation/GroundTruth", pose.toPose2d());
     Logger.recordOutput("Simulation/GroundTruth3d", pose);
     Logger.recordOutput("Simulation/TrueVelocity", Sample.velocity(current.car()));
+
     Logger.recordOutput(
         "Simulation/Physics/DriveTorqueNm",
         batch.torques().stream().mapToDouble(Input::driveNm).toArray());
@@ -72,6 +78,7 @@ final class ChassisLog {
         batch.torques().stream().mapToDouble(Input::steerNm).toArray());
     wheels(current, "Azimuth", WheelState::azimuth);
     wheels(current, "SteerRate", WheelState::steerRate);
+
     Logger.recordOutput(
         "Simulation/Arena/Bumper",
         ArenaLayout.outline(
@@ -81,6 +88,7 @@ final class ChassisLog {
     Logger.recordOutput("Simulation/Physics/WheelInertia", chassis.wheelInertia());
     Logger.recordOutput("Simulation/Physics/Radius", chassis.wheelRadius());
     Logger.recordOutput("Simulation/Physics/Friction", chassis.friction());
+
     wheels(current, "WheelAngle", WheelState::radians);
     wheels(current, "WheelSpeed", WheelState::radiansPerSecond);
     wheels(current, "Slip", WheelState::longitudinalSlip);
@@ -91,6 +99,7 @@ final class ChassisLog {
 
     var car = current.car();
     var m = car.spatial();
+
     Logger.recordOutput(KEY + "AngularMomentum", point(m.angularMomentum()));
     Logger.recordOutput(KEY + "MassCenter", point(m.center()));
     Logger.recordOutput(KEY + "MassCenterVelocity", point(m.centerVelocity()));
@@ -102,15 +111,20 @@ final class ChassisLog {
     Logger.recordOutput(KEY + "BodyAxles3d", onField(pose, axles));
     double[] gaps = new double[names.length];
     double[] support = new double[names.length];
+
     for (int i = 0; i < names.length; i++) {
       gaps[i] = m.parts().get(i).gap();
       support[i] = m.parts().get(i).upwardImpulse() / PhysicsLoop.STEP;
       Logger.recordOutput(KEY + "BodyOutline" + i, onField(pose, outlines[i]));
     }
+
     Logger.recordOutput(KEY + "BodyGap", gaps);
     Logger.recordOutput(KEY + "BodySupportNewtons", support);
     contacts(samples);
-    if (recordSteps) steps(samples);
+
+    if (recordSteps) {
+      steps(samples);
+    }
   }
 
   private static void wheels(Sample current, String key, ToDoubleFunction<WheelState> read) {
@@ -120,7 +134,11 @@ final class ChassisLog {
 
   private static void contacts(List<Sample> samples) {
     int count = 0;
-    for (var sample : samples) count += sample.car().spatial().contacts().size();
+
+    for (var sample : samples) {
+      count += sample.car().spatial().contacts().size();
+    }
+
     var points = new Translation3d[count];
     var normals = new Translation3d[count];
     double[] times = new double[count];
@@ -128,6 +146,7 @@ final class ChassisLog {
     int[] parts = new int[count];
     int[] faces = new int[count];
     int i = 0;
+
     for (var sample : samples) {
       for (var hit : sample.car().spatial().contacts()) {
         points[i] = point(hit.point());
@@ -139,6 +158,7 @@ final class ChassisLog {
         i++;
       }
     }
+
     Logger.recordOutput(KEY + "BodyContacts3d", points);
     Logger.recordOutput(KEY + "BodyContactNormals", normals);
     Logger.recordOutput(KEY + "BodyContactTimes", times);
@@ -156,15 +176,18 @@ final class ChassisLog {
     var speed = new double[4 * count];
     var velocities = new Translation3d[count];
     double[] vertical = new double[count];
+
     int[] masks = new int[count];
     double[] gaps = new double[4 * count];
     double[] normal = new double[4 * count];
     double[] traction = new double[4 * count];
     int[] surfaces = new int[4 * count];
+
     double[] bodyGap = new double[count];
     double[] impulse = new double[count];
     double[] support = new double[count];
     int[] part = new int[count];
+
     for (int i = 0; i < count; i++) {
       var sample = samples.get(i);
       var car = sample.car();
@@ -175,6 +198,7 @@ final class ChassisLog {
       velocities[i] = point(m.centerVelocity());
       vertical[i] = m.centerVelocity().z();
       masks[i] = car.groundedMask();
+
       for (int j = 0; j < 4; j++) {
         var wheel = car.wheels().get(j);
         int index = 4 * i + j;
@@ -185,20 +209,24 @@ final class ChassisLog {
         traction[index] = wheel.tractionImpulse();
         surfaces[index] = wheel.faces();
       }
+
       bodyGap[i] = Double.POSITIVE_INFINITY;
       part[i] = -1;
       double largest = 0;
+
       for (int j = 0; j < m.parts().size(); j++) {
         var p = m.parts().get(j);
         bodyGap[i] = Math.min(bodyGap[i], p.gap());
         impulse[i] += p.normalImpulse();
         support[i] += p.upwardImpulse();
+
         if (p.upwardImpulse() > largest) {
           part[i] = j;
           largest = p.upwardImpulse();
         }
       }
     }
+
     Logger.recordOutput(KEY + "StepTimes", times);
     Logger.recordOutput(KEY + "StepCenter", centers);
     Logger.recordOutput(KEY + "StepWheelAngle", rotation);
@@ -206,11 +234,13 @@ final class ChassisLog {
     Logger.recordOutput(KEY + "StepPoses3d", poses);
     Logger.recordOutput(KEY + "StepCenterVelocity", velocities);
     Logger.recordOutput(KEY + "StepVerticalSpeed", vertical);
+
     Logger.recordOutput(KEY + "StepGroundedMask", masks);
     Logger.recordOutput(KEY + "StepGap", gaps);
     Logger.recordOutput(KEY + "StepNormalImpulse", normal);
     Logger.recordOutput(KEY + "StepTractionImpulse", traction);
     Logger.recordOutput(KEY + "StepWheelFaces", surfaces);
+
     Logger.recordOutput(KEY + "StepBodyGap", bodyGap);
     Logger.recordOutput(KEY + "StepBodyImpulse", impulse);
     Logger.recordOutput(KEY + "StepBodySupport", support);

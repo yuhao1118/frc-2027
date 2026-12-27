@@ -80,6 +80,7 @@ public final class LimitReset implements PositionReset {
 
   private void drive() {
     device.setVoltage(config.volts());
+
     // 顶住限位：电流达到阈值，并且速度降到阈值以下，持续去抖时间。
     boolean overCurrent = Math.abs(device.statorCurrentAmps()) >= config.currentThresholdAmps();
     boolean stoppedMoving = Math.abs(device.velocity()) <= config.velocityThreshold();
@@ -100,6 +101,7 @@ public final class LimitReset implements PositionReset {
     // setPosition 生效有延迟，读数与限位处一致时位置才可信。
     boolean confirmed =
         Math.abs(device.position() - config.positionAtLimit()) < config.positionTolerance();
+
     if (confirmed) {
       phase = Phase.DONE;
     }

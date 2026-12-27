@@ -58,10 +58,21 @@ Java 源目录和包目录用小写，如 `robotstate`、`pathplanning`。公开
 ```java
 while (stoppedAt < goal.lastGateNumber()) {
   var route = awaitRoute(coroutine, stoppedAt);
-  if (route.isEmpty()) return;
+
+  if (route.isEmpty()) {
+    return;
+  }
+
   var segment = route.get();
-  if (!followSegment(coroutine, segment)) return;
-  if (!holdAtStop(coroutine, segment.stopNumber())) return;
+
+  if (!followSegment(coroutine, segment)) {
+    return;
+  }
+
+  if (!holdAtStop(coroutine, segment.stopNumber())) {
+    return;
+  }
+
   stoppedAt = segment.stopNumber();
 }
 ```
@@ -78,6 +89,9 @@ while (stoppedAt < goal.lastGateNumber()) {
 
 ## 格式与 lint
 
+- `if`、`else`、`for`、`while` 和 `do` 的语句体都用花括号。即使只有一句 `return` 或 `continue`，也另起一行写在块里。
+- 局部变量声明和紧随其后的判断、循环之间空一行。换到下一步操作时空一行，说明这一步的注释跟着下方代码。同组检查、连续公式和同一结果的断言放在一起。
+
 Java 用 Spotless 和 Google Java Format，统一两空格缩进、LF。IDE 使用 `config/format/java-google-style.xml` 中的 GoogleStyle。Python CLI 包装按 `pyproject.toml` 使用 Ruff。
 
 ```sh
@@ -85,6 +99,6 @@ Java 用 Spotless 和 Google Java Format，统一两空格缩进、LF。IDE 使�
 ./gradlew spotlessCheck
 ```
 
-标准 `build` 包含 Spotless 和普通功能测试。格式化处理排版，职责、命名、分块和注释在读代码时检查，不追加自建扫描器。
+标准 `build` 包含 Spotless 和普通功能测试。当前格式器不会补齐花括号，也不能判断步骤边界。读代码时一并检查分段、职责、命名和注释，不追加自建扫描器。
 
 参考 [WPILib Java 格式化指南](https://docs.wpilib.org/en/stable/docs/software/advanced-gradlerio/code-formatting.html)和 [WPILib Java Style Guide](https://github.com/wpilibsuite/styleguide/blob/main/javaguide.html)。中文注释、方法职责和三目使用限制是本项目的约定。

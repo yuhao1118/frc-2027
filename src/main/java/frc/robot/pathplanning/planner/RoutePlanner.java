@@ -52,8 +52,13 @@ public final class RoutePlanner {
   // 首次出发和停车后的续段共用。只有近点能立刻交付。
   public Poll start(RouteGoal goal, int passed, Pose2d pose) {
     cancel();
-    if (passed == 0) requestId++;
+
+    if (passed == 0) {
+      requestId++;
+    }
+
     lastRejection = "";
+
     if (goal.requiresWaypoints()) {
       path = new GatePathBuilder(map, limits, goal, passed, pose.getTranslation());
     } else if (goal.nearby(pose)) {
@@ -61,15 +66,27 @@ public final class RoutePlanner {
     } else {
       grid.submit(pose.getTranslation(), goal.target(), List.of());
     }
+
     return Signal.WAITING;
   }
 
   public void readInputs() {
-    if (!map.ready()) return;
+    if (!map.ready()) {
+      return;
+    }
+
     int interval = retainedInterval;
-    if (path != null) interval = path.nextInterval();
+
+    if (path != null) {
+      interval = path.nextInterval();
+    }
+
     int request = 0;
-    if (interval != 0) request = requestId;
+
+    if (interval != 0) {
+      request = requestId;
+    }
+
     grid.readInputs(request, interval);
   }
 
@@ -90,30 +107,51 @@ public final class RoutePlanner {
   public record Ready(TrajectorySegment segment) implements Poll {}
 
   public Poll poll(Pose2d pose, ChassisVelocities velocity) {
-    if (grid.hasInputError()) return Signal.SEARCH_ERROR;
+    if (grid.hasInputError()) {
+      return Signal.SEARCH_ERROR;
+    }
+
     Poll answer = Signal.WAITING;
-    if (path != null) answer = pollSegmentGoal(pose, velocity);
-    else if (grid.searching()) answer = pollLiveGoal(pose, velocity);
+
+    if (path != null) {
+      answer = pollSegmentGoal(pose, velocity);
+    } else if (grid.searching()) {
+      answer = pollLiveGoal(pose, velocity);
+    }
+
     Logger.recordOutput("Pathfinding/RejectReason", lastRejection);
     return answer;
   }
 
   private Poll pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
     if (!path.startStillValid(pose)) {
-      if (grid.searching()) return waitAfterRejection("START_DRIFT");
+      if (grid.searching()) {
+        return waitAfterRejection("START_DRIFT");
+      }
+
       return invalidTask("START_DRIFT");
     }
+
     long before = System.nanoTime();
+
     try {
-      if (grid.searching()) return pollDetour(before);
+      if (grid.searching()) {
+        return pollDetour(before);
+      }
+
       if (path.complete()) {
         var segment = generator.validateAllAndBuildFirst(path, pose, velocity);
         retainedInterval = path.nextInterval();
         path = null;
         Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(before));
+
         return new Ready(segment);
       }
-      if (path.tryDirect()) return connected(before);
+
+      if (path.tryDirect()) {
+        return connected(before);
+      }
+
       grid.submit(path.end(), path.nextGoal(), path.goal().excludedCells());
       return Signal.WAITING;
     } catch (RuntimeException failure) {
@@ -122,26 +160,47 @@ public final class RoutePlanner {
   }
 
   private Poll pollDetour(long before) {
-    if (!grid.hasCandidate()) return Signal.WAITING;
+    if (!grid.hasCandidate()) {
+      return Signal.WAITING;
+    }
+
     var points = grid.takeCandidate();
     var issue = grid.checkCandidate(points, path.end(), path::canTraverse);
-    if (issue.isPresent()) return waitAfterRejection(issue.get().name());
-    if (!path.tryDetour(points)) return waitAfterRejection("BLOCKED_JOIN_" + path.nextInterval());
+
+    if (issue.isPresent()) {
+      return waitAfterRejection(issue.get().name());
+    }
+    if (!path.tryDetour(points)) {
+      return waitAfterRejection("BLOCKED_JOIN_" + path.nextInterval());
+    }
+
     return connected(before);
   }
 
   private Poll pollLiveGoal(Pose2d pose, ChassisVelocities velocity) {
-    if (!grid.hasCandidate()) return Signal.WAITING;
+    if (!grid.hasCandidate()) {
+      return Signal.WAITING;
+    }
+
     long before = System.nanoTime();
     var points = grid.takeCandidate();
     var issue = grid.checkCandidate(points, pose.getTranslation(), map::isSegmentFree);
+
     Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
-    if (issue.isPresent()) return waitAfterRejection(issue.get().name());
+
+    if (issue.isPresent()) {
+      return waitAfterRejection(issue.get().name());
+    }
 
     long build = System.nanoTime();
+
     try {
       var segment = generator.buildLiveGoal(points, pose, velocity, grid.goal());
-      if (segment.isEmpty()) return waitAfterRejection("INVALID_TRAJECTORY");
+
+      if (segment.isEmpty()) {
+        return waitAfterRejection("INVALID_TRAJECTORY");
+      }
+
       grid.finishSearch();
       return new Ready(segment.get());
     } catch (RuntimeException failure) {
@@ -157,6 +216,7 @@ public final class RoutePlanner {
     grid.finishSearch();
     Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
     Logger.recordOutput("Pathfinding/Interval", path.nextInterval() - 1);
+
     return Signal.WAITING;
   }
 
@@ -176,6 +236,7 @@ public final class RoutePlanner {
     retainedInterval = path.nextInterval();
     path = null;
     grid.finishSearch();
+
     return Signal.INVALID_TASK;
   }
 
@@ -189,6 +250,7 @@ public final class RoutePlanner {
         generator.timeLiveGoal(
             GridSearch.coordinates(path), Pose2d.ZERO, new ChassisVelocities(), goal);
     var segment = TrajectorySegment.liveGoal(live, goal, limits);
+
     generator.timeSection(path.getAllPathPoints(), Pose2d.ZERO, new ChassisVelocities(), stop);
     return segment;
   }
