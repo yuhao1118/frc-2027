@@ -18,8 +18,7 @@
 ## 从启动到采用
 
 ```java
-@Override
-protected Optional<Gains> readFeedback() {
+private Optional<Gains> readFeedback() {
   if (Constants.MODE != Mode.REPLAY) {
     if (xy != null) {
       inputs.kpXy = xy.get();

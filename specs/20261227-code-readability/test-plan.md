@@ -120,6 +120,8 @@ FR-6。去掉固定训练菜单、已求解轨迹、固定跟随器、旧预热�
 
 FR-4、5、6。启动与重连分别读取 `DriverStationSim.getOpModeOptions()`。练习场及 2024、2025、2026 都有两个原生 Auto。始终保留一个 Teleop 和 12 个独立 Utility。核对模式、ID 与名称，不再测试历史 ID。实际启动两项 Auto、按 Back、切回人工驾驶和同进程重启。本次见[菜单取证](report.md#驾驶站菜单)。
 
+入口简化后，复查练习场和 2025 的菜单切换、断线及清预览。练习场跑单点、三桩默认与双轴调参、中断重启、站点拒绝，2025 跑三桩禁行。用删父类前后的输入逐拍对照调度事件、目标、实际增益和底盘输出，见[入口复验](report.md#两个-auto-直接继承-robotopmode)。
+
 ## 借用了固定轨迹的验收
 
 FR-5、6。在[原 41 项场景](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/test-plan.md#借用了固定轨迹的验收)里撤掉 11 项纯固定、专用调参或依赖原穿门行为的场景。r14 保留 30 项，`pathfind-auto`、`pathfind-season-auto` 使用真正的 Auto。r16 合并重复场景名后为 28 项。以 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 为准。

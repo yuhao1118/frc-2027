@@ -4,6 +4,8 @@
 
 **r17。** `Robot` 取消菜单过滤与恢复。原生注解始终发布两项。`stageDeploy` 始终复制 `practice-three-post.traj`，随所选地图进入部署目录与 jar 备份。年度包仍不带练习场标签或原图。
 
+两项 [Practice Auto](examples/PracticeAuto.md) 直接继承 `RobotOpMode`。原来单点也要跟进父类，看完预览计时和可覆盖的增益读取，才知道自己用的是默认值。现在单点文件内就能看完从取目标到清预览的顺序。三桩独有的计时与增益收回三桩入口。允许两处各写几行预览、调度和清理，命令执行仍只写一份。
+
 `PracticeThreePostOpMode` 用 `ChoreoWaypoints.load(NAME)` 和 `RouteGoal.through` 组装一趟。沿用容器启动时的一次性装配，避免重复解析和扫描格子。只有 OpMode 知道三桩任务，容器只接线。删 `ThreePostGoal.java`，不引入新类型。只在这条任务上使用桩位、半径、边界和切向。没有额外布置的地图沿用普通门序。保留无效图、坏文件、缺损几何和通行失败的停车出口。
 
 `RouteGoal` 去掉 `layout` 和 `map.matches(layout)`。先查实际门点，连接时查线段，行驶时查实测移动。独立响应调车仍有自己的场地要求。过门通知和试调无需修改。回放从同次装配记录的编辑内容重算。`.traj` 维护点序和约束，地图只留场地几何，删除对应 16 门的 `directions`。按桩心到门的法线取绕桩切线，用邻门确定前进方向。以原轨迹的绕行、门序、净距、时限和六圈判据验证，不能按门号在 Java 中复刻路线。
@@ -439,17 +441,17 @@ src/main/java/frc/robot/                         r14 → r17
 │  └─ execution/             2 → 2                             通行检查和一份记录
 ├─ subsystems/drive/        10 → 8             1819 → 1632    删 A、B 转接类
 ├─ Robot、容器、绑定          3 → 3              791 → 749    去掉菜单过滤和恢复
-└─ opmode/auto/              4 → 3              281 → 255    仅保留 OpMode
-   ├─ PracticeNavigateToGoalOpMode.java          15 → 15     取地图单点
-   ├─ PracticePathfindingOpMode.java            50 → 50     共用预览与调度
-   ├─ PracticeThreePostOpMode.java             131 → 190    从 .traj 读门序、按桩位推导切向
+└─ opmode/auto/              4 → 2              281 → 254    每项菜单对应一个 OpMode
+   ├─ PracticeNavigateToGoalOpMode.java          15 → 38     取地图单点，预览和调度
+   ├─ PracticePathfindingOpMode.java            50 → 0      删除练习父类
+   ├─ PracticeThreePostOpMode.java             131 → 216    组装门序，管理预览计时和增益
    └─ ThreePostGoal.java                        85 → 0      删除单条路线的专用类
 ```
 
 **长度取舍。** `PathfindToPose` 多 12 行，用于把本拍结束的位置写明。`DriveResponse` 多 7 行，现场更容易看清何时只查一次频率、何时等待模式切换。`DriveIOPhoenix` 仍有 393 行，保留厂商信号装配、同批采样和请求输出三个可独立跳读的部分。`RobotContainer` 只改接线。没有为了行数把主线搬到新文件。
 
 <details>
-<summary>机器人主程序　7765 → 6877 行，净减 888 行</summary>
+<summary>机器人主程序　7765 → 6876 行，净减 889 行</summary>
 
 | 文件 | r14 | r17 | 职责和变化 |
 | --- | ---: | ---: | --- |
@@ -471,9 +473,9 @@ src/main/java/frc/robot/                         r14 → r17
 | 留 [field/FieldGeometry.java](../../src/main/java/frc/robot/field/FieldGeometry.java) | [23](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/field/FieldGeometry.java) | 23 | 标签编号与边界 |
 | 移出 [field/FieldGrid.java](../../src/main/java/frc/robot/field/FieldGrid.java) | — | 229 | 从装配移出原网格，保留线段和桩位净距 |
 | 留 [field/FieldTransforms.java](../../src/main/java/frc/robot/field/FieldTransforms.java) | [30](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/field/FieldTransforms.java) | 30 | 换边与接近点 |
-| 改 [opmode/auto/PracticeNavigateToGoalOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) | [15](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) | 15 | 注册单点 Auto |
-| 留 [opmode/auto/PracticePathfindingOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticePathfindingOpMode.java) | [50](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/PracticePathfindingOpMode.java) | 50 | 两项练习共享预览与启动 |
-| 改 [opmode/auto/PracticeThreePostOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) | [131](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) | 190 | 从编辑点和桩位构造门序，启动时锁定反馈 |
+| 改 [opmode/auto/PracticeNavigateToGoalOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) | [15](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) | 38 | 预览并调度地图单点，沿用命令默认增益 |
+| 删 [opmode/auto/PracticePathfindingOpMode.java](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/PracticePathfindingOpMode.java) | [50](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/PracticePathfindingOpMode.java) | — | 两项入口各自写出生命周期，去掉反馈覆盖点 |
+| 改 [opmode/auto/PracticeThreePostOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) | [131](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) | 216 | 从编辑点和桩位构造门序，累计预览时间，启动时锁定反馈 |
 | 删 [opmode/auto/ThreePostGoal.java](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/ThreePostGoal.java) | [85](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/opmode/auto/ThreePostGoal.java) | — | 删除逐路线类，装配入口归回三桩 OpMode |
 | 改 [pathplanning/execution/ExecutionLog.java](../../src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java) | [227](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java) | 144 | 两种入口共用一份记录 |
 | 留 [pathplanning/execution/MotionChecks.java](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) | [94](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) | 94 | 实测、参考、方向和跟偏限制 |
@@ -698,7 +700,7 @@ PracticeNavigateToGoalOpMode / PracticeThreePostOpMode / ControlBindings
 
 | 顺序 | 读者要辨认的设计 | 实际代码 |
 | --- | --- | --- |
-| 1 | 原生菜单共用启动模板，只有三桩覆盖反馈读取 | [Practice Auto](examples/PracticeAuto.md) |
+| 1 | 两项 Auto 各自预览、调度和清理，只有三桩读取可调增益 | [Practice Auto](examples/PracticeAuto.md) |
 | 2 | 一趟只持有一个 Drive 命令，等待与跟随各自让出，共用恢复检查 | [执行与取消](examples/PathfindToPose.md) |
 | 3 | 按真实目标选择建段策略，结果为等待、失败或可采样段 | [选路](examples/RoutePlanner.md)、[建轨](examples/TrajectoryGenerator.md) |
 | 4 | 三种参考共用采样和控制。推进门与计算轮速分开 | [跟随](examples/GatedTrajectoryFollower.md)、[几何检查](examples/MotionChecks.md) |

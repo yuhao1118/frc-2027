@@ -3,13 +3,36 @@
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
+import frc.robot.commands.drive.PathfindToPose;
+import frc.robot.opmode.RobotOpMode;
+import org.wpilib.command3.Scheduler;
 import org.wpilib.opmode.Autonomous;
 
 @Autonomous(name = PracticeNavigateToGoalOpMode.NAME)
-public final class PracticeNavigateToGoalOpMode extends PracticePathfindingOpMode {
+public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
   public static final String NAME = "practice-pathfind";
 
+  private final PathfindToPose command;
+
   public PracticeNavigateToGoalOpMode(Robot robot) {
-    super(robot, robot.container().mapGoal());
+    super(robot);
+    command = new PathfindToPose(container.pathfinding(), container.mapGoal());
+    command.requirePracticeStation();
+  }
+
+  @Override
+  public void disabledPeriodic() {
+    command.preview();
+  }
+
+  @Override
+  public void start() {
+    super.start();
+    Scheduler.getDefault().schedule(command);
+  }
+
+  @Override
+  public void close() {
+    command.clearPreview();
   }
 }

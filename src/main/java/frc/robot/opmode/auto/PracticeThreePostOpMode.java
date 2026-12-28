@@ -6,7 +6,9 @@ package frc.robot.opmode.auto;
 import frc.robot.Constants;
 import frc.robot.Constants.Mode;
 import frc.robot.Robot;
+import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldGrid;
+import frc.robot.opmode.RobotOpMode;
 import frc.robot.pathplanning.input.ChoreoWaypoints;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.input.RouteGoal.Point;
@@ -19,6 +21,8 @@ import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.LogTable.LoggableType;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
+import org.wpilib.command3.Scheduler;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.opmode.Autonomous;
@@ -28,22 +32,61 @@ import org.wpilib.tunable.TunableOption;
 import org.wpilib.tunable.Tunables;
 
 @Autonomous(name = PracticeThreePostOpMode.NAME)
-public final class PracticeThreePostOpMode extends PracticePathfindingOpMode {
+public final class PracticeThreePostOpMode extends RobotOpMode {
   public static final String NAME = "practice-three-post";
   private static final String XY = "ThreePost/KpXy";
   private static final String HEADING = "ThreePost/KpHeading";
 
+  private final PathfindToPose command;
+  private final Gains defaults;
   private final FeedbackInputs inputs = new FeedbackInputs();
+  private double readySince = Double.NaN;
   private TunableDouble xy;
   private TunableDouble heading;
 
   public PracticeThreePostOpMode(Robot robot) {
-    super(robot, robot.container().threePostGoal());
+    super(robot);
+    var pathfinding = container.pathfinding();
+    defaults = pathfinding.planner().config().gains();
+    command = new PathfindToPose(pathfinding, container.threePostGoal(), this::readFeedback);
+    command.requirePracticeStation();
 
     if (Constants.MODE != Mode.REPLAY) {
       xy = publish(XY, defaults.kpXy());
       heading = publish(HEADING, defaults.kpHeading());
     }
+  }
+
+  @Override
+  public void disabledPeriodic() {
+    // WPILib 创建选项时也会调用一次。只有停用时才累计预览合格时间。
+    if (!command.preview() || !RobotState.isDisabled()) {
+      readySince = Double.NaN;
+    } else if (Double.isNaN(readySince)) {
+      readySince = container.now().getAsDouble();
+    }
+  }
+
+  @Override
+  public void start() {
+    super.start();
+    Scheduler.getDefault().schedule(command);
+  }
+
+  @Override
+  public void close() {
+    command.clearPreview();
+
+    if (xy != null) {
+      Tunables.remove(XY);
+    }
+
+    if (heading != null) {
+      Tunables.remove(HEADING);
+    }
+
+    xy = null;
+    heading = null;
   }
 
   /** 装配时只读一次编辑文件。无软桩的地图也用这份门序，能不能走由实际通行条件决定。 */
@@ -95,8 +138,7 @@ public final class PracticeThreePostOpMode extends PracticePathfindingOpMode {
     return excluded;
   }
 
-  @Override
-  protected Optional<Gains> readFeedback() {
+  private Optional<Gains> readFeedback() {
     if (Constants.MODE != Mode.REPLAY) {
       if (xy != null) {
         inputs.kpXy = xy.get();
@@ -143,22 +185,6 @@ public final class PracticeThreePostOpMode extends PracticePathfindingOpMode {
     // 首次发布可能读到上一个客户端留在 /tune 的值。
     channel.set(base);
     return channel;
-  }
-
-  @Override
-  public void close() {
-    super.close();
-
-    if (xy != null) {
-      Tunables.remove(XY);
-    }
-
-    if (heading != null) {
-      Tunables.remove(HEADING);
-    }
-
-    xy = null;
-    heading = null;
   }
 
   private static final class FeedbackInputs implements LoggableInputs {

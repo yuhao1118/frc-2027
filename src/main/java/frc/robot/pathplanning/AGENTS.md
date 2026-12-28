@@ -2,7 +2,7 @@
 
 先读 [PathfindToPose.run](../commands/drive/PathfindToPose.java)。练习由 [单点](../opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](../opmode/auto/PracticeThreePostOpMode.java)两个原生 Auto 编排，手动由 [ControlBindings](../controls/ControlBindings.java) 绑定 Back。两者持有同一个 Drive 资源，命令在本次运行期间独占它。赛季目标、手柄、设备和模式判断放在库外。
 
-在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两个寻路练习共享[预览与启动](../opmode/auto/PracticePathfindingOpMode.java)，只对练习启用 FMS 和急停检查。Utility 保留给独立调车工具。
+在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项都调用 `requirePracticeStation` 检查练习站、FMS 和急停。只有三桩计时和读可调增益。Utility 保留给独立调车工具。
 
 ## 动态寻路
 

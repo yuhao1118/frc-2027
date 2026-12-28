@@ -1,4 +1,4 @@
-# 菜单项目各自同名，共用一次启动
+# 两项练习各自预览和调度
 
 [方法索引](../plan.md#方法索引) · [验证](../test-plan.md) · [本轮前的设计对照](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/examples/PathfindingOpModes.md)
 
@@ -6,37 +6,40 @@
 
 ## 菜单和 Back 分别怎么接入
 
-单点只取地图目标，原生注解就是菜单归属。
+打开[单点 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)，从上到下就是创建命令、预览、启动和清理。`super.start()` 先调度唯一根图。命令用地图目标和标称增益。
 
 ```java
 @Autonomous(name = PracticeNavigateToGoalOpMode.NAME)
-public final class PracticeNavigateToGoalOpMode extends PracticePathfindingOpMode {
+public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
   public static final String NAME = "practice-pathfind";
 
+  private final PathfindToPose command;
+
   public PracticeNavigateToGoalOpMode(Robot robot) {
-    super(robot, robot.container().mapGoal());
+    super(robot);
+    command = new PathfindToPose(container.pathfinding(), container.mapGoal());
+    command.requirePracticeStation();
+  }
+
+  @Override
+  public void disabledPeriodic() {
+    command.preview();
+  }
+
+  @Override
+  public void start() {
+    super.start();
+    Scheduler.getDefault().schedule(command);
+  }
+
+  @Override
+  public void close() {
+    command.clearPreview();
   }
 }
 ```
 
-两个入口继承包内的 `PracticePathfindingOpMode`。它是 WPILib 生命周期的模板方法，只在三桩覆盖 `readFeedback`。装配与启动如下。
-
-```java
-PracticePathfindingOpMode(Robot robot, RouteGoal goal) {
-  super(robot);
-  defaults = container.pathfinding().planner().config().gains();
-  command = new PathfindToPose(container.pathfinding(), goal, this::readFeedback);
-  command.requirePracticeStation();
-}
-```
-
-```java
-@Override
-public final void start() {
-  super.start();
-  Scheduler.getDefault().schedule(command);
-}
-```
+三桩也直接继承 [RobotOpMode](../../../src/main/java/frc/robot/opmode/RobotOpMode.java)。它自己记录预览就绪时间，创建命令时传入 `this::readFeedback`，关闭时撤掉两项 Tunable。两项 Auto 只重复这几行框架调用，等路、过门和停车仍由同一个 [PathfindToPose](PathfindToPose.md) 处理。
 
 [Back 绑定](../../../src/main/java/frc/robot/controls/ControlBindings.java) 直接给同一命令实测驾驶输入。放开交给 `whileTrue` 取消，手动接管在当前控制链停车。
 
