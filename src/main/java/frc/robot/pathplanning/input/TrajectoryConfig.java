@@ -15,7 +15,6 @@ public record TrajectoryConfig(
     double budgetSeconds) {
   public static final double GOAL_TOLERANCE_METERS = .001;
   public static final double PASS_TOLERANCE_METERS = 0.10;
-  public static final double SETTLE_POSITION_METERS = 0.03;
   public static final double SETTLE_ANGLE_RADIANS = Math.toRadians(1.5);
   public static final double SETTLE_SPEED_METERS_PER_SECOND = 0.10;
   public static final double SETTLE_OMEGA_RADIANS_PER_SECOND = 0.12;

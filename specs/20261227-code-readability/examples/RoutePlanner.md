@@ -11,9 +11,9 @@
 ```java
 public Poll start(RouteGoal goal, int passed, Pose2d pose) {
   if (goal.requiresWaypoints()) {
-    path = new GatePathBuilder(map, limits, goal, passed, pose.getTranslation());
+    path = new GatePathBuilder(map, model.limits(), goal, passed, pose.getTranslation());
   } else if (goal.nearby(pose)) {
-    return new Ready(new TrajectorySegment(pose, goal.target(), limits));
+    return new Ready(new TrajectorySegment(pose, goal.target(), model.limits()));
   } else {
     grid.submit(pose.getTranslation(), goal.target(), List.of());
   }
@@ -28,24 +28,34 @@ public Poll start(RouteGoal goal, int passed, Pose2d pose) {
 
 ### 远点的轮询
 
-r14 在 `grid.takeCandidate(current, map::isSegmentFree)` 里检查原始线段，后面替换首点、平滑和定时还在验线。已去掉传入的判定函数和三段计时，只让接收处判断“这是谁的候选，能否作为输入”。唯一一次对实际采用的线做整体验收在 `buildLiveGoal`。
+r14 在 `grid.takeCandidate(current, map::isSegmentFree)` 里检查原始线段，后面替换首点、平滑和定时还在验线。已去掉传入的判定函数和三段计时，只让接收处判断“这是谁的候选，能否作为输入”。`pollLiveGoal` 先尝试平滑线，受阻才查原折线。只有最终采用的点进入定时，`TrajectoryGenerator` 不再持有地图。
 
 ```java
 private Poll pollLiveGoal(Pose2d pose, ChassisVelocities velocity) {
-  var points = grid.takeCandidate(pose.getTranslation());
+  var positions = grid.takeCandidate(pose.getTranslation());
 
-  if (points == null) {
+  if (positions == null) {
     return Signal.WAITING;
   }
 
+  var rounded = smooth(positions);
+
+  // 圆角可能切进障碍，整条退回原始折线。两者都不通就等下一个候选。
+  if (isClear(rounded)) {
+    positions = rounded;
+  } else if (!isClear(positions)) {
+    return Signal.WAITING;
+  }
+
+  var points = Arrays.stream(positions).map(p -> new PathPoint(p, null, goalLimits)).toList();
   var segment = generator.buildLiveGoal(points, pose, velocity, grid.goal());
 
-  if (segment.isEmpty()) {
+  if (segment == null) {
     return Signal.WAITING;
   }
 
   grid.finishSearch();
-  return new Ready(segment.get());
+  return new Ready(segment);
 }
 ```
 

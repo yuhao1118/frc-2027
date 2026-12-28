@@ -29,6 +29,8 @@ import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class PathfindChecks {
+  // 3 cm 只用于整车日志验收。车上持稳条件见 GatedTrajectoryFollower。
+  private static final double POSE_TOLERANCE_METERS = .03;
   private static final String TRUTH = "Simulation/GroundTruth";
   private static final String FUSED = "RobotState/Pose/FusedPose";
   private static final String COMMAND = "PathfindToPose";
@@ -54,7 +56,8 @@ public final class PathfindChecks {
     var expected = WorldOptions.read(Exercise.STANDARD).initialPose();
 
     assertTrue(
-        actual.getTranslation().getDistance(expected.getTranslation()) < .03, actual.toString());
+        actual.getTranslation().getDistance(expected.getTranslation()) < POSE_TOLERANCE_METERS,
+        actual.toString());
     assertTrue(Math.abs(actual.getRotation().minus(expected.getRotation()).getDegrees()) < 1.5);
     System.out.println("手动开回指定摆位 " + actual);
   }
@@ -558,7 +561,7 @@ public final class PathfindChecks {
   private static double checkPose(Pose2d pose, Pose2d goal) {
     double error = pose.getTranslation().getDistance(goal.getTranslation());
     assertTrue(
-        error <= SETTLE_POSITION_METERS
+        error <= POSE_TOLERANCE_METERS
             && Math.abs(pose.getRotation().minus(goal.getRotation()).getRadians())
                 <= SETTLE_ANGLE_RADIANS,
         () -> "位姿超差 " + pose + " 目标 " + goal);

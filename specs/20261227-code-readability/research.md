@@ -255,7 +255,9 @@ Full r17 调研记录 · [原生搜索](#原生搜索负责到哪里) · [底盘
 | 加减速全交给库，同时去掉抑峰 | 2.22436 | 2.53742 | 2.22436 | 孤立尖峰 |
 | 最终保留制动与抑峰，删除前向传播 | 2.16249 | 2.15583 | 2.16363 | 满足 |
 
-[SpeedProfile](../../src/main/java/frc/robot/pathplanning/planner/SpeedProfile.java) 复用 `GeometryUtil.calculateRadius`、`PathPoint.distanceAlongPath` 和原生轨迹生成。速度剖面有变化。本例只验证局部尖峰，整车净距、过门和停止另测。
+[当时的 SpeedProfile](https://github.com/yuhao1118/frc-2027/blob/63f9f20802c29b890bea43196da8ff1a4fa2b698/src/main/java/frc/robot/pathplanning/planner/SpeedProfile.java) 复用 `GeometryUtil.calculateRadius`、`PathPoint.distanceAlongPath` 和原生轨迹生成。速度剖面有变化。本例只验证局部尖峰，整车净距、过门和停止另测。
+
+**复审文件时的反例。** 同样的 27 点改走 `RoutePlanner.start → poll → TrajectorySegment.sample`。中点在 (4, 3.6)，实际参考通过该点时为 1.245 s，整条轨迹用时 2.713 s。按总时长一半取样会晚 111 ms，临时去掉削峰，原本想用的半程断言仍通过。测试改为每 10 ms 找第一次越过中点的样本，与前后 50 ms 的速度比较。只对这条普通测试暂时去掉削峰后，它能报错；恢复后通过。两组下标 12–14 的速度分别重现上表第 2 和第 4 行。测试不再自行组装平滑、定时对象，代码中没有对照分支。
 
 ### 过门事件的选择
 

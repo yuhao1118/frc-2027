@@ -11,25 +11,20 @@
 这是 `step(now, pose, measured)` 的开头。
 
 ```java
-var gate = gates.get(gateIndex);
+var gate = segment.gates().get(gateIndex);
 double dt = 0;
+ChassisVelocities lastVelocity;
 
-ChassisVelocities previousVelocity;
-
-if (previous == null) {
-  previousVelocity = new ChassisVelocities();
+if (lastStep == null) {
+  lastVelocity = new ChassisVelocities();
 } else {
   dt = Math.max(0, now - lastTime);
-  previousVelocity = previous.fieldRelativeVelocity();
+  lastVelocity = lastStep.fieldRelativeVelocity();
+  phase = Math.min(phase + progressStep(dt, pose, measured, gate), gate.timeSeconds());
 }
 
-lastTime = now;
-phase = Math.min(phase + progressStep(dt, pose, measured, gate), gate.timeSeconds());
 var target = segment.sample(phase);
 boolean clamped = atGate(gate);
-double exitSpeed = exitSpeed(gate);
-var velocity =
-    velocityControl.calculate(target, pose, gate, clamped, exitSpeed, previousVelocity, dt);
 double error = segment.trackingError(pose.getTranslation(), target.pose.getTranslation());
 ```
 
@@ -42,18 +37,20 @@ double error = segment.trackingError(pose.getTranslation(), target.pose.getTrans
 - 步进后直接交付刚通过的 `Gate`，其余拍为 `null`。命令侧最后核实实测方向和净距才通知。旧版要把布尔量与门号组合后再跨文件取回同一个门。
 
 ```java
+lastStep = new Step(status, velocity, phase, clamped, target, error, passedGate);
+lastTime = now;
+lastPosition = pose.getTranslation();
+
 if (passedGate != null) {
   phase = gate.timeSeconds();
   gateIndex++;
   correctionSince = Double.NaN;
 }
 
-lastPose = pose;
-previous = new Step(status, velocity, sampledPhase, clamped, target, error, passedGate);
-return previous;
+return lastStep;
 ```
 
-[速度公式](../../../src/main/java/frc/robot/pathplanning/follower/TrajectoryVelocity.java) 与相位推进分开。只改反馈读这几行，限幅与 WPILib `MathUtil.slewRateLimit` 在其后。
+到达停车门并满足持稳条件后，直接给零速。需要跟随或纠偏时，在同一个文件内读 `calculateVelocity`。它使用本拍参考和上一拍车速，计算反馈后按当前区间限速，再用 WPILib `MathUtil.slewRateLimit` 限制加速度。
 
 ```java
 var error = target.pose.getTranslation().minus(pose.getTranslation());

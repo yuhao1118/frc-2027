@@ -1,5 +1,9 @@
 # 怎样确认改后还读得懂、跑得对
 
+## 入口装配
+
+**r19 提案。** 单点 Auto 和 Back 仍使用同图同一终点。未选三桩不出现 Editor 原始输入。选中三桩后，预览和实跑用同一份点，调参仍在启动时采样。检查切换、同进程再启动、不同地图通行与禁行、停车和同版日志重算。列出三桩首次记录那拍的实际全车周期；同值再次记录可能被 WPILOG 去重。未实测的硬件时延不作承诺。
+
 ## 本轮入口与寻路
 
 r18 替换以下 r17 清单中关于双通道、预览计时、请求号、32 门、同格刷新和步骤计时的断言。其余真实业务判据继续使用。
@@ -8,6 +12,8 @@ r18 替换以下 r17 清单中关于双通道、预览计时、请求号、32 �
 2. 使用 `simAcceptance` 复查四场 Auto、Back、三桩有效与禁行、重连、接管、取消、同进程重启及窄道。移除专为三桩预览计时增加的 0.12 s 等待。核对同一帧的发速、停车、实际区间速度、真值净距、跟偏、六圈和过门门数。
 3. 原生单键实写两轴非默认值，查看实际采用值、回退和无效值停车。重算本版日志，不连接 NT。逐拍核跟随器采用值、速度、门号、退出和调度事件。未测实车。
 4. 删除 `StepMs + ReceiveMs < 10` 的旧测试和读取，继续量从命令开始到收到轨迹、开始发速的时刻。用框架实记的 `LoggedOpModeRobot/FullCycleMS` 列全车最长周期和超 10 ms 帧数。旧的分项耗时不再提供，缺字段不能当 0。
+
+**文件复审。** 保持原有判据。普通测试核双弯削峰、遇障回退、停车制动、转速可行性和实际跟随限幅。选取改前原始输入，在整理后的代码上重算，比较相同时间的轨迹、门序、发速和退出。另用新进程验证两种入口、三桩与取消，回放新日志。
 
 ## 四场同一份三桩
 
@@ -157,6 +163,8 @@ FR-9。按[设备与实车入口检查](examples/DriveResponse.md)对照两车�
 
 JDK 25，先跑构建与普通测试，再逐项独占仿真端口，保留源日志再回放。以下是常用命令。实测条件和失败样本见[本轮报告](report.md)。
 
+本次文件复审在 `practice`、`2024`、`2025`、`2026` 各跑 `pathfind-menu`、`pathfind-auto`、`pathfind-teleop`、`pathfind-three-post`。练习场再跑三桩试调、重启、取消、拒动、盲区、禁行起点与常规驾驶，2026 再跑开口穿越。试调使用[单键操作](examples/TunableDouble.md)，两个值为 5.5 和 4.5。每份源日志按[回放操作](../../docs/guidance/acceptance.md)用同版程序重算。
+
 ```sh
 ./gradlew build spotlessCheck :simChecks -PtestTier=withSpecial :simtestClasses :stageDeploy
 ./gradlew simAcceptance -Pscenario=pathfind-menu -Pworld=practice
@@ -166,6 +174,9 @@ JDK 25，先跑构建与普通测试，再逐项独占仿真端口，保留源�
 ./gradlew simAcceptance -Pscenario=pathfind-three-post -Pworld=2025
 ./gradlew simAcceptance -Pscenario=pathfind-teleop
 ./gradlew simAcceptance -Pscenario=pathfind-cancel -Dfrc.sim.pose=5,4,0
+./gradlew simAcceptance -Pscenario=pathfind-reject -Dfrc.sim.pose=5,4,0
+./gradlew simAcceptance -Pscenario=pathfind-blocked-start -Dfrc.sim.pose=7.2,4,0
+./gradlew simAcceptance -Pscenario=arena-passage -Pworld=2026
 ./gradlew simAcceptance -Pscenario=pathfind-three-post -Pworld=practice
 ./gradlew simAcceptance -Pscenario=restart -Pworld=practice
 ./gradlew simAcceptance -Pscenario=teleop

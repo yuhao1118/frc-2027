@@ -11,8 +11,8 @@
 | 换地图、底盘约束或总预算 | [FieldAssembly](../field/FieldAssembly.java) → [PathfindingAssembly](../PathfindingAssembly.java) → [TrajectoryConfig](input/TrajectoryConfig.java)。地图和装配只做一次 |
 | 新增目标来源 | 输入产出 [RouteGoal](input/RouteGoal.java)。地图终点用 `toPose`，有序门用 `through`。[三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 组合已有地图与 Choreo 门序。场地按门点和线段判断通行，同一条路线不另建 Java 文件 |
 | 候选无效、接门、建轨 | [RoutePlanner](planner/RoutePlanner.java) 的 `start → poll`。查 [GridSearch](planner/GridSearch.java) 的原始点、[GatePathBuilder](planner/GatePathBuilder.java) 的区间与方向、[TrajectoryGenerator](planner/TrajectoryGenerator.java) 的时间轨迹 |
-| 单点弯速、两弯间尖峰 | `timeLiveGoal` 与 [SpeedProfile](planner/SpeedProfile.java)。带门的 `buildSegmentGoal` 只共用反推制动和弯速 |
-| 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 维护跟随进度，[TrajectoryVelocity](follower/TrajectoryVelocity.java) 计算一拍场地速度 |
+| 单点弯速、两弯间尖峰 | [TrajectoryGenerator](planner/TrajectoryGenerator.java) 从终点反推制动和弯速，只有 `buildLiveGoal` 还会调用 `reduceSpeedPeaks` |
+| 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 的 `step` 推进相位，`calculateVelocity` 计算当拍场地速度和制动限幅 |
 | 为什么停车 | 命令先查定位、接管和时限，再由 [MotionChecks](execution/MotionChecks.java) 核实测和参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
 
 `input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode，避免复制速度出口。

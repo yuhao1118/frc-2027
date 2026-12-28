@@ -27,46 +27,24 @@ public PathConstraints intervalLimits(int index, PathConstraints drive) {
 
 ## 单点绕障
 
-[GridSearch](../../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 核实原始候选来自本次起点格，终锚距目标不超过 1 mm。接入实测位置后只检查要交付的线。沿弧长等距取样并平滑，若平滑切进墙角，则检查原折线，仍受阻就等下一条候选。
+[RoutePlanner.pollLiveGoal](RoutePlanner.md#远点的轮询) 先选定真正能走的点列。接下来只需读这一段。
 
 ```java
-Optional<TrajectorySegment> buildLiveGoal(
-    Translation2d[] positions, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-  var points = smooth(positions);
-
-  if (!clear(points)) {
-    points.clear();
-
-    for (var position : positions) {
-      points.add(new PathPoint(position, null, goalLimits));
-    }
-
-    if (!clear(points)) {
-      return Optional.empty();
-    }
-  }
-
-  var timed = timeLiveGoal(points, start, velocity, goal);
-
-  if (!validTiming(timed)) {
-    return Optional.empty();
-  }
-
-  return Optional.of(TrajectorySegment.liveGoal(timed, goal, model.limits()));
-}
-```
-
-`SpeedProfile` 复用 PathPlanner 对各点的速度约束。末端反推制动，单点另削两弯之间的速度尖峰。由 `generateTrajectory` 负责时间表，检查实际时间是否可用，例如相邻点均停住时库可能给出相同时间。见[双弯对照](../research.md#双弯速度对照)。
-
-```java
-PathPlannerTrajectory timeLiveGoal(
+TrajectorySegment buildLiveGoal(
     List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-  var profile = new SpeedProfile(points, velocity, goal.getRotation(), model);
-  profile.limitForBrakingAndTurns();
-  profile.reduceSpeedPeaks();
-  return profile.generate(start.getRotation());
+  var path = limitForBrakingAndTurns(points, goal.getRotation());
+  reduceSpeedPeaks(points, velocity);
+  var trajectory = path.generateTrajectory(velocity, start.getRotation(), model.config());
+
+  if (!validTiming(trajectory)) {
+    return null;
+  }
+
+  return TrajectorySegment.liveGoal(trajectory, goal, model.limits());
 }
 ```
+
+`PathPlannerPath.fromPathPoints` 在原有点上填好弧长和限速，停车点的 `maxV` 为零。`limitForBrakingAndTurns` 从终点反推，读取下一点的 `maxV`，把收紧后的约束写给 PathPlanner。`reduceSpeedPeaks` 只在单点路线处理两弯间的尖峰。它读取同一组上界，不保留一套平行的速度数组。见[双弯对照](../research.md#双弯速度对照)。
 
 ## 三桩六圈
 
@@ -77,9 +55,8 @@ TrajectorySegment buildSegmentGoal(
     GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
   var points = path.pointsFrom(start);
   var stop = path.finish();
-  var profile = new SpeedProfile(points, velocity, stop.pose().getRotation(), model);
-  profile.limitForBrakingAndTurns();
-  var trajectory = profile.generate(start.getRotation());
+  var limited = limitForBrakingAndTurns(points, stop.pose().getRotation());
+  var trajectory = limited.generateTrajectory(velocity, start.getRotation(), model.config());
 
   DoubleFunction<State> spin = null;
 

@@ -40,13 +40,13 @@ public final class TrajectorySegment {
   private final List<Gate> gates;
   private final PathPlannerTrajectory path;
   private final DoubleFunction<State> spin;
-  private final Pose2d[] preview;
+  private final Pose2d nearbyStart;
 
   TrajectorySegment(List<Gate> gates, PathPlannerTrajectory path, DoubleFunction<State> spin) {
     this.gates = List.copyOf(gates);
     this.path = path;
     this.spin = spin;
-    preview = path.getStates().stream().map(state -> state.pose).toArray(Pose2d[]::new);
+    nearbyStart = null;
   }
 
   // 近点没有时间轨迹，直接以零前馈对准终点。
@@ -54,7 +54,7 @@ public final class TrajectorySegment {
     gates = List.of(new Gate(1, 0, goal, Kind.SETTLE, limits, null));
     path = null;
     spin = null;
-    preview = new Pose2d[] {start, goal};
+    nearbyStart = start;
   }
 
   static TrajectorySegment liveGoal(
@@ -102,7 +102,11 @@ public final class TrajectorySegment {
   }
 
   public Pose2d[] poses() {
-    return preview.clone();
+    if (path == null) {
+      return new Pose2d[] {nearbyStart, gates.getFirst().pose()};
+    }
+
+    return path.getStates().stream().map(state -> state.pose).toArray(Pose2d[]::new);
   }
 
   // 近点直接瞄准终点，偏差按起终点间的短线测量。
@@ -111,6 +115,6 @@ public final class TrajectorySegment {
       return position.getDistance(target);
     }
 
-    return NavigationGrid.distanceToSegment(position, preview[0].getTranslation(), target);
+    return NavigationGrid.distanceToSegment(position, nearbyStart.getTranslation(), target);
   }
 }

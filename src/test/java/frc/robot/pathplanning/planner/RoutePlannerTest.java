@@ -56,15 +56,16 @@ class RoutePlannerTest {
   @Test
   void brakingReservesResponseDistanceWithoutCappingCruiseSpeed() {
     double acceleration = planner.config().limits().maxAccelerationMPSSq();
-    assertEquals(0, SpeedProfile.stoppingSpeed(0, acceleration), 1e-9);
+    assertEquals(0, TrajectoryGenerator.stoppingSpeed(0, acceleration), 1e-9);
 
-    double speed = SpeedProfile.stoppingSpeed(.8, acceleration);
+    double speed = TrajectoryGenerator.stoppingSpeed(.8, acceleration);
     double distance =
         speed * TrajectoryConfig.SETTLE_STABLE_SECONDS + speed * speed / (2 * acceleration);
 
     assertEquals(.8, distance, 1e-9);
     assertTrue(
-        SpeedProfile.stoppingSpeed(5, acceleration) > planner.config().limits().maxVelocityMPS());
+        TrajectoryGenerator.stoppingSpeed(5, acceleration)
+            > planner.config().limits().maxVelocityMPS());
   }
 
   @Test
@@ -335,8 +336,6 @@ class RoutePlannerTest {
 
   @Test
   void openBendsAreRoundedWithoutASpeedSpikeBetweenThem() {
-    var generator = new TrajectoryGenerator(planner.map(), planner.config());
-
     // 两个直角弯之间只有 1.2 m，原始点间距 0.2 m。
     var points = new Translation2d[27];
 
@@ -352,25 +351,29 @@ class RoutePlannerTest {
       points[16 + i] = new Translation2d(4 + i * .2, 4.2);
     }
 
-    var rounded = generator.smooth(points);
-    var states =
-        generator
-            .timeLiveGoal(rounded, pose(points[0]), new ChassisVelocities(), pose(points[26]))
-            .getStates();
-    var firstTurn = states.get(10).pose.getTranslation();
+    var start = pose(points[0]);
+    var goal = RouteGoal.toPose("bends", pose(points[26]));
+    planner.start(goal, 0, start);
+    rig.offer(points);
+    planner.readInputs();
 
+    var segment =
+        assertInstanceOf(Ready.class, planner.poll(start, new ChassisVelocities())).segment();
+    var firstTurn = segment.poses()[10].getTranslation();
     assertTrue(firstTurn.getX() < 4 && firstTurn.getY() > 3);
-    assertEquals(rounded.size(), states.size());
 
-    for (int i = 0; i < rounded.size(); i++) {
-      assertEquals(rounded.get(i).position, states.get(i).pose.getTranslation());
+    // 末段要制动，时间过半时已经开过双弯中点。按控制周期找实际经过中点的一拍。
+    double middle = 0;
+
+    while (middle < segment.duration() && segment.sample(middle).pose.getY() < points[13].getY()) {
+      middle += .01;
     }
 
-    // 两弯中点仍在行进，速度不应形成一个孤立尖峰。
-    double middle = states.get(13).linearVelocity;
-
-    assertTrue(middle > 0);
-    assertTrue(middle <= Math.max(states.get(12).linearVelocity, states.get(14).linearVelocity));
+    double speed = segment.sample(middle).linearVelocity;
+    double before = segment.sample(middle - .05).linearVelocity;
+    double after = segment.sample(middle + .05).linearVelocity;
+    assertTrue(speed > 0);
+    assertTrue(speed <= Math.max(before, after));
   }
 
   @Test

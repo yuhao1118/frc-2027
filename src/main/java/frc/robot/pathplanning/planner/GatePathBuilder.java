@@ -51,7 +51,7 @@ final class GatePathBuilder {
   }
 
   // 已接好的门数正好是下一门的数组下标，跨停车段仍沿用全程编号。
-  int connectedGates() {
+  private int connectedGates() {
     return passedBeforeSegment + legs.size();
   }
 
@@ -196,17 +196,11 @@ final class GatePathBuilder {
 
     if (!origin.equals(points.getFirst().position)) {
       var first = points.get(1).position;
-      var incoming = first.minus(origin);
-      var outgoing = points.get(2).position.minus(first);
+      var incoming = first.minus(origin).getAngle().orElseThrow();
+      var outgoing = points.get(2).position.minus(first).getAngle().orElseThrow();
 
       if (!goal.canTraverse(map, origin, first)
-          || Math.abs(
-                  incoming
-                      .getAngle()
-                      .orElseThrow()
-                      .minus(outgoing.getAngle().orElseThrow())
-                      .getRadians())
-              > Math.PI / 4) {
+          || Math.abs(incoming.minus(outgoing).getRadians()) > Math.PI / 4) {
         throw new IllegalArgumentException("start moved");
       }
 
