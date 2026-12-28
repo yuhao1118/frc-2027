@@ -5,7 +5,6 @@ package frc.robot;
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
-import frc.robot.opmode.auto.ThreePostGoal;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -25,7 +24,6 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.SchedulerEvent;
-import org.wpilib.hardware.hal.RobotMode;
 
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
@@ -34,34 +32,6 @@ public class Robot extends LoggedOpModeRobot {
 
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
-
-  // 父构造器在扫描返回后立即向 DS 发布。此处只能读取启动参数，不能访问尚未装配的容器。
-  @Override
-  public void addAnnotatedOpModeClasses(Package pkg) {
-    super.addAnnotatedOpModeClasses(pkg);
-
-    // 回放在这里还没有源日志。等开局输入恢复后，按同一组条件裁剪。
-    if (Constants.MODE == Mode.REPLAY) {
-      return;
-    }
-
-    boolean fullPractice =
-        FieldAssembly.PRACTICE.equals(FieldAssembly.selectedLayout(Constants.MODE))
-            && !FieldAssembly.selectedShortCourse(Constants.MODE);
-    filterPracticeModes(fullPractice);
-  }
-
-  private void filterPracticeModes(boolean fullPractice) {
-    if (!fullPractice) {
-      removeOpMode(RobotMode.AUTONOMOUS, ThreePostGoal.NAME);
-    }
-  }
-
-  // 回放在开局输入恢复布局后，按与在线相同的条件发布菜单。
-  private void restoreMenu() {
-    filterPracticeModes(field.fullPractice());
-    publishOpModes();
-  }
 
   public Robot() {
     super(Constants.LOOP_PERIOD_SECONDS);
@@ -83,10 +53,6 @@ public class Robot extends LoggedOpModeRobot {
               configs.lights,
               configs.elevator,
               field);
-
-      if (Constants.MODE == Mode.REPLAY) {
-        restoreMenu();
-      }
     } catch (RuntimeException | Error failure) {
       field.close();
       throw failure;

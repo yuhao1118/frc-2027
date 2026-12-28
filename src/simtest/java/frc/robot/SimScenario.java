@@ -140,9 +140,10 @@ record SimScenario(
               Exercise.TOUR),
           new SimScenario(
               "pathfind-three-post",
-              "按实际位置接入三桩，核对连续过点与末端停车",
+              "按实图检查三桩，核对六圈停车或禁行拒动",
               PathfindScenarios::threePost,
-              List.of(PathfindChecks::threePost)),
+              List.of(PathfindChecks::threePost),
+              Exercise.THREE_POST),
           new SimScenario(
               "pathfind-menu",
               "核对 Auto 和 Utility 菜单、预览切换与驾驶站重连",
@@ -151,23 +152,13 @@ record SimScenario(
               Exercise.MANUAL),
           new SimScenario(
               "pathfind-auto",
-              "从当前摆位绕障到绿框",
-              (s, p) -> PathfindScenarios.complete(s, p, true),
-              List.of(PathfindChecks::auto)),
-          new SimScenario(
-              "pathfind-teleop",
-              "按住 Back 绕过硬柱，停车后交还驾驶权",
-              PathfindScenarios::fromPosts,
-              List.of(PathfindChecks::acquire, PathfindChecks::returned, PathfindChecks::teleop)),
-          new SimScenario(
-              "pathfind-season-auto",
-              "历年场地 Auto 绕障",
+              "从当前摆位绕障到场地目标",
               (s, p) -> PathfindScenarios.complete(s, p, true),
               List.of(PathfindChecks::auto),
               Exercise.PATHFIND),
           new SimScenario(
-              "pathfind-season-teleop",
-              "历年场地按住 Back 绕障",
+              "pathfind-teleop",
+              "按住 Back 绕障到同一目标，停车后交还驾驶权",
               (s, p) -> PathfindScenarios.complete(s, p, false),
               List.of(PathfindChecks::teleop),
               Exercise.PATHFIND),
@@ -179,9 +170,13 @@ record SimScenario(
                   r -> PathfindChecks.denied(r, 1, true), r -> PathfindChecks.denied(r, 0, true))),
           new SimScenario(
               "pathfind-blind",
-              "短程无局部视觉基准时拒绝运动",
+              "柱前无定位时拒绝，取景归位后按住 Back",
               PathfindScenarios::blind,
-              List.of(r -> PathfindChecks.denied(r, 4, false))),
+              List.of(
+                  r -> PathfindChecks.denied(r, 4, false),
+                  PathfindChecks::acquire,
+                  PathfindChecks::returned,
+                  PathfindChecks::teleop)),
           new SimScenario(
               "pathfind-blocked-start",
               "已定位但起点落入禁行格",
@@ -210,7 +205,7 @@ record SimScenario(
                   PathfindChecks::interruptedThreePost,
                   ArenaChecks::returnedToStart,
                   PathfindChecks::restarted),
-              Exercise.RESTART),
+              Exercise.THREE_POST),
           new SimScenario(
               "teleop",
               "驾驶、侧向接管和断连",
@@ -223,9 +218,6 @@ record SimScenario(
               List.of(ElevatorChecks::moveUpAndDown)));
 
   List<Consumer<SimLog>> checks(WorldOptions options) {
-    if (options.shortCourse() && name.equals("pathfind-teleop")) {
-      return List.of(PathfindChecks::teleop);
-    }
     if (exercise == Exercise.RAMP && options.condition().equals("disable")) {
       return List.of(RampChecks::verify, RampChecks::restart);
     }

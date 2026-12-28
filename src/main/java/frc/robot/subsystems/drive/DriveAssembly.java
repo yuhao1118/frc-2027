@@ -32,8 +32,18 @@ public final class DriveAssembly {
         switch (mode) {
           case SIM -> new DriveIOSim(config, limitWriter);
           case REPLAY -> new DriveIO() {};
-          case COMBAT_A -> new DriveIOCombatA(config, limitWriter);
-          case COMBAT_B -> new DriveIOCombatB(config, limitWriter);
+          case COMBAT_A ->
+              new DriveIOPhoenix(
+                  limitWriter,
+                  config,
+                  TunerConstants6766.DrivetrainConstants,
+                  modules(mode, config));
+          case COMBAT_B ->
+              new DriveIOPhoenix(
+                  limitWriter,
+                  config,
+                  TunerConstants12429.DrivetrainConstants,
+                  modules(mode, config));
         };
 
     var drive = new Drive(io, config, RobotState::isDisabled, clock, poseState, powerState);

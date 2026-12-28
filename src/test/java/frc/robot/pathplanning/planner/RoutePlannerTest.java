@@ -12,7 +12,6 @@ import com.pathplanner.lib.path.Waypoint;
 import frc.robot.Constants.Mode;
 import frc.robot.PathfindingAssembly;
 import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldDefinition;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.RouteGoal;
@@ -72,7 +71,7 @@ class RoutePlannerTest {
   @Test
   void rejectsMoreTurnsThanTheSegmentCanComplete() {
     var stop = new Point(pose(GOAL), true, true, 2, 2, 40);
-    var request = RouteGoal.through("spin", FieldAssembly.PRACTICE, List.of(stop));
+    var request = RouteGoal.through("spin", List.of(stop));
 
     planner.start(request, 0, pose(START));
     var zero = new ChassisVelocities();
@@ -85,12 +84,11 @@ class RoutePlannerTest {
   void explicitStopRebuildsOnlyTheRemainderFromMeasuredPose() {
     var stop = new Point(pose(MID), true, true, 1.25, 1.5);
     var goal = new Point(pose(GOAL), true, true, 2, 2);
-    var request = RouteGoal.through("stops", FieldAssembly.PRACTICE, List.of(stop, goal));
+    var request = RouteGoal.through("stops", List.of(stop, goal));
 
     planner.start(request, 0, pose(START));
     var zero = new ChassisVelocities();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
     assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
 
     var first = assertInstanceOf(Ready.class, planner.poll(pose(START), zero)).segment();
@@ -114,19 +112,22 @@ class RoutePlannerTest {
     assertEquals(stop.maxAccel(), second.gates().getFirst().approach().maxAccelerationMPSSq());
     assertEquals(0, second.sample(0).speed(), 1e-6);
 
-    // 第二段验证不过，第一段即使正确也不交付。
+    // 首次只建到停车门。第二段转不过来时，拒绝从停车门再次发车。
     var spin = new Point(pose(GOAL), true, true, 2, 2, 40);
-    planner.start(
-        RouteGoal.through("late", FieldAssembly.PRACTICE, List.of(stop, spin)), 0, pose(START));
+    var late = RouteGoal.through("late", List.of(stop, spin));
+    planner.start(late, 0, pose(START));
 
     assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
-    assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
-    assertEquals(Signal.FAILED, planner.poll(pose(START), zero));
+    assertInstanceOf(Ready.class, planner.poll(pose(START), zero));
+    planner.start(late, 1, pose(measured));
+
+    assertEquals(Signal.WAITING, planner.poll(pose(measured), zero));
+    assertEquals(Signal.FAILED, planner.poll(pose(measured), zero));
   }
 
   @Tag("course")
   @Test
-  void longestPointListIsPreflightedBeforeMotionAndExtraPointIsRejected() {
+  void oneSegmentAcceptsThirtyTwoGatesAndRejectsAnExtraGate() {
     var points = new ArrayList<Point>();
 
     // 只用一段已知畅通的直线，避免把跨出场地误认成点数限制。
@@ -135,10 +136,10 @@ class RoutePlannerTest {
           new Point(pose(new Translation2d(15.1, 1.5 + .15 * (i + 1))), true, i == 31, 2, 2));
     }
 
-    var request = RouteGoal.through("max", FieldAssembly.PRACTICE, points);
+    var request = RouteGoal.through("max", points);
     points.add(new Point(pose(GOAL), true, true, 2, 2));
 
-    assertFalse(RouteGoal.through("extra", FieldAssembly.PRACTICE, points).validFor(planner.map()));
+    assertFalse(RouteGoal.through("extra", points).validFor(planner.map()));
     assertTrue(request.validFor(planner.map()));
 
     planner.start(request, 0, pose(START));
@@ -153,14 +154,11 @@ class RoutePlannerTest {
   }
 
   @Test
-  void rejectsWrongLayoutAndLateBlockedPointBeforeStarting() {
+  void rejectsLateBlockedPointBeforeStarting() {
     var goal = new Point(pose(GOAL), true, true, 1, 1);
     var blocked = new Point(pose(new Translation2d(8.25, 4)), true, true, 1, 1);
 
-    assertFalse(RouteGoal.through("wrong", "unknown", List.of(goal)).validFor(planner.map()));
-    assertFalse(
-        RouteGoal.through("blocked", FieldAssembly.PRACTICE, List.of(goal, blocked))
-            .validFor(planner.map()));
+    assertFalse(RouteGoal.through("blocked", List.of(goal, blocked)).validFor(planner.map()));
   }
 
   private static Pose2d pose(Translation2d translation) {
@@ -186,7 +184,25 @@ class RoutePlannerTest {
     reject(START, START, MID, MID, GOAL);
     reject(START, START, new Translation2d(15, Double.NaN), GOAL);
     reject(START, START, new Translation2d(17, 2), GOAL);
-    reject(START, START, new Translation2d(14.7, 2.5), new Translation2d(14.9, 2.7), GOAL);
+
+    // 原折线碰角，只有平滑后每条边都可通行才交付。
+    var a = new Translation2d(14.7, 2.5);
+    var b = new Translation2d(14.9, 2.7);
+    assertFalse(planner.map().isSegmentFree(a, b));
+    rig.offer(START, a, b, GOAL);
+    planner.readInputs();
+    var rounded =
+        assertInstanceOf(Ready.class, planner.poll(pose(START), new ChassisVelocities()))
+            .segment()
+            .poses();
+
+    for (int i = 1; i < rounded.length; i++) {
+      assertTrue(
+          planner
+              .map()
+              .isSegmentFree(rounded[i - 1].getTranslation(), rounded[i].getTranslation()));
+    }
+
     var west = new Translation2d(5, 4);
     planner.start(destination, 0, pose(west));
     reject(west, west, new Translation2d(9.8, 4), GOAL);
@@ -377,14 +393,20 @@ class RoutePlannerTest {
       points[16 + i] = new Translation2d(4 + i * .2, 4.2);
     }
 
+    var rounded = generator.smooth(points);
     var states =
         generator
-            .timeLiveGoal(points, pose(points[0]), new ChassisVelocities(), pose(points[26]))
+            .timeLiveGoal(rounded, pose(points[0]), new ChassisVelocities(), pose(points[26]))
             .path()
             .getStates();
     var firstTurn = states.get(10).pose.getTranslation();
 
     assertTrue(firstTurn.getX() < 4 && firstTurn.getY() > 3);
+    assertEquals(rounded.size(), states.size());
+
+    for (int i = 0; i < rounded.size(); i++) {
+      assertEquals(rounded.get(i).position, states.get(i).pose.getTranslation());
+    }
 
     // 两弯中点仍在行进，速度不应形成一个孤立尖峰。
     double middle = states.get(13).linearVelocity;
@@ -455,7 +477,7 @@ class RoutePlannerTest {
   @Tag("course")
   @Test
   void narrowCorridorKeepsBothSidesAvailableToThePlanner() {
-    var map = NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026");
+    var map = NavigationFixture.load("2026", "2026");
     var search = new PathfindingRig(map);
 
     search.planner.start(
@@ -532,15 +554,10 @@ class RoutePlannerTest {
     Files.writeString(file, "{}");
     runSearch(root, "bad");
 
-    Files.write(file, Files.readAllBytes(Path.of("src/main/navigation/practice-v3/navgrid.json")));
+    Files.write(file, Files.readAllBytes(Path.of("src/main/navigation/practice/navgrid.json")));
     runSearch(root, "practice");
-    runSearch(root, "short");
     runSearch(root, "COMBAT_A");
     runSearch(root, "COMBAT_B");
-
-    Files.writeString(config, "world=practice\nrobotCourse=pathfind-short\n");
-    runSearch(root, "COMBAT_A-short");
-    runSearch(root, "COMBAT_B-short");
   }
 
   private static void runSearch(Path root, String scenario) throws Exception {
@@ -575,27 +592,11 @@ class RoutePlannerTest {
   public static void main(String[] args) throws Exception {
     hal();
 
-    // 用隔离的构建选择与相反的桌面参数，验证两者不会互相覆盖。
     String scenario = args[0];
-    boolean shortCourse = scenario.endsWith("short");
     Mode mode = Mode.SIM;
 
     if (scenario.startsWith("COMBAT")) {
-      mode = Mode.valueOf(scenario.split("-")[0]);
-    }
-
-    if (mode == Mode.SIM) {
-      System.setProperty("frc.field", "practice");
-
-      if (shortCourse) {
-        System.setProperty("frc.sim.course", FieldAssembly.SHORT_COURSE);
-      }
-    } else {
-      System.setProperty("frc.field", "2026");
-
-      if (!shortCourse) {
-        System.setProperty("frc.sim.course", FieldAssembly.SHORT_COURSE);
-      }
+      mode = Mode.valueOf(scenario);
     }
 
     for (int i = 0; i < 2; i++) {
@@ -609,7 +610,7 @@ class RoutePlannerTest {
                   () -> false,
                   Timer::getTimestamp,
                   state)) {
-        var grid = FieldAssembly.loadGrid(mode, layout);
+        var grid = layout.loadGrid(mode);
         var replay = PathfindingAssembly.createPlanner(Mode.REPLAY, grid, drive);
 
         assertSame(grid, replay.map());
@@ -631,28 +632,6 @@ class RoutePlannerTest {
         assertTrue(grid.ready(), grid.error());
         assertEquals(1, workers());
         assertEquals(PathfindingRig.model().limits(), route.config().limits());
-
-        if (shortCourse) {
-          assertTrue(grid.matches(FieldAssembly.PRACTICE, FieldAssembly.SHORT_COURSE));
-          assertEquals(new Pose2d(9.9, 3.1, Rotation2d.fromDegrees(-45)), grid.goal());
-
-          var start = new Translation2d(6.3, 3.1);
-          var formerBoundary = new Translation2d(5.7, 3.1);
-
-          assertTrue(route.map().isSegmentFree(formerBoundary, formerBoundary));
-          assertTrue(route.map().isSegmentFree(start, formerBoundary));
-          assertFalse(route.map().isSegmentFree(start, new Translation2d(8.25, 3.1)));
-          assertFalse(route.map().isSegmentFree(start, grid.goal().getTranslation()));
-
-          // 保留默认起点及两侧偏航起步。其余摆位用于选定短程目标时的验收。
-          navigate(route, grid.goal(), new Pose2d(start, Rotation2d.ZERO));
-          navigate(route, grid.goal(), new Pose2d(6.1, 3.3, Rotation2d.fromDegrees(10)));
-          navigate(route, grid.goal(), new Pose2d(6.5, 2.9, Rotation2d.fromDegrees(-10)));
-
-          assertEquals(1, workers());
-
-          continue;
-        }
 
         // 同一进程内再次按 Back。两个实测起点在同一格，间距超过候选允许的 10 cm。
         var start = new Pose2d(5.00079, 3.99948, Rotation2d.ZERO);

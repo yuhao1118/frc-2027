@@ -1,10 +1,11 @@
-// 从当前位姿接入单点或门序。每拍最多接一门，预检后只交付第一个停车段。
+// 从当前位姿接入单点或门序。每拍最多接一门，接到停车门就交付本段。
 // 主线程按周期记录原始点，校验后重建时间轨迹。回放走相同校验和建轨，不启动搜索。
 package frc.robot.pathplanning.planner;
 
 import com.pathplanner.lib.path.GoalEndState;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.RouteGoal;
@@ -72,7 +73,7 @@ public final class RoutePlanner {
     int interval = 0;
 
     if (path != null) {
-      interval = path.nextInterval();
+      interval = path.connectedGates() + 1;
     }
 
     grid.readInputs(requestId, interval);
@@ -116,17 +117,13 @@ public final class RoutePlanner {
   }
 
   private Poll pollLiveGoal(Pose2d pose, ChassisVelocities velocity) {
-    long before = System.nanoTime();
-    var points = grid.takeCandidate(pose.getTranslation(), map::isSegmentFree);
+    var points = grid.takeCandidate(pose.getTranslation());
 
     if (points == null) {
       return Signal.WAITING;
     }
 
-    Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
-    long build = System.nanoTime();
     var segment = generator.buildLiveGoal(points, pose, velocity, grid.goal());
-    Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(build));
 
     if (segment.isEmpty()) {
       return Signal.WAITING;
@@ -136,7 +133,7 @@ public final class RoutePlanner {
     return new Ready(segment.get());
   }
 
-  // 每拍最多接一门。所有门都接好，下一拍才做时间参数化。
+  // 每拍最多接一门。到达停车门后，下一拍定时并交付。
   private Poll pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
     if (!path.startStillValid(pose)) {
       if (grid.searching()) {
@@ -146,17 +143,14 @@ public final class RoutePlanner {
       return Signal.FAILED;
     }
 
-    long before = System.nanoTime();
-
     if (path.complete()) {
-      var segment = generator.validateAllAndBuildFirst(path, pose, velocity);
-      Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(before));
+      var segment = generator.buildSegmentGoal(path, pose, velocity);
       path = null;
       return new Ready(segment);
     }
 
     if (grid.searching()) {
-      var points = grid.takeCandidate(path.end(), path::canTraverse);
+      var points = grid.takeCandidate(path.end());
 
       if (points == null || !path.tryDetour(points)) {
         return Signal.WAITING;
@@ -168,8 +162,7 @@ public final class RoutePlanner {
       return Signal.WAITING;
     }
 
-    Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
-    Logger.recordOutput("Pathfinding/Interval", path.nextInterval() - 1);
+    Logger.recordOutput("Pathfinding/Interval", path.connectedGates());
     return Signal.WAITING;
   }
 
@@ -188,16 +181,16 @@ public final class RoutePlanner {
                 limits.maxAngularAccelerationRadPerSecSq()),
             null,
             new GoalEndState(0, goal.getRotation()));
-    var live =
-        generator.timeLiveGoal(
-            GridSearch.coordinates(path), Pose2d.ZERO, new ChassisVelocities(), goal);
+    // 库在定时时会写入节点，单点和带门两次预热不能共用对象。
+    var goalLimits = config.goalTrackingLimits();
+    var points =
+        path.getAllPathPoints().stream()
+            .map(point -> new PathPoint(point.position, null, goalLimits))
+            .toList();
+    var live = generator.timeLiveGoal(points, Pose2d.ZERO, new ChassisVelocities(), goal);
     var segment = TrajectorySegment.liveGoal(live, goal, limits);
 
     generator.timeSection(path.getAllPathPoints(), Pose2d.ZERO, new ChassisVelocities(), stop);
     return segment;
-  }
-
-  private static double elapsedMs(long start) {
-    return (System.nanoTime() - start) / 1e6;
   }
 }

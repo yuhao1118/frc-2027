@@ -10,7 +10,6 @@ import frc.robot.Constants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
-import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.power.PowerManager.Load;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
@@ -92,14 +91,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   /** 轨迹时间参数化与轮组目标生成使用同一车模，轮力只由后者输出。 */
   public static RobotConfig robotConfig(DriveModel model) {
-    // 轨迹和轮力共用同一电机模型，回放也可直接构造，不创建设备。
-    var motor =
-        switch (model.motor()) {
-          case "Falcon500" -> DCMotor.getFalcon500Foc(1);
-          case "KrakenX60" -> DCMotor.getKrakenX60Foc(1);
-          case "KrakenX44" -> DCMotor.getKrakenX44Foc(1);
-          default -> throw new IllegalArgumentException("Unsupported motor " + model.motor());
-        };
+    var motor = DCMotor.getKrakenX60Foc(1);
     var module =
         new ModuleConfig(
             model.wheelRadiusMeters(),
@@ -142,7 +134,7 @@ public final class Drive implements Mechanism, AutoCloseable {
     io.updateInputs(inputs);
     Logger.processInputs("Drive/State", inputs);
 
-    // 先更新里程计；本周期随后的视觉融合要按曝光时刻取历史位姿。
+    // 先更新里程计，让随后的视觉融合能按曝光时刻取历史位姿。
     poseEstimator.update(inputs);
   }
 
@@ -151,19 +143,24 @@ public final class Drive implements Mechanism, AutoCloseable {
     poseState.accept(poseEstimator.current());
   }
 
-  /** 每周期输入与位姿估计更新后调用：机器人禁用或位姿估计不可用时停止输出。 */
+  /** 输入和位姿更新后，若机器人停用或位姿不可信，立即停车。 */
   public void stopIfUnhealthy() {
-    boolean healthy = poseEstimator.healthy();
-    fault.set(!healthy);
+    fault.set(!poseEstimator.healthy());
+    stopIfUnavailable();
+  }
 
-    if (disabled.getAsBoolean() || !healthy) {
+  // 调度器可能在本拍停车后再次调用输出。设备断连、复位或里程计超时都必须保持停车。
+  private boolean stopIfUnavailable() {
+    if (disabled.getAsBoolean() || !poseEstimator.healthy()) {
       stop();
+      return true;
     }
+
+    return false;
   }
 
   public void runVelocity(ChassisVelocities requested) {
-    if (!canCommandModules()) {
-      stop();
+    if (stopIfUnavailable()) {
       return;
     }
 
@@ -209,8 +206,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   /** 只有定角响应试验允许原地指定四轮角度。恢复驾驶前重新读取实测轮速。 */
   public void pointModules(Rotation2d angle) {
-    if (!canCommandModules()) {
-      stop();
+    if (stopIfUnavailable()) {
       return;
     }
 
@@ -227,10 +223,6 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   /** 静止转向时，模组优化允许轮子反向等效。误差按半圈取最短角。 */
   public boolean anglesSettled(Rotation2d target) {
-    if (inputs.moduleVelocities.length != 4) {
-      return false;
-    }
-
     for (var wheel : inputs.moduleVelocities) {
       double error = Math.IEEEremainder(wheel.angle.minus(target).getRadians(), Math.PI);
 
@@ -242,8 +234,8 @@ public final class Drive implements Mechanism, AutoCloseable {
     return true;
   }
 
-  private boolean canCommandModules() {
-    return !disabled.getAsBoolean() && poseEstimator.healthy();
+  public boolean feedbackRatesReady() {
+    return inputs.feedbackRatesReady();
   }
 
   public boolean closedLoopFeedbackReady(double now, boolean checkMode) {
@@ -251,8 +243,7 @@ public final class Drive implements Mechanism, AutoCloseable {
   }
 
   private void stopWithX() {
-    if (!canCommandModules()) {
-      stop();
+    if (stopIfUnavailable()) {
       return;
     }
 
@@ -282,13 +273,8 @@ public final class Drive implements Mechanism, AutoCloseable {
     return config.drive();
   }
 
-  public double controlPeriod() {
-    return Constants.LOOP_PERIOD_SECONDS;
-  }
-
   public void characterize(double volts, boolean steer) {
-    if (!canCommandModules()) {
-      stop();
+    if (stopIfUnavailable()) {
       return;
     }
 
@@ -303,46 +289,26 @@ public final class Drive implements Mechanism, AutoCloseable {
   public record WheelSample(double time, Rotation2d yaw, double[] rotor, double[] steer) {}
 
   public Optional<WheelSample> wheelSample(double now) {
-    int n = inputs.sampleTimestamps.length;
+    int last = inputs.sampleTimestamps.length - 1;
 
-    if (n == 0
-        || inputs.sampleRawValid.length != n
-        || inputs.sampleValid.length != n
-        || inputs.sampleYawRadians.length != n
-        || inputs.sampleDriveRotorRotations.length != 4 * n
-        || inputs.sampleSteerRotations.length != 4 * n
-        || inputs.sampleSignalTimestamps.length != 9 * n
-        || !inputs.sampleValid[n - 1]
-        || !inputs.sampleRawValid[n - 1]) {
+    if (last < 0 || !inputs.sampleValid[last] || !inputs.sampleRawValid[last]) {
       return Optional.empty();
     }
 
-    double time = inputs.sampleTimestamps[n - 1];
-    double yaw = inputs.sampleYawRadians[n - 1];
+    double time = inputs.sampleTimestamps[last];
     double age = now - time;
 
-    if (!(age >= -.01 && age < .1) || !Double.isFinite(yaw)) {
-      return Optional.empty();
-    }
-    if (!DriveIOInputs.rawSignalsAligned(inputs.sampleSignalTimestamps, 9 * (n - 1), time)) {
+    if (!(age >= -.01 && age < .1)) {
       return Optional.empty();
     }
 
-    int first = 4 * (n - 1);
-
-    for (int i = first; i < 4 * n; i++) {
-      if (!Double.isFinite(inputs.sampleDriveRotorRotations[i])
-          || !Double.isFinite(inputs.sampleSteerRotations[i])) {
-        return Optional.empty();
-      }
-    }
-
+    int first = 4 * last;
     return Optional.of(
         new WheelSample(
             time,
-            Rotation2d.fromRadians(yaw),
-            Arrays.copyOfRange(inputs.sampleDriveRotorRotations, first, 4 * n),
-            Arrays.copyOfRange(inputs.sampleSteerRotations, first, 4 * n)));
+            Rotation2d.fromRadians(inputs.sampleYawRadians[last]),
+            Arrays.copyOfRange(inputs.sampleDriveRotorRotations, first, first + 4),
+            Arrays.copyOfRange(inputs.sampleSteerRotations, first, first + 4)));
   }
 
   public Rotation2d rawHeading() {

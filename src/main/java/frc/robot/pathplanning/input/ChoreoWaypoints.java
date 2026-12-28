@@ -13,7 +13,6 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.regex.Pattern;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
@@ -26,9 +25,6 @@ public final class ChoreoWaypoints {
     public String source = "";
     public String error = "";
   }
-
-  private static final Pattern LITERAL =
-      Pattern.compile("([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?)\\s*(.*)");
 
   private ChoreoWaypoints() {}
 
@@ -71,7 +67,7 @@ public final class ChoreoWaypoints {
     var raw = params.getAsJsonArray("waypoints");
     int size = raw.size();
 
-    require(size > 0 && size <= 32, "point count");
+    require(size > 0, "point count");
     var stops = new boolean[size];
     stops[size - 1] = true;
     var speed = new double[size];
@@ -113,10 +109,9 @@ public final class ChoreoWaypoints {
           require(from == to, "stop range");
           stops[from] = true;
         }
-        case "MaxVelocity" ->
-            limit(speed, from, to, value(data.getAsJsonObject("props"), "max", "m/s"));
+        case "MaxVelocity" -> limit(speed, from, to, value(data.getAsJsonObject("props"), "max"));
         case "MaxAcceleration" ->
-            limit(accel, from, to, value(data.getAsJsonObject("props"), "max", "m/s^2"));
+            limit(accel, from, to, value(data.getAsJsonObject("props"), "max"));
         default -> throw new IllegalArgumentException("unsupported " + type);
       }
     }
@@ -141,8 +136,8 @@ public final class ChoreoWaypoints {
       require(!stops[i] || face, "stop heading");
 
       // 方向只有一圈，额外的整圈数必须从编辑器原始角度保留。
-      double heading = value(w, "heading", "rad");
-      var pose = new Pose2d(value(w, "x", "m"), value(w, "y", "m"), new Rotation2d(heading));
+      double heading = value(w, "heading");
+      var pose = new Pose2d(value(w, "x"), value(w, "y"), new Rotation2d(heading));
 
       if (i > 0) {
         require(
@@ -184,25 +179,13 @@ public final class ChoreoWaypoints {
     return number;
   }
 
-  // 编辑器在表达式无法求值时可能保留旧 val。只接受可核对的常量，不执行表达式。
-  private static double value(JsonObject object, String key, String unit) {
-    var field = object.getAsJsonObject(key);
-    var val = field.getAsJsonPrimitive("val");
-    String expression = field.get("exp").getAsString().trim();
-    var literal = LITERAL.matcher(expression);
-
-    require(val.isNumber() && literal.matches(), key);
-    var suffix = literal.group(2).replace(" ", "");
-    double expected = Double.parseDouble(literal.group(1));
-
-    if (unit.equals("rad") && suffix.equals("deg")) {
-      expected = Math.toRadians(expected);
-    } else {
-      require(suffix.equals(unit), key + " unit");
-    }
-
+  // Choreo 保存的 val 已是 SI 数值，exp 只供编辑器显示。
+  private static double value(JsonObject object, String key) {
+    var val = object.getAsJsonObject(key).getAsJsonPrimitive("val");
+    require(val.isNumber(), key);
     double number = val.getAsDouble();
-    require(Double.isFinite(number) && Math.abs(number - expected) <= 1e-9, key + " stale");
+    require(Double.isFinite(number), key);
+
     return number;
   }
 

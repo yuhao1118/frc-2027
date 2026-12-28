@@ -59,8 +59,9 @@ public final class Practice {
       layout.markCircle(cone.x(), cone.y(), CONE_RADIUS);
     }
 
-    for (var spot : PracticeStart.values()) {
-      layout.markCircle(spot.start().x(), spot.start().y(), .10);
-    }
+    // 双八字、冲刺和蛇形练习的摆车标记。
+    layout.markCircle(4, 4, .10);
+    layout.markCircle(2, 1, .10);
+    layout.markCircle(1, 5, .10);
   }
 }

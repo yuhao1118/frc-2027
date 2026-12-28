@@ -32,10 +32,9 @@
 | 摆位 | 车心 (m) | 桌面启动时可加 |
 | --- | --- | --- |
 | 黄色十字 | (5,4) | `-Dfrc.sim.pose=5,4,0` |
-| 短程寻路 | (6.3,3.1) | `-Pcourse=pathfind-short`，目标 (9.9,3.1,−45°)，后镜朝向 12 号标签。仅 3、4、11、12 号标签。复用全场地图与运动约束，地面标线不限制寻路范围 |
-| S | (4,4) | `-Pcourse=double-eight` |
-| P | (2,1) | `-Pcourse=sprint` |
-| L | (1,5) | `-Pcourse=slalom` |
+| S | (4,4) | `-Dfrc.sim.pose=4,4,0` |
+| P | (2,1) | `-Dfrc.sim.pose=2,1,0` |
+| L | (1,5) | `-Dfrc.sim.pose=1,5,0` |
 
 ## 现场怎样摆
 
@@ -59,10 +58,10 @@
 | 11、12 | 8.60 | 3.35、4.65 | 1.30 | +X |
 | 13、14 | 2、6 | 8.043 | 1.30 | −Y |
 
-[practice-v3.json](practice-v3.json) 是机器人与场地共用的 WPILib 标签布局。实车练习前由现场负责人备份各相机的赛季配置，在 PhotonVision 导入同一份文件，核对 ID、朝向、标签尺寸与已知点的原始观测。换场时，机器人和相机须一起切到[核对过的场地布局](../../../src/main/deploy/README.md#换车和打包)，再从已知点核对原始解算。不同场地的同号标签很容易混淆。
+[practice-v3.json](../../../src/main/navigation/practice/practice-v3.json) 是机器人与场地共用的 WPILib 标签布局。实车练习前由现场负责人备份各相机的赛季配置，在 PhotonVision 导入同一份文件，核对 ID、朝向、标签尺寸与已知点的原始观测。换场时，机器人和相机须一起切到[核对过的场地布局](../../../src/main/deploy/README.md#换车和打包)，再从已知点核对原始解算。不同场地的同号标签很容易混淆。
 
 ## 怎么复现一次练习
 
-记录地图版号、标签实测偏差、起点误差、车型、轮径、梁高、当前电池和 DS 选择。车轮磨损由车辆参数决定，同一张图各处抓地一致。调整[软桩和标线](Practice.java)、[起点](PracticeStart.java)或[坡和立柱](Obstacles.java)后，一起复核这张摆场图、AdvantageScope 模型和旧路线的净空。换车或改路线到[机器人工程](../../../src/main/deploy/README.md)处理。全部用模拟驾驶站复跑后，另记实车试验条件。
+记录地图版号、标签实测偏差、起点误差、车型、轮径、梁高、当前电池和 DS 选择。车轮磨损由车辆参数决定，同一张图各处抓地一致。调整[软桩和标线](Practice.java)、[默认摆位](../../robots/combat-a/java/combata/world/WorldOptions.java)或[坡和立柱](Obstacles.java)后，一起复核这张摆场图、AdvantageScope 模型和旧路线的净空。换车或改路线到[机器人工程](../../../src/main/deploy/README.md)处理。全部用模拟驾驶站复跑后，另记实车试验条件。
 
 复盘时在同一时间看车轮、陀螺仪、相机观测与融合位置。实地可用固定机位记录车身相对标线的位置，对齐日志中的同一次起停。地面练习无须搭坡。

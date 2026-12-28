@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import combata.installation.ChassisAssembly;
 import combata.world.WorldOptions.Exercise;
-import frc.robot.field.FieldConstants;
+import frc.robot.field.FieldDefinition;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.List;
 import java.util.Properties;
@@ -18,22 +18,14 @@ import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import practice.Practice;
-import practice.PracticeStart;
 
 class WorldOptionsTest {
-  static Properties practiceOptions() {
-    var properties = new Properties();
-    properties.setProperty("frc.field", "practice");
-    return properties;
-  }
+  private static final FieldDefinition PRACTICE = FieldDefinition.forWorld("practice");
 
   @Tag("world")
   @Test
-  void manualWorldFollowsTheBuildUnlessOverridden() {
-    assertEquals(
-        FieldConstants.DEFAULT_FIELD,
-        WorldOptions.parse(Exercise.MANUAL, new Properties()).world());
-    assertEquals("practice", WorldOptions.parse(Exercise.MANUAL, practiceOptions()).world());
+  void manualWorldFollowsTheBuild() {
+    assertSame(FieldDefinition.selected(), WorldOptions.read(Exercise.MANUAL).definition());
   }
 
   @Tag("world")
@@ -62,139 +54,93 @@ class WorldOptionsTest {
 
   @Tag("world")
   @Test
-  void shortCourseLoadsLocalTagsInTheSameWorldAndHonorsExplicitPlacement() {
-    var props = practiceOptions();
-    props.setProperty("frc.sim.course", "pathfind-short");
-    var options = WorldOptions.parse(Exercise.STANDARD, props);
-
-    assertTrue(options.shortCourse());
-    assertEquals(Practice.VERSION, options.layoutId());
-    assertEquals(new Pose2d(6.3, 3.1, Rotation2d.ZERO), options.initialPose());
-
-    var field = options.definition().loadField();
-
-    assertEquals(
-        List.of(3, 4, 11, 12), field.getTags().stream().map(t -> t.getID()).sorted().toList());
-    assertNotSame(field, options.definition().loadField());
-
-    props.setProperty("frc.sim.pose", "5.7,3.1,0");
-    assertEquals(5.7, WorldOptions.parse(Exercise.MANUAL, props).initialPose().getX());
-
-    props.setProperty("frc.field", "2025");
-    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
-  }
-
-  @Tag("world")
-  @Test
   void opticalChangesAreConfinedToTheirTrial() {
-    var p = practiceOptions();
+    var p = new Properties();
     p.setProperty("frc.sim.condition", "reverse");
 
-    assertEquals("reverse", WorldOptions.parse(Exercise.VISION, p).condition());
-    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, p));
-    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.OPTICS, p));
+    assertEquals("reverse", WorldOptions.parse(Exercise.VISION, p, PRACTICE).condition());
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, p, PRACTICE));
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.OPTICS, p, PRACTICE));
 
     p.setProperty("frc.sim.condition", "blind");
 
-    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.VISION, p));
-    assertEquals("blind", WorldOptions.parse(Exercise.OPTICS, p).condition());
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.VISION, p, PRACTICE));
+    assertEquals("blind", WorldOptions.parse(Exercise.OPTICS, p, PRACTICE).condition());
   }
 
   @Tag("world")
   @Test
   void selectsOnlyCompatibleWorlds() {
-    var properties = practiceOptions();
-    assertEquals("practice", WorldOptions.parse(Exercise.STANDARD, properties).world());
-
-    properties.setProperty("frc.field", "phoenix");
-    assertThrows(
-        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.GRIP, properties));
-
-    for (String key :
-        new String[] {
-          "condition", "battery", "trial", "pace", "course", "defender", "seed", "pose", "wheelGrip"
-        }) {
-      var invalid = practiceOptions();
+    for (String key : new String[] {"condition", "battery", "seed", "pose", "wheelGrip"}) {
+      var invalid = new Properties();
       invalid.setProperty("frc.sim." + key, "invalid");
 
       assertThrows(
-          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, invalid), key);
+          IllegalArgumentException.class,
+          () -> WorldOptions.parse(Exercise.MANUAL, invalid, PRACTICE),
+          key);
     }
   }
 
   @Tag("world")
   @Test
-  void pathfindingKeepsHistoricalWorldsSeparateFromPractice() {
-    var props = practiceOptions();
-    assertThrows(
-        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.PATHFIND, props));
+  void pathfindingStartsAtTheSelectedWorldsDefaultPose() {
+    var props = new Properties();
+    var practice = WorldOptions.parse(Exercise.PATHFIND, props, PRACTICE);
+    assertEquals(new Pose2d(5, 4, Rotation2d.ZERO), practice.initialPose());
+    assertEquals(14, practice.definition().loadField().getTags().size());
+    assertEquals(
+        new Pose2d(1.2, 4, Rotation2d.ZERO),
+        WorldOptions.parse(Exercise.THREE_POST, props, PRACTICE).initialPose());
 
     for (var expected :
         List.of(
             Fields.FRC_2024_CRESCENDO,
             Fields.FRC_2025_REEFSCAPE_WELDED,
             Fields.FRC_2026_REBUILT_WELDED)) {
-      props.setProperty("frc.field", expected.season);
-      props.setProperty("frc.sim.pose", "2.25,4.05,0");
-      var options = WorldOptions.parse(Exercise.PATHFIND, props);
+      var definition = FieldDefinition.forWorld(expected.season);
+      var options = WorldOptions.parse(Exercise.PATHFIND, props, definition);
 
-      assertEquals("sim-" + expected.name(), options.layoutId());
-      assertEquals(2.25, options.initialPose().getX());
-      assertThrows(
-          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.STANDARD, props));
+      assertEquals(expected.name(), options.layoutId());
+      assertEquals(new Pose2d(2.25, 4.05, Rotation2d.ZERO), options.initialPose());
+      assertEquals(
+          options.initialPose(),
+          WorldOptions.parse(Exercise.THREE_POST, props, definition).initialPose());
     }
   }
 
   @Tag("world")
   @Test
   void acceptsOnlyTheSelectedPowerExperiment() {
-    var props = practiceOptions();
-    var base = WorldOptions.parse(Exercise.POWER, props);
+    var props = new Properties();
+    var base = WorldOptions.parse(Exercise.POWER, props, PRACTICE);
 
     assertEquals("agm", base.battery());
 
     props.setProperty("frc.sim.condition", "partial");
 
-    assertEquals("partial", WorldOptions.parse(Exercise.POWER, props).condition());
-    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.GRIP, props));
+    assertEquals("partial", WorldOptions.parse(Exercise.POWER, props, PRACTICE).condition());
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.GRIP, props, PRACTICE));
 
     props.setProperty("frc.sim.battery", "wpilib");
-    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.POWER, props));
-  }
-
-  @Tag("world")
-  @Test
-  void manualPlacementsStayAvailableWithoutARoute() {
-    try (var arena = new MujocoWorld(PhysicsLoop.STEP)) {
-      var layout = new ArenaLayout(Practice.LENGTH, Practice.WIDTH, arena);
-      Practice.build(layout, false);
-
-      for (var course : PracticeStart.values()) {
-        var properties = practiceOptions();
-        properties.setProperty("frc.sim.course", course.id());
-        var pose = WorldOptions.parse(Exercise.MANUAL, properties).initialPose();
-
-        assertEquals(course.start().x(), pose.getX());
-        assertEquals(course.start().y(), pose.getY());
-
-        WorldAssembly.place(
-            layout, course.id(), pose, ChassisAssembly.nominal(DriveConfig.combatA()));
-        assertThrows(
-            IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.RESTART, properties));
-      }
-    }
+    assertThrows(
+        IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.POWER, props, PRACTICE));
   }
 
   @Tag("world")
   @Test
   void physicalTiresDoNotChangeControlOrNominalChassis() {
     var config = DriveConfig.combatA();
-    var defaults = WorldOptions.parse(Exercise.MANUAL, practiceOptions());
+    var defaults = WorldOptions.parse(Exercise.MANUAL, new Properties(), PRACTICE);
 
     assertEquals(100, defaults.frameClearanceMm());
     assertEquals(ChassisAssembly.nominal(config), WorldAssembly.chassis(config, defaults));
 
-    var props = practiceOptions();
+    var props = new Properties();
     props.setProperty("frc.sim.wheelGrip", "0.8");
     props.setProperty("frc.sim.wheelWearMm", "1");
     props.setProperty("frc.sim.frameClearanceMm", "44.45");
@@ -202,7 +148,7 @@ class WorldOptionsTest {
     for (var kind :
         List.of(
             Exercise.MANUAL, Exercise.GRIP, Exercise.POWER, Exercise.OPTICS, Exercise.CONTACT)) {
-      var options = WorldOptions.parse(kind, props);
+      var options = WorldOptions.parse(kind, props, PRACTICE);
       var spec = WorldAssembly.chassis(config, options);
 
       assertEquals(.96, spec.friction(), 1e-10);
@@ -216,23 +162,22 @@ class WorldOptionsTest {
     props.setProperty("frc.sim.condition", "heavy");
     assertEquals(
         46.2 * 1.2,
-        WorldAssembly.chassis(config, WorldOptions.parse(Exercise.GRIP, props)).massKg());
+        WorldAssembly.chassis(config, WorldOptions.parse(Exercise.GRIP, props, PRACTICE)).massKg());
 
     props.setProperty("frc.sim.condition", "weak");
-    assertEquals(.8, WorldOptions.parse(Exercise.POWER, props).tires().grip());
+    assertEquals(.8, WorldOptions.parse(Exercise.POWER, props, PRACTICE).tires().grip());
 
     props.remove("frc.sim.condition");
     props.setProperty("frc.sim.wheelWearMm", "5");
     props.setProperty("frc.sim.wheelGrip", "0.0001");
-    props.setProperty("frc.field", "2025");
-
-    assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> WorldOptions.parse(Exercise.MANUAL, props, FieldDefinition.forWorld("2025")));
 
     props.remove("frc.sim.frameClearanceMm");
 
     for (String year : List.of("2024", "2025", "2026")) {
-      props.setProperty("frc.field", year);
-      var old = WorldOptions.parse(Exercise.MANUAL, props);
+      var old = WorldOptions.parse(Exercise.MANUAL, props, FieldDefinition.forWorld(year));
 
       assertEquals(5, old.tires().wearMm());
       assertEquals(.0001, old.tires().grip());
@@ -243,24 +188,20 @@ class WorldOptionsTest {
   @Test
   void rejectsInvalidTiresOrFrameBeforeRobotStartup() {
     for (String key : List.of("wheelGrip", "wheelWearMm", "frameClearanceMm")) {
-      var props = practiceOptions();
+      var props = new Properties();
 
       for (String value : List.of("", "NaN", "unknown", "Infinity", "-1")) {
         props.setProperty("frc.sim." + key, value);
         assertTrue(
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> WorldOptions.parse(Exercise.MANUAL, props))
+                    () -> WorldOptions.parse(Exercise.MANUAL, props, PRACTICE))
                 .getMessage()
                 .contains(key));
       }
 
       props.setProperty("frc.sim." + key, "1");
-      assertDoesNotThrow(() -> WorldOptions.parse(Exercise.STANDARD, props));
-
-      props.setProperty("frc.field", "phoenix");
-      assertThrows(
-          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, props));
+      assertDoesNotThrow(() -> WorldOptions.parse(Exercise.STANDARD, props, PRACTICE));
     }
 
     for (String pair :
@@ -270,13 +211,15 @@ class WorldOptionsTest {
             "wheelWearMm=5.01",
             "frameClearanceMm=0",
             "frameClearanceMm=1")) {
-      var props = practiceOptions();
+      var props = new Properties();
       props.setProperty("frc.sim.wheelWearMm", "1");
       var split = pair.split("=");
       props.setProperty("frc.sim." + split[0], split[1]);
 
       assertThrows(
-          IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.GRIP, props), pair);
+          IllegalArgumentException.class,
+          () -> WorldOptions.parse(Exercise.GRIP, props, PRACTICE),
+          pair);
     }
   }
 
@@ -296,19 +239,19 @@ class WorldOptionsTest {
           "2,2,Infinity",
           "25,4,0"
         }) {
-      var properties = practiceOptions();
+      var properties = new Properties();
       properties.setProperty("frc.sim.pose", pose);
 
       assertThrows(
           IllegalArgumentException.class,
-          () -> place(WorldOptions.parse(Exercise.MANUAL, properties)),
+          () -> place(WorldOptions.parse(Exercise.MANUAL, properties, PRACTICE)),
           pose);
     }
 
     for (String pose : new String[] {"11.5,4,0", "8,2.3,90", "8,5.7,180", "2,2,0", "15.2,4,45"}) {
-      var properties = practiceOptions();
+      var properties = new Properties();
       properties.setProperty("frc.sim.pose", pose);
-      place(WorldOptions.parse(Exercise.MANUAL, properties));
+      place(WorldOptions.parse(Exercise.MANUAL, properties, PRACTICE));
     }
   }
 

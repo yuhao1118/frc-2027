@@ -1,9 +1,8 @@
-// 把已核准的单目标折线或带门区间变成 PathPlanner 时间轨迹。
+// 把搜索得到的单目标折线或带门区间变成 PathPlanner 时间轨迹。
 // 单目标可以修圆，带门区间保留切向、朝向与逐点约束。这里不持有搜索或跟随进度。
 package frc.robot.pathplanning.planner;
 
 import static frc.robot.pathplanning.input.TrajectoryConfig.GOAL_TOLERANCE_METERS;
-import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_STABLE_SECONDS;
 
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPoint;
@@ -15,7 +14,6 @@ import frc.robot.pathplanning.planner.TrajectorySegment.Timed;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.BiPredicate;
 import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -40,59 +38,55 @@ final class TrajectoryGenerator {
 
   Optional<TrajectorySegment> buildLiveGoal(
       Translation2d[] raw, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-    var timed = timeLiveGoal(raw, start, velocity, goal);
+    var positions = raw.clone();
+    positions[0] = start.getTranslation();
+    var points = smooth(positions);
 
-    if (!validTrajectory(timed.path(), start, goal, map::isSegmentFree)) {
+    if (!clear(points)) {
+      points.clear();
+
+      for (var position : positions) {
+        points.add(new PathPoint(position, null, goalLimits));
+      }
+
+      if (!clear(points)) {
+        return Optional.empty();
+      }
+    }
+
+    var last = points.getLast().position;
+    var end = goal.getTranslation();
+
+    if (!last.equals(end) && !map.isSegmentFree(last, end)) {
+      return Optional.empty();
+    }
+
+    var timed = timeLiveGoal(points, start, velocity, goal);
+
+    if (!validTrajectory(timed.path(), start, goal)) {
       return Optional.empty();
     }
 
     return Optional.of(TrajectorySegment.liveGoal(timed, goal, model.limits()));
   }
 
-  TrajectorySegment validateAllAndBuildFirst(
+  TrajectorySegment buildSegmentGoal(
       GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
-    TrajectorySegment first = null;
-    double budget = 0;
+    var points = path.newPoints(start);
+    var stop = path.finish();
+    var timed = timeSection(points, start, velocity, stop);
 
-    for (var section : path.sections()) {
-      var points = section.newPoints(start);
-
-      if (points.size() < 3) {
-        throw new IllegalArgumentException("join");
-      }
-
-      var stop = section.finish();
-      var timed = timeSection(points, start, velocity, stop);
-
-      if (!validTrajectory(timed.path(), start, stop.pose(), path::canTraverse)
-          || !respectsSegmentLimits(timed.path(), points)) {
-        throw new IllegalArgumentException("invalid trajectory at " + section.stopNumber());
-      }
-
-      // 每段都要付出一次停稳时间。预检的后续段不能用于停车后的再出发。
-      var gates = section.buildGates(timed.path());
-      budget += timed.path().getTotalTimeSeconds() + SETTLE_STABLE_SECONDS;
-
-      if (budget > model.budgetSeconds()) {
-        throw new IllegalArgumentException("route duration");
-      }
-
-      if (first == null) {
-        first = TrajectorySegment.segmentGoal(timed, gates);
-      }
-
-      start = stop.pose();
-      velocity = new ChassisVelocities();
+    if (!validTrajectory(timed.path(), start, stop.pose())
+        || !respectsSegmentLimits(timed.path(), points)) {
+      throw new IllegalArgumentException("invalid segment");
     }
 
-    return first;
+    return TrajectorySegment.segmentGoal(timed, path.buildGates(timed.path()));
   }
 
-  // 预热也会调用。只有 buildLiveGoal 验完全程后，单目标才可交给命令。
-  Timed timeLiveGoal(Translation2d[] raw, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-    var positions = raw.clone();
-    positions[0] = start.getTranslation();
-    var points = smoothIfClear(positions);
+  // 两种定时都保留输入节点的位置，通行检查已在最终几何确定后完成。
+  Timed timeLiveGoal(
+      List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
     var profile = new SpeedProfile(points, velocity, goal.getRotation(), model);
 
     profile.limitForBrakingAndTurns();
@@ -100,7 +94,6 @@ final class TrajectoryGenerator {
     return new Timed(profile.generate(start.getRotation()), Optional.empty());
   }
 
-  // 余段预检共用本方法。停车后须按实测重建，不能沿用预检结果。
   Timed timeSection(List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Point stop) {
     var profile = new SpeedProfile(points, velocity, stop.pose().getRotation(), model);
     profile.limitForBrakingAndTurns();
@@ -115,13 +108,8 @@ final class TrajectoryGenerator {
     return new Timed(path, Optional.of(spin));
   }
 
-  private boolean validTrajectory(
-      PathPlannerTrajectory trajectory,
-      Pose2d pose,
-      Pose2d goal,
-      BiPredicate<Translation2d, Translation2d> allowed) {
+  private boolean validTrajectory(PathPlannerTrajectory trajectory, Pose2d pose, Pose2d goal) {
     double lastTime = -1;
-    var previous = pose.getTranslation();
 
     for (var state : trajectory.getStates()) {
       if (!Double.isFinite(state.timeSeconds)
@@ -131,21 +119,19 @@ final class TrajectoryGenerator {
           || !Double.isFinite(state.fieldSpeeds.vy)
           || !Double.isFinite(state.fieldSpeeds.omega)
           || !Double.isFinite(state.linearVelocity)
-          || !allowed.test(previous, state.pose.getTranslation())) {
+          || !Double.isFinite(state.pose.getX())
+          || !Double.isFinite(state.pose.getY())) {
         return false;
       }
 
       lastTime = state.timeSeconds;
-      previous = state.pose.getTranslation();
     }
 
-    // 末样本仍可能与真终点有间隙，走完全部状态后还要查这条短线。
     var last = trajectory.getEndState().pose;
     return lastTime > 0
         && trajectory.getInitialPose().equals(pose)
-        && previous.getDistance(goal.getTranslation()) <= GOAL_TOLERANCE_METERS
-        && Math.abs(last.getRotation().minus(goal.getRotation()).getRadians()) <= 1e-6
-        && allowed.test(previous, goal.getTranslation());
+        && last.getTranslation().getDistance(goal.getTranslation()) <= GOAL_TOLERANCE_METERS
+        && Math.abs(last.getRotation().minus(goal.getRotation()).getRadians()) <= 1e-6;
   }
 
   private boolean respectsSegmentLimits(PathPlannerTrajectory trajectory, List<PathPoint> points) {
@@ -228,7 +214,20 @@ final class TrajectoryGenerator {
     }
   }
 
-  private List<PathPoint> smoothIfClear(Translation2d[] positions) {
+  private boolean clear(List<PathPoint> points) {
+    for (int i = 1; i < points.size(); i++) {
+      var a = points.get(i - 1).position;
+      var b = points.get(i).position;
+
+      if (a.getDistance(b) < 1e-6 || !map.isSegmentFree(a, b)) {
+        return false;
+      }
+    }
+
+    return true;
+  }
+
+  List<PathPoint> smooth(Translation2d[] positions) {
     var alongPath =
         new InterpolatingTreeMap<Double, Translation2d>(
             InverseInterpolator.forDouble(), Translation2d::interpolate);
@@ -262,19 +261,6 @@ final class TrajectoryGenerator {
       }
 
       var position = sum.div(2 * span + 1);
-      var previous = points.getLast().position;
-
-      // 平滑可能切过障碍。任何一段不安全就使用整条已核准的原折线。
-      if (previous.getDistance(position) < 1e-6 || !map.isSegmentFree(previous, position)) {
-        points.clear();
-
-        for (var original : positions) {
-          points.add(new PathPoint(original, null, goalLimits));
-        }
-
-        break;
-      }
-
       points.add(new PathPoint(position, null, goalLimits));
     }
 

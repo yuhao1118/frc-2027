@@ -5,8 +5,7 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.drive.DriveResponse.Maneuver;
-import frc.robot.field.FieldAssembly.Grid;
-import frc.robot.field.FieldDefinition;
+import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.Arrays;
@@ -27,7 +26,6 @@ class DriveResponseTest extends DriveUtilityFixture {
       new Sensors() {
         @Override
         void sample(DriveIOInputs in) {
-          in.setupVerified = true;
           in.moduleVelocities = new SwerveModuleVelocity[4];
           Arrays.setAll(in.moduleVelocities, i -> new SwerveModuleVelocity(0, Rotation2d.ZERO));
           Arrays.fill(in.feedbackStatus, "OK");
@@ -48,7 +46,7 @@ class DriveResponseTest extends DriveUtilityFixture {
     return start(action, NavigationFixture.practice());
   }
 
-  private DriveResponse start(Maneuver action, Grid grid) {
+  private DriveResponse start(Maneuver action, FieldGrid grid) {
     var command = new DriveResponse(action, drive, pose, grid, Timer::getTimestamp);
     scheduler.schedule(command);
     tick();
@@ -83,12 +81,9 @@ class DriveResponseTest extends DriveUtilityFixture {
   @Test
   void faultStopsBeforeAnyNewTarget() {
     // 反馈在定角和直行分流前检查。每个动作都要验证故障当拍没有新请求。
-    assertFeedbackFault(Maneuver.STEER, in -> in.setupVerified = false);
     assertFeedbackFault(Maneuver.STEER, in -> in.controlMode[5] = "DisabledOutput");
     assertFeedbackFault(Maneuver.FORWARD, in -> in.feedbackStatus[3] = "Missing");
-    assertFeedbackFault(Maneuver.FORWARD, in -> in.feedbackFrequencyHz[1] = 50);
     assertFeedbackFault(Maneuver.REVERSE, in -> in.feedbackTimestampSeconds[31] -= .2);
-    assertFeedbackFault(Maneuver.REVERSE, in -> in.moduleVelocities = new SwerveModuleVelocity[0]);
   }
 
   private void assertFeedbackFault(Maneuver action, Consumer<DriveIOInputs> invalid) {
@@ -132,19 +127,19 @@ class DriveResponseTest extends DriveUtilityFixture {
     assertEquals("NOT_READY", start(Maneuver.FORWARD).result());
 
     drive.resetPose(new Pose2d(4, 2, Rotation2d.ZERO));
-    var season = NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026");
-    var wrong =
-        NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "practice-v3");
-    var shortCourse = NavigationFixture.load("practice-v3", "practice-v3", true);
+    var season = NavigationFixture.load("2026", "2026");
+    var wrong = NavigationFixture.load("2026", "practice");
 
     assertTrue(season.ready());
-    assertTrue(shortCourse.ready());
     assertFalse(wrong.ready());
 
-    for (var grid : List.of(season, shortCourse, wrong)) {
+    for (var grid : List.of(season, wrong)) {
       assertEquals("NOT_READY", start(Maneuver.STEER, grid).result());
       assertTrue(sensors.odometry.stopped);
     }
+
+    sensors.change = in -> in.feedbackFrequencyHz[1] = 50;
+    assertEquals("FEEDBACK_FAULT", start(Maneuver.FORWARD).result());
 
     sensors.change = in -> in.torqueCurrentAmps[4] = Double.NaN;
 

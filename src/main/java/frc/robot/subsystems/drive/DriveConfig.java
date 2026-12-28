@@ -17,7 +17,6 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
 
   private static final String COMBAT_A_ID = "6766-A";
   private static final String COMBAT_B_ID = "12429-B";
-  private static final String COMBAT_A_DRIVE_MOTOR = "KrakenX60";
 
   /** SI 单位的控制与物理参数；轮组平移固定按 FL/FR/BL/BR。 */
   public record DriveModel(
@@ -73,54 +72,47 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
   }
 
   public static DriveConfig combatA() {
-    return new DriveConfig(
+    return testChassis(
         COMBAT_A_ID,
-        "test-chassis-20261220",
-        new DriveModel(
-            COMBAT_A_DRIVE_MOTOR,
-            46.2,
-            10.11099365,
-            TunerConstants6766.FrontLeft.WheelRadius,
-            TunerConstants6766.FrontLeft.DriveMotorGearRatio,
-            TunerConstants6766.FrontLeft.SteerMotorGearRatio,
-            TunerConstants6766.FrontLeft.CouplingGearRatio,
-            List.of(
-                location(TunerConstants6766.FrontLeft),
-                location(TunerConstants6766.FrontRight),
-                location(TunerConstants6766.BackLeft),
-                location(TunerConstants6766.BackRight)),
-            5.21,
-            5.21,
-            12.22,
-            1.2,
-            TunerConstants6766.FrontLeft.SlipCurrent,
-            12,
-            false,
-            true));
+        TunerConstants6766.FrontLeft,
+        TunerConstants6766.FrontRight,
+        TunerConstants6766.BackLeft,
+        TunerConstants6766.BackRight);
   }
 
   public static DriveConfig combatB() {
-    return new DriveConfig(
+    return testChassis(
         COMBAT_B_ID,
+        TunerConstants12429.FrontLeft,
+        TunerConstants12429.FrontRight,
+        TunerConstants12429.BackLeft,
+        TunerConstants12429.BackRight);
+  }
+
+  private static DriveConfig testChassis(
+      String id,
+      SwerveModuleConstants<?, ?, ?> frontLeft,
+      SwerveModuleConstants<?, ?, ?> frontRight,
+      SwerveModuleConstants<?, ?, ?> backLeft,
+      SwerveModuleConstants<?, ?, ?> backRight) {
+    return new DriveConfig(
+        id,
         "test-chassis-20261220",
         new DriveModel(
             "KrakenX60",
             46.2,
             10.11099365,
-            TunerConstants12429.FrontLeft.WheelRadius,
-            TunerConstants12429.FrontLeft.DriveMotorGearRatio,
-            TunerConstants12429.FrontLeft.SteerMotorGearRatio,
-            TunerConstants12429.FrontLeft.CouplingGearRatio,
+            frontLeft.WheelRadius,
+            frontLeft.DriveMotorGearRatio,
+            frontLeft.SteerMotorGearRatio,
+            frontLeft.CouplingGearRatio,
             List.of(
-                location(TunerConstants12429.FrontLeft),
-                location(TunerConstants12429.FrontRight),
-                location(TunerConstants12429.BackLeft),
-                location(TunerConstants12429.BackRight)),
-            5.21,
-            5.21,
+                location(frontLeft), location(frontRight), location(backLeft), location(backRight)),
+            5.21, // 驾驶限速，独立于轮组物理极速。
+            frontLeft.SpeedAt12Volts,
             12.22,
             1.2,
-            TunerConstants12429.FrontLeft.SlipCurrent,
+            frontLeft.SlipCurrent,
             12,
             false,
             true));

@@ -66,10 +66,6 @@ public final class GatedTrajectoryFollower {
     velocityControl = new TrajectoryVelocity(feedback);
   }
 
-  public Gains feedback() {
-    return velocityControl.feedback();
-  }
-
   /** 一次只跟一段。成功或超时后，由命令停车并丢弃本段跟随器。 */
   public Step step(double now, Pose2d pose, ChassisVelocities measured) {
     var gate = gates.get(gateIndex);

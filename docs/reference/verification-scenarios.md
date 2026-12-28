@@ -79,53 +79,46 @@
 
 ### 历年场地
 
-历年场地支持手动驾驶、`arena-field`、`arena-passage` 和下方两项年度寻路。`arena-passage` 和年度寻路必须明确选择 2024、2025 或 2026。其余整车场景沿用各自的场地限制。
+历年场地支持手动驾驶、`arena-field`、`arena-passage`、自动菜单、单点、Back 和三桩。`arena-passage` 需要选择 2024、2025 或 2026。其余整车场景沿用各自的场地限制。
 
 ```sh
-./gradlew simAcceptance -Pscenario=arena-field -PsimWorld=2025
-./gradlew simAcceptance -Pscenario=arena-passage -PsimWorld=2025
+./gradlew simAcceptance -Pscenario=arena-field -Pworld=2025
+./gradlew simAcceptance -Pscenario=arena-passage -Pworld=2025
 ```
 
 把年份换成 2024 或 2026 即可重跑。第一条要求车撞到图纸上的固定实体，最大前进位置距手算车心 ≤25 mm，并能退离。第二条从开口前向 +X 直行，要求越过远侧截面、全程不碰、松杆后停稳。两条都核对当年的原生标签和内框。换年度不重用训练路线。具体尺寸和近似见[地面结构](../../specs/20261221-frc-simulation/research.md#历年地面结构如何复核)。
 
 ### 动态寻路
 
-用 `./gradlew simAcceptance -Pscenario=pathfind-menu -PsimWorld=practice` 核对菜单。完整练习图 Auto 2 项（单点、三桩），短程和年度图 Auto 1 项（单点）。三种场地均有 12 项 Utility 和 1 项 Teleop。切换单点 → 三桩 → 重连 → 单点 → Teleop，检查预览清空、错误模式和无效 ID。旧 Utility ID 不得预览或启动同名 Auto。
+练习场与年度场地使用相同的场景名。实车包和 SIM 都读取[场地选择](../../src/main/deploy/README.md#动态寻路和地图)。`-Pworld` 会覆盖同一次构建的选择。下面命令只启动桌面仿真。
 
-短程从 (6.3,3.1,0°) 到 (9.9,3.1,−45°)，仅保留 3、4、11、12 号标签。车头向右偏 45° 停车，让后镜看向 12 号标签。使用训练场原图和全场通用约束，检查绕岛、实体净距和停车。局部标签不可见时拒绝运动。以下命令均在桌面运行。
-
-```sh
-./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short
-./gradlew simAcceptance -Pscenario=pathfind-teleop -Pcourse=pathfind-short
-./gradlew simAcceptance -Pscenario=pathfind-cancel -Pcourse=pathfind-short
-./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short "-Dfrc.sim.pose=6.1,3.3,10"
-./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short "-Dfrc.sim.pose=6.5,2.9,-10"
-./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short "-Dfrc.sim.pose=5.7,3.1,0"
-./gradlew simAcceptance -Pscenario=pathfind-blind -Pcourse=pathfind-short "-Dfrc.sim.pose=2,1,180"
-```
-
-下面验证普通场地。
-
-训练场蓝方的 `practice-three-post` 从实际定位接入。默认摆位在框外，请显式传入框内的合理位置。检查北向入口，按顺序穿过 15 个测量门，在第 16 门稳定停车。按真值累计车头转角，要求八字绕行期间连续自转六圈，累计角度误差不超过 1.5°。保留接入全程，按首门拆分比较。判据见[独立检查](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
-
-蓝方在禁用时确认位置。在 Auto 选 `practice-pathfind`，手动等车停稳再按住 Back。定位精度看 `RobotState/Pose/Precise`，就绪、阶段和退出结果见[日志](logging.md#动态寻路)。换年度要重启进程，障碍图和目标按[场地](../../src/main/deploy/README.md#动态寻路和地图)自动选好。
+| 场景 | 默认摆位与目标 | 判读重点 |
+| --- | --- | --- |
+| `pathfind-menu` | 禁用时切换选项，断站重连 | 全部场地都有单点和三桩两个 Auto。另有 12 项 Utility 和 1 项 Teleop。核对无效 ID、预览清空和重选 |
+| `pathfind-auto`、`pathfind-teleop` | 练习场从 (5,4) 到 (15.2,4)，年度从 (2.25,4.05) 到 (7.25,4.05)，朝向均为 0° | 蓝方等待 `RobotState/Pose/Precise`。在 Auto 选 `practice-pathfind`，或在手动驾驶中停稳并按住 Back。对照[同一组日志](logging.md#动态寻路) |
+| `pathfind-three-post`、`restart` | 从练习场放线框 (1.20,4,0°) 接入，按顺序通过 15 门，在第 16 门停稳 | 真值航向累计六圈，误差 ≤ 1.5°。重启在第 8 门中断、手动归位再走，核对[取消当拍与第二次启动](../../src/simtest/java/frc/robot/course/PathfindChecks.java) |
+| `pathfind-three-post -Pworld=2025` 等年度场景 | 从通行格 (2.25,4.05,0°) 选三桩，预览 16 门，精定位后尝试启动 | 从原图和编辑点独立核对禁行门。2024 为 1、4、5、9、12、13，2025 和 2026 为 4、5、12、13。任务退出，零搜索、零速度请求、零接触 |
+| `pathfind-blind` | 柱前 (9.8,4,0°) | 全场 14 张标签。首段里程计健康、地图可用但定位未确认，拒绝出发。手动寻找标签、开回起点，再按 Back 到绿框 |
 
 ```sh
-./gradlew simAcceptance -PsimWorld=practice -Pscenario=pathfind-three-post "-Dfrc.sim.pose=1.20,4.00,0"
-./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-menu
+./gradlew simAcceptance -Pscenario=pathfind-auto
+./gradlew simAcceptance -Pscenario=pathfind-teleop
+./gradlew simAcceptance -Pscenario=pathfind-three-post
+./gradlew simAcceptance -Pscenario=restart
 ./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5.35,4.35,10"
 ./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=4.65,3.65,-10"
-./gradlew simAcceptance -Pscenario=pathfind-teleop "-Dfrc.sim.pose=9.8,4,0"
 ./gradlew simAcceptance -Pscenario=pathfind-cancel "-Dfrc.sim.pose=5,4,0"
 ./gradlew simAcceptance -Pscenario=pathfind-reject "-Dfrc.sim.pose=5,4,0"
 ./gradlew simAcceptance -Pscenario=pathfind-blocked-start "-Dfrc.sim.pose=7.2,4,0"
-./gradlew simAcceptance -Pscenario=pathfind-season-auto -PsimWorld=2025 "-Dfrc.sim.pose=2.25,4.05,0"
-./gradlew simAcceptance -Pscenario=pathfind-season-teleop -PsimWorld=2025 "-Dfrc.sim.pose=2.25,4.05,0"
+./gradlew simAcceptance -Pscenario=pathfind-blind "-Dfrc.sim.pose=9.8,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pworld=2025
+./gradlew simAcceptance -Pscenario=pathfind-teleop -Pworld=2025
 ```
 
-- `pathfind-auto` 从启动时估计位置规划，不重置起点。完整练习图绕岛、硬柱和坡到绿框，柱门关闭。短程仍需取搜索候选。真正的近点是离目标不超过 0.40 m 且直线可通行。
+- 实际路线从估计位置规划，不重置起点。练习图绕岛、硬柱和坡到绿框，柱门关闭。离目标不超过 0.40 m 且直线可通行时可直接走近点。
 - 年度两条命令分别换成 2024、2025、2026。起终点直线必须经过 Stage 西支脚、蓝 Reef 或蓝 Hub。对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。检查 2025 终点到 Barge 的余量。
-- 等路最多 1 s，期间停车。总预算 14 s，融合位置与参考的跟随偏差超过 25 cm 即中止。另查真值与参考的偏差，动态终点进入 1 cm 后才开始稳定计时。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。单目标只接受一条路径。多点任务先预检全程，明确停车并等动作后才从实测位置重建余段。均不感知移动对手。
+- 等路最多 1 s，期间停车。总预算 14 s，融合位置与参考的跟随偏差超过 25 cm 即中止。另查真值与参考的偏差，动态终点进入 1 cm 后才开始稳定计时。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。单目标只接受一条路径。多点只建到下一停车门，停稳再按实测位置续段。均不感知移动对手。
 - `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Auto 切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
 
 ### 相机装偏与短时失视
@@ -246,7 +239,7 @@
 
 桌面蓝方另有[按住 Back 寻路](#动态寻路)。锁轮优先。Back 和任一对位或保向同时按下会取消辅助。平移原始合量超过 0.25 或转向绝对值超过 0.15 时驾驶员接管。断连、换模式或起步未停稳都要松开再按。
 
-锁轮、接管、失效或高优先级辅助退出后，松开所有辅助键再重按。平移始终按联盟视角，Start 和 LB 不改变参考。`teleop` 在转向和重连后复查同向推杆的实际场地位移。蓝方[练习目标](../../src/main/java/frc/robot/field/FieldConstants.java)为 (3 m, 3 m, 0°)，红方按场地换边。仅在已确认净空的区域使用。详见[对位目标和接管条件](coordinates-config.md#驾驶辅助的目标坐标)。
+锁轮、接管、失效或高优先级辅助退出后，松开所有辅助键再重按。平移始终按联盟视角，Start 和 LB 不改变参考。`teleop` 在转向和重连后复查同向推杆的实际场地位移。蓝方[练习目标](../../src/main/navigation/practice/layout.properties)为 (3 m, 3 m, 0°)，红方按场地换边。仅在已确认净空的区域使用。详见[对位目标和接管条件](coordinates-config.md#驾驶辅助的目标坐标)。
 
 在桌面 SIM 选已知联盟。蓝方从 (2 m, 2 m, 0°) 开始，红方使用对应的换边起点。对位需要 `PoseState.precise()`。观察 `Assist/Stage`、`TargetPose`、`Result`、`OnLine`、`AtGoal`、底盘请求和灯效任务。
 

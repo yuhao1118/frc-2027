@@ -4,7 +4,7 @@ package frc.robot.course;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import io.avaje.jsonb.Jsonb;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,13 +20,15 @@ class CourseAssetTest {
   @Tag("course")
   @Test
   void sameTagsInRobotAndCoprocessor() throws Exception {
-    var json = Path.of("simulation/fields/practice/practice-v3.json");
+    var json = Path.of("src/main/navigation/practice/practice-v3.json");
     var pv = Jsonb.instance().type(Field.class).fromJson(Files.readString(json));
     var estimator = new PhotonPoseEstimator(pv, new Transform3d());
 
     for (var field :
         List.of(
-            FieldAssembly.practiceField(), Field.loadFromFile(json), estimator.getFieldTags())) {
+            FieldDefinition.forWorld("practice").loadField(),
+            Field.loadFromFile(json),
+            estimator.getFieldTags())) {
       assertEquals("practice-v3", field.getName());
       assertEquals(16.518, field.getFieldLength());
       assertEquals(8.043, field.getFieldWidth());

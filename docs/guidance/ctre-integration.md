@@ -9,8 +9,8 @@ CombatA 已迁移 2026 旧车参数；CombatB 与 A 同型，`swerve-b.json` 与
 
 | 维护对象 | 入口 | 实际消费者 |
 | --- | --- | --- |
-| CombatA（6766）硬件 | `generation/ctre/swerve.json` → `TunerConstants6766` | DriveIOCombatA 将官方底盘及四轮常量传给 Phoenix |
-| CombatB（12429）硬件 | `generation/ctre/swerve-b.json` → `TunerConstants12429` | DriveIOCombatB 使用独立 B 常量；与 A 同型基线，逐车 encoder offset 入口独立 |
+| CombatA（6766）硬件 | `generation/ctre/swerve.json` → `TunerConstants6766` | DriveAssembly 把 A 车四轮副本交给 DriveIOPhoenix |
+| CombatB（12429）硬件 | `generation/ctre/swerve-b.json` → `TunerConstants12429` | DriveAssembly 使用 B 车独立常量，基线与 A 同型，逐车标定 encoder offset |
 | 质量、惯量、摩擦、驾驶限制与标定状态 | DriveConfig 的 A/B 工厂 | PathPlanner、SIM 模型和装配层读取普通 Java 数据 |
 | 轮径、传动、耦合、模块位置与模块极速 | 官方 SwerveModuleConstants | DriveConfig 只读取并投影，不再重建硬件配置 |
 | 相机与灯带 | VisionConfig、LightsConfig | 各模块 Assembly 按模式与标定状态创建 IO |
@@ -48,7 +48,7 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 
 [DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) 核对车型，复制本车轮组参数。行走和转向的输出单位都必须是电压，生成常量不匹配就停止装配。FOC 开关和电流限幅各自独立。当前没有电流闭环选项，电压增益不能按安培使用。
 
-原生模块在构造时应用参数。[DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 启动时读八个 Slot0，仅在首次返回 `RxTimeout` 时重试一次。增益无法确认时禁止响应试验，普通驾驶仍检查掉线、复位和供电状态。实车安装信息不能从 TalonFX 型号或 [SIM 电机模型](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java) 推断。
+原生模块在构造时应用参数。[DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 采集设备状态、复位和供电信号。调车前核对 Phoenix 配置和启动报错，程序不逐台读回 Slot0。独立的限流基线仍由 `TalonFXPower` 读取。实车安装信息不能从 TalonFX 型号或 [SIM 电机模型](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java) 推断。
 
 ### 仿真轮组的耦合比
 

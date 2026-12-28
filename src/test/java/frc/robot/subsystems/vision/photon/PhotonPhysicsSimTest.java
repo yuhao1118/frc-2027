@@ -4,7 +4,7 @@ package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
@@ -33,7 +33,7 @@ class PhotonPhysicsSimTest {
   void officialSystemDeliversAllThreeCamerasAfterLatency() throws Exception {
     // 官方 VisionSystemSim 按单调时钟/FPS 推进；Timer.delay 让真实时间经过延迟。
     var vision = new VisionConfig("iso5", VisionConfig.combatA().cameras());
-    var field = FieldAssembly.create();
+    var field = FieldDefinition.forWorld("practice").loadField();
     var modelPose = new AtomicReference<>(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
 
     try (var sim =

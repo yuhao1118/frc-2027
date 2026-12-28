@@ -22,7 +22,7 @@ description: 排查 FRC 机器人行为异常，复现仿真或回放问题，�
 记录场景、字段、预期与实际差异及大致时间。先从证据定位，再决定改哪里。
 
 1. **复现**：用 [frc-run](../frc-run/SKILL.md) 记录原始证据，沿用同一输入来源、起点、联盟、种子和步骤复现。在[物理训练场](../../../docs/reference/verification-scenarios.md#物理训练场)还要对齐场地版次、负载、电池及选定档位。先排除环境阻塞或证据缺失，行为场景用新日志，重算用原源日志。
-2. **取证**：用 [frc-observe](../frc-observe/SKILL.md) 读相关字段（如 `RobotState/Pose/FusedPose`、`Simulation/GroundTruth`、`Auto/Result`、`Scheduler/Events`、`Vision/<相机>/Decision`），定位最早异常点，区分输入/定位/控制/设备执行错误。
+2. **取证**：用 [frc-observe](../frc-observe/SKILL.md) 读相关字段（如 `RobotState/Pose/FusedPose`、`Simulation/GroundTruth`、`Pathfinding/Result`、`Scheduler/Events`、`Vision/<相机>/Decision`），定位最早异常点，区分输入/定位/控制/设备执行错误。
 3. **假设**：基于代码与数据提出最小假设，不臆测。
 4. **修复**。持久改动按[原流程](../../../docs/guidance/spec-driven-development.md)分类。制定或调整修复方案时用 [frc-design-review](../frc-design-review/SKILL.md) 核对职责和命名。在批准范围内做最小修复，超出范围先停下修订方案。
 5. **复核设备链路**。按 [Sim IO 约定](../../../docs/guidance/development.md#sim-io-实现与仿真验收)同步变化的端口和模型。纯算法改动沿用现有 Phoenix、相机读端和 MuJoCo 世界。分开比较记录输入、机器人判断和实际运动。

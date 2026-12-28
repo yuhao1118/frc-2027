@@ -13,7 +13,6 @@ import org.wpilib.math.geometry.Translation2d;
 public record RouteGoal(
     String name,
     Optional<Pose2d> singleTarget,
-    String layout,
     List<Point> points,
     List<Rotation2d> tangents,
     List<Translation2d> excludedCells,
@@ -36,23 +35,20 @@ public record RouteGoal(
   }
 
   public static RouteGoal toPose(String name, Pose2d target) {
-    return new RouteGoal(
-        name, Optional.of(target), "", List.of(), List.of(), List.of(), NO_EXCLUSIONS);
+    return new RouteGoal(name, Optional.of(target), List.of(), List.of(), List.of(), NO_EXCLUSIONS);
   }
 
-  public static RouteGoal through(String name, String layout, List<Point> points) {
-    return through(name, layout, points, List.of(), List.of(), NO_EXCLUSIONS);
+  public static RouteGoal through(String name, List<Point> points) {
+    return through(name, points, List.of(), List.of(), NO_EXCLUSIONS);
   }
 
   public static RouteGoal through(
       String name,
-      String layout,
       List<Point> points,
       List<Rotation2d> tangents,
       List<Translation2d> excludedCells,
       BiPredicate<Translation2d, Translation2d> allowsSegment) {
-    return new RouteGoal(
-        name, Optional.empty(), layout, points, tangents, excludedCells, allowsSegment);
+    return new RouteGoal(name, Optional.empty(), points, tangents, excludedCells, allowsSegment);
   }
 
   // 编辑文件读坏时保留带门身份，启动检查会拒绝空门序。
@@ -107,10 +103,7 @@ public record RouteGoal(
       return Double.isFinite(target().getRotation().getRadians())
           && map.isCellFree(target().getTranslation());
     }
-    if (!map.matches(layout)
-        || points.isEmpty()
-        || points.size() > 32
-        || !points.getLast().stop()) {
+    if (points.isEmpty() || points.size() > 32 || !points.getLast().stop()) {
       return false;
     }
 

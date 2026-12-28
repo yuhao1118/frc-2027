@@ -16,11 +16,11 @@
 | 修改场地或添加一种车辆 | [2024 Crescendo](fields/crescendo/)、[2025 Reefscape](fields/reefscape/)、[2026 Rebuilt](fields/rebuilt/) 和[通用练习场](fields/practice/) 各自维护几何。[SeasonGeometry](fields/seasons/SeasonGeometry.java) 选赛季，[ArenaLayout](fields/layout/ArenaLayout.java) 布置实体。[robots/combat-a](robots/combat-a/) 给出本车尺寸、接线、输出与时钟 |
 | 改驾驶输入或自动控制 | 在机器人[整车场景](../src/simtest/java/frc/robot/)、[寻路练习](../src/main/java/frc/robot/opmode/auto/)与[部署资源](../src/main/deploy/)中修改 |
 
-从包含 `settings.gradle` 的仓库根打开工程。独立物理库位于 [core](core/)，Gradle 任务前缀仍为 `:simulation`。根工程分别将 `simulation/devices` 和 `simulation/fields` 作为 Java 源码根，直接按下一级目录导入，例如 `ctre.PhoenixSwerve` 与 `practice.PracticeStart`。换车查 [ChassisAssembly](robots/combat-a/java/combata/installation/ChassisAssembly.java) 的本车尺寸与惯量。要看这些量怎样参与运动计算，再查 [ChassisSpec](core/src/main/java/org/frcsim/swerve/ChassisSpec.java) 和 [SwerveChassis](core/src/main/java/org/frcsim/physics/SwerveChassis.java)。
+从包含 `settings.gradle` 的仓库根打开工程。独立物理库位于 [core](core/)，Gradle 任务前缀仍为 `:simulation`。根工程分别将 `simulation/devices` 和 `simulation/fields` 作为 Java 源码根，直接按下一级目录导入，例如 `ctre.PhoenixSwerve` 与 `practice.Practice`。换车查 [ChassisAssembly](robots/combat-a/java/combata/installation/ChassisAssembly.java) 的本车尺寸与惯量。要看这些量怎样参与运动计算，再查 [ChassisSpec](core/src/main/java/org/frcsim/swerve/ChassisSpec.java) 和 [SwerveChassis](core/src/main/java/org/frcsim/physics/SwerveChassis.java)。
 
 ## 从一台车看接线
 
-从 [CombatASimulation](robots/combat-a/java/combata/CombatASimulation.java) 进入。[WorldOptions](robots/combat-a/java/combata/world/WorldOptions.java) 检查启动参数，[WorldAssembly](robots/combat-a/java/combata/world/WorldAssembly.java) 建场并摆车。修改练习场的标线找 [Practice](fields/practice/Practice.java)，修改三个手动摆位找 [PracticeStart](fields/practice/PracticeStart.java)。单点、三桩和运动约束由机器人程序提供。
+从 [CombatASimulation](robots/combat-a/java/combata/CombatASimulation.java) 进入。[WorldOptions](robots/combat-a/java/combata/world/WorldOptions.java) 检查启动参数，[WorldAssembly](robots/combat-a/java/combata/world/WorldAssembly.java) 建场并摆车。修改练习场的标线找 [Practice](fields/practice/Practice.java)，摆位直接传坐标，见[练习场摆场单](fields/practice/README.md)。单点、三桩和运动约束由机器人程序提供。
 
 [本车安装](robots/combat-a/java/combata/installation/)确定电机方向、相机安装与电源支路。[PhysicsLoop](robots/combat-a/java/combata/world/PhysicsLoop.java) 统一推进设备和物理世界。相机和[底盘日志](robots/combat-a/java/combata/logging/ChassisLog.java)读取同一批车身姿态。轮组转向角、滚动角、轮载和轮轴位置都在底盘日志中发布。
 

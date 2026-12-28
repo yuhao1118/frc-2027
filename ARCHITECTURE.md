@@ -120,12 +120,12 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ### 实时寻路
 
-`RobotContainer` 接好 [PathfindingAssembly](src/main/java/frc/robot/PathfindingAssembly.java)、同一张地图与两个目标。地图终点由 Back 和单点 Auto 共用。三桩专有的几何、门序和禁行条件由 [ThreePostGoal](src/main/java/frc/robot/opmode/auto/ThreePostGoal.java) 从布局和 Choreo 编辑点生成。通用库依赖地图查询接口和机器人传入的数值。
+`RobotContainer` 接好 [PathfindingAssembly](src/main/java/frc/robot/PathfindingAssembly.java)、同一张地图与两个目标。地图终点由 Back 和单点 Auto 共用。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 在装配时读取 Choreo 门序。地图布有软桩时，再用桩位与前后门推导绕桩切向，限制通过区域。通用库依赖地图查询接口和机器人传入的数值。
 
 1. [PracticePathfindingOpMode](src/main/java/frc/robot/opmode/auto/PracticePathfindingOpMode.java) 选中时预览，启动时调度一条 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。命令取当拍实测和一次反馈，不重置定位。三桩从 Tunable 取值，其他入口用标称反馈。
-2. [RoutePlanner.start](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 交付近点参考，或进入逐拍 `poll`。单目标等候选，带门任务按序预检。三者都交回一个到下次停车的 `TrajectorySegment`。
+2. [RoutePlanner.start](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 交付近点参考，或进入逐拍 `poll`。单目标等候选，带门任务只建到下一次停车。三者都交回一个到下次停车的 `TrajectorySegment`。
 3. [GatedTrajectoryFollower.step](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 推相位、采样、算场地速度、判门。命令用同一拍结果查通行、跟偏和方向，再将通过的门号通知 OpMode。只有还要运动时才转车体系发速。Drive 负责离散化与最终轮力。
-4. 停车门持稳后从实测重建余段。正赛若要等机构再出发，在该停车点结束一趟，由 OpMode 等本次请求就绪。正常、故障与取消都经 `onExit` 停车。具体限制见[寻路规则](src/main/java/frc/robot/pathplanning/AGENTS.md)。
+4. 停车门持稳后从实测位置生成下一段。正赛若要等机构再出发，在该停车点结束一趟，由 OpMode 等本次请求就绪。正常、故障与取消都经 `onExit` 停车。具体限制见[寻路规则](src/main/java/frc/robot/pathplanning/AGENTS.md)。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。
 
@@ -145,8 +145,8 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 
-[Robot](src/main/java/frc/robot/Robot.java) 在第一次发布菜单前按场地筛选 Auto。练习入口以 `Practice` 开头，正式赛题入口以 `Real` 开头。完整练习场提供单点和六圈三桩，短程和年度场地只提供单点。回放恢复同版开局输入后重建菜单，按模式与选项 ID 识别。手动平移使用联盟视角的场地坐标，车头、Start 和 LB 不改变参考。
+[Robot](src/main/java/frc/robot/Robot.java) 沿用 WPILib 原生注解扫描菜单。练习入口以 `Practice` 开头，正式赛题入口以 `Real` 开头。每张地图都发布单点和三桩，回放按原生模式与选项 ID 识别。菜单决定选哪一项，当前地图决定能否通过。手动平移使用联盟视角的场地坐标，车头、Start 和 LB 不改变参考。
 
-Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java) 记录或恢复 `Field/Schema`、`Field/LayoutId`。普通场地写版本 2，短程写版本 3 和 `Field/Course=pathfind-short`。缺项、未知版本或配置冲突会报错。构建默认使用[训练场](src/main/navigation/field.properties)。[实车包](src/main/deploy/README.md)提供寻路、三项响应和其他独立调车工具。物理模拟与模拟设备服务只在 SIM 加载。
+Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java) 记录或恢复 `Field/World`、`Field/LayoutId` 与完整的 `Field/Definition`。实车和仿真共用同一个构建选择。回放按同版源记录恢复布局与地图。构建默认使用[训练场](src/main/navigation/field.properties)。[实车包](src/main/deploy/README.md)提供寻路、三项响应和其他独立调车工具。物理模拟与模拟设备服务只在 SIM 加载。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。2027 得分目标、Tag 停车偏移和寻路将在正式场地发布后设计。

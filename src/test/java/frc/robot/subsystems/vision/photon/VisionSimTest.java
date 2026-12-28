@@ -4,7 +4,7 @@ package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
@@ -30,7 +30,7 @@ class VisionSimTest {
   }
 
   private static Field loadField() {
-    return FieldAssembly.create();
+    return FieldDefinition.forWorld("practice").loadField();
   }
 
   // 唯一 id 使 NT 相机名称不跨用例碰撞，避免保留值/订阅生命周期干扰。

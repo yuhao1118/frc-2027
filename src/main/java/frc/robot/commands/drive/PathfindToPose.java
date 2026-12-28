@@ -2,6 +2,8 @@
 // 等路、跟随共用每拍的运动检查。完成、故障和外部取消都经 onExit 停车。
 package frc.robot.commands.drive;
 
+import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_STABLE_SECONDS;
+
 import frc.robot.PathfindingAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.pathplanning.execution.ExecutionLog;
@@ -30,10 +32,9 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 public final class PathfindToPose implements Command {
   private static final double PLAN_WAIT_SECONDS = 1;
 
-  // 每次循环至少通过一次 awaitNextCycle 让出，WPILib 的检查只识别直接写的 yield。
   @Override
-  @SuppressWarnings("WPILib.CoroutineYieldInLoop")
   public void run(Coroutine cycle) {
+    log.beginStep();
     readMotion();
     started = now;
 
@@ -55,6 +56,17 @@ public final class PathfindToPose implements Command {
       if (route == null) {
         return;
       }
+
+      // 多圈段已完成轮速预检，下一拍再开始跟随。
+      if (route.multiTurn()) {
+        log.endStep();
+        cycle.yield();
+
+        if (!readAndCheckMotion()) {
+          return;
+        }
+      }
+
       if (!follow(cycle, route, feedback.get())) {
         return;
       }
@@ -65,62 +77,23 @@ public final class PathfindToPose implements Command {
     log.recordExit("SUCCESS");
   }
 
-  @SuppressWarnings("WPILib.CoroutineYieldInLoop")
-  private boolean follow(Coroutine cycle, TrajectorySegment route, Gains feedback) {
-    var follower = new GatedTrajectoryFollower(route, planner.config(), feedback);
-
-    log.recordFeedback(follower.feedback());
-
-    do {
-      var step = follower.step(now, pose, measured);
-      log.recordReference(step);
-
-      if (step.status() == Status.TIMEOUT) {
-        log.recordExit("TIMEOUT");
-        return false;
-      }
-      if (!checks.advanceReference(pose, measured, step)) {
-        log.recordExit("FAULT");
-        return false;
-      }
-
-      var gate = step.passedGate();
-
-      if (gate != null) {
-        log.recordGate(gate.number());
-
-        if (goal.requiresWaypoints()) {
-          gateListener.accept(gate.number());
-        }
-      }
-
-      if (step.status() == Status.SUCCESS) {
-        drive.stop();
-        return true;
-      }
-
-      drive.runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
-    } while (awaitNextCycle(cycle));
-
-    return false;
-  }
-
-  // 近点当拍就绪。异步搜索和逐门建轨都在停车时等待，拒收候选不会重置时限。
-  @SuppressWarnings("WPILib.CoroutineYieldInLoop")
   private TrajectorySegment awaitRoute(Coroutine cycle, int stoppedAt) {
     checks.reset(pose);
     double submitted = now;
     var route = planner.start(goal, stoppedAt, pose);
 
     if (stoppedAt == 0) {
-      log.recordSubmission(planner.requestId());
+      log.recordRequest(planner.requestId());
     }
 
     while (route == Signal.WAITING) {
       drive.stop();
       log.recordWaitingForRoute();
 
-      if (!awaitNextCycle(cycle)) {
+      log.endStep();
+      cycle.yield();
+
+      if (!readAndCheckMotion()) {
         return null;
       }
 
@@ -139,24 +112,57 @@ public final class PathfindToPose implements Command {
       return null;
     }
     if (goal.requiresWaypoints()
-        && now - started + segment.duration() > planner.config().budgetSeconds()) {
+        && now - started + segment.duration() + SETTLE_STABLE_SECONDS
+            > planner.config().budgetSeconds()) {
       log.recordExit("TIMEOUT");
       return null;
     }
 
     log.recordSegment(segment);
-
-    // 多圈的组合轮速预检和第一拍跟随分开，避免挤在同一个 10 ms 周期。
-    if (segment.multiTurn() && !awaitNextCycle(cycle)) {
-      return null;
-    }
-
     return segment;
   }
 
-  private boolean awaitNextCycle(Coroutine cycle) {
-    log.endStep();
-    cycle.yield();
+  private boolean follow(Coroutine cycle, TrajectorySegment route, Gains feedback) {
+    var follower = new GatedTrajectoryFollower(route, planner.config(), feedback);
+
+    log.recordFeedback(feedback);
+
+    while (true) {
+      var step = follower.step(now, pose, measured);
+      log.recordReference(step);
+
+      if (step.status() == Status.TIMEOUT) {
+        log.recordExit("TIMEOUT");
+        return false;
+      }
+      if (!checks.advanceReference(pose, measured, step)) {
+        log.recordExit("FAULT");
+        return false;
+      }
+
+      var gate = step.passedGate();
+
+      if (gate != null && goal.requiresWaypoints()) {
+        log.recordGate(gate.number());
+        gateListener.accept(gate.number());
+      }
+
+      if (step.status() == Status.SUCCESS) {
+        drive.stop();
+        return true;
+      }
+
+      drive.runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
+      log.endStep();
+      cycle.yield();
+
+      if (!readAndCheckMotion()) {
+        return false;
+      }
+    }
+  }
+
+  private boolean readAndCheckMotion() {
     log.beginStep();
     readMotion();
 
@@ -250,7 +256,13 @@ public final class PathfindToPose implements Command {
     planner = robot.planner();
     validGoal = planner.map().ready() && goal.validFor(planner.map());
     checks = new MotionChecks(goal, planner.map());
-    log = new ExecutionLog(goal, planner.config(), planner.map(), controls == null);
+    String source = "AUTONOMOUS";
+
+    if (controls != null) {
+      source = "TELEOP";
+    }
+
+    log = new ExecutionLog(goal, source);
   }
 
   /** 由 OpMode 在调度前设置。过门当拍只提交请求，不能阻塞跟随。 */

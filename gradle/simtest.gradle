@@ -77,28 +77,18 @@ if (streams != null && !(streams in ['true', 'false'])) {
     throw new GradleException('frc.sim.vision.streams 需要 true 或 false')
 }
 
-// 已删除的试验选项不能静默退回默认条件。
-['defender', 'trial', 'pace', 'driveOutput', 'steerOutput'].each { name ->
-    if (providers.gradleProperty(name).isPresent() ||
-            providers.systemProperty("frc.sim.${name}").isPresent()) {
-        throw new GradleException("已移除 -P${name} 和 -Dfrc.sim.${name}，请使用当前仿真选项")
-    }
-}
-
-['simWorld', 'condition', 'battery', 'loadTiming', 'course',
- 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
+['condition', 'battery', 'loadTiming', 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
     def value = providers.gradleProperty(option).orNull
 
     if (value != null) {
-        def key = option == 'simWorld' ? 'frc.field' : "frc.sim.${option}".toString()
-        propertiesForSim[key] = value
+        propertiesForSim["frc.sim.${option}".toString()] = value
     }
 }
 
-def selectWorld = !propertiesForSim.isEmpty() || scenario != null || input != 'none'
+def hasSimOptions = !propertiesForSim.isEmpty() || scenario != null || input != 'none'
 
 if (System.getenv('AKIT_LOG_PATH') != null &&
-        (selectWorld || pose != null || streams != null || System.getProperty('frc.sim.seed') != null)) {
+        (hasSimOptions || pose != null || streams != null || System.getProperty('frc.sim.seed') != null)) {
     throw new GradleException('REPLAY 只能从日志恢复布局和试验条件')
 }
 
@@ -117,7 +107,7 @@ propertiesForSim['frc.sim.input'] = scenario == null ? input : 'scenario'
 if (scenario != null && !(scenario ==~ /[a-z][a-z0-9-]*/)) {
     throw new GradleException('场景名无效，使用 simScenarios 查看列表')
 }
-if (selectWorld && project.hasProperty('externalRunConfiguration')) {
+if (hasSimOptions && project.hasProperty('externalRunConfiguration')) {
     throw new GradleException('请先清除外部仿真配置 externalRunConfiguration')
 }
 if (!seed.isLong()) {
@@ -134,28 +124,6 @@ tasks.register('simScenarios', JavaExec) {
     classpath = sourceSets.simtest.runtimeClasspath
 }
 
-// 各场地的桌面 deploy 隔离，Sync 只管理部署子目录，不能清空手柄和窗口设置。
-def world = providers.gradleProperty('simWorld').getOrElse(defaultWorld)
-def simMap = mapDirectory(world)
-
-if (scenario == 'pathfind-blind' && project.findProperty('course') != 'pathfind-short') {
-    throw new GradleException('短程拒绝场景需要 -Pcourse=pathfind-short')
-}
-
-if (project.findProperty('course') == 'pathfind-short') {
-    if (world != 'practice' || (scenario != null && !(scenario in [
-            'pathfind-auto', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
-            'pathfind-blind', 'pathfind-menu']))) {
-        throw new GradleException('pathfind-short 只用于训练场的单目标寻路')
-    }
-}
-
-def simDirectory = layout.buildDirectory.dir("sim/$world").get().asFile
-def stageSimDeploy = tasks.register('stageSimDeploy', Sync) {
-    into new File(simDirectory, 'src/main/deploy')
-    stageNavigation(delegate, simMap, project.findProperty('course') == 'pathfind-short')
-}
-
 tasks.named('run', JavaExec) {
     if (!(input in ['none', 'gui', 'ds'])) {
         throw new GradleException("未知 simInput: $input")
@@ -165,7 +133,7 @@ tasks.named('run', JavaExec) {
         throw new GradleException('REPLAY 前请清除 HALSIM_EXTENSIONS')
     }
 
-    if (selectWorld) {
+    if (hasSimOptions) {
         if (scenario != null && input != 'none') {
             throw new GradleException('场景与手动输入不能同时启用')
         }
@@ -179,7 +147,8 @@ tasks.named('run', JavaExec) {
         return
     }
 
-    dependsOn stageSimDeploy
+    dependsOn tasks.named('stageDeploy')
+    def simDirectory = project.runDirectory.get().asFile
     workingDir simDirectory
 
     if (project.hasProperty('loadTiming') &&
@@ -232,7 +201,7 @@ tasks.named('run', JavaExec) {
         def git = { String... flags ->
             providers.exec { commandLine(['git'] + flags.toList()) }.standardOutput.asText.get().trim()
         }
-        def info = """scenario=$scenario pose=${pose ?: "default"} seed=$seed alliance=blue
+        def info = """scenario=$scenario world=$world pose=${pose ?: "default"} seed=$seed alliance=blue
 settings=$propertiesForSim
 time=${Instant.now()} cwd=$projectDir
 git=${git('rev-parse','HEAD')}

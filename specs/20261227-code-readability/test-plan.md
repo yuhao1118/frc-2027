@@ -1,8 +1,84 @@
 # 怎样确认改后还读得懂、跑得对
 
-Full r14 · [需求](spec.md) · [目录](plan.md) · [执行记录](tasks.md) · [实际结果和未覆盖项](report.md)
+## 四场同一份三桩
 
-这份清单列出复查判据。r10 的固定路线、训练协议和实车入口处置可查[当时的逐项清单](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/test-plan.md)。本轮只调整受影响的入口与判据，保持真实的运动、故障、时限和回放约束。
+FR-20。逐场比对两个 Auto、Teleop 与 12 个 Utility 的 HAL 名称和 ID，初始与重连一致。实查四场部署与 jar 备份均有同一份编辑点。预览三桩显示 16 门，不触发寻路。检查装配时只读一次，回放不从本机读取。核没有第二张按门序维护的方向表，过门方向以真实轨迹和桩位复核。
+
+复用 `pathfind-three-post`。练习场核六圈和 16 门。三张年度图从可行起点启动，核定位和地图有效、原始编辑点和实际禁行格吻合、退出结果与停车。禁止以场地名字代替检查。四场单点、Back、练习场重启和试调复验。缺少文件时仅三桩不可出发。同步原测试，去掉过期的菜单拒绝与身份断言。
+
+Full r17 验收清单 · [按文件删测](#减掉哪些测试和断言) · [让出时序](#寻路在第几拍发速) · [需求](spec.md) · [目录](plan.md) · [执行记录](tasks.md) · [实际结果和未覆盖项](report.md)
+
+这份清单列出复查判据。r10 的固定路线、训练协议和实车入口处置可查[当时的逐项清单](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/test-plan.md)。本轮核实新入口、执行、设备与同版回放，逐项验证主动改变的行为。
+
+## 选图和验收路线
+
+**按本版代码和输入复查。** 实测、开发中的失败和未覆盖项见[本轮记录](report.md)。实车只列摆位与判据，本轮没有部署或操作。
+
+### 构建和菜单
+
+1. 文件默认 `practice`。运行 `./gradlew build spotlessCheck :simChecks :stageDeploy :simtestClasses -PtestTier=withSpecial`。对 `2024 / 2025 / 2026` 分别用 `-Pworld=年份` 准备本地包和单点验收。最后不带覆盖回到练习场。全程不清构建目录，确保缓存不会带入上次的标签、地图和备份。
+2. 每次对照仓库原图、`stageDeploy` 产物、jar 内原图和备份、实际 `MapFile` 与日志 JSON。核 `world`、布局 ID、围栏、标签和目标一致。练习场 14 张标签、两项原生 Auto、三桩文件含 16 个编辑点和 0 个已求解样本。年度包带本年图和同一份三桩文件，无练习场标签。2025 是 Welded 22 张。更换 A/B 不换场地。在年度部署目录故意放无关文件，确认同步后不会进入备份。
+3. 在相同 Gradle 调用中同时指定 `:jar :stageDeploy :simAcceptance -Pworld=2025 -Pscenario=pathfind-auto`，证明实车包和 SIM 实际读取的是同一次选择。再用临时工作区把已提交的默认改为 2025，不传参数复查。首发、重连和回放分别核对当前菜单的完整集合。
+4. 不测试旧选项或兼容提示。未知年份或缺文件在准备资源时明确报错。单独破坏运行目录的地图时，保留手动及视觉，寻路无法启动、无搜索线程。缺三桩编辑点则只拒绝三桩。错图、原图与部署图一起选错、围栏错版及错误标签分别验证。
+
+### 真实场景对应
+
+| 选定世界和起点 | 操作 | 判据 |
+| --- | --- | --- |
+| 练习场 (5,4,0°) | `pathfind-auto` 与 `pathfind-teleop` | 两个入口均到 (15.2,4,0°)，绕岛和硬柱。用上一版两侧偏置重跑单点，起点随实测变，目标不变。Back 松开后交回驾驶权 |
+| 2024、2025、2026 各从 (2.25,4.05,0°) | 同名的两项场景 | 到 (7.25,4.05,0°)，逐年对照实体绕障和真实标签，不能凭文件相等或无碰撞单独判过 |
+| 2024、2025、2026 各从 (2.25,4.05,0°) | `pathfind-three-post` | 16 个门与编辑文件一致。对照原图逐门查禁行点，起点和定位合格但门不可通行时退出停车，不能发速 |
+| 练习场 (1.20,4,0°) | `pathfind-three-post`、`restart` | 原三桩和试调使用相同真实目标。16 门、六圈、稳定停车。重启第一趟取消后归位，第二趟从零计门，沿用原保护，保留失败 |
+| 练习场 (9.8,4,0°) | `pathfind-blind` | 首段在全 14 标签、地图有效、起点可通行、蓝方、里程计健康但未精定位时拒绝。请求号 0，无新候选，底盘 Idle。随后手动取景、归位、Back 成功。分别核四段日志 |
+| 练习场 (7.2,4,0°) 与 (5,4,0°) | `pathfind-blocked-start`、`pathfind-reject`、`pathfind-cancel` | 禁行起点先确认已经精定位。保留错误联盟、手动接管、松开、断站、禁用、切模式和停车断言 |
+| 手动驾驶与独立调车 | 三种旧摆位改成显式坐标，保留 `teleop`、三项响应和 Utility | 场地标记仍在。摆车只改物理初始位置，不改目标、可见标签集合和预览列表。三项响应仍需实际练习场、定位和走廊合格 |
+
+**无定位反例。** 练习场保留全部标签，柱前等待 2 s。拒动拍要求视觉尚未确认，里程计和地图都健康。随后必须能用同一张图取景、归位、按 Back 完成绕障。若早已确认、错图或设备失效，不得算作这一反例通过。
+
+### 测试增删
+
+- `FieldStartupTest`、`FieldGridTest`、`NavigationFixture` 删除短程构造、四标签和第二目标。保留同版记录恢复、场地独立、错图、坐标、通行样点、换边和曝光布局。`stageTestFiles` 保留独立的参考资源和练习用编辑点，单独接入 `stageDeploy` 产物供 `FieldGridTest` 比对。原本只随短程检查的“记录后更改本机目标”移入已有普通地图回放用例。
+- `RoutePlannerTest` 的真实 LocalADStar 子进程保留缺图、坏图、正常 SIM、A、B，共 5 种。删 `short`、`COMBAT_A-short`、`COMBAT_B-short` 以及人为设置相反平台参数的分支。保留每进程一条搜索线程、同格重试和真实近点算法。`shortMissingFinalSample…` 是库的末端采样用例，保留。
+- `DriveResponseTest` 删短程项并按下表移除启动读回要求，保留年度场地、错图和运行保护。`RobotContainerTest` 用注入的 `grid` 比对容器与规划器的只读地图。`PracticeThreePostOpModeTest` 用实际编辑点和不同地图核算桩位约束、过门和拒动。`WorldOptionsTest`、`SeasonGeometryTest` 显式传入场地定义，删除课程和私有覆盖测试，用现有样例核两组共用默认起点及显式摆位优先。`CourseAssetTest` 指向迁移后的同一份原生标签资源。使用练习场几何的测试固定夹具，避免读取偶然选中的年度地图。
+- `SimScenario` 30 → 28 个场景名。`PathfindScenarios` 复用 `complete`，将 `fromPosts` 的取景、归位与验证接到 `blind` 后。`PathfindChecks.expected` 比对 `build/run/<world>/src/main/deploy`、源图与独立目标。`checkStart` 按 `ArenaChecks.valid` 已核对的 Exercise 读取摆位，删 `restarting` 和按年份猜测的分支。`PathClearance` 删短程独有的单截面，用 `THREE_POST` 识别两种三桩，保留净距和绕障证据。`ArenaChecks` 删四标签分支，年度版型独立核对只用于年度图。
+- 复用当前 `RobotBehaviorTest` 和 REPLAY。选定练习场时回放年度单点，选定年度时回放练习场三桩。核源布局、菜单、目标、网格、候选、增益、门序、结果及调度事件，回放不启动实时搜索。只要求本版生成的日志可回放。r14 已测结果仅作离线对照，不让新代码读取旧格式。
+
+## 寻路在第几拍发速
+
+**FR-15。** 基准见[改前的四份日志](research.md#交付后第几拍开始跟随)。只比较同一次运行中交付、发速和退出之间隔几拍。异步搜索花多少拍、同步计时是多少毫秒，都不写成常量断言。
+
+1. 随原定构建在 alpha8 插件开启时编译并跑 Spotless。读 [PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 的三个 `while`。看得到直接让出，删去三处豁免，恢复时只做一次 `readMotion` 和一次需要的实测移动检查。未通过检查的路径不能再 poll、采样、发速或通知新门。
+2. 在已有 [PathfindToPoseTest](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 中核对近点 `start(near)` 返回时已经写过首拍速度、搜索提交为零。远点等待时停车，合格候选当拍发速。满 1 s 先超时，候选与取消同拍由取消优先。14 s 总时限覆盖等待、交接和跟随。复用现有定位失效、站点变化、跟偏和接管反例。
+3. 复用 `gatesReportOnceAcrossAStopWithoutRereadingGains`，核实首个停车门停稳后从实测位置续段，门号只交付 1、2、3 各一次。整趟请求号和增益读取各一次。成功、失败和取消均当拍停止输出，不靠下一次恢复收尾。
+4. 沿用上面的 `pathfind-auto`、`pathfind-teleop`、`pathfind-three-post`、`restart` 和 `pathfind-cancel`。普通单点交付和首个速度请求同拍。三桩交付当拍停车，正好下一拍跟随、采用增益。第 8 门取消时无第 9 门，下一趟从 0 开始。已有 [三桩断言](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/simtest/java/frc/robot/course/PathfindChecks.java#L89-L115) 不重复建测试。时序用 `/Timestamp` 对齐轨迹、阶段、增益、门、Drive 请求和结果。
+5. REPLAY 对照相同输入下的请求号、阶段、速度、过门通知对应的门序、退出结果及调度事件。`StepMs` 只反映同步工作，挂起之前结束计时，恢复后重新开始。耗时不要求逐值相等。日志无法证明监听器调用次数，直接用命令测试里的 `passed` 列表核对。
+
+## 减掉哪些测试和断言
+
+**FR-16–19。** 在原测试里按实际行为改，不新建验收框架。基线为 [r14 测试](https://github.com/yuhao1118/frc-2027/tree/7b165778fbbe3a70c3dcbf45589b24614191375b/src/test/java/frc/robot)，下表说明已调整的覆盖范围。对当前运行有意义的故障样本继续保留。
+
+| 现有测试 | 删去或替换 | 用什么判定最新版 |
+| --- | --- | --- |
+| FieldStartupTest、FieldGridTest | 删 `requiresCurrentSchemaAndLayout` 中各版本矩阵、`shortCourseRestoresOnlyItsLocalTagsAndRejectsMixedSchemas`、`shortCourseUsesTheRecordedGoalAndSameUnrestrictedGrid` 的短程部分及旧 `sim-` 前缀断言 | 当前 `World / LayoutId / Definition` 往返，实际部署错图拒绝，版型错配不换边。已有年度场地是今天仍支持的资源，继续核 2024–26 的位姿、速度与轮力翻转 |
+| WorldOptionsTest、PathfindScenarios、PathfindChecks | `selectsOnlyCompatibleWorlds` 去掉 `trial / pace / defender / course`。删旧 Utility 两个 ID 的注入、枚举与查找。四场都可启动 PATHFIND 与 THREE_POST | 未选择、未知选择都不能出发。年度图能预览三桩，必须验证实际禁行点导致停车。逐项核实际发布的 Auto 和 12 个 Utility，断站重连还能预览 |
+| ChoreoWaypointsTest | `failsClosedOnStaleValueUnknownConstraintAndWrongName` 去掉两条仅改 `exp` 即要求失败的断言，按剩余行为改名 | 直接核 `val`、错名、非有限或非正值、未知启用约束、事件、区间与最终圈数。保留无已解算采样的真实文件 |
+| RoutePlannerTest | `noCandidateOrBadGeometryCanNeverBecomeADirectRoute` 中一组旧折线碰角改验平滑后的完整线。另保留两种几何都堵住、退回原折线、重合点、错误端点和不匹配候选 | [两组反例](examples/TrajectoryGenerator.md#单点绕障)。提交后改变实测位置，验首边、真实终锚及间隙。对照建轨点和时间状态 XY，避免未来换库仍假定不移动 |
+| RoutePlannerTest、PracticeThreePostOpModeTest | `explicitStopRebuildsOnlyTheRemainderFromMeasuredPose` 去掉提前接第 2 门的等待拍，40 圈反例在续段失败。32 门单停车用例只改名 | 32 门仍一次完成、33 门拒绝。部署图与所选图不符或后门本身禁行仍在出发前拒绝。中停后实际重接，下一段不可行则不发速。保留同格刷新、窄通道、动态障碍替换、(3,5) 绕行接门、软桩和真实搜索子进程 |
+| PathfindToPoseTest、GatedTrajectoryFollowerTest | 只改多停车段交付拍次、预算和已删除的取值器引用。无菜单镜像断言 | 直接看门号列表与命令输出。不同方向的交叉点、持稳被打断、接管、纠偏截止和增益对实际修正量的影响都要覆盖 |
+| DriveControlTest | 整个删除 `voltageReadbackAllowsFirmwareRoundingButCatchesDifferentGains` 和对 `matchesGains` 的调用 | 比对原始生成值与副本实际字段，修改 SIM 副本后实车增益和耦合未污染。保留车型不匹配、回放不建硬件与双电压 |
+| DriveResponseTest、CalibrationChecks | 删 `setupVerified` 初值、故障注入、运行中伪造固定数组长度。改频率注入时机到启动前。验收只在首个有效帧核固定维度与频率 | 动态信号过期、模式不符、断连、复位、无定位、偏航与越界当拍无新目标。按真实输入查 32 路、允许半圈等效、单轮卡住不能通过，保持原停车距离和时限 |
+| DrivePoseEstimatorTest、DriveStatePublishTest | `resetClearsHistoryAndOldObservationsAndMalformedBatchFailsClosed` 只删伪造列长一段。删静态噪声日志要求 | 仍核重置前帧不改变位姿、时间倒退、跨批间断、曝光前后、空批超过 100 ms、断连与复位。已接受观测数看周期末值，发布次数及即时重置不变 |
+| DriveAssistTest | 删 `finishSettlesAndTimeoutIsSeparateFromSuccess` 和测试专用自动完成参数。取消动态目标供应器与 `Result` 断言。改 `timeoutStopsBothButOnlyDirectDriveSendsTheLastVelocity` | 保留实际按住与松开、选定目标、灯、接近点一次推进、首次 5 s 与丢线重新计时、最短角和摇杆接管。两类超时当拍都无新速度且释放 Drive。看调度状态、输出次数与最后停车 |
+| WheelRadiusCalibrationTest、DriveIOSimTest | `malformedRawDataCannotStartCalibration` 删伪造数组维度。命令层用 `sampleRawValid=false` 验故障，不伪造“数据无效但 IO 说有效” | 在现有 IO 测试核同拍标记、时间和列长。非有限值、错时 16 ms、缺信号用已有可控入口核对，原生仿真无法注入时写明未覆盖。保留冻结、末拍丢样、四角不足、角度跨界、取消、超时清空和重复测量。SIM 继续验证转向、实测跟随、供电、复位与配置独立 |
+| CharacterizeDriveTest、配电与设备套件 | 保留两种电压公式和真实故障用例，不为删除的枚举子类补测试 | 行走/转向方向、限幅、时限、中断不串下一项。额外核定角、行走、锁轮、辨识在断连或已锁存复位后都无法发新输出。实际限流基线不可读时不覆盖，设备重连仍会重同步 |
+
+### 同一份记录从启动读到停止
+
+- 按[字段迁移](plan.md#只写一份寻路记录)查 `PathfindScenarios`、`PathfindChecks` 与看板。Auto 和 Back 共用单点名字，分别检查来源 `AUTONOMOUS / TELEOP`。按 `PREVIEW` 与任务名判断菜单预览。换项和取消不能留下旧目标、门号或采样。单点成功看 `Result=SUCCESS` 且 `Passed=0`。三桩预览 16 点，交付取本次请求首条非空轨迹，依次 1–16，重启从 0 开始。
+- `PathClearance` 用 `Simulation/Run/Exercise=THREE_POST` 选择软桩，在交付拍另核 `Pathfinding/Name`。中断滑行与手动归位期间继续算软桩距离。对照每年独立几何，建轨节点、逐拍参考与真值分别量，不能用原图或当前控制器自己作通过证明。
+- 四场双入口、2026 窄道和三桩各列起点、首候选、请求到交付、首发速度、同步峰值、10 ms 超周期数、最大跟偏、参考与真值最小净距、接触次数和停稳结果。沿用现行净距判据，至少 5 cm，跟偏不超过 0.25 m、零接触。新 Back 由 (5,4) 出发时不能和旧 (9.8,4) 直接算时延差。分开报告同起点和不同起点。
+- `PathfindChecks.timing` 去掉 `SubmitMs` 和 `ValidateMs / GenerateMs` 的读取和输出。活动拍按 `StepMs + ReceiveMs` 计算，最坏值仍小于 10 ms。保留整周期 `FullCycleMS` 的独立峰值和超周期帧数。`ReceiveMs` 搜索结束后归零。复核同请求多次等待、交付和取消，不能重复累加上拍的差分日志。
+- 调参仍用三桩的原 NT 键。核两项同改、单项、异常、回退、首个跟随拍实际值及停车后不重读。无新菜单。只回放本版生成的输入。对每个活动读取方查无旧键、旧参数和被删类型的引用，历史评审稿与报告不参加这条扫描。
 
 ## 场边走读
 
@@ -20,7 +96,7 @@ FR-1、2、3、7。先从目录回答问题，读到足够判断就停。记录�
 
 ## 把同一张地图平移一次
 
-FR-7。复用 [RoutePlannerTest](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L298) 的非默认目标，把网格、起点和目标整体平移 (−16.125, −3.125) m。保持格号不变，把输出移回原坐标。比较时长与进度 0、0.5、1 的位置、航向、场地速度和角速度，容差均为 1e−6。无需增加一个赛季。
+FR-7。复用 [RoutePlannerTest](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L317) 的非默认目标，把网格、起点和目标整体平移 (−16.125, −3.125) m。保持格号不变，把输出移回原坐标。比较时长与进度 0、0.5、1 的位置、航向、场地速度和角速度，容差均为 1e−6。无需增加一个赛季。
 
 ## 逐拍对照
 
@@ -30,7 +106,7 @@ FR-3、4、5。使用现有命令、规划、跟随、装配和配电测试。�
 | --- | --- |
 | 预览、重选、取消后再启动 | 预览不提交搜索、动作或速度。新一趟从实测位置和新参数开始，门进度从零开始，旧候选不能驱动车辆 |
 | 起点、站点与接管 | 运动中、布局不符、非法几何、精定位不足时不能发车。练习 Auto 保留驾驶站、FMS、急停限制。Back 松开、断连或人工接管退出，恢复后需重新按下 |
-| Nearby、Live | 单点距目标 ≤0.40 m 仍要检查整条短线和角点。超过阈值等待异步候选，无合格路线时不得直冲。区分[短程场景与近点算法](research.md#短程摆位和近点是两个条件) |
+| Nearby、Live | 单点距目标 ≤0.40 m 仍要检查整条短线和角点。超过阈值等待异步候选，无合格路线时不得直冲。仅撤销[短程配置](research.md#短程摆位和近点是两个条件)，保留 Nearby 算法。 |
 | 等路与建段 | 失效、取消优先于当拍候选。检查同格旧起点、漂移、候选重取与一次刷新。等待 1 s、连续纠偏 2 s、整趟 14 s 的约束不因重试被绕过。过大跟偏和障碍停车 |
 | Segment | 保留门序、方向、分段限速、角度展开、样本预算和最终停稳。六圈不能被归一化成零圈。实测过门后才通知，跨停车段不重复。提前取消不提交机构请求 |
 | 配电与调车 | [保护更新](examples/PowerManager.md)保留原阈值、滞回、发布时点。检查电压控制、限流、复位、断连、反馈和两项 SysId 取消后的停车 |
@@ -42,11 +118,11 @@ FR-6。去掉固定训练菜单、已求解轨迹、固定跟随器、旧预热�
 
 ## 训练菜单迁移
 
-FR-4、5、6。启动与重连分别读取 `DriverStationSim.getOpModeOptions()`。完整训练场有两个原生 Auto，短程、2024、2025、2026 各一个。始终保留一个 Teleop 和 12 个独立 Utility。核对模式、ID 与名称，排除旧 Utility ID。实际启动两项 Auto、按 Back、切回人工驾驶和同进程重启。见[菜单取证](report.md#驾驶站菜单)。
+FR-4、5、6。启动与重连分别读取 `DriverStationSim.getOpModeOptions()`。练习场及 2024、2025、2026 都有两个原生 Auto。始终保留一个 Teleop 和 12 个独立 Utility。核对模式、ID 与名称，不再测试历史 ID。实际启动两项 Auto、按 Back、切回人工驾驶和同进程重启。本次见[菜单取证](report.md#驾驶站菜单)。
 
 ## 借用了固定轨迹的验收
 
-FR-5、6。在[原 41 项场景](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/test-plan.md#借用了固定轨迹的验收)里撤掉 11 项纯固定、专用调参或依赖原穿门行为的场景。本版保留 30 项，`pathfind-auto`、`pathfind-season-auto` 改用真正的 Auto。以 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 为准。
+FR-5、6。在[原 41 项场景](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/test-plan.md#借用了固定轨迹的验收)里撤掉 11 项纯固定、专用调参或依赖原穿门行为的场景。r14 保留 30 项，`pathfind-auto`、`pathfind-season-auto` 使用真正的 Auto。r16 合并重复场景名后为 28 项。以 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 为准。
 
 - `restart` 在同一进程中断三桩，人工归位，重新精定位再启动。第二趟要重新计门、完成六圈并停车。保存失败和成功两类日志。
 - `arena-vision` 用前进、回中、倒车、回中验证运动中的融合。`arena-power-cycle` 在切换驾驶时核供电及物理状态。两者不依赖已删除的固定终点。
@@ -60,33 +136,39 @@ FR-8。按[原生调参](examples/TunableDouble.md)只选三桩，向现有 NT �
 
 ## 实车调试
 
-FR-9。按[设备与实车入口检查](examples/DriveResponse.md)对照两车与 SIM 的装配、短程、轮径、响应和故障路径。桌面检查无法验证 CAN 配置、物理制动、轮径或相机标定。本次不操作实车。
+FR-9。按[设备与实车入口检查](examples/DriveResponse.md)对照两车与 SIM 的装配、统一单点、轮径、响应和故障路径。桌面检查无法验证 CAN 配置、物理制动、轮径或相机标定。[空批数据](research.md#空批缺口和坏数组是三件事)只来自其他动作。轮径要单独核无样本时没有下一条转动请求、标定结果为空。本次不操作实车。
 
 ## 测试和文档目录对照
 
-[本轮普通测试及整车场景](plan.md#受影响的普通测试与夹具)列出每个改动和行数。[历史去向](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/test-plan.md#测试和文档目录对照)仅记录 r10。操作以[当前标准场景](../../docs/reference/verification-scenarios.md#动态寻路)为准。
+[本轮普通测试及整车场景](#减掉哪些测试和断言)给出删测与保留行为。[r14 清单](plan.md#受影响的普通测试与夹具)只供对照。[历史去向](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/test-plan.md#测试和文档目录对照)仅记录 r10。操作以[当前标准场景](../../docs/reference/verification-scenarios.md#动态寻路)为准。
 
-## 获批后的运行顺序
+## 运行顺序
 
-JDK 25，先跑构建与普通测试，再逐项独占仿真端口，保留源日志再回放。下列命令供复现。实际执行的矩阵和额外参数见[报告](report.md)。
+JDK 25，先跑构建与普通测试，再逐项独占仿真端口，保留源日志再回放。以下是 r17 常用命令。实测条件和失败样本见[本轮报告](report.md)。
 
 ```sh
 ./gradlew build spotlessCheck :simChecks -PtestTier=withSpecial :simtestClasses :stageDeploy
-./gradlew simAcceptance -Pscenario=pathfind-menu -PsimWorld=practice
-./gradlew simAcceptance -Pscenario=pathfind-auto -Dfrc.sim.pose=5,4,0
-./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short
-./gradlew simAcceptance -Pscenario=pathfind-season-auto -PsimWorld=2025 -Dfrc.sim.pose=2.25,4.05,0
-./gradlew simAcceptance -Pscenario=pathfind-teleop -Dfrc.sim.pose=9.8,4,0
+./gradlew simAcceptance -Pscenario=pathfind-menu -Pworld=practice
+./gradlew simAcceptance -Pscenario=pathfind-auto
+./gradlew simAcceptance -Pscenario=pathfind-blind -Dfrc.sim.pose=9.8,4,0
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pworld=2025
+./gradlew simAcceptance -Pscenario=pathfind-three-post -Pworld=2025
+./gradlew simAcceptance -Pscenario=pathfind-teleop
 ./gradlew simAcceptance -Pscenario=pathfind-cancel -Dfrc.sim.pose=5,4,0
-./gradlew simAcceptance -Pscenario=pathfind-three-post -PsimWorld=practice -Dfrc.sim.pose=1.20,4.00,0
-./gradlew simAcceptance -Pscenario=restart -PsimWorld=practice
+./gradlew simAcceptance -Pscenario=pathfind-three-post -Pworld=practice
+./gradlew simAcceptance -Pscenario=restart -Pworld=practice
+./gradlew simAcceptance -Pscenario=teleop
+./gradlew simAcceptance -Pscenario=steer-response
+./gradlew simAcceptance -Pscenario=drive-response-forward
 ./gradlew simAcceptance -Pscenario=drive-response-reverse
+./gradlew simAcceptance -Pscenario=sysid-drive-cancel
+./gradlew simAcceptance -Pscenario=sysid-steer-cancel
 ```
 
 ## 底盘与定位复查
 
-r14 获批后把本轮 r13 的同输入结果当基线，复核输入到轮力的全链。真实硬件、实车精度和额定参数不在本轮验证范围。
+r17 使用本版输入复核从传感器到轮力的全链。真实硬件、实车精度和额定参数不在本轮验证范围。
 
-- 设备走原有 `DriveIOSimTest`、`DriveControlTest` 和配电检查。A/B 仍用本车四角，电压配置读回失败不得进入响应试验，故障或断连停车，复位锁存。撤合成的批准电流矩阵。非电压旧选项明确终止，正常电压、转向响应、前进和后退各用原场景。
+- 设备走原有 `DriveIOSimTest`、`DriveControlTest` 和配电检查。A/B 仍用本车四角，不再要求 Slot0 读回，实测闭环反馈不合格则不发下一条响应请求，故障或断连停车，复位锁存。撤合成的批准电流矩阵。生成基线意外切换到非电压单位时装配终止，正常电压、转向响应、前进和后退各用原场景。
 - 估计与确认走 `DrivePoseEstimatorTest`、`FieldPoseConfirmationTest`、`DriveStatePublishTest`、`PoseStateTest` 及现有视觉套件。检查跨 ±π 的历史航向、同曝光多相机冲突、坏样本、0.1 s 失效、0.5 s 长缺口、重置前在途帧、辅助解不能单独解锁。多标签 5 帧/0.30 s、优质单标签 15 帧/0.80 s 各自累计，最大间隔 0.12 s。
-- 路径依赖精定位，复核 Auto、Back、六圈、取消、同进程重启和四场双入口，另看视觉场景和实测真值。用相同输入核对融合位姿、健康/精确、接受数和轮组指令，再以新建日志做同版 REPLAY。保留失败与原因，不调门槛。
+- 路径依赖精定位，复核 Auto、Back、六圈、取消、同进程重启和四场双入口，另看视觉场景和实测真值。用本版同一份输入对照在线运行与 REPLAY，核对融合位姿、健康、精度、接受数和轮组指令。保留失败与原因，不调门槛。

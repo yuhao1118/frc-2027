@@ -40,7 +40,7 @@
 ```sh
 ./gradlew build :simChecks -PtestTier=required --continue
 ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
-./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -PsimWorld=practice -Dfrc.sim.vision.streams=false --no-build-cache
+./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache
 ```
 
 | 改动涉及 | 在第一条加 `-Pspecial=` | 补看[整车场景](../reference/verification-scenarios.md) |

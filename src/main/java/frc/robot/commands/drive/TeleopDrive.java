@@ -26,25 +26,18 @@ public final class TeleopDrive implements Command {
 
   @Override
   public void run(Coroutine coroutine) {
-    drive.stop();
-
     while (true) {
-      step();
+      var request = requestSupplier.get();
+
+      if (RobotState.isTeleopEnabled() && request.connected()) {
+        drive.runVelocity(
+            DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation()));
+      } else {
+        drive.stop();
+      }
+
       coroutine.yield();
     }
-  }
-
-  // 每周期读取一份已记录的驾驶请求；不是遥控使能或手柄断连时停车。
-  private void step() {
-    var request = requestSupplier.get();
-
-    if (!RobotState.isTeleopEnabled() || !DriveCommands.valid(request)) {
-      drive.stop();
-      return;
-    }
-
-    drive.runVelocity(
-        DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation()));
   }
 
   @Override

@@ -1,6 +1,227 @@
-# 从练习 Auto 到轮组输出
+# 两个练习 Auto 在四张场地图上的表现
 
-2026-12-28 · Full r14 · [PR #32 草稿](https://github.com/yuhao1118/frc-2027/pull/32) · [逐文件变化](plan.md#文件预算和命名) · [走读与验收矩阵](test-plan.md) · [r10 原始报告](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/report.md)
+2026-12-28 · Full r17 · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [需求](spec.md) · [逐文件行数](plan.md#文件预算和命名) · [运行清单](test-plan.md#运行顺序) · [旧版实测](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md)
+
+**四场都能选两项 Auto。** 单点 Auto 和手柄 Back 在四场都到达终点。练习场三桩通过 16 门，真值自转 6.0020 圈。三个年度场地均有门点落在禁行格，预览可见，启动后没有发速度请求。实际地图决定结果。
+
+**调参出现两次失败，保留原判据。** 一次在第 12 门后因定位过期停车，另一次跑完后因物理丢时验收失败。关闭取图会话，原参数各单独复核一次，均完成。故障与取图是否有关还不能确定。[失败窗口](#两次试调为什么失败)记录了时序。没有调整保护或门容差。
+
+| 检查 | 本次结果 |
+| --- | --- |
+| 软件 | macOS、JDK 25。构建、Spotless、SIM 编译通过。机器人 310、仿真库 52、驾驶站与场景检查 8，共 370 项，无跳过。三张年图额外各跑同一组 14 项装配、选图与三桩测试 |
+| 整车 SIM | 现有 28 个场景名均有通过记录。共 58 份日志，53 次符合场景判据，2 次常规失败，3 次故意破坏输入让正常场景失败。四场三桩中只有练习场可跑完全程 |
+| REPLAY | 58 份同版重算，含失败和故意破坏输入的样本。35 个关注键共 297,026 条配对记录，未见控制分歧。见[比对边界](#同版回放) |
+| 实车 | 未部署、未启动实车、未改固件。A/B 只核对软件路径。总线反馈、实际净空和制动距离待现场测量 |
+
+## 驾驶站菜单
+
+四次用 `pathfind-menu` 从 HAL 读首发和重连后的选项。再对每份菜单日志的副本用 JDB 停在首拍 `Robot.robotPeriodic`，读取 `DriverStationSim.getOpModeOptions()`。回放时刻意让本机构建选另一张图。三组名称和 ID 逐场一致，每组 15 项。下面两项始终是 AUTONOMOUS，另有 Teleop，以及响应 3 项、SysId 8 项、轮径 1 项。
+
+| 场地和版型 | 菜单试次 | 三桩试次 | 实际禁行门，从 1 计 |
+| --- | --- | --- | --- |
+| practice-v3 | 3962efae | 4b88ba5a | 无，16 门通过 |
+| 2024 CRESCENDO | a1323fed | f29be74f | 1、4、5、9、12、13 |
+| 2025 REEFSCAPE WELDED | 2e303037 | 1b3e105a | 4、5、12、13 |
+| 2026 REBUILT WELDED | 923e7c6a | b3ec8839 | 4、5、12、13 |
+
+![2025 两个原生 Auto 都能预览，断站重连后可重新选择](assets/r17-menu.png)
+
+图 1　2025 · 2e303037。AdvantageScope 驾驶站记录，全部截图均以源日志开始为零点。+2.346 s 选中 `practice-pathfind`，+2.626 s 改选 `practice-three-post`。断线清空，+3.270 s 恢复单点。两次预览期间均未启动。表中前面的数值为无效选择注入。HAL 中两个正式练习 ID 分别为 `01ffffffac77f3b0`、`01ffffffd9d84f41`。
+
+![2025 定位合格，三桩从预览进入 FAULT，Drive 保持 Idle](assets/r17-blocked.png)
+
+图 2　2025 · 1b3e105a。+3.310 s 定位合格，启动进入 `EXIT / FAULT`。起点 (2.25, 4.05) m 可通行，按[原图逐门取格](research.md#四张图放入同一门序)得到上表禁行门。三张年图都能预览原文件的 16 门，`RequestId=0`、`Drive/Request=Idle`，未提交搜索或发速。`RouteGoal.validFor` 在命令构造时检查目标与实图，不需要以年号拒绝。2026 上 (1.20, 4) m 本身是禁行格，所以年度反例共用相同的可通行摆位。
+
+## 单点、三桩和 Back
+
+![练习单点从中央岛下方绕过，指向东侧绿色目标框](assets/r17-auto.png)
+
+图 3　42a0ec53 · +5.110 s。练习场从 (5, 4) 到 (15.2, 4) m。此刻真值 (9.894, 1.515) m，跟偏 0.0188 m。青线为本次生成的参考线。单点和 Back 在同一场地使用同一目标和默认起点，年图均从 (2.25, 4.05) 到 (7.25, 4.05) m，初始朝向为 0°。四场八趟均无接触。
+
+![练习场三桩参考曲线和实测车位，车体正在边转边穿过重复路口](assets/r17-three.png)
+
+图 4　4b88ba5a · +9.402 s。三桩从 (1.20, 4) m 接入。截图时已通过第 7 门，真值 (2.963, 4.521) m。全程 12.847 s，第一门接入 0.938 s，真值净距最低 0.1085 m，停车后真值误差最多 0.0086 m、0.706°。累计旋转从连续真值角度展开，终点同向也要转满六圈。
+
+### 删掉方向表后，车还沿正确方向穿门吗
+
+[读入位置](examples/PracticeAuto.md#走一次三桩)沿用容器的一次装配。`ChoreoWaypoints.load` 取点，桩位和相邻点给出行进方向，`RouteGoal.through` 接回既有规划、跟随与过门通知。车头角独立取自编辑点。16 门方向的正负都与原表一致，原先手调 ±6° 的 3、5、7、11、13 门改取几何切线。
+
+整车检查按 1 m 放线格和实际场地速度复核前 15 门，要求进入 0.10 m 且通行方向的速度大于 0.10 m/s，末门单独核停稳。另在每次过门记录前后 0.4 s 内，按顺序取离该放线点最近的真值样本。8 趟完整三桩共 120 次通过，沿目标方向的速度最低 1.971 m/s。最远是 4b88ba5a 的第 11 门，**距放线点 8.97 cm，距离上限只剩 1.03 cm**。这是放线误差，和车体到障碍物的净距分开看。
+
+| 手调过的门 | 3 | 5 | 7 | 11 | 13 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| r16 a12d7547 最近距离，cm | 4.61 | 6.27 | 6.00 | 4.15 | 5.92 |
+| r17 4b88ba5a 最近距离，cm | 7.84 | 7.22 | 6.20 | 8.97 | 6.64 |
+| r17 同拍沿放线方向速度，m/s | 2.183 | 2.070 | 2.151 | 2.155 | 2.243 |
+
+两趟均是默认值，桌面采样时序不同。仅凭这两趟不能推断整体精度变化。8 趟包括改验收前后各一趟、最终默认一趟、两次重启的第二趟、回退及两次独立试调。试调失败的两份日志另列。
+
+### 同进程重启
+
+![第八门后取消，手动归位后第二次启动请求号变为二，门号回到零](assets/r17-restart.png)
+
+图 5　2ff24053 · +9.939 s 第一趟取消，+14.823 s 同进程第二趟从门号 0 启动，截图选中 +15.063 s。请求号 1 → 2，没有交付第一趟的第 9 门。两次复核都按原过程从第 8 门取消，先停车，再手动归位，重新确认定位。第一趟停用后滑行分别为 0.5183、0.5030 m，第二趟分别完成 5.9984、6.0004 圈和 16 门。这两例不能排除[以前的采样间断](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md#同进程三桩重启对照)。
+
+<details>
+<summary>逐趟时序、净距和跟随数据</summary>
+
+以 `Result=RUNNING` 为零。首候选取 `Inputs/NewPath`，交付取首条非空 `Trajectory`，首发取 `Drive/Request=Velocity`。直连表示三桩按编辑门序逐段连线，未收到异步候选。同步峰值是寻路主线程一拍内的执行与接收耗时，全车按 10 ms 统计。触发和计数以日志时间为准。单点交付与首发同拍，多圈段交付时停车，下一拍开始跟随。均在原等路 1 s 和总预算 14 s 内。同步峰值和全车超周期分开列，不能据此承诺性能提升。
+
+| 入口和试次 | 首候选 / 交付 / 首发 ms | 同步峰值 ms | 全车超周期帧 / 总帧 · 最长 ms | 总时长 s |
+| --- | ---: | ---: | ---: | ---: |
+| 练习 Auto 42a0ec53 | 30.75 / 30.75 / 30.75 | 5.388 | 2/467 · 20.656 | 4.675 |
+| 练习 Back 08ef4eba | 30.00 / 30.00 / 30.00 | 3.096 | 1/449 · 15.580 | 4.486 |
+| 2024 Auto c040ef66 | 33.73 / 33.73 / 33.73 | 4.747 | 2/295 · 23.365 | 2.960 |
+| 2024 Back 33f77dc0 | 19.37 / 19.37 / 19.37 | 2.601 | 1/345 · 15.966 | 3.448 |
+| 2025 Auto 54d50998 | 33.13 / 33.13 / 33.13 | 4.652 | 2/315 · 22.718 | 3.158 |
+| 2025 Back 8e8d06fc | 10.09 / 10.09 / 10.09 | 2.427 | 2/349 · 14.392 | 3.490 |
+| 2026 Auto 0def4c6f | 32.92 / 32.92 / 32.92 | 4.757 | 2/345 · 22.616 | 3.459 |
+| 2026 Back 12942532 | 19.99 / 19.99 / 19.99 | 2.308 | 1/346 · 15.531 | 3.456 |
+| 偏置 A 688909d5 | 38.55 / 38.55 / 38.55 | 4.711 | 1/432 · 18.099 | 4.319 |
+| 偏置 B 862cb5a1 | 31.08 / 31.08 / 31.08 | 5.322 | 1/478 · 20.222 | 4.781 |
+| 取景后 Back 1e9e9834 | 20.02 / 20.02 / 20.02 | 3.996 | 0/473 · 5.364 | 4.720 |
+| 三桩 4b88ba5a | 直连 / 187.62 / 198.15 | 5.565 | 1/1284 · 27.231 | 12.847 |
+| 重启第 2 趟 2ff24053 | 直连 / 170.01 / 180.02 | 4.650 | 0/1307 · 7.660 | 13.059 |
+| 再测重启第 2 趟 48c7374c | 直连 / 169.85 / 180.73 | 4.005 | 0/1256 · 6.757 | 12.550 |
+| 双轴复核 3d672472 | 直连 / 185.59 / 195.84 | 6.393 | 1/1216 · 25.336 | 12.166 |
+| 单轴复核 67a43937 | 直连 / 179.77 / 190.55 | 4.781 | 1/1256 · 19.234 | 12.560 |
+| 回退 0c9a8d9b | 直连 / 188.67 / 198.52 | 5.576 | 1/1280 · 27.829 | 12.809 |
+
+偏置 A 从 (4.65, 3.65, −10°) 出发，B 从 (5.35, 4.35, 10°) 出发。取景后 Back 先从 (9.8, 4, 0°) 验证未定位拒绝。其余坐标见上文。净距按[独立几何](../../src/simtest/java/frc/robot/course/PathClearance.java)从障碍物到车体外接圆计算，下限 0.05 m。跟偏指跟随期位置误差，限值 0.25 m。停车误差取停稳观察期最大真值。
+
+| 入口 | 建轨 / 参考 / 真值最小净距 m | 最大跟偏 m | 停车 m / ° | 接触 |
+| --- | ---: | ---: | ---: | ---: |
+| 练习 Auto | 0.6233 / 0.6234 / 0.6415 | 0.1234 | 0.0114 / 0.014 | 0 |
+| 练习 Back | 0.6235 / 0.6236 / 0.6335 | 0.0617 | 0.0097 / 0.011 | 0 |
+| 2024 Auto | 0.1426 / 0.1420 / 0.1391 | 0.0566 | 0.0116 / 0.005 | 0 |
+| 2024 Back | 0.1426 / 0.1425 / 0.1398 | 0.0557 | 0.0117 / 0.003 | 0 |
+| 2025 Auto | 0.1256 / 0.1256 / 0.1156 | 0.0402 | 0.0114 / 0.033 | 0 |
+| 2025 Back | 0.1256 / 0.1256 / 0.1128 | 0.0795 | 0.0103 / 0.017 | 0 |
+| 2026 Auto | 0.2512 / 0.2512 / 0.2575 | 0.0535 | 0.0099 / 0.005 | 0 |
+| 2026 Back | 0.2512 / 0.2512 / 0.2618 | 0.0636 | 0.0120 / 0.005 | 0 |
+| 偏置 A | 0.6234 / 0.6237 / 0.6347 | 0.0616 | 0.0134 / 0.027 | 0 |
+| 偏置 B | 0.6234 / 0.6236 / 0.6485 | 0.0563 | 0.0112 / 0.015 | 0 |
+| 取景后 Back | 0.5718 / 0.5718 / 0.5626 | 0.0421 | 0.0066 / 0.008 | 0 |
+| 三桩 | 0.1597 / 0.1597 / 0.1085 | 0.1081 | 0.0086 / 0.706 | 0 |
+| 重启第 2 趟 | 0.1597 / 0.1597 / 0.1265 | 0.1278 | 0.0082 / 0.055 | 0 |
+| 再测重启第 2 趟 | 0.1597 / 0.1597 / 0.1399 | 0.0990 | 0.0099 / 0.710 | 0 |
+| 双轴复核 | 0.1597 / 0.1597 / 0.1498 | 0.1060 | 0.0137 / 1.282 | 0 |
+| 单轴复核 | 0.1597 / 0.1597 / 0.1347 | 0.0914 | 0.0101 / 1.055 | 0 |
+| 回退 | 0.1597 / 0.1597 / 0.1179 | 0.1044 | 0.0105 / 0.569 | 0 |
+
+2026 窄道 8388979f 单独走 `arena-passage`，沿 y=0.640 m 从 x=3.100 到 6.906 m，412 帧，4.128 s。按保险杠轮廓测得距侧边最小 0.18895 m，按外接圆算只有 0.00258 m，最大横偏 0.00021 m，零接触。全车 1 帧超过 10 ms，峰值 17.152 ms。这条场地通道是驾驶试验，没有路径搜索和轨迹交付。不能套用寻路净距判据。是否扩大原图见[实测输入对照](research.md#原生搜索负责到哪里)。
+
+</details>
+
+## 在线调参与回退
+
+按原生 [Tunable](examples/TunableDouble.md) 流程用独占本机 NT4 写 `/Tunables/ThreePost/{KpXy,KpHeading}/tune`。检查 `/value` 回显，在启动前由现有预览达到稳定。启动读取 `Pathfinding/Feedback`，首个跟随拍开始核对 `Pathfinding/KpXy` 和 `KpHeading`，对照到停车。输入不加 ±5% 或单轴限制。现场由人决定何时启动。
+
+| 输入与试次 | 跟随器采用的 XY / 航向 | 真值结果 |
+| --- | ---: | --- |
+| 原值 4b88ba5a | 5 / 5 | 6.0020 圈 |
+| 两项同改 3d672472 | 5.5 / 4.5 | 6.0036 圈 |
+| 只改 XY 67a43937 | 5.25 / 5 | 6.0029 圈 |
+| 先写 5.5 / 4.5，再回到 5 / 5，0c9a8d9b | 5 / 5 | 启动后再次回显 5.5 / 5.5，本趟继续使用启动值，6.0016 圈 |
+| 非正输入 ea9dfdc5 | −1 / 5 已回显，拒绝采用 | 0 次规划，`FAULT`，只有 `Idle` |
+
+![从首个跟随拍起采用 5.5 和 4.5，门号到 16，结果 SUCCESS](assets/r17-gains.png)
+
+图 6　3d672472 · +4.125 s 开始采用改值，+16.095 s 完成 16 门。证明软件能采用、记录和回退。没有据此推荐实车参数。
+
+### 两次试调为什么失败
+
+![第十二门后定位过期与停车同拍，之后物理记录丢时](assets/r17-fault.png)
+
+图 7　daa40a2b · 双轴 5.5 / 4.5。+13.239 s 第 12 门后，最近有效里程计样本从上一拍的 89.17 ms 老化到 102.17 ms。超过原 100 ms 限制，`Healthy=false`、`FAULT` 和 `Idle` 同拍出现。+13.898 s 才记录物理丢时 2 ms。约 678 ms 后健康恢复，未自行续跑。没有设备复位、断连或队列丢样增长。日志不能证明物理丢时先于定位失效。
+
+81befb4b · 单轴 5.25 / 5。启动 5.088 s 后物理丢时增加 6 ms，健康始终为真，门号 16、`SUCCESS`。现有 [ArenaChecks](../../src/simtest/java/frc/robot/drive/ArenaChecks.java) 要求活动期丢时不增加，整车验收仍失败。[物理步进](../../simulation/robots/combat-a/java/combata/world/PhysicsLoop.java) 每步 1 ms，单次最多补 20 步，[StepClock](../../simulation/core/src/main/java/org/frcsim/physics/StepClock.java) 单列超预算时间。
+
+两次试调期间取图会话在运行，第一趟期间启动了图形程序。关闭本任务的图形会话，两组各独立复核一次得到表中结果。两次复核无采样失效和物理丢时增长。没有测出触发因素或故障率。仍应关注现场采样节奏与第 11 门实际偏差。
+
+## 底盘、定位与其余场景
+
+从 [PathfindToPose.run](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 看一趟，从 [Drive.runVelocity](../../src/main/java/frc/robot/subsystems/drive/Drive.java) 看一拍。两个 Auto、Back 继续共用地图、门控、速度出口与取消停车。`awaitRoute` 和 `follow` 直接写出 `cycle.yield()`，外层只在多圈段有额外交接拍。没有协程循环豁免。用 `jdeps` 查编译产物，`pathplanning` 没有指向包外 `frc.robot` 类的依赖。静态走读中，等路到退出只需打开一个命令文件，改第 7 门限速只看 Choreo 的区间约束，换目标来源无需阅读跟随公式。没有测量队员盲读耗时。
+
+| 场景与试次 | 结果 |
+| --- | --- |
+| 取消 5598f175、驾驶 f8406777 | 7 趟覆盖松开、摇杆接管、再按、锁轮、断连、Teleop 与 Auto 停用。接管返回 `MANUAL_OVERRIDE`，其余由调度器取消。手动驾驶另核重按和断连 |
+| ed65c852、b54b89cb、1e9e9834 | 红站与未知站拒绝，禁行起点拒绝。柱前未定位时不出发，手动取景后按 Back 完成 |
+| 定角 539ab6e5、前进 7ddf8872、后退 1b3caa7f | 定角耗时 2.237 s。前后行程 +1.9943 / −1.9936 m，稳速 1.32 / 1.33 s。三次最旧闭环反馈分别为 9.3、7.6、10.4 ms。行走与转向 SysId 中断 c21198c9、25dfbea1 都停止 |
+| 视觉 82ca5ad8、电梯 7bee8349 | 前进、倒车的定位误差 P95 为 0.0470 m / 0.0132°，错误许可 0 s。右前 69 帧均无解，左前与后方分别接纳 50 / 68 帧。电梯上、下分别到 1.1009、0.2010 m |
+| 供电 b96700ac、34ff6840 | 低压试验母线最低 10.198 V。0.240 s 进入 CRITICAL，0.290 s 全部限流确认。5.034 s 恢复 NORMAL。驾驶切换供电用例通过 |
+| 耐久 998688ae | 物理 60.760 s，12,156 批更新。无丢时、无队列丢样、健康未中断。主循环 P95 3.271 ms，最大 23.092 ms，超过 10 ms 共 3 帧 |
+| 其余整车 | 光学 5891956f、抓地 cb2976f3、接触 a35852ec、场地 9cef94bf、坡道 906d4bb1、北区 d517508b、巡场 33972d0b 均通过原场景判据。坡道四梁最小间隙 22.19 mm |
+
+[Phoenix 接口](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 撤掉八台电机上电后逐项读回增益和 `setupVerified`。保留真实设备错误、双电压、复位锁存、限流基线和动态反馈检查。响应场地限制只作用于独立调车。普通测试覆盖配置副本、断连、复位、跟随、超时、轮径坏样本、辅助接管及负坐标平移。轮径验证以 `sampleRawValid=false` 注入无效样本，未在原生厂商仿真逐一制造非有限值、16 ms 错时和缺失的原始信号。真车配置是否完全写入仍需设备侧核对。
+
+[正赛过门动作](examples/GateEvents.md)仍通过 `onGatePassed` 在确认实测过门的那一拍通知。普通测试覆盖预览和提前取消不请求、已运行的根图只收到一次上升请求，以及跨停车段按顺序通知。两条练习路线均未绑定机构动作。
+
+## 构建、选图与故障注入
+
+[构建入口](../../build.gradle)在 `stageDeploy` 只同步本次地图、许可和同一个 `practice-three-post.traj`。四个 jar 均有两个 Auto，编辑文件有 16 个点、0 个求解样本。已将源图、定义、部署目录、包内原图和备份逐字比对。只有练习包带 14 张训练标签。另在年度部署目录放入无关文件，重新同步后输出与 jar 均无残留。未配置的 `world=2027` 在构建准备时按预期报错。
+
+| 单独改变的输入 | 实际行为 |
+| --- | --- |
+| 临时副本默认值为 2025，不传 `-Pworld`，12cb2bfe | jar 与 SIM 同选 Welded，单点 3.508 s 完成，真值净距 0.1128 m。首帧物理队列已溢出 496 个样本、队列丢样 1,114，均发生在驾驶站启动之前，活动期未增加。不能用该趟证明冷启动无积压 |
+| 以 2024 原图替换 2025 部署图，38a79dd1 | 原本要发车的验收脚本等待超时。日志为 `MapReady=false`、`PREVIEW`，驾驶站未启动，零请求，`Idle` |
+| 同样替换练习部署图，921616d8 | 寻路不可用，Teleop 仍完成，定位精度许可有效 |
+| 只移走运行目录中的三桩文件 | 8cb3548f 单点通过，2095897f 三桩预览 0 门，`RequestId=0`，`FAULT / Idle`。完整路线验收按预期失败 |
+
+另一个故意破坏输入的反例为负增益 ea9dfdc5。上表故意缺文件的两份日志均记录了读取失败，其余 56 份均能从 `Pathfinding/Editor` 取出和源文件完全一致的一份文本。全批 57 份启动过的日志中，活动期只有上述两次调参出现健康中断或物理丢时增长。独立注入使用临时副本，只在模拟损坏部署文件时跳过 `stageDeploy`，没有触及机器人或仓库源图。
+
+## 同版回放
+
+![左侧原始门号和结果、右侧回放门号和结果同步到第十六门](assets/r17-replay.png)
+
+图 8　4b88ba5a · +16.799 s 原始与重算均为 `16 / SUCCESS`，+17.567 s 均清空。所有练习场记录在选定 2025 的构建下回放，所有年图记录在默认练习场构建下回放。输入使用同版本的记录，包含坏地图、缺文件、负增益与两次试调失败。
+
+- 对实际出现的 35 个键逐项核类型、时间戳序列与值，含 27,924 条速度请求、1,062 个调度事件。26 条 `Drive/ModuleTargets` 存在浮点尾差，最大 4.44×10⁻¹⁶，低于 10⁻⁹。其他选定字段一致。调度事件按 JSON 内容和原数组顺序核对。
+- 标准 `replay-compare` 的差异表涉及控制台 58 份、调度事件 JSON 键序 45 份、`StepMs` 32 份、`ReceiveMs` 14 份。运行耗时单列。仿真物理真值、告警等没有重算对端的输出不计为通过。回放证明给定输入的控制一致性，无法验证采样能否持续稳定。
+
+<details>
+<summary>35 个键和复现入口</summary>
+
+| 输出组 | 比较项 |
+| --- | --- |
+| Scheduler、Response、SysId | Events、Result、RequestedVolts、Steer |
+| RobotState/Pose | FusedPose、OdometryOnly、Precise、Healthy、Quality |
+| Drive | AcceptedVision、RejectedSamples、Request、RequestedVelocity、ExecutableVelocity、ModuleTargets、ForceXNewtons、ForceYNewtons |
+| Pathfinding | Stage、Result、Passed、RequestId、KpXy、KpHeading、Phase、Name、Source、TargetPose、Trajectory、GoalPose、Waypoints、MapReady、Ready、ErrorMeters、ReferenceSpeedMps、Interval |
+
+在仓库根目录执行。Gradle 9.4.1、Eclipse Adoptium 25.0.4.1、macOS 27.3 arm64，MuJoCo 3.11.0，Combat A，蓝站，默认种子 6766。故障与站点反例按场景改变输入。原始 WPILOG、JDB 记录、临时副本、CLI 输出和统计留在 Git 之外。试次使用运行目录 UUID 的首段，名称和参数见[测试矩阵](test-plan.md#运行顺序)。无实车部署或远端删除操作。
+
+```sh
+./gradlew --offline --max-workers=2 :test --rerun :simulation:test --rerun \
+  :simChecks --rerun build spotlessCheck :simtestClasses :stageDeploy \
+  -PtestTier=withSpecial --continue
+./gradlew :jar :stageDeploy :simAcceptance -Pworld=2025 -Pscenario=pathfind-auto
+./gradlew :simAcceptance -Pworld=2025 -Pscenario=pathfind-three-post
+./gradlew :simAcceptance -Pscenario=pathfind-three-post
+./gradlew :simAcceptance -Pscenario=restart
+# SOURCE 是刚输出的练习场源日志绝对路径。结束 SIM 后再回放。
+AKIT_LOG_PATH="$SOURCE" ./gradlew run -Pworld=2025
+# 用项目环境中的 Python 和刚生成的回放文件。
+python3 scripts/wpilog_query.py replay-compare "$REPLAY" --out /tmp/pathfinding-replay.csv
+```
+
+`ascope 0.4.0` 可读 `training.json` 和 `auto.json`，截图用本次验收日志与独立图形会话。旧版 `drive.json`、`vision.json` 改了目标键。27 版 CLI 对改前与改后两个 4.x 布局都在第一个 3D 页报 `INVALID_LAYOUT`。只查了文件和信号绑定，未验证这两页的打开和交互。
+
+</details>
+
+## 实施中保留的证据
+
+- r17 先在原有过门判据下验证 4a582a37，16 门、6.0029 圈。验收改从编辑文件读取点序后 adf0a8d7 完成 6.0028 圈。首次编译时修正一个测试内的同名局部变量。2025 预检 91220f96、4a3dc4e3 与正式菜单和禁行结果一致。这四份包含在 58 份中。
+- r16 中间版共 68 份，64 次符合判据，3 次故意破坏输入，1 次重启脚本失败。31a6e0b3 已在第 8 门取消并停车，11.206 ms 后预览清空结果。原脚本同时等取消标记和机械静止，错过了取消拍。驾驶脚本改等健康定位、平移低于 0.10 m/s、角速度低于 0.12 rad/s 后再归位。中断、取消和停车仍由当次日志逐拍断言。e2451c0b、0b9b105a 复查通过。没有修改控制器的停车判定。
+- r16 耐久 98a63a80 中，样本年龄两次达到 107.11 和 107.62 ms，定位失效约 170 和 10 ms，车当时处于 `Idle`。冷启动 a523a4ec 在启动前也有队列积压。r16 的 68 份同版重算共 321,049 条配对记录，未见控制分歧。端口尚在释放或临时副本缺 Git 信息的 9 次启动未取得日志，修正环境后再验。这些都单列，不并入 r17。
+- [代码与实测对照](plan.md#文件预算和命名)按 r14 至 r17 列出每个受影响文件。下方保留 r14 的同进程重启、倒车及 main 对照，旧命令只适用于对应版本。
+
+<details>
+<summary>r14 原始报告和同进程重启对照</summary>
+
+## r14 从练习 Auto 到轮组输出
+
+2026-12-28 · Full r14 · [PR #32 草稿](https://github.com/yuhao1118/frc-2027/pull/32) · [逐文件变化](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/plan.md#文件预算和命名) · [走读与验收矩阵](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/test-plan.md) · [r10 原始报告](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/report.md)
 
 **两个 Auto、Back 和六圈三桩都走通了。底盘反馈仍有间歇性中断。** r14 的常规倒车响应两次因里程计输入过期停车，同进程重启也有一次中断。下文保留这些失败。用 main 的估计器读取同样的轮组输入，12,778 拍健康判断一致。还不能确定哪一层造成了采样间断，也不能断言发生频率不受改动影响。
 
@@ -13,17 +234,17 @@
 
 ## 从哪个文件读起
 
-[改前与改后](plan.md#生产文件)按复审开始时的 PR 计算，生产范围含相邻未改动的库文件。主代码 34 → 32 份，6,828 → 5,502 行。普通测试与夹具减少 794 行，整车场景减少 10 行。行数只是变动范围。以下是按任务走读的结果，没有新队员盲读计时。
+[改前与改后](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/plan.md#生产文件)按复审开始时的 PR 计算，生产范围含相邻未改动的库文件。主代码 34 → 32 份，6,828 → 5,502 行。普通测试与夹具减少 794 行，整车场景减少 10 行。行数只是变动范围。以下是按任务走读的结果，没有新队员盲读计时。
 
 | 场边问题 | 现在的决定处 | 不必先理解的细节 |
 | --- | --- | --- |
-| 为什么本拍没有发速 | [PathfindToPose](examples/PathfindToPose.md) 一个文件可以从 `run` 读到等路、跟随、过门、退出和停车 | 搜索与曲线构造、错误码对译、日志原因表 |
-| 改速度或反馈 | [Choreo 编辑点的区间上限](examples/TrajectoryGenerator.md)和[三桩两个反馈值](examples/TunableDouble.md)分别修改 | 调增益无需进入建轨器，改区间无需改命令 |
-| 比赛要在第 3 门请求电梯 | [过门事件](examples/GateEvents.md)由 Auto 注册，实测通过才交付。根图处理机构请求 | 无需引入固定轨迹时钟或库内动作表。提前取消为零请求，测试中真实根图只收到一次请求，未测试机构到位 |
-| 新增一个位置来源 | [入口](examples/PracticeAuto.md)提供 `RouteGoal.toPose` 或 `through` | 三种实时参考共用 `GatedTrajectoryFollower.step → Drive.runVelocity` |
-| 定位为何不可用 | [底盘数据流](plan.md#底盘怎样减掉两次转手)把 `Healthy` 和 `Precise` 分开看 | 无需在两个历史缓存和两种快照之间来回核对 |
+| 为什么本拍没有发速 | [PathfindToPose](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/examples/PathfindToPose.md) 一个文件可以从 `run` 读到等路、跟随、过门、退出和停车 | 搜索与曲线构造、错误码对译、日志原因表 |
+| 改速度或反馈 | [Choreo 编辑点的区间上限](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/examples/TrajectoryGenerator.md)和[三桩两个反馈值](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/examples/TunableDouble.md)分别修改 | 调增益无需进入建轨器，改区间无需改命令 |
+| 比赛要在第 3 门请求电梯 | [过门事件](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/examples/GateEvents.md)由 Auto 注册，实测通过才交付。根图处理机构请求 | 无需引入固定轨迹时钟或库内动作表。提前取消为零请求，测试中真实根图只收到一次请求，未测试机构到位 |
+| 新增一个位置来源 | [入口](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/examples/PracticeAuto.md)提供 `RouteGoal.toPose` 或 `through` | 三种实时参考共用 `GatedTrajectoryFollower.step → Drive.runVelocity` |
+| 定位为何不可用 | [底盘数据流](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/plan.md#底盘怎样减掉两次转手)把 `Healthy` 和 `Precise` 分开看 | 无需在两个历史缓存和两种快照之间来回核对 |
 
-## 驾驶站菜单
+## r14 驾驶站菜单
 
 完整练习场重新连接后，实际 HAL 菜单列出了两个 `AUTONOMOUS`、一个 Teleop、12 个 Utility。第一个 Auto 为 `practice-pathfind`，ID `01ffffffac77f3b0`。第二个为 `practice-three-post`，ID `01ffffffd9d84f41`。两者使用原生 `@Autonomous`。旧 Utility ID 不再有效。
 
@@ -39,9 +260,9 @@
 | 2025 | 4ea4c534，一个 Auto | 8631bbc0 | 1ec051c4 |
 | 2026 | 0d97ff57，一个 Auto | fcfc8238 | 3a43db6d |
 
-表内各项通过。年度场地均从 (2.25, 4.05, 0°) 开始。额外五次偏移摆位也通过，完整练习场 84ee8d5b、c58c0b60，短程 eace1f96、020788ed、2445495f。短程只表示选图。距离 ≤0.40 m 时的 Nearby、短线穿角和漂移由 [PathfindToPoseTest](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 单独验证。负原点见[地图平移](test-plan.md#把同一张地图平移一次)。
+表内各项通过。年度场地均从 (2.25, 4.05, 0°) 开始。额外五次偏移摆位也通过，完整练习场 84ee8d5b、c58c0b60，短程 eace1f96、020788ed、2445495f。短程只表示选图。距离 ≤0.40 m 时的 Nearby、短线穿角和漂移由 [PathfindToPoseTest](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 单独验证。负原点见[地图平移](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/test-plan.md#把同一张地图平移一次)。
 
-## 单点、三桩和 Back
+## r14 单点、三桩和 Back
 
 以下取底盘目标接续调整后的三个完整样本。时间均相对源日志起点。最大跟随误差、最小真值净距和停车后最大真值误差取自整段判读，图中一帧只用于认路线。车上用估计值控制，物理真值只作验收。
 
@@ -67,7 +288,7 @@
 
 整车仍有超周期。表中同步段不含协程挂起，不能据此推断实车实时性。初批单点 3c037a26、三桩 b47e3aa0、Back a9c4d113 亦通过。随后让停车后的下一次请求直接从实测轮速接续，把测试替身的速度回推移回夹具，复核了表中三项以及重启和倒车。
 
-## 在线调参与回退
+## r14 在线调参与回退
 
 在 NT 写现有 `Tunable`，仍从 `practice-three-post` 启动。验收读取 `Pathfinding/KpXy` 与 `KpHeading` 的采用值。专用试验菜单、申请回执、评分和对改动项数或比例的限制均已撤销。
 
@@ -84,7 +305,7 @@
 
 ## 同进程三桩重启对照
 
-**明确排除的是旧进度沿用。** 在看过的第二次启动中，请求号切到 2，门数从 0 重新开始。失败点在正常推进或尚未启动的第一趟。对照采用相同的练习场、蓝方、初始位置、增益与视觉设置，视频流关闭，视觉测量保留。原版同名场景走固定路线，因此用原三桩加[同一套驾驶站步骤](tasks.md#怎样复现对照)。
+**明确排除的是旧进度沿用。** 在看过的第二次启动中，请求号切到 2，门数从 0 重新开始。失败点在正常推进或尚未启动的第一趟。对照采用相同的练习场、蓝方、初始位置、增益与视觉设置，视频流关闭，视觉测量保留。原版同名场景走固定路线，因此用原三桩加[同一套驾驶站步骤](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/tasks.md#怎样复现对照)。
 
 | 阶段 | 运行 | 实际观察 |
 | --- | --- | --- |
@@ -118,7 +339,7 @@
 
 </details>
 
-[估计器](../../src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)同时检查两个不同的问题。最新采样年龄达到 100 ms 时，`Healthy` 会下降。相邻样本间隔达到 100 ms 时，即便新样本已经到了，精定位仍可能因历史断开而撤销。原版和当前版均保留这两项判断。
+[估计器](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)同时检查两个不同的问题。最新采样年龄达到 100 ms 时，`Healthy` 会下降。相邻样本间隔达到 100 ms 时，即便新样本已经到了，精定位仍可能因历史断开而撤销。原版和当前版均保留这两项判断。
 
 ## 两次倒车为什么停
 
@@ -134,13 +355,13 @@
 
 图 6　ddef82ef · +4.91 至 5.62 s。+5.284 s 青线 `SuccessfulDaqs` 仍为 480，橙线 `FullCycleMS` 约 2.097 ms。下方在 +5.248 s 已由 `VISION` 转成 `UNAVAILABLE`，响应由 `RUNNING` 转为 `FEEDBACK_FAULT`，运动请求由 `Velocity` 转为 `Idle`。设备状态信号仍在更新，无法替代缺失的整组里程计时间戳。
 
-- **来源有多早。** [之前的倒车记录](../20261225-navigation-followup/report.md)中 714b2b23 也出现约 103.7 ms 的年龄。把先前成功的 r10 倒车 bd6e5a55 输入当前版本，保留 −1.9936 m 对应的响应，15 个字段 2,341 条完全吻合。跨版只核查这批共同字段。
+- **来源有多早。** [之前的倒车记录](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261225-navigation-followup/report.md)中 714b2b23 也出现约 103.7 ms 的年龄。把先前成功的 r10 倒车 bd6e5a55 输入当前版本，保留 −1.9936 m 对应的响应，15 个字段 2,341 条完全吻合。跨版只核查这批共同字段。
 - **原版如何处理同一批输入。** 在 main 的 `a7a0a66` 临时工作区仅接入只读测试，恢复轮组数据与日志时钟。对照 01b89108、ddef82ef、b47e3aa0、63c1c4e4、bbbcec42、8d86073f、a2099e8e、d75de1f6、ed106f7e，原估计器判断的 `Healthy` 与记录在 12,778 拍中相差 0 拍。这个实验不含相机，不能推演原车在另一时刻的采样表现。
 - **为什么到此停止重复跑。** 只额外做了一对相同配置的 JFR 诊断。两趟都未重现，最长 GC 暂停阶段分别约 0.0113 和 0.0105 ms，未观察到可解释先前间断的 Java 监视器阻塞。JFR 改变了观测条件。不能把这对成功当作前两次失败已经修复，也不能据此归因于 OS、Java 或厂商。保留 100 ms 保护，未增加重试、容忍帧或强制续跑。
 
-## 底盘、定位与其余场景
+## r14 底盘、定位与其余场景
 
-[6328 同版模板和本车差异](research.md#底盘从哪个模板学)用于决定数据流。轮组按原采样时间送进 WPILib，校验曝光所需的历史只留一份。`DrivePoseEstimator.current()` 直接返回 `PoseState.Snapshot`。确认阈值保持原值，多标签至少 5 帧并持续 0.30 s，优质单标签至少 15 帧并持续 0.80 s，任一序列的最大间隔 0.12 s。辅助解不能单独解锁。
+[6328 同版模板和本车差异](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/research.md#底盘从哪个模板学)用于决定数据流。轮组按原采样时间送进 WPILib，校验曝光所需的历史只留一份。`DrivePoseEstimator.current()` 直接返回 `PoseState.Snapshot`。确认阈值保持原值，多标签至少 5 帧并持续 0.30 s，优质单标签至少 15 帧并持续 0.80 s，任一序列的最大间隔 0.12 s。辅助解不能单独解锁。
 
 驱动和转向保留 Voltage 与原有 FOC。撤掉当前没有可运行配置的 TorqueCurrentFOC 闭环和审批预设。重新启用这项能力将需要真实标定与重新接入。未撤去电流测量、供电与定子限流、轮力、复位锁存或反馈停车。`Drive.robotConfig` 是电机模型的唯一调用方，直接在这里构造，回放无需从 Phoenix 硬件 IO 取模型。
 
@@ -153,7 +374,7 @@
 
 本轮检查 48 份日志和两份 main 对照的物理、供电有效性与队列计数。运行有效窗口内未见丢时、溢出或队列丢样计数增长。启动前的异常已在倒车表单列。前期调试里，菜单测试夹具尚未就绪及一次并发编译打断的场景没有形成可用验证，已按独占运行复查。各批次各自记录，未合并为通过率。
 
-## 同版回放
+## r14 同版回放
 
 ![原记录与重算的重启过门数及执行结果在相同时间转换](assets/replay.png)
 
@@ -171,7 +392,7 @@
 - `Pathfinding` 的阶段、结果、已过门数、请求号和两个实际增益。`Auto` 的名称、门号和结果，另有 `Response/Result` 与 `Scheduler/Events`。
 - 用 `scripts/wpilog_query.py replay-compare` 查全表。单列控制台、实际耗时和调度 JSON 的对象键序差异。重新核对原始数组时只按 JSON 对象内容比较，保留事件顺序。未要求与已删除的固定菜单或试调协议跨版兼容。
 
-## 构建与复现
+## r14 构建与复现
 
 ```sh
 ./gradlew --offline --max-workers=2 --console=plain build spotlessCheck \
@@ -181,9 +402,9 @@
 
 - 本机重新执行的 JUnit XML 共 378 项，无失败、错误或跳过。`jdeps` 未发现 `pathplanning` 引用项目内库外模块。检查本地 jar 的两项原生 Auto 和裁剪结果。完整练习场保留一套 Choreo 关键点和网格，短程与三个赛季场地只需各自的网格。`stageDeploy` 仅在本机准备文件。
 - 分别传入 `-PdriveOutput=TorqueCurrentFOC` 和 `-PsteerOutput=TorqueCurrentFOC`，两次均在启动前明确拒绝。没有把不支持的输出默默切回电压。
-- 复现其余场景见[测试矩阵](test-plan.md#获批后的运行顺序)和[重启复查步骤](tasks.md#怎样复现对照)。源日志保留在本机，报告使用试次 ID 前八位定位。运行结束后才启动回放。
+- 复现其余场景见[测试矩阵](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/test-plan.md#获批后的运行顺序)和[重启复查步骤](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/tasks.md#怎样复现对照)。源日志保留在本机，报告使用试次 ID 前八位定位。运行结束后才启动回放。
 
-在项目根目录运行。日志查询使用[环境准备](../../docs/guidance/workspace-setup.md)中的 `AGENT_VENV`，依赖以项目当前环境为准。
+在项目根目录运行。日志查询使用[环境准备](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/docs/guidance/workspace-setup.md)中的 `AGENT_VENV`，依赖以项目当前环境为准。
 
 ```sh
 ./gradlew --max-workers=1 simAcceptance -Pscenario=pathfind-three-post \
@@ -195,14 +416,16 @@ AKIT_LOG_PATH="$SOURCE" ./gradlew run
 "$AGENT_VENV/bin/python" -I scripts/wpilog_query.py replay-compare "$REPLAY" --out "$REPLAY.csv"
 ```
 
-## 评审结论与缺口
+## r14 评审结论与缺口
 
 | 维度 | 结论与依据 |
 | --- | --- |
-| 需求完整性 | FR-1–3、7 看[方法索引](plan.md#方法索引)和四层依赖。FR-4–6 看菜单、退出与回放。FR-8–9 看三桩和独立调车。FR-10–11 看底盘与同输入对照 |
+| 需求完整性 | FR-1–3、7 看[方法索引](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/plan.md#方法索引)和四层依赖。FR-4–6 看菜单、退出与回放。FR-8–9 看三桩和独立调车。FR-10–11 看底盘与同输入对照 |
 | 范围控制 | 按 r11–r14 的复审决定续改同一 PR。定位没有换算法，未改物理模型、设备依赖或上层状态图，未新建赛季任务。未发现需要另行偏离批准方案的改动 |
-| 设计合理性 | 一个运行循环、一次过门通知、一份曝光历史、一种发布快照。较长文件仍保留需要共同阅读的设备采样与控制，具体长度见[文件表](plan.md#文件预算和命名) |
+| 设计合理性 | 一个运行循环、一次过门通知、一份曝光历史、一种发布快照。较长文件仍保留需要共同阅读的设备采样与控制，具体长度见[文件表](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/plan.md#文件预算和命名) |
 | 行为正确性 | 两项 Auto 和 Back 有完整证据。两次常规倒车、一次重启中断仍须保留为风险，带诊断的成功不能代替常规结果 |
 | 边界与回归 | 取消、断连、设备故障、定位、非零原点、坏参数及超时沿用原保护。主线程周期和原生采样分别观察。未证实间断根因，未测试实车 |
-| 一致性 | [驾驶站操作](../../docs/reference/verification-scenarios.md#动态寻路)、[在线调参](../../docs/guidance/tuning.md)、[底盘说明](../../src/main/java/frc/robot/subsystems/drive/AGENTS.md)已同步。练习从 Auto 查，独立标定仍从 Utility 查，旧协议查历史版本 |
+| 一致性 | [驾驶站操作](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/docs/reference/verification-scenarios.md#动态寻路)、[在线调参](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/docs/guidance/tuning.md)、[底盘说明](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/subsystems/drive/AGENTS.md)已同步。练习从 Auto 查，独立标定仍从 Utility 查，旧协议查历史版本 |
 | 交付可信度 | 当前与历史截图、失败与诊断、仿真与回放分列。等待用户复审，保持草稿，不合入 main |
+
+</details>

@@ -65,14 +65,14 @@ class ChoreoWaypointsTest {
   }
 
   @Test
-  void failsClosedOnStaleValueUnknownConstraintAndWrongName() {
+  void rejectsWrongNameInvalidLimitsAndUnsupportedActions() {
     var input = source();
     assertThrows(IllegalArgumentException.class, () -> ChoreoWaypoints.parse("other", input));
 
     for (String invalid :
         new String[] {
-          input.replace("1.08 m", "2 m"),
-          input.replace("1.08 m", "other.x"),
+          input.replace("\"val\":2.22", "\"val\":0"),
+          input.replace("\"val\":2.22", "\"val\":1e999"),
           input.replace("StopPoint", "Event"),
           input.replace("\"events\":[]", "\"events\":[{}]")
         }) {

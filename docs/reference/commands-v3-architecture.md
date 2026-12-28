@@ -63,7 +63,7 @@ flowchart TB
 - **默认命令**：hold、stop 这类默认命令在 RobotContainer 构造机构的阶段安装，优先级取 `Command.LOWEST_PRIORITY`。
   - 在运行中的命令或 OpMode 里设置默认命令，只在它活跃期间生效，退出后恢复原设置，所以不放进去。
   - 停止还是保持，按机构需要决定。电梯没有默认命令：状态之间交接不停输出，到位后由 TalonFX 继续保持目标。
-- **原生菜单**由 [Robot](../../src/main/java/frc/robot/Robot.java) 在扫描回调内按场地筛选，容器还未创建。REPLAY 从开局记录恢复场地和课程后重发菜单。按模式和名称共同查找。[单点练习](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩练习](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)用 `@Autonomous` 注册，前缀 `Practice` 表示练习，`Real` 留给正式赛题。选中时预览，启动后调度一个持有 Drive 的命令。
+- **原生菜单**在所有场地发布相同的选项，按模式和名称共同查找。实车、SIM 与 REPLAY 共用注解注册。[单点练习](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩练习](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)用 `@Autonomous` 注册，前缀 `Practice` 表示练习，`Real` 留给正式赛题。选中时预览，启动后调度一个持有 Drive 的命令。
 - **绑定的作用域按创建时的机器人模式确定**：默认命令和按钮绑定必须在初始化阶段（`Robot` 构造、`RobotContainer` 装配）创建。此时框架把 DS 模式屏蔽为未知，绑定得到全局作用域；使能后创建的绑定只属于当时的模式，离开该模式时会被移除。
 - **OpMode 生命周期**：`Superstructure` 对象长期存在，每次 `OpMode.start` 调一次 `buildRootGraph()`，得到新的根图实例并交给 `Scheduler.getDefault()` 调度。
   - 框架在机器人从禁用转为使能时调用 `start()`，转回禁用时调用 `end()`，所以每次使能都会得到一张新的根图。

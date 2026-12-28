@@ -10,6 +10,7 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.input.RouteGoal.Point;
@@ -93,7 +94,7 @@ class RobotContainerTest {
   }
 
   private final Scheduler scheduler = Scheduler.getDefault();
-  private final FieldAssembly.Grid grid = NavigationFixture.practice();
+  private final FieldGrid grid = NavigationFixture.practice();
   private final PathfindingRig pathfinding = new PathfindingRig(grid);
 
   private FieldAssembly layout;
@@ -741,9 +742,7 @@ class RobotContainerTest {
     scheduler.schedule(graph);
 
     var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
-    var goal =
-        RouteGoal.through(
-            "lift", FieldAssembly.PRACTICE, List.of(new Point(gate, true, true, 2, 2)));
+    var goal = RouteGoal.through("lift", List.of(new Point(gate, true, true, 2, 2)));
     var requests = new ArrayList<Action>();
     var path = new PathfindToPose(container.pathfinding(), goal);
     path.onGatePassed(

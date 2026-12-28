@@ -3,26 +3,21 @@
 package combata.world;
 
 import combata.impact.ImpactCar.Trial;
-import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldDefinition;
 import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import practice.PracticeStart;
 
 public record WorldOptions(
     Exercise exercise,
     String input,
-    String world,
+    FieldDefinition definition,
     Pose2d initialPose,
     long seed,
     String condition,
     String battery,
-    PracticeStart course,
-    boolean shortCourse,
     Tires tires,
     double frameClearanceMm) {
   /** 新轮半径减去磨损量得到实际半径。倍率只作用于轮地摩擦。 */
@@ -75,36 +70,26 @@ public record WorldOptions(
     OPTICS,
     VISION,
     POWER_CYCLE,
-    RESTART
+    THREE_POST
   }
 
   public static WorldOptions read(Exercise exercise) {
-    return parse(exercise, System.getProperties());
+    return parse(exercise, System.getProperties(), FieldDefinition.selected());
   }
 
-  static WorldOptions parse(Exercise exercise, Properties properties) {
+  static WorldOptions parse(Exercise exercise, Properties properties, FieldDefinition definition) {
     String input = properties.getProperty("frc.sim.input", "scenario");
-    String world = properties.getProperty("frc.field", FieldConstants.DEFAULT_FIELD);
-    boolean historical = !world.equals("practice");
-
-    if (historical) {
-      FieldDefinition.forWorld(world, "");
-    }
-
     boolean allowed =
         switch (exercise) {
-          case MANUAL, FIELD -> true;
-          case PASSAGE, PATHFIND -> historical;
-          default -> !historical;
+          case MANUAL, FIELD, PATHFIND, THREE_POST -> true;
+          case PASSAGE -> !definition.practice();
+          default -> definition.practice();
         };
 
     if (!allowed) {
-      throw new IllegalArgumentException("场景与 simWorld 不匹配 " + exercise + " / " + world);
+      throw new IllegalArgumentException("场景与 world 不匹配 " + exercise + " / " + definition.world());
     }
 
-    reject(properties, "pace");
-    reject(properties, "trial");
-    reject(properties, "defender");
     String defaultCondition = "nominal";
 
     if (exercise == Exercise.RAMP) {
@@ -162,24 +147,9 @@ public record WorldOptions(
     }
 
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
-    PracticeStart course = null;
-    boolean chosen = properties.containsKey("frc.sim.course");
-    boolean shortCourse =
-        FieldAssembly.SHORT_COURSE.equals(properties.getProperty("frc.sim.course"));
-
-    if (shortCourse) {
-      if (historical || (exercise != Exercise.MANUAL && exercise != Exercise.STANDARD)) {
-        throw new IllegalArgumentException("短程只能在训练场单目标寻路时选择");
-      }
-    } else if (exercise == Exercise.MANUAL && chosen && !historical) {
-      course = PracticeStart.named(properties.getProperty("frc.sim.course"));
-    } else {
-      reject(properties, "course");
-    }
-
     var tires = Tires.parse(properties);
 
-    if (!world.equals("practice")) {
+    if (!definition.practice()) {
       reject(properties, "frameClearanceMm");
     }
 
@@ -189,25 +159,10 @@ public record WorldOptions(
       throw new IllegalArgumentException("frameClearanceMm 必须大于 wheelWearMm，磨损后车梁不能触地");
     }
 
-    String start = WorldAssembly.defaultStart(exercise, condition, world, course);
-
-    if (shortCourse) {
-      start = "6.3,3.1,0";
-    }
-
+    String start = WorldAssembly.defaultStart(exercise, condition, definition);
     var pose = placement(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
-        exercise,
-        input,
-        world,
-        pose,
-        seed,
-        condition,
-        battery,
-        course,
-        shortCourse,
-        tires,
-        clearance);
+        exercise, input, definition, pose, seed, condition, battery, tires, clearance);
   }
 
   private static void reject(Properties properties, String key) {
@@ -245,15 +200,11 @@ public record WorldOptions(
     return Optional.empty();
   }
 
-  public FieldDefinition definition() {
-    if (shortCourse) {
-      return FieldDefinition.forWorld(world, FieldAssembly.SHORT_COURSE);
-    }
-
-    return FieldDefinition.forWorld(world, "");
+  public String world() {
+    return definition.world();
   }
 
   public String layoutId() {
-    return definition().layoutId();
+    return definition.layoutId();
   }
 }

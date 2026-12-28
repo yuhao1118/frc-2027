@@ -1,16 +1,16 @@
-// 练习场独有的任务点、桩位与方向由真实编辑文件和现场布局共同提供。
+// 四张地图使用同一份编辑点。额外的过门切向来自实际桩位与门序。
 // 完整走过建轨流程，检查任务约束不会泄漏到下一次普通寻路。
 package frc.robot.opmode.auto;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldDefinition;
+import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.pathplanning.planner.RoutePlanner.Ready;
 import frc.robot.pathplanning.planner.RoutePlanner.Signal;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
@@ -19,15 +19,15 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-class ThreePostGoalTest {
+class PracticeThreePostOpModeTest {
   @BeforeAll
   static void hal() {
     HAL.initialize();
   }
 
-  private final FieldAssembly.Grid grid = NavigationFixture.practice();
+  private final FieldGrid grid = NavigationFixture.practice();
   private final PathfindingRig rig = new PathfindingRig(grid);
-  private final RouteGoal route = ThreePostGoal.load(grid);
+  private final RouteGoal route = PracticeThreePostOpMode.loadGoal(grid);
 
   @Test
   void onlyThreePostReservesThePracticeBoxAndSoftPosts() {
@@ -47,11 +47,19 @@ class ThreePostGoalTest {
     assertEquals(16, route.points().size());
     assertEquals(6, route.points().getLast().extraTurns());
     assertEquals(2.22, route.points().get(3).maxSpeed(), 1e-9);
-    assertTrue(
-        ThreePostGoal.load(
-                NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026"))
-            .points()
-            .isEmpty());
+  }
+
+  @Test
+  void selectedMapChecksTheSameEditorPoints() {
+    for (var year : List.of("2024", "2025", "2026")) {
+      var map = NavigationFixture.load(year, year);
+      var goal = PracticeThreePostOpMode.loadGoal(map);
+
+      assertEquals(route.points(), goal.points());
+      assertTrue(map.ready());
+      assertFalse(map.isCellFree(goal.points().get(3).pose().getTranslation()));
+      assertFalse(goal.validFor(map));
+    }
   }
 
   @Test
@@ -74,25 +82,24 @@ class ThreePostGoalTest {
     assertEquals(start, plan.poses()[0]);
     assertEquals(route.target(), plan.poses()[plan.poses().length - 1]);
 
-    int gate = 0;
+    int matched = 0;
 
     for (var sample : plan.poses()) {
-      if (gate < points.size()
-          && sample.getTranslation().getDistance(points.get(gate).pose().getTranslation()) < .001) {
-        gate++;
+      if (matched < points.size()
+          && sample.getTranslation().getDistance(points.get(matched).pose().getTranslation())
+              < .001) {
+        matched++;
       }
     }
 
-    assertEquals(16, gate);
+    assertEquals(16, matched);
 
     // 切向描述行进方向，车头同时在自转。
-    double[] tangents = {90, 0, -84, 0, 96, 180, -96, 180, 90, 0, -84, 0, 84, 0, -90, 180};
-
-    for (int i = 0; i < tangents.length; i++) {
-      var direction = Rotation2d.fromDegrees(tangents[i]);
-      var gateHeading = plan.gates().get(i).direction().orElseThrow();
-
-      assertTrue(Math.abs(gateHeading.minus(direction).getDegrees()) < 1);
+    for (var gate : plan.gates()) {
+      var position = gate.pose().getTranslation();
+      var radius = position.minus(position.nearest(grid.definition().posts()));
+      var direction = gate.direction().orElseThrow();
+      assertEquals(0, radius.dot(new Translation2d(1, direction)), .02);
     }
 
     var first = plan.gates().getFirst();

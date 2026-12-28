@@ -43,7 +43,7 @@ description: 判读验收场景、为验收报告截取 AdvantageScope 画面、
 ### 实车日志获取
 
 6. 先确认用户已授权访问目标实车。经标准 SFTP 列远程候选，按文件名/时间初筛；本机已配置非交互认证时 `sftp -b <项目外临时批处理文件> systemcore@robot.local`，批处理内容 `cd <日志目录>`/`ls -lt`/`get`，文件放项目外用完即弃。不在下载前用本地 DataLogReader 读远程文件。
-7. 把候选下载到本地（被忽略目录）；下载后读元数据（`RobotMode`、`DriveCalibrationVersion`）、`Auto/Name`、`Scheduler/Events` 确认目标运行与时间段。候选多个时输出选择依据（与用户指定机器人/路线/时间及事件一致），不凭空断言唯一。
+7. 把候选下载到本地（被忽略目录）；下载后读元数据（`RobotMode`、`DriveCalibrationVersion`）、`Pathfinding/Name`、`Scheduler/Events` 确认目标运行与时间段。候选多个时输出选择依据（与用户指定机器人/路线/时间及事件一致），不凭空断言唯一。
 8. 用 SDK 读字段与时段。仅需重算时按 [frc-run](../frc-run/SKILL.md) 产 `_replayed`，用 `wpilog_query.py replay-compare` 比较同一日志里的 `/RealOutputs/...` 与 `/ReplayOutputs/...` 同名字段。调度事件解析 JSON 核对顺序和时间，单列未配对项。AdvantageScope `File → Open Log(s)` 打开同一 wpilog 做历史播放。
 9. **版本对应**：优先核对日志已有 GitSHA/GitDirty/配置诊断字段和部署记录。当前 Robot.java 无 GitSHA/精确部署 commit，记录明确缺口，核对用户部署版本，不将当前 HEAD 当那次实测版本。无独立真值的实车日志只提供估计误差，需要真值时明确下一轮测量。
 

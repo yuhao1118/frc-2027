@@ -37,14 +37,14 @@
 一次只启动一个本车程序；固定侧撞和坡前追撞会在同一 MuJoCo 世界内额外装配测试车。按[物理场景](../reference/verification-scenarios.md#物理训练场)与 `Simulation/Run/*` 核对引擎、车型、地图、初态、条件和种子。比较不同配置时保留所有日志编号。相同种子仍有设备和主线程调度差异。
 
 1. 从本次源日志检查活动期间 `Simulation/Physics/DroppedSeconds`、`Overflow` 有无增长，物理和电池的 `RunValid` 是否为真，设备是否有缺测。开局前丢时另记。用 `TimingMs`、`SolveMs`、`NativeMs` 和 `AgeSeconds` 查停顿。丢时或超龄样本不能充当通过。关闭视频流、减少机器负载，再按相同输入重试。
-2. 对齐 `Auto/Phase`、`Auto/TargetPose`、`RobotState/Pose/FusedPose` 和 `Simulation/GroundTruth3d`，查控制器何时退出，以及同刻车身是否真的停到目标。程序报成功但实际超差，保留为有效的控制失败。
+2. 对齐 `Pathfinding/Phase`、`Pathfinding/TargetPose`、`RobotState/Pose/FusedPose` 和 `Simulation/GroundTruth3d`，查控制器何时退出，以及同刻车身是否真的停到目标。程序报成功但实际超差，保留为有效的控制失败。
 3. 回放只恢复源输入并重算控制。判断碰撞、供电和路线几何必须看源日志，不能要求 REPLAY 重新生成世界。
 
 ## 人辅助验收
 
-手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标或 `-Pcourse=double-eight` 只决定摆位。单点和三桩从[寻路 Auto](../../src/main/deploy/README.md#动态寻路和地图)选择。取消后先开回起点，核实实际车身、车头、预览就绪再启动。程序不重置起点。
+手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标，例如 `-Dfrc.sim.pose=4,4,0`，只决定摆位。单点和三桩从[寻路 Auto](../../src/main/deploy/README.md#动态寻路和地图)选择。取消后先开回起点，核实实际车身、车头、预览就绪再启动。程序不重置起点。
 
-每年固定障碍可用 `./gradlew run -PsimInput=gui -PsimWorld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。历年图不加载训练课程，地面斜坡按平面处理。
+每年固定障碍可用 `./gradlew run -PsimInput=gui -Pworld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。两项 Auto 始终可选。历年图未布练习桩，现有门序有点落在禁行格，三桩预览会显示未就绪。地面斜坡按平面处理。
 
 先一次讲清**要验证什么、谁操作哪台机器、接哪个端口、何时停、怎样交回日志**。启动程序后先保持禁用，核实目标、联盟、模式、OpMode、输入回中和相应状态。操作者随时能禁用。目标不对、连接异常、输入不符或运动异常时立即停止验收，由人禁用并确认安全。
 
@@ -67,7 +67,6 @@
 | 手动途中寻路 | 同上 | 原地停稳、摇杆回中，按住 Back / View。松开、推杆或锁轮可接管。再试要先松开所有辅助键 |
 | 单点去绿框 | 同上 | Auto → `practice-pathfind`。禁用时预览，启动时从当前位置规划。已在终点时重新摆车再试 |
 | 三桩 | `"-Dfrc.sim.pose=1.2,4,0"` | Auto → `practice-three-post`。在放线框内起步 |
-| 短程 | `-Pcourse=pathfind-short` | 用 Back 或 `practice-pathfind` 从 (6.3,3.1) 去 (9.9,3.1)，终点车头朝场地 −45°。使用训练场原图和通用运动约束，只用局部标记，Pathfinding 仅显示单目标 |
 
 蓝方前推沿场地 +X，右推沿 −Y。红方两个方向一起反转。联盟未知时手动的角度偏移为零，寻路练习仍需确认蓝方。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。
 
@@ -79,7 +78,7 @@
 4. 测电梯时把 **Buttons → Count** 调到至少 13，为 Button 11、12 分别绑定两个空闲键。2027 的 Gamepad 用这两个按钮读方向键上、下，仅配 POV 不会触发本项目的电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。普通 NT 连接需加 `/AdvantageKit` 前缀，NetworkTables (AdvantageKit) 与原日志无需添加。
 5. 确认后点 Enable。电梯等复位空闲，短按上、松开，等请求成功再按下、松开。结束时回中、Disable、确认停稳，停止本次运行并记录日志时段。保留个人映射，避免将 GUI 自动保存的设置混入功能提交。
 
-默认窗口布局来自 [AdvantageKit 2027 Beta 1 模板](https://github.com/Mechanical-Advantage/AdvantageKit/tree/v27.0.0-beta-1/template_projects/template)，[许可证](../../AdvantageKit-License.md)随仓库保留。每个场地首次启动时，从仓库根目录复制 [窗口](../../simgui-window.json)、[面板](../../simgui.json)和[手柄映射](../../simgui-ds.json)到 `build/sim/<场地>/`，默认场地目录为 `practice`。以后优先保留该目录的个人设置。重启同场可沿用，换场地各自保存。执行 `clean` 前备份需要保留的配置。还原某项时先关闭 SimGUI，仅替换对应副本。
+默认窗口布局来自 [AdvantageKit 2027 Beta 1 模板](https://github.com/Mechanical-Advantage/AdvantageKit/tree/v27.0.0-beta-1/template_projects/template)，[许可证](../../AdvantageKit-License.md)随仓库保留。每个场地首次启动时，从仓库根目录复制 [窗口](../../simgui-window.json)、[面板](../../simgui.json)和[手柄映射](../../simgui-ds.json)到 `build/run/<场地>/`，默认场地目录为 `practice`。以后优先保留该目录的个人设置。重启同场可沿用，换场地各自保存。执行 `clean` 前备份需要保留的配置。还原某项时先关闭 SimGUI，仅替换对应副本。
 
 ## 读日志或回放
 
@@ -87,7 +86,7 @@
 
 先用[日志契约](../reference/logging.md)和[查询示例](workspace-setup.md)直接检查指定源。要用当前代码重算时，先停 SIM、清除输入扩展，再运行 `AKIT_LOG_PATH="/绝对路径/source.wpilog" ./gradlew run`。PowerShell 在独立终端设 `$env:AKIT_LOG_PATH`，用 `.\gradlew.bat run`，结束清除该变量。核实 `_replayed.wpilog`，用 `wpilog_query.py replay-compare` 比较同一文件中的两组输出。事件 JSON 按字段、时刻、顺序核对，单列未配对字段。回放不会验证新的手柄动作或真实执行效果。
 
-**回放前先核对场地版次。** 有 `/Field/Schema` 和 `/Field/LayoutId` 时由日志选场地。两者都缺时按旧工程的 2026 Welded 解读。单独缺一项或遇到 `练习场版本不符` 要停止分析，切回记录时的代码和资源。WPILib 报 `Could not instantiate robot` 后 Gradle 仍可能显示构建成功。核对本次启动完成、原生回放输出和调度事件，不凭退出码判断。
+**回放前先核对场地版次。** 仅回放同版输入。按源日志的 `/Field/World`、`/Field/LayoutId`、`/Field/Definition` 核对布局，地图见 `/Pathfinding/Map/Json`。WPILib 报 `Could not instantiate robot` 后 Gradle 仍可能显示构建成功。核对本次启动完成、原生回放输出和调度事件，不凭退出码判断。
 
 ## 看懂失败并交付
 

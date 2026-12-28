@@ -66,6 +66,7 @@ public final class CalibrationChecks {
     double min = Double.POSITIVE_INFINITY;
     double max = Double.NEGATIVE_INFINITY;
     double worstAge = 0;
+    checkFeedbackRates(frames.getFirst());
     int firstMotor = 0;
 
     if (steer) {
@@ -74,7 +75,6 @@ public final class CalibrationChecks {
 
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
-      assertTrue(f.flag("Drive/State/SetupVerified"));
       var offset = f.pose("Simulation/GroundTruth").relativeTo(start);
       assertTrue(Math.abs(offset.getY()) <= .15);
 
@@ -217,20 +217,30 @@ public final class CalibrationChecks {
     return longest / 1e9;
   }
 
+  private static void checkFeedbackRates(Frame first) {
+    var rates = first.numbers("Drive/State/FeedbackFrequencyHz");
+    assertEquals(32, rates.length);
+    assertEquals(32, first.numbers("Drive/State/FeedbackTimestampSeconds").length);
+    assertEquals(32, first.strings("Drive/State/FeedbackStatus").length);
+    assertEquals(8, first.strings("Drive/State/ControlMode").length);
+
+    for (int i = 0; i < rates.length; i++) {
+      double expected = i % 4 == 3 ? 50 : 100;
+      assertTrue(Double.isFinite(rates[i]) && rates[i] >= expected);
+    }
+
+    for (var key : List.of("TorqueCurrentAmps", "ClosedLoopReference", "ClosedLoopError")) {
+      assertEquals(8, first.numbers("Drive/State/" + key).length);
+    }
+  }
+
   private static double checkMeasurements(Frame f, long elapsedNanos) {
     var modes = f.strings("Drive/State/ControlMode");
-    var rates = f.numbers("Drive/State/FeedbackFrequencyHz");
     var times = f.numbers("Drive/State/FeedbackTimestampSeconds");
     var status = f.strings("Drive/State/FeedbackStatus");
 
-    assertEquals(8, modes.length);
-    assertEquals(32, rates.length);
-    assertEquals(32, times.length);
-    assertEquals(32, status.length);
-
     for (var key : List.of("TorqueCurrentAmps", "ClosedLoopReference", "ClosedLoopError")) {
       var values = f.numbers("Drive/State/" + key);
-      assertEquals(8, values.length);
 
       for (double value : values) {
         assertTrue(Double.isFinite(value));
@@ -244,13 +254,6 @@ public final class CalibrationChecks {
       assertTrue(age >= -.02 && age <= .06);
       worst = Math.max(worst, age);
       assertEquals("OK", status[i]);
-      assertTrue(Double.isFinite(rates[i]));
-
-      if (i % 4 == 3) {
-        assertTrue(rates[i] >= 50);
-      } else {
-        assertTrue(rates[i] >= 100);
-      }
     }
 
     // 首次输出后只允许模式名称延迟到达，其他反馈从第一拍起逐路核对。

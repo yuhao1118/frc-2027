@@ -11,7 +11,6 @@ import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.NavigationGrid;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
@@ -109,6 +108,8 @@ final class GridSearch {
 
     if (searching()) {
       Logger.recordOutput("Pathfinding/ReceiveMs", (System.nanoTime() - before) / 1e6);
+    } else {
+      Logger.recordOutput("Pathfinding/ReceiveMs", 0.);
     }
   }
 
@@ -163,8 +164,7 @@ final class GridSearch {
   }
 
   // 每份原始候选只接收一次。单目标接当拍实测，绕障接上一个门。拒收后继续等库更新。
-  Translation2d[] takeCandidate(
-      Translation2d current, BiPredicate<Translation2d, Translation2d> clear) {
+  Translation2d[] takeCandidate(Translation2d current) {
     if (!inputs.newPath) {
       return null;
     }
@@ -182,24 +182,25 @@ final class GridSearch {
       return null;
     }
 
-    var goal = searchGoal.getTranslation();
     var last = points[points.length - 1];
 
-    if (goal.getDistance(last) > GOAL_TOLERANCE_METERS
-        || !clear.test(current, points[0])
-        || !clear.test(last, goal)) {
+    if (searchGoal.getTranslation().getDistance(last) > GOAL_TOLERANCE_METERS
+        || current.getDistance(points[1]) < 1e-6) {
       return null;
     }
 
-    for (int i = 1; i < points.length; i++) {
-      if (points[i].getDistance(points[i - 1]) < 1e-6 || !clear.test(points[i - 1], points[i])) {
+    // 这里只筛输入点。接入实测首点、平滑或拼门后，再检查真正要走的连线。
+    for (int i = 0; i < points.length; i++) {
+      var point = points[i];
+
+      if (!Double.isFinite(point.getX())
+          || !Double.isFinite(point.getY())
+          || !map.isCellFree(point)) {
         return null;
       }
-    }
-
-    // 建轨时用实测位置替换首点，新增的连线也必须可通行。
-    if (current.getDistance(points[1]) < 1e-6 || !clear.test(current, points[1])) {
-      return null;
+      if (i > 0 && point.getDistance(points[i - 1]) < 1e-6) {
+        return null;
+      }
     }
 
     return points;
@@ -245,36 +246,27 @@ final class GridSearch {
     }
   }
 
-  // 只在凸角的外法向留一格搜索余量，不能把整面平墙往外推。
+  // 只引导搜索绕开墙角。平墙不外扩，三行窄通道也不能被上下两侧同时挤占。
   private boolean needsCornerMargin(int x, int y) {
-    if (besideCorner(x - 1, y) || besideCorner(x + 1, y)) {
-      return true;
-    }
+    for (int side = -1; side <= 1; side += 2) {
+      int column = x + side;
 
-    return verticalMargin(x, y, -1) || verticalMargin(x, y, 1);
-  }
+      if (!map.isCellFree(column, y)
+          && (map.isCellFree(column, y - 1) || map.isCellFree(column, y + 1))) {
+        return true;
+      }
 
-  private boolean besideCorner(int x, int y) {
-    return !map.isCellFree(x, y) && (map.isCellFree(x, y - 1) || map.isCellFree(x, y + 1));
-  }
+      int row = y + side;
 
-  // 上下各占一格会把三行窄通道挤成一行。对面至少还有三格空间才加纵向余量。
-  private boolean verticalMargin(int x, int y, int side) {
-    int row = y + side;
-
-    if (map.isCellFree(x, row)) {
-      return false;
-    }
-    if (!map.isCellFree(x - 1, row) && !map.isCellFree(x + 1, row)) {
-      return false;
-    }
-
-    for (int step = 1; step <= 3; step++) {
-      if (!map.isCellFree(x, y - step * side)) {
-        return false;
+      if (!map.isCellFree(x, row)
+          && (map.isCellFree(x - 1, row) || map.isCellFree(x + 1, row))
+          && map.isCellFree(x, y - side)
+          && map.isCellFree(x, y - 2 * side)
+          && map.isCellFree(x, y - 3 * side)) {
+        return true;
       }
     }
 
-    return true;
+    return false;
   }
 }

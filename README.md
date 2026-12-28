@@ -35,8 +35,10 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 ```sh
 ./gradlew simScenarios
-./gradlew simAcceptance -Pscenario=teleop -PsimWorld=practice
+./gradlew simAcceptance -Pscenario=teleop -Pworld=practice
 ```
+
+[场地选择](src/main/deploy/README.md#动态寻路和地图)同时决定机器人包和仿真使用的资源，默认 `practice`。用 `-Pworld=2025` 只覆盖本次构建。
 
 `simScenarios` 列出可用场景。`teleop` 场景模拟遥控驾驶、驾驶员接管和手柄断连，无需连接机器人、驾驶站或手柄。
 
@@ -50,7 +52,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"
 ```
 
-选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 前往地图目标，松开退出。在 **Auto** 选 `practice-pathfind` 可独立运行同一单点任务。完整练习场还有 `practice-three-post`，需从三桩放线框出发。短程和年度场地只显示单点。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
+选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 前往地图目标，松开退出。在 **Auto** 选 `practice-pathfind` 可独立运行同一单点任务。各场地也都能选 `practice-three-post`。六圈从练习场三桩框内出发。当前三张年度图都挡住了部分门，启动后会原地停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
 
 用键盘练习时，先停止上一条命令，再运行下面的 SimGUI。
 
@@ -62,11 +64,11 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 
 ![AdvantageScope 驾驶训练视图，蓝方绕桩、中央障碍、北侧直坡和红方窄门](specs/20261221-frc-simulation/assets/field-after.png)
 
-- **手动**可沿长边做急停折返、进三桩区变向，或横穿场地进绿框。加 `-PwheelGrip=0.8` 或 `-PwheelWearMm=1` [模拟旧轮](docs/reference/verification-scenarios.md#换轮胎与梁高)。加 `-PsimWorld=2025` 可去当年场地练习。历年场地保留平面驾驶、固定障碍和标签。
+- **手动**可沿长边做急停折返、进三桩区变向，或横穿场地进绿框。加 `-PwheelGrip=0.8` 或 `-PwheelWearMm=1` [模拟旧轮](docs/reference/verification-scenarios.md#换轮胎与梁高)。加 `-Pworld=2025` 可去当年场地练习。历年场地保留平面驾驶、固定障碍和标签。
 - **过坡**可沿训练场北侧直接开上去，或加 `-Dfrc.sim.pose=8.5,7.15,0` 从坡前出发。`-PframeClearanceMm=44.45` 把梁底降到 44.45 mm。用[车底视图](dashboards/advantagescope/README.md#怎么看出车架在坡上)看哪里承重，也能[重跑腾空、刹车和托底](docs/reference/verification-scenarios.md#冲坡回中和托底)。
-- **三桩八字自转六圈**用 `./gradlew simAcceptance -PsimWorld=practice -Pscenario=pathfind-three-post "-Dfrc.sim.pose=1.20,4.00,0"`。起步要在放线框内，避开软桩，留足车身和转向空间。
+- **三桩八字自转六圈**用 `./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-three-post`。起步要在放线框内，避开软桩，留足车身和转向空间。
 - **动态绕障**用 `./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5.35,4.35,10"` 试一次偏摆起步。在 SimGUI 用 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=5,4,0"`，选蓝方并等定位就绪。手动松开 Back 或推杆即可接管。见[按键配置](docs/guidance/acceptance.md#用键盘和-simgui)和[四场验证](docs/reference/verification-scenarios.md#动态寻路)。
-- **重启练习**用 `./gradlew simAcceptance -Pscenario=restart -PsimWorld=practice`。三桩过第 8 门后停用，模拟车手按融合位姿开回起点，重新启动完成 16 门。手动练习也可用 `-Pcourse=double-eight` 等[摆车选项](simulation/fields/practice/README.md)。
+- **重启练习**用 `./gradlew simAcceptance -Pscenario=restart -Pworld=practice`。三桩过第 8 门后停用，模拟车手按融合位姿开回起点，重新启动完成 16 门。手动练习也可用 `-Dfrc.sim.pose=4,4,0` 等[摆车选项](simulation/fields/practice/README.md)。
 - **验证定位**用 `./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=push`。后车从坡前追撞，空转的轮子仍会累计里程。对照实际车身和融合位置，看落地后多久能重新对准。[验收记录](specs/20261221-frc-simulation/report.md)分开记录物理表现、机器人响应和需要实车复核的假设。
 
 ### 下载程序到机器人

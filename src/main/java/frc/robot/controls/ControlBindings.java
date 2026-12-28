@@ -6,7 +6,6 @@ package frc.robot.controls;
 import frc.robot.PathfindingAssembly;
 import frc.robot.commands.drive.AssistDriveAlongLine;
 import frc.robot.commands.drive.DirectDriveToPose;
-import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.DriveWithHeading;
 import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
@@ -55,7 +54,7 @@ public final class ControlBindings {
     var teleopConnected = new Trigger(() -> RobotState.isTeleopEnabled() && controls.connected());
 
     // raw dpad Trigger 跟真实按键：跨 disable 持续按住不产生新上升沿，无伪触发。
-    // 遥控使能中且手柄已连接才提交请求；请求只入队，不占用电梯。
+    // 遥控模式运行中且手柄已连接才提交请求；请求只入队，不占用电梯。
     new Trigger(controls::dpadUp).onTrue(request(superstructure::requestUpper, teleopConnected));
     new Trigger(controls::dpadDown).onTrue(request(superstructure::requestLower, teleopConnected));
 
@@ -67,13 +66,7 @@ public final class ControlBindings {
             Command.requiring(drive)
                 .executing(
                     coroutine -> {
-                      var heading =
-                          new DriveWithHeading(
-                              drive,
-                              poseState,
-                              controls::driveRequest,
-                              poseState::getRotation,
-                              true);
+                      var heading = new DriveWithHeading(drive, poseState, controls::driveRequest);
                       coroutine.await(
                           WithLights.decorate(
                               heading, lights, lights.headingAssistTask("assist-heading")));
@@ -158,8 +151,7 @@ public final class ControlBindings {
                     new DirectDriveToPose(
                         drive,
                         poseState,
-                        () -> target,
-                        DriveCommands.Options.held(),
+                        target,
                         clock,
                         controls::manualOverride,
                         layout.field(),

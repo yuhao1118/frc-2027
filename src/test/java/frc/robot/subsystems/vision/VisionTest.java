@@ -4,7 +4,7 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagSolution;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
@@ -141,7 +141,7 @@ class VisionTest {
                 RobotState::isDisabled,
                 Timer::getTimestamp,
                 poseState);
-        var vision = new Vision(camera, FieldAssembly.create(), drive)) {
+        var vision = new Vision(camera, FieldDefinition.forWorld("practice").loadField(), drive)) {
       advance(drive);
       camera.frame(4, 2);
       cycle(drive, vision);
@@ -169,7 +169,7 @@ class VisionTest {
       assertEquals(fused, poseState.getPose().getX(), 1e-9);
 
       advance(drive);
-      camera.frame(FieldAssembly.create().getFieldLength() + 1, 2);
+      camera.frame(FieldDefinition.forWorld("practice").loadField().getFieldLength() + 1, 2);
       cycle(drive, vision);
 
       assertEquals(fused, poseState.getPose().getX(), 1e-9);
@@ -231,7 +231,7 @@ class VisionTest {
       var state = new PoseState(Timer::getTimestamp);
 
       try (var drive = enabledDrive(state);
-          var vision = new Vision(io, FieldAssembly.create(), drive)) {
+          var vision = new Vision(io, FieldDefinition.forWorld("practice").loadField(), drive)) {
         drive.readInputs();
 
         for (int read = 0; read < 2; read++) {
@@ -269,7 +269,7 @@ class VisionTest {
                         Arrays.fill(inputs.methods, method);
                       }
                     },
-                    FieldAssembly.create(),
+                    FieldDefinition.forWorld("practice").loadField(),
                     drive)) {
           drive.readInputs();
           advance(drive);
@@ -315,7 +315,11 @@ class VisionTest {
     var state = new PoseState(Timer::getTimestamp);
 
     try (var drive = enabledDrive(state);
-        var vision = new Vision(queuedCameras(frames, names), FieldAssembly.create(), drive)) {
+        var vision =
+            new Vision(
+                queuedCameras(frames, names),
+                FieldDefinition.forWorld("practice").loadField(),
+                drive)) {
       for (int exposure = 1; exposure <= 5; exposure++) {
         SimHooks.stepTiming(.08);
         double rearX = exposure == 5 ? finalRearX : 0;
@@ -362,7 +366,11 @@ class VisionTest {
     var poseState = new PoseState(Timer::getTimestamp);
 
     try (var drive = drive(poseState);
-        var vision = new Vision(queuedCameras(frames, "test"), FieldAssembly.create(), drive)) {
+        var vision =
+            new Vision(
+                queuedCameras(frames, "test"),
+                FieldDefinition.forWorld("practice").loadField(),
+                drive)) {
       for (int i = 0; i < 150; i++) {
         SimHooks.stepTiming(.04);
         frames.add(frame(Timer.getTimestamp(), 1, 1, strategy));
@@ -394,7 +402,7 @@ class VisionTest {
     var poseState = new PoseState(Timer::getTimestamp);
 
     try (var drive = drive(poseState);
-        var vision = new Vision(io, FieldAssembly.create(), drive)) {
+        var vision = new Vision(io, FieldDefinition.forWorld("practice").loadField(), drive)) {
       frames.add(frame(Timer.getTimestamp(), 1, 2, first));
       cycle(drive, vision);
 

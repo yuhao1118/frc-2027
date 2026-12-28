@@ -5,6 +5,7 @@ package combata.world;
 import static org.junit.jupiter.api.Assertions.*;
 
 import combata.world.WorldOptions.Exercise;
+import frc.robot.field.FieldDefinition;
 import java.util.List;
 import java.util.Properties;
 import org.junit.jupiter.api.Tag;
@@ -41,27 +42,29 @@ class SeasonGeometryTest {
 
   @Tag("world")
   @Test
-  void historicalFieldsDoNotLoadPracticeStarts() {
+  void annualWorldsSupportManualAndPassage() {
     for (String year : List.of("2024", "2025", "2026")) {
       var p = new Properties();
-      p.setProperty("frc.field", year);
-      var options = WorldOptions.parse(Exercise.MANUAL, p);
 
-      assertNull(options.course());
+      var options = WorldOptions.parse(Exercise.MANUAL, p, FieldDefinition.forWorld(year));
 
       WorldOptionsTest.place(options);
 
       assertTrue(options.layoutId().contains(year));
-      assertDoesNotThrow(() -> WorldOptionsTest.place(WorldOptions.parse(Exercise.PASSAGE, p)));
-      assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.TOUR, p));
-
-      p.setProperty("frc.sim.course", "sprint");
-      assertThrows(IllegalArgumentException.class, () -> WorldOptions.parse(Exercise.MANUAL, p));
+      assertDoesNotThrow(
+          () ->
+              WorldOptionsTest.place(
+                  WorldOptions.parse(Exercise.PASSAGE, p, FieldDefinition.forWorld(year))));
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> WorldOptions.parse(Exercise.TOUR, p, FieldDefinition.forWorld(year)));
     }
 
     assertThrows(
         IllegalArgumentException.class,
-        () -> WorldOptions.parse(Exercise.PASSAGE, WorldOptionsTest.practiceOptions()));
+        () ->
+            WorldOptions.parse(
+                Exercise.PASSAGE, new Properties(), FieldDefinition.forWorld("practice")));
     assertThrows(IllegalArgumentException.class, () -> place("2023", "2,2,0"));
   }
 
@@ -75,8 +78,8 @@ class SeasonGeometryTest {
 
   private static void place(String year, String pose) {
     var p = new Properties();
-    p.setProperty("frc.field", year);
+
     p.setProperty("frc.sim.pose", pose);
-    WorldOptionsTest.place(WorldOptions.parse(Exercise.MANUAL, p));
+    WorldOptionsTest.place(WorldOptions.parse(Exercise.MANUAL, p, FieldDefinition.forWorld(year)));
   }
 }

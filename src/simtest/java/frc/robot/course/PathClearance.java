@@ -59,14 +59,9 @@ public final class PathClearance {
     bumper = Math.hypot(body.length(), body.width()) / 2;
     var world = frame.output("Simulation/Run/World");
     boolean practice = world.equals("practice");
-    boolean local =
-        frame.output("Auto/Name").equals("practice-three-post")
-            || frame.output("Simulation/Run/Exercise").equals("RESTART");
-    boolean shortCourse = frame.data().get("Field/Course", "").equals("pathfind-short");
+    boolean local = practice && frame.output("Simulation/Run/Exercise").equals("THREE_POST");
 
-    if (shortCourse) {
-      sections = new double[] {8.25};
-    } else if (!practice || local) {
+    if (!practice || local) {
       sections = new double[0];
     } else if (frame.pose("Pathfinding/StartPose").getX() < 8.25) {
       sections = new double[] {8.25, 11.50, 13.50};

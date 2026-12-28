@@ -329,7 +329,7 @@ $AGENT_VENV/bin/python -I /path/to/read_nt.py
 | 子命令 | 用途 | 示例 |
 | --- | --- | --- |
 | `fields` | 列出字段、类型、样本数和日志的起止时间 | `fields LOG --match Auto` |
-| `values` | 把字段按时间合成一张表，加 `--out` 导出 CSV | `values LOG --field /RealOutputs/Auto/Result --out result.csv` |
+| `values` | 把字段按时间合成一张表，加 `--out` 导出 CSV | `values LOG --field /RealOutputs/Pathfinding/Result --out result.csv` |
 | `stats` | 数值的分布，或各状态持续的时长 | `stats LOG --field /RealOutputs/Drive/Request` |
 | `where` | 找出满足条件的时段 | `where LOG --cond "/DriverStation/Enabled == true"` |
 | `events` | 展开调度器的命令事件 | `events LOG` |

@@ -10,68 +10,30 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-// 机器人、默认桌面世界和部署地图共用这一个值。桌面覆盖不会改变机器人包。
+// 一次构建只选一张图。实车包、桌面运行和验收共用同一份部署文件。
 def fieldSettings = new Properties()
 file('src/main/navigation/field.properties').withInputStream { fieldSettings.load(it) }
-ext.defaultWorld = fieldSettings.getProperty('world')
+ext.world = providers.gradleProperty('world').getOrElse(fieldSettings.getProperty('world'))
+def fieldDir = file("src/main/navigation/$world")
 
-// 与 FieldDefinition 按同一个键取文件。先验证名称，不接受路径或独立的年份名单。
-ext.mapDirectory = { String world ->
-    if (!(world ==~ /practice|[0-9]{4}/)) {
-        throw new GradleException("未知场地 $world")
-    }
-
-    def definition = file("src/main/resources/frc/robot/field/${world}.properties")
-
-    if (!definition.isFile()) {
-        throw new GradleException("缺少场地定义 $world")
-    }
-    if (world != 'practice') {
-        return world
-    }
-
-    def training = new Properties()
-    definition.withInputStream { training.load(it) }
-    def id = training.getProperty('layout')
-
-    if (!(id ==~ /practice-v[0-9]+/)) {
-        throw new GradleException("无效的训练场版号 $id")
-    }
-
-    return id
-}
-
-def deploymentMap = mapDirectory(defaultWorld)
-def robotCourse = fieldSettings.getProperty('robotCourse', '')
-
-if (robotCourse && (defaultWorld != 'practice' || robotCourse != 'pathfind-short')) {
-    throw new GradleException("场地 $defaultWorld 不支持课程 $robotCourse")
-}
-
-if (project.hasProperty('practiceBuild')) {
-    throw new GradleException('已统一为单一构建，请去掉 -PpracticeBuild')
+if (!(world ==~ /practice|[0-9]{4}/) || !new File(fieldDir, 'layout.properties').isFile()
+        || !new File(fieldDir, 'navgrid.json').isFile()) {
+    throw new GradleException("未知场地或缺少布局、地图 $world")
 }
 
 def ROBOT_MAIN_CLASS = 'frc.robot.Main'
-
-// PathPlanner 只读取 deploy/pathplanner/navgrid.json。所有构建共用一份按场地选图的规则。
-ext.stageNavigation = { Sync stage, String layoutId, boolean shortCourse ->
-    def grid = file("src/main/navigation/$layoutId/navgrid.json")
-    stage.inputs.file(grid)
-    stage.duplicatesStrategy = DuplicatesStrategy.FAIL
-    stage.from(grid) { into 'pathplanner' }
-    stage.from('src/main/navigation/PathPlanner-License.txt') { into 'pathplanner' }
-
-    if (layoutId == mapDirectory('practice') && !shortCourse) {
-        // 编辑文件只供三桩使用。缺失时其余任务仍能使用地图。
-        stage.from('src/main/deploy') { include 'choreo/practice-three-post.traj' }
-    }
-}
-
-// 静态部署与 jar 备份共用一份选图与编辑点。
+ext.runDirectory = layout.buildDirectory.dir("run/$world")
 def stageDeploy = tasks.register('stageDeploy', Sync) {
-    into layout.buildDirectory.dir('deploy/robot')
-    stageNavigation(delegate, deploymentMap, robotCourse == 'pathfind-short')
+    // Gradle 增量判断会忽略输出目录里多出的文件。打包前让 Sync 清掉残留的其他场地资源。
+    outputs.upToDateWhen { false }
+    into project.runDirectory.map { it.dir('src/main/deploy') }
+    from(fieldDir) {
+        include 'navgrid.json'
+        into 'pathplanner'
+    }
+    from('src/main/navigation/PathPlanner-License.txt') { into 'pathplanner' }
+
+    from('src/main/deploy') { include 'choreo/practice-three-post.traj' }
 }
 def deployedFiles = files(stageDeploy).asFileTree
 
@@ -207,16 +169,10 @@ def stageTestFiles = tasks.register('stageTestFiles', Sync) {
     into testWorkspace
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('src/main') {
-        include 'deploy/choreo/practice-three-post.traj',
-                'navigation/**',
-                'resources/frc/robot/field/*.properties'
+        include 'deploy/choreo/practice-three-post.traj', 'navigation/**'
         into 'src/main'
     }
-    from('simulation/fields/practice') {
-        include '*.json'
-        into 'simulation/fields/practice'
-    }
-    from(stageDeploy) { into 'build/deploy/robot' }
+    from(stageDeploy) { into "build/run/$world/src/main/deploy" }
 }
 
 test {
@@ -247,17 +203,21 @@ wpi.sim.addDriverstation().defaultEnabled = simInput == 'ds'
 
 application.mainClass = ROBOT_MAIN_CLASS
 
-// 场地选择随机器人程序打包，旧部署目录不会影响选择。
+// 资源中的原图独立于部署副本。桌面保留各场地，方便回放同版其他场次。
 processResources {
-    from('src/main/navigation/field.properties') { into 'fields' }
-
-    // 按布局独立寻址，用源图核对部署目录的实际内容。
+    inputs.property('world', world)
+    from('src/main/navigation/field.properties') {
+        into 'fields'
+        filter { line -> "world=$world" }
+    }
     from('src/main/navigation') {
-        include '*/navgrid.json'
+        include '*/layout.properties', '*/navgrid.json'
         into 'navigation'
     }
-
-    from("simulation/fields/practice/${mapDirectory('practice')}.json") { into 'fields' }
+    from('src/main/navigation/practice') {
+        include 'practice-*.json'
+        into 'fields'
+    }
 }
 
 deployArtifact.configureApplication(application)
@@ -266,20 +226,16 @@ wpi.java.configureTestTasks(test)
 apply from: 'gradle/simtest.gradle'
 
 jar {
-    // 运行资源和源码备份都只留本次构建选择的场地定义。
+    includeEmptyDirs = false
+    inputs.property('world', world)
+    // 实车只带选中的场地。生成的有效选择也进入源码备份。
     exclude { entry ->
-        entry.path.contains('frc/robot/field/') && entry.name.endsWith('.properties') &&
-                entry.name != "${defaultWorld}.properties"
+        !entry.directory && entry.path.startsWith('navigation/') &&
+                !entry.path.startsWith("navigation/$world/")
     }
 
-    if (defaultWorld != 'practice') {
+    if (world != 'practice') {
         exclude 'fields/practice-*.json'
-    }
-
-    // 实车要用所选布局的原图核对 deploy 文件，不携带其他布局的导航数据。
-    exclude { entry ->
-        entry.path.startsWith('navigation/') && !entry.directory &&
-                entry.path != "navigation/${deploymentMap}/navgrid.json"
     }
 
     from(deployedFiles) { into 'backup/src/main/deploy' }
@@ -288,7 +244,12 @@ jar {
         exclude 'simtest/**', 'main/deploy/**', 'main/navigation/**', 'test/**'
         into 'backup/src'
     }
-    from('src/main/navigation/field.properties') { into 'backup/src/main/navigation' }
+    from(tasks.named('processResources')) {
+        include 'fields/field.properties'
+        eachFile { it.path = 'backup/src/main/navigation/field.properties' }
+        includeEmptyDirs = false
+    }
+    from(fieldDir) { into "backup/src/main/navigation/$world" }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
 }

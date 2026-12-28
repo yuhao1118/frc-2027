@@ -4,7 +4,7 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagNoise;
 import frc.robot.lib.vision.AprilTagSolution;
@@ -20,7 +20,7 @@ import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation3d;
 
 class VisionFrameTest {
-  private final Field field = FieldAssembly.create();
+  private final Field field = FieldDefinition.forWorld("practice").loadField();
 
   @BeforeAll
   static void setup() {

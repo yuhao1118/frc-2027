@@ -114,7 +114,7 @@
 
 | 估计器内部 | 值 | 含义 |
 | --- | --- | --- |
-| 状态标准差 | (0.02, 0.02, 0.01) m/m/rad | `FusionParameters.defaults()`；里程计过程噪声，**小=信里程计**。这是融合权重参数，不是测量误差 |
+| 状态标准差 | (0.02, 0.02, 0.01) m/m/rad | `DrivePoseEstimator` 构造时设置的里程计过程噪声，**小=信里程计**。这是融合权重参数，不是测量误差 |
 | 默认视觉标准差 | (0.1, 0.1, 1e6) | 构造器占位；实际每次融合都显式传标准差覆盖它，所以这行实际不生效 |
 
 > T=0.10 时，尽管物理真值是 (4,3,30°)，纯里程计还是 (0,0,0°)——因为它从 (0,0,0°) 起步、轮子没转。**里程计只测"动了多少"，不测"在哪"**。这就轮到视觉播种了。
@@ -309,7 +309,7 @@
 
 | 你想做 | 先读 | 改完验证 |
 | --- | --- | --- |
-| 调融合权重/标准差 | `DrivePoseEstimator.FusionParameters`、`VisionConfig.Camera` 的 `AprilTagNoise`、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`VisionFrameTest` |
+| 调融合权重/标准差 | `DrivePoseEstimator`、`VisionConfig.Camera` 的 `AprilTagNoise`、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`VisionFrameTest` |
 | 调整单标签质量与降级 | `SingleTagQuality`、`PhotonFrameAdapter`、`LimelightFrameAdapter`、`Vision.rejection` | `PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`、`VisionFrameTest`、`VisionTest` |
 | 调整对位许可 | `FieldPoseConfirmation` 核对位置、角度、计数和时长 | `FieldPoseConfirmationTest`、`DrivePoseEstimatorTest`、`VisionTest` |
 | 改发布或读取路径 | `Drive.publishState`、`PoseState` | `DriveStatePublishTest`、`PoseStateTest` |

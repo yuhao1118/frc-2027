@@ -60,7 +60,7 @@
 | 调参项 | 默认与建议范围 | 保存位置/状态 |
 | --- | --- | --- |
 | 三桩平移、航向反馈 KP | 默认各 5，均须为有限正数，单位分别为 (m/s)/m、(rad/s)/rad | `Drive.TRANSLATION_KP` / `HEADING_KP`，未地毯实测 |
-| 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | FusionParameters，估计器过程噪声，不代表测量误差 |
+| 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | `DrivePoseEstimator` 构造参数，估计器过程噪声，不代表测量误差 |
 | 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | `VisionConfig.Camera.noise` 传给 `AprilTagNoise`，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
 | 寻路停车 | 3 cm、1.5°、0.10 m/s、0.12 rad/s，稳定 0.10 s | `TrajectoryConfig`，门纠偏上限 2 s |
 | 带载模块极速 | 按当车 `TunerConstants` 查，待实测 | CTRE `SpeedAt12Volts` 投影到 DriveModel；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |

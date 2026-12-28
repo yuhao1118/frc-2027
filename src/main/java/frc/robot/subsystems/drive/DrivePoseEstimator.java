@@ -27,9 +27,6 @@ final class DrivePoseEstimator {
   private static final double ODOMETRY_TIMEOUT_SECONDS = .1;
   private static final double MAX_RECHECK_GAP_SECONDS = .5;
 
-  record FusionParameters(double odometryXY, double odometryYaw) {}
-
-  private static final FusionParameters NOISE = new FusionParameters(.02, .01);
   private final FieldPoseConfirmation confirmation = new FieldPoseConfirmation();
   private final SwerveDrivePoseEstimator fused;
   private final SwerveDriveOdometry odometry;
@@ -60,7 +57,7 @@ final class DrivePoseEstimator {
             heading,
             positions,
             Pose2d.ZERO,
-            VecBuilder.fill(NOISE.odometryXY(), NOISE.odometryXY(), NOISE.odometryYaw()),
+            VecBuilder.fill(.02, .02, .01),
             VecBuilder.fill(.1, .1, 1e6));
     odometry = new SwerveDriveOdometry(kinematics, heading, positions);
   }
@@ -72,10 +69,7 @@ final class DrivePoseEstimator {
     double now = clock.getAsDouble();
     boolean connected = inputs.connected && inputs.odometryValid && !inputs.deviceReset;
 
-    if (!consistentBatchShape(inputs)) {
-      connected = false;
-      rejectedSamples++;
-    } else if (connected) {
+    if (connected) {
       updateSamples(inputs, now);
     } else {
       rejectedSamples += inputs.sampleTimestamps.length;
@@ -89,9 +83,7 @@ final class DrivePoseEstimator {
           connected && age >= ODOMETRY_TIMEOUT_SECONDS && age < MAX_RECHECK_GAP_SECONDS);
     }
 
-    Logger.recordOutput("Drive/FusionParameters", NOISE);
     Logger.recordOutput("Drive/RejectedSamples", rejectedSamples);
-    Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
   }
 
   /** 同一次曝光只查一次历史。确认依据用融合前的估计，各相机按自己的标准差修正。 */
@@ -138,7 +130,6 @@ final class DrivePoseEstimator {
     }
 
     lastVision = Math.max(lastVision, time);
-    Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
   }
 
   void reset(Pose2d pose) {
@@ -151,6 +142,7 @@ final class DrivePoseEstimator {
   }
 
   Snapshot current() {
+    Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
     return new Snapshot(
         fused.getEstimatedPosition(),
         new ChassisVelocities(velocity.vx, velocity.vy, velocity.omega),
@@ -198,14 +190,6 @@ final class DrivePoseEstimator {
   }
 
   /** 各样本数组长度应该一致；这是真实和仿真 IO 的保证，回放日志不一定满足。 */
-  private static boolean consistentBatchShape(DriveIOInputs inputs) {
-    int n = inputs.sampleTimestamps.length;
-    return inputs.sampleYawRadians.length == n
-        && inputs.sampleValid.length == n
-        && inputs.sampleDistancesMeters.length == n * 4
-        && inputs.sampleAnglesRadians.length == n * 4;
-  }
-
   private void updateSamples(DriveIOInputs inputs, double now) {
     for (int s = 0; s < inputs.sampleTimestamps.length; s++) {
       double time = inputs.sampleTimestamps[s];

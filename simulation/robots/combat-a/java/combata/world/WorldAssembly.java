@@ -15,7 +15,6 @@ import org.frcsim.swerve.ChassisSpec;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import practice.Practice;
-import practice.PracticeStart;
 import seasons.SeasonGeometry;
 
 public record WorldAssembly(
@@ -62,46 +61,40 @@ public record WorldAssembly(
         options.frameClearanceMm() / 1000);
   }
 
-  static String defaultStart(
-      Exercise exercise, String condition, String world, PracticeStart course) {
-    if (course != null) {
-      return course.start().x() + "," + course.start().y() + ",0";
-    }
-
-    String start =
-        switch (exercise) {
-          case POWER, ENDURANCE -> "1.25,1,0";
-          case OPTICS -> "4.2,3.9,0";
-          case RESPONSE -> "4,2,0";
-          case GRIP -> "1.4,2.5,0";
-          case CONTACT -> "6.2,4,0";
-          case FIELD -> "9.95,4,0";
-          case VISION, POWER_CYCLE -> "2,1,0";
-          case RESTART -> "1.2,4,0";
-          case TOUR -> "3,4,0";
-          case NORTH -> "5.25,5.80,0";
-          case RAMP ->
-              switch (condition) {
-                case "push" -> "10,7.15,0";
-                case "reverse" -> "15.50,7.15,0";
-                case "edge" -> "8.50,6.50,0";
-                case "over", "around" -> "5,4,0";
-                default -> "8.50,7.15,0";
-              };
-          default -> "2,2,0";
-        };
-
-    if (!world.equals("practice")) {
-      if (exercise == Exercise.PASSAGE) {
-        start = SeasonGeometry.passage(world);
-      }
-
+  static String defaultStart(Exercise exercise, String condition, FieldDefinition definition) {
+    if (!definition.practice()) {
       if (exercise == Exercise.FIELD) {
-        start = "2," + FieldDefinition.forWorld(world, "").loadField().getFieldWidth() / 2 + ",0";
+        return "2," + definition.loadField().getFieldWidth() / 2 + ",0";
+      }
+
+      if (exercise == Exercise.PATHFIND || exercise == Exercise.THREE_POST) {
+        return "2.25,4.05,0";
       }
     }
 
-    return start;
+    return switch (exercise) {
+      case PASSAGE -> SeasonGeometry.passage(definition.world());
+      case PATHFIND -> "5,4,0";
+      case POWER, ENDURANCE -> "1.25,1,0";
+      case OPTICS -> "4.2,3.9,0";
+      case RESPONSE -> "4,2,0";
+      case GRIP -> "1.4,2.5,0";
+      case CONTACT -> "6.2,4,0";
+      case FIELD -> "9.95,4,0";
+      case VISION, POWER_CYCLE -> "2,1,0";
+      case THREE_POST -> "1.2,4,0";
+      case TOUR -> "3,4,0";
+      case NORTH -> "5.25,5.80,0";
+      case RAMP ->
+          switch (condition) {
+            case "push" -> "10,7.15,0";
+            case "reverse" -> "15.50,7.15,0";
+            case "edge" -> "8.50,6.50,0";
+            case "over", "around" -> "5,4,0";
+            default -> "8.50,7.15,0";
+          };
+      default -> "2,2,0";
+    };
   }
 
   // 实体标签与车上的名义布局各自持有一份。相机只接收实体那份。
@@ -121,7 +114,7 @@ public record WorldAssembly(
   static ArenaLayout buildLayout(MujocoWorld world, WorldOptions options, Field field) {
     var layout = new ArenaLayout(field.getFieldLength(), field.getFieldWidth(), world);
 
-    if (options.world().equals("practice")) {
+    if (options.definition().practice()) {
       if (field.getFieldLength() != Practice.LENGTH || field.getFieldWidth() != Practice.WIDTH) {
         throw new IllegalArgumentException("练习场版本与尺寸不符");
       }

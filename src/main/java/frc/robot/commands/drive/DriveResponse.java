@@ -3,7 +3,7 @@
 package frc.robot.commands.drive;
 
 import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldAssembly.Grid;
+import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -40,17 +40,16 @@ public final class DriveResponse implements Command {
   private final Maneuver maneuver;
   private final Drive drive;
   private final PoseState state;
-  private final Grid map;
+  private final NavigationGrid map;
   private final DoubleSupplier clock;
 
   private Pose2d start;
-  private double startedAtSeconds;
   private double stableSince;
   private int angleIndex;
   private String result;
 
   public DriveResponse(
-      Maneuver maneuver, Drive drive, PoseState state, Grid map, DoubleSupplier clock) {
+      Maneuver maneuver, Drive drive, PoseState state, NavigationGrid map, DoubleSupplier clock) {
     this.maneuver = maneuver;
     this.drive = drive;
     this.state = state;
@@ -59,9 +58,9 @@ public final class DriveResponse implements Command {
   }
 
   @Override
-  public void run(Coroutine coroutine) {
+  public void run(Coroutine cycle) {
     start = state.getPose();
-    startedAtSeconds = clock.getAsDouble();
+    double started = clock.getAsDouble();
     stableSince = Double.NaN;
     angleIndex = 0;
     result = "RUNNING";
@@ -75,8 +74,53 @@ public final class DriveResponse implements Command {
       return;
     }
 
-    while (step()) {
-      coroutine.yield();
+    if (!drive.feedbackRatesReady()) {
+      result = "FEEDBACK_FAULT";
+      return;
+    }
+
+    while (true) {
+      double now = clock.getAsDouble();
+      double elapsed = now - started;
+      Logger.recordOutput("Response/Elapsed", elapsed);
+
+      if (!(elapsed >= 0 && elapsed < maneuver.timeoutSeconds)) {
+        result = "TIMEOUT";
+        return;
+      }
+
+      if (!drive.closedLoopFeedbackReady(now, elapsed >= .10)) {
+        result = "FEEDBACK_FAULT";
+        return;
+      }
+
+      var pose = state.getPose();
+      var offset = pose.relativeTo(start);
+      Logger.recordOutput("Response/TravelMeters", offset.getX());
+      Logger.recordOutput("Response/LateralMeters", offset.getY());
+
+      if (!(Math.abs(offset.getRotation().getDegrees()) <= 8)
+          || !map.isCellFree(pose.getTranslation())) {
+        result = "OUT_OF_BOUNDS";
+        return;
+      }
+
+      boolean keepRunning =
+          switch (maneuver) {
+            case STEER -> runAngleSequence(offset, elapsed);
+            case FORWARD, REVERSE -> driveStraight(offset, elapsed);
+          };
+
+      if (!keepRunning) {
+        return;
+      }
+
+      cycle.yield();
+
+      if (!state.precise()) {
+        result = "FEEDBACK_FAULT";
+        return;
+      }
     }
   }
 
@@ -104,43 +148,6 @@ public final class DriveResponse implements Command {
   private boolean stationary() {
     var speed = state.getVelocity();
     return Math.hypot(speed.vx, speed.vy) <= .05 && Math.abs(speed.omega) <= .08;
-  }
-
-  // 先查整车和反馈，再发本拍目标。只有还需下一拍才返回 true，退出统一由 onExit 停车。
-  private boolean step() {
-    double now = clock.getAsDouble();
-    double elapsed = now - startedAtSeconds;
-
-    Logger.recordOutput("Response/Elapsed", elapsed);
-
-    if (!(elapsed >= 0 && elapsed < maneuver.timeoutSeconds)) {
-      result = "TIMEOUT";
-      return false;
-    }
-
-    // 初次下发后允许控制模式信号到达，任何时候都要有完整、新鲜的八电机数据。
-    if (!state.precise() || !drive.closedLoopFeedbackReady(now, elapsed >= .10)) {
-      result = "FEEDBACK_FAULT";
-      return false;
-    }
-
-    var pose = state.getPose();
-    var offset = pose.relativeTo(start);
-
-    Logger.recordOutput("Response/TravelMeters", offset.getX());
-    Logger.recordOutput("Response/LateralMeters", offset.getY());
-
-    if (!(Math.abs(offset.getRotation().getDegrees()) <= 8)
-        || !map.isCellFree(pose.getTranslation())) {
-      result = "OUT_OF_BOUNDS";
-      return false;
-    }
-
-    if (maneuver == Maneuver.STEER) {
-      return runAngleSequence(offset, elapsed);
-    }
-
-    return driveStraight(offset, elapsed);
   }
 
   private boolean runAngleSequence(Pose2d offset, double elapsed) {

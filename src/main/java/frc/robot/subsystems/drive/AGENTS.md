@@ -25,7 +25,7 @@ Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个�
 `DrivePoseEstimator`（包内私有）由 `Drive` 创建，是融合的唯一实现。`Drive` 对外提供 `resetPose()`、`addVisionObservation()`、`sampleHeading()`、`rawHeading()` 和 `publishState()`；位姿、速度和健康状态不从 `Drive` 读取。
 
 - `RobotContainer.beforeScheduler()` 在 `vision.updateInputs()` 之后调用一次 `Drive.publishState()`：本周期的里程计和视觉融合都已完成，`Drive` 把 `PoseState.Snapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量）交给 `PoseState`。读取和融合过程中不发布。若在调度阶段调用 `resetPose()`，则立即再发布一次。
-- `PoseState`（`robotstate/` 包，由 `RobotContainer` 创建）是位姿、速度、健康状态和预测的唯一读取入口。它只保存最新一份快照，不参与融合，不读硬件。位姿的状态日志由它在收到快照时记录，每周期一条：`RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。融合过程的诊断留在 `Drive`：`FusionParameters`、`RejectedSamples`、`AcceptedVision`、`Vision/<相机>/Decision`。
+- `PoseState`（`robotstate/` 包，由 `RobotContainer` 创建）是位姿、速度、健康状态和预测的唯一读取入口。它只保存最新一份快照，不参与融合，不读硬件。位姿的状态日志由它在收到快照时记录，每周期一条：`RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。融合过程的诊断留在 `Drive`：`RejectedSamples`、`AcceptedVision`、`Vision/<相机>/Decision`。
 - `Drive.sampleHeading()` 直接取曝光历史位姿的旋转。视觉求解需要发布前的航向，不能经过周期末才更新的 `PoseState`。
 - 在主线程按采样时刻积分原始轮组 / `RawHeading` 里程计，再按曝光时刻融合视觉。估计器内的历史只供视觉融合和航向辅助使用。
 - 同一周期先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，历史里必须已有本周期的轮组批次。顺序由 `beforeScheduler()` 的调用顺序保证。`Vision` 读取输入时调用 `Drive.addVisionObservation`，`Drive` 不缓存视觉观测。
@@ -49,7 +49,7 @@ Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个�
 
 - A/B 使用各自生成的 DrivetrainConstants 和四角模块参数。`DriveAssembly.modules` 按 FL/FR/BL/BR 为当前装配复制，防止原生装配修改共享对象。只在 SIM 的副本中去掉机械耦合。
 - 生成链只有一种官方输入：底盘身份（`swerve.json` → `TunerConstants6766/12429`）。修改输入后 `python scripts/generate_swerve.py` 重生成；官方生成结构不手改，`TunerConstants` 标定参数（增益/极速）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。
-- 行走和转向都使用 `TunerConstants` 的电压闭环。[DriveAssembly](DriveAssembly.java) 核对车型和输出单位，原生模块应用本次装配副本的增益。[DriveIOPhoenix](DriveIOPhoenix.java) 启动时只读回各台 Slot0，未确认时禁止响应试验。普通行驶仍受掉线、复位和供电保护。REPLAY 不创建设备。
+- 行走和转向都使用 `TunerConstants` 的电压闭环。[DriveAssembly](DriveAssembly.java) 核对车型和输出单位，原生模块应用本次装配副本的增益。[DriveIOPhoenix](DriveIOPhoenix.java) 在运行中检查信号、反馈模式、掉线、复位和供电。响应前核对本车参数及启动报错，程序不逐台比对 Slot0。限流由 `TalonFXPower` 独立读取基线。REPLAY 不创建设备。
 - 轮径命令每拍在发令前取同批四轮和航向。分轴响应试验与八个电压辨识入口独立，实车和 SIM 共用启动与停车条件。逐台核对[反馈时效](../../../../../../../docs/reference/logging.md#分轴反馈)和[停车与回退](../../../../../../../docs/guidance/drive-validation.md)。
 - SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`，仅提供本车驱动、转向、编码器和 Pigeon 的模拟端。调整装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)复核副本、安装方向和纯转舵回归。
 - 改物理模型（质量、轮径、传动比等）：在官方 Choreo 更新模型并复测寻路；共享轮组几何只从 CTRE 产物读取。

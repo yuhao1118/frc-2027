@@ -4,7 +4,7 @@ package frc.robot.subsystems.vision.photon;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
@@ -75,7 +75,7 @@ class VisionTagInputsTest {
 
   @Test
   void latestDetectionIsSortedAndRetainedEvenWhenSolveIsRejected() {
-    var field = FieldAssembly.create();
+    var field = FieldDefinition.forWorld("practice").loadField();
 
     try (var nt = NetworkTableInstance.create()) {
       var camera = new CameraQueue(nt, "snapshot");

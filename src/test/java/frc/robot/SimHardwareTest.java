@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import combata.CombatASimulation;
 import frc.robot.RobotContainer.SimHardware;
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.vision.VisionAssembly;
@@ -87,7 +87,7 @@ public class SimHardwareTest {
     String previous = System.setProperty("frc.sim.pose", "8,4,0");
 
     try {
-      var map = FieldAssembly.practiceField();
+      var map = FieldDefinition.forWorld("practice").loadField();
 
       assertThrows(
           IllegalArgumentException.class, () -> hardware.connect(null, null, List.of(), 13, map));

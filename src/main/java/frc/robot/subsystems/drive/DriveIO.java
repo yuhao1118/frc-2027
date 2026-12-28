@@ -19,7 +19,6 @@ public interface DriveIO extends AutoCloseable {
     // 供电数组顺序为前四行走、后四转向，组内为 FL/FR/BL/BR。
     public DriveIOInputs() {
       super(8);
-      Arrays.fill(controllerSetup, "Unknown");
       Arrays.fill(controlMode, "Unknown");
       Arrays.fill(feedbackStatus, "Missing");
     }
@@ -27,7 +26,6 @@ public interface DriveIO extends AutoCloseable {
     public boolean connected;
     public boolean odometryValid;
     public boolean deviceReset;
-    public String backend = "NoHardware";
     public double timestampSeconds;
     public double odometryPeriodSeconds;
     public double odometryFrequencyHz;
@@ -45,8 +43,6 @@ public interface DriveIO extends AutoCloseable {
     public double[] closedLoopReference = new double[8];
     public double[] closedLoopError = new double[8];
     public String[] controlMode = new String[8];
-    public String[] controllerSetup = new String[8];
-    public boolean setupVerified;
 
     // 每台电机按扭矩电流、参考、误差、控制模式连续记录四项。时间戳用于检查各项新鲜度。
     public double[] feedbackTimestampSeconds = new double[32];
@@ -57,10 +53,7 @@ public interface DriveIO extends AutoCloseable {
     public double[] driveCurrentAmps = new double[4];
     public double[] steerCurrentAmps = new double[4];
 
-    /** 低频缓存的温度（°C）与 CAN 占用率（0..1），独立于原始批次。 */
-    public double[] driveTemperatureCelsius = new double[4];
-
-    public double[] steerTemperatureCelsius = new double[4];
+    // CAN 状态每 0.2 秒读取一次。
     public double canBusUtilization;
     public int canReceiveErrors;
     public int canTransmitErrors;
@@ -83,15 +76,17 @@ public interface DriveIO extends AutoCloseable {
     public boolean[] sampleRawValid = new boolean[0];
 
     public double phoenixClockOffsetSeconds;
-    public double nativeTimestampSeconds;
     public boolean[] sampleValid = new boolean[0];
     public int droppedSamples;
     public double batteryVolts = 12;
 
-    // DAQ 记录一组九路，回放从展开的批次取同一组。两处都不能用错时样本标定。
-    static boolean rawSignalsAligned(double[] times, int first, double sampleTime) {
-      for (int i = first; i < first + 9; i++) {
-        if (!(Math.abs(times[i] - sampleTime) <= .015)) {
+    // 设备装配时已经读到实频，响应试验开始时核对一次。
+    boolean feedbackRatesReady() {
+      for (int i = 0; i < feedbackFrequencyHz.length; i += 4) {
+        if (!(feedbackFrequencyHz[i] >= 100
+            && feedbackFrequencyHz[i + 1] >= 100
+            && feedbackFrequencyHz[i + 2] >= 100
+            && feedbackFrequencyHz[i + 3] >= 50)) {
           return false;
         }
       }
@@ -101,7 +96,7 @@ public interface DriveIO extends AutoCloseable {
 
     /** 响应试验先等反馈到齐，闭环切换完成后再核对八台电机的实际电压模式。 */
     boolean closedLoopReady(double now, boolean checkMode) {
-      if (!setupVerified || !feedbackValid(now)) {
+      if (!feedbackValid(now)) {
         return false;
       }
       if (!checkMode) {
@@ -125,17 +120,6 @@ public interface DriveIO extends AutoCloseable {
 
     /** 响应试验要求八台设备都能给出近期闭环反馈。 */
     public boolean feedbackValid(double now) {
-      if (moduleVelocities.length != 4
-          || feedbackStatus.length != 32
-          || feedbackTimestampSeconds.length != 32
-          || feedbackFrequencyHz.length != 32
-          || controlMode.length != 8
-          || closedLoopReference.length != 8
-          || closedLoopError.length != 8
-          || torqueCurrentAmps.length != 8) {
-        return false;
-      }
-
       for (var wheel : moduleVelocities) {
         if (!Double.isFinite(wheel.velocity) || !Double.isFinite(wheel.angle.getRadians())) {
           return false;
@@ -144,15 +128,8 @@ public interface DriveIO extends AutoCloseable {
 
       for (int i = 0; i < 32; i++) {
         double age = now - feedbackTimestampSeconds[i];
-        double hz = 100;
 
-        if (i % 4 == 3) {
-          hz = 50;
-        }
-
-        if (!"OK".equals(feedbackStatus[i])
-            || !(feedbackFrequencyHz[i] >= hz)
-            || !(age >= -.02 && age <= .06)) {
+        if (!"OK".equals(feedbackStatus[i]) || !(age >= -.02 && age <= .06)) {
           return false;
         }
       }

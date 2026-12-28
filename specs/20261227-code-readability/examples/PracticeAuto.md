@@ -50,14 +50,31 @@ if (pathfinding.planner().map().ready()) {
 
 ## 走一次三桩
 
-1. 装配时 [ThreePostGoal.load](../../../src/main/java/frc/robot/opmode/auto/ThreePostGoal.java) 读取训练地图、编辑门序及切向。它把桩位净距写成通用线段约束，返回 `RouteGoal.through`。地图不匹配或门序不可用时不能开走。
+1. [RobotContainer](../../../src/main/java/frc/robot/RobotContainer.java) 启动装配时调用 `PracticeThreePostOpMode.loadGoal(grid)`。四场都从同一份 `.traj` 读门序。有软桩时用桩位推导切向，并把净距写成线段约束。
 2. 选中 [PracticeThreePostOpMode](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 才发布两个原生 Tunable。禁用预览只显示目标和就绪情况，不提交动作。
 3. `start` 调用既有 `RobotOpMode` 启动唯一根图，随后调度 `PathfindToPose`。命令在启动时读取反馈一次，再走[同一执行循环](PathfindToPose.md)。三桩穿过 16 个门，车头累计旋转六圈。
 4. 取消后由调度器执行命令清理，关闭入口清预览并撤销 Tunable 发布。再次选择会重新读取实测状态，门号从 0 开始。
 
+装配时只在一个地方决定是否有附加的桩位约束。下面是[入口代码](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)。
+
+```java
+public static RouteGoal loadGoal(FieldGrid grid) {
+  var gates = ChoreoWaypoints.load(NAME);
+
+  if (!grid.ready() || grid.definition().posts().isEmpty()) {
+    return RouteGoal.through(NAME, gates);
+  }
+
+  var directions = tangents(gates, grid.definition().posts());
+  return RouteGoal.through(NAME, gates, directions, excludedCells(grid), grid::clearsPosts);
+}
+```
+
+`tangents` 用最近桩指向门心的半径转 90°。若切向和前一门到后一门的向量点积为负，就反向。首尾用可用的那一段。底盘朝向独立取自编辑点，因此仍能边绕桩边旋转。
+
 ## 菜单身份和取消
 
-完整练习场发布两个 Auto，短程或年度场地只发布单点。练习入口调用 `requirePracticeStation`，校验站点、FMS 和急停条件。旧 Utility 名称或编号不做兼容映射。选择错误类型或切换模式不能发车。看[实际 HAL 菜单](../report.md#驾驶站菜单)。
+四场都通过 WPILib 注解发布两个 Auto。预览能看到完整门序。启动前 `RouteGoal.validFor` 按当前网格核门，例如 2025 的第 4、5、12、13 门在禁行格，寻路以 `FAULT` 退出并停车。练习入口调用 `requirePracticeStation`，校验站点、FMS 和急停条件。旧 Utility 名称或编号不做兼容映射。选择错误类型或切换模式不能发车。看[实际 HAL 菜单](../report.md#驾驶站菜单)。
 
 ## 两趟谁来串
 

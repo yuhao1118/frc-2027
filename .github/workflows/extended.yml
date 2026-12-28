@@ -38,7 +38,7 @@ jobs:
           SCENARIO: ${{ matrix.check }}
         run: |
           ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
-          ./gradlew --max-workers=1 :simAcceptance -Pscenario="$SCENARIO" -PsimWorld=practice -Dfrc.sim.vision.streams=false --no-build-cache
+          ./gradlew --max-workers=1 :simAcceptance -Pscenario="$SCENARIO" -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache
 
       - name: Upload comparison evidence on failure
         if: failure()

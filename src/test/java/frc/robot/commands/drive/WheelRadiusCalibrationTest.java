@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.Arrays;
-import java.util.List;
-import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -57,27 +55,28 @@ class WheelRadiusCalibrationTest extends DriveUtilityFixture {
   }
 
   @Test
-  void malformedRawDataCannotStartCalibration() {
-    var corruptions =
-        List.<Consumer<DriveIOInputs>>of(
-            in -> in.sampleRawValid = new boolean[0],
-            in -> in.sampleRawValid = new boolean[] {true, true},
-            in -> in.sampleDriveRotorRotations = new double[0],
-            in -> in.sampleSteerRotations = new double[3],
-            in -> in.sampleSignalTimestamps = new double[8],
-            in -> in.sampleDriveRotorRotations[2] = Double.NaN,
-            in -> in.sampleSteerRotations[3] = Double.POSITIVE_INFINITY,
-            in -> in.sampleSignalTimestamps[7] -= .016,
-            in -> in.sampleSignalTimestamps[8] = Double.NaN,
-            in -> in.sampleYawRadians[0] = Double.NaN,
-            in -> in.sampleRawValid[0] = false);
+  void missingRawSignalPreventsCalibrationButNotOdometry() {
+    scheduler.schedule(command);
+    sensors.change = in -> in.sampleRawValid[0] = false;
+    assertFaultBeforeTurn(0);
+    assertTrue(pose.healthy());
 
-    for (var change : corruptions) {
-      scheduler.schedule(command);
-      sensors.change = change;
-
-      assertFaultBeforeTurn(0);
-    }
+    // 空批不影响刚更新的里程计，但不能拿上一拍的轮径读数继续转。
+    start();
+    sensors.change =
+        in -> {
+          in.sampleTimestamps = new double[0];
+          in.sampleValid = new boolean[0];
+          in.sampleRawValid = new boolean[0];
+          in.sampleYawRadians = new double[0];
+          in.sampleAnglesRadians = new double[0];
+          in.sampleDistancesMeters = new double[0];
+          in.sampleDriveRotorRotations = new double[0];
+          in.sampleSteerRotations = new double[0];
+          in.sampleSignalTimestamps = new double[0];
+        };
+    assertFaultBeforeTurn(1);
+    assertTrue(pose.healthy());
   }
 
   @Test

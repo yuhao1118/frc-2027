@@ -1,6 +1,42 @@
 # 实施与复查顺序
 
-Full r10 已获用户批准，r11 恢复练习入口，r12 精简执行，r13 复查四层与过门事件，r14 按用户选择简化底盘和定位。[实车与仿真共用寻路](examples/TunableDouble.md#从启动到采用)属于本次设计范围。授权实施、验收和推送 PR，不合入 main，不部署或操作实车。勾选代表完成相应工作与核查，失败、复测和未覆盖范围见[验收报告](report.md)。
+## 两项自动共用所有地图
+
+**Full r17 已实施，待复审。** 用户要求合并处理，保留 r16 的其他改造与实测资料。范围见 [FR-20](spec.md#两个-auto-都交给实际地图判定)。
+
+- [x] 2026-12-28 用户批准 r17，同时删方向表并验证。
+- [x] 对照四份源地图逐门计算，确认年度图都存在实际禁行门。
+- [x] 移除三桩单独的 Goal、菜单裁剪、按场地身份拒绝与条件打包。任务由 OpMode 构造，装配启动时读取一次。`.traj` 唯一维护过程点，去掉地图按点排列的表，仍按几何避障。
+- [x] 按[四场判据](test-plan.md#四场同一份三桩)调整当前用例和整车场景，核同版回放、版型、两项练习和独立调车。更新目录、调用示例、部署说明与带图报告。
+- [x] 按四个场边问题走读代码。`PathfindToPose` 一处看懂等路、交付、过门、发速、退出。改门速只看 Choreo 区间，改三桩试调看同名 OpMode，新增同类目标可直接给现有命令。仅静态走读，未测新队员阅读时间。
+- [x] 本机 370 项、四场菜单与有效包、28 个 SIM 场景、58 份同版回放。保留两次常规失败、三项故障注入和冷启动计数。硬件时序、实际场地与两份 4.x 看板交互未验，见[报告](report.md)。
+
+## 本轮选图
+
+**Full r16 已实施。** 沿用 PR #32 的工作区，使用同版输入验收。保留[r14 证据](report.md)，不合入或操作实车。
+
+- [x] 从两个 Practice Auto、Back 和独立响应追溯地图、编辑点、菜单、构建、仿真与回放。对照现有源图和[八份日志](research.md#完整图能否复用无定位拒绝场景)，区分局部标签、摆位和近点算法。
+- [x] 写出[共同选图与交付路径](plan.md#一次选图一次准备)、[目录](plan.md#选图目录)、[场景和测试去向](test-plan.md#选图和验收路线)、[换年边界](plan.md#换年需要改什么)。
+- [x] FR-15 读项目锁定的 alpha8 检查器、调度器和命令。在仓库外编译 6 个[最小语法样例](research.md#协程检查器能看见什么)，复核四份 r14 日志。给出[三个循环与恢复检查](examples/PathfindToPose.md)。
+- [x] FR-16 对照项目锁定的 PathPlanner 源码，复用四场 8 个输入、三桩 16 段和 11 次实际交付。比对[原图、加厚、搜索提示、门向和查询次数](research.md#原生搜索负责到哪里)。仅在仓库外做离线取证。
+- [x] FR-17、18 对照编辑文件、原生 API、[设备与调用方](research.md#底盘哪些值真的会变)和八份日志。列出[四层寻路](plan.md#四层寻路逐文件取舍)、[底盘全链](plan.md#从按键到轮子的整条链)和[删测边界](test-plan.md#减掉哪些测试和断言)。
+- [x] FR-19 用户明确只需最新版本可运行。统一取消对旧场地格式、旧日志格式、旧参数、别名和旧菜单 ID 的支持与专用测试，保留四场现行能力和本版输入回放。
+- [x] 2026-12-28 用户明确确认 r16，开始实施。重点是选图、保留实测需要的墙角引导、每次只建到下一个停车门、Choreo 保存值、取消 Slot0 比对与对位超时当拍不再发速。
+- [x] FR-15 调整 `PathfindToPose` 的三个循环和 `awaitNextCycle`。用 `readAndCheckMotion` 共用恢复逻辑。删除三处方法豁免，按 FR-17 从首拍开始计时，维持交付、过门和停车顺序。按[逐拍验收](test-plan.md#寻路在第几拍发速)复查，先确认命令时序，再对照统一选图的整车结果。
+- [x] FR-12、14 调整 `build.gradle`、`gradle/simtest.gradle` 和 `.github/workflows/{ci,extended}.yml`。挪场地资源，保留官方原图、许可、编辑点和正式包裁剪。核有效选择、源备份和各任务依赖。
+- [x] FR-12、14、19 收口 `field/`、`Robot`、`RobotContainer` 和使用原 Grid 的调用点，保留开局、真实地图核对与 REPLAY 顺序。只录一份本版场地定义、地图与输入。去除历史版本解析、旧参数报错清单和同名 Utility ID 注入与查找。
+- [x] FR-13 修改 `WorldOptions`、`WorldAssembly`、`Practice` 与[现有用例](test-plan.md#测试增删)。核柱前静置条件、四次驾驶站启动、两种练习、四场同名双入口、接管、故障、调参和回放。证据不充分时保留缺口。
+- [x] FR-16 按[建段示例](examples/RoutePlanner.md)删原折线预审、定时后再验、预建后段和 `Section`。实测接入与平滑后验线，删除重复检查前核对库节点坐标不变、门向、软桩与末端间隙。预算从首拍算到停稳，过门不重放。
+- [x] FR-17 合并 `ExecutionLog`，同步当前 AUTO、Back、菜单、`PathClearance`、计时判据、看板和观测说明。`ChoreoWaypoints` 只读保存数值，核六圈、相邻点和限速。用已有用例替换旧断言。
+- [x] FR-18 先核车型、复位、供电、响应三项和轮径输入，再删车型空壳、增益比对与重复对时。同步当前日志、脚本、`subsystems/AGENTS.md`、底盘规则、`ctre-integration.md` 和测试。保留读回限流基线、样本间断、实际信号健康与全部停止出口。
+- [x] FR-18 按实际绑定改直接对位、沿线、保向和默认驾驶。删 `Motion / Options / Result` 等无生产选择的协议，响应、轮径和 SysId 直接表达各自控制。核灯效、手动接管、超时当拍停车和 Drive 释放。
+- [x] 在 `src/main/deploy/README.md` 维护选图、换场与打包，在 `docs/reference/verification-scenarios.md` 维护整车矩阵，在 `docs/reference/logging.md` 维护本版记录、录制字段和仿真 `Exercise` 取值变化。在 `docs/guidance/drive-validation.md`、`calibration.md` 用统一单点和三桩替换短程试验，保留独立响应、停车外测和现场净空要求。
+- [x] 同步 `README.md`、`ARCHITECTURE.md`、`pathplanning/AGENTS.md`、`docs/guidance/{acceptance,development,localization-walkthrough}.md`、`docs/reference/coordinates-config.md`、`simulation/fields/practice/README.md` 及 `dashboards/advantagescope/README.md`、训练场 `SOURCE.md` 中受影响的命令、链接与摆位。练习场选图与年度换图各走读一次。历史 spec 和实测数据不重写。
+- [x] 复核实际差异与逐文件行数，运行构建、打包、SIM 与本版新日志回放，核实全部失败，更新本任务报告，交回评审。
+
+## r14 及此前的执行记录
+
+Full r10 已获用户批准，r11 恢复练习入口，r12 精简执行，r13 复查四层与过门事件，r14 按用户选择简化底盘和定位。[实车与仿真共用寻路](examples/TunableDouble.md#从启动到采用)属于本次设计范围。当时授权实施、验收和推送 PR，不合入 main，不部署或操作实车。勾选代表完成相应工作与核查，失败、复测和未覆盖范围见[验收报告](report.md)。
 
 ## r14　底盘与定位
 
@@ -47,12 +83,12 @@ Full r10 已获用户批准，r11 恢复练习入口，r12 精简执行，r13 �
 
 ### 怎样复现对照
 
-1. 当前分支在完整练习场用蓝方、起点 (1.20, 4.00, 0°)、种子 6766、标称 AGM 电池、抓地系数 1、磨损 0、两项增益 5。`./gradlew simAcceptance -PsimWorld=practice -Pscenario=restart -Dfrc.sim.vision.streams=false` 关闭视频流，保留视觉定位。
+1. r14 当时在完整练习场用蓝方、起点 (1.20, 4.00, 0°)、种子 6766、标称 AGM 电池、抓地系数 1、磨损 0、两项增益 5。`./gradlew simAcceptance -PsimWorld=practice -Pscenario=restart -Dfrc.sim.vision.streams=false` 关闭视频流，保留视觉定位。
 2. `main` 的同名场景是固定穿桩。历史对照在单独的 `a7a0a66` 工作区给原三桩接入[相同驾驶站步骤](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/tasks.md#怎样复现对照)，仅临时改 `src/simtest`。只跑原版 `restart` 无法比较。
 3. r14 的同输入核查另在独立的 `a7a0a66` 工作区临时给原版 `DrivePoseEstimatorTest` 输入日志。用 `WPILOGReader` 逐帧读取 `LogTable.getSubtable("Drive/State")`，经 `DriveIOInputsAutoLogged.fromLog` 恢复本拍反馈。将表时间戳从纳秒换算为秒作为时钟，运行原来的 `DrivePoseEstimator.update`。逐拍对照 `RobotState/Pose/Healthy`，不接入相机，不由此推断融合位姿、方向或调度时序相同。9 份日志包含重启成功和中断、两次倒车失败和原版倒车。临时夹具不进项目。
 4. 同版 REPLAY 走[标准入口](../../docs/guidance/acceptance.md#读日志或回放)。把输出与原记录按时间戳和字段核对，`Scheduler/Events` 内的 JSON 对象按内容比较，保留事件数组原顺序。原版完整菜单及旧 `CourseTuning` 的日志契约已退役，没有跨版兼容承诺。
 
-## 交付范围
+## r14 交付范围
 
 - [x] 核对 [spec](spec.md)、[逐文件清单](plan.md)、[复查矩阵](test-plan.md)、[调研](research.md)、[带图结果](report.md)与实际源码。原试次与诊断试次分列。
 - [x] 仅更新同一草稿 PR，保留失败与实车未验证说明。合入和实车操作不在本次授权内。

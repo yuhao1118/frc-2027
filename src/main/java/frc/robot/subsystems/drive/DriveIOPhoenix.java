@@ -7,7 +7,6 @@ import com.ctre.phoenix6.BaseStatusSignal;
 import com.ctre.phoenix6.CANBus;
 import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.Utils;
-import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.signals.ControlModeValue;
 import com.ctre.phoenix6.swerve.*;
@@ -54,14 +53,12 @@ public class DriveIOPhoenix implements DriveIO {
   private final List<BaseStatusSignal> motorSignals = new ArrayList<>();
   private final BaseStatusSignal[] feedback = new BaseStatusSignal[motors.length * 4];
   private final double[] feedbackHz = new double[feedback.length];
-  private final String[] controllerSetup = new String[motors.length];
-  private boolean setupVerified = true;
   private boolean resetFault;
   private boolean baseline;
   private int dropped;
   private double lastSlowRead = Double.NEGATIVE_INFINITY;
 
-  protected DriveIOPhoenix(
+  DriveIOPhoenix(
       TalonFXLimitWriter limitWriter,
       DriveConfig config,
       SwerveDrivetrainConstants constants,
@@ -69,20 +66,17 @@ public class DriveIOPhoenix implements DriveIO {
     this.config = config;
     canBus = constants.Network;
 
-    // 先完成原生 drivetrain 创建，再做时钟夹取。
     drivetrain =
         new TunerConstants6766.TunerSwerveDrivetrain(
             constants, config.drive().odometryHz(), modules);
 
-    // 用单调时钟夹取 Phoenix 信号时钟偏移：Logger.start() 会把 Timer.getTimestamp 重定向到
-    // 日志时钟，构造期间该时钟只在周期入口更新，夹取窗口会被冻结时间压扁。单调时钟不受影响。
+    // 日志时钟在同一控制周期内冻结。用单调时钟的前后两次读数估计 Phoenix 时钟偏移。
     double before = Timer.getMonotonicTimestamp();
     double phoenixNow = Utils.getCurrentTimeSeconds();
     clockOffset = (before + Timer.getMonotonicTimestamp()) / 2 - phoenixNow;
 
     try {
       configureSignals();
-      readConfiguration(modules);
     } catch (RuntimeException failure) {
       drivetrain.close();
       throw failure;
@@ -95,55 +89,9 @@ public class DriveIOPhoenix implements DriveIO {
     drivetrain.registerTelemetry(this::captureSample);
   }
 
-  // 只在启动时核对实际下发的电压增益。读回失败禁止响应试验，不阻塞正常驾驶。
-  private void readConfiguration(SwerveModuleConstants<?, ?, ?>[] modules) {
-    for (int i = 0; i < 4; i++) {
-      var module = drivetrain.getModule(i);
-      checkSlot(i, module.getDriveMotor(), modules[i].DriveMotorGains);
-      checkSlot(i + 4, module.getSteerMotor(), modules[i].SteerMotorGains);
-    }
-  }
-
-  private void checkSlot(int index, TalonFX motor, Slot0Configs requested) {
-    var actual = new Slot0Configs();
-    var configurator = motor.getConfigurator();
-    var status = configurator.refresh(actual);
-
-    if (status == StatusCode.RxTimeout) {
-      status = configurator.refresh(actual);
-    }
-
-    var result = status.getName();
-
-    if (status.isOK() && !matchesGains(requested, actual)) {
-      result = "Slot0 与下发副本不符 " + actual;
-      setupVerified = false;
-    }
-
-    setupVerified &= status.isOK();
-    controllerSetup[index] = "ID=" + motor.getDeviceID() + " Voltage " + result;
-  }
-
-  // Phoenix 的静摩擦等增益按固件精度量化。比较读回，不把回读值重写为目标值。
-  static boolean matchesGains(Slot0Configs requested, Slot0Configs actual) {
-    return matches(actual.kP, requested.kP)
-        && matches(actual.kI, requested.kI)
-        && matches(actual.kD, requested.kD)
-        && matches(actual.kS, requested.kS)
-        && matches(actual.kV, requested.kV)
-        && matches(actual.kA, requested.kA)
-        && matches(actual.kG, requested.kG)
-        && actual.StaticFeedforwardSign == requested.StaticFeedforwardSign;
-  }
-
-  private static boolean matches(double actual, double expected) {
-    return Math.abs(actual - expected) <= .001;
-  }
-
   private void configureSignals() {
     resetCheckers.add(drivetrain.getPigeon2().getResetOccurredChecker());
 
-    List<BaseStatusSignal> slow = new ArrayList<>();
     raw[8] = drivetrain.getPigeon2().getYaw(false);
 
     for (int i = 0; i < 4; i++) {
@@ -151,13 +99,10 @@ public class DriveIOPhoenix implements DriveIO {
       resetCheckers.add(m.getEncoder().getResetOccurredChecker());
       bindMotor(i, m.getDriveMotor());
       bindMotor(i + 4, m.getSteerMotor());
-      slow.add(m.getDriveMotor().getDeviceTemp());
-      slow.add(m.getSteerMotor().getDeviceTemp());
       raw[2 * i] = m.getDriveMotor().getRotorPosition(false);
       raw[2 * i + 1] = m.getSteerMotor().getPosition(false);
     }
 
-    BaseStatusSignal.setUpdateFrequencyForAll(5, slow.toArray(BaseStatusSignal[]::new));
     BaseStatusSignal.setUpdateFrequencyForAll(config.drive().odometryHz(), raw);
     motorSignals.addAll(List.of(feedback));
     drivetrain.optimizeBusUtilization();
@@ -198,31 +143,27 @@ public class DriveIOPhoenix implements DriveIO {
     double[] drive = new double[4];
     double[] steer = new double[4];
     double[] times = new double[9];
-    boolean valid = Double.isFinite(state.RawHeading.getRadians());
+    double sampleTime = state.Timestamp + clockOffset;
+    boolean valid = Double.isFinite(sampleTime) && Double.isFinite(state.RawHeading.getRadians());
     boolean rawValid = true;
 
-    // 非阻塞批量读一次，避免在原生遥测锁内逐个 getter 刷新九次。逐项核对状态和时间。
+    // 轮径标定额外需要同一时刻的九路原始信号，缺失时不连带否定轮组里程计。
     BaseStatusSignal.refreshAll(raw);
+
+    for (int i = 0; i < raw.length; i++) {
+      var signal = raw[i];
+      times[i] = signal.getTimestamp().getTime() + clockOffset;
+      rawValid &= signal.getStatus().isOK() && Math.abs(times[i] - sampleTime) <= .015;
+    }
 
     for (int i = 0; i < 4; i++) {
       distances[i] = state.ModulePositions[i].distance;
       angles[i] = state.ModulePositions[i].angle.getRadians();
-      var rotor = raw[2 * i];
-      var azimuth = raw[2 * i + 1];
-      drive[i] = rotor.getValueAsDouble();
-      steer[i] = azimuth.getValueAsDouble();
-      times[i * 2] = rotor.getTimestamp().getTime() + clockOffset;
-      times[i * 2 + 1] = azimuth.getTimestamp().getTime() + clockOffset;
+      drive[i] = raw[2 * i].getValueAsDouble();
+      steer[i] = raw[2 * i + 1].getValueAsDouble();
       valid &= Double.isFinite(distances[i]) && Double.isFinite(angles[i]);
-      rawValid &= rotor.getStatus().isOK() && azimuth.getStatus().isOK();
+      rawValid &= Double.isFinite(drive[i]) && Double.isFinite(steer[i]);
     }
-
-    // 原始转数与 IMU 时间单独校验，不借用位置样本的有效标志。
-    var yaw = raw[8];
-    times[8] = yaw.getTimestamp().getTime() + clockOffset;
-    rawValid &= yaw.getStatus().isOK();
-    double sampleTime = state.Timestamp + clockOffset;
-    rawValid &= DriveIOInputs.rawSignalsAligned(times, 0, sampleTime);
 
     synchronized (samples) {
       if (samples.size() == 256) {
@@ -254,9 +195,6 @@ public class DriveIOPhoenix implements DriveIO {
     readModuleStatus(in);
     readFeedback(in);
     copyState(in, state);
-    in.controllerSetup = controllerSetup;
-    in.setupVerified = setupVerified;
-
     copyBatch(in);
   }
 
@@ -269,13 +207,6 @@ public class DriveIOPhoenix implements DriveIO {
       in.canTransmitErrors = status.TEC;
       in.canBusOffCount = status.BusOffCount;
       in.canStatus = status.Status.getName();
-
-      for (int i = 0; i < 4; i++) {
-        in.driveTemperatureCelsius[i] =
-            drivetrain.getModule(i).getDriveMotor().getDeviceTemp(false).getValueAsDouble();
-        in.steerTemperatureCelsius[i] =
-            drivetrain.getModule(i).getSteerMotor().getDeviceTemp(false).getValueAsDouble();
-      }
     }
   }
 
@@ -316,11 +247,12 @@ public class DriveIOPhoenix implements DriveIO {
 
   // 与电气组共用刚读到的缓存。信号缺失影响响应试验，不替代里程计健康。
   private void readFeedback(DriveIOInputs in) {
+    in.feedbackFrequencyHz = feedbackHz;
+
     for (int i = 0; i < feedback.length; i++) {
       var signal = feedback[i];
       in.feedbackStatus[i] = signal.getStatus().getName();
       in.feedbackTimestampSeconds[i] = signal.getTimestamp().getTime() + clockOffset;
-      in.feedbackFrequencyHz[i] = feedbackHz[i];
     }
 
     for (int i = 0; i < motors.length; i++) {
@@ -334,10 +266,8 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   private void copyState(DriveIOInputs in, SwerveDriveState state) {
-    in.backend = "Phoenix";
     in.timestampSeconds = state.Timestamp + clockOffset;
     in.pose = state.Pose;
-    in.nativeTimestampSeconds = state.Timestamp;
     in.phoenixClockOffsetSeconds = clockOffset;
     in.rawHeading = state.RawHeading;
     in.velocity = state.Velocity;
@@ -388,11 +318,6 @@ public class DriveIOPhoenix implements DriveIO {
 
   @Override
   public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
-    if (resetFault) {
-      stop();
-      return;
-    }
-
     drivetrain.setControl(new ModuleRequest(targets, x, y, config.drive().proLicensed()));
   }
 
@@ -415,11 +340,6 @@ public class DriveIOPhoenix implements DriveIO {
 
   @Override
   public void characterize(double volts, boolean steer) {
-    if (resetFault) {
-      stop();
-      return;
-    }
-
     SwerveRequest request = new SwerveRequest.SysIdSwerveTranslation().withVolts(volts);
 
     if (steer) {

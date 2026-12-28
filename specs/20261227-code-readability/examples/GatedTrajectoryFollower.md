@@ -4,6 +4,8 @@
 
 [跟随器](../../../src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 只保存当前段的相位、正在接近的门、上一拍实测与命令、纠偏和持稳起点。每开始一段就创建一次。总时限、请求号、执行结果和上层机构都不放这里。
 
+**r16 只删一个转手。** 原先 `feedback()` 仅返回 `velocityControl.feedback()`。`follow` 把本趟不可变的 `Gains` 传入构造器后，直接把同一份值给 `log.recordFeedback`。保留实际生效值和入口调参输入两条证据。保留旧相位沿切向求进度、再按新相位采目标这两次采样。合并它们会让车在弯道用错方向或滞后一拍。
+
 ## 同一拍的数据
 
 这是 `step(now, pose, measured)` 的开头。

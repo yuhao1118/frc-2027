@@ -59,7 +59,7 @@
                   },
                   {
                     "type": "cone",
-                    "logKey": "/RealOutputs/Auto/TargetPose",
+                    "logKey": "/RealOutputs/Pathfinding/TargetPose",
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
@@ -94,7 +94,7 @@
                 "leftSources": [
                   {
                     "type": "smooth",
-                    "logKey": "/RealOutputs/Auto/Phase",
+                    "logKey": "/RealOutputs/Pathfinding/Phase",
                     "logType": "Number",
                     "visible": true,
                     "options": {
@@ -118,7 +118,7 @@
                 "discreteSources": [
                   {
                     "type": "stripes",
-                    "logKey": "/RealOutputs/Auto/Result",
+                    "logKey": "/RealOutputs/Pathfinding/Result",
                     "logType": "String",
                     "visible": true,
                     "options": {

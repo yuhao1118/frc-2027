@@ -397,7 +397,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "/RealOutputs/Auto/Trajectory",
+                    "logKey": "/RealOutputs/Pathfinding/Trajectory",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -453,7 +453,7 @@
                   },
                   {
                     "type": "ghost",
-                    "logKey": "/RealOutputs/Auto/TargetPose",
+                    "logKey": "/RealOutputs/Pathfinding/TargetPose",
                     "logType": "Pose2d",
                     "visible": false,
                     "options": {
@@ -505,8 +505,10 @@
                 "/RealOutputs/Simulation/Arena/ContactCount",
                 "/RealOutputs/Simulation/Physics/GroundedMask",
                 "/RealOutputs/RobotState/Pose/Precise",
-                "/RealOutputs/Auto/Name",
-                "/RealOutputs/Auto/Result",
+                "/RealOutputs/Pathfinding/Name",
+                "/RealOutputs/Pathfinding/Source",
+                "/RealOutputs/Pathfinding/Passed",
+                "/RealOutputs/Pathfinding/Result",
                 "/RealOutputs/Pathfinding/Stage",
                 "/RealOutputs/Simulation/Physics/DroppedSeconds",
                 "/RealOutputs/Simulation/Physics/Overflow"

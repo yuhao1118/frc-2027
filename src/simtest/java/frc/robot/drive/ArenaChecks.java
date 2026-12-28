@@ -30,16 +30,12 @@ public final class ArenaChecks {
     var first = run.active().getFirst();
     assertEquals(options.layoutId(), first.data().get("Field/LayoutId", ""));
 
-    if (options.exercise() == Exercise.PATHFIND) {
-      fieldEvidence(run, options);
-    }
+    assertEquals(options.world(), first.data().get("Field/World", ""));
 
-    if (options.shortCourse()) {
-      assertEquals(3, first.data().get("Field/Schema", 0L));
-      assertEquals("pathfind-short", first.data().get("Field/Course", ""));
-      assertArrayEquals(new int[] {3, 4, 11, 12}, first.data().get(ARENA + "TagIds", new int[0]));
-    } else {
-      assertEquals(2, first.data().get("Field/Schema", 0L));
+    if (options.definition().practice()) {
+      assertEquals(14, first.data().get(ARENA + "TagIds", new int[0]).length);
+    } else if (options.exercise() == Exercise.PATHFIND) {
+      fieldEvidence(run, options);
     }
 
     assertEquals("MuJoCo", first.output("Simulation/Run/Engine"));
@@ -182,7 +178,7 @@ public final class ArenaChecks {
     var frames = run.active();
     var end = truth(frames.getLast());
     var start = truth(frames.getFirst());
-    var goal = WorldOptions.read(Exercise.RESTART).initialPose();
+    var goal = WorldOptions.read(Exercise.THREE_POST).initialPose();
     var towards = goal.getTranslation().minus(start.getTranslation());
 
     assertTrue(towards.getNorm() > .04, "开始驾驶前已被搬回原处");

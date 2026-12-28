@@ -8,10 +8,11 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldAssembly.Grid;
+import frc.robot.field.FieldGrid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
-import frc.robot.opmode.auto.ThreePostGoal;
+import frc.robot.opmode.auto.PracticeThreePostOpMode;
+import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
@@ -89,7 +90,7 @@ public final class RobotContainer implements AutoCloseable {
       DriverControls controls,
       Vision vision,
       FieldAssembly layout,
-      Grid grid,
+      FieldGrid grid,
       RoutePlanner planner,
       Elevator elevator,
       Lights lights,
@@ -113,7 +114,6 @@ public final class RobotContainer implements AutoCloseable {
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
 
-  private final Grid grid;
   private final PathfindingAssembly pathfinding;
   private final RouteGoal mapGoal;
   private final RouteGoal threePostGoal;
@@ -155,9 +155,9 @@ public final class RobotContainer implements AutoCloseable {
 
     planner = modules.planner();
     pathfinding = new PathfindingAssembly(drive, poseState, this::alliance, now(), planner);
-    grid = modules.grid();
+    var grid = modules.grid();
     mapGoal = RouteGoal.toPose(PracticeNavigateToGoalOpMode.NAME, grid.goal());
-    threePostGoal = ThreePostGoal.load(grid);
+    threePostGoal = PracticeThreePostOpMode.loadGoal(grid);
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(controls, field, lights, superstructure, pathfinding, mapGoal);
@@ -215,7 +215,7 @@ public final class RobotContainer implements AutoCloseable {
             layout.field());
       }
 
-      var grid = FieldAssembly.loadGrid(mode, layout);
+      var grid = layout.loadGrid(mode);
       return new RobotContainer(
           poseState,
           new Modules(
@@ -258,8 +258,8 @@ public final class RobotContainer implements AutoCloseable {
     return field.field();
   }
 
-  public Grid navigationGrid() {
-    return grid;
+  public NavigationGrid navigationGrid() {
+    return planner.map();
   }
 
   public Drive drive() {

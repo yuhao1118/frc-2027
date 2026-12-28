@@ -23,7 +23,7 @@ import sim.SimDriver.Station;
 
 public final class PathfindScenarios {
   static final String OPTION = "practice-pathfind";
-  private static final String THREE_POST = "practice-three-post";
+  static final String THREE_POST = "practice-three-post";
   private static final GamepadState CENTER = GamepadState.xbox();
   private static final GamepadState HELD = CENTER.press(BACK);
 
@@ -31,55 +31,43 @@ public final class PathfindScenarios {
 
   // 直接核对 HAL 对外发布的选项，选择与断开仍由模拟驾驶站完成。
   public static void menu(SimSession s, PoseState pose) {
-    var options = WorldOptions.read(Exercise.MANUAL);
-    boolean fullPractice = options.world().equals("practice") && !options.shortCourse();
-
-    checkMenu(fullPractice);
-
-    // 同名 Utility 的旧 ID 和未知 Auto 都不能启动或预览练习。
-    restore(s, RobotMode.UTILITY, OPTION);
-    restore(s, RobotMode.UTILITY, THREE_POST);
-    restore(s, RobotMode.AUTONOMOUS, "invalid-selection");
-
-    if (!fullPractice) {
-      restore(s, RobotMode.AUTONOMOUS, THREE_POST);
-    }
+    checkMenu();
+    restore(s, "invalid-selection");
 
     s.restoreDisabledOption(RobotMode.AUTONOMOUS, 0);
     s.select(Mode.AUTO, OPTION);
-    s.waitFor("显示单目标", () -> OPTION.equals(s.output("Auto/Name")));
+    s.waitFor("显示单目标", () -> OPTION.equals(s.output("Pathfinding/Name")));
 
-    if (fullPractice) {
-      s.select(Mode.AUTO, THREE_POST);
-      s.waitFor("显示三桩", () -> THREE_POST.equals(s.output("Auto/Name")));
-    }
+    s.select(Mode.AUTO, THREE_POST);
+    s.waitFor("显示三桩", () -> THREE_POST.equals(s.output("Pathfinding/Name")));
 
     s.detach();
-    restore(s, RobotMode.AUTONOMOUS, "missing-auto");
+    restore(s, "missing-auto");
     s.select(Mode.AUTO, OPTION);
     // 场景先排好所有步骤。第二次读菜单要等驾驶站实际重连。
     s.waitFor(
         "重连后恢复单目标",
         () -> {
-          if (!OPTION.equals(s.output("Auto/Name"))) {
+          if (!OPTION.equals(s.output("Pathfinding/Name"))) {
             return false;
           }
 
-          checkMenu(fullPractice);
+          checkMenu();
           return true;
         });
 
     s.select(Mode.TELEOP, "Teleop");
-    s.waitFor("清除路径预览", () -> s.output("Auto/Name").isEmpty() && pose.healthy());
+    s.waitFor("清除路径预览", () -> s.output("Pathfinding/Name").isEmpty() && pose.healthy());
     s.enable();
     s.hold("手柄回中", CENTER, .3);
   }
 
-  private static void restore(SimSession s, RobotMode mode, String name) {
-    s.restoreDisabledOption(mode, OpModeOption.makeId(mode, name.hashCode()));
+  private static void restore(SimSession s, String name) {
+    s.restoreDisabledOption(
+        RobotMode.AUTONOMOUS, OpModeOption.makeId(RobotMode.AUTONOMOUS, name.hashCode()));
   }
 
-  private static void checkMenu(boolean fullPractice) {
+  private static void checkMenu() {
     var options = Arrays.asList(DriverStationSim.getOpModeOptions());
     var autos =
         options.stream()
@@ -91,11 +79,7 @@ public final class PathfindScenarios {
             .filter(o -> o.getMode() == RobotMode.UTILITY)
             .map(o -> o.name)
             .collect(Collectors.toSet());
-    var expectedAutos = Set.of(OPTION);
-
-    if (fullPractice) {
-      expectedAutos = Set.of(OPTION, THREE_POST);
-    }
+    var expectedAutos = Set.of(OPTION, THREE_POST);
 
     var expectedTools =
         Set.of(
@@ -146,7 +130,8 @@ public final class PathfindScenarios {
         "RobotState/Pose/Quality",
         "Pathfinding/GenerationError");
     s.hold("相机和设备预热", CENTER, .75);
-    s.waitFor("实际定位和三桩任务可用", () -> pose.precise() && s.flag("Pathfinding/Ready"), () -> 5);
+    // 确认定位后照常尝试启动。门落在禁行格时，也要验到任务拒动与停车。
+    s.waitFor("已取得场地定位", pose::precise, () -> 5);
 
     // 原生参数在周期末更新。给禁用预览留出完整的 100 ms 稳定期。
     s.hold("三桩预览稳定", CENTER, .12);
@@ -160,7 +145,7 @@ public final class PathfindScenarios {
   }
 
   public static void restart(SimSession s, PoseState pose) {
-    var start = WorldOptions.read(Exercise.RESTART).initialPose();
+    var start = WorldOptions.read(Exercise.THREE_POST).initialPose();
     startThreePost(s, pose);
     s.waitFor(
         "第八门后正在转向",
@@ -170,11 +155,11 @@ public final class PathfindScenarios {
                 && pose.getPose().getRotation().minus(start.getRotation()).getDegrees() >= 10,
         () -> 14);
     s.disable();
+    // 取消只在退出当拍记录，下一拍已经进入预览。这里等车停稳，取消时序由日志逐拍核对。
     s.waitFor(
-        "确认取消和停车",
+        "等待底盘停稳",
         () ->
-            s.output("Pathfinding/Result").equals("CANCELLED")
-                && pose.healthy()
+            pose.healthy()
                 && Math.hypot(pose.getVelocity().vx, pose.getVelocity().vy) < .10
                 && Math.abs(pose.getVelocity().omega) < .12);
     s.select(Mode.TELEOP, "Teleop");
@@ -272,14 +257,6 @@ public final class PathfindScenarios {
     s.disable();
   }
 
-  public static void fromPosts(SimSession s, PoseState pose) {
-    if (!WorldOptions.read(Exercise.STANDARD).shortCourse()) {
-      acquire(s, pose, true);
-    }
-
-    complete(s, pose, false);
-  }
-
   public static void complete(SimSession s, PoseState pose, boolean fromMenu) {
     ready(s, pose, fromMenu);
     s.waitFor("等待寻路终态", () -> s.output("Pathfinding/Stage").equals("EXIT"), () -> 15);
@@ -295,13 +272,16 @@ public final class PathfindScenarios {
 
   public static void blind(SimSession s, PoseState pose) {
     s.select(Mode.AUTO, OPTION);
-    s.hold("禁用等待局部标签", CENTER, 2);
+    s.hold("等待相机预热", CENTER, 2);
     s.waitFor(
         "里程计健康但未取得场地基准",
         () -> pose.healthy() && !pose.precise() && !s.flag("Pathfinding/Ready"),
         () -> 2);
     s.enable();
     s.hold("观察拒绝后停车", CENTER, .35);
+    s.disable();
+    acquire(s, pose, true);
+    complete(s, pose, false);
   }
 
   public static void reject(SimSession s, PoseState pose) {

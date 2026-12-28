@@ -13,6 +13,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.system.Timer;
 
 class CharacterizeDriveTest extends DriveUtilityFixture {
@@ -27,6 +29,11 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
           steer = steerAxis;
           voltWrites++;
           odometry.stopped = false;
+        }
+
+        @Override
+        public void lockWheels() {
+          odometry.lockWheels();
         }
 
         @Override
@@ -118,12 +125,27 @@ class CharacterizeDriveTest extends DriveUtilityFixture {
 
     command = start(options);
     int writes = voltWrites;
-    sensors.odometry.deviceReset = true;
+    if (options.axis() == Axis.STEER) {
+      sensors.odometry.deviceReset = true;
+    } else {
+      sensors.odometry.connected = false;
+    }
+
     tick();
     tick();
 
     assertEquals("FAULT", command.result());
+    // 命令退出后，同拍调度的其他命令也不能绕过 Drive 的设备故障停车。
+    int previous = sensors.odometry.velocityWrites;
+    drive.runVelocity(new ChassisVelocities(1, 0, 0));
+    drive.pointModules(Rotation2d.PI);
+    drive.characterize(1, false);
+    scheduler.schedule(drive.lockWheels());
+    tick();
+
+    assertEquals(previous, sensors.odometry.velocityWrites);
     assertEquals(writes, voltWrites);
+    assertFalse(sensors.odometry.locked);
     assertTrue(sensors.odometry.stopped);
   }
 }

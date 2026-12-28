@@ -255,17 +255,6 @@ class DrivePoseEstimatorTest {
     estimator.update(inputs);
   }
 
-  // 形状不一致的批次：只有采样时间戳，其余数组为空。
-  private void malformedBatch(double time) {
-    now = time;
-    var inputs = stoppedBatch(time);
-    inputs.sampleYawRadians = new double[0];
-    inputs.sampleDistancesMeters = new double[0];
-    inputs.sampleAnglesRadians = new double[0];
-    inputs.sampleValid = new boolean[0];
-    estimator.update(inputs);
-  }
-
   @Test
   void rawDistanceIsAuthorityAndHistoryCannotClampOutOfRange() {
     sample(1, 0, 0);
@@ -330,7 +319,7 @@ class DrivePoseEstimatorTest {
   }
 
   @Test
-  void resetClearsHistoryAndOldObservationsAndMalformedBatchFailsClosed() {
+  void resetClearsHistoryAndRejectsOldObservations() {
     sample(1, 0, 0);
     estimator.reset(new Pose2d(2, 3, Rotation2d.PI));
 
@@ -343,8 +332,7 @@ class DrivePoseEstimatorTest {
     var old = new VisionObservation(Pose2d.ZERO, .99, .1, 1e6, HeadingSource.ASSISTED, "left");
     estimator.addVisionObservation(List.of(old));
 
-    malformedBatch(1.03);
-    assertFalse(estimator.healthy());
+    assertEquals(new Pose2d(2, 3, Rotation2d.PI), estimator.current().pose());
   }
 
   @Test

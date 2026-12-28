@@ -5,7 +5,6 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.PathfindingAssembly;
-import frc.robot.field.FieldAssembly;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.input.RouteGoal.Point;
@@ -89,11 +88,7 @@ class PathfindToPoseTest {
   void gatesReportOnceAcrossAStopWithoutRereadingGains() {
     var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2);
     var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2);
-    var route =
-        RouteGoal.through(
-            "stops",
-            FieldAssembly.PRACTICE,
-            List.of(first, pass, new Point(GOAL, true, true, 2, 2)));
+    var route = RouteGoal.through("stops", List.of(first, pass, new Point(GOAL, true, true, 2, 2)));
     var reads = new AtomicInteger();
     command =
         new PathfindToPose(
@@ -245,7 +240,7 @@ class PathfindToPoseTest {
     assertEquals(0, rig.planner.requestId());
 
     var original = command;
-    var missing = RouteGoal.through("missing", FieldAssembly.PRACTICE, List.of());
+    var missing = RouteGoal.through("missing", List.of());
     command = new PathfindToPose(assembly(rig), missing);
     start(START);
     assertStopped();

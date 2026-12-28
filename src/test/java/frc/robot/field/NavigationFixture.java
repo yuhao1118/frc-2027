@@ -4,33 +4,30 @@ package frc.robot.field;
 
 import com.google.gson.JsonParser;
 import com.google.gson.JsonPrimitive;
-import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.field.FieldAssembly.MapInputs;
-import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 
 public final class NavigationFixture {
   private NavigationFixture() {}
 
   public static FieldAssembly practiceLayout() {
-    return FieldAssembly.start(FieldAssembly.PRACTICE);
+    return new FieldAssembly(FieldDefinition.forWorld("practice"));
   }
 
-  public static Grid practice() {
-    return load(FieldAssembly.PRACTICE, FieldAssembly.PRACTICE);
+  public static FieldGrid practice() {
+    return load("practice", "practice");
   }
 
   /** 在绿框前封一格，构造两端空闲而短连线切角的场景。 */
-  public static Grid blockedApproach() {
+  public static FieldGrid blockedApproach() {
     try (var layout = practiceLayout()) {
       var inputs = new MapInputs();
-      inputs.read(layout, file(FieldAssembly.PRACTICE));
+      inputs.read(FieldDefinition.forWorld("practice"), file("practice"));
       var json = JsonParser.parseString(inputs.json).getAsJsonObject();
       json.getAsJsonArray("grid").get(19).getAsJsonArray().set(75, new JsonPrimitive(true));
       inputs.json = json.toString();
 
-      return FieldAssembly.validate(layout, inputs);
+      return layout.validate(inputs);
     }
   }
 
@@ -38,19 +35,13 @@ public final class NavigationFixture {
     return Path.of("src/main/navigation", directory, "navgrid.json");
   }
 
-  static String definition(String world) throws IOException {
-    return Files.readString(Path.of("src/main/resources/frc/robot/field", world + ".properties"));
-  }
+  public static FieldGrid load(String world, String directory) {
+    var definition = FieldDefinition.forWorld(world);
 
-  public static Grid load(String layoutId, String directory) {
-    return load(layoutId, directory, false);
-  }
-
-  public static Grid load(String layoutId, String directory, boolean shortCourse) {
-    try (var layout = FieldAssembly.start(layoutId, shortCourse)) {
+    try (var layout = new FieldAssembly(definition)) {
       var inputs = new MapInputs();
-      inputs.read(layout, file(directory));
-      return FieldAssembly.validate(layout, inputs);
+      inputs.read(definition, file(directory));
+      return layout.validate(inputs);
     }
   }
 }
