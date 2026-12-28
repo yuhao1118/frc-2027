@@ -1,5 +1,76 @@
 # 寻路命令从启动到停车
 
+## r25 集中验收
+
+**[本轮代码](https://github.com/yuhao1118/frc-2027/commit/73d6231740c4ff62c1a6612405370dded2bd3005)通过本地 21 场整车验收，Linux 同一提交复验通过。** 首跑的两处故障都发生在没有执行寻路推进的链路上。未改控制代码、断言或 CI。仍有整车周期超过 10 ms，不能据此保证实车调度时间。下表编号取源日志目录的末 8 位。
+
+### 单点与多点何时开始跟随
+
+| 练习场入口 | KpXy / KpHeading | 轨迹交付 / 首次发速（启动后 ms） | 命令用时（s） | 真值最小净距（m） | 结果 |
+| --- | --- | --- | --- | --- | --- |
+| Auto · 7c1c8863 | 5 / 5 | 47.315 / 47.315 | 4.705 | 0.6400 | 到位 |
+| Back · f2983ba4 | 5 / 5 | 19.669 / 19.669 | 4.486 | 0.6337 | 到位 |
+| Auto · 4e5e6a81 | 5.5 / 4.5 | 47.916 / 47.916 | 4.813 | 0.6488 | 到位 |
+| 三桩 · ea11b428 | 5 / 5 | 261.619 / 271.959 | 12.812 | 0.1310 | 16 门，6.0030 圈 |
+| 三桩 · 6d08b044 | 5.5 / 4.5 | 283.434 / 292.910 | 13.084 | 0.0983 | 16 门，6.0019 圈 |
+
+两次非默认试验各在启动前经 NT4 将 `/Tunables/Pathfinding/KpXy` 和 `KpHeading` 从 5 改为 5.5 和 4.5，核实写入、控制器采用值及回放。全车最长周期为非默认三桩启动时的 31.955 ms。轨迹交付耗时包括异步等待，其间底盘停车并让出调度。
+
+![非默认单点沿青色路线从障碍南侧绕行](assets/r25-single.png)
+
+图 1　4e5e6a81，日志 +5.373 s。青线为已生成的轨迹，车体表示物理真值。此次单点收到有效候选的当拍就交付并发速，停车观察期间最大真值位置误差 0.0101 m。
+
+![非默认三桩在第十门后继续绕桩](assets/r25-three.png)
+
+图 2　6d08b044，日志 +11.960 s，已过第 10 门。两次三桩分别在最后一条候选后 9.613 和 10.453 ms 建轨，下一拍开始发速。圈数由完整日志的真值航向累计。非默认一趟的最小净距比默认少 0.0327 m，仅作试调验证。
+
+### 取消和重启
+
+![驾驶站停用当拍，第八门、退出、取消、底盘 Idle 同行](assets/r25-stopped.png)
+
+图 3　837181ea，日志 +9.869 s。第 8 门后驾驶站停用，当拍 `CANCELLED / Idle`。禁用后车体滑行 0.5167 m。手动归位重新启动，从首门通过 16 门，6.0016 圈，最小净距 0.1289 m。
+
+1e2378d0 覆盖松键、摇杆接管、重新按下再松开、锁轮、断连、手动禁用和自动禁用。两次松键由默认驾驶接手并请求零速，锁轮切为 `Brake`，其余退出拍为 `Idle`。非速度模式下保留的上次速度字段不代表当前输出。另由[已有调度测试](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java)核实同拍收到候选和取消时先停车，重新启动不会取走上次候选。
+
+### 四张地图的实际入口
+
+每张地图各运行菜单、Auto、Back 和三桩一次。练习场默认三项与上表为同一批样本。下表单点时间为从命令启动到结束。
+
+| 场地 | 菜单 | 单点 Auto | 单点 Back | 三桩 |
+| --- | --- | --- | --- | --- |
+| practice | 6f120ed9 通过 | 7c1c8863，4.705 s | f2983ba4，4.486 s | ea11b428，完成 |
+| 2024 | b3dfc817 通过 | 3ba28187，5.301 s | af565a36，5.285 s | 541d9645，门 1、4、5、9、12、13 禁行 |
+| 2025 | 2b6013de 通过 | e90bae4f，5.153 s | 835635ac，4.956 s | 5540b6b3，门 4、5、12、13 禁行 |
+| 2026 | cfc86161 通过 | 24683117，终点禁行 | 2ad8cf29，终点禁行 | 393c7259，门 4、5、12、13 禁行 |
+
+2026 终点 (15.2, 4.0) 和表中禁行门均在首次搜索前拒绝。两条 2026 单点记录均无候选或轨迹，退出拍为 `FAULT / Idle`。另测普通手动驾驶 8d42638b，通过横向辅助、接管、重按和断连。
+
+### Linux 首跑的两处异常
+
+[首跑](https://github.com/yuhao1118/frc-2027/actions/runs/52339033120/attempts/1)用的合并候选 `456a003` 与 `73d6231` 的 Git 文件树相同。两个独立 runner 各失败一项，第三项只汇总前两项。保持原代码和断言，[同一工作流仅复验一次](https://github.com/yuhao1118/frc-2027/actions/runs/52339033120/attempts/2)，三项通过。两次记录都保留。
+
+**[Teleop](https://github.com/yuhao1118/frc-2027/actions/runs/52339033120/job/161877277784) 的物理丢时确实发生了。** 首跑 `d1d2b110ad16` 的调度事件只有手动驾驶和横向辅助等命令。两种寻路都没有启动，输入点列始终为空。控制台记录 `simulationPeriodic()` 用时 229.752 ms，`robotPeriodic()` 用时 0.948 ms，并有 Phoenix 里程计线程 `WaitForAll` 报错。原始 WPILOG 给出以下顺序。
+
+| 日志时间（s） | 观测和响应 |
+| --- | --- |
+| 65.766875 | `Align/LATERAL` 开始，精定位有效 |
+| 65.786873 | 整车周期耗时 231.553 ms，GC 计时为 0 |
+| 66.018577 | 物理快照统计的设备读取阶段峰值 234.436 ms，求解峰值 0.426 ms。精定位失效，辅助记 `FAULT`，底盘切到 `Idle` |
+| 66.028709 | [物理回调](../../simulation/robots/combat-a/java/combata/world/PhysicsLoop.java)间隔峰值 235.014 ms。[StepClock](../../simulation/core/src/main/java/org/frcsim/physics/StepClock.java) 每批最多执行 20 个 1 ms 子步，累计丢时从 0 增至 215 ms，触发 [ArenaChecks](../../src/simtest/java/frc/robot/drive/ArenaChecks.java) 第 67 行 |
+
+**[电梯](https://github.com/yuhao1118/frc-2027/actions/runs/52339033120/job/161877278318) 在初始化时发生模拟设备通信错误。** [测试](../../src/test/java/frc/robot/subsystems/elevator/ElevatorResetTest.java) 第 354 行直接创建 ElevatorIOSim。Talon FX 13 在 [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) 第 55 行应用主电机配置时报 `-1003`。配置失败会令 `configured` 为假，输入报告未连接。JUnit XML 记录用例耗时 0.375 s，第 370 行捕获 `DISCONNECTED`，此时还没走到 11 s 到位断言。这个测试没有装配寻路器。
+
+两条链都没有执行本轮的规划推进逻辑。Teleop 的采集入口仍按原顺序短路，空闲时不访问搜索器。现有证据支持保留故障停车和丢时断言。没有足够信息把底层延迟归因于某个设备、驱动或宿主机负载，也无法由复验通过推断它永不再现。
+
+### 同版重算与复现
+
+- 本地 21 份原始输入重算 2,497 对输出。2,457 对逐项一致，21 对 Console 和 19 对 Scheduler/Events 原始字符串有差异。解析后 428 个事件的时间戳、数组顺序和内容全部相同。
+- 另重算首跑 Linux Teleop 工件。113 对中 110 对一致，22 个事件解析后一致。除上述两类字符串外，源端 `AlertGroups/Power/errors` 记录 Talon FX 13 限流读回超时，回放为空。按[日志契约](../../docs/reference/logging.md#启动限流故障)，回放不创建设备告警，源与重算的 `RobotState/Health/Issues` 都在 64.591120 s 记录 `ELEVATOR_LIMIT_READ_FAILED/LEADER/RxTimeout`。回放不重新运行物理世界。
+- 全部 22 份逐条比对 `Pathfinding/*`、`Assist/*`、`Drive/Request` 和 `Drive/RequestedVelocity` 的 32,530 条共同输出，时间戳和原始值均一致。唯一单侧寻路字段为本机路径 `MapFile`。通用比较每份另有 219 个单侧字段（含仿真真值、日志诊断等），未计入配对数。
+- macOS、Temurin 25，`./gradlew --offline --max-workers=3 build :simChecks -PtestTier=withSpecial simtestClasses :simulation:buildPhysics --continue`。Spotless 通过，机器人 305、仿真库 52、驾驶输入 8，零失败零跳过。驾驶输入复用 Gradle 最新结果，未另跑两项 advisory。
+- 整车逐场执行 `./gradlew --offline --max-workers=1 :simAcceptance -Pscenario=pathfind-auto -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache`。四图各选 `pathfind-menu`、`pathfind-auto`、`pathfind-teleop`、`pathfind-three-post`。另跑练习场 `teleop`、`restart`、`pathfind-cancel -Dfrc.sim.pose=5,4,0` 和非默认两场。蓝方、种子 6766，场景默认起点，取消按上述坐标。全部首次通过输入会话、JUnit 与 Gradle 判定。
+- 逐份执行 `AKIT_LOG_PATH=源日志绝对路径 ./gradlew --offline --max-workers=1 run -Pworld=对应场地`，用 `scripts/wpilog_query.py replay-compare` 检查回放文件。原始 WPILOG 和 CI 工件在本机保留，未入库。以上三张 AdvantageScope 截图随报告提交。未部署、未操作实车、未合入主线。
+
 ## r25 采集路径与交付轨迹
 
 **[原生搜索](research.md#本队-2025-的初始化能拿到什么)给出一条候选后，底盘何时能跟随？** 单点还要验形，多点要接到停车门。以前用 `poll` 同时表示等输入、继续搜索和建轨，成功再拆 `Ready`。现在由[命令](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)在安全检查通过后推进一次，直接取回轨迹。
@@ -20,7 +91,7 @@ if (result == PlanningStatus.FAILED) {
 - [调度前](../../src/main/java/frc/robot/RobotContainer.java)每拍调用 `readPathInputs`。[GridSearch](../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 在线用 `isNewPathAvailable` 和 `getCurrentPath` 读取原始点列。回放沿用 `Pathfinding/Inputs`。
 - [advancePlanning](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 单点验形成功当拍建轨。多点每拍最多接一门，继续时立即提交下一门，接好停车门后下一拍按实测位姿建轨。这一拍可以没有新点列，因而不能用“有新路径”作为推进规划的前提。`IN_PROGRESS` 继续等待。没有增加缓存或新的状态机。
 
-主程序、普通测试与仿真场景编译通过，Spotless 通过。当前交结构评审，集中验收待确认。下面保留旧版本的代码和验证记录。
+编译后用户已确认结构，集中验收见文首。下面保留旧版本的代码和验证记录。
 
 ## r24 启动和接管
 
