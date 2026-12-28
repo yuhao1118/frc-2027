@@ -50,6 +50,7 @@ public final class PathfindThroughPoses implements Command {
       DoubleSupplier clock,
       RoutePlanner planner,
       String name,
+      String source,
       List<Point> waypoints,
       BiPredicate<Translation2d, Translation2d> extraClearance,
       BooleanSupplier permitted) {
@@ -62,7 +63,7 @@ public final class PathfindThroughPoses implements Command {
     this.permitted = permitted;
 
     var target = waypoints.isEmpty() ? Pose2d.ZERO : waypoints.getLast().pose();
-    log = new ExecutionLog(name, "AUTONOMOUS", target, waypoints);
+    log = new ExecutionLog(name, source, target, waypoints);
   }
 
   @Override

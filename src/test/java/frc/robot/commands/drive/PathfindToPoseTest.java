@@ -94,6 +94,7 @@ class PathfindToPoseTest {
             () -> now,
             rig.planner,
             "stops",
+            "AUTONOMOUS",
             route,
             null,
             () -> side == Alliance.BLUE);
@@ -266,6 +267,7 @@ class PathfindToPoseTest {
             () -> now,
             rig.planner,
             "missing",
+            "AUTONOMOUS",
             List.of(),
             null,
             () -> side == Alliance.BLUE);
@@ -281,6 +283,7 @@ class PathfindToPoseTest {
             () -> now,
             rig.planner,
             "blocked gate",
+            "AUTONOMOUS",
             List.of(badGate, finish),
             null,
             () -> side == Alliance.BLUE);

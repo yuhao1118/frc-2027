@@ -762,6 +762,7 @@ class RobotContainerTest {
             container.now(),
             container.planner(),
             "lift",
+            "AUTONOMOUS",
             points,
             null,
             () -> true);

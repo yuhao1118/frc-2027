@@ -37,6 +37,7 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
             container.now(),
             container.planner(),
             NAME,
+            "AUTONOMOUS",
             waypoints,
             grid::clearsPosts,
             canRunPractice);

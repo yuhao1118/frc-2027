@@ -33,7 +33,7 @@ if (gate != null) {
 var path =
     new PathfindThroughPoses(
         container.drive(), container.poseState(), container.now(), container.planner(),
-        NAME, gates, clearance, permitted);
+        NAME, "AUTONOMOUS", gates, clearance, permitted);
 path.onGatePassed(
     number -> {
       if (number == 3) {
