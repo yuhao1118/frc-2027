@@ -1,4 +1,4 @@
-// 从当前位姿接入单点或门序。每拍最多接一门，接到停车门就交付本段。
+// 从当前位姿接入单点或门序。每拍最多接一门，所有门接好后一次建轨。
 // 主线程按周期记录原始点，校验后重建时间轨迹。回放走相同校验和建轨，不启动搜索。
 package frc.robot.pathplanning.planner;
 
@@ -60,13 +60,9 @@ public final class RoutePlanner {
     grid.submit(start.getTranslation(), target);
   }
 
-  // 只连接到下一个停车门。续段从实测位置开始，全程门号保持不变。
   public void startPathSearch(
-      Pose2d start,
-      List<Point> waypoints,
-      int passed,
-      BiPredicate<Translation2d, Translation2d> canTraverse) {
-    gatePath = new GatePathBuilder(waypoints, passed, start.getTranslation(), model, canTraverse);
+      Pose2d start, List<Point> waypoints, BiPredicate<Translation2d, Translation2d> canTraverse) {
+    gatePath = new GatePathBuilder(waypoints, start.getTranslation(), model, canTraverse);
     grid.prepare(canTraverse);
     grid.submit(gatePath.end(), gatePath.nextGoal());
   }
@@ -87,7 +83,7 @@ public final class RoutePlanner {
     FAILED
   }
 
-  // 每拍推进一次。单点拿到可用路径就建轨，多点接完停车门的下一拍才建轨。
+  // 每拍推进一次。单点拿到可用路径就建轨，多点接到终点的下一拍才建轨。
   public PlanningResult advancePlanning(Pose2d pose, ChassisVelocities velocity) {
     if (grid.hasInputError()) {
       return PlanningStatus.FAILED;
@@ -100,8 +96,8 @@ public final class RoutePlanner {
       if (!gatePath.startStillValid(pose)) {
         return PlanningStatus.FAILED;
       }
-      if (gatePath.endsAtStop()) {
-        var trajectory = generator.buildSegmentGoal(gatePath, pose, velocity);
+      if (gatePath.allGatesConnected()) {
+        var trajectory = generator.buildGatedTrajectory(gatePath, pose, velocity);
         gatePath = null;
         return trajectory;
       }
@@ -149,7 +145,7 @@ public final class RoutePlanner {
     if (points == null || !gatePath.append(points)) {
       return;
     }
-    if (gatePath.endsAtStop()) {
+    if (gatePath.allGatesConnected()) {
       grid.finishSearch();
       return;
     }

@@ -38,10 +38,10 @@ final class TrajectoryGenerator {
     return TrajectorySegment.liveGoal(trajectory, goal, model.limits());
   }
 
-  TrajectorySegment buildSegmentGoal(
+  TrajectorySegment buildGatedTrajectory(
       GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
     var points = path.pointsFrom(start);
-    var stop = path.finish();
+    var stop = path.goal();
     var limited = limitForBrakingAndTurns(points, stop.pose().getRotation());
     var trajectory = limited.generateTrajectory(velocity, start.getRotation(), model.config());
 

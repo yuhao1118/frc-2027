@@ -1,5 +1,5 @@
 // 每次接一门。完整检查一条连接后才追加，失败候选不会改变已接的路径。
-// 只建到下一停车门。重新出发时，新的起点和速度来自当时的实测值。
+// 门序与连接区间一一对应。最后一门是停车终点。
 package frc.robot.pathplanning.planner;
 
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_ANGLE_RADIANS;
@@ -29,13 +29,11 @@ final class GatePathBuilder {
   private final PathConstraints limits;
   private final double smoothingDistance;
   private final List<Point> waypoints;
-  private final int passedBeforeSegment;
   private final List<PathPoint> points = new ArrayList<>();
   private final List<Leg> legs = new ArrayList<>();
 
   GatePathBuilder(
       List<Point> waypoints,
-      int passed,
       Translation2d start,
       TrajectoryConfig model,
       BiPredicate<Translation2d, Translation2d> canTraverse) {
@@ -43,7 +41,6 @@ final class GatePathBuilder {
     limits = model.limits();
     smoothingDistance = model.smoothingDistance();
     this.canTraverse = canTraverse;
-    passedBeforeSegment = passed;
     points.add(new PathPoint(start));
   }
 
@@ -51,21 +48,16 @@ final class GatePathBuilder {
     return points.getFirst().position.getDistance(pose.getTranslation()) <= MAX_START_DRIFT_METERS;
   }
 
-  // 已接好的门数正好是下一门的数组下标，跨停车段仍沿用全程编号。
-  private int connectedGates() {
-    return passedBeforeSegment + legs.size();
+  boolean allGatesConnected() {
+    return legs.size() == waypoints.size();
   }
 
-  boolean endsAtStop() {
-    return !legs.isEmpty() && finish().stop();
-  }
-
-  Point finish() {
-    return waypoints.get(connectedGates() - 1);
+  Point goal() {
+    return waypoints.getLast();
   }
 
   Pose2d nextGoal() {
-    return waypoints.get(connectedGates()).pose();
+    return waypoints.get(legs.size()).pose();
   }
 
   Translation2d end() {
@@ -76,11 +68,11 @@ final class GatePathBuilder {
     if (point.tangent() != null) {
       return point.tangent();
     }
-    if (point.stop()) {
+    if (legs.size() + 1 == waypoints.size()) {
       return to.minus(from).getAngle().orElseThrow();
     }
 
-    var after = waypoints.get(connectedGates() + 1).pose().getTranslation();
+    var after = waypoints.get(legs.size() + 1).pose().getTranslation();
     return after.minus(from).getAngle().orElseThrow();
   }
 
@@ -89,7 +81,7 @@ final class GatePathBuilder {
     int last = candidate.length - 1;
     var from = candidate[0];
     var to = candidate[last];
-    var point = waypoints.get(connectedGates());
+    var point = waypoints.get(legs.size());
     var incoming = candidate[1].minus(from).getAngle().orElseThrow();
 
     if (!legs.isEmpty()) {
@@ -156,10 +148,10 @@ final class GatePathBuilder {
       return false;
     }
 
-    int index = connectedGates();
+    int index = legs.size();
     var gate = waypoints.get(index);
     var prior = waypoints.get(Math.max(0, index - 1));
-    // 区间两端同时限速。即使从中途停车门重新出发，上一门的约束也生效。
+    // 区间两端同时限速。
     double speed = Math.min(prior.maxSpeed(), gate.maxSpeed());
     double acceleration = Math.min(prior.maxAccel(), gate.maxAccel());
     var approach =
@@ -210,7 +202,7 @@ final class GatePathBuilder {
     var gates = new ArrayList<Gate>();
 
     for (var leg : legs) {
-      int index = passedBeforeSegment + gates.size();
+      int index = gates.size();
       int number = index + 1;
       var target = waypoints.get(index);
       var state = path.getState(leg.anchor());
@@ -223,7 +215,7 @@ final class GatePathBuilder {
 
       var kind = Kind.SETTLE;
 
-      if (!target.stop()) {
+      if (number < waypoints.size()) {
         if (state.linearVelocity <= .1) {
           throw new IllegalArgumentException("stopped at pass " + number);
         }

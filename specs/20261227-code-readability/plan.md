@@ -1,5 +1,9 @@
 # Auto 串流程，命令执行一趟，底盘只接速度
 
+## 一趟只在终点停车
+
+r26 删除 PathfindThroughPoses 的续段循环。RoutePlanner 与 GatePathBuilder 从第一门接到最后一门。ChoreoWaypoints 在编辑器输入边界拒绝中途停车，去掉点上的停车标记。更新既有测试和调用示例。
+
 ## 采集路径与交付轨迹
 
 RoutePlanner 提交搜索，调度前采集原生路径或恢复输入。调度内通过安全检查再推进规划。单点验形后当拍建轨，多点连接停车门的下一拍建轨。DriveCommands 直接识别 TrajectorySegment，移除成功包装。同步现有调用、测试、架构及代码示例。
@@ -30,7 +34,7 @@ r23 延续 r22 的四阶段。上层提供练习条件，三个命令仍直接�
 
 ## 三个命令各管哪一段
 
-r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点在 `PathfindToPose.run` 提交一次目标，候选可用的当拍跟随。多点由 `PathfindThroughPoses.run` 按停车门调用 `DriveCommands.awaitTrajectory` 和 `follow`。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
+r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点在 `PathfindToPose.run` 提交一次目标，候选可用的当拍跟随。多点由 `PathfindThroughPoses.run` 调用 `DriveCommands.awaitTrajectory` 后跟随全程。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
 
 [单点和多点](examples/PathfindToPose.md)中，两个循环都直接读反馈和操作 Drive。`DriveCommands.canNavigate` 检查急停、精定位与调用者给出的动态许可。`execution/MotionChecks` 判断实测移动、时间限制和参考安全，`execution/ExecutionLog` 记录。通用库看不到具体车型、手柄或调度器。三种命令都用 `PoseController` 计算场地速度。
 
@@ -199,13 +203,13 @@ var planner = RoutePlanner.create(grid, config, mode == Mode.REPLAY);
 | --- | --- | --- |
 | 单点和多点共用 `DriveCommands.awaitTrajectory` | `drive.stop()`，记 `WAITING` | 满 1 s 先超时，否则 `planner.advancePlanning`，不按距离跳过搜索 |
 | `PathfindThroughPoses.run` 从建轨交给跟随 | `DriveCommands.awaitTrajectory` 交付可用段，命令记录轨迹。仅 `route.multiTurn()` 在此让出 | 创建跟随器、记录生效增益、执行首拍。普通段在交付拍直接做这三件事 |
-| 单点 `run`、多点 `follow` 继续跟随 | 检查参考、按需通知门号、发本拍速度 | 继续 `follower.step`。若上一步已停稳、超时或失败，当拍返回，跳过让出 |
+| 单点与多点在 `run` 继续跟随 | 检查参考、按需通知门号、发本拍速度 | 继续 `follower.step`。若上一步已停稳、超时或失败，当拍返回，跳过让出 |
 
 两条命令都直接写 `cycle.yield() → checkMotion(时限)`。让出点是本拍的结束，下一行读到的就是恢复后的输入。预览只显示任务，启动时才查 `canStart`，跟随途中只复查实际会改变的状态。
 
 **为什么把多圈分支留在主流程。** 车已拿到路线，何时开始跟随由命令协调。`PathfindThroughPoses.run` 只看段上现成的 `multiTurn()`，不读赛季、桩数和门号。单点和普通段依旧能在交付当拍开始跟随。
 
-**取舍。** 两种命令各自写出等待、发速和退出钩子。只有多点命令需要外层续段循环。若以后多圈预检与跟随能同拍完成，应重新核对外层循环，不能为了满足检查器保留一次空等。
+**取舍。** 两种命令各自写出等待、发速和退出钩子。多点只在多圈轮速预检之后额外让出一拍。
 
 ## 四层寻路逐文件取舍
 
@@ -214,7 +218,7 @@ var planner = RoutePlanner.create(grid, config, mode == Mode.REPLAY);
 ```text
 已确认净空的对位 → DirectDriveToPose   → 静止参考 ────────────────────┐
 单点绕障         → PathfindToPose      → 搜索一次 ─┐                  │
-有序过门         → PathfindThroughPoses → 按停车门续段 ┴→ 轨迹采样 ───┤
+有序过门         → PathfindThroughPoses → 接齐后建轨 ┴→ 轨迹采样 ───┤
                                               PoseController.calculate
                                                        ↓
                                          场地速度 → 车体速度 → Drive
@@ -423,7 +427,7 @@ ControlBindings → DirectDriveToPose → 静止参考 → PoseController.calcul
 PracticeNavigateToGoalOpMode / Back → FieldConstants.GOAL → PathfindToPose
 PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindThroughPoses
 单点 run → 首次搜索前核对目标 → 停车等候选 → 跟随
-多点 run → DriveCommands.awaitTrajectory → 仅多圈交付后让出一拍 → follow → 停稳续段
+多点 run → DriveCommands.awaitTrajectory → 仅多圈交付后让出一拍 → follower.step → 终点停稳
   等路时 RoutePlanner.startPathSearch → Drive.stop → cycle.yield → readPathInputs → checkMotion → advancePlanning
   跟随时 GatedTrajectoryFollower.step → TrajectorySegment.sample → PoseController.calculate
        → MotionChecks.advanceReference → 多点通知通过的门号
@@ -434,7 +438,7 @@ PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindTh
 - **加目标来源。** 赛季代码在 `opmode/auto` 直接给出位姿或门序，正式入口用 `Real…OpMode`。手柄也要用的当季坐标放在 `field/FieldConstants`。通用的编辑格式归 `input`。没有专用 Practice 服务层。
 - **加算法。** 搜索器接 PathPlanner 的 `Pathfinder`，在 `RoutePlanner.create` 选实例。新曲线或速度算法留在 `planner`，履行 `TrajectorySegment.sample` 的单位、门号和时间约定。更新反馈公式只进 `follower`。连续跟踪移动目标涉及刷新和中断语义，单独评审。
 - **加执行条件。** 起步看 `canStart`，恢复看 `checkMotion`。机器人条件在 `DriveCommands.canNavigate`，几何规则进 `MotionChecks`。只为某趟路线服务的动作由 Auto 注册，只在确认实际过门后通知 Auto。通用库不持有 `Drive`、`Superstructure`、三桩或调度器。
-- **改执行策略。** 多趟顺序、重试与机构等待由 OpMode 的 Java 流程表达。每段等待时限看 `MotionChecks.beginSegment`，停车后续段看 `PathfindThroughPoses`。`execution` 处理检查和记录，不能反过来调度或驱动车。
+- **改执行策略。** 多趟顺序、重试与机构等待由 OpMode 的 Java 流程表达。每趟等待时限看 `MotionChecks.beginPlanning`。`execution` 处理检查和记录，不能反过来调度或驱动车。
 
 ## 方法索引
 

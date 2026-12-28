@@ -118,7 +118,7 @@
 
 - 实际路线从估计位置规划，不重置起点。练习图绕岛、硬柱和坡到绿框，柱门关闭。单点 Auto 和 Back 共用[练习终点](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)，即使离目标很近也要等待搜索。已知可直达的近点用[驾驶对位](coordinates-config.md#驾驶辅助的目标坐标)。
 - 年度两条命令分别换成 2024、2025、2026。起终点直线必须经过 Stage 西支脚、蓝 Reef 或蓝 Hub。对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。检查 2025 终点到 Barge 的余量。
-- 等路最多 1 s，期间停车。总预算 14 s，融合位置与参考的跟随偏差超过 25 cm 即中止。另查真值与参考的偏差，动态终点进入 1 cm 后才开始稳定计时。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。单目标只接受一条路径。多点只建到下一停车门，停稳再按实测位置续段。均不感知移动对手。
+- 等路最多 1 s，期间停车。总预算 14 s，融合位置与参考的跟随偏差超过 25 cm 即中止。另查真值与参考的偏差，动态终点进入 1 cm 后才开始稳定计时。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。单点和多点都只跟随一条时间轨迹。多点接完所有门再建轨，只在终点停车。均不感知移动对手。
 - `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Auto 切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
 
 ### 相机装偏与短时失视
@@ -203,7 +203,7 @@
 ### 自动失败与交接
 
 - `RobotState/Pose/Precise` 变假时，核对同拍 `Pathfinding/Result=FAULT` 和停车。调度器已取消时查看 `Scheduler/Events`、驾驶站、手柄输入和实际输出。
-- 单点和 Back 只调度 `PathfindToPose`，三桩调度 `PathfindThroughPoses`。未启动的预览不应调度任一命令。[三门路线](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java)检查过门通知、停车续段、取消和超时。[容器测试](../../src/test/java/frc/robot/RobotContainerTest.java)核对预览或过门前取消时没有动作，停稳后原有根图只收到一次请求。
+- 单点和 Back 只调度 `PathfindToPose`，三桩调度 `PathfindThroughPoses`。未启动的预览不应调度任一命令。[三门路线](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java)检查过门通知、连续跟随、终点停车、取消和超时。[容器测试](../../src/test/java/frc/robot/RobotContainerTest.java)核对预览或过门前取消时没有动作，停稳后原有根图只收到一次请求。
 - 在相同禁用 SIM 场景用一个 NT 客户端依次订阅摘要和全部 AdvantageKit 键。统一订阅周期，跳过初次同步后统计接收字节增量。恢复时核对 Issues 发空数组。
 
 ## 4. 补充检查

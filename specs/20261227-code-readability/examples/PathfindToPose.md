@@ -14,7 +14,7 @@
 var start = state.getPose();
 planner.startPathSearch(start, target);
 log.recordPlanning(start);
-double waitUntil = checks.beginSegment(start, now, deadline);
+double waitUntil = checks.beginPlanning(start, now);
 var route =
     DriveCommands.awaitTrajectory(cycle, drive, state, planner, () -> checkMotion(waitUntil));
 
@@ -25,9 +25,9 @@ if (route == null) {
 
 `awaitTrajectory` 停车后用 `cycle.yield()` 把控制权交还调度器。下一拍先核对驾驶员接管、急停、定位、运动和时限，合格才接收[本次搜索](RoutePlanner.md)。拿到 `TrajectorySegment` 的当拍即可发速。等待时限为 1 秒。
 
-## 多点才处理停车续段
+## 多点接完所有门再跟随
 
-`run` 逐段提交剩余的门序。每次 `awaitTrajectory` 只取到下个停车门的路径，随后检查整趟剩余时间是否还够行驶和持稳。多圈段完成轮速预检后再让一拍，`follow` 推进本段。中途停车后从实测位置续接，门号和整趟 14 秒预算保持连续。
+`run` 一次提交整份门序。`awaitTrajectory` 返回全程轨迹后，检查 14 秒预算是否够行驶和持稳。多圈轮速预检后再让一拍。随后用同一个跟随器依次过门，终点停稳后退出。
 
 ## 跟随时先处理这一拍
 

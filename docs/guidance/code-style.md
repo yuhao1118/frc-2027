@@ -76,7 +76,7 @@ while (true) {
 }
 ```
 
-生命周期可以重复写明。决定能不能继续的规则应有明确归属。两条命令都用 [MotionChecks](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 核对等待时限、实际移动和参考线。接管只看单点命令，停止后续段只看多点命令。
+生命周期可以重复写明。决定能不能继续的规则应有明确归属。两条命令都用 [MotionChecks](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 核对等待时限、实际移动和参考线。接管看单点命令，过门通知看多点命令。
 
 ### 让失败和副作用看得见
 

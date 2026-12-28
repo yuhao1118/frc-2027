@@ -1,6 +1,6 @@
 # 一拍为什么还要验三条线
 
-[MotionChecks.canStart](../../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 在首次搜索前检查整条任务。单点核目标，多点核所有门，包括中途停车门之后的点。每个点同时满足静态地图和上层给出的附加净空。起点还要静止，实测数据须有效。拒绝时启动记录写 `Ready=false` 和 `FAULT`，命令从 `run` 返回，经 `onExit` 停车。
+[MotionChecks.canStart](../../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 在首次搜索前检查整条任务。单点核目标，多点核所有门，包括终点。每个点同时满足静态地图和上层给出的附加净空。起点还要静止，实测数据须有效。拒绝时启动记录写 `Ready=false` 和 `FAULT`，命令从 `run` 返回，经 `onExit` 停车。
 
 ## 参考交付前
 

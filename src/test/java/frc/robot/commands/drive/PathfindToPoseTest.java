@@ -83,17 +83,17 @@ class PathfindToPoseTest {
   }
 
   @Test
-  void gatesReportOnceAcrossAStop() {
-    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2, 0, null);
-    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2, 0, null);
-    var route = List.of(first, pass, new Point(GOAL, true, true, 2, 2, 0, null));
+  void reportsEachGateOnceWithoutStoppingAtPasses() {
+    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, 2, 2, 0, null);
+    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, 2, 2, 0, null);
+    var route = List.of(first, pass, new Point(GOAL, true, 2, 2, 0, null));
     var path =
         new PathfindThroughPoses(
             drive,
             state,
             () -> now,
             rig.planner,
-            "stops",
+            "gates",
             "AUTONOMOUS",
             route,
             null,
@@ -103,7 +103,6 @@ class PathfindToPoseTest {
     path.onGatePassed(passed::add);
     start(path);
     var position = START;
-    boolean stoppedAtFirst = false;
 
     int delivered = 0;
 
@@ -118,13 +117,12 @@ class PathfindToPoseTest {
       position =
           position.plus(new Twist2d(speed.vx * .01, speed.vy * .01, speed.omega * .01).exp());
 
-      if (position.getTranslation().getDistance(first.pose().getTranslation()) < .03
-          && io.stopped) {
-        stoppedAtFirst = true;
+      if (!passed.isEmpty() && passed.size() < route.size()) {
+        assertFalse(io.stopped);
       }
     }
 
-    assertTrue(stoppedAtFirst);
+    assertEquals(route.size(), delivered);
     assertEquals(List.of(1, 2, 3), passed);
     assertTrue(position.getTranslation().getDistance(GOAL.getTranslation()) < .03);
     assertStopped(path);
@@ -274,8 +272,8 @@ class PathfindToPoseTest {
     start(emptyPath);
     assertStopped(emptyPath);
 
-    var badGate = new Point(blocked, false, false, 2, 2, 0, null);
-    var finish = new Point(GOAL, true, true, 2, 2, 0, null);
+    var badGate = new Point(blocked, false, 2, 2, 0, null);
+    var finish = new Point(GOAL, true, 2, 2, 0, null);
     var path =
         new PathfindThroughPoses(
             drive,

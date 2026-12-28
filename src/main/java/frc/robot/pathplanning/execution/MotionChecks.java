@@ -44,11 +44,11 @@ public final class MotionChecks {
   }
 
   public boolean canStart(Pose2d pose, ChassisVelocities speed, List<Point> waypoints) {
-    if (!map.ready() || waypoints.isEmpty() || !waypoints.getLast().stop()) {
+    if (!map.ready() || waypoints.isEmpty()) {
       return false;
     }
 
-    // 一次查完整条门序，不能走完第一段才发现下一门被占用。
+    // 搜索前查完整条门序，包括终点。
     for (var point : waypoints) {
       var target = point.pose().getTranslation();
       if (!canTraverse(target, target)) {
@@ -68,11 +68,10 @@ public final class MotionChecks {
     return stopped && isFinite(pose, speed) && canTraverse(start, start);
   }
 
-  /** 每段最多等一秒，停车续段不能延长整趟时限。 */
-  public double beginSegment(Pose2d pose, double now, double deadline) {
+  public double beginPlanning(Pose2d pose, double now) {
     previous = pose.getTranslation();
     previousTarget = previous;
-    return Math.min(now + PLAN_WAIT_SECONDS, deadline);
+    return now + PLAN_WAIT_SECONDS;
   }
 
   public boolean advanceMotion(

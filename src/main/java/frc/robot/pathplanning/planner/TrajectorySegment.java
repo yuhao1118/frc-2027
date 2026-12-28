@@ -1,4 +1,4 @@
-// 一条到下个停车点的不可变参考。按全程门号报告方向和进度。
+// 一趟行驶的不可变参考。按门号报告方向和进度。
 // 单点和门序都从时间轨迹采样。多圈自转单独算连续角度和角速度。
 package frc.robot.pathplanning.planner;
 
@@ -153,10 +153,6 @@ public final class TrajectorySegment implements RoutePlanner.PlanningResult {
 
   public List<Gate> gates() {
     return gates;
-  }
-
-  public int stopNumber() {
-    return gates.getLast().number();
   }
 
   public double duration() {

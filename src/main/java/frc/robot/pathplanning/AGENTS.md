@@ -21,20 +21,20 @@
 ### 规划与输入
 
 - [选图](../../../../deploy/README.md#动态寻路和地图)在启动时完成。实车和 SIM 有效图每进程共用一个 `LocalADStar`。线程只做格网搜索，主线程在位姿发布后接收原始点，调度时校验。REPLAY 从[记录输入](../../../../../../docs/reference/logging.md#动态寻路)重算，不读本机地图、编辑文件或 NT。
-- [MotionChecks](execution/MotionChecks.java) 在首次搜索前核对目标或完整门序。单点和每一门都等待 GridSearch 候选，等路期间让出调度。预热使用独立合成目标。起终格跳过搜索提示，交付前核对最终形状的每条边。每段等路上限 1 s。
-- [ChoreoWaypoints](input/ChoreoWaypoints.java) 在构造三桩 OpMode 时读取 v3 保存的 SI 数值。解析失败看 `Pathfinding/InvalidTask/<任务>`，保留空门序，启动拒绝出发。带门的 Segment Goal 逐拍接门，接完停车门的下一拍再定时，停稳后用实测起点续段。每个区间取两端要求与底盘能力的交集。多圈停车按平移时长算角速度，预检组合轮速。
+- [MotionChecks](execution/MotionChecks.java) 在首次搜索前核对目标或完整门序。单点和每一门都等待 GridSearch 候选，等路期间让出调度。预热使用独立合成目标。起终格跳过搜索提示，交付前核对最终形状的每条边。整趟等路上限 1 s。
+- [ChoreoWaypoints](input/ChoreoWaypoints.java) 在构造三桩 OpMode 时读取 v3 保存的 SI 数值。解析失败看 `Pathfinding/InvalidTask/<任务>`，保留空门序，启动拒绝出发。只允许终点 StopPoint。逐拍接门，所有门接好后的下一拍一次生成全程轨迹。每个区间取两端要求与底盘能力的交集。多圈停车按平移时长算角速度，预检组合轮速。
 - 核对搜索起点同格、实测漂移不超过 5 cm、终点相符。同格缓存直接接到本次实测起点。单点先平滑，平滑线遇阻才验整条未平滑线。带门路径沿原生搜索结果以门向接入，逐边查通行与门向，交付时复核改变的首边。定时保留节点位置，核时间、门向、速度与区间限制。没有可用路线就停车。
 
 ## 跟随算法
 
 - 从 `PoseState` 取起点，蓝方、精定位、静止且可通行才出发，不重置。近点、单点和多点由控制器各在启动时读一次[在线反馈](../../../../../../docs/guidance/tuning.md#三桩在线调参)，标称模型始终决定建轨与进度。
-- 每个停车段新建跟随器。按实测推进相位，取一次本拍目标，算速度再判门。门号从 1 开始，每拍最多过一门。普通门保留过点前馈，指定朝向时另查角差。按慢出口提前制动，实际方向由 `MotionChecks` 核对。日志与通行检查直接读本拍样本。
+- 每趟只建一个跟随器。按实测推进相位，取一次本拍目标，算速度再判门。门号从 1 开始，每拍最多过一门。普通门保留过点前馈，指定朝向时另查角差。按慢出口提前制动，实际方向由 `MotionChecks` 核对。日志与通行检查直接读本拍样本。
 - 末门卡住后，位置、角度、线速度、角速度和外推结果连续满足 0.10 s 才成功。稳定期间请求零速，漂出从零重新纠偏，卡门时限不重置。原生全向控制器合成前馈和反馈，在场地坐标中限加速度，再转为车体速度。Drive 独占离散化和最终轮力。
 
 ## 停车交接
 
 1. 过门动作在 OpMode 写。调度前用 `path.onGatePassed(...)` 接收全程门号，检查通过才会通知。回调当拍只向已有根图提交 `superstructure.request(...)`，不能阻塞或争用 Drive。两个练习入口都不驱动电梯。
-2. 停车门持稳后自动从实测重建余段，仍共用 14 s。若下一段必须等机构，按真实停车点分成两趟，在 OpMode 等到停车通知和本次 `Action.ready()` 再继续。处理超时、取消和替换，只撤自己的待处理请求。
-3. 取消、故障和正常退出都要停车。协程 `await` 的成功只说明调度完成。核对[三门续段](../../../../../test/java/frc/robot/commands/drive/PathfindToPoseTest.java)、[过门请求与根图](../../../../../test/java/frc/robot/RobotContainerTest.java)和[整车场景](../../../../../../docs/reference/verification-scenarios.md#动态寻路)。
+2. 每趟独立计时 14 s。需要中途停车等机构时，由 OpMode 在 `Coroutine` 中串联两个原子命令，确认前一趟已在终点停稳且本次 `Action.ready()` 后再启动下一趟。处理超时、取消和替换，只撤自己的待处理请求。
+3. 取消、故障和正常退出都要停车。协程 `await` 的成功只说明调度完成。核对[连续过门](../../../../../test/java/frc/robot/commands/drive/PathfindToPoseTest.java)、[过门请求与根图](../../../../../test/java/frc/robot/RobotContainerTest.java)和[整车场景](../../../../../../docs/reference/verification-scenarios.md#动态寻路)。
 
 改搜索、门控或时序后要复核四场双入口、三桩、重启、接管、异常与同版回放。实车按[现场授权与条件](../../../../../../docs/guidance/acceptance.md#实车)单独验证。

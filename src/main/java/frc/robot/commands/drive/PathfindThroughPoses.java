@@ -1,4 +1,4 @@
-// 从实测起点逐段行驶。停车门通过后从当前车位继续，全程只用一份时间预算。
+// 逐门连接完整路径，再沿同一条时间轨迹跟随到终点。
 // 实际通过且方向、净空都合格后，才向 OpMode 交付一次全程门号。
 package frc.robot.commands.drive;
 
@@ -14,7 +14,6 @@ import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.RoutePlanner;
-import frc.robot.pathplanning.planner.TrajectorySegment;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.List;
@@ -79,46 +78,32 @@ public final class PathfindThroughPoses implements Command {
 
     now = clock.getAsDouble();
     double deadline = now + BUDGET_SECONDS;
-    int stoppedAt = 0;
+    var start = state.getPose();
+    planner.startPathSearch(start, waypoints, checks::canTraverse);
+    log.recordPlanning(start);
+    double waitUntil = checks.beginPlanning(start, now);
+    var route =
+        DriveCommands.awaitTrajectory(cycle, drive, state, planner, () -> checkMotion(waitUntil));
 
-    while (stoppedAt < waypoints.size()) {
-      var start = state.getPose();
-      planner.startPathSearch(start, waypoints, stoppedAt, checks::canTraverse);
-      log.recordPlanning(start);
-      double waitUntil = checks.beginSegment(start, now, deadline);
-      var route =
-          DriveCommands.awaitTrajectory(cycle, drive, state, planner, () -> checkMotion(waitUntil));
-
-      if (route == null) {
-        return;
-      }
-      if (now + route.duration() + SETTLE_STABLE_SECONDS > deadline) {
-        recordExit("TIMEOUT");
-        return;
-      }
-
-      Logger.recordOutput("Pathfinding/Trajectory", route.poses());
-
-      // 多圈段刚做完组合轮速预检，下一拍开始跟随。
-      if (route.multiTurn()) {
-        cycle.yield();
-
-        if (!checkMotion(deadline)) {
-          return;
-        }
-      }
-
-      if (!follow(cycle, route, deadline)) {
-        return;
-      }
-
-      stoppedAt = route.stopNumber();
+    if (route == null) {
+      return;
+    }
+    if (now + route.duration() + SETTLE_STABLE_SECONDS > deadline) {
+      recordExit("TIMEOUT");
+      return;
     }
 
-    recordExit("SUCCESS");
-  }
+    Logger.recordOutput("Pathfinding/Trajectory", route.poses());
 
-  private boolean follow(Coroutine cycle, TrajectorySegment route, double deadline) {
+    // 多圈段刚做完组合轮速预检，下一拍开始跟随。
+    if (route.multiTurn()) {
+      cycle.yield();
+
+      if (!checkMotion(deadline)) {
+        return;
+      }
+    }
+
     var follower = new GatedTrajectoryFollower(route, controller);
 
     while (true) {
@@ -128,7 +113,7 @@ public final class PathfindThroughPoses implements Command {
       log.recordReference(step);
 
       if (!checks.advanceReference(pose, measured, step)) {
-        return false;
+        return;
       }
 
       var gate = step.passedGate();
@@ -138,7 +123,8 @@ public final class PathfindThroughPoses implements Command {
         gateListener.accept(gate.number());
       }
       if (step.status() == Status.SUCCESS) {
-        return true;
+        recordExit("SUCCESS");
+        return;
       }
 
       var robotVelocity = step.fieldRelativeVelocity().toRobotRelative(pose.getRotation());
@@ -146,7 +132,7 @@ public final class PathfindThroughPoses implements Command {
       cycle.yield();
 
       if (!checkMotion(deadline)) {
-        return false;
+        return;
       }
     }
   }

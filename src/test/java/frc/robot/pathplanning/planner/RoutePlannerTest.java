@@ -63,10 +63,10 @@ class RoutePlannerTest {
 
   @Test
   void rejectsMoreTurnsThanTheSegmentCanComplete() {
-    var stop = new Point(pose(GOAL), true, true, 2, 2, 40, null);
+    var stop = new Point(pose(GOAL), true, 2, 2, 40, null);
     var request = List.of(stop);
 
-    planner.startPathSearch(pose(START), request, 0, planner.map()::isSegmentFree);
+    planner.startPathSearch(pose(START), request, planner.map()::isSegmentFree);
     rig.offerLeg();
     var zero = new ChassisVelocities();
 
@@ -75,59 +75,32 @@ class RoutePlannerTest {
   }
 
   @Test
-  void explicitStopRebuildsOnlyTheRemainderFromMeasuredPose() {
-    var stop = new Point(pose(MID), true, true, 1.25, 1.5, 0, null);
-    var goal = new Point(pose(GOAL), true, true, 2, 2, 0, null);
-    var request = List.of(stop, goal);
-
-    planner.startPathSearch(pose(START), request, 0, planner.map()::isSegmentFree);
-    rig.offerLeg();
+  void buildsOneTrajectoryAfterConnectingEveryGate() {
+    var pass = new Point(pose(MID), false, 1.25, 1.5, 0, null);
+    var goal = new Point(pose(GOAL), true, 2, 2, 0, null);
+    var start = pose(START);
     var zero = new ChassisVelocities();
 
-    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(START), zero));
-
-    var first =
-        assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(pose(START), zero));
-
-    assertFalse(first.multiTurn());
-    assertEquals(stop.pose(), first.poses()[first.poses().length - 1]);
-    assertEquals(1, first.gates().size());
-
-    var measured = new Translation2d(15.12, 2.7);
-    planner.startPathSearch(pose(measured), request, 1, planner.map()::isSegmentFree);
+    planner.startPathSearch(start, List.of(pass, goal), planner.map()::isSegmentFree);
     rig.offerLeg();
-
-    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(measured), zero));
-
-    var second =
-        assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(pose(measured), zero));
-
-    assertEquals(pose(measured), second.poses()[0]);
-    assertEquals(goal.pose(), second.poses()[second.poses().length - 1]);
-    assertEquals(2, second.gates().getFirst().number());
-    assertEquals(stop.maxSpeed(), second.gates().getFirst().approach().maxVelocityMPS());
-    assertEquals(stop.maxAccel(), second.gates().getFirst().approach().maxAccelerationMPSSq());
-    assertEquals(0, second.sample(0).linearVelocity, 1e-6);
-
-    // 首次只建到停车门。第二段转不过来时，拒绝从停车门再次发车。
-    var spin = new Point(pose(GOAL), true, true, 2, 2, 40, null);
-    var late = List.of(stop, spin);
-    planner.startPathSearch(pose(START), late, 0, planner.map()::isSegmentFree);
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(start, zero));
+    assertEquals(GOAL, rig.goal);
     rig.offerLeg();
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(start, zero));
 
-    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(START), zero));
-    assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(pose(START), zero));
-    planner.startPathSearch(pose(measured), late, 1, planner.map()::isSegmentFree);
-    rig.offerLeg();
-
-    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(measured), zero));
-    assertEquals(PlanningStatus.FAILED, planner.advancePlanning(pose(measured), zero));
+    planner.readPathInputs();
+    var route = assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(start, zero));
+    assertEquals(2, route.gates().size());
+    assertEquals(goal.pose(), route.poses()[route.poses().length - 1]);
+    assertTrue(route.sample(route.gates().getFirst().timeSeconds()).linearVelocity > .1);
+    assertEquals(pass.maxSpeed(), route.gates().getLast().approach().maxVelocityMPS());
+    assertEquals(pass.maxAccel(), route.gates().getLast().approach().maxAccelerationMPSSq());
   }
 
   @Test
   void rejectsLateBlockedPointBeforeStarting() {
-    var goal = new Point(pose(GOAL), true, true, 1, 1, 0, null);
-    var blocked = new Point(pose(new Translation2d(8.25, 4)), true, true, 1, 1, 0, null);
+    var goal = new Point(pose(GOAL), true, 1, 1, 0, null);
+    var blocked = new Point(pose(new Translation2d(8.25, 4)), true, 1, 1, 0, null);
 
     var checks = new MotionChecks(planner.map(), null);
     assertFalse(checks.canStart(pose(START), new ChassisVelocities(), List.of(goal, blocked)));

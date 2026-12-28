@@ -74,7 +74,7 @@ class PracticeThreePostOpModeTest {
     var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
     var zero = new ChassisVelocities();
     assertTrue(checks.canStart(start, zero, points));
-    planner.startPathSearch(start, points, 0, checks::canTraverse);
+    planner.startPathSearch(start, points, checks::canTraverse);
 
     for (int i = 0; i < points.size(); i++) {
       assertEquals(i + 1, rig.submitted);
@@ -143,7 +143,7 @@ class PracticeThreePostOpModeTest {
 
     // 从第一根桩的另一侧起步，检查提交给搜索器的排除格。
     var pose = new Pose2d(start, Rotation2d.ZERO);
-    planner.startPathSearch(pose, points, 0, checks::canTraverse);
+    planner.startPathSearch(pose, points, checks::canTraverse);
 
     assertEquals(
         PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose, new ChassisVelocities()));

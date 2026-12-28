@@ -1,5 +1,9 @@
 # 怎样确认改后还读得懂、跑得对
 
+## 一趟只在终点停车
+
+r26 使用原有规划器、Choreo 输入与命令测试。先编译评审。确认后定向验证三桩、过门回调、终点停车、取消及同版回放，保留 r25 四图结果。
+
 ## 采集路径与交付轨迹
 
 r25 先编译主程序、测试和场景，复查生产调用和日志采集位置。结构确认后再核对单点当拍交付、多点停车门次拍建轨、输入异常、取消、重启及回放时序。
@@ -86,7 +90,7 @@ Full r17 验收清单 · [按文件删测](#减掉哪些测试和断言) · [让
 
 1. 随原定构建在 alpha8 插件开启时编译并跑 Spotless。读[单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)和[多点](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)各自的等待与跟随循环。恢复时 `checkMotion` 取一次时钟并核对本拍状态。检查失败不能继续取候选、采样、发速或通知新门。多圈交接保持显式让出。
 2. 在已有 [PathfindToPoseTest](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 中核对起点距目标 39 cm 时仍提交一次搜索，等待时停车，合格候选当拍发速。满 1 s 先超时，候选与取消同拍由取消优先。14 s 总时限覆盖等待、交接和跟随。复用现有定位失效、站点变化、跟偏和接管反例。
-3. 复用 `gatesReportOnceAcrossAStop`，核实首个停车门停稳后从实测位置续段，门号只交付 1、2、3 各一次。全程只调度一次。成功、失败和取消均当拍停止输出，不靠下一次恢复收尾。
+3. 复用 `reportsEachGateOnceWithoutStoppingAtPasses`，核实途中连续跟随，门号只交付 1、2、3 各一次。全程只调度一次。成功、失败和取消均当拍停止输出，不靠下一次恢复收尾。
 4. 沿用上面的 `pathfind-auto`、`pathfind-teleop`、`pathfind-three-post`、`restart` 和 `pathfind-cancel`。普通单点交付和首个速度请求同拍。三桩交付当拍停车，正好下一拍跟随、采用增益。第 8 门取消时无第 9 门，下一趟从 0 开始。已有 [三桩断言](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/simtest/java/frc/robot/course/PathfindChecks.java#L89-L115) 不重复建测试。时序用 `/Timestamp` 对齐轨迹、阶段、增益、门、Drive 请求和结果。
 5. REPLAY 对照相同输入下的阶段、速度、过门通知对应的门序、退出结果及调度事件。日志无法证明监听器调用次数，直接用命令测试里的 `passed` 列表核对。
 
@@ -100,7 +104,7 @@ Full r17 验收清单 · [按文件删测](#减掉哪些测试和断言) · [让
 | WorldOptionsTest、PathfindScenarios、PathfindChecks | `selectsOnlyCompatibleWorlds` 去掉 `trial / pace / defender / course`。删旧 Utility 两个 ID 的注入、枚举与查找。四场都可启动 PATHFIND 与 THREE_POST | 未选择、未知选择都不能出发。年度图能预览三桩，必须验证实际禁行点导致停车。逐项核实际发布的 Auto 和 12 个 Utility，断站重连还能预览 |
 | ChoreoWaypointsTest | `failsClosedOnStaleValueUnknownConstraintAndWrongName` 去掉两条仅改 `exp` 即要求失败的断言，按剩余行为改名 | 直接核 `val`、错名、非有限或非正值、未知启用约束、事件、区间与最终圈数。保留无已解算采样的真实文件 |
 | RoutePlannerTest | `noCandidateOrBadGeometryCanNeverBecomeADirectRoute` 中一组旧折线碰角改验平滑后的完整线。另保留两种几何都堵住、退回原折线、错误端点和不匹配候选 | [两组反例](examples/TrajectoryGenerator.md#单点绕障)。提交后改变实测位置，验首边、真实终锚及间隙。对照建轨点和时间状态 XY，避免未来换库仍假定不移动 |
-| RoutePlannerTest、PracticeThreePostOpModeTest | `explicitStopRebuildsOnlyTheRemainderFromMeasuredPose` 去掉提前接第 2 门的等待拍，40 圈反例在续段失败。删除只测门数上限的用例 | 部署图与所选图不符或后门本身禁行仍在出发前拒绝。中停后实际重接，下一段不可行则不发速。保留同格刷新、窄通道、动态障碍替换、(3,5) 绕行接门、软桩和真实搜索子进程 |
+| RoutePlannerTest、PracticeThreePostOpModeTest | `buildsOneTrajectoryAfterConnectingEveryGate` 验证接齐门后才交付，保留 40 圈超限反例 | 部署图与所选图不符或后门本身禁行仍在出发前拒绝。中停约束由 Choreo 输入拒绝。保留同格刷新、窄通道、动态障碍替换、(3,5) 绕行接门、软桩和真实搜索子进程 |
 | PathfindToPoseTest、GatedTrajectoryFollowerTest | 只改多停车段交付拍次、预算和已删除的取值器引用。无菜单镜像断言 | 直接看门号列表与命令输出。不同方向的交叉点、持稳被打断、接管、纠偏截止和增益对实际修正量的影响都要覆盖 |
 | DriveControlTest | 整个删除 `voltageReadbackAllowsFirmwareRoundingButCatchesDifferentGains` 和对 `matchesGains` 的调用 | 比对原始生成值与副本实际字段，修改 SIM 副本后实车增益和耦合未污染。保留车型不匹配、回放不建硬件与双电压 |
 | DriveResponseTest、CalibrationChecks | 删 `setupVerified` 初值、故障注入、运行中伪造固定数组长度。改频率注入时机到启动前。验收只在首个有效帧核固定维度与频率 | 动态信号过期、模式不符、断连、复位、无定位、偏航与越界当拍无新目标。按真实输入查 32 路、允许半圈等效、单轮卡住不能通过，保持原停车距离和时限 |
@@ -145,7 +149,7 @@ FR-3、4、5。使用现有命令、规划、跟随、装配和配电测试。�
 | 起点、站点与接管 | 运动中、布局不符、非法几何、精定位不足时不能发车。练习 Auto 保留驾驶站、FMS、急停限制。Back 松开、断连或人工接管退出，恢复后需重新按下 |
 | 近点对位和单点寻路 | `DriveAssistTest` 验已知净空处的对位、稳态与接管。单点 Auto 和 Back 全程按搜索结果走，无合格路线时不得直冲。 |
 | 等路与建段 | 失效、取消优先于当拍候选。同格旧起点只提交一次，实际首点必须随本次位置而变。跨格和过量漂移拒收。等待 1 s、连续纠偏 2 s、整趟 14 s 的约束不因重试被绕过。过大跟偏和障碍停车 |
-| Segment | 保留门序、方向、分段限速、角度展开、样本预算和最终停稳。六圈不能被归一化成零圈。实测过门后才通知，跨停车段不重复。提前取消不提交机构请求 |
+| Segment | 保留门序、方向、分段限速、角度展开、样本预算和最终停稳。六圈不能被归一化成零圈。实测过门后才通知，每门只报一次。提前取消不提交机构请求 |
 | 配电与调车 | [保护更新](examples/PowerManager.md)保留原阈值、滞回、发布时点。检查电压控制、限流、复位、断连、反馈和两项 SysId 取消后的停车 |
 | 回放 | 仅恢复记录输入，用同一时刻重算姿态、健康、精度、执行、实际增益、轮组与轮力。调度事件按数组原顺序比较，忽略 JSON 对象键序。单列耗时、缺失时刻与数值差异 |
 

@@ -11,4 +11,4 @@
 
 ## 从启动到采用
 
-直接对位、单点和多点共用同一组键。[切换菜单](PracticeAuto.md)时保持当前值。整车关闭时移除注册，回放只恢复输入。[PoseController.start](../../../src/main/java/frc/robot/pathplanning/follower/PoseController.java) 在整趟启动时读取并记录一次。任一输入非正或非有限则拒绝本次发车。原生控制器采用这对数值，停车续段不重读。建轨和进度仍依赖 [TrajectoryConfig](../../../src/main/java/frc/robot/pathplanning/input/TrajectoryConfig.java) 的标称值。
+直接对位、单点和多点共用同一组键。[切换菜单](PracticeAuto.md)时保持当前值。整车关闭时移除注册，回放只恢复输入。[PoseController.start](../../../src/main/java/frc/robot/pathplanning/follower/PoseController.java) 在整趟启动时读取并记录一次。任一输入非正或非有限则拒绝本次发车。原生控制器采用这对数值，一趟中途不重读。建轨和进度仍依赖 [TrajectoryConfig](../../../src/main/java/frc/robot/pathplanning/input/TrajectoryConfig.java) 的标称值。

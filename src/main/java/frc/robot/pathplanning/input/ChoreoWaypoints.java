@@ -23,13 +23,12 @@ public final class ChoreoWaypoints {
   public record Point(
       Pose2d pose,
       boolean face,
-      boolean stop,
       double maxSpeed,
       double maxAccel,
       int extraTurns,
       Rotation2d tangent) {
     public Point withTangent(Rotation2d direction) {
-      return new Point(pose, face, stop, maxSpeed, maxAccel, extraTurns, direction);
+      return new Point(pose, face, maxSpeed, maxAccel, extraTurns, direction);
     }
   }
 
@@ -78,22 +77,19 @@ public final class ChoreoWaypoints {
     int size = raw.size();
 
     require(size > 0, "point count");
-    var stops = new boolean[size];
-    stops[size - 1] = true;
     var speed = new double[size];
     var accel = new double[size];
 
     Arrays.fill(speed, Double.MAX_VALUE);
     Arrays.fill(accel, Double.MAX_VALUE);
-    applyConstraints(params.getAsJsonArray("constraints"), stops, speed, accel);
+    applyConstraints(params.getAsJsonArray("constraints"), speed, accel);
 
-    return readPoints(raw, stops, speed, accel);
+    return readPoints(raw, speed, accel);
   }
 
-  // 停车只属于一个点，区间限值在两端都生效。多个区间重叠时取更低的上限。
-  private static void applyConstraints(
-      JsonArray constraints, boolean[] stops, double[] speed, double[] accel) {
-    int size = stops.length;
+  // 只允许终点停车。区间限值在两端都生效。多个区间重叠时取更低的上限。
+  private static void applyConstraints(JsonArray constraints, double[] speed, double[] accel) {
+    int size = speed.length;
 
     for (var item : constraints) {
       var range = item.getAsJsonObject();
@@ -113,8 +109,8 @@ public final class ChoreoWaypoints {
       var type = data.get("type").getAsString();
 
       if (type.equals("StopPoint")) {
-        require(from == to, "stop range");
-        stops[from] = true;
+        require(
+            from == size - 1 && to == from, "StopPoint is only supported at the final waypoint");
         continue;
       }
 
@@ -133,15 +129,15 @@ public final class ChoreoWaypoints {
     }
   }
 
-  private static List<Point> readPoints(
-      JsonArray raw, boolean[] stops, double[] speed, double[] accel) {
+  private static List<Point> readPoints(JsonArray raw, double[] speed, double[] accel) {
     var result = new ArrayList<Point>();
 
     for (int i = 0; i < raw.size(); i++) {
       var w = raw.get(i).getAsJsonObject();
       require(flag(w, "fixTranslation") && !flag(w, "split"), "floating or split");
       boolean face = flag(w, "fixHeading");
-      require(!stops[i] || face, "stop heading");
+      boolean isGoal = i == raw.size() - 1;
+      require(!isGoal || face, "goal heading");
 
       // 方向只有一圈，额外的整圈数必须从编辑器原始角度保留。
       double heading = value(w, "heading");
@@ -155,13 +151,13 @@ public final class ChoreoWaypoints {
       int turns = 0;
 
       if (Math.abs(heading) >= 2 * Math.PI) {
-        require(stops[i], "turns require a stop");
+        require(isGoal, "extra turns require the final waypoint");
         turns =
             Math.toIntExact(
                 Math.round((heading - pose.getRotation().getRadians()) / (2 * Math.PI)));
       }
 
-      result.add(new Point(pose, face, stops[i], speed[i], accel[i], turns, null));
+      result.add(new Point(pose, face, speed[i], accel[i], turns, null));
     }
 
     return List.copyOf(result);

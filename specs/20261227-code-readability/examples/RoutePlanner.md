@@ -2,7 +2,7 @@
 
 ## 入口
 
-1. [RoutePlanner.startPathSearch](../../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 接收目标或剩余门序，立即提交第一次搜索。命令在 `DriveCommands.awaitTrajectory` 中停车并让出调度。
+1. [RoutePlanner.startPathSearch](../../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 接收目标或完整门序，立即提交第一次搜索。命令在 `DriveCommands.awaitTrajectory` 中停车并让出调度。
 2. 下一拍调度前，`readPathInputs` 让 [GridSearch](../../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 调用 `isNewPathAvailable()`，有新路径才用 `getCurrentPath(...)` 读原始点列。无论有没有新路径，都调用 `Logger.processInputs` 记录或恢复本拍输入。
 3. 命令恢复后先检查接管、定位、许可和时限。`advancePlanning` 使用本拍输入，直接交付 `TrajectorySegment`，或返回 `PlanningStatus.IN_PROGRESS` / `FAILED`。仍在规划就继续停车等待，失败记 `FAULT` 并退出。
 
@@ -14,9 +14,9 @@
 
 每一道门都由 GridSearch 搜索。[GatePathBuilder](../../../src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java) 保留远离端点的绕行采样，按车身对角轮心距预留切向过渡。原生点列不能保证指定门向，接入后逐边复核净空、转折和末向。未通过的候选不会写入已连接的段。
 
-## 只建下一段
+## 接齐后一次建轨
 
-每拍最多接一门。还有门时立即提交下一请求。接到停车门就结束搜索，下一拍按实测起点复核首边，交给[定时](TrajectoryGenerator.md)。本段走完后，下一段使用新的实测位姿与速度。
+每拍最多接一门。还有门时立即提交下一请求。接到终点就结束搜索，下一拍按实测起点复核首边，交给[定时](TrajectoryGenerator.md)生成一条完整轨迹。
 
 ## 保留哪一个例外
 

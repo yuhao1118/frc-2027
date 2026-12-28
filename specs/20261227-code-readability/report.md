@@ -1,5 +1,15 @@
 # 寻路命令从启动到停车
 
+## r26 一趟只在终点停车
+
+[多点命令](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)只提交一次完整门序，等待一次轨迹，然后用一个跟随器依次过门并在终点停稳。删去外层续段循环、已过门数偏移和停车编号。生产 Java 净减 35 行，测试 Java 净减 27 行。
+
+[规划器](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java)仍逐门向原生后台提交搜索。每拍最多接一门，接齐所有门的下一拍一次建轨，多圈轮速预检后再让一拍。等路上限 1 s，整趟上限 14 s。普通门和指定朝向的经过门保留原约束。
+
+[部署文件](../../src/main/deploy/choreo/practice-three-post.traj)的 16 点中只有 `last` 启用了 `StopPoint`。[解析器](../../src/main/java/frc/robot/pathplanning/input/ChoreoWaypoints.java)拒绝中途停车，记录 `Pathfinding/InvalidTask` 并交付空门序，启动检查拒绝出发。需要中途停车等机构时，见 [OpMode 串联两趟的做法](examples/GateEvents.md#交付顺序)。
+
+主程序、测试、仿真场景编译与 Spotless 通过。结构确认后再做定向复验。下列 r25 数据保留原版本。
+
 ## r25 集中验收
 
 **[本轮代码](https://github.com/yuhao1118/frc-2027/commit/73d6231740c4ff62c1a6612405370dded2bd3005)通过本地 21 场整车验收，Linux 同一提交复验通过。** 首跑的两处故障都发生在没有执行寻路推进的链路上。未改控制代码、断言或 CI。仍有整车周期超过 10 ms，不能据此保证实车调度时间。下表编号取源日志目录的末 8 位。
@@ -61,6 +71,8 @@
 **[电梯](https://github.com/yuhao1118/frc-2027/actions/runs/52339033120/job/161877278318) 在初始化时发生模拟设备通信错误。** [测试](../../src/test/java/frc/robot/subsystems/elevator/ElevatorResetTest.java) 第 354 行直接创建 ElevatorIOSim。Talon FX 13 在 [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) 第 55 行应用主电机配置时报 `-1003`。配置失败会令 `configured` 为假，输入报告未连接。JUnit XML 记录用例耗时 0.375 s，第 370 行捕获 `DISCONNECTED`，此时还没走到 11 s 到位断言。这个测试没有装配寻路器。
 
 两条链都没有执行本轮的规划推进逻辑。Teleop 的采集入口仍按原顺序短路，空闲时不访问搜索器。现有证据支持保留故障停车和丢时断言。没有足够信息把底层延迟归因于某个设备、驱动或宿主机负载，也无法由复验通过推断它永不再现。
+
+**后续复现。** 仅更新文档和截图的 `8ea81ba` 再次触发 [Linux CI](https://github.com/yuhao1118/frc-2027/actions/runs/52341657675)。Teleop 通过。Build 的 305 项中又有同一电梯用例失败，Talon FX 13、14 应用配置均报 `-1003`，JUnit XML 记录 1.306 s 时第 370 行 `DISCONNECTED`。这说明模拟设备初始化故障会复发。未重跑这次文档提交，未更改电梯或放宽断言。
 
 ### 同版重算与复现
 

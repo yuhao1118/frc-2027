@@ -39,13 +39,12 @@ class ChoreoWaypointsTest {
     var points = ChoreoWaypoints.parse(NAME, input.toString());
 
     assertEquals(5, points.size());
-    assertFalse(points.getFirst().stop());
     assertFalse(points.getFirst().face());
     assertEquals(0, points.getFirst().extraTurns());
     assertEquals(1, points.getLast().extraTurns());
     assertEquals(0, points.getLast().pose().getRotation().getDegrees(), 1e-9);
     assertEquals(2.22, points.get(3).maxSpeed(), 1e-9);
-    assertTrue(points.getLast().stop());
+    assertTrue(points.getLast().face());
 
     input.remove("snapshot");
     input.remove("trajectory");
@@ -73,6 +72,9 @@ class ChoreoWaypointsTest {
         new String[] {
           input.replace("\"val\":2.22", "\"val\":0"),
           input.replace("\"val\":2.22", "\"val\":1e999"),
+          input
+              .replace("\"from\":\"last\"", "\"from\":2")
+              .replace("\"fixHeading\":false", "\"fixHeading\":true"),
           input.replace("StopPoint", "Event"),
           input.replace("\"events\":[]", "\"events\":[{}]")
         }) {
