@@ -82,7 +82,7 @@
 
 ## 读日志或回放
 
-旧记录可以直接观测。重算用与源日志同版的程序。当前版从记录恢复场地、地图、编辑点、候选和三桩启动值。旧菜单及已移除的固定训练用原版本重放。
+用与源日志同版的程序重算。寻路从日志恢复场地、地图、编辑点、搜索候选和每趟启动时的反馈增益。
 
 先用[日志契约](../reference/logging.md)和[查询示例](workspace-setup.md)直接检查指定源。要用当前代码重算时，先停 SIM、清除输入扩展，再运行 `AKIT_LOG_PATH="/绝对路径/source.wpilog" ./gradlew run`。PowerShell 在独立终端设 `$env:AKIT_LOG_PATH`，用 `.\gradlew.bat run`，结束清除该变量。核实 `_replayed.wpilog`，用 `wpilog_query.py replay-compare` 比较同一文件中的两组输出。事件 JSON 按字段、时刻、顺序核对，单列未配对字段。回放不会验证新的手柄动作或真实执行效果。
 
@@ -120,7 +120,7 @@
 | 让整车做一次动作并检查本次日志 | [src/simtest](../../src/simtest/java/frc/robot/) | 直接运行 `./gradlew simAcceptance -Pscenario=名称`，核对本次整车运行 |
 | 模拟驾驶站或手柄，移植到另一年或另一队 | [scripts/sim](../../scripts/sim/README.md) | 2027 用 `./gradlew simChecks` 读回 WPILib 输入，2026 用 `DriveExample`。两者都不启动整车 |
 
-**新增整车场景**时按业务找 [auto](../../src/simtest/java/frc/robot/auto/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。每次启动都核对新事件、动作和退出。预期结果来自任务，日志中的目标也要接受核对。取消、断连等边界通过实际整车场景验证，不给验收逻辑另写单测或造假日志。不可直接启动业务命令、写结果或改物理真值。
+**新增整车场景**时按业务找 [寻路](../../src/simtest/java/frc/robot/course/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。每次启动都核对新事件、动作和退出。预期结果来自任务，日志中的目标也要接受核对。取消、断连等边界通过实际整车场景验证，不给验收逻辑另写单测或造假日志。不可直接启动业务命令、写结果或改物理真值。
 
 **模拟手柄**时在 [SimSession](../../src/simtest/java/frc/robot/support/SimSession.java) 中用 `session.hold("前进", driverPad, 0.4)` 操作 0 号口，1 号口断开。用 `session.hold("同时操作", driverPad, operatorPad, 0.4)` 同时保持两个端口 0.4 秒。手柄状态按[键位表](../../scripts/sim/README.md#按位置选键)组合。当前[生产绑定](../../src/main/java/frc/robot/controls/ControlsAssembly.java)只读 0 号口。验证 1 号口的输入能送达 WPILib 时用 `simChecks`。
 

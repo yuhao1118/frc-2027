@@ -194,7 +194,7 @@
 | --- | --- | --- |
 | `pathfind-auto`、`pathfind-teleop` | 见[动态寻路](#动态寻路) | 以同一练习终点分别核对 Auto、按住 Back 的起点、净空和停车 |
 | `pathfind-three-post` | 完整练习图，蓝方在框内启动 | 依次过门、按指定方向连续自转六圈，稳定停车 |
-| `restart` | 三桩第八门后禁用，手动归位后重启 | 首段取消和停车。第二次重新 INITIALIZE，核对从首门开始的全过程 |
+| `restart` | 三桩第八门后禁用，手动归位后重启 | 第一趟取消并停车。第二趟重新 INITIALIZE，从第 1 门开始核对全程 |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
 | `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 

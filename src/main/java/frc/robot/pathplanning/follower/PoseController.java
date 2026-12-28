@@ -64,7 +64,7 @@ public final class PoseController {
     return new PPHolonomicDriveController(translation, rotation, period);
   }
 
-  // 调参只在出发时读取一次。途中停车换段不重读，回放只取日志输入。
+  // 每趟出发时读取一次反馈增益。回放只取日志输入。
   public boolean start() {
     if (!Logger.hasReplaySource()) {
       feedback.kpXy = XY.get();
