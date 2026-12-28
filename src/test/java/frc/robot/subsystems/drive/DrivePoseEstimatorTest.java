@@ -5,6 +5,7 @@ package frc.robot.subsystems.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
+import frc.robot.robotstate.PoseState.Quality;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Arrays;
@@ -27,18 +28,18 @@ class DrivePoseEstimatorTest {
       now = 1 + i / 30.0;
       running.update(stoppedBatch(now));
       running.addVisionObservation(
-          new VisionObservation(actual, now, .1, .3, HeadingSource.MULTI_TAG, "front"));
+          List.of(new VisionObservation(actual, now, .1, .3, HeadingSource.MULTI_TAG, "front")));
 
       if (i == 0) {
-        assertFalse(running.precise());
+        assertFalse(running.current().precise());
         assertTrue(running.current().pose().getX() < 1);
       }
     }
 
     assertEquals(4, running.current().pose().getX(), .01);
     assertEquals(30, running.current().pose().getRotation().getDegrees(), .1);
-    assertTrue(running.precise());
-    assertEquals(Pose2d.ZERO, running.odometryPose());
+    assertTrue(running.current().precise());
+    assertEquals(Pose2d.ZERO, running.current().odometryPose());
   }
 
   @Test
@@ -62,7 +63,7 @@ class DrivePoseEstimatorTest {
 
       assertTrue(running.healthy());
       assertEquals(.6, running.current().pose().getX(), 1e-9);
-      assertEquals(confirmed, running.precise());
+      assertEquals(confirmed, running.current().precise());
 
       // 五次曝光跨过 0.3 s，已满足帧数和时长。位置仍超差时，每帧都要纠偏。
       for (int i = 0; i < 5; i++) {
@@ -74,59 +75,58 @@ class DrivePoseEstimatorTest {
         var sighting =
             new VisionObservation(Pose2d.ZERO, now, .1, .1, HeadingSource.MULTI_TAG, "front");
 
-        assertEquals("Accepted", running.addVisionObservation(sighting));
+        running.addVisionObservation(List.of(sighting));
 
         double after = running.current().pose().getX();
 
         assertTrue(after > 0 && after < before);
-        assertEquals(confirmed, running.precise());
+        assertEquals(confirmed, running.current().precise());
       }
 
       assertTrue(running.current().pose().getX() > .10);
-      assertEquals(.6, running.odometryPose().getX(), 1e-9);
+      assertEquals(.6, running.current().odometryPose().getX(), 1e-9);
     }
   }
 
-  private String observe(DrivePoseEstimator drive, double time, HeadingSource source) {
+  private void observe(DrivePoseEstimator drive, double time, HeadingSource source) {
     now = time;
     drive.update(stoppedBatch(now));
-    return drive.addVisionObservation(
-        new VisionObservation(Pose2d.ZERO, now, .1, .1, source, "front"));
+    drive.addVisionObservation(
+        List.of(new VisionObservation(Pose2d.ZERO, now, .1, .1, source, "front")));
   }
 
   @Test
   void singleTagNeedsBothFifteenFramesAndEightTenthsOfASecond() {
     for (int i = 0; i < 15; i++) {
-      assertEquals("Accepted", observe(estimator, 1 + i * .05, HeadingSource.QUALIFIED_SINGLE_TAG));
+      observe(estimator, 1 + i * .05, HeadingSource.QUALIFIED_SINGLE_TAG);
     }
 
-    assertFalse(estimator.precise());
+    assertFalse(estimator.current().precise());
 
     observe(estimator, 1.75, HeadingSource.QUALIFIED_SINGLE_TAG);
 
-    assertEquals("SingleTagConverged", observe(estimator, 1.8, HeadingSource.QUALIFIED_SINGLE_TAG));
-    assertTrue(estimator.precise());
+    observe(estimator, 1.8, HeadingSource.QUALIFIED_SINGLE_TAG);
+    assertTrue(estimator.current().precise());
 
     // 跨度足够，前 14 帧仍不能确认。最后一帧也只接受部分修正。
     var running = new DrivePoseEstimator(DriveConfig.combatA(), () -> now, () -> false);
 
     for (int i = 0; i < 14; i++) {
       observe(running, 2 + i * .07, HeadingSource.QUALIFIED_SINGLE_TAG);
-      assertFalse(running.precise());
+      assertFalse(running.current().precise());
     }
 
     now = 2.98;
     running.update(stoppedBatch(now));
     var close = new Pose2d(.05, 0, Rotation2d.fromDegrees(3));
 
-    assertEquals(
-        "SingleTagConverged",
-        running.addVisionObservation(
+    running.addVisionObservation(
+        List.of(
             new VisionObservation(
                 close, now, .1, .1, HeadingSource.QUALIFIED_SINGLE_TAG, "front")));
-    assertTrue(running.precise());
+    assertTrue(running.current().precise());
     assertTrue(running.current().pose().getX() > 0 && running.current().pose().getX() < .05);
-    assertEquals(Pose2d.ZERO, running.odometryPose());
+    assertEquals(Pose2d.ZERO, running.current().odometryPose());
   }
 
   @Test
@@ -141,16 +141,15 @@ class DrivePoseEstimatorTest {
     }
 
     for (double capture : new double[] {now, now - .03, now - .11}) {
-      assertEquals(
-          "Accepted",
-          running.addVisionObservation(
+      running.addVisionObservation(
+          List.of(
               new VisionObservation(
                   Pose2d.ZERO, capture, .1, .1, HeadingSource.MULTI_TAG, "rear")));
-      assertFalse(running.precise());
+      assertFalse(running.current().precise());
     }
 
-    assertEquals("MultiTagConverged", observe(running, 1.4, HeadingSource.MULTI_TAG));
-    assertTrue(running.precise());
+    observe(running, 1.4, HeadingSource.MULTI_TAG);
+    assertTrue(running.current().precise());
   }
 
   @Test
@@ -175,16 +174,10 @@ class DrivePoseEstimatorTest {
 
       assertTrue(seen.getTranslation().getDistance(running.current().pose().getTranslation()) > .1);
 
-      var reason =
-          running.addVisionObservation(
-              new VisionObservation(seen, capture, .1, .1, HeadingSource.MULTI_TAG, "front"));
+      running.addVisionObservation(
+          List.of(new VisionObservation(seen, capture, .1, .1, HeadingSource.MULTI_TAG, "front")));
 
-      if (i < 9) {
-        assertFalse(running.precise());
-      } else {
-        assertEquals("MultiTagConverged", reason);
-        assertTrue(running.precise());
-      }
+      assertEquals(i == 9, running.current().precise());
     }
   }
 
@@ -197,18 +190,18 @@ class DrivePoseEstimatorTest {
         var stale =
             new VisionObservation(
                 Pose2d.ZERO, now - .51, .1, .1, HeadingSource.QUALIFIED_SINGLE_TAG, "front");
-        assertEquals("Accepted", estimator.addVisionObservation(stale));
+        estimator.addVisionObservation(List.of(stale));
       }
     }
 
-    assertFalse(estimator.precise());
+    assertFalse(estimator.current().precise());
 
     estimator.update(stoppedBatch(now + .003));
     var future =
         new VisionObservation(Pose2d.ZERO, now + .003, .1, .1, HeadingSource.MULTI_TAG, "front");
 
-    assertEquals("Accepted", estimator.addVisionObservation(future));
-    assertFalse(estimator.precise());
+    estimator.addVisionObservation(List.of(future));
+    assertFalse(estimator.current().precise());
   }
 
   @Test
@@ -230,11 +223,11 @@ class DrivePoseEstimatorTest {
 
       for (int i = 0; i < 4; i++) {
         observe(running, 1.32 + i * .08, HeadingSource.MULTI_TAG);
-        assertFalse(running.precise());
+        assertFalse(running.current().precise());
       }
 
-      assertEquals("MultiTagConverged", observe(running, 1.64, HeadingSource.MULTI_TAG));
-      assertTrue(running.precise());
+      observe(running, 1.64, HeadingSource.MULTI_TAG);
+      assertTrue(running.current().precise());
     }
   }
 
@@ -282,6 +275,12 @@ class DrivePoseEstimatorTest {
     assertEquals(.01, estimator.samplePose(1.005).orElseThrow().getX(), 1e-8);
     assertTrue(estimator.samplePose(.99).isEmpty());
     assertTrue(estimator.samplePose(1.02).isEmpty());
+
+    // 相机曝光落在跨过 ±π 的两个采样之间，插值应走短弧。
+    sample(1.02, .02, Math.toRadians(179));
+    sample(1.03, .02, Math.toRadians(-179));
+    var exposure = estimator.samplePose(1.025).orElseThrow();
+    assertEquals(180, Math.abs(exposure.getRotation().getDegrees()), 1e-8);
   }
 
   @Test
@@ -295,11 +294,11 @@ class DrivePoseEstimatorTest {
         new VisionObservation(
             new Pose2d(.1, 0, Rotation2d.ZERO), 1.01, .1, 1e6, HeadingSource.ASSISTED, "right");
 
-    assertEquals("Accepted", estimator.addVisionObservation(a));
+    estimator.addVisionObservation(List.of(a));
 
     double first = estimator.current().pose().getX();
 
-    assertEquals("Accepted", estimator.addVisionObservation(b));
+    estimator.addVisionObservation(List.of(b));
     assertTrue(estimator.current().pose().getX() > first);
   }
 
@@ -313,10 +312,10 @@ class DrivePoseEstimatorTest {
         new VisionObservation(
             new Pose2d(4.3, 0, Rotation2d.ZERO), now, .1, .1, HeadingSource.MULTI_TAG, "rear");
 
-    assertEquals("Accepted", estimator.addVisionObservation(List.of(front, rear)));
-    assertFalse(estimator.precise());
+    estimator.addVisionObservation(List.of(front, rear));
+    assertFalse(estimator.current().precise());
     assertTrue(estimator.current().pose().getX() > 0);
-    assertEquals(Pose2d.ZERO, estimator.odometryPose());
+    assertEquals(Pose2d.ZERO, estimator.current().odometryPose());
 
     sample(1.08, 0, 0);
     var first = new VisionObservation(front.pose(), now, .1, .1, HeadingSource.MULTI_TAG, "front");
@@ -324,10 +323,10 @@ class DrivePoseEstimatorTest {
         new VisionObservation(
             new Pose2d(4.04, 0, Rotation2d.ZERO), now, .05, .1, HeadingSource.MULTI_TAG, "rear");
 
-    assertEquals("InitialMultiTagSeed", estimator.addVisionObservation(List.of(first, best)));
-    assertTrue(estimator.precise());
+    estimator.addVisionObservation(List.of(first, best));
+    assertTrue(estimator.current().precise());
     assertEquals(best.pose(), estimator.current().pose());
-    assertEquals(best.pose(), estimator.odometryPose());
+    assertEquals(best.pose(), estimator.current().odometryPose());
   }
 
   @Test
@@ -342,7 +341,7 @@ class DrivePoseEstimatorTest {
     assertEquals(2, estimator.current().pose().getX());
 
     var old = new VisionObservation(Pose2d.ZERO, .99, .1, 1e6, HeadingSource.ASSISTED, "left");
-    assertEquals("BeforeReset", estimator.addVisionObservation(old));
+    estimator.addVisionObservation(List.of(old));
 
     malformedBatch(1.03);
     assertFalse(estimator.healthy());
@@ -353,12 +352,12 @@ class DrivePoseEstimatorTest {
     sample(1, 0, 0);
     estimator.reset(new Pose2d(2, 3, Rotation2d.PI));
 
-    assertTrue(estimator.precise());
+    assertTrue(estimator.current().precise());
 
     sample(1.01, 0, 0);
     var multi = new VisionObservation(Pose2d.ZERO, 1.01, .1, .1, HeadingSource.MULTI_TAG, "left");
 
-    assertEquals("Accepted", estimator.addVisionObservation(multi));
+    estimator.addVisionObservation(List.of(multi));
     assertTrue(estimator.current().pose().getX() > 1);
 
     now = 1.13;
@@ -372,21 +371,21 @@ class DrivePoseEstimatorTest {
     sample(1.14, 0, 0);
 
     assertTrue(estimator.healthy());
-    assertFalse(estimator.precise());
-    assertEquals("NoOdometryHistory", estimator.addVisionObservation(multi));
+    assertFalse(estimator.current().precise());
+    estimator.addVisionObservation(List.of(multi));
 
     var fresh = new VisionObservation(Pose2d.ZERO, 1.14, .1, .1, HeadingSource.MULTI_TAG, "left");
 
-    assertEquals("InitialMultiTagSeed", estimator.addVisionObservation(fresh));
-    assertTrue(estimator.precise());
-    assertEquals(DriveStateSnapshot.Quality.VISION, estimator.current().quality());
+    estimator.addVisionObservation(List.of(fresh));
+    assertTrue(estimator.current().precise());
+    assertEquals(Quality.VISION, estimator.current().quality());
 
     for (int i = 1; i <= 60; i++) {
       sample(1.14 + .01 * i, 0, 0);
     }
 
-    assertEquals(DriveStateSnapshot.Quality.SEEDED, estimator.current().quality());
-    assertTrue(estimator.precise());
+    assertEquals(Quality.SEEDED, estimator.current().quality());
+    assertTrue(estimator.current().precise());
   }
 
   @Test
@@ -407,27 +406,27 @@ class DrivePoseEstimatorTest {
     running.update(stoppedBatch(now));
 
     assertTrue(running.healthy());
-    assertFalse(running.precise());
+    assertFalse(running.current().precise());
 
     var close = new Pose2d(.05, 0, Rotation2d.ZERO);
     var single = new VisionObservation(close, now, .1, .1, HeadingSource.SINGLE_TAG, "left");
 
-    assertEquals("Accepted", running.addVisionObservation(single));
-    assertFalse(running.precise());
+    running.addVisionObservation(List.of(single));
+    assertFalse(running.current().precise());
 
     var far =
         new VisionObservation(
             new Pose2d(.3, 0, Rotation2d.ZERO), now, .1, .1, HeadingSource.MULTI_TAG, "right");
 
-    assertEquals("Accepted", running.addVisionObservation(far));
-    assertFalse(running.precise());
+    running.addVisionObservation(List.of(far));
+    assertFalse(running.current().precise());
 
     var rotated =
         new VisionObservation(
             new Pose2d(0, 0, Rotation2d.PI), now, .1, .1, HeadingSource.MULTI_TAG, "rear");
 
-    assertEquals("Accepted", running.addVisionObservation(rotated));
-    assertFalse(running.precise());
+    running.addVisionObservation(List.of(rotated));
+    assertFalse(running.current().precise());
 
     // 车已驶离曝光点，只有与历史位姿比较才能通过。
     var check = new VisionObservation(close, now, .1, .1, HeadingSource.MULTI_TAG, "front");
@@ -436,8 +435,8 @@ class DrivePoseEstimatorTest {
     moved.sampleDistancesMeters = new double[] {.2, .2, .2, .2};
     running.update(moved);
 
-    assertEquals("MultiTagReconfirmed", running.addVisionObservation(check));
-    assertTrue(running.precise());
+    running.addVisionObservation(List.of(check));
+    assertTrue(running.current().precise());
     assertTrue(running.current().pose().getX() > .15);
 
     now = 1.20;
@@ -450,8 +449,8 @@ class DrivePoseEstimatorTest {
         new VisionObservation(
             running.current().pose(), now, .1, .1, HeadingSource.MULTI_TAG, "front");
 
-    assertEquals("Accepted", running.addVisionObservation(matching));
-    assertFalse(running.precise());
+    running.addVisionObservation(List.of(matching));
+    assertFalse(running.current().precise());
   }
 
   @Test
@@ -469,8 +468,8 @@ class DrivePoseEstimatorTest {
     running.update(stoppedBatch(now));
     var fresh = new VisionObservation(Pose2d.ZERO, now, .1, .1, HeadingSource.MULTI_TAG, "front");
 
-    assertEquals("Accepted", running.addVisionObservation(fresh));
-    assertFalse(running.precise());
+    running.addVisionObservation(List.of(fresh));
+    assertFalse(running.current().precise());
   }
 
   @Test
@@ -485,7 +484,7 @@ class DrivePoseEstimatorTest {
     running.update(stoppedBatch(now));
 
     assertTrue(running.healthy());
-    assertFalse(running.precise());
+    assertFalse(running.current().precise());
     assertTrue(running.samplePose(1.05).isEmpty());
 
     // 没有在 .5 s 时恰好执行一次空周期，首批恢复样本也应能区分长中断。
@@ -493,8 +492,8 @@ class DrivePoseEstimatorTest {
     running.update(stoppedBatch(now));
     var fresh = new VisionObservation(Pose2d.ZERO, now, .1, .1, HeadingSource.MULTI_TAG, "front");
 
-    assertEquals("Accepted", running.addVisionObservation(fresh));
-    assertFalse(running.precise());
+    running.addVisionObservation(List.of(fresh));
+    assertFalse(running.current().precise());
   }
 
   @Test
@@ -507,8 +506,8 @@ class DrivePoseEstimatorTest {
 
     var old = new VisionObservation(Pose2d.ZERO, 1, .1, .1, HeadingSource.MULTI_TAG, "left");
 
-    assertEquals("Accepted", estimator.addVisionObservation(old));
-    assertFalse(estimator.precise());
+    estimator.addVisionObservation(List.of(old));
+    assertFalse(estimator.current().precise());
   }
 
   @Test
@@ -527,12 +526,12 @@ class DrivePoseEstimatorTest {
 
     enabled.update(stoppedBatch(1));
 
-    assertEquals("Accepted", enabled.addVisionObservation(observation));
+    enabled.addVisionObservation(List.of(observation));
     assertFalse(enabled.current().pose().getRotation().equals(Rotation2d.fromDegrees(30)));
     assertTrue(enabled.healthy());
-    assertFalse(enabled.precise());
+    assertFalse(enabled.current().precise());
 
-    assertEquals("InitialMultiTagSeed", estimator.addVisionObservation(observation));
+    estimator.addVisionObservation(List.of(observation));
     assertEquals(Rotation2d.fromDegrees(30), estimator.current().pose().getRotation());
   }
 }

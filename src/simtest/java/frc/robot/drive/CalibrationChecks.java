@@ -75,7 +75,6 @@ public final class CalibrationChecks {
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
       assertTrue(f.flag("Drive/State/SetupVerified"));
-      assertFalse(f.flag("Drive/State/ControlFault"));
       var offset = f.pose("Simulation/GroundTruth").relativeTo(start);
       assertTrue(Math.abs(offset.getY()) <= .15);
 

@@ -1,12 +1,13 @@
-// 判断机器人的位置和朝向是否已经在场地上得到确认。
-// 每次曝光先核对所有独立证据，再决定初始化、短时缺样后的复核或持续确认。
+// 只判断场地基准能否用于精确驾驶。每次曝光综合同组相机，只累计一次。
+// 禁用时可用可信多标签初始化。行驶中只确认位置，不重置估计器。
 package frc.robot.subsystems.drive;
 
-import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
+import static frc.robot.lib.vision.AprilTagSolution.HeadingSource.MULTI_TAG;
+import static frc.robot.lib.vision.AprilTagSolution.HeadingSource.QUALIFIED_SINGLE_TAG;
+
 import frc.robot.subsystems.vision.VisionObservation;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Optional;
 import org.wpilib.math.geometry.Pose2d;
 
 final class FieldPoseConfirmation {
@@ -16,35 +17,32 @@ final class FieldPoseConfirmation {
     AWAITING_RECHECK
   }
 
-  /** 只在禁用初始化时重置位姿。其他结果均由估计器继续逐相机融合。 */
   record Decision(VisionObservation confirmedBy, String reason, boolean initialize) {
     static final Decision FUSE_ONLY = new Decision(null, "Accepted", false);
   }
 
-  // 快速复核与从零开始累计是两种判断，分别保留实车标定入口。
-  private static final Tolerance RECHECK = new Tolerance(.10, Math.toRadians(5));
-  private static final Tolerance MULTI_TAG = new Tolerance(.10, Math.toRadians(5));
-  private static final Tolerance SINGLE_TAG = new Tolerance(.05, Math.toRadians(3));
-  private static final Comparator<VisionObservation> BY_UNCERTAINTY =
-      Comparator.comparingDouble(VisionObservation::xyStdDev)
+  private static final Comparator<VisionObservation> PRIORITY =
+      Comparator.comparing((VisionObservation v) -> v.headingSource() != MULTI_TAG)
+          .thenComparingDouble(VisionObservation::xyStdDev)
           .thenComparing(VisionObservation::source);
 
-  private final VisionConvergence convergence = new VisionConvergence();
+  private final Streak multi = new Streak(5, .30);
+  private final Streak single = new Streak(15, .80);
   private Status status = Status.UNCONFIRMED;
+  private double latest = Double.NEGATIVE_INFINITY;
 
   boolean isConfirmed() {
     return status == Status.CONFIRMED;
   }
 
-  /** 重置到已知位置后，从这次定位重新开始。 */
   void confirm() {
     status = Status.CONFIRMED;
-    convergence.clear();
+    clearEvidence();
   }
 
-  /** 短缺样期间可能连续几个周期没有数据，保留已确认过的资格直到故障加重。 */
+  // 短缺样可能持续多个周期。只给已有基准留一次快速复核的机会。
   void interrupt(boolean canRecheck) {
-    convergence.clear();
+    clearEvidence();
 
     if (!canRecheck) {
       status = Status.UNCONFIRMED;
@@ -53,81 +51,76 @@ final class FieldPoseConfirmation {
     }
   }
 
-  /** 输入为同一次新鲜曝光的全部合格观测，以及融合前该时刻的历史位姿。 */
   Decision observe(List<VisionObservation> exposure, Pose2d historical, boolean disabled) {
     if (isConfirmed()) {
       return Decision.FUSE_ONLY;
     }
 
-    var candidate =
-        bestOfType(exposure, HeadingSource.MULTI_TAG)
-            .or(() -> bestOfType(exposure, HeadingSource.QUALIFIED_SINGLE_TAG));
+    var best =
+        exposure.stream()
+            .filter(
+                v -> v.headingSource() == MULTI_TAG || v.headingSource() == QUALIFIED_SINGLE_TAG)
+            .min(PRIORITY)
+            .orElse(null);
 
-    if (candidate.isEmpty()) {
+    if (best == null) {
       return Decision.FUSE_ONLY;
     }
 
-    var best = candidate.get();
-    boolean multiTag = best.headingSource() == HeadingSource.MULTI_TAG;
+    // 冷启动时历史可能还在原点，先用最可靠的多标签解与其余相机互证。
+    boolean multiTag = best.headingSource() == MULTI_TAG;
+    boolean initialize = disabled && multiTag;
+    var expected = historical;
 
-    if (disabled && multiTag) {
-      return initialize(exposure, best);
+    if (initialize) {
+      expected = best.pose();
     }
-    if (multiTag && status == Status.AWAITING_RECHECK && agrees(exposure, historical, RECHECK)) {
-      return confirmWith(best, "MultiTagReconfirmed");
-    }
 
-    return checkConvergence(exposure, historical, best);
-  }
+    double time = best.timestampSeconds();
 
-  private Decision initialize(List<VisionObservation> exposure, VisionObservation seed) {
-    // 冷启动时历史估计可能还在原点，用最可靠的多标签位置核对同组相机。
-    if (!agrees(exposure, seed.pose(), MULTI_TAG)) {
-      convergence.conflict(seed.timestampSeconds());
+    if (!agrees(exposure, expected)) {
+      if (time >= latest) {
+        clearEvidence();
+        latest = time;
+      }
+
       return Decision.FUSE_ONLY;
     }
 
-    return new Decision(seed, "InitialMultiTagSeed", true);
-  }
+    if (initialize) {
+      return new Decision(best, "InitialMultiTagSeed", true);
+    }
+    if (multiTag && status == Status.AWAITING_RECHECK) {
+      confirm();
+      return new Decision(best, "MultiTagReconfirmed", false);
+    }
 
-  private Decision checkConvergence(
-      List<VisionObservation> exposure, Pose2d historical, VisionObservation best) {
-    if (!agrees(exposure, historical, MULTI_TAG)) {
-      convergence.conflict(best.timestampSeconds());
+    // 迟到帧仍可融合，但不能靠多台相机在同一时刻凑足连续帧数。
+    if (time <= latest) {
       return Decision.FUSE_ONLY;
     }
 
-    if (!convergence.observe(best.timestampSeconds(), best.headingSource())) {
-      return Decision.FUSE_ONLY;
+    latest = time;
+
+    if (multiTag && multi.add(time)) {
+      confirm();
+      return new Decision(best, "MultiTagConverged", false);
     }
-    if (best.headingSource() == HeadingSource.MULTI_TAG) {
-      return confirmWith(best, "MultiTagConverged");
+    if (!multiTag && single.add(time)) {
+      confirm();
+      return new Decision(best, "SingleTagConverged", false);
     }
 
-    return confirmWith(best, "SingleTagConverged");
+    return Decision.FUSE_ONLY;
   }
 
-  private Decision confirmWith(VisionObservation observation, String reason) {
-    confirm();
-    return new Decision(observation, reason, false);
-  }
-
-  private static Optional<VisionObservation> bestOfType(
-      List<VisionObservation> exposure, HeadingSource source) {
-    return exposure.stream()
-        .filter(observation -> observation.headingSource() == source)
-        .min(BY_UNCERTAINTY);
-  }
-
-  /** 只有可以参与确认的独立观测才有否决权，且必须各自符合对应阈值。 */
-  private static boolean agrees(
-      List<VisionObservation> exposure, Pose2d expected, Tolerance multiTagTolerance) {
+  private static boolean agrees(List<VisionObservation> exposure, Pose2d expected) {
     for (var observation : exposure) {
       boolean matches =
           switch (observation.headingSource()) {
-            case MULTI_TAG -> multiTagTolerance.matches(expected, observation.pose());
-            case QUALIFIED_SINGLE_TAG -> SINGLE_TAG.matches(expected, observation.pose());
-            case NONE, ASSISTED, SINGLE_TAG -> true;
+            case MULTI_TAG -> within(expected, observation.pose(), .10, 5);
+            case QUALIFIED_SINGLE_TAG -> within(expected, observation.pose(), .05, 3);
+            default -> true;
           };
 
       if (!matches) {
@@ -138,15 +131,41 @@ final class FieldPoseConfirmation {
     return true;
   }
 
-  private record Tolerance(double meters, double radians) {
-    // 恰好落在上限时，角度换算或坐标相减可能引入末位舍入误差。
-    private static final double ROUNDING_TOLERANCE = 1e-12;
+  private static boolean within(Pose2d expected, Pose2d measured, double meters, double degrees) {
+    double distance = measured.getTranslation().getDistance(expected.getTranslation());
+    double angle = measured.getRotation().minus(expected.getRotation()).getRadians();
 
-    boolean matches(Pose2d expected, Pose2d measured) {
-      double distance = measured.getTranslation().getDistance(expected.getTranslation());
-      double angle = measured.getRotation().minus(expected.getRotation()).getRadians();
-      return distance <= meters + ROUNDING_TOLERANCE
-          && Math.abs(angle) <= radians + ROUNDING_TOLERANCE;
+    // 恰好在上限时，允许单位换算或坐标相减产生的舍入误差。
+    return distance <= meters + 1e-12 && Math.abs(angle) <= Math.toRadians(degrees) + 1e-12;
+  }
+
+  private void clearEvidence() {
+    multi.count = 0;
+    single.count = 0;
+    latest = Double.NEGATIVE_INFINITY;
+  }
+
+  private static final class Streak {
+    final int frames;
+    final double seconds;
+    int count;
+    double first;
+    double last;
+
+    Streak(int frames, double seconds) {
+      this.frames = frames;
+      this.seconds = seconds;
+    }
+
+    boolean add(double time) {
+      if (count == 0 || time > Math.nextUp(last + .12)) {
+        count = 0;
+        first = time;
+      }
+
+      last = time;
+      count++;
+      return count >= frames && time >= Math.nextDown(first + seconds);
     }
   }
 }

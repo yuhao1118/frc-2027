@@ -77,8 +77,8 @@ if (streams != null && !(streams in ['true', 'false'])) {
     throw new GradleException('frc.sim.vision.streams 需要 true 或 false')
 }
 
-// 旧参数不能静默退化成单车试跑。
-['defender', 'trial', 'pace'].each { name ->
+// 已删除的试验选项不能静默退回默认条件。
+['defender', 'trial', 'pace', 'driveOutput', 'steerOutput'].each { name ->
     if (providers.gradleProperty(name).isPresent() ||
             providers.systemProperty("frc.sim.${name}").isPresent()) {
         throw new GradleException("已移除 -P${name} 和 -Dfrc.sim.${name}，请使用当前仿真选项")
@@ -86,7 +86,7 @@ if (streams != null && !(streams in ['true', 'false'])) {
 }
 
 ['simWorld', 'condition', 'battery', 'loadTiming', 'course',
- 'wheelGrip', 'wheelWearMm', 'frameClearanceMm', 'driveOutput', 'steerOutput'].each { option ->
+ 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { option ->
     def value = providers.gradleProperty(option).orNull
 
     if (value != null) {

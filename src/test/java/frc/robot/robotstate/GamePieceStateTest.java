@@ -5,7 +5,7 @@ package frc.robot.robotstate;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.robotstate.GamePieceState.Source;
-import frc.robot.subsystems.drive.DriveStateSnapshot;
+import frc.robot.robotstate.PoseState.Snapshot;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,14 +39,14 @@ class GamePieceStateTest {
   private static GamePieceState stateAt(List<Source> sources, Pose2d robotPose) {
     var poseState = new PoseState(() -> 0);
     poseState.accept(
-        new DriveStateSnapshot(
+        new Snapshot(
             robotPose,
             new ChassisVelocities(),
             0,
             true,
             true,
             robotPose,
-            DriveStateSnapshot.Quality.VISION));
+            PoseState.Quality.VISION));
     return new GamePieceState(poseState, sources);
   }
 

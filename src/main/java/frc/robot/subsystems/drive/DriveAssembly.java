@@ -3,7 +3,6 @@
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.configs.CANcoderConfiguration;
-import com.ctre.phoenix6.configs.Slot0Configs;
 import com.ctre.phoenix6.configs.TalonFXConfiguration;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
@@ -13,8 +12,6 @@ import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
-import frc.robot.subsystems.drive.DriveConfig.CurrentGains;
-import frc.robot.subsystems.drive.DriveConfig.DriveControl;
 import java.util.function.DoubleSupplier;
 import org.wpilib.driverstation.RobotState;
 
@@ -44,23 +41,22 @@ public final class DriveAssembly {
   }
 
   static SwerveModuleConstants<?, ?, ?>[] modules(Mode mode, DriveConfig config) {
-    config.checkOutputs(mode);
-    var control = config.control();
+    config.checkVehicle(mode);
 
     if (mode == Mode.COMBAT_B) {
       return new SwerveModuleConstants<?, ?, ?>[] {
-        module(mode, control, TunerConstants12429.FrontLeft),
-        module(mode, control, TunerConstants12429.FrontRight),
-        module(mode, control, TunerConstants12429.BackLeft),
-        module(mode, control, TunerConstants12429.BackRight)
+        module(mode, TunerConstants12429.FrontLeft),
+        module(mode, TunerConstants12429.FrontRight),
+        module(mode, TunerConstants12429.BackLeft),
+        module(mode, TunerConstants12429.BackRight)
       };
     }
 
     return new SwerveModuleConstants<?, ?, ?>[] {
-      module(mode, control, TunerConstants6766.FrontLeft),
-      module(mode, control, TunerConstants6766.FrontRight),
-      module(mode, control, TunerConstants6766.BackLeft),
-      module(mode, control, TunerConstants6766.BackRight)
+      module(mode, TunerConstants6766.FrontLeft),
+      module(mode, TunerConstants6766.FrontRight),
+      module(mode, TunerConstants6766.BackLeft),
+      module(mode, TunerConstants6766.BackRight)
     };
   }
 
@@ -68,7 +64,6 @@ public final class DriveAssembly {
   // Phoenix 的 with 方法就地写入，装配时还会改初始设备配置。每轮都从生成值派生私有副本。
   private static SwerveModuleConstants<?, ?, ?> module(
       Mode mode,
-      DriveControl control,
       SwerveModuleConstants<TalonFXConfiguration, TalonFXConfiguration, CANcoderConfiguration>
           module) {
     if (module.DriveMotorClosedLoopOutput != ClosedLoopOutputType.Voltage
@@ -80,34 +75,6 @@ public final class DriveAssembly {
 
     if (mode == Mode.SIM) {
       couplingRatio = 0;
-    }
-
-    Slot0Configs driveGains;
-
-    if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC) {
-      driveGains = currentSlot(control.driveGains());
-    } else {
-      driveGains = module.DriveMotorGains.clone();
-    }
-
-    var steerInitial = module.SteerMotorInitialConfigs.clone();
-    Slot0Configs steerGains;
-
-    if (control.steer() == ClosedLoopOutputType.TorqueCurrentFOC) {
-      var gains = control.steerGains();
-
-      if (!steerInitial.CurrentLimits.StatorCurrentLimitEnable
-          || gains.peakAmps() > steerInitial.CurrentLimits.StatorCurrentLimit) {
-        throw new IllegalArgumentException("STEER 峰值缺定子保护或超过定子上限");
-      }
-
-      steerInitial
-          .TorqueCurrent
-          .withPeakForwardTorqueCurrent(gains.peakAmps())
-          .withPeakReverseTorqueCurrent(-gains.peakAmps());
-      steerGains = currentSlot(gains);
-    } else {
-      steerGains = module.SteerMotorGains.clone();
     }
 
     return new SwerveModuleConstants<
@@ -125,29 +92,21 @@ public final class DriveAssembly {
         .withSteerMotorGearRatio(module.SteerMotorGearRatio)
         .withCouplingGearRatio(couplingRatio)
         .withWheelRadius(module.WheelRadius)
-        .withSteerMotorGains(steerGains)
-        .withDriveMotorGains(driveGains)
-        .withSteerMotorClosedLoopOutput(control.steer())
-        .withDriveMotorClosedLoopOutput(control.drive())
+        .withSteerMotorGains(module.SteerMotorGains.clone())
+        .withDriveMotorGains(module.DriveMotorGains.clone())
+        .withSteerMotorClosedLoopOutput(module.SteerMotorClosedLoopOutput)
+        .withDriveMotorClosedLoopOutput(module.DriveMotorClosedLoopOutput)
         .withSlipCurrent(module.SlipCurrent)
         .withSpeedAt12Volts(module.SpeedAt12Volts)
         .withDriveMotorType(module.DriveMotorType)
         .withSteerMotorType(module.SteerMotorType)
         .withFeedbackSource(module.FeedbackSource)
         .withDriveMotorInitialConfigs(module.DriveMotorInitialConfigs.clone())
-        .withSteerMotorInitialConfigs(steerInitial)
+        .withSteerMotorInitialConfigs(module.SteerMotorInitialConfigs.clone())
         .withEncoderInitialConfigs(module.EncoderInitialConfigs.clone())
         .withSteerInertia(module.SteerInertia)
         .withDriveInertia(module.DriveInertia)
         .withSteerFrictionVoltage(module.SteerFrictionVoltage)
         .withDriveFrictionVoltage(module.DriveFrictionVoltage);
-  }
-
-  private static Slot0Configs currentSlot(CurrentGains gains) {
-    return new Slot0Configs()
-        .withKP(gains.kP())
-        .withKD(gains.kD())
-        .withKS(gains.kS())
-        .withKV(gains.kV());
   }
 }

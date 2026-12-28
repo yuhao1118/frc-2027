@@ -15,6 +15,7 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.RobotState;
@@ -215,8 +216,10 @@ class VisionTest {
 
       try (var reference = enabledDrive(referenceState)) {
         reference.readInputs();
-        reference.addVisionObservation(VisionObservation.fromFrame(left, "left"));
-        reference.addVisionObservation(VisionObservation.fromFrame(right, "right"));
+        reference.addVisionObservation(
+            List.of(
+                VisionObservation.fromFrame(left, "left"),
+                VisionObservation.fromFrame(right, "right")));
         reference.publishState();
         expected = referenceState.getPose();
 

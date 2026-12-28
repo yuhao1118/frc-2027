@@ -12,10 +12,10 @@ import frc.robot.pathplanning.input.RouteGoal.Point;
 import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PoseState.Quality;
+import frc.robot.robotstate.PoseState.Snapshot;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.drive.DriveStateSnapshot;
-import frc.robot.subsystems.drive.DriveStateSnapshot.Quality;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayList;
 import java.util.List;
@@ -149,8 +149,7 @@ class PathfindToPoseTest {
     drive.publishState();
     now = seconds;
     state.accept(
-        new DriveStateSnapshot(
-            pose, speed, Timer.getTimestamp(), true, precise, pose, Quality.VISION));
+        new Snapshot(pose, speed, Timer.getTimestamp(), true, precise, pose, Quality.VISION));
     rig.planner.readInputs();
     scheduler.run();
 

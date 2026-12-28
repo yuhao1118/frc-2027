@@ -146,6 +146,19 @@ class FieldPoseConfirmationTest {
   }
 
   @Test
+  void independentSourcesCannotPoolTheirFrames() {
+    for (int i = 0; i < 14; i++) {
+      assertFalse(observe(1 + .07 * i, HeadingSource.QUALIFIED_SINGLE_TAG, 0, 0));
+
+      if (i >= 10) {
+        assertFalse(observe(1.03 + .07 * i, HeadingSource.MULTI_TAG, 0, 0));
+      }
+    }
+
+    assertTrue(observe(1.98, HeadingSource.QUALIFIED_SINGLE_TAG, 0, 0));
+  }
+
+  @Test
   void gapOrHeadingMismatchRestartsSingleTagStreak() {
     for (int i = 0; i < 14; i++) {
       assertFalse(observe(1 + .06 * i, HeadingSource.QUALIFIED_SINGLE_TAG, 0, 0));

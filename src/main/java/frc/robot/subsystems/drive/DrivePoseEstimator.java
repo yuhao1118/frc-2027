@@ -2,6 +2,8 @@
 // 由 Drive 创建并在主线程使用，提供当前和历史位姿，不融合 Phoenix 内部估计。
 package frc.robot.subsystems.drive;
 
+import frc.robot.robotstate.PoseState.Quality;
+import frc.robot.robotstate.PoseState.Snapshot;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import frc.robot.subsystems.drive.FieldPoseConfirmation.Decision;
 import frc.robot.subsystems.vision.VisionObservation;
@@ -13,7 +15,6 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.estimator.SwerveDrivePoseEstimator;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.interpolation.Interpolatable;
 import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveDriveKinematics;
@@ -21,39 +22,21 @@ import org.wpilib.math.kinematics.SwerveDriveOdometry;
 import org.wpilib.math.kinematics.SwerveModulePosition;
 import org.wpilib.math.linalg.VecBuilder;
 
-/**
- * 底盘的位姿估计器：当前和历史位姿从这里查询。只在主线程访问，不读硬件。
- *
- * <p>轮组批次取自 {@link Drive} 本周期已记录的输入；视觉观测由 {@link Drive#addVisionObservation} 转入。融合在这里完成。
- */
 final class DrivePoseEstimator {
-  /** 里程计过程噪声是固定值；视觉标准差由观测携带，不另设全局倍率。 */
-  record FusionParameters(double odometryXY, double odometryYaw) {
-    static FusionParameters defaults() {
-      return new FusionParameters(.02, .01);
-    }
-  }
-
-  record Snapshot(
-      Pose2d pose,
-      ChassisVelocities velocity,
-      double timestamp,
-      DriveStateSnapshot.Quality quality) {}
-
   private static final double VISION_FRESH_SECONDS = .5;
   private static final double ODOMETRY_TIMEOUT_SECONDS = .1;
   private static final double MAX_RECHECK_GAP_SECONDS = .5;
 
+  record FusionParameters(double odometryXY, double odometryYaw) {}
+
+  private static final FusionParameters NOISE = new FusionParameters(.02, .01);
   private final FieldPoseConfirmation confirmation = new FieldPoseConfirmation();
   private final SwerveDrivePoseEstimator fused;
   private final SwerveDriveOdometry odometry;
   private final TimeInterpolatableBuffer<Pose2d> history =
       TimeInterpolatableBuffer.createBuffer(1.5);
-  private final TimeInterpolatableBuffer<Rotation2d> headingHistory =
-      TimeInterpolatableBuffer.createBuffer(1.5);
   private final DoubleSupplier clock;
   private final BooleanSupplier disabled;
-  private final FusionParameters parameters = FusionParameters.defaults();
 
   private SwerveModulePosition[] positions = zeroPositions();
   private Rotation2d heading = Rotation2d.ZERO;
@@ -77,30 +60,28 @@ final class DrivePoseEstimator {
             heading,
             positions,
             Pose2d.ZERO,
-            VecBuilder.fill(
-                parameters.odometryXY(), parameters.odometryXY(), parameters.odometryYaw()),
+            VecBuilder.fill(NOISE.odometryXY(), NOISE.odometryXY(), NOISE.odometryYaw()),
             VecBuilder.fill(.1, .1, 1e6));
     odometry = new SwerveDriveOdometry(kinematics, heading, positions);
   }
 
-  /** 送入一个控制周期的轮组批次：按采样时刻积分里程计，并刷新健康状态。 */
+  /** 先收完整批次，再用最后一个有效采样的时间判断本周期能否驾驶。 */
   void update(DriveIOInputs inputs) {
     confirmedByThisCycle = null;
     velocity = inputs.velocity;
-    healthy = inputs.connected && inputs.odometryValid && !inputs.deviceReset;
     double now = clock.getAsDouble();
+    boolean connected = inputs.connected && inputs.odometryValid && !inputs.deviceReset;
 
-    if (consistentBatchShape(inputs)) {
+    if (!consistentBatchShape(inputs)) {
+      connected = false;
+      rejectedSamples++;
+    } else if (connected) {
       updateSamples(inputs, now);
     } else {
-      // 各样本数组长度应该一致：真实和仿真 IO 保证这一点，回放日志不一定，这里直接判为不可用。
-      healthy = false;
-      rejectedSamples++;
+      rejectedSamples += inputs.sampleTimestamps.length;
     }
 
-    // 超过 100 ms 没有新采样就判为失联，停车而不是向前推算。
     double age = now - timestamp;
-    boolean connected = healthy;
     healthy = connected && age >= -.01 && age < ODOMETRY_TIMEOUT_SECONDS;
 
     if (!healthy) {
@@ -108,25 +89,22 @@ final class DrivePoseEstimator {
           connected && age >= ODOMETRY_TIMEOUT_SECONDS && age < MAX_RECHECK_GAP_SECONDS);
     }
 
-    log();
+    Logger.recordOutput("Drive/FusionParameters", NOISE);
+    Logger.recordOutput("Drive/RejectedSamples", rejectedSamples);
+    Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
   }
 
-  String addVisionObservation(VisionObservation observation) {
-    return addVisionObservation(List.of(observation));
-  }
-
-  /** 同一曝光共用一次历史查询和许可判断，随后逐相机记录本次融合结果。 */
-  String addVisionObservation(List<VisionObservation> exposure) {
+  /** 同一次曝光只查一次历史。确认依据用融合前的估计，各相机按自己的标准差修正。 */
+  void addVisionObservation(List<VisionObservation> exposure) {
     double time = exposure.getFirst().timestampSeconds();
-
-    if (time < resetTime) {
-      return reject(exposure, "BeforeReset");
-    }
-
     var historical = samplePose(time);
 
     if (historical.isEmpty()) {
-      return reject(exposure, "NoOdometryHistory");
+      for (var observation : exposure) {
+        recordOutsideHistory(observation);
+      }
+
+      return;
     }
 
     var decision = Decision.FUSE_ONLY;
@@ -137,14 +115,30 @@ final class DrivePoseEstimator {
     }
 
     if (decision.initialize()) {
-      initializeFromVision(exposure, decision);
-    } else {
-      fuseExposure(exposure, decision);
+      reset(decision.confirmedBy().pose());
+    }
+
+    for (var observation : exposure) {
+      // 初始化已重置历史。同组其余相机只参与互证，不能再用旧曝光修正新位置。
+      if (!decision.initialize()) {
+        fuseObservation(observation);
+      } else if (observation != decision.confirmedBy()) {
+        recordOutsideHistory(observation);
+        continue;
+      }
+
+      acceptedVision++;
+
+      if (observation == decision.confirmedBy()) {
+        recordDecision(observation.source(), decision.reason());
+        confirmedByThisCycle = observation.source();
+      } else {
+        recordDecision(observation.source(), "Accepted");
+      }
     }
 
     lastVision = Math.max(lastVision, time);
-    log();
-    return decision.reason();
+    Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
   }
 
   void reset(Pose2d pose) {
@@ -153,7 +147,6 @@ final class DrivePoseEstimator {
     resetTime = clock.getAsDouble();
     confirmation.confirm();
     history.clear();
-    headingHistory.clear();
     lastVision = Double.NEGATIVE_INFINITY;
   }
 
@@ -162,6 +155,9 @@ final class DrivePoseEstimator {
         fused.getEstimatedPosition(),
         new ChassisVelocities(velocity.vx, velocity.vy, velocity.omega),
         timestamp,
+        healthy,
+        healthy && confirmation.isConfirmed(),
+        odometry.getPose(),
         quality());
   }
 
@@ -169,44 +165,36 @@ final class DrivePoseEstimator {
     return healthy;
   }
 
-  boolean precise() {
-    // 航向独立和观测新鲜都不能单独证明当前场地位置可信。
-    return healthy && confirmation.isConfirmed();
-  }
-
+  // WPILib 会把越界查询夹到首末点。相机要用曝光当时的历史，不能借最近的一帧。
   Optional<Pose2d> samplePose(double time) {
-    return sample(history, time);
+    var samples = history.getInternalBuffer();
+
+    if (samples.isEmpty() || time < samples.firstKey() || time > samples.lastKey()) {
+      return Optional.empty();
+    }
+
+    return history.getSample(time);
   }
 
-  Optional<Rotation2d> sampleHeading(double time) {
-    return sample(headingHistory, time);
-  }
-
-  /** 只靠轮组和陀螺仪积分出的位姿，随快照交给 PoseState 作对照。 */
-  Pose2d odometryPose() {
-    return odometry.getPose();
-  }
-
-  // VISION 表示近期接纳过视觉观测。精确对位看 precise()，健康的里程计也能维持已确认的场地基准。
-  private DriveStateSnapshot.Quality quality() {
+  // VISION 表示近期接纳过视觉观测。精确对位看快照的 precise，健康的里程计也能维持已确认的场地基准。
+  private Quality quality() {
     if (!healthy) {
-      return DriveStateSnapshot.Quality.UNAVAILABLE;
+      return Quality.UNAVAILABLE;
     }
     if (clock.getAsDouble() - lastVision < VISION_FRESH_SECONDS) {
-      return DriveStateSnapshot.Quality.VISION;
+      return Quality.VISION;
     }
     if (confirmation.isConfirmed()) {
-      return DriveStateSnapshot.Quality.SEEDED;
+      return Quality.SEEDED;
     }
 
-    return DriveStateSnapshot.Quality.ODOMETRY;
+    return Quality.ODOMETRY;
   }
 
   private void interruptHistory(boolean canRecheck) {
     confirmation.interrupt(canRecheck);
     lastVision = Double.NEGATIVE_INFINITY;
     history.clear();
-    headingHistory.clear();
   }
 
   /** 各样本数组长度应该一致；这是真实和仿真 IO 的保证，回放日志不一定满足。 */
@@ -222,11 +210,7 @@ final class DrivePoseEstimator {
     for (int s = 0; s < inputs.sampleTimestamps.length; s++) {
       double time = inputs.sampleTimestamps[s];
 
-      if (!healthy
-          || !inputs.sampleValid[s]
-          || time <= timestamp
-          || time < resetTime
-          || time > now + .01) {
+      if (!inputs.sampleValid[s] || time <= timestamp || time < resetTime || time > now + .01) {
         rejectedSamples++;
         continue;
       }
@@ -241,10 +225,9 @@ final class DrivePoseEstimator {
       positions = moduleSample(inputs, s);
       heading = new Rotation2d(inputs.sampleYawRadians[s]);
       timestamp = time;
-      fused.updateWithTime(time, heading, positions);
+      var estimate = fused.updateWithTime(time, heading, positions);
       odometry.update(heading, positions);
-      history.addSample(time, fused.getEstimatedPosition());
-      headingHistory.addSample(time, fused.getEstimatedPosition().getRotation());
+      history.addSample(time, estimate);
     }
   }
 
@@ -261,61 +244,7 @@ final class DrivePoseEstimator {
     return sample;
   }
 
-  /** 超出历史范围或失联时返回空，由调用方处理。 */
-  private <T extends Interpolatable<T>> Optional<T> sample(
-      TimeInterpolatableBuffer<T> buffer, double time) {
-    var values = buffer.getInternalBuffer();
-
-    if (!healthy || values.isEmpty() || time < values.firstKey() || time > values.lastKey()) {
-      return Optional.empty();
-    }
-
-    return buffer.getSample(time);
-  }
-
-  private String reject(List<VisionObservation> exposure, String reason) {
-    for (var observation : exposure) {
-      recordDecision(observation.source(), reason);
-    }
-
-    return reason;
-  }
-
-  private void initializeFromVision(List<VisionObservation> exposure, Decision decision) {
-    var seed = decision.confirmedBy();
-    reset(seed.pose());
-    acceptedVision++;
-    recordDecision(seed.source(), decision.reason());
-    confirmedByThisCycle = seed.source();
-
-    // 重置已清空历史。其他相机参与了交叉检查，但不能再用重置前的曝光修正新位置。
-    for (var observation : exposure) {
-      if (observation != seed) {
-        String reason = "NoOdometryHistory";
-
-        if (observation.timestampSeconds() < resetTime) {
-          reason = "BeforeReset";
-        }
-
-        recordDecision(observation.source(), reason);
-      }
-    }
-  }
-
-  private void fuseExposure(List<VisionObservation> exposure, Decision decision) {
-    for (var observation : exposure) {
-      fuseObservation(observation);
-      acceptedVision++;
-
-      if (observation == decision.confirmedBy()) {
-        recordDecision(observation.source(), decision.reason());
-        confirmedByThisCycle = observation.source();
-      } else {
-        recordDecision(observation.source(), "Accepted");
-      }
-    }
-  }
-
+  /** 同一次曝光里的各个观测分别使用自己的平移和航向标准差。 */
   private void fuseObservation(VisionObservation observation) {
     // IMU 辅助求解的视觉航向与陀螺仪相关，只融合平移。
     double yawStdDev = 1e6;
@@ -328,15 +257,14 @@ final class DrivePoseEstimator {
         observation.pose(),
         observation.timestampSeconds(),
         VecBuilder.fill(observation.xyStdDev(), observation.xyStdDev(), yawStdDev));
-
-    // 视觉修正立即反映在 current()。采样历史只在 updateSamples 写入，保留当时的估计。
   }
 
-  /** 融合过程的诊断。位姿本身的状态日志由 PoseState 在收到快照时记录。 */
-  private void log() {
-    Logger.recordOutput("Drive/FusionParameters", parameters);
-    Logger.recordOutput("Drive/RejectedSamples", rejectedSamples);
-    Logger.recordOutput("Drive/AcceptedVision", acceptedVision);
+  private void recordOutsideHistory(VisionObservation observation) {
+    if (observation.timestampSeconds() < resetTime) {
+      recordDecision(observation.source(), "BeforeReset");
+    } else {
+      recordDecision(observation.source(), "NoOdometryHistory");
+    }
   }
 
   private void recordDecision(String source, String reason) {

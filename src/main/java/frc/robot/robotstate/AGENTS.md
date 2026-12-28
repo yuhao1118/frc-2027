@@ -20,7 +20,7 @@
 - 发布用一个方法，每周期调用一次。来源能主动推送时用 `accept(快照)`；来源只能被读取时用 `update()`，由状态类从构造时注入的供应者取数。
 - 读取用 `get...()`、`is...()` 一类的方法，返回最新一份的值或不可变副本。读取不改变状态，也不触发计算来源。
 - 日志在发布时记录，放在 `RobotState/<状态名>/` 下。通常每周期一条，`HealthState` 等按变化记录的字段以[日志契约](../../../../../../docs/reference/logging.md)为准。日志键改名时同步 AdvantageScope 布局和文档。
-- 快照类型定义在生产方的包里，例如 `DriveStateSnapshot` 在 `subsystems/drive/`。状态类不定义生产方的数据。
+- 发布和读取共用同一份快照。仅用于状态发布的数据放在对应状态类里，例如 `PoseState.Snapshot`。生产方已有合用的结果类型时直接传入。
 
 ## 使用方式
 
@@ -28,12 +28,7 @@
 
 ```java
 public void publishState() {
-  var current = poseEstimator.current();
-  poseState.accept(
-      new DriveStateSnapshot(
-          current.pose(), current.velocity(), current.timestamp(),
-          poseEstimator.healthy(), poseEstimator.precise(),
-          poseEstimator.odometryPose(), current.quality()));
+  poseState.accept(poseEstimator.current());
 }
 ```
 

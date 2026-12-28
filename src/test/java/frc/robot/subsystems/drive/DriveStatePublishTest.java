@@ -8,6 +8,7 @@ import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.vision.VisionObservation;
 import frc.robot.support.FakeDriveIO;
+import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
@@ -67,7 +68,7 @@ class DriveStatePublishTest {
       var seed =
           new VisionObservation(observed, captureTime, .1, .1, HeadingSource.MULTI_TAG, "front");
 
-      assertEquals("InitialMultiTagSeed", drive.addVisionObservation(seed));
+      drive.addVisionObservation(List.of(seed));
       assertEquals(Pose2d.ZERO, poseState.getPose());
 
       drive.publishState();
@@ -76,7 +77,7 @@ class DriveStatePublishTest {
       // 被拒绝的观测不改变状态。
       var rejected =
           new VisionObservation(Pose2d.ZERO, 0, .1, .1, HeadingSource.MULTI_TAG, "front");
-      assertEquals("BeforeReset", drive.addVisionObservation(rejected));
+      drive.addVisionObservation(List.of(rejected));
 
       drive.publishState();
       assertEquals(observed, poseState.getPose());

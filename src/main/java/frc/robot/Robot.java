@@ -96,7 +96,7 @@ public class Robot extends LoggedOpModeRobot {
   private record Configs(
       DriveConfig drive, VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
 
-  // 实车按代号选配置。SIM 和 REPLAY 共用 CombatA 基线，只有 SIM 可覆盖底盘输出模式。
+  // 实车按代号选配置。SIM 和 REPLAY 共用 CombatA 的双电压基线。
   private static Configs configsFor(Mode mode) {
     DriveConfig drive;
     VisionConfig vision;
@@ -109,12 +109,7 @@ public class Robot extends LoggedOpModeRobot {
       lights = LightsConfig.combatB();
       elevator = ElevatorConfig.combatB();
     } else {
-      if (mode == Mode.SIM) {
-        drive = DriveConfig.simulation();
-      } else {
-        drive = DriveConfig.combatA();
-      }
-
+      drive = DriveConfig.combatA();
       vision = VisionConfig.combatA();
       lights = LightsConfig.combatA();
       elevator = ElevatorConfig.combatA();
@@ -127,7 +122,7 @@ public class Robot extends LoggedOpModeRobot {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
     Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
-    Logger.recordMetadata("DriveControl", configs.drive.control().toString());
+    Logger.recordMetadata("DriveControl", "drive=Voltage, steer=Voltage");
     Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");
     Logger.recordMetadata(
         "CoordinateFrame",

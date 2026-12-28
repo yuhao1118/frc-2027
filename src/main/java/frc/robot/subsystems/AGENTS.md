@@ -17,7 +17,7 @@
 
 各机构共用、和赛题无关的代码放在 `frc/robot/lib/` 下，按用途分包，不放回 `subsystems/`：`lib/hardware/reset/LimitReset` 和 `AbsoluteEncoderReset` 是复位类，`PositionReset` 是它们共用的接口。独立模型用的 [HardStopSim](../../../../../../simulation/core/src/main/java/org/frcsim/physics/HardStopSim.java) 归仿真库，主工程不引用。
 
-RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行模式调用各模块的 Assembly，唯一的构造器接收装配好的模块（`RobotContainer.Modules`），负责连接数据流、周期入口与关闭协调；测试用替身 IO 建好模块后走同一个构造器，不另写连接逻辑。手柄绑定在 `controls/ControlBindings`，寻路装配在 `PathfindingAssembly`，练习编排在 `opmode/utility/pathfinding/`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
+RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行模式调用各模块的 Assembly，唯一的构造器接收装配好的模块（`RobotContainer.Modules`），负责连接数据流、周期入口与关闭协调；测试用替身 IO 建好模块后走同一个构造器，不另写连接逻辑。手柄绑定在 `controls/ControlBindings`，寻路装配在 `PathfindingAssembly`，练习编排在 `opmode/auto/`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
 机构向上层流程提供基础命令和状态查询。基础命令用 `Mechanism.run(...)` 创建并声明占用本机构，每周期怎么动、何时到位、何时超时、何时出故障都写在命令里（例如去某个位置、保持、停止）；状态查询只提供上层流程要读的（例如是否出故障、位置读数），判断写在机构里。带时间的判断（例如稳定一段时间才算到位、运动超时）用 WPILib 现成的 `Debouncer`、`Timer`，不自己计时。写法见 [Mechanism.java.template](../../../../../../docs/reference/templates/Mechanism.java.template)。
 

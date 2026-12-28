@@ -2,9 +2,7 @@
 // 轮组顺序固定 FL、FR、BL、BR，时间戳统一使用 WPILib 秒。
 package frc.robot.subsystems.drive;
 
-import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
 import frc.robot.lib.hardware.ctre.TalonFXPower;
-import frc.robot.subsystems.drive.DriveConfig.DriveControl;
 import java.util.Arrays;
 import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
@@ -49,7 +47,6 @@ public interface DriveIO extends AutoCloseable {
     public String[] controlMode = new String[8];
     public String[] controllerSetup = new String[8];
     public boolean setupVerified;
-    public boolean controlFault;
 
     // 每台电机按扭矩电流、参考、误差、控制模式连续记录四项。时间戳用于检查各项新鲜度。
     public double[] feedbackTimestampSeconds = new double[32];
@@ -89,7 +86,6 @@ public interface DriveIO extends AutoCloseable {
     public double nativeTimestampSeconds;
     public boolean[] sampleValid = new boolean[0];
     public int droppedSamples;
-    public int malformedSamples;
     public double batteryVolts = 12;
 
     // DAQ 记录一组九路，回放从展开的批次取同一组。两处都不能用错时样本标定。
@@ -103,34 +99,23 @@ public interface DriveIO extends AutoCloseable {
       return true;
     }
 
-    /** 控制帧允许稍后到达，设备配置、数组形状和信号时效从第一拍就要有效。 */
-    boolean closedLoopReady(double now, DriveControl control, boolean checkMode) {
+    /** 响应试验先等反馈到齐，闭环切换完成后再核对八台电机的实际电压模式。 */
+    boolean closedLoopReady(double now, boolean checkMode) {
       if (!setupVerified || !feedbackValid(now)) {
         return false;
       }
+      if (!checkMode) {
+        return true;
+      }
 
-      return !checkMode || matchesClosedLoopModes(control);
-    }
-
-    /** 只看日志中的实际模式，电压允许设备按许可使用或回退 FOC，电流不允许回退。 */
-    private boolean matchesClosedLoopModes(DriveControl control) {
       for (int i = 0; i < 4; i++) {
         String drive = controlMode[i];
         String steer = controlMode[i + 4];
 
-        if (control.drive() == ClosedLoopOutputType.TorqueCurrentFOC) {
-          if (!"VelocityTorqueCurrentFOC".equals(drive)) {
-            return false;
-          }
-        } else if (!"VelocityVoltage".equals(drive) && !"VelocityVoltageFOC".equals(drive)) {
+        if (!"VelocityVoltage".equals(drive) && !"VelocityVoltageFOC".equals(drive)) {
           return false;
         }
-
-        if (control.steer() == ClosedLoopOutputType.TorqueCurrentFOC) {
-          if (!"PositionTorqueCurrentFOC".equals(steer)) {
-            return false;
-          }
-        } else if (!"PositionVoltage".equals(steer) && !"PositionVoltageFOC".equals(steer)) {
+        if (!"PositionVoltage".equals(steer) && !"PositionVoltageFOC".equals(steer)) {
           return false;
         }
       }
@@ -138,7 +123,7 @@ public interface DriveIO extends AutoCloseable {
       return true;
     }
 
-    /** 调校与电流闭环要求八个设备都能给出信号，缺测时拒绝运行。 */
+    /** 响应试验要求八台设备都能给出近期闭环反馈。 */
     public boolean feedbackValid(double now) {
       if (moduleVelocities.length != 4
           || feedbackStatus.length != 32
@@ -187,8 +172,6 @@ public interface DriveIO extends AutoCloseable {
   default void setSupplyLimits(OptionalDouble drive, OptionalDouble steer) {}
 
   default void updateInputs(DriveIOInputs inputs) {}
-
-  default void setVelocity(ChassisVelocities velocity) {}
 
   default void setModuleTargets(SwerveModuleVelocity[] targets, double[] forceX, double[] forceY) {}
 

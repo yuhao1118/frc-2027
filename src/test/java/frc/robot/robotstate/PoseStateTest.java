@@ -4,7 +4,7 @@ package frc.robot.robotstate;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.subsystems.drive.DriveStateSnapshot;
+import frc.robot.robotstate.PoseState.Snapshot;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
@@ -15,11 +15,10 @@ class PoseStateTest {
   private final PoseState poseState = new PoseState(() -> now);
 
   // 一份快照：位姿由参数给出，速度由参数给出，可用时质量记为 VISION。
-  private static DriveStateSnapshot snapshot(
+  private static Snapshot snapshot(
       Pose2d pose, ChassisVelocities velocity, double time, boolean healthy, boolean precise) {
-    var quality =
-        healthy ? DriveStateSnapshot.Quality.VISION : DriveStateSnapshot.Quality.UNAVAILABLE;
-    return new DriveStateSnapshot(pose, velocity, time, healthy, precise, pose, quality);
+    var quality = healthy ? PoseState.Quality.VISION : PoseState.Quality.UNAVAILABLE;
+    return new Snapshot(pose, velocity, time, healthy, precise, pose, quality);
   }
 
   // 发布一份可用的快照：位姿在原点，速度由参数给出，采样时刻等于当前时钟。

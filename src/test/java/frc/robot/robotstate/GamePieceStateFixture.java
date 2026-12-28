@@ -3,7 +3,7 @@
 package frc.robot.robotstate;
 
 import frc.robot.robotstate.GamePieceState.Source;
-import frc.robot.subsystems.drive.DriveStateSnapshot;
+import frc.robot.robotstate.PoseState.Snapshot;
 import java.util.List;
 import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.Logger;
@@ -134,9 +134,9 @@ public final class GamePieceStateFixture {
   }
 
   // 把场景里的机器人位姿发布成一份位姿状态快照。
-  static DriveStateSnapshot poseSnapshot(Pose2d pose) {
-    return new DriveStateSnapshot(
-        pose, new ChassisVelocities(), 0, true, true, pose, DriveStateSnapshot.Quality.VISION);
+  static Snapshot poseSnapshot(Pose2d pose) {
+    return new Snapshot(
+        pose, new ChassisVelocities(), 0, true, true, pose, PoseState.Quality.VISION);
   }
 
   static Pose2d robotPose(FixtureInputs inputs) {
