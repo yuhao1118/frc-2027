@@ -1,4 +1,4 @@
-// 装配时读取 Choreo v3 编辑点与约束，不读取解算采样。
+// 由任务入口读取 Choreo v3 编辑点与约束，不读取解算采样。
 // 文件内容或读取错误作为原始输入，回放按相同规则解析。
 package frc.robot.pathplanning.input;
 
@@ -7,7 +7,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
-import frc.robot.pathplanning.input.RouteGoal.Point;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -20,6 +19,20 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Filesystem;
 
 public final class ChoreoWaypoints {
+  // pose 中的旋转是车头方向。任务可另外指定过门切向，缺省时由前后点推导。
+  public record Point(
+      Pose2d pose,
+      boolean face,
+      boolean stop,
+      double maxSpeed,
+      double maxAccel,
+      int extraTurns,
+      Rotation2d tangent) {
+    public Point withTangent(Rotation2d direction) {
+      return new Point(pose, face, stop, maxSpeed, maxAccel, extraTurns, direction);
+    }
+  }
+
   @AutoLog
   public static class EditorInputs {
     public String source = "";
@@ -28,7 +41,7 @@ public final class ChoreoWaypoints {
 
   private ChoreoWaypoints() {}
 
-  /** 每次装配只读取一次，回放从源日志恢复编辑值。 */
+  /** 构造 OpMode 时读取一次，回放从源日志恢复编辑值。 */
   public static List<Point> load(String name) {
     var inputs = new EditorInputsAutoLogged();
 
@@ -149,7 +162,7 @@ public final class ChoreoWaypoints {
                 Math.round((heading - pose.getRotation().getRadians()) / (2 * Math.PI)));
       }
 
-      result.add(new Point(pose, face, stops[i], speed[i], accel[i], turns));
+      result.add(new Point(pose, face, stops[i], speed[i], accel[i], turns, null));
     }
 
     return List.copyOf(result);

@@ -12,13 +12,12 @@ import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.path.RotationTarget;
 import com.pathplanner.lib.path.Waypoint;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
-import frc.robot.pathplanning.input.NavigationGrid;
-import frc.robot.pathplanning.input.RouteGoal;
-import frc.robot.pathplanning.input.RouteGoal.Point;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiPredicate;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -26,24 +25,24 @@ import org.wpilib.math.geometry.Translation2d;
 final class GatePathBuilder {
   private record Leg(int anchor, Rotation2d outgoing, PathConstraints limits) {}
 
-  private final NavigationGrid map;
+  final BiPredicate<Translation2d, Translation2d> canTraverse;
   private final PathConstraints limits;
-  private final RouteGoal goal;
+  private final List<Point> waypoints;
   private final int passedBeforeSegment;
   private final List<PathPoint> points = new ArrayList<>();
   private final List<Leg> legs = new ArrayList<>();
 
   GatePathBuilder(
-      NavigationGrid map, PathConstraints limits, RouteGoal goal, int passed, Translation2d start) {
-    this.map = map;
+      List<Point> waypoints,
+      int passed,
+      Translation2d start,
+      PathConstraints limits,
+      BiPredicate<Translation2d, Translation2d> canTraverse) {
+    this.waypoints = waypoints;
     this.limits = limits;
-    this.goal = goal;
+    this.canTraverse = canTraverse;
     passedBeforeSegment = passed;
     points.add(new PathPoint(start));
-  }
-
-  RouteGoal goal() {
-    return goal;
   }
 
   boolean startStillValid(Pose2d pose) {
@@ -60,11 +59,11 @@ final class GatePathBuilder {
   }
 
   Point finish() {
-    return goal.points().get(connectedGates() - 1);
+    return waypoints.get(connectedGates() - 1);
   }
 
   Pose2d nextGoal() {
-    return goal.points().get(connectedGates()).pose();
+    return waypoints.get(connectedGates()).pose();
   }
 
   Translation2d end() {
@@ -72,21 +71,21 @@ final class GatePathBuilder {
   }
 
   private Rotation2d gateTangent(Translation2d from, Translation2d to, Point point) {
-    if (!goal.tangents().isEmpty()) {
-      return goal.tangents().get(connectedGates());
+    if (point.tangent() != null) {
+      return point.tangent();
     }
     if (point.stop()) {
       return to.minus(from).getAngle().orElseThrow();
     }
 
-    var after = goal.points().get(connectedGates() + 1).pose().getTranslation();
+    var after = waypoints.get(connectedGates() + 1).pose().getTranslation();
     return after.minus(from).getAngle().orElseThrow();
   }
 
   // 普通门两侧共用切向。路径切向独立于轮组平移时车头的朝向。
   boolean tryDirect() {
     var from = end();
-    var point = goal.points().get(connectedGates());
+    var point = waypoints.get(connectedGates());
     var to = point.pose().getTranslation();
     double length = from.getDistance(to);
 
@@ -126,7 +125,7 @@ final class GatePathBuilder {
   }
 
   boolean tryDetour(Translation2d[] positions) {
-    var point = goal.points().get(connectedGates());
+    var point = waypoints.get(connectedGates());
     int last = positions.length - 1;
 
     if (positions[last].getDistance(positions[last - 1]) < 1e-6) {
@@ -156,7 +155,7 @@ final class GatePathBuilder {
       var to = positions[i];
       var delta = to.minus(from);
 
-      if (delta.getNorm() < 1e-6 || !goal.canTraverse(map, from, to)) {
+      if (delta.getNorm() < 1e-6 || !canTraverse.test(from, to)) {
         return false;
       }
 
@@ -170,13 +169,19 @@ final class GatePathBuilder {
     }
 
     int index = connectedGates();
-    var approach = goal.intervalLimits(index, limits);
+    var gate = waypoints.get(index);
+    var prior = waypoints.get(Math.max(0, index - 1));
+    // 区间两端同时限速。即使从中途停车门重新出发，上一门的约束也生效。
+    var approach =
+        new PathConstraints(
+            Math.min(limits.maxVelocityMPS(), Math.min(prior.maxSpeed(), gate.maxSpeed())),
+            Math.min(limits.maxAccelerationMPSSq(), Math.min(prior.maxAccel(), gate.maxAccel())),
+            limits.maxAngularVelocityRadPerSec(),
+            limits.maxAngularAccelerationRadPerSecSq());
 
     for (int i = 1; i < positions.length; i++) {
       points.add(new PathPoint(positions[i], null, approach));
     }
-
-    var gate = goal.points().get(index);
 
     if (gate.face()) {
       points.getLast().rotationTarget = new RotationTarget(index, gate.pose().getRotation());
@@ -199,7 +204,7 @@ final class GatePathBuilder {
       var incoming = first.minus(origin).getAngle().orElseThrow();
       var outgoing = points.get(2).position.minus(first).getAngle().orElseThrow();
 
-      if (!goal.canTraverse(map, origin, first)
+      if (!canTraverse.test(origin, first)
           || Math.abs(incoming.minus(outgoing).getRadians()) > Math.PI / 4) {
         throw new IllegalArgumentException("start moved");
       }
@@ -217,7 +222,7 @@ final class GatePathBuilder {
     for (var leg : legs) {
       int index = passedBeforeSegment + gates.size();
       int number = index + 1;
-      var target = goal.points().get(index);
+      var target = waypoints.get(index);
       var state = path.getState(leg.anchor());
 
       if (target.face()

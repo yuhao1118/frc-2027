@@ -116,15 +116,17 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 `RobotContainer` 构造时调用 [ControlBindings.install](src/main/java/frc/robot/controls/ControlBindings.java)，安装默认驾驶和全局按钮绑定。`DriverControls` 对已记录的按键仲裁一次。对位命令启动时按已知联盟冻结目标，未知联盟时停车。
 
-`DirectDriveToPose` 与 `AssistDriveAlongLine` 共用 [DriveCommands.applyMotion](src/main/java/frc/robot/commands/drive/DriveCommands.java)。直接对位发速后判到位或超时。沿线辅助先查接管和超时，再用驾驶员进退后的剩余速度修正侧偏。
+`DirectDriveToPose` 与 `AssistDriveAlongLine` 共用 [DriveCommands](src/main/java/frc/robot/commands/drive/DriveCommands.java) 的到位容差和持稳计时。两者都先查接管和超时。沿线辅助用驾驶员进退后的剩余速度修正侧偏。
 
 ### 实时寻路
 
-`RobotContainer` 接好 [PathfindingAssembly](src/main/java/frc/robot/PathfindingAssembly.java)、同一张地图与两个目标。地图终点由 Back 和单点 Auto 共用。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 在装配时读取 Choreo 门序。地图布有软桩时，再用桩位与前后门推导绕桩切向，限制通过区域。通用库依赖地图查询接口和机器人传入的数值。
+`RobotContainer` 接好 [PathfindingAssembly](src/main/java/frc/robot/PathfindingAssembly.java) 和地图。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 定义终点，Back 用同一坐标。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 构造时读取 Choreo 门序。地图布有软桩时，再用桩位与前后门推导绕桩切向，限制通过区域。通用库依赖地图查询接口和机器人传入的数值。
 
-1. [单点](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)直接继承 [RobotOpMode](src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时预览，启动时先调度根图，再调度一条 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)，关闭时清预览。命令取当拍实测，不重置定位。三桩在启动时读一次两个原生 Tunable，记录供同版回放，再将数值交给跟随器。
-2. [RoutePlanner.start](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 交付近点参考，或进入逐拍 `poll`。单目标等候选，带门任务只建到下一次停车。三者都交回一个到下次停车的 `TrajectorySegment`。
-3. [GatedTrajectoryFollower.step](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 推相位、采样、算场地速度、判门。命令用同一拍结果查通行、跟偏和方向，再将通过的门号通知 OpMode。只有还要运动时才转车体系发速。Drive 负责离散化与最终轮力。
+近点对位由 [ControlBindings](src/main/java/frc/robot/controls/ControlBindings.java) 直接选 [DirectDriveToPose](src/main/java/frc/robot/commands/drive/DirectDriveToPose.java)，只在已确认净空处使用。需要绕障时，调用方选择以下流程。
+
+1. 两个练习 Auto 直接继承 [RobotOpMode](src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时预览，启动时先调度根图，再按任务调度 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java) 或 [PathfindThroughPoses](src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)，关闭时清预览。命令取当拍实测，不重置定位。三桩在启动时读一次两个原生 Tunable，记录供同版回放，再将数值交给跟随器。
+2. [RoutePlanner.start](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 接收 `Pose2d` 或带方向、约束的有序点。单点始终提交搜索，多点逐门建到下次停车。[PathfindCommand](src/main/java/frc/robot/commands/drive/PathfindCommand.java) 等待时停车，每拍 `poll` 取回 `TrajectorySegment`。
+3. [GatedTrajectoryFollower.step](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 推进相位、采样和判门。[PoseController](src/main/java/frc/robot/pathplanning/follower/PoseController.java) 接收当前位姿和 `PathPlannerTrajectoryState`，返回场地速度。近点使用零前馈的静止参考，单点和多点使用轨迹采样。命令用同一拍结果查通行、跟偏和方向，再将通过的门号通知 OpMode。只有还要运动时才转车体系发速。Drive 负责离散化与最终轮力。
 4. 停车门持稳后从实测位置生成下一段。正赛若要等机构再出发，在该停车点结束一趟，由 OpMode 等本次请求就绪。正常、故障与取消都经 `onExit` 停车。具体限制见[寻路规则](src/main/java/frc/robot/pathplanning/AGENTS.md)。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。

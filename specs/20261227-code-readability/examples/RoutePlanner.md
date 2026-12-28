@@ -1,28 +1,30 @@
-# 用目标选择建段方式
+# 单点搜索，多点逐门连接
 
-**r18 实现。** [r14 源码](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) · [原生搜索对照](../research.md#原生搜索负责到哪里) · [通行与速度](TrajectoryGenerator.md) · [发速和取消](PathfindToPose.md)
+**r20 实现。** [r14 源码](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) · [原生搜索对照](../research.md#原生搜索负责到哪里) · [通行与速度](TrajectoryGenerator.md) · [发速和取消](PathfindToPose.md)
 
 [RoutePlanner](../../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 的输入是一趟要求、已经停过的门号和**此刻实测位置**。输出只需表达等一拍、无法建段或拿到一段。去掉原来给命令读的拒因查询。上游只决定等、停或走。
 
 ## 入口
 
-这里保留现在的 `start`。用哪种方法生成参考，在此决定一次。
+调用方选命令，选了寻路就按输入类型调用 `start`，两种入口都由 `poll` 交付轨迹。
 
 ```java
-public Poll start(RouteGoal goal, int passed, Pose2d pose) {
-  if (goal.requiresWaypoints()) {
-    path = new GatePathBuilder(map, model.limits(), goal, passed, pose.getTranslation());
-  } else if (goal.nearby(pose)) {
-    return new Ready(new TrajectorySegment(pose, goal.target(), model.limits()));
-  } else {
-    grid.submit(pose.getTranslation(), goal.target(), List.of());
-  }
+public void start(Pose2d start, Pose2d target) {
+  grid.submit(start.getTranslation(), target, null);
+}
 
-  return Signal.WAITING;
+// 只连接到下一个停车门。续段从实测位置开始，全程门号保持不变。
+public void start(
+    Pose2d start,
+    List<Point> waypoints,
+    int passed,
+    BiPredicate<Translation2d, Translation2d> canTraverse) {
+  path =
+      new GatePathBuilder(waypoints, passed, start.getTranslation(), model.limits(), canTraverse);
 }
 ```
 
-1. **附近有一个停车点。** 对没有编辑门的目标，距离不超过 0.40 m 时当拍返回近点段。起步已验证整条直线净距，后续仍做实测和参考检查。
+1. **已知净空的近点对位。** [手柄绑定](../../../src/main/java/frc/robot/controls/ControlBindings.java) 选 `DirectDriveToPose`，不进入寻路器。
 2. **练习场从 (5, 4) 去 (15.2, 4)。** `grid.submit` 就是直接提交给 PathPlanner。`beforeScheduler → planner.readInputs` 每拍最多接一份原始点列。REPLAY 恢复同拍输入。接下来只把有效的候选送去[接入、平滑、验线和定时](TrajectoryGenerator.md#单点绕障)。失败等新候选，绝不直穿障碍。
 3. **按 16 门走三桩。** `GatePathBuilder.tryDirect` 让 PathPlanner 按两端切向连一段贝塞尔曲线，整段过不了才绕障。常规 16 门连成一条路径，共同定时。第 2 门若直接用两点搜索，实测首候选末向会偏 45°，不能向前穿门。
 
@@ -82,7 +84,7 @@ private Poll pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
       grid.finishSearch();
     }
   } else if (!path.tryDirect()) {
-    grid.submit(path.end(), path.nextGoal(), path.goal().excludedCells());
+    grid.submit(path.end(), path.nextGoal(), path.canTraverse);
   }
 
   return Signal.WAITING;
@@ -101,11 +103,11 @@ boolean complete() {
 }
 
 Point finish() {
-  return goal.points().get(connectedGates() - 1);
+  return waypoints.get(connectedGates() - 1);
 }
 ```
 
-| 场景 | r14 | r18 |
+| 场景 | r14 | r19 |
 | --- | --- | --- |
 | 只有末门停车的三桩 | 16 次接门、一次定时、多圈交接再让出一拍 | 相同。每门保持全程序号，16 门连续通过，末门停稳 |
 | 测试中第 1、2 门都停车 | 第一次规划建 1、2，只用 1。停车后又建 2 | 一拍接 1、下一拍交付。停稳后以实测位置和速度 `start(goal, 1, pose)`，同理只建 2 |

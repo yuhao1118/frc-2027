@@ -13,7 +13,7 @@ import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldTransforms;
-import frc.robot.pathplanning.input.RouteGoal;
+import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.lights.Lights;
@@ -42,8 +42,7 @@ public final class ControlBindings {
       FieldAssembly layout,
       Lights lights,
       Superstructure superstructure,
-      PathfindingAssembly pathfinding,
-      RouteGoal mapGoal) {
+      PathfindingAssembly pathfinding) {
     var drive = pathfinding.drive();
     var poseState = pathfinding.poseState();
     var alliance = pathfinding.alliance();
@@ -96,10 +95,14 @@ public final class ControlBindings {
       }
     }
 
-    if (pathfinding.planner().map().ready()) {
+    var map = pathfinding.planner().map();
+
+    if (map.ready()) {
+      var target = PracticeNavigateToGoalOpMode.target(map);
       controls.enablePathfind();
       new Trigger(() -> controls.assist() == Assist.PATHFIND)
-          .whileTrue(new PathfindToPose(pathfinding, mapGoal, controls));
+          .whileTrue(
+              new PathfindToPose(pathfinding, PracticeNavigateToGoalOpMode.NAME, target, controls));
     }
   }
 

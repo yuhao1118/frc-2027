@@ -11,6 +11,7 @@ import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.NavigationGrid;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
@@ -46,7 +47,10 @@ final class GridSearch {
     }
   }
 
-  void submit(Translation2d position, Pose2d target, List<Translation2d> exclusions) {
+  void submit(
+      Translation2d position,
+      Pose2d target,
+      BiPredicate<Translation2d, Translation2d> canTraverse) {
     searchStart = position;
     searchGoal = target;
 
@@ -55,8 +59,22 @@ final class GridSearch {
     }
 
     var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
-    addSearchObstacles(guards, margins);
-    addSearchObstacles(guards, exclusions);
+    for (var cell : margins) {
+      addObstacle(guards, cell);
+    }
+
+    // 只有门间直连失败才需要为搜索排除任务禁区。正常直连不扫描整张图。
+    if (canTraverse != null) {
+      for (int row = 1; row < map.rows() - 1; row++) {
+        for (int col = 1; col < map.columns() - 1; col++) {
+          var center = map.cellCenter(col, row);
+
+          if (map.isCellFree(col, row) && !canTraverse.test(center, center)) {
+            addObstacle(guards, center);
+          }
+        }
+      }
+    }
 
     try {
       search.setDynamicObstacles(guards, searchStart);
@@ -69,15 +87,9 @@ final class GridSearch {
   }
 
   // 两端相同表示单格。起终点只受原图和连续几何约束，不能被额外提示封死。
-  private void addSearchObstacles(
-      List<Pair<Translation2d, Translation2d>> guards, List<Translation2d> cells) {
-    var goal = searchGoal.getTranslation();
-
-    for (var cell : cells) {
-      if (map.sharesGridCell(cell, searchStart) || map.sharesGridCell(cell, goal)) {
-        continue;
-      }
-
+  private void addObstacle(List<Pair<Translation2d, Translation2d>> guards, Translation2d cell) {
+    if (!map.sharesGridCell(cell, searchStart)
+        && !map.sharesGridCell(cell, searchGoal.getTranslation())) {
       guards.add(Pair.of(cell, cell));
     }
   }

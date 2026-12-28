@@ -1,5 +1,5 @@
 // 纯组合根：生产入口按运行模式调用各模块的 Assembly，再用唯一的构造器连接依赖、安装绑定与寻路入口。
-// 灯效语义效果归 Lights，绑定归 ControlBindings，寻路交给 PathfindToPose，上层流程归 Superstructure。
+// 灯效语义效果归 Lights，绑定归 ControlBindings，寻路由各命令调度，上层流程归 Superstructure。
 // 全局状态（PoseState、GamePieceState）在此创建，PoseState 先于底盘装配；联盟与时间由容器统一暴露入口。
 package frc.robot;
 
@@ -10,10 +10,6 @@ import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldGrid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
-import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
-import frc.robot.opmode.auto.PracticeThreePostOpMode;
-import frc.robot.pathplanning.input.NavigationGrid;
-import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
@@ -115,9 +111,7 @@ public final class RobotContainer implements AutoCloseable {
   private final RobotComponentState robotComponentState;
 
   private final PathfindingAssembly pathfinding;
-  private final RouteGoal mapGoal;
-  private final RouteGoal threePostGoal;
-  private final RoutePlanner planner;
+  private final FieldGrid grid;
   private final GamePieceState gamePieceState;
 
   /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与寻路入口。 */
@@ -153,14 +147,12 @@ public final class RobotContainer implements AutoCloseable {
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
-    planner = modules.planner();
-    pathfinding = new PathfindingAssembly(drive, poseState, this::alliance, now(), planner);
-    var grid = modules.grid();
-    mapGoal = RouteGoal.toPose(PracticeNavigateToGoalOpMode.NAME, grid.goal());
-    threePostGoal = PracticeThreePostOpMode.loadGoal(grid);
+    grid = modules.grid();
+    pathfinding =
+        new PathfindingAssembly(drive, poseState, this::alliance, now(), modules.planner());
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
-    ControlBindings.install(controls, field, lights, superstructure, pathfinding, mapGoal);
+    ControlBindings.install(controls, field, lights, superstructure, pathfinding);
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
@@ -258,8 +250,8 @@ public final class RobotContainer implements AutoCloseable {
     return field.field();
   }
 
-  public NavigationGrid navigationGrid() {
-    return planner.map();
+  public FieldGrid navigationGrid() {
+    return grid;
   }
 
   public Drive drive() {
@@ -290,14 +282,6 @@ public final class RobotContainer implements AutoCloseable {
     return pathfinding;
   }
 
-  public RouteGoal mapGoal() {
-    return mapGoal;
-  }
-
-  public RouteGoal threePostGoal() {
-    return threePostGoal;
-  }
-
   /** 提供系统时钟。 */
   public DoubleSupplier now() {
     return Timer::getTimestamp;
@@ -323,7 +307,7 @@ public final class RobotContainer implements AutoCloseable {
 
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    planner.readInputs();
+    pathfinding.planner().readInputs();
     power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();
@@ -358,7 +342,7 @@ public final class RobotContainer implements AutoCloseable {
         vision;
         limitWriter;
         hardware) {
-      planner.cancel();
+      pathfinding.planner().cancel();
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
       scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);

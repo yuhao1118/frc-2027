@@ -5,9 +5,7 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.PathfindingAssembly;
-import frc.robot.field.NavigationFixture;
-import frc.robot.pathplanning.input.RouteGoal;
-import frc.robot.pathplanning.input.RouteGoal.Point;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PoseState.Quality;
@@ -51,7 +49,7 @@ class PathfindToPoseTest {
   private boolean precise = true;
   private ChassisVelocities speed = new ChassisVelocities();
   private Drive drive;
-  private PathfindToPose command;
+  private PathfindCommand command;
 
   @BeforeAll
   static void init() {
@@ -74,7 +72,7 @@ class PathfindToPoseTest {
   }
 
   private PathfindToPose command(PathfindingRig source) {
-    return new PathfindToPose(assembly(source), RouteGoal.toPose("map", GOAL));
+    return new PathfindToPose(assembly(source), "map", GOAL);
   }
 
   private PathfindingAssembly assembly(PathfindingRig source) {
@@ -84,15 +82,15 @@ class PathfindToPoseTest {
 
   @Test
   void gatesReportOnceAcrossAStop() {
-    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2, 0);
-    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2, 0);
-    var route =
-        RouteGoal.through("stops", List.of(first, pass, new Point(GOAL, true, true, 2, 2, 0)));
-    command = new PathfindToPose(assembly(rig), route);
-    command.setFeedback(5.5, 4.5);
+    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2, 0, null);
+    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2, 0, null);
+    var route = List.of(first, pass, new Point(GOAL, true, true, 2, 2, 0, null));
+    var path = new PathfindThroughPoses(assembly(rig), "stops", route, null);
+    path.setFeedback(5.5, 4.5);
 
     var passed = new ArrayList<Integer>();
-    command.onGatePassed(passed::add);
+    path.onGatePassed(passed::add);
+    command = path;
     start(START);
     var position = START;
     boolean stoppedAtFirst = false;
@@ -230,13 +228,20 @@ class PathfindToPoseTest {
     assertEquals(0, rig.submitted);
 
     var original = command;
-    var missing = RouteGoal.through("missing", List.of());
-    command = new PathfindToPose(assembly(rig), missing);
+    var blocked = new Pose2d(13.5, 4, Rotation2d.ZERO);
+    command = new PathfindToPose(assembly(rig), "blocked", blocked);
     start(START);
     assertStopped();
 
-    command = command(rig);
-    command.setFeedback(5, Double.NaN);
+    command = new PathfindThroughPoses(assembly(rig), "missing", List.of(), null);
+    start(START);
+    assertStopped();
+
+    var path =
+        new PathfindThroughPoses(
+            assembly(rig), "feedback", List.of(new Point(GOAL, true, true, 2, 2, 0, null)), null);
+    path.setFeedback(5, Double.NaN);
+    command = path;
     start(START);
     assertStopped();
 
@@ -337,14 +342,6 @@ class PathfindToPoseTest {
     tick(START, .02);
     tick(new Pose2d(15.1, 1.8, Rotation2d.ZERO), .03);
     assertStopped();
-
-    // 180° 航向差令有限反馈增益溢出。计算失败不能发速度。
-    int writes = io.velocityWrites;
-    command.setFeedback(5, Double.MAX_VALUE);
-    start(new Pose2d(GOAL.getTranslation(), Rotation2d.fromDegrees(180)));
-    assertStopped();
-
-    assertEquals(writes, io.velocityWrites);
   }
 
   @Test
@@ -360,74 +357,14 @@ class PathfindToPoseTest {
   }
 
   @Test
-  void shortSegmentChecksEveryCellIncludingTheCorner() {
-    var blocked = new PathfindingRig(NavigationFixture.blockedApproach());
-    assertTrue(blocked.planner.map().ready());
-
-    command = command(blocked);
-    start(new Pose2d(14.91, 3.73, Rotation2d.ZERO));
-    assertStopped();
-
-    assertEquals(0, blocked.submitted);
-  }
-
-  @Test
-  void nearbyTargetUsesTheWholeShortSegmentAndStillChecksDrift() {
+  void pathfindingAlwaysWaitsForASearchEvenCloseToTheGoal() {
     var near = new Pose2d(15.2, 3.61, Rotation2d.ZERO);
     start(near);
-    tick(near, .12);
-
-    assertTrue(scheduler.isRunning(command));
-    assertEquals(0, rig.submitted);
-
-    tick(new Pose2d(14.92, 3.75, Rotation2d.ZERO), .13);
-    assertStopped();
-    start(new Pose2d(15.2, 3.60, Rotation2d.ZERO));
-
-    assertEquals(0, rig.submitted);
-
-    scheduler.cancel(command);
-    start(new Pose2d(15.2, 3.59999, Rotation2d.ZERO));
 
     assertEquals(1, rig.submitted);
-
-    scheduler.cancel(command);
     assertTrue(io.stopped);
-  }
 
-  @Test
-  void rotationAndBriefStopsDoNotBypassFinalSettle() {
-    var rotated = new Pose2d(GOAL.getTranslation(), Rotation2d.fromDegrees(35));
-    start(rotated);
-    tick(rotated, .12);
-
-    assertTrue(scheduler.isRunning(command));
-
-    tick(GOAL, .20);
-    speed = new ChassisVelocities(.11, 0, 0);
-    tick(GOAL, .29);
-    speed = new ChassisVelocities();
-    tick(GOAL, .30);
-    tick(GOAL, .39);
-
-    assertTrue(scheduler.isRunning(command));
-
-    tick(GOAL, .41);
+    tick(near, 1.0);
     assertStopped();
-
-    assertEquals(0, rig.submitted);
-  }
-
-  @Test
-  void sameCellCorrectionHasItsOwnTimeout() {
-    var near = new Pose2d(15.15, 4.08, Rotation2d.ZERO);
-    assertTrue(rig.planner.map().sharesGridCell(near.getTranslation(), GOAL.getTranslation()));
-
-    start(near);
-    tick(GOAL, 1.95);
-    tick(near, 2.01);
-    assertStopped();
-
-    assertEquals(0, rig.submitted);
   }
 }

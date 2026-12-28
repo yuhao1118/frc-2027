@@ -11,7 +11,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 - **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 手动驾驶、辅助对位和自动跟随共用速度控制接口。PathPlanner 根据轮组约束生成转向角、轮速和轮力目标。
 - **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合多路 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。默认三台 PhotonVision，可[按配置接入 Limelight](src/main/java/frc/robot/subsystems/vision/AGENTS.md#增加一台相机)。
-- **[实时寻路](src/main/deploy/README.md#动态寻路和地图)** — 蓝方从当前位姿出发，单点、三桩与手柄 Back 共用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。练习场可绕岛和硬柱到绿框，历年场地按各自地图绕障。
+- **[实时寻路](src/main/deploy/README.md#动态寻路和地图)** — 蓝方从当前位姿出发，单点与手柄 Back 选 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)，三桩选 [PathfindThroughPoses](src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)。练习场可绕岛和硬柱到绿框，历年场地按各自地图绕障。
 - **[过门与停车](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java)** — 逐门核对位置和指定朝向。停车门还要求车速和角速度持续达标，漂出后重新计时。
 - **[机构协调](src/main/java/frc/robot/superstructure/Superstructure.java)** — 自动与遥控模式共用一套上层状态机。各机构负责基础动作、到位判断和故障处理，状态机负责动作顺序与切换条件。
 - **[训练与调参](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)** — 选中三桩后，可通过原生 Tunable 调平移、航向或两者。启动时读取，途中保持。
@@ -52,7 +52,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"
 ```
 
-选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 前往地图目标，松开退出。在 **Auto** 选 `practice-pathfind` 可独立运行同一单点任务。各场地也都能选 `practice-three-post`。六圈从练习场三桩框内出发。当前三张年度图都挡住了部分门，启动后会原地停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
+选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 实时寻路到[单点练习终点](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)，松开退出。在 **Auto** 选 `practice-pathfind` 可独立运行同一单点任务。各场地也都能选 `practice-three-post`。六圈从练习场三桩框内出发。当前三张年度图都挡住了部分门，启动后会原地停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
 
 用键盘练习时，先停止上一条命令，再运行下面的 SimGUI。
 
@@ -92,7 +92,7 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 | [`superstructure/`](src/main/java/frc/robot/superstructure/) | 机构请求、状态转移与动作编排 |
 | [`subsystems/`](src/main/java/frc/robot/subsystems/) | 各子系统的控制逻辑、设备配置及实车与仿真 IO |
 | [`robotstate/`](src/main/java/frc/robot/robotstate/) | 跨模块共享的位姿、电源和健康状态 |
-| [`field/`](src/main/java/frc/robot/field/) | 场地布局、目标点与红蓝联盟坐标变换 |
+| [`field/`](src/main/java/frc/robot/field/) | 场地布局、通行判断与红蓝联盟坐标变换 |
 
 [普通测试](src/test/java/frc/robot/)和[整车场景](src/simtest/java/frc/robot/)分开运行。[simulation](simulation/README.md) 管理 MuJoCo、轮胎、电池、设备适配、场地和[车型接线](simulation/robots/combat-a/)。[练习场](simulation/fields/practice/README.md)可直接驾驶，[地图和训练点](src/main/deploy/README.md)按所选场地打包。其他队伍也能单独复用 [驾驶站和手柄输入](scripts/sim/README.md)。
 

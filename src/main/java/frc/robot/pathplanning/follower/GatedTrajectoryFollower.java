@@ -20,7 +20,6 @@ import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
-import org.wpilib.math.util.MathUtil;
 
 public final class GatedTrajectoryFollower {
   public enum Status {
@@ -43,8 +42,7 @@ public final class GatedTrajectoryFollower {
 
   private final TrajectorySegment segment;
   private final double nominalKpXy;
-  private final double kpXy;
-  private final double kpHeading;
+  private final PoseController controller;
 
   private double phase;
   private int gateIndex;
@@ -60,8 +58,7 @@ public final class GatedTrajectoryFollower {
       TrajectorySegment segment, TrajectoryConfig model, double kpXy, double kpHeading) {
     this.segment = segment;
     nominalKpXy = model.kpXy();
-    this.kpXy = kpXy;
-    this.kpHeading = kpHeading;
+    controller = new PoseController(kpXy, kpHeading);
   }
 
   /** 一次只跟一段。成功或超时后，由命令停车并丢弃本段跟随器。 */
@@ -80,7 +77,7 @@ public final class GatedTrajectoryFollower {
 
     var target = segment.sample(phase);
     boolean clamped = atGate(gate);
-    double error = segment.trackingError(pose.getTranslation(), target.pose.getTranslation());
+    double error = pose.getTranslation().getDistance(target.pose.getTranslation());
 
     if (clamped && Double.isNaN(correctionSince)) {
       correctionSince = now;
@@ -113,7 +110,8 @@ public final class GatedTrajectoryFollower {
         exitSpeed = segment.gates().get(gateIndex + 1).approach().maxVelocityMPS();
       }
 
-      velocity = calculateVelocity(target, pose, gate, exitSpeed, lastVelocity, dt);
+      double maxSpeed = brakingLimit(gate, pose, error, exitSpeed);
+      velocity = controller.calculate(pose, target, lastVelocity, gate.approach(), maxSpeed, dt);
 
       if (gate.kind() != Kind.SETTLE && canPass(pose, velocity, gate, exitSpeed)) {
         passedGate = gate;
@@ -171,26 +169,7 @@ public final class GatedTrajectoryFollower {
     return phase >= gate.timeSeconds() - TIME_EPSILON;
   }
 
-  // 参考场地速度叠加位姿纠偏。平移按整体向量限幅，分别截两轴会改变方向。
-  private ChassisVelocities calculateVelocity(
-      PathPlannerTrajectoryState target,
-      Pose2d pose,
-      Gate gate,
-      double exitSpeed,
-      ChassisVelocities lastVelocity,
-      double dt) {
-    var error = target.pose.getTranslation().minus(pose.getTranslation());
-    double angle = target.pose.getRotation().minus(pose.getRotation()).getRadians();
-    var feedforward = target.fieldSpeeds;
-    var velocity = new Translation2d(feedforward.vx, feedforward.vy).plus(error.times(kpXy));
-    double speed = velocity.getNorm();
-    double omega = feedforward.omega + kpHeading * angle;
-
-    // 极大的在线增益可能令纠偏溢出，不能把无穷大限幅成一条有效的速度请求。
-    if (!Double.isFinite(speed) || !Double.isFinite(omega)) {
-      return new ChassisVelocities(velocity.getX(), velocity.getY(), omega);
-    }
-
+  private double brakingLimit(Gate gate, Pose2d pose, double error, double exitSpeed) {
     var limit = gate.approach();
     double acceleration = limit.maxAccelerationMPSSq();
     double maxSpeed = limit.maxVelocityMPS();
@@ -202,22 +181,10 @@ public final class GatedTrajectoryFollower {
       maxSpeed =
           Math.min(maxSpeed, Math.sqrt(exitSpeed * exitSpeed + 2 * acceleration * remaining));
     } else if (gate.kind() == Kind.SETTLE && atGate(gate)) {
-      maxSpeed = Math.min(maxSpeed, Math.sqrt(2 * acceleration * error.getNorm()));
+      maxSpeed = Math.min(maxSpeed, Math.sqrt(2 * acceleration * error));
     }
 
-    if (speed > maxSpeed) {
-      velocity = velocity.times(maxSpeed / speed);
-    }
-
-    var ramped =
-        MathUtil.slewRateLimit(
-            new Translation2d(lastVelocity.vx, lastVelocity.vy), velocity, dt, acceleration);
-    double change = limit.maxAngularAccelerationRadPerSecSq() * dt;
-    omega = Math.clamp(omega, lastVelocity.omega - change, lastVelocity.omega + change);
-    omega =
-        Math.clamp(
-            omega, -limit.maxAngularVelocityRadPerSec(), limit.maxAngularVelocityRadPerSec());
-    return new ChassisVelocities(ramped.getX(), ramped.getY(), omega);
+    return maxSpeed;
   }
 
   private boolean canPass(Pose2d pose, ChassisVelocities velocity, Gate gate, double exitSpeed) {

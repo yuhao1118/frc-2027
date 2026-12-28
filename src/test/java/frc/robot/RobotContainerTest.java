@@ -5,6 +5,7 @@ package frc.robot;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.drive.DriveCommands;
+import frc.robot.commands.drive.PathfindThroughPoses;
 import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
@@ -12,8 +13,8 @@ import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
-import frc.robot.pathplanning.input.RouteGoal;
-import frc.robot.pathplanning.input.RouteGoal.Point;
+import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
@@ -659,7 +660,8 @@ class RobotContainerTest {
 
     assertSame(container.navigationGrid(), container.pathfinding().planner().map());
 
-    var auto = new PathfindToPose(container.pathfinding(), container.mapGoal());
+    var target = PracticeNavigateToGoalOpMode.target(container.navigationGrid());
+    var auto = new PathfindToPose(container.pathfinding(), "auto", target);
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;
@@ -680,14 +682,11 @@ class RobotContainerTest {
 
     assertFalse(scheduler.isRunning(auto));
 
-    var training = new PathfindToPose(container.pathfinding(), container.threePostGoal());
     var preview = new Pose2d(5, 4, Rotation2d.ZERO);
 
     drive.resetPose(preview);
     auto.preview();
     auto.clearPreview();
-    training.preview();
-    training.clearPreview();
     auto.preview();
 
     assertEquals(1, pathfinding.submitted);
@@ -741,9 +740,9 @@ class RobotContainerTest {
     scheduler.schedule(graph);
 
     var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
-    var goal = RouteGoal.through("lift", List.of(new Point(gate, true, true, 2, 2, 0)));
+    var points = List.of(new Point(gate, true, true, 2, 2, 0, null));
     var requests = new ArrayList<Action>();
-    var path = new PathfindToPose(container.pathfinding(), goal);
+    var path = new PathfindThroughPoses(container.pathfinding(), "lift", points, null);
     path.onGatePassed(
         number -> {
           if (number == 1) {
@@ -975,7 +974,7 @@ class RobotContainerTest {
     driver.align = true;
     tick();
 
-    assertTrue(owns("DriveToPose"));
+    assertTrue(owns("DirectDriveToPose"));
 
     driver.align = false;
     tick();
@@ -1089,7 +1088,7 @@ class RobotContainerTest {
     driver.align = true;
     tick();
 
-    assertTrue(owns("DriveToPose"));
+    assertTrue(owns("DirectDriveToPose"));
 
     driver.align = false;
     tick();

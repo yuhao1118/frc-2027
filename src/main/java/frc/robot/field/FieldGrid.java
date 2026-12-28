@@ -11,7 +11,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
 import frc.robot.field.FieldDefinition.Navigation;
 import frc.robot.pathplanning.input.NavigationGrid;
-import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 
 public final class FieldGrid implements NavigationGrid {
@@ -20,16 +19,13 @@ public final class FieldGrid implements NavigationGrid {
   private static final double FIELD_TOLERANCE = .002;
   private final String layoutId;
   private final Navigation definition;
-  private final Pose2d goal;
   private final boolean[][] occupied;
   private final String error;
   private final double node;
 
-  private FieldGrid(
-      String layoutId, Navigation definition, Pose2d goal, boolean[][] occupied, String error) {
+  private FieldGrid(String layoutId, Navigation definition, boolean[][] occupied, String error) {
     this.layoutId = layoutId;
     this.definition = definition;
-    this.goal = goal;
     this.occupied = occupied;
     this.error = error;
 
@@ -40,8 +36,8 @@ public final class FieldGrid implements NavigationGrid {
     }
   }
 
-  static FieldGrid unavailable(Pose2d goal, String error) {
-    return new FieldGrid("", null, goal, new boolean[0][], error);
+  static FieldGrid unavailable(String error) {
+    return new FieldGrid("", null, new boolean[0][], error);
   }
 
   static FieldGrid parse(
@@ -63,9 +59,7 @@ public final class FieldGrid implements NavigationGrid {
     int rows = (int) Math.ceil(width / node);
     int columns = (int) Math.ceil(length / node);
     var grid = readGrid(root.getAsJsonArray("grid"), rows, columns);
-    var map = new FieldGrid(layoutId, data, data.goal(), grid, "");
-
-    require(map.isCellFree(data.goal().getTranslation()), "blocked goal");
+    var map = new FieldGrid(layoutId, data, grid, "");
 
     // 部署图与源图可能一起放错，用本次记录的已知通行点和障碍点核对。
     for (var point : data.open()) {
@@ -125,6 +119,10 @@ public final class FieldGrid implements NavigationGrid {
 
   /** 额外的绕桩条件。普通单点和手动驾驶不布桩。 */
   public boolean clearsPosts(Translation2d a, Translation2d b) {
+    if (definition.posts().isEmpty()) {
+      return true;
+    }
+
     if (!insidePostArea(a) || !insidePostArea(b)) {
       return false;
     }
@@ -153,10 +151,6 @@ public final class FieldGrid implements NavigationGrid {
 
   public boolean ready() {
     return error.isEmpty();
-  }
-
-  public Pose2d goal() {
-    return goal;
   }
 
   private int cell(double value) {

@@ -1,12 +1,14 @@
 # 在赛场上读懂寻路与底盘
 
-2026-12-28 · Full · **r18 文件复审已实施，r19 目标归属待确认** · [本版验收和截图](report.md) · [本轮决定](#目标只在使用处创建) · [执行主线](#先读唯一的速度出口) · [改前代码与验收记录](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md) · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32)
+2026-12-28 · Full · **r20 已实施，待评审** · [本版验收和截图](report.md) · [本轮决定](#目标只在使用处创建) · [执行主线](#先读唯一的速度出口) · [改前代码与验收记录](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md) · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32)
 
 ## 目标只在使用处创建
 
-**FR-22，r19 提案，尚未实施。** 删除 `RobotContainer` 内两个 `RouteGoal` 字段、访问方法和对两个练习入口的依赖。单点 Auto 在自己的入口定义目标，Back 复用相同定义。终点仍取当前地图的 `goal`，三桩仍从唯一的 `.traj` 和当前桩位组装。容器只提供装配好的地图和寻路依赖。增加自动任务无需改容器。
+**FR-22，r19。** 按 2026-12-28 用户指示直接实施。删 `RobotContainer` 内两份目标和 `RouteGoal.java`。单点 Auto 直接定义练习场 (15.2, 4.0, 0°) 和年度场 (7.25, 4.05, 0°)，Back 复用。删四份布局中的 `goal`。三桩由 OpMode 构造时读取原 `.traj`，按实测地图几何定切向。`Pathfinding/Editor` 原始输入从开机移到模式构造，回放同拍恢复。替换 FR-20 的装配时机和早期目标包装，其余入口、真实通行、停车、调参、四场和回放要求保留。[验收](test-plan.md#入口装配)。
 
-仅替代 FR-20 的装配读取时机。首次选到三桩，由框架构造该 OpMode 时读一次，以后每次重新构造时再读。未选时不读；预览、启动与跟随不解析文件。`Pathfinding/Editor/practice-three-post` 的输入移到该次构造，同版回放按相同时间从原始输入恢复。选择那拍会承担文件读取与门方向计算的时间，[实测时单列](test-plan.md#入口装配)。菜单、四场通行判定、六圈、停车、调参、其他 FR 和不操作实车的范围不变。见[方案](plan.md#目标由任务自己定义)和[任务](tasks.md#目标归属)。
+用户同日补充并要求直接实施。由调用方显式选择命令。已知可直达的近点用 `DirectDriveToPose`，远程单点传 `Pose2d`，多点传有序门。两者在 r19 暂用同一命令，r20 分开。取消按 40 cm 自动切换及无时间轨迹的特殊跟随，替代下文早期 Nearby 要求。搜不到路仍停车。
+
+**FR-23，r20。** 2026-12-28 用户明确要求直接分开三个命令，在 `pathplanning` 统一输入输出并精简代码。近点选 `DirectDriveToPose`，单点搜索选 `PathfindToPose`，有序门选 `PathfindThroughPoses`。按住对位、单次搜索、多门通知与续段各归其主。统一控制输入为当前位姿和静止或移动参考，输出为场地速度。保留实车与 SIM 同入口、门向、六圈、故障和取消停车。调度事件用各自命令名，按同版验证，不读历史别名。验收计入新增文件，保留 r19 试跑故障证据。
 
 ## 入口与寻路只留必要的控制和记录
 
@@ -37,7 +39,7 @@
 | --- | --- | --- |
 | [FR-12–14 一次选图](#先看本轮选图) | `robotCourse`、短程地图和目标、平台专用选项、重复部署与重复场景名 | `world` 统一选择，起点仍取实测位置。一次性 `-Pworld` 同时影响本次打包和仿真 |
 | [FR-15 直接写出让出点](#先读唯一的速度出口) | `do … while`、三处检查器豁免和隐藏调度点的辅助方法 | 单点交付当拍发速，多圈在交付后原有位置等一拍，停车与取消顺序不变 |
-| [FR-16 只检查会走的线](examples/RoutePlanner.md) | 远点原折线逐边预审、定时后再扫一遍、提前建好又丢弃的后续停车段 | 原生搜索绕障，改过的线在交付前查。近点短线、窄道与门向、实测运动与纠偏仍要验 |
+| [FR-16 只检查会走的线](examples/RoutePlanner.md) | 远点原折线逐边预审、定时后再扫一遍、提前建好又丢弃的后续停车段 | 原生搜索绕障，改过的线在交付前查。窄道与门向、实测运动与纠偏仍要验 |
 | [FR-17 一趟一份记录](plan.md#只写一份寻路记录) | `Auto/*` 镜像、两套清理、逐步骤计时协议、Choreo 表达式解释器 | `Pathfinding/*` 记录一份进度和结果，保留现场需要的目标、来源、门号、跟偏、实际增益，按时间戳核对发车过程。Choreo 读保存的 SI 值 |
 | [FR-18 从按键到底盘](plan.md#从按键到轮子的整条链) | 两个车型空壳、八台电机增益读回、固定数组反复验形、第二次原始信号对时、仅测试使用的完成策略和结果枚举 | 调车仍看真实闭环、实测数据和场地。保持设备故障、限流、过期、复位、定位失效、急停、取消与停车 |
 | [FR-19 只支持本版](plan.md#只保留当前选图和记录) | 旧场地版本分支、从布局字符串猜场地、旧参数和日志别名、仅验旧格式的测试 | 同版从本次源日志恢复场地和输入。选错部署图、围栏不匹配仍禁止寻路 |
@@ -48,7 +50,7 @@
 2. 三桩只有末门停车，照旧连续生成 16 门、六圈。若以后某条路线有中停，只在抵达后根据实测位置建下一段。后段几何或时间不够时，车停在上一门。启动仍读取整份门表并检查目标点，见[多停车门示例](examples/RoutePlanner.md#只建下一段)。
 3. 删增益读回会失去响应命令启动前发现“实际增益与文件不同”的能力。厂商构造时写配置，失败可能只打印错误。保留可获取的设备错误、反馈模式和信号健康检查，调车前需核配置。直接对位超时当拍立即停车，省去停车前的最后一次发速。见[实际约束](research.md#底盘哪些值真的会变)。
 
-[底盘日志](research.md#空批缺口和坏数组是三件事)还说明了为什么能删数组维度检查，却必须处理真实的采样空档。保留现有四层和调度方式，不加新框架、调参协议或固定路线。本版的测试、仿真和回放见 [r17 记录](report.md)。目录、调用顺序和可删测试分别见[设计](plan.md)、[命令](examples/PathfindToPose.md)、[验收](test-plan.md)。
+[底盘日志](research.md#空批缺口和坏数组是三件事)还说明了为什么能删数组维度检查，却必须处理真实的采样空档。保留现有四层和调度方式，不加新框架、调参协议或固定路线。本版的测试、仿真和回放见[最新记录](report.md)。目录、调用顺序和可删测试分别见[设计](plan.md)、[命令](examples/PathfindToPose.md)、[验收](test-plan.md)。
 
 ## 先看本轮选图
 
@@ -56,15 +58,15 @@
 
 | 队员想做什么 | 本轮唯一入口 | 启动时机器人做什么 |
 | --- | --- | --- |
-| 单点绕障，或按住 Back 到同一终点 | `practice-pathfind` 或 Teleop。练习场目标 (15.2, 4.0, 0°)，已收录的三个年度场地各自配置 (7.25, 4.05, 0°) | 从当前估计位置生成路线。近点检查整条短线，远点等待实时搜索 |
+| 单点绕障，或按住 Back 到同一终点 | `practice-pathfind` 或 Teleop。练习场目标 (15.2, 4.0, 0°)，三个年度场共用 (7.25, 4.05, 0°) | 从当前估计位置实时搜索，等待时停车 |
 | 在练习场跑三桩六圈 | `practice-three-post`。从 Choreo 读取 16 个编辑点和末门 2160°，按桩位推导切向，保留限速 | 从实测位置接入，分段建轨，同一套跟随。两项反馈仍可在实车和 SIM 在线改 |
 | 改起跑位置 | 实车摆车。桌面可用 `-Dfrc.sim.pose=x,y,yawDegrees` | 改的是物理车的初始位置。目标、标签、网格、菜单和定位基准不跟着变 |
 
 **选图的三个取舍**
 
 1. **FR-12 只选场地。** 删除 `robotCourse`、`pathfind-short`、独立的 `-PsimWorld` 和运行时 `frc.field` 覆盖。退役只看四个标签、单独目标 (9.9, 3.1, −45°) 的短程训练。同时撤掉 `-Pcourse`，三个手动摆位仍在场上，坐标见[迁移表](plan.md#摆位和验收入口)。默认练习场保留全部 14 张标签。按 FR-20，年度场地同样可选三桩，是否可走由实图决定。
-2. **FR-13 同一套验收。** 四个场地共用 `pathfind-auto`、`pathfind-teleop` 和 `pathfind-menu`。退掉两个 `pathfind-season-*` 名字。保留实际过门、无定位拒动、柱前重新定位、取消、重启和同版回放。短程与 Nearby 是两件事，≤0.40 m 的近点算法不变。
-3. **FR-14 场地资源归在一起。** 每个场地目录放布局定义与原图。只保留一次部署准备。菜单不筛场地，启动装配读取这次选择。回放读同版记录的场地键、完整布局名和定义。换到已有年份只改 `world`。新增年度场地的标签、目标和导航图可只换资源，整场碰撞仿真还需该年的实体几何与独立判据。[范围说明](plan.md#换年需要改什么)列明这条边界。
+2. **FR-13 同一套验收。** 四个场地共用 `pathfind-auto`、`pathfind-teleop` 和 `pathfind-menu`。退掉两个 `pathfind-season-*` 名字。保留实际过门、无定位拒动、柱前重新定位、取消、重启和同版回放。近点选择按 FR-22 执行。
+3. **FR-14 场地资源归在一起。** 每个场地目录放布局定义与原图。只保留一次部署准备。菜单不筛场地，启动装配读取这次选择。回放读同版记录的场地键、完整布局名和定义。换到已有年份只改 `world`。新增年度场地的标签和导航图只换资源，练习终点另在单点 OpMode 选择，整场碰撞仿真还需该年的实体几何与独立判据。[范围说明](plan.md#换年需要改什么)列明这条边界。
 
 练习场保留两项实车自动和调车功能。退役短程后，现场要按完整路线留出空间。实车操作另行授权。
 
@@ -76,74 +78,42 @@ r16 覆盖旧版的全程预建、日志和诊断细节。r17 统一四场菜单
 
 | 读者的问题 | 从哪里读 | 读到哪可以停 |
 | --- | --- | --- |
-| 车为什么走、等、停？ | [PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) | 同一个文件的 `run → awaitRoute → follow → onExit`。查恢复后的退出条件看`readAndCheckMotion` |
+| 车为什么走、等、停？ | [单点或多点入口](examples/PathfindToPose.md) | 入口只写本趟路线。等路、发速与退出在 `PathfindCommand`，实际下一拍能否继续看 `readAndCheckMotion` |
 | 三桩第 7 门太快？ | [编辑点与速度](examples/TrajectoryGenerator.md) | 改 Choreo 区间上限。若是跟偏，再看 [反馈实际值](examples/TunableDouble.md) |
 | 什么时候请求机构？ | [过门通知](examples/GateEvents.md) | 赛季 Auto 注册回调，命令确认实测过门后通知一次。两项练习都不动电梯 |
-| 加一种目标来源？ | [两项 Practice Auto 与 Back](examples/PracticeAuto.md) | 在来源侧给 `RouteGoal.toPose` 或 `through`。沿用原语义时不动规划、跟随或底盘 |
+| 加一种目标来源？ | [两项 Practice Auto 与 Back](examples/PracticeAuto.md) | 来源直接传 `Pose2d` 或编辑点列表，沿用跟随和底盘 |
 | 相机有图，为什么不让走？ | [底盘与定位](plan.md#底盘怎样减掉两次转手) | 先看 `Healthy` 与 `Precise`，再查同一曝光的判定和最新轮组采样年龄 |
 | 怎么分清实车与桌面功能？ | [全仓实车入口核查](examples/DriveResponse.md) | 两车和 SIM 共用控制决策。设备、模拟世界和 REPLAY 输入各归各的边界 |
 
 ## 先读唯一的速度出口
 
-**FR-15 让读者直接看见本拍在哪里结束。** `run` 按停车段推进，`awaitRoute` 等一段可以执行的轨迹，`follow` 每轮只算一拍。三处都用普通 `while`，直接调用 `cycle.yield()`。已删除三处 `@SuppressWarnings`、`do … while` 和 `awaitNextCycle`。完整方法见[命令实现](examples/PathfindToPose.md#一趟只调度一次)。
-
-下面是 `run` 主循环。定位、启动条件和本趟增益已在循环前读好。原本写在 `awaitRoute` 返回前的多圈等待移到交接处，仍在记录轨迹后、创建跟随器前。
+**FR-15 与 FR-23。** 调用方选命令。近点直接跟踪静止目标，单点搜索一次，多点才需要在停车门后接着规划。单点的主体只有以下步骤。
 
 ```java
-int stoppedAt = 0;
-
-while (stoppedAt < goal.lastGateNumber()) {
-  var route = awaitRoute(cycle, stoppedAt);
+boolean navigate(Coroutine cycle) {
+  planner.start(pose, target);
+  var route = awaitRoute(cycle);
 
   if (route == null) {
-    return;
+    return false;
   }
 
-  // 多圈段已完成轮速预检，下一拍再开始跟随。
-  if (route.multiTurn()) {
-    cycle.yield();
-
-    if (!readAndCheckMotion()) {
-      return;
-    }
-  }
-
-  if (!follow(cycle, route)) {
-    return;
-  }
-
-  stoppedAt = route.stopNumber();
-}
-
-log.recordExit("SUCCESS");
-```
-
-`follow` 先采样，检查超时、净距、方向和跟偏，再交付实际过门的通知。下面是循环末尾。中间停车门当拍进入下一次等路停车。最后一门由 `onExit` 当拍停车。
-
-```java
-if (step.status() == Status.SUCCESS) {
-  return true;
-}
-
-drive.runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
-cycle.yield();
-
-if (!readAndCheckMotion()) {
-  return false;
+  Logger.recordOutput("Pathfinding/Trajectory", route.poses());
+  return follow(cycle, route, null);
 }
 ```
 
-`readAndCheckMotion()` 只在恢复后执行。它读时钟与状态，依次检查接管、定位与实测移动、总时限。取消挂起的命令时，调度器先调用 `onExit` 停车、撤销搜索，再由 `onCancel` 记录取消。[编译检查和旧日志](research.md#协程检查器能看见什么)给出依据，[逐拍验收](test-plan.md#寻路在第几拍发速)检查有没有多等一拍。
+[多点入口](examples/PathfindToPose.md#多点才处理停车续段)单独维护 `stoppedAt`。它负责给多圈预检留出交接拍，并把真实过门事件送给 OpMode。两条命令复用 [PathfindCommand](../../src/main/java/frc/robot/commands/drive/PathfindCommand.java) 的 `run → navigate → awaitRoute → follow`。等待、跟随和多圈交接都显式调用 `cycle.yield()`，没有检查器豁免。恢复时先取新输入，取消时由 `onExit` 停车。见[逐拍验收](test-plan.md#寻路在第几拍发速)。
 
-## 三个 Goal 在哪里合流
+## 调用方如何选择命令
 
-| 实际输入 | `RoutePlanner` 怎么取得一段参考 |
-| --- | --- |
-| Nearby Goal | 无门序且距目标不超过 0.40 m，直接生成近点参考 |
-| Live Goal | 其余单点请求用 LocalADStar 搜索，接入实测起点，平滑后验线、定时 |
-| Segment Goal | 按门切向生成曲线，受阻才借助搜索。建到下一停车门，停稳后从实测位置续接 |
+| 场景 | 明确选什么 | 执行方式 |
+| --- | --- | --- |
+| 已确认净空的近点对位 | `DirectDriveToPose` | 直接跟踪接近点、最终点，接管或失效时停车。没有绕障能力 |
+| 单点绕障 | `PathfindToPose` 传 `Pose2d` | 始终用 LocalADStar 搜索，接入实测起点，平滑后验线、定时 |
+| 必须按序过门 | `PathfindThroughPoses` 传 `List<Point>` 和附加通行检查 | 按门切向生成曲线，受阻才借助搜索。建到下一停车门，停稳后从实测位置续接 |
 
-三者都交付 `TrajectorySegment`，统一 `GatedTrajectoryFollower.step` 和 `Drive.runVelocity`。`opmode/auto` 把三桩任务接到地图的桩位查询，门序和车头圈数来自 `.traj`。通用库只认几何、速度约束、门和参考。[负原点验收](test-plan.md#把同一张地图平移一次)无需改赛季地图。
+三种目标的共同输入是 `Pose2d` 实测位姿和 `PathPlannerTrajectoryState` 参考，共同输出是场地系 `ChassisVelocities`。近点的参考速度为零，两种寻路由 `TrajectorySegment.sample` 提供移动参考。[PoseController.calculate](examples/GatedTrajectoryFollower.md#统一参考与场地速度) 统一纠偏和限幅，调用方只在交给 `Drive.runVelocity` 前转到车体系。`opmode/auto` 把三桩任务接到地图的桩位查询，门序和车头圈数来自 `.traj`。通用库只认几何、速度约束、门和参考。[负原点验收](test-plan.md#把同一张地图平移一次)无需改赛季地图。
 
 ## 驾驶站与在线调参
 
@@ -201,5 +171,6 @@ FR-10、11 见上节，FR-12–14 见[本轮选图](#先看本轮选图)，FR-15
 | r17 | FR-20 两项练习同菜单，四场同一份编辑点，按真实网格判定三桩。替代 r16 的年度三桩限制与对应验收。其余需求保留 | 2026-12-28 用户批准 r17，同时删方向表并验证。只在 `.traj` 维护点序。已按现有装配读取并完成四场、调参和回放复查。两次试调失败保留在[报告](report.md#两次试调为什么失败) |
 | r17 入口修正 | 删除包内共用父类，两个 Auto 各自写出生命周期，保留同一个执行命令 | 2026-12-28 用户指定的局部精简，按 Fast path 复查两项 Auto 和同版回放 |
 | r18 | FR-21 在原入口和四层内做减法。调整 FR-8、16、17 的调参、候选处理、日志和相应验收，其余保留 | 2026-12-28 用户确认“大刀阔斧的进行删减，让项目变得小而美”“可以开始执行”。按单键、两标量、删分项打点和旧断言的方案实施，保留全车周期、交付时序和非默认增益回放 |
-| r18 文件复审 | 删除 `TrajectoryVelocity` 和 `SpeedProfile` 及其转手，保留四层与一个发速出口。见[逐文件对照](plan.md#文件预算和命名) | 2026-12-28 用户要求逐个检查，确定能删直接改，避免单纯搬代码。已复查 14 个文件并验证同输入控制结果 |
-| r19 | FR-22 两个目标归实际入口，取消容器持有的任务和装配时的编辑输入，保留 FR-20 的场地、点序和门规则 | 2026-12-28 用户提出让入口直接定义目标。原始输入的出现时机待确认 |
+| r18 文件复审 | 删除 `TrajectoryVelocity` 和 `SpeedProfile` 及其转手，保留四层与一个发速出口。见[当时的逐文件对照](https://github.com/yuhao1118/frc-2027/blob/bab442be3bbc5dec17ef3308b46d762421c5bd39/specs/20261227-code-readability/plan.md#文件预算和命名) | 2026-12-28 用户要求逐个检查，确定能删直接改，避免单纯搬代码。已复查 14 个文件并验证同输入控制结果 |
+| r19 | FR-22 两个目标归实际入口，取消容器持有的任务和装配时的编辑输入，保留 FR-20 的场地、点序和门规则 | 2026-12-28 用户确认直接改。补充撤销目标包装，单点在 OpMode 表达实际坐标，三桩只读原始编辑点。同日明确命令由调用方选，删近远阈值 |
+| r20 | FR-23 三个原子命令，统一位姿跟随 | 2026-12-28 用户明确要求命令层分开、路径库统一三种目标输入输出并减少重复 |

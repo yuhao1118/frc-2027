@@ -1,34 +1,83 @@
 # 从第一个周期读到停车
 
-**r18 实现。** [r14 的实际命令](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/commands/drive/PathfindToPose.java#L33-L177) · [更早的 540 行版本和 r14 对照](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/examples/PathfindToPose.md) · [编译器和日志证据](../research.md#协程检查器能看见什么) · [验收](../test-plan.md#寻路在第几拍发速)
-
-**读到 `cycle.yield()`，这一拍就结束。** 下一行只有在调度器恢复命令时才执行。三处共用 `readAndCheckMotion()`，它只读输入和检查，不再让出。下文从 `run` 到 `readAndCheckMotion` 的四个方法取自当前代码。退出钩子沿用 r14。
-
-## 原先的调度点藏在哪里
-
-r14 的 `follow` 用 `do … while (awaitNextCycle(cycle))`。想知道第一次发速和最后一次停车之间隔了几拍，要跳到循环尾，再翻进辅助方法。`awaitRoute` 还有两种不同的等待。
-
-```java
-// r14 的 awaitRoute，靠近返回处
-if (segment.multiTurn() && !awaitNextCycle(cycle)) {
-  return null;
-}
-```
-
-等待候选时每拍都要停车再等。多圈段已经就绪，只需把轮速预检与首拍跟随分开一次。这第二个决定属于两个阶段的交接，放在 `run` 中最容易辨认。
+[上一版命令](https://github.com/yuhao1118/frc-2027/blob/bab442be3bbc5dec17ef3308b46d762421c5bd39/src/main/java/frc/robot/commands/drive/PathfindToPose.java)既选近点也管远程。为了知道一次单点搜索会不会发车，要读 `goal.nearby`、`requiresWaypoints` 和 `lastGateNumber`。现在调用方直接选命令，底层不看距离决定路径类型。
 
 ## 一趟只调度一次
 
-[两个 Auto](PracticeAuto.md) 和 Back 共用以下入口。`run` 每轮处理一个停车段。提交、检查整段预算、记录轨迹都已在 `awaitRoute` 内完成。只有 `multiTurn()` 才在交付和跟随之间让出一次。
+- [近点对位](../../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java)只用于已知净空处，按住维持目标。接近点和最终点是静止参考。
+- [单点寻路](../../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)由 Auto 或 Back 调度，只有一个终点。
+- [多点寻路](../../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)由三桩 Auto 调度，实测过门才交付门号，停稳才接下一段。
+
+三个命令的速度计算见[统一参考与场地速度](GatedTrajectoryFollower.md)。两条寻路命令在命令包内共用 [PathfindCommand](../../../src/main/java/frc/robot/commands/drive/PathfindCommand.java)。它只实现公共生命周期，不出现在菜单或绑定里。根图与驾驶请求仍由 OpMode 编排。
+
+### 单点只看这一个方法
 
 ```java
-@Override
-public void run(Coroutine cycle) {
-  readMotion();
-  started = now;
+boolean navigate(Coroutine cycle) {
+  planner.start(pose, target);
+  var route = awaitRoute(cycle);
 
+  if (route == null) {
+    return false;
+  }
+
+  Logger.recordOutput("Pathfinding/Trajectory", route.poses());
+  return follow(cycle, route, null);
+}
+```
+
+`follow` 的第三个参数接收过门事件。单点没有编辑门，不会把到达终点误报成第 1 门。
+
+### 多点才处理停车续段
+
+```java
+boolean navigate(Coroutine cycle) {
+  int stoppedAt = 0;
+
+  while (stoppedAt < waypoints.size()) {
+    planner.start(pose, waypoints, stoppedAt, checks::canTraverse);
+    var route = awaitRoute(cycle);
+
+    if (route == null) {
+      return false;
+    }
+    if (now + route.duration() + SETTLE_STABLE_SECONDS > deadline) {
+      log.recordExit("TIMEOUT");
+      return false;
+    }
+
+    Logger.recordOutput("Pathfinding/Trajectory", route.poses());
+
+    // 多圈段已经在本拍做过组合轮速预检，下一拍再开始跟随。
+    if (route.multiTurn()) {
+      cycle.yield();
+
+      if (!readAndCheckMotion()) {
+        return false;
+      }
+    }
+
+    if (!follow(cycle, route, this::passedGate)) {
+      return false;
+    }
+
+    stoppedAt = route.stopNumber();
+  }
+
+  return true;
+}
+```
+
+`stoppedAt` 每次启动从 0 开始。跟随器在停车门持稳才返回成功。续段用当前实测位姿，沿用本趟的截止时间和反馈。
+
+## 等路时先停车
+
+`PathfindCommand.run` 是模板方法。两种入口先读相同的启动条件，只在 `navigate` 中分别决定要走的段。
+
+```java
+public final void run(Coroutine cycle) {
   boolean ready =
-      canStart()
+      readStartConditions()
           && kpXy > 0
           && kpHeading > 0
           && Double.isFinite(kpXy)
@@ -40,51 +89,24 @@ public void run(Coroutine cycle) {
     return;
   }
 
-  int stoppedAt = 0;
+  deadline = now + planner.config().budgetSeconds();
 
-  while (stoppedAt < goal.lastGateNumber()) {
-    var route = awaitRoute(cycle, stoppedAt);
-
-    if (route == null) {
-      return;
-    }
-
-    // 多圈段已完成轮速预检，下一拍再开始跟随。
-    if (route.multiTurn()) {
-      cycle.yield();
-
-      if (!readAndCheckMotion()) {
-        return;
-      }
-    }
-
-    if (!follow(cycle, route)) {
-      return;
-    }
-
-    stoppedAt = route.stopNumber();
+  if (navigate(cycle)) {
+    log.recordExit("SUCCESS");
   }
-
-  log.recordExit("SUCCESS");
 }
 ```
 
-`follow` 只有停稳后才返回真。中间停车门在同一拍进入下一段的 `planner.start`，终点在同一拍记录成功并由 `onExit` 停车。没有循环尾的额外等待。
-
-## 等路时先停车
-
-近点直接返回 `Ready`，跳过等路循环。远点或带门路线先得到 `WAITING`。每次恢复先读当前状态，总时限和本次等待上限都通过才接收候选。拒绝一个候选不会重置提交时间。
-
 ```java
-private TrajectorySegment awaitRoute(Coroutine cycle, int stoppedAt) {
+final TrajectorySegment awaitRoute(Coroutine cycle) {
   checks.reset(pose);
   double submitted = now;
-
   log.recordPlanning(pose);
-  var route = planner.start(goal, stoppedAt, pose);
+
+  Poll route = Signal.WAITING;
 
   while (route == Signal.WAITING) {
-    drive.stop();
+    robot.drive().stop();
     cycle.yield();
 
     if (!readAndCheckMotion()) {
@@ -103,26 +125,17 @@ private TrajectorySegment awaitRoute(Coroutine cycle, int stoppedAt) {
     log.recordExit("FAULT");
     return null;
   }
-  if (goal.requiresWaypoints()
-      && now - started + segment.duration() + SETTLE_STABLE_SECONDS
-          > planner.config().budgetSeconds()) {
-    log.recordExit("TIMEOUT");
-    return null;
-  }
 
-  Logger.recordOutput("Pathfinding/Trajectory", segment.poses());
   return segment;
 }
 ```
 
-带门时用全程已过去的时间加本段时长和 `SETTLE_STABLE_SECONDS` 预留停车时间。未来段到站后再建。实际运动和多圈交接仍受每拍截止检查约束。
+提交后每拍停车让出。恢复时先查当前输入和总预算，再查单段 1 s 时限。候选无效继续等待，起算时间不变。
 
 ## 跟随时先处理这一拍
 
-`while (true)` 从现有输入直接采样。超时、验障失败、过门通知和成功停车都在唯一的速度出口之前。需要继续跟随或等候停稳时，才发本拍请求并让出。
-
 ```java
-private boolean follow(Coroutine cycle, TrajectorySegment route) {
+final boolean follow(Coroutine cycle, TrajectorySegment route, IntConsumer passed) {
   var follower = new GatedTrajectoryFollower(route, planner.config(), kpXy, kpHeading);
 
   log.recordFeedback(kpXy, kpHeading);
@@ -142,16 +155,15 @@ private boolean follow(Coroutine cycle, TrajectorySegment route) {
 
     var gate = step.passedGate();
 
-    if (gate != null && goal.requiresWaypoints()) {
-      Logger.recordOutput("Pathfinding/Passed", gate.number());
-      gateListener.accept(gate.number());
+    if (gate != null && passed != null) {
+      passed.accept(gate.number());
     }
 
     if (step.status() == Status.SUCCESS) {
       return true;
     }
 
-    drive.runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
+    robot.drive().runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
     cycle.yield();
 
     if (!readAndCheckMotion()) {
@@ -161,25 +173,23 @@ private boolean follow(Coroutine cycle, TrajectorySegment route) {
 }
 ```
 
-[第 8 门的例子](GateEvents.md)中，检查通过便在本拍送出门号。停车门也先交付再停车。单点的内部终点不触发机构。过门之后取消，第 8 门仍已交付，第 9 门不会收到通知。
+单点在交付拍跟随。多圈段先完成组合轮速预检，下一拍重新检查输入再跟随。交付、第一次发速和结束的实测时刻见[报告](../report.md)。
 
 ## 恢复后只读一次
 
-`readMotion` 继续只读时钟、位姿和实测速度，预览与启动照旧调用它。`canStart` 只管起步条件，不在跟随途中再查“是否静止”。
-
 ```java
-private boolean readAndCheckMotion() {
-  readMotion();
+final boolean readAndCheckMotion() {
+  boolean available = readMotionState();
 
   if (controls != null && controls.manualOverride()) {
     log.recordExit("MANUAL_OVERRIDE");
     return false;
   }
-  if (!canDrive() || !checks.advanceMotion(pose)) {
+  if (!available || !checks.advanceMotion(pose)) {
     log.recordExit("FAULT");
     return false;
   }
-  if (now - started >= planner.config().budgetSeconds()) {
+  if (now >= deadline) {
     log.recordExit("TIMEOUT");
     return false;
   }
@@ -188,23 +198,20 @@ private boolean readAndCheckMotion() {
 }
 ```
 
-查时序看调度启动、交付 `Trajectory`、首个 `Drive/Request = Velocity` 的时间戳。全车周期单列，见[寻路日志](../../../docs/reference/logging.md#动态寻路)。
+`readMotionState` 一次读出时钟、融合位姿和车体速度，同时核对精定位、联盟、练习站和数值。接管优先于普通故障，等待时也会检查实际移动。
 
 ## 挂起期间取消
 
-已运行的命令被外部取消时，调度器直接调用以下两个钩子。无需等到 `yield` 后面的检查，也不会再取候选、发速度或交付下一门。正常结束只走 `onExit`。
-
 ```java
-@Override
-public void onExit() {
-  drive.stop();
+public final void onExit() {
+  robot.drive().stop();
   planner.cancel();
 }
 
 @Override
-public void onCancel() {
+public final void onCancel() {
   log.recordExit("CANCELLED");
 }
 ```
 
-重新启动从 0 门读起。见[原同进程重启记录](../report.md#同进程三桩重启对照)。
+调度器调用 `onExit` 停车并撤销规划。取消再记 `CANCELLED`，不依赖协程恢复。见[实测过门事件](GateEvents.md)与[同进程重启](../report.md#同进程三桩重启对照)。

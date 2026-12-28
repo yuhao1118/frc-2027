@@ -97,19 +97,15 @@ public final class FieldAssembly implements AutoCloseable {
   }
 
   FieldGrid validate(MapInputs inputs) {
-    var goal = Pose2d.ZERO;
-
     try {
       require(inputs.readError.isEmpty(), inputs.readError);
       require(inputs.matched, "navgrid identity");
       var data = definition.navigation();
-      goal = data.goal();
 
       return FieldGrid.parse(
           definition.layoutId(), field.getFieldLength(), field.getFieldWidth(), data, inputs.json);
     } catch (RuntimeException failure) {
-      return FieldGrid.unavailable(
-          goal, definition.layoutId() + " " + FILE + " " + failure.getMessage());
+      return FieldGrid.unavailable(definition.layoutId() + " " + FILE + " " + failure.getMessage());
     }
   }
 

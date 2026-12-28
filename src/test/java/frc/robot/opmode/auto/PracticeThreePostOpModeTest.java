@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
-import frc.robot.pathplanning.input.RouteGoal;
+import frc.robot.pathplanning.execution.MotionChecks;
+import frc.robot.pathplanning.input.ChoreoWaypoints;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.pathplanning.planner.RoutePlanner.Ready;
 import frc.robot.pathplanning.planner.RoutePlanner.Signal;
@@ -27,50 +29,48 @@ class PracticeThreePostOpModeTest {
 
   private final FieldGrid grid = NavigationFixture.practice();
   private final PathfindingRig rig = new PathfindingRig(grid);
-  private final RouteGoal route = PracticeThreePostOpMode.loadGoal(grid);
+  private final List<Point> edited = ChoreoWaypoints.load(PracticeThreePostOpMode.NAME);
+  private final List<Point> points = PracticeThreePostOpMode.withTangents(edited, grid);
+  private final MotionChecks checks = new MotionChecks(grid, grid::clearsPosts);
 
   @Test
   void onlyThreePostReservesThePracticeBoxAndSoftPosts() {
-    assertEquals(16, route.tangents().size());
-    assertEquals(90, route.tangents().getFirst().getDegrees(), 1e-9);
+    assertEquals(90, points.getFirst().tangent().getDegrees(), 1e-9);
 
     var west = new Translation2d(3, 5);
     var east = new Translation2d(5, 5);
 
     assertTrue(grid.isSegmentFree(west, east));
-    assertTrue(route.allowsSegment().test(west, west));
-    assertTrue(route.allowsSegment().test(east, east));
-    assertFalse(route.allowsSegment().test(west, east));
-    assertFalse(route.allowsSegment().test(west, new Translation2d(3, 2)));
-    assertTrue(
-        route.excludedCells().stream().anyMatch(p -> p.getDistance(new Translation2d(4, 5)) < .2));
-    assertEquals(16, route.points().size());
-    assertEquals(6, route.points().getLast().extraTurns());
-    assertEquals(2.22, route.points().get(3).maxSpeed(), 1e-9);
+    assertTrue(checks.canTraverse(west, west));
+    assertTrue(checks.canTraverse(east, east));
+    assertFalse(checks.canTraverse(west, east));
+    assertFalse(checks.canTraverse(west, new Translation2d(3, 2)));
+    assertEquals(16, points.size());
+    assertEquals(6, points.getLast().extraTurns());
+    assertEquals(2.22, points.get(3).maxSpeed(), 1e-9);
   }
 
   @Test
   void selectedMapChecksTheSameEditorPoints() {
     for (var year : List.of("2024", "2025", "2026")) {
       var map = NavigationFixture.load(year, year);
-      var goal = PracticeThreePostOpMode.loadGoal(map);
+      var gates = PracticeThreePostOpMode.withTangents(edited, map);
 
-      assertEquals(route.points(), goal.points());
+      assertEquals(edited, gates);
       assertTrue(map.ready());
-      assertFalse(map.isCellFree(goal.points().get(3).pose().getTranslation()));
-      assertFalse(goal.validFor(map));
+      assertFalse(map.isCellFree(gates.get(3).pose().getTranslation()));
+      assertFalse(new MotionChecks(map, map::clearsPosts).validWaypoints(gates));
     }
   }
 
   @Test
   void threePostPlansFromMeasuredStartAndKeepsAllGates() {
     var planner = rig.planner;
-    var points = route.points();
 
-    assertTrue(route.validFor(grid));
+    assertTrue(checks.validWaypoints(points));
 
     var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
-    planner.start(route, 0, start);
+    planner.start(start, points, 0, checks::canTraverse);
     var zero = new ChassisVelocities();
 
     for (int i = 0; i < points.size(); i++) {
@@ -80,7 +80,7 @@ class PracticeThreePostOpModeTest {
     var plan = assertInstanceOf(Ready.class, planner.poll(start, zero)).segment();
 
     assertEquals(start, plan.poses()[0]);
-    assertEquals(route.target(), plan.poses()[plan.poses().length - 1]);
+    assertEquals(points.getLast().pose(), plan.poses()[plan.poses().length - 1]);
 
     int matched = 0;
 
@@ -125,7 +125,7 @@ class PracticeThreePostOpModeTest {
     var b = new Translation2d(3, 5);
 
     assertTrue(grid.isSegmentFree(a, b));
-    assertFalse(route.canTraverse(grid, a, b));
+    assertFalse(checks.canTraverse(a, b));
   }
 
   @Test
@@ -138,7 +138,7 @@ class PracticeThreePostOpModeTest {
 
     // 从第一根桩的另一侧起步，让首段无法直连，检查真正提交给搜索器的排除格。
     var pose = new Pose2d(start, Rotation2d.ZERO);
-    planner.start(route, 0, pose);
+    planner.start(pose, points, 0, checks::canTraverse);
 
     assertEquals(Signal.WAITING, planner.poll(pose, new ChassisVelocities()));
     assertEquals(1, rig.submitted);
@@ -149,7 +149,8 @@ class PracticeThreePostOpModeTest {
 
     assertEquals(Signal.WAITING, planner.poll(pose, new ChassisVelocities()));
 
-    planner.start(RouteGoal.toPose("map", grid.goal()), 0, pose);
+    planner.cancel();
+    planner.start(pose, PracticeNavigateToGoalOpMode.target(grid));
 
     assertEquals(2, rig.submitted);
     assertFalse(rig.excludes(post, .2));

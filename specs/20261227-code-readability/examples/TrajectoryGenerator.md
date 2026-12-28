@@ -7,22 +7,20 @@
 ## 场边想让第 7 门慢一点
 
 1. 在 Choreo 打开 `practice-three-post`。按实际门号定位编辑点。先改相应的速度或加速度上限，保留停车、方向和整圈约束。机器人读取编辑值，无需生成固定轨迹。
-2. [RouteGoal.intervalLimits](../../../src/main/java/frc/robot/pathplanning/input/RouteGoal.java) 用全程下标取两端和底盘能力的交集。改一个点可能同时影响进入与离开该门的区间。首个区间的另一端是实测起步点。
+2. [GatePathBuilder.appendIfValid](../../../src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java) 用全程下标取两端和底盘能力的交集。改一个点可能同时影响进入与离开该门的区间。首个区间的另一端是实测起步点。
 3. 用 `Pathfinding/Passed` 定位门号，比较 `Drive/RequestedVelocity`、`Drive/ExecutableVelocity` 和实测车速。改反馈看[三桩试调](TunableDouble.md)。
 
 ```java
-public PathConstraints intervalLimits(int index, PathConstraints drive) {
-  var end = points.get(index);
-  var start = points.get(Math.max(0, index - 1));
-  double speed = Math.min(start.maxSpeed(), end.maxSpeed());
-  double acceleration = Math.min(start.maxAccel(), end.maxAccel());
-
-  return new PathConstraints(
-      Math.min(drive.maxVelocityMPS(), speed),
-      Math.min(drive.maxAccelerationMPSSq(), acceleration),
-      drive.maxAngularVelocityRadPerSec(),
-      drive.maxAngularAccelerationRadPerSecSq());
-}
+int index = connectedGates();
+var gate = waypoints.get(index);
+var prior = waypoints.get(Math.max(0, index - 1));
+// 区间两端同时限速。即使从中途停车门重新出发，上一门的约束也生效。
+var approach =
+    new PathConstraints(
+        Math.min(limits.maxVelocityMPS(), Math.min(prior.maxSpeed(), gate.maxSpeed())),
+        Math.min(limits.maxAccelerationMPSSq(), Math.min(prior.maxAccel(), gate.maxAccel())),
+        limits.maxAngularVelocityRadPerSec(),
+        limits.maxAngularAccelerationRadPerSecSq());
 ```
 
 ## 单点绕障

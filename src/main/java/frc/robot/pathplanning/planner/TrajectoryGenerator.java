@@ -8,7 +8,7 @@ import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import com.pathplanner.lib.util.GeometryUtil;
-import frc.robot.pathplanning.input.RouteGoal.Point;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import java.util.List;
 import java.util.function.DoubleFunction;

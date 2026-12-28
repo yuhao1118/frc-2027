@@ -8,6 +8,7 @@ import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.util.MathUtil;
 
@@ -16,7 +17,7 @@ public final class DriveCommands {
   static final double ALIGN_TIMEOUT_SECONDS = 5;
   static final double STABLE_SECONDS = .15;
   static final double MAX_SPEED_MPS = 2;
-  private static final double ACCELERATION_MPS2 = 3;
+  static final double ACCELERATION_MPS2 = 3;
 
   private DriveCommands() {}
 
@@ -51,17 +52,14 @@ public final class DriveCommands {
   /** 在同一参考系内按合速度限制平移加速度，航向使用最短角误差。 */
   static ChassisVelocities ramp(
       Drive drive, ChassisVelocities previous, double vx, double vy, double headingError) {
-    double dx = vx - previous.vx;
-    double dy = vy - previous.vy;
-    double delta = Math.hypot(dx, dy);
-    double scale = 1;
-
-    if (delta > 0) {
-      scale = Math.min(1, ACCELERATION_MPS2 * Constants.LOOP_PERIOD_SECONDS / delta);
-    }
-
+    var velocity =
+        MathUtil.slewRateLimit(
+            new Translation2d(previous.vx, previous.vy),
+            new Translation2d(vx, vy),
+            Constants.LOOP_PERIOD_SECONDS,
+            ACCELERATION_MPS2);
     double omega = headingVelocity(drive, previous.omega, headingError);
-    return new ChassisVelocities(previous.vx + dx * scale, previous.vy + dy * scale, omega);
+    return new ChassisVelocities(velocity.getX(), velocity.getY(), omega);
   }
 
   /** 用最短角误差算目标角速度，先限转速，再按本命令的角加速度限制单周期变化。 */

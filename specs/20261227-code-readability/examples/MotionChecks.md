@@ -6,7 +6,7 @@
 
 | 在什么时候 | 核对什么 | 可能遇到的情况 |
 | --- | --- | --- |
-| 启动 | 起点可用，移动和旋转足够慢。近点再验整条直线 | 车停在障碍里，或短直线穿过软桩 |
+| 启动 | 检查实测起点、平移和旋转速度。构造时已核目标或整份门序 | 车停在障碍里，或后续门落在禁行格 |
 | 每拍实测 | 前一实测点到本拍实测点 | 位置突变越过禁区 |
 | 每拍参考 | 实测点到目标，以及上一目标到本目标 | 当前点能直达，连续两参考点间的弦仍可能切角 |
 | 刚过门 | 非停车门以实测速度换到场地系，再按门切向判正向 | 八字的两次通过可能方向相反 |
@@ -34,8 +34,7 @@ public boolean advanceReference(Pose2d pose, ChassisVelocities measured, Step st
   var target = sample.getTranslation();
 
   // 实测位置到参考点的连线可能切弯穿障。即使这条线安全，前后两个参考点之间也可能跨过障碍。
-  if (!goal.canTraverse(map, pose.getTranslation(), target)
-      || !goal.canTraverse(map, previousTarget, target)) {
+  if (!canTraverse(pose.getTranslation(), target) || !canTraverse(previousTarget, target)) {
     return false;
   }
 

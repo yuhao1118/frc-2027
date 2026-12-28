@@ -1,14 +1,18 @@
 # 怎样确认改后还读得懂、跑得对
 
+## 三个命令的边界
+
+r20 按指令核对实际选择的命令、原生参考与场地速度。直接对位验手动接管、接近点、持续保持和首次超时。单点验近距离仍搜索，多点验过门一次、中途停车、六圈、自转、禁行与同进程重启。菜单静止时两个寻路命令都不能调度。当前版分别记录调度名称，整车与回放使用同一套输入。统计变更前后生产 Java 总行数，普通测试与场景另列。
+
 ## 入口装配
 
-**r19 提案。** 单点 Auto 和 Back 仍使用同图同一终点。未选三桩不出现 Editor 原始输入。选中三桩后，预览和实跑用同一份点，调参仍在启动时采样。检查切换、同进程再启动、不同地图通行与禁行、停车和同版日志重算。列出三桩首次记录那拍的实际全车周期；同值再次记录可能被 WPILOG 去重。未实测的硬件时延不作承诺。
+**r19。** 单点 Auto 和 Back 仍使用同图同一终点，坐标由单点 OpMode 提供。未选三桩不出现 Editor 原始输入。选中三桩后，预览和实跑用同一份点，调参仍在启动时采样。检查切换、同进程再启动、不同地图通行与禁行、停车和同版日志重算。列出三桩首次记录那拍的实际全车周期；同值再次记录可能被 WPILOG 去重。未实测的硬件时延不作承诺。另验近点对位的停车与接管、近距离明确选寻路仍发起搜索、目标禁行时不发速。撤销旧的近点自动分流测试。
 
 ## 本轮入口与寻路
 
 r18 替换以下 r17 清单中关于双通道、预览计时、请求号、32 门、同格刷新和步骤计时的断言。其余真实业务判据继续使用。
 
-1. 构建及 Spotless。走原测试中的近点、过门回调、中间停车、单点、遮挡、无效输入、定位丢失、急停与超时。删只看包装、编号或构造细节的断言。
+1. 构建及 Spotless。走原测试中的近点对位、过门回调、中间停车、单点、遮挡、无效输入、定位丢失、急停与超时。删只看包装、编号或构造细节的断言。
 2. 使用 `simAcceptance` 复查四场 Auto、Back、三桩有效与禁行、重连、接管、取消、同进程重启及窄道。移除专为三桩预览计时增加的 0.12 s 等待。核对同一帧的发速、停车、实际区间速度、真值净距、跟偏、六圈和过门门数。
 3. 原生单键实写两轴非默认值，查看实际采用值、回退和无效值停车。重算本版日志，不连接 NT。逐拍核跟随器采用值、速度、门号、退出和调度事件。未测实车。
 4. 删除 `StepMs + ReceiveMs < 10` 的旧测试和读取，继续量从命令开始到收到轨迹、开始发速的时刻。用框架实记的 `LoggedOpModeRobot/FullCycleMS` 列全车最长周期和超 10 ms 帧数。旧的分项耗时不再提供，缺字段不能当 0。
@@ -17,7 +21,7 @@ r18 替换以下 r17 清单中关于双通道、预览计时、请求号、32 �
 
 ## 四场同一份三桩
 
-FR-20。逐场比对两个 Auto、Teleop 与 12 个 Utility 的 HAL 名称和 ID，初始与重连一致。实查四场部署与 jar 备份均有同一份编辑点。预览三桩显示 16 门，不触发寻路。检查装配时只读一次，回放不从本机读取。核没有第二张按门序维护的方向表，过门方向以真实轨迹和桩位复核。
+FR-20。逐场比对两个 Auto、Teleop 与 12 个 Utility 的 HAL 名称和 ID，初始与重连一致。实查四场部署与 jar 备份均有同一份编辑点。预览三桩显示 16 门，不触发寻路。检查每次构造三桩时只读一次，回放不从本机读取。核没有第二张按门序维护的方向表，过门方向以真实轨迹和桩位复核。
 
 复用 `pathfind-three-post`。练习场核六圈和 16 门。三张年度图从可行起点启动，核定位和地图有效、原始编辑点和实际禁行格吻合、退出结果与停车。禁止以场地名字代替检查。四场单点、Back、练习场重启和试调复验。缺少文件时仅三桩不可出发。同步原测试，去掉过期的菜单拒绝与身份断言。
 
@@ -53,7 +57,7 @@ Full r17 验收清单 · [按文件删测](#减掉哪些测试和断言) · [让
 ### 测试增删
 
 - `FieldStartupTest`、`FieldGridTest`、`NavigationFixture` 删除短程构造、四标签和第二目标。保留同版记录恢复、场地独立、错图、坐标、通行样点、换边和曝光布局。`stageTestFiles` 保留独立的参考资源和练习用编辑点，单独接入 `stageDeploy` 产物供 `FieldGridTest` 比对。原本只随短程检查的“记录后更改本机目标”移入已有普通地图回放用例。
-- `RoutePlannerTest` 的真实 LocalADStar 子进程保留缺图、坏图、正常 SIM、A、B，共 5 种。删 `short`、`COMBAT_A-short`、`COMBAT_B-short` 以及人为设置相反平台参数的分支。保留每进程一条搜索线程、同格实测接入和真实近点算法。`shortMissingFinalSample…` 是库的末端采样用例，保留。
+- `RoutePlannerTest` 的真实 LocalADStar 子进程保留缺图、坏图、正常 SIM、A、B，共 5 种。删 `short`、`COMBAT_A-short`、`COMBAT_B-short` 以及人为设置相反平台参数的分支。保留每进程一条搜索线程、同格实测接入和实际绕障。`shortMissingFinalSample…` 是库的末端采样用例，保留。
 - `DriveResponseTest` 删短程项并按下表移除启动读回要求，保留年度场地、错图和运行保护。`RobotContainerTest` 用注入的 `grid` 比对容器与规划器的只读地图。`PracticeThreePostOpModeTest` 用实际编辑点和不同地图核算桩位约束、过门和拒动。`WorldOptionsTest`、`SeasonGeometryTest` 显式传入场地定义，删除课程和私有覆盖测试，用现有样例核两组共用默认起点及显式摆位优先。`CourseAssetTest` 指向迁移后的同一份原生标签资源。使用练习场几何的测试固定夹具，避免读取偶然选中的年度地图。
 - `SimScenario` 30 → 28 个场景名。`PathfindScenarios` 复用 `complete`，将 `fromPosts` 的取景、归位与验证接到 `blind` 后。`PathfindChecks.expected` 比对 `build/run/<world>/src/main/deploy`、源图与独立目标。`checkStart` 按 `ArenaChecks.valid` 已核对的 Exercise 读取摆位，删 `restarting` 和按年份猜测的分支。`PathClearance` 删短程独有的单截面，用 `THREE_POST` 识别两种三桩，保留净距和绕障证据。`ArenaChecks` 删四标签分支，年度版型独立核对只用于年度图。
 - 复用当前 `RobotBehaviorTest` 和 REPLAY。选定练习场时回放年度单点，选定年度时回放练习场三桩。核源布局、菜单、目标、网格、候选、增益、门序、结果及调度事件，回放不启动实时搜索。只要求本版生成的日志可回放。r14 已测结果仅作离线对照，不让新代码读取旧格式。
@@ -62,8 +66,8 @@ Full r17 验收清单 · [按文件删测](#减掉哪些测试和断言) · [让
 
 **FR-15。** 基准见[改前的四份日志](research.md#交付后第几拍开始跟随)。只比较同一次运行中交付、发速和退出之间隔几拍。按时间戳检查实际等待时长。
 
-1. 随原定构建在 alpha8 插件开启时编译并跑 Spotless。读 [PathfindToPose](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 的三个 `while`。看得到直接让出，删去三处豁免，恢复时只做一次 `readMotion` 和一次需要的实测移动检查。未通过检查的路径不能再 poll、采样、发速或通知新门。
-2. 在已有 [PathfindToPoseTest](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 中核对近点 `start(near)` 返回时已经写过首拍速度、搜索提交为零。远点等待时停车，合格候选当拍发速。满 1 s 先超时，候选与取消同拍由取消优先。14 s 总时限覆盖等待、交接和跟随。复用现有定位失效、站点变化、跟偏和接管反例。
+1. 随原定构建在 alpha8 插件开启时编译并跑 Spotless。读 [PathfindCommand](../../src/main/java/frc/robot/commands/drive/PathfindCommand.java) 的等待与跟随循环，以及 [PathfindThroughPoses](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 的续段循环。看得到直接让出，删去三处豁免，恢复时只做一次 `readMotionState` 和一次需要的实测移动检查。未通过检查的路径不能再 poll、采样、发速或通知新门。
+2. 在已有 [PathfindToPoseTest](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 中核对起点距目标 39 cm 时仍提交一次搜索，等待时停车，合格候选当拍发速。满 1 s 先超时，候选与取消同拍由取消优先。14 s 总时限覆盖等待、交接和跟随。复用现有定位失效、站点变化、跟偏和接管反例。
 3. 复用 `gatesReportOnceAcrossAStop`，核实首个停车门停稳后从实测位置续段，门号只交付 1、2、3 各一次。全程只调度一次。成功、失败和取消均当拍停止输出，不靠下一次恢复收尾。
 4. 沿用上面的 `pathfind-auto`、`pathfind-teleop`、`pathfind-three-post`、`restart` 和 `pathfind-cancel`。普通单点交付和首个速度请求同拍。三桩交付当拍停车，正好下一拍跟随、采用增益。第 8 门取消时无第 9 门，下一趟从 0 开始。已有 [三桩断言](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/simtest/java/frc/robot/course/PathfindChecks.java#L89-L115) 不重复建测试。时序用 `/Timestamp` 对齐轨迹、阶段、增益、门、Drive 请求和结果。
 5. REPLAY 对照相同输入下的阶段、速度、过门通知对应的门序、退出结果及调度事件。日志无法证明监听器调用次数，直接用命令测试里的 `passed` 列表核对。
@@ -101,7 +105,7 @@ FR-1、2、3、7。先从目录回答问题，读到足够判断就停。记录�
 
 | 队员要做的事 | 最短读法 | 应能说清的边界 |
 | --- | --- | --- |
-| 判断这拍应等、走还是停 | `PathfindToPose.run → awaitRoute → follow → onExit` | 只在 `follow` 发速度。等路、停车段、结束与调度取消各有明确落点 |
+| 判断这拍应等、走还是停 | `PathfindCommand.run → navigate → awaitRoute → follow → onExit` | 只在 `follow` 发速度。等路、停车段、结束与调度取消各有明确落点 |
 | 改一段限速 | [Choreo 区间](examples/TrajectoryGenerator.md) | 速度上限和反馈增益不同。无需读搜索细节或接入另一个控制器 |
 | 新增目标或机构联动 | [Auto](examples/PracticeAuto.md) 与[过门事件](examples/GateEvents.md) | 给出点或门序，复用执行与跟随。机构请求归赛季 Auto，库不引用机构、机器人的地图或调度器 |
 | 查定位不足 | `DrivePoseEstimator.update` 与 `FieldPoseConfirmation` | 区分采样过期、相机未确认和实际设备故障。不能用物理真值替换视觉 |
@@ -121,7 +125,7 @@ FR-3、4、5。使用现有命令、规划、跟随、装配和配电测试。�
 | --- | --- |
 | 预览、重选、取消后再启动 | 预览不提交搜索、动作或速度。新一趟从实测位置和新参数开始，门进度从零开始，旧候选不能驱动车辆 |
 | 起点、站点与接管 | 运动中、布局不符、非法几何、精定位不足时不能发车。练习 Auto 保留驾驶站、FMS、急停限制。Back 松开、断连或人工接管退出，恢复后需重新按下 |
-| Nearby、Live | 单点距目标 ≤0.40 m 仍要检查整条短线和角点。超过阈值等待异步候选，无合格路线时不得直冲。仅撤销[短程配置](research.md#短程摆位和近点是两个条件)，保留 Nearby 算法。 |
+| 近点对位和单点寻路 | `DriveAssistTest` 验已知净空处的对位、稳态与接管。单点 Auto 和 Back 全程按搜索结果走，无合格路线时不得直冲。 |
 | 等路与建段 | 失效、取消优先于当拍候选。同格旧起点只提交一次，实际首点必须随本次位置而变。跨格和过量漂移拒收。等待 1 s、连续纠偏 2 s、整趟 14 s 的约束不因重试被绕过。过大跟偏和障碍停车 |
 | Segment | 保留门序、方向、分段限速、角度展开、样本预算和最终停稳。六圈不能被归一化成零圈。实测过门后才通知，跨停车段不重复。提前取消不提交机构请求 |
 | 配电与调车 | [保护更新](examples/PowerManager.md)保留原阈值、滞回、发布时点。检查电压控制、限流、复位、断连、反馈和两项 SysId 取消后的停车 |

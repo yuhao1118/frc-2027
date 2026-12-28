@@ -16,21 +16,19 @@
 
 ## 交付顺序
 
-当前[命令实现](PathfindToPose.md#跟随时先处理这一拍)把过门记录和通知放在同一条件内。原来由 [GateActions](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/GateActions.java) 维护动作表、放行与超时，真实练习没有登记动作。现在 `step` 只在过门的那一拍交付门对象。`MotionChecks.advanceReference` 确认方向与净距后，命令才调用监听者。没有编辑门的单点不会收到伪造的过门事件。
+当前[命令实现](PathfindToPose.md#跟随时先处理这一拍)检查完实测过门，再由 `PathfindThroughPoses.passedGate` 记录并通知。原来由 [GateActions](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/GateActions.java) 维护动作表、放行与超时，真实练习没有登记动作。现在 `step` 只在过门的那一拍交付门对象。`MotionChecks.advanceReference` 确认方向与净距后，命令才调用监听者。没有编辑门的单点不会收到伪造的过门事件。
 
 ```java
-var gate = step.passedGate();
-
-if (gate != null && goal.requiresWaypoints()) {
-  Logger.recordOutput("Pathfinding/Passed", gate.number());
-  gateListener.accept(gate.number());
+private void passedGate(int number) {
+  Logger.recordOutput("Pathfinding/Passed", number);
+  gateListener.accept(number);
 }
 ```
 
-正赛使用示意。`lift` 由赛季 OpMode 持有，`goal` 是该趟门序。注册发生在调度之前，回调只提交请求。
+正赛使用示意。`lift` 由赛季 OpMode 持有，`gates` 是该趟门序，`clearance` 是这趟额外的通行条件。注册发生在调度之前，回调只提交请求。
 
 ```java
-var path = new PathfindToPose(container.pathfinding(), goal);
+var path = new PathfindThroughPoses(container.pathfinding(), NAME, gates, clearance);
 path.onGatePassed(
     number -> {
       if (number == 3) {
@@ -45,4 +43,4 @@ path.onGatePassed(
 
 ## 验证了什么
 
-[RobotContainerTest](../../../src/test/java/frc/robot/RobotContainerTest.java#L736) 用真实调度器、既有根图和替身 IO 运行。先预览、提前取消，确认零请求和停车。再调度并让实测位姿通过第 1 门，真实 `request(Goal.UPPER)` 被调用一次，状态为 `RUNNING`，根图仍在。只验证提交，没有宣称电梯已到位。[PathfindToPoseTest](../../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 另验中途停车后仍只收到 1、2、3。
+[RobotContainerTest](../../../src/test/java/frc/robot/RobotContainerTest.java) 用真实调度器、既有根图和替身 IO 运行。先预览、提前取消，确认零请求和停车。再调度并让实测位姿通过第 1 门，真实 `request(Goal.UPPER)` 被调用一次，状态为 `RUNNING`，根图仍在。只验证提交，没有宣称电梯已到位。[PathfindToPoseTest](../../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 另验中途停车后仍只收到 1、2、3。

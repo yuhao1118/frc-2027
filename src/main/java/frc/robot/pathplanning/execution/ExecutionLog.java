@@ -3,25 +3,29 @@
 package frc.robot.pathplanning.execution;
 
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Step;
-import frc.robot.pathplanning.input.RouteGoal;
-import frc.robot.pathplanning.input.RouteGoal.Point;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
+import java.util.List;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
 
 public final class ExecutionLog {
-  private final RouteGoal goal;
+  private final String name;
+  private final Pose2d target;
+  private final Pose2d[] waypoints;
   private final String source;
   private boolean previewing;
 
-  public ExecutionLog(RouteGoal goal, String source) {
-    this.goal = goal;
-    this.source = source;
+  public ExecutionLog(String name, Pose2d target, List<Point> points, boolean teleop) {
+    this.name = name;
+    this.target = target;
+    waypoints = points.stream().map(Point::pose).toArray(Pose2d[]::new);
+    source = teleop ? "TELEOP" : "AUTONOMOUS";
   }
 
   public void recordPreview(boolean ready) {
     if (!previewing) {
       recordTask();
-      Logger.recordOutput("Pathfinding/TargetPose", goal.target());
+      Logger.recordOutput("Pathfinding/TargetPose", target);
       Logger.recordOutput("Pathfinding/Stage", "PREVIEW");
       Logger.recordOutput("Pathfinding/Result", "");
       previewing = true;
@@ -53,11 +57,10 @@ public final class ExecutionLog {
 
   // 切换目标或重新发车时，上一趟的参考和增益不再有效。
   private void recordTask() {
-    Logger.recordOutput("Pathfinding/Name", goal.name());
+    Logger.recordOutput("Pathfinding/Name", name);
     Logger.recordOutput("Pathfinding/Source", source);
-    Logger.recordOutput("Pathfinding/GoalPose", goal.target());
-    Logger.recordOutput(
-        "Pathfinding/Waypoints", goal.points().stream().map(Point::pose).toArray(Pose2d[]::new));
+    Logger.recordOutput("Pathfinding/GoalPose", target);
+    Logger.recordOutput("Pathfinding/Waypoints", waypoints);
     Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
     Logger.recordOutput("Pathfinding/Passed", 0);
     Logger.recordOutput("Pathfinding/Phase", 0.);
@@ -81,12 +84,8 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/Phase", step.phaseSeconds());
     Logger.recordOutput("Pathfinding/TargetPose", step.reference().pose);
     Logger.recordOutput("Pathfinding/ErrorMeters", step.errorMeters());
-
-    if (step.clamped()) {
-      Logger.recordOutput("Pathfinding/Stage", "SETTLING");
-    } else {
-      Logger.recordOutput("Pathfinding/Stage", "FOLLOWING");
-    }
+    String stage = step.clamped() ? "SETTLING" : "FOLLOWING";
+    Logger.recordOutput("Pathfinding/Stage", stage);
   }
 
   public void recordExit(String result) {

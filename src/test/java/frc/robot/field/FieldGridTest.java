@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 import combata.installation.ChassisAssembly;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly.MapInputs;
+import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -63,7 +64,7 @@ class FieldGridTest {
 
   @Tag("course")
   @Test
-  void everySeasonHasItsOwnObstaclesAndGoal() {
+  void practiceTargetIsUsableOnEachSeasonMap() {
     for (String year : List.of("2024", "2025", "2026")) {
       var map = load(year, year);
 
@@ -74,7 +75,7 @@ class FieldGridTest {
 
       assertTrue(map.isCellFree(a));
       assertTrue(map.isCellFree(b));
-      assertEquals(b, map.goal().getTranslation());
+      assertEquals(b, PracticeNavigateToGoalOpMode.target(map).getTranslation());
       assertFalse(map.isSegmentFree(a, b));
 
       for (String wrong : List.of("practice", "2024", "2025", "2026")) {
@@ -95,7 +96,7 @@ class FieldGridTest {
     try (var layout = new FieldAssembly(FieldDefinition.forWorld("2025"))) {
       // Reefscape.build 的中心桁架向两端各延伸 30 英寸。
       double west = layout.field().getFieldLength() / 2 - Units.inchesToMeters(30);
-      double clearance = west - map.goal().getX() - radius;
+      double clearance = west - PracticeNavigateToGoalOpMode.target(map).getX() - radius;
 
       assertEquals(.1256, clearance, .0001);
       assertTrue(clearance - .03 >= .05);
@@ -111,7 +112,7 @@ class FieldGridTest {
     var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();
     assertEquals(.6364, Math.hypot(bumper.length(), bumper.width()) / 2, .0001);
 
-    var goal = map.goal().getTranslation();
+    var goal = PracticeNavigateToGoalOpMode.target(map).getTranslation();
 
     assertEquals((Obstacles.PARK.east() + Obstacles.PARK.west()) / 2, goal.getX(), 1e-9);
     assertEquals((Obstacles.PARK.north() + Obstacles.PARK.south()) / 2, goal.getY(), 1e-9);
@@ -202,7 +203,10 @@ class FieldGridTest {
     assertFalse(map.isSegmentFree(new Translation2d(14.9, 2.7), corner));
     assertTrue(map.isSegmentFree(corner, new Translation2d(14.9, 2.69)));
     assertTrue(map.isSegmentFree(new Translation2d(5, 1.5), new Translation2d(15.2, 1.5)));
-    assertTrue(map.isSegmentFree(new Translation2d(15.2, 1.5), map.goal().getTranslation()));
+    assertTrue(
+        map.isSegmentFree(
+            new Translation2d(15.2, 1.5),
+            PracticeNavigateToGoalOpMode.target(map).getTranslation()));
   }
 
   @Test
@@ -261,7 +265,7 @@ class FieldGridTest {
   }
 
   @Test
-  void goalAndPostsComeFromTheRecordedDefinition() {
+  void postsComeFromTheRecordedDefinition() {
     var definition = FieldDefinition.forWorld("practice");
     var inputs = new MapInputs();
     inputs.read(definition, file("practice"));
@@ -269,12 +273,7 @@ class FieldGridTest {
     var startup = new FieldAssembly.Startup();
     startup.definition = definition;
     startup.toLog(record);
-    record.put(
-        "Definition",
-        definition
-            .source()
-            .replace("goal=15.2 4.0 0", "goal=9.7 3.1 -45")
-            .replace("postRadius=0.12", "postRadius=0.15"));
+    record.put("Definition", definition.source().replace("postRadius=0.12", "postRadius=0.15"));
 
     var replay = new FieldAssembly.Startup();
     replay.fromLog(record);
@@ -282,18 +281,8 @@ class FieldGridTest {
     try (var layout = new FieldAssembly(replay.definition)) {
       var grid = layout.validate(inputs);
       assertTrue(grid.matches(Practice.VERSION), grid.error());
-      assertEquals(9.7, grid.goal().getX());
-      assertEquals(-45., grid.goal().getRotation().getDegrees(), 1e-9);
       assertEquals(.15, grid.definition().postRadius());
       assertThrows(UnsupportedOperationException.class, () -> grid.definition().posts().clear());
-    }
-
-    for (var invalid : List.of("3 NaN 0", "8.25 4 0")) {
-      var source = definition.source().replace("goal=15.2 4.0 0", "goal=" + invalid);
-
-      try (var layout = new FieldAssembly(new FieldDefinition("practice", source))) {
-        assertFalse(layout.validate(inputs).ready(), invalid);
-      }
     }
   }
 
@@ -344,11 +333,6 @@ class FieldGridTest {
                       .get(20)
                       .getAsJsonArray()
                       .set(41, JsonParser.parseString("false")),
-              json ->
-                  json.getAsJsonArray("grid")
-                      .get(20)
-                      .getAsJsonArray()
-                      .set(75, JsonParser.parseString("true")),
               json ->
                   json.getAsJsonArray("grid")
                       .forEach(

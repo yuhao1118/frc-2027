@@ -33,7 +33,8 @@ public final class PathfindChecks {
   private static final double POSE_TOLERANCE_METERS = .03;
   private static final String TRUTH = "Simulation/GroundTruth";
   private static final String FUSED = "RobotState/Pose/FusedPose";
-  private static final String COMMAND = "PathfindToPose";
+  private static final String SINGLE = "PathfindToPose";
+  private static final String MULTI = "PathfindThroughPoses";
   private static final String PATH = "Pathfinding/";
   private static final String OUTPUT = "RealOutputs/Pathfinding/";
 
@@ -43,7 +44,7 @@ public final class PathfindChecks {
     run.checkMode("TELEOPERATED", "Teleop");
 
     for (var f : run.active()) {
-      assertFalse(f.event(COMMAND, "INITIALIZE"));
+      assertFalse(pathEvent(f, "INITIALIZE"));
       assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
     }
 
@@ -123,13 +124,13 @@ public final class PathfindChecks {
   private static void completedThreePost(SimLog run, List<Translation2d> marks) {
     checkAuto(run, "practice-three-post", 4);
     var frames = run.active();
-    int init = find(frames, 0, "启动", f -> f.event(COMMAND, "INITIALIZE"));
+    int init = find(frames, 0, "启动", f -> f.event(MULTI, "INITIALIZE"));
     var first = frames.get(init);
 
     assertEquals(0, first.integer(OUTPUT + "Passed"));
     assertEquals(0, first.number(OUTPUT + "Phase"));
-    assertEquals(1, frames.stream().filter(f -> f.event(COMMAND, "INITIALIZE")).count());
-    int end = find(frames, init, "结束", f -> f.event(COMMAND, "FINISH"));
+    assertEquals(1, frames.stream().filter(f -> f.event(MULTI, "INITIALIZE")).count());
+    int end = find(frames, init, "结束", f -> f.event(MULTI, "FINISH"));
     var done = frames.get(end);
 
     assertEquals(
@@ -279,7 +280,7 @@ public final class PathfindChecks {
       assertTrue(f.output(PATH + "Name").isEmpty());
       assertEquals(0, candidate(f).length);
       assertNull(f.data().get("Pathfinding/Feedback/KpXy"));
-      assertFalse(f.event(COMMAND, "INITIALIZE"));
+      assertFalse(pathEvent(f, "INITIALIZE"));
     }
 
     preview(before.get(first), 0);
@@ -314,14 +315,14 @@ public final class PathfindChecks {
     assertEquals("INACTIVE", before.getLast().output(PATH + "Stage"));
 
     for (var f : before.subList(first, before.size())) {
-      assertFalse(f.event(COMMAND, "INITIALIZE"));
+      assertFalse(pathEvent(f, "INITIALIZE"));
       assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
       assertEquals(0, candidate(f).length);
       assertTrue(f.modelSpeed() < .02);
     }
 
     for (var f : run.active()) {
-      assertFalse(f.event(COMMAND, "INITIALIZE"));
+      assertFalse(pathEvent(f, "INITIALIZE"));
       assertTrue(f.modelSpeed() < .02);
     }
   }
@@ -337,7 +338,7 @@ public final class PathfindChecks {
             run.before(), 0, "预览目标", f -> f.output(PATH + "Name").equals(PathfindScenarios.OPTION));
 
     for (var frame : run.before().subList(first, run.before().size())) {
-      assertFalse(frame.event(COMMAND, "INITIALIZE"));
+      assertFalse(pathEvent(frame, "INITIALIZE"));
       assertTrue(frame.modelSpeed() < .02);
     }
 
@@ -352,15 +353,15 @@ public final class PathfindChecks {
 
   private static void success(SimLog run, boolean fromMenu) {
     var active = run.active();
-    int init = find(active, 0, "寻路启动", f -> f.event(COMMAND, "INITIALIZE"));
-    int end = find(active, init, "寻路结束", f -> f.event(COMMAND, "FINISH"));
+    int init = find(active, 0, "寻路启动", f -> f.event(SINGLE, "INITIALIZE"));
+    int end = find(active, init, "寻路结束", f -> f.event(SINGLE, "FINISH"));
     var done = active.get(end);
 
     assertEquals(
         "SUCCESS",
         done.output(PATH + "Result"),
         done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "MapError"));
-    assertEquals(1, active.stream().filter(f -> f.event(COMMAND, "INITIALIZE")).count());
+    assertEquals(1, active.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
     assertTrue(done.time() - active.get(init).time() <= 14);
     var first = active.get(init);
     var target = expected(first);
@@ -626,13 +627,16 @@ public final class PathfindChecks {
 
   private static void denied(SimLog run, String name, long station, boolean precise) {
     checkAuto(run, name, station);
+    String expectedCommand = name.equals(PathfindScenarios.THREE_POST) ? MULTI : SINGLE;
+
     var last = run.before().getLast();
     expected(last);
     assertTrue(last.flag("RealOutputs/RobotState/Pose/Healthy"));
     assertFalse(last.flag(OUTPUT + "Ready"));
     assertEquals(precise, last.flag("RealOutputs/RobotState/Pose/Precise"));
-    assertEquals(1, run.active().stream().filter(f -> f.event(COMMAND, "INITIALIZE")).count());
-    assertEquals(1, run.active().stream().filter(f -> f.event(COMMAND, "FINISH")).count());
+    assertEquals(
+        1, run.active().stream().filter(f -> f.event(expectedCommand, "INITIALIZE")).count());
+    assertEquals(1, run.active().stream().filter(f -> f.event(expectedCommand, "FINISH")).count());
 
     for (var frame : run.active()) {
       assertEquals("Idle", frame.output("Drive/Request"));
@@ -645,9 +649,13 @@ public final class PathfindChecks {
     }
   }
 
+  private static boolean pathEvent(Frame frame, String event) {
+    return frame.event(SINGLE, event) || frame.event(MULTI, event);
+  }
+
   // 取消、接管和重试都必须从实际开始跟随的请求退出。逐拍检查等路、调度事件和停车。
   private static int interruption(List<Frame> frames, int from, String reason, boolean fromMenu) {
-    int init = find(frames, from, "发起寻路", f -> f.event(COMMAND, "INITIALIZE"));
+    int init = find(frames, from, "发起寻路", f -> pathEvent(f, "INITIALIZE"));
     var first = frames.get(init);
 
     String source = "TELEOP";
@@ -683,7 +691,7 @@ public final class PathfindChecks {
       result = "CANCELLED";
     }
 
-    int exit = find(frames, accept, "退出 " + reason, f -> f.event(COMMAND, exitEvent));
+    int exit = find(frames, accept, "退出 " + reason, f -> pathEvent(f, exitEvent));
     var stopped = frames.get(exit);
 
     assertTrue(exit > accept);
@@ -729,7 +737,7 @@ public final class PathfindChecks {
 
   private static void checkAttempts(SimLog run, int count) {
     var frames = run.active();
-    assertEquals(count, frames.stream().filter(f -> f.event(COMMAND, "INITIALIZE")).count());
+    assertEquals(count, frames.stream().filter(f -> pathEvent(f, "INITIALIZE")).count());
 
     for (var f : frames) {
       assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
@@ -737,7 +745,7 @@ public final class PathfindChecks {
     }
 
     for (var f : run.after()) {
-      assertFalse(f.event(COMMAND, "INITIALIZE"));
+      assertFalse(pathEvent(f, "INITIALIZE"));
       assertEquals("Idle", f.output("Drive/Request"));
       assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
     }
@@ -802,7 +810,7 @@ public final class PathfindChecks {
     int released = find(frames, exit, "全部释放", f -> !f.flag("Driver/Pathfind"));
     int retry = find(frames, released, "重新按下", f -> f.flag("Driver/Pathfind"));
 
-    assertTrue(frames.get(retry).event(COMMAND, "INITIALIZE"));
+    assertTrue(frames.get(retry).event(SINGLE, "INITIALIZE"));
     boolean centered = false;
 
     for (var f : frames.subList(exit + 1, retry)) {
@@ -821,7 +829,7 @@ public final class PathfindChecks {
     }
 
     assertTrue(centered);
-    int initial = find(frames, 0, "首次启动", f -> f.event(COMMAND, "INITIALIZE"));
+    int initial = find(frames, 0, "首次启动", f -> f.event(SINGLE, "INITIALIZE"));
     var first = frames.get(initial);
     var second = frames.get(retry);
 

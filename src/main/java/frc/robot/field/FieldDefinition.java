@@ -135,9 +135,8 @@ public final class FieldDefinition {
     return source;
   }
 
-  /** 本次地图记录中的几何参数，角度单位为度。所有列表均为只读。 */
+  /** 本次地图记录中的几何参数。所有列表均为只读。 */
   public record Navigation(
-      Pose2d goal,
       double nodeMeters,
       List<Translation2d> open,
       List<Translation2d> blocked,
@@ -146,7 +145,6 @@ public final class FieldDefinition {
       List<Double> bounds) {}
 
   Navigation navigation() {
-    var goal = pose(data, "goal");
     double node = scalar(data, "nodeMeters");
 
     require(node >= .01 && node <= 1, "nodeSizeMeters");
@@ -155,7 +153,7 @@ public final class FieldDefinition {
 
     // 未布桩的地图只使用自身栅格。练习场必须有完整桩位，不能漏掉实物。
     if (!data.containsKey("posts") && wpilib != null) {
-      return new Navigation(goal, node, open, blocked, List.of(), 0, List.of());
+      return new Navigation(node, open, blocked, List.of(), 0, List.of());
     }
 
     var posts = points(data, "posts");
@@ -169,7 +167,7 @@ public final class FieldDefinition {
             && bounds.get(0) < bounds.get(2)
             && bounds.get(1) < bounds.get(3),
         "三桩几何无效");
-    return new Navigation(goal, node, open, blocked, posts, radius, bounds);
+    return new Navigation(node, open, blocked, posts, radius, bounds);
   }
 
   private static Properties properties(String source) {

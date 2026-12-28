@@ -6,7 +6,7 @@
 
 ## 菜单和 Back 分别怎么接入
 
-打开[单点 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)，从上到下就是创建命令、预览、启动和清理。`super.start()` 先调度唯一根图。命令用地图目标和标称增益。
+打开[单点 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)，从上到下就是创建命令、预览、启动和清理。`super.start()` 先调度唯一根图。停车坐标只写在这里，单点使用标称增益。
 
 ```java
 @Autonomous(name = PracticeNavigateToGoalOpMode.NAME)
@@ -17,8 +17,16 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 
   public PracticeNavigateToGoalOpMode(Robot robot) {
     super(robot);
-    command = new PathfindToPose(container.pathfinding(), container.mapGoal());
+    command = new PathfindToPose(container.pathfinding(), NAME, target(container.navigationGrid()));
     command.requirePracticeStation();
+  }
+
+  public static Pose2d target(NavigationGrid map) {
+    if (map.matches(FieldAssembly.PRACTICE)) {
+      return new Pose2d(15.2, 4.0, Rotation2d.ZERO);
+    }
+
+    return new Pose2d(7.25, 4.05, Rotation2d.ZERO);
   }
 
   @Override
@@ -39,45 +47,55 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 }
 ```
 
-三桩也直接继承 [RobotOpMode](../../../src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时用原生 `Tunables.addDouble` 发布参数，启动时[读取一次](TunableDouble.md#从启动到采用)，关闭时撤掉两项。两项 Auto 只重复这几行框架调用，等路、过门和停车仍由同一个 [PathfindToPose](PathfindToPose.md) 处理。
+三桩也直接继承 [RobotOpMode](../../../src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时用原生 `Tunables.addDouble` 发布参数，启动时[读取一次](TunableDouble.md#从启动到采用)，关闭时撤掉两项。两项 Auto 只重复这几行框架调用，等路、跟随和停车共用 [PathfindCommand](PathfindToPose.md)，门号与续段留给多点命令。
 
-[Back 绑定](../../../src/main/java/frc/robot/controls/ControlBindings.java) 直接给同一命令实测驾驶输入。放开交给 `whileTrue` 取消，手动接管在当前控制链停车。
+[Back 的绑定](../../../src/main/java/frc/robot/controls/ControlBindings.java) 直接给同一命令实测驾驶输入。放开交给 `whileTrue` 取消，手动接管在当前控制链停车。
 
 ```java
-if (pathfinding.planner().map().ready()) {
+var map = pathfinding.planner().map();
+
+if (map.ready()) {
+  var target = PracticeNavigateToGoalOpMode.target(map);
   controls.enablePathfind();
   new Trigger(() -> controls.assist() == Assist.PATHFIND)
-      .whileTrue(new PathfindToPose(pathfinding, mapGoal, controls));
+      .whileTrue(
+          new PathfindToPose(pathfinding, PracticeNavigateToGoalOpMode.NAME, target, controls));
 }
 ```
 
 ## 走一次三桩
 
-1. [RobotContainer](../../../src/main/java/frc/robot/RobotContainer.java) 启动装配时调用 `PracticeThreePostOpMode.loadGoal(grid)`。四场都从同一份 `.traj` 读门序。有软桩时用桩位推导切向，并把净距写成线段约束。
+1. [RobotContainer](../../../src/main/java/frc/robot/RobotContainer.java) 装配地图和规划器。选择三桩才由 OpMode 读 `.traj`，有软桩时按地图推导切向。
 2. 选中 [PracticeThreePostOpMode](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 才发布两个原生 Tunable。禁用预览只显示目标和就绪情况，不提交动作。
-3. `start` 先启动唯一根图，取两项反馈交给 `PathfindToPose`，随后调度命令，进入[同一执行循环](PathfindToPose.md)。三桩穿过 16 个门，车头累计旋转六圈。
+3. `start` 先启动唯一根图，取两项反馈交给 `PathfindThroughPoses`，随后调度命令，进入[同一执行循环](PathfindToPose.md)。三桩穿过 16 个门，车头累计旋转六圈。
 4. 取消后由调度器执行命令清理，关闭入口清预览并撤销 Tunable 发布。再次选择会重新读取实测状态，门号从 0 开始。
 
-装配时只在一个地方决定是否有附加的桩位约束。下面是[入口代码](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)。
+每次构造只读取一份门序，预览和实跑共享，点序仍只维护在 Choreo。下面是[入口代码](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)。
 
 ```java
-public static RouteGoal loadGoal(FieldGrid grid) {
+public PracticeThreePostOpMode(Robot robot) {
+  super(robot);
+  var pathfinding = container.pathfinding();
+  var grid = container.navigationGrid();
   var gates = ChoreoWaypoints.load(NAME);
 
-  if (!grid.ready() || grid.definition().posts().isEmpty()) {
-    return RouteGoal.through(NAME, gates);
-  }
+  command =
+      new PathfindThroughPoses(pathfinding, NAME, withTangents(gates, grid), grid::clearsPosts);
+  command.requirePracticeStation();
 
-  var directions = tangents(gates, grid.definition().posts());
-  return RouteGoal.through(NAME, gates, directions, excludedCells(grid), grid::clearsPosts);
+  if (!Logger.hasReplaySource()) {
+    var defaults = pathfinding.planner().config();
+    xy = Tunables.addDouble(XY, defaults.kpXy());
+    heading = Tunables.addDouble(HEADING, defaults.kpHeading());
+  }
 }
 ```
 
-`tangents` 用最近桩指向门心的半径转 90°。若切向和前一门到后一门的向量点积为负，就反向。首尾用可用的那一段。底盘朝向独立取自编辑点，因此仍能边绕桩边旋转。
+`withTangents` 用最近桩指向门心的半径转 90°。若切向和前一门到后一门的向量点积为负，就反向。首尾用可用的那一段。底盘朝向独立取自编辑点，因此仍能边绕桩边旋转。
 
 ## 菜单身份和取消
 
-四场都通过 WPILib 注解发布两个 Auto。预览能看到完整门序。启动前 `RouteGoal.validFor` 按当前网格核门，例如 2025 的第 4、5、12、13 门在禁行格，寻路以 `FAULT` 退出并停车。练习入口调用 `requirePracticeStation`，校验站点、FMS 和急停条件。旧 Utility 名称或编号不做兼容映射。选择错误类型或切换模式不能发车。看[实际 HAL 菜单](../report.md#驾驶站菜单)。
+四场都通过 WPILib 注解发布两个 Auto。预览能看到完整门序。启动前 `MotionChecks.validWaypoints` 按当前网格核门，例如 2025 的第 4、5、12、13 门在禁行格，寻路以 `FAULT` 退出并停车。练习入口调用 `requirePracticeStation`，校验站点、FMS 和急停条件。旧 Utility 名称或编号不做兼容映射。选择错误类型或切换模式不能发车。看[实际 HAL 菜单](../report.md#驾驶站菜单)。
 
 ## 两趟谁来串
 

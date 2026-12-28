@@ -2,8 +2,13 @@
 // 只限制首次到位的时间。按住期间被推离目标仍会继续纠偏。
 package frc.robot.commands.drive;
 
+import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
+
+import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.field.FieldGeometry;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -15,8 +20,6 @@ import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Translation2d;
-import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class DirectDriveToPose implements Command {
   private final Drive drive;
@@ -48,65 +51,75 @@ public final class DirectDriveToPose implements Command {
   @Override
   public void run(Coroutine cycle) {
     double started = clock.getAsDouble();
-    var target = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
-    boolean approaching = !target.equals(finalPose);
+    var target = new PathPlannerTrajectoryState();
+    target.pose = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
+    boolean approaching = !target.pose.equals(finalPose);
     atGoal = false;
     Logger.recordOutput("Assist/FinalPose", finalPose);
 
-    if (!insideField(finalPose) || !insideField(target)) {
-      recordResult("FAULT");
+    if (!insideField(finalPose) || !insideField(target.pose)) {
+      Logger.recordOutput("Assist/Result", "FAULT");
       return;
     }
 
+    var controller = new PoseController(Drive.TRANSLATION_KP, Drive.HEADING_KP);
+    var limits =
+        new PathConstraints(
+            Math.min(DriveCommands.MAX_SPEED_MPS, drive.driveModel().maxVelocity()),
+            DriveCommands.ACCELERATION_MPS2,
+            drive.driveModel().maxOmega(),
+            Drive.HEADING_ACCELERATION);
     var velocity = poseState.getVelocity().toFieldRelative(poseState.getRotation());
     double stableSince = Double.NaN;
     boolean settledOnce = false;
-    logTarget(target, approaching);
+    logTarget(target.pose, approaching);
 
     while (true) {
       if (!poseState.precise()) {
-        recordResult("FAULT");
+        Logger.recordOutput("Assist/Result", "FAULT");
         return;
       }
 
       if (manualOverride.getAsBoolean()) {
-        recordResult("MANUAL_OVERRIDE");
+        Logger.recordOutput("Assist/Result", "MANUAL_OVERRIDE");
         return;
       }
 
       var pose = poseState.getPose();
       double now = clock.getAsDouble();
 
-      if (approaching && reachedApproach(pose, target)) {
-        target = finalPose;
+      if (approaching && reachedApproach(pose, target.pose)) {
+        target.pose = finalPose;
         approaching = false;
-        logTarget(target, false);
+        logTarget(target.pose, false);
       }
 
-      var error = target.getTranslation().minus(pose.getTranslation());
-      double angle = target.getRotation().minus(pose.getRotation()).getRadians();
+      double distance = target.pose.getTranslation().getDistance(pose.getTranslation());
+      double angle = target.pose.getRotation().minus(pose.getRotation()).getRadians();
       var measured = poseState.getVelocity();
       boolean within =
           !approaching
               && DriveCommands.withinTolerance(
-                  error.getNorm(), angle, Math.hypot(measured.vx, measured.vy), measured.omega);
+                  distance, angle, Math.hypot(measured.vx, measured.vy), measured.omega);
 
       stableSince = DriveCommands.stableSince(within, stableSince, now);
       atGoal = now - stableSince >= DriveCommands.STABLE_SECONDS;
       settledOnce |= atGoal;
 
       if (!settledOnce && now - started >= DriveCommands.ALIGN_TIMEOUT_SECONDS) {
-        recordResult("TIMEOUT");
+        Logger.recordOutput("Assist/Result", "TIMEOUT");
         return;
       }
 
-      velocity = calculateVelocity(error, angle, velocity);
+      velocity =
+          controller.calculate(
+              pose, target, velocity, limits, limits.maxVelocityMPS(), LOOP_PERIOD_SECONDS);
       drive.runVelocity(velocity.toRobotRelative(pose.getRotation()));
-      Logger.recordOutput("Assist/PositionErrorMeters", error.getNorm());
+      Logger.recordOutput("Assist/PositionErrorMeters", distance);
       Logger.recordOutput("Assist/HeadingErrorRadians", angle);
       Logger.recordOutput("Assist/AtGoal", atGoal);
       String status = atGoal ? "SUCCESS" : "RUNNING";
-      recordResult(status);
+      Logger.recordOutput("Assist/Result", status);
       cycle.yield();
     }
   }
@@ -120,7 +133,7 @@ public final class DirectDriveToPose implements Command {
 
   @Override
   public void onCancel() {
-    recordResult("CANCELLED");
+    Logger.recordOutput("Assist/Result", "CANCELLED");
   }
 
   private boolean insideField(Pose2d point) {
@@ -132,27 +145,10 @@ public final class DirectDriveToPose implements Command {
         && Math.abs(target.getRotation().minus(pose.getRotation()).getDegrees()) <= 5;
   }
 
-  private ChassisVelocities calculateVelocity(
-      Translation2d error, double angle, ChassisVelocities previous) {
-    var velocity = error.times(Drive.TRANSLATION_KP);
-    double speed = velocity.getNorm();
-    double limit = Math.min(DriveCommands.MAX_SPEED_MPS, drive.driveModel().maxVelocity());
-
-    if (speed > limit) {
-      velocity = velocity.times(limit / speed);
-    }
-
-    return DriveCommands.ramp(drive, previous, velocity.getX(), velocity.getY(), angle);
-  }
-
   private static void logTarget(Pose2d target, boolean approaching) {
     String stage = approaching ? "APPROACH" : "FINAL";
     Logger.recordOutput("Assist/Stage", stage);
     Logger.recordOutput("Assist/TargetPose", target);
-  }
-
-  private static void recordResult(String result) {
-    Logger.recordOutput("Assist/Result", result);
   }
 
   public boolean atGoal() {
@@ -166,6 +162,6 @@ public final class DirectDriveToPose implements Command {
 
   @Override
   public String name() {
-    return "DriveToPose";
+    return "DirectDriveToPose";
   }
 }

@@ -1,22 +1,20 @@
-// 三桩六圈只调度一趟。装配时从 Choreo 取点，按桩位推导过门方向。
+// 三桩六圈只调度一趟。选中时从 Choreo 取点，按桩位推导过门方向。
 // 选中时发布两个参数，启动时读取并固定本次反馈。
 // 切出时撤掉自己发布的参数。回放直接读取同一拍记录的输入。
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
-import frc.robot.commands.drive.PathfindToPose;
+import frc.robot.commands.drive.PathfindThroughPoses;
 import frc.robot.field.FieldGrid;
 import frc.robot.opmode.RobotOpMode;
 import frc.robot.pathplanning.input.ChoreoWaypoints;
-import frc.robot.pathplanning.input.RouteGoal;
-import frc.robot.pathplanning.input.RouteGoal.Point;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import java.util.ArrayList;
 import java.util.List;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.opmode.Autonomous;
 import org.wpilib.tunable.TunableDouble;
 import org.wpilib.tunable.Tunables;
@@ -33,7 +31,7 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
     public double kpHeading;
   }
 
-  private final PathfindToPose command;
+  private final PathfindThroughPoses command;
   private final FeedbackInputsAutoLogged feedback = new FeedbackInputsAutoLogged();
   private TunableDouble xy;
   private TunableDouble heading;
@@ -41,7 +39,11 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);
     var pathfinding = container.pathfinding();
-    command = new PathfindToPose(pathfinding, container.threePostGoal());
+    var grid = container.navigationGrid();
+    var gates = ChoreoWaypoints.load(NAME);
+
+    command =
+        new PathfindThroughPoses(pathfinding, NAME, withTangents(gates, grid), grid::clearsPosts);
     command.requirePracticeStation();
 
     if (!Logger.hasReplaySource()) {
@@ -81,21 +83,14 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
     }
   }
 
-  /** 装配时只读一次编辑文件。无软桩的地图也用这份门序，能不能走由实际通行条件决定。 */
-  public static RouteGoal loadGoal(FieldGrid grid) {
-    var gates = ChoreoWaypoints.load(NAME);
-
+  // 从桩心到门的半径求切向，相邻门给出前进方向。没有摆桩的场地沿用普通门序。
+  static List<Point> withTangents(List<Point> gates, FieldGrid grid) {
     if (!grid.ready() || grid.definition().posts().isEmpty()) {
-      return RouteGoal.through(NAME, gates);
+      return gates;
     }
 
-    var directions = tangents(gates, grid.definition().posts());
-    return RouteGoal.through(NAME, gates, directions, excludedCells(grid), grid::clearsPosts);
-  }
-
-  // 过门时沿最近桩的切线走。前后两门决定正反方向，车头仍按编辑文件独立自转。
-  private static List<Rotation2d> tangents(List<Point> gates, List<Translation2d> posts) {
-    var result = new ArrayList<Rotation2d>();
+    var posts = grid.definition().posts();
+    var result = new ArrayList<Point>();
 
     for (int i = 0; i < gates.size(); i++) {
       var gate = gates.get(i).pose().getTranslation();
@@ -107,26 +102,9 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
         tangent = tangent.times(-1);
       }
 
-      result.add(tangent.getAngle().orElse(Rotation2d.ZERO));
+      result.add(gates.get(i).withTangent(tangent.getAngle().orElse(Rotation2d.ZERO)));
     }
 
-    return result;
-  }
-
-  // 给搜索器排除格心。两格间的连线仍由 clearsPosts 检查，避免擦桩。
-  private static List<Translation2d> excludedCells(FieldGrid grid) {
-    var excluded = new ArrayList<Translation2d>();
-
-    for (int row = 1; row < grid.rows() - 1; row++) {
-      for (int col = 1; col < grid.columns() - 1; col++) {
-        var center = grid.cellCenter(col, row);
-
-        if (grid.isCellFree(col, row) && !grid.clearsPosts(center, center)) {
-          excluded.add(center);
-        }
-      }
-    }
-
-    return excluded;
+    return List.copyOf(result);
   }
 }

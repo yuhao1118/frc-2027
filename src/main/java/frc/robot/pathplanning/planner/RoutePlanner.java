@@ -7,11 +7,12 @@ import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.pathfinding.Pathfinder;
+import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.NavigationGrid;
-import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -44,17 +45,18 @@ public final class RoutePlanner {
     return map;
   }
 
-  // 首次出发和停车后的续段共用。只有近点能立刻交付。
-  public Poll start(RouteGoal goal, int passed, Pose2d pose) {
-    if (goal.requiresWaypoints()) {
-      path = new GatePathBuilder(map, model.limits(), goal, passed, pose.getTranslation());
-    } else if (goal.nearby(pose)) {
-      return new Ready(new TrajectorySegment(pose, goal.target(), model.limits()));
-    } else {
-      grid.submit(pose.getTranslation(), goal.target(), List.of());
-    }
+  public void start(Pose2d start, Pose2d target) {
+    grid.submit(start.getTranslation(), target, null);
+  }
 
-    return Signal.WAITING;
+  // 只连接到下一个停车门。续段从实测位置开始，全程门号保持不变。
+  public void start(
+      Pose2d start,
+      List<Point> waypoints,
+      int passed,
+      BiPredicate<Translation2d, Translation2d> canTraverse) {
+    path =
+        new GatePathBuilder(waypoints, passed, start.getTranslation(), model.limits(), canTraverse);
   }
 
   public void readInputs() {
@@ -144,7 +146,7 @@ public final class RoutePlanner {
         grid.finishSearch();
       }
     } else if (!path.tryDirect()) {
-      grid.submit(path.end(), path.nextGoal(), path.goal().excludedCells());
+      grid.submit(path.end(), path.nextGoal(), path.canTraverse);
     }
 
     return Signal.WAITING;

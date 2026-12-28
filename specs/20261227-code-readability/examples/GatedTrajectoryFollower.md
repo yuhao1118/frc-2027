@@ -25,7 +25,7 @@ if (lastStep == null) {
 
 var target = segment.sample(phase);
 boolean clamped = atGate(gate);
-double error = segment.trackingError(pose.getTranslation(), target.pose.getTranslation());
+double error = pose.getTranslation().getDistance(target.pose.getTranslation());
 ```
 
 `progressStep` 沿旧相位切向，用实测沿线速度和领先距离限制进度。横向纠偏不能加快沿线进度。取到本拍 `target` 后，日志、跟偏和安全检查都看这个样本。到当前门就夹住相位，不能跳到下一门。
@@ -50,7 +50,19 @@ if (passedGate != null) {
 return lastStep;
 ```
 
-到达停车门并满足持稳条件后，直接给零速。需要跟随或纠偏时，在同一个文件内读 `calculateVelocity`。它使用本拍参考和上一拍车速，计算反馈后按当前区间限速，再用 WPILib `MathUtil.slewRateLimit` 限制加速度。
+到达停车门并满足持稳条件后，直接给零速。普通门和停车门的制动速度由 `brakingLimit` 给出。
+
+## 统一参考与场地速度
+
+[PoseController.calculate](../../../src/main/java/frc/robot/pathplanning/follower/PoseController.java) 接受当前位姿、原生 `PathPlannerTrajectoryState`、上拍场地速度、区间约束、当前限速和时间步长，输出 `ChassisVelocities`。调用命令在发给 Drive 前转一次车体系。
+
+| 调用入口 | 本拍参考 | 时间步长和限速 |
+| --- | --- | --- |
+| `DirectDriveToPose` | 当前接近点或终点，前馈为零 | 原对位周期 10 ms，速度至多 2 m/s，加速度 3 m/s²，从当前实测车速开始 |
+| `PathfindToPose` | 搜索轨迹在可达相位的采样 | 实际相位更新间隔，受底盘能力与停车制动限制 |
+| `PathfindThroughPoses` | 有序门轨迹的同类采样，多圈时替换角度和角速度 | 另按过门速度和下一区间制动 |
+
+三者都走下面的反馈计算，再用 WPILib `MathUtil.slewRateLimit` 限制合加速度。近点无需捏造一段零时长轨迹，也没有规划回退。
 
 ```java
 var error = target.pose.getTranslation().minus(pose.getTranslation());
