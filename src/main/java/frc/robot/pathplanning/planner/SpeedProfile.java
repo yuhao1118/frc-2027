@@ -75,7 +75,7 @@ final class SpeedProfile {
 
     for (int i = 1; i < last; i++) {
       var point = points.get(i);
-      int span = (int) Math.round(point.maxV / model.gains().kpXy() / step);
+      int span = (int) Math.round(point.maxV / model.kpXy() / step);
       span = Math.min(span, Math.min(i, last - i));
       double sum = square[i];
 

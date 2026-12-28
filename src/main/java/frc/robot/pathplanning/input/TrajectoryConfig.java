@@ -10,10 +10,9 @@ public record TrajectoryConfig(
     PathConstraints limits,
     double steerRate,
     double headingAcceleration,
-    Gains gains,
+    double kpXy,
+    double kpHeading,
     double budgetSeconds) {
-  public record Gains(double kpXy, double kpHeading) {}
-
   public static final double GOAL_TOLERANCE_METERS = .001;
   public static final double PASS_TOLERANCE_METERS = 0.10;
   public static final double SETTLE_POSITION_METERS = 0.03;
@@ -31,11 +30,12 @@ public record TrajectoryConfig(
       double maxOmega,
       double maxSteerRate,
       double headingAcceleration,
-      Gains gains,
+      double kpXy,
+      double kpHeading,
       double budgetSeconds) {
     var limits = navigationLimits(config, maxVelocity, maxOmega);
     return new TrajectoryConfig(
-        config, limits, maxSteerRate, headingAcceleration, gains, budgetSeconds);
+        config, limits, maxSteerRate, headingAcceleration, kpXy, kpHeading, budgetSeconds);
   }
 
   /** 动态导航的单轴能力。组合运动、随速度下降的可用轮力和制动由库按各轮再约束。 */
@@ -53,10 +53,6 @@ public record TrajectoryConfig(
       moment += force * radius;
     }
 
-    if (!(force > 0 && speed > 0 && omega > 0 && moment > 0)) {
-      throw new IllegalArgumentException("drive limits");
-    }
-
     return new PathConstraints(
         speed, force * config.numModules / config.massKG, omega, moment / config.MOI);
   }
@@ -68,7 +64,7 @@ public record TrajectoryConfig(
     var motor = module.driveMotor;
     double noLoad =
         motor.getVelocity(module.torqueLoss, motor.nominalVoltage) * module.wheelRadiusMeters;
-    double speed = noLoad - gains.kpXy() * PASS_TOLERANCE_METERS;
+    double speed = noLoad - kpXy * PASS_TOLERANCE_METERS;
 
     return new PathConstraints(
         Math.min(limits.maxVelocityMPS(), speed),
@@ -79,7 +75,7 @@ public record TrajectoryConfig(
 
   // 一个反馈响应时间内，由加速度引起的位移不超过过门容差。
   public double trackingAcceleration() {
-    double response = 1 / gains.kpXy();
+    double response = 1 / kpXy;
     return 2 * PASS_TOLERANCE_METERS / (response * response);
   }
 }

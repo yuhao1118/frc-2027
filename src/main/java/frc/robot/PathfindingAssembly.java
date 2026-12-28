@@ -8,7 +8,6 @@ import frc.robot.Constants.Mode;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
-import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -40,7 +39,8 @@ public record PathfindingAssembly(
             chassis.maxOmega(),
             chassis.maxSteerRate(),
             Drive.HEADING_ACCELERATION,
-            new Gains(Drive.TRANSLATION_KP, Drive.HEADING_KP),
+            Drive.TRANSLATION_KP,
+            Drive.HEADING_KP,
             ROUTE_TOTAL_SECONDS);
     Pathfinder search = null;
 
@@ -52,7 +52,7 @@ public record PathfindingAssembly(
 
     if (search != null) {
       var sample = planner.warmUp();
-      new GatedTrajectoryFollower(sample, config, config.gains())
+      new GatedTrajectoryFollower(sample, config, config.kpXy(), config.kpHeading())
           .step(0, Pose2d.ZERO, new ChassisVelocities());
     }
 

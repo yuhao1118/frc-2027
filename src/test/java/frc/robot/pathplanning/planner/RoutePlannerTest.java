@@ -26,7 +26,6 @@ import frc.robot.support.FakeDriveIO;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
@@ -82,8 +81,8 @@ class RoutePlannerTest {
 
   @Test
   void explicitStopRebuildsOnlyTheRemainderFromMeasuredPose() {
-    var stop = new Point(pose(MID), true, true, 1.25, 1.5);
-    var goal = new Point(pose(GOAL), true, true, 2, 2);
+    var stop = new Point(pose(MID), true, true, 1.25, 1.5, 0);
+    var goal = new Point(pose(GOAL), true, true, 2, 2, 0);
     var request = RouteGoal.through("stops", List.of(stop, goal));
 
     planner.start(request, 0, pose(START));
@@ -100,7 +99,6 @@ class RoutePlannerTest {
     var measured = new Translation2d(15.12, 2.7);
     planner.start(request, 1, pose(measured));
 
-    assertEquals(1, planner.requestId());
     assertEquals(Signal.WAITING, planner.poll(pose(measured), zero));
 
     var second = assertInstanceOf(Ready.class, planner.poll(pose(measured), zero)).segment();
@@ -110,7 +108,7 @@ class RoutePlannerTest {
     assertEquals(2, second.gates().getFirst().number());
     assertEquals(stop.maxSpeed(), second.gates().getFirst().approach().maxVelocityMPS());
     assertEquals(stop.maxAccel(), second.gates().getFirst().approach().maxAccelerationMPSSq());
-    assertEquals(0, second.sample(0).speed(), 1e-6);
+    assertEquals(0, second.sample(0).linearVelocity, 1e-6);
 
     // 首次只建到停车门。第二段转不过来时，拒绝从停车门再次发车。
     var spin = new Point(pose(GOAL), true, true, 2, 2, 40);
@@ -125,38 +123,10 @@ class RoutePlannerTest {
     assertEquals(Signal.FAILED, planner.poll(pose(measured), zero));
   }
 
-  @Tag("course")
-  @Test
-  void oneSegmentAcceptsThirtyTwoGatesAndRejectsAnExtraGate() {
-    var points = new ArrayList<Point>();
-
-    // 只用一段已知畅通的直线，避免把跨出场地误认成点数限制。
-    for (int i = 0; i < 32; i++) {
-      points.add(
-          new Point(pose(new Translation2d(15.1, 1.5 + .15 * (i + 1))), true, i == 31, 2, 2));
-    }
-
-    var request = RouteGoal.through("max", points);
-    points.add(new Point(pose(GOAL), true, true, 2, 2));
-
-    assertFalse(RouteGoal.through("extra", points).validFor(planner.map()));
-    assertTrue(request.validFor(planner.map()));
-
-    planner.start(request, 0, pose(START));
-    var zero = new ChassisVelocities();
-
-    for (int i = 0; i < 32; i++) {
-      assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
-    }
-
-    var plan = assertInstanceOf(Ready.class, planner.poll(pose(START), zero)).segment();
-    assertEquals(request.target(), plan.poses()[plan.poses().length - 1]);
-  }
-
   @Test
   void rejectsLateBlockedPointBeforeStarting() {
-    var goal = new Point(pose(GOAL), true, true, 1, 1);
-    var blocked = new Point(pose(new Translation2d(8.25, 4)), true, true, 1, 1);
+    var goal = new Point(pose(GOAL), true, true, 1, 1, 0);
+    var blocked = new Point(pose(new Translation2d(8.25, 4)), true, true, 1, 1, 0);
 
     assertFalse(RouteGoal.through("blocked", List.of(goal, blocked)).validFor(planner.map()));
   }
@@ -181,7 +151,6 @@ class RoutePlannerTest {
 
     reject(START);
     reject(START, START, MID, new Translation2d(15.2, 4.002));
-    reject(START, START, MID, MID, GOAL);
     reject(START, START, new Translation2d(15, Double.NaN), GOAL);
     reject(START, START, new Translation2d(17, 2), GOAL);
 
@@ -206,8 +175,6 @@ class RoutePlannerTest {
     var west = new Translation2d(5, 4);
     planner.start(destination, 0, pose(west));
     reject(west, west, new Translation2d(9.8, 4), GOAL);
-
-    assertEquals(2, planner.requestId());
   }
 
   @Test
@@ -220,30 +187,22 @@ class RoutePlannerTest {
     var far = new Translation2d(15.01, 1.41);
     assertTrue(planner.map().sharesGridCell(START, far));
 
-    reject(START, far, MID, GOAL);
+    // 官方搜索缓存同格旧起点。本次只提交一次，最终轨迹从实测位置出发。
+    rig.offer(far, MID, GOAL);
+    planner.readInputs();
+    var joined =
+        assertInstanceOf(Ready.class, planner.poll(pose(START), new ChassisVelocities())).segment();
 
-    assertEquals(2, rig.submitted);
-    assertEquals(START, rig.start);
-    assertEquals(GOAL, rig.goal);
-
-    reject(START, far, MID, GOAL);
-    reject(START, GOAL, MID, GOAL);
-
-    assertEquals(2, rig.submitted);
-    assertEquals(1, planner.requestId());
+    assertEquals(pose(START), joined.poses()[0]);
+    assertEquals(1, rig.submitted);
 
     var nearEdge = new Translation2d(15.199, 1.5);
     planner.start(destination, 0, pose(nearEdge));
     reject(nearEdge, new Translation2d(15.201, 1.5), MID, GOAL);
 
-    assertEquals(3, rig.submitted);
-
     planner.start(destination, 0, pose(START));
     var drifted = new Translation2d(15.1, 1.551);
-    reject(drifted, far, MID, GOAL);
     reject(drifted, START, MID, GOAL);
-
-    assertEquals(4, rig.submitted);
 
     var now = new Pose2d(15.1, 1.54, Rotation2d.fromDegrees(8));
     rig.offer(
@@ -295,7 +254,7 @@ class RoutePlannerTest {
     var result = planner.poll(pose(start), new ChassisVelocities());
     var segment = assertInstanceOf(Ready.class, result).segment();
 
-    assertEquals(requested, segment.sample(segment.duration()).pose());
+    assertEquals(requested, segment.sample(segment.duration()).pose);
     assertEquals(start, map.cellCenter(75, 7));
     var corner = new Translation2d(14.9, 2.7).plus(offset);
     assertTrue(rig.guards.stream().anyMatch(hint -> hint.getFirst().equals(corner)));
@@ -324,13 +283,13 @@ class RoutePlannerTest {
     for (double fraction : List.of(0.0, 0.5, 1.0)) {
       var a = original.sample(fraction * original.duration());
       var b = shifted.sample(fraction * shifted.duration());
-      var restored = b.pose().getTranslation().minus(offset);
+      var restored = b.pose.getTranslation().minus(offset);
 
-      assertEquals(0, a.pose().getTranslation().getDistance(restored), 1e-6);
-      assertEquals(0, a.pose().getRotation().minus(b.pose().getRotation()).getRadians(), 1e-6);
-      assertEquals(a.vx(), b.vx(), 1e-6);
-      assertEquals(a.vy(), b.vy(), 1e-6);
-      assertEquals(a.omega(), b.omega(), 1e-6);
+      assertEquals(0, a.pose.getTranslation().getDistance(restored), 1e-6);
+      assertEquals(0, a.pose.getRotation().minus(b.pose.getRotation()).getRadians(), 1e-6);
+      assertEquals(a.fieldSpeeds.vx, b.fieldSpeeds.vx, 1e-6);
+      assertEquals(a.fieldSpeeds.vy, b.fieldSpeeds.vy, 1e-6);
+      assertEquals(a.fieldSpeeds.omega, b.fieldSpeeds.omega, 1e-6);
     }
   }
 
@@ -397,7 +356,6 @@ class RoutePlannerTest {
     var states =
         generator
             .timeLiveGoal(rounded, pose(points[0]), new ChassisVelocities(), pose(points[26]))
-            .path()
             .getStates();
     var firstTurn = states.get(10).pose.getTranslation();
 
@@ -440,13 +398,11 @@ class RoutePlannerTest {
   }
 
   @Test
-  void cancellationClearsBufferedCandidateAndNoSearchRunsDuringShortMoves() {
+  void cancellingStopsReadsAndTheNextRequestUsesItsOwnStart() {
     planner.start(destination, 0, pose(START));
     rig.offer(START, MID, GOAL);
     planner.readInputs();
     planner.cancel();
-
-    assertEquals(Signal.WAITING, planner.poll(pose(START), new ChassisVelocities()));
 
     rig.offer(START, MID, GOAL);
     planner.readInputs();
@@ -469,9 +425,6 @@ class RoutePlannerTest {
     planner.readInputs();
 
     assertEquals(Signal.FAILED, planner.poll(pose(changed), new ChassisVelocities()));
-
-    planner.cancel();
-    assertEquals(Signal.WAITING, planner.poll(pose(changed), new ChassisVelocities()));
   }
 
   @Tag("course")
@@ -619,7 +572,6 @@ class RoutePlannerTest {
         var route = PathfindingAssembly.createPlanner(mode, grid, drive);
 
         assertSame(grid, route.map());
-        assertEquals(0, route.requestId());
 
         if (scenario.equals("missing") || scenario.equals("bad")) {
           assertFalse(grid.ready());
@@ -633,7 +585,7 @@ class RoutePlannerTest {
         assertEquals(1, workers());
         assertEquals(PathfindingRig.model().limits(), route.config().limits());
 
-        // 同一进程内再次按 Back。两个实测起点在同一格，间距超过候选允许的 10 cm。
+        // 同一进程内再次按 Back。两个实测起点在同一格，第二次仍须从当时的实测位置出发。
         var start = new Pose2d(5.00079, 3.99948, Rotation2d.ZERO);
 
         if (i == 1) {

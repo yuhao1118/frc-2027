@@ -6,9 +6,9 @@ import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_SPEED_METERS_
 
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
+import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.pathplanning.input.NavigationGrid;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
@@ -29,69 +29,64 @@ public final class TrajectorySegment {
       Pose2d pose,
       Kind kind,
       PathConstraints approach,
-      Optional<Rotation2d> direction) {
+      Rotation2d direction) {
     // 只取沿门切向的实测分量，横移或倒车不能算正向通过。
     public boolean crossingForward(ChassisVelocities field) {
-      var tangent = direction.orElseThrow();
-      double forward = field.vx * tangent.getCos() + field.vy * tangent.getSin();
+      double forward = field.vx * direction.getCos() + field.vy * direction.getSin();
       return forward > SETTLE_SPEED_METERS_PER_SECOND;
     }
   }
 
-  public record Sample(Pose2d pose, double vx, double vy, double omega) {
-    public double speed() {
-      return Math.hypot(vx, vy);
-    }
-  }
-
-  record Timed(PathPlannerTrajectory path, Optional<DoubleFunction<State>> spin) {}
-
   private final List<Gate> gates;
-  private final List<Pose2d> preview;
-  private final Timed timed;
+  private final PathPlannerTrajectory path;
+  private final DoubleFunction<State> spin;
+  private final Pose2d[] preview;
 
-  private TrajectorySegment(List<Gate> gates, List<Pose2d> preview, Timed timed) {
+  TrajectorySegment(List<Gate> gates, PathPlannerTrajectory path, DoubleFunction<State> spin) {
     this.gates = List.copyOf(gates);
-    this.preview = List.copyOf(preview);
-    this.timed = timed;
+    this.path = path;
+    this.spin = spin;
+    preview = path.getStates().stream().map(state -> state.pose).toArray(Pose2d[]::new);
   }
 
-  static TrajectorySegment nearbyGoal(Pose2d start, Pose2d goal, PathConstraints limits) {
-    var stop = new Gate(1, 0, goal, Kind.SETTLE, limits, Optional.empty());
-    return new TrajectorySegment(List.of(stop), List.of(start, goal), null);
+  // 近点没有时间轨迹，直接以零前馈对准终点。
+  TrajectorySegment(Pose2d start, Pose2d goal, PathConstraints limits) {
+    gates = List.of(new Gate(1, 0, goal, Kind.SETTLE, limits, null));
+    path = null;
+    spin = null;
+    preview = new Pose2d[] {start, goal};
   }
 
-  static TrajectorySegment liveGoal(Timed timed, Pose2d goal, PathConstraints limits) {
-    var stop =
-        new Gate(
-            1, timed.path().getTotalTimeSeconds(), goal, Kind.SETTLE, limits, Optional.empty());
-    return new TrajectorySegment(List.of(stop), poses(timed), timed);
+  static TrajectorySegment liveGoal(
+      PathPlannerTrajectory path, Pose2d goal, PathConstraints limits) {
+    var stop = new Gate(1, path.getTotalTimeSeconds(), goal, Kind.SETTLE, limits, null);
+    return new TrajectorySegment(List.of(stop), path, null);
   }
 
-  static TrajectorySegment segmentGoal(Timed timed, List<Gate> gates) {
-    return new TrajectorySegment(gates, poses(timed), timed);
-  }
-
-  public Sample sample(double phase) {
-    if (timed == null) {
-      return new Sample(gates.getLast().pose(), 0, 0, 0);
+  public PathPlannerTrajectoryState sample(double phase) {
+    if (path == null) {
+      var stop = new PathPlannerTrajectoryState();
+      stop.pose = gates.getLast().pose();
+      return stop;
     }
 
-    var point = timed.path().sample(phase);
-    var speed = point.fieldSpeeds;
+    var sample = path.sample(phase);
 
-    if (timed.spin().isEmpty()) {
-      return new Sample(point.pose, speed.vx, speed.vy, speed.omega);
+    if (spin == null) {
+      return sample;
     }
 
-    // 不在稀疏平移节点间线性插角，自转沿用建轨时验证过的解。
-    var angle = timed.spin().get().apply(phase);
-    var pose = new Pose2d(point.pose.getTranslation(), new Rotation2d(angle.position));
-    return new Sample(pose, speed.vx, speed.vy, angle.velocity);
+    // 库可能直接返回原节点。沿用其平移，在副本上精确求多圈角度，避免改写原轨迹。
+    var angle = spin.apply(phase);
+    var target = sample.copyWithTime(phase);
+    target.pose = new Pose2d(sample.pose.getTranslation(), new Rotation2d(angle.position));
+    target.fieldSpeeds =
+        new ChassisVelocities(sample.fieldSpeeds.vx, sample.fieldSpeeds.vy, angle.velocity);
+    return target;
   }
 
   public boolean multiTurn() {
-    return timed != null && timed.spin().isPresent();
+    return spin != null;
   }
 
   public List<Gate> gates() {
@@ -107,19 +102,15 @@ public final class TrajectorySegment {
   }
 
   public Pose2d[] poses() {
-    return preview.toArray(Pose2d[]::new);
+    return preview.clone();
   }
 
   // 近点直接瞄准终点，偏差按起终点间的短线测量。
   public double trackingError(Translation2d position, Translation2d target) {
-    if (timed != null) {
+    if (path != null) {
       return position.getDistance(target);
     }
 
-    return NavigationGrid.distanceToSegment(position, preview.getFirst().getTranslation(), target);
-  }
-
-  private static List<Pose2d> poses(Timed timed) {
-    return timed.path().getStates().stream().map(s -> s.pose).toList();
+    return NavigationGrid.distanceToSegment(position, preview[0].getTranslation(), target);
   }
 }

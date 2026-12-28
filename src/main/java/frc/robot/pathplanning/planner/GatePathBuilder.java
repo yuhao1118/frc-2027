@@ -19,22 +19,19 @@ import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 
 final class GatePathBuilder {
-  private record Leg(
-      int index, Translation2d[] positions, Rotation2d outgoing, PathConstraints limits) {}
+  private record Leg(int anchor, Rotation2d outgoing, PathConstraints limits) {}
 
   private final NavigationGrid map;
   private final PathConstraints limits;
   private final RouteGoal goal;
   private final int passedBeforeSegment;
-  private final Translation2d start;
+  private final List<PathPoint> points = new ArrayList<>();
   private final List<Leg> legs = new ArrayList<>();
-  private int samples = 1;
 
   GatePathBuilder(
       NavigationGrid map, PathConstraints limits, RouteGoal goal, int passed, Translation2d start) {
@@ -42,7 +39,7 @@ final class GatePathBuilder {
     this.limits = limits;
     this.goal = goal;
     passedBeforeSegment = passed;
-    this.start = start;
+    points.add(new PathPoint(start));
   }
 
   RouteGoal goal() {
@@ -50,7 +47,7 @@ final class GatePathBuilder {
   }
 
   boolean startStillValid(Pose2d pose) {
-    return start.getDistance(pose.getTranslation()) <= MAX_START_DRIFT_METERS;
+    return points.getFirst().position.getDistance(pose.getTranslation()) <= MAX_START_DRIFT_METERS;
   }
 
   // 已接好的门数正好是下一门的数组下标，跨停车段仍沿用全程编号。
@@ -71,20 +68,7 @@ final class GatePathBuilder {
   }
 
   Translation2d end() {
-    if (legs.isEmpty()) {
-      return start;
-    }
-
-    var positions = legs.getLast().positions();
-    return positions[positions.length - 1];
-  }
-
-  private Rotation2d incomingTangent() {
-    if (legs.isEmpty()) {
-      return null;
-    }
-
-    return legs.getLast().outgoing();
+    return points.getLast().position;
   }
 
   private Rotation2d gateTangent(Translation2d from, Translation2d to, Point point) {
@@ -110,10 +94,10 @@ final class GatePathBuilder {
       return false;
     }
 
-    var incoming = incomingTangent();
+    var incoming = to.minus(from).getAngle().orElseThrow();
 
-    if (incoming == null) {
-      incoming = to.minus(from).getAngle().orElseThrow();
+    if (!legs.isEmpty()) {
+      incoming = legs.getLast().outgoing();
     }
 
     var outgoing = gateTangent(from, to, point);
@@ -141,12 +125,9 @@ final class GatePathBuilder {
     return false;
   }
 
-  boolean tryDetour(Translation2d[] candidate) {
+  boolean tryDetour(Translation2d[] positions) {
     var point = goal.points().get(connectedGates());
-    var positions = candidate.clone();
     int last = positions.length - 1;
-    positions[0] = end();
-    positions[last] = point.pose().getTranslation();
 
     if (positions[last].getDistance(positions[last - 1]) < 1e-6) {
       return false;
@@ -162,19 +143,20 @@ final class GatePathBuilder {
     return appendIfValid(positions, outgoing);
   }
 
-  // 连线含首尾两个点，计数和生成路径时跳过与上一条共用的首点。
-  private boolean appendIfValid(Translation2d[] points, Rotation2d outgoing) {
-    if (samples + points.length - 1 > 512) {
-      return false;
+  // 先完整检查，再把当前门一次写入原生点列。失败候选不留下任何部分路径。
+  private boolean appendIfValid(Translation2d[] positions, Rotation2d outgoing) {
+    Rotation2d previous = null;
+
+    if (!legs.isEmpty()) {
+      previous = legs.getLast().outgoing();
     }
 
-    var last = end();
-    var previous = incomingTangent();
+    for (int i = 1; i < positions.length; i++) {
+      var from = positions[i - 1];
+      var to = positions[i];
+      var delta = to.minus(from);
 
-    for (int i = 1; i < points.length; i++) {
-      var delta = points[i].minus(last);
-
-      if (delta.getNorm() < 1e-6 || !goal.canTraverse(map, last, points[i])) {
+      if (delta.getNorm() < 1e-6 || !goal.canTraverse(map, from, to)) {
         return false;
       }
 
@@ -185,67 +167,64 @@ final class GatePathBuilder {
       }
 
       previous = direction;
-      last = points[i];
     }
 
     int index = connectedGates();
-    samples += points.length - 1;
-    legs.add(new Leg(index, points, outgoing, goal.intervalLimits(index, limits)));
+    var approach = goal.intervalLimits(index, limits);
+
+    for (int i = 1; i < positions.length; i++) {
+      points.add(new PathPoint(positions[i], null, approach));
+    }
+
+    var gate = goal.points().get(index);
+
+    if (gate.face()) {
+      points.getLast().rotationTarget = new RotationTarget(index, gate.pose().getRotation());
+    }
+
+    legs.add(new Leg(points.size() - 1, outgoing, approach));
     return true;
   }
 
-  List<PathPoint> newPoints(Pose2d measured) {
-    if (samples < 3) {
+  // 等路期间车可能滑动。只复核随实测起点改变的首边和第一个转角。
+  List<PathPoint> pointsFrom(Pose2d measured) {
+    if (points.size() < 3) {
       throw new IllegalArgumentException("join");
     }
 
-    var points = new ArrayList<PathPoint>(samples);
     var origin = measured.getTranslation();
-    points.add(new PathPoint(origin));
 
-    for (var leg : legs) {
-      for (int i = 1; i < leg.positions().length; i++) {
-        points.add(new PathPoint(leg.positions()[i], null, leg.limits()));
-      }
-
-      var point = goal.points().get(leg.index());
-
-      if (point.face()) {
-        points.getLast().rotationTarget =
-            new RotationTarget(leg.index(), point.pose().getRotation());
-      }
-    }
-
-    // 等路期间车可能滑动。只复核被实测起点改变的首边和第一个转角。
-    if (!origin.equals(start)) {
+    if (!origin.equals(points.getFirst().position)) {
       var first = points.get(1).position;
       var incoming = first.minus(origin);
       var outgoing = points.get(2).position.minus(first);
 
-      if (incoming.getNorm() < 1e-6 || !goal.canTraverse(map, origin, first)) {
+      if (!goal.canTraverse(map, origin, first)
+          || Math.abs(
+                  incoming
+                      .getAngle()
+                      .orElseThrow()
+                      .minus(outgoing.getAngle().orElseThrow())
+                      .getRadians())
+              > Math.PI / 4) {
         throw new IllegalArgumentException("start moved");
       }
 
-      var turn = incoming.getAngle().orElseThrow().minus(outgoing.getAngle().orElseThrow());
-
-      if (Math.abs(turn.getRadians()) > Math.PI / 4) {
-        throw new IllegalArgumentException("start turn");
-      }
+      points.set(0, new PathPoint(origin));
     }
 
     return points;
   }
 
-  // 累计本段的点数得到时间轨迹下标，门号仍然是原任务的全程编号。
+  // 门在点列中的下标不随定时改变。直接从对应的 PathPlanner 状态读取通过时刻。
   List<Gate> buildGates(PathPlannerTrajectory path) {
     var gates = new ArrayList<Gate>();
-    int anchor = 0;
 
     for (var leg : legs) {
-      anchor += leg.positions().length - 1;
-      var state = path.getStates().get(anchor);
-      var target = goal.points().get(leg.index());
-      int number = leg.index() + 1;
+      int index = passedBeforeSegment + gates.size();
+      int number = index + 1;
+      var target = goal.points().get(index);
+      var state = path.getState(leg.anchor());
 
       if (target.face()
           && Math.abs(state.pose.getRotation().minus(target.pose().getRotation()).getRadians())
@@ -268,13 +247,7 @@ final class GatePathBuilder {
       }
 
       gates.add(
-          new Gate(
-              number,
-              state.timeSeconds,
-              target.pose(),
-              kind,
-              leg.limits(),
-              Optional.of(leg.outgoing())));
+          new Gate(number, state.timeSeconds, target.pose(), kind, leg.limits(), leg.outgoing()));
     }
 
     return gates;

@@ -11,16 +11,14 @@ import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.input.RouteGoal;
-import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.pathplanning.planner.RoutePlanner.Ready;
 import frc.robot.pathplanning.planner.RoutePlanner.Signal;
 import frc.robot.pathplanning.planner.TrajectorySegment;
 import frc.robot.subsystems.drive.Drive;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntConsumer;
-import java.util.function.Supplier;
+import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
@@ -34,14 +32,16 @@ public final class PathfindToPose implements Command {
 
   @Override
   public void run(Coroutine cycle) {
-    log.beginStep();
     readMotion();
     started = now;
 
-    // 三桩启动时只读一次。停车后重建的是下一段轨迹，增益和总时限不变。
-    var feedback = readFeedback.get();
-    boolean ready = canStart() && feedback.isPresent();
-    log.recordStart(pose, planner.requestId(), ready);
+    boolean ready =
+        canStart()
+            && kpXy > 0
+            && kpHeading > 0
+            && Double.isFinite(kpXy)
+            && Double.isFinite(kpHeading);
+    log.recordStart(ready);
 
     if (!ready) {
       log.recordExit("FAULT");
@@ -59,7 +59,6 @@ public final class PathfindToPose implements Command {
 
       // 多圈段已完成轮速预检，下一拍再开始跟随。
       if (route.multiTurn()) {
-        log.endStep();
         cycle.yield();
 
         if (!readAndCheckMotion()) {
@@ -67,7 +66,7 @@ public final class PathfindToPose implements Command {
         }
       }
 
-      if (!follow(cycle, route, feedback.get())) {
+      if (!follow(cycle, route)) {
         return;
       }
 
@@ -80,24 +79,17 @@ public final class PathfindToPose implements Command {
   private TrajectorySegment awaitRoute(Coroutine cycle, int stoppedAt) {
     checks.reset(pose);
     double submitted = now;
-    var route = planner.start(goal, stoppedAt, pose);
 
-    if (stoppedAt == 0) {
-      log.recordRequest(planner.requestId());
-    }
+    log.recordPlanning(pose);
+    var route = planner.start(goal, stoppedAt, pose);
 
     while (route == Signal.WAITING) {
       drive.stop();
-      log.recordWaitingForRoute();
-
-      log.endStep();
       cycle.yield();
 
       if (!readAndCheckMotion()) {
         return null;
       }
-
-      log.recordWaitSeconds(now - submitted);
 
       if (now - submitted >= PLAN_WAIT_SECONDS) {
         log.recordExit("TIMEOUT");
@@ -118,14 +110,14 @@ public final class PathfindToPose implements Command {
       return null;
     }
 
-    log.recordSegment(segment);
+    Logger.recordOutput("Pathfinding/Trajectory", segment.poses());
     return segment;
   }
 
-  private boolean follow(Coroutine cycle, TrajectorySegment route, Gains feedback) {
-    var follower = new GatedTrajectoryFollower(route, planner.config(), feedback);
+  private boolean follow(Coroutine cycle, TrajectorySegment route) {
+    var follower = new GatedTrajectoryFollower(route, planner.config(), kpXy, kpHeading);
 
-    log.recordFeedback(feedback);
+    log.recordFeedback(kpXy, kpHeading);
 
     while (true) {
       var step = follower.step(now, pose, measured);
@@ -143,17 +135,15 @@ public final class PathfindToPose implements Command {
       var gate = step.passedGate();
 
       if (gate != null && goal.requiresWaypoints()) {
-        log.recordGate(gate.number());
+        Logger.recordOutput("Pathfinding/Passed", gate.number());
         gateListener.accept(gate.number());
       }
 
       if (step.status() == Status.SUCCESS) {
-        drive.stop();
         return true;
       }
 
       drive.runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
-      log.endStep();
       cycle.yield();
 
       if (!readAndCheckMotion()) {
@@ -163,7 +153,6 @@ public final class PathfindToPose implements Command {
   }
 
   private boolean readAndCheckMotion() {
-    log.beginStep();
     readMotion();
 
     if (controls != null && controls.manualOverride()) {
@@ -206,7 +195,6 @@ public final class PathfindToPose implements Command {
   public void onExit() {
     drive.stop();
     planner.cancel();
-    log.clearReferenceSpeed();
   }
 
   @Override
@@ -219,41 +207,30 @@ public final class PathfindToPose implements Command {
   private final RoutePlanner planner;
   private final RouteGoal goal;
   private final DriverControls controls;
-  private final Supplier<Optional<Gains>> readFeedback;
   private final MotionChecks checks;
   private final ExecutionLog log;
   private final boolean validGoal;
   private IntConsumer gateListener = number -> {};
   private boolean practiceOnly;
+  private double kpXy;
+  private double kpHeading;
   private double started;
   private double now;
   private Pose2d pose;
   private ChassisVelocities measured;
 
   public PathfindToPose(PathfindingAssembly robot, RouteGoal goal) {
-    this(robot, goal, (DriverControls) null);
+    this(robot, goal, null);
   }
 
   public PathfindToPose(PathfindingAssembly robot, RouteGoal goal, DriverControls controls) {
-    this(robot, goal, controls, () -> Optional.of(robot.planner().config().gains()));
-  }
-
-  public PathfindToPose(
-      PathfindingAssembly robot, RouteGoal goal, Supplier<Optional<Gains>> feedback) {
-    this(robot, goal, null, feedback);
-  }
-
-  private PathfindToPose(
-      PathfindingAssembly robot,
-      RouteGoal goal,
-      DriverControls controls,
-      Supplier<Optional<Gains>> feedback) {
     this.robot = robot;
     this.goal = goal;
     this.controls = controls;
-    readFeedback = feedback;
     drive = robot.drive();
     planner = robot.planner();
+    kpXy = planner.config().kpXy();
+    kpHeading = planner.config().kpHeading();
     validGoal = planner.map().ready() && goal.validFor(planner.map());
     checks = new MotionChecks(goal, planner.map());
     String source = "AUTONOMOUS";
@@ -263,6 +240,12 @@ public final class PathfindToPose implements Command {
     }
 
     log = new ExecutionLog(goal, source);
+  }
+
+  /** 启动前选取本趟反馈，途中停车重建轨迹仍用同一对值。 */
+  public void setFeedback(double kpXy, double kpHeading) {
+    this.kpXy = kpXy;
+    this.kpHeading = kpHeading;
   }
 
   /** 由 OpMode 在调度前设置。过门当拍只提交请求，不能阻塞跟随。 */
@@ -277,7 +260,7 @@ public final class PathfindToPose implements Command {
   public boolean preview() {
     readMotion();
     boolean ready = canStart();
-    log.recordPreview(pose, planner.requestId(), ready);
+    log.recordPreview(ready);
     return ready;
   }
 

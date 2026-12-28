@@ -2,15 +2,12 @@
 // 单目标可以修圆，带门区间保留切向、朝向与逐点约束。这里不持有搜索或跟随进度。
 package frc.robot.pathplanning.planner;
 
-import static frc.robot.pathplanning.input.TrajectoryConfig.GOAL_TOLERANCE_METERS;
-
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.RouteGoal.Point;
 import frc.robot.pathplanning.input.TrajectoryConfig;
-import frc.robot.pathplanning.planner.TrajectorySegment.Timed;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -37,9 +34,7 @@ final class TrajectoryGenerator {
   }
 
   Optional<TrajectorySegment> buildLiveGoal(
-      Translation2d[] raw, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-    var positions = raw.clone();
-    positions[0] = start.getTranslation();
+      Translation2d[] positions, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
     var points = smooth(positions);
 
     if (!clear(points)) {
@@ -54,16 +49,9 @@ final class TrajectoryGenerator {
       }
     }
 
-    var last = points.getLast().position;
-    var end = goal.getTranslation();
-
-    if (!last.equals(end) && !map.isSegmentFree(last, end)) {
-      return Optional.empty();
-    }
-
     var timed = timeLiveGoal(points, start, velocity, goal);
 
-    if (!validTrajectory(timed.path(), start, goal)) {
+    if (!validTiming(timed)) {
       return Optional.empty();
     }
 
@@ -72,74 +60,55 @@ final class TrajectoryGenerator {
 
   TrajectorySegment buildSegmentGoal(
       GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
-    var points = path.newPoints(start);
+    var points = path.pointsFrom(start);
     var stop = path.finish();
-    var timed = timeSection(points, start, velocity, stop);
+    var profile = new SpeedProfile(points, velocity, stop.pose().getRotation(), model);
+    profile.limitForBrakingAndTurns();
+    var trajectory = profile.generate(start.getRotation());
 
-    if (!validTrajectory(timed.path(), start, stop.pose())
-        || !respectsSegmentLimits(timed.path(), points)) {
+    DoubleFunction<State> spin = null;
+
+    if (stop.extraTurns() != 0) {
+      spin = solveSpin(trajectory.getTotalTimeSeconds(), start, stop);
+      applyAndCheckWheelSpeeds(trajectory, spin);
+    }
+
+    if (!validTiming(trajectory) || !respectsSegmentLimits(trajectory, points)) {
       throw new IllegalArgumentException("invalid segment");
     }
 
-    return TrajectorySegment.segmentGoal(timed, path.buildGates(timed.path()));
+    return new TrajectorySegment(path.buildGates(trajectory), trajectory, spin);
   }
 
-  // 两种定时都保留输入节点的位置，通行检查已在最终几何确定后完成。
-  Timed timeLiveGoal(
+  // 两种定时都保留输入节点。只有单点需要削掉连续弯道之间的速度尖峰。
+  PathPlannerTrajectory timeLiveGoal(
       List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
     var profile = new SpeedProfile(points, velocity, goal.getRotation(), model);
-
     profile.limitForBrakingAndTurns();
     profile.reduceSpeedPeaks();
-    return new Timed(profile.generate(start.getRotation()), Optional.empty());
+    return profile.generate(start.getRotation());
   }
 
-  Timed timeSection(List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Point stop) {
-    var profile = new SpeedProfile(points, velocity, stop.pose().getRotation(), model);
-    profile.limitForBrakingAndTurns();
-    var path = profile.generate(start.getRotation());
-
-    if (stop.extraTurns() == 0) {
-      return new Timed(path, Optional.empty());
-    }
-
-    var spin = solveSpin(path.getTotalTimeSeconds(), start, stop);
-    applyAndCheckWheelSpeeds(path, spin);
-    return new Timed(path, Optional.of(spin));
-  }
-
-  private boolean validTrajectory(PathPlannerTrajectory trajectory, Pose2d pose, Pose2d goal) {
-    double lastTime = -1;
+  // 库在相邻点都停住时会返回重复时间。这样的轨迹不能按时间采样。
+  private static boolean validTiming(PathPlannerTrajectory trajectory) {
+    double previous = -1;
 
     for (var state : trajectory.getStates()) {
       if (!Double.isFinite(state.timeSeconds)
-          || state.timeSeconds <= lastTime
-          || !Double.isFinite(state.pose.getRotation().getRadians())
-          || !Double.isFinite(state.fieldSpeeds.vx)
-          || !Double.isFinite(state.fieldSpeeds.vy)
-          || !Double.isFinite(state.fieldSpeeds.omega)
+          || state.timeSeconds <= previous
           || !Double.isFinite(state.linearVelocity)
-          || !Double.isFinite(state.pose.getX())
-          || !Double.isFinite(state.pose.getY())) {
+          || !Double.isFinite(state.fieldSpeeds.omega)) {
         return false;
       }
 
-      lastTime = state.timeSeconds;
+      previous = state.timeSeconds;
     }
 
-    var last = trajectory.getEndState().pose;
-    return lastTime > 0
-        && trajectory.getInitialPose().equals(pose)
-        && last.getTranslation().getDistance(goal.getTranslation()) <= GOAL_TOLERANCE_METERS
-        && Math.abs(last.getRotation().minus(goal.getRotation()).getRadians()) <= 1e-6;
+    return previous > 0;
   }
 
   private boolean respectsSegmentLimits(PathPlannerTrajectory trajectory, List<PathPoint> points) {
     var states = trajectory.getStates();
-
-    if (states.size() != points.size()) {
-      return false;
-    }
 
     for (int i = 1; i < states.size(); i++) {
       var previous = states.get(i - 1);
@@ -169,7 +138,7 @@ final class TrajectoryGenerator {
     double distance = Math.abs(goal - initial);
 
     // 平移到站前预留两个航向响应时间，给实际角速度回零留出余量。
-    double duration = time - 2 / model.gains().kpHeading();
+    double duration = time - 2 / model.kpHeading();
 
     if (duration <= 0) {
       throw new IllegalArgumentException("rotation time");

@@ -183,19 +183,20 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | --- | --- | --- |
 | `/Pathfinding/Map/` | Json、ReadError、Matched | 本次读取的 navgrid、读取错误及与内置原图的比对结果。结合 `/Field/` 恢复。地图无效时不规划 |
 | `/Pathfinding/Editor/<任务>/` | Source、Error | 每张地图在装配时都记录同一份三桩编辑文件或读取错误。回放不读本地点文件。解析失败看 `Pathfinding/InvalidTask/<任务>` |
-| `/RealOutputs/Pathfinding/` | ReferenceSpeedMps | 当前参考的场地平移速度模长 m/s。与本拍 TargetPose 同源，退出归零。对同格旧起点最多刷新一次，原请求和超时不变 |
-| `/Pathfinding/Inputs/` | NewPath、Points、Error、Request、Interval | 每拍候选是否到达、原始 Translation2d[]（m）、库错误。新结果允许为空。含库可能单独给出的末端锚点。读取发生在发布定位之后、调度之前 |
-| `/Pathfinding/Feedback/` | KpXy、KpHeading | 仅三桩，启动时读到的原始 double。先查两项是否有限且为正，再看预览稳定期和启停条件。非法值原样保留，REPLAY 缺键或类型错误要报错 |
-| `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 本次命令启动清零，开始跟随时记录实际纠偏系数，后续各段沿用到退出。等路中取消无采用值。NT 的 `/value` 只说明回显，详见[在线调参](../guidance/tuning.md#三桩在线调参) |
-| 同上 | MapFile、MapReady、MapError、Ready、PreviewPose | 实车和 SIM 记录实际文件路径。地图可用后再查预览和请求当拍的就绪情况，运行状态以 Stage 为准 |
-| 同上 | Waypoints、Interval、Passed | 有序目标、已接好的区间与已过门数。门从 1 开始，单点任务没有编辑门，Passed 保持 0 |
-| 同上 | Name、Source、RequestId、Stage、StartPose、GoalPose、Trajectory、TargetPose | RequestId 只计通过准入的请求，不能据此推断后台结果归属。阶段为 PREVIEW、INACTIVE、WAITING、FOLLOWING、SETTLING 或 EXIT。位姿为场地 Pose2d，轨迹为 Pose2d[]，位置 m、朝向 rad |
-| 同上 | WaitSeconds、GenerationError、ErrorMeters、Result | 候选问题对照 Inputs/Points、Inputs/Error 与建轨异常。ErrorMeters 为平移跟随偏差，≤ 0.40 m 的就近停车用偏离起终点线段的距离。手动推杆接管是 MANUAL_OVERRIDE，松开、禁用和断连是 CANCELLED，其他分 SUCCESS、TIMEOUT、FAULT |
-| 同上 | Phase、ReceiveMs、StepMs | Phase 为参考时间（秒），等门时可暂停。活动拍上的同步工作为候选接收和命令执行之和（毫秒）。计时包含提交、校验和建轨，不含等待下一拍的时间。未接收时 ReceiveMs 为 0 |
+| `/Pathfinding/Inputs/` | Points、Error | 本拍收到的原始 Translation2d[]（m）和库错误。点列为空表示本拍没有可用输入。位姿发布后、调度前采集，保留库另给的末端锚点 |
+| `/Pathfinding/Feedback/` | KpXy、KpHeading | 仅三桩，在启动时记录一次。保留无效值供同版回放重算拒动 |
+| `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 发车时清零，开始跟随才记录实际纠偏系数。详见[在线调参](../guidance/tuning.md#三桩在线调参) |
+| 同上 | MapFile、MapReady、MapError、Ready | 先查地图与定位，再查预览或启动条件。预览不采纳调参值 |
+| 同上 | Waypoints、Passed | 有序目标和已通过的门数。门从 1 开始，单点的 Passed 保持 0 |
+| 同上 | Name、Source、Stage、Phase | 任务名、入口、阶段和参考时间（s）。阶段为 PREVIEW、INACTIVE、WAITING、FOLLOWING、SETTLING 或 EXIT。等门时参考时间会暂停 |
+| 同上 | GoalPose、Trajectory、TargetPose | 终点、当前段的 Pose2d[] 和本拍参考，位置 m、朝向 rad。起点看调度启动当拍的 `RobotState/Pose/FusedPose` |
+| 同上 | GenerationError、ErrorMeters、Result | 建轨错误、平移跟偏（m）和结果。近点按到短线的距离计。推杆接管为 MANUAL_OVERRIDE，松开、禁用或断连为 CANCELLED，其余为 SUCCESS、TIMEOUT、FAULT |
+
+对齐 `Scheduler/Events` 中的 INITIALIZE、首次非空 Trajectory 和 `Drive/Request` 首次为 Velocity 的时间戳，分别得到交付与发速延迟。`LoggedOpModeRobot/FullCycleMS` 只表示全车周期。
 
 禁用预览显示目标和就绪情况，多点任务另有点序。按本次请求首条非空 `Trajectory` 找交付拍。单点当拍开始跟随，三桩当拍仍为 Idle，下一拍进入 FOLLOWING。三桩圈数取自编辑文件，逐拍累加真值航向的最短角差核实六圈。取消时在 `EXIT` 当拍核对 `Result` 和调度事件，下一拍可能已恢复预览。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
 
-回放用记录输入重建时间轨迹，不读本机地图或启动搜索。按时刻和解析后的 JSON 对比调度事件，单列同步实耗与仿真真值。
+回放用记录输入重建时间轨迹，不读本机地图或启动搜索。按时刻和解析后的 JSON 对比调度事件，单列全车周期与仿真真值。
 
 ### 启动限流故障
 

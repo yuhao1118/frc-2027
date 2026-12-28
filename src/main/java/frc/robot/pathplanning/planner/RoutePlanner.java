@@ -5,11 +5,9 @@ package frc.robot.pathplanning.planner;
 import com.pathplanner.lib.path.GoalEndState;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
-import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.RouteGoal;
-import frc.robot.pathplanning.input.RouteGoal.Point;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import java.util.List;
 import org.littletonrobotics.junction.Logger;
@@ -23,7 +21,6 @@ public final class RoutePlanner {
   private final PathConstraints limits;
   private final GridSearch grid;
   private final TrajectoryGenerator generator;
-  private int requestId;
   private GatePathBuilder path;
 
   public RoutePlanner(NavigationGrid map, TrajectoryConfig config, Pathfinder search) {
@@ -42,22 +39,12 @@ public final class RoutePlanner {
     return map;
   }
 
-  public int requestId() {
-    return requestId;
-  }
-
   // 首次出发和停车后的续段共用。只有近点能立刻交付。
   public Poll start(RouteGoal goal, int passed, Pose2d pose) {
-    cancel();
-
-    if (passed == 0) {
-      requestId++;
-    }
-
     if (goal.requiresWaypoints()) {
       path = new GatePathBuilder(map, limits, goal, passed, pose.getTranslation());
     } else if (goal.nearby(pose)) {
-      return new Ready(TrajectorySegment.nearbyGoal(pose, goal.target(), limits));
+      return new Ready(new TrajectorySegment(pose, goal.target(), limits));
     } else {
       grid.submit(pose.getTranslation(), goal.target(), List.of());
     }
@@ -66,17 +53,7 @@ public final class RoutePlanner {
   }
 
   public void readInputs() {
-    if (!map.ready()) {
-      return;
-    }
-
-    int interval = 0;
-
-    if (path != null) {
-      interval = path.connectedGates() + 1;
-    }
-
-    grid.readInputs(requestId, interval);
+    grid.readInputs();
   }
 
   public void cancel() {
@@ -136,10 +113,6 @@ public final class RoutePlanner {
   // 每拍最多接一门。到达停车门后，下一拍定时并交付。
   private Poll pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
     if (!path.startStillValid(pose)) {
-      if (grid.searching()) {
-        return Signal.WAITING;
-      }
-
       return Signal.FAILED;
     }
 
@@ -152,45 +125,27 @@ public final class RoutePlanner {
     if (grid.searching()) {
       var points = grid.takeCandidate(path.end());
 
-      if (points == null || !path.tryDetour(points)) {
-        return Signal.WAITING;
+      if (points != null && path.tryDetour(points)) {
+        grid.finishSearch();
       }
-
-      grid.finishSearch();
     } else if (!path.tryDirect()) {
       grid.submit(path.end(), path.nextGoal(), path.goal().excludedCells());
-      return Signal.WAITING;
     }
 
-    Logger.recordOutput("Pathfinding/Interval", path.connectedGates());
     return Signal.WAITING;
   }
 
-  // 用同一条合成直线预热单目标和带自转的分段建轨，不提交搜索或运动请求。
+  // 首次发车前预热两种路线共用的制动、库定时和跟随。合成直线不提交搜索或运动。
   public TrajectorySegment warmUp() {
-    // 用接近长段的点数预热库内计算。直线只生成样本，不代表地图上的可通行距离。
     var goal = new Pose2d(24, 0, Rotation2d.ZERO);
-    var stop = new Point(goal, true, true, 2, 2, 1);
     var path =
         new PathPlannerPath(
             PathPlannerPath.waypointsFromPoses(Pose2d.ZERO, goal),
-            new PathConstraints(
-                2,
-                2,
-                limits.maxAngularVelocityRadPerSec(),
-                limits.maxAngularAccelerationRadPerSecSq()),
+            config.goalTrackingLimits(),
             null,
             new GoalEndState(0, goal.getRotation()));
-    // 库在定时时会写入节点，单点和带门两次预热不能共用对象。
-    var goalLimits = config.goalTrackingLimits();
-    var points =
-        path.getAllPathPoints().stream()
-            .map(point -> new PathPoint(point.position, null, goalLimits))
-            .toList();
-    var live = generator.timeLiveGoal(points, Pose2d.ZERO, new ChassisVelocities(), goal);
-    var segment = TrajectorySegment.liveGoal(live, goal, limits);
-
-    generator.timeSection(path.getAllPathPoints(), Pose2d.ZERO, new ChassisVelocities(), stop);
-    return segment;
+    var timed =
+        generator.timeLiveGoal(path.getAllPathPoints(), Pose2d.ZERO, new ChassisVelocities(), goal);
+    return TrajectorySegment.liveGoal(timed, goal, limits);
   }
 }

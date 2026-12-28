@@ -8,7 +8,6 @@ import frc.robot.PathfindingAssembly;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.input.RouteGoal.Point;
-import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PoseState.Quality;
@@ -19,7 +18,6 @@ import frc.robot.support.FakeDriveIO;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,19 +83,13 @@ class PathfindToPoseTest {
   }
 
   @Test
-  void gatesReportOnceAcrossAStopWithoutRereadingGains() {
-    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2);
-    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2);
-    var route = RouteGoal.through("stops", List.of(first, pass, new Point(GOAL, true, true, 2, 2)));
-    var reads = new AtomicInteger();
-    command =
-        new PathfindToPose(
-            assembly(rig),
-            route,
-            () -> {
-              reads.incrementAndGet();
-              return Optional.of(new Gains(5.5, 4.5));
-            });
+  void gatesReportOnceAcrossAStop() {
+    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2, 0);
+    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2, 0);
+    var route =
+        RouteGoal.through("stops", List.of(first, pass, new Point(GOAL, true, true, 2, 2, 0)));
+    command = new PathfindToPose(assembly(rig), route);
+    command.setFeedback(5.5, 4.5);
 
     var passed = new ArrayList<Integer>();
     command.onGatePassed(passed::add);
@@ -120,8 +112,6 @@ class PathfindToPoseTest {
     assertTrue(stoppedAtFirst);
     assertEquals(List.of(1, 2, 3), passed);
     assertTrue(position.getTranslation().getDistance(GOAL.getTranslation()) < .03);
-    assertEquals(1, reads.get());
-    assertEquals(1, rig.planner.requestId());
     assertStopped();
   }
 
@@ -184,7 +174,7 @@ class PathfindToPoseTest {
       start(START);
       assertStopped();
 
-      assertEquals(0, rig.planner.requestId());
+      assertEquals(0, rig.submitted);
 
       DriverStationSim.setFmsAttached(false);
       enable(true);
@@ -237,19 +227,20 @@ class PathfindToPoseTest {
 
     speed = new ChassisVelocities(.10, 0, .12);
 
-    assertEquals(0, rig.planner.requestId());
+    assertEquals(0, rig.submitted);
 
     var original = command;
     var missing = RouteGoal.through("missing", List.of());
     command = new PathfindToPose(assembly(rig), missing);
     start(START);
     assertStopped();
-    command =
-        new PathfindToPose(assembly(rig), RouteGoal.toPose("gains", GOAL), Optional::<Gains>empty);
+
+    command = command(rig);
+    command.setFeedback(5, Double.NaN);
     start(START);
     assertStopped();
 
-    assertEquals(0, rig.planner.requestId());
+    assertEquals(0, rig.submitted);
 
     command = original;
     start(START);
@@ -285,18 +276,7 @@ class PathfindToPoseTest {
 
   @Test
   void cancellationBeatsAResultDeliveredInTheSameCycle() {
-    var reads = new AtomicInteger();
-    command =
-        new PathfindToPose(
-            assembly(rig),
-            RouteGoal.toPose("map", GOAL),
-            () -> {
-              reads.incrementAndGet();
-              return Optional.of(new Gains(5, 5));
-            });
-
     assertTrue(command.preview());
-    assertEquals(0, reads.get());
 
     start(START);
     offerPath();
@@ -311,7 +291,7 @@ class PathfindToPoseTest {
     tick(START, .02);
 
     assertTrue(io.stopped);
-    assertEquals(2, rig.planner.requestId());
+    assertEquals(2, rig.submitted);
 
     enable(false);
     tick(START, .03);
@@ -320,8 +300,7 @@ class PathfindToPoseTest {
     tick(START, .04);
 
     assertFalse(scheduler.isRunning(command));
-    assertEquals(2, rig.planner.requestId());
-    assertEquals(2, reads.get());
+    assertEquals(2, rig.submitted);
   }
 
   @Test
@@ -361,11 +340,7 @@ class PathfindToPoseTest {
 
     // 180° 航向差令有限反馈增益溢出。计算失败不能发速度。
     int writes = io.velocityWrites;
-    command =
-        new PathfindToPose(
-            assembly(rig),
-            RouteGoal.toPose("overflow", GOAL),
-            () -> Optional.of(new Gains(5, Double.MAX_VALUE)));
+    command.setFeedback(5, Double.MAX_VALUE);
     start(new Pose2d(GOAL.getTranslation(), Rotation2d.fromDegrees(180)));
     assertStopped();
 
@@ -393,7 +368,6 @@ class PathfindToPoseTest {
     start(new Pose2d(14.91, 3.73, Rotation2d.ZERO));
     assertStopped();
 
-    assertEquals(0, blocked.planner.requestId());
     assertEquals(0, blocked.submitted);
   }
 
@@ -442,7 +416,6 @@ class PathfindToPoseTest {
     assertStopped();
 
     assertEquals(0, rig.submitted);
-    assertEquals(1, rig.planner.requestId());
   }
 
   @Test

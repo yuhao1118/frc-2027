@@ -57,11 +57,8 @@ public final class ChoreoWaypoints {
   static List<Point> parse(String name, String source) {
     var gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
     var json = gson.fromJson(source, JsonObject.class);
-    require(
-        json != null
-            && json.get("version").toString().equals("3")
-            && name.equals(json.get("name").getAsString()),
-        "name/version");
+    require(json.get("version").getAsString().equals("3"), "version");
+    require(name.equals(json.get("name").getAsString()), "name");
     require(json.getAsJsonArray("events").isEmpty(), "unsupported events");
     var params = json.getAsJsonObject("params");
     var raw = params.getAsJsonArray("waypoints");
@@ -102,26 +99,24 @@ public final class ChoreoWaypoints {
       var data = range.getAsJsonObject("data");
       var type = data.get("type").getAsString();
 
-      require(to >= from, "constraint order");
-
-      switch (type) {
-        case "StopPoint" -> {
-          require(from == to, "stop range");
-          stops[from] = true;
-        }
-        case "MaxVelocity" -> limit(speed, from, to, value(data.getAsJsonObject("props"), "max"));
-        case "MaxAcceleration" ->
-            limit(accel, from, to, value(data.getAsJsonObject("props"), "max"));
-        default -> throw new IllegalArgumentException("unsupported " + type);
+      if (type.equals("StopPoint")) {
+        require(from == to, "stop range");
+        stops[from] = true;
+        continue;
       }
-    }
-  }
 
-  private static void limit(double[] values, int from, int to, double max) {
-    require(max > 0, "nonpositive limit");
+      var limits =
+          switch (type) {
+            case "MaxVelocity" -> speed;
+            case "MaxAcceleration" -> accel;
+            default -> throw new IllegalArgumentException("unsupported " + type);
+          };
+      double max = value(data.getAsJsonObject("props"), "max");
+      require(from <= to && max > 0, "invalid limit");
 
-    for (int i = from; i <= to; i++) {
-      values[i] = Math.min(values[i], max);
+      for (int i = from; i <= to; i++) {
+        limits[i] = Math.min(limits[i], max);
+      }
     }
   }
 
@@ -167,14 +162,12 @@ public final class ChoreoWaypoints {
   }
 
   private static int index(JsonElement index, int size) {
-    if (index.getAsString().equals("first")) {
-      return 0;
-    }
-    if (index.getAsString().equals("last")) {
-      return size - 1;
-    }
-
-    int number = Integer.parseInt(index.toString());
+    int number =
+        switch (index.getAsString()) {
+          case "first" -> 0;
+          case "last" -> size - 1;
+          default -> Integer.parseInt(index.getAsString());
+        };
     require(number >= 0 && number < size, "constraint index");
     return number;
   }

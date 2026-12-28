@@ -7,19 +7,16 @@ import static frc.robot.pathplanning.input.TrajectoryConfig.GATE_CORRECTION_TIME
 import static frc.robot.pathplanning.input.TrajectoryConfig.PASS_TOLERANCE_METERS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_ANGLE_RADIANS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_OMEGA_RADIANS_PER_SECOND;
-import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_POSITION_METERS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_SPEED_METERS_PER_SECOND;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_STABLE_SECONDS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SWEEP_MAX_STEP_METERS;
 
-import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
-import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.TrajectorySegment;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
-import frc.robot.pathplanning.planner.TrajectorySegment.Sample;
 import java.util.List;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -37,7 +34,7 @@ public final class GatedTrajectoryFollower {
       ChassisVelocities fieldRelativeVelocity,
       double phaseSeconds,
       boolean clamped,
-      Sample reference,
+      PathPlannerTrajectoryState reference,
       double errorMeters,
       Gate passedGate) {}
 
@@ -52,18 +49,18 @@ public final class GatedTrajectoryFollower {
   private int gateIndex;
   private double lastTime;
   private Pose2d lastPose;
-  private ChassisVelocities lastCommand = new ChassisVelocities();
+  private Step previous;
 
   // 到门后开始算纠偏时限。漂出停车容差只重置持稳时间。
   private double correctionSince = Double.NaN;
   private double settledSince = Double.NaN;
 
   public GatedTrajectoryFollower(
-      TrajectorySegment segment, TrajectoryConfig model, Gains feedback) {
+      TrajectorySegment segment, TrajectoryConfig model, double kpXy, double kpHeading) {
     this.segment = segment;
     this.model = model;
     gates = segment.gates();
-    velocityControl = new TrajectoryVelocity(feedback);
+    velocityControl = new TrajectoryVelocity(kpXy, kpHeading);
   }
 
   /** 一次只跟一段。成功或超时后，由命令停车并丢弃本段跟随器。 */
@@ -71,18 +68,23 @@ public final class GatedTrajectoryFollower {
     var gate = gates.get(gateIndex);
     double dt = 0;
 
-    if (lastPose != null) {
+    ChassisVelocities previousVelocity;
+
+    if (previous == null) {
+      previousVelocity = new ChassisVelocities();
+    } else {
       dt = Math.max(0, now - lastTime);
+      previousVelocity = previous.fieldRelativeVelocity();
     }
 
     lastTime = now;
-    phase = Math.min(phase + progressStep(dt, pose, measured, gate.approach()), gate.timeSeconds());
+    phase = Math.min(phase + progressStep(dt, pose, measured, gate), gate.timeSeconds());
     var target = segment.sample(phase);
     boolean clamped = atGate(gate);
     double exitSpeed = exitSpeed(gate);
     var velocity =
-        velocityControl.calculate(target, pose, gate, clamped, exitSpeed, lastCommand, dt);
-    double error = segment.trackingError(pose.getTranslation(), target.pose().getTranslation());
+        velocityControl.calculate(target, pose, gate, clamped, exitSpeed, previousVelocity, dt);
+    double error = segment.trackingError(pose.getTranslation(), target.pose.getTranslation());
 
     if (clamped && Double.isNaN(correctionSince)) {
       correctionSince = now;
@@ -118,20 +120,26 @@ public final class GatedTrajectoryFollower {
       correctionSince = Double.NaN;
     }
 
-    lastCommand = velocity;
     lastPose = pose;
-    return new Step(status, velocity, sampledPhase, clamped, target, error, passedGate);
+    previous = new Step(status, velocity, sampledPhase, clamped, target, error, passedGate);
+    return previous;
   }
 
   // 时间只推进到车体可跟上的位置，进度使用标称模型，不随着试调值移动。
-  private double progressStep(
-      double dt, Pose2d pose, ChassisVelocities velocity, PathConstraints limits) {
-    if (dt <= 0 || atGate(gates.get(gateIndex))) {
+  private double progressStep(double dt, Pose2d pose, ChassisVelocities velocity, Gate gate) {
+    if (dt <= 0 || atGate(gate)) {
       return dt;
     }
 
-    var tangent = segment.sample(phase);
-    double speed = tangent.speed();
+    // 只有提前过门时相位会跳到门上。普通周期直接沿用上拍的参考。
+    var tangent = previous.reference();
+
+    if (phase != previous.phaseSeconds()) {
+      tangent = segment.sample(phase);
+    }
+
+    var speeds = tangent.fieldSpeeds;
+    double speed = Math.hypot(speeds.vx, speeds.vy);
 
     if (speed < 1e-6) {
       return dt;
@@ -139,12 +147,12 @@ public final class GatedTrajectoryFollower {
 
     // 只把沿切线的速度和位置偏差计入进度。横向纠偏再快，也不应把参考点推得更远。
     var measured = velocity.toFieldRelative(pose.getRotation());
-    double alongSpeed = (measured.vx * tangent.vx() + measured.vy * tangent.vy()) / speed;
-    var offset = pose.getTranslation().minus(tangent.pose().getTranslation());
-    double leadMeters = (offset.getX() * tangent.vx() + offset.getY() * tangent.vy()) / speed;
+    double alongSpeed = (measured.vx * speeds.vx + measured.vy * speeds.vy) / speed;
+    var offset = pose.getTranslation().minus(tangent.pose.getTranslation());
+    double leadMeters = (offset.getX() * speeds.vx + offset.getY() * speeds.vy) / speed;
 
-    double speedGain = limits.maxAccelerationMPSSq() * dt;
-    double reachableSpeed = alongSpeed + speedGain + model.gains().kpXy() * leadMeters;
+    double speedGain = gate.approach().maxAccelerationMPSSq() * dt;
+    double reachableSpeed = alongSpeed + speedGain + model.kpXy() * leadMeters;
     double progressRatio = Math.clamp(reachableSpeed / speed, 0, 1);
 
     return dt * progressRatio;
@@ -184,13 +192,13 @@ public final class GatedTrajectoryFollower {
       return false;
     }
 
-    var previous = lastPose.getTranslation();
+    var from = lastPose.getTranslation();
 
-    if (previous.getDistance(current) > SWEEP_MAX_STEP_METERS) {
+    if (from.getDistance(current) > SWEEP_MAX_STEP_METERS) {
       return false;
     }
 
-    return NavigationGrid.distanceToSegment(target, previous, current) <= PASS_TOLERANCE_METERS;
+    return NavigationGrid.distanceToSegment(target, from, current) <= PASS_TOLERANCE_METERS;
   }
 
   private boolean stableAtStop(double now, Pose2d pose, ChassisVelocities speed, Gate gate) {
@@ -206,18 +214,16 @@ public final class GatedTrajectoryFollower {
     return now - settledSince >= SETTLE_STABLE_SECONDS;
   }
 
-  // 车速已低、距目标不超过一个持稳窗口的低速行程，而且按实测速度外推也不会漂出。
+  // 平移误差和低速滑行各最多 1 cm。车头还要看当前角速度会不会让它漂出角度容差。
   private static boolean readyToSettle(Pose2d pose, ChassisVelocities speed, Pose2d goal) {
-    var predicted = pose.plus(speed.toTwist2d(SETTLE_STABLE_SECONDS).exp());
+    double headingError = goal.getRotation().minus(pose.getRotation()).getRadians();
+    double drift = speed.omega * SETTLE_STABLE_SECONDS;
 
     return Math.hypot(speed.vx, speed.vy) <= SETTLE_SPEED_METERS_PER_SECOND
         && Math.abs(speed.omega) <= SETTLE_OMEGA_RADIANS_PER_SECOND
         && pose.getTranslation().getDistance(goal.getTranslation())
             <= SETTLE_SPEED_METERS_PER_SECOND * SETTLE_STABLE_SECONDS
-        && Math.abs(goal.getRotation().minus(pose.getRotation()).getRadians())
-            <= SETTLE_ANGLE_RADIANS
-        && predicted.getTranslation().getDistance(goal.getTranslation()) <= SETTLE_POSITION_METERS
-        && Math.abs(goal.getRotation().minus(predicted.getRotation()).getRadians())
-            <= SETTLE_ANGLE_RADIANS;
+        && Math.abs(headingError) <= SETTLE_ANGLE_RADIANS
+        && Math.abs(headingError - drift) <= SETTLE_ANGLE_RADIANS;
   }
 }

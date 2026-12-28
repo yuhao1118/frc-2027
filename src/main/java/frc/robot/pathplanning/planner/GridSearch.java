@@ -1,4 +1,4 @@
-// 管理一次异步搜索的起终点、障碍提示和输入窗口。
+// 管理一次异步搜索的起终点和障碍提示，按拍读取原生候选。
 // 只在调度前取候选，按原始坐标复核，回放不碰搜索器。
 package frc.robot.pathplanning.planner;
 
@@ -23,9 +23,6 @@ final class GridSearch {
 
   @AutoLog
   public static class PathInputs {
-    public int request;
-    public int interval;
-    public boolean newPath;
     public Translation2d[] points = EMPTY;
     public String error = "";
   }
@@ -37,7 +34,6 @@ final class GridSearch {
   private final List<Translation2d> margins = new ArrayList<>();
   private Translation2d searchStart;
   private Pose2d searchGoal;
-  private boolean startRefreshAttempted;
   private String submitError = "";
 
   GridSearch(NavigationGrid map, PathConstraints limits, Pathfinder search) {
@@ -51,7 +47,6 @@ final class GridSearch {
   }
 
   void submit(Translation2d position, Pose2d target, List<Translation2d> exclusions) {
-    startRefreshAttempted = false;
     searchStart = position;
     searchGoal = target;
 
@@ -87,47 +82,24 @@ final class GridSearch {
     }
   }
 
-  void readInputs(int request, int interval) {
-    long before = System.nanoTime();
-    inputs.newPath = false;
+  void readInputs() {
     inputs.points = EMPTY;
     inputs.error = submitError;
-    inputs.request = request;
-    inputs.interval = interval;
 
-    if (search != null && searching() && submitError.isEmpty()) {
-      readSearchResult();
-    }
-
-    Logger.processInputs("Pathfinding/Inputs", inputs);
-
-    // 回放的候选必须属于当前请求，带门时还要匹配正在连接的区间。
-    if (inputs.newPath && (inputs.request != request || inputs.interval != interval)) {
-      inputs.error = "candidate window";
-    }
-
-    if (searching()) {
-      Logger.recordOutput("Pathfinding/ReceiveMs", (System.nanoTime() - before) / 1e6);
-    } else {
-      Logger.recordOutput("Pathfinding/ReceiveMs", 0.);
-    }
-  }
-
-  private void readSearchResult() {
     try {
-      if (!search.isNewPathAvailable()) {
-        return;
-      }
+      if (search != null && searching() && inputs.error.isEmpty() && search.isNewPathAvailable()) {
+        var end = new GoalEndState(0, searchGoal.getRotation());
+        var path = search.getCurrentPath(limits, end);
 
-      inputs.newPath = true;
-      var path = search.getCurrentPath(limits, new GoalEndState(0, searchGoal.getRotation()));
-
-      if (path != null) {
-        inputs.points = coordinates(path);
+        if (path != null) {
+          inputs.points = coordinates(path);
+        }
       }
     } catch (RuntimeException failure) {
       inputs.error = failure.toString();
     }
+
+    Logger.processInputs("Pathfinding/Inputs", inputs);
   }
 
   // PathPlanner 会省略与前一点相距不超过 1 cm 的末端采样。把库返回的真实终锚一并记录，
@@ -163,76 +135,35 @@ final class GridSearch {
     return !inputs.error.isEmpty();
   }
 
-  // 每份原始候选只接收一次。单目标接当拍实测，绕障接上一个门。拒收后继续等库更新。
+  // LocalADStar 只在起点换格时更新坐标。同格候选直接接到实测位置，接入后的线由建轨方验。
   Translation2d[] takeCandidate(Translation2d current) {
-    if (!inputs.newPath) {
-      return null;
-    }
-
-    inputs.newPath = false;
     var points = inputs.points;
 
     if (points.length < 2
         || !map.sharesGridCell(searchStart, points[0])
-        || current.getDistance(searchStart) > MAX_START_DRIFT_METERS) {
-      return null;
-    }
-    if (points[0].getDistance(searchStart) > .10) {
-      refreshStaleStart();
-      return null;
-    }
-
-    var last = points[points.length - 1];
-
-    if (searchGoal.getTranslation().getDistance(last) > GOAL_TOLERANCE_METERS
-        || current.getDistance(points[1]) < 1e-6) {
+        || current.getDistance(searchStart) > MAX_START_DRIFT_METERS
+        || searchGoal.getTranslation().getDistance(points[points.length - 1])
+            > GOAL_TOLERANCE_METERS) {
       return null;
     }
 
-    // 这里只筛输入点。接入实测首点、平滑或拼门后，再检查真正要走的连线。
-    for (int i = 0; i < points.length; i++) {
-      var point = points[i];
-
-      if (!Double.isFinite(point.getX())
-          || !Double.isFinite(point.getY())
-          || !map.isCellFree(point)) {
-        return null;
-      }
-      if (i > 0 && point.getDistance(points[i - 1]) < 1e-6) {
+    for (var point : points) {
+      if (!Double.isFinite(point.getX()) || !Double.isFinite(point.getY())) {
         return null;
       }
     }
 
-    return points;
-  }
-
-  // LocalADStar 可能沿用同格内的旧起点。只刷新一次，保持原请求和等待截止时间。
-  private void refreshStaleStart() {
-    var goal = searchGoal.getTranslation();
-
-    if (search == null || startRefreshAttempted || map.sharesGridCell(searchStart, goal)) {
-      return;
-    }
-
-    startRefreshAttempted = true;
-
-    try {
-      // 借已知可用的目标格切换缓存，随即恢复本次请求的两个端点。
-      search.setStartPosition(goal);
-      search.setStartPosition(searchStart);
-      search.setGoalPosition(goal);
-    } catch (RuntimeException failure) {
-      submitError = failure.toString();
-    }
+    // 回放输入保留原始点列。只有用于建轨的副本换成实际的两个端点。
+    var joined = points.clone();
+    joined[0] = current;
+    joined[joined.length - 1] = searchGoal.getTranslation();
+    return joined;
   }
 
   void finishSearch() {
     searchStart = null;
     searchGoal = null;
     submitError = "";
-    inputs.newPath = false;
-    inputs.points = EMPTY;
-    inputs.error = "";
   }
 
   // 开局只扫描原图，任务附加的排除格在提交搜索时叠加。

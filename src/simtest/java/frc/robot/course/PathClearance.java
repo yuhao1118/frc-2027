@@ -63,7 +63,7 @@ public final class PathClearance {
 
     if (!practice || local) {
       sections = new double[0];
-    } else if (frame.pose("Pathfinding/StartPose").getX() < 8.25) {
+    } else if (frame.pose("RobotState/Pose/FusedPose").getX() < 8.25) {
       sections = new double[] {8.25, 11.50, 13.50};
     } else {
       sections = new double[] {11.50, 13.50};

@@ -1,5 +1,20 @@
 # 代码阅读排查与试调取舍
 
+## 哪些值真的有消费者
+
+**r18，逐方法复读。** 下列链接固定本轮核过的源码。仅比较行为，未在外队工程编译或试车。
+
+| 代码 | 在方法里做了什么 | 对 6766 的判断 |
+| --- | --- | --- |
+| AdvantageKit 官方 TalonFX 模板 [Drive](https://github.com/Mechanical-Advantage/AdvantageKit/blob/dad7620d5fdee94bcc7be0ac3f1d56aa3d7ff03c/template_projects/sources/talonfx_swerve/src/main/java/frc/robot/subsystems/drive/Drive.java#L120-L138)、[LocalADStarAK](https://github.com/Mechanical-Advantage/AdvantageKit/blob/dad7620d5fdee94bcc7be0ac3f1d56aa3d7ff03c/template_projects/sources/talonfx_swerve/src/main/java/frc/robot/util/LocalADStarAK.java#L37-L67) | 直接给 AutoBuilder 速度出口，监听活动路径和目标。重算需要的是可用性和点列，读入后交给 `fromPathPoints`，没有请求号配对 | 本工程每拍取一次候选，空点列即可表示本拍没有路。记录点列和真实异常。只保留能核对目标的几何检查，去掉自填的请求号、区间号与回放窗口 |
+| 6328 [DriveTrajectory](https://github.com/Mechanical-Advantage/RobotCode2026Public/blob/5f53c922f3bac7607c73b57f71a4e3fa2c1c95f3/src/main/java/org/littletonrobotics/frc2026/commands/DriveTrajectory.java#L81-L171) | 初始化给轨迹，执行取 Choreo 样本，原生控制器的纠偏加样本场地速度，再 `runVelocity`。保留目标和误差。队内使用可调数和变化检查 | 借用直接的采样和发速顺序。这里只需 P，启动读取两个数。无需变化跟踪、三个 PID、镜像或脱困分支。计时结束不足以判定本队实测过门和停车 |
+| 4481 [适配](https://github.com/FRC-4481-Team-Rembrandts/2025-robot-public/blob/114ba6d942bb270c5b7483830cf7021e9089a8cb/lib/src/main/java/com/teamrembrandts/math/trajectory/PathPlannerTrajectoryAdapter.java#L57-L86)、[2025](https://github.com/FRC-4481-Team-Rembrandts/2025-robot-public/blob/114ba6d942bb270c5b7483830cf7021e9089a8cb/lib/src/main/java/com/teamrembrandts/math/trajectory/TrajectoryFollower.java#L126-L189)、[2026](https://github.com/FRC-4481-Team-Rembrandts/2026-robot-public/blob/e00d344b705b5e272229ba6ca5b6de26d93337af/lib/src/main/java/com/teamrembrandts/math/trajectory/TrajectoryFollower.java#L148-L198) | 两版都以位置差乘平移 P、角差乘航向 P，直接叠加原参考。两版记录了末端判断和参考速度，他们还有额外的加速度需求 | 本队只交一次速度，不计算适配器差分加速度。统一采样，保留旋转和实测进度。记录跟偏、目标与门号，无人用来控制的重复速度和逐项判定不另建状态 |
+| [1678 LeftSweep](https://github.com/frc1678/C2026-Public/blob/0f403dd8f3ad1f7d0dbe0c1bd23b24c210f41677/src/main/java/frc/robot/autos/midline/LeftSweep.java#L23-L48)、[2910 LoggedTunableNumber](https://github.com/FRCTeam2910/2026CompetitionRobot-Public/blob/921c85bf725fbd9c488eb7d557e0e065640da095/src/main/java/org/frc2910/robot/util/LoggedTunableNumber.java#L58-L78)、[254 PathfindingAutoAlignCommand](https://github.com/Team254/FRC-2025-Public/blob/ae1aa582b1cadb8462e6cb90718880d11a8f42b1/src/main/java/com/team254/frc2025/commands/PathfindingAutoAlignCommand.java#L36-L65) | 分别把赛季步骤放在自动任务、按调参模式选来源、为特定接入路径配置约束 | OpMode 自己组目标，保留近点与长路径的实质差异。不引入赛季专用自动工厂、额外调参模式或一套修改过的 PathPlanner |
+
+本机 `2027.0.0-alpha-8` 的 `Tunables.addDouble` 创建并发布原生数值。`NetworkTablesTunableBackend.java:129–164` 默认在同一键读写。只有 ROBUST 才拆成 `/tune` 和 `/value` 并读取初始快照。原重设标称值的逻辑随 ROBUST 一并退役。`akit-java 27.0.0-alpha-7` 的 `Logger.processInputs` 只恢复登记输入，不能把 WPILib 原生通道的当前值当作回放值。沿用本队 `@AutoLog` 与启动时的两项输入。
+
+`PathfindChecks.timing` 原先相加 `ReceiveMs` 和 `StepMs` 断言小于 10 ms。`SimLog.Frame.number` 先要求字段存在，缺失无法测量。撤掉两个字段须同步删除分项断言，用已记录的全车周期观察超周期，单列交付拍与首次运动。仪表板直接读取 `Name / Source / Stage / Phase / Passed / Result / TargetPose / Trajectory`。既有同格缓存与墙角的行为见[四场对照](#原生搜索负责到哪里)。
+
 ## 四张图放入同一门序
 
 r17 从 [Choreo 文件](../../src/main/deploy/choreo/practice-three-post.traj) 读取 `params.waypoints` 的 `x.val / y.val`，对四份 [navgrid](../../src/main/navigation/) 按 `floor(坐标 / nodeSizeMeters)` 取 `grid[y][x]`。门从 1 编号。
@@ -231,7 +246,7 @@ Full r17 调研记录 · [原生搜索](#原生搜索负责到哪里) · [底盘
 
 ### 双弯速度对照
 
-复用 [RoutePlannerTest.openBendsAreRoundedWithoutASpeedSpikeBetweenThem](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L381) 的 27 点输入。两个直角之间只有 1.2 m，点距 0.2 m。对照临时读出下标 12、13、14 的速度，单位 m/s。原判据要求中间仍前进，且不能大于两侧较快点。没有改判据或保留诊断打印。
+复用 [RoutePlannerTest.openBendsAreRoundedWithoutASpeedSpikeBetweenThem](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L337) 的 27 点输入。两个直角之间只有 1.2 m，点距 0.2 m。对照临时读出下标 12、13、14 的速度，单位 m/s。原判据要求中间仍前进，且不能大于两侧较快点。没有改判据或保留诊断打印。
 
 | 同一输入 | 12 | 13 | 14 | 判断 |
 | --- | ---: | ---: | ---: | --- |

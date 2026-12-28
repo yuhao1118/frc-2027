@@ -98,7 +98,7 @@ class PracticeThreePostOpModeTest {
     for (var gate : plan.gates()) {
       var position = gate.pose().getTranslation();
       var radius = position.minus(position.nearest(grid.definition().posts()));
-      var direction = gate.direction().orElseThrow();
+      var direction = gate.direction();
       assertEquals(0, radius.dot(new Translation2d(1, direction)), .02);
     }
 
@@ -115,7 +115,7 @@ class PracticeThreePostOpModeTest {
 
     for (int i = 1; i <= 1000; i++) {
       var current = plan.sample(plan.duration() * i / 1000.);
-      angle += current.pose().getRotation().minus(previous.pose().getRotation()).getRadians();
+      angle += current.pose.getRotation().minus(previous.pose.getRotation()).getRadians();
       previous = current;
     }
 

@@ -666,7 +666,6 @@ class RobotContainerTest {
     tick();
 
     assertSame(auto, owner());
-    assertEquals(1, pathfinding.planner.requestId());
     assertTrue(io.stopped);
 
     tick();
@@ -691,7 +690,7 @@ class RobotContainerTest {
     training.clearPreview();
     auto.preview();
 
-    assertEquals(1, pathfinding.planner.requestId());
+    assertEquals(1, pathfinding.submitted);
     assertEquals(preview, poseState.getPose());
 
     var actual = new Pose2d(5.35, 4.35, Rotation2d.fromDegrees(10));
@@ -742,7 +741,7 @@ class RobotContainerTest {
     scheduler.schedule(graph);
 
     var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
-    var goal = RouteGoal.through("lift", List.of(new Point(gate, true, true, 2, 2)));
+    var goal = RouteGoal.through("lift", List.of(new Point(gate, true, true, 2, 2, 0)));
     var requests = new ArrayList<Action>();
     var path = new PathfindToPose(container.pathfinding(), goal);
     path.onGatePassed(

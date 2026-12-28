@@ -4,31 +4,32 @@ package frc.robot.pathplanning.follower;
 
 import static frc.robot.pathplanning.input.TrajectoryConfig.PASS_TOLERANCE_METERS;
 
-import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
+import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
-import frc.robot.pathplanning.planner.TrajectorySegment.Sample;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.util.MathUtil;
 
-record TrajectoryVelocity(Gains feedback) {
+record TrajectoryVelocity(double kpXy, double kpHeading) {
   ChassisVelocities calculate(
-      Sample target,
+      PathPlannerTrajectoryState target,
       Pose2d pose,
       Gate gate,
       boolean clamped,
       double exitSpeed,
       ChassisVelocities previous,
       double dt) {
-    var error = target.pose().getTranslation().minus(pose.getTranslation());
-    double angle = target.pose().getRotation().minus(pose.getRotation()).getRadians();
-    var velocity = new Translation2d(target.vx(), target.vy()).plus(error.times(feedback.kpXy()));
-    double omega = target.omega() + feedback.kpHeading() * angle;
+    var error = target.pose.getTranslation().minus(pose.getTranslation());
+    double angle = target.pose.getRotation().minus(pose.getRotation()).getRadians();
+    var feedforward = target.fieldSpeeds;
+    var velocity = new Translation2d(feedforward.vx, feedforward.vy).plus(error.times(kpXy));
+    double speed = velocity.getNorm();
+    double omega = feedforward.omega + kpHeading * angle;
 
     // 极大的在线增益可能令纠偏溢出，不能把无穷大限幅成一条有效的速度请求。
-    if (!Double.isFinite(velocity.getNorm()) || !Double.isFinite(omega)) {
+    if (!Double.isFinite(speed) || !Double.isFinite(omega)) {
       return new ChassisVelocities(velocity.getX(), velocity.getY(), omega);
     }
 
@@ -46,8 +47,8 @@ record TrajectoryVelocity(Gains feedback) {
       maxSpeed = Math.min(maxSpeed, Math.sqrt(2 * acceleration * error.getNorm()));
     }
 
-    if (velocity.getNorm() > maxSpeed) {
-      velocity = velocity.times(maxSpeed / velocity.getNorm());
+    if (speed > maxSpeed) {
+      velocity = velocity.times(maxSpeed / speed);
     }
 
     var last = new Translation2d(previous.vx, previous.vy);

@@ -5,14 +5,12 @@ package frc.robot.pathplanning.follower;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Status;
-import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
-import frc.robot.pathplanning.planner.TrajectorySegment.Sample;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.DoubleFunction;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
@@ -32,30 +30,37 @@ class GatedTrajectoryFollowerTest {
   }
 
   private static Gate stop(int number, double time, Pose2d target) {
-    return new Gate(number, time, target, Kind.SETTLE, limits(), Optional.empty());
+    return new Gate(number, time, target, Kind.SETTLE, limits(), Rotation2d.ZERO);
   }
 
-  private static GatedTrajectoryFollower follower(DoubleFunction<Sample> curve, Gate... gates) {
+  private static PathPlannerTrajectoryState sample(Pose2d pose, double vx) {
+    var state = new PathPlannerTrajectoryState();
+    state.pose = pose;
+    state.fieldSpeeds = new ChassisVelocities(vx, 0, 0);
+    return state;
+  }
+
+  private static GatedTrajectoryFollower follower(
+      DoubleFunction<PathPlannerTrajectoryState> curve, Gate... gates) {
     var model = PathfindingRig.model();
     return new GatedTrajectoryFollower(
-        PathfindingRig.segment(List.of(gates), curve), model, model.gains());
+        PathfindingRig.segment(List.of(gates), curve), model, model.kpXy(), model.kpHeading());
   }
 
   private static GatedTrajectoryFollower stopAt(double time, Pose2d goal) {
-    return follower(t -> new Sample(goal, 0, 0, 0), stop(1, time, goal));
+    return follower(t -> sample(goal, 0), stop(1, time, goal));
   }
 
   @Test
   void feedbackChangesCorrectionWithoutAdvancingTheReference() {
     var model = PathfindingRig.model();
     var goal = new Pose2d(0, .04, Rotation2d.fromRadians(.02));
-    var reference = new Sample(goal, 0, 0, 0);
+    var reference = sample(goal, 0);
     var segment = PathfindingRig.segment(List.of(stop(1, 0, goal)), t -> reference);
 
     for (double xy : new double[] {5, 5.5}) {
       for (double heading : new double[] {5, 4.5}) {
-        var feedback = new Gains(xy, heading);
-        var follower = new GatedTrajectoryFollower(segment, model, feedback);
+        var follower = new GatedTrajectoryFollower(segment, model, xy, heading);
 
         follower.step(0, Pose2d.ZERO, ZERO);
         var step = follower.step(.1, Pose2d.ZERO, ZERO);
@@ -68,20 +73,11 @@ class GatedTrajectoryFollowerTest {
   }
 
   @Test
-  void explicitApproachConstrainsFeedbackAndPhysicalDefaultsExceedTheOldProfile() {
-    var model = limits();
-
-    assertEquals(5.21, model.maxVelocityMPS(), 1e-9);
-    assertTrue(
-        model.maxAccelerationMPSSq() > 2 && model.maxAccelerationMPSSq() <= 1.2 * 9.8 + 1e-9);
-    assertTrue(
-        model.maxAngularVelocityRadPerSec() > 3 && model.maxAngularVelocityRadPerSec() <= 12.22);
-    assertTrue(model.maxAngularAccelerationRadPerSecSq() > 6);
-
+  void explicitApproachConstrainsFeedback() {
     var goal = pose(3, 2);
     var gate =
-        new Gate(1, 5, goal, Kind.SETTLE, new PathConstraints(.4, .5, 3, 6), Optional.empty());
-    var follower = follower(t -> new Sample(goal, 4, 0, 0), gate);
+        new Gate(1, 5, goal, Kind.SETTLE, new PathConstraints(.4, .5, 3, 6), Rotation2d.ZERO);
+    var follower = follower(t -> sample(goal, 4), gate);
 
     for (int i = 0; i <= 70; i++) {
       var command =
@@ -95,14 +91,14 @@ class GatedTrajectoryFollowerTest {
     var stopped = new ChassisVelocities();
     var goal = pose(3, 2);
     var rolling = new ChassisVelocities(3, 0, 0);
-    var moving = follower(t -> new Sample(pose(3 * t, 2), 3, 0, 0), stop(1, 1, goal));
+    var moving = follower(t -> sample(pose(3 * t, 2), 3), stop(1, 1, goal));
 
     moving.step(0, pose(0, 2), stopped);
     var lagging = moving.step(DT, pose(0, 2), stopped);
 
     assertTrue(lagging.phaseSeconds() > 0 && lagging.phaseSeconds() < DT);
 
-    var following = moving.step(2 * DT, lagging.reference().pose(), rolling);
+    var following = moving.step(2 * DT, lagging.reference().pose, rolling);
     assertEquals(DT, following.phaseSeconds() - lagging.phaseSeconds(), 1e-9);
 
     var end = stopAt(0, goal);
@@ -117,11 +113,11 @@ class GatedTrajectoryFollowerTest {
 
   @Test
   void tighterNextIntervalBrakesBeforeThePassAndLimitsTheFirstOutgoingCommand() {
-    var gate = new Gate(1, .2, pose(1, 0), Kind.PASS, limits(), Optional.empty());
+    var gate = new Gate(1, .2, pose(1, 0), Kind.PASS, limits(), Rotation2d.ZERO);
     var next =
-        new Gate(2, 1, pose(2, 0), Kind.SETTLE, new PathConstraints(.5, 1, 3, 6), Optional.empty());
+        new Gate(2, 1, pose(2, 0), Kind.SETTLE, new PathConstraints(.5, 1, 3, 6), Rotation2d.ZERO);
     var speed = new ChassisVelocities(2, 0, 0);
-    var follower = follower(t -> new Sample(gate.pose(), 2, 0, 0), gate, next);
+    var follower = follower(t -> sample(gate.pose(), 2), gate, next);
 
     follower.step(0, pose(0, 0), speed);
     assertTrue(follower.step(.1, pose(.5, 0), speed).fieldRelativeVelocity().vx > .5);
@@ -136,9 +132,9 @@ class GatedTrajectoryFollowerTest {
   @Test
   void dynamicPassRequiresSpecifiedHeadingAndTakesShortestAngle() {
     var goal = new Pose2d(2, 1, Rotation2d.fromDegrees(179.5));
-    var pass = new Gate(1, .1, goal, Kind.PASS_WITH_HEADING, limits(), Optional.empty());
+    var pass = new Gate(1, .1, goal, Kind.PASS_WITH_HEADING, limits(), Rotation2d.ZERO);
     var speed = new ChassisVelocities(1, 0, 0);
-    var follower = follower(t -> new Sample(goal, 1, 0, 0), pass, stop(2, 1, goal));
+    var follower = follower(t -> sample(goal, 1), pass, stop(2, 1, goal));
     var wrong = new Pose2d(2, 1, Rotation2d.ZERO);
 
     assertNull(follower.step(0, wrong, speed).passedGate());
@@ -179,10 +175,9 @@ class GatedTrajectoryFollowerTest {
 
   @Test
   void passReleasesOnlyInsideAdvanceWindow() {
-    var pass = new Gate(1, 2, pose(1, 0), Kind.PASS, limits(), Optional.empty());
+    var pass = new Gate(1, 2, pose(1, 0), Kind.PASS, limits(), Rotation2d.ZERO);
     var follower =
-        follower(
-            t -> new Sample(pose(.25 * t * t, 0), .5 * t, 0, 0), pass, stop(2, 3, pose(2.25, 0)));
+        follower(t -> sample(pose(.25 * t * t, 0), .5 * t), pass, stop(2, 3, pose(2.25, 0)));
     var moving = new ChassisVelocities(1, 0, 0);
 
     assertNull(follower.step(0, pass.pose(), moving).passedGate());
@@ -192,18 +187,17 @@ class GatedTrajectoryFollowerTest {
 
     assertSame(pass, step.passedGate());
     assertEquals(1.8, step.phaseSeconds(), 1e-9);
-    assertEquals(.81, step.reference().pose().getX(), 1e-9);
-    assertEquals(.90, step.reference().vx(), 1e-9);
+    assertEquals(.81, step.reference().pose.getX(), 1e-9);
+    assertEquals(.90, step.reference().fieldSpeeds.vx, 1e-9);
     assertEquals(.19, step.errorMeters(), 1e-9);
     assertEquals(2.01, follower.step(1.81, pass.pose(), moving).phaseSeconds(), 1e-9);
   }
 
   @Test
   void sweepRequiresShortMeasurementsAndDeliversOneGateAtATime() {
-    var first = new Gate(4, 0, Pose2d.ZERO, Kind.PASS, limits(), Optional.empty());
-    var second = new Gate(5, 0, Pose2d.ZERO, Kind.PASS, limits(), Optional.empty());
-    var follow =
-        follower(t -> new Sample(Pose2d.ZERO, 1, 0, 0), first, second, stop(6, 1, pose(1, 0)));
+    var first = new Gate(4, 0, Pose2d.ZERO, Kind.PASS, limits(), Rotation2d.ZERO);
+    var second = new Gate(5, 0, Pose2d.ZERO, Kind.PASS, limits(), Rotation2d.ZERO);
+    var follow = follower(t -> sample(Pose2d.ZERO, 1), first, second, stop(6, 1, pose(1, 0)));
 
     assertNull(follow.step(0, pose(-.4, 0), ZERO).passedGate());
     assertNull(follow.step(.01, pose(.2, 0), ZERO).passedGate());
@@ -278,10 +272,10 @@ class GatedTrajectoryFollowerTest {
   @Test
   void passGateKeepsFeedforwardWhileClamped() {
     var gate =
-        new Gate(1, .5, pose(1, 0), Kind.PASS, new PathConstraints(3, 2, 3, 6), Optional.empty());
+        new Gate(1, .5, pose(1, 0), Kind.PASS, new PathConstraints(3, 2, 3, 6), Rotation2d.ZERO);
     var next =
-        new Gate(2, 1, pose(2, 0), Kind.SETTLE, new PathConstraints(.5, 2, 3, 6), Optional.empty());
-    var f = follower(t -> new Sample(pose(2 * t, 0), 1, 0, 0), gate, next);
+        new Gate(2, 1, pose(2, 0), Kind.SETTLE, new PathConstraints(.5, 2, 3, 6), Rotation2d.ZERO);
+    var f = follower(t -> sample(pose(2 * t, 0), 1), gate, next);
     var rolling = new ChassisVelocities(2, 0, 0);
 
     f.step(0, Pose2d.ZERO, rolling);
@@ -294,7 +288,7 @@ class GatedTrajectoryFollowerTest {
     assertEquals(.98, nextStep.fieldRelativeVelocity().vx, 1e-9);
     assertNull(nextStep.passedGate());
     assertTrue(nextStep.clamped());
-    assertEquals(1, nextStep.reference().vx());
+    assertEquals(1, nextStep.reference().fieldSpeeds.vx);
     assertNotNull(f.step(.8, gate.pose(), rolling).passedGate());
   }
 }

@@ -132,9 +132,6 @@ public final class PathfindScenarios {
     s.hold("相机和设备预热", CENTER, .75);
     // 确认定位后照常尝试启动。门落在禁行格时，也要验到任务拒动与停车。
     s.waitFor("已取得场地定位", pose::precise, () -> 5);
-
-    // 原生参数在周期末更新。给禁用预览留出完整的 100 ms 稳定期。
-    s.hold("三桩预览稳定", CENTER, .12);
     s.enable();
   }
 

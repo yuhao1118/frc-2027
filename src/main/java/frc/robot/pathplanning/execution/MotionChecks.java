@@ -54,7 +54,7 @@ public final class MotionChecks {
   }
 
   public boolean advanceReference(Pose2d pose, ChassisVelocities measured, Step step) {
-    var sample = step.reference().pose();
+    var sample = step.reference().pose;
 
     if (!isFinite(sample, step.fieldRelativeVelocity())
         || step.errorMeters() > MAX_TRACKING_ERROR_METERS) {
@@ -73,10 +73,8 @@ public final class MotionChecks {
     var target = sample.getTranslation();
 
     // 实测位置到参考点的连线可能切弯穿障。即使这条线安全，前后两个参考点之间也可能跨过障碍。
-    if (!goal.canTraverse(map, pose.getTranslation(), target)) {
-      return false;
-    }
-    if (!goal.canTraverse(map, previousTarget, target)) {
+    if (!goal.canTraverse(map, pose.getTranslation(), target)
+        || !goal.canTraverse(map, previousTarget, target)) {
       return false;
     }
 

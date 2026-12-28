@@ -8,7 +8,7 @@
 
 1. 在 Choreo 打开 `practice-three-post`。按实际门号定位编辑点。先改相应的速度或加速度上限，保留停车、方向和整圈约束。机器人读取编辑值，无需生成固定轨迹。
 2. [RouteGoal.intervalLimits](../../../src/main/java/frc/robot/pathplanning/input/RouteGoal.java) 用全程下标取两端和底盘能力的交集。改一个点可能同时影响进入与离开该门的区间。首个区间的另一端是实测起步点。
-3. 用 `Pathfinding/Interval` 核对建段进度，跟随时对照 `Passed`、`ReferenceSpeedMps` 和 `Drive/ExecutableVelocity`。具体区间查编辑点与底盘能力。如果速度合适但偏差大，另看[误差反馈](TunableDouble.md)。
+3. 用 `Pathfinding/Passed` 定位门号，比较 `Drive/RequestedVelocity`、`Drive/ExecutableVelocity` 和实测车速。改反馈看[三桩试调](TunableDouble.md)。
 
 ```java
 public PathConstraints intervalLimits(int index, PathConstraints drive) {
@@ -27,13 +27,11 @@ public PathConstraints intervalLimits(int index, PathConstraints drive) {
 
 ## 单点绕障
 
-**r16 实现。** [r14](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java#L40-L50) 先用 `smoothIfClear`，失败时信任原折线，最后整条定时轨迹再次验线。现在接入当前位置，先生成想走的形状，验过再交给 `SpeedProfile`。平滑失败后试整条原折线，它也必须从当前实测位置出发。
+[GridSearch](../../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 核实原始候选来自本次起点格，终锚距目标不超过 1 mm。接入实测位置后只检查要交付的线。沿弧长等距取样并平滑，若平滑切进墙角，则检查原折线，仍受阻就等下一条候选。
 
 ```java
 Optional<TrajectorySegment> buildLiveGoal(
-    Translation2d[] raw, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-  var positions = raw.clone();
-  positions[0] = start.getTranslation();
+    Translation2d[] positions, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
   var points = smooth(positions);
 
   if (!clear(points)) {
@@ -48,16 +46,9 @@ Optional<TrajectorySegment> buildLiveGoal(
     }
   }
 
-  var last = points.getLast().position;
-  var end = goal.getTranslation();
-
-  if (!last.equals(end) && !map.isSegmentFree(last, end)) {
-    return Optional.empty();
-  }
-
   var timed = timeLiveGoal(points, start, velocity, goal);
 
-  if (!validTrajectory(timed.path(), start, goal)) {
+  if (!validTiming(timed)) {
     return Optional.empty();
   }
 
@@ -65,48 +56,44 @@ Optional<TrajectorySegment> buildLiveGoal(
 }
 ```
 
-`smooth` 沿用弧长等距采样和车身尺度的窗口，只返回可修改的原生 `PathPoint` 列表，保留两端。`clear` 一次顺序遍历，拒绝零长边和禁行边。若尾点和目标之间有间隙，还需核尾线。`GridSearch.coordinates` 只补库返回的真实终锚。末端偏差最多 1 mm，不能把请求目标当成库实际返回的终锚。
-
-`timeLiveGoal` 直接接收点列，保持 `limitForBrakingAndTurns → reduceSpeedPeaks → generate`。预热从现有 24 m 合成路径取原生点，按同一约束构造独立输入给两次定时，既不查假地图，也不共享库可能改写的点。上车前依然核输出时间递增、有限速度、起终姿态。`fromPathPoints` 到定时状态保留节点坐标，[源码与十一趟对照](../research.md#一条线查了几次)支持去掉 `validTrajectory` 的逐边地图回调。每拍插值与纠偏产生了新的连线，仍由 `MotionChecks` 核实。
-
-**行为变化可以用现有测试复现。** 原始点列 (15.1,1.5) → (14.7,2.5) → (14.9,2.7) → (15.2,4) 的原边触障。在原生成器里实测平滑后中间点约为 (14.95,2.32)、(14.99,3.15)，新线可走。允许用这条平滑线，不能退回这条原线。另一组 (5,4) → (9.8,4) → (15.2,4) 两条线都撞障，仍等待或超时。输入本身非有限、禁行点或相邻重复点，不能靠平滑掩盖。
-
-## 三桩六圈
+`SpeedProfile` 复用 PathPlanner 对各点的速度约束。末端反推制动，单点另削两弯之间的速度尖峰。由 `generateTrajectory` 负责时间表，检查实际时间是否可用，例如相邻点均停住时库可能给出相同时间。见[双弯对照](../research.md#双弯速度对照)。
 
 ```java
-Timed timeSection(List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Point stop) {
-  var profile = new SpeedProfile(points, velocity, stop.pose().getRotation(), model);
+PathPlannerTrajectory timeLiveGoal(
+    List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
+  var profile = new SpeedProfile(points, velocity, goal.getRotation(), model);
   profile.limitForBrakingAndTurns();
-  var path = profile.generate(start.getRotation());
-
-  if (stop.extraTurns() == 0) {
-    return new Timed(path, Optional.empty());
-  }
-
-  var spin = solveSpin(path.getTotalTimeSeconds(), start, stop);
-  applyAndCheckWheelSpeeds(path, spin);
-  return new Timed(path, Optional.of(spin));
+  profile.reduceSpeedPeaks();
+  return profile.generate(start.getRotation());
 }
 ```
 
-先按平移定时。普通段直接返回，额外整圈由 `solveSpin` 在这段时长内解算，随后核实旋转加平移的组合轮速。只把目标朝向归一化到 ±π 会丢掉额外整圈。`TrajectorySegment.sample` 把两者组合为跟随器需要的同一份参考。
+## 三桩六圈
 
-**r16 删除 `validateAllAndBuildFirst`。** [上一版实现](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java#L51-L88) 对每一段定时，最后只返回第一段。下面一次只生成[当前停车段](RoutePlanner.md#只建下一段)。
+[上一版](https://github.com/yuhao1118/frc-2027/blob/ae5e3ffca97e4ca0537e7f6f240eaecaeb99b170/src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java) 把定时与旋转再包成 `Timed`。现在时间表直接用库类型。只有停车点带额外整圈时才要求解梯形角速度，并按实际车头方向检验四轮组合速度。
 
 ```java
 TrajectorySegment buildSegmentGoal(
     GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
-  var points = path.newPoints(start);
+  var points = path.pointsFrom(start);
   var stop = path.finish();
-  var timed = timeSection(points, start, velocity, stop);
+  var profile = new SpeedProfile(points, velocity, stop.pose().getRotation(), model);
+  profile.limitForBrakingAndTurns();
+  var trajectory = profile.generate(start.getRotation());
 
-  if (!validTrajectory(timed.path(), start, stop.pose())
-      || !respectsSegmentLimits(timed.path(), points)) {
+  DoubleFunction<State> spin = null;
+
+  if (stop.extraTurns() != 0) {
+    spin = solveSpin(trajectory.getTotalTimeSeconds(), start, stop);
+    applyAndCheckWheelSpeeds(trajectory, spin);
+  }
+
+  if (!validTiming(trajectory) || !respectsSegmentLimits(trajectory, points)) {
     throw new IllegalArgumentException("invalid segment");
   }
 
-  return TrajectorySegment.segmentGoal(timed, path.buildGates(timed.path()));
+  return new TrajectorySegment(path.buildGates(trajectory), trajectory, spin);
 }
 ```
 
-`tryDirect` 与 `tryDetour` 都先确定首尾再交给 `appendIfValid`。绕行替换两端后先排除零长末边再求方向。沿用 0.35 rad 末向和 45° 接缝约束。`newPoints` 用实测位置替换首点时，只复核变动的首边、首个转角与库需要的点数，使用 `goal.canTraverse` 把软桩也算在内。终点为门心时没有额外尾线。计时后仍检查区间限制、门位姿、通过速度及联合轮速。总预算只在[发段命令](PathfindToPose.md#等路时先停车)扣除已用时间和本段持稳，后续拍沿用同一截止时刻。
+[接门](RoutePlanner.md#带门的轮询)逐门核对净距与方向。等待期间起点有变化，`pointsFrom` 复核改变的首边和第一个转角。点序不变，每道门按点列下标取通过时刻。实际跟随时，[TrajectorySegment.sample](../../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) 沿用库的平移，自转角按当前相位计算。普通段直接返回库样本。总时限由[同一条命令](PathfindToPose.md#等路时先停车)负责。

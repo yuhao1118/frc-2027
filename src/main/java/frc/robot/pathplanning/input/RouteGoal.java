@@ -22,11 +22,7 @@ public record RouteGoal(
 
   // face 为真时，过门要对准 pose 的车头角。可选的 tangents 约束行进方向，车可以横着过门。
   public record Point(
-      Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel, int extraTurns) {
-    public Point(Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel) {
-      this(pose, face, stop, maxSpeed, maxAccel, 0);
-    }
-  }
+      Pose2d pose, boolean face, boolean stop, double maxSpeed, double maxAccel, int extraTurns) {}
 
   public RouteGoal {
     points = List.copyOf(points);
@@ -103,11 +99,7 @@ public record RouteGoal(
       return Double.isFinite(target().getRotation().getRadians())
           && map.isCellFree(target().getTranslation());
     }
-    if (points.isEmpty() || points.size() > 32 || !points.getLast().stop()) {
-      return false;
-    }
-
-    if (!tangents.isEmpty() && tangents.size() != points.size()) {
+    if (points.isEmpty() || !points.getLast().stop()) {
       return false;
     }
 

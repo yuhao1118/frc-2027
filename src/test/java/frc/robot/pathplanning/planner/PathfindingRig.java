@@ -12,18 +12,13 @@ import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
-import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
-import frc.robot.pathplanning.planner.TrajectorySegment.Sample;
-import frc.robot.pathplanning.planner.TrajectorySegment.Timed;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Translation2d;
-import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.util.Pair;
 
 public final class PathfindingRig implements Pathfinder {
@@ -52,7 +47,8 @@ public final class PathfindingRig implements Pathfinder {
         chassis.maxOmega(),
         chassis.maxSteerRate(),
         Drive.HEADING_ACCELERATION,
-        new Gains(Drive.TRANSLATION_KP, Drive.HEADING_KP),
+        Drive.TRANSLATION_KP,
+        Drive.HEADING_KP,
         14);
   }
 
@@ -61,21 +57,16 @@ public final class PathfindingRig implements Pathfinder {
   }
 
   // 跟随测试显式给出门和解析曲线，避免把样本插值精度当成判门行为。
-  public static TrajectorySegment segment(List<Gate> gates, DoubleFunction<Sample> curve) {
+  public static TrajectorySegment segment(
+      List<Gate> gates, DoubleFunction<PathPlannerTrajectoryState> curve) {
     var path =
         new PathPlannerTrajectory(List.of()) {
           @Override
           public PathPlannerTrajectoryState sample(double time) {
-            var value = curve.apply(time);
-            var state = new PathPlannerTrajectoryState();
-            state.timeSeconds = time;
-            state.pose = value.pose();
-            state.fieldSpeeds = new ChassisVelocities(value.vx(), value.vy(), value.omega());
-
-            return state;
+            return curve.apply(time);
           }
         };
-    return TrajectorySegment.segmentGoal(new Timed(path, Optional.empty()), gates);
+    return new TrajectorySegment(gates, path, null);
   }
 
   public void offer(Translation2d... points) {

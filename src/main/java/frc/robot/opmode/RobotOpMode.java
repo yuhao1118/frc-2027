@@ -8,7 +8,6 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.opmode.OpMode;
 
-/** 注入 Robot 并在 start/end 注册和取消根图；子类只安排本模式的其它命令。 */
 public abstract class RobotOpMode implements OpMode {
   protected final RobotContainer container;
   private Command rootGraph;
