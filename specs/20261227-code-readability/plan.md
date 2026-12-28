@@ -1,5 +1,9 @@
 # Auto 串流程，命令执行一趟，底盘只接速度
 
+## 启动和接管
+
+r24 在两项练习 Auto 和 ControlBindings 命名动态许可。单点把日志来源和接管信号分别传入，不从空值猜测。两条命令按控制器、运动许可和路线检查的顺序启动，失败沿用同一个出口。保留预览调用，避免在两个命令各加一对转发。
+
 ## 共享搜索等待和反馈
 
 沿现有 DriveCommands 收口可取消的等路过程，两个 Pathfind 命令各自决定何时提交、何时开始跟随。RoutePlanner 保持提交、取候选、校验和建轨顺序。[两版原生调用](research.md#本队-2025-的初始化能拿到什么)都在后台搜索，主线程收到有效候选后同步建轨。PoseController 随整车注册和释放同一组原生 Tunable，三个独占 Drive 的命令按趟取值。PracticeThreePostOpMode 只装配任务。调整相关测试、日志与调参说明。删除 PathfindingAssembly，RobotContainer 只连接模块。搜索实例和预热留在现有 pathplanning 文件中。命令直接接收 Drive、位姿、时钟和所需的规划器。禁止新增替代文件。OpMode 和 ControlBindings 明确选用三种命令并声明许可。

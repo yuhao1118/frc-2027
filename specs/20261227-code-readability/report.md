@@ -1,4 +1,30 @@
-# 等路、调参和装配各放在哪里
+# 寻路命令从启动到停车
+
+## r24 启动和接管
+
+**两个 Auto 传动态许可，单点分别指定来源和接管信号。** `canRunPractice` 每次调用才检查蓝方和 FMS。[单点 Auto](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 明确传 `"AUTONOMOUS"` 和 `() -> false`。[Back](../../src/main/java/frc/robot/controls/ControlBindings.java) 传 `"TELEOP"` 和 `controls::manualOverride`。删除以空值推断来源和两处接管判空。
+
+[单点启动](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 先读取本趟控制器参数，再按原顺序短路。多点没有手柄接管。两者都只记录一次启动结论，失败立即返回，由 `onExit` 停车。
+
+```java
+boolean controllerReady = controller.start();
+boolean canDrive =
+    controllerReady
+        && !manualOverride.getAsBoolean()
+        && DriveCommands.canNavigate(state, permitted);
+boolean ready = canDrive && checks.canStart(state.getPose(), state.getVelocity(), target);
+log.recordStart(ready);
+
+if (!ready) {
+  return;
+}
+```
+
+复查 r23 改过的 Java 和全部调用处。直接对位也把有副作用的 `controller.start()` 独立成行。保留同类的容差组合、可选门和搜索状态判断。`command.log` 的外部调用只预览和清预览。收起它需要两个命令各增两个转发方法，未改。以下 r23 段落的构造参数和截图保留当时版本。
+
+**定向验收。** 40 项通过，覆盖容器绑定、驾驶辅助和寻路调度。复用 r23 的单点 Auto、Back、三桩、取消、拒动、菜单、2026 禁行终点及直接对位八份输入。逐项比较 `Pathfinding/*`、`Assist/*`、`Drive/Request` 与 `Drive/RequestedVelocity`，10,492 条共同记录的时间戳和原始值一致。仅在线记录的本地路径 `MapFile` 在回放中不存在。菜单预览没有写入 Ready。246 个调度事件按时间戳、顺序和解析内容一致，控制台与部分事件原始字符串有差异。未重跑四图整套仿真，未操作实车。
+
+## r23 等路、调参和装配
 
 2026-12-29 · r23 · [PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [本轮要求](spec.md#本轮目标和验收) · [原生源码](research.md#本队-2025-的初始化能拿到什么) · [逐文件增减](#r23-逐文件增减) · [r22 九项走读](#九项代码走读)
 

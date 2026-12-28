@@ -15,11 +15,11 @@ public final class ExecutionLog {
   private final String source;
   private boolean previewing;
 
-  public ExecutionLog(String name, Pose2d target, List<Point> points, boolean teleop) {
+  public ExecutionLog(String name, String source, Pose2d target, List<Point> points) {
     this.name = name;
+    this.source = source;
     this.target = target;
     waypoints = points.stream().map(Point::pose).toArray(Pose2d[]::new);
-    source = teleop ? "TELEOP" : "AUTONOMOUS";
   }
 
   public void recordPreview() {

@@ -6,6 +6,7 @@ import frc.robot.Robot;
 import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldConstants;
 import frc.robot.opmode.RobotOpMode;
+import java.util.function.BooleanSupplier;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
@@ -19,6 +20,9 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 
   public PracticeNavigateToGoalOpMode(Robot robot) {
     super(robot);
+    BooleanSupplier canRunPractice =
+        () -> container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached();
+
     command =
         new PathfindToPose(
             container.drive(),
@@ -26,9 +30,10 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
             container.now(),
             container.planner(),
             NAME,
+            "AUTONOMOUS",
             FieldConstants.GOAL,
-            () -> container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached(),
-            null);
+            canRunPractice,
+            () -> false);
   }
 
   @Override

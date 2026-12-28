@@ -14,6 +14,7 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -66,6 +67,7 @@ class PathfindToPoseTest {
     enable(true);
     drive =
         new Drive(io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp, state);
+    BooleanSupplier canRunPractice = () -> side == Alliance.BLUE && !RobotState.isFMSAttached();
     command =
         new PathfindToPose(
             drive,
@@ -73,9 +75,10 @@ class PathfindToPoseTest {
             () -> now,
             rig.planner,
             "map",
+            "AUTONOMOUS",
             GOAL,
-            () -> side == Alliance.BLUE && !RobotState.isFMSAttached(),
-            null);
+            canRunPractice,
+            () -> false);
     tick(START, 0);
   }
 
@@ -244,7 +247,15 @@ class PathfindToPoseTest {
     var blocked = new Pose2d(13.5, 4, Rotation2d.ZERO);
     var blockedPath =
         new PathfindToPose(
-            drive, state, () -> now, rig.planner, "blocked", blocked, () -> true, null);
+            drive,
+            state,
+            () -> now,
+            rig.planner,
+            "blocked",
+            "AUTONOMOUS",
+            blocked,
+            () -> true,
+            () -> false);
     start(blockedPath);
     assertStopped(blockedPath);
 

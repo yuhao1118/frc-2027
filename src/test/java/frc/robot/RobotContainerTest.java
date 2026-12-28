@@ -671,9 +671,10 @@ class RobotContainerTest {
             container.now(),
             container.planner(),
             "auto",
+            "AUTONOMOUS",
             FieldConstants.GOAL,
             () -> true,
-            null);
+            () -> false);
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;

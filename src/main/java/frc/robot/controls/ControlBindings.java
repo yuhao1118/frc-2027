@@ -15,6 +15,7 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
 import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
+import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
@@ -76,6 +77,7 @@ public final class ControlBindings {
 
     if (robot.planner().map().ready()) {
       controls.enablePathfind();
+      BooleanSupplier blueAlliance = () -> robot.alliance().orElse(null) == Alliance.BLUE;
       var path =
           new PathfindToPose(
               drive,
@@ -83,8 +85,9 @@ public final class ControlBindings {
               robot.now(),
               robot.planner(),
               PracticeNavigateToGoalOpMode.NAME,
+              "TELEOP",
               FieldConstants.GOAL,
-              () -> robot.alliance().orElse(null) == Alliance.BLUE,
+              blueAlliance,
               controls::manualOverride);
       new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
     }

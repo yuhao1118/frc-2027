@@ -4,8 +4,8 @@
 
 [FieldConstants.GOAL](../../../src/main/java/frc/robot/field/FieldConstants.java) 是当季停车框 (15.2, 4, 0°)。训练场暂作当季用。换地图只换通行依据。
 
-- [单点 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 直接创建 `PathfindToPose`，传当季目标和蓝方、未接入 FMS 的条件。
-- [Back](../../../src/main/java/frc/robot/controls/ControlBindings.java) 给同一命令传 `FieldConstants.GOAL`、蓝方条件和 `controls::manualOverride`。松开、断连、锁轮或其他操作接管都会让出底盘。
+- [单点 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 直接创建 `PathfindToPose`，传当季目标和动态许可 `canRunPractice`。明确记录 `AUTONOMOUS`，用 `() -> false` 表示无驾驶员接管。
+- [Back](../../../src/main/java/frc/robot/controls/ControlBindings.java) 给同一命令传 `FieldConstants.GOAL`、蓝方条件和 `controls::manualOverride`，来源固定为 `TELEOP`。松开、断连、锁轮或其他操作接管都会让出底盘。
 - [容器](../../../src/main/java/frc/robot/RobotContainer.java) 提供 Drive、PoseState、时钟和规划器。实际许可由两个 Auto 和手柄绑定分别给出。命令每次恢复都检查上层许可、精定位和急停。接近墙角等已知净空的对位由调用者显式选择 `DirectDriveToPose`。
 
 选中时只显示任务和目标。启动时先由 `super.start()` 安排根图，再由调度器运行命令。此时核对实际地图、定位、站点和静止条件，记录 `Ready`。车停在正确起点也可能因远端某道门被占用而立即退出。

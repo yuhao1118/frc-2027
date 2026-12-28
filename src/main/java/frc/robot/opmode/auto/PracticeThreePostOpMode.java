@@ -10,6 +10,7 @@ import frc.robot.pathplanning.input.ChoreoWaypoints;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
@@ -25,8 +26,10 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
     super(robot);
     var grid = container.navigationGrid();
     var gates = ChoreoWaypoints.load(NAME);
-
     var waypoints = withTangents(gates, grid);
+    BooleanSupplier canRunPractice =
+        () -> container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached();
+
     command =
         new PathfindThroughPoses(
             container.drive(),
@@ -36,8 +39,7 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
             NAME,
             waypoints,
             grid::clearsPosts,
-            () ->
-                container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached());
+            canRunPractice);
   }
 
   @Override

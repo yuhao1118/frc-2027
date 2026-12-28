@@ -62,15 +62,14 @@ public final class PathfindThroughPoses implements Command {
     this.permitted = permitted;
 
     var target = waypoints.isEmpty() ? Pose2d.ZERO : waypoints.getLast().pose();
-    log = new ExecutionLog(name, target, waypoints, false);
+    log = new ExecutionLog(name, "AUTONOMOUS", target, waypoints);
   }
 
   @Override
   public void run(Coroutine cycle) {
-    boolean ready =
-        controller.start()
-            && DriveCommands.canNavigate(state, permitted)
-            && checks.canStart(state.getPose(), state.getVelocity(), waypoints);
+    boolean controllerReady = controller.start();
+    boolean canDrive = controllerReady && DriveCommands.canNavigate(state, permitted);
+    boolean ready = canDrive && checks.canStart(state.getPose(), state.getVelocity(), waypoints);
     log.recordStart(ready);
 
     if (!ready) {

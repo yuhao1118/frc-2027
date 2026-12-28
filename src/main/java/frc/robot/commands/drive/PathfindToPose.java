@@ -44,6 +44,7 @@ public final class PathfindToPose implements Command {
       DoubleSupplier clock,
       RoutePlanner planner,
       String name,
+      String source,
       Pose2d target,
       BooleanSupplier permitted,
       BooleanSupplier manualOverride) {
@@ -55,16 +56,17 @@ public final class PathfindToPose implements Command {
     this.manualOverride = manualOverride;
     checks = new MotionChecks(planner.map(), null);
     this.permitted = permitted;
-    log = new ExecutionLog(name, target, List.of(), manualOverride != null);
+    log = new ExecutionLog(name, source, target, List.of());
   }
 
   @Override
   public void run(Coroutine cycle) {
-    boolean ready =
-        controller.start()
-            && (manualOverride == null || !manualOverride.getAsBoolean())
-            && DriveCommands.canNavigate(state, permitted)
-            && checks.canStart(state.getPose(), state.getVelocity(), target);
+    boolean controllerReady = controller.start();
+    boolean canDrive =
+        controllerReady
+            && !manualOverride.getAsBoolean()
+            && DriveCommands.canNavigate(state, permitted);
+    boolean ready = canDrive && checks.canStart(state.getPose(), state.getVelocity(), target);
     log.recordStart(ready);
 
     if (!ready) {
@@ -116,7 +118,7 @@ public final class PathfindToPose implements Command {
   private boolean checkMotion(double deadline) {
     now = clock.getAsDouble();
 
-    if (manualOverride != null && manualOverride.getAsBoolean()) {
+    if (manualOverride.getAsBoolean()) {
       recordExit("MANUAL_OVERRIDE");
       return false;
     }
