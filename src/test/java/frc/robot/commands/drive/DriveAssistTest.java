@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.Constants;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldDefinition;
+import frc.robot.pathplanning.follower.PoseController;
+import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -120,19 +122,16 @@ class DriveAssistTest {
 
   @Test
   void headingVelocityLimitsBothDirectionsAndBrakesFromPreviousCommand() {
-    try (var drive = drive(new FakeDriveIO(), new PoseState(Timer::getTimestamp))) {
-      double step = Drive.HEADING_ACCELERATION * Constants.LOOP_PERIOD_SECONDS;
+    double dt = Constants.LOOP_PERIOD_SECONDS;
+    double step = TrajectoryConfig.HEADING_ACCELERATION * dt;
+    double max = 4;
 
-      assertEquals(step, DriveCommands.headingVelocity(drive, 0, Math.PI), 1e-12);
-      assertEquals(-step, DriveCommands.headingVelocity(drive, 0, -Math.PI), 1e-12);
-      assertEquals(1.0 - step, DriveCommands.headingVelocity(drive, 1.0, 0), 1e-12);
-      assertEquals(0, DriveCommands.headingVelocity(drive, step / 2, 0), 1e-12);
-
-      double max = drive.driveModel().maxOmega();
-
-      assertEquals(max, DriveCommands.headingVelocity(drive, max, Math.PI), 1e-12);
-      assertEquals(-max, DriveCommands.headingVelocity(drive, -max, -Math.PI), 1e-12);
-    }
+    assertEquals(step, PoseController.headingVelocity(0, Math.PI, max, dt), 1e-12);
+    assertEquals(-step, PoseController.headingVelocity(0, -Math.PI, max, dt), 1e-12);
+    assertEquals(1.0 - step, PoseController.headingVelocity(1.0, 0, max, dt), 1e-12);
+    assertEquals(0, PoseController.headingVelocity(step / 2, 0, max, dt), 1e-12);
+    assertEquals(max, PoseController.headingVelocity(max, Math.PI, max, dt), 1e-12);
+    assertEquals(-max, PoseController.headingVelocity(-max, -Math.PI, max, dt), 1e-12);
   }
 
   @Test
@@ -151,7 +150,8 @@ class DriveAssistTest {
       runUntilFinished(drive, command, 20);
 
       assertTrue(Scheduler.getDefault().isRunning(command));
-      assertEquals(Math.toRadians(-2) * Drive.HEADING_KP, io.requestedVelocity.omega, .02);
+      assertEquals(
+          Math.toRadians(-2) * TrajectoryConfig.HEADING_KP, io.requestedVelocity.omega, .02);
 
       request.set(new DriveRequest(true, .3, 0, .3, false, Rotation2d.ZERO));
       tick(drive);

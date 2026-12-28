@@ -40,15 +40,14 @@ public final class PowerLog {
     Logger.recordOutput(KEY + "ControllerVolts", RobotController.getBatteryVoltage());
 
     // 每次设备结算都留下区间数据，即使两个连续的主循环之间结算了多次也能复算 Ah 和 Wh。
-    Logger.recordOutput(
-        KEY + "SampleTimes", frames.stream().mapToDouble(f -> f.bus().time()).toArray());
-    Logger.recordOutput(
-        KEY + "SampleAmps", frames.stream().mapToDouble(f -> f.bus().amps()).toArray());
-    Logger.recordOutput(
-        KEY + "SampleBeforeVolts",
-        frames.stream().mapToDouble(f -> f.bus().voltage().before()).toArray());
-    Logger.recordOutput(
-        KEY + "SampleVolts", frames.stream().mapToDouble(f -> f.bus().voltage().after()).toArray());
+    var times = frames.stream().mapToDouble(f -> f.bus().time()).toArray();
+    var amps = frames.stream().mapToDouble(f -> f.bus().amps()).toArray();
+    var before = frames.stream().mapToDouble(f -> f.bus().voltage().before()).toArray();
+    var after = frames.stream().mapToDouble(f -> f.bus().voltage().after()).toArray();
+    Logger.recordOutput(KEY + "SampleTimes", times);
+    Logger.recordOutput(KEY + "SampleAmps", amps);
+    Logger.recordOutput(KEY + "SampleBeforeVolts", before);
+    Logger.recordOutput(KEY + "SampleVolts", after);
     var supply = sample.voltage();
     boolean valid = last.valid() && frames.stream().allMatch(Frame::valid);
 

@@ -73,7 +73,8 @@ public final class WheelRadiusCalibration implements Command {
       }
 
       record("RUNNING", measured);
-      drive.runVelocity(new ChassisVelocities(0, 0, Math.min(.6, (now - started) * .2)));
+      double omega = Math.min(.6, (now - started) * .2);
+      drive.runVelocity(new ChassisVelocities(0, 0, omega));
       coroutine.yield();
     }
   }

@@ -82,26 +82,36 @@ public final class DriverControls {
       return;
     }
 
-    // Back 与旧辅助不互相抢占，冲突后必须全部松开。原有三个辅助之间仍按原优先级。
-    if (pathfindHeld()) {
+    // Back 与其他辅助冲突，或松开 Back 后仍按着其他辅助，都要等全部松开。
+    if (pathfindHeld() || active == Assist.PATHFIND) {
       if (alignmentHeld()) {
         suppressAssist();
-      } else {
-        active = Assist.PATHFIND;
+        return;
       }
-    } else if (active == Assist.PATHFIND) {
-      suppressAssist();
-    } else if (alignPose()) {
-      active = Assist.POSE;
-    } else if (active == Assist.POSE) {
-      suppressAssist();
-    } else if (lateralAlign()) {
-      active = Assist.LATERAL;
-    } else if (active == Assist.LATERAL) {
-      suppressAssist();
-    } else {
-      active = Assist.HEADING;
+
+      active = Assist.PATHFIND;
+      return;
     }
+
+    // 优先级从高到低。松开高优先级按键，不能自动接续低优先级动作。
+    if (alignPose()) {
+      active = Assist.POSE;
+      return;
+    }
+    if (active == Assist.POSE) {
+      suppressAssist();
+      return;
+    }
+    if (lateralAlign()) {
+      active = Assist.LATERAL;
+      return;
+    }
+    if (active == Assist.LATERAL) {
+      suppressAssist();
+      return;
+    }
+
+    active = Assist.HEADING;
   }
 
   void enableAlignment() {

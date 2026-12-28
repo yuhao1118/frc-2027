@@ -30,8 +30,9 @@ public final class TeleopDrive implements Command {
       var request = requestSupplier.get();
 
       if (RobotState.isTeleopEnabled() && request.connected()) {
-        drive.runVelocity(
-            DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation()));
+        var robotVelocity =
+            DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation());
+        drive.runVelocity(robotVelocity);
       } else {
         drive.stop();
       }

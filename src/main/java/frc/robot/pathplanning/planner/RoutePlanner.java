@@ -46,7 +46,8 @@ public final class RoutePlanner {
   }
 
   public void start(Pose2d start, Pose2d target) {
-    grid.submit(start.getTranslation(), target, null);
+    grid.prepare(null);
+    grid.submit(start.getTranslation(), target);
   }
 
   // 只连接到下一个停车门。续段从实测位置开始，全程门号保持不变。
@@ -55,8 +56,9 @@ public final class RoutePlanner {
       List<Point> waypoints,
       int passed,
       BiPredicate<Translation2d, Translation2d> canTraverse) {
-    path =
-        new GatePathBuilder(waypoints, passed, start.getTranslation(), model.limits(), canTraverse);
+    path = new GatePathBuilder(waypoints, passed, start.getTranslation(), model, canTraverse);
+    grid.prepare(canTraverse);
+    grid.submit(path.end(), path.nextGoal());
   }
 
   public void readInputs() {
@@ -119,10 +121,6 @@ public final class RoutePlanner {
     var points = Arrays.stream(positions).map(p -> new PathPoint(p, null, goalLimits)).toList();
     var segment = generator.buildLiveGoal(points, pose, velocity, grid.goal());
 
-    if (segment == null) {
-      return Signal.WAITING;
-    }
-
     grid.finishSearch();
     return new Ready(segment);
   }
@@ -139,14 +137,16 @@ public final class RoutePlanner {
       return new Ready(segment);
     }
 
-    if (grid.searching()) {
-      var points = grid.takeCandidate(path.end());
+    var points = grid.takeCandidate(path.end());
 
-      if (points != null && path.tryDetour(points)) {
-        grid.finishSearch();
-      }
-    } else if (!path.tryDirect()) {
-      grid.submit(path.end(), path.nextGoal(), path.canTraverse);
+    if (points == null || !path.append(points)) {
+      return Signal.WAITING;
+    }
+
+    if (path.complete()) {
+      grid.finishSearch();
+    } else {
+      grid.submit(path.end(), path.nextGoal());
     }
 
     return Signal.WAITING;
@@ -181,7 +181,7 @@ public final class RoutePlanner {
     // 先按弧长等距取样，再用车身尺度的窗口平滑，首尾锚点不动。
     int last = positions.length - 1;
     double step = length / last;
-    int radius = (int) Math.round(2 * model.config().modulePivotDistance[0] / step);
+    int radius = (int) Math.round(model.smoothingDistance() / step);
     var uniform = positions.clone();
 
     for (int i = 1; i < last; i++) {

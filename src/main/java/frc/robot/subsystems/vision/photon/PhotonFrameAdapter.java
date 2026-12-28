@@ -247,12 +247,19 @@ final class PhotonFrameAdapter {
         continue;
       }
 
-      if (best == null
-          || ambiguity < best.target().getPoseAmbiguity()
-          || (ambiguity == best.target().getPoseAmbiguity()
-              && target.getFiducialId() < best.target().getFiducialId())) {
-        best = new Seed(target, pose);
+      if (best != null) {
+        var prior = best.target();
+        boolean lessCertain = ambiguity > prior.getPoseAmbiguity();
+        boolean losesTie =
+            ambiguity == prior.getPoseAmbiguity()
+                && target.getFiducialId() >= prior.getFiducialId();
+
+        if (lessCertain || losesTie) {
+          continue;
+        }
       }
+
+      best = new Seed(target, pose);
     }
 
     return best;

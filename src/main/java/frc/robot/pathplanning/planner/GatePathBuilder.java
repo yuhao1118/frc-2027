@@ -10,9 +10,9 @@ import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.path.RotationTarget;
-import com.pathplanner.lib.path.Waypoint;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
+import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import java.util.ArrayList;
@@ -25,8 +25,9 @@ import org.wpilib.math.geometry.Translation2d;
 final class GatePathBuilder {
   private record Leg(int anchor, Rotation2d outgoing, PathConstraints limits) {}
 
-  final BiPredicate<Translation2d, Translation2d> canTraverse;
+  private final BiPredicate<Translation2d, Translation2d> canTraverse;
   private final PathConstraints limits;
+  private final double smoothingDistance;
   private final List<Point> waypoints;
   private final int passedBeforeSegment;
   private final List<PathPoint> points = new ArrayList<>();
@@ -36,10 +37,11 @@ final class GatePathBuilder {
       List<Point> waypoints,
       int passed,
       Translation2d start,
-      PathConstraints limits,
+      TrajectoryConfig model,
       BiPredicate<Translation2d, Translation2d> canTraverse) {
     this.waypoints = waypoints;
-    this.limits = limits;
+    limits = model.limits();
+    smoothingDistance = model.smoothingDistance();
     this.canTraverse = canTraverse;
     passedBeforeSegment = passed;
     points.add(new PathPoint(start));
@@ -82,67 +84,49 @@ final class GatePathBuilder {
     return after.minus(from).getAngle().orElseThrow();
   }
 
-  // 普通门两侧共用切向。路径切向独立于轮组平移时车头的朝向。
-  boolean tryDirect() {
-    var from = end();
+  // AD* 给出绕行点列，不保证进出门的切向。保留绕障的转折，在两端按门向接入。
+  boolean append(Translation2d[] candidate) {
+    int last = candidate.length - 1;
+    var from = candidate[0];
+    var to = candidate[last];
     var point = waypoints.get(connectedGates());
-    var to = point.pose().getTranslation();
-    double length = from.getDistance(to);
-
-    if (length < .04) {
-      return false;
-    }
-
-    var incoming = to.minus(from).getAngle().orElseThrow();
+    var incoming = candidate[1].minus(from).getAngle().orElseThrow();
 
     if (!legs.isEmpty()) {
       incoming = legs.getLast().outgoing();
     }
 
-    var outgoing = gateTangent(from, to, point);
+    var outgoing = gateTangent(candidate[last - 1], to, point);
+    var anchors = new ArrayList<Pose2d>();
+    anchors.add(new Pose2d(from, incoming));
 
-    // 先试较长的贝塞尔控制臂。弧线绕得太远时逐次缩短，保持两端切向不变。
-    for (double scale : new double[] {.39, .26, .15}) {
-      double arm = length * scale;
-      var begin = new Waypoint(null, from, from.plus(new Translation2d(arm, incoming)));
-      var finish = new Waypoint(to.minus(new Translation2d(arm, outgoing)), to, null);
-      var path =
-          new PathPlannerPath(
-              List.of(begin, finish),
-              limits,
-              null,
-              new GoalEndState(0, point.pose().getRotation()));
-      var positions = GridSearch.coordinates(path);
+    // 在门的两端留出转弯空间。保留中间的实际绕行方向，最终逐边检查曲线。
+    for (int i = 1; i < last; i++) {
+      var position = candidate[i];
 
-      if (positions.length >= 2
-          && positions[positions.length - 1].getDistance(to) < 1e-6
-          && appendIfValid(positions, outgoing)) {
-        return true;
+      if (position.getDistance(from) < smoothingDistance
+          || position.getDistance(to) < smoothingDistance) {
+        continue;
       }
+
+      var tangent = candidate[i + 1].minus(candidate[i - 1]).getAngle().orElseThrow();
+      anchors.add(new Pose2d(position, tangent));
     }
 
-    return false;
-  }
+    anchors.add(new Pose2d(to, outgoing));
+    var waypoints = PathPlannerPath.waypointsFromPoses(anchors);
+    var endState = new GoalEndState(0, point.pose().getRotation());
+    var curve = new PathPlannerPath(waypoints, limits, null, endState);
+    var positions = GridSearch.coordinates(curve);
 
-  boolean tryDetour(Translation2d[] positions) {
-    var point = waypoints.get(connectedGates());
-    int last = positions.length - 1;
-
-    if (positions[last].getDistance(positions[last - 1]) < 1e-6) {
-      return false;
-    }
-
-    var outgoing = gateTangent(positions[last - 1], positions[last], point);
-    var actual = positions[last].minus(positions[last - 1]).getAngle().orElseThrow();
-
-    if (Math.abs(actual.minus(outgoing).getRadians()) > .35) {
+    if (positions.length < 2 || !positions[positions.length - 1].equals(to)) {
       return false;
     }
 
     return appendIfValid(positions, outgoing);
   }
 
-  // 先完整检查，再把当前门一次写入原生点列。失败候选不留下任何部分路径。
+  // 先完整检查，再一次写入原生点列。失败候选不留下任何部分路径。
   private boolean appendIfValid(Translation2d[] positions, Rotation2d outgoing) {
     Rotation2d previous = null;
 
@@ -168,14 +152,20 @@ final class GatePathBuilder {
       previous = direction;
     }
 
+    if (Math.abs(previous.minus(outgoing).getRadians()) > .35) {
+      return false;
+    }
+
     int index = connectedGates();
     var gate = waypoints.get(index);
     var prior = waypoints.get(Math.max(0, index - 1));
     // 区间两端同时限速。即使从中途停车门重新出发，上一门的约束也生效。
+    double speed = Math.min(prior.maxSpeed(), gate.maxSpeed());
+    double acceleration = Math.min(prior.maxAccel(), gate.maxAccel());
     var approach =
         new PathConstraints(
-            Math.min(limits.maxVelocityMPS(), Math.min(prior.maxSpeed(), gate.maxSpeed())),
-            Math.min(limits.maxAccelerationMPSSq(), Math.min(prior.maxAccel(), gate.maxAccel())),
+            Math.min(limits.maxVelocityMPS(), speed),
+            Math.min(limits.maxAccelerationMPSSq(), acceleration),
             limits.maxAngularVelocityRadPerSec(),
             limits.maxAngularAccelerationRadPerSecSq());
 

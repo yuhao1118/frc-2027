@@ -2,16 +2,13 @@
 // 简单的底盘动作由 Drive 的工厂提供，有状态的命令仍是独立类。
 package frc.robot.commands.drive;
 
-import frc.robot.Constants;
 import frc.robot.PathfindingAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
-import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
-import org.wpilib.driverstation.Alliance;
+import java.util.function.BooleanSupplier;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.util.MathUtil;
 
@@ -19,16 +16,11 @@ import org.wpilib.math.util.MathUtil;
 public final class DriveCommands {
   static final double ALIGN_TIMEOUT_SECONDS = 5;
   static final double STABLE_SECONDS = .15;
-  static final double MAX_SPEED_MPS = 2;
-  static final double ACCELERATION_MPS2 = 3;
 
   private DriveCommands() {}
 
-  // 地图使用蓝方坐标。两个练习 Auto 还要遵守练习站的限制。
-  static boolean canNavigate(PathfindingAssembly robot, boolean practiceOnly) {
-    return robot.poseState().precise()
-        && robot.alliance().get().orElse(null) == Alliance.BLUE
-        && (!practiceOnly || (!RobotState.isFMSAttached() && !RobotState.isEStopped()));
+  static boolean canNavigate(PathfindingAssembly robot, BooleanSupplier permitted) {
+    return !RobotState.isEStopped() && robot.poseState().precise() && permitted.getAsBoolean();
   }
 
   // 直接对位用平面距离与速率，沿线驾驶只比较横向分量。
@@ -57,30 +49,6 @@ public final class DriveCommands {
     }
 
     return since;
-  }
-
-  /** 在同一参考系内按合速度限制平移加速度，航向使用最短角误差。 */
-  static ChassisVelocities ramp(
-      Drive drive, ChassisVelocities previous, double vx, double vy, double headingError) {
-    var velocity =
-        MathUtil.slewRateLimit(
-            new Translation2d(previous.vx, previous.vy),
-            new Translation2d(vx, vy),
-            Constants.LOOP_PERIOD_SECONDS,
-            ACCELERATION_MPS2);
-    double omega = headingVelocity(drive, previous.omega, headingError);
-    return new ChassisVelocities(velocity.getX(), velocity.getY(), omega);
-  }
-
-  /** 用最短角误差算目标角速度，先限转速，再按本命令的角加速度限制单周期变化。 */
-  static double headingVelocity(Drive drive, double previousOmega, double headingError) {
-    double desiredOmega =
-        Math.clamp(
-            Drive.HEADING_KP * headingError,
-            -drive.driveModel().maxOmega(),
-            drive.driveModel().maxOmega());
-    double maxStep = Drive.HEADING_ACCELERATION * Constants.LOOP_PERIOD_SECONDS;
-    return previousOmega + Math.clamp(desiredOmega - previousOmega, -maxStep, maxStep);
   }
 
   /** 按机器人限制整形驾驶输入，并转换驾驶员参考坐标。 */

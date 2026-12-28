@@ -108,6 +108,11 @@ public final class FieldGrid implements NavigationGrid {
     return cells;
   }
 
+  /** 只有练习场的空走廊可用于响应试验。 */
+  public boolean isPracticeSegmentFree(Translation2d from, Translation2d to) {
+    return matches(FieldAssembly.PRACTICE) && isSegmentFree(from, to);
+  }
+
   public boolean matches(String id) {
     return ready() && layoutId.equals(id);
   }

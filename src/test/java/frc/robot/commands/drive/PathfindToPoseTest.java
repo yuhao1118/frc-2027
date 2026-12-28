@@ -50,6 +50,7 @@ class PathfindToPoseTest {
   private boolean precise = true;
   private ChassisVelocities speed = new ChassisVelocities();
   private Drive drive;
+  private PathfindingAssembly robot;
   private PathfindToPose command;
 
   @BeforeAll
@@ -68,13 +69,11 @@ class PathfindToPoseTest {
     enable(true);
     drive =
         new Drive(io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp, state);
-    command = new PathfindToPose(assembly(), "map", GOAL);
+    robot =
+        new PathfindingAssembly(
+            drive, state, () -> Optional.ofNullable(side), () -> now, rig.planner);
+    command = new PathfindToPose(robot, "map", GOAL, robot::canRunPracticeAuto);
     tick(START, 0);
-  }
-
-  private PathfindingAssembly assembly() {
-    return new PathfindingAssembly(
-        drive, state, () -> Optional.ofNullable(side), () -> now, rig.planner);
   }
 
   @Test
@@ -82,8 +81,7 @@ class PathfindToPoseTest {
     var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2, 0, null);
     var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2, 0, null);
     var route = List.of(first, pass, new Point(GOAL, true, true, 2, 2, 0, null));
-    var path = new PathfindThroughPoses(assembly(), "stops", route, null);
-    path.setFeedback(5.5, 4.5);
+    var path = new PathfindThroughPoses(robot, "stops", route, null, robot::blueAlliance);
 
     var passed = new ArrayList<Integer>();
     path.onGatePassed(passed::add);
@@ -91,7 +89,14 @@ class PathfindToPoseTest {
     var position = START;
     boolean stoppedAtFirst = false;
 
+    int delivered = 0;
+
     for (int i = 1; i <= 1410 && scheduler.isRunning(path); i++) {
+      if (rig.submitted > delivered) {
+        rig.offer(rig.start, rig.goal);
+        delivered++;
+      }
+
       tick(position, i * .01);
       speed = io.requestedVelocity;
       position =
@@ -154,20 +159,17 @@ class PathfindToPoseTest {
 
   @Test
   void practiceAutoRejectsUnsafeStartsAndCancelsOnStationLoss() {
-    command.requirePracticeStation();
-
     try {
       DriverStationSim.setEStop(true);
       enable(false);
 
-      assertFalse(command.preview());
+      assertFalse(DriveCommands.canNavigate(robot, () -> true));
 
       DriverStationSim.setEStop(false);
       DriverStationSim.setFmsAttached(true);
       enable(true);
 
-      assertTrue(new PathfindToPose(assembly(), "map", GOAL).preview());
-      assertFalse(command.preview());
+      assertTrue(DriveCommands.canNavigate(robot, robot::blueAlliance));
 
       start(command);
       assertStopped(command);
@@ -228,18 +230,20 @@ class PathfindToPoseTest {
     assertEquals(0, rig.submitted);
 
     var blocked = new Pose2d(13.5, 4, Rotation2d.ZERO);
-    var blockedPath = new PathfindToPose(assembly(), "blocked", blocked);
+    var blockedPath = new PathfindToPose(robot, "blocked", blocked, robot::blueAlliance);
     start(blockedPath);
     assertStopped(blockedPath);
 
-    var emptyPath = new PathfindThroughPoses(assembly(), "missing", List.of(), null);
+    var emptyPath =
+        new PathfindThroughPoses(robot, "missing", List.of(), null, robot::blueAlliance);
     start(emptyPath);
     assertStopped(emptyPath);
 
+    var badGate = new Point(blocked, false, false, 2, 2, 0, null);
+    var finish = new Point(GOAL, true, true, 2, 2, 0, null);
     var path =
         new PathfindThroughPoses(
-            assembly(), "feedback", List.of(new Point(GOAL, true, true, 2, 2, 0, null)), null);
-    path.setFeedback(5, Double.NaN);
+            robot, "blocked gate", List.of(badGate, finish), null, robot::blueAlliance);
     start(path);
     assertStopped(path);
 
@@ -278,7 +282,7 @@ class PathfindToPoseTest {
 
   @Test
   void cancellationBeatsAResultDeliveredInTheSameCycle() {
-    assertTrue(command.preview());
+    command.log.recordPreview();
 
     start(command);
     offerPath();

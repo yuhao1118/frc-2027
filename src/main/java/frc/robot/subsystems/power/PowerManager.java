@@ -137,21 +137,27 @@ public final class PowerManager implements AutoCloseable {
 
     if (!Double.isFinite(voltage) || voltage <= 0) {
       enterCritical("NO_VOLTAGE");
-    } else if (voltage < PowerConfig.CRITICAL_VOLTS) {
+      return;
+    }
+    if (voltage < PowerConfig.CRITICAL_VOLTS) {
       enterCritical("LOW_VOLTAGE");
-    } else if (protection != PowerProfile.NORMAL && healthy()) {
+      return;
+    }
+
+    if (protection != PowerProfile.NORMAL && healthy()) {
       conserve.reset();
       overload.reset();
 
       if (recovery.update(true, now)) {
         recoverOneLevel(now);
       }
-    } else {
-      recovery.reset();
+      return;
+    }
 
-      if (protection != PowerProfile.CRITICAL) {
-        checkConservation(now);
-      }
+    recovery.reset();
+
+    if (protection != PowerProfile.CRITICAL) {
+      checkConservation(now);
     }
   }
 

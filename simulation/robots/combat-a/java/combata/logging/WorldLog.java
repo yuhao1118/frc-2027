@@ -33,7 +33,7 @@ public final class WorldLog {
     Logger.recordOutput(key + "DevicePeriod", PhysicsLoop.PERIOD);
 
     Logger.recordOutput(key + "Vehicle", "combat-a");
-    Logger.recordOutput(key + "World", options.world());
+    Logger.recordOutput(key + "World", options.definition().world());
     Logger.recordOutput(key + "Start", options.initialPose());
     Logger.recordOutput(key + "Input", options.input());
     Logger.recordOutput(key + "Exercise", options.exercise().name());
@@ -62,13 +62,11 @@ public final class WorldLog {
     Logger.recordOutput("Simulation/Physics/DeviceTime", batch.timestamp());
     Logger.recordOutput(
         "Simulation/Physics/AgeSeconds", Timer.getMonotonicTimestamp() - batch.timestamp());
-    Logger.recordOutput(
-        "Simulation/Physics/SolveMs",
-        snapshot.solveMs().stream().mapToDouble(Double::doubleValue).toArray());
+    var solveMs = snapshot.solveMs().stream().mapToDouble(Double::doubleValue).toArray();
+    Logger.recordOutput("Simulation/Physics/SolveMs", solveMs);
     chassisLog.record(batch, samples, pose);
-    Logger.recordOutput(
-        "Simulation/Physics/NativeMs",
-        snapshot.nativeMs().stream().mapToDouble(Double::doubleValue).toArray());
+    var nativeMs = snapshot.nativeMs().stream().mapToDouble(Double::doubleValue).toArray();
+    Logger.recordOutput("Simulation/Physics/NativeMs", nativeMs);
     Logger.recordOutput("Simulation/Physics/TimingMs", timings);
     Logger.recordOutput("Simulation/Physics/Time", current.time());
     Logger.recordOutput("Simulation/Physics/PendingSeconds", batch.lag());

@@ -53,21 +53,21 @@ Java 源目录和包目录用小写，如 `robotstate`、`pathplanning`。公开
 
 先让读者看到对外行为，再展开私有细节。命令按开始、每周期、完成或取消来读。方法里把同一步的计算放在一起，用空行隔开不同阶段。长公式或分支挡住主流程时，把能独立说清的步骤提成方法。只有一行转发、名字又没增加信息时，优先直接调用。
 
-[单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)和[多点](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)都要等轨迹。下面这段循环在两个命令里各写一次，现场就能看清等待期间底盘在做什么，什么时候恢复、取候选或退出。
+[单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)和[多点](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)都要等轨迹。下面用单点的循环举例，多点失败时返回空段，现场就能看清等待期间底盘在做什么，什么时候恢复、取候选或退出。
 
 ```java
-Poll result = Signal.WAITING;
+Poll result;
 
-while (result == Signal.WAITING) {
+do {
   robot.drive().stop();
   cycle.yield();
 
   if (!checkMotion(waitUntil)) {
-    return null;
+    return;
   }
 
   result = planner.poll(state.getPose(), state.getVelocity());
-}
+} while (result == Signal.WAITING);
 ```
 
 生命周期可以重复写明。决定能不能继续的规则应有明确归属。两条命令都用 [MotionChecks](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 核对等待时限、实际移动和参考线。接管只看单点命令，停止后续段只看多点命令。

@@ -2,7 +2,9 @@
 // 实际通过且方向、净空都合格后，才向 OpMode 交付一次全程门号。
 package frc.robot.commands.drive;
 
+import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
 import static frc.robot.pathplanning.execution.ExecutionLog.recordExit;
+import static frc.robot.pathplanning.input.TrajectoryConfig.BUDGET_SECONDS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_STABLE_SECONDS;
 
 import frc.robot.PathfindingAssembly;
@@ -10,6 +12,7 @@ import frc.robot.pathplanning.execution.ExecutionLog;
 import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Status;
+import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.RoutePlanner.Poll;
 import frc.robot.pathplanning.planner.RoutePlanner.Ready;
@@ -18,6 +21,7 @@ import frc.robot.pathplanning.planner.TrajectorySegment;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiPredicate;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
@@ -30,39 +34,35 @@ public final class PathfindThroughPoses implements Command {
   private final PathfindingAssembly robot;
   private final List<Point> waypoints;
   private final MotionChecks checks;
-  private final ExecutionLog log;
-  private final boolean validWaypoints;
-  private boolean practiceOnly;
+  public final ExecutionLog log;
+  private final BooleanSupplier permitted;
   // 每次恢复读一次时钟，等路和跟随共用当拍时间。
   private double now;
-  private double kpXy;
-  private double kpHeading;
+  public final PoseController controller = new PoseController(LOOP_PERIOD_SECONDS);
   private IntConsumer gateListener = number -> {};
 
   public PathfindThroughPoses(
       PathfindingAssembly robot,
       String name,
       List<Point> waypoints,
-      BiPredicate<Translation2d, Translation2d> extraClearance) {
+      BiPredicate<Translation2d, Translation2d> extraClearance,
+      BooleanSupplier permitted) {
     this.robot = robot;
     this.waypoints = waypoints;
     checks = new MotionChecks(robot.planner().map(), extraClearance);
-    validWaypoints = checks.validWaypoints(waypoints);
+    this.permitted = permitted;
 
     var target = waypoints.isEmpty() ? Pose2d.ZERO : waypoints.getLast().pose();
     log = new ExecutionLog(name, target, waypoints, false);
-    var config = robot.planner().config();
-    setFeedback(config.kpXy(), config.kpHeading());
   }
 
   @Override
   public void run(Coroutine cycle) {
+    var state = robot.poseState();
     boolean ready =
-        canStart()
-            && kpXy > 0
-            && kpHeading > 0
-            && Double.isFinite(kpXy)
-            && Double.isFinite(kpHeading);
+        controller.start()
+            && DriveCommands.canNavigate(robot, permitted)
+            && checks.canStart(state.getPose(), state.getVelocity(), waypoints);
     log.recordStart(ready);
 
     if (!ready) {
@@ -70,7 +70,7 @@ public final class PathfindThroughPoses implements Command {
     }
 
     now = robot.clock().getAsDouble();
-    double deadline = now + robot.planner().config().budgetSeconds();
+    double deadline = now + BUDGET_SECONDS;
     int stoppedAt = 0;
 
     while (stoppedAt < waypoints.size()) {
@@ -106,9 +106,9 @@ public final class PathfindThroughPoses implements Command {
     planner.start(start, waypoints, stoppedAt, checks::canTraverse);
     log.recordPlanning(start);
     double waitUntil = checks.beginSegment(start, now, deadline);
-    Poll result = Signal.WAITING;
+    Poll result;
 
-    while (result == Signal.WAITING) {
+    do {
       robot.drive().stop();
       cycle.yield();
 
@@ -117,7 +117,7 @@ public final class PathfindThroughPoses implements Command {
       }
 
       result = planner.poll(state.getPose(), state.getVelocity());
-    }
+    } while (result == Signal.WAITING);
 
     if (!(result instanceof Ready(var route))) {
       recordExit("FAULT");
@@ -134,8 +134,8 @@ public final class PathfindThroughPoses implements Command {
 
   private boolean follow(Coroutine cycle, TrajectorySegment route, double deadline) {
     var state = robot.poseState();
-    var follower = new GatedTrajectoryFollower(route, robot.planner().config(), kpXy, kpHeading);
-    log.recordFeedback(kpXy, kpHeading);
+    var follower = new GatedTrajectoryFollower(route, controller);
+    controller.recordFeedback();
 
     while (true) {
       var pose = state.getPose();
@@ -157,7 +157,8 @@ public final class PathfindThroughPoses implements Command {
         return true;
       }
 
-      robot.drive().runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
+      var robotVelocity = step.fieldRelativeVelocity().toRobotRelative(pose.getRotation());
+      robot.drive().runVelocity(robotVelocity);
       cycle.yield();
 
       if (!checkMotion(deadline)) {
@@ -166,29 +167,12 @@ public final class PathfindThroughPoses implements Command {
     }
   }
 
-  private boolean canStart() {
-    var state = robot.poseState();
-    return validWaypoints
-        && DriveCommands.canNavigate(robot, practiceOnly)
-        && checks.startClear(state.getPose(), state.getVelocity());
-  }
-
   private boolean checkMotion(double deadline) {
     now = robot.clock().getAsDouble();
 
     var state = robot.poseState();
-    return checks.advanceMotion(
-        DriveCommands.canNavigate(robot, practiceOnly),
-        state.getPose(),
-        state.getVelocity(),
-        now,
-        deadline);
-  }
-
-  /** 启动前选取本趟反馈，途中停车重建轨迹仍用同一对值。 */
-  public void setFeedback(double kpXy, double kpHeading) {
-    this.kpXy = kpXy;
-    this.kpHeading = kpHeading;
+    boolean available = DriveCommands.canNavigate(robot, permitted);
+    return checks.advanceMotion(available, state.getPose(), state.getVelocity(), now, deadline);
   }
 
   /** 调度前设置。过门当拍只提交请求，不能阻塞跟随。 */
@@ -205,20 +189,6 @@ public final class PathfindThroughPoses implements Command {
   @Override
   public void onCancel() {
     recordExit("CANCELLED");
-  }
-
-  public void requirePracticeStation() {
-    practiceOnly = true;
-  }
-
-  public boolean preview() {
-    boolean ready = canStart();
-    log.recordPreview(ready);
-    return ready;
-  }
-
-  public void clearPreview() {
-    log.clearPreview();
   }
 
   @Override

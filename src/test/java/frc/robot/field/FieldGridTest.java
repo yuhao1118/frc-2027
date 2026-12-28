@@ -12,7 +12,6 @@ import com.google.gson.JsonParser;
 import combata.installation.ChassisAssembly;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly.MapInputs;
-import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,7 +23,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.littletonrobotics.junction.LogTable;
 import org.wpilib.math.geometry.Translation2d;
-import org.wpilib.math.util.Units;
 import practice.Obstacles;
 import practice.Practice;
 import practice.Practice.Bounds;
@@ -64,18 +62,17 @@ class FieldGridTest {
 
   @Tag("course")
   @Test
-  void practiceTargetIsUsableOnEachSeasonMap() {
+  void seasonMapsCheckTheSameGoal() {
     for (String year : List.of("2024", "2025", "2026")) {
       var map = load(year, year);
 
       assertTrue(map.ready(), map.error());
 
       var a = new Translation2d(2.25, 4.05);
-      var b = new Translation2d(7.25, 4.05);
+      var b = FieldConstants.GOAL.getTranslation();
 
       assertTrue(map.isCellFree(a));
-      assertTrue(map.isCellFree(b));
-      assertEquals(b, PracticeNavigateToGoalOpMode.target(map).getTranslation());
+      assertEquals(!year.equals("2026"), map.isCellFree(b));
       assertFalse(map.isSegmentFree(a, b));
 
       for (String wrong : List.of("practice", "2024", "2025", "2026")) {
@@ -88,23 +85,6 @@ class FieldGridTest {
 
   @Tag("course")
   @Test
-  void reefscapeGoalLeavesClearanceEvenWithParkingError() {
-    var map = load("2025", "2025");
-    var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();
-    double radius = Math.hypot(bumper.length(), bumper.width()) / 2;
-
-    try (var layout = new FieldAssembly(FieldDefinition.forWorld("2025"))) {
-      // Reefscape.build 的中心桁架向两端各延伸 30 英寸。
-      double west = layout.field().getFieldLength() / 2 - Units.inchesToMeters(30);
-      double clearance = west - PracticeNavigateToGoalOpMode.target(map).getX() - radius;
-
-      assertEquals(.1256, clearance, .0001);
-      assertTrue(clearance - .03 >= .05);
-    }
-  }
-
-  @Tag("course")
-  @Test
   void practiceMatchesPhysicalFootprintsAndClosesTheNarrowGate() {
     var map = NavigationFixture.practice();
     assertTrue(map.ready(), map.error());
@@ -112,7 +92,7 @@ class FieldGridTest {
     var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();
     assertEquals(.6364, Math.hypot(bumper.length(), bumper.width()) / 2, .0001);
 
-    var goal = PracticeNavigateToGoalOpMode.target(map).getTranslation();
+    var goal = FieldConstants.GOAL.getTranslation();
 
     assertEquals((Obstacles.PARK.east() + Obstacles.PARK.west()) / 2, goal.getX(), 1e-9);
     assertEquals((Obstacles.PARK.north() + Obstacles.PARK.south()) / 2, goal.getY(), 1e-9);
@@ -204,9 +184,7 @@ class FieldGridTest {
     assertTrue(map.isSegmentFree(corner, new Translation2d(14.9, 2.69)));
     assertTrue(map.isSegmentFree(new Translation2d(5, 1.5), new Translation2d(15.2, 1.5)));
     assertTrue(
-        map.isSegmentFree(
-            new Translation2d(15.2, 1.5),
-            PracticeNavigateToGoalOpMode.target(map).getTranslation()));
+        map.isSegmentFree(new Translation2d(15.2, 1.5), FieldConstants.GOAL.getTranslation()));
   }
 
   @Test

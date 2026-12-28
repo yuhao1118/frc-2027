@@ -2,11 +2,10 @@
 // 使用传感器与起步方向计算行程。试验不会重置位姿，也不修改电机参数。
 package frc.robot.commands.drive;
 
-import frc.robot.field.FieldAssembly;
-import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
+import java.util.function.BiPredicate;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
@@ -40,7 +39,7 @@ public final class DriveResponse implements Command {
   private final Maneuver maneuver;
   private final Drive drive;
   private final PoseState state;
-  private final NavigationGrid map;
+  private final BiPredicate<Translation2d, Translation2d> canTraverse;
   private final DoubleSupplier clock;
 
   private Pose2d start;
@@ -49,11 +48,15 @@ public final class DriveResponse implements Command {
   private String result;
 
   public DriveResponse(
-      Maneuver maneuver, Drive drive, PoseState state, NavigationGrid map, DoubleSupplier clock) {
+      Maneuver maneuver,
+      Drive drive,
+      PoseState state,
+      BiPredicate<Translation2d, Translation2d> canTraverse,
+      DoubleSupplier clock) {
     this.maneuver = maneuver;
     this.drive = drive;
     this.state = state;
-    this.map = map;
+    this.canTraverse = canTraverse;
     this.clock = clock;
   }
 
@@ -99,8 +102,9 @@ public final class DriveResponse implements Command {
       Logger.recordOutput("Response/TravelMeters", offset.getX());
       Logger.recordOutput("Response/LateralMeters", offset.getY());
 
-      if (!(Math.abs(offset.getRotation().getDegrees()) <= 8)
-          || !map.isCellFree(pose.getTranslation())) {
+      var position = pose.getTranslation();
+      boolean onHeading = Math.abs(offset.getRotation().getDegrees()) <= 8;
+      if (!onHeading || !canTraverse.test(position, position)) {
         result = "OUT_OF_BOUNDS";
         return;
       }
@@ -126,14 +130,10 @@ public final class DriveResponse implements Command {
 
   // 地图已扣除车体。双向保留停车余量，并检查横向偏差两边的完整走廊。
   private boolean hasClearCorridor() {
-    if (!map.matches(FieldAssembly.PRACTICE)) {
-      return false;
-    }
-
     for (double y : new double[] {-.15, 0, .15}) {
-      if (!map.isSegmentFree(
-          point(-.15 * maneuver.travelSign, y),
-          point((DISTANCE_METERS + .35) * maneuver.travelSign, y))) {
+      var from = point(-.15 * maneuver.travelSign, y);
+      var to = point((DISTANCE_METERS + .35) * maneuver.travelSign, y);
+      if (!canTraverse.test(from, to)) {
         return false;
       }
     }
@@ -210,7 +210,8 @@ public final class DriveResponse implements Command {
         maneuver.travelSign * Math.clamp(remaining * 2.5, 0, Math.min(1, elapsed * 1.5));
     Logger.recordOutput("Response/SpeedMps", request);
     var velocity = new ChassisVelocities(request, 0, 0);
-    drive.runVelocity(velocity.toRobotRelative(offset.getRotation()));
+    var robotVelocity = velocity.toRobotRelative(offset.getRotation());
+    drive.runVelocity(robotVelocity);
 
     return true;
   }

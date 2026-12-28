@@ -24,14 +24,14 @@ public abstract class ResponseOpModes extends RobotOpMode {
   @Override
   public final void start() {
     super.start();
-    Scheduler.getDefault()
-        .schedule(
-            new DriveResponse(
-                maneuver,
-                container.drive(),
-                container.poseState(),
-                container.navigationGrid(),
-                container.now()));
+    var response =
+        new DriveResponse(
+            maneuver,
+            container.drive(),
+            container.poseState(),
+            container.navigationGrid()::isPracticeSegmentFree,
+            container.now());
+    Scheduler.getDefault().schedule(response);
   }
 
   @Utility(name = STEER, group = "Response")

@@ -129,11 +129,10 @@ public final class Superstructure {
   public PowerProfile powerIntent() {
     var action = context.current();
 
-    if (action != null
-        && action.status() == Status.RUNNING
-        && action.goal == Goal.UPPER
-        && elevator.isEnabled()
-        && unavailableReason().equals("NONE")) {
+    boolean lifting =
+        action != null && action.status() == Status.RUNNING && action.goal == Goal.UPPER;
+
+    if (lifting && elevator.isEnabled() && unavailableReason().equals("NONE")) {
       return PowerProfile.ELEVATOR_UP;
     }
 

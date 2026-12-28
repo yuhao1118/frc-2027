@@ -121,7 +121,8 @@ public record WorldAssembly(
 
       Practice.build(layout, false);
     } else {
-      SeasonGeometry.build(layout, options.world(), field.getFieldLength(), field.getFieldWidth());
+      SeasonGeometry.build(
+          layout, options.definition().world(), field.getFieldLength(), field.getFieldWidth());
     }
 
     return layout;

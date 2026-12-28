@@ -45,11 +45,7 @@ public final class PathfindingRig implements Pathfinder {
         Drive.robotConfig(chassis),
         chassis.maxVelocity(),
         chassis.maxOmega(),
-        chassis.maxSteerRate(),
-        Drive.HEADING_ACCELERATION,
-        Drive.TRANSLATION_KP,
-        Drive.HEADING_KP,
-        14);
+        chassis.maxSteerRate());
   }
 
   public boolean excludes(Translation2d point, double radius) {
@@ -67,6 +63,12 @@ public final class PathfindingRig implements Pathfinder {
           }
         };
     return new TrajectorySegment(gates, path, null);
+  }
+
+  // 没有绕行的区间也要经过搜索器，返回本次提交的两个锚点。
+  public void offerLeg() {
+    offer(start, goal);
+    planner.readInputs();
   }
 
   public void offer(Translation2d... points) {

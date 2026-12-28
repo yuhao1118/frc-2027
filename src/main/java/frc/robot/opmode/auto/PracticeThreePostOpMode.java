@@ -1,6 +1,5 @@
 // 三桩六圈只调度一趟。选中时从 Choreo 取点，按桩位推导过门方向。
-// 选中时发布两个参数，启动时读取并固定本次反馈。
-// 切出时撤掉自己发布的参数。回放直接读取同一拍记录的输入。
+// 调参通道随模式打开和关闭。命令启动后，跟随器全程使用同一套反馈。
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
@@ -11,30 +10,14 @@ import frc.robot.pathplanning.input.ChoreoWaypoints;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import java.util.ArrayList;
 import java.util.List;
-import org.littletonrobotics.junction.AutoLog;
-import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.opmode.Autonomous;
-import org.wpilib.tunable.TunableDouble;
-import org.wpilib.tunable.Tunables;
 
 @Autonomous(name = PracticeThreePostOpMode.NAME)
 public final class PracticeThreePostOpMode extends RobotOpMode {
   public static final String NAME = "practice-three-post";
-  private static final String XY = "ThreePost/KpXy";
-  private static final String HEADING = "ThreePost/KpHeading";
-
-  @AutoLog
-  public static class FeedbackInputs {
-    public double kpXy;
-    public double kpHeading;
-  }
-
   private final PathfindThroughPoses command;
-  private final FeedbackInputsAutoLogged feedback = new FeedbackInputsAutoLogged();
-  private TunableDouble xy;
-  private TunableDouble heading;
 
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);
@@ -42,45 +25,28 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
     var grid = container.navigationGrid();
     var gates = ChoreoWaypoints.load(NAME);
 
+    var waypoints = withTangents(gates, grid);
     command =
-        new PathfindThroughPoses(pathfinding, NAME, withTangents(gates, grid), grid::clearsPosts);
-    command.requirePracticeStation();
-
-    if (!Logger.hasReplaySource()) {
-      var defaults = pathfinding.planner().config();
-      xy = Tunables.addDouble(XY, defaults.kpXy());
-      heading = Tunables.addDouble(HEADING, defaults.kpHeading());
-    }
+        new PathfindThroughPoses(
+            pathfinding, NAME, waypoints, grid::clearsPosts, pathfinding::canRunPracticeAuto);
+    command.controller.enableTuning("ThreePost");
   }
 
   @Override
   public void disabledPeriodic() {
-    command.preview();
+    command.log.recordPreview();
   }
 
   @Override
   public void start() {
     super.start();
-
-    // 原生 Tunable 不参与回放。只记录本次出发用的两个数，途中改值留给下次启动。
-    if (!Logger.hasReplaySource()) {
-      feedback.kpXy = xy.get();
-      feedback.kpHeading = heading.get();
-    }
-
-    Logger.processInputs("Pathfinding/Feedback", feedback);
-    command.setFeedback(feedback.kpXy, feedback.kpHeading);
     Scheduler.getDefault().schedule(command);
   }
 
   @Override
   public void close() {
-    command.clearPreview();
-
-    if (!Logger.hasReplaySource()) {
-      Tunables.remove(XY);
-      Tunables.remove(HEADING);
-    }
+    command.log.clearPreview();
+    command.controller.close();
   }
 
   // 从桩心到门的半径求切向，相邻门给出前进方向。没有摆桩的场地沿用普通门序。

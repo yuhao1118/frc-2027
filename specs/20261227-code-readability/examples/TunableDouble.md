@@ -1,47 +1,14 @@
 # 三桩沿用原生调参通道
 
-[方法索引](../plan.md#方法索引) · [验证](../test-plan.md) · [本轮前的设计对照](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/examples/TunableDouble.md)
-
-[PracticeThreePostOpMode](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 持有两项参数。选择原来的 Auto，再由人启动。没有额外试验菜单、申请号、回执、Trial 或自动评分。原八处退役文件与迁移依据见[首轮清单](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/examples/TunableDouble.md#删除哪些文件改哪几行调用)。
-
 ## 在现场读哪几个数
 
-| 调整项 | 写入 NT | 启动输入 | 跟随开始后 |
-| --- | --- | --- | --- |
-| 平移 P | `/Tunables/ThreePost/KpXy` | `/Pathfinding/Feedback/KpXy` | `/RealOutputs/Pathfinding/KpXy` |
-| 航向 P | `/Tunables/ThreePost/KpHeading` | `/Pathfinding/Feedback/KpHeading` | `/RealOutputs/Pathfinding/KpHeading` |
+选中三桩后，原生 `/Tunables/ThreePost/KpXy` 和 `/Tunables/ThreePost/KpHeading` 默认各为 5。预览只供核对目标和门序。机器人启动后按[日志说明](../../../docs/reference/logging.md#动态寻路)分开读两组值。
 
-人选中 Auto，AI 写一个或两个有限正数。人启动后，查日志中实际采用的值。两轴独立更新，不能把客户端本地的显示值当作机器人读到的值。见[现场操作](../../../docs/guidance/tuning.md#三桩在线调参)和[实际回放](../report.md)。
+| 字段前缀 | 说明 |
+| --- | --- |
+| `Pathfinding/Feedback` | 本次启动读取的输入，回放也从这里恢复 |
+| `RealOutputs/Pathfinding` | `KpXy` 和 `KpHeading` 在开始跟随前为零，跟随时记录实际采用值 |
 
 ## 从启动到采用
 
-[上版入口](https://github.com/yuhao1118/frc-2027/blob/ae5e3ffca97e4ca0537e7f6f240eaecaeb99b170/src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 要跟进发布方法、预览时钟和返回可选增益的回调。现在选中三桩直接注册两个键。
-
-```java
-if (!Logger.hasReplaySource()) {
-  var defaults = pathfinding.planner().config();
-  xy = Tunables.addDouble(XY, defaults.kpXy());
-  heading = Tunables.addDouble(HEADING, defaults.kpHeading());
-}
-```
-
-启动时，框架根图照常启动，随后的三步是读值、交给命令、调度。AdvantageKit alpha-7 不恢复 WPILib 的 Tunable，保留一次 `processInputs`。两项原始输入的读写由 `@AutoLog` 生成。
-
-```java
-@Override
-public void start() {
-  super.start();
-
-  // 原生 Tunable 不参与回放。只记录本次出发用的两个数，途中改值留给下次启动。
-  if (!Logger.hasReplaySource()) {
-    feedback.kpXy = xy.get();
-    feedback.kpHeading = heading.get();
-  }
-
-  Logger.processInputs("Pathfinding/Feedback", feedback);
-  command.setFeedback(feedback.kpXy, feedback.kpHeading);
-  Scheduler.getDefault().schedule(command);
-}
-```
-
-[执行命令](PathfindToPose.md#跟随时先处理这一拍)在发车时检查两个值有效，开始跟随才记录实际采用。停车续段沿用本趟增益。标称模型仍负责建轨与相位推进。
+[三桩入口](PracticeAuto.md)打开和关闭通道。[PoseController.start](../../../src/main/java/frc/robot/pathplanning/follower/PoseController.java) 在整趟启动时读取并记录一次。任一输入非正或非有限则拒绝本次发车。原生控制器采用这对数值，停车续段不重读。建轨和进度仍依赖 [TrajectoryConfig](../../../src/main/java/frc/robot/pathplanning/input/TrajectoryConfig.java) 的标称值。

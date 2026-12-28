@@ -1,4 +1,209 @@
-# 一条寻路命令从调度读到停车
+# 从选目标读到停车
+
+2026-12-28 · r22 · [PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [本轮需求](spec.md#本轮目标和验收) · [逐文件增减](#本轮逐文件变化) · [r21 原始记录](https://github.com/yuhao1118/frc-2027/blob/6de01e50d538c26c39de0f67856267e50965cc93/specs/20261227-code-readability/report.md)
+
+**四张图用同一个终点。** 练习场、2024、2025 的 Auto 与 Back 都绕障到达 (15.2, 4, 0°)。2026 终点禁行，两个入口都在启动当拍退出。三桩在练习场走完 16 门、6.0012 圈，在年度图遇到禁行门，均在移动前退出。
+
+[MotionChecks.canStart](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 在第一次搜索前核对目标或完整门序，包含后续停车段。命令记录 `Ready=false`、`FAULT` 后返回，`onExit` 停车、清除搜索。2026 的两次实测都已精确定位，起点可通行。没有候选、轨迹或接触，退出拍为 `Idle`。替身搜索器另核对提交次数为零。
+
+![2026 自动在启动拍直接退出，定位合格，底盘保持 Idle](assets/r22-blocked.png)
+
+2026 单点 Auto，日志 +3.117 s。首次预览的 `Ready` 为空，启动后才有值。回到预览时表格沿用上一条记录，不代表重新判定。
+
+## 九项代码走读
+
+| 项 | 实际变动和保留的原因 |
+| --- | --- |
+| 1 当季常量和许可 | [FieldConstants.GOAL](../../src/main/java/frc/robot/field/FieldConstants.java) 由[单点 Auto 和 Back](examples/PracticeAuto.md)直接引用。删除目标转发和按图选点。两项 Auto 选择蓝方且无 FMS 的许可，Back 选择蓝方。命令在启动和恢复时检查许可、精定位和急停。响应试验由 Utility 选择练习场走廊。 |
+| 2 长实参 | [两条寻路命令](examples/PathfindToPose.md)、直接对位、沿线、遥控和响应试验先取得 `robotVelocity`，再交给 Drive。绑定先建命令与灯效任务，融合先建噪声向量，道具先求场地锚点，仿真先采样再写日志。保留读者一眼可知的取值，如 `drive.stop()` 和 `gate.number()`。 |
+| 3 等路 | [单点 run](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 删除 `awaitRoute`。提交一次后，依次停车、让出、检查、取候选。多点还有停稳续段和剩余时间预算，保留 `awaitSegment`。继续区分等待、失败、已交付，避免把库尚无结果当成失败。 |
+| 4 预览 | [ExecutionLog.recordPreview](../../src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java) 只展示任务。两个 `run` 各自算局部 `ready`，只有 `recordStart` 写它。菜单验收独立确认首次预览没有写此键。 |
+| 5 原生控制 | [PoseController](../../src/main/java/frc/robot/pathplanning/follower/PoseController.java) 负责原生全向控制、原生 Tunable、每趟冻结与同版回放。标称值归 [TrajectoryConfig](../../src/main/java/frc/robot/pathplanning/input/TrajectoryConfig.java)。沿线和保向只纠正指定轴，保留驾驶员控制的自由度。命令和 OpMode 不读写增益数值。 |
+| 6 分支 | [跟随器](../../src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 从零时差和零速度开始，有上拍才覆盖。机器人配置直接返回，手柄冲突与电源临界状态提前结束，仿真工况改为按场景选择允许值。保留电流缺失、过载和低压的优先级，保留持稳与正常跟随的互斥关系。 |
+| 7 对象职责 | [Gate](../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) 自己判断 `reached`、`canPass`、`readyToSettle`、`crossingForward` 和门前制动。删去 `VisionObservation.hasHeading`、`WorldOptions.world/layoutId` 等转发。保留跟随器的跨拍计时和命令的取消出口。 |
+| 8 条件 | [过门](examples/GatedTrajectoryFollower.md) 先判断当前位置，已到就返回。否则必须有上拍且步长 ≤ 50 cm，才计算扫线距离。单标签的歧义、可见面积和距离，Photon 同分排序，Limelight 时延，升梯意图和墙角余量都单独命名。数组下标、空值、时间和传感器有效性仍按顺序短路。 |
+| 9 逐门搜索 | [GridSearch → GatePathBuilder](examples/RoutePlanner.md) 每门都取原生候选，删掉先直连再降级。按轮心对角距给切向过渡留空间，再逐边验线。[定时](examples/TrajectoryGenerator.md) 去除原生已做的逐点速度上限复查。保留时间递增、有限速度、编辑器额外限加速度和多圈合成轮速检查。 |
+
+**扫描范围**以起始提交为准。252 份 Java 包括机器人 106、普通测试 57、整车验收 26、独立仿真 57、驾驶站脚本 6。另查 2 份 Python、4 份 Gradle、3 份 C 与 1 份头文件。按多行实参、条件分支、单行转发和混合逻辑查找，再沿调用者复核。两份厂商生成类只读。脚本和原生仿真的数据解析、边界检查、互斥物理分支保持原样。没有新增测试文件或长期验证工具。
+
+## 为什么不能在初始化里等到路径
+
+[本机依赖核对](research.md#当前依赖的控制与搜索接口)和 [LocalADStar 原生接口](https://pathplanner.dev/api/java/com/pathplanner/lib/pathfinding/LocalADStar.html) 都只有提交请求、查询新结果和取最近路径。用项目实际 JAR、练习图和一个原生搜索器，依次提交 3 次单点和 16 道门。每次先立即读，再在独立实验中间隔约 1 ms 查看两端匹配的首个结果。
+
+- 立即可用 **0/19**。三次单点分别为 18.67、12.85、7.44 ms，16 门各需 11.55–17.24 ms。同步等候会超过 10 ms 调度周期。生产代码只在调度前读本拍输入，绝不睡眠或自旋。
+- 核对三桩原始采样，8 门末向超过 0.35 rad，3、6、11、15 门的原始折线未通过净空检查。搜索负责绕行，门向接入和连续验线仍有必要。另用多点入口从 x=5、y=4、4.35、3.65 m 分别驶向当季终点做建轨实验，三条直线都被挡住，搜索后 81、77、71 个轨迹节点间逐边可通行。
+- 项目锁定的 WPILib 2027.0.0-alpha-8 未提供 `HolonomicDriveController`。采用 PathPlanner 2027.0.0-alpha-4.1 [PPHolonomicDriveController](https://pathplanner.dev/api/java/com/pathplanner/lib/controllers/PPHolonomicDriveController.html)，周期 10 ms，内部使用三个 WPILib PID、连续航向和轨迹前馈。先把原生车体速度换回场地系与上拍一起限加速度，发速时换回车体系。Drive 仍负责唯一一次离散化与最终轮力。
+
+**仍有超周期。** 练习场 Auto 启动拍 25.468 ms，跟随期间另有一拍 16.688 ms，合计 2/476。三桩首次启动拍 32.876 ms，合计 1/1287。2026 自动当拍拒动也用了 26.796 ms。整车周期包含模式切换等工作，不能把整拍耗时归给搜索，更不能据此承诺实车每拍都在 10 ms 内。
+
+## 驾驶站入口实测
+
+| 场地 | Auto / Back 耗时（s） | Auto / Back 最小车体净距（m） | 三桩 |
+| --- | --- | --- | --- |
+| 练习场 | 4.775 / 4.937 | 0.6366 / 0.6466 | 成功，最小车体净距 0.1328 m |
+| 2024 | 5.310 / 5.297 | 0.1203 / 0.1214 | 1、4、5、9、12、13 门禁行 |
+| 2025 | 4.976 / 5.130 | 0.1299 / 0.1406 | 4、5、12、13 门禁行 |
+| 2026 | 两者均当拍退出 | 未行驶 | 4、5、12、13 门禁行 |
+
+四图均从菜单选择 Auto，手动驾驶用 Back。独立从日志原图换算目标格，三桩从 Choreo 原始编辑点还原门序。[场景](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)负责驾驶站输入，[验收](../../src/simtest/java/frc/robot/course/PathfindChecks.java)核对调度、定位、轨迹、车体真值、接触、方向和停车。16 个地图与入口组合全部通过，包含各图禁用切换、故意给无效选项和重连。
+
+![单点 Auto 按本次搜索结果绕过中央障碍和立柱](assets/r22-goal.png)
+
+练习场 Auto，日志 +5.532 s。青线为生成的参考，车模显示物理真值。交付和首次发速同拍，距启动 35.662 ms。
+
+![三桩参考曲线与实际车位](assets/r22-gates.png)
+
+练习场三桩，日志 +9.769 s。轨迹交付 283.880 ms，首次发速 294.106 ms。按放线位置逐门查真值速度方向，15 门顺向通过，第 16 门低速持稳。整趟 12.884 s，建轨最小净距 0.1602 m，真值累计转动 6.0012 圈。
+
+- **直接对位**用临时驾驶站输入在原 `teleop` 场景末尾按住左面键。2.221 s 达标，保持 0.310 s 后松开，真值 (3.0003, 3.0006) m。撤下临时输入后重跑标准 `teleop`，通过侧向接管、松开重按和断连停车。
+- **中断与重启**在第 8 门取消，取消当拍 Idle。禁用后物理车仍滑行 0.5171 m。手动开回后从首门重新走完，5.9999 圈，净距 0.1177 m。另测松键、推杆、锁轮、断连、禁用、切模式、无定位、禁行起点、红方和未知联盟。急停由普通测试设置驾驶站状态验证。
+- **在线反馈**在本机仿真选中三桩后写入 5.5 / 4.5。日志确认两个输入和实际采用值，完成 16 门、6.0028 圈，真值净距 0.1311 m。单趟用于确认生效，不能说明哪一组更优。
+
+![同版重放三桩，原始与重算门号同步，增益 5.5 和 4.5，终态成功](assets/r22-replay.png)
+
+同一趟非默认增益回放，日志 +16.489 s。前两列为原始与重算的 `Passed`，右侧为重算的两项增益与结果。
+
+## 怎样复核
+
+- **普通测试**在 macOS、JDK 25 上执行 `./gradlew --offline build :simChecks simtestClasses :simulation:buildPhysics`，Spotless 通过。机器人 305、物理仿真库 54、驾驶站 8，共 367 项，无失败或跳过。包含 Gradle 判定已是最新的任务。没有改依赖、生成类、实车标定或物理模型。
+- **SIM**用 `./gradlew --offline --max-workers=1 :simAcceptance -Pscenario=pathfind-auto -Pworld=practice -Dfrc.sim.vision.streams=false`。四张图各跑 `pathfind-auto`、`pathfind-teleop`、`pathfind-three-post`、`pathfind-menu`。加上调参、左面键、标准遥控、重启、取消、拒动、禁行起点和失视恢复，共 24 份核心样本。另跑两次偏移起点及 `arena-vision`、`arena-power`、`elevator`、`drive-response-forward`。后者行程 1.9943 m，最旧信号 9.0 ms。[标准命令和摆位](../../docs/reference/verification-scenarios.md#动态寻路)。
+- **REPLAY**用 `AKIT_LOG_PATH=本次源日志 ./gradlew --offline run`，再用 `scripts/wpilog_query.py replay-compare` 对照原生重算日志。核心 24 份共 2,857 对输出，2,813 对原始相同。24 对 Console 和 20 对 Scheduler/Events 文本不同。对原始和重算事件按时间戳、数组顺序和解析后的 JSON 内容核对，576 个事件全部相同。没有忽略时序或重新排序。另四项相关场景和两次跨图启动配置回放的 108 个事件也一致，其他控制输出无差异。跨图用练习场配置回放 2024 单点、2025 配置回放练习场三桩。仅验同版输入。
+- **失败和复跑**首轮容器测试多读一拍候选，改为只在调度前采集。2026 自动拒动时没有创建速度字段，改查 Idle、候选、车体和接触，手动恢复默认驾驶时另查零速。删除转发后补齐仿真和测试调用者。首次 2024 Back 实测丢时 2 ms，该次仍判失败，未确定原因。相同条件单独复跑及最终整套复跑均通过，未放宽判据。
+- **边界**没有实车、实体手柄或地毯标定结果。未部署，未合入 main。图中都是本次 WPILOG 的 AdvantageScope 原始截图。
+
+## 本轮逐文件变化
+
+本表只对照 PR 上一轮 r21。`A` 新增，`M` 修改，数字是 Git 增删行数。二进制截图单列。更早的记录按当时的代码和入口阅读，验收结论以本轮为准。
+
+共 88 个文件，+1327/−1832 行。机器人与独立仿真生产 Java 共 44 个文件，+755/−770 行。
+
+```text
+  M ARCHITECTURE.md  +4/-4  当前装配与单拍调用
+  M README.md  +1/-1  驾驶入口和禁行行为
+docs/guidance/
+  M acceptance.md  +4/-4  先看定位和目标再启动
+  M code-style.md  +5/-5  等待示例与真实代码同步
+  M tuning.md  +2/-2  标称值归属与调参时机
+docs/reference/
+  M logging.md  +3/-3  区分预览和启动许可
+  M verification-scenarios.md  +1/-1  四图固定终点与判据
+simulation/robots/combat-a/java/combata/logging/
+  M ChassisLog.java  +10/-12  分开力矩、车体轮廓和记录
+  M PowerLog.java  +8/-9  分开电池采样和记录
+  M WorldLog.java  +5/-7  先取求解时长再记录
+simulation/robots/combat-a/java/combata/world/
+  M WorldAssembly.java  +2/-1  从场地定义取得世界
+  M WorldOptions.java  +27/-45  删除场地转发，按场景选允许值
+specs/20261227-code-readability/assets/
+  A r22-blocked.png  截图  禁行退出截图
+  A r22-gates.png  截图  三桩过门截图
+  A r22-goal.png  截图  单点绕障截图
+  A r22-replay.png  截图  非默认增益回放截图
+specs/20261227-code-readability/examples/
+  M DriveResponse.md  +1/-68  走读 · 走廊由装配提供，单独计算车速
+  M GateEvents.md  +2/-2  走读 · 门事件调用者提供许可
+  M GatedTrajectoryFollower.md  +6/-59  走读 · 默认首拍，保留推进和计时
+  M MotionChecks.md  +7/-56  走读 · 起步前核完整目标，跟随查扫线
+  M PathfindToPose.md  +19/-200  走读 · 显式等候、接管和发速
+  M PowerManager.md  +5/-90  走读 · 区分保护与恢复出口
+  M PracticeAuto.md  +9/-86  走读 · Auto 和 Back 装配
+  M RoutePlanner.md  +5/-107  走读 · 开始即提交，按拍接门
+  M TrajectoryGenerator.md  +4/-63  走读 · 删除重复限速检查
+  M TunableDouble.md  +6/-39  走读 · 调参到回放的实际顺序
+specs/20261227-code-readability/
+  M plan.md  +28/-95  责任、目录与调用顺序
+  M report.md  +206/-1  本轮证据、限制与逐文件增减
+  M research.md  +6/-0  锁定依赖与取舍
+  M spec.md  +17/-8  r22 需求和批准历史
+  M tasks.md  +6/-0  进度和复查记录
+  M test-plan.md  +5/-1  禁行、原生接口和验收范围
+src/main/deploy/
+  M README.md  +4/-4  各图启动与部署资源
+src/main/java/frc/robot/
+  M PathfindingAssembly.java  +13/-8  站点许可和原生预热
+  M Robot.java  +10/-15  直接返回对应车型配置
+src/main/java/frc/robot/commands/drive/
+  M AssistDriveAlongLine.java  +15/-21  读手柄，按轴请求速度
+  M DirectDriveToPose.java  +10/-13  使用静止参考和统一限幅
+  M DriveCommands.java  +3/-35  只留输入、许可和稳定判断
+  M DriveResponse.java  +16/-15  走廊由装配提供，单独计算车速
+  M DriveWithHeading.java  +5/-1  按驾驶员意图只修正航向
+  M PathfindThroughPoses.java  +24/-54  启动整序列预检和分段跟随
+  M PathfindToPose.java  +49/-74  显式等候、接管和发速
+  M TeleopDrive.java  +3/-2  先取车体速度再提交
+  M WheelRadiusCalibration.java  +2/-1  单独计算角速度
+src/main/java/frc/robot/controls/
+  M ControlBindings.java  +33/-47  明确命令、许可和灯效任务
+  M DriverControls.java  +22/-12  手柄冲突、重按和优先级
+src/main/java/frc/robot/field/
+  A FieldConstants.java  +12/-0  当季目标坐标
+  M FieldGrid.java  +5/-0  练习场走廊通行
+src/main/java/frc/robot/opmode/auto/
+  M PracticeNavigateToGoalOpMode.java  +8/-18  直接使用场地常量
+  M PracticeThreePostOpMode.java  +8/-42  给出切向和通道生命周期
+src/main/java/frc/robot/opmode/utility/
+  M ResponseOpModes.java  +8/-8  选择响应试验通行条件
+src/main/java/frc/robot/pathplanning/
+  M AGENTS.md  +7/-7  四阶段分工和命令选择
+src/main/java/frc/robot/pathplanning/execution/
+  M ExecutionLog.java  +12/-17  只在启动时写许可
+  M MotionChecks.java  +31/-21  起步前核完整目标，跟随查扫线
+src/main/java/frc/robot/pathplanning/follower/
+  M GatedTrajectoryFollower.java  +10/-82  默认首拍，保留推进和计时
+  M PoseController.java  +116/-7  原生反馈、标量辅助和调参
+src/main/java/frc/robot/pathplanning/input/
+  M ChoreoWaypoints.java  +2/-3  读点时明确相邻距离
+  M NavigationGrid.java  +0/-2  去掉地图身份要求
+  M TrajectoryConfig.java  +20/-20  标称值、驾驶限幅和过渡尺度
+src/main/java/frc/robot/pathplanning/planner/
+  M GatePathBuilder.java  +39/-49  沿搜索结果按门向接入
+  M GridSearch.java  +48/-26  按段准备障碍，接收原生候选
+  M RoutePlanner.java  +15/-15  开始即提交，按拍接门
+  M TrajectoryGenerator.java  +31/-39  删除重复限速检查
+  M TrajectorySegment.java  +81/-1  门负责位置、速度和制动判定
+src/main/java/frc/robot/robotstate/
+  M GamePieceState.java  +4/-2  复用分组及场地锚点
+src/main/java/frc/robot/subsystems/drive/
+  M Drive.java  +0/-5  去掉寻路反馈参数
+  M DrivePoseEstimator.java  +6/-7  命名短缺口和测量噪声
+src/main/java/frc/robot/subsystems/power/
+  M PowerManager.java  +13/-7  区分保护与恢复出口
+src/main/java/frc/robot/subsystems/vision/
+  M SingleTagQuality.java  +6/-6  分开歧义、面积和距离
+  M VisionObservation.java  +0/-4  删除航向转发
+src/main/java/frc/robot/subsystems/vision/limelight/
+  M LimelightFrameAdapter.java  +7/-7  区分采集时间和两类时延
+src/main/java/frc/robot/subsystems/vision/photon/
+  M PhotonFrameAdapter.java  +12/-5  明确歧义同分的取舍
+src/main/java/frc/robot/superstructure/
+  M Superstructure.java  +4/-5  上升意图与设备状态分开
+src/simtest/java/frc/robot/course/
+  M PathfindChecks.java  +78/-31  独立查禁行、搜索、方向和停车
+  M PathfindScenarios.java  +3/-10  来自真实菜单和定位的启动条件
+src/simtest/java/frc/robot/drive/
+  M ArenaChecks.java  +13/-10  从场地定义核世界
+  M ArenaScenario.java  +1/-1  按场地定义选择驾驶
+src/test/java/combata/world/
+  M SeasonGeometryTest.java  +1/-1  核对实际布局
+  M WorldOptionsTest.java  +1/-1  核对场地定义
+src/test/java/frc/robot/
+  M RobotContainerTest.java  +12/-8  调度前只取一次原始候选
+src/test/java/frc/robot/commands/drive/
+  M DriveAssistTest.java  +14/-14  保向与接管行为
+  M DriveResponseTest.java  +2/-1  使用真实走廊许可
+  M PathfindToPoseTest.java  +22/-18  站点、禁行、取消和提交次数
+src/test/java/frc/robot/field/
+  M FieldGridTest.java  +5/-27  固定目标与各图通行性
+src/test/java/frc/robot/opmode/auto/
+  M PracticeThreePostOpModeTest.java  +11/-6  门序前检和逐门搜索
+src/test/java/frc/robot/pathplanning/follower/
+  M GatedTrajectoryFollowerTest.java  +30/-14  原生反馈、无效值和相位
+src/test/java/frc/robot/pathplanning/planner/
+  M PathfindingRig.java  +7/-5  逐门提供搜索候选
+  M RoutePlannerTest.java  +9/-9  后段禁行、交付和地图接口
+```
+
+## r21 记录
 
 2026-12-28 · r21 · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [命令源码走读](examples/PathfindToPose.md) · [逐文件增减](plan.md#文件预算和命名) · [上一版](#r19-和-r20-记录)
 

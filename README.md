@@ -52,7 +52,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"
 ```
 
-选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 实时寻路到[单点练习终点](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)，松开退出。在 **Auto** 选 `practice-pathfind` 可独立运行同一单点任务。各场地也都能选 `practice-three-post`。六圈从练习场三桩框内出发。当前三张年度图都挡住了部分门，启动后会原地停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
+选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 实时寻路到[当季终点 (15.2, 4, 0°)](src/main/java/frc/robot/field/FieldConstants.java)，松开退出。在 **Auto** 选 `practice-pathfind` 可独立运行同一单点任务。各场地也都能选 `practice-three-post`。六圈从练习场三桩框内出发。2026 图挡住单点终点，三张年度图都挡住部分门。遇到禁行点时，任务在首次搜索前退出停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
 
 用键盘练习时，先停止上一条命令，再运行下面的 SimGUI。
 

@@ -79,8 +79,9 @@ final class DrivePoseEstimator {
     healthy = connected && age >= -.01 && age < ODOMETRY_TIMEOUT_SECONDS;
 
     if (!healthy) {
-      interruptHistory(
-          connected && age >= ODOMETRY_TIMEOUT_SECONDS && age < MAX_RECHECK_GAP_SECONDS);
+      boolean shortGap =
+          connected && age >= ODOMETRY_TIMEOUT_SECONDS && age < MAX_RECHECK_GAP_SECONDS;
+      interruptHistory(shortGap);
     }
 
     Logger.recordOutput("Drive/RejectedSamples", rejectedSamples);
@@ -233,14 +234,12 @@ final class DrivePoseEstimator {
     // IMU 辅助求解的视觉航向与陀螺仪相关，只融合平移。
     double yawStdDev = 1e6;
 
-    if (observation.hasHeading()) {
+    if (observation.headingSource().independent()) {
       yawStdDev = observation.yawStdDev();
     }
 
-    fused.addVisionMeasurement(
-        observation.pose(),
-        observation.timestampSeconds(),
-        VecBuilder.fill(observation.xyStdDev(), observation.xyStdDev(), yawStdDev));
+    var noise = VecBuilder.fill(observation.xyStdDev(), observation.xyStdDev(), yawStdDev);
+    fused.addVisionMeasurement(observation.pose(), observation.timestampSeconds(), noise);
   }
 
   private void recordOutsideHistory(VisionObservation observation) {

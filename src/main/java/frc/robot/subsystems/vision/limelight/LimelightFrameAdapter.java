@@ -56,13 +56,13 @@ final class LimelightFrameAdapter {
   }
 
   private AprilTagSolution readMegaTagPose(LimelightResults result, double capture) {
-    if (!result.error.isEmpty()
-        || !Double.isFinite(capture)
-        || !Double.isFinite(result.captureLatencyMillis)
-        || !Double.isFinite(result.targetingLatencyMillis)
-        || capture <= 0
-        || result.captureLatencyMillis < 0
-        || result.targetingLatencyMillis < 0) {
+    boolean validTime = Double.isFinite(capture) && capture > 0;
+    boolean validCaptureLatency =
+        Double.isFinite(result.captureLatencyMillis) && result.captureLatencyMillis >= 0;
+    boolean validTargetingLatency =
+        Double.isFinite(result.targetingLatencyMillis) && result.targetingLatencyMillis >= 0;
+
+    if (!result.error.isEmpty() || !validTime || !validCaptureLatency || !validTargetingLatency) {
       return AprilTagSolution.rejected(Status.INVALID_DATA);
     }
 

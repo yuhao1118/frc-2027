@@ -50,7 +50,7 @@ class SeasonGeometryTest {
 
       WorldOptionsTest.place(options);
 
-      assertTrue(options.layoutId().contains(year));
+      assertTrue(options.definition().layoutId().contains(year));
       assertDoesNotThrow(
           () ->
               WorldOptionsTest.place(

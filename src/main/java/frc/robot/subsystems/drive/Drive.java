@@ -27,11 +27,6 @@ import org.wpilib.util.Alert;
 
 /** 唯一底盘资源：读输入、维护位姿估计、发布轮组目标；命令通过这里请求运动，位姿的读取由 PoseState 提供。 */
 public final class Drive implements Mechanism, AutoCloseable {
-  // 反馈增益是示例值，需要在地毯上实测调参。
-  public static final double TRANSLATION_KP = 5;
-  public static final double HEADING_KP = 5;
-  public static final double HEADING_ACCELERATION = 10;
-
   // 与 DriveIOInputs 供电数组同序，先行走再转向。
   private static final List<String> MOTOR_NAMES =
       List.of(

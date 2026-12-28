@@ -22,16 +22,16 @@ public final class ExecutionLog {
     source = teleop ? "TELEOP" : "AUTONOMOUS";
   }
 
-  public void recordPreview(boolean ready) {
-    if (!previewing) {
-      recordTask();
-      Logger.recordOutput("Pathfinding/TargetPose", target);
-      Logger.recordOutput("Pathfinding/Stage", "PREVIEW");
-      Logger.recordOutput("Pathfinding/Result", "");
-      previewing = true;
+  public void recordPreview() {
+    if (previewing) {
+      return;
     }
 
-    Logger.recordOutput("Pathfinding/Ready", ready);
+    recordTask();
+    Logger.recordOutput("Pathfinding/TargetPose", target);
+    Logger.recordOutput("Pathfinding/Stage", "PREVIEW");
+    Logger.recordOutput("Pathfinding/Result", "");
+    previewing = true;
   }
 
   public void clearPreview() {
@@ -41,7 +41,6 @@ public final class ExecutionLog {
 
     previewing = false;
     Logger.recordOutput("Pathfinding/Stage", "INACTIVE");
-    Logger.recordOutput("Pathfinding/Ready", false);
     Logger.recordOutput("Pathfinding/Name", "");
     Logger.recordOutput("Pathfinding/GoalPose", Pose2d.ZERO);
     Logger.recordOutput("Pathfinding/TargetPose", Pose2d.ZERO);
@@ -52,11 +51,12 @@ public final class ExecutionLog {
     previewing = false;
     recordTask();
     Logger.recordOutput("Pathfinding/Ready", ready);
-    if (ready) {
-      Logger.recordOutput("Pathfinding/Result", "RUNNING");
-    } else {
+    if (!ready) {
       recordExit("FAULT");
+      return;
     }
+
+    Logger.recordOutput("Pathfinding/Result", "RUNNING");
   }
 
   // 切换目标或重新发车时，上一趟的参考和增益不再有效。
@@ -77,11 +77,6 @@ public final class ExecutionLog {
   public void recordPlanning(Pose2d start) {
     Logger.recordOutput("Pathfinding/TargetPose", start);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
-  }
-
-  public void recordFeedback(double kpXy, double kpHeading) {
-    Logger.recordOutput("Pathfinding/KpXy", kpXy);
-    Logger.recordOutput("Pathfinding/KpHeading", kpHeading);
   }
 
   public void recordReference(Step step) {

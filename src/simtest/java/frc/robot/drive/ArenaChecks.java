@@ -28,18 +28,19 @@ public final class ArenaChecks {
 
   public static void valid(SimLog run, WorldOptions options) {
     var first = run.active().getFirst();
-    assertEquals(options.layoutId(), first.data().get("Field/LayoutId", ""));
+    var field = options.definition();
+    assertEquals(field.layoutId(), first.data().get("Field/LayoutId", ""));
 
-    assertEquals(options.world(), first.data().get("Field/World", ""));
+    assertEquals(field.world(), first.data().get("Field/World", ""));
 
-    if (options.definition().practice()) {
+    if (field.practice()) {
       assertEquals(14, first.data().get(ARENA + "TagIds", new int[0]).length);
     } else if (options.exercise() == Exercise.PATHFIND) {
       fieldEvidence(run, options);
     }
 
     assertEquals("MuJoCo", first.output("Simulation/Run/Engine"));
-    assertEquals(options.world(), first.output("Simulation/Run/World"));
+    assertEquals(field.world(), first.output("Simulation/Run/World"));
     assertEquals(options.condition(), first.output("Simulation/Run/Condition"));
     assertEquals(options.exercise().name(), first.output("Simulation/Run/Exercise"));
     assertEquals(options.battery(), first.output("Simulation/Run/Battery"));
@@ -333,12 +334,13 @@ public final class ArenaChecks {
     var first = run.active().getFirst();
 
     // 以图纸对应的原生围栏版型独立复核，不从被测定义反推期望。
+    var world = options.definition().world();
     var season =
-        switch (options.world()) {
+        switch (world) {
           case "2024" -> Fields.FRC_2024_CRESCENDO;
           case "2025" -> Fields.FRC_2025_REEFSCAPE_WELDED;
           case "2026" -> Fields.FRC_2026_REBUILT_WELDED;
-          default -> throw new IllegalArgumentException("缺少年度验收样本 " + options.world());
+          default -> throw new IllegalArgumentException("缺少年度验收样本 " + world);
         };
 
     var field = season.loadField();
@@ -375,12 +377,13 @@ public final class ArenaChecks {
     var first = run.active().getFirst();
     var last = run.active().getLast();
 
+    var world = options.definition().world();
     double line =
-        switch (options.world()) {
+        switch (world) {
           case "2024" -> 6.50;
           case "2025" -> 10.00;
           case "2026" -> 5.85;
-          default -> throw new IllegalArgumentException("缺少年度通道样本 " + options.world());
+          default -> throw new IllegalArgumentException("缺少年度通道样本 " + world);
         };
 
     assertTrue(truth(last).getX() > line, "未穿过出口");
@@ -399,11 +402,11 @@ public final class ArenaChecks {
   public static void field(SimLog run) {
     var options = WorldOptions.read(Exercise.FIELD);
 
-    if (!options.world().equals("practice")) {
+    if (!options.definition().practice()) {
       fieldEvidence(run, options);
 
       // 端墙到最近接触面，扣掉本车半长。此处保留图纸换算值独立复核。
-      switch (options.world()) {
+      switch (options.definition().world()) {
         case "2024" -> contact(run, "BlueStage0", 2.765);
         case "2025" -> contact(run, "BlueReef", 3.2076);
         case "2026" -> contact(run, "BlueHub", 3.5787);

@@ -98,43 +98,33 @@ public record WorldOptions(
 
     String condition = properties.getProperty("frc.sim.condition", defaultCondition);
 
-    if (exercise == Exercise.GRIP) {
-      if (!Set.of("nominal", "heavy").contains(condition)) {
-        throw new IllegalArgumentException("未知抓地试验 " + condition);
-      }
-    } else if (exercise == Exercise.RAMP) {
-      if (!Set.of(
-              "slow",
-              "fast",
-              "reverse",
-              "edge",
-              "brake",
-              "disable",
-              "push",
-              "over",
-              "around",
-              "clearance")
-          .contains(condition)) {
-        throw new IllegalArgumentException("未知直坡动作 " + condition);
-      }
-    } else if (exercise == Exercise.CONTACT) {
-      if (!Set.of("nominal", "side", "still").contains(condition)) {
-        throw new IllegalArgumentException("未知接触对照 " + condition);
-      }
-    } else if (exercise == Exercise.POWER) {
-      if (!Set.of("nominal", "weak", "partial").contains(condition)) {
-        throw new IllegalArgumentException("未知电池工况 " + condition);
-      }
-    } else if (exercise == Exercise.OPTICS) {
-      if (!Set.of("nominal", "offset", "blind", "jitter").contains(condition)) {
-        throw new IllegalArgumentException("未知镜头工况 " + condition);
-      }
-    } else if (exercise == Exercise.VISION) {
-      if (!Set.of("nominal", "offset", "reverse").contains(condition)) {
-        throw new IllegalArgumentException("未知安装工况 " + condition);
-      }
-    } else {
-      reject(properties, "condition");
+    var conditions =
+        switch (exercise) {
+          case GRIP -> Set.of("nominal", "heavy");
+          case RAMP ->
+              Set.of(
+                  "slow",
+                  "fast",
+                  "reverse",
+                  "edge",
+                  "brake",
+                  "disable",
+                  "push",
+                  "over",
+                  "around",
+                  "clearance");
+          case CONTACT -> Set.of("nominal", "side", "still");
+          case POWER -> Set.of("nominal", "weak", "partial");
+          case OPTICS -> Set.of("nominal", "offset", "blind", "jitter");
+          case VISION -> Set.of("nominal", "offset", "reverse");
+          default -> {
+            reject(properties, "condition");
+            yield Set.of("nominal");
+          }
+        };
+
+    if (!conditions.contains(condition)) {
+      throw new IllegalArgumentException("未知工况 " + exercise + " / " + condition);
     }
 
     String battery = properties.getProperty("frc.sim.battery", "agm");
@@ -198,13 +188,5 @@ public record WorldOptions(
     }
 
     return Optional.empty();
-  }
-
-  public String world() {
-    return definition.world();
-  }
-
-  public String layoutId() {
-    return definition.layoutId();
   }
 }

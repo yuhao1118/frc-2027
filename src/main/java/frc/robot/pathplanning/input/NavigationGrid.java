@@ -7,8 +7,6 @@ import org.wpilib.math.geometry.Translation2d;
 public interface NavigationGrid {
   boolean ready();
 
-  boolean matches(String layout);
-
   int rows();
 
   int columns();

@@ -1,19 +1,19 @@
 # 寻路规则
 
-单点读 [PathfindToPose.run](../commands/drive/PathfindToPose.java)，多点读 [PathfindThroughPoses.run](../commands/drive/PathfindThroughPoses.java)。两者各自按 Commands v3 生命周期等路、发速和退出。[DriveCommands.canNavigate](../commands/drive/DriveCommands.java) 检查定位、联盟与练习站条件，路径库只接收判定结果和实测数据。练习由 [单点](../opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](../opmode/auto/PracticeThreePostOpMode.java)两个原生 Auto 编排，手动由 [ControlBindings](../controls/ControlBindings.java) 绑定 Back。三处入口共用同一个 Drive 资源，命令在本次运行期间独占它。赛季目标、手柄、设备和模式判断放在库外。
+单点读 [PathfindToPose.run](../commands/drive/PathfindToPose.java)，多点读 [PathfindThroughPoses.run](../commands/drive/PathfindThroughPoses.java)。两者各自按 Commands v3 生命周期等路、发速和退出。[DriveCommands.canNavigate](../commands/drive/DriveCommands.java) 检查急停、精定位和上层给定的许可，路径库只接收判定结果和实测数据。练习由 [单点](../opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](../opmode/auto/PracticeThreePostOpMode.java)两个原生 Auto 编排，手动由 [ControlBindings](../controls/ControlBindings.java) 绑定 Back。三处入口共用同一个 Drive 资源，命令在本次运行期间独占它。赛季目标、手柄、设备和模式判断放在库外。
 
-在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项都调用 `requirePracticeStation` 检查练习站、FMS 和急停。只有三桩在启动时读取并记录两个可调增益。Utility 保留给独立调车工具。
+在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项都选用 [PathfindingAssembly.canRunPracticeAuto](../PathfindingAssembly.java) 的蓝方且未接入 FMS 条件，Back 只选蓝方条件。预览只展示任务，启动时才写 `Ready`。只有三桩开启原生调参，启动时由控制器读取并记录。Utility 保留给独立调车工具。
 
 ## 动态寻路
 
 | 要改什么 | 从哪里读 |
 | --- | --- |
 | 换地图、底盘约束或总预算 | [FieldAssembly](../field/FieldAssembly.java) → [PathfindingAssembly](../PathfindingAssembly.java) → [TrajectoryConfig](input/TrajectoryConfig.java)。地图和装配只做一次 |
-| 选择命令 | 已知净空的近点对位直接用 [DirectDriveToPose](../commands/drive/DirectDriveToPose.java)。绕障到单点用 `PathfindToPose` 的 `Pose2d` 构造器，Back 复用[单点 Auto](../opmode/auto/PracticeNavigateToGoalOpMode.java) 的 `target` |
+| 选择命令 | 已知净空的近点对位直接用 [DirectDriveToPose](../commands/drive/DirectDriveToPose.java)。绕障到单点用 `PathfindToPose` 的 `Pose2d` 构造器，Back 与单点 Auto 直接使用 [FieldConstants.GOAL](../field/FieldConstants.java) |
 | 新增多点任务 | 参照[三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 给 `PathfindThroughPoses` 传入 `List<ChoreoWaypoints.Point>` 和附加通行条件。几何留在地图，点序只在 `.traj` 维护 |
 | 候选无效、接门、建轨 | [RoutePlanner](planner/RoutePlanner.java) 的 `start → poll`。查 [GridSearch](planner/GridSearch.java) 的原始点、[GatePathBuilder](planner/GatePathBuilder.java) 的区间与方向、[TrajectoryGenerator](planner/TrajectoryGenerator.java) 的时间轨迹 |
 | 单点弯速、两弯间尖峰 | [TrajectoryGenerator](planner/TrajectoryGenerator.java) 从终点反推制动和弯速，只有 `buildLiveGoal` 还会调用 `reduceSpeedPeaks` |
-| 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 的 `step` 推进相位，`brakingLimit` 算门前制动。近点静止参考和两种寻路采样都进 [PoseController.calculate](follower/PoseController.java)，由同一算法给出场地速度 |
+| 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 的 `step` 推进相位，[Gate](planner/TrajectorySegment.java) 判断门前制动、穿门与到位。近点静止参考和两种寻路采样都进 [PoseController.calculate](follower/PoseController.java)，由同一算法给出场地速度 |
 | 为什么停车 | 命令检查定位、站点和驾驶员接管。[MotionChecks](execution/MotionChecks.java) 核时限、实测移动和本拍参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
 
 `input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode。各命令自己发速和停车，位姿反馈只在 `PoseController` 里计算。
@@ -21,15 +21,15 @@
 ### 规划与输入
 
 - [选图](../../../../deploy/README.md#动态寻路和地图)在启动时完成。实车和 SIM 有效图每进程共用一个 `LocalADStar`。线程只做格网搜索，主线程在位姿发布后接收原始点，调度时校验。REPLAY 从[记录输入](../../../../../../docs/reference/logging.md#动态寻路)重算，不读本机地图、编辑文件或 NT。
-- 单点一律等待搜索候选，距离不改变命令。预热使用独立合成目标。起终格跳过搜索提示，交付前核对最终形状的每条边。每段等路上限 1 s。
+- [MotionChecks](execution/MotionChecks.java) 在首次搜索前核对目标或完整门序。单点和每一门都等待 GridSearch 候选，等路期间让出调度。预热使用独立合成目标。起终格跳过搜索提示，交付前核对最终形状的每条边。每段等路上限 1 s。
 - [ChoreoWaypoints](input/ChoreoWaypoints.java) 在构造三桩 OpMode 时读取 v3 保存的 SI 数值。解析失败看 `Pathfinding/InvalidTask/<任务>`，保留空门序，启动拒绝出发。带门的 Segment Goal 逐拍接门，建到下一停车门就定时，停稳后用实测起点续段。每个区间取两端要求与底盘能力的交集。多圈停车按平移时长算角速度，预检组合轮速。
-- 核对搜索起点同格、实测漂移不超过 5 cm、终点相符。同格缓存直接接到本次实测起点。单点先平滑，平滑线遇阻才验整条未平滑线。带门路径逐段查通行与门向，交付时复核改变的首边。定时保留节点位置，核时间、门向、速度与区间限制。没有可用路线就停车。
+- 核对搜索起点同格、实测漂移不超过 5 cm、终点相符。同格缓存直接接到本次实测起点。单点先平滑，平滑线遇阻才验整条未平滑线。带门路径沿原生搜索结果以门向接入，逐边查通行与门向，交付时复核改变的首边。定时保留节点位置，核时间、门向、速度与区间限制。没有可用路线就停车。
 
 ## 跟随算法
 
 - 从 `PoseState` 取起点，蓝方、精定位、静止且可通行才出发，不重置。三桩启动只读一次[在线反馈](../../../../../../docs/guidance/tuning.md#三桩在线调参)，标称模型始终决定建轨与进度。
 - 每个停车段新建跟随器。按实测推进相位，取一次本拍目标，算速度再判门。门号从 1 开始，每拍最多过一门。普通门保留过点前馈，指定朝向时另查角差。按慢出口提前制动，实际方向由 `MotionChecks` 核对。日志与通行检查直接读本拍样本。
-- 末门卡住后，位置、角度、线速度、角速度和外推结果连续满足 0.10 s 才成功。稳定期间请求零速，漂出从零重新纠偏，卡门时限不重置。场地速度只转一次车体系，Drive 独占离散化和最终轮力。
+- 末门卡住后，位置、角度、线速度、角速度和外推结果连续满足 0.10 s 才成功。稳定期间请求零速，漂出从零重新纠偏，卡门时限不重置。原生全向控制器合成前馈和反馈，在场地坐标中限加速度，再转为车体速度。Drive 独占离散化和最终轮力。
 
 ## 停车交接
 

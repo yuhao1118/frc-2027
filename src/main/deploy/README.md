@@ -13,18 +13,18 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 [任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。构造三桩 OpMode 时读取固定平移和可选车头，停车点须固定车头。只有停车点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。使用 Choreo 保存的 SI 数值 `val`，不在车上解释 `exp`。允许 StopPoint、MaxVelocity、MaxAcceleration。浮动点、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，更新部署文件后重新选择三桩。软桩半径、中心和边界见[练习参数](../navigation/practice/layout.properties)，只约束绕桩任务。
 
-[单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 的 `target` 定义下表终点，Back 直接复用。实车和 SIM 的蓝方用 Auto → `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用预览看 `Pathfinding/Ready` 和 `RobotState/Pose/Precise`，启动时再取一次融合位置。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
+[单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 使用 [FieldConstants.GOAL](../java/frc/robot/field/FieldConstants.java)。当前把训练场作为当季场地，换图不换目标。实车和 SIM 的蓝方用 Auto → `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用时核对目标和 `RobotState/Pose/Precise`。启动时读取融合位置，核对整条门序或终点后写 `Pathfinding/Ready`。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
 
 [根构建](../../../build.gradle)读取 `field.properties` 的 `world`。临时指定 `-Pworld` 时，本次命令中机器人包、桌面运行和验收一起切换。换场请重启。`-Dfrc.sim.pose=x,y,yawDegrees` 只改变仿真摆位。
 
 | 启动或构建 | 视觉与定位布局 | 选中的 PathPlanner 原图 | 蓝方练习终点 |
 | --- | --- | --- | --- |
 | 默认或 `-Pworld=practice` | [practice-v3](../navigation/practice/practice-v3.json) | [6766 训练场](../navigation/practice/navgrid.json) | 绿框 (15.20, 4.00, 0°) |
-| `-Pworld=2024` | Crescendo | [2024.1.7](../navigation/2024/navgrid.json) | (7.25, 4.05, 0°) |
+| `-Pworld=2024` | Crescendo | [2024.1.7](../navigation/2024/navgrid.json) | (15.20, 4.00, 0°) |
 | `-Pworld=2025` | Reefscape Welded | [v2025.2.7](../navigation/2025/navgrid.json) | 同上 |
-| `-Pworld=2026` | Rebuilt Welded | [v2026.1.2](../navigation/2026/navgrid.json) | 同上 |
+| `-Pworld=2026` | Rebuilt Welded | [v2026.1.2](../navigation/2026/navgrid.json) | 同一终点落入禁行格，启动即停车 |
 
-[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局。`loadGrid` 按布局取出程序资源中的原图，与部署文件全文比对，再交给只读的 [FieldGrid](../java/frc/robot/field/FieldGrid.java) 做几何查询。[场地目录](../navigation/)中的 `<场地>/layout.properties` 给出目标（m、度）、格距和通行、禁行校验点。缺导航图或图不匹配时拒绝寻路。只有三桩使用 Choreo 编辑文件，缺少该文件不影响地图单点或 Back。更换设备队号不会切换地图。
+[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局。`loadGrid` 按布局取出程序资源中的原图，与部署文件全文比对，再交给只读的 [FieldGrid](../java/frc/robot/field/FieldGrid.java) 做几何查询。[场地目录](../navigation/)中的 `<场地>/layout.properties` 给出近点对位坐标（可选，m、度）、格距和通行、禁行校验点。缺导航图或图不匹配时拒绝寻路。只有三桩使用 Choreo 编辑文件，缺少该文件不影响地图单点或 Back。更换设备队号不会切换地图。
 
 动态导航默认使用当前底盘模型的速度和加速能力。需要策略限速时在 Choreo 编辑点区间设置 MaxVelocity 或 MaxAcceleration。直线也受轮力、电压与制动距离限制，弯中还要留出转向和跟随余量。
 

@@ -11,9 +11,9 @@ import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
-import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
@@ -660,8 +660,8 @@ class RobotContainerTest {
 
     assertSame(container.navigationGrid(), container.pathfinding().planner().map());
 
-    var target = PracticeNavigateToGoalOpMode.target(container.navigationGrid());
-    var auto = new PathfindToPose(container.pathfinding(), "auto", target);
+    var robot = container.pathfinding();
+    var auto = new PathfindToPose(robot, "auto", FieldConstants.GOAL, robot::canRunPracticeAuto);
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;
@@ -685,9 +685,9 @@ class RobotContainerTest {
     var preview = new Pose2d(5, 4, Rotation2d.ZERO);
 
     drive.resetPose(preview);
-    auto.preview();
-    auto.clearPreview();
-    auto.preview();
+    auto.log.recordPreview();
+    auto.log.clearPreview();
+    auto.log.recordPreview();
 
     assertEquals(1, pathfinding.submitted);
     assertEquals(preview, poseState.getPose());
@@ -742,7 +742,9 @@ class RobotContainerTest {
     var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
     var points = List.of(new Point(gate, true, true, 2, 2, 0, null));
     var requests = new ArrayList<Action>();
-    var path = new PathfindThroughPoses(container.pathfinding(), "lift", points, null);
+    var path =
+        new PathfindThroughPoses(
+            container.pathfinding(), "lift", points, null, container.pathfinding()::blueAlliance);
     path.onGatePassed(
         number -> {
           if (number == 1) {
@@ -752,7 +754,7 @@ class RobotContainerTest {
 
     drive.resetPose(new Pose2d(15.2, 3.25, Rotation2d.ZERO));
     tick();
-    path.preview();
+    path.log.recordPreview();
     scheduler.schedule(path);
     tick();
     scheduler.cancel(path);
@@ -765,6 +767,8 @@ class RobotContainerTest {
     scheduler.schedule(path);
     tick();
     assertTrue(scheduler.isRunning(path));
+
+    pathfinding.offer(pathfinding.start, pathfinding.goal);
 
     for (int i = 0; i < 320 && scheduler.isRunning(path); i++) {
       double y = Math.min(4, 3.25 + i * .008);

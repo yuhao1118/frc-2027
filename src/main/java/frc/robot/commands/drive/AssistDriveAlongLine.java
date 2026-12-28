@@ -2,7 +2,11 @@
 // 到线允许纵向运动，不能作为最终到位或机构动作的许可。
 package frc.robot.commands.drive;
 
+import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
+
 import frc.robot.controls.DriverControls.DriveRequest;
+import frc.robot.pathplanning.follower.PoseController;
+import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -13,11 +17,8 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class AssistDriveAlongLine implements Command {
-  private static final double MAX_LATERAL_MPS = 1.0;
-
   private final Drive drive;
   private final PoseState poseState;
   private final Supplier<DriveRequest> driver;
@@ -40,8 +41,10 @@ public final class AssistDriveAlongLine implements Command {
   @Override
   public void run(Coroutine cycle) {
     var axis = target.getRotation();
-    var velocity =
-        poseState.getVelocity().toFieldRelative(poseState.getRotation()).toRobotRelative(axis);
+    var model = drive.driveModel();
+    var limits = TrajectoryConfig.alignmentLimits(model.maxVelocity(), model.maxOmega());
+    var initial = poseState.getVelocity().toFieldRelative(poseState.getRotation());
+    var velocity = initial.toRobotRelative(axis);
     double deadline = clock.getAsDouble() + DriveCommands.ALIGN_TIMEOUT_SECONDS;
     double stableSince = Double.NaN;
     boolean onLine = false;
@@ -87,27 +90,18 @@ public final class AssistDriveAlongLine implements Command {
         return;
       }
 
-      velocity = calculateVelocity(input, error, angle, velocity);
-      drive.runVelocity(velocity.toRobotRelative(offset.getRotation()));
+      var joystick = DriveCommands.robotRelative(input, model, axis);
+      double scale = input.slow() ? .25 : 1;
+      velocity =
+          PoseController.alongLine(
+              velocity, joystick.vx, offset, scale, limits, LOOP_PERIOD_SECONDS);
+      var robotVelocity = velocity.toRobotRelative(offset.getRotation());
+      drive.runVelocity(robotVelocity);
       Logger.recordOutput("Assist/LateralErrorMeters", error);
       Logger.recordOutput("Assist/HeadingErrorRadians", angle);
       Logger.recordOutput("Assist/OnLine", onLine);
       cycle.yield();
     }
-  }
-
-  private ChassisVelocities calculateVelocity(
-      DriveRequest input, double error, double angle, ChassisVelocities previous) {
-    var joystick = DriveCommands.robotRelative(input, drive.driveModel(), target.getRotation());
-    double scale = input.slow() ? .25 : 1;
-    double limit = Math.min(DriveCommands.MAX_SPEED_MPS, drive.driveModel().maxVelocity()) * scale;
-    double forward = Math.clamp(joystick.vx, -limit, limit);
-
-    // 先给纵向留足空间，剩余速度预算才用于自动纠偏。
-    double remaining = Math.sqrt(Math.max(0, limit * limit - forward * forward));
-    double maxSide = Math.min(remaining, MAX_LATERAL_MPS * scale);
-    double side = Math.clamp(Drive.TRANSLATION_KP * error, -maxSide, maxSide);
-    return DriveCommands.ramp(drive, previous, forward, side, angle);
   }
 
   @Override

@@ -1,25 +1,35 @@
 # Auto 串流程，命令执行一趟，底盘只接速度
 
+## 从入口读到过门
+
+r22 沿用下列目录和依赖。上层提供练习条件，三个命令仍直接选用底盘能力。沿着一个命令可以看出何时停、何时取路、谁发速。
+
+- 新增 `field/FieldConstants.java` 保存当季目标。修改 `opmode/auto/Practice*.java`、`controls/ControlBindings` 和 `PathfindingAssembly`。Back 与 Auto 直接引用坐标。换赛季只改常量，地图照常判通行。
+- 修改 `commands/drive/` 三个命令及辅助调用、`pathplanning/execution/` 的预览与运动检查。保留调度、取消和 Drive 独占。从上层传入动态许可，急停与定位逐拍查。响应试验的场地选择在 Utility 入口。
+- `input/TrajectoryConfig` 维护标称值，`follower/PoseController` 用原生控制器，在线值按次冻结。换增益只影响纠偏。跟随器维护相位，`planner/TrajectorySegment.Gate` 判断到门、穿线和停稳。
+- `planner/RoutePlanner` 与 `GridSearch` 取本拍候选。原生接口无同步交付，等待让出调度。删 `GatePathBuilder` 的直连试探，用网格结果定绕行与切向。`TrajectoryGenerator` 集中核对库交付。扫描其余生产、测试、仿真和脚本，只在原职责内改。
+- 同步已有普通测试、`src/simtest/.../course` 的入口和独立期望、部署说明、调参和日志契约。证据回填本目录。旧版取舍按下文修订号查看。
+
 ## 目标由任务自己定义
 
-单点 Auto 写实际 `Pose2d`，Back 复用。三桩 Auto 读 `ChoreoWaypoints.load(NAME)`。两者直接把位姿或有序点交给命令，容器只接线。原 `RouteGoal` 和地图中的 `goal` 一并删除。按原生 OpMode 生命周期，初选、重选和框架重新构造时读取三桩，预览和跟随不读文件。
+单点 Auto 和 Back 均直接引用 `FieldConstants.GOAL`。三桩 Auto 读 `ChoreoWaypoints.load(NAME)`。两者直接把位姿或有序点交给命令，容器只接线。原 `RouteGoal` 和地图中的 `goal` 一并删除。按原生 OpMode 生命周期，初选、重选和框架重新构造时读取三桩，预览和跟随不读文件。
 
 近点由驾驶对位绑定直接构造 `DirectDriveToPose`。选了寻路就只走 `start → 等输入 → poll → follow`，不根据距离改变命令。删近点特例、空轨迹采样、按短线算偏差以及对应测试，保留实际通行、跟偏与停车条件。
 
 ## 三个命令各管哪一段
 
-r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点由 `PathfindToPose.run` 调用 `awaitRoute` 提交一次目标，返回的当拍跟随。多点由 `PathfindThroughPoses.run` 按停车门调用 `awaitSegment` 和 `follow`。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
+r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点在 `PathfindToPose.run` 提交一次目标，候选可用的当拍跟随。多点由 `PathfindThroughPoses.run` 按停车门调用 `awaitSegment` 和 `follow`。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
 
-[完整代码](examples/PathfindToPose.md)中，两个循环都直接读反馈和操作 Drive。`DriveCommands.canNavigate` 检查定位、联盟及练习站条件。`execution/MotionChecks` 判断实测移动、时间限制和参考安全，`execution/ExecutionLog` 记录。通用库看不到具体车型、手柄或调度器。三种命令都用 `PoseController` 计算场地速度。
+[单点和多点](examples/PathfindToPose.md)中，两个循环都直接读反馈和操作 Drive。`DriveCommands.canNavigate` 检查急停、精定位与调用者给出的动态许可。`execution/MotionChecks` 判断实测移动、时间限制和参考安全，`execution/ExecutionLog` 记录。通用库看不到具体车型、手柄或调度器。三种命令都用 `PoseController` 计算场地速度。
 
 ## 沿一次实际发车做减法
 
-**r21 实现。** 本节按实际调用解释删改。[逐文件对照](#文件预算和命名)列出最近一轮变化，保留早期版本的对照链接。
+**r22 实现。** 本节按实际调用解释删改。[逐文件对照](#文件预算和命名)列出 r21 的变化，r22 见[报告](report.md#本轮逐文件变化)，保留早期版本的对照链接。
 
 | 顺序 | 在现有文件内做的减法 | 仍有实际用途的部分 |
 | --- | --- | --- |
-| 选菜单 | `PracticeThreePostOpMode` 直接 `Tunables.addDouble`。取消 `publish`、`readySince`、`set(base)`、手写读写和对照标称值的分支。`PracticeNavigateToGoalOpMode` 不知道调参 | `RobotOpMode` 唯一根图。Teleop、轮径、三项 Response 和八项 SysId 均有真实独立用途，原生注解仍各自登记 |
-| 启动 | `@AutoLog` 为两项原始输入生成读写。`start` 启动根图 → 取实际值 → `Logger.processInputs` → `command.setFeedback(kpXy, kpHeading)` → 调度命令。去掉 `Supplier<Optional<Gains>>`、构造重载和 `Gains` | 真车和 SIM 同一对键。REPLAY 只恢复启动输入。跟随值与 `TrajectoryConfig` 中的建轨标称值分开，`PathfindingAssembly` 仍负责装配 |
+| 选菜单 | `PracticeThreePostOpMode` 开启 `PoseController` 的调参通道。取消 `publish`、`readySince`、`set(base)`、手写读写和对照标称值的分支。`PracticeNavigateToGoalOpMode` 不知道调参 | `RobotOpMode` 唯一根图。Teleop、轮径、三项 Response 和八项 SysId 均有真实独立用途，原生注解仍各自登记 |
+| 启动 | `@AutoLog` 为两项原始输入生成读写。`start` 启动根图 → 调度命令 → `PoseController.start` 读原生值、`Logger.processInputs`、核实两项输入。去掉 `Supplier<Optional<Gains>>`、构造重载和 `Gains` | 真车和 SIM 同一对键。REPLAY 只恢复启动输入。跟随值与 `TrajectoryConfig` 中的建轨标称值分开，`PathfindingAssembly` 仍负责装配 |
 | 读目标 | `ChoreoWaypoints` 只读保存的值、门序和约束。单点直接传位姿。多点把沿门行进的切向放在对应的点上，删除平行数组和任务包装 | 真实文件错误、非有限量、不可走的门、限速与朝向必须识别。`NavigationGrid` 保留通行查询 |
 | 搜索 | `RoutePlanner`、`GridSearch` 去掉请求号、候选窗口、同格假起点刷新、重复清空和原始点反复查格。候选直接从本拍记录的点列读取 | 实测接入要同格、匹配终点且满足起点漂移限制，最终连线必须可走。保留四场实测需要的墙角提示、窄道、软桩和建轨失败停车 |
 | 建段 | `GatePathBuilder` 简化暂存和重建，`TrajectoryGenerator` 直接在原生点列上约束速度、生成轨迹。`TrajectorySegment` 在需要记录时才导出位姿列表 | 确认接入边、平滑后形状、门向和时间有效。保留变速、制动、组合轮速、自转和停车重接 |
@@ -32,11 +42,11 @@ r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPIL
 
 **r17。** `Robot` 取消菜单过滤与恢复。原生注解始终发布两项。`stageDeploy` 始终复制 `practice-three-post.traj`，随所选地图进入部署目录与 jar 备份。年度包仍不带练习场标签或原图。
 
-两项 [Practice Auto](examples/PracticeAuto.md) 直接继承 `RobotOpMode`。原来单点也要跟进父类，看完预览计时和可覆盖的增益读取，才知道自己用的是默认值。现在单点文件内就能看完从取目标到清预览的顺序。三桩入口在启动时取得两个增益。允许两处各写几行预览、调度和清理，路径算法仍只写一份。
+两项 [Practice Auto](examples/PracticeAuto.md) 直接继承 `RobotOpMode`。原来单点也要跟进父类，看完预览计时和可覆盖的增益读取，才知道自己用的是默认值。现在单点文件内就能看完从取目标到清预览的顺序。三桩入口只负责打开和关闭调参通道。允许两处各写几行预览、调度和清理，路径算法仍只写一份。
 
-`PracticeThreePostOpMode` 构造时用 `ChoreoWaypoints.load(NAME)` 读门序，`withTangents` 给对应的门补上切向。只有门间直连受阻需要搜索时才扫描附加禁区。只有 OpMode 知道三桩任务，容器只接线。删 `ThreePostGoal.java`，不引入新类型。只在这条任务上使用桩位、半径、边界和切向。没有额外布置的地图沿用普通门序。保留无效图、坏文件、缺损几何和通行失败的停车出口。
+`PracticeThreePostOpMode` 构造时用 `ChoreoWaypoints.load(NAME)` 读门序，`withTangents` 给对应的门补上切向。每个停车段提交第一门前扫描一次附加禁区，逐门复用。只有 OpMode 知道三桩任务，容器只接线。删 `ThreePostGoal.java`，不引入新类型。只在这条任务上使用桩位、半径、边界和切向。没有额外布置的地图沿用普通门序。保留无效图、坏文件、缺损几何和通行失败的停车出口。
 
-`MotionChecks.validWaypoints` 先查实际门点，连接时查线段，行驶时查实测移动。独立响应调车仍有自己的场地要求。过门通知和试调无需修改。回放从同次选择记录的编辑内容重算。`.traj` 维护点序和约束，地图只留场地几何，删除对应 16 门的 `directions`。按桩心到门的法线取绕桩切线，用邻门确定前进方向。以原轨迹的绕行、门序、净距、时限和六圈判据验证，不能按门号在 Java 中复刻路线。
+`MotionChecks.canStart` 先查实际门点，连接时查线段，行驶时查实测移动。独立响应调车仍有自己的场地要求。过门通知和试调无需修改。回放从同次选择记录的编辑内容重算。`.traj` 维护点序和约束，地图只留场地几何，删除对应 16 门的 `directions`。按桩心到门的法线取绕桩切线，用邻门确定前进方向。以原轨迹的绕行、门序、净距、时限和六圈判据验证，不能按门号在 Java 中复刻路线。
 
 [需求与历次确认](spec.md) · [测试矩阵](test-plan.md) · [验收结果](report.md) · [外部源码与算法取舍](research.md)
 
@@ -163,7 +173,7 @@ var planner = PathfindingAssembly.createPlanner(mode, grid, drive);
 ## 换年需要改什么
 
 - **切换已有年份。** 只改 `world`。例如 `world=2025` 使用 Welded 版型、22 张标签、0.3 m 原图及本场目标。两车、SIM 组合根和判读进程选择一致。年度包带同一份三桩文件，不带练习场地图和标签。
-- **增加尚未建模的年份。** 在 WPILib 已提供对应原生版型的前提下，地图资源增加 `<年份>/layout.properties` 和 `navgrid.json`，核实围栏、尺寸、换边和通行样点。确认原年度练习终点可用，必要时在单点 Auto 内改坐标。通用构建、菜单、规划和跟随无需列年份。没有新赛题事实时不造 2027 参数。
+- **增加尚未建模的年份。** 在 WPILib 已提供对应原生版型的前提下，地图资源增加 `<年份>/layout.properties` 和 `navgrid.json`，核实围栏、尺寸、换边和通行样点。核对当季目标是否可走，换季时在 `FieldConstants` 改坐标。通用构建、菜单、规划和跟随无需列年份。没有新赛题事实时不造 2027 参数。
 - **新增年度碰撞模型。** 当前 [SeasonGeometry](../../simulation/fields/seasons/SeasonGeometry.java) 和三个年度实体类按图纸构造墙、支脚和通道，验收还独立核对接触点及版型。未知年份需提供这部分真实几何和预期数据才能做整场物理验收。导航栅格已按车体膨胀，拿它造碰撞体会重复扣车宽，也会让规划与验收共用同一份错误。保留这项边界，不引入自制实体格式或空场降级。
 
 ## 把让出点放回实际发生的位置
@@ -172,11 +182,11 @@ var planner = PathfindingAssembly.createPlanner(mode, grid, drive);
 
 | 谁决定让出 | 当拍先做的事 | 恢复并检查通过后 |
 | --- | --- | --- |
-| 单点 `awaitRoute`、多点 `awaitSegment` 等候选 | `drive.stop()`，记 `WAITING` | 满 1 s 先超时，否则 `planner.poll`，不按距离跳过搜索 |
+| 单点 `run`、多点 `awaitSegment` 等候选 | `drive.stop()`，记 `WAITING` | 满 1 s 先超时，否则 `planner.poll`，不按距离跳过搜索 |
 | `PathfindThroughPoses.run` 从建轨交给跟随 | `awaitSegment` 交付可用段，命令记录轨迹。仅 `route.multiTurn()` 在此让出 | 创建跟随器、记录生效增益、执行首拍。普通段在交付拍直接做这三件事 |
 | 单点 `run`、多点 `follow` 继续跟随 | 检查参考、按需通知门号、发本拍速度 | 继续 `follower.step`。若上一步已停稳、超时或失败，当拍返回，跳过让出 |
 
-两条命令都直接写 `cycle.yield() → checkMotion(时限)`。让出点是本拍的结束，下一行读到的就是恢复后的输入。预览和启动共用 `canStart`，跟随途中只复查实际会改变的状态。
+两条命令都直接写 `cycle.yield() → checkMotion(时限)`。让出点是本拍的结束，下一行读到的就是恢复后的输入。预览只显示任务，启动时才查 `canStart`，跟随途中只复查实际会改变的状态。
 
 **为什么把多圈分支留在主流程。** 车已拿到路线，何时开始跟随由命令协调。`PathfindThroughPoses.run` 只看段上现成的 `multiTurn()`，不读赛季、桩数和门号。若把这个分支留在 `awaitSegment`，外层还需要一处方法级豁免，读者也要翻到等路函数末尾才能知道什么时候开始发速。若在交接处一律让出，会推迟单点首拍。把 `yield` 放在 `follow` 的循环条件里还会改变首次采样顺序。无需新状态机、循环标志或子命令。
 
@@ -201,7 +211,7 @@ var planner = PathfindingAssembly.createPlanner(mode, grid, drive);
 
 按[精简前 14 个文件](https://github.com/yuhao1118/frc-2027/tree/63f9f20802c29b890bea43196da8ff1a4fa2b698/src/main/java/frc/robot/pathplanning)逐个检查。r18 从 14 份收至 12 份。r20 删任务包装，把近点和远程两处真正相同的速度计算合为一份。
 
-- **一拍速度。** r18 的 `TrajectoryVelocity` 只有跟随器一个调用方，门和相位又由跟随器提供，已删。现在近点和轨迹跟随都需要对位纠偏、合速度与加速度限制。`PoseController.calculate` 只读当前位姿、原生轨迹状态、上拍速度、约束、当拍速度上限和周期。近点的前馈为零。远程提前制动仍由跟随器根据门和相位计算。
+- **一拍速度。** r18 的 `TrajectoryVelocity` 只有跟随器一个调用方，门和相位又由跟随器提供，已删。现在近点和轨迹跟随都需要对位纠偏、合速度与加速度限制。`PoseController.calculate` 只读当前位姿、原生轨迹状态、上拍速度、约束、当拍速度上限和周期。近点的前馈为零。提前制动由 Gate 按出口速度与距离计算。
 - **一段时间。** `SpeedProfile` 的制动和弯速确实有两条路线使用，但只有 `TrajectoryGenerator` 知道创建、限速、削峰、生成的调用次序。删中间对象，生成器直接在本段的原生 `PathPlannerPath` 上完成定时。与此同时把单点平滑和能否选中这条线交给原本就在选路的 `RoutePlanner`。定时不读地图，选路不计算轮力。
 - **日志。** `ExecutionLog` 的预览跨多拍，和启动共用目标、门数、反馈清零。移入命令会把切换菜单的细节写进发速入口，移入 `MotionChecks` 会让运动检查承担菜单生命周期。单独保留。排查停车先看命令的退出条件，需要核对字段时才打开它。
 - **验证分工。** 查单点为何退回原折线，只读 `RoutePlanner` 的候选选择。改两弯之间的削峰，只读 `TrajectoryGenerator`，不改变带门段。改实时反馈公式，只读 `PoseController`。墙角、过门、取消和失效保护仍在原有边界。
@@ -255,84 +265,7 @@ private static double value(JsonObject object, String key) {
 
 [旧的四次转手](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/commands/drive/DriveCommands.java#L18-L60)用 `Motion<I, T>` 把两个辅助都做成 `readInput → resolveTarget → solveVelocity → updateStatus`。直接对位的输入竟然是装箱的当前时间，沿线对位的“目标”其实是误差。三个 `Optional` 同时表示退出和无数据。两个命令从两个不同位置决定超时。生产侧已经在按键时确定联盟与目标，只有持续按住一种用法。
 
-**按住时的行为只读一个命令。** `alignmentCommand` 取一次联盟，未知则原地等待松键。换边后传入 `Pose2d`。命令验证最终点和接近点的场内位置。`atGoal` 给灯效，`settledOnce` 决定首次限时。静止参考与轨迹采样共用[速度公式](examples/GatedTrajectoryFollower.md)。以下是 [DirectDriveToPose](../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java) 的执行方法。
-
-```java
-public void run(Coroutine cycle) {
-  double started = clock.getAsDouble();
-  var target = new PathPlannerTrajectoryState();
-  target.pose = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
-  boolean approaching = !target.pose.equals(finalPose);
-  atGoal = false;
-  Logger.recordOutput("Assist/FinalPose", finalPose);
-
-  if (!insideField(finalPose) || !insideField(target.pose)) {
-    Logger.recordOutput("Assist/Result", "FAULT");
-    return;
-  }
-
-  var controller = new PoseController(Drive.TRANSLATION_KP, Drive.HEADING_KP);
-  var limits =
-      new PathConstraints(
-          Math.min(DriveCommands.MAX_SPEED_MPS, drive.driveModel().maxVelocity()),
-          DriveCommands.ACCELERATION_MPS2,
-          drive.driveModel().maxOmega(),
-          Drive.HEADING_ACCELERATION);
-  var velocity = poseState.getVelocity().toFieldRelative(poseState.getRotation());
-  double stableSince = Double.NaN;
-  boolean settledOnce = false;
-  logTarget(target.pose, approaching);
-
-  while (true) {
-    if (!poseState.precise()) {
-      Logger.recordOutput("Assist/Result", "FAULT");
-      return;
-    }
-
-    if (manualOverride.getAsBoolean()) {
-      Logger.recordOutput("Assist/Result", "MANUAL_OVERRIDE");
-      return;
-    }
-
-    var pose = poseState.getPose();
-    double now = clock.getAsDouble();
-
-    if (approaching && reachedApproach(pose, target.pose)) {
-      target.pose = finalPose;
-      approaching = false;
-      logTarget(target.pose, false);
-    }
-
-    double distance = target.pose.getTranslation().getDistance(pose.getTranslation());
-    double angle = target.pose.getRotation().minus(pose.getRotation()).getRadians();
-    var measured = poseState.getVelocity();
-    boolean within =
-        !approaching
-            && DriveCommands.withinTolerance(
-                distance, angle, Math.hypot(measured.vx, measured.vy), measured.omega);
-
-    stableSince = DriveCommands.stableSince(within, stableSince, now);
-    atGoal = now - stableSince >= DriveCommands.STABLE_SECONDS;
-    settledOnce |= atGoal;
-
-    if (!settledOnce && now - started >= DriveCommands.ALIGN_TIMEOUT_SECONDS) {
-      Logger.recordOutput("Assist/Result", "TIMEOUT");
-      return;
-    }
-
-    velocity =
-        controller.calculate(
-            pose, target, velocity, limits, limits.maxVelocityMPS(), LOOP_PERIOD_SECONDS);
-    drive.runVelocity(velocity.toRobotRelative(pose.getRotation()));
-    Logger.recordOutput("Assist/PositionErrorMeters", distance);
-    Logger.recordOutput("Assist/HeadingErrorRadians", angle);
-    Logger.recordOutput("Assist/AtGoal", atGoal);
-    String status = atGoal ? "SUCCESS" : "RUNNING";
-    Logger.recordOutput("Assist/Result", status);
-    cycle.yield();
-  }
-}
-```
+**按住时的行为只读一个命令。** `alignmentCommand` 取一次联盟，未知则原地等待松键。换边后传入 `Pose2d`。命令验证最终点和接近点的场内位置。`atGoal` 给灯效，`settledOnce` 决定首次限时。静止参考与轨迹采样共用[速度公式](examples/GatedTrajectoryFollower.md)。[DirectDriveToPose.run](../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java) 使用静止参考，直接查当前位姿、接管、到位和超时。前馈为零，`PoseController` 用同一个原生全向控制器完成纠偏。
 
 接近门限仍为 0.10 m、5°。进入最终目标不重置斜坡和 5 s 首次对齐时限。最终稳定沿用 0.05 m、2°、0.10 m/s、0.15 rad/s 持续 0.15 s。到位后按住不退出，被推开仍可纠偏。原测试特意要求“超时那拍再发一次速度”，这次删掉，先看当拍是否刚好稳定，再判超时。所有提前返回均在同一调度拍由 `onExit` 停车。
 
@@ -343,7 +276,7 @@ public void run(Coroutine cycle) {
 | AssistDriveAlongLine 177 | 每拍取一次原始输入和相对目标的横偏、航向。删三个 `Optional`、重复角差、`Result` 和测试读取器。先给驾驶员沿线速度预算，剩余速度给横向，横向上限 1 m/s。接管看目标轴上的原始意图。只有已对齐后又丢线才重新给 5 s |
 | DriveWithHeading 117 | 唯一绑定是 `poseState::getRotation, true`。`run` 开始冻结航向，删除第二构造器、动态目标、布尔开关、`headingTarget` 和重复输入有效性判断。保留健康、最短角、角加速度与原始转向大于 0.15 接管 |
 | TeleopDrive 70 | 删除进入循环前的无条件停车和一次性 `step` 跳转。首拍即按遥控状态、手柄连接决定停车或发速，每次都让出。保留退出停车和默认最低优先级 |
-| 原 PathfindToPose 285 | 单点与多点各自写出[显式等待](examples/PathfindToPose.md)和退出停车。多点只把编辑门交给监听者。沿用 `requirePracticeStation`、接管与调度资源 |
+| 原 PathfindToPose 285 | 单点与多点各自写出[显式等待](examples/PathfindToPose.md)和退出停车。多点只把编辑门交给监听者。从调用者取许可，保留接管与调度资源 |
 | DriveResponse 237 | 删除 `setupVerified` 和首拍前后相同输入的重复准入。保留三种动作、静止、实测走廊、限时、反馈、角度与停车。`DriveResponse` 直接吃 `NavigationGrid`，只读地图查询。见[响应草稿](examples/DriveResponse.md#响应只读真正变化的量) |
 | CharacterizeDrive 150 | 保留 `Options(Mode, Axis, Direction)` 对应的八个入口。删两个匿名枚举子类和抽象 `voltage`。固定 4 V 持续 3 s 或 0.5 V/s 上升至 4 V、8 s 截止，方向只乘一次。保留健康、±6 V 设备口上限、取消与归零 |
 | WheelRadiusCalibration 151 | 删 `fail` 返回布尔只为退出循环的写法。累计值随本次协程存活，`record` 直接写结果。保留同拍四轮和航向、单调时间、30 s、转过 4π、机械耦合修正、四轮有效才完成。取消、故障和超时清部分结果 |
@@ -472,9 +405,9 @@ public Optional<WheelSample> wheelSample(double now) {
 RobotContainer → PathfindingAssembly.createPlanner
   地图 + Drive.robotConfig + 限值 → RoutePlanner
 ControlBindings → DirectDriveToPose → 静止参考 → PoseController.calculate → Drive
-PracticeNavigateToGoalOpMode / Back → target(map) → PathfindToPose
+PracticeNavigateToGoalOpMode / Back → FieldConstants.GOAL → PathfindToPose
 PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindThroughPoses
-单点 run → awaitRoute → 跟随
+单点 run → 首次搜索前核对目标 → 停车等候选 → 跟随
 多点 run → awaitSegment → 仅多圈交付后让出一拍 → follow → 停稳续段
   等路时 RoutePlanner.start → Drive.stop → cycle.yield → checkMotion → RoutePlanner.poll
   跟随时 GatedTrajectoryFollower.step → TrajectorySegment.sample → PoseController.calculate
@@ -483,7 +416,7 @@ PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindTh
   退出由各自的 onExit 执行 Drive.stop + RoutePlanner.cancel
 ```
 
-- **加目标来源。** 赛季代码在 `opmode/auto` 直接给出位姿或门序，正式入口用 `Real…OpMode`。手柄需要同一个点时，复用该入口的坐标。`field` 只提供地图和场地几何。通用的编辑格式归 `input`。没有专用 Practice 服务层。
+- **加目标来源。** 赛季代码在 `opmode/auto` 直接给出位姿或门序，正式入口用 `Real…OpMode`。手柄也要用的当季坐标放在 `field/FieldConstants`。通用的编辑格式归 `input`。没有专用 Practice 服务层。
 - **加算法。** 搜索器接 PathPlanner 的 `Pathfinder`，在 `PathfindingAssembly` 选实例。新曲线或速度算法留在 `planner`，履行 `TrajectorySegment.sample` 的单位、门号和时间约定。更新反馈公式只进 `follower`。连续跟踪移动目标涉及刷新和中断语义，单独评审。
 - **加执行条件。** 起步看 `canStart`，恢复看 `checkMotion`。机器人条件在 `DriveCommands.canNavigate`，几何规则进 `MotionChecks`。只为某趟路线服务的动作由 Auto 注册，只在确认实际过门后通知 Auto。通用库不持有 `Drive`、`Superstructure`、三桩或调度器。
 - **改执行策略。** 多趟顺序、重试与机构等待由 OpMode 的 Java 流程表达。每段等待时限看 `MotionChecks.beginSegment`，停车后续段看 `PathfindThroughPoses`。`execution` 处理检查和记录，不能反过来调度或驱动车。

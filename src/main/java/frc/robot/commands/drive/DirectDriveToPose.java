@@ -4,11 +4,11 @@ package frc.robot.commands.drive;
 
 import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
 
-import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.field.FieldGeometry;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.follower.PoseController;
+import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -18,6 +18,7 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 
@@ -62,20 +63,16 @@ public final class DirectDriveToPose implements Command {
       return;
     }
 
-    var controller = new PoseController(Drive.TRANSLATION_KP, Drive.HEADING_KP);
-    var limits =
-        new PathConstraints(
-            Math.min(DriveCommands.MAX_SPEED_MPS, drive.driveModel().maxVelocity()),
-            DriveCommands.ACCELERATION_MPS2,
-            drive.driveModel().maxOmega(),
-            Drive.HEADING_ACCELERATION);
+    var controller = new PoseController(LOOP_PERIOD_SECONDS);
+    var model = drive.driveModel();
+    var limits = TrajectoryConfig.alignmentLimits(model.maxVelocity(), model.maxOmega());
     var velocity = poseState.getVelocity().toFieldRelative(poseState.getRotation());
     double stableSince = Double.NaN;
     boolean settledOnce = false;
     logTarget(target.pose, approaching);
 
     while (true) {
-      if (!poseState.precise()) {
+      if (RobotState.isEStopped() || !poseState.precise()) {
         Logger.recordOutput("Assist/Result", "FAULT");
         return;
       }
@@ -97,10 +94,9 @@ public final class DirectDriveToPose implements Command {
       double distance = target.pose.getTranslation().getDistance(pose.getTranslation());
       double angle = target.pose.getRotation().minus(pose.getRotation()).getRadians();
       var measured = poseState.getVelocity();
+      double speed = Math.hypot(measured.vx, measured.vy);
       boolean within =
-          !approaching
-              && DriveCommands.withinTolerance(
-                  distance, angle, Math.hypot(measured.vx, measured.vy), measured.omega);
+          !approaching && DriveCommands.withinTolerance(distance, angle, speed, measured.omega);
 
       stableSince = DriveCommands.stableSince(within, stableSince, now);
       atGoal = now - stableSince >= DriveCommands.STABLE_SECONDS;
@@ -114,7 +110,8 @@ public final class DirectDriveToPose implements Command {
       velocity =
           controller.calculate(
               pose, target, velocity, limits, limits.maxVelocityMPS(), LOOP_PERIOD_SECONDS);
-      drive.runVelocity(velocity.toRobotRelative(pose.getRotation()));
+      var robotVelocity = velocity.toRobotRelative(pose.getRotation());
+      drive.runVelocity(robotVelocity);
       Logger.recordOutput("Assist/PositionErrorMeters", distance);
       Logger.recordOutput("Assist/HeadingErrorRadians", angle);
       Logger.recordOutput("Assist/AtGoal", atGoal);

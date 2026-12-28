@@ -2,7 +2,9 @@
 // 交付可用轨迹的当拍开始跟随，等待、取消和定位失效时停车。
 package frc.robot.commands.drive;
 
+import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
 import static frc.robot.pathplanning.execution.ExecutionLog.recordExit;
+import static frc.robot.pathplanning.input.TrajectoryConfig.BUDGET_SECONDS;
 
 import frc.robot.PathfindingAssembly;
 import frc.robot.controls.DriverControls;
@@ -10,12 +12,13 @@ import frc.robot.pathplanning.execution.ExecutionLog;
 import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Status;
+import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.planner.RoutePlanner.Poll;
 import frc.robot.pathplanning.planner.RoutePlanner.Ready;
 import frc.robot.pathplanning.planner.RoutePlanner.Signal;
-import frc.robot.pathplanning.planner.TrajectorySegment;
 import java.util.List;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
@@ -27,29 +30,37 @@ public final class PathfindToPose implements Command {
   private final Pose2d target;
   private final DriverControls controls;
   private final MotionChecks checks;
-  private final ExecutionLog log;
-  private final boolean validTarget;
-  private boolean practiceOnly;
+  public final ExecutionLog log;
+  private final BooleanSupplier permitted;
   // 每次恢复读一次时钟，等路和跟随共用当拍时间。
   private double now;
 
-  public PathfindToPose(PathfindingAssembly robot, String name, Pose2d target) {
-    this(robot, name, target, null);
+  public PathfindToPose(
+      PathfindingAssembly robot, String name, Pose2d target, BooleanSupplier permitted) {
+    this(robot, name, target, permitted, null);
   }
 
   public PathfindToPose(
-      PathfindingAssembly robot, String name, Pose2d target, DriverControls controls) {
+      PathfindingAssembly robot,
+      String name,
+      Pose2d target,
+      BooleanSupplier permitted,
+      DriverControls controls) {
     this.robot = robot;
     this.target = target;
     this.controls = controls;
     checks = new MotionChecks(robot.planner().map(), null);
-    validTarget = checks.validTarget(target);
+    this.permitted = permitted;
     log = new ExecutionLog(name, target, List.of(), controls != null);
   }
 
   @Override
   public void run(Coroutine cycle) {
-    boolean ready = canStart();
+    var state = robot.poseState();
+    boolean ready =
+        (controls == null || !controls.manualOverride())
+            && DriveCommands.canNavigate(robot, permitted)
+            && checks.canStart(state.getPose(), state.getVelocity(), target);
     log.recordStart(ready);
 
     if (!ready) {
@@ -57,18 +68,36 @@ public final class PathfindToPose implements Command {
     }
 
     now = robot.clock().getAsDouble();
-    var config = robot.planner().config();
-    double deadline = now + config.budgetSeconds();
-    var route = awaitRoute(cycle, deadline);
+    double deadline = now + BUDGET_SECONDS;
+    var planner = robot.planner();
+    var start = state.getPose();
+    planner.start(start, target);
+    log.recordPlanning(start);
+    double waitUntil = checks.beginSegment(start, now, deadline);
+    Poll result;
 
-    if (route == null) {
+    do {
+      robot.drive().stop();
+      cycle.yield();
+
+      if (!checkMotion(waitUntil)) {
+        return;
+      }
+
+      result = planner.poll(state.getPose(), state.getVelocity());
+    } while (result == Signal.WAITING);
+
+    if (!(result instanceof Ready(var route))) {
+      recordExit("FAULT");
       return;
     }
 
+    Logger.recordOutput("Pathfinding/Trajectory", route.poses());
+
     // 单点轨迹交付的当拍就能发速。
-    var state = robot.poseState();
-    var follower = new GatedTrajectoryFollower(route, config, config.kpXy(), config.kpHeading());
-    log.recordFeedback(config.kpXy(), config.kpHeading());
+    var controller = new PoseController(LOOP_PERIOD_SECONDS);
+    var follower = new GatedTrajectoryFollower(route, controller);
+    controller.recordFeedback();
 
     while (true) {
       var pose = state.getPose();
@@ -84,50 +113,14 @@ public final class PathfindToPose implements Command {
         return;
       }
 
-      robot.drive().runVelocity(step.fieldRelativeVelocity().toRobotRelative(pose.getRotation()));
+      var robotVelocity = step.fieldRelativeVelocity().toRobotRelative(pose.getRotation());
+      robot.drive().runVelocity(robotVelocity);
       cycle.yield();
 
       if (!checkMotion(deadline)) {
         return;
       }
     }
-  }
-
-  private TrajectorySegment awaitRoute(Coroutine cycle, double deadline) {
-    var state = robot.poseState();
-    var planner = robot.planner();
-    var start = state.getPose();
-    planner.start(start, target);
-    log.recordPlanning(start);
-    double waitUntil = checks.beginSegment(start, now, deadline);
-    Poll result = Signal.WAITING;
-
-    while (result == Signal.WAITING) {
-      robot.drive().stop();
-      cycle.yield();
-
-      if (!checkMotion(waitUntil)) {
-        return null;
-      }
-
-      result = planner.poll(state.getPose(), state.getVelocity());
-    }
-
-    if (!(result instanceof Ready(var route))) {
-      recordExit("FAULT");
-      return null;
-    }
-
-    Logger.recordOutput("Pathfinding/Trajectory", route.poses());
-    return route;
-  }
-
-  private boolean canStart() {
-    var state = robot.poseState();
-    return validTarget
-        && (controls == null || !controls.manualOverride())
-        && DriveCommands.canNavigate(robot, practiceOnly)
-        && checks.startClear(state.getPose(), state.getVelocity());
   }
 
   private boolean checkMotion(double deadline) {
@@ -139,12 +132,8 @@ public final class PathfindToPose implements Command {
     }
 
     var state = robot.poseState();
-    return checks.advanceMotion(
-        DriveCommands.canNavigate(robot, practiceOnly),
-        state.getPose(),
-        state.getVelocity(),
-        now,
-        deadline);
+    boolean available = DriveCommands.canNavigate(robot, permitted);
+    return checks.advanceMotion(available, state.getPose(), state.getVelocity(), now, deadline);
   }
 
   @Override
@@ -156,20 +145,6 @@ public final class PathfindToPose implements Command {
   @Override
   public void onCancel() {
     recordExit("CANCELLED");
-  }
-
-  public void requirePracticeStation() {
-    practiceOnly = true;
-  }
-
-  public boolean preview() {
-    boolean ready = canStart();
-    log.recordPreview(ready);
-    return ready;
-  }
-
-  public void clearPreview() {
-    log.clearPreview();
   }
 
   @Override

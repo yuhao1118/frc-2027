@@ -33,6 +33,7 @@ final class GridSearch {
   private final Pathfinder search;
   private final PathInputsAutoLogged inputs = new PathInputsAutoLogged();
   private final List<Translation2d> margins = new ArrayList<>();
+  private final List<Translation2d> exclusions = new ArrayList<>();
   private Translation2d searchStart;
   private Pose2d searchGoal;
   private String submitError = "";
@@ -47,10 +48,26 @@ final class GridSearch {
     }
   }
 
-  void submit(
-      Translation2d position,
-      Pose2d target,
-      BiPredicate<Translation2d, Translation2d> canTraverse) {
+  // 一段里的所有门共用一份障碍。回放仅消费当拍候选，不访问搜索器。
+  void prepare(BiPredicate<Translation2d, Translation2d> canTraverse) {
+    exclusions.clear();
+
+    if (search == null || canTraverse == null) {
+      return;
+    }
+
+    for (int row = 1; row < map.rows() - 1; row++) {
+      for (int col = 1; col < map.columns() - 1; col++) {
+        var center = map.cellCenter(col, row);
+
+        if (map.isCellFree(col, row) && !canTraverse.test(center, center)) {
+          exclusions.add(center);
+        }
+      }
+    }
+  }
+
+  void submit(Translation2d position, Pose2d target) {
     searchStart = position;
     searchGoal = target;
 
@@ -59,21 +76,12 @@ final class GridSearch {
     }
 
     var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
+
     for (var cell : margins) {
       addObstacle(guards, cell);
     }
-
-    // 只有门间直连失败才需要为搜索排除任务禁区。正常直连不扫描整张图。
-    if (canTraverse != null) {
-      for (int row = 1; row < map.rows() - 1; row++) {
-        for (int col = 1; col < map.columns() - 1; col++) {
-          var center = map.cellCenter(col, row);
-
-          if (map.isCellFree(col, row) && !canTraverse.test(center, center)) {
-            addObstacle(guards, center);
-          }
-        }
-      }
+    for (var cell : exclusions) {
+      addObstacle(guards, cell);
     }
 
     try {
@@ -151,11 +159,16 @@ final class GridSearch {
   Translation2d[] takeCandidate(Translation2d current) {
     var points = inputs.points;
 
-    if (points.length < 2
-        || !map.sharesGridCell(searchStart, points[0])
-        || current.getDistance(searchStart) > MAX_START_DRIFT_METERS
-        || searchGoal.getTranslation().getDistance(points[points.length - 1])
-            > GOAL_TOLERANCE_METERS) {
+    if (points.length < 2 || !searching()) {
+      return null;
+    }
+
+    boolean sameStart =
+        map.sharesGridCell(searchStart, points[0])
+            && current.getDistance(searchStart) <= MAX_START_DRIFT_METERS;
+    double goalError = searchGoal.getTranslation().getDistance(points[points.length - 1]);
+
+    if (!sameStart || goalError > GOAL_TOLERANCE_METERS) {
       return null;
     }
 
@@ -201,11 +214,20 @@ final class GridSearch {
 
       int row = y + side;
 
-      if (!map.isCellFree(x, row)
-          && (map.isCellFree(x - 1, row) || map.isCellFree(x + 1, row))
-          && map.isCellFree(x, y - side)
-          && map.isCellFree(x, y - 2 * side)
-          && map.isCellFree(x, y - 3 * side)) {
+      if (map.isCellFree(x, row)) {
+        continue;
+      }
+
+      boolean corner = map.isCellFree(x - 1, row) || map.isCellFree(x + 1, row);
+      if (!corner) {
+        continue;
+      }
+
+      boolean roomAcross =
+          map.isCellFree(x, y - side)
+              && map.isCellFree(x, y - 2 * side)
+              && map.isCellFree(x, y - 3 * side);
+      if (roomAcross) {
         return true;
       }
     }

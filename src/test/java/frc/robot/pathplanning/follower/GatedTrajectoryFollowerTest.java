@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 
 class GatedTrajectoryFollowerTest {
   private static final double DT = .02;
@@ -42,9 +44,8 @@ class GatedTrajectoryFollowerTest {
 
   private static GatedTrajectoryFollower follower(
       DoubleFunction<PathPlannerTrajectoryState> curve, Gate... gates) {
-    var model = PathfindingRig.model();
-    return new GatedTrajectoryFollower(
-        PathfindingRig.segment(List.of(gates), curve), model, model.kpXy(), model.kpHeading());
+    var segment = PathfindingRig.segment(List.of(gates), curve);
+    return new GatedTrajectoryFollower(segment, new PoseController(DT));
   }
 
   private static GatedTrajectoryFollower stopAt(double time, Pose2d goal) {
@@ -53,22 +54,37 @@ class GatedTrajectoryFollowerTest {
 
   @Test
   void feedbackChangesCorrectionWithoutAdvancingTheReference() {
-    var model = PathfindingRig.model();
     var goal = new Pose2d(0, .04, Rotation2d.fromRadians(.02));
     var reference = sample(goal, 0);
     var segment = PathfindingRig.segment(List.of(stop(1, 0, goal)), t -> reference);
 
-    for (double xy : new double[] {5, 5.5}) {
-      for (double heading : new double[] {5, 4.5}) {
-        var follower = new GatedTrajectoryFollower(segment, model, xy, heading);
+    var backend = new MockTunableBackend();
+    TunableRegistry.registerBackend("/FollowTest", backend);
 
-        follower.step(0, Pose2d.ZERO, ZERO);
-        var step = follower.step(.1, Pose2d.ZERO, ZERO);
+    try (var controller = new PoseController(DT)) {
+      controller.enableTuning("FollowTest");
 
-        assertEquals(reference, step.reference());
-        assertEquals(.04 * xy, step.fieldRelativeVelocity().vy, 1e-9);
-        assertEquals(.02 * heading, step.fieldRelativeVelocity().omega, 1e-9);
+      for (double xy : new double[] {5, 5.5}) {
+        for (double heading : new double[] {5, 4.5}) {
+          backend.setDouble("/FollowTest/KpXy", xy);
+          backend.setDouble("/FollowTest/KpHeading", heading);
+          TunableRegistry.update();
+          assertTrue(controller.start());
+          var follower = new GatedTrajectoryFollower(segment, controller);
+          follower.step(0, Pose2d.ZERO, ZERO);
+          var step = follower.step(.1, Pose2d.ZERO, ZERO);
+
+          assertEquals(reference, step.reference());
+          assertEquals(.04 * xy, step.fieldRelativeVelocity().vy, 1e-9);
+          assertEquals(.02 * heading, step.fieldRelativeVelocity().omega, 1e-9);
+        }
       }
+
+      backend.setDouble("/FollowTest/KpHeading", Double.NaN);
+      TunableRegistry.update();
+      assertFalse(controller.start());
+    } finally {
+      TunableRegistry.reset();
     }
   }
 

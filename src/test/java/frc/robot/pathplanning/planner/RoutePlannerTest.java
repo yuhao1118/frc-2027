@@ -12,8 +12,8 @@ import com.pathplanner.lib.path.Waypoint;
 import frc.robot.Constants.Mode;
 import frc.robot.PathfindingAssembly;
 import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldConstants;
 import frc.robot.field.NavigationFixture;
-import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
 import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.NavigationGrid;
@@ -75,6 +75,7 @@ class RoutePlannerTest {
     var request = List.of(stop);
 
     planner.start(pose(START), request, 0, planner.map()::isSegmentFree);
+    rig.offerLeg();
     var zero = new ChassisVelocities();
 
     assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
@@ -88,6 +89,7 @@ class RoutePlannerTest {
     var request = List.of(stop, goal);
 
     planner.start(pose(START), request, 0, planner.map()::isSegmentFree);
+    rig.offerLeg();
     var zero = new ChassisVelocities();
 
     assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
@@ -100,6 +102,7 @@ class RoutePlannerTest {
 
     var measured = new Translation2d(15.12, 2.7);
     planner.start(pose(measured), request, 1, planner.map()::isSegmentFree);
+    rig.offerLeg();
 
     assertEquals(Signal.WAITING, planner.poll(pose(measured), zero));
 
@@ -116,10 +119,12 @@ class RoutePlannerTest {
     var spin = new Point(pose(GOAL), true, true, 2, 2, 40, null);
     var late = List.of(stop, spin);
     planner.start(pose(START), late, 0, planner.map()::isSegmentFree);
+    rig.offerLeg();
 
     assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
     assertInstanceOf(Ready.class, planner.poll(pose(START), zero));
     planner.start(pose(measured), late, 1, planner.map()::isSegmentFree);
+    rig.offerLeg();
 
     assertEquals(Signal.WAITING, planner.poll(pose(measured), zero));
     assertEquals(Signal.FAILED, planner.poll(pose(measured), zero));
@@ -131,7 +136,7 @@ class RoutePlannerTest {
     var blocked = new Point(pose(new Translation2d(8.25, 4)), true, true, 1, 1, 0, null);
 
     var checks = new MotionChecks(planner.map(), null);
-    assertFalse(checks.validWaypoints(List.of(goal, blocked)));
+    assertFalse(checks.canStart(pose(START), new ChassisVelocities(), List.of(goal, blocked)));
   }
 
   private static Pose2d pose(Translation2d translation) {
@@ -301,10 +306,6 @@ class RoutePlannerTest {
         return base.ready();
       }
 
-      public boolean matches(String name) {
-        return base.matches(name);
-      }
-
       public int rows() {
         return base.rows();
       }
@@ -431,8 +432,7 @@ class RoutePlannerTest {
     var map = NavigationFixture.load("2026", "2026");
     var search = new PathfindingRig(map);
 
-    search.planner.start(
-        pose(new Translation2d(2.25, 4.05)), PracticeNavigateToGoalOpMode.target(map));
+    search.planner.start(pose(new Translation2d(2.25, 4.05)), FieldConstants.GOAL);
     var margins = search.guards.stream().map(pair -> pair.getFirst()).toList();
 
     for (double y : List.of(1.95, 2.25, 2.55)) {
@@ -590,7 +590,7 @@ class RoutePlannerTest {
           start = new Pose2d(5.11639, 3.85910, Rotation2d.ZERO);
         }
 
-        navigate(route, PracticeNavigateToGoalOpMode.target(grid), start);
+        navigate(route, FieldConstants.GOAL, start);
       }
     }
   }

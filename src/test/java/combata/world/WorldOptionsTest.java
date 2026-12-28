@@ -104,7 +104,7 @@ class WorldOptionsTest {
       var definition = FieldDefinition.forWorld(expected.season);
       var options = WorldOptions.parse(Exercise.PATHFIND, props, definition);
 
-      assertEquals(expected.name(), options.layoutId());
+      assertEquals(expected.name(), options.definition().layoutId());
       assertEquals(new Pose2d(2.25, 4.05, Rotation2d.ZERO), options.initialPose());
       assertEquals(
           options.initialPose(),

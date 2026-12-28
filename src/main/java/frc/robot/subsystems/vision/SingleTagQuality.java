@@ -31,12 +31,12 @@ public final class SingleTagQuality {
       double areaPercent,
       double distanceMeters,
       double[][] corners) {
-    return ambiguity >= 0
-        && ambiguity <= MAX_QUALIFIED_AMBIGUITY
-        && areaPercent >= MIN_AREA_PERCENT
-        && areaPercent <= 100
-        && distanceMeters > 0
-        && distanceMeters <= MAX_DISTANCE_METERS
+    boolean unambiguous = ambiguity >= 0 && ambiguity <= MAX_QUALIFIED_AMBIGUITY;
+    boolean visible = areaPercent >= MIN_AREA_PERCENT && areaPercent <= 100;
+    boolean inRange = distanceMeters > 0 && distanceMeters <= MAX_DISTANCE_METERS;
+    return unambiguous
+        && visible
+        && inRange
         && nearGroundOnField(field, pose)
         && AprilTagGeometry.formsQuadrilateral(corners);
   }

@@ -67,13 +67,15 @@ public final class GamePieceState {
 
     for (var source : sources) {
       // computeIfAbsent 保证已注册 key 即使 localPieces 全空也在结果中（发空数组清残影）。
-      byKey.computeIfAbsent(source.key(), k -> new ArrayList<>());
+      var pieces = byKey.computeIfAbsent(source.key(), k -> new ArrayList<>());
       Pose3d anchor = source.robotRelativeAnchor().get();
       Transform3d toAnchor = new Transform3d(anchor.getTranslation(), anchor.getRotation());
 
+      var fieldAnchor = fieldRobot.transformBy(toAnchor);
+
       for (var piece : source.localPieces().get()) {
         Transform3d toPiece = new Transform3d(piece.getTranslation(), piece.getRotation());
-        byKey.get(source.key()).add(fieldRobot.transformBy(toAnchor).transformBy(toPiece));
+        pieces.add(fieldAnchor.transformBy(toPiece));
       }
     }
 

@@ -217,10 +217,7 @@ public final class PathfindScenarios {
     }
 
     s.hold("等待设备与相机预热", CENTER, .75);
-    s.waitFor(
-        "场地基准与起步条件就绪",
-        () -> pose.precise() && (!fromMenu || s.flag("Pathfinding/Ready")),
-        () -> 4.25);
+    s.waitFor("确认定位后尝试启动", pose::precise, () -> 4.25);
     s.enable();
 
     if (!fromMenu) {
@@ -270,10 +267,7 @@ public final class PathfindScenarios {
   public static void blind(SimSession s, PoseState pose) {
     s.select(Mode.AUTO, OPTION);
     s.hold("等待相机预热", CENTER, 2);
-    s.waitFor(
-        "里程计健康但未取得场地基准",
-        () -> pose.healthy() && !pose.precise() && !s.flag("Pathfinding/Ready"),
-        () -> 2);
+    s.waitFor("里程计健康但未取得场地基准", () -> pose.healthy() && !pose.precise(), () -> 2);
     s.enable();
     s.hold("观察拒绝后停车", CENTER, .35);
     s.disable();
@@ -300,8 +294,7 @@ public final class PathfindScenarios {
         "Pathfinding/Result");
     s.select(station, Mode.AUTO, OPTION);
     s.hold("等待设备与相机预热", CENTER, .75);
-    s.waitFor(
-        "检查禁用预览 " + station, () -> pose.precise() && !s.flag("Pathfinding/Ready"), () -> 4.25);
+    s.waitFor("确认定位 " + station, () -> pose.precise(), () -> 4.25);
     s.enable();
     s.waitFor("拒绝本次请求", () -> s.output("Pathfinding/Stage").equals("EXIT"));
     s.hold("观察静止", CENTER, .3);

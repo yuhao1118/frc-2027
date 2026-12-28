@@ -64,24 +64,19 @@ public class Robot extends LoggedOpModeRobot {
 
   // 实车按代号选配置。SIM 和 REPLAY 共用 CombatA 的双电压基线。
   private static Configs configsFor(Mode mode) {
-    DriveConfig drive;
-    VisionConfig vision;
-    LightsConfig lights;
-    ElevatorConfig elevator;
-
     if (mode == Mode.COMBAT_B) {
-      drive = DriveConfig.combatB();
-      vision = VisionConfig.combatB();
-      lights = LightsConfig.combatB();
-      elevator = ElevatorConfig.combatB();
-    } else {
-      drive = DriveConfig.combatA();
-      vision = VisionConfig.combatA();
-      lights = LightsConfig.combatA();
-      elevator = ElevatorConfig.combatA();
+      return new Configs(
+          DriveConfig.combatB(),
+          VisionConfig.combatB(),
+          LightsConfig.combatB(),
+          ElevatorConfig.combatB());
     }
 
-    return new Configs(drive, vision, lights, elevator);
+    return new Configs(
+        DriveConfig.combatA(),
+        VisionConfig.combatA(),
+        LightsConfig.combatA(),
+        ElevatorConfig.combatA());
   }
 
   private void recordMetadata(Configs configs) {

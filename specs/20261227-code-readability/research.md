@@ -1,5 +1,11 @@
 # 代码阅读排查与试调取舍
 
+## 当前依赖的控制与搜索接口
+
+r22 从实际 Gradle 测试 classpath 复查。WPILib 2027.0.0-alpha-8 的 wpimath 包含 PIDController、HolonomicSample，查不到 HolonomicDriveController。PathPlanner 2027.0.0-alpha-4.1 源码包的 `controllers/PPHolonomicDriveController.java` 使用三个 WPILib PID、连续航向和轨迹场地速度，返回车体系。按 10 ms 构造。对照[公开控制器接口](https://pathplanner.dev/api/java/com/pathplanner/lib/controllers/PPHolonomicDriveController.html)，类型以锁定版本为准。
+
+同一源码包 `pathfinding/Pathfinder.java` 和 [LocalADStar](https://pathplanner.dev/api/java/com/pathplanner/lib/pathfinding/LocalADStar.html) 仅能提交和取最近候选。构造起后台线程，空闲会睡 10 ms。实测见报告。不能阻塞调度或将上一次路径直接当作本次结果。
+
 ## 哪些值真的有消费者
 
 **r18，逐方法复读。** 下列链接固定本轮核过的源码。仅比较行为，未在外队工程编译或试车。

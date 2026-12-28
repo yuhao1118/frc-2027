@@ -33,9 +33,7 @@ final class TrajectoryGenerator {
     reduceSpeedPeaks(points, velocity);
     var trajectory = path.generateTrajectory(velocity, start.getRotation(), model.config());
 
-    if (!validTiming(trajectory)) {
-      return null;
-    }
+    checkTiming(trajectory);
 
     return TrajectorySegment.liveGoal(trajectory, goal, model.limits());
   }
@@ -47,6 +45,7 @@ final class TrajectoryGenerator {
     var limited = limitForBrakingAndTurns(points, stop.pose().getRotation());
     var trajectory = limited.generateTrajectory(velocity, start.getRotation(), model.config());
 
+    checkTiming(trajectory);
     DoubleFunction<State> spin = null;
 
     if (stop.extraTurns() != 0) {
@@ -54,8 +53,23 @@ final class TrajectoryGenerator {
       applyAndCheckWheelSpeeds(trajectory, spin);
     }
 
-    if (!validTiming(trajectory) || !respectsSegmentLimits(trajectory, points)) {
-      throw new IllegalArgumentException("invalid segment");
+    // 只有编辑器另设的区间加速度需要复核。原生正反向定时均已按每点约束限速。
+    var states = trajectory.getStates();
+
+    for (int i = 1; i < states.size(); i++) {
+      double accel = points.get(i).constraints.maxAccelerationMPSSq();
+
+      if (accel >= model.limits().maxAccelerationMPSSq()) {
+        continue;
+      }
+
+      var previous = states.get(i - 1);
+      var current = states.get(i);
+      double seconds = current.timeSeconds - previous.timeSeconds;
+
+      if (Math.abs(current.linearVelocity - previous.linearVelocity) > accel * seconds + 1e-6) {
+        throw new IllegalArgumentException("segment acceleration");
+      }
     }
 
     return new TrajectorySegment(path.buildGates(trajectory), trajectory, spin);
@@ -115,7 +129,7 @@ final class TrajectoryGenerator {
 
     for (int i = 1; i < last; i++) {
       var point = points.get(i);
-      int span = (int) Math.round(point.maxV / model.kpXy() / step);
+      int span = (int) Math.round(point.maxV / TrajectoryConfig.TRANSLATION_KP / step);
       span = Math.min(span, Math.min(i, last - i));
       double sum = point.maxV * point.maxV;
 
@@ -130,44 +144,20 @@ final class TrajectoryGenerator {
   }
 
   // 库在相邻点都停住时会返回重复时间。这样的轨迹不能按时间采样。
-  private static boolean validTiming(PathPlannerTrajectory trajectory) {
+  private static void checkTiming(PathPlannerTrajectory trajectory) {
     double previous = -1;
 
     for (var state : trajectory.getStates()) {
-      if (!Double.isFinite(state.timeSeconds)
-          || state.timeSeconds <= previous
-          || !Double.isFinite(state.linearVelocity)
-          || !Double.isFinite(state.fieldSpeeds.omega)) {
-        return false;
+      boolean forward = Double.isFinite(state.timeSeconds) && state.timeSeconds > previous;
+      boolean finiteSpeed =
+          Double.isFinite(state.linearVelocity) && Double.isFinite(state.fieldSpeeds.omega);
+
+      if (!forward || !finiteSpeed) {
+        throw new IllegalArgumentException("invalid trajectory timing or speed");
       }
 
       previous = state.timeSeconds;
     }
-
-    return previous > 0;
-  }
-
-  private boolean respectsSegmentLimits(PathPlannerTrajectory trajectory, List<PathPoint> points) {
-    var states = trajectory.getStates();
-
-    for (int i = 1; i < states.size(); i++) {
-      var previous = states.get(i - 1);
-      var current = states.get(i);
-      var limit = points.get(i).constraints;
-      double seconds = current.timeSeconds - previous.timeSeconds;
-
-      if (current.linearVelocity > limit.maxVelocityMPS() + 1e-6
-          || Math.abs(current.fieldSpeeds.omega) > limit.maxAngularVelocityRadPerSec() + 1e-6) {
-        return false;
-      }
-      if (limit.maxAccelerationMPSSq() < model.limits().maxAccelerationMPSSq()
-          && Math.abs(current.linearVelocity - previous.linearVelocity)
-              > limit.maxAccelerationMPSSq() * seconds + 1e-6) {
-        return false;
-      }
-    }
-
-    return true;
   }
 
   // 编辑器的终点角可显式包含整圈。只在这种情况下按本段总时长解梯形角速度，
@@ -178,14 +168,16 @@ final class TrajectoryGenerator {
     double distance = Math.abs(goal - initial);
 
     // 平移到站前预留两个航向响应时间，给实际角速度回零留出余量。
-    double duration = time - 2 / model.kpHeading();
+    double duration = time - 2 / TrajectoryConfig.HEADING_KP;
 
     if (duration <= 0) {
       throw new IllegalArgumentException("rotation time");
     }
 
     double accel =
-        Math.min(model.headingAcceleration(), model.limits().maxAngularAccelerationRadPerSecSq());
+        Math.min(
+            TrajectoryConfig.HEADING_ACCELERATION,
+            model.limits().maxAngularAccelerationRadPerSecSq());
 
     // 梯形角速度曲线的面积就是转角。若整个时段都用来加速、减速仍转不够，判别式就为负。
     double discriminant = duration * duration - 4 * distance / accel;

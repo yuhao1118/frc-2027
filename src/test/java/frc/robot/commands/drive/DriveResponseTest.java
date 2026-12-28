@@ -47,7 +47,8 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   private DriveResponse start(Maneuver action, FieldGrid grid) {
-    var command = new DriveResponse(action, drive, pose, grid, Timer::getTimestamp);
+    var command =
+        new DriveResponse(action, drive, pose, grid::isPracticeSegmentFree, Timer::getTimestamp);
     scheduler.schedule(command);
     tick();
 

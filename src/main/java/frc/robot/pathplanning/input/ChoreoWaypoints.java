@@ -148,9 +148,8 @@ public final class ChoreoWaypoints {
       var pose = new Pose2d(value(w, "x"), value(w, "y"), new Rotation2d(heading));
 
       if (i > 0) {
-        require(
-            pose.getTranslation().getDistance(result.getLast().pose().getTranslation()) > .02,
-            "duplicate point " + (i + 1));
+        var previous = result.getLast().pose().getTranslation();
+        require(pose.getTranslation().getDistance(previous) > .02, "duplicate point " + (i + 1));
       }
 
       int turns = 0;

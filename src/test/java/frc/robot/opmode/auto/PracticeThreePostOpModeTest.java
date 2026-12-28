@@ -4,6 +4,7 @@ package frc.robot.opmode.auto;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.execution.MotionChecks;
@@ -59,7 +60,10 @@ class PracticeThreePostOpModeTest {
       assertEquals(edited, gates);
       assertTrue(map.ready());
       assertFalse(map.isCellFree(gates.get(3).pose().getTranslation()));
-      assertFalse(new MotionChecks(map, map::clearsPosts).validWaypoints(gates));
+      var origin = new Pose2d(2.25, 4.05, Rotation2d.ZERO);
+      var motion = new MotionChecks(map, map::clearsPosts);
+      assertTrue(map.isCellFree(origin.getTranslation()));
+      assertFalse(motion.canStart(origin, new ChassisVelocities(), gates));
     }
   }
 
@@ -67,13 +71,14 @@ class PracticeThreePostOpModeTest {
   void threePostPlansFromMeasuredStartAndKeepsAllGates() {
     var planner = rig.planner;
 
-    assertTrue(checks.validWaypoints(points));
-
     var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
-    planner.start(start, points, 0, checks::canTraverse);
     var zero = new ChassisVelocities();
+    assertTrue(checks.canStart(start, zero, points));
+    planner.start(start, points, 0, checks::canTraverse);
 
     for (int i = 0; i < points.size(); i++) {
+      assertEquals(i + 1, rig.submitted);
+      rig.offerLeg();
       assertEquals(Signal.WAITING, planner.poll(start, zero));
     }
 
@@ -136,7 +141,7 @@ class PracticeThreePostOpModeTest {
 
     assertTrue(planner.map().isCellFree(post));
 
-    // 从第一根桩的另一侧起步，让首段无法直连，检查真正提交给搜索器的排除格。
+    // 从第一根桩的另一侧起步，检查提交给搜索器的排除格。
     var pose = new Pose2d(start, Rotation2d.ZERO);
     planner.start(pose, points, 0, checks::canTraverse);
 
@@ -150,7 +155,7 @@ class PracticeThreePostOpModeTest {
     assertEquals(Signal.WAITING, planner.poll(pose, new ChassisVelocities()));
 
     planner.cancel();
-    planner.start(pose, PracticeNavigateToGoalOpMode.target(grid));
+    planner.start(pose, FieldConstants.GOAL);
 
     assertEquals(2, rig.submitted);
     assertFalse(rig.excludes(post, .2));

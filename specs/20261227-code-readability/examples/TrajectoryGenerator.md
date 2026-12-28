@@ -1,74 +1,15 @@
 # 先确定可走的形状，再给它分配时间
 
-[方法索引](../plan.md#方法索引) · [验证](../test-plan.md) · [本轮前的设计对照](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/examples/TrajectoryGenerator.md)
-
-[TrajectoryGenerator](../../../src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java) 接收已经选好的点。搜索不需要了解六圈，跟随也不用知道这些点从哪里来。
-
 ## 场边想让第 7 门慢一点
 
-1. 在 Choreo 打开 `practice-three-post`。按实际门号定位编辑点。先改相应的速度或加速度上限，保留停车、方向和整圈约束。机器人读取编辑值，无需生成固定轨迹。
-2. [GatePathBuilder.appendIfValid](../../../src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java) 用全程下标取两端和底盘能力的交集。改一个点可能同时影响进入与离开该门的区间。首个区间的另一端是实测起步点。
-3. 用 `Pathfinding/Passed` 定位门号，比较 `Drive/RequestedVelocity`、`Drive/ExecutableVelocity` 和实测车速。改反馈看[三桩试调](TunableDouble.md)。
-
-```java
-int index = connectedGates();
-var gate = waypoints.get(index);
-var prior = waypoints.get(Math.max(0, index - 1));
-// 区间两端同时限速。即使从中途停车门重新出发，上一门的约束也生效。
-var approach =
-    new PathConstraints(
-        Math.min(limits.maxVelocityMPS(), Math.min(prior.maxSpeed(), gate.maxSpeed())),
-        Math.min(limits.maxAccelerationMPSSq(), Math.min(prior.maxAccel(), gate.maxAccel())),
-        limits.maxAngularVelocityRadPerSec(),
-        limits.maxAngularAccelerationRadPerSecSq());
-```
+在 Choreo 里改这一段的速度或加速度约束。[GatePathBuilder](../../../src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java) 取相邻两门和底盘能力的交集。用 `Pathfinding/Passed` 找到门号，比较实际速度、`Drive/RequestedVelocity` 和 `Drive/ExecutableVelocity`。纠偏另看[调参](TunableDouble.md)。
 
 ## 单点绕障
 
-[RoutePlanner.pollLiveGoal](RoutePlanner.md#远点的轮询) 先选定真正能走的点列。接下来只需读这一段。
-
-```java
-TrajectorySegment buildLiveGoal(
-    List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-  var path = limitForBrakingAndTurns(points, goal.getRotation());
-  reduceSpeedPeaks(points, velocity);
-  var trajectory = path.generateTrajectory(velocity, start.getRotation(), model.config());
-
-  if (!validTiming(trajectory)) {
-    return null;
-  }
-
-  return TrajectorySegment.liveGoal(trajectory, goal, model.limits());
-}
-```
-
-`PathPlannerPath.fromPathPoints` 在原有点上填好弧长和限速，停车点的 `maxV` 为零。`limitForBrakingAndTurns` 从终点反推，读取下一点的 `maxV`，把收紧后的约束写给 PathPlanner。`reduceSpeedPeaks` 只在单点路线处理两弯间的尖峰。它读取同一组上界，不保留一套平行的速度数组。见[双弯对照](../research.md#双弯速度对照)。
+[RoutePlanner](RoutePlanner.md#远点的轮询) 先选定可走的点列。[TrajectoryGenerator](../../../src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java) 从终点反推制动和弯速，单点再用 `reduceSpeedPeaks` 平滑相邻弯道间的速度尖峰。PathPlanner 正向、反向计算都已按每点约束限速，删去了重复核对速度上限的循环。
 
 ## 三桩六圈
 
-[上一版](https://github.com/yuhao1118/frc-2027/blob/ae5e3ffca97e4ca0537e7f6f240eaecaeb99b170/src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java) 把定时与旋转再包成 `Timed`。现在时间表直接用库类型。只有停车点带额外整圈时才要求解梯形角速度，并按实际车头方向检验四轮组合速度。
+[接门](RoutePlanner.md#带门的轮询)后从实测位置复核首边。按原生时间表计算额外六圈的梯形角速度，并检查合成轮速。编辑器额外收紧的区间加速度需要按相邻状态的速度变化量复核。
 
-```java
-TrajectorySegment buildSegmentGoal(
-    GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
-  var points = path.pointsFrom(start);
-  var stop = path.finish();
-  var limited = limitForBrakingAndTurns(points, stop.pose().getRotation());
-  var trajectory = limited.generateTrajectory(velocity, start.getRotation(), model.config());
-
-  DoubleFunction<State> spin = null;
-
-  if (stop.extraTurns() != 0) {
-    spin = solveSpin(trajectory.getTotalTimeSeconds(), start, stop);
-    applyAndCheckWheelSpeeds(trajectory, spin);
-  }
-
-  if (!validTiming(trajectory) || !respectsSegmentLimits(trajectory, points)) {
-    throw new IllegalArgumentException("invalid segment");
-  }
-
-  return new TrajectorySegment(path.buildGates(trajectory), trajectory, spin);
-}
-```
-
-[接门](RoutePlanner.md#带门的轮询)逐门核对净距与方向。等待期间起点有变化，`pointsFrom` 复核改变的首边和第一个转角。点序不变，每道门按点列下标取通过时刻。实际跟随时，[TrajectorySegment.sample](../../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) 沿用库的平移，自转角按当前相位计算。普通段直接返回库样本。总时限由[同一条命令](PathfindToPose.md#等路时先停车)负责。
+相邻点都停车时，原生时间表可能返回重复时间。两种任务都在库边界拒绝不递增的时间和非有限速度。普通段直接采样，额外整圈用 [TrajectorySegment.sample](../../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) 在副本上写连续角度与角速度。

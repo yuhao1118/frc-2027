@@ -191,7 +191,7 @@ public final class ArenaScenario {
     start(session, pose);
     var pad = GamepadState.xbox();
 
-    if (!WorldOptions.read(Exercise.FIELD).world().equals("practice")) {
+    if (!WorldOptions.read(Exercise.FIELD).definition().practice()) {
       session.hold("驶向落地结构", pad.leftStick(0, -.65), 1.45);
       session.hold("倒车脱离", pad.leftStick(0, .42), .82);
       session.hold("停车", pad, .9);

@@ -70,19 +70,17 @@ final class ChassisLog {
     Logger.recordOutput("Simulation/GroundTruth3d", pose);
     Logger.recordOutput("Simulation/TrueVelocity", Sample.velocity(current.car()));
 
-    Logger.recordOutput(
-        "Simulation/Physics/DriveTorqueNm",
-        batch.torques().stream().mapToDouble(Input::driveNm).toArray());
-    Logger.recordOutput(
-        "Simulation/Physics/SteerTorqueNm",
-        batch.torques().stream().mapToDouble(Input::steerNm).toArray());
+    var driveTorqueNm = batch.torques().stream().mapToDouble(Input::driveNm).toArray();
+    Logger.recordOutput("Simulation/Physics/DriveTorqueNm", driveTorqueNm);
+    var steerTorqueNm = batch.torques().stream().mapToDouble(Input::steerNm).toArray();
+    Logger.recordOutput("Simulation/Physics/SteerTorqueNm", steerTorqueNm);
     wheels(current, "Azimuth", WheelState::azimuth);
     wheels(current, "SteerRate", WheelState::steerRate);
 
-    Logger.recordOutput(
-        "Simulation/Arena/Bumper",
-        ArenaLayout.outline(
-            chassis.bumper().length(), chassis.bumper().width(), Sample.bumperPose(current.car())));
+    var bumper = chassis.bumper();
+    var poseAtBumper = Sample.bumperPose(current.car());
+    var outline = ArenaLayout.outline(bumper.length(), bumper.width(), poseAtBumper);
+    Logger.recordOutput("Simulation/Arena/Bumper", outline);
     Logger.recordOutput("Simulation/Physics/MassKg", chassis.massKg());
     Logger.recordOutput("Simulation/Physics/Inertia", chassis.inertia());
     Logger.recordOutput("Simulation/Physics/WheelInertia", chassis.wheelInertia());
@@ -128,8 +126,8 @@ final class ChassisLog {
   }
 
   private static void wheels(Sample current, String key, ToDoubleFunction<WheelState> read) {
-    Logger.recordOutput(
-        "Simulation/Physics/" + key, current.car().wheels().stream().mapToDouble(read).toArray());
+    var samples = current.car().wheels().stream().mapToDouble(read).toArray();
+    Logger.recordOutput("Simulation/Physics/" + key, samples);
   }
 
   private static void contacts(List<Sample> samples) {

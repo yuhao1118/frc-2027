@@ -2,7 +2,10 @@
 // 朝向控制读取底盘位姿估计，转向接管或位姿估计不可用时释放辅助。
 package frc.robot.commands.drive;
 
+import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
+
 import frc.robot.controls.DriverControls.DriveRequest;
+import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -27,6 +30,7 @@ public final class DriveWithHeading implements Command {
   public void run(Coroutine cycle) {
     var heading = poseState.getRotation();
     double omega = poseState.getVelocity().omega;
+    double maxOmega = drive.driveModel().maxOmega();
     Logger.recordOutput("HeadingAssist/Target", heading);
 
     while (true) {
@@ -45,7 +49,7 @@ public final class DriveWithHeading implements Command {
       var rotation = poseState.getRotation();
       var velocity = DriveCommands.robotRelative(input, drive.driveModel(), rotation);
       double error = heading.minus(rotation).getRadians();
-      omega = DriveCommands.headingVelocity(drive, omega, error);
+      omega = PoseController.headingVelocity(omega, error, maxOmega, LOOP_PERIOD_SECONDS);
       velocity.omega = omega;
       drive.runVelocity(velocity);
       Logger.recordOutput("HeadingAssist/ErrorRadians", error);

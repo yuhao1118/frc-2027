@@ -20,6 +20,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 import org.wpilib.hardware.hal.OpModeOption;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
@@ -67,17 +68,14 @@ public final class PathfindChecks {
     // 用日志中的原始网格独立核对门序。不能拿程序自己的 Ready 来决定期望结果。
     var frame = run.before().getLast();
     preview(frame, 16);
-    var map =
-        JsonParser.parseString(frame.data().get("Pathfinding/Map/Json", "")).getAsJsonObject();
-    double size = map.get("nodeSizeMeters").getAsDouble();
-    var cells = new Gson().fromJson(map.get("grid"), boolean[][].class);
+    var occupied = occupiedCells(frame);
     var gates = editorPoints(frame);
     var blocked = new ArrayList<Integer>();
 
     for (int i = 0; i < gates.size(); i++) {
       var p = gates.get(i);
 
-      if (cells[(int) (p.getY() / size)][(int) (p.getX() / size)]) {
+      if (occupied.test(p)) {
         blocked.add(i + 1);
       }
     }
@@ -87,8 +85,7 @@ public final class PathfindChecks {
     }
 
     if (!blocked.isEmpty()) {
-      var p = frame.pose(FUSED);
-      assertFalse(cells[(int) (p.getY() / size)][(int) (p.getX() / size)]);
+      assertFalse(occupied.test(frame.pose(FUSED).getTranslation()));
       denied(run, PathfindScenarios.THREE_POST, 4, true);
       System.out.printf("三桩起点可通行，禁行门 %s，未发速%n", blocked);
       return;
@@ -158,7 +155,7 @@ public final class PathfindChecks {
 
     assertTrue(done.time() - frames.get(init).time() <= 14);
     var goal = new Pose2d(6, 4, Rotation2d.ZERO);
-    expected(received);
+    checkMap(received);
 
     // 轨迹首点必须等于交付当拍的融合位姿。这一拍仍保持停车，下一拍才开始跟随。
     checkStart(run, init, accept + 1);
@@ -276,6 +273,10 @@ public final class PathfindChecks {
     assertTrue(
         find(before, stale, "清空选择", f -> f.data().get("DriverStation/OpModeId", -1L) == 0) < first);
 
+    for (var f : before) {
+      assertNull(f.data().get(OUTPUT + "Ready"), "预览期间不应写启动许可");
+    }
+
     for (var f : before.subList(stale, first)) {
       assertTrue(f.output(PATH + "Name").isEmpty());
       assertEquals(0, candidate(f).length);
@@ -331,7 +332,6 @@ public final class PathfindChecks {
     checkAuto(run, PathfindScenarios.OPTION, 4);
     var preview = run.before().getLast();
     assertEquals(PathfindScenarios.OPTION, preview.output(PATH + "Name"));
-    assertTrue(preview.flag(OUTPUT + "Ready"));
     preview(preview, 0);
     int first =
         find(
@@ -342,29 +342,24 @@ public final class PathfindChecks {
       assertTrue(frame.modelSpeed() < .02);
     }
 
-    success(run, true);
+    singleGoal(run, true);
   }
 
   public static void teleop(SimLog run) {
     run.checkMode("TELEOPERATED", "Teleop");
-    success(run, false);
+    singleGoal(run, false);
     assertTrue(run.active().getLast().modelSpeed() > .05);
   }
 
-  private static void success(SimLog run, boolean fromMenu) {
+  private static void singleGoal(SimLog run, boolean fromMenu) {
     var active = run.active();
     int init = find(active, 0, "寻路启动", f -> f.event(SINGLE, "INITIALIZE"));
     int end = find(active, init, "寻路结束", f -> f.event(SINGLE, "FINISH"));
     var done = active.get(end);
 
-    assertEquals(
-        "SUCCESS",
-        done.output(PATH + "Result"),
-        done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "MapError"));
-    assertEquals(1, active.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
-    assertTrue(done.time() - active.get(init).time() <= 14);
     var first = active.get(init);
-    var target = expected(first);
+    checkMap(first);
+    var target = new Pose2d(15.2, 4, Rotation2d.ZERO);
 
     assertEquals(target, first.pose(PATH + "GoalPose"));
 
@@ -379,6 +374,43 @@ public final class PathfindChecks {
     assertEquals(PathfindScenarios.OPTION, done.output(PATH + "Name"));
     assertEquals(0, done.integer(OUTPUT + "Passed"));
 
+    var occupied = occupiedCells(first);
+
+    if (occupied.test(target.getTranslation())) {
+      assertTrue(first.flag("RealOutputs/RobotState/Pose/Precise"));
+      assertFalse(occupied.test(first.pose(FUSED).getTranslation()));
+      assertFalse(first.flag(OUTPUT + "Ready"));
+      assertEquals("FAULT", done.output(PATH + "Result"));
+      assertEquals(init, end);
+      assertEquals(1, active.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
+
+      for (var frame : active.subList(init, active.size())) {
+        if (!fromMenu && !frame.flag("Driver/Pathfind")) {
+          break;
+        }
+
+        assertEquals(0, candidate(frame).length);
+        assertFalse(hasTrajectory(frame));
+        assertTrue(frame.modelSpeed() < .02);
+        assertEquals(0, frame.integer("RealOutputs/Simulation/Arena/ContactCount"));
+        if (!fromMenu && frame.output("Drive/Request").equals("Velocity")) {
+          zero(frame);
+        } else {
+          assertEquals("Idle", frame.output("Drive/Request"));
+        }
+      }
+
+      System.out.println("终点禁行，未搜索，已停车");
+      return;
+    }
+
+    assertTrue(first.flag(OUTPUT + "Ready"));
+    assertEquals(
+        "SUCCESS",
+        done.output(PATH + "Result"),
+        done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "MapError"));
+    assertEquals(1, active.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
+    assertTrue(done.time() - active.get(init).time() <= 14);
     int accept = find(active, init, "接受首条有效路线", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
     var received = active.get(accept);
 
@@ -391,14 +423,17 @@ public final class PathfindChecks {
         "全程 %.3f s，%.6f → %.6f s%n", done.time() - first.time(), first.time(), done.time());
   }
 
-  private static Pose2d expected(Frame f) {
+  // 从日志原图按格距换算下标，独立于机器人使用的 FieldGrid。
+  private static Predicate<Translation2d> occupiedCells(Frame f) {
+    var source = f.data().get("Pathfinding/Map/Json", "");
+    var map = JsonParser.parseString(source).getAsJsonObject();
+    double size = map.get("nodeSizeMeters").getAsDouble();
+    var cells = new Gson().fromJson(map.get("grid"), boolean[][].class);
+    return p -> cells[(int) (p.getY() / size)][(int) (p.getX() / size)];
+  }
+
+  private static void checkMap(Frame f) {
     String world = f.output("Simulation/Run/World");
-    var goal = new Pose2d(7.25, 4.05, Rotation2d.ZERO);
-
-    if (world.equals("practice")) {
-      goal = new Pose2d(15.2, 4, Rotation2d.ZERO);
-    }
-
     assertTrue(f.flag(OUTPUT + "MapReady"));
     assertTrue(f.flag("Pathfinding/Map/Matched"));
     assertEquals(world, f.data().get("Field/World", ""));
@@ -415,8 +450,6 @@ public final class PathfindChecks {
     } catch (IOException error) {
       throw new UncheckedIOException(error);
     }
-
-    return goal;
   }
 
   private static void checkStart(SimLog run, int init, int accept) {
@@ -447,8 +480,22 @@ public final class PathfindChecks {
       assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
     }
 
-    // 多点的无遮挡区间直接生成曲线，最后一拍不要求收到后台搜索结果。
+    // 三桩逐门取候选。建轨和多圈预检在最后一门收到后完成。
     if (accepted.output(PATH + "Name").equals("practice-three-post")) {
+      var gates = editorPoints(run.before().getLast());
+      int next = 0;
+
+      for (var frame : active.subList(init, accept)) {
+        var raw = candidate(frame);
+
+        if (raw.length > 1
+            && next < gates.size()
+            && raw[raw.length - 1].getDistance(gates.get(next)) <= .001) {
+          next++;
+        }
+      }
+
+      assertEquals(gates.size(), next);
       return;
     }
 
@@ -630,9 +677,9 @@ public final class PathfindChecks {
     String expectedCommand = name.equals(PathfindScenarios.THREE_POST) ? MULTI : SINGLE;
 
     var last = run.before().getLast();
-    expected(last);
+    checkMap(last);
     assertTrue(last.flag("RealOutputs/RobotState/Pose/Healthy"));
-    assertFalse(last.flag(OUTPUT + "Ready"));
+    assertFalse(run.active().getFirst().flag(OUTPUT + "Ready"));
     assertEquals(precise, last.flag("RealOutputs/RobotState/Pose/Precise"));
     assertEquals(
         1, run.active().stream().filter(f -> f.event(expectedCommand, "INITIALIZE")).count());

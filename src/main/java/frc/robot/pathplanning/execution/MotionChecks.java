@@ -35,29 +35,37 @@ public final class MotionChecks {
     return map.isSegmentFree(from, to) && (extraClearance == null || extraClearance.test(from, to));
   }
 
-  public boolean validTarget(Pose2d target) {
+  public boolean canStart(Pose2d pose, ChassisVelocities speed, Pose2d goal) {
+    var target = goal.getTranslation();
     return map.ready()
-        && Double.isFinite(target.getRotation().getRadians())
-        && map.isCellFree(target.getTranslation());
+        && Double.isFinite(goal.getRotation().getRadians())
+        && canTraverse(target, target)
+        && startClear(pose, speed);
   }
 
-  // 构造命令时核一次整条门序，不能先走完第一段才发现下一门被占用。
-  public boolean validWaypoints(List<Point> points) {
-    return map.ready()
-        && !points.isEmpty()
-        && points.getLast().stop()
-        && points.stream()
-            .map(point -> point.pose().getTranslation())
-            .allMatch(p -> canTraverse(p, p));
+  public boolean canStart(Pose2d pose, ChassisVelocities speed, List<Point> waypoints) {
+    if (!map.ready() || waypoints.isEmpty() || !waypoints.getLast().stop()) {
+      return false;
+    }
+
+    // 一次查完整条门序，不能走完第一段才发现下一门被占用。
+    for (var point : waypoints) {
+      var target = point.pose().getTranslation();
+      if (!canTraverse(target, target)) {
+        return false;
+      }
+    }
+
+    return startClear(pose, speed);
   }
 
-  public boolean startClear(Pose2d pose, ChassisVelocities speed) {
+  private boolean startClear(Pose2d pose, ChassisVelocities speed) {
     var start = pose.getTranslation();
 
-    return isFinite(pose, speed)
-        && Math.hypot(speed.vx, speed.vy) <= TrajectoryConfig.SETTLE_SPEED_METERS_PER_SECOND
-        && Math.abs(speed.omega) <= TrajectoryConfig.SETTLE_OMEGA_RADIANS_PER_SECOND
-        && canTraverse(start, start);
+    boolean stopped =
+        Math.hypot(speed.vx, speed.vy) <= TrajectoryConfig.SETTLE_SPEED_METERS_PER_SECOND
+            && Math.abs(speed.omega) <= TrajectoryConfig.SETTLE_OMEGA_RADIANS_PER_SECOND;
+    return stopped && isFinite(pose, speed) && canTraverse(start, start);
   }
 
   /** 每段最多等一秒，停车续段不能延长整趟时限。 */
@@ -101,11 +109,13 @@ public final class MotionChecks {
     // 八字路线可能从反向经过同一门。通过门必须实测向前，停车门已经按低速持稳。
     var gate = step.passedGate();
 
-    if (gate != null
-        && gate.kind() != Kind.SETTLE
-        && !gate.crossingForward(measured.toFieldRelative(pose.getRotation()))) {
-      recordExit("FAULT");
-      return false;
+    if (gate != null && gate.kind() != Kind.SETTLE) {
+      var fieldVelocity = measured.toFieldRelative(pose.getRotation());
+
+      if (!gate.crossingForward(fieldVelocity)) {
+        recordExit("FAULT");
+        return false;
+      }
     }
 
     var target = sample.getTranslation();
