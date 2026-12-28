@@ -46,11 +46,9 @@ corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、
 
 实车 COMBAT_A/B 用各自的生成常量创建原生底盘。REPLAY 使用空 IO，由 AdvantageKit 恢复输入，不创建电机或 Pigeon。
 
-[DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) 的 `checkOutputs` 在装配前核对车型，按电流轴检查模式、电机型号、标定版本、批准记录、安培增益和峰值。桌面场景显式传入输出选项时，[SimMain](../../src/simtest/java/frc/robot/SimMain.java) 在启动框架前调用同一检查，让 Gradle 能收到参数错误。6766-A 实车只确认了行走轴为 Kraken X60。该车转向和 12429-B 两轴型号未核实，拒绝电流模式。TalonFX 只标识控制器。仿真两轴的 [Kraken X60 设置](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java) 只适用于 SIM。当前没有核准的电流候选，默认双电压。
+[DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) 核对车型，复制本车轮组参数。行走和转向的输出单位都必须是电压，生成常量不匹配就停止装配。FOC 开关和电流限幅各自独立。当前没有电流闭环选项，电压增益不能按安培使用。
 
-[DriveAssembly](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) 每次装配复制模块参数，行走峰值匹配打滑电流，转向峰值不得超过定子上限。[DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 启动时逐台读一次整机配置，仅首次返回 `RxTimeout` 时重试一次。输出类型与装配不符立即拒绝启动。双电压只核对各台 Slot0 与下发副本，不额外查询 Pro 许可。读回失败或增益未确认时可普通驾驶，禁止响应试验。
-
-任一轴选择电流时，八台设备都要核验通过。电流轴还要逐台确认 Pro 许可有效，将正负峰值和 Slot0 读数独立对照核准参数。失败时查看启动错误里的设备 ID 和原因，不得沿用电流参数回退到电压。首次下发前即检查反馈时效，首次下发后 100 ms 再查实际模式，运行故障锁存停车。参见[分轴反馈](../reference/logging.md#分轴反馈)与[逐车试验卡](drive-validation.md)。
+原生模块在构造时应用参数。[DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 启动时读八个 Slot0，仅在首次返回 `RxTimeout` 时重试一次。增益无法确认时禁止响应试验，普通驾驶仍检查掉线、复位和供电状态。实车安装信息不能从 TalonFX 型号或 [SIM 电机模型](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java) 推断。
 
 ### 仿真轮组的耦合比
 
@@ -72,7 +70,7 @@ Phoenix DAQ 回调[批量刷新原始信号缓存](ctre-motor-best-practices.md#
 
 ## 4. 后续维护
 
-练习任务在 [Utility](../../src/main/java/frc/robot/opmode/utility/pathfinding/) 组合编辑点和本场几何。新赛季任务按需求在 OpMode 编排，通用规划与跟随接收目标和物理约束。
+练习任务在 [Auto](../../src/main/java/frc/robot/opmode/auto/) 组合编辑点和本场几何。新赛季任务按需求在 OpMode 编排，通用规划与跟随接收目标和物理约束。
 
 质量、惯量、轮径、传动或几何变化后，在 Choreo 更新模型，从实测起点重新验证。
 原始传感器日志可用于重算定位和控制参数，无法替代参数变化后的真实运动验证。

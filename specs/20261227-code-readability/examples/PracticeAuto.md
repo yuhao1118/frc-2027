@@ -1,0 +1,64 @@
+# 菜单项目各自同名，共用一次启动
+
+[方法索引](../plan.md#方法索引) · [验证](../test-plan.md) · [本轮前的设计对照](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/examples/PathfindingOpModes.md)
+
+原先 [PathfindingOpModes](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java) 把两项练习登记成 Utility。读者找 Auto 时看不到这两条路。现在打开 [opmode/auto](../../../src/main/java/frc/robot/opmode/auto) 就能分清哪项任务提供哪种目标。
+
+## 菜单和 Back 分别怎么接入
+
+单点只取地图目标，原生注解就是菜单归属。
+
+```java
+@Autonomous(name = PracticeNavigateToGoalOpMode.NAME)
+public final class PracticeNavigateToGoalOpMode extends PracticePathfindingOpMode {
+  public static final String NAME = "practice-pathfind";
+
+  public PracticeNavigateToGoalOpMode(Robot robot) {
+    super(robot, robot.container().mapGoal());
+  }
+}
+```
+
+两个入口继承包内的 `PracticePathfindingOpMode`。它是 WPILib 生命周期的模板方法，只在三桩覆盖 `readFeedback`。装配与启动如下。
+
+```java
+PracticePathfindingOpMode(Robot robot, RouteGoal goal) {
+  super(robot);
+  defaults = container.pathfinding().planner().config().gains();
+  command = new PathfindToPose(container.pathfinding(), goal, this::readFeedback);
+  command.requirePracticeStation();
+}
+```
+
+```java
+@Override
+public final void start() {
+  super.start();
+  Scheduler.getDefault().schedule(command);
+}
+```
+
+[Back 绑定](../../../src/main/java/frc/robot/controls/ControlBindings.java) 直接给同一命令实测驾驶输入。放开交给 `whileTrue` 取消，手动接管在当前控制链停车。
+
+```java
+if (pathfinding.planner().map().ready()) {
+  controls.enablePathfind();
+  new Trigger(() -> controls.assist() == Assist.PATHFIND)
+      .whileTrue(new PathfindToPose(pathfinding, mapGoal, controls));
+}
+```
+
+## 走一次三桩
+
+1. 装配时 [ThreePostGoal.load](../../../src/main/java/frc/robot/opmode/auto/ThreePostGoal.java) 读取训练地图、编辑门序及切向。它把桩位净距写成通用线段约束，返回 `RouteGoal.through`。地图不匹配或门序不可用时不能开走。
+2. 选中 [PracticeThreePostOpMode](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 才发布两个原生 Tunable。禁用预览只显示目标和就绪情况，不提交动作。
+3. `start` 调用既有 `RobotOpMode` 启动唯一根图，随后调度 `PathfindToPose`。命令在启动时读取反馈一次，再走[同一执行循环](PathfindToPose.md)。三桩穿过 16 个门，车头累计旋转六圈。
+4. 取消后由调度器执行命令清理，关闭入口清预览并撤销 Tunable 发布。再次选择会重新读取实测状态，门号从 0 开始。
+
+## 菜单身份和取消
+
+完整练习场发布两个 Auto，短程或年度场地只发布单点。练习入口调用 `requirePracticeStation`，校验站点、FMS 和急停条件。旧 Utility 名称或编号不做兼容映射。选择错误类型或切换模式不能发车。看[实际 HAL 菜单](../report.md#驾驶站菜单)。
+
+## 两趟谁来串
+
+以后的正式赛题用 `Real…OpMode`。多趟、分支、循环和等待机构在该 OpMode 的 Java 协程里表达。等命令结束后，还要检查需要的门是否真的通过，处理取消、超时和动作拒绝。不能仅凭协程恢复就当作成功。[过门通知](GateEvents.md)展示一条具体请求。

@@ -9,9 +9,9 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ## 动态寻路和地图
 
-完整练习场蓝方可在 Utility → Pathfinding 选择三桩 `practice-three-post`。短程和历年场地只显示单目标。[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。装配时读取固定平移和可选车头，停车点须固定车头。只有停车点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。仅支持可核对的数值常量（m、rad 或 deg、m/s、m/s^2），允许 StopPoint、MaxVelocity、MaxAcceleration。变量、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，修改后重启。软桩半径、中心、边界与各门行进方向（度）见[练习参数](../resources/frc/robot/field/practice.properties)，只约束三桩任务。
+完整练习场蓝方可在 Auto 选择三桩 `practice-three-post`。短程和历年场地只显示单目标。[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。装配时读取固定平移和可选车头，停车点须固定车头。只有停车点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。仅支持可核对的数值常量（m、rad 或 deg、m/s、m/s^2），允许 StopPoint、MaxVelocity、MaxAcceleration。变量、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，修改后重启。软桩半径、中心、边界与各门行进方向（度）见[练习参数](../resources/frc/robot/field/practice.properties)，只约束三桩任务。
 
-实车和 SIM 的蓝方用 Utility → Pathfinding → `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用预览看 `Pathfinding/Ready` 和 `ReadyReason`，启动时再取一次融合位置。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
+实车和 SIM 的蓝方用 Auto → `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用预览看 `Pathfinding/Ready` 和 `RobotState/Pose/Precise`，启动时再取一次融合位置。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
 
 | 启动或构建 | 视觉与定位布局 | 选中的 PathPlanner 原图 | 蓝方练习终点 |
 | --- | --- | --- | --- |
@@ -36,12 +36,12 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 1. 在 [field.properties](../navigation/field.properties) 里用 `world=practice` 并留空 `robotCourse`。短程仅提供单点。桌面用 `-PsimWorld` 和 `-Pcourse` 单独选择场景，不改实车包。
 2. 完整练习场按[现场摆位](../../../simulation/fields/practice/README.md#现场怎样摆)核对三根软桩、标签和朝向。蓝方把车放在可见标签的起点，桌面基准为 (1.20, 4.00, 0°)。机器人不会为预览或启动重置定位。
-3. 选择 Utility → Pathfinding → `practice-three-post`，核对禁用预览。需要修改反馈时按[三桩在线调参](../../../docs/guidance/tuning.md#三桩在线调参)写入。由人启动，观察实际采用值、门序和停车。切出三桩后释放参数。
+3. 选择 Auto → `practice-three-post`，核对禁用预览。需要修改反馈时按[三桩在线调参](../../../docs/guidance/tuning.md#三桩在线调参)写入。由人启动，观察实际采用值、门序和停车。切出三桩后释放参数。
 
 ### 换车和打包
 
-- 用官方 Choreo 打开[本车项目](choreo/practice-v3-6766-a.chor)修改关键点。门的方向和软桩几何在场地参数里维护，由 [ThreePostGoal](../java/frc/robot/opmode/utility/pathfinding/ThreePostGoal.java) 组合到练习目标。
+- 用官方 Choreo 打开[本车项目](choreo/practice-v3-6766-a.chor)修改关键点。门的方向和软桩几何在场地参数里维护，由 [ThreePostGoal](../java/frc/robot/opmode/auto/ThreePostGoal.java) 组合到练习目标。
 - 编辑项目使用 Choreo 2027.0.0-alpha-3。输入 46.2 kg、10.111 kg·m²、轮心 (±0.301361, ±0.301361) m、轮半径 50.8 mm、减速比 6.12245、摩擦系数 1.2。保险杠 0.90 × 0.90 m，Kraken X60 FOC 按 5785 rpm、60 A 估算轴端 1.180 N·m。外廓与电流是练习假设。核对本车实测后再用。
 - `./gradlew build` 只生成本地包。`stageDeploy` 同步选中地图和许可，完整练习额外带一份三桩编辑点。短程或年度包清掉暂存目录里上次的三桩文件。旧 `-PpracticeBuild` 参数直接报错。
 - 现场授权后才可下载。按[场地交接步骤](../../../simulation/fields/practice/README.md#现场怎样摆)核对相机、场地和车身净空。部署不会删除设备上残留的静态文件（`deleteOldFiles=false`），菜单按当次场地筛选。
-- 每次从 `Auto/Name`、`Pathfinding/Source` 和 `Pathfinding/Reason` 核对任务、来源和结果。换车后先查[净空和整车验收](../../../docs/reference/verification-scenarios.md#物理训练场)。
+- 每次从 `Auto/Name`、`Pathfinding/Source` 和 `Pathfinding/Result` 核对任务、来源和结果。换车后先查[净空和整车验收](../../../docs/reference/verification-scenarios.md#物理训练场)。

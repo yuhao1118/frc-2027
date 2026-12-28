@@ -25,9 +25,9 @@
 
 坡脊位于 (12, 7.15)，高约 165 mm，两面各 15°。**仅仿真**，不作为实地坡道施工图。按住右肩键缓慢靠近，再试松开肩键加速。回看时用[车底视图](../../../dashboards/advantagescope/README.md#怎么看出车架在坡上)分辨托底和离地，也可[用软件手柄重跑](../../../docs/reference/verification-scenarios.md#冲坡回中和托底)。寻路练习走平路，无需实搭这座坡。
 
-**从当前位置绕到绿框。** 桌面在 (5,4,0°) 附近启动，蓝方禁用时等视觉确认。在 Utility → Pathfinding 选 `practice-pathfind`，或在手动模式停稳后按住 Back。目标是绿框中心 (15.20,4.00,0°)。柱前冷启动可能看不到足够标签，先开到标签可见处，禁用后确认定位。寻路只用[机器人侧地图](../../../src/main/deploy/README.md#动态寻路和地图)，不读取仿真车身。改实体位置时同步制图，并重跑[绕障和停车](../../../docs/reference/verification-scenarios.md#动态寻路)。
+**从当前位置绕到绿框。** 桌面在 (5,4,0°) 附近启动，蓝方禁用时等视觉确认。在 Auto 选 `practice-pathfind`，或在手动模式停稳后按住 Back。目标是绿框中心 (15.20,4.00,0°)。柱前冷启动可能看不到足够标签，先开到标签可见处，禁用后确认定位。寻路只用[机器人侧地图](../../../src/main/deploy/README.md#动态寻路和地图)，不读取仿真车身。改实体位置时同步制图，并重跑[绕障和停车](../../../docs/reference/verification-scenarios.md#动态寻路)。
 
-**三桩六圈。** 蓝方在 Utility → Pathfinding 选 [`practice-three-post`](../../../src/main/deploy/README.md#三桩练习)，桌面从 `-Dfrc.sim.pose=1.20,4.00,0` 开始。选择项目不会移动车身。表中 S、P、L 是手动驾驶的摆车位置，仅用于开局，不能选择自动路线。
+**三桩六圈。** 蓝方在 Auto 选 [`practice-three-post`](../../../src/main/deploy/README.md#三桩练习)，桌面从 `-Dfrc.sim.pose=1.20,4.00,0` 开始。选择项目不会移动车身。表中 S、P、L 是手动驾驶的摆车位置，仅用于开局，不能选择自动路线。
 
 | 摆位 | 车心 (m) | 桌面启动时可加 |
 | --- | --- | --- |

@@ -1,38 +1,33 @@
 # 实施与复查顺序
 
-Full r10 已获用户批准。[实车与仿真共用寻路](examples/TunableDouble.md#实车与仿真共用一条路径)属于本次设计范围。授权实施、验收和推送 PR，不合入 main，不部署或操作实车。勾选代表完成相应工作与核查，失败、复测和未覆盖范围见[验收报告](report.md)。
+Full r10 已获用户批准，r11 恢复练习入口，r12 精简执行，r13 复查四层与过门事件，r14 按用户选择简化底盘和定位。[实车与仿真共用寻路](examples/TunableDouble.md#从启动到采用)属于本次设计范围。授权实施、验收和推送 PR，不合入 main，不部署或操作实车。勾选代表完成相应工作与核查，失败、复测和未覆盖范围见[验收报告](report.md)。
 
-## 1　先拿到能比较的证据
+## r14　底盘与定位
 
-- [x] FR-1、2、5、7　区分拟议的 r10 目录与仓库现状。记录[目录与走读题](test-plan.md#场边走读)的基线、真实调用方、菜单、资源、场景清单、方法长度和回跳次数。
-- [x] FR-3、4、8　跑当前桌面单点、三桩、三门交接、拒绝、取消、配电。记录原始输入、默认增益、参考、门限与停车，区分固定样本专有与独立断言。
-- [x] FR-5、8　原三桩沿用同进程停用、重新精定位、独立启动与取消检查。先核对可比起点、供电和门序，不靠定位复位或筛掉失败记录证明收益。
-- [x] FR-9　核对[实车限制清单](examples/DriveResponse.md)。按部署打包、输入、启动和故障逐项追，分开记录人为排除、硬件能力和仿真工具。
+- [x] 核对 6328 同版模板、三队做法、设备配置与实际生产调用方。
+- [x] 用户批准 r14 方案，删未投用的电流闭环，保留双电压与真实保护。
+- [x] 修改 IO、车模、估计、确认、发布及相关测试说明。
+- [x] 按[专项验证](test-plan.md#底盘与定位复查)复查两车、故障与定位、调车、整车和回放。
 
-## 2　把赛季输入移出算法库
+## r13　复查四层和真实调用
 
-- [x] FR-2、3、7　按[完整目录](plan.md#文件预算和命名)迁移公开输入。用现有 Grid 实现只读查询，装配传入物理限制和标称增益。`PathfindingAssembly` 和 `RobotContainer` 一起放在机器人侧。`pathplanning/execution` 只接收通用数据，原三包不反向引用。校验两车和 SIM 都有部署图、原图比对、单实例搜索与预热，REPLAY 只恢复。
-- [x] FR-3、7　保留通用 Choreo v3 编辑点与原始输入，由装配直接构造单点。`opmode/utility/pathfinding/ThreePostGoal` 只给三桩附加禁行几何、切向和约束。单点 Utility 与 Back 共享目标。预览不读盘、不决定反馈、不重置。
-- [x] FR-1–3、7　迁移 [RoutePlanner](examples/RoutePlanner.md) 与[定时算法](examples/TrajectoryGenerator.md)。按单次请求、单次刷新、逐门连接、全部预检、只交第一段与放行后重算复核。保留 N+1 窗口和 1 s / 14 s 计时。复用现有案例比对[非零原点](test-plan.md#把同一张地图平移一次)下的候选、提示格、穿障、负坐标和速度。原生搜索仍用原图。
-- [x] FR-1–4、7　用 [TrajectorySegment 与跟随](examples/GatedTrajectoryFollower.md)交回同一拍的参考、速度、状态和事件。检查与日志只读同一份采样。核时间、每门方向、末门动作失败、六圈、组合轮速和制动。从[唯一命令](examples/PathfindToPose.md)一路读到本次停车、动作、撤回和取消。保持两个对位命令与根图原顺序。
-- [x] FR-1、3、4、7　依次核[动作和许可](examples/GateActions.md)、[当拍检查和记录](examples/MotionChecks.md)与[修改落点](plan.md#执行包该不该知道机器人)。保留方向、停稳、失败拦截、替换不误撤、重启清理。按一处速度、一处执行循环和命令预算复查。
+- [x] 逐个核对原有 15 个生产文件。优先使用 WPILib、PathPlanner 已有能力，记录保留核心算法的依据。
+- [x] 对照本轮起点逐文件列出行数和调用变化，收敛相关测试，保留四场双入口、三桩、重启、取消、拒绝、调参和同版回放证据。
 
-## 3　保留两个训练入口，撤掉专用协议
+## r12　精简执行和退出
 
-- [x] FR-1、2、4–6　把单点、三桩合并到 [PathfindingOpModes](examples/PathfindingOpModes.md)。根图归基类，Drive 归唯一命令。寻路只按场地筛选，三项响应随两端打包，回放只用原场地记录，核作用域、裁剪、旧 ID、空 Auto 和 Back。同步 `Pathfinding/Source` 与两个场景名。
-- [x] FR-6、8　在 [ThreePost](examples/TunableDouble.md#从启动到采用) 直接注册、读回并释放两个 ROBUST 数值。只在启动记录原始值、校验有限正数、取一次。撤去相对默认值范围、档位及只改一项的限制。跟随时记实际值。标称计算与安全上限不动，运行期间不换参数。
-- [x] FR-4、5、8　用[原场景和日志](test-plan.md#试调验收)检查两项同改、单项与分批写入、数值溢出、回默认、坏值、冲突、重选、等路中取消与同版 REPLAY。核对是否真正跟随、是否停车，区分启动值与实际值。
-- [x] FR-4–6　迁移[依赖固定路线的独立场景](test-plan.md#借用了固定轨迹的验收)。复核视觉、跨禁用电池、同一 Utility 重启和预览切换。将有价值的固定夹具断言放回现有测试。
-- [x] FR-5、6、8　同一可构建的切换中删除固定登记、跟随器、四份解算资产、旧图和 [8 份专用文件](examples/TunableDouble.md#删除哪些文件改哪几行调用)。撤掉 6 个固定与 5 个试调场景。查无旧协议调用、菜单重定向和多余超时。独立调车和通用 NT、日志工具保留。
-- [x] FR-3、4、6、8、9　同步修改部署 Sync、jar 校验图、入口与备份。按实车模式、完整练习、短程和年度场地复查地图、Back、单点、三桩与 NT。把两处按模式否定实车的断言改为按地图、搜索和回放输入判断。现场结果单独记录。
-- [x] FR-5、9　按[部署配置](examples/DriveResponse.md#短程怎样选择)接入 `robotCourse`。核场地原输入、标签和目标，不移植模拟摆位。去掉响应类及源码排除，复查三个入口和装配的 Grid。原响应、轮径、设备能力与故障测试继续跑。
+- [x] 查两个生产入口、调度器和日志读取方，删独立原因表、状态映射与取消时倒推按键的分支。保持一个命令、一处速度出口、一处退出停车。
+- [x] 对照真实输入检查无效起点、失准、接管、动作、方向和超时。验证两个 Auto、Back、同一进程内重选、调参与同版回放。
 
-## 4　复查与交付
+## r11　恢复两个 Practice Auto
 
-- [x] FR-4　只将 [PowerManager.evaluate](examples/PowerManager.md) 改名为 `updateProtection`，不重排判断。用原测试核电压、电流、恢复和发布时点。
-- [x] FR-2、5–9　按[测试和文档清单](test-plan.md#测试和文档目录对照)同步根规则中 LocalADStar 的适用范围、响应、轮径、两项同改、模块规则、日志、Skill、布局和使用步骤。用改门速、改反馈、换地图、增目标、独立轮径和读旧日志反查入口。
-- [x] FR-1–9　按[运行验证](test-plan.md#获批后的运行顺序)核编译方向、30 项登记、菜单、打包、普通测试、SIM 和同版回放。复查 10 ms 周期、同步峰值和所有失效停车，独立报告平台与硬件空白。
-- [x] FR-1–9　执行[设计自查](../../docs/guidance/software-design.md)和[合入前复核](../../docs/guidance/git-workflow.md#合入前复核)，记录实际文件长度、差异、静态走读、未做的队员试读、失败与复测，在 report.md 附当次 AdvantageScope 截图。旧报告保留原版本事实。
+- [x] FR-1、2、6　恢复两个原生 `@Autonomous` 入口，保留一个执行命令和现有三桩参数。移除临时 Utility 入口，记录 Practice / Real 命名约定。
+- [x] FR-4、5　核对完整练习场、短程、年度场地的真实菜单与重连，验证原生启动、站点保护、取消和 Teleop 接管。
+- [x] FR-3、5、8　核对单点、三桩、在线调参、同进程重启与同版回放，在报告中附上实际菜单和仿真截图。核对构建、打包和 PR 变更。
+
+## r10 及后续复审记录
+
+[原始任务、结果和复测命令](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/tasks.md)保留了固定路线退役、练习入口、调参协议、实车入口和发布检查的历史。r10 的 Utility 归属已由 r11 修正，详细原因见[两项 Auto](examples/PracticeAuto.md)。r10 采用的 23 个类字节码相同的证据只适用于当时的版本。r14 改了底盘实现，重新核对同一输入。
 
 ## 排版复查
 
@@ -46,24 +41,18 @@ Full r10 已获用户批准。[实车与仿真共用寻路](examples/TunableDoub
 
 ## 同进程重启复查
 
-- [x] FR-5、8　逐拍检查开发和验收期间全部 6 份默认 `restart`，分开统计第一趟中止、第二趟启动与完成。NT 试写另计。结果见[同进程三桩重启对照](report.md#同进程三桩重启对照)。
-- [x] 用 `main` 的原三桩 Auto 做对照。两边均在练习场用蓝方、起点 (1.20, 4.00, 0°)、种子 6766、标称 AGM 电池、抓地系数 1、磨损 0，平移与航向增益均为 5。关闭视频流仍保留视觉测量。
+- [x] 保留 r10 的 3/6 和 main 同设置 2/2，包括失败窗口和原版单趟采样间断。重新核实两边使用的启动模式。
+- [x] 原生 Auto 按同样步骤走到第 8 门、取消、人工归位、重新定位与启动。保留 r11、r13、r14 的不同结果，记录下一趟请求号、第一拍门序、故障时刻及原始样本年龄。
+- [x] 复核常规倒车的两次失败。对照原版相同场景、一次成对的 JFR 诊断及失败输入在原版的健康计算。结果和边界见[报告](report.md#同进程三桩重启对照)。未修改任何保护阈值。
 
 ### 怎样复现对照
 
-原版 [restart](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/simtest/java/frc/robot/SimScenario.java#L283-L290) 跑固定穿桩。仅在独立的 `a7a0a66` 工作区改 `src/simtest` 的五份文件，生产代码、场地、物理模型和保护不动。
+1. 当前分支在完整练习场用蓝方、起点 (1.20, 4.00, 0°)、种子 6766、标称 AGM 电池、抓地系数 1、磨损 0、两项增益 5。`./gradlew simAcceptance -PsimWorld=practice -Pscenario=restart -Dfrc.sim.vision.streams=false` 关闭视频流，保留视觉定位。
+2. `main` 的同名场景是固定穿桩。历史对照在单独的 `a7a0a66` 工作区给原三桩接入[相同驾驶站步骤](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/tasks.md#怎样复现对照)，仅临时改 `src/simtest`。只跑原版 `restart` 无法比较。
+3. r14 的同输入核查另在独立的 `a7a0a66` 工作区临时给原版 `DrivePoseEstimatorTest` 输入日志。用 `WPILOGReader` 逐帧读取 `LogTable.getSubtable("Drive/State")`，经 `DriveIOInputsAutoLogged.fromLog` 恢复本拍反馈。将表时间戳从纳秒换算为秒作为时钟，运行原来的 `DrivePoseEstimator.update`。逐拍对照 `RobotState/Pose/Healthy`，不接入相机，不由此推断融合位姿、方向或调度时序相同。9 份日志包含重启成功和中断、两次倒车失败和原版倒车。临时夹具不进项目。
+4. 同版 REPLAY 走[标准入口](../../docs/guidance/acceptance.md#读日志或回放)。把输出与原记录按时间戳和字段核对，`Scheduler/Events` 内的 JSON 对象按内容比较，保留事件数组原顺序。原版完整菜单及旧 `CourseTuning` 的日志契约已退役，没有跨版兼容承诺。
 
-1. 在 [pathfind-three-post](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/simtest/java/frc/robot/SimScenario.java#L168-L171) 接入本版的[重启步骤](../../src/simtest/java/frc/robot/course/PathfindScenarios.java#L136-L181)。仍选 Auto 下的 `practice-three-post`，用 `STANDARD` 和显式起点，避开原版 `RESTART` 的固定摆位。归位复用原版 `AutoScenarios.returnTo`。
-2. 依次检查[中断](../../src/simtest/java/frc/robot/course/PathfindChecks.java#L191)、[归位](../../src/simtest/java/frc/robot/drive/ArenaChecks.java#L180)和[第二趟](../../src/simtest/java/frc/robot/course/PathfindChecks.java#L64)，沿用 [PathClearance](../../src/simtest/java/frc/robot/course/PathClearance.java) 的净距判据。对应替换模式、场景名与原版常量引用。原版没有逐拍增益字段，改查 [Drive 的两个常量](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/subsystems/drive/Drive.java#L31-L32)。本版按跟随帧核对两项实际值。
+## 交付范围
 
-```sh
-# 原版要先临时接入上述步骤。直接运行原版命令只会跑一趟。
-./gradlew --offline --max-workers=2 --console=plain simAcceptance \
-  -PsimWorld=practice -Pscenario=pathfind-three-post \
-  -Dfrc.sim.pose=1.20,4.00,0 -Dfrc.sim.vision.streams=false
-
-# 本版用现成的三桩重启场景，复查时直接读已有日志。
-./gradlew simAcceptance -PsimWorld=practice -Pscenario=restart -Dfrc.sim.vision.streams=false
-```
-
-临时改动与源日志只留本机。复查对比了 `DriveIOPhoenix`、`DriveIOSim`、`DrivePoseEstimator`、`FieldPoseConfirmation`、`PoseState`、`PhoenixSwerve` 和 `PhysicsLoop`。原版与本版含嵌套类型共 23 个类的 `javap -p -c` 输出相同。这个检查只覆盖上述类的指令，不能证明运行时调度相同。
+- [x] 核对 [spec](spec.md)、[逐文件清单](plan.md)、[复查矩阵](test-plan.md)、[调研](research.md)、[带图结果](report.md)与实际源码。原试次与诊断试次分列。
+- [x] 仅更新同一草稿 PR，保留失败与实车未验证说明。合入和实车操作不在本次授权内。

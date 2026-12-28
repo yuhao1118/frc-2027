@@ -1,250 +1,176 @@
-# Utility 选任务，Drive 命令执行一趟
+# Auto 串流程，命令执行一趟，底盘只接速度
 
-Full r10 · [评审入口](spec.md) · [调研](research.md) · [实车与短程](examples/DriveResponse.md) · [在线试调](examples/TunableDouble.md) · [验证](test-plan.md) · [实施顺序](tasks.md)
+[需求与历次确认](spec.md) · [测试矩阵](test-plan.md) · [验收结果](report.md) · [外部源码与算法取舍](research.md)
 
 ## 按任务找入口
 
-**要看选了什么，读 [PathfindingOpModes](examples/PathfindingOpModes.md#菜单和-back-分别怎么接入)。要看车怎么动，读 [PathfindToPose.run](spec.md#先读唯一的速度出口)。** 一趟里等不到路看 `planner`，过门速度看 `follower`，车为何被挡下看 `execution`。`input` 定义共用的数据。
-
-```text
-地图终点 → mapGoal       → 单点 Utility 或 Back ┐
-三桩点列 → threePostGoal → 三桩 Utility         ┴→ PathfindToPose.run 持有 Drive
-          首拍    实测起点 + RouteGoal → RoutePlanner.start / poll → TrajectorySegment
-          每拍    段 + 实测 + 时间 + 启动时确定的反馈 → GatedTrajectoryFollower.step → Step
-          命令    验参考 → 交付过门动作 → 本段结束则停，否则转车体系发速
-          下一段  停车许可通过 → 以当拍实测、原目标、已放行门号重新规划
-```
-
-[完整执行例子](examples/PathfindToPose.md#把一趟车走完)顺着时间读。下表只看编译依赖。`execution` 是 `pathplanning` 的一个独立 Java 包，依赖指向下层，原三包不反向引用它。
-
-| 打开哪里 | 可以依赖 | 到哪里停止 |
+| 想改的事情 | 直接读 | 何时才要往下读 |
 | --- | --- | --- |
-| `pathplanning/input` | WPILib 几何、PathPlanner 配置，Choreo 文件边界另用 Gson 和 AdvantageKit | 不见任何 `frc.robot` 的其他包。文件只提供编辑点，不知道路线和读取时机 |
-| `pathplanning/planner` | `input`、原生 `Pathfinder`、PathPlanner 和既有 AdvantageKit 候选及诊断记录 | 公开 `RoutePlanner` 与只读 `TrajectorySegment`。其余四个实现包内可见，不能发底盘请求 |
-| `pathplanning/follower` | `planner.TrajectorySegment` 的只读门与样本、`input.TrajectoryConfig`、静态线段距离、数学类型 | 公开 `GatedTrajectoryFollower`，每拍只调 `step`。不读规划器、地图、菜单、NT 或日志，不创建线程 |
-| `pathplanning/execution` | 只读 `input`、`TrajectorySegment` 和 `Step`，标准 Java 回调、WPILib 值和现有 AdvantageKit 记录 | 不引用 Drive、输入设备、PoseState、调度器、具体比赛和菜单。不推进跟随、选策略或发速 |
-| `field` | `Grid` 实现栅格查询，场地文件给出边界、点和方向 | 只解释场地数据，不决定练习任务要避开哪根桩 |
-| `opmode/utility/pathfinding` | `PathfindingOpModes` 选目标、调度命令。`ThreePost` 只在本入口读两个数，`ThreePostGoal` 只构建门序 | 目标不取实测起点。模式不接触跟随循环 |
-| `commands/drive` | 命令读本车、启动反馈与当拍实测，调用库，独占 Drive | 不导入 OpMode、三桩或 NT。`Result` 和 `Reason` 在机器人侧 |
-| `RobotContainer`、绑定 | 容器装配与释放资源。`PathfindingAssembly` 配依赖。Back 按原优先级直接绑定命令 | 预览不锁起点，图不可用不绑 Back。绑定不选择训练菜单 |
-
-**为什么撤掉 `practice` 包。** 训练说明用途。分层要回答谁编排、谁能独立执行。[PracticeRoutes](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/opmode/auto/PracticeRoutes.java#L37) 的三桩规则不能单独调度，放在拥有这些规则的训练入口旁。可独立调度的能力是 `PathfindToPose`，从任何合法起点执行一次 `RouteGoal`。地图终点由装配直接生成，不需要 `field/PracticeGoals`。
-
-**为什么保留 `utility/pathfinding`。** 一起阅读的只有[两项菜单](examples/PathfindingOpModes.md)与三桩目标。菜单管选择、启动、参数寿命，三桩几何只给这个任务用。没有单独的训练层、试调层或跨模式服务。轮径、响应和 SysId 沿用各自入口。以后只有正式比赛流程才恢复 `opmode/auto`。
+| 选哪条路、过门触发什么 | [两个 Practice Auto](examples/PracticeAuto.md)、[过门通知](examples/GateEvents.md) | 新的通过条件需要实测位置、速度或方向时再看跟随 |
+| 车为什么等、为什么停 | [PathfindToPose](examples/PathfindToPose.md) | 查看某一条拒绝条件再进 [MotionChecks](examples/MotionChecks.md) |
+| 想缩小过弯速度 | [改第 7 门](examples/TrajectoryGenerator.md) | 先改编辑点。多条路线都超限才动通用算法 |
+| 调跟随误差 | [当前采用的增益](examples/TunableDouble.md) | 需要改变反馈公式才动 `TrajectoryVelocity` |
+| 车已经看见标签，仍不能对位 | [底盘读数](#底盘怎样减掉两次转手) | 先查轮组读数是否新鲜，再查同组相机能否确认 |
+| 加新地图或目标 | [来源与扩展](#把机器人接到库上) | 新目标仍是单点或门序，保持下游不动 |
 
 ## 文件预算和命名
 
-两棵树列全命令、自动、Utility、场地和路径模块，也列出外围接线。省略 `.java`。`=` 原样，`~` 调整，`-` 删除，`+` 新增，`→` 或 `←` 为移动或改名。提案树按阅读顺序排。IDE 按字母排序时，先找与包名相应的 `*Planner / *Follower`。沿用 `pathplanning/AGENTS.md` 首屏标明这两个入口、唯一执行命令和执行判据，不加索引类。
+基线为本轮复审前的 [PR #32 提交](https://github.com/yuhao1118/frc-2027/commit/126cb089d0a79103707beb7f78ad298e2efa43f2)，下表只比较 r11–r14，行数包括 import、空行和注释。数字链接打开改前版本，文件名打开当前版本，已删除的打开原文件。`留` 列出相邻但未改动的库文件。旧版固定路线到 r10 的历史变化另见[原先的目录比较](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/plan.md#文件预算和命名)。
 
 ```text
-当前
-src/main/java/frc/robot/
-├─ Robot  RobotContainer  controls/ControlBindings  subsystems/power/PowerManager
-├─ field/
-│  └─ FieldAssembly  FieldConstants  FieldDefinition  FieldGeometry  FieldTransforms
-├─ commands/drive/
-│  ├─ AssistDriveAlongLine  CharacterizeDrive  DirectDriveToPose  DriveCommands
-│  ├─ DriveResponse  DriveWithHeading  TeleopDrive  WheelRadiusCalibration
-│  ├─ FollowTrajectory                    - 固定样本跟随和 Trial 一起退出
-│  └─ PathfindToPose                      ~ 等路、跟随和续段
+frc/robot/                              复审前 → 当前
+├─ Robot、RobotContainer                  按场地登记原生 Auto，保留唯一装配
 ├─ opmode/
-│  ├─ RobotOpMode  teleop/DriverTeleop    = 根图与手动
-│  ├─ auto/
-│  │  ├─ PracticeNavigateToGoalOpMode    → utility/pathfinding/PathfindingOpModes
-│  │  ├─ PracticeThreePostOpMode         - 三桩并入上项
-│  │  ├─ AutoFactory                      - 拆除固定登记、动态转发和预热混合入口
-│  │  └─ PracticeRoutes                   → opmode/utility/pathfinding/ThreePostGoal
-│  └─ utility/
-│     ├─ CourseOpModes                    - 四项固定训练
-│     ├─ CourseTuning  CourseTuningInputs - 申请、回执与报文输入
-│     ├─ TuningOpModes                    - 专用调参菜单
-│     └─ ResponseOpModes  SysIdOpModes  WheelRadiusOpMode
-└─ pathplanning/
-   ├─ RoutePlanner                        → planner/，移出装配和几何算法
-   ├─ RouteTrajectoryGenerator            → planner/TrajectoryGenerator
-   ├─ GatedTrajectoryFollower             → follower/
-   ├─ TrajectoryConstants                 → input/TrajectoryConfig
-   └─ pathloader/ChoreoPathLoader         → input/ChoreoWaypoints
+│  ├─ utility/pathfinding/                2 → 0，Utility 只保留独立调车
+│  └─ auto/                               0 → 4，两个入口、共享生命周期、三桩门序
+├─ commands/drive/PathfindToPose          540 → 285 行
+├─ pathplanning/                          15 → 14 份，2912 → 2390 行
+│  ├─ input/                              4 → 4，目标、地图、编辑点、约束
+│  ├─ planner/                            6 → 6，选路、构形、定时、交付段
+│  ├─ follower/                           2 → 2，跟随与速度反馈
+│  └─ execution/                          3 → 2，实测检查与记录
+├─ subsystems/drive/                      13 → 10 份，2389 → 1819 行
+└─ robotstate/PoseState                   99 → 112 行，接收唯一快照
 ```
 
-```text
-提案
-src/main/java/frc/robot/
-├─ Robot                                   ~ 菜单筛选、恢复和记录
-├─ RobotContainer                          ~ 连接图、规划器、本车依赖和目标，删除调参服务
-├─ PathfindingAssembly                     + 配置标称参数、搜索和预热，交出本车依赖
-├─ controls/ControlBindings                ~ Back 使用同一地图目标
-├─ field/
-│  ├─ FieldAssembly                         ~ Grid 实现 NavigationGrid，实车和 SIM 共用选图校验
-│  ├─ FieldConstants                        ~ 同一配置读取 world 与 robotCourse
-│  ├─ FieldDefinition                       = 场地定义、桩位与方向
-│  ├─ FieldGeometry                         ~ 线段距离原式移至 NavigationGrid
-│  └─ FieldTransforms                       ~ 只去固定轨迹换边
-├─ subsystems/power/PowerManager           ~ evaluate → updateProtection
-├─ opmode/
-│  ├─ RobotOpMode                           = 唯一根图生命周期
-│  ├─ teleop/DriverTeleop                   = 手动
-│  └─ utility/
-│     ├─ ResponseOpModes                    ~ 三项响应共用，删桌面限定注释
-│     ├─ SysIdOpModes                       = 八项辨识
-│     ├─ WheelRadiusOpMode                  = 轮径
-│     └─ pathfinding/
-│        ├─ PathfindingOpModes              ← 单点、三桩共用调度，三桩读两个 Tunable
-│        └─ ThreePostGoal                   ← 原 PracticeRoutes，三桩门序与净距规则
-├─ commands/drive/
-│  ├─ PathfindToPose                        ~ 唯一寻路命令，启动读一次反馈
-│  ├─ DriveCommands                         ~ 收回对位自己的 1 s 超时，保留 Motion
-│  ├─ AssistDriveAlongLine                  = 沿线
-│  ├─ CharacterizeDrive                     = SysId
-│  ├─ DirectDriveToPose                     = 对位
-│  ├─ DriveResponse                         ~ 同一完整练习场和反馈保护，改文件头
-│  ├─ DriveWithHeading                      = 保向
-│  ├─ TeleopDrive                           = 手动驾驶
-│  └─ WheelRadiusCalibration                = 轮径
-└─ pathplanning/
-   ├─ AGENTS.md                             ~ 公开入口与原始输入边界
-   ├─ execution/
-   │  ├─ MotionChecks                       + 起点、实测、参考、偏差和停稳的判据
-   │  ├─ GateActions                        + 按完整门序绑定动作、许可与撤回
-   │  └─ ExecutionLog                       + 预览、进度、拒因与同步用时
-   ├─ input/
-   │  ├─ RouteGoal                          + 单点或门序，含区间约束和通行规则
-   │  ├─ NavigationGrid                     + 只读几何查询，隔离 FieldAssembly
-   │  ├─ TrajectoryConfig                   ← 标称参数、物理限制和通用门容差
-   │  └─ ChoreoWaypoints                    ← v3 编辑点与约束的读取、缓存和恢复
-   ├─ planner/
-   │  ├─ RoutePlanner                       ← 公开 start / readInputs / poll / cancel
-   │  ├─ TrajectorySegment                  + 公开结果，门、预览、方向与按相位采样
-   │  ├─ GridSearch                         + 搜索输入、格子余量、候选和一次刷新
-   │  ├─ GatePathBuilder                    + 按顺序接门，在停车门切段
-   │  ├─ TrajectoryGenerator                ← 定时、自转、预检，交付第一段
-   │  └─ SpeedProfile                       + 制动、弯速、正推、削峰
-   └─ follower/
-      ├─ GatedTrajectoryFollower            ← 公开 step，独占相位与持稳进度
-      └─ TrajectoryVelocity                 + 反馈、限速与制动，只有不可变增益
-```
-按 `commands/drive + opmode/{auto,utility} + pathplanning` 和新装配统计 Java 文件。当前 26，提案 30。按移动改名不重复计，删 7 加 11。计根模式和 Teleop 为 28 → 32。再含场地 5 份和 4 处外围为 37 → 41。比 r8 少三份试调类。通用库仍有输入 4、规划 6、跟随 2、执行 3。保留场地、资产和已有选项名中的 `practice`，不创建 `frc.robot.practice`。
+### 生产文件
 
-- 同层按角色命名。`<用途>OpMode(s)` 是菜单，复数表示同文件注册多项，`<任务>Goal` 是具体任务。`RouteGoal` 是要求，`RoutePlanner` 负责规划，`TrajectorySegment` 是下一停车段。执行包里的文件直接叫检查、动作和记录，避免每个名字都重复 Pathfinding。
-- 100–250 行是优先目标。[完整草稿测量](research.md#按改后方法复查)训练入口 148 行，命令 362 行，其中前两个方法连读 34 行。保留一份本车拒因与取消顺序。规划器 199 行，建轨 233 行，检查 96 行，动作 65 行。跟随、接门、搜索预计各 180–250 行，解析、速度、记录约 90–200 行。短装配不补行数。
-- `Gate / Sample` 是段的只读值，段的构造器私有，`Timed` 与工厂方法包内可见。`Leg / Section` 只服务建段，`Gains` 属于配置，`Step` 属于跟随器。库只公开调用者需要的入口，不增加统一转发类。
-- 原 `AutoFactory` 去掉固定登记后，预热归装配，选目标归调用者。Back 也能直接用同一构造器。再包一层 `start / poll / step` 的门面会增加跳转或遮住发速条件。
+| 文件 | 改前 | 改后 | 职责与调整 |
+| --- | ---: | ---: | --- |
+| 改 [Robot.java](../../src/main/java/frc/robot/Robot.java) | [253](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/Robot.java) | 248 | 按地图过滤原生菜单，记录双电压配置 |
+| 改 [RobotContainer.java](../../src/main/java/frc/robot/RobotContainer.java) | [368](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/RobotContainer.java) | 367 | 装配地图、练习门序和规划器，周期读取搜索输入 |
+| 改 [commands/drive/PathfindToPose.java](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) | [540](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/commands/drive/PathfindToPose.java) | 285 | 一趟持有 Drive，等路、跟随、送过门通知、退出停车 |
+| 增 [opmode/auto/PracticeNavigateToGoalOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) | — | 15 | 单点菜单，目标取自当前地图 |
+| 增 [opmode/auto/PracticePathfindingOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticePathfindingOpMode.java) | — | 50 | 包内共用禁用预览、启动、关闭和站点检查 |
+| 增 [opmode/auto/PracticeThreePostOpMode.java](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) | — | 131 | 三桩菜单，一次读取两项增益，回放恢复输入 |
+| 增 [opmode/auto/ThreePostGoal.java](../../src/main/java/frc/robot/opmode/auto/ThreePostGoal.java) | — | 85 | 三桩切向、禁入区和门序，随练习任务移到 Auto |
+| 删 [opmode/utility/pathfinding/PathfindingOpModes.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java) | [182](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/opmode/utility/pathfinding/PathfindingOpModes.java) | — | 退役 Utility 路径菜单和临时身份 |
+| 删 [opmode/utility/pathfinding/ThreePostGoal.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/opmode/utility/pathfinding/ThreePostGoal.java) | [85](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/opmode/utility/pathfinding/ThreePostGoal.java) | — | 移至 opmode/auto |
+| 改 [pathplanning/execution/ExecutionLog.java](../../src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java) | [265](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java) | 227 | 只记可观察的输入、阶段、目标、结果和时长 |
+| 删 [pathplanning/execution/GateActions.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/GateActions.java) | [77](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/GateActions.java) | — | 移除测试专用注册表和动作放行协议 |
+| 改 [pathplanning/execution/MotionChecks.java](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) | [112](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) | 94 | 实测移动、参考净距、跟偏和通过方向 |
+| 改 [pathplanning/follower/GatedTrajectoryFollower.java](../../src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) | [319](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) | 227 | 管理相位、停稳和一次过门，交付本拍参考与速度 |
+| 改 [pathplanning/follower/TrajectoryVelocity.java](../../src/main/java/frc/robot/pathplanning/follower/TrajectoryVelocity.java) | [114](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/follower/TrajectoryVelocity.java) | 62 | 前馈、误差反馈、限速和加速度约束 |
+| 改 [pathplanning/input/ChoreoWaypoints.java](../../src/main/java/frc/robot/pathplanning/input/ChoreoWaypoints.java) | [239](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/input/ChoreoWaypoints.java) | 214 | 只读编辑点与区间约束，校验格式和单位 |
+| 改 [pathplanning/input/NavigationGrid.java](../../src/main/java/frc/robot/pathplanning/input/NavigationGrid.java) | [42](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/input/NavigationGrid.java) | 38 | 可行域、网格原点、坐标变换与净距查询 |
+| 改 [pathplanning/input/RouteGoal.java](../../src/main/java/frc/robot/pathplanning/input/RouteGoal.java) | [142](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/input/RouteGoal.java) | 132 | 单点或带门目标及其区间约束 |
+| 留 [pathplanning/input/TrajectoryConfig.java](../../src/main/java/frc/robot/pathplanning/input/TrajectoryConfig.java) | [85](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/input/TrajectoryConfig.java) | 85 | 保留物理限值、增益和独立预算 |
+| 改 [pathplanning/planner/GatePathBuilder.java](../../src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java) | [315](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java) | 285 | 按门接段，直连受阻才绕行，按停车门分段 |
+| 改 [pathplanning/planner/GridSearch.java](../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) | [325](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/planner/GridSearch.java) | 280 | LocalADStar 坐标转换、候选读取与检验 |
+| 改 [pathplanning/planner/RoutePlanner.java](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) | [265](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) | 203 | 按目标选建段算法，管理一趟请求 |
+| 改 [pathplanning/planner/SpeedProfile.java](../../src/main/java/frc/robot/pathplanning/planner/SpeedProfile.java) | [161](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/planner/SpeedProfile.java) | 135 | 制动、弯速、抑制尖峰和原生时间参数化 |
+| 改 [pathplanning/planner/TrajectoryGenerator.java](../../src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java) | [307](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/planner/TrajectoryGenerator.java) | 283 | 生成、校验段并求多圈朝向 |
+| 改 [pathplanning/planner/TrajectorySegment.java](../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) | [144](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) | 125 | 近点、实时和门段共用采样接口 |
+| 改 [robotstate/PoseState.java](../../src/main/java/frc/robot/robotstate/PoseState.java) | [99](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/robotstate/PoseState.java) | 112 | 保留一份快照，统一发布与预测 |
+| 改 [subsystems/drive/Drive.java](../../src/main/java/frc/robot/subsystems/drive/Drive.java) | [426](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/Drive.java) | 371 | 实测起步，单次生成轮力和速度，直接交付定位快照 |
+| 改 [subsystems/drive/DriveAssembly.java](../../src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) | [153](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveAssembly.java) | 112 | 核对车型和电压单位，创建本车私有轮组副本 |
+| 改 [subsystems/drive/DriveConfig.java](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) | [282](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveConfig.java) | 145 | 保留车型参数，取消未投用的分轴电流策略 |
+| 改 [subsystems/drive/DriveIO.java](../../src/main/java/frc/robot/subsystems/drive/DriveIO.java) | [203](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveIO.java) | 186 | 保留测量、限流和反馈，去掉无生产者的故障字段 |
+| 留 [subsystems/drive/DriveIOCombatA.java](../../src/main/java/frc/robot/subsystems/drive/DriveIOCombatA.java) | [18](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveIOCombatA.java) | 18 | 保持 A 车接线 |
+| 留 [subsystems/drive/DriveIOCombatB.java](../../src/main/java/frc/robot/subsystems/drive/DriveIOCombatB.java) | [18](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveIOCombatB.java) | 18 | 保持 B 车接线 |
+| 改 [subsystems/drive/DriveIOPhoenix.java](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) | [618](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) | 473 | 一次核对电压增益，缓存实际采样并提交轮组请求 |
+| 留 [subsystems/drive/DriveIOSim.java](../../src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) | [40](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) | 40 | 保持原生模拟设备端 |
+| 改 [subsystems/drive/DrivePoseEstimator.java](../../src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java) | [357](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java) | 285 | 一份曝光历史，一次给出完整快照 |
+| 删 [subsystems/drive/DriveStateSnapshot.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveStateSnapshot.java) | [28](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/DriveStateSnapshot.java) | — | 合并到 PoseState.Snapshot |
+| 改 [subsystems/drive/FieldPoseConfirmation.java](../../src/main/java/frc/robot/subsystems/drive/FieldPoseConfirmation.java) | [152](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/FieldPoseConfirmation.java) | 171 | 同组互证、初始化、累计和失效 |
+| 删 [subsystems/drive/MotorModels.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/MotorModels.java) | [21](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/MotorModels.java) | — | 电机模型归唯一使用处 Drive.robotConfig |
+| 删 [subsystems/drive/VisionConvergence.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/VisionConvergence.java) | [73](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/subsystems/drive/VisionConvergence.java) | — | 两个曝光计数归 FieldPoseConfirmation |
+| 合计 34 → 32 份 | 6828 | 5502 | 减少 1326 行 |
+
+以上统计含 `Robot`、`RobotContainer` 和迁移的菜单。只数命令和四包为 3452 → 2675 行。底盘加 `PoseState` 为 2488 → 1931 行。两个菜单各有公开同名类，菜单相关代码合计增加 14 行。三桩目标换包，行数不变。定位确认从两份 225 行收成一份 171 行。
+
+**长度取舍。** 100–250 行是优先区间。`PathfindToPose` 的退出、取消与循环同读。`GridSearch` 把异步候选、记录与坐标变换留在同一边界。`GatePathBuilder` 的路径片段只服务这一条门序，`TrajectoryGenerator` 必须一起检查时间、整圈转角和组合轮速。`DrivePoseEstimator` 同时维护历史和重置断点。这五份各 280–285 行。`Drive` 和 `DriveIOPhoenix` 更长。前者保留唯一资源和输出入口，后者集中原生回调、慢信号、限流和关闭顺序。没有把校验挪到新文件，也没有为凑行数把分支写到一行。
+
+### 受影响的普通测试与夹具
+
+| 文件 | 改前 | 改后 | 职责与调整 |
+| --- | ---: | ---: | --- |
+| 改 [RobotContainerTest.java](../../src/test/java/frc/robot/RobotContainerTest.java) | [1098](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/RobotContainerTest.java) | 1102 | 实际调度、菜单、站点和根图收到过门请求 |
+| 改 [commands/drive/PathfindToPoseTest.java](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) | [567](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) | 465 | 取消、拒绝、门序、续段和反馈只读一次 |
+| 增 [opmode/auto/ThreePostGoalTest.java](../../src/test/java/frc/robot/opmode/auto/ThreePostGoalTest.java) | — | 151 | 随三桩目标迁移，检查编辑点和禁入区 |
+| 删 [opmode/utility/pathfinding/ThreePostGoalTest.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/opmode/utility/pathfinding/ThreePostGoalTest.java) | [159](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/opmode/utility/pathfinding/ThreePostGoalTest.java) | — | 移至 opmode/auto |
+| 改 [pathplanning/follower/GatedTrajectoryFollowerTest.java](../../src/test/java/frc/robot/pathplanning/follower/GatedTrajectoryFollowerTest.java) | [329](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/pathplanning/follower/GatedTrajectoryFollowerTest.java) | 300 | 真实门、相位、停车和多圈 |
+| 改 [pathplanning/planner/PathfindingRig.java](../../src/test/java/frc/robot/pathplanning/planner/PathfindingRig.java) | [127](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/pathplanning/planner/PathfindingRig.java) | 125 | 沿用原整车依赖 |
+| 改 [pathplanning/planner/RoutePlannerTest.java](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java) | [756](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java) | 701 | 搜索候选、负坐标、弯速、停车续段 |
+| 改 [robotstate/GamePieceStateFixture.java](../../src/test/java/frc/robot/robotstate/GamePieceStateFixture.java) | [280](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/robotstate/GamePieceStateFixture.java) | 280 | 沿用 PoseState 的新快照 |
+| 改 [robotstate/GamePieceStateTest.java](../../src/test/java/frc/robot/robotstate/GamePieceStateTest.java) | [338](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/robotstate/GamePieceStateTest.java) | 338 | 直接交付一份快照 |
+| 改 [robotstate/PoseStateTest.java](../../src/test/java/frc/robot/robotstate/PoseStateTest.java) | [84](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/robotstate/PoseStateTest.java) | 83 | 快照、发布和预测 |
+| 改 [subsystems/drive/DriveControlTest.java](../../src/test/java/frc/robot/subsystems/drive/DriveControlTest.java) | [622](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/subsystems/drive/DriveControlTest.java) | 60 | 保留双电压、车型、四角副本和增益回读 |
+| 改 [subsystems/drive/DrivePoseEstimatorTest.java](../../src/test/java/frc/robot/subsystems/drive/DrivePoseEstimatorTest.java) | [538](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/subsystems/drive/DrivePoseEstimatorTest.java) | 537 | 实际曝光分组、历史与失效，新增跨 ±π 插值 |
+| 改 [subsystems/drive/DriveStatePublishTest.java](../../src/test/java/frc/robot/subsystems/drive/DriveStatePublishTest.java) | [91](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/subsystems/drive/DriveStatePublishTest.java) | 92 | 验证融合之后及重置时发布 |
+| 改 [subsystems/drive/FieldPoseConfirmationTest.java](../../src/test/java/frc/robot/subsystems/drive/FieldPoseConfirmationTest.java) | [162](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/subsystems/drive/FieldPoseConfirmationTest.java) | 175 | 两类确认的时间、次数和冲突 |
+| 删 [subsystems/drive/VisionConvergenceTest.java](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/subsystems/drive/VisionConvergenceTest.java) | [52](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/subsystems/drive/VisionConvergenceTest.java) | — | 必要边界并入场地确认测试 |
+| 改 [subsystems/vision/VisionTest.java](../../src/test/java/frc/robot/subsystems/vision/VisionTest.java) | [429](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/subsystems/vision/VisionTest.java) | 432 | 按生产批次提交曝光 |
+| 改 [support/FakeDriveIO.java](../../src/test/java/frc/robot/support/FakeDriveIO.java) | [93](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/test/java/frc/robot/support/FakeDriveIO.java) | 90 | 提供四轮读数，收回测试专用速度推算 |
+| 合计 16 → 15 份 | 5725 | 4931 | 减少 794 行 |
+
+### 整车场景
+
+| 文件 | 改前 | 改后 | 职责与调整 |
+| --- | ---: | ---: | --- |
+| 改 [SimMain.java](../../src/simtest/java/frc/robot/SimMain.java) | [114](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/simtest/java/frc/robot/SimMain.java) | 107 | 撤销试验性输出模式入口 |
+| 改 [SimScenario.java](../../src/simtest/java/frc/robot/SimScenario.java) | [252](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/simtest/java/frc/robot/SimScenario.java) | 251 | 更新原生 Auto 的场景标识 |
+| 改 [course/PathfindChecks.java](../../src/simtest/java/frc/robot/course/PathfindChecks.java) | [889](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/simtest/java/frc/robot/course/PathfindChecks.java) | 886 | 检查实际结果、净距、门序和退出，删原因转译 |
+| 改 [course/PathfindScenarios.java](../../src/simtest/java/frc/robot/course/PathfindScenarios.java) | [378](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/simtest/java/frc/robot/course/PathfindScenarios.java) | 380 | 读 HAL 菜单、原生选择与重连，按真实状态报告超时 |
+| 改 [drive/CalibrationChecks.java](../../src/simtest/java/frc/robot/drive/CalibrationChecks.java) | [270](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/simtest/java/frc/robot/drive/CalibrationChecks.java) | 269 | 保留实际反馈、复位和停车核查 |
+| 合计 5 → 5 份 | 1903 | 1893 | 减少 10 行 |
+
+`gradle/simtest.gradle` 同步原生场景名和退役参数。菜单发布、实际场地、日志和调车读法同步到根导航、对应包规则及操作指南。无新增运行依赖、生成文件、常驻线程或验收框架。新增的 PNG 是本次报告引用的 AdvantageScope 原图。
 
 ## 把机器人接到库上
 
-原 [RoutePlanner.create](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/pathplanning/RoutePlanner.java#L185) 要知道 Mode、场地和 Drive。[TrajectoryConstants](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/pathplanning/TrajectoryConstants.java#L23) 从 Drive 读增益，生成器另取加速度。在 `PathfindingAssembly.createPlanner` 一处把本车翻译为数据。`TrajectoryConfig.fromDriveLimits` 只收库类型和数值，按原轮力、质量、惯量及半径公式算 `limits()`，代替 `SpeedProfile.Model`。14 s 是机器人传入的任务预算。
-
-```java
-// PathfindingAssembly。Search 持有延迟创建的唯一 LocalADStar。
-public static RoutePlanner createPlanner(Mode mode, NavigationGrid grid, Drive drive) {
-  var chassis = drive.driveModel();
-  var config = TrajectoryConfig.fromDriveLimits(
-      Drive.robotConfig(chassis), chassis.maxVelocity(), chassis.maxOmega(),
-      chassis.maxSteerRate(), Drive.HEADING_ACCELERATION,
-      new Gains(Drive.TRANSLATION_KP, Drive.HEADING_KP), ROUTE_TOTAL_SECONDS);
-  Pathfinder search = null;
-  if (grid.ready() && mode != Mode.REPLAY) search = Search.INSTANCE;
-  var planner = new RoutePlanner(grid, config, search);
-  if (search != null) {
-    var sample = planner.warmUp();
-    new GatedTrajectoryFollower(sample, config, config.gains())
-        .step(0, Pose2d.ZERO, new ChassisVelocities());
-  }
-  return planner;
-}
+```text
+RobotContainer → PathfindingAssembly.createPlanner
+  地图 + Drive.robotConfig + 限值 → RoutePlanner
+  三桩编辑点 + 场地几何 → ThreePostGoal → RouteGoal
+PracticeNavigateToGoalOpMode / PracticeThreePostOpMode / ControlBindings
+  → PathfindToPose.run → awaitRoute → RoutePlanner.start / poll
+  → follow → GatedTrajectoryFollower.step → TrajectorySegment.sample
+                                          → TrajectoryVelocity.calculate
+  → MotionChecks.advanceReference → 可选的过门通知 → Drive.runVelocity
+  → awaitNextCycle → 重新读取本拍输入
+  → onExit → Drive.stop + RoutePlanner.cancel
 ```
 
-[RobotContainer.create](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/RobotContainer.java#L198) 在原位置用 `FieldAssembly.loadGrid(mode, layout)`，把这张图与 `PathfindingAssembly.createPlanner(mode, grid, drive)` 一起交给 `Modules`。`RobotContainer` 构造器只连线。下面五个参数由两项训练和 Back 共用。现在只写一次，测试可照旧注入 `PathfindingRig`。
-
-```java
-// RobotContainer 构造器。原 autoFactory、courseTuning 两处都撤掉。
-planner = modules.planner();
-pathfinding = new PathfindingAssembly(drive, poseState, this::alliance, now(), planner);
-grid = modules.grid();
-mapGoal = RouteGoal.toPose(PathfindingOpModes.MAP_GOAL, grid.goal());
-threePostGoal = ThreePostGoal.load(grid, new ChoreoWaypoints());
-lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
-ControlBindings.install(controls, field, lights, superstructure, pathfinding, mapGoal);
-```
-`PathfindingAssembly` 是装配记录，字段为 `drive / poseState / alliance / clock / planner`，不存目标或运行进度。`ControlBindings.install` 从同一装配拿原依赖。调度前 `drive.publishState()` 紧接 `planner.readInputs()`。`navigationGrid()` 直接向响应命令返回 `grid`，避免从 `planner.map()` 向下转型。装配测试须确认 `modules.grid() == planner.map()`，目标、检查、搜索与响应使用同一对象。`FieldAssembly.Grid implements NavigationGrid`，库只需要以下查询。
-
-```java
-public interface NavigationGrid {
-  boolean ready();
-  boolean matches(String layout);
-  int rows();
-  int columns();
-  Translation2d cellCenter(int column, int row);
-  boolean sharesGridCell(Translation2d a, Translation2d b);
-  boolean isCellFree(int column, int row);
-  boolean isCellFree(Translation2d point);
-  boolean isSegmentFree(Translation2d a, Translation2d b);
-}
-```
-`matches(layout)` 由原图的 `matches(layout, "")` 校验就绪、布局和完整场地。短程不匹配三桩。没有 `goal / definition / posts / directions / course`。原 [distanceToSegment](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/field/FieldGeometry.java#L26) 移为这个接口的静态几何方法，上面只列实例查询。保留退化线段分支和原测试。无第二份栅格、地图副本或转发适配器。
-
-## 从真实输入到两种目标
-
-[原 PracticeRoutes.threePost](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/opmode/auto/PracticeRoutes.java#L37) 计算切向与软桩净距。[原 RoutePlanner.canTraverse](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/pathplanning/RoutePlanner.java#L247) 再判空决定是否查桩。现在由 `opmode/utility/pathfinding/ThreePostGoal` 解释任务规则。单点直接用 `grid.goal()`，短程和年度照旧可用，不需三桩文件。
-`PathfindingOpModes.MAP_GOAL` 和 `ThreePostGoal.NAME` 是 `practice-pathfind` 和 `practice-three-post`。两台车均打包菜单类。选图决定是否显示三桩，地图有效才装 Back。[三项响应](examples/DriveResponse.md)在两端保留同一入口与保护。[部署、菜单和回放](examples/TunableDouble.md#实车与仿真共用一条路径)。
-
-```java
-// opmode/utility/pathfinding/ThreePostGoal
-public static RouteGoal load(Grid grid, ChoreoWaypoints editor) {
-  var unavailable = RouteGoal.through(NAME, "", List.of());
-  if (!grid.matches(FieldAssembly.PRACTICE)) return unavailable;
-  var gates = editor.load(NAME);
-  var field = grid.definition();
-  if (gates.isEmpty() || field.posts().size() != 3 || field.directions().size() != gates.size())
-    return unavailable;
-  var tangents = field.directions().stream().map(Rotation2d::fromDegrees).toList();
-  BiPredicate<Translation2d, Translation2d> clear = (a, b) -> {
-    if (!inside(a, field.bounds()) || !inside(b, field.bounds())) return false;
-    for (var post : field.posts()) {
-      if (NavigationGrid.distanceToSegment(post, a, b) < CLEARANCE_METERS + field.postRadius())
-        return false;
-    }
-    return true;
-  };
-  return RouteGoal.through(NAME, FieldAssembly.PRACTICE, gates, tangents,
-      excludedCells(grid, clear), clear);
-}
-// pathplanning/input/RouteGoal。toPose 和普通门序的额外判据恒为真。
-public boolean canTraverse(NavigationGrid map, Translation2d a, Translation2d b) {
-  return map.isSegmentFree(a, b) && allowsSegment.test(a, b);
-}
-```
-
-**原始数据和路线决定分开。** [practice.properties](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/resources/frc/robot/field/practice.properties#L12) 的桩位、半径、边框与方向数组仍随 `Pathfinding/Map/Practice` 恢复。[FieldDefinition.navigation](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/field/FieldDefinition.java#L156) 保留既有格式校验，未承诺整个 `field` 无赛季数据。只有 `ThreePostGoal` 把角度逐项配给门，选择软桩净距、排除格和通行判据。以后增加路线别给 `Navigation` 逐条增加字段，新增任务数据从对应任务的记录输入取。
-
-**同一条线，两种答案。** [现有测试](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/test/java/frc/robot/pathplanning/RoutePlannerTest.java#L182)从 (1.1, 5) 连到 (3, 5)，原图允许。三桩第一根桩 (2, 5) 距线段 0 m，小于 `hypot(0.45, 0.45) + 0.05 + 0.12 ≈ 0.8064 m`，必须拒绝。这是策略模式在本项目的落点。格心排除提示和连续验线用同一个 `clear`。建门、预检、[运行中三条线](examples/MotionChecks.md#资格检查与运动历史)共用 `canTraverse`。库既不知道桩名，任务也不能把占用格放行。
-
-[现有编辑点读取](https://github.com/yuhao1118/frc-2027/blob/a7a0a6609a04760364749cac9036651dc435ed0f/src/main/java/frc/robot/pathplanning/pathloader/ChoreoPathLoader.java#L56)改由 `ChoreoWaypoints.load` 按名缓存。只在完整练习图上加载。实车和 SIM 读部署目录的编辑文件，`Logger.hasReplaySource()` 为真时只恢复源输入。两者均经 `Logger.processInputs` 后再解析，保留原文或读取错误。`RouteGoal` 复制点列、切向和格心。外部单点先验有限、可通行，地图终点沿用 `FieldAssembly` 的开局校验。空门序只能作为无效任务。单点的 `lastGateNumber()` 为 1。见[接入代码与三门动作](examples/GateActions.md)和[真实调用顺序](examples/PathfindToPose.md#把一趟车走完)。
-
-## 执行包该不该知道机器人
-
-| 打算改什么 | 谁作决定 | 哪些地方保持原样 |
-| --- | --- | --- |
-| 改接管、蓝方准入、失去定位或取消原因 | `PathfindToPose.ongoingIssue / cancellationReason` 直接读本车，预览和启动共用 `startIssue` | 不把队号、联盟许可或手柄接口传进几何算法 |
-| 加一种通用执行检查 | [MotionChecks](examples/MotionChecks.md) 给出判据，命令在采样前或输出前明确写出失败出口 | 不加检查链、优先级列表或新调度器。故障优先级跟源码顺序一致 |
-| 第一门请求电梯并等许可 | [任务注册 onGate / releaseWhen / monitor](examples/GateActions.md#交付放行与替换)，`GateActions` 保存绑定，命令在 `deliverGate / holdAtStop` 交付和等待 | 不改跟随器。许可可查多次，动作只发一次 |
-| 增加记录 | `ExecutionLog.record…` 消费本拍数据，`beginStep / endStep` 配对 | 不重采样、不读设备、不控制是否发速 |
-| 换来源、换赛季或换搜索 | 同格式就在任务侧生成 `RouteGoal`。下一赛季具体规则归其任务，通用格式才进 `input`。换搜索在装配传入原生 `Pathfinder` | 任务不进 `field` 或库。搜索仍由 `GridSearch` 验收，不改命令 |
-| 改一趟的运行策略 | 一段结束后等待或继续、统一超时和故障处置看 `PathfindToPose`，多趟先后、循环与分支写在 OpMode 的 Java 协程 | 不另建 Executor、Run 或策略层。若将来确有不同的 Drive 占有和取消语义，再评独立命令 |
+- **加目标来源。** 赛季代码在 `opmode/auto` 生成 `RouteGoal`，正式入口用 `Real…OpMode`。同一目标若也用于手柄，可在装配时构造后传给绑定。`field` 只提供地图和场地几何。通用的编辑格式归 `input`。没有专用 Practice 服务层。
+- **加算法。** 搜索器接 PathPlanner 的 `Pathfinder`，在 `PathfindingAssembly` 选实例。新曲线或速度算法留在 `planner`，履行 `TrajectorySegment.sample` 的单位、门号和时间约定。更新反馈公式只进 `follower`。连续跟踪移动目标涉及刷新和中断语义，单独评审。
+- **加执行条件。** 起步可行性在 `canStart`，持续有效性在 `canDrive` 与 `awaitNextCycle`。几何规则进 `MotionChecks`。只为某趟路线服务的动作由 Auto 注册，只在确认实际过门后通知 Auto。通用库不持有 `Drive`、`Superstructure`、三桩或调度器。
+- **改执行策略。** 多趟顺序、重试与机构等待由 OpMode 的 Java 流程表达。单趟的真实时限或停车方式改 `PathfindToPose`。`execution` 仅提供命令要用的几何检查和观测，不能反过来调度或驱动车。
 
 ## 方法索引
 
-| 从哪一问进入 | 要读的完整方法 | 用到的模式与状态归属 |
+| 顺序 | 读者要辨认的设计 | 实际代码 |
 | --- | --- | --- |
-| 训练谁启动？ | [两个构造器 → start](examples/PathfindingOpModes.md#菜单和-back-分别怎么接入) | 共享调度模板。只有三桩持有两项可同时调整的原生 Tunable，停用或切出释放 |
-| 整车怎样动？ | [run → awaitRoute → followSegment → holdAtStop → onExit](examples/PathfindToPose.md) | Command 占有 Drive。协程保留已放行门号，时钟、结果留在一次运行中 |
-| 谁判断通过？ | [startIssue、advanceMotion、advanceReference](examples/MotionChecks.md) | 检查只记前一实测与参考。交付在命令，许可可反复查询 |
-| 候选怎样成为段？ | [start、poll、appendIfValid、validateAllAndBuildFirst](examples/RoutePlanner.md) | 门面隔离搜索。逐步建造只在成功时追加，拒绝不污染下一拍。窗口、请求号归 planner |
-| 改点速从哪下手？ | [timeLiveGoal、timeSection 和制动反推](examples/TrajectoryGenerator.md) | 逐段新建原生点，明写两种限速顺序，放行后按实测重算 |
-| 谁保管进度？ | [sample、step 和速度上限](examples/GatedTrajectoryFollower.md) | 每段独立的相位、门下标、持稳和上一指令。`Step` 同时带本拍采样和过门结果 |
-| 改参数看哪里？ | [readFeedback → step → recordReference](examples/TunableDouble.md#从启动到采用) | 任务只提供一次数值。跟随器只用不可变增益。[回放菜单](examples/TunableDouble.md#回放怎样恢复菜单) |
-| 保护改动在哪里？ | [updateProtection](examples/PowerManager.md) | 只改方法名和调用点。发布顺序不动 |
+| 1 | 原生菜单共用启动模板，只有三桩覆盖反馈读取 | [Practice Auto](examples/PracticeAuto.md) |
+| 2 | 一趟只持有一个 Drive 命令，等待与跟随共享让出点 | [执行与取消](examples/PathfindToPose.md) |
+| 3 | 按真实目标选择建段策略，结果为等待、失败或可采样段 | [选路](examples/RoutePlanner.md)、[建轨](examples/TrajectoryGenerator.md) |
+| 4 | 三种参考共用采样和控制。推进门与计算轮速分开 | [跟随](examples/GatedTrajectoryFollower.md)、[几何检查](examples/MotionChecks.md) |
+| 5 | 只在实测通过时通知一次，调用方自选动作 | [机构与事件标记](examples/GateEvents.md) |
+| 6 | 原生 Tunable 与 AdvantageKit 的输入边界 | [调参](examples/TunableDouble.md)、[调车](examples/DriveResponse.md)、[配电](examples/PowerManager.md) |
 
-## 去掉专用试调协议
+## 底盘怎样减掉两次转手
 
-[逐个文件与行号](examples/TunableDouble.md#删除哪些文件改哪几行调用)列出 8 份删除和保留文件的调用改动。`CourseTuningReceipt` 仅在 r8 提议过，取消新增。
+**输入只交付一次。** 在 [RobotContainer.beforeScheduler](../../src/main/java/frc/robot/RobotContainer.java) 里，轮组输入先于相机，融合后发布，调度前停车保护仍生效。主线程和原生采样线程的分界见[底盘规则](../../src/main/java/frc/robot/subsystems/drive/AGENTS.md)。
+
+```java
+// 原来，Drive 拆开估计器的局部结果，再回头查三项状态。
+var current = poseEstimator.current();
+poseState.accept(
+    new DriveStateSnapshot(
+        current.pose(), current.velocity(), current.timestamp(),
+        poseEstimator.healthy(), poseEstimator.precise(),
+        poseEstimator.odometryPose(), current.quality()));
+```
+
+```java
+// 现在，Drive 不再重组定位状态。
+public void publishState() {
+  poseState.accept(poseEstimator.current());
+}
+```
+
+`DrivePoseEstimator.update` 只对有效样本调用一次 `updateWithTime`，保留纯里程计作对照。一份 1.5 s 位姿历史同时支持曝光对齐和 `sampleHeading`。在同一次曝光内，先用融合前的历史核对证据，再选初始化或逐个融合。`FieldPoseConfirmation` 内部两个计数各自处理多标签和优质单标签。普通视觉修正与允许精确对位仍是两个决定。重置立即发布。
+
+**输出只准备一次。** 以前靠独立的 `reseed`、上轮目标和测试替身专用的运动学回推决定从哪里接续。现在停车、标定或重置清掉上轮目标，下一次从实测轮速开始。`Drive.robotConfig` 直接构造路径和轮力共用的电机模型，REPLAY 不依赖硬件 IO。`Drive.runVelocity` 限速后只调用一次 generator。`DriveIOPhoenix.ModuleRequest` 在控制周期组装四轮目标和轮力，原生回调只提交这份快照。
+
+**实际保护保留。** 装配选定双电压，按设备核对 Slot0。读回异常仍限制响应试验。真实掉线、复位锁存、电压与电流限制、反馈时效、100 ms 里程计时效和标定同拍约束都在。删未投用的电流策略，保留 Voltage 的 FOC。未来启用扭矩电流闭环须重新标定和接入，不能沿用电压参数。对照 [6328 模板与本项目的差异](research.md#底盘从哪个模板学)。

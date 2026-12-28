@@ -21,10 +21,9 @@
 | 文件 | 是什么 | 持有什么 / 做什么 |
 | --- | --- | --- |
 | `subsystems/drive/Drive.java` | **唯一底盘资源**（Mechanism），**负责融合位姿** | 读底盘输入时更新位姿估计，每周期在视觉融合完成后发布一次状态，发布轮组目标；对外提供 `resetPose()`、`addVisionObservation()`、`sampleHeading()`、`rawHeading()`、`publishState()` |
-| `robotstate/PoseState.java` | **位姿、速度和健康状态的唯一读取入口**（普通类，不是机构） | 由 `RobotContainer` 创建；只接收 `Drive` 发布的快照，保存最新一份，提供 `getPose()`、`getVelocity()`、`healthy()`、`precise()` 和 `predict()`，并把位姿的状态日志记录在 `RobotState/Pose/*` |
-| `subsystems/drive/DrivePoseEstimator.java` | 底盘的位姿估计器（包内私有，纯算法，不碰硬件） | 一个 `SwerveDrivePoseEstimator`（融合）、一个 `SwerveDriveOdometry`（纯里程计诊断）、1.5 s 位姿/航向历史缓冲；只被主线程访问 |
-| `subsystems/drive/FieldPoseConfirmation.java` | 位置和车头方向是否已确认 | 核对同一曝光的观测，决定何时能初始化、确认、失效与恢复 |
-| `subsystems/drive/VisionConvergence.java` | 持续时间和帧数 | 优质单标签与多标签分别累计 |
+| `robotstate/PoseState.java` | **位姿、速度和健康状态的唯一读取入口**（普通类，不是机构） | 由 `RobotContainer` 创建；接收 `Drive` 发布的 `PoseState.Snapshot`，保存最新一份，提供 `getPose()`、`getVelocity()`、`healthy()`、`precise()` 和 `predict()`，并把位姿的状态日志记录在 `RobotState/Pose/*` |
+| `subsystems/drive/DrivePoseEstimator.java` | 底盘的位姿估计器（包内私有，纯算法，不碰硬件） | 一个 `SwerveDrivePoseEstimator`（融合）、一个 `SwerveDriveOdometry`（纯里程计诊断）、一份 1.5 s 位姿历史。只在主线程访问 |
+| `subsystems/drive/FieldPoseConfirmation.java` | 是否允许精确对位 | 按曝光核对整组证据。优质单标签与多标签分别累计次数和时长 |
 | `subsystems/vision/VisionObservation.java` | 相机交给底盘位姿估计的观测记录 | 位姿、曝光时刻、XY/航向标准差、航向来源与确认资格、来源相机名 |
 | `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程筛选并逐相机去重，把同一次曝光的合格观测一起交给 `Drive` |
 | `subsystems/vision/VisionAssembly.java` | 一台车上有哪些相机 | 按 `VisionConfig` 构建每路 IO，回放时不访问设备 |
@@ -110,8 +109,8 @@
 | --- | --- | --- |
 | 健康判定 | `connected && odometryValid && !deviceReset` 且 `now - timestamp ∈ [-0.01, 0.1)`；批次形状不一致直接判不健康 | T=0.10：全绿，healthy=true |
 | 逐采样 | 跳过无效/乱序采样；对每个合格采样：`fused.updateWithTime(time, heading, positions)` + `odometry.update(...)` + 往历史缓冲追加 | T=0.01..0.10 共 10 个采样，位姿停在 (0,0,0°)（静止） |
-| 历史缓冲 | `history`（位姿）和 `headingHistory`（航向）各 1.5 s，每采样 O(1) 追加 | 填满 [0.01, 0.10]，全是 (0,0,0°) |
-| 不健康时 | `history.clear()`——失联就别留着过期位姿糊弄查询 | — |
+| 历史缓冲 | `history` 保存 1.5 s 位姿，每个采样追加一次。`Drive.sampleHeading` 直接读插值位姿的旋转 | 填满 [0.01, 0.10]，全是 (0,0,0°) |
+| 不健康时 | `history.clear()` 清掉失联前的数据，防止历史查询跨过缺口 | — |
 
 | 估计器内部 | 值 | 含义 |
 | --- | --- | --- |
@@ -312,7 +311,7 @@
 | --- | --- | --- |
 | 调融合权重/标准差 | `DrivePoseEstimator.FusionParameters`、`VisionConfig.Camera` 的 `AprilTagNoise`、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`VisionFrameTest` |
 | 调整单标签质量与降级 | `SingleTagQuality`、`PhotonFrameAdapter`、`LimelightFrameAdapter`、`Vision.rejection` | `PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`、`VisionFrameTest`、`VisionTest` |
-| 调整对位许可 | `FieldPoseConfirmation` 管位置和角度容差，`VisionConvergence` 管帧数和时间 | `FieldPoseConfirmationTest`、`VisionConvergenceTest`、`DrivePoseEstimatorTest`、`VisionTest` |
+| 调整对位许可 | `FieldPoseConfirmation` 核对位置、角度、计数和时长 | `FieldPoseConfirmationTest`、`DrivePoseEstimatorTest`、`VisionTest` |
 | 改发布或读取路径 | `Drive.publishState`、`PoseState` | `DriveStatePublishTest`、`PoseStateTest` |
 | 改视觉回放字段 | `VisionIO.VisionIOInputs`、`Vision.updateInputs`、`scripts/wpilog_query.py` | `VisionFrameTest`、原生回放对照 |
 | 看周期顺序 | `Robot.robotPeriodic` + `RobotContainer.beforeScheduler/afterScheduler` | — |

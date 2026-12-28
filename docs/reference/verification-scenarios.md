@@ -90,17 +90,17 @@
 
 ### 动态寻路
 
-用 `./gradlew simAcceptance -Pscenario=pathfind-menu -PsimWorld=practice` 核对菜单。Auto 为空，Teleop 1 项，完整练习图 Utility 14 项（含 Pathfinding 单点和三桩）。短程和年度图 13 项，移除三桩。切换单点 → 三桩 → 重连 → 单点 → Teleop，检查预览清空、错误模式和无效 ID。旧 Auto ID 不得启动同名 Utility。
+用 `./gradlew simAcceptance -Pscenario=pathfind-menu -PsimWorld=practice` 核对菜单。完整练习图 Auto 2 项（单点、三桩），短程和年度图 Auto 1 项（单点）。三种场地均有 12 项 Utility 和 1 项 Teleop。切换单点 → 三桩 → 重连 → 单点 → Teleop，检查预览清空、错误模式和无效 ID。旧 Utility ID 不得预览或启动同名 Auto。
 
 短程从 (6.3,3.1,0°) 到 (9.9,3.1,−45°)，仅保留 3、4、11、12 号标签。车头向右偏 45° 停车，让后镜看向 12 号标签。使用训练场原图和全场通用约束，检查绕岛、实体净距和停车。局部标签不可见时拒绝运动。以下命令均在桌面运行。
 
 ```sh
-./gradlew simAcceptance -Pscenario=pathfind-utility -Pcourse=pathfind-short
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short
 ./gradlew simAcceptance -Pscenario=pathfind-teleop -Pcourse=pathfind-short
 ./gradlew simAcceptance -Pscenario=pathfind-cancel -Pcourse=pathfind-short
-./gradlew simAcceptance -Pscenario=pathfind-utility -Pcourse=pathfind-short "-Dfrc.sim.pose=6.1,3.3,10"
-./gradlew simAcceptance -Pscenario=pathfind-utility -Pcourse=pathfind-short "-Dfrc.sim.pose=6.5,2.9,-10"
-./gradlew simAcceptance -Pscenario=pathfind-utility -Pcourse=pathfind-short "-Dfrc.sim.pose=5.7,3.1,0"
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short "-Dfrc.sim.pose=6.1,3.3,10"
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short "-Dfrc.sim.pose=6.5,2.9,-10"
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pcourse=pathfind-short "-Dfrc.sim.pose=5.7,3.1,0"
 ./gradlew simAcceptance -Pscenario=pathfind-blind -Pcourse=pathfind-short "-Dfrc.sim.pose=2,1,180"
 ```
 
@@ -108,25 +108,25 @@
 
 训练场蓝方的 `practice-three-post` 从实际定位接入。默认摆位在框外，请显式传入框内的合理位置。检查北向入口，按顺序穿过 15 个测量门，在第 16 门稳定停车。按真值累计车头转角，要求八字绕行期间连续自转六圈，累计角度误差不超过 1.5°。保留接入全程，按首门拆分比较。判据见[独立检查](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
 
-蓝方在禁用时确认位置。在 Utility → Pathfinding 选 `practice-pathfind`，手动等车停稳再按住 Back。定位精度看 `RobotState/Pose/Precise`，就绪和失败原因见[日志](logging.md#动态寻路)。换年度要重启进程，障碍图和目标按[场地](../../src/main/deploy/README.md#动态寻路和地图)自动选好。
+蓝方在禁用时确认位置。在 Auto 选 `practice-pathfind`，手动等车停稳再按住 Back。定位精度看 `RobotState/Pose/Precise`，就绪、阶段和退出结果见[日志](logging.md#动态寻路)。换年度要重启进程，障碍图和目标按[场地](../../src/main/deploy/README.md#动态寻路和地图)自动选好。
 
 ```sh
 ./gradlew simAcceptance -PsimWorld=practice -Pscenario=pathfind-three-post "-Dfrc.sim.pose=1.20,4.00,0"
-./gradlew simAcceptance -Pscenario=pathfind-utility "-Dfrc.sim.pose=5,4,0"
-./gradlew simAcceptance -Pscenario=pathfind-utility "-Dfrc.sim.pose=5.35,4.35,10"
-./gradlew simAcceptance -Pscenario=pathfind-utility "-Dfrc.sim.pose=4.65,3.65,-10"
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5.35,4.35,10"
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=4.65,3.65,-10"
 ./gradlew simAcceptance -Pscenario=pathfind-teleop "-Dfrc.sim.pose=9.8,4,0"
 ./gradlew simAcceptance -Pscenario=pathfind-cancel "-Dfrc.sim.pose=5,4,0"
 ./gradlew simAcceptance -Pscenario=pathfind-reject "-Dfrc.sim.pose=5,4,0"
 ./gradlew simAcceptance -Pscenario=pathfind-blocked-start "-Dfrc.sim.pose=7.2,4,0"
-./gradlew simAcceptance -Pscenario=pathfind-season-utility -PsimWorld=2025 "-Dfrc.sim.pose=2.25,4.05,0"
+./gradlew simAcceptance -Pscenario=pathfind-season-auto -PsimWorld=2025 "-Dfrc.sim.pose=2.25,4.05,0"
 ./gradlew simAcceptance -Pscenario=pathfind-season-teleop -PsimWorld=2025 "-Dfrc.sim.pose=2.25,4.05,0"
 ```
 
-- `pathfind-utility` 从启动时估计位置规划，不重置起点。完整练习图绕岛、硬柱和坡到绿框，柱门关闭。短程仍需取搜索候选。真正的近点是离目标不超过 0.40 m 且直线可通行。
+- `pathfind-auto` 从启动时估计位置规划，不重置起点。完整练习图绕岛、硬柱和坡到绿框，柱门关闭。短程仍需取搜索候选。真正的近点是离目标不超过 0.40 m 且直线可通行。
 - 年度两条命令分别换成 2024、2025、2026。起终点直线必须经过 Stage 西支脚、蓝 Reef 或蓝 Hub。对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。检查 2025 终点到 Barge 的余量。
 - 等路最多 1 s，期间停车。总预算 14 s，融合位置与参考的跟随偏差超过 25 cm 即中止。另查真值与参考的偏差，动态终点进入 1 cm 后才开始稳定计时。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。单目标只接受一条路径。多点任务先预检全程，明确停车并等动作后才从实测位置重建余段。均不感知移动对手。
-- `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Utility 切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
+- `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Auto 切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
 
 ### 相机装偏与短时失视
 
@@ -161,7 +161,7 @@
 ./gradlew simAcceptance -Pscenario=restart
 ```
 
-电池场景在同一世界里两次启动 Teleop，检查禁用时的滑行、停车、待机和再加速。`restart` 从 (1.20,4.00,0°) 跑三桩，第八门后仍在跟随且车头已偏转至少 10° 时禁用。确认停车后用手柄按融合位姿归位，再启动同一 Utility。验证第二次从第一门开始，跑完 16 门和六圈。
+电池场景在同一世界里两次启动 Teleop，检查禁用时的滑行、停车、待机和再加速。`restart` 从 (1.20,4.00,0°) 跑三桩，第八门后仍在跟随且车头已偏转至少 10° 时禁用。确认停车后用手柄按融合位姿归位，再启动同一 Auto。验证第二次从第一门开始，跑完 16 门和六圈。
 
 试调使用[同一三桩入口](../guidance/tuning.md#三桩在线调参)。对照时用原有驾驶站和 NT 客户端，分开核对回显、启动、实际跟随和结果。旧版专用场景与日志请在原版本查看。
 
@@ -181,7 +181,7 @@
 
 ## 2. 启动与输入
 
-从[验收操作](../guidance/acceptance.md)选择输入，自动执行用 `./gradlew simAcceptance -Pscenario=名称`。每个场景各起一个进程，`restart` 在同一进程里启动两次同一个三桩 Utility。按[日志契约](logging.md)确认本次日志、驾驶站连接、联盟、模式与选项。
+从[验收操作](../guidance/acceptance.md)选择输入，自动执行用 `./gradlew simAcceptance -Pscenario=名称`。每个场景各起一个进程，`restart` 在同一进程里启动两次同一个三桩 Auto。按[日志契约](logging.md)确认本次日志、驾驶站连接、联盟、模式与选项。
 
 [整车检查](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)逐次比对 `DriverStation/Enabled` 和 `SuperstructureRoot`。启动的第一帧应出现 `INITIALIZE`，停止的第一帧应出现 `INTERRUPT`，避免回放提前或滞后一轮。最后确认底盘 Idle 和驾驶站断开。缺少新输入或相应事件即失败。
 
@@ -192,14 +192,14 @@
 用[单点与三桩的独立检查](../../src/simtest/java/frc/robot/course/PathfindChecks.java)核对本场目标。中断段另外检查运动、取消和停车。
 
 1. **到位并减速**。终点距离进入 1 cm，实测平移速度 ≤0.10 m/s、角速度 ≤0.12 rad/s，当前和按实测速度预测 0.10 s 后均在 3 cm、1.5° 内。连续稳定至少 100 ms，成功前在 SETTLING 请求零速度。
-2. **交还底盘**。成功后继续观察至少 0.65 s。Utility 保持 Idle，Back 保持按下、不得再起步。末 100 ms 里实测速度和仿真真值都要停稳。
+2. **交还底盘**。成功后继续观察至少 0.65 s。Auto 保持 Idle，Back 保持按下、不得再起步。末 100 ms 里实测速度和仿真真值都要停稳。
 3. **停车后的偏差**。在观察窗内分别检查融合与真值的最大位置和航向偏差，任一帧超过 3 cm 或 1.5° 判整车失败。保留控制程序原结果。
 
 ## 3. 可执行场景
 
 | 名称 | 要怎样操作 | 本次必须看到什么 |
 | --- | --- | --- |
-| `pathfind-utility`、`pathfind-teleop` | 见[动态寻路](#动态寻路) | 以同一地图目标分别核对 Utility、按住 Back 的起点、净空和停车 |
+| `pathfind-auto`、`pathfind-teleop` | 见[动态寻路](#动态寻路) | 以同一地图目标分别核对 Auto、按住 Back 的起点、净空和停车 |
 | `pathfind-three-post` | 完整练习图，蓝方在框内启动 | 依次过门、按指定方向连续自转六圈，稳定停车 |
 | `restart` | 三桩第八门后禁用，手动归位后重启 | 首段取消和停车。第二次重新 INITIALIZE，核对从首门开始的全过程 |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
@@ -209,8 +209,8 @@
 
 ### 自动失败与交接
 
-- `RobotState/Pose/Precise` 变假时查 `Pathfinding/Reason=POSE_NOT_PRECISE` 与当拍停车。调度器已取消时以实际调度事件与原因判读。
-- 用 [PathfindToPoseTest](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 检查通过门、停车门的交付顺序，动作失败、超时、撤回与重启。
+- `RobotState/Pose/Precise` 变假时，核对同拍 `Pathfinding/Result=FAULT` 和停车。调度器已取消时查看 `Scheduler/Events`、驾驶站、手柄输入和实际输出。
+- [三门路线](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java)检查过门通知、停车续段、取消和超时。[容器测试](../../src/test/java/frc/robot/RobotContainerTest.java)核对预览或过门前取消时没有动作，停稳后原有根图只收到一次请求。
 - 在相同禁用 SIM 场景用一个 NT 客户端依次订阅摘要和全部 AdvantageKit 键。统一订阅周期，跳过初次同步后统计接收字节增量。恢复时核对 Issues 发空数组。
 
 ## 4. 补充检查
