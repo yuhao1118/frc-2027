@@ -18,7 +18,6 @@ import frc.robot.pathplanning.input.RouteGoal.Point;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import org.wpilib.math.geometry.Pose2d;
@@ -27,7 +26,7 @@ import org.wpilib.math.geometry.Translation2d;
 
 final class GatePathBuilder {
   private record Leg(
-      int index, List<Translation2d> positions, Rotation2d outgoing, PathConstraints limits) {}
+      int index, Translation2d[] positions, Rotation2d outgoing, PathConstraints limits) {}
 
   private final NavigationGrid map;
   private final PathConstraints limits;
@@ -35,6 +34,7 @@ final class GatePathBuilder {
   private final int firstGate;
   private final Translation2d start;
   private final List<Leg> legs = new ArrayList<>();
+  private int samples = 1;
 
   GatePathBuilder(
       NavigationGrid map, PathConstraints limits, RouteGoal goal, int passed, Translation2d start) {
@@ -79,11 +79,12 @@ final class GatePathBuilder {
       return start;
     }
 
-    return legs.getLast().positions().getLast();
+    var positions = legs.getLast().positions();
+    return positions[positions.length - 1];
   }
 
   private Rotation2d incomingTangent() {
-    if (legs.isEmpty() || goal.points().get(legs.getLast().index()).stop()) {
+    if (legs.isEmpty() || goal.points().get(nextIndex() - 1).stop()) {
       return null;
     }
 
@@ -147,39 +148,22 @@ final class GatePathBuilder {
   boolean tryDetour(Translation2d[] candidate) {
     var point = goal.points().get(nextIndex());
     var positions = candidate.clone();
+    int last = positions.length - 1;
     positions[0] = end();
-    positions[positions.length - 1] = point.pose().getTranslation();
-    var outgoing =
-        gateTangent(positions[positions.length - 2], positions[positions.length - 1], point);
+    positions[last] = point.pose().getTranslation();
+    var outgoing = gateTangent(positions[last - 1], positions[last], point);
+    var actual = positions[last].minus(positions[last - 1]).getAngle().orElseThrow();
 
-    if (!point.stop() || !goal.tangents().isEmpty()) {
-      var actual =
-          positions[positions.length - 1]
-              .minus(positions[positions.length - 2])
-              .getAngle()
-              .orElseThrow();
-
-      if (Math.abs(actual.minus(outgoing).getRadians()) > .35) {
-        return false;
-      }
+    if (Math.abs(actual.minus(outgoing).getRadians()) > .35) {
+      return false;
     }
 
     return appendIfValid(positions, outgoing);
   }
 
-  // 点表含首个起点，各条连接只存新增的点。
-  private int sampleCount() {
-    int count = 1;
-
-    for (var leg : legs) {
-      count += leg.positions().size();
-    }
-
-    return count;
-  }
-
+  // 连线含首尾两个点，计数和生成路径时跳过与上一条共用的首点。
   private boolean appendIfValid(Translation2d[] points, Rotation2d outgoing) {
-    if (sampleCount() + points.length > 512) {
+    if (samples + points.length - 1 > 512) {
       return false;
     }
 
@@ -204,9 +188,8 @@ final class GatePathBuilder {
     }
 
     int index = nextIndex();
-    var added = List.copyOf(Arrays.asList(points).subList(1, points.length));
-
-    legs.add(new Leg(index, added, outgoing, goal.intervalLimits(index, limits)));
+    samples += points.length - 1;
+    legs.add(new Leg(index, points, outgoing, goal.intervalLimits(index, limits)));
     return true;
   }
 
@@ -240,8 +223,8 @@ final class GatePathBuilder {
       points.add(new PathPoint(measured.getTranslation()));
 
       for (var leg : legs) {
-        for (var position : leg.positions()) {
-          points.add(new PathPoint(position, null, leg.limits()));
+        for (int i = 1; i < leg.positions().length; i++) {
+          points.add(new PathPoint(leg.positions()[i], null, leg.limits()));
         }
 
         var point = goal.points().get(leg.index());
@@ -261,7 +244,7 @@ final class GatePathBuilder {
       int anchor = 0;
 
       for (var leg : legs) {
-        anchor += leg.positions().size();
+        anchor += leg.positions().length - 1;
         var state = path.getStates().get(anchor);
         var target = goal.points().get(leg.index());
         int number = leg.index() + 1;
@@ -298,18 +281,5 @@ final class GatePathBuilder {
 
       return gates;
     }
-  }
-
-  static PathPlannerPath straightForWarmUp(Point stop, PathConstraints limits) {
-    var goal = stop.pose();
-    return new PathPlannerPath(
-        PathPlannerPath.waypointsFromPoses(Pose2d.ZERO, goal),
-        new PathConstraints(
-            stop.maxSpeed(),
-            stop.maxAccel(),
-            limits.maxAngularVelocityRadPerSec(),
-            limits.maxAngularAccelerationRadPerSecSq()),
-        null,
-        new GoalEndState(0, goal.getRotation()));
   }
 }

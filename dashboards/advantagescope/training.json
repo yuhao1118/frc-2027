@@ -507,7 +507,7 @@
                 "/RealOutputs/RobotState/Pose/Precise",
                 "/RealOutputs/Auto/Name",
                 "/RealOutputs/Auto/Result",
-                "/RealOutputs/Auto/Reason",
+                "/RealOutputs/Pathfinding/Stage",
                 "/RealOutputs/Simulation/Physics/DroppedSeconds",
                 "/RealOutputs/Simulation/Physics/Overflow"
               ],

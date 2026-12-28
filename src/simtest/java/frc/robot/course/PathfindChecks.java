@@ -67,7 +67,7 @@ public final class PathfindChecks {
   }
 
   private static void completedThreePost(SimLog run, int request) {
-    checkUtility(run, "practice-three-post", 4);
+    checkAuto(run, "practice-three-post", 4);
     var frames = run.active();
     int init = find(frames, 0, "启动", f -> f.event(COMMAND, "INITIALIZE"));
     var first = frames.get(init);
@@ -83,7 +83,7 @@ public final class PathfindChecks {
     assertEquals(
         "SUCCESS",
         done.output(PATH + "Result"),
-        done.summary(PATH + "Reason", PATH + "RejectReason", PATH + "GenerationError"));
+        done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "GenerationError"));
     int accept = find(frames, init, "交付三桩轨迹", f -> f.integer("RealOutputs/Auto/Gates") == 16);
     var following = frames.get(accept + 1);
 
@@ -189,7 +189,7 @@ public final class PathfindChecks {
   }
 
   public static void interruptedThreePost(SimLog run) {
-    checkUtility(run, "practice-three-post", 4);
+    checkAuto(run, "practice-three-post", 4);
     disabled(run, true);
     var first = run.active().getFirst();
     var last = run.active().getLast();
@@ -208,15 +208,15 @@ public final class PathfindChecks {
         last.pose(TRUTH).getTranslation().getDistance(stopped.getTranslation()));
   }
 
-  private static void checkUtility(SimLog run, String name, long station) {
-    run.checkMode("UTILITY", name, station);
-    long id = OpModeOption.makeId(RobotMode.UTILITY, name.hashCode());
+  private static void checkAuto(SimLog run, String name, long station) {
+    run.checkMode("AUTONOMOUS", name, station);
+    long id = OpModeOption.makeId(RobotMode.AUTONOMOUS, name.hashCode());
 
     for (var frame : run.active()) {
       assertEquals(id, frame.integer("DriverStation/OpModeId"));
     }
 
-    assertEquals("UTILITY", run.active().getFirst().output(PATH + "Source"));
+    assertEquals("AUTONOMOUS", run.active().getFirst().output(PATH + "Source"));
   }
 
   private static void preview(Frame frame, int count) {
@@ -231,8 +231,6 @@ public final class PathfindChecks {
     assertEquals(
         count,
         frame.data().get(OUTPUT + "Waypoints", Pose2d.struct, new Pose2d[] {Pose2d.ZERO}).length);
-    assertEquals("", frame.output("Auto/PreviewRejected"));
-    assertEquals("", frame.output("Auto/PreviewReason"));
     assertEquals(0, frame.integer(OUTPUT + "RequestId"));
   }
 
@@ -241,12 +239,12 @@ public final class PathfindChecks {
     var before = run.before();
     int first =
         find(before, 0, "预览单点", f -> f.output("Auto/Name").equals(PathfindScenarios.OPTION));
-    long invalid = OpModeOption.makeId(RobotMode.AUTONOMOUS, PathfindScenarios.OPTION.hashCode());
+    long invalid = OpModeOption.makeId(RobotMode.UTILITY, PathfindScenarios.OPTION.hashCode());
 
     for (long id :
         List.of(
-            OpModeOption.makeId(RobotMode.AUTONOMOUS, "practice-three-post".hashCode()),
-            OpModeOption.makeId(RobotMode.UTILITY, "invalid-selection".hashCode()))) {
+            OpModeOption.makeId(RobotMode.UTILITY, "practice-three-post".hashCode()),
+            OpModeOption.makeId(RobotMode.AUTONOMOUS, "invalid-selection".hashCode()))) {
       find(
           before.subList(0, first),
           0,
@@ -255,14 +253,17 @@ public final class PathfindChecks {
     }
 
     int stale =
-        find(before, 0, "无效的 Auto ID", f -> f.data().get("DriverStation/OpModeId", -1L) == invalid);
+        find(
+            before,
+            0,
+            "无效的 Utility ID",
+            f -> f.data().get("DriverStation/OpModeId", -1L) == invalid);
     assertTrue(stale < first);
     assertTrue(
         find(before, stale, "清空选择", f -> f.data().get("DriverStation/OpModeId", -1L) == 0) < first);
 
     for (var f : before.subList(stale, first)) {
       assertTrue(f.output("Auto/Name").isEmpty());
-      assertTrue(f.output("Auto/TrajectoryName").isEmpty());
       assertFalse(f.flag("Pathfinding/Inputs/NewPath"));
       assertNull(f.data().get("Pathfinding/Feedback/KpXy"));
       assertFalse(f.event(COMMAND, "INITIALIZE"));
@@ -278,7 +279,7 @@ public final class PathfindChecks {
       last = find(before, first, "预览三桩", f -> f.output("Auto/Name").equals("practice-three-post"));
       preview(before.get(last), 16);
     } else {
-      long threePost = OpModeOption.makeId(RobotMode.UTILITY, "practice-three-post".hashCode());
+      long threePost = OpModeOption.makeId(RobotMode.AUTONOMOUS, "practice-three-post".hashCode());
       find(
           before.subList(stale, first),
           0,
@@ -299,7 +300,7 @@ public final class PathfindChecks {
             f -> f.output("Auto/Name").equals(PathfindScenarios.OPTION));
 
     preview(before.get(again), 0);
-    long unknown = OpModeOption.makeId(RobotMode.UTILITY, "missing-utility".hashCode());
+    long unknown = OpModeOption.makeId(RobotMode.AUTONOMOUS, "missing-auto".hashCode());
     assertTrue(
         find(
                 before,
@@ -326,8 +327,8 @@ public final class PathfindChecks {
     }
   }
 
-  public static void utility(SimLog run) {
-    checkUtility(run, PathfindScenarios.OPTION, 4);
+  public static void auto(SimLog run) {
+    checkAuto(run, PathfindScenarios.OPTION, 4);
     var preview = run.before().getLast();
     assertEquals(PathfindScenarios.OPTION, preview.output("Auto/Name"));
     assertTrue(preview.flag(OUTPUT + "Ready"));
@@ -358,7 +359,7 @@ public final class PathfindChecks {
     assertEquals(
         "SUCCESS",
         done.output(PATH + "Result"),
-        done.summary(PATH + "Reason", PATH + "RejectReason", PATH + "MapError"));
+        done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "MapError"));
     assertEquals(1, active.stream().filter(f -> f.event(COMMAND, "INITIALIZE")).count());
     assertEquals(1, done.integer(OUTPUT + "RequestId"));
     assertTrue(done.time() - active.get(init).time() <= 14);
@@ -369,7 +370,7 @@ public final class PathfindChecks {
     assertEquals(target, first.pose(PATH + "GoalPose"));
 
     if (fromMenu) {
-      assertEquals("UTILITY", first.output(PATH + "Source"));
+      assertEquals("AUTONOMOUS", first.output(PATH + "Source"));
       assertEquals(target, run.before().getLast().pose("Auto/TargetPose"));
       assertEquals("SUCCESS", done.output("Auto/Result"));
       assertEquals(1, done.integer("RealOutputs/Auto/GateIndex"));
@@ -645,20 +646,17 @@ public final class PathfindChecks {
     assertTrue(max < 10, "寻路同步工作超周期");
   }
 
-  public static void denied(SimLog run, long station, String reason) {
-    checkUtility(run, PathfindScenarios.OPTION, station);
+  public static void denied(SimLog run, long station, boolean precise) {
+    checkAuto(run, PathfindScenarios.OPTION, station);
     var last = run.before().getLast();
     assertFalse(last.flag(OUTPUT + "Ready"));
-    assertEquals(reason, last.output(PATH + "ReadyReason"));
-    assertEquals(
-        !reason.equals("POSE_NOT_PRECISE"), last.flag("RealOutputs/RobotState/Pose/Precise"));
+    assertEquals(precise, last.flag("RealOutputs/RobotState/Pose/Precise"));
     assertEquals(1, run.active().stream().filter(f -> f.event(COMMAND, "INITIALIZE")).count());
     assertEquals(1, run.active().stream().filter(f -> f.event(COMMAND, "FINISH")).count());
 
     for (var frame : run.active()) {
       assertEquals(0, frame.integer(OUTPUT + "RequestId"));
       assertEquals("Idle", frame.output("Drive/Request"));
-      assertEquals(reason, frame.output(PATH + "Reason"));
       assertEquals("FAULT", frame.output(PATH + "Result"));
       assertEquals("EXIT", frame.output(PATH + "Stage"));
       assertEquals(0, frame.integer("RealOutputs/Simulation/Arena/ContactCount"));
@@ -677,7 +675,7 @@ public final class PathfindChecks {
     String source = "TELEOP";
 
     if (fromMenu) {
-      source = "UTILITY";
+      source = "AUTONOMOUS";
     }
 
     assertEquals(source, first.output(PATH + "Source"));
@@ -716,7 +714,6 @@ public final class PathfindChecks {
     assertEquals("Velocity", running.output("Drive/Request"));
     var speed = running.velocity("RealOutputs/Drive/RequestedVelocity");
     assertTrue(Math.hypot(speed.vx, speed.vy) > .05);
-    assertEquals(reason, stopped.output(PATH + "Reason"));
     assertEquals(result, stopped.output(PATH + "Result"));
     assertEquals("EXIT", stopped.output(PATH + "Stage"));
     assertEquals(first.integer(OUTPUT + "RequestId"), stopped.integer(OUTPUT + "RequestId"));
@@ -796,7 +793,7 @@ public final class PathfindChecks {
     boolean resumed = false;
 
     for (var f : frames.subList(exit, frames.size())) {
-      assertEquals(expected, f.output(PATH + "Reason"));
+      assertEquals("CANCELLED", f.output(PATH + "Result"));
       assertFalse(f.flag("Pathfinding/Inputs/NewPath"));
 
       if (expected.equals("LOCKED")) {
@@ -815,8 +812,8 @@ public final class PathfindChecks {
     assertEquals(expected.equals("DISCONNECTED"), resumed);
   }
 
-  public static void disableUtility(SimLog run) {
-    checkUtility(run, PathfindScenarios.OPTION, 4);
+  public static void disableAuto(SimLog run) {
+    checkAuto(run, PathfindScenarios.OPTION, 4);
     disabled(run, true);
   }
 
@@ -839,7 +836,7 @@ public final class PathfindChecks {
     boolean centered = false;
 
     for (var f : frames.subList(exit + 1, retry)) {
-      assertEquals("MANUAL_OVERRIDE", f.output(PATH + "Reason"));
+      assertEquals("MANUAL_OVERRIDE", f.output(PATH + "Result"));
       assertFalse(f.flag("Pathfinding/Inputs/NewPath"));
 
       if (f.number("Driver/Forward") < -.25) {

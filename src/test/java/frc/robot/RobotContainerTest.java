@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.PathfindToPose;
-import frc.robot.commands.drive.PathfindToPose.Reason;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
@@ -676,7 +675,7 @@ class RobotContainerTest {
     assertEquals(0, io.requestedVelocity.vx, 1e-9);
 
     scheduler.cancelAll();
-    setMode(RobotMode.UTILITY, false);
+    setMode(RobotMode.AUTONOMOUS, false);
     tick();
 
     assertFalse(scheduler.isRunning(auto));
@@ -696,13 +695,12 @@ class RobotContainerTest {
 
     var actual = new Pose2d(5.35, 4.35, Rotation2d.fromDegrees(10));
     drive.resetPose(actual);
-    setMode(RobotMode.UTILITY, true);
+    setMode(RobotMode.AUTONOMOUS, true);
     var graph = container.superstructure().buildRootGraph();
     scheduler.schedule(graph);
     scheduler.schedule(auto);
     tick();
 
-    assertEquals(DriveCommands.Result.RUNNING, auto.result(), () -> String.valueOf(auto.reason()));
     assertSame(auto, owner());
     assertEquals(2, pathfinding.submitted);
     assertEquals(actual.getTranslation(), pathfinding.start);
@@ -720,6 +718,11 @@ class RobotContainerTest {
 
     assertFalse(scheduler.isRunning(graph));
 
+    setMode(RobotMode.UTILITY, true);
+    tick();
+
+    assertTrue(io.stopped);
+
     setMode(RobotMode.TELEOPERATED, true);
     driver.lock = false;
     driver.reset = false;
@@ -730,55 +733,56 @@ class RobotContainerTest {
   }
 
   @Test
-  void replacingTheLiftRequestAtAStopCancelsOnlyTheRoute() {
-    setMode(RobotMode.UTILITY, true);
+  void onlyPassingTheGateSubmitsAnActionToTheRunningGraph() {
+    setMode(RobotMode.AUTONOMOUS, true);
     setAlliance(AllianceStationID.BLUE_2);
     var root = container.superstructure();
-    scheduler.schedule(root.buildRootGraph());
+    var graph = root.buildRootGraph();
+    scheduler.schedule(graph);
+
     var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
     var goal =
         RouteGoal.through(
             "lift", FieldAssembly.PRACTICE, List.of(new Point(gate, true, true, 2, 2)));
-    var lift = new ArrayList<Action>();
+    var requests = new ArrayList<Action>();
     var path = new PathfindToPose(container.pathfinding(), goal);
+    path.onGatePassed(
+        number -> {
+          if (number == 1) {
+            requests.add(root.request(Goal.UPPER));
+          }
+        });
 
-    path.actions()
-        .onGate(goal, 1, () -> lift.add(root.request(Goal.UPPER)))
-        .releaseWhen(goal, 1, () -> lift.getFirst().ready())
-        .monitor(
-            () -> !lift.isEmpty() && lift.getFirst().isFinished() && !lift.getFirst().ready(),
-            () -> {
-              if (!lift.isEmpty()) {
-                lift.getFirst().withdraw();
-              }
-            });
-
-    // 用替身位姿走最后一小段，让实际根图处理同拍替换。
-    var start = new Pose2d(15.2, 3.25, Rotation2d.ZERO);
-    drive.resetPose(start);
+    drive.resetPose(new Pose2d(15.2, 3.25, Rotation2d.ZERO));
     tick();
+    path.preview();
     scheduler.schedule(path);
+    tick();
+    scheduler.cancel(path);
+    tick();
 
-    for (int i = 0; i < 320 && lift.isEmpty(); i++) {
-      double dy = Math.min(.75, i * .008);
-      drive.resetPose(new Pose2d(start.getX(), start.getY() + dy, Rotation2d.ZERO));
+    assertTrue(requests.isEmpty());
+    assertTrue(io.stopped);
+
+    // 只替换实测位姿，过门、停车和动作请求都走生产调度器。
+    scheduler.schedule(path);
+    tick();
+    assertTrue(scheduler.isRunning(path));
+
+    for (int i = 0; i < 320 && scheduler.isRunning(path); i++) {
+      double y = Math.min(4, 3.25 + i * .008);
+      drive.resetPose(new Pose2d(15.2, y, Rotation2d.ZERO));
       tick();
     }
 
-    assertEquals(1, lift.size(), () -> "停门前退出 " + path.reason() + " / " + poseState.getPose());
-    assertTrue(io.stopped);
+    tick();
+    tick();
 
-    var next = root.request(Goal.LOWER);
-
-    for (int i = 0; i < 10 && scheduler.isRunning(path); i++) {
-      tick();
-    }
-
-    assertEquals(Reason.ACTION_FAILED, path.reason());
-    assertEquals(Status.SUPERSEDED, lift.getFirst().status());
-    assertTrue(io.stopped);
+    assertEquals(1, requests.size());
+    assertEquals(Status.RUNNING, requests.getFirst().status());
+    assertTrue(scheduler.isRunning(graph));
     assertFalse(scheduler.isRunning(path));
-    assertTrue(next.status() == Status.RUNNING || next.status() == Status.SUCCESS);
+    assertTrue(io.stopped);
   }
 
   @Test

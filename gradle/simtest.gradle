@@ -144,7 +144,7 @@ if (scenario == 'pathfind-blind' && project.findProperty('course') != 'pathfind-
 
 if (project.findProperty('course') == 'pathfind-short') {
     if (world != 'practice' || (scenario != null && !(scenario in [
-            'pathfind-utility', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
+            'pathfind-auto', 'pathfind-teleop', 'pathfind-reject', 'pathfind-cancel',
             'pathfind-blind', 'pathfind-menu']))) {
         throw new GradleException('pathfind-short 只用于训练场的单目标寻路')
     }

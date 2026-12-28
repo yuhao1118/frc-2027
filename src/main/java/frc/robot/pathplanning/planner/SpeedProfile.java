@@ -1,5 +1,5 @@
-// 只调整同一条路径上各点的速度上界。末端反推制动，单目标再按初速正推和削峰。
-// 起点和终点由 PathPlanner 处理，最后一次定时才生成轨迹。
+// 只调整同一条路径上各点的速度上界。末端反推制动，单目标再削峰。
+// 沿路径的加速度和时间参数化由 PathPlanner 处理。
 package frc.robot.pathplanning.planner;
 
 import com.pathplanner.lib.path.GoalEndState;
@@ -7,6 +7,7 @@ import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
+import com.pathplanner.lib.util.GeometryUtil;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import java.util.List;
 import org.wpilib.math.geometry.Rotation2d;
@@ -17,7 +18,6 @@ final class SpeedProfile {
   private final PathPlannerPath path;
   private final List<PathPoint> points;
   private final ChassisVelocities velocity;
-  private final double[] curvature;
 
   SpeedProfile(
       List<PathPoint> points,
@@ -28,22 +28,25 @@ final class SpeedProfile {
     path = PathPlannerPath.fromPathPoints(points, model.limits(), new GoalEndState(0, endHeading));
     this.points = path.getAllPathPoints();
     this.velocity = velocity;
-    curvature = calculateCurvatures(this.points);
   }
 
   // 从停车点往回算。下一点的限速收紧后，这一段也可能要提前减速。
   void limitForBrakingAndTurns() {
-    double remaining = 0;
+    double length = points.getLast().distanceAlongPath;
     double exitSpeed = 0;
 
     for (int i = points.size() - 2; i > 0; i--) {
       var point = points.get(i);
-      double distance = points.get(i + 1).position.getDistance(point.position);
-      remaining += distance;
+      var next = points.get(i + 1);
+      double radius =
+          GeometryUtil.calculateRadius(points.get(i - 1).position, point.position, next.position);
+      double curvature = 1 / Math.abs(radius);
+      double distance = next.distanceAlongPath - point.distanceAlongPath;
+      double remaining = length - point.distanceAlongPath;
       double accel = point.constraints.maxAccelerationMPSSq();
       double cap = Math.min(point.maxV, stoppingSpeed(remaining, accel));
-      cap = Math.min(cap, turnSpeed(curvature[i]));
-      point.maxV = reachableSpeed(cap, exitSpeed, distance, curvature[i], accel);
+      cap = Math.min(cap, turnSpeed(curvature));
+      point.maxV = reachableSpeed(cap, exitSpeed, distance, curvature, accel);
       exitSpeed = point.maxV;
     }
   }
@@ -56,19 +59,6 @@ final class SpeedProfile {
     // 速度为 v、曲率为 κ 时，向心加速度是 v²κ。用路径方向的变化率 vκ 估算轮组转向需求。
     return Math.min(
         Math.sqrt(model.trackingAcceleration() / curvature), model.steerRate() / curvature);
-  }
-
-  // 从实测初速往前算，在削峰前剔除出弯时加不到的速度。
-  void limitForAcceleration() {
-    double entrySpeed = Math.hypot(velocity.vx, velocity.vy);
-
-    for (int i = 1; i < points.size() - 1; i++) {
-      var point = points.get(i);
-      double distance = point.position.getDistance(points.get(i - 1).position);
-      double accel = point.constraints.maxAccelerationMPSSq();
-      point.maxV = reachableSpeed(point.maxV, entrySpeed, distance, curvature[i], accel);
-      entrySpeed = point.maxV;
-    }
   }
 
   // 在一个反馈响应时间内平滑 v²，只降低局部峰值，保留制动和转弯上界。
@@ -117,27 +107,11 @@ final class SpeedProfile {
     return path.generateTrajectory(velocity, heading, model.config());
   }
 
-  private static double[] calculateCurvatures(List<PathPoint> points) {
-    double[] curvature = new double[points.size()];
-
-    for (int i = 1; i < points.size() - 1; i++) {
-      var before = points.get(i - 1).position;
-      var position = points.get(i).position;
-      var after = points.get(i + 1).position;
-      var entering = position.minus(before).getAngle().orElseThrow();
-      var leaving = after.minus(position).getAngle().orElseThrow();
-      double turn = leaving.minus(entering).getRadians();
-      curvature[i] = 2 * Math.abs(Math.sin(turn)) / before.getDistance(after);
-    }
-
-    return curvature;
-  }
-
   // 向心和切向加速度合成后不能超过 a。由相邻点速度 u、间距 s 和曲率 κ 求最大速度 v。
   // (κv²)² + ((v² − u²) / (2s))² ≤ a²。
   private static double reachableSpeed(
       double limit, double adjacentSpeed, double distance, double curvature, double accel) {
-    if (!(limit > adjacentSpeed)) {
+    if (limit <= adjacentSpeed) {
       return limit;
     }
 

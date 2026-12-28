@@ -10,7 +10,7 @@ import combata.world.WorldOptions.Exercise;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.Comparator;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.wpilib.hardware.hal.OpModeOption;
@@ -36,33 +36,39 @@ public final class PathfindScenarios {
 
     checkMenu(fullPractice);
 
-    // 模式是选项 ID 的一部分。上赛版缓存的同名 Auto 不应触发 Utility。
-    restore(s, RobotMode.AUTONOMOUS, OPTION);
-    restore(s, RobotMode.AUTONOMOUS, THREE_POST);
-    restore(s, RobotMode.UTILITY, "invalid-selection");
+    // 同名 Utility 的旧 ID 和未知 Auto 都不能启动或预览练习。
+    restore(s, RobotMode.UTILITY, OPTION);
+    restore(s, RobotMode.UTILITY, THREE_POST);
+    restore(s, RobotMode.AUTONOMOUS, "invalid-selection");
 
     if (!fullPractice) {
-      restore(s, RobotMode.UTILITY, THREE_POST);
+      restore(s, RobotMode.AUTONOMOUS, THREE_POST);
     }
 
-    s.restoreDisabledOption(RobotMode.UTILITY, 0);
-    s.select(Mode.UTILITY, OPTION);
+    s.restoreDisabledOption(RobotMode.AUTONOMOUS, 0);
+    s.select(Mode.AUTO, OPTION);
     s.waitFor("显示单目标", () -> OPTION.equals(s.output("Auto/Name")));
 
     if (fullPractice) {
-      s.select(Mode.UTILITY, THREE_POST);
+      s.select(Mode.AUTO, THREE_POST);
       s.waitFor("显示三桩", () -> THREE_POST.equals(s.output("Auto/Name")));
     }
 
     s.detach();
-    restore(s, RobotMode.UTILITY, "missing-utility");
-    s.select(Mode.UTILITY, OPTION);
+    restore(s, RobotMode.AUTONOMOUS, "missing-auto");
+    s.select(Mode.AUTO, OPTION);
+    // 场景先排好所有步骤。第二次读菜单要等驾驶站实际重连。
     s.waitFor(
         "重连后恢复单目标",
         () -> {
+          if (!OPTION.equals(s.output("Auto/Name"))) {
+            return false;
+          }
+
           checkMenu(fullPractice);
-          return OPTION.equals(s.output("Auto/Name"));
+          return true;
         });
+
     s.select(Mode.TELEOP, "Teleop");
     s.waitFor("清除路径预览", () -> s.output("Auto/Name").isEmpty() && pose.healthy());
     s.enable();
@@ -79,17 +85,21 @@ public final class PathfindScenarios {
         options.stream()
             .filter(o -> o.getMode() == RobotMode.AUTONOMOUS)
             .map(o -> o.name)
-            .sorted()
-            .toList();
+            .collect(Collectors.toSet());
     var utilities =
         options.stream()
             .filter(o -> o.getMode() == RobotMode.UTILITY)
             .map(o -> o.name)
             .collect(Collectors.toSet());
+    var expectedAutos = Set.of(OPTION);
+
+    if (fullPractice) {
+      expectedAutos = Set.of(OPTION, THREE_POST);
+    }
+
     var expectedTools =
         Set.of(
             "WheelRadius",
-            OPTION,
             "SteerResponse",
             "DriveResponseForward",
             "DriveResponseReverse",
@@ -101,19 +111,14 @@ public final class PathfindScenarios {
             "SysIdSteerQuasistaticReverse",
             "SysIdSteerDynamicForward",
             "SysIdSteerDynamicReverse");
-    expectedTools = new HashSet<>(expectedTools);
 
-    if (fullPractice) {
-      expectedTools.add(THREE_POST);
-    }
+    options.sort(Comparator.comparing(OpModeOption::getMode).thenComparing(o -> o.name));
 
     for (var option : options) {
+      System.out.printf("DS %-12s  %-34s  %016x%n", option.getMode(), option.name, option.id);
+
       if (option.id != OpModeOption.makeId(option.getMode(), option.name.hashCode())) {
         throw new IllegalStateException("选项 ID 不符 " + option.name);
-      }
-      if ((option.name.equals(OPTION) || option.name.equals(THREE_POST))
-          && !"Pathfinding".equals(option.group)) {
-        throw new IllegalStateException("训练选项分组不符 " + option.name);
       }
     }
 
@@ -122,9 +127,7 @@ public final class PathfindScenarios {
             .anyMatch(o -> o.getMode() == RobotMode.TELEOPERATED && "Teleop".equals(o.name));
     long ids = options.stream().map(o -> o.id).distinct().count();
 
-    System.out.println("DS Auto " + autos + " Utility " + utilities);
-
-    if (!autos.isEmpty()
+    if (!autos.equals(expectedAutos)
         || !teleop
         || !utilities.equals(expectedTools)
         || ids != options.size()
@@ -134,13 +137,14 @@ public final class PathfindScenarios {
   }
 
   private static void startThreePost(SimSession s, PoseState pose) {
-    s.select(Mode.UTILITY, THREE_POST);
+    s.select(Mode.AUTO, THREE_POST);
     s.reportOnTimeout(
         "Pathfinding/MapError",
         "Pathfinding/InvalidTask/practice-three-post",
-        "Pathfinding/Reason",
-        "Pathfinding/ReadyReason",
-        "Pathfinding/RejectReason");
+        "Pathfinding/Result",
+        "Pathfinding/Stage",
+        "RobotState/Pose/Quality",
+        "Pathfinding/GenerationError");
     s.hold("相机和设备预热", CENTER, .75);
     s.waitFor("实际定位和三桩任务可用", () -> pose.precise() && s.flag("Pathfinding/Ready"), () -> 5);
 
@@ -219,14 +223,13 @@ public final class PathfindScenarios {
   private static void ready(SimSession s, PoseState pose, boolean fromMenu) {
     s.reportOnTimeout(
         "Pathfinding/MapError",
-        "Pathfinding/ReadyReason",
         "Pathfinding/Stage",
-        "Pathfinding/RejectReason",
-        "Pathfinding/Reason",
+        "Pathfinding/GenerationError",
+        "Pathfinding/Result",
         "RobotState/Pose/Quality");
 
     if (fromMenu) {
-      s.select(Mode.UTILITY, OPTION);
+      s.select(Mode.AUTO, OPTION);
     } else {
       s.select(Mode.TELEOP, "Teleop");
     }
@@ -291,40 +294,39 @@ public final class PathfindScenarios {
   }
 
   public static void blind(SimSession s, PoseState pose) {
-    s.select(Mode.UTILITY, OPTION);
+    s.select(Mode.AUTO, OPTION);
     s.hold("禁用等待局部标签", CENTER, 2);
     s.waitFor(
         "里程计健康但未取得场地基准",
-        () ->
-            pose.healthy()
-                && !pose.precise()
-                && s.output("Pathfinding/ReadyReason").equals("POSE_NOT_PRECISE"),
+        () -> pose.healthy() && !pose.precise() && !s.flag("Pathfinding/Ready"),
         () -> 2);
     s.enable();
     s.hold("观察拒绝后停车", CENTER, .35);
   }
 
   public static void reject(SimSession s, PoseState pose) {
-    denied(s, pose, Station.RED, "RED_ALLIANCE");
+    denied(s, pose, Station.RED);
     s.disable();
-    denied(s, pose, Station.UNKNOWN, "UNKNOWN_ALLIANCE");
+    denied(s, pose, Station.UNKNOWN);
   }
 
   public static void blocked(SimSession s, PoseState pose) {
     acquire(s, pose, false);
-    denied(s, pose, Station.BLUE, "BLOCKED_START");
+    denied(s, pose, Station.BLUE);
   }
 
-  private static void denied(SimSession s, PoseState pose, Station station, String expected) {
-    s.reportOnTimeout("Pathfinding/MapError", "Pathfinding/ReadyReason", "Pathfinding/Reason");
-    s.select(station, Mode.UTILITY, OPTION);
+  private static void denied(SimSession s, PoseState pose, Station station) {
+    s.reportOnTimeout(
+        "Pathfinding/MapError",
+        "Pathfinding/Stage",
+        "RobotState/Pose/Quality",
+        "Pathfinding/Result");
+    s.select(station, Mode.AUTO, OPTION);
     s.hold("等待设备与相机预热", CENTER, .75);
     s.waitFor(
-        "检查禁用预览 " + expected,
-        () -> pose.precise() && s.output("Pathfinding/ReadyReason").equals(expected),
-        () -> 4.25);
+        "检查禁用预览 " + station, () -> pose.precise() && !s.flag("Pathfinding/Ready"), () -> 4.25);
     s.enable();
-    s.waitFor("拒绝本次请求", () -> s.output("Pathfinding/Reason").equals(expected));
+    s.waitFor("拒绝本次请求", () -> s.output("Pathfinding/Stage").equals("EXIT"));
     s.hold("观察静止", CENTER, .3);
   }
 
@@ -367,7 +369,7 @@ public final class PathfindScenarios {
     s.disable();
 
     ready(s, pose, true);
-    s.waitFor("Utility 开始跟随", () -> s.output("Pathfinding/Stage").equals("FOLLOWING"), () -> 1.5);
+    s.waitFor("Auto 开始跟随", () -> s.output("Pathfinding/Stage").equals("FOLLOWING"), () -> 1.5);
     s.hold("行进中禁用", CENTER, .2);
     s.disable();
     s.select(Mode.TELEOP, "Teleop");

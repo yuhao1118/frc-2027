@@ -1,4 +1,4 @@
-// 装配时按名称缓存 Choreo v3 编辑点与约束，不读取解算采样。
+// 装配时读取 Choreo v3 编辑点与约束，不读取解算采样。
 // 文件内容或读取错误作为原始输入，回放按相同规则解析。
 package frc.robot.pathplanning.input;
 
@@ -12,9 +12,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.regex.Pattern;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
@@ -29,18 +27,13 @@ public final class ChoreoWaypoints {
     public String error = "";
   }
 
-  private final Map<String, List<Point>> waypoints = new HashMap<>();
+  private static final Pattern LITERAL =
+      Pattern.compile("([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?)\\s*(.*)");
 
-  /** 保存原始编辑值，回放从源日志恢复，绝不读取当前磁盘上的新路线。 */
-  public List<Point> load(String name) {
-    if (!name.matches("[A-Za-z0-9_-]+")) {
-      throw new IllegalArgumentException(name);
-    }
+  private ChoreoWaypoints() {}
 
-    return waypoints.computeIfAbsent(name, this::readWaypoints);
-  }
-
-  private List<Point> readWaypoints(String name) {
+  /** 每次装配只读取一次，回放从源日志恢复编辑值。 */
+  public static List<Point> load(String name) {
     var inputs = new EditorInputsAutoLogged();
 
     if (!Logger.hasReplaySource()) {
@@ -66,11 +59,8 @@ public final class ChoreoWaypoints {
   }
 
   static List<Point> parse(String name, String source) {
-    var json =
-        new GsonBuilder()
-            .setStrictness(Strictness.STRICT)
-            .create()
-            .fromJson(source, JsonObject.class);
+    var gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+    var json = gson.fromJson(source, JsonObject.class);
     require(
         json != null
             && json.get("version").toString().equals("3")
@@ -118,33 +108,25 @@ public final class ChoreoWaypoints {
 
       require(to >= from, "constraint order");
 
-      if (type.equals("StopPoint")) {
-        require(from == to, "stop range");
-        stops[from] = true;
-        continue;
-      }
-
-      var props = data.getAsJsonObject("props");
-      double[] limits;
-      double limit;
-
       switch (type) {
-        case "MaxVelocity" -> {
-          limits = speed;
-          limit = value(props, "max", "m/s");
+        case "StopPoint" -> {
+          require(from == to, "stop range");
+          stops[from] = true;
         }
-        case "MaxAcceleration" -> {
-          limits = accel;
-          limit = value(props, "max", "m/s^2");
-        }
+        case "MaxVelocity" ->
+            limit(speed, from, to, value(data.getAsJsonObject("props"), "max", "m/s"));
+        case "MaxAcceleration" ->
+            limit(accel, from, to, value(data.getAsJsonObject("props"), "max", "m/s^2"));
         default -> throw new IllegalArgumentException("unsupported " + type);
       }
+    }
+  }
 
-      require(limit > 0, "nonpositive " + type);
+  private static void limit(double[] values, int from, int to, double max) {
+    require(max > 0, "nonpositive limit");
 
-      for (int i = from; i <= to; i++) {
-        limits[i] = Math.min(limits[i], limit);
-      }
+    for (int i = from; i <= to; i++) {
+      values[i] = Math.min(values[i], max);
     }
   }
 
@@ -153,36 +135,31 @@ public final class ChoreoWaypoints {
     var result = new ArrayList<Point>();
 
     for (int i = 0; i < raw.size(); i++) {
-      try {
-        var w = raw.get(i).getAsJsonObject();
-        require(flag(w, "fixTranslation") && !flag(w, "split"), "floating or split");
-        boolean face = flag(w, "fixHeading");
-        require(!stops[i] || face, "stop heading");
+      var w = raw.get(i).getAsJsonObject();
+      require(flag(w, "fixTranslation") && !flag(w, "split"), "floating or split");
+      boolean face = flag(w, "fixHeading");
+      require(!stops[i] || face, "stop heading");
 
-        // Rotation2d 只保存朝向，保留编辑器的展开角才能分辨整圈。
-        double heading = value(w, "heading", "rad");
-        var pose = new Pose2d(value(w, "x", "m"), value(w, "y", "m"), new Rotation2d(heading));
+      // 方向只有一圈，额外的整圈数必须从编辑器原始角度保留。
+      double heading = value(w, "heading", "rad");
+      var pose = new Pose2d(value(w, "x", "m"), value(w, "y", "m"), new Rotation2d(heading));
 
-        if (i > 0) {
-          require(
-              pose.getTranslation().getDistance(result.getLast().pose().getTranslation()) > .02,
-              "duplicate");
-        }
-
-        int turns = 0;
-
-        if (Math.abs(heading) >= 2 * Math.PI) {
-          require(stops[i], "turns require a stop");
-          turns =
-              Math.toIntExact(
-                  Math.round((heading - pose.getRotation().getRadians()) / (2 * Math.PI)));
-        }
-
-        result.add(new Point(pose, face, stops[i], speed[i], accel[i], turns));
-      } catch (RuntimeException invalid) {
-        throw new IllegalArgumentException(
-            "point " + (i + 1) + " " + invalid.getMessage(), invalid);
+      if (i > 0) {
+        require(
+            pose.getTranslation().getDistance(result.getLast().pose().getTranslation()) > .02,
+            "duplicate point " + (i + 1));
       }
+
+      int turns = 0;
+
+      if (Math.abs(heading) >= 2 * Math.PI) {
+        require(stops[i], "turns require a stop");
+        turns =
+            Math.toIntExact(
+                Math.round((heading - pose.getRotation().getRadians()) / (2 * Math.PI)));
+      }
+
+      result.add(new Point(pose, face, stops[i], speed[i], accel[i], turns));
     }
 
     return List.copyOf(result);
@@ -212,9 +189,7 @@ public final class ChoreoWaypoints {
     var field = object.getAsJsonObject(key);
     var val = field.getAsJsonPrimitive("val");
     String expression = field.get("exp").getAsString().trim();
-    var literal =
-        Pattern.compile("([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[Ee][+-]?[0-9]+)?)\\s*(.*)")
-            .matcher(expression);
+    var literal = LITERAL.matcher(expression);
 
     require(val.isNumber() && literal.matches(), key);
     var suffix = literal.group(2).replace(" ", "");

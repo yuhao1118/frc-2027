@@ -10,9 +10,8 @@ import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldAssembly.Grid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
-import frc.robot.opmode.utility.pathfinding.PathfindingOpModes;
-import frc.robot.opmode.utility.pathfinding.ThreePostGoal;
-import frc.robot.pathplanning.input.ChoreoWaypoints;
+import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
+import frc.robot.opmode.auto.ThreePostGoal;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
@@ -157,8 +156,8 @@ public final class RobotContainer implements AutoCloseable {
     planner = modules.planner();
     pathfinding = new PathfindingAssembly(drive, poseState, this::alliance, now(), planner);
     grid = modules.grid();
-    mapGoal = RouteGoal.toPose(PathfindingOpModes.MAP_GOAL, grid.goal());
-    threePostGoal = ThreePostGoal.load(grid, new ChoreoWaypoints());
+    mapGoal = RouteGoal.toPose(PracticeNavigateToGoalOpMode.NAME, grid.goal());
+    threePostGoal = ThreePostGoal.load(grid);
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(controls, field, lights, superstructure, pathfinding, mapGoal);

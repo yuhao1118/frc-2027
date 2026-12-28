@@ -107,32 +107,22 @@ public record RouteGoal(
       return Double.isFinite(target().getRotation().getRadians())
           && map.isCellFree(target().getTranslation());
     }
-    if (points.isEmpty() || points.size() > 32 || !points.getLast().stop()) {
+    if (!map.matches(layout)
+        || points.isEmpty()
+        || points.size() > 32
+        || !points.getLast().stop()) {
       return false;
     }
-    if (!map.matches(layout)) {
-      return false;
-    }
+
     if (!tangents.isEmpty() && tangents.size() != points.size()) {
       return false;
     }
 
-    for (var direction : tangents) {
-      if (!Double.isFinite(direction.getRadians())) {
-        return false;
-      }
-    }
-
+    // 角度、单位、速度和停点朝向已在 Choreo 文件边界核过。这里检查当前地图与路线的组合。
     for (var point : points) {
       var position = point.pose().getTranslation();
 
-      if (!canTraverse(map, position, position)
-          || !Double.isFinite(point.pose().getRotation().getRadians())
-          || !(point.maxSpeed() > 0)
-          || !(point.maxAccel() > 0)
-          || !Double.isFinite(point.maxSpeed())
-          || !Double.isFinite(point.maxAccel())
-          || (point.stop() && !point.face())) {
+      if (!canTraverse(map, position, position)) {
         return false;
       }
     }

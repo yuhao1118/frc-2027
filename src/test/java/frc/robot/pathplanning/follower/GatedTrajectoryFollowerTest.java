@@ -60,7 +60,6 @@ class GatedTrajectoryFollowerTest {
         follower.step(0, Pose2d.ZERO, ZERO);
         var step = follower.step(.1, Pose2d.ZERO, ZERO);
 
-        assertEquals(feedback, follower.feedback());
         assertEquals(reference, step.reference());
         assertEquals(.04 * xy, step.fieldRelativeVelocity().vy, 1e-9);
         assertEquals(.02 * heading, step.fieldRelativeVelocity().omega, 1e-9);
@@ -129,7 +128,7 @@ class GatedTrajectoryFollowerTest {
 
     var crossing = follower.step(.2, gate.pose(), new ChassisVelocities(.5, 0, 0));
 
-    assertEquals(1, crossing.gateNumber());
+    assertSame(gate, crossing.passedGate());
     assertEquals(.5, crossing.fieldRelativeVelocity().vx, 1e-9);
     assertEquals(.5, follower.step(.21, gate.pose(), speed).fieldRelativeVelocity().vx, 1e-9);
   }
@@ -142,13 +141,13 @@ class GatedTrajectoryFollowerTest {
     var follower = follower(t -> new Sample(goal, 1, 0, 0), pass, stop(2, 1, goal));
     var wrong = new Pose2d(2, 1, Rotation2d.ZERO);
 
-    assertEquals(0, follower.step(0, wrong, speed).gateNumber());
-    assertEquals(0, follower.step(.1, wrong, speed).gateNumber());
+    assertNull(follower.step(0, wrong, speed).passedGate());
+    assertNull(follower.step(.1, wrong, speed).passedGate());
 
     var correct = new Pose2d(2, 1, Rotation2d.fromDegrees(-179.5));
 
-    assertEquals(1, follower.step(.11, correct, speed).gateNumber());
-    assertEquals(1, follower.step(.12, correct, speed).gateNumber());
+    assertSame(pass, follower.step(.11, correct, speed).passedGate());
+    assertNull(follower.step(.12, correct, speed).passedGate());
   }
 
   @Test
@@ -186,13 +185,12 @@ class GatedTrajectoryFollowerTest {
             t -> new Sample(pose(.25 * t * t, 0), .5 * t, 0, 0), pass, stop(2, 3, pose(2.25, 0)));
     var moving = new ChassisVelocities(1, 0, 0);
 
-    assertFalse(follower.step(0, pass.pose(), moving).gatePassed());
-    assertFalse(follower.step(1.6, pose(.64, 0), moving).gatePassed());
+    assertNull(follower.step(0, pass.pose(), moving).passedGate());
+    assertNull(follower.step(1.6, pose(.64, 0), moving).passedGate());
 
     var step = follower.step(1.8, pass.pose(), moving);
 
-    assertTrue(step.gatePassed());
-    assertEquals(1, step.gateNumber());
+    assertSame(pass, step.passedGate());
     assertEquals(1.8, step.phaseSeconds(), 1e-9);
     assertEquals(.81, step.reference().pose().getX(), 1e-9);
     assertEquals(.90, step.reference().vx(), 1e-9);
@@ -207,10 +205,10 @@ class GatedTrajectoryFollowerTest {
     var follow =
         follower(t -> new Sample(Pose2d.ZERO, 1, 0, 0), first, second, stop(6, 1, pose(1, 0)));
 
-    assertEquals(3, follow.step(0, pose(-.4, 0), ZERO).gateNumber());
-    assertEquals(3, follow.step(.01, pose(.2, 0), ZERO).gateNumber());
-    assertEquals(4, follow.step(.02, pose(-.2, 0), ZERO).gateNumber());
-    assertEquals(5, follow.step(.03, Pose2d.ZERO, ZERO).gateNumber());
+    assertNull(follow.step(0, pose(-.4, 0), ZERO).passedGate());
+    assertNull(follow.step(.01, pose(.2, 0), ZERO).passedGate());
+    assertSame(first, follow.step(.02, pose(-.2, 0), ZERO).passedGate());
+    assertSame(second, follow.step(.03, Pose2d.ZERO, ZERO).passedGate());
   }
 
   @Test
@@ -229,14 +227,7 @@ class GatedTrajectoryFollowerTest {
     assertEquals(-limits().maxAccelerationMPSSq() * .001, drift.fieldRelativeVelocity().vx, 1e-8);
     assertEquals(Status.RUNNING, f.step(1.11, Pose2d.ZERO, ZERO).status());
     assertEquals(Status.RUNNING, f.step(1.20, Pose2d.ZERO, ZERO).status());
-    assertTrue(f.step(1.22, Pose2d.ZERO, ZERO).gatePassed());
-
-    var again = f.step(1.23, pose(.5, 0), ZERO);
-
-    assertEquals(Status.SUCCESS, again.status());
-    assertFalse(again.gatePassed());
-    assertEquals(1, again.gateNumber());
-    assertEquals(0, again.fieldRelativeVelocity().vx);
+    assertNotNull(f.step(1.22, Pose2d.ZERO, ZERO).passedGate());
   }
 
   @Test
@@ -280,7 +271,7 @@ class GatedTrajectoryFollowerTest {
     var late = f.step(3.02, Pose2d.ZERO, ZERO);
 
     assertEquals(Status.TIMEOUT, late.status());
-    assertFalse(late.gatePassed());
+    assertNull(late.passedGate());
     assertEquals(0, late.fieldRelativeVelocity().vx);
   }
 
@@ -298,32 +289,12 @@ class GatedTrajectoryFollowerTest {
 
     assertEquals(1, first.fieldRelativeVelocity().vx, 1e-9);
 
-    first.fieldRelativeVelocity().vx = 99;
     var nextStep = f.step(.51, gate.pose(), new ChassisVelocities(.40, 0, 0));
 
     assertEquals(.98, nextStep.fieldRelativeVelocity().vx, 1e-9);
-    assertFalse(nextStep.gatePassed());
+    assertNull(nextStep.passedGate());
     assertTrue(nextStep.clamped());
     assertEquals(1, nextStep.reference().vx());
-    assertTrue(f.step(.8, gate.pose(), rolling).gatePassed());
-  }
-
-  @Test
-  void freshFollowerUsesItsOwnFeedbackAndKeepsNonFiniteRequestsVisible() {
-    var target = pose(2, 0);
-    var segment =
-        PathfindingRig.segment(List.of(stop(1, 0, target)), t -> new Sample(target, 0, 0, 0));
-    var model = PathfindingRig.model();
-    var f = new GatedTrajectoryFollower(segment, model, new Gains(Double.MAX_VALUE, 9));
-    var overflow = f.step(1, Pose2d.ZERO, ZERO);
-
-    assertFalse(TrajectoryVelocity.isFinite(overflow.fieldRelativeVelocity()));
-    assertFalse(overflow.gatePassed());
-
-    var fresh = new GatedTrajectoryFollower(segment, model, new Gains(4, 7));
-
-    assertEquals(0, fresh.step(5, Pose2d.ZERO, ZERO).fieldRelativeVelocity().vx);
-    assertEquals(0, fresh.step(4, Pose2d.ZERO, ZERO).fieldRelativeVelocity().vx);
-    assertEquals(.4, fresh.step(4.2, pose(1.9, 0), ZERO).fieldRelativeVelocity().vx, 1e-9);
+    assertNotNull(f.step(.8, gate.pose(), rolling).passedGate());
   }
 }

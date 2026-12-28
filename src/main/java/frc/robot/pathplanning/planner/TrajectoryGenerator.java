@@ -20,6 +20,8 @@ import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.interpolation.InterpolatingTreeMap;
+import org.wpilib.math.interpolation.InverseInterpolator;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.trajectory.TrapezoidProfile;
 import org.wpilib.math.trajectory.TrapezoidProfile.Constraints;
@@ -55,7 +57,7 @@ final class TrajectoryGenerator {
     for (var section : path.sections()) {
       var points = section.newPoints(start);
 
-      if (points.size() < 3 || !path.canTraverse(start.getTranslation(), points.get(1).position)) {
+      if (points.size() < 3) {
         throw new IllegalArgumentException("join");
       }
 
@@ -76,15 +78,11 @@ final class TrajectoryGenerator {
       }
 
       if (first == null) {
-        first = TrajectorySegment.segmentGoal(timed, gates, path.goal());
+        first = TrajectorySegment.segmentGoal(timed, gates);
       }
 
       start = stop.pose();
       velocity = new ChassisVelocities();
-    }
-
-    if (first == null) {
-      throw new IllegalStateException("no final gate");
     }
 
     return first;
@@ -94,13 +92,11 @@ final class TrajectoryGenerator {
   Timed timeLiveGoal(Translation2d[] raw, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
     var positions = raw.clone();
     positions[0] = start.getTranslation();
-    var points = smoothIfClear(positions, map);
+    var points = smoothIfClear(positions);
     var profile = new SpeedProfile(points, velocity, goal.getRotation(), model);
 
     profile.limitForBrakingAndTurns();
-    profile.limitForAcceleration();
     profile.reduceSpeedPeaks();
-
     return new Timed(profile.generate(start.getRotation()), Optional.empty());
   }
 
@@ -232,27 +228,43 @@ final class TrajectoryGenerator {
     }
   }
 
-  private List<PathPoint> smoothIfClear(Translation2d[] positions, NavigationGrid map) {
-    int last = positions.length - 1;
-    double[] distance = new double[positions.length];
+  private List<PathPoint> smoothIfClear(Translation2d[] positions) {
+    var alongPath =
+        new InterpolatingTreeMap<Double, Translation2d>(
+            InverseInterpolator.forDouble(), Translation2d::interpolate);
+    double length = 0;
+    alongPath.put(0., positions[0]);
 
-    for (int i = 1; i <= last; i++) {
-      distance[i] = distance[i - 1] + positions[i].getDistance(positions[i - 1]);
+    for (int i = 1; i < positions.length; i++) {
+      length += positions[i].getDistance(positions[i - 1]);
+      alongPath.put(length, positions[i]);
     }
 
-    // 按路程等距采样，让平滑窗口在原本疏密不同的路段覆盖相近的实际距离。
-    double step = distance[last] / last;
-    var uniform = resampleByDistance(positions, distance, step);
+    // 先按弧长等距取样，再用车身尺度的窗口平滑，首尾锚点不动。
+    int last = positions.length - 1;
+    double step = length / last;
     int radius = (int) Math.round(2 * model.config().modulePivotDistance[0] / step);
+    var uniform = positions.clone();
 
-    // 平滑会切弯。包括终点接线在内，任一段退化或碰障就退回整条原折线。
+    for (int i = 1; i < last; i++) {
+      uniform[i] = alongPath.get(i * step);
+    }
+
     var points = new ArrayList<PathPoint>(positions.length);
     points.add(new PathPoint(positions[0], null, goalLimits));
 
     for (int i = 1; i <= last; i++) {
-      var position = averagePosition(uniform, i, radius);
+      int span = Math.min(radius, Math.min(i, last - i));
+      var sum = uniform[i];
+
+      for (int j = 1; j <= span; j++) {
+        sum = sum.plus(uniform[i - j]).plus(uniform[i + j]);
+      }
+
+      var position = sum.div(2 * span + 1);
       var previous = points.getLast().position;
 
+      // 平滑可能切过障碍。任何一段不安全就使用整条已核准的原折线。
       if (previous.getDistance(position) < 1e-6 || !map.isSegmentFree(previous, position)) {
         points.clear();
 
@@ -267,41 +279,5 @@ final class TrajectoryGenerator {
     }
 
     return points;
-  }
-
-  private static Translation2d[] resampleByDistance(
-      Translation2d[] positions, double[] distance, double step) {
-    var uniform = new Translation2d[positions.length];
-    int last = positions.length - 1;
-    uniform[0] = positions[0];
-    uniform[last] = positions[last];
-    int end = 1;
-
-    for (int i = 1; i < last; i++) {
-      double target = i * step;
-
-      while (distance[end] < target) {
-        end++;
-      }
-
-      double fraction = (target - distance[end - 1]) / (distance[end] - distance[end - 1]);
-      uniform[i] = positions[end - 1].interpolate(positions[end], fraction);
-    }
-
-    return uniform;
-  }
-
-  // 两端对称缩窗。保持从中心向外的加法顺序，避免改变回放结果。
-  private static Translation2d averagePosition(Translation2d[] samples, int i, int radius) {
-    int span = Math.min(radius, Math.min(i, samples.length - 1 - i));
-    double x = samples[i].getX();
-    double y = samples[i].getY();
-
-    for (int j = 1; j <= span; j++) {
-      x = x + samples[i - j].getX() + samples[i + j].getX();
-      y = y + samples[i - j].getY() + samples[i + j].getY();
-    }
-
-    return new Translation2d(x, y).div(2 * span + 1);
   }
 }

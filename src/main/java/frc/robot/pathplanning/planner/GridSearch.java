@@ -11,7 +11,6 @@ import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.NavigationGrid;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
@@ -30,17 +29,6 @@ final class GridSearch {
     public boolean newPath;
     public Translation2d[] points = EMPTY;
     public String error = "";
-  }
-
-  enum Rejection {
-    EMPTY_PATH,
-    WRONG_START,
-    START_DRIFT,
-    WRONG_GOAL,
-    BLOCKED_CONNECTION,
-    DUPLICATE_POINT,
-    BLOCKED_PATH,
-    BLOCKED_JOIN
   }
 
   private final NavigationGrid map;
@@ -101,24 +89,21 @@ final class GridSearch {
   }
 
   void readInputs(int request, int interval) {
-    clearInputs();
     long before = System.nanoTime();
+    inputs.newPath = false;
+    inputs.points = EMPTY;
+    inputs.error = submitError;
+    inputs.request = request;
+    inputs.interval = interval;
 
-    if (search != null) {
-      inputs.request = request;
-      inputs.interval = interval;
-
-      if (searching()) {
-        readSearchResult();
-      }
+    if (search != null && searching() && submitError.isEmpty()) {
+      readSearchResult();
     }
 
     Logger.processInputs("Pathfinding/Inputs", inputs);
 
-    // 库本身没有编号。带门候选还要匹配本次回放的请求与门号。
-    if (interval != 0
-        && inputs.newPath
-        && (inputs.request != request || inputs.interval != interval)) {
+    // 回放的候选必须属于当前请求，带门时还要匹配正在连接的区间。
+    if (inputs.newPath && (inputs.request != request || inputs.interval != interval)) {
       inputs.error = "candidate window";
     }
 
@@ -128,11 +113,6 @@ final class GridSearch {
   }
 
   private void readSearchResult() {
-    if (!submitError.isEmpty()) {
-      inputs.error = submitError;
-      return;
-    }
-
     try {
       if (!search.isNewPathAvailable()) {
         return;
@@ -182,69 +162,50 @@ final class GridSearch {
     return !inputs.error.isEmpty();
   }
 
-  boolean hasCandidate() {
-    return inputs.newPath;
-  }
+  // 每份原始候选只接收一次。单目标接当拍实测，绕障接上一个门。拒收后继续等库更新。
+  Translation2d[] takeCandidate(
+      Translation2d current, BiPredicate<Translation2d, Translation2d> clear) {
+    if (!inputs.newPath) {
+      return null;
+    }
 
-  Translation2d[] takeCandidate() {
     inputs.newPath = false;
-    return inputs.points;
-  }
+    var points = inputs.points;
 
-  // 单目标接当拍实测，绕障接上个门。两端都要从本次提交重新核对。
-  Optional<Rejection> checkCandidate(
-      Translation2d[] points,
-      Translation2d current,
-      BiPredicate<Translation2d, Translation2d> allowed) {
-    if (points.length < 2) {
-      return Optional.of(Rejection.EMPTY_PATH);
+    if (points.length < 2
+        || !map.sharesGridCell(searchStart, points[0])
+        || current.getDistance(searchStart) > MAX_START_DRIFT_METERS) {
+      return null;
     }
-    if (!map.isCellFree(points[0]) || !map.sharesGridCell(searchStart, points[0])) {
-      return Optional.of(Rejection.WRONG_START);
-    }
-
-    boolean withinStartTolerance = current.getDistance(searchStart) <= MAX_START_DRIFT_METERS;
-
     if (points[0].getDistance(searchStart) > .10) {
-      // LocalADStar 同格时不更新精确起点。刷新后仍拒绝旧候选，不重置请求号和计时。
-      if (withinStartTolerance) {
-        refreshStaleStart();
-      }
-
-      return Optional.of(Rejection.WRONG_START);
-    }
-
-    if (!withinStartTolerance) {
-      return Optional.of(Rejection.START_DRIFT);
+      refreshStaleStart();
+      return null;
     }
 
     var goal = searchGoal.getTranslation();
     var last = points[points.length - 1];
 
-    if (!map.isCellFree(last) || goal.getDistance(last) > GOAL_TOLERANCE_METERS) {
-      return Optional.of(Rejection.WRONG_GOAL);
-    }
-    if (!allowed.test(current, points[0]) || !allowed.test(last, goal)) {
-      return Optional.of(Rejection.BLOCKED_CONNECTION);
+    if (goal.getDistance(last) > GOAL_TOLERANCE_METERS
+        || !clear.test(current, points[0])
+        || !clear.test(last, goal)) {
+      return null;
     }
 
     for (int i = 1; i < points.length; i++) {
-      if (points[i].getDistance(points[i - 1]) < 1e-6) {
-        return Optional.of(Rejection.DUPLICATE_POINT);
-      }
-      if (!allowed.test(points[i - 1], points[i])) {
-        return Optional.of(Rejection.BLOCKED_PATH);
+      if (points[i].getDistance(points[i - 1]) < 1e-6 || !clear.test(points[i - 1], points[i])) {
+        return null;
       }
     }
 
-    // 建轨时会用接入点替换第 0 个采样点，这里要查替换后到第 1 个点的新连线。
-    if (current.getDistance(points[1]) < 1e-6 || !allowed.test(current, points[1])) {
-      return Optional.of(Rejection.BLOCKED_JOIN);
+    // 建轨时用实测位置替换首点，新增的连线也必须可通行。
+    if (current.getDistance(points[1]) < 1e-6 || !clear.test(current, points[1])) {
+      return null;
     }
 
-    return Optional.empty();
+    return points;
   }
 
+  // LocalADStar 可能沿用同格内的旧起点。只刷新一次，保持原请求和等待截止时间。
   private void refreshStaleStart() {
     var goal = searchGoal.getTranslation();
 
@@ -268,12 +229,6 @@ final class GridSearch {
     searchStart = null;
     searchGoal = null;
     submitError = "";
-    clearInputs();
-  }
-
-  private void clearInputs() {
-    inputs.request = 0;
-    inputs.interval = 0;
     inputs.newPath = false;
     inputs.points = EMPTY;
     inputs.error = "";

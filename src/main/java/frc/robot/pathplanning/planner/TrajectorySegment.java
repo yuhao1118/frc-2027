@@ -7,7 +7,6 @@ import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_SPEED_METERS_
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import frc.robot.pathplanning.input.NavigationGrid;
-import frc.robot.pathplanning.input.RouteGoal;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
@@ -30,7 +29,14 @@ public final class TrajectorySegment {
       Pose2d pose,
       Kind kind,
       PathConstraints approach,
-      Optional<Rotation2d> direction) {}
+      Optional<Rotation2d> direction) {
+    // 只取沿门切向的实测分量，横移或倒车不能算正向通过。
+    public boolean crossingForward(ChassisVelocities field) {
+      var tangent = direction.orElseThrow();
+      double forward = field.vx * tangent.getCos() + field.vy * tangent.getSin();
+      return forward > SETTLE_SPEED_METERS_PER_SECOND;
+    }
+  }
 
   public record Sample(Pose2d pose, double vx, double vy, double omega) {
     public double speed() {
@@ -42,30 +48,28 @@ public final class TrajectorySegment {
 
   private final List<Gate> gates;
   private final List<Pose2d> preview;
-  private final RouteGoal route;
   private final Timed timed;
 
-  private TrajectorySegment(List<Gate> gates, List<Pose2d> preview, RouteGoal route, Timed timed) {
+  private TrajectorySegment(List<Gate> gates, List<Pose2d> preview, Timed timed) {
     this.gates = List.copyOf(gates);
     this.preview = List.copyOf(preview);
-    this.route = route;
     this.timed = timed;
   }
 
   static TrajectorySegment nearbyGoal(Pose2d start, Pose2d goal, PathConstraints limits) {
     var stop = new Gate(1, 0, goal, Kind.SETTLE, limits, Optional.empty());
-    return new TrajectorySegment(List.of(stop), List.of(start, goal), null, null);
+    return new TrajectorySegment(List.of(stop), List.of(start, goal), null);
   }
 
   static TrajectorySegment liveGoal(Timed timed, Pose2d goal, PathConstraints limits) {
     var stop =
         new Gate(
             1, timed.path().getTotalTimeSeconds(), goal, Kind.SETTLE, limits, Optional.empty());
-    return new TrajectorySegment(List.of(stop), poses(timed), null, timed);
+    return new TrajectorySegment(List.of(stop), poses(timed), timed);
   }
 
-  static TrajectorySegment segmentGoal(Timed timed, List<Gate> gates, RouteGoal route) {
-    return new TrajectorySegment(gates, poses(timed), route, timed);
+  static TrajectorySegment segmentGoal(Timed timed, List<Gate> gates) {
+    return new TrajectorySegment(gates, poses(timed), timed);
   }
 
   public Sample sample(double phase) {
@@ -94,10 +98,6 @@ public final class TrajectorySegment {
     return gates;
   }
 
-  public int firstNumber() {
-    return gates.getFirst().number();
-  }
-
   public int stopNumber() {
     return gates.getLast().number();
   }
@@ -117,25 +117,6 @@ public final class TrajectorySegment {
     }
 
     return NavigationGrid.distanceToSegment(position, preview.getFirst().getTranslation(), target);
-  }
-
-  // TrajectorySegment 内只有这里把全程门号换成本段索引。带门任务保存所有门的方向。
-  public boolean crossingGateForward(RouteGoal expected, int number, ChassisVelocities field) {
-    if (route == null || expected != route) {
-      return false;
-    }
-
-    int index = number - firstNumber();
-
-    if (index < 0 || index >= gates.size()) {
-      return false;
-    }
-    if (Math.hypot(field.vx, field.vy) <= SETTLE_SPEED_METERS_PER_SECOND) {
-      return false;
-    }
-
-    var direction = gates.get(index).direction().orElseThrow();
-    return field.vx * direction.getCos() + field.vy * direction.getSin() > .10;
   }
 
   private static List<Pose2d> poses(Timed timed) {

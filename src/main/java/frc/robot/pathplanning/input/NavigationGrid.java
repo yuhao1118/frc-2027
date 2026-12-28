@@ -25,18 +25,14 @@ public interface NavigationGrid {
 
   /** 点到有限线段的最短距离。两端几乎重合时直接用起点，避免除以极小的长度平方。 */
   public static double distanceToSegment(Translation2d point, Translation2d a, Translation2d b) {
-    double dx = b.getX() - a.getX();
-    double dy = b.getY() - a.getY();
-    double lenSq = dx * dx + dy * dy;
+    var segment = b.minus(a);
+    double lengthSquared = segment.getSquaredNorm();
 
-    if (lenSq <= 1e-6) {
+    if (lengthSquared <= 1e-6) {
       return point.getDistance(a);
     }
 
-    double t = ((point.getX() - a.getX()) * dx + (point.getY() - a.getY()) * dy) / lenSq;
-    t = Math.clamp(t, 0, 1);
-    var closest = new Translation2d(a.getX() + t * dx, a.getY() + t * dy);
-
-    return point.getDistance(closest);
+    double projection = point.minus(a).dot(segment) / lengthSquared;
+    return point.getDistance(a.interpolate(b, Math.clamp(projection, 0, 1)));
   }
 }

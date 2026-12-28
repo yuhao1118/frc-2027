@@ -21,9 +21,7 @@ import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import frc.robot.pathplanning.planner.TrajectorySegment.Sample;
 import java.util.List;
-import java.util.OptionalDouble;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class GatedTrajectoryFollower {
@@ -33,15 +31,15 @@ public final class GatedTrajectoryFollower {
     TIMEOUT
   }
 
+  /** passedGate 只在本拍刚通过时有值，停车等待或重复经过同一位置都不会重发。 */
   public record Step(
       Status status,
       ChassisVelocities fieldRelativeVelocity,
       double phaseSeconds,
-      int gateNumber,
       boolean clamped,
       Sample reference,
       double errorMeters,
-      boolean gatePassed) {}
+      Gate passedGate) {}
 
   private static final double TIME_EPSILON = 1e-6;
 
@@ -52,18 +50,13 @@ public final class GatedTrajectoryFollower {
 
   private double phase;
   private int gateIndex;
-  private Status status = Status.RUNNING;
-
-  private boolean lastNowSet;
-  private double lastNow;
+  private double lastTime;
   private Pose2d lastPose;
-  private final ChassisVelocities lastCommand = new ChassisVelocities();
+  private ChassisVelocities lastCommand = new ChassisVelocities();
 
-  // 参考点已到门、车还没过门时开始计纠偏超时。停车门的持稳时间另算。
-  private boolean correctionActive;
-  private double correctionSince;
-  private boolean settleTiming;
-  private double settleSince;
+  // 到门后开始算纠偏时限。漂出停车容差只重置持稳时间。
+  private double correctionSince = Double.NaN;
+  private double settledSince = Double.NaN;
 
   public GatedTrajectoryFollower(
       TrajectorySegment segment, TrajectoryConfig model, Gains feedback) {
@@ -77,59 +70,61 @@ public final class GatedTrajectoryFollower {
     return velocityControl.feedback();
   }
 
+  /** 一次只跟一段。成功或超时后，由命令停车并丢弃本段跟随器。 */
   public Step step(double now, Pose2d pose, ChassisVelocities measured) {
-    if (status != Status.RUNNING) {
-      return stoppedStep();
-    }
-
     var gate = gates.get(gateIndex);
-    double dt = elapsed(now);
-    double advance = progressStep(dt, pose, measured, gate.approach());
-    phase = Math.min(phase + advance, gate.timeSeconds());
-
-    // 判门可能把内部相位前移，检查和日志始终使用这次采样。
-    double sampledPhase = phase;
-    var target = segment.sample(sampledPhase);
-    boolean clamped = atGate(gate);
-    var exit = slowerExit(gate);
-    var velocity = velocityControl.calculate(target, pose, gate, clamped, exit, lastCommand, dt);
-    double error = segment.trackingError(pose.getTranslation(), target.pose().getTranslation());
-
-    if (!TrajectoryVelocity.isFinite(velocity)) {
-      return new Step(
-          status, velocity, sampledPhase, gate.number() - 1, clamped, target, error, false);
-    }
-
-    boolean passed = checkGate(now, pose, measured, velocity, gate, clamped, exit);
-
-    if (status != Status.RUNNING || settleTiming) {
-      velocity = new ChassisVelocities();
-    }
-
-    lastCommand.vx = velocity.vx;
-    lastCommand.vy = velocity.vy;
-    lastCommand.omega = velocity.omega;
-    lastPose = pose;
-
-    int gateNumber = gate.number() - 1;
-
-    if (passed) {
-      gateNumber = gate.number();
-    }
-
-    return new Step(status, velocity, sampledPhase, gateNumber, clamped, target, error, passed);
-  }
-
-  private double elapsed(double now) {
     double dt = 0;
 
-    if (lastNowSet) {
-      dt = Math.max(0, now - lastNow);
+    if (lastPose != null) {
+      dt = Math.max(0, now - lastTime);
     }
 
-    lastNowSet = true;
-    lastNow = now;
-    return dt;
+    lastTime = now;
+    phase = Math.min(phase + progressStep(dt, pose, measured, gate.approach()), gate.timeSeconds());
+    var target = segment.sample(phase);
+    boolean clamped = atGate(gate);
+    double exitSpeed = exitSpeed(gate);
+    var velocity =
+        velocityControl.calculate(target, pose, gate, clamped, exitSpeed, lastCommand, dt);
+    double error = segment.trackingError(pose.getTranslation(), target.pose().getTranslation());
+
+    if (clamped && Double.isNaN(correctionSince)) {
+      correctionSince = now;
+    }
+
+    if (now - correctionSince > GATE_CORRECTION_TIMEOUT_SECONDS) {
+      return new Step(Status.TIMEOUT, new ChassisVelocities(), phase, true, target, error, null);
+    }
+
+    // 过门可能提前推进相位。日志、跟偏和验障仍使用上述同一次采样。
+    double sampledPhase = phase;
+    Gate passedGate = null;
+    var status = Status.RUNNING;
+
+    if (gate.kind() == Kind.SETTLE) {
+      if (clamped && stableAtStop(now, pose, measured, gate)) {
+        passedGate = gate;
+        status = Status.SUCCESS;
+      }
+
+      if (!Double.isNaN(settledSince)) {
+        velocity = new ChassisVelocities();
+      }
+    } else if (phase >= gate.timeSeconds() - ADVANCE_WINDOW_SECONDS
+        && canPass(pose, velocity, gate, exitSpeed)) {
+      // 八字路线会多次回到同一位置，进度接近本门时才检查通过。
+      passedGate = gate;
+    }
+
+    if (passedGate != null) {
+      phase = gate.timeSeconds();
+      gateIndex++;
+      correctionSince = Double.NaN;
+    }
+
+    lastCommand = velocity;
+    lastPose = pose;
+    return new Step(status, velocity, sampledPhase, clamped, target, error, passedGate);
   }
 
   // 时间只推进到车体可跟上的位置，进度使用标称模型，不随着试调值移动。
@@ -163,65 +158,21 @@ public final class GatedTrajectoryFollower {
     return phase >= gate.timeSeconds() - TIME_EPSILON;
   }
 
-  private OptionalDouble slowerExit(Gate gate) {
-    if (gateIndex + 1 == gates.size()) {
-      return OptionalDouble.empty();
-    }
-
-    double next = gates.get(gateIndex + 1).approach().maxVelocityMPS();
-
-    if (next < gate.approach().maxVelocityMPS()) {
-      return OptionalDouble.of(next);
-    }
-
-    return OptionalDouble.empty();
-  }
-
-  private boolean checkGate(
-      double now,
-      Pose2d pose,
-      ChassisVelocities measured,
-      ChassisVelocities velocity,
-      Gate gate,
-      boolean clamped,
-      OptionalDouble exit) {
-    updateTimeout(now, clamped);
-
-    if (status == Status.TIMEOUT) {
-      return false;
-    }
-
-    // 路线绕回同一地点时，车可能提前经过门区。轨迹进度也接近这道门时才判定通过。
-    if (phase < gate.timeSeconds() - ADVANCE_WINDOW_SECONDS) {
-      return false;
-    }
-
+  private double exitSpeed(Gate gate) {
     if (gate.kind() == Kind.SETTLE) {
-      if (!stableAtStop(now, pose, measured, gate, clamped)) {
-        return false;
-      }
-    } else if (!canPass(pose, velocity, gate, exit)) {
-      return false;
+      return Double.POSITIVE_INFINITY;
     }
 
-    phase = gate.timeSeconds();
-    gateIndex++;
-    settleTiming = false;
-
-    if (gateIndex == gates.size()) {
-      status = Status.SUCCESS;
-    }
-
-    return true;
+    return gates.get(gateIndex + 1).approach().maxVelocityMPS();
   }
 
-  private boolean canPass(Pose2d pose, ChassisVelocities velocity, Gate gate, OptionalDouble exit) {
+  private boolean canPass(Pose2d pose, ChassisVelocities velocity, Gate gate, double exitSpeed) {
     if (gate.kind() == Kind.PASS_WITH_HEADING
         && Math.abs(pose.getRotation().minus(gate.pose().getRotation()).getRadians())
             > SETTLE_ANGLE_RADIANS) {
       return false;
     }
-    if (exit.isPresent() && Math.hypot(velocity.vx, velocity.vy) > exit.getAsDouble() + 1e-9) {
+    if (Math.hypot(velocity.vx, velocity.vy) > exitSpeed + 1e-9) {
       return false;
     }
 
@@ -246,74 +197,31 @@ public final class GatedTrajectoryFollower {
     return NavigationGrid.distanceToSegment(target, previous, current) <= PASS_TOLERANCE_METERS;
   }
 
-  private boolean stableAtStop(
-      double now, Pose2d pose, ChassisVelocities measured, Gate gate, boolean clamped) {
-    if (!clamped || !readyToSettle(pose, measured, gate)) {
-      settleTiming = false;
+  private boolean stableAtStop(double now, Pose2d pose, ChassisVelocities speed, Gate gate) {
+    if (!readyToSettle(pose, speed, gate.pose())) {
+      settledSince = Double.NaN;
       return false;
     }
 
-    if (!settleTiming) {
-      settleTiming = true;
-      settleSince = now;
+    if (Double.isNaN(settledSince)) {
+      settledSince = now;
     }
 
-    return now - settleSince >= SETTLE_STABLE_SECONDS;
+    return now - settledSince >= SETTLE_STABLE_SECONDS;
   }
 
-  private boolean readyToSettle(Pose2d pose, ChassisVelocities velocity, Gate gate) {
-    if (Math.hypot(velocity.vx, velocity.vy) > SETTLE_SPEED_METERS_PER_SECOND
-        || Math.abs(velocity.omega) > SETTLE_OMEGA_RADIANS_PER_SECOND
-        || !withinPoseTolerance(pose, gate)) {
-      return false;
-    }
+  // 车速已低、距目标不超过一个持稳窗口的低速行程，而且按实测速度外推也不会漂出。
+  private static boolean readyToSettle(Pose2d pose, ChassisVelocities speed, Pose2d goal) {
+    var predicted = pose.plus(speed.toTwist2d(SETTLE_STABLE_SECONDS).exp());
 
-    // 进入一个稳定窗口内的低速行程，且按实测速度再走一个窗口也不会出界。
-    if (pose.getTranslation().getDistance(gate.pose().getTranslation())
-        > SETTLE_SPEED_METERS_PER_SECOND * SETTLE_STABLE_SECONDS) {
-      return false;
-    }
-
-    var motion =
-        new Twist2d(
-            velocity.vx * SETTLE_STABLE_SECONDS,
-            velocity.vy * SETTLE_STABLE_SECONDS,
-            velocity.omega * SETTLE_STABLE_SECONDS);
-    return withinPoseTolerance(pose.plus(motion.exp()), gate);
-  }
-
-  private static boolean withinPoseTolerance(Pose2d pose, Gate gate) {
-    double posError = pose.getTranslation().getDistance(gate.pose().getTranslation());
-    double angleError = gate.pose().getRotation().minus(pose.getRotation()).getRadians();
-    return posError <= SETTLE_POSITION_METERS && Math.abs(angleError) <= SETTLE_ANGLE_RADIANS;
-  }
-
-  private void updateTimeout(double now, boolean clampedNow) {
-    if (!clampedNow) {
-      correctionActive = false;
-      return;
-    }
-
-    if (!correctionActive) {
-      correctionActive = true;
-      correctionSince = now;
-    }
-
-    if (now - correctionSince > GATE_CORRECTION_TIMEOUT_SECONDS) {
-      status = Status.TIMEOUT;
-    }
-  }
-
-  private Step stoppedStep() {
-    var target = new Sample(lastPose, 0, 0, 0);
-    return new Step(
-        status,
-        new ChassisVelocities(),
-        phase,
-        segment.firstNumber() + gateIndex - 1,
-        false,
-        target,
-        0,
-        false);
+    return Math.hypot(speed.vx, speed.vy) <= SETTLE_SPEED_METERS_PER_SECOND
+        && Math.abs(speed.omega) <= SETTLE_OMEGA_RADIANS_PER_SECOND
+        && pose.getTranslation().getDistance(goal.getTranslation())
+            <= SETTLE_SPEED_METERS_PER_SECOND * SETTLE_STABLE_SECONDS
+        && Math.abs(goal.getRotation().minus(pose.getRotation()).getRadians())
+            <= SETTLE_ANGLE_RADIANS
+        && predicted.getTranslation().getDistance(goal.getTranslation()) <= SETTLE_POSITION_METERS
+        && Math.abs(goal.getRotation().minus(predicted.getRotation()).getRadians())
+            <= SETTLE_ANGLE_RADIANS;
   }
 }

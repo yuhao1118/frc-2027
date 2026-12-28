@@ -8,9 +8,7 @@ import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.TrajectorySegment;
-import java.util.Optional;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.geometry.Pose2d;
 
 public final class ExecutionLog {
@@ -21,7 +19,6 @@ public final class ExecutionLog {
   private boolean previewing;
   private long runStart;
   private long stepStart;
-  private boolean timingStep;
 
   public ExecutionLog(
       RouteGoal goal, TrajectoryConfig model, NavigationGrid map, boolean fromMenu) {
@@ -31,8 +28,7 @@ public final class ExecutionLog {
     this.fromMenu = fromMenu;
   }
 
-  public void recordPreview(
-      Pose2d pose, int request, Optional<Alliance> side, String reason, boolean ready) {
+  public void recordPreview(Pose2d pose, int request, boolean ready) {
     if (!previewing) {
       recordTask();
       Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
@@ -42,11 +38,9 @@ public final class ExecutionLog {
     previewing = true;
     Logger.recordOutput("Pathfinding/Stage", "PREVIEW");
     Logger.recordOutput("Pathfinding/PreviewPose", pose);
-    recordReadiness(request, reason, ready);
+    recordReadiness(request, ready);
 
-    if (fromMenu) {
-      resetAuto(side);
-    }
+    resetAuto();
   }
 
   public void clearPreview() {
@@ -57,41 +51,23 @@ public final class ExecutionLog {
     previewing = false;
     Logger.recordOutput("Pathfinding/Stage", "INACTIVE");
     Logger.recordOutput("Pathfinding/Ready", false);
-    Logger.recordOutput("Pathfinding/ReadyReason", "");
     Logger.recordOutput("Pathfinding/TargetPose", Pose2d.ZERO);
-
-    if (!fromMenu) {
-      return;
-    }
 
     Logger.recordOutput("Auto/Name", "");
     Logger.recordOutput("Auto/TargetPose", Pose2d.ZERO);
   }
 
-  public void beginRun(String modeName) {
+  public void recordStart(Pose2d pose, int request, boolean ready) {
     runStart = System.nanoTime();
-    timingStep = false;
     previewing = false;
     recordTask();
     Logger.recordOutput("Pathfinding/Passed", 0);
-    Logger.recordOutput("Pathfinding/ActionGate", 0);
     Logger.recordOutput("Pathfinding/Interval", 0);
 
-    // 先清掉上一趟的增益。等跟随器给出第一帧参考，recordReference 才写入实际使用值。
+    // 先清掉上一趟的增益。交付轨迹后从跟随器读取生效值。
     Logger.recordOutput("Pathfinding/KpXy", 0.);
     Logger.recordOutput("Pathfinding/KpHeading", 0.);
-    String source = "TELEOP";
-
-    if (fromMenu) {
-      source = modeName;
-    }
-
-    Logger.recordOutput("Pathfinding/Source", source);
-  }
-
-  public void recordStart(
-      Pose2d pose, int request, Optional<Alliance> side, String reason, boolean ready) {
-    recordReadiness(request, reason, ready);
+    recordReadiness(request, ready);
 
     var limits = model.limits();
     Logger.recordOutput("Pathfinding/SpeedLimit", limits.maxVelocityMPS());
@@ -107,7 +83,6 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/ErrorMeters", 0.);
 
     Logger.recordOutput("Pathfinding/WaitSeconds", 0.);
-    Logger.recordOutput("Pathfinding/RejectReason", "");
     Logger.recordOutput("Pathfinding/GenerationError", "");
 
     Logger.recordOutput("Pathfinding/SubmitMs", 0.);
@@ -117,18 +92,23 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/GenerateMs", 0.);
 
     if (fromMenu) {
-      resetAuto(side);
+      resetAuto();
+      Logger.recordOutput("Pathfinding/Source", "AUTONOMOUS");
+    } else {
+      Logger.recordOutput("Pathfinding/Source", "TELEOP");
     }
 
-    recordResult("RUNNING", "NONE");
+    recordResult("RUNNING");
   }
 
   public void recordSubmission(int request) {
     Logger.recordOutput("Pathfinding/SubmitMs", (System.nanoTime() - runStart) / 1e6);
     Logger.recordOutput("Pathfinding/RequestId", request);
+    beginStep();
   }
 
   public void recordWaitingForRoute() {
+    clearReferenceSpeed();
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
 
@@ -149,80 +129,72 @@ public final class ExecutionLog {
     Logger.recordOutput("Auto/Gates", goal.lastGateNumber());
   }
 
-  public void recordReference(Step step, Gains feedback) {
+  public void recordFeedback(Gains feedback) {
     Logger.recordOutput("Pathfinding/KpXy", feedback.kpXy());
     Logger.recordOutput("Pathfinding/KpHeading", feedback.kpHeading());
+  }
+
+  public void recordReference(Step step) {
     var reference = step.reference();
     Logger.recordOutput("Pathfinding/TargetPose", reference.pose());
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", reference.speed());
     Logger.recordOutput("Pathfinding/ErrorMeters", step.errorMeters());
+
+    if (step.clamped()) {
+      Logger.recordOutput("Pathfinding/Stage", "SETTLING");
+    } else {
+      Logger.recordOutput("Pathfinding/Stage", "FOLLOWING");
+    }
 
     if (!fromMenu) {
       return;
     }
 
     Logger.recordOutput("Auto/Phase", step.phaseSeconds());
-    Logger.recordOutput("Auto/GateIndex", step.gateNumber());
     Logger.recordOutput("Auto/Clamped", step.clamped());
-    Logger.recordOutput("Auto/Status", step.status().name());
     Logger.recordOutput("Auto/TargetPose", reference.pose());
   }
 
-  public void recordFollowing(boolean clamped) {
-    String stage = "FOLLOWING";
-
-    if (clamped) {
-      stage = "SETTLING";
+  public void recordGate(int number) {
+    if (fromMenu) {
+      Logger.recordOutput("Auto/GateIndex", number);
     }
 
-    Logger.recordOutput("Pathfinding/Stage", stage);
-  }
-
-  public void recordGate(int number, boolean hasAction) {
-    Logger.recordOutput("Pathfinding/Passed", number);
-
-    if (hasAction) {
-      Logger.recordOutput("Pathfinding/ActionGate", number);
+    if (goal.requiresWaypoints()) {
+      Logger.recordOutput("Pathfinding/Passed", number);
     }
-  }
-
-  public void recordWaitingForAction() {
-    Logger.recordOutput("Pathfinding/Stage", "WAITING_ACTION");
   }
 
   public void clearReferenceSpeed() {
     Logger.recordOutput("Pathfinding/ReferenceSpeedMps", 0.);
   }
 
-  public void recordExit(String result, String reason) {
+  public void recordExit(String result) {
     Logger.recordOutput("Pathfinding/Stage", "EXIT");
-    recordResult(result, reason);
+    recordResult(result);
     endStep();
   }
 
-  private void recordResult(String result, String reason) {
+  private void recordResult(String result) {
     Logger.recordOutput("Pathfinding/Result", result);
-    Logger.recordOutput("Pathfinding/Reason", reason);
 
     if (fromMenu) {
       Logger.recordOutput("Auto/Result", result);
-      Logger.recordOutput("Auto/Reason", reason);
     }
   }
 
   // 只量主线程的同步开销，不把协程挂起的时间计入这一拍。
   public void beginStep() {
     stepStart = System.nanoTime();
-    timingStep = true;
   }
 
   public void endStep() {
-    if (!timingStep) {
+    if (stepStart == 0) {
       return;
     }
 
-    timingStep = false;
     Logger.recordOutput("Pathfinding/StepMs", (System.nanoTime() - stepStart) / 1e6);
+    stepStart = 0;
   }
 
   private void recordTask() {
@@ -234,32 +206,22 @@ public final class ExecutionLog {
         goal.points().stream().map(Object::toString).toArray(String[]::new));
   }
 
-  private void recordReadiness(int request, String reason, boolean ready) {
+  private void recordReadiness(int request, boolean ready) {
     Logger.recordOutput("Pathfinding/MapReady", map.ready());
     Logger.recordOutput("Pathfinding/GoalPose", goal.target());
     Logger.recordOutput("Pathfinding/Ready", ready);
-    Logger.recordOutput("Pathfinding/ReadyReason", reason);
     Logger.recordOutput("Pathfinding/RequestId", request);
   }
 
-  private void resetAuto(Optional<Alliance> side) {
+  private void resetAuto() {
     Logger.recordOutput("Auto/Name", goal.name());
     Logger.recordOutput("Auto/Trajectory", new Pose2d[0]);
-    Logger.recordOutput("Auto/TrajectoryName", "");
     Logger.recordOutput("Auto/Duration", 0.);
     Logger.recordOutput("Auto/Gates", 0);
-
-    Logger.recordOutput("Auto/PreviewRejected", "");
-    Logger.recordOutput("Auto/PreviewReason", "");
-    Logger.recordOutput("Auto/RedRejected", side.orElse(null) == Alliance.RED);
 
     Logger.recordOutput("Auto/TargetPose", goal.target());
     Logger.recordOutput("Auto/Phase", 0.);
     Logger.recordOutput("Auto/GateIndex", 0);
     Logger.recordOutput("Auto/Clamped", false);
-    Logger.recordOutput("Auto/Status", "");
-
-    Logger.recordOutput("Auto/SpeedLimit", model.limits().maxVelocityMPS());
-    Logger.recordOutput("Auto/AccelerationLimit", model.limits().maxAccelerationMPSSq());
   }
 }

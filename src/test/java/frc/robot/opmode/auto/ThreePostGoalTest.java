@@ -1,13 +1,12 @@
 // 练习场独有的任务点、桩位与方向由真实编辑文件和现场布局共同提供。
 // 完整走过建轨流程，检查任务约束不会泄漏到下一次普通寻路。
-package frc.robot.opmode.utility.pathfinding;
+package frc.robot.opmode.auto;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldDefinition;
 import frc.robot.field.NavigationFixture;
-import frc.robot.pathplanning.input.ChoreoWaypoints;
 import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.pathplanning.planner.RoutePlanner.Ready;
@@ -28,7 +27,7 @@ class ThreePostGoalTest {
 
   private final FieldAssembly.Grid grid = NavigationFixture.practice();
   private final PathfindingRig rig = new PathfindingRig(grid);
-  private final RouteGoal route = ThreePostGoal.load(grid, new ChoreoWaypoints());
+  private final RouteGoal route = ThreePostGoal.load(grid);
 
   @Test
   void onlyThreePostReservesThePracticeBoxAndSoftPosts() {
@@ -50,8 +49,7 @@ class ThreePostGoalTest {
     assertEquals(2.22, route.points().get(3).maxSpeed(), 1e-9);
     assertTrue(
         ThreePostGoal.load(
-                NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026"),
-                new ChoreoWaypoints())
+                NavigationFixture.load(FieldDefinition.forWorld("2026", "").layoutId(), "2026"))
             .points()
             .isEmpty());
   }
@@ -87,29 +85,23 @@ class ThreePostGoalTest {
 
     assertEquals(16, gate);
 
-    // 清理规划草稿后，已交付的各门方向仍由本段持有。
-    planner.cancel();
-    var unrelated = RouteGoal.through("other", FieldAssembly.PRACTICE, points);
-
-    assertFalse(plan.crossingGateForward(unrelated, 1, new ChassisVelocities(0, 1, 0)));
-
+    // 切向描述行进方向，车头同时在自转。
     double[] tangents = {90, 0, -84, 0, 96, 180, -96, 180, 90, 0, -84, 0, 84, 0, -90, 180};
 
     for (int i = 0; i < tangents.length; i++) {
       var direction = Rotation2d.fromDegrees(tangents[i]);
+      var gateHeading = plan.gates().get(i).direction().orElseThrow();
 
-      assertTrue(
-          plan.crossingGateForward(
-              route, i + 1, new ChassisVelocities(direction.getCos(), direction.getSin(), 0)));
-      assertFalse(
-          plan.crossingGateForward(
-              route, i + 1, new ChassisVelocities(-direction.getCos(), -direction.getSin(), 0)));
+      assertTrue(Math.abs(gateHeading.minus(direction).getDegrees()) < 1);
     }
 
+    var first = plan.gates().getFirst();
+
+    assertTrue(first.crossingForward(new ChassisVelocities(0, 1, 0)));
+    assertFalse(first.crossingForward(new ChassisVelocities(0, -1, 0)));
+    assertFalse(first.crossingForward(new ChassisVelocities(1, .09, 0)));
     assertTrue(plan.multiTurn());
     assertTrue(plan.duration() < 14);
-    assertFalse(plan.crossingGateForward(route, 1, new ChassisVelocities(0, .10, 0)));
-    assertFalse(plan.crossingGateForward(route, 1, new ChassisVelocities(1, .09, 0)));
 
     double angle = 0;
     var previous = plan.sample(0);

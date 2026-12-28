@@ -5,7 +5,7 @@ package frc.robot;
 import com.google.gson.Gson;
 import frc.robot.Constants.Mode;
 import frc.robot.field.FieldAssembly;
-import frc.robot.opmode.utility.pathfinding.ThreePostGoal;
+import frc.robot.opmode.auto.ThreePostGoal;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.LightsConfig;
@@ -53,7 +53,7 @@ public class Robot extends LoggedOpModeRobot {
 
   private void filterPracticeModes(boolean fullPractice) {
     if (!fullPractice) {
-      removeOpMode(RobotMode.UTILITY, ThreePostGoal.NAME);
+      removeOpMode(RobotMode.AUTONOMOUS, ThreePostGoal.NAME);
     }
   }
 

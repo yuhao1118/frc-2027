@@ -11,7 +11,6 @@ import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.input.NavigationGrid;
-import frc.robot.pathplanning.input.RouteGoal;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.input.TrajectoryConfig.Gains;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
@@ -76,8 +75,7 @@ public final class PathfindingRig implements Pathfinder {
             return state;
           }
         };
-    return TrajectorySegment.segmentGoal(
-        new Timed(path, Optional.empty()), gates, RouteGoal.through("curve", "test", List.of()));
+    return TrajectorySegment.segmentGoal(new Timed(path, Optional.empty()), gates);
   }
 
   public void offer(Translation2d... points) {

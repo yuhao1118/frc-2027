@@ -1,6 +1,6 @@
 // 用练习场的桩位、方向和 Choreo 编辑点构建三桩目标。
 // 搜索时排除离桩太近的格心。两个安全格心之间的连线仍可能擦桩，所以建轨和行驶时还要查整段。
-package frc.robot.opmode.utility.pathfinding;
+package frc.robot.opmode.auto;
 
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldAssembly.Grid;
@@ -21,14 +21,14 @@ public final class ThreePostGoal {
 
   private ThreePostGoal() {}
 
-  public static RouteGoal load(Grid grid, ChoreoWaypoints editor) {
+  public static RouteGoal load(Grid grid) {
     var unavailable = RouteGoal.through(NAME, "", List.of());
 
     if (!grid.matches(FieldAssembly.PRACTICE)) {
       return unavailable;
     }
 
-    var gates = editor.load(NAME);
+    var gates = ChoreoWaypoints.load(NAME);
     var field = grid.definition();
 
     if (gates.isEmpty() || field.posts().size() != 3 || field.directions().size() != gates.size()) {

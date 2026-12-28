@@ -2,7 +2,9 @@
 // 主线程按周期记录原始点，校验后重建时间轨迹。回放走相同校验和建轨，不启动搜索。
 package frc.robot.pathplanning.planner;
 
+import com.pathplanner.lib.path.GoalEndState;
 import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.RouteGoal;
@@ -21,11 +23,7 @@ public final class RoutePlanner {
   private final GridSearch grid;
   private final TrajectoryGenerator generator;
   private int requestId;
-  private String lastRejection = "";
   private GatePathBuilder path;
-
-  // 建轨后会清空 path。保留区间号，回放时仍能核对候选所属的区间。
-  private int retainedInterval;
 
   public RoutePlanner(NavigationGrid map, TrajectoryConfig config, Pathfinder search) {
     this.map = map;
@@ -47,10 +45,6 @@ public final class RoutePlanner {
     return requestId;
   }
 
-  String rejectionReason() {
-    return lastRejection;
-  }
-
   // 首次出发和停车后的续段共用。只有近点能立刻交付。
   public Poll start(RouteGoal goal, int passed, Pose2d pose) {
     cancel();
@@ -58,8 +52,6 @@ public final class RoutePlanner {
     if (passed == 0) {
       requestId++;
     }
-
-    lastRejection = "";
 
     if (goal.requiresWaypoints()) {
       path = new GatePathBuilder(map, limits, goal, passed, pose.getTranslation());
@@ -77,24 +69,17 @@ public final class RoutePlanner {
       return;
     }
 
-    int interval = retainedInterval;
+    int interval = 0;
 
     if (path != null) {
       interval = path.nextInterval();
     }
 
-    int request = 0;
-
-    if (interval != 0) {
-      request = requestId;
-    }
-
-    grid.readInputs(request, interval);
+    grid.readInputs(requestId, interval);
   }
 
   public void cancel() {
     path = null;
-    retainedInterval = 0;
     grid.finishSearch();
   }
 
@@ -102,146 +87,90 @@ public final class RoutePlanner {
 
   public enum Signal implements Poll {
     WAITING,
-    SEARCH_ERROR,
-    INVALID_TASK
+    FAILED
   }
 
   public record Ready(TrajectorySegment segment) implements Poll {}
 
   public Poll poll(Pose2d pose, ChassisVelocities velocity) {
     if (grid.hasInputError()) {
-      return Signal.SEARCH_ERROR;
+      return Signal.FAILED;
     }
-
-    Poll answer = Signal.WAITING;
-
-    if (path != null) {
-      answer = pollSegmentGoal(pose, velocity);
-    } else if (grid.searching()) {
-      answer = pollLiveGoal(pose, velocity);
-    }
-
-    Logger.recordOutput("Pathfinding/RejectReason", lastRejection);
-    return answer;
-  }
-
-  private Poll pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
-    if (!path.startStillValid(pose)) {
-      if (grid.searching()) {
-        return waitAfterRejection("START_DRIFT");
-      }
-
-      return invalidTask("START_DRIFT");
-    }
-
-    long before = System.nanoTime();
 
     try {
-      if (grid.searching()) {
-        return pollDetour(before);
+      if (path != null) {
+        return pollSegmentGoal(pose, velocity);
       }
 
-      if (path.complete()) {
-        var segment = generator.validateAllAndBuildFirst(path, pose, velocity);
-        retainedInterval = path.nextInterval();
-        path = null;
-        Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(before));
-
-        return new Ready(segment);
-      }
-
-      if (path.tryDirect()) {
-        return connected(before);
-      }
-
-      grid.submit(path.end(), path.nextGoal(), path.goal().excludedCells());
-      return Signal.WAITING;
+      return pollLiveGoal(pose, velocity);
     } catch (RuntimeException failure) {
-      return sectionFailed(failure);
-    }
-  }
+      Logger.recordOutput("Pathfinding/GenerationError", failure.toString());
 
-  private Poll pollDetour(long before) {
-    if (!grid.hasCandidate()) {
+      // 单点搜索可能还有下一条候选。带门路线的建轨失败则不能跳过这道门。
+      if (path != null) {
+        return Signal.FAILED;
+      }
+
       return Signal.WAITING;
     }
-
-    var points = grid.takeCandidate();
-    var issue = grid.checkCandidate(points, path.end(), path::canTraverse);
-
-    if (issue.isPresent()) {
-      return waitAfterRejection(issue.get().name());
-    }
-    if (!path.tryDetour(points)) {
-      return waitAfterRejection("BLOCKED_JOIN_" + path.nextInterval());
-    }
-
-    return connected(before);
   }
 
   private Poll pollLiveGoal(Pose2d pose, ChassisVelocities velocity) {
-    if (!grid.hasCandidate()) {
+    long before = System.nanoTime();
+    var points = grid.takeCandidate(pose.getTranslation(), map::isSegmentFree);
+
+    if (points == null) {
       return Signal.WAITING;
     }
 
-    long before = System.nanoTime();
-    var points = grid.takeCandidate();
-    var issue = grid.checkCandidate(points, pose.getTranslation(), map::isSegmentFree);
-
     Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
+    long build = System.nanoTime();
+    var segment = generator.buildLiveGoal(points, pose, velocity, grid.goal());
+    Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(build));
 
-    if (issue.isPresent()) {
-      return waitAfterRejection(issue.get().name());
+    if (segment.isEmpty()) {
+      return Signal.WAITING;
     }
 
-    long build = System.nanoTime();
+    grid.finishSearch();
+    return new Ready(segment.get());
+  }
 
-    try {
-      var segment = generator.buildLiveGoal(points, pose, velocity, grid.goal());
+  // 每拍最多接一门。所有门都接好，下一拍才做时间参数化。
+  private Poll pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
+    if (!path.startStillValid(pose)) {
+      if (grid.searching()) {
+        return Signal.WAITING;
+      }
 
-      if (segment.isEmpty()) {
-        return waitAfterRejection("INVALID_TRAJECTORY");
+      return Signal.FAILED;
+    }
+
+    long before = System.nanoTime();
+
+    if (path.complete()) {
+      var segment = generator.validateAllAndBuildFirst(path, pose, velocity);
+      Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(before));
+      path = null;
+      return new Ready(segment);
+    }
+
+    if (grid.searching()) {
+      var points = grid.takeCandidate(path.end(), path::canTraverse);
+
+      if (points == null || !path.tryDetour(points)) {
+        return Signal.WAITING;
       }
 
       grid.finishSearch();
-      return new Ready(segment.get());
-    } catch (RuntimeException failure) {
-      Logger.recordOutput("Pathfinding/GenerationError", failure.toString());
-      return waitAfterRejection("GENERATION_FAILED");
-    } finally {
-      Logger.recordOutput("Pathfinding/GenerateMs", elapsedMs(build));
+    } else if (!path.tryDirect()) {
+      grid.submit(path.end(), path.nextGoal(), path.goal().excludedCells());
+      return Signal.WAITING;
     }
-  }
 
-  private Poll connected(long before) {
-    lastRejection = "";
-    grid.finishSearch();
     Logger.recordOutput("Pathfinding/ValidateMs", elapsedMs(before));
     Logger.recordOutput("Pathfinding/Interval", path.nextInterval() - 1);
-
-    // 接好当前门还不能发车。每拍最多接一道门，全部接好后再建轨。
     return Signal.WAITING;
-  }
-
-  private Poll sectionFailed(RuntimeException error) {
-    Logger.recordOutput("Pathfinding/GenerationError", error.toString());
-    return invalidTask(
-        "INVALID_SECTION_" + Math.min(path.nextInterval(), path.goal().points().size()));
-  }
-
-  // 搜索还可能交付新候选。拒收这一条时沿用原来的等待截止时间。
-  private Poll waitAfterRejection(String reason) {
-    lastRejection = reason;
-    return Signal.WAITING;
-  }
-
-  private Poll invalidTask(String reason) {
-    lastRejection = reason;
-    retainedInterval = path.nextInterval();
-    path = null;
-    grid.finishSearch();
-
-    return Signal.INVALID_TASK;
   }
 
   // 用同一条合成直线预热单目标和带自转的分段建轨，不提交搜索或运动请求。
@@ -249,7 +178,16 @@ public final class RoutePlanner {
     // 用接近长段的点数预热库内计算。直线只生成样本，不代表地图上的可通行距离。
     var goal = new Pose2d(24, 0, Rotation2d.ZERO);
     var stop = new Point(goal, true, true, 2, 2, 1);
-    var path = GatePathBuilder.straightForWarmUp(stop, limits);
+    var path =
+        new PathPlannerPath(
+            PathPlannerPath.waypointsFromPoses(Pose2d.ZERO, goal),
+            new PathConstraints(
+                2,
+                2,
+                limits.maxAngularVelocityRadPerSec(),
+                limits.maxAngularAccelerationRadPerSecSq()),
+            null,
+            new GoalEndState(0, goal.getRotation()));
     var live =
         generator.timeLiveGoal(
             GridSearch.coordinates(path), Pose2d.ZERO, new ChassisVelocities(), goal);

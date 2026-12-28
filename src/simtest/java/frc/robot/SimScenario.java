@@ -145,25 +145,25 @@ record SimScenario(
               List.of(PathfindChecks::threePost)),
           new SimScenario(
               "pathfind-menu",
-              "核对 Utility 菜单、预览切换与驾驶站重连",
+              "核对 Auto 和 Utility 菜单、预览切换与驾驶站重连",
               PathfindScenarios::menu,
               List.of(PathfindChecks::menu),
               Exercise.MANUAL),
           new SimScenario(
-              "pathfind-utility",
+              "pathfind-auto",
               "从当前摆位绕障到绿框",
               (s, p) -> PathfindScenarios.complete(s, p, true),
-              List.of(PathfindChecks::utility)),
+              List.of(PathfindChecks::auto)),
           new SimScenario(
               "pathfind-teleop",
               "按住 Back 绕过硬柱，停车后交还驾驶权",
               PathfindScenarios::fromPosts,
               List.of(PathfindChecks::acquire, PathfindChecks::returned, PathfindChecks::teleop)),
           new SimScenario(
-              "pathfind-season-utility",
-              "历年场地 Utility 绕障",
+              "pathfind-season-auto",
+              "历年场地 Auto 绕障",
               (s, p) -> PathfindScenarios.complete(s, p, true),
-              List.of(PathfindChecks::utility),
+              List.of(PathfindChecks::auto),
               Exercise.PATHFIND),
           new SimScenario(
               "pathfind-season-teleop",
@@ -176,13 +176,12 @@ record SimScenario(
               "红方与未知联盟拒绝寻路",
               PathfindScenarios::reject,
               List.of(
-                  r -> PathfindChecks.denied(r, 1, "RED_ALLIANCE"),
-                  r -> PathfindChecks.denied(r, 0, "UNKNOWN_ALLIANCE"))),
+                  r -> PathfindChecks.denied(r, 1, true), r -> PathfindChecks.denied(r, 0, true))),
           new SimScenario(
               "pathfind-blind",
               "短程无局部视觉基准时拒绝运动",
               PathfindScenarios::blind,
-              List.of(r -> PathfindChecks.denied(r, 4, "POSE_NOT_PRECISE"))),
+              List.of(r -> PathfindChecks.denied(r, 4, false))),
           new SimScenario(
               "pathfind-blocked-start",
               "已定位但起点落入禁行格",
@@ -190,7 +189,7 @@ record SimScenario(
               List.of(
                   PathfindChecks::acquire,
                   PathfindChecks::returned,
-                  r -> PathfindChecks.denied(r, 4, "BLOCKED_START"))),
+                  r -> PathfindChecks.denied(r, 4, true))),
           new SimScenario(
               "pathfind-cancel",
               "松开、接管、重试、锁轮、断连、禁用和切模式",
@@ -201,7 +200,7 @@ record SimScenario(
                   r -> PathfindChecks.cancel(r, "LOCKED"),
                   r -> PathfindChecks.cancel(r, "DISCONNECTED"),
                   r -> PathfindChecks.cancel(r, "DISABLED"),
-                  PathfindChecks::disableUtility,
+                  PathfindChecks::disableAuto,
                   PathfindChecks::resumed)),
           new SimScenario(
               "restart",
