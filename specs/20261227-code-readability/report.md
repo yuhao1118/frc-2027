@@ -2,13 +2,132 @@
 
 ## r26 一趟只在终点停车
 
+**一趟生成一条完整轨迹，原有三桩和单点行为在相同输入下保持一致。** [r26 代码](https://github.com/yuhao1118/frc-2027/commit/7aad5c2ade745b7fd7b76f6dfb7dc9efb73bd47f)的 [Linux CI](https://github.com/yuhao1118/frc-2027/actions/runs/52342537463) 三项首跑通过。新跑三桩完成 16 门、6.0027 圈。7 份 r25 输入的 23,771 条共同控制记录与 216 个调度事件逐项一致。保留[上轮 21 场整车与 22 份回放](#r25-集中验收)，没有重复整套矩阵。PR 保持草稿，未合入主线，未操作实车。
+
 [多点命令](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)只提交一次完整门序，等待一次轨迹，然后用一个跟随器依次过门并在终点停稳。删去外层续段循环、已过门数偏移和停车编号。生产 Java 净减 35 行，测试 Java 净减 27 行。
 
 [规划器](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java)仍逐门向原生后台提交搜索。每拍最多接一门，接齐所有门的下一拍一次建轨，多圈轮速预检后再让一拍。等路上限 1 s，整趟上限 14 s。普通门和指定朝向的经过门保留原约束。
 
 [部署文件](../../src/main/deploy/choreo/practice-three-post.traj)的 16 点中只有 `last` 启用了 `StopPoint`。[解析器](../../src/main/java/frc/robot/pathplanning/input/ChoreoWaypoints.java)拒绝中途停车，记录 `Pathfinding/InvalidTask` 并交付空门序，启动检查拒绝出发。需要中途停车等机构时，见 [OpMode 串联两趟的做法](examples/GateEvents.md#交付顺序)。
 
-主程序、测试、仿真场景编译与 Spotless 通过。结构确认后再做定向复验。下列 r25 数据保留原版本。
+### 新跑的三桩
+
+macOS，Temurin 25，练习场，蓝方，种子 6766，KpXy 和 KpHeading 均为 5。执行 `./gradlew --offline --max-workers=1 :simAcceptance -Pscenario=pathfind-three-post -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache`。唯一一次运行 `6ccc3560` 通过驾驶输入、JUnit 和 Gradle 检查。
+
+![三桩完整轨迹和第 10 门之后的车体真值](assets/r26-route.png)
+
+图 1　AdvantageScope，日志 +11.910 s。青线为完整轨迹，车体真值为 (2.875, 5.553) m，已过第 10 门。启动后 262.883 ms 交付轨迹，273.212 ms 首次发速。最大跟随误差 0.0956 m，真值最小净距 0.1535 m。等路期间交还调度。启动拍整车耗时 32.681 ms，是本趟 1,227 拍中唯一超过 10 ms 的一拍。
+
+![门号依次从 1 到 16，终点同拍 SUCCESS 和 Idle](assets/r26-gates.png)
+
+图 2　日志 +16.154 s。第 16 门、`SUCCESS` 和 `Idle` 同拍出现。门序逐项检查为 1 至 16，只有一条 127 点轨迹。命令历时 12.284 s，末端连续持稳 100.506 ms。停车观察期间最大真值位置误差 0.0121 m、角误差 0.968°。
+
+### 同一输入下的对照
+
+真值取各自源日志中命令启动和退出拍的车体中心，单位 m。净距为整段车体最小净距，圈数由真值航向跨 ±π 展开。重算检验控制输出，不重新生成物理世界。前五行来自三份 r25 日志与一次新跑，其中重启前后分列。
+
+| 三桩输入 | 起点 → 退出位置 | 门号 | 累计圈数 | 净距（m） |
+| --- | --- | --- | --- | --- |
+| 默认 ea11b428 | (1.2000, 4.0000) → (5.9897, 3.9936) | 1–16 | 6.0030 | 0.1310 |
+| 5.5 / 4.5，6d08b044 | (1.2000, 4.0000) → (5.9930, 3.9977) | 1–16 | 6.0019 | 0.0983 |
+| 取消 837181ea | (1.2000, 4.0000) → (1.9159, 3.9504) | 1–8 | 3.0426 | 0.1562，含滑行 |
+| 归位重启 837181ea | (1.2030, 3.9992) → (5.9900, 3.9939) | 1–16 | 6.0016 | 0.1289 |
+| r26 新跑 6ccc3560 | (1.2000, 4.0000) → (5.9893, 3.9942) | 1–16 | 6.0027 | 0.1535 |
+
+每次启动各交付一条 127 点轨迹。第 8 门取消当拍仍为 `CANCELLED / Idle`，随后惯性滑行 0.5167 m。手动归位后第二次启动独立建轨，首个通知为第 1 门。另对照 `1e2378d0` 中的七次单点退出，松键、接管、锁轮、断连、禁用与模式交接的时间及底盘请求一致。
+
+| 单点输入 | 起点 → 退出位置（m） | 最小净距（m） | 退出 |
+| --- | --- | --- | --- |
+| Auto 7c1c8863 | (5, 4) → (15.2038, 4.0111) | 0.6400 | SUCCESS / Idle |
+| Back f2983ba4 | (5, 4) → (15.2025, 4.0094) | 0.6337 | SUCCESS / Idle |
+| Auto 5.5 / 4.5，4e5e6a81 | (5, 4) → (15.2029, 4.0097) | 0.6488 | SUCCESS / Idle |
+
+**对照范围。** 复制七份源日志并核对文件内容，保留两版各自的回放。分别用 `AKIT_LOG_PATH=源日志绝对路径 ./gradlew --offline --max-workers=1 run -Pworld=practice` 和 `scripts/wpilog_query.py replay-compare` 重算、比较。再按时间戳与原始值逐项比较两版的 `Pathfinding/*`、`Assist/*`、`Drive/Request` 和 `Drive/RequestedVelocity`，包括候选、整条轨迹、采用的增益和通过的门号。事件按时间戳、数组顺序与 JSON 内容比较。
+
+- 七份旧输入共比较 847 对输出，834 对原始一致，7 对 Console、6 对事件原始字符串有差异。两版重算的上述控制记录和解析事件一致。
+- 新跑同版回放共 121 对输出，119 对原始一致，差异仍为 Console 和事件字符串。4,834 条共同控制记录与 14 个事件一致。八份合计 28,605 条记录、230 个事件。
+- 每份有 219 个单侧字段，含仿真和诊断信息。寻路单侧字段只有本机路径 `MapFile`。每份回放都比源日志少最末一个 `/Timestamp`，发生在退出之后，该拍没有寻路、驾驶请求或事件更新。七份旧输入在两版重算时的时间序列完全相同。原始日志与逐项对照留在本机，截图随报告提交。
+- [Linux 构建记录](https://github.com/yuhao1118/frc-2027/actions/runs/52342537463/job/161889335913)核对了启用中途 StopPoint 时拒绝整条任务、接齐门后一次建轨、连续过门、同拍取消优先、实际门事件与机构根图联动。电梯复位后位置控制也通过。代码版 CI 通过仍需留意 [r25 的 215 ms 仿真丢时和两次电梯初始化断连](#linux-首跑的两处异常)。底层原因未确定，未改断言、厂商配置或安全保护。
+
+### 最终目录和行数
+
+**r26 对照 [r25 报告版](https://github.com/yuhao1118/frc-2027/commit/8ea81ba634b8982000360507834e3fb8706fd18c)**，30 个文件，+289/−204 行，包含 2 张新截图。生产 Java 8 个文件，+65/−100 行，测试 Java 5 个文件，+36/−63 行。两者合计净减 62 行。
+
+**整个 PR 对照基线 `a7a0a66`**，387 个文件，+15,555/−16,695 行。其中机器人生产 Java 100 个文件，+4,260/−6,000 行。全 PR 的统计包括早期仿真、底盘、脚本、文档和资产调整。增减取 Git 默认重命名检测的 `diff --numstat`，图片计文件数，行数含注释和空行。
+
+机器人根包仅有 `Constants.java`、`Main.java`、`Robot.java` 和 `RobotContainer.java`。相关生产目录如下。括号内为文件总行数。
+
+```text
+src/main/java/frc/robot/
+  field/
+    FieldConstants.java (12)
+  controls/
+    ControlBindings.java (153)
+  opmode/auto/
+    PracticeNavigateToGoalOpMode.java (54)
+    PracticeThreePostOpMode.java (86)
+  commands/drive/
+    DirectDriveToPose.java (173)
+    PathfindToPose.java (150)
+    PathfindThroughPoses.java (172)
+    DriveCommands.java (111)
+  pathplanning/input/
+    ChoreoWaypoints.java (198)
+    NavigationGrid.java (36)
+    TrajectoryConfig.java (80)
+  pathplanning/planner/
+    GatePathBuilder.java (236)
+    GridSearch.java (239)
+    RoutePlanner.java (220)
+    TrajectoryGenerator.java (243)
+    TrajectorySegment.java (165)
+  pathplanning/follower/
+    GatedTrajectoryFollower.java (161)
+    PoseController.java (159)
+  pathplanning/execution/
+    ExecutionLog.java (92)
+    MotionChecks.java (139)
+```
+
+<details>
+<summary>r26 逐文件增减与职责</summary>
+
+M 表示修改，A 表示新增。表内省去 `src/main/java/frc/robot/`、`src/test/java/frc/robot/` 或 `specs/20261227-code-readability/` 前缀。
+
+| 变更 | 文件 | 新增 | 删除 | 最终行数 | 作用 |
+| --- | --- | ---: | ---: | ---: | --- |
+| M | `ARCHITECTURE.md` | 2 | 2 | 154 | 架构与协程分工 |
+| M | `docs/guidance/code-style.md` | 1 | 1 | 103 | 更新等路示例 |
+| M | `docs/reference/verification-scenarios.md` | 2 | 2 | 252 | 连续过门判据 |
+| A | `assets/r26-gates.png` | — | — | — | 终点停车截图 |
+| A | `assets/r26-route.png` | — | — | — | 三桩路线截图 |
+| M | `examples/GateEvents.md` | 4 | 4 | 51 | 过门与机构时序 |
+| M | `examples/MotionChecks.md` | 1 | 1 | 13 | 起步前查全门序 |
+| M | `examples/PathfindToPose.md` | 3 | 3 | 47 | 单趟跟随示例 |
+| M | `examples/RoutePlanner.md` | 3 | 3 | 23 | 全程建轨示例 |
+| M | `examples/TunableDouble.md` | 1 | 1 | 14 | 每趟调参 |
+| M | `plan.md` | 10 | 6 | 479 | 实施方案 |
+| M | `report.md` | 131 | 0 | 1409 | 结果与证据 |
+| M | `spec.md` | 12 | 9 | 198 | 范围和批准记录 |
+| M | `tasks.md` | 5 | 0 | 156 | 完成状态 |
+| M | `test-plan.md` | 7 | 3 | 222 | 定向复验 |
+| M | `src/main/deploy/README.md` | 1 | 1 | 49 | 编辑器约束 |
+| M | `commands/drive/PathfindThroughPoses.java` | 24 | 38 | 172 | 单次提交和跟随 |
+| M | `commands/drive/PathfindToPose.java` | 1 | 1 | 150 | 等路计时 |
+| M | `pathplanning/AGENTS.md` | 5 | 5 | 40 | 模块职责 |
+| M | `pathplanning/execution/MotionChecks.java` | 4 | 5 | 139 | 每趟时限 |
+| M | `pathplanning/input/ChoreoWaypoints.java` | 13 | 17 | 198 | 拒绝中间停车约束 |
+| M | `pathplanning/planner/GatePathBuilder.java` | 13 | 21 | 236 | 删除门号偏移 |
+| M | `pathplanning/planner/RoutePlanner.java` | 7 | 11 | 220 | 全门序搜索 |
+| M | `pathplanning/planner/TrajectoryGenerator.java` | 2 | 2 | 243 | 全程定时 |
+| M | `pathplanning/planner/TrajectorySegment.java` | 1 | 5 | 165 | 移除停车编号 |
+| M | `RobotContainerTest.java` | 1 | 1 | 1124 | 根图动作调用 |
+| M | `commands/drive/PathfindToPoseTest.java` | 10 | 12 | 412 | 连续过门通知 |
+| M | `opmode/auto/PracticeThreePostOpModeTest.java` | 2 | 2 | 166 | 三桩入口 |
+| M | `pathplanning/input/ChoreoWaypointsTest.java` | 4 | 2 | 102 | 中停反例 |
+| M | `pathplanning/planner/RoutePlannerTest.java` | 19 | 46 | 598 | 单轨迹和区间限速 |
+
+</details>
 
 ## r25 集中验收
 
