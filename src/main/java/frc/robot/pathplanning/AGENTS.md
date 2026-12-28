@@ -1,14 +1,14 @@
 # 寻路规则
 
-单点读 [PathfindToPose.run](../commands/drive/PathfindToPose.java)，多点读 [PathfindThroughPoses.run](../commands/drive/PathfindThroughPoses.java)。两者各自按 Commands v3 生命周期等路、发速和退出。[DriveCommands.canNavigate](../commands/drive/DriveCommands.java) 检查急停、精定位和上层给定的许可，路径库只接收判定结果和实测数据。练习由 [单点](../opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](../opmode/auto/PracticeThreePostOpMode.java)两个原生 Auto 编排，手动由 [ControlBindings](../controls/ControlBindings.java) 绑定 Back。三处入口共用同一个 Drive 资源，命令在本次运行期间独占它。赛季目标、手柄、设备和模式判断放在库外。
+单点读 [PathfindToPose.run](../commands/drive/PathfindToPose.java)，多点读 [PathfindThroughPoses.run](../commands/drive/PathfindThroughPoses.java)。两者共用 [DriveCommands.awaitRoute](../commands/drive/DriveCommands.java) 等路，各自按 Commands v3 生命周期发速和退出。[DriveCommands.canNavigate](../commands/drive/DriveCommands.java) 检查急停、精定位和上层给定的许可，路径库只接收判定结果和实测数据。练习由 [单点](../opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](../opmode/auto/PracticeThreePostOpMode.java)两个原生 Auto 编排，手动由 [ControlBindings](../controls/ControlBindings.java) 绑定 Back。三处入口共用同一个 Drive 资源，命令在本次运行期间独占它。赛季目标、手柄、设备和模式判断放在库外。
 
-在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项都选用 [PathfindingAssembly.canRunPracticeAuto](../PathfindingAssembly.java) 的蓝方且未接入 FMS 条件，Back 只选蓝方条件。预览只展示任务，启动时才写 `Ready`。只有三桩开启原生调参，启动时由控制器读取并记录。Utility 保留给独立调车工具。
+在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项各自在调用处要求蓝方且未接入 FMS。Back 由手柄绑定要求蓝方。预览只展示任务，启动时才写 `Ready`。控制器负责共用的原生调参和记录，OpMode 不接触增益。Utility 保留给独立调车工具。
 
 ## 动态寻路
 
 | 要改什么 | 从哪里读 |
 | --- | --- |
-| 换地图、底盘约束或总预算 | [FieldAssembly](../field/FieldAssembly.java) → [PathfindingAssembly](../PathfindingAssembly.java) → [TrajectoryConfig](input/TrajectoryConfig.java)。地图和装配只做一次 |
+| 换地图、底盘约束或总预算 | [FieldAssembly](../field/FieldAssembly.java) → [RobotContainer.create](../RobotContainer.java) → [TrajectoryConfig](input/TrajectoryConfig.java)。地图和装配只做一次 |
 | 选择命令 | 已知净空的近点对位直接用 [DirectDriveToPose](../commands/drive/DirectDriveToPose.java)。绕障到单点用 `PathfindToPose` 的 `Pose2d` 构造器，Back 与单点 Auto 直接使用 [FieldConstants.GOAL](../field/FieldConstants.java) |
 | 新增多点任务 | 参照[三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 给 `PathfindThroughPoses` 传入 `List<ChoreoWaypoints.Point>` 和附加通行条件。几何留在地图，点序只在 `.traj` 维护 |
 | 候选无效、接门、建轨 | [RoutePlanner](planner/RoutePlanner.java) 的 `start → poll`。查 [GridSearch](planner/GridSearch.java) 的原始点、[GatePathBuilder](planner/GatePathBuilder.java) 的区间与方向、[TrajectoryGenerator](planner/TrajectoryGenerator.java) 的时间轨迹 |
@@ -27,7 +27,7 @@
 
 ## 跟随算法
 
-- 从 `PoseState` 取起点，蓝方、精定位、静止且可通行才出发，不重置。三桩启动只读一次[在线反馈](../../../../../../docs/guidance/tuning.md#三桩在线调参)，标称模型始终决定建轨与进度。
+- 从 `PoseState` 取起点，蓝方、精定位、静止且可通行才出发，不重置。近点、单点和多点由控制器各在启动时读一次[在线反馈](../../../../../../docs/guidance/tuning.md#三桩在线调参)，标称模型始终决定建轨与进度。
 - 每个停车段新建跟随器。按实测推进相位，取一次本拍目标，算速度再判门。门号从 1 开始，每拍最多过一门。普通门保留过点前馈，指定朝向时另查角差。按慢出口提前制动，实际方向由 `MotionChecks` 核对。日志与通行检查直接读本拍样本。
 - 末门卡住后，位置、角度、线速度、角速度和外推结果连续满足 0.10 s 才成功。稳定期间请求零速，漂出从零重新纠偏，卡门时限不重置。原生全向控制器合成前馈和反馈，在场地坐标中限加速度，再转为车体速度。Drive 独占离散化和最终轮力。
 

@@ -4,9 +4,9 @@
 
 [FieldConstants.GOAL](../../../src/main/java/frc/robot/field/FieldConstants.java) 是当季停车框 (15.2, 4, 0°)。训练场暂作当季用。换地图只换通行依据。
 
-- [单点 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 直接创建 `new PathfindToPose(pathfinding, NAME, FieldConstants.GOAL, pathfinding::canRunPracticeAuto)`。
-- [Back](../../../src/main/java/frc/robot/controls/ControlBindings.java) 给同一命令传 `FieldConstants.GOAL`、`pathfinding::blueAlliance` 和驾驶员输入。松开、断连、锁轮或其他操作接管都会让出底盘。
-- [上层装配](../../../src/main/java/frc/robot/PathfindingAssembly.java) 让练习 Auto 只在蓝方且未接入 FMS 时运行。命令每次恢复都检查上层许可、精定位和急停。接近墙角等已知净空的对位由调用者显式选择 `DirectDriveToPose`。
+- [单点 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 直接创建 `PathfindToPose`，传当季目标和蓝方、未接入 FMS 的条件。
+- [Back](../../../src/main/java/frc/robot/controls/ControlBindings.java) 给同一命令传 `FieldConstants.GOAL`、蓝方条件和 `controls::manualOverride`。松开、断连、锁轮或其他操作接管都会让出底盘。
+- [容器](../../../src/main/java/frc/robot/RobotContainer.java) 提供 Drive、PoseState、时钟和规划器。实际许可由两个 Auto 和手柄绑定分别给出。命令每次恢复都检查上层许可、精定位和急停。接近墙角等已知净空的对位由调用者显式选择 `DirectDriveToPose`。
 
 选中时只显示任务和目标。启动时先由 `super.start()` 安排根图，再由调度器运行命令。此时核对实际地图、定位、站点和静止条件，记录 `Ready`。车停在正确起点也可能因远端某道门被占用而立即退出。
 
@@ -14,7 +14,7 @@
 
 [三桩 Auto](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 从 Choreo 读取门序。有软桩时，按门到桩心的半径和相邻门确定方向。把门序、`grid::clearsPosts` 和练习许可传给 `PathfindThroughPoses`。没有练习桩的图仍然用栅格核对每个点。
 
-选中时调用 `command.controller.enableTuning("ThreePost")`。离开时清除预览并关闭调参通道。具体增益和记录都在[控制器](TunableDouble.md)里。
+离开时只清除预览。三个命令共用[控制器的调参通道](TunableDouble.md)，不随菜单切换。
 
 ## 菜单身份和取消
 

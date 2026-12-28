@@ -1,10 +1,14 @@
 # Auto 串流程，命令执行一趟，底盘只接速度
 
+## 共享搜索等待和反馈
+
+沿现有 DriveCommands 收口可取消的等路过程，两个 Pathfind 命令各自决定何时提交、何时开始跟随。RoutePlanner 保持提交、取候选、校验和建轨顺序。[两版原生调用](research.md#本队-2025-的初始化能拿到什么)都在后台搜索，主线程收到有效候选后同步建轨。PoseController 随整车注册和释放同一组原生 Tunable，三个独占 Drive 的命令按趟取值。PracticeThreePostOpMode 只装配任务。调整相关测试、日志与调参说明。删除 PathfindingAssembly，RobotContainer 只连接模块。搜索实例和预热留在现有 pathplanning 文件中。命令直接接收 Drive、位姿、时钟和所需的规划器。禁止新增替代文件。OpMode 和 ControlBindings 明确选用三种命令并声明许可。
+
 ## 从入口读到过门
 
-r22 沿用下列目录和依赖。上层提供练习条件，三个命令仍直接选用底盘能力。沿着一个命令可以看出何时停、何时取路、谁发速。
+r23 延续 r22 的四阶段。上层提供练习条件，三个命令仍直接选用底盘能力。沿着一个命令可以看出何时停、何时取路、谁发速。
 
-- 新增 `field/FieldConstants.java` 保存当季目标。修改 `opmode/auto/Practice*.java`、`controls/ControlBindings` 和 `PathfindingAssembly`。Back 与 Auto 直接引用坐标。换赛季只改常量，地图照常判通行。
+- 新增 `field/FieldConstants.java` 保存当季目标。修改 `opmode/auto/Practice*.java`、`controls/ControlBindings` 和 `RobotContainer`。Back 与 Auto 直接引用坐标。换赛季只改常量，地图照常判通行。
 - 修改 `commands/drive/` 三个命令及辅助调用、`pathplanning/execution/` 的预览与运动检查。保留调度、取消和 Drive 独占。从上层传入动态许可，急停与定位逐拍查。响应试验的场地选择在 Utility 入口。
 - `input/TrajectoryConfig` 维护标称值，`follower/PoseController` 用原生控制器，在线值按次冻结。换增益只影响纠偏。跟随器维护相位，`planner/TrajectorySegment.Gate` 判断到门、穿线和停稳。
 - `planner/RoutePlanner` 与 `GridSearch` 取本拍候选。原生接口无同步交付，等待让出调度。删 `GatePathBuilder` 的直连试探，用网格结果定绕行与切向。`TrajectoryGenerator` 集中核对库交付。扫描其余生产、测试、仿真和脚本，只在原职责内改。
@@ -18,18 +22,18 @@ r22 沿用下列目录和依赖。上层提供练习条件，三个命令仍直�
 
 ## 三个命令各管哪一段
 
-r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点在 `PathfindToPose.run` 提交一次目标，候选可用的当拍跟随。多点由 `PathfindThroughPoses.run` 按停车门调用 `awaitSegment` 和 `follow`。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
+r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点在 `PathfindToPose.run` 提交一次目标，候选可用的当拍跟随。多点由 `PathfindThroughPoses.run` 按停车门调用 `DriveCommands.awaitRoute` 和 `follow`。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
 
 [单点和多点](examples/PathfindToPose.md)中，两个循环都直接读反馈和操作 Drive。`DriveCommands.canNavigate` 检查急停、精定位与调用者给出的动态许可。`execution/MotionChecks` 判断实测移动、时间限制和参考安全，`execution/ExecutionLog` 记录。通用库看不到具体车型、手柄或调度器。三种命令都用 `PoseController` 计算场地速度。
 
 ## 沿一次实际发车做减法
 
-**r22 实现。** 本节按实际调用解释删改。[逐文件对照](#文件预算和命名)列出 r21 的变化，r22 见[报告](report.md#本轮逐文件变化)，保留早期版本的对照链接。
+**r23 实现。** 本节按实际调用解释删改。[逐文件对照](#文件预算和命名)列出 r21 的变化，r22 见[上轮报告](report.md#本轮逐文件变化)，r23 见[本轮报告](report.md#r23-逐文件增减)，保留早期版本的对照链接。
 
 | 顺序 | 在现有文件内做的减法 | 仍有实际用途的部分 |
 | --- | --- | --- |
-| 选菜单 | `PracticeThreePostOpMode` 开启 `PoseController` 的调参通道。取消 `publish`、`readySince`、`set(base)`、手写读写和对照标称值的分支。`PracticeNavigateToGoalOpMode` 不知道调参 | `RobotOpMode` 唯一根图。Teleop、轮径、三项 Response 和八项 SysId 均有真实独立用途，原生注解仍各自登记 |
-| 启动 | `@AutoLog` 为两项原始输入生成读写。`start` 启动根图 → 调度命令 → `PoseController.start` 读原生值、`Logger.processInputs`、核实两项输入。去掉 `Supplier<Optional<Gains>>`、构造重载和 `Gains` | 真车和 SIM 同一对键。REPLAY 只恢复启动输入。跟随值与 `TrajectoryConfig` 中的建轨标称值分开，`PathfindingAssembly` 仍负责装配 |
+| 选菜单 | 调参随整车装配，OpMode 只负责预览和调度。取消 `publish`、`readySince`、`set(base)`、手写读写和对照标称值的分支。`PracticeNavigateToGoalOpMode` 不知道调参 | `RobotOpMode` 唯一根图。Teleop、轮径、三项 Response 和八项 SysId 均有真实独立用途，原生注解仍各自登记 |
+| 启动 | `@AutoLog` 为两项原始输入生成读写。`start` 启动根图 → 调度命令 → `PoseController.start` 读原生值、`Logger.processInputs`、核实两项输入。去掉 `Supplier<Optional<Gains>>`、构造重载和 `Gains` | 真车和 SIM 同一对键。REPLAY 只恢复启动输入。跟随值与 `TrajectoryConfig` 中的建轨标称值分开，容器只接线 |
 | 读目标 | `ChoreoWaypoints` 只读保存的值、门序和约束。单点直接传位姿。多点把沿门行进的切向放在对应的点上，删除平行数组和任务包装 | 真实文件错误、非有限量、不可走的门、限速与朝向必须识别。`NavigationGrid` 保留通行查询 |
 | 搜索 | `RoutePlanner`、`GridSearch` 去掉请求号、候选窗口、同格假起点刷新、重复清空和原始点反复查格。候选直接从本拍记录的点列读取 | 实测接入要同格、匹配终点且满足起点漂移限制，最终连线必须可走。保留四场实测需要的墙角提示、窄道、软桩和建轨失败停车 |
 | 建段 | `GatePathBuilder` 简化暂存和重建，`TrajectoryGenerator` 直接在原生点列上约束速度、生成轨迹。`TrajectorySegment` 在需要记录时才导出位姿列表 | 确认接入边、平滑后形状、门向和时间有效。保留变速、制动、组合轮速、自转和停车重接 |
@@ -42,7 +46,7 @@ r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPIL
 
 **r17。** `Robot` 取消菜单过滤与恢复。原生注解始终发布两项。`stageDeploy` 始终复制 `practice-three-post.traj`，随所选地图进入部署目录与 jar 备份。年度包仍不带练习场标签或原图。
 
-两项 [Practice Auto](examples/PracticeAuto.md) 直接继承 `RobotOpMode`。原来单点也要跟进父类，看完预览计时和可覆盖的增益读取，才知道自己用的是默认值。现在单点文件内就能看完从取目标到清预览的顺序。三桩入口只负责打开和关闭调参通道。允许两处各写几行预览、调度和清理，路径算法仍只写一份。
+两项 [Practice Auto](examples/PracticeAuto.md) 直接继承 `RobotOpMode`。原来单点也要跟进父类，看完预览计时和可覆盖的增益读取，才知道自己用的是默认值。现在单点文件内就能看完从取目标到清预览的顺序。三桩入口只按本场几何准备门序、指定许可并调度。允许两处各写几行预览、调度和清理，路径算法仍只写一份。
 
 `PracticeThreePostOpMode` 构造时用 `ChoreoWaypoints.load(NAME)` 读门序，`withTangents` 给对应的门补上切向。每个停车段提交第一门前扫描一次附加禁区，逐门复用。只有 OpMode 知道三桩任务，容器只接线。删 `ThreePostGoal.java`，不引入新类型。只在这条任务上使用桩位、半径、边界和切向。没有额外布置的地图沿用普通门序。保留无效图、坏文件、缺损几何和通行失败的停车出口。
 
@@ -148,7 +152,10 @@ public static FieldAssembly start(Mode mode) {
 ```java
 // RobotContainer.create 已拿到启动时建立的 FieldAssembly
 var grid = layout.loadGrid(mode);
-var planner = PathfindingAssembly.createPlanner(mode, grid, drive);
+var model = drive.driveModel();
+var config = TrajectoryConfig.fromDriveLimits(
+    Drive.robotConfig(model), model.maxVelocity(), model.maxOmega(), model.maxSteerRate());
+var planner = RoutePlanner.create(grid, config, mode == Mode.REPLAY);
 ```
 
 `layout.loadGrid(mode)` 按“读取部署图或恢复输入 → 核声明、原图和错误 → `FieldGrid.parse` → 记录结果”执行。删除 `selectedLayout(mode)`、`selectedShortCourse`、`fullPractice`、`shortCourse` 和 `matches(id, course)`。把 `FieldDefinition.forWorld(world, course)` 收为 `forWorld(world)`，单点练习和响应试验用 `matches(id)` 识别场地。
@@ -182,13 +189,13 @@ var planner = PathfindingAssembly.createPlanner(mode, grid, drive);
 
 | 谁决定让出 | 当拍先做的事 | 恢复并检查通过后 |
 | --- | --- | --- |
-| 单点 `run`、多点 `awaitSegment` 等候选 | `drive.stop()`，记 `WAITING` | 满 1 s 先超时，否则 `planner.poll`，不按距离跳过搜索 |
-| `PathfindThroughPoses.run` 从建轨交给跟随 | `awaitSegment` 交付可用段，命令记录轨迹。仅 `route.multiTurn()` 在此让出 | 创建跟随器、记录生效增益、执行首拍。普通段在交付拍直接做这三件事 |
+| 单点和多点共用 `DriveCommands.awaitRoute` | `drive.stop()`，记 `WAITING` | 满 1 s 先超时，否则 `planner.poll`，不按距离跳过搜索 |
+| `PathfindThroughPoses.run` 从建轨交给跟随 | `DriveCommands.awaitRoute` 交付可用段，命令记录轨迹。仅 `route.multiTurn()` 在此让出 | 创建跟随器、记录生效增益、执行首拍。普通段在交付拍直接做这三件事 |
 | 单点 `run`、多点 `follow` 继续跟随 | 检查参考、按需通知门号、发本拍速度 | 继续 `follower.step`。若上一步已停稳、超时或失败，当拍返回，跳过让出 |
 
 两条命令都直接写 `cycle.yield() → checkMotion(时限)`。让出点是本拍的结束，下一行读到的就是恢复后的输入。预览只显示任务，启动时才查 `canStart`，跟随途中只复查实际会改变的状态。
 
-**为什么把多圈分支留在主流程。** 车已拿到路线，何时开始跟随由命令协调。`PathfindThroughPoses.run` 只看段上现成的 `multiTurn()`，不读赛季、桩数和门号。若把这个分支留在 `awaitSegment`，外层还需要一处方法级豁免，读者也要翻到等路函数末尾才能知道什么时候开始发速。若在交接处一律让出，会推迟单点首拍。把 `yield` 放在 `follow` 的循环条件里还会改变首次采样顺序。无需新状态机、循环标志或子命令。
+**为什么把多圈分支留在主流程。** 车已拿到路线，何时开始跟随由命令协调。`PathfindThroughPoses.run` 只看段上现成的 `multiTurn()`，不读赛季、桩数和门号。单点和普通段依旧能在交付当拍开始跟随。
 
 **取舍。** 两种命令各自写出等待、发速和退出钩子。只有多点命令需要外层续段循环。若以后多圈预检与跟随能同拍完成，应重新核对外层循环，不能为了满足检查器保留一次空等。
 
@@ -205,7 +212,7 @@ var planner = PathfindingAssembly.createPlanner(mode, grid, drive);
                                          场地速度 → 车体速度 → Drive
 ```
 
-**只有一个命令调度这一趟。** `PathfindingAssembly` 在开局已有地图、底盘参数和搜索引擎。在线只起一个原生搜索线程，回放不建。`beforeScheduler → readInputs` 记录候选，主线程推进。两种寻路都交付 `TrajectorySegment`。近点直接给静止参考，不启动搜索。`PracticeThreePostOpMode` 构造时读取点序，使用地图桩位计算切向。将来新增同类来源在 OpMode 给目标即可。若要在某门请求机构，用[实测过门通知](examples/GateEvents.md)，本轮不增事件注册表或第二条执行链。
+**只有一个命令调度这一趟。** 启动时 `RobotContainer` 给出地图和底盘参数，`RoutePlanner.create` 按需取搜索器。在线只起一个原生搜索线程，回放不建。`beforeScheduler → readInputs` 记录候选，主线程推进。两种寻路都交付 `TrajectorySegment`。近点直接给静止参考，不启动搜索。`PracticeThreePostOpMode` 构造时读取点序，使用地图桩位计算切向。将来新增同类来源在 OpMode 给目标即可。若要在某门请求机构，用[实测过门通知](examples/GateEvents.md)，本轮不增事件注册表或第二条执行链。
 
 ### 一拍速度和一段时间分别在哪算
 
@@ -244,7 +251,7 @@ private static double value(JsonObject object, String key) {
 
 ## 只写一份寻路记录
 
-[入口](examples/TunableDouble.md)在三桩启动时记录两个原生值。搜索器发布原始点列，命令交付轨迹、实际过门时直接记录结果。`ExecutionLog` 负责预览、启动、跟随和退出时的成组记录。现有仪表板用到的 `Name / Source / Stage / Phase / Passed / Result / TargetPose / Trajectory` 都保留。
+[控制器](examples/TunableDouble.md)在每趟启动时记录两个原生值。搜索器发布原始点列，命令交付轨迹、实际过门时直接记录结果。`ExecutionLog` 负责预览、启动、跟随和退出时的成组记录。现有仪表板用到的 `Name / Source / Stage / Phase / Passed / Result / TargetPose / Trajectory` 都保留。
 
 看[当前字段](../../docs/reference/logging.md#动态寻路)。调度事件与位姿已有统一日志。`PathfindChecks` 按时间戳对齐发车、交付和首发速度，`PathClearance` 用融合起点选择实际要过的区域。全车周期直接取框架实测值。
 
@@ -402,13 +409,13 @@ public Optional<WheelSample> wheelSample(double now) {
 ## 把机器人接到库上
 
 ```text
-RobotContainer → PathfindingAssembly.createPlanner
+RobotContainer.create → RoutePlanner.create
   地图 + Drive.robotConfig + 限值 → RoutePlanner
 ControlBindings → DirectDriveToPose → 静止参考 → PoseController.calculate → Drive
 PracticeNavigateToGoalOpMode / Back → FieldConstants.GOAL → PathfindToPose
 PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindThroughPoses
 单点 run → 首次搜索前核对目标 → 停车等候选 → 跟随
-多点 run → awaitSegment → 仅多圈交付后让出一拍 → follow → 停稳续段
+多点 run → DriveCommands.awaitRoute → 仅多圈交付后让出一拍 → follow → 停稳续段
   等路时 RoutePlanner.start → Drive.stop → cycle.yield → checkMotion → RoutePlanner.poll
   跟随时 GatedTrajectoryFollower.step → TrajectorySegment.sample → PoseController.calculate
        → MotionChecks.advanceReference → 多点通知通过的门号
@@ -417,7 +424,7 @@ PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindTh
 ```
 
 - **加目标来源。** 赛季代码在 `opmode/auto` 直接给出位姿或门序，正式入口用 `Real…OpMode`。手柄也要用的当季坐标放在 `field/FieldConstants`。通用的编辑格式归 `input`。没有专用 Practice 服务层。
-- **加算法。** 搜索器接 PathPlanner 的 `Pathfinder`，在 `PathfindingAssembly` 选实例。新曲线或速度算法留在 `planner`，履行 `TrajectorySegment.sample` 的单位、门号和时间约定。更新反馈公式只进 `follower`。连续跟踪移动目标涉及刷新和中断语义，单独评审。
+- **加算法。** 搜索器接 PathPlanner 的 `Pathfinder`，在 `RoutePlanner.create` 选实例。新曲线或速度算法留在 `planner`，履行 `TrajectorySegment.sample` 的单位、门号和时间约定。更新反馈公式只进 `follower`。连续跟踪移动目标涉及刷新和中断语义，单独评审。
 - **加执行条件。** 起步看 `canStart`，恢复看 `checkMotion`。机器人条件在 `DriveCommands.canNavigate`，几何规则进 `MotionChecks`。只为某趟路线服务的动作由 Auto 注册，只在确认实际过门后通知 Auto。通用库不持有 `Drive`、`Superstructure`、三桩或调度器。
 - **改执行策略。** 多趟顺序、重试与机构等待由 OpMode 的 Java 流程表达。每段等待时限看 `MotionChecks.beginSegment`，停车后续段看 `PathfindThroughPoses`。`execution` 处理检查和记录，不能反过来调度或驱动车。
 
@@ -425,7 +432,7 @@ PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindTh
 
 | 顺序 | 读者要辨认的设计 | 实际代码 |
 | --- | --- | --- |
-| 1 | 两项 Auto 各自预览、调度和清理，只有三桩读取可调增益 | [Practice Auto](examples/PracticeAuto.md) |
+| 1 | 两项 Auto 各自预览、调度和清理，控制器在每趟启动时采样 | [Practice Auto](examples/PracticeAuto.md) |
 | 2 | 一趟只持有一个 Drive 命令，等待与跟随各自让出，共用恢复检查 | [执行与取消](examples/PathfindToPose.md) |
 | 3 | 按真实目标选择建段策略，结果为等待、失败或可采样段 | [选路](examples/RoutePlanner.md)、[建轨](examples/TrajectoryGenerator.md) |
 | 4 | 三种参考共用反馈与限幅。推进门与计算轮速分开 | [跟随](examples/GatedTrajectoryFollower.md)、[几何检查](examples/MotionChecks.md) |

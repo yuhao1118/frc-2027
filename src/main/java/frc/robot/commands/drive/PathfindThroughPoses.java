@@ -7,21 +7,21 @@ import static frc.robot.pathplanning.execution.ExecutionLog.recordExit;
 import static frc.robot.pathplanning.input.TrajectoryConfig.BUDGET_SECONDS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_STABLE_SECONDS;
 
-import frc.robot.PathfindingAssembly;
 import frc.robot.pathplanning.execution.ExecutionLog;
 import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
-import frc.robot.pathplanning.planner.RoutePlanner.Poll;
-import frc.robot.pathplanning.planner.RoutePlanner.Ready;
-import frc.robot.pathplanning.planner.RoutePlanner.Signal;
+import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.pathplanning.planner.TrajectorySegment;
+import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.drive.Drive;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import java.util.function.IntConsumer;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
@@ -31,25 +31,34 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 
 public final class PathfindThroughPoses implements Command {
-  private final PathfindingAssembly robot;
+  private final Drive drive;
+  private final PoseState state;
+  private final DoubleSupplier clock;
+  private final RoutePlanner planner;
+  private final PoseController controller = new PoseController(LOOP_PERIOD_SECONDS);
   private final List<Point> waypoints;
   private final MotionChecks checks;
   public final ExecutionLog log;
   private final BooleanSupplier permitted;
   // 每次恢复读一次时钟，等路和跟随共用当拍时间。
   private double now;
-  public final PoseController controller = new PoseController(LOOP_PERIOD_SECONDS);
   private IntConsumer gateListener = number -> {};
 
   public PathfindThroughPoses(
-      PathfindingAssembly robot,
+      Drive drive,
+      PoseState state,
+      DoubleSupplier clock,
+      RoutePlanner planner,
       String name,
       List<Point> waypoints,
       BiPredicate<Translation2d, Translation2d> extraClearance,
       BooleanSupplier permitted) {
-    this.robot = robot;
+    this.drive = drive;
+    this.state = state;
+    this.clock = clock;
+    this.planner = planner;
     this.waypoints = waypoints;
-    checks = new MotionChecks(robot.planner().map(), extraClearance);
+    checks = new MotionChecks(planner.map(), extraClearance);
     this.permitted = permitted;
 
     var target = waypoints.isEmpty() ? Pose2d.ZERO : waypoints.getLast().pose();
@@ -58,10 +67,9 @@ public final class PathfindThroughPoses implements Command {
 
   @Override
   public void run(Coroutine cycle) {
-    var state = robot.poseState();
     boolean ready =
         controller.start()
-            && DriveCommands.canNavigate(robot, permitted)
+            && DriveCommands.canNavigate(state, permitted)
             && checks.canStart(state.getPose(), state.getVelocity(), waypoints);
     log.recordStart(ready);
 
@@ -69,16 +77,27 @@ public final class PathfindThroughPoses implements Command {
       return;
     }
 
-    now = robot.clock().getAsDouble();
+    now = clock.getAsDouble();
     double deadline = now + BUDGET_SECONDS;
     int stoppedAt = 0;
 
     while (stoppedAt < waypoints.size()) {
-      var route = awaitSegment(cycle, stoppedAt, deadline);
+      var start = state.getPose();
+      planner.start(start, waypoints, stoppedAt, checks::canTraverse);
+      log.recordPlanning(start);
+      double waitUntil = checks.beginSegment(start, now, deadline);
+      var route =
+          DriveCommands.awaitRoute(cycle, drive, state, planner, () -> checkMotion(waitUntil));
 
       if (route == null) {
         return;
       }
+      if (now + route.duration() + SETTLE_STABLE_SECONDS > deadline) {
+        recordExit("TIMEOUT");
+        return;
+      }
+
+      Logger.recordOutput("Pathfinding/Trajectory", route.poses());
 
       // 多圈段刚做完组合轮速预检，下一拍开始跟随。
       if (route.multiTurn()) {
@@ -99,43 +118,8 @@ public final class PathfindThroughPoses implements Command {
     recordExit("SUCCESS");
   }
 
-  private TrajectorySegment awaitSegment(Coroutine cycle, int stoppedAt, double deadline) {
-    var state = robot.poseState();
-    var planner = robot.planner();
-    var start = state.getPose();
-    planner.start(start, waypoints, stoppedAt, checks::canTraverse);
-    log.recordPlanning(start);
-    double waitUntil = checks.beginSegment(start, now, deadline);
-    Poll result;
-
-    do {
-      robot.drive().stop();
-      cycle.yield();
-
-      if (!checkMotion(waitUntil)) {
-        return null;
-      }
-
-      result = planner.poll(state.getPose(), state.getVelocity());
-    } while (result == Signal.WAITING);
-
-    if (!(result instanceof Ready(var route))) {
-      recordExit("FAULT");
-      return null;
-    }
-    if (now + route.duration() + SETTLE_STABLE_SECONDS > deadline) {
-      recordExit("TIMEOUT");
-      return null;
-    }
-
-    Logger.recordOutput("Pathfinding/Trajectory", route.poses());
-    return route;
-  }
-
   private boolean follow(Coroutine cycle, TrajectorySegment route, double deadline) {
-    var state = robot.poseState();
     var follower = new GatedTrajectoryFollower(route, controller);
-    controller.recordFeedback();
 
     while (true) {
       var pose = state.getPose();
@@ -158,7 +142,7 @@ public final class PathfindThroughPoses implements Command {
       }
 
       var robotVelocity = step.fieldRelativeVelocity().toRobotRelative(pose.getRotation());
-      robot.drive().runVelocity(robotVelocity);
+      drive.runVelocity(robotVelocity);
       cycle.yield();
 
       if (!checkMotion(deadline)) {
@@ -168,10 +152,9 @@ public final class PathfindThroughPoses implements Command {
   }
 
   private boolean checkMotion(double deadline) {
-    now = robot.clock().getAsDouble();
+    now = clock.getAsDouble();
 
-    var state = robot.poseState();
-    boolean available = DriveCommands.canNavigate(robot, permitted);
+    boolean available = DriveCommands.canNavigate(state, permitted);
     return checks.advanceMotion(available, state.getPose(), state.getVelocity(), now, deadline);
   }
 
@@ -182,8 +165,8 @@ public final class PathfindThroughPoses implements Command {
 
   @Override
   public void onExit() {
-    robot.drive().stop();
-    robot.planner().cancel();
+    drive.stop();
+    planner.cancel();
   }
 
   @Override
@@ -198,6 +181,6 @@ public final class PathfindThroughPoses implements Command {
 
   @Override
   public Set<Mechanism> requirements() {
-    return Set.of(robot.drive());
+    return Set.of(drive);
   }
 }

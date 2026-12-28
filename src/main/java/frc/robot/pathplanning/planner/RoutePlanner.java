@@ -6,6 +6,7 @@ import com.pathplanner.lib.path.GoalEndState;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
+import com.pathplanner.lib.pathfinding.LocalADStar;
 import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.NavigationGrid;
@@ -29,16 +30,25 @@ public final class RoutePlanner {
   private final TrajectoryGenerator generator;
   private GatePathBuilder path;
 
-  public RoutePlanner(NavigationGrid map, TrajectoryConfig model, Pathfinder search) {
+  // 原生线程没有关闭入口，在线启动时才创建，同一进程重启仍复用它。
+  private static final class Search {
+    static final Pathfinder INSTANCE = new LocalADStar();
+  }
+
+  public static RoutePlanner create(NavigationGrid map, TrajectoryConfig model, boolean replay) {
+    if (replay || !map.ready()) {
+      return new RoutePlanner(map, model, null);
+    }
+
+    return new RoutePlanner(map, model, Search.INSTANCE);
+  }
+
+  RoutePlanner(NavigationGrid map, TrajectoryConfig model, Pathfinder search) {
     this.map = map;
     this.model = model;
     goalLimits = model.goalTrackingLimits();
     grid = new GridSearch(map, model.limits(), search);
     generator = new TrajectoryGenerator(model);
-  }
-
-  public TrajectoryConfig config() {
-    return model;
   }
 
   public NavigationGrid map() {

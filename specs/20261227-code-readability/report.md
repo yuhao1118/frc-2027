@@ -1,4 +1,223 @@
-# 从选目标读到停车
+# 等路、调参和装配各放在哪里
+
+2026-12-29 · r23 · [PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [本轮要求](spec.md#本轮目标和验收) · [原生源码](research.md#本队-2025-的初始化能拿到什么) · [逐文件增减](#r23-逐文件增减) · [r22 九项走读](#九项代码走读)
+
+**两个命令启动时提交路径请求，等路只写在一处。** 三种命令共用两项原生 Tunable，菜单切换保留当前值。根包的 `PathfindingAssembly.java` 已删除。没有新增 Java 文件或永久场景。
+
+练习场默认三桩 **16 门、6.0017 圈**，非默认增益 **16 门、6.0026 圈**。四张图的 Auto、Back、三桩、菜单共 16 个组合通过。两次首跑异常和复跑结果[一并保留](#首次异常和复跑)。
+
+![三桩使用非默认增益，青线为本次规划轨迹](assets/r23-six.png)
+
+## 调用前后
+
+### 谁在等路
+
+[上一版单点](https://github.com/yuhao1118/frc-2027/blob/6232c6b9e7a23f32ac63b7d7bdf8da83951e4a19/src/main/java/frc/robot/commands/drive/PathfindToPose.java#L71-L95)和多点 `awaitSegment` 都有这段循环。
+
+```java
+do {
+  robot.drive().stop();
+  cycle.yield();
+
+  if (!checkMotion(waitUntil)) {
+    return;
+  }
+
+  result = planner.poll(state.getPose(), state.getVelocity());
+} while (result == Signal.WAITING);
+```
+
+现在读 [单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 就能看到提交和取得本次轨迹的顺序。
+
+```java
+var start = state.getPose();
+planner.start(start, target);
+log.recordPlanning(start);
+double waitUntil = checks.beginSegment(start, now, deadline);
+var route =
+    DriveCommands.awaitRoute(cycle, drive, state, planner, () -> checkMotion(waitUntil));
+
+if (route == null) {
+  return;
+}
+```
+
+[多点](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 提交 `planner.start(start, waypoints, stoppedAt, checks::canTraverse)`，随后也是同一行等待。交付后先核对整趟预算，只有多圈再让出一拍。过门、续段和跟随留在多点命令。两个命令分别保留 `onExit` 停车和取消搜索。
+
+[DriveCommands.awaitRoute](../../src/main/java/frc/robot/commands/drive/DriveCommands.java) 是生产代码中唯一的 `planner.poll` 调用处。等路时停车并让出调度。恢复后先查接管、急停、定位、许可和时限，才处理本拍输入。取消时调度器直接走退出路径。无效输入或建轨失败按原有规则等待下一候选或退出。每段最多等 1 s，整趟 14 s。
+
+### 谁决定能不能出发
+
+以前由 `new PathfindToPose(pathfinding, NAME, FieldConstants.GOAL, pathfinding::canRunPracticeAuto)` 传入整组对象。现在[练习 Auto](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 直接给出运行条件，最后的 `null` 表示不接驾驶员接管信号。
+
+```java
+new PathfindToPose(
+    container.drive(),
+    container.poseState(),
+    container.now(),
+    container.planner(),
+    NAME,
+    FieldConstants.GOAL,
+    () -> container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached(),
+    null);
+```
+
+- [三桩](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 在自己的入口要求蓝方且未连 FMS，并传入桩位通行规则。[Back](../../src/main/java/frc/robot/controls/ControlBindings.java) 只要求蓝方，并传 `controls::manualOverride`。直接对位不依赖规划器。
+- [RobotContainer](../../src/main/java/frc/robot/RobotContainer.java) 接入地图、底盘模型和运行模式，发布位姿后采集候选，关闭时清理资源。[RoutePlanner.create](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 只在在线且地图有效时取进程内唯一的 LocalADStar。规划和跟随用独立合成直线预热，不搜索、不发速。
+- 扫描全部生产、测试、整车场景的旧引用，再逐项核查 `commands/drive` 和 `pathplanning` 的 22 个 Java 文件。原子命令与通用算法中没有联盟、FMS、特定场地、赛季或桩位判断。四阶段保留。上一轮全项目的长实参、条件、转发、门与建轨改动见[九项走读](#九项代码走读)。
+
+### 谁持有调参
+
+[上一版三桩](https://github.com/yuhao1118/frc-2027/blob/6232c6b9e7a23f32ac63b7d7bdf8da83951e4a19/src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java#L23-L50) 构造时调用 `command.controller.enableTuning("ThreePost")`，关闭时调用 `command.controller.close()`。现在关闭只执行 `command.log.clearPreview()`。OpMode 看不到控制器。
+
+[PoseController](../../src/main/java/frc/robot/pathplanning/follower/PoseController.java) 的两个原生 `TunableDouble` 随整车注册与移除。`/Tunables/Pathfinding/KpXy` 和 `/Tunables/Pathfinding/KpHeading` 默认均为 5。每趟在 `start()` 取一次，非有限数或非正数拒绝启动。停车续段不重读，回放只恢复 `Pathfinding/Feedback`。首次计算才记录采用值，预览不动参数。
+
+```java
+if (!Logger.hasReplaySource()) {
+  feedback.kpXy = XY.get();
+  feedback.kpHeading = HEADING.get();
+}
+```
+
+原生 `PPHolonomicDriveController` 合并三个轴的 PID 反馈和轨迹速度前馈。直接对位用静止参考，前馈自然为零。保留此前两项可调 P，前馈只叠加一次。标称制动和进度保持原值。直接对位新增非有限速度保护，极端输入溢出时退出停车。
+
+## 启动和取消时序
+
+[本队 2025 和当前依赖](research.md#本队-2025-的初始化能拿到什么) 都先创建命令并提交请求，随后在 `execute()` 查新路径、取候选和建轨。预热是独立请求。当前原生整条命令依赖 Commands v2，有近于 0.5 m 就结束的逻辑，也不处理本项目的门序、展开角和输入回放。
+
+在练习图直接调用项目锁定的 LocalADStar，依次换 3 个单点起点并连接 16 道门。测量提交调用耗时，立即查询，再在独立实验进程中间隔约 1 ms 观察首个匹配两端的候选。**立即匹配 0/19，18 次超过 10 ms**。提交本身 0.162–6.512 ms，三个单点从提交到匹配为 24.85、11.28、5.46 ms，各门 11.06–16.68 ms。匹配端点还须验形和通行。主线程同步校验、建轨，不阻塞等待原生搜索。
+
+以下为整车 SIM 实测，时间单位 ms。从调度初始化拍计到交付和首个速度请求。`FullCycleMS` 包括模式切换、设备和同拍其余工作。
+
+| 练习场入口 | 启动拍 | 交付 | 首次发速 | 超 10 ms 拍数 / 总拍数 |
+| --- | ---: | ---: | ---: | ---: |
+| 默认单点 Auto | 25.684 | 45.767 | 45.767 | 2 / 437 |
+| 默认 Back | 3.193 | 11.933 | 11.933 | 1 / 512 |
+| 默认三桩 | 31.315 | 262.925 | 271.809 | 1 / 1295 |
+| 5.5 与 4.5 单点 Auto | 25.825 | 37.125 | 37.125 | 2 / 487 |
+| 5.5 与 4.5 三桩 | 31.759 | 273.457 | 282.869 | 1 / 1290 |
+
+**仍有整车超周期。** 上一版练习场 Auto 和三桩启动拍分别为 25.468、32.876 ms。本轮 2026 Auto 未提交搜索，启动拍仍为 16.110 ms。以上是单次样本，不能据此推断搜索耗时或实车最坏响应。
+
+![单点等路停车，交付当拍发速并采用 5.5 和 4.5](assets/r23-onestart.png)
+
+另从驾驶站在三桩等路期间禁用。11 个等待拍全为 `Idle`，启动后 132.504 ms 观察到禁用，同拍 `INTERRUPT / CANCELLED / Idle`，退出拍整车耗时 3.081 ms，无轨迹交付或发速。该时间不包含实体按钮到驾驶站的数据链路。原生调度测试另查取消与候选同拍。标准取消场景复跑包含松开、摇杆接管、重按、锁轮、断连和模式切换，7 次退出拍为 1.707–3.092 ms，锁轮交给 `Brake`，默认驾驶接回时为零速。
+
+![三桩仍在等路，禁用当拍退出，底盘从未发速](assets/r23-cancelled.png)
+
+## 驾驶站和调参实测
+
+四图的两项 Auto、Back、菜单均按实际部署入口运行。单点目标均为 (15.2, 4.0, 0°)。下表按 Auto / Back 排列，净距以车体真值计算。
+
+| 场地 | 单点全程 s | 单点最小净距 m | 三桩 |
+| --- | --- | --- | --- |
+| 练习 | 4.383 / 5.122 | 0.6267 / 0.6518 | 12.963 s，16 门、6.0017 圈，最小净距 0.1227 m |
+| 2024 | 5.325 / 5.296 | 0.1173 / 0.1203 | 第 1、4、5、9、12、13 门禁行 |
+| 2025 | 5.188 / 5.235 | 0.1359 / 0.1325 | 第 4、5、12、13 门禁行 |
+| 2026 | 两入口启动当拍退出 | 终点禁行，未搜索、未发速 | 第 4、5、12、13 门禁行 |
+
+[MotionChecks.canStart](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 在首次搜索前检查终点和全程每一道门。禁行时按 `FAULT` 退出并停车。菜单预览只显示任务，启动才记录 `Ready`。
+
+**同一对键分别写入 5.5 和 4.5。** 在本机 NT4 连接仿真，读取初值 5 和 5，再写入并核对日志。单点 Auto 4.884 s，Back 4.478 s。三桩 12.913 s、16 门、6.0026 圈，最小净距 0.1325 m。第 8 门后停用、切到手动开回起点、再选三桩，第二趟仍采用 5.5 和 4.5，完成 16 门、5.9988 圈。这组值只用于验证读写和冻结。
+
+![单点使用共用试值，绕过场中障碍](assets/r23-single.png)
+
+![同进程切换模式再启三桩，首次计算采用相同试值](assets/r23-retained.png)
+
+直接对位从带左面键的驾驶输入启动。2.210 s 到位，保持约 0.310 s，松开时底盘请求为零。图中前两次 `LATERAL` 是原有沿线辅助，`FINAL` 开始才是直接对位。
+
+![直接对位使用同一对增益，到位后按住保持，松开交回驾驶](assets/r23-align.png)
+
+## 首次异常和复跑
+
+- **重启首跑。** 通过首门前，相邻里程计样本间隔 88.880 ms。通过后，估计 x 从 1.0012 m 变到 0.9972 m，y 为 5.1539 m。练习图格距 0.2 m，第 25 行第 4 列占用，第 5 列可通行，行列从零计。触及禁行格当拍仍为精定位，命令记 `FAULT` 并停车。没有等到第 8 门。原日志重算同拍退出。未确定采样间隔拉长的根因。原条件复跑通过，第 8 门中断并从第一门重启，完成 16 门、6.0012 圈。
+- **取消首跑。** 松开 Back 后出现相邻日志帧间隔 30.62 ms，物理仿真记录丢时 6 ms，本次判失败。保留原判据，重跑通过。未把仿真丢时归因于寻路。
+
+![首次重启在第 1 门后停止，精定位仍为真](assets/r23-boundary.png)
+
+## r23 验证范围
+
+- macOS、Temurin 25，`./gradlew --offline --max-workers=3 build :simChecks simtestClasses :simulation:buildPhysics --continue`。普通测试 305、驾驶输入 8、独立仿真 54，均通过。构建包含 Spotless。未变的输入和独立仿真任务由 Gradle 复用结果。
+- `./gradlew --offline --max-workers=1 :simAcceptance -Pscenario=pathfind-auto -Pworld=practice -Dfrc.sim.vision.streams=false`。同样运行四图组合和练习场 `restart`、`pathfind-cancel`、`pathfind-reject`、`pathfind-blocked-start`、`pathfind-blind`、`teleop`。左面键与等路取消用临时驾驶站输入和判读，已恢复原文件。30 份样本含两份首跑失败，复跑不覆盖首跑。
+- 30 份逐一用 `AKIT_LOG_PATH=本次源日志 ./gradlew --offline run -Pworld=对应场地` 重算，`scripts/wpilog_query.py replay-compare` 比较 3,570 对输出。3,516 对原始一致。差异仅 30 对 Console、24 对 Scheduler/Events 字符串。按时间戳、数组原顺序和 JSON 内容核对 776 个调度事件，全部相同。没有历史日志兼容。
+- 截图来自本轮 WPILOG 的 AdvantageScope。未连接实车、物理手柄或执行部署，未合入 main。
+
+## r23 逐文件增减
+
+相对 [r22](https://github.com/yuhao1118/frc-2027/commit/6232c6b9e7a23f32ac63b7d7bdf8da83951e4a19)。A 新增截图，M 修改，D 删除。二进制图不计行数。
+
+共 47 个文件，+667/−379 行。生产 Java 共 13 个文件，+250/−257 行，净减 7 行。
+
+```text
+  M AGENTS.md  +1/-1  更新寻路装配入口
+  M ARCHITECTURE.md  +3/-3  入口、搜索与跟随顺序
+  M README.md  +1/-1  共享调参入口
+docs/guidance/
+  M acceptance.md  +1/-1  验收前核对共用试值
+  M calibration.md  +1/-0  切换任务时复查当前值
+  M development.md  +1/-1  反馈的验证归属
+  M tuning.md  +5/-5  共享键名、采用和回退
+docs/reference/
+  M logging.md  +2/-2  输入与首次采用的时机
+  M verification-scenarios.md  +2/-2  四入口试调和整车预热
+specs/20261227-code-readability/assets/
+  A r23-align.png  截图  左面键到位与释放
+  A r23-boundary.png  截图  重启首跑触及禁行格退出
+  A r23-cancelled.png  截图  等待期间禁用
+  A r23-onestart.png  截图  单点等路、跟随和停稳
+  A r23-retained.png  截图  切换模式后仍使用同一试值
+  A r23-single.png  截图  单点绕障
+  A r23-six.png  截图  三桩六圈
+specs/20261227-code-readability/examples/
+  M GateEvents.md  +4/-1  走读 · 多点过门回调接线
+  M PathfindToPose.md  +14/-16  走读 · 共用等路和发速
+  M PracticeAuto.md  +4/-4  走读 · 任务入口声明许可
+  M RoutePlanner.md  +1/-1  走读 · 输入采集与候选处理
+  M TunableDouble.md  +3/-3  走读 · 调参随整车生效
+specs/20261227-code-readability/
+  M plan.md  +24/-17  等路、调参和装配分工
+  M report.md  +220/-1  代码对照、时序和验收证据
+  M research.md  +16/-1  本队 2025 和现版依赖源码
+  M spec.md  +12/-7  r23 范围及用户确认记录
+  M tasks.md  +7/-0  任务与复核
+  M test-plan.md  +6/-2  实测时序与验收边界
+src/main/deploy/
+  M README.md  +1/-1  切出三桩后保留试值
+src/main/java/frc/robot/
+  D PathfindingAssembly.java  +0/-66  删除根包寻路装配对象
+  M RobotContainer.java  +27/-9  装配、周期采集与资源清理
+src/main/java/frc/robot/commands/drive/
+  M DirectDriveToPose.java  +10/-2  读取共享增益、防止非有限速度
+  M DriveCommands.java  +39/-4  共用等路与安全检查顺序
+  M PathfindThroughPoses.java  +38/-55  直接提交每段、保留全程门号和预算
+  M PathfindToPose.java  +36/-47  提交一次、接收可选的接管信号
+src/main/java/frc/robot/controls/
+  M ControlBindings.java  +20/-27  明示 Back 许可、接管与对位依赖
+src/main/java/frc/robot/opmode/auto/
+  M PracticeNavigateToGoalOpMode.java  +11/-2  在单点入口声明站点条件
+  M PracticeThreePostOpMode.java  +12/-5  只组织门序、许可和调度
+src/main/java/frc/robot/pathplanning/
+  M AGENTS.md  +4/-4  装配与调参职责
+src/main/java/frc/robot/pathplanning/execution/
+  M ExecutionLog.java  +1/-3  移除增益日志职责
+src/main/java/frc/robot/pathplanning/follower/
+  M GatedTrajectoryFollower.java  +8/-0  合成直线预热
+  M PoseController.java  +33/-32  管理原生调参、启动快照和采用记录
+src/main/java/frc/robot/pathplanning/planner/
+  M RoutePlanner.java  +15/-5  原生搜索器生命周期、移除测试专用访问
+src/main/java/frc/robot/subsystems/
+  M AGENTS.md  +1/-1  容器和底盘装配边界
+src/test/java/frc/robot/
+  M RobotContainerTest.java  +24/-5  接线、调度和原生调参后端
+src/test/java/frc/robot/commands/drive/
+  M PathfindToPoseTest.java  +42/-13  注入许可、时钟和受控搜索
+src/test/java/frc/robot/pathplanning/follower/
+  M GatedTrajectoryFollowerTest.java  +11/-6  验证写入、出发后冻结、无效值拒绝
+src/test/java/frc/robot/pathplanning/planner/
+  M RoutePlannerTest.java  +6/-23  核查原生线程和地图，移除无关设备
+```
+
+## r22 记录
 
 2026-12-28 · r22 · [PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [本轮需求](spec.md#本轮目标和验收) · [逐文件增减](#本轮逐文件变化) · [r21 原始记录](https://github.com/yuhao1118/frc-2027/blob/6de01e50d538c26c39de0f67856267e50965cc93/specs/20261227-code-readability/report.md)
 

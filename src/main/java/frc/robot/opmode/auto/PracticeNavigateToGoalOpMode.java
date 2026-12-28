@@ -7,6 +7,8 @@ import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldConstants;
 import frc.robot.opmode.RobotOpMode;
 import org.wpilib.command3.Scheduler;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.opmode.Autonomous;
 
 @Autonomous(name = PracticeNavigateToGoalOpMode.NAME)
@@ -17,9 +19,16 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 
   public PracticeNavigateToGoalOpMode(Robot robot) {
     super(robot);
-    var pathfinding = container.pathfinding();
     command =
-        new PathfindToPose(pathfinding, NAME, FieldConstants.GOAL, pathfinding::canRunPracticeAuto);
+        new PathfindToPose(
+            container.drive(),
+            container.poseState(),
+            container.now(),
+            container.planner(),
+            NAME,
+            FieldConstants.GOAL,
+            () -> container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached(),
+            null);
   }
 
   @Override

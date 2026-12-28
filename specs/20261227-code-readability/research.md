@@ -1,5 +1,20 @@
 # 代码阅读排查与试调取舍
 
+## 本队 2025 的初始化能拿到什么
+
+**拿到命令，首条路径由后续调度取得。** 2026-12-28 对照本队 2025 工作区、[当年的锁定版本](https://github.com/ATOM-STORM-6766/swerve-6766-2025/blob/6c3c74afb49d5bec95a907510c80d143631bd92e/vendordeps/PathplannerLib-2025.2.4.json)、PathPlanner v2025.2.4 标签指向的提交和当前 Gradle 实际使用的 2027.0.0-alpha-4.1 源码包。
+
+| 步骤 | 2025 | 当前锁定的库 |
+| --- | --- | --- |
+| 从机器人进入 | [AutoTargetCommand](https://github.com/ATOM-STORM-6766/swerve-6766-2025/blob/6c3c74afb49d5bec95a907510c80d143631bd92e/src/main/java/frc/robot/commands/AutoTargetCommand.java#L39-L66) 调 [AutoBuilder.pathfindToPose](https://github.com/mjansen4857/pathplanner/blob/dc3e3735b0169404cb448645ca75f1c701bf78ae/pathplannerlib/src/main/java/com/pathplanner/lib/auto/AutoBuilder.java#L269-L276)，委托初始化、执行、结束与完成判断 | `auto/AutoBuilder.java:82,290` 仍构造 `PathfindingCommand`，它在第 17–19 行引入 Commands v2。项目使用 WPILib 2027.0.0-alpha-8 的 Commands v3 |
+| 请求与生成 | [initialize 和 execute](https://github.com/mjansen4857/pathplanner/blob/dc3e3735b0169404cb448645ca75f1c701bf78ae/pathplannerlib/src/main/java/com/pathplanner/lib/commands/PathfindingCommand.java#L247-L303) 先提交起终点，后查新结果、取路径并创建轨迹 | `commands/PathfindingCommand.java:266–295` 同样分两步。两个版本距目标不足 0.5 m 时均能直接结束，无法保证调用者选择搜索时真的搜索 |
+| 谁在搜索 | [LocalADStar](https://github.com/mjansen4857/pathplanner/blob/dc3e3735b0169404cb448645ca75f1c701bf78ae/pathplannerlib/src/main/java/com/pathplanner/lib/pathfinding/LocalADStar.java#L67-L125) 构造时启动线程，[空闲休眠](https://github.com/mjansen4857/pathplanner/blob/dc3e3735b0169404cb448645ca75f1c701bf78ae/pathplannerlib/src/main/java/com/pathplanner/lib/pathfinding/LocalADStar.java#L286-L293) 10 ms | `pathfinding/LocalADStar.java:87,135,257–283` 同样使用后台线程。[Pathfinder](https://pathplanner.dev/api/java/com/pathplanner/lib/pathfinding/Pathfinder.html) 只允许提交和查询候选，没有按请求同步求解的方法 |
+| 预热 | [Robot.robotInit](https://github.com/ATOM-STORM-6766/swerve-6766-2025/blob/6c3c74afb49d5bec95a907510c80d143631bd92e/src/main/java/frc/robot/Robot.java#L32) 调度[另一条命令](https://github.com/mjansen4857/pathplanner/blob/dc3e3735b0169404cb448645ca75f1c701bf78ae/pathplannerlib/src/main/java/com/pathplanner/lib/commands/PathfindingCommand.java#L424-L443)，使用固定起终点和空输出 | `commands/PathfindingCommand.java:397` 仍是固定练习请求。本项目用合成直线预热定时和跟随，不发车，不抢占首条实际请求 |
+
+**本次取舍。** 复用后台搜索与原生控制器。避免在 v3 内手动执行 v2 生命周期，保留近点选择、每道门的方向与净空、六圈、实测过门和同版回放。候选在周期输入阶段记录，恢复后先核对运动许可再使用。两条命令共用 [DriveCommands.awaitRoute](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)。不要把取候选、接门和建轨放进 `waitUntil` 判定，判定首次执行时本拍尚未采集新候选。交付后单点同拍跟随，多圈下一拍再发速。
+
+**共用调参。** 锁定版本的 `controllers/PPHolonomicDriveController.java` 用 WPILib 的三个 PID 做反馈，从 `targetState.fieldSpeeds` 读取平移和旋转前馈。只保留原来能调的两项 P。对位的静止参考前馈为零，跟随保留采样前馈。见[实测时序及重算](report.md#启动和取消时序)。
+
 ## 当前依赖的控制与搜索接口
 
 r22 从实际 Gradle 测试 classpath 复查。WPILib 2027.0.0-alpha-8 的 wpimath 包含 PIDController、HolonomicSample，查不到 HolonomicDriveController。PathPlanner 2027.0.0-alpha-4.1 源码包的 `controllers/PPHolonomicDriveController.java` 使用三个 WPILib PID、连续航向和轨迹场地速度，返回车体系。按 10 ms 构造。对照[公开控制器接口](https://pathplanner.dev/api/java/com/pathplanner/lib/controllers/PPHolonomicDriveController.html)，类型以锁定版本为准。
@@ -326,7 +341,7 @@ Full r17 调研记录 · [原生搜索](#原生搜索负责到哪里) · [底盘
 
 ### 同一份部署文件能否复用
 
-对照项目锁定的 WPILib Java `2027.0.0-alpha-8` 的 `org/wpilib/system/Filesystem.java#getDeployDirectory`，以及 PathPlanner `2027.0.0-alpha-4.1` 的 `com/pathplanner/lib/pathfinding/LocalADStar.java:94,135`。桌面从工作目录的 `src/main/deploy` 读图，实车从系统部署目录读图。构造搜索器就会读文件并启动后台线程，所以地图确认仍须早于 [createPlanner](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/main/java/frc/robot/PathfindingAssembly.java#L26-L54)。同版 `Fields.loadField()` 每次创建新的原生 Field，不必让摄像头和机器人共享一个可变对象。
+对照项目锁定的 WPILib Java `2027.0.0-alpha-8` 的 `org/wpilib/system/Filesystem.java#getDeployDirectory`，以及 PathPlanner `2027.0.0-alpha-4.1` 的 `com/pathplanner/lib/pathfinding/LocalADStar.java:94,135`。桌面从工作目录的 `src/main/deploy` 读图，实车从系统部署目录读图。构造搜索器就会读文件并启动后台线程，所以在 [RoutePlanner.create](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 启动线程前确认地图。同版 `Fields.loadField()` 每次创建新的原生 Field，不必让摄像头和机器人共享一个可变对象。
 
 已逐字节对照现成的 `build/deploy/robot`、`build/sim/practice/src/main/deploy` 和源文件。两处 `pathplanner/navgrid.json`、`choreo/practice-three-post.traj` 各与源文件相同。三年仿真目录的网格也与各自源图相同。实际 jar 另带 `fields/field.properties`、练习场标签、布局定义、原图和 `backup/src/main/deploy`。这说明两处准备工作可以合并。原图与部署图仍各自读取，不能用备份充当独立原图。
 

@@ -1,5 +1,5 @@
 // 三桩六圈只调度一趟。选中时从 Choreo 取点，按桩位推导过门方向。
-// 调参通道随模式打开和关闭。命令启动后，跟随器全程使用同一套反馈。
+// 禁用时预览门序，启动后由同一条命令行驶到末门。
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
@@ -11,6 +11,8 @@ import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import java.util.ArrayList;
 import java.util.List;
 import org.wpilib.command3.Scheduler;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.opmode.Autonomous;
 
@@ -21,15 +23,21 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
 
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);
-    var pathfinding = container.pathfinding();
     var grid = container.navigationGrid();
     var gates = ChoreoWaypoints.load(NAME);
 
     var waypoints = withTangents(gates, grid);
     command =
         new PathfindThroughPoses(
-            pathfinding, NAME, waypoints, grid::clearsPosts, pathfinding::canRunPracticeAuto);
-    command.controller.enableTuning("ThreePost");
+            container.drive(),
+            container.poseState(),
+            container.now(),
+            container.planner(),
+            NAME,
+            waypoints,
+            grid::clearsPosts,
+            () ->
+                container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached());
   }
 
   @Override
@@ -46,7 +54,6 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
   @Override
   public void close() {
     command.log.clearPreview();
-    command.controller.close();
   }
 
   // 从桩心到门的半径求切向，相邻门给出前进方向。没有摆桩的场地沿用普通门序。

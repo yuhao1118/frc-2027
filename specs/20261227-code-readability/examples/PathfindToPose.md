@@ -6,36 +6,34 @@
 
 ## 单点从等路到发速
 
-`run` 先从本拍状态得出 `ready`，写启动记录。不满足条件就返回，经 `onExit` 停车。通过后从当前位姿提交目标。等待逻辑就在 `run` 中。
+`run` 先从本拍状态得出 `ready`，写启动记录。不满足条件就返回，经 `onExit` 停车。通过后从当前位姿提交目标。两个命令在提交后都调用 [DriveCommands.awaitRoute](../../../src/main/java/frc/robot/commands/drive/DriveCommands.java)。
 
 ## 等路时先停车
 
 ```java
-Poll result;
+var start = state.getPose();
+planner.start(start, target);
+log.recordPlanning(start);
+double waitUntil = checks.beginSegment(start, now, deadline);
+var route =
+    DriveCommands.awaitRoute(cycle, drive, state, planner, () -> checkMotion(waitUntil));
 
-do {
-  robot.drive().stop();
-  cycle.yield();
-
-  if (!checkMotion(waitUntil)) {
-    return;
-  }
-
-  result = planner.poll(state.getPose(), state.getVelocity());
-} while (result == Signal.WAITING);
+if (route == null) {
+  return;
+}
 ```
 
-`cycle.yield()` 把控制权交还调度器。下一拍先核对驾驶员接管、急停、定位、运动和时限，合格才接收[本次搜索](RoutePlanner.md)。拿到 `Ready` 的当拍即可发速。等待时限为 1 秒。
+`awaitRoute` 停车后用 `cycle.yield()` 把控制权交还调度器。下一拍先核对驾驶员接管、急停、定位、运动和时限，合格才接收[本次搜索](RoutePlanner.md)。拿到 `Ready` 的当拍即可发速。等待时限为 1 秒。
 
 ## 多点才处理停车续段
 
-`run` 只循环到下一个停车门。`awaitSegment` 提交剩余门序并让出调度，核对整趟剩余时间是否还够行驶和持稳。多圈段完成轮速预检后再让一拍，`follow` 推进本段。中途停车后从实测位置续接，门号和整趟 14 秒预算保持连续。
+`run` 逐段提交剩余的门序。每次 `awaitRoute` 只取到下个停车门的路径，随后检查整趟剩余时间是否还够行驶和持稳。多圈段完成轮速预检后再让一拍，`follow` 推进本段。中途停车后从实测位置续接，门号和整趟 14 秒预算保持连续。
 
 ## 跟随时先处理这一拍
 
 ```java
 var robotVelocity = step.fieldRelativeVelocity().toRobotRelative(pose.getRotation());
-robot.drive().runVelocity(robotVelocity);
+drive.runVelocity(robotVelocity);
 ```
 
 [跟随器](GatedTrajectoryFollower.md)交付一拍的目标、速度和已过的门。[运动检查](MotionChecks.md)通过后才通知门号。已完成时直接退出，剩余运动才需要上面的坐标转换。

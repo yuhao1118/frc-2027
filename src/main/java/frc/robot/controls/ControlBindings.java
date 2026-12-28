@@ -3,7 +3,7 @@
 // 联盟取自容器统一入口，对位目标在命令开始时按已知联盟冻结，未知不伪造蓝方。
 package frc.robot.controls;
 
-import frc.robot.PathfindingAssembly;
+import frc.robot.RobotContainer;
 import frc.robot.commands.drive.AssistDriveAlongLine;
 import frc.robot.commands.drive.DirectDriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
@@ -15,8 +15,6 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
 import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
-import frc.robot.subsystems.lights.Lights;
-import frc.robot.superstructure.Superstructure;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
@@ -33,14 +31,12 @@ public final class ControlBindings {
    *
    * <p>必须在机器人初始化阶段调用：此时 DS 模式未知，绑定得到全局作用域。使能后创建的绑定只属于当时的模式，离开该模式时被移除。
    */
-  public static void install(
-      DriverControls controls,
-      FieldAssembly layout,
-      Lights lights,
-      Superstructure superstructure,
-      PathfindingAssembly pathfinding) {
-    var drive = pathfinding.drive();
-    var poseState = pathfinding.poseState();
+  public static void install(RobotContainer robot, FieldAssembly layout) {
+    var drive = robot.drive();
+    var poseState = robot.poseState();
+    var controls = robot.controls();
+    var lights = robot.lights();
+    var superstructure = robot.superstructure();
 
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
     drive.setDefaultCommand(new TeleopDrive(drive, poseState, controls::driveRequest));
@@ -73,23 +69,23 @@ public final class ControlBindings {
       controls.enableAlignment();
 
       for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
-        var command =
-            alignmentCommand(mode, pathfinding, layout, alignment.get(), controls, lights);
+        var command = alignmentCommand(mode, robot, layout, alignment.get());
         new Trigger(() -> controls.assist() == mode).whileTrue(command);
       }
     }
 
-    var map = pathfinding.planner().map();
-
-    if (map.ready()) {
+    if (robot.planner().map().ready()) {
       controls.enablePathfind();
       var path =
           new PathfindToPose(
-              pathfinding,
+              drive,
+              poseState,
+              robot.now(),
+              robot.planner(),
               PracticeNavigateToGoalOpMode.NAME,
               FieldConstants.GOAL,
-              pathfinding::blueAlliance,
-              controls);
+              () -> robot.alliance().orElse(null) == Alliance.BLUE,
+              controls::manualOverride);
       new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
     }
   }
@@ -107,19 +103,16 @@ public final class ControlBindings {
 
   // 每次按下只查一次联盟。未知时维持停车，直到松开，避免中途突然启动。
   private static Command alignmentCommand(
-      Assist mode,
-      PathfindingAssembly robot,
-      FieldAssembly layout,
-      Pose2d blueTarget,
-      DriverControls controls,
-      Lights lights) {
+      Assist mode, RobotContainer robot, FieldAssembly layout, Pose2d blueTarget) {
+    var controls = robot.controls();
+    var lights = robot.lights();
     var drive = robot.drive();
     var poseState = robot.poseState();
-    var clock = robot.clock();
+    var clock = robot.now();
     return Command.requiring(drive)
         .executing(
             coroutine -> {
-              var known = robot.alliance().get();
+              var known = robot.alliance();
 
               if (known.isEmpty()) {
                 Logger.recordOutput("Assist/Stage", "INACTIVE");

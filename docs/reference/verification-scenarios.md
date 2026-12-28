@@ -156,7 +156,7 @@
 
 电池场景在同一世界里两次启动 Teleop，检查禁用时的滑行、停车、待机和再加速。`restart` 从 (1.20,4.00,0°) 跑三桩，第八门后仍在跟随且车头已偏转至少 10° 时禁用。确认停车后用手柄按融合位姿归位，再启动同一 Auto。验证第二次从第一门开始，跑完 16 门和六圈。
 
-试调使用[同一三桩入口](../guidance/tuning.md#三桩在线调参)。对照时用原有驾驶站和 NT 客户端，核对启动输入、跟随采用值和结果。按原始时间戳量交付和首次发速延迟，另报整车周期。
+直接对位、Auto 和 Back 共用[控制器参数](../guidance/tuning.md#三桩在线调参)。对照时用原有驾驶站和 NT 客户端，核对启动输入、跟随采用值和结果。按原始时间戳量交付和首次发速延迟，另报整车周期。
 
 ## 1. Sim IO 能力
 
@@ -168,7 +168,7 @@
 | `LightsIOSim` | 复用逻辑渲染器，记录动画槽切换与重连失效，不接 CAN |
 | `ElevatorIOSim` | 继承 `ElevatorIOPhoenix`，由桌面端将 Phoenix 与 WPILib ElevatorSim 连接。电梯初始位置 0.60 m，转子读数带 0.30 m 偏置。到达限位后模型停止，Phoenix 产生堵转电流，原 IO 完成复位 |
 | [OnboardPower](../../simulation/robots/combat-a/java/combata/installation/OnboardPower.java) | 采集十台电机的供电电流和常驻负载，结算电池后更新主控、配电和设备。原 `PowerIOReal` 照常读取 HAL。保护只看记录过的输入 |
-| [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) | 各模块 Assembly 按 SIM 选择 IO，再由唯一构造器接线，运行相同控制逻辑。`PathfindingAssembly` 按地图预热规划和跟随，联盟取自容器统一入口（框架 `MatchState`）。 |
+| [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) | 各模块 Assembly 按 SIM 选择 IO，再由唯一构造器接线，运行相同控制逻辑。在线且地图有效时用合成直线预热规划和跟随，联盟取自容器统一入口（框架 `MatchState`）。 |
 
 按[开发入门](../guidance/development.md#sim-io-实现与仿真验收)判断是否同步 Sim IO。改物理模型或 Sim IO 行为后跑定位/视觉测试。
 

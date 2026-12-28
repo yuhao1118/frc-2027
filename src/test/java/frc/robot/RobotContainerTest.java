@@ -56,6 +56,8 @@ import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 
 /**
  * Exercises production bindings through the default Scheduler, rather than calling run directly.
@@ -176,6 +178,7 @@ class RobotContainerTest {
     var lightsConfig = LightsConfig.combatA();
     var lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
 
+    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
     container =
         new RobotContainer(
             poseState,
@@ -202,6 +205,7 @@ class RobotContainerTest {
     if (container != null) {
       container.close();
     }
+    TunableRegistry.reset();
 
     if (layout != null) {
       layout.close();
@@ -658,10 +662,18 @@ class RobotContainerTest {
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
 
-    assertSame(container.navigationGrid(), container.pathfinding().planner().map());
+    assertSame(container.navigationGrid(), container.planner().map());
 
-    var robot = container.pathfinding();
-    var auto = new PathfindToPose(robot, "auto", FieldConstants.GOAL, robot::canRunPracticeAuto);
+    var auto =
+        new PathfindToPose(
+            container.drive(),
+            container.poseState(),
+            container.now(),
+            container.planner(),
+            "auto",
+            FieldConstants.GOAL,
+            () -> true,
+            null);
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;
@@ -744,7 +756,14 @@ class RobotContainerTest {
     var requests = new ArrayList<Action>();
     var path =
         new PathfindThroughPoses(
-            container.pathfinding(), "lift", points, null, container.pathfinding()::blueAlliance);
+            container.drive(),
+            container.poseState(),
+            container.now(),
+            container.planner(),
+            "lift",
+            points,
+            null,
+            () -> true);
     path.onGatePassed(
         number -> {
           if (number == 1) {

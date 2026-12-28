@@ -1,12 +1,20 @@
-// 底盘命令共用驾驶输入整形、对位限幅和稳定计时。
+// 底盘命令共用驾驶输入整形、稳定计时和可取消的等路过程。
 // 简单的底盘动作由 Drive 的工厂提供，有状态的命令仍是独立类。
 package frc.robot.commands.drive;
 
-import frc.robot.PathfindingAssembly;
+import static frc.robot.pathplanning.execution.ExecutionLog.recordExit;
+
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
+import frc.robot.pathplanning.planner.RoutePlanner;
+import frc.robot.pathplanning.planner.RoutePlanner.Ready;
+import frc.robot.pathplanning.planner.RoutePlanner.Signal;
+import frc.robot.pathplanning.planner.TrajectorySegment;
+import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import java.util.function.BooleanSupplier;
+import org.wpilib.command3.Coroutine;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -19,8 +27,35 @@ public final class DriveCommands {
 
   private DriveCommands() {}
 
-  static boolean canNavigate(PathfindingAssembly robot, BooleanSupplier permitted) {
-    return !RobotState.isEStopped() && robot.poseState().precise() && permitted.getAsBoolean();
+  static boolean canNavigate(PoseState state, BooleanSupplier permitted) {
+    return !RobotState.isEStopped() && state.precise() && permitted.getAsBoolean();
+  }
+
+  // 搜索在后台运行。每次恢复先查接管、定位和时限，再用本拍输入建轨。
+  static TrajectorySegment awaitRoute(
+      Coroutine cycle,
+      Drive drive,
+      PoseState state,
+      RoutePlanner planner,
+      BooleanSupplier canContinue) {
+    while (true) {
+      drive.stop();
+      cycle.yield();
+
+      if (!canContinue.getAsBoolean()) {
+        return null;
+      }
+
+      var result = planner.poll(state.getPose(), state.getVelocity());
+
+      if (result instanceof Ready(var route)) {
+        return route;
+      }
+      if (result == Signal.FAILED) {
+        recordExit("FAULT");
+        return null;
+      }
+    }
   }
 
   // 直接对位用平面距离与速率，沿线驾驶只比较横向分量。

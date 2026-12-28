@@ -59,7 +59,7 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/Result", "RUNNING");
   }
 
-  // 切换目标或重新发车时，上一趟的参考和增益不再有效。
+  // 切换目标或重新发车时，上一趟的参考不再有效。
   private void recordTask() {
     Logger.recordOutput("Pathfinding/Name", name);
     Logger.recordOutput("Pathfinding/Source", source);
@@ -68,8 +68,6 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/Trajectory", new Pose2d[0]);
     Logger.recordOutput("Pathfinding/Passed", 0);
     Logger.recordOutput("Pathfinding/Phase", 0.);
-    Logger.recordOutput("Pathfinding/KpXy", 0.);
-    Logger.recordOutput("Pathfinding/KpHeading", 0.);
     Logger.recordOutput("Pathfinding/ErrorMeters", 0.);
     Logger.recordOutput("Pathfinding/GenerationError", "");
   }

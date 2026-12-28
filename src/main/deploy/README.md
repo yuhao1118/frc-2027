@@ -38,7 +38,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 1. 选择 `world=practice`。桌面验收用 `./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-three-post`。
 2. 完整练习场按[现场摆位](../../../simulation/fields/practice/README.md#现场怎样摆)核对三根软桩、标签和朝向。蓝方把车放在可见标签的起点，桌面基准为 (1.20, 4.00, 0°)。机器人不会为预览或启动重置定位。
-3. 选择 Auto → `practice-three-post`，核对禁用预览。需要修改反馈时按[三桩在线调参](../../../docs/guidance/tuning.md#三桩在线调参)写入。由人启动，观察实际采用值、门序和停车。切出三桩后释放参数。
+3. 选择 Auto → `practice-three-post`，核对禁用预览。需要修改反馈时按[三桩在线调参](../../../docs/guidance/tuning.md#三桩在线调参)写入。由人启动，观察实际采用值、门序和停车。切出三桩后试值仍会用于直接对位和单点寻路，下一趟前核对两项参数。
 
 ### 换车和打包
 

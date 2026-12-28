@@ -10,6 +10,9 @@ import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldGrid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.robot.pathplanning.follower.GatedTrajectoryFollower;
+import frc.robot.pathplanning.follower.PoseController;
+import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
@@ -110,7 +113,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
 
-  private final PathfindingAssembly pathfinding;
+  private final RoutePlanner planner;
   private final FieldGrid grid;
   private final GamePieceState gamePieceState;
 
@@ -148,11 +151,11 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
     grid = modules.grid();
-    pathfinding =
-        new PathfindingAssembly(drive, poseState, this::alliance, now(), modules.planner());
+    planner = modules.planner();
+    PoseController.publishTunables();
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
-    ControlBindings.install(controls, field, lights, superstructure, pathfinding);
+    ControlBindings.install(this, field);
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
@@ -208,6 +211,19 @@ public final class RobotContainer implements AutoCloseable {
       }
 
       var grid = layout.loadGrid(mode);
+      var model = drive.driveModel();
+      var config =
+          TrajectoryConfig.fromDriveLimits(
+              Drive.robotConfig(model),
+              model.maxVelocity(),
+              model.maxOmega(),
+              model.maxSteerRate());
+      var planner = RoutePlanner.create(grid, config, mode == Mode.REPLAY);
+
+      if (grid.ready() && mode != Mode.REPLAY) {
+        GatedTrajectoryFollower.warmUp(planner, Constants.LOOP_PERIOD_SECONDS);
+      }
+
       return new RobotContainer(
           poseState,
           new Modules(
@@ -216,7 +232,7 @@ public final class RobotContainer implements AutoCloseable {
               vision,
               layout,
               grid,
-              PathfindingAssembly.createPlanner(mode, grid, drive),
+              planner,
               elevator,
               lights,
               power,
@@ -278,8 +294,8 @@ public final class RobotContainer implements AutoCloseable {
     return superstructure;
   }
 
-  public PathfindingAssembly pathfinding() {
-    return pathfinding;
+  public RoutePlanner planner() {
+    return planner;
   }
 
   /** 提供系统时钟。 */
@@ -307,7 +323,7 @@ public final class RobotContainer implements AutoCloseable {
 
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    pathfinding.planner().readInputs();
+    planner.readInputs();
     power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();
@@ -342,10 +358,12 @@ public final class RobotContainer implements AutoCloseable {
         vision;
         limitWriter;
         hardware) {
-      pathfinding.planner().cancel();
+      planner.cancel();
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
       scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
+    } finally {
+      PoseController.removeTunables();
     }
   }
 }

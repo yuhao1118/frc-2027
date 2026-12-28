@@ -4,7 +4,6 @@ package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.PathfindingAssembly;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
@@ -15,7 +14,6 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,7 +48,6 @@ class PathfindToPoseTest {
   private boolean precise = true;
   private ChassisVelocities speed = new ChassisVelocities();
   private Drive drive;
-  private PathfindingAssembly robot;
   private PathfindToPose command;
 
   @BeforeAll
@@ -69,10 +66,16 @@ class PathfindToPoseTest {
     enable(true);
     drive =
         new Drive(io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp, state);
-    robot =
-        new PathfindingAssembly(
-            drive, state, () -> Optional.ofNullable(side), () -> now, rig.planner);
-    command = new PathfindToPose(robot, "map", GOAL, robot::canRunPracticeAuto);
+    command =
+        new PathfindToPose(
+            drive,
+            state,
+            () -> now,
+            rig.planner,
+            "map",
+            GOAL,
+            () -> side == Alliance.BLUE && !RobotState.isFMSAttached(),
+            null);
     tick(START, 0);
   }
 
@@ -81,7 +84,16 @@ class PathfindToPoseTest {
     var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2, 0, null);
     var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2, 0, null);
     var route = List.of(first, pass, new Point(GOAL, true, true, 2, 2, 0, null));
-    var path = new PathfindThroughPoses(robot, "stops", route, null, robot::blueAlliance);
+    var path =
+        new PathfindThroughPoses(
+            drive,
+            state,
+            () -> now,
+            rig.planner,
+            "stops",
+            route,
+            null,
+            () -> side == Alliance.BLUE);
 
     var passed = new ArrayList<Integer>();
     path.onGatePassed(passed::add);
@@ -163,13 +175,13 @@ class PathfindToPoseTest {
       DriverStationSim.setEStop(true);
       enable(false);
 
-      assertFalse(DriveCommands.canNavigate(robot, () -> true));
+      assertFalse(DriveCommands.canNavigate(state, () -> true));
 
       DriverStationSim.setEStop(false);
       DriverStationSim.setFmsAttached(true);
       enable(true);
 
-      assertTrue(DriveCommands.canNavigate(robot, robot::blueAlliance));
+      assertTrue(DriveCommands.canNavigate(state, () -> side == Alliance.BLUE));
 
       start(command);
       assertStopped(command);
@@ -230,12 +242,22 @@ class PathfindToPoseTest {
     assertEquals(0, rig.submitted);
 
     var blocked = new Pose2d(13.5, 4, Rotation2d.ZERO);
-    var blockedPath = new PathfindToPose(robot, "blocked", blocked, robot::blueAlliance);
+    var blockedPath =
+        new PathfindToPose(
+            drive, state, () -> now, rig.planner, "blocked", blocked, () -> true, null);
     start(blockedPath);
     assertStopped(blockedPath);
 
     var emptyPath =
-        new PathfindThroughPoses(robot, "missing", List.of(), null, robot::blueAlliance);
+        new PathfindThroughPoses(
+            drive,
+            state,
+            () -> now,
+            rig.planner,
+            "missing",
+            List.of(),
+            null,
+            () -> side == Alliance.BLUE);
     start(emptyPath);
     assertStopped(emptyPath);
 
@@ -243,7 +265,14 @@ class PathfindToPoseTest {
     var finish = new Point(GOAL, true, true, 2, 2, 0, null);
     var path =
         new PathfindThroughPoses(
-            robot, "blocked gate", List.of(badGate, finish), null, robot::blueAlliance);
+            drive,
+            state,
+            () -> now,
+            rig.planner,
+            "blocked gate",
+            List.of(badGate, finish),
+            null,
+            () -> side == Alliance.BLUE);
     start(path);
     assertStopped(path);
 

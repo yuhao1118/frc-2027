@@ -10,7 +10,6 @@ import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.path.Waypoint;
 import frc.robot.Constants.Mode;
-import frc.robot.PathfindingAssembly;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.NavigationFixture;
@@ -20,10 +19,6 @@ import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.RoutePlanner.Ready;
 import frc.robot.pathplanning.planner.RoutePlanner.Signal;
-import frc.robot.robotstate.PoseState;
-import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.support.FakeDriveIO;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -38,7 +33,6 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
-import org.wpilib.system.Timer;
 
 class RoutePlannerTest {
   private static final Translation2d START = new Translation2d(15.1, 1.5);
@@ -56,7 +50,8 @@ class RoutePlannerTest {
 
   @Test
   void brakingReservesResponseDistanceWithoutCappingCruiseSpeed() {
-    double acceleration = planner.config().limits().maxAccelerationMPSSq();
+    var limits = PathfindingRig.model().limits();
+    double acceleration = limits.maxAccelerationMPSSq();
     assertEquals(0, TrajectoryGenerator.stoppingSpeed(0, acceleration), 1e-9);
 
     double speed = TrajectoryGenerator.stoppingSpeed(.8, acceleration);
@@ -64,9 +59,7 @@ class RoutePlannerTest {
         speed * TrajectoryConfig.SETTLE_STABLE_SECONDS + speed * speed / (2 * acceleration);
 
     assertEquals(.8, distance, 1e-9);
-    assertTrue(
-        TrajectoryGenerator.stoppingSpeed(5, acceleration)
-            > planner.config().limits().maxVelocityMPS());
+    assertTrue(TrajectoryGenerator.stoppingSpeed(5, acceleration) > limits.maxVelocityMPS());
   }
 
   @Test
@@ -551,23 +544,14 @@ class RoutePlannerTest {
     }
 
     for (int i = 0; i < 2; i++) {
-      var state = new PoseState(Timer::getTimestamp);
-
-      try (var layout = FieldAssembly.start(mode);
-          var drive =
-              new Drive(
-                  new FakeDriveIO(),
-                  DriveConfig.combatA(),
-                  () -> false,
-                  Timer::getTimestamp,
-                  state)) {
+      try (var layout = FieldAssembly.start(mode)) {
         var grid = layout.loadGrid(mode);
-        var replay = PathfindingAssembly.createPlanner(Mode.REPLAY, grid, drive);
+        var replay = RoutePlanner.create(grid, PathfindingRig.model(), true);
 
         assertSame(grid, replay.map());
         assertEquals(i, workers());
 
-        var route = PathfindingAssembly.createPlanner(mode, grid, drive);
+        var route = RoutePlanner.create(grid, PathfindingRig.model(), false);
 
         assertSame(grid, route.map());
 
@@ -581,7 +565,6 @@ class RoutePlannerTest {
 
         assertTrue(grid.ready(), grid.error());
         assertEquals(1, workers());
-        assertEquals(PathfindingRig.model().limits(), route.config().limits());
 
         // 同一进程内再次按 Back。两个实测起点在同一格，第二次仍须从当时的实测位置出发。
         var start = new Pose2d(5.00079, 3.99948, Rotation2d.ZERO);

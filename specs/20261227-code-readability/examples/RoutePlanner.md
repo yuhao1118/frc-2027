@@ -2,7 +2,7 @@
 
 ## 入口
 
-[RoutePlanner](../../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 的两个 `start` 分别接受单目标和剩余门序。首个请求立即提交。主线程在调度前由 [GridSearch](../../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 采集本拍原生点列，回放从记录恢复。命令在恢复后才 `poll`。原生接口和等待时长见[实测](../report.md)。
+[RoutePlanner](../../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 的两个 `start` 分别接受单目标和剩余门序。首个请求立即提交。主线程在调度前由 [GridSearch](../../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 采集本拍原生点列，回放从记录恢复。两个命令共用 `DriveCommands.awaitRoute`，恢复调度后才 `poll`。原生接口和等待时长见[实测](../report.md)。
 
 ### 远点的轮询
 

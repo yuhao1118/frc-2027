@@ -19,7 +19,7 @@ import org.wpilib.math.util.MathUtil;
 import org.wpilib.tunable.TunableDouble;
 import org.wpilib.tunable.Tunables;
 
-public final class PoseController implements AutoCloseable {
+public final class PoseController {
   private static final double MAX_LATERAL_MPS = 1;
 
   @AutoLog
@@ -28,16 +28,34 @@ public final class PoseController implements AutoCloseable {
     public double kpHeading = HEADING_KP;
   }
 
+  // 原生 Tunable 随整车注册一次。每个控制器只保留本次出发时的快照。
+  private static final TunableDouble XY = TunableDouble.create(TRANSLATION_KP);
+  private static final TunableDouble HEADING = TunableDouble.create(HEADING_KP);
+
   private final FeedbackInputsAutoLogged feedback = new FeedbackInputsAutoLogged();
   private final double period;
   private PPHolonomicDriveController control;
-  private String group;
-  private TunableDouble xy;
-  private TunableDouble heading;
+  private boolean firstOutput;
 
   public PoseController(double period) {
     this.period = period;
     control = createController();
+  }
+
+  public static void publishTunables() {
+    if (!Logger.hasReplaySource()) {
+      Tunables.publish("Pathfinding/KpXy", XY);
+      Tunables.publish("Pathfinding/KpHeading", HEADING);
+    }
+  }
+
+  public static void removeTunables() {
+    if (!Logger.hasReplaySource()) {
+      Tunables.remove("Pathfinding/KpXy");
+      Tunables.remove("Pathfinding/KpHeading");
+      XY.set(TRANSLATION_KP);
+      HEADING.set(HEADING_KP);
+    }
   }
 
   private PPHolonomicDriveController createController() {
@@ -46,26 +64,15 @@ public final class PoseController implements AutoCloseable {
     return new PPHolonomicDriveController(translation, rotation, period);
   }
 
-  public void enableTuning(String group) {
-    this.group = group;
-
-    if (!Logger.hasReplaySource()) {
-      xy = Tunables.addDouble(group + "/KpXy", TRANSLATION_KP);
-      heading = Tunables.addDouble(group + "/KpHeading", HEADING_KP);
-    }
-  }
-
   // 调参只在出发时读取一次。途中停车换段不重读，回放只取日志输入。
   public boolean start() {
-    if (group == null) {
-      return true;
-    }
-
     if (!Logger.hasReplaySource()) {
-      feedback.kpXy = xy.get();
-      feedback.kpHeading = heading.get();
+      feedback.kpXy = XY.get();
+      feedback.kpHeading = HEADING.get();
     }
 
+    Logger.recordOutput("Pathfinding/KpXy", 0.);
+    Logger.recordOutput("Pathfinding/KpHeading", 0.);
     Logger.processInputs("Pathfinding/Feedback", feedback);
     boolean translationValid = feedback.kpXy > 0 && Double.isFinite(feedback.kpXy);
     boolean headingValid = feedback.kpHeading > 0 && Double.isFinite(feedback.kpHeading);
@@ -75,20 +82,8 @@ public final class PoseController implements AutoCloseable {
     }
 
     control = createController();
+    firstOutput = true;
     return true;
-  }
-
-  public void recordFeedback() {
-    Logger.recordOutput("Pathfinding/KpXy", feedback.kpXy);
-    Logger.recordOutput("Pathfinding/KpHeading", feedback.kpHeading);
-  }
-
-  @Override
-  public void close() {
-    if (xy != null) {
-      Tunables.remove(group + "/KpXy");
-      Tunables.remove(group + "/KpHeading");
-    }
   }
 
   // 只保向时，驾驶员仍控制两个平移轴。按最短角误差限转速，再从上拍角速度限加速。
@@ -126,6 +121,12 @@ public final class PoseController implements AutoCloseable {
       PathConstraints limits,
       double maxSpeed,
       double dt) {
+    if (firstOutput) {
+      firstOutput = false;
+      Logger.recordOutput("Pathfinding/KpXy", feedback.kpXy);
+      Logger.recordOutput("Pathfinding/KpHeading", feedback.kpHeading);
+    }
+
     // 原生控制器已经合入轨迹前馈。限加速度时要和上拍速度用同一场地坐标系。
     var robotVelocity = control.calculateRobotRelativeSpeeds(pose, target);
     var fieldVelocity = robotVelocity.toFieldRelative(pose.getRotation());

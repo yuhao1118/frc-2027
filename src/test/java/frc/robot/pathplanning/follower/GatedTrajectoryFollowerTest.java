@@ -59,17 +59,21 @@ class GatedTrajectoryFollowerTest {
     var segment = PathfindingRig.segment(List.of(stop(1, 0, goal)), t -> reference);
 
     var backend = new MockTunableBackend();
-    TunableRegistry.registerBackend("/FollowTest", backend);
+    TunableRegistry.registerBackend("/Pathfinding", backend);
 
-    try (var controller = new PoseController(DT)) {
-      controller.enableTuning("FollowTest");
+    try {
+      PoseController.publishTunables();
+      var controller = new PoseController(DT);
 
       for (double xy : new double[] {5, 5.5}) {
         for (double heading : new double[] {5, 4.5}) {
-          backend.setDouble("/FollowTest/KpXy", xy);
-          backend.setDouble("/FollowTest/KpHeading", heading);
+          backend.setDouble("/Pathfinding/KpXy", xy);
+          backend.setDouble("/Pathfinding/KpHeading", heading);
           TunableRegistry.update();
           assertTrue(controller.start());
+          // 首次发速前改值也不能影响已启动的这一趟。
+          backend.setDouble("/Pathfinding/KpXy", 8);
+          TunableRegistry.update();
           var follower = new GatedTrajectoryFollower(segment, controller);
           follower.step(0, Pose2d.ZERO, ZERO);
           var step = follower.step(.1, Pose2d.ZERO, ZERO);
@@ -80,10 +84,11 @@ class GatedTrajectoryFollowerTest {
         }
       }
 
-      backend.setDouble("/FollowTest/KpHeading", Double.NaN);
+      backend.setDouble("/Pathfinding/KpHeading", Double.NaN);
       TunableRegistry.update();
       assertFalse(controller.start());
     } finally {
+      PoseController.removeTunables();
       TunableRegistry.reset();
     }
   }

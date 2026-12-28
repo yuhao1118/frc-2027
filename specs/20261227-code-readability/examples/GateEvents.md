@@ -30,7 +30,10 @@ if (gate != null) {
 正赛使用示意。`lift` 由赛季 OpMode 持有，`gates` 是该趟门序，`clearance` 是这趟额外的通行条件，`permitted` 是调用者提供的动态许可。注册发生在调度之前，回调只提交请求。
 
 ```java
-var path = new PathfindThroughPoses(container.pathfinding(), NAME, gates, clearance, permitted);
+var path =
+    new PathfindThroughPoses(
+        container.drive(), container.poseState(), container.now(), container.planner(),
+        NAME, gates, clearance, permitted);
 path.onGatePassed(
     number -> {
       if (number == 3) {

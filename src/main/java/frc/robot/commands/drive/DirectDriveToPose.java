@@ -58,12 +58,13 @@ public final class DirectDriveToPose implements Command {
     atGoal = false;
     Logger.recordOutput("Assist/FinalPose", finalPose);
 
-    if (!insideField(finalPose) || !insideField(target.pose)) {
+    var controller = new PoseController(LOOP_PERIOD_SECONDS);
+
+    if (!controller.start() || !insideField(finalPose) || !insideField(target.pose)) {
       Logger.recordOutput("Assist/Result", "FAULT");
       return;
     }
 
-    var controller = new PoseController(LOOP_PERIOD_SECONDS);
     var model = drive.driveModel();
     var limits = TrajectoryConfig.alignmentLimits(model.maxVelocity(), model.maxOmega());
     var velocity = poseState.getVelocity().toFieldRelative(poseState.getRotation());
@@ -110,6 +111,13 @@ public final class DirectDriveToPose implements Command {
       velocity =
           controller.calculate(
               pose, target, velocity, limits, limits.maxVelocityMPS(), LOOP_PERIOD_SECONDS);
+
+      if (!Double.isFinite(Math.hypot(velocity.vx, velocity.vy))
+          || !Double.isFinite(velocity.omega)) {
+        Logger.recordOutput("Assist/Result", "FAULT");
+        return;
+      }
+
       var robotVelocity = velocity.toRobotRelative(pose.getRotation());
       drive.runVelocity(robotVelocity);
       Logger.recordOutput("Assist/PositionErrorMeters", distance);
