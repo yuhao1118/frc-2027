@@ -323,7 +323,7 @@ public final class RobotContainer implements AutoCloseable {
 
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    planner.readInputs();
+    planner.readPathInputs();
     power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();

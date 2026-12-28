@@ -16,7 +16,7 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.trajectory.TrapezoidProfile.State;
 
-public final class TrajectorySegment {
+public final class TrajectorySegment implements RoutePlanner.PlanningResult {
   public enum Kind {
     PASS,
     PASS_WITH_HEADING,

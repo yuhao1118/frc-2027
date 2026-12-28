@@ -1,8 +1,10 @@
 # 在赛场上读懂寻路与底盘
 
-2026-12-29 · Full · **r24 局部验收完成** · [本版验收和截图](report.md) · [本轮决定](#本轮目标和验收) · [执行主线](#从命令读到本拍发速) · [改前代码与验收记录](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md) · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32)
+2026-12-29 · Full · **r25 已编译，待结构评审** · [本版验收和截图](report.md) · [本轮决定](#本轮目标和验收) · [执行主线](#从命令读到本拍发速) · [改前代码与验收记录](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md) · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32)
 
 ## 本轮目标和验收
+
+**FR-29，r25。** 2026-12-29 用户确认 r24 结构，要求直接在原 PR 区分原生路径采集、推进规划和取得轨迹。保留每拍采集与回放、接门、建轨、取消顺序。不加状态机、缓存、转发或文件。编译后先看调用顺序，结构确认后集中验收。
 
 **FR-28，r24。** 2026-12-29 用户认可 r23 主体，指定直接精简两个 Auto 的许可、两个寻路命令的启动条件和单点接管。单点和多点均由调用方显式给出日志来源，保留动态判定、短路、同拍日志和停车。仅在减少代码时调整预览记录的可见性。按原文件复查同类条件，不增加文件或接口层。按补充要求，编译通过先交结构评审，完整验收等结构确认。用受影响的调度测试和代表性原始输入对照验证，推原草稿，不合入。
 
@@ -112,8 +114,8 @@ r16 覆盖旧版的全程预建、日志和诊断细节。r17 统一四场菜单
 | 想改哪一步 | 先打开哪里 | 何时发速和结束 |
 | --- | --- | --- |
 | 按住对位 | [DirectDriveToPose.run](../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java) | 静止参考，到位仍保持，接管或松开时交还驾驶 |
-| 单点 Auto 或 Back | [PathfindToPose.run](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) → `DriveCommands.awaitRoute` | 等待时停车，交付当拍发速，停稳结束。Back 可接管 |
-| 过门与停车续段 | [PathfindThroughPoses.run](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) → `DriveCommands.awaitRoute` → `follow` | 多圈交付后等一拍，通过才通知。停稳后用实测位置续段，截止时间保持不变 |
+| 单点 Auto 或 Back | [PathfindToPose.run](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) → `DriveCommands.awaitTrajectory` | 等待时停车，交付当拍发速，停稳结束。Back 可接管 |
+| 过门与停车续段 | [PathfindThroughPoses.run](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) → `DriveCommands.awaitTrajectory` → `follow` | 多圈交付后等一拍，通过才通知。停稳后用实测位置续段，截止时间保持不变 |
 
 两条寻路命令的循环均直接 `cycle.yield()`，没有检查器豁免。恢复后先 `checkMotion`，再取候选或采样。故障、取消和完成都用 `onExit` 停车并取消规划。见[关键步骤](examples/PathfindToPose.md)和[逐拍验收](test-plan.md#寻路在第几拍发速)。
 
@@ -189,4 +191,5 @@ FR-10、11 见上节，FR-12–14 见[本轮选图](#先看本轮选图)，FR-15
 | r21 | FR-24 两个寻路命令直接实现 Command，共用路径算法，撤去命令父类 | 2026-12-28 用户确认允许各自重复生命周期代码，按此实施 |
 | r22 | FR-25 固定当季目标，门序前检，逐门原生搜索和统一控制。全项目复核长实参、条件、分支与转发 | 2026-12-28 用户要求直接实施并推回 PR #32，补充目标或过程点禁行时在 pathplanning 内提前拒绝，命令退出停车。不合入、不部署 |
 | r23 | FR-26–27 对照本队 2025，合并等路，三种命令共用调参。撤销根包的寻路装配对象 | 2026-12-28 用户要求直接续改 PR #32，补充按现有职责拆散，不增替代文件。仅推原草稿，禁止合入或部署 |
+| r25 | FR-29 对外明确提交搜索、推进规划和交付轨迹 | 2026-12-29 用户授权直接实施，先编译评审 |
 | r24 | FR-28 将许可、接管和记录来源分开 | 2026-12-29 用户要求小范围直接收尾，复核后推原 PR |

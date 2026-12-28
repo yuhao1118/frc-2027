@@ -83,11 +83,11 @@ public final class PathfindThroughPoses implements Command {
 
     while (stoppedAt < waypoints.size()) {
       var start = state.getPose();
-      planner.start(start, waypoints, stoppedAt, checks::canTraverse);
+      planner.startPathSearch(start, waypoints, stoppedAt, checks::canTraverse);
       log.recordPlanning(start);
       double waitUntil = checks.beginSegment(start, now, deadline);
       var route =
-          DriveCommands.awaitRoute(cycle, drive, state, planner, () -> checkMotion(waitUntil));
+          DriveCommands.awaitTrajectory(cycle, drive, state, planner, () -> checkMotion(waitUntil));
 
       if (route == null) {
         return;

@@ -7,8 +7,7 @@ import static frc.robot.pathplanning.execution.ExecutionLog.recordExit;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.pathplanning.planner.RoutePlanner;
-import frc.robot.pathplanning.planner.RoutePlanner.Ready;
-import frc.robot.pathplanning.planner.RoutePlanner.Signal;
+import frc.robot.pathplanning.planner.RoutePlanner.PlanningStatus;
 import frc.robot.pathplanning.planner.TrajectorySegment;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
@@ -32,7 +31,7 @@ public final class DriveCommands {
   }
 
   // 搜索在后台运行。每次恢复先查接管、定位和时限，再用本拍输入建轨。
-  static TrajectorySegment awaitRoute(
+  static TrajectorySegment awaitTrajectory(
       Coroutine cycle,
       Drive drive,
       PoseState state,
@@ -46,12 +45,12 @@ public final class DriveCommands {
         return null;
       }
 
-      var result = planner.poll(state.getPose(), state.getVelocity());
+      var result = planner.advancePlanning(state.getPose(), state.getVelocity());
 
-      if (result instanceof Ready(var route)) {
-        return route;
+      if (result instanceof TrajectorySegment trajectory) {
+        return trajectory;
       }
-      if (result == Signal.FAILED) {
+      if (result == PlanningStatus.FAILED) {
         recordExit("FAULT");
         return null;
       }

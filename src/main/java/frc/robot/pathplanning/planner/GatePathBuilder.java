@@ -56,7 +56,7 @@ final class GatePathBuilder {
     return passedBeforeSegment + legs.size();
   }
 
-  boolean complete() {
+  boolean endsAtStop() {
     return !legs.isEmpty() && finish().stop();
   }
 

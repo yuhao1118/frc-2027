@@ -150,7 +150,7 @@ class PathfindToPoseTest {
     now = seconds;
     state.accept(
         new Snapshot(pose, speed, Timer.getTimestamp(), true, precise, pose, Quality.VISION));
-    rig.planner.readInputs();
+    rig.planner.readPathInputs();
     scheduler.run();
 
     assertSame(pose, state.getPose(), "命令不可重置定位");
@@ -329,7 +329,7 @@ class PathfindToPoseTest {
 
     start(command);
     offerPath();
-    rig.planner.readInputs();
+    rig.planner.readPathInputs();
     scheduler.cancel(command);
     tick(START, .01);
     assertStopped(command);

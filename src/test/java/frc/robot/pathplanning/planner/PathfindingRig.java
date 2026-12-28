@@ -68,7 +68,7 @@ public final class PathfindingRig implements Pathfinder {
   // 没有绕行的区间也要经过搜索器，返回本次提交的两个锚点。
   public void offerLeg() {
     offer(start, goal);
-    planner.readInputs();
+    planner.readPathInputs();
   }
 
   public void offer(Translation2d... points) {

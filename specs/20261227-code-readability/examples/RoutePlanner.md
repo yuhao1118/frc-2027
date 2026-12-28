@@ -2,13 +2,15 @@
 
 ## 入口
 
-[RoutePlanner](../../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 的两个 `start` 分别接受单目标和剩余门序。首个请求立即提交。主线程在调度前由 [GridSearch](../../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 采集本拍原生点列，回放从记录恢复。两个命令共用 `DriveCommands.awaitRoute`，恢复调度后才 `poll`。原生接口和等待时长见[实测](../report.md)。
+1. [RoutePlanner.startPathSearch](../../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 接收目标或剩余门序，立即提交第一次搜索。命令在 `DriveCommands.awaitTrajectory` 中停车并让出调度。
+2. 下一拍调度前，`readPathInputs` 让 [GridSearch](../../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 调用 `isNewPathAvailable()`，有新路径才用 `getCurrentPath(...)` 读原始点列。无论有没有新路径，都调用 `Logger.processInputs` 记录或恢复本拍输入。
+3. 命令恢复后先检查接管、定位、许可和时限。`advancePlanning` 使用本拍输入，直接交付 `TrajectorySegment`，或返回 `PlanningStatus.IN_PROGRESS` / `FAILED`。仍在规划就继续停车等待，失败记 `FAULT` 并退出。
 
-### 远点的轮询
+### 单点如何采用候选
 
 单点检查原始候选的起终点、有限性和实测漂移，再做平滑。平滑可能切入墙角，此时保留检查原始折线的机会。两条线都不通就等待新的原生候选，绝不直接开向目标。
 
-### 带门的轮询
+### 多点如何接门
 
 每一道门都由 GridSearch 搜索。[GatePathBuilder](../../../src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java) 保留远离端点的绕行采样，按车身对角轮心距预留切向过渡。原生点列不能保证指定门向，接入后逐边复核净空、转折和末向。未通过的候选不会写入已连接的段。
 

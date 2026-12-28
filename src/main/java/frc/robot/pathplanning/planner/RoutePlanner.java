@@ -28,7 +28,7 @@ public final class RoutePlanner {
   private final PathConstraints goalLimits;
   private final GridSearch grid;
   private final TrajectoryGenerator generator;
-  private GatePathBuilder path;
+  private GatePathBuilder gatePath;
 
   // 原生线程没有关闭入口，在线启动时才创建，同一进程重启仍复用它。
   private static final class Search {
@@ -55,68 +55,76 @@ public final class RoutePlanner {
     return map;
   }
 
-  public void start(Pose2d start, Pose2d target) {
+  public void startPathSearch(Pose2d start, Pose2d target) {
     grid.prepare(null);
     grid.submit(start.getTranslation(), target);
   }
 
   // 只连接到下一个停车门。续段从实测位置开始，全程门号保持不变。
-  public void start(
+  public void startPathSearch(
       Pose2d start,
       List<Point> waypoints,
       int passed,
       BiPredicate<Translation2d, Translation2d> canTraverse) {
-    path = new GatePathBuilder(waypoints, passed, start.getTranslation(), model, canTraverse);
+    gatePath = new GatePathBuilder(waypoints, passed, start.getTranslation(), model, canTraverse);
     grid.prepare(canTraverse);
-    grid.submit(path.end(), path.nextGoal());
+    grid.submit(gatePath.end(), gatePath.nextGoal());
   }
 
-  public void readInputs() {
+  public void readPathInputs() {
     grid.readInputs();
   }
 
   public void cancel() {
-    path = null;
+    gatePath = null;
     grid.finishSearch();
   }
 
-  public sealed interface Poll permits Signal, Ready {}
+  public sealed interface PlanningResult permits PlanningStatus, TrajectorySegment {}
 
-  public enum Signal implements Poll {
-    WAITING,
+  public enum PlanningStatus implements PlanningResult {
+    IN_PROGRESS,
     FAILED
   }
 
-  public record Ready(TrajectorySegment segment) implements Poll {}
-
-  public Poll poll(Pose2d pose, ChassisVelocities velocity) {
+  // 每拍推进一次。单点拿到可用路径就建轨，多点接完停车门的下一拍才建轨。
+  public PlanningResult advancePlanning(Pose2d pose, ChassisVelocities velocity) {
     if (grid.hasInputError()) {
-      return Signal.FAILED;
+      return PlanningStatus.FAILED;
     }
 
     try {
-      if (path != null) {
-        return pollSegmentGoal(pose, velocity);
+      if (gatePath == null) {
+        return buildSingleGoalTrajectory(pose, velocity);
+      }
+      if (!gatePath.startStillValid(pose)) {
+        return PlanningStatus.FAILED;
+      }
+      if (gatePath.endsAtStop()) {
+        var trajectory = generator.buildSegmentGoal(gatePath, pose, velocity);
+        gatePath = null;
+        return trajectory;
       }
 
-      return pollLiveGoal(pose, velocity);
+      connectNextGate();
+      return PlanningStatus.IN_PROGRESS;
     } catch (RuntimeException failure) {
       Logger.recordOutput("Pathfinding/GenerationError", failure.toString());
 
       // 单点搜索可能还有下一条候选。带门路线的建轨失败则不能跳过这道门。
-      if (path != null) {
-        return Signal.FAILED;
+      if (gatePath != null) {
+        return PlanningStatus.FAILED;
       }
 
-      return Signal.WAITING;
+      return PlanningStatus.IN_PROGRESS;
     }
   }
 
-  private Poll pollLiveGoal(Pose2d pose, ChassisVelocities velocity) {
-    var positions = grid.takeCandidate(pose.getTranslation());
+  private PlanningResult buildSingleGoalTrajectory(Pose2d pose, ChassisVelocities velocity) {
+    var positions = grid.candidateFrom(pose.getTranslation());
 
     if (positions == null) {
-      return Signal.WAITING;
+      return PlanningStatus.IN_PROGRESS;
     }
 
     var rounded = smooth(positions);
@@ -125,41 +133,28 @@ public final class RoutePlanner {
     if (isClear(rounded)) {
       positions = rounded;
     } else if (!isClear(positions)) {
-      return Signal.WAITING;
+      return PlanningStatus.IN_PROGRESS;
     }
 
     var points = Arrays.stream(positions).map(p -> new PathPoint(p, null, goalLimits)).toList();
     var segment = generator.buildLiveGoal(points, pose, velocity, grid.goal());
 
     grid.finishSearch();
-    return new Ready(segment);
+    return segment;
   }
 
-  // 每拍最多接一门。到达停车门后，下一拍定时并交付。
-  private Poll pollSegmentGoal(Pose2d pose, ChassisVelocities velocity) {
-    if (!path.startStillValid(pose)) {
-      return Signal.FAILED;
+  private void connectNextGate() {
+    var points = grid.candidateFrom(gatePath.end());
+
+    if (points == null || !gatePath.append(points)) {
+      return;
     }
-
-    if (path.complete()) {
-      var segment = generator.buildSegmentGoal(path, pose, velocity);
-      path = null;
-      return new Ready(segment);
-    }
-
-    var points = grid.takeCandidate(path.end());
-
-    if (points == null || !path.append(points)) {
-      return Signal.WAITING;
-    }
-
-    if (path.complete()) {
+    if (gatePath.endsAtStop()) {
       grid.finishSearch();
-    } else {
-      grid.submit(path.end(), path.nextGoal());
+      return;
     }
 
-    return Signal.WAITING;
+    grid.submit(gatePath.end(), gatePath.nextGoal());
   }
 
   // 单点只验最终采用的折线。带门路线由 GatePathBuilder 逐门确认通行与方向。

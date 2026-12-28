@@ -107,7 +107,9 @@ final class GridSearch {
     inputs.error = submitError;
 
     try {
-      if (search != null && searching() && inputs.error.isEmpty() && search.isNewPathAvailable()) {
+      boolean canRead = search != null && searching() && inputs.error.isEmpty();
+
+      if (canRead && search.isNewPathAvailable()) {
         var end = new GoalEndState(0, searchGoal.getRotation());
         var path = search.getCurrentPath(limits, end);
 
@@ -156,7 +158,7 @@ final class GridSearch {
   }
 
   // LocalADStar 只在起点换格时更新坐标。同格候选直接接到实测位置，接入后的线由建轨方验。
-  Translation2d[] takeCandidate(Translation2d current) {
+  Translation2d[] candidateFrom(Translation2d current) {
     var points = inputs.points;
 
     if (points.length < 2 || !searching()) {

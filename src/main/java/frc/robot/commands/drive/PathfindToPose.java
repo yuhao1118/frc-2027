@@ -76,11 +76,11 @@ public final class PathfindToPose implements Command {
     now = clock.getAsDouble();
     double deadline = now + BUDGET_SECONDS;
     var start = state.getPose();
-    planner.start(start, target);
+    planner.startPathSearch(start, target);
     log.recordPlanning(start);
     double waitUntil = checks.beginSegment(start, now, deadline);
     var route =
-        DriveCommands.awaitRoute(cycle, drive, state, planner, () -> checkMotion(waitUntil));
+        DriveCommands.awaitTrajectory(cycle, drive, state, planner, () -> checkMotion(waitUntil));
 
     if (route == null) {
       return;

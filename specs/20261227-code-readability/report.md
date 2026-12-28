@@ -1,5 +1,27 @@
 # 寻路命令从启动到停车
 
+## r25 采集路径与交付轨迹
+
+**[原生搜索](research.md#本队-2025-的初始化能拿到什么)给出一条候选后，底盘何时能跟随？** 单点还要验形，多点要接到停车门。以前用 `poll` 同时表示等输入、继续搜索和建轨，成功再拆 `Ready`。现在由[命令](../../src/main/java/frc/robot/commands/drive/DriveCommands.java)在安全检查通过后推进一次，直接取回轨迹。
+
+```java
+var result = planner.advancePlanning(state.getPose(), state.getVelocity());
+
+if (result instanceof TrajectorySegment trajectory) {
+  return trajectory;
+}
+if (result == PlanningStatus.FAILED) {
+  recordExit("FAULT");
+  return null;
+}
+```
+
+- `startPathSearch` 提交单点或第一道未过的门。`awaitTrajectory` 停车并让出调度，取消仍由命令退出时停车、清理搜索。
+- [调度前](../../src/main/java/frc/robot/RobotContainer.java)每拍调用 `readPathInputs`。[GridSearch](../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 在线用 `isNewPathAvailable` 和 `getCurrentPath` 读取原始点列。回放沿用 `Pathfinding/Inputs`。
+- [advancePlanning](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 单点验形成功当拍建轨。多点每拍最多接一门，继续时立即提交下一门，接好停车门后下一拍按实测位姿建轨。这一拍可以没有新点列，因而不能用“有新路径”作为推进规划的前提。`IN_PROGRESS` 继续等待。没有增加缓存或新的状态机。
+
+主程序、普通测试与仿真场景编译通过，Spotless 通过。当前交结构评审，集中验收待确认。下面保留旧版本的代码和验证记录。
+
 ## r24 启动和接管
 
 **两个 Auto 传动态许可，单点分别指定来源和接管信号。** `canRunPractice` 每次调用才检查蓝方和 FMS。[单点 Auto](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 明确传 `"AUTONOMOUS"` 和 `() -> false`。[Back](../../src/main/java/frc/robot/controls/ControlBindings.java) 传 `"TELEOP"` 和 `controls::manualOverride`。删除以空值推断来源和两处接管判空。

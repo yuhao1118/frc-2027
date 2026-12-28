@@ -1,5 +1,9 @@
 # Auto 串流程，命令执行一趟，底盘只接速度
 
+## 采集路径与交付轨迹
+
+RoutePlanner 提交搜索，调度前采集原生路径或恢复输入。调度内通过安全检查再推进规划。单点验形后当拍建轨，多点连接停车门的下一拍建轨。DriveCommands 直接识别 TrajectorySegment，移除成功包装。同步现有调用、测试、架构及代码示例。
+
 ## 启动和接管
 
 r24 在两项练习 Auto 和 ControlBindings 命名动态许可。单点把日志来源和接管信号分别传入，不从空值猜测。两条命令按控制器、运动许可和路线检查的顺序启动，失败沿用同一个出口。保留预览调用，避免在两个命令各加一对转发。
@@ -22,11 +26,11 @@ r23 延续 r22 的四阶段。上层提供练习条件，三个命令仍直接�
 
 单点 Auto 和 Back 均直接引用 `FieldConstants.GOAL`。三桩 Auto 读 `ChoreoWaypoints.load(NAME)`。两者直接把位姿或有序点交给命令，容器只接线。原 `RouteGoal` 和地图中的 `goal` 一并删除。按原生 OpMode 生命周期，初选、重选和框架重新构造时读取三桩，预览和跟随不读文件。
 
-近点由驾驶对位绑定直接构造 `DirectDriveToPose`。选了寻路就只走 `start → 等输入 → poll → follow`，不根据距离改变命令。删近点特例、空轨迹采样、按短线算偏差以及对应测试，保留实际通行、跟偏与停车条件。
+近点由驾驶对位绑定直接构造 `DirectDriveToPose`。选了寻路就只走 `startPathSearch → readPathInputs → advancePlanning → follow`，不根据距离改变命令。删近点特例、空轨迹采样、按短线算偏差以及对应测试，保留实际通行、跟偏与停车条件。
 
 ## 三个命令各管哪一段
 
-r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点在 `PathfindToPose.run` 提交一次目标，候选可用的当拍跟随。多点由 `PathfindThroughPoses.run` 按停车门调用 `DriveCommands.awaitRoute` 和 `follow`。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
+r21 删除 `commands/drive/PathfindCommand.java`。三个命令各自实现 WPILib `Command`。单点在 `PathfindToPose.run` 提交一次目标，候选可用的当拍跟随。多点由 `PathfindThroughPoses.run` 按停车门调用 `DriveCommands.awaitTrajectory` 和 `follow`。各自的 `onExit` 负责停车。对位由原来的 `DirectDriveToPose` 处理。
 
 [单点和多点](examples/PathfindToPose.md)中，两个循环都直接读反馈和操作 Drive。`DriveCommands.canNavigate` 检查急停、精定位与调用者给出的动态许可。`execution/MotionChecks` 判断实测移动、时间限制和参考安全，`execution/ExecutionLog` 记录。通用库看不到具体车型、手柄或调度器。三种命令都用 `PoseController` 计算场地速度。
 
@@ -193,8 +197,8 @@ var planner = RoutePlanner.create(grid, config, mode == Mode.REPLAY);
 
 | 谁决定让出 | 当拍先做的事 | 恢复并检查通过后 |
 | --- | --- | --- |
-| 单点和多点共用 `DriveCommands.awaitRoute` | `drive.stop()`，记 `WAITING` | 满 1 s 先超时，否则 `planner.poll`，不按距离跳过搜索 |
-| `PathfindThroughPoses.run` 从建轨交给跟随 | `DriveCommands.awaitRoute` 交付可用段，命令记录轨迹。仅 `route.multiTurn()` 在此让出 | 创建跟随器、记录生效增益、执行首拍。普通段在交付拍直接做这三件事 |
+| 单点和多点共用 `DriveCommands.awaitTrajectory` | `drive.stop()`，记 `WAITING` | 满 1 s 先超时，否则 `planner.advancePlanning`，不按距离跳过搜索 |
+| `PathfindThroughPoses.run` 从建轨交给跟随 | `DriveCommands.awaitTrajectory` 交付可用段，命令记录轨迹。仅 `route.multiTurn()` 在此让出 | 创建跟随器、记录生效增益、执行首拍。普通段在交付拍直接做这三件事 |
 | 单点 `run`、多点 `follow` 继续跟随 | 检查参考、按需通知门号、发本拍速度 | 继续 `follower.step`。若上一步已停稳、超时或失败，当拍返回，跳过让出 |
 
 两条命令都直接写 `cycle.yield() → checkMotion(时限)`。让出点是本拍的结束，下一行读到的就是恢复后的输入。预览只显示任务，启动时才查 `canStart`，跟随途中只复查实际会改变的状态。
@@ -419,8 +423,8 @@ ControlBindings → DirectDriveToPose → 静止参考 → PoseController.calcul
 PracticeNavigateToGoalOpMode / Back → FieldConstants.GOAL → PathfindToPose
 PracticeThreePostOpMode → ChoreoWaypoints.load → withTangents → PathfindThroughPoses
 单点 run → 首次搜索前核对目标 → 停车等候选 → 跟随
-多点 run → DriveCommands.awaitRoute → 仅多圈交付后让出一拍 → follow → 停稳续段
-  等路时 RoutePlanner.start → Drive.stop → cycle.yield → checkMotion → RoutePlanner.poll
+多点 run → DriveCommands.awaitTrajectory → 仅多圈交付后让出一拍 → follow → 停稳续段
+  等路时 RoutePlanner.startPathSearch → Drive.stop → cycle.yield → readPathInputs → checkMotion → advancePlanning
   跟随时 GatedTrajectoryFollower.step → TrajectorySegment.sample → PoseController.calculate
        → MotionChecks.advanceReference → 多点通知通过的门号
        → 需要继续时 Drive.runVelocity → cycle.yield → checkMotion

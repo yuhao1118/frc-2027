@@ -11,8 +11,8 @@ import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.input.ChoreoWaypoints;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
-import frc.robot.pathplanning.planner.RoutePlanner.Ready;
-import frc.robot.pathplanning.planner.RoutePlanner.Signal;
+import frc.robot.pathplanning.planner.RoutePlanner.PlanningStatus;
+import frc.robot.pathplanning.planner.TrajectorySegment;
 import java.util.List;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -74,15 +74,15 @@ class PracticeThreePostOpModeTest {
     var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
     var zero = new ChassisVelocities();
     assertTrue(checks.canStart(start, zero, points));
-    planner.start(start, points, 0, checks::canTraverse);
+    planner.startPathSearch(start, points, 0, checks::canTraverse);
 
     for (int i = 0; i < points.size(); i++) {
       assertEquals(i + 1, rig.submitted);
       rig.offerLeg();
-      assertEquals(Signal.WAITING, planner.poll(start, zero));
+      assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(start, zero));
     }
 
-    var plan = assertInstanceOf(Ready.class, planner.poll(start, zero)).segment();
+    var plan = assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(start, zero));
 
     assertEquals(start, plan.poses()[0]);
     assertEquals(points.getLast().pose(), plan.poses()[plan.poses().length - 1]);
@@ -143,19 +143,21 @@ class PracticeThreePostOpModeTest {
 
     // 从第一根桩的另一侧起步，检查提交给搜索器的排除格。
     var pose = new Pose2d(start, Rotation2d.ZERO);
-    planner.start(pose, points, 0, checks::canTraverse);
+    planner.startPathSearch(pose, points, 0, checks::canTraverse);
 
-    assertEquals(Signal.WAITING, planner.poll(pose, new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose, new ChassisVelocities()));
     assertEquals(1, rig.submitted);
     assertTrue(rig.excludes(post, .2));
 
     rig.offer(start, post, rig.goal);
-    planner.readInputs();
+    planner.readPathInputs();
 
-    assertEquals(Signal.WAITING, planner.poll(pose, new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose, new ChassisVelocities()));
 
     planner.cancel();
-    planner.start(pose, FieldConstants.GOAL);
+    planner.startPathSearch(pose, FieldConstants.GOAL);
 
     assertEquals(2, rig.submitted);
     assertFalse(rig.excludes(post, .2));

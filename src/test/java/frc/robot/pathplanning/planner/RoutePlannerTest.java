@@ -17,8 +17,7 @@ import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
-import frc.robot.pathplanning.planner.RoutePlanner.Ready;
-import frc.robot.pathplanning.planner.RoutePlanner.Signal;
+import frc.robot.pathplanning.planner.RoutePlanner.PlanningStatus;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -67,12 +66,12 @@ class RoutePlannerTest {
     var stop = new Point(pose(GOAL), true, true, 2, 2, 40, null);
     var request = List.of(stop);
 
-    planner.start(pose(START), request, 0, planner.map()::isSegmentFree);
+    planner.startPathSearch(pose(START), request, 0, planner.map()::isSegmentFree);
     rig.offerLeg();
     var zero = new ChassisVelocities();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
-    assertEquals(Signal.FAILED, planner.poll(pose(START), zero));
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(START), zero));
+    assertEquals(PlanningStatus.FAILED, planner.advancePlanning(pose(START), zero));
   }
 
   @Test
@@ -81,25 +80,27 @@ class RoutePlannerTest {
     var goal = new Point(pose(GOAL), true, true, 2, 2, 0, null);
     var request = List.of(stop, goal);
 
-    planner.start(pose(START), request, 0, planner.map()::isSegmentFree);
+    planner.startPathSearch(pose(START), request, 0, planner.map()::isSegmentFree);
     rig.offerLeg();
     var zero = new ChassisVelocities();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(START), zero));
 
-    var first = assertInstanceOf(Ready.class, planner.poll(pose(START), zero)).segment();
+    var first =
+        assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(pose(START), zero));
 
     assertFalse(first.multiTurn());
     assertEquals(stop.pose(), first.poses()[first.poses().length - 1]);
     assertEquals(1, first.gates().size());
 
     var measured = new Translation2d(15.12, 2.7);
-    planner.start(pose(measured), request, 1, planner.map()::isSegmentFree);
+    planner.startPathSearch(pose(measured), request, 1, planner.map()::isSegmentFree);
     rig.offerLeg();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(measured), zero));
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(measured), zero));
 
-    var second = assertInstanceOf(Ready.class, planner.poll(pose(measured), zero)).segment();
+    var second =
+        assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(pose(measured), zero));
 
     assertEquals(pose(measured), second.poses()[0]);
     assertEquals(goal.pose(), second.poses()[second.poses().length - 1]);
@@ -111,16 +112,16 @@ class RoutePlannerTest {
     // 首次只建到停车门。第二段转不过来时，拒绝从停车门再次发车。
     var spin = new Point(pose(GOAL), true, true, 2, 2, 40, null);
     var late = List.of(stop, spin);
-    planner.start(pose(START), late, 0, planner.map()::isSegmentFree);
+    planner.startPathSearch(pose(START), late, 0, planner.map()::isSegmentFree);
     rig.offerLeg();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(START), zero));
-    assertInstanceOf(Ready.class, planner.poll(pose(START), zero));
-    planner.start(pose(measured), late, 1, planner.map()::isSegmentFree);
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(START), zero));
+    assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(pose(START), zero));
+    planner.startPathSearch(pose(measured), late, 1, planner.map()::isSegmentFree);
     rig.offerLeg();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(measured), zero));
-    assertEquals(Signal.FAILED, planner.poll(pose(measured), zero));
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(measured), zero));
+    assertEquals(PlanningStatus.FAILED, planner.advancePlanning(pose(measured), zero));
   }
 
   @Test
@@ -138,17 +139,20 @@ class RoutePlannerTest {
 
   private void reject(Translation2d current, Translation2d... points) {
     rig.offer(points);
-    planner.readInputs();
+    planner.readPathInputs();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(current), new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.IN_PROGRESS,
+        planner.advancePlanning(pose(current), new ChassisVelocities()));
   }
 
   @Test
   void noCandidateOrBadGeometryCanNeverBecomeADirectRoute() {
-    planner.start(pose(START), destination);
-    planner.readInputs();
+    planner.startPathSearch(pose(START), destination);
+    planner.readPathInputs();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(START), new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(START), new ChassisVelocities()));
 
     reject(START);
     reject(START, START, MID, new Translation2d(15.2, 4.002));
@@ -160,11 +164,9 @@ class RoutePlannerTest {
     var b = new Translation2d(14.9, 2.7);
     assertFalse(planner.map().isSegmentFree(a, b));
     rig.offer(START, a, b, GOAL);
-    planner.readInputs();
-    var rounded =
-        assertInstanceOf(Ready.class, planner.poll(pose(START), new ChassisVelocities()))
-            .segment()
-            .poses();
+    planner.readPathInputs();
+    var result = planner.advancePlanning(pose(START), new ChassisVelocities());
+    var rounded = assertInstanceOf(TrajectorySegment.class, result).poses();
 
     for (int i = 1; i < rounded.length; i++) {
       assertTrue(
@@ -174,13 +176,13 @@ class RoutePlannerTest {
     }
 
     var west = new Translation2d(5, 4);
-    planner.start(pose(west), destination);
+    planner.startPathSearch(pose(west), destination);
     reject(west, west, new Translation2d(9.8, 4), GOAL);
   }
 
   @Test
   void candidateMustMatchFrozenStartAndCurrentPoseThenLocksOnce() {
-    planner.start(pose(START), destination);
+    planner.startPathSearch(pose(START), destination);
 
     assertEquals(START, rig.start);
     assertEquals(GOAL, rig.goal);
@@ -190,18 +192,19 @@ class RoutePlannerTest {
 
     // 官方搜索缓存同格旧起点。本次只提交一次，最终轨迹从实测位置出发。
     rig.offer(far, MID, GOAL);
-    planner.readInputs();
+    planner.readPathInputs();
     var joined =
-        assertInstanceOf(Ready.class, planner.poll(pose(START), new ChassisVelocities())).segment();
+        assertInstanceOf(
+            TrajectorySegment.class, planner.advancePlanning(pose(START), new ChassisVelocities()));
 
     assertEquals(pose(START), joined.poses()[0]);
     assertEquals(1, rig.submitted);
 
     var nearEdge = new Translation2d(15.199, 1.5);
-    planner.start(pose(nearEdge), destination);
+    planner.startPathSearch(pose(nearEdge), destination);
     reject(nearEdge, new Translation2d(15.201, 1.5), MID, GOAL);
 
-    planner.start(pose(START), destination);
+    planner.startPathSearch(pose(START), destination);
     var drifted = new Translation2d(15.1, 1.551);
     reject(drifted, START, MID, GOAL);
 
@@ -212,8 +215,10 @@ class RoutePlannerTest {
         MID,
         new Translation2d(15.15, 3.4),
         GOAL);
-    planner.readInputs();
-    var plan = assertInstanceOf(Ready.class, planner.poll(now, new ChassisVelocities())).segment();
+    planner.readPathInputs();
+    var plan =
+        assertInstanceOf(
+            TrajectorySegment.class, planner.advancePlanning(now, new ChassisVelocities()));
 
     assertTrue(plan.duration() > 0);
     assertEquals(now, plan.poses()[0]);
@@ -221,10 +226,10 @@ class RoutePlannerTest {
 
     int reads = rig.reads;
     rig.offer(START, MID, GOAL);
-    planner.readInputs();
+    planner.readPathInputs();
 
     assertEquals(reads, rig.reads);
-    assertEquals(Signal.WAITING, planner.poll(now, new ChassisVelocities()));
+    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(now, new ChassisVelocities()));
   }
 
   private TrajectorySegment requestedGoal(NavigationGrid map, Translation2d offset) {
@@ -235,14 +240,15 @@ class RoutePlannerTest {
     var requested =
         new Pose2d(new Translation2d(15.1, 3.6).plus(offset), Rotation2d.fromDegrees(-45));
 
-    planner.start(pose(start), requested);
+    planner.startPathSearch(pose(start), requested);
     assertEquals(start, rig.start);
     assertEquals(requested.getTranslation(), rig.goal);
 
     rig.offer(start, mid, GOAL.plus(offset));
-    planner.readInputs();
+    planner.readPathInputs();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(start), new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(start), new ChassisVelocities()));
 
     rig.offer(
         start,
@@ -250,9 +256,9 @@ class RoutePlannerTest {
         mid,
         new Translation2d(15.1, 3.2).plus(offset),
         rig.goal);
-    planner.readInputs();
-    var result = planner.poll(pose(start), new ChassisVelocities());
-    var segment = assertInstanceOf(Ready.class, result).segment();
+    planner.readPathInputs();
+    var result = planner.advancePlanning(pose(start), new ChassisVelocities());
+    var segment = assertInstanceOf(TrajectorySegment.class, result);
 
     assertEquals(requested, segment.sample(segment.duration()).pose);
     assertEquals(start, map.cellCenter(75, 7));
@@ -260,11 +266,12 @@ class RoutePlannerTest {
     assertTrue(rig.guards.stream().anyMatch(hint -> hint.getFirst().equals(corner)));
 
     var west = new Translation2d(5, 4).plus(offset);
-    planner.start(pose(west), requested);
+    planner.startPathSearch(pose(west), requested);
     rig.offer(west, new Translation2d(9.8, 4).plus(offset), rig.goal);
-    planner.readInputs();
+    planner.readPathInputs();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(west), new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(west), new ChassisVelocities()));
 
     return segment;
   }
@@ -347,12 +354,13 @@ class RoutePlannerTest {
     }
 
     var start = pose(points[0]);
-    planner.start(start, pose(points[26]));
+    planner.startPathSearch(start, pose(points[26]));
     rig.offer(points);
-    planner.readInputs();
+    planner.readPathInputs();
 
     var segment =
-        assertInstanceOf(Ready.class, planner.poll(start, new ChassisVelocities())).segment();
+        assertInstanceOf(
+            TrajectorySegment.class, planner.advancePlanning(start, new ChassisVelocities()));
     var firstTurn = segment.poses()[10].getTranslation();
     assertTrue(firstTurn.getX() < 4 && firstTurn.getY() > 3);
 
@@ -381,11 +389,12 @@ class RoutePlannerTest {
 
     assertFalse(planner.map().isCellFree(approach.plus(corner).plus(exit).div(3)));
 
-    planner.start(pose(start), destination);
+    planner.startPathSearch(pose(start), destination);
     rig.offer(candidate.toArray(Translation2d[]::new));
-    planner.readInputs();
+    planner.readPathInputs();
     var plan =
-        assertInstanceOf(Ready.class, planner.poll(pose(start), new ChassisVelocities())).segment();
+        assertInstanceOf(
+            TrajectorySegment.class, planner.advancePlanning(pose(start), new ChassisVelocities()));
 
     assertEquals(candidate.size(), plan.poses().length);
 
@@ -396,27 +405,30 @@ class RoutePlannerTest {
 
   @Test
   void cancellingStopsReadsAndTheNextRequestUsesItsOwnStart() {
-    planner.start(pose(START), destination);
+    planner.startPathSearch(pose(START), destination);
     rig.offer(START, MID, GOAL);
-    planner.readInputs();
+    planner.readPathInputs();
     planner.cancel();
 
     rig.offer(START, MID, GOAL);
-    planner.readInputs();
+    planner.readPathInputs();
 
     assertEquals(1, rig.reads);
     assertEquals(1, rig.submitted);
 
     var changed = new Translation2d(15.1, 2.1);
-    planner.start(pose(changed), destination);
-    planner.readInputs();
+    planner.startPathSearch(pose(changed), destination);
+    planner.readPathInputs();
 
-    assertEquals(Signal.WAITING, planner.poll(pose(changed), new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.IN_PROGRESS,
+        planner.advancePlanning(pose(changed), new ChassisVelocities()));
 
     rig.fail = true;
-    planner.readInputs();
+    planner.readPathInputs();
 
-    assertEquals(Signal.FAILED, planner.poll(pose(changed), new ChassisVelocities()));
+    assertEquals(
+        PlanningStatus.FAILED, planner.advancePlanning(pose(changed), new ChassisVelocities()));
   }
 
   @Tag("course")
@@ -425,7 +437,7 @@ class RoutePlannerTest {
     var map = NavigationFixture.load("2026", "2026");
     var search = new PathfindingRig(map);
 
-    search.planner.start(pose(new Translation2d(2.25, 4.05)), FieldConstants.GOAL);
+    search.planner.startPathSearch(pose(new Translation2d(2.25, 4.05)), FieldConstants.GOAL);
     var margins = search.guards.stream().map(pair -> pair.getFirst()).toList();
 
     for (double y : List.of(1.95, 2.25, 2.55)) {
@@ -439,7 +451,7 @@ class RoutePlannerTest {
   @Test
   void cornerHintsAreReplacedEveryTimeAndNeverBlockEndpoints() {
     var corner = new Translation2d(14.9, 2.7);
-    planner.start(pose(START), destination);
+    planner.startPathSearch(pose(START), destination);
     var all = rig.guards;
     var margins = all.stream().map(pair -> pair.getFirst()).toList();
 
@@ -453,7 +465,7 @@ class RoutePlannerTest {
       assertFalse(planner.map().sharesGridCell(pair.getFirst(), GOAL));
     }
 
-    planner.start(pose(corner), destination);
+    planner.startPathSearch(pose(corner), destination);
 
     assertEquals(corner, rig.start);
     assertEquals(all.size() - 1, rig.guards.size());
@@ -461,7 +473,7 @@ class RoutePlannerTest {
         rig.guards.stream()
             .noneMatch(pair -> planner.map().sharesGridCell(pair.getFirst(), corner)));
 
-    planner.start(pose(START), destination);
+    planner.startPathSearch(pose(START), destination);
     assertEquals(all, rig.guards);
   }
 
@@ -580,14 +592,14 @@ class RoutePlannerTest {
 
   private static void navigate(RoutePlanner route, Pose2d goal, Pose2d start)
       throws InterruptedException {
-    route.start(start, goal);
+    route.startPathSearch(start, goal);
     long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
 
     while (true) {
-      route.readInputs();
-      var path = route.poll(start, new ChassisVelocities());
+      route.readPathInputs();
+      var path = route.advancePlanning(start, new ChassisVelocities());
 
-      if (path instanceof Ready(var segment)) {
+      if (path instanceof TrajectorySegment segment) {
         var poses = segment.poses();
 
         assertEquals(start, poses[0]);
@@ -602,7 +614,7 @@ class RoutePlannerTest {
         break;
       }
 
-      assertEquals(Signal.WAITING, path);
+      assertEquals(PlanningStatus.IN_PROGRESS, path);
       assertTrue(System.nanoTime() < timeout, start::toString);
 
       Thread.sleep(10);
