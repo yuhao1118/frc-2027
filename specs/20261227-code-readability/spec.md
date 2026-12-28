@@ -1,6 +1,12 @@
 # 在赛场上读懂寻路与底盘
 
-2026-12-28 · Full · **r20 已实施，待评审** · [本版验收和截图](report.md) · [本轮决定](#目标只在使用处创建) · [执行主线](#先读唯一的速度出口) · [改前代码与验收记录](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md) · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32)
+2026-12-28 · Full · **r21 已实施，待评审** · [本版验收和截图](report.md) · [本轮决定](#两个寻路命令各自执行) · [执行主线](#从命令读到本拍发速) · [改前代码与验收记录](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/specs/20261227-code-readability/report.md) · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32)
+
+## 两个寻路命令各自执行
+
+**FR-24，r21。** 2026-12-28 用户确认“可以，就这么改吧”。删除 `PathfindCommand` 和 `navigate` 继承钩子，单点、多点各自直接实现 Commands v3 的 `Command`。允许资源声明、循环交接、实际发速和退出停车在两个文件里各自写明。近点继续独立对位。FR-23 的三种入口、同一套位姿计算和实际保护不变。
+
+使用现有 `pathplanning` 的规划、跟随、检查和记录。上层读取机器人状态并决定何时向 Drive 发速，底层不接手调度。保留单点一次搜索、按住 Back 接管，多点过门通知、整趟预算及从实测停车点重接。保持实车与 SIM 同入口、日志和回放时序，不新建执行类。见[分工](plan.md#三个命令各管哪一段)、[对照验证](test-plan.md#三个命令的边界)。
 
 ## 目标只在使用处创建
 
@@ -38,7 +44,7 @@
 | 本轮决定 | 直接删掉 | 还要解决什么 |
 | --- | --- | --- |
 | [FR-12–14 一次选图](#先看本轮选图) | `robotCourse`、短程地图和目标、平台专用选项、重复部署与重复场景名 | `world` 统一选择，起点仍取实测位置。一次性 `-Pworld` 同时影响本次打包和仿真 |
-| [FR-15 直接写出让出点](#先读唯一的速度出口) | `do … while`、三处检查器豁免和隐藏调度点的辅助方法 | 单点交付当拍发速，多圈在交付后原有位置等一拍，停车与取消顺序不变 |
+| [FR-15 直接写出让出点](#从命令读到本拍发速) | `do … while`、三处检查器豁免和隐藏调度点的辅助方法 | 单点交付当拍发速，多圈在交付后原有位置等一拍，停车与取消顺序不变 |
 | [FR-16 只检查会走的线](examples/RoutePlanner.md) | 远点原折线逐边预审、定时后再扫一遍、提前建好又丢弃的后续停车段 | 原生搜索绕障，改过的线在交付前查。窄道与门向、实测运动与纠偏仍要验 |
 | [FR-17 一趟一份记录](plan.md#只写一份寻路记录) | `Auto/*` 镜像、两套清理、逐步骤计时协议、Choreo 表达式解释器 | `Pathfinding/*` 记录一份进度和结果，保留现场需要的目标、来源、门号、跟偏、实际增益，按时间戳核对发车过程。Choreo 读保存的 SI 值 |
 | [FR-18 从按键到底盘](plan.md#从按键到轮子的整条链) | 两个车型空壳、八台电机增益读回、固定数组反复验形、第二次原始信号对时、仅测试使用的完成策略和结果枚举 | 调车仍看真实闭环、实测数据和场地。保持设备故障、限流、过期、复位、定位失效、急停、取消与停车 |
@@ -78,32 +84,24 @@ r16 覆盖旧版的全程预建、日志和诊断细节。r17 统一四场菜单
 
 | 读者的问题 | 从哪里读 | 读到哪可以停 |
 | --- | --- | --- |
-| 车为什么走、等、停？ | [单点或多点入口](examples/PathfindToPose.md) | 入口只写本趟路线。等路、发速与退出在 `PathfindCommand`，实际下一拍能否继续看 `readAndCheckMotion` |
+| 车为什么走、等、停？ | [单点或多点入口](examples/PathfindToPose.md) | 各自的 `run` 组织一趟，`checkMotion` 在恢复时检查输入，`onExit` 收尾 |
 | 三桩第 7 门太快？ | [编辑点与速度](examples/TrajectoryGenerator.md) | 改 Choreo 区间上限。若是跟偏，再看 [反馈实际值](examples/TunableDouble.md) |
 | 什么时候请求机构？ | [过门通知](examples/GateEvents.md) | 赛季 Auto 注册回调，命令确认实测过门后通知一次。两项练习都不动电梯 |
 | 加一种目标来源？ | [两项 Practice Auto 与 Back](examples/PracticeAuto.md) | 来源直接传 `Pose2d` 或编辑点列表，沿用跟随和底盘 |
 | 相机有图，为什么不让走？ | [底盘与定位](plan.md#底盘怎样减掉两次转手) | 先看 `Healthy` 与 `Precise`，再查同一曝光的判定和最新轮组采样年龄 |
 | 怎么分清实车与桌面功能？ | [全仓实车入口核查](examples/DriveResponse.md) | 两车和 SIM 共用控制决策。设备、模拟世界和 REPLAY 输入各归各的边界 |
 
-## 先读唯一的速度出口
+## 从命令读到本拍发速
 
-**FR-15 与 FR-23。** 调用方选命令。近点直接跟踪静止目标，单点搜索一次，多点才需要在停车门后接着规划。单点的主体只有以下步骤。
+**FR-15、23、24。** 命令的调度、读输入、用 Drive 和退出在一个文件内看完。规划和跟随的规则仍只维护一份。
 
-```java
-boolean navigate(Coroutine cycle) {
-  planner.start(pose, target);
-  var route = awaitRoute(cycle);
+| 想改哪一步 | 先打开哪里 | 何时发速和结束 |
+| --- | --- | --- |
+| 按住对位 | [DirectDriveToPose.run](../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java) | 静止参考，到位仍保持，接管或松开时交还驾驶 |
+| 单点 Auto 或 Back | [PathfindToPose.run](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) → `awaitRoute` | 等待时停车，交付当拍发速，停稳结束。Back 可接管 |
+| 过门与停车续段 | [PathfindThroughPoses.run](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) → `awaitSegment` → `follow` | 多圈交付后等一拍，通过才通知。停稳后用实测位置续段，截止时间保持不变 |
 
-  if (route == null) {
-    return false;
-  }
-
-  Logger.recordOutput("Pathfinding/Trajectory", route.poses());
-  return follow(cycle, route, null);
-}
-```
-
-[多点入口](examples/PathfindToPose.md#多点才处理停车续段)单独维护 `stoppedAt`。它负责给多圈预检留出交接拍，并把真实过门事件送给 OpMode。两条命令复用 [PathfindCommand](../../src/main/java/frc/robot/commands/drive/PathfindCommand.java) 的 `run → navigate → awaitRoute → follow`。等待、跟随和多圈交接都显式调用 `cycle.yield()`，没有检查器豁免。恢复时先取新输入，取消时由 `onExit` 停车。见[逐拍验收](test-plan.md#寻路在第几拍发速)。
+两条寻路命令的循环均直接 `cycle.yield()`，没有检查器豁免。恢复后先 `checkMotion`，再取候选或采样。故障、取消和完成都用 `onExit` 停车并取消规划。见[完整方法](examples/PathfindToPose.md)和[逐拍验收](test-plan.md#寻路在第几拍发速)。
 
 ## 调用方如何选择命令
 
@@ -134,9 +132,9 @@ boolean navigate(Coroutine cycle) {
 
 | 编号 | 这版做什么 | 怎么知道做到了 |
 | --- | --- | --- |
-| FR-1 | 按读者问题组织一个执行循环，减少回跳 | 用场边问题和[场边走读](test-plan.md#场边走读)比对实际调用栈、文件和误判。能从入口找到唯一速度出口和失败停车 |
+| FR-1 | 每个命令独立表达生命周期，减少跨文件回跳 | 用场边问题和[场边走读](test-plan.md#场边走读)比对实际调用栈、文件和误判。在对应命令中可以直接找到发速与失败停车 |
 | FR-2 | 按行为命名和放置实现，优先 100–250 行 | [目录与预算](plan.md#文件预算和命名)逐项核实际职责。超长说明共读理由。命令包不塞新的规划辅助类，删除同义中转 |
-| FR-3 | 保留三种实时建段和一套跟随 | 首拍、采样、相位、门序、区间约束、六圈、停车续段、方向和预算逐拍与原任务对照。换同类来源不改执行和跟随 |
+| FR-3 | 近点使用静止参考，远程单点和多点实时建段。三者共用位姿控制 | 首拍、采样、相位、门序、区间约束、六圈、停车续段、方向和预算逐拍与原任务对照。换同类来源不改执行和跟随 |
 | FR-4 | 保留安全、记录和回放。配电只改 [PowerManager.updateProtection](examples/PowerManager.md) | 缺图、接管、断连、失视、故障与超时停车，取消只撤本次。保护阈值、滞回和发布时点不变 |
 | FR-5 | 收敛现有验证 | 在原测试中迁移保留行为。独立验证、SIM、REPLAY 与未验证项分别报告，不新增一套验收框架 |
 | FR-6 | 两项练习恢复为原生 Auto。退役固定训练、固定执行器、已求解资产与临时 Utility ID | [退役清单](test-plan.md#固定路线退役清单)与[受影响验收](test-plan.md#借用了固定轨迹的验收)逐项对应。保留 Choreo 编辑、原三桩、独立调车 |
@@ -144,7 +142,7 @@ boolean navigate(Coroutine cycle) {
 | FR-8 | 保留 PR29 在线换值、核实采用、复验与回退 | [试调验收](test-plan.md#试调验收)用原三桩验单项与两项同改、异常、回退及同版回放。实车同样开放，现场操作单独授权。不做专用协议与自动选优 |
 | FR-9 | [撤销仅因平台关闭的实车功能](examples/DriveResponse.md)，清理相应断言和说明 | 两车、SIM 按相同场地条件运行寻路与响应。保留起步、反馈、制动和故障检查。轮径保留实测算法，按 FR-18 精简输入。仿真工具、设备能力及回放边界分别验 |
 
-FR-10、11 见上节，FR-12–14 见[本轮选图](#先看本轮选图)，FR-15 见[命令时序](#先读唯一的速度出口)，FR-16–19 见[本轮决定](#这次可以直接删什么)。FR-20 见[地图判定](#两个-auto-都交给实际地图判定)，FR-21 见[入口与记录](#入口与寻路只留必要的控制和记录)。[验收矩阵](test-plan.md)列出判据，[本版报告](report.md)区分本版实测和前版复查。不合入 main，不部署、刷写或操作实车。
+FR-10、11 见上节，FR-12–14 见[本轮选图](#先看本轮选图)，FR-15 见[命令时序](#从命令读到本拍发速)，FR-16–19 见[本轮决定](#这次可以直接删什么)。FR-20 见[地图判定](#两个-auto-都交给实际地图判定)，FR-21 见[入口与记录](#入口与寻路只留必要的控制和记录)。[验收矩阵](test-plan.md)列出判据，[本版报告](report.md)区分本版实测和前版复查。不合入 main，不部署、刷写或操作实车。
 
 ## 版本与状态
 
@@ -174,3 +172,4 @@ FR-10、11 见上节，FR-12–14 见[本轮选图](#先看本轮选图)，FR-15
 | r18 文件复审 | 删除 `TrajectoryVelocity` 和 `SpeedProfile` 及其转手，保留四层与一个发速出口。见[当时的逐文件对照](https://github.com/yuhao1118/frc-2027/blob/bab442be3bbc5dec17ef3308b46d762421c5bd39/specs/20261227-code-readability/plan.md#文件预算和命名) | 2026-12-28 用户要求逐个检查，确定能删直接改，避免单纯搬代码。已复查 14 个文件并验证同输入控制结果 |
 | r19 | FR-22 两个目标归实际入口，取消容器持有的任务和装配时的编辑输入，保留 FR-20 的场地、点序和门规则 | 2026-12-28 用户确认直接改。补充撤销目标包装，单点在 OpMode 表达实际坐标，三桩只读原始编辑点。同日明确命令由调用方选，删近远阈值 |
 | r20 | FR-23 三个原子命令，统一位姿跟随 | 2026-12-28 用户明确要求命令层分开、路径库统一三种目标输入输出并减少重复 |
+| r21 | FR-24 两个寻路命令直接实现 Command，共用路径算法，撤去命令父类 | 2026-12-28 用户确认允许各自重复生命周期代码，按此实施 |

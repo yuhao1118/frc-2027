@@ -1,7 +1,10 @@
-// 只核实测和参考能否经过，记录上次通过检查的位置。
-// 起步检查静止和起点，运动时检查实测、参考和两者之间的连线。
+// 检查起步、等路和跟随时的运动边界，保留上一拍的实测点与参考点。
+// 先核本拍位置，再核参考和实际过门方向。失败时记录理由，由命令退出停车。
 package frc.robot.pathplanning.execution;
 
+import static frc.robot.pathplanning.execution.ExecutionLog.recordExit;
+
+import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Status;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Step;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.NavigationGrid;
@@ -14,6 +17,7 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class MotionChecks {
+  private static final double PLAN_WAIT_SECONDS = 1;
   private static final double MAX_TRACKING_ERROR_METERS = .25;
 
   private final BiPredicate<Translation2d, Translation2d> extraClearance;
@@ -31,9 +35,16 @@ public final class MotionChecks {
     return map.isSegmentFree(from, to) && (extraClearance == null || extraClearance.test(from, to));
   }
 
+  public boolean validTarget(Pose2d target) {
+    return map.ready()
+        && Double.isFinite(target.getRotation().getRadians())
+        && map.isCellFree(target.getTranslation());
+  }
+
   // 构造命令时核一次整条门序，不能先走完第一段才发现下一门被占用。
   public boolean validWaypoints(List<Point> points) {
-    return !points.isEmpty()
+    return map.ready()
+        && !points.isEmpty()
         && points.getLast().stop()
         && points.stream()
             .map(point -> point.pose().getTranslation())
@@ -43,20 +54,29 @@ public final class MotionChecks {
   public boolean startClear(Pose2d pose, ChassisVelocities speed) {
     var start = pose.getTranslation();
 
-    return Math.hypot(speed.vx, speed.vy) <= TrajectoryConfig.SETTLE_SPEED_METERS_PER_SECOND
+    return isFinite(pose, speed)
+        && Math.hypot(speed.vx, speed.vy) <= TrajectoryConfig.SETTLE_SPEED_METERS_PER_SECOND
         && Math.abs(speed.omega) <= TrajectoryConfig.SETTLE_OMEGA_RADIANS_PER_SECOND
         && canTraverse(start, start);
   }
 
-  public void reset(Pose2d pose) {
+  /** 每段最多等一秒，停车续段不能延长整趟时限。 */
+  public double beginSegment(Pose2d pose, double now, double deadline) {
     previous = pose.getTranslation();
     previousTarget = previous;
+    return Math.min(now + PLAN_WAIT_SECONDS, deadline);
   }
 
-  public boolean advanceMotion(Pose2d pose) {
+  public boolean advanceMotion(
+      boolean available, Pose2d pose, ChassisVelocities speed, double now, double deadline) {
     var current = pose.getTranslation();
 
-    if (!canTraverse(previous, current)) {
+    if (!available || !isFinite(pose, speed) || !canTraverse(previous, current)) {
+      recordExit("FAULT");
+      return false;
+    }
+    if (now >= deadline) {
+      recordExit("TIMEOUT");
       return false;
     }
 
@@ -65,10 +85,16 @@ public final class MotionChecks {
   }
 
   public boolean advanceReference(Pose2d pose, ChassisVelocities measured, Step step) {
+    if (step.status() == Status.TIMEOUT) {
+      recordExit("TIMEOUT");
+      return false;
+    }
+
     var sample = step.reference().pose;
 
     if (!isFinite(sample, step.fieldRelativeVelocity())
         || step.errorMeters() > MAX_TRACKING_ERROR_METERS) {
+      recordExit("FAULT");
       return false;
     }
 
@@ -78,6 +104,7 @@ public final class MotionChecks {
     if (gate != null
         && gate.kind() != Kind.SETTLE
         && !gate.crossingForward(measured.toFieldRelative(pose.getRotation()))) {
+      recordExit("FAULT");
       return false;
     }
 
@@ -85,6 +112,7 @@ public final class MotionChecks {
 
     // 实测位置到参考点的连线可能切弯穿障。即使这条线安全，前后两个参考点之间也可能跨过障碍。
     if (!canTraverse(pose.getTranslation(), target) || !canTraverse(previousTarget, target)) {
+      recordExit("FAULT");
       return false;
     }
 
@@ -92,7 +120,7 @@ public final class MotionChecks {
     return true;
   }
 
-  public boolean isFinite(Pose2d pose, ChassisVelocities speed) {
+  private static boolean isFinite(Pose2d pose, ChassisVelocities speed) {
     return Double.isFinite(pose.getX())
         && Double.isFinite(pose.getY())
         && Double.isFinite(pose.getRotation().getRadians())

@@ -3,10 +3,13 @@
 package frc.robot.commands.drive;
 
 import frc.robot.Constants;
+import frc.robot.PathfindingAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
+import org.wpilib.driverstation.Alliance;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -20,6 +23,13 @@ public final class DriveCommands {
   static final double ACCELERATION_MPS2 = 3;
 
   private DriveCommands() {}
+
+  // 地图使用蓝方坐标。两个练习 Auto 还要遵守练习站的限制。
+  static boolean canNavigate(PathfindingAssembly robot, boolean practiceOnly) {
+    return robot.poseState().precise()
+        && robot.alliance().get().orElse(null) == Alliance.BLUE
+        && (!practiceOnly || (!RobotState.isFMSAttached() && !RobotState.isEStopped()));
+  }
 
   // 直接对位用平面距离与速率，沿线驾驶只比较横向分量。
   static boolean withinTolerance(double distance, double angle, double speed, double omega) {

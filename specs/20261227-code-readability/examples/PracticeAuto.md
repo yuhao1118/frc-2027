@@ -47,7 +47,7 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 }
 ```
 
-三桩也直接继承 [RobotOpMode](../../../src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时用原生 `Tunables.addDouble` 发布参数，启动时[读取一次](TunableDouble.md#从启动到采用)，关闭时撤掉两项。两项 Auto 只重复这几行框架调用，等路、跟随和停车共用 [PathfindCommand](PathfindToPose.md)，门号与续段留给多点命令。
+三桩也直接继承 [RobotOpMode](../../../src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时用原生 `Tunables.addDouble` 发布参数，启动时[读取一次](TunableDouble.md#从启动到采用)，关闭时撤掉两项。两项 Auto 在各自的命令里明确等待、发速和停车。只有[多点命令](PathfindToPose.md#多点才处理停车续段)接收门序，逐段前进。
 
 [Back 的绑定](../../../src/main/java/frc/robot/controls/ControlBindings.java) 直接给同一命令实测驾驶输入。放开交给 `whileTrue` 取消，手动接管在当前控制链停车。
 
@@ -67,7 +67,7 @@ if (map.ready()) {
 
 1. [RobotContainer](../../../src/main/java/frc/robot/RobotContainer.java) 装配地图和规划器。选择三桩才由 OpMode 读 `.traj`，有软桩时按地图推导切向。
 2. 选中 [PracticeThreePostOpMode](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 才发布两个原生 Tunable。禁用预览只显示目标和就绪情况，不提交动作。
-3. `start` 先启动唯一根图，取两项反馈交给 `PathfindThroughPoses`，随后调度命令，进入[同一执行循环](PathfindToPose.md)。三桩穿过 16 个门，车头累计旋转六圈。
+3. `start` 先启动唯一根图，取两项反馈交给 `PathfindThroughPoses`，随后调度命令，进入[多点执行循环](PathfindToPose.md#多点才处理停车续段)。三桩穿过 16 个门，车头累计旋转六圈。
 4. 取消后由调度器执行命令清理，关闭入口清预览并撤销 Tunable 发布。再次选择会重新读取实测状态，门号从 0 开始。
 
 每次构造只读取一份门序，预览和实跑共享，点序仍只维护在 Choreo。下面是[入口代码](../../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)。

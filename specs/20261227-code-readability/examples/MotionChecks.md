@@ -2,7 +2,15 @@
 
 [方法索引](../plan.md#方法索引) · [验证](../test-plan.md) · [本轮前的设计对照](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/specs/20261227-code-readability/examples/MotionChecks.md)
 
-[MotionChecks](../../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 只存上一拍的实测位置与参考点。机器人状态由调用方读。入口核对地图与目标后不用逐拍重验格式。
+[MotionChecks](../../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 只存上一拍的实测位置与参考点。机器人状态由调用方读。入口核对地图与目标后不用逐拍重验格式。每段都从当前实测点重新校验净空。等待时限取本段 1 秒和整趟剩余时间的较小值，检查失败只记退出原因，命令负责停车。
+
+```java
+public double beginSegment(Pose2d pose, double now, double deadline) {
+  previous = pose.getTranslation();
+  previousTarget = previous;
+  return Math.min(now + PLAN_WAIT_SECONDS, deadline);
+}
+```
 
 | 在什么时候 | 核对什么 | 可能遇到的情况 |
 | --- | --- | --- |
@@ -15,10 +23,16 @@
 
 ```java
 public boolean advanceReference(Pose2d pose, ChassisVelocities measured, Step step) {
+  if (step.status() == Status.TIMEOUT) {
+    recordExit("TIMEOUT");
+    return false;
+  }
+
   var sample = step.reference().pose;
 
   if (!isFinite(sample, step.fieldRelativeVelocity())
       || step.errorMeters() > MAX_TRACKING_ERROR_METERS) {
+    recordExit("FAULT");
     return false;
   }
 
@@ -28,6 +42,7 @@ public boolean advanceReference(Pose2d pose, ChassisVelocities measured, Step st
   if (gate != null
       && gate.kind() != Kind.SETTLE
       && !gate.crossingForward(measured.toFieldRelative(pose.getRotation()))) {
+    recordExit("FAULT");
     return false;
   }
 
@@ -35,6 +50,7 @@ public boolean advanceReference(Pose2d pose, ChassisVelocities measured, Step st
 
   // 实测位置到参考点的连线可能切弯穿障。即使这条线安全，前后两个参考点之间也可能跨过障碍。
   if (!canTraverse(pose.getTranslation(), target) || !canTraverse(previousTarget, target)) {
+    recordExit("FAULT");
     return false;
   }
 

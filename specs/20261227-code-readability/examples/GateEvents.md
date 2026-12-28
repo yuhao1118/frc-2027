@@ -16,12 +16,14 @@
 
 ## 交付顺序
 
-当前[命令实现](PathfindToPose.md#跟随时先处理这一拍)检查完实测过门，再由 `PathfindThroughPoses.passedGate` 记录并通知。原来由 [GateActions](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/GateActions.java) 维护动作表、放行与超时，真实练习没有登记动作。现在 `step` 只在过门的那一拍交付门对象。`MotionChecks.advanceReference` 确认方向与净距后，命令才调用监听者。没有编辑门的单点不会收到伪造的过门事件。
+当前[命令实现](PathfindToPose.md#跟随时先处理这一拍)检查完实测过门，再由 `PathfindThroughPoses.follow` 记录并通知。原来由 [GateActions](https://github.com/yuhao1118/frc-2027/blob/126cb089d0a79103707beb7f78ad298e2efa43f2/src/main/java/frc/robot/pathplanning/execution/GateActions.java) 维护动作表、放行与超时，真实练习没有登记动作。现在 `step` 只在过门的那一拍交付门对象。`MotionChecks.advanceReference` 确认方向与净距后，命令才调用监听者。没有编辑门的单点不会收到伪造的过门事件。
 
 ```java
-private void passedGate(int number) {
-  Logger.recordOutput("Pathfinding/Passed", number);
-  gateListener.accept(number);
+var gate = step.passedGate();
+
+if (gate != null) {
+  Logger.recordOutput("Pathfinding/Passed", gate.number());
+  gateListener.accept(gate.number());
 }
 ```
 

@@ -1,6 +1,77 @@
-# 三个命令，共用一次速度计算
+# 一条寻路命令从调度读到停车
 
-2026-12-28 · r19 和 r20 · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [逐文件行数和理由](plan.md#文件预算和命名) · [三个命令怎样发车](examples/PathfindToPose.md) · [共用的速度公式](examples/GatedTrajectoryFollower.md)
+2026-12-28 · r21 · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [命令源码走读](examples/PathfindToPose.md) · [逐文件增减](plan.md#文件预算和命名) · [上一版](#r19-和-r20-记录)
+
+**删除 `PathfindCommand`，两个命令各自实现 WPILib `Command`。** 单点顺着 [run → awaitRoute → 发速 → onExit](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 读到底，多点在 [run → awaitSegment → follow](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 里能看到实际过门和停车续段。两者共用规划、跟随、运动检查和记录。近点仍由 `DirectDriveToPose` 直接对位。
+
+只看生命周期时，单点从两个文件合计 271 行变为一个 184 行文件，多点从两个文件合计 314 行变为一个 233 行文件。原来的 225 行父类在仓库中只算一次。保留两处独立的调度代码后，本轮生产 Java **净增 99 行**，计入普通测试后净增 96 行。没有新增 Java 文件。
+
+## 发车和停车实测
+
+macOS 桌面首轮 **22/22** 符合预期，全部零接触。下表以命令调度为零点，列出练习场的轨迹交付、首次速度请求、结束时刻和车体真值。停车误差取停车观察期的最大值。
+
+| 试次 | 交付 / 发速 ms | 耗时 s | 通过门数 / 自转圈数 | 最小净距 m | 停车误差 m |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 单点 Auto `1a2a3928` | 32.98 / 32.98 | 4.840 | — | 0.6445 | 0.0106 |
+| Back `d64252fd` | 20.09 / 20.09 | 4.846 | — | 0.6419 | 0.0102 |
+| 三桩 5 / 5 `18240a27` | 183.08 / 191.26 | 13.002 | 16 / 6.0017 | 0.1060 | 0.0083 |
+| 三桩 5.5 / 4.5 `a0118920` | 189.82 / 198.88 | 12.160 | 16 / 6.0036 | 0.1522 | 0.0145 |
+| 同进程第二趟 `aa4b931c` | 169.99 / 179.90 | 12.550 | 16 / 6.0010 | 0.1380 | 0.0109 |
+
+- 练习场与 2024、2025、2026 的 Auto 和 Back 共八次单点均在交付当拍发速。四场菜单都能选择两个 Auto。三份年度地图的三桩门位受阻，均为 `FAULT`，无轨迹、无速度请求。
+- 三桩在组合轮速预检后的下一拍发速。同进程重启首趟第 8 门取消，下一趟从零计数，再次通过 16 门。取消和接管 `2da37076`、联盟拒动 `932a850d`、定位恢复 `b4b7f2a5`、起点受阻 `a7a60acb` 均符合原判据。
+- [原生调度器测试](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java)覆盖停车续段、一次交付门号 1、2、3 和取消与候选同拍到达。另做一次临时边界验证，在第二段已经发速的 2.04 s 将测试时钟推进到整趟的 14.00 s。当拍停车，无额外速度写入，门号停在 1。已恢复原三门成功测试，没有增加常驻用例。
+
+## 同一输入的对照
+
+| 输入 | 日志数 | 配对记录 | 速度请求 | 调度事件 | 有浮点尾差的记录 / 最大差值（约） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| r21 实跑，r21 回放 | 22 | 92,752 | 8,626 | 502 | 20 / 1.03×10⁻¹³ |
+| r20 原始输入，r21 重算 | 25 | 116,637 | 10,967 | 584 | 7 / 8.88×10⁻¹⁶ |
+
+每组覆盖 30 个关注键，逐时间戳核对实际出现的记录。速度请求、调度事件次序、交付时序、过门和停车结果一致。尾差仅涉及可执行速度、轮目标或轮力，均低于 10⁻⁹。原始 CSV 还列出控制台差异和事件 JSON 键序，事件按对象比较，未把缺字段算成零。
+
+**保留原失败样本。** r20 [第 15 门后的采样中断](#同进程重启为什么停车)在新代码上仍于采样年龄 104.960 ms 的同一拍记录 `FAULT` 和 `Idle`。本轮重启通过仅说明新试次完成，没有证据表明采样中断已消失。未调整 100 ms 保护。
+
+本地构建和 Spotless 通过。366 项测试无失败、无跳过，含本次执行的机器人 306 项及 Gradle 复用的仿真库 52 项、驾驶站 8 项。先行的 71 项相关测试包含在内。22 个场景在驾驶站启动期间共 11,102 个整车周期，36 个超过 10 ms，最长 33.611 ms，出现在菜单场景。未单计寻路耗时。未部署、未操作实车。
+
+## 本次 AdvantageScope 画面
+
+![单点 Auto 启动后 2.10 秒，青色轨迹绕开中间障碍，朝绿色停车框行驶](assets/r21-single.png)
+
+练习场 `1a2a3928`。黄十字为起点，蓝车为仿真真值。
+
+![三桩启动后 5.49 秒，蓝车绕桩，黄色外框为参考](assets/r21-field.png)
+
+`a0118920` 通过 NT 写入平移 5.5、航向 4.5，启动原三桩 Auto。
+
+![同一试次回放，输入、实跑及重算增益一致，依次通过 16 门，结果 SUCCESS](assets/r21-replay.png)
+
+回放表从左到右显示启动时记录的两个值、原跟随器使用值、回放重算值、已通过的门数和结果。
+
+## 复验本轮命令
+
+原始日志留在本地。截图随报告入库，本次启动的模拟器、NT 客户端与取图会话均已退出。以下命令在工程根目录依次执行。
+
+```sh
+./gradlew build spotlessCheck :simChecks -PtestTier=withSpecial :simtestClasses :stageDeploy
+./gradlew :simAcceptance -Pscenario=pathfind-auto
+./gradlew :simAcceptance -Pscenario=pathfind-teleop
+./gradlew :simAcceptance -Pscenario=pathfind-three-post
+./gradlew :simAcceptance -Pscenario=restart
+```
+
+前面三个寻路场景和 `pathfind-menu` 在默认练习场、`-Pworld=2024`、`-Pworld=2025`、`-Pworld=2026` 各跑一次。练习场另跑 `pathfind-cancel` 和 `pathfind-reject`（`-Dfrc.sim.pose=5,4,0`）、`pathfind-blind`（`9.8,4,0`）及 `pathfind-blocked-start`（`7.2,4,0`）。额外的三桩试次在启动前通过[两个原生键](examples/TunableDouble.md)写入 5.5 和 4.5。
+
+将 `SOURCE` 设为一次试跑输出的源日志绝对路径。练习场输入用 `AKIT_LOG_PATH="$SOURCE" ./gradlew :run -Pworld=2025` 重算，年度场地输入省略 `-Pworld`，核对回放按记录恢复地图。将 `REPLAY` 设为重算文件路径，执行 `python3 scripts/wpilog_query.py replay-compare "$REPLAY" --out /tmp/pathfinding-replay.csv` 查看差异。
+
+---
+
+## r19 和 r20 记录
+
+以下记录保留当时的代码结构和试次。
+
+2026-12-28 · r19 和 r20 · [草稿 PR #32](https://github.com/yuhao1118/frc-2027/pull/32) · [逐文件行数和理由](https://github.com/yuhao1118/frc-2027/blob/9267f1d391348c922535d3bf0f1276f7ea043732/specs/20261227-code-readability/plan.md#文件预算和命名) · [三个命令怎样发车](https://github.com/yuhao1118/frc-2027/blob/9267f1d391348c922535d3bf0f1276f7ea043732/specs/20261227-code-readability/examples/PathfindToPose.md) · [共用的速度公式](https://github.com/yuhao1118/frc-2027/blob/9267f1d391348c922535d3bf0f1276f7ea043732/specs/20261227-code-readability/examples/GatedTrajectoryFollower.md)
 
 **生产 Java 净减 52 行，含测试净减 143 行。** 对比[上次文件复审](https://github.com/yuhao1118/frc-2027/blob/bab442be3bbc5dec17ef3308b46d762421c5bd39/specs/20261227-code-readability/report.md)，四层寻路库从 1,911 行降至 1,820 行。单点命令从 280 行变为 46 行。新多点命令 89 行，共用的寻路执行代码 225 行。三个寻路相关文件合计增 80 行，计入上述总数。删掉容器里的目标、`RouteGoal`、40 cm 自动切换和短线跟随特例。四场的单点坐标只在 OpMode 维护，多点门序只在 `.traj` 维护。
 

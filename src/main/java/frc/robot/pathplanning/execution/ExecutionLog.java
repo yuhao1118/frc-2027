@@ -52,7 +52,11 @@ public final class ExecutionLog {
     previewing = false;
     recordTask();
     Logger.recordOutput("Pathfinding/Ready", ready);
-    Logger.recordOutput("Pathfinding/Result", "RUNNING");
+    if (ready) {
+      Logger.recordOutput("Pathfinding/Result", "RUNNING");
+    } else {
+      recordExit("FAULT");
+    }
   }
 
   // 切换目标或重新发车时，上一趟的参考和增益不再有效。
@@ -88,7 +92,7 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/Stage", stage);
   }
 
-  public void recordExit(String result) {
+  public static void recordExit(String result) {
     Logger.recordOutput("Pathfinding/Stage", "EXIT");
     Logger.recordOutput("Pathfinding/Result", result);
   }

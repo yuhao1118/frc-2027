@@ -20,6 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
@@ -49,7 +50,7 @@ class PathfindToPoseTest {
   private boolean precise = true;
   private ChassisVelocities speed = new ChassisVelocities();
   private Drive drive;
-  private PathfindCommand command;
+  private PathfindToPose command;
 
   @BeforeAll
   static void init() {
@@ -67,17 +68,13 @@ class PathfindToPoseTest {
     enable(true);
     drive =
         new Drive(io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp, state);
-    command = command(rig);
+    command = new PathfindToPose(assembly(), "map", GOAL);
     tick(START, 0);
   }
 
-  private PathfindToPose command(PathfindingRig source) {
-    return new PathfindToPose(assembly(source), "map", GOAL);
-  }
-
-  private PathfindingAssembly assembly(PathfindingRig source) {
+  private PathfindingAssembly assembly() {
     return new PathfindingAssembly(
-        drive, state, () -> Optional.ofNullable(side), () -> now, source.planner);
+        drive, state, () -> Optional.ofNullable(side), () -> now, rig.planner);
   }
 
   @Test
@@ -85,17 +82,16 @@ class PathfindToPoseTest {
     var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, true, 2, 2, 0, null);
     var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, false, 2, 2, 0, null);
     var route = List.of(first, pass, new Point(GOAL, true, true, 2, 2, 0, null));
-    var path = new PathfindThroughPoses(assembly(rig), "stops", route, null);
+    var path = new PathfindThroughPoses(assembly(), "stops", route, null);
     path.setFeedback(5.5, 4.5);
 
     var passed = new ArrayList<Integer>();
     path.onGatePassed(passed::add);
-    command = path;
-    start(START);
+    start(path);
     var position = START;
     boolean stoppedAtFirst = false;
 
-    for (int i = 1; i <= 1410 && scheduler.isRunning(command); i++) {
+    for (int i = 1; i <= 1410 && scheduler.isRunning(path); i++) {
       tick(position, i * .01);
       speed = io.requestedVelocity;
       position =
@@ -110,7 +106,7 @@ class PathfindToPoseTest {
     assertTrue(stoppedAtFirst);
     assertEquals(List.of(1, 2, 3), passed);
     assertTrue(position.getTranslation().getDistance(GOAL.getTranslation()) < .03);
-    assertStopped();
+    assertStopped(path);
   }
 
   private static void enable(boolean enabled) {
@@ -139,14 +135,18 @@ class PathfindToPoseTest {
     assertSame(pose, state.getPose(), "命令不可重置定位");
   }
 
-  private void start(Pose2d pose) {
+  private void start(Command task) {
+    start(task, START);
+  }
+
+  private void start(Command task, Pose2d pose) {
     tick(pose, 0);
-    scheduler.schedule(command);
+    scheduler.schedule(task);
     tick(pose, 0);
   }
 
-  private void assertStopped() {
-    assertFalse(scheduler.isRunning(command));
+  private void assertStopped(Command task) {
+    assertFalse(scheduler.isRunning(task));
     assertTrue(io.stopped);
     assertEquals(0, Math.hypot(io.requestedVelocity.vx, io.requestedVelocity.vy));
     assertEquals(0, io.requestedVelocity.omega);
@@ -166,29 +166,29 @@ class PathfindToPoseTest {
       DriverStationSim.setFmsAttached(true);
       enable(true);
 
-      assertTrue(command(rig).preview());
+      assertTrue(new PathfindToPose(assembly(), "map", GOAL).preview());
       assertFalse(command.preview());
 
-      start(START);
-      assertStopped();
+      start(command);
+      assertStopped(command);
 
       assertEquals(0, rig.submitted);
 
       DriverStationSim.setFmsAttached(false);
       enable(true);
-      start(START);
+      start(command);
       offerPath();
       int before = io.velocityWrites;
       DriverStationSim.setFmsAttached(true);
       enable(true);
       tick(START, .02);
 
-      assertStopped();
+      assertStopped(command);
       assertEquals(before, io.velocityWrites);
 
       DriverStationSim.setFmsAttached(false);
       enable(true);
-      start(START);
+      start(command);
       offerPath();
       before = io.velocityWrites;
 
@@ -197,7 +197,7 @@ class PathfindToPoseTest {
       DriverStationSim.setDsAttached(false);
       DriverStationBackend.refreshData();
       tick(START, .02);
-      assertStopped();
+      assertStopped(command);
 
       assertEquals(before, io.velocityWrites);
     } finally {
@@ -212,43 +212,40 @@ class PathfindToPoseTest {
   void invalidInputsAndMovingStartsNeverSubmit() {
     // 联盟、失视和禁行起点由整车场景从驾驶站入口验证。
     speed = new ChassisVelocities(Double.NaN, 0, 0);
-    start(START);
-    assertStopped();
+    start(command);
+    assertStopped(command);
 
     speed = new ChassisVelocities(.09, .09, 0);
-    start(START);
-    assertStopped();
+    start(command);
+    assertStopped(command);
 
     speed = new ChassisVelocities(0, 0, .121);
-    start(START);
-    assertStopped();
+    start(command);
+    assertStopped(command);
 
     speed = new ChassisVelocities(.10, 0, .12);
 
     assertEquals(0, rig.submitted);
 
-    var original = command;
     var blocked = new Pose2d(13.5, 4, Rotation2d.ZERO);
-    command = new PathfindToPose(assembly(rig), "blocked", blocked);
-    start(START);
-    assertStopped();
+    var blockedPath = new PathfindToPose(assembly(), "blocked", blocked);
+    start(blockedPath);
+    assertStopped(blockedPath);
 
-    command = new PathfindThroughPoses(assembly(rig), "missing", List.of(), null);
-    start(START);
-    assertStopped();
+    var emptyPath = new PathfindThroughPoses(assembly(), "missing", List.of(), null);
+    start(emptyPath);
+    assertStopped(emptyPath);
 
     var path =
         new PathfindThroughPoses(
-            assembly(rig), "feedback", List.of(new Point(GOAL, true, true, 2, 2, 0, null)), null);
+            assembly(), "feedback", List.of(new Point(GOAL, true, true, 2, 2, 0, null)), null);
     path.setFeedback(5, Double.NaN);
-    command = path;
-    start(START);
-    assertStopped();
+    start(path);
+    assertStopped(path);
 
     assertEquals(0, rig.submitted);
 
-    command = original;
-    start(START);
+    start(command);
 
     assertEquals(1, rig.submitted);
     assertTrue(io.stopped);
@@ -265,14 +262,14 @@ class PathfindToPoseTest {
 
   @Test
   void missingOrLateInputTimesOutWithoutDirectFallback() {
-    start(START);
+    start(command);
     tick(START, .999);
 
     assertTrue(io.stopped);
 
     offerPath();
     tick(START, 1);
-    assertStopped();
+    assertStopped(command);
     int reads = rig.reads;
     tick(START, 1.2);
 
@@ -283,16 +280,16 @@ class PathfindToPoseTest {
   void cancellationBeatsAResultDeliveredInTheSameCycle() {
     assertTrue(command.preview());
 
-    start(START);
+    start(command);
     offerPath();
     rig.planner.readInputs();
     scheduler.cancel(command);
     tick(START, .01);
-    assertStopped();
+    assertStopped(command);
 
     assertEquals(1, rig.reads);
 
-    start(START);
+    start(command);
     tick(START, .02);
 
     assertTrue(io.stopped);
@@ -300,7 +297,7 @@ class PathfindToPoseTest {
 
     enable(false);
     tick(START, .03);
-    assertStopped();
+    assertStopped(command);
     enable(true);
     tick(START, .04);
 
@@ -310,7 +307,7 @@ class PathfindToPoseTest {
 
   @Test
   void checksAllianceAndLocalizationBeforeActingOnAPendingCandidate() {
-    start(START);
+    start(command);
     offerPath();
     int before = io.velocityWrites;
     side = Alliance.RED;
@@ -318,9 +315,9 @@ class PathfindToPoseTest {
 
     assertEquals(before, io.velocityWrites);
 
-    assertStopped();
+    assertStopped(command);
     side = Alliance.BLUE;
-    start(START);
+    start(command);
     offerPath();
     tick(START, .02);
 
@@ -329,42 +326,42 @@ class PathfindToPoseTest {
 
     precise = false;
     tick(START, .03);
-    assertStopped();
+    assertStopped(command);
   }
 
   @Test
   void invalidMovementOrExcessiveTrackingErrorStopsImmediately() {
-    start(START);
+    start(command);
     tick(new Pose2d(13.5, 4, Rotation2d.ZERO), .01);
-    assertStopped();
-    start(START);
+    assertStopped(command);
+    start(command);
     offerPath();
     tick(START, .02);
     tick(new Pose2d(15.1, 1.8, Rotation2d.ZERO), .03);
-    assertStopped();
+    assertStopped(command);
   }
 
   @Test
   void deadlineCountsWaitingAndFollowingTogether() {
-    start(START);
+    start(command);
     offerPath();
     tick(START, .85);
 
     assertFalse(io.stopped);
 
     tick(START, 14);
-    assertStopped();
+    assertStopped(command);
   }
 
   @Test
   void pathfindingAlwaysWaitsForASearchEvenCloseToTheGoal() {
     var near = new Pose2d(15.2, 3.61, Rotation2d.ZERO);
-    start(near);
+    start(command, near);
 
     assertEquals(1, rig.submitted);
     assertTrue(io.stopped);
 
     tick(near, 1.0);
-    assertStopped();
+    assertStopped(command);
   }
 }

@@ -53,23 +53,24 @@ Java 源目录和包目录用小写，如 `robotstate`、`pathplanning`。公开
 
 先让读者看到对外行为，再展开私有细节。命令按开始、每周期、完成或取消来读。方法里把同一步的计算放在一起，用空行隔开不同阶段。长公式或分支挡住主流程时，把能独立说清的步骤提成方法。只有一行转发、名字又没增加信息时，优先直接调用。
 
-[单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)只提交一次搜索。[多点](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)按停车段推进，两个入口共用[同一个命令模板](../../src/main/java/frc/robot/commands/drive/PathfindCommand.java)。下面是单点的完整步骤。
+[单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)和[多点](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)都要等轨迹。下面这段循环在两个命令里各写一次，现场就能看清等待期间底盘在做什么，什么时候恢复、取候选或退出。
 
 ```java
-boolean navigate(Coroutine cycle) {
-  planner.start(pose, target);
-  var route = awaitRoute(cycle);
+Poll result = Signal.WAITING;
 
-  if (route == null) {
-    return false;
+while (result == Signal.WAITING) {
+  robot.drive().stop();
+  cycle.yield();
+
+  if (!checkMotion(waitUntil)) {
+    return null;
   }
 
-  Logger.recordOutput("Pathfinding/Trajectory", route.poses());
-  return follow(cycle, route, null);
+  result = planner.poll(state.getPose(), state.getVelocity());
 }
 ```
 
-先看提交、等路和跟随。查何时发速再读 `follow`，所有退出都由 `onExit` 停车。
+生命周期可以重复写明。决定能不能继续的规则应有明确归属。两条命令都用 [MotionChecks](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 核对等待时限、实际移动和参考线。接管只看单点命令，停止后续段只看多点命令。
 
 ### 让失败和副作用看得见
 

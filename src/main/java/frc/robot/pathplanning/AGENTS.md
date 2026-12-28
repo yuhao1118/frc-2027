@@ -1,6 +1,6 @@
 # 寻路规则
 
-单点读 [PathfindToPose.navigate](../commands/drive/PathfindToPose.java)，多点读 [PathfindThroughPoses.navigate](../commands/drive/PathfindThroughPoses.java)。两者在 [PathfindCommand](../commands/drive/PathfindCommand.java) 共用等待、跟随和退出。练习由 [单点](../opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](../opmode/auto/PracticeThreePostOpMode.java)两个原生 Auto 编排，手动由 [ControlBindings](../controls/ControlBindings.java) 绑定 Back。三处入口共用同一个 Drive 资源，命令在本次运行期间独占它。赛季目标、手柄、设备和模式判断放在库外。
+单点读 [PathfindToPose.run](../commands/drive/PathfindToPose.java)，多点读 [PathfindThroughPoses.run](../commands/drive/PathfindThroughPoses.java)。两者各自按 Commands v3 生命周期等路、发速和退出。[DriveCommands.canNavigate](../commands/drive/DriveCommands.java) 检查定位、联盟与练习站条件，路径库只接收判定结果和实测数据。练习由 [单点](../opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩](../opmode/auto/PracticeThreePostOpMode.java)两个原生 Auto 编排，手动由 [ControlBindings](../controls/ControlBindings.java) 绑定 Back。三处入口共用同一个 Drive 资源，命令在本次运行期间独占它。赛季目标、手柄、设备和模式判断放在库外。
 
 在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项都调用 `requirePracticeStation` 检查练习站、FMS 和急停。只有三桩在启动时读取并记录两个可调增益。Utility 保留给独立调车工具。
 
@@ -14,9 +14,9 @@
 | 候选无效、接门、建轨 | [RoutePlanner](planner/RoutePlanner.java) 的 `start → poll`。查 [GridSearch](planner/GridSearch.java) 的原始点、[GatePathBuilder](planner/GatePathBuilder.java) 的区间与方向、[TrajectoryGenerator](planner/TrajectoryGenerator.java) 的时间轨迹 |
 | 单点弯速、两弯间尖峰 | [TrajectoryGenerator](planner/TrajectoryGenerator.java) 从终点反推制动和弯速，只有 `buildLiveGoal` 还会调用 `reduceSpeedPeaks` |
 | 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 的 `step` 推进相位，`brakingLimit` 算门前制动。近点静止参考和两种寻路采样都进 [PoseController.calculate](follower/PoseController.java)，由同一算法给出场地速度 |
-| 为什么停车 | 命令先查定位、接管和时限，再由 [MotionChecks](execution/MotionChecks.java) 核实测和参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
+| 为什么停车 | 命令检查定位、站点和驾驶员接管。[MotionChecks](execution/MotionChecks.java) 核时限、实测移动和本拍参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
 
-`input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode，避免复制速度出口。
+`input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode。各命令自己发速和停车，位姿反馈只在 `PoseController` 里计算。
 
 ### 规划与输入
 

@@ -2,6 +2,8 @@
 
 ## 三个命令的边界
 
+**r21。** 两个具体类各自实现 `Command`。读一个入口即可找到启动、等待、发速和取消停车。原生调度器验证单点等路上限、取消同拍交付、接管、静止与定位失效，多点验证实测过门、停车续段和整趟预算。复跑两项 Auto、调参、Back、菜单、重启、取消与真实拒动，同版回放并重算拆分前的代表性原始输入。原来失败的采样中断也复算。保留首发同拍和多圈延后一拍的原有判据，未改动近点公式和设备。
+
 r20 按指令核对实际选择的命令、原生参考与场地速度。直接对位验手动接管、接近点、持续保持和首次超时。单点验近距离仍搜索，多点验过门一次、中途停车、六圈、自转、禁行与同进程重启。菜单静止时两个寻路命令都不能调度。当前版分别记录调度名称，整车与回放使用同一套输入。统计变更前后生产 Java 总行数，普通测试与场景另列。
 
 ## 入口装配
@@ -66,7 +68,7 @@ Full r17 验收清单 · [按文件删测](#减掉哪些测试和断言) · [让
 
 **FR-15。** 基准见[改前的四份日志](research.md#交付后第几拍开始跟随)。只比较同一次运行中交付、发速和退出之间隔几拍。按时间戳检查实际等待时长。
 
-1. 随原定构建在 alpha8 插件开启时编译并跑 Spotless。读 [PathfindCommand](../../src/main/java/frc/robot/commands/drive/PathfindCommand.java) 的等待与跟随循环，以及 [PathfindThroughPoses](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 的续段循环。看得到直接让出，删去三处豁免，恢复时只做一次 `readMotionState` 和一次需要的实测移动检查。未通过检查的路径不能再 poll、采样、发速或通知新门。
+1. 随原定构建在 alpha8 插件开启时编译并跑 Spotless。读[单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)和[多点](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)各自的等待与跟随循环。恢复时 `checkMotion` 取一次时钟并核对本拍状态。检查失败不能继续取候选、采样、发速或通知新门。多圈交接保持显式让出。
 2. 在已有 [PathfindToPoseTest](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 中核对起点距目标 39 cm 时仍提交一次搜索，等待时停车，合格候选当拍发速。满 1 s 先超时，候选与取消同拍由取消优先。14 s 总时限覆盖等待、交接和跟随。复用现有定位失效、站点变化、跟偏和接管反例。
 3. 复用 `gatesReportOnceAcrossAStop`，核实首个停车门停稳后从实测位置续段，门号只交付 1、2、3 各一次。全程只调度一次。成功、失败和取消均当拍停止输出，不靠下一次恢复收尾。
 4. 沿用上面的 `pathfind-auto`、`pathfind-teleop`、`pathfind-three-post`、`restart` 和 `pathfind-cancel`。普通单点交付和首个速度请求同拍。三桩交付当拍停车，正好下一拍跟随、采用增益。第 8 门取消时无第 9 门，下一趟从 0 开始。已有 [三桩断言](https://github.com/yuhao1118/frc-2027/blob/7b165778fbbe3a70c3dcbf45589b24614191375b/src/simtest/java/frc/robot/course/PathfindChecks.java#L89-L115) 不重复建测试。时序用 `/Timestamp` 对齐轨迹、阶段、增益、门、Drive 请求和结果。
@@ -105,7 +107,7 @@ FR-1、2、3、7。先从目录回答问题，读到足够判断就停。记录�
 
 | 队员要做的事 | 最短读法 | 应能说清的边界 |
 | --- | --- | --- |
-| 判断这拍应等、走还是停 | `PathfindCommand.run → navigate → awaitRoute → follow → onExit` | 只在 `follow` 发速度。等路、停车段、结束与调度取消各有明确落点 |
+| 判断这拍应等、走还是停 | 单点 `run → awaitRoute → run`，多点 `run → awaitSegment → follow` | 等待时停车，跟随时由各自的命令发速，提前返回和取消都在本文件的 `onExit` 停车 |
 | 改一段限速 | [Choreo 区间](examples/TrajectoryGenerator.md) | 速度上限和反馈增益不同。无需读搜索细节或接入另一个控制器 |
 | 新增目标或机构联动 | [Auto](examples/PracticeAuto.md) 与[过门事件](examples/GateEvents.md) | 给出点或门序，复用执行与跟随。机构请求归赛季 Auto，库不引用机构、机器人的地图或调度器 |
 | 查定位不足 | `DrivePoseEstimator.update` 与 `FieldPoseConfirmation` | 区分采样过期、相机未确认和实际设备故障。不能用物理真值替换视觉 |
