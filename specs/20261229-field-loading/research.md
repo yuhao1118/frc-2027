@@ -28,7 +28,7 @@ Jsonb 直接解码后四场 `getJson()` 均为空。旧属性文本和空串由�
 
 ## 为什么仍需自己的格图边界
 
-[LocalADStar 的读取代码](https://github.com/mjansen4857/pathplanner/blob/7fbd7980c5f81874d56a5b64c39fb8d8c3037352/pathplannerlib/src/main/java/com/pathplanner/lib/pathfinding/LocalADStar.java#L94-L135) 直接读取部署路径，读图异常不会替机器人拒绝启动搜索。[SystemCore 打包](../../build.gradle) 的静态部署还设置了 `deleteOldFiles = false`。原图全文比对、封闭围栏和路径连续检查各自挡住不同问题。[本项目地图测试](../../src/test/java/frc/robot/field/FieldGridTest.java) 已按实体对照练习场全部格子，适合接手抽样检查。验收仍独立查[年度原生标签](../../src/simtest/java/frc/robot/drive/ArenaChecks.java)，不能从生产选择反推期望。
+[LocalADStar 的读取代码](https://github.com/mjansen4857/pathplanner/blob/7fbd7980c5f81874d56a5b64c39fb8d8c3037352/pathplannerlib/src/main/java/com/pathplanner/lib/pathfinding/LocalADStar.java#L94-L135) 直接读取部署路径，读图异常不会替机器人拒绝启动搜索。[SystemCore 打包](../../build.gradle) 的静态部署还设置了 `deleteOldFiles = false`。原图全文比对、封闭围栏和路径连续检查各自挡住不同问题。[本项目地图测试](../../src/test/java/frc/robot/field/FieldMapTest.java) 已按实体对照练习场全部格子，适合接手抽样检查。验收仍独立查[年度原生标签](../../src/simtest/java/frc/robot/drive/ArenaChecks.java)，不能从生产选择反推期望。
 
 ## 谁在查哪条线
 
@@ -42,7 +42,7 @@ Jsonb 直接解码后四场 `getJson()` 均为空。旧属性文本和空串由�
 
 用 JShell 和现有 `NavigationFixture.load` 逐格检查 `cellCenter` 加上上述偏移再减回后，`sharesGridCell` 与按行列查占用的结果。practice、2024、2025、2026 分别 3403、1568、1593、1512 个格心，合计 8076 个，均无差异。训练图上 (14.7, 2.5) 至 (14.9, 2.7) 擦角被拒，终点 y 改成 2.69 通过，横穿中央岛被拒，两种原点结果相同。另用 Wrapper 复跑平移、圆角回退、擦角和点到线段距离四个现有用例，均通过。这里只验证基线的换算方法，合并后的结果见[验收报告](report.md)。
 
-- [NavigationGrid](https://github.com/yuhao1118/frc-2027/blob/73cbbe32781a9ec3fcb95864a135c3f2ecfd04c2/src/main/java/frc/robot/pathplanning/input/NavigationGrid.java#L22) 在基线只声明查询。[FieldGrid](https://github.com/yuhao1118/frc-2027/blob/73cbbe32781a9ec3fcb95864a135c3f2ecfd04c2/src/main/java/frc/robot/field/FieldGrid.java#L138) 实现线段与占用方格相交，先查端点再查中间格。端点落在格线上时要检查两边，封闭外圈能在访问相邻格前拦住零坐标。[现有测试](../../src/test/java/frc/robot/field/FieldGridTest.java#L181) 中 (5, 4) 和 (9.8, 4) 都空，连线穿岛。擦角与反向也有用例。只查端点会漏掉这些情况。
+- [NavigationGrid](https://github.com/yuhao1118/frc-2027/blob/73cbbe32781a9ec3fcb95864a135c3f2ecfd04c2/src/main/java/frc/robot/pathplanning/input/NavigationGrid.java#L22) 在基线只声明查询。[FieldGrid](https://github.com/yuhao1118/frc-2027/blob/73cbbe32781a9ec3fcb95864a135c3f2ecfd04c2/src/main/java/frc/robot/field/FieldGrid.java#L138) 实现线段与占用方格相交，先查端点再查中间格。端点落在格线上时要检查两边，封闭外圈能在访问相邻格前拦住零坐标。[现有测试](../../src/test/java/frc/robot/field/FieldMapTest.java#L181) 中 (5, 4) 和 (9.8, 4) 都空，连线穿岛。擦角与反向也有用例。只查端点会漏掉这些情况。
 - [GridSearch.prepare](../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java#L52) 给搜索器补提示。[candidateFrom](../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java#L160) 接好真实起点与终点。[单点](../../src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java#L120) 和[门序](../../src/main/java/frc/robot/pathplanning/planner/GatePathBuilder.java#L112) 查最终采用的相邻段。[BasePathfinding](../../src/main/java/frc/robot/pathplanning/commands/BasePathfinding.java#L90) 将任务约束交给 [MotionChecks](../../src/main/java/frc/robot/pathplanning/execution/MotionChecks.java#L34)，等路和跟随仍需检查实际运动与参考。门序准备时，空格中心的占用确实被重复读取，但 `canTraverse(center, center)` 还核对任务净空，不能整体删去。无需在 field 增加快捷分支。
 - [三桩用例](../../src/test/java/frc/robot/opmode/auto/PracticeThreePostOpModeTest.java#L37) 中 (3, 5) → (5, 5) 通过格图查询，绕桩任务因 (4, 5) 的软桩拒绝。三张年度图均占用第 4 道门，普通起步检查已拒绝。[加切向](../../src/main/java/frc/robot/pathplanning/input/ChoreoWaypoints.java#L30) 保留 pose，[预览](../../src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java#L25) 只记门位姿。移除 OpMode 对图是否有效的重复判断不改变预览。
 - [ResponseOpModes](https://github.com/yuhao1118/frc-2027/blob/73cbbe32781a9ec3fcb95864a135c3f2ecfd04c2/src/main/java/frc/robot/opmode/utility/ResponseOpModes.java#L25) 传入的查询同时用于[起步走廊与当前点](../../src/main/java/frc/robot/commands/drive/DriveResponse.java#L76)。命令直接调用 `pointModules` 或 `runVelocity`，只借用 `MotionChecks.stableSince` 计时。训练场限制来自 [FieldGrid 的包装](https://github.com/yuhao1118/frc-2027/blob/73cbbe32781a9ec3fcb95864a135c3f2ecfd04c2/src/main/java/frc/robot/field/FieldGrid.java#L88)。[现有测试](https://github.com/yuhao1118/frc-2027/blob/73cbbe32781a9ec3fcb95864a135c3f2ecfd04c2/src/test/java/frc/robot/commands/drive/DriveResponseTest.java#L130) 原先把有效的 2026 图和错图都判成不可用，当前测试已分开。
@@ -83,6 +83,6 @@ Jsonb 直接解码后四场 `getJson()` 均为空。旧属性文本和空串由�
 
 按[测试计划](test-plan.md)的定向 `:test` 复跑场地、容器、寻路、三桩、响应和 WorldOptions，107 项通过，含原先拒绝年度图的断言。另跑 `drive-response-forward`，practice 记录 `f1304c3a`，1194019.495–1194023.295 s。源日志显示 MapReady 为真，启动时 RunValid 转真。1194022.765761 s，响应从 RUNNING 转为 COMPLETE，底盘从 Velocity 转为 Idle。真值前进 1.9938 m，横偏 −0.0001 m，溢出 0 步，JUnit 通过。没有用这次训练场样本证明年度行为。
 
-其中 `FieldGridTest`、`RoutePlannerTest`、`NavigatorTest` 和 `DriveResponseTest` 共 43 项另行复跑通过，覆盖转角回退、负坐标平移、擦角和运动超差。这组与 107 项重叠，均为合并格图类前的结果。
+其中场地地图、路线规划、导航与底盘响应四组共 43 项另行复跑通过，覆盖转角回退、负坐标平移、擦角和运动超差。这组与 107 项重叠，均为合并格图类前的结果。
 
 将 2025 源日志交给 `AKIT_LOG_PATH`，不传 world，确认本机产物已回到 practice。回放实际恢复 `2025 / FRC_2025_REEFSCAPE_WELDED`，结果在 1193024.685212 s 同时转 SUCCESS。`replay-compare` 比较 121 对，119 对原样一致。另两项为 Console 和 Scheduler/Events。控制台有输出路径与 SIM 驾驶提示差异。用 RobotPy 2027.0.0a8 逐时间戳解析两侧事件 JSON，8 组共 14 条的内容和顺序相同。另有 219 个未比较项，包含仿真输出、告警和 MapFile，不算一致。本节只计改前结果，不含实车、Linux 或 Windows。

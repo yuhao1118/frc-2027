@@ -28,7 +28,7 @@ import practice.Obstacles;
 import practice.Practice;
 import practice.Practice.Bounds;
 
-class FieldGridTest {
+class FieldMapTest {
   private static final double GRID = .20;
 
   @Tag("course")

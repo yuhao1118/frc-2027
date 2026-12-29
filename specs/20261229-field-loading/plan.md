@@ -203,7 +203,7 @@ public final class NavigationGrid {
 | 部署文件与包内原图逐字一致 | 留在 `MapInputs.read`，直接按 world 读原图。缺资源写明路径，IO 异常记入 ReadError | 设备残留旧图、同尺寸部署文件被改 |
 | `readError`、`matched` | 在 `validate` 提前返回不可用图，只对实际解析处理格式异常 | 回放重现当时的缺图或错图，保留版型、路径、原因 |
 | 严格 JSON、有限正尺寸、2 mm 容差、格距范围、行列、布尔格、封闭围栏 | `NavigationGrid` 私有校验一次。保留格心、同格和擦角算法 | 两份一起串成其他现有图、无效矩阵及开口边界 |
-| 固定 0.20/0.30 m、练习场走廊和岛、年度起点与 stage/reef 等坐标 | 删除整个生产 `checkGrid`，复用 [FieldGridTest](../../src/test/java/frc/robot/field/FieldGridTest.java) 的逐格和年度对照，补缺失样例 | 在交付前拦住同尺寸源图内容错误。限制见 [spec](spec.md) |
+| 固定 0.20/0.30 m、练习场走廊和岛、年度起点与 stage/reef 等坐标 | 删除整个生产 `checkGrid`，复用 [FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 的逐格和年度对照，补缺失样例 | 在交付前拦住同尺寸源图内容错误。限制见 [spec](spec.md) |
 
 ### 5. 为什么放在寻路包里，仍然分开 GridSearch 和格图
 
@@ -272,7 +272,7 @@ src/test/java/frc/robot/
 ├── pathplanning/planner/RoutePlannerTest.java   ~ + 3 -38   删匿名平移实现，沿用全部轨迹断言
 └── field/
     ├── FieldStartupTest.java                 ~ +56 -16   原生资源、回放、独立实例和错版
-    ├── FieldGridTest.java                    ~ +71 -9    源图样例与部署篡改分开测
+    ├── FieldMapTest.java                     R +72 -10   场地地图、通行几何、部署与回放
     └── NavigationFixture.java                ~ +13 -3    返回 NavigationGrid，测试时可按给定原点读练习图
 src/simtest/java/frc/robot/
 ├── course/PathfindChecks.java                ~ + 1 -1    仅更新注释里的类名，保留独立判据
@@ -285,9 +285,9 @@ docs/guidance/
 └── calibration.md                            ~ + 1 -1    说明实际场图与现场净空要求
 ```
 
-`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。地图资产测试继续留在 field 测试包，直接复用装配的包内入口。保持 [Robot](../../src/main/java/frc/robot/Robot.java)、[DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java)、搜索、建轨、跟随与[日志契约](../../docs/reference/logging.md) 不变。部署 README 更新链接与操作说明，历史 spec 不动。
+`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。[FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 留在 field 测试包，直接核对场地地图、部署文件和回放输入。保持 [Robot](../../src/main/java/frc/robot/Robot.java)、[DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java)、搜索、建轨、跟随与[日志契约](../../docs/reference/logging.md) 不变。部署 README 更新链接与操作说明，历史 spec 不动。
 
-**下一年**，先确认 WPILib 已提供所需围栏和坐标约定。在 `FieldDefinition` 加一个枚举常量，在 `fieldmap/<年份>/` 放对应原图。若仍为中心旋转，机器人选场到此为止。镜像场再调整安装处。需要更换默认值才改 Gradle。更新部署表、`FieldStartupTest` 与 `FieldGridTest` 的独立期望。整场仿真另加 `simulation/fields/<赛题>/` 和 `seasons/SeasonGeometry.java` 的实体及通道，复核 `SeasonGeometryTest`、`WorldOptionsTest`、`ArenaChecks` 和 `PathClearance` 的样例。不凭年度猜换边或障碍。只改练习终点则找 `FieldConstants`，不碰选场和加载器。
+**下一年**，先确认 WPILib 已提供所需围栏和坐标约定。在 `FieldDefinition` 加一个枚举常量，在 `fieldmap/<年份>/` 放对应原图。若仍为中心旋转，机器人选场到此为止。镜像场再调整安装处。需要更换默认值才改 Gradle。更新部署表、`FieldStartupTest` 与 `FieldMapTest` 的独立期望。整场仿真另加 `simulation/fields/<赛题>/` 和 `seasons/SeasonGeometry.java` 的实体及通道，复核 `SeasonGeometryTest`、`WorldOptionsTest`、`ArenaChecks` 和 `PathClearance` 的样例。不凭年度猜换边或障碍。只改练习终点则找 `FieldConstants`，不碰选场和加载器。
 
 ## 为什么选这个结构
 

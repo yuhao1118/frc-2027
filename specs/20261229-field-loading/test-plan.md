@@ -9,6 +9,7 @@
 ```sh
 ./gradlew :jar :test --tests 'frc.robot.field.*' --tests 'combata.world.WorldOptionsTest' --tests 'combata.world.SeasonGeometryTest' --tests 'frc.robot.course.CourseAssetTest' -Pworld=2025
 ./gradlew :test --tests 'frc.robot.field.*' --tests 'frc.robot.commands.drive.DriveResponseTest' --tests 'frc.robot.opmode.auto.PracticeThreePostOpModeTest' --tests 'frc.robot.pathplanning.*' --tests 'combata.world.WorldOptionsTest' --tests 'frc.robot.RobotContainerTest' --tests 'frc.robot.course.CourseAssetTest'
+./gradlew :test --tests 'frc.robot.field.FieldMapTest' :spotlessCheck
 ./gradlew build :simChecks -PtestTier=withSpecial --continue
 ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
 ./gradlew :simulation:test -PtestTier=advisory
@@ -22,11 +23,11 @@
 | F1 | 查 `build/run/<world>/src/main/deploy` 和 `build/libs/frc-2027.jar`，再用 `-Pworld=unknown` | 当前选择、原图、部署备份、Choreo、许可正确。无跨场残留，未知场地构建失败。WorldOptions、SeasonGeometry 仍接受正确场景和起点，拒绝互斥选项 |
 | F2 | `FieldStartupTest`、`FieldTest` 对同一 SwerveSample 换边两次，核对预览与车辆姿态 | 2024 反射，其余三场旋转。速度、角速度、轮序和轮力保持原断言，关闭和异常退出后恢复前值 |
 | F2、F3 | `RobotContainerTest` 走训练图、错图和年度图。`PracticeThreePostOpModeTest` 与现有寻路测试核对起步、软桩、圆角、跟随 | 训练场坏图仍可直接对位，Back 不安装，三桩可预览但不能发车。普通图允许 (3,5) 到 (5,5)，绕桩约束拒绝。年度图不加软桩，三年都因第 4 门禁行而不能启动。保留蓝方和 FMS 限制 |
-| F3 | `FieldGridTest`、`RoutePlannerTest` 覆盖部署文件缺失、错图、坏 JSON、越界尺寸、错误行列、非法单元、围栏开口、擦角和反向线段 | 复用严格解析和 2 mm 容差。错图保留 MapError，不启动搜索，不影响布局。对不同场地原图另在解析层单测尺寸，避免只命中全文比对 |
+| F3 | `FieldMapTest`、`RoutePlannerTest` 覆盖部署文件缺失、错图、坏 JSON、越界尺寸、错误行列、非法单元、围栏开口、擦角和反向线段 | 复用严格解析和 2 mm 容差。错图保留 MapError，不启动搜索，不影响布局。对不同场地原图另在解析层单测尺寸，避免只命中全文比对 |
 | F3 | 将练习图 `grid[20][41]` 清空。分别测试单改临时部署文件和破坏源图的情况 | 前者走真实 `MapInputs.read`，Matched 为假。后者由练习场逐格实物对照拦截。替换旧测试中强行保持 Matched 为真却期待启动抽查失败的那一项。仍测全空图、封闭边界和矩阵。年度样例独立核对 0.30 m、起点、stage、reef 与 2026 障碍，练习图为 0.20 m |
 | F4 | `FieldStartupTest` 注入未知 world、错 LayoutId、同年 AndyMark、错尺寸的年度布局、空标签、旧文本、空串、JSON null | 在修改 Flipper 前拒绝。只把训练场 Tag 3 的 x 从 7.9 改成 7.8 时，回放采用 7.8，重记原文不变。地图读取失败、比对失败和成功均可脱离本地文件恢复 |
 | F5 | 从部署说明走读换场，从 `FieldConstants` 走读只改终点。检查合并前后目录、依赖方向、总行数与未跟踪文件 | 同类新年度在机器人端只新增清单项和原图。只改终点不触及加载。field 不含格子下标或碰障计算。寻路生产代码只改 NavigationGrid 一个类，无本车依赖。两个目录合计少一个文件，不保留旧类、接口或转发层 |
-| F3、F5 | `RoutePlannerTest` 保留负坐标平移与贴墙转角断言，删除匿名实现。读同一图分别传零原点和 (−16.125, −3.125) m。复跑 `FieldGridTest` 的端点、擦角和反向线段，以及 `FieldTest` 的点到线段距离 | 格心、同格、转角提示和穿岛拒绝一致。轨迹还原后耗时、起中末位姿与速度一致。磨圆切入障碍时采用原折线。格线两侧、零长度和擦角不漏判。图不可用时不创建搜索线程 |
+| F3、F5 | `RoutePlannerTest` 保留负坐标平移与贴墙转角断言，删除匿名实现。读同一图分别传零原点和 (−16.125, −3.125) m。复跑 `FieldMapTest` 的端点、擦角和反向线段，以及 `FieldTest` 的点到线段距离 | 格心、同格、转角提示和穿岛拒绝一致。轨迹还原后耗时、起中末位姿与速度一致。磨圆切入障碍时采用原折线。格线两侧、零长度和擦角不漏判。图不可用时不创建搜索线程 |
 | F6 | `DriveResponseTest` 从 (4, 2, 0°) 传 `grid::isSegmentFree`。按[四图对照](research.md#谁在查哪条线)拆开原本一律拒绝的用例 | 反馈与定位正常时 2025 前进与 2026 定角、前进可进入 RUNNING，取消后停车。2024 前进因左侧受阻返回 NOT_READY，同位后退可启动。错图和训练场前方受阻均拒绝且无新运动请求。正常启动用例独立于零写入断言。保持漂移、反馈失效、超时和取消停车用例 |
 
 ## 用户实际入口

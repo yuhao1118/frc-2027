@@ -32,7 +32,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 桌面与实车打包都用 `stageDeploy` 准备的 `build/run/<场地>/src/main/deploy/`。只把选中地图放进 `pathplanner/navgrid.json`，编辑器在其他目录留下的同名文件不参与构建。实车最终位置是 `/home/systemcore/deploy/pathplanner/navgrid.json`。回放从[日志](../../../docs/reference/logging.md#动态寻路)恢复该次定义、地图和候选。
 
-**维护和换季。** 6766 用 PathPlanner 编辑器维护训练场地图，按[实地几何](../../../simulation/fields/practice/README.md#现场怎样摆)绘制 0.20 m 栅格，墙、岛、柱外接框和坡面投影预留 0.90 m，软桩可通行。试验车 0.90 m 方形保险杠的外接圆直径约 1.27 m，动态路线绕开 1.20 m 柱门。历年原图来自 PathPlanner 发布资产，见[上游版本](../../../specs/20261224-dynamic-pathfinding/research.md)与[许可](../fieldmap/PathPlanner-License.txt)。Java 库只读选中的文件。换季先核对围栏版型、标签、图源和车身净空，再将原图放入 `src/main/fieldmap/<年份>/navgrid.json`，在 FieldDefinition 增加一项 WPILib 原生版型。核对联盟换边，有不同对称方式时调整 FieldAssembly。用[地图测试](../../test/java/frc/robot/field/FieldGridTest.java)核对格距、通行点和障碍点，启动时不抽查特征格。按需切换根构建的默认场地。策略目标在 FieldConstants 维护。桌面整场仿真另补实物几何和 `SeasonGeometry` 的对应入口，重跑双入口和回放。缺图时不能借用去年的图。
+**维护和换季。** 6766 用 PathPlanner 编辑器维护训练场地图，按[实地几何](../../../simulation/fields/practice/README.md#现场怎样摆)绘制 0.20 m 栅格，墙、岛、柱外接框和坡面投影预留 0.90 m，软桩可通行。试验车 0.90 m 方形保险杠的外接圆直径约 1.27 m，动态路线绕开 1.20 m 柱门。历年原图来自 PathPlanner 发布资产，见[上游版本](../../../specs/20261224-dynamic-pathfinding/research.md)与[许可](../fieldmap/PathPlanner-License.txt)。Java 库只读选中的文件。换季先核对围栏版型、标签、图源和车身净空，再将原图放入 `src/main/fieldmap/<年份>/navgrid.json`，在 FieldDefinition 增加一项 WPILib 原生版型。核对联盟换边，有不同对称方式时调整 FieldAssembly。用[地图测试](../../test/java/frc/robot/field/FieldMapTest.java)核对格距、通行点和障碍点，启动时不抽查特征格。按需切换根构建的默认场地。策略目标在 FieldConstants 维护。桌面整场仿真另补实物几何和 `SeasonGeometry` 的对应入口，重跑双入口和回放。缺图时不能借用去年的图。
 
 ## 三桩练习
 
