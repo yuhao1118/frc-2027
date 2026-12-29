@@ -14,11 +14,19 @@ import java.util.concurrent.TimeUnit;
 
 final class Gradle {
   enum Task {
-    QUERY,
-    COMPILE,
-    BUILD,
-    SIM,
-    DEPLOY
+    QUERY("正在准备工程，首次下载和编译可能需要几分钟", ""),
+    COMPILE("正在编译", "编译通过"),
+    BUILD("正在构建与测试", "构建通过"),
+    SIM("正在启动仿真", "仿真已退出"),
+    DEPLOY("正在下载，请勿关闭终端", "下载完成，请核对驾驶站");
+
+    final String running;
+    final String completed;
+
+    Task(String running, String completed) {
+      this.running = running;
+      this.completed = completed;
+    }
   }
 
   record Project(
@@ -27,11 +35,10 @@ final class Gradle {
       List<String> teams,
       String team,
       boolean canDeploy,
-      Map<String, String> overrides) {
+      List<String> overrides) {
     static Project read(Map<String, String> values) {
-      if (!values
-          .keySet()
-          .containsAll(List.of("worlds", "world", "teams", "team", "target", "debug"))) {
+      var required = List.of("worlds", "world", "teams", "team", "target", "debug", "overrides");
+      if (!values.keySet().containsAll(required)) {
         throw new IllegalArgumentException("工程选项不完整，按 R 重新读取");
       }
       var worlds = List.of(values.get("worlds").split(","));
@@ -43,18 +50,28 @@ final class Gradle {
           || teams.stream().anyMatch(t -> !t.matches("[0-9]+"))) {
         throw new IllegalArgumentException("工程返回了无效场地或队号，请检查地图和项目设置");
       }
-      var overrides = new HashMap<String, String>();
-      values.forEach(
-          (key, value) -> {
-            if (key.startsWith("override.")) {
-              overrides.put(key.substring("override.".length()), value);
-            }
-          });
+      String names = values.get("overrides");
+      List<String> overrides = names.isEmpty() ? List.of() : List.of(names.split(","));
       boolean available =
           teams.contains(team)
               && values.get("target").equals("systemcore")
               && values.get("debug").equals("false");
-      return new Project(worlds, world, teams, team, available, Map.copyOf(overrides));
+      return new Project(worlds, world, teams, team, available, overrides);
+    }
+
+    void checkManualInput(String id, String input) {
+      checkWorld(id);
+      if (!List.of("gui", "ds").contains(input)) {
+        throw new IllegalArgumentException("请选择驾驶方式");
+      }
+      for (var key : List.of("scenario", "condition", "loadTiming", "externalRunConfiguration")) {
+        if (overrides.contains(key)) {
+          throw new IllegalArgumentException("手动驾驶前请清除工程属性 " + key);
+        }
+      }
+      if (!id.equals("practice") && overrides.contains("frameClearanceMm")) {
+        throw new IllegalArgumentException("请先清除工程属性 frameClearanceMm，年度场地不支持梁高");
+      }
     }
 
     void checkWorld(String id) {
@@ -85,11 +102,12 @@ final class Gradle {
     return new Gradle(Task.QUERY, "-I", "launcher/query/options.gradle", ":launcherInfo");
   }
 
-  static Gradle compile(boolean full) {
-    if (full) {
-      return new Gradle(Task.BUILD, "build");
-    }
+  static Gradle compile() {
     return new Gradle(Task.COMPILE, ":compileJava");
+  }
+
+  static Gradle build() {
+    return new Gradle(Task.BUILD, "build");
   }
 
   static Gradle deploy(Project project, String team, String world) {
@@ -106,67 +124,49 @@ final class Gradle {
       String world,
       List<String> pose,
       Map<String, String> overrides) {
-    project.checkWorld(world);
-    if (!List.of("gui", "ds").contains(input)) {
-      throw new IllegalArgumentException("请选择驾驶方式");
-    }
-    for (var key : List.of("scenario", "condition", "loadTiming", "externalRunConfiguration")) {
-      if (project.overrides().containsKey(key)) {
-        throw new IllegalArgumentException("手动驾驶前请清除工程属性 " + key);
-      }
-    }
+    project.checkManualInput(world, input);
     var flags =
         new ArrayList<>(List.of("--no-daemon", ":run", "-PsimInput=" + input, "-Pworld=" + world));
+
     if (!pose.isEmpty()) {
       if (pose.size() != 3) {
         throw new IllegalArgumentException("请填写 X、Y、朝向");
       }
       for (var value : pose) {
-        number("X、Y 和朝向", value);
+        checkNumber("X、Y 和朝向", value);
       }
       flags.add("-Dfrc.sim.pose=" + String.join(",", pose));
     }
-    if (overrides.containsKey("wheelGrip")) {
-      double grip = number("抓地倍率", overrides.get("wheelGrip"));
-      if (grip <= 0 || grip > 1) {
-        throw new IllegalArgumentException("抓地倍率应大于 0 且不超过 1");
+
+    // 数值范围和轮胎、车梁之间的约束由 WorldOptions 一次校验。
+    for (String key : List.of("wheelGrip", "wheelWearMm", "frameClearanceMm")) {
+      String value = overrides.get(key);
+      if (value == null || (key.equals("frameClearanceMm") && !world.equals("practice"))) {
+        continue;
       }
-      flags.add("-PwheelGrip=" + overrides.get("wheelGrip"));
+      checkNumber(key, value);
+      flags.add("-P" + key + "=" + value);
     }
-    if (overrides.containsKey("wheelWearMm")) {
-      double wear = number("轮胎磨损", overrides.get("wheelWearMm"));
-      if (wear < 0 || wear > 5) {
-        throw new IllegalArgumentException("轮胎磨损应在 0 到 5 mm 之间");
-      }
-      flags.add("-PwheelWearMm=" + overrides.get("wheelWearMm"));
-    }
-    if (world.equals("practice") && overrides.containsKey("frameClearanceMm")) {
-      double clearance = number("新轮梁高", overrides.get("frameClearanceMm"));
-      String wear = overrides.getOrDefault("wheelWearMm", project.overrides().get("wheelWearMm"));
-      if (clearance <= 0 || (wear != null && clearance <= number("轮胎磨损", wear))) {
-        throw new IllegalArgumentException("新轮梁高必须大于轮胎磨损量");
-      }
-      flags.add("-PframeClearanceMm=" + overrides.get("frameClearanceMm"));
-    } else if (!world.equals("practice") && project.overrides().containsKey("frameClearanceMm")) {
-      throw new IllegalArgumentException("请先清除工程属性 frameClearanceMm，年度场地不支持梁高");
-    }
-    if (overrides.containsKey("battery")) {
-      String model = overrides.get("battery");
+
+    String model = overrides.get("battery");
+    if (model != null) {
       if (!List.of("agm", "wpilib").contains(model)) {
         throw new IllegalArgumentException("请选择电池模型");
       }
       flags.add("-Pbattery=" + model);
     }
-    if (overrides.containsKey("frc.sim.vision.streams")) {
-      String streams = overrides.get("frc.sim.vision.streams");
+    String streams = overrides.get("frc.sim.vision.streams");
+    if (streams != null) {
       if (!List.of("true", "false").contains(streams)) {
         throw new IllegalArgumentException("请选择相机视频流开关");
       }
       flags.add("-Dfrc.sim.vision.streams=" + streams);
     }
-    if (overrides.containsKey("frc.sim.seed")) {
+
+    String seed = overrides.get("frc.sim.seed");
+    if (seed != null) {
       try {
-        flags.add("-Dfrc.sim.seed=" + Long.parseLong(overrides.get("frc.sim.seed")));
+        flags.add("-Dfrc.sim.seed=" + Long.parseLong(seed));
       } catch (NumberFormatException invalid) {
         throw new IllegalArgumentException("随机种子应为 64 位有符号整数");
       }
@@ -174,12 +174,11 @@ final class Gradle {
     return new Gradle(Task.SIM, flags.toArray(String[]::new));
   }
 
-  private static double number(String label, String value) {
+  private static void checkNumber(String label, String value) {
     if (!value.matches("[+-]?(?:[0-9]+\\.?[0-9]*|\\.[0-9]+)")
         || !Double.isFinite(Double.parseDouble(value))) {
       throw new IllegalArgumentException(label + "需要填写有限数值");
     }
-    return Double.parseDouble(value);
   }
 
   String command() {
@@ -206,7 +205,7 @@ final class Gradle {
   private volatile boolean finished;
   private volatile boolean ready;
   private long startTime;
-  String result = "";
+  private String result = "";
   boolean success;
 
   synchronized List<String> output() {
@@ -231,7 +230,10 @@ final class Gradle {
       int split = line.indexOf('=');
       metadata.put(line.substring(9, split), line.substring(split + 1));
     }
-    if (firstError.isBlank()
+    // WPILib 构造机器人失败时，Gradle 仍可能正常退出。保留原始异常说明。
+    if (task == Task.SIM && line.contains("Unhandled exception instantiating robot")) {
+      firstError = line.replaceFirst("^.*?Exception: ", "");
+    } else if (firstError.isBlank()
         && !line.isBlank()
         && (explainNext
             || line.contains(": error:")
@@ -260,14 +262,7 @@ final class Gradle {
     if (!busy()) {
       return result;
     }
-    String title =
-        switch (task) {
-          case QUERY -> "正在准备工程，首次下载和编译可能需要几分钟";
-          case SIM -> "正在启动仿真";
-          case DEPLOY -> "正在下载，请勿关闭终端";
-          case COMPILE -> "正在编译";
-          case BUILD -> "正在构建与测试";
-        };
+    String title = task.running;
     if (ready) {
       title = "仿真中";
     }
@@ -309,18 +304,13 @@ final class Gradle {
       }
       if (stopping) {
         result = "已停止仿真";
-      } else if (code == 0) {
-        success = true;
-        result =
-            switch (task) {
-              case QUERY -> "";
-              case SIM -> "仿真已退出";
-              case DEPLOY -> "下载完成，请核对驾驶站";
-              case COMPILE -> "编译通过";
-              case BUILD -> "构建通过";
-            };
-      } else {
+      } else if (code != 0) {
         result = "失败 (" + code + ")  " + firstError + "  按 L 查看输出";
+      } else if (task == Task.SIM && !ready) {
+        result = "仿真未启动  " + firstError + "  按 L 查看输出";
+      } else {
+        success = true;
+        result = task.completed;
       }
     } catch (IOException | RuntimeException error) {
       result = "启动或读取失败  " + error.getMessage();
@@ -345,16 +335,14 @@ final class Gradle {
   }
 
   synchronized void stopSimulation() {
-    if (task == Task.SIM && busy() && !stopping) {
-      stopping = true;
-      if (process != null) {
-        cancelClient();
-      }
+    if (task != Task.SIM || !busy() || stopping) {
+      return;
     }
-  }
-
-  // 断开本次 Wrapper 客户端，让单次 Gradle Daemon 自行取消 JavaExec。
-  private void cancelClient() {
+    stopping = true;
+    if (process == null) {
+      return;
+    }
+    // 断开本次 Wrapper 客户端，让单次 Gradle Daemon 自行取消 JavaExec。
     children = process.descendants().toList();
     if (WINDOWS) {
       // gradlew.bat 由 cmd /d 启动，直接子进程是 java -jar gradle-wrapper.jar。

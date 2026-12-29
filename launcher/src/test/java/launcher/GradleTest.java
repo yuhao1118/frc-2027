@@ -26,6 +26,7 @@ class GradleTest {
     data.put("team", "12429");
     data.put("target", "systemcore");
     data.put("debug", "false");
+    data.put("overrides", "");
   }
 
   private static void assertCommand(Gradle task, String args) {
@@ -45,15 +46,14 @@ class GradleTest {
   @Test
   void readsEffectiveChoicesAndKeepsOtherTasksIndependent() {
     assertCommand(Gradle.query(), "-I launcher/query/options.gradle :launcherInfo");
-    data.put("override.frc.sim.pose", "5,4,90");
-    data.put("override.wheelWearMm", "2");
+    data.put("overrides", "frc.sim.pose,wheelWearMm");
     var project = Project.read(data);
     assertEquals("2025", project.world());
     assertEquals("12429", project.team());
-    assertEquals(Map.of("frc.sim.pose", "5,4,90", "wheelWearMm", "2"), project.overrides());
+    assertEquals(List.of("frc.sim.pose", "wheelWearMm"), project.overrides());
     assertCommand(Gradle.deploy(project, "6766", "2026"), ":deploy -PteamNumber=6766 -Pworld=2026");
-    assertCommand(Gradle.compile(false), ":compileJava");
-    assertCommand(Gradle.compile(true), "build");
+    assertCommand(Gradle.compile(), ":compileJava");
+    assertCommand(Gradle.build(), "build");
     data.remove("debug");
     assertThrows(IllegalArgumentException.class, () -> Project.read(data));
   }
@@ -99,64 +99,52 @@ class GradleTest {
   @ParameterizedTest
   @ValueSource(strings = {"0", "-9223372036854775808", "9223372036854775807"})
   void annualFieldDropsOnlyFrameHeightAndPreservesLongSeed(String seed) {
-    var options = new HashMap<String, String>();
-    options.put("wheelGrip", "1");
-    options.put("wheelWearMm", "0");
-    options.put("frameClearanceMm", "100");
-    options.put("battery", "agm");
-    options.put("frc.sim.vision.streams", "true");
-    options.put("frc.sim.seed", seed);
+    var options = Map.of("frameClearanceMm", "100", "battery", "agm", "frc.sim.seed", seed);
     assertCommand(
         Gradle.simulate(Project.read(data), "ds", "2025", List.of(), options),
-        "--no-daemon :run -PsimInput=ds -Pworld=2025 -PwheelGrip=1 -PwheelWearMm=0"
-            + " -Pbattery=agm -Dfrc.sim.vision.streams=true -Dfrc.sim.seed="
-            + seed);
+        "--no-daemon :run -PsimInput=ds -Pworld=2025 -Pbattery=agm -Dfrc.sim.seed=" + seed);
+  }
+
+  @Test
+  void leavesPhysicalLimitsToWorldOptions() {
+    var options = Map.of("wheelGrip", "1.1", "wheelWearMm", "6", "frameClearanceMm", "2");
+    assertCommand(
+        Gradle.simulate(Project.read(data), "gui", "practice", List.of(), options),
+        "--no-daemon :run -PsimInput=gui -Pworld=practice"
+            + " -PwheelGrip=1.1 -PwheelWearMm=6 -PframeClearanceMm=2");
   }
 
   @ParameterizedTest
   @CsvSource({
-    "wheelGrip,0",
-    "wheelGrip,1.1",
-    "wheelWearMm,-1",
-    "wheelWearMm,6",
-    "frameClearanceMm,0",
+    "wheelGrip,NaN",
+    "wheelWearMm,1&echo",
+    "frameClearanceMm,1.2.3",
     "battery,agm & :deploy",
     "frc.sim.vision.streams,yes",
     "frc.sim.seed,9223372036854775808",
-    "frc.sim.seed,-9223372036854775809",
     "frc.sim.seed,1.5"
   })
-  void rejectsInvalidAdvancedValue(String key, String value) {
-    var options = Map.of(key, value);
+  void rejectsInvalidAdvancedFormat(String key, String value) {
+    var project = Project.read(data);
     assertThrows(
         IllegalArgumentException.class,
-        () -> Gradle.simulate(Project.read(data), "gui", "practice", List.of(), options));
+        () -> Gradle.simulate(project, "gui", "practice", List.of(), Map.of(key, value)));
   }
 
-  @Test
-  void rejectsInheritedConflictsAndInsufficientClearance() {
-    for (var key :
-        List.of(
-            "scenario",
-            "condition",
-            "loadTiming",
-            "externalRunConfiguration",
-            "frameClearanceMm")) {
-      data.put("override." + key, "1");
-      var project = Project.read(data);
-      assertThrows(
-          IllegalArgumentException.class,
-          () -> Gradle.simulate(project, "gui", "2025", List.of(), Map.of()),
-          key);
-      data.remove("override." + key);
-    }
-    data.put("override.wheelWearMm", "2");
-    for (var height : List.of("1", "2")) {
-      var options = Map.of("frameClearanceMm", height);
-      assertThrows(
-          IllegalArgumentException.class,
-          () -> Gradle.simulate(Project.read(data), "ds", "practice", List.of(), options));
-    }
+  @ParameterizedTest
+  @CsvSource({
+    "scenario",
+    "condition",
+    "loadTiming",
+    "externalRunConfiguration",
+    "frameClearanceMm"
+  })
+  void rejectsInheritedConflicts(String key) {
+    data.put("overrides", key);
+    var project = Project.read(data);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Gradle.simulate(project, "gui", "2025", List.of(), Map.of()));
   }
 
   @Test
@@ -166,7 +154,6 @@ class GradleTest {
         List.of(
             List.of("1", "2"),
             List.of("", "2", "0"),
-            List.of("NaN", "2", "0"),
             List.of("1", "Infinity", "0"),
             List.of("1", "2", "0 & :deploy"))) {
       assertThrows(

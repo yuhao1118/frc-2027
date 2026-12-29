@@ -24,7 +24,6 @@ final class Screen {
   private final Display display;
   private final List<Hit> targets = new ArrayList<>();
   private final List<AttributedString> lines = new ArrayList<>();
-  private List<AttributedString> previous = List.of();
   private int width;
   private int logHeight;
   private int logEnd;
@@ -56,10 +55,11 @@ final class Screen {
   }
 
   void scroll(int direction) {
-    if (open) {
-      int step = Math.max(1, logHeight - 1);
-      logEnd = Math.max(logHeight, Math.min(totalLines, logEnd) - step * direction);
+    if (!open) {
+      return;
     }
+    int step = Math.max(1, logHeight - 1);
+    logEnd = Math.max(logHeight, Math.min(totalLines, logEnd) - step * direction);
   }
 
   boolean tooSmall() {
@@ -68,7 +68,7 @@ final class Screen {
 
   void draw(Launcher app, Gradle job) {
     var size = terminal.getSize();
-    int height = Math.max(1, size.getRows());
+    int height = size.getRows();
     width = Math.max(1, size.getColumns() - 1);
     lines.clear();
     targets.clear();
@@ -77,77 +77,77 @@ final class Screen {
       add("请放大终端至 44 列、12 行");
     } else {
       boolean sidebar = width >= 72 && height >= 18;
-      var header =
-          new AttributedStringBuilder().append(" >_ ", ACCENT).append("frc-2027  ", PLAIN.bold());
-      header.append("─".repeat(width - header.columnLength()));
-      add(header);
-      if (!sidebar) {
-        var nav = new AttributedStringBuilder();
-        for (Page page : Page.values()) {
-          tab(nav, app, page);
-        }
-        add(nav);
-      }
+      header(app, sidebar);
+      // 留出输出栏和两行按键提示，展开日志时至少还能看到三行表单。
+      int room = height - lines.size() - 5;
       logHeight = 0;
       if (open) {
-        logHeight = Math.min(Math.min(12, height / 3), height - lines.size() - 8);
+        logHeight = Math.min(Math.min(12, height / 3), room - 3);
       }
-      int room = height - lines.size() - logHeight - 5;
-      form(app, job, room, sidebar);
-      add("─".repeat(width));
-      var summary = new AttributedStringBuilder();
-      String label = " ▸ Gradle 输出  L ";
-      if (open) {
-        label = " ▾ Gradle 输出  L ";
-      }
-      link(summary, label, PLAIN.bold(), this::toggleLog);
-      String message = job.status();
-      if (app.previewing) {
-        message = "";
-      }
-      if (!app.message.isEmpty() && !job.busy()) {
-        message = app.message;
-      } else if (app.previewing && app.project != null) {
-        if (app.page == Page.ROBOT && !app.project.canDeploy()) {
-          message = "请核对 SystemCore 目标、队号及调试设置";
-        } else if (app.page == Page.SIM && !app.project.overrides().isEmpty()) {
-          message = "工程已设置 " + String.join(", ", app.project.overrides().keySet());
-        }
-      }
-      summary.append("  " + message);
-      add(summary);
-      if (open) {
-        logs(app.log());
-      }
-      add("─".repeat(width));
+      form(app, job, room - logHeight, sidebar);
+      output(app, job);
       help(app, job);
     }
     display.resize(size);
-    if (!lines.equals(previous)) {
-      display.update(lines, -1);
-      previous = List.copyOf(lines);
+    display.update(lines, -1);
+  }
+
+  private void header(Launcher app, boolean sidebar) {
+    var title =
+        new AttributedStringBuilder().append(" >_ ", ACCENT).append("frc-2027  ", PLAIN.bold());
+    add(title.append("─".repeat(width - title.columnLength())));
+    if (sidebar) {
+      return;
     }
+    var nav = new AttributedStringBuilder();
+    for (Page page : Page.values()) {
+      tab(nav, app, page);
+    }
+    add(nav);
+  }
+
+  private void output(Launcher app, Gradle job) {
+    String divider = "─".repeat(width);
+    add(divider);
+    var summary = new AttributedStringBuilder();
+    String label = open ? " ▾ Gradle 输出  L " : " ▸ Gradle 输出  L ";
+    link(summary, label, PLAIN.bold(), this::toggleLog);
+    add(summary.append("  ").append(message(app, job)));
+    if (open) {
+      logs(app.log());
+    }
+    add(divider);
+  }
+
+  private static String message(Launcher app, Gradle job) {
+    if (!app.message.isEmpty() && !job.busy()) {
+      return app.message;
+    }
+    if (!app.previewing) {
+      return job.status();
+    }
+    if (app.project == null) {
+      return "";
+    }
+    if (app.page == Page.ROBOT && !app.project.canDeploy()) {
+      return "请核对 SystemCore 目标、队号及调试设置";
+    }
+    if (app.page == Page.SIM && !app.project.overrides().isEmpty()) {
+      return "工程已设置 " + String.join(", ", app.project.overrides());
+    }
+    return "";
   }
 
   private void help(Launcher app, Gradle job) {
-    if (width < 55) {
-      if (app.edit != null) {
-        add(" Enter 完成   Esc 取消   Ctrl+U 清空");
-      } else if (job.busy()) {
-        add(" L 收放输出");
-      } else {
-        add(" ↑↓ 移动  ←→ 选  Enter 确定  Q 退  R 重读");
-      }
-    } else if (app.edit != null) {
-      add(" 输入数值    Enter 完成    Esc 取消    Ctrl+U 清空");
-    } else if (job.busy()) {
-      if (job.task == Task.SIM) {
-        add(" Enter 停止仿真    L 收放输出");
-      } else {
-        add(" L 收放输出");
-      }
+    boolean busy = job.busy();
+    if (app.edit != null) {
+      hint(" 输入数值    Enter 完成    Esc 取消    Ctrl+U 清空", " Enter 完成   Esc 取消   Ctrl+U 清空");
+    } else if (busy && job.task == Task.SIM) {
+      hint(" Enter 停止仿真    L 收放输出", " L 收放输出");
+    } else if (busy) {
+      add(" L 收放输出");
     } else {
-      add(" ↑↓ 移动   ←→ 选择   Enter 确定   Q 退出   R 重读工程");
+      hint(" ↑↓ 移动   ←→ 选择   Enter 确定   Q 退出   R 重读工程", " ↑↓ 移动  ←→ 选  Enter 确定  Q 退  R 重读");
     }
     if (open) {
       add(" PgUp/PgDn 翻页    C 复制    " + Math.min(logEnd, totalLines) + " / " + totalLines);
@@ -158,22 +158,22 @@ final class Screen {
     }
   }
 
+  private void hint(String full, String compact) {
+    String text = width < 55 ? compact : full;
+    add(text);
+  }
+
   private void form(Launcher app, Gradle job, int room, boolean sidebar) {
     var rows = app.rows();
     int offset = Math.max(0, Math.min(rows.indexOf(app.focus) - room / 2, rows.size() - room));
-    int gap = 1;
-    if (room >= rows.size() * 2 + 1) {
-      gap = 2;
-    }
-    int top = 0;
-    if (rows.size() < room) {
-      top = 1;
-    }
+    int gap = room >= rows.size() * 2 + 1 ? 2 : 1;
+    int top = rows.size() < room ? 1 : 0;
+    var pages = Page.values();
     for (int i = 0; i < room; i++) {
       var line = new AttributedStringBuilder();
       if (sidebar) {
-        if (i == 1 || i == 3 || i == 5) {
-          tab(line, app, Page.values()[i / 2]);
+        if (i % 2 == 1 && i / 2 < pages.length) {
+          tab(line, app, pages[i / 2]);
         }
         pad(line, 18);
         line.append("│ ");
@@ -187,55 +187,42 @@ final class Screen {
   }
 
   private void tab(AttributedStringBuilder line, Launcher app, Page page) {
-    var style = PLAIN;
-    if (page == app.page) {
-      style = SELECTED;
-    }
+    var style = page == app.page ? SELECTED : PLAIN;
     String title = " " + (page.ordinal() + 1) + " " + page.title + " ";
     line.append(" ");
-    if (locked) {
-      line.append(title, style);
-    } else {
-      link(line, title, style, () -> app.page(page));
-    }
+    option(line, title, style, () -> app.page(page));
   }
 
   private void field(AttributedStringBuilder line, Launcher app, Gradle job, Row row) {
     boolean focused = row == app.focus;
-    if (focused) {
-      line.append(" > ", ACCENT);
-    } else {
-      line.append("   ");
+    var style = focused ? ACCENT : PLAIN;
+    String marker = focused ? " > " : "   ";
+    line.append(marker, style);
+    Runnable activate = () -> app.activate(row);
+    if (row == Row.ACTION) {
+      String title = "  " + app.action() + "  ";
+      if (app.edit != null || (locked && job.task != Task.SIM)) {
+        line.append(title, PLAIN.faint());
+      } else {
+        link(line, title, SELECTED, activate);
+      }
+      return;
+    }
+    if (row == Row.ADVANCED) {
+      String arrow = app.expanded ? "▾ " : "▸ ";
+      String title = arrow + row.label;
+      int count = app.overrides().size();
+      if (count > 0) {
+        title += "  " + count + " 项已修改";
+      }
+      option(line, title, PLAIN.bold(), activate);
+      return;
+    }
+    if (row == Row.RESET) {
+      option(line, row.label, PLAIN.bold(), activate);
+      return;
     }
     int start = line.columnLength();
-    if (row == Row.ACTION) {
-      if (app.edit != null || (locked && job.task != Task.SIM)) {
-        line.append("  " + app.action() + "  ", PLAIN.faint());
-      } else {
-        link(line, "  " + app.action() + "  ", SELECTED, () -> app.activate(row));
-      }
-      return;
-    }
-    if (row == Row.ADVANCED || row == Row.RESET) {
-      String label = row.label;
-      if (row == Row.ADVANCED) {
-        String mark = "▸ ";
-        if (app.expanded) {
-          mark = "▾ ";
-        }
-        label = mark + label;
-        int count = app.overrides().size();
-        if (count > 0) {
-          label += "  " + count + " 项已修改";
-        }
-      }
-      option(line, label, PLAIN.bold(), () -> app.activate(row));
-      return;
-    }
-    var style = PLAIN;
-    if (focused) {
-      style = ACCENT;
-    }
     line.append(row.label, style);
     pad(line, start + 12);
     if (row.numeric()) {
@@ -244,14 +231,19 @@ final class Screen {
         text = app.edit + "▏";
         style = SELECTED;
       } else if (text.isEmpty()) {
-        text = "默认";
-        if (row == Row.X || row == Row.Y || row == Row.YAW) {
-          text = "输入数值";
-        }
+        text =
+            switch (row) {
+              case X, Y, YAW -> "输入数值";
+              default -> "默认";
+            };
       }
-      option(line, " " + text + " ", style.underline(), () -> app.activate(row));
-      return;
+      option(line, " " + text + " ", style.underline(), activate);
+    } else {
+      choices(line, app, row);
     }
+  }
+
+  private void choices(AttributedStringBuilder line, Launcher app, Row row) {
     var choices = app.choices(row);
     if (choices.isEmpty()) {
       line.append(" …");
@@ -271,14 +263,9 @@ final class Screen {
       option(line, " › ", ACCENT, () -> app.select(row, after));
       return;
     }
+    var selected = app.focus == row ? SELECTED : PLAIN.bold().underline();
     for (var choice : choices) {
-      style = PLAIN;
-      if (current.equals(choice)) {
-        style = PLAIN.bold().underline();
-        if (focused) {
-          style = SELECTED;
-        }
-      }
+      var style = current.equals(choice) ? selected : PLAIN;
       option(line, " " + label(choice) + " ", style, () -> app.select(row, choice));
     }
   }
@@ -308,21 +295,22 @@ final class Screen {
 
   private void logs(List<String> output) {
     var wrapped = new ArrayList<AttributedString>();
+    int columns = width - 2;
     for (String line : output) {
-      if (line.startsWith("$ ")) {
-        // 按参数换行，保留原始命令供复制。
-        var command = new AttributedStringBuilder();
-        for (var token : line.split(" ")) {
-          if (command.columnLength() + token.length() + 1 > width - 2) {
-            wrapped.addAll(command.columnSplitLength(width - 2));
-            command = new AttributedStringBuilder();
-          }
-          command.append(token).append(" ");
-        }
-        wrapped.addAll(command.columnSplitLength(width - 2));
-      } else {
-        wrapped.addAll(new AttributedString(line).columnSplitLength(width - 2));
+      if (!line.startsWith("$ ")) {
+        wrapped.addAll(new AttributedString(line).columnSplitLength(columns));
+        continue;
       }
+      // 按参数换行，保留原始命令供复制。
+      var command = new AttributedStringBuilder();
+      for (var token : line.split(" ")) {
+        if (command.columnLength() + token.length() + 1 > columns) {
+          wrapped.addAll(command.columnSplitLength(columns));
+          command = new AttributedStringBuilder();
+        }
+        command.append(token).append(" ");
+      }
+      wrapped.addAll(command.columnSplitLength(columns));
     }
     totalLines = wrapped.size();
     if (logEnd >= totalLines) {
@@ -330,12 +318,11 @@ final class Screen {
     }
     int end = Math.min(totalLines, logEnd);
     int start = Math.max(0, end - logHeight);
-    for (int i = 0; i < logHeight; i++) {
-      if (start + i < end) {
-        add(" " + wrapped.get(start + i));
-      } else {
-        add("");
-      }
+    for (var line : wrapped.subList(start, end)) {
+      add(" " + line);
+    }
+    for (int i = end - start; i < logHeight; i++) {
+      add("");
     }
   }
 

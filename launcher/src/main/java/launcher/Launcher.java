@@ -17,7 +17,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.EnumMap;
-import java.util.LinkedHashMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import launcher.Gradle.Project;
@@ -63,10 +63,12 @@ public final class Launcher {
 
     final String label;
     final List<String> choices;
+    final String initial;
 
     Row(String label, String... choices) {
       this.label = label;
       this.choices = List.of(choices);
+      initial = this.choices.isEmpty() ? "" : this.choices.getFirst();
     }
 
     boolean numeric() {
@@ -77,10 +79,14 @@ public final class Launcher {
     }
   }
 
+  private static final List<Row> ADVANCED_FIELDS =
+      List.of(Row.GRIP, Row.WEAR, Row.CLEARANCE, Row.BATTERY, Row.STREAMS, Row.SEED);
+
   private final Map<Row, String> values = new EnumMap<>(Row.class);
+  private final Terminal terminal;
   private final Screen screen;
   private volatile Gradle job;
-  private boolean handled;
+  private boolean completionHandled;
   boolean previewing;
   private boolean exit;
   Page page = Page.SIM;
@@ -102,7 +108,7 @@ public final class Launcher {
       }
       try (var terminal =
           TerminalBuilder.builder().system(true).provider("ffm").dumb(false).build()) {
-        new Launcher(terminal).run(terminal);
+        new Launcher(terminal).run();
       }
     } catch (IOException | IllegalStateException error) {
       System.err.println("无法打开工作台  " + error.getMessage());
@@ -111,10 +117,11 @@ public final class Launcher {
   }
 
   private Launcher(Terminal terminal) {
+    this.terminal = terminal;
     screen = new Screen(terminal);
   }
 
-  private void run(Terminal terminal) {
+  private void run() {
     var input = new BindingReader(terminal.reader());
     var keys = keys();
     var saved = terminal.enterRawMode();
@@ -132,7 +139,7 @@ public final class Launcher {
       String status = "";
       var size = terminal.getSize();
       while (!exit) {
-        if (!job.busy() && !handled) {
+        if (!completionHandled && !job.busy()) {
           finish();
           dirty = true;
         }
@@ -161,9 +168,7 @@ public final class Launcher {
         dirty = true;
         if (key.equals("mouse")) {
           mouse(terminal.readMouseEvent(input::readCharacter, input.getLastBinding()));
-        } else if (!screen.tooSmall()
-            || key.equals("interrupt")
-            || input.getLastBinding().equalsIgnoreCase("q")) {
+        } else if (!screen.tooSmall() || key.equals("interrupt") || key.equals("quit")) {
           key(key, input.getLastBinding());
         }
       }
@@ -195,6 +200,10 @@ public final class Launcher {
     keys.bind("interrupt", "\003");
     keys.bind("erase", "\b", "\177");
     keys.bind("clear", "\025");
+    keys.bind("log", "l", "L");
+    keys.bind("copy", "c", "C");
+    keys.bind("quit", "q", "Q");
+    keys.bind("reload", "r", "R");
     keys.bind("mouse", "\033[M", "\033[<");
     return keys;
   }
@@ -212,41 +221,29 @@ public final class Launcher {
     }
     rows.add(Row.ADVANCED);
     if (expanded) {
-      rows.add(Row.GRIP);
-      rows.add(Row.WEAR);
-      if (value(Row.WORLD).equals("practice")) {
-        rows.add(Row.CLEARANCE);
+      rows.addAll(ADVANCED_FIELDS);
+      if (!value(Row.WORLD).equals("practice")) {
+        rows.remove(Row.CLEARANCE);
       }
-      rows.addAll(List.of(Row.BATTERY, Row.STREAMS, Row.SEED, Row.RESET));
+      rows.add(Row.RESET);
     }
     rows.add(Row.ACTION);
     return rows;
   }
 
   List<String> choices(Row row) {
-    if (row == Row.WORLD || row == Row.TARGET_WORLD) {
-      if (project == null) {
-        return List.of();
-      }
-      return project.worlds();
+    if (project == null) {
+      return row.choices;
     }
-    if (row == Row.TEAM) {
-      if (project == null) {
-        return List.of();
-      }
-      return project.teams();
-    }
-    return row.choices;
+    return switch (row) {
+      case WORLD, TARGET_WORLD -> project.worlds();
+      case TEAM -> project.teams();
+      default -> row.choices;
+    };
   }
 
   String value(Row row) {
-    if (values.containsKey(row)) {
-      return values.get(row);
-    }
-    if (row.choices.isEmpty()) {
-      return "";
-    }
-    return row.choices.getFirst();
+    return values.getOrDefault(row, row.initial);
   }
 
   private boolean customPose() {
@@ -254,7 +251,7 @@ public final class Launcher {
   }
 
   Map<String, String> overrides() {
-    var result = new LinkedHashMap<String, String>();
+    var result = new HashMap<String, String>();
     result.put("wheelGrip", value(Row.GRIP));
     result.put("wheelWearMm", value(Row.WEAR));
     result.put("frameClearanceMm", value(Row.CLEARANCE));
@@ -273,7 +270,10 @@ public final class Launcher {
 
   private Gradle selection() {
     if (page == Page.CHECK) {
-      return Gradle.compile(value(Row.SCOPE).equals("构建与测试"));
+      return switch (value(Row.SCOPE)) {
+        case "构建与测试" -> Gradle.build();
+        default -> Gradle.compile();
+      };
     }
     if (project == null) {
       throw new IllegalArgumentException("未读取到工程选项，按 R 重试");
@@ -281,26 +281,23 @@ public final class Launcher {
     if (page == Page.ROBOT) {
       return Gradle.deploy(project, value(Row.TEAM), value(Row.TARGET_WORLD));
     }
-    var pose = List.<String>of();
+    List<String> pose = List.of();
     if (customPose()) {
       pose = List.of(value(Row.X), value(Row.Y), value(Row.YAW));
     }
-    String driver = "gui";
-    if (value(Row.DRIVER).equals("FIRST Driver Station")) {
-      driver = "ds";
-    }
+    String driver = value(Row.DRIVER).equals("SimGUI") ? "gui" : "ds";
     return Gradle.simulate(project, driver, value(Row.WORLD), pose, overrides());
   }
 
   String action() {
-    if (job.busy() && job.task == Task.SIM) {
-      return "停止仿真";
+    if (page == Page.SIM) {
+      if (job.busy() && job.task == Task.SIM) {
+        return "停止仿真";
+      }
+      return "启动仿真";
     }
     if (page == Page.ROBOT) {
       return "下载";
-    }
-    if (page == Page.SIM) {
-      return "启动仿真";
     }
     if (value(Row.SCOPE).equals("快速编译")) {
       return "开始编译";
@@ -308,46 +305,40 @@ public final class Launcher {
     return "开始构建";
   }
 
-  String preview() {
-    try {
-      return "$ " + selection().command();
-    } catch (IllegalArgumentException error) {
-      return error.getMessage();
-    }
-  }
-
   private void start(Gradle next) {
     message = "";
     previewing = false;
     screen.follow();
-    handled = false;
+    completionHandled = false;
     job = next;
     job.start();
   }
 
   private void finish() {
-    handled = true;
+    completionHandled = true;
     if (job.task == Task.DEPLOY) {
       focus = Row.TEAM;
     }
-    if (job.task == Task.QUERY) {
-      if (!job.success) {
-        message = job.status() + "  R 重试";
-        return;
-      }
-      try {
-        project = Project.read(job.metadata);
-        values.put(Row.WORLD, project.world());
-        values.put(Row.TARGET_WORLD, project.world());
-        values.put(Row.TEAM, project.team());
-        previewing = true;
-        if (!project.world().equals("practice")) {
-          values.remove(Row.CLEARANCE);
-        }
-      } catch (IllegalArgumentException error) {
-        message = error.getMessage();
-      }
+    if (job.task != Task.QUERY) {
+      return;
     }
+    if (!job.success) {
+      message = job.status() + "  R 重试";
+      return;
+    }
+    try {
+      project = Project.read(job.metadata);
+    } catch (IllegalArgumentException error) {
+      message = error.getMessage();
+      return;
+    }
+    if (!project.world().equals("practice")) {
+      values.remove(Row.CLEARANCE);
+    }
+    values.put(Row.WORLD, project.world());
+    values.put(Row.TARGET_WORLD, project.world());
+    values.put(Row.TEAM, project.team());
+    previewing = true;
   }
 
   private void stop() {
@@ -359,66 +350,64 @@ public final class Launcher {
 
   private void key(String key, String text) {
     if (key.equals("interrupt")) {
-      if (job.busy()) {
-        stop();
-      } else {
-        exit = true;
-      }
+      exit = !job.busy();
+      job.stopSimulation();
       return;
     }
     if (edit != null) {
       editNumber(key, text);
       return;
     }
-    if (text.equalsIgnoreCase("l")) {
-      screen.toggleLog();
-    } else if (key.equals("pgup")) {
-      screen.scroll(1);
-    } else if (key.equals("pgdown")) {
-      screen.scroll(-1);
-    } else if (screen.open && text.equalsIgnoreCase("c")) {
-      copy();
-    } else if (!handled) {
-      if (key.equals("enter") && focus == Row.ACTION) {
-        stop();
-      }
-    } else if (text.equalsIgnoreCase("q")) {
-      exit = true;
-    } else if (text.equalsIgnoreCase("r")) {
-      project = null;
-      values.remove(Row.TEAM);
-      values.remove(Row.WORLD);
-      values.remove(Row.TARGET_WORLD);
-      focus = rows().getFirst();
-      start(Gradle.query());
-    } else if (focus.numeric() && text.matches("[0-9+.\\-]")) {
-      edit = text;
-    } else if (text.matches("[123]")) {
-      page(Page.values()[Integer.parseInt(text) - 1]);
-    } else {
-      navigate(key);
+    switch (key) {
+      case "log" -> screen.toggleLog();
+      case "pgup" -> screen.scroll(1);
+      case "pgdown" -> screen.scroll(-1);
+      case "copy" -> copyLog();
+      case "enter" -> activate(focus);
+      default -> formKey(key, text);
     }
   }
 
-  private void navigate(String key) {
-    var rows = rows();
+  private void formKey(String key, String text) {
+    if (!completionHandled) {
+      return;
+    }
     switch (key) {
-      case "up" -> focus = rows.get(Math.floorMod(rows.indexOf(focus) - 1, rows.size()));
-      case "down" -> focus = rows.get((rows.indexOf(focus) + 1) % rows.size());
-      case "left", "right" -> {
-        var choices = choices(focus);
-        if (!choices.isEmpty()) {
-          int offset = 1;
-          if (key.equals("left")) {
-            offset = -1;
-          }
-          int index = Math.floorMod(choices.indexOf(value(focus)) + offset, choices.size());
-          select(focus, choices.get(index));
-        } else if (focus == Row.ADVANCED) {
-          expanded = key.equals("right");
+      case "quit" -> exit = true;
+      case "reload" -> {
+        project = null;
+        values.keySet().removeAll(List.of(Row.TEAM, Row.WORLD, Row.TARGET_WORLD));
+        focus = rows().getFirst();
+        start(Gradle.query());
+      }
+      case "up" -> move(-1);
+      case "down" -> move(1);
+      case "left" -> cycle(-1);
+      case "right" -> cycle(1);
+      case "text" -> {
+        if (focus.numeric() && text.matches("[0-9+.\\-]")) {
+          edit = text;
+        } else if (text.matches("[123]")) {
+          page(Page.values()[Integer.parseInt(text) - 1]);
         }
       }
-      case "enter" -> activate(focus);
+    }
+  }
+
+  private void move(int step) {
+    var rows = rows();
+    focus = rows.get(Math.floorMod(rows.indexOf(focus) + step, rows.size()));
+  }
+
+  private void cycle(int step) {
+    if (focus == Row.ADVANCED) {
+      expanded = step > 0;
+      return;
+    }
+    var choices = choices(focus);
+    if (!choices.isEmpty()) {
+      int index = Math.floorMod(choices.indexOf(value(focus)) + step, choices.size());
+      select(focus, choices.get(index));
     }
   }
 
@@ -435,11 +424,8 @@ public final class Launcher {
         values.put(focus, edit);
         edit = null;
         changed();
-        if (key.equals("up")) {
-          navigate("up");
-        } else {
-          navigate("down");
-        }
+        int step = key.equals("up") ? -1 : 1;
+        move(step);
       }
       case "text" -> {
         if (edit.length() < 32 && text.matches("[0-9+.\\-]")) {
@@ -471,52 +457,61 @@ public final class Launcher {
   }
 
   List<String> log() {
-    if (previewing) {
-      return List.of(preview());
+    if (!previewing) {
+      return job.output();
     }
-    return job.output();
+    try {
+      return List.of("$ " + selection().command());
+    } catch (IllegalArgumentException error) {
+      return List.of(error.getMessage());
+    }
   }
 
   void activate(Row row) {
+    // 子进程可能在等按键时退出。等 finish 移走下载焦点后才接受下一次动作。
+    if (!completionHandled) {
+      if (row == Row.ACTION) {
+        job.stopSimulation();
+      }
+      return;
+    }
     focus = row;
     if (row.numeric()) {
       edit = value(row);
-    } else if (row == Row.ADVANCED) {
-      expanded = !expanded;
-    } else if (row == Row.RESET) {
-      for (var option :
-          List.of(Row.GRIP, Row.WEAR, Row.CLEARANCE, Row.BATTERY, Row.STREAMS, Row.SEED)) {
-        values.remove(option);
+      return;
+    }
+    switch (row) {
+      case ADVANCED -> expanded = !expanded;
+      case RESET -> {
+        values.keySet().removeAll(ADVANCED_FIELDS);
+        changed();
       }
-      changed();
-    } else if (row == Row.ACTION) {
-      // 子进程可能在等按键时退出。等 finish 移走下载焦点后，才接受下一次操作。
-      if (!handled) {
-        stop();
-        return;
-      }
-      try {
-        start(selection());
-      } catch (IllegalArgumentException error) {
-        message = error.getMessage();
-      }
+      case ACTION -> startSelection();
+    }
+  }
+
+  private void startSelection() {
+    try {
+      start(selection());
+    } catch (IllegalArgumentException error) {
+      message = error.getMessage();
     }
   }
 
   private void mouse(MouseEvent event) {
     if (event.getType() == MouseEvent.Type.Wheel) {
-      if (event.getButton() == MouseEvent.Button.WheelUp) {
-        screen.scroll(1);
-      } else {
-        screen.scroll(-1);
-      }
+      int direction = event.getButton() == MouseEvent.Button.WheelUp ? 1 : -1;
+      screen.scroll(direction);
     } else if (event.getType() == MouseEvent.Type.Pressed
         && event.getButton() == MouseEvent.Button.Button1) {
       screen.click(event.getX(), event.getY());
     }
   }
 
-  private void copy() {
+  private void copyLog() {
+    if (!screen.open) {
+      return;
+    }
     try {
       var content = new StringSelection(String.join(System.lineSeparator(), log()));
       Toolkit.getDefaultToolkit().getSystemClipboard().setContents(content, null);

@@ -27,6 +27,7 @@ case "$(uname -s)" in
         [[ -x gradlew ]] || fail '缺少可执行的 gradlew，请用 Git 重新获取工程。'
         year=$(plutil -extract projectYear raw "$preferences") || fail "请检查 $preferences 中的 projectYear。"
         wpilib="$HOME/.wpilib"
+        windows=false
         arch=aarch64
         PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/Applications/CMake.app/Contents/bin"
         ;;
@@ -36,6 +37,7 @@ case "$(uname -s)" in
             '(Get-Content -Raw .wpilib/wpilib_preferences.json | ConvertFrom-Json).projectYear')
         year=${year%$'\r'}
         wpilib="$(cygpath -u "${PUBLIC:-C:/Users/Public}")/wpilib"
+        windows=true
         arch=amd64
         # MinTTY 的伪终端可能只给原生 Java 一对管道。用 Git Bash 的控制台桥接。
         if [[ $(tty) == /dev/pty* ]] && command -v winpty >/dev/null; then
@@ -53,7 +55,7 @@ find_jdk() {
     local candidate home
     for candidate in "$wpilib/$year/jdk/bin/java" "${JAVA_HOME:+$JAVA_HOME/bin/java}" "$(type -P java)"; do
         [[ -n "$candidate" ]] || continue
-        if [[ $arch == amd64 ]]; then
+        if $windows; then
             candidate=$(cygpath -u "$candidate")
         fi
         [[ -x "$candidate" ]] || continue
@@ -63,17 +65,16 @@ find_jdk() {
             $1 == "os.arch" { cpu = $3 }
             END { if (version == 25 && cpu == arch) print home }')
         [[ -n "$home" ]] || continue
-        if [[ $arch == amd64 ]]; then
+        if $windows; then
             home=$(cygpath -u "$home")
         fi
-        if [[ -x "$home/bin/javac" ]]; then
-            export JAVA_HOME="$home"
-            export PATH="$home/bin:$PATH"
-            if [[ $arch == amd64 ]]; then
-                JAVA_HOME=$(cygpath -w "$home")
-            fi
-            return 0
+        [[ -x "$home/bin/javac" ]] || continue
+        export PATH="$home/bin:$PATH"
+        if $windows; then
+            home=$(cygpath -w "$home")
         fi
+        export JAVA_HOME="$home"
+        return 0
     done
     return 1
 }

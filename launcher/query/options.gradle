@@ -16,23 +16,16 @@ gradle.rootProject { root ->
             options.debug = target.debug.get()
         }
 
-        // 只报告会影响手动驾驶且未被工作台固定覆盖的属性，不遍历用户配置。
-        ['scenario', 'condition', 'loadTiming', 'externalRunConfiguration',
-         'battery', 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { key ->
-            options["override.$key"] = root.providers.gradleProperty(key).orNull
-        }
-        ['frc.sim.pose', 'frc.sim.seed', 'frc.sim.vision.streams'].each { key ->
-            options["override.$key"] = System.getProperty(key)
-        }
+        // 工作台只提示已设置的名称，具体取值和范围留给原任务处理。
+        def overrides = ['scenario', 'condition', 'loadTiming', 'externalRunConfiguration',
+                         'battery', 'wheelGrip', 'wheelWearMm', 'frameClearanceMm']
+                .findAll { root.providers.gradleProperty(it).isPresent() }
+        overrides += ['frc.sim.pose', 'frc.sim.seed', 'frc.sim.vision.streams']
+                .findAll { System.getProperty(it) != null }
+        options.overrides = overrides.join(',')
 
         doLast {
-            options.each { key, value ->
-                if (value != null) {
-                    // 外部值不能换行插入另一条选项，也不能向终端写控制字符。
-                    def line = value.toString().replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]/, ' ')
-                    println "launcher.$key=$line"
-                }
-            }
+            options.each { key, value -> println "launcher.$key=$value" }
         }
     }
 }

@@ -48,7 +48,7 @@ Launcher.sh → WPILib JDK 25 → lib/launcher.jar → JLine 连接当前终端
 2. **选择 JDK。** 依[工程偏好](../../.wpilib/wpilib_preferences.json)的 `projectYear` 和 [settings.gradle](../../settings.gradle) 查找 `~/.wpilib/<projectYear>/jdk` 或 `%PUBLIC%/wpilib/<projectYear>/jdk`，再看 JAVA_HOME 和 PATH。核对 JDK 25、javac 和架构。Windows 处理 Git Bash 路径，Mac 兼顾 Homebrew 和 CMake.app。只影响脚本及其子进程。启动 `java --enable-native-access=ALL-UNNAMED -jar launcher/lib/launcher.jar`。脚本保存并恢复终端设置。
 3. **先画界面。** 在真实终端内使用 JLine 的 FFM、BindingReader 和 Display。工作区文件锁防止重复启动。查询在后台运行，主线程处理输入与渲染，按内容或尺寸变化刷新。数值编辑期间数字、负号和小数点只用于输入，回车结束本格，Esc 取消编辑。可用时支持鼠标点选。尺寸不足时让表单跟随焦点滚动，保留状态栏和操作提示。
 4. **一次一个任务。** 编译、仿真、下载分别从当前有效选项生成新的参数列表。预览和启动共用这个结果。只允许固定任务、已查询的标识与格式化数值，不接收命令字符串。`ProcessBuilder` 工作目录设为工程根。Mac 执行 `./gradlew`，Windows 用 `cmd.exe /d /c gradlew.bat`，路径不拼到命令里。移除子进程环境的 `AKIT_LOG_PATH` 和 `HALSIM_EXTENSIONS`。不排队，不自动重试。
-5. **输出和结束。** 后台持续读取合并的标准输出和错误流。保留命令、首错、退出码和有界尾部，截断时标明。上翻后不强制滚到底部。首错给出文件行号或缺失工具。退出码和进程状态决定结果，查询或编译失败时可重试。释放锁、恢复光标和终端。
+5. **输出和结束。** 后台持续读取合并的标准输出和错误流。保留命令、首错、退出码和有界尾部，截断时标明。上翻后不强制滚到底部。首错给出文件行号或缺失工具。查询或编译失败时可重试。手动仿真还要看到 WPILib 启动完成消息。若机器人构造失败，即便 Gradle 返回 0 也显示「仿真未启动」和原始异常信息。释放锁、恢复光标和终端。
 
 | 动作 | Wrapper 参数示例，统一加 `--console=plain` |
 | --- | --- |
@@ -72,7 +72,7 @@ Launcher.sh → WPILib JDK 25 → lib/launcher.jar → JLine 连接当前终端
 
 ## 手动仿真参数
 
-两种输入共用同一份编辑状态。每次先生成 `:run` 基础参数，再按下表追加。高级数值留空、开关选「默认」时不发参数，界面不维护一组出厂值。恢复默认清除所有高级覆盖，折叠只改变显示。未传值仍可能受用户 Gradle 属性或 JVM 设置影响。从 Gradle 查询已生效的外部覆盖并提示，遇到继承的专项参数或年度场地残留梁高，提示清除冲突，不覆盖用户文件。
+两种输入共用同一份编辑状态。每次先生成 `:run` 基础参数，再按下表追加。高级数值留空、开关选「默认」时不发参数，界面不维护一组出厂值。恢复默认清除所有高级覆盖，折叠只改变显示。未传值仍可能受用户 Gradle 属性或 JVM 设置影响。从 Gradle 只查询已生效的外部覆盖项名称并提示，遇到继承的专项参数或年度场地残留梁高，提示清除冲突，不覆盖用户文件。
 
 | 界面项 | 参数及输入边界 |
 | --- | --- |
@@ -84,7 +84,7 @@ Launcher.sh → WPILib JDK 25 → lib/launcher.jar → JLine 连接当前终端
 | 相机视频流 | `-Dfrc.sim.vision.streams=true` 或 `false`，只影响视频流 |
 | 随机种子 | `-Dfrc.sim.seed=42`，有符号 64 位十进制整数，使用 `Long.parseLong`，不经浮点转换 |
 
-格式错误在输入处说明原因。工程负责最终数值范围、组合、场地边界和碰撞检查，TUI 不复制物理逻辑。`scenario`、`condition`、`loadTiming`、`externalRunConfiguration` 不属于手动驾驶。命令不含任意附加参数。初始位置、仿真场地和高级设置不会被编译或下载动作读取。
+格式错误在提交前说明原因。抓地、磨损、梁高的范围和组合只由 [WorldOptions](../../simulation/robots/combat-a/java/combata/world/WorldOptions.java) 检查，摆位交给既有场地和碰撞检查。`scenario`、`condition`、`loadTiming`、`externalRunConfiguration` 不属于手动驾驶。命令不含任意附加参数。初始位置、仿真场地和高级设置不会被编译或下载动作读取。
 
 ## 停止与下载
 
