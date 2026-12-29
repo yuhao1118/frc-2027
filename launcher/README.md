@@ -1,10 +1,10 @@
 # 维护学生工作台
 
-日常使用只打开 [Launcher.sh](Launcher.sh)。操作见[工作台按键](../README.md#双击打开工作台)，文件关联和工具缺项见[首次打开工作台](../docs/guidance/workspace-setup.md#首次打开工作台)。
+日常使用只打开 [Launcher.sh](../Launcher.sh)。操作见[工作台按键](../README.md#双击打开工作台)，文件关联和工具缺项见[首次打开工作台](../docs/guidance/workspace-setup.md#首次打开工作台)。
 
 ## 改哪里
 
-- [Launcher.sh](Launcher.sh) 按脚本位置切换到工程根，选择 JDK 25，保留当前终端。Git Bash 使用本机格式的 `JAVA_HOME`。在 MinTTY 中检测到 `winpty` 时通过它连接原生 Java 控制台。
+- [Launcher.sh](../Launcher.sh) 按脚本位置切换到工程根，选择 JDK 25，保留当前终端。Git Bash 使用本机格式的 `JAVA_HOME`。在 MinTTY 中检测到 `winpty` 时通过它连接原生 Java 控制台。
 - [Launcher](src/main/java/launcher/Launcher.java) 处理输入和状态，[Screen](src/main/java/launcher/Screen.java) 渲染页面，[Gradle](src/main/java/launcher/Gradle.java) 调用根 Wrapper。选项从 [query](query/) 按需查询。只改已支持的地图数据无需重建工作台。
 - [独立构建](build.gradle) 只打包 `src/main`、TamboUI Toolkit 和它的 Panama 终端后端。根工程的 Spotless 检查 Java 格式，机器人构建不编译工作台。单独运行下方命令才能验证工作台的测试。
 

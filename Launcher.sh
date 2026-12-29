@@ -12,9 +12,7 @@ fail() {
 }
 
 [[ -t 0 && -t 1 ]] || fail '需要交互终端。请用 macOS 终端或 Windows Git Bash 打开 Launcher.sh。'
-cd -P -- "$(dirname -- "$0")" || fail '找不到工作台目录。'
-[[ ${PWD##*/} == launcher ]] || fail '请打开工程 launcher 目录里的 Launcher.sh。'
-cd -P .. || fail '找不到工作台所在的工程。'
+cd -P -- "$(dirname -- "$0")" || fail '找不到工作台所在的工程。'
 
 preferences=.wpilib/wpilib_preferences.json
 for file in settings.gradle build.gradle "$preferences" gradle/wrapper/gradle-wrapper.{jar,properties} launcher/lib/launcher.jar; do

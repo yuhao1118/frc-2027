@@ -4,3 +4,4 @@
 *.xml text eol=lf
 *.py text eol=lf
 gradlew text eol=lf
+/Launcher.sh text eol=lf

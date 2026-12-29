@@ -23,7 +23,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 ### 双击打开工作台
 
-在克隆的工程里双击 **[launcher/Launcher.sh](launcher/Launcher.sh)**。工作台在终端里打开，无需输入命令。首次下载依赖和编译可能需要几分钟。如果双击只看到脚本内容，按[首次打开说明](docs/guidance/workspace-setup.md#首次打开工作台)选择打开方式。
+在工程根目录双击 **[Launcher.sh](Launcher.sh)**。工作台在终端里打开，无需输入命令。首次下载依赖和编译可能需要几分钟。如果双击只看到脚本内容或空白终端，按[首次打开说明](docs/guidance/workspace-setup.md#首次打开工作台)选择打开方式。
 
 | 按键 | 任务 | 怎么用 |
 | --- | --- | --- |

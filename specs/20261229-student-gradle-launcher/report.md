@@ -2,7 +2,7 @@
 
 2026-12-29 · Apple Silicon Mac，WPILib 2027_alpha7，JDK 25，Gradle Wrapper 9.4.1。对应[需求](spec.md)与[测试计划](test-plan.md)。
 
-从 [Launcher.sh](../../launcher/Launcher.sh) 打开交付包，快速编译、两种本地仿真、停止与重启都通过。对照上次交付包，42 个画面的文字、选中样式和焦点一致。实车下载只用离线替身检查参数和重复提交。Windows 与默认 Finder 双击仍待验证。
+从 [Launcher.sh](../../Launcher.sh) 打开交付包，快速编译、两种本地仿真、停止与重启都通过。对照上次交付包，42 个画面的文字、选中样式和焦点一致。实车下载只用离线替身检查参数和重复提交。Windows 与默认 Finder 双击仍待验证。
 
 ## 这次改了什么
 
@@ -64,7 +64,7 @@
 
 ## 普通测试与隔离
 
-- `./gradlew -p launcher test jar` 通过 29 项，覆盖命令参数、默认省略、输入边界、换场清理和下载隔离。单测在创建进程前检查参数。离线强制重建后，`cmp` 确认产物与随工程交付的 JAR 逐字节相同。`spotlessCheck` 与 `bash -n launcher/Launcher.sh` 通过。
+- `./gradlew -p launcher test jar` 通过 29 项，覆盖命令参数、默认省略、输入边界、换场清理和下载隔离。单测在创建进程前检查参数。离线强制重建后，`cmp` 确认产物与随工程交付的 JAR 逐字节相同。`spotlessCheck` 与 `bash -n Launcher.sh` 通过。
 
 以下是本分支已有的回归证据，未计入本次定向测试。
 

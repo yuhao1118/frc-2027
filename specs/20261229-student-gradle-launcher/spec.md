@@ -1,12 +1,12 @@
 # 学生用的 Gradle 工作台
 
-2026-12-29 · Full · **已批准实施**。两个平台共用 `launcher/Launcher.sh`。Yuhao 已批准在原工作区和 PR #35 内使用 TamboUI Toolkit 实现终端界面（TUI），保留三类职责、界面与操作方式。选项直接保存参数值，改显示文案不改变命令。日志沿用组件的翻页能力。合并、发布、真实下载和操控机器人仍需另行授权。
+2026-12-29 · Full · **已批准实施**。两个平台共用 `Launcher.sh`。Yuhao 已批准在原工作区和 PR #35 内使用 TamboUI Toolkit 实现终端界面（TUI），保留三类职责、界面与操作方式。选项直接保存参数值，改显示文案不改变命令。日志沿用组件的翻页能力。合并、发布、真实下载和操控机器人仍需另行授权。
 
 [调研和实测](research.md) · [目录和调用链](plan.md) · [实施任务](tasks.md) · [验收计划](test-plan.md) · [本轮结果](report.md)
 
 ## 学生怎么打开
 
-先按[搭建说明](../../docs/guidance/workspace-setup.md#1-安装环境)安装 Git、WPILib 和 JDK 25。克隆后进入 `launcher/`，只找 **Launcher.sh**。不进 IDE，不输入 Gradle 命令。日常双击依赖本机打开方式。
+先按[搭建说明](../../docs/guidance/workspace-setup.md#1-安装环境)安装 Git、WPILib 和 JDK 25。克隆后在工程根目录双击 **Launcher.sh**。不进 IDE，不输入 Gradle 命令。日常双击依赖本机打开方式。
 
 - Windows 安装 Git for Windows 时保留用 Bash 打开 `.sh` 的选项。关联缺失时为该文件选 Git Bash。还需在 Windows 实测交互终端。
 - macOS 如果双击只打开编辑器或不执行，右键用系统「终端」打开这份脚本。保留 Git 执行位。只针对当前文件选择，不要求改所有脚本的默认应用。
