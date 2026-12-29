@@ -48,10 +48,6 @@ public final class PathfindingRig implements Pathfinder {
         chassis.maxSteerRate());
   }
 
-  public boolean excludes(Translation2d point, double radius) {
-    return guards.stream().anyMatch(cell -> cell.getFirst().getDistance(point) < radius);
-  }
-
   // 跟随测试显式给出门和解析曲线，避免把样本插值精度当成判门行为。
   public static TrajectorySegment segment(
       List<Gate> gates, DoubleFunction<PathPlannerTrajectoryState> curve) {
@@ -62,7 +58,7 @@ public final class PathfindingRig implements Pathfinder {
             return curve.apply(time);
           }
         };
-    return new TrajectorySegment(gates, path, null);
+    return new TrajectorySegment(gates, path);
   }
 
   // 没有绕行的区间也要经过搜索器，返回本次提交的两个锚点。

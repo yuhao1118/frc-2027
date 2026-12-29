@@ -739,7 +739,7 @@ class RobotContainerTest {
     scheduler.schedule(graph);
 
     var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
-    var points = List.of(new Point(gate, true, 2, 2, 0, null));
+    var points = List.of(new Point(gate, true, 2, 2));
     var requests = new ArrayList<Action>();
     var path = container.navigator().pathfindThroughPoses(points).logAs("lift", AUTONOMOUS);
     path.onGatePassed(

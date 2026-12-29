@@ -6,7 +6,7 @@
 
 - 要换场地，找**选场清单**。WPILib 知道所有官方版型，但不知道队里用哪种围栏、哪个目录，也不知道训练场。这里只保留这层对应关系。
 - 要查启动失败，找**装配**。日志和本次资源是两种输入。定位需要布局，寻路和响应试验还需要格图，两者必须能分别失败。
-- 要查通行，进 **pathplanning**。格图的读法、格子坐标和线段碰障在 `input`。搜索候选、拼接和平滑在 `planner`。跟随过程中核对实测与参考在 `execution`。三桩练习额外绕开软桩，由 **OpMode** 提供这一条约束。
+- 要查通行，进 **pathplanning**。格图的读法、格子坐标和线段碰障在 `input`。搜索候选、拼接和平滑在 `planner`。跟随过程中核对实测与参考在 `execution`。三桩练习由编辑点定义，仿真独立检验软桩净距。
 - 要换训练目标、查标签范围或改换边数学，分别找**策略坐标、几何查询、坐标变换**。这些操作的调用方和修改原因各不相同。
 
 ### 完整目录
@@ -19,16 +19,16 @@ src/main/java/frc/robot/               基线 → 实现
 │   ├── FieldDefinition.java          164 →  79   + 44 -129  四个可选版型和统一资源入口
 │   ├── FieldAssembly.java            128 → 152   + 56 -32   启动、日志、选图比对、安装换边
 │   ├── FieldGrid.java                172 → 删除   +  0 -172  格图实现合进 NavigationGrid
-│   ├── FieldConstants.java            22 =  22   蓝方目标、接近距离、桩位和区域
+│   ├── FieldConstants.java            22 →  14   +  1 -9    蓝方目标和接近距离
 │   ├── FieldGeometry.java             23 =  23   标签 ID 集合和有余量的场地边界
 │   └── FieldTransforms.java           30 =  30   目标换边和局部接近点
 └── pathplanning/input/              3 文件 → 3 文件
     ├── NavigationGrid.java            36 → 191   +166 -11   读 navgrid.json，计算格心、同格和线段碰障
-    ├── ChoreoWaypoints.java          198 = 198   读取编辑点与约束
-    └── TrajectoryConfig.java          80 =  80   轨迹参数
+    ├── ChoreoWaypoints.java          198 → 171   +  4 -31   读取位姿和区间约束
+    └── TrajectoryConfig.java          80 →  79   +  1 -2    轨迹参数和局部纠偏时限
 ```
 
-field 从 539 行到 306 行。原来两个格图文件共 208 行，合并后 191 行。两个目录合计从 9 个文件、853 行到 8 个文件、775 行，**实减 78 行**。计入容器、命令接线和仿真装配，生产 Java 共净减 107 行。
+field 从 539 行到 298 行。原来两个格图文件共 208 行，合并后 191 行。两个目录合计从 9 个文件、853 行到 8 个文件、739 行，**实减 114 行**。整个 PR 的机器人生产 Java 净减 319 行，计入仿真装配后净减 322 行。
 
 ```text
 src/main/fieldmap/                         前后均为 6 个文件，内容和路径不变
@@ -199,13 +199,13 @@ public final class NavigationGrid {
 
 ### 5. 为什么放在寻路包里，仍然分开 GridSearch 和格图
 
-看[贴墙转弯的现有测试](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L320)。搜索找到一条沿着墙边先直走再转弯的折线。接下来 `RoutePlanner` 尝试把直角磨圆，圆角却切进了障碍，最终要退回原折线。搜索时还没有这条圆角线。行驶中若偏离路线，车到参考点又会多出一条新线。只在搜索时查一次会漏掉两种情况。
+看[贴墙转弯的现有测试](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java)。搜索找到一条沿着墙边先直走再转弯的折线。接下来 `RoutePlanner` 尝试把直角磨圆，圆角却切进了障碍，最终要退回原折线。搜索时还没有这条圆角线。行驶中若偏离路线，车到参考点又会多出一条新线。只在搜索时查一次会漏掉两种情况。
 
-[GridSearch](../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java#L74) 管理交给 LocalADStar 的搜索请求和返回候选。[NavigationGrid](../../src/main/java/frc/robot/pathplanning/input/NavigationGrid.java#L142) 实现 `isSegmentFree(a, b)`。把唯一的生产实现连同格距、下标和擦角规则一起迁入 `input`，建轨、执行和直接试车都能使用同一张图。把方法塞进 `GridSearch` 会让从不搜路的响应试验也依赖搜索代码。
+[GridSearch](../../src/main/java/frc/robot/pathplanning/planner/GridSearch.java) 管理交给 LocalADStar 的搜索请求和返回候选。[NavigationGrid](../../src/main/java/frc/robot/pathplanning/input/NavigationGrid.java) 实现 `isSegmentFree(a, b)`。把唯一的生产实现连同格距、下标和擦角规则一起迁入 `input`，建轨、执行和直接试车都能使用同一张图。把方法塞进 `GridSearch` 会让从不搜路的响应试验也依赖搜索代码。
 
 | 谁在问 | 为什么要查 | 本次处理 |
 | --- | --- | --- |
-| `GridSearch` | 为搜索提供拐角和任务障碍提示，确认候选属于这次起终点，再接到实测起点 | 沿用。门序准备时先查空格再查中心点，确有一次重复读格，但后一项还会查软桩。单点跳过这一步 |
+| `GridSearch` | 为搜索提供拐角提示，确认候选属于这次起终点，再接到实测起点 | 删除每次启动多点时单独扫图和排除软桩的提示 |
 | `RoutePlanner`、`GatePathBuilder` | 单点先查圆角后的线段，受阻才试原折线。门序检查按过门方向重建的曲线，起点滑动时复核变化的首段 | 保留。搜索候选不能保证修形后仍通 |
 | `BasePathfinding`、`MotionChecks` | 启动前查起点、终点或各道门。运行时查实际走过的线、实测到参考点的线和相邻参考点的线 | 保留。能分别发现跑偏、回到轨迹时切弯、两个参考点之间穿障。上层不再重复查图或遍历路线 |
 | `DriveResponse` | 直接转轮或发速度，不经过上述规划和跟随。起步查三条线，运行中查当前点和偏航 | 删按场地名拒绝的部分，复用同一个几何查询 |
@@ -218,7 +218,7 @@ public final class NavigationGrid {
 return matches(FieldAssembly.PRACTICE) && isSegmentFree(from, to);
 ```
 
-在 [ResponseOpModes.start](../../src/main/java/frc/robot/opmode/utility/ResponseOpModes.java#L25) 直接交给命令通用查询，保留现有 `BiPredicate` 参数。
+在 [ResponseOpModes.start](../../src/main/java/frc/robot/opmode/utility/ResponseOpModes.java) 直接交给命令通用查询，保留现有 `BiPredicate` 参数。
 
 ```java
 var response = new DriveResponse(
@@ -235,13 +235,24 @@ var gates = ChoreoWaypoints.load(NAME);
 command =
     container
         .navigator()
-        .pathfindThroughPoses(withTangents(gates))
-        .requireClearance(PracticeThreePostOpMode::clearsPosts)
+        .pathfindThroughPoses(gates)
         .logAs(NAME, AUTONOMOUS)
         .onlyWhile(this::canRunPractice);
 ```
 
-三桩任务在四场用同一套门序、过门方向和净空。比如从 (3, 5) 到 (5, 5)，训练场地图允许直行，三桩任务仍须绕开 (4, 5) 的软桩。切向决定车经过门时往哪走，车头可以同时旋转。预览只读门位姿。三张年度图都占用了第 4 门，已有的 `MotionChecks.canStart` 会拒绝启动。蓝方与未接入 FMS 的条件不变。面键在 `ControlBindings` 直接比较同一枚举，训练场已知净空的直接对位不依赖地图。Back 仍按地图可用性安装。
+三桩在四场使用相同位姿序列。例如从 (3, 5) 到 (5, 5)，训练场允许直行，需要绕开 (4, 5) 时由编辑者给出中间点。预览只读门位姿。三张年度图都占用了第 4 门，已有的 `MotionChecks.canStart` 会拒绝启动。蓝方与未接入 FMS 的条件不变。面键在 `ControlBindings` 直接比较同一枚举，训练场已知净空的直接对位不依赖地图。Back 仍按地图可用性安装。
+
+### 6. 从编辑位姿连续通过各点
+
+以下文件原位修改，不增生产文件。调用顺序和责任如下。
+
+1. `src/main/deploy/choreo/practice-three-post.traj` 固定 16 个车头角，最后为 0°。全程限速 1.4 m/s，第一点另限 1.1 m/s，给起步后 1 m 内的 135° 转向留出时间。在 `pathplanning/input/ChoreoWaypoints.java` 只读取 `Point(pose, face, maxSpeed, maxAccel)`。不根据展开角单独求圈数，不拦相邻点过近。去掉 `field/FieldConstants.java` 中仅供原三桩使用的桩位和放线框。
+2. `commands/PathfindThroughPoses.java`、`BasePathfinding.java`、`execution/MotionChecks.java`、`planner/RoutePlanner.java` 和 `GridSearch.java` 去除附加通行回调、排除格与传递。保持许可、静止、实测通行、参考轨迹、超时、退出停车。删除单点和多点的固定总时限与发车前估时拒绝。多点统一在交付的下一拍复核许可并跟随，单点仍可当拍发速。
+3. `planner/GatePathBuilder.java` 交给 WPILib 的 `SplineHelper` 按整组坐标求中间点的行进方向。最后一段用相对连线对称的进出方向收尾。保留实际绕障转折，用 PathPlanner 接线，再按地图检查生成的曲线。固定车头写入 `RotationTarget` 和终点的 `GoalEndState`。
+4. `planner/TrajectoryGenerator.java` 在车头反转的那个点限制通过速度，给控制器留下响应时间。由 PathPlanner 完成点间车头插值和定时。去掉原来覆盖时间轨迹的整圈解算。`TrajectorySegment.java` 直接采样原生轨迹。指定车头时在同一次实测中判断位置和朝向，单独满足一项不通知。自由朝向的门仍允许两个相邻位置之间穿过。保留方向、时序、一次一门、终点持稳。
+5. 沿用 `RobotContainerTest`、`PracticeThreePostOpModeTest`、`NavigatorTest`、`ChoreoWaypointsTest`、`RoutePlannerTest`、`PathfindingRig` 和 `GatedTrajectoryFollowerTest`。在 `src/simtest/.../course/PathfindScenarios.java` 保留独立的测试进程等待上限，在 `PathfindChecks.java` 从编辑点独立核对真值，保留原放线、净空和整圈要求。同步根规则、架构、寻路规则、部署说明和场景。
+
+要切换为不自转，在编辑器中将各固定车头角设成一致。要绕过新物体，修改路径或维护全场障碍图，不向任务代码传几何函数。求不出的路线走既有失败或等路超时出口，不跳过目标或自动改角度。
 
 ## 其他文件和后续维护
 
@@ -250,40 +261,62 @@ src/main/java/frc/robot/
 ├── Robot.java                               ~ + 4 -20   传入本次场地，不再保存和关闭装配对象
 ├── RobotContainer.java                      ~ +12 -10   传已选枚举和 NavigationGrid，去掉保存的装配引用
 ├── controls/ControlBindings.java             ~ + 2 -2    练习面键按已选枚举安装
-├── opmode/auto/PracticeThreePostOpMode.java  ~ + 3 -15   三桩统一计算切向和净空
+├── opmode/auto/PracticeThreePostOpMode.java  ~ + 2 -68   直接加载多点路线
 ├── opmode/utility/ResponseOpModes.java       ~ + 1 -1    传通用线段查询
-└── pathplanning/AGENTS.md                    ~ + 5 -3    更新读图入口与三桩分工
+└── pathplanning/
+    ├── AGENTS.md                            ~ +10 -8    更新读图入口与多点分工
+    ├── commands/BasePathfinding.java        ~ +12 -24   删除整趟时限与专用回调
+    ├── commands/PathfindThroughPoses.java   ~ + 2 -12   保留许可和过点通知
+    ├── execution/MotionChecks.java          ~ + 9 -21   按当前地图核对运动
+    └── planner/
+        ├── GridSearch.java                  ~ + 1 -25   删除任务额外扫图
+        ├── RoutePlanner.java                ~ + 2 -6    删除额外通行参数
+        ├── GatePathBuilder.java             ~ +28 -17   按位置求方向，保留绕障点
+        ├── TrajectoryGenerator.java         ~ +23 -70   原生插值和定时，反转处降速
+        └── TrajectorySegment.java           ~ +14 -41   原生采样，同拍核位姿
+src/main/deploy/
+├── choreo/practice-three-post.traj          ~ +18 -17   逐点写车头，限制接入速度
+└── README.md                                ~ + 6 -4    选图和编辑路线
 simulation/robots/combat-a/java/combata/world/
 ├── WorldOptions.java                         ~ + 3 -3    资格判断直接比较 PRACTICE 枚举
 └── WorldAssembly.java                        ~ + 3 -6    同上，同源布局一次比较
 src/test/java/frc/robot/
-├── RobotContainerTest.java                   ~ + 2 -8    按相同方式装配枚举与格图，核对面键和 Back
+├── RobotContainerTest.java                   ~ + 3 -9    按相同方式装配枚举与格图，核对面键和 Back
 ├── commands/drive/DriveResponseTest.java      ~ +27 -14   按走廊区分有效年度图、阻挡和错图
-├── opmode/auto/PracticeThreePostOpModeTest.java  ~ + 7 -7    四图共用过门方向和净空
-├── pathplanning/planner/RoutePlannerTest.java   ~ +23 -60   删匿名平移实现，沿用全部轨迹断言
+├── opmode/auto/PracticeThreePostOpModeTest.java  ~ +22 -98   四图共用位姿序列
+├── pathplanning/
+│   ├── planner/RoutePlannerTest.java         ~ +29 -79   删匿名平移实现和专用限制
+│   ├── planner/PathfindingRig.java           ~ + 1 -5    统一点输入
+│   ├── follower/GatedTrajectoryFollowerTest.java ~ +11 -0  防止补转后误报到点
+│   ├── input/ChoreoWaypointsTest.java        ~ +11 -12   编辑朝向和非法文件
+│   └── NavigatorTest.java                    ~ +80 -42   跨角、反转、长路线和失败停车
 └── field/
     ├── FieldStartupTest.java                 ~ +91 -74   原生资源、回放、独立实例和换边
     ├── FieldTest.java                        ~ + 7 -8    用当次换边设置核对目标
     ├── FieldMapTest.java                     R +155 -96   场地地图、通行几何、部署与回放
     └── NavigationFixture.java                ~ +16 -7    返回 NavigationGrid，测试时可按给定原点读练习图
 src/simtest/java/frc/robot/
-├── course/PathfindChecks.java                ~ + 1 -1    仅更新注释里的类名，保留独立判据
+├── course/PathfindChecks.java                ~ +31 -14   从原始门序逐点核对真值
+├── course/PathfindScenarios.java             ~ + 3 -2    分开场景限时与运动条件
 ├── drive/ArenaChecks.java                    ~ + 3 -2    适配枚举，保留独立年度期望
 └── drive/ArenaScenario.java                  ~ + 2 -1    场景选择直接比较枚举
-README.md                                     ~ + 2 -2    目录表把通行判断归入寻路
-ARCHITECTURE.md                               ~ + 4 -2    选场、格图查询与三桩条件的分工
+README.md                                     ~ + 3 -3    通行判断归入寻路，标明软桩限制
+AGENTS.md                                    ~ + 1 -1    维护路线入口
+simulation/fields/practice/README.md          ~ + 1 -1    软桩净空复测
+docs/reference/verification-scenarios.md      ~ + 2 -2    真值和时限判据
+ARCHITECTURE.md                               ~ + 5 -3    选场、格图查询与三桩条件的分工
 docs/guidance/
 ├── drive-validation.md                       ~ + 4 -2    区分响应动作条件与自动试验摆位
 └── calibration.md                            ~ + 1 -1    说明实际场图与现场净空要求
 ```
 
-`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。[FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 留在 field 测试包，直接核对场地地图、部署文件和回放输入。保持 [DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java)、搜索、建轨、跟随与[日志契约](../../docs/reference/logging.md) 不变。部署 README 更新链接与操作说明，历史 spec 不动。
+`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。[FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 留在 field 测试包，直接核对场地地图、部署文件和回放输入。保持 [DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java)与[日志契约](../../docs/reference/logging.md) 不变。部署 README 更新链接与操作说明，历史 spec 不动。
 
 **下一年**，先确认 WPILib 已提供所需围栏和坐标约定。在 `FieldDefinition` 加一个枚举常量，在 `fieldmap/<年份>/` 放对应原图。若仍为中心旋转，机器人选场到此为止。镜像场再调整安装处。需要更换默认值才改 Gradle。更新部署表、`FieldStartupTest` 与 `FieldMapTest` 的独立期望。整场仿真另加 `simulation/fields/<赛题>/` 和 `seasons/SeasonGeometry.java` 的实体及通道，复核 `SeasonGeometryTest`、`WorldOptionsTest`、`ArenaChecks` 和 `PathClearance` 的样例。不凭年度猜换边或障碍。只改练习终点则找 `FieldConstants`，不碰选场和加载器。
 
 ## 为什么选这个结构
 
-**为什么一个格图类就够**。原先接口列出能问哪些问题，具体类读格图并回答。四个场地都用同一种算法。再起一个 `PathPlannerGrid` 名字仍需在两个文件间来回看，原本唯一额外的实现只是[负坐标测试](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java#L254)用来平移坐标。平移只改地图左下角，用同一类就能表达。
+**为什么一个格图类就够**。原先接口列出能问哪些问题，具体类读格图并回答。四个场地都用同一种算法。再起一个 `PathPlannerGrid` 名字仍需在两个文件间来回看，原本唯一额外的实现只是[负坐标测试](../../src/test/java/frc/robot/pathplanning/planner/RoutePlannerTest.java)用来平移坐标。平移只改地图左下角，用同一类就能表达。
 
 测试里删掉约 35 行的匿名 `shiftedView`。正常图仍走装配。仅测试夹具的 `practiceAt` 用相同原图和布局长宽调用同一个 `NavigationGrid.parse`，传入指定原点。生产不增加 `withOrigin`、视图类或第二个解析入口。
 

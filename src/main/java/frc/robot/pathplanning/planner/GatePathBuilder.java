@@ -12,35 +12,35 @@ import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.path.RotationTarget;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
+import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiPredicate;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.spline.CubicHermiteSpline;
+import org.wpilib.math.spline.SplineHelper;
 
 final class GatePathBuilder {
   private record Leg(int anchor, Rotation2d outgoing, PathConstraints limits) {}
 
-  private final BiPredicate<Translation2d, Translation2d> canTraverse;
+  private final NavigationGrid map;
   private final PathConstraints limits;
   private final double smoothingDistance;
   private final List<Point> waypoints;
   private final List<PathPoint> points = new ArrayList<>();
   private final List<Leg> legs = new ArrayList<>();
+  private CubicHermiteSpline[] directions;
 
   GatePathBuilder(
-      List<Point> waypoints,
-      Translation2d start,
-      TrajectoryConfig model,
-      BiPredicate<Translation2d, Translation2d> canTraverse) {
+      List<Point> waypoints, Translation2d start, TrajectoryConfig model, NavigationGrid map) {
     this.waypoints = waypoints;
     limits = model.limits();
     smoothingDistance = model.smoothingDistance();
-    this.canTraverse = canTraverse;
+    this.map = map;
     points.add(new PathPoint(start));
   }
 
@@ -64,16 +64,27 @@ final class GatePathBuilder {
     return points.getLast().position;
   }
 
-  private Rotation2d gateTangent(Translation2d from, Translation2d to, Point point) {
-    if (point.tangent() != null) {
-      return point.tangent();
-    }
+  // WPILib 按整条门序求连续过点方向，PathPlanner 再用实际搜索结果接入。
+  private Rotation2d gateDirection(Translation2d from, Translation2d to, Rotation2d incoming) {
     if (legs.size() + 1 == waypoints.size()) {
-      return to.minus(from).getAngle().orElseThrow();
+      // 末点没有后继点，沿最后一段的弦对称地收尾。
+      var chord = to.minus(from).getAngle().orElseThrow();
+      return chord.plus(chord.minus(incoming));
     }
 
-    var after = waypoints.get(legs.size() + 1).pose().getTranslation();
-    return after.minus(from).getAngle().orElseThrow();
+    if (legs.isEmpty()) {
+      var middle =
+          waypoints.subList(0, waypoints.size() - 1).stream()
+              .map(point -> point.pose().getTranslation())
+              .toArray(Translation2d[]::new);
+      var end = goal().pose().getTranslation();
+      var approach = end.minus(middle[middle.length - 1]).getAngle().orElseThrow();
+      var controls =
+          SplineHelper.getCubicControlVectorsFromWaypoints(
+              new Pose2d(from, incoming), middle, new Pose2d(end, approach));
+      directions = SplineHelper.getCubicSplinesFromControlVectors(controls[0], middle, controls[1]);
+    }
+    return directions[legs.size()].getPoint(1).orElseThrow().pose.getRotation();
   }
 
   // AD* 给出绕行点列，不保证进出门的切向。保留绕障的转折，在两端按门向接入。
@@ -88,7 +99,7 @@ final class GatePathBuilder {
       incoming = legs.getLast().outgoing();
     }
 
-    var outgoing = gateTangent(candidate[last - 1], to, point);
+    var outgoing = gateDirection(from, to, incoming);
     var anchors = new ArrayList<Pose2d>();
     anchors.add(new Pose2d(from, incoming));
 
@@ -131,7 +142,7 @@ final class GatePathBuilder {
       var to = positions[i];
       var delta = to.minus(from);
 
-      if (delta.getNorm() < 1e-6 || !canTraverse.test(from, to)) {
+      if (delta.getNorm() < 1e-6 || !map.isSegmentFree(from, to)) {
         return false;
       }
 
@@ -186,7 +197,7 @@ final class GatePathBuilder {
       var incoming = first.minus(origin).getAngle().orElseThrow();
       var outgoing = points.get(2).position.minus(first).getAngle().orElseThrow();
 
-      if (!canTraverse.test(origin, first)
+      if (!map.isSegmentFree(origin, first)
           || Math.abs(incoming.minus(outgoing).getRadians()) > Math.PI / 4) {
         throw new IllegalArgumentException("start moved");
       }

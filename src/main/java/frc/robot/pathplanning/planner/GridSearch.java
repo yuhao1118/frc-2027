@@ -11,7 +11,6 @@ import com.pathplanner.lib.pathfinding.Pathfinder;
 import frc.robot.pathplanning.input.NavigationGrid;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.math.geometry.Pose2d;
@@ -33,7 +32,6 @@ final class GridSearch {
   private final Pathfinder search;
   private final PathInputsAutoLogged inputs = new PathInputsAutoLogged();
   private final List<Translation2d> margins = new ArrayList<>();
-  private final List<Translation2d> exclusions = new ArrayList<>();
   private Translation2d searchStart;
   private Pose2d searchGoal;
   private String submitError = "";
@@ -48,25 +46,6 @@ final class GridSearch {
     }
   }
 
-  // 一段里的所有门共用一份障碍。回放仅消费当拍候选，不访问搜索器。
-  void prepare(BiPredicate<Translation2d, Translation2d> canTraverse) {
-    exclusions.clear();
-
-    if (search == null || canTraverse == null) {
-      return;
-    }
-
-    for (int row = 1; row < map.rows() - 1; row++) {
-      for (int col = 1; col < map.columns() - 1; col++) {
-        var center = map.cellCenter(col, row);
-
-        if (map.isCellFree(col, row) && !canTraverse.test(center, center)) {
-          exclusions.add(center);
-        }
-      }
-    }
-  }
-
   void submit(Translation2d position, Pose2d target) {
     searchStart = position;
     searchGoal = target;
@@ -78,9 +57,6 @@ final class GridSearch {
     var guards = new ArrayList<Pair<Translation2d, Translation2d>>();
 
     for (var cell : margins) {
-      addObstacle(guards, cell);
-    }
-    for (var cell : exclusions) {
       addObstacle(guards, cell);
     }
 
@@ -193,7 +169,7 @@ final class GridSearch {
     submitError = "";
   }
 
-  // 开局只扫描原图，任务附加的排除格在提交搜索时叠加。
+  // 开局扫描一次原图，所有目标共用拐角提示。
   private void collectSearchHints() {
     for (int row = 1; row < map.rows() - 1; row++) {
       for (int col = 1; col < map.columns() - 1; col++) {

@@ -84,8 +84,8 @@ class NavigatorTest {
   void factoriesShareOnlyTheDriveAndKeepEachCommandsConditions() {
     var align = navigator.directDriveToPose(START);
     var back = navigator.pathfindToPose(GOAL).withManualOverride(() -> true);
-    var points = new ArrayList<>(List.of(new Point(GOAL, true, 1, 1, 0, null)));
-    var blocked = navigator.pathfindThroughPoses(points).requireClearance((a, b) -> false);
+    var points = new ArrayList<>(List.of(new Point(GOAL, true, 1, 1)));
+    var blocked = navigator.pathfindThroughPoses(points).onlyWhile(() -> false);
     var allowed = navigator.pathfindThroughPoses(points);
     points.clear();
 
@@ -141,31 +141,39 @@ class NavigatorTest {
   }
 
   @Test
-  void oneGateBuildsOnTheNextTickAndChecksTheRemainingBudgetWithoutAListener() {
-    var slow = new Point(GOAL, true, .1, 1, 0, null);
-    var tooLong = navigator.pathfindThroughPoses(List.of(slow));
-    start(tooLong);
-    rig.offer(rig.start, rig.goal);
-    tick(START, .01);
-    assertTrue(scheduler.isRunning(tooLong));
-    tick(START, .02);
-    assertStopped(tooLong);
-    assertFalse(tooLong.succeeded());
-    assertEquals(0, io.velocityWrites);
-
-    var finish = new Point(GOAL, true, 1, 1, 0, null);
-    var path = navigator.pathfindThroughPoses(List.of(finish));
+  void unsolvedWaypointsStopWithoutSkippingOrNotifying() {
+    var forward = new Point(GOAL, true, 1, 1);
+    var backward = new Point(new Pose2d(GOAL.getTranslation(), Rotation2d.PI), true, 1, 1);
+    var path = navigator.pathfindThroughPoses(List.of(forward, backward)).onGatePassed(i -> fail());
     start(path);
-    rig.offer(rig.start, rig.goal);
-    tick(START, .01);
+    for (int i = 1; i <= 2 && scheduler.isRunning(path); i++) {
+      rig.offer(rig.start, rig.goal);
+      tick(START, i * .01);
+    }
+    tick(START, 1);
+    assertStopped(path);
+    assertFalse(path.succeeded());
     assertEquals(0, io.velocityWrites);
-    tick(START, .02);
-    assertEquals(1, io.velocityWrites);
   }
 
   @Test
-  void multiTurnRechecksPermissionAfterTheExtraHoldBeforeFirstVelocity() {
-    var finish = new Point(GOAL, true, 1, 1, 1, null);
+  void aLongTrajectoryStillFollowsAndStopsAtItsGoal() {
+    var slow = new Point(GOAL, true, .1, 1);
+    var path = navigator.pathfindThroughPoses(List.of(slow));
+    start(path);
+    rig.offer(rig.start, rig.goal);
+    var pose = START;
+    for (int i = 1; i <= 3500 && scheduler.isRunning(path); i++) {
+      pose = driveOneTick(pose, i);
+    }
+    assertTrue(now > 14);
+    assertTrue(path.succeeded());
+    assertStopped(path);
+  }
+
+  @Test
+  void waypointRouteRechecksPermissionBeforeFirstVelocity() {
+    var finish = new Point(GOAL, true, 1, 1);
     var path =
         navigator.pathfindThroughPoses(List.of(finish)).onlyWhile(() -> side == Alliance.BLUE);
     start(path);
@@ -192,9 +200,9 @@ class NavigatorTest {
 
   @Test
   void reportsEachGateOnceWithoutStoppingAtPasses() {
-    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, 2, 2, 0, null);
-    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, 2, 2, 0, null);
-    var route = List.of(first, pass, new Point(GOAL, true, 2, 2, 0, null));
+    var first = new Point(new Pose2d(15.1, 2.5, Rotation2d.ZERO), true, 2, 2);
+    var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, 2, 2);
+    var route = List.of(first, pass, new Point(GOAL, true, 2, 2));
     var path =
         navigator
             .pathfindThroughPoses(route)
@@ -208,16 +216,13 @@ class NavigatorTest {
 
     int delivered = 0;
 
-    for (int i = 1; i <= 1410 && scheduler.isRunning(path); i++) {
+    for (int i = 1; i <= 3500 && scheduler.isRunning(path); i++) {
       if (rig.submitted > delivered) {
         rig.offer(rig.start, rig.goal);
         delivered++;
       }
 
-      tick(position, i * .01);
-      speed = io.requestedVelocity;
-      position =
-          position.plus(new Twist2d(speed.vx * .01, speed.vy * .01, speed.omega * .01).exp());
+      position = driveOneTick(position, i);
 
       if (!passed.isEmpty() && passed.size() < route.size()) {
         assertFalse(io.stopped);
@@ -239,6 +244,44 @@ class NavigatorTest {
     assertFalse(path.succeeded());
   }
 
+  @Test
+  void turnsBothWaysAndCrossesTheAngleWrapWhilePassingThroughPoses() {
+    var route =
+        List.of(
+            new Point(new Pose2d(3, 2.5, Rotation2d.fromDegrees(95)), true, 1.6, 3),
+            new Point(new Pose2d(2, 3.4, Rotation2d.fromDegrees(170)), true, 1.6, 3),
+            new Point(new Pose2d(2, 4.6, Rotation2d.fromDegrees(-155)), true, 1.6, 3),
+            new Point(new Pose2d(3.4, 5.3, Rotation2d.fromDegrees(140)), true, 1.6, 3));
+    var crossings = new ArrayList<Integer>();
+    var path =
+        navigator
+            .pathfindThroughPoses(route)
+            .onGatePassed(
+                number -> {
+                  var pose = state.getPose();
+                  var target = route.get(number - 1).pose();
+                  assertTrue(
+                      pose.getTranslation().getDistance(target.getTranslation()) <= .10,
+                      pose.toString());
+                  assertEquals(0, pose.getRotation().minus(target.getRotation()).getDegrees(), 1.5);
+                  crossings.add(number);
+                });
+    var pose = new Pose2d(4.1, 1.5, Rotation2d.ZERO);
+    start(path, pose);
+
+    for (int i = 1; i <= 3500 && scheduler.isRunning(path); i++) {
+      if (i <= route.size()) {
+        rig.offer(rig.start, rig.goal);
+      }
+
+      pose = driveOneTick(pose, i);
+    }
+
+    assertEquals(List.of(1, 2, 3, 4), crossings, pose.toString());
+    assertTrue(path.succeeded());
+    assertStopped(path);
+  }
+
   private static void enable(boolean enabled) {
     DriverStationSim.setEnabled(enabled);
     DriverStationSim.notifyNewData();
@@ -250,6 +293,13 @@ class NavigatorTest {
     drive.close();
     enable(false);
     SimHooks.resumeTiming();
+  }
+
+  // 理想底盘在下一拍按本拍请求移动，位置和车头始终来自同一帧。
+  private Pose2d driveOneTick(Pose2d pose, int step) {
+    tick(pose, step * .01);
+    speed = io.requestedVelocity;
+    return pose.plus(new Twist2d(speed.vx * .01, speed.vy * .01, speed.omega * .01).exp());
   }
 
   private void tick(Pose2d pose, double seconds) {
@@ -374,8 +424,8 @@ class NavigatorTest {
     start(emptyPath);
     assertStopped(emptyPath);
 
-    var badGate = new Point(blocked, false, 2, 2, 0, null);
-    var finish = new Point(GOAL, true, 2, 2, 0, null);
+    var badGate = new Point(blocked, false, 2, 2);
+    var finish = new Point(GOAL, true, 2, 2);
     var path =
         navigator
             .pathfindThroughPoses(List.of(badGate, finish))
@@ -511,18 +561,6 @@ class NavigatorTest {
     offerPath();
     tick(START, .02);
     tick(new Pose2d(15.1, 1.8, Rotation2d.ZERO), .03);
-    assertStopped(command);
-  }
-
-  @Test
-  void deadlineCountsWaitingAndFollowingTogether() {
-    start(command);
-    offerPath();
-    tick(START, .85);
-
-    assertFalse(io.stopped);
-
-    tick(START, 14);
     assertStopped(command);
   }
 

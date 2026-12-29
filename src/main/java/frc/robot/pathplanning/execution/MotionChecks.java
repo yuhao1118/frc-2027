@@ -11,7 +11,6 @@ import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
 import java.util.List;
-import java.util.function.BiPredicate;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -20,26 +19,19 @@ public final class MotionChecks {
   private static final double PLAN_WAIT_SECONDS = 1;
   private static final double MAX_TRACKING_ERROR_METERS = .25;
 
-  private final BiPredicate<Translation2d, Translation2d> extraClearance;
   private final NavigationGrid map;
   private Translation2d previous;
   private Translation2d previousTarget;
 
-  public MotionChecks(
-      NavigationGrid map, BiPredicate<Translation2d, Translation2d> extraClearance) {
+  public MotionChecks(NavigationGrid map) {
     this.map = map;
-    this.extraClearance = extraClearance;
-  }
-
-  public boolean canTraverse(Translation2d from, Translation2d to) {
-    return map.isSegmentFree(from, to) && (extraClearance == null || extraClearance.test(from, to));
   }
 
   public boolean canStart(Pose2d pose, ChassisVelocities speed, Pose2d goal) {
     var target = goal.getTranslation();
     return map.ready()
         && Double.isFinite(goal.getRotation().getRadians())
-        && canTraverse(target, target)
+        && map.isSegmentFree(target, target)
         && startClear(pose, speed);
   }
 
@@ -51,7 +43,7 @@ public final class MotionChecks {
     // 搜索前查完整条门序，包括终点。
     for (var point : waypoints) {
       var target = point.pose().getTranslation();
-      if (!canTraverse(target, target)) {
+      if (!map.isSegmentFree(target, target)) {
         return false;
       }
     }
@@ -65,7 +57,7 @@ public final class MotionChecks {
     boolean stopped =
         Math.hypot(speed.vx, speed.vy) <= TrajectoryConfig.SETTLE_SPEED_METERS_PER_SECOND
             && Math.abs(speed.omega) <= TrajectoryConfig.SETTLE_OMEGA_RADIANS_PER_SECOND;
-    return stopped && isFinite(pose, speed) && canTraverse(start, start);
+    return stopped && isFinite(pose, speed) && map.isSegmentFree(start, start);
   }
 
   public double beginPlanning(Pose2d pose, double now) {
@@ -74,16 +66,11 @@ public final class MotionChecks {
     return now + PLAN_WAIT_SECONDS;
   }
 
-  public boolean advanceMotion(
-      boolean available, Pose2d pose, ChassisVelocities speed, double now, double deadline) {
+  public boolean advanceMotion(boolean available, Pose2d pose, ChassisVelocities speed) {
     var current = pose.getTranslation();
 
-    if (!available || !isFinite(pose, speed) || !canTraverse(previous, current)) {
+    if (!available || !isFinite(pose, speed) || !map.isSegmentFree(previous, current)) {
       recordExit("FAULT");
-      return false;
-    }
-    if (now >= deadline) {
-      recordExit("TIMEOUT");
       return false;
     }
 
@@ -105,7 +92,7 @@ public final class MotionChecks {
       return false;
     }
 
-    // 八字路线可能从反向经过同一门。通过门必须实测向前，停车门已经按低速持稳。
+    // 同一位置可能反向经过多次。通过门必须实测向前，停车门已经按低速持稳。
     var gate = step.passedGate();
 
     if (gate != null && gate.kind() != Kind.SETTLE) {
@@ -120,7 +107,8 @@ public final class MotionChecks {
     var target = sample.getTranslation();
 
     // 实测位置到参考点的连线可能切弯穿障。即使这条线安全，前后两个参考点之间也可能跨过障碍。
-    if (!canTraverse(pose.getTranslation(), target) || !canTraverse(previousTarget, target)) {
+    if (!map.isSegmentFree(pose.getTranslation(), target)
+        || !map.isSegmentFree(previousTarget, target)) {
       recordExit("FAULT");
       return false;
     }

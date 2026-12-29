@@ -1,4 +1,4 @@
-// 固定一趟的门序、净空和通知。只有实测通过且检查合格后才通知。
+// 固定一趟的门序、许可和通知。只有实测通过且检查合格后才通知。
 // 配置属于这一条命令。重复调度沿用配置，每次从实测位置重新出发。
 package frc.robot.pathplanning.commands;
 
@@ -8,14 +8,12 @@ import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.BiPredicate;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Pose2d;
-import org.wpilib.math.geometry.Translation2d;
 
 public final class PathfindThroughPoses implements Command {
   private final BasePathfinding pathfinding;
@@ -23,7 +21,6 @@ public final class PathfindThroughPoses implements Command {
   public final ExecutionLog log;
 
   private BooleanSupplier permitted = () -> true;
-  private BiPredicate<Translation2d, Translation2d> extraClearance;
   private IntConsumer gateListener = number -> {};
   private boolean started;
   private boolean succeeded;
@@ -46,13 +43,6 @@ public final class PathfindThroughPoses implements Command {
     return this;
   }
 
-  public PathfindThroughPoses requireClearance(
-      BiPredicate<Translation2d, Translation2d> clearance) {
-    checkConfigurable();
-    extraClearance = Objects.requireNonNull(clearance);
-    return this;
-  }
-
   /** 门号从 1 开始。回调在过门当拍执行，只提交请求，不阻塞底盘。 */
   public PathfindThroughPoses onGatePassed(IntConsumer listener) {
     checkConfigurable();
@@ -71,7 +61,7 @@ public final class PathfindThroughPoses implements Command {
     started = true;
     succeeded = false;
     log.recordRequest();
-    succeeded = pathfinding.runThrough(cycle, points, permitted, extraClearance, gateListener);
+    succeeded = pathfinding.runThrough(cycle, points, permitted, gateListener);
   }
 
   /** 最近一次实际运行是否已在终点停稳。 */

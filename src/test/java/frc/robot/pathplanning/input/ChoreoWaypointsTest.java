@@ -20,7 +20,8 @@ class ChoreoWaypointsTest {
         ]}}
       """
         .formatted(
-            String.join(",", point(1.08, 0), point(2, 0), point(3, 0), point(4, 0), point(5, 360)));
+            String.join(
+                ",", point(1.08, 0), point(2, 0), point(3, 170), point(4, -170), point(5, 90)));
   }
 
   private static String point(double x, int heading) {
@@ -40,9 +41,10 @@ class ChoreoWaypointsTest {
 
     assertEquals(5, points.size());
     assertFalse(points.getFirst().face());
-    assertEquals(0, points.getFirst().extraTurns());
-    assertEquals(1, points.getLast().extraTurns());
-    assertEquals(0, points.getLast().pose().getRotation().getDegrees(), 1e-9);
+    assertTrue(points.get(2).face());
+    assertEquals(170, points.get(2).pose().getRotation().getDegrees(), 1e-9);
+    assertEquals(-170, points.get(3).pose().getRotation().getDegrees(), 1e-9);
+    assertEquals(90, points.getLast().pose().getRotation().getDegrees(), 1e-9);
     assertEquals(2.22, points.get(3).maxSpeed(), 1e-9);
     assertTrue(points.getLast().face());
 
@@ -53,14 +55,11 @@ class ChoreoWaypointsTest {
   }
 
   @Test
-  void rejectsTurnsAtAPassGate() {
-    var input = JsonParser.parseString(source()).getAsJsonObject();
-    var points = input.getAsJsonObject("params").getAsJsonArray("waypoints");
-    var rotation = points.get(points.size() - 1).getAsJsonObject().get("heading");
-
-    points.get(0).getAsJsonObject().add("heading", rotation);
-    assertThrows(
-        IllegalArgumentException.class, () -> ChoreoWaypoints.parse(NAME, input.toString()));
+  void leavesGeometricFeasibilityToThePlanner() {
+    var input = source().replace(point(4, -170), point(3, -10));
+    var points = ChoreoWaypoints.parse(NAME, input);
+    assertEquals(points.get(2).pose().getTranslation(), points.get(3).pose().getTranslation());
+    assertEquals(-10, points.get(3).pose().getRotation().getDegrees(), 1e-9);
   }
 
   @Test

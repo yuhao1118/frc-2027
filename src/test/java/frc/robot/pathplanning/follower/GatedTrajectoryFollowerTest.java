@@ -168,6 +168,17 @@ class GatedTrajectoryFollowerTest {
   }
 
   @Test
+  void aLateTurnCannotUseThePreviousPositionToPass() {
+    var target = new Pose2d(2, 1, Rotation2d.PI);
+    var pass = new Gate(1, .1, target, Kind.PASS_WITH_HEADING, limits(), Rotation2d.ZERO);
+    var early = new Pose2d(2, 1, Rotation2d.fromDegrees(160));
+    var late = new Pose2d(2.15, 1, Rotation2d.PI);
+    assertFalse(pass.canPass(.1, early, null, ZERO, 1));
+    assertFalse(pass.canPass(.1, late, early.getTranslation(), ZERO, 1));
+    assertTrue(pass.canPass(.1, target, late.getTranslation(), ZERO, 1));
+  }
+
+  @Test
   void dynamicCorrectionsLimitTranslationAndRotationEvenAtTheStopGate() {
     var model = limits();
     var atGoal = pose(5, 2);

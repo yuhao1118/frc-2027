@@ -19,18 +19,8 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Filesystem;
 
 public final class ChoreoWaypoints {
-  // pose 中的旋转是车头方向。任务可另外指定过门切向，缺省时由前后点推导。
-  public record Point(
-      Pose2d pose,
-      boolean face,
-      double maxSpeed,
-      double maxAccel,
-      int extraTurns,
-      Rotation2d tangent) {
-    public Point withTangent(Rotation2d direction) {
-      return new Point(pose, face, maxSpeed, maxAccel, extraTurns, direction);
-    }
-  }
+  // 朝向描述车头。经过点可以放开朝向，终点要按给定姿态停稳。
+  public record Point(Pose2d pose, boolean face, double maxSpeed, double maxAccel) {}
 
   @AutoLog
   public static class EditorInputs {
@@ -139,25 +129,8 @@ public final class ChoreoWaypoints {
       boolean isGoal = i == raw.size() - 1;
       require(!isGoal || face, "goal heading");
 
-      // 方向只有一圈，额外的整圈数必须从编辑器原始角度保留。
-      double heading = value(w, "heading");
-      var pose = new Pose2d(value(w, "x"), value(w, "y"), new Rotation2d(heading));
-
-      if (i > 0) {
-        var previous = result.getLast().pose().getTranslation();
-        require(pose.getTranslation().getDistance(previous) > .02, "duplicate point " + (i + 1));
-      }
-
-      int turns = 0;
-
-      if (Math.abs(heading) >= 2 * Math.PI) {
-        require(isGoal, "extra turns require the final waypoint");
-        turns =
-            Math.toIntExact(
-                Math.round((heading - pose.getRotation().getRadians()) / (2 * Math.PI)));
-      }
-
-      result.add(new Point(pose, face, speed[i], accel[i], turns, null));
+      var pose = new Pose2d(value(w, "x"), value(w, "y"), new Rotation2d(value(w, "heading")));
+      result.add(new Point(pose, face, speed[i], accel[i]));
     }
 
     return List.copyOf(result);

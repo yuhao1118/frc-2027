@@ -63,26 +63,13 @@ class RoutePlannerTest {
   }
 
   @Test
-  void rejectsMoreTurnsThanTheSegmentCanComplete() {
-    var stop = new Point(pose(GOAL), true, 2, 2, 40, null);
-    var request = List.of(stop);
-
-    planner.startPathSearch(pose(START), request, planner.map()::isSegmentFree);
-    rig.offerLeg();
-    var zero = new ChassisVelocities();
-
-    assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose(START), zero));
-    assertEquals(PlanningStatus.FAILED, planner.advancePlanning(pose(START), zero));
-  }
-
-  @Test
   void buildsOneTrajectoryAfterConnectingEveryGate() {
-    var pass = new Point(pose(MID), false, 1.25, 1.5, 0, null);
-    var goal = new Point(pose(GOAL), true, 2, 2, 0, null);
+    var pass = new Point(pose(MID), false, 1.25, 1.5);
+    var goal = new Point(pose(GOAL), true, 2, 2);
     var start = pose(START);
     var zero = new ChassisVelocities();
 
-    planner.startPathSearch(start, List.of(pass, goal), planner.map()::isSegmentFree);
+    planner.startPathSearch(start, List.of(pass, goal));
     rig.offerLeg();
     assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(start, zero));
     assertEquals(GOAL, rig.goal);
@@ -100,10 +87,10 @@ class RoutePlannerTest {
 
   @Test
   void rejectsLateBlockedPointBeforeStarting() {
-    var goal = new Point(pose(GOAL), true, 1, 1, 0, null);
-    var blocked = new Point(pose(new Translation2d(8.25, 4)), true, 1, 1, 0, null);
+    var goal = new Point(pose(GOAL), true, 1, 1);
+    var blocked = new Point(pose(new Translation2d(8.25, 4)), true, 1, 1);
 
-    var checks = new MotionChecks(planner.map(), null);
+    var checks = new MotionChecks(planner.map());
     assertFalse(checks.canStart(pose(START), new ChassisVelocities(), List.of(goal, blocked)));
   }
 

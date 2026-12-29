@@ -13,7 +13,6 @@ import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import java.util.Arrays;
 import java.util.List;
-import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.math.geometry.Pose2d;
@@ -57,14 +56,11 @@ public final class RoutePlanner {
   }
 
   public void startPathSearch(Pose2d start, Pose2d target) {
-    grid.prepare(null);
     grid.submit(start.getTranslation(), target);
   }
 
-  public void startPathSearch(
-      Pose2d start, List<Point> waypoints, BiPredicate<Translation2d, Translation2d> canTraverse) {
-    gatePath = new GatePathBuilder(waypoints, start.getTranslation(), model, canTraverse);
-    grid.prepare(canTraverse);
+  public void startPathSearch(Pose2d start, List<Point> waypoints) {
+    gatePath = new GatePathBuilder(waypoints, start.getTranslation(), model, map);
     grid.submit(gatePath.end(), gatePath.nextGoal());
   }
 

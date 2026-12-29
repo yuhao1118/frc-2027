@@ -18,7 +18,6 @@ import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
 import org.wpilib.hardware.hal.OpModeOption;
@@ -75,7 +74,7 @@ public final class PathfindChecks {
     for (int i = 0; i < gates.size(); i++) {
       var p = gates.get(i);
 
-      if (occupied.test(p)) {
+      if (occupied.test(p.getTranslation())) {
         blocked.add(i + 1);
       }
     }
@@ -95,21 +94,23 @@ public final class PathfindChecks {
   }
 
   // 从编辑文件核对预览里的实际点序。放线检查与年度禁行检查共用这一个来源。
-  private static List<Translation2d> editorPoints(Frame frame) {
+  private static List<Pose2d> editorPoints(Frame frame) {
     var source = frame.data().get("Pathfinding/Editor/practice-three-post/Source", "");
     var params = JsonParser.parseString(source).getAsJsonObject().getAsJsonObject("params");
     var preview = frame.data().get(OUTPUT + "Waypoints", Pose2d.struct, new Pose2d[0]);
-    var points = new ArrayList<Translation2d>();
+    var points = new ArrayList<Pose2d>();
 
     for (var entry : params.getAsJsonArray("waypoints")) {
       var gate = entry.getAsJsonObject();
       double x = gate.getAsJsonObject("x").get("val").getAsDouble();
       double y = gate.getAsJsonObject("y").get("val").getAsDouble();
-      points.add(new Translation2d(x, y));
+      assertTrue(gate.get("fixHeading").getAsBoolean());
+      double angle = gate.getAsJsonObject("heading").get("val").getAsDouble();
+      points.add(new Pose2d(x, y, Rotation2d.fromRadians(angle)));
     }
 
     assertEquals(16, points.size());
-    assertEquals(points, Arrays.stream(preview).map(Pose2d::getTranslation).toList());
+    assertEquals(points, List.of(preview));
     return points;
   }
 
@@ -118,7 +119,7 @@ public final class PathfindChecks {
     completedThreePost(run, editorPoints(run.before().getLast()));
   }
 
-  private static void completedThreePost(SimLog run, List<Translation2d> marks) {
+  private static void completedThreePost(SimLog run, List<Pose2d> marks) {
     checkAuto(run, "practice-three-post", 4);
     var frames = run.active();
     int init = find(frames, 0, "启动", f -> f.event(MULTI, "INITIALIZE"));
@@ -153,8 +154,7 @@ public final class PathfindChecks {
     var received = frames.get(accept);
     var moving = frames.subList(init, end + 1);
 
-    assertTrue(done.time() - frames.get(init).time() <= 14);
-    var goal = new Pose2d(6, 4, Rotation2d.ZERO);
+    var goal = marks.getLast();
     checkMap(received);
 
     // 轨迹首点必须等于交付当拍的融合位姿。这一拍仍保持停车，下一拍才开始跟随。
@@ -166,13 +166,27 @@ public final class PathfindChecks {
     // 放线图以米为格，外侧编辑点内收 8 cm。按到下一门的方向检查实测穿线速度。
     // 桩列 y=5 上的门南北穿越，其余门东西穿越。重复地点从上一次通过位置继续找。
     int index = accept;
+    int poseIndex = accept;
     double entrance = 0;
 
     for (int i = 0; i < marks.size() - 1; i++) {
       var mark = marks.get(i);
       var center = new Translation2d(Math.rint(mark.getX()), Math.rint(mark.getY()));
-      var next = marks.get(i + 1).minus(center);
+      var next = marks.get(i + 1).getTranslation().minus(center);
       int gate = i + 1;
+      // 另按原始编辑坐标逐点核对真值，同一帧的位置和车头都应达标。
+      poseIndex =
+          find(
+              frames,
+              poseIndex,
+              "第 " + gate + " 门位姿",
+              frame -> {
+                var actual = frame.pose(TRUTH);
+                return actual.getTranslation().getDistance(mark.getTranslation())
+                        <= PASS_TOLERANCE_METERS
+                    && Math.abs(actual.getRotation().minus(mark.getRotation()).getRadians())
+                        <= SETTLE_ANGLE_RADIANS;
+              });
       index =
           find(
               frames,
@@ -203,6 +217,10 @@ public final class PathfindChecks {
 
       int passed = find(frames, accept, "门事件 " + gate, f -> f.integer(OUTPUT + "Passed") == gate);
       assertTrue(passed < end);
+      assertTrue(
+          poseIndex < end
+              && frames.get(poseIndex).time() <= frames.get(passed).time() + ADVANCE_WINDOW_SECONDS,
+          "真值位姿未在第 " + gate + " 门附近同时达标");
     }
 
     // 跨 ±π 展开真值车头，终点同向不能代替转过了指定圈数。
@@ -410,7 +428,6 @@ public final class PathfindChecks {
         done.output(PATH + "Result"),
         done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "MapError"));
     assertEquals(1, active.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
-    assertTrue(done.time() - active.get(init).time() <= 14);
     int accept = find(active, init, "接受首条有效路线", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
     var received = active.get(accept);
 
@@ -480,7 +497,7 @@ public final class PathfindChecks {
       assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
     }
 
-    // 三桩逐门取候选。建轨和多圈预检在最后一门收到后完成。
+    // 三桩逐门取候选，最后一门收到后统一建轨。
     if (accepted.output(PATH + "Name").equals("practice-three-post")) {
       var gates = editorPoints(run.before().getLast());
       int next = 0;
@@ -490,7 +507,7 @@ public final class PathfindChecks {
 
         if (raw.length > 1
             && next < gates.size()
-            && raw[raw.length - 1].getDistance(gates.get(next)) <= .001) {
+            && raw[raw.length - 1].getDistance(gates.get(next).getTranslation()) <= .001) {
           next++;
         }
       }

@@ -1,5 +1,5 @@
 // 为已确认通行的点列分配速度与时间。两种路线共用制动和弯速，只给单点削峰。
-// PathPlanner 生成时间轨迹。额外整圈按本段时长解算，并核实平移与旋转合成后的轮速。
+// PathPlanner 插值固定点之间的车头角，同时为平移和旋转定时。
 package frc.robot.pathplanning.planner;
 
 import com.pathplanner.lib.path.GoalEndState;
@@ -8,16 +8,11 @@ import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
 import com.pathplanner.lib.util.GeometryUtil;
-import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import java.util.List;
-import java.util.function.DoubleFunction;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
-import org.wpilib.math.trajectory.TrapezoidProfile;
-import org.wpilib.math.trajectory.TrapezoidProfile.Constraints;
-import org.wpilib.math.trajectory.TrapezoidProfile.State;
 
 final class TrajectoryGenerator {
   private final TrajectoryConfig model;
@@ -39,15 +34,9 @@ final class TrajectoryGenerator {
   TrajectorySegment buildGatedTrajectory(
       GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
     var points = path.pointsFrom(start);
-    var stop = path.goal();
-    var limited = limitForBrakingAndTurns(points, stop.pose().getRotation());
+    limitHeadingReversals(points, start.getRotation());
+    var limited = limitForBrakingAndTurns(points, path.goal().pose().getRotation());
     var trajectory = generate(limited, start, velocity);
-    DoubleFunction<State> spin = null;
-
-    if (stop.extraTurns() != 0) {
-      spin = solveSpin(trajectory.getTotalTimeSeconds(), start, stop);
-      applyAndCheckWheelSpeeds(trajectory, spin);
-    }
 
     // 只有编辑器另设的区间加速度需要复核。原生正反向定时均已按每点约束限速。
     var states = trajectory.getStates();
@@ -68,7 +57,26 @@ final class TrajectoryGenerator {
       }
     }
 
-    return new TrajectorySegment(path.buildGates(trajectory), trajectory, spin);
+    return new TrajectorySegment(path.buildGates(trajectory), trajectory);
+  }
+
+  // 车头要在该点掉转旋转方向。把一个闭环响应时间内的行程限制在过点容差内。
+  private static void limitHeadingReversals(List<PathPoint> points, Rotation2d heading) {
+    var previous = points.getFirst();
+    double turn = 0;
+    for (var point : points) {
+      if (point.rotationTarget == null) {
+        continue;
+      }
+      var target = point.rotationTarget.rotation();
+      double next = target.minus(heading).getRadians();
+      if (turn * next < 0) {
+        limitSpeed(previous, TrajectoryConfig.PASS_TOLERANCE_METERS * TrajectoryConfig.HEADING_KP);
+      }
+      previous = point;
+      heading = target;
+      turn = next;
+    }
   }
 
   // 从停车点往回算。下一点的限速收紧后，这一段也可能要提前减速。
@@ -157,61 +165,6 @@ final class TrajectoryGenerator {
       previous = state.timeSeconds;
     }
     return trajectory;
-  }
-
-  // 编辑器的终点角可显式包含整圈。只在这种情况下按本段总时长解梯形角速度，
-  // 平移沿用库的原始时间表，门与跟随器共用同一组朝向和角速度。
-  private DoubleFunction<State> solveSpin(double time, Pose2d start, Point finish) {
-    double goal = finish.pose().getRotation().getRadians() + 2 * Math.PI * finish.extraTurns();
-    double initial = start.getRotation().getRadians();
-    double distance = Math.abs(goal - initial);
-
-    // 平移到站前预留两个航向响应时间，给实际角速度回零留出余量。
-    double duration = time - 2 / TrajectoryConfig.HEADING_KP;
-
-    if (duration <= 0) {
-      throw new IllegalArgumentException("rotation time");
-    }
-
-    double accel =
-        Math.min(
-            TrajectoryConfig.HEADING_ACCELERATION,
-            model.limits().maxAngularAccelerationRadPerSecSq());
-
-    // 梯形角速度曲线的面积就是转角。若整个时段都用来加速、减速仍转不够，判别式就为负。
-    double discriminant = duration * duration - 4 * distance / accel;
-
-    if (discriminant < 0) {
-      throw new IllegalArgumentException("angular acceleration");
-    }
-
-    double peak = 2 * distance / (duration + Math.sqrt(discriminant));
-
-    if (peak > model.limits().maxAngularVelocityRadPerSec()) {
-      throw new IllegalArgumentException("omega");
-    }
-
-    var profile = new TrapezoidProfile(new Constraints(peak, accel));
-    var begin = new State(initial, 0);
-    var end = new State(goal, 0);
-
-    return t -> profile.calculate(t, begin, end);
-  }
-
-  private void applyAndCheckWheelSpeeds(
-      PathPlannerTrajectory trajectory, DoubleFunction<State> spin) {
-    for (var state : trajectory.getStates()) {
-      var angle = spin.apply(state.timeSeconds);
-      state.pose = new Pose2d(state.pose.getTranslation(), new Rotation2d(angle.position));
-      state.fieldSpeeds.omega = angle.velocity;
-      var robot = state.fieldSpeeds.toRobotRelative(state.pose.getRotation());
-
-      for (var module : model.config().toSwerveModuleStates(robot)) {
-        if (Math.abs(module.velocity) > model.config().moduleConfig.maxDriveVelocityMPS) {
-          throw new IllegalArgumentException("combined wheel speed");
-        }
-      }
-    }
   }
 
   // 向心和切向加速度合成后不能超过 a。由相邻点速度 u、间距 s 和曲率 κ 求最大速度 v。

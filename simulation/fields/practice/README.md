@@ -62,6 +62,6 @@
 
 ## 怎么复现一次练习
 
-记录地图版号、标签实测偏差、起点误差、车型、轮径、梁高、当前电池和 DS 选择。车轮磨损由车辆参数决定，同一张图各处抓地一致。调整[软桩和标线](Practice.java)、[默认摆位](../../robots/combat-a/java/combata/world/WorldOptions.java)或[坡和立柱](Obstacles.java)后，复核这张摆场图、AdvantageScope 模型和已有路线的净空。软桩位置和边界还要对照机器人使用的 [FieldConstants](../../../src/main/java/frc/robot/field/FieldConstants.java)，硬障碍对照 [navgrid.json](../../../src/main/fieldmap/practice/navgrid.json)。换车或改路线到[机器人工程](../../../src/main/deploy/README.md)处理。全部用模拟驾驶站复跑后，另记实车试验条件。
+记录地图版号、标签实测偏差、起点误差、车型、轮径、梁高、当前电池和 DS 选择。车轮磨损由车辆参数决定，同一张图各处抓地一致。调整[软桩和标线](Practice.java)、[默认摆位](../../robots/combat-a/java/combata/world/WorldOptions.java)或[坡和立柱](Obstacles.java)后，复核这张摆场图、AdvantageScope 模型和已有路线的净空。软桩在地图上可通行，修改后用 `pathfind-three-post` 核对[编辑路线](../../../src/main/deploy/choreo/practice-three-post.traj)的实测净空，硬障碍对照 [navgrid.json](../../../src/main/fieldmap/practice/navgrid.json)。换车或改路线到[机器人工程](../../../src/main/deploy/README.md)处理。全部用模拟驾驶站复跑后，另记实车试验条件。
 
 复盘时在同一时间看车轮、陀螺仪、相机观测与融合位置。实地可用固定机位记录车身相对标线的位置，对齐日志中的同一次起停。地面练习无须搭坡。

@@ -137,7 +137,8 @@ public final class PathfindScenarios {
 
   public static void threePost(SimSession s, PoseState pose) {
     startThreePost(s, pose);
-    s.waitFor("三桩终态", () -> s.output("Pathfinding/Stage").equals("EXIT"), () -> 15);
+    // 这里只限制无响应的测试进程，机器人不按整趟时长拒绝任务。
+    s.waitFor("三桩终态", () -> s.output("Pathfinding/Stage").equals("EXIT"), () -> 45);
     s.hold("停车观察", CENTER, .72);
   }
 
@@ -150,7 +151,7 @@ public final class PathfindScenarios {
             s.integer("Pathfinding/Passed") >= 8
                 && s.output("Pathfinding/Stage").equals("FOLLOWING")
                 && pose.getPose().getRotation().minus(start.getRotation()).getDegrees() >= 10,
-        () -> 14);
+        () -> 45);
     s.disable();
     // 取消只在退出当拍记录，下一拍已经进入预览。这里等车停稳，取消时序由日志逐拍核对。
     s.waitFor(
