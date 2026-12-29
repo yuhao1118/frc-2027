@@ -194,7 +194,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 对齐 `Scheduler/Events` 中的 INITIALIZE、首次非空 Trajectory 和 `Drive/Request` 首次为 Velocity 的时间戳，分别得到交付与发速延迟。`LoggedOpModeRobot/FullCycleMS` 只表示全车周期。
 
-禁用预览显示目标，多点任务另有点序。禁行点在首次搜索前令命令以 `Ready=false`、`FAULT` 退出。按本次请求首条非空 `Trajectory` 找交付拍。单点当拍开始跟随，三桩当拍仍为 Idle，下一拍进入 FOLLOWING。三桩圈数取自编辑文件，逐拍累加真值航向的最短角差核实六圈。取消时在 `EXIT` 当拍核对 `Result` 和调度事件，恢复预览时结果会清空。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
+禁用预览显示目标，多点任务另有点序。禁行点在首次搜索前令命令以 `Ready=false`、`FAULT` 退出。按本次请求首条非空 `Trajectory` 找交付拍。单点当拍开始跟随，三桩当拍仍为 Idle，下一拍进入 FOLLOWING。三桩按编辑位姿逐点查同拍的真值位置与车头。按相邻真值的最短角差求和得到净转角，逐项取绝对值再相加得到累计转角。取消时在 `EXIT` 当拍核对 `Result` 和调度事件，恢复预览时结果会清空。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
 
 回放用记录输入重建时间轨迹，不读本机地图或启动搜索。按时刻和解析后的 JSON 对比调度事件，单列全车周期与仿真真值。
 

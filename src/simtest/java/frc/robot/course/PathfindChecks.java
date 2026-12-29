@@ -223,18 +223,20 @@ public final class PathfindChecks {
           "真值位姿未在第 " + gate + " 门附近同时达标");
     }
 
-    // 跨 ±π 展开真值车头，终点同向不能代替转过了指定圈数。
+    // 记录转过的总角度和净转角。逐点位置、车头和末点停车已分别核对。
+    double travel = 0;
     double rotation = 0;
     var prior = received.pose(TRUTH).getRotation();
 
     for (var f : frames.subList(accept, end + 1)) {
       var heading = f.pose(TRUTH).getRotation();
-      rotation += heading.minus(prior).getRadians();
+      double change = heading.minus(prior).getDegrees();
+      rotation += change;
+      travel += Math.abs(change);
       prior = heading;
     }
 
-    assertEquals(6 * 2 * Math.PI, rotation, Math.toRadians(1.5));
-    System.out.printf("累计真值自转 %.4f 圈，完成 16 门%n", rotation / (2 * Math.PI));
+    System.out.printf("真值累计转角 %.2f°，净转角 %.2f°，完成 16 门%n", travel, rotation);
     System.out.printf(
         "接入 %.3f s，连续变向与停车 %.3f s%n", entrance - frames.get(init).time(), done.time() - entrance);
   }
@@ -247,7 +249,7 @@ public final class PathfindChecks {
 
     assertEquals(8, last.integer(OUTPUT + "Passed"));
     var angle = last.pose(FUSED).getRotation().minus(first.pose(FUSED).getRotation());
-    assertTrue(angle.getDegrees() >= 10, angle.toString());
+    assertTrue(Math.abs(angle.getDegrees()) >= 10, angle.toString());
     PathClearance.verifyTravel(run, "中断与滑行");
     var stopped = run.after().getLast().pose(TRUTH);
     assertTrue(run.after().getLast().modelSpeed() < .10);

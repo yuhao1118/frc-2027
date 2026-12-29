@@ -302,6 +302,21 @@ class GatedTrajectoryFollowerTest {
   }
 
   @Test
+  void headingFeedforwardAdvancesWithTheReference() {
+    var gate = new Gate(1, 1, pose(2, 0), Kind.PASS_WITH_HEADING, limits(), Rotation2d.ZERO);
+    var state = sample(Pose2d.ZERO, 2);
+    state.fieldSpeeds.omega = 1;
+    var f = follower(t -> state, gate, stop(2, 2, pose(4, 0)));
+
+    f.step(0, Pose2d.ZERO, ZERO);
+    var step = f.step(DT, Pose2d.ZERO, ZERO);
+    assertTrue(step.phaseSeconds() > 0 && step.phaseSeconds() < DT);
+    assertEquals(step.phaseSeconds() / DT, step.reference().fieldSpeeds.omega, 1e-9);
+    assertEquals(2, step.reference().fieldSpeeds.vx);
+    assertEquals(1, state.fieldSpeeds.omega);
+  }
+
+  @Test
   void passGateKeepsFeedforwardWhileClamped() {
     var gate =
         new Gate(1, .5, pose(1, 0), Kind.PASS, new PathConstraints(3, 2, 3, 6), Rotation2d.ZERO);

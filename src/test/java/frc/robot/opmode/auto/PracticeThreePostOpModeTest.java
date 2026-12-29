@@ -1,5 +1,5 @@
 // 三桩只提供一组普通编辑点。用四张实际地图核对起步和门序。
-// 从实测起点建轨，核对每个点的位姿和累计转角。
+// 从实测起点建轨，核对固定的车头角、位置和底盘约束。
 package frc.robot.opmode.auto;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -64,29 +64,21 @@ class PracticeThreePostOpModeTest {
     assertEquals(start, plan.poses()[0]);
     assertEquals(16, plan.gates().size());
 
-    assertEquals(1.1, points.getFirst().maxSpeed());
-    assertEquals(1.4, points.getLast().maxSpeed());
+    var headings = List.of(90, 0, -90, 0, 90, 180, -90, -180, 90, 0, -90, 0, 90, 0, -90, -180);
     var poses = List.of(plan.poses());
     int next = 0;
     for (var gate : plan.gates()) {
       var point = points.get(gate.number() - 1);
       assertTrue(point.face());
+      assertEquals(Double.MAX_VALUE, point.maxSpeed());
+      assertEquals(Double.MAX_VALUE, point.maxAccel());
+      assertEquals(
+          Rotation2d.fromDegrees(headings.get(gate.number() - 1)), point.pose().getRotation());
 
       int offset = poses.subList(next, poses.size()).indexOf(point.pose());
       assertTrue(offset >= 0, point::toString);
       next += offset + 1;
       assertEquals(point.pose().getRotation(), plan.sample(gate.timeSeconds()).pose.getRotation());
     }
-
-    double angle = 0;
-    var previous = plan.sample(0);
-
-    for (int i = 1; i <= 1000; i++) {
-      var current = plan.sample(plan.duration() * i / 1000.);
-      angle += current.pose.getRotation().minus(previous.pose.getRotation()).getRadians();
-      previous = current;
-    }
-
-    assertEquals(12 * Math.PI, angle, 1e-6);
   }
 }

@@ -11,7 +11,7 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 每张地图的 Auto 都有 `practice-pathfind` 和 `practice-three-post`。两项练习 Auto 均要求蓝方且未接入 FMS。三桩能否启动取决于当前地图上的门点与起步条件。2025 的第 4、5、12、13 门在禁行格，能看到 16 门预览，启动后保持停车。
 
-[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。练习从车头 0° 开始，依次设 135°、−90°、45°、−180° 等相邻相差 135° 的车头角，最后为 0°，全程转六圈。全程上限 1.4 m/s，首点另限 1.1 m/s。首点前后的两个区间都按较低的上限接入。只想平移时把所有车头设成起步朝向。经过点可放开车头角，终点必须固定。PathPlanner 在固定角度间沿短弧转动，终点写 360° 与 0° 相同。
+[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。练习从车头 0° 开始，按顺序朝向 90°、0°、−90°、0°、90°、180°、−90°、−180°、90°、0°、−90°、0°、90°、0°、−90°、−180°。车头角和底盘行进方向独立。路线只在终点指定停车，不设区间限速。只想平移时把所有车头设成起步朝向。经过点可放开车头角，终点必须固定。PathPlanner 在固定角度间沿短弧转动，终点写 360° 与 0° 相同。
 
 使用 Choreo 保存的 SI 数值 `val`，不在车上解释 `exp`。允许 MaxVelocity、MaxAcceleration 和终点 StopPoint。启用中途 StopPoint 会拒绝整趟任务。需要停车等待时，由 OpMode 的协程串联两趟独立命令。浮动点、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，更新部署文件后重新选择三桩。软桩在地图上可通行，编辑后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 核对真值位姿和车身净空。
 

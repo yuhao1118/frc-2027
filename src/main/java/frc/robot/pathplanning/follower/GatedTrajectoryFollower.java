@@ -52,6 +52,7 @@ public final class GatedTrajectoryFollower {
   /** 一次只跟一段。成功或超时后，由调用者停车并丢弃本段跟随器。 */
   public Step step(double now, Pose2d pose, ChassisVelocities measured) {
     var gate = segment.gates().get(gateIndex);
+    double previousPhase = phase;
     double dt = 0;
     var lastVelocity = new ChassisVelocities();
 
@@ -62,6 +63,14 @@ public final class GatedTrajectoryFollower {
     }
 
     var target = segment.sample(phase);
+    // 实测进度落后时，沿用原生曲线并按相同进度转头。保留穿门所需的平移前馈。
+    if (gate.kind() == Kind.PASS_WITH_HEADING && dt > 0) {
+      var speeds = target.fieldSpeeds;
+      double omega = speeds.omega * ((phase - previousPhase) / dt);
+      target = target.copyWithTime(target.timeSeconds);
+      target.fieldSpeeds = new ChassisVelocities(speeds.vx, speeds.vy, omega);
+    }
+
     boolean clamped = gate.reached(phase);
     double error = pose.getTranslation().getDistance(target.pose.getTranslation());
 

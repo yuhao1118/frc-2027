@@ -25,10 +25,10 @@ src/main/java/frc/robot/               基线 → 实现
 └── pathplanning/input/              3 文件 → 3 文件
     ├── NavigationGrid.java            36 → 191   +166 -11   读 navgrid.json，计算格心、同格和线段碰障
     ├── ChoreoWaypoints.java          198 → 171   +  4 -31   读取位姿和区间约束
-    └── TrajectoryConfig.java          80 →  79   +  1 -2    轨迹参数和局部纠偏时限
+    └── TrajectoryConfig.java          80 →  79   +  2 -3    轨迹参数和局部纠偏时限
 ```
 
-field 从 539 行到 298 行。原来两个格图文件共 208 行，合并后 191 行。两个目录合计从 9 个文件、853 行到 8 个文件、739 行，**实减 114 行**。整个 PR 的机器人生产 Java 净减 319 行，计入仿真装配后净减 322 行。
+field 从 539 行到 298 行。原来两个格图文件共 208 行，合并后 191 行。两个目录合计从 9 个文件、853 行到 8 个文件、739 行，**实减 114 行**。整个 PR 的机器人生产 Java 净减 294 行，计入仿真装配后净减 297 行。
 
 ```text
 src/main/fieldmap/                         前后均为 6 个文件，内容和路径不变
@@ -246,11 +246,11 @@ command =
 
 以下文件原位修改，不增生产文件。调用顺序和责任如下。
 
-1. `src/main/deploy/choreo/practice-three-post.traj` 固定 16 个车头角，最后为 0°。全程限速 1.4 m/s，第一点另限 1.1 m/s，给起步后 1 m 内的 135° 转向留出时间。在 `pathplanning/input/ChoreoWaypoints.java` 只读取 `Point(pose, face, maxSpeed, maxAccel)`。不根据展开角单独求圈数，不拦相邻点过近。去掉 `field/FieldConstants.java` 中仅供原三桩使用的桩位和放线框。
+1. `src/main/deploy/choreo/practice-three-post.traj` 用原切向固定 16 个车头角，末点向西。删除两条 MaxVelocity，只留终点 StopPoint。在 `pathplanning/input/ChoreoWaypoints.java` 只读取 `Point(pose, face, maxSpeed, maxAccel)`。不根据展开角单独求圈数，不拦相邻点过近。去掉 `field/FieldConstants.java` 中仅供原三桩使用的桩位和放线框。
 2. `commands/PathfindThroughPoses.java`、`BasePathfinding.java`、`execution/MotionChecks.java`、`planner/RoutePlanner.java` 和 `GridSearch.java` 去除附加通行回调、排除格与传递。保持许可、静止、实测通行、参考轨迹、超时、退出停车。删除单点和多点的固定总时限与发车前估时拒绝。多点统一在交付的下一拍复核许可并跟随，单点仍可当拍发速。
-3. `planner/GatePathBuilder.java` 交给 WPILib 的 `SplineHelper` 按整组坐标求中间点的行进方向。最后一段用相对连线对称的进出方向收尾。保留实际绕障转折，用 PathPlanner 接线，再按地图检查生成的曲线。固定车头写入 `RotationTarget` 和终点的 `GoalEndState`。
-4. `planner/TrajectoryGenerator.java` 在车头反转的那个点限制通过速度，给控制器留下响应时间。由 PathPlanner 完成点间车头插值和定时。去掉原来覆盖时间轨迹的整圈解算。`TrajectorySegment.java` 直接采样原生轨迹。指定车头时在同一次实测中判断位置和朝向，单独满足一项不通知。自由朝向的门仍允许两个相邻位置之间穿过。保留方向、时序、一次一门、终点持稳。
-5. 沿用 `RobotContainerTest`、`PracticeThreePostOpModeTest`、`NavigatorTest`、`ChoreoWaypointsTest`、`RoutePlannerTest`、`PathfindingRig` 和 `GatedTrajectoryFollowerTest`。在 `src/simtest/.../course/PathfindScenarios.java` 保留独立的测试进程等待上限，在 `PathfindChecks.java` 从编辑点独立核对真值，保留原放线、净空和整圈要求。同步根规则、架构、寻路规则、部署说明和场景。
+3. `planner/GatePathBuilder.java` 交给 WPILib 的 `SplineHelper` 按整组坐标求中间点的行进方向。最后一段用相对连线对称的进出方向收尾。保留实际绕障转折，调用 PathPlanner 的 `waypointsFromPoses` 和 `GeometryUtil.cubicLerp` 加密采样，再按地图检查生成的曲线。固定车头写入 `RotationTarget` 和终点的 `GoalEndState`。
+4. `planner/TrajectoryGenerator.java` 删除反转点固定限速。单点和多点共用跟踪余量、弯速、削峰与制动。多点用两次固定车头之间的弧长、角差和已有角加速度给出平移约束。由 PathPlanner 完成点间车头插值、轮速约束和定时。见[约束来源](research.md#多点输入和变向)。去掉原来覆盖时间轨迹的整圈解算。`TrajectorySegment.java` 直接采样原生轨迹。参考进度落后于时钟时，`follower/GatedTrajectoryFollower.java` 让指定车头的经过点按同一进度使用原生角速度前馈，保留平移前馈。指定车头时在同一次实测中判断位置和朝向，单独满足一项不通知。自由朝向的门仍允许两个相邻位置之间穿过。保留方向、时序、一次一门、终点持稳。
+5. 沿用 `RobotContainerTest`、`PracticeThreePostOpModeTest`、`NavigatorTest`、`ChoreoWaypointsTest`、`RoutePlannerTest`、`PathfindingRig` 和 `GatedTrajectoryFollowerTest`。在 `src/simtest/.../course/PathfindScenarios.java` 保留独立的测试进程等待上限，在 `PathfindChecks.java` 从编辑点独立核对真值，保留原放线、净空和停车要求，记录累计及净转角。同步根规则、架构、寻路规则、部署说明和场景。
 
 要切换为不自转，在编辑器中将各固定车头角设成一致。要绕过新物体，修改路径或维护全场障碍图，不向任务代码传几何函数。求不出的路线走既有失败或等路超时出口，不跳过目标或自动改角度。
 
@@ -264,18 +264,19 @@ src/main/java/frc/robot/
 ├── opmode/auto/PracticeThreePostOpMode.java  ~ + 2 -68   直接加载多点路线
 ├── opmode/utility/ResponseOpModes.java       ~ + 1 -1    传通用线段查询
 └── pathplanning/
-    ├── AGENTS.md                            ~ +10 -8    更新读图入口与多点分工
+    ├── AGENTS.md                            ~ +11 -9    更新读图入口与多点分工
     ├── commands/BasePathfinding.java        ~ +12 -24   删除整趟时限与专用回调
     ├── commands/PathfindThroughPoses.java   ~ + 2 -12   保留许可和过点通知
     ├── execution/MotionChecks.java          ~ + 9 -21   按当前地图核对运动
+    ├── follower/GatedTrajectoryFollower.java ~ + 9 -0   车头按参考进度转动
     └── planner/
         ├── GridSearch.java                  ~ + 1 -25   删除任务额外扫图
         ├── RoutePlanner.java                ~ + 2 -6    删除额外通行参数
-        ├── GatePathBuilder.java             ~ +28 -17   按位置求方向，保留绕障点
-        ├── TrajectoryGenerator.java         ~ +23 -70   原生插值和定时，反转处降速
+        ├── GatePathBuilder.java             ~ +51 -34   按位置求方向，加密原生曲线采样
+        ├── TrajectoryGenerator.java         ~ +50 -87   原生插值和定时，按角加速度约束平移
         └── TrajectorySegment.java           ~ +14 -41   原生采样，同拍核位姿
 src/main/deploy/
-├── choreo/practice-three-post.traj          ~ +18 -17   逐点写车头，限制接入速度
+├── choreo/practice-three-post.traj          ~ +17 -18   逐点写车头，删除路线限速
 └── README.md                                ~ + 6 -4    选图和编辑路线
 simulation/robots/combat-a/java/combata/world/
 ├── WorldOptions.java                         ~ + 3 -3    资格判断直接比较 PRACTICE 枚举
@@ -283,11 +284,11 @@ simulation/robots/combat-a/java/combata/world/
 src/test/java/frc/robot/
 ├── RobotContainerTest.java                   ~ + 3 -9    按相同方式装配枚举与格图，核对面键和 Back
 ├── commands/drive/DriveResponseTest.java      ~ +27 -14   按走廊区分有效年度图、阻挡和错图
-├── opmode/auto/PracticeThreePostOpModeTest.java  ~ +22 -98   四图共用位姿序列
+├── opmode/auto/PracticeThreePostOpModeTest.java  ~ +25 -109  四图共用位姿序列
 ├── pathplanning/
 │   ├── planner/RoutePlannerTest.java         ~ +29 -79   删匿名平移实现和专用限制
 │   ├── planner/PathfindingRig.java           ~ + 1 -5    统一点输入
-│   ├── follower/GatedTrajectoryFollowerTest.java ~ +11 -0  防止补转后误报到点
+│   ├── follower/GatedTrajectoryFollowerTest.java ~ +26 -0  角速度前馈与同拍过点
 │   ├── input/ChoreoWaypointsTest.java        ~ +11 -12   编辑朝向和非法文件
 │   └── NavigatorTest.java                    ~ +80 -42   跨角、反转、长路线和失败停车
 └── field/
@@ -296,17 +297,19 @@ src/test/java/frc/robot/
     ├── FieldMapTest.java                     R +155 -96   场地地图、通行几何、部署与回放
     └── NavigationFixture.java                ~ +16 -7    返回 NavigationGrid，测试时可按给定原点读练习图
 src/simtest/java/frc/robot/
-├── course/PathfindChecks.java                ~ +31 -14   从原始门序逐点核对真值
-├── course/PathfindScenarios.java             ~ + 3 -2    分开场景限时与运动条件
+├── SimScenario.java                          ~ + 1 -1    三桩场景说明
+├── course/PathfindChecks.java                ~ +38 -19   从原始门序逐点核对真值
+├── course/PathfindScenarios.java             ~ + 5 -3    第八点向西时允许 ±180° 两种表示
 ├── drive/ArenaChecks.java                    ~ + 3 -2    适配枚举，保留独立年度期望
 └── drive/ArenaScenario.java                  ~ + 2 -1    场景选择直接比较枚举
-README.md                                     ~ + 3 -3    通行判断归入寻路，标明软桩限制
+README.md                                     ~ + 4 -4    逐点跟随与软桩限制
 AGENTS.md                                    ~ + 1 -1    维护路线入口
-simulation/fields/practice/README.md          ~ + 1 -1    软桩净空复测
-docs/reference/verification-scenarios.md      ~ + 2 -2    真值和时限判据
+simulation/fields/practice/README.md          ~ + 2 -2    软桩净空复测
+docs/reference/verification-scenarios.md      ~ + 3 -3    真值和时限判据
+docs/reference/logging.md                     ~ + 1 -1    说明两种转角的读法
 ARCHITECTURE.md                               ~ + 5 -3    选场、格图查询与三桩条件的分工
 docs/guidance/
-├── drive-validation.md                       ~ + 4 -2    区分响应动作条件与自动试验摆位
+├── drive-validation.md                       ~ + 5 -3    试车摆位与三桩车头
 └── calibration.md                            ~ + 1 -1    说明实际场图与现场净空要求
 ```
 

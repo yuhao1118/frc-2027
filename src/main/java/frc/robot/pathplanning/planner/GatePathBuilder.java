@@ -5,12 +5,12 @@ package frc.robot.pathplanning.planner;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_ANGLE_RADIANS;
 import static frc.robot.pathplanning.planner.GridSearch.MAX_START_DRIFT_METERS;
 
-import com.pathplanner.lib.path.GoalEndState;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPoint;
 import com.pathplanner.lib.path.RotationTarget;
 import com.pathplanner.lib.trajectory.PathPlannerTrajectory;
+import com.pathplanner.lib.util.GeometryUtil;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
@@ -38,7 +38,7 @@ final class GatePathBuilder {
   GatePathBuilder(
       List<Point> waypoints, Translation2d start, TrajectoryConfig model, NavigationGrid map) {
     this.waypoints = waypoints;
-    limits = model.limits();
+    limits = model.goalTrackingLimits();
     smoothingDistance = model.smoothingDistance();
     this.map = map;
     points.add(new PathPoint(start));
@@ -92,7 +92,6 @@ final class GatePathBuilder {
     int last = candidate.length - 1;
     var from = candidate[0];
     var to = candidate[last];
-    var point = waypoints.get(legs.size());
     var incoming = candidate[1].minus(from).getAngle().orElseThrow();
 
     if (!legs.isEmpty()) {
@@ -117,29 +116,36 @@ final class GatePathBuilder {
     }
 
     anchors.add(new Pose2d(to, outgoing));
-    var waypoints = PathPlannerPath.waypointsFromPoses(anchors);
-    var endState = new GoalEndState(0, point.pose().getRotation());
-    var curve = new PathPlannerPath(waypoints, limits, null, endState);
-    var positions = GridSearch.coordinates(curve);
-
-    if (positions.length < 2 || !positions[positions.length - 1].equals(to)) {
-      return false;
+    // 原生路径默认约每 20 cm 取一点，大于过点容差。用同一条原生曲线加密采样并保留锚点。
+    var curve = PathPlannerPath.waypointsFromPoses(anchors);
+    var positions = new ArrayList<Translation2d>();
+    positions.add(from);
+    for (int i = 1; i < curve.size(); i++) {
+      var a = curve.get(i - 1);
+      var b = curve.get(i);
+      double chord = a.anchor().getDistance(b.anchor());
+      int count = (int) Math.ceil(2 * chord / TrajectoryConfig.PASS_TOLERANCE_METERS);
+      for (int j = 1; j < count; j++) {
+        positions.add(
+            GeometryUtil.cubicLerp(
+                a.anchor(), a.nextControl(), b.prevControl(), b.anchor(), (double) j / count));
+      }
+      positions.add(b.anchor());
     }
-
     return appendIfValid(positions, outgoing);
   }
 
   // 先完整检查，再一次写入原生点列。失败候选不留下任何部分路径。
-  private boolean appendIfValid(Translation2d[] positions, Rotation2d outgoing) {
+  private boolean appendIfValid(List<Translation2d> positions, Rotation2d outgoing) {
     Rotation2d previous = null;
 
     if (!legs.isEmpty()) {
       previous = legs.getLast().outgoing();
     }
 
-    for (int i = 1; i < positions.length; i++) {
-      var from = positions[i - 1];
-      var to = positions[i];
+    for (int i = 1; i < positions.size(); i++) {
+      var from = positions.get(i - 1);
+      var to = positions.get(i);
       var delta = to.minus(from);
 
       if (delta.getNorm() < 1e-6 || !map.isSegmentFree(from, to)) {
@@ -172,8 +178,8 @@ final class GatePathBuilder {
             limits.maxAngularVelocityRadPerSec(),
             limits.maxAngularAccelerationRadPerSecSq());
 
-    for (int i = 1; i < positions.length; i++) {
-      points.add(new PathPoint(positions[i], null, approach));
+    for (int i = 1; i < positions.size(); i++) {
+      points.add(new PathPoint(positions.get(i), null, approach));
     }
 
     if (gate.face()) {

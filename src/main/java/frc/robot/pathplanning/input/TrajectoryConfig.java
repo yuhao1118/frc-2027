@@ -55,7 +55,7 @@ public record TrajectoryConfig(RobotConfig config, PathConstraints limits, doubl
     return 2 * config.modulePivotDistance[0];
   }
 
-  // 只给单目标参考轨迹留出反馈纠偏余量。搜索、跟随及多点区间仍以 navigationLimits 为界。
+  // 单点和多点建轨共用反馈纠偏余量。搜索使用原始底盘能力。
   public PathConstraints goalTrackingLimits() {
     double accel = Math.min(limits.maxAccelerationMPSSq(), trackingAcceleration());
     var module = config.moduleConfig;

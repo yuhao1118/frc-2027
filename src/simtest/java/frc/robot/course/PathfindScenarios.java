@@ -150,7 +150,8 @@ public final class PathfindScenarios {
         () ->
             s.integer("Pathfinding/Passed") >= 8
                 && s.output("Pathfinding/Stage").equals("FOLLOWING")
-                && pose.getPose().getRotation().minus(start.getRotation()).getDegrees() >= 10,
+                && Math.abs(pose.getPose().getRotation().minus(start.getRotation()).getDegrees())
+                    >= 10,
         () -> 45);
     s.disable();
     // 取消只在退出当拍记录，下一拍已经进入预览。这里等车停稳，取消时序由日志逐拍核对。

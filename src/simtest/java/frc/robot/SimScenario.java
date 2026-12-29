@@ -140,7 +140,7 @@ record SimScenario(
               Exercise.TOUR),
           new SimScenario(
               "pathfind-three-post",
-              "按实图检查三桩，核对六圈停车或禁行拒动",
+              "按实图检查三桩，核对逐点位姿和停车或禁行拒动",
               PathfindScenarios::threePost,
               List.of(PathfindChecks::threePost),
               Exercise.THREE_POST),

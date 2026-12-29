@@ -1,4 +1,4 @@
-// 为已确认通行的点列分配速度与时间。两种路线共用制动和弯速，只给单点削峰。
+// 为已确认通行的点列分配速度与时间。两种路线共用制动、弯速和削峰。
 // PathPlanner 插值固定点之间的车头角，同时为平移和旋转定时。
 package frc.robot.pathplanning.planner;
 
@@ -21,30 +21,25 @@ final class TrajectoryGenerator {
     this.model = model;
   }
 
-  // 两种定时都保留输入节点。只有单点需要削掉连续弯道之间的速度尖峰。
   TrajectorySegment buildLiveGoal(
       List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
-    var path = limitForBrakingAndTurns(points, goal.getRotation());
-    reduceSpeedPeaks(points, velocity);
-    var trajectory = generate(path, start, velocity);
-
+    var trajectory = generate(points, start, velocity, goal.getRotation());
     return TrajectorySegment.liveGoal(trajectory, goal, model.limits());
   }
 
   TrajectorySegment buildGatedTrajectory(
       GatePathBuilder path, Pose2d start, ChassisVelocities velocity) {
     var points = path.pointsFrom(start);
-    limitHeadingReversals(points, start.getRotation());
-    var limited = limitForBrakingAndTurns(points, path.goal().pose().getRotation());
-    var trajectory = generate(limited, start, velocity);
+    limitHeadingAcceleration(points, start.getRotation());
+    var trajectory = generate(points, start, velocity, path.goal().pose().getRotation());
 
-    // 只有编辑器另设的区间加速度需要复核。原生正反向定时均已按每点约束限速。
+    // 复核编辑点与转向带来的区间加速度约束。
     var states = trajectory.getStates();
-
+    double maxAccel = model.goalTrackingLimits().maxAccelerationMPSSq();
     for (int i = 1; i < states.size(); i++) {
       double accel = points.get(i).constraints.maxAccelerationMPSSq();
 
-      if (accel >= model.limits().maxAccelerationMPSSq()) {
+      if (accel >= maxAccel) {
         continue;
       }
 
@@ -60,22 +55,35 @@ final class TrajectoryGenerator {
     return new TrajectorySegment(path.buildGates(trajectory), trajectory);
   }
 
-  // 车头要在该点掉转旋转方向。把一个闭环响应时间内的行程限制在过点容差内。
-  private static void limitHeadingReversals(List<PathPoint> points, Rotation2d heading) {
-    var previous = points.getFirst();
-    double turn = 0;
-    for (var point : points) {
+  // PathPlanner 按弧长做余弦插值。车头角加速度同时来自沿路速度和加速度，
+  // 两项分别乘 cos 和 sin，按平方和分配同一个角加速度预算。
+  private void limitHeadingAcceleration(List<PathPoint> points, Rotation2d heading) {
+    double alpha =
+        Math.min(
+            TrajectoryConfig.HEADING_ACCELERATION,
+            model.limits().maxAngularAccelerationRadPerSecSq());
+    int previous = 0;
+    double length = 0;
+    for (int i = 1; i < points.size(); i++) {
+      var point = points.get(i);
+      length += point.position.getDistance(points.get(i - 1).position);
       if (point.rotationTarget == null) {
         continue;
       }
       var target = point.rotationTarget.rotation();
-      double next = target.minus(heading).getRadians();
-      if (turn * next < 0) {
-        limitSpeed(previous, TrajectoryConfig.PASS_TOLERANCE_METERS * TrajectoryConfig.HEADING_KP);
+      double angle = Math.abs(target.minus(heading).getRadians());
+      if (angle > 0) {
+        // Δθ/2 × [(πv/L)² cos(πs/L) + (πa/L) sin(πs/L)]。
+        double budget = Math.sqrt(2) * alpha / angle;
+        double speed = length / Math.PI * Math.sqrt(budget);
+        double accel = length / Math.PI * budget;
+        for (int j = Math.max(1, previous); j <= i; j++) {
+          constrain(points.get(j), speed, accel);
+        }
       }
-      previous = point;
+      previous = i;
       heading = target;
-      turn = next;
+      length = 0;
     }
   }
 
@@ -105,21 +113,21 @@ final class TrajectoryGenerator {
       }
 
       point.maxV = reachableSpeed(cap, next.maxV, distance, curvature, accel);
-      limitSpeed(point, point.maxV);
+      constrain(point, point.maxV, accel);
     }
 
     return path;
   }
 
   // PathPlanner 定时读 constraints。maxV 保留反推值，平滑时每个窗口都读同一组上界。
-  private static void limitSpeed(PathPoint point, double speed) {
+  private static void constrain(PathPoint point, double speed, double acceleration) {
     var limit = point.constraints;
 
-    if (speed < limit.maxVelocityMPS()) {
+    if (speed < limit.maxVelocityMPS() || acceleration < limit.maxAccelerationMPSSq()) {
       point.constraints =
           new PathConstraints(
-              speed,
-              limit.maxAccelerationMPSSq(),
+              Math.min(speed, limit.maxVelocityMPS()),
+              Math.min(acceleration, limit.maxAccelerationMPSSq()),
               limit.maxAngularVelocityRadPerSec(),
               limit.maxAngularAccelerationRadPerSecSq());
     }
@@ -143,13 +151,15 @@ final class TrajectoryGenerator {
         sum += left * left + right * right;
       }
 
-      limitSpeed(point, Math.sqrt(sum / (2 * span + 1)));
+      constrain(point, Math.sqrt(sum / (2 * span + 1)), point.constraints.maxAccelerationMPSSq());
     }
   }
 
   // 库在相邻点都停住时会返回重复时间。这样的轨迹不能按时间采样。
   private PathPlannerTrajectory generate(
-      PathPlannerPath path, Pose2d start, ChassisVelocities velocity) {
+      List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Rotation2d endHeading) {
+    var path = limitForBrakingAndTurns(points, endHeading);
+    reduceSpeedPeaks(points, velocity);
     var trajectory = path.generateTrajectory(velocity, start.getRotation(), model.config());
     double previous = -1;
 
