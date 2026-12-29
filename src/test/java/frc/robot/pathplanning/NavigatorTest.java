@@ -1,12 +1,11 @@
 // 用真实 v3 调度器控制等路、取消、跟随与终点停车的先后顺序。
 // 只在测试侧喂入带时间的定位快照，确保命令不重置位姿或跳过准入。
-package frc.robot.commands.drive;
+package frc.robot.pathplanning;
 
 import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldDefinition;
-import frc.robot.pathplanning.Navigator;
 import frc.robot.pathplanning.commands.PathfindToPose;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
@@ -42,7 +41,7 @@ import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
-class PathfindToPoseTest {
+class NavigatorTest {
   private static final Pose2d START = new Pose2d(15.1, 1.5, Rotation2d.ZERO);
   private static final Pose2d GOAL = new Pose2d(15.2, 4, Rotation2d.ZERO);
 

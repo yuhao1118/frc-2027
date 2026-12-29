@@ -50,6 +50,6 @@
 
 1. 只有 `PathfindThroughPoses` 提供 `onGatePassed`。需要到 A 停车再请求机构时，把 A 设为这一趟的终点，OpMode 在调度前注册回调。终点停稳且检查通过才通知。单点 `PathfindToPose` 没有这个回调。回调当拍只向已有根图提交 `superstructure.request(...)`，不能阻塞或争用 Drive。两个练习入口都不驱动电梯。
 2. 每趟独立计时 14 s。需要中途停车等机构时，由 OpMode 在 `Coroutine` 中串联两个原子命令，确认本次实际运行且 `cycle.await(first).successful()`、`first.succeeded()` 和本次 `Action.ready()` 都成立后再启动下一趟。处理超时、取消和替换，只撤自己的待处理请求。
-3. 取消、故障和正常退出都由 `onExit` 停车。两种寻路在此清理搜索，不能等取消后的协程恢复。协程 `await` 的成功只说明调度完成。核对[连续过门](../../../../../test/java/frc/robot/commands/drive/PathfindToPoseTest.java)、[过门请求与根图](../../../../../test/java/frc/robot/RobotContainerTest.java)和[整车场景](../../../../../../docs/reference/verification-scenarios.md#动态寻路)。
+3. 取消、故障和正常退出都由 `onExit` 停车。两种寻路在此清理搜索，不能等取消后的协程恢复。协程 `await` 的成功只说明调度完成。核对[连续过门](../../../../../test/java/frc/robot/pathplanning/NavigatorTest.java)、[过门请求与根图](../../../../../test/java/frc/robot/RobotContainerTest.java)和[整车场景](../../../../../../docs/reference/verification-scenarios.md#动态寻路)。
 
 改搜索、门控或时序后要复核四场双入口、三桩、重启、接管、异常与同版回放。实车按[现场授权与条件](../../../../../../docs/guidance/acceptance.md#实车)单独验证。

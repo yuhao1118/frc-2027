@@ -244,7 +244,7 @@ if (practice) {
 
 macOS 27.3 arm64，Temurin 25.0.4.1，MuJoCo 3.11.0，Combat A。仿真使用标准驾驶站场景、种子 6766、标称电池和轮胎，关闭视频流。未进行实车、真手柄、Linux 或 Windows 验证。
 
-**构建与测试。** `./gradlew build :simChecks -PtestTier=withSpecial --continue` 通过。机器人 311 项、物理库 52 项、驾驶站输入 8 项，合计 371 项，无跳过。覆盖命令隔离和 Drive 归属、首拍与超时、单点坏定时后重试、同拍取消、单门无监听的预算、多圈首速前复查、重调度和过门请求。发现可经公开的 `log.setTask` 修改已启动命令的身份，新增断言复现后，在 [ExecutionLog](../../src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java) 锁定首次请求后的身份，[回归测试](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 通过。直接对位由 [DriveAssistTest](../../src/test/java/frc/robot/commands/drive/DriveAssistTest.java) 验证，整车 `teleop` 对齐项只覆盖沿线辅助。
+**构建与测试。** `./gradlew build :simChecks -PtestTier=withSpecial --continue` 通过。机器人 311 项、物理库 52 项、驾驶站输入 8 项，合计 371 项，无跳过。覆盖命令隔离和 Drive 归属、首拍与超时、单点坏定时后重试、同拍取消、单门无监听的预算、多圈首速前复查、重调度和过门请求。发现可经公开的 `log.setTask` 修改已启动命令的身份，新增断言复现后，在 [ExecutionLog](../../src/main/java/frc/robot/pathplanning/execution/ExecutionLog.java) 锁定首次请求后的身份，[回归测试](../../src/test/java/frc/robot/pathplanning/NavigatorTest.java) 通过。直接对位由 [DriveAssistTest](../../src/test/java/frc/robot/commands/drive/DriveAssistTest.java) 验证，整车 `teleop` 对齐项只覆盖沿线辅助。
 
 **整车。** 完成 24 个[场景组合](../../docs/reference/verification-scenarios.md#动态寻路)。锁定日志身份、整理实参后，再用最终版定向复测 7 次。合计 31 次通过，另保留 1 次物理丢时失败。统计按运行次数，含重复场景。
 
