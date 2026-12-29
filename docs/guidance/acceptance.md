@@ -73,9 +73,21 @@
 ### 用键盘和 SimGUI
 
 1. 运行 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`。确认只加载 `halsim_gui`。不用 FIRST DS。在 Robot State 选 Autonomous 或 Teleoperated，保持禁用，选蓝方和对应 OpMode。
-2. 默认布局将上排分成 **Robot State**、**DS**、**Display / Alerts**，下排分成 **System Joysticks** 和 **Joysticks / NetworkTables**。核对 Keyboard 0 已分配到 Joystick 0；若未分配，从 System Joysticks 拖到 Joystick 0。右键 Keyboard 0 打开 **Keyboard 0 Settings**，检查轴和按键。仓库[默认配置](../../simgui-ds.json)只有三轴和四个按钮。左杆 X、Y 和右杆 X 对应轴 0、1、2。四个主按钮 0 至 3 对应下、右、左、上。
-3. 测[动态寻路](../reference/verification-scenarios.md#动态寻路)时，从 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=5,4,0"` 开始。蓝方在 Auto 选 `practice-pathfind`，在禁用时等 `RobotState/Pose/Precise`。手动选 Teleop，把 **Buttons → Count** 调到至少 5，给 Button 4 绑定一个空闲键，确认 `/Driver/Pathfind` 按下和松开的变化。确认 `RobotState/Pose/Precise` 为真，停稳后按住键去绿框。松开即交还驾驶权。用真手柄时对应 Back / View。
-4. 测电梯时把 **Buttons → Count** 调到至少 13，为 Button 11、12 分别绑定两个空闲键。2027 的 Gamepad 用这两个按钮读方向键上、下，仅配 POV 不会触发本项目的电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。普通 NT 连接需加 `/AdvantageKit` 前缀，NetworkTables (AdvantageKit) 与原日志无需添加。
+2. 默认布局将上排分成 **Robot State**、**DS**、**Display / Alerts**，下排分成 **System Joysticks** 和 **Joysticks / NetworkTables**。核对 Keyboard 0 已分配到 Joystick 0；若未分配，从 System Joysticks 拖到 Joystick 0。右键 Keyboard 0 打开 **Keyboard 0 Settings**，检查轴和按键。[默认键位](../../simgui-ds.json)如下。
+
+   | 键盘 | 手柄输入 | 用途 |
+   | --- | --- | --- |
+   | W / S、A / D | 左杆 Y、X | 前后、左右移动 |
+   | Q / E | 右杆 X | 左转、右转 |
+   | Z / V | A / Y | 锁轮、保向 |
+   | C / X | X / B | 完整对位、侧向对位（仅有对位点时） |
+   | B | Back | 按住寻路，松开接管 |
+   | G | RB | 慢速 |
+   | F / N | LB / Start | 记录输入，不改变驾驶方向 |
+   | ↑ / ↓ | 十字键上、下 | 电梯上、下 |
+
+3. 测[动态寻路](../reference/verification-scenarios.md#动态寻路)时，从 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=5,4,0"` 开始。蓝方在 Auto 选 `practice-pathfind`，在禁用时等 `RobotState/Pose/Precise`。手动选 Teleop，按下再松开 B，确认 `/Driver/Pathfind` 按下和松开的变化。确认 `RobotState/Pose/Precise` 为真，停稳后按住 B 去绿框。松开即交还驾驶权。用真手柄时对应 Back / View。
+4. 测电梯时按 ↑、↓。2027 的 Gamepad 从 Button 11、12 读取这两个方向，仅配 POV 不会触发电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。普通 NT 连接需加 `/AdvantageKit` 前缀，NetworkTables (AdvantageKit) 与原日志无需添加。
 5. 确认后点 Enable。电梯等复位空闲，短按上、松开，等请求成功再按下、松开。结束时回中、Disable、确认停稳，停止本次运行并记录日志时段。保留个人映射，避免将 GUI 自动保存的设置混入功能提交。
 
 默认窗口布局来自 [AdvantageKit 2027 Beta 1 模板](https://github.com/Mechanical-Advantage/AdvantageKit/tree/v27.0.0-beta-1/template_projects/template)，[许可证](../../AdvantageKit-License.md)随仓库保留。每个场地首次启动时，从仓库根目录复制 [窗口](../../simgui-window.json)、[面板](../../simgui.json)和[手柄映射](../../simgui-ds.json)到 `build/run/<场地>/`，默认场地目录为 `practice`。以后优先保留该目录的个人设置。重启同场可沿用，换场地各自保存。执行 `clean` 前备份需要保留的配置。还原某项时先关闭 SimGUI，仅替换对应副本。
