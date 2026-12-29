@@ -90,11 +90,11 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 | 模块 | 职责 |
 | --- | --- |
 | [`controls/`](src/main/java/frc/robot/controls/) · [`commands/`](src/main/java/frc/robot/commands/) | 手柄输入、按键绑定、驾驶命令与辅助控制 |
-| [`opmode/`](src/main/java/frc/robot/opmode/) · [`pathplanning/`](src/main/java/frc/robot/pathplanning/) | 运行模式、任务编排、导航命令、路径生成、跟随和执行检查 |
+| [`opmode/`](src/main/java/frc/robot/opmode/) · [`pathplanning/`](src/main/java/frc/robot/pathplanning/) | 运行模式、任务编排、导航命令、格图与通行查询、路径生成、跟随和执行检查 |
 | [`superstructure/`](src/main/java/frc/robot/superstructure/) | 机构请求、状态转移与动作编排 |
 | [`subsystems/`](src/main/java/frc/robot/subsystems/) | 各子系统的控制逻辑、设备配置及实车与仿真 IO |
 | [`robotstate/`](src/main/java/frc/robot/robotstate/) | 跨模块共享的位姿、电源和健康状态 |
-| [`field/`](src/main/java/frc/robot/field/) | 场地布局、练习终点、通行判断与红蓝联盟坐标变换 |
+| [`field/`](src/main/java/frc/robot/field/) | 选场装配、标签布局、策略坐标与红蓝联盟坐标变换 |
 
 [普通测试](src/test/java/frc/robot/)和[整车场景](src/simtest/java/frc/robot/)分开运行。[simulation](simulation/README.md) 管理 MuJoCo、轮胎、电池、设备适配、场地和[车型接线](simulation/robots/combat-a/)。[练习场](simulation/fields/practice/README.md)可直接驾驶，[地图和训练点](src/main/deploy/README.md)按所选场地打包。其他队伍也能单独复用 [驾驶站和手柄输入](scripts/sim/README.md)。
 

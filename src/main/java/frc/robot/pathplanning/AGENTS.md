@@ -7,7 +7,7 @@
 | 已知净空的直接对位 | [directDriveToPose(goal)](commands/DirectDriveToPose.java) | 传入已换边的目标，按需配置 `withApproachMeters` 和 `withManualOverride`。到位后保持，灯效读 `atGoal()` |
 | 沿线进退 | [directDriveAlongLine(target)](commands/DirectDriveAlongLine.java) | 调用 `withDriverInput(controls::driveRequest)`，驾驶员控制进退。缺少输入源时启动即记录 FAULT 并停车 |
 | 实时绕障到单点 | [pathfindToPose(goal)](commands/PathfindToPose.java) | [单点 Auto](../opmode/auto/PracticeNavigateToGoalOpMode.java) 和 [Back](../controls/ControlBindings.java) 共用 [Goal](../field/FieldConstants.java)。Back 配置 `withManualOverride` |
-| 连续通过有序门 | [pathfindThroughPoses(points)](commands/PathfindThroughPoses.java) | [三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 读取编辑点。仅在有效练习图上按 [FieldConstants](../field/FieldConstants.java) 桩位计算切向并用 `requireClearance` 增加净空检查 |
+| 连续通过有序门 | [pathfindThroughPoses(points)](commands/PathfindThroughPoses.java) | [三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 读取编辑点。仅在训练场按 [FieldConstants](../field/FieldConstants.java) 桩位计算切向并用 `requireClearance` 增加净空检查 |
 
 两种寻路命令用 `logAs(name, source)` 标明任务名和入口，用 `onlyWhile(condition)` 提供每拍检查的任务许可。省略条件时仍检查急停、定位、地图与运动边界。赛季目标、驾驶员意图、联盟和 FMS 条件留在调用处。
 
@@ -24,7 +24,8 @@
 
 | 要改什么 | 从哪里读 |
 | --- | --- |
-| 换地图、底盘约束或总预算 | [FieldAssembly](../field/FieldAssembly.java) → [RobotContainer.create](../RobotContainer.java) → [TrajectoryConfig](input/TrajectoryConfig.java)。地图和装配只做一次 |
+| 换场或查禁行格 | [FieldAssembly](../field/FieldAssembly.java) 选图、比对部署文件并恢复日志。[NavigationGrid](input/NavigationGrid.java) 解析格图并检查点、线段和格角 |
+| 底盘约束或总预算 | [RobotContainer.create](../RobotContainer.java) → [TrajectoryConfig](input/TrajectoryConfig.java) |
 | 候选到达当拍能否发速 | [BasePathfinding.follow](commands/BasePathfinding.java) 先核许可、实测与时限，再向规划器取整轨。单点可当拍发速，多圈交轨后再等一拍复查 |
 | 候选无效、接门、建轨 | [RoutePlanner](planner/RoutePlanner.java) 的 `startPathSearch → pollInputs → advancePlanning`。查 [GridSearch](planner/GridSearch.java) 的原始点、[GatePathBuilder](planner/GatePathBuilder.java) 的区间与方向、[TrajectoryGenerator](planner/TrajectoryGenerator.java) 的时间轨迹 |
 | 单点弯速、两弯间尖峰 | [TrajectoryGenerator](planner/TrajectoryGenerator.java) 从终点反推制动和弯速，只有 `buildLiveGoal` 还会调用 `reduceSpeedPeaks` |
@@ -36,7 +37,8 @@
 ### 规划与输入
 
 - [选图](../../../../deploy/README.md#动态寻路和地图)在启动时完成。实车和 SIM 有效图每进程共用一个 `LocalADStar`。线程只做格网搜索，主线程在位姿发布后调用 `navigator.readInputs()`，记录或恢复原始点，调度时校验。REPLAY 从[记录输入](../../../../../../docs/reference/logging.md#动态寻路)重算，不读本机地图、编辑文件或 NT。
-- [MotionChecks](execution/MotionChecks.java) 在首次搜索前核对目标或完整门序。单点和每一门都等待 GridSearch 候选，等路期间让出调度。预热使用独立合成目标。起终格跳过搜索提示，交付前核对最终形状的每条边。整趟等路上限 1 s。
+- 一次装配只创建一张 NavigationGrid。它按格图左下角换算下标，实际场地原点为 (0, 0)。线段碰禁行格的边或角都不通。格图不识别赛题，额外净空由任务传入。
+- [MotionChecks](execution/MotionChecks.java) 在首次搜索前核对地图、目标或完整门序。单点和每一门都等待 GridSearch 候选，等路期间让出调度。预热使用独立合成目标。起终格跳过搜索提示，交付前核对最终形状的每条边。整趟等路上限 1 s。
 - [ChoreoWaypoints](input/ChoreoWaypoints.java) 在构造三桩 OpMode 时读取 v3 保存的 SI 数值。解析失败看 `Pathfinding/InvalidTask/<任务>`，保留空门序，启动拒绝出发。只允许终点 StopPoint。逐拍接门，所有门接好后的下一拍一次生成全程轨迹。每个区间取两端要求与底盘能力的交集。多圈停车按平移时长算角速度，预检组合轮速。
 - 核对搜索起点同格、实测漂移不超过 5 cm、终点相符。同格缓存直接接到本次实测起点。单点先平滑，平滑线遇阻才验整条未平滑线。带门路径沿原生搜索结果以门向接入，逐边查通行与门向，交付时复核改变的首边。定时保留节点位置，核时间、门向、速度与区间限制。单点建轨失败仍在原 1 s 内等新候选。门序接齐后建轨失败直接退出停车。
 

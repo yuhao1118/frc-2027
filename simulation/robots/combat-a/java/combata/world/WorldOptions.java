@@ -82,8 +82,8 @@ public record WorldOptions(
     boolean allowed =
         switch (exercise) {
           case MANUAL, FIELD, PATHFIND, THREE_POST -> true;
-          case PASSAGE -> !definition.practice();
-          default -> definition.practice();
+          case PASSAGE -> definition != FieldDefinition.PRACTICE;
+          default -> definition == FieldDefinition.PRACTICE;
         };
 
     if (!allowed) {
@@ -139,7 +139,7 @@ public record WorldOptions(
     long seed = Long.parseLong(properties.getProperty("frc.sim.seed", "6766"));
     var tires = Tires.parse(properties);
 
-    if (!definition.practice()) {
+    if (definition != FieldDefinition.PRACTICE) {
       reject(properties, "frameClearanceMm");
     }
 

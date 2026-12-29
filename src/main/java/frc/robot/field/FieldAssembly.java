@@ -1,14 +1,15 @@
-// 启动时恢复或选定布局，再读取导航地图。地图失败只关闭寻路。
+// 启动时恢复或选定布局，按同一场地选图。坏图保留原因，布局仍可用于定位。
 // Choreo 按本场尺寸换边，关闭时恢复原变换。
 package frc.robot.field;
 
-import static frc.robot.field.FieldDefinition.require;
-
 import choreo.util.ChoreoAllianceFlipUtil;
 import choreo.util.ChoreoAllianceFlipUtil.Flipper;
+import com.google.gson.JsonParseException;
 import frc.robot.Constants.Mode;
+import frc.robot.pathplanning.input.NavigationGrid;
 import io.avaje.jsonb.Jsonb;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.littletonrobotics.junction.AutoLog;
@@ -16,10 +17,10 @@ import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.system.Filesystem;
 
 public final class FieldAssembly implements AutoCloseable {
-  public static final String PRACTICE = "practice-v3";
   private static final String FILE = "pathplanner/navgrid.json";
   private final FieldDefinition definition;
   private final Field field;
@@ -28,8 +29,15 @@ public final class FieldAssembly implements AutoCloseable {
   FieldAssembly(Startup inputs) {
     definition = inputs.definition;
     field = inputs.field;
+    double length = field.getFieldLength();
+    double width = field.getFieldWidth();
     previous = ChoreoAllianceFlipUtil.getFlipper();
-    ChoreoAllianceFlipUtil.setFlipper(definition.flipper(field));
+    var flipper =
+        switch (definition) {
+          case CRESCENDO -> Flipper.mirroredX(length, width);
+          default -> Flipper.rotatedAround(length, width);
+        };
+    ChoreoAllianceFlipUtil.setFlipper(flipper);
   }
 
   public static FieldAssembly start(Mode mode) {
@@ -64,23 +72,29 @@ public final class FieldAssembly implements AutoCloseable {
     @Override
     public void fromLog(LogTable table) {
       definition = FieldDefinition.forWorld(table.get("World", ""));
-      require(definition.layoutId().equals(table.get("LayoutId", "")), "场地版型不符");
-      json = table.get("Definition", "");
-      require(json.stripLeading().startsWith("{"), "Field/Definition 缺少原生 Field JSON，请用源日志对应的程序回放");
+      if (!definition.layoutId().equals(table.get("LayoutId", ""))) {
+        throw new IllegalArgumentException("Field/LayoutId 与场地不符 " + definition.world());
+      }
 
-      // 直接从记录解码，避免回放时读取本机选场和标签文件。
-      field = Jsonb.instance().type(Field.class).fromJson(json);
-      definition.checkLayout(field);
+      // Jsonb 解码不会把原文存回 Field，回放重记时仍用源日志的字符串。
+      json = table.get("Definition", "");
+      Field decoded;
+      try {
+        decoded = Jsonb.instance().type(Field.class).fromJson(json);
+      } catch (RuntimeException error) {
+        throw new IllegalArgumentException("Field/Definition 无法解析", error);
+      }
+      field = definition.checked(decoded);
     }
   }
 
-  public FieldGrid loadGrid(Mode mode) {
+  public NavigationGrid loadGrid(Mode mode) {
     var inputs = new MapInputsAutoLogged();
 
     if (mode != Mode.REPLAY) {
       var path = Filesystem.getDeployDirectory().toPath().resolve(FILE);
       Logger.recordOutput("Pathfinding/MapFile", path.toAbsolutePath().toString());
-      inputs.read(definition, path);
+      inputs.read(definition.world(), path);
     }
 
     Logger.processInputs("Pathfinding/Map", inputs);
@@ -97,24 +111,40 @@ public final class FieldAssembly implements AutoCloseable {
     public boolean matched;
     public String readError = "";
 
-    void read(FieldDefinition layout, Path path) {
-      try {
+    void read(String world, Path path) {
+      String resource = "/fieldmap/" + world + "/navgrid.json";
+      try (var source = FieldAssembly.class.getResourceAsStream(resource)) {
         json = Files.readString(path);
-        matched = json.equals(layout.gridJson());
-      } catch (IOException | RuntimeException failure) {
+        if (source == null) {
+          readError = "缺少包内原图 " + resource;
+          return;
+        }
+        matched = json.equals(new String(source.readAllBytes(), StandardCharsets.UTF_8));
+      } catch (IOException failure) {
         readError = failure.toString();
       }
     }
   }
 
-  FieldGrid validate(MapInputs inputs) {
-    try {
-      require(inputs.readError.isEmpty(), inputs.readError);
-      require(inputs.matched, "navgrid identity");
-      return FieldGrid.parse(definition, field, inputs.json);
-    } catch (RuntimeException failure) {
-      return FieldGrid.unavailable(definition.layoutId() + " " + FILE + " " + failure.getMessage());
+  NavigationGrid validate(MapInputs inputs) {
+    String context = definition.layoutId() + " " + FILE + " ";
+    if (!inputs.readError.isEmpty()) {
+      return NavigationGrid.unavailable(context + inputs.readError);
     }
+    if (!inputs.matched) {
+      return NavigationGrid.unavailable(context + "部署图与原图不符");
+    }
+
+    try {
+      return NavigationGrid.parse(
+          inputs.json, field.getFieldLength(), field.getFieldWidth(), Translation2d.ZERO);
+    } catch (JsonParseException failure) {
+      return NavigationGrid.unavailable(context + failure.getMessage());
+    }
+  }
+
+  public FieldDefinition definition() {
+    return definition;
   }
 
   public Field field() {

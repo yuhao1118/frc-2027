@@ -5,8 +5,8 @@ package frc.robot.opmode.auto;
 import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
 
 import frc.robot.Robot;
-import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
+import frc.robot.field.FieldDefinition;
 import frc.robot.opmode.RobotOpMode;
 import frc.robot.pathplanning.commands.PathfindThroughPoses;
 import frc.robot.pathplanning.input.ChoreoWaypoints;
@@ -31,24 +31,18 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);
     var gates = ChoreoWaypoints.load(NAME);
-    boolean practice = container.navigationGrid().matches(FieldAssembly.PRACTICE);
-
-    if (practice) {
-      gates = withTangents(gates);
-    }
-
-    var route =
-        container
-            .navigator()
-            .pathfindThroughPoses(gates)
-            .logAs(NAME, AUTONOMOUS)
-            .onlyWhile(this::canRunPractice);
-
-    if (practice) {
-      command = route.requireClearance(PracticeThreePostOpMode::clearsPosts);
+    var navigator = container.navigator();
+    PathfindThroughPoses route;
+    if (container.fieldDefinition() == FieldDefinition.PRACTICE) {
+      route =
+          navigator
+              .pathfindThroughPoses(withTangents(gates))
+              .requireClearance(PracticeThreePostOpMode::clearsPosts);
     } else {
-      command = route;
+      route = navigator.pathfindThroughPoses(gates);
     }
+
+    command = route.logAs(NAME, AUTONOMOUS).onlyWhile(this::canRunPractice);
   }
 
   private boolean canRunPractice() {

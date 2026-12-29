@@ -5,19 +5,20 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.drive.DriveResponse.Maneuver;
-import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
+import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.subsystems.drive.DriveIO.DriveIOInputs;
 import java.util.Arrays;
-import java.util.List;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.Timer;
 
@@ -46,9 +47,8 @@ class DriveResponseTest extends DriveUtilityFixture {
     return start(action, NavigationFixture.practice());
   }
 
-  private DriveResponse start(Maneuver action, FieldGrid grid) {
-    var command =
-        new DriveResponse(action, drive, pose, grid::isPracticeSegmentFree, Timer::getTimestamp);
+  private DriveResponse start(Maneuver action, NavigationGrid grid) {
+    var command = new DriveResponse(action, drive, pose, grid::isSegmentFree, Timer::getTimestamp);
     scheduler.schedule(command);
     tick();
 
@@ -123,21 +123,24 @@ class DriveResponseTest extends DriveUtilityFixture {
   }
 
   @Test
-  void noRunUpSpaceOrNonFiniteCurrentPreventsStart() {
+  void blockedCorridorWrongMapOrBadFeedbackPreventsStart() {
     drive.resetPose(new Pose2d(6, 4, Rotation2d.ZERO));
     assertEquals("NOT_READY", start(Maneuver.FORWARD).result());
 
     drive.resetPose(new Pose2d(4, 2, Rotation2d.ZERO));
-    var season = NavigationFixture.load("2026", "2026");
+    // 2024 中线空，左侧 15 cm 的平行线穿过障碍。
+    var blocked = NavigationFixture.load("2024", "2024");
+    assertTrue(blocked.ready());
+    assertTrue(blocked.isSegmentFree(new Translation2d(3.85, 2), new Translation2d(6.35, 2)));
+    assertFalse(
+        blocked.isSegmentFree(new Translation2d(3.85, 2.15), new Translation2d(6.35, 2.15)));
+    assertEquals("NOT_READY", start(Maneuver.FORWARD, blocked).result());
+    assertTrue(sensors.odometry.stopped);
+
     var wrong = NavigationFixture.load("2026", "practice");
-
-    assertTrue(season.ready());
     assertFalse(wrong.ready());
-
-    for (var grid : List.of(season, wrong)) {
-      assertEquals("NOT_READY", start(Maneuver.STEER, grid).result());
-      assertTrue(sensors.odometry.stopped);
-    }
+    assertEquals("NOT_READY", start(Maneuver.STEER, wrong).result());
+    assertTrue(sensors.odometry.stopped);
 
     sensors.change = in -> in.feedbackFrequencyHz[1] = 50;
     assertEquals("FEEDBACK_FAULT", start(Maneuver.FORWARD).result());
@@ -146,6 +149,16 @@ class DriveResponseTest extends DriveUtilityFixture {
 
     assertEquals("FEEDBACK_FAULT", start(Maneuver.REVERSE).result());
     assertEquals(0, sensors.odometry.velocityWrites);
+  }
+
+  @ParameterizedTest
+  @CsvSource({"2024, REVERSE", "2025, FORWARD", "2026, STEER", "2026, FORWARD"})
+  void annualMapsAllowManeuversWithClearance(String year, Maneuver action) {
+    var command = start(action, NavigationFixture.load(year, year));
+    assertEquals("RUNNING", command.result());
+    scheduler.cancel(command);
+    tick();
+    assertTrue(sensors.odometry.stopped);
   }
 
   @Tag("drive")

@@ -62,7 +62,7 @@ public record WorldAssembly(
   }
 
   static String defaultStart(Exercise exercise, String condition, FieldDefinition definition) {
-    if (!definition.practice()) {
+    if (definition != FieldDefinition.PRACTICE) {
       if (exercise == Exercise.FIELD) {
         return "2," + definition.loadField().getFieldWidth() / 2 + ",0";
       }
@@ -101,10 +101,7 @@ public record WorldAssembly(
   private static Field loadField(WorldOptions options, Field nominal) {
     var actual = options.definition().loadField();
 
-    if (!actual.getName().equals(nominal.getName())
-        || actual.getFieldLength() != nominal.getFieldLength()
-        || actual.getFieldWidth() != nominal.getFieldWidth()
-        || !actual.getTags().equals(nominal.getTags())) {
+    if (!actual.equals(nominal)) {
       throw new IllegalArgumentException("名义布局与实体场地不符 " + nominal.getName());
     }
 
@@ -114,7 +111,7 @@ public record WorldAssembly(
   static ArenaLayout buildLayout(MujocoWorld world, WorldOptions options, Field field) {
     var layout = new ArenaLayout(field.getFieldLength(), field.getFieldWidth(), world);
 
-    if (options.definition().practice()) {
+    if (options.definition() == FieldDefinition.PRACTICE) {
       if (field.getFieldLength() != Practice.LENGTH || field.getFieldWidth() != Practice.WIDTH) {
         throw new IllegalArgumentException("练习场版本与尺寸不符");
       }

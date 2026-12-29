@@ -423,7 +423,7 @@ public final class PathfindChecks {
         "全程 %.3f s，%.6f → %.6f s%n", done.time() - first.time(), first.time(), done.time());
   }
 
-  // 从日志原图按格距换算下标，独立于机器人使用的 FieldGrid。
+  // 从日志原图按格距换算下标，独立于机器人使用的 NavigationGrid。
   private static Predicate<Translation2d> occupiedCells(Frame f) {
     var source = f.data().get("Pathfinding/Map/Json", "");
     var map = JsonParser.parseString(source).getAsJsonObject();

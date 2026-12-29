@@ -10,8 +10,8 @@ import frc.robot.commands.drive.DriveWithHeading;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
-import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
+import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldTransforms;
 import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
 import frc.robot.subsystems.lights.Lights.Task;
@@ -63,7 +63,7 @@ public final class ControlBindings {
     new Trigger(() -> controls.assist() == Assist.HEADING).whileTrue(holdHeading);
 
     // 两个面键只在练习场参与仲裁。已知净空的直接对位不依赖寻路图。
-    if (FieldAssembly.PRACTICE.equals(robot.field().getName())) {
+    if (robot.fieldDefinition() == FieldDefinition.PRACTICE) {
       controls.enableAlignment();
 
       for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {

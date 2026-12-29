@@ -19,6 +19,7 @@ import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.RoutePlanner.PlanningStatus;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -250,13 +251,13 @@ class RoutePlannerTest {
   }
 
   @Test
-  void searchAndTrajectoryUseTheRequestedGoalInsteadOfTheMapDefault() {
+  void searchAndTrajectoryUseTheRequestedGoalInsteadOfTheMapDefault() throws IOException {
     var base = NavigationFixture.practice();
 
     // 连同目标一起平移到负坐标区，格子编号不变。若计算依赖零原点，移回后的轨迹就会偏。
     var offset = new Translation2d(-16.125, -3.125);
     var original = requestedGoal(base, Translation2d.ZERO);
-    var shifted = requestedGoal(shiftedView(base, offset), offset);
+    var shifted = requestedGoal(NavigationFixture.practiceAt(offset), offset);
 
     assertEquals(original.duration(), shifted.duration(), 1e-6);
 
@@ -271,42 +272,6 @@ class RoutePlannerTest {
       assertEquals(a.fieldSpeeds.vy, b.fieldSpeeds.vy, 1e-6);
       assertEquals(a.fieldSpeeds.omega, b.fieldSpeeds.omega, 1e-6);
     }
-  }
-
-  private static NavigationGrid shiftedView(NavigationGrid base, Translation2d offset) {
-    return new NavigationGrid() {
-      public boolean ready() {
-        return base.ready();
-      }
-
-      public int rows() {
-        return base.rows();
-      }
-
-      public int columns() {
-        return base.columns();
-      }
-
-      public Translation2d cellCenter(int x, int y) {
-        return base.cellCenter(x, y).plus(offset);
-      }
-
-      public boolean sharesGridCell(Translation2d a, Translation2d b) {
-        return base.sharesGridCell(a.minus(offset), b.minus(offset));
-      }
-
-      public boolean isCellFree(int x, int y) {
-        return base.isCellFree(x, y);
-      }
-
-      public boolean isCellFree(Translation2d p) {
-        return base.isCellFree(p.minus(offset));
-      }
-
-      public boolean isSegmentFree(Translation2d a, Translation2d b) {
-        return base.isSegmentFree(a.minus(offset), b.minus(offset));
-      }
-    };
   }
 
   @Test

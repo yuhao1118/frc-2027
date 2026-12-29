@@ -189,7 +189,7 @@ class RobotContainerTest {
                 drive,
                 controls,
                 vision,
-                layout,
+                layout.definition(),
                 grid,
                 new Navigator(drive, poseState, field, pathfinding.planner, Timer::getTimestamp),
                 elevator,

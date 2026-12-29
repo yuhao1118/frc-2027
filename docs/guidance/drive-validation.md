@@ -8,7 +8,7 @@
 
 先核对车号、软件与标定版本、场地、车头、手柄、方向、周围净空、回中和停车条件。信号缺失、姿态失准、设备复位、车辆跑偏、打滑、碰撞、温度或电气异常时立即禁用并确认停稳。保留源日志与操作时刻。取消后不续跑，不用补跑覆盖失败。
 
-桌面只开一个仿真进程。下面每条命令独立启动一次，脚本代操作 DS。换成人手动操作时按[本机驾驶站流程](acceptance.md#用真手柄和本机-first-ds)，响应项目都用 `./gradlew run -Pworld=practice -PsimInput=ds "-Dfrc.sim.pose=4,2,0"`，选择蓝方。先停稳、确认定位精确，再选对应 Utility。
+桌面只开一个仿真进程。下面每条命令独立启动一次，脚本代操作 DS。换成人手动操作时按[本机驾驶站流程](acceptance.md#用真手柄和本机-first-ds)，复现这组三项响应时用 `./gradlew run -Pworld=practice -PsimInput=ds "-Dfrc.sim.pose=4,2,0"`，选择蓝方。先停稳、确认定位精确，再选对应 Utility。
 
 ```sh
 ./gradlew simAcceptance -Pworld=practice -Pscenario=steer-response
@@ -16,7 +16,9 @@
 ./gradlew simAcceptance -Pworld=practice -Pscenario=drive-response-reverse
 ```
 
-以下俯视图用米，右为 +X，上为 +Y。详细放样见[训练场](../../simulation/fields/practice/README.md)和[三桩练习](../../src/main/deploy/README.md#三桩练习)。三项响应只在完整练习图发令，年度场地可见选项，但场地检查会拒绝。
+以下俯视图用米，右为 +X，上为 +Y。详细放样见[训练场](../../simulation/fields/practice/README.md)和[三桩练习](../../src/main/deploy/README.md#三桩练习)。自动响应场景固定用训练场。实车和手动 SIM 的 Utility 按当前地图检查净空。
+
+定角检查车心和左右各 15 cm 处。前进、后退沿起步方向检查三条平行线，各从起点后方 15 cm 到目标前方 35 cm。以 (4, 2, 0°) 向前为例，2024 图左侧受阻，2026 图三线均通。缺图、错图或任一线受阻都不会启动。地图只包含已画入的障碍，现场仍须独立确认车身和停车余量。
 
 ```text
 定角      四个轮组原地变向   车心 (4,2)，车头 →

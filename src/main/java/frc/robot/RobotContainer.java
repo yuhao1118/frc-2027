@@ -8,10 +8,11 @@ import frc.robot.controls.ControlBindings;
 import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
-import frc.robot.field.FieldGrid;
+import frc.robot.field.FieldDefinition;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.pathplanning.Navigator;
 import frc.robot.pathplanning.follower.PoseController;
+import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
@@ -88,8 +89,8 @@ public final class RobotContainer implements AutoCloseable {
       Drive drive,
       DriverControls controls,
       Vision vision,
-      FieldAssembly layout,
-      FieldGrid grid,
+      FieldDefinition fieldDefinition,
+      NavigationGrid grid,
       Navigator navigator,
       Elevator elevator,
       Lights lights,
@@ -104,7 +105,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Drive drive;
   private final PowerManager power;
   private final TalonFXLimitWriter limitWriter;
-  private final FieldAssembly field;
+  private final FieldDefinition fieldDefinition;
   private final SimHardware hardware;
   private final Vision vision;
   private final DriverControls controls;
@@ -114,7 +115,7 @@ public final class RobotContainer implements AutoCloseable {
   private final RobotComponentState robotComponentState;
 
   private final Navigator navigator;
-  private final FieldGrid grid;
+  private final NavigationGrid grid;
   private final GamePieceState gamePieceState;
 
   /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与寻路入口。 */
@@ -124,7 +125,7 @@ public final class RobotContainer implements AutoCloseable {
     this.limitWriter = modules.limitWriter();
     this.controls = modules.controls();
     this.vision = modules.vision();
-    this.field = modules.layout();
+    this.fieldDefinition = modules.fieldDefinition();
     this.hardware = modules.hardware();
     this.elevator = modules.elevator();
     this.lights = modules.lights();
@@ -231,7 +232,7 @@ public final class RobotContainer implements AutoCloseable {
               drive,
               controls,
               vision,
-              layout,
+              layout.definition(),
               grid,
               navigator,
               elevator,
@@ -263,11 +264,11 @@ public final class RobotContainer implements AutoCloseable {
     return healthState;
   }
 
-  public Field field() {
-    return field.field();
+  public FieldDefinition fieldDefinition() {
+    return fieldDefinition;
   }
 
-  public FieldGrid navigationGrid() {
+  public NavigationGrid navigationGrid() {
     return grid;
   }
 

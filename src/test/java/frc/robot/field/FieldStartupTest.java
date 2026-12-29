@@ -6,13 +6,20 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import choreo.trajectory.SwerveSample;
 import choreo.util.ChoreoAllianceFlipUtil;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonParser;
 import frc.robot.field.FieldAssembly.Startup;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.fields.Field;
+import org.wpilib.fields.Field.OriginPosition;
 import org.wpilib.fields.Fields;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 
 class FieldStartupTest {
@@ -30,11 +37,27 @@ class FieldStartupTest {
     assertEquals(input.field.getJson(), table.get("Definition", ""));
     assertEquals(Fields.FRC_2025_REEFSCAPE_WELDED.name(), replay.definition.layoutId());
 
-    table.put("Definition", Fields.FRC_2025_REEFSCAPE_ANDY_MARK.getJson());
-    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
-    table.put("Definition", "wpilib=FRC_2025_REEFSCAPE_WELDED");
-    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    var wrongSize = JsonParser.parseString(input.field.getJson()).getAsJsonObject();
+    wrongSize.getAsJsonObject("field-dimensions").addProperty("length", 16);
+    var emptyTags = JsonParser.parseString(input.field.getJson()).getAsJsonObject();
+    emptyTags.add("field-tags", new JsonArray());
 
+    for (var invalid :
+        List.of(
+            Fields.FRC_2025_REEFSCAPE_ANDY_MARK.getJson(),
+            wrongSize.toString(),
+            emptyTags.toString(),
+            "wpilib=FRC_2025_REEFSCAPE_WELDED",
+            "",
+            "null",
+            "{}")) {
+      table.put("Definition", invalid);
+      assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    }
+
+    input.toLog(table);
+    table.put("World", "unknown");
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
     input.toLog(table);
     table.put("LayoutId", "FRC_2025_REEFSCAPE_ANDY_MARK");
     assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
@@ -60,26 +83,43 @@ class FieldStartupTest {
   }
 
   @Test
-  void allRecordedLayoutsRecoverTheOriginalTagsAndDimensions() {
+  void robotSimulationAndReplayMatchTheOriginalLayouts() throws IOException {
     var counts = Map.of("practice", 14, "2024", 16, "2025", 22, "2026", 32);
+    var originals =
+        Map.of(
+            "practice", Field.loadFromFile(Path.of("src/main/fieldmap/practice/practice-v3.json")),
+            "2024", Field.loadField(Fields.FRC_2024_CRESCENDO),
+            "2025", Field.loadField(Fields.FRC_2025_REEFSCAPE_WELDED),
+            "2026", Field.loadField(Fields.FRC_2026_REBUILT_WELDED));
 
-    for (var world : counts.keySet()) {
+    for (var world : originals.keySet()) {
+      var expected = originals.get(world);
       var source = new Startup();
       source.read(FieldDefinition.forWorld(world));
+      var actual = source.definition.loadField();
+      assertNotSame(source.field, actual);
+      assertEquals(source.field, actual);
+      actual.setOrigin(OriginPosition.RED_ALLIANCE_WALL_RIGHT_SIDE);
+      assertEquals(Pose3d.ZERO, source.field.getOrigin());
+      assertNotEquals(source.field.getOrigin(), actual.getOrigin());
+
       var table = new LogTable(0);
       source.toLog(table);
       var replay = new Startup();
       replay.fromLog(table);
 
-      assertEquals(source.field.getFieldLength(), replay.field.getFieldLength());
-      assertEquals(source.field.getFieldWidth(), replay.field.getFieldWidth());
-      assertEquals(counts.get(world), source.field.getTags().size());
-      assertEquals(counts.get(world), replay.field.getTags().size());
+      assertEquals(expected.getJson(), table.get("Definition", ""));
+      assertEquals(expected.getImageResource(), source.field.getImageResource());
+      for (var field : List.of(source.field, replay.field)) {
+        assertEquals(expected.getName(), field.getName());
+        assertEquals(expected.getFieldLength(), field.getFieldLength());
+        assertEquals(expected.getFieldWidth(), field.getFieldWidth());
+        assertEquals(counts.get(world), field.getTags().size());
 
-      for (var tag : source.field.getTags()) {
-        int id = tag.getID();
-        assertEquals(
-            source.field.getTagPose(id), replay.field.getTagPose(id), world + " tag " + id);
+        for (var tag : expected.getTags()) {
+          int id = tag.getID();
+          assertEquals(expected.getTagPose(id), field.getTagPose(id), world + " tag " + id);
+        }
       }
     }
   }

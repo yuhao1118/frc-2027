@@ -5,11 +5,11 @@ package frc.robot.opmode.auto;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldConstants;
-import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.input.ChoreoWaypoints;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
+import frc.robot.pathplanning.input.NavigationGrid;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.pathplanning.planner.RoutePlanner.PlanningStatus;
 import frc.robot.pathplanning.planner.TrajectorySegment;
@@ -28,7 +28,7 @@ class PracticeThreePostOpModeTest {
     HAL.initialize();
   }
 
-  private final FieldGrid grid = NavigationFixture.practice();
+  private final NavigationGrid grid = NavigationFixture.practice();
   private final PathfindingRig rig = new PathfindingRig(grid);
   private final List<Point> edited = ChoreoWaypoints.load(PracticeThreePostOpMode.NAME);
   private final List<Point> points = PracticeThreePostOpMode.withTangents(edited);

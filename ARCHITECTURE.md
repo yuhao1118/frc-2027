@@ -120,7 +120,9 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ### 实时寻路
 
-`RobotContainer.create` 创建一个 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java)，一次绑定 Drive、PoseState、场地、规划器与时钟。OpMode 和手柄绑定从同一实例按目标创建命令，各自配置本趟许可、接管和日志来源。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 直接使用 [FieldConstants.GOAL](src/main/java/frc/robot/field/FieldConstants.java)。两项练习 Auto 要求蓝方且未接入 FMS。Back 要求蓝方。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 构造时读取 Choreo 门序。在有效练习图上，再用 FieldConstants 的桩位与前后门推导绕桩切向，限制通过区域。场地策略留在调用处，四个算法子包只接收地图查询接口和机器人传入的数值。
+`RobotContainer.create` 创建一个 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java)，一次绑定 Drive、PoseState、场地、规划器与时钟。OpMode 和手柄绑定从同一实例按目标创建命令，各自配置本趟许可、接管和日志来源。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 直接使用 [FieldConstants.GOAL](src/main/java/frc/robot/field/FieldConstants.java)。两项练习 Auto 要求蓝方且未接入 FMS。Back 要求蓝方。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 构造时读取 Choreo 门序。选了训练场才按 FieldConstants 的桩位推导过门方向并检查软桩净空。四场都能预览。地图不可用时，命令在搜索前停车。
+
+[NavigationGrid](src/main/java/frc/robot/pathplanning/input/NavigationGrid.java) 解析格图，回答点和线段是否碰到禁行格。GridSearch 用它准备搜索，RoutePlanner 核对路径，MotionChecks 核对起步和跟随。[底盘响应试验](src/main/java/frc/robot/commands/drive/DriveResponse.java) 直接检查起步走廊，不发起搜索。
 
 Navigator 把同一个 [BasePathfinding](src/main/java/frc/robot/pathplanning/commands/BasePathfinding.java) 交给两种绕障命令。命令各自保存配置和运行结果，等路和跟随在当前命令的协程中执行。
 
@@ -149,6 +151,6 @@ Navigator 把同一个 [BasePathfinding](src/main/java/frc/robot/pathplanning/co
 
 [Robot](src/main/java/frc/robot/Robot.java) 沿用 WPILib 原生注解扫描菜单。练习入口以 `Practice` 开头，正式赛题入口以 `Real` 开头。每张地图都发布单点和三桩，回放按原生模式与选项 ID 识别。菜单决定选哪一项，当前地图决定能否通过。手动平移使用联盟视角的场地坐标，车头、Start 和 LB 不改变参考。
 
-Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java) 记录或恢复 `Field/World`、`Field/LayoutId` 与 `Field/Definition` 中的 WPILib Field JSON 原文。实车和仿真共用[构建选场](build.gradle)，默认训练场。历年布局直接用 WPILib，训练布局和四张 PathPlanner 格图在 [fieldmap](src/main/fieldmap/)。回放从同版源记录恢复布局与地图。[实车包](src/main/deploy/README.md)提供寻路、三项响应和其他独立调车工具。物理模拟与模拟设备服务只在 SIM 加载。
+Logger 启动后，[FieldAssembly](src/main/java/frc/robot/field/FieldAssembly.java) 记录或恢复 `Field/World`、`Field/LayoutId` 与 `Field/Definition` 中的 WPILib Field JSON 原文。实车和仿真共用[构建选场](build.gradle)，默认训练场。[FieldDefinition](src/main/java/frc/robot/field/FieldDefinition.java) 用 `Field.loadFromResource` 加载 WPILib 年度布局或[训练布局](src/main/fieldmap/practice/practice-v3.json)。模拟相机单独加载一份。FieldAssembly 按布局尺寸安装换边变换，2024 镜像 X，其余绕中心旋转 180°。它将部署图与包内原图比对后交给 NavigationGrid。回放只从源记录恢复布局、地图和比对结果。[实车包](src/main/deploy/README.md)提供寻路、三项响应和其他独立调车工具。物理模拟与模拟设备服务只在 SIM 加载。
 
 新增机构按 [模块模板](docs/reference/module-template.md) 接入，不改底盘资源边界。当前路线用于季前练习。2027 赛题的得分目标、Tag 停车偏移和路线待正式场地发布后确定。

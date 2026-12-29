@@ -4,7 +4,11 @@ package frc.robot.field;
 
 import frc.robot.field.FieldAssembly.MapInputs;
 import frc.robot.field.FieldAssembly.Startup;
+import frc.robot.pathplanning.input.NavigationGrid;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import org.wpilib.math.geometry.Translation2d;
 
 public final class NavigationFixture {
   private NavigationFixture() {}
@@ -19,18 +23,24 @@ public final class NavigationFixture {
     return new FieldAssembly(inputs);
   }
 
-  public static FieldGrid practice() {
+  public static NavigationGrid practice() {
     return load("practice", "practice");
+  }
+
+  public static NavigationGrid practiceAt(Translation2d origin) throws IOException {
+    var field = FieldDefinition.PRACTICE.loadField();
+    return NavigationGrid.parse(
+        Files.readString(file("practice")), field.getFieldLength(), field.getFieldWidth(), origin);
   }
 
   static Path file(String directory) {
     return Path.of("src/main/fieldmap", directory, "navgrid.json");
   }
 
-  public static FieldGrid load(String world, String directory) {
+  public static NavigationGrid load(String world, String directory) {
     try (var layout = layout(world)) {
       var inputs = new MapInputs();
-      inputs.read(FieldDefinition.forWorld(world), file(directory));
+      inputs.read(world, file(directory));
       return layout.validate(inputs);
     }
   }

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
 import frc.robot.course.PathClearance;
+import frc.robot.field.FieldDefinition;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
@@ -33,7 +34,7 @@ public final class ArenaChecks {
 
     assertEquals(field.world(), first.data().get("Field/World", ""));
 
-    if (field.practice()) {
+    if (field == FieldDefinition.PRACTICE) {
       assertEquals(14, first.data().get(ARENA + "TagIds", new int[0]).length);
     } else if (options.exercise() == Exercise.PATHFIND) {
       fieldEvidence(run, options);
@@ -402,7 +403,7 @@ public final class ArenaChecks {
   public static void field(SimLog run) {
     var options = WorldOptions.read(Exercise.FIELD);
 
-    if (!options.definition().practice()) {
+    if (options.definition() != FieldDefinition.PRACTICE) {
       fieldEvidence(run, options);
 
       // 端墙到最近接触面，扣掉本车半长。此处保留图纸换算值独立复核。

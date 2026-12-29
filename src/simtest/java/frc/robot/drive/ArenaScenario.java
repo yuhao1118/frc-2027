@@ -6,6 +6,7 @@ import static sim.GamepadState.Button.RIGHT_BUMPER;
 
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
+import frc.robot.field.FieldDefinition;
 import frc.robot.robotstate.PoseState;
 import frc.robot.support.SimSession;
 import sim.GamepadState;
@@ -191,7 +192,7 @@ public final class ArenaScenario {
     start(session, pose);
     var pad = GamepadState.xbox();
 
-    if (!WorldOptions.read(Exercise.FIELD).definition().practice()) {
+    if (WorldOptions.read(Exercise.FIELD).definition() != FieldDefinition.PRACTICE) {
       session.hold("驶向落地结构", pad.leftStick(0, -.65), 1.45);
       session.hold("倒车脱离", pad.leftStick(0, .42), .82);
       session.hold("停车", pad, .9);
