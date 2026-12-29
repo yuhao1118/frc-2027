@@ -9,7 +9,7 @@ description: 在 FRC 项目提方案、写代码、重构、修复、改脚本�
 
 ## 提方案前
 
-从目录跟到结果，确认[现在哪里不满足需求](../../../docs/guidance/software-design.md#设计自查)。省去拟加的文件或概念，哪一步会失败？先看已有职责和原生能力。
+从真实入口确认[现在哪里不满足需求](../../../docs/guidance/software-design.md#设计自查)。定目录前先[顺着数据流划分职责](../../../docs/guidance/software-design.md#从行为找到负责人)。换掉一处实现，哪些地方应该不用改？沿用现有模块和原生能力，省去拟加的文件或概念，哪一步会失败？
 
 用 [Fowler《Refactoring》](../../../docs/guidance/software-design.md#选能解释当前需求的最小结构) 试改调用。只转发就考虑 Inline Function，职责错位看 Move Function，布尔参数藏住动作选择看 Remove Flag Argument。改后能更容易看出谁做决定、谁处理失败吗？
 
