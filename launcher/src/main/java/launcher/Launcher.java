@@ -43,9 +43,9 @@ public final class Launcher extends ToolkitApp {
   }
 
   enum Row {
-    DRIVER("驾驶方式", "SimGUI", "FIRST Driver Station"),
+    DRIVER("驾驶方式", Gradle.DRIVERS),
     WORLD("场地"),
-    POSITION("初始位置", "场地默认", "自定义"),
+    POSITION("初始位置", List.of("field", "custom")),
     X("X (m)"),
     Y("Y (m)"),
     YAW("朝向 (°)"),
@@ -53,23 +53,27 @@ public final class Launcher extends ToolkitApp {
     GRIP("抓地倍率"),
     WEAR("轮胎磨损 (mm)"),
     CLEARANCE("新轮梁高 (mm)"),
-    BATTERY("电池模型", "默认", "AGM", "WPILib"),
-    STREAMS("相机视频流", "默认", "开启", "关闭"),
+    BATTERY("电池模型", Gradle.BATTERIES),
+    STREAMS("相机视频流", Gradle.STREAMS),
     SEED("随机种子"),
     RESET("恢复默认"),
     TEAM("队号"),
     TARGET_WORLD("场地"),
-    SCOPE("检查范围", "快速编译", "构建与测试"),
+    SCOPE("检查范围", List.of(":compileJava", "build")),
     ACTION("");
 
     final String label;
     final List<String> choices;
     final String initial;
 
-    Row(String label, String... choices) {
+    Row(String label) {
+      this(label, List.of());
+    }
+
+    Row(String label, List<String> choices) {
       this.label = label;
-      this.choices = List.of(choices);
-      initial = this.choices.isEmpty() ? "" : this.choices.getFirst();
+      this.choices = choices;
+      initial = choices.stream().findFirst().orElse("");
     }
 
     boolean numeric() {
@@ -151,8 +155,10 @@ public final class Launcher extends ToolkitApp {
 
   private EventResult handleEvent(Event event) {
     switch (event) {
-      case MouseEvent mouse when mouse.kind() == MouseEventKind.SCROLL_UP -> screen.scroll(1);
-      case MouseEvent mouse when mouse.kind() == MouseEventKind.SCROLL_DOWN -> screen.scroll(-1);
+      case MouseEvent mouse when mouse.kind() == MouseEventKind.SCROLL_UP ->
+          screen.scroll(KeyCode.PAGE_UP);
+      case MouseEvent mouse when mouse.kind() == MouseEventKind.SCROLL_DOWN ->
+          screen.scroll(KeyCode.PAGE_DOWN);
       case KeyEvent key when key.isCtrlC() && running() -> job.stopSimulation();
       case KeyEvent key when key.isCtrlC() -> quit();
       case KeyEvent key when key.isCharIgnoreCase('q') && edit == null && !running() -> quit();
@@ -173,40 +179,47 @@ public final class Launcher extends ToolkitApp {
       editNumber(key);
       return;
     }
-    if (key.isCharIgnoreCase('l')) {
-      screen.toggleLog();
-    } else if (key.isCharIgnoreCase('c')) {
-      copyLog();
-    } else if (key.code() == KeyCode.PAGE_UP) {
-      screen.scroll(1);
-    } else if (key.code() == KeyCode.PAGE_DOWN) {
-      screen.scroll(-1);
-    } else if (key.code() == KeyCode.ENTER) {
-      activate(focus);
-    } else if (!running()) {
-      navigate(key);
+    switch (key.code()) {
+      case PAGE_UP, PAGE_DOWN -> screen.scroll(key.code());
+      case ENTER -> activate(focus);
+      case CHAR -> handleCharacter(key);
+      default -> navigate(key.code());
     }
   }
 
-  private void navigate(KeyEvent key) {
-    switch (key.code()) {
+  private void navigate(KeyCode key) {
+    if (running()) {
+      return;
+    }
+    switch (key) {
       case UP -> move(-1);
       case DOWN, TAB -> move(1);
       case LEFT -> cycle(focus, -1);
       case RIGHT -> cycle(focus, 1);
-      case CHAR -> typeOrSelectPage(key);
     }
   }
 
-  private void typeOrSelectPage(KeyEvent key) {
+  private void handleCharacter(KeyEvent key) {
+    if (key.isCharIgnoreCase('l')) {
+      screen.toggleLog();
+      return;
+    }
+    if (key.isCharIgnoreCase('c')) {
+      copyLog();
+      return;
+    }
+    if (running()) {
+      return;
+    }
     if (focus.numeric() && numericCharacter(key.codePoint())) {
       edit = new TextInputState(key.string());
       return;
     }
-    if (key.isCharIgnoreCase('r')) {
-      reloadProject();
-    } else if (key.codePoint() >= '1' && key.codePoint() <= '3') {
-      page(Page.values()[key.codePoint() - '1']);
+    switch (key.codePoint()) {
+      case 'r', 'R' -> reloadProject();
+      case '1' -> page(Page.SIM);
+      case '2' -> page(Page.ROBOT);
+      case '3' -> page(Page.CHECK);
     }
   }
 
@@ -334,7 +347,7 @@ public final class Launcher extends ToolkitApp {
   }
 
   private boolean customPose() {
-    return value(Row.POSITION).equals("自定义");
+    return value(Row.POSITION).equals("custom");
   }
 
   private void reloadProject() {
@@ -352,8 +365,8 @@ public final class Launcher extends ToolkitApp {
     }
   }
 
-  private boolean fullBuild() {
-    return page == Page.CHECK && value(Row.SCOPE).equals("构建与测试");
+  boolean fullBuild() {
+    return page == Page.CHECK && value(Row.SCOPE).equals("build");
   }
 
   private Gradle selection() {
@@ -369,33 +382,22 @@ public final class Launcher extends ToolkitApp {
     if (page == Page.ROBOT) {
       return Gradle.deploy(project, value(Row.TEAM), value(Row.TARGET_WORLD));
     }
-    String driver = value(Row.DRIVER).equals("SimGUI") ? "gui" : "ds";
     List<String> pose = List.of();
     if (customPose()) {
       pose = List.of(value(Row.X), value(Row.Y), value(Row.YAW));
     }
-    return Gradle.simulate(project, driver, value(Row.WORLD), pose, overrides());
+    return Gradle.simulate(project, value(Row.DRIVER), value(Row.WORLD), pose, overrides());
   }
 
-  long advancedCount() {
-    return ADVANCED_FIELDS.stream().filter(row -> !value(row).equals(row.initial)).count();
-  }
-
-  private Map<String, String> overrides() {
+  Map<String, String> overrides() {
     var result = new HashMap<String, String>();
     result.put("wheelGrip", value(Row.GRIP));
     result.put("wheelWearMm", value(Row.WEAR));
     result.put("frameClearanceMm", value(Row.CLEARANCE));
     result.put("frc.sim.seed", value(Row.SEED));
+    result.put("battery", value(Row.BATTERY));
+    result.put("frc.sim.vision.streams", value(Row.STREAMS));
     result.values().removeIf(String::isBlank);
-    switch (value(Row.BATTERY)) {
-      case "AGM" -> result.put("battery", "agm");
-      case "WPILib" -> result.put("battery", "wpilib");
-    }
-    switch (value(Row.STREAMS)) {
-      case "开启" -> result.put("frc.sim.vision.streams", "true");
-      case "关闭" -> result.put("frc.sim.vision.streams", "false");
-    }
     return result;
   }
 
@@ -445,16 +447,6 @@ public final class Launcher extends ToolkitApp {
     if (current != null) {
       current.stopSimulation();
     }
-  }
-
-  String action() {
-    if (simulating()) {
-      return "停止仿真";
-    }
-    if (fullBuild()) {
-      return "开始构建";
-    }
-    return page.action;
   }
 
   private void preview() {

@@ -13,6 +13,10 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 final class Gradle {
+  static final List<String> DRIVERS = List.of("gui", "ds");
+  static final List<String> BATTERIES = List.of("", "agm", "wpilib");
+  static final List<String> STREAMS = List.of("", "true", "false");
+
   enum Task {
     QUERY("正在准备工程，首次下载和编译可能需要几分钟", ""),
     COMPILE("正在编译", "编译通过"),
@@ -41,27 +45,36 @@ final class Gradle {
       if (!values.keySet().containsAll(required)) {
         throw new IllegalArgumentException("工程选项不完整，按 R 重新读取");
       }
-      var worlds = List.of(values.get("worlds").split(","));
-      var teams = List.of(values.get("teams").split(","));
+      var worlds = readIds(values.get("worlds"), "practice|[0-9]{4}", "场地");
+      var teams = readIds(values.get("teams"), "[0-9]+", "队号");
       var world = values.get("world");
-      var team = values.get("team");
-      if (!worlds.contains(world)
-          || worlds.stream().anyMatch(w -> !w.matches("practice|[0-9]{4}"))
-          || teams.stream().anyMatch(t -> !t.matches("[0-9]+"))) {
-        throw new IllegalArgumentException("工程返回了无效场地或队号，请检查地图和项目设置");
+      if (!worlds.contains(world)) {
+        throw new IllegalArgumentException("默认场地不在可选范围内，请检查地图和项目设置");
       }
+
+      var team = values.get("team");
+      boolean systemCore = values.get("target").equals("systemcore");
+      boolean debugOff = values.get("debug").equals("false");
+      boolean canDeploy = systemCore && debugOff && teams.contains(team);
       String names = values.get("overrides");
-      List<String> overrides = names.isEmpty() ? List.of() : List.of(names.split(","));
-      boolean available =
-          teams.contains(team)
-              && values.get("target").equals("systemcore")
-              && values.get("debug").equals("false");
-      return new Project(worlds, world, teams, team, available, overrides);
+      List<String> overrides = List.of();
+      if (!names.isEmpty()) {
+        overrides = List.of(names.split(","));
+      }
+      return new Project(worlds, world, teams, team, canDeploy, overrides);
+    }
+
+    private static List<String> readIds(String csv, String format, String label) {
+      var ids = List.of(csv.split(",", -1));
+      if (ids.stream().anyMatch(id -> !id.matches(format))) {
+        throw new IllegalArgumentException("工程返回了无效" + label + "，请检查地图和项目设置");
+      }
+      return ids;
     }
 
     void checkManualInput(String selectedWorld, String input) {
       checkWorld(selectedWorld);
-      requireChoice("驾驶方式", input, "gui", "ds");
+      requireChoice("驾驶方式", input, DRIVERS);
       for (var key : List.of("scenario", "condition", "loadTiming", "externalRunConfiguration")) {
         if (overrides.contains(key)) {
           throw new IllegalArgumentException("手动驾驶前请清除工程属性 " + key);
@@ -154,12 +167,12 @@ final class Gradle {
 
     String battery = overrides.get("battery");
     if (battery != null) {
-      requireChoice("电池模型", battery, "agm", "wpilib");
+      requireChoice("电池模型", battery, BATTERIES);
       flags.add("-Pbattery=" + battery);
     }
     String streams = overrides.get("frc.sim.vision.streams");
     if (streams != null) {
-      requireChoice("相机视频流开关", streams, "true", "false");
+      requireChoice("相机视频流开关", streams, STREAMS);
       flags.add("-Dfrc.sim.vision.streams=" + streams);
     }
     String seed = overrides.get("frc.sim.seed");
@@ -188,8 +201,8 @@ final class Gradle {
     flags.add("-P" + key + "=" + value);
   }
 
-  private static void requireChoice(String label, String value, String... choices) {
-    if (!List.of(choices).contains(value)) {
+  private static void requireChoice(String label, String value, List<String> choices) {
+    if (value.isEmpty() || !choices.contains(value)) {
       throw new IllegalArgumentException("请选择" + label);
     }
   }

@@ -3,6 +3,7 @@
 package launcher;
 
 import static dev.tamboui.toolkit.Toolkit.column;
+import static dev.tamboui.toolkit.Toolkit.richTextArea;
 import static dev.tamboui.toolkit.Toolkit.row;
 import static dev.tamboui.toolkit.Toolkit.spacer;
 import static dev.tamboui.toolkit.Toolkit.text;
@@ -11,11 +12,16 @@ import dev.tamboui.layout.Rect;
 import dev.tamboui.style.Overflow;
 import dev.tamboui.style.Style;
 import dev.tamboui.text.CharWidth;
+import dev.tamboui.text.Line;
+import dev.tamboui.text.Text;
 import dev.tamboui.toolkit.element.Element;
 import dev.tamboui.toolkit.elements.Column;
+import dev.tamboui.toolkit.elements.RichTextAreaElement;
 import dev.tamboui.toolkit.elements.TextElement;
 import dev.tamboui.toolkit.event.EventResult;
+import dev.tamboui.tui.event.KeyCode;
 import dev.tamboui.widgets.input.TextAreaState;
+import java.util.ArrayList;
 import java.util.List;
 import launcher.Launcher.Page;
 import launcher.Launcher.Row;
@@ -25,13 +31,10 @@ final class Screen {
   private static final Style ACCENT = Style.EMPTY.cyan().bold();
 
   private final Launcher app;
-  private final TextAreaState output = new TextAreaState();
+  private final RichTextAreaElement output = richTextArea().focusable(false);
   private List<String> lastLog = List.of();
   private int width;
   boolean tooSmall;
-  private int logHeight;
-  private int logEnd;
-  private int totalLines;
   boolean open;
 
   Screen(Launcher app) {
@@ -44,13 +47,16 @@ final class Screen {
   }
 
   void follow() {
-    logEnd = Integer.MAX_VALUE;
+    output.state().scrollToBottom();
   }
 
-  void scroll(int direction) {
-    if (open) {
-      int step = Math.max(1, logHeight - 1);
-      logEnd = Math.max(logHeight, Math.min(totalLines, logEnd) - step * direction);
+  void scroll(KeyCode key) {
+    if (!open) {
+      return;
+    }
+    switch (key) {
+      case PAGE_UP -> output.state().pageUp();
+      case PAGE_DOWN -> output.state().pageDown();
     }
   }
 
@@ -65,20 +71,24 @@ final class Screen {
     var title =
         row(text(" >_ ").style(ACCENT), text("frc-2027  ").bold(), text(divider).fill(), spacer(1));
     var page = column(title.length(1));
+    // 标题、分隔线、状态和提示共占六行。窄屏的导航再占一行。
+    int room = area.height() - 6;
     if (!sidebar) {
       page.add(row(tab(Page.SIM), tab(Page.ROBOT), tab(Page.CHECK)).length(1));
+      room--;
     }
-
-    // 固定行包括标题、两条分隔线、状态栏和两行按键提示。窄屏导航再占一行。
-    int room = area.height() - (sidebar ? 6 : 7);
-    logHeight = open ? Math.min(Math.min(12, area.height() / 3), room - 3) : 0;
+    int logHeight = 0;
+    if (open) {
+      logHeight = Math.min(12, area.height() / 3);
+      logHeight = Math.min(logHeight, room - 3);
+    }
     page.add(body(room - logHeight, sidebar));
     String label = open ? " ▾ Gradle 输出  L " : " ▸ Gradle 输出  L ";
     page.add(
         text(divider),
         row(link(label, this::toggleLog).bold(), text("  " + status).fill()).length(1));
     if (open) {
-      page.add(logs().length(logHeight));
+      page.add(logs(logHeight));
     }
     page.add(text(divider), text(help()), text(detail()));
     return page;
@@ -116,7 +126,10 @@ final class Screen {
 
   private String detail() {
     if (open) {
-      return " PgUp/PgDn 翻页    C 复制    " + Math.min(logEnd, totalLines) + " / " + totalLines;
+      var scroll = output.state();
+      int total = scroll.contentHeight();
+      int end = Math.min(total, scroll.scrollRow() + scroll.viewportHeight());
+      return " PgUp/PgDn 翻页    C 复制    " + end + " / " + total;
     }
     if (app.focus.numeric() && app.edit == null) {
       return " 直接键入替换数值，回车编辑原值";
@@ -149,16 +162,21 @@ final class Screen {
   }
 
   private Element field(Row item, int available) {
-    boolean focused = item == app.focus;
-    var style = focused ? ACCENT : Style.EMPTY;
-    String marker = focused ? " > " : "   ";
+    var style = Style.EMPTY;
+    String marker = "   ";
+    if (item == app.focus) {
+      style = ACCENT;
+      marker = " > ";
+    }
     var line = row(text(marker).style(style)).length(1);
     if (item == Row.ACTION) {
       return line.add(action());
     }
-    if (item == Row.ADVANCED || item == Row.RESET) {
-      String title = item == Row.ADVANCED ? advancedTitle() : item.label;
-      return line.add(option(title, () -> app.activate(item)).bold());
+    if (item == Row.ADVANCED) {
+      return line.add(option(advancedTitle(), () -> app.activate(item)).bold());
+    }
+    if (item == Row.RESET) {
+      return line.add(option(item.label, () -> app.activate(item)).bold());
     }
     int labelWidth = Math.max(12, CharWidth.of(item.label) + 1);
     line.add(text(item.label).style(style).length(labelWidth));
@@ -169,7 +187,13 @@ final class Screen {
   }
 
   private Element action() {
-    String title = "  " + app.action() + "  ";
+    String label = app.page.action;
+    if (app.simulating()) {
+      label = "停止仿真";
+    } else if (app.fullBuild()) {
+      label = "开始构建";
+    }
+    String title = "  " + label + "  ";
     if (locked() && !app.simulating()) {
       return text(title).dim();
     }
@@ -179,7 +203,7 @@ final class Screen {
   private String advancedTitle() {
     String arrow = app.expanded ? "▾ " : "▸ ";
     String title = arrow + Row.ADVANCED.label;
-    long count = app.advancedCount();
+    int count = app.overrides().size();
     if (count > 0) {
       title += "  " + count + " 项已修改";
     }
@@ -226,10 +250,21 @@ final class Screen {
   }
 
   private static String label(String id) {
-    if (id.equals("practice")) {
-      return "综合训练场";
-    }
-    return id;
+    return switch (id) {
+      case "" -> "默认";
+      case "gui" -> "SimGUI";
+      case "ds" -> "FIRST Driver Station";
+      case "practice" -> "综合训练场";
+      case "field" -> "场地默认";
+      case "custom" -> "自定义";
+      case "agm" -> "AGM";
+      case "wpilib" -> "WPILib";
+      case "true" -> "开启";
+      case "false" -> "关闭";
+      case ":compileJava" -> "快速编译";
+      case "build" -> "构建与测试";
+      default -> id;
+    };
   }
 
   private boolean locked() {
@@ -255,23 +290,32 @@ final class Screen {
             });
   }
 
-  private Column logs() {
+  private Element logs(int height) {
+    var scroll = output.state();
+    boolean follow = !scroll.canScrollDown();
     var lines = app.log();
-    if (!lines.equals(lastLog)) {
-      output.setText(String.join("\n", lines));
+    int columns = width - 2;
+    if (scroll.viewportWidth() != columns || !lines.equals(lastLog)) {
+      var wrapped = wrap(lines, columns);
+      output.text(wrapped);
+      scroll.setContentHeight(wrapped.height());
       lastLog = lines;
     }
-    var wrapped = output.computeDisplayRows(width - 2, Overflow.WRAP_WORD);
-    totalLines = wrapped.size();
-    if (logEnd >= totalLines) {
-      follow();
+    scroll.setViewportHeight(height);
+    if (follow) {
+      scroll.scrollToBottom();
     }
-    int end = Math.min(totalLines, logEnd);
-    var panel = column();
-    for (var part : wrapped.subList(Math.max(0, end - logHeight), end)) {
+    return row(spacer(1), output.fill(), spacer(2)).length(height);
+  }
+
+  // RichTextArea 先分页再折行。先按终端列宽折好，长命令的后半段也能翻到。
+  private static Text wrap(List<String> lines, int columns) {
+    var input = new TextAreaState(String.join("\n", lines));
+    var rows = new ArrayList<Line>();
+    for (var part : input.computeDisplayRows(columns, Overflow.WRAP_WORD)) {
       var line = lines.get(part.logicalRow());
-      panel.add(text(" " + line.substring(part.startCol(), part.endCol())));
+      rows.add(Line.from(line.substring(part.startCol(), part.endCol())));
     }
-    return panel;
+    return Text.from(rows);
   }
 }

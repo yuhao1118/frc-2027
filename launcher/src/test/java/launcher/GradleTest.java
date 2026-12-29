@@ -59,7 +59,12 @@ class GradleTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"world,2099", "worlds,'2025,2026 & :deploy'", "teams,'12429,6766|:deploy'"})
+  @CsvSource({
+    "world,2099",
+    "worlds,'2025,2026 & :deploy'",
+    "teams,'12429,6766|:deploy'",
+    "teams,'12429,'"
+  })
   void rejectsInvalidProjectOptions(String key, String value) {
     data.put(key, value);
     assertThrows(IllegalArgumentException.class, () -> Project.read(data));

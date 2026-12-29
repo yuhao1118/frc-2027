@@ -47,8 +47,8 @@ Launcher.sh → WPILib JDK 25 → lib/launcher.jar → TamboUI 连接当前终�
 1. **先定位再运行。** 脚本按自身目录找唯一直接上级，检查工程标记、Wrapper、Wrapper JAR、属性文件及正式启动器包。无效时留在终端提示，绝不从当前目录或其他克隆兜底。`.sh` 保留 Git 执行位和 LF。两端的文件关联及替代打开方式见[调研](research.md#为什么只留一个脚本)。无交互终端时明确提示，不静默进入不可操作的文本模式。
 2. **选择 JDK。** 依[工程偏好](../../.wpilib/wpilib_preferences.json)的 `projectYear` 和 [settings.gradle](../../settings.gradle) 查找 `~/.wpilib/<projectYear>/jdk` 或 `%PUBLIC%/wpilib/<projectYear>/jdk`，再看 JAVA_HOME 和 PATH。核对 JDK 25、javac 和架构。Windows 处理 Git Bash 路径，Mac 兼顾 Homebrew 和 CMake.app。只影响脚本及其子进程。启动 `java --enable-native-access=ALL-UNNAMED -jar launcher/lib/launcher.jar`。脚本保存并恢复终端设置。
 3. **先画界面。** 用 TamboUI Toolkit 管理终端生命周期、事件分发、组件布局和差异刷新。保留原有左右切换、上下移焦、窄屏导航、反色选项与折叠日志。工作区文件锁防止重复启动。查询在后台运行，主线程处理输入与渲染，按内容或尺寸变化刷新。数值编辑期间数字、负号和小数点只用于输入，回车结束本格，Esc 取消编辑。可用时支持鼠标点选。尺寸不足时让表单跟随焦点滚动，保留状态栏和操作提示。
-4. **一次一个任务。** 编译、仿真、下载分别从当前有效选项生成新的参数列表。预览和启动共用这个结果。只允许固定任务、已查询的标识与格式化数值，不接收命令字符串。`ProcessBuilder` 工作目录设为工程根。Mac 执行 `./gradlew`，Windows 用 `cmd.exe /d /c gradlew.bat`，路径不拼到命令里。移除子进程环境的 `AKIT_LOG_PATH` 和 `HALSIM_EXTENSIONS`。不排队，不自动重试。
-5. **输出和结束。** 后台持续读取合并的标准输出和错误流。保留命令、首错、退出码和有界尾部，截断时标明。上翻后不强制滚到底部。首错给出文件行号或缺失工具。查询或编译失败时可重试。手动仿真还要看到 WPILib 启动完成消息。若机器人构造失败，即便 Gradle 返回 0 也显示「仿真未启动」和原始异常信息。释放锁、恢复光标和终端。
+4. **一次一个任务。** `Row` 直接使用 `gui`、`ds` 等稳定取值，`Screen` 将它们显示为学生熟悉的名称。按键先处理退出和编辑，再区分日志、动作与空闲表单。 编译、仿真、下载分别从当前有效选项生成新的参数列表。预览和启动共用这个结果。只允许固定任务、已查询的标识与格式化数值，不接收命令字符串。`ProcessBuilder` 工作目录设为工程根。Mac 执行 `./gradlew`，Windows 用 `cmd.exe /d /c gradlew.bat`，路径不拼到命令里。移除子进程环境的 `AKIT_LOG_PATH` 和 `HALSIM_EXTENSIONS`。不排队，不自动重试。
+5. **输出和结束。** 后台持续读取合并的标准输出和错误流。保留命令、首错、退出码和有界尾部，截断时标明。`TextAreaState` 按终端列宽确定显示行，`RichTextArea` 管理可见范围、翻页和滚到底部。只在原本位于底部时跟随新输出，复制直接取原文。首错给出文件行号或缺失工具。查询或编译失败时可重试。手动仿真还要看到 WPILib 启动完成消息。若机器人构造失败，即便 Gradle 返回 0 也显示「仿真未启动」和原始异常信息。释放锁、恢复光标和终端。
 
 | 动作 | Wrapper 参数示例，统一加 `--console=plain` |
 | --- | --- |
