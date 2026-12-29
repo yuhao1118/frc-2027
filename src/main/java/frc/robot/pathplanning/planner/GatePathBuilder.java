@@ -128,9 +128,11 @@ final class GatePathBuilder {
       double chord = a.anchor().getDistance(b.anchor());
       int count = (int) Math.ceil(2 * chord / TrajectoryConfig.PASS_TOLERANCE_METERS);
       for (int j = 1; j < count; j++) {
-        positions.add(
+        double fraction = (double) j / count;
+        var point =
             GeometryUtil.cubicLerp(
-                a.anchor(), a.nextControl(), b.prevControl(), b.anchor(), (double) j / count));
+                a.anchor(), a.nextControl(), b.prevControl(), b.anchor(), fraction);
+        positions.add(point);
       }
       positions.add(b.anchor());
     }
@@ -183,7 +185,8 @@ final class GatePathBuilder {
       points.getLast().rotationTarget = new RotationTarget(index, gate.pose().getRotation());
     }
 
-    legs.add(new Leg(points.size() - 1, outgoing, intervalLimits(execution, speed, acceleration)));
+    var executionLimits = intervalLimits(execution, speed, acceleration);
+    legs.add(new Leg(points.size() - 1, outgoing, executionLimits));
     return true;
   }
 
@@ -230,24 +233,19 @@ final class GatePathBuilder {
       var target = waypoints.get(index);
       var state = path.getState(leg.anchor());
 
-      if (target.face()
-          && Math.abs(state.pose.getRotation().minus(target.pose().getRotation()).getRadians())
-              > SETTLE_ANGLE_RADIANS) {
-        throw new IllegalArgumentException("heading " + number);
+      var kind = Kind.PASS;
+      if (target.face()) {
+        double error = state.pose.getRotation().minus(target.pose().getRotation()).getRadians();
+        if (Math.abs(error) > SETTLE_ANGLE_RADIANS) {
+          throw new IllegalArgumentException("heading " + number);
+        }
+        kind = Kind.PASS_WITH_HEADING;
       }
 
-      var kind = Kind.SETTLE;
-
-      if (number < waypoints.size()) {
-        if (state.linearVelocity <= .1) {
-          throw new IllegalArgumentException("stopped at pass " + number);
-        }
-
-        kind = Kind.PASS;
-
-        if (target.face()) {
-          kind = Kind.PASS_WITH_HEADING;
-        }
+      if (number == waypoints.size()) {
+        kind = Kind.SETTLE;
+      } else if (state.linearVelocity <= .1) {
+        throw new IllegalArgumentException("stopped at pass " + number);
       }
 
       gates.add(

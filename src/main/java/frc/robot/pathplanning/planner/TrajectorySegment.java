@@ -54,26 +54,39 @@ public final class TrajectorySegment implements RoutePlanner.PlanningResult {
       if (kind == Kind.SETTLE || phase < timeSeconds - ADVANCE_WINDOW_SECONDS) {
         return false;
       }
+
       var target = pose.getTranslation();
       var position = current.getTranslation();
+
       // 参考还没走到时，车要沿行进方向越过目标中心线，刚进入容差区不算提前到达。
-      if (!reached(phase) && position.minus(target).dot(new Translation2d(1, direction)) < 0) {
-        return false;
+      if (!reached(phase)) {
+        var offset = position.minus(target);
+        var forward = new Translation2d(1, direction);
+        if (offset.dot(forward) < 0) {
+          return false;
+        }
       }
 
       boolean inside = position.getDistance(target) <= PASS_TOLERANCE_METERS;
+
       if (kind == Kind.PASS_WITH_HEADING) {
         // 带朝向的点必须在同一次实测中同时满足位置和车头角度。
         double error = current.getRotation().minus(pose.getRotation()).getRadians();
         return inside && Math.abs(error) <= SETTLE_ANGLE_RADIANS;
       }
+      if (inside) {
+        return true;
+      }
 
       // 仅限位置的门允许在两个相邻样本之间穿过，定位跳变不算通过。
-      return inside
-          || (lastPosition != null
-              && lastPosition.getDistance(position) <= SWEEP_MAX_STEP_METERS
-              && NavigationGrid.distanceToSegment(target, lastPosition, position)
-                  <= PASS_TOLERANCE_METERS);
+      boolean shortStep =
+          lastPosition != null && lastPosition.getDistance(position) <= SWEEP_MAX_STEP_METERS;
+      if (!shortStep) {
+        return false;
+      }
+
+      double closest = NavigationGrid.distanceToSegment(target, lastPosition, position);
+      return closest <= PASS_TOLERANCE_METERS;
     }
 
     public boolean readyToSettle(Pose2d current, ChassisVelocities speed) {

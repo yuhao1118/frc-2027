@@ -40,16 +40,17 @@ public final class NavigationGrid {
 
     double length = number(size, "x");
     double width = number(size, "y");
-    require(
+    boolean matchesField =
         Math.abs(length - fieldLength) <= FIELD_TOLERANCE
-            && Math.abs(width - fieldWidth) <= FIELD_TOLERANCE,
-        "field_size");
+            && Math.abs(width - fieldWidth) <= FIELD_TOLERANCE;
+    require(matchesField, "field_size");
 
     double node = number(root, "nodeSizeMeters");
     require(node >= .01 && node <= 1, "nodeSizeMeters");
     int rows = (int) Math.ceil(width / node);
     int columns = (int) Math.ceil(length / node);
-    return new NavigationGrid(origin, node, readGrid(root.get("grid"), rows, columns), "");
+    var cells = readGrid(root.get("grid"), rows, columns);
+    return new NavigationGrid(origin, node, cells, "");
   }
 
   private static double number(JsonObject object, String key) {
@@ -131,7 +132,8 @@ public final class NavigationGrid {
   }
 
   public boolean isCellFree(int column, int row) {
-    return row >= 0 && row < rows() && column >= 0 && column < columns() && !occupied[row][column];
+    boolean inBounds = row >= 0 && row < rows() && column >= 0 && column < columns();
+    return inBounds && !occupied[row][column];
   }
 
   public boolean isCellFree(Translation2d point) {

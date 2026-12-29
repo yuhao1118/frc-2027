@@ -29,10 +29,11 @@ public final class MotionChecks {
 
   public boolean canStart(Pose2d pose, ChassisVelocities speed, Pose2d goal) {
     var target = goal.getTranslation();
-    return map.ready()
-        && Double.isFinite(goal.getRotation().getRadians())
-        && map.isSegmentFree(target, target)
-        && startClear(pose, speed);
+    if (!map.ready() || !Double.isFinite(goal.getRotation().getRadians())) {
+      return false;
+    }
+
+    return map.isSegmentFree(target, target) && startClear(pose, speed);
   }
 
   public boolean canStart(Pose2d pose, ChassisVelocities speed, List<Point> waypoints) {
