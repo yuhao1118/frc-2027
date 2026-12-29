@@ -52,7 +52,9 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 ./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"
 ```
 
-选 Teleop 后，左杆按场地方向平移，右杆转向。停稳、摇杆回中，按住 **Back / View** 实时寻路到[当季终点 (15.2, 4, 0°)](src/main/java/frc/robot/field/FieldConstants.java)，松开退出。在 **Auto** 选 `practice-pathfind` 可独立运行同一单点任务。各场地也都能选 `practice-three-post`。六圈从练习场三桩框内出发。2026 图挡住单点终点，三张年度图都挡住部分门。遇到禁行点时，任务在首次搜索前退出停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
+选 **Teleop** 后，左杆按场地方向平移，右杆转向。蓝方定位确认后，停稳、摇杆回中，按住 **Back / View** 前往[练习终点 (15.2, 4, 0°)](src/main/java/frc/robot/field/FieldConstants.java)，松开退出。
+
+两项练习 **Auto** 都要求蓝方且未接入 FMS。`practice-pathfind` 与 Back 去同一终点。`practice-three-post` 从练习场三桩框内出发，绕桩时车身旋转六圈。切换场地仍能看到两个选项。2026 图挡住单点终点，三张年度图都挡住部分门。遇到禁行点时，任务在首次搜索前退出停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
 
 用键盘练习时，先停止上一条命令，再运行下面的 SimGUI。
 
@@ -88,11 +90,11 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 | 模块 | 职责 |
 | --- | --- |
 | [`controls/`](src/main/java/frc/robot/controls/) · [`commands/`](src/main/java/frc/robot/commands/) | 手柄输入、按键绑定、驾驶命令与辅助控制 |
-| [`opmode/`](src/main/java/frc/robot/opmode/) · [`pathplanning/`](src/main/java/frc/robot/pathplanning/) | 运行模式与任务编排、目标定义、路径生成、跟随和执行检查 |
+| [`opmode/`](src/main/java/frc/robot/opmode/) · [`pathplanning/`](src/main/java/frc/robot/pathplanning/) | 运行模式与任务编排、路径生成、跟随和执行检查 |
 | [`superstructure/`](src/main/java/frc/robot/superstructure/) | 机构请求、状态转移与动作编排 |
 | [`subsystems/`](src/main/java/frc/robot/subsystems/) | 各子系统的控制逻辑、设备配置及实车与仿真 IO |
 | [`robotstate/`](src/main/java/frc/robot/robotstate/) | 跨模块共享的位姿、电源和健康状态 |
-| [`field/`](src/main/java/frc/robot/field/) | 场地布局、通行判断与红蓝联盟坐标变换 |
+| [`field/`](src/main/java/frc/robot/field/) | 场地布局、练习终点、通行判断与红蓝联盟坐标变换 |
 
 [普通测试](src/test/java/frc/robot/)和[整车场景](src/simtest/java/frc/robot/)分开运行。[simulation](simulation/README.md) 管理 MuJoCo、轮胎、电池、设备适配、场地和[车型接线](simulation/robots/combat-a/)。[练习场](simulation/fields/practice/README.md)可直接驾驶，[地图和训练点](src/main/deploy/README.md)按所选场地打包。其他队伍也能单独复用 [驾驶站和手柄输入](scripts/sim/README.md)。
 

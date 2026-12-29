@@ -49,7 +49,7 @@
 
 1. 禁用时选三桩，确认车头、净空、门序预览和 `RobotState/Pose/Precise`。AI 在现有 NT 客户端向表中的一个或两个键写 double。试值与组合由现场决定，均须为有限正数。
 2. 人从驾驶站启动。框架逐拍接收两项独立更新，启动时只取一次。过晚的写入不改变本趟。回退时在下次启动前把两项写回 5。
-3. 看[寻路日志](../reference/logging.md#动态寻路)。`Pathfinding/Feedback` 是启动时读到的两个数，`RealOutputs/Pathfinding` 是跟随器采用值。只有客户端显示写入值，不能确认机器人已经采用。本趟还没有计算纠偏时输出为 0。预览期间按上一趟解读。
+3. 看[寻路日志](../reference/logging.md#动态寻路)。`/Pathfinding/Feedback/` 下的 `KpXy`、`KpHeading` 是启动时读到的值，`/RealOutputs/Pathfinding/` 下的同名字段才是实际采用值。只有客户端显示写入值，不能确认机器人已经采用。本趟还没有计算纠偏时输出为 0。预览期间按上一趟解读。
 4. 比较同一起点和供电下的 16 门、转角、跟偏、停车和退出结果。建轨和限速仍用标称模型。在线值不会写回源码。
 
 ## 参数边界
@@ -59,7 +59,7 @@
 | 路径平移、航向反馈 KP | 默认各 5，均须为有限正数，单位分别为 (m/s)/m、(rad/s)/rad | `TrajectoryConfig.TRANSLATION_KP` / `HEADING_KP`，未地毯实测 |
 | 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | `DrivePoseEstimator` 构造参数，估计器过程噪声，不代表测量误差 |
 | 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | `VisionConfig.Camera.noise` 传给 `AprilTagNoise`，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
-| 寻路停车 | 估计位置误差 ≤ 1 cm（0.10 m/s × 0.10 s）、1.5°、0.10 m/s、0.12 rad/s，稳定 0.10 s | `GatedTrajectoryFollower.readyToSettle` 还检查角速度造成的漂移。门纠偏上限 2 s。3 cm 是 `PathfindChecks` 的仿真位姿验收线 |
+| 寻路停车 | 估计位置误差 ≤ 1 cm（0.10 m/s × 0.10 s）、1.5°、0.10 m/s、0.12 rad/s，稳定 0.10 s | [Gate.readyToSettle](../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) 还要求按当前角速度外推 0.10 s 后航向误差 ≤ 1.5°。门纠偏上限 2 s。[仿真验收](../reference/verification-scenarios.md#自动路线如何判定停车)另查预测位置和停车后的真值 |
 | 带载模块极速 | 按当车 `TunerConstants` 查，待实测 | CTRE `SpeedAt12Volts` 投影到 DriveModel；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
 
 参数变更记录旧值、新值、测量依据、运行日志和复测结果。底盘硬件参数走官方生成入口，其他机构按实际配置来源更新。影响路径动力学的参数变化后同步官方 Choreo 模型并复跑实际任务。

@@ -328,17 +328,18 @@ $AGENT_VENV/bin/python -I /path/to/read_nt.py
 
 | 子命令 | 用途 | 示例 |
 | --- | --- | --- |
-| `fields` | 列出字段、类型、样本数和日志的起止时间 | `fields LOG --match Auto` |
+| `fields` | 列出字段、类型、样本数和日志的起止时间 | `fields LOG --match Pathfinding` |
 | `values` | 把字段按时间合成一张表，加 `--out` 导出 CSV | `values LOG --field /RealOutputs/Pathfinding/Result --out result.csv` |
 | `stats` | 数值的分布，或各状态持续的时长 | `stats LOG --field /RealOutputs/Drive/Request` |
 | `where` | 找出满足条件的时段 | `where LOG --cond "/DriverStation/Enabled == true"` |
 | `events` | 展开调度器的命令事件 | `events LOG` |
 | `replay-compare` | 比较回放日志中改代码前后的两份输出 | `replay-compare LOG_replayed.wpilog` |
 
-用项目外 venv 的解释器以 `-I` 运行，`LOG` 换成日志路径：
+用项目外 venv 的解释器以 `-I` 运行。例如查单点 Auto，把 `LOG` 设为 `./gradlew simAcceptance -Pscenario=pathfind-auto` 输出的 `source.wpilog` 完整路径。
 
 ```sh
-$AGENT_VENV/bin/python -I scripts/wpilog_query.py fields logs/akit_26-12-02_00-49-41.wpilog --match Auto
+"$AGENT_VENV/bin/python" -I scripts/wpilog_query.py fields "$LOG" --match Pathfinding
+"$AGENT_VENV/bin/python" -I scripts/wpilog_query.py stats "$LOG" --field /RealOutputs/Pathfinding/Result
 ```
 
 终端最多显示 20 行并注明是否截断，加 `--out 文件.csv` 导出完整结果。字段路径可以是字段名，也可以指向 struct 或数组的成员，如 `/RealOutputs/RobotState/Pose/FusedPose.translation.x`、`/Drive/State/DriveVolts[0]`。
@@ -381,12 +382,12 @@ for rec in reader:
 
 ```sh
 # macOS / Linux
-$AGENT_VENV/bin/python -I /path/to/read_wpilog.py logs/akit_26-12-04_15-26-36.wpilog
+"$AGENT_VENV/bin/python" -I /path/to/read_wpilog.py "$LOG"
 ```
 
 ```powershell
 # Windows
-& "$agentVenv\Scripts\python.exe" -I C:\path\to\read_wpilog.py logs\akit_26-12-04_15-26-36.wpilog
+& "$agentVenv\Scripts\python.exe" -I C:\path\to\read_wpilog.py "$LOG"
 ```
 
 - 源日志：`/RealOutputs/<字段>` 为保留的源输出，`/Drive/State/...`、`/Vision/...` 等为原始输入（`Logger.processInputs` 记录，供回放恢复）。

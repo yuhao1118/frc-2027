@@ -6,7 +6,7 @@
 
 ## 物理训练场
 
-用 `./gradlew simAcceptance -Pscenario=arena-contact` 检查顶墙和退离。完整场景名以 `simScenarios` 为准。默认蓝方。训练专项按场景选择摆位（可用 `-Dfrc.sim.pose=x,y,yawDegrees` 明确覆盖）。设备每 5 ms 更新，物理每 1 ms 推进。活动期间丢时或事件溢出判无效。接触记录、真值和计时只作观察。
+用 `./gradlew simAcceptance -Pscenario=arena-contact` 检查顶墙和退离。完整场景名以 `simScenarios` 为准。默认蓝方。训练专项按场景选择摆位（可用 `-Dfrc.sim.pose=x,y,yawDegrees` 明确覆盖）。设备每 5 ms 更新，物理每 1 ms 推进。活动期间丢时或事件溢出判无效。整车检查用接触记录、真值和计时判定结果，机器人控制只读传感器和驾驶站输入。
 
 | 场景 | 要回答的问题 |
 | --- | --- |
@@ -116,7 +116,7 @@
 ./gradlew simAcceptance -Pscenario=pathfind-teleop -Pworld=2025
 ```
 
-- 实际路线从估计位置规划，不重置起点。练习图绕岛、硬柱和坡到绿框，柱门关闭。单点 Auto 和 Back 共用[练习终点](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)，即使离目标很近也要等待搜索。已知可直达的近点用[驾驶对位](coordinates-config.md#驾驶辅助的目标坐标)。
+- 实际路线从估计位置规划，不重置起点。练习图绕岛、硬柱和坡到绿框，柱门关闭。单点 Auto 和 Back 共用[练习终点](../../src/main/java/frc/robot/field/FieldConstants.java)，即使离目标很近也要等待搜索。已知可直达的近点用[驾驶对位](coordinates-config.md#驾驶辅助的目标坐标)。
 - 年度两条命令分别换成 2024、2025、2026。起终点直线必须经过 Stage 西支脚、蓝 Reef 或蓝 Hub。对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。检查 2025 终点到 Barge 的余量。
 - 等路最多 1 s，期间停车。总预算 14 s，融合位置与参考的跟随偏差超过 25 cm 即中止。另查真值与参考的偏差，动态终点进入 1 cm 后才开始稳定计时。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。单点和多点都只跟随一条时间轨迹。多点接完所有门再建轨，只在终点停车。均不感知移动对手。
 - `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Auto 切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
@@ -184,17 +184,16 @@
 
 用[单点与三桩的独立检查](../../src/simtest/java/frc/robot/course/PathfindChecks.java)核对本场目标。中断段另外检查运动、取消和停车。
 
-1. **到位并减速**。终点距离进入 1 cm，实测平移速度 ≤0.10 m/s、角速度 ≤0.12 rad/s，当前和按实测速度预测 0.10 s 后均在 3 cm、1.5° 内。连续稳定至少 100 ms，成功前在 SETTLING 请求零速度。
+1. **稳定停车**。控制器在估计位置误差 ≤ 1 cm 且满足[速度与航向条件](../guidance/tuning.md#参数边界)时开始计时。验收从成功时刻回查至少 100 ms，确认成功前处于 `SETTLING` 并请求零速度。实测平移速度 ≤ 0.10 m/s、角速度 ≤ 0.12 rad/s，融合位姿和按实测速度外推 0.10 s 的位姿都在 3 cm、1.5° 内。
 2. **交还底盘**。成功后继续观察至少 0.65 s。Auto 保持 Idle，Back 保持按下、不得再起步。末 100 ms 里实测速度和仿真真值都要停稳。
 3. **停车后的偏差**。在观察窗内分别检查融合与真值的最大位置和航向偏差，任一帧超过 3 cm 或 1.5° 判整车失败。保留控制程序原结果。
 
 ## 3. 可执行场景
 
+用 `./gradlew simScenarios` 查全部名称。下表列遥控与电梯。其他场景按任务查[物理训练场](#物理训练场)、[动态寻路](#动态寻路)、[跨禁用与三桩重启](#跨禁用与三桩重启)和[分轴响应](#底盘分轴响应)。
+
 | 名称 | 要怎样操作 | 本次必须看到什么 |
 | --- | --- | --- |
-| `pathfind-auto`、`pathfind-teleop` | 见[动态寻路](#动态寻路) | 以同一练习终点分别核对 Auto、按住 Back 的起点、净空和停车 |
-| `pathfind-three-post` | 完整练习图，蓝方在框内启动 | 依次过门、按指定方向连续自转六圈，稳定停车 |
-| `restart` | 三桩第八门后禁用，手动归位后重启 | 第一趟取消并停车。第二趟重新 INITIALIZE，从第 1 门开始核对全程 |
 | `teleop` | Teleop 下前推左杆、回中，按右主键进入侧向对齐，拨右杆接管，继续按住、松开重按、断开手柄 | 端口 0 已连接，Forward、速度请求和模型运动对应。接管为 MANUAL_OVERRIDE，持续按住不重启，重按产生新初始化，断连后 CANCELLED 和 Idle |
 | `elevator` | Teleop 冷启动复位，按上并松开，成功后再按下并松开 | Initialized 由假变真，复位在零位。两次 D-pad 上升沿对应 MOVE_UPPER / MOVE_LOWER，观察运动、目标、停稳、请求 SUCCESS 和状态回到 IDLE。禁用后请求 IDLE |
 

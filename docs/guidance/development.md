@@ -4,13 +4,23 @@
 
 ## 改动前先分类
 
-代码、测试、文档、配置、依赖、脚本、生成资产或重构都先按 [spec 驱动开发](spec-driven-development.md) 分类。[先找当前任务](spec-driven-development.md#先找当前任务)，再按 [Git 规范](git-workflow.md#spec-与分支的关系)准备工作区。Full / Lite 维护同一份 spec，当前版本获用户批准后实施。Fast path 说明范围、任务和理由后直接实施。
+代码、测试、文档、配置、依赖、脚本、生成资产或重构都先按 [spec 驱动开发](spec-driven-development.md) 分类。[先找当前任务](spec-driven-development.md#先找当前任务)，再按 [Git 规范](git-workflow.md#spec-与分支的关系)准备工作区。Full / Lite 维护同一份 spec，当前方案获用户批准后实施。Fast path 说明范围、任务和理由后直接实施。
 
 新电脑首次搭建见 [工作区搭建](workspace-setup.md)，环境依赖见 [环境与依赖](environment.md)。
 
-## 动手前与交付前
+## 从方案到实现
 
-开发、重构和修复时，先读对应模块规则。定方案、修订和实施后验收时，用 [frc-design-review](../../.agents/skills/frc-design-review/SKILL.md) 按[设计自查](software-design.md#设计自查)从目录找到入口，跟一遍相关调用。按[任务深度](spec-driven-development.md#设计与维护的深度)交代谁负责、代码放在哪里以及为什么。文件内的写法见[代码风格](code-style.md)。长期约束、工具或使用方式有变化时，同时按[文档维护规则](../AGENTS.md)确定维护位置。
+开发、重构和修复时，用 [frc-design-review](../../.agents/skills/frc-design-review/SKILL.md) 做日常自查。提方案前先读模块规则、[软件设计](software-design.md#设计自查)和[代码风格](code-style.md)。从使用者遇到的问题追到现有实现，按[任务深度](spec-driven-development.md#设计与维护的深度)说明缺什么、谁负责、改哪里。
+
+**写代码时从调用处往下读。** 先让人看懂选择了什么动作、要传什么、失败后怎么办，再展开计算。要加一层或多存一份状态时，先试着拿掉它。若调用方仍然清楚，也没有遗漏责任，就直接用现有入口。
+
+**实质改方案或恢复上下文时**，先把最新反馈和原需求、当前方案、实际改动对上。重新打开这次决定涉及的规则，确认哪些约束仍然有效，再接着写。沿用没变的结论，无需每轮重读全部文档。关键变化按[修订规则](spec-driven-development.md#4-修正与再评审)处理。
+
+### 从一处反馈找同类问题
+
+先说清这处为什么难用或容易出错。用同一行为、调用关系或写法在全项目找同类位置，再读调用方分辨影响。例如反馈“改一个目标得改两处”，就查目标的定义、映射和使用处。两个入口引用同一个值可以保留，另抄坐标才会造成两处维护。
+
+只改范围内确有收益的地方。在原方案或交付说明里简述查了哪里、改了什么、相似处为什么保留。超出范围的发现单列。涉及长期约定、工具或使用方式时，按[文档维护规则](../AGENTS.md)同步。
 
 ## 主流程
 
@@ -19,7 +29,7 @@
 | 顺序 | 阶段 | 入口 | 结果 |
 | --- | --- | --- | --- |
 | 1 | 基线复现 | 按任务选择构建、已有测试或 `./gradlew simScenarios` 中的相关场景 | 记录改动前的行为和复现条件 |
-| 2 | 实施 | 按批准方案改模块，按需同步 Sim IO | 改动在批准范围内，布局调整同步到原方案 |
+| 2 | 实施与自查 | 按方案改模块，按需同步 Sim IO。从调用处复核正常流程、失败和清理 | 改动在批准范围内，布局调整同步到原方案 |
 | 3 | 标准检查 | [必跑与相关专项](#改动后跑哪些测试) | 格式、编译、测试、打包和遥控整车通过，桌面可加载 JNI |
 | 4 | 运行 | 如 `./gradlew simAcceptance -Pscenario=elevator` | 按影响范围验证正常行为与相关反例，保留当次命令、源日志和断言 |
 | 5 | 观测分析 | 读 NT / `.wpilog`（见 [日志契约](../reference/logging.md)） | 取实际数据判断行为，区分输入/定位/控制/设备 |
@@ -31,11 +41,13 @@
 
 **新增/修改 subsystem**：先读 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 获取共用开发规则（目录与职责、周期与运行模式）。CTRE 设备/信号/请求设计与诊断按设备文档规则读 [CTRE 电机使用手册](ctre-motor-best-practices.md)；底盘生成/装配/轮组参数与标定回写、整车物理模型同步按设备文档规则读 [CTRE 底盘接入](ctre-integration.md) 或两文，在方案设计前完整读。
 
-代码变化后停止自己持有的旧进程，从当前工作区按同一输入重跑。桌面入口用 Gradle 的 `run` 或 `simAcceptance`，由任务提供设备服务、可用的厂商 JNI 和 MuJoCo。IDE 调试时同样从 Gradle 的运行任务启动。
+复测改过的代码时，停止自己持有的旧进程，从当前工作区按同一输入重跑。桌面入口用 Gradle 的 `run` 或 `simAcceptance`，由任务提供设备服务、可用的厂商 JNI 和 MuJoCo。IDE 调试时同样从 Gradle 的运行任务启动。
 
 ## 改动后跑哪些测试
 
-每次开发和提交先跑必需的普通测试、物理样车和驾驶站输入，再独占 5810 端口跑[遥控整车](acceptance.md#无人值守-sim)。相关专项可在第一条同时选。`build` 包含物理库的 `check` 和 `passage`。
+**迭代时**可以先编译或跑相关小测试。例如改 Java 主程序后用 `./gradlew :compileJava`，再从入口[复核实际改动](software-design.md#按最终改动复核)。及时验证有疑问的行为，连续调整写法时无需每轮跑整套验收。
+
+**实现稳定后集中验收。** 代码交付或提交前，先跑必需的普通测试、物理样车和驾驶站输入，再独占 5810 端口跑[遥控整车](acceptance.md#无人值守-sim)。按下表和测试计划补齐专项、整车场景和回放。验收后又改了代码，重跑受影响的检查。相关专项可在第一条同时选。`build` 包含物理库的 `check` 和 `passage`。
 
 ```sh
 ./gradlew build :simChecks -PtestTier=required --continue
@@ -57,6 +69,8 @@
 
 - 无参数 `./gradlew build :simChecks` 跑全部普通测试，含补充对照。单跑专项用 `./gradlew :test :simulation:test -PtestTier=special`，单跑补充对照用 `./gradlew :simulation:test -PtestTier=advisory`。`:simChecks` 只检查驾驶站输入。
 - 普通 JUnit 方法默认必跑。只在确实需要专项条件时用对应的 `@Tag`。真实故障回归留在必跑组。整车测试启动控制程序，核对本次日志，沿用[场景分工](acceptance.md#增加场景或换项目)。
+
+决定是否长期保留测试，先说出它能拦住哪种回归。例如电梯请求已成功、机构随后离开目标，测试应能抓住把“曾经成功”误当作“现在就绪”的改动。只为这次改写比对中间值，保留验证结果即可。已有场景能发现同一错误时，优先复用，不为测试另造生产接口或框架。
 
 ## GitHub CI
 

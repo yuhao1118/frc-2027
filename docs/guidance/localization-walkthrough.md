@@ -38,7 +38,7 @@
 
 ## 2. 贯穿例子
 
-下文用一个假想场景说明调用关系和坐标换算。为方便手算，忽略帧传输延迟和噪声，假设 T=0.10 前保持禁用，播种后才使能。时间线和预测调用均为教学举例，实际仿真有延迟。
+下文用一个假想场景说明调用关系和坐标换算。为方便手算，忽略帧传输延迟和噪声，假设 T=0.10 前保持禁用，完成初始化后才启动机器人。时间线和预测调用均为教学举例，实际仿真有延迟。
 
 | 设定 | 值 |
 | --- | --- |
@@ -69,7 +69,7 @@
 | --- | --- | --- |
 | 输入 | `drive.readInputs()` 先把本批里程计采样加入历史 | T=0.10，轮组静止 |
 | 定位与调度前检查 | `vision.updateInputs()` 交付合格观测，`drive.publishState()` 发布融合结果。`beforeScheduler()` 末尾按健康状态停车 | 首次合格多标签观测在禁用期间播种 |
-| 调度 | 命令从 `PoseState` 读快照，调用 `Drive.runVelocity` 时解算并下发轮组请求 | 使能后才执行驾驶动作 |
+| 调度 | 命令从 `PoseState` 读快照，调用 `Drive.runVelocity` 时解算并下发轮组请求 | 启动后才执行驾驶动作 |
 | 输出与显示 | `afterScheduler()` 更新灯效、显示和健康摘要 | 复用本周期快照，不再融合 |
 
 下面按数据处理过程展开，步骤编号和主循环阶段分别计数。后台 DAQ 只复制采样入队，所有定位决策留在主线程。
@@ -99,7 +99,7 @@
 
 > [PhotonFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/photon/PhotonFrameAdapter.java) 和 [LimelightFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapter.java) 都交付 [AprilTagFrame](../../src/main/java/frc/robot/lib/vision/AprilTagFrame.java)。方法名与帧一起记录，方便回查。筛选和对位看这帧能提供的证据。
 
-> **常规发布在融合结束后。** 读输入和融合视觉的过程中 `Drive` 不发布。本周期的里程计和视觉融合都完成后，`RobotContainer` 调用一次 `drive.publishState()`，把最终的状态（位姿、速度、健康标志、质量）交给 `PoseState`，同时记录 `RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。重置位姿发生在调度阶段，`Drive.resetPose` 会立即再发布一次。
+> **常规发布在融合结束后。** 读输入和融合视觉的过程中 `Drive` 不发布。本周期的里程计和视觉融合都完成后，`RobotContainer` 调用一次 `drive.publishState()`，把最终的状态（位姿、速度、健康标志、质量）交给 `PoseState`，同时记录 `RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。若在调度阶段显式重置位姿，`Drive.resetPose` 会立即再发布一次。
 
 ## 第 2 步｜里程计更新 `DrivePoseEstimator.update(inputs)`
 
@@ -107,10 +107,10 @@
 
 | 子步 | 规则 | 例子 |
 | --- | --- | --- |
-| 健康判定 | `connected && odometryValid && !deviceReset` 且 `now - timestamp ∈ [-0.01, 0.1)`；批次形状不一致直接判不健康 | T=0.10：全绿，healthy=true |
-| 逐采样 | 跳过无效/乱序采样；对每个合格采样：`fused.updateWithTime(time, heading, positions)` + `odometry.update(...)` + 往历史缓冲追加 | T=0.01..0.10 共 10 个采样，位姿停在 (0,0,0°)（静止） |
+| 健康判定 | `connected && odometryValid && !deviceReset` 且 `now - timestamp ∈ [-0.01, 0.1)`。采样数组长度由 IO 保证，估计器不另查长度 | T=0.10：全绿，healthy=true |
+| 逐采样 | 跳过无效、重复、乱序或重置前的采样。时间戳晚于 `now + 0.01 s` 也跳过。合格采样依次调用 `fused.updateWithTime(time, heading, positions)` + `odometry.update(...)` + 往历史缓冲追加 | T=0.01..0.10 共 10 个采样，位姿停在 (0,0,0°)（静止） |
 | 历史缓冲 | `history` 保存 1.5 s 位姿，每个采样追加一次。`Drive.sampleHeading` 直接读插值位姿的旋转 | 填满 [0.01, 0.10]，全是 (0,0,0°) |
-| 不健康时 | `history.clear()` 清掉失联前的数据，防止历史查询跨过缺口 | — |
+| 不健康或采样间隔 ≥ 0.1 s | 清空历史，防止跨缺口插值。即使同一批后续样本已经恢复也要切断旧历史 | — |
 
 | 估计器内部 | 值 | 含义 |
 | --- | --- | --- |
@@ -166,7 +166,7 @@
 | `xyStdDev` | `max(0.03, 0.05 × distance² / tagCount)` | max(0.03, 0.05×2.25/2)=max(0.03, 0.056)=**0.056** m |
 | `yawStdDev` | `max(0.05, 0.15 × distance² / tagCount)` | max(0.05, 0.169)=**0.169** rad |
 | `headingSource` | 适配器区分历史辅助、普通单标签、优质单标签和多标签 | `MULTI_TAG` |
-| `hasHeading()` | 有独立航向时为 true | true |
+| `headingSource().independent()` | 有独立航向时为 true | true |
 
 > 标准差是**融合权重**（小=信视觉），不是误差保证。距离越远、标签越少，标准差越大→视觉权重越低。
 
@@ -176,19 +176,19 @@
 
 | 子步 | 代码 | 规则 | 例子 T=0.10 |
 | --- | --- | --- | --- |
-| 4a 时间对齐 | `time < resetTime` | 不能早于最近 reset（`BeforeReset`）；逐相机去重和乱序已由 Vision 处理 | 首帧，通过 |
-| 4b 历史范围 | `samplePose(time)` | 取曝光时刻的历史估计；超界返回 `NoOdometryHistory` | history 有 [0.01,0.10]，0.10 在界内 → 返回 (0,0,0°) |
+| 4a 取历史 | `samplePose(time)` | 取曝光时刻的历史估计，超界或无历史时返回空 | history 有 [0.01,0.10]，0.10 在界内 → 返回 (0,0,0°) |
+| 4b 历史缺失时 | `recordOutsideHistory` | 曝光早于最近重置记 `BeforeReset`，其余记 `NoOdometryHistory` | 已取到历史，跳过 |
 | 4c 确认 | `FieldPoseConfirmation.observe` | 对新鲜曝光先检查整组能否初始化、复核或持续确认，见[第 8 节](#8-健康与质量) | 禁用时首次看到可靠多标签，同组没有冲突 → 初始化 |
-| 4d 执行 | `reset(pose)` 或 `fuseObservation` | 禁用播种时直接设定位置和朝向。其余逐相机按标准差融合 | 走 4d-播种（见第 5 步） |
+| 4d 执行 | `reset(pose)` 或 `fuseObservation` | 禁用初始化时用选中的观测设定位姿，同组其余观测仅作互证。本次没有触发初始化时，逐相机按标准差融合 | 走 4d-播种（见第 5 步） |
 
 ### 4d-融合（非播种时）`fuseObservation`
 
 | 情况 | 航向标准差 | 效果 | 例子 T=0.30 单标签帧 |
 | --- | --- | --- | --- |
 | 有独立航向（多标签、自由朝向单标签、可靠完整单标签 PnP） | `yawStdDev`（如 0.169） | 平移+航向都融合 | — |
-| 无独立航向（距离辅助或依赖历史朝向的地面约束解） | **1e6**（极大） | **只融合平移，航向不动** | 单标签 `hasHeading=false` → 只纠正 x/y，yaw 保持陀螺仪 |
+| 无独立航向（距离辅助或依赖历史朝向的地面约束解） | **1e6**（极大） | **只融合平移，航向不动** | `ASSISTED` → 只修正 x/y |
 
-是否融合航向看 `VisionObservation.hasHeading()`。例如本例的单标签解使用了历史航向，再把它当独立观测会重复计算同一信息。只有这一类非独立解才把航向标准差设成 1e6。
+`fuseObservation` 看 `observation.headingSource().independent()`。本例单标签解借用了历史航向，再把它当独立观测会重复计算同一信息。
 
 > T=0.30：机器人已开到 ≈(4.17, 3.10, 30°)。单标签帧解算 ≈(4.17, 3.10, 30°)，`xyStdDev`=max(0.03, 0.05×2.25/1)=0.1125。融合后位姿在两者间微调，航向不变。
 
@@ -196,11 +196,11 @@
 
 | 时机 | 入口 | 做什么 | 例子 |
 | --- | --- | --- | --- |
-| 禁用且首次多标签核对通过 | `addVisionObservation` → `reset(pose)` | 把估计器整体搬到视觉位姿；清历史、`confirmation.isConfirmed()`、`resetTime=now` | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
-| 显式重置（如自动首段起点） | `Drive.resetPose(pose)` → 估计器的 `reset` | 同上，额外 `reseed=true`。轮组生成器从实测状态重新起步，模拟车身、陀螺仪和在途图像不变 | 首段启动时重置 |
+| 禁用且首次多标签核对通过 | `addVisionObservation` → `reset(pose)` | 重置融合与纯里程计位姿，清历史，调用 `confirmation.confirm()`，记下重置时刻 | T=0.10：从 (0,0,0°) 搬到 (4,3,30°) |
+| 显式重置 | `Drive.resetPose(pose)` → 估计器的 `reset` | 同上，另清空轮组目标并立即发布快照。下次发速从实测状态起步 | 两项练习 Auto 和 Back 均从当前位姿规划，不调用此入口 |
 | 何时不再播种 | `confirmation.isConfirmed()` 且里程计持续健康 | 后续视觉帧只融合，不 reset | T=0.30 单标签：已播种 → 只融合 |
 
-估计器内部的 `reset` 会清除 `lastVision`。视觉播种在同一次处理里重新写入曝光时间，所以新鲜观测可立即显示 `VISION`。显式 `Drive.resetPose` 还会通知 IO 并重新发布快照。手柄 Start 和 LB 只记录原始输入。驾驶前方由联盟决定，转车头不改场地坐标。
+估计器内部的 `reset` 会清除 `lastVision`。视觉播种在同一次处理里重新写入曝光时间，所以新鲜观测可立即显示 `VISION`。显式重置不通知 IO 搬车，模拟车身、陀螺仪和在途图像不变。手柄 Start 和 LB 只记录原始输入。驾驶前方由联盟决定，转车头不改场地坐标。
 
 ## 第 6 步｜查询接口
 
@@ -231,8 +231,7 @@
 | --- | --- | --- |
 | `Vision` 筛选 | 有解、时间合法、有标签、在场内 | 通过 |
 | `Vision` 去重 | 该相机首帧 | 通过，交给底盘的位姿估计器 |
-| `addVisionObservation` 时间对齐 | 0.20 > resetTime(0.10) | 通过 `BeforeReset` |
-| `addVisionObservation` 历史范围 | `samplePose(0.20)`：T=2.00 时历史窗口是 [0.50, 2.00]，0.20 < 0.50 | **空** → `NoOdometryHistory` |
+| `addVisionObservation` 历史范围 | `samplePose(0.20)`：T=2.00 时历史窗口是 [0.50, 2.00]，0.20 < 0.50 | 查询返回空。曝光晚于最近一次重置 (0.10)，记 `NoOdometryHistory` |
 
 > 同一台相机如果此前已经交付过曝光更晚的帧，会更早在 `Vision` 被判为 `DuplicateOrOutOfOrder`。
 
@@ -240,7 +239,7 @@
 
 | 接口 | 判定 | 用途 |
 | --- | --- | --- |
-| `poseState.healthy()` | 连接/数据有效/批次一致 + `now-timestamp ∈ [-0.01, 0.1)` | 不可用 → `beforeScheduler` 末尾 `Drive.stopIfUnhealthy()` 停车，辅助/自动退出 |
+| `poseState.healthy()` | 连接正常、里程计有效、无设备复位 + `now-timestamp ∈ [-0.01, 0.1)` | 不可用 → `beforeScheduler` 末尾 `Drive.stopIfUnhealthy()` 停车，辅助/自动退出 |
 | `poseState.precise()` | 里程计健康且场地基准已建立 | 允许精确对位，日志 `RobotState/Pose/Precise` |
 | `Quality` 枚举 | `UNAVAILABLE`（不健康）/ `VISION`（0.5 s 内有视觉）/ `SEEDED`（场地基准已建立，近期无视觉）/ `ODOMETRY`（只有里程计） | 日志 + 灯效 |
 
@@ -258,7 +257,7 @@
 - 两类分别计数。比如 30 帧每秒的相机，15 帧首尾只隔约 0.47 s。必须持续到至少 0.80 s，且这段时间每次比较都合格。禁用时也可用优质单标签累计。
 - 只算曝光年龄在 [0, 0.5) s 的合格独立观测。同一曝光不重复计数，倒序帧不推进。任一类合格证据与历史冲突会中断两类累计。同类相邻合格曝光间隔大于 0.12 s 就重新计数。
 - 运行中确认只放行，仍然按原权重修正位置和朝向。先前退出的辅助需要松开再按。短暂看不到标签时，连续健康的里程计可以维持已有基准。
-- 里程计失效会撤销许可并清空累计。已确认过且仅缺样 [0.1, 0.5) s，连接正常、设备无复位、批次结构正常时，恢复后的新鲜多标签满足 10 cm 和 5° 可快速复核，记作 `MultiTagReconfirmed`。断连、复位或长中断后须重新累计或初始化。
+- 里程计失效会撤销许可并清空累计。已确认过且仅缺样 [0.1, 0.5) s，连接正常、设备无复位时，恢复后的新鲜多标签满足 10 cm 和 5° 可快速复核，记作 `MultiTagReconfirmed`。断连、复位或长中断后须重新累计或初始化。
 
 **轮子打滑后，视觉跟历史差了 60 cm，照片会被丢掉吗？** 只要帧本身合格、拍照时刻有有效历史，视觉仍会把估计往测量位置拉近。表里的 5 cm 和 10 cm 只决定是否能累计确认。已经放行且里程计健康时，这个位置差也不会撤销许可。调放行容差不会改变纠偏速度，融合权重见第 3、4 步。
 
@@ -319,4 +318,4 @@
 
 ---
 
-**贯穿例子最终状态**（T=0.40）：定位从一无所知 (0,0,0°)，被一次多标签视觉播种到真实位姿 (4,3,30°)，靠里程计推进、靠单标签视觉微调平移，并能给瞄准命令预测 0.1 s 后的 (4.35, 3.20, 30°)。迟到 1.8 s 的脏帧被历史范围自然挡掉。整条链路只在一个 10 ms 周期里跑：读输入 → 定位 → 调度 → 输出。
+**回看时间线**。T=0.10 用多标签初始化，随后由里程计推进、单标签微调平移。T=0.40 若调用 `poseState.predict(0.1)`，预测结果约为 (4.35, 3.20, 30°)。T=2.00 收到的迟到帧已超出历史范围。每 10 ms 重复一次读输入、定位、调度和输出，历史跨周期保留。

@@ -1,6 +1,6 @@
 # specs 目录维护
 
-Full / Lite 新建目录前[先找当前任务](../docs/guidance/spec-driven-development.md#先找当前任务)。同一交付沿用最初的 `specs/YYYYMMDD-feature/`，按[修订规则](../docs/guidance/spec-driven-development.md#4-修正与再评审)核对历次需求去向，更新相关文件。Fast path 不单独建目录。
+Full / Lite 新建目录前[先找当前任务](../docs/guidance/spec-driven-development.md#先找当前任务)。同一交付沿用最初的 `specs/YYYYMMDD-feature/`。Fast path 不单独建目录。
 
 ## 目录约定
 
@@ -23,9 +23,8 @@ specs/
 
 ## 维护规则
 
-- 续改保留原目录和日期。已有报告时区分前次证据与最新结果，归档任务保留历史事实。
-- spec 记录 revision、状态和用户确认哪一版；没有实际用户确认不得填写已批准。
-- 活跃任务的修正同步更新对应文档；改变目标、范围、行为、验收或关键方案时重新 review。
-- Lite 的最终行为、验证结果和未验证项写回 `spec.md`；Full 写入 `report.md` 并完成任务清单。
+- 人或 AI 给出反馈后，按[修订规则](../docs/guidance/spec-driven-development.md#4-修正与再评审)直接改相关正文和清单。只留当前方案、有效决策和未决问题。不要给草稿编号、追加旧方案或按轮次另存文件。历史查 Git 或会话，已结束的任务保留原样。
+- `spec.md` 写明当前状态和实际获准的范围。关键变化先暂停受影响的实施，等用户确认当前方案。
+- Lite 的最终行为、验收事实和未验证项写回 `spec.md`，Full 写入 `report.md`。结论失效时更新原处并标明待复测。
 - [带图验收报告](../docs/guidance/acceptance.md#带图验收报告)区分普通测试、仿真和实车。未跑平台不填通过。
 - 长期要求按[文档维护规则](../docs/AGENTS.md)回到对应任务入口，不能只留在 spec。

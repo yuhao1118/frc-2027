@@ -39,7 +39,7 @@
 
 ## 在同一场地增加直坡
 
-用 [Ramp](core/src/main/java/org/frcsim/physics/Ramp.java) 表示坡中心、总长、宽、入口竖边、脊顶高度和坡角。两个坡面为平面。碰撞和支撑使用同一几何。修改练习场只需更新[场地实体](fields/practice/Obstacles.java)，并复核摆场图、三维模型和路线净空。
+用 [Ramp](core/src/main/java/org/frcsim/physics/Ramp.java) 表示坡中心、总长、宽、入口竖边、脊顶高度和坡角。两个坡面为平面。碰撞和支撑使用同一几何。改练习场的坡或硬柱，从[场地实体](fields/practice/Obstacles.java)入手。物理几何不会自动更新[寻路地图](../src/main/navigation/practice/navgrid.json)。按[摆场单](fields/practice/README.md#现场怎样摆)复核地图、三维模型与路线净空。
 
 车底使用离散实体。换车时从 [ChassisAssembly](robots/combat-a/java/combata/installation/ChassisAssembly.java) 对照梁、各模组底板、保险杠、车轴和质心的实际尺寸。梁高从新轮平地量起。降低梁只移动梁。新加腹板要单独描述它的位置与厚度。轮载为零时还可能有车底、保险杠或其他车支撑。看[过坡验证](../docs/reference/verification-scenarios.md#冲坡回中和托底)区分这些情形。
 

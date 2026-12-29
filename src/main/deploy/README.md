@@ -9,11 +9,11 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 ## 动态寻路和地图
 
-每张地图的 Auto 都有 `practice-pathfind` 和 `practice-three-post`。三桩能否启动取决于当前地图上的门点与起步条件。2025 的第 4、5、12、13 门在禁行格，能看到 16 门预览，启动后保持停车。
+每张地图的 Auto 都有 `practice-pathfind` 和 `practice-three-post`。两项练习 Auto 均要求蓝方且未接入 FMS。三桩能否启动取决于当前地图上的门点与起步条件。2025 的第 4、5、12、13 门在禁行格，能看到 16 门预览，启动后保持停车。
 
 [任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。构造三桩 OpMode 时读取固定平移和可选车头，终点须固定车头。只有终点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。使用 Choreo 保存的 SI 数值 `val`，不在车上解释 `exp`。允许 MaxVelocity、MaxAcceleration 和终点 StopPoint。启用中途 StopPoint 会拒绝整趟任务。需要停车等待时，由 OpMode 的协程串联两趟独立命令。浮动点、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，更新部署文件后重新选择三桩。软桩半径、中心和边界见[练习参数](../navigation/practice/layout.properties)，只约束绕桩任务。
 
-[单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 使用 [FieldConstants.GOAL](../java/frc/robot/field/FieldConstants.java)。当前把训练场作为当季场地，换图不换目标。实车和 SIM 的蓝方用 Auto → `practice-pathfind`，或在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用时核对目标和 `RobotState/Pose/Precise`。启动时读取融合位置，核对整条门序或终点后写 `Pathfinding/Ready`。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
+[单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 使用 [FieldConstants.GOAL](../java/frc/robot/field/FieldConstants.java)。当前把训练场作为当季场地，换图不换目标。实车和 SIM 都可选 Auto → `practice-pathfind`。蓝方也可在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用时核对目标和 `RobotState/Pose/Precise`。启动时读取融合位置，核对整条门序或终点后写 `Pathfinding/Ready`。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
 
 [根构建](../../../build.gradle)读取 `field.properties` 的 `world`。临时指定 `-Pworld` 时，本次命令中机器人包、桌面运行和验收一起切换。换场请重启。`-Dfrc.sim.pose=x,y,yawDegrees` 只改变仿真摆位。
 

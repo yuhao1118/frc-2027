@@ -5,7 +5,7 @@
 | 路径 | 数据/单位 | 用途 |
 | --- | --- | --- |
 | `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
-| `/DriverStation/*` | DSAttached、AllianceStation、RobotMode、OpMode、Enabled | 驾驶站附着、站位、模式、具体选项和使能。与元数据的 SIM / 实车身份分开 |
+| `/DriverStation/*` | DSAttached、AllianceStation、RobotMode、OpMode、Enabled | 驾驶站连接、站位、模式、具体选项和启动状态。与元数据的 SIM / 实车身份分开 |
 | `/Driver` | 摇杆、按钮、连接，含 `LateralAlign`、`Pathfind` | Back 有可用地图时参与辅助仲裁。没有对位目标时仍记录左右面键，驾驶仲裁忽略这两个输入。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
 | `/Power/Inputs` | Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | PDH 总电流只作对照。PDH 断连或电压无效时改用主控电压。两路均失效当拍进入 CRITICAL。`MissingInputs` 表示逐台电机取电数据不全 |
 | `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
@@ -41,7 +41,7 @@
 | `/Vision/Frames` 下的相机状态 | Cameras、Connected、TagIds、TagCameraIndices、DroppedFrames | 逻辑名、对应的在线状态、最新可见标签及其相机索引、各路累计可观察掉帧数之和 |
 | `/RealOutputs/Vision/<逻辑名>/Connected` | `Boolean`，逐相机逐周期 | 真实连接状态；Published ≠ Connected ≠ Accepted。Boolean 属于 Discrete Fields，dashboard 用 stripes 展示 |
 | `/RealOutputs/Vision/<逻辑名>/TagPoses` | `Pose3d[]`，检测标签在场地布局中的完整位置和朝向 | 逐相机三维识别线；不依赖定位接受，每周期发布，空数组清除旧线 |
-| `VisionSystemSim-main/Sim Field` | 仅 SIM：PhotonVision 标准 Field2d（经 Telemetry.log） | 机器人真值、本轮曝光相机位姿、apriltag、二维可见目标；估计显示使用 RobotState/Pose/FusedPose |
+| `VisionSystemSim-main/Sim Field` | 仅 SIM，PhotonVision 标准 Field2d，经 NetworkTables 发布 | 机器人真值、本轮曝光相机位姿、apriltag、二维可见目标；估计显示使用 RobotState/Pose/FusedPose |
 | CameraServer `sim-<代号>-<相机>-raw` / `-processed` | 仅 SIM：PhotonCameraSim 视频流（默认开） | 模拟相机画面；processed 流叠加标签检测角点/包围框，用 AdvantageScope Camera Streams 查看 |
 | `/RealOutputs/Drive/*` | 融合过程诊断：RejectedSamples、AcceptedVision、`Vision/<相机>/Decision`、PoseReset；控制：请求/执行速度、模块目标、ForceX/Y、Request | 融合由底盘完成，相机融合决定在 `Drive/Vision/<camera>/Decision`。`InitialMultiTagSeed` 表示禁用时初始化，`MultiTagReconfirmed` 表示短时缺样后复核，`SingleTagConverged` 和 `MultiTagConverged` 表示持续一致后放行。后面三种只做加权融合。同相机同周期多帧优先保留确认原因。同一曝光只有被选中的相机记录放行原因，其余按实际融合或重置后的历史边界记录 |
 | `/RealOutputs/RobotState/Pose/*` | 位姿状态：FusedPose、OdometryOnly、Quality、Healthy、Precise，每周期一条；预测：PredictedPose、PredictionHorizonSeconds、PredictionInputAgeSeconds | `PoseState` 收到 `Drive` 发布的快照时记录状态；预测字段只在调用 `PoseState.predict` 时输出，目前没有生产调用方 |
@@ -56,7 +56,7 @@
 | `/RealOutputs/Superstructure/RequestStatus`、`BlockedBy` | 当前请求状态及阻塞原因，变化时记录 | 没有请求时为 IDLE。拒绝记录一拍，随后显示当前项。成功后离开原目标可出现 SUCCESS 和 LEFT_TARGET |
 | `/RealOutputs/Elevator/*` | `Goal`、`Position`、`Velocity`、`Volts`、`AtGoal`、`Initialized`、`FaultReason`（`NONE`、`DISCONNECTED`、`RESET_TIMEOUT`、`MOTION_TIMEOUT`） | AtGoal 表示当前进入位置和速度容差，未计算稳定时长。完成依据为本次请求结果 |
 | `/RealOutputs/RobotState/RobotComponents` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `RobotState/Pose/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
-| `/RealOutputs/RobotState/GamePieces/<key>` | `Pose3d[]`，field-relative 道具位姿 | AdvantageScope 在 Poses 区域拖入字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel）；同 key 多来源拼接，多 key 分开；已注册 key 全空时逐周期发空数组清残影；无 source 不输出；REPLAY 同路径从恢复输入重算 |
+| `/RealOutputs/RobotState/GamePieces/<key>` | `Pose3d[]`，场地坐标下的道具位姿 | 同 key 多来源拼接，全空时发空数组清残影。当前未注册来源，不输出。REPLAY 从恢复的输入重算。见[道具显示](../../dashboards/advantagescope/README.md#道具可视化gamepieces-字段) |
 
 ## 如何判断是这次动作
 
@@ -177,7 +177,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 ### 动态寻路
 
-按 `DriverStation/OpMode`、启动沿和 `Scheduler/Events` 定位命令。单点 Auto 和 Back 看 `PathfindToPose`，三桩看 `PathfindThroughPoses`。近点对位看 `DirectDriveToPose` 和 `Assist/*`。`Pathfinding/Source` 区分 `AUTONOMOUS` 和 `TELEOP`。预览看 `GoalPose` 和 `Waypoints`，启动当拍看 `Ready`，运行看 `Stage`，退出看 `Result`。遇到 `FAULT`，在同一拍核对 `RobotState/Pose/Precise`、联盟、`MapReady`、输入错误、目标和跟偏。参见[实测场景](verification-scenarios.md#动态寻路)。
+按 `DriverStation/OpMode`、启动沿和 `Scheduler/Events` 定位命令。单点 Auto 和 Back 看 `PathfindToPose`，三桩看 `PathfindThroughPoses`。近点对位从绑定的 `Align/POSE` 追到 `DirectDriveToPose`，结果看 `Assist/*`。`Pathfinding/Source` 区分 `AUTONOMOUS` 和 `TELEOP`。预览看 `GoalPose` 和 `Waypoints`，启动当拍看 `Ready`，运行看 `Stage`，退出看 `Result`。遇到 `FAULT`，在同一拍核对 `RobotState/Pose/Precise`、联盟、`MapReady`、反馈输入、目标和跟偏。两项练习 Auto 还要查 `DriverStation/FMSAttached`。参见[实测场景](verification-scenarios.md#动态寻路)。
 
 | 原始输入或输出前缀 | 字段 | 读法 |
 | --- | --- | --- |
@@ -188,13 +188,13 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 每次启动时清零，首次计算才记录实际纠偏系数。预览期间可能保留上一次的数值。详见[在线调参](../guidance/tuning.md#三桩在线调参) |
 | 同上 | MapFile、MapReady、MapError、Ready | 只有启动时写 Ready。禁用期间该键可能还保留上一次结果。核对地图、全部目标、定位和站点 |
 | 同上 | Waypoints、Passed | 有序目标和已通过的门数。门从 1 开始，单点的 Passed 保持 0 |
-| 同上 | Name、Source、Stage、Phase | 任务名、入口、阶段和参考时间（s）。阶段为 PREVIEW、INACTIVE、WAITING、FOLLOWING、SETTLING 或 EXIT。等门时参考时间会暂停 |
+| 同上 | Name、Source、Stage、Phase | 任务名、入口、阶段和参考时间（s）。阶段为 PREVIEW、INACTIVE、WAITING、FOLLOWING、SETTLING 或 EXIT。`SETTLING` 表示参考进度受当前门限制，车可能仍在纠偏。终点停稳另查速度和 `Result` |
 | 同上 | GoalPose、Trajectory、TargetPose | 终点、整趟轨迹的 Pose2d[] 和本拍参考，位置 m、朝向 rad。起点看调度启动当拍的 `RobotState/Pose/FusedPose` |
 | 同上 | GenerationError、ErrorMeters、Result | 建轨错误、实测与当拍参考之间的距离（m）和结果。推杆接管为 MANUAL_OVERRIDE，松开、禁用或断连为 CANCELLED，其余为 SUCCESS、TIMEOUT、FAULT |
 
 对齐 `Scheduler/Events` 中的 INITIALIZE、首次非空 Trajectory 和 `Drive/Request` 首次为 Velocity 的时间戳，分别得到交付与发速延迟。`LoggedOpModeRobot/FullCycleMS` 只表示全车周期。
 
-禁用预览显示目标，多点任务另有点序。禁行点在首次搜索前令命令以 `Ready=false`、`FAULT` 退出。按本次请求首条非空 `Trajectory` 找交付拍。单点当拍开始跟随，三桩当拍仍为 Idle，下一拍进入 FOLLOWING。三桩圈数取自编辑文件，逐拍累加真值航向的最短角差核实六圈。取消时在 `EXIT` 当拍核对 `Result` 和调度事件，下一拍可能已恢复预览。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
+禁用预览显示目标，多点任务另有点序。禁行点在首次搜索前令命令以 `Ready=false`、`FAULT` 退出。按本次请求首条非空 `Trajectory` 找交付拍。单点当拍开始跟随，三桩当拍仍为 Idle，下一拍进入 FOLLOWING。三桩圈数取自编辑文件，逐拍累加真值航向的最短角差核实六圈。取消时在 `EXIT` 当拍核对 `Result` 和调度事件，恢复预览时结果会清空。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
 
 回放用记录输入重建时间轨迹，不读本机地图或启动搜索。按时刻和解析后的 JSON 对比调度事件，单列全车周期与仿真真值。
 

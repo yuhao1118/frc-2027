@@ -20,12 +20,12 @@ SIM 使用 CombatA 配置。`-Dfrc.sim.pose=x,y,yawDegrees` 设置开局车心�
 
 - 物理世界按摆位建立车身姿态并同步模拟陀螺。所有模拟驾驶都走同一条设备链路。
 - [桌面训练](../guidance/acceptance.md#人辅助验收)先按完整保险杠检查起点是否在场内、是否与障碍物或碰撞测试车重叠。启动后重设定位不改变车体或在途曝光。局部搭场按[摆场单](../../simulation/fields/practice/README.md#现场怎样摆)换算回全场坐标，不平移日志或标签。地图版本来自开局 `Field/LayoutId`。
-- [动态寻路地图](../../src/main/deploy/README.md#动态寻路和地图)与定位使用同一个蓝方原点。`grid[y][x]` 的列沿 +X、行沿 +Y，现有原图从 (0,0) 开始，索引是对应米数除以格长后向下取整。通用算法只查 `NavigationGrid` 提供的格心、同格与通行性，允许平移原点。`true` 表示车心禁入。`field_size` 两轴分别与原生布局核对，容差 2 mm。练习场格长 0.20 m，三张历年图为 0.30 m。车上读取原图做连续线段检查，独立仿真用实际几何测净距。目标由 [各场地配置](../../src/main/navigation/)给出，只开放蓝方，不换边。
+- [动态寻路地图](../../src/main/deploy/README.md#动态寻路和地图)与定位使用同一个蓝方原点。`grid[y][x]` 的列沿 +X、行沿 +Y，现有原图从 (0,0) 开始，索引是对应米数除以格长后向下取整。通用算法只查 `NavigationGrid` 提供的格心、同格与通行性，允许平移原点。`true` 表示车心禁入。`field_size` 两轴分别与原生布局核对，容差 2 mm。练习场格长 0.20 m，三张历年图为 0.30 m。车上读取原图做连续线段检查，独立仿真用实际几何测净距。单点 Auto 和 Back 共用 [FieldConstants.GOAL](../../src/main/java/frc/robot/field/FieldConstants.java)，三桩读 [Choreo 门序](../../src/main/deploy/choreo/practice-three-post.traj)。这些练习只从蓝方出发，换图不换目标。按联盟换边的是[驾驶对位目标](#驾驶辅助的目标坐标)。
 - 综合训练场的直坡按[现场尺寸](../../simulation/fields/practice/README.md#现场怎样摆)设置。起点保险杠也不能压坡。机身原点取新轮平放时投影在地面的底盘中心。先绕车身 X 轴滚转、再绕 Y 轴俯仰、最后绕 Z 轴偏航。车头抬高俯仰为负，左侧抬高横滚为正。相机、轮轴、车梁和模组都在这个坐标系里。轮子磨损 1 mm 时机身和全部硬件随车降低 1 mm。升高车梁不移动轮轴或底板。
 - `Simulation/GroundTruth3d` 是机身原点的三维姿态，`GroundTruth` 为它在场地平面的投影。自由飞行看质心，抬头时两者的水平位置不同。墙柱、碰撞测试车、轮胎和底部接触由同一 MuJoCo 场景求解。
 - `Simulation/Physics/Time` 从世界起点累计 1 ms 子步。碰撞试验从启动时按这个时基计时。对齐设备曝光时，用同一批的 `DeviceTime` 减去从子步到批末的物理时间差，另查消息送达和记录时间。物理丢时、队列溢出或供电无效的试次单列。
 
-REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。参数不从配置 JSON 恢复，不进行项目哈希检查。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
+REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。寻路用源日志的[地图、编辑点、候选和启动增益](logging.md#动态寻路)，不从当前部署目录或 NT 取这些输入。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
 
 ## 机器人可视化组件坐标
 
@@ -55,7 +55,7 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 | robotAnchor | 挂点在机器人坐标系下的位姿（装配层从已记录机构输入算） | `Source.robotRelativeAnchor` 供应 |
 | fieldPiece | 道具在场地坐标系下的位姿（发布到 `RobotState/GamePieces/<key>`） | `fieldRobot × robotAnchor × localPiece` |
 
-公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(poseState.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。AS 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 字段后，点字段左侧 Edit field configuration 按钮，类型选 Game Piece，再在同一菜单顶部选 Variant 名称（如 2025 field 选 Coral/Algae、2026 field 选 Fuel），key 不自动匹配模型名。
+公式：`fieldPiece = fieldRobot × robotAnchor × localPiece`，`fieldRobot = new Pose3d(poseState.getPose())`。robot→field 只乘一次。同 key 多来源直接拼接不去重；已注册 key 全空时逐周期发空数组清残影；无 source 不输出。REPLAY 同路径从恢复输入重算。显示方法见[道具可视化](../../dashboards/advantagescope/README.md#道具可视化gamepieces-字段)。
 
 ## 驾驶辅助的目标坐标
 
@@ -65,4 +65,4 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 侧向模式沿目标 +X 投影驾驶员速度，+Y 校正侧偏，使用最短角误差校正朝向。合速度上限 2 m/s，侧向上限 1 m/s，慢速分别为 0.5 和 0.25 m/s。纵向优先，满速时应收一点杆给纠偏留余量。横向误差 ≤ 0.05 m、角差 ≤ 2°、横向速度 ≤ 0.10 m/s、角速度 ≤ 0.15 rad/s 持续 0.15 s 记为到线。丢线后重新给 5 s。
 
-两种对位的原始转向量绝对值超过 0.15 即退出。完整对位检测平移模长，侧向只检测归一化原始输入在目标横轴上的投影，阈值均为 0.25。投影使用联盟视角的场地方向，发生在死区、平方和慢速整形之前。目标滞回只比较上游提供的同单位代价，改善严格超过余量才允许切换。练习入口只有一个点，不进行选点。
+两种对位的原始转向量绝对值超过 0.15 即退出。完整对位检测平移模长，侧向只检测归一化原始输入在目标横轴上的投影，阈值均为 0.25。投影使用联盟视角的场地方向，发生在死区、平方和慢速整形之前。
