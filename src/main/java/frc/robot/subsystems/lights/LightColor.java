@@ -5,21 +5,14 @@ package frc.robot.subsystems.lights;
 /** 不可变语义调色板；通道顺序与物理亮度归 IO 处理。 */
 public record LightColor(int red, int green, int blue, int white) {
   public static final LightColor BLACK = new LightColor(0, 0, 0, 0);
-
   public static final LightColor WHITE = new LightColor(255, 255, 255, 0);
-
   public static final LightColor RED = new LightColor(255, 0, 0, 0);
-
   public static final LightColor BLUE = new LightColor(0, 0, 255, 0);
 
   public static final LightColor READY = new LightColor(0, 255, 0, 0);
-
   public static final LightColor AIM = new LightColor(255, 0, 255, 0);
-
   public static final LightColor PROGRESS = new LightColor(0, 255, 255, 0);
-
   public static final LightColor WARNING = new LightColor(255, 255, 0, 0);
-
   public static final LightColor FAULT = RED;
 
   public long packed() {

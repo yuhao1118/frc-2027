@@ -20,6 +20,7 @@ final class ImpactChecks {
   static void verify(List<Frame> frames, RampStep takeoff, RampStep end, RampStep landing) {
     double collision = firstImpact(frames);
     assertTrue(collision < takeoff.time(), "腾空前没有追撞");
+
     // 用最近一次设备更新把物理秒映射为设备时钟。日志送达时间不能充当传感器采样时间。
     double start = deviceTime(takeoff);
     double stop = deviceTime(end);
@@ -27,26 +28,35 @@ final class ImpactChecks {
     var distance = new DoubleSummaryStatistics();
     var yaw = new DoubleSummaryStatistics();
     double volts = 0, torque = 0;
+
     for (var f : frames) {
       double now = f.number(PHYSICS + "Time");
+
       if (now >= takeoff.time() && now <= end.time()) {
         volts = Math.max(volts, mean(f.numbers(DRIVE + "DriveVolts"), 0));
         torque = Math.max(torque, mean(f.numbers(PHYSICS + "DriveTorqueNm"), 0));
       }
+
       var times = f.numbers(DRIVE + "SampleTimestamps");
       var angles = f.numbers(DRIVE + "SampleYawRadians");
       var turns = f.numbers(DRIVE + "SampleDriveRotorRotations");
       var meters = f.numbers(DRIVE + "SampleDistancesMeters");
+
       assertEquals(times.length, angles.length);
       assertEquals(4 * times.length, turns.length);
       assertEquals(4 * times.length, meters.length);
+
       for (int i = 0; i < times.length; i++) {
-        if (times[i] < start || times[i] > stop) continue;
+        if (times[i] < start || times[i] > stop) {
+          continue;
+        }
+
         rotors.accept(mean(turns, 4 * i));
         distance.accept(mean(meters, 4 * i));
         yaw.accept(Math.toDegrees(angles[i]));
       }
     }
+
     assertTrue(volts > 0 && torque > 0, "空中无电机输出");
     assertTrue(
         end.wheelAngle() > takeoff.wheelAngle() && end.wheelSpeed() > takeoff.wheelSpeed(),
@@ -82,12 +92,17 @@ final class ImpactChecks {
   private static double firstImpact(List<Frame> frames) {
     double first = Double.POSITIVE_INFINITY;
     double impulse = 0;
+
     for (var f : frames) {
       var pairs = f.strings(ARENA + "ContactPair");
       var forces = f.numbers(ARENA + "ContactImpulse");
       var times = f.numbers(ARENA + "ContactTime");
+
       for (int i = 0; i < pairs.length; i++) {
-        if (forces[i] <= 0) continue;
+        if (forces[i] <= 0) {
+          continue;
+        }
+
         assertTrue(
             pairs[i].equals("ImpactCar/Robot") || pairs[i].equals("Robot/ImpactCar"),
             "撞到其他障碍 " + pairs[i]);
@@ -95,6 +110,7 @@ final class ImpactChecks {
         impulse += forces[i];
       }
     }
+
     assertTrue(impulse > 0, "没有后车冲量");
     return first;
   }
@@ -107,17 +123,26 @@ final class ImpactChecks {
   private static void observations(List<Frame> frames, double start, double stop) {
     var latency = new DoubleSummaryStatistics();
     var arrival = new DoubleSummaryStatistics();
+
     for (var f : frames) {
-      if (f.time() < start) continue;
+      if (f.time() < start) {
+        continue;
+      }
+
       var raw = new VisionIOInputsAutoLogged();
       raw.fromLog(f.data().getSubtable("Vision/Frames"));
+
       for (var shot : raw.measurements) {
-        if (shot.captureTime() < start || shot.captureTime() > stop) continue;
+        if (shot.captureTime() < start || shot.captureTime() > stop) {
+          continue;
+        }
+
         assertTrue(shot.publishTime() >= shot.captureTime());
         latency.accept(1000 * (shot.publishTime() - shot.captureTime()));
         arrival.accept(1000 * (f.time() - shot.captureTime()));
       }
     }
+
     assertTrue(latency.getCount() > 0, "没有空中曝光的传感器记录");
     System.out.printf(
         "空中曝光 %d 帧，曝光到发布 %.1f–%.1f ms，到读取周期 %.1f–%.1f ms%n",
@@ -127,24 +152,38 @@ final class ImpactChecks {
   private static void positioning(List<Frame> frames, double collision, double landing) {
     double translation = 0, angle = 0, permitted = 0, inside = -1, recovered = -1;
     double initial = 0;
+
     for (int i = 0; i < frames.size(); i++) {
       var f = frames.get(i);
       double t = f.number(PHYSICS + "Time");
       var delta = f.pose("RobotState/Pose/FusedPose").relativeTo(ArenaChecks.truth(f));
       double error = delta.getTranslation().getNorm();
+
       if (t < collision) {
         initial = error;
         continue;
       }
+
       translation = Math.max(translation, error);
       angle = Math.max(angle, Math.abs(delta.getRotation().getDegrees()));
-      if (i + 1 < frames.size() && error > .10 && f.flag("RealOutputs/RobotState/Pose/Precise"))
+
+      if (i + 1 < frames.size() && error > .10 && f.flag("RealOutputs/RobotState/Pose/Precise")) {
         permitted += frames.get(i + 1).time() - f.time();
-      if (t < landing || recovered >= 0) continue;
-      if (error > .03) inside = -1;
-      else if (inside < 0) inside = t;
-      else if (t - inside >= .20) recovered = inside - landing;
+      }
+
+      if (t < landing || recovered >= 0) {
+        continue;
+      }
+
+      if (error > .03) {
+        inside = -1;
+      } else if (inside < 0) {
+        inside = t;
+      } else if (t - inside >= .20) {
+        recovered = inside - landing;
+      }
     }
+
     System.out.printf(
         "碰前误差 %.3f m，碰后峰值 %.3f m / %.2f°，超过 10 cm 仍有许可 %.3f s，落地后稳定回到 3 cm 用时 %.3f s（−1 未恢复）%n",
         initial, translation, angle, permitted, recovered);

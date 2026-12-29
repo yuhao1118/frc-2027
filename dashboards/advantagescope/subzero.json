@@ -1,5 +1,5 @@
 {
-  "version": "27.0.0-alpha-6",
+  "version": "27.0.0-beta-2",
   "hubs": [
     {
       "x": 80,
@@ -18,8 +18,8 @@
               "type": 0,
               "title": "",
               "controller": null,
-              "controllerUUID": "inhznedd3fez711bg1fhk93r3118z8fg",
-              "renderer": "",
+              "controllerUUID": "pzwxf16fni4mdi43qcmhk53egjja9h3e",
+              "renderer": "/",
               "controlsHeight": 0
             },
             {
@@ -61,7 +61,7 @@
                 "orbitFov": 46,
                 "cameraPosition": [
                   1.7,
-                  1.7,
+                  1.7000000000000004,
                   2.9
                 ],
                 "cameraTarget": [
@@ -120,7 +120,7 @@
                 "orbitFov": 46,
                 "cameraPosition": [
                   1.7,
-                  1.7,
+                  1.7000000000000004,
                   2.9
                 ],
                 "cameraTarget": [

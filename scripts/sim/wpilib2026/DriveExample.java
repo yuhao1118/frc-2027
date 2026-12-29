@@ -14,9 +14,15 @@ import sim.SimDriver.Station;
 
 public class DriveExample {
   public static void main(String[] args) {
-    if (!DriveExample.class.desiredAssertionStatus()) throw new IllegalStateException("请加 -ea");
-    if (!HAL.initialize(500, 0)) throw new IllegalStateException();
+    if (!DriveExample.class.desiredAssertionStatus()) {
+      throw new IllegalStateException("请加 -ea");
+    }
+    if (!HAL.initialize(500, 0)) {
+      throw new IllegalStateException();
+    }
+
     var ds = new SimDriver2026();
+
     try {
       drive(ds);
     } finally {
@@ -25,14 +31,24 @@ public class DriveExample {
       assert !DriverStation.isDSAttached();
       HAL.shutdown();
     }
+
     System.out.println("2026.2.1 Xbox and PS5 inputs passed");
   }
 
   private static void drive(SimDriver ds) {
+    try {
+      ds.select(Station.BLUE, Mode.UTILITY, "");
+      throw new AssertionError("2026 不应接受 Utility");
+    } catch (IllegalArgumentException expected) {
+      assert expected.getMessage().contains("Utility");
+      assert !DriverStation.isEnabled();
+    }
+
     var driver = new XboxController(0);
     var operator = new PS5Controller(1);
     var xbox = GamepadState.xbox();
     var ps5 = GamepadState.ps5();
+
     ds.select(Station.BLUE, Mode.TELEOP, "");
     ds.pad(0, xbox);
     ds.pad(1, ps5);

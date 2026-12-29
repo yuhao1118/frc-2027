@@ -80,18 +80,7 @@ class AprilTagFrame:
     noise: AprilTagNoise
 
 
-@wpistruct.make_wpistruct
-@dataclasses.dataclass
-class FusionParameters:
-    """定位融合的标准差，对应 frc.robot.subsystems.drive.DrivePoseEstimator.FusionParameters。"""
-
-    odometryXY: wpistruct.double
-    odometryYaw: wpistruct.double
-
-
-CUSTOM_STRUCTS = {
-    cls.__name__: cls for cls in (AprilTagFrame, AprilTagSolution, AprilTagNoise, FusionParameters)
-}
+CUSTOM_STRUCTS = {cls.__name__: cls for cls in (AprilTagFrame, AprilTagSolution, AprilTagNoise)}
 
 
 # ── 读取日志 ────────────────────────────────────────────────────────

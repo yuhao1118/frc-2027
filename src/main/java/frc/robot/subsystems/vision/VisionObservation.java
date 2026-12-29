@@ -26,8 +26,4 @@ public record VisionObservation(
         solution.headingSource(),
         camera);
   }
-
-  public boolean hasHeading() {
-    return headingSource.independent();
-  }
 }

@@ -2,13 +2,13 @@
 // 只在设备确认取料时提交归属，松键和取消沿图退出。
 package frc.robot.superstructure;
 
-import frc.robot.controls.DriverControls;
 import frc.robot.subsystems.arm.Arm.PivotState;
 import frc.robot.subsystems.arm.Arm.RollerState;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.superstructure.GameContext.AlgaePickupHeight;
 import frc.robot.superstructure.GameContext.AlgaeScoreTarget;
 import frc.robot.superstructure.GameContext.HeldPiece;
+import frc.robot.superstructure.GameContext.Intent;
 import frc.robot.superstructure.GameContext.Transfer;
 import frc.robot.superstructure.Superstructure.Goals;
 import java.util.List;
@@ -18,7 +18,6 @@ import org.wpilib.command3.StateMachine.State;
 final class AlgaeGraph {
   private final Superstructure root;
   private final GameContext game;
-  private final DriverControls driver;
   State idle, rest;
   private State preGet,
       get,
@@ -35,7 +34,6 @@ final class AlgaeGraph {
   AlgaeGraph(Superstructure root, GameContext game) {
     this.root = root;
     this.game = game;
-    driver = game.controls;
   }
 
   void addStates(StateMachine machine) {
@@ -181,25 +179,29 @@ final class AlgaeGraph {
   }
 
   void transitions() {
-    idle.switchTo(preGround).when(() -> canCollect() && driver.rt());
-    idle.switchTo(preGet).when(() -> canCollect() && driver.y());
-    idle.switchTo(descore).when(() -> canCollect() && driver.a());
-    descore.switchTo(root::idle).when(() -> !driver.a());
-    preGet.switchTo(root::idle).when(() -> !driver.y());
+    idle.switchTo(preGround).when(() -> canCollect() && game.wants(Intent.GROUND_PICKUP));
+    idle.switchTo(preGet).when(() -> canCollect() && game.wants(Intent.REEF_PICKUP));
+    idle.switchTo(descore).when(() -> canCollect() && game.wants(Intent.REMOVE_ALGAE));
+    descore.switchTo(root::idle).when(() -> !game.wants(Intent.REMOVE_ALGAE));
+    preGet.switchTo(root::idle).when(() -> !game.wants(Intent.REEF_PICKUP));
     preGet.switchTo(get).when(root::ready);
-    get.switchTo(root::idle).when(() -> !driver.y() && !game.arm.hasObject());
+    get.switchTo(root::idle).when(() -> !game.wants(Intent.REEF_PICKUP) && !game.arm.hasObject());
     get.switchTo(postGet).when(game.arm::hasPiece);
     postGet.onEnter(() -> game.confirm(HeldPiece.ALGAE_ARM));
-    postGet.switchTo(root::idle).when(() -> !driver.y() || root.ready());
+    postGet.switchTo(root::idle).when(() -> !game.wants(Intent.REEF_PICKUP) || root.ready());
     postGet.onExit(game::markActionCompleted);
-    preGround.switchTo(root::idle).when(() -> !driver.rt());
+    preGround.switchTo(root::idle).when(() -> !game.wants(Intent.GROUND_PICKUP));
     preGround.switchTo(ground).when(root::ready);
-    ground.switchTo(exitGround).when(() -> !driver.rt() || game.arm.hasPiece());
+    ground
+        .switchTo(exitGround)
+        .when(() -> !game.wants(Intent.GROUND_PICKUP) || game.arm.hasPiece());
     ground.onExit(
         () -> {
-          if (game.arm.hasPiece()) game.confirm(HeldPiece.ALGAE_ARM);
+          if (game.arm.hasPiece()) {
+            game.confirm(HeldPiece.ALGAE_ARM);
+          }
         });
-    exitGround.switchTo(root::idle).when(() -> !driver.rt() || root.ready());
+    exitGround.switchTo(root::idle).when(() -> !game.wants(Intent.GROUND_PICKUP) || root.ready());
     exitGround.onExit(game::markActionCompleted);
 
     rest.switchTo(preBarge).when(() -> scoreAt(AlgaeScoreTarget.BARGE));
@@ -209,12 +211,16 @@ final class AlgaeGraph {
   }
 
   private void scoring(State prepare, State score) {
-    prepare.switchTo(root::idle).when(() -> !driver.lt());
-    prepare.switchTo(score).when(() -> driver.rb() && root.ready());
-    score.switchTo(root::idle).when(() -> !driver.rb() || game.heldPiece() == HeldPiece.NONE);
+    prepare.switchTo(root::idle).when(() -> !game.wants(Intent.PREPARE_SCORE));
+    prepare.switchTo(score).when(() -> game.wants(Intent.CONFIRM_SCORE) && root.ready());
+    score
+        .switchTo(root::idle)
+        .when(() -> !game.wants(Intent.CONFIRM_SCORE) || game.heldPiece() == HeldPiece.NONE);
     score.onExit(
         () -> {
-          if (game.heldPiece() == HeldPiece.NONE) game.markActionCompleted();
+          if (game.heldPiece() == HeldPiece.NONE) {
+            game.markActionCompleted();
+          }
         });
   }
 
@@ -224,7 +230,7 @@ final class AlgaeGraph {
 
   private boolean scoreAt(AlgaeScoreTarget target) {
     return game.acceptsActions()
-        && driver.lt()
+        && game.wants(Intent.PREPARE_SCORE)
         && game.heldPiece() == HeldPiece.ALGAE_ARM
         && game.algaeScoreTarget() == target;
   }

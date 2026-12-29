@@ -8,16 +8,17 @@ import com.ctre.phoenix6.StatusCode;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.hardware.TalonFX;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import combata.installation.DriveRig;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.power.PowerProfile;
-import frc.sim.combata.DriveRig;
 import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
@@ -32,6 +33,7 @@ import org.wpilib.system.Timer;
 
 class DriveIOSimTest {
   private static List<ModuleSettings> originalSettings;
+
   private final TalonFXLimitWriter writer = new TalonFXLimitWriter();
 
   @AfterEach
@@ -42,7 +44,9 @@ class DriveIOSimTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+
     DriverStationBackend.observeUserProgramStarting();
+
     // 在本组第一次装配前取值，避免后执行的用例读到已被改写的配置。
     originalSettings = hardwareSettings();
   }
@@ -61,6 +65,7 @@ class DriveIOSimTest {
     Unmanaged.feedEnable(0);
     DriverStationSim.setEnabled(false);
     DriverStationSim.notifyNewData();
+
     // 新数据包会重新标记驾驶站已连接，最后再断开。
     DriverStationSim.setDsAttached(false);
   }
@@ -69,11 +74,13 @@ class DriveIOSimTest {
   private static void awaitFreshSamples(DriveIOSim io, DriveIO.DriveIOInputs inputs) {
     double deadline = Timer.getMonotonicTimestamp() + 2.0;
     double age = Double.POSITIVE_INFINITY;
+
     do {
       Unmanaged.feedEnable(0.5);
       Timer.delay(0.01);
       io.updateInputs(inputs);
       int n = inputs.sampleTimestamps.length;
+
       if (n > 0) {
         age = Timer.getMonotonicTimestamp() - inputs.sampleTimestamps[n - 1];
       }
@@ -84,12 +91,14 @@ class DriveIOSimTest {
   private static void awaitWheelSpeeds(
       DriveIOSim io, DriveIO.DriveIOInputs inputs, double min, double max, double timeoutSeconds) {
     double deadline = Timer.getMonotonicTimestamp() + timeoutSeconds;
+
     do {
       Unmanaged.feedEnable(0.5);
       Timer.delay(0.005);
       io.updateInputs(inputs);
     } while ((!allWheelsWithin(inputs, min, max) || !allSuppliesValid(inputs))
         && Timer.getMonotonicTimestamp() < deadline);
+
     for (int i = 0; i < 8; i++) {
       assertTrue(
           inputs.supplyValid[i],
@@ -100,8 +109,11 @@ class DriveIOSimTest {
 
   private static boolean allSuppliesValid(DriveIO.DriveIOInputs inputs) {
     for (boolean valid : inputs.supplyValid) {
-      if (!valid) return false;
+      if (!valid) {
+        return false;
+      }
     }
+
     return true;
   }
 
@@ -109,30 +121,18 @@ class DriveIOSimTest {
     if (inputs.moduleVelocities.length < 4) {
       return false;
     }
+
     for (var module : inputs.moduleVelocities) {
       double forward = module.velocity * module.angle.getCos();
+
       if (forward < min
           || forward > max
           || Math.abs(module.velocity * module.angle.getSin()) > 0.2) {
         return false;
       }
     }
-    return true;
-  }
 
-  @Test
-  void simulationLeavesHardwareSettingsUntouched() {
-    var combatA = DriveConfig.combatA();
-    var combatB = DriveConfig.combatB();
-    assertNotEquals(0.0, combatA.drive().couplingRatio());
-    try (var io = new DriveIOSim(combatA, writer);
-        var rig = new DriveRig(io, Pose2d.ZERO)) {
-      awaitFreshSamples(io, new DriveIO.DriveIOInputs());
-      assertEquals(originalSettings, hardwareSettings());
-    }
-    assertEquals(originalSettings, hardwareSettings());
-    assertEquals(combatA, DriveConfig.combatA());
-    assertEquals(combatB, DriveConfig.combatB());
+    return true;
   }
 
   // 原生模块装配时会写入初始设备配置，比较数值快照才能发现浅拷贝。
@@ -158,16 +158,28 @@ class DriveIOSimTest {
 
   @Test
   void steeringAtZeroWheelSpeedKeepsChassisStill() {
-    try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
+    var combatA = DriveConfig.combatA();
+    var combatB = DriveConfig.combatB();
+
+    assertNotEquals(0.0, combatA.drive().couplingRatio());
+
+    try (var io = new DriveIOSim(combatA, writer);
         var rig = new DriveRig(io, Pose2d.ZERO)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
+
+      assertEquals(originalSettings, hardwareSettings());
+
       steerAtRest(rig, io, inputs, 0, 0);
       steerAtRest(rig, io, inputs, 60, 60);
       steerAtRest(rig, io, inputs, 0, 0);
       steerAtRest(rig, io, inputs, 60, -60);
       steerAtRest(rig, io, inputs, 0, 0);
     }
+
+    assertEquals(originalSettings, hardwareSettings());
+    assertEquals(combatA, DriveConfig.combatA());
+    assertEquals(combatB, DriveConfig.combatB());
   }
 
   private static void steerAtRest(
@@ -178,13 +190,16 @@ class DriveIOSimTest {
       double rightDegrees) {
     var start = rig.pose();
     var initial = inputs.moduleVelocities;
+
     assertEquals(4, initial.length);
+
     double[] degrees = {leftDegrees, rightDegrees, leftDegrees, rightDegrees};
     double deadline = Timer.getMonotonicTimestamp() + 3;
     double maxDistance = 0;
     double maxYaw = 0;
     double maxSpeed = 0;
     double maxOmega = 0;
+
     for (int step = 1; ; step++) {
       Unmanaged.feedEnable(0.5);
       var targets = steerTargets(initial, degrees, step);
@@ -198,10 +213,12 @@ class DriveIOSimTest {
           Math.max(maxDistance, pose.getTranslation().getDistance(start.getTranslation()));
       maxYaw =
           Math.max(maxYaw, Math.abs(pose.getRotation().minus(start.getRotation()).getDegrees()));
+
       for (var velocity : List.of(rig.velocity(), inputs.velocity)) {
         maxSpeed = Math.max(maxSpeed, Math.hypot(velocity.vx, velocity.vy));
         maxOmega = Math.max(maxOmega, Math.abs(velocity.omega));
       }
+
       assertTrue(
           Timer.getMonotonicTimestamp() < deadline,
           () ->
@@ -215,14 +232,19 @@ class DriveIOSimTest {
                   inputs.connected,
                   inputs.deviceReset,
                   inputs.sampleTimestamps.length));
+
       // 前 10 帧转到目标，再观察至少 15 帧，确保真实舵角已跟上。
-      if (step >= 25 && atSteerTargets(inputs, targets)) break;
+      if (step >= 25 && atSteerTargets(inputs, targets)) {
+        break;
+      }
     }
+
     String peaks =
         String.format(
             "转舵 %.0f°/%.0f°，峰值 %.5f m，%.4f°，%.4f m/s，%.4f rad/s",
             leftDegrees, rightDegrees, maxDistance, maxYaw, maxSpeed, maxOmega);
     System.out.println(peaks);
+
     assertTrue(
         maxDistance <= 0.001 && maxYaw <= 0.2 && maxSpeed <= 0.01 && maxOmega <= 0.02, peaks);
   }
@@ -231,23 +253,31 @@ class DriveIOSimTest {
       SwerveModuleVelocity[] initial, double[] degrees, int step) {
     var targets = new SwerveModuleVelocity[4];
     double progress = Math.min(1, step / 10.0);
+
     for (int i = 0; i < targets.length; i++) {
       var angle = initial[i].angle.interpolate(Rotation2d.fromDegrees(degrees[i]), progress);
       targets[i] = new SwerveModuleVelocity(0, angle);
     }
+
     return targets;
   }
 
   private static boolean atSteerTargets(
       DriveIO.DriveIOInputs inputs, SwerveModuleVelocity[] targets) {
-    if (!inputs.connected || inputs.deviceReset || inputs.sampleTimestamps.length == 0)
+    if (!inputs.connected || inputs.deviceReset || inputs.sampleTimestamps.length == 0) {
       return false;
+    }
+
     for (int i = 0; i < targets.length; i++) {
       // 零轮速下检查轮面方向。Phoenix 可以选择相差 180° 的等效目标。
       var measured = inputs.moduleVelocities[i].angle;
       var error = measured.minus(targets[i].optimize(measured).angle);
-      if (!Double.isFinite(error.getDegrees()) || Math.abs(error.getDegrees()) > 2) return false;
+
+      if (!Double.isFinite(error.getDegrees()) || Math.abs(error.getDegrees()) > 2) {
+        return false;
+      }
     }
+
     return true;
   }
 
@@ -256,12 +286,15 @@ class DriveIOSimTest {
     var io = new DriveIOSim(DriveConfig.combatA(), writer);
     var start = new Pose2d(2, 2, Rotation2d.fromDegrees(90));
     var poseState = new PoseState(Timer::getTimestamp);
+
     try (var drive =
             new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, poseState);
         var rig = new DriveRig(io, start)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
+
       assertEquals(90, inputs.rawHeading.getDegrees(), 2);
+
       Unmanaged.feedEnable(1);
       Timer.delay(0.1);
       drive.readInputs();
@@ -274,6 +307,7 @@ class DriveIOSimTest {
       io.drivetrain.resetPose(Pose2d.ZERO);
       Timer.delay(.05);
       io.updateInputs(inputs);
+
       assertEquals(90, inputs.rawHeading.getDegrees(), 2);
       assertEquals(2, rig.pose().getX(), .001);
       assertEquals(2, rig.pose().getY(), .001);
@@ -313,6 +347,7 @@ class DriveIOSimTest {
     double maxSubmitMs = 0;
     long[] previousGeneration = inputs.limitGeneration.clone();
     double[] confirmedAtMs = new double[8];
+
     do {
       Unmanaged.feedEnable(0.5);
       double submit = Timer.getMonotonicTimestamp();
@@ -323,9 +358,14 @@ class DriveIOSimTest {
       io.updateInputs(inputs);
       maxReadMs = Math.max(maxReadMs, (Timer.getMonotonicTimestamp() - before) * 1000);
       boolean confirmed = true;
+
       for (int i = 0; i < 8; i++) {
         int changes = driveChanges;
-        if (i >= 4) changes = steerChanges;
+
+        if (i >= 4) {
+          changes = steerChanges;
+        }
+
         if (inputs.limitGeneration[i] != changes
             || inputs.limitConfirmedAmps[i] != inputs.limitTargetAmps[i]) {
           confirmed = false;
@@ -333,10 +373,15 @@ class DriveIOSimTest {
           confirmedAtMs[i] = (Timer.getMonotonicTimestamp() - start) * 1000;
         }
       }
+
       if (confirmed) {
         assertTrue(inputs.odometryValid);
+
         // 限流回执和 100 Hz 采样分属两个线程。四档都在原预算内等到回执和新样本。
-        if (inputs.sampleTimestamps.length == 0) continue;
+        if (inputs.sampleTimestamps.length == 0) {
+          continue;
+        }
+
         System.out.printf(
             "Drive profile %s, all confirmed in %.2f ms, max input %.2f ms, max submit %.2f ms, confirmations %s ms, last writes %s ms%n",
             profile,
@@ -348,6 +393,7 @@ class DriveIOSimTest {
         return;
       }
     } while (Timer.getMonotonicTimestamp() - start < 2);
+
     fail(
         "未同时取得限流回执与里程计，样本数 "
             + inputs.sampleTimestamps.length
@@ -360,13 +406,16 @@ class DriveIOSimTest {
     var group = new CurrentLimitsConfigs();
     var reader = motor.getConfigurator();
     var status = reader.refresh(group, .1);
+
     for (int retry = 0;
         retry < 2 && (status == StatusCode.RxTimeout || status == StatusCode.TxFailed);
         retry++) {
       Timer.delay(.020);
       status = reader.refresh(group, .1);
     }
+
     assertTrue(status.isOK(), "电流限制回读失败 " + status);
+
     return group;
   }
 
@@ -374,38 +423,51 @@ class DriveIOSimTest {
   void asynchronousSupplyProfilesPreserveSlipCurrentAndSteering() {
     var inputs = new DriveIO.DriveIOInputs();
     var config = DriveConfig.combatA();
+
     try (var io = new DriveIOSim(config, writer);
         var rig = new DriveRig(io, Pose2d.ZERO);
         var activeWriter = writer) {
       awaitFreshSamples(io, inputs);
       var motor = io.drivetrain.getModule(0).getDriveMotor();
       var baseline = readLimits(motor);
+
       awaitLimits(io, inputs, config, PowerProfile.ELEVATOR_UP, 1, 0);
+
       for (int i = 0; i < 4; i++) {
         assertEquals(40, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
         assertEquals(0, inputs.limitGeneration[i + 4]);
       }
+
       // 节电收紧转向，行走维持上行时的 40 A，目标代次不变。
       awaitLimits(io, inputs, config, PowerProfile.CONSERVE, 1, 1);
+
       for (int i = 0; i < 4; i++) {
         assertEquals(40, inputs.limitConfirmedAmps[i]);
         assertEquals(8, inputs.limitConfirmedAmps[i + 4]);
       }
+
       var actual = readLimits(motor);
+
       assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
       assertEquals(40, actual.SupplyCurrentLimit);
+
       awaitLimits(io, inputs, config, PowerProfile.CRITICAL, 2, 2);
+
       for (int i = 0; i < 4; i++) {
         assertEquals(30, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
         assertEquals(6, inputs.limitConfirmedAmps[i + 4], inputs.limitStatus[i + 4]);
       }
+
       actual = readLimits(motor);
+
       assertEquals(30, actual.SupplyCurrentLimit);
       assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
       assertEquals(baseline.SupplyCurrentLowerLimit, actual.SupplyCurrentLowerLimit);
       assertEquals(baseline.SupplyCurrentLowerTime, actual.SupplyCurrentLowerTime);
+
       awaitLimits(io, inputs, config, PowerProfile.NORMAL, 3, 3);
       actual = readLimits(motor);
+
       assertEquals(baseline.SupplyCurrentLimit, actual.SupplyCurrentLimit);
       assertEquals(baseline.StatorCurrentLimit, actual.StatorCurrentLimit);
       assertEquals(baseline.SupplyCurrentLowerTime, actual.SupplyCurrentLowerTime);
@@ -415,21 +477,27 @@ class DriveIOSimTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void simulatedSupplyLimitsTopSpeedButStillTracksLowSpeed() {
     double original = RoboRioSim.getVInVoltage();
+
     try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
         var rig = new DriveRig(io, Pose2d.ZERO)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
+
       for (int i = 0; i < 4; i++) {
         var module = io.drivetrain.getModule(i);
+
         for (var motor : List.of(module.getDriveMotor(), module.getSteerMotor())) {
           assertTrue(motor.getSupplyVoltage().setUpdateFrequency(100).isOK());
         }
       }
+
       double loaded = topSpeed(rig, io, inputs, 150);
       double unloaded = topSpeed(rig, io, inputs, 0);
+
       System.out.printf("实测模拟车速 9 V %.3f / 12 V %.3f m/s%n", loaded, unloaded);
       assertTrue(loaded > 2 && loaded < unloaded - .4);
     } finally {
@@ -445,41 +513,54 @@ class DriveIOSimTest {
     Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
     io.setModuleTargets(targets, new double[4], new double[4]);
     awaitWheelSpeeds(io, inputs, .8, 1.2, 3);
+
     assertTrue(allWheelsWithin(inputs, .8, 1.2), Arrays.toString(inputs.moduleVelocities));
 
     Arrays.setAll(targets, i -> new SwerveModuleVelocity(5.21, Rotation2d.ZERO));
     io.setModuleTargets(targets, new double[4], new double[4]);
+
     // 以车身速度的稳定窗口比较电压影响，不能只看空转轮速。
     double last = Double.NaN;
     double stableSince = Timer.getMonotonicTimestamp();
     double start = stableSince;
+
     while (true) {
       Unmanaged.feedEnable(.5);
       Timer.delay(.01);
       io.updateInputs(inputs);
       double now = Timer.getMonotonicTimestamp();
       double speed = rig.velocity().vx;
+
       if (!Double.isFinite(last) || Math.abs(speed - last) > .05 || speed < 2) {
         last = speed;
         stableSince = now;
       }
+
       assertTrue(now - start < 4, "车速未稳定 " + speed);
-      if (now - stableSince > .25) break;
+
+      if (now - stableSince > .25) {
+        break;
+      }
     }
+
     for (int i = 0; i < 4; i++) {
       var module = io.drivetrain.getModule(i);
+
       for (var motor : List.of(module.getDriveMotor(), module.getSteerMotor())) {
         var signal = motor.getSupplyVoltage().refresh();
+
         assertTrue(signal.getStatus().isOK(), signal.getStatus().toString());
         assertEquals(expected, signal.getValueAsDouble(), .05);
       }
     }
+
     return rig.velocity().vx;
   }
 
   @Test
   void backwardMechanicalInstallationCannotHideBehindMotorFeedback() {
     double[] travel = new double[4];
+
     try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
         var rig = new DriveRig(io, Pose2d.ZERO, true)) {
       var inputs = new DriveIO.DriveIOInputs();
@@ -487,20 +568,28 @@ class DriveIOSimTest {
       var targets = new SwerveModuleVelocity[4];
       Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
       io.setModuleTargets(targets, new double[4], new double[4]);
+
       for (int i = 0; i < 50; i++) {
         Unmanaged.feedEnable(.5);
         Timer.delay(.01);
         io.updateInputs(inputs);
       }
+
       System.out.println(
           "反装 FL，轮速 " + Arrays.toString(inputs.moduleVelocities) + " 真值 " + rig.pose());
       Arrays.setAll(travel, i -> inputs.modulePositions[i].distance);
+
       for (int i = 0; i < 4; i++) {
         double actual = rig.travel(i);
         System.out.printf("轮 %d 估计 %.3f m 实际 %.3f m%n", i, travel[i], actual);
+
         assertTrue(travel[i] > .2);
-        if (i == 0) assertEquals(-travel[i], actual, .08);
-        else assertEquals(travel[i], actual, .08);
+
+        if (i == 0) {
+          assertEquals(-travel[i], actual, .08);
+        } else {
+          assertEquals(travel[i], actual, .08);
+        }
       }
     }
   }
@@ -508,6 +597,7 @@ class DriveIOSimTest {
   @Test
   void nativeAdvanceAndModuleTargetsProduceTracking() {
     var inputs = new DriveIO.DriveIOInputs();
+
     try (var io = new DriveIOSim(DriveConfig.combatA(), writer);
         var rig = new DriveRig(io, new Pose2d(2, 2, Rotation2d.fromDegrees(90)))) {
       awaitFreshSamples(io, inputs);
@@ -525,6 +615,7 @@ class DriveIOSimTest {
 
       // 有效 sample-major 数组：n 样本 × 4 模块 × 9 信号时间戳。
       int n = inputs.sampleTimestamps.length;
+
       assertTrue(n > 0);
       assertEquals(n * 4, inputs.sampleDistancesMeters.length);
       assertEquals(n * 4, inputs.sampleAnglesRadians.length);
@@ -543,9 +634,11 @@ class DriveIOSimTest {
 
       // 发送前进目标（1 m/s，四轮朝前）。ModuleRequest 复制四轮目标与轮力为不可变快照。
       var targets = new SwerveModuleVelocity[4];
+
       for (int i = 0; i < 4; i++) {
         targets[i] = new SwerveModuleVelocity(1.0, new Rotation2d());
       }
+
       io.setModuleTargets(targets, new double[4], new double[4]);
 
       // 等待物理响应：不另推进官方模型（已有 Notifier）。物理由 5 ms Notifier 推进，
@@ -562,11 +655,14 @@ class DriveIOSimTest {
       // 四轮速度跟踪 1 m/s 目标，1±0.20 m/s。
       // 用电压区分电机未启动（电压≈0）与物理已推进但未跟踪（电压正常、速度≈0）。
       assertTrue(inputs.moduleVelocities.length >= 4);
+
       var modelVel = rig.velocity();
+
       for (int i = 0; i < 4; i++) {
         // 轮子朝后并反转与朝前正转等效，检查车体系速度分量。
         var wheel = inputs.moduleVelocities[i];
         double v = wheel.velocity * wheel.angle.getCos();
+
         assertEquals(0, wheel.velocity * wheel.angle.getSin(), 0.20);
         assertTrue(
             v >= 0.80 && v <= 1.20,
@@ -586,9 +682,55 @@ class DriveIOSimTest {
                 + " batteryVolts="
                 + inputs.batteryVolts);
       }
+
       assertEquals(1, modelVel.vx, .25);
       assertEquals(0, modelVel.vy, .1);
       assertTrue(rig.pose().getY() > 2);
+
+      checkFreshBatches(io, inputs);
     }
+  }
+
+  // 轮子已经在转。要求两批信号都收到本次检查之后的新帧，初始缓存不能当成更新。
+  private static void checkFreshBatches(DriveIOSim io, DriveIO.DriveIOInputs inputs) {
+    double start = Timer.getMonotonicTimestamp();
+
+    while (Timer.getMonotonicTimestamp() - start < 1) {
+      Unmanaged.feedEnable(.5);
+      Timer.delay(.01);
+      io.updateInputs(inputs);
+      int n = inputs.sampleTimestamps.length;
+
+      if (n == 0 || !inputs.sampleRawValid[n - 1]) {
+        continue;
+      }
+      if (!allSuppliesValid(inputs) || !inputs.feedbackValid(Timer.getMonotonicTimestamp())) {
+        continue;
+      }
+      if (Arrays.stream(inputs.feedbackTimestampSeconds).anyMatch(t -> t <= start)) {
+        continue;
+      }
+
+      int first = (n - 1) * 9;
+      var times = inputs.sampleSignalTimestamps;
+
+      assertEquals(n * 9, times.length);
+
+      if (Arrays.stream(times, first, times.length).anyMatch(t -> t <= start)) {
+        continue;
+      }
+
+      for (int i = first; i < times.length; i++) {
+        assertEquals(inputs.sampleTimestamps[n - 1], times[i], .015);
+      }
+
+      return;
+    }
+
+    fail(
+        "没有收到九路标定和八台电机的完整新帧，原始有效位 "
+            + Arrays.toString(inputs.sampleRawValid)
+            + "，闭环状态 "
+            + Arrays.toString(inputs.feedbackStatus));
   }
 }

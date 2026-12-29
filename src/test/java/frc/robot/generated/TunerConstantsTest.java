@@ -12,6 +12,7 @@ import com.ctre.phoenix6.swerve.SwerveModuleConstants;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType;
 import com.ctre.phoenix6.swerve.SwerveModuleConstants.SteerFeedbackType;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 class TunerConstantsTest {
@@ -28,6 +29,7 @@ class TunerConstantsTest {
               TunerConstants12429.BackLeft,
               TunerConstants12429.BackRight);
 
+  @Tag("drive")
   @Test
   void moduleWiringMatchesTheCalibratedChassis() {
     for (var drivetrain :
@@ -35,16 +37,20 @@ class TunerConstantsTest {
       assertEquals("can_s1", drivetrain.Network.getName());
       assertEquals(30, drivetrain.Pigeon2Id);
     }
+
     // 车头为 +X，车左为 +Y。磁偏置的单位为圈。
     for (var module : List.of(TunerConstants6766.FrontLeft, TunerConstants12429.FrontLeft)) {
       assertModule(module, 7, 8, 11, -0.4287109375, 0.301361, 0.301361);
     }
+
     for (var module : List.of(TunerConstants6766.FrontRight, TunerConstants12429.FrontRight)) {
       assertModule(module, 3, 4, 10, -0.234130859375, 0.301361, -0.301361);
     }
+
     for (var module : List.of(TunerConstants6766.BackLeft, TunerConstants12429.BackLeft)) {
       assertModule(module, 5, 6, 12, 0.107421875, -0.301361, 0.301361);
     }
+
     for (var module : List.of(TunerConstants6766.BackRight, TunerConstants12429.BackRight)) {
       assertModule(module, 1, 2, 9, -0.356689453125, -0.301361, -0.301361);
     }
@@ -69,10 +75,12 @@ class TunerConstantsTest {
     assertFalse(module.EncoderInverted);
   }
 
+  @Tag("drive")
   @Test
   void allModulesUseTestChassisTransmissionAndCurrentLimits() {
     assertEquals(5.21, TunerConstants6766.kSpeedAt12Volts.in(MetersPerSecond), 1e-12);
     assertEquals(5.21, TunerConstants12429.kSpeedAt12Volts.in(MetersPerSecond), 1e-12);
+
     for (var module : MODULES) {
       assertEquals(0.0508, module.WheelRadius, 1e-12);
       assertEquals(6.122448979591837, module.DriveMotorGearRatio, 1e-12);
@@ -80,19 +88,25 @@ class TunerConstantsTest {
       assertEquals(3.5714285714285716, module.CouplingGearRatio, 1e-12);
       assertEquals(5.21, module.SpeedAt12Volts, 1e-12);
       assertEquals(60, module.SlipCurrent);
+
       var drive = module.DriveMotorInitialConfigs.CurrentLimits;
+
       assertTrue(drive.SupplyCurrentLimitEnable);
       assertEquals(70, drive.SupplyCurrentLimit);
+
       var steer = module.SteerMotorInitialConfigs.CurrentLimits;
+
       assertTrue(steer.StatorCurrentLimitEnable);
       assertEquals(60, steer.StatorCurrentLimit);
     }
   }
 
+  @Tag("drive")
   @Test
   void bothTeamsUsePhoenixFeedbackAndVoltageDefaults() {
     for (var module : MODULES) {
       assertEquals(SteerFeedbackType.FusedCANcoder, module.FeedbackSource);
+
       for (var motor : List.of(module.DriveMotorInitialConfigs, module.SteerMotorInitialConfigs)) {
         assertEquals(16, motor.Voltage.PeakForwardVoltage);
         assertEquals(-16, motor.Voltage.PeakReverseVoltage);
@@ -100,12 +114,15 @@ class TunerConstantsTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void driveGainsMatchInstalledRotorValues() {
     // drive 增益为转子单位电压值（Voltage 输出）。
     for (var module : MODULES) {
       assertEquals(ClosedLoopOutputType.Voltage, module.DriveMotorClosedLoopOutput);
+
       var slot = module.DriveMotorGains;
+
       assertEquals(0.2, slot.kP);
       assertEquals(0, slot.kI);
       assertEquals(0, slot.kD);
@@ -115,12 +132,15 @@ class TunerConstantsTest {
     }
   }
 
+  @Tag("drive")
   @Test
   void steerGainsMatchInstalledAzimuthValues() {
     // steer 增益作用在方位（齿轮比后），Voltage 输出；保留 UseClosedLoopSign。
     for (var module : MODULES) {
       assertEquals(ClosedLoopOutputType.Voltage, module.SteerMotorClosedLoopOutput);
+
       var slot = module.SteerMotorGains;
+
       assertEquals(100, slot.kP);
       assertEquals(0, slot.kI);
       assertEquals(0.5, slot.kD);

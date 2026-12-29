@@ -41,17 +41,18 @@
 
 | 文档 | 内容 |
 | --- | --- |
-| [spec-driven-development.md](guidance/spec-driven-development.md) | spec 驱动开发：Full/Lite/Fast path 分类、审批规则、工作流 |
-| [software-design.md](guidance/software-design.md) | 职责归属、结构取舍、未来变更推演和实际 diff 评审 |
+| [spec-driven-development.md](guidance/spec-driven-development.md) | Full / Lite / Fast path 分类、反馈后更新原文和重新评审的条件 |
+| [software-design.md](guidance/software-design.md) | 从需求和实际调用判断职责、复用范围与新增结构是否必要 |
 | [code-style.md](guidance/code-style.md) | 代码可读性规则与 Spotless 格式化 |
 | [acceptance.md](guidance/acceptance.md) | 选验收方式、无人值守运行、三种人工操作、失败定位、[报告截图](guidance/acceptance.md#带图验收报告)与跨年迁移 |
-| [development.md](guidance/development.md) | 开发入门：编译、仿真、改动、回放 |
+| [development.md](guidance/development.md) | 从方案到实现、按反馈查同类问题、测试分级与回放 |
 | [git-workflow.md](guidance/git-workflow.md) | 分支命名、提交信息、PR 标题与正文、版本管理范围 |
 | [environment.md](guidance/environment.md) | 环境与依赖：JDK、GradleRIO、vendor 版本、平台支持 |
 | [workspace-setup.md](guidance/workspace-setup.md) | 新电脑首次 clone 的工作区搭建步骤 |
 | [research.md](guidance/research.md) | 技术调研方法与参考仓库 |
 | [localization-walkthrough.md](guidance/localization-walkthrough.md) | 从一次采样、视觉融合走到位姿查询的代码导读 |
 | [calibration.md](guidance/calibration.md) | 实车标定流程 |
+| [drive-validation.md](guidance/drive-validation.md) | 底盘分轴响应、独立外测、复验与交接卡 |
 | [tuning.md](guidance/tuning.md) | 调参与故障定位 |
 | [ctre-motor-best-practices.md](guidance/ctre-motor-best-practices.md) | CTRE 电机编程标准：选型/配置/CAN 采样/控制请求/工程接入（条件式必读，见 [子系统 AGENTS](../src/main/java/frc/robot/subsystems/AGENTS.md) 设备文档节） |
 | [ctre-integration.md](guidance/ctre-integration.md) | CTRE 底盘接入：测量→生成→路线→验证/维护，参数归属与标定值恢复（底盘生成/装配/标定/物理模型任务必读，见 [子系统 AGENTS](../src/main/java/frc/robot/subsystems/AGENTS.md) 设备文档节） |

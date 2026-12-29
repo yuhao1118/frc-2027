@@ -118,6 +118,7 @@ public final class <Name>Assembly {
           case REPLAY -> new <Name>IO() {};
           default -> new <Name>IOPhoenix(config, limitWriter);
         };
+
     return new Built(new <Name>(io, config, powerState), io);
   }
 }
@@ -160,9 +161,11 @@ public final class <Name> implements Mechanism, AutoCloseable {
             coroutine -> {
               while (true) {
                 io.setPosition(value);
+
                 if (atTarget(value)) {
                   return;
                 }
+
                 coroutine.yield();
               }
             })

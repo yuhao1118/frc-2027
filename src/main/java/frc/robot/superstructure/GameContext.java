@@ -2,11 +2,11 @@
 // 请求只排队：等待请求的状态当周期提交；动作中先安全回收，回收完成时提交。
 package frc.robot.superstructure;
 
-import frc.robot.controls.DriverControls;
 import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.subsystems.arm.Arm;
 import frc.robot.subsystems.intake.Intake;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** 赛题上下文：选择、持料归属和排队的请求。 */
@@ -31,7 +31,8 @@ public final class GameContext {
 
   final Arm arm;
   final Intake intake;
-  final DriverControls controls;
+  final BooleanSupplier connected;
+  private final Predicate<Intent> requested;
   final Supplier<ReefContext> reef;
   final BooleanSupplier teleop;
   private Transfer transfer = Transfer.NONE;
@@ -39,12 +40,14 @@ public final class GameContext {
   public GameContext(
       Arm arm,
       Intake intake,
-      DriverControls controls,
+      BooleanSupplier connected,
+      Predicate<Intent> requested,
       Supplier<ReefContext> reef,
       BooleanSupplier teleop) {
     this.arm = arm;
     this.intake = intake;
-    this.controls = controls;
+    this.connected = connected;
+    this.requested = requested;
     this.reef = reef;
     this.teleop = teleop;
   }
@@ -54,21 +57,50 @@ public final class GameContext {
   }
 
   Feeding feeding() {
-    if (!arm.connected() || !intake.connected() || !controls.connected()) return Feeding.OFF;
+    if (!arm.connected() || !intake.connected() || !connected.getAsBoolean()) {
+      return Feeding.OFF;
+    }
     return new Feeding(transfer, arm.lastRoller(), intake.lastRoller());
   }
 
+  /** 赛题图只识别操作意图。按键映射与触发阈值留在 controls。 */
+  public enum Intent {
+    GROUND_PICKUP,
+    ARM_SOURCE,
+    INTAKE_SOURCE,
+    REEF_PICKUP,
+    REMOVE_ALGAE,
+    PREPARE_SCORE,
+    CONFIRM_SCORE,
+    RETRACT,
+    CHANGE_SIDE,
+    TOGGLE_MODE
+  }
+
+  boolean wants(Intent intent) {
+    return requested.test(intent);
+  }
+
   private boolean actionHeld() {
-    return controls.lt() || controls.rb() || controls.rt() || controls.a() || controls.y();
+    return wants(Intent.GROUND_PICKUP)
+        || wants(Intent.ARM_SOURCE)
+        || wants(Intent.INTAKE_SOURCE)
+        || wants(Intent.REEF_PICKUP)
+        || wants(Intent.REMOVE_ALGAE)
+        || wants(Intent.PREPARE_SCORE)
+        || wants(Intent.CONFIRM_SCORE);
   }
 
   boolean requestHeld() {
-    return actionHeld() || controls.back() || controls.x() || controls.b();
+    return actionHeld()
+        || wants(Intent.CHANGE_SIDE)
+        || wants(Intent.TOGGLE_MODE)
+        || wants(Intent.RETRACT);
   }
 
   boolean acceptsActions() {
     return teleop.getAsBoolean()
-        && controls.connected()
+        && connected.getAsBoolean()
         && !actionCompleted
         && !hasPendingSelection();
   }
@@ -99,14 +131,6 @@ public final class GameContext {
     PROCESSOR
   }
 
-  /** 方向键请求的方向。 */
-  public enum Dpad {
-    UP,
-    DOWN,
-    LEFT,
-    RIGHT
-  }
-
   /** 持料归属：保存最后一次确认的结果，与实时的物料检测分开。确认物料变化时更新，切换模式时保留。 */
   public enum HeldPiece {
     NONE,
@@ -122,16 +146,16 @@ public final class GameContext {
   private AlgaeScoreTarget algaeScoreTarget = AlgaeScoreTarget.BARGE;
   private HeldPiece heldPiece = HeldPiece.NONE;
 
-  // 待提交的选择：X 改模式、方向键改选择。与当前选择不同才排队，等待请求的状态提交。
+  // 待提交的选择：切换模式或目标。与当前选择不同才排队，等待请求的状态提交。
   private Mode pendingMode;
   private CoralLevel pendingCoralLevel;
   private AlgaePickupHeight pendingAlgaePickupHeight;
   private AlgaeScoreTarget pendingAlgaeScoreTarget;
 
-  // 动作完成标记：动作完成后等所有动作键松开才接受新动作，防止一直按住 LT 时刚回收又立即展开。
+  // 动作完成标记：动作完成后等所有动作键松开才接受新动作，避免持续请求准备得分时刚回收又立即展开。
   private boolean actionCompleted;
 
-  // 手动侧的覆盖：Back 切侧完成后置 true，下一次按 reef 自动选侧的得分动作消费一次。
+  // 手动侧的覆盖：手动切侧完成后置 true，下一次按 reef 自动选侧的得分动作消费一次。
   private boolean manualSideOverride;
 
   public Mode mode() {
@@ -160,7 +184,7 @@ public final class GameContext {
 
   // ===== 请求：只排队 =====
 
-  /** X 请求：切换模式，保留持料归属。 */
+  /** 切换模式，保留持料归属。 */
   void requestModeToggle() {
     if (mode == Mode.CORAL) {
       pendingMode = Mode.ALGAE;
@@ -169,47 +193,26 @@ public final class GameContext {
     }
   }
 
-  /** 方向键请求：Coral 模式选 L1 到 L4，Algae 模式选取料高度或得分目标。 */
-  void requestDpad(Dpad direction) {
+  // 根据已提交的模式解释本次选择。切模式与选目标同拍时仍按原来的模式处理。
+  void requestSelection(CoralLevel level, AlgaePickupHeight height) {
     if (mode == Mode.CORAL) {
-      requestCoralLevel(direction);
-    } else {
-      requestAlgaeSelection(direction);
-    }
-  }
-
-  // 方向键在 Coral 模式下对应的档位：上 L4、左 L3、下 L2、右 L1。
-  private void requestCoralLevel(Dpad direction) {
-    CoralLevel requested =
-        switch (direction) {
-          case UP -> CoralLevel.L4;
-          case LEFT -> CoralLevel.L3;
-          case DOWN -> CoralLevel.L2;
-          case RIGHT -> CoralLevel.L1;
-        };
-    if (coralLevel != requested) {
-      pendingCoralLevel = requested;
-    }
-  }
-
-  private void requestAlgaeSelection(Dpad direction) {
-    switch (direction) {
-      case UP -> requestAlgaeHeight(AlgaePickupHeight.HIGH);
-      case DOWN -> requestAlgaeHeight(AlgaePickupHeight.LOW);
-      case LEFT -> requestAlgaeTarget(AlgaeScoreTarget.PROCESSOR);
-      case RIGHT -> requestAlgaeTarget(AlgaeScoreTarget.BARGE);
-    }
-  }
-
-  private void requestAlgaeHeight(AlgaePickupHeight height) {
-    if (algaePickupHeight != height) {
+      requestCoralLevel(level);
+    } else if (algaePickupHeight != height) {
       pendingAlgaePickupHeight = height;
     }
   }
 
-  private void requestAlgaeTarget(AlgaeScoreTarget target) {
-    if (algaeScoreTarget != target) {
+  void requestSelection(CoralLevel level, AlgaeScoreTarget target) {
+    if (mode == Mode.CORAL) {
+      requestCoralLevel(level);
+    } else if (algaeScoreTarget != target) {
       pendingAlgaeScoreTarget = target;
+    }
+  }
+
+  private void requestCoralLevel(CoralLevel requested) {
+    if (coralLevel != requested) {
+      pendingCoralLevel = requested;
     }
   }
 
@@ -241,7 +244,7 @@ public final class GameContext {
     }
   }
 
-  /** 丢弃排队的请求：停止状态不响应 X 和方向键。 */
+  /** 丢弃排队的请求：停止状态不响应选择请求。 */
   void discardPendingSelection() {
     pendingMode = null;
     pendingCoralLevel = null;
@@ -258,12 +261,14 @@ public final class GameContext {
 
   /** 动作键全部松开后清除完成标记，允许新请求。 */
   void updateActionRelease() {
-    if (!actionHeld() && !controls.back()) actionCompleted = false;
+    if (!actionHeld() && !wants(Intent.CHANGE_SIDE)) {
+      actionCompleted = false;
+    }
   }
 
   // ===== 手臂侧 =====
 
-  /** Back 切侧：抬到竖直时提交新的一侧。提交后置手动覆盖。 */
+  /** 手动切侧：抬到竖直时提交新的一侧。提交后置手动覆盖。 */
   void commitSide(Arm.Side newSide) {
     side = newSide;
     manualSideOverride = true;

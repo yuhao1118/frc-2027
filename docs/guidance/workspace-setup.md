@@ -110,7 +110,7 @@ Set-Location (Join-Path $workspaceRoot "frc-2027")
 ```text
 工作目录/
 ├── frc-2027/                       主克隆
-├── frc-2027-example-task/           可选的任务 worktree
+├── frc-2027-example-task/           开发新任务时创建的独立 worktree
 └── research/
     └── repos/
         ├── 1678-2025/
@@ -222,7 +222,7 @@ Set-Location $projectRoot
 
 机器人编译与 REPLAY 不加载 MuJoCo。运行物理测试和全量构建前，确认 `./gradlew --version` 的 JVM 为 25，`cmake --version` 至少 3.24。macOS arm64 用 Xcode Command Line Tools 和 CMake。Linux x86_64 安装 CMake、gcc 和 make。Windows x64 构建入口供 Visual Studio 的 C++ 桌面工具与 CMake 使用，未经本机验证的平台见验收报告。
 
-运行 `./gradlew :simulation:test`。首次构建由 CMake 取固定版本的上游二进制、头文件和许可说明，在 `simulation/build/mujoco` 下构建 JNI。无需全局安装 MuJoCo 或执行 Python。换平台、JDK 或 C 工具链后运行 `./gradlew :simulation:clean :simulation:test` 重新配置，清理后再次构建需联网。首次下载失败时检查终端中的平台、下载地址和编译器诊断。
+运行 `./gradlew :simulation:test`。首次构建由 CMake 取固定版本的上游二进制、头文件和许可说明，在 `simulation/core/build/mujoco` 下构建 JNI。无需全局安装 MuJoCo 或执行 Python。换平台、JDK 或 C 工具链后运行 `./gradlew :simulation:clean :simulation:test` 重新配置，清理后再次构建需联网。首次下载失败时检查终端中的平台、下载地址和编译器诊断。
 
 ### 4.1 核实仿真和输入
 
@@ -328,17 +328,18 @@ $AGENT_VENV/bin/python -I /path/to/read_nt.py
 
 | 子命令 | 用途 | 示例 |
 | --- | --- | --- |
-| `fields` | 列出字段、类型、样本数和日志的起止时间 | `fields LOG --match Auto` |
-| `values` | 把字段按时间合成一张表，加 `--out` 导出 CSV | `values LOG --field /RealOutputs/Auto/Result --out result.csv` |
+| `fields` | 列出字段、类型、样本数和日志的起止时间 | `fields LOG --match Pathfinding` |
+| `values` | 把字段按时间合成一张表，加 `--out` 导出 CSV | `values LOG --field /RealOutputs/Pathfinding/Result --out result.csv` |
 | `stats` | 数值的分布，或各状态持续的时长 | `stats LOG --field /RealOutputs/Drive/Request` |
 | `where` | 找出满足条件的时段 | `where LOG --cond "/DriverStation/Enabled == true"` |
 | `events` | 展开调度器的命令事件 | `events LOG` |
 | `replay-compare` | 比较回放日志中改代码前后的两份输出 | `replay-compare LOG_replayed.wpilog` |
 
-用项目外 venv 的解释器以 `-I` 运行，`LOG` 换成日志路径：
+用项目外 venv 的解释器以 `-I` 运行。例如查单点 Auto，把 `LOG` 设为 `./gradlew simAcceptance -Pscenario=pathfind-auto` 输出的 `source.wpilog` 完整路径。
 
 ```sh
-$AGENT_VENV/bin/python -I scripts/wpilog_query.py fields logs/akit_26-12-02_00-49-41.wpilog --match Auto
+"$AGENT_VENV/bin/python" -I scripts/wpilog_query.py fields "$LOG" --match Pathfinding
+"$AGENT_VENV/bin/python" -I scripts/wpilog_query.py stats "$LOG" --field /RealOutputs/Pathfinding/Result
 ```
 
 终端最多显示 20 行并注明是否截断，加 `--out 文件.csv` 导出完整结果。字段路径可以是字段名，也可以指向 struct 或数组的成员，如 `/RealOutputs/RobotState/Pose/FusedPose.translation.x`、`/Drive/State/DriveVolts[0]`。
@@ -381,12 +382,12 @@ for rec in reader:
 
 ```sh
 # macOS / Linux
-$AGENT_VENV/bin/python -I /path/to/read_wpilog.py logs/akit_26-12-04_15-26-36.wpilog
+"$AGENT_VENV/bin/python" -I /path/to/read_wpilog.py "$LOG"
 ```
 
 ```powershell
 # Windows
-& "$agentVenv\Scripts\python.exe" -I C:\path\to\read_wpilog.py logs\akit_26-12-04_15-26-36.wpilog
+& "$agentVenv\Scripts\python.exe" -I C:\path\to\read_wpilog.py "$LOG"
 ```
 
 - 源日志：`/RealOutputs/<字段>` 为保留的源输出，`/Drive/State/...`、`/Vision/...` 等为原始输入（`Logger.processInputs` 记录，供回放恢复）。
@@ -433,6 +434,6 @@ py -3 --version
 py -3 scripts\generate_swerve.py
 ```
 
-脚本自动下载官方 corvus；已有二进制时用 `--corvus` 加它的实际路径，带空格的路径加引号。制作路线用官方 Choreo 打开 `src/main/deploy/choreo/6766-A.chor`，调整模型、求解并导出 `.traj`，不能用自写脚本模拟生成。
+脚本自动下载官方 corvus；已有二进制时用 `--corvus` 加它的实际路径，带空格的路径加引号。制作路线用官方 Choreo 打开 `src/main/deploy/choreo/practice-v3-6766-a.chor`，调整模型，编辑 `practice-three-post.traj` 中的关键点和约束。运行时从当前位置生成参考。
 
-后续任务按 [Git 规范](git-workflow.md)建任务分支或 worktree，按 [调研指南](research.md)使用参考源码。主克隆外的研究目录由所有 worktree 共用，构建和生成仍留在当前任务工作区。
+后续开发按 [Git 规范](git-workflow.md#spec-与分支的关系)准备任务工作区，按 [调研指南](research.md)使用参考源码。主克隆外的研究目录由所有 worktree 共用，构建和生成仍留在当前任务工作区。

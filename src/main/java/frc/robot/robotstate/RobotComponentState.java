@@ -53,7 +53,9 @@ public final class RobotComponentState {
               || !arm.initialized()
               || !arm.connected()
               || !intake.connected()
-              || !lift.connected()) return new Pose3d[0];
+              || !lift.connected()) {
+            return new Pose3d[0];
+          }
           double h = lift.positionMeters();
           return computeComponents(
               h / 2,
@@ -88,13 +90,17 @@ public final class RobotComponentState {
     return new Source(
         key,
         () -> {
-          if (components.length == 0) return new Pose3d();
+          if (components.length == 0) {
+            return new Pose3d();
+          }
           var mid =
               components[first].getTranslation().plus(components[last].getTranslation()).times(.5);
           return new Pose3d(mid, components[parent].getRotation());
         },
         () -> {
-          if (components.length == 0 || held.get() != expected) return new Pose3d[0];
+          if (components.length == 0 || held.get() != expected) {
+            return new Pose3d[0];
+          }
           return new Pose3d[] {new Pose3d()};
         });
   }

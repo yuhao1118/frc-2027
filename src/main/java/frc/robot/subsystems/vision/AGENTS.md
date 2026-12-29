@@ -66,9 +66,9 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 ## 仿真
 
-[VisionAssembly](VisionAssembly.java) 按配置顺序创建 PhotonVision、Limelight 或混合读端。SIM 把同一台设备的端口交给 [Cameras](../../../../../../../simulation/robots/combat-a/java/frc/sim/combata/Cameras.java)。一个队列只排空一次。索引取当批 `Cameras`，跨模式比较用逻辑名。
+[VisionAssembly](VisionAssembly.java) 按配置顺序创建 PhotonVision、Limelight 或混合读端。SIM 把同一台设备的端口交给 [InstalledCameras](../../../../../../../simulation/robots/combat-a/java/combata/installation/InstalledCameras.java)。一个队列只排空一次。索引取当批 `Cameras`，跨模式比较用逻辑名。
 
-[CameraRig](../../../../../../../simulation/wpilib2027/org/frcsim/wpilib/vision/CameraRig.java) 用同一车身三维位姿更新两类相机。Limelight 使用 Limelight 4 预设、场地中心坐标和实际安装位置。开启模拟管线的角点输出后生成 `results_msgpack`，读取端按蓝方坐标得出位姿。仿真能验证接线和时序，实机误差需要另测。
+[PhotonVision](../../../../../../../simulation/devices/photonvision/PhotonCameraRig.java) 和 [Limelight](../../../../../../../simulation/devices/limelight/LimelightCameraRig.java) 读取同一时刻的车身三维位姿，分别按各自的曝光和延迟生成图像。Limelight 使用 Limelight 4 预设、场地中心坐标和实际安装位置。开启模拟管线的角点输出后生成 `results_msgpack`，读取端按蓝方坐标得出位姿。仿真能验证接线和时序，实机误差需要另测。
 
 ### PhotonVision 的模拟场地
 
@@ -84,6 +84,6 @@ SIM 每周期用机身姿态调用 `VisionSystemSim.update`，由官方库处理
 
 ### 单相机试验
 
-用 `arena-optics` 复查实际安装偏差、遮挡与延迟抖动，用 `arena-vision` 比较同一直线的融合结果。安装误差只影响成像。权重变化属于机器人配置。如需候选对照，在 [VisionConfig](VisionConfig.java) 改一台相机的基准值，重启后复核实际帧的标准差，其余镜头保持不变。比较完成后恢复基线。
+用 `arena-optics` 复查实际安装偏差、遮挡与延迟抖动，用 `arena-vision` 用同一套直行响应比较原装、装偏和反向的融合结果。安装误差只影响成像。权重变化属于机器人配置。如需候选对照，在 [VisionConfig](VisionConfig.java) 改一台相机的基准值，重启后复核实际帧的标准差，其余镜头保持不变。比较完成后恢复基线。
 
 所有相机按已选配置接入，Limelight 实车外参需与设备设置保持一致；逐相机 `Vision/<name>/Connected` 在 `Logger.processInputs` 后输出，`Vision/Healthy` 保留 0.5 s 内 Published 观测语义（Published ≠ Connected ≠ Accepted）。逐相机去重与乱序拒绝统一由 Vision 执行，底盘检查重置与历史范围，按曝光时间累计持续一致的证据。融合与时间逻辑见 [底盘规则](../drive/AGENTS.md)的「位姿估计」，日志键见 `docs/reference/logging.md`。

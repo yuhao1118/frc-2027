@@ -1,131 +1,129 @@
 // 安装默认驾驶命令、手柄绑定与按钮优先级。
-// 输入只用已记录快照；锁轮优先于对位和朝向辅助；电梯按键只提交请求，由上层根图处理。
+// 锁轮优先于对位和朝向辅助。按键只提交请求，机构的状态转移与完成条件留在根图。
 // 联盟取自容器统一入口，对位目标在命令开始时按已知联盟冻结，未知不伪造蓝方。
 package frc.robot.controls;
 
-import frc.robot.commands.drive.DriveLateralAlign;
-import frc.robot.commands.drive.DriveToPose;
+import static frc.robot.pathplanning.execution.ExecutionLog.Source.TELEOP;
+
+import frc.robot.RobotContainer;
 import frc.robot.commands.drive.DriveWithHeading;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
+import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
-import frc.robot.robotstate.PoseState;
-import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.lights.Lights;
-import frc.robot.superstructure.GameContext.Dpad;
-import frc.robot.superstructure.Superstructure;
-import java.util.Optional;
-import java.util.function.DoubleSupplier;
-import java.util.function.Supplier;
+import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
+import frc.robot.subsystems.lights.Lights.Task;
+import frc.robot.superstructure.GameContext.AlgaePickupHeight;
+import frc.robot.superstructure.GameContext.AlgaeScoreTarget;
+import frc.robot.superstructure.GameContext.CoralLevel;
+import frc.robot.superstructure.GameContext.Intent;
+import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.fields.Field;
 
-/** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助、对位与方向重置；调用一次安装全部绑定。 */
+/** 绑定入口。两种车型共用默认驾驶与锁轮，按装配选择其余操作。 */
 public final class ControlBindings {
   private ControlBindings() {}
 
   /**
    * 在容器构造时安装默认驾驶命令与全部手柄绑定；绑定由默认调度器轮询。
    *
-   * <p>必须在机器人初始化阶段调用：此时 DS 模式未知，绑定得到全局作用域。使能后创建的绑定只属于当时的模式，离开该模式时被移除。
+   * <p>必须在机器人初始化阶段调用：此时 DS 模式未知，绑定得到全局作用域。启动后创建的绑定只属于当时的模式，离开该模式时被移除。
    */
-  public static void install(
-      DriverControls controls,
-      Supplier<Optional<Alliance>> alliance,
-      Field field,
-      Drive drive,
-      PoseState poseState,
-      Lights lights,
-      Superstructure superstructure,
-      DoubleSupplier clock) {
+  public static void install(RobotContainer robot) {
+    var drive = robot.drive();
+    var poseState = robot.poseState();
+    var controls = robot.controls();
+    var lights = robot.lights();
+    var superstructure = robot.superstructure();
+
     // 默认驾驶与按钮共用已记录输入，锁轮优先于对位和朝向辅助。
     drive.setDefaultCommand(new TeleopDrive(drive, poseState, controls::driveRequest));
     var teleopConnected = new Trigger(() -> RobotState.isTeleopEnabled() && controls.connected());
 
-    // raw dpad Trigger 跟真实按键：跨 disable 持续按住不产生新上升沿，无伪触发。
-    // 锁轮与赛题操作使用不同按键，避免同一输入占用两种资源。
     teleopConnected.and(controls::xLock).whileTrue(drive.lockWheels());
-    if (superstructure.hasGame()) {
-      new Trigger(controls::x)
-          .onTrue(
-              request(superstructure::requestModeToggle, teleopConnected, "RequestGameSelection"));
-      new Trigger(controls::dpadUp)
-          .onTrue(
-              request(
-                  () -> superstructure.requestDpad(Dpad.UP),
-                  teleopConnected,
-                  "RequestGameSelection"));
-      new Trigger(controls::dpadDown)
-          .onTrue(
-              request(
-                  () -> superstructure.requestDpad(Dpad.DOWN),
-                  teleopConnected,
-                  "RequestGameSelection"));
-      new Trigger(controls::dpadLeft)
-          .onTrue(
-              request(
-                  () -> superstructure.requestDpad(Dpad.LEFT),
-                  teleopConnected,
-                  "RequestGameSelection"));
-      new Trigger(controls::dpadRight)
-          .onTrue(
-              request(
-                  () -> superstructure.requestDpad(Dpad.RIGHT),
-                  teleopConnected,
-                  "RequestGameSelection"));
-    } else {
-      new Trigger(controls::dpadUp)
-          .onTrue(request(superstructure::requestUpper, teleopConnected, "RequestElevator"));
-      new Trigger(controls::dpadDown)
-          .onTrue(request(superstructure::requestLower, teleopConnected, "RequestElevator"));
 
-      teleopConnected
-          .and(() -> controls.assist() == Assist.HEADING)
-          .whileTrue(
-              Command.requiring(drive)
-                  .executing(
-                      coroutine -> {
-                        var heading =
-                            new DriveWithHeading(
-                                drive,
-                                poseState,
-                                controls::driveRequest,
-                                poseState::getRotation,
-                                true);
-                        coroutine.await(
-                            WithLights.decorate(
-                                heading, lights, lights.headingAssistTask("assist-heading")));
-                        controls.suppressAssist();
-                      })
-                  .named("HoldHeading"));
+    // 选择只认按下边沿。持按动作由 DriverControls.requested 按本拍输入解释。
+    if (superstructure.hasGame()) {
+      bindSelection(
+          teleopConnected,
+          () -> controls.requested(Intent.TOGGLE_MODE),
+          superstructure::requestModeToggle);
+      bindSelection(
+          teleopConnected,
+          controls::dpadUp,
+          () -> superstructure.requestSelection(CoralLevel.L4, AlgaePickupHeight.HIGH));
+      bindSelection(
+          teleopConnected,
+          controls::dpadLeft,
+          () -> superstructure.requestSelection(CoralLevel.L3, AlgaeScoreTarget.PROCESSOR));
+      bindSelection(
+          teleopConnected,
+          controls::dpadDown,
+          () -> superstructure.requestSelection(CoralLevel.L2, AlgaePickupHeight.LOW));
+      bindSelection(
+          teleopConnected,
+          controls::dpadRight,
+          () -> superstructure.requestSelection(CoralLevel.L1, AlgaeScoreTarget.BARGE));
+      return;
+    }
+
+    // 方向键跟真实按键，跨停用持续按住不产生新上升沿。
+    // 遥控模式运行中且手柄已连接才提交请求；请求只入队，不占用电梯。
+    new Trigger(controls::dpadUp)
+        .onTrue(request(superstructure::requestUpper, teleopConnected, "RequestElevator"));
+    new Trigger(controls::dpadDown)
+        .onTrue(request(superstructure::requestLower, teleopConnected, "RequestElevator"));
+
+    // 本拍辅助仲裁已在调度前检查遥控模式、连接和互斥。原始方向键和锁轮仍单独判断。
+    var holdHeading =
+        Command.requiring(drive)
+            .executing(
+                coroutine -> {
+                  var heading = new DriveWithHeading(drive, poseState, controls::driveRequest);
+                  var task = lights.headingAssistTask("assist-heading");
+                  coroutine.await(WithLights.decorate(heading, lights, task));
+                  controls.suppressAssist();
+                })
+            .named("HoldHeading");
+    new Trigger(() -> controls.assist() == Assist.HEADING).whileTrue(holdHeading);
+
+    // 两个面键只在练习场参与仲裁。已知净空的直接对位不依赖寻路图。
+    if (FieldAssembly.PRACTICE.equals(robot.field().getName())) {
+      controls.enableAlignment();
+
       for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
-        teleopConnected
-            .and(() -> controls.assist() == mode)
-            .whileTrue(
-                alignmentCommand(mode, drive, poseState, alliance, field, controls, lights, clock));
+        var command = alignmentCommand(mode, robot);
+        new Trigger(() -> controls.assist() == mode).whileTrue(command);
       }
     }
-    // 只接受 Start 本身的上升沿，松开辅助键不会补执行方向重置。
-    new Trigger(controls::resetForward)
-        .onTrue(
-            Command.noRequirements(
-                    coroutine -> {
-                      if (teleopConnected.getAsBoolean()
-                          && !controls.xLock()
-                          && !controls.assistHeld()) {
-                        coroutine.await(resetForward(drive, poseState, controls));
-                      }
-                    })
-                .named("RequestResetForward"));
+
+    if (robot.navigationGrid().ready()) {
+      controls.enablePathfind();
+      BooleanSupplier blueAlliance = () -> robot.alliance().orElse(null) == Alliance.BLUE;
+      var path =
+          robot
+              .navigator()
+              .pathfindToPose(FieldConstants.GOAL)
+              .logAs(PracticeNavigateToGoalOpMode.NAME, TELEOP)
+              .onlyWhile(blueAlliance)
+              .withManualOverride(controls::manualOverride);
+      new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
+    }
   }
 
-  // 请求不占用机构。遥控期间且手柄已连接时才向根图入队。
+  // 用实际按下的边沿触发。跨模式一直按住时，重新启动机器人不会再提交选择。
+  private static void bindSelection(
+      Trigger permitted, BooleanSupplier pressed, Runnable selection) {
+    new Trigger(pressed).onTrue(request(selection, permitted, "RequestGameSelection"));
+  }
+
+  // 请求不占用机构。仅在遥控模式运行且手柄连接时入队。
   private static Command request(Runnable request, Trigger permitted, String name) {
     return Command.noRequirements(
             coroutine -> {
@@ -136,59 +134,42 @@ public final class ControlBindings {
         .named(name);
   }
 
-  // 短暂占用底盘，把驾驶员前方参考对齐当前朝向；不改场地位姿或 IMU。
-  private static Command resetForward(Drive drive, PoseState poseState, DriverControls controls) {
-    return drive
-        .run(
-            coroutine -> {
-              drive.stop();
-              controls.resetForward(poseState.getRotation());
-            })
-        .named("ResetForward");
-  }
-
   // 每次按下只查一次联盟。未知时维持停车，直到松开，避免中途突然启动。
-  private static Command alignmentCommand(
-      Assist mode,
-      Drive drive,
-      PoseState poseState,
-      Supplier<Optional<Alliance>> alliance,
-      Field field,
-      DriverControls controls,
-      Lights lights,
-      DoubleSupplier clock) {
+  private static Command alignmentCommand(Assist mode, RobotContainer robot) {
+    var controls = robot.controls();
+    var lights = robot.lights();
+    var drive = robot.drive();
+    var nav = robot.navigator();
     return Command.requiring(drive)
         .executing(
             coroutine -> {
-              var known = alliance.get();
+              var known = robot.alliance();
+
               if (known.isEmpty()) {
                 Logger.recordOutput("Assist/Stage", "INACTIVE");
                 Logger.recordOutput("Assist/Result", "UNKNOWN_ALLIANCE");
                 drive.stop();
                 coroutine.park();
               }
-              var target = FieldTransforms.alignmentPose(known.get() == Alliance.RED);
+
+              boolean red = known.get() == Alliance.RED;
+              var target = FieldTransforms.forAlliance(FieldConstants.ALIGNMENT_POSE, red);
+              Command command;
+              Task task;
+
               if (mode == Assist.LATERAL) {
-                var lateral =
-                    new DriveLateralAlign(drive, poseState, controls::driveRequest, target, clock);
-                coroutine.await(
-                    WithLights.decorate(
-                        lateral, lights, lights.headingAssistTask("assist-lateral")));
+                command = nav.directDriveAlongLine(target).withDriverInput(controls::driveRequest);
+                task = lights.headingAssistTask("assist-lateral");
               } else {
                 var pose =
-                    new DriveToPose(
-                        drive,
-                        poseState,
-                        () -> target,
-                        DriveToPose.Options.held(),
-                        clock,
-                        controls::manualOverride,
-                        field,
-                        FieldConstants.PRACTICE_APPROACH_METERS);
-                coroutine.await(
-                    WithLights.decorate(
-                        pose, lights, lights.alignAssistTask("assist-pose", pose::atGoal)));
+                    nav.directDriveToPose(target)
+                        .withApproachMeters(FieldConstants.APPROACH_METERS)
+                        .withManualOverride(controls::manualOverride);
+                command = pose;
+                task = lights.alignAssistTask("assist-pose", pose::atGoal);
               }
+
+              coroutine.await(WithLights.decorate(command, lights, task));
               controls.suppressAssist();
             })
         .named("Align/" + mode.name());

@@ -8,9 +8,12 @@ import frc.robot.subsystems.elevator.Elevator;
 import frc.robot.subsystems.elevator.Elevator.Fault;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.subsystems.power.PowerProfile;
-import frc.robot.superstructure.GameContext.Dpad;
+import frc.robot.superstructure.GameContext.AlgaePickupHeight;
+import frc.robot.superstructure.GameContext.AlgaeScoreTarget;
+import frc.robot.superstructure.GameContext.CoralLevel;
 import frc.robot.superstructure.GameContext.Feeding;
 import frc.robot.superstructure.GameContext.HeldPiece;
+import frc.robot.superstructure.GameContext.Intent;
 import frc.robot.superstructure.GameContext.Transfer;
 import frc.robot.superstructure.MechanismKinematics.EffectiveGoals;
 import frc.robot.superstructure.MechanismKinematics.MeasuredSnapshot;
@@ -56,35 +59,57 @@ public final class Superstructure {
   }
 
   public void requestModeToggle() {
-    if (game != null && availableForSelection()) game.requestModeToggle();
+    if (availableForSelection()) {
+      game.requestModeToggle();
+    }
   }
 
-  public void requestDpad(Dpad direction) {
-    if (game != null && availableForSelection()) game.requestDpad(direction);
+  public void requestSelection(CoralLevel level, AlgaePickupHeight height) {
+    if (availableForSelection()) {
+      game.requestSelection(level, height);
+    }
+  }
+
+  public void requestSelection(CoralLevel level, AlgaeScoreTarget target) {
+    if (availableForSelection()) {
+      game.requestSelection(level, target);
+    }
   }
 
   private boolean availableForSelection() {
-    return elevator.isInitialized() && fault.equals("NONE") && !automatic;
+    return hasGame() && elevator.isInitialized() && fault.equals("NONE") && !automatic;
   }
 
   public HeldPiece heldPiece() {
-    if (game == null) return HeldPiece.NONE;
+    if (game == null) {
+      return HeldPiece.NONE;
+    }
     return game.heldPiece();
   }
 
   public Feeding feeding() {
-    if (game == null || !elevator.isEnabled() || !elevator.connected() || !fault.equals("NONE"))
+    if (game == null || !elevator.isEnabled() || !elevator.connected() || !fault.equals("NONE")) {
       return Feeding.OFF;
+    }
     return game.feeding();
   }
 
   public List<String> gameIssues() {
-    if (game == null) return List.of();
+    if (game == null) {
+      return List.of();
+    }
     var issues = new ArrayList<String>();
-    if (!game.arm.connected()) issues.add("ARM_DISCONNECTED");
-    else if (!game.arm.initialized()) issues.add("ARM_UNCALIBRATED");
-    if (!game.intake.connected()) issues.add("INTAKE_DISCONNECTED");
-    if (!fault.equals("NONE")) issues.add(fault);
+    if (!game.arm.connected()) {
+      issues.add("ARM_DISCONNECTED");
+    } else if (!game.arm.initialized()) {
+      issues.add("ARM_UNCALIBRATED");
+    }
+    if (!game.intake.connected()) {
+      issues.add("INTAKE_DISCONNECTED");
+    }
+    if (!fault.equals("NONE")) {
+      issues.add(fault);
+    }
     return issues;
   }
 
@@ -146,7 +171,9 @@ public final class Superstructure {
       if (isFinished() && !succeeded()) {
         return reason;
       }
+
       String unavailable = unavailableReason();
+
       if (!unavailable.equals("NONE")) {
         return unavailable;
       }
@@ -158,11 +185,14 @@ public final class Superstructure {
             || !ready
             || !elevator.atGameTarget(goal.meters)
             || !game.arm.at(Math.copySign(Math.PI, game.arm.positionRad()))
-            || !game.intake.at(0)) return "LEFT_TARGET";
+            || !game.intake.at(0)) {
+          return "LEFT_TARGET";
+        }
       }
       if (game == null && succeeded() && !elevator.stillAt(goal.meters)) {
         return "LEFT_TARGET";
       }
+
       return reason;
     }
 
@@ -199,17 +229,20 @@ public final class Superstructure {
       if (!cancelling
           && !context.withdrawn()
           && elevator.ascending()
-          && unavailableReason().equals("NONE")) return PowerProfile.ELEVATOR_UP;
+          && unavailableReason().equals("NONE")) {
+        return PowerProfile.ELEVATOR_UP;
+      }
       return PowerProfile.NORMAL;
     }
     var action = context.current();
-    if (action != null
-        && action.status() == Status.RUNNING
-        && action.goal == Goal.UPPER
-        && elevator.isEnabled()
-        && unavailableReason().equals("NONE")) {
+
+    boolean lifting =
+        action != null && action.status() == Status.RUNNING && action.goal == Goal.UPPER;
+
+    if (lifting && elevator.isEnabled() && unavailableReason().equals("NONE")) {
       return PowerProfile.ELEVATOR_UP;
     }
+
     return PowerProfile.NORMAL;
   }
 
@@ -218,18 +251,28 @@ public final class Superstructure {
       return "NO_ROOT";
     }
     if (game != null) {
-      if (!fault.equals("NONE")) return fault;
-      if (!game.arm.connected() || !game.intake.connected()) return "MECHANISM_DISCONNECT";
-      if (!game.arm.initialized()) return "CALIBRATING";
-      if (!elevator.isEnabled()) return "DISABLED";
+      if (!fault.equals("NONE")) {
+        return fault;
+      }
+      if (!game.arm.connected() || !game.intake.connected()) {
+        return "MECHANISM_DISCONNECT";
+      }
+      if (!game.arm.initialized()) {
+        return "CALIBRATING";
+      }
+      if (!elevator.isEnabled()) {
+        return "DISABLED";
+      }
     }
     Fault fault = elevator.faultReason();
+
     if (fault != Fault.NONE) {
       return fault.name();
     }
     if (!elevator.isInitialized()) {
       return "RESETTING";
     }
+
     return "NONE";
   }
 
@@ -242,6 +285,7 @@ public final class Superstructure {
       rejected = action;
       return action;
     }
+
     rejected = null;
     context.submit(action);
     return action;
@@ -262,7 +306,9 @@ public final class Superstructure {
       rejected = null;
       return;
     }
+
     Action action = context.latest();
+
     if (action == null) {
       logStatus("IDLE", unavailableReason());
     } else {
@@ -275,6 +321,7 @@ public final class Superstructure {
       Logger.recordOutput("Superstructure/RequestStatus", status);
       loggedStatus = status;
     }
+
     if (!blocker.equals(loggedBlocker)) {
       Logger.recordOutput("Superstructure/BlockedBy", blocker);
       loggedBlocker = blocker;
@@ -290,8 +337,11 @@ public final class Superstructure {
     context.clear(Status.CANCELLED, "RESTART");
 
     State entry;
-    if (game == null) entry = addPractice(machine);
-    else entry = addGame(machine);
+    if (game == null) {
+      entry = addPractice(machine);
+    } else {
+      entry = addGame(machine);
+    }
     machine.setInitialState(entry);
     graph =
         Command.noRequirements(coroutine -> coroutine.await(machine))
@@ -299,7 +349,9 @@ public final class Superstructure {
                 () -> {
                   context.clear(Status.CANCELLED, "CANCELLED");
                   stopAll();
-                  if (game != null) game.resetToIdle();
+                  if (game != null) {
+                    game.resetToIdle();
+                  }
                 })
             .named("SuperstructureRoot");
     return graph;
@@ -359,17 +411,21 @@ public final class Superstructure {
           cancelling = false;
           finishSelection();
         });
-    cancel.switchTo(this::idle).when(() -> ready() && !game.controls.b());
+    cancel.switchTo(this::idle).when(() -> ready() && !game.wants(Intent.RETRACT));
 
     // 只有提交时才替换旧请求。完成的自动动作保持目标，ready 每拍复核三机构。
-    for (var state : inputs) state.onExit(context::commit);
+    for (var state : inputs) {
+      state.onExit(context::commit);
+    }
     for (var state : List.of(upper, lower)) {
       state.onExit(
           () -> {
             automatic = false;
-            if (context.withdrawn() && !context.hasPending())
+            if (context.withdrawn() && !context.hasPending()) {
               context.clear(Status.CANCELLED, "WITHDRAWN");
-            else context.commit();
+            } else {
+              context.commit();
+            }
           });
       // 原动作撤回与新动作同拍到达时，撤回不能吞掉新请求。
       state.switchTo(() -> automaticState(upper, lower)).when(context::hasPending);
@@ -382,38 +438,48 @@ public final class Superstructure {
     machine
         .switchFromAny(inputs.toArray(State[]::new))
         .to(cancel)
-        .when(() -> game.teleop.getAsBoolean() && game.controls.b());
+        .when(() -> game.teleop.getAsBoolean() && game.wants(Intent.RETRACT));
     machine.switchFromAny(actions.toArray(State[]::new)).to(cancel).when(game::hasPendingSelection);
     inputs.removeAll(coral.changeSideStates());
     machine
         .switchFromAny(inputs.toArray(State[]::new))
         .to(coral.firstSide)
-        .when(() -> game.acceptsActions() && game.controls.back());
+        .when(() -> game.acceptsActions() && game.wants(Intent.CHANGE_SIDE));
     for (var idle : List.of(coral.idle, algae.idle, algae.rest)) {
       idle.onExit(this::finishSelection);
       idle.switchTo(this::idle).when(game::hasPendingSelection);
     }
     coral.transitions();
     algae.transitions();
-    if (!fault.equals("NONE")) return stopped;
+    if (!fault.equals("NONE")) {
+      return stopped;
+    }
     return home;
   }
 
   // 故障和停机也会退出状态。只在正常退出时提交已排队的模式或目标选择。
   private void finishSelection() {
-    if (fault.equals("NONE") && elevator.isEnabled()) game.commitPendingSelection();
-    else game.discardPendingSelection();
+    if (fault.equals("NONE") && elevator.isEnabled()) {
+      game.commitPendingSelection();
+    } else {
+      game.discardPendingSelection();
+    }
   }
 
   private State automaticState(State upper, State lower) {
-    if (context.current().goal == Goal.UPPER) return upper;
+    if (context.current().goal == Goal.UPPER) {
+      return upper;
+    }
     return lower;
   }
 
   State idle() {
-    if (game.heldPiece() == HeldPiece.ALGAE_ARM) return algae.rest;
-    if (game.heldPiece() != HeldPiece.NONE || game.mode() == GameContext.Mode.CORAL)
+    if (game.heldPiece() == HeldPiece.ALGAE_ARM) {
+      return algae.rest;
+    }
+    if (game.heldPiece() != HeldPiece.NONE || game.mode() == GameContext.Mode.CORAL) {
       return coral.idle;
+    }
     return algae.idle;
   }
 
@@ -449,7 +515,7 @@ public final class Superstructure {
   private boolean healthy() {
     if (!elevator.connected() || !game.arm.connected() || !game.intake.connected()) {
       fail("MECHANISM_DISCONNECT");
-    } else if (game.teleop.getAsBoolean() && !game.controls.connected()) {
+    } else if (game.teleop.getAsBoolean() && !game.connected.getAsBoolean()) {
       fail("DRIVER_DISCONNECTED");
     }
     return fault.equals("NONE");
@@ -464,8 +530,10 @@ public final class Superstructure {
               game.resetToIdle();
               while (true) {
                 stopAll();
-                boolean driver = game.teleop.getAsBoolean() && game.controls.connected();
-                if (driver && !game.requestHeld()) released = true;
+                boolean driver = game.teleop.getAsBoolean() && game.connected.getAsBoolean();
+                if (driver && !game.requestHeld()) {
+                  released = true;
+                }
                 if (released && driver && game.requestHeld()) {
                   fault = "NONE";
                   Logger.recordOutput("Superstructure/FaultReason", fault);
@@ -488,7 +556,9 @@ public final class Superstructure {
               calibration.start();
               elevator.startCoordinatedMove();
               while (true) {
-                if (!healthy()) c.park();
+                if (!healthy()) {
+                  c.park();
+                }
                 if (!game.arm.initialized()) {
                   if (calibration.hasElapsed(1)) {
                     fail("ARM_CALIBRATION_TIMEOUT");
@@ -559,7 +629,9 @@ public final class Superstructure {
               enterState(name);
               ready = false;
               automatic = auto != null;
-              if (!idle) startup = false;
+              if (!idle) {
+                startup = false;
+              }
               elevator.startCoordinatedMove();
               game.arm.startMotion();
               game.intake.startMotion();
@@ -568,7 +640,9 @@ public final class Superstructure {
               StageTarget target = null;
               EffectiveGoals hold = null;
               while (true) {
-                if (!healthy()) c.park();
+                if (!healthy()) {
+                  c.park();
+                }
                 if (!game.arm.initialized() || !elevator.isInitialized()) {
                   fail("CALIBRATION_LOST");
                   c.park();
@@ -594,14 +668,16 @@ public final class Superstructure {
                 EffectiveGoals allowed;
                 StageTarget desired = target;
                 if (waiting) {
-                  if (hold == null)
+                  if (hold == null) {
                     hold =
                         new EffectiveGoals(
                             measured.elevatorMeters(), measured.armRad(), measured.intakeRad());
+                  }
                   allowed = hold;
-                  if (desired == null)
+                  if (desired == null) {
                     desired =
                         new StageTarget(hold.elevatorMeters(), hold.armRad(), hold.intakeRad());
+                  }
                 } else {
                   hold = null;
                   var limited =
@@ -612,9 +688,12 @@ public final class Superstructure {
                   allowed = MechanismKinematics.constrainMotion(limited, measured);
                 }
                 track(goals, desired, allowed, waiting);
-                if (!fault.equals("NONE")) c.park();
-                if (automatic && ready && context.current() != null)
+                if (!fault.equals("NONE")) {
+                  c.park();
+                }
+                if (automatic && ready && context.current() != null) {
                   context.current().transition(Status.SUCCESS, "NONE");
+                }
                 c.yield();
               }
             })
@@ -631,20 +710,32 @@ public final class Superstructure {
     var roller = goals.roller();
     boolean coralOut = transfer == Transfer.CORAL_OUT;
     boolean algaeOut = transfer == Transfer.ALGAE_OUT;
-    if ((coralOut || algaeOut) && !waiting && game.arm.pieceCleared()) game.clearHeldPiece();
-    if (coralOut && (game.heldPiece() != HeldPiece.CORAL_ARM || !coral.feedingAllowed(ready)))
+    if ((coralOut || algaeOut) && !waiting && game.arm.pieceCleared()) {
+      game.clearHeldPiece();
+    }
+    if (coralOut && (game.heldPiece() != HeldPiece.CORAL_ARM || !coral.feedingAllowed(ready))) {
       roller = Arm.RollerState.OFF;
-    if (algaeOut && (!ready || game.heldPiece() != HeldPiece.ALGAE_ARM))
+    }
+    if (algaeOut && (!ready || game.heldPiece() != HeldPiece.ALGAE_ARM)) {
       roller = Arm.RollerState.OFF;
-    if (waiting) roller = Arm.RollerState.OFF;
+    }
+    if (waiting) {
+      roller = Arm.RollerState.OFF;
+    }
     game.arm.runRoller(roller);
     game.transfer(transfer);
-    if (elevator.inFault()) fail(elevator.faultReason().name());
-    else if (game.arm.motionTimedOut()) fail("MOTION_TIMEOUT_ARM");
-    else if (game.intake.motionTimedOut()) fail("MOTION_TIMEOUT_INTAKE");
-    else if (!waiting && (game.arm.feedTimedOut() || game.intake.feedTimedOut()))
+    if (elevator.inFault()) {
+      fail(elevator.faultReason().name());
+    } else if (game.arm.motionTimedOut()) {
+      fail("MOTION_TIMEOUT_ARM");
+    } else if (game.intake.motionTimedOut()) {
+      fail("MOTION_TIMEOUT_INTAKE");
+    } else if (!waiting && (game.arm.feedTimedOut() || game.intake.feedTimedOut())) {
       fail("MATERIAL_TIMEOUT");
-    if (!fault.equals("NONE")) return;
+    }
+    if (!fault.equals("NONE")) {
+      return;
+    }
     Logger.recordOutput("Superstructure/StageTarget/ElevatorMeters", target.elevatorMeters());
     Logger.recordOutput("Superstructure/StageTarget/ArmRad", target.armRad());
     Logger.recordOutput("Superstructure/StageTarget/IntakeRad", target.intakeRad());

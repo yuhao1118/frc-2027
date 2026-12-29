@@ -58,11 +58,16 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
     public boolean event(String command, String type) {
       String key = "RealOutputs/Scheduler/Events";
       require(key);
+
       for (String text : data.get(key, new String[0])) {
         var e = JsonParser.parseString(text).getAsJsonObject();
+
         if (e.get("command").getAsString().equals(command)
-            && e.get("event").getAsString().equals(type)) return true;
+            && e.get("event").getAsString().equals(type)) {
+          return true;
+        }
       }
+
       return false;
     }
 
@@ -87,7 +92,11 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
               .append(time())
               .append("s ")
               .append(data.get("DriverStation/OpMode", ""));
-      for (String key : keys) detail.append(" ").append(key).append("=").append(output(key));
+
+      for (String key : keys) {
+        detail.append(" ").append(key).append("=").append(output(key));
+      }
+
       return detail.toString();
     }
   }
@@ -99,12 +108,15 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
     reader.start();
     var data = new LogTable(0);
     var frames = new ArrayList<Frame>();
+
     while (reader.updateTable(data)) {
       frames.add(new Frame(LogTable.clone(data)));
     }
+
     assertFalse(frames.isEmpty(), "日志无完整周期");
     var last = frames.getLast();
     checkSource(last);
+
     return split(frames);
   }
 
@@ -119,19 +131,28 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
     int prep = 0;
     int start = -1;
     int end = -1;
+
     for (int i = 0; i < frames.size(); i++) {
       if (frames.get(i).flag("DriverStation/Enabled")) {
         if (end >= 0) {
           runs.add(
               new SimLog(
                   frames.subList(prep, start), frames.subList(start, end), frames.subList(end, i)));
+
+          // 两次启动之间的停用记录，既是上一趟的收尾，也是下一趟的准备。两边都要保留。
           prep = end;
           start = -1;
           end = -1;
         }
-        if (start < 0) start = i;
-      } else if (start >= 0 && end < 0) end = i;
+
+        if (start < 0) {
+          start = i;
+        }
+      } else if (start >= 0 && end < 0) {
+        end = i;
+      }
     }
+
     assertTrue(start >= 0, "日志中没有本次启动信号");
     assertTrue(end >= 0, "证据不完整：缺少禁用边沿");
     runs.add(
@@ -140,6 +161,7 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
             frames.subList(start, end),
             frames.subList(end, frames.size())));
     assertFalse(frames.getLast().flag("DriverStation/DSAttached"), "未断开 DS");
+
     return runs;
   }
 
@@ -150,6 +172,7 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
   public void checkMode(String mode, String option, long station) {
     System.out.printf(
         "%s %.3f → %.3f s%n", option, active.getFirst().time(), after.getFirst().time());
+
     for (Frame f : active) {
       assertTrue(f.flag("DriverStation/DSAttached"), "DS 失联 " + f.time());
       assertEquals(mode, f.data.get("DriverStation/RobotMode", ""), "驾驶站模式");
@@ -159,7 +182,12 @@ public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) 
   }
 
   public static int find(List<Frame> frames, int from, String expected, Predicate<Frame> match) {
-    for (int i = from; i < frames.size(); i++) if (match.test(frames.get(i))) return i;
+    for (int i = from; i < frames.size(); i++) {
+      if (match.test(frames.get(i))) {
+        return i;
+      }
+    }
+
     return fail("未观察到 " + expected + "，末次 " + frames.getLast().summary());
   }
 }

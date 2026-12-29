@@ -92,8 +92,11 @@ public final class Intake implements Mechanism, AutoCloseable {
     Logger.processInputs("Intake/Inputs", inputs);
     Logger.recordOutput("Intake/HasCoral", hasCoral());
 
-    if (observationValid() && !pieceCleared()) feeding.start();
-    else resetFeedTimer();
+    if (observationValid() && !pieceCleared()) {
+      feeding.start();
+    } else {
+      resetFeedTimer();
+    }
   }
 
   public void resetFeedTimer() {
@@ -178,11 +181,16 @@ public final class Intake implements Mechanism, AutoCloseable {
       target = requested;
     }
     boolean held = frozen || Math.abs(requested - allowed) > 1e-6;
-    if (held) moving.stop();
-    else moving.start();
+    if (held) {
+      moving.stop();
+    } else {
+      moving.start();
+    }
     ready = settled.calculate(!held && at(requested));
     // 已稳定后若再次受扰，留出完整的回位时间。
-    if (ready) moving.reset();
+    if (ready) {
+      moving.reset();
+    }
     timedOut = !held && !at(requested) && moving.hasElapsed(config.timeoutSeconds());
     if (timedOut) {
       handleDisabled();
@@ -191,7 +199,9 @@ public final class Intake implements Mechanism, AutoCloseable {
     double radians = Math.clamp(allowed, config.minRad(), config.maxRad());
     io.setPivotPositionRad(radians);
     roller = demand;
-    if (frozen) roller = RollerState.OFF;
+    if (frozen) {
+      roller = RollerState.OFF;
+    }
     io.setRollerVoltage(roller.rollerVolts());
     io.setCenteringVoltage(roller.centeringVolts());
     record(radians);

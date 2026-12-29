@@ -4,10 +4,10 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.CombatASimulation;
 import frc.robot.RobotContainer.SimHardware;
-import frc.robot.field.FieldAssembly;
+import frc.robot.field.FieldDefinition;
 import frc.robot.superstructure.GameContext.Feeding;
-import frc.sim.combata.RobotHardwareSim;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -16,6 +16,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.littletonrobotics.junction.LogTable;
@@ -42,19 +43,25 @@ public class SimHardwareTest {
   void missingOrConflictingServicesDoNotFallBack(@TempDir Path temp) throws IOException {
     var thread = Thread.currentThread();
     var original = thread.getContextClassLoader();
+
     try (var empty =
         new URLClassLoader(new URL[0], original) {
           @Override
           public Enumeration<URL> getResources(String name) throws IOException {
-            if (name.equals(SERVICES)) return Collections.emptyEnumeration();
+            if (name.equals(SERVICES)) {
+              return Collections.emptyEnumeration();
+            }
+
             return super.getResources(name);
           }
         }) {
       thread.setContextClassLoader(empty);
       assertThrows(IllegalStateException.class, RobotContainer::loadSimHardware);
+
       var file = temp.resolve(SERVICES);
       Files.createDirectories(file.getParent());
       Files.writeString(file, Other.class.getName());
+
       try (var second = new URLClassLoader(new URL[] {temp.toUri().toURL()}, original)) {
         thread.setContextClassLoader(second);
         assertThrows(IllegalStateException.class, RobotContainer::loadSimHardware);
@@ -64,30 +71,31 @@ public class SimHardwareTest {
     }
   }
 
+  @Tag("world")
   @Test
   void startupFailureCanBeClosedTwice() {
     var hardware = RobotContainer.loadSimHardware();
-    assertInstanceOf(RobotHardwareSim.class, hardware);
+    assertInstanceOf(CombatASimulation.class, hardware);
+
     String previous = System.setProperty("frc.sim.pose", "8,4,0");
+
     try {
-      var map = FieldAssembly.practiceField();
-      assertThrows(
-          IllegalArgumentException.class,
-          () ->
-              hardware.connect(
-                  new SimHardware.Ports(
-                      RobotVariant.STANDARD, null, null, List.of(), 13, map, null)));
-      assertThrows(
-          IllegalStateException.class,
-          () ->
-              hardware.connect(
-                  new SimHardware.Ports(
-                      RobotVariant.STANDARD, null, null, List.of(), 13, map, null)));
+      var map = FieldDefinition.forWorld("practice").loadField();
+
+      var ports =
+          new SimHardware.Ports(RobotVariant.STANDARD, null, null, List.of(), 13, map, null);
+      assertThrows(IllegalArgumentException.class, () -> hardware.connect(ports));
+      assertThrows(IllegalStateException.class, () -> hardware.connect(ports));
+
       hardware.close();
     } finally {
       hardware.close();
-      if (previous == null) System.clearProperty("frc.sim.pose");
-      else System.setProperty("frc.sim.pose", previous);
+
+      if (previous == null) {
+        System.clearProperty("frc.sim.pose");
+      } else {
+        System.setProperty("frc.sim.pose", previous);
+      }
     }
   }
 

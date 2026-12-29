@@ -10,11 +10,14 @@ public final class FakeElevatorIO implements ElevatorIO {
   public double positionMeters;
   public double velocityMps;
   public boolean connected = true;
+
   // 复位状态：默认已复位；验证复位流程的测试把它改成 false。
   public boolean initialized = true;
   public boolean resetTimedOut;
+
   // 复位被调用的次数：验证复位期间每个周期都在推进复位。
   public int resetCalls;
+
   // 最近一次下发：位置目标（米），停止后为 NaN。
   public double targetMeters = Double.NaN;
   public boolean stopped = true;
@@ -36,6 +39,7 @@ public final class FakeElevatorIO implements ElevatorIO {
     inputs.initialized = initialized;
     inputs.resetTimedOut = resetTimedOut;
     inputs.connected = connected;
+
     for (int i = 0; i < 2; i++) {
       inputs.limitStatus[i] = limitStatus[i];
       inputs.supplyValid[i] = connected;

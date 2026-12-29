@@ -128,12 +128,16 @@ public final class Arm implements Mechanism, AutoCloseable {
     Logger.processInputs("Arm/Inputs", inputs);
 
     double threshold = config.activeCurrentThresholdAmps();
-    if (roller.usesIdleThreshold()) threshold = config.idleCurrentThresholdAmps();
+    if (roller.usesIdleThreshold()) {
+      threshold = config.idleCurrentThresholdAmps();
+    }
     boolean blocked = inputs.connected && inputs.rollerStatorCurrentAmps > threshold;
     boolean coralDetected = coral.calculate(blocked);
     boolean algaeDetected = algae.calculate(blocked);
     hasObject = coralDetected;
-    if (roller == RollerState.ALGAE_IDLE) hasObject = algaeDetected;
+    if (roller == RollerState.ALGAE_IDLE) {
+      hasObject = algaeDetected;
+    }
     if (observationValid()
         && roller.isScoring()
         && inputs.rollerStatorCurrentAmps < config.clearingCurrentThresholdAmps()) {
@@ -146,8 +150,11 @@ public final class Arm implements Mechanism, AutoCloseable {
     Logger.recordOutput(
         "Arm/BeyondCableEstimate", Math.abs(inputs.positionRad) > Math.toRadians(290));
 
-    if (observationValid() && !pieceCleared()) feeding.start();
-    else resetFeedTimer();
+    if (observationValid() && !pieceCleared()) {
+      feeding.start();
+    } else {
+      resetFeedTimer();
+    }
   }
 
   public void resetFeedTimer() {
@@ -232,11 +239,16 @@ public final class Arm implements Mechanism, AutoCloseable {
       target = requested;
     }
     boolean held = frozen || Math.abs(requested - allowed) > 1e-6;
-    if (held) moving.stop();
-    else moving.start();
+    if (held) {
+      moving.stop();
+    } else {
+      moving.start();
+    }
     ready = settled.calculate(!held && at(requested));
     // 已稳定后若再次受扰，留出完整的回位时间。
-    if (ready) moving.reset();
+    if (ready) {
+      moving.reset();
+    }
     timedOut = !held && !at(requested) && moving.hasElapsed(config.timeoutSeconds());
     if (timedOut) {
       handleDisabled();

@@ -23,7 +23,7 @@
 
 ## 下一次变更应停在哪里
 
-- **换队伍或手柄。** 带走 [SimDriver](../../scripts/sim/common/SimDriver.java)、[GamepadState](../../scripts/sim/common/GamepadState.java) 和[匹配年度的实现](../../scripts/sim/README.md)。前者负责模式、站位、端口 0–5、发包与断开。每个端口用不可变快照表达完整输入，硬件编号留在年度适配。项目名称、路线、机构、日志和通过条件留在使用方。
+- **换队伍或手柄。** 带走 [SimDriver](https://github.com/yuhao1118/frc-2027/blob/f994f93484612411c4ef3bc5ace1802474fb1492/scripts/sim/common/SimDriver.java)、[GamepadState](https://github.com/yuhao1118/frc-2027/blob/f994f93484612411c4ef3bc5ace1802474fb1492/scripts/sim/common/GamepadState.java) 和[匹配年度的实现](../../scripts/sim/README.md)。前者负责模式、站位、端口 0–5、发包与断开。每个端口用不可变快照表达完整输入，硬件编号留在年度适配。项目名称、路线、机构、日志和通过条件留在使用方。
 - **电梯要升多高。** [elevator](../../src/simtest/java/frc/robot/elevator/) 内按键、就绪和故障退出看 ElevatorScenario，高度和停稳看 ElevatorChecks。接管和断连归 [drive](../../src/simtest/java/frc/robot/drive/)。增加一种业务场景只需对应动作、判据和一次登记，输入协议和 Gradle 不动。
 - **弧线要停在哪里。** [AutoChecks](../../src/simtest/java/frc/robot/auto/AutoChecks.java) 按任务独立给出蓝方预期。先核对报告目标，再用同一预期检查估计位姿、速度与稳定时长。真值单列。取消不要求到达终点，重跑的第二次使能重新判断。
 - **多个模块要共用同一个解。** 先沿实际调用判断是否需要共享。若确需同拍读取，按 [robotstate](../../src/main/java/frc/robot/robotstate/AGENTS.md) 由生产方发布一次，其他模块只读。新增目标无需顺带改硬件 IO。此处仅作设计推演。

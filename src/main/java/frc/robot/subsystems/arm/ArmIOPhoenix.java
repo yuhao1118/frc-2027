@@ -163,8 +163,12 @@ public class ArmIOPhoenix implements ArmIO, PositionReset.Device, AbsoluteEncode
     if (!encoderSignal.getStatus().isOK()
         || !timestamp.isValid()
         || timestamp.getLatency() > .1
-        || !Double.isFinite(positionRotations())) return false;
-    if (Double.isNaN(firstSample)) firstSample = timestamp.getTime();
+        || !Double.isFinite(positionRotations())) {
+      return false;
+    }
+    if (Double.isNaN(firstSample)) {
+      firstSample = timestamp.getTime();
+    }
     return timestamp.getTime() > firstSample;
   }
 
@@ -200,23 +204,33 @@ public class ArmIOPhoenix implements ArmIO, PositionReset.Device, AbsoluteEncode
 
   @Override
   public void setPivotPositionRad(double rad) {
-    if (!initialized || lastPivot == rad) return;
+    if (!initialized || lastPivot == rad) {
+      return;
+    }
     commandsOk &= pivotMotor.setControl(pivotRequest.withPosition(rad / (2 * Math.PI))).isOK();
-    if (commandsOk) lastPivot = rad;
+    if (commandsOk) {
+      lastPivot = rad;
+    }
   }
 
   @Override
   public void setPivotStop() {
-    if (Double.isNaN(lastPivot) && commandsOk) return;
+    if (Double.isNaN(lastPivot) && commandsOk) {
+      return;
+    }
     commandsOk = pivotMotor.setControl(pivotStop.withOutput(0)).isOK();
     lastPivot = Double.NaN;
   }
 
   @Override
   public void setRollerDutyCycle(double output) {
-    if (lastRoller == output && commandsOk) return;
+    if (lastRoller == output && commandsOk) {
+      return;
+    }
     commandsOk &= rollerMotor.setControl(rollerRequest.withOutput(output)).isOK();
-    if (commandsOk) lastRoller = output;
+    if (commandsOk) {
+      lastRoller = output;
+    }
   }
 
   @Override

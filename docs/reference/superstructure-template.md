@@ -4,7 +4,7 @@
 
 上层流程直接使用 WPILib 的状态机，不为状态另建枚举或映射表。文件由哪些角色组成是约束，见[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)。本文说明代码模板怎么用，以及机构要向上层流程提供什么。
 
-多机构流程共用的纯净空计算放在 `XxxKinematics.java`。输入为本拍实测和原目标，输出为允许目标和受限原因。状态转移和计时留在原流程与机构。
+多条流程共用同一套机构避让计算时，提取到 `XxxKinematics.java`。输入为本拍实测和原目标，输出为允许目标和受限原因。状态转移和计时留在原流程与机构。
 
 ## 动作配电
 
@@ -69,7 +69,7 @@
 
 真实 IO 实现复位需要的设备能力 `PositionReset.Device`（五个一行的方法），持有一个复位对象，并提供推进、中止、读取结果的方法；机构的基础命令每个周期推进复位。电机怎么接线（例如主从跟随）留在 IO 里。写法见 [Mechanism.java.template](templates/Mechanism.java.template) 的末尾，参考实现在 `subsystems/elevator/`。
 
-Sim IO 继承真实 IO，复用复位逻辑。模型在 [simulation](../../simulation/README.md) 里设置行程硬限位和转子初始偏置。优先使用 WPILib 模型自带的限位，没有时可用 [HardStopSim](../../simulation/src/main/java/org/frcsim/physics/HardStopSim.java)。堵转电流由厂商模拟产生。
+Sim IO 继承真实 IO，复用复位逻辑。模型在 [simulation](../../simulation/README.md) 里设置行程硬限位和转子初始偏置。优先使用 WPILib 模型自带的限位，没有时可用 [HardStopSim](../../simulation/core/src/main/java/org/frcsim/physics/HardStopSim.java)。堵转电流由厂商模拟产生。
 
 ## 常量放在哪里
 

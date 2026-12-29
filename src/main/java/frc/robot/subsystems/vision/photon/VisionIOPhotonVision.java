@@ -35,6 +35,7 @@ public final class VisionIOPhotonVision implements VisionIO {
       Field field,
       DoubleFunction<Optional<Rotation2d>> heading) {
     this.camera = camera;
+
     // 实车和仿真统一使用配置的逻辑名。
     this.logicalName = config.name();
     adapter = new PhotonFrameAdapter(config, field, heading, this::readCalibration);
@@ -45,6 +46,7 @@ public final class VisionIOPhotonVision implements VisionIO {
   public void updateInputs(VisionIOInputs inputs) {
     var results = camera.getAllUnreadResults();
     boolean connected = camera.isConnected();
+
     updateVisibleTags(connected, results);
     var frames = adaptFrames(results);
     inputs.setCamera(logicalName, connected, tagIds, dropped, frames);
@@ -69,9 +71,11 @@ public final class VisionIOPhotonVision implements VisionIO {
     int start = Math.max(0, results.size() - 32);
     dropped += start;
     var frames = new CameraFrame[results.size() - start];
+
     for (int i = start; i < results.size(); i++) {
       frames[i - start] = adapter.toFrame(results.get(i));
     }
+
     return frames;
   }
 
@@ -79,9 +83,11 @@ public final class VisionIOPhotonVision implements VisionIO {
   private Optional<CameraCalibration> readCalibration() {
     var matrix = camera.getCameraMatrix();
     var distortion = camera.getDistCoeffs();
+
     if (matrix.isEmpty() || distortion.isEmpty()) {
       return Optional.empty();
     }
+
     return Optional.of(new CameraCalibration(matrix.get(), distortion.get()));
   }
 

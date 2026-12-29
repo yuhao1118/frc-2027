@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import frc.robot.controls.DriverControls;
-import frc.robot.controls.DriverIO;
 import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.field.ReefGeometry.ReefSide;
 import frc.robot.robotstate.PowerState;
@@ -18,15 +16,17 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.subsystems.intake.IntakeConfig;
 import frc.robot.subsystems.power.PowerProfile;
-import frc.robot.superstructure.GameContext.Dpad;
+import frc.robot.superstructure.GameContext.AlgaeScoreTarget;
+import frc.robot.superstructure.GameContext.CoralLevel;
 import frc.robot.superstructure.GameContext.HeldPiece;
+import frc.robot.superstructure.GameContext.Intent;
 import frc.robot.superstructure.Superstructure.Goal;
 import frc.robot.superstructure.Superstructure.Status;
 import frc.robot.support.FakeArmIO;
 import frc.robot.support.FakeElevatorIO;
 import frc.robot.support.FakeIntakeIO;
+import java.util.EnumSet;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -57,6 +57,7 @@ class SuperstructureTest {
   @BeforeAll
   static void initializeHal() {
     assertTrue(HAL.initialize());
+
     // 未调用 TimedRobot.startCompetition() 时框架不公开机器人模式，这里显式通知初始化结束。
     DriverStationBackend.observeUserProgramStarting();
   }
@@ -70,9 +71,11 @@ class SuperstructureTest {
     config = ElevatorConfig.combatA();
     io.positionMeters = LOWER;
     elevator = new Elevator(io, config, RobotState::isEnabled);
+
     // 与实车一致：按键被处理之前，电梯的输入已经读过一次。
     elevator.readInputs();
     superstructure = new Superstructure(elevator);
+
     // 与 OpMode.start 相同：构图后交给默认调度器。第一个周期由各测试自己推进，
     // 这样验证复位流程的测试可以先设置复位状态。
     rootGraph = superstructure.buildRootGraph();
@@ -96,7 +99,6 @@ class SuperstructureTest {
   private void tick() {
     SimHooks.stepTiming(0.01);
     if (game != null) {
-      game.controls.update();
       game.arm.readInputs();
       game.intake.readInputs();
     }
@@ -133,8 +135,10 @@ class SuperstructureTest {
   @Test
   void requestReachesUpperThenHoldsThere() {
     superstructure.requestUpper();
+
     // 请求立即提交给动作状态，动作状态写入上位目标。
     runUntil(() -> io.targetMeters == UPPER, 5);
+
     assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
     assertEquals("MOVE_UPPER", superstructure.stateName());
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
@@ -144,6 +148,7 @@ class SuperstructureTest {
     runUntil(
         () -> "IDLE".equals(superstructure.stateName()),
         (int) Math.ceil(config.settleSeconds() / 0.01) + 5);
+
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertEquals(List.of("Superstructure/IDLE", "Elevator/Hold"), elevatorCommands());
     assertEquals(UPPER, io.targetMeters, 1e-9);
@@ -157,22 +162,12 @@ class SuperstructureTest {
     // 待处理请求尚未替换正在执行的请求。
     superstructure.requestLower();
     assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
+
     runUntil(() -> io.targetMeters == LOWER, 5);
+
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertEquals("MOVE_LOWER", superstructure.stateName());
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
-  }
-
-  // 在基础命令完成和图处理完成之间提交新目标，覆盖两者同一调度周期的情况。
-  @Test
-  void completingMoveDoesNotLoseNextRequest() {
-    superstructure.requestUpper();
-    runUntil(() -> io.targetMeters == UPPER, 5);
-    arriveAt(UPPER);
-    runUntil(() -> !elevatorCommands().contains("Elevator/MoveTo"), 30);
-    superstructure.requestLower();
-    runUntil(() -> io.targetMeters == LOWER, 5);
-    assertEquals(LOWER, io.targetMeters);
   }
 
   @Test
@@ -182,6 +177,7 @@ class SuperstructureTest {
 
     // 位置始终不动，推进到超时之后：输出为零，进入停止状态。
     tick((int) Math.ceil(config.timeoutSeconds() / 0.01) + 3);
+
     assertTrue(io.stopped);
     assertEquals("FAULT_LATCHED", superstructure.stateName());
     assertEquals(List.of("Superstructure/FAULT_LATCHED", "Elevator/Stop"), elevatorCommands());
@@ -189,6 +185,7 @@ class SuperstructureTest {
     // 新请求把电梯带回动作状态，输出恢复。
     superstructure.requestLower();
     runUntil(() -> io.targetMeters == LOWER, 10);
+
     assertFalse(io.stopped);
   }
 
@@ -202,19 +199,23 @@ class SuperstructureTest {
     // 复位期间按键被丢弃：一直停在等待状态，不下发位置目标，复位照常推进。
     assertEquals("IDLE", superstructure.stateName());
     assertTrue(Double.isNaN(io.targetMeters));
+
     int resetCallsSoFar = io.resetCalls;
     tick(3);
+
     assertEquals(resetCallsSoFar + 3, io.resetCalls, "复位期间每个周期都推进复位");
 
     // 复位完成后不会补执行复位期间按的键：等待状态保持当前位置。
     io.initialized = true;
     runUntil(() -> io.targetMeters == LOWER, 5);
+
     assertEquals("IDLE", superstructure.stateName());
     assertEquals(LOWER, io.targetMeters, 1e-9);
 
     // 复位完成后重新按键才执行。
     superstructure.requestUpper();
     runUntil(() -> io.targetMeters == UPPER, 5);
+
     assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
     assertEquals("MOVE_UPPER", superstructure.stateName());
     assertEquals(List.of("Elevator/MoveTo"), elevatorCommands());
@@ -235,10 +236,13 @@ class SuperstructureTest {
     io.resetTimedOut = false;
     superstructure.requestLower();
     runUntil(() -> "MOVE_LOWER".equals(superstructure.stateName()), 5);
+
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertEquals("MOVE_LOWER", superstructure.stateName());
+
     int resetCallsSoFar = io.resetCalls;
     tick(3);
+
     assertEquals(resetCallsSoFar + 3, io.resetCalls, "离开停止状态后每个周期都推进复位");
   }
 
@@ -247,6 +251,7 @@ class SuperstructureTest {
     superstructure.requestUpper();
     runUntil(() -> io.targetMeters == UPPER, 5);
     Scheduler.getDefault().cancel(rootGraph);
+
     assertTrue(io.stopped);
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertTrue(elevatorCommands().isEmpty());
@@ -258,6 +263,7 @@ class SuperstructureTest {
     runUntil(() -> io.targetMeters == UPPER, 5);
     setEnabled(false);
     tick();
+
     assertTrue(io.stopped);
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertTrue(elevatorCommands().isEmpty());
@@ -267,27 +273,39 @@ class SuperstructureTest {
   void eachRequestHasItsOwnStableCompletionAndLiveReadiness() {
     var old = superstructure.request(Goal.UPPER);
     var up = superstructure.request(Goal.UPPER);
+
     assertEquals(Status.SUPERSEDED, old.status());
     assertEquals("PENDING", up.blockedBy());
+
     tick(4);
     assertEquals("MOVING", up.blockedBy());
+
     arriveAt(UPPER);
     tick(2);
     arriveAt(LOWER);
     tick(2);
+
     assertFalse(up.ready());
+
     arriveAt(UPPER);
     runUntil(up::ready, 30);
+
     assertTrue(up.ready());
+
     arriveAt(LOWER);
     tick();
+
     assertTrue(up.succeeded());
     assertEquals("LEFT_TARGET", up.blockedBy());
+
     var next = superstructure.request(Goal.UPPER);
+
     assertFalse(next.ready());
     assertEquals("REPLACED", up.blockedBy());
+
     tick(3);
     Scheduler.getDefault().cancel(rootGraph);
+
     assertEquals(Status.CANCELLED, next.status());
     assertEquals("NO_ROOT", superstructure.request(Goal.UPPER).reason());
   }
@@ -299,11 +317,14 @@ class SuperstructureTest {
     var next = superstructure.request(Goal.LOWER);
     first.withdraw();
     tick(4);
+
     assertEquals(Status.CANCELLED, first.status());
     assertEquals(Status.RUNNING, next.status());
     assertEquals(LOWER, io.targetMeters);
+
     first.withdraw();
     tick(20);
+
     assertTrue(next.ready());
   }
 
@@ -312,22 +333,31 @@ class SuperstructureTest {
     io.initialized = false;
     tick();
     var rejected = superstructure.request(Goal.UPPER);
+
     assertEquals(Status.REJECTED, rejected.status());
     assertEquals("RESETTING", rejected.reason());
+
     io.initialized = true;
     tick(4);
+
     assertEquals(LOWER, io.targetMeters);
+
     var up = superstructure.request(Goal.UPPER);
     tick(5);
     io.connected = false;
     tick(3);
+
     assertEquals(Status.FAULT, up.status());
+
     io.connected = true;
     tick();
+
     assertEquals(Status.REJECTED, superstructure.request(Goal.LOWER).status());
     assertTrue(io.stopped);
+
     superstructure.requestLower();
     tick(5);
+
     assertFalse(io.stopped);
   }
 
@@ -335,6 +365,7 @@ class SuperstructureTest {
   void requestsAroundSettleAreNeverLost() {
     // 在稳定边界前后各探一拍，不假设框架如何安排父、子协程的唤醒顺序。
     int stableCycles = (int) Math.round(config.settleSeconds() / .01);
+
     for (int offset = -1; offset <= 2; offset++) {
       var up = superstructure.request(Goal.UPPER);
       runUntil(() -> io.targetMeters == UPPER, 6);
@@ -342,10 +373,13 @@ class SuperstructureTest {
       tick(stableCycles + offset);
       var next = superstructure.request(Goal.LOWER);
       runUntil(() -> io.targetMeters == LOWER, 6);
+
       assertEquals(LOWER, io.targetMeters);
       assertTrue(up.succeeded() || up.status() == Status.SUPERSEDED);
+
       arriveAt(LOWER);
       runUntil(next::ready, stableCycles + 6);
+
       assertTrue(next.ready());
     }
   }
@@ -357,6 +391,7 @@ class SuperstructureTest {
     var pending = superstructure.request(Goal.LOWER);
     io.connected = false;
     tick(4);
+
     assertFalse(moving.succeeded());
     assertEquals(Status.FAULT, pending.status());
     assertEquals("DISCONNECTED", pending.reason());
@@ -364,9 +399,10 @@ class SuperstructureTest {
   }
 
   private GameContext game;
+  private boolean connected = true;
+  private final EnumSet<Intent> held = EnumSet.noneOf(Intent.class);
   private final FakeArmIO swing = new FakeArmIO();
   private final FakeIntakeIO pickup = new FakeIntakeIO();
-  private final DriverIO.DriverIOInputs pad = new DriverIO.DriverIOInputs();
   private ReefContext reef = new ReefContext(ReefSide.LEFT, true, true, true, true);
 
   private void installGame() {
@@ -374,24 +410,7 @@ class SuperstructureTest {
     var power = new PowerState();
     var arm = new Arm(swing, ArmConfig.subzero(), RobotState::isEnabled, power);
     var intake = new Intake(pickup, IntakeConfig.subzero(), RobotState::isEnabled, power);
-    pad.connected = true;
-    var controls =
-        new DriverControls(
-            new DriverIO() {
-              @Override
-              public void updateInputs(DriverIOInputs input) {
-                input.connected = pad.connected;
-                input.a = pad.a;
-                input.b = pad.b;
-                input.rt = pad.rt;
-                input.lt = pad.lt;
-                input.rb = pad.rb;
-                input.y = pad.y;
-                input.back = pad.back;
-              }
-            },
-            Optional::empty);
-    game = new GameContext(arm, intake, controls, () -> reef, () -> true);
+    game = new GameContext(arm, intake, () -> connected, held::contains, () -> reef, () -> true);
     superstructure = new Superstructure(elevator, game);
     rootGraph = superstructure.buildRootGraph();
     Scheduler.getDefault().schedule(rootGraph);
@@ -400,9 +419,15 @@ class SuperstructureTest {
 
   private void followCommands(int count) {
     for (int i = 0; i < count; i++) {
-      if (!io.stopped) arriveAt(io.targetMeters);
-      if (!swing.stopped) swing.positionRad = swing.lastPivotTarget;
-      if (!pickup.stopped) pickup.positionRad = pickup.lastPivotTarget;
+      if (!io.stopped) {
+        arriveAt(io.targetMeters);
+      }
+      if (!swing.stopped) {
+        swing.positionRad = swing.lastPivotTarget;
+      }
+      if (!pickup.stopped) {
+        pickup.positionRad = pickup.lastPivotTarget;
+      }
       tick();
     }
   }
@@ -486,11 +511,11 @@ class SuperstructureTest {
   @Test
   void handoffContinuesOnBeamThenReefWaitDoesNotExpireOrJumpSides() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     followCommands(28);
     assertEquals("CORAL_GROUND_INTAKE", superstructure.stateName());
     pickup.linebreak = false;
-    pad.rt = false;
+    held.remove(Intent.GROUND_PICKUP);
     followCommands(30);
     assertEquals("CORAL_HANDOFF", superstructure.stateName());
     assertEquals(HeldPiece.CORAL_INTAKE, game.heldPiece());
@@ -500,7 +525,7 @@ class SuperstructureTest {
     assertEquals(HeldPiece.CORAL_ARM, game.heldPiece());
     assertEquals("CORAL_IDLE", superstructure.stateName());
     reef = new ReefContext(ReefSide.NEITHER, false, false, false, true);
-    pad.lt = true;
+    held.add(Intent.PREPARE_SCORE);
     followCommands(520);
     assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
@@ -520,7 +545,7 @@ class SuperstructureTest {
     followCommands(25);
     assertEquals(Arm.Side.RIGHT, game.side());
     assertTrue(superstructure.ready());
-    pad.rb = true;
+    held.add(Intent.CONFIRM_SCORE);
     followCommands(44);
     assertEquals("CORAL_AFTER_SCORE", superstructure.stateName());
     swing.rollerStatorCurrentAmps = 0;
@@ -532,13 +557,13 @@ class SuperstructureTest {
   @Test
   void releaseWithoutBeamAndDisableCannotInventMaterial() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     followCommands(6);
-    pad.rt = false;
+    held.remove(Intent.GROUND_PICKUP);
     followCommands(6);
     assertEquals(HeldPiece.NONE, game.heldPiece());
     assertEquals("CORAL_IDLE", superstructure.stateName());
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     followCommands(5);
     setEnabled(false);
     tick(4);
@@ -550,16 +575,16 @@ class SuperstructureTest {
   @Test
   void jamAndDriverDisconnectStopTheWholeGroup() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     followCommands(230);
     assertEquals("MATERIAL_TIMEOUT", superstructure.unavailableReason());
     assertTrue(io.stopped && swing.stopped && pickup.stopped);
-    pad.rt = false;
+    held.remove(Intent.GROUND_PICKUP);
     tick(4);
-    pad.a = true;
+    held.add(Intent.ARM_SOURCE);
     followCommands(8);
     assertEquals("CORAL_ARM_SOURCE", superstructure.stateName());
-    pad.connected = false;
+    connected = false;
     tick(4);
     assertEquals("DRIVER_DISCONNECTED", superstructure.unavailableReason());
     assertTrue(io.stopped && swing.stopped && pickup.stopped);
@@ -585,19 +610,19 @@ class SuperstructureTest {
   @Test
   void aCancelledActionCannotStealPowerOrRestartUntilRelease() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     tick(5);
     assertEquals(PowerProfile.ELEVATOR_UP, superstructure.powerIntent());
-    pad.b = true;
+    held.add(Intent.RETRACT);
     tick(3);
     assertEquals("CANCEL", superstructure.stateName());
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
-    pad.b = false;
+    held.remove(Intent.RETRACT);
     followCommands(60);
     assertEquals("CORAL_IDLE", superstructure.stateName());
-    pad.rt = false;
+    held.remove(Intent.GROUND_PICKUP);
     tick(3);
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     tick(4);
     assertEquals("CORAL_GROUND_INTAKE", superstructure.stateName());
   }
@@ -607,10 +632,10 @@ class SuperstructureTest {
     installGame();
     reef = ReefContext.invalid();
     game.confirm(HeldPiece.CORAL_ARM);
-    superstructure.requestDpad(Dpad.RIGHT);
+    superstructure.requestSelection(CoralLevel.L1, AlgaeScoreTarget.BARGE);
     followCommands(5);
     assertEquals(GameContext.CoralLevel.L1, game.coralLevel());
-    pad.lt = true;
+    held.add(Intent.PREPARE_SCORE);
     followCommands(30);
     assertEquals("CORAL_REVERSE_HANDOFF", superstructure.stateName());
     assertEquals(HeldPiece.CORAL_ARM, game.heldPiece());
@@ -618,7 +643,7 @@ class SuperstructureTest {
     followCommands(30);
     assertEquals("CORAL_PRE_TROUGH", superstructure.stateName());
     assertEquals(HeldPiece.CORAL_INTAKE, game.heldPiece());
-    pad.rb = true;
+    held.add(Intent.CONFIRM_SCORE);
     followCommands(5);
     assertEquals("CORAL_TROUGH", superstructure.stateName());
     assertTrue(pickup.rollerVolts > 0);
@@ -630,21 +655,20 @@ class SuperstructureTest {
 
   @ParameterizedTest
   @EnumSource(
-      value = Dpad.class,
-      names = {"LEFT", "DOWN"})
-  void placingWaitsForBackingAwayAndStopsFeedingWhenPoseIsLost(Dpad level) {
+      value = CoralLevel.class,
+      names = {"L3", "L2"})
+  void placingWaitsForBackingAwayAndStopsFeedingWhenPoseIsLost(CoralLevel level) {
     installGame();
     game.confirm(HeldPiece.CORAL_ARM);
     swing.rollerStatorCurrentAmps = 40;
-    superstructure.requestDpad(level);
+    superstructure.requestSelection(level, AlgaeScoreTarget.PROCESSOR);
     followCommands(6);
     reef = new ReefContext(ReefSide.LEFT, false, false, true, true);
-    pad.lt = true;
+    held.add(Intent.PREPARE_SCORE);
     followCommands(65);
     assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
-    if (level == Dpad.LEFT) assertEquals(GameContext.CoralLevel.L3, game.coralLevel());
-    else assertEquals(GameContext.CoralLevel.L2, game.coralLevel());
-    pad.rb = true;
+    assertEquals(level, game.coralLevel());
+    held.add(Intent.CONFIRM_SCORE);
     followCommands(55);
     assertEquals("CORAL_PLACE_SCORE", superstructure.stateName());
     assertEquals(Arm.RollerState.SLOW_OUT, game.arm.lastRoller());
@@ -668,24 +692,24 @@ class SuperstructureTest {
   void sideChangeOverridesTheNextReefChoiceOnceAndManualCancelKeepsMaterial() {
     installGame();
     game.confirm(HeldPiece.CORAL_ARM);
-    pad.back = true;
+    held.add(Intent.CHANGE_SIDE);
     followCommands(90);
     assertEquals(Arm.Side.RIGHT, game.side());
     assertEquals("CORAL_IDLE", superstructure.stateName());
-    pad.back = false;
+    held.remove(Intent.CHANGE_SIDE);
     tick(3);
-    pad.lt = true;
+    held.add(Intent.PREPARE_SCORE);
     followCommands(45);
     assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
     assertEquals(Arm.Side.RIGHT, game.side());
-    pad.b = true;
+    held.add(Intent.RETRACT);
     followCommands(5);
     assertEquals("CANCEL", superstructure.stateName());
-    pad.b = false;
-    pad.lt = false;
+    held.remove(Intent.RETRACT);
+    held.remove(Intent.PREPARE_SCORE);
     followCommands(75);
     assertEquals(HeldPiece.CORAL_ARM, game.heldPiece());
-    pad.lt = true;
+    held.add(Intent.PREPARE_SCORE);
     followCommands(40);
     assertEquals(Arm.Side.LEFT, game.side());
     assertEquals("CORAL_PREPARE_SCORE", superstructure.stateName());
@@ -694,30 +718,30 @@ class SuperstructureTest {
   @Test
   void modeChangesWhileMovingRetractFirstThenAllowGroundAlgaeAndProcessor() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     tick(5);
     superstructure.requestModeToggle();
     tick(3);
     assertEquals("CANCEL", superstructure.stateName());
     assertEquals(GameContext.Mode.CORAL, game.mode());
-    pad.rt = false;
+    held.remove(Intent.GROUND_PICKUP);
     followCommands(65);
     assertEquals("ALGAE_IDLE", superstructure.stateName());
-    superstructure.requestDpad(Dpad.LEFT);
+    superstructure.requestSelection(CoralLevel.L3, AlgaeScoreTarget.PROCESSOR);
     followCommands(6);
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     followCommands(60);
     assertEquals("ALGAE_GROUND", superstructure.stateName());
     swing.rollerStatorCurrentAmps = 42;
     followCommands(55);
     assertEquals("ALGAE_REST", superstructure.stateName());
     assertEquals(HeldPiece.ALGAE_ARM, game.heldPiece());
-    pad.rt = false;
+    held.remove(Intent.GROUND_PICKUP);
     followCommands(4);
-    pad.lt = true;
+    held.add(Intent.PREPARE_SCORE);
     followCommands(45);
     assertEquals("ALGAE_PRE_PROCESSOR", superstructure.stateName());
-    pad.rb = true;
+    held.add(Intent.CONFIRM_SCORE);
     followCommands(25);
     assertEquals("ALGAE_SCORE_PROCESSOR", superstructure.stateName());
     assertTrue(game.arm.lastRoller().isScoring());
@@ -730,7 +754,7 @@ class SuperstructureTest {
   @Test
   void losingLiftFeedbackImmediatelyStopsTheOtherTwoMechanisms() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     tick(6);
     assertTrue(pickup.rollerVolts < 0);
     io.connected = false;
@@ -747,7 +771,7 @@ class SuperstructureTest {
   @Test
   void interruptedSelectionDoesNotCommitOnFault() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     tick(5);
     superstructure.requestModeToggle();
     tick(3);
@@ -762,14 +786,14 @@ class SuperstructureTest {
   @Test
   void holdingCancelKeepsOneSafeStateUntilRelease() {
     installGame();
-    pad.rt = true;
+    held.add(Intent.GROUND_PICKUP);
     tick(5);
-    pad.b = true;
-    pad.rt = false;
+    held.add(Intent.RETRACT);
+    held.remove(Intent.GROUND_PICKUP);
     followCommands(75);
     assertEquals("CANCEL", superstructure.stateName());
     assertTrue(superstructure.ready());
-    pad.b = false;
+    held.remove(Intent.RETRACT);
     followCommands(6);
     assertEquals("CORAL_IDLE", superstructure.stateName());
   }

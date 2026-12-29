@@ -3,7 +3,7 @@
 package frc.robot.robotstate;
 
 import frc.robot.robotstate.GamePieceState.Source;
-import frc.robot.subsystems.drive.DriveStateSnapshot;
+import frc.robot.robotstate.PoseState.Snapshot;
 import java.util.List;
 import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.Logger;
@@ -36,7 +36,9 @@ public final class GamePieceStateFixture {
   public static void main(String[] args) throws Exception {
     String mode = args[0];
     String simLogPath = args[1];
+
     HAL.initialize();
+
     // 刷新 HAL 的 DS 缓存，初始化系统状态采样。
     DriverStationSim.setDsAttached(true);
     DriverStationSim.setEnabled(false);
@@ -61,6 +63,7 @@ public final class GamePieceStateFixture {
     var inputs = new FixtureInputs();
     var poseState = new PoseState(Timer::getTimestamp);
     var state = new GamePieceState(poseState, createSources(inputs));
+
     runCycles(inputs, poseState, state, true);
   }
 
@@ -73,6 +76,7 @@ public final class GamePieceStateFixture {
     var inputs = new FixtureInputs();
     var poseState = new PoseState(Timer::getTimestamp);
     var state = new GamePieceState(poseState, createSources(inputs));
+
     runCycles(inputs, poseState, state, false);
   }
 
@@ -83,23 +87,29 @@ public final class GamePieceStateFixture {
       if (i > 0) {
         Logger.AdvancedHooks.invokePeriodicBeforeUser();
       }
+
       if (sim) {
         setScenario(inputs, i);
       }
+
       Logger.processInputs(FIXTURE_INPUT_KEY, inputs);
+
       // 与生产一致：先有本周期的位姿，再更新道具状态。
       poseState.accept(poseSnapshot(robotPose(inputs)));
       state.update();
       Logger.recordOutput("Fixture/RobotPose", new Pose3d(robotPose(inputs)));
       Logger.AdvancedHooks.invokePeriodicAfterUser(0, 0);
+
       if (sim) {
         Timer.delay(0.02);
       }
     }
+
     if (sim) {
       Logger.AdvancedHooks.invokePeriodicBeforeUser();
       Logger.AdvancedHooks.invokePeriodicAfterUser(0, 0);
     }
+
     Logger.end();
   }
 
@@ -124,9 +134,9 @@ public final class GamePieceStateFixture {
   }
 
   // 把场景里的机器人位姿发布成一份位姿状态快照。
-  static DriveStateSnapshot poseSnapshot(Pose2d pose) {
-    return new DriveStateSnapshot(
-        pose, new ChassisVelocities(), 0, true, true, pose, DriveStateSnapshot.Quality.VISION);
+  static Snapshot poseSnapshot(Pose2d pose) {
+    return new Snapshot(
+        pose, new ChassisVelocities(), 0, true, true, pose, PoseState.Quality.VISION);
   }
 
   static Pose2d robotPose(FixtureInputs inputs) {
@@ -142,6 +152,7 @@ public final class GamePieceStateFixture {
   /** 按阶段设置机器人位姿、机构状态与道具局部快照（出现/持有/释放）。 */
   static void setScenario(FixtureInputs inputs, int cycle) {
     int phase = cycle / 50;
+
     switch (phase) {
       case 0 -> {
         inputs.robotX = 0;
@@ -149,6 +160,7 @@ public final class GamePieceStateFixture {
         inputs.robotYawRadians = 0;
         inputs.elevatorHeightMeters = 0.0;
         inputs.armAngleRadians = 0;
+
         inputs.coralPieces = new Pose3d[0];
         inputs.algaePieces = new Pose3d[0];
         inputs.fuelSourceAPieces = new Pose3d[0];
@@ -160,6 +172,7 @@ public final class GamePieceStateFixture {
         inputs.robotYawRadians = Math.PI / 2;
         inputs.elevatorHeightMeters = 0.5;
         inputs.armAngleRadians = Math.toRadians(15);
+
         inputs.coralPieces =
             new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())};
         inputs.algaePieces = new Pose3d[0];
@@ -172,6 +185,7 @@ public final class GamePieceStateFixture {
         inputs.robotYawRadians = Math.toRadians(45);
         inputs.elevatorHeightMeters = 0.8;
         inputs.armAngleRadians = Math.toRadians(30);
+
         inputs.coralPieces =
             new Pose3d[] {new Pose3d(new Translation3d(0.1, 0, 0), new Rotation3d())};
         inputs.algaePieces =
@@ -185,6 +199,7 @@ public final class GamePieceStateFixture {
         inputs.robotYawRadians = Math.PI;
         inputs.elevatorHeightMeters = 1.0;
         inputs.armAngleRadians = Math.toRadians(45);
+
         inputs.coralPieces = new Pose3d[0];
         inputs.algaePieces =
             new Pose3d[] {new Pose3d(new Translation3d(0, 0.1, 0), new Rotation3d())};
@@ -198,6 +213,7 @@ public final class GamePieceStateFixture {
         inputs.robotYawRadians = Math.PI / 2;
         inputs.elevatorHeightMeters = 0.6;
         inputs.armAngleRadians = Math.toRadians(20);
+
         inputs.coralPieces = new Pose3d[0];
         inputs.algaePieces = new Pose3d[0];
         inputs.fuelSourceAPieces =
@@ -214,6 +230,7 @@ public final class GamePieceStateFixture {
         inputs.robotYawRadians = 0;
         inputs.elevatorHeightMeters = 0.2;
         inputs.armAngleRadians = Math.toRadians(5);
+
         inputs.coralPieces = new Pose3d[0];
         inputs.algaePieces = new Pose3d[0];
         inputs.fuelSourceAPieces = new Pose3d[0];

@@ -7,6 +7,7 @@ package frc.robot.superstructure;
 final class <Name>Graph {
   private final XxxMechanism mechanism;
   private final XxxContext context;
+
   // 根图：进入状态时由它记录状态名。
   private final Superstructure root;
 
@@ -26,9 +27,11 @@ final class <Name>Graph {
             mechanism.hold().until(context::hasPending).named("Superstructure/IDLE"));
     State stepOne = machine.addState(mechanism.moveTo(XxxConstants.STEP_ONE_TARGET));
     State stepTwo = machine.addState(mechanism.moveTo(XxxConstants.STEP_TWO_TARGET));
+
     idle.onEnter(() -> root.enterState("IDLE"));
     stepOne.onEnter(() -> root.enterState("STEP_ONE"));
     stepTwo.onEnter(() -> root.enterState("STEP_TWO"));
+
     // 离开能收到请求的状态时提交请求。until 和 when 的条件只做判断、不改状态：
     // 框架会重复读取同一个条件，所以提交这类动作放在状态的退出回调里。
     idle.onExit(context::commit);
@@ -44,12 +47,15 @@ final class <Name>Graph {
           // 按已提交的请求选出动作状态
           return stepOne;
         };
+
     idle.switchTo(requestedStep).whenComplete();
     stepOne.switchTo(idle).whenComplete();
-    stepOne.switchTo(requestedStep).when(context::hasPending);   // 动作中来了新请求，立即改目标
+    stepOne.switchTo(requestedStep).when(context::hasPending); // 动作中来了新请求，立即改目标
     stepTwo.switchTo(idle).whenComplete();
+
     // 停止状态在有新请求时结束，回到入口状态。
     stopped.switchTo(idle).whenComplete();
+
     return idle;
   }
 }

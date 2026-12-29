@@ -21,6 +21,7 @@ public final class ControlsAssembly {
     if (mode == Mode.REPLAY) {
       return new DriverIO() {};
     }
-    return new DriverIOGamepad(0, variant == RobotVariant.SUBZERO);
+
+    return new DriverIOGamepad(0, variant);
   }
 }

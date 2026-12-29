@@ -9,12 +9,14 @@
 ```text
 frc/robot/
 ├── subsystems/<name>/              Name(Mechanism) + Config + Assembly + IO，基础动作工厂
-├── commands/<module>/              复杂且可复用的单机构算法
+├── commands/{drive,lights}/        驾驶、辅助、寻路命令与灯效装饰器
+├── pathplanning/                   路线输入、规划、跟随与执行检查
 ├── superstructure/                 唯一的上层状态机根图：状态、转移、请求上下文
-├── lib/                            各机构共用、和赛题无关的代码：复位类、仿真用的硬限位
+├── lib/                            设备复位、CTRE 限流与视觉帧等共用代码
 ├── opmode/{auto,teleop,utility}/   管理根图与本模式的命令
 ├── controls/                       手柄输入记录与 Trigger 绑定
-└── field/ …                         与现状相同
+├── field/                          场地几何、布局与换边
+└── robotstate/                     跨模块共用的最新状态
 ```
 
 每个机构一个包，下表里的 `Name` 指机构类，例如 `Slide`。
@@ -22,7 +24,8 @@ frc/robot/
 | 位置 | 负责 | 不负责 |
 | --- | --- | --- |
 | `subsystems/<name>/` 里的 `Name` | 持有 IO 与 Config；实现 `Mechanism`；用 `Mechanism.run(...)` 提供返回 `Command` 的基础命令，每周期怎么动、到位、超时和故障判断都写在命令里；另提供上层流程要读的状态查询 | 跨机构顺序、上层分支、按钮绑定 |
-| `commands/<module>/` | 复杂且可复用的单机构算法；由绑定、OpMode 或自动工厂直接构造 | 两行就能写完的转发、跨机构协调 |
+| `commands/` | 由绑定或 OpMode 选用的可复用动作，负责资源占用和退出清理 | 只改名转发、跨机构协调 |
+| [pathplanning/](../../src/main/java/frc/robot/pathplanning/AGENTS.md) | 共用的寻路与跟随算法 | 练习门序、按钮和赛题决策 |
 | `superstructure/` | 持有机构，在 `buildRootGraph()` 里把各条流程装配成唯一的上层状态机；每条流程在自己的文件里直接用状态机写出状态、转移和完成条件 | 访问 IO、读取按钮；不为状态另建枚举或映射表 |
 | `opmode/` | `start` 时构图并调度，`end` 时只取消该根图。在具体自动 OpMode 里编排路线 | 安装按钮绑定、定义机构流程、直接控制机构 |
 | `controls/` | 在 [ControlBindings.install](../../src/main/java/frc/robot/controls/ControlBindings.java) 安装默认驾驶与按钮绑定，用已记录的输入提交请求 | 直接操作硬件、定义上层状态转移 |
@@ -63,6 +66,7 @@ flowchart TB
 - **默认命令**：hold、stop 这类默认命令在 RobotContainer 构造机构的阶段安装，优先级取 `Command.LOWEST_PRIORITY`。
   - 在运行中的命令或 OpMode 里设置默认命令，只在它活跃期间生效，退出后恢复原设置，所以不放进去。
   - 停止还是保持，按机构需要决定。电梯没有默认命令：状态之间交接不停输出，到位后由 TalonFX 继续保持目标。
+- **原生菜单**在所有场地发布相同的选项，按模式和名称共同查找。实车、SIM 与 REPLAY 共用注解注册。[单点练习](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java)和[三桩练习](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)用 `@Autonomous` 注册，前缀 `Practice` 表示练习，`Real` 留给正式赛题。选中时预览，启动后调度一个持有 Drive 的命令。
 - **绑定的作用域按创建时的机器人模式确定**：默认命令和按钮绑定必须在初始化阶段（`Robot` 构造、`RobotContainer` 装配）创建。此时框架把 DS 模式屏蔽为未知，绑定得到全局作用域；使能后创建的绑定只属于当时的模式，离开该模式时会被移除。
 - **OpMode 生命周期**：`Superstructure` 对象长期存在，每次 `OpMode.start` 调一次 `buildRootGraph()`，得到新的根图实例并交给 `Scheduler.getDefault()` 调度。
   - 框架在机器人从禁用转为使能时调用 `start()`，转回禁用时调用 `end()`，所以每次使能都会得到一张新的根图。

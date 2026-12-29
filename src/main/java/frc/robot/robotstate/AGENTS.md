@@ -6,7 +6,7 @@
 
 | 类 | 内容 | 生产方 | 消费方 | 日志 |
 | --- | --- | --- | --- | --- |
-| `PoseState` | 位姿、速度、定位健康状态和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | 底盘命令、`ControlBindings`、`AutoFactory`、灯效、`GamePieceState`、SubZero 的 Reef 许可 | `RobotState/Pose/*` |
+| `PoseState` | 位姿、速度、定位健康状态和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | [Navigator](../pathplanning/Navigator.java)、直接对位、底盘命令、`ControlBindings`、灯效、`GamePieceState`、SubZero 的 Reef 几何与选侧 | `RobotState/Pose/*` |
 | [PowerState](PowerState.java) | 动作意图、生效档位、原因、电压、正向供电合计和完整性 | 调度后 [PowerManager.publishState()](../subsystems/power/PowerManager.java) 调用 `accept` 发布一次 | [Drive.writeOutputs()](../subsystems/drive/Drive.java)、[Elevator.writeOutputs()](../subsystems/elevator/Elevator.java) 及已装配的手臂、intake 读取 `getProfile()` | `RobotState/Power/*` |
 | `HealthState` | 定位、电梯、相机、遥控手柄异常，SubZero 机构故障及已装配电机的[启动限流故障](../../../../../../docs/reference/logging.md#启动限流故障) | `afterScheduler` 末尾读取本周期已有快照，每周期更新，变化才记录 | 驾驶端摘要，代码用 `getIssues()` 读取，不参与控制 | `RobotState/Health/Issues` |
 | `GamePieceState` | 场地坐标道具。SubZero 按持料和组件挂点发布 Coral、Algae，未持有时为空 | 容器每周期在输出阶段调用 `update()`，从 `PoseState` 取当前位姿 | 目前只有 AdvantageScope 显示；代码里用 `getPieces(key)` 读取 | `RobotState/GamePieces/<key>` |
@@ -20,7 +20,7 @@
 - 发布用一个方法，每周期调用一次。来源能主动推送时用 `accept(快照)`；来源只能被读取时用 `update()`，由状态类从构造时注入的供应者取数。
 - 读取用 `get...()`、`is...()` 一类的方法，返回最新一份的值或不可变副本。读取不改变状态，也不触发计算来源。
 - 日志在发布时记录，放在 `RobotState/<状态名>/` 下。通常每周期一条，`HealthState` 等按变化记录的字段以[日志契约](../../../../../../docs/reference/logging.md)为准。日志键改名时同步 AdvantageScope 布局和文档。
-- 快照类型定义在生产方的包里，例如 `DriveStateSnapshot` 在 `subsystems/drive/`。状态类不定义生产方的数据。
+- 发布和读取共用同一份快照。仅用于状态发布的数据放在对应状态类里，例如 `PoseState.Snapshot`。生产方已有合用的结果类型时直接传入。
 
 ## 使用方式
 
@@ -28,12 +28,7 @@
 
 ```java
 public void publishState() {
-  var current = poseEstimator.current();
-  poseState.accept(
-      new DriveStateSnapshot(
-          current.pose(), current.velocity(), current.timestamp(),
-          poseEstimator.healthy(), poseEstimator.precise(),
-          poseEstimator.odometryPose(), current.quality()));
+  poseState.accept(poseEstimator.current());
 }
 ```
 
@@ -46,7 +41,8 @@ public TeleopDrive(Drive drive, PoseState poseState, Supplier<DriveRequest> requ
   // …
 }
 
-drive.runVelocity(DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation()));
+var robotVelocity = request.velocityIn(drive.driveModel(), poseState.getRotation());
+drive.runVelocity(robotVelocity);
 ```
 
 ## 新增一个全局状态
@@ -64,8 +60,8 @@ drive.runVelocity(DriveCommands.robotRelative(request, drive.driveModel(), poseS
 ## 改动后验证
 
 - 增删状态或改变发布时机时，同步上方清单、[架构数据流](../../../../../../ARCHITECTURE.md)和[日志契约](../../../../../../docs/reference/logging.md)中受影响的部分。按实际调用核对生产方和消费方。
-- 改 `PowerState` 时检查 `PowerManagerTest` 及 `RobotContainerTest`。改 `HealthState` 时检查 `HealthStateTest`，机构故障接入见 `RobotContainerTest`。
-- 改 `PoseState`：跑 `PoseStateTest`、`DriveStatePublishTest`，以及读取位姿的 `RobotContainerTest`、`DriveAssistTest`、`FollowTrajectoryTest`、`VisionTest`。
+- 改 `PowerState` 时检查 `PowerManagerTest` 及 `RobotContainerTest`。改 `HealthState` 时检查 `RobotContainerTest` 的故障摘要、恢复和各电机限流读回。
+- 改 `PoseState`：跑 `PoseStateTest`、`DriveStatePublishTest`，以及读取位姿的 `RobotContainerTest`、`DriveAssistTest`、`NavigatorTest`、`VisionTest`。
 - 改 `GamePieceState`：跑 `GamePieceStateTest`，其中包含 SIM 记录与 REPLAY 恢复的一致性检查。
 - 改 `RobotComponentState`：跑 `RobotComponentStateTest`。
 - 改日志键：同步 `dashboards/advantagescope/` 的布局和 `docs/reference/logging.md`。

@@ -15,6 +15,7 @@ import org.wpilib.util.Alert;
 public final class TalonFXLimitWriter implements AutoCloseable {
   private static final double TIMEOUT_SECONDS = 0.050;
   private static final int MAX_ATTEMPTS = 5;
+
   private final ExecutorService worker;
 
   public TalonFXLimitWriter() {
@@ -48,10 +49,12 @@ public final class TalonFXLimitWriter implements AutoCloseable {
     private final CurrentLimitsConfigs baseline = new CurrentLimitsConfigs();
     private final Function<CurrentLimitsConfigs, StatusCode> writeGroup;
     private final Alert alert;
+
     // 正无穷表示原配置未启用上限，NaN 表示未知。
     private final double original;
     private double target;
     private double confirmed;
+
     // 失去确认后，最多只能写入两种可能值中更紧的那个。
     private OptionalDouble faultLimit = OptionalDouble.empty();
     private int failedAttempts;
@@ -79,13 +82,18 @@ public final class TalonFXLimitWriter implements AutoCloseable {
               "Check current limits and CAN connection.",
               Alert.Level.HIGH);
       var code = read.apply(baseline);
-      if (code == StatusCode.RxTimeout) code = read.apply(baseline);
+
+      if (code == StatusCode.RxTimeout) {
+        code = read.apply(baseline);
+      }
+
       if (code.isOK()) {
         original = baselineLimit();
         status = "BASELINE";
       } else {
         original = Double.NaN;
         status = TalonFXPower.BASELINE_FAILURE_PREFIX + code.name();
+
         // AdvantageScope 只显示告警正文，设备标识也要写在这里。
         alert.setText(
             "TalonFX "
@@ -95,35 +103,57 @@ public final class TalonFXLimitWriter implements AutoCloseable {
                 + "). Limit updates blocked.");
         alert.set(true);
       }
+
       target = original;
       confirmed = original;
     }
 
     private double baselineLimit() {
-      if (!baseline.SupplyCurrentLimitEnable) return Double.POSITIVE_INFINITY;
+      if (!baseline.SupplyCurrentLimitEnable) {
+        return Double.POSITIVE_INFINITY;
+      }
+
       return baseline.SupplyCurrentLimit;
     }
 
     void request(OptionalDouble cap) {
-      if (!online || Double.isNaN(original)) return;
+      if (!online || Double.isNaN(original)) {
+        return;
+      }
+
       double next = Math.min(original, cap.orElse(original));
+
       if (next != target) {
         target = next;
         generation++;
       }
+
       if (target == confirmed || blockedByFault()) {
         latest = null;
         return;
       }
-      if (latest == null || latest.amps() != target) latest = new Target(target, resetCount);
+
+      if (latest == null || latest.amps() != target) {
+        latest = new Target(target, resetCount);
+      }
+
       // 一次任务只做一次写入。收到失败结果后，下一次输出才把重试排到队尾。
-      if (inFlight == null) inFlight = worker.submit(this::writeLatest);
+      if (inFlight == null) {
+        inFlight = worker.submit(this::writeLatest);
+      }
     }
 
     private boolean blockedByFault() {
-      if (faultLimit.isEmpty()) return false;
+      if (faultLimit.isEmpty()) {
+        return false;
+      }
+
       double ceiling = faultLimit.getAsDouble();
-      if (target > ceiling) return true;
+
+      if (target > ceiling) {
+        return true;
+      }
+
       return target == ceiling && failedAttempts >= MAX_ATTEMPTS;
     }
 
@@ -138,8 +168,10 @@ public final class TalonFXLimitWriter implements AutoCloseable {
         inputs.limitStatus[index] = status;
         return;
       }
+
       collectResult();
       boolean disabledAfterFailure = faultLimit.isPresent() && nowDisabled && !disabled;
+
       if (online != connected || rebooted || disabledAfterFailure) {
         resetCount++;
         latest = null;
@@ -148,8 +180,12 @@ public final class TalonFXLimitWriter implements AutoCloseable {
         failedAttempts = 0;
         lockedUntilResync = false;
         status = "RESYNC";
-        if (!connected) status = "DISCONNECTED";
+
+        if (!connected) {
+          status = "DISCONNECTED";
+        }
       }
+
       online = connected;
       disabled = nowDisabled;
       alert.set(!online || lockedUntilResync || blockedByFault());
@@ -161,20 +197,33 @@ public final class TalonFXLimitWriter implements AutoCloseable {
     }
 
     private void collectResult() {
-      if (inFlight == null || !inFlight.isDone()) return;
+      if (inFlight == null || !inFlight.isDone()) {
+        return;
+      }
+
       Result result = inFlight.resultNow();
       inFlight = null;
-      if (result == null || result.target().resetCount() != resetCount) return;
+
+      if (result == null || result.target().resetCount() != resetCount) {
+        return;
+      }
+
       status = result.status();
       durationMs = result.durationMs();
       double written = result.target().amps();
+
       if (result.ok()) {
         confirmed = written;
         failedAttempts = 0;
         faultLimit = OptionalDouble.empty();
-        if (lockedUntilResync) faultLimit = OptionalDouble.of(written);
+
+        if (lockedUntilResync) {
+          faultLimit = OptionalDouble.of(written);
+        }
+
         return;
       }
+
       recordFailure(written);
     }
 
@@ -186,24 +235,38 @@ public final class TalonFXLimitWriter implements AutoCloseable {
         lockedUntilResync = true;
       } else {
         // 只统计实际写入。排队时换目标、撤回请求都不消耗尝试次数。
-        if (faultLimit.isEmpty() || faultLimit.getAsDouble() != written) failedAttempts = 0;
+        if (faultLimit.isEmpty() || faultLimit.getAsDouble() != written) {
+          failedAttempts = 0;
+        }
+
         faultLimit = OptionalDouble.of(written);
         failedAttempts++;
-        if (failedAttempts >= MAX_ATTEMPTS) lockedUntilResync = true;
+
+        if (failedAttempts >= MAX_ATTEMPTS) {
+          lockedUntilResync = true;
+        }
       }
+
       confirmed = Double.NaN;
     }
 
     /** 唯一的后台入口。恢复原组时连同原来的使能标志一起恢复。 */
     private Result writeLatest() {
       Target writing = latest;
-      if (writing == null) return null;
+
+      if (writing == null) {
+        return null;
+      }
+
       long start = System.nanoTime();
+
       try {
         var group = baseline.clone();
+
         if (writing.amps() != original) {
           group.withSupplyCurrentLimitEnable(true).withSupplyCurrentLimit(writing.amps());
         }
+
         var code = writeGroup.apply(group);
         return new Result(writing, code.isOK(), code.name(), (System.nanoTime() - start) / 1e6);
       } catch (RuntimeException failure) {

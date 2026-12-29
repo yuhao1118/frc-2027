@@ -3,6 +3,7 @@
 package frc.robot.subsystems.drive;
 
 import frc.robot.lib.hardware.ctre.TalonFXPower;
+import java.util.Arrays;
 import java.util.OptionalDouble;
 import org.littletonrobotics.junction.AutoLog;
 import org.wpilib.math.geometry.Pose2d;
@@ -18,12 +19,13 @@ public interface DriveIO extends AutoCloseable {
     // 供电数组顺序为前四行走、后四转向，组内为 FL/FR/BL/BR。
     public DriveIOInputs() {
       super(8);
+      Arrays.fill(controlMode, "Unknown");
+      Arrays.fill(feedbackStatus, "Missing");
     }
 
     public boolean connected;
     public boolean odometryValid;
     public boolean deviceReset;
-    public String backend = "NoHardware";
     public double timestampSeconds;
     public double odometryPeriodSeconds;
     public double odometryFrequencyHz;
@@ -35,15 +37,23 @@ public interface DriveIO extends AutoCloseable {
     public SwerveModulePosition[] modulePositions = new SwerveModulePosition[0];
     public SwerveModuleVelocity[] moduleVelocities = new SwerveModuleVelocity[0];
     public SwerveModuleVelocity[] moduleTargets = new SwerveModuleVelocity[0];
+
+    // 每个量均按行走四轮、转向四轮排列。闭环单位由实际模式决定，扭矩电流有正负。
+    public double[] torqueCurrentAmps = new double[8];
+    public double[] closedLoopReference = new double[8];
+    public double[] closedLoopError = new double[8];
+    public String[] controlMode = new String[8];
+
+    // 每台电机按扭矩电流、参考、误差、控制模式连续记录四项。时间戳用于检查各项新鲜度。
+    public double[] feedbackTimestampSeconds = new double[32];
+    public double[] feedbackFrequencyHz = new double[32];
+    public String[] feedbackStatus = new String[32];
     public double[] driveVolts = new double[4];
     public double[] steerVolts = new double[4];
     public double[] driveCurrentAmps = new double[4];
     public double[] steerCurrentAmps = new double[4];
 
-    /** 低频缓存的温度（°C）与 CAN 占用率（0..1），独立于原始批次。 */
-    public double[] driveTemperatureCelsius = new double[4];
-
-    public double[] steerTemperatureCelsius = new double[4];
+    // CAN 状态每 0.2 秒读取一次。
     public double canBusUtilization;
     public int canReceiveErrors;
     public int canTransmitErrors;
@@ -58,24 +68,87 @@ public interface DriveIO extends AutoCloseable {
     public double[] sampleAnglesRadians = new double[0];
     public double[] sampleDriveRotorRotations = new double[0];
     public double[] sampleSteerRotations = new double[0];
+
+    /** 每个样本按四角依次记录转子、转向，最后是陀螺仪。时间戳已转 WPILib 秒。 */
     public double[] sampleSignalTimestamps = new double[0];
 
-    /** 每样本四个驱动转子 + 四个转向 + 一个陀螺缓存时间戳，已转 WPILib 秒。 */
+    /** 每个样本独立检查原始信号状态和对时。定位有效也可能缺标定读数。 */
     public boolean[] sampleRawValid = new boolean[0];
 
     public double phoenixClockOffsetSeconds;
-    public double nativeTimestampSeconds;
     public boolean[] sampleValid = new boolean[0];
     public int droppedSamples;
-    public int malformedSamples;
     public double batteryVolts = 12;
+
+    // 设备装配时已经读到实频，响应试验开始时核对一次。
+    boolean feedbackRatesReady() {
+      for (int i = 0; i < feedbackFrequencyHz.length; i += 4) {
+        if (!(feedbackFrequencyHz[i] >= 100
+            && feedbackFrequencyHz[i + 1] >= 100
+            && feedbackFrequencyHz[i + 2] >= 100
+            && feedbackFrequencyHz[i + 3] >= 50)) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    /** 响应试验先等反馈到齐，闭环切换完成后再核对八台电机的实际电压模式。 */
+    boolean closedLoopReady(double now, boolean checkMode) {
+      if (!feedbackValid(now)) {
+        return false;
+      }
+      if (!checkMode) {
+        return true;
+      }
+
+      for (int i = 0; i < 4; i++) {
+        String drive = controlMode[i];
+        String steer = controlMode[i + 4];
+
+        if (!"VelocityVoltage".equals(drive) && !"VelocityVoltageFOC".equals(drive)) {
+          return false;
+        }
+        if (!"PositionVoltage".equals(steer) && !"PositionVoltageFOC".equals(steer)) {
+          return false;
+        }
+      }
+
+      return true;
+    }
+
+    /** 响应试验要求八台设备都能给出近期闭环反馈。 */
+    public boolean feedbackValid(double now) {
+      for (var wheel : moduleVelocities) {
+        if (!Double.isFinite(wheel.velocity) || !Double.isFinite(wheel.angle.getRadians())) {
+          return false;
+        }
+      }
+
+      for (int i = 0; i < 32; i++) {
+        double age = now - feedbackTimestampSeconds[i];
+
+        if (!"OK".equals(feedbackStatus[i]) || !(age >= -.02 && age <= .06)) {
+          return false;
+        }
+      }
+
+      for (int i = 0; i < 8; i++) {
+        if (!Double.isFinite(torqueCurrentAmps[i])
+            || !Double.isFinite(closedLoopReference[i])
+            || !Double.isFinite(closedLoopError[i])) {
+          return false;
+        }
+      }
+
+      return true;
+    }
   }
 
   default void setSupplyLimits(OptionalDouble drive, OptionalDouble steer) {}
 
   default void updateInputs(DriveIOInputs inputs) {}
-
-  default void setVelocity(ChassisVelocities velocity) {}
 
   default void setModuleTargets(SwerveModuleVelocity[] targets, double[] forceX, double[] forceY) {}
 

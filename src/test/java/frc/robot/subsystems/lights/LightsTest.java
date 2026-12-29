@@ -12,6 +12,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
@@ -25,6 +26,7 @@ class LightsTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+
     // 占用机构的命令只能在机器人使能时调度；显式通知框架初始化结束。
     DriverStationBackend.observeUserProgramStarting();
   }
@@ -35,6 +37,7 @@ class LightsTest {
     for (var p : List.of(LightsConfig.combatA())) {
       var time = new AtomicReference<>(0.0);
       var io = new LightsIOSim(p);
+
       try (var lights = new Lights(io, p, time::get)) {
         var base =
             lights.submit(
@@ -64,12 +67,16 @@ class LightsTest {
                     () -> 0,
                     .1,
                     false));
+
         assertEquals("fault", lights.winner("onboard"));
         assertEquals("a-action", lights.winner("left"));
+
         a.close();
         assertEquals("z-action", lights.winner("left"));
+
         fault.close();
         z.close();
+
         assertEquals("base", lights.winner("onboard"));
 
         var lease =
@@ -78,13 +85,16 @@ class LightsTest {
         time.set(.2);
         lights.readInputs();
         lights.render();
+
         assertEquals("base", lights.winner("right"));
+
         lease.close();
         base.close();
       }
     }
   }
 
+  @Tag("state")
   @Test
   void progressCanFallFullDoesNotImplyReadyAndAnimationsClearOnTransitionAndReconnect() {
     // 动画转静态后检查槽清理，进度降低不应变成就绪状态。
@@ -94,6 +104,7 @@ class LightsTest {
     var effect = new AtomicReference<>(LightEffect.chase(LightColor.PROGRESS));
     var io = new LightsIOSim(p);
     var inputs = new LightsIO.LightsIOInputs();
+
     try (var lights = new Lights(io, p, time::get)) {
       var h =
           lights.submit(
@@ -113,6 +124,7 @@ class LightsTest {
       lights.readInputs();
       lights.render();
       io.updateInputs(inputs);
+
       assertEquals(1, inputs.clearedSlots);
       assertEquals(
           24,
@@ -125,6 +137,7 @@ class LightsTest {
       lights.readInputs();
       lights.render();
       io.updateInputs(inputs);
+
       assertEquals(
           6,
           Arrays.stream(inputs.pixels, 8, 32)
@@ -143,10 +156,13 @@ class LightsTest {
       lights.readInputs();
       lights.render();
       io.updateInputs(inputs);
+
       assertTrue(inputs.configured);
       assertTrue(inputs.writes >= 9);
+
       lights.modeChanged();
       assertEquals("", lights.winner("left"));
+
       h.close();
     }
   }
@@ -157,12 +173,14 @@ class LightsTest {
     var p = LightsConfig.combatA();
     var time = new AtomicReference<>(0.0);
     var scheduler = Scheduler.getDefault();
+
     // 占用机构的命令只能在机器人使能时调度。
     DriverStationSim.setDsAttached(true);
     DriverStationSim.setEnabled(true);
     DriverStationSim.notifyNewData();
     Mechanism mechanism = new Mechanism() {};
     var command = mechanism.run(Coroutine::park).named("decorated");
+
     try (var lights = new Lights(new LightsIOSim(p), p, time::get)) {
       var decorated =
           WithLights.decorate(
@@ -170,27 +188,18 @@ class LightsTest {
               lights,
               Lights.Task.state("aim", 40, () -> LightEffect.chase(LightColor.AIM)));
       assertEquals(Set.of(mechanism), decorated.requirements());
+
       scheduler.schedule(decorated);
       scheduler.run();
+
       assertEquals("aim", lights.winner("onboard"));
+
       scheduler.cancel(decorated);
       assertEquals("", lights.winner("onboard"));
+
       DriverStationSim.setEnabled(false);
       DriverStationSim.notifyNewData();
     }
-  }
-
-  @Test
-  void pixelDirectionBlinkAlternateColorsAndPaletteAreImmutable() {
-    var fill = LightEffect.fill(LightColor.PROGRESS);
-    assertArrayEquals(
-        new long[] {0, 0, LightColor.PROGRESS.packed(), LightColor.PROGRESS.packed()},
-        fill.pixels(4, true, 0, .5));
-    var blink =
-        new LightEffect(
-            LightEffect.Kind.BLINK, LightColor.RED, LightColor.BLUE, 1, .25, 12, 3, false, false);
-    assertEquals(LightColor.RED.packed(), blink.pixels(1, false, .1, 0)[0]);
-    assertEquals(LightColor.BLUE.packed(), blink.pixels(1, false, .3, 0)[0]);
   }
 
   @Test
@@ -202,12 +211,15 @@ class LightsTest {
     var precise = new AtomicBoolean(false);
     var io = new LightsIOSim(p);
     var inputs = new LightsIO.LightsIOInputs();
+
     try (var lights = new Lights(io, p, time::get)) {
       lights.installPersistent(alliance::get, healthy::get, precise::get);
       lights.readInputs();
       lights.render();
+
       // 未知联盟基础色显白，定位不健康时故障优先级最高覆盖基础色。
       assertEquals("health-fault", lights.winner("onboard"));
+
       io.updateInputs(inputs);
       assertEquals(LightColor.FAULT.packed(), inputs.pixels[0]);
 
@@ -218,6 +230,7 @@ class LightsTest {
       time.set(.2);
       lights.readInputs();
       lights.render();
+
       assertEquals("health-warning", lights.winner("onboard"));
 
       // 定位健康且精确：只剩联盟基础色；持久任务跨过期仍由 render 续租。
@@ -225,7 +238,9 @@ class LightsTest {
       time.set(1000.0); // 远超 .1 秒租期，证明持久任务靠续租存活而非未过期。
       lights.readInputs();
       lights.render();
+
       assertEquals("base-alliance", lights.winner("onboard"));
+
       io.updateInputs(inputs);
       assertEquals(LightColor.RED.packed(), inputs.pixels[0]);
 
@@ -235,6 +250,7 @@ class LightsTest {
       lights.readInputs();
       lights.render();
       io.updateInputs(inputs);
+
       assertEquals(LightColor.BLUE.packed(), inputs.pixels[0]);
     }
   }

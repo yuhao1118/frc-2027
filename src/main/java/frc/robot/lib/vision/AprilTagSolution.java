@@ -35,6 +35,7 @@ public record AprilTagSolution(
     MULTI_TAG,
     NONE;
 
+    // 这里判断航向是否由相机独立测得。普通单标签可以参与航向融合，但不能用来首次确认场地位姿。
     public boolean independent() {
       return switch (this) {
         case MULTI_TAG, QUALIFIED_SINGLE_TAG, SINGLE_TAG -> true;
@@ -64,6 +65,7 @@ public record AprilTagSolution(
     if (reason == Status.SOLVED) {
       throw new IllegalArgumentException("Missing pose for solved frame");
     }
+
     return new AprilTagSolution(0, 0, 0, 0, 0, 0, 0, 0, -1, reason, HeadingSource.NONE);
   }
 

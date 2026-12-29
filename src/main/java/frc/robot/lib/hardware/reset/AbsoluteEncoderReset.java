@@ -34,6 +34,7 @@ public final class AbsoluteEncoderReset implements PositionReset {
       // 已完成，或者这次刷新失败：后者下个周期重试。
       return;
     }
+
     double mechanismPosition =
         wrapToHalfTurn(encoder.positionRotations() - config.offsetRotations())
             * config.encoderToMechanismRatio();
@@ -57,12 +58,15 @@ public final class AbsoluteEncoderReset implements PositionReset {
   // 绝对编码器只有一圈的量程：读数减偏置后规范到 ±0.5 圈。
   private static double wrapToHalfTurn(double rotations) {
     double wrapped = rotations;
+
     while (wrapped < -0.5) {
       wrapped += 1.0;
     }
+
     while (wrapped > 0.5) {
       wrapped -= 1.0;
     }
+
     return wrapped;
   }
 }

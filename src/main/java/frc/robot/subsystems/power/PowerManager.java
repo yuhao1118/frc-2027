@@ -15,11 +15,16 @@ public final class PowerManager implements AutoCloseable {
     public static Load from(double[] supply, boolean[] valid, int start, int count) {
       int samples = 0;
       double amps = 0;
+
       for (int i = start; i < start + count; i++) {
-        if (!valid[i] || !Double.isFinite(supply[i])) continue;
+        if (!valid[i] || !Double.isFinite(supply[i])) {
+          continue;
+        }
+
         amps += Math.max(0, supply[i]);
         samples++;
       }
+
       return new Load(amps, samples, count);
     }
 
@@ -46,9 +51,11 @@ public final class PowerManager implements AutoCloseable {
   private final Supplier<PowerProfile> intent;
   private final List<Supplier<Load>> sources;
   private final PowerState state;
+
   private final Hold conserve = new Hold(PowerConfig.CONSERVE_SECONDS);
   private final Hold overload = new Hold(PowerConfig.OVERLOAD_SECONDS);
   private final Hold recovery = new Hold(PowerConfig.RECOVERY_SECONDS);
+
   private PowerProfile protection = PowerProfile.NORMAL;
   private String reason = "NONE";
   private Load motors = new Load(0, 0, 0);
@@ -85,17 +92,23 @@ public final class PowerManager implements AutoCloseable {
 
   public void readInputs() {
     motors = new Load(0, 0, 0);
+
     for (var source : sources) {
       motors = motors.plus(source.get());
     }
+
     io.updateInputs(inputs, motors.amps());
     Logger.processInputs("Power/Inputs", inputs);
     boolean useDistribution =
         inputs.connected && Double.isFinite(inputs.voltageVolts) && inputs.voltageVolts > 0;
     voltage = inputs.controllerVolts;
-    if (useDistribution) voltage = inputs.voltageVolts;
-    if (inputs.present) evaluate(clock.getAsDouble());
-    offline.set(inputs.present && !useDistribution);
+
+    if (useDistribution) {
+      voltage = inputs.voltageVolts;
+    }
+
+    updateProtection(clock.getAsDouble());
+    offline.set(!useDistribution);
     limited.set(protection == PowerProfile.CONSERVE);
     severe.set(protection == PowerProfile.CRITICAL);
   }
@@ -103,29 +116,48 @@ public final class PowerManager implements AutoCloseable {
   public void publishState() {
     var requested = intent.get();
     var profile = protection;
-    if (protection == PowerProfile.NORMAL) profile = requested;
-    boolean missing = !inputs.present || inputs.version == 0 || !motors.complete();
+
+    if (protection == PowerProfile.NORMAL) {
+      profile = requested;
+    }
+
+    boolean missing = !motors.complete();
     state.accept(new Snapshot(requested, profile, reason, voltage, motors, missing));
   }
 
-  private void evaluate(double now) {
+  private void updateProtection(double now) {
+    // 时钟回退会打断连续计时，但不能凭此解除已经生效的保护。
     if (now < lastTime) {
       conserve.reset();
       overload.reset();
       recovery.reset();
     }
+
     lastTime = now;
+
     if (!Double.isFinite(voltage) || voltage <= 0) {
       enterCritical("NO_VOLTAGE");
-    } else if (voltage < PowerConfig.CRITICAL_VOLTS) {
+      return;
+    }
+    if (voltage < PowerConfig.CRITICAL_VOLTS) {
       enterCritical("LOW_VOLTAGE");
-    } else if (protection != PowerProfile.NORMAL && healthy()) {
+      return;
+    }
+
+    if (protection != PowerProfile.NORMAL && healthy()) {
       conserve.reset();
       overload.reset();
-      if (recovery.update(true, now)) recoverOneLevel(now);
-    } else {
-      recovery.reset();
-      if (protection != PowerProfile.CRITICAL) checkConservation(now);
+
+      if (recovery.update(true, now)) {
+        recoverOneLevel(now);
+      }
+      return;
+    }
+
+    recovery.reset();
+
+    if (protection != PowerProfile.CRITICAL) {
+      checkConservation(now);
     }
   }
 
@@ -138,17 +170,20 @@ public final class PowerManager implements AutoCloseable {
   }
 
   private boolean healthy() {
-    if (voltage <= PowerConfig.RECOVERY_VOLTS) return false;
-    // 旧日志没有供电电流，只按电压推演。
-    if (inputs.version == 0) return true;
+    if (voltage <= PowerConfig.RECOVERY_VOLTS) {
+      return false;
+    }
+
     return motors.complete() && motors.amps() < PowerConfig.RECOVERY_AMPS;
   }
 
   private void recoverOneLevel(double now) {
     recovery.reset();
+
     if (protection == PowerProfile.CRITICAL) {
       protection = PowerProfile.CONSERVE;
       reason = "RECOVERING";
+
       // 本帧也是下一级连续健康的起点。
       recovery.update(true, now);
     } else {
@@ -159,9 +194,10 @@ public final class PowerManager implements AutoCloseable {
 
   private void checkConservation(double now) {
     boolean weak = conserve.update(voltage < PowerConfig.CONSERVE_VOLTS, now);
-    boolean overloadActive =
-        overload.update(inputs.version > 0 && motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
-    if (inputs.version > 0 && !motors.complete()) {
+    boolean overloadActive = overload.update(motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
+
+    // 电流缺测时，已读到的总和可能偏低。直接进入节电档，恢复时也必须等所有电机数据齐全。
+    if (!motors.complete()) {
       reason = "MISSING_CURRENT";
     } else if (overloadActive) {
       reason = "OVERLOAD";
@@ -170,6 +206,7 @@ public final class PowerManager implements AutoCloseable {
     } else {
       return;
     }
+
     protection = PowerProfile.CONSERVE;
   }
 
@@ -186,7 +223,11 @@ public final class PowerManager implements AutoCloseable {
         reset();
         return false;
       }
-      if (Double.isNaN(start) || now < start) start = now;
+
+      if (Double.isNaN(start) || now < start) {
+        start = now;
+      }
+
       return now >= start + seconds;
     }
 

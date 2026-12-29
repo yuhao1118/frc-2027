@@ -1,46 +1,55 @@
-# 自动规则
+# 寻路规则
 
-自动由 `pathplanning/`（轨迹装载与跟随算法）和 `opmode/auto/`（DS 可选的自动模式）配合实现。
+[Navigator](Navigator.java) 按目标或门序创建四种导航命令。每个容器绑定一次底盘、定位、场地、规划器和时钟。调用 `container.navigator()` 创建独立的 Commands v3 命令，再交给 Scheduler 或 `Coroutine.await`。命令独占同一个 Drive，配置只属于该命令，首次运行后固定。重复调度时重读实测起点并重置结果。
 
-## 轨迹装载
+| 动作 | 创建命令 | 调用方决定 |
+| --- | --- | --- |
+| 已知净空的直接对位 | [directDriveToPose(goal)](commands/DirectDriveToPose.java) | 传入已换边的目标，按需配置 `withApproachMeters` 和 `withManualOverride`。到位后保持，灯效读 `atGoal()` |
+| 沿线进退 | [directDriveAlongLine(target)](commands/DirectDriveAlongLine.java) | 调用 `withDriverInput(controls::driveRequest)`，驾驶员控制进退。缺少输入源时启动即记录 FAULT 并停车 |
+| 实时绕障到单点 | [pathfindToPose(goal)](commands/PathfindToPose.java) | [单点 Auto](../opmode/auto/PracticeNavigateToGoalOpMode.java) 和 [Back](../controls/ControlBindings.java) 共用 [Goal](../field/FieldConstants.java)。Back 配置 `withManualOverride` |
+| 连续通过有序门 | [pathfindThroughPoses(points)](commands/PathfindThroughPoses.java) | [三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 读取编辑点。仅在有效练习图上按 [FieldConstants](../field/FieldConstants.java) 桩位计算切向并用 `requireClearance` 增加净空检查 |
 
-- `TrajectoryRepository` 用裸名经 `Choreo.loadTrajectory` 装载并缓存，`AutoFactory` 在装配时预热。[PracticeRoutes](../opmode/auto/PracticeRoutes.java) 列出机器人提供的四个标准和三个开放自动。正式构建排除练习入口。回放按源日志的驾驶站 ID 和布局恢复，Schema 1 另读旧档位。场地只负责摆位，跟随器的门、超时和停车保护独立生效。
-- 轨迹由官方 Choreo 求解，格式与版本检查由 ChoreoLib 执行，不增加项目资产检查。
-- 装载失败返回空；对应 opmode 选中后 `FollowTrajectory` 自行转成 `FAULT` 停车，不让程序崩。
+两种寻路命令用 `logAs(name, source)` 标明任务名和入口，用 `onlyWhile(condition)` 提供每拍检查的任务许可。省略条件时仍检查急停、定位、地图与运动边界。赛季目标、驾驶员意图、联盟和 FMS 条件留在调用处。
 
-## 自动模式选择
+在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项各自在调用处要求蓝方且未接入 FMS。Back 由手柄绑定要求蓝方。预览只展示任务，启动时才写 `Ready`。控制器负责共用的原生调参和记录，OpMode 不接触增益。Utility 保留给独立调车工具。
 
-走 WPILib 2027 原生注解 OpMode：`@Autonomous` 标注的 Hold、`straight`、`arc` 和两段练习 `example`由 `LoggedOpModeRobot` 自动扫描 `frc.robot` 子包注册，DS 原生下拉直接选。不再用 `CommandOpMode` 包装或 `registerOpModes`。
+## 直接对位与沿线驾驶
 
-- 路线 OpMode 选中（disabled）时经 `disabledPeriodic` 预览 `Auto/Trajectory` 与 `Auto/Name`，供 AdvantageScope 提前查看；预览按当前联盟换边，与运行时一致。
-- 在 `FollowTrajectory.run` 开始时冻结联盟。联盟未知、轨迹缺失或为空、定位不健康都拒绝起步，不重置位姿。途中定位失效立即结束，恢复后需重新启动。
-- 联盟轨迹变换由 `FieldTransforms.forAlliance` 处理：红方用 Choreo 的联盟变换（`Trajectory.flipped`）换到红方半场，轨迹与目标位姿共用这一变换；场地转换不在命令或跟随器内实现。
+[ControlBindings](../controls/ControlBindings.java) 仅在练习场安装两个面键。按下时冻结换边目标，未知联盟停车等松开。两者只在已知净空处使用，地图失效不影响直接对位。灯效与松开重按由绑定和输入仲裁负责。
+
+- [MotionChecks.Alignment](execution/MotionChecks.java) 按 150 ms 连续持稳、5 s 首次稳定时限判断，超时当拍不再发速。点对位先跟可选接近点，再保持终点。被推离后 `atGoal()` 恢复为假并继续纠偏。
+- 沿线每拍读一次 [DriveRequest](../controls/DriverControls.java)。横向推杆或转向触发接管，沿目标轴的速度优先。[PoseController.alongLine](follower/PoseController.java) 使用固定增益纠正横向和朝向，稳定后失线才重开 5 s。`OnLine` 允许纵向移动，不能用作机构到位许可。详见[目标坐标和接管](../../../../../../docs/reference/coordinates-config.md#驾驶辅助的目标坐标)。
+
+## 动态寻路
+
+| 要改什么 | 从哪里读 |
+| --- | --- |
+| 换地图、底盘约束或总预算 | [FieldAssembly](../field/FieldAssembly.java) → [RobotContainer.create](../RobotContainer.java) → [TrajectoryConfig](input/TrajectoryConfig.java)。地图和装配只做一次 |
+| 候选到达当拍能否发速 | [Navigator.follow](Navigator.java) 先核许可、实测与时限，再向规划器取整轨。单点可当拍发速，多圈交轨后再等一拍复查 |
+| 候选无效、接门、建轨 | [RoutePlanner](planner/RoutePlanner.java) 的 `startPathSearch → pollInputs → advancePlanning`。查 [GridSearch](planner/GridSearch.java) 的原始点、[GatePathBuilder](planner/GatePathBuilder.java) 的区间与方向、[TrajectoryGenerator](planner/TrajectoryGenerator.java) 的时间轨迹 |
+| 单点弯速、两弯间尖峰 | [TrajectoryGenerator](planner/TrajectoryGenerator.java) 从终点反推制动和弯速，只有 `buildLiveGoal` 还会调用 `reduceSpeedPeaks` |
+| 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 的 `step` 推进相位，[Gate](planner/TrajectorySegment.java) 判断门前制动、穿门与到位。近点静止参考和两种寻路采样都进 [PoseController.calculate](follower/PoseController.java)，由同一算法给出场地速度 |
+| 为什么停车 | Navigator 先检查接管、急停、精定位和命令给出的许可。[MotionChecks](execution/MotionChecks.java) 核时限、实测移动和本拍参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
+
+`input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode。两种寻路共用 Navigator 的协程循环和退出清理。直接对位和沿线驾驶各自保持和停车，四种命令共用 `PoseController`。
+
+### 规划与输入
+
+- [选图](../../../../deploy/README.md#动态寻路和地图)在启动时完成。实车和 SIM 有效图每进程共用一个 `LocalADStar`。线程只做格网搜索，主线程在位姿发布后调用 `navigator.readInputs()`，记录或恢复原始点，调度时校验。REPLAY 从[记录输入](../../../../../../docs/reference/logging.md#动态寻路)重算，不读本机地图、编辑文件或 NT。
+- [MotionChecks](execution/MotionChecks.java) 在首次搜索前核对目标或完整门序。单点和每一门都等待 GridSearch 候选，等路期间让出调度。预热使用独立合成目标。起终格跳过搜索提示，交付前核对最终形状的每条边。整趟等路上限 1 s。
+- [ChoreoWaypoints](input/ChoreoWaypoints.java) 在构造三桩 OpMode 时读取 v3 保存的 SI 数值。解析失败看 `Pathfinding/InvalidTask/<任务>`，保留空门序，启动拒绝出发。只允许终点 StopPoint。逐拍接门，所有门接好后的下一拍一次生成全程轨迹。每个区间取两端要求与底盘能力的交集。多圈停车按平移时长算角速度，预检组合轮速。
+- 核对搜索起点同格、实测漂移不超过 5 cm、终点相符。同格缓存直接接到本次实测起点。单点先平滑，平滑线遇阻才验整条未平滑线。带门路径沿原生搜索结果以门向接入，逐边查通行与门向，交付时复核改变的首边。定时保留节点位置，核时间、门向、速度与区间限制。单点建轨失败仍在原 1 s 内等新候选。门序接齐后建轨失败直接退出停车。
 
 ## 跟随算法
 
-`FollowTrajectory`（`commands/drive/`）对单条 Choreo 轨迹做过点门控跟随，核心算法在 `GatedTrajectoryFollower`（纯算法，可回放）：
-
-- **普通路段**按时间跟随：命令 = 轨迹速度前馈 + 位置 PID，始终同一个公式。
-- **中途过点**时，`pass` 检查位置，保留过点速度。中途 `settle` 要求位置、朝向、线速度和角速度连续达标。条件未满足时参考进度 `phase` 停在该点。
-- **终点停车**时，进度到达最后一个 `settle` 才开始计时，路线未标注时自动补上。当前四项达标，且按当前车体速度再走一个稳定时长仍在位姿容差内，才持续请求零速度。中途失去条件就重新计时并继续纠偏，纠偏总时限不重置。连续稳定后才返回成功、交还底盘。
-- 调参与门容差在 `TrajectoryConstants`。
-
-当前标定路线没有中途门。新增路线时，按[整车场景](../../../../../../docs/reference/verification-scenarios.md#自动路线如何判定停车)独立核对终点，区分正常停车、取消和停车后的偏差。
+- 两项练习 Auto 和 Back 从 `PoseState` 取起点，按各自许可检查精定位、静止和通行条件，不重置位姿。近点对位由绑定按联盟换边。近点、单点和多点由控制器各在启动时读一次[在线反馈](../../../../../../docs/guidance/tuning.md#三桩在线调参)，标称模型始终决定建轨与进度。
+- 每趟只建一个跟随器。按实测推进相位，取一次本拍目标，算速度再判门。门号从 1 开始，每拍最多过一门。普通门保留过点前馈，指定朝向时另查角差。按慢出口提前制动，实际方向由 `MotionChecks` 核对。日志与通行检查直接读本拍样本。
+- 参考到达末门后，位置、速度、航向和外推航向连续满足[停车条件](../../../../../../docs/guidance/tuning.md#参数边界) 0.10 s 才成功。稳定期间请求零速，漂出从零重新纠偏，卡门时限不重置。原生全向控制器合成前馈和反馈，在场地坐标中限加速度，再转为车体速度。Drive 独占离散化和最终轮力。
 
 ## 停车交接
 
-单段仍用 `factory.command("straight")`。多段在具体 OpMode 中用 Commands v3 的 `Command.noRequirements` 和协程写顺序。根图由 `super.start()` 建立，电梯只通过根图请求。从驾驶站选 [example](../opmode/auto/ExampleOpMode.java) 可练习往返。调度边界见 [AutoFactoryTest 的 twoLines 和 runTwoLines](../../../../../test/java/frc/robot/opmode/auto/AutoFactoryTest.java)。
+1. 只有 `PathfindThroughPoses` 提供 `onGatePassed`。需要到 A 停车再请求机构时，把 A 设为这一趟的终点，OpMode 在调度前注册回调。终点停稳且检查通过才通知。单点 `PathfindToPose` 没有这个回调。回调当拍只向已有根图提交 `superstructure.request(...)`，不能阻塞或争用 Drive。两个练习入口都不驱动电梯。
+2. 每趟独立计时 14 s。需要中途停车等机构时，由 OpMode 在 `Coroutine` 中串联两个原子命令，确认本次实际运行且 `cycle.await(first).successful()`、`first.succeeded()` 和本次 `Action.ready()` 都成立后再启动下一趟。处理超时、取消和替换，只撤自己的待处理请求。
+3. 取消、故障和正常退出都由 `onExit` 停车。两种寻路在此清理搜索，不能等取消后的协程恢复。协程 `await` 的成功只说明调度完成。核对[连续过门](../../../../../test/java/frc/robot/pathplanning/NavigatorTest.java)、[过门请求与根图](../../../../../test/java/frc/robot/RobotContainerTest.java)和[整车场景](../../../../../../docs/reference/verification-scenarios.md#动态寻路)。
 
-1. 先用 `factory.rejectUnknown("out", "back")` 检查登记名。若有拒绝命令，执行它停车并返回。Hold 只用于选模式。运行开始时读一次 `var side = container.alliance()`，全部段共用。
-2. `var out = factory.first("out", side)`。用 `out.onGate(1, ...)` 在实测通过时提交一次请求。门从 1 开始，包含末端补的 settle。每门注册一个回调，不同门可以各自绑定。回调只做短操作，不能阻塞。可用 `abortWhen` 读取本次请求是否失败，过门后同拍复核。
-3. 检查 `coroutine.await(out).successful()` 和 `out.result() == Result.SUCCESS`。前者只回答调度是否成功。缺门、被抢占、卡门超时和定位失效都要退出。固定的 sequence 不会自动检查这些结果。
-4. 如需等机构，用占有 Drive 的命令停车并限时 `waitUntil`，同时观察定位。被抢占或超时均不继续。再次确认本次 `action.ready()` 和定位健康后，调用 `factory.next("back", side, out.endPose())` 并同样检查调度和路线结果。外层 `whenExited` 只撤回自己未完成的请求。
-5. 首段重置起点，续段核对计划衔接与实际位姿，都须满足 settle 距离和角度容差。上文的 out 是示意名。example 预览并执行 straight，停稳后请求电梯上升，最多等 2 s，就绪后用 back 返回。straight 和 arc 起点相同，不能直接串接。
-
-## 边界
-
-- 分段不在跟随器内拼接：一条轨迹一次跟随，需要分段就显式拆成两个命令。算法测试继续覆盖连续参考，起始工程不预制复杂路线。
-- 取消或故障时停车。`TIMEOUT` / `CANCELLED` / `FAULT` 都不是成功，进度满格也不等于成功。
-- 标定及赛季路线都由官方 Choreo 求解导出；模型变化后重新求解并复测，不沿用旧轨迹成绩。
-
-算法实现见 `GatedTrajectoryFollower`；与 Choreo 原生跟随的差异见根 AGENTS 的开发导航。
+改搜索、门控或时序后要复核四场双入口、三桩、重启、接管、异常与同版回放。实车按[现场授权与条件](../../../../../../docs/guidance/acceptance.md#实车)单独验证。

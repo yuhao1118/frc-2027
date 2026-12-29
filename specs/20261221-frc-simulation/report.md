@@ -31,8 +31,8 @@ AdvantageScope 27.0.0-alpha-6，日志 `a9073828` 的 610116.041 s，第二次�
 
 ## 与 main 的差异
 
-- 桌面 SIM 增加 [MuJoCo 3.11.0 与 JNI 构建](../../simulation/build.gradle)，需要 CMake 和本机 C 工具链。[环境说明](../../docs/guidance/environment.md)列出平台要求。正式包和 REPLAY 不加载引擎。
-- `HardStopSim` 和测试移入独立库。原 `PowerIOSim`、`VisionIOLimelightSim`、`PhotonSimProducer`、`VisionIOPhotonVisionSim` 已移除，设备回写集中在[年度适配](../../simulation/wpilib2027/org/frcsim/wpilib/)和[车型装配](../../simulation/robots/combat-a/)。
+- 桌面 SIM 增加 [MuJoCo 3.11.0 与 JNI 构建](https://github.com/yuhao1118/frc-2027/blob/f994f93484612411c4ef3bc5ace1802474fb1492/simulation/build.gradle)，需要 CMake 和本机 C 工具链。[环境说明](../../docs/guidance/environment.md)列出平台要求。正式包和 REPLAY 不加载引擎。
+- `HardStopSim` 和测试移入独立库。原 `PowerIOSim`、`VisionIOLimelightSim`、`PhotonSimProducer`、`VisionIOPhotonVisionSim` 已移除，设备回写集中在[年度适配](https://github.com/yuhao1118/frc-2027/tree/f994f93484612411c4ef3bc5ace1802474fb1492/simulation/wpilib2027/org/frcsim/wpilib/)和[车型装配](../../simulation/robots/combat-a/)。
 - 七份训练轨迹归机器人管理。默认正式构建排除练习布局和路线，练习实车构建仅含四条标准路线。早期的防守策略、计分、单独启动器与练习源码集均未进入最终差异。
 
 ## 单车驾驶与定时碰撞

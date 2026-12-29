@@ -2,7 +2,6 @@
 // Reef 只在得分链开始时锁侧。链中失去确认时暂停，恢复后不因车身朝向改变而跳侧。
 package frc.robot.superstructure;
 
-import frc.robot.controls.DriverControls;
 import frc.robot.field.ReefGeometry.ReefContext;
 import frc.robot.field.ReefGeometry.ReefSide;
 import frc.robot.subsystems.arm.Arm;
@@ -11,6 +10,7 @@ import frc.robot.subsystems.arm.Arm.RollerState;
 import frc.robot.subsystems.intake.Intake;
 import frc.robot.superstructure.GameContext.CoralLevel;
 import frc.robot.superstructure.GameContext.HeldPiece;
+import frc.robot.superstructure.GameContext.Intent;
 import frc.robot.superstructure.GameContext.Transfer;
 import frc.robot.superstructure.Superstructure.Goals;
 import java.util.List;
@@ -22,7 +22,6 @@ import org.wpilib.math.util.MathUtil;
 final class CoralGraph {
   private final Superstructure root;
   private final GameContext game;
-  private final DriverControls driver;
   State idle, firstSide;
   private State ground,
       preHandoff,
@@ -44,7 +43,6 @@ final class CoralGraph {
   CoralGraph(Superstructure root, GameContext game) {
     this.root = root;
     this.game = game;
-    driver = game.controls;
   }
 
   void addStates(StateMachine machine) {
@@ -221,8 +219,9 @@ final class CoralGraph {
   }
 
   private Goals idleTargets() {
-    if (root.startup())
+    if (root.startup()) {
       return Goals.stowed(SuperstructureConstants.DOWN, PivotState.UP, RollerState.IDLE);
+    }
     return Goals.stowed(SuperstructureConstants.PRE_HANDOFF, PivotState.DOWN, RollerState.IDLE);
   }
 
@@ -236,63 +235,71 @@ final class CoralGraph {
   }
 
   void transitions() {
-    idle.switchTo(ground).when(() -> canCollect() && driver.rt());
-    idle.switchTo(armSource).when(() -> canCollect() && driver.a());
-    idle.switchTo(source).when(() -> canCollect() && driver.y());
+    idle.switchTo(ground).when(() -> canCollect() && game.wants(Intent.GROUND_PICKUP));
+    idle.switchTo(armSource).when(() -> canCollect() && game.wants(Intent.ARM_SOURCE));
+    idle.switchTo(source).when(() -> canCollect() && game.wants(Intent.INTAKE_SOURCE));
     idle.switchTo(preTrough).when(() -> scoreFrom(HeldPiece.CORAL_INTAKE) && levelOne());
     idle.switchTo(preTransfer).when(() -> scoreFrom(HeldPiece.CORAL_INTAKE) && !levelOne());
     idle.switchTo(reverse).when(() -> scoreFrom(HeldPiece.CORAL_ARM) && levelOne());
     idle.switchTo(prepare).when(() -> scoreFrom(HeldPiece.CORAL_ARM) && !levelOne());
 
-    // 挡光后允许松 RT。在翻转到底并且稳定之前不提交归属。
-    ground.switchTo(idle).when(() -> !driver.rt() && !game.intake.hasPiece());
+    // 挡光后允许松开取料键。在翻转到底并且稳定之前不提交归属。
+    ground.switchTo(idle).when(() -> !game.wants(Intent.GROUND_PICKUP) && !game.intake.hasPiece());
     ground.switchTo(preHandoff).when(() -> game.intake.isDownAndStable() && game.intake.hasPiece());
     preHandoff.onEnter(() -> game.confirm(HeldPiece.CORAL_INTAKE));
     preHandoff.switchTo(handoff).when(root::ready);
-    source.switchTo(idle).when(() -> !driver.y() && !game.intake.hasPiece());
+    source.switchTo(idle).when(() -> !game.wants(Intent.INTAKE_SOURCE) && !game.intake.hasPiece());
     source.switchTo(preTransfer).when(game.intake::hasPiece);
     preTransfer.onEnter(() -> game.confirm(HeldPiece.CORAL_INTAKE));
     preTransfer.switchTo(handoff).when(root::ready);
-    handoff.switchTo(prepare).when(() -> received() && driver.lt() && !levelOne());
+    handoff
+        .switchTo(prepare)
+        .when(() -> received() && game.wants(Intent.PREPARE_SCORE) && !levelOne());
     handoff.switchTo(idle).when(this::received);
     handoff.onExit(
         () -> {
           if (received()) {
             game.confirm(HeldPiece.CORAL_ARM);
-            if (!driver.lt() || levelOne()) game.markActionCompleted();
+            if (!game.wants(Intent.PREPARE_SCORE) || levelOne()) {
+              game.markActionCompleted();
+            }
           }
         });
 
-    armSource.switchTo(idle).when(() -> !driver.a() || game.arm.hasPiece());
+    armSource.switchTo(idle).when(() -> !game.wants(Intent.ARM_SOURCE) || game.arm.hasPiece());
     armSource.onExit(
         () -> {
-          if (driver.a() && game.arm.hasPiece()) {
+          if (game.wants(Intent.ARM_SOURCE) && game.arm.hasPiece()) {
             game.confirm(HeldPiece.CORAL_ARM);
             game.markActionCompleted();
           }
         });
-    reverse.switchTo(idle).when(() -> !driver.lt());
+    reverse.switchTo(idle).when(() -> !game.wants(Intent.PREPARE_SCORE));
     reverse.switchTo(preTrough).when(game.intake::hasPiece);
     reverse.onExit(
         () -> {
-          if (driver.lt() && game.intake.hasPiece()) game.confirm(HeldPiece.CORAL_INTAKE);
+          if (game.wants(Intent.PREPARE_SCORE) && game.intake.hasPiece()) {
+            game.confirm(HeldPiece.CORAL_INTAKE);
+          }
         });
-    preTrough.switchTo(idle).when(() -> !driver.lt());
-    preTrough.switchTo(trough).when(() -> driver.rb() && root.ready());
-    trough.switchTo(idle).when(() -> !driver.rb() || game.intake.pieceCleared());
+    preTrough.switchTo(idle).when(() -> !game.wants(Intent.PREPARE_SCORE));
+    preTrough.switchTo(trough).when(() -> game.wants(Intent.CONFIRM_SCORE) && root.ready());
+    trough
+        .switchTo(idle)
+        .when(() -> !game.wants(Intent.CONFIRM_SCORE) || game.intake.pieceCleared());
     trough.onExit(
         () -> {
-          if (driver.rb() && game.intake.pieceCleared()) {
+          if (game.wants(Intent.CONFIRM_SCORE) && game.intake.pieceCleared()) {
             game.clearHeldPiece();
             game.markActionCompleted();
           }
         });
 
-    prepare.switchTo(idle).when(() -> !driver.lt());
-    prepare.switchTo(start).when(() -> driver.rb() && root.ready());
-    start.switchTo(idle).when(() -> !driver.rb());
+    prepare.switchTo(idle).when(() -> !game.wants(Intent.PREPARE_SCORE));
+    prepare.switchTo(start).when(() -> game.wants(Intent.CONFIRM_SCORE) && root.ready());
+    start.switchTo(idle).when(() -> !game.wants(Intent.CONFIRM_SCORE));
     start.switchTo(place).when(root::ready);
-    place.switchTo(idle).when(() -> !driver.rb());
+    place.switchTo(idle).when(() -> !game.wants(Intent.CONFIRM_SCORE));
     place
         .switchTo(after)
         .when(
@@ -301,18 +308,26 @@ final class CoralGraph {
                     && (game.coralLevel() == CoralLevel.L4 || reef.atSafePlacementDistance()));
     after
         .switchTo(idle)
-        .when(() -> !driver.rb() || (root.ready() && game.heldPiece() == HeldPiece.NONE));
+        .when(
+            () ->
+                !game.wants(Intent.CONFIRM_SCORE)
+                    || (root.ready() && game.heldPiece() == HeldPiece.NONE));
     after.onExit(
         () -> {
-          if (game.heldPiece() == HeldPiece.NONE) game.markActionCompleted();
+          if (game.heldPiece() == HeldPiece.NONE) {
+            game.markActionCompleted();
+          }
         });
 
     firstSide.switchTo(vertical).when(root::ready);
     vertical.switchTo(otherSide).when(root::ready);
     otherSide.onEnter(
         () -> {
-          if (game.side() == Arm.Side.LEFT) game.commitSide(Arm.Side.RIGHT);
-          else game.commitSide(Arm.Side.LEFT);
+          if (game.side() == Arm.Side.LEFT) {
+            game.commitSide(Arm.Side.RIGHT);
+          } else {
+            game.commitSide(Arm.Side.LEFT);
+          }
         });
     otherSide.switchTo(root::idle).when(root::ready);
     otherSide.onExit(game::markActionCompleted);
@@ -323,7 +338,7 @@ final class CoralGraph {
   }
 
   private boolean scoreFrom(HeldPiece held) {
-    return game.acceptsActions() && driver.lt() && game.heldPiece() == held;
+    return game.acceptsActions() && game.wants(Intent.PREPARE_SCORE) && game.heldPiece() == held;
   }
 
   private boolean levelOne() {
@@ -346,7 +361,9 @@ final class CoralGraph {
     scoring = score;
     placing = false;
     finishing = false;
-    if (!score) locked = ReefSide.NEITHER;
+    if (!score) {
+      locked = ReefSide.NEITHER;
+    }
   }
 
   boolean waitForReef(boolean idle, double angle) {
@@ -355,26 +372,38 @@ final class CoralGraph {
     if (scoring && locked == ReefSide.NEITHER && valid) {
       if (game.consumeManualSideOverride()) {
         locked = ReefSide.LEFT;
-        if (game.side() == Arm.Side.RIGHT) locked = ReefSide.RIGHT;
+        if (game.side() == Arm.Side.RIGHT) {
+          locked = ReefSide.RIGHT;
+        }
       } else if (reef.sideCloserToReef() != ReefSide.NEITHER) {
         locked = reef.sideCloserToReef();
-        if (locked == ReefSide.LEFT) game.setSideAuto(Arm.Side.LEFT);
-        else game.setSideAuto(Arm.Side.RIGHT);
+        if (locked == ReefSide.LEFT) {
+          game.setSideAuto(Arm.Side.LEFT);
+        } else {
+          game.setSideAuto(Arm.Side.RIGHT);
+        }
       }
-      if (locked != ReefSide.NEITHER) clamp = true;
+      if (locked != ReefSide.NEITHER) {
+        clamp = true;
+      }
     }
     if (clamp
         && idle
         && valid
-        && (Math.abs(MathUtil.angleModulus(angle)) < Math.PI / 2 || reef.atSafeReefDistance()))
+        && (Math.abs(MathUtil.angleModulus(angle)) < Math.PI / 2 || reef.atSafeReefDistance())) {
       clamp = false;
+    }
     String reason = "None";
     if (scoring || clamp) {
-      if (!reef.allianceKnown()) reason = "AllianceUnknown";
-      else if (!reef.localizationValid()) reason = "LocalizationInvalid";
-      else if (scoring && locked == ReefSide.NEITHER) reason = "SideIndeterminate";
-      else if (placing && game.coralLevel() != CoralLevel.L4 && !reef.atSafePlacementDistance())
+      if (!reef.allianceKnown()) {
+        reason = "AllianceUnknown";
+      } else if (!reef.localizationValid()) {
+        reason = "LocalizationInvalid";
+      } else if (scoring && locked == ReefSide.NEITHER) {
+        reason = "SideIndeterminate";
+      } else if (placing && game.coralLevel() != CoralLevel.L4 && !reef.atSafePlacementDistance()) {
         reason = "PlacementDistance";
+      }
     }
     Logger.recordOutput("Superstructure/Reef/WaitingReason", reason);
     Logger.recordOutput("Superstructure/Reef/SideCloserToReef", reef.sideCloserToReef().name());
@@ -387,8 +416,9 @@ final class CoralGraph {
 
   double limit(double target, double measured) {
     double result = MechanismKinematics.clampReefProximity(target, measured, reef, clamp);
-    if (Math.abs(result - target) > 1e-6)
+    if (Math.abs(result - target) > 1e-6) {
       Logger.recordOutput("Superstructure/Reef/WaitingReason", "ReefClearance");
+    }
     return result;
   }
 

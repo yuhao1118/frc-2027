@@ -13,10 +13,17 @@ public interface DriverIO {
     public double forward;
     public double left;
     public double turn;
+
+    /** 默认车仅记录 LB 原始状态，SubZero 用 LB 慢速。 */
     public boolean robotRelative;
+
     public boolean slow;
     public boolean xLock;
+
+    /** 仅记录 Start 原始状态。 */
     public boolean resetForward;
+
+    public boolean pathfind;
     public boolean holdHeading;
     public boolean alignPose;
     public boolean lateralAlign;

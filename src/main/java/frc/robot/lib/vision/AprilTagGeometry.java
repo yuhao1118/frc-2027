@@ -18,11 +18,13 @@ public final class AprilTagGeometry {
   /** 同一解中的 ID 必须全都已知且互不重复。 */
   public static boolean validTags(Set<Integer> fieldIds, int[] usedIds) {
     var seen = new HashSet<Integer>();
+
     for (int id : usedIds) {
       if (!fieldIds.contains(id) || !seen.add(id)) {
         return false;
       }
     }
+
     return usedIds.length > 0;
   }
 
@@ -31,23 +33,29 @@ public final class AprilTagGeometry {
     if (corners == null || corners.length != 4) {
       return false;
     }
+
     for (var point : corners) {
       if (point == null || point.length != 2) {
         return false;
       }
     }
+
     // 每次拐弯应朝同一方向。排除非有限坐标、重合、共线和自交。
     double direction = 0;
+
     for (int i = 0; i < 4; i++) {
       var a = corners[i];
       var b = corners[(i + 1) % 4];
       var c = corners[(i + 2) % 4];
       double cross = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+
       if (!Double.isFinite(cross) || cross == 0 || (i > 0 && Math.signum(cross) != direction)) {
         return false;
       }
+
       direction = Math.signum(cross);
     }
+
     return true;
   }
 

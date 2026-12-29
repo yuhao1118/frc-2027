@@ -34,25 +34,37 @@ public final class HealthState {
 
   public void update() {
     current.clear();
+
     if (!pose.healthy()) {
       current.add("POSE_UNHEALTHY");
     }
+
     Fault fault = elevator.get();
+
     if (fault != Fault.NONE) {
       current.add("ELEVATOR_" + fault.name());
     }
+
     for (String camera : disconnectedCameras.get()) {
       current.add("CAMERA_DISCONNECTED/" + camera);
     }
+
     if (missingDriver.getAsBoolean()) {
       current.add("DRIVER_DISCONNECTED");
     }
     for (var source : issueSources) {
       var faults = source.get();
-      if (!faults.isEmpty()) current.addAll(faults);
+
+      if (!faults.isEmpty()) {
+        current.addAll(faults);
+      }
     }
+
     // 对照最终列表，新增诊断来源时无需再维护一份变化标记。
-    if (published && issues.equals(current)) return;
+    if (published && issues.equals(current)) {
+      return;
+    }
+
     issues = List.copyOf(current);
     Logger.recordOutput("RobotState/Health/Issues", issues.toArray(String[]::new));
     published = true;

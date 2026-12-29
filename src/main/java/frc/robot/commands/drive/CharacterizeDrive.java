@@ -17,18 +17,8 @@ public final class CharacterizeDrive implements Command {
   /** 辨识模式、轴向与方向；电压规律与期限按模式一次定义。 */
   public record Options(Mode mode, Axis axis, Direction direction) {
     public enum Mode {
-      QUASISTATIC("quasistatic", 8) {
-        @Override
-        public double voltage(double elapsed) {
-          return Math.min(4, elapsed * .5);
-        }
-      },
-      DYNAMIC("dynamic", 3) {
-        @Override
-        public double voltage(double elapsed) {
-          return 4;
-        }
-      };
+      QUASISTATIC("quasistatic", 8),
+      DYNAMIC("dynamic", 3);
 
       private final String logName;
       private final double duration;
@@ -37,8 +27,6 @@ public final class CharacterizeDrive implements Command {
         this.logName = logName;
         this.duration = duration;
       }
-
-      public abstract double voltage(double elapsed);
     }
 
     public enum Axis {
@@ -60,7 +48,13 @@ public final class CharacterizeDrive implements Command {
     }
 
     public double voltage(double elapsed) {
-      return direction.sign * mode.voltage(elapsed);
+      double volts = 4;
+
+      if (mode == Mode.QUASISTATIC) {
+        volts = Math.min(4, elapsed * .5);
+      }
+
+      return direction.sign * volts;
     }
 
     public double duration() {
@@ -77,7 +71,6 @@ public final class CharacterizeDrive implements Command {
   private final DoubleSupplier clock;
   private final Options options;
 
-  private double started;
   private String result;
 
   public CharacterizeDrive(
@@ -90,42 +83,47 @@ public final class CharacterizeDrive implements Command {
 
   @Override
   public void run(Coroutine coroutine) {
-    started = clock.getAsDouble();
+    double started = clock.getAsDouble();
     result = "RUNNING";
-    while (step()) {
+    Logger.recordOutput("SysId/Result", result);
+    Logger.recordOutput("SysId/State", options.logState());
+
+    while (true) {
+      if (!poseState.healthy()) {
+        result = "FAULT";
+        return;
+      }
+
+      double elapsed = clock.getAsDouble() - started;
+      Logger.recordOutput("SysId/Elapsed", elapsed);
+
+      if (elapsed >= options.duration()) {
+        result = "COMPLETE";
+        return;
+      }
+
+      drive.characterize(options.voltage(elapsed), options.axis() == Options.Axis.STEER);
       coroutine.yield();
     }
-  }
-
-  /** 推进一个周期的电压请求；返回 false 表示辨识已结束。 */
-  private boolean step() {
-    if (!poseState.healthy()) {
-      result = "FAULT";
-      drive.stop();
-      return false;
-    }
-    double elapsed = clock.getAsDouble() - started;
-    drive.characterize(options.voltage(elapsed), options.axis() == Options.Axis.STEER);
-    Logger.recordOutput("SysId/State", options.logState());
-    Logger.recordOutput("SysId/Elapsed", elapsed);
-    if (elapsed >= options.duration()) {
-      result = "COMPLETE";
-      return false;
-    }
-    return true;
   }
 
   @Override
   public void onExit() {
     drive.stop();
     Logger.recordOutput("SysId/State", "none");
+    Logger.recordOutput("SysId/RequestedVolts", 0.);
     Logger.recordOutput("SysId/Result", result);
   }
 
   // 被取消时覆盖结果；onExit 先于 onCancel 执行，这里最后写入结果。
   @Override
   public void onCancel() {
-    Logger.recordOutput("SysId/Result", "CANCELLED");
+    result = "CANCELLED";
+    Logger.recordOutput("SysId/Result", result);
+  }
+
+  String result() {
+    return result;
   }
 
   @Override

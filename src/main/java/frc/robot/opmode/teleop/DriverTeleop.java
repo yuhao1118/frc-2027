@@ -6,9 +6,6 @@ import frc.robot.Robot;
 import frc.robot.opmode.RobotOpMode;
 import org.wpilib.opmode.Teleop;
 
-/**
- * @Teleop 主操作模式；绑定已在容器就绪，这里只继承根图的注册与取消。
- */
 @Teleop(name = "Teleop")
 public final class DriverTeleop extends RobotOpMode {
   public DriverTeleop(Robot robot) {

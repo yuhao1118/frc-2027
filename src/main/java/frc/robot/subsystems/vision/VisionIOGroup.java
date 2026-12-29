@@ -24,36 +24,45 @@ public final class VisionIOGroup implements VisionIO {
     var tagCameraIndices = new ArrayList<Integer>();
     inputs.droppedFrames = 0;
     int cameraOffset = 0;
+
     for (var io : ios) {
       var in = new VisionIOInputs();
       io.updateInputs(in);
+
       // 子 IO 的 measurements 用本地相机索引；按此前累计的相机数偏移成全局索引。
       for (int i = 0; i < in.measurements.length; i++) {
         var frame = in.measurements[i];
         frames.add(frame.withCameraIndex(frame.cameraIndex() + cameraOffset));
+
         if (i < in.methods.length) {
           methods.add(in.methods[i]);
         } else {
           methods.add("");
         }
       }
+
       for (int i = 0; i < in.tagIds.length; i++) {
         tagIds.add(in.tagIds[i]);
         tagCameraIndices.add(in.tagCameraIndices[i] + cameraOffset);
       }
+
       names.addAll(List.of(in.cameras));
+
       for (boolean b : in.connected) {
         connected.add(b);
       }
+
       cameraOffset += in.cameras.length;
       inputs.droppedFrames += in.droppedFrames;
     }
+
     inputs.methods = methods.toArray(String[]::new);
     inputs.measurements = frames.toArray(AprilTagFrame[]::new);
     inputs.cameras = names.toArray(String[]::new);
     inputs.tagIds = tagIds.stream().mapToInt(Integer::intValue).toArray();
     inputs.tagCameraIndices = tagCameraIndices.stream().mapToInt(Integer::intValue).toArray();
     inputs.connected = new boolean[connected.size()];
+
     for (int i = 0; i < connected.size(); i++) {
       inputs.connected[i] = connected.get(i);
     }

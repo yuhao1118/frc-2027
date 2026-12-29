@@ -1,48 +1,51 @@
 # 部署资源
 
-主机器人队号为 6766。`choreo/` 保存官方 Choreo 项目和 `straight`、`arc`、`back` 三条练习轨迹。驾驶站的 `example` 先走 `straight`，等电梯就绪后用 `back` 返回。`back` 不单独登记为驾驶站选项。开发者在官方应用中制作、求解并导出，不手改轨迹样本。完整赛季路线留到 2027 开题后设计。
+主机器人队号为 6766。`choreo/` 保存官方项目与三桩编辑点。运行时从当前位置生成参考，部署无需时间样本。完整赛季路线留到 2027 开题后设计。
 
-模型变化后在 Choreo 更新质量、惯量、几何、传动和电机参数并重新求解。PathPlanner 与独立物理仿真直接读 Java 模型，没有 deploy 模型 JSON。
+模型变化后在 Choreo 更新质量、惯量、几何、传动和电机参数。PathPlanner 与独立物理仿真直接读 Java 模型，没有 deploy 模型 JSON。
 
-正式构建的视觉与定位共用 FieldAssembly 创建的 WPILib 内置 `FRC_2026_REBUILT_WELDED` 布局，2027 官方场地发布后替换 `field/` 的选择。
+视觉与定位共用 `FieldAssembly` 创建的布局。[根构建](../../../build.gradle) 默认选择 `practice`。2027 官方场地发布后核对实物和地图再切换。
 SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemcore/logs`。
 
-## 通用练习路线
+## 动态寻路和地图
 
-[练习场](../../../simulation/fields/practice/README.md)提供桩、柱、坡、标线和标签。桌面训练有七个项目，专用实车练习包只提供四个标准项目；正式包不包含该练习场的项目与布局。手动可以按自己的路线开。运行前先摆正车身，选择项目只切换预览。自动开始会重设定位，车身还在原处。
+每张地图的 Auto 都有 `practice-pathfind` 和 `practice-three-post`。两项练习 Auto 均要求蓝方且未接入 FMS。三桩能否启动取决于当前地图上的门点与起步条件。2025 的第 4、5、12、13 门在禁行格，能看到 16 门预览，启动后保持停车。
 
-| 动作 | 标准自动 | 开放自动，仅桌面 | 起点与观察重点 |
+[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。构造三桩 OpMode 时读取固定平移和可选车头，终点须固定车头。只有终点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。使用 Choreo 保存的 SI 数值 `val`，不在车上解释 `exp`。允许 MaxVelocity、MaxAcceleration 和终点 StopPoint。启用中途 StopPoint 会拒绝整趟任务。需要停车等待时，由 OpMode 的协程串联两趟独立命令。浮动点、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，更新部署文件后重新选择三桩。软桩半径、中心和边界见[FieldConstants](../java/frc/robot/field/FieldConstants.java)，只约束绕桩任务。
+
+[单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 使用 [FieldConstants.GOAL](../java/frc/robot/field/FieldConstants.java)。当前把训练场作为当季场地，换图不换目标。实车和 SIM 都可选 Auto → `practice-pathfind`。蓝方也可在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用时核对目标和 `RobotState/Pose/Precise`。启动时读取融合位置，核对整条门序或终点后写 `Pathfinding/Ready`。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
+
+指定 `-Pworld` 时，本次构建的机器人包、桌面运行和验收一起切换。Gradle 将生效的选择写入包内的 `fields/field.properties`。换场请重启。`-Dfrc.sim.pose=x,y,yawDegrees` 只改变仿真摆位。
+
+| 启动或构建 | 视觉与定位布局 | 选中的 PathPlanner 原图 | 蓝方练习终点 |
 | --- | --- | --- | --- |
-| 连环双 8 | `course-double-eight` | `open-double-eight` | S (4,4)，第一次经过 S 不停车 |
-| 长边折返 | `course-sprint` | `open-sprint` | P (2,1)，到 Q (14.5,1) 后反向回 P |
-| 穿桩 | `course-slalom` | `open-slalom` | L (1,5)，确认末弯转向与回家停车 |
-| 穿门绕柱 | `practice-obstacle` | 无 | (5,4)，绕桁架南面、穿门、绕末柱南面、停入绿框 |
+| 默认或 `-Pworld=practice` | [practice-v3](../fieldmap/practice/practice-v3.json) | [6766 训练场](../fieldmap/practice/navgrid.json) | 绿框 (15.20, 4.00, 0°) |
+| `-Pworld=2024` | Crescendo | [2024.1.7](../fieldmap/2024/navgrid.json) | (15.20, 4.00, 0°) |
+| `-Pworld=2025` | Reefscape Welded | [v2025.2.7](../fieldmap/2025/navgrid.json) | 同上 |
+| `-Pworld=2026` | Rebuilt Welded | [v2026.1.2](../fieldmap/2026/navgrid.json) | 同一终点落入禁行格，启动即停车 |
 
-![本车轨迹和三桩放线](routes.svg)
+[fieldmap](../fieldmap/) 只维护 WPILib 格式的练习场布局、四张 PathPlanner 原图和上游许可。[FieldDefinition](../java/frc/robot/field/FieldDefinition.java) 直接加载 WPILib 的历年布局，确定换边方式并核对已知通行格和障碍格。[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 将包内原图与部署图全文比对，[FieldGrid](../java/frc/robot/field/FieldGrid.java) 读取格距、核对尺寸和围栏。缺图或图不匹配时拒绝寻路。缺少三桩编辑文件不影响单点和 Back。更换设备队号不会切换地图。
 
-| 项目与起点，单位 m | 车心路线 | 要看的动作 |
-| --- | --- | --- |
-| double-eight · S (4,4) | S → H↑ → A北← → L↓ → A南→ → H↑ → B北→ → J↓ → S←，再过 H↑ → B北→ → J↓ → C南→ → R↑ → C北← → J↓ → S | 第一次经过 S 不停。A 逆时针 1 圈，B 顺时针 2 圈，C 逆时针 1 圈 |
-| sprint · P (2,1) | P → 4 → 8.25 → 12.5 → Q (14.5,1)，立刻倒车沿原路回 P | 不掉头。到 Q 时前后速度换号，记录最高速度、开始制动位置、冲过 Q 的距离 |
-| slalom · L (1,5) | L → A北 → S → C北 → R (7,5)，反向经 C南 → B北 → A南 回 L | 六次过桩时车头依次为 +45°、−45°、+45°、−45°、+45°、−45°。R 处速度归零、朝向 0° |
+直接对位和沿线驾驶共用 [FieldConstants.ALIGNMENT_POSE](../java/frc/robot/field/FieldConstants.java)，只在练习场安装面键。两者均需已知净空，按下时只换边一次。沿线用目标的 +X 轴，只有直接对位使用 `APPROACH_METERS`。
+
+动态导航默认使用当前底盘模型的速度和加速能力。需要策略限速时在 Choreo 编辑点区间设置 MaxVelocity 或 MaxAcceleration。直线也受轮力、电压与制动距离限制，弯中还要留出转向和跟随余量。
+
+桌面与实车打包都用 `stageDeploy` 准备的 `build/run/<场地>/src/main/deploy/`。只把选中地图放进 `pathplanner/navgrid.json`，编辑器在其他目录留下的同名文件不参与构建。实车最终位置是 `/home/systemcore/deploy/pathplanner/navgrid.json`。回放从[日志](../../../docs/reference/logging.md#动态寻路)恢复该次定义、地图和候选。
+
+**维护和换季。** 6766 用 PathPlanner 编辑器维护训练场地图，按[实地几何](../../../simulation/fields/practice/README.md#现场怎样摆)绘制 0.20 m 栅格，墙、岛、柱外接框和坡面投影预留 0.90 m，软桩可通行。试验车 0.90 m 方形保险杠的外接圆直径约 1.27 m，动态路线绕开 1.20 m 柱门。历年原图来自 PathPlanner 发布资产，见[上游版本](../../../specs/20261224-dynamic-pathfinding/research.md)与[许可](../fieldmap/PathPlanner-License.txt)。Java 库只读选中的文件。换季先核对围栏版型、标签、图源和车身净空，再将原图放入 `src/main/fieldmap/<年份>/navgrid.json`，在 FieldDefinition 选择 WPILib 原生版型并验证换边和特征格。按需切换根构建的默认场地。策略目标在 FieldConstants 维护。桌面整场仿真另补实物几何、`SeasonGeometry` 的对应入口和[地图测试](../../test/java/frc/robot/field/FieldGridTest.java)，重跑双入口和回放。缺图时不能借用去年的图。
+
+## 三桩练习
 
 ### 选择和运行
 
-蓝方，车头朝 +X。用 GUI 或 DS 选择[普通自动](../java/frc/robot/opmode/auto/PracticeRoutes.java)，预览应与实际摆位重合。红方、联盟未知、当前地图不符或文件缺失时不要启动。练习自动会拒绝这些条件。实车练习前由负责人确认场地、车辆净空和相机标签布局。
-
-```sh
-./gradlew run -PsimInput=gui -Pcourse=double-eight
-./gradlew run -PsimInput=gui -Dfrc.sim.pose=5,4,0
-./gradlew simAcceptance -Pscenario=course-auto -Pcourse=sprint -Ppace=standard
-./gradlew simAcceptance -Pscenario=course-auto -Pcourse=slalom -Ppace=open
-./gradlew simAcceptance -Pscenario=arena-obstacle
-```
-
-前两条只摆车。后面三条由模拟驾驶站选项目并启动。标准档的跟随上限为 3 m/s 和 3 m/s²。开放档用本车标称极速 5.21 m/s 和 5 m/s²。Choreo 中两档的规划加速度分别为 2.25 和 3.75 m/s²，给纠偏留出余量。
+1. 选择 `world=practice`。桌面验收用 `./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-three-post`。
+2. 完整练习场按[现场摆位](../../../simulation/fields/practice/README.md#现场怎样摆)核对三根软桩、标签和朝向。蓝方把车放在可见标签的起点，桌面基准为 (1.20, 4.00, 0°)。机器人不会为预览或启动重置定位。
+3. 选择 Auto → `practice-three-post`，核对禁用预览。需要修改反馈时按[三桩在线调参](../../../docs/guidance/tuning.md#三桩在线调参)写入。由人启动，观察实际采用值、门序和停车。切出三桩后试值仍会用于直接对位和单点寻路，下一趟前核对两项参数。
 
 ### 换车和打包
 
-- 在官方 Choreo 打开[本车项目](choreo/practice-v3-6766-a.chor)，核对几何和动力输入后重求解，保留每段的停车、通过事件和裸名。路线由 `PracticeRoutes` 声明，`AutoFactory` 预热，普通 OpMode 在 DS 登记。换增益只改机器人控制和对照试验。
-- 本车求解用 Choreo 2027.0.0-alpha-3。输入 46.2 kg、10.111 kg·m²、轮心 (±0.301361, ±0.301361) m、轮半径 50.8 mm、减速比 6.12245、摩擦系数 1.2。保险杠 0.90 × 0.90 m，Kraken X60 FOC 按 5785 rpm、60 A 估算轴端 1.180 N·m。外廓与电流是练习假设。核对本车实测后再用。
-- 运行 `./gradlew build` 生成正式包，排除练习项目、练习 OpMode 和训练标签资源。`./gradlew build -PpracticeBuild=practice-v3` 仅构建练习包，带标签布局、四个标准项目和四份标准轨迹。两者都走 `Main`，均不携带物理库。两条命令都不会下载到实车。部署专用练习包需在现场授权后使用同一个 `-PpracticeBuild=practice-v3` 选项；恢复正式包时不得带这个选项，同时按[场地交接步骤](../../../simulation/fields/practice/README.md#现场怎样摆)恢复相机布局。部署任务不会删除设备上残留的静态文件（`deleteOldFiles=false`），但正式包不含练习 OpMode 或练习场资源，残留轨迹不会自行成为练习入口。
-- 每次从 `Auto/TrajectoryName` 核对实际文件，按 `Auto/Phase` 对照目标、融合位置和仿真车身。跟随器的到位、超时和停车保护始终生效。换车后先查[净空和自动验收](../../../docs/reference/verification-scenarios.md#物理训练场)。
+- 用官方 Choreo 打开[本车项目](choreo/practice-v3-6766-a.chor)修改关键点。点序、车头和区间约束只在 `.traj` 维护。[三桩 OpMode](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 按相邻点和最近桩算过门方向，车头自转不改变行进方向。
+- 编辑项目使用 Choreo 2027.0.0-alpha-3。输入 46.2 kg、10.111 kg·m²、轮心 (±0.301361, ±0.301361) m、轮半径 50.8 mm、减速比 6.12245、摩擦系数 1.2。保险杠 0.90 × 0.90 m，Kraken X60 FOC 按 5785 rpm、60 A 估算轴端 1.180 N·m。外廓与电流是练习假设。核对本车实测后再用。
+- `./gradlew build` 只生成本地包。`stageDeploy` 同步当前地图、许可和同一份三桩编辑文件。jar 中的项目地图资源和源码备份只保留所选场地及本次构建选择。
+- 现场授权后才可下载。按[场地交接步骤](../../../simulation/fields/practice/README.md#现场怎样摆)核对相机、场地和车身净空。部署不会删除设备上残留的静态文件（`deleteOldFiles=false`）。
+- 每次从 `Pathfinding/Name`、`Pathfinding/Source` 和 `Pathfinding/Result` 核对任务、来源和结果。换车后先查[净空和整车验收](../../../docs/reference/verification-scenarios.md#物理训练场)。

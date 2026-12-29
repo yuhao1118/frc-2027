@@ -19,6 +19,7 @@ final class FlightChecks {
           case "disable" -> run.after().getFirst();
           default -> null;
         };
+
     int flights = 0;
     RampStep takeoff = null;
     RampStep finalStep = null;
@@ -26,27 +27,49 @@ final class FlightChecks {
     int longestFlight = 0;
     int longest = 0;
     boolean inFlight = false;
+
     for (int i = 0; i < steps.size(); ) {
       var first = steps.get(i);
+
       if (!first.separated()) {
         i++;
         continue;
       }
+
       int start = i;
-      while (i < steps.size() && steps.get(i).separated()) i++;
+
+      while (i < steps.size() && steps.get(i).separated()) {
+        i++;
+      }
+
       int length = i - start;
+
       if (length * RampStep.STEP < .020) {
         longest = Math.max(longest, length);
         continue;
       }
+
       var last = steps.get(i - 1);
-      for (var q : steps.subList(start, i)) ballistic(first, q);
+
+      for (var q : steps.subList(start, i)) {
+        ballistic(first, q);
+      }
+
+      // 车底可能先于车轮落地，所以要分别找首次受支撑和首个车轮承重的时刻。
       int touch = i;
-      while (touch < steps.size() && !steps.get(touch).supported()) touch++;
+
+      while (touch < steps.size() && !steps.get(touch).supported()) {
+        touch++;
+      }
+
       assertTrue(touch < steps.size(), "离地后缺少落地记录");
       var land = steps.get(touch);
       int wheel = touch;
-      while (wheel < steps.size() && steps.get(wheel).mask() == 0) wheel++;
+
+      while (wheel < steps.size() && steps.get(wheel).mask() == 0) {
+        wheel++;
+      }
+
       assertTrue(wheel < steps.size(), "落地后没有轮子承重");
       System.out.printf(
           "飞行 %.4f–%.4f s 共 %.1f ms，首落 %.4f s x=%.4f m，首轮 %.4f s 掩码 %d%n",
@@ -58,19 +81,29 @@ final class FlightChecks {
           steps.get(wheel).time(),
           steps.get(wheel).mask());
       flights++;
+
       if (length > longestFlight) {
         longestFlight = length;
         takeoff = first;
         finalStep = last;
         landing = land;
       }
-      if (change == null) continue;
+
+      if (change == null) {
+        continue;
+      }
+
       double time = change.number("RealOutputs/Simulation/Physics/Time");
-      if (time < first.time() || time >= last.time()) continue;
+
+      if (time < first.time() || time >= last.time()) {
+        continue;
+      }
+
       inFlight = true;
       assertTrue(first.frame().number("Driver/Forward") > .9);
       assertEquals("Velocity", first.frame().output("Drive/Request"));
       assertTrue(first.frame().velocity("RealOutputs/Drive/ExecutableVelocity").vx > 0);
+
       if (condition.equals("disable")) {
         assertFalse(change.flag("DriverStation/Enabled"));
         assertEquals("Idle", change.output("Drive/Request"));
@@ -79,6 +112,7 @@ final class FlightChecks {
         assertEquals(0, change.number("Driver/Forward"), 1e-6);
         assertEquals(0, change.velocity("RealOutputs/Drive/RequestedVelocity").vx, 1e-6);
       }
+
       System.out.printf(
           "空中撤销 %.4f s %s，平均轮速 %.2f → %.2f rad/s，质心水平速度 %.3f → %.3f m/s%n",
           time,
@@ -88,13 +122,24 @@ final class FlightChecks {
           first.velocity().getX(),
           last.velocity().getX());
     }
+
     System.out.printf("完整腾空 %d 次，最长短暂离地 %.1f ms%n", flights, longest * 1000 * RampStep.STEP);
-    if (change != null) assertTrue(inFlight, "回中或停用未落在完整腾空内");
-    if (condition.equals("fast") || condition.equals("push"))
+
+    if (change != null) {
+      assertTrue(inFlight, "回中或停用未落在完整腾空内");
+    }
+
+    if (condition.equals("fast") || condition.equals("push")) {
       assertTrue(flights > 0, "未观测到连续 20 ms 完整腾空");
-    if (condition.equals("push")) ImpactChecks.verify(run.active(), takeoff, finalStep, landing);
-    if (condition.equals("slow") || condition.equals("around"))
+    }
+
+    if (condition.equals("push")) {
+      ImpactChecks.verify(run.active(), takeoff, finalStep, landing);
+    }
+
+    if (condition.equals("slow") || condition.equals("around")) {
       assertEquals(0, flights, "慢推或平路出现完整腾空");
+    }
   }
 
   private static Frame release(List<Frame> frames) {
@@ -111,6 +156,7 @@ final class FlightChecks {
   private static void ballistic(RampStep a, RampStep b) {
     var v = a.velocity();
     double dt = b.time() - a.time();
+
     assertEquals(v.getX(), b.velocity().getX(), 1e-6);
     assertEquals(v.getY(), b.velocity().getY(), 1e-6);
     assertEquals(v.getZ() - 9.81 * dt, b.velocity().getZ(), 1e-6);

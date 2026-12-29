@@ -1,5 +1,5 @@
 {
-  "version": "27.0.0-alpha-6",
+  "version": "27.0.0-beta-2",
   "hubs": [
     {
       "x": 602,
@@ -19,7 +19,7 @@
               "title": "",
               "controller": null,
               "controllerUUID": "inhznedd3fez711bg1fhk93r3118z8fg",
-              "renderer": "",
+              "renderer": "/",
               "controlsHeight": 0
             },
             {
@@ -397,7 +397,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "/RealOutputs/Auto/Trajectory",
+                    "logKey": "/RealOutputs/Pathfinding/Trajectory",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -453,7 +453,7 @@
                   },
                   {
                     "type": "ghost",
-                    "logKey": "/RealOutputs/Auto/TargetPose",
+                    "logKey": "/RealOutputs/Pathfinding/TargetPose",
                     "logType": "Pose2d",
                     "visible": false,
                     "options": {
@@ -505,9 +505,11 @@
                 "/RealOutputs/Simulation/Arena/ContactCount",
                 "/RealOutputs/Simulation/Physics/GroundedMask",
                 "/RealOutputs/RobotState/Pose/Precise",
-                "/RealOutputs/Auto/TrajectoryName",
-                "/RealOutputs/Auto/Result",
-                "/RealOutputs/Auto/Reason",
+                "/RealOutputs/Pathfinding/Name",
+                "/RealOutputs/Pathfinding/Source",
+                "/RealOutputs/Pathfinding/Passed",
+                "/RealOutputs/Pathfinding/Result",
+                "/RealOutputs/Pathfinding/Stage",
                 "/RealOutputs/Simulation/Physics/DroppedSeconds",
                 "/RealOutputs/Simulation/Physics/Overflow"
               ],

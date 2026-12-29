@@ -28,14 +28,18 @@ public final class Constants {
   private static Mode resolveMode() {
     if (RobotBase.isReal()) {
       int team = RobotController.getTeamNumber();
+
       if (team == TEAM_COMBAT_B) {
         return Mode.COMBAT_B;
       }
+
       return Mode.COMBAT_A;
     }
+
     if (System.getenv("AKIT_LOG_PATH") != null) {
       return Mode.REPLAY;
     }
+
     return Mode.SIM;
   }
 }

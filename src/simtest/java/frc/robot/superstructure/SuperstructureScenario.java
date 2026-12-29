@@ -35,8 +35,9 @@ public final class SuperstructureScenario {
         "Simulation/Mechanisms/IntakeRad");
     session.checkWhileEnabled(
         () -> {
-          if (session.output("Superstructure/State").equals("FAULT_LATCHED"))
+          if (session.output("Superstructure/State").equals("FAULT_LATCHED")) {
             throw new IllegalStateException("机构故障 " + session.output("Superstructure/FaultReason"));
+          }
         });
     session.select(station, Mode.TELEOP, "Teleop");
     session.enable();

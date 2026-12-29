@@ -88,7 +88,11 @@ public final class SuperstructureChecks {
     assertEquals("NONE", frames.get(empty).output("Superstructure/HeldPiece"));
     state(frames, empty, "CORAL_ARM_SOURCE");
     assertEquals("CORAL_ARM", frames.getLast().output("Superstructure/HeldPiece"));
-    for (var f : frames) assertEquals("NONE", f.output("Superstructure/FaultReason"));
+
+    for (var f : frames) {
+      assertEquals("NONE", f.output("Superstructure/FaultReason"));
+    }
+
     noInterference(frames);
   }
 
@@ -101,8 +105,11 @@ public final class SuperstructureChecks {
     int release = state(frames, manual, "CORAL_IDLE");
     assertTrue(frames.get(release).time() - frames.get(manual).time() > .85);
     int fault = state(frames, release, "FAULT_LATCHED");
-    for (var f : frames.subList(manual, frames.size()))
+
+    for (var f : frames.subList(manual, frames.size())) {
       assertEquals("NONE", f.output("Superstructure/HeldPiece"));
+    }
+
     for (var f : frames.subList(fault, frames.size())) {
       assertEquals("DRIVER_DISCONNECTED", f.output("Superstructure/FaultReason"));
       assertEquals("OFF", f.output("Arm/RollerRequested"));
@@ -126,7 +133,7 @@ public final class SuperstructureChecks {
   }
 
   private static void noInterference(List<Frame> frames) {
-    for (var f : frames)
+    for (var f : frames) {
       assertEquals(
           0,
           f.strings(MODEL + "ContactPairs").length,
@@ -137,6 +144,7 @@ public final class SuperstructureChecks {
                   + f.output("Superstructure/State")
                   + " "
                   + String.join(",", f.strings(MODEL + "ContactPairs")));
+    }
   }
 
   private static void components(Frame f) {

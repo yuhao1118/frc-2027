@@ -28,6 +28,7 @@ public interface VisionIO extends AutoCloseable {
       droppedFrames = dropped;
       measurements = new AprilTagFrame[frames.length];
       methods = new String[frames.length];
+
       for (int i = 0; i < frames.length; i++) {
         measurements[i] = frames[i].measurement();
         methods[i] = frames[i].method();

@@ -17,13 +17,9 @@ public final class Lights implements AutoCloseable {
   }
 
   public static final int BASE = 0;
-
   public static final int READY = 20;
-
   public static final int ACTION = 40;
-
   public static final int WARNING = 80;
-
   public static final int FAULT = 100;
 
   public record Task(
@@ -90,6 +86,7 @@ public final class Lights implements AutoCloseable {
       if (!closed) {
         tasks.remove(entry.task.source(), entry);
       }
+
       closed = true;
     }
   }
@@ -156,12 +153,14 @@ public final class Lights implements AutoCloseable {
   // 联盟已知显红/蓝，未知显白。
   private static LightEffect allianceColorEffect(Supplier<Optional<Alliance>> alliance) {
     var known = alliance.get();
+
     if (known.isEmpty()) {
       return LightEffect.solid(LightColor.WHITE);
     }
     if (known.get() == Alliance.RED) {
       return LightEffect.solid(LightColor.RED);
     }
+
     return LightEffect.solid(LightColor.BLUE);
   }
 
@@ -180,6 +179,7 @@ public final class Lights implements AutoCloseable {
     if (atGoal.getAsBoolean()) {
       return LightEffect.solid(LightColor.READY);
     }
+
     return LightEffect.chase(LightColor.AIM);
   }
 
@@ -188,6 +188,7 @@ public final class Lights implements AutoCloseable {
     if (!healthy.getAsBoolean()) {
       return LightEffect.blink(LightColor.FAULT, .3);
     }
+
     return null;
   }
 
@@ -196,6 +197,7 @@ public final class Lights implements AutoCloseable {
     if (healthy.getAsBoolean() && !precise.getAsBoolean()) {
       return LightEffect.blink(LightColor.WARNING, 1);
     }
+
     return null;
   }
 
@@ -203,11 +205,13 @@ public final class Lights implements AutoCloseable {
     if (tasks.containsKey(task.source())) {
       throw new IllegalArgumentException("Duplicate source " + task.source());
     }
+
     for (var name : task.regions()) {
       if (config.regions().stream().noneMatch(r -> r.name().equals(name))) {
         throw new IllegalArgumentException("Unknown LED region " + name);
       }
     }
+
     var entry = new Entry(task, clock.getAsDouble());
     tasks.put(task.source(), entry);
     return new Handle(entry);
@@ -220,17 +224,22 @@ public final class Lights implements AutoCloseable {
 
   public void render() {
     double now = clock.getAsDouble();
+
     // 持久任务（联盟色/健康）每周期续租，跨禁用持续；其余任务靠租期。
     for (var handle : persistentHandles) {
       handle.renew();
     }
+
     if (now - lastRender < .04 - 1e-9 && !inputs.reset) {
       return;
     }
+
     lastRender = now;
     tasks.values().removeIf(e -> e.expires < now);
+
     // 本周期只读取一次 supplier，所有分区使用相同快照。
     var snapshots = sampleTasks(now);
+
     for (var region : config.regions()) {
       var render =
           selectWinner(region.name(), snapshots)
@@ -238,21 +247,27 @@ public final class Lights implements AutoCloseable {
               .orElseGet(() -> RegionRender.idle(now));
       renderRegion(region, render);
     }
+
     Logger.recordOutput("Lights/ActiveSources", tasks.keySet().toArray(String[]::new));
   }
 
   private List<ResolvedTask> sampleTasks(double now) {
     var snapshots = new ArrayList<ResolvedTask>();
+
     for (var entry : tasks.values()) {
       if (entry.expires < now) {
         continue;
       }
+
       var effect = entry.task.effect().get();
+
       if (effect == null) {
         continue; // null 表示任务未激活，只在这里处理。
       }
+
       snapshots.add(new ResolvedTask(entry, effect, entry.task.progress().getAsDouble()));
     }
+
     return snapshots;
   }
 
@@ -266,10 +281,12 @@ public final class Lights implements AutoCloseable {
 
   private RegionRender resolveRender(ResolvedTask task, double now) {
     var entry = task.entry;
+
     if (!task.effect.equals(entry.effect)) {
       entry.effect = task.effect;
       entry.changedAt = now;
     }
+
     return new RegionRender(
         entry.task.source(),
         entry.task.kind().name(),

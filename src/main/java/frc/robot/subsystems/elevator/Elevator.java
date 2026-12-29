@@ -23,22 +23,26 @@ public final class Elevator implements Mechanism, AutoCloseable {
   }
 
   private static final List<String> MOTOR_NAMES = List.of("LEADER", "FOLLOWER");
+
   private final ElevatorIO io;
   private final ElevatorConfig config;
   private final PowerState powerState;
   private final BooleanSupplier enabled;
 
   private final ElevatorIOInputsAutoLogged inputs = new ElevatorIOInputsAutoLogged();
+
   // 到位判断用的上升沿去抖：停在目标上满稳定时间才算到位。
   private final Debouncer settleDebouncer;
   private final Debouncer gameSettled =
       new Debouncer(ElevatorConfig.GAME_SETTLE_SECONDS, Debouncer.DebounceType.RISING);
   private boolean ascending;
+
   // 进入这次运动以来的可运动时间：复位没完成时暂停计时。
   private final Timer movableTime = new Timer();
 
   // 当前目标（米）：基础命令每周期写入。
   private double targetMeters;
+
   // 当前故障：去某个位置、保持这两个命令开始时清除，检测到故障时记下原因；停止命令不清除。
   private Fault fault = Fault.NONE;
   private boolean motionComplete;
@@ -97,28 +101,34 @@ public final class Elevator implements Mechanism, AutoCloseable {
     return run(coroutine -> {
           fault = Fault.NONE;
           startMotion();
+
           while (true) {
             // 1. 测量：推进复位，检查断连和复位超时。
             if (!advanceReset()) {
               coroutine.park();
             }
+
             if (!inputs.initialized) {
               // 复位没完成：位置读数不可信，不下发目标，也不累计可运动时间。
               movableTime.stop();
             } else {
               movableTime.start();
+
               // 2. 写目标。
               applyGoal(meters);
+
               // 3. 判断完成条件：到位就结束；一直没到位就是运动超时。
               if (atTarget(meters)) {
                 motionComplete = true;
                 return;
               }
+
               if (motionTimedOut(meters)) {
                 raiseFault(Fault.MOTION_TIMEOUT);
                 coroutine.park();
               }
             }
+
             coroutine.yield();
           }
         })
@@ -129,20 +139,25 @@ public final class Elevator implements Mechanism, AutoCloseable {
   public Command hold() {
     return run(coroutine -> {
           fault = Fault.NONE;
+
           // 目标在复位完成时锁定为当时的位置；锁定之前不下发。
           boolean locked = false;
           double target = 0.0;
+
           while (true) {
             if (!advanceReset()) {
               coroutine.park();
             }
+
             if (inputs.initialized) {
               if (!locked) {
                 target = inputs.positionMeters;
                 locked = true;
               }
+
               applyGoal(target);
             }
+
             coroutine.yield();
           }
         })
@@ -188,6 +203,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
     if (inputs.resetTimedOut) {
       return Fault.RESET_TIMEOUT;
     }
+
     return fault;
   }
 
@@ -206,14 +222,17 @@ public final class Elevator implements Mechanism, AutoCloseable {
     if (!inputs.initialized) {
       io.reset();
     }
+
     if (!inputs.connected) {
       raiseFault(Fault.DISCONNECTED);
       return false;
     }
+
     if (inputs.resetTimedOut) {
       raiseFault(Fault.RESET_TIMEOUT);
       return false;
     }
+
     return true;
   }
 
@@ -235,13 +254,20 @@ public final class Elevator implements Mechanism, AutoCloseable {
       handleDisabled();
       return;
     }
-    if (!advanceReset()) return;
+    if (!advanceReset()) {
+      return;
+    }
     boolean held = frozen || Math.abs(requested - allowed) > 1e-6;
-    if (held) movableTime.stop();
-    else movableTime.start();
+    if (held) {
+      movableTime.stop();
+    } else {
+      movableTime.start();
+    }
     applyGoal(allowed);
     motionComplete = gameSettled.calculate(!held && atGameTarget(requested));
-    if (motionComplete) movableTime.reset();
+    if (motionComplete) {
+      movableTime.reset();
+    }
     if (!held && !atGameTarget(requested) && movableTime.hasElapsed(config.timeoutSeconds())) {
       raiseFault(Fault.MOTION_TIMEOUT);
       return;
@@ -267,6 +293,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
   private void startMotion() {
     motionComplete = false;
     movableTime.restart();
+
     // 送入一次“不在目标”，去抖器重新开始计稳定时间。
     settleDebouncer.calculate(false);
   }
@@ -308,6 +335,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
     Logger.recordOutput("Elevator/AtGoal", atGoal);
     Logger.recordOutput("Elevator/Initialized", inputs.initialized);
     Logger.recordOutput("Elevator/FaultReason", fault.name());
+
     // 仿真真值独立记录，供观测区分估计与物理。
     Logger.recordOutput("Simulation/Elevator/Position", inputs.positionMeters);
     Logger.recordOutput("Simulation/Elevator/Velocity", inputs.velocityMps);

@@ -13,7 +13,9 @@ public final class ReefGeometry {
   private static final Pose2d BLUE_CENTER = new Pose2d(4.48945, 4.0259, Rotation2d.ZERO);
 
   public static ReefContext sense(Pose2d pose, Optional<Alliance> alliance, boolean precise) {
-    if (alliance.isEmpty()) return new ReefContext(ReefSide.NEITHER, false, false, precise, false);
+    if (alliance.isEmpty()) {
+      return new ReefContext(ReefSide.NEITHER, false, false, precise, false);
+    }
     var center = FieldTransforms.forAlliance(BLUE_CENTER, alliance.get() == Alliance.RED);
     return compute(pose, center.getTranslation(), true, precise);
   }

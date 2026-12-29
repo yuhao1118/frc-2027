@@ -10,6 +10,8 @@ import java.util.function.DoubleSupplier;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.LogDataReceiver;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.simulation.DriverStationSim;
 import sim.GamepadState;
 import sim.SimDriver;
 import sim.SimDriver.Mode;
@@ -71,6 +73,28 @@ public final class SimSession implements LogDataReceiver {
     return outcome;
   }
 
+  /** 模拟客户端在禁用时恢复缓存的选项 ID。正常选择和启动仍必须经过 SimDriver。 */
+  public void restoreDisabledOption(RobotMode mode, long id) {
+    steps.add(
+        new Step(
+            "禁用恢复 " + mode + " ID " + id,
+            () -> {
+              if (enabled) {
+                throw new IllegalStateException("只在禁用时恢复选项");
+              }
+
+              detached = false;
+              DriverStationSim.setDsAttached(true);
+              DriverStationSim.setRobotMode(mode);
+              DriverStationSim.setOpMode(id);
+            },
+            .10,
+            () ->
+                latest.get("DriverStation/DSAttached", false)
+                    && !latest.get("DriverStation/Enabled", true)
+                    && DriverStationSim.getOpMode() == id));
+  }
+
   public void select(Mode mode, String option) {
     select(Station.BLUE, mode, option);
   }
@@ -79,7 +103,10 @@ public final class SimSession implements LogDataReceiver {
     steps.add(
         new Step(
             "禁用选择 " + option,
-            () -> ds.select(station, mode, option),
+            () -> {
+              ds.select(station, mode, option);
+              detached = false;
+            },
             0.25,
             () ->
                 latest.get("DriverStation/DSAttached", false)
@@ -138,6 +165,7 @@ public final class SimSession implements LogDataReceiver {
                 driver = GamepadState.xbox();
                 return true;
               }
+
               driver = input.get();
               ds.pad(0, driver);
               return false;
@@ -170,6 +198,10 @@ public final class SimSession implements LogDataReceiver {
 
   public void stopAfterSteps() {
     disable();
+    detach();
+  }
+
+  public void detach() {
     steps.add(
         new Step(
             "断开",
@@ -182,12 +214,21 @@ public final class SimSession implements LogDataReceiver {
   }
 
   public void tick() {
-    if (finished()) return;
+    if (finished()) {
+      return;
+    }
+
     try {
-      if (cancelled && failure == null) throw new IllegalStateException("任务中断");
+      if (cancelled && failure == null) {
+        throw new IllegalStateException("任务中断");
+      }
+
       advance();
     } catch (RuntimeException e) {
-      if (failure != null) throw e;
+      if (failure != null) {
+        throw e;
+      }
+
       failure = outcome + " " + e;
       System.err.println(failure);
       steps.clear();
@@ -201,19 +242,33 @@ public final class SimSession implements LogDataReceiver {
   private void advance() {
     long now = System.nanoTime();
     double elapsed = (now - started) / 1e9;
-    if (enabled) checkEnabled.run();
-    if (current != null && elapsed > current.budget.getAsDouble())
+
+    if (enabled) {
+      checkEnabled.run();
+    }
+
+    if (current != null && elapsed > current.budget.getAsDouble()) {
       throw new IllegalStateException(timeoutDetails());
+    }
+
     ticks++;
+
+    // 周期末发出的新输入，机器人下一拍才会读取。至少等两拍再查，避免读到上一步的反馈。
     if (current == null
         || (ticks >= 2 && elapsed >= current.seconds && current.ready.getAsBoolean())) {
       current = steps.poll();
+
       if (current == null) {
         outcome = "完成";
-        if (failure != null) outcome = failure;
+
+        if (failure != null) {
+          outcome = failure;
+        }
+
         finished.countDown();
         return;
       }
+
       started = now;
       ticks = 0;
       outcome = "未完成 " + current.label;
@@ -227,7 +282,10 @@ public final class SimSession implements LogDataReceiver {
   }
 
   private void sendStepInputs() {
-    if (detached) return;
+    if (detached) {
+      return;
+    }
+
     ds.pad(0, driver);
     ds.pad(1, operator);
     ds.send(enabled);
@@ -242,19 +300,25 @@ public final class SimSession implements LogDataReceiver {
             .append(latest.get("DriverStation/Enabled", false))
             .append(" Connected=")
             .append(latest.get("Driver/Connected", false));
+
     for (String key : diagnostics) {
       var value = latest.get("RealOutputs/" + key);
       detail.append(" ").append(key).append("=");
-      if (value == null) detail.append("缺测");
-      else
-        switch (value.type) {
-          case Boolean -> detail.append(value.getBoolean());
-          case Integer -> detail.append(value.getInteger());
-          case Double -> detail.append(value.getDouble());
-          case String -> detail.append(value.getString());
-          default -> detail.append(value.type);
-        }
+
+      if (value == null) {
+        detail.append("缺测");
+        continue;
+      }
+
+      switch (value.type) {
+        case Boolean -> detail.append(value.getBoolean());
+        case Integer -> detail.append(value.getInteger());
+        case Double -> detail.append(value.getDouble());
+        case String -> detail.append(value.getString());
+        default -> detail.append(value.type);
+      }
     }
+
     return detail.toString();
   }
 }

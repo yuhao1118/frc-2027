@@ -4,13 +4,13 @@ package frc.robot.commands.drive;
 
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import frc.robot.subsystems.drive.Drive.WheelSample;
 import java.util.Set;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
-import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 /** 原始 IMU 转角与扣除耦合的电机行程；只报告测量值，不改写标定配置。 */
@@ -18,12 +18,8 @@ public final class WheelRadiusCalibration implements Command {
   private final Drive drive;
   private final PoseState poseState;
   private final DoubleSupplier clock;
-  private double[] initialRotor;
-  private double[] initialSteer;
-  private Rotation2d lastYaw;
-  private double yaw;
-  private double started;
-  private boolean fault;
+  private String result;
+  private double[] radius;
 
   public WheelRadiusCalibration(Drive drive, PoseState poseState, DoubleSupplier clock) {
     this.drive = drive;
@@ -33,81 +29,101 @@ public final class WheelRadiusCalibration implements Command {
 
   @Override
   public void run(Coroutine coroutine) {
-    initialRotor = drive.rawRotorPositions();
-    initialSteer = drive.rawSteerPositions();
-    lastYaw = drive.rawHeading();
-    yaw = 0;
-    started = clock.getAsDouble();
+    WheelSample initial = null;
+    WheelSample last = null;
+    double yaw = 0;
+    double started = clock.getAsDouble();
+    Logger.recordOutput("Calibration/AccumulatedYawRadians", yaw);
 
-    // IO 未提供完整原始样本时直接判故障，后续周期不再重复判定。
-    fault = initialRotor.length != 4 || initialSteer.length != 4;
     while (true) {
-      step();
-      if (isFinished()) {
+      double now = clock.getAsDouble();
+      var sample = drive.wheelSample(now);
+
+      if (!poseState.healthy() || sample.isEmpty()) {
+        record("FAULT", new double[0]);
         return;
       }
+
+      var current = sample.get();
+
+      if (last != null && current.time() <= last.time()) {
+        record("FAULT", new double[0]);
+        return;
+      }
+      if (now - started >= 30) {
+        record("TIMEOUT", new double[0]);
+        return;
+      }
+
+      if (initial == null) {
+        initial = current;
+      } else {
+        // 累计最短角差，跨过 ±π 时也按同一方向计算行程。
+        yaw += current.yaw().minus(last.yaw()).getRadians();
+      }
+
+      last = current;
+      Logger.recordOutput("Calibration/AccumulatedYawRadians", yaw);
+      var measured = measure(initial, current, yaw);
+
+      if (Math.abs(yaw) >= 4 * Math.PI) {
+        String status = measured.length == 4 ? "COMPLETE" : "FAULT";
+        record(status, measured);
+        return;
+      }
+
+      record("RUNNING", measured);
+      double omega = Math.min(.6, (now - started) * .2);
+      drive.runVelocity(new ChassisVelocities(0, 0, omega));
       coroutine.yield();
     }
   }
 
-  private void step() {
-    if (fault || !poseState.healthy()) {
-      fault = true;
-      drive.stop();
-      return;
-    }
-
-    // 累计跨越正负 π 的增量转角，而不是直接减去初始航向。
-    yaw += drive.rawHeading().minus(lastYaw).getRadians();
-    lastYaw = drive.rawHeading();
-    drive.runVelocity(
-        new ChassisVelocities(0, 0, Math.min(.6, (clock.getAsDouble() - started) * .2)));
-
-    // 转向转数先扣除机械耦合，剩余驱动转数再换算轮径。
-    var rotor = drive.rawRotorPositions();
-    var steer = drive.rawSteerPositions();
+  private double[] measure(WheelSample initial, WheelSample current, double yaw) {
     var model = drive.driveModel();
-    double[] radius = new double[4];
+    var values = new double[4];
+
+    // 原地旋转时，每个轮心走过的弧长等于车身转角乘以该轮到车心的距离。
+    // 从行走电机转数中扣掉转舵带来的转数，再用弧长除以车轮转角求有效半径。
     for (int i = 0; i < 4; i++) {
+      double rotor = current.rotor()[i] - initial.rotor()[i];
+      double steer = current.steer()[i] - initial.steer()[i];
       double wheelRadians =
-          Math.abs(
-              (rotor[i] - initialRotor[i] - model.couplingRatio() * (steer[i] - initialSteer[i]))
-                  / model.driveRatio()
-                  * 2
-                  * Math.PI);
-      if (wheelRadians >= 1e-6) {
-        radius[i] = Math.abs(yaw) * model.locations().get(i).getNorm() / wheelRadians;
+          Math.abs((rotor - model.couplingRatio() * steer) / model.driveRatio() * 2 * Math.PI);
+
+      if (!Double.isFinite(wheelRadians) || wheelRadians < 1e-6) {
+        return new double[0];
       }
+
+      values[i] = Math.abs(yaw) * model.locations().get(i).getNorm() / wheelRadians;
     }
 
-    Logger.recordOutput("Calibration/WheelRadiusMeters", radius);
-    Logger.recordOutput("Calibration/AccumulatedYawRadians", yaw);
+    return values;
   }
 
-  private boolean isFinished() {
-    return fault || Math.abs(yaw) >= 4 * Math.PI || clock.getAsDouble() - started > 30;
+  private void record(String state, double[] values) {
+    result = state;
+    radius = values;
+    Logger.recordOutput("Calibration/Result", result);
+    Logger.recordOutput("Calibration/WheelRadiusMeters", radius);
+  }
+
+  String result() {
+    return result;
+  }
+
+  double[] radiusMeters() {
+    return radius.clone();
   }
 
   @Override
   public void onExit() {
     drive.stop();
-    Logger.recordOutput("Calibration/Result", outcome());
   }
 
-  private String outcome() {
-    if (fault) {
-      return "FAULT";
-    }
-    if (Math.abs(yaw) >= 4 * Math.PI) {
-      return "COMPLETE";
-    }
-    return "TIMEOUT";
-  }
-
-  // 被取消时覆盖结果；onExit 先于 onCancel 执行，这里最后写入结果。
   @Override
   public void onCancel() {
-    Logger.recordOutput("Calibration/Result", "CANCELLED");
+    record("CANCELLED", new double[0]);
   }
 
   @Override

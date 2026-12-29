@@ -2,7 +2,7 @@
 
 用于范围清楚的局部小需求。[先找当前任务](../guidance/spec-driven-development.md#先找当前任务)。续改直接更新原目录。新任务在 `specs/YYYYMMDD-feature/` 写 `spec.md`、`tasks.md`、`test-plan.md`，不另建 plan、research 或 report。
 
-填写实际需求后一次呈现三份文档，请用户 review 当前版本。未获确认不能标记 approved；结果在实施后回填。分类与修订规则见 [工作流](../guidance/spec-driven-development.md)。
+填写实际需求后一次呈现三份文档，请用户 review 当前方案。未获确认不能标记 approved；结果在实施后回填。分类与修订规则见 [工作流](../guidance/spec-driven-development.md)。
 
 ## 1. spec.md
 
@@ -11,8 +11,8 @@
 ```markdown
 # <主题> Lite Spec
 
-新任务填写日期、r1 和 draft。续改保留原日期、修订记录与既有确认，标明当前版本和状态。
-用户确认和关联 spec 按实际记录，未确认的版本写明待确认。
+写明当前状态和已获用户明确批准的范围。没有确认时写待评审。
+收到人或 AI 的反馈后，按[修订规则](../../docs/guidance/spec-driven-development.md#4-修正与再评审)直接更新相关正文、任务和验证，保留仍有效的约束，不追加版本记录。
 
 ## 1. 需求与边界
 
@@ -20,7 +20,8 @@
 
 ## 2. 现状与方案
 
-说明当前入口、职责归属、沿用的先例及最小做法。结构变化时按[目录走读](../../docs/guidance/software-design.md#先从目录找一次)简述队员的问题、预计位置和同级命名先例。
+涉及代码时，按[设计自查](../../docs/guidance/software-design.md#设计自查)说明现有调用哪里不满足需求、谁做决定。若要新增一层，省去它会在哪一步出问题？
+按[预计结构](../../docs/guidance/software-design.md#从行为找到负责人)写明目录和具体文件名，说明入口、职责归属和最小做法。结构变化时按[目录走读](../../docs/guidance/software-design.md#先从目录找一次)简述队员的问题和同级命名先例。
 涉及长期规定时写明适用范围、维护位置和任务入口。仅写相关项。
 记录相关强队的仓库/commit/文件、本项目差异和采纳结论；
 无相关实现时写不适用及原因。调研规则见 [调研指南](../../docs/guidance/research.md)。
@@ -35,21 +36,14 @@
 按 [任务清单](tasks.md) 实施，按 [测试计划](test-plan.md) 验证。
 提交 review 时写清具体命令/操作与预期，不能只有“跑测试”。
 
-## 4. 修订记录
+列出当前未决问题、影响和待确认的取舍。改变目标、范围、行为、接口、验收或关键方案时，先暂停受影响的实施，请用户确认当前方案。
 
-| Revision | 改变了什么 | 更新了哪些文档 | 用户确认 |
-| --- | --- | --- | --- |
-| r1 | 初版 | spec、tasks、test-plan | 待 review |
-
-目标、范围、行为、验收或关键方案变化后，更新当前文档并 review 修订版；
-范围内实现修正更新对应记录后继续。
-
-## 5. 最终结果
+## 4. 最终结果
 
 实施后回填最终行为和分支/基线。按[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)简述各项结论和依据，共用证据可合写，单列缺口及剩余工作。
 按[带图验收报告](../../docs/guidance/acceptance.md#带图验收报告)在结论旁嵌入 `assets/` 中的 AdvantageScope 截图，注明运行编号、时段、预期与实测，随本文件提交。
-结合实际 diff 简述职责、命名、调用方与文档影响。有结构变化时核对预计位置和实际落点，举一个不受影响的相邻位置。改长期规则时附正反任务走读结果。
-新任务实施前写“未执行”。续改时区分前次结果和本次待验证项，不预填通过。
+结合实际 diff 和[调用处](../../docs/guidance/software-design.md#按最终改动复核)简述职责、命名、可读性与文档影响。有结构变化时核对预计位置和实际落点，举一个不受影响的相邻位置。改长期规则时附正反任务走读结果。
+未执行写“未执行”。保留影响结论的失败与复测证据，已失效的结论标为待复测。
 ```
 
 ## 2. tasks.md
@@ -57,9 +51,9 @@
 ```markdown
 # 实施任务
 
-- [ ] FR-001：按已批准方案修改对应文件。
+- [ ] FR-001：按已批准方案修改对应文件，写代码时[从调用处自查](../../docs/guidance/development.md#从方案到实现)。
 - [ ] FR-001：完成 test-plan 的验证并记录结果。
-- [ ] 对照用户要求、最终 diff 和新文件，按[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)复核并写回 `spec.md`。
+- [ ] 对照方案做[合入前复核](../../docs/guidance/git-workflow.md#合入前复核)，清理多余文件并复测，按[完成标准](../../docs/guidance/spec-driven-development.md#完成标准)写回 `spec.md`。
 - [ ] 核对 AdvantageScope 截图会一并入库，交用户 review。
 ```
 

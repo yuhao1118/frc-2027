@@ -5,6 +5,7 @@ package frc.robot.drive;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.RobotVariant;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.Arrays;
@@ -29,7 +30,12 @@ public final class DriveChecks {
     run.checkMode("TELEOPERATED", "Teleop");
     var frames = run.active();
     assertTrue(frames.getLast().time() - frames.getFirst().time() >= 60);
-    if (frames.getFirst().output("Simulation/Run/Vehicle").equals("subzero-2025")) {
+
+    if (frames.getFirst().output("Simulation/Run/Vehicle").equals(RobotVariant.SUBZERO.id())) {
+      // 两项 SubZero 耐久场景都长按一次 Back 换侧，不能同时启动底盘寻路。
+      assertTrue(
+          frames.stream().anyMatch(f -> f.output("Superstructure/State").equals("SIDE_CHANGE")));
+      assertTrue(frames.stream().noneMatch(f -> f.event("PathfindToPose", "INITIALIZE")));
       assertTrue(
           frames.stream()
               .anyMatch(
@@ -43,6 +49,7 @@ public final class DriveChecks {
           frames.stream().allMatch(f -> f.output("Superstructure/FaultReason").equals("NONE")));
       assertTrue(frames.stream().anyMatch(f -> f.strings("Vision/Frames/Cameras").length == 4));
     }
+
     for (String key : new String[] {"SolveMs", "NativeMs", "BatchMs"}) {
       double[] values =
           frames.stream()
@@ -62,6 +69,7 @@ public final class DriveChecks {
           values[values.length - 1]);
       assertTrue(p95 < 5, key + " 超过设备回调周期");
     }
+
     var ages =
         frames.stream()
             .mapToDouble(f -> 1000 * f.number("RealOutputs/Simulation/Physics/AgeSeconds"))
@@ -72,6 +80,7 @@ public final class DriveChecks {
         ages[(int) Math.ceil(ages.length * .95) - 1],
         ages[(int) Math.ceil(ages.length * .99) - 1],
         ages[ages.length - 1]);
+
     var cycles =
         frames.stream()
             .mapToDouble(f -> f.number("RealOutputs/LoggedOpModeRobot/FullCycleMS"))
@@ -118,13 +127,17 @@ public final class DriveChecks {
                     && Math.abs(f.number("Driver/Turn")) > 0.15
                     && f.output("Assist/Result").equals("MANUAL_OVERRIDE"));
     int release = find(active, manual, "释放按键", f -> !f.flag("Driver/LateralAlign"));
+
     assertTrue(active.get(release).time() - active.get(manual).time() > 0.2, "没有持续按住");
+
     for (Frame f : active.subList(manual, release)) {
       assertEquals("MANUAL_OVERRIDE", f.output("Assist/Result"));
       assertFalse(f.event("Align/LATERAL", "INITIALIZE"), "未释放即重启");
     }
+
     int restart = find(active, release, "重新对齐", DriveChecks::alignmentStarted);
     int unplug = find(active, restart, "断连", f -> !f.flag("Driver/Connected"));
+
     find(
         active,
         unplug,
@@ -132,6 +145,47 @@ public final class DriveChecks {
         f ->
             "Idle".equals(f.output("Drive/Request"))
                 && "CANCELLED".equals(f.output("Assist/Result")));
+    int straight =
+        find(
+            active,
+            unplug,
+            "重新前推",
+            f -> f.flag("Driver/Connected") && f.number("Driver/Forward") > .4);
+    int both =
+        find(
+            active,
+            straight,
+            "同时按 Start 与 LB",
+            f -> f.flag("Driver/ResetForward") && f.flag("Driver/RobotRelative"));
+    int released =
+        find(
+            active,
+            both,
+            "释放两键",
+            f -> !f.flag("Driver/ResetForward") && !f.flag("Driver/RobotRelative"));
+    int stop = find(active, released, "回中停车", f -> f.number("Driver/Forward") == 0);
+    var from = active.get(straight).pose("Simulation/GroundTruth");
+    var to = active.get(stop).pose("Simulation/GroundTruth");
+
+    assertTrue(Math.abs(from.getRotation().getSin()) > .45, "车头与场地前方没有明显夹角 " + from);
+
+    for (Frame f : active.subList(straight, stop)) {
+      assertFalse(f.event("ResetForward", "INITIALIZE"));
+      assertFalse(f.event("RequestResetForward", "INITIALIZE"));
+      assertFalse(f.event("TeleopDrive", "INTERRUPT"));
+      assertEquals("Velocity", f.output("Drive/Request"));
+      var request =
+          f.velocity("RealOutputs/Drive/RequestedVelocity")
+              .toFieldRelative(f.pose("RobotState/Pose/FusedPose").getRotation());
+      assertTrue(request.vx > .5);
+      assertEquals(0, request.vy, 1e-6);
+    }
+
+    assertTrue(to.getX() - from.getX() > .45, "场地前向位移不足 " + from + " -> " + to);
+    assertEquals(from.getY(), to.getY(), .1, "按键改变了行进方向");
+    System.out.printf(
+        "车头 %.1f°，前推场地位移 (%.3f, %.3f) m%n",
+        from.getRotation().getDegrees(), to.getX() - from.getX(), to.getY() - from.getY());
     System.out.printf(
         "接管 %.3f，重按 %.3f，断连 %.3f s%n",
         active.get(manual).time(), active.get(restart).time(), active.get(unplug).time());
@@ -179,9 +233,15 @@ public final class DriveChecks {
             peakAt = f.time();
             peakState = f.output("Superstructure/State");
           }
-        } else consecutive[wheel] = 0;
+        } else {
+          consecutive[wheel] = 0;
+        }
       }
-      if (i < high || i > stopped) continue;
+
+      if (i < high || i > stopped) {
+        continue;
+      }
+
       assertTrue(f.number("RealOutputs/Simulation/Mechanisms/CarriageMeters") > 1.32);
       peakSpeed = Math.max(peakSpeed, f.modelSpeed());
       var loads = f.numbers(key + "NormalNewtons");

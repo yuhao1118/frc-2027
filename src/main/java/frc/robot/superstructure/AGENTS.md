@@ -17,7 +17,7 @@
 
 ## 当前的两种装配
 
-默认装配用 `ElevatorGraph`。SubZero 在同一根图中接入 `CoralGraph` 和 `AlgaeGraph`，共用回零、回收、自动请求及故障停止。`GameContext` 保存持料、方向和待选目标，`MechanismKinematics` 只计算允许运动的范围。状态转移和成功判据不读仿真真值或物料开关。按住 B 保持回收，松开再退出。故障和停机不提交待选目标。自动动作要求三个机构都到位。
+默认装配用 `ElevatorGraph`。SubZero 在同一根图中接入 `CoralGraph` 和 `AlgaeGraph`，共用回零、回收、自动请求及故障停止。`GameContext` 保存持料、方向和待选目标，`MechanismKinematics` 只计算允许运动的范围。状态转移和成功判据不读仿真真值或物料开关。图只读 `GameContext` 提供的操作意图，持按映射在 `DriverControls`，边沿请求在 `ControlBindings`。持续请求回收时维持安全状态，松开且就绪后退出。故障和停机不提交待选目标。自动动作要求三个机构都到位。
 
 ## 怎么写
 

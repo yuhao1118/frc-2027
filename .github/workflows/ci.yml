@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build and test
+  teleop:
+    name: Teleop simulation
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
@@ -32,16 +32,43 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
 
-      - name: Test desktop physics and sample consumer
-        run: ./gradlew :simulation:check
-
-      - name: Build and test driver inputs
-        run: ./gradlew build simChecks
+      # 单独 runner，先完成编译，再启动实时物理仿真。
+      - name: Prepare teleop simulation
+        run: ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
 
       - name: Run teleop simulation
-        run: ./gradlew simAcceptance -Pscenario=teleop
+        run: ./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache
 
-      - name: Upload test reports and simulation log on failure
+      - name: Upload teleop evidence on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: teleop-results
+          retention-days: 7
+          include-hidden-files: true
+          path: .trae/acceptance/teleop-*/
+
+  checks:
+    name: Build, physics and driver
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      # 所有改动跑 A+C。build 已包含物理库的 check 和独立样车 passage。
+      - name: Build and run required and specialist tests
+        run: ./gradlew build :simChecks -PtestTier=withSpecial --continue
+
+      - name: Upload test reports on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -49,7 +76,21 @@ jobs:
           retention-days: 7
           include-hidden-files: true
           path: |
-            simulation/build/reports/tests/
+            simulation/core/build/reports/tests/
+            simulation/core/build/test-results/*/TEST-*.xml
             build/reports/tests/
             build/test-results/*/TEST-*.xml
-            .trae/acceptance/teleop-*/
+
+  # 保留现有必过检查名，两台 runner 都明确成功才放行。
+  build:
+    name: Build and test
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    needs: [checks, teleop]
+    if: ${{ always() }}
+    steps:
+      - name: Require both results
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          TELEOP: ${{ needs.teleop.result }}
+        run: test "$CHECKS" = success && test "$TELEOP" = success

@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.limelightvision.Limelight;
 import frc.robot.Constants.Mode;
-import frc.robot.field.Season;
+import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
@@ -23,8 +23,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
-import org.frcsim.wpilib.vision.CameraRig;
+import limelight.LimelightCameraRig;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -39,6 +40,7 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
+import photonvision.PhotonCameraRig;
 
 class MixedVisionTest {
   private static final Transform3d MOUNT = new Transform3d(.25, 0, .5, Rotation3d.ZERO);
@@ -64,19 +66,23 @@ class MixedVisionTest {
     assertTrue(HAL.initialize());
   }
 
+  @Tag("vision")
   @Test
   void defaultsAndDuplicateDevicesAreCheckedBeforeOpeningCameras() {
     for (var config : List.of(VisionConfig.combatA(), VisionConfig.combatB())) {
       assertEquals(
           List.of("front-left", "front-right", "rear"),
           config.cameras().stream().map(Camera::name).toList());
+
       for (var camera : config.cameras()) {
         assertEquals(Backend.PHOTONVISION, camera.backend());
         assertEquals(camera.name(), camera.deviceName());
       }
     }
+
     var sameName = new Camera("left", Backend.LIMELIGHT, "limelight-alt", MOUNT);
     var sameCamera = new Camera("alias", Backend.LIMELIGHT, "limelight-right", MOUNT);
+
     assertThrows(
         IllegalArgumentException.class,
         () -> new VisionConfig("same-name", List.of(LEFT, sameName)));
@@ -85,21 +91,25 @@ class MixedVisionTest {
         () -> new VisionConfig("same-device", List.of(RIGHT, sameCamera)));
   }
 
+  @Tag("vision")
   @Test
   void configuredRealReadersUseLogicalNamesAndCloseWithoutHardware() {
     var other = new Camera("another", Backend.LIMELIGHT, "limelight-unplugged", MOUNT);
     var config = new VisionConfig("real-readers", List.of(RIGHT, other));
+
     try (var io =
         VisionAssembly.readers(
             Mode.COMBAT_A, config, FIELD, time -> Optional.empty(), new ArrayList<>())) {
       var inputs = new VisionIO.VisionIOInputs();
       io.updateInputs(inputs);
+
       assertArrayEquals(new String[] {"right", "another"}, inputs.cameras);
       assertArrayEquals(new boolean[] {false, false}, inputs.connected);
       assertEquals(0, inputs.measurements.length);
     }
   }
 
+  @Tag("vision")
   @Test
   void bothSimulatorsDeliverTheCorrectRobotPoseAfterMovingTheModel() {
     var config = new VisionConfig("mixed", List.of(RIGHT, LEFT));
@@ -110,33 +120,42 @@ class MixedVisionTest {
 
       checkPlacement(io, pose.get());
       pose.set(new Pose2d(1.2, 2, Rotation2d.ZERO));
+
       for (int tick = 0; tick < 16; tick++) {
         io.updateInputs(new VisionIO.VisionIOInputs());
         Timer.delay(.01);
       }
+
       checkPlacement(io, pose.get());
     }
   }
 
+  @Tag("vision")
   @Test
   void bothSimulatorsProjectTheSameTagFromTheTiltedBody() {
     var tag = new Pose3d(4, 2, .5, new Rotation3d(0, 0, Math.PI));
     var field =
         new Field("pitch", "2027", "test", null, 12, 8, "FRC", List.of(new FieldTag(1, tag)));
+
     try (var photon = new PhotonCamera("sim-pitch-left");
         var device = new Limelight("sim-pitch-right");
-        var rig = new CameraRig(field)) {
-      rig.addPhoton(photon, MOUNT, VisionRig.properties(), 78, false, 6, t -> false, q -> {});
-      rig.addLimelight(device, MOUNT, 79);
+        var photons = new PhotonCameraRig(field);
+        var lights = new LimelightCameraRig(field)) {
+      photons.add(photon, MOUNT, VisionRig.properties(), 78, false, 6, t -> false, q -> {});
+      lights.add(device, MOUNT, 79);
       var raised = new Pose3d(2, 2, .11, new Rotation3d(0, Math.toRadians(-8), 0));
+
       for (var robot : List.of(new Pose3d(START), raised)) {
 
         var relative = tag.relativeTo(robot.plus(MOUNT));
         double projection = Math.toDegrees(Math.atan2(relative.getZ(), relative.getX()));
         double photonPitch = Double.NaN;
         double photonMs = -1;
+
         for (int i = 0; i < 60; i++) {
-          rig.update(robot);
+          photons.update(robot);
+          lights.update(robot);
+
           for (var frame : photon.getAllUnreadResults()) {
             if (frame.hasTargets()) {
               photonPitch = frame.getBestTarget().getPitch();
@@ -145,11 +164,15 @@ class MixedVisionTest {
                       / 1e6;
             }
           }
+
           Timer.delay(.01);
         }
+
         var last = device.getLatestResults();
         assertTrue(last.hasTarget());
+
         double lightPitch = last.fiducialTargets[0].tyDegrees;
+
         assertTrue(photonMs >= 0);
         assertEquals(projection, photonPitch, .5);
         assertEquals(projection, lightPitch, .5);
@@ -161,30 +184,40 @@ class MixedVisionTest {
     var inputs = new VisionIO.VisionIOInputs();
     var solved = new HashSet<String>();
     var detected = new HashSet<String>();
+
     for (int tick = 0; tick < 55; tick++) {
       io.updateInputs(inputs);
       assertEquals(inputs.measurements.length, inputs.methods.length);
+
       for (int i = 0; i < inputs.measurements.length; i++) {
         var frame = inputs.measurements[i];
         String name = inputs.cameras[frame.cameraIndex()];
+
         assertEquals(name.equals("right"), inputs.methods[i].equals("MEGATAG1"));
+
         if (frame.solution().status() != Status.SOLVED) {
           continue;
         }
+
         assertTrue(frame.captureTime() <= frame.publishTime());
         assertTrue(
             frame.solution().pose().getTranslation().getDistance(pose.getTranslation()) < .25,
             name + " " + frame);
+
         if (frame.solution().headingSource() == HeadingSource.MULTI_TAG) {
           solved.add(name);
         }
       }
+
       for (int i = 0; i < inputs.tagIds.length; i++) {
         assertTrue(Set.of(1, 2).contains(inputs.tagIds[i]));
+
         detected.add(inputs.cameras[inputs.tagCameraIndices[i]]);
       }
+
       Timer.delay(.01);
     }
+
     assertEquals(Set.of("left", "right"), solved);
     assertEquals(solved, detected);
   }
@@ -192,6 +225,7 @@ class MixedVisionTest {
   @Test
   void cameraWithoutDataDoesNotClearAnotherCamerasTags() {
     var config = new VisionConfig("live-source", List.of(LEFT));
+
     try (var group =
         new VisionIOGroup(
             List.of(
@@ -199,10 +233,12 @@ class MixedVisionTest {
                 new VisionRig(
                     config, FIELD, () -> new Pose3d(START), time -> Optional.empty(), 17)))) {
       var inputs = new VisionIO.VisionIOInputs();
+
       for (int tick = 0; tick < 35; tick++) {
         group.updateInputs(inputs);
         Timer.delay(.01);
       }
+
       assertArrayEquals(new String[] {"right", "left"}, inputs.cameras);
       assertFalse(inputs.connected[0]);
       assertArrayEquals(new int[] {1, 2}, inputs.tagIds);
@@ -215,6 +251,7 @@ class MixedVisionTest {
     // 近处斜看一张标签，官方模拟器能从透视差区分两个朝向。
     var tag = new FieldTag(1, new Pose3d(3.45, 2, .5, new Rotation3d(0, 0, Math.toRadians(150))));
     var field = new Field("training", "2027", "single", null, 12, 8, "FRC", List.of(tag));
+
     checkEnabledStart("ll-one-tag", field, .80);
   }
 
@@ -227,7 +264,9 @@ class MixedVisionTest {
     var state = new PoseState(Timer::getTimestamp);
     var config = new VisionConfig(name, List.of(RIGHT));
     var io = new FakeDriveIO();
+
     SimHooks.pauseTiming();
+
     try (var drive = new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
         var vision =
             new Vision(
@@ -235,13 +274,16 @@ class MixedVisionTest {
                 field,
                 drive)) {
       double start = Timer.getTimestamp();
+
       for (int tick = 0; tick < 300 && !state.precise(); tick++) {
         SimHooks.stepTiming(.01);
         drive.readInputs();
         vision.updateInputs();
         drive.publishState();
       }
+
       double elapsed = Timer.getTimestamp() - start;
+
       assertTrue(state.precise(), name + " " + state.getPose());
       assertTrue(elapsed >= minimumSeconds, name + " " + elapsed);
       assertTrue(state.getPose().getTranslation().getDistance(START.getTranslation()) < .05);
@@ -259,6 +301,7 @@ class MixedVisionTest {
 
   private static void checkFusion(VisionConfig config) {
     var state = new PoseState(Timer::getTimestamp);
+
     try (var drive =
             new Drive(
                 new FakeDriveIO(), DriveConfig.combatA(), () -> true, Timer::getTimestamp, state);
@@ -273,11 +316,13 @@ class MixedVisionTest {
         drive.publishState();
         Timer.delay(.01);
       }
+
       assertTrue(state.precise(), config.id());
       assertTrue(state.getPose().getTranslation().getDistance(START.getTranslation()) < .12);
     }
   }
 
+  @Tag("vision")
   @ParameterizedTest
   @CsvSource({
     "PHOTONVISION,LIMELIGHT",
@@ -286,7 +331,7 @@ class MixedVisionTest {
     "LIMELIGHT,LIMELIGHT"
   })
   void reefscape(Backend left, Backend right) {
-    var field = Field.loadField(Season.REEFSCAPE.layout());
+    var field = FieldDefinition.forWorld("2025").loadField();
     var config = VisionConfig.subzero2025();
     var cameras = new ArrayList<Camera>();
     double[] xs = {-.012552, -.012552, -.081165, -.081165};
@@ -302,7 +347,9 @@ class MixedVisionTest {
               new Rotation3d(0, Math.toRadians(-20), Math.toRadians(yaw[i])));
       assertEquals(expected, camera.robotToCamera());
       var backend = left;
-      if (ys[i] < 0) backend = right;
+      if (ys[i] < 0) {
+        backend = right;
+      }
       cameras.add(
           new Camera(camera.name(), backend, camera.deviceName(), expected, camera.noise()));
     }
@@ -353,7 +400,9 @@ class MixedVisionTest {
             var ids = new ArrayList<Integer>();
             var sources = new ArrayList<Integer>();
             for (int i = 0; i < inputs.tagIds.length; i++) {
-              if (inputs.tagCameraIndices[i] % 2 == 0) continue;
+              if (inputs.tagCameraIndices[i] % 2 == 0) {
+                continue;
+              }
               ids.add(inputs.tagIds[i]);
               sources.add(inputs.tagCameraIndices[i]);
             }
@@ -373,11 +422,15 @@ class MixedVisionTest {
           var pose = new Pose2d(2 + driveIO.distanceMeters, 2, Rotation2d.ZERO);
           truth.set(pose);
           link.offline = i >= 160 && i < 260;
-          if (i == 260) reconnectedAt = Timer.getTimestamp();
+          if (i == 260) {
+            reconnectedAt = Timer.getTimestamp();
+          }
           drive.readInputs();
           vision.updateInputs();
           drive.publishState();
-          if (state.precise() && confirm < 0) confirm = i;
+          if (state.precise() && confirm < 0) {
+            confirm = i;
+          }
           if (link.offline) {
             assertEquals(List.of("front-left", "back-left"), vision.disconnectedCameras());
             assertTrue(state.precise());
@@ -394,11 +447,17 @@ class MixedVisionTest {
             assertEquals(
                 cameras.get(k).backend() == Backend.LIMELIGHT, input.methods[j].equals("MEGATAG1"));
             double now = Timer.getTimestamp();
-            if (!Vision.rejection(frame, field, now).isEmpty()) continue;
+            if (!Vision.rejection(frame, field, now).isEmpty()) {
+              continue;
+            }
             assertTrue(frame.publishTime() >= frame.captureTime());
             age.get(k).add((now - frame.captureTime()) * 1000);
-            if (link.offline) surviving++;
-            if (frame.captureTime() >= reconnectedAt && k % 2 == 0 && restored < 0) restored = i;
+            if (link.offline) {
+              surviving++;
+            }
+            if (frame.captureTime() >= reconnectedAt && k % 2 == 0 && restored < 0) {
+              restored = i;
+            }
           }
         }
         assertTrue(vision.disconnectedCameras().isEmpty());

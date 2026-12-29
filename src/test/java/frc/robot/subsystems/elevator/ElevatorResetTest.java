@@ -7,25 +7,26 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
+import com.ctre.phoenix6.BaseStatusSignal;
+import com.ctre.phoenix6.Utils;
 import com.ctre.phoenix6.configs.CurrentLimitsConfigs;
 import com.ctre.phoenix6.controls.NeutralOut;
 import com.ctre.phoenix6.controls.VoltageOut;
 import com.ctre.phoenix6.sim.ChassisReference;
 import com.ctre.phoenix6.sim.TalonFXSimState;
 import com.ctre.phoenix6.unmanaged.Unmanaged;
+import combata.installation.MotorWiring;
+import ctre.PhoenixElevator;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
-import frc.sim.combata.Actuators;
-import frc.sim.subzero.ElevatorModel;
-import frc.sim.subzero.SubzeroModelTest;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.concurrent.locks.LockSupport;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.physics.MujocoWorld.Pose;
-import org.frcsim.wpilib.phoenix.PhoenixElevator;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -41,11 +42,15 @@ import org.wpilib.simulation.ElevatorSim;
 import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.RobotController;
+import subzero.ElevatorModel;
+import subzero.SubzeroModelTest;
 
 class ElevatorResetTest {
   private static final double LOOP_SECONDS = 0.01;
+
   // 上电时转子传感器的零位未知：读数比真实位置高这么多。
   private static final double SENSOR_OFFSET_METERS = 0.3;
+
   // 没有行程限位的模型用这个范围，电梯可以一直往下走。
   private static final double UNBOUNDED_METERS = 100.0;
 
@@ -60,6 +65,7 @@ class ElevatorResetTest {
   @BeforeAll
   static void initializeHal() {
     assertTrue(HAL.initialize());
+
     // 未调用 TimedRobot.startCompetition() 时框架不公开机器人模式，这里显式通知初始化结束。
     DriverStationBackend.observeUserProgramStarting();
   }
@@ -96,7 +102,11 @@ class ElevatorResetTest {
     DriverStationSim.notifyNewData();
     DriverStationSim.setDsAttached(false);
     writer.close();
-    if (io != null) io.close();
+
+    if (io != null) {
+      io.close();
+    }
+
     SimHooks.resumeTiming();
   }
 
@@ -141,10 +151,12 @@ class ElevatorResetTest {
     double readingMeters = model.getPosition() + SENSOR_OFFSET_METERS;
     double rotorRotations = readingMeters / config.metersPerMechRotation() * config.gearing();
     double rotorRps = model.getVelocity() / config.metersPerMechRotation() * config.gearing();
+
     leaderSim.setRawRotorPosition(rotorRotations);
     leaderSim.setRotorVelocity(rotorRps);
     followerSim.setRawRotorPosition(rotorRotations);
     followerSim.setRotorVelocity(rotorRps);
+
     // CTRE 的状态帧按真实时间推进，避免仿真时钟跑完去抖窗口时仍在读同一帧。
     LockSupport.parkNanos((long) (LOOP_SECONDS * 1e9));
     io.updateInputs(inputs);
@@ -153,10 +165,12 @@ class ElevatorResetTest {
   /** 每个周期推进复位，直到复位完成或用完 seconds；返回是否复位完成。 */
   private boolean resetFor(ElevatorSim model, double seconds) {
     int cycles = (int) (seconds / LOOP_SECONDS);
+
     for (int i = 0; i < cycles && !inputs.initialized; i++) {
       io.reset();
       step(model);
     }
+
     return inputs.initialized;
   }
 
@@ -173,7 +187,7 @@ class ElevatorResetTest {
     assertTrue(sim.setPosition(0));
     try (var world = new MujocoWorld(.001)) {
       var car = world.car("lift", SubzeroModelTest.liftRig(.6), new Pose(0, 0, 0));
-      var lift = new Actuators.Lift(sim.ports(), car);
+      var lift = new MotorWiring.Lift(sim.ports(), car);
       var stage = car.axis(ElevatorModel.STAGE);
       var carriage = car.axis(ElevatorModel.CARRIAGE);
       boolean descending = false;
@@ -184,30 +198,50 @@ class ElevatorResetTest {
         Unmanaged.feedEnable(1);
         SimHooks.stepTiming(.005);
         if (batch >= 20 && batch % 2 == 0) {
-          if (!inputs.initialized) io.reset();
-          else io.setPositionMeters(1.10);
+          if (!inputs.initialized) {
+            io.reset();
+          } else {
+            io.setPositionMeters(1.10);
+          }
         }
         lift.readOutputs(12);
-        for (int i = 0; i < 5; i++) world.step();
+        for (int i = 0; i < 5; i++) {
+          world.step();
+        }
         lift.writeSensors(.005);
         LockSupport.parkNanos(5_000_000L);
-        if (batch % 2 == 0) io.updateInputs(inputs);
+        if (batch % 2 == 0) {
+          io.updateInputs(inputs);
+        }
         double h = stage.read().position() + carriage.read().position();
         assertEquals(previous, h, .025);
         previous = h;
         assertEquals(stage.read().position(), carriage.read().position(), .003);
-        if (batch == 18) assertEquals(h + .30, inputs.positionMeters, .025);
-        if (!inputs.initialized && h < .3 && inputs.appliedVolts < -1 && inputs.followerVolts < -1)
+        if (batch == 18) {
+          assertEquals(h + .30, inputs.positionMeters, .025);
+        }
+        if (!inputs.initialized
+            && h < .3
+            && inputs.appliedVolts < -1
+            && inputs.followerVolts < -1) {
           descending = true;
+        }
         if (h < .001
             && stage.read().effort() < -700
             && inputs.statorCurrentAmps > 45
-            && inputs.followerStatorCurrentAmps > 45) pushing = true;
+            && inputs.followerStatorCurrentAmps > 45) {
+          pushing = true;
+        }
         if (inputs.initialized
             && Math.abs(h - 1.1) < config.toleranceMeters()
-            && Math.abs(inputs.velocityMps) < .05) settled++;
-        else settled = 0;
-        if (settled >= 40) break;
+            && Math.abs(inputs.velocityMps) < .05) {
+          settled++;
+        } else {
+          settled = 0;
+        }
+        if (settled >= 40) {
+          break;
+        }
         assertFalse(inputs.resetTimedOut);
       }
       assertTrue(descending);
@@ -229,6 +263,7 @@ class ElevatorResetTest {
 
     // 复位前读数带着零位偏置；复位把底部记为行程下限后，读数和物理位置一致。
     step(model);
+
     assertEquals(config.minMeters(), model.getPosition(), 1e-9);
     assertEquals(config.minMeters(), inputs.positionMeters, 1e-3);
   }
@@ -237,9 +272,12 @@ class ElevatorResetTest {
     for (int i = 0; i < 100; i++) {
       io.setSupplyLimits(cap);
       step(model);
-      if (inputs.limitConfirmedAmps[0] == expected && inputs.limitConfirmedAmps[1] == expected)
+
+      if (inputs.limitConfirmedAmps[0] == expected && inputs.limitConfirmedAmps[1] == expected) {
         return;
+      }
     }
+
     fail(String.join(", ", inputs.limitStatus));
   }
 
@@ -247,29 +285,38 @@ class ElevatorResetTest {
   void supplyLimitPreservesStatorAndRestoresBothMotors() {
     setUpExternalModel();
     var model = limitedModel(0.6);
+
     assertTrue(resetFor(model, 3.0));
+
     awaitLimits(model, OptionalDouble.of(14), 14);
+
     for (int i = 0; i < 2; i++) {
       assertTrue(inputs.supplyValid[i], inputs.supplyStatus[i]);
       assertEquals(14, inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
     }
+
     for (var motor : List.of(io.leader, io.follower)) {
       var group = new CurrentLimitsConfigs();
+
       assertTrue(motor.getConfigurator().refresh(group).isOK());
       assertEquals(14, group.SupplyCurrentLimit);
       assertEquals(config.statorCurrentLimitAmps(), group.StatorCurrentLimit);
     }
+
     awaitLimits(model, OptionalDouble.empty(), config.supplyCurrentLimitAmps());
+
     for (int i = 0; i < 2; i++) {
       assertEquals(
           config.supplyCurrentLimitAmps(), inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
     }
   }
 
+  @Tag("mechanism")
   @Test
   void resetsFromTopOfTravel() {
     setUpExternalModel();
     ElevatorSim model = limitedModel(config.maxMeters());
+
     assertTrue(resetFor(model, 5.0), "从行程顶端 5 秒内复位完成");
   }
 
@@ -277,46 +324,126 @@ class ElevatorResetTest {
   void resetsWhenAlreadyAtBottom() {
     setUpExternalModel();
     ElevatorSim model = limitedModel(config.minMeters());
+
     assertTrue(resetFor(model, 0.5), "已在底部时 0.5 秒内复位完成");
   }
 
   @Test
   void bothSimulatedControllersSeeTheSharedBattery() {
-    var sim = new ElevatorIOSim(config, writer);
-    io = sim;
-    var lift = Actuators.elevator(sim.ports(), config);
+    // 此用例观察实时设备状态帧，无需冻结 HAL 时钟。
+    SimHooks.resumeTiming();
     double original = RoboRioSim.getVInVoltage();
+
     try {
-      for (var motor : List.of(io.leader, io.follower))
-        assertTrue(motor.getSupplyVoltage().setUpdateFrequency(100).isOK());
-      for (double amps : new double[] {150, 0}) {
-        double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
-        RoboRioSim.setVInVoltage(expected);
-        lift.readOutputs(RobotController.getBatteryVoltage());
-        io.updateInputs(inputs);
-        for (var motor : List.of(io.leader, io.follower)) {
-          var signal = motor.getSupplyVoltage();
-          for (int i = 0; i < 40; i++) {
-            // CTRE 状态帧晚于实际写入。等待读回，不再推进机构或补写供电。
-            LockSupport.parkNanos(5_000_000L);
-            signal.refresh();
-            if (signal.getStatus().isOK() && Math.abs(signal.getValueAsDouble() - expected) < .05)
-              break;
-          }
-          assertTrue(signal.getStatus().isOK(), signal.getStatus().toString());
-          assertEquals(expected, signal.getValueAsDouble(), .05);
-        }
-      }
+      var sim = new ElevatorIOSim(config, writer);
+      io = sim;
+      var lift = MotorWiring.elevator(sim.ports(), config);
+
+      // 沿用设备的状态帧频率；本用例只验证共享供电，不额外配置 CAN。
+      var leaderVoltage = io.leader.getSupplyVoltage(false);
+      var followerVoltage = io.follower.getSupplyVoltage(false);
+
+      verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 0, "空载基线");
+      verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 150, "负载压降");
+      verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 0, "空载恢复");
     } finally {
       RoboRioSim.setVInVoltage(original);
+      SimHooks.pauseTiming();
     }
+  }
+
+  private void verifySharedSupplyVoltage(
+      PhoenixElevator lift,
+      BaseStatusSignal leaderVoltage,
+      BaseStatusSignal followerVoltage,
+      double loadAmps,
+      String stage) {
+    BaseStatusSignal.refreshAll(leaderVoltage, followerVoltage);
+    double leaderFrameBefore = supplyFrameTime(leaderVoltage);
+    double followerFrameBefore = supplyFrameTime(followerVoltage);
+
+    double expectedVolts = BatterySim.calculateDefaultBatteryLoadedVoltage(loadAmps);
+    RoboRioSim.setVInVoltage(expectedVolts);
+    double deliveredVolts = RobotController.getBatteryVoltage();
+
+    assertEquals(expectedVolts, deliveredVolts, 1e-5, stage + " HAL 供电");
+
+    lift.readOutputs(deliveredVolts);
+    double writtenAt = Utils.getCurrentTimeSeconds();
+    long startedAt = System.nanoTime();
+
+    io.updateInputs(inputs);
+
+    // CTRE 帧时间与宿主等待期限使用不同的时钟；这里只等读回，不补写供电或推进机构。
+    long deadline = startedAt + 1_000_000_000L;
+    boolean bothCorrect = false;
+
+    while (System.nanoTime() < deadline) {
+      BaseStatusSignal.refreshAll(leaderVoltage, followerVoltage);
+
+      if (supplyMatchesAfter(leaderVoltage, expectedVolts, Math.max(leaderFrameBefore, writtenAt))
+          && supplyMatchesAfter(
+              followerVoltage, expectedVolts, Math.max(followerFrameBefore, writtenAt))
+          && System.nanoTime() <= deadline) {
+        bothCorrect = true;
+        break;
+      }
+
+      LockSupport.parkNanos(5_000_000L);
+    }
+
+    String evidence =
+        String.format(
+            "%s：负载 %.0f A，期望 %.3f V，HAL %.3f V，等待 %.2f ms，CTRE 写入 %.6f s，当前 %.6f s%n%s%n%s",
+            stage,
+            loadAmps,
+            expectedVolts,
+            deliveredVolts,
+            (System.nanoTime() - startedAt) / 1e6,
+            writtenAt,
+            Utils.getCurrentTimeSeconds(),
+            supplyEvidence(io.leader.getDeviceID(), leaderVoltage, leaderFrameBefore),
+            supplyEvidence(io.follower.getDeviceID(), followerVoltage, followerFrameBefore));
+    System.out.println(evidence);
+
+    assertTrue(bothCorrect, evidence);
+  }
+
+  private static double supplyFrameTime(BaseStatusSignal signal) {
+    var timestamp = signal.getAllTimestamps().getSystemTimestamp();
+
+    if (!timestamp.isValid()) {
+      return Double.NEGATIVE_INFINITY;
+    }
+
+    return timestamp.getTime();
+  }
+
+  private static boolean supplyMatchesAfter(
+      BaseStatusSignal signal, double expectedVolts, double afterSeconds) {
+    return signal.getStatus().isOK()
+        && supplyFrameTime(signal) > afterSeconds
+        && Math.abs(signal.getValueAsDouble() - expectedVolts) <= .05;
+  }
+
+  private static String supplyEvidence(int motorId, BaseStatusSignal signal, double previousFrame) {
+    var timestamp = signal.getAllTimestamps().getSystemTimestamp();
+    return String.format(
+        "电机 %d，%.3f V，%.1f Hz，%s，帧 %.6f s，前帧 %.6f s，有效 %b",
+        motorId,
+        signal.getValueAsDouble(),
+        signal.getAppliedUpdateFrequency(),
+        signal.getStatus(),
+        timestamp.getTime(),
+        previousFrame,
+        timestamp.isValid());
   }
 
   @Test
   void positionControlWorksAfterReset() throws InterruptedException {
     var sim = new ElevatorIOSim(config, writer);
     io = sim;
-    var lift = Actuators.elevator(sim.ports(), config);
+    var lift = MotorWiring.elevator(sim.ports(), config);
     var elevator = new Elevator(io, config, () -> true);
     double upperMeters = 1.10;
     Command moveTo = elevator.moveTo(upperMeters);
@@ -325,10 +452,13 @@ class ElevatorResetTest {
     readWithTiming(elevator, lift);
     Scheduler.getDefault().schedule(moveTo);
     int cycles = (int) (11.0 / LOOP_SECONDS);
+
     for (int i = 0; i < cycles && Scheduler.getDefault().isScheduledOrRunning(moveTo); i++) {
       readWithTiming(elevator, lift);
       Scheduler.getDefault().run();
+
       assertFalse(elevator.inFault(), () -> "电梯报告故障 " + elevator.faultReason());
+
       // CTRE 的设备仿真按真实时间运行：每个周期也等够一个控制周期的真实时间，
       // 电梯在仿真时间里才按真实速度移动，运动超时的判定才和实车一致。
       Thread.sleep((long) (LOOP_SECONDS * 1000));
@@ -344,6 +474,7 @@ class ElevatorResetTest {
     setUpExternalModel();
     ElevatorSim model = unboundedModel();
     int cycles = (int) ((config.limitReset().timeoutSeconds() + 1.0) / LOOP_SECONDS);
+
     for (int i = 0; i < cycles; i++) {
       io.reset();
       step(model);
@@ -364,6 +495,7 @@ class ElevatorResetTest {
     runReset(model, secondsBeforeStop);
     io.setStop();
     runReset(model, secondsAfterStop);
+
     assertFalse(inputs.resetTimedOut, "停止输出后超时重新计时");
 
     // 继续到重新开始后明显超过 5 秒：报超时。
@@ -373,6 +505,7 @@ class ElevatorResetTest {
 
   private void runReset(ElevatorSim model, double seconds) {
     int cycles = (int) (seconds / LOOP_SECONDS);
+
     for (int i = 0; i < cycles; i++) {
       io.reset();
       step(model);
@@ -395,7 +528,7 @@ class ElevatorResetTest {
     io = sim;
     try (var world = new MujocoWorld(.001)) {
       var car = world.car("lift", SubzeroModelTest.liftRig(.6), new Pose(0, 0, 0));
-      var lift = new Actuators.Lift(sim.ports(), car);
+      var lift = new MotorWiring.Lift(sim.ports(), car);
       var active = io.leader;
       var disconnected = io.follower;
       if (!leader) {

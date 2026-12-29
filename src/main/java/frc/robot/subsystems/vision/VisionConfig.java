@@ -31,6 +31,7 @@ public record VisionConfig(String id, List<Camera> cameras) {
           || deviceName.contains("/")) {
         throw new IllegalArgumentException("Invalid camera or device name: " + name);
       }
+
       Objects.requireNonNull(backend);
       Objects.requireNonNull(robotToCamera);
       Objects.requireNonNull(noise);
@@ -45,6 +46,7 @@ public record VisionConfig(String id, List<Camera> cameras) {
     cameras = List.copyOf(cameras);
     var names = new HashSet<String>();
     var devices = new HashSet<String>();
+
     for (var camera : cameras) {
       if (!names.add(camera.name()) || !devices.add(camera.backend() + "/" + camera.deviceName())) {
         throw new IllegalArgumentException("Duplicate camera or device: " + camera.name());
@@ -73,7 +75,9 @@ public record VisionConfig(String id, List<Camera> cameras) {
 
   private static Camera mount(String name, Backend backend, double x, double y, double yawDegrees) {
     String device = name;
-    if (backend == Backend.LIMELIGHT) device = "limelight-" + name;
+    if (backend == Backend.LIMELIGHT) {
+      device = "limelight-" + name;
+    }
     return new Camera(
         name,
         backend,

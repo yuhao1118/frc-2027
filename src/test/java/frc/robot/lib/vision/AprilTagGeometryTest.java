@@ -7,15 +7,18 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import java.util.List;
 import java.util.Set;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 
 class AprilTagGeometryTest {
+  @Tag("vision")
   @Test
   void reconstructsRobotFromBothMounts() {
     var robot = new Pose3d(3, 2, 0, new Rotation3d(0, 0, .6));
+
     for (var tag :
         List.of(
             new Pose3d(5, 1, 1, Rotation3d.ZERO), new Pose3d(0, 3, .8, new Rotation3d(0, .3, 1)))) {
@@ -44,6 +47,7 @@ class AprilTagGeometryTest {
   @Test
   void rejectsMissingUnknownAndRepeatedTags() {
     var ids = Set.of(1, 2);
+
     assertTrue(AprilTagGeometry.validTags(ids, new int[] {2, 1}));
     assertFalse(AprilTagGeometry.validTags(ids, new int[0]));
     assertFalse(AprilTagGeometry.validTags(ids, new int[] {3}));
@@ -51,11 +55,13 @@ class AprilTagGeometryTest {
     assertFalse(AprilTagGeometry.isFinite(new Pose3d(Double.NaN, 0, 0, Rotation3d.ZERO)));
   }
 
+  @Tag("vision")
   @Test
   void noiseUsesCameraCoefficientsDistanceAndActualTagCount() {
     var noise = new AprilTagNoise(.05, .03, .15, .05);
     var close = AprilTagSolution.solved(Pose3d.ZERO, 1, .1, 0, HeadingSource.SINGLE_TAG);
     var far = AprilTagSolution.solved(Pose3d.ZERO, 2, 2, -1, HeadingSource.MULTI_TAG);
+
     assertEquals(.03, noise.xyStdDev(close));
     assertEquals(.05, noise.yawStdDev(close));
     assertEquals(.1, noise.xyStdDev(far), 1e-9);

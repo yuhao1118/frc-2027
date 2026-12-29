@@ -36,11 +36,14 @@ public final class VisionIOLimelight implements VisionIO {
   public void updateInputs(VisionIOInputs inputs) {
     var results = camera.readResultsQueue();
     boolean connected = updateConnection(results);
+
     updateVisibleTags(connected, results);
     var frames = adaptFrames(results);
+
     if (!connected) {
       lastSequence = -1;
     }
+
     inputs.setCamera(logicalName, connected, tagIds, dropped, frames);
   }
 
@@ -49,6 +52,7 @@ public final class VisionIOLimelight implements VisionIO {
     if (results.length > 0) {
       latest = results[results.length - 1];
     }
+
     return latest != null
         && latest.receiveTimestampSeconds > 0
         && latest.getAgeSeconds() <= Limelight.STALE_FRAME_SECONDS;
@@ -70,16 +74,20 @@ public final class VisionIOLimelight implements VisionIO {
 
   private CameraFrame[] adaptFrames(LimelightResults[] results) {
     var frames = new CameraFrame[results.length];
+
     for (int i = 0; i < results.length; i++) {
       var result = results[i];
+
       // 仅记录同一段连接中由序号直接观察到的缺帧，重启和序号回绕重新计起。
       if (lastSequence >= 0 && result.frameIndex > lastSequence) {
         long missed = result.frameIndex - lastSequence - 1;
         dropped += (int) Math.min(Integer.MAX_VALUE - dropped, missed);
       }
+
       lastSequence = result.frameIndex;
       frames[i] = adapter.toFrame(result);
     }
+
     return frames;
   }
 

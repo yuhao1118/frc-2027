@@ -146,30 +146,44 @@ public class IntakeIOPhoenix implements IntakeIO {
 
   @Override
   public void setPivotPositionRad(double rad) {
-    if (lastPivot == rad) return;
+    if (lastPivot == rad) {
+      return;
+    }
     commandsOk &= pivotMotor.setControl(pivotRequest.withPosition(rad / (2 * Math.PI))).isOK();
-    if (commandsOk) lastPivot = rad;
+    if (commandsOk) {
+      lastPivot = rad;
+    }
   }
 
   @Override
   public void setPivotStop() {
-    if (Double.isNaN(lastPivot) && commandsOk) return;
+    if (Double.isNaN(lastPivot) && commandsOk) {
+      return;
+    }
     commandsOk = pivotMotor.setControl(pivotStop.withOutput(0)).isOK();
     lastPivot = Double.NaN;
   }
 
   @Override
   public void setRollerVoltage(double output) {
-    if (lastRoller == output && commandsOk) return;
+    if (lastRoller == output && commandsOk) {
+      return;
+    }
     commandsOk &= rollerMotor.setControl(rollerRequest.withOutput(output)).isOK();
-    if (commandsOk) lastRoller = output;
+    if (commandsOk) {
+      lastRoller = output;
+    }
   }
 
   @Override
   public void setCenteringVoltage(double output) {
-    if (lastCentering == output && commandsOk) return;
+    if (lastCentering == output && commandsOk) {
+      return;
+    }
     commandsOk &= centeringMotor.setControl(centeringRequest.withOutput(output)).isOK();
-    if (commandsOk) lastCentering = output;
+    if (commandsOk) {
+      lastCentering = output;
+    }
   }
 
   @Override

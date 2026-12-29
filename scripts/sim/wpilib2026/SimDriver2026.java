@@ -15,13 +15,23 @@ public final class SimDriver2026 implements SimDriver {
   private final GenericHIDSim[] pads = new GenericHIDSim[6];
 
   public SimDriver2026() {
-    if (!RobotBase.isSimulation()) throw new IllegalStateException("仅允许桌面仿真");
+    if (!RobotBase.isSimulation()) {
+      throw new IllegalStateException("仅允许桌面仿真");
+    }
   }
 
   @Override
   public void select(Station station, Mode mode, String option) {
-    if (DriverStationSim.getEnabled()) throw new IllegalStateException("先禁用再选项");
-    if (!option.isEmpty()) throw new IllegalArgumentException("2026 没有命名 OpMode，请传空字符串");
+    if (DriverStationSim.getEnabled()) {
+      throw new IllegalStateException("先禁用再选项");
+    }
+    if (mode == Mode.UTILITY) {
+      throw new IllegalArgumentException("WPILib 2026 不支持 Utility");
+    }
+    if (!option.isEmpty()) {
+      throw new IllegalArgumentException("2026 没有命名 OpMode，请传空字符串");
+    }
+
     DriverStationSim.setDsAttached(true);
     DriverStationSim.setTest(false);
     DriverStationSim.setAutonomous(mode == Mode.AUTO);
@@ -36,24 +46,33 @@ public final class SimDriver2026 implements SimDriver {
   @Override
   public void pad(int port, GamepadState state) {
     SimDriver.checkPort(port);
+
     switch (state.model) {
       case UNPLUGGED -> unplug(port);
       case XBOX -> {
-        if (state.pressed(GUIDE)) throw new IllegalArgumentException("2026 Xbox 未提供 Xbox 主键");
+        if (state.pressed(GUIDE)) {
+          throw new IllegalArgumentException("2026 Xbox 未提供 Xbox 主键");
+        }
+
         if (!(pads[port] instanceof XboxControllerSim)) {
           unplug(port);
           pads[port] = new XboxControllerSim(port);
           DriverStationSim.setJoystickIsXbox(port, true);
         }
+
         writeXbox((XboxControllerSim) pads[port], state);
       }
       case PS5 -> {
-        if (state.pressed(MICROPHONE)) throw new IllegalArgumentException("2026 PS5 未提供麦克风键");
+        if (state.pressed(MICROPHONE)) {
+          throw new IllegalArgumentException("2026 PS5 未提供麦克风键");
+        }
+
         if (!(pads[port] instanceof PS5ControllerSim)) {
           unplug(port);
           pads[port] = new PS5ControllerSim(port);
           DriverStationSim.setJoystickIsXbox(port, false);
         }
+
         writePs5((PS5ControllerSim) pads[port], state);
       }
     }
@@ -66,14 +85,17 @@ public final class SimDriver2026 implements SimDriver {
     pad.setRightY(state.right.y());
     pad.setLeftTriggerAxis(state.leftTrigger);
     pad.setRightTriggerAxis(state.rightTrigger);
+
     pad.setAButton(state.pressed(FACE_DOWN));
     pad.setBButton(state.pressed(FACE_RIGHT));
     pad.setXButton(state.pressed(FACE_LEFT));
     pad.setYButton(state.pressed(FACE_UP));
+
     pad.setLeftBumperButton(state.pressed(LEFT_BUMPER));
     pad.setRightBumperButton(state.pressed(RIGHT_BUMPER));
     pad.setLeftStickButton(state.pressed(LEFT_STICK));
     pad.setRightStickButton(state.pressed(RIGHT_STICK));
+
     pad.setBackButton(state.pressed(BACK));
     pad.setStartButton(state.pressed(START));
     pad.setPOV(state.dpad.degrees);
@@ -86,17 +108,21 @@ public final class SimDriver2026 implements SimDriver {
     pad.setRightY(state.right.y());
     pad.setL2Axis(state.leftTrigger);
     pad.setR2Axis(state.rightTrigger);
+
     // 2026 同时提供模拟量和按键信号，任意正行程表示按下。
     pad.setL2Button(state.leftTrigger > 0);
     pad.setR2Button(state.rightTrigger > 0);
+
     pad.setCrossButton(state.pressed(FACE_DOWN));
     pad.setCircleButton(state.pressed(FACE_RIGHT));
     pad.setSquareButton(state.pressed(FACE_LEFT));
     pad.setTriangleButton(state.pressed(FACE_UP));
+
     pad.setL1Button(state.pressed(LEFT_BUMPER));
     pad.setR1Button(state.pressed(RIGHT_BUMPER));
     pad.setL3Button(state.pressed(LEFT_STICK));
     pad.setR3Button(state.pressed(RIGHT_STICK));
+
     pad.setCreateButton(state.pressed(BACK));
     pad.setOptionsButton(state.pressed(START));
     pad.setPSButton(state.pressed(GUIDE));
@@ -106,9 +132,19 @@ public final class SimDriver2026 implements SimDriver {
 
   private void unplug(int port) {
     var device = pads[port];
-    if (device == null) return;
-    if (device instanceof XboxControllerSim xbox) writeXbox(xbox, GamepadState.UNPLUGGED);
-    if (device instanceof PS5ControllerSim ps5) writePs5(ps5, GamepadState.UNPLUGGED);
+
+    if (device == null) {
+      return;
+    }
+
+    if (device instanceof XboxControllerSim xbox) {
+      writeXbox(xbox, GamepadState.UNPLUGGED);
+    }
+
+    if (device instanceof PS5ControllerSim ps5) {
+      writePs5(ps5, GamepadState.UNPLUGGED);
+    }
+
     device.setAxisCount(0);
     device.setButtonCount(0);
     device.setPOVCount(0);
@@ -118,14 +154,20 @@ public final class SimDriver2026 implements SimDriver {
 
   @Override
   public void send(boolean enabled) {
-    if (enabled && !DriverStationSim.getDsAttached()) throw new IllegalStateException("未连接 DS");
+    if (enabled && !DriverStationSim.getDsAttached()) {
+      throw new IllegalStateException("未连接 DS");
+    }
+
     DriverStationSim.setEnabled(enabled);
     DriverStationSim.notifyNewData();
   }
 
   @Override
   public void detach() {
-    for (int port = 0; port < pads.length; port++) unplug(port);
+    for (int port = 0; port < pads.length; port++) {
+      unplug(port);
+    }
+
     send(false);
     DriverStationSim.setDsAttached(false);
   }

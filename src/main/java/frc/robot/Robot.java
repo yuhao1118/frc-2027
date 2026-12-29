@@ -28,31 +28,36 @@ import org.wpilib.command3.SchedulerEvent;
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
   private final FieldAssembly field;
-  private boolean checkReplayInputs = Constants.MODE == Mode.REPLAY;
   private final List<String> schedulerEvents = new ArrayList<>();
+
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
   private final Set<Command> interruptedCommands = new HashSet<>();
 
   public Robot() {
     super(Constants.LOOP_PERIOD_SECONDS);
-    var drive = DriveConfig.combatA();
-    if (Constants.MODE == Mode.COMBAT_B) drive = DriveConfig.combatB();
-    recordMetadata(drive);
+    var configs = configsFor(Constants.MODE);
+    recordMetadata(configs);
     configureLogging();
     Logger.start();
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
     field = FieldAssembly.start(Constants.MODE);
+
     try {
-      var variant = RobotVariant.start(Constants.MODE, field.reefscape());
-      var configs = configsFor(Constants.MODE, variant);
+      var variant = RobotVariant.start(Constants.MODE, field.field());
+      var vision = configs.vision;
+
+      if (variant == RobotVariant.SUBZERO) {
+        vision = VisionConfig.subzero2025();
+      }
+
       container =
           RobotContainer.create(
               Constants.MODE,
               variant,
-              drive,
-              configs.vision,
+              configs.drive,
+              vision,
               configs.lights,
               configs.elevator,
               field);
@@ -62,31 +67,31 @@ public class Robot extends LoggedOpModeRobot {
     }
   }
 
-  private record Configs(VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
+  private record Configs(
+      DriveConfig drive, VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
 
-  // 实车按代号取配置。桌面复用 Combat A 底盘，机构和相机按启动或回放车型装配。
-  // 显式 A/B 分支，不在配置工厂选择处用三目，保证可读性。
-  private static Configs configsFor(Mode mode, RobotVariant variant) {
-    VisionConfig vision;
-    LightsConfig lights;
-    ElevatorConfig elevator;
+  // 实车按代号选配置。SIM 和 REPLAY 共用 CombatA 的双电压基线。
+  private static Configs configsFor(Mode mode) {
     if (mode == Mode.COMBAT_B) {
-      vision = VisionConfig.combatB();
-      lights = LightsConfig.combatB();
-      elevator = ElevatorConfig.combatB();
-    } else {
-      vision = VisionConfig.combatA();
-      lights = LightsConfig.combatA();
-      elevator = ElevatorConfig.combatA();
+      return new Configs(
+          DriveConfig.combatB(),
+          VisionConfig.combatB(),
+          LightsConfig.combatB(),
+          ElevatorConfig.combatB());
     }
-    if (variant == RobotVariant.SUBZERO) vision = VisionConfig.subzero2025();
-    return new Configs(vision, lights, elevator);
+
+    return new Configs(
+        DriveConfig.combatA(),
+        VisionConfig.combatA(),
+        LightsConfig.combatA(),
+        ElevatorConfig.combatA());
   }
 
-  private void recordMetadata(DriveConfig drive) {
+  private void recordMetadata(Configs configs) {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
-    Logger.recordMetadata("DriveCalibrationVersion", drive.calibrationVersion());
+    Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
+    Logger.recordMetadata("DriveControl", "drive=Voltage, steer=Voltage");
     Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");
     Logger.recordMetadata(
         "CoordinateFrame",
@@ -140,6 +145,7 @@ public class Robot extends LoggedOpModeRobot {
       }
       case SchedulerEvent.Canceled canceled -> {
         Command command = canceled.command();
+
         // 已记录过 Interrupted 的取消不重复记录。
         if (!interruptedCommands.remove(command)) {
           recordCommand(command, "INTERRUPT", "cancel/mode-change");
@@ -184,11 +190,6 @@ public class Robot extends LoggedOpModeRobot {
 
   @Override
   public void robotPeriodic() {
-    // 历史日志首帧只有元数据，机构 Inputs 到第一拍才出现。必须在第一次调度前识别旧三机构车。
-    if (checkReplayInputs) {
-      Logger.processInputs("Robot/Variant", new RobotVariant.Startup());
-      checkReplayInputs = false;
-    }
     container.beforeScheduler();
     Scheduler.getDefault().run();
     Logger.recordOutput("Scheduler/Events", schedulerEvents.toArray(String[]::new));
@@ -206,7 +207,11 @@ public class Robot extends LoggedOpModeRobot {
     if (container != null) {
       container.close();
     }
-    if (field != null) field.close();
+
+    if (field != null) {
+      field.close();
+    }
+
     super.close();
   }
 }

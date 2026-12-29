@@ -2,12 +2,13 @@
 // Gradle 列表、整车进程和读日志的 JUnit 进程共用这张表。
 package frc.robot;
 
-import frc.robot.auto.AutoChecks;
-import frc.robot.auto.AutoScenarios;
-import frc.robot.course.CourseChecks;
-import frc.robot.course.CourseScenarios;
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
+import frc.robot.course.PathfindChecks;
+import frc.robot.course.PathfindScenarios;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.ArenaScenario;
+import frc.robot.drive.CalibrationChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.drive.DriveScenario;
 import frc.robot.drive.RampChecks;
@@ -22,8 +23,6 @@ import frc.robot.support.SimLog;
 import frc.robot.support.SimSession;
 import frc.robot.vision.OpticsChecks;
 import frc.robot.vision.VisionChecks;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -42,8 +41,33 @@ record SimScenario(
     this(name, description, actions, checks, Exercise.STANDARD);
   }
 
+  private static SimScenario response(
+      String name, String description, String option, double travelMeters) {
+    return new SimScenario(
+        name,
+        description,
+        (s, pose) -> DriveScenario.response(s, pose, option),
+        List.of(run -> CalibrationChecks.response(run, option, travelMeters)),
+        Exercise.RESPONSE);
+  }
+
+  private static SimScenario cancelSysId(
+      String name, String description, String option, boolean steer) {
+    return new SimScenario(
+        name,
+        description,
+        (s, pose) -> DriveScenario.cancelSysId(s, pose, option),
+        List.of(run -> CalibrationChecks.cancelled(run, option, steer)),
+        Exercise.RESPONSE);
+  }
+
   private static final List<SimScenario> SCENARIOS =
       List.of(
+          response("steer-response", "静止定角响应与回中", "SteerResponse", 0),
+          response("drive-response-forward", "行走正向两米并制动", "DriveResponseForward", 2),
+          response("drive-response-reverse", "行走反向两米并制动", "DriveResponseReverse", -2),
+          cancelSysId("sysid-drive-cancel", "取消行走电压辨识", "SysIdDriveQuasistaticForward", false),
+          cancelSysId("sysid-steer-cancel", "取消转向电压辨识", "SysIdSteerQuasistaticForward", true),
           new SimScenario(
               "subzero-load",
               "分级电梯、交接、L4 与高位制动",
@@ -65,7 +89,7 @@ record SimScenario(
           new SimScenario(
               "subzero-endurance",
               "四机和机构随车连续往返 60 秒",
-              (session, pose) -> DriveScenario.endurance(session, pose, true),
+              (session, pose) -> DriveScenario.endurance(session, pose, RobotVariant.SUBZERO),
               List.of(DriveChecks::endurance),
               Exercise.SUBZERO_ENDURANCE),
           new SimScenario(
@@ -75,23 +99,6 @@ record SimScenario(
               List.of(DriveChecks::impact),
               Exercise.SUBZERO_IMPACT),
           new SimScenario(
-              "example",
-              "去程停车、电梯就绪、原路返回",
-              (session, pose) -> AutoScenarios.example(session, pose, false),
-              List.of(AutoChecks::example)),
-          new SimScenario(
-              "example-cancel",
-              "等电梯时取消往返",
-              (session, pose) -> AutoScenarios.example(session, pose, true),
-              List.of(AutoChecks::cancelExample)),
-          fullRoute("straight", "直线停车"),
-          new SimScenario(
-              "arena-straight",
-              "训练场直线停车",
-              (session, pose) -> AutoScenarios.complete(session, pose, "straight"),
-              List.of(run -> AutoChecks.finish(run, "straight")),
-              Exercise.STRAIGHT),
-          new SimScenario(
               "arena-optics",
               "三镜头曝光、实装偏差、失视与恢复",
               ArenaScenario::optics,
@@ -99,22 +106,10 @@ record SimScenario(
               Exercise.OPTICS),
           new SimScenario(
               "arena-vision",
-              "保持直线控制不变，比较左前相机权重",
-              AutoScenarios::vision,
-              List.of(VisionChecks::straight),
+              "保持各阶段手柄输入不变，比较运动中视觉融合",
+              ArenaScenario::vision,
+              List.of(VisionChecks::driving),
               Exercise.VISION),
-          new SimScenario(
-              "arena-drive",
-              "训练场驾驶、接管和断连",
-              DriveScenario::overrideAndDisconnect,
-              List.of(DriveChecks::overrideAndDisconnect),
-              Exercise.DRIVE),
-          new SimScenario(
-              "arena-blocked",
-              "自动直行被挡墙阻断",
-              (session, pose) -> AutoScenarios.complete(session, pose, "straight"),
-              List.of(ArenaChecks::blocked),
-              Exercise.BLOCKED),
           new SimScenario(
               "arena-grip",
               "全速起步与急停",
@@ -123,10 +118,10 @@ record SimScenario(
               Exercise.GRIP),
           new SimScenario(
               "arena-power-cycle",
-              "自动中止再手动启动，确认同一电池持续放电",
+              "手动前进中禁用再加速，确认同一电池持续放电",
               PowerScenario::cycle,
-              List.of(run -> AutoChecks.cancel(run, "straight"), PowerChecks::resumed),
-              Exercise.STRAIGHT),
+              List.of(PowerChecks::interrupted, PowerChecks::resumed),
+              Exercise.POWER_CYCLE),
           new SimScenario(
               "arena-power",
               "底盘加速与升梯同时或错峰，观察电压及逐级恢复",
@@ -136,7 +131,7 @@ record SimScenario(
           new SimScenario(
               "arena-endurance",
               "沿长边反复加减速，单车连续观测 60 秒",
-              (session, pose) -> DriveScenario.endurance(session, pose, false),
+              (session, pose) -> DriveScenario.endurance(session, pose, RobotVariant.STANDARD),
               List.of(DriveChecks::endurance),
               Exercise.ENDURANCE),
           new SimScenario(
@@ -176,45 +171,73 @@ record SimScenario(
               List.of(ArenaChecks::tour),
               Exercise.TOUR),
           new SimScenario(
-              "arena-obstacle",
-              "预览各科目后自动过门绕柱停车",
-              ArenaScenario::obstacle,
-              List.of(ArenaChecks::obstacle),
-              Exercise.OBSTACLE),
+              "pathfind-three-post",
+              "按实图检查三桩，核对六圈停车或禁行拒动",
+              PathfindScenarios::threePost,
+              List.of(PathfindChecks::threePost),
+              Exercise.THREE_POST),
           new SimScenario(
-              "course-select",
-              "切换路线预览、拒绝红方与未知联盟，再恢复蓝方",
-              CourseScenarios::selection,
-              List.of(CourseChecks::redSide, CourseChecks::unknownSide, CourseChecks::recovered),
-              Exercise.COURSE_SELECT),
+              "pathfind-menu",
+              "核对 Auto 和 Utility 菜单、预览切换与驾驶站重连",
+              PathfindScenarios::menu,
+              List.of(PathfindChecks::menu),
+              Exercise.MANUAL),
           new SimScenario(
-              "course-auto",
-              "绕桩或折返跟随与停车",
-              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_AUTO),
-              List.of(CourseChecks::finish),
-              Exercise.COURSE_AUTO),
+              "pathfind-auto",
+              "从当前摆位绕障到场地目标",
+              (s, p) -> PathfindScenarios.complete(s, p, true),
+              List.of(PathfindChecks::auto),
+              Exercise.PATHFIND),
           new SimScenario(
-              "course-cancel",
-              "首次回家时取消双 8",
-              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_CANCEL),
-              List.of(CourseChecks::cancel),
-              Exercise.COURSE_CANCEL),
+              "pathfind-teleop",
+              "按住 Back 绕障到同一目标，停车后交还驾驶权",
+              (s, p) -> PathfindScenarios.complete(s, p, false),
+              List.of(PathfindChecks::teleop),
+              Exercise.PATHFIND),
           new SimScenario(
-              "course-blocked",
-              "折返被挡墙阻断",
-              (s, p) -> CourseScenarios.drive(s, p, Exercise.COURSE_BLOCKED),
-              List.of(CourseChecks::blocked),
-              Exercise.COURSE_BLOCKED),
-          fullRoute("arc", "弧线停车"),
-          new SimScenario("disable", "行驶中禁用", AutoScenarios::disable, List.of(AutoChecks::disable)),
+              "pathfind-reject",
+              "红方与未知联盟拒绝寻路",
+              PathfindScenarios::reject,
+              List.of(
+                  r -> PathfindChecks.denied(r, 1, true), r -> PathfindChecks.denied(r, 0, true))),
+          new SimScenario(
+              "pathfind-blind",
+              "柱前无定位时拒绝，取景归位后按住 Back",
+              PathfindScenarios::blind,
+              List.of(
+                  r -> PathfindChecks.denied(r, 4, false),
+                  PathfindChecks::acquire,
+                  PathfindChecks::returned,
+                  PathfindChecks::teleop)),
+          new SimScenario(
+              "pathfind-blocked-start",
+              "已定位但起点落入禁行格",
+              PathfindScenarios::blocked,
+              List.of(
+                  PathfindChecks::acquire,
+                  PathfindChecks::returned,
+                  r -> PathfindChecks.denied(r, 4, true))),
+          new SimScenario(
+              "pathfind-cancel",
+              "松开、接管、重试、锁轮、断连、禁用和切模式",
+              PathfindScenarios::cancel,
+              List.of(
+                  r -> PathfindChecks.cancel(r, "RELEASED"),
+                  PathfindChecks::retry,
+                  r -> PathfindChecks.cancel(r, "LOCKED"),
+                  r -> PathfindChecks.cancel(r, "DISCONNECTED"),
+                  r -> PathfindChecks.cancel(r, "DISABLED"),
+                  PathfindChecks::disableAuto,
+                  PathfindChecks::resumed)),
           new SimScenario(
               "restart",
-              "中途取消后开回起点，重新启动弧线",
-              AutoScenarios::restart,
+              "三桩第八门后中断，手动归位并从首门重启",
+              PathfindScenarios::restart,
               List.of(
-                  run -> AutoChecks.cancel(run, "arc"),
+                  PathfindChecks::interruptedThreePost,
                   ArenaChecks::returnedToStart,
-                  run -> AutoChecks.finish(run, "arc"))),
+                  PathfindChecks::restarted),
+              Exercise.THREE_POST),
           new SimScenario(
               "teleop",
               "驾驶、侧向接管和断连",
@@ -226,28 +249,27 @@ record SimScenario(
               (session, pose) -> ElevatorScenario.moveUpAndDown(session),
               List.of(ElevatorChecks::moveUpAndDown)));
 
-  private static SimScenario fullRoute(String route, String description) {
-    return new SimScenario(
-        route,
-        description,
-        (session, pose) -> AutoScenarios.complete(session, pose, route),
-        List.of(run -> AutoChecks.finish(run, route)));
-  }
-
   List<Consumer<SimLog>> checks(WorldOptions options) {
-    if (exercise == Exercise.RAMP && options.condition().equals("disable"))
+    if (exercise == Exercise.RAMP && options.condition().equals("disable")) {
       return List.of(RampChecks::verify, RampChecks::restart);
+    }
+
     return checks;
   }
 
   static SimScenario named(String name) {
     for (var scenario : SCENARIOS) {
-      if (scenario.name.equals(name)) return scenario;
+      if (scenario.name.equals(name)) {
+        return scenario;
+      }
     }
+
     throw new IllegalArgumentException("未知场景 " + name + "，使用 simScenarios 查看列表");
   }
 
   public static void main(String[] args) {
-    for (var scenario : SCENARIOS) System.out.println(scenario.name + "  " + scenario.description);
+    for (var scenario : SCENARIOS) {
+      System.out.println(scenario.name + "  " + scenario.description);
+    }
   }
 }

@@ -4,6 +4,8 @@ package frc.robot.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Exercise;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.lib.vision.AprilTagFrame;
 import frc.robot.lib.vision.AprilTagSolution.Status;
@@ -11,8 +13,6 @@ import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
-import frc.sim.combata.WorldOptions;
-import frc.sim.combata.WorldOptions.Exercise;
 import java.util.Arrays;
 import java.util.DoubleSummaryStatistics;
 import java.util.HashMap;
@@ -30,6 +30,7 @@ public final class OpticsChecks {
   public static void stationary(SimLog run) {
     var options = WorldOptions.read(Exercise.OPTICS);
     run.checkMode("TELEOPERATED", "Teleop");
+
     for (var f : run.active()) {
       assertEquals(0, f.modelSpeed(), .015);
       assertEquals(
@@ -37,37 +38,58 @@ public final class OpticsChecks {
           ArenaChecks.truth(f).getTranslation().getDistance(options.initialPose().getTranslation()),
           .01);
     }
+
     check(run, options);
   }
 
   static void check(SimLog run, WorldOptions options) {
     var last = run.active().getLast();
     double start = last.number(KEY + "Start");
+
     assertEquals(run.active().getFirst().time(), start, .15);
     var cameras = new Trace[NAMES.length];
-    for (int i = 0; i < cameras.length; i++) cameras[i] = new Trace(options, i, last, start);
+
+    for (int i = 0; i < cameras.length; i++) {
+      cameras[i] = new Trace(options, i, last, start);
+    }
+
     long total = -1;
+
     for (var f : run.active()) {
       var raw = new VisionIOInputsAutoLogged();
       raw.fromLog(f.data().getSubtable("Vision/Frames"));
       assertArrayEquals(NAMES, raw.cameras);
       assertEquals(0, raw.droppedFrames);
+
       for (int i = 0; i < cameras.length; i++) {
         assertTrue(raw.connected[i], NAMES[i] + " 离线");
         cameras[i].project(f);
       }
+
       var decisions = f.strings("RealOutputs/Vision/Decisions");
       assertEquals(raw.measurements.length, decisions.length);
       int fused = 0;
+
       for (var frame : raw.measurements) {
         var trace = cameras[frame.cameraIndex()];
-        if (trace.read(f, frame, raw, decisions)) fused++;
+
+        if (trace.read(f, frame, raw, decisions)) {
+          fused++;
+        }
       }
+
       long current = f.integer("RealOutputs/Drive/AcceptedVision");
-      if (total >= 0) assertEquals(current - total, fused, "实际融合计数 @" + f.time());
+
+      if (total >= 0) {
+        assertEquals(current - total, fused, "实际融合计数 @" + f.time());
+      }
+
       total = current;
     }
-    for (var camera : cameras) camera.report(options);
+
+    for (var camera : cameras) {
+      camera.report(options);
+    }
   }
 
   private record Shot(double time, double reported, boolean hidden) {}
@@ -98,8 +120,15 @@ public final class OpticsChecks {
       blackout = index == 0 && options.condition().equals("blind");
       var nominal = VisionConfig.combatA().cameras().get(index).robotToCamera();
       double shift = 0;
-      if (index == 0 && options.condition().equals("offset")) shift = .020;
-      if (index == 0 && options.condition().equals("reverse")) shift = -.020;
+
+      if (index == 0 && options.condition().equals("offset")) {
+        shift = .020;
+      }
+
+      if (index == 0 && options.condition().equals("reverse")) {
+        shift = -.020;
+      }
+
       var actual =
           new Transform3d(
               nominal.getX(), nominal.getY() + shift, nominal.getZ(), nominal.getRotation());
@@ -109,22 +138,37 @@ public final class OpticsChecks {
       assertEquals(base, log.number(key + "XYBaseMeters"));
       assertEquals(.03, log.number(key + "XYFloorMeters"));
       double jitter = 0;
-      if (options.condition().equals("jitter")) jitter = 8;
+
+      if (options.condition().equals("jitter")) {
+        jitter = 8;
+      }
+
       assertEquals(jitter, log.number(key + "LatencyStdDevMs"));
     }
 
     void project(Frame f) {
       long seq = f.integer(key + "Sequence");
-      if (shots.containsKey(seq)) return;
+
+      if (shots.containsKey(seq)) {
+        return;
+      }
+
       double time = f.number(key + "ProjectedAt");
       boolean blocked = f.flag(key + "Hidden");
+
       assertEquals(blackout && time >= start + .50 && time < start + 1.20, blocked);
+
       if (blocked) {
         assertEquals(0, f.integer(key + "TargetCount"));
         hidden++;
       }
+
       shots.put(seq, new Shot(time, f.number(key + "ReportedAt"), blocked));
-      if (Double.isNaN(first)) first = time;
+
+      if (Double.isNaN(first)) {
+        first = time;
+      }
+
       last = time;
       latency.accept(f.number(key + "LatencyMs"));
     }
@@ -147,6 +191,7 @@ public final class OpticsChecks {
               .findFirst()
               .orElseThrow()
               .substring(prefix.length());
+
       if (shot.hidden()) {
         // Photon 的空目标帧没有求解结果，仍会经 NT 发出并交由 Vision 拒绝。
         assertEquals(0, frame.solution().tagCount());
@@ -154,28 +199,44 @@ public final class OpticsChecks {
         assertEquals("NoSolution", decision);
         empty++;
       }
+
       if (!decision.equals("Published")) {
         rejected.merge(decision, 1, Integer::sum);
         return false;
       }
+
       String fusion = log.output("Drive/Vision/" + name + "/Decision");
+
       if (fusion.equals("BeforeReset") || fusion.equals("NoOdometryHistory")) {
         rejected.merge(fusion, 1, Integer::sum);
         return false;
       }
+
       assertFalse(fusion.isEmpty());
-      if (shot.time() < start + .50) before++;
-      else if (shot.time() < start + 1.20) during++;
-      else after++;
+
+      if (shot.time() < start + .50) {
+        before++;
+      } else if (shot.time() < start + 1.20) {
+        during++;
+      } else {
+        after++;
+      }
+
       var solve = frame.solution();
       shifts.accept(solve.y() - ArenaChecks.truth(log).getY());
       sigma.accept(frame.noise().xyStdDev(solve));
+
       if (solve.distance() <= 6
           && .025 * solve.distance() * solve.distance() / solve.tagCount() > .03) {
         distinguishable++;
-        for (int i = 0; i < raw.tagIds.length; i++)
-          if (raw.tagCameraIndices[i] == index) tags.add(raw.tagIds[i]);
+
+        for (int i = 0; i < raw.tagIds.length; i++) {
+          if (raw.tagCameraIndices[i] == index) {
+            tags.add(raw.tagIds[i]);
+          }
+        }
       }
+
       return true;
     }
 
@@ -200,14 +261,18 @@ public final class OpticsChecks {
           tags,
           rejected);
       assertTrue(shots.size() > 10);
-      if (options.condition().equals("jitter")) assertTrue(latency.getMax() - latency.getMin() > 5);
-      else {
+
+      if (options.condition().equals("jitter")) {
+        assertTrue(latency.getMax() - latency.getMin() > 5);
+      } else {
         assertEquals(60, latency.getMin(), .001);
         assertEquals(60, latency.getMax(), .001);
       }
+
       if (options.exercise() == Exercise.OPTICS) {
         System.out.printf("光学 %s 静止解算 Y 偏差 %+.6f m%n", name, shifts.getAverage());
         assertTrue(before > 0 && after > 0, name + " 没有连续解算");
+
         if (blackout) {
           assertTrue(hidden > 0);
           assertEquals(hidden, empty);
@@ -216,8 +281,10 @@ public final class OpticsChecks {
           assertEquals(0, empty);
           assertTrue(during > 0);
         }
-        if (index == 0 && options.condition().equals("offset"))
+
+        if (index == 0 && options.condition().equals("offset")) {
           assertEquals(.020, shifts.getAverage(), .010);
+        }
       } else if (index == 0) {
         assertTrue(distinguishable > 0 && tags.containsAll(Set.of(3, 4)), "缺少左前可区分的 3、4 号标签观测");
       }

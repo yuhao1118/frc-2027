@@ -1,5 +1,5 @@
 // 作为底盘默认命令，将驾驶意图转换成机器人坐标速度请求。
-// 输入整形由 DriveCommands 共用，轮速和轮力约束由 Drive 处理。
+// 输入整形由 DriveRequest 统一处理，轮速和轮力约束由 Drive 处理。
 package frc.robot.commands.drive;
 
 import frc.robot.controls.DriverControls.DriveRequest;
@@ -26,22 +26,18 @@ public final class TeleopDrive implements Command {
 
   @Override
   public void run(Coroutine coroutine) {
-    drive.stop();
     while (true) {
-      step();
+      var request = requestSupplier.get();
+
+      if (RobotState.isTeleopEnabled() && request.connected()) {
+        var robotVelocity = request.velocityIn(drive.driveModel(), poseState.getRotation());
+        drive.runVelocity(robotVelocity);
+      } else {
+        drive.stop();
+      }
+
       coroutine.yield();
     }
-  }
-
-  // 每周期读取一份已记录的驾驶请求；不是遥控使能或手柄断连时停车。
-  private void step() {
-    var request = requestSupplier.get();
-    if (!RobotState.isTeleopEnabled() || !DriveCommands.valid(request)) {
-      drive.stop();
-      return;
-    }
-    drive.runVelocity(
-        DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation()));
   }
 
   @Override

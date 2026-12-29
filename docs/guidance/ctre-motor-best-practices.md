@@ -20,7 +20,7 @@
 |  | UpdateFreqHz | 控制请求的自动发送频率，不是传感器/控制循环频率 | `withUpdateFreqHz(0)` 一发 | 0 是一发，调用间隔不超 50ms；常驻请求保留周期发送 |
 |  | optimizeBusUtilization | 把未显式设频的信号降频到 4Hz（250ms 一份），传 0 才关闭 | `motor.optimizeBusUtilization()` | 条件式使用，不强制所有普通电机调用 |
 | 平台 | SystemCore | Limelight 计算平台，FD-capable 多 CAN 接口 | OS17 5Mbps FD 压测 | 看利用率/帧率/丢帧/信号时效，不把压测值当安全阈值 |
-|  | DAQ | 数据采集回调，复制已刷新的缓存测量入队 | `captureSample(SwerveDriveState)` | 约定是复制已刷新缓存入队；captureSample 默认 getter 的已知差异见 §3.5 |
+|  | DAQ | 数据采集回调，复制本次缓存测量入队 | `captureSample(SwerveDriveState)` | 轮组和航向在同一批读取，见 §3.5 |
 
 ## 1 适用与选型
 
@@ -151,10 +151,9 @@ Follower 跟随的是输出，不是位置/速度目标；按 leader 输出类�
 
 ### 3.5 DAQ getter refresh 约定
 
-- **默认 refresh 触发缓存刷新**：`getXXX()` 默认 refresh 会触发缓存刷新（非阻塞）。
-- **getXXX(false) 仅在已刷新前提下复制**：不能直接机械全替 `false`。
-- **已知语义差异**：`DriveIOPhoenix.captureSample` 用 `getRotorPosition()`/`getPosition()`/`getYaw()` 默认 refresh 取缓存对象，注释"DAQ 只复制已缓存的信号，不在回调刷新硬件"与默认 refresh 存在语义差异。
-- **列为后续单独修复任务**：手册讲正确约定，不改运行 Java；后续修复时不能机械全替 `false`，须确认数据已由输入阶段或 native DAQ 刷新。
+- 用 `getXXX(false)` 在装配时取得信号对象，读取数值前明确由哪个采样环节刷新。单纯把默认 getter 换成 `false` 会留下旧缓存。
+- [DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 的 `captureSample` 由原生里程计线程调用。四个转子、四个转向和 Pigeon2 航向的九路缓存用一次非阻塞 `refreshAll` 更新。按原生样本时间逐路核对状态和 ±15 ms 窗口，复制测量入队。回调不等下一帧，不做定位融合。
+- 电气和闭环反馈在主循环的输入阶段另读一批，逐台保留状态、时标和发布频率。批量刷新只改变缓存读取次数，不能代替设备设频，也不保证每路信号在同一时刻产生。
 
 ### 3.6 SystemCore 总线观测
 

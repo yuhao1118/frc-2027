@@ -1,7 +1,7 @@
 {
-  "Display": {"window": {"visible": false}},
-  "Joysticks": {"window": {"visible": false}},
-  "System Joysticks": {"window": {"visible": false}},
+  "Display": {"window": {"visible": true}},
+  "Joysticks": {"window": {"visible": true}},
+  "System Joysticks": {"window": {"visible": true}},
   "keyboardJoysticks": [{
     "axisConfig": [{
       "decKey": 546,

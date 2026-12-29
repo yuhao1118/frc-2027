@@ -10,19 +10,30 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
-def exercise = providers.gradleProperty('practiceBuild').orNull
-if (exercise != null && exercise != 'practice-v3') {
-    throw new GradleException("未知练习构建 $exercise")
+// 一次构建只选一张图。实车包、桌面运行和验收共用同一份部署文件。
+ext.world = providers.gradleProperty('world').getOrElse('practice')
+def fieldDir = file("src/main/fieldmap/$world")
+
+if (!(world ==~ /practice|[0-9]{4}/) || !new File(fieldDir, 'navgrid.json').isFile()
+        || (world == 'practice' && !new File(fieldDir, 'practice-v3.json').isFile())) {
+    throw new GradleException("未知场地或缺少布局、地图 $world")
 }
+
 def ROBOT_MAIN_CLASS = 'frc.robot.Main'
-// 系统静态部署与 jar 备份共用选择。正式构建无练习轨迹，实车练习只带标准档。
-def deployedFiles = project.fileTree('src/main/deploy') {
-    if (exercise == null) {
-        exclude 'choreo/practice-*', 'routes.svg'
-    } else {
-        include 'choreo/practice-v3-6766-a-standard-*.traj'
+ext.runDirectory = layout.buildDirectory.dir("run/$world")
+def stageDeploy = tasks.register('stageDeploy', Sync) {
+    // Gradle 增量判断会忽略输出目录里多出的文件。打包前让 Sync 清掉残留的其他场地资源。
+    outputs.upToDateWhen { false }
+    into project.runDirectory.map { it.dir('src/main/deploy') }
+    from(fieldDir) {
+        include 'navgrid.json'
+        into 'pathplanner'
     }
+    from('src/main/fieldmap/PathPlanner-License.txt') { into 'pathplanner' }
+
+    from('src/main/deploy') { include 'choreo/practice-three-post.traj' }
 }
+def deployedFiles = files(stageDeploy).asFileTree
 
 // Define my targets (SystemCore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
@@ -65,9 +76,6 @@ def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
 // Set to true to use debug for simulation including JNI
 wpi.java.runSimWithDebugJni = false
 
-// Set this to true to enable desktop support.
-def includeDesktopSupport = true
-
 // Configuration for AdvantageKit
 task(replayWatch, type: JavaExec) {
     mainClass = "org.littletonrobotics.junction.ReplayWatch"
@@ -99,20 +107,86 @@ dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    def akitJson = new groovy.json.JsonSlurper().parseText(new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
+    def akitJson = new groovy.json.JsonSlurper().parseText(
+            new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
     annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
 }
 
+// 只筛两个普通 test。未标记的方法默认必跑，驾驶站输入和整车场景始终独立执行。
+def testTier = providers.gradleProperty('testTier').getOrElse('all')
+def groups = ['drive', 'course', 'world', 'vision', 'mechanism', 'pieces', 'state']
+def special = providers.gradleProperty('special')
+def selected = []
+
+if (!(testTier in ['all', 'required', 'withSpecial', 'special', 'advisory'])) {
+    throw new GradleException("未知的 testTier: $testTier")
+}
+
+if (special.isPresent()) {
+    selected = special.get().split(',', -1).toList()
+
+    if (testTier != 'required' || !groups.containsAll(selected)) {
+        throw new GradleException("special 仅与 -PtestTier=required 连用，按逗号选择 $groups")
+    }
+}
+
+allprojects {
+    tasks.withType(Test).configureEach {
+        if (name != 'test') {
+            return
+        }
+
+        if (testTier == 'advisory' && path != ':simulation:test') {
+            doFirst {
+                throw new GradleException('补充对照请用 :simulation:test -PtestTier=advisory')
+            }
+        }
+
+        useJUnitPlatform {
+            switch (testTier) {
+                case 'required':
+                    excludeTags(*(['advisory'] + (groups - selected)))
+                    break
+                case 'withSpecial':
+                    excludeTags('advisory')
+                    break
+                case 'special':
+                    includeTags(*groups)
+                    break
+                case 'advisory':
+                    includeTags('advisory')
+                    break
+            }
+        }
+    }
+}
+
+// Choreo 固定从工作目录下的 deploy 读取。测试数据仅放进隔离工作目录。
+def testWorkspace = layout.buildDirectory.dir('test-work')
+def stageTestFiles = tasks.register('stageTestFiles', Sync) {
+    into testWorkspace
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from('src/main') {
+        include 'deploy/choreo/practice-three-post.traj', 'fieldmap/**'
+        into 'src/main'
+    }
+    from(stageDeploy) { into "build/run/$world/src/main/deploy" }
+}
+
 test {
+    inputs.files(stageTestFiles)
+    workingDir testWorkspace
+
     // 缩短普通桌面测试的 JIT 预热，给 Phoenix 信号与 5 ms 物理线程留出运行时间。
     jvmArgs '-XX:TieredStopAtLevel=1'
-    useJUnitPlatform()
     systemProperty 'junit.jupiter.extensions.autodetection.enabled', 'true'
 }
 
 tasks.withType(JavaExec).configureEach {
     ['frc.sim.pose', 'frc.sim.seed'].each { key ->
-        if (System.getProperty(key) != null) systemProperty key, System.getProperty(key)
+        if (System.getProperty(key) != null) {
+            systemProperty key, System.getProperty(key)
+        }
     }
 }
 
@@ -127,9 +201,18 @@ wpi.sim.addDriverstation().defaultEnabled = simInput == 'ds'
 
 application.mainClass = ROBOT_MAIN_CLASS
 
-// 布局和路线都随本车构建。实际打包时仅练习版含该资源，旧部署目录不会影响选择。
+// 桌面保留各场原图供测试。只有本次构建生成的选择会被装配层读取。
 processResources {
-    from('simulation/fields/practice/practice-v3.json') { into 'fields' }
+    inputs.property('world', world)
+    from('src/main/fieldmap') {
+        include '*/*.json'
+        into 'fieldmap'
+    }
+    doLast {
+        def selection = new File(destinationDir, 'fields/field.properties')
+        selection.parentFile.mkdirs()
+        selection.text = "world=$world\n"
+    }
 }
 
 deployArtifact.configureApplication(application)
@@ -138,26 +221,26 @@ wpi.java.configureTestTasks(test)
 apply from: 'gradle/simtest.gradle'
 
 jar {
-    def training = ['PracticeAuto','DoubleEightOpMode','SlalomOpMode','SprintOpMode','ObstacleOpMode']
-    def examples = ['ArcOpMode','StraightOpMode','ExampleOpMode']
-    def omit = ['OpenDoubleEightOpMode','OpenSprintOpMode','OpenSlalomOpMode']
-    if (exercise == null) {
-        omit += training
-        exclude 'fields/practice-v3.json'
-    } else {
-        archiveClassifier = 'practice-v3'
-        omit += examples
+    includeEmptyDirs = false
+    inputs.property('world', world)
+    // 实车只带选中的场地。生成的有效选择也进入源码备份。
+    exclude { entry ->
+        !entry.directory && entry.path.startsWith('fieldmap/') &&
+                !entry.path.startsWith("fieldmap/$world/")
     }
-    omit.each { entry ->
-        exclude "frc/robot/opmode/auto/${entry}*.class"
-    }
+
     from(deployedFiles) { into 'backup/src/main/deploy' }
     from('src') {
         includeEmptyDirs = false
-        omit.each { entry -> exclude "main/java/frc/robot/opmode/auto/${entry}.java" }
-        exclude 'simtest/**', 'main/deploy/**', 'test/**'
+        exclude 'simtest/**', 'main/deploy/**', 'main/fieldmap/**', 'test/**'
         into 'backup/src'
     }
+    from(tasks.named('processResources')) {
+        include 'fields/field.properties'
+        into 'backup'
+        includeEmptyDirs = false
+    }
+    from(fieldDir) { into "backup/src/main/fieldmap/$world" }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
 }
@@ -169,7 +252,9 @@ tasks.withType(JavaCompile) {
 
 spotless {
     java {
-        target 'src/**/*.java', 'scripts/sim/**/*.java', 'simulation/src/**/*.java', 'simulation/wpilib2027/**/*.java', 'simulation/robots/**/*.java', 'simulation/fields/**/*.java'
+        target 'src/**/*.java', 'scripts/sim/**/*.java',
+                'simulation/core/src/**/*.java', 'simulation/devices/**/*.java',
+                'simulation/robots/**/*.java', 'simulation/fields/**/*.java'
         targetExclude 'src/main/java/frc/robot/generated/**'
         googleJavaFormat('1.28.0')
         removeUnusedImports()

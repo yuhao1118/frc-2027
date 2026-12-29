@@ -43,23 +43,34 @@ public final class TalonFXPower implements AutoCloseable {
       Arrays.fill(limitConfirmedAmps, Double.NaN);
     }
 
-    /** 只报告启动读回最终失败。运行中写入的返回码和旧日志的缺失标记不属于这类故障。 */
+    /** 只报告启动读回最终失败。运行中写入的返回码和缺测标记不属于这类故障。 */
     public List<String> limitReadIssues(String mechanism, List<String> motorNames) {
       List<String> issues = List.of();
       int count = Math.min(limitStatus.length, motorNames.size());
+
       for (int i = 0; i < count; i++) {
         String status = limitStatus[i];
-        if (!status.startsWith(BASELINE_FAILURE_PREFIX)) continue;
+
+        if (!status.startsWith(BASELINE_FAILURE_PREFIX)) {
+          continue;
+        }
+
         String reason = status.substring(BASELINE_FAILURE_PREFIX.length());
-        if (issues.isEmpty()) issues = new ArrayList<>();
+
+        if (issues.isEmpty()) {
+          issues = new ArrayList<>();
+        }
+
         issues.add(mechanism + "_LIMIT_READ_FAILED/" + motorNames.get(i) + "/" + reason);
       }
+
       return List.copyOf(issues);
     }
   }
 
   private static final double SUPPLY_HZ = 50;
   private static final double MAX_AGE_SECONDS = 0.1;
+
   public final BaseStatusSignal voltage;
   public final BaseStatusSignal stator;
   public final BaseStatusSignal supply;
@@ -130,12 +141,25 @@ public final class TalonFXPower implements AutoCloseable {
       boolean hasTime,
       double age,
       double amps) {
-    if (!connected) return "DISCONNECTED";
-    if (!frequency.isOK()) return frequency.name();
-    if (!(appliedHz >= SUPPLY_HZ)) return "LOW_FREQUENCY";
-    if (!status.isOK()) return status.name();
-    if (!hasTime || !Double.isFinite(age) || age < 0 || age > MAX_AGE_SECONDS) return "STALE";
-    if (!Double.isFinite(amps)) return "INVALID_CURRENT";
+    if (!connected) {
+      return "DISCONNECTED";
+    }
+    if (!frequency.isOK()) {
+      return frequency.name();
+    }
+    if (!(appliedHz >= SUPPLY_HZ)) {
+      return "LOW_FREQUENCY";
+    }
+    if (!status.isOK()) {
+      return status.name();
+    }
+    if (!hasTime || !Double.isFinite(age) || age < 0 || age > MAX_AGE_SECONDS) {
+      return "STALE";
+    }
+    if (!Double.isFinite(amps)) {
+      return "INVALID_CURRENT";
+    }
+
     return "OK";
   }
 }
