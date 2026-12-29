@@ -155,7 +155,7 @@ public final class RobotContainer implements AutoCloseable {
     PoseController.publishTunables();
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
-    ControlBindings.install(this, field);
+    ControlBindings.install(this);
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */

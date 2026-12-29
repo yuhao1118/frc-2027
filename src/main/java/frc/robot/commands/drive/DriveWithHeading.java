@@ -47,7 +47,7 @@ public final class DriveWithHeading implements Command {
       }
 
       var rotation = poseState.getRotation();
-      var velocity = DriveCommands.robotRelative(input, drive.driveModel(), rotation);
+      var velocity = input.velocityIn(drive.driveModel(), rotation);
       double error = heading.minus(rotation).getRadians();
       omega = PoseController.headingVelocity(omega, error, maxOmega, LOOP_PERIOD_SECONDS);
       velocity.omega = omega;

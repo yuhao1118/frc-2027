@@ -4,33 +4,35 @@
 
 模型变化后在 Choreo 更新质量、惯量、几何、传动和电机参数。PathPlanner 与独立物理仿真直接读 Java 模型，没有 deploy 模型 JSON。
 
-视觉与定位共用 `FieldAssembly` 创建的布局。唯一默认场地由 [field.properties](../navigation/field.properties) 选择，目前为 `practice`。2027 官方场地发布后核对实物和地图再切换。
+视觉与定位共用 `FieldAssembly` 创建的布局。[根构建](../../../build.gradle) 默认选择 `practice`。2027 官方场地发布后核对实物和地图再切换。
 SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemcore/logs`。
 
 ## 动态寻路和地图
 
 每张地图的 Auto 都有 `practice-pathfind` 和 `practice-three-post`。两项练习 Auto 均要求蓝方且未接入 FMS。三桩能否启动取决于当前地图上的门点与起步条件。2025 的第 4、5、12、13 门在禁行格，能看到 16 门预览，启动后保持停车。
 
-[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。构造三桩 OpMode 时读取固定平移和可选车头，终点须固定车头。只有终点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。使用 Choreo 保存的 SI 数值 `val`，不在车上解释 `exp`。允许 MaxVelocity、MaxAcceleration 和终点 StopPoint。启用中途 StopPoint 会拒绝整趟任务。需要停车等待时，由 OpMode 的协程串联两趟独立命令。浮动点、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，更新部署文件后重新选择三桩。软桩半径、中心和边界见[练习参数](../navigation/practice/layout.properties)，只约束绕桩任务。
+[任务文件](choreo/practice-three-post.traj) 保存 Choreo v3 的 `params.waypoints` 和 `constraints`，设 15 个经过门和 1 个停车门。终点车头写作 2160°，八字绕行时连续自转六圈，路线限速 2.22 m/s。构造三桩 OpMode 时读取固定平移和可选车头，终点须固定车头。只有终点可写绝对值达到一整圈的展开角，转动时间或组合轮速不足时拒绝整段。使用 Choreo 保存的 SI 数值 `val`，不在车上解释 `exp`。允许 MaxVelocity、MaxAcceleration 和终点 StopPoint。启用中途 StopPoint 会拒绝整趟任务。需要停车等待时，由 OpMode 的协程串联两趟独立命令。浮动点、拆段、事件和不支持的启用约束会被拒绝。无需生成时间样本，更新部署文件后重新选择三桩。软桩半径、中心和边界见[FieldConstants](../java/frc/robot/field/FieldConstants.java)，只约束绕桩任务。
 
 [单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 使用 [FieldConstants.GOAL](../java/frc/robot/field/FieldConstants.java)。当前把训练场作为当季场地，换图不换目标。实车和 SIM 都可选 Auto → `practice-pathfind`。蓝方也可在 Teleop 停稳、摇杆回中后按住 0 号手柄 Back（Xbox View）。禁用时核对目标和 `RobotState/Pose/Precise`。启动时读取融合位置，核对整条门序或终点后写 `Pathfinding/Ready`。松键、推杆接管、锁轮或断连都会退出。停稳成功后一直按住不会重启。场地或定位未确认时停车。只绕静态障碍，途中失准或偏离就退出。详见[整车命令和限制](../../../docs/reference/verification-scenarios.md#动态寻路)。
 
-[根构建](../../../build.gradle)读取 `field.properties` 的 `world`。临时指定 `-Pworld` 时，本次命令中机器人包、桌面运行和验收一起切换。换场请重启。`-Dfrc.sim.pose=x,y,yawDegrees` 只改变仿真摆位。
+指定 `-Pworld` 时，本次构建的机器人包、桌面运行和验收一起切换。Gradle 将生效的选择写入包内的 `fields/field.properties`。换场请重启。`-Dfrc.sim.pose=x,y,yawDegrees` 只改变仿真摆位。
 
 | 启动或构建 | 视觉与定位布局 | 选中的 PathPlanner 原图 | 蓝方练习终点 |
 | --- | --- | --- | --- |
-| 默认或 `-Pworld=practice` | [practice-v3](../navigation/practice/practice-v3.json) | [6766 训练场](../navigation/practice/navgrid.json) | 绿框 (15.20, 4.00, 0°) |
-| `-Pworld=2024` | Crescendo | [2024.1.7](../navigation/2024/navgrid.json) | (15.20, 4.00, 0°) |
-| `-Pworld=2025` | Reefscape Welded | [v2025.2.7](../navigation/2025/navgrid.json) | 同上 |
-| `-Pworld=2026` | Rebuilt Welded | [v2026.1.2](../navigation/2026/navgrid.json) | 同一终点落入禁行格，启动即停车 |
+| 默认或 `-Pworld=practice` | [practice-v3](../fieldmap/practice/practice-v3.json) | [6766 训练场](../fieldmap/practice/navgrid.json) | 绿框 (15.20, 4.00, 0°) |
+| `-Pworld=2024` | Crescendo | [2024.1.7](../fieldmap/2024/navgrid.json) | (15.20, 4.00, 0°) |
+| `-Pworld=2025` | Reefscape Welded | [v2025.2.7](../fieldmap/2025/navgrid.json) | 同上 |
+| `-Pworld=2026` | Rebuilt Welded | [v2026.1.2](../fieldmap/2026/navgrid.json) | 同一终点落入禁行格，启动即停车 |
 
-[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 负责标签布局。`loadGrid` 按布局取出程序资源中的原图，与部署文件全文比对，再交给只读的 [FieldGrid](../java/frc/robot/field/FieldGrid.java) 做几何查询。[场地目录](../navigation/)中的 `<场地>/layout.properties` 给出近点对位坐标（可选，m、度）、格距和通行、禁行校验点。缺导航图或图不匹配时拒绝寻路。只有三桩使用 Choreo 编辑文件，缺少该文件不影响地图单点或 Back。更换设备队号不会切换地图。
+[fieldmap](../fieldmap/) 只维护 WPILib 格式的练习场布局、四张 PathPlanner 原图和上游许可。[FieldDefinition](../java/frc/robot/field/FieldDefinition.java) 直接加载 WPILib 的历年布局，确定换边方式并核对已知通行格和障碍格。[FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 将包内原图与部署图全文比对，[FieldGrid](../java/frc/robot/field/FieldGrid.java) 读取格距、核对尺寸和围栏。缺图或图不匹配时拒绝寻路。缺少三桩编辑文件不影响单点和 Back。更换设备队号不会切换地图。
+
+直接对位和沿线驾驶共用 [FieldConstants.ALIGNMENT_POSE](../java/frc/robot/field/FieldConstants.java)，只在练习场安装面键。两者均需已知净空，按下时只换边一次。沿线用目标的 +X 轴，只有直接对位使用 `APPROACH_METERS`。
 
 动态导航默认使用当前底盘模型的速度和加速能力。需要策略限速时在 Choreo 编辑点区间设置 MaxVelocity 或 MaxAcceleration。直线也受轮力、电压与制动距离限制，弯中还要留出转向和跟随余量。
 
 桌面与实车打包都用 `stageDeploy` 准备的 `build/run/<场地>/src/main/deploy/`。只把选中地图放进 `pathplanner/navgrid.json`，编辑器在其他目录留下的同名文件不参与构建。实车最终位置是 `/home/systemcore/deploy/pathplanner/navgrid.json`。回放从[日志](../../../docs/reference/logging.md#动态寻路)恢复该次定义、地图和候选。
 
-**维护和换季。** 6766 用 PathPlanner 编辑器维护训练场地图，按[实地几何](../../../simulation/fields/practice/README.md#现场怎样摆)绘制 0.20 m 栅格，墙、岛、柱外接框和坡面投影预留 0.90 m，软桩可通行。试验车 0.90 m 方形保险杠的外接圆直径约 1.27 m，动态路线绕开 1.20 m 柱门。历年原图来自 PathPlanner 发布资产，见[上游版本](../../../specs/20261224-dynamic-pathfinding/research.md)与[许可](../navigation/PathPlanner-License.txt)。Java 库只读选中的文件。2027 发布后核对围栏、标签、图源、车身和目标，在 `src/main/navigation/<年份>/` 放入 `layout.properties` 和 `navgrid.json`。填写 WPILib 原生布局名和换边方式，只有确定对位点时才配置目标与接近距离。按需切换 `field.properties` 的默认场地。桌面整场仿真另补实物几何、`SeasonGeometry` 的对应入口和[地图测试](../../test/java/frc/robot/field/FieldGridTest.java)，重跑双入口和回放。缺图时不能借用去年的图。
+**维护和换季。** 6766 用 PathPlanner 编辑器维护训练场地图，按[实地几何](../../../simulation/fields/practice/README.md#现场怎样摆)绘制 0.20 m 栅格，墙、岛、柱外接框和坡面投影预留 0.90 m，软桩可通行。试验车 0.90 m 方形保险杠的外接圆直径约 1.27 m，动态路线绕开 1.20 m 柱门。历年原图来自 PathPlanner 发布资产，见[上游版本](../../../specs/20261224-dynamic-pathfinding/research.md)与[许可](../fieldmap/PathPlanner-License.txt)。Java 库只读选中的文件。换季先核对围栏版型、标签、图源和车身净空，再将原图放入 `src/main/fieldmap/<年份>/navgrid.json`，在 FieldDefinition 选择 WPILib 原生版型并验证换边和特征格。按需切换根构建的默认场地。策略目标在 FieldConstants 维护。桌面整场仿真另补实物几何、`SeasonGeometry` 的对应入口和[地图测试](../../test/java/frc/robot/field/FieldGridTest.java)，重跑双入口和回放。缺图时不能借用去年的图。
 
 ## 三桩练习
 
@@ -44,6 +46,6 @@ SystemCore 资源目录为 `/home/systemcore/deploy`，日志为 `/home/systemco
 
 - 用官方 Choreo 打开[本车项目](choreo/practice-v3-6766-a.chor)修改关键点。点序、车头和区间约束只在 `.traj` 维护。[三桩 OpMode](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 按相邻点和最近桩算过门方向，车头自转不改变行进方向。
 - 编辑项目使用 Choreo 2027.0.0-alpha-3。输入 46.2 kg、10.111 kg·m²、轮心 (±0.301361, ±0.301361) m、轮半径 50.8 mm、减速比 6.12245、摩擦系数 1.2。保险杠 0.90 × 0.90 m，Kraken X60 FOC 按 5785 rpm、60 A 估算轴端 1.180 N·m。外廓与电流是练习假设。核对本车实测后再用。
-- `./gradlew build` 只生成本地包。`stageDeploy` 同步当前地图、许可和同一份三桩编辑文件。jar 只保留本场定义及原图和对应的部署备份。练习场标签来自 `resource`，年度场地由 `wpilib` 选择原生布局。
+- `./gradlew build` 只生成本地包。`stageDeploy` 同步当前地图、许可和同一份三桩编辑文件。jar 中的项目地图资源和源码备份只保留所选场地及本次构建选择。
 - 现场授权后才可下载。按[场地交接步骤](../../../simulation/fields/practice/README.md#现场怎样摆)核对相机、场地和车身净空。部署不会删除设备上残留的静态文件（`deleteOldFiles=false`）。
 - 每次从 `Pathfinding/Name`、`Pathfinding/Source` 和 `Pathfinding/Result` 核对任务、来源和结果。换车后先查[净空和整车验收](../../../docs/reference/verification-scenarios.md#物理训练场)。

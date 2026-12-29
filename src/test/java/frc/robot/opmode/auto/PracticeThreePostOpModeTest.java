@@ -31,8 +31,8 @@ class PracticeThreePostOpModeTest {
   private final FieldGrid grid = NavigationFixture.practice();
   private final PathfindingRig rig = new PathfindingRig(grid);
   private final List<Point> edited = ChoreoWaypoints.load(PracticeThreePostOpMode.NAME);
-  private final List<Point> points = PracticeThreePostOpMode.withTangents(edited, grid);
-  private final MotionChecks checks = new MotionChecks(grid, grid::clearsPosts);
+  private final List<Point> points = PracticeThreePostOpMode.withTangents(edited);
+  private final MotionChecks checks = new MotionChecks(grid, PracticeThreePostOpMode::clearsPosts);
 
   @Test
   void onlyThreePostReservesThePracticeBoxAndSoftPosts() {
@@ -45,6 +45,10 @@ class PracticeThreePostOpModeTest {
     assertTrue(checks.canTraverse(west, west));
     assertTrue(checks.canTraverse(east, east));
     assertFalse(checks.canTraverse(west, east));
+    // 0.90 m 方车的外接半径加上 5 cm 余量与 12 cm 桩半径，界限在 0.806 和 0.807 m 之间。
+    assertFalse(checks.canTraverse(new Translation2d(3, 5.806), new Translation2d(5, 5.806)));
+    assertTrue(checks.canTraverse(new Translation2d(3, 5.807), new Translation2d(5, 5.807)));
+    assertThrows(UnsupportedOperationException.class, FieldConstants.POSTS::clear);
     assertFalse(checks.canTraverse(west, new Translation2d(3, 2)));
     assertEquals(16, points.size());
     assertEquals(6, points.getLast().extraTurns());
@@ -55,15 +59,13 @@ class PracticeThreePostOpModeTest {
   void selectedMapChecksTheSameEditorPoints() {
     for (var year : List.of("2024", "2025", "2026")) {
       var map = NavigationFixture.load(year, year);
-      var gates = PracticeThreePostOpMode.withTangents(edited, map);
 
-      assertEquals(edited, gates);
       assertTrue(map.ready());
-      assertFalse(map.isCellFree(gates.get(3).pose().getTranslation()));
+      assertFalse(map.isCellFree(edited.get(3).pose().getTranslation()));
       var origin = new Pose2d(2.25, 4.05, Rotation2d.ZERO);
-      var motion = new MotionChecks(map, map::clearsPosts);
+      var motion = new MotionChecks(map, null);
       assertTrue(map.isCellFree(origin.getTranslation()));
-      assertFalse(motion.canStart(origin, new ChassisVelocities(), gates));
+      assertFalse(motion.canStart(origin, new ChassisVelocities(), edited));
     }
   }
 
@@ -102,7 +104,7 @@ class PracticeThreePostOpModeTest {
     // 切向描述行进方向，车头同时在自转。
     for (var gate : plan.gates()) {
       var position = gate.pose().getTranslation();
-      var radius = position.minus(position.nearest(grid.definition().posts()));
+      var radius = position.minus(position.nearest(FieldConstants.POSTS));
       var direction = gate.direction();
       assertEquals(0, radius.dot(new Translation2d(1, direction)), .02);
     }

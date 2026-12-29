@@ -9,40 +9,29 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.Strictness;
-import frc.robot.field.FieldDefinition.Navigation;
 import frc.robot.pathplanning.input.NavigationGrid;
+import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Translation2d;
 
 public final class FieldGrid implements NavigationGrid {
-  // 仅绕桩时使用练习区边线与软桩。0.90 m 方车取外接半径，再留 5 cm 净距。
-  private static final double POST_CLEARANCE = Math.hypot(.45, .45) + .05;
   private static final double FIELD_TOLERANCE = .002;
   private final String layoutId;
-  private final Navigation definition;
   private final boolean[][] occupied;
   private final String error;
   private final double node;
 
-  private FieldGrid(String layoutId, Navigation definition, boolean[][] occupied, String error) {
+  private FieldGrid(String layoutId, double node, boolean[][] occupied, String error) {
     this.layoutId = layoutId;
-    this.definition = definition;
+    this.node = node;
     this.occupied = occupied;
     this.error = error;
-
-    if (definition == null) {
-      node = 0;
-    } else {
-      node = definition.nodeMeters();
-    }
   }
 
   static FieldGrid unavailable(String error) {
-    return new FieldGrid("", null, new boolean[0][], error);
+    return new FieldGrid("", 0, new boolean[0][], error);
   }
 
-  static FieldGrid parse(
-      String layoutId, double fieldLength, double fieldWidth, Navigation data, String json) {
-    double node = data.nodeMeters();
+  static FieldGrid parse(FieldDefinition definition, Field field, String json) {
     var gson = new GsonBuilder().setStrictness(Strictness.STRICT).create();
     var root = gson.fromJson(json, JsonObject.class);
 
@@ -52,29 +41,17 @@ public final class FieldGrid implements NavigationGrid {
     double width = number(size, "y");
 
     require(
-        Math.abs(length - fieldLength) <= FIELD_TOLERANCE
-            && Math.abs(width - fieldWidth) <= FIELD_TOLERANCE,
+        Math.abs(length - field.getFieldLength()) <= FIELD_TOLERANCE
+            && Math.abs(width - field.getFieldWidth()) <= FIELD_TOLERANCE,
         "field_size");
-    require(number(root, "nodeSizeMeters") == node, "nodeSizeMeters");
+    double node = number(root, "nodeSizeMeters");
+    require(node >= .01 && node <= 1, "nodeSizeMeters");
     int rows = (int) Math.ceil(width / node);
     int columns = (int) Math.ceil(length / node);
     var grid = readGrid(root.getAsJsonArray("grid"), rows, columns);
-    var map = new FieldGrid(layoutId, data, grid, "");
-
-    // 部署图与源图可能一起放错，用本次记录的已知通行点和障碍点核对。
-    for (var point : data.open()) {
-      require(inField(point, length, width) && map.isCellFree(point), "open");
-    }
-
-    for (var point : data.blocked()) {
-      require(inField(point, length, width) && !map.isCellFree(point), "blocked");
-    }
-
+    var map = new FieldGrid(definition.layoutId(), node, grid, "");
+    definition.checkGrid(map, node);
     return map;
-  }
-
-  private static boolean inField(Translation2d point, double length, double width) {
-    return point.getX() >= 0 && point.getX() < length && point.getY() >= 0 && point.getY() < width;
   }
 
   private static double number(JsonObject object, String key) {
@@ -115,39 +92,6 @@ public final class FieldGrid implements NavigationGrid {
 
   public boolean matches(String id) {
     return ready() && layoutId.equals(id);
-  }
-
-  /** 地图可用时读取本次的场地几何。 */
-  public Navigation definition() {
-    return definition;
-  }
-
-  /** 额外的绕桩条件。普通单点和手动驾驶不布桩。 */
-  public boolean clearsPosts(Translation2d a, Translation2d b) {
-    if (definition.posts().isEmpty()) {
-      return true;
-    }
-
-    if (!insidePostArea(a) || !insidePostArea(b)) {
-      return false;
-    }
-
-    for (var post : definition.posts()) {
-      if (NavigationGrid.distanceToSegment(post, a, b) < POST_CLEARANCE + definition.postRadius()) {
-        return false;
-      }
-    }
-
-    return true;
-  }
-
-  private boolean insidePostArea(Translation2d point) {
-    var bounds = definition.bounds();
-
-    return point.getX() >= bounds.get(0) + POST_CLEARANCE
-        && point.getY() >= bounds.get(1) + POST_CLEARANCE
-        && point.getX() <= bounds.get(2) - POST_CLEARANCE
-        && point.getY() <= bounds.get(3) - POST_CLEARANCE;
   }
 
   public String error() {

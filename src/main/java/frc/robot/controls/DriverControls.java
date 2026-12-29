@@ -2,12 +2,15 @@
 // 联盟与时间同属框架全局状态：经容器统一入口注入，不在输入层复制记录。
 package frc.robot.controls;
 
+import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.util.MathUtil;
 
 /** 每个按钮循环周期一份可记录快照。这是输入状态，不是执行机构子系统。 */
 public final class DriverControls {
@@ -17,7 +20,45 @@ public final class DriverControls {
       double left,
       double turn,
       boolean slow,
-      Rotation2d forwardDirection) {}
+      Rotation2d forwardDirection) {
+    // 接管看原始输入在目标横轴上的投影，不能受死区、平方曲线或慢速档影响。
+    public boolean lateralOverride(Rotation2d axis) {
+      double norm = Math.max(1, Math.hypot(forward, left));
+      var raw = new ChassisVelocities(forward / norm, left / norm, 0);
+      double lateral = raw.toRobotRelative(axis.minus(forwardDirection)).vy;
+
+      return manualOverride(turn, lateral);
+    }
+
+    public double speedScale() {
+      if (slow) {
+        return .25;
+      }
+
+      return 1;
+    }
+
+    /** 把驾驶员视角的摇杆转换到指定的车头或目标轴坐标系。 */
+    public ChassisVelocities velocityIn(DriveModel model, Rotation2d heading) {
+      // 死区和平方曲线只作用于摇杆合量。两轴共用缩放比例，斜推时方向才不会偏。
+      double magnitude = Math.hypot(forward, left);
+      double shaped = MathUtil.applyDeadband(Math.min(magnitude, 1), .08);
+      double scale = speedScale();
+      double speed = shaped * shaped * model.maxVelocity() * scale;
+      double vx = 0;
+      double vy = 0;
+
+      if (magnitude > 0) {
+        vx = forward / magnitude * speed;
+        vy = left / magnitude * speed;
+      }
+
+      double rotation = MathUtil.applyDeadband(Math.clamp(turn, -1, 1), .08);
+      double omega = Math.copySign(rotation * rotation, rotation) * model.maxOmega() * scale;
+      var velocity = new ChassisVelocities(vx, vy, omega);
+      return velocity.toRobotRelative(heading.minus(forwardDirection));
+    }
+  }
 
   enum Assist {
     NONE,
@@ -165,7 +206,7 @@ public final class DriverControls {
   }
 
   /** 沿线辅助传入横向投影，完整接管传入平移合量。 */
-  public static boolean manualOverride(double turn, double translation) {
+  private static boolean manualOverride(double turn, double translation) {
     return Math.abs(turn) > .15 || Math.abs(translation) > .25;
   }
 

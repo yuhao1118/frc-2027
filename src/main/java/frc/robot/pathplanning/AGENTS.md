@@ -1,16 +1,24 @@
 # 寻路规则
 
-[Navigator](Navigator.java) 是这三个命令的创建入口。每个容器绑定一次底盘、定位、场地、规划器和时钟。调用 `container.navigator()` 创建独立的 Commands v3 命令，再交给 Scheduler 或 `Coroutine.await`。命令独占同一个 Drive，配置只属于该命令，首次运行后固定。重复调度时重读实测起点并重置结果。
+[Navigator](Navigator.java) 按目标或门序创建四种导航命令。每个容器绑定一次底盘、定位、场地、规划器和时钟。调用 `container.navigator()` 创建独立的 Commands v3 命令，再交给 Scheduler 或 `Coroutine.await`。命令独占同一个 Drive，配置只属于该命令，首次运行后固定。重复调度时重读实测起点并重置结果。
 
 | 动作 | 创建命令 | 调用方决定 |
 | --- | --- | --- |
 | 已知净空的直接对位 | [directDriveToPose(goal)](commands/DirectDriveToPose.java) | 传入已换边的目标，按需配置 `withApproachMeters` 和 `withManualOverride`。到位后保持，灯效读 `atGoal()` |
+| 沿线进退 | [directDriveAlongLine(target)](commands/DirectDriveAlongLine.java) | 调用 `withDriverInput(controls::driveRequest)`，驾驶员控制进退。缺少输入源时启动即记录 FAULT 并停车 |
 | 实时绕障到单点 | [pathfindToPose(goal)](commands/PathfindToPose.java) | [单点 Auto](../opmode/auto/PracticeNavigateToGoalOpMode.java) 和 [Back](../controls/ControlBindings.java) 共用 [Goal](../field/FieldConstants.java)。Back 配置 `withManualOverride` |
-| 连续通过有序门 | [pathfindThroughPoses(points)](commands/PathfindThroughPoses.java) | [三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 从编辑点和桩位得到门序，用 `requireClearance(grid::clearsPosts)` 检查额外净空 |
+| 连续通过有序门 | [pathfindThroughPoses(points)](commands/PathfindThroughPoses.java) | [三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 读取编辑点。仅在有效练习图上按 [FieldConstants](../field/FieldConstants.java) 桩位计算切向并用 `requireClearance` 增加净空检查 |
 
 两种寻路命令用 `logAs(name, source)` 标明任务名和入口，用 `onlyWhile(condition)` 提供每拍检查的任务许可。省略条件时仍检查急停、定位、地图与运动边界。赛季目标、驾驶员意图、联盟和 FMS 条件留在调用处。
 
 在 `opmode/auto` 新增自动流程时，练习入口用 `Practice` 前缀，正式赛题用 `Real` 前缀。两项练习直接继承 [RobotOpMode](../opmode/RobotOpMode.java)，各自在 `disabledPeriodic` 预览、`start` 启动根图后调度寻路、`close` 清预览。两项各自在调用处要求蓝方且未接入 FMS。Back 由手柄绑定要求蓝方。预览只展示任务，启动时才写 `Ready`。控制器负责共用的原生调参和记录，OpMode 不接触增益。Utility 保留给独立调车工具。
+
+## 直接对位与沿线驾驶
+
+[ControlBindings](../controls/ControlBindings.java) 仅在练习场安装两个面键。按下时冻结换边目标，未知联盟停车等松开。两者只在已知净空处使用，地图失效不影响直接对位。灯效与松开重按由绑定和输入仲裁负责。
+
+- [MotionChecks.Alignment](execution/MotionChecks.java) 按 150 ms 连续持稳、5 s 首次稳定时限判断，超时当拍不再发速。点对位先跟可选接近点，再保持终点。被推离后 `atGoal()` 恢复为假并继续纠偏。
+- 沿线每拍读一次 [DriveRequest](../controls/DriverControls.java)。横向推杆或转向触发接管，沿目标轴的速度优先。[PoseController.alongLine](follower/PoseController.java) 使用固定增益纠正横向和朝向，稳定后失线才重开 5 s。`OnLine` 允许纵向移动，不能用作机构到位许可。详见[目标坐标和接管](../../../../../../docs/reference/coordinates-config.md#驾驶辅助的目标坐标)。
 
 ## 动态寻路
 
@@ -23,7 +31,7 @@
 | 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 的 `step` 推进相位，[Gate](planner/TrajectorySegment.java) 判断门前制动、穿门与到位。近点静止参考和两种寻路采样都进 [PoseController.calculate](follower/PoseController.java)，由同一算法给出场地速度 |
 | 为什么停车 | Navigator 先检查接管、急停、精定位和命令给出的许可。[MotionChecks](execution/MotionChecks.java) 核时限、实测移动和本拍参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
 
-`input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode。两种寻路共用 Navigator 的协程循环和退出清理。直接对位自行保持并停车，三者共用 `PoseController`。
+`input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode。两种寻路共用 Navigator 的协程循环和退出清理。直接对位和沿线驾驶各自保持和停车，四种命令共用 `PoseController`。
 
 ### 规划与输入
 

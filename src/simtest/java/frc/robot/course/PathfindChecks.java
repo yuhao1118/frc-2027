@@ -444,7 +444,7 @@ public final class PathfindChecks {
         map);
 
     try {
-      var source = Path.of("src/main/navigation", world, "navgrid.json");
+      var source = Path.of("src/main/fieldmap", world, "navgrid.json");
       assertEquals(-1, Files.mismatch(source, map));
       assertEquals(Files.readString(source), f.data().get("Pathfinding/Map/Json", ""));
     } catch (IOException error) {

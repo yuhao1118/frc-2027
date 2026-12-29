@@ -6,7 +6,6 @@ package frc.robot.controls;
 import static frc.robot.pathplanning.execution.ExecutionLog.Source.TELEOP;
 
 import frc.robot.RobotContainer;
-import frc.robot.commands.drive.AssistDriveAlongLine;
 import frc.robot.commands.drive.DriveWithHeading;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
@@ -15,13 +14,13 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldTransforms;
 import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
+import frc.robot.subsystems.lights.Lights.Task;
 import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.math.geometry.Pose2d;
 
 /** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助与对位；调用一次安装全部绑定。 */
 public final class ControlBindings {
@@ -32,7 +31,7 @@ public final class ControlBindings {
    *
    * <p>必须在机器人初始化阶段调用：此时 DS 模式未知，绑定得到全局作用域。使能后创建的绑定只属于当时的模式，离开该模式时被移除。
    */
-  public static void install(RobotContainer robot, FieldAssembly layout) {
+  public static void install(RobotContainer robot) {
     var drive = robot.drive();
     var poseState = robot.poseState();
     var controls = robot.controls();
@@ -63,14 +62,12 @@ public final class ControlBindings {
             .named("HoldHeading");
     new Trigger(() -> controls.assist() == Assist.HEADING).whileTrue(holdHeading);
 
-    // 未配置对位点的场地不安装位置辅助，两个面键也不参与 Back 和保向的仲裁。
-    var alignment = layout.alignmentPose();
-
-    if (alignment.isPresent()) {
+    // 两个面键只在练习场参与仲裁。已知净空的直接对位不依赖寻路图。
+    if (FieldAssembly.PRACTICE.equals(robot.field().getName())) {
       controls.enableAlignment();
 
       for (var mode : new Assist[] {Assist.POSE, Assist.LATERAL}) {
-        var command = alignmentCommand(mode, robot, layout, alignment.get());
+        var command = alignmentCommand(mode, robot);
         new Trigger(() -> controls.assist() == mode).whileTrue(command);
       }
     }
@@ -101,13 +98,11 @@ public final class ControlBindings {
   }
 
   // 每次按下只查一次联盟。未知时维持停车，直到松开，避免中途突然启动。
-  private static Command alignmentCommand(
-      Assist mode, RobotContainer robot, FieldAssembly layout, Pose2d blueTarget) {
+  private static Command alignmentCommand(Assist mode, RobotContainer robot) {
     var controls = robot.controls();
     var lights = robot.lights();
     var drive = robot.drive();
-    var poseState = robot.poseState();
-    var clock = robot.now();
+    var nav = robot.navigator();
     return Command.requiring(drive)
         .executing(
             coroutine -> {
@@ -120,25 +115,24 @@ public final class ControlBindings {
                 coroutine.park();
               }
 
-              var target = FieldTransforms.forAlliance(blueTarget, known.get() == Alliance.RED);
+              boolean red = known.get() == Alliance.RED;
+              var target = FieldTransforms.forAlliance(FieldConstants.ALIGNMENT_POSE, red);
+              Command command;
+              Task task;
 
               if (mode == Assist.LATERAL) {
-                var lateral =
-                    new AssistDriveAlongLine(
-                        drive, poseState, controls::driveRequest, target, clock);
-                var task = lights.headingAssistTask("assist-lateral");
-                coroutine.await(WithLights.decorate(lateral, lights, task));
+                command = nav.directDriveAlongLine(target).withDriverInput(controls::driveRequest);
+                task = lights.headingAssistTask("assist-lateral");
               } else {
                 var pose =
-                    robot
-                        .navigator()
-                        .directDriveToPose(target)
-                        .withApproachMeters(layout.approachMeters())
+                    nav.directDriveToPose(target)
+                        .withApproachMeters(FieldConstants.APPROACH_METERS)
                         .withManualOverride(controls::manualOverride);
-                var task = lights.alignAssistTask("assist-pose", pose::atGoal);
-                coroutine.await(WithLights.decorate(pose, lights, task));
+                command = pose;
+                task = lights.alignAssistTask("assist-pose", pose::atGoal);
               }
 
+              coroutine.await(WithLights.decorate(command, lights, task));
               controls.suppressAssist();
             })
         .named("Align/" + mode.name());

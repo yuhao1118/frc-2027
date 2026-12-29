@@ -44,7 +44,7 @@
 | --- | --- |
 | 运行模式 | SIM（仿真，有独立物理真值可供对照，控制和定位不读取真值） |
 | 机器人代号 | COMBAT_A (6766) |
-| 场地 | 按 [field.properties](../../src/main/navigation/field.properties) 选布局，桌面可指定场地，回放从日志恢复 |
+| 场地 | 按[构建选场](../../src/main/deploy/README.md#动态寻路和地图)选择 WPILib 布局，回放从 `Field/Definition` 恢复原生 JSON |
 | 物理真值位姿 | (4.0, 3.0, 30°)——机器人被放在场地这个位置 |
 | 时钟 | 从 T=0 开始，周期 10 ms |
 

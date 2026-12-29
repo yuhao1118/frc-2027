@@ -11,7 +11,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import combata.installation.ChassisAssembly;
 import frc.robot.Constants.Mode;
-import frc.robot.field.FieldAssembly.MapInputs;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -239,28 +238,6 @@ class FieldGridTest {
 
       replay.fromLog(failure);
       assertTrue(layout.validate(replay).error().contains(inputs.readError));
-    }
-  }
-
-  @Test
-  void postsComeFromTheRecordedDefinition() {
-    var definition = FieldDefinition.forWorld("practice");
-    var inputs = new MapInputs();
-    inputs.read(definition, file("practice"));
-    var record = new LogTable(0);
-    var startup = new FieldAssembly.Startup();
-    startup.definition = definition;
-    startup.toLog(record);
-    record.put("Definition", definition.source().replace("postRadius=0.12", "postRadius=0.15"));
-
-    var replay = new FieldAssembly.Startup();
-    replay.fromLog(record);
-
-    try (var layout = new FieldAssembly(replay.definition)) {
-      var grid = layout.validate(inputs);
-      assertTrue(grid.matches(Practice.VERSION), grid.error());
-      assertEquals(.15, grid.definition().postRadius());
-      assertThrows(UnsupportedOperationException.class, () -> grid.definition().posts().clear());
     }
   }
 

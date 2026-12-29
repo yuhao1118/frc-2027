@@ -8,6 +8,7 @@ import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.field.FieldGeometry;
 import frc.robot.field.FieldTransforms;
 import frc.robot.pathplanning.execution.MotionChecks;
+import frc.robot.pathplanning.execution.MotionChecks.Alignment;
 import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.robotstate.PoseState;
@@ -65,7 +66,7 @@ public final class DirectDriveToPose implements Command {
   @Override
   public void run(Coroutine cycle) {
     started = true;
-    double startTime = clock.getAsDouble();
+    var alignment = new Alignment(clock.getAsDouble());
     var target = new PathPlannerTrajectoryState();
     target.pose = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
     boolean approaching = !target.pose.equals(finalPose);
@@ -83,8 +84,6 @@ public final class DirectDriveToPose implements Command {
     var model = drive.driveModel();
     var limits = TrajectoryConfig.alignmentLimits(model.maxVelocity(), model.maxOmega());
     var velocity = poseState.getVelocity().toFieldRelative(poseState.getRotation());
-    double stableSince = Double.NaN;
-    boolean settledOnce = false;
     logTarget(target.pose, approaching);
 
     while (true) {
@@ -111,14 +110,10 @@ public final class DirectDriveToPose implements Command {
       double angle = target.pose.getRotation().minus(pose.getRotation()).getRadians();
       var measured = poseState.getVelocity();
       double speed = Math.hypot(measured.vx, measured.vy);
-      boolean within =
-          !approaching && MotionChecks.withinTolerance(distance, angle, speed, measured.omega);
+      boolean within = MotionChecks.withinTolerance(distance, angle, speed, measured.omega);
+      atGoal = alignment.update(now, !approaching && within);
 
-      stableSince = MotionChecks.stableSince(within, stableSince, now);
-      atGoal = now - stableSince >= MotionChecks.STABLE_SECONDS;
-      settledOnce |= atGoal;
-
-      if (!settledOnce && now - startTime >= MotionChecks.ALIGN_TIMEOUT_SECONDS) {
+      if (alignment.timedOut(now)) {
         Logger.recordOutput("Assist/Result", "TIMEOUT");
         return;
       }

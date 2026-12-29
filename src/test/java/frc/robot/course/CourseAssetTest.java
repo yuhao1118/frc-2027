@@ -20,7 +20,7 @@ class CourseAssetTest {
   @Tag("course")
   @Test
   void sameTagsInRobotAndCoprocessor() throws Exception {
-    var json = Path.of("src/main/navigation/practice/practice-v3.json");
+    var json = Path.of("src/main/fieldmap/practice/practice-v3.json");
     var pv = Jsonb.instance().type(Field.class).fromJson(Files.readString(json));
     var estimator = new PhotonPoseEstimator(pv, new Transform3d());
 
@@ -30,6 +30,7 @@ class CourseAssetTest {
             Field.loadFromFile(json),
             estimator.getFieldTags())) {
       assertEquals("practice-v3", field.getName());
+      assertEquals("frc", field.program);
       assertEquals(16.518, field.getFieldLength());
       assertEquals(8.043, field.getFieldWidth());
       assertEquals(14, field.getTags().size());

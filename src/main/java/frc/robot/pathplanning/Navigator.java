@@ -7,6 +7,7 @@ import static frc.robot.pathplanning.execution.ExecutionLog.recordExit;
 import static frc.robot.pathplanning.input.TrajectoryConfig.BUDGET_SECONDS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_STABLE_SECONDS;
 
+import frc.robot.pathplanning.commands.DirectDriveAlongLine;
 import frc.robot.pathplanning.commands.DirectDriveToPose;
 import frc.robot.pathplanning.commands.PathfindThroughPoses;
 import frc.robot.pathplanning.commands.PathfindToPose;
@@ -59,6 +60,11 @@ public final class Navigator {
   /** 已知净空时直接对位，到位后持续保持。 */
   public DirectDriveToPose directDriveToPose(Pose2d goal) {
     return new DirectDriveToPose(drive, state, goal, clock, field);
+  }
+
+  /** 在已知净空区域沿目标轴纠偏，调用方用 withDriverInput 提供进退输入。 */
+  public DirectDriveAlongLine directDriveAlongLine(Pose2d target) {
+    return new DirectDriveAlongLine(drive, state, target, clock);
   }
 
   /** 从启动时的实测位置寻路，到达目标并停稳后结束。 */

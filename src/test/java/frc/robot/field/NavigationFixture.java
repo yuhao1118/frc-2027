@@ -3,13 +3,20 @@
 package frc.robot.field;
 
 import frc.robot.field.FieldAssembly.MapInputs;
+import frc.robot.field.FieldAssembly.Startup;
 import java.nio.file.Path;
 
 public final class NavigationFixture {
   private NavigationFixture() {}
 
   public static FieldAssembly practiceLayout() {
-    return new FieldAssembly(FieldDefinition.forWorld("practice"));
+    return layout("practice");
+  }
+
+  public static FieldAssembly layout(String world) {
+    var inputs = new Startup();
+    inputs.read(FieldDefinition.forWorld(world));
+    return new FieldAssembly(inputs);
   }
 
   public static FieldGrid practice() {
@@ -17,15 +24,13 @@ public final class NavigationFixture {
   }
 
   static Path file(String directory) {
-    return Path.of("src/main/navigation", directory, "navgrid.json");
+    return Path.of("src/main/fieldmap", directory, "navgrid.json");
   }
 
   public static FieldGrid load(String world, String directory) {
-    var definition = FieldDefinition.forWorld(world);
-
-    try (var layout = new FieldAssembly(definition)) {
+    try (var layout = layout(world)) {
       var inputs = new MapInputs();
-      inputs.read(definition, file(directory));
+      inputs.read(FieldDefinition.forWorld(world), file(directory));
       return layout.validate(inputs);
     }
   }

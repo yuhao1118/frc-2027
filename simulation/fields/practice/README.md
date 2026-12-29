@@ -58,10 +58,10 @@
 | 11、12 | 8.60 | 3.35、4.65 | 1.30 | +X |
 | 13、14 | 2、6 | 8.043 | 1.30 | −Y |
 
-[practice-v3.json](../../../src/main/navigation/practice/practice-v3.json) 是机器人与场地共用的 WPILib 标签布局。实车练习前由现场负责人备份各相机的赛季配置，在 PhotonVision 导入同一份文件，核对 ID、朝向、标签尺寸与已知点的原始观测。换场时，机器人和相机须一起切到[核对过的场地布局](../../../src/main/deploy/README.md#换车和打包)，再从已知点核对原始解算。不同场地的同号标签很容易混淆。
+[practice-v3.json](../../../src/main/fieldmap/practice/practice-v3.json) 是机器人与场地共用的 WPILib 标签布局。实车练习前由现场负责人备份各相机的赛季配置，在 PhotonVision 导入同一份文件，核对 ID、朝向、标签尺寸与已知点的原始观测。换场时，机器人和相机须一起切到[核对过的场地布局](../../../src/main/deploy/README.md#换车和打包)，再从已知点核对原始解算。不同场地的同号标签很容易混淆。
 
 ## 怎么复现一次练习
 
-记录地图版号、标签实测偏差、起点误差、车型、轮径、梁高、当前电池和 DS 选择。车轮磨损由车辆参数决定，同一张图各处抓地一致。调整[软桩和标线](Practice.java)、[默认摆位](../../robots/combat-a/java/combata/world/WorldOptions.java)或[坡和立柱](Obstacles.java)后，复核这张摆场图、AdvantageScope 模型和已有路线的净空。软桩位置和边界还要对照机器人读的 [layout.properties](../../../src/main/navigation/practice/layout.properties)，硬障碍对照 [navgrid.json](../../../src/main/navigation/practice/navgrid.json)。换车或改路线到[机器人工程](../../../src/main/deploy/README.md)处理。全部用模拟驾驶站复跑后，另记实车试验条件。
+记录地图版号、标签实测偏差、起点误差、车型、轮径、梁高、当前电池和 DS 选择。车轮磨损由车辆参数决定，同一张图各处抓地一致。调整[软桩和标线](Practice.java)、[默认摆位](../../robots/combat-a/java/combata/world/WorldOptions.java)或[坡和立柱](Obstacles.java)后，复核这张摆场图、AdvantageScope 模型和已有路线的净空。软桩位置和边界还要对照机器人使用的 [FieldConstants](../../../src/main/java/frc/robot/field/FieldConstants.java)，硬障碍对照 [navgrid.json](../../../src/main/fieldmap/practice/navgrid.json)。换车或改路线到[机器人工程](../../../src/main/deploy/README.md)处理。全部用模拟驾驶站复跑后，另记实车试验条件。
 
 复盘时在同一时间看车轮、陀螺仪、相机观测与融合位置。实地可用固定机位记录车身相对标线的位置，对齐日志中的同一次起停。地面练习无须搭坡。

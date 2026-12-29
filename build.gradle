@@ -11,13 +11,11 @@ java {
 }
 
 // 一次构建只选一张图。实车包、桌面运行和验收共用同一份部署文件。
-def fieldSettings = new Properties()
-file('src/main/navigation/field.properties').withInputStream { fieldSettings.load(it) }
-ext.world = providers.gradleProperty('world').getOrElse(fieldSettings.getProperty('world'))
-def fieldDir = file("src/main/navigation/$world")
+ext.world = providers.gradleProperty('world').getOrElse('practice')
+def fieldDir = file("src/main/fieldmap/$world")
 
-if (!(world ==~ /practice|[0-9]{4}/) || !new File(fieldDir, 'layout.properties').isFile()
-        || !new File(fieldDir, 'navgrid.json').isFile()) {
+if (!(world ==~ /practice|[0-9]{4}/) || !new File(fieldDir, 'navgrid.json').isFile()
+        || (world == 'practice' && !new File(fieldDir, 'practice-v3.json').isFile())) {
     throw new GradleException("未知场地或缺少布局、地图 $world")
 }
 
@@ -31,7 +29,7 @@ def stageDeploy = tasks.register('stageDeploy', Sync) {
         include 'navgrid.json'
         into 'pathplanner'
     }
-    from('src/main/navigation/PathPlanner-License.txt') { into 'pathplanner' }
+    from('src/main/fieldmap/PathPlanner-License.txt') { into 'pathplanner' }
 
     from('src/main/deploy') { include 'choreo/practice-three-post.traj' }
 }
@@ -169,7 +167,7 @@ def stageTestFiles = tasks.register('stageTestFiles', Sync) {
     into testWorkspace
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('src/main') {
-        include 'deploy/choreo/practice-three-post.traj', 'navigation/**'
+        include 'deploy/choreo/practice-three-post.traj', 'fieldmap/**'
         into 'src/main'
     }
     from(stageDeploy) { into "build/run/$world/src/main/deploy" }
@@ -203,20 +201,17 @@ wpi.sim.addDriverstation().defaultEnabled = simInput == 'ds'
 
 application.mainClass = ROBOT_MAIN_CLASS
 
-// 资源中的原图独立于部署副本。桌面保留各场地，方便回放同版其他场次。
+// 桌面保留各场原图供测试。只有本次构建生成的选择会被装配层读取。
 processResources {
     inputs.property('world', world)
-    from('src/main/navigation/field.properties') {
-        into 'fields'
-        filter { line -> "world=$world" }
+    from('src/main/fieldmap') {
+        include '*/*.json'
+        into 'fieldmap'
     }
-    from('src/main/navigation') {
-        include '*/layout.properties', '*/navgrid.json'
-        into 'navigation'
-    }
-    from('src/main/navigation/practice') {
-        include 'practice-*.json'
-        into 'fields'
+    doLast {
+        def selection = new File(destinationDir, 'fields/field.properties')
+        selection.parentFile.mkdirs()
+        selection.text = "world=$world\n"
     }
 }
 
@@ -230,26 +225,22 @@ jar {
     inputs.property('world', world)
     // 实车只带选中的场地。生成的有效选择也进入源码备份。
     exclude { entry ->
-        !entry.directory && entry.path.startsWith('navigation/') &&
-                !entry.path.startsWith("navigation/$world/")
-    }
-
-    if (world != 'practice') {
-        exclude 'fields/practice-*.json'
+        !entry.directory && entry.path.startsWith('fieldmap/') &&
+                !entry.path.startsWith("fieldmap/$world/")
     }
 
     from(deployedFiles) { into 'backup/src/main/deploy' }
     from('src') {
         includeEmptyDirs = false
-        exclude 'simtest/**', 'main/deploy/**', 'main/navigation/**', 'test/**'
+        exclude 'simtest/**', 'main/deploy/**', 'main/fieldmap/**', 'test/**'
         into 'backup/src'
     }
     from(tasks.named('processResources')) {
         include 'fields/field.properties'
-        eachFile { it.path = 'backup/src/main/navigation/field.properties' }
+        into 'backup'
         includeEmptyDirs = false
     }
-    from(fieldDir) { into "backup/src/main/navigation/$world" }
+    from(fieldDir) { into "backup/src/main/fieldmap/$world" }
     from('vendordeps') { into 'backup/vendordeps' }
     from('build.gradle') { into 'backup' }
 }

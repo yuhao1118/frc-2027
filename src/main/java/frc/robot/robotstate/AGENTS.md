@@ -41,7 +41,8 @@ public TeleopDrive(Drive drive, PoseState poseState, Supplier<DriveRequest> requ
   // …
 }
 
-drive.runVelocity(DriveCommands.robotRelative(request, drive.driveModel(), poseState.getRotation()));
+var robotVelocity = request.velocityIn(drive.driveModel(), poseState.getRotation());
+drive.runVelocity(robotVelocity);
 ```
 
 ## 新增一个全局状态

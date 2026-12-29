@@ -5,13 +5,13 @@
 Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Commands v3 开发。项目面向 SystemCore 控制器，支持实车运行、桌面仿真和日志回放。
 
 > [!NOTE]
-> 项目处于**赛前开发阶段**，[构建配置](src/main/navigation/field.properties)与桌面仿真默认使用[综合训练场](simulation/fields/practice/README.md)，也可切换历年场地。电梯机构、对位目标和寻路任务均为练习示例。赛季机构与任务将在 2027 赛题公布后确定。
+> 项目处于**赛前开发阶段**，[构建配置](build.gradle)与桌面仿真默认使用[综合训练场](simulation/fields/practice/README.md)，也可切换历年场地。电梯机构、对位目标和寻路任务均为练习示例。赛季机构与任务将在 2027 赛题公布后确定。
 
 ## 核心特性
 
 - **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 手动驾驶、辅助对位和自动跟随共用速度控制接口。PathPlanner 根据轮组约束生成转向角、轮速和轮力目标。
 - **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合多路 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。默认三台 PhotonVision，可[按配置接入 Limelight](src/main/java/frc/robot/subsystems/vision/AGENTS.md#增加一台相机)。
-- **[实时寻路](src/main/deploy/README.md#动态寻路和地图)** — 通过 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java) 创建命令。蓝方从当前位姿出发，单点与手柄 Back 选 [PathfindToPose](src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java)，三桩选 [PathfindThroughPoses](src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java)。练习场可绕岛和硬柱到绿框，历年场地按各自地图绕障。
+- **[实时寻路](src/main/deploy/README.md#动态寻路和地图)** — 通过 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java) 创建命令。已知净空处可[直接对位或沿线驾驶](src/main/java/frc/robot/pathplanning/AGENTS.md)。绕障时从蓝方当前位姿出发，单点与手柄 Back 选 [PathfindToPose](src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java)，三桩选 [PathfindThroughPoses](src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java)。练习场可绕岛和硬柱到绿框，历年场地按各自地图绕障。
 - **[过门与停车](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java)** — 逐门核对位置和指定朝向。停车门还要求车速和角速度持续达标，漂出后重新计时。
 - **[机构协调](src/main/java/frc/robot/superstructure/Superstructure.java)** — 自动与遥控模式共用一套上层状态机。各机构负责基础动作、到位判断和故障处理，状态机负责动作顺序与切换条件。
 - **[训练与调参](docs/guidance/tuning.md#三桩在线调参)** — 直接对位、单点和多点寻路共用平移与航向两项原生 Tunable。每趟启动时读取，途中保持。

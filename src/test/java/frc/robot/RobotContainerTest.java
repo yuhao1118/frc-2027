@@ -5,13 +5,11 @@ package frc.robot;
 import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.commands.drive.DriveCommands;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
-import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.Navigator;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
@@ -97,8 +95,7 @@ class RobotContainerTest {
   }
 
   private final Scheduler scheduler = Scheduler.getDefault();
-  private final FieldGrid grid = NavigationFixture.practice();
-  private final PathfindingRig pathfinding = new PathfindingRig(grid);
+  private PathfindingRig pathfinding;
 
   private FieldAssembly layout;
   private Driver driver;
@@ -125,6 +122,10 @@ class RobotContainerTest {
 
   @BeforeEach
   void setUp() {
+    startContainer("practice", "practice");
+  }
+
+  private void startContainer(String world, String map) {
     scheduler.cancelAll();
     SimHooks.pauseTiming();
 
@@ -160,7 +161,9 @@ class RobotContainerTest {
     var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
 
     // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
-    layout = NavigationFixture.practiceLayout();
+    layout = NavigationFixture.layout(world);
+    var grid = NavigationFixture.load(world, map);
+    pathfinding = new PathfindingRig(grid);
     var field = layout.field();
     var vision =
         new Vision(
@@ -472,7 +475,7 @@ class RobotContainerTest {
   void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
     startDriving();
     var model = drive.driveModel();
-    var request = DriveCommands.robotRelative(controls.driveRequest(), model, Rotation2d.ZERO);
+    var request = controls.driveRequest().velocityIn(model, Rotation2d.ZERO);
 
     assertEquals(model.maxVelocity(), request.vx, 1e-9);
     assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
@@ -642,8 +645,7 @@ class RobotContainerTest {
           driver.forward = forward;
           driver.left = forward - 1;
           tick();
-          var request =
-              DriveCommands.robotRelative(controls.driveRequest(), drive.driveModel(), heading);
+          var request = controls.driveRequest().velocityIn(drive.driveModel(), heading);
           var field = request.toFieldRelative(heading);
           double speed = sign * drive.driveModel().maxVelocity();
 
@@ -973,6 +975,67 @@ class RobotContainerTest {
   }
 
   @Test
+  void practiceAlignmentStillWorksWhenTheDeployedGridIsWrong() {
+    cleanUp();
+    startContainer("practice", "2024");
+    assertFalse(container.navigationGrid().ready());
+    startAligned();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DirectDriveAlongLine"));
+    driver.align = true;
+    tick();
+    assertTrue(owns("DirectDriveToPose"));
+    assertEquals(0, pathfinding.submitted);
+  }
+
+  @Test
+  void annualMapIgnoresBothAlignmentButtonsDuringHeadingAndBack() {
+    cleanUp();
+    startContainer("2025", "2025");
+    startAligned();
+    drive.resetPose(new Pose2d(2.25, 4.05, Rotation2d.ZERO));
+    driver.lateral = true;
+    driver.align = true;
+    driver.heading = true;
+    tick();
+    assertTrue(owns("DriveWithHeading"));
+    driver.heading = false;
+    tick();
+    back(true);
+    assertTrue(owns("PathfindToPose"));
+    assertEquals(1, pathfinding.submitted);
+  }
+
+  @Test
+  void lineWaitsForReleaseOnUnknownAllianceAndFollowsTheRedAxisOnNextPress() {
+    driver.forward = 0;
+    drive.resetPose(new Pose2d(13.518, 5.043, Rotation2d.PI));
+    startDriving();
+    driver.lateral = true;
+    tick();
+    setAlliance(AllianceStationID.RED_1);
+    driver.forward = .5;
+    tick();
+    assertTrue(io.stopped);
+    assertFalse(owns("DirectDriveAlongLine"));
+
+    driver.lateral = false;
+    tick();
+    driver.lateral = true;
+    tick();
+    assertTrue(owns("DirectDriveAlongLine"));
+
+    for (int i = 0; i < 30; i++) {
+      tick();
+    }
+
+    assertTrue(io.requestedVelocity.vx > .5);
+    assertEquals(0, io.requestedVelocity.vy, .01);
+    assertEquals(0, io.requestedVelocity.omega, .01);
+  }
+
+  @Test
   void assistPriorityAndSuppressionSurviveConflictingButtons() {
     startAligned();
     driver.heading = true;
@@ -994,7 +1057,7 @@ class RobotContainerTest {
     driver.lateral = true;
     tick();
 
-    assertTrue(owns("DriveLateralAlign"));
+    assertTrue(owns("DirectDriveAlongLine"));
 
     driver.lock = true;
     tick();
@@ -1013,7 +1076,7 @@ class RobotContainerTest {
     driver.lateral = true;
     tick();
 
-    assertTrue(owns("DriveLateralAlign"));
+    assertTrue(owns("DirectDriveAlongLine"));
 
     driver.connected = false;
     tick();
@@ -1027,7 +1090,7 @@ class RobotContainerTest {
     driver.lateral = true;
     tick();
 
-    assertTrue(owns("DriveLateralAlign"));
+    assertTrue(owns("DirectDriveAlongLine"));
 
     setMode(RobotMode.TELEOPERATED, false);
     tick();
@@ -1060,7 +1123,7 @@ class RobotContainerTest {
     driver.lateral = true;
     tick();
 
-    assertTrue(owns("DriveLateralAlign"));
+    assertTrue(owns("DirectDriveAlongLine"));
     assertEquals("assist-lateral", container.lights().winner("left"));
 
     io.timestampOffset = -.4;
@@ -1069,7 +1132,7 @@ class RobotContainerTest {
       tick();
     }
 
-    assertFalse(owns("DriveLateralAlign"));
+    assertFalse(owns("DirectDriveAlongLine"));
     assertNotEquals("assist-lateral", container.lights().winner("left"));
 
     io.timestampOffset = 0;
@@ -1089,7 +1152,7 @@ class RobotContainerTest {
     driver.lateral = true;
     tick();
 
-    assertTrue(owns("DriveLateralAlign"));
+    assertTrue(owns("DirectDriveAlongLine"));
 
     driver.align = true;
     tick();

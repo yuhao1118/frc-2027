@@ -17,9 +17,6 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class MotionChecks {
-  public static final double ALIGN_TIMEOUT_SECONDS = 5;
-  public static final double STABLE_SECONDS = .15;
-
   private static final double PLAN_WAIT_SECONDS = 1;
   private static final double MAX_TRACKING_ERROR_METERS = .25;
 
@@ -130,6 +127,33 @@ public final class MotionChecks {
 
     previousTarget = target;
     return true;
+  }
+
+  /** 每轮对位只限制首次持稳的时间。持稳后仍实时判断是否偏离。 */
+  public static final class Alignment {
+    private static final double TIMEOUT_SECONDS = 5;
+    private static final double STABLE_SECONDS = .15;
+    private double deadline;
+    private double stableSince = Double.NaN;
+
+    public Alignment(double start) {
+      deadline = start + TIMEOUT_SECONDS;
+    }
+
+    public boolean update(double now, boolean within) {
+      stableSince = MotionChecks.stableSince(within, stableSince, now);
+
+      if (now - stableSince >= STABLE_SECONDS) {
+        deadline = Double.POSITIVE_INFINITY;
+        return true;
+      }
+
+      return false;
+    }
+
+    public boolean timedOut(double now) {
+      return now >= deadline;
+    }
   }
 
   // 直接对位用平面距离与速率，沿线驾驶只比较横向分量。

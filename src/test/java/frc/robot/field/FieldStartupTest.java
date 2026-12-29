@@ -1,4 +1,4 @@
-// 开局按记录的场地定义恢复目标和完整布局，版型不符时拒绝换边。
+// 开局从原生 Field JSON 恢复完整布局，版型不符时拒绝换边。
 // 训练版核对物理标签、场地尺寸及原生变换关闭后的隔离。
 package frc.robot.field;
 
@@ -8,6 +8,7 @@ import choreo.trajectory.SwerveSample;
 import choreo.util.ChoreoAllianceFlipUtil;
 import frc.robot.field.FieldAssembly.Startup;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
 import org.wpilib.fields.Fields;
@@ -19,19 +20,68 @@ class FieldStartupTest {
   void recordedWorldAndFenceMustAgreeBeforeChangingFlipper() {
     var prior = ChoreoAllianceFlipUtil.getFlipper();
     var input = new Startup();
-    input.definition = FieldDefinition.forWorld("2025");
+    input.read(FieldDefinition.forWorld("2025"));
     var table = new LogTable(0);
     input.toLog(table);
     var replay = new Startup();
     replay.fromLog(table);
 
     assertEquals("2025", replay.definition.world());
-    assertEquals(input.definition.source(), replay.definition.source());
+    assertEquals(input.field.getJson(), table.get("Definition", ""));
     assertEquals(Fields.FRC_2025_REEFSCAPE_WELDED.name(), replay.definition.layoutId());
 
+    table.put("Definition", Fields.FRC_2025_REEFSCAPE_ANDY_MARK.getJson());
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+    table.put("Definition", "wpilib=FRC_2025_REEFSCAPE_WELDED");
+    assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
+
+    input.toLog(table);
     table.put("LayoutId", "FRC_2025_REEFSCAPE_ANDY_MARK");
     assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
     assertSame(prior, ChoreoAllianceFlipUtil.getFlipper());
+  }
+
+  @Test
+  void replayUsesRecordedTagsAndKeepsTheOriginalJson() {
+    var source = new Startup();
+    source.read(FieldDefinition.forWorld("practice"));
+    var table = new LogTable(0);
+    source.toLog(table);
+    var json = table.get("Definition", "").replace("\"x\": 7.9", "\"x\": 7.8");
+    table.put("Definition", json);
+
+    var replay = new Startup();
+    replay.fromLog(table);
+    var copy = new LogTable(1);
+    replay.toLog(copy);
+    assertEquals(json, copy.get("Definition", ""));
+    assertEquals(7.9, source.field.getTagPose(3).orElseThrow().getX());
+    assertEquals(7.8, replay.field.getTagPose(3).orElseThrow().getX());
+  }
+
+  @Test
+  void allRecordedLayoutsRecoverTheOriginalTagsAndDimensions() {
+    var counts = Map.of("practice", 14, "2024", 16, "2025", 22, "2026", 32);
+
+    for (var world : counts.keySet()) {
+      var source = new Startup();
+      source.read(FieldDefinition.forWorld(world));
+      var table = new LogTable(0);
+      source.toLog(table);
+      var replay = new Startup();
+      replay.fromLog(table);
+
+      assertEquals(source.field.getFieldLength(), replay.field.getFieldLength());
+      assertEquals(source.field.getFieldWidth(), replay.field.getFieldWidth());
+      assertEquals(counts.get(world), source.field.getTags().size());
+      assertEquals(counts.get(world), replay.field.getTags().size());
+
+      for (var tag : source.field.getTags()) {
+        int id = tag.getID();
+        assertEquals(
+            source.field.getTagPose(id), replay.field.getTagPose(id), world + " tag " + id);
+      }
+    }
   }
 
   @Test
@@ -49,9 +99,7 @@ class FieldStartupTest {
       var definition = FieldDefinition.forWorld(season.season);
       assertEquals(season.name(), definition.layoutId());
 
-      try (var loaded = new FieldAssembly(definition)) {
-        assertTrue(loaded.alignmentPose().isEmpty(), season.name());
-
+      try (var loaded = NavigationFixture.layout(season.season)) {
         var field = loaded.field();
         var red = blue.flipped();
         var preview = FieldTransforms.forAlliance(blue.getPose(), true);

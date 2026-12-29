@@ -34,15 +34,14 @@ class FieldTest {
   @Test
   void alignmentPoseMovesToRedSideAndBack() {
     try (var layout = NavigationFixture.practiceLayout()) {
-      var blue = layout.alignmentPose().orElseThrow();
+      assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), FieldConstants.ALIGNMENT_POSE);
+      assertEquals(.60, FieldConstants.APPROACH_METERS);
 
-      assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), blue);
-      assertEquals(.60, layout.approachMeters());
+      var red = FieldTransforms.forAlliance(FieldConstants.ALIGNMENT_POSE, true);
 
-      var red = FieldTransforms.forAlliance(blue, true);
-
-      assertRotatedAboutFieldCenter(blue, red, ChoreoAllianceFlipUtil.getFlipper());
-      assertEquals(blue, FieldTransforms.forAlliance(red, true));
+      assertRotatedAboutFieldCenter(
+          FieldConstants.ALIGNMENT_POSE, red, ChoreoAllianceFlipUtil.getFlipper());
+      assertEquals(FieldConstants.ALIGNMENT_POSE, FieldTransforms.forAlliance(red, true));
     }
   }
 

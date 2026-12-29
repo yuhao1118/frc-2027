@@ -11,7 +11,7 @@ public final class DriverIOGamepad implements DriverIO {
   public DriverIOGamepad(int port) {
     gamepad = new Gamepad(port);
 
-    // 轴值原样记录，8% 死区统一由 DriveCommands 处理。
+    // 轴值原样记录，8% 死区统一由 DriveRequest 处理。
     gamepad.setLeftXDeadband(0.0);
     gamepad.setLeftYDeadband(0.0);
     gamepad.setRightXDeadband(0.0);

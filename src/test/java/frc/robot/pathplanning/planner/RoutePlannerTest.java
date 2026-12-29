@@ -483,7 +483,7 @@ class RoutePlannerTest {
     Files.writeString(file, "{}");
     runSearch(root, "bad");
 
-    Files.write(file, Files.readAllBytes(Path.of("src/main/navigation/practice/navgrid.json")));
+    Files.write(file, Files.readAllBytes(Path.of("src/main/fieldmap/practice/navgrid.json")));
     runSearch(root, "practice");
     runSearch(root, "COMBAT_A");
     runSearch(root, "COMBAT_B");
