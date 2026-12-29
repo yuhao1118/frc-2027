@@ -49,21 +49,18 @@ public final class TrajectorySegment implements RoutePlanner.PlanningResult {
       return Math.min(maxSpeed, Math.sqrt(exitSpeed * exitSpeed + 2 * acceleration * remaining));
     }
 
-    public boolean canPass(
-        double phase,
-        Pose2d current,
-        Translation2d lastPosition,
-        ChassisVelocities velocity,
-        double exitSpeed) {
+    public boolean atPass(double phase, Pose2d current, Translation2d lastPosition) {
       // 路线可能多次经过同一位置，只在本门的时间窗口内放行。
       if (kind == Kind.SETTLE || phase < timeSeconds - ADVANCE_WINDOW_SECONDS) {
         return false;
       }
-      if (Math.hypot(velocity.vx, velocity.vy) > exitSpeed + 1e-9) {
-        return false;
-      }
       var target = pose.getTranslation();
       var position = current.getTranslation();
+      // 参考还没走到时，车要沿行进方向越过目标中心线，刚进入容差区不算提前到达。
+      if (!reached(phase) && position.minus(target).dot(new Translation2d(1, direction)) < 0) {
+        return false;
+      }
+
       boolean inside = position.getDistance(target) <= PASS_TOLERANCE_METERS;
       if (kind == Kind.PASS_WITH_HEADING) {
         // 带朝向的点必须在同一次实测中同时满足位置和车头角度。

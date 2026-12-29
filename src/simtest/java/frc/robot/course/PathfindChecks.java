@@ -166,7 +166,7 @@ public final class PathfindChecks {
     // 放线图以米为格，外侧编辑点内收 8 cm。按到下一门的方向检查实测穿线速度。
     // 桩列 y=5 上的门南北穿越，其余门东西穿越。重复地点从上一次通过位置继续找。
     int index = accept;
-    int poseIndex = accept;
+    int passed = accept;
     double entrance = 0;
 
     for (int i = 0; i < marks.size() - 1; i++) {
@@ -174,19 +174,15 @@ public final class PathfindChecks {
       var center = new Translation2d(Math.rint(mark.getX()), Math.rint(mark.getY()));
       var next = marks.get(i + 1).getTranslation().minus(center);
       int gate = i + 1;
-      // 另按原始编辑坐标逐点核对真值，同一帧的位置和车头都应达标。
-      poseIndex =
-          find(
-              frames,
-              poseIndex,
-              "第 " + gate + " 门位姿",
-              frame -> {
-                var actual = frame.pose(TRUTH);
-                return actual.getTranslation().getDistance(mark.getTranslation())
-                        <= PASS_TOLERANCE_METERS
-                    && Math.abs(actual.getRotation().minus(mark.getRotation()).getRadians())
-                        <= SETTLE_ANGLE_RADIANS;
-              });
+      // 只计上次放行后到本次放行为止的真值，不借用重复地点或事后补到的样本。
+      int from = passed + 1;
+      passed = find(frames, from, "门事件 " + gate, f -> f.integer(OUTPUT + "Passed") == gate);
+      assertTrue(passed < end);
+      assertTrue(atMark(frames.get(passed).pose(FUSED), mark), "第 " + gate + " 门放行时定位未达标");
+      assertTrue(
+          frames.subList(from, passed + 1).stream().anyMatch(f -> atMark(f.pose(TRUTH), mark)),
+          "第 " + gate + " 门放行前真值位置和朝向未同时达标");
+
       index =
           find(
               frames,
@@ -214,13 +210,6 @@ public final class PathfindChecks {
       if (i == 0) {
         entrance = frames.get(index).time();
       }
-
-      int passed = find(frames, accept, "门事件 " + gate, f -> f.integer(OUTPUT + "Passed") == gate);
-      assertTrue(passed < end);
-      assertTrue(
-          poseIndex < end
-              && frames.get(poseIndex).time() <= frames.get(passed).time() + ADVANCE_WINDOW_SECONDS,
-          "真值位姿未在第 " + gate + " 门附近同时达标");
     }
 
     // 记录转过的总角度和净转角。逐点位置、车头和末点停车已分别核对。
@@ -239,6 +228,12 @@ public final class PathfindChecks {
     System.out.printf("真值累计转角 %.2f°，净转角 %.2f°，完成 16 门%n", travel, rotation);
     System.out.printf(
         "接入 %.3f s，连续变向与停车 %.3f s%n", entrance - frames.get(init).time(), done.time() - entrance);
+  }
+
+  private static boolean atMark(Pose2d pose, Pose2d mark) {
+    return pose.getTranslation().getDistance(mark.getTranslation()) <= PASS_TOLERANCE_METERS
+        && Math.abs(pose.getRotation().minus(mark.getRotation()).getRadians())
+            <= SETTLE_ANGLE_RADIANS;
   }
 
   public static void interruptedThreePost(SimLog run) {
@@ -549,6 +544,9 @@ public final class PathfindChecks {
 
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
+      // 控制时钟按微秒取整。提前过点也不能跳过中间的参考。
+      double advance = f.number(OUTPUT + "Phase") - previous.number(OUTPUT + "Phase");
+      assertTrue(advance >= 0 && advance <= f.time() - previous.time() + 1e-6, f::summary);
       actual.measure(previous.pose(TRUTH), f.pose(TRUTH), f.time());
       reference.measure(previous.pose(PATH + "TargetPose"), f.pose(PATH + "TargetPose"), f.time());
 

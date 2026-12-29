@@ -1,4 +1,4 @@
-// 逐拍推进整条轨迹的参考相位，按门限速并纠偏，在终点停稳。
+// 按实测进度跟随整条轨迹。必经点未到就留在该点纠偏，终点还需停稳。
 // 跟随器独占进度、上拍观测和持稳计时；调用者只收到这一拍的样本与过门事件。
 package frc.robot.pathplanning.follower;
 
@@ -15,6 +15,9 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class GatedTrajectoryFollower {
+  // 底盘转速响应滞后于请求。只预取原生角速度，不提前推进目标位姿或放行。
+  private static final double ROTATION_LEAD_SECONDS = .025;
+
   public enum Status {
     RUNNING,
     SUCCESS,
@@ -50,9 +53,8 @@ public final class GatedTrajectoryFollower {
   }
 
   /** 一次只跟一段。成功或超时后，由调用者停车并丢弃本段跟随器。 */
-  public Step step(double now, Pose2d pose, ChassisVelocities measured) {
+  public Step step(double now, Pose2d pose, ChassisVelocities measured, Pose2d feedbackPose) {
     var gate = segment.gates().get(gateIndex);
-    double previousPhase = phase;
     double dt = 0;
     var lastVelocity = new ChassisVelocities();
 
@@ -62,16 +64,17 @@ public final class GatedTrajectoryFollower {
       phase = Math.min(phase + progressStep(dt, pose, measured, gate), gate.timeSeconds());
     }
 
+    boolean clamped = gate.reached(phase);
+    boolean atPass = gate.atPass(phase, pose, lastPosition);
     var target = segment.sample(phase);
-    // 实测进度落后时，沿用原生曲线并按相同进度转头。保留穿门所需的平移前馈。
-    if (gate.kind() == Kind.PASS_WITH_HEADING && dt > 0) {
-      var speeds = target.fieldSpeeds;
-      double omega = speeds.omega * ((phase - previousPhase) / dt);
-      target = target.copyWithTime(target.timeSeconds);
-      target.fieldSpeeds = new ChassisVelocities(speeds.vx, speeds.vy, omega);
+    if (clamped && !atPass && gate.kind() != Kind.SETTLE) {
+      // 曲线上的经过点有非零速度。等待到位时只保留位姿反馈，不能再推着车往前走。
+      var hold = new PathPlannerTrajectoryState();
+      hold.timeSeconds = phase;
+      hold.pose = new Pose2d(gate.pose().getTranslation(), target.pose.getRotation());
+      target = hold;
     }
 
-    boolean clamped = gate.reached(phase);
     double error = pose.getTranslation().getDistance(target.pose.getTranslation());
 
     if (clamped && Double.isNaN(correctionSince)) {
@@ -106,20 +109,27 @@ public final class GatedTrajectoryFollower {
       }
 
       double maxSpeed = gate.brakingLimit(pose, error, exitSpeed, clamped);
-      velocity = controller.calculate(pose, target, lastVelocity, gate.approach(), maxSpeed, dt);
+      var demand = target;
+      if (!clamped && segment.gates().size() > 1) {
+        double lead = Math.min(phase + ROTATION_LEAD_SECONDS, gate.timeSeconds());
+        var speeds = target.fieldSpeeds;
+        double omega = segment.sample(lead).fieldSpeeds.omega;
+        demand = target.copyWithTime(phase);
+        demand.fieldSpeeds = new ChassisVelocities(speeds.vx, speeds.vy, omega);
+      }
+      velocity =
+          controller.calculate(feedbackPose, demand, lastVelocity, gate.approach(), maxSpeed, dt);
 
-      if (gate.canPass(phase, pose, lastPosition, velocity, exitSpeed)) {
+      if (atPass && Math.hypot(velocity.vx, velocity.vy) <= exitSpeed + 1e-9) {
         passedGate = gate;
       }
     }
 
-    // 过门可能提前推进相位。日志、跟偏和验障仍使用刚才采样的相位。
     lastStep = new Step(status, velocity, phase, clamped, target, error, passedGate);
     lastTime = now;
     lastPosition = pose.getTranslation();
 
     if (passedGate != null) {
-      phase = gate.timeSeconds();
       gateIndex++;
       correctionSince = Double.NaN;
     }
@@ -133,13 +143,7 @@ public final class GatedTrajectoryFollower {
       return dt;
     }
 
-    // 提前过门会跳到门的时刻。过门后按新相位采样，普通周期直接用上拍的参考。
     var tangent = lastStep.reference();
-
-    if (lastStep.passedGate() != null) {
-      tangent = segment.sample(phase);
-    }
-
     var speeds = tangent.fieldSpeeds;
     double speed = Math.hypot(speeds.vx, speeds.vy);
 

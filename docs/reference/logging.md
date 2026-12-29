@@ -44,7 +44,7 @@
 | `VisionSystemSim-main/Sim Field` | 仅 SIM，PhotonVision 标准 Field2d，经 NetworkTables 发布 | 机器人真值、本轮曝光相机位姿、apriltag、二维可见目标；估计显示使用 RobotState/Pose/FusedPose |
 | CameraServer `sim-<代号>-<相机>-raw` / `-processed` | 仅 SIM：PhotonCameraSim 视频流（默认开） | 模拟相机画面；processed 流叠加标签检测角点/包围框，用 AdvantageScope Camera Streams 查看 |
 | `/RealOutputs/Drive/*` | 融合过程诊断：RejectedSamples、AcceptedVision、`Vision/<相机>/Decision`、PoseReset；控制：请求/执行速度、模块目标、ForceX/Y、Request | 融合由底盘完成，相机融合决定在 `Drive/Vision/<camera>/Decision`。`InitialMultiTagSeed` 表示禁用时初始化，`MultiTagReconfirmed` 表示短时缺样后复核，`SingleTagConverged` 和 `MultiTagConverged` 表示持续一致后放行。后面三种只做加权融合。同相机同周期多帧优先保留确认原因。同一曝光只有被选中的相机记录放行原因，其余按实际融合或重置后的历史边界记录 |
-| `/RealOutputs/RobotState/Pose/*` | 位姿状态：FusedPose、OdometryOnly、Quality、Healthy、Precise，每周期一条；预测：PredictedPose、PredictionHorizonSeconds、PredictionInputAgeSeconds | `PoseState` 收到 `Drive` 发布的快照时记录状态；预测字段只在调用 `PoseState.predict` 时输出，目前没有生产调用方 |
+| `/RealOutputs/RobotState/Pose/*` | 位姿状态：FusedPose、OdometryOnly、Quality、Healthy、Precise，每周期一条；预测：PredictedPose、PredictionHorizonSeconds、PredictionInputAgeSeconds | `PoseState` 收到 `Drive` 发布的快照时记录状态；预测字段只在调用 `PoseState.predict` 时输出，多点跟随传入 0，将控制反馈对齐到当前时刻。过点和停车仍使用 FusedPose |
 | `/RealOutputs/Pathfinding/*`、`Assist/*` | 目标、误差、航向、反馈、结果 | Auto 与 Back 共用[寻路记录](#动态寻路)。对位看 Assist |
 | `/RealOutputs/Assist/Stage`、`TargetPose`、`FinalPose` | APPROACH 或 FINAL 时 TargetPose 是当前控制点，FinalPose 是冻结的终点。LATERAL 使用 TargetPose 定义目标轴 | 只在对应阶段和命令运行中解读，未知联盟为 INACTIVE |
 | `/RealOutputs/Assist/OnLine`、`LateralErrorMeters`、`AtGoal`、`Result` | OnLine 允许纵向运动。AtGoal 要求最终点稳定 | 侧向或完整对位分别看本模式的标志。接管为 MANUAL_OVERRIDE，取消为 CANCELLED，定位异常为 FAULT，超时为 TIMEOUT，联盟未知为 UNKNOWN_ALLIANCE |
@@ -187,7 +187,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | `/Pathfinding/Feedback/` | KpXy、KpHeading | 直接对位、单点和多点共用。每趟启动时记录一次。保留无效值供同版回放重算拒动 |
 | `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 每次启动时清零，首次计算才记录实际纠偏系数。预览期间可能保留上一次的数值。详见[在线调参](../guidance/tuning.md#三桩在线调参) |
 | 同上 | MapFile、MapReady、MapError、Ready | 只有启动时写 Ready。禁用期间该键可能还保留上一次结果。核对地图、全部目标、定位和站点 |
-| 同上 | Waypoints、Passed | 有序目标和已通过的门数。门从 1 开始，单点的 Passed 保持 0 |
+| 同上 | Waypoints、Passed | 有序目标和已通过的门数。门从 1 开始，按实测到位和通行检查更新。过门不跳过参考时间，单点的 Passed 保持 0 |
 | 同上 | Name、Source、Stage、Phase | 任务名、入口、阶段和参考时间（s）。阶段为 PREVIEW、INACTIVE、WAITING、FOLLOWING、SETTLING 或 EXIT。`SETTLING` 表示参考进度受当前门限制，车可能仍在纠偏。终点停稳另查速度和 `Result` |
 | 同上 | GoalPose、Trajectory、TargetPose | 终点、整趟轨迹的 Pose2d[] 和本拍参考，位置 m、朝向 rad。起点看调度启动当拍的 `RobotState/Pose/FusedPose` |
 | 同上 | GenerationError、ErrorMeters、Result | 建轨错误、实测与当拍参考之间的距离（m）和结果。推杆接管为 MANUAL_OVERRIDE，松开、禁用或断连为 CANCELLED，其余为 SUCCESS、TIMEOUT、FAULT |

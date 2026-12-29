@@ -86,6 +86,40 @@ class RoutePlannerTest {
   }
 
   @Test
+  void straightPassSpeedDependsOnTheDistanceLeftToStop() {
+    var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
+    var stopped = new ChassisVelocities();
+    double previousSpeed = Double.POSITIVE_INFINITY;
+
+    // 只移动第二个中间点。起点、直线、车头和停车点都不变。
+    for (double x : new double[] {4, 5, 5.75}) {
+      var points =
+          List.of(3., x, 6.).stream()
+              .map(
+                  b ->
+                      new Point(
+                          new Pose2d(b, 4, Rotation2d.ZERO),
+                          true,
+                          Double.MAX_VALUE,
+                          Double.MAX_VALUE))
+              .toList();
+      planner.startPathSearch(start, points);
+      for (int i = 0; i < points.size(); i++) {
+        rig.offerLeg();
+        assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(start, stopped));
+      }
+      var route =
+          assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(start, stopped));
+      double time = route.gates().get(1).timeSeconds();
+      double speed = route.sample(time).linearVelocity;
+      assertTrue(speed > 0 && speed < previousSpeed);
+      assertTrue(speed > route.sample(time + .05).linearVelocity);
+      assertEquals(0, route.sample(route.duration()).linearVelocity);
+      previousSpeed = speed;
+    }
+  }
+
+  @Test
   void rejectsLateBlockedPointBeforeStarting() {
     var goal = new Point(pose(GOAL), true, 1, 1);
     var blocked = new Point(pose(new Translation2d(8.25, 4)), true, 1, 1);

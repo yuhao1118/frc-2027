@@ -65,7 +65,7 @@ public final class Navigator {
   public void warmUp() {
     var route = planner.warmUp();
     var follower = new GatedTrajectoryFollower(route, controller);
-    follower.step(0, Pose2d.ZERO, new ChassisVelocities());
+    follower.step(0, Pose2d.ZERO, new ChassisVelocities(), Pose2d.ZERO);
   }
 
   public void readInputs() {

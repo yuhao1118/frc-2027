@@ -28,7 +28,8 @@ final class GatePathBuilder {
   private record Leg(int anchor, Rotation2d outgoing, PathConstraints limits) {}
 
   private final NavigationGrid map;
-  private final PathConstraints limits;
+  private final PathConstraints planning;
+  private final PathConstraints execution;
   private final double smoothingDistance;
   private final List<Point> waypoints;
   private final List<PathPoint> points = new ArrayList<>();
@@ -38,7 +39,8 @@ final class GatePathBuilder {
   GatePathBuilder(
       List<Point> waypoints, Translation2d start, TrajectoryConfig model, NavigationGrid map) {
     this.waypoints = waypoints;
-    limits = model.goalTrackingLimits();
+    planning = model.goalTrackingLimits();
+    execution = model.limits();
     smoothingDistance = model.smoothingDistance();
     this.map = map;
     points.add(new PathPoint(start));
@@ -168,26 +170,30 @@ final class GatePathBuilder {
     int index = legs.size();
     var gate = waypoints.get(index);
     var prior = waypoints.get(Math.max(0, index - 1));
-    // 区间两端同时限速。
+    // 建轨给纠偏留出余量。实际跟随可用到底盘上限，两者都服从编辑的区间约束。
     double speed = Math.min(prior.maxSpeed(), gate.maxSpeed());
     double acceleration = Math.min(prior.maxAccel(), gate.maxAccel());
-    var approach =
-        new PathConstraints(
-            Math.min(limits.maxVelocityMPS(), speed),
-            Math.min(limits.maxAccelerationMPSSq(), acceleration),
-            limits.maxAngularVelocityRadPerSec(),
-            limits.maxAngularAccelerationRadPerSecSq());
+    var constraints = intervalLimits(planning, speed, acceleration);
 
     for (int i = 1; i < positions.size(); i++) {
-      points.add(new PathPoint(positions.get(i), null, approach));
+      points.add(new PathPoint(positions.get(i), null, constraints));
     }
 
     if (gate.face()) {
       points.getLast().rotationTarget = new RotationTarget(index, gate.pose().getRotation());
     }
 
-    legs.add(new Leg(points.size() - 1, outgoing, approach));
+    legs.add(new Leg(points.size() - 1, outgoing, intervalLimits(execution, speed, acceleration)));
     return true;
+  }
+
+  private static PathConstraints intervalLimits(
+      PathConstraints limits, double speed, double acceleration) {
+    return new PathConstraints(
+        Math.min(limits.maxVelocityMPS(), speed),
+        Math.min(limits.maxAccelerationMPSSq(), acceleration),
+        limits.maxAngularVelocityRadPerSec(),
+        limits.maxAngularAccelerationRadPerSecSq());
   }
 
   // 等路期间车可能滑动。只复核随实测起点改变的首边和第一个转角。

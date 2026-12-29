@@ -159,7 +159,12 @@ public final class BasePathfinding {
         }
       }
 
-      var step = follower.step(now, pose, measured);
+      // 只把控制反馈对齐到本拍。进度、放行和安全检查仍看原始定位。
+      var feedbackPose = pose;
+      if (throughGates) {
+        feedbackPose = state.predict(0).orElse(pose);
+      }
+      var step = follower.step(now, pose, measured, feedbackPose);
       ExecutionLog.recordReference(step);
 
       if (!checks.advanceReference(pose, measured, step)) {
