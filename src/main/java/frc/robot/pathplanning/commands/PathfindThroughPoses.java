@@ -2,7 +2,6 @@
 // 配置属于这一条命令。重复调度沿用配置，每次从实测位置重新出发。
 package frc.robot.pathplanning.commands;
 
-import frc.robot.pathplanning.Navigator;
 import frc.robot.pathplanning.execution.ExecutionLog;
 import frc.robot.pathplanning.execution.ExecutionLog.Source;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
@@ -19,7 +18,7 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 
 public final class PathfindThroughPoses implements Command {
-  private final Navigator navigator;
+  private final BasePathfinding pathfinding;
   private final List<Point> points;
   public final ExecutionLog log;
 
@@ -29,8 +28,8 @@ public final class PathfindThroughPoses implements Command {
   private boolean started;
   private boolean succeeded;
 
-  public PathfindThroughPoses(Navigator navigator, List<Point> points) {
-    this.navigator = navigator;
+  public PathfindThroughPoses(BasePathfinding pathfinding, List<Point> points) {
+    this.pathfinding = pathfinding;
     this.points = List.copyOf(points);
     var goal = this.points.isEmpty() ? Pose2d.ZERO : this.points.getLast().pose();
     log = new ExecutionLog(name(), goal, this.points);
@@ -72,7 +71,7 @@ public final class PathfindThroughPoses implements Command {
     started = true;
     succeeded = false;
     log.recordRequest();
-    succeeded = navigator.runThrough(cycle, points, permitted, extraClearance, gateListener);
+    succeeded = pathfinding.runThrough(cycle, points, permitted, extraClearance, gateListener);
   }
 
   /** 最近一次实际运行是否已在终点停稳。 */
@@ -82,7 +81,7 @@ public final class PathfindThroughPoses implements Command {
 
   @Override
   public void onExit() {
-    navigator.stop();
+    pathfinding.stop();
   }
 
   @Override
@@ -93,7 +92,7 @@ public final class PathfindThroughPoses implements Command {
 
   @Override
   public Set<Mechanism> requirements() {
-    return navigator.requirements;
+    return pathfinding.requirements;
   }
 
   @Override

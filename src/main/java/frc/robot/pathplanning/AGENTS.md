@@ -25,13 +25,13 @@
 | 要改什么 | 从哪里读 |
 | --- | --- |
 | 换地图、底盘约束或总预算 | [FieldAssembly](../field/FieldAssembly.java) → [RobotContainer.create](../RobotContainer.java) → [TrajectoryConfig](input/TrajectoryConfig.java)。地图和装配只做一次 |
-| 候选到达当拍能否发速 | [Navigator.follow](Navigator.java) 先核许可、实测与时限，再向规划器取整轨。单点可当拍发速，多圈交轨后再等一拍复查 |
+| 候选到达当拍能否发速 | [BasePathfinding.follow](commands/BasePathfinding.java) 先核许可、实测与时限，再向规划器取整轨。单点可当拍发速，多圈交轨后再等一拍复查 |
 | 候选无效、接门、建轨 | [RoutePlanner](planner/RoutePlanner.java) 的 `startPathSearch → pollInputs → advancePlanning`。查 [GridSearch](planner/GridSearch.java) 的原始点、[GatePathBuilder](planner/GatePathBuilder.java) 的区间与方向、[TrajectoryGenerator](planner/TrajectoryGenerator.java) 的时间轨迹 |
 | 单点弯速、两弯间尖峰 | [TrajectoryGenerator](planner/TrajectoryGenerator.java) 从终点反推制动和弯速，只有 `buildLiveGoal` 还会调用 `reduceSpeedPeaks` |
 | 过门、反馈、制动 | [GatedTrajectoryFollower](follower/GatedTrajectoryFollower.java) 的 `step` 推进相位，[Gate](planner/TrajectorySegment.java) 判断门前制动、穿门与到位。近点静止参考和两种寻路采样都进 [PoseController.calculate](follower/PoseController.java)，由同一算法给出场地速度 |
-| 为什么停车 | Navigator 先检查接管、急停、精定位和命令给出的许可。[MotionChecks](execution/MotionChecks.java) 核时限、实测移动和本拍参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
+| 为什么停车 | BasePathfinding 先检查接管、急停、精定位和命令给出的许可。[MotionChecks](execution/MotionChecks.java) 核时限、实测移动和本拍参考。[ExecutionLog](execution/ExecutionLog.java) 记录阶段、结果与数值 |
 
-`input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode。两种寻路共用 Navigator 的协程循环和退出清理。直接对位和沿线驾驶各自保持和停车，四种命令共用 `PoseController`。
+`input` 无上层依赖。`planner` 只用输入，交付只读 [TrajectorySegment](planner/TrajectorySegment.java)。`follower` 依赖输入与段，`execution` 读取段和跟随结果。四包都不依赖本车代码。新增算法改对应实现，新的跨段策略放 OpMode。Navigator 在创建命令时交给它所需的依赖。两种寻路命令共用一份 [BasePathfinding](commands/BasePathfinding.java)，在各自的协程中等路、跟随，退出时停车并清理搜索。直接对位和沿线驾驶各自保持和停车，四种命令共用 `PoseController`。
 
 ### 规划与输入
 

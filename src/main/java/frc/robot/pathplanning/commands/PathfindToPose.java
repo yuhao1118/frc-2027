@@ -2,7 +2,6 @@
 // 配置属于这一条命令。重复调度沿用配置，每次从实测位置重新出发。
 package frc.robot.pathplanning.commands;
 
-import frc.robot.pathplanning.Navigator;
 import frc.robot.pathplanning.execution.ExecutionLog;
 import frc.robot.pathplanning.execution.ExecutionLog.Source;
 import java.util.List;
@@ -15,7 +14,7 @@ import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.Pose2d;
 
 public final class PathfindToPose implements Command {
-  private final Navigator navigator;
+  private final BasePathfinding pathfinding;
   private final Pose2d goal;
   public final ExecutionLog log;
 
@@ -24,8 +23,8 @@ public final class PathfindToPose implements Command {
   private boolean started;
   private boolean succeeded;
 
-  public PathfindToPose(Navigator navigator, Pose2d goal) {
-    this.navigator = navigator;
+  public PathfindToPose(BasePathfinding pathfinding, Pose2d goal) {
+    this.pathfinding = pathfinding;
     this.goal = goal;
     log = new ExecutionLog(name(), goal, List.of());
   }
@@ -58,7 +57,7 @@ public final class PathfindToPose implements Command {
     started = true;
     succeeded = false;
     log.recordRequest();
-    succeeded = navigator.runTo(cycle, goal, permitted, manualOverride);
+    succeeded = pathfinding.runTo(cycle, goal, permitted, manualOverride);
   }
 
   /** 最近一次实际运行是否已在终点停稳。 */
@@ -68,7 +67,7 @@ public final class PathfindToPose implements Command {
 
   @Override
   public void onExit() {
-    navigator.stop();
+    pathfinding.stop();
   }
 
   @Override
@@ -79,7 +78,7 @@ public final class PathfindToPose implements Command {
 
   @Override
   public Set<Mechanism> requirements() {
-    return navigator.requirements;
+    return pathfinding.requirements;
   }
 
   @Override

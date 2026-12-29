@@ -9,7 +9,7 @@ description: 在 FRC 项目提方案、写代码、重构、修复、改脚本�
 
 ## 提方案前
 
-从真实入口确认[现在哪里不满足需求](../../../docs/guidance/software-design.md#设计自查)。定目录前先[顺着数据流划分职责](../../../docs/guidance/software-design.md#从行为找到负责人)。换掉一处实现，哪些地方应该不用改？沿用现有模块和原生能力，省去拟加的文件或概念，哪一步会失败？
+从真实入口确认[现在哪里不满足需求](../../../docs/guidance/software-design.md#设计自查)。定目录前先[顺着数据流划分职责](../../../docs/guidance/software-design.md#从行为找到负责人)。涉及装配或公共入口时，对照[谁创建对象，运行时又依赖谁](../../../docs/guidance/software-design.md#谁创建对象运行时又依赖谁)。换掉一处实现，哪些地方应该不用改？沿用现有模块和原生能力，省去拟加的文件或概念，哪一步会失败？
 
 用 [Fowler《Refactoring》](../../../docs/guidance/software-design.md#选能解释当前需求的最小结构) 试改调用。只转发就考虑 Inline Function，职责错位看 Move Function，布尔参数藏住动作选择看 Remove Flag Argument。改后能更容易看出谁做决定、谁处理失败吗？
 
@@ -25,4 +25,6 @@ description: 在 FRC 项目提方案、写代码、重构、修复、改脚本�
 
 ## 复核实现
 
-编译后可先[复核差异和新增文件](../../../docs/guidance/software-design.md#按最终改动复核)，范围内发现问题就修正。实现稳定后按[测试分级](../../../docs/guidance/development.md#改动后跑哪些测试)集中验收。交付前核对最终差异，简述检查范围、修正或保留理由和验证缺口。
+编译后可先[复核差异和新增文件](../../../docs/guidance/software-design.md#按最终改动复核)，范围内发现问题就修正。结构变化时，从相关公开方法和字段反查使用者，对照构造、运行和退出处，包括本次没改的调用方。
+
+实现稳定后按[测试分级](../../../docs/guidance/development.md#改动后跑哪些测试)集中验收。交付前核对最终差异，简述检查范围、修正或保留理由和验证缺口。
