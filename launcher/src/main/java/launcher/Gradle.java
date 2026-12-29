@@ -92,7 +92,6 @@ final class Gradle {
   private String firstError = "";
   private boolean explainNext;
   private int dropped;
-  volatile long outputVersion;
 
   // 后台最后写入 finished，终端线程再读取查询结果。
   final Map<String, String> metadata = new HashMap<>();
@@ -375,7 +374,6 @@ final class Gradle {
       dropped++;
     }
     lines.add(line);
-    outputVersion++;
   }
 
   private void recordError(String line) {

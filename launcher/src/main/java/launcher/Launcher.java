@@ -1,20 +1,24 @@
-// 工作台只保存这次会话的选择。按键和鼠标走相同的动作入口。
-// 终端线程负责输入和显示，Gradle 在后台运行，任何时刻只允许一个任务。
+// 工作台保存本次会话的选择。键盘和鼠标共用同一组动作。
+// TamboUI 管理终端和事件循环，渲染线程处理任务结果后才允许再次提交。
 package launcher;
 
-import static org.jline.utils.InfoCmp.Capability.cursor_invisible;
-import static org.jline.utils.InfoCmp.Capability.cursor_normal;
-import static org.jline.utils.InfoCmp.Capability.enter_ca_mode;
-import static org.jline.utils.InfoCmp.Capability.exit_ca_mode;
-import static org.jline.utils.InfoCmp.Capability.keypad_local;
-import static org.jline.utils.InfoCmp.Capability.keypad_xmit;
-
+import dev.tamboui.toolkit.app.ToolkitApp;
+import dev.tamboui.toolkit.element.Element;
+import dev.tamboui.toolkit.event.EventResult;
+import dev.tamboui.tui.TuiConfig;
+import dev.tamboui.tui.event.Event;
+import dev.tamboui.tui.event.KeyCode;
+import dev.tamboui.tui.event.KeyEvent;
+import dev.tamboui.tui.event.MouseEvent;
+import dev.tamboui.tui.event.MouseEventKind;
+import dev.tamboui.tui.event.TextEditing;
+import dev.tamboui.widgets.input.TextInputState;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
-import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -22,22 +26,19 @@ import java.util.List;
 import java.util.Map;
 import launcher.Gradle.Project;
 import launcher.Gradle.Task;
-import org.jline.keymap.BindingReader;
-import org.jline.keymap.KeyMap;
-import org.jline.terminal.MouseEvent;
-import org.jline.terminal.Terminal;
-import org.jline.terminal.TerminalBuilder;
 
-public final class Launcher {
+public final class Launcher extends ToolkitApp {
   enum Page {
-    SIM("本地仿真"),
-    ROBOT("实车下载"),
-    CHECK("编译与检查");
+    SIM("本地仿真", "启动仿真"),
+    ROBOT("实车下载", "下载"),
+    CHECK("编译与检查", "开始编译");
 
     final String title;
+    final String action;
 
-    Page(String title) {
+    Page(String title, String action) {
       this.title = title;
+      this.action = action;
     }
   }
 
@@ -90,17 +91,16 @@ public final class Launcher {
   }
 
   private final Map<Row, String> values = new EnumMap<>(Row.class);
-  private final Terminal terminal;
-  private final Screen screen;
+  private final Screen screen = new Screen(this);
+  private final Thread cleanup = Thread.ofPlatform().unstarted(this::stopSimulation);
   private volatile Gradle job;
   private State state = State.PREVIEW;
   private Project project;
   private String notice = "";
-  private boolean exit;
   Page page = Page.SIM;
   Row focus = Row.DRIVER;
   boolean expanded;
-  String edit;
+  TextInputState edit;
 
   public static void main(String[] args) {
     try (var file =
@@ -112,129 +112,101 @@ public final class Launcher {
       if (lock == null) {
         throw new IllegalStateException("这个工程已经打开了工作台，请使用原来的窗口");
       }
-      openTerminal();
-    } catch (IOException | IllegalStateException error) {
+      new Launcher().run();
+    } catch (Exception error) {
       System.err.println("无法打开工作台  " + error.getMessage());
       System.exit(1);
     }
   }
 
-  private static void openTerminal() throws IOException {
-    try (var terminal =
-        TerminalBuilder.builder().system(true).provider("ffm").dumb(false).build()) {
-      new Launcher(terminal).run();
-    }
+  @Override
+  protected TuiConfig configure() {
+    return TuiConfig.builder()
+        .mouseCapture(true)
+        .bracketedPaste(true)
+        .tickRate(Duration.ofMillis(150))
+        .build();
   }
 
-  private Launcher(Terminal terminal) {
-    this.terminal = terminal;
-    screen = new Screen(terminal);
-  }
-
-  private void run() {
-    var saved = terminal.enterRawMode();
-    Thread cleanup = Thread.ofPlatform().unstarted(this::stopSimulation);
+  @Override
+  protected void onStart() {
     Runtime.getRuntime().addShutdownHook(cleanup);
-    try {
-      terminal.puts(enter_ca_mode);
-      terminal.puts(keypad_xmit);
-      terminal.puts(cursor_invisible);
-      terminal.trackMouse(Terminal.MouseTracking.Normal);
-      terminal.flush();
-      reloadProject();
-      eventLoop();
-    } finally {
-      stopSimulation();
-      terminal.trackMouse(Terminal.MouseTracking.Off);
-      terminal.puts(cursor_normal);
-      terminal.puts(keypad_local);
-      terminal.puts(exit_ca_mode);
-      terminal.flush();
-      terminal.setAttributes(saved);
-      Runtime.getRuntime().removeShutdownHook(cleanup);
-    }
+    runner().eventRouter().addGlobalHandler(this::handleEvent);
+    reloadProject();
   }
 
-  private void eventLoop() {
-    var input = new BindingReader(terminal.reader());
-    var bindings = keys();
-    while (!exit) {
-      if (state == State.RUNNING && job.finished) {
-        finishJob();
-        screen.invalidate();
-      }
-      screen.refresh(this, status(), job.outputVersion);
-
-      int next = input.peekCharacter(100);
-      if (next == -1) {
-        return;
-      }
-      if (next >= 0) {
-        readInput(input, bindings);
-        screen.invalidate();
-      }
-    }
+  @Override
+  protected void onStop() {
+    stopSimulation();
+    Runtime.getRuntime().removeShutdownHook(cleanup);
   }
 
-  private void readInput(BindingReader input, KeyMap<String> bindings) {
-    String key = input.readBinding(bindings);
-    if (key == null) {
-      exit = true;
-      return;
+  @Override
+  protected Element render() {
+    if (running() && job.finished) {
+      finishJob();
     }
-    String text = input.getLastBinding();
-    if (key.equals("mouse")) {
-      mouse(terminal.readMouseEvent(input::readCharacter, text));
-      return;
-    }
-    if (screen.tooSmall() && !key.equals("interrupt") && !key.equals("quit")) {
-      return;
-    }
-    handleKey(key, text);
+    return screen.draw(runner().tuiRunner().terminal().area(), status());
   }
 
-  private void handleKey(String key, String text) {
-    if (key.equals("interrupt")) {
-      exit = !running();
-      job.stopSimulation();
+  private EventResult handleEvent(Event event) {
+    switch (event) {
+      case MouseEvent mouse when mouse.kind() == MouseEventKind.SCROLL_UP -> screen.scroll(1);
+      case MouseEvent mouse when mouse.kind() == MouseEventKind.SCROLL_DOWN -> screen.scroll(-1);
+      case KeyEvent key when key.isCtrlC() && running() -> job.stopSimulation();
+      case KeyEvent key when key.isCtrlC() -> quit();
+      case KeyEvent key when key.isCharIgnoreCase('q') && edit == null && !running() -> quit();
+      case KeyEvent key when key.isPressOrRepeat() -> handleKey(key);
+      default -> {
+        return EventResult.UNHANDLED;
+      }
+    }
+    // 任务执行期间也要消费 Q 和 Ctrl+C，避免框架直接关闭工作台。
+    return EventResult.HANDLED;
+  }
+
+  private void handleKey(KeyEvent key) {
+    if (screen.tooSmall) {
       return;
     }
     if (edit != null) {
-      editNumber(key, text);
+      editNumber(key);
       return;
     }
-    switch (key) {
-      case "log" -> screen.toggleLog();
-      case "pgup" -> screen.scroll(1);
-      case "pgdown" -> screen.scroll(-1);
-      case "copy" -> copyLog();
-      case "enter" -> activate(focus);
-      default -> navigate(key, text);
+    if (key.isCharIgnoreCase('l')) {
+      screen.toggleLog();
+    } else if (key.isCharIgnoreCase('c')) {
+      copyLog();
+    } else if (key.code() == KeyCode.PAGE_UP) {
+      screen.scroll(1);
+    } else if (key.code() == KeyCode.PAGE_DOWN) {
+      screen.scroll(-1);
+    } else if (key.code() == KeyCode.ENTER) {
+      activate(focus);
+    } else if (!running()) {
+      navigate(key);
     }
   }
 
-  private void navigate(String key, String text) {
-    if (running()) {
-      return;
-    }
-    switch (key) {
-      case "quit" -> exit = true;
-      case "reload" -> reloadProject();
-      case "up" -> move(-1);
-      case "down" -> move(1);
-      case "left" -> cycle(focus, -1);
-      case "right" -> cycle(focus, 1);
-      case "text" -> typeOrSelectPage(text);
+  private void navigate(KeyEvent key) {
+    switch (key.code()) {
+      case UP -> move(-1);
+      case DOWN, TAB -> move(1);
+      case LEFT -> cycle(focus, -1);
+      case RIGHT -> cycle(focus, 1);
+      case CHAR -> typeOrSelectPage(key);
     }
   }
 
-  private void typeOrSelectPage(String text) {
-    if (focus.numeric() && text.matches("[0-9+.\\-]")) {
-      edit = text;
+  private void typeOrSelectPage(KeyEvent key) {
+    if (focus.numeric() && numericCharacter(key.codePoint())) {
+      edit = new TextInputState(key.string());
       return;
     }
-    if (text.matches("[123]")) {
-      page(Page.values()[Integer.parseInt(text) - 1]);
+    if (key.isCharIgnoreCase('r')) {
+      reloadProject();
+    } else if (key.codePoint() >= '1' && key.codePoint() <= '3') {
+      page(Page.values()[key.codePoint() - '1']);
     }
   }
 
@@ -249,7 +221,7 @@ public final class Launcher {
 
     focus = row;
     if (row.numeric()) {
-      edit = value(row);
+      edit = new TextInputState(value(row));
       return;
     }
     switch (row) {
@@ -280,33 +252,25 @@ public final class Launcher {
     select(row, choices.get(index));
   }
 
-  private void editNumber(String key, String text) {
-    switch (key) {
-      case "escape" -> edit = null;
-      case "clear" -> edit = "";
-      case "erase" -> edit = edit.substring(0, Math.max(0, edit.length() - 1));
-      case "enter", "up", "down" -> {
-        values.put(focus, edit);
-        edit = null;
-        preview();
-        int step = key.equals("up") ? -1 : 1;
-        move(step);
-      }
-      case "text" -> {
-        if (edit.length() < 32 && text.matches("[0-9+.\\-]")) {
-          edit += text;
-        }
-      }
-    }
+  private static boolean numericCharacter(int ch) {
+    return "0123456789.+-".indexOf(ch) >= 0;
   }
 
-  private void mouse(MouseEvent event) {
-    if (event.getType() == MouseEvent.Type.Wheel) {
-      int direction = event.getButton() == MouseEvent.Button.WheelUp ? 1 : -1;
-      screen.scroll(direction);
-    } else if (event.getType() == MouseEvent.Type.Pressed
-        && event.getButton() == MouseEvent.Button.Button1) {
-      screen.click(event.getX(), event.getY());
+  private void editNumber(KeyEvent key) {
+    if (key.hasCtrl() && key.isChar('u')) {
+      edit.clear();
+      return;
+    }
+    switch (key.code()) {
+      case ESCAPE -> edit = null;
+      case ENTER, TAB, UP, DOWN -> {
+        values.put(focus, edit.text());
+        edit = null;
+        preview();
+        int step = key.code() == KeyCode.UP ? -1 : 1;
+        move(step);
+      }
+      default -> TextEditing.handle(edit, key, ch -> edit.length() < 32 && numericCharacter(ch));
     }
   }
 
@@ -318,11 +282,15 @@ public final class Launcher {
 
   void select(Row row, String choice) {
     focus = row;
+    setChoice(row, choice);
+    preview();
+  }
+
+  private void setChoice(Row row, String choice) {
     values.put(row, choice);
     if (row == Row.WORLD && !choice.equals("practice")) {
       values.remove(Row.CLEARANCE);
     }
-    preview();
   }
 
   List<Row> rows() {
@@ -384,8 +352,12 @@ public final class Launcher {
     }
   }
 
+  private boolean fullBuild() {
+    return page == Page.CHECK && value(Row.SCOPE).equals("构建与测试");
+  }
+
   private Gradle selection() {
-    if (page == Page.CHECK && value(Row.SCOPE).equals("构建与测试")) {
+    if (fullBuild()) {
       return Gradle.build();
     }
     if (page == Page.CHECK) {
@@ -405,7 +377,11 @@ public final class Launcher {
     return Gradle.simulate(project, driver, value(Row.WORLD), pose, overrides());
   }
 
-  Map<String, String> overrides() {
+  long advancedCount() {
+    return ADVANCED_FIELDS.stream().filter(row -> !value(row).equals(row.initial)).count();
+  }
+
+  private Map<String, String> overrides() {
     var result = new HashMap<String, String>();
     result.put("wheelGrip", value(Row.GRIP));
     result.put("wheelWearMm", value(Row.WEAR));
@@ -458,13 +434,10 @@ public final class Launcher {
       notice = error.getMessage();
       return;
     }
-    if (!project.world().equals("practice")) {
-      values.remove(Row.CLEARANCE);
-    }
-    values.put(Row.WORLD, project.world());
-    values.put(Row.TARGET_WORLD, project.world());
-    values.put(Row.TEAM, project.team());
-    state = State.PREVIEW;
+    setChoice(Row.WORLD, project.world());
+    setChoice(Row.TARGET_WORLD, project.world());
+    setChoice(Row.TEAM, project.team());
+    preview();
   }
 
   private void stopSimulation() {
@@ -478,16 +451,10 @@ public final class Launcher {
     if (simulating()) {
       return "停止仿真";
     }
-    if (page == Page.SIM) {
-      return "启动仿真";
-    }
-    if (page == Page.ROBOT) {
-      return "下载";
-    }
-    if (value(Row.SCOPE).equals("构建与测试")) {
+    if (fullBuild()) {
       return "开始构建";
     }
-    return "开始编译";
+    return page.action;
   }
 
   private void preview() {
@@ -497,13 +464,10 @@ public final class Launcher {
   }
 
   private String status() {
-    if (running()) {
-      return job.status();
-    }
-    if (!notice.isEmpty()) {
+    if (!running() && !notice.isEmpty()) {
       return notice;
     }
-    if (state == State.RESULT) {
+    if (state != State.PREVIEW) {
       return job.status();
     }
     if (project == null) {
@@ -527,30 +491,6 @@ public final class Launcher {
     } catch (IllegalArgumentException error) {
       return List.of(error.getMessage());
     }
-  }
-
-  private static KeyMap<String> keys() {
-    var keys = new KeyMap<String>();
-    keys.setNomatch("text");
-    keys.setUnicode("text");
-    keys.setAmbiguousTimeout(100);
-    keys.bind("up", "\033[A", "\033OA");
-    keys.bind("down", "\033[B", "\033OB", "\t");
-    keys.bind("right", "\033[C", "\033OC");
-    keys.bind("left", "\033[D", "\033OD");
-    keys.bind("pgup", "\033[5~");
-    keys.bind("pgdown", "\033[6~");
-    keys.bind("enter", "\r", "\n");
-    keys.bind("escape", "\033");
-    keys.bind("interrupt", "\003");
-    keys.bind("erase", "\b", "\177");
-    keys.bind("clear", "\025");
-    keys.bind("log", "l", "L");
-    keys.bind("copy", "c", "C");
-    keys.bind("quit", "q", "Q");
-    keys.bind("reload", "r", "R");
-    keys.bind("mouse", "\033[M", "\033[<");
-    return keys;
   }
 
   private void copyLog() {

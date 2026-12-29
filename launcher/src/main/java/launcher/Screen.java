@@ -1,51 +1,41 @@
-// 按终端列宽排版任务和日志，选项过多时让焦点留在可见区域。
-// 点击区域跟随本次绘制，鼠标与键盘使用相同的选项和动作。
+// 用 TamboUI 组合工作台。可点击的内容直接绑定动作，控件随终端大小重新排版。
+// 表单跟随当前字段，日志单独翻页。换行只影响显示，复制仍取原文。
 package launcher;
 
-import java.util.ArrayList;
+import static dev.tamboui.toolkit.Toolkit.column;
+import static dev.tamboui.toolkit.Toolkit.row;
+import static dev.tamboui.toolkit.Toolkit.spacer;
+import static dev.tamboui.toolkit.Toolkit.text;
+
+import dev.tamboui.layout.Rect;
+import dev.tamboui.style.Overflow;
+import dev.tamboui.style.Style;
+import dev.tamboui.text.CharWidth;
+import dev.tamboui.toolkit.element.Element;
+import dev.tamboui.toolkit.elements.Column;
+import dev.tamboui.toolkit.elements.TextElement;
+import dev.tamboui.toolkit.event.EventResult;
+import dev.tamboui.widgets.input.TextAreaState;
 import java.util.List;
 import launcher.Launcher.Page;
 import launcher.Launcher.Row;
-import org.jline.terminal.Size;
-import org.jline.terminal.Terminal;
-import org.jline.utils.AttributedString;
-import org.jline.utils.AttributedStringBuilder;
-import org.jline.utils.AttributedStyle;
-import org.jline.utils.Display;
 
 final class Screen {
-  private static final AttributedStyle PLAIN = AttributedStyle.DEFAULT;
-  private static final AttributedStyle SELECTED = PLAIN.inverse().bold();
-  private static final AttributedStyle ACCENT = PLAIN.foreground(AttributedStyle.CYAN).bold();
+  private static final Style SELECTED = Style.EMPTY.reversed().bold();
+  private static final Style ACCENT = Style.EMPTY.cyan().bold();
 
-  private record Hit(int row, int from, int to, Runnable select) {}
-
-  private final Terminal terminal;
-  private final Display display;
-  private final List<Hit> targets = new ArrayList<>();
-  private final List<AttributedString> lines = new ArrayList<>();
-  private Size lastSize;
-  private String lastStatus;
-  private long lastOutputVersion;
+  private final Launcher app;
+  private final TextAreaState output = new TextAreaState();
+  private List<String> lastLog = List.of();
   private int width;
+  boolean tooSmall;
   private int logHeight;
   private int logEnd;
   private int totalLines;
-  private boolean locked;
   boolean open;
 
-  Screen(Terminal terminal) {
-    this.terminal = terminal;
-    display = new Display(terminal, true);
-  }
-
-  void click(int x, int y) {
-    for (var hit : targets) {
-      if (y == hit.row && x >= hit.from && x < hit.to) {
-        hit.select.run();
-        return;
-      }
-    }
+  Screen(Launcher app) {
+    this.app = app;
   }
 
   void toggleLog() {
@@ -58,227 +48,181 @@ final class Screen {
   }
 
   void scroll(int direction) {
-    if (!open) {
-      return;
+    if (open) {
+      int step = Math.max(1, logHeight - 1);
+      logEnd = Math.max(logHeight, Math.min(totalLines, logEnd) - step * direction);
     }
-    int step = Math.max(1, logHeight - 1);
-    logEnd = Math.max(logHeight, Math.min(totalLines, logEnd) - step * direction);
   }
 
-  boolean tooSmall() {
-    return terminal.getRows() < 12 || terminal.getColumns() < 44;
-  }
-
-  void invalidate() {
-    lastSize = null;
-  }
-
-  void refresh(Launcher app, String status, long outputVersion) {
-    var size = terminal.getSize();
-    boolean logChanged = open && outputVersion != lastOutputVersion;
-    if (size.equals(lastSize) && status.equals(lastStatus) && !logChanged) {
-      return;
+  Element draw(Rect area, String status) {
+    tooSmall = area.width() < 44 || area.height() < 12;
+    if (tooSmall) {
+      return text("请放大终端至 44 列、12 行");
     }
-    lastSize = size;
-    lastStatus = status;
-    lastOutputVersion = outputVersion;
-
-    width = Math.max(1, size.getColumns() - 1);
-    locked = app.running() || app.edit != null;
-    lines.clear();
-    targets.clear();
-    if (tooSmall()) {
-      add("请放大终端至 44 列、12 行");
-    } else {
-      draw(app, size.getRows(), status);
-    }
-    display.resize(size);
-    display.update(lines, -1);
-  }
-
-  private void draw(Launcher app, int height, String status) {
-    boolean sidebar = width >= 72 && height >= 18;
-    header(app, sidebar);
-
-    // 两条分隔线、状态栏和两行按键提示占五行，展开日志时给表单留三行。
-    int room = height - lines.size() - 5;
-    logHeight = open ? Math.min(Math.min(12, height / 3), room - 3) : 0;
-    form(app, room - logHeight, sidebar);
-    output(app, status);
-    help(app);
-  }
-
-  private void header(Launcher app, boolean sidebar) {
-    var title =
-        new AttributedStringBuilder().append(" >_ ", ACCENT).append("frc-2027  ", PLAIN.bold());
-    add(title.append("─".repeat(width - title.columnLength())));
-    if (sidebar) {
-      return;
-    }
-    var nav = new AttributedStringBuilder();
-    for (Page page : Page.values()) {
-      tab(nav, app, page);
-    }
-    add(nav);
-  }
-
-  private void output(Launcher app, String status) {
+    width = area.width() - 1;
+    boolean sidebar = width >= 72 && area.height() >= 18;
     String divider = "─".repeat(width);
-    add(divider);
-    var summary = new AttributedStringBuilder();
+    var title =
+        row(text(" >_ ").style(ACCENT), text("frc-2027  ").bold(), text(divider).fill(), spacer(1));
+    var page = column(title.length(1));
+    if (!sidebar) {
+      page.add(row(tab(Page.SIM), tab(Page.ROBOT), tab(Page.CHECK)).length(1));
+    }
+
+    // 固定行包括标题、两条分隔线、状态栏和两行按键提示。窄屏导航再占一行。
+    int room = area.height() - (sidebar ? 6 : 7);
+    logHeight = open ? Math.min(Math.min(12, area.height() / 3), room - 3) : 0;
+    page.add(body(room - logHeight, sidebar));
     String label = open ? " ▾ Gradle 输出  L " : " ▸ Gradle 输出  L ";
-    link(summary, label, PLAIN.bold(), this::toggleLog);
-    add(summary.append("  ").append(status));
+    page.add(
+        text(divider),
+        row(link(label, this::toggleLog).bold(), text("  " + status).fill()).length(1));
     if (open) {
-      logs(app.log());
+      page.add(logs().length(logHeight));
     }
-    add(divider);
+    page.add(text(divider), text(help()), text(detail()));
+    return page;
   }
 
-  private void help(Launcher app) {
+  private Element body(int height, boolean sidebar) {
+    if (!sidebar) {
+      return form(height, width).length(height);
+    }
+    var menu =
+        column(spacer(1), tab(Page.SIM), spacer(1), tab(Page.ROBOT), spacer(1), tab(Page.CHECK));
+    var divider = text("│ \n".repeat(height)).length(2);
+    return row(menu.length(18), divider, form(height, width - 20).fill()).length(height);
+  }
+
+  private String help() {
     if (app.edit != null) {
-      hint(" 输入数值    Enter 完成    Esc 取消    Ctrl+U 清空", " Enter 完成   Esc 取消   Ctrl+U 清空");
-    } else if (app.simulating()) {
-      hint(" Enter 停止仿真    L 收放输出", " L 收放输出");
-    } else if (app.running()) {
-      add(" L 收放输出");
-    } else {
-      hint(" ↑↓ 移动   ←→ 选择   Enter 确定   Q 退出   R 重读工程", " ↑↓ 移动  ←→ 选  Enter 确定  Q 退  R 重读");
+      return hint(" 输入数值    Enter 完成    Esc 取消    Ctrl+U 清空", " Enter 完成   Esc 取消   Ctrl+U 清空");
     }
+    if (app.simulating() && width >= 55) {
+      return " Enter 停止仿真    L 收放输出";
+    }
+    if (app.running()) {
+      return " L 收放输出";
+    }
+    return hint(" ↑↓ 移动   ←→ 选择   Enter 确定   Q 退出   R 重读工程", " ↑↓ 移动  ←→ 选  Enter 确定  Q 退  R 重读");
+  }
 
+  private String hint(String wide, String narrow) {
+    if (width < 55) {
+      return narrow;
+    }
+    return wide;
+  }
+
+  private String detail() {
     if (open) {
-      add(" PgUp/PgDn 翻页    C 复制    " + Math.min(logEnd, totalLines) + " / " + totalLines);
-    } else if (app.focus.numeric() && app.edit == null) {
-      add(" 直接键入替换数值，回车编辑原值");
-    } else {
-      add("");
+      return " PgUp/PgDn 翻页    C 复制    " + Math.min(logEnd, totalLines) + " / " + totalLines;
     }
-  }
-
-  private void hint(String full, String compact) {
-    String text = width < 55 ? compact : full;
-    add(text);
-  }
-
-  private void form(Launcher app, int room, boolean sidebar) {
-    var rows = app.rows();
-    int lastStart = Math.max(0, rows.size() - room);
-    int nextRow = Math.clamp(rows.indexOf(app.focus) - room / 2, 0, lastStart);
-    int spacing = room >= rows.size() * 2 + 1 ? 2 : 1;
-    int nextLine = rows.size() < room ? 1 : 0;
-    for (int y = 0; y < room; y++) {
-      var line = new AttributedStringBuilder();
-      if (sidebar) {
-        sidebar(line, app, y);
-      }
-      if (y == nextLine && nextRow < rows.size()) {
-        field(line, app, rows.get(nextRow));
-        nextRow++;
-        nextLine += spacing;
-      }
-      add(line);
+    if (app.focus.numeric() && app.edit == null) {
+      return " 直接键入替换数值，回车编辑原值";
     }
+    return "";
   }
 
-  private void sidebar(AttributedStringBuilder line, Launcher app, int y) {
-    var pages = Page.values();
-    if (y % 2 == 1 && y / 2 < pages.length) {
-      tab(line, app, pages[y / 2]);
-    }
-    pad(line, 18);
-    line.append("│ ");
-  }
-
-  private void tab(AttributedStringBuilder line, Launcher app, Page page) {
-    var style = page == app.page ? SELECTED : PLAIN;
+  private Element tab(Page page) {
     String title = " " + (page.ordinal() + 1) + " " + page.title + " ";
-    line.append(" ");
-    option(line, title, style, () -> app.page(page));
+    var style = page == app.page ? SELECTED : Style.EMPTY;
+    return row(spacer(1), option(title, () -> app.page(page)).style(style));
   }
 
-  private void field(AttributedStringBuilder line, Launcher app, Row row) {
-    boolean focused = row == app.focus;
-    var style = focused ? ACCENT : PLAIN;
+  private Column form(int height, int available) {
+    var rows = app.rows();
+    int first =
+        Math.clamp(rows.indexOf(app.focus) - height / 2, 0, Math.max(0, rows.size() - height));
+    var form = column();
+    if (height > rows.size()) {
+      form.add(spacer(1));
+    }
+    boolean spaced = height >= rows.size() * 2 + 1;
+    for (var item : rows.subList(first, Math.min(first + height, rows.size()))) {
+      form.add(field(item, available));
+      if (spaced) {
+        form.add(spacer(1));
+      }
+    }
+    return form;
+  }
+
+  private Element field(Row item, int available) {
+    boolean focused = item == app.focus;
+    var style = focused ? ACCENT : Style.EMPTY;
     String marker = focused ? " > " : "   ";
-    line.append(marker, style);
-
-    if (row == Row.ACTION) {
-      action(line, app);
-      return;
+    var line = row(text(marker).style(style)).length(1);
+    if (item == Row.ACTION) {
+      return line.add(action());
     }
-    if (row == Row.ADVANCED || row == Row.RESET) {
-      String title = row == Row.ADVANCED ? advancedTitle(app) : row.label;
-      option(line, title, PLAIN.bold(), () -> app.activate(row));
-      return;
+    if (item == Row.ADVANCED || item == Row.RESET) {
+      String title = item == Row.ADVANCED ? advancedTitle() : item.label;
+      return line.add(option(title, () -> app.activate(item)).bold());
     }
-
-    int valueColumn = line.columnLength() + 12;
-    line.append(row.label, style);
-    pad(line, valueColumn);
-    if (row.numeric()) {
-      number(line, app, row, style);
-    } else {
-      choices(line, app, row);
+    int labelWidth = Math.max(12, CharWidth.of(item.label) + 1);
+    line.add(text(item.label).style(style).length(labelWidth));
+    if (item.numeric()) {
+      return line.add(number(item, style));
     }
+    return line.add(choices(item, available - 3 - labelWidth));
   }
 
-  private void action(AttributedStringBuilder line, Launcher app) {
+  private Element action() {
     String title = "  " + app.action() + "  ";
-    if (locked && !app.simulating()) {
-      line.append(title, PLAIN.faint());
-      return;
+    if (locked() && !app.simulating()) {
+      return text(title).dim();
     }
-    link(line, title, SELECTED, () -> app.activate(Row.ACTION));
+    return link(title, () -> app.activate(Row.ACTION)).style(SELECTED);
   }
 
-  private static String advancedTitle(Launcher app) {
+  private String advancedTitle() {
     String arrow = app.expanded ? "▾ " : "▸ ";
     String title = arrow + Row.ADVANCED.label;
-    int count = app.overrides().size();
-    if (count == 0) {
-      return title;
+    long count = app.advancedCount();
+    if (count > 0) {
+      title += "  " + count + " 项已修改";
     }
-    return title + "  " + count + " 项已修改";
+    return title;
   }
 
-  private void number(AttributedStringBuilder line, Launcher app, Row row, AttributedStyle style) {
-    String text = app.value(row);
-    if (row == app.focus && app.edit != null) {
-      text = app.edit + "▏";
-      style = SELECTED;
-    } else if (text.isEmpty()) {
-      text =
-          switch (row) {
+  private Element number(Row item, Style style) {
+    if (item == app.focus && app.edit != null) {
+      var input = new StringBuilder(app.edit.text()).insert(app.edit.cursorPosition(), '▏');
+      return text(" " + input + " ").style(SELECTED.underlined());
+    }
+    String value = app.value(item);
+    if (value.isEmpty()) {
+      value =
+          switch (item) {
             case X, Y, YAW -> "输入数值";
             default -> "默认";
           };
     }
-    option(line, " " + text + " ", style.underline(), () -> app.activate(row));
+    return option(" " + value + " ", () -> app.activate(item)).style(style.underlined());
   }
 
-  private void choices(AttributedStringBuilder line, Launcher app, Row row) {
-    var choices = app.choices(row);
+  private Element choices(Row item, int available) {
+    var choices = app.choices(item);
     if (choices.isEmpty()) {
-      line.append(" …");
-      return;
+      return text(" …");
     }
-    int needed = 0;
+    String current = app.value(item);
+    int needed = choices.stream().mapToInt(choice -> CharWidth.of(label(choice)) + 2).sum();
+    if (needed > available) {
+      Runnable next = () -> app.cycle(item, 1);
+      return row(
+          option(" ‹ ", () -> app.cycle(item, -1)).style(ACCENT),
+          option(" " + label(current) + " ", next).underlined(),
+          option(" › ", next).style(ACCENT));
+    }
+    var selected = app.focus == item ? SELECTED : Style.EMPTY.bold().underlined();
+    var buttons = row();
     for (var choice : choices) {
-      needed += new AttributedString(label(choice)).columnLength() + 2;
+      var style = choice.equals(current) ? selected : Style.EMPTY;
+      buttons.add(option(" " + label(choice) + " ", () -> app.select(item, choice)).style(style));
     }
-    String current = app.value(row);
-    if (needed + line.columnLength() > width) {
-      Runnable next = () -> app.cycle(row, 1);
-      option(line, " ‹ ", ACCENT, () -> app.cycle(row, -1));
-      option(line, " " + label(current) + " ", PLAIN.underline(), next);
-      option(line, " › ", ACCENT, next);
-      return;
-    }
-    var selected = app.focus == row ? SELECTED : PLAIN.bold().underline();
-    for (var choice : choices) {
-      var style = current.equals(choice) ? selected : PLAIN;
-      option(line, " " + label(choice) + " ", style, () -> app.select(row, choice));
-    }
+    return buttons;
   }
 
   private static String label(String id) {
@@ -288,69 +232,46 @@ final class Screen {
     return id;
   }
 
-  private void option(
-      AttributedStringBuilder line, String text, AttributedStyle style, Runnable click) {
-    if (locked) {
-      line.append(text, style);
-    } else {
-      link(line, text, style, click);
-    }
+  private boolean locked() {
+    return app.running() || app.edit != null;
   }
 
-  private void link(
-      AttributedStringBuilder line, String text, AttributedStyle style, Runnable click) {
-    int from = line.columnLength();
-    line.append(text, style);
-    targets.add(new Hit(lines.size(), from, line.columnLength(), click));
+  private TextElement option(String title, Runnable select) {
+    if (locked()) {
+      return text(title);
+    }
+    return link(title, select);
   }
 
-  private void logs(List<String> output) {
-    var wrapped = new ArrayList<AttributedString>();
-    int columns = width - 2;
-    for (String line : output) {
-      if (line.startsWith("$ ")) {
-        wrapCommand(wrapped, line, columns);
-      } else {
-        wrapped.addAll(new AttributedString(line).columnSplitLength(columns));
-      }
-    }
+  private static TextElement link(String title, Runnable click) {
+    return text(title)
+        .onMouseEvent(
+            event -> {
+              if (!event.isPress() || !event.isLeftButton()) {
+                return EventResult.UNHANDLED;
+              }
+              click.run();
+              return EventResult.HANDLED;
+            });
+  }
 
+  private Column logs() {
+    var lines = app.log();
+    if (!lines.equals(lastLog)) {
+      output.setText(String.join("\n", lines));
+      lastLog = lines;
+    }
+    var wrapped = output.computeDisplayRows(width - 2, Overflow.WRAP_WORD);
     totalLines = wrapped.size();
     if (logEnd >= totalLines) {
       follow();
     }
     int end = Math.min(totalLines, logEnd);
-    int start = Math.max(0, end - logHeight);
-    for (var line : wrapped.subList(start, end)) {
-      add(" " + line);
+    var panel = column();
+    for (var part : wrapped.subList(Math.max(0, end - logHeight), end)) {
+      var line = lines.get(part.logicalRow());
+      panel.add(text(" " + line.substring(part.startCol(), part.endCol())));
     }
-    for (int i = end - start; i < logHeight; i++) {
-      add("");
-    }
-  }
-
-  // 只在显示时按参数折行，复制时仍保留原始命令。
-  private static void wrapCommand(List<AttributedString> lines, String command, int columns) {
-    var line = new AttributedStringBuilder();
-    for (var token : command.split(" ")) {
-      if (line.columnLength() + token.length() + 1 > columns) {
-        lines.addAll(line.columnSplitLength(columns));
-        line = new AttributedStringBuilder();
-      }
-      line.append(token).append(" ");
-    }
-    lines.addAll(line.columnSplitLength(columns));
-  }
-
-  private static void pad(AttributedStringBuilder line, int col) {
-    line.append(" ".repeat(Math.max(1, col - line.columnLength())));
-  }
-
-  private void add(String line) {
-    add(new AttributedStringBuilder().append(line));
-  }
-
-  private void add(AttributedStringBuilder line) {
-    lines.add(line.columnSubSequence(0, width));
+    return panel;
   }
 }

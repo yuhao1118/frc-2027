@@ -1,6 +1,6 @@
 # 学生用的 Gradle 工作台
 
-2026-12-29 · Full · **已批准实施**。Yuhao 确认项目内终端界面（TUI），两个平台共用一个 `launcher/Launcher.sh`。批准本方案、实施计划、隔离验收及提交分支并发起 PR。合并、发布、真实下载和操控机器人仍需另行授权。
+2026-12-29 · Full · **已批准实施**。两个平台共用 `launcher/Launcher.sh`。Yuhao 已批准在原工作区和 PR #35 内使用 TamboUI Toolkit 实现终端界面（TUI），保持界面和行为，按原计划实施、隔离验收并更新分支。合并、发布、真实下载和操控机器人仍需另行授权。
 
 [调研和实测](research.md) · [目录和调用链](plan.md) · [实施任务](tasks.md) · [验收计划](test-plan.md) · [本轮结果](report.md)
 
@@ -69,4 +69,4 @@
 
 ## 已确认的取舍
 
-使用 JLine 4 和一份由维护者构建、随克隆交付的 JAR。学生只打开一个脚本，首次可能要选择打开方式，维护者改启动器后需重建 JAR。Windows 的 Git Bash 与 JLine 能否直接交互仍需实测。平台与证据边界见[验收报告](report.md)。
+使用 TamboUI Toolkit 和一份由维护者构建、随克隆交付的 JAR。学生只打开一个脚本，首次可能要选择打开方式，维护者改启动器后需重建 JAR。Windows 的 Git Bash 与终端后端能否直接交互仍需实测。平台与证据边界见[验收报告](report.md)。

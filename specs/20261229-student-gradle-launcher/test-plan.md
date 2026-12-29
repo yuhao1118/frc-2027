@@ -42,14 +42,16 @@ F8 · 先运行 `./gradlew -p launcher test`。对 `gui` 和 `ds` 分别走同�
 
 ## 分发和工程定位
 
-- F7 · 按[目录](plan.md#预计改动)检查 Git 模式、LF 与忽略规则。唯一公开入口是 `Launcher.sh`。仅正式 `lib/launcher.jar` 随源码交付。核对 JLine 提供者和许可，锁、本地 build 与缓存不跟踪。
+- F7 · 按[目录](plan.md#预计改动)检查 Git 模式、LF 与忽略规则。唯一公开入口是 `Launcher.sh`。仅正式 `lib/launcher.jar` 随源码交付。核对 Toolkit、Panama 提供者和许可，锁、本地 build 与缓存不跟踪。
 - F7 · 维护者重建通用包并在两平台用同一份文件走入口。正式提交前验证隔离副本，获准提交后再验证新克隆。检查文件关联、系统拦截和原生终端，不绕开系统保护。
 - F7 · 两份同名工程从工程外打开，核对命令路径、工作目录和产物属于入口所在工程。移走脚本或 Wrapper 时明确报错。换年度图复用现有配置，无须改工作台。
+
+用迁移前后的交付包在相同终端尺寸下对照正文、反色、焦点和命令预览。验证缩放后仍可操作、鼠标点选、编辑状态、任务中 Q 和 Ctrl+C、下载按钮长按、日志翻页和输出刷新。
 
 ## 配置和回归
 
 - F2 · 按[换季步骤](../../src/main/deploy/README.md#动态寻路和地图)核对版型、地图、几何。缺 navgrid、缺练习布局、虚构年份和未接入车型不能成为选项。默认场地改动后可重新查询。
-- F6 · `-I launcher/query/options.gradle :launcherInfo` 只在单次查询有效。普通 `tasks --all` 不变。原命令不依赖启动器包。机器人 JAR 无启动器、查询、JLine 或仿真服务。核对学生文档、维护步骤、个人布局和最终差异。
+- F6 · `-I launcher/query/options.gradle :launcherInfo` 只在单次查询有效。普通 `tasks --all` 不变。原命令不依赖启动器包。机器人 JAR 无启动器、查询、TamboUI、JLine 或仿真服务。核对学生文档、维护步骤、个人布局和最终差异。
 - 按[测试分级](../../docs/guidance/development.md#改动后跑哪些测试)在确认端口空闲后分别执行。Windows 使用已有 `gradlew.bat`。
 
 ```sh

@@ -12,7 +12,8 @@ repositories {
 }
 
 dependencies {
-    implementation 'org.jline:jline:4.7.1'
+    implementation 'dev.tamboui:tamboui-toolkit:0.7.0'
+    runtimeOnly 'dev.tamboui:tamboui-panama-backend:0.7.0'
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.1'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
@@ -26,8 +27,8 @@ jar {
         attributes 'Main-Class': 'launcher.Launcher'
     }
 
-    // 保留 JLine 的终端定义和提供者描述，入口清单只用本工程的。
+    // 通过 ServiceLoader 加载终端后端。合并到同一类路径后不用各模块的描述符。
     from({ configurations.runtimeClasspath.collect { zipTree(it) } }) {
-        exclude 'META-INF/MANIFEST.MF'
+        exclude 'META-INF/MANIFEST.MF', '**/module-info.class'
     }
 }
