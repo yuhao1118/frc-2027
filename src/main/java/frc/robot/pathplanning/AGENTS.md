@@ -7,7 +7,7 @@
 | 已知净空的直接对位 | [directDriveToPose(goal)](commands/DirectDriveToPose.java) | 传入已换边的目标，按需配置 `withApproachMeters` 和 `withManualOverride`。到位后保持，灯效读 `atGoal()` |
 | 沿线进退 | [directDriveAlongLine(target)](commands/DirectDriveAlongLine.java) | 调用 `withDriverInput(controls::driveRequest)`，驾驶员控制进退。缺少输入源时启动即记录 FAULT 并停车 |
 | 实时绕障到单点 | [pathfindToPose(goal)](commands/PathfindToPose.java) | [单点 Auto](../opmode/auto/PracticeNavigateToGoalOpMode.java) 和 [Back](../controls/ControlBindings.java) 共用 [Goal](../field/FieldConstants.java)。Back 配置 `withManualOverride` |
-| 连续通过有序门 | [pathfindThroughPoses(points)](commands/PathfindThroughPoses.java) | [三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 读取编辑点。仅在训练场按 [FieldConstants](../field/FieldConstants.java) 桩位计算切向并用 `requireClearance` 增加净空检查 |
+| 连续通过有序门 | [pathfindThroughPoses(points)](commands/PathfindThroughPoses.java) | [三桩 Auto](../opmode/auto/PracticeThreePostOpMode.java) 读取编辑点。在所有场地按 [FieldConstants](../field/FieldConstants.java) 桩位计算切向并用 `requireClearance` 增加净空检查 |
 
 两种寻路命令用 `logAs(name, source)` 标明任务名和入口，用 `onlyWhile(condition)` 提供每拍检查的任务许可。省略条件时仍检查急停、定位、地图与运动边界。赛季目标、驾驶员意图、联盟和 FMS 条件留在调用处。
 

@@ -1,5 +1,5 @@
 // 启动时恢复或选定布局，按同一场地选图。坏图保留原因，布局仍可用于定位。
-// Choreo 按本场尺寸换边，关闭时恢复原变换。
+// Choreo 按本场尺寸换边，每次启动设置一次。
 package frc.robot.field;
 
 import choreo.util.ChoreoAllianceFlipUtil;
@@ -20,18 +20,16 @@ import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.system.Filesystem;
 
-public final class FieldAssembly implements AutoCloseable {
+public final class FieldAssembly {
   private static final String FILE = "pathplanner/navgrid.json";
   private final FieldDefinition definition;
   private final Field field;
-  private final Flipper previous;
 
   FieldAssembly(Startup inputs) {
     definition = inputs.definition;
     field = inputs.field;
     double length = field.getFieldLength();
     double width = field.getFieldWidth();
-    previous = ChoreoAllianceFlipUtil.getFlipper();
     var flipper =
         switch (definition) {
           case CRESCENDO -> Flipper.mirroredX(length, width);
@@ -73,7 +71,8 @@ public final class FieldAssembly implements AutoCloseable {
     public void fromLog(LogTable table) {
       definition = FieldDefinition.forWorld(table.get("World", ""));
       if (!definition.layoutId().equals(table.get("LayoutId", ""))) {
-        throw new IllegalArgumentException("Field/LayoutId 与场地不符 " + definition.world());
+        throw new IllegalArgumentException(
+            "Field/LayoutId does not match world " + definition.world());
       }
 
       // Jsonb 解码不会把原文存回 Field，回放重记时仍用源日志的字符串。
@@ -82,7 +81,7 @@ public final class FieldAssembly implements AutoCloseable {
       try {
         decoded = Jsonb.instance().type(Field.class).fromJson(json);
       } catch (RuntimeException error) {
-        throw new IllegalArgumentException("Field/Definition 无法解析", error);
+        throw new IllegalArgumentException("Failed to parse Field/Definition", error);
       }
       field = definition.checked(decoded);
     }
@@ -116,7 +115,7 @@ public final class FieldAssembly implements AutoCloseable {
       try (var source = FieldAssembly.class.getResourceAsStream(resource)) {
         json = Files.readString(path);
         if (source == null) {
-          readError = "缺少包内原图 " + resource;
+          readError = "Missing bundled map " + resource;
           return;
         }
         matched = json.equals(new String(source.readAllBytes(), StandardCharsets.UTF_8));
@@ -132,7 +131,7 @@ public final class FieldAssembly implements AutoCloseable {
       return NavigationGrid.unavailable(context + inputs.readError);
     }
     if (!inputs.matched) {
-      return NavigationGrid.unavailable(context + "部署图与原图不符");
+      return NavigationGrid.unavailable(context + "Deployed map does not match bundled map");
     }
 
     try {
@@ -149,10 +148,5 @@ public final class FieldAssembly implements AutoCloseable {
 
   public Field field() {
     return field;
-  }
-
-  @Override
-  public void close() {
-    ChoreoAllianceFlipUtil.setFlipper(previous);
   }
 }

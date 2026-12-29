@@ -120,7 +120,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ### 实时寻路
 
-`RobotContainer.create` 创建一个 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java)，一次绑定 Drive、PoseState、场地、规划器与时钟。OpMode 和手柄绑定从同一实例按目标创建命令，各自配置本趟许可、接管和日志来源。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 直接使用 [FieldConstants.GOAL](src/main/java/frc/robot/field/FieldConstants.java)。两项练习 Auto 要求蓝方且未接入 FMS。Back 要求蓝方。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 构造时读取 Choreo 门序。选了训练场才按 FieldConstants 的桩位推导过门方向并检查软桩净空。四场都能预览。地图不可用时，命令在搜索前停车。
+`RobotContainer.create` 创建一个 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java)，一次绑定 Drive、PoseState、场地、规划器与时钟。OpMode 和手柄绑定从同一实例按目标创建命令，各自配置本趟许可、接管和日志来源。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 直接使用 [FieldConstants.GOAL](src/main/java/frc/robot/field/FieldConstants.java)。两项练习 Auto 要求蓝方且未接入 FMS。Back 要求蓝方。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 构造时读取 Choreo 门序。四场都按 FieldConstants 的桩位推导过门方向并检查软桩净空，都能预览。地图不可用时，命令在搜索前停车。
 
 [NavigationGrid](src/main/java/frc/robot/pathplanning/input/NavigationGrid.java) 解析格图，回答点和线段是否碰到禁行格。GridSearch 用它准备搜索，RoutePlanner 核对路径，MotionChecks 核对起步和跟随。[底盘响应试验](src/main/java/frc/robot/commands/drive/DriveResponse.java) 直接检查起步走廊，不发起搜索。
 

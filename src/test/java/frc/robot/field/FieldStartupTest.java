@@ -1,11 +1,10 @@
-// 开局从原生 Field JSON 恢复完整布局，版型不符时拒绝换边。
-// 训练版核对物理标签、场地尺寸及原生变换关闭后的隔离。
+// 开局从原生 Field JSON 恢复完整布局，核对日志中的场地和版型 ID。
+// 核对物理标签、场地尺寸和各场地的换边方式。
 package frc.robot.field;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 import choreo.trajectory.SwerveSample;
-import choreo.util.ChoreoAllianceFlipUtil;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import frc.robot.field.FieldAssembly.Startup;
@@ -24,8 +23,7 @@ import org.wpilib.math.geometry.Rotation2d;
 
 class FieldStartupTest {
   @Test
-  void recordedWorldAndFenceMustAgreeBeforeChangingFlipper() {
-    var prior = ChoreoAllianceFlipUtil.getFlipper();
+  void replayRequiresMatchingLayoutIdAndValidField() {
     var input = new Startup();
     input.read(FieldDefinition.forWorld("2025"));
     var table = new LogTable(0);
@@ -37,20 +35,11 @@ class FieldStartupTest {
     assertEquals(input.field.getJson(), table.get("Definition", ""));
     assertEquals(Fields.FRC_2025_REEFSCAPE_WELDED.name(), replay.definition.layoutId());
 
-    var wrongSize = JsonParser.parseString(input.field.getJson()).getAsJsonObject();
-    wrongSize.getAsJsonObject("field-dimensions").addProperty("length", 16);
     var emptyTags = JsonParser.parseString(input.field.getJson()).getAsJsonObject();
     emptyTags.add("field-tags", new JsonArray());
 
     for (var invalid :
-        List.of(
-            Fields.FRC_2025_REEFSCAPE_ANDY_MARK.getJson(),
-            wrongSize.toString(),
-            emptyTags.toString(),
-            "wpilib=FRC_2025_REEFSCAPE_WELDED",
-            "",
-            "null",
-            "{}")) {
+        List.of(emptyTags.toString(), "wpilib=FRC_2025_REEFSCAPE_WELDED", "", "null", "{}")) {
       table.put("Definition", invalid);
       assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
     }
@@ -61,7 +50,6 @@ class FieldStartupTest {
     input.toLog(table);
     table.put("LayoutId", "FRC_2025_REEFSCAPE_ANDY_MARK");
     assertThrows(IllegalArgumentException.class, () -> replay.fromLog(table));
-    assertSame(prior, ChoreoAllianceFlipUtil.getFlipper());
   }
 
   @Test
@@ -126,7 +114,6 @@ class FieldStartupTest {
 
   @Test
   void historicalLayoutsRestoreTheRobotAndWheelForcesAcrossBothSides() {
-    var original = ChoreoAllianceFlipUtil.getFlipper();
     var blue =
         new SwerveSample(
             1, 2, 1, .4, 2, 3, .7, 4, 5, .6, new double[] {1, 2, 3, 4}, new double[] {5, 6, 7, 8});
@@ -139,67 +126,57 @@ class FieldStartupTest {
       var definition = FieldDefinition.forWorld(season.season);
       assertEquals(season.name(), definition.layoutId());
 
-      try (var loaded = NavigationFixture.layout(season.season)) {
-        var field = loaded.field();
-        var red = blue.flipped();
-        var preview = FieldTransforms.forAlliance(blue.getPose(), true);
+      var field = NavigationFixture.layout(season.season).field();
+      var red = blue.flipped();
+      var preview = FieldTransforms.forAlliance(blue.getPose(), true);
 
-        assertEquals(field.getFieldLength() - 2, red.x, 1e-9);
-        assertEquals(preview, red.getPose());
-        assertEquals(-2, red.vx, 1e-9);
+      assertEquals(field.getFieldLength() - 2, red.x, 1e-9);
+      assertEquals(preview, red.getPose());
+      assertEquals(-2, red.vx, 1e-9);
 
-        if (season == Fields.FRC_2024_CRESCENDO) {
-          assertEquals(1, red.y, 1e-9);
-          assertEquals(3, red.vy, 1e-9);
-          assertEquals(-.7, red.omega, 1e-9);
-          assertEquals(Math.PI - .4, preview.getRotation().getRadians(), 1e-9);
-          assertArrayEquals(new double[] {-2, -1, -4, -3}, red.moduleForcesX());
-          assertArrayEquals(new double[] {6, 5, 8, 7}, red.moduleForcesY());
-        } else {
-          assertEquals(field.getFieldWidth() - 1, red.y, 1e-9);
-          assertEquals(-3, red.vy, 1e-9);
-          assertEquals(.7, red.omega, 1e-9);
-          assertEquals(
-              0, preview.getRotation().minus(new Rotation2d(.4 + Math.PI)).getRadians(), 1e-9);
-          assertArrayEquals(new double[] {-1, -2, -3, -4}, red.moduleForcesX());
-          assertArrayEquals(new double[] {-5, -6, -7, -8}, red.moduleForcesY());
-        }
-
-        var restored = red.flipped();
-
-        assertEquals(blue.getPose(), restored.getPose());
-        assertArrayEquals(blue.moduleForcesX(), restored.moduleForcesX());
-        assertArrayEquals(blue.moduleForcesY(), restored.moduleForcesY());
+      if (season == Fields.FRC_2024_CRESCENDO) {
+        assertEquals(1, red.y, 1e-9);
+        assertEquals(3, red.vy, 1e-9);
+        assertEquals(-.7, red.omega, 1e-9);
+        assertEquals(Math.PI - .4, preview.getRotation().getRadians(), 1e-9);
+        assertArrayEquals(new double[] {-2, -1, -4, -3}, red.moduleForcesX());
+        assertArrayEquals(new double[] {6, 5, 8, 7}, red.moduleForcesY());
+      } else {
+        assertEquals(field.getFieldWidth() - 1, red.y, 1e-9);
+        assertEquals(-3, red.vy, 1e-9);
+        assertEquals(.7, red.omega, 1e-9);
+        assertEquals(
+            0, preview.getRotation().minus(new Rotation2d(.4 + Math.PI)).getRadians(), 1e-9);
+        assertArrayEquals(new double[] {-1, -2, -3, -4}, red.moduleForcesX());
+        assertArrayEquals(new double[] {-5, -6, -7, -8}, red.moduleForcesY());
       }
 
-      assertSame(original, ChoreoAllianceFlipUtil.getFlipper());
+      var restored = red.flipped();
+
+      assertEquals(blue.getPose(), restored.getPose());
+      assertArrayEquals(blue.moduleForcesX(), restored.moduleForcesX());
+      assertArrayEquals(blue.moduleForcesY(), restored.moduleForcesY());
     }
   }
 
   @Test
-  void practiceUsesBlueCoordinatesAndRestoresPreviousTransform() {
-    var prior = ChoreoAllianceFlipUtil.getFlipper();
+  void practiceUsesBlueCoordinatesAndRotatesAroundFieldCenter() {
+    var field = NavigationFixture.practiceLayout().field();
 
-    try (var scene = NavigationFixture.practiceLayout()) {
-      var field = scene.field();
+    assertEquals(14, field.getTags().size());
+    assertEquals(16.518, field.getFieldLength());
+    assertEquals(8.043, field.getFieldWidth());
 
-      assertEquals(14, field.getTags().size());
-      assertEquals(16.518, field.getFieldLength());
-      assertEquals(8.043, field.getFieldWidth());
+    var post = field.getTagPose(3).orElseThrow();
 
-      var post = field.getTagPose(3).orElseThrow();
+    assertEquals(7.9, post.getX());
+    assertEquals(3.35, post.getY());
+    assertEquals(.9, post.getZ());
+    assertEquals(Math.PI, post.getRotation().getZ(), 1e-9);
 
-      assertEquals(7.9, post.getX());
-      assertEquals(3.35, post.getY());
-      assertEquals(.9, post.getZ());
-      assertEquals(Math.PI, post.getRotation().getZ(), 1e-9);
+    var red = FieldTransforms.forAlliance(new Pose2d(2, 1, Rotation2d.ZERO), true);
 
-      var red = FieldTransforms.forAlliance(new Pose2d(2, 1, Rotation2d.ZERO), true);
-
-      assertEquals(14.518, red.getX(), 1e-8);
-      assertEquals(7.043, red.getY(), 1e-8);
-    }
-
-    assertSame(prior, ChoreoAllianceFlipUtil.getFlipper());
+    assertEquals(14.518, red.getX(), 1e-8);
+    assertEquals(7.043, red.getY(), 1e-8);
   }
 }

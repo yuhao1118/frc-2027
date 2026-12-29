@@ -211,6 +211,7 @@ public final class RobotContainer implements AutoCloseable {
             layout.field());
       }
 
+      var fieldDefinition = layout.definition();
       var grid = layout.loadGrid(mode);
       var model = drive.driveModel();
       var config =
@@ -232,7 +233,7 @@ public final class RobotContainer implements AutoCloseable {
               drive,
               controls,
               vision,
-              layout.definition(),
+              fieldDefinition,
               grid,
               navigator,
               elevator,

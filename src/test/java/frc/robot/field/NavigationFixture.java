@@ -38,10 +38,9 @@ public final class NavigationFixture {
   }
 
   public static NavigationGrid load(String world, String directory) {
-    try (var layout = layout(world)) {
-      var inputs = new MapInputs();
-      inputs.read(world, file(directory));
-      return layout.validate(inputs);
-    }
+    var layout = layout(world);
+    var inputs = new MapInputs();
+    inputs.read(world, file(directory));
+    return layout.validate(inputs);
   }
 }

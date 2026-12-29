@@ -33,16 +33,15 @@ class FieldTest {
 
   @Test
   void alignmentPoseMovesToRedSideAndBack() {
-    try (var layout = NavigationFixture.practiceLayout()) {
-      assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), FieldConstants.ALIGNMENT_POSE);
-      assertEquals(.60, FieldConstants.APPROACH_METERS);
+    NavigationFixture.practiceLayout();
+    assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), FieldConstants.ALIGNMENT_POSE);
+    assertEquals(.60, FieldConstants.APPROACH_METERS);
 
-      var red = FieldTransforms.forAlliance(FieldConstants.ALIGNMENT_POSE, true);
+    var red = FieldTransforms.forAlliance(FieldConstants.ALIGNMENT_POSE, true);
 
-      assertRotatedAboutFieldCenter(
-          FieldConstants.ALIGNMENT_POSE, red, ChoreoAllianceFlipUtil.getFlipper());
-      assertEquals(FieldConstants.ALIGNMENT_POSE, FieldTransforms.forAlliance(red, true));
-    }
+    assertRotatedAboutFieldCenter(
+        FieldConstants.ALIGNMENT_POSE, red, ChoreoAllianceFlipUtil.getFlipper());
+    assertEquals(FieldConstants.ALIGNMENT_POSE, FieldTransforms.forAlliance(red, true));
   }
 
   // 换边即绕场心旋转 180°：位置关于场心对称，朝向相差 180°。

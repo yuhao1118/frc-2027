@@ -37,15 +37,14 @@ class FieldMapTest {
     var selected = FieldDefinition.selected();
 
     for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.SIM)) {
-      try (var layout = FieldAssembly.start(mode)) {
-        var field = layout.field();
-        assertEquals(selected.loadField().getName(), field.getName());
+      var layout = FieldAssembly.start(mode);
+      var field = layout.field();
+      assertEquals(selected.loadField().getName(), field.getName());
 
-        var flipper = ChoreoAllianceFlipUtil.getFlipper();
+      var flipper = ChoreoAllianceFlipUtil.getFlipper();
 
-        assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
-        assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
-      }
+      assertEquals(field.getFieldLength(), flipper.getFieldLength(), 1e-3);
+      assertEquals(field.getFieldWidth(), flipper.getFieldWidth(), 1e-3);
     }
 
     var deploy = Path.of("build/run", selected.world(), "src/main/deploy");
@@ -233,7 +232,8 @@ class FieldMapTest {
     var staged = Path.of("src/main/deploy/pathplanner/navgrid.json");
     Files.createDirectories(staged.getParent());
 
-    try (var layout = NavigationFixture.practiceLayout()) {
+    var layout = NavigationFixture.practiceLayout();
+    try {
       Files.copy(file("practice"), staged);
 
       for (var mode : List.of(Mode.COMBAT_A, Mode.COMBAT_B, Mode.SIM)) {
@@ -255,32 +255,31 @@ class FieldMapTest {
 
   @Test
   void readingAndReplayingAreIndependentOfFiles(@TempDir Path dir) throws IOException {
-    try (var layout = NavigationFixture.practiceLayout()) {
-      var inputs = new MapInputsAutoLogged();
-      var path = dir.resolve("navgrid.json");
+    var layout = NavigationFixture.practiceLayout();
+    var inputs = new MapInputsAutoLogged();
+    var path = dir.resolve("navgrid.json");
 
-      inputs.read("practice", path);
+    inputs.read("practice", path);
 
-      assertTrue(inputs.readError.contains(path.toString()));
-      assertTrue(layout.validate(inputs).error().contains(inputs.readError));
+    assertTrue(inputs.readError.contains(path.toString()));
+    assertTrue(layout.validate(inputs).error().contains(inputs.readError));
 
-      var failure = new LogTable(0);
-      inputs.toLog(failure);
-      Files.copy(file("practice"), path);
-      var captured = new MapInputsAutoLogged();
-      captured.read("practice", path);
-      var good = new LogTable(1);
-      captured.toLog(good);
-      Files.delete(path);
-      var replay = new MapInputsAutoLogged();
-      replay.fromLog(good);
+    var failure = new LogTable(0);
+    inputs.toLog(failure);
+    Files.copy(file("practice"), path);
+    var captured = new MapInputsAutoLogged();
+    captured.read("practice", path);
+    var good = new LogTable(1);
+    captured.toLog(good);
+    Files.delete(path);
+    var replay = new MapInputsAutoLogged();
+    replay.fromLog(good);
 
-      assertEquals(captured.json, replay.json);
-      assertTrue(layout.validate(replay).ready());
+    assertEquals(captured.json, replay.json);
+    assertTrue(layout.validate(replay).ready());
 
-      replay.fromLog(failure);
-      assertTrue(layout.validate(replay).error().contains(inputs.readError));
-    }
+    replay.fromLog(failure);
+    assertTrue(layout.validate(replay).error().contains(inputs.readError));
   }
 
   @Test
@@ -299,73 +298,71 @@ class FieldMapTest {
     Files.delete(path);
     var replay = new MapInputsAutoLogged();
     replay.fromLog(log);
-    try (var layout = NavigationFixture.practiceLayout()) {
-      assertFalse(layout.validate(inputs).ready());
-      assertEquals(layout.validate(inputs).error(), layout.validate(replay).error());
-    }
+    var layout = NavigationFixture.practiceLayout();
+    assertFalse(layout.validate(inputs).ready());
+    assertEquals(layout.validate(inputs).error(), layout.validate(replay).error());
   }
 
   @Test
   void corruptMalformedOrEmptyGridNeverDefaultsToOpenSpace() throws IOException {
-    try (var layout = NavigationFixture.practiceLayout()) {
-      var inputs = new MapInputsAutoLogged();
-      inputs.read("practice", file("practice"));
+    var layout = NavigationFixture.practiceLayout();
+    var inputs = new MapInputsAutoLogged();
+    inputs.read("practice", file("practice"));
 
-      assertTrue(layout.validate(inputs).ready());
+    assertTrue(layout.validate(inputs).ready());
 
-      for (String invalid :
-          List.of(
-              "",
-              "{",
-              "[]",
-              "null",
-              "{}",
-              "{\"field_size\":null}",
-              "{\"field_size\":true}",
-              "/*bad*/" + Files.readString(file("practice")))) {
-        inputs.json = invalid;
-        assertFalse(layout.validate(inputs).ready());
-      }
+    for (String invalid :
+        List.of(
+            "",
+            "{",
+            "[]",
+            "null",
+            "{}",
+            "{\"field_size\":null}",
+            "{\"field_size\":true}",
+            "/*bad*/" + Files.readString(file("practice")))) {
+      inputs.json = invalid;
+      assertFalse(layout.validate(inputs).ready());
+    }
 
-      List<Consumer<JsonObject>> changes =
-          List.of(
-              json -> json.remove("grid"),
-              json -> json.addProperty("grid", true),
-              json -> json.addProperty("nodeSizeMeters", 0),
-              json -> json.addProperty("nodeSizeMeters", "0.20"),
-              json -> json.addProperty("nodeSizeMeters", .30),
-              json -> json.getAsJsonObject("field_size").addProperty("x", 16.521),
-              json -> json.getAsJsonObject("field_size").addProperty("y", 0),
-              json -> json.getAsJsonArray("grid").remove(0),
-              json -> json.getAsJsonArray("grid").set(0, new JsonObject()),
-              json -> json.getAsJsonArray("grid").get(0).getAsJsonArray().set(0, new JsonObject()),
-              json -> json.getAsJsonArray("grid").get(0).getAsJsonArray().remove(0),
-              json ->
-                  json.getAsJsonArray("grid")
-                      .get(0)
-                      .getAsJsonArray()
-                      .set(0, JsonParser.parseString("1")),
-              json ->
-                  json.getAsJsonArray("grid")
-                      .get(0)
-                      .getAsJsonArray()
-                      .set(0, JsonParser.parseString("false")),
-              json ->
-                  json.getAsJsonArray("grid")
-                      .forEach(
-                          row -> {
-                            for (int x = 0; x < row.getAsJsonArray().size(); x++) {
-                              row.getAsJsonArray().set(x, JsonParser.parseString("false"));
-                            }
-                          }));
+    List<Consumer<JsonObject>> changes =
+        List.of(
+            json -> json.remove("grid"),
+            json -> json.addProperty("grid", true),
+            json -> json.addProperty("nodeSizeMeters", 0),
+            json -> json.addProperty("nodeSizeMeters", "0.20"),
+            json -> json.addProperty("nodeSizeMeters", .30),
+            json -> json.getAsJsonObject("field_size").addProperty("x", 16.521),
+            json -> json.getAsJsonObject("field_size").addProperty("y", 0),
+            json -> json.getAsJsonArray("grid").remove(0),
+            json -> json.getAsJsonArray("grid").set(0, new JsonObject()),
+            json -> json.getAsJsonArray("grid").get(0).getAsJsonArray().set(0, new JsonObject()),
+            json -> json.getAsJsonArray("grid").get(0).getAsJsonArray().remove(0),
+            json ->
+                json.getAsJsonArray("grid")
+                    .get(0)
+                    .getAsJsonArray()
+                    .set(0, JsonParser.parseString("1")),
+            json ->
+                json.getAsJsonArray("grid")
+                    .get(0)
+                    .getAsJsonArray()
+                    .set(0, JsonParser.parseString("false")),
+            json ->
+                json.getAsJsonArray("grid")
+                    .forEach(
+                        row -> {
+                          for (int x = 0; x < row.getAsJsonArray().size(); x++) {
+                            row.getAsJsonArray().set(x, JsonParser.parseString("false"));
+                          }
+                        }));
 
-      for (var change : changes) {
-        var json = JsonParser.parseString(Files.readString(file("practice"))).getAsJsonObject();
-        change.accept(json);
-        inputs.json = json.toString();
+    for (var change : changes) {
+      var json = JsonParser.parseString(Files.readString(file("practice"))).getAsJsonObject();
+      change.accept(json);
+      inputs.json = json.toString();
 
-        assertFalse(layout.validate(inputs).ready());
-      }
+      assertFalse(layout.validate(inputs).ready());
     }
   }
 }

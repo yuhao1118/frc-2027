@@ -30,8 +30,8 @@ class PracticeThreePostOpModeTest {
 
   private final NavigationGrid grid = NavigationFixture.practice();
   private final PathfindingRig rig = new PathfindingRig(grid);
-  private final List<Point> edited = ChoreoWaypoints.load(PracticeThreePostOpMode.NAME);
-  private final List<Point> points = PracticeThreePostOpMode.withTangents(edited);
+  private final List<Point> points =
+      PracticeThreePostOpMode.withTangents(ChoreoWaypoints.load(PracticeThreePostOpMode.NAME));
   private final MotionChecks checks = new MotionChecks(grid, PracticeThreePostOpMode::clearsPosts);
 
   @Test
@@ -61,11 +61,11 @@ class PracticeThreePostOpModeTest {
       var map = NavigationFixture.load(year, year);
 
       assertTrue(map.ready());
-      assertFalse(map.isCellFree(edited.get(3).pose().getTranslation()));
+      assertFalse(map.isCellFree(points.get(3).pose().getTranslation()));
       var origin = new Pose2d(2.25, 4.05, Rotation2d.ZERO);
-      var motion = new MotionChecks(map, null);
+      var motion = new MotionChecks(map, PracticeThreePostOpMode::clearsPosts);
       assertTrue(map.isCellFree(origin.getTranslation()));
-      assertFalse(motion.canStart(origin, new ChassisVelocities(), edited));
+      assertFalse(motion.canStart(origin, new ChassisVelocities(), points));
     }
   }
 

@@ -6,7 +6,6 @@ import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
 
 import frc.robot.Robot;
 import frc.robot.field.FieldConstants;
-import frc.robot.field.FieldDefinition;
 import frc.robot.opmode.RobotOpMode;
 import frc.robot.pathplanning.commands.PathfindThroughPoses;
 import frc.robot.pathplanning.input.ChoreoWaypoints;
@@ -31,18 +30,13 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);
     var gates = ChoreoWaypoints.load(NAME);
-    var navigator = container.navigator();
-    PathfindThroughPoses route;
-    if (container.fieldDefinition() == FieldDefinition.PRACTICE) {
-      route =
-          navigator
-              .pathfindThroughPoses(withTangents(gates))
-              .requireClearance(PracticeThreePostOpMode::clearsPosts);
-    } else {
-      route = navigator.pathfindThroughPoses(gates);
-    }
-
-    command = route.logAs(NAME, AUTONOMOUS).onlyWhile(this::canRunPractice);
+    command =
+        container
+            .navigator()
+            .pathfindThroughPoses(withTangents(gates))
+            .requireClearance(PracticeThreePostOpMode::clearsPosts)
+            .logAs(NAME, AUTONOMOUS)
+            .onlyWhile(this::canRunPractice);
   }
 
   private boolean canRunPractice() {

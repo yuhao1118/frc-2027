@@ -16,8 +16,8 @@
 ```text
 src/main/java/frc/robot/               基线 → 实现
 ├── field/                           6 文件 → 5 文件
-│   ├── FieldDefinition.java          164 →  91   + 56 -129  四个可选版型和统一资源入口
-│   ├── FieldAssembly.java            128 → 158   + 53 -23   启动、日志、选图比对、换边生命周期
+│   ├── FieldDefinition.java          164 →  79   + 44 -129  四个可选版型和统一资源入口
+│   ├── FieldAssembly.java            128 → 152   + 56 -32   启动、日志、选图比对、安装换边
 │   ├── FieldGrid.java                172 → 删除   +  0 -172  格图实现合进 NavigationGrid
 │   ├── FieldConstants.java            22 =  22   蓝方目标、接近距离、桩位和区域
 │   ├── FieldGeometry.java             23 =  23   标签 ID 集合和有余量的场地边界
@@ -28,7 +28,7 @@ src/main/java/frc/robot/               基线 → 实现
     └── TrajectoryConfig.java          80 =  80   轨迹参数
 ```
 
-field 从 539 行到 324 行。原来两个格图文件共 208 行，合并后 191 行。两个目录合计从 9 个文件、853 行到 8 个文件、793 行，**实减 60 行**。计入容器、命令接线和仿真装配，生产 Java 共净减 68 行。
+field 从 539 行到 306 行。原来两个格图文件共 208 行，合并后 191 行。两个目录合计从 9 个文件、853 行到 8 个文件、775 行，**实减 78 行**。计入容器、命令接线和仿真装配，生产 Java 共净减 107 行。
 
 ```text
 src/main/fieldmap/                         前后均为 6 个文件，内容和路径不变
@@ -79,23 +79,17 @@ public enum FieldDefinition {
   private final String world;
   private final String layoutId;
   private final String resource;
-  private final Predicate<Field> matchesLayout;
 
   FieldDefinition(String practiceId) {
     world = "practice";
     layoutId = practiceId;
     resource = "/fieldmap/" + world + "/" + practiceId + ".json";
-    matchesLayout = f -> practiceId.equals(f.getName()) && "training".equals(f.season);
   }
 
   FieldDefinition(Fields source) {
     world = source.season;
     layoutId = source.name();
     resource = Fields.BASE_RESOURCE_DIR + source.resourceFile;
-    matchesLayout = f -> source.name.equals(f.getName())
-        && source.season.equals(f.season)
-        && source.length == f.getFieldLength()
-        && source.width == f.getFieldWidth();
   }
 
   public Field loadField() {
@@ -107,27 +101,25 @@ public enum FieldDefinition {
   }
 
   Field checked(Field field) {
-    if (field == null || !"frc".equals(field.program)
-        || field.getTags().isEmpty() || !matchesLayout.test(field)) {
-      throw new IllegalArgumentException("场地布局与版型不符 " + layoutId);
+    if (field == null || !"frc".equals(field.program) || field.getTags().isEmpty()) {
+      throw new IllegalArgumentException("Expected an FRC field with AprilTags for " + layoutId);
     }
     return field;
   }
 }
 ```
 
-两个构造器只在定义数据时用。这里的 `Predicate<Field>` 是 JDK 的条件函数。它保存两种来源各自能独立证明的身份，避免抄一遍官方长宽或用字符串反查枚举。训练场没有第二份官方尺寸，保留训练版名和 `training`，实物尺寸另由 SIM 与场图测试核对。年度 `source.name()` 是日志 ID，`source.name` 是 JSON 里的可读名称，不能混用。只核对年份会放过同年的 AndyMark 错版。
+两个构造器只负责确定场地名、日志 ID 和资源路径。年度场用官方枚举名作日志 ID。读取时只要求拿到有标签的 FRC 布局。名称、年份和尺寸由场地资产测试核对。如果日志里的 World 和 LayoutId 相符，但有人替换了 JSON 中的围栏版型，回放将使用记录的内容。
 
 `world()`、`layoutId()` 只返回值。用 `forWorld(String)` 在四项中按 world 精确匹配，未知直接失败。删去原先的年份 switch、静态可变缓存和 `practice()`。构建输入仍由 `selected()` 读取一个 properties 键，显式处理缺资源，不在枚举初始化时读文件。预检、机器人和断言 JVM 可以各自读选择，同一 JVM 内相同 world 天然对应同一个枚举常量。绝不缓存可变的 `Field`。
 
-### 2. 换边与生命周期放在一起
+### 2. 启动时安装换边变换
 
 原先 `FieldAssembly` 安装和恢复全局变换，`FieldDefinition.flipper` 对比 WPILib 枚举。现在 `FieldAssembly` 在安装时直接确定对称方式。
 
 ```java
 double length = field.getFieldLength();
 double width = field.getFieldWidth();
-previous = ChoreoAllianceFlipUtil.getFlipper();
 
 var flipper =
     switch (definition) {
@@ -137,7 +129,7 @@ var flipper =
 ChoreoAllianceFlipUtil.setFlipper(flipper);
 ```
 
-2024 的目标为 `(L−x, y, π−θ)`，其他三场为 `(L−x, W−y, θ+π)`。仍由 Choreo 同时处理姿态、速度和轮力。保持 `FieldTransforms.forAlliance` 与 `firstTarget`，不调用 `Field.setOrigin`。名称、日志、版型和标签都通过后才改全局设置。`Robot` 的构造失败清理与正常 `close()` 继续恢复之前的 Flipper。
+2024 的目标为 `(L−x, y, π−θ)`，其他三场为 `(L−x, W−y, θ+π)`。仍由 Choreo 同时处理姿态、速度和轮力。保持 `FieldTransforms.forAlliance` 与 `firstTarget`，不调用 `Field.setOrigin`。每次启动按本场设置 Choreo 的全局变换。进程中没有外层场地需要恢复，容器创建失败或退出时也无需关闭场地。
 
 ### 3. 启动、仿真和回放按输入来源分开
 
@@ -151,14 +143,14 @@ ChoreoAllianceFlipUtil.setFlipper(flipper);
 ```java
 definition = FieldDefinition.forWorld(table.get("World", ""));
 if (!definition.layoutId().equals(table.get("LayoutId", ""))) {
-  throw new IllegalArgumentException("Field/LayoutId 与场地不符 " + definition.world());
+  throw new IllegalArgumentException("Field/LayoutId does not match world " + definition.world());
 }
 json = table.get("Definition", "");
 Field decoded;
 try {
   decoded = Jsonb.instance().type(Field.class).fromJson(json);
 } catch (RuntimeException error) {
-  throw new IllegalArgumentException("Field/Definition 无法解析", error);
+  throw new IllegalArgumentException("Failed to parse Field/Definition", error);
 }
 field = definition.checked(decoded);
 ```
@@ -240,40 +232,40 @@ var response = new DriveResponse(
 
 ```java
 var gates = ChoreoWaypoints.load(NAME);
-var navigator = container.navigator();
-PathfindThroughPoses route;
-if (container.fieldDefinition() == FieldDefinition.PRACTICE) {
-  route = navigator.pathfindThroughPoses(withTangents(gates))
-      .requireClearance(PracticeThreePostOpMode::clearsPosts);
-} else {
-  route = navigator.pathfindThroughPoses(gates);
-}
-command = route.logAs(NAME, AUTONOMOUS).onlyWhile(this::canRunPractice);
+command =
+    container
+        .navigator()
+        .pathfindThroughPoses(withTangents(gates))
+        .requireClearance(PracticeThreePostOpMode::clearsPosts)
+        .logAs(NAME, AUTONOMOUS)
+        .onlyWhile(this::canRunPractice);
 ```
 
-这一处差异来自实物。训练场的 (4, 5) 有软桩，普通图允许通过，只有绕桩任务要避开。年度场照常用原门点，禁行门由 `MotionChecks.canStart` 拒绝。不再手写地图可用性判断。`withTangents` 只改切向，预览只读门位姿，坏图仍能预览且不能启动。蓝方与未接入 FMS 的条件不变。面键在 `ControlBindings` 直接比较同一枚举，训练场已知净空的直接对位不依赖地图。Back 仍按地图可用性安装。
+三桩任务在四场用同一套门序、过门方向和净空。比如从 (3, 5) 到 (5, 5)，训练场地图允许直行，三桩任务仍须绕开 (4, 5) 的软桩。切向决定车经过门时往哪走，车头可以同时旋转。预览只读门位姿。三张年度图都占用了第 4 门，已有的 `MotionChecks.canStart` 会拒绝启动。蓝方与未接入 FMS 的条件不变。面键在 `ControlBindings` 直接比较同一枚举，训练场已知净空的直接对位不依赖地图。Back 仍按地图可用性安装。
 
 ## 其他文件和后续维护
 
 ```text
 src/main/java/frc/robot/
-├── RobotContainer.java                      ~ +11 -10   传已选枚举和 NavigationGrid，去掉保存的装配引用
+├── Robot.java                               ~ + 4 -20   传入本次场地，不再保存和关闭装配对象
+├── RobotContainer.java                      ~ +12 -10   传已选枚举和 NavigationGrid，去掉保存的装配引用
 ├── controls/ControlBindings.java             ~ + 2 -2    练习面键按已选枚举安装
-├── opmode/auto/PracticeThreePostOpMode.java  ~ +11 -17   只为实际软桩加切向和净空
+├── opmode/auto/PracticeThreePostOpMode.java  ~ + 3 -15   三桩统一计算切向和净空
 ├── opmode/utility/ResponseOpModes.java       ~ + 1 -1    传通用线段查询
 └── pathplanning/AGENTS.md                    ~ + 5 -3    更新读图入口与三桩分工
 simulation/robots/combat-a/java/combata/world/
 ├── WorldOptions.java                         ~ + 3 -3    资格判断直接比较 PRACTICE 枚举
 └── WorldAssembly.java                        ~ + 3 -6    同上，同源布局一次比较
 src/test/java/frc/robot/
-├── RobotContainerTest.java                   ~ + 1 -1    按相同方式装配枚举与格图，核对面键和 Back
+├── RobotContainerTest.java                   ~ + 2 -8    按相同方式装配枚举与格图，核对面键和 Back
 ├── commands/drive/DriveResponseTest.java      ~ +27 -14   按走廊区分有效年度图、阻挡和错图
-├── opmode/auto/PracticeThreePostOpModeTest.java  ~ + 2 -2    测试变量改用 NavigationGrid
-├── pathplanning/planner/RoutePlannerTest.java   ~ + 3 -38   删匿名平移实现，沿用全部轨迹断言
+├── opmode/auto/PracticeThreePostOpModeTest.java  ~ + 7 -7    四图共用过门方向和净空
+├── pathplanning/planner/RoutePlannerTest.java   ~ +23 -60   删匿名平移实现，沿用全部轨迹断言
 └── field/
-    ├── FieldStartupTest.java                 ~ +56 -16   原生资源、回放、独立实例和错版
-    ├── FieldMapTest.java                     R +72 -10   场地地图、通行几何、部署与回放
-    └── NavigationFixture.java                ~ +13 -3    返回 NavigationGrid，测试时可按给定原点读练习图
+    ├── FieldStartupTest.java                 ~ +91 -74   原生资源、回放、独立实例和换边
+    ├── FieldTest.java                        ~ + 7 -8    用当次换边设置核对目标
+    ├── FieldMapTest.java                     R +155 -96   场地地图、通行几何、部署与回放
+    └── NavigationFixture.java                ~ +16 -7    返回 NavigationGrid，测试时可按给定原点读练习图
 src/simtest/java/frc/robot/
 ├── course/PathfindChecks.java                ~ + 1 -1    仅更新注释里的类名，保留独立判据
 ├── drive/ArenaChecks.java                    ~ + 3 -2    适配枚举，保留独立年度期望
@@ -285,7 +277,7 @@ docs/guidance/
 └── calibration.md                            ~ + 1 -1    说明实际场图与现场净空要求
 ```
 
-`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。[FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 留在 field 测试包，直接核对场地地图、部署文件和回放输入。保持 [Robot](../../src/main/java/frc/robot/Robot.java)、[DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java)、搜索、建轨、跟随与[日志契约](../../docs/reference/logging.md) 不变。部署 README 更新链接与操作说明，历史 spec 不动。
+`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。[FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 留在 field 测试包，直接核对场地地图、部署文件和回放输入。保持 [DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java)、搜索、建轨、跟随与[日志契约](../../docs/reference/logging.md) 不变。部署 README 更新链接与操作说明，历史 spec 不动。
 
 **下一年**，先确认 WPILib 已提供所需围栏和坐标约定。在 `FieldDefinition` 加一个枚举常量，在 `fieldmap/<年份>/` 放对应原图。若仍为中心旋转，机器人选场到此为止。镜像场再调整安装处。需要更换默认值才改 Gradle。更新部署表、`FieldStartupTest` 与 `FieldMapTest` 的独立期望。整场仿真另加 `simulation/fields/<赛题>/` 和 `seasons/SeasonGeometry.java` 的实体及通道，复核 `SeasonGeometryTest`、`WorldOptionsTest`、`ArenaChecks` 和 `PathClearance` 的样例。不凭年度猜换边或障碍。只改练习终点则找 `FieldConstants`，不碰选场和加载器。
 
@@ -307,7 +299,7 @@ var shifted = requestedGoal(NavigationFixture.practiceAt(offset), offset);
 | 同样要支持四场、独立 SIM 和离线回放 | 得到什么 | 多出的代价 |
 | --- | --- | --- |
 | 只改旧类的加载方法，不加文件 | 同一 WPILib 入口 | 空值、派生身份、缓存和年度抽查仍散落，换季仍要改多处 |
-| **原位四项枚举，不加文件** | 机器人、预检和回放按同一份清单认版型，年度只引用官方常量 | 保留两种来源的身份依据，只有加载步骤完全相同 |
+| **原位四项枚举，不加文件** | 机器人、预检和回放按同一份清单认版型，年度只引用官方常量 | 两种来源只在选择资源路径和日志 ID 时有差异 |
 | 删除选场文件，合到 FieldAssembly | 移出格图后包内再少一个文件 | SIM 预检和离线断言仍要独立选场，需依赖管理 Logger 和 Choreo 的装配类。映射本身一行也省不掉 |
 | 全交给 Gradle，生成选中 JSON 或额外清单 | 运行期资源名可固定 | 构建再掌握依赖内路径，回放其他场地时仍需独立版型依据。复制年度 JSON 还多出三份可能过期的资产 |
 

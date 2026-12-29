@@ -27,7 +27,6 @@ import org.wpilib.command3.SchedulerEvent;
 
 public class Robot extends LoggedOpModeRobot {
   private final RobotContainer container;
-  private final FieldAssembly field;
   private final List<String> schedulerEvents = new ArrayList<>();
 
   // 已经记录过中断事件的命令：抢占会先后发出 Interrupted 和 Canceled，一次中断只记一条。
@@ -42,21 +41,10 @@ public class Robot extends LoggedOpModeRobot {
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     configureScheduler();
-    field = FieldAssembly.start(Constants.MODE);
-
-    try {
-      container =
-          RobotContainer.create(
-              Constants.MODE,
-              configs.drive,
-              configs.vision,
-              configs.lights,
-              configs.elevator,
-              field);
-    } catch (RuntimeException | Error failure) {
-      field.close();
-      throw failure;
-    }
+    var field = FieldAssembly.start(Constants.MODE);
+    container =
+        RobotContainer.create(
+            Constants.MODE, configs.drive, configs.vision, configs.lights, configs.elevator, field);
   }
 
   private record Configs(
@@ -198,10 +186,6 @@ public class Robot extends LoggedOpModeRobot {
   public void close() {
     if (container != null) {
       container.close();
-    }
-
-    if (field != null) {
-      field.close();
     }
 
     super.close();

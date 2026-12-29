@@ -494,37 +494,35 @@ class RoutePlannerTest {
     }
 
     for (int i = 0; i < 2; i++) {
-      try (var layout = FieldAssembly.start(mode)) {
-        var grid = layout.loadGrid(mode);
-        var replay = RoutePlanner.create(grid, PathfindingRig.model(), true);
+      var grid = FieldAssembly.start(mode).loadGrid(mode);
+      var replay = RoutePlanner.create(grid, PathfindingRig.model(), true);
 
-        assertSame(grid, replay.map());
-        assertEquals(i, workers());
+      assertSame(grid, replay.map());
+      assertEquals(i, workers());
 
-        var route = RoutePlanner.create(grid, PathfindingRig.model(), false);
+      var route = RoutePlanner.create(grid, PathfindingRig.model(), false);
 
-        assertSame(grid, route.map());
+      assertSame(grid, route.map());
 
-        if (scenario.equals("missing") || scenario.equals("bad")) {
-          assertFalse(grid.ready());
-          assertTrue(grid.error().contains("navgrid.json"));
-          assertEquals(0, workers());
+      if (scenario.equals("missing") || scenario.equals("bad")) {
+        assertFalse(grid.ready());
+        assertTrue(grid.error().contains("navgrid.json"));
+        assertEquals(0, workers());
 
-          return;
-        }
-
-        assertTrue(grid.ready(), grid.error());
-        assertEquals(1, workers());
-
-        // 同一进程内再次按 Back。两个实测起点在同一格，第二次仍须从当时的实测位置出发。
-        var start = new Pose2d(5.00079, 3.99948, Rotation2d.ZERO);
-
-        if (i == 1) {
-          start = new Pose2d(5.11639, 3.85910, Rotation2d.ZERO);
-        }
-
-        navigate(route, FieldConstants.GOAL, start);
+        return;
       }
+
+      assertTrue(grid.ready(), grid.error());
+      assertEquals(1, workers());
+
+      // 同一进程内再次按 Back。两个实测起点在同一格，第二次仍须从当时的实测位置出发。
+      var start = new Pose2d(5.00079, 3.99948, Rotation2d.ZERO);
+
+      if (i == 1) {
+        start = new Pose2d(5.11639, 3.85910, Rotation2d.ZERO);
+      }
+
+      navigate(route, FieldConstants.GOAL, start);
     }
   }
 

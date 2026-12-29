@@ -5,7 +5,6 @@ package frc.robot.field;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Properties;
-import java.util.function.Predicate;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.Fields;
 
@@ -18,37 +17,29 @@ public enum FieldDefinition {
   private final String world;
   private final String layoutId;
   private final String resource;
-  private final Predicate<Field> matchesLayout;
 
   FieldDefinition(String practiceId) {
     world = "practice";
     layoutId = practiceId;
     resource = "/fieldmap/" + world + "/" + practiceId + ".json";
-    matchesLayout = field -> practiceId.equals(field.getName()) && "training".equals(field.season);
   }
 
   FieldDefinition(Fields source) {
     world = source.season;
-    // 枚举名用于日志，JSON 里的可读名称用来区分同年不同围栏版型。
     layoutId = source.name();
     resource = Fields.BASE_RESOURCE_DIR + source.resourceFile;
-    matchesLayout =
-        field ->
-            source.name.equals(field.getName())
-                && source.season.equals(field.season)
-                && source.length == field.getFieldLength()
-                && source.width == field.getFieldWidth();
   }
 
   public static FieldDefinition selected() {
     var settings = new Properties();
     try (var input = FieldDefinition.class.getResourceAsStream("/fields/field.properties")) {
       if (input == null) {
-        throw new IllegalStateException("缺少场地选择 /fields/field.properties");
+        throw new IllegalStateException(
+            "Missing field selection resource /fields/field.properties");
       }
       settings.load(input);
     } catch (IOException error) {
-      throw new UncheckedIOException("无法读取场地选择", error);
+      throw new UncheckedIOException("Failed to read /fields/field.properties", error);
     }
 
     return forWorld(settings.getProperty("world", ""));
@@ -60,7 +51,7 @@ public enum FieldDefinition {
         return definition;
       }
     }
-    throw new IllegalArgumentException("未知场地 " + world);
+    throw new IllegalArgumentException("Unknown field: " + world);
   }
 
   public String world() {
@@ -80,11 +71,8 @@ public enum FieldDefinition {
   }
 
   Field checked(Field field) {
-    if (field == null
-        || !"frc".equals(field.program)
-        || field.getTags().isEmpty()
-        || !matchesLayout.test(field)) {
-      throw new IllegalArgumentException("场地布局与版型不符 " + layoutId);
+    if (field == null || !"frc".equals(field.program) || field.getTags().isEmpty()) {
+      throw new IllegalArgumentException("Expected an FRC field with AprilTags for " + layoutId);
     }
     return field;
   }
