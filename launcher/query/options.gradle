@@ -1,0 +1,38 @@
+// 仅在工作台传入 -I 时注册。查询不执行 run、设备发现或下载。
+gradle.rootProject { root ->
+    root.tasks.register('launcherInfo', JavaExec) {
+        dependsOn root.tasks.named('classes')
+        classpath = root.sourceSets.main.runtimeClasspath
+        mainClass.set(root.file('launcher/query/LaunchOptions.java').absolutePath)
+        def worlds = root.file('src/main/fieldmap').list().findAll { root.hasFieldFiles(it) }
+        args worlds.sort().reverse()
+
+        def options = [target: '', team: '', debug: false]
+        def targets = root.deploy.targets
+        def target = targets.findByName('systemcore')
+        if (targets.size() == 1 && root.deploy.getTargetTypeClass('SystemCore').isInstance(target)) {
+            options.target = target.name
+            options.team = target.team
+            options.debug = target.debug.get()
+        }
+
+        // 只报告会影响手动驾驶且未被工作台固定覆盖的属性，不遍历用户配置。
+        ['scenario', 'condition', 'loadTiming', 'externalRunConfiguration',
+         'battery', 'wheelGrip', 'wheelWearMm', 'frameClearanceMm'].each { key ->
+            options["override.$key"] = root.providers.gradleProperty(key).orNull
+        }
+        ['frc.sim.pose', 'frc.sim.seed', 'frc.sim.vision.streams'].each { key ->
+            options["override.$key"] = System.getProperty(key)
+        }
+
+        doLast {
+            options.each { key, value ->
+                if (value != null) {
+                    // 外部值不能换行插入另一条选项，也不能向终端写控制字符。
+                    def line = value.toString().replaceAll(/[\p{Cc}\p{Zl}\p{Zp}]/, ' ')
+                    println "launcher.$key=$line"
+                }
+            }
+        }
+    }
+}

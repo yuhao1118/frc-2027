@@ -21,6 +21,18 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 开发环境需要 Git、JDK 25 和 [WPILib 2027 Alpha](docs/guidance/environment.md#1-编译必需项)。构建测试和运行桌面仿真还需 [CMake 3.24+ 与 C 编译工具](docs/guidance/workspace-setup.md#桌面物理库)。首次使用先[安装环境](docs/guidance/workspace-setup.md#1-安装环境)，再[获取源码](docs/guidance/workspace-setup.md#2-克隆项目)。
 
+### 双击打开工作台
+
+在克隆的工程里双击 **[launcher/Launcher.sh](launcher/Launcher.sh)**。工作台在终端里打开，无需输入命令。首次下载依赖和编译可能需要几分钟。如果双击只看到脚本内容，按[首次打开说明](docs/guidance/workspace-setup.md#首次打开工作台)选择打开方式。
+
+| 按键 | 任务 | 怎么用 |
+| --- | --- | --- |
+| `1` | [本地仿真](#进训练场开车) | 默认打开这一页。选驾驶方式、场地和初始位置，再选「启动仿真」。换场前先选「停止仿真」 |
+| `2` | [实车下载](#下载程序到机器人) | 现场获准后核对目标队号和场地。「下载」直接替换并重启车上程序，没有二次确认 |
+| `3` | [编译与检查](#构建与测试) | 「快速编译」检查主程序。「构建与测试」还会检查格式、跑普通测试并打包 |
+
+用 `↑` `↓` 移动，`←` `→` 改选，移到操作按钮按回车执行。编辑数值时，数字只填入当前格，回车完成，`Esc` 取消，`Ctrl+U` 清空。按 `L` 收放 Gradle 输出，展开后用 `PgUp` 和 `PgDn` 翻页，`C` 复制。空闲时按 `R` 重读工程，按 `Q` 退出。维护者见[工作台构建说明](launcher/README.md)。
+
 ### 构建与测试
 
 在仓库根目录使用 Gradle Wrapper。Windows PowerShell 下将 `./gradlew` 替换为 `.\gradlew.bat`。
@@ -46,7 +58,13 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 ### 进训练场开车
 
-接手柄时，打开本机 FIRST Driver Station，目标选 `127.0.0.1`，接 0 号口、蓝方。用下列命令把车放在黄十字。
+在工作台选「本地仿真」和「综合训练场」。用键盘练车选 **SimGUI**。用 **FIRST Driver Station** 时另开本机驾驶站，目标选 `127.0.0.1`，手柄接 0 号口，选蓝方。
+
+两种方式都能在「初始位置」选「自定义」。按[蓝方场地坐标](simulation/fields/practice/README.md#现场怎样摆)依次填车心 X、Y（米）和朝向（度）。例如填 `5`、`4`、`0`，选「启动仿真」从黄十字出发。切回「场地默认」取消摆位。
+
+「高级设置」可以调轮胎、训练场车梁高度、视频流和随机种子。「电池模型」选 AGM 或 WPILib，分别对应 `-Pbattery=agm`、`-Pbattery=wpilib`。选「默认」时沿用工程设置，当前默认 AGM。「恢复默认」只重置高级项。
+
+从命令行用本机驾驶站在黄十字起步，可运行以下命令。
 
 ```sh
 ./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"
@@ -75,13 +93,17 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 
 ### 下载程序到机器人
 
-连接机器人网络，在 FIRST Driver Station 中保持机器人禁用（Disabled）。核对[部署队号](.wpilib/wpilib_preferences.json)（默认 `6766`）与目标车一致，经现场负责人同意后在仓库根目录执行以下命令。
+先取得现场负责人许可，连接机器人网络，在 FIRST Driver Station 中保持机器人禁用（Disabled）。**核对电脑实际连接的机器人**，检查场地、地图、标签和净空。GradleRIO 也会尝试 USB 等共享地址，选中队号不能证明连对了车。
+
+在工作台按 `2`，选择与目标车一致的队号，再选实车场地。这一页不沿用仿真设置。移到「下载」按一次回车就会替换并重启车上程序。下载中不要关闭终端。若连接中断或终端意外关闭，请现场核查结果再决定是否重试。
+
+从命令行下载时，核对[部署队号](.wpilib/wpilib_preferences.json)（默认 `6766`）与目标车一致后，在仓库根目录执行以下命令。
 
 ```sh
 ./gradlew deploy
 ```
 
-部署完成后，确认终端显示 `BUILD SUCCESSFUL`，驾驶站的 `Communications` 和 `Robot Code` 指示灯均为绿色。启动机器人前，请完成[实车检查](docs/guidance/acceptance.md#实车)。程序默认使用训练场，下载前先核对场地、标签和地图。实车包提供实时寻路和三项底盘响应。部署前须核对本车、地图与净空，实车运行和调参另行授权。见[部署资源及打包说明](src/main/deploy/README.md#换车和打包)。
+部署完成后，确认 Gradle 输出显示 `BUILD SUCCESSFUL`，驾驶站的 `Communications` 和 `Robot Code` 指示灯均为绿色。启动机器人前，请完成[实车检查](docs/guidance/acceptance.md#实车)。实车运行和调参另行授权。程序默认使用训练场，实车包提供实时寻路和三项底盘响应。见[部署资源及打包说明](src/main/deploy/README.md#换车和打包)。
 
 ## 项目结构
 

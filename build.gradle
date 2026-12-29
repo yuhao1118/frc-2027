@@ -10,12 +10,18 @@ java {
     targetCompatibility = JavaVersion.VERSION_25
 }
 
+// 构建选场和工作台列出候选时共用文件条件。具体版型由 FieldDefinition 判断。
+ext.hasFieldFiles = { String name ->
+    def dir = file("src/main/fieldmap/$name")
+    return (name ==~ /practice|[0-9]{4}/) && new File(dir, 'navgrid.json').isFile() &&
+            (name != 'practice' || new File(dir, 'practice-v3.json').isFile())
+}
+
 // 一次构建只选一张图。实车包、桌面运行和验收共用同一份部署文件。
 ext.world = providers.gradleProperty('world').getOrElse('practice')
 def fieldDir = file("src/main/fieldmap/$world")
 
-if (!(world ==~ /practice|[0-9]{4}/) || !new File(fieldDir, 'navgrid.json').isFile()
-        || (world == 'practice' && !new File(fieldDir, 'practice-v3.json').isFile())) {
+if (!hasFieldFiles(world)) {
     throw new GradleException("未知场地或缺少布局、地图 $world")
 }
 
@@ -253,6 +259,7 @@ tasks.withType(JavaCompile) {
 spotless {
     java {
         target 'src/**/*.java', 'scripts/sim/**/*.java',
+                'launcher/src/**/*.java', 'launcher/query/*.java',
                 'simulation/core/src/**/*.java', 'simulation/devices/**/*.java',
                 'simulation/robots/**/*.java', 'simulation/fields/**/*.java'
         targetExclude 'src/main/java/frc/robot/generated/**'
