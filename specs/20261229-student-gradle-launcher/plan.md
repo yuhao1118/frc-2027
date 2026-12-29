@@ -58,6 +58,13 @@ Launcher.sh → WPILib JDK 25 → lib/launcher.jar → JLine 连接当前终端
 | FIRST Driver Station | `--no-daemon :run -PsimInput=ds -Pworld=2025` |
 | 实车下载 | `:deploy -PteamNumber=6766 -Pworld=2026` |
 
+### 按下回车后
+
+1. `Launcher.handleKey()` 在编辑数值时只确认输入。其余情况由 `activate()` 判断当前能做什么。正在仿真时，操作按钮只停止仿真。空闲时，预览和执行都从 `selection()` 取得命令。
+2. `Gradle` 负责启动 Wrapper、读取输出并判定结果。例如仿真要等到 WPILib 的启动完成消息，单凭退出码 0 无法确认机器人创建成功。
+3. `Launcher.eventLoop()` 收到结束信号，调用 `finishJob()` 处理结果。界面在预览、运行、结果三种状态间切换。下载结束后焦点移回队号，再接收下一次输入，长按回车不会重复提交。
+4. `Screen` 按标题、表单、输出和按键提示的顺序绘制。任务状态由 `Launcher` 提供，屏幕无需读取进程和工程配置。
+
 ## 选项从哪来
 
 只在查询时用 `./gradlew --console=plain -I launcher/query/options.gradle :launcherInfo`。用依赖 `:classes` 的 JavaExec 在 `sourceSets.main.runtimeClasspath` 上按源码执行 `LaunchOptions.java`。交互界面始终在外层 JVM。查询只输出带前缀的选项行和诊断，不写配置。退出成功且数据完整才启用相应动作，查询失败清掉旧选项，保留独立的编译和重查入口。

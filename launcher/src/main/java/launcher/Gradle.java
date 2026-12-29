@@ -59,17 +59,15 @@ final class Gradle {
       return new Project(worlds, world, teams, team, available, overrides);
     }
 
-    void checkManualInput(String id, String input) {
-      checkWorld(id);
-      if (!List.of("gui", "ds").contains(input)) {
-        throw new IllegalArgumentException("请选择驾驶方式");
-      }
+    void checkManualInput(String selectedWorld, String input) {
+      checkWorld(selectedWorld);
+      requireChoice("驾驶方式", input, "gui", "ds");
       for (var key : List.of("scenario", "condition", "loadTiming", "externalRunConfiguration")) {
         if (overrides.contains(key)) {
           throw new IllegalArgumentException("手动驾驶前请清除工程属性 " + key);
         }
       }
-      if (!id.equals("practice") && overrides.contains("frameClearanceMm")) {
+      if (!selectedWorld.equals("practice") && overrides.contains("frameClearanceMm")) {
         throw new IllegalArgumentException("请先清除工程属性 frameClearanceMm，年度场地不支持梁高");
       }
     }
@@ -82,8 +80,25 @@ final class Gradle {
   }
 
   private static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
-  private final List<String> arguments;
   final Task task;
+  private final List<String> arguments;
+  private volatile Process process;
+  private volatile List<ProcessHandle> children = List.of();
+  private volatile boolean stopping;
+  private volatile boolean ready;
+  private long startTime;
+
+  private final ArrayDeque<String> lines = new ArrayDeque<>();
+  private String firstError = "";
+  private boolean explainNext;
+  private int dropped;
+  volatile long outputVersion;
+
+  // 后台最后写入 finished，终端线程再读取查询结果。
+  final Map<String, String> metadata = new HashMap<>();
+  private String result = "";
+  boolean success;
+  volatile boolean finished;
 
   private Gradle(Task task, String... args) {
     this.task = task;
@@ -129,49 +144,63 @@ final class Gradle {
         new ArrayList<>(List.of("--no-daemon", ":run", "-PsimInput=" + input, "-Pworld=" + world));
 
     if (!pose.isEmpty()) {
-      if (pose.size() != 3) {
-        throw new IllegalArgumentException("请填写 X、Y、朝向");
-      }
-      for (var value : pose) {
-        checkNumber("X、Y 和朝向", value);
-      }
-      flags.add("-Dfrc.sim.pose=" + String.join(",", pose));
+      flags.add("-Dfrc.sim.pose=" + formatPose(pose));
+    }
+    // 仅传已填写且适用的参数。数值范围和组合由 WorldOptions 校验。
+    addNumber(flags, overrides, "wheelGrip");
+    addNumber(flags, overrides, "wheelWearMm");
+    if (world.equals("practice")) {
+      addNumber(flags, overrides, "frameClearanceMm");
     }
 
-    // 数值范围和轮胎、车梁之间的约束由 WorldOptions 一次校验。
-    for (String key : List.of("wheelGrip", "wheelWearMm", "frameClearanceMm")) {
-      String value = overrides.get(key);
-      if (value == null || (key.equals("frameClearanceMm") && !world.equals("practice"))) {
-        continue;
-      }
-      checkNumber(key, value);
-      flags.add("-P" + key + "=" + value);
-    }
-
-    String model = overrides.get("battery");
-    if (model != null) {
-      if (!List.of("agm", "wpilib").contains(model)) {
-        throw new IllegalArgumentException("请选择电池模型");
-      }
-      flags.add("-Pbattery=" + model);
+    String battery = overrides.get("battery");
+    if (battery != null) {
+      requireChoice("电池模型", battery, "agm", "wpilib");
+      flags.add("-Pbattery=" + battery);
     }
     String streams = overrides.get("frc.sim.vision.streams");
     if (streams != null) {
-      if (!List.of("true", "false").contains(streams)) {
-        throw new IllegalArgumentException("请选择相机视频流开关");
-      }
+      requireChoice("相机视频流开关", streams, "true", "false");
       flags.add("-Dfrc.sim.vision.streams=" + streams);
     }
-
     String seed = overrides.get("frc.sim.seed");
     if (seed != null) {
-      try {
-        flags.add("-Dfrc.sim.seed=" + Long.parseLong(seed));
-      } catch (NumberFormatException invalid) {
-        throw new IllegalArgumentException("随机种子应为 64 位有符号整数");
-      }
+      flags.add("-Dfrc.sim.seed=" + parseSeed(seed));
     }
     return new Gradle(Task.SIM, flags.toArray(String[]::new));
+  }
+
+  private static String formatPose(List<String> coordinates) {
+    if (coordinates.size() != 3) {
+      throw new IllegalArgumentException("请填写 X、Y、朝向");
+    }
+    for (var value : coordinates) {
+      checkNumber("X、Y 和朝向", value);
+    }
+    return String.join(",", coordinates);
+  }
+
+  private static void addNumber(List<String> flags, Map<String, String> overrides, String key) {
+    String value = overrides.get(key);
+    if (value == null) {
+      return;
+    }
+    checkNumber(key, value);
+    flags.add("-P" + key + "=" + value);
+  }
+
+  private static void requireChoice(String label, String value, String... choices) {
+    if (!List.of(choices).contains(value)) {
+      throw new IllegalArgumentException("请选择" + label);
+    }
+  }
+
+  private static long parseSeed(String value) {
+    try {
+      return Long.parseLong(value);
+    } catch (NumberFormatException invalid) {
+      throw new IllegalArgumentException("随机种子应为 64 位有符号整数");
+    }
   }
 
   private static void checkNumber(String label, String value) {
@@ -192,69 +221,7 @@ final class Gradle {
     return builder;
   }
 
-  // 仅读本任务输出。控制字符不会进入终端，首错另存，长输出保留有界的末尾。
-  final Map<String, String> metadata = new HashMap<>();
-  private final ArrayDeque<String> lines = new ArrayDeque<>();
-  private String firstError = "";
-  private boolean explainNext;
-  private int dropped;
-  private volatile Process process;
-  private volatile List<ProcessHandle> children = List.of();
-  volatile long outputVersion;
-  private volatile boolean stopping;
-  private volatile boolean finished;
-  private volatile boolean ready;
-  private long startTime;
-  private String result = "";
-  boolean success;
-
-  synchronized List<String> output() {
-    var copy = new ArrayList<String>();
-    copy.add("$ " + command());
-    if (dropped > 0) {
-      copy.add("… 已省略前 " + dropped + " 行");
-      if (!firstError.isBlank()) {
-        copy.add(firstError);
-      }
-    }
-    copy.addAll(lines);
-    return copy;
-  }
-
-  private synchronized void append(String line) {
-    line = line.replace("\t", "    ").replaceAll("\\p{Cc}", "");
-    if (line.length() > 4096) {
-      line = line.substring(0, 4096) + " … 已截断";
-    }
-    if (task == Task.QUERY && line.startsWith("launcher.") && line.contains("=")) {
-      int split = line.indexOf('=');
-      metadata.put(line.substring(9, split), line.substring(split + 1));
-    }
-    // WPILib 构造机器人失败时，Gradle 仍可能正常退出。保留原始异常说明。
-    if (task == Task.SIM && line.contains("Unhandled exception instantiating robot")) {
-      firstError = line.replaceFirst("^.*?Exception: ", "");
-    } else if (firstError.isBlank()
-        && !line.isBlank()
-        && (explainNext
-            || line.contains(": error:")
-            || line.contains(": 错误:")
-            || line.contains("Exception in thread")
-            || line.startsWith("ERROR:"))) {
-      firstError = line.strip();
-    }
-    explainNext = line.contains("What went wrong:");
-    if (line.contains("Robot program startup complete")) {
-      ready = true;
-    }
-    if (lines.size() >= 1500) {
-      lines.removeFirst();
-      dropped++;
-    }
-    lines.add(line);
-    outputVersion++;
-  }
-
-  boolean busy() {
+  private boolean busy() {
     return startTime != 0 && !finished;
   }
 
@@ -279,39 +246,7 @@ final class Gradle {
 
   private void execute() {
     try {
-      if (task == Task.SIM && !portAvailable()) {
-        result = "5810 端口被占用，请先关闭已有的仿真";
-        return;
-      }
-      synchronized (this) {
-        if (stopping) {
-          result = "已取消启动";
-          return;
-        }
-        process = processBuilder().start();
-      }
-      process.getOutputStream().close();
-      try (var input = process.inputReader()) {
-        input.lines().forEach(this::append);
-      }
-      int code = process.waitFor();
-      if (task == Task.SIM) {
-        awaitRelease();
-        if (!portAvailable()) {
-          result = "5810 仍被占用，请核对仿真是否退出";
-          return;
-        }
-      }
-      if (stopping) {
-        result = "已停止仿真";
-      } else if (code != 0) {
-        result = "失败 (" + code + ")  " + firstError + "  按 L 查看输出";
-      } else if (task == Task.SIM && !ready) {
-        result = "仿真未启动  " + firstError + "  按 L 查看输出";
-      } else {
-        success = true;
-        result = task.completed;
-      }
+      result = runWrapper();
     } catch (IOException | RuntimeException error) {
       result = "启动或读取失败  " + error.getMessage();
       append(result);
@@ -323,15 +258,41 @@ final class Gradle {
     }
   }
 
-  private static boolean portAvailable() {
-    try (var server = new ServerSocket()) {
-      // macOS 允许通配地址与只绑定回环的监听者复用端口。检查时必须独占。
-      server.setReuseAddress(false);
-      server.bind(new InetSocketAddress(5810));
-      return true;
-    } catch (IOException busy) {
-      return false;
+  private String runWrapper() throws IOException, InterruptedException {
+    if (task == Task.SIM && !portAvailable()) {
+      return "5810 端口被占用，请先关闭已有的仿真";
     }
+
+    // 启动与停止共用这把锁，避免在取消后又创建进程。
+    synchronized (this) {
+      if (stopping) {
+        return "已取消启动";
+      }
+      process = processBuilder().start();
+    }
+    process.getOutputStream().close();
+    try (var input = process.inputReader()) {
+      input.lines().forEach(this::append);
+    }
+    int exitCode = process.waitFor();
+    if (task == Task.SIM && !awaitRelease()) {
+      return "5810 仍被占用，请核对仿真是否退出";
+    }
+    return finishTask(exitCode);
+  }
+
+  private String finishTask(int exitCode) {
+    if (stopping) {
+      return "已停止仿真";
+    }
+    if (exitCode != 0) {
+      return "失败 (" + exitCode + ")  " + firstError + "  按 L 查看输出";
+    }
+    if (task == Task.SIM && !ready) {
+      return "仿真未启动  " + firstError + "  按 L 查看输出";
+    }
+    success = true;
+    return task.completed;
   }
 
   synchronized void stopSimulation() {
@@ -354,17 +315,85 @@ final class Gradle {
     process.toHandle().destroy();
   }
 
-  private void awaitRelease() throws InterruptedException {
+  private boolean awaitRelease() throws InterruptedException {
     if (!stopping) {
-      return;
+      return portAvailable();
     }
-    for (int i = 0;
-        i < 100 && (!portAvailable() || children.stream().anyMatch(ProcessHandle::isAlive));
-        i++) {
+    for (int attempt = 0; attempt < 100; attempt++) {
+      if (portAvailable() && children.stream().noneMatch(ProcessHandle::isAlive)) {
+        return true;
+      }
       Thread.sleep(100);
     }
     if (children.stream().anyMatch(ProcessHandle::isAlive)) {
       throw new IllegalStateException("仍有子进程未退出，请核对后重试");
     }
+    return portAvailable();
+  }
+
+  private static boolean portAvailable() {
+    try (var server = new ServerSocket()) {
+      // macOS 允许通配地址与只绑定回环的监听者复用端口。检查时必须独占。
+      server.setReuseAddress(false);
+      server.bind(new InetSocketAddress(5810));
+      return true;
+    } catch (IOException busy) {
+      return false;
+    }
+  }
+
+  // 仅读本任务输出，保留首错和有界的末尾，过滤终端控制符。
+  synchronized List<String> output() {
+    var copy = new ArrayList<String>();
+    copy.add("$ " + command());
+    if (dropped > 0) {
+      copy.add("… 已省略前 " + dropped + " 行");
+    }
+    if (dropped > 0 && !firstError.isBlank()) {
+      copy.add(firstError);
+    }
+    copy.addAll(lines);
+    return copy;
+  }
+
+  private synchronized void append(String line) {
+    line = line.replace("\t", "    ").replaceAll("\\p{Cc}", "");
+    if (line.length() > 4096) {
+      line = line.substring(0, 4096) + " … 已截断";
+    }
+    if (task == Task.QUERY && line.startsWith("launcher.") && line.contains("=")) {
+      int split = line.indexOf('=');
+      metadata.put(line.substring("launcher.".length(), split), line.substring(split + 1));
+    }
+    if (task == Task.SIM && line.contains("Robot program startup complete")) {
+      ready = true;
+    }
+    recordError(line);
+
+    if (lines.size() >= 1500) {
+      lines.removeFirst();
+      dropped++;
+    }
+    lines.add(line);
+    outputVersion++;
+  }
+
+  private void recordError(String line) {
+    // WPILib 构造机器人失败时，Gradle 仍可能正常退出。保留原始异常说明。
+    if (task == Task.SIM && line.contains("Unhandled exception instantiating robot")) {
+      firstError = line.replaceFirst("^.*?Exception: ", "");
+      return;
+    }
+    if (!firstError.isBlank() || line.isBlank()) {
+      return;
+    }
+    if (explainNext
+        || line.contains(": error:")
+        || line.contains(": 错误:")
+        || line.contains("Exception in thread")
+        || line.startsWith("ERROR:")) {
+      firstError = line.strip();
+    }
+    explainNext = line.contains("What went wrong:");
   }
 }
