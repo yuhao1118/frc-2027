@@ -61,7 +61,7 @@ public final class BasePathfinding {
     var start = state.getPose();
     var measured = state.getVelocity();
     boolean ready =
-        controller.start()
+        controller.start(1)
             && !manualOverride.getAsBoolean()
             && canNavigate(permitted)
             && checks.canStart(start, measured, goal);
@@ -83,7 +83,9 @@ public final class BasePathfinding {
     var start = state.getPose();
     var measured = state.getVelocity();
     boolean ready =
-        controller.start() && canNavigate(permitted) && checks.canStart(start, measured, points);
+        controller.start(points.size())
+            && canNavigate(permitted)
+            && checks.canStart(start, measured, points);
     ExecutionLog.recordReady(ready);
 
     if (!ready) {

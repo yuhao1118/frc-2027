@@ -75,7 +75,7 @@ public final class DirectDriveToPose implements Command {
 
     var controller = new PoseController(LOOP_PERIOD_SECONDS);
 
-    boolean controllerReady = controller.start();
+    boolean controllerReady = controller.start(1);
     if (!controllerReady || !insideField(finalPose) || !insideField(target.pose)) {
       Logger.recordOutput("Assist/Result", "FAULT");
       return;

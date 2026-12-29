@@ -2,6 +2,7 @@
 // 先叠加位姿纠偏，再按区间速度和底盘加速度限幅，平移保留合速度方向。
 package frc.robot.pathplanning.follower;
 
+import static frc.robot.pathplanning.input.TrajectoryConfig.ANGULAR_VELOCITY_LEAD_SECONDS;
 import static frc.robot.pathplanning.input.TrajectoryConfig.HEADING_ACCELERATION;
 import static frc.robot.pathplanning.input.TrajectoryConfig.HEADING_KP;
 import static frc.robot.pathplanning.input.TrajectoryConfig.TRANSLATION_KP;
@@ -26,11 +27,14 @@ public final class PoseController {
   public static class FeedbackInputs {
     public double kpXy = TRANSLATION_KP;
     public double kpHeading = HEADING_KP;
+    public double angularVelocityLeadSeconds;
   }
 
   // 原生 Tunable 随整车注册一次。每个控制器只保留本次出发时的快照。
   private static final TunableDouble XY = TunableDouble.create(TRANSLATION_KP);
   private static final TunableDouble HEADING = TunableDouble.create(HEADING_KP);
+  private static final TunableDouble ANGULAR_VELOCITY_LEAD =
+      TunableDouble.create(ANGULAR_VELOCITY_LEAD_SECONDS);
 
   private final FeedbackInputsAutoLogged feedback = new FeedbackInputsAutoLogged();
   private final double period;
@@ -46,6 +50,7 @@ public final class PoseController {
     if (!Logger.hasReplaySource()) {
       Tunables.publish("Pathfinding/KpXy", XY);
       Tunables.publish("Pathfinding/KpHeading", HEADING);
+      Tunables.publish("Pathfinding/AngularVelocityLeadSeconds", ANGULAR_VELOCITY_LEAD);
     }
   }
 
@@ -53,8 +58,10 @@ public final class PoseController {
     if (!Logger.hasReplaySource()) {
       Tunables.remove("Pathfinding/KpXy");
       Tunables.remove("Pathfinding/KpHeading");
+      Tunables.remove("Pathfinding/AngularVelocityLeadSeconds");
       XY.set(TRANSLATION_KP);
       HEADING.set(HEADING_KP);
+      ANGULAR_VELOCITY_LEAD.set(ANGULAR_VELOCITY_LEAD_SECONDS);
     }
   }
 
@@ -64,26 +71,39 @@ public final class PoseController {
     return new PPHolonomicDriveController(translation, rotation, period);
   }
 
-  // 每趟出发时读取一次反馈增益。回放只取日志输入。
-  public boolean start() {
+  // 出发时固定本趟参数。单目标不预取角速度，回放只取日志输入。
+  public boolean start(int targetCount) {
     if (!Logger.hasReplaySource()) {
       feedback.kpXy = XY.get();
       feedback.kpHeading = HEADING.get();
+      feedback.angularVelocityLeadSeconds = 0;
+      if (targetCount > 1) {
+        feedback.angularVelocityLeadSeconds = ANGULAR_VELOCITY_LEAD.get();
+      }
     }
 
     Logger.recordOutput("Pathfinding/KpXy", 0.);
     Logger.recordOutput("Pathfinding/KpHeading", 0.);
+    Logger.recordOutput("Pathfinding/AngularVelocityLeadSeconds", 0.);
     Logger.processInputs("Pathfinding/Feedback", feedback);
+
     boolean translationValid = feedback.kpXy > 0 && Double.isFinite(feedback.kpXy);
     boolean headingValid = feedback.kpHeading > 0 && Double.isFinite(feedback.kpHeading);
+    boolean leadValid =
+        feedback.angularVelocityLeadSeconds >= 0
+            && Double.isFinite(feedback.angularVelocityLeadSeconds);
 
-    if (!translationValid || !headingValid) {
+    if (!translationValid || !headingValid || !leadValid) {
       return false;
     }
 
     control = createController();
     firstOutput = true;
     return true;
+  }
+
+  double angularVelocityLeadSeconds() {
+    return feedback.angularVelocityLeadSeconds;
   }
 
   // 只保向时，驾驶员仍控制两个平移轴。按最短角误差限转速，再从上拍角速度限加速。
@@ -125,6 +145,8 @@ public final class PoseController {
       firstOutput = false;
       Logger.recordOutput("Pathfinding/KpXy", feedback.kpXy);
       Logger.recordOutput("Pathfinding/KpHeading", feedback.kpHeading);
+      Logger.recordOutput(
+          "Pathfinding/AngularVelocityLeadSeconds", feedback.angularVelocityLeadSeconds);
     }
 
     // 原生控制器已经合入轨迹前馈。限加速度时要和上拍速度用同一场地坐标系。

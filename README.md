@@ -14,7 +14,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 - **[实时寻路](src/main/deploy/README.md#动态寻路和地图)** — 通过 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java) 创建命令。已知净空处可[直接对位或沿线驾驶](src/main/java/frc/robot/pathplanning/AGENTS.md)。绕障时从蓝方当前位姿出发，单点与手柄 Back 选 [PathfindToPose](src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java)，三桩选 [PathfindThroughPoses](src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java)。练习场可绕岛和硬柱到绿框，历年场地按各自地图绕障。
 - **[过门与停车](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java)** — 逐门核对位置和指定朝向。停车门还要求车速和角速度持续达标，漂出后重新计时。
 - **[机构协调](src/main/java/frc/robot/superstructure/Superstructure.java)** — 自动与遥控模式共用一套上层状态机。各机构负责基础动作、到位判断和故障处理，状态机负责动作顺序与切换条件。
-- **[训练与调参](docs/guidance/tuning.md#三桩在线调参)** — 直接对位、单点和多点寻路共用平移与航向两项原生 Tunable。每趟启动时读取，途中保持。
+- **[训练与调参](docs/guidance/tuning.md#三桩在线调参)** — 直接对位、单点和多点寻路共用平移与航向增益。多点还能试调角速度前馈提前量。原生 Tunable 每趟启动时读取，途中保持。
 - **[整车仿真测试](src/simtest/java/frc/robot/RobotBehaviorTest.java)** — 模拟驾驶站向实车控制程序提供输入，JUnit 读取本次 AdvantageKit 日志，验证命令调度、仿真模型的运动和退出状态。
 
 ## 快速启动

@@ -184,8 +184,8 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | `/Pathfinding/Map/` | Json、ReadError、Matched | 本次读取的 navgrid、读取错误及与内置原图的比对结果。结合 `/Field/` 恢复。地图无效时不规划 |
 | `/Pathfinding/Editor/<任务>/` | Source、Error | 每次构造三桩 OpMode 时记录编辑文件或读取错误。未选择三桩时可以没有此项。回放不读本地点文件。解析失败看 `Pathfinding/InvalidTask/<任务>` |
 | `/Pathfinding/Inputs/` | Points、Error | 本拍收到的原始 Translation2d[]（m）和库错误。点列为空表示本拍没有可用输入。位姿发布后、调度前采集，保留库另给的末端锚点 |
-| `/Pathfinding/Feedback/` | KpXy、KpHeading | 直接对位、单点和多点共用。每趟启动时记录一次。保留无效值供同版回放重算拒动 |
-| `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 每次启动时清零，首次计算才记录实际纠偏系数。预览期间可能保留上一次的数值。详见[在线调参](../guidance/tuning.md#三桩在线调参) |
+| `/Pathfinding/Feedback/` | KpXy、KpHeading、AngularVelocityLeadSeconds | 每趟启动时记录一次。两个增益共用，提前量单位为秒，单目标记 0。保留无效输入供同版回放重算拒动 |
+| `/RealOutputs/Pathfinding/` | KpXy、KpHeading、AngularVelocityLeadSeconds | 启动清零，首次计算记录本趟采用值。提前量为 0 表示只取本拍角速度。预览期间可能保留上一趟数值。详见[在线调参](../guidance/tuning.md#三桩在线调参) |
 | 同上 | MapFile、MapReady、MapError、Ready | 只有启动时写 Ready。禁用期间该键可能还保留上一次结果。核对地图、全部目标、定位和站点 |
 | 同上 | Waypoints、Passed | 有序目标和已通过的门数。门从 1 开始，按实测到位和通行检查更新。过门不跳过参考时间，单点的 Passed 保持 0 |
 | 同上 | Name、Source、Stage、Phase | 任务名、入口、阶段和参考时间（s）。阶段为 PREVIEW、INACTIVE、WAITING、FOLLOWING、SETTLING 或 EXIT。`SETTLING` 表示参考进度受当前门限制，车可能仍在纠偏。终点停稳另查速度和 `Result` |

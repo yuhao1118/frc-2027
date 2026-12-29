@@ -10,6 +10,7 @@
 ./gradlew :jar :test --tests 'frc.robot.field.*' --tests 'combata.world.WorldOptionsTest' --tests 'combata.world.SeasonGeometryTest' --tests 'frc.robot.course.CourseAssetTest' -Pworld=2025
 ./gradlew :test --tests 'frc.robot.field.*' --tests 'frc.robot.commands.drive.DriveResponseTest' --tests 'frc.robot.opmode.auto.PracticeThreePostOpModeTest' --tests 'frc.robot.pathplanning.*' --tests 'combata.world.WorldOptionsTest' --tests 'frc.robot.RobotContainerTest' --tests 'frc.robot.course.CourseAssetTest'
 ./gradlew :test --tests 'frc.robot.field.FieldMapTest' :spotlessCheck
+./gradlew --offline --max-workers=2 :compileJava :simtestClasses :spotlessCheck :test --tests 'frc.robot.pathplanning.*' --tests 'frc.robot.field.*' --tests 'frc.robot.commands.drive.DriveResponseTest' --tests 'frc.robot.opmode.auto.PracticeThreePostOpModeTest' --tests 'frc.robot.RobotContainerTest' --no-build-cache
 ./gradlew :test --tests 'frc.robot.field.*' --tests 'frc.robot.RobotContainerTest' --tests 'frc.robot.opmode.auto.PracticeThreePostOpModeTest' --tests 'frc.robot.pathplanning.planner.RoutePlannerTest' --tests 'combata.world.WorldOptionsTest' --tests 'frc.robot.course.CourseAssetTest' :spotlessCheck :jar
 ./gradlew build :simChecks -PtestTier=withSpecial --continue
 ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
@@ -62,3 +63,4 @@
 3. 参数和实现固定后，运行 `./gradlew simAcceptance -Pscenario=pathfind-three-post -Pworld=practice` 和 `./gradlew simAcceptance -Pscenario=restart -Pworld=practice`。保持编辑点、软桩、地图和底盘配置不变。16 点只作验证。保留旧验收的穿线方向、连续通过、独立净空、失视、接管与停车要求。
 4. 在同一次运行和同一次经过中，按顺序查每个中间点首次同时满足位姿的真值帧，必须不晚于该点 `Passed`。记录事件当拍真值，避免把早先经过同一位置的帧或事件后的帧算成成功。控制端的提前识别时间窗与验收端事件后补到分开处理。末点另查停稳、归零和停车后的物理漂移。
 5. 依 F4 交叉选场回放成功、失败和中断样本，核对阶段、参考、过点顺序、终态与调度。普通路线及 16 点均须满足 F9。遇到定位偏差时保留失败证据，不放宽过点条件，不向生产代码传仿真真值。
+6. 在现有 `GatedTrajectoryFollowerTest` 用原生 MockTunableBackend 对照默认 0.025 s、0 和自定义值。启动后改值只影响下一趟，零值不预取，负数和非有限值拒绝多点启动。单点和直接对位只用 P 增益。通过 `pathfind-three-post` 复核默认行为，另在本机 SIM 的 NT 入口写 0，核对输入、采用值、实际结果与同版回放。关闭后的过点偏差按原判据报告。

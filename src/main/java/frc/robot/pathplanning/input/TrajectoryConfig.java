@@ -1,14 +1,15 @@
 // 将底盘物理能力、标称反馈转换为建轨与跟随的约束。
-// 在线试调只改变跟随时的纠偏，不改变标称模型。
+// 在线试调只改变跟随时的纠偏与角速度前馈，不改变标称模型。
 package frc.robot.pathplanning.input;
 
 import com.pathplanner.lib.config.RobotConfig;
 import com.pathplanner.lib.path.PathConstraints;
 
 public record TrajectoryConfig(RobotConfig config, PathConstraints limits, double steerRate) {
-  // 标称反馈参与制动与相位计算。在线试值只用于本趟位姿纠偏。
+  // 标称反馈参与制动与相位计算。在线试值只用于本趟跟随。
   public static final double TRANSLATION_KP = 5;
   public static final double HEADING_KP = 5;
+  public static final double ANGULAR_VELOCITY_LEAD_SECONDS = .025;
   public static final double HEADING_ACCELERATION = 10;
   public static final double GOAL_TOLERANCE_METERS = .001;
   public static final double PASS_TOLERANCE_METERS = 0.10;

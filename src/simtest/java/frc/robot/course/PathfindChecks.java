@@ -140,13 +140,18 @@ public final class PathfindChecks {
 
     assertEquals("FOLLOWING", following.output(PATH + "Stage"));
 
-    for (var axis : List.of("KpXy", "KpHeading")) {
-      var chosen = first.number("Pathfinding/Feedback/" + axis);
-      assertTrue(Double.isFinite(chosen) && chosen > 0);
-      assertEquals(0, frames.get(accept).number(OUTPUT + axis));
+    for (var key : List.of("KpXy", "KpHeading", "AngularVelocityLeadSeconds")) {
+      var chosen = first.number("Pathfinding/Feedback/" + key);
+      assertTrue(Double.isFinite(chosen), key);
+      if (key.equals("AngularVelocityLeadSeconds")) {
+        assertTrue(chosen >= 0, key);
+      } else {
+        assertTrue(chosen > 0, key);
+      }
+      assertEquals(0, frames.get(accept).number(OUTPUT + key));
 
       for (var f : frames.subList(accept + 1, end + 1)) {
-        assertEquals(chosen, f.number(OUTPUT + axis));
+        assertEquals(chosen, f.number(OUTPUT + key));
       }
     }
 
@@ -296,6 +301,7 @@ public final class PathfindChecks {
       assertTrue(f.output(PATH + "Name").isEmpty());
       assertEquals(0, candidate(f).length);
       assertNull(f.data().get("Pathfinding/Feedback/KpXy"));
+      assertNull(f.data().get("Pathfinding/Feedback/AngularVelocityLeadSeconds"));
       assertFalse(pathEvent(f, "INITIALIZE"));
     }
 

@@ -43,10 +43,19 @@ class GatedTrajectoryFollowerTest {
     return state;
   }
 
+  // 角速度数值等于取样时刻，直接从输出就能看出有没有预取。
+  private static PathPlannerTrajectoryState rotationRamp(double time) {
+    var state = sample(pose(time, 0), 1);
+    state.fieldSpeeds.omega = time;
+    return state;
+  }
+
   private static GatedTrajectoryFollower follower(
       DoubleFunction<PathPlannerTrajectoryState> curve, Gate... gates) {
     var segment = PathfindingRig.segment(List.of(gates), curve);
-    return new GatedTrajectoryFollower(segment, new PoseController(DT));
+    var controller = new PoseController(DT);
+    assertTrue(controller.start(gates.length));
+    return new GatedTrajectoryFollower(segment, controller);
   }
 
   private static Step step(
@@ -76,7 +85,7 @@ class GatedTrajectoryFollowerTest {
           backend.setDouble("/Pathfinding/KpXy", xy);
           backend.setDouble("/Pathfinding/KpHeading", heading);
           TunableRegistry.update();
-          assertTrue(controller.start());
+          assertTrue(controller.start(1));
           // 首次发速前改值也不能影响已启动的这一趟。
           backend.setDouble("/Pathfinding/KpXy", 8);
           TunableRegistry.update();
@@ -92,7 +101,55 @@ class GatedTrajectoryFollowerTest {
 
       backend.setDouble("/Pathfinding/KpHeading", Double.NaN);
       TunableRegistry.update();
-      assertFalse(controller.start());
+      assertFalse(controller.start(1));
+    } finally {
+      PoseController.removeTunables();
+      TunableRegistry.reset();
+    }
+  }
+
+  @Test
+  void angularVelocityLeadIsFixedAtStartAndCanBeDisabled() {
+    var pass = new Gate(1, 1, pose(1, 0), Kind.PASS, limits(), Rotation2d.ZERO);
+    var gates = List.of(pass, stop(2, 2, pose(2, 0)));
+    var segment = PathfindingRig.segment(gates, GatedTrajectoryFollowerTest::rotationRamp);
+    var moving = new ChassisVelocities(1, 0, 0);
+    var controller = new PoseController(DT);
+    var backend = new MockTunableBackend();
+    String key = "/Pathfinding/AngularVelocityLeadSeconds";
+    TunableRegistry.registerBackend("/Pathfinding", backend);
+
+    try {
+      PoseController.publishTunables();
+      assertTrue(controller.start(gates.size()));
+      // 在第一趟开始后关闭，仍应按启动时的默认值控制。
+      backend.setDouble(key, 0);
+      TunableRegistry.update();
+      var active = new GatedTrajectoryFollower(segment, controller);
+      step(active, 0, Pose2d.ZERO, moving);
+      var result = step(active, .5, pose(.5, 0), moving);
+      assertEquals(.5, result.reference().fieldSpeeds.omega, 1e-9);
+      assertEquals(.525, result.fieldRelativeVelocity().omega, 1e-9);
+
+      assertTrue(controller.start(gates.size()));
+      var disabled = new GatedTrajectoryFollower(segment, controller);
+      step(disabled, 0, Pose2d.ZERO, moving);
+      var current = step(disabled, .5, pose(.5, 0), moving);
+      assertEquals(.5, current.fieldRelativeVelocity().omega, 1e-9);
+
+      backend.setDouble(key, .04);
+      TunableRegistry.update();
+      assertTrue(controller.start(gates.size()));
+      assertEquals(.04, controller.angularVelocityLeadSeconds());
+      assertTrue(controller.start(1));
+      assertEquals(0, controller.angularVelocityLeadSeconds());
+
+      for (double invalid : new double[] {-.01, Double.NaN, Double.POSITIVE_INFINITY}) {
+        backend.setDouble(key, invalid);
+        TunableRegistry.update();
+        assertFalse(controller.start(gates.size()));
+        assertTrue(controller.start(1));
+      }
     } finally {
       PoseController.removeTunables();
       TunableRegistry.reset();
@@ -314,14 +371,7 @@ class GatedTrajectoryFollowerTest {
   void rotationFeedforwardStopsAtTheCurrentMarkWithoutMovingTheReference() {
     var gate = new Gate(1, 1, pose(1, 0), Kind.PASS_WITH_HEADING, limits(), Rotation2d.ZERO);
     var follower =
-        follower(
-            time -> {
-              var state = sample(pose(time, 0), 1);
-              state.fieldSpeeds.omega = time;
-              return state;
-            },
-            gate,
-            stop(2, 2, pose(2, 0)));
+        follower(GatedTrajectoryFollowerTest::rotationRamp, gate, stop(2, 2, pose(2, 0)));
     var moving = new ChassisVelocities(1, 0, 0);
     step(follower, 0, Pose2d.ZERO, moving);
     // 反馈位姿已经越过目标，实测还没到。反馈可以减速，不能代替放行。

@@ -23,12 +23,12 @@ src/main/java/frc/robot/               基线 → 实现
 │   ├── FieldGeometry.java             23 =  23   标签 ID 集合和有余量的场地边界
 │   └── FieldTransforms.java           30 =  30   目标换边和局部接近点
 └── pathplanning/input/              3 文件 → 3 文件
-    ├── NavigationGrid.java            36 → 191   +166 -11   读 navgrid.json，计算格心、同格和线段碰障
+    ├── NavigationGrid.java            36 → 193   +168 -11   读 navgrid.json，计算格心、同格和线段碰障
     ├── ChoreoWaypoints.java          198 → 171   +  4 -31   读取位姿和区间约束
-    └── TrajectoryConfig.java          80 →  79   +  2 -3    轨迹参数和局部纠偏时限
+    └── TrajectoryConfig.java          80 →  80   +  5 -5    轨迹参数、提前量和局部纠偏时限
 ```
 
-field 从 539 行到 298 行。原来两个格图文件共 208 行，合并后 191 行。两个目录合计从 9 个文件、853 行到 8 个文件、739 行，**实减 114 行**。整个 PR 的机器人生产 Java 净减 308 行，计入仿真装配后净减 311 行。
+field 从 539 行到 298 行。原来两个格图文件共 208 行，合并后 193 行。两个目录合计从 9 个文件、853 行到 8 个文件、742 行，**实减 111 行**。整个 PR 的机器人生产 Java 净减 262 行，计入仿真装配后净减 265 行。
 
 ```text
 src/main/fieldmap/                         前后均为 6 个文件，内容和路径不变
@@ -259,10 +259,12 @@ command =
 F9 已获批准。仍用一条连续轨迹。所有人工编辑的固定位置都是必经点。`fixHeading` 只决定是否要求车头朝向。寻路产生的拐点和曲线采样只用来引导运动。终点沿用 `GoalEndState(0, heading)` 和现有低速持稳检查。无需新文件、开关或标记格式。
 
 1. **建轨**　`GatePathBuilder` 从位置和车头生成 `PathPoint` 和 `RotationTarget`。规划沿用底盘的 `goalTrackingLimits()`，纠偏最多用到 `limits()`。编辑者写明的区间速度和加速度对两者都生效。多点删除 `limitHeadingAcceleration()`，也不再经过单点的 `limitForBrakingAndTurns()` 和 `reduceSpeedPeaks()`。当前库把弯道上限算在 `maxV`，定时读取 `constraints`，只在前者更小时传给后者。传入实际起步速度、车头与 `RobotConfig`，由原生定时从终点反推制动。没有逐点目标速度表。
-2. **跟随**　`GatedTrajectoryFollower` 用实测位姿与速度推进参考，每拍最多走一个周期，最远走到当前必经点。控制反馈用 `PoseState.predict(0)` 补上采样到当前的时间差，不可用时退回实测。多点只向前取 25 ms 的原生角速度，最远取到当前必经点。目标位置、车头、平移速度和参考日志仍在本拍。[补偿的依据](research.md#从普通路线测量跟随误差)来自六组桌面数据。
-3. **放行**　`TrajectorySegment.Gate.atPass` 只认本次经过。提前到时还要沿行进方向越过目标中心线。指定车头时，融合位姿必须同时满足 10 cm 和 1.5°。跟随器核对出口限速，`MotionChecks` 核对实测向前速度大于 0.10 m/s、通行与跟偏。通过后 `BasePathfinding` 只发一次 `Passed`。不把参考时间写成该点的标称时间。
+2. **跟随**　`GatedTrajectoryFollower` 用实测位姿与速度推进参考，每拍最多走一个周期，最远走到当前必经点。控制反馈用 `PoseState.predict(0)` 补上采样到当前的时间差，不可用时退回实测。多点只预取原生角速度，最远取到当前必经点。目标位置、车头、平移速度和参考日志仍在本拍。[默认 25 ms 的依据](research.md#从普通路线测量跟随误差)来自六组桌面数据。
+3. **放行**　`TrajectorySegment.Gate.atPass` 只认本次经过。提前到时还要沿行进方向越过目标中心线。指定车头时，融合位姿必须同时满足 10 cm 和 1.5°。只限位置时，当前采样在范围内就通过。否则先确认有上一拍且步长足够短，再算两拍之间的线段是否经过目标。跟随器核对出口限速，`MotionChecks` 核对实测向前速度大于 0.10 m/s、通行与跟偏。通过后 `BasePathfinding` 只发一次 `Passed`。不把参考时间写成该点的标称时间。
 4. **错过与停车**　参考到点仍未达标，撤掉继续运动的前馈，`PPHolonomicDriveController` 对准当前点。底盘仍有惯性，超偏、反向或定位不可用时退出停车。当前必经点纠偏超过 2 s 仍未达标则超时。终点保持 1 cm、1.5°、低速和预计角漂移条件，连续稳定 0.10 s。
 5. **验收**　`GatedTrajectoryFollowerTest` 检查早到、晚到、一直没到和反馈位姿不能代替实测放行。`PathfindChecks` 只接受上次放行后到本次放行当拍为止的真值，保留穿线、净空与终点要求。原始 16 点只作验证。详见[测试计划](test-plan.md#f9-先到再继续)。
+
+`PoseController.start` 按目标个数读取当趟参数。多点从原生 `/Tunables/Pathfinding/AngularVelocityLeadSeconds` 取值，0 关闭预取。负数和非有限值拒绝本次启动。只有一个目标时记 0，避免试调影响单点寻路和直接对位。沿用两个 P 增益的输入快照和首次发速记录，同版回放只读快照。跟随器只在需要预取时复制控制样本，日志和进度共用原始参考。
 
 ## 其他文件和后续维护
 
@@ -276,16 +278,18 @@ src/main/java/frc/robot/
 └── pathplanning/
     ├── AGENTS.md                            ~ +12 -9    更新读图入口与多点分工
     ├── Navigator.java                       ~ + 1 -1    预热时反馈位姿与实测相同
-    ├── commands/BasePathfinding.java        ~ +18 -25   对齐反馈时刻，保留实测放行
+    ├── commands/BasePathfinding.java        ~ +22 -27   按目标数取参数，保留实测放行
+    ├── commands/DirectDriveToPose.java       ~ + 1 -1    直接对位只取两个增益
     ├── commands/PathfindThroughPoses.java   ~ + 2 -12   保留许可和过点通知
-    ├── execution/MotionChecks.java          ~ + 9 -21   按当前地图核对运动
-    ├── follower/GatedTrajectoryFollower.java ~ +26 -13   进度不跳时，未到位时收回前馈
+    ├── execution/MotionChecks.java          ~ +13 -24   按当前地图核对运动
+    ├── follower/GatedTrajectoryFollower.java ~ +34 -14   保持原始参考，只给控制器预取角速度
+    ├── follower/PoseController.java          ~ +25 -3    原生调参、启动快照和首拍记录
     └── planner/
         ├── GridSearch.java                  ~ + 1 -25   删除任务额外扫图
         ├── RoutePlanner.java                ~ + 2 -6    删除额外通行参数
-        ├── GatePathBuilder.java             ~ +67 -44   求行进方向，区分规划与纠偏约束
+        ├── GatePathBuilder.java             ~ +81 -60   求行进方向，区分规划与纠偏约束
         ├── TrajectoryGenerator.java         ~ +14 -77   多点由原生定时决定过点速度
-        └── TrajectorySegment.java           ~ +19 -49   原生采样，同拍核位姿
+        └── TrajectorySegment.java           ~ +25 -42   分开判断同拍到位与短步穿过
 simulation/robots/combat-a/java/combata/world/
 ├── WorldOptions.java                         ~ + 3 -3    资格判断直接比较 PRACTICE 枚举
 └── WorldAssembly.java                        ~ + 3 -6    同上，同源布局一次比较
@@ -296,7 +300,7 @@ src/test/java/frc/robot/
 ├── pathplanning/
 │   ├── planner/RoutePlannerTest.java         ~ +63 -79   复核制动、转向和区间约束
 │   ├── planner/PathfindingRig.java           ~ + 1 -5    统一点输入
-│   ├── follower/GatedTrajectoryFollowerTest.java ~ +146 -52   早到、晚到、错过和同拍放行
+│   ├── follower/GatedTrajectoryFollowerTest.java ~ +199 -55   过点、纠偏、提前量与快照隔离
 │   ├── input/ChoreoWaypointsTest.java        ~ +11 -12   编辑朝向和非法文件
 │   └── NavigatorTest.java                    ~ +80 -42   跨角、反转、长路线和失败停车
 └── field/
@@ -306,22 +310,24 @@ src/test/java/frc/robot/
     └── NavigationFixture.java                ~ +16 -7    返回 NavigationGrid，测试时可按给定原点读练习图
 src/simtest/java/frc/robot/
 ├── SimScenario.java                          ~ + 1 -1    三桩场景说明
-├── course/PathfindChecks.java                ~ +39 -22   从原始门序逐点核对真值
+├── course/PathfindChecks.java                ~ +50 -27   核对真值和参数采用时刻
 ├── course/PathfindScenarios.java             ~ + 5 -3    第八点向西时允许 ±180° 两种表示
 ├── drive/ArenaChecks.java                    ~ + 3 -2    适配枚举，保留独立年度期望
 └── drive/ArenaScenario.java                  ~ + 2 -1    场景选择直接比较枚举
-README.md                                     ~ + 4 -4    逐点跟随与软桩限制
+README.md                                     ~ + 5 -5    逐点跟随、调参与软桩限制
 AGENTS.md                                    ~ + 1 -1    维护路线入口
 simulation/fields/practice/README.md          ~ + 2 -2    软桩净空复测
-docs/reference/verification-scenarios.md      ~ + 3 -3    真值和时限判据
-docs/reference/logging.md                     ~ + 3 -3    区分反馈预测、实测过点和两种转角
-ARCHITECTURE.md                               ~ + 6 -4    选场、格图查询与三桩条件的分工
+docs/reference/verification-scenarios.md      ~ + 4 -4    真值、时限与试调判据
+docs/reference/logging.md                     ~ + 5 -5    参数快照、反馈预测与实测过点
+ARCHITECTURE.md                               ~ + 7 -5    选场、格图查询与调参分工
 docs/guidance/
 ├── drive-validation.md                       ~ + 5 -3    试车摆位与三桩车头
-└── calibration.md                            ~ + 1 -1    说明实际场图与现场净空要求
+├── calibration.md                            ~ + 3 -3    现场净空与转速响应核对
+├── acceptance.md                             ~ + 1 -1    验收前核对参数适用范围
+└── tuning.md                                 ~ + 8 -4    参数键、单位、关闭与回退
 ```
 
-`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。[FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 留在 field 测试包，直接核对场地地图、部署文件和回放输入。保持 [DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java)与[日志契约](../../docs/reference/logging.md) 不变。部署 README 更新链接与操作说明，历史 spec 不动。
+`MapInputs.read(String world, Path path)` 同步两个地图测试入口。装配、容器、任务和测试夹具统一使用 `NavigationGrid`。[FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 留在 field 测试包，直接核对场地地图、部署文件和回放输入。[DriveResponse](../../src/main/java/frc/robot/commands/drive/DriveResponse.java) 的日志契约保持不变。多点跟随复用[反馈日志](../../docs/reference/logging.md#动态寻路)记录提前量。部署 README 更新链接与操作说明，历史 spec 不动。
 
 **下一年**，先确认 WPILib 已提供所需围栏和坐标约定。在 `FieldDefinition` 加一个枚举常量，在 `fieldmap/<年份>/` 放对应原图。若仍为中心旋转，机器人选场到此为止。镜像场再调整安装处。需要更换默认值才改 Gradle。更新部署表、`FieldStartupTest` 与 `FieldMapTest` 的独立期望。整场仿真另加 `simulation/fields/<赛题>/` 和 `seasons/SeasonGeometry.java` 的实体及通道，复核 `SeasonGeometryTest`、`WorldOptionsTest`、`ArenaChecks` 和 `PathClearance` 的样例。不凭年度猜换边或障碍。只改练习终点则找 `FieldConstants`，不碰选场和加载器。
 

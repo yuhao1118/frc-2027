@@ -15,9 +15,6 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class GatedTrajectoryFollower {
-  // 底盘转速响应滞后于请求。只预取原生角速度，不提前推进目标位姿或放行。
-  private static final double ROTATION_LEAD_SECONDS = .025;
-
   public enum Status {
     RUNNING,
     SUCCESS,
@@ -61,7 +58,8 @@ public final class GatedTrajectoryFollower {
     if (lastStep != null) {
       dt = Math.max(0, now - lastTime);
       lastVelocity = lastStep.fieldRelativeVelocity();
-      phase = Math.min(phase + progressStep(dt, pose, measured, gate), gate.timeSeconds());
+      double nextPhase = phase + progressStep(dt, pose, measured, gate);
+      phase = Math.min(nextPhase, gate.timeSeconds());
     }
 
     boolean clamped = gate.reached(phase);
@@ -109,14 +107,7 @@ public final class GatedTrajectoryFollower {
       }
 
       double maxSpeed = gate.brakingLimit(pose, error, exitSpeed, clamped);
-      var demand = target;
-      if (!clamped && segment.gates().size() > 1) {
-        double lead = Math.min(phase + ROTATION_LEAD_SECONDS, gate.timeSeconds());
-        var speeds = target.fieldSpeeds;
-        double omega = segment.sample(lead).fieldSpeeds.omega;
-        demand = target.copyWithTime(phase);
-        demand.fieldSpeeds = new ChassisVelocities(speeds.vx, speeds.vy, omega);
-      }
+      var demand = controlReference(target, gate, clamped);
       velocity =
           controller.calculate(feedbackPose, demand, lastVelocity, gate.approach(), maxSpeed, dt);
 
@@ -135,6 +126,22 @@ public final class GatedTrajectoryFollower {
     }
 
     return lastStep;
+  }
+
+  // 控制器只预取当前门以内的角速度。保留本拍的原始样本供下一拍推进进度和日志使用。
+  private PathPlannerTrajectoryState controlReference(
+      PathPlannerTrajectoryState target, Gate gate, boolean clamped) {
+    double leadSeconds = controller.angularVelocityLeadSeconds();
+    if (clamped || leadSeconds == 0) {
+      return target;
+    }
+
+    double sampleTime = Math.min(phase + leadSeconds, gate.timeSeconds());
+    var speeds = target.fieldSpeeds;
+    double omega = segment.sample(sampleTime).fieldSpeeds.omega;
+    var demand = target.copyWithTime(phase);
+    demand.fieldSpeeds = new ChassisVelocities(speeds.vx, speeds.vy, omega);
+    return demand;
   }
 
   // 时间只推进到车体可跟上的位置，进度使用标称模型，不随着试调值移动。
