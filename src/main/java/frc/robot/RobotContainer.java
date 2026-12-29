@@ -10,7 +10,7 @@ import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldGrid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
-import frc.robot.pathplanning.follower.GatedTrajectoryFollower;
+import frc.robot.pathplanning.Navigator;
 import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.pathplanning.planner.RoutePlanner;
@@ -90,7 +90,7 @@ public final class RobotContainer implements AutoCloseable {
       Vision vision,
       FieldAssembly layout,
       FieldGrid grid,
-      RoutePlanner planner,
+      Navigator navigator,
       Elevator elevator,
       Lights lights,
       PowerIO powerIO,
@@ -113,7 +113,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
 
-  private final RoutePlanner planner;
+  private final Navigator navigator;
   private final FieldGrid grid;
   private final GamePieceState gamePieceState;
 
@@ -151,7 +151,7 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
     grid = modules.grid();
-    planner = modules.planner();
+    navigator = modules.navigator();
     PoseController.publishTunables();
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
@@ -219,9 +219,10 @@ public final class RobotContainer implements AutoCloseable {
               model.maxOmega(),
               model.maxSteerRate());
       var planner = RoutePlanner.create(grid, config, mode == Mode.REPLAY);
+      var navigator = new Navigator(drive, poseState, layout.field(), planner, Timer::getTimestamp);
 
       if (grid.ready() && mode != Mode.REPLAY) {
-        GatedTrajectoryFollower.warmUp(planner, Constants.LOOP_PERIOD_SECONDS);
+        navigator.warmUp();
       }
 
       return new RobotContainer(
@@ -232,7 +233,7 @@ public final class RobotContainer implements AutoCloseable {
               vision,
               layout,
               grid,
-              planner,
+              navigator,
               elevator,
               lights,
               power,
@@ -294,8 +295,8 @@ public final class RobotContainer implements AutoCloseable {
     return superstructure;
   }
 
-  public RoutePlanner planner() {
-    return planner;
+  public Navigator navigator() {
+    return navigator;
   }
 
   /** 提供系统时钟。 */
@@ -323,7 +324,7 @@ public final class RobotContainer implements AutoCloseable {
 
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    planner.readPathInputs();
+    navigator.readInputs();
     power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();
@@ -358,7 +359,7 @@ public final class RobotContainer implements AutoCloseable {
         vision;
         limitWriter;
         hardware) {
-      planner.cancel();
+      navigator.stop();
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
       scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);

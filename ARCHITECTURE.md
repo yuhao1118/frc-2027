@@ -44,7 +44,7 @@ flowchart LR
 | 阶段 | 实际调用顺序 | 关键边界 |
 | --- | --- | --- |
 | 1 · 输入 | SIM 交接上批设备反馈，再由 `controls.update()` → `elevator.readInputs()` → `drive.readInputs()` | 输入各读一次并记录或回放，底盘按采样时刻推进里程计 |
-| 2 · 定位与调度前检查 | `vision.updateInputs()` → `drive.publishState()` → `planner.readPathInputs()` → `power.readInputs()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 融合视觉、发布位姿，再接收寻路候选，更新电源保护，最后按定位健康状态停车 |
+| 2 · 定位与调度前检查 | `vision.updateInputs()` → `drive.publishState()` → `navigator.readInputs()` → `power.readInputs()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 按曝光时刻融合视觉并发布位姿，读取寻路候选，更新电源保护，最后按定位健康状态停车 |
 | 3 · 调度 | `Scheduler.getDefault().run()`，随后记录并清空本周期调度事件 | 绑定、默认命令和上层图在同一调度器运行。命令调用 `Drive.runVelocity` 时即完成轮组解算与下发 |
 | 4 · 输出与显示 | `afterScheduler()` 内依次调用 `power.publishState()` → `drive.writeOutputs()` → `elevator.writeOutputs()`，再渲染灯效、更新组件和道具、发布上层请求状态、更新健康摘要 | 底盘和电梯按当前档位更新限流。灯效内部续租并按 25 Hz 渲染。显示使用已有快照，不重复读取或融合 |
 
@@ -63,7 +63,7 @@ public void robotPeriodic() {
 
 ## 3. 线程与所有权
 
-实车和 SIM 在地图校验通过后，每进程共用一个 PathPlanner `LocalADStar` 搜索线程。主线程在 `drive.publishState()` 之后调用 `planner.readPathInputs()`，记录候选，调度阶段才校验、建轨和跟随。REPLAY 从日志恢复原始地图、编辑点、候选和反馈，不启动搜索。
+实车和 SIM 在地图校验通过后，每进程共用一个 PathPlanner `LocalADStar` 搜索线程。主线程在 `drive.publishState()` 之后调用 `navigator.readInputs()`，记录候选，调度阶段才校验、建轨和跟随。REPLAY 从日志恢复原始地图、编辑点、候选和反馈，不启动搜索。
 
 ### 采样与仿真
 
@@ -116,18 +116,18 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 `RobotContainer` 构造时调用 [ControlBindings.install](src/main/java/frc/robot/controls/ControlBindings.java)，安装默认驾驶和全局按钮绑定。`DriverControls` 对已记录的按键仲裁一次。对位命令启动时按已知联盟冻结目标，未知联盟时停车。
 
-`DirectDriveToPose` 与 `AssistDriveAlongLine` 共用 [DriveCommands](src/main/java/frc/robot/commands/drive/DriveCommands.java) 的到位容差和持稳计时。两者都先查接管和超时。沿线辅助用驾驶员进退后的剩余速度修正侧偏。
+`DirectDriveToPose` 与 `AssistDriveAlongLine` 共用 [MotionChecks](src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 的到位容差和持稳计时。两者都先查接管和超时。沿线辅助用驾驶员进退后的剩余速度修正侧偏。
 
 ### 实时寻路
 
-`RobotContainer.create` 把底盘能力和地图交给 [RoutePlanner](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java)。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 直接使用 [FieldConstants.GOAL](src/main/java/frc/robot/field/FieldConstants.java)。两项练习 Auto 要求蓝方且未接入 FMS。Back 要求蓝方。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 构造时读取 Choreo 门序。地图布有软桩时，再用桩位与前后门推导绕桩切向，限制通过区域。通用库依赖地图查询接口和机器人传入的数值。
+`RobotContainer.create` 创建一个 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java)，一次绑定 Drive、PoseState、场地、规划器与时钟。OpMode 和手柄绑定从同一实例按目标创建命令，各自配置本趟许可、接管和日志来源。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 直接使用 [FieldConstants.GOAL](src/main/java/frc/robot/field/FieldConstants.java)。两项练习 Auto 要求蓝方且未接入 FMS。Back 要求蓝方。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 构造时读取 Choreo 门序。地图布有软桩时，再用桩位与前后门推导绕桩切向，限制通过区域。场地策略留在调用处，四个算法子包只接收地图查询接口和机器人传入的数值。
 
-近点对位由 [ControlBindings](src/main/java/frc/robot/controls/ControlBindings.java) 直接选 [DirectDriveToPose](src/main/java/frc/robot/commands/drive/DirectDriveToPose.java)，只在已确认净空处使用。需要绕障时，调用方选择以下流程。
+近点对位由 [ControlBindings](src/main/java/frc/robot/controls/ControlBindings.java) 直接选 [DirectDriveToPose](src/main/java/frc/robot/pathplanning/commands/DirectDriveToPose.java)，只在已确认净空处使用。需要绕障时，调用方选择以下流程。
 
-1. 两个练习 Auto 直接继承 [RobotOpMode](src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时预览，启动时先调度根图，再按任务调度 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java) 或 [PathfindThroughPoses](src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java)，关闭时清预览。命令取当拍实测，不重置定位。预览只显示任务。启动时在 [MotionChecks](src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 核对起点、全部过程点和终点。任何点不通都直接退出停车。三种命令都由位姿控制器在每趟出发时读取同一组原生 Tunable，记录一次，供同版回放。
-2. [RoutePlanner.startPathSearch](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 接收 `Pose2d` 或带方向、约束的有序点。单点和每一道门都提交给 GridSearch。LocalADStar 在后台搜索。[DriveCommands.awaitTrajectory](src/main/java/frc/robot/commands/drive/DriveCommands.java) 停车并让出调度，每次恢复先检查本车状态，再调用 `advancePlanning`。单点验形后当拍交付 `TrajectorySegment`。多点每拍最多接一门，接到终点的下一拍一次生成全程轨迹。
-3. [GatedTrajectoryFollower.step](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 推进相位、采样和判门。[PoseController](src/main/java/frc/robot/pathplanning/follower/PoseController.java) 用原生 `PPHolonomicDriveController` 计算位姿反馈和前馈，在场地坐标系中限制加速度。近点使用零前馈的静止参考，单点和多点使用轨迹采样。单点和多点命令用同一拍结果查通行、跟偏和方向。只有多点命令会把通过的门号通知 OpMode。只有还要运动时才转车体系发速。Drive 负责离散化与最终轮力。
-4. 每趟命令只在终点停稳。需要停车等机构时，由 OpMode 的协程串联两趟命令，核实第一趟成功和机构就绪后再启动第二趟。正常、故障与取消都经 `onExit` 停车。具体限制见[寻路规则](src/main/java/frc/robot/pathplanning/AGENTS.md)。
+1. 两个练习 Auto 直接继承 [RobotOpMode](src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时预览，启动时先调度根图，再按任务调度 [PathfindToPose](src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java) 或 [PathfindThroughPoses](src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java)，关闭时清预览。命令取当拍实测，不重置定位。预览只显示任务。启动时在 [MotionChecks](src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 核对起点、全部过程点和终点。任何点不通都直接退出停车。三种命令都由位姿控制器在每趟出发时读取同一组原生 Tunable，记录一次，供同版回放。
+2. [RoutePlanner.startPathSearch](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 接收 `Pose2d` 或带方向、约束的有序点。单点和每一道门都提交给 GridSearch。LocalADStar 在后台搜索。[Navigator.follow](src/main/java/frc/robot/pathplanning/Navigator.java) 在命令的协程内停车让拍，每次恢复先检查接管、许可、实测和时限，再调用 `advancePlanning`。单点验形后当拍交付 `TrajectorySegment`。多点每拍最多接一门，接到终点的下一拍一次生成全程轨迹。
+3. [GatedTrajectoryFollower.step](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 推进相位、采样和判门。[PoseController](src/main/java/frc/robot/pathplanning/follower/PoseController.java) 用原生 `PPHolonomicDriveController` 计算位姿反馈和前馈，在场地坐标系中限制加速度。近点使用零前馈的静止参考，单点和多点使用轨迹采样。Navigator 用同一拍结果查通行、跟偏和方向。只有多点命令会把通过的门号通知 OpMode。只有还要运动时才转车体系发速。Drive 负责离散化与最终轮力。
+4. 每趟命令只在终点停稳。需要停车等机构时，由 OpMode 的协程串联两趟命令，检查本次调度结果和命令的 `succeeded()`，机构就绪后再启动第二趟。正常、故障与取消都经 `onExit` 停车。具体限制见[寻路规则](src/main/java/frc/robot/pathplanning/AGENTS.md)。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。
 
@@ -143,7 +143,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 实车按队号落到 COMBAT_A/B（未知默认 A，实车代号直接创建硬件）；SIM 与 REPLAY 用 CombatA 配置。A/B 同型，B 复用 A 同型基线（非 B 实测）。回放走 AdvantageKit 原生（`LogFileUtil` + `WPILOGReader`），不自建身份恢复。
 
-视觉质量不足时可用里程计驾驶，精确到点要求 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。寻路退出看 `Pathfinding/Result`、`Stage` 和同拍的 `Scheduler/Events`。协程等到命令结束仍需核对任务结果。要在过门时请求机构动作，参考[停车交接](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。
+视觉质量不足时可用里程计驾驶，精确到点要求 `poseState.precise()`。传感器过期、设备重启或断连时退出辅助并停车。寻路退出看 `Pathfinding/Result`、`Stage` 和同拍的 `Scheduler/Events`。`coroutine.await(command).successful()` 只表示调度成功，终点交接还要检查命令的 `succeeded()`，中途动作则等实际过门通知。门动作通过已有根图请求，参考[停车交接](src/main/java/frc/robot/pathplanning/AGENTS.md#停车交接)。
 
 是否允许跟随、是否允许提交机构动作和能否继续下一段分别判断。驾驶端可只订阅异常列表和当前阻塞原因。
 

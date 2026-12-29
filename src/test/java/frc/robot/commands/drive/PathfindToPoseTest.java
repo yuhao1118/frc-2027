@@ -2,8 +2,12 @@
 // 只在测试侧喂入带时间的定位快照，确保命令不重置位姿或跳过准入。
 package frc.robot.commands.drive;
 
+import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
 import static org.junit.jupiter.api.Assertions.*;
 
+import frc.robot.field.FieldDefinition;
+import frc.robot.pathplanning.Navigator;
+import frc.robot.pathplanning.commands.PathfindToPose;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
@@ -14,6 +18,8 @@ import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -49,6 +55,7 @@ class PathfindToPoseTest {
   private boolean precise = true;
   private ChassisVelocities speed = new ChassisVelocities();
   private Drive drive;
+  private Navigator navigator;
   private PathfindToPose command;
 
   @BeforeAll
@@ -67,19 +74,121 @@ class PathfindToPoseTest {
     enable(true);
     drive =
         new Drive(io, DriveConfig.combatA(), RobotState::isDisabled, Timer::getTimestamp, state);
+    var field = FieldDefinition.forWorld("practice").loadField();
+    navigator = new Navigator(drive, state, field, rig.planner, () -> now);
     BooleanSupplier canRunPractice = () -> side == Alliance.BLUE && !RobotState.isFMSAttached();
-    command =
-        new PathfindToPose(
-            drive,
-            state,
-            () -> now,
-            rig.planner,
-            "map",
-            "AUTONOMOUS",
-            GOAL,
-            canRunPractice,
-            () -> false);
+    command = navigator.pathfindToPose(GOAL).logAs("map", AUTONOMOUS).onlyWhile(canRunPractice);
     tick(START, 0);
+  }
+
+  @Test
+  void factoriesShareOnlyTheDriveAndKeepEachCommandsConditions() {
+    var align = navigator.directDriveToPose(START);
+    var back = navigator.pathfindToPose(GOAL).withManualOverride(() -> true);
+    var points = new ArrayList<>(List.of(new Point(GOAL, true, 1, 1, 0, null)));
+    var blocked = navigator.pathfindThroughPoses(points).requireClearance((a, b) -> false);
+    var allowed = navigator.pathfindThroughPoses(points);
+    points.clear();
+
+    for (var task : List.of(align, back, command, blocked, allowed)) {
+      assertEquals(Set.of(drive), task.requirements());
+    }
+    assertNotSame(back, command);
+    assertNotSame(blocked, allowed);
+    start(back);
+    assertStopped(back);
+    start(blocked);
+    assertStopped(blocked);
+    assertEquals(0, rig.submitted);
+
+    start(allowed);
+    assertEquals(1, rig.submitted);
+    assertEquals(GOAL.getTranslation(), rig.goal);
+    scheduler.cancel(allowed);
+    start(command);
+    assertEquals(2, rig.submitted);
+    scheduler.cancel(command);
+
+    assertThrows(IllegalStateException.class, () -> command.onlyWhile(() -> false));
+    assertThrows(IllegalStateException.class, () -> back.logAs("other", AUTONOMOUS));
+    assertThrows(IllegalStateException.class, () -> allowed.log.setTask("other", AUTONOMOUS));
+    assertThrows(IllegalStateException.class, () -> blocked.onGatePassed(number -> fail()));
+    start(align);
+    assertThrows(IllegalStateException.class, () -> align.withApproachMeters(.5));
+  }
+
+  @Test
+  void manualOverrideBeforeDeliveryAndAfterRestartStopsInTheSameTick() {
+    var override = new AtomicBoolean();
+    var path = navigator.pathfindToPose(GOAL).withManualOverride(override::get);
+    start(path);
+    offerPath();
+    override.set(true);
+    tick(START, .01);
+    assertStopped(path);
+    assertEquals(0, io.velocityWrites);
+
+    override.set(false);
+    start(path);
+    offerPath();
+    tick(START, .02);
+    assertEquals(1, io.velocityWrites);
+
+    override.set(true);
+    tick(START, .03);
+    assertStopped(path);
+    assertFalse(path.succeeded());
+    assertEquals(1, io.velocityWrites);
+  }
+
+  @Test
+  void oneGateBuildsOnTheNextTickAndChecksTheRemainingBudgetWithoutAListener() {
+    var slow = new Point(GOAL, true, .1, 1, 0, null);
+    var tooLong = navigator.pathfindThroughPoses(List.of(slow));
+    start(tooLong);
+    rig.offer(rig.start, rig.goal);
+    tick(START, .01);
+    assertTrue(scheduler.isRunning(tooLong));
+    tick(START, .02);
+    assertStopped(tooLong);
+    assertFalse(tooLong.succeeded());
+    assertEquals(0, io.velocityWrites);
+
+    var finish = new Point(GOAL, true, 1, 1, 0, null);
+    var path = navigator.pathfindThroughPoses(List.of(finish));
+    start(path);
+    rig.offer(rig.start, rig.goal);
+    tick(START, .01);
+    assertEquals(0, io.velocityWrites);
+    tick(START, .02);
+    assertEquals(1, io.velocityWrites);
+  }
+
+  @Test
+  void multiTurnRechecksPermissionAfterTheExtraHoldBeforeFirstVelocity() {
+    var finish = new Point(GOAL, true, 1, 1, 1, null);
+    var path =
+        navigator.pathfindThroughPoses(List.of(finish)).onlyWhile(() -> side == Alliance.BLUE);
+    start(path);
+    rig.offer(rig.start, rig.goal);
+    tick(START, .01);
+    tick(START, .02);
+    assertTrue(scheduler.isRunning(path));
+    assertEquals(0, io.velocityWrites);
+
+    side = Alliance.RED;
+    tick(START, .03);
+    assertStopped(path);
+    assertEquals(0, io.velocityWrites);
+
+    side = Alliance.BLUE;
+    start(path);
+    rig.offer(rig.start, rig.goal);
+    tick(START, .01);
+    tick(START, .02);
+    assertEquals(0, io.velocityWrites);
+    tick(START, .03);
+    assertEquals(1, io.velocityWrites);
   }
 
   @Test
@@ -88,16 +197,10 @@ class PathfindToPoseTest {
     var pass = new Point(new Pose2d(15.1, 3.2, Rotation2d.ZERO), false, 2, 2, 0, null);
     var route = List.of(first, pass, new Point(GOAL, true, 2, 2, 0, null));
     var path =
-        new PathfindThroughPoses(
-            drive,
-            state,
-            () -> now,
-            rig.planner,
-            "gates",
-            "AUTONOMOUS",
-            route,
-            null,
-            () -> side == Alliance.BLUE);
+        navigator
+            .pathfindThroughPoses(route)
+            .logAs("gates", AUTONOMOUS)
+            .onlyWhile(() -> side == Alliance.BLUE);
 
     var passed = new ArrayList<Integer>();
     path.onGatePassed(passed::add);
@@ -126,6 +229,15 @@ class PathfindToPoseTest {
     assertEquals(List.of(1, 2, 3), passed);
     assertTrue(position.getTranslation().getDistance(GOAL.getTranslation()) < .03);
     assertStopped(path);
+    assertTrue(path.succeeded());
+
+    speed = new ChassisVelocities();
+    start(path);
+    assertTrue(scheduler.isRunning(path));
+    assertFalse(path.succeeded());
+    scheduler.cancel(path);
+    assertStopped(path);
+    assertFalse(path.succeeded());
   }
 
   private static void enable(boolean enabled) {
@@ -148,7 +260,7 @@ class PathfindToPoseTest {
     now = seconds;
     state.accept(
         new Snapshot(pose, speed, Timer.getTimestamp(), true, precise, pose, Quality.VISION));
-    rig.planner.readPathInputs();
+    navigator.readInputs();
     scheduler.run();
 
     assertSame(pose, state.getPose(), "命令不可重置定位");
@@ -177,18 +289,25 @@ class PathfindToPoseTest {
       DriverStationSim.setEStop(true);
       enable(false);
 
-      assertFalse(DriveCommands.canNavigate(state, () -> true));
+      start(command);
+      assertFalse(scheduler.isRunning(command));
+      assertEquals(0, rig.submitted);
+      assertEquals(0, io.velocityWrites);
 
       DriverStationSim.setEStop(false);
       DriverStationSim.setFmsAttached(true);
       enable(true);
 
-      assertTrue(DriveCommands.canNavigate(state, () -> side == Alliance.BLUE));
-
       start(command);
       assertStopped(command);
 
       assertEquals(0, rig.submitted);
+
+      var blueOnly = navigator.pathfindToPose(GOAL).onlyWhile(() -> side == Alliance.BLUE);
+      start(blueOnly);
+      assertTrue(scheduler.isRunning(blueOnly));
+      assertEquals(1, rig.submitted);
+      scheduler.cancel(blueOnly);
 
       DriverStationSim.setFmsAttached(false);
       enable(true);
@@ -244,47 +363,25 @@ class PathfindToPoseTest {
     assertEquals(0, rig.submitted);
 
     var blocked = new Pose2d(13.5, 4, Rotation2d.ZERO);
-    var blockedPath =
-        new PathfindToPose(
-            drive,
-            state,
-            () -> now,
-            rig.planner,
-            "blocked",
-            "AUTONOMOUS",
-            blocked,
-            () -> true,
-            () -> false);
+    var blockedPath = navigator.pathfindToPose(blocked).logAs("blocked", AUTONOMOUS);
     start(blockedPath);
     assertStopped(blockedPath);
 
     var emptyPath =
-        new PathfindThroughPoses(
-            drive,
-            state,
-            () -> now,
-            rig.planner,
-            "missing",
-            "AUTONOMOUS",
-            List.of(),
-            null,
-            () -> side == Alliance.BLUE);
+        navigator
+            .pathfindThroughPoses(List.of())
+            .logAs("missing", AUTONOMOUS)
+            .onlyWhile(() -> side == Alliance.BLUE);
     start(emptyPath);
     assertStopped(emptyPath);
 
     var badGate = new Point(blocked, false, 2, 2, 0, null);
     var finish = new Point(GOAL, true, 2, 2, 0, null);
     var path =
-        new PathfindThroughPoses(
-            drive,
-            state,
-            () -> now,
-            rig.planner,
-            "blocked gate",
-            "AUTONOMOUS",
-            List.of(badGate, finish),
-            null,
-            () -> side == Alliance.BLUE);
+        navigator
+            .pathfindThroughPoses(List.of(badGate, finish))
+            .logAs("blocked gate", AUTONOMOUS)
+            .onlyWhile(() -> side == Alliance.BLUE);
     start(path);
     assertStopped(path);
 
@@ -303,6 +400,38 @@ class PathfindToPoseTest {
         new Translation2d(15.1, 2.7),
         new Translation2d(15.15, 3.4),
         GOAL.getTranslation());
+  }
+
+  @Test
+  void retriesInvalidTimingAndDrivesOnTheNextCandidateWithoutResubmitting() {
+    start(command);
+    // 两点间没有加速节点。两端速度都为零时原生轨迹给出重复时间戳。
+    rig.offer(START.getTranslation(), GOAL.getTranslation());
+    tick(START, .5);
+
+    assertTrue(scheduler.isRunning(command));
+    assertTrue(io.stopped);
+    assertEquals(0, io.velocityWrites);
+
+    offerPath();
+    tick(START, .99);
+
+    assertEquals(1, rig.submitted);
+    assertEquals(1, io.velocityWrites);
+    assertFalse(io.stopped);
+  }
+
+  @Test
+  void invalidTimingDoesNotExtendTheSearchDeadline() {
+    start(command);
+    rig.offer(START.getTranslation(), GOAL.getTranslation());
+    tick(START, .95);
+    assertTrue(scheduler.isRunning(command));
+    tick(START, 1);
+
+    assertStopped(command);
+    assertEquals(1, rig.submitted);
+    assertEquals(0, io.velocityWrites);
   }
 
   @Test
@@ -327,7 +456,7 @@ class PathfindToPoseTest {
 
     start(command);
     offerPath();
-    rig.planner.readPathInputs();
+    navigator.readInputs();
     scheduler.cancel(command);
     tick(START, .01);
     assertStopped(command);

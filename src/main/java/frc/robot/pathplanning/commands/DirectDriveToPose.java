@@ -1,16 +1,18 @@
 // 按下对位时目标已按联盟换边。先走接近点，再保持最终位姿。
 // 只限制首次到位的时间。按住期间被推离目标仍会继续纠偏。
-package frc.robot.commands.drive;
+package frc.robot.pathplanning.commands;
 
 import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
 
 import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.field.FieldGeometry;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
@@ -27,31 +29,43 @@ public final class DirectDriveToPose implements Command {
   private final PoseState poseState;
   private final Pose2d finalPose;
   private final DoubleSupplier clock;
-  private final BooleanSupplier manualOverride;
   private final Field field;
-  private final double approachDistance;
+  private BooleanSupplier manualOverride = () -> false;
+  private double approachDistance;
+  private boolean started;
   private boolean atGoal;
 
   public DirectDriveToPose(
-      Drive drive,
-      PoseState poseState,
-      Pose2d target,
-      DoubleSupplier clock,
-      BooleanSupplier manualOverride,
-      Field field,
-      double approachDistance) {
+      Drive drive, PoseState poseState, Pose2d target, DoubleSupplier clock, Field field) {
     this.drive = drive;
     this.poseState = poseState;
     this.finalPose = target;
     this.clock = clock;
-    this.manualOverride = manualOverride;
     this.field = field;
-    this.approachDistance = approachDistance;
+  }
+
+  public DirectDriveToPose withApproachMeters(double meters) {
+    checkConfigurable();
+    approachDistance = meters;
+    return this;
+  }
+
+  public DirectDriveToPose withManualOverride(BooleanSupplier override) {
+    checkConfigurable();
+    manualOverride = Objects.requireNonNull(override);
+    return this;
+  }
+
+  private void checkConfigurable() {
+    if (started) {
+      throw new IllegalStateException("Alignment already started");
+    }
   }
 
   @Override
   public void run(Coroutine cycle) {
-    double started = clock.getAsDouble();
+    started = true;
+    double startTime = clock.getAsDouble();
     var target = new PathPlannerTrajectoryState();
     target.pose = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
     boolean approaching = !target.pose.equals(finalPose);
@@ -98,13 +112,13 @@ public final class DirectDriveToPose implements Command {
       var measured = poseState.getVelocity();
       double speed = Math.hypot(measured.vx, measured.vy);
       boolean within =
-          !approaching && DriveCommands.withinTolerance(distance, angle, speed, measured.omega);
+          !approaching && MotionChecks.withinTolerance(distance, angle, speed, measured.omega);
 
-      stableSince = DriveCommands.stableSince(within, stableSince, now);
-      atGoal = now - stableSince >= DriveCommands.STABLE_SECONDS;
+      stableSince = MotionChecks.stableSince(within, stableSince, now);
+      atGoal = now - stableSince >= MotionChecks.STABLE_SECONDS;
       settledOnce |= atGoal;
 
-      if (!settledOnce && now - started >= DriveCommands.ALIGN_TIMEOUT_SECONDS) {
+      if (!settledOnce && now - startTime >= MotionChecks.ALIGN_TIMEOUT_SECONDS) {
         Logger.recordOutput("Assist/Result", "TIMEOUT");
         return;
       }

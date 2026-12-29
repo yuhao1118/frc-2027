@@ -17,6 +17,9 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class MotionChecks {
+  public static final double ALIGN_TIMEOUT_SECONDS = 5;
+  public static final double STABLE_SECONDS = .15;
+
   private static final double PLAN_WAIT_SECONDS = 1;
   private static final double MAX_TRACKING_ERROR_METERS = .25;
 
@@ -127,6 +130,25 @@ public final class MotionChecks {
 
     previousTarget = target;
     return true;
+  }
+
+  // 直接对位用平面距离与速率，沿线驾驶只比较横向分量。
+  public static boolean withinTolerance(double distance, double angle, double speed, double omega) {
+    return distance <= .05
+        && Math.abs(angle) <= Math.toRadians(2)
+        && speed <= .10
+        && Math.abs(omega) <= .15;
+  }
+
+  public static double stableSince(boolean within, double since, double now) {
+    if (!within) {
+      return Double.NaN;
+    }
+    if (Double.isNaN(since)) {
+      return now;
+    }
+
+    return since;
   }
 
   private static boolean isFinite(Pose2d pose, ChassisVelocities speed) {

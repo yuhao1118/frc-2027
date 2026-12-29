@@ -13,7 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.AutoLog;
-import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.util.Pair;
@@ -102,7 +102,7 @@ final class GridSearch {
     }
   }
 
-  void readInputs() {
+  LoggableInputs pollInputs() {
     inputs.points = EMPTY;
     inputs.error = submitError;
 
@@ -121,7 +121,7 @@ final class GridSearch {
       inputs.error = failure.toString();
     }
 
-    Logger.processInputs("Pathfinding/Inputs", inputs);
+    return inputs;
   }
 
   // PathPlanner 会省略与前一点相距不超过 1 cm 的末端采样。把库返回的真实终锚一并记录，

@@ -2,6 +2,7 @@
 // 使用传感器与起步方向计算行程。试验不会重置位姿，也不修改电机参数。
 package frc.robot.commands.drive;
 
+import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -162,7 +163,7 @@ public final class DriveResponse implements Command {
     Logger.recordOutput("Response/Step", angleIndex);
     Logger.recordOutput("Response/Degrees", target);
     stableSince =
-        DriveCommands.stableSince(drive.anglesSettled(angle) && stationary(), stableSince, elapsed);
+        MotionChecks.stableSince(drive.anglesSettled(angle) && stationary(), stableSince, elapsed);
 
     if (elapsed - stableSince >= STABLE_SECONDS) {
       angleIndex++;
@@ -198,7 +199,7 @@ public final class DriveResponse implements Command {
 
     double remaining = DISTANCE_METERS - progress;
     stableSince =
-        DriveCommands.stableSince(Math.abs(remaining) <= .03 && stationary(), stableSince, elapsed);
+        MotionChecks.stableSince(Math.abs(remaining) <= .03 && stationary(), stableSince, elapsed);
 
     if (elapsed - stableSince >= STABLE_SECONDS) {
       result = "COMPLETE";

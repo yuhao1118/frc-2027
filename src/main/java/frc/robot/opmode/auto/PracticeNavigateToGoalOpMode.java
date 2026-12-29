@@ -2,11 +2,12 @@
 // 练习任务仅在蓝方且未接入 FMS 时运行。
 package frc.robot.opmode.auto;
 
+import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
+
 import frc.robot.Robot;
-import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldConstants;
 import frc.robot.opmode.RobotOpMode;
-import java.util.function.BooleanSupplier;
+import frc.robot.pathplanning.commands.PathfindToPose;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
@@ -20,20 +21,17 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 
   public PracticeNavigateToGoalOpMode(Robot robot) {
     super(robot);
-    BooleanSupplier canRunPractice =
-        () -> container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached();
 
     command =
-        new PathfindToPose(
-            container.drive(),
-            container.poseState(),
-            container.now(),
-            container.planner(),
-            NAME,
-            "AUTONOMOUS",
-            FieldConstants.GOAL,
-            canRunPractice,
-            () -> false);
+        container
+            .navigator()
+            .pathfindToPose(FieldConstants.GOAL)
+            .logAs(NAME, AUTONOMOUS)
+            .onlyWhile(this::canRunPractice);
+  }
+
+  private boolean canRunPractice() {
+    return container.alliance().orElse(null) == Alliance.BLUE && !RobotState.isFMSAttached();
   }
 
   @Override

@@ -5,6 +5,7 @@ package frc.robot.commands.drive;
 import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
 
 import frc.robot.controls.DriverControls.DriveRequest;
+import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.pathplanning.input.TrajectoryConfig;
 import frc.robot.robotstate.PoseState;
@@ -45,7 +46,7 @@ public final class AssistDriveAlongLine implements Command {
     var limits = TrajectoryConfig.alignmentLimits(model.maxVelocity(), model.maxOmega());
     var initial = poseState.getVelocity().toFieldRelative(poseState.getRotation());
     var velocity = initial.toRobotRelative(axis);
-    double deadline = clock.getAsDouble() + DriveCommands.ALIGN_TIMEOUT_SECONDS;
+    double deadline = clock.getAsDouble() + MotionChecks.ALIGN_TIMEOUT_SECONDS;
     double stableSince = Double.NaN;
     boolean onLine = false;
     Logger.recordOutput("Assist/Stage", "LATERAL");
@@ -73,17 +74,17 @@ public final class AssistDriveAlongLine implements Command {
       double angle = -offset.getRotation().getRadians();
       var measured = poseState.getVelocity().toFieldRelative(offset.getRotation());
       boolean within =
-          DriveCommands.withinTolerance(
+          MotionChecks.withinTolerance(
               Math.abs(error), angle, Math.abs(measured.vy), measured.omega);
       double now = clock.getAsDouble();
 
       // 已经对齐后再偏出，才给这次纠偏一段完整的时间。
       if (onLine && !within) {
-        deadline = now + DriveCommands.ALIGN_TIMEOUT_SECONDS;
+        deadline = now + MotionChecks.ALIGN_TIMEOUT_SECONDS;
       }
 
-      stableSince = DriveCommands.stableSince(within, stableSince, now);
-      onLine = now - stableSince >= DriveCommands.STABLE_SECONDS;
+      stableSince = MotionChecks.stableSince(within, stableSince, now);
+      onLine = now - stableSince >= MotionChecks.STABLE_SECONDS;
 
       if (!onLine && now >= deadline) {
         Logger.recordOutput("Assist/Result", "TIMEOUT");

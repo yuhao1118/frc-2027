@@ -1,5 +1,5 @@
 // 从当前位姿接入单点或门序。每拍最多接一门，所有门接好后一次建轨。
-// 主线程按周期记录原始点，校验后重建时间轨迹。回放走相同校验和建轨，不启动搜索。
+// 主线程按周期取原始点，校验后重建时间轨迹。回放走相同校验和建轨，不启动搜索。
 package frc.robot.pathplanning.planner;
 
 import com.pathplanner.lib.path.GoalEndState;
@@ -15,6 +15,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.BiPredicate;
 import org.littletonrobotics.junction.Logger;
+import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -67,8 +68,8 @@ public final class RoutePlanner {
     grid.submit(gatePath.end(), gatePath.nextGoal());
   }
 
-  public void readPathInputs() {
-    grid.readInputs();
+  public LoggableInputs pollInputs() {
+    return grid.pollInputs();
   }
 
   public void cancel() {

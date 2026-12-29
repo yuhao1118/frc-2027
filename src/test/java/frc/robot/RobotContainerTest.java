@@ -2,11 +2,10 @@
 // 使用注入输入与模拟底盘，避免直接调用命令执行来替代绑定验收。
 package frc.robot;
 
+import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.drive.DriveCommands;
-import frc.robot.commands.drive.PathfindThroughPoses;
-import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
@@ -14,6 +13,7 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldGrid;
 import frc.robot.field.NavigationFixture;
+import frc.robot.pathplanning.Navigator;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import frc.robot.pathplanning.planner.PathfindingRig;
 import frc.robot.robotstate.PoseState;
@@ -188,7 +188,7 @@ class RobotContainerTest {
                 vision,
                 layout,
                 grid,
-                pathfinding.planner,
+                new Navigator(drive, poseState, field, pathfinding.planner, Timer::getTimestamp),
                 elevator,
                 lights,
                 power,
@@ -662,19 +662,9 @@ class RobotContainerTest {
     scheduler.cancelAll();
     setMode(RobotMode.AUTONOMOUS, true);
 
-    assertSame(container.navigationGrid(), container.planner().map());
+    assertSame(container.navigationGrid(), pathfinding.planner.map());
 
-    var auto =
-        new PathfindToPose(
-            container.drive(),
-            container.poseState(),
-            container.now(),
-            container.planner(),
-            "auto",
-            "AUTONOMOUS",
-            FieldConstants.GOAL,
-            () -> true,
-            () -> false);
+    var auto = container.navigator().pathfindToPose(FieldConstants.GOAL).logAs("auto", AUTONOMOUS);
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;
@@ -755,17 +745,7 @@ class RobotContainerTest {
     var gate = new Pose2d(15.2, 4, Rotation2d.ZERO);
     var points = List.of(new Point(gate, true, 2, 2, 0, null));
     var requests = new ArrayList<Action>();
-    var path =
-        new PathfindThroughPoses(
-            container.drive(),
-            container.poseState(),
-            container.now(),
-            container.planner(),
-            "lift",
-            "AUTONOMOUS",
-            points,
-            null,
-            () -> true);
+    var path = container.navigator().pathfindThroughPoses(points).logAs("lift", AUTONOMOUS);
     path.onGatePassed(
         number -> {
           if (number == 1) {
@@ -800,6 +780,7 @@ class RobotContainerTest {
     tick();
     tick();
 
+    assertTrue(path.succeeded());
     assertEquals(1, requests.size());
     assertEquals(Status.RUNNING, requests.getFirst().status());
     assertTrue(scheduler.isRunning(graph));

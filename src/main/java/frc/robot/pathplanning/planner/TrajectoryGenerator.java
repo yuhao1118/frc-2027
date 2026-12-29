@@ -31,9 +31,7 @@ final class TrajectoryGenerator {
       List<PathPoint> points, Pose2d start, ChassisVelocities velocity, Pose2d goal) {
     var path = limitForBrakingAndTurns(points, goal.getRotation());
     reduceSpeedPeaks(points, velocity);
-    var trajectory = path.generateTrajectory(velocity, start.getRotation(), model.config());
-
-    checkTiming(trajectory);
+    var trajectory = generate(path, start, velocity);
 
     return TrajectorySegment.liveGoal(trajectory, goal, model.limits());
   }
@@ -43,9 +41,7 @@ final class TrajectoryGenerator {
     var points = path.pointsFrom(start);
     var stop = path.goal();
     var limited = limitForBrakingAndTurns(points, stop.pose().getRotation());
-    var trajectory = limited.generateTrajectory(velocity, start.getRotation(), model.config());
-
-    checkTiming(trajectory);
+    var trajectory = generate(limited, start, velocity);
     DoubleFunction<State> spin = null;
 
     if (stop.extraTurns() != 0) {
@@ -144,7 +140,9 @@ final class TrajectoryGenerator {
   }
 
   // 库在相邻点都停住时会返回重复时间。这样的轨迹不能按时间采样。
-  private static void checkTiming(PathPlannerTrajectory trajectory) {
+  private PathPlannerTrajectory generate(
+      PathPlannerPath path, Pose2d start, ChassisVelocities velocity) {
+    var trajectory = path.generateTrajectory(velocity, start.getRotation(), model.config());
     double previous = -1;
 
     for (var state : trajectory.getStates()) {
@@ -158,6 +156,7 @@ final class TrajectoryGenerator {
 
       previous = state.timeSeconds;
     }
+    return trajectory;
   }
 
   // 编辑器的终点角可显式包含整圈。只在这种情况下按本段总时长解梯形角速度，

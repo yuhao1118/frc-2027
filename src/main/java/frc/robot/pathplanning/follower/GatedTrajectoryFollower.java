@@ -7,7 +7,6 @@ import static frc.robot.pathplanning.input.TrajectoryConfig.SETTLE_STABLE_SECOND
 
 import com.pathplanner.lib.trajectory.PathPlannerTrajectoryState;
 import frc.robot.pathplanning.input.TrajectoryConfig;
-import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.pathplanning.planner.TrajectorySegment;
 import frc.robot.pathplanning.planner.TrajectorySegment.Gate;
 import frc.robot.pathplanning.planner.TrajectorySegment.Kind;
@@ -50,14 +49,7 @@ public final class GatedTrajectoryFollower {
     this.controller = controller;
   }
 
-  // 合成直线只预热建轨与速度计算，不提交搜索或运动请求。
-  public static void warmUp(RoutePlanner planner, double period) {
-    var sample = planner.warmUp();
-    var follower = new GatedTrajectoryFollower(sample, new PoseController(period));
-    follower.step(0, Pose2d.ZERO, new ChassisVelocities());
-  }
-
-  /** 一次只跟一段。成功或超时后，由命令停车并丢弃本段跟随器。 */
+  /** 一次只跟一段。成功或超时后，由调用者停车并丢弃本段跟随器。 */
   public Step step(double now, Pose2d pose, ChassisVelocities measured) {
     var gate = segment.gates().get(gateIndex);
     double dt = 0;

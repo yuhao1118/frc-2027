@@ -5,21 +5,42 @@ package frc.robot.pathplanning.execution;
 import frc.robot.pathplanning.follower.GatedTrajectoryFollower.Step;
 import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
 import java.util.List;
+import java.util.Objects;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
 
 public final class ExecutionLog {
-  private final String name;
+  public enum Source {
+    AUTONOMOUS,
+    TELEOP
+  }
+
+  private String name;
+  private String source = "";
   private final Pose2d target;
   private final Pose2d[] waypoints;
-  private final String source;
   private boolean previewing;
+  private boolean requested;
 
-  public ExecutionLog(String name, String source, Pose2d target, List<Point> points) {
+  public ExecutionLog(String name, Pose2d target, List<Point> points) {
     this.name = name;
-    this.source = source;
     this.target = target;
     waypoints = points.stream().map(Point::pose).toArray(Pose2d[]::new);
+  }
+
+  public void setTask(String taskName, Source source) {
+    if (requested) {
+      throw new IllegalStateException("Navigation already started");
+    }
+
+    Objects.requireNonNull(taskName);
+    Objects.requireNonNull(source);
+    name = taskName;
+    this.source = source.name();
+
+    if (previewing) {
+      recordTask();
+    }
   }
 
   public void recordPreview() {
@@ -47,9 +68,13 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/Waypoints", new Pose2d[0]);
   }
 
-  public void recordStart(boolean ready) {
+  public void recordRequest() {
+    requested = true;
     previewing = false;
     recordTask();
+  }
+
+  public static void recordReady(boolean ready) {
     Logger.recordOutput("Pathfinding/Ready", ready);
     if (!ready) {
       recordExit("FAULT");
@@ -72,12 +97,12 @@ public final class ExecutionLog {
     Logger.recordOutput("Pathfinding/GenerationError", "");
   }
 
-  public void recordPlanning(Pose2d start) {
+  public static void recordPlanning(Pose2d start) {
     Logger.recordOutput("Pathfinding/TargetPose", start);
     Logger.recordOutput("Pathfinding/Stage", "WAITING");
   }
 
-  public void recordReference(Step step) {
+  public static void recordReference(Step step) {
     Logger.recordOutput("Pathfinding/Phase", step.phaseSeconds());
     Logger.recordOutput("Pathfinding/TargetPose", step.reference().pose);
     Logger.recordOutput("Pathfinding/ErrorMeters", step.errorMeters());

@@ -3,11 +3,11 @@
 // 联盟取自容器统一入口，对位目标在命令开始时按已知联盟冻结，未知不伪造蓝方。
 package frc.robot.controls;
 
+import static frc.robot.pathplanning.execution.ExecutionLog.Source.TELEOP;
+
 import frc.robot.RobotContainer;
 import frc.robot.commands.drive.AssistDriveAlongLine;
-import frc.robot.commands.drive.DirectDriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
-import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
@@ -75,20 +75,16 @@ public final class ControlBindings {
       }
     }
 
-    if (robot.planner().map().ready()) {
+    if (robot.navigationGrid().ready()) {
       controls.enablePathfind();
       BooleanSupplier blueAlliance = () -> robot.alliance().orElse(null) == Alliance.BLUE;
       var path =
-          new PathfindToPose(
-              drive,
-              poseState,
-              robot.now(),
-              robot.planner(),
-              PracticeNavigateToGoalOpMode.NAME,
-              "TELEOP",
-              FieldConstants.GOAL,
-              blueAlliance,
-              controls::manualOverride);
+          robot
+              .navigator()
+              .pathfindToPose(FieldConstants.GOAL)
+              .logAs(PracticeNavigateToGoalOpMode.NAME, TELEOP)
+              .onlyWhile(blueAlliance)
+              .withManualOverride(controls::manualOverride);
       new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
     }
   }
@@ -134,14 +130,11 @@ public final class ControlBindings {
                 coroutine.await(WithLights.decorate(lateral, lights, task));
               } else {
                 var pose =
-                    new DirectDriveToPose(
-                        drive,
-                        poseState,
-                        target,
-                        clock,
-                        controls::manualOverride,
-                        layout.field(),
-                        layout.approachMeters());
+                    robot
+                        .navigator()
+                        .directDriveToPose(target)
+                        .withApproachMeters(layout.approachMeters())
+                        .withManualOverride(controls::manualOverride);
                 var task = lights.alignAssistTask("assist-pose", pose::atGoal);
                 coroutine.await(WithLights.decorate(pose, lights, task));
               }

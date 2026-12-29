@@ -151,7 +151,7 @@ class PracticeThreePostOpModeTest {
     assertTrue(rig.excludes(post, .2));
 
     rig.offer(start, post, rig.goal);
-    planner.readPathInputs();
+    planner.pollInputs();
 
     assertEquals(
         PlanningStatus.IN_PROGRESS, planner.advancePlanning(pose, new ChassisVelocities()));
