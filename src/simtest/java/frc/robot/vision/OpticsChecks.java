@@ -283,7 +283,7 @@ public final class OpticsChecks {
         }
 
         if (index == 0 && options.condition().equals("offset")) {
-          assertEquals(.020, shifts.getAverage(), .010);
+          assertEquals(-.020, shifts.getAverage(), .010);
         }
       } else if (index == 0) {
         assertTrue(distinguishable > 0 && tags.containsAll(Set.of(3, 4)), "缺少左前可区分的 3、4 号标签观测");

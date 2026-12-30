@@ -1,4 +1,4 @@
-// 仅供横穿侧撞和坡前追撞。动作只随物理时钟变化，不接收本车状态。
+// 固定时刻横穿、斜推或追撞。动作只随物理时钟变化，不接收本车状态。
 // 独立供电并对车轮施加转矩，车身运动和接触由同一个 MuJoCo 世界求解。
 package combata.impact;
 
@@ -11,8 +11,12 @@ import org.wpilib.math.geometry.Translation2d;
 
 public final class ImpactCar {
   public enum Trial {
-    SIDE(new Pose2d(6.2, 1.6, Rotation2d.fromDegrees(90)), 1.5, 2.6, new Translation2d(0, 3)),
-    PUSH(new Pose2d(7.5, 7.15, Rotation2d.ZERO), 0, 1.6, new Translation2d(3, 0));
+    CROSSING(new Pose2d(-4.30, -.7, Rotation2d.CCW_90DEG), 1.6, 3.3, new Translation2d(0, 3)),
+    DIAGONAL(
+        new Pose2d(-6.65, -.62, Rotation2d.fromDegrees(70)), 2.8, 3.9, new Translation2d(1, 2.82)),
+    SIDE(
+        new Pose2d(2.059, 2.4215, Rotation2d.fromDegrees(-90)), 1.5, 2.6, new Translation2d(0, -3)),
+    PUSH(new Pose2d(.759, -3.1285, Rotation2d.PI), 0, 1.6, new Translation2d(-3, 0));
 
     private final Pose2d start;
     private final double beginSeconds;

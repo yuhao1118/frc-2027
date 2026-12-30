@@ -9,12 +9,8 @@ import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldDefinition;
+import frc.robot.field.FieldNavigationGrid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
-import frc.robot.pathplanning.Navigator;
-import frc.robot.pathplanning.follower.PoseController;
-import frc.robot.pathplanning.input.NavigationGrid;
-import frc.robot.pathplanning.input.TrajectoryConfig;
-import frc.robot.pathplanning.planner.RoutePlanner;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
 import frc.robot.robotstate.PoseState;
@@ -90,8 +86,8 @@ public final class RobotContainer implements AutoCloseable {
       DriverControls controls,
       Vision vision,
       FieldDefinition fieldDefinition,
-      NavigationGrid grid,
-      Navigator navigator,
+      FieldNavigationGrid grid,
+      Field field,
       Elevator elevator,
       Lights lights,
       PowerIO powerIO,
@@ -114,8 +110,8 @@ public final class RobotContainer implements AutoCloseable {
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
 
-  private final Navigator navigator;
-  private final NavigationGrid grid;
+  private final Field field;
+  private final FieldNavigationGrid grid;
   private final GamePieceState gamePieceState;
 
   /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与寻路入口。 */
@@ -152,8 +148,7 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
     grid = modules.grid();
-    navigator = modules.navigator();
-    PoseController.publishTunables();
+    field = modules.field();
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(this);
@@ -213,20 +208,6 @@ public final class RobotContainer implements AutoCloseable {
 
       var fieldDefinition = layout.definition();
       var grid = layout.loadGrid(mode);
-      var model = drive.driveModel();
-      var config =
-          TrajectoryConfig.fromDriveLimits(
-              Drive.robotConfig(model),
-              model.maxVelocity(),
-              model.maxOmega(),
-              model.maxSteerRate());
-      var planner = RoutePlanner.create(grid, config, mode == Mode.REPLAY);
-      var navigator = new Navigator(drive, poseState, layout.field(), planner, Timer::getTimestamp);
-
-      if (grid.ready() && mode != Mode.REPLAY) {
-        navigator.warmUp();
-      }
-
       return new RobotContainer(
           poseState,
           new Modules(
@@ -235,7 +216,7 @@ public final class RobotContainer implements AutoCloseable {
               vision,
               fieldDefinition,
               grid,
-              navigator,
+              layout.field(),
               elevator,
               lights,
               power,
@@ -269,7 +250,7 @@ public final class RobotContainer implements AutoCloseable {
     return fieldDefinition;
   }
 
-  public NavigationGrid navigationGrid() {
+  public FieldNavigationGrid navigationGrid() {
     return grid;
   }
 
@@ -297,8 +278,8 @@ public final class RobotContainer implements AutoCloseable {
     return superstructure;
   }
 
-  public Navigator navigator() {
-    return navigator;
+  public Field field() {
+    return field;
   }
 
   /** 提供系统时钟。 */
@@ -326,7 +307,6 @@ public final class RobotContainer implements AutoCloseable {
 
     // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
     drive.publishState();
-    navigator.readInputs();
     power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();
@@ -361,12 +341,9 @@ public final class RobotContainer implements AutoCloseable {
         vision;
         limitWriter;
         hardware) {
-      navigator.stop();
       var scheduler = Scheduler.getDefault();
       scheduler.getRunningCommandsFor(drive).forEach(scheduler::cancel);
       scheduler.getRunningCommandsFor(elevator).forEach(scheduler::cancel);
-    } finally {
-      PoseController.removeTunables();
     }
   }
 }

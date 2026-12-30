@@ -4,6 +4,8 @@
 package frc.robot.subsystems.drive;
 
 import com.ctre.phoenix6.swerve.SwerveModuleConstants;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.path.PathConstraints;
 import frc.robot.Constants.Mode;
 import frc.robot.generated.TunerConstants12429;
 import frc.robot.generated.TunerConstants6766;
@@ -43,6 +45,21 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
 
     public Translation2d[] moduleTranslations() {
       return locations.toArray(Translation2d[]::new);
+    }
+
+    /** 单轴上限由轮速、地面摩擦和轮力共同决定。组合运动仍由轮组生成器约束。 */
+    public PathConstraints navigationLimits(RobotConfig config) {
+      var module = config.moduleConfig;
+      double torque = module.driveMotor.getTorque(module.driveCurrentLimit) - module.torqueLoss;
+      double force = Math.min(config.maxTorqueFriction, torque) / module.wheelRadiusMeters;
+      double speed = Math.min(maxVelocity, module.maxDriveVelocityMPS);
+      double omega = maxOmega;
+      double moment = 0;
+      for (double radius : config.modulePivotDistance) {
+        omega = Math.min(omega, module.maxDriveVelocityMPS / radius);
+        moment += force * radius;
+      }
+      return new PathConstraints(speed, omega, moment / config.MOI);
     }
 
     public double odometryHz() {

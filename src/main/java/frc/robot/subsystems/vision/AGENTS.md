@@ -6,7 +6,7 @@
 
 从 [VisionConfig](VisionConfig.java) 所选车辆的相机清单开始。默认 A/B 各三台 PhotonVision。逻辑名用于日志与逐相机去重，同一厂商的设备名用于连接，两个范围内都不允许重名。[VisionAssembly](VisionAssembly.java) 负责创建各厂商 IO。加同型号相机只改配置，不改容器、筛选或底盘。
 
-例如在 `VisionConfig` 的清单里增加一台后置 Limelight，设备名是 `limelight-rear`，日志里叫 `rear-ll`。下例安装位置仅供演示。实车要在设备上设置同一份相机安装位置、蓝方地图并启用 AprilTag 定位。确认 SDK 与固件匹配，按镜头标定误差参数。要靠单张标签完成首次定位，还需在设备管线开启角点输出，核对同一帧返回四个像素角点、歧义和画面占比。
+例如在 `VisionConfig` 的清单里增加一台后置 Limelight，设备名是 `limelight-rear`，日志里叫 `rear-ll`。下例安装位置仅供演示。实车要在设备上设置同一份相机安装位置、与当前场地中心坐标一致的地图并开启 AprilTag 定位。确认 SDK 与固件匹配，按镜头标定误差参数。要靠单张标签完成首次定位，还需在设备管线开启角点输出，核对同一帧返回四个像素角点、歧义和画面占比。
 
 ```java
 new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
@@ -54,7 +54,7 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 [VisionIOLimelight](limelight/VisionIOLimelight.java) 调用 `readResultsQueue`，无解也记录该帧的时间和状态。连接取最近接收时间和 SDK 超时，空画面仍可在线。仅用同帧中标为 `fielded` 的目标核对参与数，显示可以包含未参与求解的已知目标。
 
-[LimelightFrameAdapter.toFrame](limelight/LimelightFrameAdapter.java) 用接收时间减两段延迟得到曝光时间。例如 2 s 收到的帧拍摄耗时 10 ms、处理耗时 50 ms，曝光为 1.94 s。按 SDK 约定，超时帧和全零位姿不能参与定位。直接交付 MegaTag1 的蓝方整车位姿。单标签时只用安装变换和地图检查目标是否在镜头前方。真实读取端不发送配置或朝向，不接入 MegaTag2。
+[LimelightFrameAdapter.toFrame](limelight/LimelightFrameAdapter.java) 用接收时间减两段延迟得到曝光时间。例如 2 s 收到的帧拍摄耗时 10 ms、处理耗时 50 ms，曝光为 1.94 s。按 SDK 约定，超时帧和三份位姿同时为零的缺解帧不能参与定位。只用 MegaTag1 的中心坐标位姿 `robotPoseMT1`。车在原点且朝蓝方是合法位姿，另两份位姿只帮助区分无解帧。单标签时只用安装变换和地图检查目标是否在镜头前方。真实读取端不发送配置或朝向，不接入 MegaTag2。
 
 | 同一份有效 MegaTag1 结果 | `solution.headingSource` | 首次确认 |
 | --- | --- | --- |
@@ -68,7 +68,7 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 [VisionAssembly](VisionAssembly.java) 按配置顺序创建 PhotonVision、Limelight 或混合读端。SIM 把同一台设备的端口交给 [InstalledCameras](../../../../../../../simulation/robots/combat-a/java/combata/installation/InstalledCameras.java)。一个队列只排空一次。索引取当批 `Cameras`，跨模式比较用逻辑名。
 
-[PhotonVision](../../../../../../../simulation/devices/photonvision/PhotonCameraRig.java) 和 [Limelight](../../../../../../../simulation/devices/limelight/LimelightCameraRig.java) 读取同一时刻的车身三维位姿，分别按各自的曝光和延迟生成图像。Limelight 使用 Limelight 4 预设、场地中心坐标和实际安装位置。开启模拟管线的角点输出后生成 `results_msgpack`，读取端按蓝方坐标得出位姿。仿真能验证接线和时序，实机误差需要另测。
+[PhotonVision](../../../../../../../simulation/devices/photonvision/PhotonCameraRig.java) 和 [Limelight](../../../../../../../simulation/devices/limelight/LimelightCameraRig.java) 读取同一时刻的车身三维位姿，分别按各自的曝光和延迟生成图像。Limelight 使用 Limelight 4 预设、场地中心坐标和实际安装位置。开启模拟管线的角点输出后生成 `results_msgpack`，读取端直接读取中心坐标位姿。仿真能验证接线和时序，实机误差需要另测。
 
 ### PhotonVision 的模拟场地
 

@@ -38,7 +38,7 @@ class PhoenixSwerveTest {
       Pigeon2 sensor, double roll, double pitch, double yaw, double dx, double dy, double dz) {
     double r = Math.toRadians(roll);
     double p = Math.toRadians(pitch);
-    double h = Math.toRadians(yaw);
+    double h = Math.toRadians(yaw) + Math.PI;
     var zero = new Vector3(0, 0, 0);
     var world =
         new Vector3(

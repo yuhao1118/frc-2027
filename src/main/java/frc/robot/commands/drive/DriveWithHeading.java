@@ -5,7 +5,6 @@ package frc.robot.commands.drive;
 import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
 
 import frc.robot.controls.DriverControls.DriveRequest;
-import frc.robot.pathplanning.follower.PoseController;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -24,6 +23,13 @@ public final class DriveWithHeading implements Command {
     this.drive = drive;
     this.poseState = poseState;
     this.request = request;
+  }
+
+  // 保向与沿线驾驶共用短弧误差、角速度上限和 10 rad/s² 的变化率。
+  static double headingVelocity(double previous, double error, double maxOmega, double dt) {
+    double desired = Math.clamp(5 * error, -maxOmega, maxOmega);
+    double step = 10 * dt;
+    return previous + Math.clamp(desired - previous, -step, step);
   }
 
   @Override
@@ -49,7 +55,7 @@ public final class DriveWithHeading implements Command {
       var rotation = poseState.getRotation();
       var velocity = input.velocityIn(drive.driveModel(), rotation);
       double error = heading.minus(rotation).getRadians();
-      omega = PoseController.headingVelocity(omega, error, maxOmega, LOOP_PERIOD_SECONDS);
+      omega = headingVelocity(omega, error, maxOmega, LOOP_PERIOD_SECONDS);
       velocity.omega = omega;
       drive.runVelocity(velocity);
       Logger.recordOutput("HeadingAssist/ErrorRadians", error);

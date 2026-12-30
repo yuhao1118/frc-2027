@@ -215,9 +215,10 @@ public final class DriverControls {
     var known = alliance.get();
 
     if (known.isPresent() && known.get() == Alliance.RED) {
-      return Rotation2d.PI;
+      return Rotation2d.ZERO;
     }
 
-    return Rotation2d.ZERO;
+    // 未知联盟沿用原来的驾驶视角，依赖联盟的命令仍要等驾驶站确认。
+    return Rotation2d.PI;
   }
 }

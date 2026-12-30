@@ -48,7 +48,7 @@ class VisionSimTest {
     // 机器人和相机安装位置均由模型位姿确定，显示不再依赖估计器。
     var vision = isolatedConfig(8);
     var field = loadField();
-    var modelPose = modelPoseAt(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
+    var modelPose = modelPoseAt(new Pose2d(5.759, .5215, Rotation2d.PI));
 
     try (var sim =
         new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 8)) {
@@ -139,7 +139,7 @@ class VisionSimTest {
     // 在固定曝光延迟下改变测试台位置，仍应先收到移动前曝光的画面。
     var vision = isolatedConfig(12);
     var field = loadField();
-    var modelPose = modelPoseAt(new Pose2d(2, 2, Rotation2d.ZERO));
+    var modelPose = modelPoseAt(new Pose2d(6.259, 2.0215, Rotation2d.PI));
 
     try (var sim =
         new VisionRig(
@@ -154,7 +154,7 @@ class VisionSimTest {
       }
 
       double changed = Timer.getMonotonicTimestamp();
-      modelPose.set(new Pose2d(2.5, 3.5, Rotation2d.ZERO));
+      modelPose.set(new Pose2d(5.759, .5215, Rotation2d.PI));
 
       var solved = new ArrayList<AprilTagFrame>();
 
@@ -178,7 +178,10 @@ class VisionSimTest {
       assertFalse(later.isEmpty());
 
       for (var f : later) {
-        double offset = Math.hypot(f.solution().x() - 2.5, f.solution().y() - 3.5);
+        double offset =
+            Math.hypot(
+                f.solution().x() - modelPose.get().getX(),
+                f.solution().y() - modelPose.get().getY());
         assertTrue(offset < 1, "解算偏离新机位 " + offset);
       }
     }

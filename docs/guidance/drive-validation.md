@@ -8,7 +8,7 @@
 
 先核对车号、软件与标定版本、场地、车头、手柄、方向、周围净空、回中和停车条件。信号缺失、姿态失准、设备复位、车辆跑偏、打滑、碰撞、温度或电气异常时立即禁用并确认停稳。保留源日志与操作时刻。取消后不续跑，不用补跑覆盖失败。
 
-桌面只开一个仿真进程。下面每条命令独立启动一次，脚本代操作 DS。换成人手动操作时按[本机驾驶站流程](acceptance.md#用真手柄和本机-first-ds)，复现这组三项响应时用 `./gradlew run -Pworld=practice -PsimInput=ds "-Dfrc.sim.pose=4,2,0"`，选择蓝方。先停稳、确认定位精确，再选对应 Utility。
+桌面只开一个仿真进程。下面每条命令独立启动一次，脚本代操作 DS。换成人手动操作时按[本机驾驶站流程](acceptance.md#用真手柄和本机-first-ds)，复现这组三项响应时用 `./gradlew run -Pworld=practice -PsimInput=ds "-Dfrc.sim.pose=4.259,2.0215,180"`，选择蓝方。先停稳、确认定位精确，再选对应 Utility。
 
 ```sh
 ./gradlew simAcceptance -Pworld=practice -Pscenario=steer-response
@@ -32,7 +32,7 @@
 | Utility · SteerResponse | 全部行走目标和轮力为零。依次 0、+15、−15、0、+60、0、−60、0°。四轮等效误差在 2° 内、轮速小于 0.1 m/s 且车体停稳持续 0.15 s 才换步。位移超过 0.1 m 或满 12 s 退出 | 四轮目标、实测角、最大超调、进入并保持的时间、带符号电流、车身是否移动 |
 | Utility · DriveResponseForward / DriveResponseReverse | 每次一个方向。沿起步方向投影 2 m，上限 1 m/s。起点两侧检查横向走廊，前方另留 0.35 m。偏出 0.15 m、偏航超过 8°、越界、超速或满 8 s 即退出。距目标 3 cm 内停稳 0.15 s 才完成 | 原点和停车点、真实距离、横偏、车头角、有效稳速段、轮滑、压降、供电档和停车后变化 |
 | Auto · practice-pathfind / Teleop · Back | 按[单点场景](../reference/verification-scenarios.md#动态寻路)选场和摆位。按原图实时绕岛和硬柱，松开 Back 或定位失效时退出停车 | 起点误差、搜索候选与退出结果、实体净距、定位与独立终点 |
-| Auto · practice-three-post | 按[部署说明](../../src/main/deploy/README.md#选择和运行)核对预览和起点。核车头、软桩和停车空间 | 启动增益、实际增益、过门、转角、净距、制动和停车 |
+| Auto · practice-three-post | 按[部署说明](../../src/main/deploy/README.md#三桩练习)核对预览和起点。核车头、软桩和停车空间 | 启动增益、实际增益、过点、转角、净距、制动和停车 |
 | 轮径和八项电压辨识 | 查[轮径步骤](calibration.md#有效轮半径)或[选项及摆位](calibration.md#底盘-sysid)，一次只选一项 | 分开记缺样、超时、故障和取消。SIM 用 `sysid-drive-cancel` 和 `sysid-steer-cancel` 核对停车 |
 
 ## 导师和 AI 怎样判读

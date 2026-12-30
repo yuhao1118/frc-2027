@@ -4,7 +4,6 @@ package limelight;
 
 import com.google.gson.Gson;
 import com.limelightvision.FieldMap;
-import com.limelightvision.Limelight;
 import com.limelightvision.PipelineConfiguration;
 import com.limelightvision.sim.LimelightHardware;
 import com.limelightvision.sim.LimelightSim;
@@ -12,7 +11,6 @@ import java.util.ArrayList;
 import java.util.List;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
-import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 
 public final class LimelightCameraRig implements AutoCloseable {
@@ -23,7 +21,7 @@ public final class LimelightCameraRig implements AutoCloseable {
     this.field = field;
   }
 
-  public void add(Limelight device, Transform3d mount, long seed) {
+  public void add(String device, Transform3d mount, long seed) {
     var camera = new LimelightSim(device, LimelightHardware.LIMELIGHT_4);
     lights.add(camera);
 
@@ -34,6 +32,7 @@ public final class LimelightCameraRig implements AutoCloseable {
         {"pipeline_type":"pipe_fiducial","send_corners":1}
         """);
     camera
+        .withOrigin(LimelightSim.Origin.CENTERED)
         .withPipeline(0, pipeline)
         .withFieldMap(fieldMap(field))
         .withCameraPose(Pose3d.ZERO.transformBy(mount))
@@ -52,11 +51,10 @@ public final class LimelightCameraRig implements AutoCloseable {
     record MapData(double fieldlength, double fieldwidth, List<Fiducial> fiducials) {}
     double length = field.getFieldLength();
     double width = field.getFieldWidth();
-    var center = new Pose3d(length / 2, width / 2, 0, Rotation3d.ZERO);
     var tags = new ArrayList<Fiducial>();
 
     for (var tag : field.getTags()) {
-      var pose = field.getTagPose(tag.getID()).orElseThrow().relativeTo(center);
+      var pose = tag.getPose();
       tags.add(new Fiducial(tag.getID(), pose.toMatrix().getData()));
     }
 

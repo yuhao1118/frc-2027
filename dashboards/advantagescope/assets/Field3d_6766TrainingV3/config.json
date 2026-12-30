@@ -5,7 +5,7 @@
     "en-US": "6766 Training"
   },
   "isFTC": false,
-  "coordinateSystem": "wall-blue",
+  "coordinateSystem": "center-red",
   "rotations": [
     {
       "axis": "x",

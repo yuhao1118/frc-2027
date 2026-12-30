@@ -54,7 +54,7 @@ public final class InstalledCameras implements AutoCloseable {
           case PhotonPort photon -> install(photon, seed + i++, streams);
           case LimelightPort light ->
               lights.add(
-                  light.camera(),
+                  light.camera().getName(),
                   light.config().robotToCamera(),
                   seed + light.config().name().hashCode());
         }

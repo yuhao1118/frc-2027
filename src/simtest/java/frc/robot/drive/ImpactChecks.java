@@ -78,7 +78,7 @@ final class ImpactChecks {
         rotors.getCount(),
         rotors.getMax() - rotors.getMin(),
         distance.getMax() - distance.getMin(),
-        end.center().getX() - takeoff.center().getX(),
+        takeoff.center().getX() - end.center().getX(),
         yaw.getMin(),
         yaw.getMax());
     observations(frames, start, stop);

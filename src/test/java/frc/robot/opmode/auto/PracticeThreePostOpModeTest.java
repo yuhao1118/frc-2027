@@ -1,18 +1,17 @@
-// 三桩只提供一组普通编辑点。用四张实际地图核对起步和门序。
-// 从实测起点建轨，核对固定的车头角、位置和底盘约束。
+// 独立核对十六个实物点和每条条件边，尤其检查同址回访。
+// 用同拍的位姿和车体速度驱动原生绑定，排除只看距离或只看朝向的误判。
 package frc.robot.opmode.auto;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import frc.robot.field.NavigationFixture;
-import frc.robot.pathplanning.execution.MotionChecks;
-import frc.robot.pathplanning.input.ChoreoWaypoints;
-import frc.robot.pathplanning.input.ChoreoWaypoints.Point;
-import frc.robot.pathplanning.input.NavigationGrid;
-import frc.robot.pathplanning.planner.PathfindingRig;
-import frc.robot.pathplanning.planner.RoutePlanner.PlanningStatus;
-import frc.robot.pathplanning.planner.TrajectorySegment;
-import java.util.List;
+import com.pathplanner.lib.commandsv3.AutoBindings;
+import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.path.PathPlannerPath.ConditionTransition;
+import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
+import frc.robot.field.FieldDefinition;
+import frc.robot.robotstate.PoseState;
+import frc.robot.robotstate.PoseState.Quality;
+import frc.robot.robotstate.PoseState.Snapshot;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
@@ -21,64 +20,68 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 class PracticeThreePostOpModeTest {
+  private final PoseState state = new PoseState(() -> 0);
+
   @BeforeAll
   static void hal() {
-    HAL.initialize();
-  }
-
-  private final NavigationGrid grid = NavigationFixture.practice();
-  private final PathfindingRig rig = new PathfindingRig(grid);
-  private final List<Point> points = ChoreoWaypoints.load(PracticeThreePostOpMode.NAME);
-
-  @Test
-  void selectedMapChecksTheSameEditorPoints() {
-    for (var year : List.of("2024", "2025", "2026")) {
-      var map = NavigationFixture.load(year, year);
-
-      assertTrue(map.ready());
-      assertFalse(map.isCellFree(points.get(3).pose().getTranslation()));
-      var origin = new Pose2d(2.25, 4.05, Rotation2d.ZERO);
-      var motion = new MotionChecks(map);
-      assertTrue(map.isCellFree(origin.getTranslation()));
-      assertFalse(motion.canStart(origin, new ChassisVelocities(), points));
-    }
+    assertTrue(HAL.initialize());
   }
 
   @Test
-  void threePostPlansFromMeasuredStartAndKeepsAllGates() {
-    var planner = rig.planner;
-
-    var start = new Pose2d(1.2, 4, Rotation2d.ZERO);
-    var zero = new ChassisVelocities();
-    assertTrue(new MotionChecks(grid).canStart(start, zero, points));
-    planner.startPathSearch(start, points);
-
-    for (int i = 0; i < points.size(); i++) {
-      assertEquals(i + 1, rig.submitted);
-      rig.offerLeg();
-      assertEquals(PlanningStatus.IN_PROGRESS, planner.advancePlanning(start, zero));
+  void eachVisitHasItsOwnConditionAndOneOrdinaryGuide() {
+    var bindings = new AutoBindings();
+    var limits = new PathConstraints(4, 10, 12);
+    var path = PracticeThreePostOpMode.course(FieldDefinition.PRACTICE, state, bindings, limits);
+    path.nodes().forEach(node -> assertEquals(limits, node.waypoint().constraints()));
+    bindings.validateConditions(path.conditionNames());
+    double[] x = {
+      7.179, 6.259, 5.259, 4.259, 3.259, 4.259, 5.259, 6.259, 7.179, 6.259, 5.259, 4.259, 3.259,
+      2.259, 1.339, 2.259
+    };
+    double[] y = {
+      -.9785, -1.9785, -.9785, .0215, -.9785, -1.9785, -.9785, .0215, -.9785, -1.9785, -.9785,
+      .0215, -.9785, -1.9785, -.9785, .0215
+    };
+    int[] heading = {-90, 180, 90, 180, -90, 0, 90, 0, -90, 180, 90, 180, -90, 180, 90, 0};
+    assertEquals(15, path.conditionNames().size());
+    var node = path.root();
+    for (int i = 0; i < 16; i++) {
+      var mark = new Pose2d(x[i], y[i], Rotation2d.fromDegrees(heading[i]));
+      assertEquals(mark.getTranslation(), node.waypoint().position());
+      assertEquals(mark.getRotation(), node.waypoint().rotation());
+      if (i == 15) {
+        assertTrue(path.outgoing(node.id()).isEmpty());
+        break;
+      }
+      var edge = path.outgoing(node.id()).getFirst();
+      var condition = assertInstanceOf(ConditionTransition.class, edge.transition()).name();
+      sample(mark, -.3);
+      assertFalse(bindings.condition(condition));
+      sample(mark, 0);
+      assertFalse(bindings.condition(condition));
+      sample(
+          new Pose2d(mark.getTranslation(), mark.getRotation().plus(Rotation2d.fromDegrees(2))), 1);
+      assertFalse(bindings.condition(condition));
+      sample(new Pose2d(x[i] + .11, y[i], mark.getRotation()), 1);
+      assertFalse(bindings.condition(condition));
+      sample(mark, 1);
+      assertTrue(bindings.condition(condition));
+      var guideExit = path.outgoing(edge.targetId()).getFirst();
+      assertInstanceOf(DistanceTransition.class, guideExit.transition());
+      node = path.node(guideExit.targetId());
     }
+  }
 
-    var plan = assertInstanceOf(TrajectorySegment.class, planner.advancePlanning(start, zero));
+  @Test
+  void travelDirectionIsIndependentOfTheNose() {
+    var target = new Pose2d(1, 2, Rotation2d.fromDegrees(37));
+    sample(target, 1);
+    assertTrue(PracticeThreePostOpMode.crossed(state, target, Rotation2d.ZERO));
+    assertFalse(PracticeThreePostOpMode.crossed(state, target, Rotation2d.PI));
+  }
 
-    assertEquals(start, plan.poses()[0]);
-    assertEquals(16, plan.gates().size());
-
-    var headings = List.of(90, 0, -90, 0, 90, 180, -90, -180, 90, 0, -90, 0, 90, 0, -90, -180);
-    var poses = List.of(plan.poses());
-    int next = 0;
-    for (var gate : plan.gates()) {
-      var point = points.get(gate.number() - 1);
-      assertTrue(point.face());
-      assertEquals(Double.MAX_VALUE, point.maxSpeed());
-      assertEquals(Double.MAX_VALUE, point.maxAccel());
-      assertEquals(
-          Rotation2d.fromDegrees(headings.get(gate.number() - 1)), point.pose().getRotation());
-
-      int offset = poses.subList(next, poses.size()).indexOf(point.pose());
-      assertTrue(offset >= 0, point::toString);
-      next += offset + 1;
-      assertEquals(point.pose().getRotation(), plan.sample(gate.timeSeconds()).pose.getRotation());
-    }
+  private void sample(Pose2d pose, double forward) {
+    var speed = new ChassisVelocities(forward, 0, 0);
+    state.accept(new Snapshot(pose, speed, 0, true, true, pose, Quality.VISION));
   }
 }

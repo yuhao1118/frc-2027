@@ -30,16 +30,16 @@ public final class ArenaScenario {
     start(s, pose);
     var pad = GamepadState.xbox();
     s.hold("离开绕桩区", pad.leftStick(.53, 0), .1);
-    s.waitFor("驶入长直道", () -> pose.getPose().getY() < 1.45);
+    s.waitFor("驶入长直道", () -> pose.getPose().getY() > 2.5715);
     s.hold("在蓝方回中", pad, .55);
     s.hold("朝红方直行", pad.leftStick(0, -.68), .1);
-    s.waitFor("经过中央障碍下方", () -> pose.getPose().getX() > 12.5);
+    s.waitFor("经过中央障碍下方", () -> pose.getPose().getX() < -4.241);
     s.hold("红方停车", pad, .72);
     s.hold("返回蓝方", pad.leftStick(0, .68), .1);
-    s.waitFor("回到绕桩区南侧", () -> pose.getPose().getX() < 3.5);
+    s.waitFor("回到绕桩区南侧", () -> pose.getPose().getX() > 4.759);
     s.hold("回中停稳", pad, .73);
     s.hold("回到绕桩区", pad.leftStick(-.53, 0), .1);
-    s.waitFor("驶入蓝方胶带框", () -> pose.getPose().getY() > 3.85);
+    s.waitFor("驶入蓝方胶带框", () -> pose.getPose().getY() < .1715);
     s.hold("蓝方停稳", pad, .55);
   }
 
@@ -89,11 +89,11 @@ public final class ArenaScenario {
     var full = pad.leftStick(0, -1);
 
     s.hold("慢速键全推助跑", full.press(RIGHT_BUMPER), .13);
-    s.waitFor("到坡前松开慢速键", () -> pose.getPose().getX() > 10.60);
+    s.waitFor("到坡前松开慢速键", () -> pose.getPose().getX() < -2.341);
     s.hold("全推出坡", full, .245);
 
     if (condition.equals("fast")) {
-      s.waitFor("过坡后回中", () -> pose.getPose().getX() > 13.20);
+      s.waitFor("过坡后回中", () -> pose.getPose().getX() < -4.941);
     }
 
     if (condition.equals("disable")) {
@@ -107,32 +107,32 @@ public final class ArenaScenario {
   private static void route(SimSession s, PoseState pose, boolean over) {
     var pad = GamepadState.xbox();
 
-    // 北柱最北端为 5.24，坡侧从 6.35 开始，正中间才能给保险杠两侧都留出余量。
-    double y = 5.80;
+    // 北柱外沿为 -1.2185，坡侧从 -2.3285 开始，正中间才能给保险杠两侧都留出余量。
+    double y = -1.7785;
 
     if (over) {
-      y = 7.15;
+      y = -3.1285;
     }
 
-    double turnAt = y - .21;
+    double turnAt = y + .21;
     s.hold("向东穿起跑线", pad.leftStick(0, -.59), .1);
-    s.waitFor("留出北转空间", () -> pose.getPose().getX() > 5.95);
+    s.waitFor("留出北转空间", () -> pose.getPose().getX() < 2.309);
     s.hold("过线回中", pad, .45);
     s.hold("沿障碍西侧向北", pad.leftStick(-.61, 0), .1);
-    s.waitFor("对准北绕线", () -> pose.getPose().getY() > turnAt);
+    s.waitFor("对准北绕线", () -> pose.getPose().getY() < turnAt);
     s.hold("北转回中", pad, .45);
     s.hold("通过北柱和末柱北面", pad.leftStick(0, -.68), .1);
-    s.waitFor("抵达东侧停车区", () -> pose.getPose().getX() > 14.84);
+    s.waitFor("抵达东侧停车区", () -> pose.getPose().getX() < -6.581);
     s.hold("停车框上方回中", pad, .6);
     s.hold("从北往南入框", pad.leftStick(.61, 0), .1);
-    s.waitFor("停入绿框", () -> pose.getPose().getY() < 4.21);
+    s.waitFor("停入绿框", () -> pose.getPose().getY() > -.1885);
   }
 
   public static void north(SimSession s, PoseState pose) {
     start(s, pose);
     var pad = GamepadState.xbox();
     s.hold("绕中央障碍上方", pad.leftStick(0, -.68), .12);
-    s.waitFor("沿北线通过红方半场", () -> pose.getPose().getX() > 14.4);
+    s.waitFor("沿北线通过红方半场", () -> pose.getPose().getX() < -6.141);
     s.hold("停车", pad, .82);
   }
 
@@ -184,7 +184,7 @@ public final class ArenaScenario {
     var options = WorldOptions.read(Exercise.PASSAGE);
 
     s.hold("历史场地开口", pad.leftStick(0, -.55), .10);
-    s.waitFor("穿过支撑净空", () -> pose.getPose().getX() > options.initialPose().getX() + 3.65);
+    s.waitFor("穿过支撑净空", () -> pose.getPose().getX() < options.initialPose().getX() - 3.65);
     s.hold("松杆停稳", pad, 1.20);
   }
 

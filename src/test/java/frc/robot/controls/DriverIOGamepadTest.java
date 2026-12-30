@@ -12,6 +12,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
@@ -102,7 +103,7 @@ class DriverIOGamepadTest {
 
   @Test
   void unavailableAlignmentCannotStealManualHeadingOrBack() {
-    DriverStationBackend.observeUserProgramStarting();
+    RobotState.observeUserProgramStarting();
     DriverStationSim.setEnabled(true);
     var controls = new DriverControls(new DriverIOGamepad(PORT), Optional::empty);
     controls.enablePathfind();

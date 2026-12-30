@@ -19,11 +19,14 @@ for file in settings.gradle build.gradle "$preferences" gradle/wrapper/gradle-wr
     [[ -f "$file" ]] || fail "工程缺少 ${file}，请重新获取完整的项目。"
 done
 
+# 和 Gradle 读取相同的安装目录，工程版本由 GradleRIO 和 vendordep 声明。
+year=$(sed -n "s/^[[:space:]]*String wpilibYear = '\\([[:alnum:]_.-]*\\)'[[:space:]]*$/\\1/p" settings.gradle)
+[[ $year =~ ^[a-zA-Z0-9_.-]+$ ]] || fail '请检查 settings.gradle 中的 wpilibYear。'
+
 launch=(java --enable-native-access=ALL-UNNAMED -jar launcher/lib/launcher.jar)
 case "$(uname -s)" in
     Darwin)
         [[ -x gradlew ]] || fail '缺少可执行的 gradlew，请用 Git 重新获取工程。'
-        year=$(plutil -extract projectYear raw "$preferences") || fail "请检查 $preferences 中的 projectYear。"
         wpilib="$HOME/.wpilib"
         windows=false
         arch=aarch64
@@ -31,9 +34,6 @@ case "$(uname -s)" in
         ;;
     MINGW*|MSYS*)
         [[ -f gradlew.bat ]] || fail '工程缺少 gradlew.bat，请用 Git 重新获取工程。'
-        year=$(powershell.exe -NoProfile -NonInteractive -Command \
-            '(Get-Content -Raw .wpilib/wpilib_preferences.json | ConvertFrom-Json).projectYear')
-        year=${year%$'\r'}
         wpilib="$(cygpath -u "${PUBLIC:-C:/Users/Public}")/wpilib"
         windows=true
         arch=amd64
@@ -46,7 +46,6 @@ case "$(uname -s)" in
         fail '请在 Apple Silicon Mac 或 Windows x64 的 Git Bash 中打开工作台。'
         ;;
 esac
-[[ $year =~ ^[a-zA-Z0-9_.-]+$ ]] || fail "请检查 $preferences 中的 projectYear。"
 
 # 从 JVM 自报的目录取 javac，兼容 PATH 中的符号链接和系统 Java 入口。
 find_jdk() {

@@ -1,5 +1,5 @@
 {
-  "version": "4.1.0",
+  "version": "27.0.0-beta-2",
   "hubs": [
     {
       "x": 50,
@@ -16,22 +16,21 @@
           ]
         },
         "tabs": {
-          "selected": 0,
+          "selected": 2,
           "tabs": [
             {
               "type": 0,
               "title": "",
               "controller": null,
               "controllerUUID": "drivestart",
-              "renderer": "#/",
+              "renderer": "/",
               "controlsHeight": 0
             },
             {
               "type": 3,
-              "title": "Practice coordinates (axes)",
+              "title": "真值与定位（场地中心）",
               "controller": {
                 "game": "FRC:Axes",
-                "origin": "blue",
                 "sources": [
                   {
                     "type": "cone",
@@ -39,7 +38,7 @@
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
-                      "color": "#2563eb",
+                      "color": "#0000ff",
                       "position": "center"
                     }
                   },
@@ -49,7 +48,7 @@
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
-                      "color": "#e07b22",
+                      "color": "#ff8c00",
                       "position": "center"
                     }
                   },
@@ -59,7 +58,7 @@
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
-                      "color": "#16a085",
+                      "color": "#00ff00",
                       "position": "center"
                     }
                   },
@@ -69,7 +68,7 @@
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {
-                      "color": "#7c3aed",
+                      "color": "#ff00ff",
                       "position": "center"
                     }
                   }
@@ -77,8 +76,18 @@
               },
               "controllerUUID": "6766practiceposes0000000000000000",
               "renderer": {
-                "cameraIndex": -2,
-                "orbitFov": 50
+                "cameraIndex": -1,
+                "orbitFov": 49,
+                "cameraPosition": [
+                  0,
+                  11,
+                  10
+                ],
+                "cameraTarget": [
+                  0,
+                  0.22,
+                  0
+                ]
               },
               "controlsHeight": 300
             },
@@ -88,39 +97,43 @@
               "controller": {
                 "leftSources": [
                   {
-                    "type": "line",
+                    "type": "smooth",
                     "logKey": "/Drive/State/Velocity/vx",
                     "logType": "Number",
                     "visible": true,
                     "options": {
-                      "color": "#2563eb"
+                      "color": "#2b66a2",
+                      "size": "normal"
                     }
                   },
                   {
-                    "type": "line",
+                    "type": "smooth",
                     "logKey": "/Drive/State/Velocity/vy",
                     "logType": "Number",
                     "visible": true,
                     "options": {
-                      "color": "#e07b22"
+                      "color": "#e48b32",
+                      "size": "normal"
                     }
                   },
                   {
-                    "type": "line",
+                    "type": "smooth",
                     "logKey": "/RealOutputs/Drive/ExecutableVelocity/vx",
                     "logType": "Number",
                     "visible": true,
                     "options": {
-                      "color": "#16a085"
+                      "color": "#3b875a",
+                      "size": "normal"
                     }
                   },
                   {
-                    "type": "line",
+                    "type": "smooth",
                     "logKey": "/Drive/State/BatteryVolts",
                     "logType": "Number",
                     "visible": true,
                     "options": {
-                      "color": "#7c3aed"
+                      "color": "#80588e",
+                      "size": "normal"
                     }
                   }
                 ],
@@ -132,22 +145,23 @@
                     "logType": "String",
                     "visible": true,
                     "options": {
-                      "color": "#2563eb"
+                      "color": "#2b66a2"
                     }
                   }
                 ],
                 "leftLockedRange": null,
                 "rightLockedRange": null,
                 "leftUnitConversion": {
-                  "type": null,
-                  "factor": 1
+                  "autoTarget": null,
+                  "preset": null
                 },
                 "rightUnitConversion": {
-                  "type": null,
-                  "factor": 1
+                  "autoTarget": null,
+                  "preset": null
                 },
                 "leftFilter": 0,
-                "rightFilter": 0
+                "rightFilter": 0,
+                "showRobotMode": true
               },
               "controllerUUID": "4fb2e081e1cfb063035c7cb52ae6da45",
               "renderer": null,

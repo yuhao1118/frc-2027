@@ -35,7 +35,7 @@ class TunerConstantsTest {
     for (var drivetrain :
         List.of(TunerConstants6766.DrivetrainConstants, TunerConstants12429.DrivetrainConstants)) {
       assertEquals("can_s1", drivetrain.Network.getName());
-      assertEquals(30, drivetrain.Pigeon2Id);
+      assertEquals(30, drivetrain.PigeonId);
     }
 
     // 车头为 +X，车左为 +Y。磁偏置的单位为圈。

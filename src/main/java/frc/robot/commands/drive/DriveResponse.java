@@ -2,7 +2,6 @@
 // 使用传感器与起步方向计算行程。试验不会重置位姿，也不修改电机参数。
 package frc.robot.commands.drive;
 
-import frc.robot.pathplanning.execution.MotionChecks;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.Set;
@@ -59,6 +58,15 @@ public final class DriveResponse implements Command {
     this.state = state;
     this.canTraverse = canTraverse;
     this.clock = clock;
+  }
+
+  private boolean heldStill(boolean within, double elapsed) {
+    if (!within) {
+      stableSince = Double.NaN;
+    } else if (Double.isNaN(stableSince)) {
+      stableSince = elapsed;
+    }
+    return elapsed - stableSince >= STABLE_SECONDS;
   }
 
   @Override
@@ -162,10 +170,7 @@ public final class DriveResponse implements Command {
 
     Logger.recordOutput("Response/Step", angleIndex);
     Logger.recordOutput("Response/Degrees", target);
-    stableSince =
-        MotionChecks.stableSince(drive.anglesSettled(angle) && stationary(), stableSince, elapsed);
-
-    if (elapsed - stableSince >= STABLE_SECONDS) {
+    if (heldStill(drive.anglesSettled(angle) && stationary(), elapsed)) {
       angleIndex++;
 
       if (angleIndex == ANGLES_DEGREES.length) {
@@ -198,10 +203,7 @@ public final class DriveResponse implements Command {
     }
 
     double remaining = DISTANCE_METERS - progress;
-    stableSince =
-        MotionChecks.stableSince(Math.abs(remaining) <= .03 && stationary(), stableSince, elapsed);
-
-    if (elapsed - stableSince >= STABLE_SECONDS) {
+    if (heldStill(Math.abs(remaining) <= .03 && stationary(), elapsed)) {
       result = "COMPLETE";
       return false;
     }

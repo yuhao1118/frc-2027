@@ -1,6 +1,6 @@
 # Commands v3 架构
 
-迁移到 Commands v3（`org.wpilib.command3`，API 基线 2027.0.0-alpha-8）后，代码按三层组织：机构类只提供基础动作，`superstructure/` 用唯一一张状态机编排这些动作，OpMode 管理根图生命周期并安排本模式特有的命令。
+迁移到 Commands v3（`org.wpilib.command3`，API 基线 2027.1-1.0-beta）后，代码按三层组织：机构类只提供基础动作，`superstructure/` 用唯一一张状态机编排这些动作，OpMode 管理根图生命周期并安排本模式特有的命令。
 
 输入、定位、日志和设备装配的边界保持不变。迁移已经完成（记录见 [验收报告](../../specs/20261209-commands-v3-architecture/report.md)），本文是现行规则。
 
@@ -10,12 +10,11 @@
 frc/robot/
 ├── subsystems/<name>/              Name(Mechanism) + Config + Assembly + IO，基础动作工厂
 ├── commands/{drive,lights}/        驾驶、辅助、寻路命令与灯效装饰器
-├── pathplanning/                   路线输入、规划、跟随与执行检查
 ├── superstructure/                 唯一的上层状态机根图：状态、转移、请求上下文
 ├── lib/                            设备复位、CTRE 限流与视觉帧等共用代码
 ├── opmode/{auto,teleop,utility}/   管理根图与本模式的命令
 ├── controls/                       手柄输入记录与 Trigger 绑定
-├── field/                          场地几何、布局与换边
+├── field/                          场地几何、布局、换边与导航栅格
 └── robotstate/                     跨模块共用的最新状态
 ```
 
@@ -25,7 +24,7 @@ frc/robot/
 | --- | --- | --- |
 | `subsystems/<name>/` 里的 `Name` | 持有 IO 与 Config；实现 `Mechanism`；用 `Mechanism.run(...)` 提供返回 `Command` 的基础命令，每周期怎么动、到位、超时和故障判断都写在命令里；另提供上层流程要读的状态查询 | 跨机构顺序、上层分支、按钮绑定 |
 | `commands/` | 由绑定或 OpMode 选用的可复用动作，负责资源占用和退出清理 | 只改名转发、跨机构协调 |
-| [pathplanning/](../../src/main/java/frc/robot/pathplanning/AGENTS.md) | 共用的寻路与跟随算法 | 练习门序、按钮和赛题决策 |
+| [commands/drive/](../../src/main/java/frc/robot/commands/drive/AGENTS.md) | 对位、沿线驾驶和调用 PathPlanner 搜索、跟随 | 定义练习路线、按钮和得分条件 |
 | `superstructure/` | 持有机构，在 `buildRootGraph()` 里把各条流程装配成唯一的上层状态机；每条流程在自己的文件里直接用状态机写出状态、转移和完成条件 | 访问 IO、读取按钮；不为状态另建枚举或映射表 |
 | `opmode/` | `start` 时构图并调度，`end` 时只取消该根图。在具体自动 OpMode 里编排路线 | 安装按钮绑定、定义机构流程、直接控制机构 |
 | `controls/` | 在 [ControlBindings.install](../../src/main/java/frc/robot/controls/ControlBindings.java) 安装默认驾驶与按钮绑定，用已记录的输入提交请求 | 直接操作硬件、定义上层状态转移 |
@@ -85,7 +84,7 @@ flowchart TB
 
 示例里的请求枚举和先进先出队列只用来说明结构，不是规范规定的请求方式或排队协议。
 
-三段代码已用 Java 25 和 alpha-8 库独立编译通过，验证范围是类型与 API；调度和硬件行为留到迁移任务里用仿真与回放验证。
+下面代码用于解释类型和流程。项目的实际注册、取消和资源竞争见 [RobotContainerTest](../../src/test/java/frc/robot/RobotContainerTest.java)。
 
 ### 3.1 机构
 
@@ -272,7 +271,7 @@ public abstract class RobotOpMode implements OpMode {
 
 上面的 Slide 将小例子写在一起。生产代码按[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)在流程文件中定义状态与转移，由 `buildRootGraph()` 装配。新增流程不改变 [RobotOpMode](../../src/main/java/frc/robot/opmode/RobotOpMode.java) 的调度方式。
 
-下面三条语义来自 alpha-8 源码，写图时容易弄错：
+写图时需要特别注意以下三条调度语义。
 
 - **`onEnter` 只用来观测**。它在状态的命令被调度之后才调用，回调里再调度的命令属于整张图，不属于这个状态。目标准备放在命令体内或动态 `Supplier` 里。
 - **`whenCompleteAnd` 只在完成那一刻判断**。条件不成立时不会等，图按 `whenComplete` 的去向走；一个状态没有任何完成出口时，图直接退出，所以动作状态都挂 `whenComplete` 回 dispatch。

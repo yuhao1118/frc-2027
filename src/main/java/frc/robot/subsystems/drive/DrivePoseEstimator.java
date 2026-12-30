@@ -51,15 +51,17 @@ final class DrivePoseEstimator {
     this.clock = clock;
     this.disabled = disabled;
     var kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
+    // Pigeon 上电读零时，沿用从蓝墙向场内的物理前方。位置仍须由视觉确认。
+    var initial = new Pose2d(0, 0, Rotation2d.PI);
     fused =
         new SwerveDrivePoseEstimator(
             kinematics,
             heading,
             positions,
-            Pose2d.ZERO,
+            initial,
             VecBuilder.fill(.02, .02, .01),
             VecBuilder.fill(.1, .1, 1e6));
-    odometry = new SwerveDriveOdometry(kinematics, heading, positions);
+    odometry = new SwerveDriveOdometry(kinematics, heading, positions, initial);
   }
 
   /** 先收完整批次，再用最后一个有效采样的时间判断本周期能否驾驶。 */

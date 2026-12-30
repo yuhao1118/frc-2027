@@ -66,6 +66,36 @@
                       "color": "#ff00ff",
                       "position": "center"
                     }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Pathfinding/Route",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#00bcbc",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Pathfinding/GoalPose",
+                    "logType": "Pose2d",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff8c00",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Pathfinding/ResolvedGoal",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff00ff",
+                      "position": "center"
+                    }
                   }
                 ],
                 "game": "FRC:Axes"
@@ -89,12 +119,12 @@
             },
             {
               "type": 1,
-              "title": "轨迹进度（秒）与灯效",
+              "title": "已通过点数与灯效",
               "controller": {
                 "leftSources": [
                   {
-                    "type": "smooth",
-                    "logKey": "/RealOutputs/Pathfinding/Phase",
+                    "type": "stepped",
+                    "logKey": "/RealOutputs/Pathfinding/Passed",
                     "logType": "Number",
                     "visible": true,
                     "options": {

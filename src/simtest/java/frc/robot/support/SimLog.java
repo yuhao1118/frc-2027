@@ -19,7 +19,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 public record SimLog(List<Frame> before, List<Frame> active, List<Frame> after) {
   public record Frame(LogTable data) {
     public double time() {
-      return data.getTimestamp() / 1e9;
+      return data.getTimestampNanos() / 1e9;
     }
 
     private void require(String key) {

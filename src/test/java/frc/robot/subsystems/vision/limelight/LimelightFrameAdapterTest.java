@@ -1,11 +1,9 @@
 // 用官方仿真得到真实 SDK 的整帧，再改变单项数据核对输入边界。
-// 检查曝光时刻、蓝方位姿、标签资格，以及读取队列在掉线前后的行为。
+// 检查曝光时刻、中心位姿、标签资格，以及读取队列在掉线前后的行为。
 package frc.robot.subsystems.vision.limelight;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.limelightvision.Limelight;
-import com.limelightvision.LimelightResults;
 import com.limelightvision.PipelineConfiguration;
 import com.limelightvision.sim.LimelightHardware;
 import com.limelightvision.sim.LimelightSim;
@@ -27,6 +25,8 @@ import limelight.LimelightCameraRig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.drivers.vision.limelight.Limelight;
+import org.wpilib.drivers.vision.limelight.LimelightResults;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.FieldTag;
 import org.wpilib.hardware.hal.HAL;
@@ -37,6 +37,8 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 
 class LimelightFrameAdapterTest {
   private static final Pose2d ROBOT = new Pose2d(2, 2, Rotation2d.ZERO);
@@ -61,10 +63,12 @@ class LimelightFrameAdapterTest {
   @BeforeAll
   static void setup() {
     assertTrue(HAL.initialize());
+    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   private static LimelightSim simulator(Limelight camera) {
-    return new LimelightSim(camera, LimelightHardware.LIMELIGHT_4)
+    return new LimelightSim(camera.getName(), LimelightHardware.LIMELIGHT_4)
+        .withOrigin(LimelightSim.Origin.CENTERED)
         .withFieldMap(LimelightCameraRig.fieldMap(FIELD))
         .withCameraPose(Pose3d.ZERO.transformBy(CAMERA.robotToCamera()))
         .withPixelNoise(0)
@@ -87,10 +91,10 @@ class LimelightFrameAdapterTest {
   }
 
   @Test
-  void readsOneBlueRobotPoseAndSubtractsLatencyOnce() {
+  void readsOneCenteredRobotPoseAndSubtractsLatencyOnce() {
     var result = sample("ll-two");
     result.receiveTimestampSeconds = 2;
-    result.robotPoseMT1WpiBlue = new Pose3d(2, 3, 0, new Rotation3d(0, 0, Math.PI / 2));
+    result.robotPoseMT1 = new Pose3d(2, 3, 0, new Rotation3d(0, 0, Math.PI / 2));
     var frame = adapter.toFrame(result).measurement();
 
     assertEquals(1.94, frame.captureTime(), 1e-9);
@@ -149,13 +153,13 @@ class LimelightFrameAdapterTest {
   }
 
   @Test
-  void qualifiedMegaTag1PreservesTheBluePoseAndItsEvidenceInReplay() {
+  void qualifiedMegaTag1PreservesTheCenteredPoseAndItsEvidenceInReplay() {
     var result = singleTag("ll-qualified");
     var frame = adapter.toFrame(result);
 
     assertEquals(
         HeadingSource.QUALIFIED_SINGLE_TAG, frame.measurement().solution().headingSource());
-    assertEquals(result.robotPoseMT1WpiBlue.toPose2d(), frame.measurement().solution().pose());
+    assertEquals(result.robotPoseMT1.toPose2d(), frame.measurement().solution().pose());
 
     var inputs = new VisionIOInputsAutoLogged();
     inputs.setCamera(CAMERA.name(), true, new int[] {1}, 0, new CameraFrame[] {frame});
@@ -259,13 +263,13 @@ class LimelightFrameAdapterTest {
 
     for (var invalid :
         List.of(
-            new Pose3d(-.05, 2, 0, Rotation3d.ZERO),
+            new Pose3d(-6.05, 2, 0, Rotation3d.ZERO),
             new Pose3d(2, 2, .21, Rotation3d.ZERO),
             new Pose3d(2, 2, 0, new Rotation3d(.3, 0, 0)),
             new Pose3d(2, 2, 0, new Rotation3d(0, -.3, 0)),
             new Pose3d(2, 2, 0, new Rotation3d(0, 0, Math.PI)),
             new Pose3d(3.9, 2, 0, Rotation3d.ZERO))) {
-      result.robotPoseMT1WpiBlue = invalid;
+      result.robotPoseMT1 = invalid;
       assertEquals(HeadingSource.SINGLE_TAG, source(result), invalid.toString());
     }
 
@@ -284,7 +288,10 @@ class LimelightFrameAdapterTest {
   @Test
   void missingMegaTag1PoseCannotSeedTheFieldOrigin() {
     var result = sample("ll-missing-mt1");
+    result.robotPoseMT1 = Pose3d.ZERO;
+    assertEquals(HeadingSource.MULTI_TAG, source(result));
     result.robotPoseMT1WpiBlue = Pose3d.ZERO;
+    result.robotPoseMT1WpiRed = Pose3d.ZERO;
     var solution = adapter.toFrame(result).measurement().solution();
 
     assertEquals(Status.NO_SOLUTION, solution.status());

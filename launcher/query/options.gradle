@@ -10,7 +10,7 @@ gradle.rootProject { root ->
         def options = [target: '', team: '', debug: false]
         def targets = root.deploy.targets
         def target = targets.findByName('systemcore')
-        if (targets.size() == 1 && root.deploy.getTargetTypeClass('SystemCore').isInstance(target)) {
+        if (targets.size() == 1 && root.deploy.getTargetTypeClass('Systemcore').isInstance(target)) {
             options.target = target.name
             options.team = target.team
             options.debug = target.debug.get()

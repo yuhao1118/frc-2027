@@ -13,7 +13,7 @@ import subprocess
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "26.70.0"
+VERSION = "27.0.0"
 
 
 def host_target():
@@ -42,7 +42,7 @@ def prepare_corvus(binary_override):
 
 def integrate_ctre(generated, class_name):
     # Keep only the constants + native CTRE subclass. Drive owns the drivetrain resource in Commands v3.
-    generated = generated.replace("import first.robot.subsystems.CommandSwerveDrivetrain;\n", "")
+    generated = generated.replace("import first.robot.mechanisms.CommandSwerveDrivetrain;\n", "")
     generated = re.sub(
         r"    /\*\*\n     \* Creates a CommandSwerveDrivetrain instance\..*?\n    }\n",
         "",
@@ -70,7 +70,7 @@ def main(binary_override):
     ):
         source = gen_dir / input_name
         raw = source.with_name(f"{class_name}.java.raw")
-        subprocess.run([str(binary), "swerve", "java", "-i", str(source), "-o", str(raw)], check=True)
+        subprocess.run([str(binary), "swerve", "java-cmd3", "-i", str(source), "-o", str(raw)], check=True)
         (out / f"{class_name}.java").write_text(integrate_ctre(raw.read_text(), class_name))
     print("Generated official CTRE constants for CombatA/CombatB")
 

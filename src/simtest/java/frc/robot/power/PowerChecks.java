@@ -33,7 +33,7 @@ public final class PowerChecks {
     var moving = run.active().getLast();
     assertTrue(moving.number("Driver/Forward") > .40);
     assertTrue(moving.modelSpeed() > .1);
-    assertTrue(ArenaChecks.truth(moving).getX() - ArenaChecks.truth(first).getX() > .04);
+    assertTrue(ArenaChecks.truth(first).getX() - ArenaChecks.truth(moving).getX() > .04);
     var disabled = run.after().getFirst();
     assertFalse(disabled.flag("DriverStation/Enabled"));
     assertEquals("Idle", disabled.output("Drive/Request"));
@@ -47,8 +47,8 @@ public final class PowerChecks {
     var last = frames.getLast();
 
     checkContinuity(run.before(), frames);
-    assertTrue(ArenaChecks.truth(frames.getFirst()).getX() > 2.04, "禁用前的行程丢失");
-    assertTrue(ArenaChecks.truth(last).getX() > 3.1, "再次加速未前进");
+    assertTrue(ArenaChecks.truth(frames.getFirst()).getX() < 6.219, "禁用前的行程丢失");
+    assertTrue(ArenaChecks.truth(last).getX() < 5.159, "再次加速未前进");
     assertTrue(last.modelSpeed() < .10);
   }
 
@@ -130,8 +130,8 @@ public final class PowerChecks {
     String timing = System.getProperty("frc.sim.loadTiming", "together");
     var launch = ArenaChecks.truth(from);
 
-    assertEquals(1.25, launch.getX(), .02);
-    assertEquals(1, launch.getY(), .02);
+    assertEquals(7.009, launch.getX(), .02);
+    assertEquals(3.0215, launch.getY(), .02);
     assertEquals(1, frames.get(release).time() - from.time(), .045, "前进输入时长");
     assertEquals(.12, frames.get(released).time() - frames.get(up).time(), .035, "上升按键时长");
 
@@ -144,7 +144,7 @@ public final class PowerChecks {
     assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));
     assertTrue(last.modelSpeed() < .10);
     int upper = ElevatorChecks.moveUp(run);
-    int line = find(frames, start, "车心前进三米", f -> ArenaChecks.truth(f).getX() >= 4.25);
+    int line = find(frames, start, "车心前进三米", f -> ArenaChecks.truth(f).getX() <= 4.009);
     int done = Math.max(line, upper);
 
     // 严重保护需先退到节电档再恢复正常，每级连续健康 2 s。留足两级恢复时间，再观察半秒。

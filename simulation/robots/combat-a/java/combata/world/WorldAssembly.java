@@ -62,38 +62,54 @@ public record WorldAssembly(
   }
 
   static String defaultStart(Exercise exercise, String condition, FieldDefinition definition) {
-    if (definition != FieldDefinition.PRACTICE) {
-      if (exercise == Exercise.FIELD) {
-        return "2," + definition.loadField().getFieldWidth() / 2 + ",0";
-      }
-
-      if (exercise == Exercise.PATHFIND || exercise == Exercise.THREE_POST) {
-        return "2.25,4.05,0";
-      }
+    if (exercise == Exercise.PASSAGE) {
+      return SeasonGeometry.passage(definition.world());
+    }
+    if (exercise == Exercise.FIELD) {
+      return switch (definition) {
+        case PRACTICE -> "-1.691,0.0215,180";
+        case CRESCENDO, REBUILT -> "6.2705,0,180";
+        case REEFSCAPE -> "6.774,0,180";
+      };
+    }
+    if (exercise == Exercise.PATHFIND || exercise == Exercise.THREE_POST) {
+      return switch (definition) {
+        case PRACTICE -> {
+          if (exercise == Exercise.THREE_POST) {
+            yield "7.059,0.0215,180";
+          }
+          yield "3.259,0.0215,180";
+        }
+        case CRESCENDO -> "6.0205,.0555,180";
+        case REEFSCAPE -> "6.524,-.024,180";
+        case REBUILT -> "6.0205,-.0155,180";
+      };
     }
 
     return switch (exercise) {
-      case PASSAGE -> SeasonGeometry.passage(definition.world());
-      case PATHFIND -> "5,4,0";
-      case POWER, ENDURANCE -> "1.25,1,0";
-      case OPTICS -> "4.2,3.9,0";
-      case RESPONSE -> "4,2,0";
-      case GRIP -> "1.4,2.5,0";
-      case CONTACT -> "6.2,4,0";
-      case FIELD -> "9.95,4,0";
-      case VISION, POWER_CYCLE -> "2,1,0";
-      case THREE_POST -> "1.2,4,0";
-      case TOUR -> "3,4,0";
-      case NORTH -> "5.25,5.80,0";
+      case POWER, ENDURANCE -> "7.009,3.0215,180";
+      case OPTICS -> "4.059,0.1215,180";
+      case RESPONSE -> "4.259,2.0215,180";
+      case GRIP -> "6.859,1.5215,180";
+      case CONTACT -> "2.059,0.0215,180";
+      case VISION, POWER_CYCLE -> "6.259,3.0215,180";
+      case TOUR -> "5.259,0.0215,180";
+      case NORTH -> "3.009,-1.7785,180";
       case RAMP ->
           switch (condition) {
-            case "push" -> "10,7.15,0";
-            case "reverse" -> "15.50,7.15,0";
-            case "edge" -> "8.50,6.50,0";
-            case "over", "around" -> "5,4,0";
-            default -> "8.50,7.15,0";
+            case "push" -> "-1.741,-3.1285,180";
+            case "reverse" -> "-7.241,-3.1285,180";
+            case "edge" -> "-0.241,-2.4785,180";
+            case "over", "around" -> "3.259,0.0215,180";
+            default -> "-0.241,-3.1285,180";
           };
-      default -> "2,2,0";
+      default ->
+          switch (definition) {
+            case PRACTICE -> "6.259,2.0215,180";
+            case CRESCENDO -> "6.2705,2.1055,180";
+            case REEFSCAPE -> "6.774,2.026,180";
+            case REBUILT -> "6.2705,2.0345,180";
+          };
     };
   }
 

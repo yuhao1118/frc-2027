@@ -57,7 +57,9 @@ public final class GamePieceStateFixture {
 
   private static void runRecord(String simLogPath) {
     Logger.addDataReceiver(
-        new WPILOGWriter(simLogPath, WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
+        new WPILOGWriter(simLogPath)
+            .withNoCompression()
+            .withAdvantageScopeOpenBehavior(WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
     Logger.start();
 
     var inputs = new FixtureInputs();
@@ -70,7 +72,9 @@ public final class GamePieceStateFixture {
   private static void runReplay(String simLogPath, String replayLogPath) {
     Logger.setReplaySource(new WPILOGReader(simLogPath));
     Logger.addDataReceiver(
-        new WPILOGWriter(replayLogPath, WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
+        new WPILOGWriter(replayLogPath)
+            .withNoCompression()
+            .withAdvantageScopeOpenBehavior(WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
     Logger.start();
 
     var inputs = new FixtureInputs();

@@ -278,11 +278,11 @@ class PhotonFrameAdapterTest {
   record TwoTagScene(
       PhotonTrackedTarget target1, PhotonTrackedTarget target2, Pose3d robotPose, double yaw) {}
 
-  // 协调者按 alpha8 welded2026 布局核实：Tag3/4 同朝向相邻墙，robotPose=(9.3118646,4.2124376,0,yaw0)
+  // 2026 焊接场 Tag 3 和 4 同墙同向，按场地中心坐标布置相机。
   // 距离 2m，两 Tag 角点均在 640×480；2.5～4m 同样可投影。不扫描 1/2 制造无效场景。
   private static final Pose3d MULTI_TAG_ROBOT_POSE =
-      new Pose3d(9.3118646, 4.2124376, 0, new Rotation3d(0, 0, 0));
-  private static final double MULTI_TAG_YAW = 0.0;
+      new Pose3d(-1.0413646, -.1779376, 0, new Rotation3d(0, 0, Math.PI));
+  private static final double MULTI_TAG_YAW = Math.PI;
 
   @Test
   void highAmbiguityFallsBackToHeadingAssistOnlyWithHistory() throws Exception {

@@ -4,7 +4,6 @@ package frc.robot;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import combata.world.WorldOptions;
 import frc.robot.drive.ArenaChecks;
 import frc.robot.drive.DriveChecks;
 import frc.robot.power.BatteryChecks;
@@ -19,7 +18,7 @@ final class RobotBehaviorTest {
   void verifyCurrentRun() throws IOException {
     var path = Path.of(System.getProperty("evidence"));
     var scenario = SimScenario.named(System.getProperty("scenario"));
-    var options = WorldOptions.read(scenario.exercise());
+    var options = scenario.options();
     var outcome = Files.readString(path.resolve("session.txt")).strip();
 
     System.out.println("输入会话 " + outcome);

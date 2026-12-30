@@ -5,12 +5,76 @@ package frc.robot.subsystems.drive;
 import static com.ctre.phoenix6.swerve.SwerveModuleConstants.ClosedLoopOutputType.Voltage;
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.pathplanner.lib.util.DriveFeedforwards;
+import com.pathplanner.lib.util.swerve.SwerveSetpoint;
+import com.pathplanner.lib.util.swerve.SwerveSetpointGenerator;
 import frc.robot.Constants.Mode;
 import frc.robot.generated.TunerConstants6766;
+import frc.robot.robotstate.PoseState;
+import frc.robot.support.FakeDriveIO;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.kinematics.SwerveDriveKinematics;
+import org.wpilib.system.Timer;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 
 class DriveControlTest {
+  @Test
+  void oneNativeStepPerTickSuppliesAllFourWheelForcesForBothCars() {
+    assertTrue(HAL.initialize());
+    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
+    for (var config : List.of(DriveConfig.combatA(), DriveConfig.combatB())) {
+      var model = config.drive();
+      var io = new FakeDriveIO();
+      var state = new PoseState(Timer::getTimestamp);
+      try (var drive = new Drive(io, config, () -> false, Timer::getTimestamp, state)) {
+        var robot = drive.robotConfig();
+        var generator = new SwerveSetpointGenerator(robot, model.maxSteerRate());
+        var wheels = new SwerveDriveKinematics(model.moduleTranslations());
+        var rest =
+            new SwerveSetpoint(
+                io.measuredVelocity,
+                wheels.toSwerveModuleVelocities(io.measuredVelocity),
+                DriveFeedforwards.zeros(4));
+        var expected = rest;
+        var phases =
+            List.of(
+                new ChassisVelocities(),
+                new ChassisVelocities(2, 0, 0),
+                new ChassisVelocities(.7, 1.2, 2.5),
+                new ChassisVelocities(0, -1, -2),
+                new ChassisVelocities(1, .4, .1));
+        for (var request : phases) {
+          if (request == phases.getLast()) {
+            drive.stop();
+            expected = rest;
+          }
+          io.batteryVolts = 12;
+          if (request.vy < 0) {
+            io.batteryVolts = 8;
+          }
+          drive.readInputs();
+          for (int tick = 0; tick < 50; tick++) {
+            expected = generator.generateSetpoint(expected, request, null, .010, io.batteryVolts);
+            drive.runVelocity(request);
+            for (int i = 0; i < 4; i++) {
+              assertEquals(expected.moduleStates()[i].velocity, io.targets[i].velocity, 1e-9);
+              assertEquals(expected.moduleStates()[i].angle, io.targets[i].angle);
+            }
+            assertArrayEquals(
+                expected.feedforwards().robotRelativeForcesXNewtons(), io.forceX, 1e-9);
+            assertArrayEquals(
+                expected.feedforwards().robotRelativeForcesYNewtons(), io.forceY, 1e-9);
+          }
+        }
+        assertEquals(250, io.velocityWrites);
+      }
+    }
+  }
+
   @Test
   void onlyTheSelectedVehicleCanCreateModules() {
     var a = DriveConfig.combatA();

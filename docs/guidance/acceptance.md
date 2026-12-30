@@ -27,7 +27,7 @@
 ./gradlew simAcceptance -Pscenario=elevator
 ```
 
-第二行就能单独完成验收。默认蓝方 1 号站，端口 0，相机种子 `6766`。各场景按[场景表](../reference/verification-scenarios.md)布置起点。复现时可显式指定，例如 `./gradlew simAcceptance -Pscenario=restart "-Dfrc.sim.pose=1.2,4,0" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。
+第二行就能单独完成验收。默认蓝方 1 号站，端口 0，相机种子 `6766`。各场景按[场景表](../reference/verification-scenarios.md)布置起点。复现时可显式指定，例如 `./gradlew simAcceptance -Pscenario=restart "-Dfrc.sim.pose=7.059,0.0215,180" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
@@ -41,14 +41,14 @@
 一次只启动一个本车程序；固定侧撞和坡前追撞会在同一 MuJoCo 世界内额外装配测试车。按[物理场景](../reference/verification-scenarios.md#物理训练场)与 `Simulation/Run/*` 核对引擎、车型、地图、初态、条件和种子。比较不同配置时保留所有日志编号。相同种子仍有设备和主线程调度差异。
 
 1. 从本次源日志检查活动期间 `Simulation/Physics/DroppedSeconds`、`Overflow` 有无增长，物理和电池的 `RunValid` 是否为真，设备是否有缺测。开局前丢时另记。用 `TimingMs`、`SolveMs`、`NativeMs` 和 `AgeSeconds` 查停顿。丢时或超龄样本不能充当通过。有依据改善运行条件且预算足够时，再按相同输入复测。
-2. 对齐 `Pathfinding/Phase`、`Pathfinding/TargetPose`、`RobotState/Pose/FusedPose` 和 `Simulation/GroundTruth3d`，查控制器何时退出，以及同刻车身是否真的停到目标。程序报成功但实际超差，保留为有效的控制失败。
+2. 对齐 `Pathfinding/ResolvedGoal`、`Pathfinding/TargetPose`、`RobotState/Pose/FusedPose` 和 `Simulation/GroundTruth3d`，查控制器何时退出，以及同刻车身是否真的停到目标。程序报成功但实际超差，保留为有效的控制失败。
 3. 回放只恢复源输入并重算控制。判断碰撞、供电和路线几何必须看源日志，不能要求 REPLAY 重新生成世界。
 
 ## 人辅助验收
 
-手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标，例如 `-Dfrc.sim.pose=4,4,0`，只决定摆位。单点和三桩从[寻路 Auto](../../src/main/deploy/README.md#动态寻路和地图)选择。取消后先开回起点，核实实际车身、车头、预览目标和定位再启动。程序不重置起点。
+手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标，例如 `-Dfrc.sim.pose=4.259,0.0215,180`，只决定摆位。单点和三桩从[寻路 Auto](../../src/main/deploy/README.md#动态寻路和地图)选择。取消后先开回起点，核实实际车身、车头、预览目标和定位再启动。程序不重置起点。
 
-每年固定障碍可用 `./gradlew run -PsimInput=gui -Pworld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认从 (2,2,0°) 起步。两项 Auto 始终可选。历年图的三桩门序中有禁行点，2026 的单点终点也禁行。预览仍显示目标，启动当拍退出并停车。地面斜坡按平面处理。
+每年固定障碍可用 `./gradlew run -PsimInput=gui -Pworld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认起点见 [WorldAssembly](../../simulation/robots/combat-a/java/combata/world/WorldAssembly.java)。历年图上的三桩必经点有障碍，升降练习只用于训练场，两者会拒动。2026 单点目标被占，可在原生搜索找到的附近落点停稳。地面斜坡按平面处理。
 
 先一次讲清**要验证什么、谁操作哪台机器、接哪个端口、何时停、怎样交回日志**。启动程序后先保持禁用，核实目标、联盟、模式、OpMode、输入回中和相应状态。操作者随时能禁用。目标不对、连接异常、输入不符或运动异常时立即停止验收，由人禁用并确认安全。
 
@@ -60,23 +60,24 @@
 
 ### 用真手柄和本机 FIRST DS
 
-1. 人启动 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"`，也可明确委托 Agent 启停本机 SIM。确认只加载 `halsim_ds_socket`，看到 `DriverStationSocket Initialized` 和机器人启动完成。
+1. 人启动 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=3.259,0.0215,180"`，也可明确委托 Agent 启停本机 SIM。确认只加载 `halsim_ds_socket`，看到 `DriverStationSocket Initialized` 和机器人启动完成。
 2. 人把真手柄接在这台电脑，打开 FIRST DS，核实目标 **127.0.0.1**、通信正常、手柄在 0 号口。选蓝方。保持禁用，拨杆、按键、松开，观察本机程序实际读到的 [Driver 输入](../reference/logging.md)。确认 `Connected` 为真、前推 `Forward` 为正、右推 `Left` 为负、松开回零、按钮按压与释放对应。
 3. 在禁用时选下表的模式并确认预览。动态任务使用当前融合位置，等 `RobotState/Pose/Precise` 成立，寻路 Auto 启动当拍再核对 `Pathfinding/Ready` 和原因。运行中保持观察，随时可以禁用。切换项目先禁用，重摆初始位置要先停本次 SIM。
 4. 结束时松键回中、禁用并确认停车。由启动者按 `Ctrl+C` 停本次 SIM，交回启动输出里的日志和操作时段。这条路径能检查外设，车辆运动来自仿真。
 
 | 体验 | 摆车参数，与上面第一步的参数互换 | 操作 |
 | --- | --- | --- |
-| 手动 | `"-Dfrc.sim.pose=5,4,0"` | Teleoperated → Teleop。左杆推向要去的场地方向，右杆转车头。RB 慢速，Y 保向，A 锁轮。Start 和 LB 都不会改前方。仅有对位点时，左面键完整对位、右面键侧向对位。历年场地不绑定这两个键 |
+| 手动 | `"-Dfrc.sim.pose=3.259,0.0215,180"` | Teleoperated → Teleop。左杆推向要去的场地方向，右杆转车头。RB 慢速，Y 保向，A 锁轮。Start 和 LB 都不会改前方。仅有对位点时，左面键完整对位、右面键侧向对位。历年场地不绑定这两个键 |
 | 手动途中寻路 | 同上 | 原地停稳、摇杆回中，按住 Back / View。松开、推杆或锁轮可接管。再试要先松开所有辅助键 |
 | 单点去绿框 | 同上 | Auto → `practice-pathfind`。禁用时预览，启动时从当前位置规划。已在终点时重新摆车再试 |
-| 三桩 | `"-Dfrc.sim.pose=1.2,4,0"` | Auto → `practice-three-post`。在放线框内起步 |
+| 升降练习 | 同上 | 仅训练场 Auto → `practice-cycle`。预留电梯空间，升降两步都要检查本次反馈 |
+| 三桩 | `"-Dfrc.sim.pose=7.059,0.0215,180"` | Auto → `practice-three-post`。在放线框内起步 |
 
-蓝方前推沿场地 +X，右推沿 −Y。红方两个方向一起反转。联盟未知时手动的角度偏移为零，寻路练习仍需确认蓝方。两项练习 Auto 还要求未接入 FMS。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。
+蓝方前推沿场地 −X，右推沿 +Y。红方相反。联盟未知时手动采用蓝方观察方向，练习仍需确认蓝方。三项练习 Auto 均要求未接入 FMS。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。
 
 ### 用键盘和 SimGUI
 
-1. 运行 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=2,2,0"`。确认只加载 `halsim_gui`。不用 FIRST DS。在 Robot State 选 Autonomous 或 Teleoperated，保持禁用，选蓝方和对应 OpMode。
+1. 运行 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=6.259,2.0215,180"`。确认只加载 `halsim_gui`。不用 FIRST DS。在 Robot State 选 Autonomous 或 Teleoperated，保持禁用，选蓝方和对应 OpMode。
 2. 默认布局将上排分成 **Robot State**、**DS**、**Display / Alerts**，下排分成 **System Joysticks** 和 **Joysticks / NetworkTables**。核对 Keyboard 0 已分配到 Joystick 0；若未分配，从 System Joysticks 拖到 Joystick 0。右键 Keyboard 0 打开 **Keyboard 0 Settings**，检查轴和按键。[默认键位](../../simgui-ds.json)如下。
 
    | 键盘 | 手柄输入 | 用途 |
@@ -90,7 +91,7 @@
    | F / N | LB / Start | 记录输入，不改变驾驶方向 |
    | ↑ / ↓ | 十字键上、下 | 电梯上、下 |
 
-3. 测[动态寻路](../reference/verification-scenarios.md#动态寻路)时，从 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=5,4,0"` 开始。蓝方在 Auto 选 `practice-pathfind`，在禁用时等 `RobotState/Pose/Precise`。手动选 Teleop，按下再松开 B，确认 `/Driver/Pathfind` 按下和松开的变化。确认 `RobotState/Pose/Precise` 为真，停稳后按住 B 去绿框。松开即交还驾驶权。用真手柄时对应 Back / View。
+3. 测[动态寻路](../reference/verification-scenarios.md#动态寻路)时，从 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=3.259,0.0215,180"` 开始。蓝方在 Auto 选 `practice-pathfind`，在禁用时等 `RobotState/Pose/Precise`。手动选 Teleop，按下再松开 B，确认 `/Driver/Pathfind` 按下和松开的变化。确认 `RobotState/Pose/Precise` 为真，停稳后按住 B 去绿框。松开即交还驾驶权。用真手柄时对应 Back / View。
 4. 测电梯时按 ↑、↓。2027 的 Gamepad 从 Button 11、12 读取这两个方向，仅配 POV 不会触发电梯输入。核实 `/Driver/Connected`、`DpadUp`、`DpadDown` 的按下和释放。普通 NT 连接需加 `/AdvantageKit` 前缀，NetworkTables (AdvantageKit) 与原日志无需添加。
 5. 确认后点 Enable。电梯等复位空闲，短按上、松开，等请求成功再按下、松开。结束时回中、Disable、确认停稳，停止本次运行并记录日志时段。保留个人映射，避免将 GUI 自动保存的设置混入功能提交。
 
@@ -98,7 +99,7 @@
 
 ## 读日志或回放
 
-用与源日志同版的程序重算。寻路从日志恢复场地、地图、编辑点、搜索候选和每趟启动时的反馈增益。
+用与源日志同版的程序重算。寻路从日志恢复场地、地图和原生调参输入，重新搜索和计算控制输出。三桩路线由同版 OpMode 定义。
 
 先用[日志契约](../reference/logging.md)和[查询示例](workspace-setup.md)直接检查指定源。要用当前代码重算时，先停 SIM、清除输入扩展，再运行 `AKIT_LOG_PATH="/绝对路径/source.wpilog" ./gradlew run`。PowerShell 在独立终端设 `$env:AKIT_LOG_PATH`，用 `.\gradlew.bat run`，结束清除该变量。核实 `_replayed.wpilog`，用 `wpilog_query.py replay-compare` 比较同一文件中的两组输出。事件 JSON 按字段、时刻、顺序核对，单列未配对字段。回放不会验证新的手柄动作或真实执行效果。
 

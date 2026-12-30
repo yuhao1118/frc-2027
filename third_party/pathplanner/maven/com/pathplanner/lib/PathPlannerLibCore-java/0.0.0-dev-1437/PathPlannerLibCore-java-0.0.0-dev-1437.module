@@ -1,0 +1,258 @@
+{
+  "formatVersion": "1.1",
+  "component": {
+    "group": "com.pathplanner.lib",
+    "module": "PathPlannerLibCore-java",
+    "version": "0.0.0-dev-1437",
+    "attributes": {
+      "org.gradle.status": "release"
+    }
+  },
+  "createdBy": {
+    "gradle": {
+      "version": "9.4.1"
+    }
+  },
+  "variants": [
+    {
+      "name": "apiElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-api"
+      },
+      "dependencies": [
+        {
+          "group": "com.google.code.gson",
+          "module": "gson",
+          "version": {
+            "requires": "2.13.1"
+          }
+        },
+        {
+          "group": "org.wpilib.wpimath",
+          "module": "wpimath-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.wpiunits",
+          "module": "wpiunits-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.wpilibj",
+          "module": "wpilibj-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.ntcore",
+          "module": "ntcore-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.wpiutil",
+          "module": "wpiutil-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.hal",
+          "module": "hal-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.tunables",
+          "module": "tunables-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.telemetry",
+          "module": "telemetry-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "PathPlannerLibCore-java-0.0.0-dev-1437.jar",
+          "url": "PathPlannerLibCore-java-0.0.0-dev-1437.jar",
+          "size": 118704,
+          "sha512": "dbd73890a2e67e8a06ef1a848de0e7023cce629c67b7da710da7a4cfda91c88df3203766bb3c88b4ab61a3766b1229276cf487214415dd2254fda7585cbda397",
+          "sha256": "4ebdfdd55199aa5cbe29bf5c7c9c6e97880f9881bcedcd46ecf6c6fb38752941",
+          "sha1": "aad4008cca98241dd7d3e75b5671a8a77db336e7",
+          "md5": "a4c976e6dfc3dcf60b64382ae7b6ce19"
+        }
+      ]
+    },
+    {
+      "name": "runtimeElements",
+      "attributes": {
+        "org.gradle.category": "library",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.jvm.version": 25,
+        "org.gradle.libraryelements": "jar",
+        "org.gradle.usage": "java-runtime"
+      },
+      "dependencies": [
+        {
+          "group": "org.ejml",
+          "module": "ejml-java9module",
+          "version": {
+            "requires": "0.46.0"
+          }
+        },
+        {
+          "group": "us.hebi.quickbuf",
+          "module": "quickbuf-runtime",
+          "version": {
+            "requires": "1.4"
+          }
+        },
+        {
+          "group": "com.google.code.gson",
+          "module": "gson",
+          "version": {
+            "requires": "2.13.1"
+          }
+        },
+        {
+          "group": "org.wpilib.wpimath",
+          "module": "wpimath-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.wpiunits",
+          "module": "wpiunits-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.wpilibj",
+          "module": "wpilibj-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.ntcore",
+          "module": "ntcore-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.wpiutil",
+          "module": "wpiutil-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.hal",
+          "module": "hal-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.tunables",
+          "module": "tunables-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.telemetry",
+          "module": "telemetry-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.datalog",
+          "module": "datalog-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        },
+        {
+          "group": "org.wpilib.wpinet",
+          "module": "wpinet-java",
+          "version": {
+            "requires": "2027.1-1.0-beta"
+          }
+        }
+      ],
+      "files": [
+        {
+          "name": "PathPlannerLibCore-java-0.0.0-dev-1437.jar",
+          "url": "PathPlannerLibCore-java-0.0.0-dev-1437.jar",
+          "size": 118704,
+          "sha512": "dbd73890a2e67e8a06ef1a848de0e7023cce629c67b7da710da7a4cfda91c88df3203766bb3c88b4ab61a3766b1229276cf487214415dd2254fda7585cbda397",
+          "sha256": "4ebdfdd55199aa5cbe29bf5c7c9c6e97880f9881bcedcd46ecf6c6fb38752941",
+          "sha1": "aad4008cca98241dd7d3e75b5671a8a77db336e7",
+          "md5": "a4c976e6dfc3dcf60b64382ae7b6ce19"
+        }
+      ]
+    },
+    {
+      "name": "sourcesElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "sources",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "PathPlannerLibCore-java-0.0.0-dev-1437-sources.jar",
+          "url": "PathPlannerLibCore-java-0.0.0-dev-1437-sources.jar",
+          "size": 54962,
+          "sha512": "b90c6156b558ce4a822081d7f781f18393e1f40060abfc9b2dc783e0d35168871865c570e101d52e86f9d62a667b16ecfa3653fa5cd5794733a5b2b259bd7111",
+          "sha256": "69a8a3db52d3beaeed0740e1a689157ed905728380f65b68060b3b90259513b0",
+          "sha1": "1c0f521d0d9854b426ce908ce4bb465fdd93eedc",
+          "md5": "09f6762c88292d9926acafa44f610557"
+        }
+      ]
+    },
+    {
+      "name": "javadocElements",
+      "attributes": {
+        "org.gradle.category": "documentation",
+        "org.gradle.dependency.bundling": "external",
+        "org.gradle.docstype": "javadoc",
+        "org.gradle.usage": "java-runtime"
+      },
+      "files": [
+        {
+          "name": "PathPlannerLibCore-java-0.0.0-dev-1437-javadoc.jar",
+          "url": "PathPlannerLibCore-java-0.0.0-dev-1437-javadoc.jar",
+          "size": 4371366,
+          "sha512": "05b88ac00747d8c47f30ff9ac76e328dda1535a39afd5fd175ec1577d3d3346ba64808856785f323052df4c370267bc0f0c952c67a24aea9398e6e1443ddadab",
+          "sha256": "838154956290fd2f245d429e0deb191d57d3d6dd154f9f8087ce29e339cc159a",
+          "sha1": "abc440317e47941e095f55a92c010978b1e5163d",
+          "md5": "e2147f0d15dac13aca89d60059bf20c9"
+        }
+      ]
+    }
+  ]
+}

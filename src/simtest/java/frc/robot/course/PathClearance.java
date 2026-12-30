@@ -63,10 +63,10 @@ public final class PathClearance {
 
     if (!practice || local) {
       sections = new double[0];
-    } else if (frame.pose("RobotState/Pose/FusedPose").getX() < 8.25) {
-      sections = new double[] {8.25, 11.50, 13.50};
+    } else if (frame.pose("RobotState/Pose/FusedPose").getX() > .009) {
+      sections = new double[] {.009, -3.241, -5.241};
     } else {
-      sections = new double[] {11.50, 13.50};
+      sections = new double[] {-3.241, -5.241};
     }
 
     var boundary = outline(frame, "Boundary");
@@ -143,19 +143,19 @@ public final class PathClearance {
 
     // 用放线尺寸独立复核三桩。若直接取被测任务的避障参数，任务和检查可能一起漏掉同一根桩。
     if (local) {
-      for (double x : new double[] {2, 4, 6}) {
-        shapes.add(new Shape("软桩 " + x, new Translation2d[] {new Translation2d(x, 5)}, .12));
+      for (double x : new double[] {6.259, 4.259, 2.259}) {
+        shapes.add(new Shape("软桩 " + x, new Translation2d[] {new Translation2d(x, -.9785)}, .12));
       }
 
       shapes.add(
           new Shape(
               "三桩边线",
               new Translation2d[] {
-                new Translation2d(.25, 3),
-                new Translation2d(7.75, 3),
-                new Translation2d(7.75, 7),
-                new Translation2d(.25, 7),
-                new Translation2d(.25, 3)
+                new Translation2d(8.009, 1.0215),
+                new Translation2d(.509, 1.0215),
+                new Translation2d(.509, -2.9785),
+                new Translation2d(8.009, -2.9785),
+                new Translation2d(8.009, 1.0215)
               },
               0));
     }
@@ -173,7 +173,7 @@ public final class PathClearance {
   void checkDetour(Pose2d start, Pose2d goal) {
     var direct = line(start.getTranslation(), goal.getTranslation());
 
-    if (start.getX() > 9) {
+    if (start.getX() < -.741) {
       assertTrue(
           shapes.stream().anyMatch(shape -> shape.radius() > 0 && shape.distance(direct) < bumper));
     } else {
@@ -183,8 +183,8 @@ public final class PathClearance {
 
   void measure(Pose2d a, Pose2d b, double at) {
     while (crossed < sections.length
-        && a.getX() < sections[crossed]
-        && b.getX() >= sections[crossed]) {
+        && a.getX() > sections[crossed]
+        && b.getX() <= sections[crossed]) {
       crossed++;
     }
 
@@ -201,11 +201,11 @@ public final class PathClearance {
       }
     }
 
-    if (a.getX() < 11.5 && b.getX() >= 11.5 && obstacle.name().equals("中央岛")) {
-      double portion = (11.5 - a.getX()) / (b.getX() - a.getX());
+    if (a.getX() > -3.241 && b.getX() <= -3.241 && obstacle.name().equals("中央岛")) {
+      double portion = (-3.241 - a.getX()) / (b.getX() - a.getX());
       double y = a.getY() + portion * (b.getY() - a.getY());
 
-      assertTrue(y < Obstacles.SOUTH.y() || y > Obstacles.NORTH.y(), "动态路线穿门");
+      assertTrue(y > Obstacles.SOUTH.y() || y < Obstacles.NORTH.y(), "动态路线穿门");
     }
   }
 

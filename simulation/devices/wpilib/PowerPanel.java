@@ -4,7 +4,7 @@ package wpilib;
 
 import org.frcsim.power.PowerBus.Snapshot;
 import org.wpilib.simulation.PDPSim;
-import org.wpilib.simulation.RoboRioSim;
+import org.wpilib.simulation.SystemcoreSim;
 
 public final class PowerPanel implements AutoCloseable {
   public static final int CHANNELS = 16;
@@ -12,7 +12,7 @@ public final class PowerPanel implements AutoCloseable {
   private final PDPSim pdp;
   private final double[] previousAmps = new double[CHANNELS];
   private final double previousPdp;
-  private final double previousRio;
+  private final double previousVoltage;
   private boolean closed;
 
   public PowerPanel(int address, double initialVolts) {
@@ -22,7 +22,7 @@ public final class PowerPanel implements AutoCloseable {
       throw new IllegalStateException("未连接 PDP " + address);
     }
 
-    previousRio = RoboRioSim.getVInVoltage();
+    previousVoltage = SystemcoreSim.getVInVoltage();
     previousPdp = pdp.getVoltage();
 
     for (int i = 0; i < previousAmps.length; i++) {
@@ -47,7 +47,7 @@ public final class PowerPanel implements AutoCloseable {
 
   private void supply(double volts) {
     pdp.setVoltage(volts);
-    RoboRioSim.setVInVoltage(volts);
+    SystemcoreSim.setVInVoltage(volts);
   }
 
   @Override
@@ -63,6 +63,6 @@ public final class PowerPanel implements AutoCloseable {
     }
 
     pdp.setVoltage(previousPdp);
-    RoboRioSim.setVInVoltage(previousRio);
+    SystemcoreSim.setVInVoltage(previousVoltage);
   }
 }

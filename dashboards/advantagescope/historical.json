@@ -1,5 +1,5 @@
 {
-  "version": "27.0.0-alpha-6",
+  "version": "27.0.0-beta-2",
   "hubs": [
     {
       "x": 602,
@@ -19,7 +19,7 @@
               "title": "",
               "controller": null,
               "controllerUUID": "inhznedd3fez711bg1fhk93r3118z8fg",
-              "renderer": "",
+              "renderer": "/",
               "controlsHeight": 0
             },
             {
@@ -439,6 +439,36 @@
                     "visible": false,
                     "options": {
                       "model": "KitBot"
+                    }
+                  },
+                  {
+                    "type": "trajectory",
+                    "logKey": "/RealOutputs/Pathfinding/Route",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#00ffff",
+                      "size": "normal"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Pathfinding/GoalPose",
+                    "logType": "Pose2d",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff8c00",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Pathfinding/ResolvedGoal",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff00ff",
+                      "position": "center"
                     }
                   }
                 ],

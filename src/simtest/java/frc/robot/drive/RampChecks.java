@@ -74,7 +74,7 @@ public final class RampChecks {
   public static void restart(SimLog run) {
     run.checkMode("TELEOPERATED", "Teleop");
     var first = run.active().getFirst();
-    assertTrue(first.pose("Simulation/GroundTruth").getX() > 10, "重启时退回初始位置");
+    assertTrue(first.pose("Simulation/GroundTruth").getX() < -1.741, "重启时退回初始位置");
     RampStep.read(run.active());
   }
 
@@ -112,7 +112,7 @@ public final class RampChecks {
         direction = -1;
       }
 
-      assertTrue(speed * direction > .5 && speed * direction < 1.3);
+      assertTrue(-speed * direction > .5 && -speed * direction < 1.3);
       int i = first;
 
       while (i < steps.size() && steps.get(i).pitch() * direction >= -5) {
@@ -135,7 +135,7 @@ public final class RampChecks {
         lastSupport = s.time() + RampStep.STEP;
       }
 
-      double x = s.center().getX() - bump.x();
+      double x = bump.x() - s.center().getX();
 
       if (reverse) {
         x = -x;
@@ -163,14 +163,14 @@ public final class RampChecks {
   private static void route(List<Frame> frames, List<RampStep> steps, boolean over) {
     var last = frames.getLast();
     assertEquals(0, last.integer("RealOutputs/Simulation/Arena/ContactCount"));
-    int middle = find(frames, 0, "北绕中央障碍", f -> f.pose("Simulation/GroundTruth").getX() >= 8.25);
-    assertTrue(frames.get(middle).pose("Simulation/GroundTruth").getY() > 5.45);
+    int middle = find(frames, 0, "北绕中央障碍", f -> f.pose("Simulation/GroundTruth").getX() <= .009);
+    assertTrue(frames.get(middle).pose("Simulation/GroundTruth").getY() < -1.4285);
     int crest =
         find(
             frames,
             middle,
             "通过坡顶截面",
-            f -> f.pose("Simulation/GroundTruth").getX() >= Obstacles.BUMP.x());
+            f -> f.pose("Simulation/GroundTruth").getX() <= Obstacles.BUMP.x());
     double y = frames.get(crest).pose("Simulation/GroundTruth").getY();
 
     if (over) {
@@ -178,7 +178,7 @@ public final class RampChecks {
       assertTrue(steps.stream().anyMatch(s -> s.rampWheels() != 0));
       assertTrue(steps.stream().anyMatch(s -> Math.abs(s.pitch()) > 5));
     } else {
-      assertEquals(5.80, y, .12);
+      assertEquals(-1.7785, y, .12);
 
       for (var s : steps) {
         assertTrue(s.rampWheels() == 0 && s.bodyImpulse() == 0 && s.level());
@@ -188,7 +188,7 @@ public final class RampChecks {
     var p = last.pose("Simulation/GroundTruth").getTranslation();
     System.out.printf(
         "北绕 y=%.3f m，用时 %.4f s，离框中心 %.3f m%n",
-        y, last.time() - frames.getFirst().time(), Math.hypot(p.getX() - 15.2, p.getY() - 4));
+        y, last.time() - frames.getFirst().time(), Math.hypot(p.getX() + 6.941, p.getY() - .0215));
   }
 
   private static void stop(List<Frame> frames) {
@@ -200,8 +200,8 @@ public final class RampChecks {
       double yaw = f.pose("Simulation/GroundTruth").getRotation().getRadians();
       double edge =
           f.data().get(KEY + "MassCenter", Translation3d.struct, Translation3d.ZERO).getX()
-              + .45 * (Math.abs(Math.sin(yaw)) + Math.abs(Math.cos(yaw)));
-      margin = Math.min(margin, Practice.LENGTH - edge);
+              - .45 * (Math.abs(Math.sin(yaw)) + Math.abs(Math.cos(yaw)));
+      margin = Math.min(margin, Practice.LENGTH / 2 + edge);
 
       if (i == start - 1
           && f.modelSpeed() < .1

@@ -100,6 +100,12 @@ public record WorldOptions(
 
     var conditions =
         switch (exercise) {
+          case PATHFIND -> {
+            if (definition != FieldDefinition.PRACTICE) {
+              yield Set.of("nominal");
+            }
+            yield Set.of("nominal", "crossing", "push", "cancel", "settling");
+          }
           case GRIP -> Set.of("nominal", "heavy");
           case RAMP ->
               Set.of(
@@ -180,6 +186,13 @@ public record WorldOptions(
   }
 
   Optional<Trial> impactTrial() {
+    if (exercise == Exercise.PATHFIND) {
+      return switch (condition) {
+        case "crossing" -> Optional.of(Trial.CROSSING);
+        case "push" -> Optional.of(Trial.DIAGONAL);
+        default -> Optional.empty();
+      };
+    }
     if (exercise == Exercise.CONTACT && condition.equals("side")) {
       return Optional.of(Trial.SIDE);
     }

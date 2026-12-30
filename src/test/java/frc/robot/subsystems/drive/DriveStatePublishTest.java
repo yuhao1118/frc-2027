@@ -15,11 +15,14 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.system.Timer;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 
 class DriveStatePublishTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
+    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   @Test
@@ -57,7 +60,7 @@ class DriveStatePublishTest {
       drive.readInputs();
       drive.publishState();
 
-      assertEquals(Pose2d.ZERO, poseState.getPose());
+      assertEquals(new Pose2d(0, 0, Rotation2d.PI), poseState.getPose());
 
       // 视觉按曝光时刻融合，曝光时刻要落在已有的里程计历史之内：取两次读输入之间的时刻。
       double captureTime = Timer.getTimestamp();
@@ -69,7 +72,7 @@ class DriveStatePublishTest {
           new VisionObservation(observed, captureTime, .1, .1, HeadingSource.MULTI_TAG, "front");
 
       drive.addVisionObservation(List.of(seed));
-      assertEquals(Pose2d.ZERO, poseState.getPose());
+      assertEquals(new Pose2d(0, 0, Rotation2d.PI), poseState.getPose());
 
       drive.publishState();
       assertEquals(observed, poseState.getPose());

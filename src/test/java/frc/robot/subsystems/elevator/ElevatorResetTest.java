@@ -26,15 +26,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Scheduler;
-import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.ElevatorSim;
-import org.wpilib.simulation.RoboRioSim;
 import org.wpilib.simulation.SimHooks;
+import org.wpilib.simulation.SystemcoreSim;
 import org.wpilib.system.RobotController;
 
 class ElevatorResetTest {
@@ -59,7 +59,7 @@ class ElevatorResetTest {
     assertTrue(HAL.initialize());
 
     // 未调用 TimedRobot.startCompetition() 时框架不公开机器人模式，这里显式通知初始化结束。
-    DriverStationBackend.observeUserProgramStarting();
+    RobotState.observeUserProgramStarting();
   }
 
   @BeforeEach
@@ -242,7 +242,7 @@ class ElevatorResetTest {
   void bothSimulatedControllersSeeTheSharedBattery() {
     // 此用例观察实时设备状态帧，无需冻结 HAL 时钟。
     SimHooks.resumeTiming();
-    double original = RoboRioSim.getVInVoltage();
+    double original = SystemcoreSim.getVInVoltage();
 
     try {
       var sim = new ElevatorIOSim(config, writer);
@@ -257,7 +257,7 @@ class ElevatorResetTest {
       verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 150, "负载压降");
       verifySharedSupplyVoltage(lift, leaderVoltage, followerVoltage, 0, "空载恢复");
     } finally {
-      RoboRioSim.setVInVoltage(original);
+      SystemcoreSim.setVInVoltage(original);
       SimHooks.pauseTiming();
     }
   }
@@ -273,7 +273,7 @@ class ElevatorResetTest {
     double followerFrameBefore = supplyFrameTime(followerVoltage);
 
     double expectedVolts = BatterySim.calculateDefaultBatteryLoadedVoltage(loadAmps);
-    RoboRioSim.setVInVoltage(expectedVolts);
+    SystemcoreSim.setVInVoltage(expectedVolts);
     double deliveredVolts = RobotController.getBatteryVoltage();
 
     assertEquals(expectedVolts, deliveredVolts, 1e-5, stage + " HAL 供电");

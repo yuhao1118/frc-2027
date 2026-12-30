@@ -1,12 +1,14 @@
 # AdvantageScope 布局
 
-`auto.json` 由 AdvantageScope 27.0.0-beta-2 导出。`drive.json` 与 `vision.json` 沿用 4.x 原生布局，27 版的 ascope CLI 不能直接导入它们。三者的场地页用内置 `FRC:Axes` 坐标网格，不依赖私有模型。
+工程布局使用 AdvantageScope 27.0.0-beta-2 格式。`auto.json`、`drive.json` 和 `vision.json` 用内置 `FRC:Axes`。`training.json` 用 6766 自定义训练场，`historical.json` 可切换年度场地。
 
 导入匹配版本的布局，打开本次 `source.wpilog`。运行 `simAcceptance` 后按终端输出找文件，手动 SIM 则看 `logs/`。
 
-`auto.json` 的蓝线是 `/RealOutputs/Pathfinding/Phase`，表示轨迹进度秒数。机器人等待过门时它可以停住，实际耗时看横轴。
+先在本次实例的偏好设置把坐标系选为 **center-red**，再载入场地。蓝方放在画面左边时，机器人从蓝方朝红方前进，日志 X 减小，Y 向画面下方增大。原点在内框中心。历年场地也用这个设置。自动判断若沿用了旧场地的蓝墙原点，会把车、标签和轨迹整体错放。
 
-四种颜色对应 GroundTruth、FusedPose、OdometryOnly、TargetPose，均为固定蓝方坐标。底盘图显示速度/供电，视觉图显示残差与决定，自动图显示阶段和灯效来源。灯效与调度信息取自完整 Robot 日志。
+在 2D 场地页，2024 至 2026 的原始底图默认红方在左。要与这里的 3D 镜头并排比较，将 2D 视图旋转 180°（`ascope view set --set orientation=2`）。这只调整观看方向，保持日志、赛场坐标和联盟不变。例图见[同一帧的二维和三维画面](../../specs/20261230-native-pathplanner/report.md#看板与视觉)。
+
+四种颜色对应 GroundTruth、FusedPose、OdometryOnly、TargetPose，均为[场地中心坐标](../../docs/reference/coordinates-config.md)。底盘图显示速度/供电，视觉图显示各相机连接状态与决定，`auto.json` 蓝线显示通过的必经点数，时间读横轴，底栏看结果和灯效来源。灯效与调度信息取自完整 Robot 日志。
 
 布局采用 AdvantageScope 原生保存格式，直接在软件中导入和调整。字段绑定按实际日志键维护，不添加版本、来源数量或 JSON 结构的项目检查器；导入与交互结果按实际运行记录填写。
 
@@ -23,8 +25,8 @@
 
 1. 在 AdvantageScope 的自定义资产目录中加入 [Field3d_6766TrainingV3](assets/Field3d_6766TrainingV3/) 和 [Robot_6766Training](assets/Robot_6766Training/) 两个完整目录。已有个人资产请保留。也可以把用户资产路径指向本仓库的 [assets](assets/)。重载资产，确认场地列表出现 6766 Training。若曾安装同名旧模型，请先把旧资产文件夹移出搜索目录，重载后应看到[灰色地毯、黄边直坡和透明驾驶站](../../specs/20261221-frc-simulation/report.md#练习场外观对照)，机器人列表里有 6766 Practice。
 2. 运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。导入 [training.json](training.json)，在 **File → Connect to Simulator → NetworkTables (AdvantageKit)** 连接本机。若只看见场地没有车，核对菜单末尾是否有 `(AdvantageKit)`。普通 NetworkTables 保留 `/AdvantageKit` 前缀，与本布局及原始日志的字段路径不同。此布局已按 AdvantageScope 27.0.0-beta-2 更新，也可直接打开本次源日志。
-3. [摆场单](../../simulation/fields/practice/README.md)给出各起点。[练习目标](../../src/main/deploy/README.md)由机器人提供，手动可自由开。黄框是本车保险杠的水平投影，青线为启动后生成的整趟参考轨迹。寻路 Auto 运行时按需打开绿色 `FusedPose`、青色 `Pathfinding/TargetPose`，同一时刻比较程序估计、跟随目标和实车模型。
-4. 在「车辆与自动」核对本次世界、任务名、结果和退出原因。车辆停了也要看停在哪里。切换或重新启动练习前先手动摆回对应起点，核对车头和目标预览。预览时 `Ready` 可能仍是上一趟的值，要在启动时核对。寻路从当前实测位置出发。
+3. [摆场单](../../simulation/fields/practice/README.md)给出各起点。[练习目标](../../src/main/deploy/README.md)由机器人提供，手动可自由开。黄框是本车保险杠的水平投影，青线为当前导航折线，橙色标记为任务请求点，品红色标记为可达落点。两点重合时可能只看到一种颜色。寻路 Auto 运行时按需打开绿色 `FusedPose`、青色 `Pathfinding/TargetPose`，同一时刻比较程序估计、跟随目标和实车模型。
+4. 在「车辆与自动」核对本次世界、任务名、结果和退出原因。车辆停了也要看停在哪里。切换或重新启动练习前先手动摆回对应起点，核对车头和目标预览。预览时 `Ready` 为假，要在启动时核对本次结果。寻路从当前实测位置出发。
 5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可参看[同起和错峰的示例波形截图](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶也记录曝光，但不会主动遮挡。
 7. [固定侧撞](../../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞日志中，红框和内置 KitBot 代表测试车，黄框是本车。实际碰撞看 `Simulation/Arena/ContactPair` 与冲量。单车日志中红框和测试车会消失。
@@ -33,7 +35,7 @@
 
 **切回无人验收。** 先断开实时观察并结束自己的 SIM。若 `simAcceptance` 提示 5810 无法绑定，按[验收操作](../../docs/guidance/acceptance.md#无人值守-sim)核对进程。即使没有程序监听，上一条连接也可能暂时处于 FIN_WAIT_2 或 TIME_WAIT。等旧连接释放再跑，不必改端口或关掉别人的程序。
 
-切换估计与真值时，打开隐藏的绿色 FusedPose、橙色 OdometryOnly、青色 TargetPose。前两项来自底盘，最后一项由 Auto 和 Back 共用，禁用预览为目标，跟随时为当拍参考。看 `Pathfinding/Name` 和 `Source` 区分目标及入口，`Passed` 表示已过门数。Tags 及其 TagIds 子项可显示固定标签。显示场地上的标签和相机当下看到的标签是两件事。
+切换估计与真值时，打开隐藏的绿色 FusedPose、橙色 OdometryOnly、青色 TargetPose。前两项来自底盘，最后一项由 Auto 和 Back 共用，禁用预览为目标，跟随时为当拍参考。看 `Pathfinding/Name` 和 `Source` 区分目标及入口，`Passed` 表示已通过的条件边数。Tags 及其 TagIds 子项可显示固定标签。显示场地上的标签和相机当下看到的标签是两件事。
 
 ## 怎么看出车架在坡上
 
@@ -51,7 +53,7 @@
 ## 历年场地
 
 1. 用 `./gradlew run -PsimInput=gui -Pworld=2026` 或打开当年 [arena-field 源日志](../../docs/reference/verification-scenarios.md#历年场地)。导入 [historical.json](historical.json)，先看默认的 **FRC:Axes**。内置 KitBot 和黄框代表本车。报告中也用 1778 展示模型近看接触点。
-2. 按 `-Pworld` 或日志 `/Field/LayoutId` 选择左上角 3D 场地。2024 选 2024 Field，2025 选 2025 Field (Welded)，2026 选 2026 Field。三年都用蓝墙方向。更换 AdvantageScope 底图只改变显示，模拟器需在启动时指定年份。
+2. 按 `-Pworld` 或日志 `/Field/LayoutId` 选择左上角 3D 场地。2024 选 2024 Field，2025 选 2025 Field (Welded)，2026 选 2026 Field。三年均用 `center-red`，镜头朝向可调。更换 AdvantageScope 底图只改变显示，模拟器需在启动时指定年份。
 3. 青线是内框，橙线是静态碰撞轮廓，红点是近期接触。随背景显示的球、悬挂件或坡面不参与平面碰撞。日志提供的标签按编号放置。场地列表没有对应年份时保留 Axes，按青线看边界，灰色参考框尺寸固定。回到综合训练场用 training.json。
 
 ## 命令行观测
@@ -60,6 +62,7 @@
 
 ```sh
 ascope app start --session frc-review --assets "dashboards/advantagescope/assets" --json
+ascope prefs set coordinateSystem center-red --session frc-review --json
 ```
 
 选择一个数据源。已运行本机仿真时用 `ascope source sim --mode nt4-akit --session frc-review --json`。回看日志时用 `ascope source open "日志实际路径.wpilog" --session frc-review --json`。对照[日志契约](../../docs/reference/logging.md)选择字段。

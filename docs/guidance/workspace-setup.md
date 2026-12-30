@@ -22,7 +22,7 @@
 macOS：
 
 ```sh
-export JAVA_HOME="$HOME/.wpilib/2027_alpha7/jdk"
+export JAVA_HOME="$HOME/.wpilib/2027/jdk"
 export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 javac -version
@@ -32,7 +32,7 @@ git --version
 Linux（默认 XDG 目录；使用自定义 XDG 绝对路径时相应调整）：
 
 ```sh
-export JAVA_HOME="$HOME/.local/share/wpilib/2027_alpha7/jdk"
+export JAVA_HOME="$HOME/.local/share/wpilib/2027/jdk"
 export PATH="$JAVA_HOME/bin:$PATH"
 java -version
 javac -version
@@ -42,7 +42,7 @@ git --version
 Windows PowerShell（默认公共安装目录，实际安装位置不同时调整）：
 
 ```powershell
-$env:JAVA_HOME = "C:\Users\Public\wpilib\2027_alpha7\jdk"
+$env:JAVA_HOME = "C:\Users\Public\wpilib\2027\jdk"
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 java -version
 javac -version
@@ -449,6 +449,6 @@ py -3 --version
 py -3 scripts\generate_swerve.py
 ```
 
-脚本自动下载官方 corvus；已有二进制时用 `--corvus` 加它的实际路径，带空格的路径加引号。制作路线用官方 Choreo 打开 `src/main/deploy/choreo/practice-v3-6766-a.chor`，调整模型，编辑 `practice-three-post.traj` 中的关键点和约束。运行时从当前位置生成参考。
+脚本自动下载官方 corvus。已有二进制时用 `--corvus` 加它的实际路径，带空格的路径加引号。练习任务和地图按[部署说明](../../src/main/deploy/README.md)维护。
 
 后续开发按 [Git 规范](git-workflow.md#spec-与分支的关系)准备任务工作区，按 [调研指南](research.md)使用参考源码。主克隆外的研究目录由所有 worktree 共用，构建和生成仍留在当前任务工作区。

@@ -2,7 +2,6 @@
 // 正常退出前先禁用并断开，进程退出原因另存，供 JUnit 与源日志交叉核实。
 package frc.robot;
 
-import combata.world.WorldOptions;
 import frc.robot.support.SimSession;
 import java.io.IOException;
 import java.net.BindException;
@@ -20,7 +19,7 @@ import sim.SimDriver2027;
 public final class SimMain {
   public static void main(String[] args) throws IOException {
     var scenario = SimScenario.named(args[0]);
-    var options = WorldOptions.read(scenario.exercise());
+    var options = scenario.options();
 
     System.setProperty("frc.sim.exercise", scenario.exercise().name());
     Path path = checkEnvironment();

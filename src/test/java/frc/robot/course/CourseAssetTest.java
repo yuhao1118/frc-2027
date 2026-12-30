@@ -43,9 +43,9 @@ class CourseAssetTest {
         assertEquals(0, tag.getRotation().getY(), 1e-8);
       }
 
-      assertEquals(4, field.getTagPose(1).orElseThrow().getY());
-      assertEquals(Practice.LENGTH, field.getTagPose(10).orElseThrow().getX());
-      assertEquals(Practice.WIDTH, field.getTagPose(14).orElseThrow().getY());
+      assertEquals(.0215, field.getTagPose(1).orElseThrow().getY());
+      assertEquals(-Practice.LENGTH / 2, field.getTagPose(10).orElseThrow().getX());
+      assertEquals(-Practice.WIDTH / 2, field.getTagPose(14).orElseThrow().getY());
     }
   }
 }

@@ -95,13 +95,14 @@ public final class ArenaChecks {
     var frames = run.active();
     var start = frames.getFirst();
 
-    assertTrue(truth(start).getX() < 4 && truth(start).getY() > 3.5);
-    int cross = find(frames, 0, "从下方过中线", f -> truth(f).getX() > 8.259 && truth(f).getY() < 2);
-    int red = find(frames, cross, "进入红方", f -> truth(f).getX() > 12);
+    assertTrue(truth(start).getX() > 4.259 && truth(start).getY() < .5215);
+    int cross = find(frames, 0, "从下方过中线", f -> truth(f).getX() < 0 && truth(f).getY() > 2.0215);
+    int red = find(frames, cross, "进入红方", f -> truth(f).getX() < -3.741);
     int stopped = find(frames, red, "红方刹停", f -> f.modelSpeed() < .10);
-    int back = find(frames, stopped, "返回蓝方", f -> truth(f).getX() < 4 && truth(f).getY() < 2);
+    int back =
+        find(frames, stopped, "返回蓝方", f -> truth(f).getX() > 4.259 && truth(f).getY() > 2.0215);
 
-    find(frames, back, "重回蓝方桩区", f -> truth(f).getY() > 3.6 && truth(f).getX() < 4);
+    find(frames, back, "重回蓝方桩区", f -> truth(f).getY() < .4215 && truth(f).getX() > 4.259);
     var tags = start.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]);
     assertEquals(14, tags.length);
     var previous = start;
@@ -128,20 +129,22 @@ public final class ArenaChecks {
             frames,
             0,
             "上方绕行",
-            f -> Math.abs(truth(f).getX() - 8.25) < .1 && truth(f).getY() > 5.45);
+            f -> Math.abs(truth(f).getX() - .009) < .1 && truth(f).getY() < -1.4285);
     int before =
         find(
             frames,
             island,
             "北柱外侧",
-            f -> Math.abs(truth(f).getX() - 11.5) < .04 && truth(f).getY() > 5.69);
+            f -> Math.abs(truth(f).getX() + 3.241) < .04 && truth(f).getY() < -1.6685);
     int on =
         find(
             frames,
             before,
             "沿北线通过",
-            f -> Math.abs(truth(f).getX() - 12.95) < .04 && Math.abs(truth(f).getY() - 5.80) < .06);
-    int after = find(frames, on, "越过末柱", f -> truth(f).getX() > 14.25);
+            f ->
+                Math.abs(truth(f).getX() + 4.691) < .04
+                    && Math.abs(truth(f).getY() + 1.7785) < .06);
+    int after = find(frames, on, "越过末柱", f -> truth(f).getX() < -5.991);
     double friction = frames.getFirst().number(PHYSICS + "Friction");
     double wear = WorldOptions.read(Exercise.NORTH).tires().wearMm() / 1000;
 
@@ -193,7 +196,7 @@ public final class ArenaChecks {
                 f ->
                     f.number("Driver/Forward") * towards.getX()
                             + f.number("Driver/Left") * towards.getY()
-                        > .1 * towards.getNorm()),
+                        < -.1 * towards.getNorm()),
         "没有朝起点拨杆");
     PathClearance.verifyTravel(run, "手动归位");
     assertEquals(0, end.getTranslation().getDistance(goal.getTranslation()), .03, "未开回原处");
@@ -215,7 +218,7 @@ public final class ArenaChecks {
     var config = DriveConfig.combatA().drive();
     String condition = first.output("Simulation/Run/Condition");
     double radius = first.number(PHYSICS + "Radius");
-    double travel = truth(last).getX() - truth(first).getX();
+    double travel = truth(first).getX() - truth(last).getX();
     double peakSlip = 0;
     double maxGap = 0;
 
@@ -229,7 +232,7 @@ public final class ArenaChecks {
               maxGap,
               Math.abs(
                   wheelDistance(frame, first, radius)
-                      - (truth(frame).getX() - truth(first).getX())));
+                      - (truth(first).getX() - truth(frame).getX())));
     }
 
     double wheel = wheelDistance(last, first, radius);
@@ -239,7 +242,7 @@ public final class ArenaChecks {
         condition,
         frames.get(moving).time() - first.time(),
         frames.stream().mapToDouble(Frame::modelSpeed).max().orElseThrow(),
-        truth(frames.get(rest)).getX() - truth(frames.get(release)).getX(),
+        truth(frames.get(release)).getX() - truth(frames.get(rest)).getX(),
         peakSlip,
         maxGap,
         wheel,
@@ -286,7 +289,7 @@ public final class ArenaChecks {
 
       if (previous != null) {
         rolling += wheelDistance(frame, previous, nominalRadius);
-        travel += truth(frame).getX() - truth(previous).getX();
+        travel += truth(previous).getX() - truth(frame).getX();
       }
 
       previous = frame;
@@ -325,7 +328,7 @@ public final class ArenaChecks {
     var options = WorldOptions.read(Exercise.CONTACT);
 
     if (options.condition().equals("nominal")) {
-      contact(run, "Island", 7.45);
+      contact(run, "Island", .809);
     } else {
       SideImpactChecks.verify(run, options);
     }
@@ -348,8 +351,8 @@ public final class ArenaChecks {
     var boundary = first.data().get(ARENA + "Boundary", Translation2d.struct, new Translation2d[0]);
 
     assertEquals(5, boundary.length);
-    assertEquals(field.getFieldLength(), boundary[2].getX());
-    assertEquals(field.getFieldWidth(), boundary[2].getY());
+    assertEquals(field.getFieldLength(), boundary[2].getX() - boundary[0].getX());
+    assertEquals(field.getFieldWidth(), boundary[2].getY() - boundary[0].getY());
     var tags = first.data().get(ARENA + "Tags", Pose3d.struct, new Pose3d[0]);
     assertEquals(field.getTags().size(), tags.length);
     assertArrayEquals(
@@ -364,8 +367,8 @@ public final class ArenaChecks {
     System.out.printf(
         "场地 %s，%.3f × %.3f m，%d 张标签，合法起点 (%.3f,%.3f)%n",
         season.name(),
-        boundary[2].getX(),
-        boundary[2].getY(),
+        boundary[2].getX() - boundary[0].getX(),
+        boundary[2].getY() - boundary[0].getY(),
         tags.length,
         truth(first).getX(),
         truth(first).getY());
@@ -381,13 +384,13 @@ public final class ArenaChecks {
     var world = options.definition().world();
     double line =
         switch (world) {
-          case "2024" -> 6.50;
-          case "2025" -> 10.00;
-          case "2026" -> 5.85;
+          case "2024" -> 1.7705;
+          case "2025" -> -1.226;
+          case "2026" -> 2.4205;
           default -> throw new IllegalArgumentException("缺少年度通道样本 " + world);
         };
 
-    assertTrue(truth(last).getX() > line, "未穿过出口");
+    assertTrue(truth(last).getX() < line, "未穿过出口");
     assertTrue(last.modelSpeed() < .10, "出口未停车");
     assertEquals(0, last.integer(ARENA + "ContactCount"), "开口被封闭");
 
@@ -408,20 +411,20 @@ public final class ArenaChecks {
 
       // 端墙到最近接触面，扣掉本车半长。此处保留图纸换算值独立复核。
       switch (options.definition().world()) {
-        case "2024" -> contact(run, "BlueStage0", 2.765);
-        case "2025" -> contact(run, "BlueReef", 3.2076);
-        case "2026" -> contact(run, "BlueHub", 3.5787);
+        case "2024" -> contact(run, "BlueStage0", 5.5055);
+        case "2025" -> contact(run, "BlueReef", 5.5664);
+        case "2026" -> contact(run, "BlueHub", 4.6918);
       }
 
       return;
     }
 
-    contact(run, "MiddlePost", 12.73);
+    contact(run, "MiddlePost", -4.471);
     find(
         run.active(),
         0,
         "从两柱之间穿门",
-        f -> Math.abs(truth(f).getX() - 11.5) < .05 && Math.abs(truth(f).getY() - 4) < .08);
+        f -> Math.abs(truth(f).getX() + 3.241) < .05 && Math.abs(truth(f).getY() - .0215) < .08);
     assertTrue(
         run.active().stream()
             .noneMatch(
@@ -435,8 +438,8 @@ public final class ArenaChecks {
     var frames = run.active();
     int contact = hit(frames, id);
     int retreat = find(frames, contact, "倒车", f -> f.number("Driver/Forward") < -.25);
-    int clear = find(frames, retreat, "已退离", f -> truth(f).getX() < bound - .25);
-    double reach = frames.stream().mapToDouble(f -> truth(f).getX()).max().orElseThrow();
+    int clear = find(frames, retreat, "已退离", f -> truth(f).getX() > bound + .25);
+    double reach = frames.stream().mapToDouble(f -> truth(f).getX()).min().orElseThrow();
 
     assertEquals(bound, reach, .025, "接触位置和图纸不符");
     assertTrue(
@@ -447,7 +450,7 @@ public final class ArenaChecks {
         frames.stream().allMatch(f -> f.data().get("RealOutputs/Drive/PoseReset") == null),
         "推挤时重置了位姿");
     System.out.printf(
-        "接触 %s，首次 %.3f s，退离 %.3f s，最大 x %.4f m，累计法向冲量 %.2f N·s%n",
+        "接触 %s，首次 %.3f s，退离 %.3f s，最小 x %.4f m，累计法向冲量 %.2f N·s%n",
         id,
         frames.get(contact).time(),
         frames.get(clear).time(),

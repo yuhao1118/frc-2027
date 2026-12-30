@@ -18,7 +18,7 @@ import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
-import org.wpilib.driverstation.internal.DriverStationBackend;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.simulation.DriverStationSim;
 
@@ -28,7 +28,7 @@ class LightsTest {
     assertTrue(HAL.initialize());
 
     // 占用机构的命令只能在机器人使能时调度；显式通知框架初始化结束。
-    DriverStationBackend.observeUserProgramStarting();
+    RobotState.observeUserProgramStarting();
   }
 
   @Test

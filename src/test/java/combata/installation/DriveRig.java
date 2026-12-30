@@ -19,7 +19,7 @@ import org.frcsim.physics.SwerveChassis.State;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.system.DCMotor;
-import org.wpilib.simulation.RoboRioSim;
+import org.wpilib.simulation.SystemcoreSim;
 import org.wpilib.system.Notifier;
 
 public final class DriveRig implements AutoCloseable {
@@ -55,7 +55,7 @@ public final class DriveRig implements AutoCloseable {
   }
 
   private void tick() {
-    car.drive(ports.readOutputs(RoboRioSim.getVInVoltage()));
+    car.drive(ports.readOutputs(SystemcoreSim.getVInVoltage()));
 
     for (int step = 0; step < 5; step++) {
       world.step();

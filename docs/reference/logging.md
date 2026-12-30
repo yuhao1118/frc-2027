@@ -10,7 +10,7 @@
 | `/Power/Inputs` | Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | PDH 总电流只作对照。PDH 断连或电压无效时改用主控电压。两路均失效当拍进入 CRITICAL。`MissingInputs` 表示逐台电机取电数据不全 |
 | `/Drive/State`、`/Elevator/Inputs` | SupplyCurrentAmps、SupplyAgeSeconds、SupplyValid、SupplyStatus | 带符号原值。前四行走、后四转向，组内 FL/FR/BL/BR，电梯主、从。原 DriveCurrentAmps、SteerCurrentAmps、StatorCurrentAmps、FollowerStatorCurrentAmps 仍为定子电流 |
 | 同上 | LimitTargetAmps、LimitConfirmedAmps、LimitGeneration、LimitDurationMs、LimitStatus | 下一次输入采样记录单机目标、最后确认、目标代次、上次调用耗时和结果。NaN 未知，正无穷表示原上限未启用。`BASELINE` 表示启动读回成功，`BASELINE_<CTRE 返回名>` 表示最终读失败，`OK` 表示厂商写入成功。同一目标重试不增加代次，耗时只表示上一次调用，不能由代次推算尝试次数。回放只恢复诊断 |
-| `/Field/World`、`/Field/LayoutId`、`/Field/Definition` | 开局记录场地、版型和 WPILib Field JSON 原文 | 同版回放从原文恢复尺寸与标签，策略坐标随程序。旧版属性文本日志需用对应旧程序回放 |
+| `/Field/World`、`/Field/LayoutId`、`/Field/Definition` | 开局记录场地、版型和 WPILib Field JSON 原文 | 同版回放从原文恢复尺寸与标签，策略坐标随程序。只支持同版日志 |
 | `/RealOutputs/Simulation/Run/*` | Engine、Version、World、Vehicle、Start、Input、Exercise、Condition、Seed、Battery | 启动时本次模型与初态。单点用 PATHFIND，三桩和重启用 THREE_POST。Start 是摆车位置，之后 DS 换路线、定位重置均不改变车身位置。只在 SIM 写出 |
 | 同上 | WheelGrip、WheelWearMm、FrameClearanceMm、Tire、SteerDragNm、SteerInertia、Underbody、DevicePeriod、StepSeconds | 全场抓地倍率、半径减少量和新轮梁高 mm、轮胎与转向参数、车底估算、设备周期和物理步长 s。机器人继续读本车的标称配置 |
 | `/RealOutputs/Simulation/Physics/*` | Time、DeviceTime、AgeSeconds、Steps、PendingSeconds、DroppedSeconds、Overflow | 物理秒、最新设备回调时间 s、快照年龄 s、本批子步数、不足一步的余量 s、累计丢时 s 和溢出计数。对照传感器用 DeviceTime，对照接触用 Time，避免混用两种时钟 |
@@ -24,7 +24,7 @@
 | `/RealOutputs/Simulation/Physics/*` | BodyContacts3d、BodyContactParts、BodyContactTimes、BodyContactNormals、BodyContactImpulses、BodyContactFaces | 本批逐触点的位置、部件序号、物理子步时刻、单位法向、法向冲量 N·s、接触面位掩码。地面 1、坡口 2、斜面 4、脊顶 8、侧壁 16。与水平碰撞分开 |
 | `/RealOutputs/Simulation/Physics/Step*` | Times、Poses3d、Center、CenterVelocity、VerticalSpeed、GroundedMask、BodyGap、BodyImpulse、BodySupport、BodyPart | 仅 `arena-ramp`。每批 `Steps` 项，逐步时刻、机身、质心位置与速度、支撑位。车底取全部部件最小间隙 m、合计法向和向上冲量 N·s、主要承重部件（无承重为 −1） |
 | `/RealOutputs/Simulation/Physics/Step*` | Gap、NormalImpulse、TractionImpulse、WheelFaces、WheelAngle、WheelSpeed | 同批各 `4 × Steps` 项。先按时刻再按轮序。每轮最小间隙 m、法向与切向合量 N·s、承重面位掩码、连续轮角 rad 和轮速 rad/s。零步时不用上一批数据 |
-| `/RealOutputs/Simulation/Arena/*` | Boundary、Solid0–23、Mark0–11、RampOutline、Tags、TagIds、Bumper、ContactCount、ContactMarker、ContactTime、ContactPair、ContactPhase、ContactImpulse、ContactPoint | 蓝方坐标。标签姿态与 ID 一一对应。Solid 是固定碰撞轮廓，Mark 只作标记，RampOutline 为直坡三维剖面和脊线。ContactCount 累计接触开始（BEGIN）次数；接触时间为物理子步 s，法向冲量为 N·s。物理输出只看源日志 |
+| `/RealOutputs/Simulation/Arena/*` | Boundary、Solid0–23、Mark0–11、RampOutline、Tags、TagIds、Bumper、ContactCount、ContactMarker、ContactTime、ContactPair、ContactPhase、ContactImpulse、ContactPoint | 场地中心坐标。标签姿态与 ID 一一对应。Solid 是固定碰撞轮廓，Mark 只作标记，RampOutline 为直坡三维剖面和脊线。ContactCount 累计接触开始（BEGIN）次数；接触时间为物理子步 s，法向冲量为 N·s。物理输出只看源日志 |
 | `/RealOutputs/Simulation/ImpactCar/*` | Pose、Pose3d、Bumper | 定时碰撞测试车的位姿和保险杠闭合框。单车运行时三项为空数组，不记录该车其余字段 |
 | `/RealOutputs/Simulation/ImpactCar/*` | ElapsedSeconds、Request、Speed、AccelerationRequest、TorqueNm、Grip | 本次启动后的物理时间（每 0.1 s 更新，停用为 −1）、场地坐标请求速度和实际速率（m/s）、请求加速度（m/s²）、单轮转矩和最大轮胎牵引占比。接触看 Arena/ContactPair |
 | `/RealOutputs/Simulation/ImpactCar/*` | MassKg、Radius、Friction、Volts、Amps、AmpHours | 质量 kg、轮半径 m、摩擦系数、独立电池电压和电流、已用容量 Ah |
@@ -161,7 +161,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 物理真值（仅 SIM） | `Simulation/GroundTruth3d`、`Simulation/GroundTruth`、`Simulation/TrueVelocity`（MuJoCo 车身真值和机体系速度） |
 | 控制到点 vs 真值误差 | `Pathfinding/TargetPose`、`RobotState/Pose/FusedPose`、`Simulation/GroundTruth` |
 | 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |
-| 自动结果与阶段 | `Pathfinding/Result`、`Pathfinding/Stage`、`Pathfinding/Phase`、`Pathfinding/Passed`、`Pathfinding/Name` |
+| 自动结果与阶段 | `Pathfinding/Result`、`Pathfinding/Stage`、`Pathfinding/Reason`、`Pathfinding/Passed`、`Pathfinding/Name` |
 | 设备执行与请求 | `Drive/Request`、`Drive/State`、`RealOutputs/Drive/*` |
 | 实车日志匹配运行 | `RealMetadata/RobotMode`、`RealMetadata/DriveCalibrationVersion`、`Pathfinding/Name`、`Scheduler/Events` |
 
@@ -169,34 +169,31 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 ## 自动结果与驾驶摘要
 
-`Pathfinding/TargetPose` 是控制器按当前路线和进度采样的参考位姿。检查选对路线时，先按[练习场景](verification-scenarios.md#3-可执行场景)确定预期终点，再分别核对成功时的参考位姿和估计位姿。选错路线也可能让这两份日志彼此吻合。
-
-两种寻路命令用 `logAs(name, source)` 指定任务名和入口，分别写入 `Pathfinding/Name` 和 `Source`。省略时任务名取命令类名，来源留空。调度事件里的命令名始终用类名。`Passed` 只在实测位置和方向满足门要求后推进。若正赛在该门请求了机构动作，另看 `Superstructure/RequestStatus` 和 `BlockedBy`。
+`Pathfinding/GoalPose` 是任务请求的终点，`ResolvedGoal` 是本次可达落点，`TargetPose` 是正在跟随的节点。先从[场地与目标](../../src/main/deploy/README.md)核对请求，再从真值或外部测量检查实际到达。只看选中的终点和车上估计会漏掉选错场地、落点偏移或定位误差。
 
 驾驶端可按 5 Hz 只取两个 NT 最新值。订阅 `/AdvantageKit/RealOutputs/RobotState/Health/Issues` 和 `/AdvantageKit/RealOutputs/Superstructure/BlockedBy`，调试再展开模块原始输入。复位中属于等待，空视觉帧不代表相机掉线。瞬态故障回看本地日志。其他客户端全量订阅时，总流量仍会增加。
 
 ### 动态寻路
 
-按 `DriverStation/OpMode`、启动沿和 `Scheduler/Events` 定位命令。单点 Auto 和 Back 看 `PathfindToPose`，三桩看 `PathfindThroughPoses`。近点对位从 `Align/POSE` 追到 `DirectDriveToPose`，到位看 `Assist/AtGoal`。沿线驾驶从 `Align/LATERAL` 追到 `DirectDriveAlongLine`，到线看 `Assist/OnLine`。沿线允许纵向运动，`AtGoal` 始终为假。沿线缺驾驶输入源会记录 `Assist/Result=FAULT` 并停车。`Pathfinding/Source` 区分 `AUTONOMOUS` 和 `TELEOP`。预览看 `GoalPose` 和 `Waypoints`，启动当拍看 `Ready`，运行看 `Stage`，退出看 `Result`。遇到 `FAULT`，在同一拍核对 `RobotState/Pose/Precise`、联盟、`MapReady`、反馈输入、目标和跟偏。两项练习 Auto 还要查 `DriverStation/FMSAttached`。参见[实测场景](verification-scenarios.md#动态寻路)。
+用 `DriverStation/OpMode`、启动沿和 `Scheduler/Events` 定位本趟。单点 Auto 与 Back 看 `PathfindToPose`，三桩看 `PathfindThroughPoses`。直接对位看 `DirectDriveToPose` 和 `Assist/AtGoal`，沿线驾驶看 `DirectDriveAlongLine` 和 `Assist/OnLine`。沿线仍允许纵向移动。
 
-| 原始输入或输出前缀 | 字段 | 读法 |
+| 前缀 | 字段 | 如何判断 |
 | --- | --- | --- |
-| `/Pathfinding/Map/` | Json、ReadError、Matched | 本次读取的 navgrid、读取错误及与内置原图的比对结果。结合 `/Field/` 恢复。地图无效时不规划 |
-| `/Pathfinding/Editor/<任务>/` | Source、Error | 每次构造三桩 OpMode 时记录编辑文件或读取错误。未选择三桩时可以没有此项。回放不读本地点文件。解析失败看 `Pathfinding/InvalidTask/<任务>` |
-| `/Pathfinding/Inputs/` | Points、Error | 本拍收到的原始 Translation2d[]（m）和库错误。点列为空表示本拍没有可用输入。位姿发布后、调度前采集，保留库另给的末端锚点 |
-| `/Pathfinding/Feedback/` | KpXy、KpHeading、AngularVelocityLeadSeconds | 每趟启动时记录一次。两个增益共用，提前量单位为秒，单目标记 0。保留无效输入供同版回放重算拒动 |
-| `/RealOutputs/Pathfinding/` | KpXy、KpHeading、AngularVelocityLeadSeconds | 启动清零，首次计算记录本趟采用值。提前量为 0 表示只取本拍角速度。预览期间可能保留上一趟数值。详见[在线调参](../guidance/tuning.md#三桩在线调参) |
-| 同上 | MapFile、MapReady、MapError、Ready | 只有启动时写 Ready。禁用期间该键可能还保留上一次结果。核对地图、全部目标、定位和站点 |
-| 同上 | Waypoints、Passed | 有序目标和已通过的门数。门从 1 开始，按实测到位和通行检查更新。过门不跳过参考时间，单点的 Passed 保持 0 |
-| 同上 | Name、Source、Stage、Phase | 任务名、入口、阶段和参考时间（s）。阶段为 PREVIEW、INACTIVE、WAITING、FOLLOWING、SETTLING 或 EXIT。`SETTLING` 表示参考进度受当前门限制，车可能仍在纠偏。终点停稳另查速度和 `Result` |
-| 同上 | GoalPose、Trajectory、TargetPose | 终点、整趟轨迹的 Pose2d[] 和本拍参考，位置 m、朝向 rad。起点看调度启动当拍的 `RobotState/Pose/FusedPose` |
-| 同上 | GenerationError、ErrorMeters、Result | 建轨错误、实测与当拍参考之间的距离（m）和结果。推杆接管为 MANUAL_OVERRIDE，松开、禁用或断连为 CANCELLED，其余为 SUCCESS、TIMEOUT、FAULT |
+| `/Pathfinding/Map/` | Json、ReadError、Matched | 开局读到的原图、读取错误和与随包原图比对的结果。回放用此输入和 `/Field/` 重新加载 |
+| `/TunableInputs/` | .tuneSeq、.tunedPaths、Pathfinding/KpXy、Pathfinding/KpHeading | AdvantageKit 只记录发生的调整。未调整时沿用程序默认值。写 NT 用 [Tunables](../guidance/tuning.md#三桩在线调参) |
+| `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 本趟启动读取的增益，预览不重读。方向 P 也影响连续转向的速度预算 |
+| 同上 | MapFile、MapReady、MapError、Ready | 部署图路径、启动时地图检查和本次能否跟随。预览时 Ready 为假。回放不查本机部署路径 |
+| 同上 | Name、Source、Stage | 任务、入口和阶段。PREVIEW 和 INACTIVE 为预览与清除。FOLLOWING 跟随，REJOINING 绕回当前任务点，SETTLING 等待稳定，EXIT 退出 |
+| 同上 | GoalPose、ResolvedGoal、TargetPose、Route | 场地中心坐标，位置 m、朝向 rad。落点为 0 或 1 个 Pose2d。单点搜到路线后发布落点，多点在实测停稳后发布。Route 是当前折线节点，绕行时会替换。实时位置看 `RobotState/Pose/FusedPose` |
+| 同上 | Waypoints、Node、Passed、PassedId | 多点的必经点、当前节点、已经过的条件边数和上次通过的节点。普通引导点不计数。用同一拍位姿、车头与速度核对业务条件。第 16 点检查停车 |
+| 同上 | SearchCount、Replans、StableSeconds | 本次同步搜索次数、换路或临时绕行次数、连续停车秒数。搜索可继续沿用原路 |
+| 同上 | Result、Reason | 导航结果与原因。SUCCESS / SETTLED 表示到达本次落点。推杆接管为 MANUAL_OVERRIDE，松开或禁用可能由调度器取消。TIMEOUT 与 FAULT 需查超时、定位、禁行或无路原因 |
+| `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、上升、下降和完成。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
+| `/RealOutputs/Performance/Pathfinding/` | SearchMs | 调用原生搜索的耗时。按 SearchCount 定位具体执行拍，不能把之后保持的读数当成每拍都搜索 |
 
-对齐 `Scheduler/Events` 中的 INITIALIZE、首次非空 Trajectory 和 `Drive/Request` 首次为 Velocity 的时间戳，分别得到交付与发速延迟。`LoggedOpModeRobot/FullCycleMS` 只表示全车周期。
+首拍延迟从调度 INITIALIZE 到首次 `Drive/Request=Velocity`。运行预算看 `LoggedOpModeRobot/FullCycleMS`。按 `Timestamp` 对齐控制输出和事件，WPILOG 记录时间戳用纳秒，读成秒后与相机曝光和控制时钟比较。启动点从实测取，不重置机器人。单点请求落在禁区时可停到附近，不能由此认定已到得分工位。
 
-禁用预览显示目标，多点任务另有点序。禁行点在首次搜索前令命令以 `Ready=false`、`FAULT` 退出。按本次请求首条非空 `Trajectory` 找交付拍。单点当拍开始跟随，三桩当拍仍为 Idle，下一拍进入 FOLLOWING。三桩按编辑位姿逐点查同拍的真值位置与车头。按相邻真值的最短角差求和得到净转角，逐项取绝对值再相加得到累计转角。取消时在 `EXIT` 当拍核对 `Result` 和调度事件，恢复预览时结果会清空。停车看 `Drive/Request`，Idle 和 Brake 时之前的 RequestedVelocity 可能保留。
-
-回放用记录输入重建时间轨迹，不读本机地图或启动搜索。按时刻和解析后的 JSON 对比调度事件，单列全车周期与仿真真值。
+同版回放重新搜索、跟随与判断。对比同一时间的路线、条件交接、停车、动作和四轮输出，调度事件按 JSON 解析后逐项比。控制台、耗时、SIM 真值和接收器诊断单列。详见[验收](../guidance/acceptance.md)。
 
 ### 启动限流故障
 

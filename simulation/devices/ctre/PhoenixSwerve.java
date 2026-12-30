@@ -67,17 +67,19 @@ public final class PhoenixSwerve {
     var attitude = state.spatial();
     double yaw = state.pose().yaw();
 
-    // Pigeon 读取机身轴角速。倾斜的车绕世界竖轴转弯时，多根轴会同时有读数。
-    var rotation = new Rotation3d(attitude.roll(), attitude.pitch(), yaw);
+    // Phoenix 需要相对水平车头的角速度，自行按横滚和俯仰投影到设备轴。
+    // MuJoCo 给的是世界向量，这里只消去车头的偏航。
+    var rotation = new Rotation3d(0, 0, yaw);
     var omega = attitude.angularVelocity();
     var rates = new Translation3d(omega.x(), omega.y(), omega.z()).rotateBy(rotation.inverse());
 
-    check(pigeon.setRawYaw(Math.toDegrees(yaw)));
+    // 蓝墙朝场内的车头为场地 π，Pigeon 原始零位保持不变。
+    check(pigeon.setRawYaw(Math.toDegrees(yaw - Math.PI)));
     check(pigeon.setPitch(Math.toDegrees(attitude.pitch())));
     check(pigeon.setRoll(Math.toDegrees(attitude.roll())));
-    check(pigeon.setAngularVelocityX(Math.toDegrees(rates.getX())));
-    check(pigeon.setAngularVelocityY(Math.toDegrees(rates.getY())));
-    check(pigeon.setAngularVelocityZ(Math.toDegrees(rates.getZ())));
+    check(pigeon.setAngularVelocityXProj(Math.toDegrees(rates.getX())));
+    check(pigeon.setAngularVelocityYProj(Math.toDegrees(rates.getY())));
+    check(pigeon.setAngularVelocityZProj(Math.toDegrees(rates.getZ())));
   }
 
   private static ChassisReference reference(boolean clockwise) {

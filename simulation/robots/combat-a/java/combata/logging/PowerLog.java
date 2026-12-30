@@ -8,7 +8,7 @@ import org.frcsim.power.Battery.Spec;
 import org.frcsim.power.PowerBus.Reading;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.simulation.RoboRioSim;
+import org.wpilib.simulation.SystemcoreSim;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
 
@@ -36,7 +36,7 @@ public final class PowerLog {
   public void record(Frame last, List<Frame> frames) {
     var sample = last.bus();
     Logger.recordOutput(KEY + "WrittenAt", Timer.getMonotonicTimestamp());
-    Logger.recordOutput(KEY + "BusVolts", RoboRioSim.getVInVoltage());
+    Logger.recordOutput(KEY + "BusVolts", SystemcoreSim.getVInVoltage());
     Logger.recordOutput(KEY + "ControllerVolts", RobotController.getBatteryVoltage());
 
     // 每次设备结算都留下区间数据，即使两个连续的主循环之间结算了多次也能复算 Ah 和 Wh。

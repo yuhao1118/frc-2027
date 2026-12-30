@@ -1,10 +1,14 @@
 # 坐标、时间与配置
 
-所有控制位姿固定在蓝方场地坐标。切换联盟只变换目标和驾驶员视角，不旋转估计器或重复镜像。
+所有场地位姿都在 WPILib 的场地中心坐标系。原点是内框中心，+X 指向蓝方，+Z 朝上，从上看逆时针为正。蓝方在图左时，+Y 指向图下。朝蓝为 0°，朝红为 180°。联盟只改变策略目标和驾驶员视角，不能旋转定位结果、实体、标签或重置估计器。
+
+从蓝墙左下角实地量得向红方的距离 `a`、向图上的距离 `b` 时，长度 `L`、宽度 `W` 的场地坐标为 `(L/2 − a, W/2 − b)`。从朝红为零的角度换算要加 180°。场地平移向量两个分量都反号，角速度、车体轴、相机安装和四轮顺序保持不变。仅在编制场地资料时换算一次。
+
+[联盟换边](../../src/main/java/frc/robot/field/FieldTransforms.java)作用于蓝方模板目标。2024 红方取 `(−X, Y, π − θ)`，其余三场取 `(−X, −Y, θ + π)`。角度比较取短弧。
 
 | 数据 | 单位/坐标 | 来源与状态 |
 | --- | --- | --- |
-| Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | PoseState（Drive 融合的位姿）/ Choreo / wpiblue |
+| Pose2d、目标、相机位姿 | m、rad，场地 X/Y | PoseState、任务位姿、WPILib Field |
 | ChassisVelocities、模块目标轮力 | m/s、rad/s、N；机器人 X 前、Y 左 | 控制器转换一次，generator 解算 |
 | 模块数组 | FL / FR / BL / BR；sample-major 展平 | 每个采样时间后接四轮 |
 | IMU / 轮组时间 | WPILib 秒；原生日志时间戳 ns | Phoenix 偏移启动时测量；各缓存信号时间另记 |
@@ -12,20 +16,20 @@
 | 相机外参 / Pigeon 安装角 | 相机 m/rad；Pigeon 度 | profile，当前未标定 |
 | 预测位姿 | SE(2) 恒速度；最长前瞻 0.25 s | `PoseState.predict`：返回“当前时刻 + 前瞻时间”的位姿，输入年龄计入外推时间；不写回估计器或状态，不可用或输入过期时为空 |
 
-相机配置的 `robotToCamera` 从机器人中心指向相机。PhotonVision 交付相机位姿时，适配器用一次安装变换还原整车位姿。Limelight MegaTag1 的 `robotPoseMT1WpiBlue` 已经是蓝方场地坐标下的整车位姿，实车外参在设备上设置。官方 LimelightSim 使用同一安装变换，创建模拟地图时将原生场地标签平移到场地中心坐标，原布局与交付的整车坐标保持不变。
+`robotToCamera` 是从机器人中心到相机的安装变换。PhotonVision 交付相机位姿时只反算一次。WPILib Limelight 驱动的 `robotPoseMT1` 是中心坐标的整车位姿，实车外参在设备上设置。模拟器也使用中心布局。零位置可能是有效观测，校验时还要检查解算信息。
 
-全局主周期与代号在 Constants，算法常量在 [TrajectoryConfig](../../src/main/java/frc/robot/pathplanning/input/TrajectoryConfig.java) 等。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
+全局主周期与代号在 Constants，搜索和跟随使用 [DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) 的模型和 PathPlanner 的原生约束。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
 SIM 使用 CombatA 配置。`-Dfrc.sim.pose=x,y,yawDegrees` 设置开局车心（m）和朝向（度），`-Dfrc.sim.seed=6766` 设置可重复的随机输入。实际时间与线程调度仍会影响整车结果。联盟经容器统一读取框架 `MatchState`，未知保持未知。
 
-- 物理世界按摆位建立车身姿态并同步模拟陀螺。所有模拟驾驶都走同一条设备链路。
+- 物理世界按摆位建立车身。Pigeon 零偏航对应朝红方，模拟传感器按这个基准给读数，里程计和融合器从 180° 开始。传感器重置不移动车身。
 - [桌面训练](../guidance/acceptance.md#人辅助验收)先按完整保险杠检查起点是否在场内、是否与障碍物或碰撞测试车重叠。启动后重设定位不改变车体或在途曝光。局部搭场按[摆场单](../../simulation/fields/practice/README.md#现场怎样摆)换算回全场坐标，不平移日志或标签。地图版本来自开局 `Field/LayoutId`。
-- [动态寻路地图](../../src/main/deploy/README.md#动态寻路和地图)与定位使用同一个蓝方原点。`grid[y][x]` 的列沿 +X、行沿 +Y，现有原图从 (0,0) 开始，索引是对应米数除以格长后向下取整。通用算法只查 `NavigationGrid` 提供的格心、同格与通行性，允许平移原点。`true` 表示车心禁入。`field_size` 两轴分别与原生布局核对，容差 2 mm。练习场格长 0.20 m，三张历年图为 0.30 m。车上读取原图做连续线段检查，独立仿真用实际几何测净距。[fieldmap](../../src/main/fieldmap/) 保留原图。单点 Auto 和 Back 共用 [FieldConstants.GOAL](../../src/main/java/frc/robot/field/FieldConstants.java)，三桩读 [Choreo 门序](../../src/main/deploy/choreo/practice-three-post.traj)。这些练习只从蓝方出发，换图不换目标。按联盟换边的是[驾驶对位目标](#驾驶辅助的目标坐标)。
+- [导航地图](../../src/main/deploy/README.md#动态寻路和地图)的 `grid[y][x]` 列沿 +X、行沿 +Y。连续下标为 `米数 / 格距 + 格数 / 2`，在格线附近处理浮点误差再向下取整。两侧平分补边，`true` 表示车心禁入。训练场格长 0.20 m，三张年度图 0.30 m。`field_size` 两轴与布局逐项比对。原生栅格用于通行判断，独立物理几何用于验收净空。单点、Back 和三桩只从蓝方出发。
 - 综合训练场的直坡按[现场尺寸](../../simulation/fields/practice/README.md#现场怎样摆)设置。起点保险杠也不能压坡。机身原点取新轮平放时投影在地面的底盘中心。先绕车身 X 轴滚转、再绕 Y 轴俯仰、最后绕 Z 轴偏航。车头抬高俯仰为负，左侧抬高横滚为正。相机、轮轴、车梁和模组都在这个坐标系里。轮子磨损 1 mm 时机身和全部硬件随车降低 1 mm。升高车梁不移动轮轴或底板。
 - `Simulation/GroundTruth3d` 是机身原点的三维姿态，`GroundTruth` 为它在场地平面的投影。自由飞行看质心，抬头时两者的水平位置不同。墙柱、碰撞测试车、轮胎和底部接触由同一 MuJoCo 场景求解。
 - `Simulation/Physics/Time` 从世界起点累计 1 ms 子步。碰撞试验从启动时按这个时基计时。对齐设备曝光时，用同一批的 `DeviceTime` 减去从子步到批末的物理时间差，另查消息送达和记录时间。物理丢时、队列溢出或供电无效的试次单列。
 
-REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。寻路用源日志的[地图、编辑点、候选和启动增益](logging.md#动态寻路)，不从当前部署目录或 NT 取这些输入。只有 Phoenix 位姿快照的日志缺少重算所需的原始输入。
+REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始轮组、相机、手柄与设备输入，再用当前代码和参数重算控制。寻路用源日志的[布局、栅格和启动增益](logging.md#动态寻路)，不从当前部署目录或 NT 取这些输入。只验证同版本的新日志。
 
 ## 机器人可视化组件坐标
 
@@ -59,9 +63,9 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 驾驶辅助的目标坐标
 
-手动前方仅由联盟决定。蓝方前推为 +X、右推为 −Y，红方相反。未知联盟保持未知，计算手动方向时取零偏角。Start 与 LB 只作输入记录。把目标速度转换成车体坐标时才用当前朝向。
+蓝方前推是 −X、右推是 +Y，红方相反。未知联盟仍为空，手动沿蓝方视角驾驶，不开放需要联盟信息的任务。Start 与 LB 只记录输入。将场地速度换至车体系时才使用当前车头角。
 
-以已换边目标的车头为局部 +X，左侧为 +Y。按下时只取一次目标。[FieldConstants](../../src/main/java/frc/robot/field/FieldConstants.java) 给出两种对位共用的蓝方目标 (3, 3, 0°)，直接对位另用接近距 0.60 m。当前历年场地没有对位点，左右面键不启动对位，也不影响保向、手动和 Back。直接对位时，当前位置在目标系中 X 小于 −0.60 m 时，先追踪局部 (−0.60 m, 0)，其余情况直接追踪最终点。接近误差不超过 0.10 m 且角差不超过 5° 后只切换一次，速度斜坡和 5 s 总预算连续。两个点都要在场内。仅检查中心点，不做避障。
+以已换边目标的车头为局部 +X，左侧为 +Y。按下时只取一次目标。[FieldConstants](../../src/main/java/frc/robot/field/FieldConstants.java) 给出两种对位共用的蓝方目标 (5.259, 1.0215, 180°)，直接对位另用接近距 0.60 m。当前历年场地没有对位点，左右面键不启动对位，也不影响保向、手动和 Back。直接对位时，当前位置在目标系中 X 小于 −0.60 m 时，先追踪局部 (−0.60 m, 0)，其余情况直接追踪最终点。接近误差不超过 0.10 m 且角差不超过 5° 后只切换一次，速度斜坡和 5 s 总预算连续。两个点都要在场内。仅检查中心点，不做避障。
 
 侧向模式沿目标 +X 投影驾驶员速度，+Y 校正侧偏，使用最短角误差校正朝向。合速度上限 2 m/s，侧向上限 1 m/s，慢速分别为 0.5 和 0.25 m/s。纵向优先，满速时应收一点杆给纠偏留余量。横向误差 ≤ 0.05 m、角差 ≤ 2°、横向速度 ≤ 0.10 m/s、角速度 ≤ 0.15 rad/s 持续 0.15 s 记为到线。丢线后重新给 5 s。
 

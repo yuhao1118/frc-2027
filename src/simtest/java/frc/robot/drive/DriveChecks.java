@@ -126,11 +126,11 @@ public final class DriveChecks {
       var request =
           f.velocity("RealOutputs/Drive/RequestedVelocity")
               .toFieldRelative(f.pose("RobotState/Pose/FusedPose").getRotation());
-      assertTrue(request.vx > .5);
+      assertTrue(request.vx < -.5);
       assertEquals(0, request.vy, 1e-6);
     }
 
-    assertTrue(to.getX() - from.getX() > .45, "场地前向位移不足 " + from + " -> " + to);
+    assertTrue(from.getX() - to.getX() > .45, "场地前向位移不足 " + from + " -> " + to);
     assertEquals(from.getY(), to.getY(), .1, "按键改变了行进方向");
     System.out.printf(
         "车头 %.1f°，前推场地位移 (%.3f, %.3f) m%n",

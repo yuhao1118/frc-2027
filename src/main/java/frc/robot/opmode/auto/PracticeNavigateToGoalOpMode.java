@@ -2,12 +2,10 @@
 // 练习任务仅在蓝方且未接入 FMS 时运行。
 package frc.robot.opmode.auto;
 
-import static frc.robot.pathplanning.execution.ExecutionLog.Source.AUTONOMOUS;
-
 import frc.robot.Robot;
+import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldConstants;
 import frc.robot.opmode.RobotOpMode;
-import frc.robot.pathplanning.commands.PathfindToPose;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
@@ -23,10 +21,13 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
     super(robot);
 
     command =
-        container
-            .navigator()
-            .pathfindToPose(FieldConstants.GOAL)
-            .logAs(NAME, AUTONOMOUS)
+        new PathfindToPose(
+                container.drive(),
+                container.poseState(),
+                container.navigationGrid(),
+                FieldConstants.goal(container.fieldDefinition()),
+                container.now())
+            .logAs(NAME, "AUTONOMOUS")
             .onlyWhile(this::canRunPractice);
   }
 
@@ -36,7 +37,7 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 
   @Override
   public void disabledPeriodic() {
-    command.log.recordPreview();
+    command.recordPreview();
   }
 
   @Override
@@ -47,6 +48,6 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
 
   @Override
   public void close() {
-    command.log.clearPreview();
+    command.clearPreview();
   }
 }

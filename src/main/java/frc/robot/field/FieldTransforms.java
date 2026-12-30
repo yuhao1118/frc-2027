@@ -1,13 +1,12 @@
-// 在固定蓝方场地坐标中按联盟换边：红方目标取蓝方目标的换边副本。
-// 命令冻结目标时只转换一次，定位坐标不会随联盟改变。
+// 按场地对称方式将蓝方策略点换到本方，始终使用中心坐标。
+// 入口只换边一次，接近距离沿目标轴计算，定位和标签不换边。
 package frc.robot.field;
 
-import choreo.util.ChoreoAllianceFlipUtil;
+import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Transform2d;
 
-/** 固定蓝方坐标；换边由 Choreo 的联盟变换完成，轨迹和位姿用同一个变换。 */
 public final class FieldTransforms {
   private FieldTransforms() {}
 
@@ -20,11 +19,13 @@ public final class FieldTransforms {
     return goal.transformBy(new Transform2d(-distance, 0, Rotation2d.ZERO));
   }
 
-  public static Pose2d forAlliance(Pose2d blue, boolean red) {
-    if (red) {
-      return ChoreoAllianceFlipUtil.flip(blue);
+  public static Pose2d forAlliance(Pose2d blue, FieldDefinition field, Alliance alliance) {
+    if (alliance == Alliance.BLUE) {
+      return blue;
     }
-
-    return blue;
+    if (field == FieldDefinition.CRESCENDO) {
+      return new Pose2d(-blue.getX(), blue.getY(), Rotation2d.PI.minus(blue.getRotation()));
+    }
+    return blue.rotateBy(Rotation2d.PI);
   }
 }

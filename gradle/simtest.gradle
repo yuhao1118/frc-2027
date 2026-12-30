@@ -47,7 +47,19 @@ sourceSets {
     }
 }
 
+// 厂商 Beta 1 清单中的模拟器。实车和回放使用 WPILib 自带的读端。
+repositories {
+    maven {
+        url = uri('https://limelightvision.github.io/limelightlib-public/maven/')
+        content { includeGroup 'com.limelightvision' }
+    }
+}
+
 dependencies {
+    def limelightSim = 'com.limelightvision:limelightlib-java:2027.1.9-alpha7'
+    simadapterImplementation limelightSim
+    simhardwareRuntimeOnly limelightSim
+    testImplementation limelightSim
     courseImplementation wpi.java.deps.wpilib()
     courseImplementation project(':simulation')
     simadapterImplementation wpi.java.deps.wpilib()

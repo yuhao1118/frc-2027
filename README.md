@@ -11,15 +11,15 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 - **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 手动驾驶、辅助对位和自动跟随共用速度控制接口。PathPlanner 根据轮组约束生成转向角、轮速和轮力目标。
 - **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合多路 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。默认三台 PhotonVision，可[按配置接入 Limelight](src/main/java/frc/robot/subsystems/vision/AGENTS.md#增加一台相机)。
-- **[实时寻路](src/main/deploy/README.md#动态寻路和地图)** — 通过 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java) 创建命令。已知净空处可[直接对位或沿线驾驶](src/main/java/frc/robot/pathplanning/AGENTS.md)。绕障时从蓝方当前位姿出发，单点与手柄 Back 选 [PathfindToPose](src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java)，三桩选 [PathfindThroughPoses](src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java)。练习场可绕岛和硬柱到绿框，历年场地按各自地图绕障。
-- **[过门与停车](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java)** — 逐门核对位置和指定朝向。停车门还要求车速和角速度持续达标，漂出后重新计时。
+- **[四种驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)** — 在已知净空处直接对位或沿线行驶。需要绕障时，PathPlanner 从实测位置规划到一个目标，或沿任务给出的多个位姿连续行驶。
+- **[自动任务](src/main/java/frc/robot/opmode/auto/)** — 单点允许停在目标附近的可达位置。三桩根据实测位置、朝向和行驶方向逐点确认。升降练习还要检查原工位和电梯反馈。
 - **[机构协调](src/main/java/frc/robot/superstructure/Superstructure.java)** — 自动与遥控模式共用一套上层状态机。各机构负责基础动作、到位判断和故障处理，状态机负责动作顺序与切换条件。
-- **[训练与调参](docs/guidance/tuning.md#三桩在线调参)** — 直接对位、单点和多点寻路共用平移与航向增益。多点还能试调角速度前馈提前量。原生 Tunable 每趟启动时读取，途中保持。
+- **[训练与调参](docs/guidance/tuning.md#三桩在线调参)** — 直接对位、单点和多点寻路共用平移与航向增益。每趟启动时读取一次原生 Tunable。
 - **[整车仿真测试](src/simtest/java/frc/robot/RobotBehaviorTest.java)** — 模拟驾驶站向实车控制程序提供输入，JUnit 读取本次 AdvantageKit 日志，验证命令调度、仿真模型的运动和退出状态。
 
 ## 快速启动
 
-开发环境需要 Git、JDK 25 和 [WPILib 2027 Alpha](docs/guidance/environment.md#1-编译必需项)。构建测试和运行桌面仿真还需 [CMake 3.24+ 与 C 编译工具](docs/guidance/workspace-setup.md#桌面物理库)。首次使用先[安装环境](docs/guidance/workspace-setup.md#1-安装环境)，再[获取源码](docs/guidance/workspace-setup.md#2-克隆项目)。
+开发环境需要 Git、JDK 25 和 [WPILib 2027 Beta 1](docs/guidance/environment.md#1-编译必需项)。构建测试和运行桌面仿真还需 [CMake 3.24+ 与 C 编译工具](docs/guidance/workspace-setup.md#桌面物理库)。首次使用先[安装环境](docs/guidance/workspace-setup.md#1-安装环境)，再[获取源码](docs/guidance/workspace-setup.md#2-克隆项目)。
 
 ### 双击打开工作台
 
@@ -60,19 +60,25 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 在工作台选「本地仿真」和「综合训练场」。用键盘练车选 **SimGUI**。用 **FIRST Driver Station** 时另开本机驾驶站，目标选 `127.0.0.1`，手柄接 0 号口，选蓝方。
 
-两种方式都能在「初始位置」选「自定义」。按[蓝方场地坐标](simulation/fields/practice/README.md#现场怎样摆)依次填车心 X、Y（米）和朝向（度）。例如填 `5`、`4`、`0`，选「启动仿真」从黄十字出发。切回「场地默认」取消摆位。
+两种方式都能在「初始位置」选「自定义」。按[场地中心坐标](simulation/fields/practice/README.md#现场怎样摆)依次填车心 X、Y（米）和朝向（度）。例如填 `3.259`、`0.0215`、`180` 从黄十字朝红方出发。切回「场地默认」取消摆位。
 
 「高级设置」可以调轮胎、训练场车梁高度、视频流和随机种子。「电池模型」选 AGM 或 WPILib，分别对应 `-Pbattery=agm`、`-Pbattery=wpilib`。选「默认」时沿用工程设置，当前默认 AGM。「恢复默认」只重置高级项。
 
 从命令行用本机驾驶站在黄十字起步，可运行以下命令。
 
 ```sh
-./gradlew run -PsimInput=ds "-Dfrc.sim.pose=5,4,0"
+./gradlew run -PsimInput=ds "-Dfrc.sim.pose=3.259,0.0215,180"
 ```
 
-选 **Teleop** 后，左杆按场地方向平移，右杆转向。蓝方定位确认后，停稳、摇杆回中，按住 **Back / View** 前往[练习终点 (15.2, 4, 0°)](src/main/java/frc/robot/field/FieldConstants.java)，松开退出。
+选 **Teleop** 后，左杆按场地方向平移，右杆转向。蓝方定位确认后，停稳、摇杆回中，按住 **Back / View** 前往[训练场目标 (−6.941, 0.0215, 180°)](src/main/java/frc/robot/field/FieldConstants.java)，松开退出。
 
-两项练习 **Auto** 都要求蓝方且未接入 FMS。`practice-pathfind` 与 Back 去同一终点。`practice-three-post` 从练习场三桩框内出发，依次通过 16 个位姿，末点朝西停车。切换场地仍能看到两个选项。2026 图挡住单点终点，三张年度图都挡住部分门。遇到禁行点时，任务在首次搜索前退出停车。详见[手柄与训练启动](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
+以下三项 **Auto** 是赛前练习，要求蓝方且未接入 FMS。启动前核对[摆位与预览](docs/guidance/acceptance.md#用真手柄和本机-first-ds)。
+
+| 驾驶站选项 | 任务 |
+| --- | --- |
+| `practice-pathfind` | 与 Back 去同一目标。若目标被占，允许停在 PathPlanner 选出的附近可达点。2026 场地可观察这个差别 |
+| `practice-three-post` | 从训练场三桩起步框出发，连续通过 15 点，在第 16 点朝蓝方停稳。其他场地有必经点被占时拒绝出发 |
+| `practice-cycle` | 仅训练场。电梯复位后出发，到达指定工位并停稳后升梯和降梯。等待每一步的实际到位反馈 |
 
 用键盘练习时，先停止上一条命令，再运行下面的 SimGUI。
 
@@ -85,10 +91,10 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 ![AdvantageScope 驾驶训练视图，蓝方绕桩、中央障碍、北侧直坡和红方窄门](specs/20261221-frc-simulation/assets/field-after.png)
 
 - **手动**可沿长边做急停折返、进三桩区变向，或横穿场地进绿框。加 `-PwheelGrip=0.8` 或 `-PwheelWearMm=1` [模拟旧轮](docs/reference/verification-scenarios.md#换轮胎与梁高)。加 `-Pworld=2025` 可去当年场地练习。历年场地保留平面驾驶、固定障碍和标签。
-- **过坡**可沿训练场北侧直接开上去，或加 `-Dfrc.sim.pose=8.5,7.15,0` 从坡前出发。`-PframeClearanceMm=44.45` 把梁底降到 44.45 mm。用[车底视图](dashboards/advantagescope/README.md#怎么看出车架在坡上)看哪里承重，也能[重跑腾空、刹车和托底](docs/reference/verification-scenarios.md#冲坡回中和托底)。
-- **三桩八字绕行**用 `./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-three-post`。在放线框内摆好车，按[编辑点](src/main/deploy/choreo/practice-three-post.traj)的坐标和车头角连续通过。软桩在地图上可通行，改点后用这个场景复核净空。
-- **动态绕障**用 `./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5.35,4.35,10"` 试一次偏摆起步。在 SimGUI 用 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=5,4,0"`，选蓝方并等定位就绪。手动松开 Back 或推杆即可接管。见[按键配置](docs/guidance/acceptance.md#用键盘和-simgui)和[四场验证](docs/reference/verification-scenarios.md#动态寻路)。
-- **重启练习**用 `./gradlew simAcceptance -Pscenario=restart -Pworld=practice`。三桩过第 8 门后停用，模拟车手按融合位姿开回起点，重新启动完成 16 门。手动练习也可用 `-Dfrc.sim.pose=4,4,0` 等[摆车选项](simulation/fields/practice/README.md)。
+- **过坡**可沿训练场北侧直接开上去，或加 `-Dfrc.sim.pose=-0.241,-3.1285,180` 从坡前出发。`-PframeClearanceMm=44.45` 把梁底降到 44.45 mm。用[车底视图](dashboards/advantagescope/README.md#怎么看出车架在坡上)看哪里承重，也能[重跑腾空、刹车和托底](docs/reference/verification-scenarios.md#冲坡回中和托底)。
+- **三桩八字绕行**用 `./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-three-post`。在放线框内摆好车，按[三桩任务](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)的坐标和车头角连续通过。软桩在地图上可通行，改点后用这个场景复核净空。
+- **动态绕障**用 `./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=2.909,-0.3285,-170"` 试一次偏摆起步。在 SimGUI 用 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=3.259,0.0215,180"`，选蓝方并等定位就绪。手动松开 Back 或推杆即可接管。见[按键配置](docs/guidance/acceptance.md#用键盘和-simgui)和[四场验证](docs/reference/verification-scenarios.md#动态寻路)。
+- **重启练习**用 `./gradlew simAcceptance -Pscenario=restart -Pworld=practice`。三桩过第 8 点后停用，模拟车手按融合位姿开回起点，重新启动完成 16 个点。手动练习也可用 `-Dfrc.sim.pose=4.259,0.0215,180` 等[摆车选项](simulation/fields/practice/README.md)。
 - **验证定位**用 `./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=push`。后车从坡前追撞，空转的轮子仍会累计里程。对照实际车身和融合位置，看落地后多久能重新对准。[验收记录](specs/20261221-frc-simulation/report.md)分开记录物理表现、机器人响应和需要实车复核的假设。
 
 ### 下载程序到机器人
@@ -112,7 +118,7 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 | 模块 | 职责 |
 | --- | --- |
 | [`controls/`](src/main/java/frc/robot/controls/) · [`commands/`](src/main/java/frc/robot/commands/) | 手柄输入、按键绑定、驾驶命令与辅助控制 |
-| [`opmode/`](src/main/java/frc/robot/opmode/) · [`pathplanning/`](src/main/java/frc/robot/pathplanning/) | 运行模式、任务编排、导航命令、格图与通行查询、路径生成、跟随和执行检查 |
+| [`opmode/`](src/main/java/frc/robot/opmode/) · [`commands/drive/`](src/main/java/frc/robot/commands/drive/) | 运行模式与任务编排、手动驾驶、对位和寻路 |
 | [`superstructure/`](src/main/java/frc/robot/superstructure/) | 机构请求、状态转移与动作编排 |
 | [`subsystems/`](src/main/java/frc/robot/subsystems/) | 各子系统的控制逻辑、设备配置及实车与仿真 IO |
 | [`robotstate/`](src/main/java/frc/robot/robotstate/) | 跨模块共享的位姿、电源和健康状态 |

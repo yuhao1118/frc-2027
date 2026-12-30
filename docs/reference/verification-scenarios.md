@@ -16,7 +16,7 @@
 | arena-vision | 同一段手动进退与停车，比较三种相机安装条件下的定位误差和精定位许可 |
 | arena-passage | 在 2024 穿过 Stage 支柱，在 2025 从 Barge 中心支撑南边穿过，在 2026 沿南侧 Trench 通过 |
 | arena-power | 同时加速升梯或延迟升梯，记录三米线、电梯上位、压降、恢复与限流实际确认 |
-| arena-power-cycle | 手动加速中禁用，停稳后重新启动、加速。按周期复算支路与全车电量，核待机与连续耗电。需要换起点时可加 `-Dfrc.sim.pose=2,1.2,0` |
+| arena-power-cycle | 手动加速中禁用，停稳后重新启动、加速。按周期复算支路与全车电量，核待机与连续耗电。需要换起点时可加 `-Dfrc.sim.pose=6.259,2.8215,180` |
 | arena-ramp | [比较快慢与方向](#冲坡回中和托底)，验证真腾空、空中撤销动力、不同梁高的受阻情况和两条北绕线 |
 | arena-north | 从北柱外侧无碰撞通过，四轮在三个截面的抓地上限与本车平地值相同 |
 | arena-tour | 同一局能否从蓝方桩区开到红方再回来 |
@@ -44,7 +44,7 @@
 
 ### 冲坡、回中和托底
 
-坡就在[练习场](../../simulation/fields/practice/README.md)北边。开 [SimGUI 或 DS](../guidance/acceptance.md#人辅助验收) 后从 (8.50, 7.15) 朝东可直接驶上去，走 y=5.80 可绕开。启动时车角不能压坡。无需开启某个考题。用 [AdvantageScope 视图](../../dashboards/advantagescope/README.md) 分别看展示车、底部承重、轮速和真值变化。
+坡就在[练习场](../../simulation/fields/practice/README.md)北边。开 [SimGUI 或 DS](../guidance/acceptance.md#人辅助验收) 后从 (−0.241, −3.1285) 朝红方可直接驶上去，走 y=−1.7785 可绕开。启动时车角不能压坡。无需开启某个考题。用 [AdvantageScope 视图](../../dashboards/advantagescope/README.md) 分别看展示车、底部承重、轮速和真值变化。
 
 ```bash
 ./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=fast
@@ -57,11 +57,11 @@
 | `-Pcondition` | 怎么开、怎么看 |
 | --- | --- |
 | `slow`（默认）、`reverse`、`edge` | 慢速正向、倒车、左轮压坡。看第一只承重轮、俯仰和侧倾，要求过坡后回平停稳。倒车从东侧起步，不移动镜头 |
-| `fast` | 全推且按住右肩慢速键，到程序估计 x>10.60 m 时松开慢速键。继续全推至估计 x>13.20 m 后回中。至少一次完整腾空 20 ms，落地后回平停稳。超过模型范围的试次作废 |
+| `fast` | 全推且按住右肩慢速键，到程序估计 x<−2.341 m 时松开慢速键。继续全推至估计 x<−4.941 m 后回中。至少一次完整腾空 20 ms，落地后回平停稳。超过模型范围的试次作废 |
 | `brake`、`disable` | 同样助跑，松慢速键后约 0.245 s 回中或停用。验实际变化是否落在空中、车身是否继续按惯性和重力运动。停用组落地后再启动 |
-| `push` | 本车从 (10, 7.15) 出发，以 0.42 推杆接近坡脚 1.56 s，换 0.92 推杆 0.85 s，再回中。后车从 (7.5, 7.15) 追撞。看两车分离后，四轮失去支撑时轮速、编码器与质心的变化，再量定位误差和恢复时间 |
+| `push` | 本车从 (−1.741, −3.1285) 出发，以 0.42 推杆接近坡脚 1.56 s，换 0.92 推杆 0.85 s，再回中。后车从 (0.759, −3.1285) 追撞。看两车分离后，四轮失去支撑时轮速、编码器与质心的变化，再量定位误差和恢复时间 |
 | `clearance` | 推杆 0.415 持续 9.20 s，回中 0.75 s，倒退 1.05 s。对照 44.45、69.85、100 mm。验收成功表示完成测量，是否托底、通过和脱困分别看日志。保持相同轮胎、电池、种子和驾驶输入 |
-| `over`、`around` | 从 (5,4) 绕中央障碍北侧，分别过坡或从南侧平路绕坡，绕末柱进绿框。按 `Simulation/GroundTruth` 比较实际走线与停车位置 |
+| `over`、`around` | 从 (3.259, 0.0215) 绕中央障碍北侧，分别过坡或从南侧平路绕坡，绕末柱进绿框。按 `Simulation/GroundTruth` 比较实际走线与停车位置 |
 
 停车前后都要看位置。若停用时相机用多标签建立了新的场地基准，日志会出现 `InitialMultiTagSeed`。验收从这里重新计算相对里程，始终按同一场地坐标检查绝对融合误差。
 
@@ -74,7 +74,7 @@
 ./gradlew simAcceptance -Pscenario=arena-contact -Pcondition=side
 ```
 
-- 静止和侧撞都先在禁用时建立视觉历史再启动。侧撞车从 (6.2,1.6) 固定等 1.5 s 避开电梯复位电流，再向北加速 1.1 s，随后制动。观察碰前两车各自的电流、横移、轮程和碰后融合误差。没有 `-Pcondition` 时仍为原来顶中央障碍后退的测试。
+- 静止和侧撞都先在禁用时建立视觉历史再启动。侧撞车从 (2.059, 2.4215) 固定等 1.5 s 避开电梯复位电流，再向北加速 1.1 s，随后制动。观察碰前两车各自的电流、横移、轮程和碰后融合误差。没有 `-Pcondition` 时仍为原来顶中央障碍后退的测试。
 - 在训练布局中看测试车和本车是否接触。对照 `Simulation/ImpactCar/ElapsedSeconds`、`Request` 与 `Simulation/Arena/ContactPair`，区分开始驱动和真正撞上的时刻。
 
 ### 历年场地
@@ -86,7 +86,7 @@
 ./gradlew simAcceptance -Pscenario=arena-passage -Pworld=2025
 ```
 
-把年份换成 2024 或 2026 即可重跑。第一条要求车撞到图纸上的固定实体，最大前进位置距手算车心 ≤25 mm，并能退离。第二条从开口前向 +X 直行，要求越过远侧截面、全程不碰、松杆后停稳。两条都核对当年的原生标签和内框。换年度不重用训练路线。具体尺寸和近似见[地面结构](../../specs/20261221-frc-simulation/research.md#历年地面结构如何复核)。
+把年份换成 2024 或 2026 即可重跑。第一条要求车撞到图纸上的固定实体，最大前进位置距手算车心 ≤25 mm，并能退离。第二条从开口前向 −X 直行，要求越过远侧截面、全程不碰、松杆后停稳。两条都核对当年的原生标签和内框。换年度不重用训练路线。具体尺寸和近似见[地面结构](../../specs/20261221-frc-simulation/research.md#历年地面结构如何复核)。
 
 ### 动态寻路
 
@@ -94,11 +94,13 @@
 
 | 场景 | 默认摆位与目标 | 判读重点 |
 | --- | --- | --- |
-| `pathfind-menu` | 禁用时切换选项，断站重连 | 全部场地都有单点和三桩两个 Auto。另有 12 项 Utility 和 1 项 Teleop。核对无效 ID、预览清空和重选 |
-| `pathfind-auto`、`pathfind-teleop` | 练习场从 (5,4) 出发，年度从 (2.25,4.05) 出发。终点固定为 (15.2,4,0°)。2026 终点禁行，两入口均在首次搜索前退出停车 | 蓝方等待 `RobotState/Pose/Precise`。在 Auto 选 `practice-pathfind`，或在手动驾驶中停稳并按住 Back。对照[同一组日志](logging.md#动态寻路) |
-| `pathfind-three-post`、`restart` | 从练习场放线框 (1.20,4,0°) 接入，按顺序通过 15 门，在第 16 门停稳 | 每次放行核对当拍融合位姿，并在上次放行后至本拍之间查真值。两者各自都须同一帧位置误差 ≤ 10 cm 且车头误差 ≤ 1.5°。参考时间每拍最多推进一个周期。另查穿线方向、软桩净空 ≥ 5 cm 和末点停车，记录累计转角与净转角。重启在第 8 门中断、手动归位再走，核对[取消当拍与第二次启动](../../src/simtest/java/frc/robot/course/PathfindChecks.java) |
-| `pathfind-three-post -Pworld=2025` 等年度场景 | 从通行格 (2.25,4.05,0°) 选三桩，预览 16 门，精定位后尝试启动 | 从原图和编辑点独立核对禁行门。2024 为 1、4、5、9、12、13，2025 和 2026 为 4、5、12、13。任务退出，零搜索、零速度请求、零接触 |
-| `pathfind-blind` | 柱前 (9.8,4,0°) | 全场 14 张标签。首段里程计健康、地图可用但定位未确认，拒绝出发。手动寻找标签、开回起点，再按 Back 到绿框 |
+| `pathfind-menu` | 禁用时切换选项，断站重连 | 四场都保留单点、三桩、升降练习三个 Auto。核对无效 ID、预览清空和重选，不能发速或请求动作 |
+| `pathfind-auto`、`pathfind-teleop` | 训练场 (3.259, 0.0215)，2024 (6.0205, 0.0555)，2025 (6.524, −0.024)，2026 (6.0205, −0.0155)。朝向均为 180° | 选蓝方，等精定位。Auto 选 `practice-pathfind`，手动停稳按住 Back。对照[各场 Goal](../../src/main/deploy/README.md#动态寻路和地图)和 [ResolvedGoal](logging.md#动态寻路)。2026 请求落在禁区，独立核对最近可达格、原工位偏移和实际停车误差 |
+| `pathfind-auto` 加 `crossing` 或 `push` | 训练场默认摆位，第二辆车按固定物理时间横穿或斜推 | 查车辆间接触和冲量、真值偏离、融合误差、恢复和停稳。无接触不能计为恢复。碰撞车不读本车状态 |
+| `pathfind-three-post`、`restart` | 训练场从 (7.059, 0.0215, 180°) 连续通过 15 点，在第 16 点停稳 | 当拍融合和放行前本段真值各自须同帧位置 ≤ 10 cm、车头 ≤ 1.5°、沿穿越方向速度 > 0.10 m/s。核对 15 个条件交接、15 个引导点、放线中心、转角、软桩净空和末点停车 |
+| 年度场地的 `pathfind-three-post` | 从各场单点起点预览 16 个点 | 从格图与放线位置独立复核必经点。2024 有 10 个，2025 和 2026 各有 8 个禁行点，拒绝出发 |
+| `pathfind-cycle` | 训练场单点起步，在原工位确认后依次升降 | 同一张根图，每次请求独立就绪。另查年度图拒动、行驶中禁用和停车确认时禁用 |
+| `pathfind-blind` | 柱前 (−1.541, 0.0215, 180°) | 首段里程计健康但定位未确认，拒绝出发。手动寻找标签、开回起点，再按 Back 到绿框 |
 
 ```sh
 ./gradlew simAcceptance -Pscenario=pathfind-menu
@@ -106,19 +108,24 @@
 ./gradlew simAcceptance -Pscenario=pathfind-teleop
 ./gradlew simAcceptance -Pscenario=pathfind-three-post
 ./gradlew simAcceptance -Pscenario=restart
-./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=5.35,4.35,10"
-./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=4.65,3.65,-10"
-./gradlew simAcceptance -Pscenario=pathfind-cancel "-Dfrc.sim.pose=5,4,0"
-./gradlew simAcceptance -Pscenario=pathfind-reject "-Dfrc.sim.pose=5,4,0"
-./gradlew simAcceptance -Pscenario=pathfind-blocked-start "-Dfrc.sim.pose=7.2,4,0"
-./gradlew simAcceptance -Pscenario=pathfind-blind "-Dfrc.sim.pose=9.8,4,0"
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=2.909,-0.3285,-170"
+./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=3.609,0.3715,170"
+./gradlew simAcceptance -Pscenario=pathfind-cancel "-Dfrc.sim.pose=3.259,0.0215,180"
+./gradlew simAcceptance -Pscenario=pathfind-reject "-Dfrc.sim.pose=3.259,0.0215,180"
+./gradlew simAcceptance -Pscenario=pathfind-blocked-start "-Dfrc.sim.pose=1.059,0.0215,180"
+./gradlew simAcceptance -Pscenario=pathfind-blind "-Dfrc.sim.pose=-1.541,0.0215,180"
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pcondition=crossing
+./gradlew simAcceptance -Pscenario=pathfind-auto -Pcondition=push
+./gradlew simAcceptance -Pscenario=pathfind-cycle
+./gradlew simAcceptance -Pscenario=pathfind-cycle -Pcondition=cancel
+./gradlew simAcceptance -Pscenario=pathfind-cycle -Pcondition=settling
 ./gradlew simAcceptance -Pscenario=pathfind-auto -Pworld=2025
 ./gradlew simAcceptance -Pscenario=pathfind-teleop -Pworld=2025
 ```
 
-- 实际路线从估计位置规划，不重置起点。练习图绕岛、硬柱和坡到绿框，柱门关闭。单点 Auto 和 Back 共用[练习终点](../../src/main/java/frc/robot/field/FieldConstants.java)，即使离目标很近也要等待搜索。已知可直达的近点用[驾驶对位](coordinates-config.md#驾驶辅助的目标坐标)。
-- 年度场地按需选 2024、2025 或 2026。2026 终点禁行，检查拒绝和停车。可通行时核对直线路径上的障碍，对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。2025 还要检查终点到 Barge 的余量。
-- 等路最多 1 s，期间停车。不限制整趟时长。单门到时后纠偏最多 2 s。融合位置与参考的跟随偏差超过 25 cm 即中止。另查真值与参考的偏差，动态终点进入 1 cm 后才开始稳定计时。按[稳定门](#自动路线如何判定停车)检查末端速度、预测和连续稳定，再观察 0.65 s。成功后继续按住 Back 不重跑。单点和多点都只跟随一条时间轨迹。多点接完所有门再建轨，只在终点停车。均不感知移动对手。
+- 实际路线从估计位置规划，不重置起点。练习图绕岛、硬柱和坡到绿框，柱门关闭。单点 Auto 和 Back 共用[练习终点](../../src/main/java/frc/robot/field/FieldConstants.java)，启动时同步搜索。已知可直达的近点用[驾驶对位](coordinates-config.md#驾驶辅助的目标坐标)。
+- 年度两条命令分别换成 2024、2025、2026。起终点直线必须经过 Stage 西支脚、蓝 Reef 或蓝 Hub。对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。检查 2025 终点到 Barge 的余量。
+- 首次发速要在 1 s 内。正常工况下真值距当前线段不能超过 25 cm。车上检测到偏离或当前段受阻时，单点重新搜索，多点只接回未完成的节点。2 s 无进展或在末端 2 s 仍未停稳就退出。按[停车标准](#自动路线如何判定停车)独立核对融合与真值。成功后继续按住 Back 不重跑。两者都不感知移动对手。
 - `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Auto 切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
 
 ### 相机装偏与短时失视
@@ -150,13 +157,13 @@
 
 ```sh
 ./gradlew simAcceptance -Pscenario=arena-power-cycle
-./gradlew simAcceptance -Pscenario=arena-power-cycle "-Dfrc.sim.pose=2,1.2,0"
+./gradlew simAcceptance -Pscenario=arena-power-cycle "-Dfrc.sim.pose=6.259,2.8215,180"
 ./gradlew simAcceptance -Pscenario=restart
 ```
 
-电池场景在同一世界里两次启动 Teleop，检查禁用时的滑行、停车、待机和再加速。`restart` 从 (1.20,4.00,0°) 跑三桩，第八门后仍在跟随且车头已偏转至少 10° 时禁用。确认停车后用手柄按融合位姿归位，再启动同一 Auto。验证第二次从第一门开始，通过 16 门并朝西停车。
+电池场景在同一世界里两次启动 Teleop，检查禁用时的滑行、停车、待机和再加速。`restart` 从 (7.059, 0.0215, 180°) 跑三桩，第八点后仍在跟随且车头已偏转至少 10° 时禁用。确认停车后用手柄按融合位姿归位，再启动同一 Auto。验证第二次从第一点开始，在第 16 点朝蓝方 (0°) 停车。
 
-直接对位、Auto 和 Back 共用[反馈增益](../guidance/tuning.md#三桩在线调参)。多点另核对角速度提前量，设为 0 时仍沿用相同的过点和停车标准。对照时用原有驾驶站和 NT 客户端，核对启动输入、跟随采用值和结果。按原始时间戳量交付和首次发速延迟，另报整车周期。
+直接对位、Auto 和 Back 共用[反馈增益](../guidance/tuning.md#三桩在线调参)。多点根据原生转向约束和航向 P 预留转动时间。对照时用原有驾驶站和 NT 客户端，核对启动输入、跟随采用值和结果。按原始时间戳量交付和首次发速延迟，另报整车周期。
 
 ## 1. Sim IO 能力
 
@@ -202,7 +209,7 @@
 ### 自动失败与交接
 
 - `RobotState/Pose/Precise` 变假时，核对同拍 `Pathfinding/Result=FAULT` 和停车。调度器已取消时查看 `Scheduler/Events`、驾驶站、手柄输入和实际输出。
-- 单点和 Back 只调度 `PathfindToPose`，三桩调度 `PathfindThroughPoses`。未启动的预览不应调度任一命令。[三门路线](../../src/test/java/frc/robot/pathplanning/NavigatorTest.java)检查过门通知、连续跟随、终点停车、取消和超时。[容器测试](../../src/test/java/frc/robot/RobotContainerTest.java)核对预览或过门前取消时没有动作，停稳后原有根图只收到一次请求。
+- 单点和 Back 调度 `PathfindToPose`，三桩调度 `PathfindThroughPoses`。未启动的预览不应调度命令。[多点测试](../../src/test/java/frc/robot/commands/drive/PathfindThroughPosesTest.java)检查条件、绕行、事件和真实停车。[机构交接测试](../../src/test/java/frc/robot/opmode/auto/PracticeCycleOpModeTest.java)检查邻近落点是否在区内、机构反馈和超时。
 - 在相同禁用 SIM 场景用一个 NT 客户端依次订阅摘要和全部 AdvantageKit 键。统一订阅周期，跳过初次同步后统计接收字节增量。恢复时核对 Issues 发空数组。
 
 ## 4. 补充检查
@@ -238,9 +245,9 @@
 
 实车和桌面蓝方均可[按住 Back 寻路](#动态寻路)。锁轮优先。Back 和任一对位或保向同时按下会取消辅助。平移原始合量超过 0.25 或转向绝对值超过 0.15 时驾驶员接管。断连、换模式或起步未停稳都要松开再按。
 
-锁轮、接管、失效或高优先级辅助退出后，松开所有辅助键再重按。平移始终按联盟视角，Start 和 LB 不改变参考。`teleop` 在转向和重连后复查同向推杆的实际场地位移。蓝方[练习目标](../../src/main/java/frc/robot/field/FieldConstants.java)为 (3 m, 3 m, 0°)，红方按场地换边。仅在已确认净空的区域使用。详见[对位目标和接管条件](coordinates-config.md#驾驶辅助的目标坐标)。
+锁轮、接管、失效或高优先级辅助退出后，松开所有辅助键再重按。平移始终按联盟视角，Start 和 LB 不改变参考。`teleop` 在转向和重连后复查同向推杆的实际场地位移。蓝方[练习目标](../../src/main/java/frc/robot/field/FieldConstants.java)为 (5.259 m, 1.0215 m, 180°)，红方按场地换边。仅在已确认净空的区域使用。详见[对位目标和接管条件](coordinates-config.md#驾驶辅助的目标坐标)。
 
-在桌面 SIM 选已知联盟。蓝方从 (2 m, 2 m, 0°) 开始，红方使用对应的换边起点。对位需要 `PoseState.precise()`。观察 `Assist/Stage`、`TargetPose`、`Result`、`OnLine`、`AtGoal`、底盘请求和灯效任务。
+在桌面 SIM 选已知联盟。蓝方从 (6.259 m, 2.0215 m, 180°) 开始，红方使用对应的换边起点。对位需要 `PoseState.precise()`。观察 `Assist/Stage`、`TargetPose`、`Result`、`OnLine`、`AtGoal`、底盘请求和灯效任务。
 
 1. 按住右侧主按钮，先松杆等待到线，再沿目标轴进退。到线可以持续为真，AtGoal 保持假。横向拨杆超过 0.25 应交还底盘并释放辅助灯效。继续按住不得自动重启。
 2. 全部松开后按住左侧主按钮。观察接近点、最终点只切换一次，进入最终容差并稳定后才有到位灯。到位后重新按下不会退向接近点。

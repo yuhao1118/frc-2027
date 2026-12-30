@@ -1,4 +1,4 @@
-// 依据蓝方坐标在同一处定义碰撞实体和 AdvantageScope 轮廓。
+// 依据场地中心坐标在同一处定义碰撞实体和 AdvantageScope 轮廓。
 // 标线只绘制，直坡单独登记以承载车轮和车底。所有摆位按旋转后的完整保险杠检查。
 package layout;
 
@@ -28,10 +28,10 @@ public final class ArenaLayout {
   }
 
   public void perimeter() {
-    arena.box("West", new Pose(-.1, width / 2, 0), .2, width + .4);
-    arena.box("East", new Pose(length + .1, width / 2, 0), .2, width + .4);
-    arena.box("South", new Pose(length / 2, -.1, 0), length, .2);
-    arena.box("North", new Pose(length / 2, width + .1, 0), length, .2);
+    arena.box("West", new Pose(length / 2 + .1, 0, 0), .2, width + .4);
+    arena.box("East", new Pose(-length / 2 - .1, 0, 0), .2, width + .4);
+    arena.box("South", new Pose(0, width / 2 + .1, 0), length, .2);
+    arena.box("North", new Pose(0, -width / 2 - .1, 0), length, .2);
   }
 
   public void ramp(String name, Ramp ramp) {
@@ -64,17 +64,14 @@ public final class ArenaLayout {
         bumperWidth);
 
     for (var corner : outline(bumperLength, bumperWidth, start)) {
-      if (corner.getX() <= 0
-          || corner.getX() >= length
-          || corner.getY() <= 0
-          || corner.getY() >= width) {
+      if (Math.abs(corner.getX()) >= length / 2 || Math.abs(corner.getY()) >= width / 2) {
         throw new IllegalArgumentException("保险杠超出场地 " + corner);
       }
     }
   }
 
   public Translation2d[] boundary() {
-    return rect(0, 0, length, width);
+    return rect(-length / 2, -width / 2, length / 2, width / 2);
   }
 
   public List<Translation2d[]> solids() {

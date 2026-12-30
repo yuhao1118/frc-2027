@@ -16,6 +16,8 @@ import org.junit.jupiter.api.*;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.system.Timer;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 
 class PowerManagerTest {
   private final PowerState state = new PowerState();
@@ -35,6 +37,7 @@ class PowerManagerTest {
   @BeforeAll
   static void init() {
     assertTrue(HAL.initialize());
+    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   @BeforeEach

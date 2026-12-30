@@ -32,18 +32,23 @@ class SimDriver2027Test {
   void prepare() {
     assertTrue(HAL.initialize());
     DriverStationSim.resetData();
-    DriverStationBackend.addOpMode(RobotMode.TELEOPERATED, "Drive");
-    DriverStationBackend.addOpMode(RobotMode.UTILITY, "Calibrate");
-    DriverStationBackend.publishOpModes();
-    DriverStationBackend.observeUserProgramStarting();
+    DriverStationJNI.setOpModeOptions(
+        new OpModeOption[] {
+          option(RobotMode.TELEOPERATED, "Drive"), option(RobotMode.UTILITY, "Calibrate")
+        });
+    RobotState.observeUserProgramStarting();
     driver = new SimDriver2027();
+  }
+
+  private static OpModeOption option(RobotMode mode, String name) {
+    return new OpModeOption(OpModeOption.makeId(mode, name.hashCode()), name, "", "", 0, 0);
   }
 
   @AfterEach
   void reset() {
     driver.detach();
     DriverStationBackend.refreshData();
-    DriverStationBackend.clearOpModes();
+    DriverStationJNI.setOpModeOptions(new OpModeOption[0]);
     DriverStationSim.resetData();
   }
 
@@ -224,8 +229,10 @@ class SimDriver2027Test {
 
   @Test
   void utilityAndAutoWithTheSameNameHaveIndependentIds() {
-    DriverStationBackend.addOpMode(RobotMode.AUTONOMOUS, "Calibrate");
-    DriverStationBackend.publishOpModes();
+    DriverStationJNI.setOpModeOptions(
+        new OpModeOption[] {
+          option(RobotMode.UTILITY, "Calibrate"), option(RobotMode.AUTONOMOUS, "Calibrate")
+        });
 
     driver.select(Station.BLUE, Mode.AUTO, "Calibrate");
     sendAndRefresh(false);

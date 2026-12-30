@@ -4,7 +4,6 @@ package frc.robot.field;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import choreo.trajectory.SwerveSample;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import frc.robot.field.FieldAssembly.Startup;
@@ -17,9 +16,7 @@ import org.littletonrobotics.junction.LogTable;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.Field.OriginPosition;
 import org.wpilib.fields.Fields;
-import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
-import org.wpilib.math.geometry.Rotation2d;
 
 class FieldStartupTest {
   @Test
@@ -58,7 +55,7 @@ class FieldStartupTest {
     source.read(FieldDefinition.forWorld("practice"));
     var table = new LogTable(0);
     source.toLog(table);
-    var json = table.get("Definition", "").replace("\"x\": 7.9", "\"x\": 7.8");
+    var json = table.get("Definition", "").replace("\"x\": 0.359", "\"x\": 0.459");
     table.put("Definition", json);
 
     var replay = new Startup();
@@ -66,8 +63,8 @@ class FieldStartupTest {
     var copy = new LogTable(1);
     replay.toLog(copy);
     assertEquals(json, copy.get("Definition", ""));
-    assertEquals(7.9, source.field.getTagPose(3).orElseThrow().getX());
-    assertEquals(7.8, replay.field.getTagPose(3).orElseThrow().getX());
+    assertEquals(.359, source.field.getTagPose(3).orElseThrow().getX());
+    assertEquals(.459, replay.field.getTagPose(3).orElseThrow().getX());
   }
 
   @Test
@@ -113,70 +110,17 @@ class FieldStartupTest {
   }
 
   @Test
-  void historicalLayoutsRestoreTheRobotAndWheelForcesAcrossBothSides() {
-    var blue =
-        new SwerveSample(
-            1, 2, 1, .4, 2, 3, .7, 4, 5, .6, new double[] {1, 2, 3, 4}, new double[] {5, 6, 7, 8});
-
-    for (var season :
-        List.of(
-            Fields.FRC_2024_CRESCENDO,
-            Fields.FRC_2025_REEFSCAPE_WELDED,
-            Fields.FRC_2026_REBUILT_WELDED)) {
-      var definition = FieldDefinition.forWorld(season.season);
-      assertEquals(season.name(), definition.layoutId());
-
-      var field = NavigationFixture.layout(season.season).field();
-      var red = blue.flipped();
-      var preview = FieldTransforms.forAlliance(blue.getPose(), true);
-
-      assertEquals(field.getFieldLength() - 2, red.x, 1e-9);
-      assertEquals(preview, red.getPose());
-      assertEquals(-2, red.vx, 1e-9);
-
-      if (season == Fields.FRC_2024_CRESCENDO) {
-        assertEquals(1, red.y, 1e-9);
-        assertEquals(3, red.vy, 1e-9);
-        assertEquals(-.7, red.omega, 1e-9);
-        assertEquals(Math.PI - .4, preview.getRotation().getRadians(), 1e-9);
-        assertArrayEquals(new double[] {-2, -1, -4, -3}, red.moduleForcesX());
-        assertArrayEquals(new double[] {6, 5, 8, 7}, red.moduleForcesY());
-      } else {
-        assertEquals(field.getFieldWidth() - 1, red.y, 1e-9);
-        assertEquals(-3, red.vy, 1e-9);
-        assertEquals(.7, red.omega, 1e-9);
-        assertEquals(
-            0, preview.getRotation().minus(new Rotation2d(.4 + Math.PI)).getRadians(), 1e-9);
-        assertArrayEquals(new double[] {-1, -2, -3, -4}, red.moduleForcesX());
-        assertArrayEquals(new double[] {-5, -6, -7, -8}, red.moduleForcesY());
-      }
-
-      var restored = red.flipped();
-
-      assertEquals(blue.getPose(), restored.getPose());
-      assertArrayEquals(blue.moduleForcesX(), restored.moduleForcesX());
-      assertArrayEquals(blue.moduleForcesY(), restored.moduleForcesY());
-    }
-  }
-
-  @Test
-  void practiceUsesBlueCoordinatesAndRotatesAroundFieldCenter() {
+  void practiceTagsFaceIntoTheCenteredField() {
     var field = NavigationFixture.practiceLayout().field();
-
     assertEquals(14, field.getTags().size());
     assertEquals(16.518, field.getFieldLength());
     assertEquals(8.043, field.getFieldWidth());
-
     var post = field.getTagPose(3).orElseThrow();
-
-    assertEquals(7.9, post.getX());
-    assertEquals(3.35, post.getY());
+    assertEquals(.359, post.getX());
+    assertEquals(.6715, post.getY());
     assertEquals(.9, post.getZ());
-    assertEquals(Math.PI, post.getRotation().getZ(), 1e-9);
-
-    var red = FieldTransforms.forAlliance(new Pose2d(2, 1, Rotation2d.ZERO), true);
-
-    assertEquals(14.518, red.getX(), 1e-8);
-    assertEquals(7.043, red.getY(), 1e-8);
+    assertEquals(0, post.getRotation().getZ(), 1e-9);
+    assertEquals(8.259, field.getTagPose(1).orElseThrow().getX());
+    assertEquals(Math.PI, field.getTagPose(1).orElseThrow().getRotation().getZ(), 1e-9);
   }
 }

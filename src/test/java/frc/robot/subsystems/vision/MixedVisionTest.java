@@ -4,7 +4,6 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.limelightvision.Limelight;
 import frc.robot.Constants.Mode;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
@@ -26,6 +25,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.photonvision.PhotonCamera;
+import org.wpilib.drivers.vision.limelight.Limelight;
 import org.wpilib.fields.Field;
 import org.wpilib.fields.FieldTag;
 import org.wpilib.hardware.hal.HAL;
@@ -36,6 +36,8 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 import photonvision.PhotonCameraRig;
 
 class MixedVisionTest {
@@ -60,6 +62,7 @@ class MixedVisionTest {
   @BeforeAll
   static void setup() {
     assertTrue(HAL.initialize());
+    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   @Tag("vision")
@@ -138,7 +141,7 @@ class MixedVisionTest {
         var photons = new PhotonCameraRig(field);
         var lights = new LimelightCameraRig(field)) {
       photons.add(photon, MOUNT, VisionRig.properties(), 78, false, 6, t -> false, q -> {});
-      lights.add(device, MOUNT, 79);
+      lights.add(device.getName(), MOUNT, 79);
       var raised = new Pose3d(2, 2, .11, new Rotation3d(0, Math.toRadians(-8), 0));
 
       for (var robot : List.of(new Pose3d(START), raised)) {

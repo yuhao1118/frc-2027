@@ -14,9 +14,9 @@ CombatA 已迁移 2026 旧车参数；CombatB 与 A 同型，`swerve-b.json` 与
 | 质量、惯量、摩擦、驾驶限制与标定状态 | DriveConfig 的 A/B 工厂 | PathPlanner、SIM 模型和装配层读取普通 Java 数据 |
 | 轮径、传动、耦合、模块位置与模块极速 | 官方 SwerveModuleConstants | DriveConfig 只读取并投影，不再重建硬件配置 |
 | 相机与灯带 | VisionConfig、LightsConfig | 各模块 Assembly 按模式与标定状态创建 IO |
-| 路线模型与路点 | 官方 Choreo 项目 | 保存 v3 编辑点和约束，运行时按实测起点规划 |
+| 练习目标与通过条件 | [自动任务](../../src/main/java/frc/robot/opmode/auto/) | 按实测起点跟随 PathPlanner 原生路径图 |
 
-例如 A 的轮径改在标准工具输入中，重新生成后同时影响真实轮组与 Java 模型。质量不属于 Phoenix 轮组硬件配置，在 DriveConfig 与 Choreo 模型分别填写。
+例如 A 的轮径改在标准工具输入中，重新生成后同时影响真实轮组与 Java 模型。质量不属于 Phoenix 轮组硬件配置，在 DriveConfig 维护。
 不要增加中间模型 JSON、同步哈希或第二份模拟常量。
 
 ## 2. 接入步骤
@@ -27,7 +27,7 @@ CombatA 已迁移 2026 旧车参数；CombatB 与 A 同型，`swerve-b.json` 与
 | --- | --- | --- |
 | 1 · 测量硬件 | 用 CTRE Tuner 核对设备 ID、总线、编码器零位、反向与电机型号；量轮径、轮组中心位置、质量和惯量 | 将数据填入对应 A/B 标准输入与 Java 模型。保留实际测量记录，未测项不填写为已标定 |
 | 2 · 官方生成 | 在工程根运行下方生成命令；脚本调用官方 corvus，保留原始输出并调整包名和 Commands 资源边界 | 检查对应真实 IO 使用新常量，四轮顺序一致。官方生成结构不手改；标定参数（增益/极速）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。包装不计算动力学或添加资产检查 |
-| 3 · 编辑练习路线 | 用官方 Choreo 打开 [6766 A 项目](../../src/main/deploy/choreo/practice-v3-6766-a.chor)，核对模型、关键点和约束 | 按[部署说明](../../src/main/deploy/README.md)复核方向、经过门和停车。完整赛季路径开题后设计 |
+| 3 · 核对练习路线 | 从 [OpMode](../../src/main/java/frc/robot/opmode/auto/) 查目标和约束 | 按[部署说明](../../src/main/deploy/README.md)复核方向、实际穿越和停车。完整赛季任务开题后设计 |
 | 4 · 编译与验证 | 执行下方标准构建和仿真命令，DS 选择路线；再按实车标定指南安排设备验收 | 普通测试与桌面仿真分别记录结果，真实 CAN、方向、电压与精度需实车证据 |
 
 完整命令在工程根执行，需要 Java 25：
@@ -36,7 +36,7 @@ CombatA 已迁移 2026 旧车参数；CombatB 与 A 同型，`swerve-b.json` 与
 python3 scripts/generate_swerve.py
 ./gradlew spotlessApply
 ./gradlew build
-./gradlew run -Dfrc.sim.pose=2,2,0
+./gradlew run -Dfrc.sim.pose=6.259,2.0215,180
 ```
 
 corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、电流限制、反馈类型和极速示例不等于实测标定。
@@ -72,7 +72,7 @@ Phoenix DAQ 回调[批量刷新原始信号缓存](ctre-motor-best-practices.md#
 
 练习任务在 [Auto](../../src/main/java/frc/robot/opmode/auto/) 组合编辑点和本场几何。新赛季任务按需求在 OpMode 编排，通用规划与跟随接收目标和物理约束。
 
-质量、惯量、轮径、传动或几何变化后，在 Choreo 更新模型，从实测起点重新验证。
+质量、惯量、轮径、传动或几何变化后，检查原生 RobotConfig 和导航约束，从实测起点重新验证。
 原始传感器日志可用于重算定位和控制参数，无法替代参数变化后的真实运动验证。
 
 相关指南：[实车标定](calibration.md) · [调参](tuning.md) · [坐标与参数](../reference/coordinates-config.md) · [CTRE 电机使用手册](ctre-motor-best-practices.md)。

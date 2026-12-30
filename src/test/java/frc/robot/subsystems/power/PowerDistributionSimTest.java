@@ -15,7 +15,7 @@ import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.power.PowerDistribution.ModuleType;
 import org.wpilib.simulation.PDPSim;
-import org.wpilib.simulation.RoboRioSim;
+import org.wpilib.simulation.SystemcoreSim;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
 import wpilib.PowerPanel;
@@ -37,7 +37,7 @@ class PowerDistributionSimTest {
       assertTrue(pdp.getInitialized());
 
       pdp.setVoltage(10.6);
-      RoboRioSim.setVInVoltage(10.45);
+      SystemcoreSim.setVInVoltage(10.45);
       pdp.setCurrent(0, 7.5);
       pdp.setCurrent(15, 14);
       var inputs = new PowerIO.PowerIOInputs();
@@ -49,7 +49,7 @@ class PowerDistributionSimTest {
       assertEquals(21.5, inputs.totalCurrentAmps, 1e-5);
     } finally {
       pdp.resetData();
-      RoboRioSim.setVInVoltage(previous);
+      SystemcoreSim.setVInVoltage(previous);
     }
   }
 
@@ -61,7 +61,7 @@ class PowerDistributionSimTest {
     var pdp = new PDPSim(config.id());
     var bus =
         new PowerBus(Timer::getMonotonicTimestamp, PowerBus.instantaneous(a -> 12 - .02 * a), 5);
-    double original = RoboRioSim.getVInVoltage();
+    double original = SystemcoreSim.getVInVoltage();
 
     try (var io = new PowerIOReal(config);
         var motor = new TalonFX(52, new CANBus())) {
@@ -114,7 +114,7 @@ class PowerDistributionSimTest {
 
       assertEquals(2, pdp.getCurrent(15));
       assertEquals(10, pdp.getVoltage());
-      assertEquals(original, RoboRioSim.getVInVoltage(), 1e-5);
+      assertEquals(original, SystemcoreSim.getVInVoltage(), 1e-5);
     } finally {
       Unmanaged.feedEnable(0);
       pdp.resetData();
@@ -126,7 +126,7 @@ class PowerDistributionSimTest {
     assertTrue(HAL.initialize());
 
     var config = PowerConfig.combatA();
-    double original = RoboRioSim.getVInVoltage();
+    double original = SystemcoreSim.getVInVoltage();
 
     for (double load : new double[] {150, 0}) {
       var bus =
@@ -153,7 +153,7 @@ class PowerDistributionSimTest {
             });
       }
 
-      assertEquals(original, RoboRioSim.getVInVoltage(), .0001);
+      assertEquals(original, SystemcoreSim.getVInVoltage(), .0001);
     }
   }
 }

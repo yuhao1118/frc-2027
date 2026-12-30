@@ -11,8 +11,8 @@ import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.vision.VisionConfig;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.littletonrobotics.junction.LogFileUtil;
 import org.littletonrobotics.junction.LoggedOpModeRobot;
@@ -26,6 +26,7 @@ import org.wpilib.command3.Scheduler;
 import org.wpilib.command3.SchedulerEvent;
 
 public class Robot extends LoggedOpModeRobot {
+  private final Gson gson = new Gson();
   private final RobotContainer container;
   private final List<String> schedulerEvents = new ArrayList<>();
 
@@ -72,11 +73,10 @@ public class Robot extends LoggedOpModeRobot {
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
     Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
     Logger.recordMetadata("DriveControl", "drive=Voltage, steer=Voltage");
-    Logger.recordMetadata("WPILib", "2027.0.0-alpha-8");
+    Logger.recordMetadata("WPILib", "2027.1-1.0-beta");
     Logger.recordMetadata(
-        "CoordinateFrame",
-        "WPILib blue field, X forward, Y left, CCW radians; fixed across alliances");
-    Logger.recordMetadata("Drivetrain", "CTRE corvus 26.70.0 / Phoenix Swerve");
+        "CoordinateFrame", "WPILib field center, +X toward blue, +Y left facing blue, CCW radians");
+    Logger.recordMetadata("Drivetrain", "CTRE corvus 27.0.0 / Phoenix Swerve");
     Logger.recordMetadata(
         "ReplayBoundary", "Raw odometry batches and vision frames; localization recomputed");
   }
@@ -85,14 +85,14 @@ public class Robot extends LoggedOpModeRobot {
   private void configureLogging() {
     switch (Constants.MODE) {
       case COMBAT_A, COMBAT_B -> {
-        Logger.addDataReceiver(new WPILOGWriter("/home/systemcore/logs"));
+        Logger.addDataReceiver(new WPILOGWriter("/home/systemcore/logs").withNoCompression());
         Logger.addDataReceiver(new NT4Publisher());
       }
       case SIM -> {
         Logger.addDataReceiver(
-            new WPILOGWriter(
-                System.getProperty("frc.log", "logs"),
-                WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
+            new WPILOGWriter(System.getProperty("frc.log", "logs"))
+                .withNoCompression()
+                .withAdvantageScopeOpenBehavior(WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
         Logger.addDataReceiver(new NT4Publisher());
       }
       case REPLAY -> {
@@ -100,9 +100,9 @@ public class Robot extends LoggedOpModeRobot {
         String path = LogFileUtil.findReplayLog();
         Logger.setReplaySource(new WPILOGReader(path));
         Logger.addDataReceiver(
-            new WPILOGWriter(
-                LogFileUtil.addPathSuffix(path, "_replayed"),
-                WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
+            new WPILOGWriter(LogFileUtil.addPathSuffix(path, "_replayed"))
+                .withNoCompression()
+                .withAdvantageScopeOpenBehavior(WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
       }
     }
   }
@@ -149,18 +149,13 @@ public class Robot extends LoggedOpModeRobot {
     Logger.recordOutput("Scheduler/Event", event);
     Logger.recordOutput("Scheduler/Requirements", requirements.toArray(String[]::new));
     Logger.recordOutput("Scheduler/Interruptor", interruptor);
-    schedulerEvents.add(
-        new Gson()
-            .toJson(
-                Map.of(
-                    "command",
-                    command.name(),
-                    "event",
-                    event,
-                    "interruptor",
-                    interruptor,
-                    "requirements",
-                    requirements)));
+    // 固定字段顺序，同一事件在两个回放进程中也有相同的 JSON 文本。
+    var entry = new LinkedHashMap<String, Object>();
+    entry.put("command", command.name());
+    entry.put("event", event);
+    entry.put("interruptor", interruptor);
+    entry.put("requirements", requirements);
+    schedulerEvents.add(gson.toJson(entry));
   }
 
   /** 供原生注解 OpMode 注入 Robot 后访问模块能力。 */
@@ -178,7 +173,7 @@ public class Robot extends LoggedOpModeRobot {
   }
 
   @Override
-  public void disabledInit() {
+  public void disabledStart() {
     container.modeChanged();
   }
 

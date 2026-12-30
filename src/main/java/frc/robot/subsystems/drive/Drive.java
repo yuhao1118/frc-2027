@@ -3,7 +3,12 @@
 package frc.robot.subsystems.drive;
 
 import com.pathplanner.lib.config.ModuleConfig;
+import com.pathplanner.lib.config.PIDConstants;
+import com.pathplanner.lib.config.PathFollowerGains;
 import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.controllers.PathEvents;
+import com.pathplanner.lib.controllers.PathFollower;
+import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.util.DriveFeedforwards;
 import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
@@ -17,16 +22,22 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
+import java.util.function.Predicate;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.math.geometry.*;
 import org.wpilib.math.kinematics.*;
 import org.wpilib.math.system.DCMotor;
+import org.wpilib.tunable.TunableDouble;
+import org.wpilib.tunable.Tunables;
 import org.wpilib.util.Alert;
 
 /** 唯一底盘资源：读输入、维护位姿估计、发布轮组目标；命令通过这里请求运动，位姿的读取由 PoseState 提供。 */
 public final class Drive implements Mechanism, AutoCloseable {
+  // 转弯时要同时改变轮速与舵角。仿真绕障用保守制动预算，实车待复核。手动驾驶不受影响。
+  private static final double FOLLOWER_BRAKING_MPS2 = 4.0;
+
   // 与 DriveIOInputs 供电数组同序，先行走再转向。
   private static final List<String> MOTOR_NAMES =
       List.of(
@@ -47,7 +58,10 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   private final BooleanSupplier disabled;
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
+  private final RobotConfig robotConfig;
   private final SwerveSetpointGenerator generator;
+  private final TunableDouble translationKp;
+  private final TunableDouble headingKp;
   private final Alert fault =
       new Alert(
           "Drive",
@@ -81,23 +95,70 @@ public final class Drive implements Mechanism, AutoCloseable {
 
     // generator 与物理导出共用模型，模块配置保持每台底盘独立。
     var model = config.drive();
-    generator = new SwerveSetpointGenerator(robotConfig(model), model.maxSteerRate());
+    robotConfig = robotConfig(model);
+    generator = new SwerveSetpointGenerator(robotConfig, model.maxSteerRate());
+    translationKp = Tunables.addDouble("Pathfinding/KpXy", 5);
+    headingKp = Tunables.addDouble("Pathfinding/KpHeading", 5);
   }
 
-  /** 轨迹时间参数化与轮组目标生成使用同一车模，轮力只由后者输出。 */
+  /** 跟随与轮组生成共用此车模。按 12 V 标定轮速反推新接口要求的摩擦电流。 */
   public static RobotConfig robotConfig(DriveModel model) {
-    var motor = DCMotor.getKrakenX60Foc(1);
+    var motor = DCMotor.getKrakenX60Foc(1).withReduction(model.driveRatio());
+    double wheelRate = model.maxModuleVelocity() / model.wheelRadiusMeters();
+    double frictionCurrent =
+        Math.clamp(motor.getCurrent(wheelRate, 12), 0, model.slipCurrentAmps());
     var module =
         new ModuleConfig(
             model.wheelRadiusMeters(),
-            model.maxModuleVelocity(),
             model.friction(),
             motor,
-            model.driveRatio(),
             model.slipCurrentAmps(),
-            1);
+            frictionCurrent);
     return new RobotConfig(
         model.massKg(), model.inertiaKgMetersSquared(), module, model.moduleTranslations());
+  }
+
+  public RobotConfig robotConfig() {
+    return robotConfig;
+  }
+
+  /** 命令只在启动时取一次。调参输入由 AdvantageKit 原生 Tunable 后端记录和恢复。 */
+  public Optional<PathFollowerGains> followerGains() {
+    double xy = translationKp.get();
+    double heading = headingKp.get();
+    Logger.recordOutput("Pathfinding/KpXy", xy);
+    Logger.recordOutput("Pathfinding/KpHeading", heading);
+    if (!(xy > 0 && heading > 0 && Double.isFinite(xy) && Double.isFinite(heading))) {
+      return Optional.empty();
+    }
+    return Optional.of(
+        new PathFollowerGains(
+            new PIDConstants(xy, 0, 0),
+            PathFollowerGains.DEFAULT.crossTrack(),
+            new PIDConstants(heading, 0, 0)));
+  }
+
+  /** 三种追点命令共用本车实测初态、制动能力和轮组参数。路径、条件与事件由调用者决定。 */
+  public PathFollower newFollower(
+      PathPlannerPath path,
+      PathFollowerGains gains,
+      Predicate<String> condition,
+      PathEvents events) {
+    return new PathFollower(
+        path,
+        poseState.getPose(),
+        poseState.getVelocity(),
+        condition,
+        events,
+        gains,
+        Constants.LOOP_PERIOD_SECONDS,
+        Math.min(FOLLOWER_BRAKING_MPS2, robotConfig.maxBrakingAcceleration()),
+        robotConfig.moduleConfig,
+        config.drive().maxSteerRate());
+  }
+
+  public PathFollower newFollower(PathPlannerPath path, PathFollowerGains gains) {
+    return newFollower(path, gains, ignored -> false, new PathEvents(ignored -> {}));
   }
 
   public List<String> limitReadIssues() {
@@ -152,6 +213,10 @@ public final class Drive implements Mechanism, AutoCloseable {
     }
 
     return false;
+  }
+
+  public static boolean finite(ChassisVelocities speed) {
+    return Double.isFinite(Math.hypot(speed.vx, speed.vy)) && Double.isFinite(speed.omega);
   }
 
   public void runVelocity(ChassisVelocities requested) {
@@ -326,6 +391,8 @@ public final class Drive implements Mechanism, AutoCloseable {
   @Override
   public void close() {
     stop();
+    translationKp.close();
+    headingKp.close();
     fault.close();
     io.close();
   }

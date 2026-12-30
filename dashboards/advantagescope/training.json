@@ -397,7 +397,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "/RealOutputs/Pathfinding/Trajectory",
+                    "logKey": "/RealOutputs/Pathfinding/Route",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -470,6 +470,26 @@
                       "color": "#ff0000",
                       "size": "bold"
                     }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Pathfinding/GoalPose",
+                    "logType": "Pose2d",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff8c00",
+                      "position": "center"
+                    }
+                  },
+                  {
+                    "type": "cone",
+                    "logKey": "/RealOutputs/Pathfinding/ResolvedGoal",
+                    "logType": "Pose2d[]",
+                    "visible": true,
+                    "options": {
+                      "color": "#ff00ff",
+                      "position": "center"
+                    }
                   }
                 ],
                 "game": "FRC:6766 Training"
@@ -509,6 +529,9 @@
                 "/RealOutputs/Pathfinding/Source",
                 "/RealOutputs/Pathfinding/Passed",
                 "/RealOutputs/Pathfinding/Result",
+                "/RealOutputs/Pathfinding/Reason",
+                "/RealOutputs/Pathfinding/StableSeconds",
+                "/RealOutputs/Pathfinding/Replans",
                 "/RealOutputs/Pathfinding/Stage",
                 "/RealOutputs/Simulation/Physics/DroppedSeconds",
                 "/RealOutputs/Simulation/Physics/Overflow"

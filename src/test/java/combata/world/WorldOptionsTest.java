@@ -41,7 +41,7 @@ class WorldOptionsTest {
         }
 
         Runnable sprint =
-            () -> layout.checkStart("sprint", new Pose2d(5.07, 1, Rotation2d.ZERO), .1, .1);
+            () -> layout.checkStart("sprint", new Pose2d(3.189, 3.0215, Rotation2d.PI), .1, .1);
 
         if (blocked) {
           assertThrows(IllegalArgumentException.class, sprint::run);
@@ -90,10 +90,10 @@ class WorldOptionsTest {
   void pathfindingStartsAtTheSelectedWorldsDefaultPose() {
     var props = new Properties();
     var practice = WorldOptions.parse(Exercise.PATHFIND, props, PRACTICE);
-    assertEquals(new Pose2d(5, 4, Rotation2d.ZERO), practice.initialPose());
+    assertEquals(new Pose2d(3.259, .0215, Rotation2d.PI), practice.initialPose());
     assertEquals(14, practice.definition().loadField().getTags().size());
     assertEquals(
-        new Pose2d(1.2, 4, Rotation2d.ZERO),
+        new Pose2d(7.059, .0215, Rotation2d.PI),
         WorldOptions.parse(Exercise.THREE_POST, props, PRACTICE).initialPose());
 
     for (var expected :
@@ -105,7 +105,11 @@ class WorldOptionsTest {
       var options = WorldOptions.parse(Exercise.PATHFIND, props, definition);
 
       assertEquals(expected.name(), options.definition().layoutId());
-      assertEquals(new Pose2d(2.25, 4.05, Rotation2d.ZERO), options.initialPose());
+      var field = expected.loadField();
+      assertEquals(
+          new Pose2d(
+              field.getFieldLength() / 2 - 2.25, field.getFieldWidth() / 2 - 4.05, Rotation2d.PI),
+          options.initialPose());
       assertEquals(
           options.initialPose(),
           WorldOptions.parse(Exercise.THREE_POST, props, definition).initialPose());
@@ -229,15 +233,15 @@ class WorldOptionsTest {
 
     for (String pose :
         new String[] {
-          ".53,1,45",
-          "8,4,45",
-          "11.5,4,45",
-          "13.5,4,0",
-          "8,2.65,0",
+          "7.729,3.0215,-135",
+          "0.259,0.0215,-135",
+          "-3.241,0.0215,-135",
+          "-5.241,0.0215,180",
+          "0.259,1.3715,180",
           "NaN,2,0",
           "0,0,0,",
           "2,2,Infinity",
-          "25,4,0"
+          "-16.741,0.0215,180"
         }) {
       var properties = new Properties();
       properties.setProperty("frc.sim.pose", pose);
@@ -248,7 +252,14 @@ class WorldOptionsTest {
           pose);
     }
 
-    for (String pose : new String[] {"11.5,4,0", "8,2.3,90", "8,5.7,180", "2,2,0", "15.2,4,45"}) {
+    for (String pose :
+        new String[] {
+          "-3.241,0.0215,180",
+          "0.259,1.7215,-90",
+          "0.259,-1.6785,0",
+          "6.259,2.0215,180",
+          "-6.941,0.0215,-135"
+        }) {
       var properties = new Properties();
       properties.setProperty("frc.sim.pose", pose);
       place(WorldOptions.parse(Exercise.MANUAL, properties, PRACTICE));

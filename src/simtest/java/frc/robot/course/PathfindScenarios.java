@@ -23,6 +23,7 @@ import sim.SimDriver.Station;
 
 public final class PathfindScenarios {
   static final String OPTION = "practice-pathfind";
+  static final String CYCLE = "practice-cycle";
   static final String THREE_POST = "practice-three-post";
   private static final GamepadState CENTER = GamepadState.xbox();
   private static final GamepadState HELD = CENTER.press(BACK);
@@ -41,6 +42,8 @@ public final class PathfindScenarios {
     s.select(Mode.AUTO, THREE_POST);
     s.waitFor("显示三桩", () -> THREE_POST.equals(s.output("Pathfinding/Name")));
 
+    s.select(Mode.AUTO, CYCLE);
+    s.waitFor("显示机构联动工位", () -> CYCLE.equals(s.output("Pathfinding/Name")));
     s.detach();
     restore(s, "missing-auto");
     s.select(Mode.AUTO, OPTION);
@@ -79,7 +82,7 @@ public final class PathfindScenarios {
             .filter(o -> o.getMode() == RobotMode.UTILITY)
             .map(o -> o.name)
             .collect(Collectors.toSet());
-    var expectedAutos = Set.of(OPTION, THREE_POST);
+    var expectedAutos = Set.of(OPTION, THREE_POST, CYCLE);
 
     var expectedTools =
         Set.of(
@@ -124,13 +127,12 @@ public final class PathfindScenarios {
     s.select(Mode.AUTO, THREE_POST);
     s.reportOnTimeout(
         "Pathfinding/MapError",
-        "Pathfinding/InvalidTask/practice-three-post",
         "Pathfinding/Result",
         "Pathfinding/Stage",
         "RobotState/Pose/Quality",
-        "Pathfinding/GenerationError");
+        "Pathfinding/Reason");
     s.hold("相机和设备预热", CENTER, .75);
-    // 确认定位后照常尝试启动。门落在禁行格时，也要验到任务拒动与停车。
+    // 确认定位后照常尝试启动。目标不可通行时，也要验证停止。
     s.waitFor("已取得场地定位", pose::precise, () -> 5);
     s.enable();
   }
@@ -146,7 +148,7 @@ public final class PathfindScenarios {
     var start = WorldOptions.read(Exercise.THREE_POST).initialPose();
     startThreePost(s, pose);
     s.waitFor(
-        "第八门后正在转向",
+        "第八点后正在转向",
         () ->
             s.integer("Pathfinding/Passed") >= 8
                 && s.output("Pathfinding/Stage").equals("FOLLOWING")
@@ -190,8 +192,7 @@ public final class PathfindScenarios {
 
     if (distance > .004) {
       double magnitude = .08 + Math.min(.34, .68 * Math.sqrt(distance));
-      pad =
-          pad.leftStick(-error.getY() / distance * magnitude, -error.getX() / distance * magnitude);
+      pad = pad.leftStick(error.getY() / distance * magnitude, error.getX() / distance * magnitude);
     }
 
     double turn = goal.getRotation().minus(current.getRotation()).getRadians();
@@ -208,7 +209,7 @@ public final class PathfindScenarios {
     s.reportOnTimeout(
         "Pathfinding/MapError",
         "Pathfinding/Stage",
-        "Pathfinding/GenerationError",
+        "Pathfinding/Reason",
         "Pathfinding/Result",
         "RobotState/Pose/Quality");
 
@@ -263,6 +264,34 @@ public final class PathfindScenarios {
       s.hold("保持 Back 验证单次执行", HELD, .72);
       s.hold("松开 Back", CENTER, .12);
       s.hold("恢复驾驶", CENTER.leftStick(0, .35), .20);
+    }
+  }
+
+  public static void cycle(SimSession s, PoseState pose) {
+    var options = WorldOptions.read(Exercise.PATHFIND);
+    s.reportOnTimeout(
+        "PracticeCycle/Stage",
+        "PracticeCycle/Result",
+        "Pathfinding/Reason",
+        "Superstructure/RequestStatus",
+        "Elevator/FaultReason");
+    s.select(Mode.AUTO, CYCLE);
+    s.hold("等待设备与相机预热", CENTER, .75);
+    s.waitFor("取得场地基准", pose::precise, () -> 5);
+    s.enable();
+    switch (options.condition()) {
+      case "cancel" -> s.waitFor("行驶中取消", () -> s.output("Pathfinding/Stage").equals("FOLLOWING"));
+      case "settling" ->
+          s.waitFor("停车确认时取消", () -> s.output("Pathfinding/Stage").equals("SETTLING"), () -> 15);
+      default -> {
+        s.waitFor(
+            "结束联动",
+            () ->
+                !s.output("PracticeCycle/Result").isEmpty()
+                    && !s.output("PracticeCycle/Result").equals("RUNNING"),
+            () -> 25);
+        s.hold("观察退出", CENTER, .75);
+      }
     }
   }
 

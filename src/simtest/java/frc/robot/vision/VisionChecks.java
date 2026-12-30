@@ -32,8 +32,8 @@ public final class VisionChecks {
     int stopped = find(active, brake, "实测停车", f -> f.modelSpeed() < .05);
     var turn = ArenaChecks.truth(active.get(reverse));
     var endpoint = ArenaChecks.truth(active.get(stopped));
-    double out = turn.getX() - ArenaChecks.truth(active.get(forward)).getX();
-    double back = turn.getX() - endpoint.getX();
+    double out = ArenaChecks.truth(active.get(forward)).getX() - turn.getX();
+    double back = endpoint.getX() - turn.getX();
 
     assertTrue(out > .5 && back > .5, "双向行程不足");
     assertTrue(active.get(reverse).modelSpeed() < .10);

@@ -82,7 +82,7 @@ public final class CalibrationChecks {
         assertTrue(offset.getTranslation().getNorm() < .1);
       }
 
-      long elapsed = f.data().getTimestamp() - frames.getFirst().data().getTimestamp();
+      long elapsed = f.data().getTimestampNanos() - frames.getFirst().data().getTimestampNanos();
       worstAge = Math.max(worstAge, checkMeasurements(f, elapsed));
       var currents = f.numbers("Drive/State/TorqueCurrentAmps");
 
@@ -133,12 +133,12 @@ public final class CalibrationChecks {
         if (!settled(f, degrees[step])) {
           settledSince = -1;
         } else if (settledSince < 0) {
-          settledSince = f.data().getTimestamp();
+          settledSince = f.data().getTimestampNanos();
         }
       }
 
       assertTrue(settledSince >= 0, "定角第 " + step + " 步缺失或结束时未到位");
-      long held = frames.get(i - 1).data().getTimestamp() - settledSince;
+      long held = frames.get(i - 1).data().getTimestampNanos() - settledSince;
       assertTrue(held >= 150_000_000L, "定角第 " + step + " 步仅连续到位 " + held + " ns");
     }
 
@@ -201,7 +201,7 @@ public final class CalibrationChecks {
       double speed = direction * velocity.toRobotRelative(start.getRotation()).vx;
 
       if (request == direction && speed >= .9 && speed <= 1.1) {
-        long now = f.data().getTimestamp();
+        long now = f.data().getTimestampNanos();
 
         if (steadySince < 0) {
           steadySince = now;

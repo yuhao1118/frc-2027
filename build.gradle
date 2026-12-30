@@ -1,7 +1,7 @@
 plugins {
     id "java"
     id "application"
-    id "org.wpilib.GradleRIO" version "2027.0.0-alpha-8"
+    id "org.wpilib.GradleRIO" version "2027.1-1.0-beta"
     id "com.diffplug.spotless" version "8.6.0"
 }
 
@@ -36,16 +36,14 @@ def stageDeploy = tasks.register('stageDeploy', Sync) {
         into 'pathplanner'
     }
     from('src/main/fieldmap/PathPlanner-License.txt') { into 'pathplanner' }
-
-    from('src/main/deploy') { include 'choreo/practice-three-post.traj' }
 }
 def deployedFiles = files(stageDeploy).asFileTree
 
-// Define my targets (SystemCore) and artifacts (deployable files)
+// Define my targets (Systemcore) and artifacts (deployable files)
 // This is added by GradleRIO's backing project DeployUtils.
 deploy {
     targets {
-        systemcore(getTargetTypeClass('SystemCore')) {
+        systemcore(getTargetTypeClass('Systemcore')) {
             // Team number is loaded either from the .wpilib/wpilib_preferences.json
             // or from command line. If not found an exception will be thrown.
             // You can use getTeamOrDefault(team) instead of getTeamNumber if you
@@ -88,8 +86,16 @@ task(replayWatch, type: JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
 }
 
-// Defining my dependencies. In this case, WPILib (+ friends), and vendor libraries.
-// Also defines JUnit 5.
+// 开发构建未发布到稳定 Maven 源，只锁定 PathPlanner 的两份官方 Java 包。
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven { url = uri('third_party/pathplanner/maven') }
+        }
+        filter { includeGroup 'com.pathplanner.lib' }
+    }
+}
+
 dependencies {
     annotationProcessor wpi.java.deps.wpilibAnnotations()
     implementation wpi.java.deps.wpilib()
@@ -115,7 +121,7 @@ dependencies {
 
     def akitJson = new groovy.json.JsonSlurper().parseText(
             new File(projectDir.getAbsolutePath() + "/vendordeps/AdvantageKit.json").text)
-    annotationProcessor "org.littletonrobotics.akit:akit-autolog:$akitJson.version"
+    annotationProcessor "org.littletonrobotics.akit:akit-processor:$akitJson.version"
 }
 
 // 只筛两个普通 test。未标记的方法默认必跑，驾驶站输入和整车场景始终独立执行。
@@ -167,13 +173,13 @@ allprojects {
     }
 }
 
-// Choreo 固定从工作目录下的 deploy 读取。测试数据仅放进隔离工作目录。
+// 测试使用隔离的场地原图和当次部署文件。
 def testWorkspace = layout.buildDirectory.dir('test-work')
 def stageTestFiles = tasks.register('stageTestFiles', Sync) {
     into testWorkspace
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from('src/main') {
-        include 'deploy/choreo/practice-three-post.traj', 'fieldmap/**'
+        include 'fieldmap/**'
         into 'src/main'
     }
     from(stageDeploy) { into "build/run/$world/src/main/deploy" }
@@ -248,7 +254,8 @@ jar {
     }
     from(fieldDir) { into "backup/src/main/fieldmap/$world" }
     from('vendordeps') { into 'backup/vendordeps' }
-    from('build.gradle') { into 'backup' }
+    from('third_party/pathplanner') { into 'backup/third_party/pathplanner' }
+    from(['build.gradle', 'settings.gradle']) { into 'backup' }
 }
 
 // Configure string concat to always inline compile

@@ -1,14 +1,14 @@
-// 每周期排空一次 LimelightLib 2 队列，连接、显示和定位使用同一批读取。
+// 每周期排空一次 WPILib Limelight 队列，连接、显示和定位使用同一批读取。
 // 只读设备结果，场地图与安装参数由实车设备配置。仿真复用本读取端。
 package frc.robot.subsystems.vision.limelight;
 
-import com.limelightvision.Limelight;
-import com.limelightvision.LimelightResults;
 import frc.robot.field.FieldGeometry;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionIO;
 import java.util.Arrays;
 import java.util.Set;
+import org.wpilib.drivers.vision.limelight.Limelight;
+import org.wpilib.drivers.vision.limelight.LimelightResults;
 import org.wpilib.fields.Field;
 
 public final class VisionIOLimelight implements VisionIO {

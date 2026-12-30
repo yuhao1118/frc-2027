@@ -22,7 +22,7 @@ class ImpactCarTest {
   void pushBrakesAtTheDeadlineAndRestartStartsANewRun() {
     try (var arena = practice()) {
       var spec = ChassisAssembly.nominal(DriveConfig.combatA());
-      var body = arena.car("ImpactCar", spec, new Pose(7.5, 7.15, 0));
+      var body = arena.car("ImpactCar", spec, new Pose(.759, -3.1285, Math.PI));
       var car = new ImpactCar(body, spec, ImpactCar.Trial.PUSH);
 
       arena.start();
@@ -33,7 +33,7 @@ class ImpactCarTest {
         var frame = car.afterStep();
 
         if (i == 1599 || i == 1602) {
-          assertEquals(3, frame.request().getX());
+          assertEquals(-3, frame.request().getX());
         }
 
         if (i == 1600 || i == 1601) {
@@ -59,10 +59,11 @@ class ImpactCarTest {
       double y = Obstacles.BUMP.y();
 
       assertThrows(
-          IllegalArgumentException.class, () -> arena.car("Blocked", spec, new Pose(11, y, 0)));
+          IllegalArgumentException.class,
+          () -> arena.car("Blocked", spec, new Pose(-2.741, y, Math.PI)));
 
-      var passive = arena.car("Parked", spec, new Pose(10.96, y, 0));
-      arena.car("Pusher", spec, new Pose(9.85, y, 0), new Velocity(3.4, 0, 0));
+      var passive = arena.car("Parked", spec, new Pose(-2.701, y, Math.PI));
+      arena.car("Pusher", spec, new Pose(-1.591, y, Math.PI), new Velocity(-3.4, 0, 0));
       boolean pushed = false;
 
       while (arena.time() < 1.0) {

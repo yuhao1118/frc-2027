@@ -61,7 +61,7 @@ public class DriveIOPhoenix implements DriveIO {
   DriveIOPhoenix(
       TalonFXLimitWriter limitWriter,
       DriveConfig config,
-      SwerveDrivetrainConstants constants,
+      SwerveDrivetrainConstants<?> constants,
       SwerveModuleConstants<?, ?, ?>... modules) {
     this.config = config;
     canBus = constants.Network;
@@ -90,9 +90,9 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   private void configureSignals() {
-    resetCheckers.add(drivetrain.getPigeon2().getResetOccurredChecker());
+    resetCheckers.add(drivetrain.getPigeon().getResetOccurredChecker());
 
-    raw[8] = drivetrain.getPigeon2().getYaw(false);
+    raw[8] = drivetrain.getPigeon().getYaw(false);
 
     for (int i = 0; i < 4; i++) {
       var m = drivetrain.getModule(i);
@@ -211,7 +211,7 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   private void readModuleStatus(DriveIOInputs in) {
-    boolean connected = drivetrain.getPigeon2().isConnected();
+    boolean connected = drivetrain.getPigeon().isConnected();
     boolean reset = false;
 
     for (var checker : resetCheckers) {
@@ -340,10 +340,10 @@ public class DriveIOPhoenix implements DriveIO {
 
   @Override
   public void characterize(double volts, boolean steer) {
-    SwerveRequest request = new SwerveRequest.SysIdSwerveTranslation().withVolts(volts);
+    SwerveRequest request = new SwerveRequest.SysIdSwerveTranslation().withVoltage(volts);
 
     if (steer) {
-      request = new SwerveRequest.SysIdSwerveSteerGains().withVolts(volts);
+      request = new SwerveRequest.SysIdSwerveSteerGains().withVoltage(volts);
     }
 
     drivetrain.setControl(request);

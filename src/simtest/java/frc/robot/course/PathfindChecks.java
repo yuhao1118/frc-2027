@@ -2,7 +2,6 @@
 // 仅从原始整车日志读物理证据。几何判断独立于车上的寻路栅格。
 package frc.robot.course;
 
-import static frc.robot.pathplanning.input.TrajectoryConfig.*;
 import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -10,14 +9,15 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParser;
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
-import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
+import java.awt.geom.Line2D;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
 import org.wpilib.hardware.hal.OpModeOption;
@@ -29,7 +29,11 @@ import org.wpilib.math.geometry.Twist2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class PathfindChecks {
-  // 3 cm 只用于整车日志验收。车上持稳条件见 GatedTrajectoryFollower。
+  // 独立于控制命令，用本次日志检查停车和穿越条件。
+  private static final double SETTLE_STABLE_SECONDS = .10;
+  private static final double SETTLE_ANGLE_RADIANS = Math.toRadians(1.5);
+  private static final double SETTLE_SPEED_METERS_PER_SECOND = .10;
+  private static final double SETTLE_OMEGA_RADIANS_PER_SECOND = .12;
   private static final double POSE_TOLERANCE_METERS = .03;
   private static final String TRUTH = "Simulation/GroundTruth";
   private static final String FUSED = "RobotState/Pose/FusedPose";
@@ -64,181 +68,157 @@ public final class PathfindChecks {
   }
 
   public static void threePost(SimLog run) {
-    // 用日志中的原始网格独立核对门序。不能拿程序自己的 Ready 来决定期望结果。
+    checkAuto(run, PathfindScenarios.THREE_POST, 4);
     var frame = run.before().getLast();
+    checkMap(frame);
     preview(frame, 16);
+    var marks = marks(frame);
+    assertArrayEquals(marks.toArray(Pose2d[]::new), poses(frame, "Waypoints"));
     var occupied = occupiedCells(frame);
-    var gates = editorPoints(frame);
     var blocked = new ArrayList<Integer>();
-
-    for (int i = 0; i < gates.size(); i++) {
-      var p = gates.get(i);
-
-      if (occupied.test(p.getTranslation())) {
+    for (int i = 0; i < marks.size(); i++) {
+      if (occupied.test(marks.get(i).getTranslation())) {
         blocked.add(i + 1);
       }
     }
-
     if (frame.output("Simulation/Run/World").equals("practice")) {
-      assertTrue(blocked.isEmpty(), "练习场的 16 门必须全部可走");
+      assertTrue(blocked.isEmpty(), "训练场的 16 个目标必须全部可走");
     }
-
     if (!blocked.isEmpty()) {
-      assertFalse(occupied.test(frame.pose(FUSED).getTranslation()));
       denied(run, PathfindScenarios.THREE_POST, 4, true);
-      System.out.printf("三桩起点可通行，禁行门 %s，未发速%n", blocked);
+      System.out.printf("本场有不可通行的必经点 %s，已拒绝出发%n", blocked);
       return;
     }
 
-    completedThreePost(run, gates);
+    var frames = run.active();
+    int init = find(frames, 0, "启动三桩", f -> f.event(MULTI, "INITIALIZE"));
+    int end = find(frames, init, "结束三桩", f -> f.event(MULTI, "FINISH"));
+    var moving = frames.subList(init, end + 1);
+    var done = frames.get(end);
+    assertEquals(1, frames.stream().filter(f -> f.event(MULTI, "INITIALIZE")).count());
+    assertEquals(0, moving.getFirst().integer(OUTPUT + "Passed"));
+    assertEquals(
+        "SUCCESS", done.output(PATH + "Result"), done.summary(PATH + "Reason", PATH + "Node"));
+    assertEquals(15, done.integer(OUTPUT + "Passed"));
+    checkMotion(moving, marks.getLast(), false);
+    checkStop(frames, end, marks.getLast(), true);
+    checkNodeSequence(moving);
+    checkVisits(moving, marks);
+    timing(moving);
   }
 
-  // 从编辑文件核对预览里的实际点序。放线检查与年度禁行检查共用这一个来源。
-  private static List<Pose2d> editorPoints(Frame frame) {
-    var source = frame.data().get("Pathfinding/Editor/practice-three-post/Source", "");
-    var params = JsonParser.parseString(source).getAsJsonObject().getAsJsonObject("params");
-    var preview = frame.data().get(OUTPUT + "Waypoints", Pose2d.struct, new Pose2d[0]);
-    var points = new ArrayList<Pose2d>();
-
-    for (var entry : params.getAsJsonArray("waypoints")) {
-      var gate = entry.getAsJsonObject();
-      double x = gate.getAsJsonObject("x").get("val").getAsDouble();
-      double y = gate.getAsJsonObject("y").get("val").getAsDouble();
-      assertTrue(gate.get("fixHeading").getAsBoolean());
-      double angle = gate.getAsJsonObject("heading").get("val").getAsDouble();
-      points.add(new Pose2d(x, y, Rotation2d.fromRadians(angle)));
+  // 独立于 OpMode，从放线点到蓝墙与边线的实际距离计算目标。
+  private static List<Pose2d> marks(Frame frame) {
+    var field =
+        JsonParser.parseString(frame.data().get("Field/Definition", ""))
+            .getAsJsonObject()
+            .getAsJsonObject("field-dimensions");
+    double halfLength = field.get("length").getAsDouble() / 2;
+    double halfWidth = field.get("width").getAsDouble() / 2;
+    double[] x = {1.08, 2, 3, 4, 5, 4, 3, 2, 1.08, 2, 3, 4, 5, 6, 6.92, 6};
+    int[] y = {5, 6, 5, 4, 5, 6, 5, 4, 5, 6, 5, 4, 5, 6, 5, 4};
+    int[] yaw = {-90, 180, 90, 180, -90, 0, 90, 0, -90, 180, 90, 180, -90, 180, 90, 0};
+    var marks = new ArrayList<Pose2d>();
+    for (int i = 0; i < x.length; i++) {
+      marks.add(new Pose2d(halfLength - x[i], halfWidth - y[i], Rotation2d.fromDegrees(yaw[i])));
     }
-
-    assertEquals(16, points.size());
-    assertEquals(points, List.of(preview));
-    return points;
+    return marks;
   }
 
   public static void restarted(SimLog run) {
     checkPose(run.active().getFirst().pose(TRUTH), run.before().getLast().pose(TRUTH));
-    completedThreePost(run, editorPoints(run.before().getLast()));
+    threePost(run);
   }
 
-  private static void completedThreePost(SimLog run, List<Pose2d> marks) {
-    checkAuto(run, "practice-three-post", 4);
-    var frames = run.active();
-    int init = find(frames, 0, "启动", f -> f.event(MULTI, "INITIALIZE"));
-    var first = frames.get(init);
-
-    assertEquals(0, first.integer(OUTPUT + "Passed"));
-    assertEquals(0, first.number(OUTPUT + "Phase"));
-    assertEquals(1, frames.stream().filter(f -> f.event(MULTI, "INITIALIZE")).count());
-    int end = find(frames, init, "结束", f -> f.event(MULTI, "FINISH"));
-    var done = frames.get(end);
-
-    assertEquals(
-        "SUCCESS",
-        done.output(PATH + "Result"),
-        done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "GenerationError"));
-    int accept = find(frames, init, "交付三桩轨迹", PathfindChecks::hasTrajectory);
-    var following = frames.get(accept + 1);
-
-    assertEquals("FOLLOWING", following.output(PATH + "Stage"));
-
-    for (var key : List.of("KpXy", "KpHeading", "AngularVelocityLeadSeconds")) {
-      var chosen = first.number("Pathfinding/Feedback/" + key);
-      assertTrue(Double.isFinite(chosen), key);
-      if (key.equals("AngularVelocityLeadSeconds")) {
-        assertTrue(chosen >= 0, key);
-      } else {
-        assertTrue(chosen > 0, key);
+  // 每拍最多推进一个原生节点。引导点不增加计数，离开必经点才放行。
+  private static void checkNodeSequence(List<Frame> frames) {
+    int visited = 0;
+    String current = "visit-1";
+    double slowest = Double.POSITIVE_INFINITY;
+    for (var f : frames) {
+      String next = f.output(PATH + "Node");
+      if (!current.equals(next)) {
+        if (current.startsWith("visit-")) {
+          assertEquals("guide-" + (++visited), next);
+        } else {
+          assertEquals("visit-" + (visited + 1), next);
+        }
+        current = next;
       }
-      assertEquals(0, frames.get(accept).number(OUTPUT + key));
-
-      for (var f : frames.subList(accept + 1, end + 1)) {
-        assertEquals(chosen, f.number(OUTPUT + key));
+      assertEquals(visited, f.integer(OUTPUT + "Passed"));
+      if (visited > 0 && visited < 15) {
+        slowest = Math.min(slowest, f.modelSpeed());
       }
     }
+    assertEquals("visit-16", current);
+    assertTrue(slowest > .10, "中途停车 " + slowest);
+    System.out.printf("第 1 至 15 点之间最低真值速度 %.3f m/s%n", slowest);
+  }
 
-    assertEquals(16, done.integer(OUTPUT + "Passed"));
-    var received = frames.get(accept);
-    var moving = frames.subList(init, end + 1);
-
-    var goal = marks.getLast();
-    checkMap(received);
-
-    // 轨迹首点必须等于交付当拍的融合位姿。这一拍仍保持停车，下一拍才开始跟随。
-    checkStart(run, init, accept + 1);
-    checkMotion(moving, received, goal);
-    checkStop(frames, end, goal, true);
-    timing(moving);
-
-    // 放线图以米为格，外侧编辑点内收 8 cm。按到下一门的方向检查实测穿线速度。
-    // 桩列 y=5 上的门南北穿越，其余门东西穿越。重复地点从上一次通过位置继续找。
-    int index = accept;
-    int passed = accept;
-    double entrance = 0;
-
-    for (int i = 0; i < marks.size() - 1; i++) {
-      var mark = marks.get(i);
-      var center = new Translation2d(Math.rint(mark.getX()), Math.rint(mark.getY()));
-      var next = marks.get(i + 1).getTranslation().minus(center);
-      int gate = i + 1;
-      // 只计上次放行后到本次放行为止的真值，不借用重复地点或事后补到的样本。
-      int from = passed + 1;
-      passed = find(frames, from, "门事件 " + gate, f -> f.integer(OUTPUT + "Passed") == gate);
-      assertTrue(passed < end);
-      assertTrue(atMark(frames.get(passed).pose(FUSED), mark), "第 " + gate + " 门放行时定位未达标");
-      assertTrue(
-          frames.subList(from, passed + 1).stream().anyMatch(f -> atMark(f.pose(TRUTH), mark)),
-          "第 " + gate + " 门放行前真值位置和朝向未同时达标");
-
-      index =
-          find(
-              frames,
-              index,
-              "穿过第 " + gate + " 门",
-              frame -> {
-                var p = frame.pose(TRUTH);
-
-                if (p.getTranslation().getDistance(center) > .10) {
-                  return false;
-                }
-
-                var v =
-                    frame
-                        .velocity("RealOutputs/Simulation/TrueVelocity")
-                        .toFieldRelative(p.getRotation());
-                if (center.getY() == 5) {
-                  return v.vy * Math.signum(next.getY()) > .10;
-                }
-
-                return v.vx * Math.signum(next.getX()) > .10;
-              });
-      assertTrue(index < end);
-
-      if (i == 0) {
-        entrance = frames.get(index).time();
-      }
-    }
-
-    // 记录转过的总角度和净转角。逐点位置、车头和末点停车已分别核对。
+  private static void checkVisits(List<Frame> frames, List<Pose2d> marks) {
+    int previous = 0;
     double travel = 0;
     double rotation = 0;
-    var prior = received.pose(TRUTH).getRotation();
-
-    for (var f : frames.subList(accept, end + 1)) {
+    var prior = frames.getFirst().pose(TRUTH).getRotation();
+    int visits = 0;
+    for (int i = 1; i < frames.size(); i++) {
+      var f = frames.get(i);
       var heading = f.pose(TRUTH).getRotation();
-      double change = heading.minus(prior).getDegrees();
-      rotation += change;
-      travel += Math.abs(change);
+      double turn = heading.minus(prior).getDegrees();
+      travel += Math.abs(turn);
+      rotation += turn;
       prior = heading;
+      if (f.integer(OUTPUT + "Passed") == visits) {
+        continue;
+      }
+      var mark = marks.get(visits);
+      visits++;
+      assertEquals(visits, f.integer(OUTPUT + "Passed"));
+      assertEquals("visit-" + visits, f.output(PATH + "PassedId"));
+      assertTrue(atMark(f.pose(FUSED), mark), "第 " + visits + " 点交接时估计不达标");
+      assertTrue(forward(f, mark, false) > .10);
+      // 同址回访只能查上一次交接后的真值。放行以后才追上的样本无效。
+      var window = frames.subList(previous + 1, i + 1);
+      assertTrue(
+          window.stream()
+              .anyMatch(p -> atMark(p.pose(TRUTH), mark) && forward(p, mark, true) > .10),
+          "第 " + visits + " 点放行前真值不达标");
+      // 两个外侧的放线中心比编辑点再向外 8 cm。车身必须实际穿过中心附近。
+      var center = mark.getTranslation();
+      if (visits == 1 || visits == 9) {
+        center = center.plus(new Translation2d(.08, 0));
+      } else if (visits == 15) {
+        center = center.minus(new Translation2d(.08, 0));
+      }
+      int visit = visits;
+      var crossing = center;
+      int cross =
+          find(
+              frames,
+              previous + 1,
+              "穿过放线中心 " + visit,
+              p ->
+                  p.pose(TRUTH).getTranslation().getDistance(crossing) <= .10
+                      && forward(p, mark, true) > .10);
+      assertTrue(cross <= i + 10, "经过与放行相差超过 100 ms");
+      previous = i;
+      System.out.printf(
+          "经过 %d，t=%.3f s，真值 %s，前向 %.3f m/s%n",
+          visit, f.time(), f.pose(TRUTH), forward(f, mark, true));
     }
+    assertEquals(15, visits);
+    System.out.printf("真值累计转角 %.2f°，净转角 %.2f°，到达第 16 点%n", travel, rotation);
+  }
 
-    System.out.printf("真值累计转角 %.2f°，净转角 %.2f°，完成 16 门%n", travel, rotation);
-    System.out.printf(
-        "接入 %.3f s，连续变向与停车 %.3f s%n", entrance - frames.get(init).time(), done.time() - entrance);
+  private static double forward(Frame f, Pose2d mark, boolean truth) {
+    String key = truth ? "RealOutputs/Simulation/TrueVelocity" : "Drive/State/Velocity";
+    var pose = truth ? f.pose(TRUTH) : f.pose(FUSED);
+    return f.velocity(key).toFieldRelative(pose.getRotation().minus(mark.getRotation())).vx;
   }
 
   private static boolean atMark(Pose2d pose, Pose2d mark) {
-    return pose.getTranslation().getDistance(mark.getTranslation()) <= PASS_TOLERANCE_METERS
-        && Math.abs(pose.getRotation().minus(mark.getRotation()).getRadians())
-            <= SETTLE_ANGLE_RADIANS;
+    return pose.getTranslation().getDistance(mark.getTranslation()) <= .10
+        && Math.abs(pose.getRotation().minus(mark.getRotation()).getDegrees()) <= 1.5;
   }
 
   public static void interruptedThreePost(SimLog run) {
@@ -254,7 +234,7 @@ public final class PathfindChecks {
     var stopped = run.after().getLast().pose(TRUTH);
     assertTrue(run.after().getLast().modelSpeed() < .10);
     System.out.printf(
-        "第 8 门中断，车头 %.2f°，禁用后滑行 %.4f m%n",
+        "第 8 点中断，车头 %.2f°，禁用后滑行 %.4f m%n",
         angle.getDegrees(),
         last.pose(TRUTH).getTranslation().getDistance(stopped.getTranslation()));
   }
@@ -273,12 +253,15 @@ public final class PathfindChecks {
   private static void preview(Frame frame, int count) {
     assertEquals("PREVIEW", frame.output(PATH + "Stage"));
     assertEquals(0, frame.integer(OUTPUT + "Passed"));
-    assertEquals(
-        0,
-        frame.data().get(OUTPUT + "Trajectory", Pose2d.struct, new Pose2d[] {Pose2d.ZERO}).length);
+    assertEquals(0, poses(frame, "ResolvedGoal").length);
+    assertFalse(frame.flag(OUTPUT + "Ready"));
     assertEquals(
         count,
         frame.data().get(OUTPUT + "Waypoints", Pose2d.struct, new Pose2d[] {Pose2d.ZERO}).length);
+  }
+
+  private static Pose2d[] poses(Frame f, String key) {
+    return f.data().get(OUTPUT + key, Pose2d.struct, new Pose2d[0]);
   }
 
   public static void menu(SimLog run) {
@@ -294,14 +277,11 @@ public final class PathfindChecks {
         find(before, stale, "清空选择", f -> f.data().get("DriverStation/OpModeId", -1L) == 0) < first);
 
     for (var f : before) {
-      assertNull(f.data().get(OUTPUT + "Ready"), "预览期间不应写启动许可");
+      assertFalse(f.data().get(OUTPUT + "Ready", false), "预览不能许可行驶");
     }
 
     for (var f : before.subList(stale, first)) {
       assertTrue(f.output(PATH + "Name").isEmpty());
-      assertEquals(0, candidate(f).length);
-      assertNull(f.data().get("Pathfinding/Feedback/KpXy"));
-      assertNull(f.data().get("Pathfinding/Feedback/AngularVelocityLeadSeconds"));
       assertFalse(pathEvent(f, "INITIALIZE"));
     }
 
@@ -314,7 +294,10 @@ public final class PathfindChecks {
             f -> f.output(PATH + "Name").equals(PathfindScenarios.THREE_POST));
     preview(before.get(last), 16);
 
-    int detached = find(before, last, "断开", f -> !f.flag("DriverStation/DSAttached"));
+    int cycle =
+        find(before, last, "机构联动预览", f -> f.output(PATH + "Name").equals(PathfindScenarios.CYCLE));
+    preview(before.get(cycle), 0);
+    int detached = find(before, cycle, "断开", f -> !f.flag("DriverStation/DSAttached"));
     int again =
         find(
             before,
@@ -339,7 +322,6 @@ public final class PathfindChecks {
     for (var f : before.subList(first, before.size())) {
       assertFalse(pathEvent(f, "INITIALIZE"));
       assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
-      assertEquals(0, candidate(f).length);
       assertTrue(f.modelSpeed() < .02);
     }
 
@@ -373,83 +355,140 @@ public final class PathfindChecks {
   }
 
   private static void singleGoal(SimLog run, boolean fromMenu) {
-    var active = run.active();
-    int init = find(active, 0, "寻路启动", f -> f.event(SINGLE, "INITIALIZE"));
-    int end = find(active, init, "寻路结束", f -> f.event(SINGLE, "FINISH"));
-    var done = active.get(end);
-
-    var first = active.get(init);
+    var frames = run.active();
+    int init = find(frames, 0, "寻路启动", f -> f.event(SINGLE, "INITIALIZE"));
+    int end = find(frames, init, "寻路结束", f -> f.event(SINGLE, "FINISH"));
+    var first = frames.get(init);
+    var done = frames.get(end);
     checkMap(first);
-    var target = new Pose2d(15.2, 4, Rotation2d.ZERO);
-
-    assertEquals(target, first.pose(PATH + "GoalPose"));
-
+    assertEquals(1, frames.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
+    assertEquals(
+        "SUCCESS",
+        done.output(PATH + "Result"),
+        done.summary(PATH + "Reason", PATH + "TargetPose"));
+    assertEquals("SETTLED", done.output(PATH + "Reason"));
+    var dimensions =
+        JsonParser.parseString(first.data().get("Field/Definition", ""))
+            .getAsJsonObject()
+            .getAsJsonObject("field-dimensions");
+    var requested =
+        new Pose2d(
+            dimensions.get("length").getAsDouble() / 2 - 15.2,
+            dimensions.get("width").getAsDouble() / 2 - 4,
+            Rotation2d.PI);
+    assertEquals(requested, first.pose(PATH + "GoalPose"));
+    assertEquals(0, done.integer(OUTPUT + "Passed"));
     if (fromMenu) {
       assertEquals("AUTONOMOUS", first.output(PATH + "Source"));
-      assertEquals(target, run.before().getLast().pose(PATH + "TargetPose"));
+      assertEquals(requested, run.before().getLast().pose(PATH + "TargetPose"));
     } else {
       assertEquals("TELEOP", first.output(PATH + "Source"));
       assertTrue(first.flag("Driver/Pathfind"));
     }
+    var resolved = poses(done, "ResolvedGoal");
+    assertEquals(1, resolved.length);
+    var goal = resolved[0];
+    checkResolution(first, requested, goal);
 
-    assertEquals(PathfindScenarios.OPTION, done.output(PATH + "Name"));
-    assertEquals(0, done.integer(OUTPUT + "Passed"));
+    var moving = frames.subList(init, end + 1);
+    checkMotion(moving, goal, true);
+    checkStop(frames, end, goal, fromMenu);
+    timing(moving);
+    System.out.printf(
+        "请求点 %s，落点 %s，换点 %.4f m，真值距请求 %.4f m%n",
+        requested,
+        goal,
+        requested.getTranslation().getDistance(goal.getTranslation()),
+        done.pose(TRUTH).getTranslation().getDistance(requested.getTranslation()));
+  }
 
-    var occupied = occupiedCells(first);
+  private static Predicate<Translation2d> occupiedCells(Frame f) {
+    var map = JsonParser.parseString(f.data().get("Pathfinding/Map/Json", "")).getAsJsonObject();
+    double size = map.get("nodeSizeMeters").getAsDouble();
+    var cells = new Gson().fromJson(map.get("grid"), boolean[][].class);
+    return p ->
+        cells[(int) Math.floor(p.getY() / size + cells.length * .5)][
+            (int) Math.floor(p.getX() / size + cells[0].length * .5)];
+  }
 
-    if (occupied.test(target.getTranslation())) {
-      assertTrue(first.flag("RealOutputs/RobotState/Pose/Precise"));
-      assertFalse(occupied.test(first.pose(FUSED).getTranslation()));
-      assertFalse(first.flag(OUTPUT + "Ready"));
-      assertEquals("FAULT", done.output(PATH + "Result"));
-      assertEquals(init, end);
-      assertEquals(1, active.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
-
-      for (var frame : active.subList(init, active.size())) {
-        if (!fromMenu && !frame.flag("Driver/Pathfind")) {
-          break;
-        }
-
-        assertEquals(0, candidate(frame).length);
-        assertFalse(hasTrajectory(frame));
-        assertTrue(frame.modelSpeed() < .02);
-        assertEquals(0, frame.integer("RealOutputs/Simulation/Arena/ContactCount"));
-        if (!fromMenu && frame.output("Drive/Request").equals("Velocity")) {
-          zero(frame);
-        } else {
-          assertEquals("Idle", frame.output("Drive/Request"));
+  private static void checkResolution(Frame f, Pose2d requested, Pose2d goal) {
+    var occupied = occupiedCells(f);
+    assertFalse(occupied.test(goal.getTranslation()));
+    assertEquals(requested.getRotation(), goal.getRotation());
+    if (!occupied.test(requested.getTranslation())) {
+      assertEquals(requested, goal);
+      return;
+    }
+    var map = JsonParser.parseString(f.data().get("Pathfinding/Map/Json", "")).getAsJsonObject();
+    double size = map.get("nodeSizeMeters").getAsDouble();
+    var cells = new Gson().fromJson(map.get("grid"), boolean[][].class);
+    double nearest = Double.POSITIVE_INFINITY;
+    for (int y = 0; y < cells.length; y++) {
+      for (int x = 0; x < cells[y].length; x++) {
+        if (!cells[y][x]) {
+          var center =
+              new Translation2d(
+                  (x + .5 - cells[y].length * .5) * size, (y + .5 - cells.length * .5) * size);
+          nearest = Math.min(nearest, center.getDistance(requested.getTranslation()));
         }
       }
+    }
+    assertEquals(nearest, requested.getTranslation().getDistance(goal.getTranslation()), 1e-9);
+  }
 
-      System.out.println("终点禁行，未搜索，已停车");
+  public static void cycle(SimLog run) {
+    var frames = run.active();
+    var first = frames.getFirst();
+    run.checkMode("AUTONOMOUS", PathfindScenarios.CYCLE, 4);
+    assertEquals(
+        1, frames.stream().filter(f -> f.event("SuperstructureRoot", "INITIALIZE")).count());
+    if (!first.output("Simulation/Run/World").equals("practice")) {
+      assertEquals("NAVIGATION_FAILED", frames.getLast().output("PracticeCycle/Result"));
+      assertTrue(frames.stream().noneMatch(f -> pathEvent(f, "INITIALIZE")));
+      for (var f : frames) {
+        assertEquals("Idle", f.output("Drive/Request"));
+        assertEquals("IDLE", f.output("Superstructure/RequestStatus"));
+      }
       return;
     }
 
-    assertTrue(first.flag(OUTPUT + "Ready"));
-    assertEquals(
-        "SUCCESS",
-        done.output(PATH + "Result"),
-        done.summary(PATH + "Stage", "RobotState/Pose/Quality", PATH + "MapError"));
-    assertEquals(1, active.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
-    int accept = find(active, init, "接受首条有效路线", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
-    var received = active.get(accept);
-
-    checkStart(run, init, accept);
-    var moving = active.subList(init, end + 1);
-    checkMotion(moving, received, target);
-    checkStop(active, end, target, fromMenu);
-    timing(moving);
+    String condition = first.output("Simulation/Run/Condition");
+    if (!condition.equals("nominal")) {
+      String expected = condition.equals("settling") ? "SETTLING" : "FOLLOWING";
+      assertEquals(expected, frames.getLast().output(PATH + "Stage"));
+      assertTrue(
+          frames.stream().allMatch(f -> f.output("Superstructure/RequestStatus").equals("IDLE")));
+      assertEquals("CANCELLED", run.after().getFirst().output("PracticeCycle/Result"));
+      return;
+    }
+    singleGoal(run, true);
+    int parked = find(frames, 0, "导航停稳", f -> f.event(SINGLE, "FINISH"));
+    int upper = find(frames, parked, "本次上升", f -> f.output("PracticeCycle/Stage").equals("UPPER"));
+    for (var f : frames.subList(0, upper)) {
+      assertEquals("IDLE", f.output("Superstructure/RequestStatus"));
+    }
+    int high = find(frames, upper, "上升到位", f -> f.output("PracticeCycle/Ready").equals("UPPER"));
+    int lower = find(frames, high, "本次下降", f -> f.output("PracticeCycle/Stage").equals("LOWER"));
+    int complete =
+        find(frames, lower, "本次下降到位", f -> f.output("PracticeCycle/Ready").equals("LOWER"));
+    assertTrue(upper < high && high <= lower && lower < complete);
+    assertEquals("SUCCESS", frames.get(complete).output("Superstructure/RequestStatus"));
+    assertEquals(1.10, frames.get(high).number("RealOutputs/Elevator/Position"), .02);
+    assertEquals(.20, frames.get(complete).number("RealOutputs/Elevator/Position"), .02);
+    assertEquals("SUCCESS", frames.get(complete).output("PracticeCycle/Result"));
+    for (var f : frames.subList(upper, complete + 1)) {
+      assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
+      checkPose(f.pose(FUSED), first.pose(PATH + "GoalPose"));
+      checkPose(f.pose(TRUTH), first.pose(PATH + "GoalPose"));
+      stopped(f.velocity("Drive/State/Velocity"));
+    }
     System.out.printf(
-        "全程 %.3f s，%.6f → %.6f s%n", done.time() - first.time(), first.time(), done.time());
-  }
-
-  // 从日志原图按格距换算下标，独立于机器人使用的 NavigationGrid。
-  private static Predicate<Translation2d> occupiedCells(Frame f) {
-    var source = f.data().get("Pathfinding/Map/Json", "");
-    var map = JsonParser.parseString(source).getAsJsonObject();
-    double size = map.get("nodeSizeMeters").getAsDouble();
-    var cells = new Gson().fromJson(map.get("grid"), boolean[][].class);
-    return p -> cells[(int) (p.getY() / size)][(int) (p.getX() / size)];
+        "停车 %.3f s，上升 %.3f → %.3f s，下降 %.3f → %.3f s%n",
+        frames.get(parked).time(),
+        frames.get(upper).time(),
+        frames.get(high).time(),
+        frames.get(lower).time(),
+        frames.get(complete).time());
   }
 
   private static void checkMap(Frame f) {
@@ -472,115 +511,107 @@ public final class PathfindChecks {
     }
   }
 
-  private static void checkStart(SimLog run, int init, int accept) {
-    var active = run.active();
-    var first = active.get(init);
+  private static void checkMotion(List<Frame> frames, Pose2d goal, boolean single) {
+    var first = frames.getFirst();
+    if (!first.output(PATH + "Name").equals(PathfindScenarios.CYCLE)) {
+      for (var f : frames) {
+        assertEquals("IDLE", f.output("Superstructure/RequestStatus"));
+      }
+    }
+    var prior = first.pose(TRUTH);
+    checkPose(prior, first.pose(FUSED));
+    checkPose(prior, first.pose("Simulation/Run/Start"));
+    var body = new PathClearance(first);
+    var planned = new PathClearance(first);
+    if (single) {
+      body.checkDetour(prior, goal);
+    }
+    var condition = first.output("Simulation/Run/Condition");
+    boolean impact = condition.equals("crossing") || condition.equals("push");
+    double peak = 0;
+    double impulse = 0;
+    double firstHit = Double.POSITIVE_INFINITY;
+    double lastHit = 0;
+    double peakAngle = 0;
+    double peakDistance = 0;
     var start = first.pose(FUSED);
-
-    assertTrue(first.flag("RealOutputs/RobotState/Pose/Precise"));
-    checkPose(first.pose(TRUTH), start);
-    var exercise = Exercise.valueOf(first.output("Simulation/Run/Exercise"));
-    checkPose(first.pose(TRUTH), WorldOptions.read(exercise).initialPose());
-    System.out.printf(
-        "起点估计 (%.4f, %.4f, %.3f°)，真值 %s%n",
-        start.getX(), start.getY(), start.getRotation().getDegrees(), first.pose(TRUTH));
-    checkPose(run.before().getLast().pose(FUSED), start);
-    assertTrue(accept > init);
-
-    for (Frame f : active.subList(init, accept)) {
-      assertEquals("WAITING", f.output(PATH + "Stage"));
-      assertEquals("Idle", f.output("Drive/Request"));
-      assertTrue(f.modelSpeed() < .02);
-    }
-
-    var accepted = active.get(accept);
-
-    for (var f : active) {
-      assertNull(f.data().get("RealOutputs/Drive/PoseReset"), "寻路不得重置位姿");
-      assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
-    }
-
-    // 三桩逐门取候选，最后一门收到后统一建轨。
-    if (accepted.output(PATH + "Name").equals("practice-three-post")) {
-      var gates = editorPoints(run.before().getLast());
-      int next = 0;
-
-      for (var frame : active.subList(init, accept)) {
-        var raw = candidate(frame);
-
-        if (raw.length > 1
-            && next < gates.size()
-            && raw[raw.length - 1].getDistance(gates.get(next).getTranslation()) <= .001) {
-          next++;
-        }
-      }
-
-      assertEquals(gates.size(), next);
-      return;
-    }
-
-    var raw = candidate(accepted);
-    assertTrue(raw.length > 2);
-    assertTrue(
-        raw[raw.length - 1].getDistance(accepted.pose(PATH + "GoalPose").getTranslation()) <= .001);
-  }
-
-  private static void checkMotion(List<Frame> frames, Frame accepted, Pose2d goal) {
-    var geometry = new PathClearance(accepted);
-    var points = accepted.data().get(OUTPUT + "Trajectory", Pose2d.struct, new Pose2d[0]);
-
-    assertTrue(points.length > 2);
-    assertEquals(accepted.pose(FUSED), points[0]);
-    checkPose(points[points.length - 1], goal);
-
-    if (!accepted.output(PATH + "Name").equals("practice-three-post")) {
-      geometry.checkDetour(points[0], goal);
-    }
-
-    for (int i = 1; i < points.length; i++) {
-      geometry.measure(points[i - 1], points[i], i);
-    }
-
-    geometry.verify("建轨");
-    var reference = new PathClearance(accepted);
-    var actual = new PathClearance(accepted);
-    var previous = frames.getFirst();
-    var model = DriveConfig.combatA().drive();
-    double maxError = 0;
-
+    var lastTarget = first.pose(PATH + "TargetPose");
+    Pose2d[] lastRoute = {};
+    int changes = 0;
     for (var f : frames) {
-      assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
-      // 控制时钟按微秒取整。提前过点也不能跳过中间的参考。
-      double advance = f.number(OUTPUT + "Phase") - previous.number(OUTPUT + "Phase");
-      assertTrue(advance >= 0 && advance <= f.time() - previous.time() + 1e-6, f::summary);
-      actual.measure(previous.pose(TRUTH), f.pose(TRUTH), f.time());
-      reference.measure(previous.pose(PATH + "TargetPose"), f.pose(PATH + "TargetPose"), f.time());
-
-      if (f.output("Drive/Request").equals("Velocity")) {
-        var request = f.velocity("RealOutputs/Drive/RequestedVelocity");
-        assertTrue(Math.hypot(request.vx, request.vy) <= model.maxVelocity() + 1e-9);
-        assertTrue(Math.abs(request.omega) <= model.maxOmega() + 1e-9);
+      assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"), f::summary);
+      assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
+      assertTrue(f.flag(OUTPUT + "Ready"));
+      assertEquals(first.pose(PATH + "GoalPose"), f.pose(PATH + "GoalPose"));
+      for (String key : List.of("KpXy", "KpHeading")) {
+        assertTrue(first.number(OUTPUT + key) > 0);
+        assertEquals(first.number(OUTPUT + key), f.number(OUTPUT + key));
       }
-
-      maxError = Math.max(maxError, f.number(OUTPUT + "ErrorMeters"));
-      previous = f;
+      var actual = f.pose(TRUTH);
+      var estimated = f.pose(FUSED);
+      var target = f.pose(PATH + "TargetPose");
+      var route = poses(f, "Route");
+      assertTrue(route.length > 0);
+      if (!Arrays.equals(lastRoute, route)) {
+        start = estimated;
+        var from = start;
+        for (var next : route) {
+          planned.measure(from, next, f.time());
+          from = next;
+        }
+        lastRoute = route;
+        changes++;
+      } else if (!target.equals(lastTarget)) {
+        start = lastTarget;
+      }
+      lastTarget = target;
+      var segment = new Line2D.Double(start.getX(), start.getY(), target.getX(), target.getY());
+      peak = Math.max(peak, segment.ptSegDist(actual.getX(), actual.getY()));
+      planned.measure(estimated, target, f.time());
+      body.measure(prior, actual, f.time());
+      assertTrue(prior.getTranslation().getDistance(actual.getTranslation()) < .15, "真值跳变");
+      prior = actual;
+      peakDistance =
+          Math.max(peakDistance, estimated.getTranslation().getDistance(actual.getTranslation()));
+      peakAngle =
+          Math.max(
+              peakAngle,
+              Math.abs(estimated.getRotation().minus(actual.getRotation()).getDegrees()));
+      var pairs = f.strings("RealOutputs/Simulation/Arena/ContactPair");
+      var impulses = f.numbers("RealOutputs/Simulation/Arena/ContactImpulse");
+      for (int i = 0; i < pairs.length; i++) {
+        assertTrue(
+            impact && (pairs[i].equals("ImpactCar/Robot") || pairs[i].equals("Robot/ImpactCar")),
+            "意外碰撞 " + pairs[i]);
+        impulse += impulses[i];
+        firstHit = Math.min(firstHit, f.time());
+        lastHit = f.time();
+      }
     }
-
-    System.out.printf("最大跟随误差 %.4f m%n", maxError);
-    assertTrue(maxError <= .25);
-    reference.verify("参考");
-    actual.verify("真值");
+    System.out.printf(
+        "几何偏离峰值 %.4f m，估计真值差最大 %.4f m / %.2f°，更换路线 %d 次%n",
+        peak, peakDistance, peakAngle, changes - 1);
+    if (impact) {
+      assertTrue(impulse > 0, "无接触的工况无效");
+      System.out.printf(
+          "外力接触 %.3f → %.3f s，冲量 %.3f Ns，脱离至停车 %.3f s%n",
+          firstHit, lastHit, impulse, frames.getLast().time() - lastHit);
+    } else {
+      assertTrue(peak <= .25, "正常路径偏离超限 " + peak);
+    }
+    body.verify("真值");
+    planned.verify("计划");
   }
 
   private static void checkStop(List<Frame> frames, int end, Pose2d target, boolean fromMenu) {
     var done = frames.get(end);
     int start = end;
 
-    while (start > 0 && done.time() - frames.get(start).time() < SETTLE_STABLE_SECONDS) {
+    while (start > 0 && done.time() - frames.get(start).time() < SETTLE_STABLE_SECONDS - 1e-9) {
       start--;
     }
 
-    assertTrue(done.time() - frames.get(start).time() >= SETTLE_STABLE_SECONDS);
+    assertTrue(done.time() - frames.get(start).time() >= SETTLE_STABLE_SECONDS - 1e-9);
 
     for (var f : frames.subList(start, end + 1)) {
       if (f != done) {
@@ -590,7 +621,7 @@ public final class PathfindChecks {
       }
 
       var pose = f.pose(FUSED);
-      checkPose(pose, target);
+      assertTrue(checkPose(pose, target) <= .01, "放行前未进入 1 cm 停车范围");
       var speeds = f.velocity("Drive/State/Velocity");
       stopped(speeds);
       var prediction = new Twist2d(speeds.vx * .10, speeds.vy * .10, speeds.omega * .10);
@@ -651,44 +682,39 @@ public final class PathfindChecks {
     assertTrue(v.vx == 0 && v.vy == 0 && v.omega == 0, f::summary);
   }
 
-  private static Translation2d[] candidate(Frame frame) {
-    return frame
-        .data()
-        .get("Pathfinding/Inputs/Points", Translation2d.struct, new Translation2d[0]);
-  }
-
-  private static boolean hasTrajectory(Frame frame) {
-    return frame.data().get(OUTPUT + "Trajectory", Pose2d.struct, new Pose2d[0]).length > 0;
-  }
-
-  // 从调度启动到实际交付、发速。框架周期包含整车工作，不能当成寻路的独占耗时。
-  private static void timing(List<Frame> moving) {
-    double start = moving.getFirst().time();
-    int delivery = find(moving, 0, "轨迹交付", PathfindChecks::hasTrajectory);
-    int drive = find(moving, 0, "首次发速", f -> f.output("Drive/Request").equals("Velocity"));
-    double wait = moving.get(delivery).time() - start;
-    double firstVelocity = moving.get(drive).time() - start;
-
-    assertTrue(delivery <= drive);
+  private static void timing(List<Frame> frames) {
+    double start = frames.getFirst().time();
+    int drive = find(frames, 0, "首次发速", f -> f.output("Drive/Request").equals("Velocity"));
+    double firstVelocity = frames.get(drive).time() - start;
     assertTrue(firstVelocity < 1);
 
+    var times = new double[frames.size()];
     int late = 0;
-    double longest = 0;
-
-    for (var f : moving) {
-      double cycle = f.number("RealOutputs/LoggedOpModeRobot/FullCycleMS");
-      assertTrue(Double.isFinite(cycle) && cycle > 0);
-
-      if (cycle > 10) {
+    int streak = 0;
+    int longest = 0;
+    for (int i = 0; i < frames.size(); i++) {
+      double ms = frames.get(i).number("RealOutputs/LoggedOpModeRobot/FullCycleMS");
+      assertTrue(Double.isFinite(ms) && ms > 0);
+      times[i] = ms;
+      if (ms > 10) {
         late++;
+        longest = Math.max(longest, ++streak);
+      } else {
+        streak = 0;
       }
-
-      longest = Math.max(longest, cycle);
     }
-
+    Arrays.sort(times);
     System.out.printf(
-        "交付 %.3f ms，首次发速 %.3f ms，全车超周期 %d/%d，最长 %.3f ms%n",
-        wait * 1000, firstVelocity * 1000, late, moving.size(), longest);
+        "首次发速 %.3f ms，用时 %.3f s，全车 p50/p95/p99/max %.3f/%.3f/%.3f/%.3f ms，超过 10 ms %d/%d，最长连续 %d%n",
+        firstVelocity * 1000,
+        frames.getLast().time() - start,
+        times[(int) (times.length * .50)],
+        times[(int) (times.length * .95)],
+        times[(int) (times.length * .99)],
+        times[times.length - 1],
+        late,
+        frames.size(),
+        longest);
   }
 
   public static void denied(SimLog run, long station, boolean precise) {
@@ -715,7 +741,6 @@ public final class PathfindChecks {
       assertEquals(0, frame.integer("RealOutputs/Simulation/Arena/ContactCount"));
       assertNull(frame.data().get("RealOutputs/Drive/PoseReset"));
       assertTrue(frame.modelSpeed() < .02);
-      assertEquals(0, candidate(frame).length);
     }
   }
 
@@ -723,7 +748,7 @@ public final class PathfindChecks {
     return frame.event(SINGLE, event) || frame.event(MULTI, event);
   }
 
-  // 取消、接管和重试都必须从实际开始跟随的请求退出。逐拍检查等路、调度事件和停车。
+  // 取消、接管和重试都必须从实际开始跟随的请求退出。逐拍检查调度事件和停车。
   private static int interruption(List<Frame> frames, int from, String reason, boolean fromMenu) {
     int init = find(frames, from, "发起寻路", f -> pathEvent(f, "INITIALIZE"));
     var first = frames.get(init);
@@ -737,16 +762,8 @@ public final class PathfindChecks {
     assertEquals(source, first.output(PATH + "Source"));
     assertEquals(!fromMenu, first.flag("Driver/Pathfind"));
     int accept = find(frames, init, "接收路径", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
-    assertTrue(accept > init);
-
-    if (!first.output(PATH + "Name").equals("practice-three-post")) {
-      assertTrue(candidate(frames.get(accept)).length > 0);
-    }
-
-    for (var f : frames.subList(init, accept)) {
-      assertEquals("WAITING", f.output(PATH + "Stage"));
-      assertEquals("Idle", f.output("Drive/Request"));
-    }
+    assertEquals(init, accept, "原生搜索应在命令首拍交付");
+    assertTrue(poses(frames.get(accept), "Route").length > 0);
 
     // 摇杆接管由命令主动退出，调度器记录 FINISH。松键、停用或被抢占时则记录 INTERRUPT。
     boolean override = reason.equals("MANUAL_OVERRIDE");
@@ -842,7 +859,6 @@ public final class PathfindChecks {
 
     for (var f : frames.subList(exit, frames.size())) {
       assertEquals("CANCELLED", f.output(PATH + "Result"));
-      assertEquals(0, candidate(f).length);
 
       if (expected.equals("LOCKED")) {
         assertEquals("Brake", f.output("Drive/Request"));
@@ -885,7 +901,6 @@ public final class PathfindChecks {
 
     for (var f : frames.subList(exit + 1, retry)) {
       assertEquals("MANUAL_OVERRIDE", f.output(PATH + "Result"));
-      assertEquals(0, candidate(f).length);
 
       if (f.number("Driver/Forward") < -.25) {
         backward(f);
@@ -914,7 +929,6 @@ public final class PathfindChecks {
     assertEquals("INACTIVE", run.before().getLast().output(PATH + "Stage"));
 
     for (var f : run.active()) {
-      assertEquals(0, candidate(f).length);
       assertEquals("Velocity", f.output("Drive/Request"));
 
       if (f.number("Driver/Forward") < -.25) {

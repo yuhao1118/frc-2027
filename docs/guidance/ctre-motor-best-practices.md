@@ -30,9 +30,9 @@
 
 手册所有官方事实优先引用版本化路径 + jar 内符号，不只引用可变 stable 文档。
 
-- **当前 API**：`vendordeps/Phoenix6.json` → `26.70.0-alpha-2`，`wpilibYear: 2027_alpha7`，Java 依赖 `com.ctre.phoenix6:wpiapi-java:26.70.0-alpha-2`，JNI 平台含 `linuxsystemcore`。
-- **版本化 Maven 源码**：[wpiapi-java-26.70.0-alpha-2-sources.jar](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.70.0-alpha-2/wpiapi-java-26.70.0-alpha-2-sources.jar)。
-- **本地缓存 jar**：Gradle 解析后在本地缓存（`~/.gradle/caches/modules-2/files-2.1/com.ctre.phoenix6/wpiapi-java/26.70.0-alpha-2/` 下）含 sources jar，可 `unzip -p <sources.jar> <类路径>` 核对符号；版本化 Maven 源码链接已足够，不依赖个人缓存绝对路径。
+- **当前 API**：`vendordeps/Phoenix6-27.0.0-beta-1.json` → `27.0.0-beta-1`，`wpilibVersion: 2027.1-1`，Java 依赖 `com.ctre.phoenix6:wpiapi-java:27.0.0-beta-1`，JNI 平台含 `linuxsystemcore`。
+- **版本化 Maven 源码**：[wpiapi-java-27.0.0-beta-1-sources.jar](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/27.0.0-beta-1/wpiapi-java-27.0.0-beta-1-sources.jar)。
+- **本地缓存 jar**：Gradle 解析后在本地缓存（`~/.gradle/caches/modules-2/files-2.1/com.ctre.phoenix6/wpiapi-java/27.0.0-beta-1/` 下）查找 sources jar，可 `unzip -p <sources.jar> <类路径>` 核对符号；版本化 Maven 源码链接已足够，不依赖个人缓存绝对路径。
 - **官方概念文档**（stable，可能含 CANivore 前提陈旧，以 jar 内符号为准）：status-signals / talonfx-control-intro / closed-loop-requests / motion-magic / control-requests / remote-sensors / configuration。
 - **changelog**：[api.ctr-electronics.com/changelog.html](https://api.ctr-electronics.com/changelog.html)。
 - **参考项目**：AdvantageKit6766 使用 Phoenix **26.2.0**（`vendordeps/Phoenix6-26.2.0.json`），版本化源码 [wpiapi-java-26.2.0-sources.jar](https://maven.ctr-electronics.com/release/com/ctre/phoenix6/wpiapi-java/26.2.0/wpiapi-java-26.2.0-sources.jar)；不可把参考项目 API 当本项目 API。

@@ -157,6 +157,12 @@ record SimScenario(
               List.of(PathfindChecks::auto),
               Exercise.PATHFIND),
           new SimScenario(
+              "pathfind-cycle",
+              "蓝方训练场停车后升降电梯，途中取消或年度地图不得触发机构",
+              PathfindScenarios::cycle,
+              List.of(PathfindChecks::cycle),
+              Exercise.PATHFIND),
+          new SimScenario(
               "pathfind-teleop",
               "按住 Back 绕障到同一目标，停车后交还驾驶权",
               (s, p) -> PathfindScenarios.complete(s, p, false),
@@ -199,7 +205,7 @@ record SimScenario(
                   PathfindChecks::resumed)),
           new SimScenario(
               "restart",
-              "三桩第八门后中断，手动归位并从首门重启",
+              "三桩通过第八个点后中断，手动归位并从首点重启",
               PathfindScenarios::restart,
               List.of(
                   PathfindChecks::interruptedThreePost,
@@ -216,6 +222,18 @@ record SimScenario(
               "冷启动复位和上下行",
               (session, pose) -> ElevatorScenario.moveUpAndDown(session),
               List.of(ElevatorChecks::moveUpAndDown)));
+
+  WorldOptions options() {
+    var options = WorldOptions.read(exercise);
+    if (exercise == Exercise.PATHFIND && !options.condition().equals("nominal")) {
+      boolean cycle =
+          options.condition().equals("cancel") || options.condition().equals("settling");
+      if (cycle != name.equals("pathfind-cycle")) {
+        throw new IllegalArgumentException("场景与工况不匹配 " + name + " / " + options.condition());
+      }
+    }
+    return options;
+  }
 
   List<Consumer<SimLog>> checks(WorldOptions options) {
     if (exercise == Exercise.RAMP && options.condition().equals("disable")) {

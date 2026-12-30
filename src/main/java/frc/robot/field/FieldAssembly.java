@@ -1,12 +1,9 @@
 // 启动时恢复或选定布局，按同一场地选图。坏图保留原因，布局仍可用于定位。
-// Choreo 按本场尺寸换边，每次启动设置一次。
+// 真实运行核对部署文件，回放按日志里的本场原图装配同一个原生寻路器。
 package frc.robot.field;
 
-import choreo.util.ChoreoAllianceFlipUtil;
-import choreo.util.ChoreoAllianceFlipUtil.Flipper;
 import com.google.gson.JsonParseException;
 import frc.robot.Constants.Mode;
-import frc.robot.pathplanning.input.NavigationGrid;
 import io.avaje.jsonb.Jsonb;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -17,7 +14,6 @@ import org.littletonrobotics.junction.LogTable;
 import org.littletonrobotics.junction.Logger;
 import org.littletonrobotics.junction.inputs.LoggableInputs;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.system.Filesystem;
 
 public final class FieldAssembly {
@@ -28,14 +24,6 @@ public final class FieldAssembly {
   FieldAssembly(Startup inputs) {
     definition = inputs.definition;
     field = inputs.field;
-    double length = field.getFieldLength();
-    double width = field.getFieldWidth();
-    var flipper =
-        switch (definition) {
-          case CRESCENDO -> Flipper.mirroredX(length, width);
-          default -> Flipper.rotatedAround(length, width);
-        };
-    ChoreoAllianceFlipUtil.setFlipper(flipper);
   }
 
   public static FieldAssembly start(Mode mode) {
@@ -87,17 +75,18 @@ public final class FieldAssembly {
     }
   }
 
-  public NavigationGrid loadGrid(Mode mode) {
+  public FieldNavigationGrid loadGrid(Mode mode) {
     var inputs = new MapInputsAutoLogged();
+    Path path = null;
 
     if (mode != Mode.REPLAY) {
-      var path = Filesystem.getDeployDirectory().toPath().resolve(FILE);
+      path = Filesystem.getDeployDirectory().toPath().resolve(FILE);
       Logger.recordOutput("Pathfinding/MapFile", path.toAbsolutePath().toString());
       inputs.read(definition.world(), path);
     }
 
     Logger.processInputs("Pathfinding/Map", inputs);
-    var map = validate(inputs);
+    var map = validate(inputs, path);
     Logger.recordOutput("Pathfinding/MapReady", map.ready());
     Logger.recordOutput("Pathfinding/MapError", map.error());
 
@@ -125,20 +114,29 @@ public final class FieldAssembly {
     }
   }
 
-  NavigationGrid validate(MapInputs inputs) {
+  FieldNavigationGrid validate(MapInputs inputs, Path path) {
     String context = definition.layoutId() + " " + FILE + " ";
     if (!inputs.readError.isEmpty()) {
-      return NavigationGrid.unavailable(context + inputs.readError);
+      return FieldNavigationGrid.unavailable(context + inputs.readError);
     }
     if (!inputs.matched) {
-      return NavigationGrid.unavailable(context + "Deployed map does not match bundled map");
+      return FieldNavigationGrid.unavailable(context + "Deployed map does not match bundled map");
     }
 
     try {
-      return NavigationGrid.parse(
-          inputs.json, field.getFieldLength(), field.getFieldWidth(), Translation2d.ZERO);
-    } catch (JsonParseException failure) {
-      return NavigationGrid.unavailable(context + failure.getMessage());
+      if (path != null) {
+        return FieldNavigationGrid.parse(inputs.json, field, path);
+      }
+      // GridPathfinder 只接收文件，回放必须使用日志内的原文。
+      var temporary = Files.createTempFile("pathplanner-", ".json");
+      try {
+        Files.writeString(temporary, inputs.json);
+        return FieldNavigationGrid.parse(inputs.json, field, temporary);
+      } finally {
+        Files.deleteIfExists(temporary);
+      }
+    } catch (JsonParseException | IOException failure) {
+      return FieldNavigationGrid.unavailable(context + failure.getMessage());
     }
   }
 

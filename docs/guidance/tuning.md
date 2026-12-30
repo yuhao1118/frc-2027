@@ -40,33 +40,29 @@
 
 ## 三桩在线调参
 
-直接对位、单点 Auto、Back 和多点寻路共用两个 P 增益。只有带中间点的路线使用角速度提前量。切换任务保留当前试值。以下用完整练习场的 Auto → `practice-three-post` 举例，适用于 SIM、6766 A 和 12429 B。先排除定位、轮组、供电和碰撞问题。实车遵守[现场操作](calibration.md#三桩在线调参)，由人掌控驾驶站。
+直接对位、单点 Auto、Back 和多点寻路共用两个 P 增益。切换任务保留当前试值。以下用完整练习场的 Auto → `practice-three-post` 举例，适用于 SIM、6766 A 和 12429 B。先排除定位、轮组、供电和碰撞问题。实车遵守[现场操作](calibration.md#三桩在线调参)，由人掌控驾驶站。
 
 | 调整项 | 原生 Tunable 键 | 默认值 |
 | --- | --- | ---: |
 | 平移 P | `/Tunables/Pathfinding/KpXy` | 5 |
 | 航向 P | `/Tunables/Pathfinding/KpHeading` | 5 |
-| 角速度前馈提前量（秒） | `/Tunables/Pathfinding/AngularVelocityLeadSeconds` | 0.025 |
 
-提前量用**秒**填写。以 0.025 为例，参考走到 1.000 秒时，取 1.025 秒的角速度来抵消转动响应滞后。如果当前必经点在 1.010 秒，最多只取到 1.010 秒。目标位置、车头角度和过点判定仍按当前进度。填 0 就关闭提前量，正常角速度前馈仍然生效。
-
-1. 禁用时选三桩，确认车头、净空、门序预览和 `RobotState/Pose/Precise`。AI 在现有 NT 客户端给要调的键写 double。增益必须为有限正数，提前量必须是有限非负数。
+1. 禁用时选三桩，确认车头、净空、必经点预览和 `RobotState/Pose/Precise`。AI 在现有 NT 客户端给要调的键写 double。增益必须为有限正数。
 2. 人从驾驶站启动。参数每趟只取一次，中途写入留到下一趟。回退时在下次启动前写回表中默认值。
-3. 看[寻路日志](../reference/logging.md#动态寻路)。`/Pathfinding/Feedback/` 记录本趟启动值，`/RealOutputs/Pathfinding/` 下的同名字段记录首次计算采用的值。刚启动时输出清零。核对关闭补偿时，先确认已经进入跟随且两个 P 增益生效。预览期间按上一趟解读。
-4. 比较同一起点和供电下的 16 门、转角、跟偏、停车和退出结果。建轨和限速仍用标称模型。在线值不会写回源码。
+3. 从[寻路日志](../reference/logging.md#动态寻路)的 `/RealOutputs/Pathfinding/KpXy` 和 `KpHeading` 确认本次启动采用的值。禁用预览不重读增益。
+4. 固定朝向的多点路线还用航向 P 和底盘转向约束估算每段能用的平移速度。调高航向 P 后要特别检查放行时的物理车头和实际通过速度。对照同一起点和供电下的 16 个位姿、角度误差、转角、偏离量、停车和退出结果。在线值不会写回源码。
 
 ## 参数边界
 
 | 调参项 | 默认与建议范围 | 保存位置/状态 |
 | --- | --- | --- |
-| 路径平移、航向反馈 KP | 默认各 5，均须为有限正数，单位分别为 (m/s)/m、(rad/s)/rad | `TrajectoryConfig.TRANSLATION_KP` / `HEADING_KP`，未地毯实测 |
-| 多点角速度前馈提前量 | 默认 0.025 s，0 关闭，实车需对照转速请求与实测响应标定 | `TrajectoryConfig.ANGULAR_VELOCITY_LEAD_SECONDS`，仅桌面仿真验证 |
+| 路径平移、航向反馈 KP | 默认各 5，均须为有限正数，单位分别为 (m/s)/m、(rad/s)/rad | [Drive](../../src/main/java/frc/robot/subsystems/drive/Drive.java) 注册的两个 Tunable，未地毯实测 |
 | 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | `DrivePoseEstimator` 构造参数，估计器过程噪声，不代表测量误差 |
 | 视觉 XY / yaw 基础标准差 | 0.05 m / 0.15 rad，下限 0.03 m / 0.05 rad | `VisionConfig.Camera.noise` 传给 `AprilTagNoise`，按 距离²/Tag数 增长；标准差是融合权重，非误差保证 |
-| 寻路停车 | 估计位置误差 ≤ 1 cm（0.10 m/s × 0.10 s）、1.5°、0.10 m/s、0.12 rad/s，稳定 0.10 s | [Gate.readyToSettle](../../src/main/java/frc/robot/pathplanning/planner/TrajectorySegment.java) 还要求按当前角速度外推 0.10 s 后航向误差 ≤ 1.5°。门纠偏上限 2 s。[仿真验收](../reference/verification-scenarios.md#自动路线如何判定停车)另查预测位置和停车后的真值 |
+| 寻路停车 | 估计位置误差 ≤ 1 cm（0.10 m/s × 0.10 s）、1.5°、0.10 m/s、0.12 rad/s，稳定 0.10 s | [停车判断](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java) 还要求按当前角速度外推 0.10 s 后航向误差 ≤ 1.5°。无进展或到末端后等待上限 2 s。[仿真验收](../reference/verification-scenarios.md#自动路线如何判定停车)另查预测位置和停车后的真值 |
 | 带载模块极速 | 按当车 `TunerConstants` 查，待实测 | CTRE `SpeedAt12Volts` 投影到 DriveModel；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
 
-参数变更记录旧值、新值、测量依据、运行日志和复测结果。底盘硬件参数走官方生成入口，其他机构按实际配置来源更新。影响路径动力学的参数变化后同步官方 Choreo 模型并复跑实际任务。
+参数变更记录旧值、新值、测量依据、运行日志和复测结果。底盘硬件参数走官方生成入口，其他机构按实际配置来源更新。影响路径动力学的参数变化后核对机器人模型及导航约束并复跑实际任务。
 
 ## 诊断顺序
 
@@ -75,7 +71,7 @@
 | 目标速度没跟上 | RequestedVelocity、ExecutableVelocity、轮力、电压 | 请求已经受限时查路线/动力学配置；限幅不一定是电机失效 |
 | 模块目标正常、实测偏低 | 模块误差、驱动电压/电流、连接 | 检查正向、轮径、增益、供电和摩擦 |
 | 真值运动正常、估计偏离 | RawHeading、纯里程计、融合、视觉 Decision | 查轮径/耦合、时间偏差和视觉质量 |
-| 寻路提前停车 | Pathfinding/Result、Stage、跟偏与定位质量 | 核对失败时的观测、超时和门序 |
+| 寻路提前停车 | Pathfinding/Result、Stage、跟偏与定位质量 | 核对失败时的观测、超时和目标与通过条件 |
 | 灯效覆盖动作 | Lights/Regions/*/Source、RobotState/Pose/Quality | 健康警告/故障优先；检查任务租期与释放 |
 
 回放可以比较相同输入下的定位和目标输出；控制参数改变后的实际运动要重新运行物理仿真或实车路径。诊断推测需要复现证据，不能直接写成根因。

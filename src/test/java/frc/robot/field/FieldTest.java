@@ -4,11 +4,10 @@ package frc.robot.field;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import choreo.util.ChoreoAllianceFlipUtil;
-import frc.robot.pathplanning.input.NavigationGrid;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -19,39 +18,57 @@ class FieldTest {
     var start = new Translation2d(0, 0);
     var end = new Translation2d(2, 0);
 
-    assertEquals(1, NavigationGrid.distanceToSegment(new Translation2d(1, 1), start, end), 1e-12);
-    assertEquals(1, NavigationGrid.distanceToSegment(new Translation2d(3, 0), start, end), 1e-12);
+    assertEquals(
+        1, FieldNavigationGrid.distanceToSegment(new Translation2d(1, 1), start, end), 1e-12);
+    assertEquals(
+        1, FieldNavigationGrid.distanceToSegment(new Translation2d(3, 0), start, end), 1e-12);
 
     var point = new Translation2d(1, 0);
 
-    assertEquals(1, NavigationGrid.distanceToSegment(point, start, start), 1e-12);
+    assertEquals(1, FieldNavigationGrid.distanceToSegment(point, start, start), 1e-12);
     assertEquals(
-        1, NavigationGrid.distanceToSegment(point, start, new Translation2d(.001, 0)), 1e-12);
+        1, FieldNavigationGrid.distanceToSegment(point, start, new Translation2d(.001, 0)), 1e-12);
     assertEquals(
-        .998, NavigationGrid.distanceToSegment(point, start, new Translation2d(.002, 0)), 1e-12);
+        .998,
+        FieldNavigationGrid.distanceToSegment(point, start, new Translation2d(.002, 0)),
+        1e-12);
   }
 
   @Test
   void alignmentPoseMovesToRedSideAndBack() {
-    NavigationFixture.practiceLayout();
-    assertEquals(new Pose2d(3, 3, Rotation2d.ZERO), FieldConstants.ALIGNMENT_POSE);
+    assertEquals(new Pose2d(5.259, 1.0215, Rotation2d.PI), FieldConstants.ALIGNMENT_POSE);
     assertEquals(.60, FieldConstants.APPROACH_METERS);
-
-    var red = FieldTransforms.forAlliance(FieldConstants.ALIGNMENT_POSE, true);
-
-    assertRotatedAboutFieldCenter(
-        FieldConstants.ALIGNMENT_POSE, red, ChoreoAllianceFlipUtil.getFlipper());
-    assertEquals(FieldConstants.ALIGNMENT_POSE, FieldTransforms.forAlliance(red, true));
+    var blue = new Pose2d(2, -1, Rotation2d.fromRadians(.4));
+    for (var field : FieldDefinition.values()) {
+      assertSame(blue, FieldTransforms.forAlliance(blue, field, Alliance.BLUE));
+      var red = FieldTransforms.forAlliance(blue, field, Alliance.RED);
+      assertEquals(-2, red.getX(), 1e-9);
+      if (field == FieldDefinition.CRESCENDO) {
+        assertEquals(-1, red.getY(), 1e-9);
+        assertEquals(Math.PI - .4, red.getRotation().getRadians(), 1e-9);
+      } else {
+        assertEquals(1, red.getY(), 1e-9);
+        assertEquals(blue.rotateBy(Rotation2d.PI), red);
+      }
+      assertEquals(blue, FieldTransforms.forAlliance(red, field, Alliance.RED));
+    }
   }
 
-  // 换边即绕场心旋转 180°：位置关于场心对称，朝向相差 180°。
-  private static void assertRotatedAboutFieldCenter(
-      Pose2d blue, Pose2d red, ChoreoAllianceFlipUtil.Flipper flipper) {
-    assertEquals(flipper.getFieldLength(), blue.getX() + red.getX(), 1e-9);
-    assertEquals(flipper.getFieldWidth(), blue.getY() + red.getY(), 1e-9);
-
-    double headingChange = Math.abs(blue.getRotation().minus(red.getRotation()).getRadians());
-    assertEquals(Math.PI, headingChange, 1e-9);
+  @Test
+  void boundsUseTheCenterForAllFourFields() {
+    for (var definition : FieldDefinition.values()) {
+      var field = definition.loadField();
+      for (int x : new int[] {-1, 1}) {
+        for (int y : new int[] {-1, 1}) {
+          double end = x * field.getFieldLength() / 2;
+          double side = y * field.getFieldWidth() / 2;
+          assertTrue(FieldGeometry.contains(field, end, side, 0));
+          assertFalse(FieldGeometry.contains(field, end + x * .001, side, 0));
+          assertFalse(FieldGeometry.contains(field, end, side + y * .001, 0));
+          assertTrue(FieldGeometry.contains(field, end + x * .001, side, .01));
+        }
+      }
+    }
   }
 
   @Tag("course")
@@ -60,8 +77,10 @@ class FieldTest {
     for (var angle :
         List.of(
             Rotation2d.ZERO, Rotation2d.CCW_90DEG, Rotation2d.PI, Rotation2d.fromDegrees(-179))) {
-      for (boolean red : new boolean[] {false, true}) {
-        var goal = FieldTransforms.forAlliance(new Pose2d(3, 3, angle), red);
+      for (var alliance : Alliance.values()) {
+        var goal =
+            FieldTransforms.forAlliance(
+                new Pose2d(3, 3, angle), FieldDefinition.PRACTICE, alliance);
         var heading = goal.getRotation();
         var start =
             new Pose2d(goal.getX() - heading.getCos(), goal.getY() - heading.getSin(), heading);

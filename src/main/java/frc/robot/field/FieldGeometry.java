@@ -15,9 +15,7 @@ public final class FieldGeometry {
   }
 
   public static boolean contains(Field field, double x, double y, double margin) {
-    return x >= -margin
-        && y >= -margin
-        && x <= field.getFieldLength() + margin
-        && y <= field.getFieldWidth() + margin;
+    return Math.abs(x) <= field.getFieldLength() / 2 + margin
+        && Math.abs(y) <= field.getFieldWidth() / 2 + margin;
   }
 }

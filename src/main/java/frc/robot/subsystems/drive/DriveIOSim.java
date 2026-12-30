@@ -35,6 +35,6 @@ public final class DriveIOSim extends DriveIOPhoenix {
               device.getEncoder().getSimState()));
     }
 
-    return new Ports(drivetrain.getPigeon2().getSimState(), List.copyOf(endpoints));
+    return new Ports(drivetrain.getPigeon().getSimState(), List.copyOf(endpoints));
   }
 }

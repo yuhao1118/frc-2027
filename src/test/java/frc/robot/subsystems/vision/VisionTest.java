@@ -21,9 +21,12 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
+import org.wpilib.tunable.MockTunableBackend;
+import org.wpilib.tunable.TunableRegistry;
 
 class VisionTest {
   // 用结构化 AprilTagFrame 投递帧，复用真实 Vision 的过滤路径（不经 Gson）。
@@ -75,6 +78,7 @@ class VisionTest {
   @BeforeAll
   static void initializeHal() {
     assertTrue(HAL.initialize());
+    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   // 每个用例取暂停的仿真时间；首次多标签观测只在禁用时播种。
@@ -348,7 +352,7 @@ class VisionTest {
         time,
         time,
         0,
-        new AprilTagSolution(x, 0, 0, 0, 0, 0, tags, 1.5, .05, Status.SOLVED, strategy),
+        new AprilTagSolution(x, 0, 0, 0, 0, Math.PI, tags, 1.5, .05, Status.SOLVED, strategy),
         VisionConfig.DEFAULT_NOISE);
   }
 
@@ -387,7 +391,7 @@ class VisionTest {
       if (independent) {
         assertEquals(30, poseState.getRotation().getDegrees(), .01);
       } else {
-        assertEquals(0, poseState.getRotation().getDegrees(), .01);
+        assertEquals(180, Math.abs(poseState.getRotation().getDegrees()), .01);
       }
     } finally {
       SimHooks.resumeTiming();
@@ -409,9 +413,11 @@ class VisionTest {
       assertTrue(poseState.getPose().getX() > .1);
 
       if (independentHeading) {
-        assertTrue(poseState.getRotation().getDegrees() > 0);
+        // 从 180° 朝 30° 沿短弧修正，跨到 −179° 代表反向转动。
+        double correction = poseState.getRotation().minus(Rotation2d.PI).getDegrees();
+        assertTrue(correction >= -150 && correction < -.01, "单标签修正角 " + correction);
       } else {
-        assertEquals(0, poseState.getRotation().getDegrees(), 1e-3);
+        assertEquals(180, Math.abs(poseState.getRotation().getDegrees()), 1e-3);
       }
 
       assertTrue(poseState.healthy());

@@ -3,10 +3,11 @@
 // 联盟取自容器统一入口，对位目标在命令开始时按已知联盟冻结，未知不伪造蓝方。
 package frc.robot.controls;
 
-import static frc.robot.pathplanning.execution.ExecutionLog.Source.TELEOP;
-
 import frc.robot.RobotContainer;
+import frc.robot.commands.drive.DirectDriveAlongLine;
+import frc.robot.commands.drive.DirectDriveToPose;
 import frc.robot.commands.drive.DriveWithHeading;
+import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.commands.drive.TeleopDrive;
 import frc.robot.commands.lights.WithLights;
 import frc.robot.controls.DriverControls.Assist;
@@ -29,7 +30,7 @@ public final class ControlBindings {
   /**
    * 在容器构造时安装默认驾驶命令与全部手柄绑定；绑定由默认调度器轮询。
    *
-   * <p>必须在机器人初始化阶段调用：此时 DS 模式未知，绑定得到全局作用域。使能后创建的绑定只属于当时的模式，离开该模式时被移除。
+   * <p>必须在机器人初始化阶段调用：此时 DS 模式未知，绑定得到全局作用域。启动后创建的绑定只属于当时的模式，离开该模式时被移除。
    */
   public static void install(RobotContainer robot) {
     var drive = robot.drive();
@@ -75,17 +76,20 @@ public final class ControlBindings {
       controls.enablePathfind();
       BooleanSupplier blueAlliance = () -> robot.alliance().orElse(null) == Alliance.BLUE;
       var path =
-          robot
-              .navigator()
-              .pathfindToPose(FieldConstants.GOAL)
-              .logAs(PracticeNavigateToGoalOpMode.NAME, TELEOP)
+          new PathfindToPose(
+                  drive,
+                  poseState,
+                  robot.navigationGrid(),
+                  FieldConstants.goal(robot.fieldDefinition()),
+                  robot.now())
+              .logAs(PracticeNavigateToGoalOpMode.NAME, "TELEOP")
               .onlyWhile(blueAlliance)
               .withManualOverride(controls::manualOverride);
       new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
     }
   }
 
-  // 电梯请求命令：不占用机构；遥控使能中且手柄已连接时把请求放进根图的队列。
+  // 电梯请求命令：不占用机构；遥控启动中且手柄已连接时把请求放进根图的队列。
   private static Command request(Runnable request, Trigger permitted) {
     return Command.noRequirements(
             coroutine -> {
@@ -101,7 +105,6 @@ public final class ControlBindings {
     var controls = robot.controls();
     var lights = robot.lights();
     var drive = robot.drive();
-    var nav = robot.navigator();
     return Command.requiring(drive)
         .executing(
             coroutine -> {
@@ -114,17 +117,21 @@ public final class ControlBindings {
                 coroutine.park();
               }
 
-              boolean red = known.get() == Alliance.RED;
-              var target = FieldTransforms.forAlliance(FieldConstants.ALIGNMENT_POSE, red);
+              var target =
+                  FieldTransforms.forAlliance(
+                      FieldConstants.ALIGNMENT_POSE, robot.fieldDefinition(), known.get());
               Command command;
               Task task;
 
               if (mode == Assist.LATERAL) {
-                command = nav.directDriveAlongLine(target).withDriverInput(controls::driveRequest);
+                command =
+                    new DirectDriveAlongLine(drive, robot.poseState(), target, robot.now())
+                        .withDriverInput(controls::driveRequest);
                 task = lights.headingAssistTask("assist-lateral");
               } else {
                 var pose =
-                    nav.directDriveToPose(target)
+                    new DirectDriveToPose(
+                            drive, robot.poseState(), target, robot.now(), robot.field())
                         .withApproachMeters(FieldConstants.APPROACH_METERS)
                         .withManualOverride(controls::manualOverride);
                 command = pose;

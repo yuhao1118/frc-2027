@@ -2,7 +2,6 @@
 // 只在 SIM 借出同一相机的句柄，关闭由读取端负责。回放只恢复记录的输入。
 package frc.robot.subsystems.vision;
 
-import com.limelightvision.Limelight;
 import frc.robot.Constants.Mode;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
@@ -14,6 +13,7 @@ import java.util.Optional;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
 import org.photonvision.PhotonCamera;
+import org.wpilib.drivers.vision.limelight.Limelight;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Rotation2d;
 

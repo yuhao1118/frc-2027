@@ -160,7 +160,7 @@ class DrivePoseEstimatorTest {
     for (int i = 0; i <= 9; i++) {
       now = 1 + i * .04;
       var moved = stoppedBatch(now);
-      moved.sampleYawRadians[0] = Math.toRadians(179);
+      moved.sampleYawRadians[0] = Math.toRadians(-1);
       moved.sampleDistancesMeters = new double[] {.2 * i, .2 * i, .2 * i, .2 * i};
       running.update(moved);
 
@@ -231,13 +231,13 @@ class DrivePoseEstimatorTest {
     }
   }
 
-  // 一个静止的有效采样：四轮距离为 0，航向为 0。
+  // 一个静止的有效采样：四轮距离为 0，场地朝向 0° 时原始陀螺读 −180°。
   private static DriveIOInputs stoppedBatch(double time) {
     var inputs = new DriveIOInputs();
     inputs.connected = true;
     inputs.odometryValid = true;
     inputs.sampleTimestamps = new double[] {time};
-    inputs.sampleYawRadians = new double[] {0};
+    inputs.sampleYawRadians = new double[] {-Math.PI};
     inputs.sampleDistancesMeters = new double[4];
     inputs.sampleAnglesRadians = new double[4];
     inputs.sampleValid = new boolean[] {true};
@@ -249,7 +249,7 @@ class DrivePoseEstimatorTest {
   private void sample(double time, double distance, double yaw) {
     now = time;
     var inputs = stoppedBatch(time);
-    inputs.sampleYawRadians = new double[] {yaw};
+    inputs.sampleYawRadians = new double[] {yaw - Math.PI};
     inputs.sampleDistancesMeters = new double[] {distance, distance, distance, distance};
     inputs.velocity = new ChassisVelocities(2, 0, 1);
     estimator.update(inputs);

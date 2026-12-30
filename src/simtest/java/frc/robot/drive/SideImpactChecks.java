@@ -194,7 +194,7 @@ final class SideImpactChecks {
       double expected = 0;
 
       if (elapsed >= 1.5 && elapsed < 2.6) {
-        expected = 3;
+        expected = -3;
       }
 
       assertEquals(expected, request.getY(), 1e-9);

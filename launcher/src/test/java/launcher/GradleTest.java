@@ -83,7 +83,7 @@ class GradleTest {
   @ValueSource(strings = {"gui", "ds"})
   void manualInputsShareDefaultsAndExplicitOverrides(String input) {
     var project = Project.read(data);
-    var pose = List.of("8.5", "7.15", "-15");
+    var pose = List.of("-0.241", "-3.1285", "165");
     var options = new HashMap<String, String>();
     options.put("wheelGrip", "0.8");
     options.put("wheelWearMm", "5");
@@ -95,7 +95,7 @@ class GradleTest {
     assertCommand(
         Gradle.simulate(project, input, "practice", pose, options),
         base
-            + " -Dfrc.sim.pose=8.5,7.15,-15 -PwheelGrip=0.8 -PwheelWearMm=5"
+            + " -Dfrc.sim.pose=-0.241,-3.1285,165 -PwheelGrip=0.8 -PwheelWearMm=5"
             + " -PframeClearanceMm=44.45 -Pbattery=wpilib -Dfrc.sim.vision.streams=false"
             + " -Dfrc.sim.seed=-42");
     assertCommand(Gradle.simulate(project, input, "practice", List.of(), Map.of()), base);
