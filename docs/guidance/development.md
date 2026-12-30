@@ -24,18 +24,12 @@
 
 ## 主流程
 
-按任务影响选择下列运行与取证步骤。纯文档调整可用入口走读和链接检查。以下命令从当前任务工作区执行，Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。它们不替代前面的需求与 review 流程。需要新驾驶输入时默认无窗口运行。只查历史数据直接读指定日志。真车、实体手柄和手动体验按[验收操作](acceptance.md)交接。
+从当前任务工作区执行。Windows PowerShell 把 `./gradlew` 换成 `.\gradlew.bat`。真车、实体手柄和手动体验按[验收操作](acceptance.md)交接。
 
-| 顺序 | 阶段 | 入口 | 结果 |
-| --- | --- | --- | --- |
-| 1 | 基线复现 | 按任务选择构建、已有测试或 `./gradlew simScenarios` 中的相关场景 | 记录改动前的行为和复现条件 |
-| 2 | 实施与自查 | 按方案改模块，按需同步 Sim IO。从调用处复核正常流程、失败和清理 | 改动在批准范围内，布局调整同步到原方案 |
-| 3 | 标准检查 | [必跑与相关专项](#改动后跑哪些测试) | 格式、编译、测试、打包和遥控整车通过，桌面可加载 JNI |
-| 4 | 运行 | 如 `./gradlew simAcceptance -Pscenario=elevator` | 按影响范围验证正常行为与相关反例，保留当次命令、源日志和断言 |
-| 5 | 观测分析 | 读 NT / `.wpilog`（见 [日志契约](../reference/logging.md)） | 取实际数据判断行为，区分输入/定位/控制/设备 |
-| 6 | 修复重试 | 异常交定位，最小修复后回第 3 步 | 异常消失且无回归 |
-| 7 | [合入前复核](git-workflow.md#合入前复核) | 从实际调用[复核设计与命名](software-design.md#按最终改动复核)，逐文件清理后复测 | 在原结果中记录实际阅读路径与取舍，发现偏差按 spec 流程处理 |
-| 8 | 交付 | 完成[带图验收报告](acceptance.md#带图验收报告)或 Fast 交付说明 | 区分普通测试、仿真、实车与各平台，未跑不填通过 |
+1. 从真实入口读到执行和退出，先看已有测试或日志。要定位现有故障且证据不足时才复现。
+2. 在批准范围内实现并自查。迭代中有具体疑问才做最小检查，计入[同一份验收预算](spec-driven-development.md#验收预算)。
+3. 实现稳定后按[测试计划和改动影响](#改动后跑哪些测试)集中验收。依据实际结果决定是否需要[排障或修正判据](spec-driven-development.md#验收标准与需求不符时)。修正后只复测受影响的结论。
+4. [复核最终差异](git-workflow.md#合入前复核)，按[完成标准](spec-driven-development.md#完成标准)交付。写清总用时、能证明的结果和未验证的风险。
 
 新增机构从 [模板](../reference/module-template.md) 复制到独立包，注入配置和 IO。装配入口注册设备、命令和灯效任务；机构类的硬件访问留在 IO。
 
@@ -45,42 +39,48 @@
 
 ## 改动后跑哪些测试
 
-**迭代时**可以先编译或跑相关小测试。例如改 Java 主程序后用 `./gradlew :compileJava`，再从入口[复核实际改动](software-design.md#按最终改动复核)。及时验证有疑问的行为，连续调整写法时无需每轮跑整套验收。
+先按[验收预算](spec-driven-development.md#验收预算)选能直接判定结果的检查。下列入口按需选用。
 
-**实现稳定后集中验收。** 代码交付或提交前，先跑必需的普通测试、物理样车和驾驶站输入，再独占 5810 端口跑[遥控整车](acceptance.md#无人值守-sim)。按下表和测试计划补齐专项、整车场景和回放。验收后又改了代码，重跑受影响的检查。相关专项可在第一条同时选。`build` 包含物理库的 `check` 和 `passage`。
+| 改动 | 本地怎样验 |
+| --- | --- |
+| 说明、规则、Skill | 核对差异、链接和实际入口。长期规则用一个适用任务和一个相邻反例走读。无需构建或整车 |
+| 局部实现、算法或重构 | 沿调用检查职责和退出，跑覆盖实际行为的现有测试，如 `./gradlew :test --tests 'frc.robot.pathplanning.NavigatorTest'`。只查编译可用 `./gradlew :compileJava` |
+| 跨模块、公共接口、构建或依赖 | 选下方 A 组，合并受影响的专项。需要验证打包或桌面 JNI 时保留相应构建检查 |
+| 改动影响实际驾驶、机构联动或停车 | 优先选一个贯穿输入、执行和退出行为的[整车场景](acceptance.md#无人值守-sim)。如 `teleop` 已验证驾驶、接管和断连，就不再分别跑三次 |
+| 输入记录、恢复或控制重算受影响 | 用能触发该行为的一份同版日志[回放](#回放)，可复用所选 SIM 的源日志。只查原始数据直接读日志 |
 
-```sh
-./gradlew build :simChecks -PtestTier=required --continue
-./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
-./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache
-```
+按实际风险保留必要的功能和安全回归。一个命令已覆盖的测试不单独再跑。需要追加用例时说明原证据漏了什么，例如正常升降不能证明复位超时会停止。不要把 [CI](#github-ci) 的所有任务再抄进本地计划。
 
-| 改动涉及 | 在第一条加 `-Pspecial=` | 补看[整车场景](../reference/verification-scenarios.md) |
-| --- | --- | --- |
-| 底盘、手柄、辅助、标定和生成 | `drive` | 接管、断连、响应或辨识中止 |
-| 寻路、跟随、地图与共享反馈 | `course` | 菜单、过门、拒绝、取消、实际值与同版回放 |
-| 相机、场地标签和融合 | `vision` | 成像、装偏和运动定位 |
-| 位姿读取、显示和灯效 | `state` | 预测、分区、租期和恢复 |
-| 道具、场地坐标和相关日志 | `pieces` | 原始坐标、清空、回放 |
-| 电梯、配电、机构和上层流程 | `mechanism` | 复位、跨模式耗电和保护 |
-| 车体、设备、场地、接触和物理库 | `world` | 对应实体、坡道、轮胎和持续运行 |
+### 普通测试如何分级
 
-按实际调用合并选项。改跟随与驾驶接管加 `-Pspecial=drive,course`，改位姿融合加 `-Pspecial=drive,vision,state,pieces,course`。轮径、装配几何另加 `world`。脚本、配置、测试和夹具按所属功能选。涉及公共入口、构建、依赖或范围不明时把第一条换成 `./gradlew build :simChecks -PtestTier=withSpecial --continue`。整车专项和相应的回放仍要另跑。
+[Gradle](../../build.gradle) 的 `-PtestTier` 只筛选 `:test` 和 `:simulation:test`。需要分组时从下表选一条命令，均不启动整车。
 
-- 无参数 `./gradlew build :simChecks` 跑全部普通测试，含补充对照。单跑专项用 `./gradlew :test :simulation:test -PtestTier=special`，单跑补充对照用 `./gradlew :simulation:test -PtestTier=advisory`。`:simChecks` 只检查驾驶站输入。
-- 普通 JUnit 方法默认必跑。只在确实需要专项条件时用对应的 `@Tag`。真实故障回归留在必跑组。整车测试启动控制程序，核对本次日志，沿用[场景分工](acceptance.md#增加场景或换项目)。
+| 要跑的范围 | 入口 |
+| --- | --- |
+| A 基础回归，含未标记的普通测试 | `./gradlew build :simChecks -PtestTier=required --continue` |
+| A 加相关 C 专项 | 在上条命令加 `-Pspecial=drive,course` 等，多个标签用逗号合并 |
+| A 加全部 C，复现 CI 构建任务 | `./gradlew build :simChecks -PtestTier=withSpecial --continue` |
+| 仅 C 或仅 B 补充对照 | `./gradlew :test :simulation:test -PtestTier=special` 或 `./gradlew :simulation:test -PtestTier=advisory` |
 
-决定是否长期保留测试，先说出它能拦住哪种回归。例如电梯请求已成功、机构随后离开目标，测试应能抓住把“曾经成功”误当作“现在就绪”的改动。只为这次改写比对中间值，保留验证结果即可。已有场景能发现同一错误时，优先复用，不为测试另造生产接口或框架。
+`build` 包含格式检查、打包和物理库的 `check` 与 `passage`。`:simChecks` 单独检查驾驶站输入，`:simAcceptance` 单独跑整车，两者均不受分级过滤。省略 `-PtestTier` 会跑所选普通测试任务的全部分组，包括 B。
+
+按行为选 C。底盘和辅助用 `drive`，寻路和地图用 `course`，相机和融合用 `vision`，位姿和灯效用 `state`，道具坐标用 `pieces`，机构和配电用 `mechanism`，车型和场地物理用 `world`。标签只决定普通测试范围，整车按本次需求单独选。
+
+### 哪些测试值得提交
+
+只保留能长期拦住真实功能退化或安全故障、且现有检查抓不到的用例。先尝试把关键断言并入同一场景。例如，电梯到位后又滑落，自动流程必须停止放行。普通故障回归默认进 A，确需专项条件才用对应的 `@Tag`。需要整车输入时按[场景分工](acceptance.md#增加场景或换项目)放置。
+
+为理解实现做的中间值比对、参数扫描、临时探针和练习误差对照只留在会话内，不提交测试、脚本、日志或逐次结果。不要为这些检查新增生产接口或改变算法。若发现真实故障，保留能复现它的最小回归和影响结论的事实。
 
 ## GitHub CI
 
 目标为 `main` 的 PR、推送到 `main` 和手动触发的 [CI](../../.github/workflows/ci.yml) 都执行同一套检查，包括纯文档、删除和改名。Ubuntu 26.04 x64、Temurin 25，两个任务使用不同的机器。
 
 - **Build, physics and driver** 跑 `build :simChecks -PtestTier=withSpecial --continue`。本地准备[桌面物理工具链](workspace-setup.md#桌面物理库)。
-- **Teleop simulation** 先编译再按上面的命令跑训练场遥控。关闭相机画面流，保留成像、定位、接管和断连停车。
+- **Teleop simulation** 独立准备仿真，运行一次训练场 `teleop`。关闭相机画面流，保留成像、定位、接管和断连停车。
 - **Build and test** 汇总。两个任务都成功才放行。失败先查最早出错的步骤，7 天内可从 Artifacts 下载已生成的 `test-results` 或 `teleop-results`。编译或下载依赖失败时可能还没有报告。
 
-手动运行 [Extended checks](../../.github/workflows/extended.yml) 分别看原生摩擦对照、`arena-north` 和 `arena-tour`，结果不影响上述汇总。改动对应的摩擦模型或路线时仍须验证相关对照。
+手动运行 [Extended checks](../../.github/workflows/extended.yml) 分别看原生摩擦对照、`arena-north` 和 `arena-tour`，结果不影响上述汇总。改动对应的摩擦模型或路线时仍须验证相关对照。两个工作流的超时按任务设置，均为 15 分钟。CI 没有对整个需求计时，也不会按改动自动挑选专项。
 
 ## Sim IO 实现与仿真验收
 

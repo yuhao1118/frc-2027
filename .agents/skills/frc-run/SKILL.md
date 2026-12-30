@@ -7,9 +7,8 @@ description: 验收机器人行为、跑 SIM 看效果、生成新日志、协�
 
 先看[验收操作](../../../docs/guidance/acceptance.md)和[标准场景](../../../docs/reference/verification-scenarios.md)。开发改动遵循[开发入门](../../../docs/guidance/development.md)和[根规则](../../../AGENTS.md)。
 
-1. 把问题写成要证明的动作、预期结果和相关边界。只查原有日志直接交 [frc-observe](../frc-observe/SKILL.md)。只编译或查算法用构建或对应测试。
-2. 检查工作区、JDK、环境变量、现有进程与端口。只回收自己启动的实例。需要新行为时默认 `./gradlew simScenarios` 选场景，例 `./gradlew simAcceptance -Pscenario=elevator`。不要求人开窗口，不用 Computer Use 操作 DS 或 SimGUI。缺少场景时说明哪一步没有覆盖。按[场景分工](../../../docs/guidance/acceptance.md#增加场景或换项目)找对应的整车操作与判据，持久扩展遵循根规则。
-   - 练车和调试参数从[物理训练场](../../../docs/reference/verification-scenarios.md#物理训练场)选整车场景。比较时按[证据判读](../../../docs/guidance/acceptance.md#判断训练记录是否有效)留存原局和复测。手动入口只用于人驾驶。
-3. 需要真车、物理按键或手动体验时按指南明确由谁连接、操作、禁用、停止和交回日志。未获授权不操作实车。只在要重算已有输入时单独运行 REPLAY，不加驾驶输入。
-4. 记录工作区与版本、命令和输入、PID、时间、端口、日志和 JUnit 判定。检查退出，人工 SIM 由操作者禁用后停止。改代码后重开，不用旧进程或旧日志验收。
-5. 将本次路径、启动区间和判据交 [frc-observe](../frc-observe/SKILL.md)，交付时按[带图验收报告](../../../docs/guidance/acceptance.md#带图验收报告)核对报告中嵌入的 AdvantageScope 截图及其 Git 路径。受阻、证据不足和行为失败分别报告，保留每次尝试。异常交 [frc-debug](../frc-debug/SKILL.md)。
+1. 先核对[本需求的验收预算](../../../docs/guidance/spec-driven-development.md#验收预算)和已有证据。MacBook Air 通常合计 1–3 分钟，最多 5 分钟，包含之前的试跑、构建、判读和复测。只查日志直接交 [frc-observe](../frc-observe/SKILL.md)。只编译或查算法用[对应检查](../../../docs/guidance/development.md#改动后跑哪些测试)。
+2. 需要新样本时，优先用 1–2 个场景覆盖多项行为。已知场景名就直接运行，如 `./gradlew simAcceptance -Pscenario=elevator`。需要查名称才跑 `./gradlew simScenarios`。启动前检查工作区、JDK、环境变量和端口。只回收自己的实例，不用 Computer Use 操作 DS 或 SimGUI。
+3. 需要真车、物理按键或手动体验时按指南明确由谁连接、操作、禁用、停止和交回日志。未获授权不操作实车。验证重算时单独用同版日志运行 REPLAY，不加驾驶输入。
+4. 核对退出、当次日志路径和 JUnit 结果。人工 SIM 由操作者禁用后停止。判读时把问题、启动区间和剩余时间一起交给 [frc-observe](../frc-observe/SKILL.md)。已达标就停，不按场地、起点或参数展开全部组合。
+5. 报告总用时、关键结果和缺口。失败先[核对判据与需求](../../../docs/guidance/spec-driven-development.md#验收标准与需求不符时)，确有异常交 [frc-debug](../frc-debug/SKILL.md)。只在能补足必要证据且剩余时间足够时再跑。用新进程验证已改行为，到上限安全收尾，没验证的如实标明。

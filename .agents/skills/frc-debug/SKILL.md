@@ -19,14 +19,14 @@ description: 排查 FRC 机器人行为异常，复现仿真或回放问题，�
 
 ## 定位与修复
 
-记录场景、字段、预期与实际差异及大致时间。先从证据定位，再决定改哪里。
+先保存原判据、失败读数和时段，按[本次需求](../../../docs/guidance/spec-driven-development.md#验收标准与需求不符时)复核。若衡量方式失真，说明原因和更合适的标准，优先从原证据重新判断。真实功能故障和安全风险继续定位。排查中的试跑和复测共用[原预算](../../../docs/guidance/spec-driven-development.md#验收预算)。
 
-1. **复现**：用 [frc-run](../frc-run/SKILL.md) 记录原始证据，沿用同一输入来源、起点、联盟、种子和步骤复现。在[物理训练场](../../../docs/reference/verification-scenarios.md#物理训练场)还要对齐场地版次、负载、电池及选定档位。先排除环境阻塞或证据缺失，行为场景用新日志，重算用原源日志。
+1. **复现**。有可用的失败日志直接读。只有原证据不足时才用 [frc-run](../frc-run/SKILL.md) 补样本，保持输入来源、起点、联盟、种子和步骤一致。在[物理训练场](../../../docs/reference/verification-scenarios.md#物理训练场)还要对齐场地版次、负载、电池及选定档位。
 2. **取证**：用 [frc-observe](../frc-observe/SKILL.md) 读相关字段（如 `RobotState/Pose/FusedPose`、`Simulation/GroundTruth`、`Pathfinding/Result`、`Scheduler/Events`、`Vision/<相机>/Decision` 和 `Drive/Vision/<相机>/Decision`），定位最早异常点，区分输入/定位/控制/设备执行错误。
 3. **假设**：基于代码与数据提出最小假设，不臆测。
 4. **修复**。持久改动按[原流程](../../../docs/guidance/spec-driven-development.md)分类。用 [frc-design-review](../frc-design-review/SKILL.md) 从异常点追到负责的调用，找同类问题，在批准范围内修正。方案有变就更新原 spec，关键变化先请用户确认。
 5. **复核设备链路**。按 [Sim IO 约定](../../../docs/guidance/development.md#sim-io-实现与仿真验收)同步变化的端口和模型。纯算法改动沿用现有 Phoenix、相机读端和 MuJoCo 世界。分开比较记录输入、机器人判断和实际运动。
-6. **复测**。按原场景对照同一组字段，核实异常是否消失、有无回归。保留首个异常、影响结论的失败和复测证据。一次重试成功不能排除间歇性故障。
+6. **复测**。修复后在剩余时间内只复测受影响的行为。优先用原场景对照关键字段。没有新假设或预算不足时停止试跑，说明首个异常、已排除的原因和缺口。一次重试成功不能排除间歇性故障。
 
 ## 输出
 
@@ -34,5 +34,5 @@ description: 排查 FRC 机器人行为异常，复现仿真或回放问题，�
 
 ## 下一步
 
-- 异常修复后回原场景复测，仍异常则从复现重新开始。
+- 中间值比对和试参留在会话。若确认真实故障，按[长期回归](../../../docs/guidance/development.md#哪些测试值得提交)决定是否补测试。
 - 实车相关异常需实车复测时，明确标注为未实车验证，不写成已通过；实车操作另行授权。

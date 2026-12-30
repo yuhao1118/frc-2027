@@ -26,7 +26,7 @@ description: 判读验收场景、为验收报告截取 AdvantageScope 画面、
 
 ### 行为验收
 
-按[验收操作](../../../docs/guidance/acceptance.md)核对本次命令、工作区、参数、输入会话和 JUnit 结果。直接查运行交回的源路径。按[场景](../../../docs/reference/verification-scenarios.md)切出启动和退出区间，查本次输入、调度、输出和实际运动。缺字段、未使能、拒绝和行为失败分别说明。报告第一处异常和各次结果。截图用于展示关键画面，判定以本次运行的完整日志和测试结果为准，不能沿用上次的结论。
+按[验收操作](../../../docs/guidance/acceptance.md)核对本次命令、参数、输入会话和 JUnit 结果。沿用[本需求的剩余时间](../../../docs/guidance/spec-driven-development.md#验收预算)。已有断言覆盖目标就引用结果。还有具体疑问时，从同一份源日志按[场景](../../../docs/reference/verification-scenarios.md)查看相关时段的输入、调度、输出和实际运动。区分缺字段、未使能、拒绝和行为失败。只在需要验证重算时回放代表日志。
 
 ### 图形观测与截图
 
@@ -38,7 +38,7 @@ description: 判读验收场景、为验收报告截取 AdvantageScope 画面、
 2. 读 `.wpilog` 先用仓库脚本 `scripts/wpilog_query.py`：`fields` 查字段，`values` 把字段按时间合成一张表并导出 CSV，`stats` 看数值分布或各状态时长，`where` 找满足条件的时段，`events` 展开调度事件，`replay-compare` 比较回放前后的两份输出。用项目外 CPython 3.12 venv（`scripts/requirements-agent.txt`）的解释器以 `-I` 运行，命令示例见 [工作区搭建](../../../docs/guidance/workspace-setup.md) 5.2 节。
 3. 脚本覆盖不了的分析，或读 NT 实时数据（`pyntcore`，需先 `./gradlew run` 起 SIM 发布 NT4），再写临时 Python，同样用 `-I` 运行；几何数据用 `robotpy-wpimath` 解码 Pose2d/Pose3d 到坐标和单位。
 4. 采集、过滤、分析，输出测量、证据与结论。临时脚本和缓存放项目外；原始日志和排查素材留在被忽略的 `logs/` 或 `.trae/`。
-5. 遇到重复使用、跨任务有价值的操作，按仓库流程沉淀到 `scripts/`，写清参数、输入、输出和用途；不预设固定包装脚本。
+5. 临时分析、误差对照和排查脚本只留在会话内。确需长期工具时按[仓库流程](../../../docs/guidance/spec-driven-development.md)处理。
 
 ### 实车日志获取
 
@@ -55,6 +55,6 @@ description: 判读验收场景、为验收报告截取 AdvantageScope 画面、
 
 ## 下一步
 
-- 数据正常则记录结论，结束。
-- 异常交 [frc-debug](../frc-debug/SKILL.md) 定位修复。
+- 证据充分就结束。只有[带图报告](../../../docs/guidance/acceptance.md#带图验收报告)需要截图。
+- 发现偏差时保留原判据和实测，先[对照需求](../../../docs/guidance/spec-driven-development.md#验收标准与需求不符时)。实际故障交 [frc-debug](../frc-debug/SKILL.md)，不为练习误差自动追加试跑。
 - 实车 SFTP 端点不可达时记录实车日志传输未验证，完成所有独立工作；不自建 SFTP 服务或改系统 SSH 配置。

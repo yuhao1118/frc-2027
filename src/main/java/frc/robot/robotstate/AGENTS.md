@@ -53,11 +53,13 @@ drive.runVelocity(robotVelocity);
 2. 解算结果 `ShotSolution` 定义在解算器所在的包里。
 3. 解算器每周期调用一次 `accept(...)`。调用点放在 `RobotContainer` 的固定阶段，和 `drive.publishState()`、`gamePieceState.update()` 一样。
 4. 在 `RobotContainer` 创建 `ShotState`，交给解算器和消费方。
-5. 补测试：发布之后读取一致；尚未发布时的读数；日志键。
+5. 用同一条发布与消费路径核对初值、发布后的读数和日志。只为现有证据覆盖不到的[真实回归](../../../../../../docs/guidance/development.md#哪些测试值得提交)补测试。
 
 不放进这里的情况：只在一个机构内部使用、别的模块不需要读取的状态留在机构里。
 
 ## 改动后验证
+
+按实际影响从下列测试中选择，已由同一组测试覆盖的行为无需重复跑。
 
 - 增删状态或改变发布时机时，同步上方清单、[架构数据流](../../../../../../ARCHITECTURE.md)和[日志契约](../../../../../../docs/reference/logging.md)中受影响的部分。按实际调用核对生产方和消费方。
 - 改 `PowerState` 时检查 `PowerManagerTest` 及 `RobotContainerTest`。改 `HealthState` 时检查 `RobotContainerTest` 的故障摘要、恢复和各电机限流读回。

@@ -47,6 +47,5 @@
 
 ## 验证
 
-- 普通测试：`./gradlew spotlessCheck build`。
-- 行为不变的重构：用同一批源日志回放，`scripts/wpilog_query.py replay-compare` 的结果与重构前相同。
-- 改了流程：跑[标准场景](../../../../../../docs/reference/verification-scenarios.md)，核对状态序列和机构的位置。
+- 按[测试分级](../../../../../../docs/guidance/development.md#改动后跑哪些测试)选现有回归，检查请求交接、故障和退出。需要证明重算一致时，用一份代表性同版日志做 `scripts/wpilog_query.py replay-compare`。
+- 改了流程时选覆盖该动作的[标准场景](../../../../../../docs/reference/verification-scenarios.md)，用同一次运行核对状态序列、机构位置和请求结果。

@@ -55,4 +55,4 @@
 2. 单点和多点都没有总时限。等路最多 1 s，参考到达当前门后最多纠偏 2 s。需要中途停车等机构时，由 OpMode 在 `Coroutine` 中串联两个原子命令，确认本次实际运行且 `cycle.await(first).successful()`、`first.succeeded()` 和本次 `Action.ready()` 都成立后再启动下一趟。处理超时、取消和替换，只撤自己的待处理请求。
 3. 取消、故障和正常退出都由 `onExit` 停车。两种寻路在此清理搜索，不能等取消后的协程恢复。协程 `await` 的成功只说明调度完成。核对[连续过门](../../../../../test/java/frc/robot/pathplanning/NavigatorTest.java)、[过门请求与根图](../../../../../test/java/frc/robot/RobotContainerTest.java)和[整车场景](../../../../../../docs/reference/verification-scenarios.md#动态寻路)。
 
-改搜索、门控或时序后要复核四场双入口、三桩、重启、接管、异常与同版回放。实车按[现场授权与条件](../../../../../../docs/guidance/acceptance.md#实车)单独验证。
+按[验收预算](../../../../../../docs/guidance/spec-driven-development.md#验收预算)选受影响的行为。改寻路退出优先用 `pathfind-cancel` 合验接管、断连、禁用和切模式。改连续过门或重启可用 `restart` 观察中断和完整行程。只有场地或入口差异影响结果时才补对应对照。记录或恢复受影响时，复用代表日志做同版回放。练习误差先[对照需求](../../../../../../docs/guidance/spec-driven-development.md#验收标准与需求不符时)，保留避障、定位失效和停车保护。实车按[现场授权与条件](../../../../../../docs/guidance/acceptance.md#实车)单独验证。
