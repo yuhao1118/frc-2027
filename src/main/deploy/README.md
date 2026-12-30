@@ -26,7 +26,7 @@
 
 ## 三桩练习
 
-从[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)的 `course` 调整位置、车头和限速。训练场从 (7.059, 0.0215, 180°) 出发，连续通过 15 个实测位姿，在第 16 点停稳。中间引导点用来避开软桩。修改后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向和净空。在其他场地能预览同一序列，必经点被占时拒绝出发。
+从[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)的 `course` 调整位置、车头和节点约束。训练场从 (7.059, 0.0215, 180°) 出发，要求连续通过 15 个实测位姿，在第 16 点停稳。追向必经点时，平移请求上限为 1.30 m/s。避开软桩的普通引导点沿用底盘上限，距引导点 20 cm 或沿当前段的投影达到交接条件时，开始追下一必经点。此距离不放宽必经点的实测要求。见[同起点对照](../../../specs/20261230-native-pathplanner/report.md#三桩速度)。修改后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向和净空。在其他场地能预览同一序列，必经点被占时拒绝出发。
 
 需要停车后执行机构动作时，参考[升降练习](../java/frc/robot/opmode/auto/PracticeCycleOpMode.java)和[停车交接](../java/frc/robot/commands/drive/AGENTS.md#停车交接)。务必按原工位实测确认。电梯示例只在综合训练场开放。
 

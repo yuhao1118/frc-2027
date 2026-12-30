@@ -32,7 +32,7 @@ class PracticeThreePostOpModeTest {
     var bindings = new AutoBindings();
     var limits = new PathConstraints(4, 10, 12);
     var path = PracticeThreePostOpMode.course(FieldDefinition.PRACTICE, state, bindings, limits);
-    path.nodes().forEach(node -> assertEquals(limits, node.waypoint().constraints()));
+    var visitLimits = new PathConstraints(1.30, 10, 12);
     bindings.validateConditions(path.conditionNames());
     double[] x = {
       7.179, 6.259, 5.259, 4.259, 3.259, 4.259, 5.259, 6.259, 7.179, 6.259, 5.259, 4.259, 3.259,
@@ -47,6 +47,7 @@ class PracticeThreePostOpModeTest {
     var node = path.root();
     for (int i = 0; i < 16; i++) {
       var mark = new Pose2d(x[i], y[i], Rotation2d.fromDegrees(heading[i]));
+      assertEquals(visitLimits, node.waypoint().constraints());
       assertEquals(mark.getTranslation(), node.waypoint().position());
       assertEquals(mark.getRotation(), node.waypoint().rotation());
       if (i == 15) {
@@ -66,8 +67,10 @@ class PracticeThreePostOpModeTest {
       assertFalse(bindings.condition(condition));
       sample(mark, 1);
       assertTrue(bindings.condition(condition));
-      var guideExit = path.outgoing(edge.targetId()).getFirst();
-      assertInstanceOf(DistanceTransition.class, guideExit.transition());
+      var guide = path.node(edge.targetId());
+      assertEquals(limits, guide.waypoint().constraints());
+      var guideExit = path.outgoing(guide.id()).getFirst();
+      assertEquals(new DistanceTransition(.20), guideExit.transition());
       node = path.node(guideExit.targetId());
     }
   }

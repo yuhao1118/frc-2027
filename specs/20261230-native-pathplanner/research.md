@@ -98,6 +98,16 @@ Apple Silicon macOS，JDK 25.0.4.1，Gradle 9.4.1。先前实验用工程外 Jav
 
 静态复核同时使用指定开发包的 sources JAR 和 `javap` 检查 Core、Commands v3 及 Beta WPIMath 的重载。构造器和方法示意见[实施计划](plan.md#四条命令怎样执行)。实际接入和整车结果见[验收报告](report.md)。
 
+## 为什么路线会出现折角
+
+这里固定到 dev-1437。三桩由 [OpMode](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 指定 16 个必经位姿和 15 个普通引导点。[多点命令](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 按 `path.nodes()` 的顺序记录 `Pathfinding/Route`，这张线性图在看板上有 31 个点。单点则由 [NavGrid.findPath](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/NavGrid.java#L269-L300) 搜索后按视线删去多余拐点，[GridPathfinder](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/GridPathfinder.java#L95-L105) 把结果变成节点。两种来源都没有插值成时间轨迹。上游编辑器也用[端点连线](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/lib/widgets/editor/path_painter.dart#L245-L276)绘制图的边。
+
+- [PathFollower.calculate](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/PathFollower.java#L479-L580) 每拍朝当前目标给出平移速度，按该段直线的有符号横向偏差纠偏，按剩余路径长度与约束制动，另算车头角速度。换目标后速度请求可以改变方向。轮组约束和车身惯性影响实际走线。测量平滑程度时用车心真值的位移方向，不用陀螺角度代替。
+- [交接与制动](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/PathFollower.java#L400-L469) 只在当前节点的距离出边上按转角、抓地、制动和转舵能力限速。距离交接可按半径或投影触发。条件交接只查已注册的谓词。[上游说明](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/Writerside/topics/pplib-Follow-a-Single-Path.md#automatic-corner-braking)也指出，条件的预览距离只影响预览。第一个条件尚未通过时，调大后面引导点的交接距离帮不上忙。
+- [Waypoint](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/path/Waypoint.java#L20-L54) 的固定朝向、保持朝向和指向场地目标语义不同。仅指向目标可选择无角度剖面。[PathNode.withMaxVelocity](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/path/PathPlannerPath.java#L105-L122) 能直接改该目标的线速度上限。它限制追向该点时的请求，交接后使用下一节点的约束，不能据此推断经过点心瞬间的车速。
+
+对应的同输入对比见[三桩速度](report.md#三桩速度)。
+
 ## 栅格与坐标的职责
 
 现有 [NavigationGrid](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/pathplanning/input/NavigationGrid.java) 还被 `ResponseOpModes` 用来检查试车线段，库的 `NavGrid` 则为包内实现，并可能回退为空图。保留本队现有严格校验和线段查询，迁为 `field/FieldNavigationGrid.java`。`FieldAssembly` 保留选图、日志输入和初始化。使用原生 `GridPathfinder` 搜索，不能在栅格里再包一套寻路命令。

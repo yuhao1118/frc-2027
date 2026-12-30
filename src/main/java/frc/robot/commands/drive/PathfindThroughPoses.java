@@ -15,7 +15,6 @@ import frc.robot.commands.drive.PathfindToPose.Progress;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -29,7 +28,6 @@ import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
-import org.wpilib.math.trajectory.TrapezoidProfile;
 
 public final class PathfindThroughPoses implements Command {
   private final Drive drive;
@@ -110,11 +108,9 @@ public final class PathfindThroughPoses implements Command {
 
     gains = tuning.get();
     var progress = new Progress(clock.getAsDouble());
-    var course = forStart(path, state.getPose(), gains.rotation().kP());
     bindings.withEvents(
         () ->
-            follower =
-                drive.newFollower(course, gains, bindings::condition, bindings.pathEvents()));
+            follower = drive.newFollower(path, gains, bindings::condition, bindings.pathEvents()));
     Logger.recordOutput("Pathfinding/Ready", true);
     while (true) {
       if (!safe(previous)) {
@@ -155,64 +151,6 @@ public final class PathfindThroughPoses implements Command {
       drive.runVelocity(request);
       cycle.yield();
     }
-  }
-
-  // 原生跟随器只按距离出边提前减速。连续的位姿条件还要留出从上个实测点转到本点的时间。
-  static PathPlannerPath forStart(PathPlannerPath path, Pose2d from, double headingKp) {
-    if (path.conditionNames().isEmpty()) {
-      return path;
-    }
-    var points = new ArrayList<PathNode>();
-    int first = 0;
-    var target = path.root();
-    while (true) {
-      var exits = path.outgoing(target.id());
-      if (exits.size() > 1 || target.waypoint().type() != Waypoint.Type.POSE) {
-        return path; // 分支和动态朝向由作者指定约束，启动时不能预判。
-      }
-      points.add(target);
-      if (exits.isEmpty() || exits.getFirst().transition() instanceof ConditionTransition) {
-        double speed = turnSpeed(from, target, headingKp);
-        points
-            .subList(first, points.size())
-            .replaceAll(
-                node ->
-                    node.withMaxVelocity(
-                        Math.min(speed, node.waypoint().constraints().maxVelocityMPS())));
-        first = points.size();
-        from = poseOf(target);
-      }
-      if (exits.isEmpty()) {
-        return new PathPlannerPath(points, path.branches())
-            .withAllianceFlipping(path.allowsAllianceFlipping());
-      }
-      target = path.node(exits.getFirst().targetId());
-    }
-  }
-
-  private static double turnSpeed(Pose2d from, PathNode target, double kp) {
-    var point = target.waypoint();
-    var limits = point.constraints();
-    double omega = limits.maxAngularVelocityRadPerSec();
-    double alpha = limits.maxAngularAccelerationRadPerSecSq();
-    double distance = from.getTranslation().getDistance(point.position());
-    double angle = Math.abs(point.rotation().minus(from.getRotation()).getRadians());
-    double tolerance = target.endTolerance().angleRadians();
-    if (angle <= tolerance || distance <= target.endTolerance().distanceMeters()) {
-      return Double.POSITIVE_INFINITY;
-    }
-    if (omega == 0 || alpha == 0 || tolerance == 0) {
-      return 0;
-    }
-    var profile =
-        TrapezoidProfile.generate(
-            new TrapezoidProfile.Constraints(omega, alpha),
-            new TrapezoidProfile.State(),
-            new TrapezoidProfile.State(angle, 0));
-    // 以平均转速估计比例反馈的滞后，再估算收敛到允许角差的时间。不靠绕行加长的路程提速。
-    double lag = angle / profile.duration() / kp;
-    double settle = Math.log(Math.max(1, lag / tolerance)) / kp;
-    return distance / (profile.duration() + settle);
   }
 
   // 普通引导点交给跟随器，但必经点和末点不能换成附近的空格。

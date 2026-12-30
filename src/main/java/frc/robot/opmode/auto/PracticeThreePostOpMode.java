@@ -94,7 +94,7 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
       path.withWaypoint(guide)
           .withCondition(condition)
           .withWaypoint(visit(i + 2, post, visits[i + 1], limits))
-          .withHandoffDistance(.10);
+          .withHandoffDistance(.20);
     }
     return path.build();
   }
@@ -102,7 +102,8 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
   private static PathNode visit(
       int number, Translation2d post, Pose2d offset, PathConstraints limits) {
     var point = Waypoint.pose(post.plus(offset.getTranslation()), offset.getRotation(), limits);
-    return new PathNode("visit-" + number, point, VISIT);
+    // 必经点要同时满足车头和前向速度。普通引导点仍用底盘上限。
+    return new PathNode("visit-" + number, point, VISIT).withMaxVelocity(1.30);
   }
 
   static boolean crossed(PoseState state, Pose2d target, Rotation2d direction) {

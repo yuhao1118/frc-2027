@@ -336,7 +336,7 @@ drive.runVelocity(request);  // 经过本拍安全和有限值检查后发送
 ```java
 var visit = new EndTolerance(.08, Math.toRadians(1.2));
 var first = new PathNode("first", Waypoint.pose(
-    firstPose.getTranslation(), firstPose.getRotation(), limits), visit);
+    firstPose.getTranslation(), firstPose.getRotation(), limits), visit).withMaxVelocity(1.30);
 var bindings = new AutoBindings(Scheduler.getDefault());
 bindings.registerCondition("firstReached", () -> {
   var pose = state.getPose();
@@ -349,7 +349,7 @@ bindings.registerCondition("firstReached", () -> {
 });
 var path = PathPlannerPath.startAt(first)
     .withWaypoint(guide).withCondition("firstReached")
-    .withWaypoint(finish).withHandoffDistance(.10)
+    .withWaypoint(finish.withMaxVelocity(1.30)).withHandoffDistance(.20)
     .build()
     .withEndTolerance(tolerance);
 bindings.validateConditions(path.conditionNames());
@@ -358,9 +358,8 @@ bindings.validateConditions(path.conditionNames());
 `withCondition` 配置刚添加的边。例中它决定何时从 `first` 转向 `guide`，放在 `withWaypoint(finish)` 后就会晚一段。引导点到末点允许普通距离交接。这里的 `direction` 是这次穿越的场地切向 `Rotation2d`，与车头朝向分开。三桩要求位置、车头和正向速度同拍满足。放行用 8 cm 和 1.2°，为定位误差留空间。真值和融合各按 10 cm 和 1.5° 独立验收。换成取物任务可按实际要求检查持有。条件只读，不在求值时记通过或请求机构。
 
 ```java
-var course = forStart(path, state.getPose(), gains.rotation().kP());
 bindings.withEvents(() -> follower =
-    drive.newFollower(course, gains, bindings::condition, bindings.pathEvents()));
+    drive.newFollower(path, gains, bindings::condition, bindings.pathEvents()));
 var before = follower.targetNode();
 bindings.withEvents(() -> request = follower.calculate(state.getPose(), state.getVelocity()));
 var after = follower.targetNode();
@@ -368,7 +367,7 @@ var after = follower.targetNode();
 drive.runVelocity(request);
 ```
 
-- 原生 `PathFollower` 对条件边不计算转向用时。直线串联的固定位姿图在出发时按实测首姿态逐段检查。对相邻条件点或终点，`forStart` 用 WPILib `TrapezoidProfile.generate` 得到转角所需时间，按朝向增益估计误差收敛时间。用两点直线距离除以总时间，和每个节点原有的速度上限取较小值。转角已满足时不降速。分支或动态朝向不预判。只给原生节点提供约束，不生成时间轨迹。详见[速度对比](report.md#三桩速度)。
+- 原图直接交给 `PathFollower`。OpMode 指定节点的位置、车头、条件或距离交接。命令不根据起点、反馈增益、预计旋转时间重写速度。`Pathfinding/Route` 只展示有序节点，另用 `Simulation/GroundTruth` 验证车心实际轨迹。条件边不能触发库的拐角制动，需结合真值观察交接前的位置和车头。
 - 正常跟随调用两参数 `calculate`，使用图上的条件和各点限速。若挂有事件，按官方 Commands v3 的做法用 `bindings.withEvents(...)` 包住建立、更新和释放事件的操作。`before` 与 `after` 发生真实条件过渡后才写 `Passed`，标注当拍实测证据。进入目标、普通拐点、事件脉冲、同址回访都不能提前记下一次经过。
 - 若到首点或当前未完成节点的直线不通，暂停原图推进，只向 `GridPathfinder` 请求该节点的位置与车头。用 `getPathUpdate(position, null, null, limits, heading, tolerance)` 和四参数 `calculate` 跟随临时绕障路线。不要把有分支的业务图传给线性路径的 `keepRoute`。能安全直达后停止临时跟随器，回到原生图仍未完成的同一节点，复核当拍实际指向和限幅。两者每拍只有一个能发速度。
 - 不用一串 `PathfindToPose` 让车逐点停走。中途落点有偏移时，仍要满足当前业务条件。末点漂离只重跟末点，不从根节点重新播放。命令写原生目标、`Waypoints`、`Passed`、重接状态和最终结果。三桩的引导点不计数，方向和净距由 [T6](test-plan.md) 独立验收。
@@ -394,7 +393,7 @@ drive.runVelocity(request);
 
 ### 训练任务如何检验通用能力
 
-三桩用原生节点表达原始 16 个位姿。软桩在公共图上可通行，直接连相邻必经点的对角线会侵入净空。用普通 PathPlanner 引导点表达绕行几何，与必须到达的点分开。训练场数据只在任务定义和独立验收中出现，通用命令不读桩位、门号或任务名。恢复也要遵守原有通行区。不能为该题额外调速、写圆弧生成器或重造门控。额外拐点不作为验收成功证据。若实测不满足原标准，保留失败，回到通用原因排查。
+三桩用原生节点表达原始 16 个位姿。软桩在公共图上可通行，直接连相邻必经点的对角线会侵入净空。用普通 PathPlanner 引导点表达绕行几何，与必须到达的点分开。训练场数据只在任务定义和独立验收中出现，通用命令不读桩位、门号或任务名。恢复也要遵守原有通行区。三桩 OpMode 在必经点上用 `withMaxVelocity(1.30)`，普通引导点沿用底盘上限，离开引导点用 `withHandoffDistance(.20)`。不写圆弧生成器或重造门控。额外拐点不作为验收成功证据。若实测不满足原标准，保留失败，回到通用原因排查。
 
 `practice-cycle` 是单独的蓝方训练场演示，未接 FMS、机构可用且主动选中才运行。`RobotOpMode.start` 仍只装配一张机构根图，子类调度协程。等待本次导航实际启动并正常结束，结果为停稳，且当前仍在任务要求的停车范围内，才 `request(UPPER)`。等待本次 `Action.ready()`，再确认仍在任务要求的停车范围内并 `request(LOWER)`。下降也要本次就绪才记演示完成。等待中每拍复核原目标、许可和动作状态，沿用机构自身故障与运动时限。请求停留在 PENDING 超过 0.25 s 就撤回并报超时。离位或失效即中止，只撤回自己未结束的请求，不补发动作。退出不调 `cancelAll`。不把历史成功、调度结束、运动结果或电梯高度解释为已得分。
 

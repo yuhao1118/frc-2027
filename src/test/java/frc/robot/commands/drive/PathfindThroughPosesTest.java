@@ -255,49 +255,23 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
   }
 
   @Test
-  void fixedHeadingChangesUseTravelAndRobotLimitsWithoutChangingTheAuthoredRoute() {
-    var turn =
-        new PathNode(
-            "turn",
-            Waypoint.pose(new Translation2d(0, .7), Rotation2d.PI, LIMITS),
-            EndTolerance.DEFAULT);
-    var course =
-        PathPlannerPath.startAt(first)
-            .withWaypoint(guide.withMaxVelocity(.15))
+  void turningNearARequiredPoseKeepsTheAuthoredVelocityLimit() {
+    var path =
+        PathPlannerPath.startAt(first.withMaxVelocity(.8))
+            .withWaypoint(end)
             .withCondition("newPiece")
-            .withWaypoint(turn)
-            .build()
-            .withAllianceFlipping(true);
-    var close = PathfindThroughPoses.forStart(course, new Pose2d(.8, .1, Rotation2d.PI), 5);
-    var far = PathfindThroughPoses.forStart(course, new Pose2d(-10, .1, Rotation2d.PI), 5);
-    var straight = PathfindThroughPoses.forStart(course, Pose2d.ZERO, 5);
-    var quicker = PathfindThroughPoses.forStart(course, new Pose2d(.8, .1, Rotation2d.PI), 8);
-    double speed = close.root().waypoint().constraints().maxVelocityMPS();
-    assertTrue(speed > 0 && speed < quicker.root().waypoint().constraints().maxVelocityMPS());
-    assertEquals(LIMITS, straight.root().waypoint().constraints());
-    assertEquals(LIMITS, far.root().waypoint().constraints());
-    assertEquals(.15, close.node("B").waypoint().constraints().maxVelocityMPS());
-    assertTrue(
-        close.node("turn").waypoint().constraints().maxVelocityMPS() < LIMITS.maxVelocityMPS());
-    assertEquals(first.waypoint().events(), close.root().waypoint().events());
-    assertEquals(course.branches(), close.branches());
-    assertTrue(close.allowsAllianceFlipping());
-    assertEquals(LIMITS, course.node("turn").waypoint().constraints());
-  }
-
-  @Test
-  void noExtraLimitForAnInPlaceTurnOrAPureDistancePath() {
-    var origin = new Pose2d(1, 0, Rotation2d.PI);
-    var course = PathfindThroughPoses.forStart(route, origin, 5);
-    assertEquals(LIMITS, course.root().waypoint().constraints());
-    var distance = PathPlannerPath.startAt(first).withWaypoint(end).build();
-    assertSame(
-        distance, PathfindThroughPoses.forStart(distance, new Pose2d(0, 0, Rotation2d.PI), 5));
-    var locked = first.withConstraints(new PathConstraints(2, 0, 0));
-    var impossible =
-        PathPlannerPath.startAt(locked).withWaypoint(end).withCondition("newPiece").build();
-    var held = PathfindThroughPoses.forStart(impossible, new Pose2d(0, 0, Rotation2d.PI), 5);
-    assertEquals(0, held.root().waypoint().constraints().maxVelocityMPS());
+            .build();
+    var task = new PathfindThroughPoses(drive, pose, grid, path, bindings, () -> now);
+    drive.resetPose(new Pose2d(.8, 0, Rotation2d.PI));
+    scheduler.schedule(task);
+    // 车辆朝反向，距目标只剩 20 cm。只看原生约束和输出，不靠预估转向时间改写速度。
+    for (int i = 0; i < 20; i++) {
+      now += .01;
+      tick();
+    }
+    var speed = sensors.odometry.requestedVelocity;
+    assertEquals(.8, Math.hypot(speed.vx, speed.vy), .02);
+    assertEquals(0, task.passed());
   }
 
   @Test
