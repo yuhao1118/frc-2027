@@ -46,11 +46,10 @@ final class RobotDetector {
     double latest = Double.NEGATIVE_INFINITY;
     for (var frame : inputs.robotDetections) {
       double time = frame.captureTime();
-      if (frame.cameraIndex() != index
-          || time <= previous.captureTime()
-          || time < latest
-          || time > now
-          || now - time > MAX_AGE_SECONDS) {
+      boolean alreadyProcessed = time <= previous.captureTime();
+      boolean olderInBatch = time < latest;
+      boolean outsideWindow = time > now || now - time > MAX_AGE_SECONDS;
+      if (frame.cameraIndex() != index || alreadyProcessed || olderInBatch || outsideWindow) {
         continue;
       }
       var center = project(frame);
@@ -65,14 +64,15 @@ final class RobotDetector {
       centers.add(center.get());
     }
 
-    if (!centers.isEmpty()) {
-      obstacles.accept(new Snapshot(latest, centers));
-    } else if (now - previous.captureTime() > MAX_AGE_SECONDS
+    var next = previous;
+    if (now - previous.captureTime() > MAX_AGE_SECONDS
         || poseState.getPoseAt(previous.captureTime()).isEmpty()) {
-      obstacles.accept(Snapshot.EMPTY);
-    } else {
-      obstacles.accept(previous);
+      next = Snapshot.EMPTY;
     }
+    if (!centers.isEmpty()) {
+      next = new Snapshot(latest, centers);
+    }
+    obstacles.accept(next);
   }
 
   private Optional<Translation2d> project(RobotDetectionFrame frame) {
