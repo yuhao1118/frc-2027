@@ -1,5 +1,5 @@
-// 只在训练场演示到站后依次升降电梯。机构仍由已有根图控制。
-// 每拍复核工位和本次请求，失位、失准或被替换时退出，不补发动作。
+// 训练场联动示例。导航到原工位后，依次等待上升和下降的本次到位反馈。
+// 行驶和升降中都检查许可。失位、取消或故障时撤回本次未完成的请求。
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
@@ -7,16 +7,14 @@ import frc.robot.commands.drive.PathfindToPose;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldDefinition;
 import frc.robot.opmode.RobotOpMode;
-import frc.robot.robotstate.PoseState;
 import frc.robot.superstructure.Superstructure.Action;
 import frc.robot.superstructure.Superstructure.Goal;
 import frc.robot.superstructure.Superstructure.Status;
-import java.util.Optional;
+import java.util.List;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Scheduler;
-import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.opmode.Autonomous;
@@ -24,29 +22,16 @@ import org.wpilib.opmode.Autonomous;
 @Autonomous(name = PracticeCycleOpMode.NAME)
 public final class PracticeCycleOpMode extends RobotOpMode {
   public static final String NAME = "practice-cycle";
-  private final Pose2d station;
-  private final PathfindToPose navigation;
+  private final Pose2d station = FieldConstants.goal(container.fieldDefinition());
+  private final PathfindToPose navigation =
+      new PathfindToPose(container.pathPlanner(), station, container.now())
+          .logAs(NAME, "AUTONOMOUS")
+          .onlyWhile(
+              () -> canRunCycle() && container.superstructure().unavailableReason().equals("NONE"));
   private Action action;
 
   public PracticeCycleOpMode(Robot robot) {
     super(robot);
-    station = FieldConstants.goal(container.fieldDefinition());
-    navigation =
-        new PathfindToPose(container.pathPlanner(), station, container.now())
-            .logAs(NAME, "AUTONOMOUS")
-            .onlyWhile(this::permitted);
-  }
-
-  static boolean canPractice(FieldDefinition field, Optional<Alliance> alliance) {
-    return field == FieldDefinition.PRACTICE
-        && alliance.isPresent()
-        && !RobotState.isFMSAttached()
-        && !RobotState.isEStopped();
-  }
-
-  private boolean permitted() {
-    return canPractice(container.fieldDefinition(), container.alliance())
-        && container.superstructure().unavailableReason().equals("NONE");
   }
 
   @Override
@@ -67,71 +52,72 @@ public final class PracticeCycleOpMode extends RobotOpMode {
   }
 
   private void run(Coroutine cycle) {
+    var superstructure = container.superstructure();
+    var clock = container.now();
     Logger.recordOutput("PracticeCycle/Stage", "RESET");
     Logger.recordOutput("PracticeCycle/Result", "RUNNING");
     Logger.recordOutput("PracticeCycle/Ready", "");
-    // 电梯由根图启动复位并负责超时。只有正常复位可以等待，其他故障直接退出。
-    while (canPractice(container.fieldDefinition(), container.alliance())
-        && container.superstructure().unavailableReason().equals("RESETTING")) {
+
+    // 等待根图完成复位。其他故障和练习许可丢失都立即退出。
+    while (canRunCycle() && superstructure.unavailableReason().equals("RESETTING")) {
       container.drive().stop();
       cycle.yield();
     }
     Logger.recordOutput("PracticeCycle/Stage", "NAVIGATE");
-    if (!permitted() || !cycle.await(navigation).successful() || !navigation.succeeded()) {
+    boolean ready = canRunCycle() && superstructure.unavailableReason().equals("NONE");
+    boolean arrived = ready && cycle.await(navigation).successful() && navigation.succeeded();
+    if (!arrived) {
       Logger.recordOutput("PracticeCycle/Result", "NAVIGATION_FAILED");
       return;
     }
 
-    if (move(cycle, Goal.UPPER) && move(cycle, Goal.LOWER)) {
-      Logger.recordOutput("PracticeCycle/Stage", "COMPLETE");
-      Logger.recordOutput("PracticeCycle/Result", "SUCCESS");
-    }
-  }
-
-  private boolean move(Coroutine cycle, Goal goal) {
-    if (!permitted() || !parked(container.poseState(), station, .03)) {
-      Logger.recordOutput("PracticeCycle/Result", "NOT_AT_STATION");
-      return false;
-    }
-
-    action = container.superstructure().request(goal);
-    Logger.recordOutput("PracticeCycle/Stage", goal.name());
-    double start = container.now().getAsDouble();
-    while (waiting(action, container.now().getAsDouble() - start)) {
-      cycle.yield();
-      if (!permitted() || !parked(container.poseState(), station, .03)) {
-        Logger.recordOutput("PracticeCycle/Result", "LOST_PERMISSION");
-        return false;
+    for (var goal : List.of(Goal.UPPER, Goal.LOWER)) {
+      if (!canMoveElevator()) {
+        Logger.recordOutput("PracticeCycle/Result", "NOT_AT_STATION");
+        return;
       }
-    }
-    if (!action.ready()) {
-      String reason = action.blockedBy();
-      if (action.status() == Status.PENDING) {
-        reason = "PENDING_TIMEOUT";
+      action = superstructure.request(goal);
+      Logger.recordOutput("PracticeCycle/Stage", goal.name());
+      // 只给接收请求限时，运动超时由电梯自己处理。
+      double acceptBy = clock.getAsDouble() + .25;
+      while (!action.isFinished()) {
+        if (action.status() == Status.PENDING && clock.getAsDouble() >= acceptBy) {
+          Logger.recordOutput("PracticeCycle/Result", "PENDING_TIMEOUT");
+          return;
+        }
+        cycle.yield();
+        if (!canMoveElevator()) {
+          Logger.recordOutput("PracticeCycle/Result", "LOST_PERMISSION");
+          return;
+        }
       }
-      Logger.recordOutput("PracticeCycle/Result", reason);
-      return false;
+      if (!action.ready()) {
+        Logger.recordOutput("PracticeCycle/Result", action.blockedBy());
+        return;
+      }
+      Logger.recordOutput("PracticeCycle/Ready", goal.name());
     }
-    Logger.recordOutput("PracticeCycle/Ready", goal.name());
-    return true;
+    Logger.recordOutput("PracticeCycle/Stage", "COMPLETE");
+    Logger.recordOutput("PracticeCycle/Result", "SUCCESS");
   }
 
-  // 只给根图接收请求的过程限时。动作开始后由机构本身判到位和超时。
-  static boolean waiting(Action action, double seconds) {
-    if (action.status() == Status.PENDING) {
-      return seconds < .25;
-    }
-    return !action.isFinished();
+  private boolean canRunCycle() {
+    return container.fieldDefinition() == FieldDefinition.PRACTICE
+        && container.alliance().isPresent()
+        && !RobotState.isFMSAttached()
+        && !RobotState.isEStopped();
   }
 
-  static boolean parked(PoseState state, Pose2d station, double radius) {
-    var error = state.getPose().relativeTo(station);
-    var speed = state.getVelocity();
-    return state.precise()
-        && error.getTranslation().getNorm() <= radius
-        && Math.abs(error.getRotation().getDegrees()) <= 1.5
-        && Math.hypot(speed.vx, speed.vy) <= .10
-        && Math.abs(speed.omega) <= .12;
+  private boolean canMoveElevator() {
+    var pose = container.poseState();
+    var error = pose.getPose().relativeTo(station);
+    var speed = pose.getVelocity();
+    boolean inPosition = error.getTranslation().getNorm() <= .03;
+    boolean aligned = Math.abs(error.getRotation().getDegrees()) <= 1.5;
+    boolean stopped = Math.hypot(speed.vx, speed.vy) <= .10 && Math.abs(speed.omega) <= .12;
+    boolean available = container.superstructure().unavailableReason().equals("NONE");
+    boolean parked = pose.precise() && inPosition && aligned && stopped;
+    return canRunCycle() && available && parked;
   }
 
   private void withdraw() {
