@@ -25,6 +25,7 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
@@ -509,15 +510,12 @@ class DriveIOSimTest {
       DriveRig rig, DriveIOSim io, DriveIO.DriveIOInputs inputs, double amps) {
     double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
     SystemcoreSim.setVInVoltage(expected);
-    var targets = new SwerveModuleVelocity[4];
-    Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
-    io.setModuleTargets(targets, new double[4], new double[4]);
+    io.setVelocity(new ChassisVelocities(1, 0, 0));
     awaitWheelSpeeds(io, inputs, .8, 1.2, 3);
 
     assertTrue(allWheelsWithin(inputs, .8, 1.2), Arrays.toString(inputs.moduleVelocities));
 
-    Arrays.setAll(targets, i -> new SwerveModuleVelocity(5.21, Rotation2d.ZERO));
-    io.setModuleTargets(targets, new double[4], new double[4]);
+    io.setVelocity(new ChassisVelocities(5.21, 0, 0));
 
     // 以车身速度的稳定窗口比较电压影响，不能只看空转轮速。
     double last = Double.NaN;
@@ -565,9 +563,7 @@ class DriveIOSimTest {
         var rig = new DriveRig(io, Pose2d.ZERO, true)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
-      var targets = new SwerveModuleVelocity[4];
-      Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
-      io.setModuleTargets(targets, new double[4], new double[4]);
+      io.setVelocity(new ChassisVelocities(1, 0, 0));
 
       for (int i = 0; i < 50; i++) {
         Unmanaged.feedEnable(.5);

@@ -150,6 +150,9 @@ public interface DriveIO extends AutoCloseable {
 
   default void updateInputs(DriveIOInputs inputs) {}
 
+  /** 普通驾驶的车体系速度已经按主循环离散化。 */
+  default void setVelocity(ChassisVelocities velocity) {}
+
   default void setModuleTargets(SwerveModuleVelocity[] targets, double[] forceX, double[] forceY) {}
 
   default void lockWheels() {}

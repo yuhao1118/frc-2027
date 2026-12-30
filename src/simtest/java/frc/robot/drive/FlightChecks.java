@@ -102,7 +102,7 @@ final class FlightChecks {
       inFlight = true;
       assertTrue(first.frame().number("Driver/Forward") > .9);
       assertEquals("Velocity", first.frame().output("Drive/Request"));
-      assertTrue(first.frame().velocity("RealOutputs/Drive/ExecutableVelocity").vx > 0);
+      assertTrue(first.frame().velocity("RealOutputs/Drive/CommandedVelocity").vx > 0);
 
       if (condition.equals("disable")) {
         assertFalse(change.flag("DriverStation/Enabled"));

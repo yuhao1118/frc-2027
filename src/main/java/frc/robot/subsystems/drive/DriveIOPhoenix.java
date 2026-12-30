@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.function.BooleanSupplier;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
@@ -44,6 +45,11 @@ public class DriveIOPhoenix implements DriveIO {
   private final double clockOffset;
   private final ArrayDeque<Sample> samples = new ArrayDeque<>();
   private final List<BooleanSupplier> resetCheckers = new ArrayList<>();
+  private final SwerveRequest.ApplyRobotVelocity velocityRequest =
+      new SwerveRequest.ApplyRobotVelocity()
+          .withDriveRequestType(SwerveModule.DriveRequestType.Velocity)
+          .withSteerRequestType(SwerveModule.SteerRequestType.Position)
+          .withDesaturateWheelVelocities(true);
   private final SwerveRequest.Idle idle = new SwerveRequest.Idle();
   private final CANBus canBus;
   private final TalonFXPower[] motors = new TalonFXPower[8];
@@ -314,6 +320,11 @@ public class DriveIOPhoenix implements DriveIO {
       System.arraycopy(v.steerRotations, 0, in.sampleSteerRotations, s * 4, 4);
       System.arraycopy(v.signalTimes, 0, in.sampleSignalTimestamps, s * 9, 9);
     }
+  }
+
+  @Override
+  public void setVelocity(ChassisVelocities velocity) {
+    drivetrain.setControl(velocityRequest.withVelocity(velocity));
   }
 
   @Override

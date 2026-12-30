@@ -107,7 +107,7 @@ final class ClearanceChecks {
         faces |= s.bodyFaces();
 
         if (!f.output("Drive/Request").equals("Velocity")
-            || f.velocity("RealOutputs/Drive/ExecutableVelocity").vx <= .05
+            || f.velocity("RealOutputs/Drive/CommandedVelocity").vx <= .05
             || !f.output("RobotState/Power/Profile").equals("NORMAL")) {
           driving = false;
         }

@@ -15,59 +15,40 @@ import frc.robot.support.FakeDriveIO;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
-import org.wpilib.math.kinematics.SwerveDriveKinematics;
 import org.wpilib.system.Timer;
 
 class DriveControlTest {
   @Test
-  void oneNativeStepPerTickSuppliesAllFourWheelForcesForBothCars() {
+  void velocityAndNativeWheelTargetsTakeSeparateOutputPaths() {
     assertTrue(HAL.initialize());
     for (var config : List.of(DriveConfig.combatA(), DriveConfig.combatB())) {
-      var model = config.drive();
       var io = new FakeDriveIO();
       var state = new PoseState(Timer::getTimestamp);
       try (var drive = new Drive(io, config, () -> false, Timer::getTimestamp, state)) {
-        var robot = drive.robotConfig();
-        var generator = new SwerveSetpointGenerator(robot, model.maxSteerRate());
-        var wheels = new SwerveDriveKinematics(model.moduleTranslations());
-        var rest =
-            new SwerveSetpoint(
-                io.measuredVelocity,
-                wheels.toSwerveModuleVelocities(io.measuredVelocity),
-                DriveFeedforwards.zeros(4));
-        var expected = rest;
-        var phases =
-            List.of(
-                new ChassisVelocities(),
-                new ChassisVelocities(2, 0, 0),
-                new ChassisVelocities(.7, 1.2, 2.5),
-                new ChassisVelocities(0, -1, -2),
-                new ChassisVelocities(1, .4, .1));
-        for (var request : phases) {
-          if (request == phases.getLast()) {
-            drive.stop();
-            expected = rest;
-          }
-          io.batteryVolts = 12;
-          if (request.vy < 0) {
-            io.batteryVolts = 8;
-          }
-          drive.readInputs();
-          for (int tick = 0; tick < 50; tick++) {
-            expected = generator.generateSetpoint(expected, request, null, .010, io.batteryVolts);
-            drive.runVelocity(request);
-            for (int i = 0; i < 4; i++) {
-              assertEquals(expected.moduleStates()[i].velocity, io.targets[i].velocity, 1e-9);
-              assertEquals(expected.moduleStates()[i].angle, io.targets[i].angle);
-            }
-            assertArrayEquals(
-                expected.feedforwards().robotRelativeForcesXNewtons(), io.forceX, 1e-9);
-            assertArrayEquals(
-                expected.feedforwards().robotRelativeForcesYNewtons(), io.forceY, 1e-9);
-          }
-        }
-        assertEquals(250, io.velocityWrites);
+        drive.readInputs();
+        drive.resetPose(Pose2d.ZERO);
+        double max = config.drive().maxVelocity();
+        drive.runVelocity(new ChassisVelocities(max, 0, 0));
+        drive.runVelocity(new ChassisVelocities(max, max, 0));
+        assertEquals(max / Math.sqrt(2), io.requestedVelocity.vx, 1e-9);
+        assertEquals(io.requestedVelocity.vx, io.requestedVelocity.vy, 1e-9);
+        assertNull(io.targets);
+        var turn = new ChassisVelocities(.7, 1.2, 2.5);
+        drive.runVelocity(turn);
+        assertEquals(turn.discretize(.010), io.requestedVelocity);
+
+        var wheels = drive.moduleVelocities();
+        var rest = new SwerveSetpoint(state.getVelocity(), wheels, DriveFeedforwards.zeros(4));
+        var generator =
+            new SwerveSetpointGenerator(drive.robotConfig(), config.drive().maxSteerRate());
+        var step = generator.generateSetpoint(rest, new ChassisVelocities(1, 0, 0), .010);
+        drive.runSetpoint(step);
+        assertSame(step.moduleStates(), io.targets);
+        assertArrayEquals(step.feedforwards().robotRelativeForcesXNewtons(), io.forceX, 1e-9);
+        assertArrayEquals(step.feedforwards().robotRelativeForcesYNewtons(), io.forceY, 1e-9);
+        assertEquals(4, io.velocityWrites);
       }
     }
   }

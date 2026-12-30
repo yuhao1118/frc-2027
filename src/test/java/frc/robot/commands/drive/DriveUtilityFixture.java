@@ -20,6 +20,7 @@ import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -41,6 +42,11 @@ abstract class DriveUtilityFixture {
 
     // 由各试验提供正常输入，最后再叠加本拍故障。
     void sample(DriveIOInputs in) {}
+
+    @Override
+    public void setVelocity(ChassisVelocities velocity) {
+      odometry.setVelocity(velocity);
+    }
 
     @Override
     public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
