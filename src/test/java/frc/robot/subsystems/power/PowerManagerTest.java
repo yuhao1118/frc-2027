@@ -1,5 +1,5 @@
 // 注入时钟、动作与读取次数，验证电压保护、逐级恢复和输入失效。
-// 用真实 generator 核对保护时的运动请求和定位停车。
+// 用 Drive 核对保护时的运动请求和定位停车。
 package frc.robot.subsystems.power;
 
 import static frc.robot.subsystems.power.PowerProfile.*;

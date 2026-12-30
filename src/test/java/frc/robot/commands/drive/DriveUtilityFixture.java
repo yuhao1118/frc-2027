@@ -17,6 +17,7 @@ import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.internal.DriverStationBackend;
 import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
@@ -38,8 +39,13 @@ abstract class DriveUtilityFixture {
     void sample(DriveIOInputs in) {}
 
     @Override
-    public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
-      odometry.setModuleTargets(targets, x, y);
+    public void setVelocity(ChassisVelocities velocity) {
+      odometry.setVelocity(velocity);
+    }
+
+    @Override
+    public void setModuleTargets(SwerveModuleVelocity[] targets) {
+      odometry.setModuleTargets(targets);
     }
 
     @Override

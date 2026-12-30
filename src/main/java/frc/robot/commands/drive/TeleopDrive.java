@@ -1,5 +1,5 @@
 // 作为底盘默认命令，将驾驶意图转换成机器人坐标速度请求。
-// 输入整形由 DriveRequest 统一处理，轮速和轮力约束由 Drive 处理。
+// 输入整形由 DriveRequest 统一处理，Drive 限制车体速度，Phoenix 解算轮组。
 package frc.robot.commands.drive;
 
 import frc.robot.controls.DriverControls.DriveRequest;

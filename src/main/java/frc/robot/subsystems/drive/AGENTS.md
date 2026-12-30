@@ -4,10 +4,10 @@
 
 ## 请求如何变成轮组目标
 
-命令给出底盘速度请求 → `Drive` 先按配置限速 → PathPlanner 的 `SwerveSetpointGenerator` 做一次离散化和转向/轮速/轮力约束 → `DriveIOPhoenix` 用 `ModuleRequest` 只下发四轮状态与轮力。
+命令交付车体速度 → `Drive.runVelocity` 等比限制平移、限制角速度并按主循环周期离散化一次 → `DriveIOPhoenix.setVelocity` 用 `ApplyRobotVelocity` 交给 Phoenix 解算轮组并对轮速去饱和。
 
-- 调用前后都不要再做一次离散化，也不要叠加第二套轮力。
-- 执行的前馈以 generator 导出的轮力为准。寻路只交付速度，Choreo 只提供编辑点和约束。
+- 行走用速度闭环，转向用位置闭环。速度请求不再额外施加轮力前馈或按上拍目标限制转向速率。定角试验和 X 锁仍直接指定各轮角度。
+- PathPlanner 负责建轨与跟随。寻路只交付速度，Choreo 只提供编辑点和约束。
 - 位姿由 `Drive` 融合，读取只走 `PoseState`；Phoenix 内部位姿只作诊断，不当独立观测融合。
 
 供电限制与速度请求独立。调度后 `Drive.writeOutputs()` 读 `PowerState`，行走与转向分别采用 `DriveConfig` 的供电上限。IO 在总线优化前设置电气信号频率，优化后核对 Supply。电流缺测不改里程计有效性。仅按组写 `CurrentLimitsConfigs`，保留原生打滑电流和转向标定。限流重同步不能清除设备复位停车故障。
@@ -43,7 +43,7 @@ Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个�
 
 ## 安全边界
 
-断连、设备重启、样本过期或位姿估计不可用时，`beforeScheduler()` 末尾的 `Drive.stopIfUnhealthy()` 停止输出，辅助与自动命令据此退出。`stop()` 和 `resetPose()` 都会清空上次的轮组目标。下次 `runVelocity()` 从实测速度和轮组状态重新起步。
+断连、设备重启、样本过期或位姿估计不可用时，`beforeScheduler()` 末尾的 `Drive.stopIfUnhealthy()` 停止输出，辅助与自动命令据此退出。`stop()` 下发 Idle。`resetPose()` 只重置位姿估计。每次 `runVelocity()` 直接使用当拍请求。
 
 ## 改动后验证
 

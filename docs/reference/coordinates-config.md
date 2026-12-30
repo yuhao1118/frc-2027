@@ -5,7 +5,7 @@
 | 数据 | 单位/坐标 | 来源与状态 |
 | --- | --- | --- |
 | Pose2d、目标、相机位姿 | m、rad；场地 X/Y，逆时针为正 | PoseState（Drive 融合的位姿）/ Choreo / wpiblue |
-| ChassisVelocities、模块目标轮力 | m/s、rad/s、N；机器人 X 前、Y 左 | 控制器转换一次，generator 解算 |
+| ChassisVelocities | m/s、rad/s，机器人 X 前、Y 左 | 上层转到车体系，Drive 离散化一次，Phoenix 解算轮组 |
 | 模块数组 | FL / FR / BL / BR；sample-major 展平 | 每个采样时间后接四轮 |
 | IMU / 轮组时间 | WPILib 秒；原生日志时间戳 ns | Phoenix 偏移启动时测量；各缓存信号时间另记 |
 | 相机曝光 / 发布或接收 | 同一 WPILib 秒基准 | PhotonVision 用同步后的曝光与发布时刻。Limelight 用本地接收时刻减去采集和处理延迟得到曝光时刻，融合只看曝光 |

@@ -107,7 +107,7 @@
                   },
                   {
                     "type": "line",
-                    "logKey": "/RealOutputs/Drive/ExecutableVelocity/vx",
+                    "logKey": "/RealOutputs/Drive/CommandedVelocity/vx",
                     "logType": "Number",
                     "visible": true,
                     "options": {

@@ -25,6 +25,7 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
@@ -203,7 +204,7 @@ class DriveIOSimTest {
     for (int step = 1; ; step++) {
       Unmanaged.feedEnable(0.5);
       var targets = steerTargets(initial, degrees, step);
-      io.setModuleTargets(targets, new double[4], new double[4]);
+      io.setModuleTargets(targets);
       Timer.delay(0.01);
       io.updateInputs(inputs);
 
@@ -509,15 +510,12 @@ class DriveIOSimTest {
       DriveRig rig, DriveIOSim io, DriveIO.DriveIOInputs inputs, double amps) {
     double expected = BatterySim.calculateDefaultBatteryLoadedVoltage(amps);
     RoboRioSim.setVInVoltage(expected);
-    var targets = new SwerveModuleVelocity[4];
-    Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
-    io.setModuleTargets(targets, new double[4], new double[4]);
+    io.setVelocity(new ChassisVelocities(1, 0, 0));
     awaitWheelSpeeds(io, inputs, .8, 1.2, 3);
 
     assertTrue(allWheelsWithin(inputs, .8, 1.2), Arrays.toString(inputs.moduleVelocities));
 
-    Arrays.setAll(targets, i -> new SwerveModuleVelocity(5.21, Rotation2d.ZERO));
-    io.setModuleTargets(targets, new double[4], new double[4]);
+    io.setVelocity(new ChassisVelocities(5.21, 0, 0));
 
     // 以车身速度的稳定窗口比较电压影响，不能只看空转轮速。
     double last = Double.NaN;
@@ -565,9 +563,7 @@ class DriveIOSimTest {
         var rig = new DriveRig(io, Pose2d.ZERO, true)) {
       var inputs = new DriveIO.DriveIOInputs();
       awaitFreshSamples(io, inputs);
-      var targets = new SwerveModuleVelocity[4];
-      Arrays.setAll(targets, i -> new SwerveModuleVelocity(1, Rotation2d.ZERO));
-      io.setModuleTargets(targets, new double[4], new double[4]);
+      io.setVelocity(new ChassisVelocities(1, 0, 0));
 
       for (int i = 0; i < 50; i++) {
         Unmanaged.feedEnable(.5);
@@ -632,21 +628,14 @@ class DriveIOSimTest {
           Math.abs(latest - Timer.getMonotonicTimestamp()) < 0.05,
           "Latest sample timestamp " + latest + " should be within 0.05s of monotonic clock");
 
-      // 发送前进目标（1 m/s，四轮朝前）。ModuleRequest 复制四轮目标与轮力为不可变快照。
-      var targets = new SwerveModuleVelocity[4];
-
-      for (int i = 0; i < 4; i++) {
-        targets[i] = new SwerveModuleVelocity(1.0, new Rotation2d());
-      }
-
-      io.setModuleTargets(targets, new double[4], new double[4]);
+      io.setVelocity(new ChassisVelocities(1, 0, 0));
 
       // 等待物理响应：不另推进官方模型（已有 Notifier）。物理由 5 ms Notifier 推进，
       // 主机负载高时 Notifier 会被推迟，固定等待的时间可能不够；
       // 持续更新模拟设备的运行许可，直到四轮速度和电源遥测都就绪或超时。
       awaitWheelSpeeds(io, inputs, 0.80, 1.20, 3.0);
 
-      // Voltage 闭环 + EnableFOC=true + Pro 设备：实际控制模式为 VelocityVoltageFOC。
+      // 核对原生速度请求在 Pro 仿真设备上实际采用的闭环模式。
       assertEquals(
           "VelocityVoltageFOC",
           io.drivetrain.getModule(0).getDriveMotor().getControlMode().getValue().toString(),

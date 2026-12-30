@@ -150,7 +150,11 @@ public interface DriveIO extends AutoCloseable {
 
   default void updateInputs(DriveIOInputs inputs) {}
 
-  default void setModuleTargets(SwerveModuleVelocity[] targets, double[] forceX, double[] forceY) {}
+  /** 已限幅和离散化的车体系速度。 */
+  default void setVelocity(ChassisVelocities velocity) {}
+
+  /** 定角试验的零速轮组目标。 */
+  default void setModuleTargets(SwerveModuleVelocity[] targets) {}
 
   default void lockWheels() {}
 

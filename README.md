@@ -9,7 +9,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 ## 核心特性
 
-- **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 手动驾驶、辅助对位和自动跟随共用速度控制接口。PathPlanner 根据轮组约束生成转向角、轮速和轮力目标。
+- **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 手动驾驶、辅助对位和自动跟随共用速度控制接口。Drive 限速并离散化车体速度，Phoenix 计算转向角与轮速。
 - **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合多路 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。默认三台 PhotonVision，可[按配置接入 Limelight](src/main/java/frc/robot/subsystems/vision/AGENTS.md#增加一台相机)。
 - **[实时寻路](src/main/deploy/README.md#动态寻路和地图)** — 通过 [Navigator](src/main/java/frc/robot/pathplanning/Navigator.java) 创建命令。已知净空处可[直接对位或沿线驾驶](src/main/java/frc/robot/pathplanning/AGENTS.md)。绕障时从蓝方当前位姿出发，单点与手柄 Back 选 [PathfindToPose](src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java)，三桩选 [PathfindThroughPoses](src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java)。练习场可绕岛和硬柱到绿框，历年场地按各自地图绕障。
 - **[过门与停车](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java)** — 逐门核对位置和指定朝向。停车门还要求车速和角速度持续达标，漂出后重新计时。

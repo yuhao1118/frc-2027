@@ -43,7 +43,7 @@
 | `/RealOutputs/Vision/<逻辑名>/TagPoses` | `Pose3d[]`，检测标签在场地布局中的完整位置和朝向 | 逐相机三维识别线；不依赖定位接受，每周期发布，空数组清除旧线 |
 | `VisionSystemSim-main/Sim Field` | 仅 SIM，PhotonVision 标准 Field2d，经 NetworkTables 发布 | 机器人真值、本轮曝光相机位姿、apriltag、二维可见目标；估计显示使用 RobotState/Pose/FusedPose |
 | CameraServer `sim-<代号>-<相机>-raw` / `-processed` | 仅 SIM：PhotonCameraSim 视频流（默认开） | 模拟相机画面；processed 流叠加标签检测角点/包围框，用 AdvantageScope Camera Streams 查看 |
-| `/RealOutputs/Drive/*` | 融合过程诊断：RejectedSamples、AcceptedVision、`Vision/<相机>/Decision`、PoseReset；控制：请求/执行速度、模块目标、ForceX/Y、Request | 融合由底盘完成，相机融合决定在 `Drive/Vision/<camera>/Decision`。`InitialMultiTagSeed` 表示禁用时初始化，`MultiTagReconfirmed` 表示短时缺样后复核，`SingleTagConverged` 和 `MultiTagConverged` 表示持续一致后放行。后面三种只做加权融合。同相机同周期多帧优先保留确认原因。同一曝光只有被选中的相机记录放行原因，其余按实际融合或重置后的历史边界记录 |
+| `/RealOutputs/Drive/*` | 融合过程诊断：RejectedSamples、AcceptedVision、`Vision/<相机>/Decision`、PoseReset；控制：请求与下发速度、Request，定角试验另记模块目标与零轮力 | 融合由底盘完成，相机融合决定在 `Drive/Vision/<camera>/Decision`。`InitialMultiTagSeed` 表示禁用时初始化，`MultiTagReconfirmed` 表示短时缺样后复核，`SingleTagConverged` 和 `MultiTagConverged` 表示持续一致后放行。后面三种只做加权融合。同相机同周期多帧优先保留确认原因。同一曝光只有被选中的相机记录放行原因，其余按实际融合或重置后的历史边界记录 |
 | `/RealOutputs/RobotState/Pose/*` | 位姿状态：FusedPose、OdometryOnly、Quality、Healthy、Precise，每周期一条；预测：PredictedPose、PredictionHorizonSeconds、PredictionInputAgeSeconds | `PoseState` 收到 `Drive` 发布的快照时记录状态；预测字段只在调用 `PoseState.predict` 时输出，多点跟随传入 0，将控制反馈对齐到当前时刻。过点和停车仍使用 FusedPose |
 | `/RealOutputs/Pathfinding/*`、`Assist/*` | 目标、误差、航向、反馈、结果 | Auto 与 Back 共用[寻路记录](#动态寻路)。对位看 Assist |
 | `/RealOutputs/Assist/Stage`、`TargetPose`、`FinalPose` | APPROACH 或 FINAL 时 TargetPose 是当前控制点，FinalPose 是冻结的终点。LATERAL 使用 TargetPose 定义目标轴 | 只在对应阶段和命令运行中解读，未知联盟为 INACTIVE |
@@ -123,7 +123,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 ### 底盘闭环与电压时序
 
-- 正常速度控制查 `/RealOutputs/Drive/Request`、`RequestedVelocity`、`ExecutableVelocity` 和 `ModuleTargets`。后者来自生成器。`/Drive/State/ModuleTargets`、`ModuleVelocities`、`ModulePositions` 来自 Phoenix 状态快照，用 `TimestampSeconds` 和实测运动核对。比较相应轮的速度（m/s）与方位（角度统一到 rad）。确认实际请求、目标优化和反向等效表示，不能假设两组目标同拍一致。制动、空闲或 SysId 期间旧速度目标可能仍显示。
+- `/RealOutputs/Drive/Request` 为 `Velocity` 时，`RequestedVelocity` 是原始车体请求，`CommandedVelocity` 是限幅并离散化后交给 Phoenix 的速度，尚未做轮速去饱和。旧日志的 `ExecutableVelocity` 来自生成器。新日志中 `/RealOutputs/Drive/ModuleTargets` 和 `ForceXNewtons`、`ForceYNewtons` 只在 `SteerResponse` 时更新。`/Drive/State/ModuleTargets`、`ModuleVelocities`、`ModulePositions` 来自 Phoenix 状态快照，用 `TimestampSeconds` 和实测运动核对。比较相应轮的速度（m/s）与方位（角度统一到 rad）。确认实际请求、目标优化和反向等效表示，Phoenix 快照可能晚于下发时刻。制动、空闲或 SysId 期间旧速度目标可能仍显示。
 - [DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 为电压和定子电流申请 50 Hz，另有总线优化。实际刷新需核实。`DriveVolts` 与 `SteerVolts` 为每周期读到的四轮缓存值，没有逐电压信号时间戳。原始转数按下方批次记录。不能把每个高频点当作一次独立电压采样，也不能从写盘次数推出设备频率。请求在调度中发出，反馈在调度前读取。时间偏移足以改变结论时只报告限制。
 
 ### 分轴反馈

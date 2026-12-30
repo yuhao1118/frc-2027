@@ -100,7 +100,7 @@ REAL/SIM 每台电机用一个 `TalonFXPower` 采集电气读数、检测复位�
 
 ### 位姿与设备配置
 
-底盘独占 generator、IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。Vision 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
+底盘独占 IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。Vision 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
 
 融合结束后 `Drive.publishState()` 将 `poseEstimator.current()` 交给 `PoseState.accept`。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
 
@@ -128,7 +128,7 @@ Navigator 把同一个 [BasePathfinding](src/main/java/frc/robot/pathplanning/co
 
 1. 两个练习 Auto 直接继承 [RobotOpMode](src/main/java/frc/robot/opmode/RobotOpMode.java)。选中时预览，启动时先调度根图，再按任务调度 [PathfindToPose](src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java) 或 [PathfindThroughPoses](src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java)，关闭时清预览。命令取当拍实测，不重置定位。预览只显示任务。启动时在 [MotionChecks](src/main/java/frc/robot/pathplanning/execution/MotionChecks.java) 核对起点、全部过程点和终点。任何点不通都直接退出停车。直接对位和两种寻路在每趟出发时通过原生 Tunable 固定两个 P 增益，多点额外读取角速度前馈提前量。回放从同一份输入快照恢复。沿线驾驶仍用固定增益。
 2. [RoutePlanner.startPathSearch](src/main/java/frc/robot/pathplanning/planner/RoutePlanner.java) 接收 `Pose2d` 或带车头角和约束的有序点。单点和每一道门都提交给 GridSearch。LocalADStar 在后台搜索。`BasePathfinding.follow` 在等路时停车让拍，每次恢复先检查接管、许可、实测和时限，再调用 `advancePlanning`。单点验形后当拍交付 `TrajectorySegment`。多点每拍最多接一门，接到终点的下一拍一次生成全程轨迹。WPILib 根据位置求行进方向，PathPlanner 根据固定车头角插值并定时。
-3. [GatedTrajectoryFollower.step](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 根据实测推进参考。每拍最多走一个周期，尚未通过的点会挡住后续参考。[PoseController](src/main/java/frc/robot/pathplanning/follower/PoseController.java) 用原生 `PPHolonomicDriveController` 计算位姿反馈和前馈，在场地坐标系中限制加速度。近点使用零前馈的静止参考，单点和多点使用轨迹采样。BasePathfinding 用同一拍结果查通行、跟偏和方向。只有多点命令会把通过的门号通知 OpMode。只有还要运动时才转车体系发速。Drive 负责离散化与最终轮力。
+3. [GatedTrajectoryFollower.step](src/main/java/frc/robot/pathplanning/follower/GatedTrajectoryFollower.java) 根据实测推进参考。每拍最多走一个周期，尚未通过的点会挡住后续参考。[PoseController](src/main/java/frc/robot/pathplanning/follower/PoseController.java) 用原生 `PPHolonomicDriveController` 计算位姿反馈和前馈，在场地坐标系中限制加速度。近点使用零前馈的静止参考，单点和多点使用轨迹采样。BasePathfinding 用同一拍结果查通行、跟偏和方向。只有多点命令会把通过的门号通知 OpMode。只有还要运动时才转车体系发速。Drive 限速并离散化一次，Phoenix 解算轮组和限制轮速。
 4. 每趟命令只在终点停稳。需要停车等机构时，由 OpMode 的协程串联两趟命令，检查本次调度结果和命令的 `succeeded()`，机构就绪后再启动第二趟。正常、故障与取消都经 `onExit` 停车。具体限制见[寻路规则](src/main/java/frc/robot/pathplanning/AGENTS.md)。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。

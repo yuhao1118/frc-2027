@@ -1,4 +1,4 @@
-// 提供底盘原始输入与模块请求的测试替身。
+// 提供底盘原始输入与车体速度请求的测试替身。
 // 只模拟 IO 快照边界，不模拟 Phoenix 内部定位融合。
 package frc.robot.support;
 
@@ -67,9 +67,14 @@ public final class FakeDriveIO implements DriveIO {
   }
 
   @Override
-  public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
+  public void setModuleTargets(SwerveModuleVelocity[] targets) {
+    setVelocity(kinematics.toChassisVelocities(targets));
+  }
+
+  @Override
+  public void setVelocity(ChassisVelocities velocity) {
     velocityWrites++;
-    requestedVelocity = kinematics.toChassisVelocities(targets);
+    requestedVelocity = velocity;
     stopped = false;
     locked = false;
   }

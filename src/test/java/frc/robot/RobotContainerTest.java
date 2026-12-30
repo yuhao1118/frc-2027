@@ -49,7 +49,6 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.system.DCMotor;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
@@ -458,13 +457,6 @@ class RobotContainerTest {
     assertTrue(io.requestedVelocity.vx > 0);
   }
 
-  // FakeDriveIO 由轮组目标反算车速。12 V 下轮组正转的上限还受 FOC 模型可用扭矩限制。
-  private double forwardWheelSpeedLimit() {
-    var model = drive.driveModel();
-    var motor = DCMotor.getKrakenX60Foc(1).withReduction(model.driveRatio());
-    return Math.min(model.maxVelocity(), motor.getVelocity(0, 12) * model.wheelRadiusMeters());
-  }
-
   @Test
   void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
     startDriving();
@@ -472,7 +464,7 @@ class RobotContainerTest {
     var request = controls.driveRequest().velocityIn(model, Rotation2d.ZERO);
 
     assertEquals(model.maxVelocity(), request.vx, 1e-9);
-    assertEquals(forwardWheelSpeedLimit(), io.requestedVelocity.vx, .03);
+    assertEquals(request.vx, io.requestedVelocity.vx, 1e-9);
 
     driver.slow = true;
 
@@ -577,7 +569,7 @@ class RobotContainerTest {
       assertSame(driving, owner());
       assertEquals(pose, poseState.getPose());
       assertEquals(Rotation2d.ZERO, controls.driveRequest().forwardDirection());
-      assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
+      assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vy, .03);
       assertEquals(0, io.requestedVelocity.vx, 1e-6);
     }
 
@@ -586,17 +578,12 @@ class RobotContainerTest {
     var heading =
         owners().stream().filter(c -> c.name().equals("HoldHeading")).findFirst().orElseThrow();
 
-    // 默认命令退场后 generator 以实测速度重新起步。
-    for (int i = 0; i < 300; i++) {
-      tick();
-    }
-
     driver.reset = true;
     driver.robotRelative = true;
     tick();
 
     assertTrue(scheduler.isRunning(heading));
-    assertEquals(-forwardWheelSpeedLimit(), io.requestedVelocity.vy, .03);
+    assertEquals(-drive.driveModel().maxVelocity(), io.requestedVelocity.vy, .03);
   }
 
   @Test

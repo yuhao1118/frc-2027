@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.OptionalDouble;
 import java.util.function.BooleanSupplier;
+import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveModuleVelocity;
 import org.wpilib.system.RobotController;
 import org.wpilib.system.Timer;
@@ -44,6 +45,11 @@ public class DriveIOPhoenix implements DriveIO {
   private final double clockOffset;
   private final ArrayDeque<Sample> samples = new ArrayDeque<>();
   private final List<BooleanSupplier> resetCheckers = new ArrayList<>();
+  private final SwerveRequest.ApplyRobotVelocity velocityRequest =
+      new SwerveRequest.ApplyRobotVelocity()
+          .withDriveRequestType(SwerveModule.DriveRequestType.Velocity)
+          .withSteerRequestType(SwerveModule.SteerRequestType.Position)
+          .withDesaturateWheelVelocities(true);
   private final SwerveRequest.Idle idle = new SwerveRequest.Idle();
   private final CANBus canBus;
   private final TalonFXPower[] motors = new TalonFXPower[8];
@@ -317,8 +323,13 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   @Override
-  public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
-    drivetrain.setControl(new ModuleRequest(targets, x, y, config.drive().proLicensed()));
+  public void setVelocity(ChassisVelocities velocity) {
+    drivetrain.setControl(velocityRequest.withVelocity(velocity));
+  }
+
+  @Override
+  public void setModuleTargets(SwerveModuleVelocity[] targets) {
+    drivetrain.setControl(new ModuleRequest(targets, config.drive().proLicensed()));
   }
 
   @Override
@@ -330,7 +341,7 @@ public class DriveIOPhoenix implements DriveIO {
       t[i] = new SwerveModuleVelocity(0, loc[i].getAngle().orElseThrow());
     }
 
-    setModuleTargets(t, new double[4], new double[4]);
+    setModuleTargets(t);
   }
 
   @Override
@@ -360,18 +371,16 @@ public class DriveIOPhoenix implements DriveIO {
     drivetrain.close();
   }
 
-  /** 把 generator 算好的四轮状态与轮力发布给 Phoenix DAQ；不再做第二次离散化。 */
+  /** 定角试验和 X 锁直接指定轮组角度，普通驾驶走车体速度请求。 */
   private static final class ModuleRequest implements SwerveRequest {
     private final SwerveModule.ModuleRequest[] requests = new SwerveModule.ModuleRequest[4];
 
-    ModuleRequest(SwerveModuleVelocity[] targets, double[] x, double[] y, boolean pro) {
+    ModuleRequest(SwerveModuleVelocity[] targets, boolean pro) {
       for (int i = 0; i < requests.length; i++) {
         var target = new SwerveModuleVelocity(targets[i].velocity, targets[i].angle);
         requests[i] =
             new SwerveModule.ModuleRequest()
                 .withVelocity(target)
-                .withWheelForceFeedforwardX(x[i])
-                .withWheelForceFeedforwardY(y[i])
                 .withDriveRequest(SwerveModule.DriveRequestType.Velocity)
                 .withSteerRequest(SwerveModule.SteerRequestType.Position)
                 // 100 Hz 目标可能在 250 Hz 上重复，不从 DAQ dt 推断转向速度。

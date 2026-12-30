@@ -27,7 +27,7 @@
 
 **当前电梯。** [ElevatorConfig](../../src/main/java/frc/robot/subsystems/elevator/ElevatorConfig.java) 两车共用演示基线。上、下位预设在 [SuperstructureConstants](../../src/main/java/frc/robot/superstructure/SuperstructureConstants.java)。[真实 IO](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) 用 Motion Magic，重力补偿 kG 单位 V，位置 kP 单位 V/m，乘每卷筒圈的米数得到 V/机构圈。巡航速度与加速度分别用 m/s 和 m/s²，转子到卷筒的比率已单独设置。不要重复乘齿比。先核对设备实际应用的版本。当前配置未提供可直接调整的 I、D 或独立电梯 SysId。改到位容差还会影响复位零点确认。
 
-**底盘专项。** 按[试验卡](drive-validation.md)核对电压基线、分轴反馈与独立停车外测。 先分清行走速度、轮组朝向和整车航向。核对[目标来源](../reference/logging.md#底盘闭环与电压时序)，查机械、零位、连接、复位、轮力前馈、供电和限流。仅单轮异常先查该角。每车的 `driveGains` 与 `steerGains` 分别供四轮共享，不能用整组改动修一轮。行走为转子速度环，转向为方位位置环。用最终有效目标对照实测。角差取最短路径，+179° 到 −179° 仅相差 2°。角度相差 180° 且轮速反号时先核对等效滚动方向，不把低速时方向不明当成振荡。核对原生请求的静摩擦符号、单位和已叠加的轮力，不能重复添加前馈。[SysId](calibration.md#底盘-sysid) 只为辨识提供数据。
+**底盘专项。** 按[试验卡](drive-validation.md)核对电压基线、分轴反馈与独立停车外测。 先分清行走速度、轮组朝向和整车航向。核对[目标来源](../reference/logging.md#底盘闭环与电压时序)，查机械、零位、连接、复位、控制模式、供电和限流。仅单轮异常先查该角。每车的 `driveGains` 与 `steerGains` 分别供四轮共享，不能用整组改动修一轮。行走为转子速度环，转向为方位位置环。用最终有效目标对照实测。角差取最短路径，+179° 到 −179° 仅相差 2°。角度相差 180° 且轮速反号时先核对等效滚动方向，不把低速时方向不明当成振荡。核对原生请求的静摩擦符号和单位，速度请求不另加轮力前馈。[SysId](calibration.md#底盘-sysid) 只为辨识提供数据。
 
 ## 设计试调与复测
 
@@ -72,7 +72,7 @@
 
 | 症状 | 先读什么 | 下一步 |
 | --- | --- | --- |
-| 目标速度没跟上 | RequestedVelocity、ExecutableVelocity、轮力、电压 | 请求已经受限时查路线/动力学配置；限幅不一定是电机失效 |
+| 目标速度没跟上 | RequestedVelocity、CommandedVelocity、Drive/State/ModuleTargets、电压 | 先查路线约束、车体限幅与 Phoenix 轮速去饱和，再对照实测 |
 | 模块目标正常、实测偏低 | 模块误差、驱动电压/电流、连接 | 检查正向、轮径、增益、供电和摩擦 |
 | 真值运动正常、估计偏离 | RawHeading、纯里程计、融合、视觉 Decision | 查轮径/耦合、时间偏差和视觉质量 |
 | 寻路提前停车 | Pathfinding/Result、Stage、跟偏与定位质量 | 核对失败时的观测、超时和门序 |

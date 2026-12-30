@@ -1,11 +1,9 @@
-// 唯一底盘资源：连接原始 IO、位姿估计与轮组目标生成。
-// 读取输入后更新位姿估计，每周期由容器调用 publishState 发布给 PoseState；PathPlanner 统一负责最终约束与轮力。
+// 唯一底盘资源，负责位姿融合、健康检查和车体速度限幅。
+// 速度在主循环离散化一次，轮组解算交给 Phoenix。
 package frc.robot.subsystems.drive;
 
 import com.pathplanner.lib.config.ModuleConfig;
 import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.util.DriveFeedforwards;
-import com.pathplanner.lib.util.swerve.*;
 import frc.robot.Constants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
@@ -25,7 +23,7 @@ import org.wpilib.math.kinematics.*;
 import org.wpilib.math.system.DCMotor;
 import org.wpilib.util.Alert;
 
-/** 唯一底盘资源：读输入、维护位姿估计、发布轮组目标；命令通过这里请求运动，位姿的读取由 PoseState 提供。 */
+/** 唯一底盘资源：读输入、维护位姿估计、发布运动请求；命令通过这里请求运动，位姿的读取由 PoseState 提供。 */
 public final class Drive implements Mechanism, AutoCloseable {
   // 与 DriveIOInputs 供电数组同序，先行走再转向。
   private static final List<String> MOTOR_NAMES =
@@ -47,14 +45,12 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   private final BooleanSupplier disabled;
   private final DriveIOInputsAutoLogged inputs = new DriveIOInputsAutoLogged();
-  private final SwerveSetpointGenerator generator;
   private final Alert fault =
       new Alert(
           "Drive",
           "Drivetrain unavailable",
           "Check CAN, sample age, IMU and reset status. Outputs stopped.",
           Alert.Level.HIGH);
-  private SwerveSetpoint previous;
 
   public Drive(
       DriveIO io,
@@ -78,13 +74,9 @@ public final class Drive implements Mechanism, AutoCloseable {
     this.disabled = disabled;
     this.poseState = poseState;
     this.poseEstimator = new DrivePoseEstimator(config, clock, disabled);
-
-    // generator 与物理导出共用模型，模块配置保持每台底盘独立。
-    var model = config.drive();
-    generator = new SwerveSetpointGenerator(robotConfig(model), model.maxSteerRate());
   }
 
-  /** 轨迹时间参数化与轮组目标生成使用同一车模，轮力只由后者输出。 */
+  /** 按本车轮组和动力学参数构造 PathPlanner 建轨模型。 */
   public static RobotConfig robotConfig(DriveModel model) {
     var motor = DCMotor.getKrakenX60Foc(1);
     var module =
@@ -159,13 +151,6 @@ public final class Drive implements Mechanism, AutoCloseable {
       return;
     }
 
-    // 停车、标定或重置后，从四轮实测值接续，不沿用上次目标。
-    if (previous == null) {
-      previous =
-          new SwerveSetpoint(inputs.velocity, inputs.moduleVelocities, DriveFeedforwards.zeros(4));
-    }
-
-    // 驾驶请求先限制总平移与旋转，轮组可执行限制再交给 generator。
     double norm = Math.hypot(requested.vx, requested.vy);
     double scale = 1;
 
@@ -179,27 +164,16 @@ public final class Drive implements Mechanism, AutoCloseable {
             requested.vy * scale,
             Math.clamp(requested.omega, -config.drive().maxOmega(), config.drive().maxOmega()));
 
-    // generator 只离散化一次，输出的最终轮力直接发布给 IO。
-    previous =
-        generator.generateSetpoint(
-            previous,
-            limited,
-            null,
-            Constants.LOOP_PERIOD_SECONDS,
-            Math.clamp(inputs.batteryVolts, 1, 12));
-    var forceX = previous.feedforwards().robotRelativeForcesXNewtons();
-    var forceY = previous.feedforwards().robotRelativeForcesYNewtons();
-    io.setModuleTargets(previous.moduleStates(), forceX, forceY);
+    // Phoenix 的车体系 ApplyRobotVelocity 请求不自动离散化。
+    var commanded = limited.discretize(Constants.LOOP_PERIOD_SECONDS);
+    io.setVelocity(commanded);
 
     Logger.recordOutput("Drive/RequestedVelocity", requested);
-    Logger.recordOutput("Drive/ExecutableVelocity", previous.robotRelativeSpeeds());
-    Logger.recordOutput("Drive/ModuleTargets", previous.moduleStates());
-    Logger.recordOutput("Drive/ForceXNewtons", forceX);
-    Logger.recordOutput("Drive/ForceYNewtons", forceY);
+    Logger.recordOutput("Drive/CommandedVelocity", commanded);
     Logger.recordOutput("Drive/Request", "Velocity");
   }
 
-  /** 只有定角响应试验允许原地指定四轮角度。恢复驾驶前重新读取实测轮速。 */
+  /** 只有定角响应试验允许原地指定四轮角度。 */
   public void pointModules(Rotation2d angle) {
     if (stopIfUnavailable()) {
       return;
@@ -208,8 +182,7 @@ public final class Drive implements Mechanism, AutoCloseable {
     var targets = new SwerveModuleVelocity[4];
     Arrays.setAll(targets, i -> new SwerveModuleVelocity(0, angle));
     var zero = new double[4];
-    io.setModuleTargets(targets, zero, zero);
-    previous = null;
+    io.setModuleTargets(targets);
     Logger.recordOutput("Drive/ModuleTargets", targets);
     Logger.recordOutput("Drive/ForceXNewtons", zero);
     Logger.recordOutput("Drive/ForceYNewtons", zero);
@@ -243,13 +216,11 @@ public final class Drive implements Mechanism, AutoCloseable {
     }
 
     io.lockWheels();
-    previous = null;
     Logger.recordOutput("Drive/Request", "Brake");
   }
 
   public void stop() {
     io.stop();
-    previous = null;
     Logger.recordOutput("Drive/Request", "Idle");
   }
 
@@ -273,7 +244,6 @@ public final class Drive implements Mechanism, AutoCloseable {
       return;
     }
 
-    previous = null;
     io.characterize(Math.clamp(volts, -6, 6), steer);
     Logger.recordOutput("Drive/Request", "SysId");
     Logger.recordOutput("SysId/RequestedVolts", volts);
@@ -313,7 +283,6 @@ public final class Drive implements Mechanism, AutoCloseable {
   /** 重置估计并立即发布。原始传感器、在途图像和车身位置保持连续。 */
   public void resetPose(Pose2d pose) {
     poseEstimator.reset(pose);
-    previous = null;
     publishState();
     Logger.recordOutput("Drive/PoseReset", pose);
   }
