@@ -24,15 +24,15 @@
 ### 换场与维护
 
 1. 在 [fieldmap](../fieldmap/) 维护本场的 `navgrid.json` 和标签来源。[FieldDefinition](../java/frc/robot/field/FieldDefinition.java) 选择 WPILib 年度 Field 或训练布局。[FieldTransforms](../java/frc/robot/field/FieldTransforms.java) 只对策略目标换边。核对场地对称方式、实物、标签版型和朝向。
-2. 栅格围绕中心对齐。格心在 `(索引 + 0.5 − 格数 / 2) × 格距`，两边均分补边。格子定义车心能否通过。训练场对墙、岛、硬柱外接框与坡面预留 0.90 m，三根练习桩按圆柱禁行，详见[摆场与净空](../../../simulation/fields/practice/README.md)。年度图以 [PathPlanner 公开地图](../../../specs/20261224-dynamic-pathfinding/research.md)为底，按当前障碍和车身净空重算，保留额外避让区与[许可](../fieldmap/PathPlanner-License.txt)。见[换算与叠图](../../../specs/20261230-native-pathplanner/report.md)。
+2. 栅格围绕中心对齐。格心在 `(索引 + 0.5 − 格数 / 2) × 格距`，两边均分补边。格子定义车心能否通过。训练场对墙、岛、硬柱外接框与坡面预留 0.90 m，三根练习桩按圆柱禁行，详见[摆场与净空](../../../simulation/fields/practice/README.md)。年度图以 [PathPlanner 公开地图](../../../specs/20261224-dynamic-pathfinding/research.md)为底，按整格到实体和边界至少 0.69621 m 的车心距离复核，保留额外避让区与[许可](../fieldmap/PathPlanner-License.txt)。见[换算与叠图](../../../specs/20261230-native-pathplanner/report.md)。
 3. 同步[模拟世界](../../../simulation/fields/)、初始摆位、任务目标和看板。用[格图测试](../../test/java/frc/robot/field/FieldMapTest.java)和整车验证实际通道、碰撞轮廓、传感器及回放。确认后再切默认场地。
 4. [FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 将部署图与包内原文比对，[FieldNavigationGrid](../java/frc/robot/field/FieldNavigationGrid.java) 校验尺寸、矩阵、边界和原生加载结果。缺图或不匹配会关闭寻路与响应试验。回放只用[日志](../../../docs/reference/logging.md#动态寻路)记录的场地及地图。
 
 ## 三桩练习
 
-**当前点列在整车仿真中撞桩，不能用于实车。** 各点都可通行，第一、二点间的直线仍穿过禁行格。修改点列后先核对整个行程的真值和实体接触。
+**练习仅完成桌面验证。** 两次八边形路线实测均无实体接触，过点精度仍未达标。相邻放线点直接相连会切入桩区，因此在半径 1 m 的圆周上增加 45° 方向的点。修改点列后按全程真值复核净距。
 
-[FieldConstants.threePostMarks](../java/frc/robot/field/FieldConstants.java) 提供放线坐标和车头角。[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 用局部列表 `route` 选定次序，给出 1.30 m/s 平移上限和 20 cm 交接距离。默认从 (7.059, 0.0215, 180°) 出发，`PathfindThenFollowPath` 先寻路到首点，随后直接跟随 16 点路径。必经点被占时拒绝出发，点间没有搜索或自动避障。交接不保证实际穿过中心或朝向达标。改动后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向、实体桩净空和终点停车。见[验收结果](../../../specs/20261230-native-pathplanner/report.md)。
+[FieldConstants.threePostMarks](../java/frc/robot/field/FieldConstants.java) 提供放线坐标和车头角。[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 用局部列表 `route` 选定次序，给出 1.30 m/s 平移上限和 20 cm 交接距离。默认从 (7.059, 0.0215, 180°) 出发，`PathfindThenFollowPath` 先寻路到首点，随后直接跟随 31 个 waypoint。原 16 次放线访问按原顺序独立验收，中间的 15 个斜向点只定义行进路线。必经点被占时拒绝出发，点间没有搜索或自动避障。交接不保证实际穿过中心或朝向达标。改动后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向、实体桩净空和终点停车。见[验收结果](../../../specs/20261230-native-pathplanner/report.md)。
 
 需要停车后执行机构动作时，参考[升降练习](../java/frc/robot/opmode/auto/PracticeCycleOpMode.java)和[停车交接](../java/frc/robot/commands/drive/AGENTS.md#停车交接)。务必按原工位实测确认。电梯示例只在综合训练场开放。
 

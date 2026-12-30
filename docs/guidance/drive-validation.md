@@ -32,7 +32,7 @@
 | Utility · SteerResponse | 全部行走目标和轮力为零。依次 0、+15、−15、0、+60、0、−60、0°。四轮等效误差在 2° 内、轮速小于 0.1 m/s 且车体停稳持续 0.15 s 才换步。位移超过 0.1 m 或满 12 s 退出 | 四轮目标、实测角、最大超调、进入并保持的时间、带符号电流、车身是否移动 |
 | Utility · DriveResponseForward / DriveResponseReverse | 每次一个方向。沿起步方向投影 2 m，上限 1 m/s。起点两侧检查横向走廊，前方另留 0.35 m。偏出 0.15 m、偏航超过 8°、越界、超速或满 8 s 即退出。距目标 3 cm 内停稳 0.15 s 才完成 | 原点和停车点、真实距离、横偏、车头角、有效稳速段、轮滑、压降、供电档和停车后变化 |
 | Auto · practice-pathfind / Teleop · Back | 按[单点场景](../reference/verification-scenarios.md#动态寻路)选场和摆位。按原图实时绕岛和硬柱，松开 Back 或定位失效时退出停车 | 起点误差、请求点、落点与退出结果、实体净距、定位与独立终点 |
-| Auto · practice-three-post | 当前[三桩点列](../../src/main/deploy/README.md#三桩练习)在仿真撞桩。只做桌面复现，重新选点并验证净空前不要上实车 | 启动增益、实际增益、过点、转角、净距、制动和停车 |
+| Auto · practice-three-post | [八边形三桩](../../src/main/deploy/README.md#三桩练习)两次桌面实测未碰桩，过点精度未达标。实车前复核外廓、放线和净距 | 启动增益、实际增益、过点、转角、净距、制动和停车 |
 | 轮径和八项电压辨识 | 查[轮径步骤](calibration.md#有效轮半径)或[选项及摆位](calibration.md#底盘-sysid)，一次只选一项 | 分开记缺样、超时、故障和取消。SIM 用 `sysid-drive-cancel` 和 `sysid-steer-cancel` 核对停车 |
 
 ## 导师和 AI 怎样判读

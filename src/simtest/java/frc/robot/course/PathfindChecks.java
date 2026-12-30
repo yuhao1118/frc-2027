@@ -70,18 +70,22 @@ public final class PathfindChecks {
     checkAuto(run, PathfindScenarios.THREE_POST, station);
     var frame = run.before().getLast();
     checkMap(frame);
-    preview(frame, 16);
     var marks = marks(frame);
-    assertArrayEquals(marks.toArray(Pose2d[]::new), poses(frame, "Waypoints"));
+    preview(frame, 2 * marks.size() - 1);
+    var waypoints = poses(frame, "Waypoints");
+    // 原来的 16 次访问仍按放线验收，斜向点只规定绕行侧。
+    for (int i = 0; i < marks.size(); i++) {
+      assertEquals(marks.get(i), waypoints[2 * i]);
+    }
     var occupied = occupiedCells(frame);
     var blocked = new ArrayList<Integer>();
-    for (int i = 0; i < marks.size(); i++) {
-      if (occupied.test(marks.get(i).getTranslation())) {
+    for (int i = 0; i < waypoints.length; i++) {
+      if (occupied.test(waypoints[i].getTranslation())) {
         blocked.add(i + 1);
       }
     }
     if (frame.output("Simulation/Run/World").equals("practice")) {
-      assertTrue(blocked.isEmpty(), "训练场的 16 个目标必须全部可走");
+      assertTrue(blocked.isEmpty(), "训练场的全部 waypoint 必须可走");
     }
     if (!blocked.isEmpty()) {
       denied(run, PathfindScenarios.THREE_POST, station, true);
@@ -256,7 +260,7 @@ public final class PathfindChecks {
             first,
             "预览三桩",
             f -> f.output(PATH + "Name").equals(PathfindScenarios.THREE_POST));
-    preview(before.get(last), 16);
+    preview(before.get(last), 31);
 
     int cycle =
         find(before, last, "机构联动预览", f -> f.output(PATH + "Name").equals(PathfindScenarios.CYCLE));

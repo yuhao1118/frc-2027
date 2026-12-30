@@ -77,7 +77,7 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 | 驾驶站选项 | 任务 |
 | --- | --- |
 | `practice-pathfind` | 与 Back 去同一目标。若目标被占，允许停在 PathPlanner 选出的附近可达点。2026 场地可观察这个差别 |
-| `practice-three-post` | 从训练场三桩起步框出发，连续通过 15 点，在第 16 点朝蓝方停稳。节点速度与交接距离见[三桩练习](src/main/deploy/README.md#三桩练习)。其他场地有必经点被占时拒绝出发 |
+| `practice-three-post` | 从训练场起步框出发，按 31 个 waypoint 绕三桩，目标是在第 16 次放线访问时朝蓝方停稳。节点速度与交接距离见[三桩练习](src/main/deploy/README.md#三桩练习)。其他场地有必经点被占时拒绝出发 |
 | `practice-cycle` | 仅训练场。电梯复位后出发，到达指定工位并停稳后升梯和降梯。等待每一步的实际到位反馈 |
 
 用键盘练习时，先停止上一条命令，再运行下面的 SimGUI。
@@ -94,7 +94,7 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 - **过坡**可沿训练场北侧直接开上去，或加 `-Dfrc.sim.pose=-0.241,-3.1285,180` 从坡前出发。`-PframeClearanceMm=44.45` 把梁底降到 44.45 mm。用[车底视图](dashboards/advantagescope/README.md#怎么看出车架在坡上)看哪里承重，也能[重跑腾空、刹车和托底](docs/reference/verification-scenarios.md#冲坡回中和托底)。
 - **三桩八字绕行**用 `./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-three-post`。在放线框内摆好车，按[三桩任务](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)的坐标和车头角连续通过。三根桩都有碰撞体，地图禁止穿桩。放线位姿在 [FieldConstants](src/main/java/frc/robot/field/FieldConstants.java)，改点后用这个场景复核净空。
 - **动态绕障**用 `./gradlew simAcceptance -Pscenario=pathfind-auto "-Dfrc.sim.pose=2.909,-0.3285,-170"` 试一次偏摆起步。在 SimGUI 用 `./gradlew run -PsimInput=gui "-Dfrc.sim.pose=3.259,0.0215,180"`，选蓝方并等定位就绪。手动松开 Back 或推杆即可接管。见[按键配置](docs/guidance/acceptance.md#用键盘和-simgui)和[四场验证](docs/reference/verification-scenarios.md#动态寻路)。
-- **重启练习**用 `./gradlew simAcceptance -Pscenario=restart -Pworld=practice`。三桩过第 8 点后停用，模拟车手按融合位姿开回起点，重新启动完成 16 个点。手动练习也可用 `-Dfrc.sim.pose=4.259,0.0215,180` 等[摆车选项](simulation/fields/practice/README.md)。
+- **重启练习**用 `./gradlew simAcceptance -Pscenario=restart -Pworld=practice`。三桩起步转向后停用，模拟车手按融合位姿开回起点，重新启动完成 16 次放线访问。手动练习也可用 `-Dfrc.sim.pose=4.259,0.0215,180` 等[摆车选项](simulation/fields/practice/README.md)。
 - **验证定位**用 `./gradlew simAcceptance -Pscenario=arena-ramp -Pcondition=push`。后车从坡前追撞，空转的轮子仍会累计里程。对照实际车身和融合位置，看落地后多久能重新对准。[验收记录](specs/20261221-frc-simulation/report.md)分开记录物理表现、机器人响应和需要实车复核的假设。
 
 ### 下载程序到机器人

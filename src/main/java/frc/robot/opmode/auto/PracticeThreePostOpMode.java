@@ -1,5 +1,5 @@
 // 三桩练习只选必经位姿和本次练习的速度与交接距离。
-// 两方共用固定放线。库先寻路到首点，点间直接跟随。当前点列在仿真撞桩。
+// 两方共用固定放线。库先寻路到首点，点间直接跟随。斜向点让相邻标记之间的直线绕开桩心。
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
@@ -23,20 +23,35 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
     var route =
         List.of(
             p.aLeft(),
+            p.aTopLeft(),
             p.aTop(),
+            p.aTopRight(),
             p.aRight(),
+            p.bBottomLeft(),
             p.bBottom(),
+            p.bBottomRight(),
             p.bRight(),
+            p.bTopRight(),
             p.bTop(),
+            p.bTopLeft(),
             p.aRight(),
+            p.aBottomRight(),
             p.aBottom(),
+            p.aBottomLeft(),
             p.aLeft(),
+            p.aTopLeft(),
             p.aTop(),
+            p.aTopRight(),
             p.aRight(),
+            p.bBottomLeft(),
             p.bBottom(),
+            p.bBottomRight(),
             p.bRight(),
+            p.cTopLeft(),
             p.cTop(),
+            p.cTopRight(),
             p.cRight(),
+            p.cBottomRight(),
             p.cBottom());
 
     var paths = container.pathPlanner();
