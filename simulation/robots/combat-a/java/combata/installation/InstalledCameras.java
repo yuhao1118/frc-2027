@@ -107,14 +107,15 @@ public final class InstalledCameras implements AutoCloseable {
   private void install(PhotonPort port, long seed, boolean streams, Part bumper) {
     var config = port.config();
     boolean robotCamera = config.detection().isPresent();
-    SimCameraProperties properties =
-        robotCamera ? new ObjectProperties() : new SimCameraProperties();
+    SimCameraProperties properties = new SimCameraProperties();
     ExposureCamera.Targets targets = (time, tags) -> tags;
+    if (robotCamera) {
+      properties = new ObjectProperties();
+      targets = (time, tags) -> List.of();
+    }
     if (robotCamera && bumper != null) {
       target = new MovingBumper(bumper);
       targets = target;
-    } else if (robotCamera) {
-      targets = (time, tags) -> List.of();
     }
 
     properties
