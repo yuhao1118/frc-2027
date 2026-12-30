@@ -28,7 +28,6 @@ src/main/java/frc/robot/
     → DirectDriveAlongLine.java           驾驶员进退、横向纠偏和 OnLine
     → PathfindToPose.java                 单个 Goal 的搜索、换路与停稳
     → PathfindThroughPoses.java           顺序路径、实测条件与本次事件
-    + PathfindingProgress.java            记录实测进展、停车与超时，统一看板状态
     ~ DriveWithHeading.java               保向及现有角速度限幅
     ~ DriveResponse.java                  响应试验自己的持续计时
     = TeleopDrive.java                    默认驾驶
@@ -259,7 +258,7 @@ var line = new DirectDriveAlongLine(drive, state, target, clock)
 **装配和依赖。** `RobotContainer` 在安装绑定前用已装配的 Drive、PoseState、Field 和 FieldNavigationGrid 创建一份 `pathplanning/PathPlannerBridge`。三种追点命令共享该车的车模、定位来源、场地和跟随器构造。命令始终占用该实例关联的真实 Drive。时钟显式传入。沿线驾驶直接使用 Drive、PoseState 和驾驶输入，避免无关的栅格依赖。场地边界独立于导航图是否可用。
 
 - 桥接类只负责把已有车模投影成 `PathConstraints`、管理一组增益、将原生搜索节点接入 `PathBuilder` 和构造原生 `PathFollower`。移出 `Drive.followerGains/newFollower`、`DriveConfig` 的 `navigationLimits` 和 `FieldNavigationGrid.withShortHandoffs`。桥接类不创建或调度四个命令，不保存当前路径、任务进度、上拍速度或日志副本。
-- 删除 `WaypointPath` 与对应的分段缓存测试。`PathfindThroughPoses` 每次用原生 `getCurrentPath` 取得一段，直接追加到同一个 `PathBuilder`，结束时一次 `build()`。已有原生图直接跟随。两条命令在 `commands/drive/PathfindingProgress.java` 共用实测进度和停车判据，不共用执行循环。
+- 删除 `WaypointPath` 与对应的分段缓存测试。`PathfindThroughPoses` 每次用原生 `getCurrentPath` 取得一段，直接追加到同一个 `PathBuilder`，结束时一次 `build()`。已有原生图直接跟随。两条命令在各自的协程中直接读原生目标、剩余距离和实测状态。计时只用本次运行的局部变量。
 - 单点和三桩在 `disabledPeriodic` 只预览请求点，`start` 先调 `super.start()` 再调度，`close` 清预览。只有持有 Drive 的命令能实际搜索。预览未生成避障路径时 `Route` 为空，不把必经点直连画成可行线。手动面键仍通过 `WithLights.decorate` 和 `Coroutine.await` 执行，未知联盟停车等松键。
 - 以下 `model`、`config` 分别来自 `drive.driveModel()` 和 `drive.robotConfig()`。`state` 为 PoseState，`grid` 为本车的场地栅格，直接对位的 `tolerance` 为原生 `EndTolerance(.01, Math.toRadians(1.5))`。单点和多点寻路的原生终点距离单独在下文说明。
 
@@ -388,7 +387,7 @@ bindings.withEvents(() ->
 - `requirements()` 返回 `Set.of(drive)`。启动和运行检查急停、定位可信度、地图、数值和调用方许可。起步还需静止、场内且不在禁行格。三种练习 Auto 在已知联盟且未接 FMS 时才可运行。Back 移除蓝方专属限制，保留已知联盟、手柄许可和接管。联盟丢失停止，不自动重启。行驶中仍检查场界、定位、输入和许可。车心禁格含格距与车身留量，作为原生规划输入。命令不再拿格图逐拍否决轨迹，物理车身到实体和边界的净距独立验收。没有有效输出就停车，不沿用上拍速度。
 - 每个 10 ms 周期最多一次搜索。已知障碍以本场地图为准。`setDynamicObstacles` 只在测试中提供真实的占用变化，不用它调整拐角。25 cm 为正常路径真值偏离验收值，不触发换路。不读取仿真真值作控制。
 - 寻路用原生 `EndTolerance(.005, Math.toRadians(1.5))`。实际停车窗口仍为 1 cm。跟随器一旦结束就只给零速，因此让它收进窗口的一半再撤速，给停车过程和定位更新留出距离。导航按有效落点检查位置误差 ≤ 1 cm、平移速度 ≤ 0.10 m/s、角速度绝对值 ≤ 0.12 rad/s、当前及外推 0.10 s 的角误差都 ≤ 1.5°。连续 0.10 s 符合且请求零速才算停稳。漂离就清掉稳定计时，重新满足条件或超时。这个停车标准仅用于停车动作，运动中取物或经过不强制停车。
-- 使用控制时钟。当前任务剩余安全距离或近端角误差有实质改善才算进展。连续 2 s 无进展或首次进入末端后 2 s 仍未稳定就退出。换路、改落点、抖动和反复进出容差不刷新期限。模式结束和业务截止时间优先，无通用 14 s 总时限。无路、越界、失准、非有限输出、断连与接管立即撤销请求。`onExit` 清理事件并停车，重调度不继承结果。
+- 使用控制时钟。按原生图剩余距离和车到当前目标的距离判断进展。连续 2 s 无进展退出。首次进入末点 10 cm 内，固定最后 2 s 停车期限，原地转向也在这个期限内完成。换路、改落点、抖动和反复进出容差不刷新期限。模式结束和业务截止时间优先，无通用 14 s 总时限。无路、越界、失准、非有限输出、断连与接管立即撤销请求。`onExit` 清理事件并停车，重调度不继承结果。
 - 命令使用原生 `run(Coroutine)`、`cycle.yield()`、`onCancel()` 和 `onExit()`。每次启动清上一趟结果。用现有 `Logger.recordOutput` 就地写预览、请求、节点变化、结果和清理，不暴露日志对象。选项关闭只清自己的预览，禁止旧目标留到下趟。单点不维护多点计数，多点不借用单点的成功标记。原 `command.log.recordPreview()` 和 `command.log.clearPreview()` 改为在具体命令上调用 `recordPreview()` 和 `clearPreview()`。`Name` 由调用方传入任务名，驾驶站和手柄记录区分 Auto 与 Back。`Stage` 与实际路线区分无目标和位于场地中心的真实目标，不能靠 `Pose2d.ZERO` 判断。
 
 ### 如何对待占用的 Goal

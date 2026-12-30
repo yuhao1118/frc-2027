@@ -2,10 +2,6 @@
 // 目标被占时允许在附近可达点停稳。机构动作还要独立核对原工位。
 package frc.robot.commands.drive;
 
-import static frc.robot.commands.drive.PathfindingProgress.exit;
-import static frc.robot.commands.drive.PathfindingProgress.recordGoals;
-import static frc.robot.commands.drive.PathfindingProgress.routePoses;
-import static frc.robot.commands.drive.PathfindingProgress.stationary;
 import static frc.robot.pathplanning.PathPlannerBridge.FOLLOWER_TOLERANCE;
 
 import com.pathplanner.lib.config.PathFollowerGains;
@@ -26,8 +22,10 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class PathfindToPose implements Command {
   private final PathPlannerBridge paths;
@@ -105,14 +103,18 @@ public final class PathfindToPose implements Command {
     var finder = grid.pathfinder();
     finder.setStartPosition(start);
     finder.setGoalPosition(goal.getTranslation());
-    var progress = new PathfindingProgress(state, clock.getAsDouble());
+    double closest = Double.POSITIVE_INFINITY;
+    double deadline = clock.getAsDouble() + 2;
+    double stableSince = Double.NaN;
+    boolean parking = false;
+    Pose2d parkedAt = null;
     while (true) {
       if (manualOverride.getAsBoolean()) {
         exit("MANUAL_OVERRIDE", "DRIVER");
         return;
       }
       var pose = state.getPose();
-      if (!permitted.getAsBoolean() || !progress.canDrive(grid)) {
+      if (!permitted.getAsBoolean() || !canDrive(state, grid)) {
         exit("FAULT", "UNSAFE");
         return;
       }
@@ -121,18 +123,43 @@ public final class PathfindToPose implements Command {
         return;
       }
 
-      var request = follower.calculate(pose, state.getVelocity(), finder, constraints);
+      var speed = state.getVelocity();
+      boolean wasFinished = follower.isFinished();
+      var request = follower.calculate(pose, speed, finder, constraints);
       if (!Drive.finite(request)) {
         exit("FAULT", "INVALID_OUTPUT");
         return;
       }
       double now = clock.getAsDouble();
-      progress.update(follower, now);
-      if (progress.timedOut(now)) {
+      var target = follower.targetPose();
+      var error = target.relativeTo(pose);
+      Logger.recordOutput("Pathfinding/TargetPose", target);
+      if (!wasFinished && follower.isFinished()) {
+        Logger.recordOutput("Pathfinding/Stage", "SETTLING");
+      }
+
+      // 第一次进入末点 10 cm 后，转向、漂移和换路都不再延长停车期限。
+      if (!parking) {
+        var id = follower.targetNode().id();
+        var path = follower.path();
+        double remaining = error.getTranslation().getNorm() + path.distanceToEnd(id);
+        parking = remaining <= .10 && path.outgoing(id).isEmpty();
+        if (parking || remaining < closest - .01) {
+          closest = remaining;
+          deadline = now + 2;
+        }
+      }
+      if (now >= deadline) {
         exit("TIMEOUT", "NOT_SETTLED");
         return;
       }
-      if (progress.settled(now)) {
+
+      if (!follower.isFinished() || !parked(error, speed)) {
+        parkedAt = null;
+      } else if (!target.equals(parkedAt)) {
+        parkedAt = target;
+        stableSince = now;
+      } else if (now - stableSince >= .10) {
         succeeded = true;
         exit("SUCCESS", "SETTLED");
         return;
@@ -164,14 +191,63 @@ public final class PathfindToPose implements Command {
       follower.stop();
     }
     follower = paths.newFollower(route, gains);
-    var points = routePoses(route);
+    var points =
+        route.nodes().stream()
+            .map(PathNode::waypoint)
+            .map(point -> new Pose2d(point.position(), point.rotation()))
+            .toArray(Pose2d[]::new);
+    Logger.recordOutput("Pathfinding/Stage", "FOLLOWING");
     Logger.recordOutput("Pathfinding/Route", points);
     Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[] {points[points.length - 1]});
     return true;
   }
 
+  static boolean canDrive(PoseState state, FieldNavigationGrid grid) {
+    var pose = state.getPose();
+    boolean validPose = state.precise() && Double.isFinite(pose.getRotation().getRadians());
+    boolean validMotion = validPose && Drive.finite(state.getVelocity());
+    return validMotion && grid.contains(pose.getTranslation()) && !RobotState.isEStopped();
+  }
+
+  static boolean stationary(ChassisVelocities speed) {
+    return Math.hypot(speed.vx, speed.vy) <= .10 && Math.abs(speed.omega) <= .12;
+  }
+
+  // 原生跟随器结束后不再纠偏，按车速确认接下来 100 ms 仍能保持朝向。
+  static boolean parked(Pose2d error, ChassisVelocities speed) {
+    double angle = error.getRotation().getRadians();
+    double limit = FOLLOWER_TOLERANCE.angleRadians();
+    boolean aligned = Math.abs(angle) <= limit && Math.abs(angle - .10 * speed.omega) <= limit;
+    return aligned && error.getTranslation().getNorm() <= .01 && stationary(speed);
+  }
+
   public boolean succeeded() {
     return succeeded;
+  }
+
+  // 驾驶站切换目标时，同一块看板不能留着上一趟的路线或交接结果。
+  static void recordGoals(String task, List<Pose2d> goals, String result) {
+    Logger.recordOutput("Pathfinding/Name", task);
+    var goal = goals.isEmpty() ? Pose2d.ZERO : goals.getLast();
+    var target = goals.isEmpty() ? Pose2d.ZERO : goals.getFirst();
+    Logger.recordOutput("Pathfinding/GoalPose", goal);
+    Logger.recordOutput("Pathfinding/TargetPose", target);
+    Logger.recordOutput("Pathfinding/Waypoints", goals.toArray(Pose2d[]::new));
+    if (goals.isEmpty()) {
+      return;
+    }
+    Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[0]);
+    Logger.recordOutput("Pathfinding/Route", new Pose2d[0]);
+    Logger.recordOutput("Pathfinding/Passed", 0);
+    Logger.recordOutput("Pathfinding/Node", "");
+    Logger.recordOutput("Pathfinding/Reason", "");
+    Logger.recordOutput("Pathfinding/Result", result);
+  }
+
+  static void exit(String result, String reason) {
+    Logger.recordOutput("Pathfinding/Stage", "EXIT");
+    Logger.recordOutput("Pathfinding/Reason", reason);
+    Logger.recordOutput("Pathfinding/Result", result);
   }
 
   public void recordPreview() {
@@ -186,7 +262,8 @@ public final class PathfindToPose implements Command {
   public void clearPreview() {
     if (previewing) {
       previewing = false;
-      PathfindingProgress.clearPreview();
+      recordGoals("", List.of(), "");
+      Logger.recordOutput("Pathfinding/Stage", "INACTIVE");
     }
   }
 

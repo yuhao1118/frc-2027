@@ -2,10 +2,11 @@
 // 只有真正离开条件节点才记一次经过，绕障拐点不计数。末点等待实测停稳。
 package frc.robot.commands.drive;
 
-import static frc.robot.commands.drive.PathfindingProgress.exit;
-import static frc.robot.commands.drive.PathfindingProgress.recordGoals;
-import static frc.robot.commands.drive.PathfindingProgress.routePoses;
-import static frc.robot.commands.drive.PathfindingProgress.stationary;
+import static frc.robot.commands.drive.PathfindToPose.canDrive;
+import static frc.robot.commands.drive.PathfindToPose.exit;
+import static frc.robot.commands.drive.PathfindToPose.parked;
+import static frc.robot.commands.drive.PathfindToPose.recordGoals;
+import static frc.robot.commands.drive.PathfindToPose.stationary;
 
 import com.pathplanner.lib.commandsv3.AutoBindings;
 import com.pathplanner.lib.controllers.PathFollower;
@@ -14,6 +15,7 @@ import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.ConditionTransition;
 import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
+import com.pathplanner.lib.path.PathPlannerPath.PathNode;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.pathplanning.PathPlannerBridge;
 import frc.robot.robotstate.PoseState;
@@ -88,7 +90,7 @@ public final class PathfindThroughPoses implements Command {
                           .anyMatch(edge -> edge.transition() instanceof ConditionTransition);
                   return exits.isEmpty() || conditional;
                 })
-            .map(PathfindingProgress::poseOf)
+            .map(PathfindThroughPoses::poseOf)
             .toList();
   }
 
@@ -146,10 +148,9 @@ public final class PathfindThroughPoses implements Command {
     configurationLocked = true;
     recordGoals(task, waypoints, "RUNNING");
     var gains = paths.followerGains();
-    var progress = new PathfindingProgress(state, clock.getAsDouble());
     var start = state.getPose().getTranslation();
     boolean canStart = grid.isCellFree(start) && stationary(state.getVelocity());
-    boolean allowed = permitted.getAsBoolean() && progress.canDrive(grid);
+    boolean allowed = permitted.getAsBoolean() && canDrive(state, grid);
     if (!canStart || !allowed || gains.isEmpty()) {
       exit("FAULT", "INVALID_START");
       return;
@@ -163,19 +164,27 @@ public final class PathfindThroughPoses implements Command {
       }
     }
 
-    var path = plan(cycle, start, progress);
+    var path = plan(cycle, start);
     if (path == null) {
       return;
     }
     var tuning = gains.get();
     bindings.withEvents(() -> follower = paths.newFollower(path, tuning, bindings));
-    Logger.recordOutput("Pathfinding/Route", routePoses(path));
+    var route = path.nodes().stream().map(PathfindThroughPoses::poseOf).toArray(Pose2d[]::new);
+    Logger.recordOutput("Pathfinding/Stage", "FOLLOWING");
+    Logger.recordOutput("Pathfinding/Route", route);
     Logger.recordOutput("Pathfinding/Node", path.root().id());
+
+    double closest = Double.POSITIVE_INFINITY;
+    double deadline = clock.getAsDouble() + 2;
+    double stableSince = Double.NaN;
+    boolean parking = false;
     while (true) {
-      if (!permitted.getAsBoolean() || !progress.canDrive(grid)) {
+      if (!permitted.getAsBoolean() || !canDrive(state, grid)) {
         exit("FAULT", "UNSAFE");
         return;
       }
+      boolean wasFinished = follower.isFinished();
       bindings.withEvents(this::follow);
       if (!Drive.finite(request)) {
         exit("FAULT", "INVALID_OUTPUT");
@@ -183,14 +192,34 @@ public final class PathfindThroughPoses implements Command {
       }
 
       double now = clock.getAsDouble();
-      progress.update(follower, now);
-      if (progress.timedOut(now)) {
+      var target = follower.targetPose();
+      var error = target.relativeTo(state.getPose());
+      Logger.recordOutput("Pathfinding/TargetPose", target);
+      if (!wasFinished && follower.isFinished()) {
+        Logger.recordOutput("Pathfinding/Stage", "SETTLING");
+      }
+
+      // 第一次进入末点 10 cm 后，转向和漂移都不再延长停车期限。
+      if (!parking) {
+        var id = follower.targetNode().id();
+        double remaining = error.getTranslation().getNorm() + path.distanceToEnd(id);
+        parking = remaining <= .10 && path.outgoing(id).isEmpty();
+        if (parking || remaining < closest - .01) {
+          closest = remaining;
+          deadline = now + 2;
+        }
+      }
+      if (now >= deadline) {
         exit("TIMEOUT", "NOT_SETTLED");
         return;
       }
-      if (progress.settled(now)) {
-        var goal = follower.targetPose();
-        Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[] {goal});
+
+      if (!follower.isFinished() || !parked(error, state.getVelocity())) {
+        stableSince = Double.NaN;
+      } else if (Double.isNaN(stableSince)) {
+        stableSince = now;
+      } else if (now - stableSince >= .10) {
+        Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[] {target});
         exit("SUCCESS", "SETTLED");
         return;
       }
@@ -199,7 +228,7 @@ public final class PathfindThroughPoses implements Command {
     }
   }
 
-  private PathPlannerPath plan(Coroutine cycle, Translation2d start, PathfindingProgress progress) {
+  private PathPlannerPath plan(Coroutine cycle, Translation2d start) {
     if (authored != null) {
       // 原生图按作者定义的分支行驶，入口被挡时不能触发首点事件。
       var entry = authored.root().waypoint().position();
@@ -238,7 +267,7 @@ public final class PathfindThroughPoses implements Command {
       // 每拍最多搜索一段，准备期间停车并允许撤销。
       paths.drive().stop();
       cycle.yield();
-      boolean ready = progress.canDrive(grid) && stationary(state.getVelocity());
+      boolean ready = canDrive(state, grid) && stationary(state.getVelocity());
       if (!ready || !permitted.getAsBoolean()) {
         exit("FAULT", "UNSAFE");
         return null;
@@ -270,6 +299,11 @@ public final class PathfindThroughPoses implements Command {
         break;
       }
     }
+  }
+
+  private static Pose2d poseOf(PathNode node) {
+    var point = node.waypoint();
+    return new Pose2d(point.position(), point.rotation());
   }
 
   private boolean atWaypoint() {
@@ -304,7 +338,8 @@ public final class PathfindThroughPoses implements Command {
   public void clearPreview() {
     if (previewing) {
       previewing = false;
-      PathfindingProgress.clearPreview();
+      recordGoals("", List.of(), "");
+      Logger.recordOutput("Pathfinding/Stage", "INACTIVE");
     }
   }
 
