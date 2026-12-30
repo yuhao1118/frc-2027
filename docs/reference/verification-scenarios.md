@@ -97,9 +97,9 @@
 | `pathfind-menu` | 禁用时切换选项，断站重连 | 四场都保留单点、三桩、升降练习三个 Auto。核对无效 ID、预览清空和重选，不能发速或请求动作 |
 | `pathfind-auto`、`pathfind-teleop` | 训练场 (3.259, 0.0215)，2024 (6.0205, 0.0555)，2025 (6.524, −0.024)，2026 (6.0205, −0.0155)。朝向均为 180° | 选蓝方，等精定位。Auto 选 `practice-pathfind`，手动停稳按住 Back。对照[各场 Goal](../../src/main/deploy/README.md#动态寻路和地图)和 [ResolvedGoal](logging.md#动态寻路)。2026 请求落在禁区，独立核对最近可达格、原工位偏移和实际停车误差 |
 | `pathfind-auto` 加 `crossing` 或 `push` | 训练场默认摆位，第二辆车按固定物理时间横穿或斜推 | 查车辆间接触和冲量、真值偏离、融合误差、恢复和停稳。无接触不能计为恢复。碰撞车不读本车状态 |
-| `pathfind-three-post`、`restart` | 训练场从 (7.059, 0.0215, 180°) 连续通过 15 点，在第 16 点停稳 | 当拍融合和放行前本段真值各自须同帧位置 ≤ 10 cm、车头 ≤ 1.5°、沿穿越方向速度 > 0.10 m/s。核对 15 个条件交接、原生搜索生成的拐点、放线中心、转角、三根实体桩净空和末点停车 |
+| `pathfind-three-post`、`restart` | 训练场从 (7.059, 0.0215, 180°) 寻路到首点后接入点列，在第 16 点停稳 | 按时间查真值与融合位姿，位置 ≤ 10 cm、车头 ≤ 1.5°、沿穿越方向速度 > 0.10 m/s。核对放线中心、中间最低速度、实体桩净空和末点停车 |
 | `pathfind-auto-red`、`pathfind-teleop-red`、`pathfind-three-post-red`、`pathfind-cycle-red` | 训练场同一摆位，红方驾驶站 | 目标与蓝方相同。核对站位、停稳、三桩真实通过和本次升降反馈 |
-| `pathfind-plan-cancel` | 三桩搜索期间禁用 | 每拍最多搜一段。阶段为 PLANNING、路线为空，未发速度，取消后不得自行出发 |
+| `pathfind-follow-cancel` | 三桩刚开始跟随时禁用 | 已有轮组请求，禁用后取消并停车 |
 | 年度场地的 `pathfind-three-post` | 从各场单点起点预览 16 个点 | 从格图与放线位置独立复核必经点。2024 有 10 个，2025 和 2026 各有 8 个禁行点，拒绝出发 |
 | `pathfind-cycle` | 训练场单点起步，在原工位确认后依次升降 | 同一张根图，每次请求独立就绪。另查年度图拒动、行驶中禁用和停车确认时禁用 |
 | `pathfind-blind` | 柱前 (−1.541, 0.0215, 180°) | 首段里程计健康但定位未确认，拒绝出发。手动寻找标签、开回起点，再按 Back 到绿框 |
@@ -163,9 +163,9 @@
 ./gradlew simAcceptance -Pscenario=restart
 ```
 
-电池场景在同一世界里两次启动 Teleop，检查禁用时的滑行、停车、待机和再加速。`restart` 从 (7.059, 0.0215, 180°) 跑三桩，第八点后仍在跟随且车头已偏转至少 10° 时禁用。确认停车后用手柄按融合位姿归位，再启动同一 Auto。验证第二次从第一点开始，在第 16 点朝蓝方 (0°) 停车。
+电池场景在同一世界里两次启动 Teleop，检查禁用时的滑行、停车、待机和再加速。`restart` 从 (7.059, 0.0215, 180°) 跑三桩，离开起点 25 cm 后仍在跟随且车头已偏转至少 10° 时禁用。确认停车后用手柄按融合位姿归位，再启动同一 Auto。验证第二次从第一点开始，在第 16 点朝蓝方 (0°) 停车。
 
-直接对位、Auto 和 Back 共用[反馈增益](../guidance/tuning.md#三桩在线调参)。多点直接使用原生节点约束。条件交接前即使车心已经过点，车头也可能还没转到要求的方向。检查 `Passed` 变化前的真值采样。对照时用原有驾驶站和 NT 客户端，核对启动输入、跟随采用值和结果。按原始时间戳量交付和首次发速延迟，另报整车周期。
+直接对位、Auto 和 Back 共用[反馈增益](../guidance/tuning.md#三桩在线调参)。多点直接使用原生节点约束。按真值先后检查每个点的朝向和速度。对照时用原有驾驶站和 NT 客户端，核对启动输入、跟随采用值和结果。按原始时间戳量交付和首次发速延迟，另报整车周期。
 
 ## 1. Sim IO 能力
 
@@ -211,7 +211,7 @@
 ### 自动失败与交接
 
 - `RobotState/Pose/Precise` 变假时，核对同拍 `Pathfinding/Result=FAULT` 和停车。调度器已取消时查看 `Scheduler/Events`、驾驶站、手柄输入和实际输出。
-- 单点和 Back 调度 `PathfindToPose`，三桩调度 `PathfindThroughPoses`。未启动的预览不应调度命令。[多点测试](../../src/test/java/frc/robot/commands/drive/PathfindThroughPosesTest.java)检查条件、绕行、事件和真实停车。[机构交接测试](../../src/test/java/frc/robot/opmode/auto/PracticeCycleOpModeTest.java)检查邻近落点是否在区内、机构反馈和超时。
+- 单点和 Back 调度 `PathfindToPose`，三桩调度 `PathfindThenFollowPath`。预览时不调度。[组合测试](../../src/test/java/frc/robot/commands/drive/FollowPathTest.java)覆盖连续通过、单点串联、失准、撤销许可和终点漂移。
 - 在相同禁用 SIM 场景用一个 NT 客户端依次订阅摘要和全部 AdvantageKit 键。统一订阅周期，跳过初次同步后统计接收字节增量。恢复时核对 Issues 发空数组。
 
 ## 4. 补充检查

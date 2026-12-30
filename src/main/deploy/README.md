@@ -30,7 +30,9 @@
 
 ## 三桩练习
 
-[FieldConstants.threePostMarks](../java/frc/robot/field/FieldConstants.java) 提供放线坐标和车头角。[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 用局部列表 `route` 选定次序并配置正向通过。训练场从 (7.059, 0.0215, 180°) 出发，连续穿过 15 点，在第 16 点停稳。追向必经点的平移请求上限为 1.30 m/s。原生搜索生成的拐点沿用底盘上限，交接距离设为 20 cm。原生库在进入这个半径时可以切段，满足视线交接条件时也可能提前切段。必经点仍由实测位置、朝向和速度确认。见[同起点对照](../../../specs/20261230-native-pathplanner/report.md#三桩速度)。修改后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向和净空。在其他场地能预览同一序列，必经点被占时拒绝出发。
+**当前点列在整车仿真中撞桩，不能用于实车。** 各点都可通行，第一、二点间的直线仍穿过禁行格。修改点列后先核对整个行程的真值和实体接触。
+
+[FieldConstants.threePostMarks](../java/frc/robot/field/FieldConstants.java) 提供放线坐标和车头角。[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 用局部列表 `route` 选定次序，给出 1.30 m/s 平移上限和 20 cm 交接距离。默认从 (7.059, 0.0215, 180°) 出发，`PathfindThenFollowPath` 先寻路到首点，随后直接跟随 16 点路径。必经点被占时拒绝出发，点间没有搜索或自动避障。交接不保证实际穿过中心或朝向达标。改动后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向、实体桩净空和终点停车。见[验收结果](../../../specs/20261230-native-pathplanner/report.md)。
 
 需要停车后执行机构动作时，参考[升降练习](../java/frc/robot/opmode/auto/PracticeCycleOpMode.java)和[停车交接](../java/frc/robot/commands/drive/AGENTS.md#停车交接)。务必按原工位实测确认。电梯示例只在综合训练场开放。
 

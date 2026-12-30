@@ -31,7 +31,7 @@
 | 装配与周期 | `Robot` → `RobotContainer.create` 和唯一构造器。容器只连依赖、周期与关闭，不做控制决策。 |
 | 新机构、电梯动作与流程 | `subsystems/<name>/` 的机构、Config、Assembly 和 IO → 容器接线 → `superstructure/` 流程 → `controls/ControlBindings`。电梯无默认命令，到位后由 TalonFX 保持，状态转移在 `ElevatorGraph`。 |
 | 手柄、驾驶与辅助 | `controls/` 记录输入、仲裁优先级并安装绑定 → `commands/drive/` 负责驾驶、保向、直接对位、沿线驾驶和寻路 → `Drive.runVelocity`。定位不足、接管或超时按命令退出停车。 |
-| 实时寻路与跟随 | 从[驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)直接选用能力。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 用 `PathfindToPose`。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 从 [FieldConstants](src/main/java/frc/robot/field/FieldConstants.java) 选一串必经位姿，交给 `PathfindThroughPoses`。[pathplanning](src/main/java/frc/robot/pathplanning/) 接入原生跟随器和分段搜索结果。[升降练习](src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 独立核对工位和机构反馈。选图和打包见[部署资源](src/main/deploy/README.md)。 |
+| 实时寻路与跟随 | 从[驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)直接选用能力。[单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 用 `PathfindToPose`。[三桩 Auto](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 从 [FieldConstants](src/main/java/frc/robot/field/FieldConstants.java) 选一串必经位姿，交给 `PathfindThenFollowPath`。已在入口附近且无需寻路时可直接用 `FollowPath`。[pathplanning](src/main/java/frc/robot/pathplanning/) 接入原生 Commands v3 和本车输出。[升降练习](src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 独立核对工位和机构反馈。选图和打包见[部署资源](src/main/deploy/README.md)。 |
 | 场地、视觉和定位 | [fieldmap](src/main/fieldmap/) 维护原生场地和栅格资源，`field/` 负责装配、换边与策略坐标，容器和视觉共用原生 Field。`subsystems/vision/` 筛选 `lib/vision/AprilTagFrame`，底盘内部融合。 |
 | 训练场、桌面物理和练习任务 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，训练任务走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
 | 全局状态与配电 | [状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)列出生产方和读取方。配电判断在 `subsystems/power/`。 |
@@ -63,7 +63,7 @@
 - **算法可回放**。传感器输入可记录回放；算法通过传入依赖获取时间（系统时钟，不单独记录）与状态，不直接访问 CAN、NT。
 - **生成结构不手改，标定值可手调**。官方生成结构不改；改生成输入后重生成。TunerConstants 标定参数（增益/极速等）允许人工二次标定，再生成会覆盖标定值，重生成后必须 review 核对/恢复。影响底盘动力学的改动同时复核 `Drive.robotConfig` 和路径约束，从实测起点复跑路线。
 - **只保留标准工具链**。不新增自建 verify、哈希、自定义模型配置或模拟框架文件的脚本。允许包装官方 API/CLI；Spotless、JUnit 和框架内部检查继续使用。
-- **generator 负责一次离散化与最终轮力**。PathPlanner generator 做一次离散化和最终轮力，不叠加两套相同前馈。模块顺序固定 FL、FR、BL、BR。
+- **每条输出只离散化一次**。普通驾驶在 Drive 限速、离散化后交给 Phoenix。自动寻路和连续跟随由原生 Motion 生成四轮状态和轮力，Drive 直接下发。模块顺序固定 FL、FR、BL、BR。
 - **权限与验收**。按 Git 规范[复核合入内容](docs/guidance/git-workflow.md#合入前复核)，[合入后清理](docs/guidance/git-workflow.md#合入后清理)本任务分支和 worktree。提交、合并、推送、部署、刷固件和操作真实电压均需用户分别明确授权。严重第三方兼容问题先停验收、报证据和方案，不改厂商依赖或打补丁绕过。
 
 ## 6. 任务导航

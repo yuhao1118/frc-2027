@@ -123,7 +123,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 ### 底盘闭环与电压时序
 
-- 正常速度控制查 `/RealOutputs/Drive/Request`、`RequestedVelocity`、`ExecutableVelocity` 和 `ModuleTargets`。后者来自生成器。`/Drive/State/ModuleTargets`、`ModuleVelocities`、`ModulePositions` 来自 Phoenix 状态快照，用 `TimestampSeconds` 和实测运动核对。比较相应轮的速度（m/s）与方位（角度统一到 rad）。确认实际请求、目标优化和反向等效表示，不能假设两组目标同拍一致。制动、空闲或 SysId 期间旧速度目标可能仍显示。
+- 查 `/RealOutputs/Drive/Request`。Velocity 为普通驾驶，`RequestedVelocity` 为请求，`CommandedVelocity` 为限速并离散化后的输出。Setpoint 为原生自动命令，`CommandedVelocity`、`ModuleTargets` 和 `ForceXNewtons`、`ForceYNewtons` 来自库。Idle 和 Brake 时忽略上次值。Phoenix 设备反馈查 `/Drive/State/ModuleTargets`、`ModuleVelocities`、`ModulePositions`。
 - [DriveIOPhoenix](../../src/main/java/frc/robot/subsystems/drive/DriveIOPhoenix.java) 为电压和定子电流申请 50 Hz，另有总线优化。实际刷新需核实。`DriveVolts` 与 `SteerVolts` 为每周期读到的四轮缓存值，没有逐电压信号时间戳。原始转数按下方批次记录。不能把每个高频点当作一次独立电压采样，也不能从写盘次数推出设备频率。请求在调度中发出，反馈在调度前读取。时间偏移足以改变结论时只报告限制。
 
 ### 分轴反馈
@@ -159,9 +159,9 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 定位不足 / 里程计漂移 | `RobotState/Pose/Quality`、`RobotState/Pose/Precise`、`RobotState/Pose/OdometryOnly`。VISION 表示近期融合过视觉，精确对位另需健康且已[确认场地基准](../guidance/localization-walkthrough.md#8-健康与质量)。已接受一帧视觉时，Precise 仍可能为 false |
 | 视觉融合是否接受 | `Vision/<相机>/Decision` 的 Published 表示通过相机筛选。查底盘是否融合和放行看 `Drive/Vision/<相机>/Decision`，查原帧看 `Vision/Frames`。同一组相机结果冲突时仍可能记录 `Accepted`，表示参与融合。检查是否放行要看 `RobotState/Pose/Precise` 和[同曝光规则](../guidance/localization-walkthrough.md#8-健康与质量) |
 | 物理真值（仅 SIM） | `Simulation/GroundTruth3d`、`Simulation/GroundTruth`、`Simulation/TrueVelocity`（MuJoCo 车身真值和机体系速度） |
-| 控制到点 vs 真值误差 | `Pathfinding/TargetPose`、`RobotState/Pose/FusedPose`、`Simulation/GroundTruth` |
+| 控制到点 vs 真值误差 | `Pathfinding/GoalPose`、`RobotState/Pose/FusedPose`、`Simulation/GroundTruth` |
 | 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |
-| 自动结果与阶段 | `Pathfinding/Result`、`Pathfinding/Stage`、`Pathfinding/Reason`、`Pathfinding/Passed`、`Pathfinding/Name` |
+| 自动结果与阶段 | `Pathfinding/Result`、`Pathfinding/Stage`、`Pathfinding/Reason`、`Pathfinding/Name` |
 | 设备执行与请求 | `Drive/Request`、`Drive/State`、`RealOutputs/Drive/*` |
 | 实车日志匹配运行 | `RealMetadata/RobotMode`、`RealMetadata/DriveCalibrationVersion`、`Pathfinding/Name`、`Scheduler/Events` |
 
@@ -169,29 +169,29 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 ## 自动结果与驾驶摘要
 
-`Pathfinding/GoalPose` 是任务请求的终点，`ResolvedGoal` 是本次可达落点，`TargetPose` 是正在跟随的节点。先从[场地与目标](../../src/main/deploy/README.md)核对请求，再从真值或外部测量检查实际到达。只看选中的终点和车上估计会漏掉选错场地、落点偏移或定位误差。
+`Pathfinding/GoalPose` 是任务请求的终点，`ResolvedGoal` 是单点导航结束时的落点，`Waypoints` 是任务请求点列。先从[场地与目标](../../src/main/deploy/README.md)核对请求，再从真值或外部测量检查实际到达。只看选中的终点和车上估计会漏掉选错场地、落点偏移或定位误差。
 
 驾驶端可按 5 Hz 只取两个 NT 最新值。订阅 `/AdvantageKit/RealOutputs/RobotState/Health/Issues` 和 `/AdvantageKit/RealOutputs/Superstructure/BlockedBy`，调试再展开模块原始输入。复位中属于等待，空视觉帧不代表相机掉线。瞬态故障回看本地日志。其他客户端全量订阅时，总流量仍会增加。
 
 ### 动态寻路
 
-用 `DriverStation/OpMode`、启动沿和 `Scheduler/Events` 定位本趟。单点 Auto 与 Back 看 `PathfindToPose`，三桩看 `PathfindThroughPoses`。直接对位看 `DirectDriveToPose` 和 `Assist/AtGoal`，沿线驾驶看 `DirectDriveAlongLine` 和 `Assist/OnLine`。沿线仍允许纵向移动。
+用 `DriverStation/OpMode`、启动沿和 `Scheduler/Events` 定位本趟。单点 Auto 与 Back 看 `PathfindToPose`，预设点列看 `FollowPath`，三桩看 `PathfindThenFollowPath`。直接对位看 `DirectDriveToPose` 和 `Assist/AtGoal`，沿线驾驶看 `DirectDriveAlongLine` 和 `Assist/OnLine`。沿线仍允许纵向移动。
 
 | 前缀 | 字段 | 如何判断 |
 | --- | --- | --- |
 | `/Pathfinding/Map/` | Json、ReadError、Matched | 开局读到的原图、读取错误和与随包原图比对的结果。回放用此输入和 `/Field/` 重新加载 |
 | `/TunableInputs/` | .tuneSeq、.tunedPaths、Pathfinding/KpXy、Pathfinding/KpHeading | AdvantageKit 只记录发生的调整。未调整时沿用程序默认值。写 NT 用 [Tunables](../guidance/tuning.md#三桩在线调参) |
 | `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 本趟启动读取的增益，预览不重读。方向 P 用于原生跟随器的朝向反馈 |
-| 同上 | MapFile、MapReady、MapError | 部署图路径和启动时地图检查。预览和准备时 Route 为空。回放不查本机部署路径 |
-| 同上 | Name、Stage | 任务和阶段。入口看驾驶站模式和 `Driver/Pathfind`。PREVIEW 和 INACTIVE 为预览与清除。PLANNING 逐段搜索并停车等待，FOLLOWING 跟随，SETTLING 等待稳定，EXIT 退出 |
-| 同上 | GoalPose、ResolvedGoal、TargetPose、Route | 场地中心坐标，位置 m、朝向 rad。落点为 0 或 1 个 Pose2d。单点搜到路线后发布落点，多点在实测停稳后发布。Route 是原生图的节点列表。单点采用新路线时会更新。手写分支图要结合 Node 和 TargetPose 看实际选择。实时位置看 `RobotState/Pose/FusedPose` |
-| 同上 | Waypoints、Node、Passed | 请求的位姿、当前节点和已通过的条件边数。单点导航只列一个位置。`visit-N` 对应第 N 个目标，`corner-N-J` 是原生搜索生成的第 J 个拐点，拐点不计数。用同一拍位姿、车头与速度核对业务条件。第 16 点检查停车 |
+| 同上 | MapFile、MapReady、MapError | 部署图路径和启动时地图检查。回放不查本机部署路径 |
+| 同上 | Name、Stage | 任务和阶段。入口看驾驶站模式和 `Driver/Pathfind`。PREVIEW 和 INACTIVE 为预览与清除。FOLLOWING 跟随，SETTLING 等待稳定，EXIT 退出 |
+| 同上 | GoalPose、ResolvedGoal | 场心坐标，位置 m、朝向 rad。GoalPose 是请求终点。单点原生运动到达后发布本次落点，其他情况为空数组 |
+| 同上 | Waypoints | 请求点列，单点只有一个位置。原生交接不等于实车经过，用真值、朝向和速度按顺序核对 |
 | 同上 | Result、Reason | 导航结果与原因。SUCCESS / SETTLED 表示到达本次落点。推杆接管为 MANUAL_OVERRIDE，松开或禁用可能由调度器取消。TIMEOUT 与 FAULT 需查超时、定位、禁行或无路原因 |
 | `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、上升、下降和完成。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
 
-首拍延迟从调度 INITIALIZE 到首次 `Drive/Request=Velocity`。运行预算看 `LoggedOpModeRobot/FullCycleMS`。按 `Timestamp` 对齐控制输出和事件，WPILOG 记录时间戳用纳秒，读成秒后与相机曝光和控制时钟比较。启动点从实测取，不重置机器人。单点请求落在禁区时可停到附近，不能由此认定已到得分工位。
+首拍延迟从调度 INITIALIZE 到首次 `Drive/Request=Setpoint`。运行预算看 `LoggedOpModeRobot/FullCycleMS`。按 `Timestamp` 对齐控制输出和事件，WPILOG 记录时间戳用纳秒，读成秒后与相机曝光和控制时钟比较。启动点从实测取，不重置机器人。单点请求落在禁区时可停到附近，不能由此认定已到得分工位。
 
-同版回放重新搜索、跟随与判断。对比同一时间的路线、条件交接、停车、动作和四轮输出，调度事件按 JSON 解析后逐项比。控制台、耗时、SIM 真值和接收器诊断单列。详见[验收](../guidance/acceptance.md)。
+同版回放重新搜索、跟随与判断。对比同一时间的目标、落点、停车、动作和四轮输出，调度事件按 JSON 解析后逐项比。控制台、耗时、SIM 真值和接收器诊断单列。详见[验收](../guidance/acceptance.md)。
 
 ### 启动限流故障
 

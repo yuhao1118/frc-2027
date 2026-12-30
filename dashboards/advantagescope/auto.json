@@ -58,18 +58,8 @@
                     }
                   },
                   {
-                    "type": "cone",
-                    "logKey": "/RealOutputs/Pathfinding/TargetPose",
-                    "logType": "Pose2d",
-                    "visible": true,
-                    "options": {
-                      "color": "#ff00ff",
-                      "position": "center"
-                    }
-                  },
-                  {
                     "type": "trajectory",
-                    "logKey": "/RealOutputs/Pathfinding/Route",
+                    "logKey": "/RealOutputs/Pathfinding/Waypoints",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -119,12 +109,12 @@
             },
             {
               "type": 1,
-              "title": "已通过点数与灯效",
+              "title": "车体前向指令与灯效",
               "controller": {
                 "leftSources": [
                   {
                     "type": "stepped",
-                    "logKey": "/RealOutputs/Pathfinding/Passed",
+                    "logKey": "/RealOutputs/Drive/CommandedVelocity/vx",
                     "logType": "Number",
                     "visible": true,
                     "options": {

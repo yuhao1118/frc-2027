@@ -64,7 +64,7 @@
                   },
                   {
                     "type": "cone",
-                    "logKey": "/RealOutputs/Pathfinding/TargetPose",
+                    "logKey": "/RealOutputs/Pathfinding/GoalPose",
                     "logType": "Pose2d",
                     "visible": true,
                     "options": {

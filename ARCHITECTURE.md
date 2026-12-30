@@ -100,7 +100,7 @@ REAL/SIM 每台电机用一个 `TalonFXPower` 采集电气读数、检测复位�
 
 ### 位姿与设备配置
 
-底盘独占 generator、IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。Vision 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
+底盘独占 IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。Vision 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
 
 融合结束后 `Drive.publishState()` 将 `poseEstimator.current()` 交给 `PoseState.accept`。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
 
@@ -120,11 +120,11 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ### 实时寻路
 
-[驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)由 OpMode 或按键直接创建。每次发车都从 `PoseState` 读实测位姿，通过 [PathPlannerBridge](src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) 按本车模型和本趟增益创建原生跟随器。命令决定目标，`Drive.runVelocity` 接收车体系速度，按本拍电压运行一次轮组生成器。
+[驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)由 OpMode 或按键直接创建。[PathPlannerBridge](src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) 用本车模型、实测位姿、速度和轮组状态装配原生 Commands v3。普通驾驶和面键辅助走 `Drive.runVelocity`，由 Phoenix 解算轮组。原生自动命令按 10 ms 生成轮组目标和轮力，直接交给 `Drive.runSetpoint`。
 
 1. [单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 调用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。`GridPathfinder` 的搜索结果是有序路径。目标被占时，原请求和本次落点分别记录。只在原生搜索器有更新时取路径。是否换路由库判断。
-2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 在 OpMode 选定必经位姿、限速、交接距离和正向通过。[PathfindThroughPoses](src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 每拍最多搜索一段，用原生 `PathBuilder` 依次连接搜索返回的拐点和必经位姿。拐点由原生跟随器交接，必经点须按实测位置、朝向和速度确认。
-3. 两个命令都要在原生跟随器完成后等实测位置、朝向和速度连续达标，退出时停车。[升降示例](src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 再核对原工位和本次机构请求，决定是否继续。
+2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 选定位姿、限速和交接距离。[FollowPath](src/main/java/frc/robot/commands/drive/FollowPath.java) 把点列传给 `PathPlannerPath.fromWaypoints`，已有净空时一次调用 `followPath`。三桩实际选择 [PathfindThenFollowPath](src/main/java/frc/robot/commands/drive/PathfindThenFollowPath.java)，只寻路到首点，再跟随同一份点列。任务作者要确认通道净空。
+3. 三种命令都要在原生跟随器完成后等实测位置、朝向和速度连续达标，退出时停车。[升降示例](src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 再核对原工位和本次机构请求，决定是否继续。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。红蓝双方共用练习目标，联盟未知时禁止练习。面键对位目标仍按联盟换边。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。
 

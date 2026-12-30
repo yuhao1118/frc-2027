@@ -397,7 +397,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "/RealOutputs/Pathfinding/Route",
+                    "logKey": "/RealOutputs/Pathfinding/Waypoints",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -449,16 +449,6 @@
                     "options": {
                       "model": "6766 Practice",
                       "color": "#ff8c00"
-                    }
-                  },
-                  {
-                    "type": "ghost",
-                    "logKey": "/RealOutputs/Pathfinding/TargetPose",
-                    "logType": "Pose2d",
-                    "visible": false,
-                    "options": {
-                      "model": "6766 Practice",
-                      "color": "#00ffff"
                     }
                   },
                   {
@@ -526,7 +516,6 @@
                 "/RealOutputs/Simulation/Physics/GroundedMask",
                 "/RealOutputs/RobotState/Pose/Precise",
                 "/RealOutputs/Pathfinding/Name",
-                "/RealOutputs/Pathfinding/Passed",
                 "/RealOutputs/Pathfinding/Result",
                 "/RealOutputs/Pathfinding/Reason",
                 "/RealOutputs/Pathfinding/Stage",
@@ -798,7 +787,7 @@
                   },
                   {
                     "type": "stepped",
-                    "logKey": "/RealOutputs/Drive/ExecutableVelocity/vx",
+                    "logKey": "/RealOutputs/Drive/CommandedVelocity/vx",
                     "logType": "Number",
                     "visible": false,
                     "options": {
@@ -1087,7 +1076,7 @@
                   },
                   {
                     "type": "stepped",
-                    "logKey": "/RealOutputs/Drive/ExecutableVelocity/vx",
+                    "logKey": "/RealOutputs/Drive/CommandedVelocity/vx",
                     "logType": "Number",
                     "visible": true,
                     "options": {

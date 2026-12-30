@@ -443,7 +443,7 @@
                   },
                   {
                     "type": "trajectory",
-                    "logKey": "/RealOutputs/Pathfinding/Route",
+                    "logKey": "/RealOutputs/Pathfinding/Waypoints",
                     "logType": "Pose2d[]",
                     "visible": true,
                     "options": {
@@ -508,7 +508,7 @@
                   },
                   {
                     "type": "stepped",
-                    "logKey": "/RealOutputs/Drive/ExecutableVelocity/vx",
+                    "logKey": "/RealOutputs/Drive/CommandedVelocity/vx",
                     "logType": "Number",
                     "visible": true,
                     "options": {

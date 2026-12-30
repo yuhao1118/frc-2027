@@ -9,10 +9,10 @@ Team 6766 的 2027 赛季机器人控制软件，基于 Java 25 和 WPILib Comma
 
 ## 核心特性
 
-- **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 手动驾驶、辅助对位和自动跟随共用速度控制接口。PathPlanner 根据轮组约束生成转向角、轮速和轮力目标。
+- **[Swerve 底盘控制](src/main/java/frc/robot/subsystems/drive/Drive.java)** — 普通驾驶和面键辅助用 Phoenix 解算轮组。自动跟随直接使用 PathPlanner 的轮组目标和轮力。
 - **[多相机定位](src/main/java/frc/robot/subsystems/drive/DrivePoseEstimator.java)** — 底盘按采样时间更新里程计，按曝光时间融合多路 AprilTag 观测，向驾驶和自动程序提供统一的位姿估计。默认三台 PhotonVision，可[按配置接入 Limelight](src/main/java/frc/robot/subsystems/vision/AGENTS.md#增加一台相机)。
 - **[四种驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)** — 在已知净空处直接对位或沿线行驶。需要绕障时，PathPlanner 从实测位置规划到一个目标，或沿任务给出的多个位姿连续行驶。
-- **[自动任务](src/main/java/frc/robot/opmode/auto/)** — 单点允许停在目标附近的可达位置。三桩根据实测位置、朝向和行驶方向逐点确认。升降练习还要检查原工位和电梯反馈。
+- **[自动任务](src/main/java/frc/robot/opmode/auto/)** — 单点绕障前往任务区，多点沿已知通道连续行驶。需要在入口停车时用 Coroutine 串联。要直接接入点列则用原生寻路接续。升降前另查原工位和电梯反馈。
 - **[机构协调](src/main/java/frc/robot/superstructure/Superstructure.java)** — 自动与遥控模式共用一套上层状态机。各机构负责基础动作、到位判断和故障处理，状态机负责动作顺序与切换条件。
 - **[训练与调参](docs/guidance/tuning.md#三桩在线调参)** — 直接对位、单点和多点寻路共用平移与航向增益。每趟启动时读取一次原生 Tunable。
 - **[整车仿真测试](src/simtest/java/frc/robot/RobotBehaviorTest.java)** — 模拟驾驶站向实车控制程序提供输入，JUnit 读取本次 AdvantageKit 日志，验证命令调度、仿真模型的运动和退出状态。

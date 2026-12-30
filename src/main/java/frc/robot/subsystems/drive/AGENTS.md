@@ -4,10 +4,10 @@
 
 ## 请求如何变成轮组目标
 
-命令给出底盘速度请求 → `Drive` 先按配置限速 → PathPlanner 的 `SwerveSetpointGenerator` 做一次离散化和转向/轮速/轮力约束 → `DriveIOPhoenix` 用 `ModuleRequest` 只下发四轮状态与轮力。
+- 手动、对位和沿线用 `runVelocity`。Drive 限制总平移与角速度，按 10 ms 离散化一次。IO 用 Phoenix `ApplyRobotVelocity` 解算轮组。
 
-- 调用前后都不要再做一次离散化，也不要叠加第二套轮力。
-- 执行的前馈以 generator 导出的轮力为准。寻路只交付速度，任务提供原生节点和条件。
+- 自动寻路和连续跟随用 `runSetpoint`。原生 Motion 根据本车模型、实测轮组和电压生成目标，IO 用 `ModuleRequest` 下发，不能再离散化或叠加轮力。
+- 两路输出都检查底盘健康和禁用状态。回放在读入本拍日志后将电压恢复到模拟 HAL，供原生 Motion 读取。
 - 位姿由 `Drive` 融合，读取只走 `PoseState`；Phoenix 内部位姿只作诊断，不当独立观测融合。
 
 供电限制与速度请求独立。调度后 `Drive.writeOutputs()` 读 `PowerState`，行走与转向分别采用 `DriveConfig` 的供电上限。IO 在总线优化前设置电气信号频率，优化后核对 Supply。电流缺测不改里程计有效性。仅按组写 `CurrentLimitsConfigs`，保留原生打滑电流和转向标定。限流重同步不能清除设备复位停车故障。
