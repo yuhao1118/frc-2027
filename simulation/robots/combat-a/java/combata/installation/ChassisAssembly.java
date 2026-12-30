@@ -14,8 +14,9 @@ import org.frcsim.swerve.ChassisSpec.Wheel;
 import org.wpilib.math.system.DCMotor;
 
 public final class ChassisAssembly {
-  static final double LENGTH = .90;
-  static final double WIDTH = .90;
+  // 轮心到车架外沿取本车模型，保险杠每侧外扩参考 1778 的 2025 公开模型。
+  private static final double FRAME_OVERHANG = .066675;
+  private static final double BUMPER_EXTENSION = .0889;
 
   private ChassisAssembly() {}
 
@@ -41,14 +42,16 @@ public final class ChassisAssembly {
     double steerDrag = motor.getTorque(motor.getCurrent(0, frictionVolts)) * d.steerRatio();
     var wheels = d.locations().stream().map(p -> new Wheel(p.getX(), p.getY())).toList();
     double inertia = d.inertiaKgMetersSquared() * massScale;
+    double length = 2 * (wheels.getFirst().x() + FRAME_OVERHANG + BUMPER_EXTENSION);
+    double width = 2 * (wheels.getFirst().y() + FRAME_OVERHANG + BUMPER_EXTENSION);
     var underside =
         Underbody.estimate(
-            .20, d.wheelRadiusMeters(), inertia, LENGTH, WIDTH, .20, hardware(wheels, clearance));
+            .20, d.wheelRadiusMeters(), inertia, length, width, .20, hardware(wheels, clearance));
 
     return new ChassisSpec(
         d.massKg() * massScale,
         inertia,
-        new Part("Bumper", 0, 0, LENGTH, WIDTH, .1265, .127),
+        new Part("Bumper", 0, 0, length, width, .0508, .127),
         d.wheelRadiusMeters() - wearMm / 1000,
         wheel + rotor * d.driveRatio() * d.driveRatio(),
         d.friction() * grip,
@@ -64,10 +67,9 @@ public final class ChassisAssembly {
   /** 以新轮平放为基准。车架与各角 MK5n 底板分别输入，改梁高不抬轮轴。 */
   private static List<Part> hardware(List<Wheel> wheels, double clearance) {
     var parts = new ArrayList<Part>();
-    double overhang = .066675;
     double band = .0254;
-    double x = wheels.getFirst().x() + overhang;
-    double y = wheels.getFirst().y() + overhang;
+    double x = wheels.getFirst().x() + FRAME_OVERHANG;
+    double y = wheels.getFirst().y() + FRAME_OVERHANG;
 
     parts.add(new Part("LeftRail", 0, y - band / 2, 2 * x, band, clearance, .0508));
     parts.add(new Part("RightRail", 0, -y + band / 2, 2 * x, band, clearance, .0508));
@@ -84,8 +86,8 @@ public final class ChassisAssembly {
       var w = wheels.get(i);
       double sx = Math.signum(w.x());
       double sy = Math.signum(w.y());
-      double outerX = w.x() + sx * overhang;
-      double outerY = w.y() + sy * overhang;
+      double outerX = w.x() + sx * FRAME_OVERHANG;
+      double outerY = w.y() + sy * FRAME_OVERHANG;
 
       parts.add(
           new Part(

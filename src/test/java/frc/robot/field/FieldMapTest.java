@@ -100,7 +100,11 @@ class FieldMapTest {
     assertEquals(GRID, map.cellCenter(0, 0).getDistance(map.cellCenter(1, 0)), 1e-9);
 
     var bumper = ChassisAssembly.nominal(DriveConfig.combatA()).bumper();
-    assertEquals(.6364, Math.hypot(bumper.length(), bumper.width()) / 2, .0001);
+    assertEquals(.913872, bumper.length(), 1e-9);
+    assertEquals(.913872, bumper.width(), 1e-9);
+    assertEquals(.0508, bumper.bottom(), 1e-9);
+    assertEquals(.127, bumper.thickness(), 1e-9);
+    double radius = Math.hypot(bumper.length(), bumper.width()) / 2;
 
     var goal = FieldConstants.goal(FieldDefinition.PRACTICE).getTranslation();
 
@@ -116,7 +120,7 @@ class FieldMapTest {
         double west = (x - columns / 2.) * GRID;
         double south = (y - rows / 2.) * GRID;
         var center = new Translation2d(west + GRID / 2, south + GRID / 2);
-        assertEquals(!blocked(west, south), map.isCellFree(center), "格 " + x + "," + y);
+        assertEquals(!blocked(west, south, radius), map.isCellFree(center), "格 " + x + "," + y);
       }
     }
   }
@@ -149,7 +153,7 @@ class FieldMapTest {
     assertEquals(direct.nodes(), finder.getCurrentPath(limits, Rotation2d.ZERO).nodes());
   }
 
-  private static boolean blocked(double x, double y) {
+  private static boolean blocked(double x, double y, double radius) {
     if (x < -Practice.LENGTH / 2 + .90
         || y < -Practice.WIDTH / 2 + .90
         || x + GRID > Practice.LENGTH / 2 - .90
@@ -164,7 +168,7 @@ class FieldMapTest {
     for (double cx : List.of(6.259, 4.259, 2.259)) {
       double dx = Math.clamp(cx, x, x + GRID) - cx;
       double dy = Math.clamp(-.9785, y, y + GRID) + .9785;
-      if (Math.hypot(dx, dy) < .12 + .6364 + .05) {
+      if (Math.hypot(dx, dy) < .12 + radius + .05) {
         return true;
       }
     }
