@@ -2,7 +2,46 @@
 
 ## 当前代码的结论
 
-**三桩有实体碰撞，不能上实车。** 单点绕障、停稳后升降和本次回放通过。两种三桩跑法都能在终点停稳，途中都碰到 A 桩。草稿 PR #39 保留失败，不合入 main。当前仍可在菜单选择这项练习，未添加特殊的实车分支。
+**两趟三桩都绕开了实体桩，在终点停稳。严格验收两趟都没过。** 仍在草稿 PR #39 评审。第 3 次访问的车心从目标 3 mm 以内经过，但车头未满足真值和估计同拍 1.5° 的要求。没有放宽断言，也没有改动 PathPlanner、控制车模和 TunerConstants。未上实车。
+
+### 外廓与地图
+
+[1778 的公开模型、Choreo 和 FIRST 2025 规则](research.md#训练车保险杠)支持每侧外扩 88.9 mm 的训练假设。6766 车架宽 736.072 mm，保险杠由 900 mm 增至 **913.872 mm 见方**。原物理模型下沿为 126.5 mm，原显示模型为 98.5 mm。现在平地外廓均为 50.8–177.8 mm。重新读取 GLB 的节点变换后，含字标半宽与半长均为 456.936 mm，非保险杠组顶点不变。下图是默认起点启用时的 AdvantageScope。黄框为碰撞箱的地面投影，显示模型保留布面圆角。
+
+![新模型和物理黄框](assets/bumper.png)
+
+训练场按车体半对角、5 cm 净距和 12 cm 桩半径复核整格，增加 18 个禁行格，共 8,229 格。保留墙、坡和大障碍原有的 0.90 m 规划余量。用三场已有日志中未改动的围栏和实体轮廓检查每个开放格的矩形。最小距离应至少为 696.205 mm。2025 原有四格仅 692.696 mm，关闭零基列 14、44 与行 7、19 的四个交点后，总禁行格为 799。2024、2025、2026 的最小距离依次为 698.478、716.021、696.633 mm，2024 和 2026 无需改图。下文旧地图叠图及统计为原车模的证据。
+
+### 同起点绕桩对照
+
+[三桩任务](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)仍调用一次原生 `PathfindThenFollowPath`，限速 1.30 m/s，交接距离 20 cm。[场地坐标](../../src/main/java/frc/robot/field/FieldConstants.java)保留原 16 次放线访问和两端内收，增加半径 1 m 的圆周斜向点。31 个 waypoint 共 21 个不同位姿。首段斜线经过未整格开放的边缘格，真实弦线仍有净距。未挖空禁区或改交接策略。
+
+| 原 16 点，90 cm 外廓 | 八边形，91.39 cm 外廓 |
+| --- | --- |
+| ![原路线碰 A 桩](assets/diamond.png) | ![新路线绕过 A 桩](assets/octagon.png) |
+
+同一随机起点 (5.334, 1.143, 163°)，都取启用后 3.083 s。青线是输入点列，黄框是实测车体投影。左图红标来自 2.976 s 首次接触。右图使用本次新版日志。上版 19.516 s，新版 20.637 s，增加 1.121 s。两项改动一起验收，无法单独归因。
+
+| 本次起点 | 至终态 | 保险杠到 A / B / C 最小净距 | 外接圆到桩最小净距 | 终点停稳后最大真值偏差 |
+| --- | ---: | --- | ---: | --- |
+| 默认 (7.059, 0.0215, 180°) | 19.544 s | 26.30 / 30.70 / 26.92 cm | 8.28 cm | 1.9 mm、0.194° |
+| 上版随机起点 | 20.637 s | 18.94 / 30.79 / 26.93 cm | 8.14 cm | 2.0 mm、0.344° |
+
+- 两趟 `Simulation/Arena/ContactCount` 全程为 0，命令均为 `SUCCESS`，底盘回到 `Idle`。每拍取 `Simulation/Arena/Bumper` 四角组成的矩形到桩心的最短距离，减 12 cm。另用相邻真值车心连线扣车体半对角与桩半径，得到更保守的外接圆净距。
+- 原整车断言在两趟的第 3 次访问均报告过点失败。按相邻访问分开复查日志，满足两种位置误差 ≤10 cm 和正向速度 >0.10 m/s 时，两种朝向误差中较大者最低仍达 2.78°、3.01°。第 7、11、13 次也有同类偏差。第 9、15 次距放线中心最近仍有 13.15 / 12.98 cm 和 13.42 / 13.43 cm。端点比标线内收 8 cm，经过目标未必经过标线。
+- 默认起点在 2.933 和 2.944 s 两拍低于 0.10 m/s，最低 0.073 m/s。随机起点在第 1 至 15 次最靠近目标的样本之间最低 1.057 m/s。随机起点 Y=1.143 已在 Y=1.0215 的胶带框外，接近首点时穿线，全程边线断言失败。边线无实体，单独报告。全车超过 10 ms 分别为 2/1951、3/2061 拍。
+
+### 复查与回放
+
+macOS arm64、Java 25。先编译，走读车模、路线、部署地图和预览，再串行跑两趟。Spotless 和 29 项定向测试通过，覆盖 FieldMapTest、PracticeThreePostOpModeTest、SeasonGeometryTest、ImpactCarTest、WorldOptionsTest。两次 `simAcceptance` 均按上述原因返回失败。每份原日志按 [T8](test-plan.md) 重算，114 对输出中 113 对一致，只有 Console 不同，另有 219 项未比较。没有重跑历史全量、年度整车和实车。录屏来自两份同起点的源日志，在各自车模下按自动启用对齐，12 fps，短的一侧末帧保持。仅截图入库。
+
+```sh
+./gradlew --offline --max-workers=1 :simAcceptance -Pworld=practice -Pscenario=pathfind-three-post -Dfrc.sim.vision.streams=false
+./gradlew --offline --max-workers=1 :simAcceptance -Pworld=practice -Pscenario=pathfind-three-post -Dfrc.sim.vision.streams=false -Dfrc.sim.pose=5.334,1.143,163
+```
+
+## 90 cm 车模与 16 点的对照记录
+
 
 代码见 [底盘输出](https://github.com/yuhao1118/frc-2027/commit/894a0c2) 和 [三个原生命令](https://github.com/yuhao1118/frc-2027/commit/602654c)。[逐文件差异](#逐文件评审)按本次分支与 `6839f5a` 的实际差异列出。验收平台 macOS arm64、Java 25。未跑实车。以下三次整车运行均在 practice，物理种子 6766。后续章节的旧截图、录屏和多场矩阵均为历史证据。
 
@@ -10,7 +49,7 @@
 | --- | --- | --- |
 | `PathfindToPose` → 训练场升降 | 绕障 5.250 s，车身真值最小净距 43.86 cm。停车后最大偏差 5.1 mm、0.005°，随后上升 0.940 s、下降 0.870 s。行驶中估计与真值最大差 19.83 cm、0.15° | 此趟通过。此前两次 DAQ 采样间隔变长导致精定位丢失，仍不能据单次成功判定问题消失 |
 | `FollowPath` 直接跟随 16 点，起点 (7.059, 0.0215, 180°) | 17.988 s，约 1.517 s 首次碰 A 桩。终点停车后最大真值偏差 1.7 mm、0.322° | 未过。第一处放线中心未穿过。最初检查只查真值首次进圈的那一拍，早于融合进圈约 10 ms。修正为寻找真值和估计同拍达标，用原日志重判，放线和碰撞仍失败 |
-| 当前三桩 `PathfindThenFollowPath`，起点 (5.334, 1.143, 163°) | 19.516 s。首点 20 cm 内真值速度从 1.096 降至最低 0.445 再升至 1.322 m/s。约 2.976 s 碰 A 桩。终点停车后最大真值偏差 0.6 mm、0.210° | 未过。原生接续没有停住。前八点满足经过检查，第九点未穿过放线中心。未据此推断后续各点合格 |
+| 原三桩 `PathfindThenFollowPath`，起点 (5.334, 1.143, 163°) | 19.516 s。首点 20 cm 内真值速度从 1.096 降至最低 0.445 再升至 1.322 m/s。约 2.976 s 碰 A 桩。终点停车后最大真值偏差 0.6 mm、0.210° | 未过。原生接续没有停住。前八点满足经过检查，第九点未穿过放线中心。未据此推断后续各点合格 |
 
 入口速度窗口取首次穿越时车心真值距首点不超过 20 cm 的样本，未推断库内部切换时刻。随机摆位用 Python Random(6766)，依次在 X 3.1–5.8、Y 0.45–1.45、角度 90–270° 取样并核对起点格。两趟起点不同，用时不能直接归因于接续方式。
 
@@ -20,10 +59,10 @@
 
 - 先编译并审查入口、资源、取消顺序、输出与日志。82 项定向回归通过。标准 `./gradlew --offline build :simChecks -PtestTier=required -Pspecial=drive,course,mechanism --continue` 通过，机器人 265 项，物理 26 项与驾驶站 8 项复用 Gradle 已有结果。补入第三个入口后重编整车场景并定向跑单点、多点和练习 OpMode 共 23 项通过。两次计数有重叠。未重复全量或重跑四场。此次本地验收分段累计约 4 分钟。
 - [组合与失败用例](../../src/test/java/frc/robot/commands/drive/FollowPathTest.java)用真实 Scheduler 串起单点、点列和下一次单点，另测无法接近首点而机器人恰好在末点的反例。原生子命令退出时可能晚于外层发送零速度，输出许可保证它不能覆盖已交还的底盘。没有新增路径执行框架。
-- 用 `./gradlew --offline --max-workers=1 :simAcceptance -Pworld=practice -Pscenario=pathfind-cycle -Dfrc.sim.vision.streams=false` 跑升降。改用 `-Pscenario=pathfind-three-post -Dfrc.sim.pose=5.334,1.143,163` 复查当前三桩。直接跟随是接入第三个入口前的实测，当前 OpMode 固定选原生接续。控制周期超过 10 ms 分别为联动 2/525、直接跟随 1/1798、原生接续 1/1951。
+- 用 `./gradlew --offline --max-workers=1 :simAcceptance -Pworld=practice -Pscenario=pathfind-cycle -Dfrc.sim.vision.streams=false` 跑升降。改用 `-Pscenario=pathfind-three-post -Dfrc.sim.pose=5.334,1.143,163` 复查当时的三桩。直接跟随是接入第三个入口前的实测，当前 OpMode 固定选原生接续。控制周期超过 10 ms 分别为联动 2/525、直接跟随 1/1798、原生接续 1/1951。
 - 联动源日志按 [T8](test-plan.md) 用同版 `AKIT_LOG_PATH` 回放。117 对输出中 116 对一致，仅 Console 有差异，219 项未比较。未回放两趟碰撞，不把先前的大矩阵当成本次通过证据。三桩接续新增后没有重跑未修改的联动。
 
-## 上一版的实测记录
+## 原生高级命令接入前的实测记录
 
 以下是 [0ce8336](https://github.com/yuhao1118/frc-2027/commit/0ce8336) 及其前序提交的历史数据，使用旧的分段搜索和条件交接。历史三桩第 15 点超差、中途降速和联动失准保留作对照。
 
@@ -699,10 +738,10 @@ python3 scripts/wpilog_query.py replay-compare "${LOG%.wpilog}_replayed.wpilog"
 
 | 复核项 | 结论与可以复查的反例 |
 | --- | --- |
-| 需求完整性 | [F1–F9](spec.md) 与 [T1–T9](test-plan.md) 逐项核对。T1 验依赖和输出，T2 验四场，T3 验命令与原生库边界，T4–T7 跑车，T8 比较同版回放，T9 对照录屏和逐文件清单。三桩中途停车与过点失败、周期和未验证平台在前文单列 |
+| 需求完整性 | [F1–F9](spec.md) 与 [T1–T9](test-plan.md) 逐项核对。T1 验依赖和输出，T2 验四场，T3 验命令与原生库边界，T4–T7 跑车，T8 比较同版回放，T9 对照录屏和逐文件清单。三桩低速与过点失败、周期和未验证平台在前文单列 |
 | 范围控制 | 删除旧规划框架、异步规划、轨迹采样与门、编辑器及复制任务。保留原驾驶入口、相机安装、传动、控制周期、机构根图和改图入口。三桩限速只在对应的 OpMode。没有新增坐标层、旧日志适配或个人配置 |
 | 设计合理性 | 普通驾驶由 Phoenix 解算，自动路径由原生 Motion 生成轮组。桥接只装配车模、约束、增益、输入和输出。接续复用 FollowPath 的点列和停车判据。 |
-| 行为正确性 | [单点](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 查邻近目标、取消和实测停车。[点列与接续](../../src/test/java/frc/robot/commands/drive/FollowPathTest.java) 查直接跟随、任务组合和接近失败。三桩碰撞未通过。 |
+| 行为正确性 | [单点](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) 查邻近目标、取消和实测停车。[点列与接续](../../src/test/java/frc/robot/commands/drive/FollowPathTest.java) 查直接跟随、任务组合和接近失败。本次三桩无实碰，过点、低速和边线检查有失败。 |
 | 边界与回归 | 默认驾驶、切换、失准、同址再调度、无路和撤回保留定向测试。旧的分段搜索、拼图和内部节点计数断言已删除。 |
 | 一致性 | 从根入口、模块规则、部署说明、测试、日志、看板和启动器反查。核对 CI、Skill、模板和车模生成输入。A/B 保留 corvus 输出与最终类。历史任务留原样。按 Git 索引重建，检查部署产物和备份，核对受跟踪文件、忽略项、截图及链接 |
 | 交付可信度 | 本表对应提交前的完整分支差异。桌面实测仅限 macOS arm64。Linux 以该草稿 PR 的 Checks 为准。碰撞恢复限于可恢复工况。练习升降仅证明任务条件和机构动作，不能据此判断真实得分 |
@@ -730,7 +769,7 @@ python3 scripts/wpilog_query.py replay-compare "${LOG%.wpilog}_replayed.wpilog"
 
 ### 目录差异与行数
 
-以 `git diff -M --numstat` 和 `--name-status` 对照 `6839f5a`。A 新增 43，M 修改 151，D 删除 29，R 迁移 2。
+以 `git diff -M --numstat` 和 `--name-status` 对照 `6839f5a`。A 新增 46，M 修改 154，D 删除 29，R 迁移 2。
 
 ```text
 frc-2027/
@@ -748,22 +787,22 @@ frc-2027/
 └─ M/A  现行文档、specs/20261230-native-pathplanner/  使用、方案与本次证据
 ```
 
-机器人手写 Java 剔除生成类，净减 1,505 行。每份文件只计一次。
+机器人手写 Java 剔除生成类，净减 1,465 行。每份文件只计一次。
 
 | 责任范围 | 文件数 | 新增行 | 删除行 | 二进制字节 |
 | --- | ---: | ---: | ---: | ---: |
-| 机器人手写 Java | 47 | 1,492 | 2,997 | — |
-| 模拟设备、场地与物理装配 | 15 | 172 | 150 | — |
-| 普通测试 | 43 | 1,262 | 2,380 | — |
-| 整车验收、驾驶站与工作台测试 | 21 | 577 | 551 | — |
+| 机器人手写 Java | 47 | 1,532 | 2,997 | — |
+| 模拟设备、场地与物理装配 | 16 | 183 | 159 | — |
+| 普通测试 | 43 | 1,294 | 2,382 | — |
+| 整车验收、驾驶站与工作台测试 | 21 | 583 | 553 | — |
 | 部署与场地数据 | 7 | 60 | 173 | — |
 | 构建、脚本与启动器 | 9 | 48 | 28 | — |
 | CTRE 原始文件和生成类 | 4 | 118 | 70 | — |
 | 官方 PathPlanner 开发包与依赖清单 | 20 | 1,006 | 182 | 128,945 |
-| AdvantageScope 布局与训练场素材 | 10 | 235 | 144 | — |
+| AdvantageScope 布局与训练场素材 | 12 | 237 | 146 | 1,082,084 |
 | 当前文档与工程规则 | 29 | 284 | 309 | — |
-| 本次方案、验收与截图 | 20 | 1,995 | — | 6,835,657 |
-| **合计** | 225 | 7,249 | 6,984 | 6,964,602 |
+| 本次方案、验收与截图 | 23 | 2,057 | — | 7,460,053 |
+| **合计** | 231 | 7,402 | 6,999 | 8,671,082 |
 
 <details>
 <summary>机器人手写 Java（47）</summary>
@@ -785,14 +824,14 @@ frc-2027/
 | M | [`controls/ControlBindings.java`](../../src/main/java/frc/robot/controls/ControlBindings.java) | +16 / −17 | 面键和 Back 直接选命令，保留互斥与接管 |
 | M | [`controls/DriverControls.java`](../../src/main/java/frc/robot/controls/DriverControls.java) | +3 / −2 | 按新场地轴给定驾驶员视角 |
 | M | [`field/FieldAssembly.java`](../../src/main/java/frc/robot/field/FieldAssembly.java) | +21 / −23 | 校验部署图，回放用日志中的格图 |
-| M | [`field/FieldConstants.java`](../../src/main/java/frc/robot/field/FieldConstants.java) | +50 / −4 | 按场地提供固定练习点、对位目标和具名放线点 |
+| M | [`field/FieldConstants.java`](../../src/main/java/frc/robot/field/FieldConstants.java) | +75 / −4 | 按场地提供放线点、切向斜点和对位目标 |
 | M | [`field/FieldGeometry.java`](../../src/main/java/frc/robot/field/FieldGeometry.java) | +2 / −4 | 按半场尺寸判断边界 |
 | A | [`field/FieldNavigationGrid.java`](../../src/main/java/frc/robot/field/FieldNavigationGrid.java) | +169 / −0 | 逐格核对一个官方搜索器读到的地图，保留直线测试的端点检查 |
 | M | [`field/FieldTransforms.java`](../../src/main/java/frc/robot/field/FieldTransforms.java) | +10 / −9 | 2024 镜像，其他三场绕中心旋转 |
 | M | [`lib/vision/AprilTagSolution.java`](../../src/main/java/frc/robot/lib/vision/AprilTagSolution.java) | +1 / −1 | 相机解的注释统一到场心坐标 |
 | A | [`opmode/auto/PracticeCycleOpMode.java`](../../src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) | +135 / −0 | 演示停稳、工位许可、本次升降就绪和撤回 |
 | M | [`opmode/auto/PracticeNavigateToGoalOpMode.java`](../../src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) | +8 / −16 | 直接装配单点导航，使用本场目标 |
-| M | [`opmode/auto/PracticeThreePostOpMode.java`](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) | +36 / −20 | 局部 16 点列表配 1.30 m/s 和 20 cm，原生接续 |
+| M | [`opmode/auto/PracticeThreePostOpMode.java`](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) | +51 / −20 | 局部 31 点列表配 1.30 m/s 和 20 cm，原生接续 |
 | D | `pathplanning/Navigator.java` | +0 / −79 | 删除统一工厂，调用处直接选命令 |
 | A | [`pathplanning/PathPlannerBridge.java`](../../src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) | +154 / −0 | 装配原生命令、速度约束、输入与轮组输出 |
 | D | `pathplanning/commands/BasePathfinding.java` | +0 / −191 | 删除共享运行循环，各命令负责自身生命周期 |
@@ -823,7 +862,7 @@ frc-2027/
 </details>
 
 <details>
-<summary>模拟设备、场地与物理装配（15）</summary>
+<summary>模拟设备、场地与物理装配（16）</summary>
 
 路径相对 `simulation/`。
 
@@ -840,6 +879,7 @@ frc-2027/
 | M | [`fields/rebuilt/Rebuilt.java`](../../simulation/fields/rebuilt/Rebuilt.java) | +19 / −28 | 换算 Hub、Tower、通道和开口位置 |
 | M | [`fields/reefscape/Reefscape.java`](../../simulation/fields/reefscape/Reefscape.java) | +17 / −21 | 换算 Reef、Barge 和斜墙几何 |
 | M | [`robots/combat-a/java/combata/impact/ImpactCar.java`](../../simulation/robots/combat-a/java/combata/impact/ImpactCar.java) | +7 / −3 | 固定横穿、斜推和侧撞时序，横穿按无碰撞样本对齐至 1.4–3.1 s |
+| M | [`robots/combat-a/java/combata/installation/ChassisAssembly.java`](../../simulation/robots/combat-a/java/combata/installation/ChassisAssembly.java) | +11 / −9 | 按本车轮距和车架计算保险杠，修正碰撞箱底沿 |
 | M | [`robots/combat-a/java/combata/installation/InstalledCameras.java`](../../simulation/robots/combat-a/java/combata/installation/InstalledCameras.java) | +1 / −1 | 将安装相机名传入模拟器 |
 | M | [`robots/combat-a/java/combata/logging/PowerLog.java`](../../simulation/robots/combat-a/java/combata/logging/PowerLog.java) | +2 / −2 | 从 Beta 模拟端记录母线读数 |
 | M | [`robots/combat-a/java/combata/world/WorldAssembly.java`](../../simulation/robots/combat-a/java/combata/world/WorldAssembly.java) | +42 / −26 | 各场、各工况按原物理位置给出默认摆位 |
@@ -857,7 +897,7 @@ frc-2027/
 | M | [`simulation/core/org/frcsim/physics/MujocoWorldTest.java`](../../simulation/core/src/test/java/org/frcsim/physics/MujocoWorldTest.java) | +12 / −0 | 覆盖卸载小残差、无支撑和正常载荷 |
 | M | [`combata/installation/DriveRig.java`](../../src/test/java/combata/installation/DriveRig.java) | +2 / −2 | 设备夹具取 Systemcore 供电 |
 | M | [`combata/world/ImpactCarTest.java`](../../src/test/java/combata/world/ImpactCarTest.java) | +45 / −5 | 验证受控撞击的速度与选项 |
-| M | [`combata/world/SeasonGeometryTest.java`](../../src/test/java/combata/world/SeasonGeometryTest.java) | +20 / −20 | 物理锚点两侧分别查通路与禁区 |
+| M | [`combata/world/SeasonGeometryTest.java`](../../src/test/java/combata/world/SeasonGeometryTest.java) | +21 / −21 | 物理锚点两侧分别查通路与禁区 |
 | M | [`combata/world/WorldOptionsTest.java`](../../src/test/java/combata/world/WorldOptionsTest.java) | +28 / −14 | 按四张场地和工况核对默认摆位与无效输入 |
 | M | [`ctre/PhoenixSwerveTest.java`](../../src/test/java/ctre/PhoenixSwerveTest.java) | +1 / −1 | 核对 Pigeon 相对车头和混合姿态投影 |
 | M | [`frc/robot/RobotContainerTest.java`](../../src/test/java/frc/robot/RobotContainerTest.java) | +70 / −113 | 由真实调度器检查绑定、视角、接管与根图 |
@@ -868,12 +908,12 @@ frc-2027/
 | A | [`frc/robot/commands/drive/PathfindToPoseTest.java`](../../src/test/java/frc/robot/commands/drive/PathfindToPoseTest.java) | +315 / −0 | 核对邻近落点、原目标复用、退出、终点漂移与持续停稳 |
 | M | [`frc/robot/controls/DriverIOGamepadTest.java`](../../src/test/java/frc/robot/controls/DriverIOGamepadTest.java) | +2 / −1 | 按新入口通知模拟驾驶站程序已启动 |
 | M | [`frc/robot/course/CourseAssetTest.java`](../../src/test/java/frc/robot/course/CourseAssetTest.java) | +3 / −3 | 验训练标签与场地边缘的实际关系 |
-| M | [`frc/robot/field/FieldMapTest.java`](../../src/test/java/frc/robot/field/FieldMapTest.java) | +123 / −85 | 核对实体与每一格、动态障碍和默认视线交接，复现缺图回退 |
+| M | [`frc/robot/field/FieldMapTest.java`](../../src/test/java/frc/robot/field/FieldMapTest.java) | +129 / −87 | 核对实体与每一格、动态障碍和默认视线交接，复现缺图回退 |
 | M | [`frc/robot/field/FieldStartupTest.java`](../../src/test/java/frc/robot/field/FieldStartupTest.java) | +9 / −65 | 按日志恢复原始布局，移除 Choreo 样本断言 |
 | M | [`frc/robot/field/FieldTest.java`](../../src/test/java/frc/robot/field/FieldTest.java) | +35 / −38 | 测镜像、旋转、有限段距离与场界 |
 | M | [`frc/robot/field/NavigationFixture.java`](../../src/test/java/frc/robot/field/NavigationFixture.java) | +23 / −8 | 把受控格图提供给真实原生读端 |
 | M | [`frc/robot/generated/TunerConstantsTest.java`](../../src/test/java/frc/robot/generated/TunerConstantsTest.java) | +1 / −1 | 核对新版 Pigeon 的设备号 |
-| M | [`frc/robot/opmode/auto/PracticeThreePostOpModeTest.java`](../../src/test/java/frc/robot/opmode/auto/PracticeThreePostOpModeTest.java) | +42 / −64 | 核对十个固定标记与实体桩，验证直穿桩体会被地图阻断 |
+| M | [`frc/robot/opmode/auto/PracticeThreePostOpModeTest.java`](../../src/test/java/frc/robot/opmode/auto/PracticeThreePostOpModeTest.java) | +67 / −63 | 核对原标记、圆周点、禁行格和首段弦线净距 |
 | D | `frc/robot/pathplanning/NavigatorTest.java` | +0 / −578 | 旧工厂测试拆到四命令、绑定与 OpMode 测试 |
 | A | [`frc/robot/pathplanning/PathPlannerBridgeTest.java`](../../src/test/java/frc/robot/pathplanning/PathPlannerBridgeTest.java) | +71 / −0 | 校验两台车约束与跟随器配置 |
 | D | `frc/robot/pathplanning/follower/GatedTrajectoryFollowerTest.java` | +0 / −459 | 时间轴与过点门已删，实测要求改由原生图测试 |
@@ -911,7 +951,7 @@ frc-2027/
 | M | [`src/simtest/java/frc/robot/SimMain.java`](../../src/simtest/java/frc/robot/SimMain.java) | +1 / −2 | 运行端和判读端共用工况选择 |
 | M | [`src/simtest/java/frc/robot/SimScenario.java`](../../src/simtest/java/frc/robot/SimScenario.java) | +59 / −11 | 注册练习联动并限定各命令能用的外力与取消输入 |
 | M | [`src/simtest/java/frc/robot/course/PathClearance.java`](../../src/simtest/java/frc/robot/course/PathClearance.java) | +22 / −21 | 独立从实体和车身真值核对净距 |
-| M | [`src/simtest/java/frc/robot/course/PathfindChecks.java`](../../src/simtest/java/frc/robot/course/PathfindChecks.java) | +336 / −400 | 从真值检查接触、经过和停车，不依赖内部节点 |
+| M | [`src/simtest/java/frc/robot/course/PathfindChecks.java`](../../src/simtest/java/frc/robot/course/PathfindChecks.java) | +342 / −402 | 从真值检查接触、经过和停车，不依赖内部节点 |
 | M | [`src/simtest/java/frc/robot/course/PathfindScenarios.java`](../../src/simtest/java/frc/robot/course/PathfindScenarios.java) | +62 / −29 | 多场练习、两方站位、跟随中断、升降和接管 |
 | M | [`src/simtest/java/frc/robot/drive/ArenaChecks.java`](../../src/simtest/java/frc/robot/drive/ArenaChecks.java) | +34 / −31 | 按场心查验过门、碰撞、穿越和返程 |
 | M | [`src/simtest/java/frc/robot/drive/ArenaScenario.java`](../../src/simtest/java/frc/robot/drive/ArenaScenario.java) | +16 / −16 | 按新坐标选取驾驶转折点和终点 |
@@ -939,7 +979,7 @@ frc-2027/
 | D | `deploy/choreo/practice-three-post.traj` | +0 / −29 | 16 个放线目标转入三桩任务，无运行时文件 |
 | D | `deploy/choreo/practice-v3-6766-a.chor` | +0 / −84 | 移除不再消费的 Choreo 车模 |
 | M | [`fieldmap/2024/navgrid.json`](../../src/main/fieldmap/2024/navgrid.json) | +1 / −1 | 以中心格心对齐 Stage 与墙体禁区 |
-| M | [`fieldmap/2025/navgrid.json`](../../src/main/fieldmap/2025/navgrid.json) | +1 / −1 | 对齐两端 Reef 和中场支撑 |
+| M | [`fieldmap/2025/navgrid.json`](../../src/main/fieldmap/2025/navgrid.json) | +1 / −1 | 对齐两端 Reef 和中场支撑，按新车宽补四格 |
 | M | [`fieldmap/2026/navgrid.json`](../../src/main/fieldmap/2026/navgrid.json) | +1 / −1 | 保留 Hub、通道和额外避让区 |
 | M | [`fieldmap/practice/navgrid.json`](../../src/main/fieldmap/practice/navgrid.json) | +1 / −1 | 按实体重新划定训练车心禁区 |
 | M | [`fieldmap/practice/practice-v3.json`](../../src/main/fieldmap/practice/practice-v3.json) | +56 / −56 | 换算 14 张标签的位置和姿态 |
@@ -1004,19 +1044,21 @@ frc-2027/
 </details>
 
 <details>
-<summary>AdvantageScope 布局与训练场素材（10）</summary>
+<summary>AdvantageScope 布局与训练场素材（12）</summary>
 
 | 变化 | 文件 | 增删行或字节 | 保留、迁移或删除的原因 |
 | --- | --- | ---: | --- |
 | M | [`dashboards/advantagescope/README.md`](../../dashboards/advantagescope/README.md) | +13 / −8 | 说明坐标偏好、视图方向、图层和回放方式 |
 | M | [`dashboards/advantagescope/assets/Field3d_6766TrainingV3/SOURCE.md`](../../dashboards/advantagescope/assets/Field3d_6766TrainingV3/SOURCE.md) | +5 / −5 | 注明训练场 GLB 的坐标和复核锚点 |
 | M | [`dashboards/advantagescope/assets/Field3d_6766TrainingV3/config.json`](../../dashboards/advantagescope/assets/Field3d_6766TrainingV3/config.json) | +1 / −1 | 把训练场显示坐标声明为 center-red，保留原模型 |
+| M | [`dashboards/advantagescope/assets/Robot_6766Training/SOURCE.md`](../../dashboards/advantagescope/assets/Robot_6766Training/SOURCE.md) | +1 / −1 | 注明车模尺寸及依据 |
+| M | [`dashboards/advantagescope/assets/Robot_6766Training/model.glb`](../../dashboards/advantagescope/assets/Robot_6766Training/model.glb) | 1,082,084 B | 保险杠外廓和高度与 MuJoCo 一致，保留车架和轮组 |
 | M | [`dashboards/advantagescope/auto.json`](../../dashboards/advantagescope/auto.json) | +24 / −4 | 自动看板分开显示原请求、落点和已过点数 |
 | M | [`dashboards/advantagescope/drive.json`](../../dashboards/advantagescope/drive.json) | +41 / −27 | 更新驾驶曲线渲染、字段和配色 |
 | M | [`dashboards/advantagescope/historical.json`](../../dashboards/advantagescope/historical.json) | +33 / −3 | 历年场地看板显示路线、请求与落点 |
 | M | [`dashboards/advantagescope/training.json`](../../dashboards/advantagescope/training.json) | +24 / −15 | 在训练场模型上区分导航目标与落点 |
 | M | [`dashboards/advantagescope/vision.json`](../../dashboards/advantagescope/vision.json) | +34 / −24 | 修正视觉数据源与新版图表样式 |
-| M | [`simulation/fields/practice/README.md`](../../simulation/fields/practice/README.md) | +26 / −26 | 用场心标注实物摆场和手动体验位置 |
+| M | [`simulation/fields/practice/README.md`](../../simulation/fields/practice/README.md) | +27 / −27 | 用场心标注实物摆场和手动体验位置 |
 | M | [`simulation/fields/practice/field.svg`](../../simulation/fields/practice/field.svg) | +34 / −31 | 按原尺寸重标坐标、方向和路标 |
 
 </details>
@@ -1034,7 +1076,7 @@ frc-2027/
 | M | [`docs/guidance/ctre-integration.md`](../../docs/guidance/ctre-integration.md) | +7 / −7 | 标明设备生成、车模和原生路径的职责 |
 | M | [`docs/guidance/ctre-motor-best-practices.md`](../../docs/guidance/ctre-motor-best-practices.md) | +3 / −3 | 核对 Beta Phoenix API 和 Maven 源位置 |
 | M | [`docs/guidance/development.md`](../../docs/guidance/development.md) | +3 / −3 | 更新寻路模块归属、测试位置和模型维护 |
-| M | [`docs/guidance/drive-validation.md`](../../docs/guidance/drive-validation.md) | +5 / −5 | 标明当前三桩的碰撞风险与验证范围 |
+| M | [`docs/guidance/drive-validation.md`](../../docs/guidance/drive-validation.md) | +5 / −5 | 标明八边形的实测范围和精度限制 |
 | M | [`docs/guidance/environment.md`](../../docs/guidance/environment.md) | +23 / −25 | 列依赖、JDK 搜索、桌面和设备兼容边界 |
 | M | [`docs/guidance/git-workflow.md`](../../docs/guidance/git-workflow.md) | +1 / −1 | 移除已删除编辑器资产的版本管理要求 |
 | M | [`docs/guidance/localization-walkthrough.md`](../../docs/guidance/localization-walkthrough.md) | +10 / −10 | 按原始零位与场地初始车头分开讲解融合 |
@@ -1059,7 +1101,7 @@ frc-2027/
 </details>
 
 <details>
-<summary>本次方案、验收与截图（20）</summary>
+<summary>本次方案、验收与截图（23）</summary>
 
 路径相对 `specs/20261230-native-pathplanner/`。
 
@@ -1067,23 +1109,26 @@ frc-2027/
 | --- | --- | ---: | --- |
 | A | `assets/auto.png` | 129,084 B | 训练场单点的原生视图 |
 | A | `assets/blocked.png` | 230,381 B | 工位被占的原始看板，导航成功且拒绝升降 |
+| A | [`assets/bumper.png`](../../specs/20261230-native-pathplanner/assets/bumper.png) | 285,373 B | 新模型与物理投影近照 |
 | A | `assets/crossing.png` | 143,729 B | 同一时刻的横穿碰撞与偏移 |
 | A | `assets/cycle.png` | 236,389 B | 正常升降的目标、实测和请求状态原始看板 |
+| A | [`assets/diamond.png`](../../specs/20261230-native-pathplanner/assets/diamond.png) | 160,969 B | 同一时刻的旧路线接触 A 桩 |
 | A | `assets/field-2024.png` | 1,186,877 B | 对齐 Stage、斜墙、标签与通路 |
 | A | `assets/field-2025.png` | 579,204 B | 对齐 Reef、Barge 与通路 |
 | A | `assets/field-2026.png` | 1,235,363 B | 核对 Hub、Tower 及邻近落点 |
 | A | `assets/field-practice.png` | 593,053 B | 核对摆场标线、实体、车心栅格与路径 |
+| A | [`assets/octagon.png`](../../specs/20261230-native-pathplanner/assets/octagon.png) | 178,054 B | 八边形点列在原随机起点绕过 A 桩 |
 | A | `assets/plan-and-truth.png` | 409,793 B | 同一源日志下的规划节点、车心真值和速度 |
 | A | `assets/rebuilt-2d.png` | 1,056,710 B | 2026 原生二维场地证据 |
 | A | `assets/rebuilt-3d.png` | 309,450 B | 2026 同一帧原生三维证据 |
 | A | `assets/three-post-comparison.png` | 300,883 B | 固定桩与 Alpha 8 逐帧对时的录屏画面 |
 | A | `assets/three-post-tracking.png` | 265,186 B | 同拍对照第 15 点前的跟随请求、轮组可执行速度与车身真值 |
 | A | `assets/three-post.png` | 159,555 B | 定稿三桩实际车位与目标图 |
-| A | [`plan.md`](../../specs/20261230-native-pathplanner/plan.md) | +414 / −0 | 目录、五步安排和真实原生 API |
-| A | `report.md` | +1,089 / −0 | 多点原生对照、代码复核、失败样本、指标和证据 |
-| A | [`research.md`](../../specs/20261230-native-pathplanner/research.md) | +193 / −0 | 固定上游版本、独立实验和旧基线 |
+| A | [`plan.md`](../../specs/20261230-native-pathplanner/plan.md) | +416 / −0 | 目录、五步安排和真实原生 API |
+| A | `report.md` | +1,134 / −0 | 多点原生对照、代码复核、失败样本、指标和证据 |
+| A | [`research.md`](../../specs/20261230-native-pathplanner/research.md) | +201 / −0 | 固定上游版本、独立实验和旧基线 |
 | A | [`spec.md`](../../specs/20261230-native-pathplanner/spec.md) | +72 / −0 | 获批的行为、交付边界和验收条件 |
-| A | [`tasks.md`](../../specs/20261230-native-pathplanner/tasks.md) | +52 / −0 | 按实际进度勾选执行项 |
-| A | [`test-plan.md`](../../specs/20261230-native-pathplanner/test-plan.md) | +175 / −0 | 对照输入、通过阈值和取证方式 |
+| A | [`tasks.md`](../../specs/20261230-native-pathplanner/tasks.md) | +57 / −0 | 按实际进度勾选执行项 |
+| A | [`test-plan.md`](../../specs/20261230-native-pathplanner/test-plan.md) | +177 / −0 | 对照输入、通过阈值和取证方式 |
 
 </details>

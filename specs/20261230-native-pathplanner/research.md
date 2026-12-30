@@ -2,6 +2,14 @@
 
 2026-12-30。工程基线 `8fa309ab573b0ccc8f245ded53b1da9487613f42`。这里记录迁移前的旧版整车与独立 Beta 工程探查。实施取舍见[计划](plan.md)，已交付基线的整车数据见[验收报告](report.md)。
 
+## 训练车保险杠
+
+[1778 的发布帖](https://www.chiefdelphi.com/t/1778-2025-cad-code-release/501460)链接到 [Onshape 装配](https://cad.onshape.com/documents/07beed2a16f5d7898cc42c9c/v/6a73f1645078193a71883027/e/42c6b0e68334934d197bf369)。网页没有直接提供可测的装配。实际量取的是该队 [217cfdb 的 Onshape 导出模型](https://github.com/FIRST1778/2025-Robot-Code-Public/blob/217cfdb6589dd6054423131d7f218d7c9b74bc71/AdvantageScopeUserAssets/Robot_1778/model.glb)，与本仓库保存的 1778 模型逐字节相同。应用节点变换后，水平 X/Z 的 Part 2 车架为 ±368.3 mm，Part 3 保险杠为 ±457.2 mm，即 29 与 36 英寸见方。[同版本 Choreo](https://github.com/FIRST1778/2025-Robot-Code-Public/blob/217cfdb6589dd6054423131d7f218d7c9b74bc71/src/main/deploy/choreo/Autos.chor#L613-L675) 的前、后和侧边都是 18 英寸。参考值是两者的半差 88.9 mm，无法从显示网格确定背板实厚。
+
+[FIRST 2025 手册 §8.4 R402–R406](https://firstfrc.blob.core.windows.net/frc2025/Manual/HTML/2025GameManual.htm)要求泡棉深度至少 2¼ 英寸，泡棉与背板高至少 4½ 英寸，另有包布和紧固件。总外扩至多 4 英寸，硬件外扩至多 1¼ 英寸，泡棉至少比硬件多出 2 英寸。以 1 英寸背板及安装空间配 2½ 英寸泡棉可解释参考外扩。平地必须覆盖离地 2½ 至 5¾ 英寸。1778 网格高度在 1 至 6 英寸。6766 仍用 5 英寸高，选 2 至 7 英寸，让下沿留出坡道空间，覆盖规定区间并与本车梁相接。以上仅是训练假设，需按赛季规则和实车复测。
+
+6766 的轮心距 602.722 mm，梁每侧伸出 66.675 mm，外框 736.072 mm。带保险杠 913.872 mm，比原 900 mm 每侧多 6.936 mm。方车外接半径约 646.21 mm。加桩半径 120 mm 和净空 50 mm，车心需距桩心至少 816.21 mm。原 1 m 圆的 90° 弦距桩心仅 707.11 mm。改用两段 45° 弦，标准段增至 923.88 mm。端点内收及动态偏差另看真值。固定 0.90 m 墙边余量与车宽无关。
+
 ## 官方来源
 
 [PR 1193](https://github.com/mjansen4857/pathplanner/pull/1193) 的 `new-path` 草案固定在 [404adf9b00f75e2d989228d23501eb82675a832a](https://github.com/mjansen4857/pathplanner/tree/404adf9b00f75e2d989228d23501eb82675a832a)。从 [Actions run 52413945425](https://github.com/mjansen4857/pathplanner/actions/runs/52413945425#artifacts) 的 GitHub 工件接口核对 head、下载 [PathPlannerLib-0.0.0-dev-1437](https://github.com/mjansen4857/pathplanner/actions/runs/52413945425/artifacts/18099882768)。大小 150,716,806 B，约 143.7 MiB，标注到期时间 2027-03-29 00:06:03 UTC。ZIP 的 `shasum -a 256` 与官方摘要相同。本次在原工作区外重新核对上游检出提交、ZIP 与两份 JAR，结果如下。
@@ -188,6 +196,6 @@ Beta `getPoseEstimate` 对所选位姿等于零的情形直接打拒绝标记。
 | pathfind-auto (4.65,3.65,−10) | `0b79e84c-1e58-432a-9083-2b9f97d1e7e2` | 28.788 | 4.314 | 1.43 | 2/431，17.752 |
 | pathfind-three-post (1.20,4,0) | `580dd810-cee1-4d65-86b4-11254b771f63` | 274.327 | 12.835 | 0.83 | 2/1282，29.241 |
 
-三桩真值最小净距 8.36 cm。软桩半径 12 cm，方车外接半径约 63.64 cm，净距至少 5 cm，车心需距桩心至少 80.64 cm。相邻两个正交方向标记直接连线距桩心仅约 70.71 cm。原生图的中间几何必须单独顾及净空。
+早期 90 cm 车模的三桩真值最小净距 8.36 cm。软桩半径 12 cm，方车外接半径约 63.64 cm，净距至少 5 cm，车心需距桩心至少 80.64 cm。相邻两个正交方向标记直接连线距桩心仅约 70.71 cm。原生图的中间几何必须单独顾及净空。
 
 对第二行源日志做旧版同版 REPLAY。`replay-compare` 比较 122 对，120 对一致。`Console` 包含运行模式、路径和场景差异。`Scheduler/Events` 的 4 组差异为 JSON 键顺序，按同一时刻解析各项后命令、事件、资源、中断者和顺序相同。另有 219 个单侧字段未比较，含仿真真值和运行环境。没有据此判定所有字段或新版回放通过。新版工程和碰撞恢复另见[整车与同版回放](report.md)。
