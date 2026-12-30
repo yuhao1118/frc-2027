@@ -1,18 +1,19 @@
-// 沿原生路径图连续经过任务点。只有当前节点的条件出边真实交接才记一次经过。
-// 直线不通时保留原图和事件，只临时绕到当前节点。末点等待实测停稳。
+// 从一串必经位姿构建原生路径，或直接执行调用方给出的条件图和事件。
+// 只有真正离开条件节点才记一次经过，绕障拐点不计数。末点等待实测停稳。
 package frc.robot.commands.drive;
 
-import static frc.robot.commands.drive.PathfindToPose.STOP_TOLERANCE;
+import static frc.robot.commands.drive.PathfindToPose.FOLLOWER_TOLERANCE;
 
 import com.pathplanner.lib.commandsv3.AutoBindings;
-import com.pathplanner.lib.config.PathFollowerGains;
 import com.pathplanner.lib.controllers.PathFollower;
+import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.ConditionTransition;
 import com.pathplanner.lib.path.PathPlannerPath.PathNode;
-import com.pathplanner.lib.path.Waypoint;
 import frc.robot.commands.drive.PathfindToPose.Progress;
 import frc.robot.field.FieldNavigationGrid;
+import frc.robot.pathplanning.PathPlannerBridge;
+import frc.robot.pathplanning.WaypointPath;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.List;
@@ -30,38 +31,51 @@ import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class PathfindThroughPoses implements Command {
-  private final Drive drive;
+  private final PathPlannerBridge paths;
   private final PoseState state;
   private final FieldNavigationGrid grid;
-  private final PathPlannerPath path;
-  private final AutoBindings bindings;
   private final DoubleSupplier clock;
-  private final Pose2d[] waypoints;
-  private final Pose2d[] route;
+  private final AutoBindings bindings;
+  private final List<Pose2d> waypoints;
+  private final WaypointPath planned;
+  private final PathPlannerPath authored;
+
+  private PathConstraints waypointLimits;
+  private double handoffMeters;
+  private boolean forwardOnly;
+  private boolean configurationLocked;
   private BooleanSupplier permitted = () -> true;
   private String task = name();
   private boolean previewing;
 
-  private PathFollowerGains gains;
   private PathFollower follower;
-  private PathFollower detour;
   private ChassisVelocities request;
   private int passed;
   private int searches;
 
   public PathfindThroughPoses(
-      Drive drive,
-      PoseState state,
-      FieldNavigationGrid grid,
-      PathPlannerPath path,
-      AutoBindings bindings,
-      DoubleSupplier clock) {
-    this.drive = drive;
-    this.state = state;
-    this.grid = grid;
-    this.path = path.withEndTolerance(STOP_TOLERANCE);
-    this.bindings = bindings;
+      PathPlannerBridge paths, List<Pose2d> waypoints, DoubleSupplier clock) {
+    this.paths = paths;
+    state = paths.poseState();
+    grid = paths.grid();
     this.clock = clock;
+    this.waypoints = List.copyOf(waypoints);
+    waypointLimits = paths.limits();
+    bindings = new AutoBindings();
+    planned = new WaypointPath(this.waypoints, bindings, this::reached);
+    authored = null;
+  }
+
+  /** 需要分支或机构事件时，直接使用任务定义的原生路径及其绑定。 */
+  public PathfindThroughPoses(
+      PathPlannerBridge paths, PathPlannerPath path, AutoBindings bindings, DoubleSupplier clock) {
+    this.paths = paths;
+    state = paths.poseState();
+    grid = paths.grid();
+    this.clock = clock;
+    this.bindings = bindings;
+    planned = null;
+    authored = path;
     bindings.validateConditions(path.conditionNames());
     waypoints =
         path.nodes().stream()
@@ -71,23 +85,54 @@ public final class PathfindThroughPoses implements Command {
                         || path.outgoing(node.id()).stream()
                             .anyMatch(edge -> edge.transition() instanceof ConditionTransition))
             .map(PathfindThroughPoses::poseOf)
-            .toArray(Pose2d[]::new);
-    route = path.nodes().stream().map(PathfindThroughPoses::poseOf).toArray(Pose2d[]::new);
+            .toList();
   }
 
-  private static Pose2d poseOf(PathNode node) {
-    var point = node.waypoint();
-    return new Pose2d(point.position(), point.rotation());
+  /** 只收紧必经点的速度。普通拐点仍用本车的原生搜索约束。 */
+  public PathfindThroughPoses withWaypointSpeedLimit(double metersPerSecond) {
+    checkWaypointOptions();
+    waypointLimits = paths.limitsAtSpeed(metersPerSecond);
+    return this;
+  }
+
+  public PathfindThroughPoses withHandoffDistance(double meters) {
+    checkWaypointOptions();
+    if (!Double.isFinite(meters) || meters <= 0) {
+      throw new IllegalArgumentException("Handoff distance must be finite and positive");
+    }
+    handoffMeters = meters;
+    return this;
+  }
+
+  public PathfindThroughPoses requireForwardMotion() {
+    checkWaypointOptions();
+    forwardOnly = true;
+    return this;
   }
 
   public PathfindThroughPoses logAs(String taskName) {
+    checkConfigurable();
     task = Objects.requireNonNull(taskName);
     return this;
   }
 
   public PathfindThroughPoses onlyWhile(BooleanSupplier condition) {
+    checkConfigurable();
     permitted = Objects.requireNonNull(condition);
     return this;
+  }
+
+  private void checkWaypointOptions() {
+    checkConfigurable();
+    if (authored != null) {
+      throw new IllegalStateException("Configure constraints and conditions on the native path");
+    }
+  }
+
+  private void checkConfigurable() {
+    if (configurationLocked) {
+      throw new IllegalStateException("PathfindThroughPoses already in use");
+    }
   }
 
   @Override
@@ -95,47 +140,48 @@ public final class PathfindThroughPoses implements Command {
     previewing = false;
     passed = 0;
     searches = 0;
-    recordTask();
-    var tuning = drive.followerGains();
-    var previous = state.getPose().getTranslation();
+    startTask("RUNNING");
+    var tuning = paths.followerGains();
+    var start = state.getPose().getTranslation();
     if (tuning.isEmpty()
         || !Progress.stationary(state.getVelocity())
         || !available()
-        || !safe(previous)) {
+        || !grid.isCellFree(start)
+        || !safe()) {
       exit("FAULT", "INVALID_START");
       return;
     }
 
-    gains = tuning.get();
     var progress = new Progress(clock.getAsDouble());
+    var path = prepare(cycle, start);
+    if (path == null) {
+      return;
+    }
     bindings.withEvents(
         () ->
-            follower = drive.newFollower(path, gains, bindings::condition, bindings.pathEvents()));
+            follower =
+                paths.newFollower(path, tuning.get(), bindings::condition, bindings.pathEvents()));
+    recordRoute(path);
+    Logger.recordOutput("Pathfinding/Node", path.root().id());
     Logger.recordOutput("Pathfinding/Ready", true);
     while (true) {
-      if (!safe(previous)) {
+      if (!safe()) {
         exit("FAULT", "UNSAFE");
         return;
       }
-      previous = state.getPose().getTranslation();
-      if (!updateFollower(previous)) {
-        exit("FAULT", "NO_ROUTE");
-        return;
+      var before = follower.targetNode();
+      bindings.withEvents(this::follow);
+      if (before != follower.targetNode()) {
+        recordTransition(before, follower.targetNode());
       }
-      var active = detour == null ? follower : detour;
-      var target = active.targetPose();
-      if (!Drive.finite(request) || !grid.isSegmentFree(previous, target.getTranslation())) {
-        exit("FAULT", "UNSAFE_HANDOFF");
+      if (!Drive.finite(request)) {
+        exit("FAULT", "INVALID_OUTPUT");
         return;
       }
       double now = clock.getAsDouble();
-      double afterRoute = 0;
       String stage = follower.isFinished() ? "SETTLING" : "FOLLOWING";
-      if (detour != null) {
-        afterRoute = follower.path().distanceToEnd(follower.targetNode().id());
-        stage = "REJOINING";
-      }
-      if (progress.timedOut(now, state.getPose(), active, afterRoute)) {
+      var target = follower.targetPose();
+      if (progress.timedOut(now, state.getPose(), follower)) {
         exit("TIMEOUT", "NOT_SETTLED");
         return;
       }
@@ -143,73 +189,104 @@ public final class PathfindThroughPoses implements Command {
       Logger.recordOutput("Pathfinding/Stage", stage);
       Logger.recordOutput("Pathfinding/TargetPose", target);
       Logger.recordOutput("Pathfinding/StableSeconds", stable);
-      if (detour == null && stable >= .10) {
+      if (stable >= .10) {
         Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[] {target});
         exit("SUCCESS", "SETTLED");
         return;
       }
-      drive.runVelocity(request);
+      paths.drive().runVelocity(request);
       cycle.yield();
     }
   }
 
-  // 普通引导点交给跟随器，但必经点和末点不能换成附近的空格。
+  private PathPlannerPath prepare(Coroutine cycle, Translation2d start) {
+    if (authored != null) {
+      // 手写图自行选择通路。起点到第一节点有障碍时不派发事件。
+      if (!grid.isSegmentFree(start, authored.root().waypoint().position())) {
+        exit("FAULT", "NO_ROUTE");
+        return null;
+      }
+      return authored;
+    }
+    Logger.recordOutput("Pathfinding/Stage", "PLANNING");
+    var finder = grid.pathfinder();
+    var from = start;
+    for (int i = 0; i < waypoints.size(); i++) {
+      var goal = waypoints.get(i);
+      finder.setStartPosition(from);
+      finder.setGoalPosition(goal.getTranslation());
+      long before = System.nanoTime();
+      var segment =
+          finder.getPathUpdate(
+              from, null, null, paths.limits(), goal.getRotation(), FOLLOWER_TOLERANCE);
+      Logger.recordOutput("Performance/Pathfinding/SearchMs", (System.nanoTime() - before) * 1e-6);
+      Logger.recordOutput("Pathfinding/SearchCount", ++searches);
+      if (!planned.setSegment(i, from, segment)) {
+        exit("FAULT", "NO_ROUTE");
+        return null;
+      }
+      // 每拍只做一段同步搜索，等待时仍可响应取消或失去定位。
+      from = goal.getTranslation();
+      paths.drive().stop();
+      cycle.yield();
+      if (!safe() || !Progress.stationary(state.getVelocity())) {
+        exit("FAULT", "UNSAFE");
+        return null;
+      }
+    }
+    return planned.build(waypointLimits, handoffMeters);
+  }
+
+  private void follow() {
+    var pose = state.getPose();
+    var speed = state.getVelocity();
+    if (authored != null) {
+      request = follower.calculate(pose, speed);
+    } else {
+      request = follower.calculate(pose, speed, grid.pathfinder(), paths.limits());
+    }
+  }
+
+  private boolean reached(Pose2d goal) {
+    var pose = state.getPose();
+    var error = pose.relativeTo(goal);
+    boolean atMark = error.getTranslation().getNorm() <= .08;
+    boolean facing = Math.abs(error.getRotation().getRadians()) <= Math.toRadians(1.2);
+    if (!atMark || !facing) {
+      return false;
+    }
+
+    var measured = state.getVelocity();
+    if (!forwardOnly) {
+      return Math.hypot(measured.vx, measured.vy) > .10;
+    }
+    // 在目标坐标系中，+X 就是指定的通过方向。
+    return measured.toFieldRelative(error.getRotation()).vx > .10;
+  }
+
   private boolean available() {
     for (var mark : waypoints) {
       var position = mark.getTranslation();
-      if (!grid.isSegmentFree(position, position)) {
+      if (!Double.isFinite(mark.getRotation().getRadians()) || !grid.isCellFree(position)) {
         return false;
       }
     }
     return true;
   }
 
-  private boolean safe(Translation2d previous) {
+  private boolean safe() {
     if (RobotState.isEStopped() || !permitted.getAsBoolean() || !state.precise()) {
       return false;
     }
     var pose = state.getPose();
     return Double.isFinite(pose.getRotation().getRadians())
         && Drive.finite(state.getVelocity())
-        && grid.isSegmentFree(previous, pose.getTranslation());
-  }
-
-  private boolean updateFollower(Translation2d position) {
-    var before = follower.targetNode();
-    if (!grid.canFollow(position, follower.activePathPoses(), .25)) {
-      return rejoin(position, before);
-    }
-    if (detour != null) {
-      detour.stop();
-      detour = null;
-      Logger.recordOutput("Pathfinding/Route", route);
-    }
-
-    var pose = state.getPose();
-    if (follower.isFinished() && Progress.outside(pose, follower.targetPose())) {
-      // 只追回末点，原图上的事件已经结束。
-      var target = follower.targetPose();
-      var point =
-          Waypoint.pose(
-              target.getTranslation(), target.getRotation(), before.waypoint().constraints());
-      follower =
-          drive.newFollower(PathPlannerPath.fromWaypoints(List.of(point), STOP_TOLERANCE), gains);
-      before = follower.targetNode();
-    }
-    bindings.withEvents(() -> request = follower.calculate(pose, state.getVelocity()));
-    var after = follower.targetNode();
-    if (before != after) {
-      recordTransition(before, after);
-      if (!grid.isSegmentFree(position, after.waypoint().position())) {
-        return rejoin(position, after);
-      }
-    }
-    return true;
+        && grid.contains(pose.getTranslation());
   }
 
   private void recordTransition(PathNode before, PathNode after) {
     Logger.recordOutput("Pathfinding/Node", after.id());
-    for (var edge : path.outgoing(before.id())) {
+    for (var edge : follower.path().outgoing(before.id())) {
       if (edge.targetId().equals(after.id()) && edge.transition() instanceof ConditionTransition) {
         Logger.recordOutput("Pathfinding/Passed", ++passed);
         Logger.recordOutput("Pathfinding/PassedId", before.id());
@@ -218,30 +295,14 @@ public final class PathfindThroughPoses implements Command {
     }
   }
 
-  // 暂停原图，临时绕到当前未完成的点。即使绕行终点被占，也不能替原图放行。
-  private boolean rejoin(Translation2d position, PathNode node) {
-    var finder = grid.pathfinder();
+  private static Pose2d poseOf(PathNode node) {
     var point = node.waypoint();
-    var limits = point.constraints();
-    boolean reroute = detour == null || !grid.canFollow(position, detour.activePathPoses(), .25);
-    if (reroute || finder.isNewPathAvailable()) {
-      finder.setStartPosition(position);
-      finder.setGoalPosition(point.position());
-      long start = System.nanoTime();
-      var bypass =
-          finder.getPathUpdate(position, null, null, limits, point.rotation(), STOP_TOLERANCE);
-      Logger.recordOutput("Performance/Pathfinding/SearchMs", (System.nanoTime() - start) * 1e-6);
-      Logger.recordOutput("Pathfinding/SearchCount", ++searches);
-      if (bypass == null) {
-        return false;
-      }
-      detour = drive.newFollower(FieldNavigationGrid.withShortHandoffs(bypass), gains);
-      var points = bypass.nodes().stream().map(PathfindThroughPoses::poseOf).toArray(Pose2d[]::new);
-      Logger.recordOutput("Pathfinding/Replans", searches);
-      Logger.recordOutput("Pathfinding/Route", points);
-    }
-    request = detour.calculate(state.getPose(), state.getVelocity(), finder, limits);
-    return true;
+    return new Pose2d(point.position(), point.rotation());
+  }
+
+  private static void recordRoute(PathPlannerPath path) {
+    var route = path.nodes().stream().map(PathfindThroughPoses::poseOf).toArray(Pose2d[]::new);
+    Logger.recordOutput("Pathfinding/Route", route);
   }
 
   public int passed() {
@@ -250,30 +311,30 @@ public final class PathfindThroughPoses implements Command {
 
   public void recordPreview() {
     if (!previewing) {
-      recordTask();
+      startTask("");
       Logger.recordOutput("Pathfinding/Stage", "PREVIEW");
-      Logger.recordOutput("Pathfinding/Result", "");
       previewing = true;
     }
   }
 
-  private void recordTask() {
+  private void startTask(String result) {
+    configurationLocked = true;
     Logger.recordOutput("Pathfinding/Name", task);
     Logger.recordOutput("Pathfinding/Source", "AUTONOMOUS");
-    Logger.recordOutput("Pathfinding/GoalPose", waypoints[waypoints.length - 1]);
-    Logger.recordOutput("Pathfinding/TargetPose", route[0]);
+    Logger.recordOutput("Pathfinding/GoalPose", waypoints.getLast());
+    Logger.recordOutput("Pathfinding/TargetPose", waypoints.getFirst());
     Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[0]);
-    Logger.recordOutput("Pathfinding/Waypoints", waypoints);
-    Logger.recordOutput("Pathfinding/Route", route);
+    Logger.recordOutput("Pathfinding/Waypoints", waypoints.toArray(Pose2d[]::new));
+    Logger.recordOutput("Pathfinding/Route", new Pose2d[0]);
     Logger.recordOutput("Pathfinding/Ready", false);
     Logger.recordOutput("Pathfinding/StableSeconds", 0.);
     Logger.recordOutput("Pathfinding/Replans", 0);
     Logger.recordOutput("Pathfinding/SearchCount", 0);
     Logger.recordOutput("Pathfinding/Passed", 0);
     Logger.recordOutput("Pathfinding/PassedId", "");
-    Logger.recordOutput("Pathfinding/Node", path.root().id());
+    Logger.recordOutput("Pathfinding/Node", "");
     Logger.recordOutput("Pathfinding/Reason", "");
-    Logger.recordOutput("Pathfinding/Result", "RUNNING");
+    Logger.recordOutput("Pathfinding/Result", result);
   }
 
   public void clearPreview() {
@@ -302,11 +363,7 @@ public final class PathfindThroughPoses implements Command {
 
   @Override
   public void onExit() {
-    drive.stop();
-    if (detour != null) {
-      detour.stop();
-      detour = null;
-    }
+    paths.drive().stop();
     if (follower != null) {
       bindings.withEvents(follower::stop);
       follower = null;
@@ -315,7 +372,7 @@ public final class PathfindThroughPoses implements Command {
 
   @Override
   public Set<Mechanism> requirements() {
-    return Set.of(drive);
+    return Set.of(paths.drive());
   }
 
   @Override

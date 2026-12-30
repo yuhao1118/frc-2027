@@ -30,8 +30,6 @@ import org.wpilib.simulation.BatterySim;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SystemcoreSim;
 import org.wpilib.system.Timer;
-import org.wpilib.tunable.MockTunableBackend;
-import org.wpilib.tunable.TunableRegistry;
 
 class DriveIOSimTest {
   private static List<ModuleSettings> originalSettings;
@@ -46,7 +44,6 @@ class DriveIOSimTest {
   @BeforeAll
   static void hal() {
     assertTrue(HAL.initialize());
-    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
 
     RobotState.observeUserProgramStarting();
 

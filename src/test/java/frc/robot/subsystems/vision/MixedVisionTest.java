@@ -36,8 +36,6 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
-import org.wpilib.tunable.MockTunableBackend;
-import org.wpilib.tunable.TunableRegistry;
 import photonvision.PhotonCameraRig;
 
 class MixedVisionTest {
@@ -62,7 +60,6 @@ class MixedVisionTest {
   @BeforeAll
   static void setup() {
     assertTrue(HAL.initialize());
-    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   @Tag("vision")

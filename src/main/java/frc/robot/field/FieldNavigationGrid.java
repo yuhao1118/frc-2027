@@ -9,14 +9,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonPrimitive;
 import com.google.gson.Strictness;
-import com.pathplanner.lib.path.PathPlannerPath;
-import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
-import com.pathplanner.lib.path.PathPlannerPath.PathNode;
 import com.pathplanner.lib.pathfinding.GridPathfinder;
 import java.nio.file.Path;
-import java.util.List;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 
 public final class FieldNavigationGrid {
@@ -59,14 +54,7 @@ public final class FieldNavigationGrid {
     int columns = (int) Math.ceil(length / size);
     int rows = (int) Math.ceil(width / size);
     var expected = readGrid(root.get("grid"), rows, columns);
-    // 原生视线模式在交接半径内会跳过 canAdvance。即使离拐角很近也要能直达下一点。
-    var finder =
-        new GridPathfinder(file.toFile()) {
-          @Override
-          public boolean useLineOfSightHandoffs(Translation2d target) {
-            return false;
-          }
-        };
+    var finder = new GridPathfinder(file.toFile());
     var map = new FieldNavigationGrid(field, finder, size, columns, rows, "");
     map.checkLoaded(expected);
     return map;
@@ -76,7 +64,9 @@ public final class FieldNavigationGrid {
   private void checkLoaded(boolean[][] expected) {
     for (int y = 0; y < rows; y++) {
       for (int x = 0; x < columns; x++) {
-        if (isCellFree(cellCenter(x, y)) == expected[y][x]) {
+        var center = cellCenter(x, y);
+        boolean free = !expected[y][x];
+        if (isCellFree(center) != free) {
           throw new JsonParseException("PathPlanner grid mismatch at " + x + "," + y);
         }
       }
@@ -137,17 +127,6 @@ public final class FieldNavigationGrid {
     return finder;
   }
 
-  /** 只用于栅格搜索返回的线性路线。把拐角交接从默认 25 cm 收至 10 cm，保留原终点容差。 */
-  public static PathPlannerPath withShortHandoffs(PathPlannerPath route) {
-    var nodes = route.nodes();
-    if (nodes.size() <= 2) {
-      return route;
-    }
-    var points = nodes.stream().map(PathNode::waypoint).toList();
-    return PathPlannerPath.fromWaypoints(
-        points, new DistanceTransition(.10), nodes.getLast().endTolerance());
-  }
-
   public boolean contains(Translation2d point) {
     return ready() && FieldGeometry.contains(field, point.getX(), point.getY(), 0);
   }
@@ -186,25 +165,5 @@ public final class FieldNavigationGrid {
       return false;
     }
     return x != column || y != row || isCellFree(cellCenter(column - 1, row - 1));
-  }
-
-  /** 偏离有效段或无法直达当前目标时，需要重新接入。 */
-  public boolean canFollow(Translation2d position, List<Pose2d> segment, double maxDeviation) {
-    var start = segment.getFirst().getTranslation();
-    var end = segment.getLast().getTranslation();
-    return distanceToSegment(position, start, end) <= maxDeviation && isSegmentFree(position, end);
-  }
-
-  /** 点到有限线段的最短距离。两端几乎重合时直接用起点，避免除以极小的长度平方。 */
-  public static double distanceToSegment(Translation2d point, Translation2d a, Translation2d b) {
-    var segment = b.minus(a);
-    double lengthSquared = segment.getSquaredNorm();
-
-    if (lengthSquared <= 1e-6) {
-      return point.getDistance(a);
-    }
-
-    double projection = point.minus(a).dot(segment) / lengthSquared;
-    return point.getDistance(a.interpolate(b, Math.clamp(projection, 0, 1)));
   }
 }

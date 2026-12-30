@@ -213,7 +213,7 @@ tasks.named('run', JavaExec) {
         def git = { String... flags ->
             providers.exec { commandLine(['git'] + flags.toList()) }.standardOutput.asText.get().trim()
         }
-        def info = """scenario=$scenario world=$world pose=${pose ?: "default"} seed=$seed alliance=blue
+        def info = """scenario=$scenario world=$world pose=${pose ?: "default"} seed=$seed
 settings=$propertiesForSim
 time=${Instant.now()} cwd=$projectDir
 git=${git('rev-parse','HEAD')}

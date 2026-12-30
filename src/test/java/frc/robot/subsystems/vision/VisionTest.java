@@ -25,8 +25,6 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.simulation.DriverStationSim;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
-import org.wpilib.tunable.MockTunableBackend;
-import org.wpilib.tunable.TunableRegistry;
 
 class VisionTest {
   // 用结构化 AprilTagFrame 投递帧，复用真实 Vision 的过滤路径（不经 Gson）。
@@ -78,7 +76,6 @@ class VisionTest {
   @BeforeAll
   static void initializeHal() {
     assertTrue(HAL.initialize());
-    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   // 每个用例取暂停的仿真时间；首次多标签观测只在禁用时播种。

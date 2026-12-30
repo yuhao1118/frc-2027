@@ -1,5 +1,5 @@
 // 表达一张图能提供的位姿和航向证据，不记录厂商算法名称。
-// 整车位姿采用蓝方场地坐标，单位为米和弧度。只统计实际参与解算的标签。
+// 整车位姿采用场地中心坐标，单位为米和弧度。只统计实际参与解算的标签。
 package frc.robot.lib.vision;
 
 import org.wpilib.math.geometry.Pose2d;

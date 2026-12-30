@@ -181,12 +181,12 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | --- | --- | --- |
 | `/Pathfinding/Map/` | Json、ReadError、Matched | 开局读到的原图、读取错误和与随包原图比对的结果。回放用此输入和 `/Field/` 重新加载 |
 | `/TunableInputs/` | .tuneSeq、.tunedPaths、Pathfinding/KpXy、Pathfinding/KpHeading | AdvantageKit 只记录发生的调整。未调整时沿用程序默认值。写 NT 用 [Tunables](../guidance/tuning.md#三桩在线调参) |
-| `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 本趟启动读取的增益，预览不重读。方向 P 也影响连续转向的速度预算 |
-| 同上 | MapFile、MapReady、MapError、Ready | 部署图路径、启动时地图检查和本次能否跟随。预览时 Ready 为假。回放不查本机部署路径 |
-| 同上 | Name、Source、Stage | 任务、入口和阶段。PREVIEW 和 INACTIVE 为预览与清除。FOLLOWING 跟随，REJOINING 绕回当前任务点，SETTLING 等待稳定，EXIT 退出 |
-| 同上 | GoalPose、ResolvedGoal、TargetPose、Route | 场地中心坐标，位置 m、朝向 rad。落点为 0 或 1 个 Pose2d。单点搜到路线后发布落点，多点在实测停稳后发布。Route 是当前折线节点，绕行时会替换。实时位置看 `RobotState/Pose/FusedPose` |
-| 同上 | Waypoints、Node、Passed、PassedId | 多点的必经点、当前节点、已经过的条件边数和上次通过的节点。普通引导点不计数。用同一拍位姿、车头与速度核对业务条件。第 16 点检查停车 |
-| 同上 | SearchCount、Replans、StableSeconds | 本次同步搜索次数、换路或临时绕行次数、连续停车秒数。搜索可继续沿用原路 |
+| `/RealOutputs/Pathfinding/` | KpXy、KpHeading | 本趟启动读取的增益，预览不重读。方向 P 用于原生跟随器的朝向反馈 |
+| 同上 | MapFile、MapReady、MapError、Ready | 部署图路径、启动时地图检查和本次能否跟随。预览和准备时 Ready 为假。回放不查本机部署路径 |
+| 同上 | Name、Source、Stage | 任务、入口和阶段。PREVIEW 和 INACTIVE 为预览与清除。PLANNING 逐段搜索并停车等待，FOLLOWING 跟随，SETTLING 等待稳定，EXIT 退出 |
+| 同上 | GoalPose、ResolvedGoal、TargetPose、Route | 场地中心坐标，位置 m、朝向 rad。落点为 0 或 1 个 Pose2d。单点搜到路线后发布落点，多点在实测停稳后发布。Route 是原生图的节点列表。单点采用新路线时会更新。手写分支图要结合 Node 和 TargetPose 看实际选择。实时位置看 `RobotState/Pose/FusedPose` |
+| 同上 | Waypoints、Node、Passed、PassedId | 多点的必经点、当前节点、已经过的条件边数和上次通过的节点。`visit-N` 对应第 N 个目标，`corner-N-J` 是原生搜索生成的第 J 个拐点，拐点不计数。用同一拍位姿、车头与速度核对业务条件。第 16 点检查停车 |
+| 同上 | SearchCount、Replans、StableSeconds | 本次同步搜索次数、单点更换路线的次数、连续停车秒数。列表准备阶段每拍最多搜索一段。单点搜索可继续沿用原路 |
 | 同上 | Result、Reason | 导航结果与原因。SUCCESS / SETTLED 表示到达本次落点。推杆接管为 MANUAL_OVERRIDE，松开或禁用可能由调度器取消。TIMEOUT 与 FAULT 需查超时、定位、禁行或无路原因 |
 | `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、上升、下降和完成。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
 | `/RealOutputs/Performance/Pathfinding/` | SearchMs | 调用原生搜索的耗时。按 SearchCount 定位具体执行拍，不能把之后保持的读数当成每拍都搜索 |

@@ -24,6 +24,7 @@ import frc.robot.vision.VisionChecks;
 import java.util.List;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import sim.SimDriver.Station;
 
 record SimScenario(
     String name,
@@ -141,8 +142,20 @@ record SimScenario(
           new SimScenario(
               "pathfind-three-post",
               "按实图检查三桩，核对逐点位姿和停车或禁行拒动",
-              PathfindScenarios::threePost,
-              List.of(PathfindChecks::threePost),
+              (s, p) -> PathfindScenarios.threePost(s, p, Station.BLUE),
+              List.of(r -> PathfindChecks.threePost(r, 4)),
+              Exercise.THREE_POST),
+          new SimScenario(
+              "pathfind-three-post-red",
+              "红方从相同位置通过三桩",
+              (s, p) -> PathfindScenarios.threePost(s, p, Station.RED),
+              List.of(r -> PathfindChecks.threePost(r, 1)),
+              Exercise.THREE_POST),
+          new SimScenario(
+              "pathfind-plan-cancel",
+              "三桩准备时禁用，不应发速",
+              PathfindScenarios::cancelPlanning,
+              List.of(PathfindChecks::cancelledPlanning),
               Exercise.THREE_POST),
           new SimScenario(
               "pathfind-menu",
@@ -153,27 +166,44 @@ record SimScenario(
           new SimScenario(
               "pathfind-auto",
               "从当前摆位绕障到场地目标",
-              (s, p) -> PathfindScenarios.complete(s, p, true),
-              List.of(PathfindChecks::auto),
+              (s, p) -> PathfindScenarios.complete(s, p, true, Station.BLUE),
+              List.of(r -> PathfindChecks.auto(r, 4)),
+              Exercise.PATHFIND),
+          new SimScenario(
+              "pathfind-auto-red",
+              "红方自动绕障到同一目标",
+              (s, p) -> PathfindScenarios.complete(s, p, true, Station.RED),
+              List.of(r -> PathfindChecks.auto(r, 1)),
               Exercise.PATHFIND),
           new SimScenario(
               "pathfind-cycle",
-              "蓝方训练场停车后升降电梯，途中取消或年度地图不得触发机构",
-              PathfindScenarios::cycle,
-              List.of(PathfindChecks::cycle),
+              "训练场停车后升降电梯，途中取消或年度地图不得触发机构",
+              (s, p) -> PathfindScenarios.cycle(s, p, Station.BLUE),
+              List.of(r -> PathfindChecks.cycle(r, 4)),
+              Exercise.PATHFIND),
+          new SimScenario(
+              "pathfind-cycle-red",
+              "红方在同一工位停稳后升降电梯",
+              (s, p) -> PathfindScenarios.cycle(s, p, Station.RED),
+              List.of(r -> PathfindChecks.cycle(r, 1)),
               Exercise.PATHFIND),
           new SimScenario(
               "pathfind-teleop",
               "按住 Back 绕障到同一目标，停车后交还驾驶权",
-              (s, p) -> PathfindScenarios.complete(s, p, false),
-              List.of(PathfindChecks::teleop),
+              (s, p) -> PathfindScenarios.complete(s, p, false, Station.BLUE),
+              List.of(r -> PathfindChecks.teleop(r, 4)),
+              Exercise.PATHFIND),
+          new SimScenario(
+              "pathfind-teleop-red",
+              "红方按住 Back 绕障到同一目标",
+              (s, p) -> PathfindScenarios.complete(s, p, false, Station.RED),
+              List.of(r -> PathfindChecks.teleop(r, 1)),
               Exercise.PATHFIND),
           new SimScenario(
               "pathfind-reject",
-              "红方与未知联盟拒绝寻路",
+              "未知联盟拒绝寻路",
               PathfindScenarios::reject,
-              List.of(
-                  r -> PathfindChecks.denied(r, 1, true), r -> PathfindChecks.denied(r, 0, true))),
+              List.of(r -> PathfindChecks.denied(r, 0, true))),
           new SimScenario(
               "pathfind-blind",
               "柱前无定位时拒绝，取景归位后按住 Back",
@@ -182,7 +212,7 @@ record SimScenario(
                   r -> PathfindChecks.denied(r, 4, false),
                   PathfindChecks::acquire,
                   PathfindChecks::returned,
-                  PathfindChecks::teleop)),
+                  r -> PathfindChecks.teleop(r, 4))),
           new SimScenario(
               "pathfind-blocked-start",
               "已定位但起点落入禁行格",

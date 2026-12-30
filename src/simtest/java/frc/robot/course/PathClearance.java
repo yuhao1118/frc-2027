@@ -101,6 +101,12 @@ public final class PathClearance {
         // 圆柱图层只是显示折线，按物理半径精确计算。
         var post = Obstacles.POSTS.get(i - 1);
         var center = new Translation2d(post.x(), post.y());
+        if (i >= 4) {
+          // 按放线尺寸独立核对三根小桩，不再叠加一套只在练习模式生效的障碍。
+          assertEquals(6.259 - 2 * (i - 4), center.getX(), 1e-7);
+          assertEquals(-.9785, center.getY(), 1e-7);
+          assertEquals(.12, post.radius(), 1e-7);
+        }
 
         for (var point : points) {
           assertEquals(post.radius(), point.getDistance(center), 1e-7);
@@ -125,7 +131,7 @@ public final class PathClearance {
 
     int expected =
         switch (world) {
-          case "practice" -> 4;
+          case "practice" -> 7;
           case "2024", "2026" -> 10;
           case "2025" -> 7;
           default -> throw new IllegalArgumentException(world);
@@ -141,12 +147,7 @@ public final class PathClearance {
 
     obstacle = shapes.get(obstacleIndex + 1);
 
-    // 用放线尺寸独立复核三桩。若直接取被测任务的避障参数，任务和检查可能一起漏掉同一根桩。
     if (local) {
-      for (double x : new double[] {6.259, 4.259, 2.259}) {
-        shapes.add(new Shape("软桩 " + x, new Translation2d[] {new Translation2d(x, -.9785)}, .12));
-      }
-
       shapes.add(
           new Shape(
               "三桩边线",

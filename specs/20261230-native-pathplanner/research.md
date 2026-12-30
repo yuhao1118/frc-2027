@@ -1,6 +1,6 @@
 # 合并升级的调研与实验依据
 
-2026-12-30。工程基线 `8fa309ab573b0ccc8f245ded53b1da9487613f42`。这里记录迁移前的旧版整车与独立 Beta 工程探查。实施取舍见[计划](plan.md)，合并后的整车数据见[验收报告](report.md)。
+2026-12-30。工程基线 `8fa309ab573b0ccc8f245ded53b1da9487613f42`。这里记录迁移前的旧版整车与独立 Beta 工程探查。实施取舍见[计划](plan.md)，已交付基线的整车数据见[验收报告](report.md)。
 
 ## 官方来源
 
@@ -21,13 +21,17 @@ Apple Silicon macOS，JDK 25.0.4.1，Gradle 9.4.1。先前实验用工程外 Jav
 | 一手依据和实验 | 结论与取舍 |
 | --- | --- |
 | [WPILib 发布说明](https://github.com/wpilibsuite/allwpilib/releases/tag/v2027.1-1.0-beta)、[Phoenix 示例](https://github.com/CrossTheRoadElec/Phoenix6-Examples/blob/2027_beta1/java/SwerveWithPathPlanner/.wpilib/wpilib_preferences.json)、[PP 构建](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/build.gradle) | GradleRIO/WPILib `2027.1-1.0-beta`，工程 `projectVersion` 和 vendor `wpilibVersion` 为 `2027.1-1`。Alpha 8 的 GradleRIO 拒绝两份新清单。采用同代二进制，不更改清单年份、不维护 Alpha 源码移植 |
-| 官方 PP 二进制加 Beta 栈 | 原实验上游 Java 测试 81/81，隔离探查 7/7。补测只放两组 JAR/POM/module，以 `exclusiveContent` 限定模块组，其他依赖用本机缓存，`--offline clean test` 通过 3/3（格图加载、占用与恢复、Limelight 双标签帧）。尚需项目干净依赖解析和整车测试 |
+| 官方 PP 二进制加 Beta 栈 | 原实验上游 Java 测试 81/81，隔离探查 7/7。补测只放两组 JAR/POM/module，以 `exclusiveContent` 限定模块组，其他依赖用本机缓存，`--offline clean test` 通过 3/3（格图加载、占用与恢复、Limelight 双标签帧）。项目级依赖解析和整车结果见[报告](report.md) |
 | [Phoenix 6](https://api.ctr-electronics.com/changelog) `27.0.0-beta-1`、[AdvantageKit](https://github.com/Mechanical-Advantage/AdvantageKit/releases/tag/v27.0.0-beta-1) `27.0.0-beta-1`、[PhotonVision](https://maven.photonvision.org/repository/internal/org/photonvision/photonlib-json/1.0/photonlib-json-1.0.json) `dev-v2027.0.0-alpha-2-113-g6b9a99a9` | 已跑组合用官方 CommandsV3、AprilTag、CameraServer 和 `akit-processor`。PhotonVision 版本名含 alpha，清单实际声明 `2027.1-1`，按固定版本解析。AKit 原 `akit-autolog` 坐标不存在。版本跟随工程锁定，不能取滚动地址替换 |
 | 同一基线的未改 `src/main/java` 副本，用 Beta 栈、移除旧 PP 和 Choreo 试编译 | 失败涉及旧轨迹类、Choreo、Phoenix 泛型、Limelight、AKit 等。官方 corvus 27.0.0 用 A/B 输入在外部生成了样本，出现第四个 Pigeon 类型参数和新传感器接口。核对 `generation/ctre` 与 `DriveIOPhoenix` 后按标准方式生成，不能从错误条数推算整车完成度 |
 
 官方 JAR 测试先遇到上游同包测试与模块路径冲突，改为独立测试类路径。首次遗漏 JVM 开放项，Commands v3 的 6 项失败。对照[原测试配置](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/commandsV3/build.gradle)，使用 `--enable-native-access=ALL-UNNAMED` 和 `--add-opens=java.base/jdk.internal.vm=ALL-UNNAMED`、`--add-opens=java.base/java.lang=ALL-UNNAMED` 后通过。无更改官方二进制或跳过用例。
 
 7 项探查覆盖四图路线、固定输入耗时、距离交接、条件交接、真实 Commands v3 Scheduler 调度、场地坐标和设备加载。设备项运行 HAL、TalonFX SimState、PhotonCamera 空队列、Limelight 构造、Conduit 采样（12 V）及 AutoLog 生成，调度项核对四轮输出。未连接视觉协处理器，未测试实际帧或运行整车闭环。
+
+### 开发包的来源
+
+按两份 vendor 清单的 Maven 地址请求 `com/pathplanner/lib/{PathPlannerLibCore-java,PathPlannerLibCommandsV3-java}/0.0.0-dev-1437/` 下对应 JAR 和 POM，四次均返回 HTTP 404。vendor 清单声明版本，`third_party/pathplanner` 向 Gradle 提供这两个指定开发制品。正式 Maven 可复现同一目标版本后再评估清理。
 
 ### Limelight 的真实读取端和桌面发送端
 
@@ -37,6 +41,25 @@ Apple Silicon macOS，JDK 25.0.4.1，Gradle 9.4.1。先前实验用工程外 Jav
 
 首次探查用了已变更的 `Rotation3d.minus`，改为相对位姿后又将等价的反号四元数错算为大旋转。改用单位四元数点积绝对值计算最短转角后重跑。这个结果证明中心输入的模拟器到 Beta 读端可以收发，未覆盖不同固件对中心轴的定义、真实地图上传、单标签、抖动和整车融合。实车必须用已知非对称摆位核对轴向。
 
+### Limelight 位姿判空
+
+[LimelightFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapter.java) 先检查错误和时间，再检查本帧有没有解。标签被相机看见，与机器人已有可用坐标，分别由不同字段描述。
+
+- 对 Beta 1 的 `drivers-java` 用 `javap -c -p` 核对 `LimelightResults`、`ResultsDecoder` 和 `Limelight`。`hasTarget()` 检查 `status == OK` 且 `valid` 为真。`reportedTagCount` 是相机报告的参与数量。三份 MT1 位姿独立解码，未给的字段保留 `Pose3d.ZERO`。零位姿表示三个平移分量为零、旋转为单位旋转。只比较平面的 x、y 会误伤在场心转向的车。
+- 在项目外实际调用 `Limelight.decode(bytes, 2_000_000_000L)`。人工构造 MessagePack，给 `v=1`、`botpose_tagcount=2`、`botpose_avgdist=2` 和 ID 1、2 且 `fielded=1` 的两个 Fiducial。以下五份都返回 OK、看见目标、报告两张、参与两张。只检验驱动可解码的输入，未观察到真实设备丢字段。
+
+| 输入 | 解码后的场心 / 蓝 / 红 | 用于比较的三份全零判断 |
+| --- | --- | --- |
+| 三个字段都没传 | 零 / 零 / 零 | 拒收，防止把默认值当成车位 |
+| 场心零位姿，另两份给非零样本 | 零 / 非零 / 非零 | 继续检查，真实场心可能合法 |
+| 只给非零蓝方位姿 | 零 / 非零 / 零 | 继续检查。存在漏判，不能证明场心字段到达 |
+| 只给场心零位姿 | 零 / 零 / 零 | 拒收。和三份全缺无法区分 |
+| 只给非零场心位姿 | 非零 / 零 / 零 | 继续检查 |
+
+项目直接读队列，用 `!hasTarget() || reportedTagCount == 0` 标记 `NO_SOLUTION`，保留帧时间、连接和可见标签记录。把上表五份数据逐份送入当前 `LimelightFrameAdapter.toFrame`，五份都给出 `SOLVED`，前四份读到场心 (0, 0)，最后一份读到 (2, 1)。按相同方式只把 `v` 改成 0 或只把计数改成 0，两份都给出 `NO_SOLUTION`。另查参与 ID、有限数值、距离及单标签质量，融合仍有自己的筛选。蓝红表示不参与读数。
+
+Beta `getPoseEstimate` 对所选位姿等于零的情形直接打拒绝标记。它和三份全零的推断都可能拒绝真实原点。按当前约定信任设备随有效帧提供中心解。若真机报告参与标签和距离却漏传中心解，默认零值可能进入融合。实机验收时核实对应固件的完整帧。
+
 ## 坐标与地图需要分别验证
 
 [WPILib Field](https://github.com/wpilibsuite/allwpilib/blob/v2027.1-1.0-beta/fields/src/main/java/org/wpilib/fields/Field.java) 默认中心、+X 朝蓝方。设 origin 影响 `getTagPose` 的相对结果，不会改写 `getTags` 和 `getJson`。项目在 `FieldAssembly` 记录原始定义，必须换资源并统一所有读取方。
@@ -45,11 +68,37 @@ Apple Silicon macOS，JDK 25.0.4.1，Gradle 9.4.1。先前实验用工程外 Jav
 
 [NavGrid](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/NavGrid.java#L96-L128) 的格心由格数与格距决定。旧图按蓝方角点起算。只将旧原点设为 `(−L/2,−W/2)` 后，把练习场 3,320 个场内旧格心按 Beta 换算回查，1,012 个通行结果相反，含 506 个漏禁点。物理半长宽 (8.259,4.0215) m 与格图半跨度 (8.30,4.10) m 不同，直接倒序也会产生偏移。
 
-按 [FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 的现有几何规则在中心对齐的 0.20 m 网格试算。围栏、岛、柱外接框和坡投影仍留 0.90 m。禁行格预计从 1,979 变为 1,913，原 16 个位姿和 Goal 均可通行。逐点对照原 Choreo 的 `params.waypoints` 与 [T6](test-plan.md) 的中心坐标，16/16 的位置和朝向符合换算。禁行起点仍被挡。此为几何预估，实际叠图和路径净空待 T2、T4、T6。
+把原 Choreo 的 `params.waypoints` 与 [T6](test-plan.md) 独立核对，16/16 个位置和朝向符合中心换算。训练场 20 cm 栅格在不计练习桩的基线中有 1,913 个禁格。
+
+### 三桩作为实体的栅格试算
+
+从 [训练场实物](../../simulation/fields/practice/Obstacles.java) 与 [FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 的外扩规则独立生成临时地图。沿用原墙、岛、粗柱和坡的 0.90 m 外扩。对新圆柱按格子到桩心最近距离小于 0.8064 m 的条件禁行。用 dev-1437 原版 `GridPathfinder(File)` 在 16 个目标之间逐段调用 `setStartPosition`、`setGoalPosition`、`getCurrentPath`，逐段比对首尾和原始目标，按有限线段计算桩心最近距离。不使用手写拐点。
+
+| 格距 | 列 × 行 | 禁行格 | 原端点均保留 | 原生内部拐点 | 全部段到桩心的最小距离 |
+| --- | --- | ---: | --- | ---: | --- |
+| 20 cm | 83 × 41 | 2,117 | 13/15，第 15 点被挡 | 不比较 | 不比较 |
+| 10 cm | 166 × 81 | 8,211 | 15/15 | 28 | 90.58 cm |
+| 5 cm | 331 × 161 | 31,468 | 15/15 | 29 | 86.71 cm |
+
+选 10 cm。与 5 cm 相比，格数约四分之一，本次几何净距也更大。起点到首点另测可直接通过，三个常用单点摆位均找到通往原 Goal 的路径。禁行起点 (1.059, 0.0215) 仍被挡。表中格数和拐点数只用作核对线索，不能替代实际实体、通过顺序、速度、周期和净空测试。
+
+对 `c3a8cf9` 的 59 份训练场日志重算真值车心到拟新增圆柱的间距。仅 `arena-north` 小于 0.8064 m，最小约 0.800 m。该场景沿 −X 直行，按当拍航向和 0.90 m 方形保险杠算，距桩外缘约 0.230 m。原场景使用驾驶输入，不以导航外接圆代替实际接触。照原摆位重跑，查 MuJoCo 实际接触与直线轨迹。在新图用相同输入重跑 `arena-north`，按相同算法车心最近 0.79998 m，实际方车与桩外缘最小间隙 0.22995 m，`Simulation/Arena/ContactPair` 全程为空。
+
+### 原生搜索与跟随的边界
+
+地图的禁行区由实体、车身和场地要求决定。原生搜索在格图里给出折线，跟随器跟踪时可以在距离或视线满足时提前交接。两者都不能替代对实际车辆轨迹、净距或机构到位的检验。
+
+按下方 `Motion.tick` 与 `getPathUpdate` 的实现，单点直接提交起终点，真实障碍更新才再次消费请求。原生库没有“依次经过指定位置且每次有实际反馈”的一次性搜索入口。位姿列表只需要连接分段搜索和业务条件。保留库的 `canAdvance`、`useLineOfSightHandoffs`、`keepRoute` 及其参数，不扩展寻路器。实际目标被占用时用同一地图、同一原生策略找邻近点。
+
+`PathFollower.calculate` 提醒提前交接时车可以还在下一段起点后面。一次原生默认单点运行，在 2.054 s 切目标时，车心离下一段起点 56.1 cm，距本段 0.88 cm。只量新段把纵向未完成距离误判为横向偏差。验收按相邻两段的实际几何判读，保留原数值用于查提前交接。偏离阈值、实测过点、独立净距和停车要求不变。
+
+原生跟随器的 `isFinished()` 一旦为真，后续 `calculate` 只给零速。斜推 6767 首次复现时，融合位置误差降到 9.65 mm 撤速，40 ms 后又在 10 mm 边缘，最后约 11.3 mm。到位不能连续成立。给寻路路径直接指定 5 mm 的原生终点距离，实际验收保留 1 cm 和 100 ms，不重启跟随器。
+
+车辆物理模型未改。移除自行补充的重规划后，默认无碰撞 6766 在 2.735 s 经过 X = −4.30 m。原横穿车在 1.6–3.3 s 驱动，首次接触在 2.920 s，主车已走到 X = −4.73 m。三个种子最大偏离 24.61、23.80、23.70 cm，均未覆盖 25 cm 以上的扰动。碰撞车按 100 ms 分档，故将 185 ms 差取整为 200 ms，提前启动并保持相同驱动时长与速度。主车不读取对方数据。
 
 ### 未改库读图与搜索的隔离结果
 
-`GridPathfinder(File)` 完成构造后无需持有文件。把当前四张图各自写入一次性文件，构造后删除，逐个格心调用 `canAdvance(p,p,p)` 与输入矩阵比较，8,076 格无差异。用已删除路径重新构造，库回退为空场，分别发现下表的差异数。可用这个公开接口检测回退，不改上游，也不依赖回放机上的部署文件。
+`GridPathfinder(File)` 完成构造后无需持有文件。把原探查的四张图各自写入一次性文件，构造后删除，逐个格心调用 `canAdvance(p,p,p)` 与输入矩阵比较，原探查的 8,076 格无差异。当前 10 cm 练习图和三张年度图另由 [FieldMapTest](../../src/test/java/frc/robot/field/FieldMapTest.java) 与 [FieldNavigationGrid](../../src/main/java/frc/robot/field/FieldNavigationGrid.java) 全量校验共 18,119 格。用已删除路径重新构造，库回退为空场，分别发现下表的差异数。可用这个公开接口检测回退，不改上游，也不依赖回放机上的部署文件。
 
 | 场地 | 列×行，格距 m | 格图半跨度 m | 缺图差异格 | 原探查节点数 | 原探查替代距离 m | 原探查 p99 / 最大 ms |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -66,7 +115,7 @@ Apple Silicon macOS，JDK 25.0.4.1，Gradle 9.4.1。先前实验用工程外 Jav
 
 [MotionResult](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/MotionResult.java) 已经把请求点和最后规划出的落点分开。`REACHED` 对应落点，`NO_ROUTE` 或 `INTERRUPTED` 也可能保留上次落点。[NavGrid.nearest](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/NavGrid.java#L161-L193) 对空闲目标保留精确位置，对占用目标选欧氏距离最近的空格中心，同距按行序。选点后才检验有无路径，隔墙的最近格不保证可达。不能从“有落点”推出“能到达”。
 
-补测使用未改官方 JAR、练习矩阵中一片空区。起点 (−5,−2)，请求 (−4,−2,37°)，先可达。用 `setDynamicObstacles` 覆盖目标周围 ±0.05 m，调用 `getPathUpdate`，末点变成 (−4,−2.2,37°)，偏移 0.20 m。撤掉占用再更新，同一请求重新回到 (−4,−2,37°)。测试通过。此实验只证明原生规划器换点和恢复的行为，未模拟车的运动，也未接入真实障碍感知。
+补测使用未改官方 JAR 和基线 20 cm 练习矩阵中一片空区。起点 (−5,−2)，请求 (−4,−2,37°)，先可达。用 `setDynamicObstacles` 覆盖目标周围 ±0.05 m，调用 `getPathUpdate`，末点变成 (−4,−2.2,37°)，偏移 0.20 m。撤掉占用再更新，同一请求重新回到 (−4,−2,37°)。测试通过。此实验只证明原生规划器换点和恢复的行为，未模拟车的运动，也未接入真实障碍感知。
 
 采纳原生修正。导航按所选落点停车。任务根据最新实测状态判定可否操作，数值示例见[需求](spec.md)。保留原请求是为了重算、解释偏移和做任务判断，不把它变成所有路线的放行条件。
 
@@ -90,7 +139,7 @@ Apple Silicon macOS，JDK 25.0.4.1，Gradle 9.4.1。先前实验用工程外 Jav
 | [DirectDriveToPose](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/pathplanning/commands/DirectDriveToPose.java) 切换接近点和终点，`atGoal()` 供灯效读取。到位后按住仍需保持 | [PathPlannerPath.fromWaypoints](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/path/PathPlannerPath.java#L249-L280) 可只给一个 `Waypoint.pose`。按阶段跟单点，完成后受扰重建。保留接近逻辑、手动接管、连续持稳和本命令的 `Assist` 日志 |
 | [DirectDriveAlongLine](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/pathplanning/commands/DirectDriveAlongLine.java) 通过 [DriveRequest.velocityIn](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/controls/DriverControls.java) 把驾驶员速度投影到目标轴。[原 alongLine](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/pathplanning/follower/PoseController.java#L117-L135) 优先保证前进分量 | [PathFollower.calculate](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/PathFollower.java#L524-L574) 会根据目标距离主动给平移速度。沿线不应追点。保留 `Pose2d.relativeTo`、`MathUtil.slewRateLimit`、`ChassisVelocities.toRobotRelative` 和实际轴向输入。两种辅助没有相同的失位处理 |
 | [PathfindToPose](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/pathplanning/commands/PathfindToPose.java) 委托 `BasePathfinding.runTo`，Back 另有接管 | 用 [GridPathfinder.getPathUpdate](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/GridPathfinder.java#L45-L98) 和 `targetForReplan` 续接。`PathFollower.calculate(pose, speeds, finder, limits)` 跟线性搜索结果。保留许可、重调度、邻近落点、`succeeded()` 和退出停车 |
-| [PathfindThroughPoses](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java) 委托 `runThrough`，当前 OpMode 输入来自 Choreo。`onGatePassed` 只有旧测试使用 | 由任务直接定义原生图和 [AutoBindings](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/commandsV3/src/main/java/com/pathplanner/lib/commandsv3/AutoBindings.java)，`calculate(pose, speeds)` 跟随。仅需重接当前节点时才调用搜索器。保留真实经过的证据和有序动作，去掉门号回调，不用单点命令串联 |
+| [PathfindThroughPoses](https://github.com/yuhao1118/frc-2027/blob/8fa309ab573b0ccc8f245ded53b1da9487613f42/src/main/java/frc/robot/pathplanning/commands/PathfindThroughPoses.java) 委托 `runThrough`，当前 OpMode 输入来自 Choreo。`onGatePassed` 只有旧测试使用 | 普通任务传入位姿序列，把原生搜索的内部拐点与必经点接成原生图。条件使用 [AutoBindings](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/commandsV3/src/main/java/com/pathplanner/lib/commandsv3/AutoBindings.java)，列表模式用 `calculate(pose, speeds, finder, limits)`。明确传入的原生图仍可用两参数重载。保留真实经过的证据和有序动作，去掉门号回调，不用单点命令串联 |
 
 [PathBuilder.withCondition](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/path/PathBuilder.java#L66-L91) 修改最近追加的边，`withWaypoint(B).withCondition("atA")` 的条件决定 A 到 B 的交接。[PathFollower.enterNode](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/PathFollower.java#L350-L365) 在开始追目标时派发事件。事件可以提前准备，不能代替已到位。普通节点的 [DistanceTransition](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/path/PathPlannerPath.java#L171-L181) 有 0.10 m 下限，距离交接还可能按投影放行。业务节点要用实测条件。图上用明确的 ID 标识每次访问，避免 `PathNode.pose` 自动产生的随机 UUID 干扰同版回放比对。
 
@@ -100,13 +149,13 @@ Apple Silicon macOS，JDK 25.0.4.1，Gradle 9.4.1。先前实验用工程外 Jav
 
 ## 为什么路线会出现折角
 
-这里固定到 dev-1437。三桩由 [OpMode](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 指定 16 个必经位姿和 15 个普通引导点。[多点命令](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 按 `path.nodes()` 的顺序记录 `Pathfinding/Route`，这张线性图在看板上有 31 个点。单点则由 [NavGrid.findPath](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/NavGrid.java#L269-L300) 搜索后按视线删去多余拐点，[GridPathfinder](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/GridPathfinder.java#L95-L105) 把结果变成节点。两种来源都没有插值成时间轨迹。上游编辑器也用[端点连线](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/lib/widgets/editor/path_painter.dart#L245-L276)绘制图的边。
+这里固定到 dev-1437。基线 `c3a8cf9` 的三桩由 [OpMode](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 指定 16 个必经位姿和 15 个普通引导点。[多点命令](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 按 `path.nodes()` 的顺序记录 `Pathfinding/Route`，这张线性图在看板上有 31 个点。改用位姿列表后只保留 16 个实测目标，实际折线点数随地图和搜索结果变化。单点则由 [NavGrid.findPath](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/NavGrid.java#L269-L300) 搜索后按视线删去多余拐点，[GridPathfinder](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/GridPathfinder.java#L95-L105) 把结果变成节点。两种来源都没有插值成时间轨迹。上游编辑器也用[端点连线](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/lib/widgets/editor/path_painter.dart#L245-L276)绘制图的边。
 
 - [PathFollower.calculate](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/PathFollower.java#L479-L580) 每拍朝当前目标给出平移速度，按该段直线的有符号横向偏差纠偏，按剩余路径长度与约束制动，另算车头角速度。换目标后速度请求可以改变方向。轮组约束和车身惯性影响实际走线。测量平滑程度时用车心真值的位移方向，不用陀螺角度代替。
 - [交接与制动](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/PathFollower.java#L400-L469) 只在当前节点的距离出边上按转角、抓地、制动和转舵能力限速。距离交接可按半径或投影触发。条件交接只查已注册的谓词。[上游说明](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/Writerside/topics/pplib-Follow-a-Single-Path.md#automatic-corner-braking)也指出，条件的预览距离只影响预览。第一个条件尚未通过时，调大后面引导点的交接距离帮不上忙。
 - [Waypoint](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/path/Waypoint.java#L20-L54) 的固定朝向、保持朝向和指向场地目标语义不同。仅指向目标可选择无角度剖面。[PathNode.withMaxVelocity](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/path/PathPlannerPath.java#L105-L122) 能直接改该目标的线速度上限。它限制追向该点时的请求，交接后使用下一节点的约束，不能据此推断经过点心瞬间的车速。
 
-对应的同输入对比见[三桩速度](report.md#三桩速度)。
+同一训练场任务的实测计划点数、车心、速度及同输入对比见[三桩速度](report.md#三桩速度)。
 
 ## 栅格与坐标的职责
 

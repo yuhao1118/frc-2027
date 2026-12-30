@@ -16,11 +16,9 @@ import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldTransforms;
 import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
 import frc.robot.subsystems.lights.Lights.Task;
-import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
-import org.wpilib.driverstation.Alliance;
 import org.wpilib.driverstation.RobotState;
 
 /** 绑定入口：默认驾驶、电梯请求、锁轮、朝向辅助与对位；调用一次安装全部绑定。 */
@@ -74,16 +72,11 @@ public final class ControlBindings {
 
     if (robot.navigationGrid().ready()) {
       controls.enablePathfind();
-      BooleanSupplier blueAlliance = () -> robot.alliance().orElse(null) == Alliance.BLUE;
+      var goal = FieldConstants.goal(robot.fieldDefinition());
       var path =
-          new PathfindToPose(
-                  drive,
-                  poseState,
-                  robot.navigationGrid(),
-                  FieldConstants.goal(robot.fieldDefinition()),
-                  robot.now())
+          new PathfindToPose(robot.pathPlanner(), goal, robot.now())
               .logAs(PracticeNavigateToGoalOpMode.NAME, "TELEOP")
-              .onlyWhile(blueAlliance)
+              .onlyWhile(() -> robot.alliance().isPresent())
               .withManualOverride(controls::manualOverride);
       new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
     }
@@ -130,8 +123,7 @@ public final class ControlBindings {
                 task = lights.headingAssistTask("assist-lateral");
               } else {
                 var pose =
-                    new DirectDriveToPose(
-                            drive, robot.poseState(), target, robot.now(), robot.field())
+                    new DirectDriveToPose(robot.pathPlanner(), target, robot.now())
                         .withApproachMeters(FieldConstants.APPROACH_METERS)
                         .withManualOverride(controls::manualOverride);
                 command = pose;

@@ -2,6 +2,7 @@
 // 不修改工作目录，不让生产代码从测试路径读取地图。
 package frc.robot.field;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonParser;
 import frc.robot.field.FieldAssembly.MapInputs;
 import frc.robot.field.FieldAssembly.Startup;
@@ -26,18 +27,25 @@ public final class NavigationFixture {
     return load("practice", "practice");
   }
 
-  /** 保留真实场地尺寸与围栏，用原生动态障碍隔离各用例。 */
+  /** 保留训练场尺寸与围栏，固定 20 cm 测试格距，独立验证邻近空格与原生动态障碍。 */
   public static FieldNavigationGrid open(Path directory) throws IOException {
     var json = JsonParser.parseString(Files.readString(file("practice"))).getAsJsonObject();
-    var rows = json.getAsJsonArray("grid");
-    for (int y = 1; y < rows.size() - 1; y++) {
-      var row = rows.get(y).getAsJsonArray();
-      for (int x = 1; x < row.size() - 1; x++) {
-        row.set(x, JsonParser.parseString("false"));
+    var field = FieldDefinition.PRACTICE.loadField();
+    double size = .20;
+    int columns = (int) Math.ceil(field.getFieldLength() / size);
+    int rows = (int) Math.ceil(field.getFieldWidth() / size);
+    var cells = new JsonArray();
+    for (int y = 0; y < rows; y++) {
+      var row = new JsonArray();
+      for (int x = 0; x < columns; x++) {
+        row.add(x == 0 || y == 0 || x == columns - 1 || y == rows - 1);
       }
+      cells.add(row);
     }
+    json.addProperty("nodeSizeMeters", size);
+    json.add("grid", cells);
     var file = Files.writeString(directory.resolve("navgrid.json"), json.toString());
-    return FieldNavigationGrid.parse(json.toString(), FieldDefinition.PRACTICE.loadField(), file);
+    return FieldNavigationGrid.parse(json.toString(), field, file);
   }
 
   static Path file(String directory) {

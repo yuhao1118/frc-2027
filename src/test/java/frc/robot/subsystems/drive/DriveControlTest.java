@@ -18,14 +18,11 @@ import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.kinematics.SwerveDriveKinematics;
 import org.wpilib.system.Timer;
-import org.wpilib.tunable.MockTunableBackend;
-import org.wpilib.tunable.TunableRegistry;
 
 class DriveControlTest {
   @Test
   void oneNativeStepPerTickSuppliesAllFourWheelForcesForBothCars() {
     assertTrue(HAL.initialize());
-    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
     for (var config : List.of(DriveConfig.combatA(), DriveConfig.combatB())) {
       var model = config.drive();
       var io = new FakeDriveIO();

@@ -54,7 +54,7 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 
 [VisionIOLimelight](limelight/VisionIOLimelight.java) 调用 `readResultsQueue`，无解也记录该帧的时间和状态。连接取最近接收时间和 SDK 超时，空画面仍可在线。仅用同帧中标为 `fielded` 的目标核对参与数，显示可以包含未参与求解的已知目标。
 
-[LimelightFrameAdapter.toFrame](limelight/LimelightFrameAdapter.java) 用接收时间减两段延迟得到曝光时间。例如 2 s 收到的帧拍摄耗时 10 ms、处理耗时 50 ms，曝光为 1.94 s。按 SDK 约定，超时帧和三份位姿同时为零的缺解帧不能参与定位。只用 MegaTag1 的中心坐标位姿 `robotPoseMT1`。车在原点且朝蓝方是合法位姿，另两份位姿只帮助区分无解帧。单标签时只用安装变换和地图检查目标是否在镜头前方。真实读取端不发送配置或朝向，不接入 MegaTag2。
+[LimelightFrameAdapter.toFrame](limelight/LimelightFrameAdapter.java) 用接收时间减两段延迟得到曝光时间。例如 2 s 收到的帧拍摄耗时 10 ms、处理耗时 50 ms，曝光为 1.94 s。`hasTarget()` 为假或 `reportedTagCount` 为零就记为 `NO_SOLUTION`。只读 MegaTag1 的场心位姿 `robotPoseMT1`，原点朝蓝方的零位姿有效。若设备上报有效标签却省略了位姿，驱动也可能给出零值，实车接入须核对完整帧。非有限位姿由公共 `Vision` 拒绝。单标签时只用安装变换和地图检查目标是否在镜头前方。真实读取端不发送配置或朝向，不接入 MegaTag2。
 
 | 同一份有效 MegaTag1 结果 | `solution.headingSource` | 首次确认 |
 | --- | --- | --- |

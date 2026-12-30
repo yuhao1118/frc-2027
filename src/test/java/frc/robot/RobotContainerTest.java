@@ -657,9 +657,7 @@ class RobotContainerTest {
 
     var auto =
         new PathfindToPose(
-                drive,
-                poseState,
-                container.navigationGrid(),
+                container.pathPlanner(),
                 FieldConstants.goal(container.fieldDefinition()),
                 Timer::getTimestamp)
             .logAs("auto", "AUTONOMOUS");

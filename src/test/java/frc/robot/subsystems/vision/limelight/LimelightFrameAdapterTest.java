@@ -37,8 +37,6 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
-import org.wpilib.tunable.MockTunableBackend;
-import org.wpilib.tunable.TunableRegistry;
 
 class LimelightFrameAdapterTest {
   private static final Pose2d ROBOT = new Pose2d(2, 2, Rotation2d.ZERO);
@@ -63,7 +61,6 @@ class LimelightFrameAdapterTest {
   @BeforeAll
   static void setup() {
     assertTrue(HAL.initialize());
-    TunableRegistry.registerBackend("/Pathfinding", new MockTunableBackend());
   }
 
   private static LimelightSim simulator(Limelight camera) {
@@ -286,16 +283,29 @@ class LimelightFrameAdapterTest {
   }
 
   @Test
-  void missingMegaTag1PoseCannotSeedTheFieldOrigin() {
-    var result = sample("ll-missing-mt1");
+  void fieldCenterDoesNotDependOnAlliancePoses() {
+    var result = sample("ll-center");
     result.robotPoseMT1 = Pose3d.ZERO;
     assertEquals(HeadingSource.MULTI_TAG, source(result));
+
     result.robotPoseMT1WpiBlue = Pose3d.ZERO;
+    assertEquals(HeadingSource.MULTI_TAG, source(result));
+
     result.robotPoseMT1WpiRed = Pose3d.ZERO;
     var solution = adapter.toFrame(result).measurement().solution();
+    assertEquals(HeadingSource.MULTI_TAG, solution.headingSource());
+    assertEquals(Pose2d.ZERO, solution.pose());
+  }
 
-    assertEquals(Status.NO_SOLUTION, solution.status());
-    assertEquals(HeadingSource.NONE, solution.headingSource());
+  @Test
+  void noTargetOrZeroReportedTagsMeansNoSolutionEvenWithAPose() {
+    var result = sample("ll-no-target");
+    result.valid = false;
+    assertEquals(Status.NO_SOLUTION, adapter.toFrame(result).measurement().solution().status());
+
+    result.valid = true;
+    result.reportedTagCount = 0;
+    assertEquals(Status.NO_SOLUTION, adapter.toFrame(result).measurement().solution().status());
   }
 
   @Test

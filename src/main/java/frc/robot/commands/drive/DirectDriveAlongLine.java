@@ -32,6 +32,7 @@ public final class DirectDriveAlongLine implements Command {
   private final DoubleSupplier clock;
   private Supplier<DriveRequest> driver;
   private boolean started;
+  private double speedLimit = MAX_SPEED_MPS;
 
   public DirectDriveAlongLine(
       Drive drive, PoseState poseState, Pose2d target, DoubleSupplier clock) {
@@ -41,12 +42,24 @@ public final class DirectDriveAlongLine implements Command {
     this.clock = clock;
   }
 
+  public DirectDriveAlongLine withSpeedLimit(double metersPerSecond) {
+    checkConfigurable();
+    if (!Double.isFinite(metersPerSecond) || metersPerSecond <= 0) {
+      throw new IllegalArgumentException("Speed limit must be finite and positive");
+    }
+    speedLimit = Math.min(MAX_SPEED_MPS, metersPerSecond);
+    return this;
+  }
+
+  private void checkConfigurable() {
+    if (started) {
+      throw new IllegalStateException("DirectDriveAlongLine already started");
+    }
+  }
+
   /** 每拍从同一份驾驶请求判断接管和沿轴速度。 */
   public DirectDriveAlongLine withDriverInput(Supplier<DriveRequest> input) {
-    if (started) {
-      throw new IllegalStateException("Alignment already started");
-    }
-
+    checkConfigurable();
     driver = Objects.requireNonNull(input);
     return this;
   }
@@ -129,7 +142,7 @@ public final class DirectDriveAlongLine implements Command {
       ChassisVelocities previous, DriveRequest input, Pose2d offset) {
     var model = drive.driveModel();
     var joystick = input.velocityIn(model, target.getRotation());
-    double limit = Math.min(MAX_SPEED_MPS, model.maxVelocity()) * input.speedScale();
+    double limit = Math.min(speedLimit, model.maxVelocity()) * input.speedScale();
     double forward = Math.clamp(joystick.vx, -limit, limit);
     double room = Math.sqrt(Math.max(0, limit * limit - forward * forward));
     double sideLimit = Math.min(room, MAX_SIDE_MPS * input.speedScale());

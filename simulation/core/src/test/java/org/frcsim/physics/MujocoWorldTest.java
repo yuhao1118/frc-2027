@@ -42,6 +42,18 @@ class MujocoWorldTest {
         Underbody.estimate(height, .05, 8, .9, .9, .2, List.of()));
   }
 
+  @Test
+  void almostUnloadedWheelStillRespectsGrip() {
+    // 6770 种子实测。绝对冲量残差仅约 3.85e-9 N·s，比例却已超限。
+    double limit = .232440654664704;
+    assertFalse(MujocoTireContacts.withinGrip(limit * 1.0000165821, limit, .001));
+    assertFalse(MujocoTireContacts.withinGrip(100.00002, 100, .001));
+    assertFalse(MujocoTireContacts.withinGrip(1e-12, 0, .001));
+    assertTrue(MujocoTireContacts.withinGrip(0, 0, .001));
+    assertTrue(MujocoTireContacts.withinGrip(limit, limit, .001));
+    assertTrue(MujocoTireContacts.withinGrip(limit + 1e-9, limit, .001));
+  }
+
   private static void drive(SwerveChassis car, double torque) {
     car.drive(Collections.nCopies(4, new Input(torque, 0)));
   }

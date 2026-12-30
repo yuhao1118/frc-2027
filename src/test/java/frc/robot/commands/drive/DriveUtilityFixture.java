@@ -5,6 +5,9 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.Constants;
+import frc.robot.field.FieldDefinition;
+import frc.robot.field.FieldNavigationGrid;
+import frc.robot.pathplanning.PathPlannerBridge;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -53,6 +56,7 @@ abstract class DriveUtilityFixture {
   final Scheduler scheduler = Scheduler.getDefault();
   final PoseState pose = new PoseState(Timer::getTimestamp);
   Drive drive;
+  PathPlannerBridge paths;
 
   @BeforeAll
   static void hal() {
@@ -73,9 +77,16 @@ abstract class DriveUtilityFixture {
     tick();
   }
 
+  void useGrid(FieldNavigationGrid grid) {
+    paths = new PathPlannerBridge(drive, pose, FieldDefinition.PRACTICE.loadField(), grid);
+  }
+
   @AfterEach
   void close() {
     scheduler.cancelAll();
+    if (paths != null) {
+      paths.close();
+    }
     drive.close();
     DriverStationSim.setEnabled(false);
     DriverStationSim.notifyNewData();

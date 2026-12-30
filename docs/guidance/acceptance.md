@@ -27,12 +27,12 @@
 ./gradlew simAcceptance -Pscenario=elevator
 ```
 
-第二行就能单独完成验收。默认蓝方 1 号站，端口 0，相机种子 `6766`。各场景按[场景表](../reference/verification-scenarios.md)布置起点。复现时可显式指定，例如 `./gradlew simAcceptance -Pscenario=restart "-Dfrc.sim.pose=7.059,0.0215,180" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。
+第二行就能单独完成验收。除指定红方或失站的场景，默认蓝方 1 号站，端口 0，相机种子 `6766`。各场景按[场景表](../reference/verification-scenarios.md)布置起点。复现时可显式指定，例如 `./gradlew simAcceptance -Pscenario=restart "-Dfrc.sim.pose=7.059,0.0215,180" "-Dfrc.sim.seed=6766"`。初态相同仍可能出现调度差异。
 
 1. 运行前确认 `git status -sb`、`./gradlew --version` 和 5810 端口空闲。SIM、REPLAY 和其他工作区共用该端口。用 `lsof -nP -iTCP:5810 -sTCP:LISTEN` 或 PowerShell 的 `Get-NetTCPConnection -LocalPort 5810 -State Listen` 核实所有者。只停自己持有的进程，其他实例占用时先做离线工作。
 2. 一次只选一个输入源。用干净终端，清除 `AKIT_LOG_PATH`（空字符串也触发回放）和 `HALSIM_EXTENSIONS`。macOS/Linux 用 `unset AKIT_LOG_PATH HALSIM_EXTENSIONS`，PowerShell 用 `Remove-Item Env:AKIT_LOG_PATH,Env:HALSIM_EXTENSIONS -ErrorAction SilentlyContinue`。不混用外部启动配置、`-PsimInput` 与 `-Pscenario`。干净环境的裸 `./gradlew run` 只持续启动程序，可供观察禁用状态，没有驾驶输入。
 3. 脚本在新 JVM 启动生产 Robot，用 WPILib 仿真接口在禁用时选模式，等待就绪后操作，最后回中、禁用、断开。等待条件默认上限 12 秒。场景 JVM 默认 60 秒，60 秒连续驾驶为 120 秒。需要减少视频开销可用 `-Dfrc.sim.vision.streams=false` 关闭原始和处理后画面流，保留相机投影和定位。等 **JUnit 判定、场景 SUCCESS 和 Gradle 成功退出**。不要用 `run -Pscenario=…` 代替完整任务，它缺少离线断言。
-4. 使用终端打印的 `.trae/acceptance/<场景>-<唯一编号>/`。`run.txt` 记录时间、工作区、Git 状态和参数，`session.txt` 是输入执行结果，`source.wpilog` 是源日志，`junit/` 和 `report/index.html` 是断言结果。收集终端首错及 PID。启动失败或中断可能只有部分文件。不可拿最近修改的另一份日志补证据。复测只针对已失效的结论，保留原始结果。
+4. 使用终端打印的 `.trae/acceptance/<场景>-<唯一编号>/`。`run.txt` 记录时间、工作区、Git 状态和参数。站位随场景输入变化，按源日志中的 `DriverStation/AllianceStation` 核对。`session.txt` 是输入执行结果，`source.wpilog` 是源日志，`junit/` 和 `report/index.html` 是断言结果。收集终端首错及 PID。启动失败或中断可能只有部分文件。不可拿最近修改的另一份日志补证据。复测只针对已失效的结论，保留原始结果。
 
 试调时在要验的入口按[在线调参](tuning.md#三桩在线调参)写入，观察本次启动值和采用值。两个 P 增益共用，角速度前馈提前量只用于多点路线，切换任务不会自动恢复默认值。对照前核实起点、场地、供电、手柄与车况。用已有场景做自动验收时，驾驶输入由场景独占。
 
@@ -73,7 +73,7 @@
 | 升降练习 | 同上 | 仅训练场 Auto → `practice-cycle`。预留电梯空间，升降两步都要检查本次反馈 |
 | 三桩 | `"-Dfrc.sim.pose=7.059,0.0215,180"` | Auto → `practice-three-post`。在放线框内起步 |
 
-蓝方前推沿场地 −X，右推沿 +Y。红方相反。联盟未知时手动采用蓝方观察方向，练习仍需确认蓝方。三项练习 Auto 均要求未接入 FMS。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。
+蓝方前推沿场地 −X，右推沿 +Y。红方相反。联盟未知时手动采用蓝方观察方向，固定目标练习需要已知联盟，红蓝均可。三项练习 Auto 均要求未接入 FMS。先在 DS 观察左杆两轴和 `Driver` 记录，别凭操作系统交换轴号。
 
 ### 用键盘和 SimGUI
 

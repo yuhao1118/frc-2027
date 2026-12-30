@@ -67,8 +67,8 @@ public final class PathfindChecks {
     System.out.println("手动开回指定摆位 " + actual);
   }
 
-  public static void threePost(SimLog run) {
-    checkAuto(run, PathfindScenarios.THREE_POST, 4);
+  public static void threePost(SimLog run, long station) {
+    checkAuto(run, PathfindScenarios.THREE_POST, station);
     var frame = run.before().getLast();
     checkMap(frame);
     preview(frame, 16);
@@ -85,7 +85,7 @@ public final class PathfindChecks {
       assertTrue(blocked.isEmpty(), "训练场的 16 个目标必须全部可走");
     }
     if (!blocked.isEmpty()) {
-      denied(run, PathfindScenarios.THREE_POST, 4, true);
+      denied(run, PathfindScenarios.THREE_POST, station, true);
       System.out.printf("本场有不可通行的必经点 %s，已拒绝出发%n", blocked);
       return;
     }
@@ -100,11 +100,19 @@ public final class PathfindChecks {
     assertEquals(
         "SUCCESS", done.output(PATH + "Result"), done.summary(PATH + "Reason", PATH + "Node"));
     assertEquals(15, done.integer(OUTPUT + "Passed"));
-    checkMotion(moving, marks.getLast(), false);
-    checkStop(frames, end, marks.getLast(), true);
-    checkNodeSequence(moving);
-    checkVisits(moving, marks);
-    timing(moving);
+    int ready = find(moving, 0, "准备完毕", f -> f.flag(OUTPUT + "Ready"));
+    checkPreparation(moving.subList(0, ready));
+    assertEquals(marks.size(), moving.get(ready).integer(OUTPUT + "SearchCount"));
+    System.out.printf("三桩准备 %.3f s%n", moving.get(ready).time() - moving.getFirst().time());
+    // 导航返回成功后，各项证据独立核对。中途停车也要报告实际经过的点和终点误差。
+    var following = moving.subList(ready, moving.size());
+    assertAll(
+        "三桩实测",
+        () -> checkMotion(following, marks.getLast(), false),
+        () -> checkStop(frames, end, marks.getLast(), true),
+        () -> checkNodeSequence(following),
+        () -> checkVisits(moving, marks),
+        () -> timing(moving));
   }
 
   // 独立于 OpMode，从放线点到蓝墙与边线的实际距离计算目标。
@@ -127,32 +135,59 @@ public final class PathfindChecks {
 
   public static void restarted(SimLog run) {
     checkPose(run.active().getFirst().pose(TRUTH), run.before().getLast().pose(TRUTH));
-    threePost(run);
+    threePost(run, 4);
   }
 
-  // 每拍最多推进一个原生节点。引导点不增加计数，离开必经点才放行。
+  private static void checkPreparation(List<Frame> frames) {
+    long searches = 0;
+    for (var f : frames) {
+      assertEquals("PLANNING", f.output(PATH + "Stage"));
+      assertEquals(++searches, f.integer(OUTPUT + "SearchCount"));
+      assertEquals(0, f.integer(OUTPUT + "Passed"));
+      assertEquals(0, poses(f, "Route").length);
+      assertFalse(f.flag(OUTPUT + "Ready"));
+      assertEquals("Idle", f.output("Drive/Request"));
+      assertTrue(f.modelSpeed() < .10);
+      assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
+      assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
+      assertEquals(0, f.integer("RealOutputs/Simulation/Arena/ContactCount"));
+    }
+  }
+
+  public static void cancelledPlanning(SimLog run) {
+    checkAuto(run, PathfindScenarios.THREE_POST, 4);
+    assertTrue(run.active().getFirst().event(MULTI, "INITIALIZE"));
+    checkPreparation(run.active());
+    assertTrue(run.active().getLast().integer(OUTPUT + "SearchCount") < 16);
+    var disabled = run.after().getFirst();
+    assertTrue(disabled.event(MULTI, "INTERRUPT"));
+    assertEquals("CANCELLED", disabled.output(PATH + "Result"));
+    assertEquals("Idle", disabled.output("Drive/Request"));
+  }
+
+  // 每次交接只能离开一个必经点，中间允许任意个原生拐点。
   private static void checkNodeSequence(List<Frame> frames) {
     int visited = 0;
-    String current = "visit-1";
+    String current = frames.getFirst().output(PATH + "Node");
     double slowest = Double.POSITIVE_INFINITY;
     for (var f : frames) {
       String next = f.output(PATH + "Node");
-      if (!current.equals(next)) {
-        if (current.startsWith("visit-")) {
-          assertEquals("guide-" + (++visited), next);
-        } else {
-          assertEquals("visit-" + (visited + 1), next);
-        }
-        current = next;
+      if (f.integer(OUTPUT + "Passed") != visited) {
+        assertEquals("visit-" + (++visited), current);
+        assertNotEquals(current, next);
       }
       assertEquals(visited, f.integer(OUTPUT + "Passed"));
+      assertTrue(
+          next.equals("visit-" + (visited + 1)) || next.startsWith("corner-" + (visited + 1) + "-"),
+          next);
+      current = next;
       if (visited > 0 && visited < 15) {
         slowest = Math.min(slowest, f.modelSpeed());
       }
     }
     assertEquals("visit-16", current);
-    assertTrue(slowest > .10, "中途停车 " + slowest);
     System.out.printf("第 1 至 15 点之间最低真值速度 %.3f m/s%n", slowest);
+    assertTrue(slowest > .10, "中途停车 " + slowest);
   }
 
   private static void checkVisits(List<Frame> frames, List<Pose2d> marks) {
@@ -254,6 +289,7 @@ public final class PathfindChecks {
     assertEquals("PREVIEW", frame.output(PATH + "Stage"));
     assertEquals(0, frame.integer(OUTPUT + "Passed"));
     assertEquals(0, poses(frame, "ResolvedGoal").length);
+    assertEquals(0, poses(frame, "Route").length);
     assertFalse(frame.flag(OUTPUT + "Ready"));
     assertEquals(
         count,
@@ -331,8 +367,8 @@ public final class PathfindChecks {
     }
   }
 
-  public static void auto(SimLog run) {
-    checkAuto(run, PathfindScenarios.OPTION, 4);
+  public static void auto(SimLog run, long station) {
+    checkAuto(run, PathfindScenarios.OPTION, station);
     var preview = run.before().getLast();
     assertEquals(PathfindScenarios.OPTION, preview.output(PATH + "Name"));
     preview(preview, 0);
@@ -348,8 +384,8 @@ public final class PathfindChecks {
     singleGoal(run, true);
   }
 
-  public static void teleop(SimLog run) {
-    run.checkMode("TELEOPERATED", "Teleop");
+  public static void teleop(SimLog run, long station) {
+    run.checkMode("TELEOPERATED", "Teleop", station);
     singleGoal(run, false);
     assertTrue(run.active().getLast().modelSpeed() > .05);
   }
@@ -436,10 +472,10 @@ public final class PathfindChecks {
     assertEquals(nearest, requested.getTranslation().getDistance(goal.getTranslation()), 1e-9);
   }
 
-  public static void cycle(SimLog run) {
+  public static void cycle(SimLog run, long station) {
     var frames = run.active();
     var first = frames.getFirst();
-    run.checkMode("AUTONOMOUS", PathfindScenarios.CYCLE, 4);
+    run.checkMode("AUTONOMOUS", PathfindScenarios.CYCLE, station);
     assertEquals(
         1, frames.stream().filter(f -> f.event("SuperstructureRoot", "INITIALIZE")).count());
     if (!first.output("Simulation/Run/World").equals("practice")) {
@@ -522,22 +558,16 @@ public final class PathfindChecks {
     checkPose(prior, first.pose(FUSED));
     checkPose(prior, first.pose("Simulation/Run/Start"));
     var body = new PathClearance(first);
-    var planned = new PathClearance(first);
     if (single) {
       body.checkDetour(prior, goal);
     }
     var condition = first.output("Simulation/Run/Condition");
     boolean impact = condition.equals("crossing") || condition.equals("push");
-    double peak = 0;
     double impulse = 0;
     double firstHit = Double.POSITIVE_INFINITY;
     double lastHit = 0;
     double peakAngle = 0;
     double peakDistance = 0;
-    var start = first.pose(FUSED);
-    var lastTarget = first.pose(PATH + "TargetPose");
-    Pose2d[] lastRoute = {};
-    int changes = 0;
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"), f::summary);
       assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
@@ -549,25 +579,6 @@ public final class PathfindChecks {
       }
       var actual = f.pose(TRUTH);
       var estimated = f.pose(FUSED);
-      var target = f.pose(PATH + "TargetPose");
-      var route = poses(f, "Route");
-      assertTrue(route.length > 0);
-      if (!Arrays.equals(lastRoute, route)) {
-        start = estimated;
-        var from = start;
-        for (var next : route) {
-          planned.measure(from, next, f.time());
-          from = next;
-        }
-        lastRoute = route;
-        changes++;
-      } else if (!target.equals(lastTarget)) {
-        start = lastTarget;
-      }
-      lastTarget = target;
-      var segment = new Line2D.Double(start.getX(), start.getY(), target.getX(), target.getY());
-      peak = Math.max(peak, segment.ptSegDist(actual.getX(), actual.getY()));
-      planned.measure(estimated, target, f.time());
       body.measure(prior, actual, f.time());
       assertTrue(prior.getTranslation().getDistance(actual.getTranslation()) < .15, "真值跳变");
       prior = actual;
@@ -588,18 +599,70 @@ public final class PathfindChecks {
         lastHit = f.time();
       }
     }
-    System.out.printf(
-        "几何偏离峰值 %.4f m，估计真值差最大 %.4f m / %.2f°，更换路线 %d 次%n",
-        peak, peakDistance, peakAngle, changes - 1);
+    System.out.printf("估计真值差最大 %.4f m / %.2f°%n", peakDistance, peakAngle);
     if (impact) {
       assertTrue(impulse > 0, "无接触的工况无效");
       System.out.printf(
           "外力接触 %.3f → %.3f s，冲量 %.3f Ns，脱离至停车 %.3f s%n",
           firstHit, lastHit, impulse, frames.getLast().time() - lastHit);
-    } else {
+    }
+    assertAll(() -> body.verify("真值"), () -> checkPlannedRoute(frames, impact));
+  }
+
+  // 跟随器可以在转角前切目标。把交接处的两条相邻线段与车心位置一起看。
+  private static void checkPlannedRoute(List<Frame> frames, boolean impact) {
+    var first = frames.getFirst();
+    var planned = new PathClearance(first);
+    double peak = 0;
+    double targetSegmentPeak = 0;
+    Line2D incoming = null;
+    var start = first.pose(FUSED);
+    var lastTarget = first.pose(PATH + "TargetPose");
+    Pose2d[] lastRoute = {};
+    int changes = 0;
+    for (var f : frames) {
+      var actual = f.pose(TRUTH);
+      var estimated = f.pose(FUSED);
+      var target = f.pose(PATH + "TargetPose");
+      var route = poses(f, "Route");
+      assertTrue(route.length > 0);
+      if (!Arrays.equals(lastRoute, route)) {
+        incoming = null;
+        start = estimated;
+        var from = start;
+        for (var next : route) {
+          planned.measure(from, next, f.time());
+          from = next;
+        }
+        lastRoute = route;
+        changes++;
+      } else if (!target.equals(lastTarget)) {
+        incoming =
+            new Line2D.Double(start.getX(), start.getY(), lastTarget.getX(), lastTarget.getY());
+        start = lastTarget;
+      }
+      lastTarget = target;
+      var segment = new Line2D.Double(start.getX(), start.getY(), target.getX(), target.getY());
+      double deviation = segment.ptSegDist(actual.getX(), actual.getY());
+      targetSegmentPeak = Math.max(targetSegmentPeak, deviation);
+      // 视线交接时车可能仍在来路上。沿新段方向越过起点后，只量新段。
+      if (incoming != null) {
+        var offset = actual.getTranslation().minus(start.getTranslation());
+        var direction = target.getTranslation().minus(start.getTranslation());
+        if (offset.dot(direction) < 0) {
+          deviation = Math.min(deviation, incoming.ptSegDist(actual.getX(), actual.getY()));
+        } else {
+          incoming = null;
+        }
+      }
+      peak = Math.max(peak, deviation);
+      planned.measure(estimated, target, f.time());
+    }
+    System.out.printf("只量当前目标段时最远 %.4f m%n", targetSegmentPeak);
+    System.out.printf("几何偏离峰值 %.4f m，更换路线 %d 次%n", peak, changes - 1);
+    if (!impact) {
       assertTrue(peak <= .25, "正常路径偏离超限 " + peak);
     }
-    body.verify("真值");
     planned.verify("计划");
   }
 
@@ -762,7 +825,11 @@ public final class PathfindChecks {
     assertEquals(source, first.output(PATH + "Source"));
     assertEquals(!fromMenu, first.flag("Driver/Pathfind"));
     int accept = find(frames, init, "接收路径", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
-    assertEquals(init, accept, "原生搜索应在命令首拍交付");
+    if (first.event(MULTI, "INITIALIZE")) {
+      checkPreparation(frames.subList(init, accept));
+    } else {
+      assertEquals(init, accept, "单点搜索应在命令首拍交付");
+    }
     assertTrue(poses(frames.get(accept), "Route").length > 0);
 
     // 摇杆接管由命令主动退出，调度器记录 FINISH。松键、停用或被抢占时则记录 INTERRUPT。

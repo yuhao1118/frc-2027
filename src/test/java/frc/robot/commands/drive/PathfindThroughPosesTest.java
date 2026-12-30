@@ -1,5 +1,5 @@
 // 用原生条件、事件与分段交接检查实际调度过程。例子与三桩位置无关。
-// 同一处反向回访、临时绕障和终点漂移都不能重放已经完成的任务。
+// 同一处反向回访、偏离和终点漂移都不能重放已经完成的任务。
 package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,11 +53,12 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
     startUtility(sensors);
     drive.resetPose(Pose2d.ZERO);
     grid = NavigationFixture.open(directory);
+    useGrid(grid);
     bindings.registerCondition("newPiece", acquired::get);
     bindings
         .event("prepare")
         .onTrue(Command.noRequirements(cycle -> entered.incrementAndGet()).named("Prepare"));
-    command = new PathfindThroughPoses(drive, pose, grid, route, bindings, () -> now);
+    command = new PathfindThroughPoses(paths, route, bindings, () -> now);
   }
 
   private static PathNode node(String id, double x, double y) {
@@ -83,7 +84,7 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
             velocity,
             ignored -> false,
             new PathEvents(ignored -> {}),
-            drive.followerGains().orElseThrow(),
+            paths.followerGains().orElseThrow(),
             .01,
             model.maxBrakingAcceleration(),
             model.moduleConfig,
@@ -97,7 +98,7 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
             velocity,
             ignored -> true,
             new PathEvents(ignored -> {}),
-            drive.followerGains().orElseThrow(),
+            paths.followerGains().orElseThrow(),
             .01,
             model.maxBrakingAcceleration(),
             model.moduleConfig,
@@ -137,21 +138,23 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
   }
 
   @Test
-  void bypassDoesNotReleaseAPendingVisitAndTheOriginalEventOnlyRunsOnce() {
+  void blockedEntryToAuthoredPathCannotTriggerAnEvent() {
     var finder = grid.pathfinder();
     finder.setDynamicObstacles(
         List.of(new Pair<>(new Translation2d(.4, -.15), new Translation2d(.6, .15))),
         Translation2d.ZERO);
     scheduler.schedule(command);
     tick();
-    acquired.set(true);
-    sample(0, .04, .1);
+    assertFalse(scheduler.isRunning(command));
     assertEquals(0, command.passed());
-    assertEquals(1, entered.get());
-    finder.setDynamicObstacles(List.of(), new Translation2d(0, .04));
-    acquired.set(false);
+    assertEquals(0, entered.get());
+    assertEquals(0, sensors.odometry.velocityWrites);
+    assertTrue(sensors.odometry.stopped);
+
+    finder.setDynamicObstacles(List.of(), Translation2d.ZERO);
+    scheduler.schedule(command);
+    tick();
     sample(1, 0, .6);
-    assertTrue(scheduler.isRunning(command));
     assertEquals(0, command.passed());
     acquired.set(true);
     tick();
@@ -162,7 +165,7 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
   }
 
   @Test
-  void onlyAFreshPickupReleasesTheTaskAndRejoiningDoesNotRepeatIt() {
+  void onlyAFreshPickupReleasesTheTaskAndLateralMotionDoesNotRepeatIt() {
     var pickupCount = new AtomicInteger(4);
     int before = pickupCount.get();
     var actions = new AtomicInteger();
@@ -176,7 +179,7 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
             .withCondition("pickedUp")
             .withWaypoint(end)
             .build();
-    var task = new PathfindThroughPoses(drive, pose, grid, pickup, bindings, () -> now);
+    var task = new PathfindThroughPoses(paths, pickup, bindings, () -> now);
 
     // 启动时就有旧的持有信号。准备事件和到达取物点都不能替代本次反馈。
     acquired.set(true);
@@ -242,7 +245,7 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
             .build();
     var placed = new AtomicBoolean();
     bindings.registerCondition("place", placed::get);
-    var alternate = new PathfindThroughPoses(drive, pose, grid, revisit, bindings, () -> now);
+    var alternate = new PathfindThroughPoses(paths, revisit, bindings, () -> now);
     acquired.set(true);
     scheduler.schedule(alternate);
     sample(1, 0, .5);
@@ -261,7 +264,7 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
             .withWaypoint(end)
             .withCondition("newPiece")
             .build();
-    var task = new PathfindThroughPoses(drive, pose, grid, path, bindings, () -> now);
+    var task = new PathfindThroughPoses(paths, path, bindings, () -> now);
     drive.resetPose(new Pose2d(.8, 0, Rotation2d.PI));
     scheduler.schedule(task);
     // 车辆朝反向，距目标只剩 20 cm。只看原生约束和输出，不靠预估转向时间改写速度。
@@ -275,11 +278,156 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
   }
 
   @Test
+  void planningHoldsStillAndCancellationOrLostPermissionRequiresAFreshStart() {
+    var allowed = new AtomicBoolean(true);
+    var points = List.of(new Pose2d(1, 0, Rotation2d.ZERO), new Pose2d(2, 0, Rotation2d.ZERO));
+    var task = new PathfindThroughPoses(paths, points, () -> now).onlyWhile(allowed::get);
+    scheduler.schedule(task);
+    tick();
+    assertTrue(sensors.odometry.stopped);
+    assertEquals(0, sensors.odometry.velocityWrites);
+    scheduler.cancel(task);
+    assertFalse(scheduler.isRunning(task));
+
+    scheduler.schedule(task);
+    tick();
+    allowed.set(false);
+    tick();
+    assertFalse(scheduler.isRunning(task));
+    assertEquals(0, sensors.odometry.velocityWrites);
+    allowed.set(true);
+    scheduler.schedule(task);
+    tick();
+    tick();
+    assertEquals(0, sensors.odometry.velocityWrites);
+    tick();
+    assertTrue(scheduler.isRunning(task));
+    assertEquals(1, sensors.odometry.velocityWrites);
+  }
+
+  @Test
+  void driftAfterAnInPlaceTurnRequiresAnotherStableInterval() {
+    var goal = new Pose2d(0, 0, Rotation2d.fromDegrees(35));
+    var task = new PathfindThroughPoses(paths, List.of(goal), () -> now);
+    scheduler.schedule(task);
+    tick();
+    for (int i = 0; i < 20; i++) {
+      tick();
+    }
+    assertTrue(sensors.odometry.requestedVelocity.omega > 0);
+    assertEquals(0, task.passed());
+    drive.resetPose(goal);
+    tick();
+    now = .09;
+    drive.resetPose(new Pose2d(.04, 0, goal.getRotation()));
+    tick();
+    drive.resetPose(goal);
+    now = .12;
+    tick();
+    assertTrue(scheduler.isRunning(task));
+    now = .23;
+    tick();
+    assertFalse(scheduler.isRunning(task));
+    assertTrue(sensors.odometry.stopped);
+  }
+
+  @Test
+  void eachPassNeedsSimultaneousPositionHeadingAndMotion() {
+    var first = new Pose2d(1, 0, Rotation2d.ZERO);
+    var other = new Pose2d(2, 0, Rotation2d.ZERO);
+    var task =
+        new PathfindThroughPoses(paths, List.of(first, other, first), () -> now)
+            .withWaypointSpeedLimit(.65)
+            .withHandoffDistance(.2)
+            .requireForwardMotion();
+    scheduler.schedule(task);
+    for (int i = 0; i < 35; i++) {
+      tick();
+    }
+    assertEquals(.65, sensors.odometry.requestedVelocity.vx, .01);
+    sample(.99, 0, .32);
+    sensors.odometry.measuredVelocity.vx = -.4;
+    sample(1, 0, .42);
+    sensors.odometry.measuredVelocity.vx = .4;
+    drive.resetPose(new Pose2d(1, 0, Rotation2d.fromDegrees(2)));
+    tick();
+    sample(1.1, 0, .45);
+    assertEquals(0, task.passed());
+    sample(1, 0, .47);
+    assertEquals(1, task.passed());
+
+    // 横推到原段外，不能补算经过，也不能重新追已完成的第一个目标。
+    sample(1.3, .4, .60);
+    assertEquals(1, task.passed());
+    sample(2, 0, 1.1);
+    assertEquals(2, task.passed());
+    sensors.odometry.measuredVelocity.vx = 0;
+    sample(1, 0, 1.8);
+    sample(1, 0, 1.91);
+    assertFalse(scheduler.isRunning(task));
+    assertEquals(2, task.passed());
+    assertTrue(sensors.odometry.stopped);
+  }
+
+  @Test
+  void holonomicSidewaysMotionIsAllowedUnlessForwardIsRequested() {
+    var side = new Pose2d(.8, 0, Rotation2d.fromDegrees(90));
+    var task = new PathfindThroughPoses(paths, List.of(side, Pose2d.ZERO), () -> now);
+    scheduler.schedule(task);
+    tick();
+    tick();
+    tick();
+    drive.resetPose(side);
+    sensors.odometry.measuredVelocity.vy = 1;
+    tick();
+    assertEquals(1, task.passed());
+  }
+
+  @Test
+  void anOccupiedWaypointOrUnreachableLaterLegCannotStartMotion() {
+    var target = new Pose2d(1, 0, Rotation2d.ZERO);
+    var task =
+        new PathfindThroughPoses(
+            paths, List.of(target, new Pose2d(3, 0, Rotation2d.ZERO)), () -> now);
+    for (double x : List.of(1., 2.)) {
+      grid.pathfinder()
+          .setDynamicObstacles(
+              List.of(new Pair<>(new Translation2d(x - .05, -4), new Translation2d(x + .05, 4))),
+              Translation2d.ZERO);
+      scheduler.schedule(task);
+      tick();
+      tick();
+      assertFalse(scheduler.isRunning(task));
+      assertTrue(sensors.odometry.stopped);
+      assertEquals(0, sensors.odometry.velocityWrites);
+    }
+  }
+
+  @Test
+  void onlyWaypointListsAcceptCommandConstraintsBeforeUse() {
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> new PathfindThroughPoses(paths, List.of(), () -> now));
+    assertThrows(IllegalStateException.class, () -> command.withWaypointSpeedLimit(.4));
+    assertThrows(IllegalStateException.class, () -> command.withHandoffDistance(.2));
+    assertThrows(IllegalStateException.class, command::requireForwardMotion);
+    var task = new PathfindThroughPoses(paths, List.of(Pose2d.ZERO), () -> now);
+    for (double value : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> task.withWaypointSpeedLimit(value));
+      assertThrows(IllegalArgumentException.class, () -> task.withHandoffDistance(value));
+    }
+    task.recordPreview();
+    task.clearPreview();
+    assertThrows(IllegalStateException.class, () -> task.withWaypointSpeedLimit(.5));
+    assertThrows(IllegalStateException.class, task::requireForwardMotion);
+  }
+
+  @Test
   void missingBindingsFailBeforeMotion() {
     var empty = new AutoBindings(scheduler);
     assertThrows(
         IllegalArgumentException.class,
-        () -> new PathfindThroughPoses(drive, pose, grid, route, empty, () -> now));
+        () -> new PathfindThroughPoses(paths, route, empty, () -> now));
     assertEquals(0, sensors.odometry.velocityWrites);
   }
 }

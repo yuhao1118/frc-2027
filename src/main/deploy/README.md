@@ -6,27 +6,31 @@
 
 所有场地点用米。原点在场地中心，+X 朝蓝方，0° 朝蓝方，从上向下看逆时针为正。以蓝方在图左为例，+Y 向下。见[坐标约定](../../../docs/reference/coordinates-config.md)。
 
-| 构建参数 | 视觉与定位 | 导航栅格 | 蓝方练习请求 (X, Y, 朝向) |
+| 构建参数 | 视觉与定位 | 导航栅格 | 双联盟固定练习请求 (X, Y, 朝向) |
 | --- | --- | --- | --- |
-| `-Pworld=practice` | [practice-v3](../fieldmap/practice/practice-v3.json) | [0.20 m](../fieldmap/practice/navgrid.json) | (−6.941, 0.0215, 180°) |
+| `-Pworld=practice` | [practice-v3](../fieldmap/practice/practice-v3.json) | [0.10 m](../fieldmap/practice/navgrid.json) | (−6.941, 0.0215, 180°) |
 | `-Pworld=2024` | Crescendo | [0.30 m](../fieldmap/2024/navgrid.json) | (−6.9295, 0.1055, 180°) |
 | `-Pworld=2025` | Reefscape Welded | [0.30 m](../fieldmap/2025/navgrid.json) | (−6.426, 0.026, 180°) |
 | `-Pworld=2026` | Rebuilt Welded | [0.30 m](../fieldmap/2026/navgrid.json) | (−6.9295, 0.0345, 180°)，塔架附近的禁行格 |
 
-[单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 与 Back 共用 [FieldConstants.goal](../java/frc/robot/field/FieldConstants.java)。车必须先停稳并取得精定位。Teleop 时蓝方按住 Back，松开、推杆接管、锁轮或断连就退出。蓝方练习 Auto 还要求未连接 FMS。
+[单点 Auto](../java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 与 Back 共用 [FieldConstants.goal](../java/frc/robot/field/FieldConstants.java)。车必须先停稳并取得精定位。Teleop 时确认联盟并按住 Back，松开、推杆接管、锁轮或断连就退出。红蓝两方共用练习目标，联盟未知拒动。练习 Auto 还要求未连接 FMS。
 
-当目标被占，PathPlanner 可选附近的可达落点。在 2026 图上分别看 `Pathfinding/GoalPose` 与 `ResolvedGoal`。没有安全通路就停车。训练场面键对位及沿线驾驶在已知净空处使用，按下时按联盟换边一次，不依赖寻路栅格。
+当目标被占，PathPlanner 可选附近的可达落点。在 2026 图上分别看 `Pathfinding/GoalPose` 与 `ResolvedGoal`。没有安全通路就停车。
+
+每张图只创建一个官方 `GridPathfinder`。场地障碍直接标在图上。原生库可以为被占的单点目标选择邻近落点，机构动作仍要核对原工位。多点任务要求经过指定位置，被占时不发车。
+
+训练场面键对位及沿线驾驶在已知净空处使用，按下时按联盟换边一次，不依赖寻路栅格。
 
 ### 换场与维护
 
 1. 在 [fieldmap](../fieldmap/) 维护本场的 `navgrid.json` 和标签来源。[FieldDefinition](../java/frc/robot/field/FieldDefinition.java) 选择 WPILib 年度 Field 或训练布局。[FieldTransforms](../java/frc/robot/field/FieldTransforms.java) 只对策略目标换边。核对场地对称方式、实物、标签版型和朝向。
-2. 栅格围绕中心对齐。格心在 `(索引 + 0.5 − 格数 / 2) × 格距`，两边均分补边。格子定义车心能否通过。训练场对墙、岛、硬柱外接框与坡面预留 0.90 m，软桩可通行。年度图以 [PathPlanner 公开地图](../../../specs/20261224-dynamic-pathfinding/research.md)为底，按当前障碍和车身净空重算，保留额外避让区与[许可](../fieldmap/PathPlanner-License.txt)。见[换算与叠图](../../../specs/20261230-native-pathplanner/report.md)。
+2. 栅格围绕中心对齐。格心在 `(索引 + 0.5 − 格数 / 2) × 格距`，两边均分补边。格子定义车心能否通过。训练场对墙、岛、硬柱外接框与坡面预留 0.90 m，三根练习桩按圆柱禁行，详见[摆场与净空](../../../simulation/fields/practice/README.md)。年度图以 [PathPlanner 公开地图](../../../specs/20261224-dynamic-pathfinding/research.md)为底，按当前障碍和车身净空重算，保留额外避让区与[许可](../fieldmap/PathPlanner-License.txt)。见[换算与叠图](../../../specs/20261230-native-pathplanner/report.md)。
 3. 同步[模拟世界](../../../simulation/fields/)、初始摆位、任务目标和看板。用[格图测试](../../test/java/frc/robot/field/FieldMapTest.java)和整车验证实际通道、碰撞轮廓、传感器及回放。确认后再切默认场地。
 4. [FieldAssembly](../java/frc/robot/field/FieldAssembly.java) 将部署图与包内原文比对，[FieldNavigationGrid](../java/frc/robot/field/FieldNavigationGrid.java) 校验尺寸、矩阵、边界和原生加载结果。缺图或不匹配会关闭寻路与响应试验。回放只用[日志](../../../docs/reference/logging.md#动态寻路)记录的场地及地图。
 
 ## 三桩练习
 
-从[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java)的 `course` 调整位置、车头和节点约束。训练场从 (7.059, 0.0215, 180°) 出发，要求连续通过 15 个实测位姿，在第 16 点停稳。追向必经点时，平移请求上限为 1.30 m/s。避开软桩的普通引导点沿用底盘上限，距引导点 20 cm 或沿当前段的投影达到交接条件时，开始追下一必经点。此距离不放宽必经点的实测要求。见[同起点对照](../../../specs/20261230-native-pathplanner/report.md#三桩速度)。修改后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向和净空。在其他场地能预览同一序列，必经点被占时拒绝出发。
+[FieldConstants.threePostMarks](../java/frc/robot/field/FieldConstants.java) 提供放线坐标和车头角。[三桩任务](../java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 用局部列表 `route` 选定次序并配置正向通过。训练场从 (7.059, 0.0215, 180°) 出发，连续穿过 15 点，在第 16 点停稳。追向必经点的平移请求上限为 1.30 m/s。原生搜索生成的拐点沿用底盘上限，交接距离设为 20 cm。原生库在进入这个半径时可以切段，满足视线交接条件时也可能提前切段。必经点仍由实测位置、朝向和速度确认。见[同起点对照](../../../specs/20261230-native-pathplanner/report.md#三桩速度)。修改后用 `./gradlew simAcceptance -Pscenario=pathfind-three-post` 复核真值、方向和净空。在其他场地能预览同一序列，必经点被占时拒绝出发。
 
 需要停车后执行机构动作时，参考[升降练习](../java/frc/robot/opmode/auto/PracticeCycleOpMode.java)和[停车交接](../java/frc/robot/commands/drive/AGENTS.md#停车交接)。务必按原工位实测确认。电梯示例只在综合训练场开放。
 

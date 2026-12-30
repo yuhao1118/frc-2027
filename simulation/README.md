@@ -28,7 +28,7 @@
 
 1. 用 `new MujocoWorld(.001)` 建立一个世界，先摆障碍，再添加所有车辆，最后 `start()`。读取状态也会触发首次编译。用 try-with-resources 关闭。单位为 m、s、kg、rad，轮序固定为 FL、FR、BL、BR。
 2. 每车的 `drive` 接收四份 `SwerveChassis.Input(driveNm, steerNm)`，单位为轮轴与舵轴上的 N·m。一个世界只由一个线程推进，每步调用一次 `world.step()`，返回普通碰撞事件。轮地与底部支撑从各车 `state()` 读取。
-3. MuJoCo 给出接触点、法向载荷、轮轴速度与车身运动。轮胎配对只开放法向约束，[MujocoTireContacts](core/src/main/java/org/frcsim/physics/MujocoTireContacts.java) 迭代复核载荷，把切向力和回正力矩送回同一个求解器。所有车用一次 `mj_step` 推进。空转和惯性可以同时存在。
+3. MuJoCo 给出接触点、法向载荷、轮轴速度与车身运动。轮胎配对只开放法向约束，[MujocoTireContacts](core/src/main/java/org/frcsim/physics/MujocoTireContacts.java) 迭代复核载荷，把切向力和回正力矩送回同一个求解器。每次试算完成后复核各轮抓地上限。即将离地时，超出的力同时满足冲量小于 1e−8 N·s、相对误差小于 1e−6 才可忽略。所有车用一次 `mj_step` 推进。空转和惯性可以同时存在。
 4. 车型使用 5 ms 设备回调。一次回调内保持上次读出的实际输出，按实耗时间做 1 ms 子步。余量不足一步留给下次。超过 20 ms 的部分单列为丢时。空闲和停用时重力、相机、配电仍在工作。判读时排除活动中丢时、溢出或物理状态越界的试次。
 
 ## 轮胎模型的来源

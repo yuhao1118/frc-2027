@@ -11,6 +11,7 @@ import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
+import frc.robot.pathplanning.PathPlannerBridge;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
 import frc.robot.robotstate.PoseState;
@@ -110,7 +111,7 @@ public final class RobotContainer implements AutoCloseable {
   private final Superstructure superstructure;
   private final RobotComponentState robotComponentState;
 
-  private final Field field;
+  private final PathPlannerBridge pathPlanner;
   private final FieldNavigationGrid grid;
   private final GamePieceState gamePieceState;
 
@@ -148,7 +149,7 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
     grid = modules.grid();
-    field = modules.field();
+    pathPlanner = new PathPlannerBridge(drive, poseState, modules.field(), grid);
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(this);
@@ -278,8 +279,8 @@ public final class RobotContainer implements AutoCloseable {
     return superstructure;
   }
 
-  public Field field() {
-    return field;
+  public PathPlannerBridge pathPlanner() {
+    return pathPlanner;
   }
 
   /** 提供系统时钟。 */
@@ -336,6 +337,7 @@ public final class RobotContainer implements AutoCloseable {
     // 先取消命令，停设备模拟，再等待在途配置并关闭 IO。
     try (power;
         drive;
+        pathPlanner;
         elevator;
         lights;
         vision;

@@ -97,7 +97,9 @@
 | `pathfind-menu` | 禁用时切换选项，断站重连 | 四场都保留单点、三桩、升降练习三个 Auto。核对无效 ID、预览清空和重选，不能发速或请求动作 |
 | `pathfind-auto`、`pathfind-teleop` | 训练场 (3.259, 0.0215)，2024 (6.0205, 0.0555)，2025 (6.524, −0.024)，2026 (6.0205, −0.0155)。朝向均为 180° | 选蓝方，等精定位。Auto 选 `practice-pathfind`，手动停稳按住 Back。对照[各场 Goal](../../src/main/deploy/README.md#动态寻路和地图)和 [ResolvedGoal](logging.md#动态寻路)。2026 请求落在禁区，独立核对最近可达格、原工位偏移和实际停车误差 |
 | `pathfind-auto` 加 `crossing` 或 `push` | 训练场默认摆位，第二辆车按固定物理时间横穿或斜推 | 查车辆间接触和冲量、真值偏离、融合误差、恢复和停稳。无接触不能计为恢复。碰撞车不读本车状态 |
-| `pathfind-three-post`、`restart` | 训练场从 (7.059, 0.0215, 180°) 连续通过 15 点，在第 16 点停稳 | 当拍融合和放行前本段真值各自须同帧位置 ≤ 10 cm、车头 ≤ 1.5°、沿穿越方向速度 > 0.10 m/s。核对 15 个条件交接、15 个引导点、放线中心、转角、软桩净空和末点停车 |
+| `pathfind-three-post`、`restart` | 训练场从 (7.059, 0.0215, 180°) 连续通过 15 点，在第 16 点停稳 | 当拍融合和放行前本段真值各自须同帧位置 ≤ 10 cm、车头 ≤ 1.5°、沿穿越方向速度 > 0.10 m/s。核对 15 个条件交接、原生搜索生成的拐点、放线中心、转角、三根实体桩净空和末点停车 |
+| `pathfind-auto-red`、`pathfind-teleop-red`、`pathfind-three-post-red`、`pathfind-cycle-red` | 训练场同一摆位，红方驾驶站 | 目标与蓝方相同。核对站位、停稳、三桩真实通过和本次升降反馈 |
+| `pathfind-plan-cancel` | 三桩搜索期间禁用 | 每拍最多搜一段。Ready 为假、路线为空，未发速度，取消后不得自行出发 |
 | 年度场地的 `pathfind-three-post` | 从各场单点起点预览 16 个点 | 从格图与放线位置独立复核必经点。2024 有 10 个，2025 和 2026 各有 8 个禁行点，拒绝出发 |
 | `pathfind-cycle` | 训练场单点起步，在原工位确认后依次升降 | 同一张根图，每次请求独立就绪。另查年度图拒动、行驶中禁用和停车确认时禁用 |
 | `pathfind-blind` | 柱前 (−1.541, 0.0215, 180°) | 首段里程计健康但定位未确认，拒绝出发。手动寻找标签、开回起点，再按 Back 到绿框 |
@@ -125,8 +127,8 @@
 
 - 实际路线从估计位置规划，不重置起点。练习图绕岛、硬柱和坡到绿框，柱门关闭。单点 Auto 和 Back 共用[练习终点](../../src/main/java/frc/robot/field/FieldConstants.java)，启动时同步搜索。已知可直达的近点用[驾驶对位](coordinates-config.md#驾驶辅助的目标坐标)。
 - 年度两条命令分别换成 2024、2025、2026。起终点直线必须经过 Stage 西支脚、蓝 Reef 或蓝 Hub。对照参考和真值逐段扣除保险杠外接半径，距障碍与内墙至少 5 cm，全程无新增接触。检查 2025 终点到 Barge 的余量。
-- 首次发速要在 1 s 内。正常工况下真值距当前线段不能超过 25 cm。车上检测到偏离或当前段受阻时，单点重新搜索，多点只接回未完成的节点。2 s 无进展或在末端 2 s 仍未停稳就退出。按[停车标准](#自动路线如何判定停车)独立核对融合与真值。成功后继续按住 Back 不重跑。两者都不感知移动对手。
-- `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Auto 切手动。`pathfind-reject` 拒绝红方和未知联盟。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
+- 首次发速要在 1 s 内。正常工况下真值距当前有效路径不能超过 25 cm。原生跟随器可提前切段。车心还在新段起点后方时，取相邻入段和新段的较小距离，进入新段后只量新段。另列只量当前目标段的峰值。偏离后由跟随器继续追点。2 s 无进展或在末端 2 s 仍未停稳就退出。按[停车标准](#自动路线如何判定停车)独立核对融合与真值。成功后继续按住 Back 不重跑。两者都不感知移动对手。
+- `pathfind-cancel` 分段检查松键、推杆接管、移动后重试、锁轮、断连、禁用和 Auto 切手动。`pathfind-reject` 验证联盟未知时拒动。`pathfind-blocked-start` 要求定位已确认但起点在禁行格。拒绝时请求数为零，车辆停住。详见[驾驶站操作](../../src/simtest/java/frc/robot/course/PathfindScenarios.java)与[独立日志判定](../../src/simtest/java/frc/robot/course/PathfindChecks.java)。
 
 ### 相机装偏与短时失视
 
@@ -185,7 +187,7 @@
 
 [整车检查](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)逐次比对 `DriverStation/Enabled` 和 `SuperstructureRoot`。启动的第一帧应出现 `INITIALIZE`，停止的第一帧应出现 `INTERRUPT`，避免回放提前或滞后一轮。最后确认底盘 Idle 和驾驶站断开。缺少新输入或相应事件即失败。
 
-默认蓝方 1 号站。机器人通过 `MatchState` 读联盟。实时寻路只接受蓝方，未知或红方均停车。
+默认蓝方 1 号站。机器人通过 `MatchState` 读联盟。固定练习目标允许红蓝双方运行，未知时停车。
 
 ### 自动路线如何判定停车
 

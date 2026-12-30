@@ -11,7 +11,7 @@ import org.wpilib.math.geometry.Translation2d;
 
 public final class ImpactCar {
   public enum Trial {
-    CROSSING(new Pose2d(-4.30, -.7, Rotation2d.CCW_90DEG), 1.6, 3.3, new Translation2d(0, 3)),
+    CROSSING(new Pose2d(-4.30, -.7, Rotation2d.CCW_90DEG), 1.4, 3.1, new Translation2d(0, 3)),
     DIAGONAL(
         new Pose2d(-6.65, -.62, Rotation2d.fromDegrees(70)), 2.8, 3.9, new Translation2d(1, 2.82)),
     SIDE(

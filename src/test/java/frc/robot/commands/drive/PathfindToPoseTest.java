@@ -36,10 +36,32 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     startUtility(sensors);
     drive.resetPose(START);
     grid = NavigationFixture.open(directory);
+    useGrid(grid);
     command =
-        new PathfindToPose(drive, pose, grid, GOAL, () -> time)
+        new PathfindToPose(paths, GOAL, () -> time)
             .onlyWhile(permitted::get)
             .withManualOverride(override::get);
+  }
+
+  @Test
+  void speedLimitIsFixedAtPreviewAndSurvivesRestart() {
+    for (double bad : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> command.withSpeedLimit(bad));
+    }
+    command.withSpeedLimit(.45).recordPreview();
+    command.clearPreview();
+    assertThrows(IllegalStateException.class, () -> command.withSpeedLimit(1));
+
+    for (int run = 0; run < 2; run++) {
+      start();
+      for (int i = 0; i < 40; i++) {
+        tick();
+      }
+      var speed = sensors.odometry.requestedVelocity;
+      assertEquals(.45, Math.hypot(speed.vx, speed.vy), .015);
+      scheduler.cancel(command);
+      stopped(false);
+    }
   }
 
   private void start() {
@@ -66,7 +88,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
         START.getTranslation());
     finder.setStartPosition(START.getTranslation());
     finder.setGoalPosition(GOAL.getTranslation());
-    var limits = drive.driveModel().navigationLimits(drive.robotConfig());
+    var limits = paths.limits();
     var path =
         finder.getPathUpdate(
             START.getTranslation(),
@@ -74,7 +96,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
             null,
             limits,
             GOAL.getRotation(),
-            PathfindToPose.STOP_TOLERANCE);
+            PathfindToPose.FOLLOWER_TOLERANCE);
     var end = path.nodes().getLast().waypoint();
     assertEquals(.20, end.position().getDistance(GOAL.getTranslation()), 1e-9);
     assertEquals(GOAL.getRotation(), end.rotation());
@@ -86,7 +108,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
             null,
             limits,
             GOAL.getRotation(),
-            PathfindToPose.STOP_TOLERANCE));
+            PathfindToPose.FOLLOWER_TOLERANCE));
     return new Pose2d(end.position(), end.rotation());
   }
 
@@ -192,8 +214,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
   @Test
   void malformedGoalsDoNotReachThePlanner() {
     for (double x : new double[] {Double.NaN, Double.NEGATIVE_INFINITY, -9}) {
-      command =
-          new PathfindToPose(drive, pose, grid, new Pose2d(x, -2, Rotation2d.ZERO), () -> time);
+      command = new PathfindToPose(paths, new Pose2d(x, -2, Rotation2d.ZERO), () -> time);
       start();
       stopped(false);
     }
@@ -201,12 +222,27 @@ class PathfindToPoseTest extends DriveUtilityFixture {
   }
 
   @Test
-  void changingCellsAndReplansDoNotRestartTheTwoSecondClock() {
+  void changingCellsDoesNotRestartTheTwoSecondClock() {
     start();
     sample(new Pose2d(-5.3, -1.7, Rotation2d.ZERO), 1.999);
     assertTrue(scheduler.isRunning(command));
     sample(START, 2);
     stopped(false);
+  }
+
+  @Test
+  void brakingInsideTheParkingWindowLeavesRoomForDrift() {
+    start();
+    var edge = new Pose2d(-4.009, -2, GOAL.getRotation());
+    sample(edge, .40);
+    sample(edge, .52);
+    assertTrue(scheduler.isRunning(command));
+
+    sample(new Pose2d(-4.004, -2, GOAL.getRotation()), .55);
+    sample(edge, .64);
+    assertFalse(command.succeeded());
+    sample(edge, .66);
+    stopped(true);
   }
 
   @Test

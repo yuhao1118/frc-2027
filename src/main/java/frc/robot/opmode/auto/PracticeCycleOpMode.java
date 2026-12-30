@@ -1,4 +1,4 @@
-// 只在蓝方训练场演示到站后依次升降电梯。机构仍由已有根图控制。
+// 只在训练场演示到站后依次升降电梯。机构仍由已有根图控制。
 // 每拍复核工位和本次请求，失位、失准或被替换时退出，不补发动作。
 package frc.robot.opmode.auto;
 
@@ -32,19 +32,14 @@ public final class PracticeCycleOpMode extends RobotOpMode {
     super(robot);
     station = FieldConstants.goal(container.fieldDefinition());
     navigation =
-        new PathfindToPose(
-                container.drive(),
-                container.poseState(),
-                container.navigationGrid(),
-                station,
-                container.now())
+        new PathfindToPose(container.pathPlanner(), station, container.now())
             .logAs(NAME, "AUTONOMOUS")
             .onlyWhile(this::permitted);
   }
 
   static boolean canPractice(FieldDefinition field, Optional<Alliance> alliance) {
     return field == FieldDefinition.PRACTICE
-        && alliance.orElse(null) == Alliance.BLUE
+        && alliance.isPresent()
         && !RobotState.isFMSAttached()
         && !RobotState.isEStopped();
   }

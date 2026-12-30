@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1360" height="980" viewBox="0 0 1360 980" role="img" aria-labelledby="title desc">
   <title id="title">6766 综合练习场 实地摆场图 · 蓝方横排三桩、一个中央障碍、红方窄门、仿真直坡与长直道</title>
-  <desc id="desc">俯视图以米为单位。外框 16.518 × 8.043，场心为原点，蓝墙在左，+X 向左，+Y 向下。三个桩在 Y 等于 −0.9785，X 依次为 6.259、4.259、2.259。北边双面直坡仅用于仿真。橙色绕行线和青色折返线示意行驶方向，不能当作已求解轨迹。</desc>
+  <desc id="desc">俯视图以米为单位。外框 16.518 × 8.043，场心为原点，蓝墙在左，+X 向左，+Y 向下。三根半径 12 cm 的固定训练桩在 Y 等于 −0.9785，X 依次为 6.259、4.259、2.259。北边双面直坡仅用于仿真。橙色绕行线和青色折返线示意行驶方向，不能当作已求解轨迹。</desc>
   <defs>
     <pattern id="grid" x="18.648" y="-1.548" width="72" height="72" patternUnits="userSpaceOnUse"><path d="M0 72V0H72" stroke="#cbd8de" stroke-width="1.4" fill="none"/></pattern>
     <pattern id="pad" width="16" height="16" patternTransform="rotate(40)" patternUnits="userSpaceOnUse"><rect width="16" height="16" fill="#23384c"/><path d="M0 0V16" stroke="#ffbc52" stroke-width="10"/></pattern>
     <marker id="orange" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#bb4812"/></marker>
     <marker id="teal" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#007a72"/></marker>
     <g id="tag"><path d="M-3-8V8H3V-8Z M6-5L14 0L6 5Z" fill="#007161" stroke="white" stroke-width="1.2"/></g>
-    <g id="cone"><circle r="8.64" fill="#ff8a24" stroke="#97370f" stroke-width="2"/><circle r="3.5" fill="#fff8dc"/></g>
+    <g id="practice-post"><circle r="8.64" fill="#ff8a24" stroke="#97370f" stroke-width="2"/><circle r="3.5" fill="#fff8dc"/></g>
     <g id="post"><circle r="23.04" fill="#21334e"/><circle r="16" fill="none" stroke="#ffbf46" stroke-width="5"/></g>
     <g id="home"><circle r="8" fill="white" stroke="currentColor" stroke-width="3"/><path d="M-12 0H12M0-12V12" stroke="currentColor" stroke-width="2"/></g>
   </defs>
@@ -48,7 +48,7 @@
       <circle cx="144" cy="-360" r="72"/><circle cx="288" cy="-360" r="72"/><circle cx="432" cy="-360" r="72"/>
     </g>
     <g fill="#1977c9"><path d="M132-432l17-8v16Z M300-432l-17-8v16Z M420-432l17-8v16Z"/></g>
-    <use href="#cone" x="144" y="-360"/><use href="#cone" x="288" y="-360"/><use href="#cone" x="432" y="-360"/>
+    <use href="#practice-post" x="144" y="-360"/><use href="#practice-post" x="288" y="-360"/><use href="#practice-post" x="432" y="-360"/>
     <g class="bold"><text x="144" y="-382">A</text><text x="288" y="-382">B</text><text x="432" y="-382">C</text></g>
     <path d="M154-360h124m20 0h124" class="dim"/>
     <text x="216" y="-353" class="number halo">2 m</text><text x="360" y="-353" class="number halo">2 m</text>
@@ -122,7 +122,7 @@
   <path d="M85 762H1275M490 790V891M909 790V891" stroke="#c4d2dc" stroke-width="2"/>
   <g class="bold"><text x="85" y="805" class="left blue">01　双 8 和变向穿桩</text><text x="520" y="805" class="left brown">02　穿门与绕柱</text><text x="938" y="805" class="left green">03　全场折返</text></g>
   <text x="85" y="841" class="left">y = −0.9785，x 为 6.259、4.259、2.259。</text>
-  <text x="85" y="875" class="left">S 起跑绕双 8，L 起跑穿桩至 R 再回 L。</text>
+  <text x="85" y="875" class="left">桩半径 12 cm，固定障碍。S 起跑绕双 8。</text>
   <text x="520" y="841" class="left">橙线示意自动走法。手动可以走北线，</text>
   <text x="520" y="875" class="left">选平路贴柱走，或冲坡绕远。</text>
   <text x="938" y="841" class="left">车头朝右，P 出发，Q 刹停倒回。</text>

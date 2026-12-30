@@ -1,90 +1,62 @@
-// 独立核对十六个实物点和每条条件边，尤其检查同址回访。
-// 用同拍的位姿和车体速度驱动原生绑定，排除只看距离或只看朝向的误判。
+// 按实体放线核对四场的具名位置、车头和两个端点偏置。
+// 三桩顺序用整车场景独立核对，绕行拐点由地图决定。
 package frc.robot.opmode.auto;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.pathplanner.lib.commandsv3.AutoBindings;
-import com.pathplanner.lib.path.PathConstraints;
-import com.pathplanner.lib.path.PathPlannerPath.ConditionTransition;
-import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
+import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldDefinition;
-import frc.robot.robotstate.PoseState;
-import frc.robot.robotstate.PoseState.Quality;
-import frc.robot.robotstate.PoseState.Snapshot;
-import org.junit.jupiter.api.BeforeAll;
+import frc.robot.field.NavigationFixture;
+import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.wpilib.hardware.hal.HAL;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.kinematics.ChassisVelocities;
+import org.wpilib.math.geometry.Translation2d;
 
 class PracticeThreePostOpModeTest {
-  private final PoseState state = new PoseState(() -> 0);
-
-  @BeforeAll
-  static void hal() {
-    assertTrue(HAL.initialize());
-  }
-
   @Test
-  void eachVisitHasItsOwnConditionAndOneOrdinaryGuide() {
-    var bindings = new AutoBindings();
-    var limits = new PathConstraints(4, 10, 12);
-    var path = PracticeThreePostOpMode.course(FieldDefinition.PRACTICE, state, bindings, limits);
-    var visitLimits = new PathConstraints(1.30, 10, 12);
-    bindings.validateConditions(path.conditionNames());
-    double[] x = {
-      7.179, 6.259, 5.259, 4.259, 3.259, 4.259, 5.259, 6.259, 7.179, 6.259, 5.259, 4.259, 3.259,
-      2.259, 1.339, 2.259
-    };
-    double[] y = {
-      -.9785, -1.9785, -.9785, .0215, -.9785, -1.9785, -.9785, .0215, -.9785, -1.9785, -.9785,
-      .0215, -.9785, -1.9785, -.9785, .0215
-    };
-    int[] heading = {-90, 180, 90, 180, -90, 0, 90, 0, -90, 180, 90, 180, -90, 180, 90, 0};
-    assertEquals(15, path.conditionNames().size());
-    var node = path.root();
-    for (int i = 0; i < 16; i++) {
-      var mark = new Pose2d(x[i], y[i], Rotation2d.fromDegrees(heading[i]));
-      assertEquals(visitLimits, node.waypoint().constraints());
-      assertEquals(mark.getTranslation(), node.waypoint().position());
-      assertEquals(mark.getRotation(), node.waypoint().rotation());
-      if (i == 15) {
-        assertTrue(path.outgoing(node.id()).isEmpty());
-        break;
-      }
-      var edge = path.outgoing(node.id()).getFirst();
-      var condition = assertInstanceOf(ConditionTransition.class, edge.transition()).name();
-      sample(mark, -.3);
-      assertFalse(bindings.condition(condition));
-      sample(mark, 0);
-      assertFalse(bindings.condition(condition));
-      sample(
-          new Pose2d(mark.getTranslation(), mark.getRotation().plus(Rotation2d.fromDegrees(2))), 1);
-      assertFalse(bindings.condition(condition));
-      sample(new Pose2d(x[i] + .11, y[i], mark.getRotation()), 1);
-      assertFalse(bindings.condition(condition));
-      sample(mark, 1);
-      assertTrue(bindings.condition(condition));
-      var guide = path.node(edge.targetId());
-      assertEquals(limits, guide.waypoint().constraints());
-      var guideExit = path.outgoing(guide.id()).getFirst();
-      assertEquals(new DistanceTransition(.20), guideExit.transition());
-      node = path.node(guideExit.targetId());
+  void marksMatchTheCourseMeasuredFromTheBlueWall() {
+    for (var field : FieldDefinition.values()) {
+      var layout = field.loadField();
+      double x = layout.getFieldLength() / 2 - 2;
+      double y = layout.getFieldWidth() / 2 - 5;
+      var p = FieldConstants.threePostMarks(field);
+      assertEquals(new Pose2d(x + .92, y, Rotation2d.fromDegrees(-90)), p.aLeft());
+      assertEquals(new Pose2d(x, y - 1, Rotation2d.PI), p.aTop());
+      assertEquals(new Pose2d(x - 1, y, Rotation2d.fromDegrees(90)), p.aRight());
+      assertEquals(new Pose2d(x, y + 1, Rotation2d.ZERO), p.aBottom());
+      assertEquals(new Pose2d(x - 2, y + 1, Rotation2d.PI), p.bBottom());
+      assertEquals(new Pose2d(x - 3, y, Rotation2d.fromDegrees(-90)), p.bRight());
+      assertEquals(new Pose2d(x - 2, y - 1, Rotation2d.ZERO), p.bTop());
+      assertEquals(new Pose2d(x - 4, y - 1, Rotation2d.PI), p.cTop());
+      assertEquals(new Pose2d(x - 4.92, y, Rotation2d.fromDegrees(90)), p.cRight());
+      assertEquals(new Pose2d(x - 4, y + 1, Rotation2d.ZERO), p.cBottom());
     }
   }
 
   @Test
-  void travelDirectionIsIndependentOfTheNose() {
-    var target = new Pose2d(1, 2, Rotation2d.fromDegrees(37));
-    sample(target, 1);
-    assertTrue(PracticeThreePostOpMode.crossed(state, target, Rotation2d.ZERO));
-    assertFalse(PracticeThreePostOpMode.crossed(state, target, Rotation2d.PI));
-  }
-
-  private void sample(Pose2d pose, double forward) {
-    var speed = new ChassisVelocities(forward, 0, 0);
-    state.accept(new Snapshot(pose, speed, 0, true, true, pose, Quality.VISION));
+  void allMarksAreClearButThePostsAndShortcutsAreNot() {
+    var grid = NavigationFixture.practice();
+    var p = FieldConstants.threePostMarks(FieldDefinition.PRACTICE);
+    for (var mark :
+        List.of(
+            p.aLeft(),
+            p.aTop(),
+            p.aRight(),
+            p.aBottom(),
+            p.bBottom(),
+            p.bRight(),
+            p.bTop(),
+            p.cTop(),
+            p.cRight(),
+            p.cBottom())) {
+      assertTrue(grid.isSegmentFree(mark.getTranslation(), mark.getTranslation()), mark.toString());
+    }
+    for (double x : List.of(6.259, 4.259, 2.259)) {
+      assertFalse(grid.isCellFree(new Translation2d(x, -.9785)));
+      assertFalse(grid.isSegmentFree(new Translation2d(x, -1.9785), new Translation2d(x, .0215)));
+    }
+    assertFalse(grid.isSegmentFree(p.aLeft().getTranslation(), p.aTop().getTranslation()));
+    assertFalse(grid.isSegmentFree(p.cRight().getTranslation(), p.cBottom().getTranslation()));
   }
 }

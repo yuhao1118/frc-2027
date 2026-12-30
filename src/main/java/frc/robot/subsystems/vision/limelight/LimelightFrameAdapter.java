@@ -17,7 +17,6 @@ import java.util.Set;
 import org.wpilib.drivers.vision.limelight.FiducialTarget;
 import org.wpilib.drivers.vision.limelight.LimelightResults;
 import org.wpilib.fields.Field;
-import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Transform3d;
 
 final class LimelightFrameAdapter {
@@ -66,14 +65,7 @@ final class LimelightFrameAdapter {
       return AprilTagSolution.rejected(Status.INVALID_DATA);
     }
 
-    // 场地中心朝 +X 的解本身就是零位姿。仅当同帧各表示全为零时判为缺失。
-    var pose = result.robotPoseMT1;
-
-    boolean missing =
-        pose.equals(Pose3d.ZERO)
-            && result.robotPoseMT1WpiBlue.equals(Pose3d.ZERO)
-            && result.robotPoseMT1WpiRed.equals(Pose3d.ZERO);
-    if (!result.hasTarget() || result.reportedTagCount == 0 || missing) {
+    if (!result.hasTarget() || result.reportedTagCount == 0) {
       return AprilTagSolution.rejected(Status.NO_SOLUTION);
     }
 
@@ -84,9 +76,10 @@ final class LimelightFrameAdapter {
       return AprilTagSolution.rejected(Status.NO_TAGS);
     }
 
+    var pose = result.robotPoseMT1;
     double distance = result.avgTagDistanceMeters;
 
-    if (!AprilTagGeometry.isFinite(pose) || !Double.isFinite(distance) || distance <= 0) {
+    if (!Double.isFinite(distance) || distance <= 0) {
       return AprilTagSolution.rejected(Status.INVALID_DATA);
     }
     if (ids.length >= 2) {

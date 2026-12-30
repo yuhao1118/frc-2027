@@ -1,5 +1,5 @@
-// 练习场的尺寸、标线、软桩与硬障碍，场地中心为原点，+X 指向蓝墙。
-// 封路只用于指定试验，桩筒和摆车标记不产生碰撞。
+// 练习场的尺寸、标线、实体桩与其他障碍，场地中心为原点，+X 指向蓝墙。
+// 封路只用于指定试验，摆车标记不产生碰撞。
 package practice;
 
 import java.util.List;
@@ -16,13 +16,8 @@ public final class Practice {
 
   public record Bounds(double west, double south, double east, double north) {}
 
-  public record Point(double x, double y) {}
-
-  public static final Bounds CONE_ZONE = new Bounds(.509, -2.9785, 8.009, 1.0215);
+  public static final Bounds SLALOM_ZONE = new Bounds(.509, -2.9785, 8.009, 1.0215);
   public static final Bounds STRAIGHT = new Bounds(-7.991, 2.1215, 8.009, 3.9215);
-  public static final double CONE_RADIUS = .12;
-  public static final List<Point> CONES =
-      List.of(new Point(6.259, -.9785), new Point(4.259, -.9785), new Point(2.259, -.9785));
 
   public static void build(ArenaLayout layout, boolean blockLane) {
     layout.perimeter();
@@ -45,7 +40,7 @@ public final class Practice {
 
     layout.ramp("Bump", ramp);
 
-    for (var area : List.of(Obstacles.PARK, CONE_ZONE, STRAIGHT)) {
+    for (var area : List.of(Obstacles.PARK, SLALOM_ZONE, STRAIGHT)) {
       layout.mark(area.west(), area.south(), area.east(), area.north());
     }
 
@@ -53,10 +48,6 @@ public final class Practice {
 
     if (blockLane) {
       layout.box("Block", 3.109, 2.2715, 3.259, 3.7715);
-    }
-
-    for (var cone : CONES) {
-      layout.markCircle(cone.x(), cone.y(), CONE_RADIUS);
     }
 
     // 双八字、冲刺和蛇形练习的摆车标记。

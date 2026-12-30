@@ -70,7 +70,7 @@ Phoenix DAQ 回调[批量刷新原始信号缓存](ctre-motor-best-practices.md#
 
 ## 4. 后续维护
 
-练习任务在 [Auto](../../src/main/java/frc/robot/opmode/auto/) 组合编辑点和本场几何。新赛季任务按需求在 OpMode 编排，通用规划与跟随接收目标和物理约束。
+练习任务在 [Auto](../../src/main/java/frc/robot/opmode/auto/) 从 [FieldConstants](../../src/main/java/frc/robot/field/FieldConstants.java) 选本场的必经位姿。新赛季任务按需求在 OpMode 编排，通用规划与跟随接收目标和物理约束。
 
 质量、惯量、轮径、传动或几何变化后，检查原生 RobotConfig 和导航约束，从实测起点重新验证。
 原始传感器日志可用于重算定位和控制参数，无法替代参数变化后的真实运动验证。

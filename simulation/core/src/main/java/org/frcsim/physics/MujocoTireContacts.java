@@ -7,6 +7,15 @@ import java.util.List;
 final class MujocoTireContacts {
   private MujocoTireContacts() {}
 
+  // 即将卸载时，极小的冲量残差仍可能明显超过当地抓地上限，绝对量和比例都要收敛。
+  static boolean withinGrip(double force, double limit, double dt) {
+    if (force <= limit) {
+      return true;
+    }
+    double excess = force - limit;
+    return excess * dt < 1e-8 && excess < limit * 1e-6;
+  }
+
   static void apply(Mujoco world, List<SwerveChassis> cars, int count, double dt) {
     var rows = world.tires;
 
@@ -65,13 +74,13 @@ final class MujocoTireContacts {
       }
 
       if (!changed) {
-        return;
+        break;
       }
 
       world.tryForces();
     }
 
-    // 在坡棱等载荷剧烈转移的时刻迭代未收敛时，只允许继续减小各点的力。
+    // 每轮收敛后按实际支撑复核。即使试算力的变化很小，卸载时仍可能超限。
     for (int pass = 0; pass < 8 + count; pass++) {
       boolean clipped = false;
 
@@ -85,7 +94,7 @@ final class MujocoTireContacts {
         double force = Math.hypot(rows.get(k + 6), rows.get(k + 7));
         double limit = cars.get(axis / 4).spec.grip(axis % 4) * rows.get(k + 9);
 
-        if (force <= limit || limit > 0 && (force - limit) * dt < 1e-8) {
+        if (withinGrip(force, limit, dt)) {
           continue;
         }
 

@@ -12,6 +12,7 @@ import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import com.pathplanner.lib.path.Waypoint;
 import frc.robot.field.FieldGeometry;
 import frc.robot.field.FieldTransforms;
+import frc.robot.pathplanning.PathPlannerBridge;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.List;
@@ -24,7 +25,6 @@ import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.RobotState;
-import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
@@ -39,24 +39,27 @@ public final class DirectDriveToPose implements Command {
   private final PoseState poseState;
   private final Pose2d finalPose;
   private final DoubleSupplier clock;
-  private final Field field;
+  private final PathPlannerBridge paths;
   private BooleanSupplier manualOverride = () -> false;
   private double approachDistance;
   private boolean started;
+  private double speedLimit = MAX_SPEED_MPS;
   private boolean atGoal;
   private PathFollower follower;
 
-  public DirectDriveToPose(
-      Drive drive, PoseState poseState, Pose2d target, DoubleSupplier clock, Field field) {
-    this.drive = drive;
-    this.poseState = poseState;
-    this.finalPose = target;
+  public DirectDriveToPose(PathPlannerBridge paths, Pose2d target, DoubleSupplier clock) {
+    this.paths = paths;
+    drive = paths.drive();
+    poseState = paths.poseState();
+    finalPose = target;
     this.clock = clock;
-    this.field = field;
   }
 
   public DirectDriveToPose withApproachMeters(double meters) {
     checkConfigurable();
+    if (!Double.isFinite(meters) || meters <= 0) {
+      throw new IllegalArgumentException("Approach distance must be finite and positive");
+    }
     approachDistance = meters;
     return this;
   }
@@ -67,9 +70,18 @@ public final class DirectDriveToPose implements Command {
     return this;
   }
 
+  public DirectDriveToPose withSpeedLimit(double metersPerSecond) {
+    checkConfigurable();
+    if (!Double.isFinite(metersPerSecond) || metersPerSecond <= 0) {
+      throw new IllegalArgumentException("Speed limit must be finite and positive");
+    }
+    speedLimit = Math.min(MAX_SPEED_MPS, metersPerSecond);
+    return this;
+  }
+
   private void checkConfigurable() {
     if (started) {
-      throw new IllegalStateException("Alignment already started");
+      throw new IllegalStateException("DirectDriveToPose already started");
     }
   }
 
@@ -82,7 +94,7 @@ public final class DirectDriveToPose implements Command {
     var target = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
     boolean approaching = !target.equals(finalPose);
     Logger.recordOutput("Assist/FinalPose", finalPose);
-    var gains = drive.followerGains();
+    var gains = paths.followerGains();
     if (gains.isEmpty() || !insideField(finalPose) || !insideField(target)) {
       Logger.recordOutput("Assist/Result", "FAULT");
       return;
@@ -167,10 +179,10 @@ public final class DirectDriveToPose implements Command {
     var model = drive.driveModel();
     var limits =
         new PathConstraints(
-            Math.min(MAX_SPEED_MPS, model.maxVelocity()), model.maxOmega(), MAX_ANGULAR_ACCEL);
+            Math.min(speedLimit, model.maxVelocity()), model.maxOmega(), MAX_ANGULAR_ACCEL);
     var point = Waypoint.pose(target.getTranslation(), target.getRotation(), limits);
     var path = PathPlannerPath.fromWaypoints(List.of(point), TOLERANCE);
-    return drive.newFollower(path, gains);
+    return paths.newFollower(path, gains);
   }
 
   private void stopFollower() {
@@ -194,7 +206,7 @@ public final class DirectDriveToPose implements Command {
   }
 
   private boolean insideField(Pose2d point) {
-    return FieldGeometry.contains(field, point.getX(), point.getY(), 0);
+    return FieldGeometry.contains(paths.field(), point.getX(), point.getY(), 0);
   }
 
   private static boolean reachedApproach(Pose2d pose, Pose2d target) {

@@ -22,5 +22,12 @@ public final class Obstacles {
   public static final Post SOUTH = new Post("SouthPost", -3.241, .9415, .32);
   public static final Post NORTH = new Post("NorthPost", -3.241, -.8985, .32);
   public static final Post LAST = new Post("MiddlePost", -5.241, .0215, .32);
-  public static final List<Post> POSTS = List.of(SOUTH, NORTH, LAST);
+  public static final List<Post> POSTS =
+      List.of(
+          SOUTH,
+          NORTH,
+          LAST,
+          new Post("PostA", 6.259, -.9785, .12),
+          new Post("PostB", 4.259, -.9785, .12),
+          new Post("PostC", 2.259, -.9785, .12));
 }

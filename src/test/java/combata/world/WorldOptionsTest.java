@@ -30,14 +30,17 @@ class WorldOptionsTest {
 
   @Tag("world")
   @Test
-  void softConesAndTemporaryBlocksHaveDifferentFootprints() {
+  void postsAlwaysBlockStartsAndOnlyTheClosedLaneBlocksTheSprint() {
     for (boolean blocked : List.of(false, true)) {
       try (var world = new MujocoWorld(PhysicsLoop.STEP)) {
         var layout = new ArenaLayout(Practice.LENGTH, Practice.WIDTH, world);
         Practice.build(layout, blocked);
 
-        for (var cone : Practice.CONES) {
-          layout.checkStart("cone", new Pose2d(cone.x(), cone.y(), Rotation2d.ZERO), .1, .1);
+        assertEquals(8, layout.markings().size());
+        for (double x : List.of(6.259, 4.259, 2.259)) {
+          var center = new Pose2d(x, -.9785, Rotation2d.ZERO);
+          assertThrows(
+              IllegalArgumentException.class, () -> layout.checkStart("Robot", center, .1, .1));
         }
 
         Runnable sprint =

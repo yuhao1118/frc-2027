@@ -7,10 +7,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import combata.impact.ImpactCar;
 import combata.installation.ChassisAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
+import java.util.Collections;
 import layout.ArenaLayout;
 import org.frcsim.physics.MujocoWorld;
+import org.frcsim.physics.MujocoWorld.Phase;
 import org.frcsim.physics.MujocoWorld.Pose;
 import org.frcsim.physics.MujocoWorld.Velocity;
+import org.frcsim.physics.SwerveChassis.Input;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import practice.Obstacles;
@@ -88,6 +91,42 @@ class ImpactCarTest {
       }
 
       fail("另一辆车未将停着的车推上坡");
+    }
+  }
+
+  @Tag("world")
+  @Test
+  void eachSlalomPostStopsTheBumperAtTheMarkedRadius() {
+    for (int i = 0; i < 3; i++) {
+      String name = "Post" + "ABC".charAt(i);
+      double x = 6.259 - 2 * i;
+      double y = -.9785;
+      try (var arena = practice()) {
+        var spec = ChassisAssembly.nominal(DriveConfig.combatA());
+        var body =
+            arena.car("Robot", spec, new Pose(x, y + .8, Math.PI / 2), new Velocity(0, -3, 0));
+        double impulse = 0;
+        boolean separated = false;
+        // 塑性碰撞后车可能贴桩停住。沿桩面法线驶离，核对接触真正结束。
+        var reverse = Collections.nCopies(4, new Input(2, 0));
+        while (arena.time() < .5) {
+          if (arena.time() > .2) {
+            body.drive(reverse);
+          }
+          for (var hit : arena.step()) {
+            assertTrue(hit.involves(name) && hit.involves("Robot"), hit.toString());
+            if (hit.phase() == Phase.BEGIN) {
+              assertEquals(x, hit.point().x(), .01);
+              assertEquals(y + .12, hit.point().y(), .01);
+            }
+            impulse += hit.normalImpulse();
+            separated |= hit.phase() == Phase.END;
+          }
+        }
+        assertTrue(impulse > 0, name);
+        assertTrue(separated, name);
+        assertTrue(body.state().pose().y() > y + .12 + spec.bumper().length() / 2, name);
+      }
     }
   }
 

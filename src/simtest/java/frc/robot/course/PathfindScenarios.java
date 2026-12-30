@@ -123,8 +123,8 @@ public final class PathfindScenarios {
     }
   }
 
-  private static void startThreePost(SimSession s, PoseState pose) {
-    s.select(Mode.AUTO, THREE_POST);
+  private static void startThreePost(SimSession s, PoseState pose, Station station) {
+    s.select(station, Mode.AUTO, THREE_POST);
     s.reportOnTimeout(
         "Pathfinding/MapError",
         "Pathfinding/Result",
@@ -137,8 +137,14 @@ public final class PathfindScenarios {
     s.enable();
   }
 
-  public static void threePost(SimSession s, PoseState pose) {
-    startThreePost(s, pose);
+  public static void cancelPlanning(SimSession s, PoseState pose) {
+    startThreePost(s, pose, Station.BLUE);
+    s.waitFor("正在分段搜索", () -> s.output("Pathfinding/Stage").equals("PLANNING"));
+    s.hold("在搜索途中禁用", CENTER, .04);
+  }
+
+  public static void threePost(SimSession s, PoseState pose, Station station) {
+    startThreePost(s, pose, station);
     // 这里只限制无响应的测试进程，机器人不按整趟时长拒绝任务。
     s.waitFor("三桩终态", () -> s.output("Pathfinding/Stage").equals("EXIT"), () -> 45);
     s.hold("停车观察", CENTER, .72);
@@ -146,7 +152,7 @@ public final class PathfindScenarios {
 
   public static void restart(SimSession s, PoseState pose) {
     var start = WorldOptions.read(Exercise.THREE_POST).initialPose();
-    startThreePost(s, pose);
+    startThreePost(s, pose, Station.BLUE);
     s.waitFor(
         "第八点后正在转向",
         () ->
@@ -167,7 +173,7 @@ public final class PathfindScenarios {
     s.enable();
     returnTo(s, pose, start);
     s.disable();
-    threePost(s, pose);
+    threePost(s, pose, Station.BLUE);
   }
 
   /** 各项起步试验复用手柄回车，只允许在已确认的场地坐标内操作。 */
@@ -205,7 +211,7 @@ public final class PathfindScenarios {
     return pad;
   }
 
-  private static void ready(SimSession s, PoseState pose, boolean fromMenu) {
+  private static void ready(SimSession s, PoseState pose, boolean fromMenu, Station station) {
     s.reportOnTimeout(
         "Pathfinding/MapError",
         "Pathfinding/Stage",
@@ -214,9 +220,9 @@ public final class PathfindScenarios {
         "RobotState/Pose/Quality");
 
     if (fromMenu) {
-      s.select(Mode.AUTO, OPTION);
+      s.select(station, Mode.AUTO, OPTION);
     } else {
-      s.select(Mode.TELEOP, "Teleop");
+      s.select(station, Mode.TELEOP, "Teleop");
     }
 
     s.hold("等待设备与相机预热", CENTER, .75);
@@ -254,8 +260,8 @@ public final class PathfindScenarios {
     s.disable();
   }
 
-  public static void complete(SimSession s, PoseState pose, boolean fromMenu) {
-    ready(s, pose, fromMenu);
+  public static void complete(SimSession s, PoseState pose, boolean fromMenu, Station station) {
+    ready(s, pose, fromMenu, station);
     s.waitFor("等待寻路终态", () -> s.output("Pathfinding/Stage").equals("EXIT"), () -> 15);
 
     if (fromMenu) {
@@ -267,7 +273,7 @@ public final class PathfindScenarios {
     }
   }
 
-  public static void cycle(SimSession s, PoseState pose) {
+  public static void cycle(SimSession s, PoseState pose, Station station) {
     var options = WorldOptions.read(Exercise.PATHFIND);
     s.reportOnTimeout(
         "PracticeCycle/Stage",
@@ -275,7 +281,7 @@ public final class PathfindScenarios {
         "Pathfinding/Reason",
         "Superstructure/RequestStatus",
         "Elevator/FaultReason");
-    s.select(Mode.AUTO, CYCLE);
+    s.select(station, Mode.AUTO, CYCLE);
     s.hold("等待设备与相机预热", CENTER, .75);
     s.waitFor("取得场地基准", pose::precise, () -> 5);
     s.enable();
@@ -303,12 +309,10 @@ public final class PathfindScenarios {
     s.hold("观察拒绝后停车", CENTER, .35);
     s.disable();
     acquire(s, pose, true);
-    complete(s, pose, false);
+    complete(s, pose, false, Station.BLUE);
   }
 
   public static void reject(SimSession s, PoseState pose) {
-    denied(s, pose, Station.RED);
-    s.disable();
     denied(s, pose, Station.UNKNOWN);
   }
 
@@ -337,12 +341,12 @@ public final class PathfindScenarios {
   }
 
   public static void cancel(SimSession s, PoseState pose) {
-    ready(s, pose, false);
+    ready(s, pose, false, Station.BLUE);
     following(s);
     s.hold("松开 Back", CENTER, .25);
     s.disable();
 
-    ready(s, pose, false);
+    ready(s, pose, false, Station.BLUE);
     following(s);
     s.hold("平移接管", HELD.leftStick(0, .50), .35);
     s.hold("回中，保持 Back", HELD, .40);
@@ -352,12 +356,12 @@ public final class PathfindScenarios {
     s.hold("结束重试", CENTER, .25);
     s.disable();
 
-    ready(s, pose, false);
+    ready(s, pose, false, Station.BLUE);
     following(s);
     s.hold("锁轮接管", HELD.press(FACE_DOWN), .25);
     s.disable();
 
-    ready(s, pose, false);
+    ready(s, pose, false, Station.BLUE);
     following(s);
     s.hold("断开手柄", GamepadState.UNPLUGGED, .28);
     s.hold("重新插入", CENTER, .15);
@@ -365,11 +369,11 @@ public final class PathfindScenarios {
     s.hold("重新停稳", CENTER, .45);
     s.disable();
 
-    ready(s, pose, false);
+    ready(s, pose, false, Station.BLUE);
     following(s);
     s.disable();
 
-    ready(s, pose, true);
+    ready(s, pose, true, Station.BLUE);
     s.waitFor("Auto 开始跟随", () -> s.output("Pathfinding/Stage").equals("FOLLOWING"), () -> 1.5);
     s.hold("行进中禁用", CENTER, .2);
     s.disable();

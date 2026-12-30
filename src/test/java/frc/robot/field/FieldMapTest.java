@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.pathfinding.GridPathfinder;
 import combata.installation.ChassisAssembly;
 import frc.robot.Constants.Mode;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -21,13 +23,15 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.littletonrobotics.junction.LogTable;
+import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.util.Pair;
 import practice.Obstacles;
 import practice.Practice;
 import practice.Practice.Bounds;
 
 class FieldMapTest {
-  private static final double GRID = .20;
+  private static final double GRID = .10;
 
   @Tag("course")
   @Test
@@ -117,6 +121,34 @@ class FieldMapTest {
     }
   }
 
+  @Test
+  void nativeSearchUsesTheDeployedMapAndRealObstacleUpdates() {
+    var map = NavigationFixture.practice();
+    var finder = map.pathfinder();
+    var start = new Translation2d(-1.65, 2.30);
+    var corner = new Translation2d(-1.95, 2.30);
+    var end = new Translation2d(-2.35, 2.30);
+    var limits = new PathConstraints(2, 3, 4);
+    assertSame(GridPathfinder.class, finder.getClass());
+    assertTrue(finder.useLineOfSightHandoffs(corner));
+    finder.setStartPosition(start);
+    finder.setGoalPosition(end);
+    var direct = finder.getCurrentPath(limits, Rotation2d.ZERO);
+    assertEquals(2, direct.nodes().size());
+    assertFalse(finder.isNewPathAvailable());
+    assertTrue(map.isSegmentFree(start, end));
+
+    finder.setDynamicObstacles(List.of(new Pair<>(corner, corner)), start);
+    assertTrue(finder.isNewPathAvailable());
+    assertFalse(map.isSegmentFree(start, end));
+    var bypass = finder.getCurrentPath(limits, Rotation2d.ZERO);
+    assertTrue(bypass.nodes().size() > 2);
+    assertEquals(end, bypass.nodes().getLast().waypoint().position());
+    finder.setDynamicObstacles(List.of(), start);
+    assertTrue(map.isSegmentFree(start, end));
+    assertEquals(direct.nodes(), finder.getCurrentPath(limits, Rotation2d.ZERO).nodes());
+  }
+
   private static boolean blocked(double x, double y) {
     if (x < -Practice.LENGTH / 2 + .90
         || y < -Practice.WIDTH / 2 + .90
@@ -128,7 +160,16 @@ class FieldMapTest {
       return true;
     }
 
-    for (var post : Obstacles.POSTS) {
+    // 小桩按圆形净空判断。取格内离桩心最近的点，防止只检查格心漏掉擦边。
+    for (double cx : List.of(6.259, 4.259, 2.259)) {
+      double dx = Math.clamp(cx, x, x + GRID) - cx;
+      double dy = Math.clamp(-.9785, y, y + GRID) + .9785;
+      if (Math.hypot(dx, dy) < .12 + .6364 + .05) {
+        return true;
+      }
+    }
+
+    for (var post : List.of(Obstacles.NORTH, Obstacles.SOUTH, Obstacles.LAST)) {
       if (overlaps(
           x,
           y,
@@ -188,11 +229,11 @@ class FieldMapTest {
     assertFalse(map.isSegmentFree(red, blue));
     assertTrue(map.isSegmentFree(blue, blue));
 
-    // 中央岛最外层占用格的右上角是 (1.3, 2.1)。
-    var corner = new Translation2d(1.4, 2);
-    assertFalse(map.isSegmentFree(corner, new Translation2d(1.2, 2.2)));
-    assertFalse(map.isSegmentFree(new Translation2d(1.2, 2.2), corner));
-    assertTrue(map.isSegmentFree(corner, new Translation2d(1.2, 2.21)));
+    // 中央岛最外层占用格的右上角是 (1.3, 1.95)。
+    var corner = new Translation2d(1.4, 1.85);
+    assertFalse(map.isSegmentFree(corner, new Translation2d(1.2, 2.05)));
+    assertFalse(map.isSegmentFree(new Translation2d(1.2, 2.05), corner));
+    assertTrue(map.isSegmentFree(corner, new Translation2d(1.2, 2.06)));
     assertTrue(
         map.isSegmentFree(new Translation2d(3.259, 2.5215), new Translation2d(-6.941, 2.5215)));
     assertTrue(
@@ -283,7 +324,7 @@ class FieldMapTest {
   void editedDeploymentIsRejectedEvenWhenItsSizeAndShapeMatch(@TempDir Path dir)
       throws IOException {
     var json = JsonParser.parseString(Files.readString(file("practice"))).getAsJsonObject();
-    json.getAsJsonArray("grid").get(20).getAsJsonArray().set(41, JsonParser.parseString("false"));
+    json.getAsJsonArray("grid").get(40).getAsJsonArray().set(83, JsonParser.parseString("false"));
     var path = Files.writeString(dir.resolve("navgrid.json"), json.toString());
     var inputs = new MapInputsAutoLogged();
     inputs.read("practice", path);

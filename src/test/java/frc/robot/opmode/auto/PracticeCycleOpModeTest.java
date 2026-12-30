@@ -47,11 +47,11 @@ class PracticeCycleOpModeTest {
   }
 
   @Test
-  void onlyBluePracticeAwayFromFmsCanRun() {
+  void eitherKnownAllianceCanPracticeAwayFromFms() {
     var field = FieldDefinition.PRACTICE;
     var blue = Optional.of(Alliance.BLUE);
     assertFalse(PracticeCycleOpMode.canPractice(field, Optional.empty()));
-    assertFalse(PracticeCycleOpMode.canPractice(field, Optional.of(Alliance.RED)));
+    assertTrue(PracticeCycleOpMode.canPractice(field, Optional.of(Alliance.RED)));
     assertFalse(PracticeCycleOpMode.canPractice(FieldDefinition.REBUILT, blue));
     assertTrue(PracticeCycleOpMode.canPractice(field, blue));
     try {

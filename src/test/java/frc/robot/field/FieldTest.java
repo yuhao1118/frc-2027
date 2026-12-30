@@ -10,30 +10,8 @@ import org.junit.jupiter.api.Test;
 import org.wpilib.driverstation.Alliance;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Translation2d;
 
 class FieldTest {
-  @Test
-  void segmentDistanceClampsProjectionAndHandlesMillimeterSegments() {
-    var start = new Translation2d(0, 0);
-    var end = new Translation2d(2, 0);
-
-    assertEquals(
-        1, FieldNavigationGrid.distanceToSegment(new Translation2d(1, 1), start, end), 1e-12);
-    assertEquals(
-        1, FieldNavigationGrid.distanceToSegment(new Translation2d(3, 0), start, end), 1e-12);
-
-    var point = new Translation2d(1, 0);
-
-    assertEquals(1, FieldNavigationGrid.distanceToSegment(point, start, start), 1e-12);
-    assertEquals(
-        1, FieldNavigationGrid.distanceToSegment(point, start, new Translation2d(.001, 0)), 1e-12);
-    assertEquals(
-        .998,
-        FieldNavigationGrid.distanceToSegment(point, start, new Translation2d(.002, 0)),
-        1e-12);
-  }
-
   @Test
   void alignmentPoseMovesToRedSideAndBack() {
     assertEquals(new Pose2d(5.259, 1.0215, Rotation2d.PI), FieldConstants.ALIGNMENT_POSE);
