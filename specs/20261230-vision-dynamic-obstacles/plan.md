@@ -48,7 +48,7 @@ public void updateInputs() {
 
 ## 2. 第二辆车怎样进入相机
 
-- 训练场在 `pathfind-auto` 下加 `-Pcondition=avoid`。沿用 `WorldOptions.impactTrial()` 和 `WorldAssembly.build`，给 `ImpactCar.Trial` 加一条独立的定时动作。两车用同一 `world.step()`，对方有自己的轮子、电池和碰撞体。只改变初始摆位和速度请求，不写车身位姿。已有碰撞工况仍用于验证撞后恢复。
+- 训练场在 `pathfind-auto` 下加 `-Pcondition=avoid`。沿用 `WorldOptions.impactTrial()` 和 `WorldAssembly.build`，给 `ImpactCar.Trial` 加一条独立的定时动作。两车用同一 `world.step()`，对方有自己的轮子、电池和碰撞体。只改变初始摆位和速度请求，不写车身位姿。无检测源的 `crossing` 仍验证撞后恢复。按本车通过横穿线的实测时间差，将试验车驱动窗口整体提前 0.4 s，保持两车摆位、试验车速度和驱动时长不变。
 - 增加可选的 PhotonVision 检测相机角色，训练时追加 `robot-front`，机位初值为车心前 0.25 m、高 0.50 m，水平朝前。沿用 960×720、30 FPS、60 ms 平均延迟和原种子分配。只在新工况装配，原三台的顺序、名称、噪声和视频开关不变。由桌面启动端根据已验证的选项选择是否装这台镜头，机器人装配只认设备配置。实车默认不装，明确配置后读取相同的 PhotonVision 物体检测管线，不在运行中切换标签管线。
 - `CombatASimulation.beforeInputs` 取 `current.last()`。本车用 `last.pose()`，另一辆用 `PhysicsLoop.Sample.pose(last.impact().car())`。在模拟设备层按与官方本车历史相同的单调时钟，在调用 `VisionSystemSim.update` 前记录同批对方姿态。只为运动目标使用 WPILib `TimeInterpolatableBuffer<Pose3d>`，覆盖相机延迟，核对首末样本范围。无需自写插值器、曝光调度或延迟队列。
 - 复用 [ExposureCamera.process](../../simulation/devices/photonvision/ExposureCamera.java) 已求得的 `projectedAt`。仅检测镜头从这份历史取同曝光的对方姿态，将原点沿车体 Z 轴抬到保险杠中高，用实体 `bumper.length()/width()/thickness()` 建 `TargetModel`。用四参数 `VisionTargetSim(pose, model, classId, confidence)`，明确浮点置信度。检测镜头给 `super.process` 的列表只含物体，遮挡、缺样或越界时给空列表。标签镜头仍只看标签。不把当前对方位置塞进所有镜头的共享目标集合。
