@@ -4,9 +4,7 @@ package frc.robot.pathplanning;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
-import com.pathplanner.lib.path.PathPlannerPath.ConditionTransition;
 import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
 import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import com.pathplanner.lib.path.Waypoint;
@@ -25,29 +23,6 @@ import org.wpilib.tunable.MockTunableBackend;
 import org.wpilib.tunable.TunableRegistry;
 
 class PathPlannerBridgeTest {
-  @Test
-  void waypointConstraintsDoNotSlowCornersOrSkipRevisits() {
-    var model = new PathConstraints(4, 10, 12);
-    var requested = new PathConstraints(1.3, 3, 5);
-    var handoff = new DistanceTransition(.20);
-    var start = Waypoint.pose(Translation2d.ZERO, Rotation2d.ZERO, model);
-    var corner = Waypoint.pose(new Translation2d(1, 1), Rotation2d.ZERO, model);
-    var end = Waypoint.pose(new Translation2d(2, 0), Rotation2d.ZERO, model);
-    var outbound = PathPlannerPath.fromWaypoints(List.of(start, corner, end));
-    var inbound = PathPlannerPath.fromWaypoints(List.of(end, corner, start));
-    var path = PathPlannerBridge.appendSegment(null, outbound.nodes(), 1, requested, handoff);
-    PathPlannerBridge.appendSegment(path, inbound.nodes(), 2, requested, handoff);
-    var route = path.build();
-
-    assertEquals(4, route.nodes().size());
-    assertEquals(model, route.root().waypoint().constraints());
-    assertEquals(requested, route.node("visit-1").waypoint().constraints());
-    assertEquals(handoff, route.outgoing(route.root().id()).getFirst().transition());
-    var condition = new ConditionTransition(PathPlannerBridge.AT_WAYPOINT);
-    assertEquals(condition, route.outgoing("visit-1").getFirst().transition());
-    assertEquals(start.position(), route.node("visit-2").waypoint().position());
-  }
-
   @Test
   void eachRobotOwnsItsModelAndLimits() {
     assertTrue(HAL.initialize());

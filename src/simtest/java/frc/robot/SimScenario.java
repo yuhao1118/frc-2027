@@ -152,10 +152,10 @@ record SimScenario(
               List.of(r -> PathfindChecks.threePost(r, 1)),
               Exercise.THREE_POST),
           new SimScenario(
-              "pathfind-plan-cancel",
-              "三桩准备时禁用，不应发速",
-              PathfindScenarios::cancelPlanning,
-              List.of(PathfindChecks::cancelledPlanning),
+              "pathfind-follow-cancel",
+              "三桩刚开始跟随就禁用",
+              PathfindScenarios::cancelFollowing,
+              List.of(PathfindChecks::cancelledFollowing),
               Exercise.THREE_POST),
           new SimScenario(
               "pathfind-menu",

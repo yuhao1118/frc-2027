@@ -1,9 +1,10 @@
-// 三桩练习只选必经位姿和本次练习的速度、交接与方向要求。
-// 两个联盟共用固定放线，沿途的绕障拐点由 PathPlanner 根据地图生成。
+// 三桩练习只选必经位姿和本次练习的速度与交接距离。
+// 两方共用固定放线。库先寻路到首点，点间直接跟随。当前点列在仿真撞桩。
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
-import frc.robot.commands.drive.PathfindThroughPoses;
+import frc.robot.commands.drive.FollowPath;
+import frc.robot.commands.drive.PathfindThenFollowPath;
 import frc.robot.field.FieldConstants;
 import frc.robot.opmode.RobotOpMode;
 import java.util.List;
@@ -14,7 +15,7 @@ import org.wpilib.opmode.Autonomous;
 @Autonomous(name = PracticeThreePostOpMode.NAME)
 public final class PracticeThreePostOpMode extends RobotOpMode {
   public static final String NAME = "practice-three-post";
-  private final PathfindThroughPoses command;
+  private final FollowPath command;
 
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);
@@ -41,10 +42,9 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
     var paths = container.pathPlanner();
     var constraints = paths.pathConstraints(1.30);
     command =
-        new PathfindThroughPoses(paths, route, container.now())
+        new PathfindThenFollowPath(paths, route, container.now())
             .withPathConstraints(constraints)
             .withHandoffDistance(.20)
-            .requireForwardMotion()
             .logAs(NAME)
             .onlyWhile(() -> container.alliance().isPresent() && !RobotState.isFMSAttached());
   }

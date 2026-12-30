@@ -1,0 +1,176 @@
+// 用真实 Commands v3 调度单点寻路和连续跟随，运动只替换传感器与轮组 IO。
+// 保留工位停车、途中取消和失准的边界，点间不调用搜索器。
+package frc.robot.commands.drive;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import frc.robot.field.NavigationFixture;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.wpilib.command3.Command;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.util.Pair;
+
+class FollowPathTest extends DriveUtilityFixture {
+  private final Sensors sensors = new Sensors();
+  private final AtomicBoolean permitted = new AtomicBoolean(true);
+  private FollowPath follow;
+  private double time;
+
+  @BeforeEach
+  void setup(@TempDir Path directory) throws IOException {
+    startUtility(sensors);
+    drive.resetPose(Pose2d.ZERO);
+    useGrid(NavigationFixture.open(directory));
+    follow =
+        new FollowPath(paths, List.of(point(2), point(3)), () -> time)
+            .withPathConstraints(paths.pathConstraints(1.30))
+            .withHandoffDistance(.20)
+            .onlyWhile(permitted::get);
+  }
+
+  private static Pose2d point(double x) {
+    return new Pose2d(x, 0, Rotation2d.ZERO);
+  }
+
+  private void sample(double x, double seconds) {
+    time = seconds;
+    drive.resetPose(point(x));
+    tick();
+  }
+
+  @Test
+  void alternateNavigationAndContinuousMotionInOneCoroutine() {
+    var enter = new PathfindToPose(paths, point(1), () -> time);
+    var next = new PathfindToPose(paths, point(4), () -> time);
+    var task =
+        Command.requiring(drive)
+            .executing(
+                cycle -> {
+                  if (!cycle.await(enter).successful() || !enter.succeeded()) {
+                    return;
+                  }
+                  if (!cycle.await(follow).successful() || !follow.succeeded()) {
+                    return;
+                  }
+                  cycle.await(next);
+                })
+            .named("Two stations");
+    scheduler.schedule(task);
+    tick();
+    sample(1, .5);
+    assertFalse(scheduler.isRunning(follow));
+    sample(1, .61);
+    assertTrue(enter.succeeded());
+    assertTrue(scheduler.isRunning(follow));
+    sensors.odometry.measuredVelocity.vx = .6;
+    sample(2, 1.5);
+    assertTrue(sensors.odometry.requestedVelocity.vx > 0);
+    assertTrue(scheduler.isRunning(follow));
+    sensors.odometry.measuredVelocity.vx = 0;
+    sample(3, 2.5);
+    assertFalse(scheduler.isRunning(next));
+    sample(3, 2.61);
+    assertTrue(follow.succeeded());
+    assertTrue(scheduler.isRunning(next));
+    sample(4, 3.5);
+    sample(4, 3.61);
+    assertTrue(next.succeeded());
+    assertFalse(scheduler.isScheduledOrRunning(task));
+    assertTrue(sensors.odometry.stopped);
+  }
+
+  @Test
+  void nativeApproachOnlyConfirmsParkingAtTheLastWaypoint() {
+    var joined = new PathfindThenFollowPath(paths, List.of(point(1), point(2)), () -> time);
+    scheduler.schedule(joined);
+    tick();
+    sample(1, 1);
+    sample(1, 1.2);
+    assertTrue(scheduler.isRunning(joined));
+    assertFalse(joined.succeeded());
+    sample(2, 2);
+    sample(2, 2.11);
+    assertTrue(joined.succeeded());
+    assertTrue(sensors.odometry.stopped);
+  }
+
+  @Test
+  void unreachableEntranceCannotSucceedEvenWhenAlreadyAtTheEnd() {
+    var wall = new Pair<>(new Translation2d(.4, -4), new Translation2d(.6, 4));
+    paths.grid().pathfinder().setDynamicObstacles(List.of(wall), Translation2d.ZERO);
+    var joined = new PathfindThenFollowPath(paths, List.of(point(1), point(0)), () -> time);
+    scheduler.schedule(joined);
+    tick();
+    sample(0, .11);
+    assertFalse(scheduler.isScheduledOrRunning(joined));
+    assertFalse(joined.succeeded());
+    assertTrue(sensors.odometry.stopped);
+    assertEquals(0, sensors.odometry.movingWrites);
+  }
+
+  @Test
+  void passageDoesNotConsumePendingGridUpdates() {
+    var finder = paths.grid().pathfinder();
+    finder.setStartPosition(Translation2d.ZERO);
+    finder.setGoalPosition(point(4).getTranslation());
+    scheduler.schedule(follow);
+    tick();
+    sample(2, 1);
+    assertTrue(finder.isNewPathAvailable());
+    assertFalse(follow.succeeded());
+    assertTrue(sensors.odometry.requestedVelocity.vx > 0);
+    scheduler.cancel(follow);
+    assertTrue(sensors.odometry.stopped);
+    assertFalse(follow.succeeded());
+  }
+
+  @Test
+  void missingPermissionOrPositionStopsWithoutSuccess() {
+    scheduler.schedule(follow);
+    tick();
+    permitted.set(false);
+    tick();
+    assertTrue(sensors.odometry.stopped);
+    assertFalse(follow.succeeded());
+    permitted.set(true);
+    scheduler.schedule(follow);
+    tick();
+    sensors.odometry.connected = false;
+    tick();
+    assertTrue(sensors.odometry.stopped);
+    assertFalse(follow.succeeded());
+  }
+
+  @Test
+  void rollingPastTheEndDoesNotAuthorizeTheNextAction() {
+    scheduler.schedule(follow);
+    tick();
+    sample(2, 1);
+    sample(3, 2);
+    sample(3.04, 2.05);
+    sample(3.04, 4.1);
+    assertTrue(sensors.odometry.stopped);
+    assertFalse(follow.succeeded());
+  }
+
+  @Test
+  void rejectAnEmptyRouteOrBlockedWaypointBeforeDriving() {
+    assertThrows(
+        IllegalArgumentException.class, () -> new FollowPath(paths, List.of(), () -> time));
+    var obstacle = new Pair<>(new Translation2d(1.9, -.1), new Translation2d(2.1, .1));
+    paths.grid().pathfinder().setDynamicObstacles(List.of(obstacle), Translation2d.ZERO);
+    scheduler.schedule(follow);
+    tick();
+    assertEquals(0, sensors.odometry.velocityWrites);
+    assertTrue(sensors.odometry.stopped);
+    assertFalse(follow.succeeded());
+  }
+}

@@ -1,5 +1,5 @@
 // 按实体放线核对四场的具名位置、车头和两个端点偏置。
-// 三桩顺序用整车场景独立核对，绕行拐点由地图决定。
+// 三桩顺序用整车场景独立核对，点间直线另查现有栅格。
 package frc.robot.opmode.auto;
 
 import static org.junit.jupiter.api.Assertions.*;

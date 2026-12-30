@@ -137,10 +137,10 @@ public final class PathfindScenarios {
     s.enable();
   }
 
-  public static void cancelPlanning(SimSession s, PoseState pose) {
+  public static void cancelFollowing(SimSession s, PoseState pose) {
     startThreePost(s, pose, Station.BLUE);
-    s.waitFor("正在分段搜索", () -> s.output("Pathfinding/Stage").equals("PLANNING"));
-    s.hold("在搜索途中禁用", CENTER, .04);
+    s.waitFor("正在跟随点列", () -> s.output("Pathfinding/Stage").equals("FOLLOWING"));
+    s.hold("跟随启动后禁用", CENTER, .04);
   }
 
   public static void threePost(SimSession s, PoseState pose, Station station) {
@@ -154,9 +154,9 @@ public final class PathfindScenarios {
     var start = WorldOptions.read(Exercise.THREE_POST).initialPose();
     startThreePost(s, pose, Station.BLUE);
     s.waitFor(
-        "第八点后正在转向",
+        "跟随时正在转向",
         () ->
-            s.integer("Pathfinding/Passed") >= 8
+            pose.getPose().getTranslation().getDistance(start.getTranslation()) > .25
                 && s.output("Pathfinding/Stage").equals("FOLLOWING")
                 && Math.abs(pose.getPose().getRotation().minus(start.getRotation()).getDegrees())
                     >= 10,

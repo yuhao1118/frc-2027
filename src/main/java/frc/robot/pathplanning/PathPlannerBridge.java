@@ -1,35 +1,31 @@
-// 用本车模型和本趟增益创建 PathPlanner 跟随器。
-// 三种追点命令共用同一份底盘和场地。每趟的目标、搜索、跟随和停车由命令负责。
+// 用本车实测输入和轮组输出装配原生 Commands v3。
+// 直接对位读跟随速度。自动路径的四轮目标和轮力已经由库生成。
 package frc.robot.pathplanning;
 
 import com.pathplanner.lib.commandsv3.AutoBindings;
+import com.pathplanner.lib.commandsv3.PathPlannerCommands;
 import com.pathplanner.lib.config.PIDConstants;
 import com.pathplanner.lib.config.PathFollowerGains;
+import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.controllers.PathFollower;
-import com.pathplanner.lib.path.PathBuilder;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
-import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
 import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
-import com.pathplanner.lib.path.PathPlannerPath.PathNode;
 import frc.robot.Constants;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
-import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
 import org.wpilib.tunable.TunableDouble;
 import org.wpilib.tunable.Tunables;
 
 public final class PathPlannerBridge implements AutoCloseable {
-  public static final String AT_WAYPOINT = "atWaypoint";
   public static final EndTolerance FOLLOWER_TOLERANCE = new EndTolerance(.005, Math.toRadians(1.5));
 
-  // 转弯时要同时改变轮速与舵角。仿真绕障用保守制动预算，实车待复核。
-  private static final double FOLLOWER_BRAKING_MPS2 = 4.0;
-  private final AutoBindings noEvents = new AutoBindings();
+  private final AutoBindings bindings = new AutoBindings();
   private final Drive drive;
   private final PoseState poseState;
   private final Field field;
@@ -113,45 +109,29 @@ public final class PathPlannerBridge implements AutoCloseable {
             new PIDConstants(heading, 0, 0)));
   }
 
-  /** 各次搜索的节点编号从零开始。按到访次序区分同一位置，直接追加到原生图。 */
-  public static PathBuilder appendSegment(
-      PathBuilder path,
-      List<PathNode> nodes,
-      int visit,
-      PathConstraints constraints,
-      DistanceTransition handoff) {
-    // 相邻段共用一个端点。原地转向只有一个节点，仍要保留它。
-    int first = Math.min(1, nodes.size() - 1);
-    for (int i = first; i < nodes.size(); i++) {
-      var point = nodes.get(i);
-      PathNode node;
-      if (i == nodes.size() - 1) {
-        node =
-            new PathNode("visit-" + visit, point.waypoint(), FOLLOWER_TOLERANCE)
-                .withConstraints(constraints);
-      } else {
-        String corner = "corner-" + visit + "-" + i;
-        node = new PathNode(corner, point.waypoint(), point.endTolerance());
-      }
-
-      if (path == null) {
-        path = PathPlannerPath.startAt(node);
-        continue;
-      }
-      path.withWaypoint(node);
-      // 条件属于刚连上的边。只有离开上一个必经点才要检查实测到位。
-      if (i == first) {
-        path.withCondition(AT_WAYPOINT);
-      } else if (handoff != null) {
-        path.withHandoffDistance(handoff.meters());
-      }
-    }
-    return path;
+  /** 每趟读取调参后的增益，原生 Motion 独占轮组生成和路径跟随。 */
+  public PathPlannerCommands commands(PathFollowerGains gains, BooleanSupplier allowed) {
+    var config =
+        SwerveDriveConfig.builder(drive.robotConfig())
+            .odometry(poseState::getPose, drive::resetPose)
+            .robotRelativeSpeeds(poseState::getVelocity)
+            .moduleVelocities(drive::moduleVelocities)
+            .output(
+                setpoint -> {
+                  // 子命令可能在外层取消后才发出最后一次轮组请求，不能覆盖停车或接管。
+                  if (allowed.getAsBoolean()) {
+                    drive.runSetpoint(setpoint);
+                  }
+                })
+            .maxSteerVelocity(drive.driveModel().maxSteerRate())
+            .loopPeriod(Constants.LOOP_PERIOD_SECONDS)
+            .followerGains(gains)
+            .build();
+    return new PathPlannerCommands(config, bindings, drive);
   }
 
-  /** 三种追点命令共用本车实测初态、制动能力和轮组参数。路径、条件与事件由调用者决定。 */
-  public PathFollower newFollower(
-      PathPlannerPath path, PathFollowerGains gains, AutoBindings bindings) {
+  /** 按住对位还需按手柄限加速度，直接取跟随器的车体速度。 */
+  public PathFollower newFollower(PathPlannerPath path, PathFollowerGains gains) {
     var robotConfig = drive.robotConfig();
     return new PathFollower(
         path,
@@ -161,13 +141,9 @@ public final class PathPlannerBridge implements AutoCloseable {
         bindings.pathEvents(),
         gains,
         Constants.LOOP_PERIOD_SECONDS,
-        Math.min(FOLLOWER_BRAKING_MPS2, robotConfig.maxBrakingAcceleration()),
+        robotConfig.maxBrakingAcceleration(),
         robotConfig.moduleConfig,
         drive.driveModel().maxSteerRate());
-  }
-
-  public PathFollower newFollower(PathPlannerPath path, PathFollowerGains gains) {
-    return newFollower(path, gains, noEvents);
   }
 
   @Override

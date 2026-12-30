@@ -131,12 +131,10 @@ class PathfindToPoseTest extends DriveUtilityFixture {
   }
 
   @Test
-  void removingAnObstacleResubmitsOriginalRequestBeforeStability() {
+  void clearingTheGoalDuringMotionUsesTheOriginalRequest() {
     var neighbor = occupyGoal();
     start();
-    sample(neighbor, .5);
-    sample(neighbor, .59);
-    grid.pathfinder().setDynamicObstacles(List.of(), neighbor.getTranslation());
+    grid.pathfinder().setDynamicObstacles(List.of(), START.getTranslation());
     assertTrue(grid.pathfinder().isNewPathAvailable());
     sample(neighbor, .61);
     assertFalse(grid.pathfinder().isNewPathAvailable());
@@ -148,18 +146,14 @@ class PathfindToPoseTest extends DriveUtilityFixture {
   }
 
   @Test
-  void resolvingBackToOriginalPointDoesNotResetTheTerminalDeadline() {
+  void clearingTheGoalAfterNativeStopDoesNotLaunchAnotherSearch() {
     var neighbor = occupyGoal();
     start();
     sample(neighbor, .5);
     grid.pathfinder().setDynamicObstacles(List.of(), neighbor.getTranslation());
-    sample(neighbor, .59);
-    sample(GOAL, .61);
-    assertFalse(command.succeeded());
-    sample(new Pose2d(-4.03, -2, GOAL.getRotation()), .69);
-    sample(GOAL, 2.45);
-    sample(GOAL, 2.5);
-    stopped(false);
+    sample(neighbor, .61);
+    stopped(true);
+    assertTrue(grid.pathfinder().isNewPathAvailable());
   }
 
   @Test
@@ -171,7 +165,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     drive.resetPose(new Pose2d(-4.4, -2, Rotation2d.ZERO));
     start();
     stopped(false);
-    assertEquals(0, sensors.odometry.velocityWrites);
+    assertEquals(0, sensors.odometry.movingWrites);
   }
 
   @Test
@@ -180,7 +174,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     grid.pathfinder().setDynamicObstacles(List.of(wall), START.getTranslation());
     start();
     stopped(false);
-    assertEquals(0, sensors.odometry.velocityWrites);
+    assertEquals(0, sensors.odometry.movingWrites);
   }
 
   @Test
@@ -198,13 +192,13 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     start();
     assertTrue(scheduler.isRunning(command));
     assertFalse(command.succeeded());
-    int writes = sensors.odometry.velocityWrites;
+    int writes = sensors.odometry.movingWrites;
     try {
       DriverStationSim.setEStop(true);
       DriverStationSim.notifyNewData();
       tick();
       stopped(false);
-      assertEquals(writes, sensors.odometry.velocityWrites);
+      assertEquals(writes, sensors.odometry.movingWrites);
     } finally {
       DriverStationSim.setEStop(false);
       DriverStationSim.notifyNewData();
@@ -218,15 +212,19 @@ class PathfindToPoseTest extends DriveUtilityFixture {
       start();
       stopped(false);
     }
-    assertEquals(0, sensors.odometry.velocityWrites);
+    assertEquals(0, sensors.odometry.movingWrites);
   }
 
   @Test
-  void changingCellsDoesNotRestartTheTwoSecondClock() {
+  void noMeasuredMotionForTwoSecondsStopsTheCommand() {
     start();
-    sample(new Pose2d(-5.3, -1.7, Rotation2d.ZERO), 1.999);
+    for (int i = 0; i < 195; i++) {
+      tick();
+    }
     assertTrue(scheduler.isRunning(command));
-    sample(START, 2);
+    for (int i = 0; i < 10; i++) {
+      tick();
+    }
     stopped(false);
   }
 
@@ -289,7 +287,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     }
     assertTrue(sensors.odometry.requestedVelocity.omega > 0);
     assertEquals(0, sensors.odometry.requestedVelocity.vx, 1e-8);
-    int writes = sensors.odometry.velocityWrites;
+    int writes = sensors.odometry.movingWrites;
     override.set(true);
     tick();
     stopped(false);
@@ -297,7 +295,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     permitted.set(false);
     start();
     stopped(false);
-    assertEquals(writes, sensors.odometry.velocityWrites);
+    assertEquals(writes, sensors.odometry.movingWrites);
   }
 
   @Test
@@ -308,10 +306,10 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     sensors.odometry.measuredVelocity.vx = 0;
     start();
     assertTrue(scheduler.isRunning(command));
-    int writes = sensors.odometry.velocityWrites;
+    int writes = sensors.odometry.movingWrites;
     sensors.odometry.connected = false;
     tick();
     stopped(false);
-    assertEquals(writes, sensors.odometry.velocityWrites);
+    assertEquals(writes, sensors.odometry.movingWrites);
   }
 }
