@@ -29,7 +29,7 @@ public abstract class ResponseOpModes extends RobotOpMode {
             maneuver,
             container.drive(),
             container.poseState(),
-            container.navigationGrid()::isSegmentFree,
+            container.pathPlanner().grid()::isSegmentFree,
             container.now());
     Scheduler.getDefault().schedule(response);
   }

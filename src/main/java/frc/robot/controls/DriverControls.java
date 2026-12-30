@@ -124,17 +124,18 @@ public final class DriverControls {
     }
 
     // Back 与其他辅助冲突，或松开 Back 后仍按着其他辅助，都要等全部松开。
-    if (pathfindHeld() || active == Assist.PATHFIND) {
-      if (alignmentHeld()) {
-        suppressAssist();
-        return;
-      }
+    boolean backHeld = pathfindHeld();
+    if ((backHeld || active == Assist.PATHFIND) && alignmentHeld()) {
+      suppressAssist();
+      return;
+    }
 
+    // 按优先级选一个辅助。松开高优先级按键，不能自动接续低优先级动作。
+    if (backHeld) {
       active = Assist.PATHFIND;
       return;
     }
 
-    // 优先级从高到低。松开高优先级按键，不能自动接续低优先级动作。
     if (poseAlignHeld()) {
       active = Assist.POSE;
       return;

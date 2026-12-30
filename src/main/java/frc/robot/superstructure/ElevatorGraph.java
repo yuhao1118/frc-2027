@@ -9,27 +9,15 @@ import org.wpilib.command3.StateMachine;
 import org.wpilib.command3.StateMachine.State;
 
 /** 电梯流程：等待请求，去上位或下位，完成后回到等待。 */
-final class ElevatorGraph {
-  private final Elevator elevator;
-  private final ElevatorContext context;
-
-  // 根图：进入状态时由它记录状态名。
-  private final Superstructure root;
-
-  ElevatorGraph(Elevator elevator, ElevatorContext context, Superstructure root) {
-    this.elevator = elevator;
-    this.context = context;
-    this.root = root;
-  }
-
+record ElevatorGraph(Elevator elevator, ElevatorContext context, Superstructure root) {
   /** 把这条流程加进根图：声明状态、故障转移和业务转移，返回流程的入口状态。 */
   State addTo(StateMachine machine, State stopped) {
     // 1. 状态：每个状态一个命令，命令直接用电梯的基础命令组成。
     // 等待请求：保持当前位置，来了请求就结束。
     State idle =
         machine.addState(elevator.hold().until(context::hasPending).named("Superstructure/IDLE"));
-    State moveToUpper = machine.addState(elevator.moveTo(SuperstructureConstants.UPPER_METERS));
-    State moveToLower = machine.addState(elevator.moveTo(SuperstructureConstants.LOWER_METERS));
+    State moveToUpper = machine.addState(elevator.moveTo(Goal.UPPER.meters));
+    State moveToLower = machine.addState(elevator.moveTo(Goal.LOWER.meters));
 
     idle.onEnter(() -> root.enterState("IDLE"));
     moveToUpper.onEnter(() -> root.enterState("MOVE_UPPER"));
@@ -50,10 +38,11 @@ final class ElevatorGraph {
           if (elevator.inFault()) {
             return stopped;
           }
-          if (context.current() == null || context.current().isFinished()) {
+          var action = context.current();
+          if (action == null || action.isFinished()) {
             return idle;
           }
-          if (context.current().goal == Goal.UPPER) {
+          if (action.goal == Goal.UPPER) {
             return moveToUpper;
           }
 

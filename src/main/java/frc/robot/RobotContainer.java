@@ -5,8 +5,9 @@ package frc.robot;
 
 import frc.robot.Constants.Mode;
 import frc.robot.controls.ControlBindings;
-import frc.robot.controls.ControlsAssembly;
 import frc.robot.controls.DriverControls;
+import frc.robot.controls.DriverIO;
+import frc.robot.controls.DriverIOGamepad;
 import frc.robot.field.FieldAssembly;
 import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldNavigationGrid;
@@ -82,6 +83,33 @@ public final class RobotContainer implements AutoCloseable {
     return services.getFirst().get();
   }
 
+  record Configs(
+      Mode mode,
+      DriveConfig drive,
+      VisionConfig vision,
+      LightsConfig lights,
+      ElevatorConfig elevator) {
+
+    // 实车按代号选配置。SIM 和 REPLAY 共用 CombatA 的双电压基线。
+    static Configs forMode(Mode mode) {
+      if (mode == Mode.COMBAT_B) {
+        return new Configs(
+            mode,
+            DriveConfig.combatB(),
+            VisionConfig.combatB(),
+            LightsConfig.combatB(),
+            ElevatorConfig.combatB());
+      }
+
+      return new Configs(
+          mode,
+          DriveConfig.combatA(),
+          VisionConfig.combatA(),
+          LightsConfig.combatA(),
+          ElevatorConfig.combatA());
+    }
+  }
+
   /** 已装配的模块。生产由各模块的 Assembly 按运行模式创建，测试用替身 IO 创建。 */
   public record Modules(
       Drive drive,
@@ -114,7 +142,6 @@ public final class RobotContainer implements AutoCloseable {
   private final RobotComponentState robotComponentState;
 
   private final PathPlannerBridge pathPlanner;
-  private final FieldNavigationGrid grid;
   private final GamePieceState gamePieceState;
 
   /** 唯一的构造器：连接各模块的依赖，安装常驻灯效、绑定与寻路入口。 */
@@ -150,22 +177,17 @@ public final class RobotContainer implements AutoCloseable {
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
-    grid = modules.grid();
     pathPlanner =
-        new PathPlannerBridge(drive, poseState, modules.obstacles(), modules.field(), grid);
+        new PathPlannerBridge(
+            drive, poseState, modules.obstacles(), modules.field(), modules.grid());
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(this);
   }
 
   /** 生产装配：按运行模式调用各模块的 Assembly，再交给构造器连接。 */
-  public static RobotContainer create(
-      Mode mode,
-      DriveConfig driveConfig,
-      VisionConfig visionConfig,
-      LightsConfig lightsConfig,
-      ElevatorConfig elevatorConfig,
-      FieldAssembly layout) {
+  static RobotContainer create(Configs configs, FieldAssembly layout) {
+    var mode = configs.mode();
     // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
     var poseState = new PoseState(Timer::getTimestamp);
     var obstacles = new ObstacleState();
@@ -186,19 +208,32 @@ public final class RobotContainer implements AutoCloseable {
     try {
       var chassis =
           DriveAssembly.create(
-              mode, driveConfig, Timer::getTimestamp, poseState, powerState, limitWriter);
+              mode, configs.drive(), Timer::getTimestamp, poseState, powerState, limitWriter);
       drive = chassis.drive();
 
       var cameras =
           VisionAssembly.create(
-              mode, visionConfig, layout.field(), drive, poseState, obstacles, Timer::getTimestamp);
+              mode,
+              configs.vision(),
+              layout.field(),
+              drive,
+              poseState,
+              obstacles,
+              Timer::getTimestamp);
       vision = cameras.vision();
-      lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
-      var controls = ControlsAssembly.create(mode, ALLIANCE);
+      lights = LightsAssembly.create(mode, configs.lights(), Timer::getTimestamp);
+
+      DriverIO driverIO;
+      if (mode == Mode.REPLAY) {
+        driverIO = new DriverIO() {};
+      } else {
+        driverIO = new DriverIOGamepad(0);
+      }
+      var controls = new DriverControls(driverIO, ALLIANCE);
 
       var lift =
           ElevatorAssembly.create(
-              mode, elevatorConfig, RobotState::isEnabled, powerState, limitWriter);
+              mode, configs.elevator(), RobotState::isEnabled, powerState, limitWriter);
       elevator = lift.elevator();
       power = PowerAssembly.createIO(mode);
 
@@ -257,16 +292,8 @@ public final class RobotContainer implements AutoCloseable {
     return fieldDefinition;
   }
 
-  public FieldNavigationGrid navigationGrid() {
-    return grid;
-  }
-
   public Drive drive() {
     return drive;
-  }
-
-  public Vision vision() {
-    return vision;
   }
 
   public Lights lights() {
@@ -275,10 +302,6 @@ public final class RobotContainer implements AutoCloseable {
 
   public DriverControls controls() {
     return controls;
-  }
-
-  public Elevator elevator() {
-    return elevator;
   }
 
   public Superstructure superstructure() {

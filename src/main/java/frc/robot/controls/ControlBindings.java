@@ -15,7 +15,6 @@ import frc.robot.field.FieldConstants;
 import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldTransforms;
 import frc.robot.opmode.auto.PracticeNavigateToGoalOpMode;
-import frc.robot.subsystems.lights.Lights.Task;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Trigger;
@@ -72,7 +71,7 @@ public final class ControlBindings {
       }
     }
 
-    if (robot.navigationGrid().ready()) {
+    if (robot.pathPlanner().grid().ready()) {
       controls.enablePathfind();
       var goal = FieldConstants.goal(robot.fieldDefinition());
       var path =
@@ -115,24 +114,21 @@ public final class ControlBindings {
               var target =
                   FieldTransforms.forAlliance(
                       FieldConstants.ALIGNMENT_POSE, robot.fieldDefinition(), alliance.get());
-              Command command;
-              Task task;
 
               if (mode == Assist.LATERAL) {
-                command =
+                var alongLine =
                     new DirectDriveAlongLine(drive, robot.poseState(), target, robot.now())
                         .withDriverInput(controls::driveRequest);
-                task = lights.headingAssistTask("assist-lateral");
+                var task = lights.headingAssistTask("assist-lateral");
+                coroutine.await(WithLights.decorate(alongLine, lights, task));
               } else {
                 var alignToPose =
                     new DirectDriveToPose(robot.pathPlanner(), target, robot.now())
                         .withApproachMeters(FieldConstants.APPROACH_METERS)
                         .withManualOverride(controls::manualOverride);
-                command = alignToPose;
-                task = lights.alignAssistTask("assist-pose", alignToPose::atGoal);
+                var task = lights.alignAssistTask("assist-pose", alignToPose::atGoal);
+                coroutine.await(WithLights.decorate(alignToPose, lights, task));
               }
-
-              coroutine.await(WithLights.decorate(command, lights, task));
               controls.suppressAssist();
             })
         .named("Align/" + mode.name());

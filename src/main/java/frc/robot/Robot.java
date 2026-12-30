@@ -3,12 +3,9 @@
 package frc.robot;
 
 import com.google.gson.Gson;
-import frc.robot.Constants.Mode;
+import frc.robot.RobotContainer.Configs;
 import frc.robot.field.FieldAssembly;
 import frc.robot.subsystems.drive.DriveConfig;
-import frc.robot.subsystems.elevator.ElevatorConfig;
-import frc.robot.subsystems.lights.LightsConfig;
-import frc.robot.subsystems.vision.VisionConfig;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,43 +32,21 @@ public class Robot extends LoggedOpModeRobot {
 
   public Robot() {
     super(Constants.LOOP_PERIOD_SECONDS);
-    var configs = configsFor(Constants.MODE);
-    recordMetadata(configs);
+    var configs = Configs.forMode(Constants.MODE);
+    recordMetadata(configs.drive());
     configureLogging();
     Logger.start();
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
     Scheduler.getDefault().addEventListener(this::recordEvent);
     var field = FieldAssembly.start(Constants.MODE);
-    container =
-        RobotContainer.create(
-            Constants.MODE, configs.drive, configs.vision, configs.lights, configs.elevator, field);
+    container = RobotContainer.create(configs, field);
   }
 
-  private record Configs(
-      DriveConfig drive, VisionConfig vision, LightsConfig lights, ElevatorConfig elevator) {}
-
-  // 实车按代号选配置。SIM 和 REPLAY 共用 CombatA 的双电压基线。
-  private static Configs configsFor(Mode mode) {
-    if (mode == Mode.COMBAT_B) {
-      return new Configs(
-          DriveConfig.combatB(),
-          VisionConfig.combatB(),
-          LightsConfig.combatB(),
-          ElevatorConfig.combatB());
-    }
-
-    return new Configs(
-        DriveConfig.combatA(),
-        VisionConfig.combatA(),
-        LightsConfig.combatA(),
-        ElevatorConfig.combatA());
-  }
-
-  private void recordMetadata(Configs configs) {
+  private void recordMetadata(DriveConfig drive) {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
-    Logger.recordMetadata("DriveCalibrationVersion", configs.drive.calibrationVersion());
+    Logger.recordMetadata("DriveCalibrationVersion", drive.calibrationVersion());
     Logger.recordMetadata("DriveControl", "drive=Voltage, steer=Voltage");
     Logger.recordMetadata("WPILib", "2027.1-1.0-beta");
     Logger.recordMetadata(

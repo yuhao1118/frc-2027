@@ -1,4 +1,4 @@
-// 按运行模式选择灯效 IO，创建灯效并安装常驻任务。
+// 按运行模式选择灯效 IO，与灯效仲裁共用同一份分区配置。
 // 回放不创建设备；实车代号直接创建真实硬件。
 package frc.robot.subsystems.lights;
 
@@ -7,19 +7,15 @@ import java.util.function.DoubleSupplier;
 
 /** 灯效装配：模式决定 IO，分区仲裁与租期由 Lights 持有。 */
 public final class LightsAssembly {
-  public record Built(Lights lights, LightsIO io) {}
-
   private LightsAssembly() {}
 
-  public static Built create(Mode mode, LightsConfig config, DoubleSupplier clock) {
+  public static Lights create(Mode mode, LightsConfig config, DoubleSupplier clock) {
     LightsIO io =
         switch (mode) {
           case SIM -> new LightsIOSim(config);
           case REPLAY -> new LightsIO() {};
-          case COMBAT_A -> new LightsIOCombatA();
-          case COMBAT_B -> new LightsIOCombatB();
+          case COMBAT_A, COMBAT_B -> new LightsIOCANdle(config);
         };
-    var lights = new Lights(io, config, clock);
-    return new Built(lights, io);
+    return new Lights(io, config, clock);
   }
 }

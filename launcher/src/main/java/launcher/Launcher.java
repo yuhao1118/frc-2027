@@ -84,8 +84,16 @@ public final class Launcher extends ToolkitApp {
     }
   }
 
-  private static final List<Row> ADVANCED_FIELDS =
-      List.of(Row.GRIP, Row.WEAR, Row.CLEARANCE, Row.BATTERY, Row.STREAMS, Row.SEED);
+  // 显示、重置和生成参数共用这张表。EnumMap 按 Row 的声明顺序显示。
+  private static final Map<Row, String> ADVANCED_FIELDS =
+      new EnumMap<>(
+          Map.of(
+              Row.GRIP, "wheelGrip",
+              Row.WEAR, "wheelWearMm",
+              Row.CLEARANCE, "frameClearanceMm",
+              Row.BATTERY, "battery",
+              Row.STREAMS, "frc.sim.vision.streams",
+              Row.SEED, "frc.sim.seed"));
 
   // 只有终端线程处理完结果，才允许再次提交。子进程退出本身不解锁表单。
   private enum State {
@@ -238,10 +246,16 @@ public final class Launcher extends ToolkitApp {
       return;
     }
     switch (row) {
-      case ACTION -> startSelectedJob();
+      case ACTION -> {
+        try {
+          start(createSelectedJob());
+        } catch (IllegalArgumentException error) {
+          notice = error.getMessage();
+        }
+      }
       case ADVANCED -> expanded = !expanded;
       case RESET -> {
-        values.keySet().removeAll(ADVANCED_FIELDS);
+        values.keySet().removeAll(ADVANCED_FIELDS.keySet());
         showPreview();
       }
     }
@@ -322,7 +336,7 @@ public final class Launcher extends ToolkitApp {
     }
     rows.add(Row.ADVANCED);
     if (expanded) {
-      rows.addAll(ADVANCED_FIELDS);
+      rows.addAll(ADVANCED_FIELDS.keySet());
       rows.add(Row.RESET);
     }
     if (!value(Row.WORLD).equals("practice")) {
@@ -358,14 +372,6 @@ public final class Launcher extends ToolkitApp {
     start(Gradle.query());
   }
 
-  private void startSelectedJob() {
-    try {
-      start(createSelectedJob());
-    } catch (IllegalArgumentException error) {
-      notice = error.getMessage();
-    }
-  }
-
   boolean fullBuild() {
     return page == Page.CHECK && value(Row.SCOPE).equals("build");
   }
@@ -392,13 +398,12 @@ public final class Launcher extends ToolkitApp {
 
   Map<String, String> overrides() {
     var result = new HashMap<String, String>();
-    result.put("wheelGrip", value(Row.GRIP));
-    result.put("wheelWearMm", value(Row.WEAR));
-    result.put("frameClearanceMm", value(Row.CLEARANCE));
-    result.put("frc.sim.seed", value(Row.SEED));
-    result.put("battery", value(Row.BATTERY));
-    result.put("frc.sim.vision.streams", value(Row.STREAMS));
-    result.values().removeIf(String::isBlank);
+    for (var field : ADVANCED_FIELDS.entrySet()) {
+      String setting = value(field.getKey());
+      if (!setting.isBlank()) {
+        result.put(field.getValue(), setting);
+      }
+    }
     return result;
   }
 

@@ -10,11 +10,12 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Pose3d;
 
-public record ImpactLog(ChassisSpec chassis) {
+final class ImpactLog {
+  private ImpactLog() {}
+
   private static final String KEY = "Simulation/ImpactCar/";
 
-  public void record(Frame frame) {
-    var pose = Sample.bodyPose(frame.car());
+  static void record(ChassisSpec chassis, Frame frame, Pose3d pose) {
     var velocity = frame.car().fieldVelocity();
 
     Logger.recordOutput(KEY + "Pose", new Pose2d[] {pose.toPose2d()});

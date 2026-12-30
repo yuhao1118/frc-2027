@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.commands.lights.WithLights;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -34,63 +33,61 @@ class LightsTest {
   @Test
   void priorityTiesPartitionsAndExpiredLeaseRestoreBase() {
     // 检查分区覆盖、同优先级排序和过期恢复。
-    for (var p : List.of(LightsConfig.combatA())) {
-      var time = new AtomicReference<>(0.0);
-      var io = new LightsIOSim(p);
+    var config = LightsConfig.combatA();
+    var time = new AtomicReference<>(0.0);
+    var io = new LightsIOSim(config);
 
-      try (var lights = new Lights(io, p, time::get)) {
-        var base =
-            lights.submit(
-                new Lights.Task(
-                    "base",
-                    Set.of(),
-                    0,
-                    Lights.TaskKind.STATIC,
-                    () -> LightEffect.solid(LightColor.WHITE),
-                    () -> 0,
-                    10,
-                    true));
-        var z =
-            lights.submit(
-                Lights.Task.state("z-action", 40, () -> LightEffect.chase(LightColor.AIM)));
-        var a =
-            lights.submit(
-                Lights.Task.state("a-action", 40, () -> LightEffect.chase(LightColor.PROGRESS)));
-        var fault =
-            lights.submit(
-                new Lights.Task(
-                    "fault",
-                    Set.of("onboard"),
-                    100,
-                    Lights.TaskKind.STATE,
-                    () -> LightEffect.blink(LightColor.FAULT, .3),
-                    () -> 0,
-                    .1,
-                    false));
+    try (var lights = new Lights(io, config, time::get)) {
+      var base =
+          lights.submit(
+              new Lights.Task(
+                  "base",
+                  Set.of(),
+                  0,
+                  Lights.TaskKind.STATIC,
+                  () -> LightEffect.solid(LightColor.WHITE),
+                  () -> 0,
+                  10,
+                  true));
+      var actionZ =
+          lights.submit(Lights.Task.state("z-action", 40, () -> LightEffect.chase(LightColor.AIM)));
+      var actionA =
+          lights.submit(
+              Lights.Task.state("a-action", 40, () -> LightEffect.chase(LightColor.PROGRESS)));
+      var fault =
+          lights.submit(
+              new Lights.Task(
+                  "fault",
+                  Set.of("onboard"),
+                  100,
+                  Lights.TaskKind.STATE,
+                  () -> LightEffect.blink(LightColor.FAULT, .3),
+                  () -> 0,
+                  .1,
+                  false));
 
-        assertEquals("fault", lights.winner("onboard"));
-        assertEquals("a-action", lights.winner("left"));
+      assertEquals("fault", lights.winner("onboard"));
+      assertEquals("a-action", lights.winner("left"));
 
-        a.close();
-        assertEquals("z-action", lights.winner("left"));
+      actionA.close();
+      assertEquals("z-action", lights.winner("left"));
 
-        fault.close();
-        z.close();
+      fault.close();
+      actionZ.close();
 
-        assertEquals("base", lights.winner("onboard"));
+      assertEquals("base", lights.winner("onboard"));
 
-        var lease =
-            lights.submit(
-                Lights.Task.state("lease", 80, () -> LightEffect.solid(LightColor.WARNING)));
-        time.set(.2);
-        lights.readInputs();
-        lights.render();
+      var lease =
+          lights.submit(
+              Lights.Task.state("lease", 80, () -> LightEffect.solid(LightColor.WARNING)));
+      time.set(.2);
+      lights.readInputs();
+      lights.render();
 
-        assertEquals("base", lights.winner("right"));
+      assertEquals("base", lights.winner("right"));
 
-        lease.close();
-        base.close();
-      }
+      lease.close();
+      base.close();
     }
   }
 
@@ -98,15 +95,15 @@ class LightsTest {
   @Test
   void progressCanFallFullDoesNotImplyReadyAndAnimationsClearOnTransitionAndReconnect() {
     // 动画转静态后检查槽清理，进度降低不应变成就绪状态。
-    var p = LightsConfig.combatA();
+    var config = LightsConfig.combatA();
     var time = new AtomicReference<>(0.0);
     var progress = new AtomicReference<>(1.0);
     var effect = new AtomicReference<>(LightEffect.chase(LightColor.PROGRESS));
-    var io = new LightsIOSim(p);
+    var io = new LightsIOSim(config);
     var inputs = new LightsIO.LightsIOInputs();
 
-    try (var lights = new Lights(io, p, time::get)) {
-      var h =
+    try (var lights = new Lights(io, config, time::get)) {
+      var handle =
           lights.submit(
               new Lights.Task(
                   "mechanism",
@@ -163,14 +160,14 @@ class LightsTest {
       lights.modeChanged();
       assertEquals("", lights.winner("left"));
 
-      h.close();
+      handle.close();
     }
   }
 
   @Test
   void commandDecoratorReleasesOwnTaskOnCancelWithoutAddingLightsRequirement() {
     // 装饰后保留被包装命令的资源要求；命令运行期间持有灯效任务，取消后释放。
-    var p = LightsConfig.combatA();
+    var config = LightsConfig.combatA();
     var time = new AtomicReference<>(0.0);
     var scheduler = Scheduler.getDefault();
 
@@ -181,7 +178,7 @@ class LightsTest {
     Mechanism mechanism = new Mechanism() {};
     var command = mechanism.run(Coroutine::park).named("decorated");
 
-    try (var lights = new Lights(new LightsIOSim(p), p, time::get)) {
+    try (var lights = new Lights(new LightsIOSim(config), config, time::get)) {
       var decorated =
           WithLights.decorate(
               command,
@@ -204,15 +201,15 @@ class LightsTest {
 
   @Test
   void persistentAllianceAndHealthPrioritySurviveExpiryAndRender() {
-    var p = LightsConfig.combatA();
+    var config = LightsConfig.combatA();
     var time = new AtomicReference<>(0.0);
     var alliance = new AtomicReference<Optional<Alliance>>(Optional.empty());
     var healthy = new AtomicBoolean(false);
     var precise = new AtomicBoolean(false);
-    var io = new LightsIOSim(p);
+    var io = new LightsIOSim(config);
     var inputs = new LightsIO.LightsIOInputs();
 
-    try (var lights = new Lights(io, p, time::get)) {
+    try (var lights = new Lights(io, config, time::get)) {
       lights.installPersistent(alliance::get, healthy::get, precise::get);
       lights.readInputs();
       lights.render();

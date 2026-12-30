@@ -48,7 +48,7 @@
 
 手动入口默认进入[综合训练场](../../simulation/fields/practice/README.md)。按[驾驶布局](../../dashboards/advantagescope/README.md#驾驶训练场)导入 `training.json`。自由驾驶随时可跨区。开局坐标，例如 `-Dfrc.sim.pose=4.259,0.0215,180`，只决定摆位。单点和三桩从[寻路 Auto](../../src/main/deploy/README.md#动态寻路和地图)选择。取消后先开回起点，核实实际车身、车头、预览目标和定位再启动。程序不重置起点。
 
-每年固定障碍可用 `./gradlew run -PsimInput=gui -Pworld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认起点见 [WorldAssembly](../../simulation/robots/combat-a/java/combata/world/WorldAssembly.java)。历年图上的三桩必经点有障碍，升降练习只用于训练场，两者会拒动。2026 单点目标被占，可在原生搜索找到的附近落点停稳。地面斜坡按平面处理。
+每年固定障碍可用 `./gradlew run -PsimInput=gui -Pworld=2025`，年份含 2024、2025、2026，DS 入口同样支持。用[历年布局](../../dashboards/advantagescope/README.md#历年场地)选择对应背景。默认起点见 [WorldOptions](../../simulation/robots/combat-a/java/combata/world/WorldOptions.java)。历年图上的三桩必经点有障碍，升降练习只用于训练场，两者会拒动。2026 单点目标被占，可在原生搜索找到的附近落点停稳。地面斜坡按平面处理。
 
 先一次讲清**要验证什么、谁操作哪台机器、接哪个端口、何时停、怎样交回日志**。启动程序后先保持禁用，核实目标、联盟、模式、OpMode、输入回中和相应状态。操作者随时能禁用。目标不对、连接异常、输入不符或运动异常时立即停止验收，由人禁用并确认安全。
 
@@ -139,6 +139,6 @@
 
 **新增整车场景**时按业务找 [寻路](../../src/simtest/java/frc/robot/course/)、[drive](../../src/simtest/java/frc/robot/drive/) 或 [elevator](../../src/simtest/java/frc/robot/elevator/)。例如改电梯的按键顺序看 [ElevatorScenario](../../src/simtest/java/frc/robot/elevator/ElevatorScenario.java)，要验多高看 [ElevatorChecks](../../src/simtest/java/frc/robot/elevator/ElevatorChecks.java)。只通过外部输入操作，等待真实反馈。每次启动都核对新事件、动作和退出。预期结果来自任务，日志中的目标也要接受核对。取消、断连等边界通过实际整车场景验证，不给验收逻辑另写单测或造假日志。不可直接启动业务命令、写结果或改物理真值。
 
-**模拟手柄**时在 [SimSession](../../src/simtest/java/frc/robot/support/SimSession.java) 中用 `session.hold("前进", driverPad, 0.4)` 操作 0 号口，1 号口断开。用 `session.hold("同时操作", driverPad, operatorPad, 0.4)` 同时保持两个端口 0.4 秒。手柄状态按[键位表](../../scripts/sim/README.md#按位置选键)组合。当前[生产绑定](../../src/main/java/frc/robot/controls/ControlsAssembly.java)只读 0 号口。验证 1 号口的输入能送达 WPILib 时用 `simChecks`。
+**模拟手柄**时在 [SimSession](../../src/simtest/java/frc/robot/support/SimSession.java) 中用 `session.hold("前进", driverPad, 0.4)` 操作 0 号口，1 号口断开。用 `session.hold("同时操作", driverPad, operatorPad, 0.4)` 同时保持两个端口 0.4 秒。手柄状态按[键位表](../../scripts/sim/README.md#按位置选键)组合。当前[生产绑定](../../src/main/java/frc/robot/RobotContainer.java)只读 0 号口。验证 1 号口的输入能送达 WPILib 时用 `simChecks`。
 
 在 [SimScenario](../../src/simtest/java/frc/robot/SimScenario.java) 登记名称、描述、操作和每次启动的检查，更新[场景表](../reference/verification-scenarios.md#3-可执行场景)。用 `./gradlew simScenarios` 核对列表。新增业务场景无需改 [Gradle 接线](../../gradle/simtest.gradle)、[整车启动](../../src/simtest/java/frc/robot/SimMain.java)或 [JUnit 入口](../../src/simtest/java/frc/robot/RobotBehaviorTest.java)。[support](../../src/simtest/java/frc/robot/support/) 只放共用的周期推进、清理和读日志逻辑。

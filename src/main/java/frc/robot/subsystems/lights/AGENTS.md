@@ -23,4 +23,4 @@
 
 ## 配置与验证
 
-分区长度/亮度由 profile 提供，RGBW 通道顺序由 IO 转换。实车按代号直接选 `LightsIOCombatA`/`LightsIOCombatB`（各绑定自己的 `LightsConfig`，复用共用 `LightsIOCANdle` 后端）；SIM 用 `LightsIOSim`，REPLAY 空 IO——选择在 `LightsAssembly.create` 一处。逻辑转场用 Sim 检查；CANdle 断连、原生动画清理和恢复必须另做硬件验收。
+启动时按车型选择一份 `LightsConfig`，供分区仲裁和 IO 共用。实车由 `LightsIOCANdle` 按配置转换 RGBW 通道顺序，SIM 用 `LightsIOSim`，REPLAY 用空 IO。三种 IO 都在 `LightsAssembly.create` 中选择。逻辑转场用 Sim 检查；CANdle 断连、原生动画清理和恢复必须另做硬件验收。

@@ -16,7 +16,6 @@ public final class LightsIOSim implements LightsIO {
 
   private boolean connected = true;
   private boolean previous = true;
-  private boolean reset;
 
   public LightsIOSim(LightsConfig config) {
     pixels =
@@ -29,7 +28,7 @@ public final class LightsIOSim implements LightsIO {
 
   @Override
   public void updateInputs(LightsIOInputs inputs) {
-    reset = connected && !previous;
+    boolean reset = connected && !previous;
 
     if (reset) {
       cleared += animations.size();

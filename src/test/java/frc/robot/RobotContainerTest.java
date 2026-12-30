@@ -933,7 +933,7 @@ class RobotContainerTest {
   void practiceAlignmentStillWorksWhenTheDeployedGridIsWrong() {
     cleanUp();
     startContainer("practice", "2024");
-    assertFalse(container.navigationGrid().ready());
+    assertFalse(container.pathPlanner().grid().ready());
     startAligned();
     driver.lateral = true;
     tick();

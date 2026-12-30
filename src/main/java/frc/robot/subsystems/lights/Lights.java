@@ -40,61 +40,46 @@ public final class Lights implements AutoCloseable {
     }
   }
 
-  private static final class Entry {
-    final Task task;
-    double expires;
-    LightEffect effect;
-    double changedAt;
+  /** 每次提交都有独立的租期和动画起点。旧句柄关闭时不能删除同名的新任务。 */
+  public final class Handle implements AutoCloseable {
+    private final Task task;
+    private double expires;
+    private LightEffect lastEffect;
+    private double changedAt;
+    private boolean closed;
 
-    Entry(Task task, double now) {
+    private Handle(Task task, double now) {
       this.task = task;
       expires = now + task.leaseSeconds();
       changedAt = now;
     }
-  }
-
-  private record ResolvedTask(Entry entry, LightEffect effect, double progress) {
-    boolean appliesTo(String region) {
-      var regions = entry.task.regions();
-      return regions.isEmpty() || regions.contains(region);
-    }
-  }
-
-  private record RegionRender(
-      String source, String taskKind, LightEffect effect, double progress, double time) {
-    static RegionRender idle(double now) {
-      return new RegionRender("", "NONE", LightEffect.solid(LightColor.BLACK), 0, now);
-    }
-  }
-
-  public final class Handle implements AutoCloseable {
-    private final Entry entry;
-    private boolean closed;
-
-    private Handle(Entry entry) {
-      this.entry = entry;
-    }
 
     public void renew() {
       if (!closed) {
-        entry.expires = clock.getAsDouble() + entry.task.leaseSeconds();
+        expires = clock.getAsDouble() + task.leaseSeconds();
       }
     }
 
     @Override
     public void close() {
       if (!closed) {
-        tasks.remove(entry.task.source(), entry);
+        tasks.remove(task.source(), this);
+        closed = true;
       }
+    }
+  }
 
-      closed = true;
+  private record ResolvedTask(Handle handle, LightEffect effect, double progress) {
+    boolean appliesTo(String region) {
+      var regions = handle.task.regions();
+      return regions.isEmpty() || regions.contains(region);
     }
   }
 
   private final LightsIO io;
   private final LightsConfig config;
   private final DoubleSupplier clock;
-  private final Map<String, Entry> tasks = new TreeMap<>();
+  private final Map<String, Handle> tasks = new TreeMap<>();
   private final List<Handle> persistentHandles = new ArrayList<>();
   private final LightsIOInputsAutoLogged inputs = new LightsIOInputsAutoLogged();
   private double lastRender = Double.NEGATIVE_INFINITY;
@@ -114,50 +99,41 @@ public final class Lights implements AutoCloseable {
       Supplier<Optional<Alliance>> alliance,
       BooleanSupplier poseHealthy,
       BooleanSupplier posePrecise) {
-    // 基础联盟色先提交，健康任务再按优先级覆盖相同分区。
-    persistentHandles.add(
-        submit(
-            new Lights.Task(
-                "base-alliance",
-                Set.of(),
-                Lights.BASE,
-                Lights.TaskKind.STATIC,
-                () -> allianceColorEffect(alliance),
-                () -> 0,
-                .1,
-                true)));
-    persistentHandles.add(
-        submit(
-            new Lights.Task(
-                "health-fault",
-                Set.of(),
-                Lights.FAULT,
-                Lights.TaskKind.STATE,
-                () -> faultEffect(poseHealthy),
-                () -> 0,
-                .1,
-                true)));
-    persistentHandles.add(
-        submit(
-            new Lights.Task(
-                "health-warning",
-                Set.of(),
-                Lights.WARNING,
-                Lights.TaskKind.STATE,
-                () -> warningEffect(poseHealthy, posePrecise),
-                () -> 0,
-                .1,
-                true)));
+    addPersistent(
+        "base-alliance", BASE, TaskKind.STATIC, () -> allianceColorEffect(alliance.get()));
+    addPersistent(
+        "health-fault",
+        FAULT,
+        TaskKind.STATE,
+        () -> {
+          if (poseHealthy.getAsBoolean()) {
+            return null;
+          }
+          return LightEffect.blink(LightColor.FAULT, .3);
+        });
+    addPersistent(
+        "health-warning",
+        WARNING,
+        TaskKind.STATE,
+        () -> {
+          if (poseHealthy.getAsBoolean() && !posePrecise.getAsBoolean()) {
+            return LightEffect.blink(LightColor.WARNING, 1);
+          }
+          return null;
+        });
   }
 
-  // 联盟已知显红/蓝，未知显白。
-  private static LightEffect allianceColorEffect(Supplier<Optional<Alliance>> alliance) {
-    var known = alliance.get();
+  private void addPersistent(
+      String source, int priority, TaskKind kind, Supplier<LightEffect> effect) {
+    var task = new Task(source, Set.of(), priority, kind, effect, () -> 0, .1, true);
+    persistentHandles.add(submit(task));
+  }
 
-    if (known.isEmpty()) {
+  private static LightEffect allianceColorEffect(Optional<Alliance> alliance) {
+    if (alliance.isEmpty()) {
       return LightEffect.solid(LightColor.WHITE);
     }
-    if (known.get() == Alliance.RED) {
+    if (alliance.get() == Alliance.RED) {
       return LightEffect.solid(LightColor.RED);
     }
 
@@ -171,34 +147,15 @@ public final class Lights implements AutoCloseable {
 
   /** 对位辅助灯效任务：到位显 READY 实色，未到位显 AIM 追逐；到位由命令判断传入。 */
   public Task alignAssistTask(String source, BooleanSupplier atGoal) {
-    return Task.state(source, ACTION, () -> alignEffect(atGoal));
-  }
-
-  // 对位到位显 READY，未到位显 AIM 追逐。
-  private static LightEffect alignEffect(BooleanSupplier atGoal) {
-    if (atGoal.getAsBoolean()) {
-      return LightEffect.solid(LightColor.READY);
-    }
-
-    return LightEffect.chase(LightColor.AIM);
-  }
-
-  // 定位不健康时显故障闪；健康时返回 null 让更低优先级任务显色。
-  private static LightEffect faultEffect(BooleanSupplier healthy) {
-    if (!healthy.getAsBoolean()) {
-      return LightEffect.blink(LightColor.FAULT, .3);
-    }
-
-    return null;
-  }
-
-  // 健康但不精确时显警告闪；精确或故障时返回 null。
-  private static LightEffect warningEffect(BooleanSupplier healthy, BooleanSupplier precise) {
-    if (healthy.getAsBoolean() && !precise.getAsBoolean()) {
-      return LightEffect.blink(LightColor.WARNING, 1);
-    }
-
-    return null;
+    return Task.state(
+        source,
+        ACTION,
+        () -> {
+          if (atGoal.getAsBoolean()) {
+            return LightEffect.solid(LightColor.READY);
+          }
+          return LightEffect.chase(LightColor.AIM);
+        });
   }
 
   public Handle submit(Task task) {
@@ -212,9 +169,9 @@ public final class Lights implements AutoCloseable {
       }
     }
 
-    var entry = new Entry(task, clock.getAsDouble());
-    tasks.put(task.source(), entry);
-    return new Handle(entry);
+    var handle = new Handle(task, clock.getAsDouble());
+    tasks.put(task.source(), handle);
+    return handle;
   }
 
   public void readInputs() {
@@ -241,11 +198,8 @@ public final class Lights implements AutoCloseable {
     var snapshots = sampleTasks(now);
 
     for (var region : config.regions()) {
-      var render =
-          selectWinner(region.name(), snapshots)
-              .map(task -> resolveRender(task, now))
-              .orElseGet(() -> RegionRender.idle(now));
-      renderRegion(region, render);
+      var winner = selectWinner(region.name(), snapshots);
+      renderRegion(region, winner, now);
     }
 
     Logger.recordOutput("Lights/ActiveSources", tasks.keySet().toArray(String[]::new));
@@ -254,18 +208,18 @@ public final class Lights implements AutoCloseable {
   private List<ResolvedTask> sampleTasks(double now) {
     var snapshots = new ArrayList<ResolvedTask>();
 
-    for (var entry : tasks.values()) {
-      if (entry.expires < now) {
+    for (var handle : tasks.values()) {
+      if (handle.expires < now) {
         continue;
       }
 
-      var effect = entry.task.effect().get();
+      var effect = handle.task.effect().get();
 
       if (effect == null) {
         continue; // null 表示任务未激活，只在这里处理。
       }
 
-      snapshots.add(new ResolvedTask(entry, effect, entry.task.progress().getAsDouble()));
+      snapshots.add(new ResolvedTask(handle, effect, handle.task.progress().getAsDouble()));
     }
 
     return snapshots;
@@ -275,35 +229,42 @@ public final class Lights implements AutoCloseable {
     return snapshots.stream()
         .filter(task -> task.appliesTo(region))
         .min(
-            Comparator.<ResolvedTask>comparingInt(task -> -task.entry.task.priority())
-                .thenComparing(task -> task.entry.task.source()));
+            Comparator.<ResolvedTask>comparingInt(task -> -task.handle.task.priority())
+                .thenComparing(task -> task.handle.task.source()));
   }
 
-  private RegionRender resolveRender(ResolvedTask task, double now) {
-    var entry = task.entry;
+  private void renderRegion(Region region, Optional<ResolvedTask> winner, double now) {
+    String source = "";
+    String kind = "NONE";
+    LightEffect effect;
+    double progress = 0;
+    double time = now;
 
-    if (!task.effect.equals(entry.effect)) {
-      entry.effect = task.effect;
-      entry.changedAt = now;
+    if (winner.isPresent()) {
+      var selected = winner.get();
+      var handle = selected.handle;
+      source = handle.task.source();
+      kind = handle.task.kind().name();
+      effect = selected.effect;
+      progress = selected.progress;
+
+      // 只有实际显示的效果发生变化时，才重新开始计时。
+      if (!effect.equals(handle.lastEffect)) {
+        handle.lastEffect = effect;
+        handle.changedAt = now;
+      }
+      time = now - handle.changedAt;
+    } else {
+      effect = LightEffect.solid(LightColor.BLACK);
     }
 
-    return new RegionRender(
-        entry.task.source(),
-        entry.task.kind().name(),
-        task.effect,
-        task.progress,
-        now - entry.changedAt);
-  }
-
-  private void renderRegion(Region region, RegionRender render) {
-    var pixels =
-        render.effect.pixels(region.count(), region.reversed(), render.time, render.progress);
-    io.render(region, render.effect, pixels, render.time);
+    var pixels = effect.pixels(region.count(), region.reversed(), time, progress);
+    io.render(region, effect, pixels, time);
     String key = "Lights/Regions/" + region.name();
-    Logger.recordOutput(key + "/Source", render.source);
-    Logger.recordOutput(key + "/TaskKind", render.taskKind);
-    Logger.recordOutput(key + "/Effect", render.effect.toString());
-    Logger.recordOutput(key + "/Progress", render.progress);
+    Logger.recordOutput(key + "/Source", source);
+    Logger.recordOutput(key + "/TaskKind", kind);
+    Logger.recordOutput(key + "/Effect", effect.toString());
+    Logger.recordOutput(key + "/Progress", progress);
     Logger.recordOutput(key + "/Pixels", pixels);
   }
 
@@ -315,7 +276,7 @@ public final class Lights implements AutoCloseable {
   public String winner(String region) {
     // 查询当前任务而不是上次渲染结果；选优规则与 render 共用。
     return selectWinner(region, sampleTasks(clock.getAsDouble()))
-        .map(task -> task.entry.task.source())
+        .map(task -> task.handle.task.source())
         .orElse("");
   }
 

@@ -56,13 +56,9 @@ public class LightsIOCANdle implements LightsIO {
       cfg.LED.BrightnessScalar = config.brightness();
       var status = candle.getConfigurator().apply(cfg, .005);
       configured = status.isOK();
-      error = "";
-
-      if (!configured) {
-        error = status.toString();
-      }
 
       if (configured) {
+        error = "";
         for (var region : config.regions()) {
           clear(region.animationSlot());
         }
@@ -70,6 +66,8 @@ public class LightsIOCANdle implements LightsIO {
         effects.clear();
         previousPixels.clear();
         previousTime.clear();
+      } else {
+        error = status.toString();
       }
     }
 
