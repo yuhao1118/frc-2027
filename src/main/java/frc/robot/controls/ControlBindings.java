@@ -62,7 +62,6 @@ public final class ControlBindings {
             .named("HoldHeading");
     new Trigger(() -> controls.assist() == Assist.HEADING).whileTrue(holdHeading);
 
-    // 两个面键只在练习场参与仲裁。已知净空的直接对位不依赖寻路图。
     if (robot.fieldDefinition() == FieldDefinition.PRACTICE) {
       controls.enableAlignment();
 

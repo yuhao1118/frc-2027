@@ -28,7 +28,7 @@ src/main/java/frc/robot/               基线 → 实现
     └── TrajectoryConfig.java          80 →  80   +  5 -5    轨迹参数、提前量和局部纠偏时限
 ```
 
-field 从 539 行到 298 行。原来两个格图文件共 208 行，合并后 193 行。两个目录合计从 9 个文件、853 行到 8 个文件、742 行，**实减 111 行**。整个 PR 的机器人生产 Java 净减 262 行，计入仿真装配后净减 265 行。
+field 从 539 行到 298 行。原来两个格图文件共 208 行，合并后 193 行。两个目录合计从 9 个文件、853 行到 8 个文件、742 行，**实减 111 行**。整个 PR 的机器人生产 Java 净减 263 行，计入仿真装配后净减 266 行。
 
 ```text
 src/main/fieldmap/                         前后均为 6 个文件，内容和路径不变
@@ -272,7 +272,7 @@ F9 已获批准。仍用一条连续轨迹。所有人工编辑的固定位置�
 src/main/java/frc/robot/
 ├── Robot.java                               ~ + 4 -20   传入本次场地，不再保存和关闭装配对象
 ├── RobotContainer.java                      ~ +12 -10   传已选枚举和 NavigationGrid，去掉保存的装配引用
-├── controls/ControlBindings.java             ~ + 2 -2    练习面键按已选枚举安装
+├── controls/ControlBindings.java             ~ + 2 -3    练习面键按已选枚举安装
 ├── opmode/auto/PracticeThreePostOpMode.java  ~ + 2 -68   直接加载多点路线
 ├── opmode/utility/ResponseOpModes.java       ~ + 1 -1    传通用线段查询
 └── pathplanning/
