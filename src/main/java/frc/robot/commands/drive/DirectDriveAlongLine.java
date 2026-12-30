@@ -87,7 +87,8 @@ public final class DirectDriveAlongLine implements Command {
     while (true) {
       var input = driver.get();
 
-      if (input == null || !input.connected() || RobotState.isEStopped() || !poseState.precise()) {
+      boolean connected = input != null && input.connected();
+      if (!connected || RobotState.isEStopped() || !poseState.precise()) {
         Logger.recordOutput("Assist/Result", "FAULT");
         return;
       }
@@ -103,13 +104,10 @@ public final class DirectDriveAlongLine implements Command {
       double lateralError = -offset.getY();
       double angle = -offset.getRotation().getRadians();
       var measured = poseState.getVelocity().toFieldRelative(offset.getRotation());
-      boolean within =
-          Math.abs(lateralError) <= .05
-              && Math.abs(angle) <= Math.toRadians(2)
-              && Math.abs(measured.vy) <= .10
-              && Math.abs(measured.omega) <= .15;
+      boolean aligned = Math.abs(lateralError) <= .05 && Math.abs(angle) <= Math.toRadians(2);
+      boolean steady = Math.abs(measured.vy) <= .10 && Math.abs(measured.omega) <= .15;
       double now = clock.getAsDouble();
-      if (!within) {
+      if (!aligned || !steady) {
         // 已经对齐后再偏出，才给这次纠偏一段完整的时间。
         if (onLine) {
           deadline = now + 5;
@@ -148,9 +146,8 @@ public final class DirectDriveAlongLine implements Command {
     double sideLimit = Math.min(room, MAX_SIDE_MPS * input.speedScale());
     double side = Math.clamp(-LATERAL_KP * offset.getY(), -sideLimit, sideLimit);
     var last = new Translation2d(previous.vx, previous.vy);
-    var xy =
-        MathUtil.slewRateLimit(
-            last, new Translation2d(forward, side), LOOP_PERIOD_SECONDS, MAX_ACCEL_MPS2);
+    var requested = new Translation2d(forward, side);
+    var xy = MathUtil.slewRateLimit(last, requested, LOOP_PERIOD_SECONDS, MAX_ACCEL_MPS2);
     double omega =
         DriveWithHeading.headingVelocity(
             previous.omega,

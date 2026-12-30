@@ -62,7 +62,7 @@
 
 1. 人启动 `./gradlew run -PsimInput=ds "-Dfrc.sim.pose=3.259,0.0215,180"`，也可明确委托 Agent 启停本机 SIM。确认只加载 `halsim_ds_socket`，看到 `DriverStationSocket Initialized` 和机器人启动完成。
 2. 人把真手柄接在这台电脑，打开 FIRST DS，核实目标 **127.0.0.1**、通信正常、手柄在 0 号口。选蓝方。保持禁用，拨杆、按键、松开，观察本机程序实际读到的 [Driver 输入](../reference/logging.md)。确认 `Connected` 为真、前推 `Forward` 为正、右推 `Left` 为负、松开回零、按钮按压与释放对应。
-3. 在禁用时选下表的模式并确认预览。动态任务使用当前融合位置，等 `RobotState/Pose/Precise` 成立，寻路 Auto 启动当拍再核对 `Pathfinding/Ready` 和原因。运行中保持观察，随时可以禁用。切换项目先禁用，重摆初始位置要先停本次 SIM。
+3. 在禁用时选下表的模式并确认预览。动态任务使用当前融合位置，等 `RobotState/Pose/Precise` 成立，寻路 Auto 启动后核对 `Pathfinding/Stage` 和路线，拒动时看 `Reason`。运行中保持观察，随时可以禁用。切换项目先禁用，重摆初始位置要先停本次 SIM。
 4. 结束时松键回中、禁用并确认停车。由启动者按 `Ctrl+C` 停本次 SIM，交回启动输出里的日志和操作时段。这条路径能检查外设，车辆运动来自仿真。
 
 | 体验 | 摆车参数，与上面第一步的参数互换 | 操作 |

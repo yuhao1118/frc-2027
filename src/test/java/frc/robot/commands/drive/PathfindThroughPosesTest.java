@@ -5,8 +5,6 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.pathplanner.lib.commandsv3.AutoBindings;
-import com.pathplanner.lib.controllers.PathEvents;
-import com.pathplanner.lib.controllers.PathFollower;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
@@ -26,7 +24,6 @@ import org.wpilib.command3.Command;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
-import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.util.Pair;
 
 class PathfindThroughPosesTest extends DriveUtilityFixture {
@@ -73,41 +70,19 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
   }
 
   @Test
-  void aDistanceHandoffOrUnconditionalPredicateDoesNotProvePhysicalArrival() {
-    var simple = PathPlannerPath.startAt(first).withWaypoint(guide).build();
-    var model = drive.robotConfig();
-    var velocity = new ChassisVelocities();
-    var nativeFollower =
-        new PathFollower(
-            simple,
-            Pose2d.ZERO,
-            velocity,
-            ignored -> false,
-            new PathEvents(ignored -> {}),
-            paths.followerGains().orElseThrow(),
-            .01,
-            model.maxBrakingAcceleration(),
-            model.moduleConfig,
-            drive.driveModel().maxSteerRate());
-    nativeFollower.calculate(new Pose2d(.96, .50, Rotation2d.ZERO), velocity);
-    assertEquals("B", nativeFollower.targetNode().id());
-    var early =
-        new PathFollower(
-            route,
-            Pose2d.ZERO,
-            velocity,
-            ignored -> true,
-            new PathEvents(ignored -> {}),
-            paths.followerGains().orElseThrow(),
-            .01,
-            model.maxBrakingAcceleration(),
-            model.moduleConfig,
-            drive.driveModel().maxSteerRate());
-    early.calculate(Pose2d.ZERO, velocity);
-    assertEquals("B", early.targetNode().id());
-    early.calculate(new Pose2d(1.5, .5, Rotation2d.ZERO), velocity);
-    early.calculate(new Pose2d(2, .5, Rotation2d.ZERO), new ChassisVelocities(1, 0, 0));
-    assertTrue(early.isFinished());
+  void bypassesAnObstacleBeforeTheFirstRequiredPose() {
+    var wall = new Pair<>(new Translation2d(.8, -.4), new Translation2d(1.2, .4));
+    grid.pathfinder().setDynamicObstacles(List.of(wall), Translation2d.ZERO);
+    var goal = new Pose2d(2, 0, Rotation2d.ZERO);
+    var task = new PathfindThroughPoses(paths, List.of(goal, Pose2d.ZERO), () -> now);
+    scheduler.schedule(task);
+    for (int i = 0; i < 15; i++) {
+      tick();
+    }
+    assertTrue(Math.abs(sensors.odometry.requestedVelocity.vy) > .05);
+    assertEquals(0, task.passed());
+    scheduler.cancel(task);
+    assertTrue(sensors.odometry.stopped);
   }
 
   @Test
@@ -337,7 +312,7 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
     var other = new Pose2d(2, 0, Rotation2d.ZERO);
     var task =
         new PathfindThroughPoses(paths, List.of(first, other, first), () -> now)
-            .withWaypointSpeedLimit(.65)
+            .withPathConstraints(new PathConstraints(.65, 4, 8))
             .withHandoffDistance(.2)
             .requireForwardMotion();
     scheduler.schedule(task);
@@ -408,17 +383,16 @@ class PathfindThroughPosesTest extends DriveUtilityFixture {
     assertThrows(
         IllegalArgumentException.class,
         () -> new PathfindThroughPoses(paths, List.of(), () -> now));
-    assertThrows(IllegalStateException.class, () -> command.withWaypointSpeedLimit(.4));
+    assertThrows(IllegalStateException.class, () -> command.withPathConstraints(LIMITS));
     assertThrows(IllegalStateException.class, () -> command.withHandoffDistance(.2));
     assertThrows(IllegalStateException.class, command::requireForwardMotion);
     var task = new PathfindThroughPoses(paths, List.of(Pose2d.ZERO), () -> now);
     for (double value : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
-      assertThrows(IllegalArgumentException.class, () -> task.withWaypointSpeedLimit(value));
       assertThrows(IllegalArgumentException.class, () -> task.withHandoffDistance(value));
     }
     task.recordPreview();
     task.clearPreview();
-    assertThrows(IllegalStateException.class, () -> task.withWaypointSpeedLimit(.5));
+    assertThrows(IllegalStateException.class, () -> task.withPathConstraints(LIMITS));
     assertThrows(IllegalStateException.class, task::requireForwardMotion);
   }
 

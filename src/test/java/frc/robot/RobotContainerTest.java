@@ -660,7 +660,7 @@ class RobotContainerTest {
                 container.pathPlanner(),
                 FieldConstants.goal(container.fieldDefinition()),
                 Timer::getTimestamp)
-            .logAs("auto", "AUTONOMOUS");
+            .logAs("auto");
     scheduler.schedule(auto);
     driver.lock = true;
     driver.reset = true;

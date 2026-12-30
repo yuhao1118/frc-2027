@@ -123,7 +123,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 [驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)由 OpMode 或按键直接创建。每次发车都从 `PoseState` 读实测位姿，通过 [PathPlannerBridge](src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) 按本车模型和本趟增益创建原生跟随器。命令决定目标，`Drive.runVelocity` 接收车体系速度，按本拍电压运行一次轮组生成器。
 
 1. [单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 调用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。`GridPathfinder` 的搜索结果是有序路径。目标被占时，原请求和本次落点分别记录。只在原生搜索器有更新时取路径。是否换路由库判断。
-2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 在 OpMode 选定必经位姿、限速、交接距离和正向通过。[PathfindThroughPoses](src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 每拍最多搜索一段，[WaypointPath](src/main/java/frc/robot/pathplanning/WaypointPath.java) 将原生拐点和必经位姿接成一张图。拐点由原生跟随器交接，必经点须按实测位置、朝向和速度确认。
+2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 在 OpMode 选定必经位姿、限速、交接距离和正向通过。[PathfindThroughPoses](src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 每拍最多搜索一段，用原生 `PathBuilder` 依次连接搜索返回的拐点和必经位姿。拐点由原生跟随器交接，必经点须按实测位置、朝向和速度确认。
 3. 两个命令都要在原生跟随器完成后等实测位置、朝向和速度连续达标，退出时停车。[升降示例](src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 再核对原工位和本次机构请求，决定是否继续。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。红蓝双方共用练习目标，联盟未知时禁止练习。面键对位目标仍按联盟换边。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。

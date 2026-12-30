@@ -75,7 +75,7 @@ public final class ControlBindings {
       var goal = FieldConstants.goal(robot.fieldDefinition());
       var path =
           new PathfindToPose(robot.pathPlanner(), goal, robot.now())
-              .logAs(PracticeNavigateToGoalOpMode.NAME, "TELEOP")
+              .logAs(PracticeNavigateToGoalOpMode.NAME)
               .onlyWhile(() -> robot.alliance().isPresent())
               .withManualOverride(controls::manualOverride);
       new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);

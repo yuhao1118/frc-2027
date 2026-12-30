@@ -26,7 +26,7 @@
 1. 在 AdvantageScope 的自定义资产目录中加入 [Field3d_6766TrainingV3](assets/Field3d_6766TrainingV3/) 和 [Robot_6766Training](assets/Robot_6766Training/) 两个完整目录。已有个人资产请保留。也可以把用户资产路径指向本仓库的 [assets](assets/)。重载资产，确认场地列表出现 6766 Training。若曾安装同名旧模型，请先把旧资产文件夹移出搜索目录，重载后应看到[灰色地毯、黄边直坡和透明驾驶站](../../specs/20261221-frc-simulation/report.md#练习场外观对照)，机器人列表里有 6766 Practice。
 2. 运行 `./gradlew run -PsimInput=gui` 或 `./gradlew run -PsimInput=ds`。按[人辅助验收](../../docs/guidance/acceptance.md#人辅助验收)设置 0 号驾驶口。导入 [training.json](training.json)，在 **File → Connect to Simulator → NetworkTables (AdvantageKit)** 连接本机。若只看见场地没有车，核对菜单末尾是否有 `(AdvantageKit)`。普通 NetworkTables 保留 `/AdvantageKit` 前缀，与本布局及原始日志的字段路径不同。此布局已按 AdvantageScope 27.0.0-beta-2 更新，也可直接打开本次源日志。
 3. [摆场单](../../simulation/fields/practice/README.md)给出各起点。[练习目标](../../src/main/deploy/README.md)由机器人提供，手动可自由开。训练场的 `Solid0` 是中央岛，`Solid1` 到 `Solid3` 是粗柱，`Solid4` 到 `Solid6` 是三根固定练习桩。黄框是本车保险杠的水平投影，青线按 `Pathfinding/Route` 的节点顺序直连，橙色标记为任务请求点，品红色标记为可达落点。两点重合时可能只看到一种颜色。寻路 Auto 运行时按需打开绿色 `FusedPose`、青色 `Pathfinding/TargetPose`，同一时刻比较程序估计、跟随目标和实车模型。
-4. 在「车辆与自动」核对本次世界、任务名、结果和退出原因。车辆停了也要看停在哪里。切换或重新启动练习前先手动摆回对应起点，核对车头和目标预览。预览和 `PLANNING` 时 `Ready` 为假，三桩每拍准备一段。出发后用 `Passed` 核对必经点，拐点数随地图变化。寻路从当前实测位置出发。
+4. 在「车辆与自动」核对本次世界、任务名、结果和退出原因。车辆停了也要看停在哪里。切换或重新启动练习前先手动摆回对应起点，核对车头和目标预览。预览和 `PLANNING` 时路线为空，三桩每拍准备一段。出发后用 `Passed` 核对必经点，拐点数随地图变化。寻路从当前实测位置出发。
 5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可参看[同起和错峰的示例波形截图](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶也记录曝光，但不会主动遮挡。
 7. [固定侧撞](../../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞日志中，红框和内置 KitBot 代表测试车，黄框是本车。实际碰撞看 `Simulation/Arena/ContactPair` 与冲量。单车日志中红框和测试车会消失。
@@ -37,7 +37,7 @@
 
 看拐弯时，在场地视图给 `Simulation/GroundTruth` 开启轨迹尾迹。青线显示单点搜索结果或多点任务图，车心经过的位置以仿真真值为准。车头朝向和车心移动方向可不同。
 
-切换估计与真值时，打开隐藏的绿色 FusedPose、橙色 OdometryOnly、青色 TargetPose。前两项来自底盘，最后一项由 Auto 和 Back 共用，禁用预览为目标，跟随时为当拍参考。看 `Pathfinding/Name` 和 `Source` 区分目标及入口，`Passed` 表示已通过的条件边数。Tags 及其 TagIds 子项可显示固定标签。显示场地上的标签和相机当下看到的标签是两件事。
+切换估计与真值时，打开隐藏的绿色 FusedPose、橙色 OdometryOnly、青色 TargetPose。前两项来自底盘，最后一项由 Auto 和 Back 共用，禁用预览为目标，跟随时为当拍参考。看 `Pathfinding/Name` 和驾驶站模式区分目标及入口，`Passed` 表示已通过的条件边数。Tags 及其 TagIds 子项可显示固定标签。显示场地上的标签和相机当下看到的标签是两件事。
 
 ## 怎么看出车架在坡上
 

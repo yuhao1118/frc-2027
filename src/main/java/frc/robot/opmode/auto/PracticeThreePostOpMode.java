@@ -38,17 +38,15 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
             p.cRight(),
             p.cBottom());
 
+    var paths = container.pathPlanner();
+    var constraints = paths.pathConstraints(1.30);
     command =
-        new PathfindThroughPoses(container.pathPlanner(), route, container.now())
-            .withWaypointSpeedLimit(1.30)
+        new PathfindThroughPoses(paths, route, container.now())
+            .withPathConstraints(constraints)
             .withHandoffDistance(.20)
             .requireForwardMotion()
             .logAs(NAME)
-            .onlyWhile(this::canRunPractice);
-  }
-
-  private boolean canRunPractice() {
-    return container.alliance().isPresent() && !RobotState.isFMSAttached();
+            .onlyWhile(() -> container.alliance().isPresent() && !RobotState.isFMSAttached());
   }
 
   @Override

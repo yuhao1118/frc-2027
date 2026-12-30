@@ -43,7 +43,7 @@ public final class DirectDriveToPose implements Command {
   private BooleanSupplier manualOverride = () -> false;
   private double approachDistance;
   private boolean started;
-  private double speedLimit = MAX_SPEED_MPS;
+  private PathConstraints constraints;
   private boolean atGoal;
   private PathFollower follower;
 
@@ -51,6 +51,10 @@ public final class DirectDriveToPose implements Command {
     this.paths = paths;
     drive = paths.drive();
     poseState = paths.poseState();
+    var model = drive.driveModel();
+    constraints =
+        new PathConstraints(
+            Math.min(MAX_SPEED_MPS, model.maxVelocity()), model.maxOmega(), MAX_ANGULAR_ACCEL);
     finalPose = target;
     this.clock = clock;
   }
@@ -70,12 +74,9 @@ public final class DirectDriveToPose implements Command {
     return this;
   }
 
-  public DirectDriveToPose withSpeedLimit(double metersPerSecond) {
+  public DirectDriveToPose withPathConstraints(PathConstraints requested) {
     checkConfigurable();
-    if (!Double.isFinite(metersPerSecond) || metersPerSecond <= 0) {
-      throw new IllegalArgumentException("Speed limit must be finite and positive");
-    }
-    speedLimit = Math.min(MAX_SPEED_MPS, metersPerSecond);
+    constraints = constraints.min(requested);
     return this;
   }
 
@@ -127,12 +128,10 @@ public final class DirectDriveToPose implements Command {
       double distance = target.getTranslation().getDistance(pose.getTranslation());
       double angle = target.getRotation().minus(pose.getRotation()).getRadians();
       var measured = poseState.getVelocity();
-      boolean within =
-          !approaching
-              && distance <= .05
-              && Math.abs(angle) <= Math.toRadians(2)
-              && Math.hypot(measured.vx, measured.vy) <= .10
-              && Math.abs(measured.omega) <= .15;
+      boolean aligned = distance <= .05 && Math.abs(angle) <= Math.toRadians(2);
+      boolean stopped =
+          Math.hypot(measured.vx, measured.vy) <= .10 && Math.abs(measured.omega) <= .15;
+      boolean within = !approaching && aligned && stopped;
       if (!within) {
         stableSince = Double.NaN;
       } else if (Double.isNaN(stableSince)) {
@@ -158,12 +157,8 @@ public final class DirectDriveToPose implements Command {
         Logger.recordOutput("Assist/Result", "FAULT");
         return;
       }
-      lastXY =
-          MathUtil.slewRateLimit(
-              lastXY,
-              new Translation2d(request.vx, request.vy),
-              LOOP_PERIOD_SECONDS,
-              MAX_ACCEL_MPS2);
+      var requestedXY = new Translation2d(request.vx, request.vy);
+      lastXY = MathUtil.slewRateLimit(lastXY, requestedXY, LOOP_PERIOD_SECONDS, MAX_ACCEL_MPS2);
       var limited = new ChassisVelocities(lastXY.getX(), lastXY.getY(), request.omega);
       drive.runVelocity(limited.toRobotRelative(pose.getRotation()));
       Logger.recordOutput("Assist/PositionErrorMeters", distance);
@@ -176,11 +171,7 @@ public final class DirectDriveToPose implements Command {
   }
 
   private PathFollower follow(Pose2d target, PathFollowerGains gains) {
-    var model = drive.driveModel();
-    var limits =
-        new PathConstraints(
-            Math.min(speedLimit, model.maxVelocity()), model.maxOmega(), MAX_ANGULAR_ACCEL);
-    var point = Waypoint.pose(target.getTranslation(), target.getRotation(), limits);
+    var point = Waypoint.pose(target.getTranslation(), target.getRotation(), constraints);
     var path = PathPlannerPath.fromWaypoints(List.of(point), TOLERANCE);
     return paths.newFollower(path, gains);
   }

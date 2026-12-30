@@ -25,7 +25,7 @@ public final class PracticeCycleOpMode extends RobotOpMode {
   private final Pose2d station = FieldConstants.goal(container.fieldDefinition());
   private final PathfindToPose navigation =
       new PathfindToPose(container.pathPlanner(), station, container.now())
-          .logAs(NAME, "AUTONOMOUS")
+          .logAs(NAME)
           .onlyWhile(
               () -> canRunCycle() && container.superstructure().unavailableReason().equals("NONE"));
   private Action action;

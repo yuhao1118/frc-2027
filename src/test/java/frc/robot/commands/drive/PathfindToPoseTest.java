@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.field.NavigationFixture;
+import frc.robot.pathplanning.PathPlannerBridge;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -45,12 +46,11 @@ class PathfindToPoseTest extends DriveUtilityFixture {
 
   @Test
   void speedLimitIsFixedAtPreviewAndSurvivesRestart() {
-    for (double bad : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
-      assertThrows(IllegalArgumentException.class, () -> command.withSpeedLimit(bad));
-    }
-    command.withSpeedLimit(.45).recordPreview();
+    var constraints = paths.pathConstraints(.45);
+    command.withPathConstraints(constraints).recordPreview();
     command.clearPreview();
-    assertThrows(IllegalStateException.class, () -> command.withSpeedLimit(1));
+    assertThrows(
+        IllegalStateException.class, () -> command.withPathConstraints(paths.pathConstraints(1)));
 
     for (int run = 0; run < 2; run++) {
       start();
@@ -88,7 +88,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
         START.getTranslation());
     finder.setStartPosition(START.getTranslation());
     finder.setGoalPosition(GOAL.getTranslation());
-    var limits = paths.limits();
+    var limits = paths.pathConstraints();
     var path =
         finder.getPathUpdate(
             START.getTranslation(),
@@ -96,7 +96,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
             null,
             limits,
             GOAL.getRotation(),
-            PathfindToPose.FOLLOWER_TOLERANCE);
+            PathPlannerBridge.FOLLOWER_TOLERANCE);
     var end = path.nodes().getLast().waypoint();
     assertEquals(.20, end.position().getDistance(GOAL.getTranslation()), 1e-9);
     assertEquals(GOAL.getRotation(), end.rotation());
@@ -108,7 +108,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
             null,
             limits,
             GOAL.getRotation(),
-            PathfindToPose.FOLLOWER_TOLERANCE));
+            PathPlannerBridge.FOLLOWER_TOLERANCE));
     return new Pose2d(end.position(), end.rotation());
   }
 

@@ -22,12 +22,8 @@ public final class PracticeNavigateToGoalOpMode extends RobotOpMode {
     var goal = FieldConstants.goal(container.fieldDefinition());
     command =
         new PathfindToPose(container.pathPlanner(), goal, container.now())
-            .logAs(NAME, "AUTONOMOUS")
-            .onlyWhile(this::canRunPractice);
-  }
-
-  private boolean canRunPractice() {
-    return container.alliance().isPresent() && !RobotState.isFMSAttached();
+            .logAs(NAME)
+            .onlyWhile(() -> container.alliance().isPresent() && !RobotState.isFMSAttached());
   }
 
   @Override

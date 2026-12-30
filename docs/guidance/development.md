@@ -44,7 +44,7 @@
 | 改动 | 本地怎样验 |
 | --- | --- |
 | 说明、规则、Skill | 核对差异、链接和实际入口。长期规则用一个适用任务和一个相邻反例走读。无需构建或整车 |
-| 局部实现、算法或重构 | 沿调用检查职责和退出，跑覆盖实际行为的现有测试，如 `./gradlew :test --tests 'frc.robot.pathplanning.NavigatorTest'`。只查编译可用 `./gradlew :compileJava` |
+| 局部实现、算法或重构 | 沿调用检查职责和退出，跑覆盖实际行为的现有测试，如 `./gradlew :test --tests 'frc.robot.commands.drive.PathfindToPoseTest'`。只查编译可用 `./gradlew :compileJava` |
 | 跨模块、公共接口、构建或依赖 | 选下方 A 组，合并受影响的专项。需要验证打包或桌面 JNI 时保留相应构建检查 |
 | 改动影响实际驾驶、机构联动或停车 | 优先选一个贯穿输入、执行和退出行为的[整车场景](acceptance.md#无人值守-sim)。如 `teleop` 已验证驾驶、接管和断连，就不再分别跑三次 |
 | 输入记录、恢复或控制重算受影响 | 用能触发该行为的一份同版日志[回放](#回放)，可复用所选 SIM 的源日志。只查原始数据直接读日志 |

@@ -526,12 +526,9 @@
                 "/RealOutputs/Simulation/Physics/GroundedMask",
                 "/RealOutputs/RobotState/Pose/Precise",
                 "/RealOutputs/Pathfinding/Name",
-                "/RealOutputs/Pathfinding/Source",
                 "/RealOutputs/Pathfinding/Passed",
                 "/RealOutputs/Pathfinding/Result",
                 "/RealOutputs/Pathfinding/Reason",
-                "/RealOutputs/Pathfinding/StableSeconds",
-                "/RealOutputs/Pathfinding/Replans",
                 "/RealOutputs/Pathfinding/Stage",
                 "/RealOutputs/Simulation/Physics/DroppedSeconds",
                 "/RealOutputs/Simulation/Physics/Overflow"

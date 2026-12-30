@@ -100,9 +100,9 @@ public final class PathfindChecks {
     assertEquals(
         "SUCCESS", done.output(PATH + "Result"), done.summary(PATH + "Reason", PATH + "Node"));
     assertEquals(15, done.integer(OUTPUT + "Passed"));
-    int ready = find(moving, 0, "准备完毕", f -> f.flag(OUTPUT + "Ready"));
+    int ready = find(moving, 0, "准备完毕", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
     checkPreparation(moving.subList(0, ready));
-    assertEquals(marks.size(), moving.get(ready).integer(OUTPUT + "SearchCount"));
+    assertTrue(ready >= marks.size(), "每拍最多准备一段");
     System.out.printf("三桩准备 %.3f s%n", moving.get(ready).time() - moving.getFirst().time());
     // 导航返回成功后，各项证据独立核对。中途停车也要报告实际经过的点和终点误差。
     var following = moving.subList(ready, moving.size());
@@ -139,13 +139,10 @@ public final class PathfindChecks {
   }
 
   private static void checkPreparation(List<Frame> frames) {
-    long searches = 0;
     for (var f : frames) {
       assertEquals("PLANNING", f.output(PATH + "Stage"));
-      assertEquals(++searches, f.integer(OUTPUT + "SearchCount"));
       assertEquals(0, f.integer(OUTPUT + "Passed"));
       assertEquals(0, poses(f, "Route").length);
-      assertFalse(f.flag(OUTPUT + "Ready"));
       assertEquals("Idle", f.output("Drive/Request"));
       assertTrue(f.modelSpeed() < .10);
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
@@ -158,7 +155,7 @@ public final class PathfindChecks {
     checkAuto(run, PathfindScenarios.THREE_POST, 4);
     assertTrue(run.active().getFirst().event(MULTI, "INITIALIZE"));
     checkPreparation(run.active());
-    assertTrue(run.active().getLast().integer(OUTPUT + "SearchCount") < 16);
+    assertTrue(run.active().size() < marks(run.active().getFirst()).size());
     var disabled = run.after().getFirst();
     assertTrue(disabled.event(MULTI, "INTERRUPT"));
     assertEquals("CANCELLED", disabled.output(PATH + "Result"));
@@ -209,7 +206,7 @@ public final class PathfindChecks {
       var mark = marks.get(visits);
       visits++;
       assertEquals(visits, f.integer(OUTPUT + "Passed"));
-      assertEquals("visit-" + visits, f.output(PATH + "PassedId"));
+      assertEquals("visit-" + visits, frames.get(i - 1).output(PATH + "Node"));
       assertTrue(atMark(f.pose(FUSED), mark), "第 " + visits + " 点交接时估计不达标");
       assertTrue(forward(f, mark, false) > .10);
       // 同址回访只能查上一次交接后的真值。放行以后才追上的样本无效。
@@ -281,8 +278,6 @@ public final class PathfindChecks {
     for (var frame : run.active()) {
       assertEquals(id, frame.integer("DriverStation/OpModeId"));
     }
-
-    assertEquals("AUTONOMOUS", run.active().getFirst().output(PATH + "Source"));
   }
 
   private static void preview(Frame frame, int count) {
@@ -290,10 +285,7 @@ public final class PathfindChecks {
     assertEquals(0, frame.integer(OUTPUT + "Passed"));
     assertEquals(0, poses(frame, "ResolvedGoal").length);
     assertEquals(0, poses(frame, "Route").length);
-    assertFalse(frame.flag(OUTPUT + "Ready"));
-    assertEquals(
-        count,
-        frame.data().get(OUTPUT + "Waypoints", Pose2d.struct, new Pose2d[] {Pose2d.ZERO}).length);
+    assertEquals(count, poses(frame, "Waypoints").length);
   }
 
   private static Pose2d[] poses(Frame f, String key) {
@@ -313,7 +305,7 @@ public final class PathfindChecks {
         find(before, stale, "清空选择", f -> f.data().get("DriverStation/OpModeId", -1L) == 0) < first);
 
     for (var f : before) {
-      assertFalse(f.data().get(OUTPUT + "Ready", false), "预览不能许可行驶");
+      assertEquals(0, poses(f, "Route").length, "预览不能发布可行路线");
     }
 
     for (var f : before.subList(stale, first)) {
@@ -321,7 +313,7 @@ public final class PathfindChecks {
       assertFalse(pathEvent(f, "INITIALIZE"));
     }
 
-    preview(before.get(first), 0);
+    preview(before.get(first), 1);
     int last =
         find(
             before,
@@ -332,7 +324,7 @@ public final class PathfindChecks {
 
     int cycle =
         find(before, last, "机构联动预览", f -> f.output(PATH + "Name").equals(PathfindScenarios.CYCLE));
-    preview(before.get(cycle), 0);
+    preview(before.get(cycle), 1);
     int detached = find(before, cycle, "断开", f -> !f.flag("DriverStation/DSAttached"));
     int again =
         find(
@@ -341,7 +333,7 @@ public final class PathfindChecks {
             "重新选择单点",
             f -> f.output(PATH + "Name").equals(PathfindScenarios.OPTION));
 
-    preview(before.get(again), 0);
+    preview(before.get(again), 1);
     long unknown = OpModeOption.makeId(RobotMode.AUTONOMOUS, "missing-auto".hashCode());
     assertTrue(
         find(
@@ -371,7 +363,7 @@ public final class PathfindChecks {
     checkAuto(run, PathfindScenarios.OPTION, station);
     var preview = run.before().getLast();
     assertEquals(PathfindScenarios.OPTION, preview.output(PATH + "Name"));
-    preview(preview, 0);
+    preview(preview, 1);
     int first =
         find(
             run.before(), 0, "预览目标", f -> f.output(PATH + "Name").equals(PathfindScenarios.OPTION));
@@ -415,10 +407,9 @@ public final class PathfindChecks {
     assertEquals(requested, first.pose(PATH + "GoalPose"));
     assertEquals(0, done.integer(OUTPUT + "Passed"));
     if (fromMenu) {
-      assertEquals("AUTONOMOUS", first.output(PATH + "Source"));
+      assertFalse(first.flag("Driver/Pathfind"));
       assertEquals(requested, run.before().getLast().pose(PATH + "TargetPose"));
     } else {
-      assertEquals("TELEOP", first.output(PATH + "Source"));
       assertTrue(first.flag("Driver/Pathfind"));
     }
     var resolved = poses(done, "ResolvedGoal");
@@ -571,7 +562,7 @@ public final class PathfindChecks {
     for (var f : frames) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"), f::summary);
       assertNull(f.data().get("RealOutputs/Drive/PoseReset"));
-      assertTrue(f.flag(OUTPUT + "Ready"));
+      assertTrue(poses(f, "Route").length > 0);
       assertEquals(first.pose(PATH + "GoalPose"), f.pose(PATH + "GoalPose"));
       for (String key : List.of("KpXy", "KpHeading")) {
         assertTrue(first.number(OUTPUT + key) > 0);
@@ -791,7 +782,7 @@ public final class PathfindChecks {
     var last = run.before().getLast();
     checkMap(last);
     assertTrue(last.flag("RealOutputs/RobotState/Pose/Healthy"));
-    assertFalse(run.active().getFirst().flag(OUTPUT + "Ready"));
+    assertEquals(0, poses(run.active().getFirst(), "Route").length);
     assertEquals(precise, last.flag("RealOutputs/RobotState/Pose/Precise"));
     assertEquals(
         1, run.active().stream().filter(f -> f.event(expectedCommand, "INITIALIZE")).count());
@@ -816,13 +807,6 @@ public final class PathfindChecks {
     int init = find(frames, from, "发起寻路", f -> pathEvent(f, "INITIALIZE"));
     var first = frames.get(init);
 
-    String source = "TELEOP";
-
-    if (fromMenu) {
-      source = "AUTONOMOUS";
-    }
-
-    assertEquals(source, first.output(PATH + "Source"));
     assertEquals(!fromMenu, first.flag("Driver/Pathfind"));
     int accept = find(frames, init, "接收路径", f -> f.output(PATH + "Stage").equals("FOLLOWING"));
     if (first.event(MULTI, "INITIALIZE")) {
@@ -884,6 +868,7 @@ public final class PathfindChecks {
       default -> fail(reason);
     }
 
+    String source = fromMenu ? "AUTONOMOUS" : "TELEOP";
     System.out.printf("%s → %s，%.6f → %.6f s%n", source, reason, first.time(), stopped.time());
     timing(frames.subList(init, exit + 1));
     return exit;
