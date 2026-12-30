@@ -89,7 +89,7 @@ public final class MujocoWorld implements AutoCloseable {
     dt = stepSeconds;
   }
 
-  private void checkNewName(String name) {
+  private void checkCanAddObject(String name) {
     if (closed || world != null) {
       throw new IllegalStateException("不能重新摆场");
     }
@@ -99,7 +99,7 @@ public final class MujocoWorld implements AutoCloseable {
   }
 
   private String registerFixed(String name, Footprint shape, Ramp ramp) {
-    checkNewName(name);
+    checkCanAddObject(name);
 
     if (!cars.isEmpty()) {
       throw new IllegalStateException("先摆场再放车");
@@ -197,7 +197,7 @@ public final class MujocoWorld implements AutoCloseable {
   }
 
   public SwerveChassis car(String name, ChassisSpec spec, Pose pose, Velocity initial) {
-    checkNewName(name);
+    checkCanAddObject(name);
 
     if (cars.size() >= 30) {
       throw new IllegalArgumentException("碰撞掩码已用尽");

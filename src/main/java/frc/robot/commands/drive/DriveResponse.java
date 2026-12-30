@@ -214,7 +214,10 @@ public final class DriveResponse implements Command {
   private boolean updateStability(boolean withinTolerance, double elapsed) {
     if (!withinTolerance) {
       stableSince = Double.NaN;
-    } else if (Double.isNaN(stableSince)) {
+      return false;
+    }
+
+    if (Double.isNaN(stableSince)) {
       stableSince = elapsed;
     }
     return elapsed - stableSince >= STABLE_SECONDS;
