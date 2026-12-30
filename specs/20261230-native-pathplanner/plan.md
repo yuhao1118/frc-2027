@@ -28,6 +28,7 @@ src/main/java/frc/robot/
     → DirectDriveAlongLine.java           驾驶员进退、横向纠偏和 OnLine
     → PathfindToPose.java                 单个 Goal 的搜索、换路与停稳
     → PathfindThroughPoses.java           顺序路径、实测条件与本次事件
+    + PathfindingProgress.java            记录实测进展、停车与超时，统一看板状态
     ~ DriveWithHeading.java               保向及现有角速度限幅
     ~ DriveResponse.java                  响应试验自己的持续计时
     = TeleopDrive.java                    默认驾驶
@@ -43,7 +44,6 @@ src/main/java/frc/robot/
     = FieldDefinition.java                 继续加载训练及年度原生 Field
   pathplanning/
     + PathPlannerBridge.java               接入原生跟随器、约束与调参
-    + WaypointPath.java                    把原生搜索拐点和必经位姿接成一张原生图
   subsystems/
     ~ drive/{Drive,DriveConfig,DriveIOPhoenix,DriveIOSim}.java     底盘能力、标定、接口
     = drive/{DriveAssembly,DrivePoseEstimator,FieldPoseConfirmation}.java  复核传感器零位和确认
@@ -103,9 +103,8 @@ src/test/java/frc/robot/
   ~ field/{FieldMapTest,FieldStartupTest,FieldTest,NavigationFixture}.java
   ~ commands/drive/{DriveAssistTest,DriveResponseTest,DriveUtilityFixture}.java
   + commands/drive/{PathfindToPoseTest,PathfindThroughPosesTest}.java
-  + pathplanning/{PathPlannerBridgeTest,WaypointPathTest}.java     车模接入、默认值、搜索段和条件边
+  + pathplanning/PathPlannerBridgeTest.java  车模接入、原生约束与跟随器
   ~ opmode/auto/PracticeThreePostOpModeTest.java
-  + opmode/auto/PracticeCycleOpModeTest.java
   ~ subsystems/drive/{DriveControlTest,DriveIOSimTest,DrivePoseEstimatorTest,DriveStatePublishTest}.java
   ~ subsystems/vision/{MixedVisionTest,VisionFrameTest,VisionRig,VisionTest}.java
   ~ subsystems/vision/{limelight/LimelightFrameAdapterTest,photon/PhotonFrameAdapterTest,photon/PhotonPhysicsSimTest}.java
@@ -132,7 +131,7 @@ specs/20261230-native-pathplanner/
 
 ## 删掉哪些逻辑
 
-旧 `pathplanning` 有 18 个 Java 文件、2,877 行。四个命令保留名字，栅格迁入 `field` 并改名。下列 13 个文件删除。原包只保留上表两份新接入代码。原文件名仅供核对删除范围。
+旧 `pathplanning` 有 18 个 Java 文件、2,877 行。四个命令保留名字，栅格迁入 `field` 并改名。下列 13 个文件删除。原包只保留 `PathPlannerBridge.java`。原文件名仅供核对删除范围。
 
 | 删除文件 | 哪些行为消失，仍需要的行为去哪里 |
 | --- | --- |
@@ -208,12 +207,12 @@ specs/20261230-native-pathplanner/
 
 ### 四条命令怎样执行
 
-读 [ControlBindings](../../src/main/java/frc/robot/controls/ControlBindings.java) 和三个练习 OpMode 就能看到调度哪条命令。以下为拟议的项目 API。上游调用按 [dev-1437](research.md) 核对。每段例子省略生命周期代码，`clock` 为 `container.now()`，`paths` 为 `container.pathPlanner()`。
+读 [ControlBindings](../../src/main/java/frc/robot/controls/ControlBindings.java) 和三个练习 OpMode 就能看到调度哪条命令。以下为项目 API。上游调用按 [dev-1437](research.md) 核对。每段例子省略生命周期代码，`clock` 为 `container.now()`，`paths` 为 `container.pathPlanner()`。
 
 ```java
 // 普通任务只给一个目标，或一串必须依次经过的目标。
 var single = new PathfindToPose(paths, goal, clock);
-var slower = new PathfindToPose(paths, goal, clock).withSpeedLimit(1.5);
+var slower = new PathfindToPose(paths, goal, clock).withPathConstraints(paths.pathConstraints(1.5));
 var several = new PathfindThroughPoses(paths, List.of(pickup, crossing, station), clock);
 ```
 
@@ -226,17 +225,17 @@ var route = List.of(
         p.aLeft(), p.aTop(), p.aRight(), p.bBottom(),
         p.bRight(), p.cTop(), p.cRight(), p.cBottom());
 command = new PathfindThroughPoses(paths, route, clock)
-    .withWaypointSpeedLimit(1.30)
+    .withPathConstraints(paths.pathConstraints(1.30))
     .withHandoffDistance(.20)
     .requireForwardMotion()
     .logAs(NAME)
-    .onlyWhile(this::canRunPractice);
+    .onlyWhile(() -> container.alliance().isPresent() && !RobotState.isFMSAttached());
 ```
 
 ```java
 // ControlBindings。Back 仅检查已知联盟，面键按下时只换边一次。
 var back = new PathfindToPose(paths, goal, clock)
-    .logAs(PracticeNavigateToGoalOpMode.NAME, "TELEOP")
+    .logAs(PracticeNavigateToGoalOpMode.NAME)
     .onlyWhile(() -> robot.alliance().isPresent())
     .withManualOverride(controls::manualOverride);
 var pose = new DirectDriveToPose(paths, target, clock)
@@ -250,17 +249,17 @@ var line = new DirectDriveAlongLine(drive, state, target, clock)
 
 | 命令 | 省略选项时 | 可选覆盖 |
 | --- | --- | --- |
-| `DirectDriveToPose` | 平移最多 2 m/s，直接追最终位姿 | `withSpeedLimit` 收紧平移，`withApproachMeters` 增加接近段 |
+| `DirectDriveToPose` | 平移最多 2 m/s，直接追最终位姿 | `withPathConstraints` 收紧原生运动约束，`withApproachMeters` 增加接近段 |
 | `DirectDriveAlongLine` | 最多 2 m/s，侧向最多 1 m/s，保留手柄慢速缩放 | `withSpeedLimit` 收紧合成速度。必须提供驾驶输入，缺失停车，不创建跟随器 |
-| `PathfindToPose` | 本车导航上限，搜索链与交接完全采用原生结果 | `withSpeedLimit` 收紧全程 |
-| `PathfindThroughPoses` 的位姿列表 | 必经点与搜索拐点均用本车导航上限，拐点用原生交接。途中按实际位置、朝向和移动速度放行 | `withWaypointSpeedLimit` 只收紧追向必经点的请求，`withHandoffDistance` 只作用于搜索拐点。三桩用 `requireForwardMotion()` 额外要求车头方向的正速度 |
+| `PathfindToPose` | 本车导航上限，搜索链与交接完全采用原生结果 | `withPathConstraints` 收紧全程 |
+| `PathfindThroughPoses` 的位姿列表 | 必经点与搜索拐点均用本车导航上限，拐点用原生交接。途中按实际位置、朝向和移动速度放行 | `withPathConstraints` 只收紧追向必经点的请求，`withHandoffDistance` 只作用于搜索拐点。三桩用 `requireForwardMotion()` 额外要求车头方向的正速度 |
 
-三桩的 1.30 不是整段速度上限。若把它作为四参数 `calculate` 的全局约束传入，库也会给普通拐点限速。用专门的选项名区分，防止学生误读。原生图如需分支或机构事件，保留显式 `PathfindThroughPoses(paths, path, bindings, clock)` 入口，直接采用作者的边、约束和条件。列表专用配置不得静默覆盖手写原生图。
+三桩的 1.30 不是整段速度上限。若把它作为四参数 `calculate` 的全局约束传入，库也会给普通拐点限速。三种追点命令均用 `withPathConstraints(PathConstraints)`。可直接传原生三项，或由桥接的 `pathConstraints(1.30)` 只改线速度。按节点用 `PathNode.withConstraints`，用 `PathConstraints.min` 取车模与任务各分量的较小值。原生图如需分支或机构事件，保留显式 `PathfindThroughPoses(paths, path, bindings, clock)` 入口，直接采用作者的边、约束和条件。列表专用配置不得静默覆盖手写原生图。
 
 **装配和依赖。** `RobotContainer` 在安装绑定前用已装配的 Drive、PoseState、Field 和 FieldNavigationGrid 创建一份 `pathplanning/PathPlannerBridge`。三种追点命令共享该车的车模、定位来源、场地和跟随器构造。命令始终占用该实例关联的真实 Drive。时钟显式传入。沿线驾驶直接使用 Drive、PoseState 和驾驶输入，避免无关的栅格依赖。场地边界独立于导航图是否可用。
 
-- 桥接类只负责把已有车模投影成 `PathConstraints`、管理一组增益和构造原生 `PathFollower`。移出 `Drive.followerGains/newFollower`、`DriveConfig` 的 `navigationLimits` 和 `FieldNavigationGrid.withShortHandoffs`。桥接类不创建或调度四个命令，不保存当前路径、任务进度、上拍速度或日志副本。
-- `pathplanning/WaypointPath` 只把位姿列表与原生搜索结果接成原生图，使用原生 `PathBuilder`、`AutoBindings`。它处理起终点去重、条件边和拐点边，不提供第二套路径类型或控制循环。搜索时机、当前未完成目标、异常退出留在命令里。
+- 桥接类只负责把已有车模投影成 `PathConstraints`、管理一组增益、将原生搜索节点接入 `PathBuilder` 和构造原生 `PathFollower`。移出 `Drive.followerGains/newFollower`、`DriveConfig` 的 `navigationLimits` 和 `FieldNavigationGrid.withShortHandoffs`。桥接类不创建或调度四个命令，不保存当前路径、任务进度、上拍速度或日志副本。
+- 删除 `WaypointPath` 与对应的分段缓存测试。`PathfindThroughPoses` 每次用原生 `getCurrentPath` 取得一段，直接追加到同一个 `PathBuilder`，结束时一次 `build()`。已有原生图直接跟随。两条命令在 `commands/drive/PathfindingProgress.java` 共用实测进度和停车判据，不共用执行循环。
 - 单点和三桩在 `disabledPeriodic` 只预览请求点，`start` 先调 `super.start()` 再调度，`close` 清预览。只有持有 Drive 的命令能实际搜索。预览未生成避障路径时 `Route` 为空，不把必经点直连画成可行线。手动面键仍通过 `WithLights.decorate` 和 `Coroutine.await` 执行，未知联盟停车等松键。
 - 以下 `model`、`config` 分别来自 `drive.driveModel()` 和 `drive.robotConfig()`。`state` 为 PoseState，`grid` 为本车的场地栅格，直接对位的 `tolerance` 为原生 `EndTolerance(.01, Math.toRadians(1.5))`。单点和多点寻路的原生终点距离单独在下文说明。
 
@@ -347,14 +346,14 @@ drive.runVelocity(request);  // 经过本拍许可、停稳和有限值检查
 
 - 正常跟随不检查候选捷径，不以跨格、偏离量或目标通视强制重算。库在 `calculate` 内跟踪和交接。收到有效的动态障碍更新时，`targetForReplan` 和 `getPathUpdate` 决定保留原对象或换路。只有搜索器给出的线性路径才把最后一个节点作为落点。
 - 直接把搜索结果交给跟随器。单点默认的距离和视线规则来自库。近点按半径、远处按视线提前切换都有可能。评审通过净距和实测行为判断适用性，不能通过改写默认边或覆盖寻路器方法改变结果。
-- 命令写 `GoalPose`、`ResolvedGoal`、`TargetPose` 以及路径变化、稳定时间和结果。`succeeded()` 只表示本趟已在安全落点停稳。它允许邻近落点，机构另查实际业务条件。
+- 命令写 `GoalPose`、`ResolvedGoal`、`TargetPose` 以及路径变化和结果。`succeeded()` 只表示本趟已在安全落点停稳。它允许邻近落点，机构另查实际业务条件。
 
 #### 4. PathfindThroughPoses　连续经过一串位姿
 
 **位姿列表 → 每段原生搜索 → 一张原生图 → 同一跟随器连续跟随 → 末点停车。** 三桩与其他普通路径走同一入口。OpMode 删除 `course`、`visit`、`guides`、`crossed` 和手动注册条件的循环。需要到达的位姿由列表给出。绕障拐点数由地图决定，可为零。
 
 1. 收到不可变的非空位姿序列。检查起步许可、静止、精定位、场界、通行性。首段从当前实测点到第一目标，其余段按相邻必经点搜索。使用现有协程每拍最多提交一次同步搜索，准备中保持停车并响应取消、失准和禁用。禁止一次在调度器内连跑 16 次搜索。记录准备耗时并计入首次发速。全部就绪前不报已出发。
-2. 每次显式指定起终点。空路、起点被替代或必经终点被替代时拒绝运动。省去每段搜索起点，保留库给出的拐点和终点位姿。只有任务要求更低的必经点速度时，才用原位置和朝向设置该点的速度约束。按任务序号给每次访问独立 ID。即使两次坐标相同，也不得按坐标合并业务目标。起点已在目标、单点、无拐点和原地转向单独覆盖。
+2. 每次显式指定起终点。空路、起点被替代或必经终点被替代时拒绝运动。省去每段搜索起点，保留库给出的拐点和终点位姿。只有任务要求更低的必经点速度时，才用原生 `withConstraints` 设置该点的约束。按任务序号给每次访问独立 ID。即使两次坐标相同，也不得按坐标合并业务目标。起点已在目标、单点、无拐点和原地转向单独覆盖。
 3. 从必经点离开的边用 `withCondition`，从普通拐点离开的边沿用库的默认距离，有明确任务要求时才用 `withHandoffDistance`。交接类型取决于边的起点。拐点朝向沿用原生搜索按该段终点朝向返回的值。第一段若有拐点，以首个实际目标节点起图。没有中间拐点时，必经点直接以条件边连下一必经点。末点使用 `FOLLOWER_TOLERANCE`。
 4. 列表使用带 `finder` 和车模上限的 `calculate`，由库处理拐点和条件边。任务另有分支和事件时，可直接提交原生图、绑定和已定义的条件，用两参数重载跟随。显式图的调用方负责选通路。入口受阻拒绝执行，不构造第二个跟随器。
 
@@ -362,26 +361,25 @@ drive.runVelocity(request);  // 经过本拍许可、停稳和有限值检查
 // 每段的原生搜索。目标和朝向都取自传入列表。
 finder.setStartPosition(from);
 finder.setGoalPosition(to.getTranslation());
-var segment = finder.getPathUpdate(
-    from, null, null, limits, to.getRotation(), FOLLOWER_TOLERANCE);
+var segment = finder.getCurrentPath(paths.pathConstraints(), to.getRotation());
 ```
 
 ```java
 // 示意某段恰有一个拐点。实际按原生搜索结果依次追加。
-bindings.registerCondition(id, () -> reached(state, requiredPose));
+bindings.registerCondition(PathPlannerBridge.AT_WAYPOINT, this::atWaypoint);
 var path = PathPlannerPath.startAt(required)
-    .withWaypoint(corner).withCondition(id)
+    .withWaypoint(corner).withCondition(PathPlannerBridge.AT_WAYPOINT)
     .withWaypoint(next).withHandoffDistance(handoffMeters)
     .build();
 bindings.validateConditions(path.conditionNames());
 bindings.withEvents(() ->
-    follower = paths.newFollower(path, gains, bindings::condition, bindings.pathEvents()));
+    follower = paths.newFollower(path, gains, bindings));
 bindings.withEvents(() ->
     request = follower.calculate(state.getPose(), state.getVelocity(), finder, limits));
 ```
 
 - 途中精确位姿要求同拍位置误差 ≤ 8 cm、角误差 ≤ 1.2°、实测平移速度 > 0.10 m/s。普通全向运动不假定车头就是运动方向。选用正向通过时，把场地速度投影到目标车头方向，要求分量 > 0.10 m/s。这个选项由三桩选用，不按桩号推断。最终停车单独判断。条件函数只读传感器。事件、投影进度、仅进入节点和距离交接都不能证明实际经过。
-- 只有跟随器真的离开已满足条件的必经点时才记一次 `Passed`。保留 `PassedId`、`Node` 及物理验收的逐拍证据，使用稳定 ID，禁用与重启清理进度。不得按路径长短、坐标相等或拐点个数推断完成。
+- 只有跟随器真的离开已满足条件的必经点时才记一次 `Passed`。保留 `Node` 及物理验收的逐拍证据，使用稳定 ID，禁用与重启清理进度。不得按路径长短、坐标相等或拐点个数推断完成。
 - 原生图只跟随一次。偏离由库横向纠偏。没有第二条绕行图、接回状态或按投影进度重新组图。若任务未完成就失去许可、到达时限或无法安全继续，停车并交回上层。调用方可用真实反馈决定下一项。
 - `Waypoints` 显示原始任务点，`Route` 显示实际采用的搜索折线，`Simulation/GroundTruth` 单独显示车心真值。通过条件和方向用 [T6](test-plan.md) 单独判读。禁止硬编码点间几何、旋转时间估算或串联多个逐点停车的命令。
 
@@ -391,7 +389,7 @@ bindings.withEvents(() ->
 - 每个 10 ms 周期最多一次搜索。已知障碍以本场地图为准。`setDynamicObstacles` 只在测试中提供真实的占用变化，不用它调整拐角。25 cm 为正常路径真值偏离验收值，不触发换路。不读取仿真真值作控制。
 - 寻路用原生 `EndTolerance(.005, Math.toRadians(1.5))`。实际停车窗口仍为 1 cm。跟随器一旦结束就只给零速，因此让它收进窗口的一半再撤速，给停车过程和定位更新留出距离。导航按有效落点检查位置误差 ≤ 1 cm、平移速度 ≤ 0.10 m/s、角速度绝对值 ≤ 0.12 rad/s、当前及外推 0.10 s 的角误差都 ≤ 1.5°。连续 0.10 s 符合且请求零速才算停稳。漂离就清掉稳定计时，重新满足条件或超时。这个停车标准仅用于停车动作，运动中取物或经过不强制停车。
 - 使用控制时钟。当前任务剩余安全距离或近端角误差有实质改善才算进展。连续 2 s 无进展或首次进入末端后 2 s 仍未稳定就退出。换路、改落点、抖动和反复进出容差不刷新期限。模式结束和业务截止时间优先，无通用 14 s 总时限。无路、越界、失准、非有限输出、断连与接管立即撤销请求。`onExit` 清理事件并停车，重调度不继承结果。
-- 命令使用原生 `run(Coroutine)`、`cycle.yield()`、`onCancel()` 和 `onExit()`。每次启动清上一趟结果。用现有 `Logger.recordOutput` 就地写预览、请求、节点变化、结果和清理，不暴露日志对象。选项关闭只清自己的预览，禁止旧目标留到下趟。单点不维护多点计数，多点不借用单点的成功标记。原 `command.log.recordPreview()` 和 `command.log.clearPreview()` 改为在具体命令上调用 `recordPreview()` 和 `clearPreview()`。`Name` 由调用方传入任务名，`Source` 区分 Auto 与 Back。`Stage` 与有效标志区分无目标和位于场地中心的真实目标，不能靠 `Pose2d.ZERO` 判断。
+- 命令使用原生 `run(Coroutine)`、`cycle.yield()`、`onCancel()` 和 `onExit()`。每次启动清上一趟结果。用现有 `Logger.recordOutput` 就地写预览、请求、节点变化、结果和清理，不暴露日志对象。选项关闭只清自己的预览，禁止旧目标留到下趟。单点不维护多点计数，多点不借用单点的成功标记。原 `command.log.recordPreview()` 和 `command.log.clearPreview()` 改为在具体命令上调用 `recordPreview()` 和 `clearPreview()`。`Name` 由调用方传入任务名，驾驶站和手柄记录区分 Auto 与 Back。`Stage` 与实际路线区分无目标和位于场地中心的真实目标，不能靠 `Pose2d.ZERO` 判断。
 
 ### 如何对待占用的 Goal
 
@@ -431,7 +429,7 @@ bindings.withEvents(() ->
 - `Field.loadFromResource` 和 `Field.getTags` 均提供中心坐标。PhotonVision 的多标签、单标签、约束解以及重投影各核对一次。Limelight 模拟器用中心输入、原始标签变换与设备名，移除旧的减半场步骤。WPILib 读端使用已验证方向的 `robotPoseMT1`，不再叠加安装变换。用带位移与非零角的标签、镜头和已知真值验证。`LimelightFrameAdapter` 只用 `!result.hasTarget() || result.reportedTagCount == 0` 标记 `NO_SOLUTION`。不读取蓝红表示，不推测位姿缺失。保留外部数据错误、时间、距离、参与标签及单标签证据校验，非有限位姿统一交给 `Vision.rejection`。明确合法原点和缺字段的歧义，见[解码实验](research.md#limelight-位姿判空)。
 - 驾驶站、OpMode、`disabledStart`、`RobotState`、`SystemcoreSim`、`UnitConversions`、几何与 NT 接口按实际 Beta 签名迁移。同步模拟驱动站的模式与按键、启动器传参和场景输入。旧赛季独立脚本保持独立。主线程仍按读取传感器与融合发布、调度、配电与输出、灯效顺序运行。移除 LocalADStar 后台搜索和容器轮询。真值只供传感器模拟和验收。
 - 日志沿用原生 AKit。`WPILOGWriter` 在桌面显式 `withNoCompression()` 与 `withAdvantageScopeOpenBehavior(NEVER)`，保留 `source.wpilog` 文件约定。读取 `getTimestampNanos`，逐处核对 ns、µs、s 和曝光延迟，已是纳秒的读取端不再乘 1,000。框架记录联盟、模式、调参。外部地图与传感器由 `Logger.processInputs` 恢复，回放用原时钟重算。移除后台候选、Choreo 输入、旧参考相位和预取参数，不维护跨代回放。
-- 保留 `Pathfinding/{Name,Source,Ready,Stage,Result,Reason,GoalPose,TargetPose,Passed}` 中仍有消费者的字段。`GoalPose` 始终是请求点，`ResolvedGoal` 只表示有效路径的落点并标明有无，`TargetPose` 是当前跟随点。记录路线变化、搜索次数和实际换路次数、稳定时间、节点过渡和业务交接依据。任务重启和换路要清理失效结果。节点标识按任务顺序。耗时只用于观测，不参与决策。
+- 保留 `Pathfinding/{Name,Stage,Result,Reason,GoalPose,TargetPose,Passed}` 中仍有消费者的字段。`GoalPose` 始终是请求点，`ResolvedGoal` 只表示有效路径的落点并标明有无，`TargetPose` 是当前跟随点。记录实际路线、节点和业务交接。准备以 Stage 和 Route 区分，稳定时间按实测速度和位姿复核。删除重复的入口、就绪、搜索计数、重搜计数、耗时、稳定秒数和上次通过编号。任务重启和换路要清理失效结果。节点标识按任务顺序。耗时只用于观测，不参与决策。
 
 ## 5. 编译后先审，再运行整车
 

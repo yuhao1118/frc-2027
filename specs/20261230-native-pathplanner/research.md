@@ -149,6 +149,8 @@ Beta `getPoseEstimate` 对所选位姿等于零的情形直接打拒绝标记。
 
 ## 为什么路线会出现折角
 
+在 dev-1437 中，`pathfindThenFollowPath` 只搜到原生图首点，`fromWaypoints` 按距离交接，二者都不会给每对必经点搜绕障路线。`GridPathfinder.getCurrentPath` 会调用 `getPathUpdate`，传入空的现行路线和目标。因此多点用前者，单点更新才需要后者。用 `PathBuilder.withWaypoint`、`withCondition` 与 `PathNode.withConstraints` 能直接衔接搜索结果，无需缓存各段再遍历一次。
+
 这里固定到 dev-1437。基线 `c3a8cf9` 的三桩由 [OpMode](../../src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 指定 16 个必经位姿和 15 个普通引导点。[多点命令](../../src/main/java/frc/robot/commands/drive/PathfindThroughPoses.java) 按 `path.nodes()` 的顺序记录 `Pathfinding/Route`，这张线性图在看板上有 31 个点。改用位姿列表后只保留 16 个实测目标，实际折线点数随地图和搜索结果变化。单点则由 [NavGrid.findPath](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/NavGrid.java#L269-L300) 搜索后按视线删去多余拐点，[GridPathfinder](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/pathfinding/GridPathfinder.java#L95-L105) 把结果变成节点。两种来源都没有插值成时间轨迹。上游编辑器也用[端点连线](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/lib/widgets/editor/path_painter.dart#L245-L276)绘制图的边。
 
 - [PathFollower.calculate](https://github.com/mjansen4857/pathplanner/blob/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib/core/src/main/java/com/pathplanner/lib/controllers/PathFollower.java#L479-L580) 每拍朝当前目标给出平移速度，按该段直线的有符号横向偏差纠偏，按剩余路径长度与约束制动，另算车头角速度。换目标后速度请求可以改变方向。轮组约束和车身惯性影响实际走线。测量平滑程度时用车心真值的位移方向，不用陀螺角度代替。
