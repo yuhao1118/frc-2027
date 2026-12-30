@@ -123,7 +123,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 [驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)由 OpMode 或按键直接创建。[PathPlannerBridge](src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) 用本车模型、实测位姿、速度和轮组状态装配原生 Commands v3。普通驾驶和面键辅助走 `Drive.runVelocity`，由 Phoenix 解算轮组。原生自动命令按 10 ms 生成轮组目标和轮力，直接交给 `Drive.runSetpoint`。
 
 1. [单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 调用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。`GridPathfinder` 的搜索结果是有序路径。目标被占时，原请求和本次落点分别记录。只在原生搜索器有更新时取路径。是否换路由库判断。
-2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 选定位姿、限速和交接距离。[FollowPath](src/main/java/frc/robot/commands/drive/FollowPath.java) 把点列传给 `PathPlannerPath.fromWaypoints`，已有净空时一次调用 `followPath`。三桩实际选择 [PathfindThenFollowPath](src/main/java/frc/robot/commands/drive/PathfindThenFollowPath.java)，只寻路到首点，再跟随同一份点列。任务作者要确认通道净空。
+2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 选定位姿和交接距离，速度沿用本车约束。[FollowPath](src/main/java/frc/robot/commands/drive/FollowPath.java) 把点列传给 `PathPlannerPath.fromWaypoints`，已有净空时一次调用 `followPath`。三桩实际选择 [PathfindThenFollowPath](src/main/java/frc/robot/commands/drive/PathfindThenFollowPath.java)，只寻路到首点，再跟随同一份点列。任务作者要确认通道净空。
 3. 三种命令都要在原生跟随器完成后等实测位置、朝向和速度连续达标，退出时停车。[升降示例](src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 再核对原工位和本次机构请求，决定是否继续。
 
 驾驶视角、自动与常驻灯效从 `RobotContainer.alliance()` 读取框架的 `MatchState.getAlliance()`，未知时保留空值。红蓝双方共用练习目标，联盟未知时禁止练习。面键对位目标仍按联盟换边。回放由框架恢复 `DriverStation/AllianceStation`，`DriverIO` 不重复记录。

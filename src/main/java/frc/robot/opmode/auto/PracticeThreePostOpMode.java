@@ -1,4 +1,4 @@
-// 三桩练习只选必经位姿和本次练习的速度与交接距离。
+// 三桩练习沿用本车的运动约束，只指定点列和交接距离。
 // 两方共用固定放线。库先寻路到首点，点间直接跟随。斜向点让相邻标记之间的直线绕开桩心。
 package frc.robot.opmode.auto;
 
@@ -54,11 +54,8 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
             p.cBottomRight(),
             p.cBottom());
 
-    var paths = container.pathPlanner();
-    var constraints = paths.pathConstraints(1.30);
     command =
-        new PathfindThenFollowPath(paths, route, container.now())
-            .withPathConstraints(constraints)
+        new PathfindThenFollowPath(container.pathPlanner(), route, container.now())
             .withHandoffDistance(.20)
             .logAs(NAME)
             .onlyWhile(() -> container.alliance().isPresent() && !RobotState.isFMSAttached());

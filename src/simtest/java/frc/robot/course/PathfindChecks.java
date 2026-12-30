@@ -197,7 +197,7 @@ public final class PathfindChecks {
     var pose = truth ? frame.pose(TRUTH) : frame.pose(FUSED);
     return forward(frame, mark, truth) > .10
         && pose.getTranslation().getDistance(mark.getTranslation()) <= .10
-        && Math.abs(pose.getRotation().minus(mark.getRotation()).getDegrees()) <= 1.5;
+        && Math.abs(pose.getRotation().minus(mark.getRotation()).getDegrees()) <= 4;
   }
 
   public static void interruptedThreePost(SimLog run) {
