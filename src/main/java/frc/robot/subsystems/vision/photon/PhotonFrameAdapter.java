@@ -3,7 +3,7 @@
 package frc.robot.subsystems.vision.photon;
 
 import frc.robot.field.FieldGeometry;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagGeometry;
 import frc.robot.lib.vision.AprilTagNoise;
 import frc.robot.lib.vision.AprilTagSolution;
@@ -79,7 +79,7 @@ final class PhotonFrameAdapter {
     double capture = result.getTimestampSeconds();
     var estimate = solvePose(result);
     var frame =
-        new AprilTagFrame(
+        new AprilTagDetectionFrame(
             0,
             result.metadata.sequenceID,
             capture,

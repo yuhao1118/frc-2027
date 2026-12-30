@@ -10,6 +10,7 @@ import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import com.pathplanner.lib.path.Waypoint;
 import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldNavigationGrid;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -34,8 +35,10 @@ class PathPlannerBridgeTest {
               new PathPlannerBridge(
                   drive,
                   state,
+                  new ObstacleState(),
                   FieldDefinition.PRACTICE.loadField(),
                   FieldNavigationGrid.unavailable("test"))) {
+        assertDoesNotThrow(paths::updateDynamicObstacles);
         assertSame(drive, paths.drive());
         assertSame(state, paths.poseState());
         assertTrue(paths.followerGains().isPresent());

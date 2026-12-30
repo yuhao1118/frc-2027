@@ -256,6 +256,9 @@ record SimScenario(
   WorldOptions options() {
     var options = WorldOptions.read(exercise);
     if (exercise == Exercise.PATHFIND && !options.condition().equals("nominal")) {
+      if (options.condition().equals("avoid") && !name.equals("pathfind-auto")) {
+        throw new IllegalArgumentException("视觉绕行仅用于 pathfind-auto");
+      }
       boolean cycle =
           options.condition().equals("cancel") || options.condition().equals("settling");
       if (cycle != name.equals("pathfind-cycle")) {

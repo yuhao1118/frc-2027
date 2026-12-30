@@ -24,12 +24,12 @@ Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个�
 
 `DrivePoseEstimator`（包内私有）由 `Drive` 创建，是融合的唯一实现。`Drive` 对外提供 `resetPose()`、`addVisionObservation()`、`sampleHeading()`、`rawHeading()` 和 `publishState()`；位姿、速度和健康状态不从 `Drive` 读取。
 
-- `RobotContainer.beforeScheduler()` 在 `vision.updateInputs()` 之后调用一次 `Drive.publishState()`：本周期的里程计和视觉融合都已完成，`Drive` 把 `PoseState.Snapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量）交给 `PoseState`。读取和融合过程中不发布。若在调度阶段调用 `resetPose()`，则立即再发布一次。
-- `PoseState`（`robotstate/` 包，由 `RobotContainer` 创建）是位姿、速度、健康状态和预测的唯一读取入口。它只保存最新一份快照，不参与融合，不读硬件。位姿的状态日志由它在收到快照时记录，每周期一条：`RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。融合过程的诊断留在 `Drive`：`RejectedSamples`、`AcceptedVision`、`Vision/<相机>/Decision`。
+- `Vision.updateInputs()` 在两次检测之间调用一次 `Drive.publishState()`。本周期的里程计和视觉融合都已完成，`Drive` 把 `PoseState.Snapshot`（位姿、速度、最新采样时刻、健康与精确标志、纯里程计位姿、质量）交给 `PoseState`。读取和融合过程中不发布。若在调度阶段调用 `resetPose()`，则立即再发布一次。
+- `PoseState`（`robotstate/` 包，由 `RobotContainer` 创建）是位姿、速度、健康状态和预测的唯一读取入口。它保存最新快照和估计器的只读采样方法。`getPoseAt` 只读已发布时段的历史，重置后旧曝光无效。位姿的状态日志由它在收到快照时记录，每周期一条：`RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。融合过程的诊断留在 `Drive`：`RejectedSamples`、`AcceptedVision`、`Vision/<相机>/Decision`。
 - `Drive.sampleHeading()` 直接取曝光历史位姿的旋转。视觉求解需要发布前的航向，直接读 `PoseState` 会拿到上次发布的结果。
 - 在主线程按采样时刻积分原始轮组 / `RawHeading` 里程计，再按曝光时刻融合视觉。估计器内的历史只供视觉融合和航向辅助使用。
 - 同一周期先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，历史里必须已有本周期的轮组批次。顺序由 `beforeScheduler()` 的调用顺序保证。`Vision` 读取输入时调用 `Drive.addVisionObservation`，`Drive` 不缓存视觉观测。
-- `Vision` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器检查重置和历史范围，不再逐相机去重。同一次读取中，曝光时间相同的观测整组送入。普通融合逐相机进行，累计确认只算一次。
+- `AprilTagDetector` 负责逐相机去重与乱序拒绝，跨相机按**曝光时刻**排序后送入。估计器检查重置和历史范围，不再逐相机去重。同一次读取中，曝光时间相同的观测整组送入。普通融合逐相机进行，累计确认只算一次。
 - 历史缓冲由 `updateSamples` 按采样时刻追加，**不在视觉融合后回填重同步**；历史查询返回处理时刻位姿（含此前视觉修正）。过期帧超出历史范围即无法融合，不另设照片年龄上限。
 - 多标签、优质单标签和普通可靠单标签的独立解都按标准差融合位置与朝向。航向来源为 `ASSISTED` 的解 只修正平移，航向标准差置 1e6。分类由[视觉侧](../vision/AGENTS.md#求解约定)随观测传入。
 - `FieldPoseConfirmation` 在里程计健康时确认场地位置和朝向。多标签和优质单标签各自累计曝光次数与跨度，失联或重置清理累计。确认阈值只决定是否允许精确对位。已通过视觉筛选且有历史可对齐的观测仍可修正位置。

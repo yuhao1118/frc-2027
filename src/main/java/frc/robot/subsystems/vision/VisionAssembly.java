@@ -3,8 +3,11 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.Constants.Mode;
+import frc.robot.robotstate.ObstacleState;
+import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
+import frc.robot.subsystems.vision.VisionConfig.Detection;
 import frc.robot.subsystems.vision.limelight.VisionIOLimelight;
 import frc.robot.subsystems.vision.photon.VisionIOPhotonVision;
 import java.util.ArrayList;
@@ -12,10 +15,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
+import org.littletonrobotics.junction.AutoLog;
+import org.littletonrobotics.junction.Logger;
 import org.photonvision.PhotonCamera;
 import org.wpilib.drivers.vision.limelight.Limelight;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Transform3d;
 
 public final class VisionAssembly {
   public sealed interface Port permits PhotonPort, LimelightPort {
@@ -30,13 +36,45 @@ public final class VisionAssembly {
 
   private VisionAssembly() {}
 
+  /** 空名称表示未安装。回放时从启动输入恢复相机外参和模型定义。 */
+  @AutoLog
+  public static class RobotCameraInputs {
+    public String name = "";
+    public Transform3d robotToCamera = Transform3d.ZERO;
+    public Detection parameters = VisionConfig.PRACTICE_BUMPER;
+
+    void read(Camera camera) {
+      name = camera.name();
+      robotToCamera = camera.robotToCamera();
+      parameters = camera.detection().orElseThrow();
+    }
+  }
+
   public static Built create(
-      Mode mode, VisionConfig config, Field field, Drive drive, DoubleSupplier clock) {
+      Mode mode,
+      VisionConfig config,
+      Field field,
+      Drive drive,
+      PoseState poseState,
+      ObstacleState obstacles,
+      DoubleSupplier clock) {
+    if (mode == Mode.SIM && Boolean.getBoolean("frc.sim.vision.robots")) {
+      config = config.withPracticeRobotCamera();
+    }
+    var camera = new RobotCameraInputsAutoLogged();
+    if (mode != Mode.REPLAY) {
+      config.cameras().stream()
+          .filter(c -> c.detection().isPresent())
+          .findFirst()
+          .ifPresent(camera::read);
+    }
+    Logger.processInputs("Vision/RobotCamera", camera);
+    var detector = new RobotDetector(field, camera, poseState, obstacles);
     var ports = new ArrayList<Port>();
     var io = readers(mode, config, field, drive::sampleHeading, ports);
 
     try {
-      return new Built(new Vision(io, field, drive, clock), List.copyOf(ports));
+      return new Built(new Vision(io, field, drive, clock, detector), List.copyOf(ports));
     } catch (RuntimeException | Error failure) {
       io.close();
       throw failure;

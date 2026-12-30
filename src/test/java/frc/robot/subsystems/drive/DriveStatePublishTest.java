@@ -62,6 +62,9 @@ class DriveStatePublishTest {
       // 视觉按曝光时刻融合，曝光时刻要落在已有的里程计历史之内：取两次读输入之间的时刻。
       double captureTime = Timer.getTimestamp();
       drive.readInputs();
+      assertTrue(poseState.getPoseAt(captureTime).isEmpty());
+      drive.publishState();
+      assertTrue(poseState.getPoseAt(captureTime).isPresent());
 
       // 禁用时的首个多标签观测用来播种位姿；融合本身不发布。
       var observed = new Pose2d(4, 3, Rotation2d.fromDegrees(30));
@@ -87,6 +90,7 @@ class DriveStatePublishTest {
       drive.resetPose(pose);
 
       assertEquals(pose, poseState.getPose());
+      assertTrue(poseState.getPoseAt(captureTime).isEmpty());
     }
   }
 }

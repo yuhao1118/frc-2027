@@ -1,0 +1,112 @@
+// 用已知角度和曝光时的位姿检查投影，另查组内目标、时间边界和重置。
+// 只交付真实 IO 同形的记录，不给检测器场地真值。
+package frc.robot.subsystems.vision;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import frc.robot.field.FieldDefinition;
+import frc.robot.lib.vision.RobotDetectionFrame;
+import frc.robot.robotstate.ObstacleState;
+import frc.robot.robotstate.PoseState;
+import frc.robot.subsystems.vision.VisionAssembly.RobotCameraInputs;
+import frc.robot.subsystems.vision.VisionIO.VisionIOInputs;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Translation2d;
+import org.wpilib.math.kinematics.ChassisVelocities;
+
+class RobotDetectorTest {
+  private final PoseState pose = new PoseState(() -> 2);
+  private final ObstacleState obstacles = new ObstacleState();
+  private final VisionIOInputs inputs = new VisionIOInputs();
+  private final RobotCameraInputs camera = new RobotCameraInputs();
+  private final RobotDetector detector =
+      new RobotDetector(FieldDefinition.PRACTICE.loadField(), camera, pose, obstacles);
+  private static final Pose2d EXPOSURE = new Pose2d(1, -1, Rotation2d.CCW_90DEG);
+
+  @BeforeEach
+  void setup() {
+    camera.read(VisionConfig.combatA().withPracticeRobotCamera().cameras().getLast());
+    inputs.cameras = new String[] {"front-left", camera.name};
+    inputs.connected = new boolean[] {true, true};
+    publish(EXPOSURE, true);
+  }
+
+  private void publish(Pose2d historical, boolean precise) {
+    var snapshot =
+        new PoseState.Snapshot(
+            Pose2d.ZERO,
+            new ChassisVelocities(),
+            2,
+            true,
+            precise,
+            Pose2d.ZERO,
+            PoseState.Quality.VISION);
+    pose.accept(snapshot, time -> Optional.ofNullable(historical));
+  }
+
+  private static RobotDetectionFrame frame(double t, double yaw, double distance) {
+    return new RobotDetectionFrame(
+        1, 7, t, t + .06, 0, 0, .9, yaw, Math.toDegrees(Math.atan2(-.3857, distance)));
+  }
+
+  private List<Translation2d> read(double now, RobotDetectionFrame... frames) {
+    inputs.robotDetections = frames;
+    detector.update(inputs, now);
+    return obstacles.getSnapshot().centers();
+  }
+
+  @Test
+  void projectsAllBoxesAtExposureAndNeverRenewsFromEmptyOrDuplicateFrames() {
+    var targets = read(1.06, frame(1, 30, 2), frame(1, -30, 2));
+    double y = -.75 + Math.sqrt(3);
+    assertEquals(List.of(new Translation2d(2, y), new Translation2d(0, y)), targets);
+    assertEquals(targets, read(1.07, frame(1, 0, 3)));
+    assertEquals(targets, read(1.08, frame(.99, 0, 3)));
+    assertEquals(targets, read(1.10, new RobotDetectionFrame(1, 8, 1.04, 1.10, 0, -1, 0, 0, 0)));
+    assertEquals(targets, read(1.15));
+    assertTrue(read(1.151).isEmpty());
+  }
+
+  @Test
+  void clearsOnDisconnectAndLossOfPoseOrHistory() {
+    assertEquals(1, read(1.06, frame(1, 0, 2)).size());
+    inputs.connected[1] = false;
+    assertTrue(read(1.07).isEmpty());
+    inputs.connected[1] = true;
+    assertEquals(1, read(1.10, frame(1.04, 0, 2)).size());
+    publish(null, true);
+    assertTrue(read(1.12, frame(1.06, 0, 2)).isEmpty());
+    publish(EXPOSURE, true);
+    assertEquals(1, read(1.18, frame(1.12, 0, 2)).size());
+    publish(EXPOSURE, false);
+    assertTrue(read(1.19).isEmpty());
+  }
+
+  @Test
+  void rejectsInvalidFramesBeforeReplacingTheLastObservation() {
+    assertTrue(
+        read(
+                1.06,
+                frame(1.07, 0, 2),
+                frame(1, Double.NaN, 2),
+                frame(1, 0, .5),
+                frame(1, 0, 6),
+                frame(1, 0, 1e9),
+                new RobotDetectionFrame(1, 7, 1, 1.06, 0, 2, .9, 0, -6),
+                new RobotDetectionFrame(1, 7, 1, 1.06, 0, 0, .4, 0, -6))
+            .isEmpty());
+    publish(new Pose2d(8, 0, Rotation2d.ZERO), true);
+    assertTrue(read(1.12, frame(1.06, 0, 2)).isEmpty());
+    publish(EXPOSURE, true);
+    assertEquals(
+        2,
+        read(1.22, frame(1.14, 0, 2), frame(1.16, 10, 2), frame(1.15, 0, 2), frame(1.16, -10, 2))
+            .size());
+    assertEquals(1.16, obstacles.getSnapshot().captureTime());
+  }
+}

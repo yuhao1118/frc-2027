@@ -75,7 +75,7 @@ public record WorldAssembly(
     if (exercise == Exercise.PATHFIND || exercise == Exercise.THREE_POST) {
       return switch (definition) {
         case PRACTICE -> {
-          if (exercise == Exercise.THREE_POST) {
+          if (exercise == Exercise.THREE_POST || condition.equals("avoid")) {
             yield "7.059,0.0215,180";
           }
           yield "3.259,0.0215,180";

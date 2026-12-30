@@ -5,7 +5,7 @@ package frc.robot.subsystems.vision.photon;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldDefinition;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionRig;
@@ -39,7 +39,7 @@ class PhotonPhysicsSimTest {
     try (var sim =
         new VisionRig(vision, field, () -> new Pose3d(modelPose.get()), t -> Optional.empty(), 5)) {
       var in = new VisionIO.VisionIOInputs();
-      var frames = new ArrayList<AprilTagFrame>();
+      var frames = new ArrayList<AprilTagDetectionFrame>();
 
       // 推进约 0.8 秒真实时间，让官方系统曝光并交付帧。
       for (int i = 0; i < 80; i++) {
@@ -49,7 +49,8 @@ class PhotonPhysicsSimTest {
       }
 
       // 三台相机都应通过 NT 读取端交付帧。
-      var cameras = frames.stream().map(AprilTagFrame::cameraIndex).distinct().sorted().toList();
+      var cameras =
+          frames.stream().map(AprilTagDetectionFrame::cameraIndex).distinct().sorted().toList();
       assertEquals(3, cameras.size(), "All three cameras should deliver frames");
     }
   }

@@ -3,9 +3,11 @@
 package frc.robot.subsystems.vision.photon;
 
 import frc.robot.field.FieldGeometry;
+import frc.robot.lib.vision.RobotDetectionFrame;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.photon.PhotonFrameAdapter.CameraCalibration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -19,6 +21,7 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class VisionIOPhotonVision implements VisionIO {
   private final PhotonCamera camera;
   private final String logicalName;
+  private final boolean detectsRobots;
   private final PhotonFrameAdapter adapter;
   private final Set<Integer> fieldTagIds;
   private int[] tagIds = new int[0];
@@ -38,6 +41,7 @@ public final class VisionIOPhotonVision implements VisionIO {
 
     // 实车和仿真统一使用配置的逻辑名。
     this.logicalName = config.name();
+    detectsRobots = config.detection().isPresent();
     adapter = new PhotonFrameAdapter(config, field, heading, this::readCalibration);
     fieldTagIds = FieldGeometry.tagIds(field);
   }
@@ -47,8 +51,16 @@ public final class VisionIOPhotonVision implements VisionIO {
     var results = camera.getAllUnreadResults();
     boolean connected = camera.isConnected();
 
+    int start = Math.max(0, results.size() - 32);
+    dropped += start;
+    if (detectsRobots) {
+      inputs.setCamera(logicalName, connected, new int[0], dropped, new CameraFrame[0]);
+      inputs.robotDetections = robotFrames(results.subList(start, results.size()));
+      return;
+    }
+
     updateVisibleTags(connected, results);
-    var frames = adaptFrames(results);
+    var frames = adaptFrames(results, start);
     inputs.setCamera(logicalName, connected, tagIds, dropped, frames);
   }
 
@@ -67,9 +79,39 @@ public final class VisionIOPhotonVision implements VisionIO {
     }
   }
 
-  private CameraFrame[] adaptFrames(List<PhotonPipelineResult> results) {
-    int start = Math.max(0, results.size() - 32);
-    dropped += start;
+  // 截断按曝光计数，同一曝光的多个目标不会被拆开。
+  static RobotDetectionFrame[] robotFrames(List<PhotonPipelineResult> results) {
+    var frames = new ArrayList<RobotDetectionFrame>();
+    for (var result : results) {
+      var meta = result.metadata;
+      double capture = result.getTimestampSeconds();
+      double publish = meta.publishTimestampNanos / 1e9;
+      double sync = meta.timeSinceLastPong / 1e9;
+      int before = frames.size();
+      for (var target : result.getTargets()) {
+        if (target.getFiducialId() < 0 && target.getDetectedObjectClassID() >= 0) {
+          frames.add(
+              new RobotDetectionFrame(
+                  0,
+                  meta.sequenceID,
+                  capture,
+                  publish,
+                  sync,
+                  target.getDetectedObjectClassID(),
+                  target.getDetectedObjectConfidence(),
+                  target.getYaw(),
+                  target.getPitch()));
+        }
+      }
+      if (frames.size() == before) {
+        frames.add(
+            new RobotDetectionFrame(0, meta.sequenceID, capture, publish, sync, -1, 0, 0, 0));
+      }
+    }
+    return frames.toArray(RobotDetectionFrame[]::new);
+  }
+
+  private CameraFrame[] adaptFrames(List<PhotonPipelineResult> results, int start) {
     var frames = new CameraFrame[results.size() - start];
 
     for (int i = start; i < results.size(); i++) {

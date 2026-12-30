@@ -104,7 +104,7 @@ public record WorldOptions(
             if (definition != FieldDefinition.PRACTICE) {
               yield Set.of("nominal");
             }
-            yield Set.of("nominal", "crossing", "push", "cancel", "settling");
+            yield Set.of("nominal", "avoid", "crossing", "push", "cancel", "settling");
           }
           case GRIP -> Set.of("nominal", "heavy");
           case RAMP ->
@@ -188,6 +188,7 @@ public record WorldOptions(
   Optional<Trial> impactTrial() {
     if (exercise == Exercise.PATHFIND) {
       return switch (condition) {
+        case "avoid" -> Optional.of(Trial.AVOID);
         case "crossing" -> Optional.of(Trial.CROSSING);
         case "push" -> Optional.of(Trial.DIAGONAL);
         default -> Optional.empty();

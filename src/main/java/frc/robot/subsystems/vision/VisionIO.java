@@ -2,16 +2,18 @@
 // 各相机后端在此交付结构化观测，上层统一处理筛选；不经 Gson。
 package frc.robot.subsystems.vision;
 
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
+import frc.robot.lib.vision.RobotDetectionFrame;
 import org.littletonrobotics.junction.AutoLog;
 
 public interface VisionIO extends AutoCloseable {
   /** 适配时将解与方法绑定，记录时分栏。方法名仅用于排查。 */
-  record CameraFrame(AprilTagFrame measurement, String method) {}
+  record CameraFrame(AprilTagDetectionFrame measurement, String method) {}
 
   @AutoLog
   class VisionIOInputs {
-    public AprilTagFrame[] measurements = new AprilTagFrame[0];
+    public AprilTagDetectionFrame[] measurements = new AprilTagDetectionFrame[0];
+    public RobotDetectionFrame[] robotDetections = new RobotDetectionFrame[0];
     public String[] methods = new String[0];
     public String[] cameras = new String[0];
     public boolean[] connected = new boolean[0];
@@ -26,7 +28,8 @@ public interface VisionIO extends AutoCloseable {
       tagIds = visibleIds;
       tagCameraIndices = new int[visibleIds.length];
       droppedFrames = dropped;
-      measurements = new AprilTagFrame[frames.length];
+      robotDetections = new RobotDetectionFrame[0];
+      measurements = new AprilTagDetectionFrame[frames.length];
       methods = new String[frames.length];
 
       for (int i = 0; i < frames.length; i++) {

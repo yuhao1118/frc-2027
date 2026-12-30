@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.VisionConfig.Backend;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
+import frc.robot.subsystems.vision.VisionConfig.Detection;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionIOGroup;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
@@ -22,6 +25,7 @@ import org.photonvision.targeting.PhotonPipelineResult;
 import org.photonvision.targeting.PhotonTrackedTarget;
 import org.photonvision.targeting.TargetCorner;
 import org.wpilib.hardware.hal.HAL;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 import org.wpilib.networktables.NetworkTableInstance;
 
@@ -71,6 +75,61 @@ class VisionTagInputsTest {
 
     return new PhotonPipelineResult(
         new PhotonPipelineMetadata(1_000_000_000, 1_060_000_000, 1, 0), targets, Optional.empty());
+  }
+
+  @Test
+  void objectsHaveTheirOwnExposureLimitAndNeverBecomeTagMeasurements() {
+    var field = FieldDefinition.PRACTICE.loadField();
+    var config =
+        new Camera(
+            "objects",
+            Backend.PHOTONVISION,
+            "objects",
+            new Transform3d(.25, 0, .5, Rotation3d.ZERO),
+            VisionConfig.DEFAULT_NOISE,
+            Optional.of(new Detection(0, .5, .1143, 1, 5)));
+    try (var nt = NetworkTableInstance.create()) {
+      var tags = new CameraQueue(nt, "tag-front");
+      var objects = new CameraQueue(nt, "objects");
+      try (var group =
+          new VisionIOGroup(
+              List.of(
+                  new VisionIOPhotonVision(
+                      tags,
+                      VisionConfig.combatA().cameras().getFirst(),
+                      field,
+                      t -> Optional.empty()),
+                  new VisionIOPhotonVision(objects, config, field, t -> Optional.empty())))) {
+        var corners = detection(1).getTargets().getFirst().getDetectedCorners();
+        var target =
+            new PhotonTrackedTarget(
+                15, -6, 1, 0, -1, 0, .9f, Transform3d.ZERO, Transform3d.ZERO, -1, corners, corners);
+        var queue = new ArrayList<PhotonPipelineResult>();
+        for (int i = 0; i < 32; i++) {
+          queue.add(detection(1));
+        }
+        queue.add(
+            new PhotonPipelineResult(
+                new PhotonPipelineMetadata(1_000_000_000, 1_060_000_000, 33, 0),
+                List.of(target, target),
+                Optional.empty()));
+        objects.unread = queue;
+        var inputs = new VisionIO.VisionIOInputs();
+        group.updateInputs(inputs);
+        assertEquals(1, objects.reads);
+        assertEquals(1, tags.reads);
+        assertEquals(1, inputs.droppedFrames);
+        assertEquals(0, inputs.measurements.length);
+        assertEquals(0, inputs.tagIds.length);
+        assertEquals(33, inputs.robotDetections.length);
+        assertEquals(-1, inputs.robotDetections[0].classId());
+        assertEquals(1, inputs.robotDetections[31].cameraIndex());
+        assertEquals(15, inputs.robotDetections[31].yawDeg());
+        assertEquals(inputs.robotDetections[31], inputs.robotDetections[32]);
+        group.updateInputs(inputs);
+        assertEquals(0, inputs.robotDetections.length);
+      }
+    }
   }
 
   @Test

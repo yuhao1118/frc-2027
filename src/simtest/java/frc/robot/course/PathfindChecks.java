@@ -355,6 +355,10 @@ public final class PathfindChecks {
     checkResolution(first, requested, goal);
 
     var moving = frames.subList(init, end + 1);
+    String condition = first.output("Simulation/Run/Condition");
+    if (condition.equals("avoid") || condition.equals("crossing")) {
+      VehicleAvoidanceChecks.verify(moving, condition.equals("avoid"));
+    }
     checkMotion(moving, goal, true);
     checkStop(frames, end, goal, fromMenu);
     timing(moving);

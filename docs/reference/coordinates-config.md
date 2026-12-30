@@ -18,6 +18,8 @@
 
 `robotToCamera` 是从机器人中心到相机的安装变换。PhotonVision 交付相机位姿时只反算一次。WPILib Limelight 驱动的 `robotPoseMT1` 是中心坐标的整车位姿，实车外参在设备上设置。模拟器也使用中心布局。零位置可能是有效观测，校验时还要检查解算信息。
 
+[车辆投影](../../src/main/java/frc/robot/subsystems/vision/RobotDetector.java)只用于水平镜头和平地。PhotonVision 的 yaw 右正、pitch 上正，单位为度。`PhotonUtils.calculateDistanceToTargetMeters` 以镜头和保险杠中高之差、俯仰弧度求水平距离，再用 `estimateCameraToTargetTranslation` 和取反的 yaw 得到镜头坐标位移。曝光时的 `PoseState.getPoseAt` 乘一次 `robotToCamera`，按该镜头在场地的朝向旋转位移并加到镜头位置。结果为场心坐标，不按联盟翻转。
+
 全局主周期与代号在 Constants，搜索和跟随使用 [DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) 的模型和 PathPlanner 的原生约束。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
 SIM 使用 CombatA 配置。`-Dfrc.sim.pose=x,y,yawDegrees` 设置开局车心（m）和朝向（度），`-Dfrc.sim.seed=6766` 设置可重复的随机输入。实际时间与线程调度仍会影响整车结果。联盟经容器统一读取框架 `MatchState`，未知保持未知。

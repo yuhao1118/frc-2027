@@ -25,12 +25,14 @@
 | `subsystems/drive/DrivePoseEstimator.java` | 底盘的位姿估计器（包内私有，纯算法，不碰硬件） | 一个 `SwerveDrivePoseEstimator`（融合）、一个 `SwerveDriveOdometry`（纯里程计诊断）、一份 1.5 s 位姿历史。只在主线程访问 |
 | `subsystems/drive/FieldPoseConfirmation.java` | 是否允许精确对位 | 按曝光核对整组证据。优质单标签与多标签分别累计次数和时长 |
 | `subsystems/vision/VisionObservation.java` | 相机交给底盘位姿估计的观测记录 | 位姿、曝光时刻、XY/航向标准差、航向来源与确认资格、来源相机名 |
-| `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 主线程筛选并逐相机去重，把同一次曝光的合格观测一起交给 `Drive` |
+| `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 读入并记录两类帧，在两路检测之间调用 `drive.publishState()` |
+| `subsystems/vision/AprilTagDetector.java` | 标签定位观测 | 主线程筛选并逐相机去重，把同一次曝光的合格观测一起交给 `Drive` |
+| `subsystems/vision/RobotDetector.java` | 车辆检测 | 读取已发布的曝光位姿，更新 `ObstacleState`，不参与定位 |
 | `subsystems/vision/VisionAssembly.java` | 一台车上有哪些相机 | 按 `VisionConfig` 构建每路 IO，回放时不访问设备 |
 | `subsystems/vision/SingleTagQuality.java` | 这张标签够不够清楚 | 两种相机共用单帧判断，持续确认留给底盘 |
 | `subsystems/vision/photon/PhotonFrameAdapter.java` | PhotonVision 这张图该用哪个解 | 从 `toFrame` 进入 `solvePose`，实车与仿真共用 |
 | `subsystems/vision/limelight/LimelightFrameAdapter.java` | Limelight 这张图提供什么 | 从 `toFrame` 读取曝光时刻、MegaTag1 整车位姿和参与标签 |
-| `lib/vision/AprilTagFrame.java` | 两家共用的单帧结果 | 时间、解算状态、位姿、航向来源和误差参数 |
+| `lib/vision/AprilTagDetectionFrame.java` | 两家共用的单帧结果 | 时间、解算状态、位姿、航向来源和误差参数 |
 
 > 模式速记：每个硬件机构 = 机构类（被命令占用的实现 `Mechanism`）+ `*Config`（不可变参数，`combatA()/combatB()` 载两台车差异）+ `*Assembly`（按运行模式挑 IO）+ `IO` 接口多实现。回放 IO 不建硬件，由 AdvantageKit `Logger` 恢复输入。
 
@@ -68,7 +70,7 @@
 | 阶段 | 跟踪点 | 例子 |
 | --- | --- | --- |
 | 输入 | `drive.readInputs()` 先把本批里程计采样加入历史 | T=0.10，轮组静止 |
-| 定位与调度前检查 | `vision.updateInputs()` 交付合格观测，`drive.publishState()` 发布融合结果。`beforeScheduler()` 末尾按健康状态停车 | 首次合格多标签观测在禁用期间播种 |
+| 定位与调度前检查 | `vision.updateInputs()` 内交付合格标签，调用 `drive.publishState()` 发布融合结果，再投影车辆框。`beforeScheduler()` 末尾按健康状态停车 | 首次合格多标签观测在禁用期间播种 |
 | 调度 | 命令从 `PoseState` 读快照，调用 `Drive.runVelocity` 时解算并下发轮组请求 | 启动后才执行驾驶动作 |
 | 输出与显示 | `afterScheduler()` 更新灯效、显示和健康摘要 | 复用本周期快照，不再融合 |
 
@@ -93,13 +95,13 @@
 | --- | --- | --- | --- |
 | 取帧 | `io.updateInputs(inputs)` + `Logger.processInputs("Vision/Frames", inputs)` | IO 每路排空一次队列。记录统一帧，包括无解帧，再筛选、去重 | `PhotonFrameAdapter` 选中多标签解 |
 | 排序 | `filterFrames(now)` | 按曝光时刻、相机逻辑名排序 | 单帧，无需排 |
-| 筛选 | `Vision.rejection(frame, field, now)` → 见第 3 步 | 先判定帧质量 | 通过（多标签、位姿合理） |
+| 筛选 | `AprilTagDetector.rejection(frame, field, now)` → 见第 3 步 | 先判定帧质量 | 通过（多标签、位姿合理） |
 | 去重 | `captureTime <= lastCapture[相机]` 时拒绝 | 只对通过筛选的帧检查 `DuplicateOrOutOfOrder`，传给底盘前更新该相机时间 | 首帧，通过 |
 | 交付 | `publishByCaptureTime` → `drive.addVisionObservation(exposure)` | 本次读取中曝光时刻完全相同的帧一起交给底盘 | 融合并播种 |
 
-> [PhotonFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/photon/PhotonFrameAdapter.java) 和 [LimelightFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapter.java) 都交付 [AprilTagFrame](../../src/main/java/frc/robot/lib/vision/AprilTagFrame.java)。方法名与帧一起记录，方便回查。筛选和对位看这帧能提供的证据。
+> [PhotonFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/photon/PhotonFrameAdapter.java) 和 [LimelightFrameAdapter](../../src/main/java/frc/robot/subsystems/vision/limelight/LimelightFrameAdapter.java) 都交付 [AprilTagDetectionFrame](../../src/main/java/frc/robot/lib/vision/AprilTagDetectionFrame.java)。方法名与帧一起记录，方便回查。筛选和对位看这帧能提供的证据。
 
-> **常规发布在融合结束后。** 读输入和融合视觉的过程中 `Drive` 不发布。本周期的里程计和视觉融合都完成后，`RobotContainer` 调用一次 `drive.publishState()`，把最终的状态（位姿、速度、健康标志、质量）交给 `PoseState`，同时记录 `RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。若在调度阶段显式重置位姿，`Drive.resetPose` 会立即再发布一次。
+> **常规发布在融合结束后。** 读输入和融合视觉的过程中 `Drive` 不发布。本周期的里程计和视觉融合都完成后，`Vision.updateInputs()` 调用一次 `drive.publishState()`，把最终的状态（位姿、速度、健康标志、质量）交给 `PoseState`，同时记录 `RobotState/Pose/FusedPose`、`OdometryOnly`、`Quality`、`Healthy`、`Precise`。若在调度阶段显式重置位姿，`Drive.resetPose` 会立即再发布一次。
 
 ## 第 2 步｜里程计更新 `DrivePoseEstimator.update(inputs)`
 
@@ -119,7 +121,7 @@
 
 > T=0.10 时，物理真值是 (4, 3, 30°)，纯里程计是 (0, 0, 30°)。从初始摆车到此刻车轮没有滚动。视觉播种提供缺少的场地位置。
 
-## 第 3 步｜视觉帧筛选 `Vision.rejection(frame, field, now)`
+## 第 3 步｜视觉帧筛选 `AprilTagDetector.rejection(frame, field, now)`
 
 先看 **PhotonVision**。一次曝光只有一个结果。标定能让相机看懂像素和角度之间的关系，但一张图里可能只有一个标签，也可能因为角点损坏而无法使用地面约束。
 
@@ -145,7 +147,7 @@
 
 接入时可按[视觉规则](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#limelight)核对相机配置和实际输出。
 
-两家都经过 [Vision.rejection](../../src/main/java/frc/robot/subsystems/vision/Vision.java)，按下表取第一个失败原因。
+两家都经过 [AprilTagDetector.rejection](../../src/main/java/frc/robot/subsystems/vision/AprilTagDetector.java)，按下表取第一个失败原因。
 
 | 顺序 | 拒绝原因 | 检查内容 | 例子 T=0.10 多标签帧 |
 | --- | --- | --- | --- |
@@ -309,7 +311,7 @@
 | 你想做 | 先读 | 改完验证 |
 | --- | --- | --- |
 | 调融合权重/标准差 | `DrivePoseEstimator`、`VisionConfig.Camera` 的 `AprilTagNoise`、`docs/guidance/tuning.md` | `DrivePoseEstimatorTest`、`VisionTest`、`VisionFrameTest` |
-| 调整单标签质量与降级 | `SingleTagQuality`、`PhotonFrameAdapter`、`LimelightFrameAdapter`、`Vision.rejection` | `PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`、`VisionFrameTest`、`VisionTest` |
+| 调整单标签质量与降级 | `SingleTagQuality`、`PhotonFrameAdapter`、`LimelightFrameAdapter`、`AprilTagDetector.rejection` | `PhotonFrameAdapterTest`、`LimelightFrameAdapterTest`、`MixedVisionTest`、`VisionFrameTest`、`VisionTest` |
 | 调整对位许可 | `FieldPoseConfirmation` 核对位置、角度、计数和时长 | `FieldPoseConfirmationTest`、`DrivePoseEstimatorTest`、`VisionTest` |
 | 改发布或读取路径 | `Drive.publishState`、`PoseState` | `DriveStatePublishTest`、`PoseStateTest` |
 | 改视觉回放字段 | `VisionIO.VisionIOInputs`、`Vision.updateInputs`、`scripts/wpilog_query.py` | `VisionFrameTest`、原生回放对照 |

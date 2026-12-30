@@ -25,6 +25,7 @@
 [选图](../../../../../deploy/README.md#动态寻路和地图)和加载在启动时完成。[FieldNavigationGrid](../../field/FieldNavigationGrid.java) 校验场地、尺寸、边界和每格读图结果，只创建一个官方 `GridPathfinder`。发车时需要精确定位、起点可通行且已停稳。行驶中检查定位、许可、急停、场内范围和有限数值。三种路径命令都不重置位姿。
 
 - 单点用 `PathPlannerCommands.pathfindToPose`。原生库搜索、重规划、跟随和停车。目标被占时可能停在邻近空格，实际落点读本次 `MotionResult`。
+- [PathPlannerBridge.updateDynamicObstacles](../../pathplanning/PathPlannerBridge.java) 每拍在调度前把 `ObstacleState` 转成禁行框提交给本场原生栅格。空快照清除动态占用，静态图不变。命令不写动态层。单点寻路、多点起步检查和响应试验的净空查询都读这一份。
 - 多点用 `PathPlannerPath.fromWaypoints` 创建路径，一次调用 `followPath`。中间按距离交接，省略距离就用库的默认值。点间没有绕障，编排时应检查净空。
 - [三桩示例](../../opmode/auto/PracticeThreePostOpMode.java) 用 `pathfindThenFollowPath`。接续时可能降速，首点以后不重新规划。回调位姿是入口，停稳检查用最后一点。
 - [组合测试](../../../../../../test/java/frc/robot/commands/drive/FollowPathTest.java)在同一 Coroutine 中依次等待单点、连续路径和下一次单点。每段都要确认调度正常且本次停稳。多个需要停车的工位可直接串联单点。

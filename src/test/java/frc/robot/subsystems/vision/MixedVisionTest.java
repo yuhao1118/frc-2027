@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.Constants.Mode;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -107,6 +108,34 @@ class MixedVisionTest {
 
   @Tag("vision")
   @Test
+  void offAxisBumperUsesHorizontalRangeWithTheOriginalTagCameras() {
+    var config = new VisionConfig("offaxis", List.of(LEFT, RIGHT)).withPracticeRobotCamera();
+    try (var rig = new VisionRig(config, FIELD, () -> Pose3d.ZERO, t -> Optional.empty(), 123)) {
+      // 镜头前方 4 m、偏左 30°，未经离轴修正时，平面测距会少约 54 cm。
+      rig.placeOtherCar(new Pose3d(.25 + Math.sqrt(12), 2, 0, Rotation3d.ZERO));
+      var inputs = new VisionIO.VisionIOInputs();
+      for (int i = 0; i < 60; i++) {
+        rig.updateInputs(inputs);
+        for (var target : inputs.robotDetections) {
+          if (target.classId() < 0) {
+            continue;
+          }
+          assertEquals(2, target.cameraIndex());
+          assertEquals(-30, target.yawDeg(), 2);
+          assertEquals(4, -.3857 / Math.tan(Math.toRadians(target.pitchDeg())), .30);
+          for (var frame : inputs.measurements) {
+            assertNotEquals(2, frame.cameraIndex());
+          }
+          return;
+        }
+        Timer.delay(.01);
+      }
+      fail("未收到物体曝光");
+    }
+  }
+
+  @Tag("vision")
+  @Test
   void bothSimulatorsDeliverTheCorrectRobotPoseAfterMovingTheModel() {
     var config = new VisionConfig("mixed", List.of(RIGHT, LEFT));
     var pose = new AtomicReference<>(START);
@@ -137,7 +166,16 @@ class MixedVisionTest {
         var device = new Limelight("sim-pitch-right");
         var photons = new PhotonCameraRig(field);
         var lights = new LimelightCameraRig(field)) {
-      photons.add(photon, MOUNT, VisionRig.properties(), 78, false, 6, t -> false, q -> {});
+      photons.add(
+          photon,
+          MOUNT,
+          VisionRig.properties(),
+          78,
+          false,
+          6,
+          (time, tags) -> tags,
+          t -> false,
+          q -> {});
       lights.add(device.getName(), MOUNT, 79);
       var raised = new Pose3d(2, 2, .11, new Rotation3d(0, Math.toRadians(-8), 0));
 
@@ -268,14 +306,15 @@ class MixedVisionTest {
             new Vision(
                 new VisionRig(config, field, () -> new Pose3d(START), drive::sampleHeading, 27),
                 field,
-                drive)) {
+                drive,
+                state,
+                new ObstacleState())) {
       double start = Timer.getTimestamp();
 
       for (int tick = 0; tick < 300 && !state.precise(); tick++) {
         SimHooks.stepTiming(.01);
         drive.readInputs();
         vision.updateInputs();
-        drive.publishState();
       }
 
       double elapsed = Timer.getTimestamp() - start;
@@ -305,11 +344,12 @@ class MixedVisionTest {
             new Vision(
                 new VisionRig(config, FIELD, () -> new Pose3d(START), drive::sampleHeading, 27),
                 FIELD,
-                drive)) {
+                drive,
+                state,
+                new ObstacleState())) {
       for (int i = 0; i < 45; i++) {
         drive.readInputs();
         vision.updateInputs();
-        drive.publishState();
         Timer.delay(.01);
       }
 

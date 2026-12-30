@@ -7,9 +7,10 @@ import static org.junit.jupiter.api.Assertions.*;
 import com.limelightvision.PipelineConfiguration;
 import com.limelightvision.sim.LimelightHardware;
 import com.limelightvision.sim.LimelightSim;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -96,7 +97,7 @@ class LimelightFrameAdapterTest {
 
     assertEquals(1.94, frame.captureTime(), 1e-9);
     assertEquals(2, frame.publishTime());
-    assertEquals(AprilTagFrame.UNKNOWN_SYNC_AGE, frame.timeSyncAge());
+    assertEquals(AprilTagDetectionFrame.UNKNOWN_SYNC_AGE, frame.timeSyncAge());
     assertEquals(2, frame.solution().x());
     assertEquals(3, frame.solution().y());
     assertEquals(Math.PI / 2, frame.solution().yaw(), 1e-9);
@@ -185,7 +186,13 @@ class LimelightFrameAdapterTest {
         var drive =
             new Drive(
                 new FakeDriveIO(), DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
-        var vision = new Vision(new VisionIOLimelight(camera, CAMERA, FIELD), FIELD, drive)) {
+        var vision =
+            new Vision(
+                new VisionIOLimelight(camera, CAMERA, FIELD),
+                FIELD,
+                drive,
+                state,
+                new ObstacleState())) {
       var pose = new Pose2d(2, 2, Rotation2d.fromDegrees(8));
 
       for (int tick = 0; tick < 300; tick++) {
@@ -193,7 +200,6 @@ class LimelightFrameAdapterTest {
         drive.readInputs();
         sim.update(pose);
         vision.updateInputs();
-        drive.publishState();
 
         assertFalse(state.precise());
       }

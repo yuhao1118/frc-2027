@@ -9,6 +9,7 @@ import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.pathplanning.PathPlannerBridge;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -82,6 +83,7 @@ class DriveAssistTest {
     return new PathPlannerBridge(
         drive,
         state,
+        new ObstacleState(),
         FieldDefinition.PRACTICE.loadField(),
         FieldNavigationGrid.unavailable("no map"));
   }

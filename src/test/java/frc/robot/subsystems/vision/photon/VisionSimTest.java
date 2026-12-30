@@ -5,7 +5,7 @@ package frc.robot.subsystems.vision.photon;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldDefinition;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionRig;
@@ -156,7 +156,7 @@ class VisionSimTest {
       double changed = Timer.getMonotonicTimestamp();
       modelPose.set(new Pose2d(5.759, .5215, Rotation2d.PI));
 
-      var solved = new ArrayList<AprilTagFrame>();
+      var solved = new ArrayList<AprilTagDetectionFrame>();
 
       for (int i = 0; i < 60; i++) {
         sim.updateInputs(in);

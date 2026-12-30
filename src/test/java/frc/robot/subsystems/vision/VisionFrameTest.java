@@ -5,11 +5,12 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldDefinition;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagNoise;
 import frc.robot.lib.vision.AprilTagSolution;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.lib.vision.RobotDetectionFrame;
 import frc.robot.subsystems.vision.VisionIO.CameraFrame;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -30,9 +31,9 @@ class VisionFrameTest {
   @Test
   void replayRestoresCameraAndFrameDataThenClearsAnEmptyBatch() {
     var noise = new AprilTagNoise(.06, .02, .13, .04);
-    var solved = new AprilTagFrame(0, 7, 1, 1.06, .01, multiTag(2, 0), noise);
+    var solved = new AprilTagDetectionFrame(0, 7, 1, 1.06, .01, multiTag(2, 0), noise);
     var missing =
-        new AprilTagFrame(
+        new AprilTagDetectionFrame(
             0, 8, 1.04, 1.10, .01, AprilTagSolution.rejected(Status.NO_SOLUTION), noise);
     var frames =
         new CameraFrame[] {new CameraFrame(solved, "joint"), new CameraFrame(missing, "none")};
@@ -40,13 +41,16 @@ class VisionFrameTest {
 
     inputs.setCamera("front", true, new int[] {1, 2}, 3, frames);
 
+    var robot = new RobotDetectionFrame(0, 9, 1.04, 1.10, .01, 0, .9, -18, -5);
+    inputs.robotDetections = new RobotDetectionFrame[] {robot};
     var restored = new VisionIOInputsAutoLogged();
     var table = new LogTable(0);
 
     inputs.toLog(table);
     restored.fromLog(table);
 
-    assertArrayEquals(new AprilTagFrame[] {solved, missing}, restored.measurements);
+    assertArrayEquals(new AprilTagDetectionFrame[] {solved, missing}, restored.measurements);
+    assertArrayEquals(inputs.robotDetections, restored.robotDetections);
     assertArrayEquals(new String[] {"joint", "none"}, restored.methods);
     assertArrayEquals(new String[] {"front"}, restored.cameras);
     assertArrayEquals(new boolean[] {true}, restored.connected);
@@ -61,6 +65,7 @@ class VisionFrameTest {
     restored.fromLog(next);
 
     assertEquals(0, restored.measurements.length);
+    assertEquals(0, restored.robotDetections.length);
     assertEquals(0, restored.methods.length);
     assertEquals(0, restored.tagIds.length);
     assertEquals(0, restored.tagCameraIndices.length);
@@ -130,7 +135,8 @@ class VisionFrameTest {
   private String rejectionAt(
       double capture, double publish, double sync, AprilTagSolution solution) {
     var frame =
-        new AprilTagFrame(0, 1, capture, publish, sync, solution, VisionConfig.DEFAULT_NOISE);
-    return Vision.rejection(frame, field, 1.1);
+        new AprilTagDetectionFrame(
+            0, 1, capture, publish, sync, solution, VisionConfig.DEFAULT_NOISE);
+    return AprilTagDetector.rejection(frame, field, 1.1);
   }
 }

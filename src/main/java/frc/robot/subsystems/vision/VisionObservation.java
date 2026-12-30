@@ -2,7 +2,7 @@
 // 不绑定具体相机厂商；航向辅助观测不额外加权。
 package frc.robot.subsystems.vision;
 
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import org.wpilib.math.geometry.Pose2d;
 
@@ -15,7 +15,7 @@ public record VisionObservation(
     HeadingSource headingSource,
     String source) {
 
-  static VisionObservation fromFrame(AprilTagFrame frame, String camera) {
+  static VisionObservation fromFrame(AprilTagDetectionFrame frame, String camera) {
     var solution = frame.solution();
     var noise = frame.noise();
     return new VisionObservation(

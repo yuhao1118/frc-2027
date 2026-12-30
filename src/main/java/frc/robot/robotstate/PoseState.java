@@ -3,6 +3,7 @@
 package frc.robot.robotstate;
 
 import java.util.Optional;
+import java.util.function.DoubleFunction;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose2d;
@@ -40,6 +41,7 @@ public final class PoseState {
   private static final double MAX_INPUT_AGE_SECONDS = .1;
 
   private final DoubleSupplier clock;
+  private DoubleFunction<Optional<Pose2d>> history = time -> Optional.empty();
 
   // 尚未收到快照时的读数：位姿与速度为零、不可用；时间戳为负无穷，预测因此返回空。
   private Snapshot latest =
@@ -58,12 +60,25 @@ public final class PoseState {
 
   /** Drive 每周期发布一次；这是位姿状态唯一的来源。收到后记录位姿的状态日志。 */
   public void accept(Snapshot snapshot) {
+    accept(snapshot, time -> Optional.empty());
+  }
+
+  public void accept(Snapshot snapshot, DoubleFunction<Optional<Pose2d>> history) {
+    this.history = history;
     latest = snapshot;
     Logger.recordOutput("RobotState/Pose/FusedPose", snapshot.pose());
     Logger.recordOutput("RobotState/Pose/OdometryOnly", snapshot.odometryPose());
     Logger.recordOutput("RobotState/Pose/Quality", snapshot.quality().name());
     Logger.recordOutput("RobotState/Pose/Healthy", snapshot.healthy());
     Logger.recordOutput("RobotState/Pose/Precise", snapshot.precise());
+  }
+
+  /** 曝光时间限于本次已发布的历史，不外推，也不跨越位姿重置。 */
+  public Optional<Pose2d> getPoseAt(double captureTime) {
+    if (!Double.isFinite(captureTime) || captureTime > latest.timestamp()) {
+      return Optional.empty();
+    }
+    return history.apply(captureTime);
   }
 
   public Pose2d getPose() {

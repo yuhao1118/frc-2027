@@ -141,7 +141,7 @@ public final class Drive implements Mechanism, AutoCloseable {
 
   /** 常规发布在视觉融合结束后。调度阶段发生的 resetPose 立即再发布。 */
   public void publishState() {
-    poseState.accept(poseEstimator.current());
+    poseState.accept(poseEstimator.current(), poseEstimator::samplePose);
   }
 
   /** 输入和位姿更新后，若机器人停用或位姿不可信，立即停车。 */

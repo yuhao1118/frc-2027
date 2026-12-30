@@ -21,8 +21,10 @@ import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.vision.VisionAssembly;
 import java.util.List;
 import org.frcsim.physics.MujocoWorld;
+import org.frcsim.swerve.ChassisSpec.Part;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Pose3d;
 
 public final class CombatASimulation implements SimHardware {
   private final Thread shutdown = new Thread(this::close, "Stop robot physics");
@@ -52,7 +54,9 @@ public final class CombatASimulation implements SimHardware {
       world = new MujocoWorld(PhysicsLoop.STEP);
       var scene = WorldAssembly.build(world, options, field);
 
+      Part bumper = null;
       if (scene.impactCar() != null) {
+        bumper = scene.impactSpec().bumper();
         impactLog = new ImpactLog(scene.impactSpec());
       }
 
@@ -65,7 +69,7 @@ public final class CombatASimulation implements SimHardware {
       boolean streams = Boolean.parseBoolean(System.getProperty("frc.sim.vision.streams", "true"));
       this.cameras =
           new InstalledCameras(
-              cameras, scene.field(), options.seed(), condition, streams, new CameraLog());
+              cameras, scene.field(), options.seed(), condition, streams, new CameraLog(), bumper);
       power =
           new OnboardPower(
               pdpAddress, options.battery(), options.condition(), drive, lift, PhysicsLoop.PERIOD);
@@ -102,7 +106,11 @@ public final class CombatASimulation implements SimHardware {
 
     power.publish(current.power());
     powerLog.record(current.power(), snapshot.power());
-    cameras.update(pose);
+    Pose3d other = null;
+    if (last.impact() != null) {
+      other = PhysicsLoop.Sample.pose(last.impact().car());
+    }
+    cameras.update(pose, other);
     log.record(snapshot, pose);
 
     if (last.impact() != null) {

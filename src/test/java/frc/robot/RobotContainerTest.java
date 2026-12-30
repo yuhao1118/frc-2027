@@ -10,6 +10,7 @@ import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.NavigationFixture;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
@@ -155,6 +156,7 @@ class RobotContainerTest {
     var layout = NavigationFixture.layout(world);
     var grid = NavigationFixture.load(world, map);
     var field = layout.field();
+    var obstacles = new ObstacleState();
     var vision =
         new Vision(
             new VisionIO() {
@@ -166,7 +168,8 @@ class RobotContainerTest {
             },
             field,
             drive,
-            Timer::getTimestamp);
+            poseState,
+            obstacles);
 
     var lightsConfig = LightsConfig.combatA();
     var lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
@@ -178,6 +181,7 @@ class RobotContainerTest {
                 drive,
                 controls,
                 vision,
+                obstacles,
                 layout.definition(),
                 grid,
                 field,

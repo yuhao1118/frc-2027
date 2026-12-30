@@ -3,7 +3,7 @@
 package frc.robot.subsystems.vision.limelight;
 
 import frc.robot.field.FieldGeometry;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagGeometry;
 import frc.robot.lib.vision.AprilTagNoise;
 import frc.robot.lib.vision.AprilTagSolution;
@@ -37,12 +37,12 @@ final class LimelightFrameAdapter {
     double capture = captureTime(result);
     var solution = readMegaTagPose(result, capture);
     var frame =
-        new AprilTagFrame(
+        new AprilTagDetectionFrame(
             0,
             result.frameIndex,
             capture,
             received,
-            AprilTagFrame.UNKNOWN_SYNC_AGE,
+            AprilTagDetectionFrame.UNKNOWN_SYNC_AGE,
             solution,
             noise);
 

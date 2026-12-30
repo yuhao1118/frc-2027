@@ -8,6 +8,7 @@ import frc.robot.Constants;
 import frc.robot.field.FieldDefinition;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.pathplanning.PathPlannerBridge;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -60,6 +61,7 @@ abstract class DriveUtilityFixture {
   }
 
   final Scheduler scheduler = Scheduler.getDefault();
+  final ObstacleState obstacles = new ObstacleState();
   final PoseState pose = new PoseState(Timer::getTimestamp);
   Drive drive;
   PathPlannerBridge paths;
@@ -84,7 +86,8 @@ abstract class DriveUtilityFixture {
   }
 
   void useGrid(FieldNavigationGrid grid) {
-    paths = new PathPlannerBridge(drive, pose, FieldDefinition.PRACTICE.loadField(), grid);
+    paths =
+        new PathPlannerBridge(drive, pose, obstacles, FieldDefinition.PRACTICE.loadField(), grid);
   }
 
   @AfterEach

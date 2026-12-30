@@ -15,7 +15,13 @@ flowchart LR
     IO --> I[Logger.processInputs]
     I -->|轮组与 IMU| D[Drive 位姿估计器]
     I -->|相机帧| V[Vision]
-    V -->|合格观测| D
+    V -->|AprilTagDetector 合格观测| D
+    V -->|车辆检测帧| RD[RobotDetector]
+    P -->|曝光位姿| RD
+    RD --> OS[ObstacleState]
+    OS -->|每拍更新| PP[PathPlannerBridge]
+    PP -->|动态占用| GP[GridPathfinder]
+    GP --> C
     D -->|Drive 发布| P[PoseState]
     I -->|逐台供电电流和配电电压| W[PowerManager]
     W -->|每周期发布一次| PS[PowerState]
@@ -44,7 +50,7 @@ flowchart LR
 | 阶段 | 实际调用顺序 | 关键边界 |
 | --- | --- | --- |
 | 1 · 输入 | SIM 交接上批设备反馈，再由 `controls.update()` → `elevator.readInputs()` → `drive.readInputs()` | 输入各读一次并记录或回放，底盘按采样时刻推进里程计 |
-| 2 · 定位与调度前检查 | `vision.updateInputs()` → `drive.publishState()` → `power.readInputs()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 按曝光时刻融合视觉并发布位姿，更新电源保护，最后按定位健康状态停车 |
+| 2 · 定位与调度前检查 | `vision.updateInputs()` → `pathPlanner.updateDynamicObstacles()` → `power.readInputs()` → `lights.readInputs()` → `drive.stopIfUnhealthy()` | 按曝光时刻融合标签，发布位姿、障碍并刷新全场栅格，再更新电源保护，最后按定位健康状态停车 |
 | 3 · 调度 | `Scheduler.getDefault().run()`，随后记录并清空本周期调度事件 | 绑定、默认命令和上层图在同一调度器运行。命令调用 `Drive.runVelocity` 时即完成轮组解算与下发 |
 | 4 · 输出与显示 | `afterScheduler()` 内依次调用 `power.publishState()` → `drive.writeOutputs()` → `elevator.writeOutputs()`，再渲染灯效、更新组件和道具、发布上层请求状态、更新健康摘要 | 底盘和电梯按当前档位更新限流。灯效内部续租并按 25 Hz 渲染。显示使用已有快照，不重复读取或融合 |
 
@@ -71,11 +77,13 @@ Phoenix DAQ 回调一次读取九路原始信号缓存，复制模块位置、Ra
 
 [DriveIOSim](src/main/java/frc/robot/subsystems/drive/DriveIOSim.java) 与电梯的 Sim IO 继承真实读写端，沿用 Phoenix 闭环和限流。[主线程](src/main/java/frc/robot/RobotContainer.java)只在 SIM 中发现一个 `SimHardware` 服务，装配时一次交出模拟端。转向耦合只在[仿真轮组副本](docs/guidance/ctre-integration.md#仿真轮组的耦合比)归零。
 
-1. [设备时钟](simulation/robots/combat-a/java/combata/world/PhysicsLoop.java)每 5 ms 读取本批实际输出。每个 1 ms 子步根据轮地接触算刷毛胎力，由 MuJoCo 一次推进本车及同一世界中的全部物体；只有固定侧撞和坡前追撞场景额外装配测试车，普通驾驶、自动和耐久场景只装配本车。重力和接触在机器人停用时仍然有效。
+1. [设备时钟](simulation/robots/combat-a/java/combata/world/PhysicsLoop.java)每 5 ms 读取本批实际输出。每个 1 ms 子步根据轮地接触算刷毛胎力，由 MuJoCo 一次推进本车及同一世界中的全部物体；视觉绕行、固定侧撞和坡前追撞场景额外装配测试车，普通驾驶、自动和耐久场景只装配本车。重力和接触在机器人停用时仍然有效。
 2. 轮轴和舵轴分别更新转子与编码器，三轴姿态更新 Pigeon。回调保留不足一步的时间，超过 20 ms 的部分记录为丢时。回调内不做定位、不运行命令、不写日志。
 3. [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)在主线程读完结批次，交付设备输入并把同刻车身、接触和供电交给 AdvantageKit。控制只读取模拟传感器。AdvantageScope 通过 NT4 或 WPILOG 查看记录。
 
-视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台排空未读帧，按曝光交付 `AprilTagFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
+视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台只排空一次未读队列。标签相机按曝光交付 `AprilTagDetectionFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
+
+训练场 `pathfind-auto` 的 `avoid` 工况另装一路 PhotonVision，通过 `RobotDetectionFrame` 交付保险杠检测框。模拟器按曝光时刻投影同一物理世界的对手。实车默认不装这一路。控制程序只读相机帧和本车估计。
 
 SIM 的[相机安装和成像](simulation/robots/combat-a/java/combata/installation/InstalledCameras.java)根据机身三维姿态、实际安装和标签生成带曝光、延迟的帧。PhotonVision 和 Limelight 各用本次装配的同一端口，机器人按标称安装和本车噪声配置解算。重置估计器不改物理位置或在途帧。REPLAY 用设备输入恢复观测。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
@@ -100,9 +108,9 @@ REAL/SIM 每台电机用一个 `TalonFXPower` 采集电气读数、检测复位�
 
 ### 位姿与设备配置
 
-底盘独占 IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。Vision 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
+底盘独占 IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。`Vision.updateInputs()` 先让 `AprilTagDetector` 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
 
-融合结束后 `Drive.publishState()` 将 `poseEstimator.current()` 交给 `PoseState.accept`。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
+`Vision` 在两次检测之间调用一次 `Drive.publishState()`，将当前估计与只读采样方法交给 `PoseState.accept`。随后 `RobotDetector.update` 用 `PoseState.getPoseAt` 查询曝光时刻，按相机外参和测距结果发布 [ObstacleState](src/main/java/frc/robot/robotstate/ObstacleState.java)。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
 
 CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json`/`swerve-b.json` → `TunerConstants6766`/`TunerConstants12429`，A/B 同型，B 复用 A 同型基线非 B 实测）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 SIM 模型使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM 从 CombatA 派生轮组参数，REPLAY 使用空 IO 不创建设备。路线与实际交接条件由对应的 OpMode 定义。
 
@@ -121,6 +129,8 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 ### 实时寻路
 
 [驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)由 OpMode 或按键直接创建。[PathPlannerBridge](src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) 用本车模型、实测位姿、速度和轮组状态装配原生 Commands v3。普通驾驶和面键辅助走 `Drive.runVelocity`，由 Phoenix 解算轮组。原生自动命令按 10 ms 生成轮组目标和轮力，直接交给 `Drive.runSetpoint`。
+
+每次调度前，`PathPlannerBridge` 从 `ObstacleState` 读取最新车心，按两车尺寸和余量扩成矩形，调用本场唯一的 `GridPathfinder.setDynamicObstacles`。空快照撤销动态层。命令退出不会清图。所有通行查询和起步检查使用同一份栅格。
 
 1. [单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 调用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。`GridPathfinder` 的搜索结果是有序路径。目标被占时，原请求和本次落点分别记录。只在原生搜索器有更新时取路径。是否换路由库判断。
 2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 选定位姿和交接距离，速度沿用本车约束。[FollowPath](src/main/java/frc/robot/commands/drive/FollowPath.java) 把点列传给 `PathPlannerPath.fromWaypoints`，已有净空时一次调用 `followPath`。三桩实际选择 [PathfindThenFollowPath](src/main/java/frc/robot/commands/drive/PathfindThenFollowPath.java)，只寻路到首点，再跟随同一份点列。任务作者要确认通道净空。

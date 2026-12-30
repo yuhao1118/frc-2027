@@ -29,7 +29,7 @@
 4. 在「车辆与自动」核对世界、任务名、结果和退出原因。用物理真值对照每个请求点和最终停车位置。切换或重新启动练习前先摆回起点，核对车头和预览。
 5. 在[车底视图](#怎么看出车架在坡上)检查轮子与梁底。在「速度与打滑」对照车身速度、轮下滑动和抓地。在「电压与负载」看蓝色行走电流和绿色升梯电流是否重叠，右轴橙线是供电电压，底部是保护档位。可参看[同起和错峰的示例波形截图](../../specs/20261221-frc-simulation/report.md#升梯要不要晚一秒)。
 6. 运行 [arena-optics](../../docs/reference/verification-scenarios.md#相机装偏与短时失视) 后打开「单镜头遮挡」。黄线、蓝线和绿线分别是左前、右前、后方的可见标签数。底部 Hidden 表示主动遮挡，Precise 表示精定位许可。普通驾驶也记录曝光，但不会主动遮挡。
-7. [固定侧撞](../../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞日志中，红框和内置 KitBot 代表测试车，黄框是本车。实际碰撞看 `Simulation/Arena/ContactPair` 与冲量。单车日志中红框和测试车会消失。
+7. [视觉绕行](../../docs/reference/verification-scenarios.md#动态寻路)、[固定侧撞](../../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞日志中，红框和内置 KitBot 代表测试车，黄框是本车。实际碰撞看 `Simulation/Arena/ContactPair` 与冲量。单车日志中红框和测试车会消失。
 
 **没有自定义模型时也能看轮廓。** 若导入时提示 `Unknown field FRC:6766 Training`，先用 [historical.json](historical.json)，打开「历年场地」的 3D 页。默认使用 **FRC:Axes** 和内置 KitBot，没装年度场地也能打开。它会读取当前日志里的青色外框、橙色实体、停车框与标签，仍是本次练习场。若日志带有直坡，橙色折线会勾出两端和顶缝。可把第一个平面机器人隐藏，再打开列表末尾的 `GroundTruth3d`，用 KitBot 看抬头。灰色网格边缘不代表墙。打开[实测画面](../../specs/20261221-frc-simulation/report.md#手动开车和无人复测)核对。需要看训练场模型和轮载曲线时，先按第 1 步准备资产再导入 training.json。
 

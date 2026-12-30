@@ -2,9 +2,11 @@
 // 不给估计器设置真值，也没有丢弃旧图的旁路。
 package frc.robot.subsystems.vision;
 
+import combata.installation.ChassisAssembly;
 import combata.installation.InstalledCameras;
 import combata.installation.InstalledCameras.Observer;
 import frc.robot.Constants.Mode;
+import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.subsystems.vision.VisionAssembly.Port;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.ArrayList;
@@ -37,6 +39,11 @@ public final class VisionRig implements VisionIO {
       };
 
   private final Supplier<Pose3d> pose;
+  private Pose3d other;
+
+  void placeOtherCar(Pose3d other) {
+    this.other = other;
+  }
 
   public VisionRig(
       VisionConfig config,
@@ -49,7 +56,15 @@ public final class VisionRig implements VisionIO {
     readers = VisionAssembly.readers(Mode.SIM, config, field, heading, ports);
 
     try {
-      cameras = new InstalledCameras(ports, field, seed, "nominal", false, UNRECORDED);
+      cameras =
+          new InstalledCameras(
+              ports,
+              field,
+              seed,
+              "nominal",
+              false,
+              UNRECORDED,
+              ChassisAssembly.nominal(DriveConfig.combatA()).bumper());
     } catch (RuntimeException | Error e) {
       readers.close();
       throw e;
@@ -70,7 +85,7 @@ public final class VisionRig implements VisionIO {
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
-    cameras.update(pose.get());
+    cameras.update(pose.get(), other);
     readers.updateInputs(inputs);
   }
 

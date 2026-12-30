@@ -6,7 +6,8 @@
 
 | 类 | 内容 | 生产方 | 消费方 | 日志 |
 | --- | --- | --- | --- | --- |
-| `PoseState` | 位姿、速度、定位健康状态和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | [单点与多点寻路](../commands/drive/AGENTS.md#动态寻路)、直接对位、沿线驾驶、底盘命令、`ControlBindings`、灯效、`GamePieceState` | `RobotState/Pose/*` |
+| [PoseState](PoseState.java) | 位姿、速度、定位健康状态、历史采样和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | [单点与多点寻路](../commands/drive/AGENTS.md#动态寻路)、直接对位、沿线驾驶、底盘命令、`ControlBindings`、灯效、`GamePieceState`、`RobotDetector`、`PathPlannerBridge` | `RobotState/Pose/*` |
+| [ObstacleState](ObstacleState.java) | 同一曝光的车辆场地中心和曝光时间，无有效观测时为空 | [RobotDetector.update](../subsystems/vision/RobotDetector.java) 在位姿发布后每拍交付一次 | [PathPlannerBridge](../pathplanning/PathPlannerBridge.java) 每拍在调度前读取并扩成禁行框 | `RobotState/Obstacles/*` |
 | [PowerState](PowerState.java) | 动作意图、生效档位、原因、电压、正向供电合计和完整性 | 调度后 [PowerManager.publishState()](../subsystems/power/PowerManager.java) 调用 `accept` 发布一次 | [Drive.writeOutputs()](../subsystems/drive/Drive.java) 和 [Elevator.writeOutputs()](../subsystems/elevator/Elevator.java) 读取 `getProfile()` | `RobotState/Power/*` |
 | `HealthState` | 定位、电梯、相机、遥控手柄异常，以及底盘和电梯的[启动限流故障](../../../../../../docs/reference/logging.md#启动限流故障) | `afterScheduler` 末尾读取本周期已有快照，每周期更新，变化才记录 | 驾驶端摘要，代码用 `getIssues()` 读取，不参与控制 | `RobotState/Health/Issues` |
 | `GamePieceState` | 各来源道具在场地坐标下的位姿 | 容器每周期在输出阶段调用 `update()`，从 `PoseState` 取当前位姿 | 当前[容器](../RobotContainer.java)未注册来源，无道具日志。接入后可用 `getPieces(key)` 读取或在 AdvantageScope 显示 | `RobotState/GamePieces/<key>` |
@@ -24,11 +25,11 @@
 
 ## 使用方式
 
-生产方每周期发布一次。下面是 `Drive` 的发布方法，由容器在视觉融合完成后调用：
+生产方每周期发布一次。`Vision.updateInputs()` 在标签融合完成后调用以下方法。车辆投影通过 `PoseState.getPoseAt` 复用同一份历史，超出已发布的时段返回空。
 
 ```java
 public void publishState() {
-  poseState.accept(poseEstimator.current());
+  poseState.accept(poseEstimator.current(), poseEstimator::samplePose);
 }
 ```
 
@@ -51,7 +52,7 @@ drive.runVelocity(robotVelocity);
 
 1. 在 `robotstate/` 新建 `ShotState`，按上面的风格写：构造函数接收需要的依赖（例如 `PoseState`），提供 `accept(ShotSolution)` 和读取方法，日志记录在 `RobotState/Shot/` 下。
 2. 解算结果 `ShotSolution` 定义在解算器所在的包里。
-3. 解算器每周期调用一次 `accept(...)`。调用点放在 `RobotContainer` 的固定阶段，和 `drive.publishState()`、`gamePieceState.update()` 一样。
+3. 解算器每周期调用一次 `accept(...)`。在主循环的固定阶段发布，例如视觉内的 `drive.publishState()` 和调度后的 `gamePieceState.update()`。
 4. 在 `RobotContainer` 创建 `ShotState`，交给解算器和消费方。
 5. 用同一条发布与消费路径核对初值、发布后的读数和日志。只为现有证据覆盖不到的[真实回归](../../../../../../docs/guidance/development.md#哪些测试值得提交)补测试。
 
@@ -63,6 +64,7 @@ drive.runVelocity(robotVelocity);
 
 - 增删状态或改变发布时机时，同步上方清单、[架构数据流](../../../../../../ARCHITECTURE.md)和[日志契约](../../../../../../docs/reference/logging.md)中受影响的部分。按实际调用核对生产方和消费方。
 - 改 `PowerState` 时检查 `PowerManagerTest` 及 `RobotContainerTest`。改 `HealthState` 时检查 `RobotContainerTest` 的故障摘要、恢复和各电机限流读回。
+- 改 `ObstacleState` 时用 `RobotDetectorTest`、`PathfindToPoseTest`、`FollowPathTest` 和训练场 `avoid` 场景核对发布和撤销。
 - 改 `PoseState`：跑 `PoseStateTest`、`DriveStatePublishTest`，以及读取位姿的 `RobotContainerTest`、`DriveAssistTest`、`PathfindToPoseTest`、`FollowPathTest`、`VisionTest`。
 - 改 `GamePieceState`：跑 `GamePieceStateTest`，其中包含 SIM 记录与 REPLAY 恢复的一致性检查。
 - 改 `RobotComponentState`：跑 `RobotComponentStateTest`。

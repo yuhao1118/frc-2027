@@ -8,14 +8,21 @@ import frc.robot.subsystems.vision.VisionAssembly.Port;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import java.util.List;
 import limelight.LimelightCameraRig;
+import org.frcsim.swerve.ChassisSpec.Part;
+import org.opencv.core.Point;
+import org.photonvision.estimation.TargetModel;
 import org.photonvision.simulation.SimCameraProperties;
+import org.photonvision.simulation.VisionTargetSim;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.math.interpolation.TimeInterpolatableBuffer;
 import org.wpilib.smartdashboard.Field2d;
 import org.wpilib.system.Timer;
+import photonvision.ExposureCamera;
 import photonvision.ExposureCamera.Exposure;
 import photonvision.PhotonCameraRig;
 
@@ -28,6 +35,37 @@ public final class InstalledCameras implements AutoCloseable {
     void exposed(String name, Exposure frame);
   }
 
+  /** 只在物体镜头上模拟实机检测管线的离轴俯仰定义。 */
+  private static final class ObjectProperties extends SimCameraProperties {
+    @Override
+    public Rotation3d getPixelRot(Point pixel) {
+      return getCorrectedPixelRot(pixel);
+    }
+  }
+
+  private static final class MovingBumper implements ExposureCamera.Targets {
+    private final TimeInterpolatableBuffer<Pose3d> history =
+        TimeInterpolatableBuffer.createBuffer(.5);
+    private final TargetModel model;
+    private final Transform3d offset;
+
+    MovingBumper(Part bumper) {
+      model = new TargetModel(bumper.length(), bumper.width(), bumper.thickness());
+      offset = new Transform3d(0, 0, bumper.bottom() + bumper.thickness() / 2, Rotation3d.ZERO);
+    }
+
+    @Override
+    public List<VisionTargetSim> at(double exposure, List<VisionTargetSim> tags) {
+      var samples = history.getInternalBuffer();
+      if (samples.isEmpty() || exposure < samples.firstKey() || exposure > samples.lastKey()) {
+        return List.of();
+      }
+      var center = history.getSample(exposure).orElseThrow().transformBy(offset);
+      return List.of(new VisionTargetSim(center, model, 0, .9f));
+    }
+  }
+
+  private MovingBumper target;
   private final PhotonCameraRig photons;
   private final LimelightCameraRig lights;
   private final Observer observer;
@@ -40,7 +78,8 @@ public final class InstalledCameras implements AutoCloseable {
       long seed,
       String condition,
       boolean streams,
-      Observer observer) {
+      Observer observer,
+      Part bumper) {
     this.observer = observer;
     opticalCondition = condition;
     photons = new PhotonCameraRig(field);
@@ -51,7 +90,7 @@ public final class InstalledCameras implements AutoCloseable {
 
       for (var port : cameras) {
         switch (port) {
-          case PhotonPort photon -> install(photon, seed + i++, streams);
+          case PhotonPort photon -> install(photon, seed + i++, streams, bumper);
           case LimelightPort light ->
               lights.add(
                   light.camera().getName(),
@@ -65,14 +104,27 @@ public final class InstalledCameras implements AutoCloseable {
     }
   }
 
-  private void install(PhotonPort port, long seed, boolean streams) {
+  private void install(PhotonPort port, long seed, boolean streams, Part bumper) {
     var config = port.config();
-    var properties =
-        new SimCameraProperties()
-            .setCalibration(960, 720, Rotation2d.fromDegrees(100))
-            .setCalibError(.08, .04)
-            .setFPS(30)
-            .setAvgLatencyMs(60);
+    SimCameraProperties properties;
+    ExposureCamera.Targets targets;
+    if (config.detection().isPresent()) {
+      properties = new ObjectProperties();
+      if (bumper == null) {
+        targets = (time, tags) -> List.of();
+      } else {
+        target = new MovingBumper(bumper);
+        targets = target;
+      }
+    } else {
+      properties = new SimCameraProperties();
+      targets = (time, tags) -> tags;
+    }
+    properties
+        .setCalibration(960, 720, Rotation2d.fromDegrees(100))
+        .setCalibError(.08, .04)
+        .setFPS(30)
+        .setAvgLatencyMs(60);
     boolean left = config.name().equals("front-left");
     var mount = config.robotToCamera();
     double shift = 0;
@@ -102,6 +154,7 @@ public final class InstalledCameras implements AutoCloseable {
         seed,
         streams,
         6,
+        targets,
         time -> hidden(left, time),
         frame -> observer.exposed(config.name(), frame));
   }
@@ -110,7 +163,11 @@ public final class InstalledCameras implements AutoCloseable {
     return photons.debugField();
   }
 
-  public void update(Pose3d body) {
+  public void update(Pose3d body, Pose3d other) {
+    if (target != null && other != null) {
+      // 与 VisionSystemSim.update 记录本车位姿使用同一时基。
+      target.history.addSample(Timer.getMonotonicTimestamp(), other);
+    }
     photons.update(body);
     lights.update(body);
   }

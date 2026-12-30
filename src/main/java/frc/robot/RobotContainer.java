@@ -14,6 +14,7 @@ import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.pathplanning.PathPlannerBridge;
 import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.HealthState;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.robotstate.RobotComponentState;
@@ -86,6 +87,7 @@ public final class RobotContainer implements AutoCloseable {
       Drive drive,
       DriverControls controls,
       Vision vision,
+      ObstacleState obstacles,
       FieldDefinition fieldDefinition,
       FieldNavigationGrid grid,
       Field field,
@@ -149,7 +151,8 @@ public final class RobotContainer implements AutoCloseable {
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
     grid = modules.grid();
-    pathPlanner = new PathPlannerBridge(drive, poseState, modules.field(), grid);
+    pathPlanner =
+        new PathPlannerBridge(drive, poseState, modules.obstacles(), modules.field(), grid);
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(this);
@@ -165,6 +168,7 @@ public final class RobotContainer implements AutoCloseable {
       FieldAssembly layout) {
     // PoseState 先于底盘创建：底盘每周期向它发布一次状态。
     var poseState = new PoseState(Timer::getTimestamp);
+    var obstacles = new ObstacleState();
     var powerState = new PowerState();
     TalonFXLimitWriter limitWriter = null;
 
@@ -186,7 +190,8 @@ public final class RobotContainer implements AutoCloseable {
       drive = chassis.drive();
 
       var cameras =
-          VisionAssembly.create(mode, visionConfig, layout.field(), drive, Timer::getTimestamp);
+          VisionAssembly.create(
+              mode, visionConfig, layout.field(), drive, poseState, obstacles, Timer::getTimestamp);
       vision = cameras.vision();
       lights = LightsAssembly.create(mode, lightsConfig, Timer::getTimestamp).lights();
       var controls = ControlsAssembly.create(mode, ALLIANCE);
@@ -215,6 +220,7 @@ public final class RobotContainer implements AutoCloseable {
               drive,
               controls,
               vision,
+              obstacles,
               fieldDefinition,
               grid,
               layout.field(),
@@ -306,8 +312,8 @@ public final class RobotContainer implements AutoCloseable {
     drive.readInputs();
     vision.updateInputs();
 
-    // 本周期的里程计和视觉融合都已完成，发布一次状态；调度和输出阶段读到的都是这一份。
-    drive.publishState();
+    // 先用本拍观测更新全场占用，再调度命令。
+    pathPlanner.updateDynamicObstacles();
     power.readInputs();
     lights.readInputs();
     drive.stopIfUnhealthy();

@@ -5,6 +5,7 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.NavigationFixture;
+import frc.robot.robotstate.ObstacleState.Snapshot;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -165,8 +166,10 @@ class FollowPathTest extends DriveUtilityFixture {
   void rejectAnEmptyRouteOrBlockedWaypointBeforeDriving() {
     assertThrows(
         IllegalArgumentException.class, () -> new FollowPath(paths, List.of(), () -> time));
-    var obstacle = new Pair<>(new Translation2d(1.9, -.1), new Translation2d(2.1, .1));
-    paths.grid().pathfinder().setDynamicObstacles(List.of(obstacle), Translation2d.ZERO);
+    obstacles.accept(new Snapshot(time, List.of(point(2).getTranslation())));
+    paths.updateDynamicObstacles();
+    assertTrue(paths.grid().isCellFree(Translation2d.ZERO));
+    assertFalse(paths.grid().isCellFree(point(2).getTranslation()));
     scheduler.schedule(follow);
     tick();
     assertEquals(0, sensors.odometry.velocityWrites);

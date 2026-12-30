@@ -2,7 +2,8 @@
 // 不按跨相机时间戳去重，等时刻的不同相机观测仍独立保留。
 package frc.robot.subsystems.vision;
 
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
+import frc.robot.lib.vision.RobotDetectionFrame;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -16,7 +17,8 @@ public final class VisionIOGroup implements VisionIO {
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
-    var frames = new ArrayList<AprilTagFrame>();
+    var frames = new ArrayList<AprilTagDetectionFrame>();
+    var robots = new ArrayList<RobotDetectionFrame>();
     var methods = new ArrayList<String>();
     var names = new ArrayList<String>();
     var connected = new ArrayList<Boolean>();
@@ -41,6 +43,10 @@ public final class VisionIOGroup implements VisionIO {
         }
       }
 
+      for (var detection : in.robotDetections) {
+        robots.add(detection.withCameraIndex(detection.cameraIndex() + cameraOffset));
+      }
+
       for (int i = 0; i < in.tagIds.length; i++) {
         tagIds.add(in.tagIds[i]);
         tagCameraIndices.add(in.tagCameraIndices[i] + cameraOffset);
@@ -56,8 +62,9 @@ public final class VisionIOGroup implements VisionIO {
       inputs.droppedFrames += in.droppedFrames;
     }
 
+    inputs.robotDetections = robots.toArray(RobotDetectionFrame[]::new);
     inputs.methods = methods.toArray(String[]::new);
-    inputs.measurements = frames.toArray(AprilTagFrame[]::new);
+    inputs.measurements = frames.toArray(AprilTagDetectionFrame[]::new);
     inputs.cameras = names.toArray(String[]::new);
     inputs.tagIds = tagIds.stream().mapToInt(Integer::intValue).toArray();
     inputs.tagCameraIndices = tagCameraIndices.stream().mapToInt(Integer::intValue).toArray();

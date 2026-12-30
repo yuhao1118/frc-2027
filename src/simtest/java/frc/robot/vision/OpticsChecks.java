@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
 import frc.robot.drive.ArenaChecks;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagSolution.Status;
 import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
@@ -173,7 +173,8 @@ public final class OpticsChecks {
       latency.accept(f.number(key + "LatencyMs"));
     }
 
-    boolean read(Frame log, AprilTagFrame frame, VisionIOInputsAutoLogged raw, String[] decisions) {
+    boolean read(
+        Frame log, AprilTagDetectionFrame frame, VisionIOInputsAutoLogged raw, String[] decisions) {
       long seq = frame.sequence();
       assertTrue(delivered.add(seq), name + " 重复交付 " + seq);
       var shot = shots.get(seq);

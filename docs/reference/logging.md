@@ -36,7 +36,10 @@
 | `/RealOutputs/Drive/Power/*`、`/RealOutputs/Elevator/Power/*` | DriveAmps、SteerAmps、SupplyAmps 和 DriveCapAmps、SteerCapAmps、CapAmps | 分组取电合计与本周期各台候选上限。Cap 为 0 表示恢复原配置。实际确认看各台 LimitConfirmedAmps |
 | `/Driver/*`、`/RealOutputs/Driver/ForwardDirection` | Forward、Left、Turn、ResetForward、RobotRelative、Pathfind 与驾驶前方 | 左杆前推 Forward 为正，右推 Left 为负。Start 与 LB 保留原始按键，已去除重设和临时切换。蓝方 0、红方 π rad，未知时只取零偏角。回放核对输入、方向和调度 |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
-| `/Vision/Frames/Measurements` | 按 IO 读取顺序记录的 `AprilTagFrame[]`，每帧 144 字节 | 相机索引、帧号、曝光、发布或接收时刻、同步年龄。`solution` 含三维整车位姿、参与标签数、距离、歧义、解算状态和航向来源。`noise` 保存本机的平移和航向误差系数与下限 |
+| `/Vision/Frames/Measurements` | 按 IO 读取顺序记录的 `AprilTagDetectionFrame[]`，每帧 144 字节 | 相机索引、帧号、曝光、发布或接收时刻、同步年龄。`solution` 含三维整车位姿、参与标签数、距离、歧义、解算状态和航向来源。`noise` 保存本机的平移和航向误差系数与下限 |
+| `/Vision/RobotCamera/` | Name、RobotToCamera、Parameters | 启动时记录检测镜头逻辑名、标称安装变换和模型参数。空名称表示未装，回放沿用源配置 |
+| `/Vision/Frames/RobotDetections` | `RobotDetectionFrame[]`，每框 64 字节 | 相机索引、序号、曝光、发布、同步年龄、类别、置信度、yaw 和 pitch 度数。同一曝光可有多个框，类别 −1 表示空帧，空数组表示没有新帧 |
+| `/RealOutputs/RobotState/Obstacles/` | Centers、CaptureTime | 同一次曝光的场地车心 `Translation2d[]` 和曝光秒。无有效观测时为空数组和 NaN。仅用于对照，回放从检测帧重算 |
 | `/Vision/Frames/Methods` | 与 Measurements 一一对应的 `String[]` | 仅诊断[求解方法](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#求解约定)。例如两台相机都用 `MEGATAG1` 时，仍要看各帧的 `solution.headingSource` 才能区分普通单标签、优质单标签和多标签 |
 | `/Vision/Frames` 下的相机状态 | Cameras、Connected、TagIds、TagCameraIndices、DroppedFrames | 逻辑名、对应的在线状态、最新可见标签及其相机索引、各路累计可观察掉帧数之和 |
 | `/RealOutputs/Vision/<逻辑名>/Connected` | `Boolean`，逐相机逐周期 | 真实连接状态；Published ≠ Connected ≠ Accepted。Boolean 属于 Discrete Fields，dashboard 用 stripes 展示 |
@@ -74,7 +77,7 @@
 
 `cameraIndex` 指向同一批的 Cameras。按逻辑名对照相机，不能假设不同配置或模式下数组下标相同。PhotonVision 的 `publishTime` 是发布时刻，Limelight 的是本地接收时刻，后者的 `timeSyncAge` 用 −1 表示未知。融合一律用 `captureTime`。无解时保留时刻和状态，`headingSource=NONE`，零占位位姿不参与融合。
 
-视觉回放和查询只支持当前输入格式。`/Vision/Frames/Measurements` 为空数组表示本周期没有新帧。缺少此字段的日志不能用于重算视觉定位。检查航向来源可用 `wpilog_query.py stats 日志 --field '/Vision/Frames/Measurements[0].solution.headingSource'`，其中 `[0]` 是这批的第一帧，具体相机看 `cameraIndex`。
+视觉回放和查询只支持当前输入格式。`/Vision/Frames/Measurements` 为空数组表示本周期没有新标签帧。缺少此字段的日志不能用于重算视觉定位。检查航向来源可用 `wpilog_query.py stats 日志 --field '/Vision/Frames/Measurements[0].solution.headingSource'`，其中 `[0]` 是这批的第一帧，具体相机看 `cameraIndex`。
 
 TagIds 与 TagCameraIndices 是必需输入，数组等长、索引指向 Cameras。单相机最新帧替换快照，无新帧保持，空帧或断连清空。REPLAY 按相同输入重建 TagPoses，无需访问相机或仿真地图。
 
@@ -186,6 +189,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 同上 | Name、Stage | 任务和阶段。入口看驾驶站模式和 `Driver/Pathfind`。PREVIEW 和 INACTIVE 为预览与清除。FOLLOWING 跟随，SETTLING 等待稳定，EXIT 退出 |
 | 同上 | GoalPose、ResolvedGoal | 场心坐标，位置 m、朝向 rad。GoalPose 是请求终点。单点原生运动到达后发布本次落点，其他情况为空数组 |
 | 同上 | Waypoints | 请求点列，单点只有一个位置。原生交接不等于实车经过，用真值、朝向和速度按顺序核对 |
+| 同上 | DynamicObstacles | 调度前向全场栅格提交的车心禁行框，`Translation2d[]` 按每框最小角、最大角排列，空快照撤销动态占用。是否正在执行命令不改变它 |
 | 同上 | Result、Reason | 导航结果与原因。SUCCESS / SETTLED 表示到达本次落点。推杆接管为 MANUAL_OVERRIDE，松开或禁用可能由调度器取消。TIMEOUT 与 FAULT 需查超时、定位、禁行或无路原因 |
 | `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、上升、下降和完成。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
 

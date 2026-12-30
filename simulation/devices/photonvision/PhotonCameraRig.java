@@ -46,9 +46,10 @@ public final class PhotonCameraRig implements AutoCloseable {
       long seed,
       boolean streams,
       double range,
+      ExposureCamera.Targets targets,
       DoublePredicate hidden,
       Consumer<Exposure> report) {
-    var camera = new ExposureCamera(device, properties, field, hidden, report);
+    var camera = new ExposureCamera(device, properties, field, targets, hidden, report);
 
     try {
       if (photon.getCameraSims().isEmpty()) {

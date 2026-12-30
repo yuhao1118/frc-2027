@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.field.NavigationFixture;
 import frc.robot.pathplanning.PathPlannerBridge;
+import frc.robot.robotstate.ObstacleState.Snapshot;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -20,6 +21,7 @@ import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.simulation.DriverStationSim;
+import org.wpilib.system.Timer;
 import org.wpilib.util.Pair;
 
 class PathfindToPoseTest extends DriveUtilityFixture {
@@ -42,6 +44,30 @@ class PathfindToPoseTest extends DriveUtilityFixture {
         new PathfindToPose(paths, GOAL, () -> time)
             .onlyWhile(permitted::get)
             .withManualOverride(override::get);
+  }
+
+  @Test
+  void visionUpdatesTheSharedGridWhileIdleAndSurvivesRejectionAndCancellation() {
+    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(START.getTranslation())));
+    paths.updateDynamicObstacles();
+    assertFalse(grid.isCellFree(START.getTranslation()));
+    start();
+    stopped(false);
+    assertFalse(grid.isCellFree(START.getTranslation()));
+
+    var blocked = new Translation2d(-2.2, -2);
+    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(blocked)));
+    paths.updateDynamicObstacles();
+    assertTrue(grid.isCellFree(START.getTranslation()));
+    start();
+    assertTrue(scheduler.isRunning(command));
+    scheduler.cancel(command);
+    stopped(false);
+    assertFalse(grid.isCellFree(blocked));
+
+    obstacles.accept(Snapshot.EMPTY);
+    paths.updateDynamicObstacles();
+    assertTrue(grid.isCellFree(blocked));
   }
 
   @Test

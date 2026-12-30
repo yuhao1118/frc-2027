@@ -68,7 +68,7 @@ class AprilTagNoise:
 
 @wpistruct.make_wpistruct
 @dataclasses.dataclass
-class AprilTagFrame:
+class AprilTagDetectionFrame:
     """当前相机输入，成员与 frc.robot.lib.vision 中的三个记录一致。"""
 
     cameraIndex: wpistruct.int32
@@ -80,7 +80,26 @@ class AprilTagFrame:
     noise: AprilTagNoise
 
 
-CUSTOM_STRUCTS = {cls.__name__: cls for cls in (AprilTagFrame, AprilTagSolution, AprilTagNoise)}
+@wpistruct.make_wpistruct
+@dataclasses.dataclass
+class RobotDetectionFrame:
+    """同一曝光可有多个物体框，空帧保留相机与时刻。"""
+
+    cameraIndex: wpistruct.int32
+    sequence: wpistruct.int64
+    captureTime: wpistruct.double
+    publishTime: wpistruct.double
+    timeSyncAge: wpistruct.double
+    classId: wpistruct.int32
+    confidence: wpistruct.double
+    yawDeg: wpistruct.double
+    pitchDeg: wpistruct.double
+
+
+CUSTOM_STRUCTS = {
+    cls.__name__: cls
+    for cls in (AprilTagDetectionFrame, AprilTagSolution, AprilTagNoise, RobotDetectionFrame)
+}
 
 
 # ── 读取日志 ────────────────────────────────────────────────────────

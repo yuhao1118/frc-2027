@@ -13,17 +13,25 @@ import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import frc.robot.Constants;
 import frc.robot.field.FieldNavigationGrid;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.tunable.TunableDouble;
 import org.wpilib.tunable.Tunables;
+import org.wpilib.util.Pair;
 
 public final class PathPlannerBridge implements AutoCloseable {
   public static final EndTolerance FOLLOWER_TOLERANCE = new EndTolerance(.005, Math.toRadians(1.5));
+
+  // 两车都按 913.872 mm 方形的外接半径，再留净距、投影误差和 150 ms 内的低速位移。
+  private static final double CLEARANCE = Math.hypot(.913872, .913872) + .05 + .30 + .15;
+  private final ObstacleState obstacles;
 
   private final AutoBindings bindings = new AutoBindings();
   private final Drive drive;
@@ -35,12 +43,37 @@ public final class PathPlannerBridge implements AutoCloseable {
   private final TunableDouble headingKp = Tunables.addDouble("Pathfinding/KpHeading", 5);
 
   public PathPlannerBridge(
-      Drive drive, PoseState poseState, Field field, FieldNavigationGrid grid) {
+      Drive drive,
+      PoseState poseState,
+      ObstacleState obstacles,
+      Field field,
+      FieldNavigationGrid grid) {
     this.drive = drive;
     this.poseState = poseState;
+    this.obstacles = obstacles;
     this.field = field;
     this.grid = grid;
     limits = navigationLimits(drive);
+  }
+
+  /** 障碍是场地状态。每拍随视觉更新，空列表只撤销动态占用。 */
+  public void updateDynamicObstacles() {
+    if (!grid.ready()) {
+      return;
+    }
+
+    var boxes = new ArrayList<Pair<Translation2d, Translation2d>>();
+    var corners = new ArrayList<Translation2d>();
+    var margin = new Translation2d(CLEARANCE, CLEARANCE);
+    for (var center : obstacles.getSnapshot().centers()) {
+      var min = center.minus(margin);
+      var max = center.plus(margin);
+      boxes.add(new Pair<>(min, max));
+      corners.add(min);
+      corners.add(max);
+    }
+    grid.pathfinder().setDynamicObstacles(boxes, poseState.getPose().getTranslation());
+    Logger.recordOutput("Pathfinding/DynamicObstacles", corners.toArray(Translation2d[]::new));
   }
 
   public Drive drive() {

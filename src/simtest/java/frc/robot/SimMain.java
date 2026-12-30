@@ -22,6 +22,8 @@ public final class SimMain {
     var options = scenario.options();
 
     System.setProperty("frc.sim.exercise", scenario.exercise().name());
+    System.setProperty(
+        "frc.sim.vision.robots", Boolean.toString(options.condition().equals("avoid")));
     Path path = checkEnvironment();
 
     Files.writeString(

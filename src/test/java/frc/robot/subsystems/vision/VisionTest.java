@@ -5,10 +5,11 @@ package frc.robot.subsystems.vision;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldDefinition;
-import frc.robot.lib.vision.AprilTagFrame;
+import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagSolution;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
+import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -27,7 +28,7 @@ import org.wpilib.simulation.SimHooks;
 import org.wpilib.system.Timer;
 
 class VisionTest {
-  // 用结构化 AprilTagFrame 投递帧，复用真实 Vision 的过滤路径（不经 Gson）。
+  // 用结构化 AprilTagDetectionFrame 投递帧，复用真实 Vision 的过滤路径（不经 Gson）。
   private static class FakeVision implements VisionIO {
     private long sequence;
     private double captureTime = -1;
@@ -52,7 +53,7 @@ class VisionTest {
       inputs.connected = new boolean[] {connected};
 
       if (captureTime < 0) {
-        inputs.measurements = new AprilTagFrame[0];
+        inputs.measurements = new AprilTagDetectionFrame[0];
         return;
       }
 
@@ -66,10 +67,10 @@ class VisionTest {
           new AprilTagSolution(
               x, 0, .3, 0, 0, Math.toRadians(30), tagCount, 2, .1, Status.SOLVED, heading);
       var frame =
-          new AprilTagFrame(
+          new AprilTagDetectionFrame(
               0, sequence, captureTime, captureTime, 0, solution, VisionConfig.DEFAULT_NOISE);
       inputs.methods = new String[] {"unknown-vendor-" + sequence};
-      inputs.measurements = new AprilTagFrame[] {frame};
+      inputs.measurements = new AprilTagDetectionFrame[] {frame};
     }
   }
 
@@ -89,7 +90,6 @@ class VisionTest {
   private static void cycle(Drive drive, Vision vision) {
     drive.readInputs();
     vision.updateInputs();
-    drive.publishState();
     drive.stopIfUnhealthy();
   }
 
@@ -119,12 +119,13 @@ class VisionTest {
   }
 
   // 位姿在 (2.5, 3.0, 30°) 的一帧；标签数、距离和是否带独立航向由参数给出。
-  private static AprilTagFrame frame(
+  private static AprilTagDetectionFrame frame(
       double time, int tagCount, double distance, HeadingSource source) {
     var solution =
         new AprilTagSolution(
             2.5, 3, 0, 0, 0, Math.toRadians(30), tagCount, distance, .05, Status.SOLVED, source);
-    return new AprilTagFrame(0, 1, time, time + .01, 0, solution, VisionConfig.DEFAULT_NOISE);
+    return new AprilTagDetectionFrame(
+        0, 1, time, time + .01, 0, solution, VisionConfig.DEFAULT_NOISE);
   }
 
   @Test
@@ -142,7 +143,13 @@ class VisionTest {
                 RobotState::isDisabled,
                 Timer::getTimestamp,
                 poseState);
-        var vision = new Vision(camera, FieldDefinition.forWorld("practice").loadField(), drive)) {
+        var vision =
+            new Vision(
+                camera,
+                FieldDefinition.forWorld("practice").loadField(),
+                drive,
+                poseState,
+                new ObstacleState())) {
       advance(drive);
       camera.frame(4, 2);
       cycle(drive, vision);
@@ -189,14 +196,15 @@ class VisionTest {
     singleTagBeforeMultiTag(HeadingSource.SINGLE_TAG);
   }
 
-  private static VisionIO queuedCameras(ArrayDeque<AprilTagFrame> frames, String... cameras) {
+  private static VisionIO queuedCameras(
+      ArrayDeque<AprilTagDetectionFrame> frames, String... cameras) {
     return new VisionIO() {
       @Override
       public void updateInputs(VisionIOInputs inputs) {
         inputs.cameras = cameras;
         inputs.connected = new boolean[cameras.length];
         Arrays.fill(inputs.connected, true);
-        inputs.measurements = frames.toArray(AprilTagFrame[]::new);
+        inputs.measurements = frames.toArray(AprilTagDetectionFrame[]::new);
         frames.clear();
       }
     };
@@ -227,19 +235,24 @@ class VisionTest {
         assertTrue(expected.getX() > 0);
       }
 
-      var frames = new ArrayDeque<AprilTagFrame>();
+      var frames = new ArrayDeque<AprilTagDetectionFrame>();
       var io = queuedCameras(frames, "left", "right");
       var state = new PoseState(Timer::getTimestamp);
 
       try (var drive = enabledDrive(state);
-          var vision = new Vision(io, FieldDefinition.forWorld("practice").loadField(), drive)) {
+          var vision =
+              new Vision(
+                  io,
+                  FieldDefinition.forWorld("practice").loadField(),
+                  drive,
+                  state,
+                  new ObstacleState())) {
         drive.readInputs();
 
         for (int read = 0; read < 2; read++) {
           frames.add(right);
           frames.add(left);
           vision.updateInputs();
-          drive.publishState();
 
           assertEquals(expected, state.getPose());
         }
@@ -256,7 +269,7 @@ class VisionTest {
     try {
       for (var method : new String[] {"custom", "MULTITAG", "CONSTRAINED"}) {
         var state = new PoseState(Timer::getTimestamp);
-        var frames = new ArrayDeque<AprilTagFrame>();
+        var frames = new ArrayDeque<AprilTagDetectionFrame>();
         var io = queuedCameras(frames, "a", "b");
 
         try (var drive = drive(state);
@@ -271,7 +284,9 @@ class VisionTest {
                       }
                     },
                     FieldDefinition.forWorld("practice").loadField(),
-                    drive)) {
+                    drive,
+                    state,
+                    new ObstacleState())) {
           drive.readInputs();
           advance(drive);
           double now = Timer.getTimestamp();
@@ -312,7 +327,7 @@ class VisionTest {
     var names = new String[2];
     names[frontIndex] = "front";
     names[1 - frontIndex] = "rear";
-    var frames = new ArrayDeque<AprilTagFrame>();
+    var frames = new ArrayDeque<AprilTagDetectionFrame>();
     var state = new PoseState(Timer::getTimestamp);
 
     try (var drive = enabledDrive(state);
@@ -320,7 +335,9 @@ class VisionTest {
             new Vision(
                 queuedCameras(frames, names),
                 FieldDefinition.forWorld("practice").loadField(),
-                drive)) {
+                drive,
+                state,
+                new ObstacleState())) {
       for (int exposure = 1; exposure <= 5; exposure++) {
         SimHooks.stepTiming(.08);
         double rearX = exposure == 5 ? finalRearX : 0;
@@ -339,11 +356,11 @@ class VisionTest {
     }
   }
 
-  private static AprilTagFrame stationaryFrame(
+  private static AprilTagDetectionFrame stationaryFrame(
       int camera, int sequence, HeadingSource strategy, double x) {
     double time = Timer.getTimestamp();
     int tags = strategy == HeadingSource.MULTI_TAG ? 2 : 1;
-    return new AprilTagFrame(
+    return new AprilTagDetectionFrame(
         camera,
         sequence,
         time,
@@ -363,7 +380,7 @@ class VisionTest {
   private void verifySingleTagSequence(
       HeadingSource strategy, boolean independent, boolean qualifies) {
     beginDisabled();
-    var frames = new ArrayDeque<AprilTagFrame>();
+    var frames = new ArrayDeque<AprilTagDetectionFrame>();
     var poseState = new PoseState(Timer::getTimestamp);
 
     try (var drive = drive(poseState);
@@ -371,7 +388,9 @@ class VisionTest {
             new Vision(
                 queuedCameras(frames, "test"),
                 FieldDefinition.forWorld("practice").loadField(),
-                drive)) {
+                drive,
+                poseState,
+                new ObstacleState())) {
       for (int i = 0; i < 150; i++) {
         SimHooks.stepTiming(.04);
         frames.add(frame(Timer.getTimestamp(), 1, 1, strategy));
@@ -397,13 +416,19 @@ class VisionTest {
 
   private void singleTagBeforeMultiTag(HeadingSource first) {
     beginDisabled();
-    var frames = new ArrayDeque<AprilTagFrame>();
+    var frames = new ArrayDeque<AprilTagDetectionFrame>();
     var io = queuedCameras(frames, "test");
     boolean independentHeading = first == HeadingSource.SINGLE_TAG;
     var poseState = new PoseState(Timer::getTimestamp);
 
     try (var drive = drive(poseState);
-        var vision = new Vision(io, FieldDefinition.forWorld("practice").loadField(), drive)) {
+        var vision =
+            new Vision(
+                io,
+                FieldDefinition.forWorld("practice").loadField(),
+                drive,
+                poseState,
+                new ObstacleState())) {
       frames.add(frame(Timer.getTimestamp(), 1, 2, first));
       cycle(drive, vision);
 

@@ -45,7 +45,7 @@
 
 ## 复现固定碰撞
 
-只有[固定侧撞](../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞会装配 [ImpactCar](robots/combat-a/java/combata/impact/ImpactCar.java)。它有独立的车轮和电池，按物理时间表启动、制动。两车之间的力由 MuJoCo 接触求解。普通驾驶、自动路线和耐久试验都只加载本车。
+训练场[视觉绕行](../docs/reference/verification-scenarios.md#动态寻路)、[固定侧撞](../docs/reference/verification-scenarios.md#固定侧撞)和坡前追撞会装配 [ImpactCar](robots/combat-a/java/combata/impact/ImpactCar.java)。它有独立的车轮和电池，按物理时间表启动、制动。两车之间的力由 MuJoCo 接触求解。普通驾驶、自动路线和耐久试验都只加载本车。
 
 ## Phoenix 6 适配
 
@@ -71,5 +71,7 @@ var rest = cell.advance(1.0, 0);    // 又静置一秒
 默认 18 Ah、5 mΩ 极化电阻、1 s 时间常数及传入的串联电阻用于压力试验。[静置曲线来源和适用边界](../specs/20261221-frc-simulation/research.md#电池到底能信到什么程度)列出校准方法。缺少电池分场实测时不能预测剩余比赛分钟、温升或老化程度。
 
 ## 相机曝光
+
+`pathfind-auto` 的 `avoid` 工况加装 `robot-front`。本车和对手取自同一个物理步。设备层用 WPILib 的 `TimeInterpolatableBuffer` 在曝光时刻插值对手位姿，把保险杠几何作为 `VisionTargetSim` 交给 PhotonVision。仅物体相机用 `getCorrectedPixelRot` 计算离轴俯仰。无历史时返回空目标。物体类别和置信度由仿真指定，不能据此评估实车识别率或遮挡效果。关闭视频流仍会经 PhotonCamera 发布观测。
 
 [PhotonVision](devices/photonvision/PhotonCameraRig.java) 和 [Limelight](devices/limelight/LimelightCameraRig.java) 读取同一时刻的车身三维位姿，分别按各自的曝光和延迟生成图像。[ExposureCamera](devices/photonvision/ExposureCamera.java) 记录曝光、成像和延迟。实际安装偏差与遮挡从本车的 [InstalledCameras](robots/combat-a/java/combata/installation/InstalledCameras.java) 设置。算法以车上的 [VisionConfig](../src/main/java/frc/robot/subsystems/vision/VisionConfig.java) 解算，和真实设备共用读端。模拟器不向定位算法提供机身真值。

@@ -26,6 +26,12 @@ public final class ExposureCamera extends PhotonCameraSim {
       int targets,
       Pose3d cameraPose) {}
 
+  @FunctionalInterface
+  public interface Targets {
+    List<VisionTargetSim> at(double exposure, List<VisionTargetSim> tags);
+  }
+
+  private final Targets visible;
   private final DoublePredicate blocked;
   private final Consumer<Exposure> observe;
   private Optional<Long> next = Optional.empty();
@@ -34,9 +40,11 @@ public final class ExposureCamera extends PhotonCameraSim {
       PhotonCamera device,
       SimCameraProperties properties,
       Field field,
+      Targets visible,
       DoublePredicate blocked,
       Consumer<Exposure> observe) {
     super(device, properties, field);
+    this.visible = visible;
     this.blocked = blocked;
     this.observe = observe;
   }
@@ -61,6 +69,8 @@ public final class ExposureCamera extends PhotonCameraSim {
 
     if (hidden) {
       targets = new ArrayList<>();
+    } else {
+      targets = visible.at(projectedAt, targets);
     }
 
     var frame = super.process(latencyMs, cameraPose, targets);
