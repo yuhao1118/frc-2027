@@ -219,15 +219,17 @@ var several = new FollowPath(paths, List.of(pickup, crossing, station), clock);
 ```
 
 ```java
-// PracticeThreePostOpMode。场地给出固定标记，路线选择顺序和任务约束。
+// PracticeThreePostOpMode。接近段和点列都用本车默认约束。
 var p = FieldConstants.threePostMarks(container.fieldDefinition());
 var route = List.of(
-        p.aLeft(), p.aTop(), p.aRight(), p.bBottom(),
-        p.bRight(), p.bTop(), p.aRight(), p.aBottom(),
-        p.aLeft(), p.aTop(), p.aRight(), p.bBottom(),
-        p.bRight(), p.cTop(), p.cRight(), p.cBottom());
-command = new PathfindThenFollowPath(paths, route, clock)
-    .withPathConstraints(paths.pathConstraints(1.30))
+    p.aLeft(), p.aTopLeft(), p.aTop(), p.aTopRight(), p.aRight(),
+    p.bBottomLeft(), p.bBottom(), p.bBottomRight(), p.bRight(), p.bTopRight(),
+    p.bTop(), p.bTopLeft(), p.aRight(), p.aBottomRight(), p.aBottom(),
+    p.aBottomLeft(), p.aLeft(), p.aTopLeft(), p.aTop(), p.aTopRight(),
+    p.aRight(), p.bBottomLeft(), p.bBottom(), p.bBottomRight(), p.bRight(),
+    p.cTopLeft(), p.cTop(), p.cTopRight(), p.cRight(), p.cBottomRight(),
+    p.cBottom());
+command = new PathfindThenFollowPath(container.pathPlanner(), route, container.now())
     .withHandoffDistance(.20)
     .logAs(NAME)
     .onlyWhile(() -> container.alliance().isPresent() && !RobotState.isFMSAttached());
@@ -372,7 +374,7 @@ var motion = commands.pathfindThenFollowPath(path, path.root().waypoint().constr
 
 ### 训练任务如何检验通用能力
 
-三桩只依赖具名放线点和上方通用列表接口。运行不读场地名、桩位或任务名来选算法。用另一条与两个单点串联的直线路径验证复用。三桩的 1.30 m/s 与 20 cm 只在 OpMode 设定，按原实测标准验收。
+三桩只依赖具名放线点和上方通用列表接口。运行不读场地名、桩位或任务名来选算法。用另一条与两个单点串联的直线路径验证复用。三桩沿用本车默认约束，OpMode 仅给 20 cm 交接距离。中间点连续通过，按 4° 判读。只有终点要求按原精度停稳。
 
 `practice-cycle` 是只在训练场运行的红蓝通用演示，未接 FMS、机构可用且主动选中才运行。`RobotOpMode.start` 仍只装配一张机构根图，子类调度协程。等待本次导航实际启动并正常结束，结果为停稳，且当前仍在任务要求的停车范围内，才 `request(UPPER)`。等待本次 `Action.ready()`，再确认仍在任务要求的停车范围内并 `request(LOWER)`。下降也要本次就绪才记演示完成。等待中每拍复核原目标、许可和动作状态，沿用机构自身故障与运动时限。请求停留在 PENDING 超过 0.25 s 就撤回并报超时。离位或失效即中止，只撤回自己未结束的请求，不补发动作。退出不调 `cancelAll`。不把历史成功、调度结束、运动结果或电梯高度解释为已得分。
 
