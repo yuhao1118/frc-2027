@@ -78,27 +78,25 @@ public final class Drive implements Mechanism, AutoCloseable {
     this.poseState = poseState;
     this.poseEstimator = new DrivePoseEstimator(config, clock, disabled);
 
-    robotConfig = robotConfig(config.drive());
-  }
-
-  /** 跟随与轮组生成共用此车模。按 12 V 标定轮速反推新接口要求的摩擦电流。 */
-  public static RobotConfig robotConfig(DriveModel model) {
+    // 跟随与轮组生成共用此车模。按 12 V 标定轮速反推摩擦电流。
+    var model = config.drive();
     var motor = DCMotor.getKrakenX60Foc(1).withReduction(model.driveRatio());
-    double wheelRate = model.maxModuleVelocity() / model.wheelRadiusMeters();
-    double frictionCurrent =
-        Math.clamp(motor.getCurrent(wheelRate, 12), 0, model.slipCurrentAmps());
+    double wheelRadiansPerSecond = model.maxModuleVelocity() / model.wheelRadiusMeters();
+    double frictionCurrentAmps =
+        Math.clamp(motor.getCurrent(wheelRadiansPerSecond, 12), 0, model.slipCurrentAmps());
     var module =
         new ModuleConfig(
             model.wheelRadiusMeters(),
             model.friction(),
             motor,
             model.slipCurrentAmps(),
-            frictionCurrent);
-    return new RobotConfig(
-        model.massKg(), model.inertiaKgMetersSquared(), module, model.moduleTranslations());
+            frictionCurrentAmps);
+    robotConfig =
+        new RobotConfig(
+            model.massKg(), model.inertiaKgMetersSquared(), module, model.moduleTranslations());
   }
 
-  public RobotConfig robotConfig() {
+  public RobotConfig getRobotConfig() {
     return robotConfig;
   }
 
@@ -169,18 +167,18 @@ public final class Drive implements Mechanism, AutoCloseable {
       return;
     }
 
-    double norm = Math.hypot(requested.vx, requested.vy);
-    double scale = 1;
+    double translationSpeed = Math.hypot(requested.vx, requested.vy);
+    double translationScale = 1;
 
-    if (norm > config.drive().maxVelocity()) {
-      scale = config.drive().maxVelocity() / norm;
+    if (translationSpeed > config.drive().maxVelocity()) {
+      translationScale = config.drive().maxVelocity() / translationSpeed;
     }
 
+    double maxOmega = config.drive().maxOmega();
+    double limitedOmega = Math.clamp(requested.omega, -maxOmega, maxOmega);
     var limited =
         new ChassisVelocities(
-            requested.vx * scale,
-            requested.vy * scale,
-            Math.clamp(requested.omega, -config.drive().maxOmega(), config.drive().maxOmega()));
+            requested.vx * translationScale, requested.vy * translationScale, limitedOmega);
 
     var commanded = limited.discretize(Constants.LOOP_PERIOD_SECONDS);
     io.setVelocity(commanded);

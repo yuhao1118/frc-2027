@@ -11,7 +11,7 @@
 | 连续经过指定位置 | [FollowPath](FollowPath.java) | 任务选择已知净空的通道，库按距离交接 |
 | 从其他位置寻路接入点列 | [PathfindThenFollowPath](PathfindThenFollowPath.java) | 库寻路到首点，再跟随给定点列 |
 
-四种追点命令从 [PathPlannerBridge](../../pathplanning/PathPlannerBridge.java) 取本车约束和本趟增益，调用原生 API。沿线驾驶只需底盘、状态、目标、时钟和驾驶输入。先构造命令，按需链式配置，在首次预览或运行前完成。直接对位、单点和多点用 `withPathConstraints` 接收 PathPlanner 的 `PathConstraints`，三项与本车上限按分量取小。只指定平移上限可用 `paths.pathConstraints(1.30)`。沿线由驾驶员控制，用 `withSpeedLimit`。
+四种追点命令从 [PathPlannerBridge](../../pathplanning/PathPlannerBridge.java) 取本车约束和本趟增益，调用原生 API。沿线驾驶只需底盘、状态、目标、时钟和驾驶输入。先构造命令，按需链式配置，在首次预览或运行前完成。直接对位、单点和多点用 `withPathConstraints` 接收 PathPlanner 的 `PathConstraints`，三项与本车上限按分量取小。只指定平移上限可用 `paths.constraintsForSpeed(1.30)`。沿线由驾驶员控制，用 `withSpeedLimit`。
 
 ## 直接对位与沿线驾驶
 

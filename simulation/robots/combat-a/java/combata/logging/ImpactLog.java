@@ -14,7 +14,7 @@ public record ImpactLog(ChassisSpec chassis) {
   private static final String KEY = "Simulation/ImpactCar/";
 
   public void record(Frame frame) {
-    var pose = Sample.pose(frame.car());
+    var pose = Sample.bodyPose(frame.car());
     var velocity = frame.car().fieldVelocity();
 
     Logger.recordOutput(KEY + "Pose", new Pose2d[] {pose.toPose2d()});

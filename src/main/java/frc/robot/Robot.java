@@ -41,7 +41,7 @@ public class Robot extends LoggedOpModeRobot {
     Logger.start();
 
     // 日志先启动，再注册调度事件和构造模块，保证首周期可追踪。
-    configureScheduler();
+    Scheduler.getDefault().addEventListener(this::recordEvent);
     var field = FieldAssembly.start(Constants.MODE);
     container =
         RobotContainer.create(
@@ -105,10 +105,6 @@ public class Robot extends LoggedOpModeRobot {
                 .withAdvantageScopeOpenBehavior(WPILOGWriter.AdvantageScopeOpenBehavior.NEVER));
       }
     }
-  }
-
-  private void configureScheduler() {
-    Scheduler.getDefault().addEventListener(this::recordEvent);
   }
 
   // v3 调度事件映射到原有日志键：Scheduled 记 INITIALIZE，Completed 记 FINISH，

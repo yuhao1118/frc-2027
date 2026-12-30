@@ -190,7 +190,7 @@ public final class SwerveChassis {
     }
   }
 
-  void wheel(Mujoco world, int contact, int axis, double normal, int faces, double dt) {
+  void addWheelLoad(Mujoco world, int contact, int axis, double normal, int faces, double dt) {
     var load = loads[axis];
     int k = contact * Mujoco.TIRE;
     var row = world.tires;
@@ -224,16 +224,23 @@ public final class SwerveChassis {
     }
   }
 
-  boolean support(int geom, Vector3 p, Vector3 n, int faces, double normal, double tangent) {
+  boolean recordBodyContact(
+      int geom,
+      Vector3 point,
+      Vector3 surfaceNormal,
+      int faces,
+      double normalImpulse,
+      double tangentImpulse) {
     for (int i = 0; i < parts.length; i++) {
       if (parts[i] != geom) {
         continue;
       }
 
-      if (normal > 0) {
-        support[i] += normal;
-        upward[i] += normal * n.z();
-        contacts.add(new BodyContact(i, p, n, faces, normal, tangent));
+      if (normalImpulse > 0) {
+        support[i] += normalImpulse;
+        upward[i] += normalImpulse * surfaceNormal.z();
+        contacts.add(
+            new BodyContact(i, point, surfaceNormal, faces, normalImpulse, tangentImpulse));
       }
 
       return true;

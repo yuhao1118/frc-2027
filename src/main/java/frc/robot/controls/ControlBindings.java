@@ -43,8 +43,10 @@ public final class ControlBindings {
 
     // raw dpad Trigger 跟真实按键：跨 disable 持续按住不产生新上升沿，无伪触发。
     // 遥控模式运行中且手柄已连接才提交请求；请求只入队，不占用电梯。
-    new Trigger(controls::dpadUp).onTrue(request(superstructure::requestUpper, teleopConnected));
-    new Trigger(controls::dpadDown).onTrue(request(superstructure::requestLower, teleopConnected));
+    new Trigger(controls::dpadUp)
+        .onTrue(elevatorRequestCommand(superstructure::requestUpper, teleopConnected));
+    new Trigger(controls::dpadDown)
+        .onTrue(elevatorRequestCommand(superstructure::requestLower, teleopConnected));
 
     teleopConnected.and(controls::xLock).whileTrue(drive.lockWheels());
 
@@ -83,7 +85,7 @@ public final class ControlBindings {
   }
 
   // 电梯请求命令：不占用机构；遥控启动中且手柄已连接时把请求放进根图的队列。
-  private static Command request(Runnable request, Trigger permitted) {
+  private static Command elevatorRequestCommand(Runnable request, Trigger permitted) {
     return Command.noRequirements(
             coroutine -> {
               if (permitted.getAsBoolean()) {
@@ -101,9 +103,9 @@ public final class ControlBindings {
     return Command.requiring(drive)
         .executing(
             coroutine -> {
-              var known = robot.alliance();
+              var alliance = robot.alliance();
 
-              if (known.isEmpty()) {
+              if (alliance.isEmpty()) {
                 Logger.recordOutput("Assist/Stage", "INACTIVE");
                 Logger.recordOutput("Assist/Result", "UNKNOWN_ALLIANCE");
                 drive.stop();
@@ -112,7 +114,7 @@ public final class ControlBindings {
 
               var target =
                   FieldTransforms.forAlliance(
-                      FieldConstants.ALIGNMENT_POSE, robot.fieldDefinition(), known.get());
+                      FieldConstants.ALIGNMENT_POSE, robot.fieldDefinition(), alliance.get());
               Command command;
               Task task;
 
@@ -122,12 +124,12 @@ public final class ControlBindings {
                         .withDriverInput(controls::driveRequest);
                 task = lights.headingAssistTask("assist-lateral");
               } else {
-                var pose =
+                var alignToPose =
                     new DirectDriveToPose(robot.pathPlanner(), target, robot.now())
                         .withApproachMeters(FieldConstants.APPROACH_METERS)
                         .withManualOverride(controls::manualOverride);
-                command = pose;
-                task = lights.alignAssistTask("assist-pose", pose::atGoal);
+                command = alignToPose;
+                task = lights.alignAssistTask("assist-pose", alignToPose::atGoal);
               }
 
               coroutine.await(WithLights.decorate(command, lights, task));

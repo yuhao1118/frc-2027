@@ -79,14 +79,14 @@ public record WorldOptions(
 
   static WorldOptions parse(Exercise exercise, Properties properties, FieldDefinition definition) {
     String input = properties.getProperty("frc.sim.input", "scenario");
-    boolean allowed =
+    boolean supportsField =
         switch (exercise) {
           case MANUAL, FIELD, PATHFIND, THREE_POST -> true;
           case PASSAGE -> definition != FieldDefinition.PRACTICE;
           default -> definition == FieldDefinition.PRACTICE;
         };
 
-    if (!allowed) {
+    if (!supportsField) {
       throw new IllegalArgumentException("场景与 world 不匹配 " + exercise + " / " + definition.world());
     }
 
@@ -98,7 +98,7 @@ public record WorldOptions(
 
     String condition = properties.getProperty("frc.sim.condition", defaultCondition);
 
-    var conditions =
+    var supportedConditions =
         switch (exercise) {
           case PATHFIND -> {
             if (definition != FieldDefinition.PRACTICE) {
@@ -129,7 +129,7 @@ public record WorldOptions(
           }
         };
 
-    if (!conditions.contains(condition)) {
+    if (!supportedConditions.contains(condition)) {
       throw new IllegalArgumentException("未知工况 " + exercise + " / " + condition);
     }
 
@@ -156,7 +156,7 @@ public record WorldOptions(
     }
 
     String start = WorldAssembly.defaultStart(exercise, condition, definition);
-    var pose = placement(properties.getProperty("frc.sim.pose", start));
+    var pose = parsePose(properties.getProperty("frc.sim.pose", start));
     return new WorldOptions(
         exercise, input, definition, pose, seed, condition, battery, tires, clearance);
   }
@@ -167,7 +167,7 @@ public record WorldOptions(
     }
   }
 
-  private static Pose2d placement(String text) {
+  private static Pose2d parsePose(String text) {
     String[] values = text.split(",", -1);
 
     if (values.length != 3) {
@@ -176,13 +176,13 @@ public record WorldOptions(
 
     double x = Double.parseDouble(values[0]);
     double y = Double.parseDouble(values[1]);
-    double yaw = Double.parseDouble(values[2]);
+    double yawDegrees = Double.parseDouble(values[2]);
 
-    if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(yaw)) {
+    if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(yawDegrees)) {
       throw new IllegalArgumentException("初始摆位应为有限数值");
     }
 
-    return new Pose2d(x, y, Rotation2d.fromDegrees(yaw));
+    return new Pose2d(x, y, Rotation2d.fromDegrees(yawDegrees));
   }
 
   Optional<Trial> impactTrial() {

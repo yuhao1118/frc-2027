@@ -297,28 +297,29 @@ public class DriveIOPhoenix implements DriveIO {
       in.droppedSamples = dropped;
     }
 
-    int n = batch.size();
-    in.sampleTimestamps = new double[n];
-    in.sampleYawRadians = new double[n];
-    in.sampleValid = new boolean[n];
-    in.sampleDistancesMeters = new double[n * 4];
-    in.sampleAnglesRadians = new double[n * 4];
-    in.sampleDriveRotorRotations = new double[n * 4];
-    in.sampleSteerRotations = new double[n * 4];
-    in.sampleSignalTimestamps = new double[n * 9];
-    in.sampleRawValid = new boolean[n];
+    int sampleCount = batch.size();
+    in.sampleTimestamps = new double[sampleCount];
+    in.sampleYawRadians = new double[sampleCount];
+    in.sampleValid = new boolean[sampleCount];
+    in.sampleDistancesMeters = new double[sampleCount * 4];
+    in.sampleAnglesRadians = new double[sampleCount * 4];
+    in.sampleDriveRotorRotations = new double[sampleCount * 4];
+    in.sampleSteerRotations = new double[sampleCount * 4];
+    in.sampleSignalTimestamps = new double[sampleCount * 9];
+    in.sampleRawValid = new boolean[sampleCount];
 
-    for (int s = 0; s < n; s++) {
-      var v = batch.get(s);
-      in.sampleTimestamps[s] = v.timestamp;
-      in.sampleYawRadians[s] = v.yaw;
-      in.sampleValid[s] = v.valid;
-      in.sampleRawValid[s] = v.rawValid;
-      System.arraycopy(v.distances, 0, in.sampleDistancesMeters, s * 4, 4);
-      System.arraycopy(v.angles, 0, in.sampleAnglesRadians, s * 4, 4);
-      System.arraycopy(v.driveRotor, 0, in.sampleDriveRotorRotations, s * 4, 4);
-      System.arraycopy(v.steerRotations, 0, in.sampleSteerRotations, s * 4, 4);
-      System.arraycopy(v.signalTimes, 0, in.sampleSignalTimestamps, s * 9, 9);
+    for (int i = 0; i < sampleCount; i++) {
+      var sample = batch.get(i);
+      int moduleOffset = i * 4;
+      in.sampleTimestamps[i] = sample.timestamp;
+      in.sampleYawRadians[i] = sample.yaw;
+      in.sampleValid[i] = sample.valid;
+      in.sampleRawValid[i] = sample.rawValid;
+      System.arraycopy(sample.distances, 0, in.sampleDistancesMeters, moduleOffset, 4);
+      System.arraycopy(sample.angles, 0, in.sampleAnglesRadians, moduleOffset, 4);
+      System.arraycopy(sample.driveRotor, 0, in.sampleDriveRotorRotations, moduleOffset, 4);
+      System.arraycopy(sample.steerRotations, 0, in.sampleSteerRotations, moduleOffset, 4);
+      System.arraycopy(sample.signalTimes, 0, in.sampleSignalTimestamps, i * 9, 9);
     }
   }
 
@@ -328,20 +329,20 @@ public class DriveIOPhoenix implements DriveIO {
   }
 
   @Override
-  public void setModuleTargets(SwerveModuleVelocity[] targets, double[] x, double[] y) {
-    drivetrain.setControl(new ModuleRequest(targets, x, y, config.drive().proLicensed()));
+  public void setModuleTargets(SwerveModuleVelocity[] targets, double[] forceX, double[] forceY) {
+    drivetrain.setControl(new ModuleRequest(targets, forceX, forceY, config.drive().proLicensed()));
   }
 
   @Override
   public void lockWheels() {
-    var t = new SwerveModuleVelocity[4];
-    var loc = config.drive().moduleTranslations();
+    var targets = new SwerveModuleVelocity[4];
+    var moduleLocations = config.drive().moduleTranslations();
 
     for (int i = 0; i < 4; i++) {
-      t[i] = new SwerveModuleVelocity(0, loc[i].getAngle().orElseThrow());
+      targets[i] = new SwerveModuleVelocity(0, moduleLocations[i].getAngle().orElseThrow());
     }
 
-    setModuleTargets(t, new double[4], new double[4]);
+    setModuleTargets(targets, new double[4], new double[4]);
   }
 
   @Override
@@ -375,19 +376,20 @@ public class DriveIOPhoenix implements DriveIO {
   private static final class ModuleRequest implements SwerveRequest {
     private final SwerveModule.ModuleRequest[] requests = new SwerveModule.ModuleRequest[4];
 
-    ModuleRequest(SwerveModuleVelocity[] targets, double[] x, double[] y, boolean pro) {
+    ModuleRequest(
+        SwerveModuleVelocity[] targets, double[] forceX, double[] forceY, boolean proLicensed) {
       for (int i = 0; i < requests.length; i++) {
         var target = new SwerveModuleVelocity(targets[i].velocity, targets[i].angle);
         requests[i] =
             new SwerveModule.ModuleRequest()
                 .withVelocity(target)
-                .withWheelForceFeedforwardX(x[i])
-                .withWheelForceFeedforwardY(y[i])
+                .withWheelForceFeedforwardX(forceX[i])
+                .withWheelForceFeedforwardY(forceY[i])
                 .withDriveRequest(SwerveModule.DriveRequestType.Velocity)
                 .withSteerRequest(SwerveModule.SteerRequestType.Position)
                 // 100 Hz 目标可能在 250 Hz 上重复，不从 DAQ dt 推断转向速度。
                 .withUpdatePeriod(0)
-                .withEnableFOC(pro);
+                .withEnableFOC(proLicensed);
       }
     }
 

@@ -41,17 +41,18 @@ class PathPlannerBridgeTest {
         assertDoesNotThrow(paths::updateDynamicObstacles);
         assertSame(drive, paths.drive());
         assertSame(state, paths.poseState());
-        assertTrue(paths.followerGains().isPresent());
+        assertTrue(paths.readFollowerGains().isPresent());
         var limits = paths.pathConstraints();
         assertEquals(
             Math.min(
-                config.drive().maxVelocity(), drive.robotConfig().moduleConfig.maxDriveVelocityMPS),
+                config.drive().maxVelocity(),
+                drive.getRobotConfig().moduleConfig.maxDriveVelocityMPS),
             limits.maxVelocityMPS());
-        assertEquals(limits, paths.pathConstraints(100));
+        assertEquals(limits, paths.constraintsForSpeed(100));
         for (double invalid : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
-          assertThrows(IllegalArgumentException.class, () -> paths.pathConstraints(invalid));
+          assertThrows(IllegalArgumentException.class, () -> paths.constraintsForSpeed(invalid));
         }
-        var slower = paths.pathConstraints(.5);
+        var slower = paths.constraintsForSpeed(.5);
         assertEquals(.5, slower.maxVelocityMPS());
         assertEquals(limits.maxAngularVelocityRadPerSec(), slower.maxAngularVelocityRadPerSec());
         assertEquals(
@@ -64,7 +65,7 @@ class PathPlannerBridgeTest {
                     Waypoint.pose(new Translation2d(1, 0), Rotation2d.ZERO, limits),
                     Waypoint.pose(new Translation2d(1, 1), Rotation2d.ZERO, limits)),
                 new EndTolerance(.012, .017));
-        var follower = paths.newFollower(route, paths.followerGains().orElseThrow());
+        var follower = paths.createFollower(route, paths.readFollowerGains().orElseThrow());
         assertSame(route, follower.path());
         assertEquals(
             new DistanceTransition(.25), route.outgoing(route.root().id()).getFirst().transition());

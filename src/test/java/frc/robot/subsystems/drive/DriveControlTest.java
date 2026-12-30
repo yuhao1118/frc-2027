@@ -42,7 +42,7 @@ class DriveControlTest {
         var wheels = drive.moduleVelocities();
         var rest = new SwerveSetpoint(state.getVelocity(), wheels, DriveFeedforwards.zeros(4));
         var generator =
-            new SwerveSetpointGenerator(drive.robotConfig(), config.drive().maxSteerRate());
+            new SwerveSetpointGenerator(drive.getRobotConfig(), config.drive().maxSteerRate());
         var step = generator.generateSetpoint(rest, new ChassisVelocities(1, 0, 0), .010);
         drive.runSetpoint(step);
         assertSame(step.moduleStates(), io.targets);

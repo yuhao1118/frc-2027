@@ -26,24 +26,25 @@ public record WorldAssembly(
     ChassisSpec impactSpec) {
 
   public static WorldAssembly build(MujocoWorld world, WorldOptions options, Field nominalField) {
-    var actual = loadField(options, nominalField);
-    var layout = buildLayout(world, options, actual);
+    var physicalField = loadField(options, nominalField);
+    var layout = buildLayout(world, options, physicalField);
     var config = DriveConfig.combatA();
     var spec = chassis(config, options);
-    var car = world.car("Robot", spec, place(layout, "Robot", options.initialPose(), spec));
+    var robotStart = place(layout, "Robot", options.initialPose(), spec);
+    var car = world.car("Robot", spec, robotStart);
     ImpactCar impactCar = null;
-    ChassisSpec nominal = null;
+    ChassisSpec impactSpec = null;
     var trial = options.impactTrial();
 
     if (trial.isPresent()) {
-      nominal = ChassisAssembly.nominal(config);
-      var start = place(layout, "ImpactCar", trial.get().start(), nominal);
-      var body = world.car("ImpactCar", nominal, start);
-      impactCar = new ImpactCar(body, nominal, trial.get());
+      impactSpec = ChassisAssembly.nominal(config);
+      var impactStart = place(layout, "ImpactCar", trial.get().start(), impactSpec);
+      var impactBody = world.car("ImpactCar", impactSpec, impactStart);
+      impactCar = new ImpactCar(impactBody, impactSpec, trial.get());
     }
 
     world.start();
-    return new WorldAssembly(actual, layout, spec, car, impactCar, nominal);
+    return new WorldAssembly(physicalField, layout, spec, car, impactCar, impactSpec);
   }
 
   static ChassisSpec chassis(DriveConfig config, WorldOptions options) {

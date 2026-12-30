@@ -60,15 +60,6 @@ public final class DriveResponse implements Command {
     this.clock = clock;
   }
 
-  private boolean heldStill(boolean within, double elapsed) {
-    if (!within) {
-      stableSince = Double.NaN;
-    } else if (Double.isNaN(stableSince)) {
-      stableSince = elapsed;
-    }
-    return elapsed - stableSince >= STABLE_SECONDS;
-  }
-
   @Override
   public void run(Coroutine cycle) {
     start = state.getPose();
@@ -170,7 +161,7 @@ public final class DriveResponse implements Command {
 
     Logger.recordOutput("Response/Step", angleIndex);
     Logger.recordOutput("Response/Degrees", target);
-    if (heldStill(drive.anglesSettled(angle) && stationary(), elapsed)) {
+    if (updateStability(drive.anglesSettled(angle) && stationary(), elapsed)) {
       angleIndex++;
 
       if (angleIndex == ANGLES_DEGREES.length) {
@@ -188,35 +179,45 @@ public final class DriveResponse implements Command {
   private boolean driveStraight(Pose2d offset, double elapsed) {
     double progress = offset.getX() * maneuver.travelSign;
 
-    if (!(Math.abs(offset.getY()) <= .15
-        && progress >= -.10
-        && progress <= DISTANCE_METERS + .12)) {
+    boolean inCorridor =
+        Math.abs(offset.getY()) <= .15 && progress >= -.10 && progress <= DISTANCE_METERS + .12;
+    if (!inCorridor) {
       result = "OUT_OF_BOUNDS";
       return false;
     }
 
     var speed = state.getVelocity();
 
-    if (!(Math.hypot(speed.vx, speed.vy) <= 1.3 && Math.abs(speed.omega) < .6)) {
+    boolean speedSafe = Math.hypot(speed.vx, speed.vy) <= 1.3 && Math.abs(speed.omega) < .6;
+    if (!speedSafe) {
       result = "UNSTABLE";
       return false;
     }
 
     double remaining = DISTANCE_METERS - progress;
-    if (heldStill(Math.abs(remaining) <= .03 && stationary(), elapsed)) {
+    if (updateStability(Math.abs(remaining) <= .03 && stationary(), elapsed)) {
       result = "COMPLETE";
       return false;
     }
 
     // 正反向各自单次启动，接近终点时缩短步长，绝不自动掉头。
-    double request =
-        maneuver.travelSign * Math.clamp(remaining * 2.5, 0, Math.min(1, elapsed * 1.5));
-    Logger.recordOutput("Response/SpeedMps", request);
-    var velocity = new ChassisVelocities(request, 0, 0);
-    var robotVelocity = velocity.toRobotRelative(offset.getRotation());
+    double speedLimit = Math.min(1, elapsed * 1.5);
+    double requestedSpeed = maneuver.travelSign * Math.clamp(remaining * 2.5, 0, speedLimit);
+    Logger.recordOutput("Response/SpeedMps", requestedSpeed);
+    var startFrameVelocity = new ChassisVelocities(requestedSpeed, 0, 0);
+    var robotVelocity = startFrameVelocity.toRobotRelative(offset.getRotation());
     drive.runVelocity(robotVelocity);
 
     return true;
+  }
+
+  private boolean updateStability(boolean withinTolerance, double elapsed) {
+    if (!withinTolerance) {
+      stableSince = Double.NaN;
+    } else if (Double.isNaN(stableSince)) {
+      stableSince = elapsed;
+    }
+    return elapsed - stableSince >= STABLE_SECONDS;
   }
 
   String result() {

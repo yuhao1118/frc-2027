@@ -32,7 +32,7 @@ class FollowPathTest extends DriveUtilityFixture {
     useGrid(NavigationFixture.open(directory));
     follow =
         new FollowPath(paths, List.of(point(2), point(3)), () -> time)
-            .withPathConstraints(paths.pathConstraints(1.30))
+            .withPathConstraints(paths.constraintsForSpeed(1.30))
             .withHandoffDistance(.20)
             .onlyWhile(permitted::get);
   }

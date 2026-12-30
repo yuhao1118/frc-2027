@@ -52,7 +52,7 @@ Phoenix DAQ 回调一次非阻塞刷新九路原始信号缓存，再把每个�
 - 行走和转向都使用 `TunerConstants` 的电压闭环。[DriveAssembly](DriveAssembly.java) 核对车型和输出单位，原生模块应用本次装配副本的增益。[DriveIOPhoenix](DriveIOPhoenix.java) 在运行中检查信号、反馈模式、掉线、复位和供电。响应前核对本车参数及启动报错，程序不逐台比对 Slot0。限流由 `TalonFXPower` 独立读取基线。REPLAY 不创建设备。
 - 轮径命令每拍在发令前取同批四轮和航向。分轴响应试验与八个电压辨识入口独立，实车和 SIM 共用启动与停车条件。逐台核对[反馈时效](../../../../../../../docs/reference/logging.md#分轴反馈)和[停车与回退](../../../../../../../docs/guidance/drive-validation.md)。
 - SIM 的 `DriveIOSim` 继承 `DriveIOPhoenix`，仅提供本车驱动、转向、编码器和 Pigeon 的模拟端。调整装配或升级 Phoenix 时按[仿真轮组的耦合比](../../../../../../../docs/guidance/ctre-integration.md#仿真轮组的耦合比)复核副本、安装方向和纯转舵回归。
-- 改物理模型（质量、轮径、传动比等）：核对 `Drive.robotConfig`、跟随制动与轮组约束并复测寻路；共享轮组几何只从 CTRE 产物读取。
+- 改物理模型（质量、轮径、传动比等）：核对 `Drive.getRobotConfig()`、跟随制动与轮组约束并复测寻路；共享轮组几何只从 CTRE 产物读取。
 - 改真实 IO 接口：普通桌面测试之外，还要在对应 Windows/Linux 环境及实车验收 CAN、固件与精度。
 
 相关：[子系统 AGENTS](../AGENTS.md)（共用开发规则，本文件不复制）、[根 AGENTS](../../../../../../../AGENTS.md)、ARCHITECTURE、`docs/guidance/calibration.md`、`docs/reference/logging.md`、[CTRE 电机使用手册](../../../../../../../docs/guidance/ctre-motor-best-practices.md) · [CTRE 底盘接入](../../../../../../../docs/guidance/ctre-integration.md)。改 native Swerve 信号设频/optimize、控制请求（含 Follower/MM/FOC/timesync）或设备间依赖边界，按子系统 AGENTS 设备文档节读电机手册；改生成输入/`TunerConstants`/native 装配/`DriveConfig` 生成物投影/轮组极速/底盘标定参数回写、或同步整车物理模型，按设备文档节读接入指南或两文，方案设计前完整读。

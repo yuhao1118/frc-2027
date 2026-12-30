@@ -144,7 +144,7 @@ public final class PowerManager implements AutoCloseable {
       return;
     }
 
-    if (protection != PowerProfile.NORMAL && healthy()) {
+    if (protection != PowerProfile.NORMAL && meetsRecoveryThresholds()) {
       conserve.reset();
       overload.reset();
 
@@ -157,7 +157,7 @@ public final class PowerManager implements AutoCloseable {
     recovery.reset();
 
     if (protection != PowerProfile.CRITICAL) {
-      checkConservation(now);
+      updateConservation(now);
     }
   }
 
@@ -169,7 +169,7 @@ public final class PowerManager implements AutoCloseable {
     overload.reset();
   }
 
-  private boolean healthy() {
+  private boolean meetsRecoveryThresholds() {
     if (voltage <= PowerConfig.RECOVERY_VOLTS) {
       return false;
     }
@@ -192,8 +192,8 @@ public final class PowerManager implements AutoCloseable {
     }
   }
 
-  private void checkConservation(double now) {
-    boolean weak = conserve.update(voltage < PowerConfig.CONSERVE_VOLTS, now);
+  private void updateConservation(double now) {
+    boolean lowVoltageSustained = conserve.update(voltage < PowerConfig.CONSERVE_VOLTS, now);
     boolean overloadActive = overload.update(motors.amps() > PowerConfig.OVERLOAD_AMPS, now);
 
     // 电流缺测时，已读到的总和可能偏低。直接进入节电档，恢复时也必须等所有电机数据齐全。
@@ -201,7 +201,7 @@ public final class PowerManager implements AutoCloseable {
       reason = "MISSING_CURRENT";
     } else if (overloadActive) {
       reason = "OVERLOAD";
-    } else if (weak) {
+    } else if (lowVoltageSustained) {
       reason = "WEAK_VOLTAGE";
     } else {
       return;

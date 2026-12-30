@@ -4,7 +4,6 @@ package frc.robot.commands.drive;
 
 import static frc.robot.Constants.LOOP_PERIOD_SECONDS;
 
-import com.pathplanner.lib.config.PathFollowerGains;
 import com.pathplanner.lib.controllers.PathFollower;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
@@ -95,7 +94,7 @@ public final class DirectDriveToPose implements Command {
     var target = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
     boolean approaching = !target.equals(finalPose);
     Logger.recordOutput("Assist/FinalPose", finalPose);
-    var gains = paths.followerGains();
+    var gains = paths.readFollowerGains();
     if (gains.isEmpty() || !insideField(finalPose) || !insideField(target)) {
       Logger.recordOutput("Assist/Result", "FAULT");
       return;
@@ -150,7 +149,9 @@ public final class DirectDriveToPose implements Command {
       boolean displaced =
           distance > TOLERANCE.distanceMeters() || Math.abs(angle) > TOLERANCE.angleRadians();
       if (follower == null || (follower.isFinished() && displaced)) {
-        follower = follow(target, gains.get());
+        var point = Waypoint.pose(target.getTranslation(), target.getRotation(), constraints);
+        var path = PathPlannerPath.fromWaypoints(List.of(point), TOLERANCE);
+        follower = paths.createFollower(path, gains.get());
       }
       var request = follower.calculate(pose, measured).toFieldRelative(pose.getRotation());
       if (!Drive.finite(request)) {
@@ -168,12 +169,6 @@ public final class DirectDriveToPose implements Command {
       Logger.recordOutput("Assist/Result", status);
       cycle.yield();
     }
-  }
-
-  private PathFollower follow(Pose2d target, PathFollowerGains gains) {
-    var point = Waypoint.pose(target.getTranslation(), target.getRotation(), constraints);
-    var path = PathPlannerPath.fromWaypoints(List.of(point), TOLERANCE);
-    return paths.newFollower(path, gains);
   }
 
   private void stopFollower() {

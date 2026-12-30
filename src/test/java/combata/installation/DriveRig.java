@@ -70,7 +70,7 @@ public final class DriveRig implements AutoCloseable {
   }
 
   public ChassisVelocities velocity() {
-    return Sample.velocity(state);
+    return Sample.robotRelativeVelocity(state);
   }
 
   public double travel(int i) {

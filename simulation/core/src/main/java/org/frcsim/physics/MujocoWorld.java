@@ -89,7 +89,7 @@ public final class MujocoWorld implements AutoCloseable {
     dt = stepSeconds;
   }
 
-  private void name(String name) {
+  private void checkNewName(String name) {
     if (closed || world != null) {
       throw new IllegalStateException("不能重新摆场");
     }
@@ -98,15 +98,15 @@ public final class MujocoWorld implements AutoCloseable {
     }
   }
 
-  private String fixed(String name, Footprint shape, Ramp ramp) {
-    name(name);
+  private String registerFixed(String name, Footprint shape, Ramp ramp) {
+    checkNewName(name);
 
     if (!cars.isEmpty()) {
       throw new IllegalStateException("先摆场再放车");
     }
 
     if (ramp != null) {
-      check(name, shape);
+      checkForOverlap(name, shape);
     }
 
     starts.put(name, shape);
@@ -118,7 +118,8 @@ public final class MujocoWorld implements AutoCloseable {
 
   public void ramp(String name, Ramp ramp) {
     var footprint = Footprint.box(ramp.pose(), ramp.length(), ramp.width());
-    layout.ramp(fixed(name, footprint, ramp), ramp);
+    String id = registerFixed(name, footprint, ramp);
+    layout.ramp(id, ramp);
   }
 
   public void box(String name, Pose pose, double length, double width) {
@@ -132,7 +133,7 @@ public final class MujocoWorld implements AutoCloseable {
       throw new IllegalArgumentException("障碍尺寸无效 " + name);
     }
 
-    String id = fixed(name, Footprint.box(pose, length, width), null);
+    String id = registerFixed(name, Footprint.box(pose, length, width), null);
     layout.box(id, pose, length, width, bottom, height);
   }
 
@@ -141,7 +142,8 @@ public final class MujocoWorld implements AutoCloseable {
       throw new IllegalArgumentException("圆柱半径无效");
     }
 
-    layout.disk(fixed(name, new Footprint(List.of(center), radius), null), center, radius, 1);
+    String id = registerFixed(name, new Footprint(List.of(center), radius), null);
+    layout.disk(id, center, radius, 1);
   }
 
   public void polygon(String name, List<Point> vertices) {
@@ -166,13 +168,14 @@ public final class MujocoWorld implements AutoCloseable {
       }
     }
 
-    layout.polygon(fixed(name, new Footprint(points, 0), null), points, 1);
+    String id = registerFixed(name, new Footprint(points, 0), null);
+    layout.polygon(id, points, 1);
   }
 
   public void checkFootprint(
       String name, Pose pose, double length, double width, Pose... otherStarts) {
     var shape = Footprint.box(pose, length, width);
-    check(name, shape);
+    checkForOverlap(name, shape);
 
     for (var other : otherStarts) {
       if (shape.overlaps(Footprint.box(other, length, width))) {
@@ -181,7 +184,7 @@ public final class MujocoWorld implements AutoCloseable {
     }
   }
 
-  private void check(String name, Footprint shape) {
+  private void checkForOverlap(String name, Footprint shape) {
     for (var entry : starts.entrySet()) {
       if (shape.overlaps(entry.getValue())) {
         throw new IllegalArgumentException("开局重叠 " + name + " / " + entry.getKey());
@@ -194,14 +197,14 @@ public final class MujocoWorld implements AutoCloseable {
   }
 
   public SwerveChassis car(String name, ChassisSpec spec, Pose pose, Velocity initial) {
-    name(name);
+    checkNewName(name);
 
     if (cars.size() >= 30) {
       throw new IllegalArgumentException("碰撞掩码已用尽");
     }
 
     var shape = Footprint.box(pose, spec.bumper().length(), spec.bumper().width());
-    check(name, shape);
+    checkForOverlap(name, shape);
     layout.car(cars.size(), spec, pose, 0, 0, 0);
     starts.put(name, shape);
     var car = new SwerveChassis(this, cars.size(), name, spec, pose, initial);
@@ -287,7 +290,7 @@ public final class MujocoWorld implements AutoCloseable {
     int count = world.prepare();
     MujocoTireContacts.apply(world, cars, count, dt);
     time = world.step();
-    var contacts = collect(count);
+    var contacts = collectContacts(count);
     world.sample();
 
     for (var car : cars) {
@@ -297,69 +300,73 @@ public final class MujocoWorld implements AutoCloseable {
     return contacts;
   }
 
-  private List<Contact> collect(int count) {
+  private List<Contact> collectContacts(int count) {
     Map<Pair, Impact> hits = new LinkedHashMap<>();
     var data = world.contacts;
 
     for (int i = 0; i < count; i++) {
-      int k = i * Mujoco.CONTACT;
-      int a = (int) data.get(k);
-      int b = (int) data.get(k + 1);
-      double force = data.get(k + 9);
-      var p = Vector3.at(data, k + 2);
+      int offset = i * Mujoco.CONTACT;
+      int geomA = (int) data.get(offset);
+      int geomB = (int) data.get(offset + 1);
+      double normalForce = data.get(offset + 9);
+      var point = Vector3.at(data, offset + 2);
 
-      if (surfaces[a] || surfaces[b]) {
-        int s = a, g = b;
-        var n = Vector3.at(data, k + 5);
+      if (surfaces[geomA] || surfaces[geomB]) {
+        int surface = geomA, bodyGeom = geomB;
+        var normal = Vector3.at(data, offset + 5);
 
-        if (surfaces[b]) {
-          s = b;
-          g = a;
-          n = n.opposite();
+        if (surfaces[geomB]) {
+          surface = geomB;
+          bodyGeom = geomA;
+          normal = normal.opposite();
         }
 
         int faces = Ramp.FLOOR;
 
-        if (ramps[s] != null) {
-          faces = ramps[s].faces(p);
+        if (ramps[surface] != null) {
+          faces = ramps[surface].faces(point);
         }
 
-        int axis = (int) world.tires.get(i * Mujoco.TIRE);
+        int wheelIndex = (int) world.tires.get(i * Mujoco.TIRE);
 
-        if (axis >= 0) {
-          cars.get(axis / 4).wheel(world, i, axis % 4, force, faces, dt);
-        } else {
-          for (var car : cars) {
-            if (car.support(g, p, n, faces, force * dt, data.get(k + 10) * dt)) {
-              break;
-            }
+        if (wheelIndex >= 0) {
+          cars.get(wheelIndex / 4).addWheelLoad(world, i, wheelIndex % 4, normalForce, faces, dt);
+          continue;
+        }
+
+        for (var car : cars) {
+          double normalImpulse = normalForce * dt;
+          double tangentImpulse = data.get(offset + 10) * dt;
+          if (car.recordBodyContact(
+              bodyGeom, point, normal, faces, normalImpulse, tangentImpulse)) {
+            break;
           }
         }
 
         continue;
       }
 
-      if (force <= 0) {
+      if (normalForce <= 0) {
         continue;
       }
 
       // 同一对物体可能有多个接触点。按名称排序以便跨步识别同一对，再合并本步的冲量。
-      String first = owners[a], second = owners[b];
+      String first = owners[geomA], second = owners[geomB];
 
       if (first.compareTo(second) > 0) {
-        first = owners[b];
-        second = owners[a];
+        first = owners[geomB];
+        second = owners[geomA];
       }
 
       var pair = new Pair(first, second);
       var old = hits.get(pair);
-      double impulse = force * dt;
+      double impulse = normalForce * dt;
 
       if (old != null) {
         impulse += old.impulse;
       }
 
-      hits.put(pair, new Impact(new Point(p.x(), p.y()), impulse));
+      hits.put(pair, new Impact(new Point(point.x(), point.y()), impulse));
     }
 
     if (hits.isEmpty() && previous.isEmpty()) {

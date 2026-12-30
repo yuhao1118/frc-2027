@@ -54,26 +54,25 @@ public final class PhysicsLoop implements AutoCloseable {
   private final double[] peaks = new double[4];
 
   public record Sample(double time, State car, List<Contact> contacts, ImpactCar.Frame impact) {
-    public Pose3d pose() {
-      return pose(car);
-    }
-
     public static Pose2d bumperPose(State state) {
-      var p = state.pose();
-      return new Pose2d(p.x(), p.y(), new Rotation2d(p.yaw()));
+      var pose = state.pose();
+      return new Pose2d(pose.x(), pose.y(), new Rotation2d(pose.yaw()));
     }
 
-    public static Pose3d pose(State state) {
-      var m = state.spatial();
+    public static Pose3d bodyPose(State state) {
+      var body = state.spatial();
       return new Pose3d(
-          new Translation3d(m.origin().x(), m.origin().y(), m.origin().z()),
-          new Rotation3d(m.roll(), m.pitch(), state.pose().yaw()));
+          new Translation3d(body.origin().x(), body.origin().y(), body.origin().z()),
+          new Rotation3d(body.roll(), body.pitch(), state.pose().yaw()));
     }
 
-    public static ChassisVelocities velocity(State state) {
-      var v = state.spatial().originVelocity();
-      var local = new Translation2d(v.x(), v.y()).rotateBy(new Rotation2d(-state.pose().yaw()));
-      return new ChassisVelocities(local.getX(), local.getY(), state.fieldVelocity().omega());
+    public static ChassisVelocities robotRelativeVelocity(State state) {
+      var fieldVelocity = state.spatial().originVelocity();
+      var robotVelocity =
+          new Translation2d(fieldVelocity.x(), fieldVelocity.y())
+              .rotateBy(new Rotation2d(-state.pose().yaw()));
+      return new ChassisVelocities(
+          robotVelocity.getX(), robotVelocity.getY(), state.fieldVelocity().omega());
     }
 
     public String firstFault() {
@@ -153,14 +152,14 @@ public final class PhysicsLoop implements AutoCloseable {
   }
 
   private void advance(double now, double elapsed, int count) {
-    long start = System.nanoTime();
+    long startNanos = System.nanoTime();
     double volts = power.volts();
     var torques = drive.readOutputs(volts);
 
     lift.readOutputs(volts);
     car.drive(torques);
-    long read = System.nanoTime();
-    long initial = world.nativeNanos();
+    long readEndNanos = System.nanoTime();
+    long nativeStartNanos = world.nativeNanos();
     boolean active = enabled;
     var steps = new ArrayList<Sample>(count);
 
@@ -170,25 +169,26 @@ public final class PhysicsLoop implements AutoCloseable {
       }
 
       var contacts = world.step();
-      ImpactCar.Frame other = null;
+      ImpactCar.Frame impactFrame = null;
 
       if (impactCar != null) {
-        other = impactCar.afterStep();
+        impactFrame = impactCar.afterStep();
       }
 
-      steps.add(new Sample(world.time(), car.state(), contacts, other));
+      steps.add(new Sample(world.time(), car.state(), contacts, impactFrame));
     }
 
-    long solved = System.nanoTime();
+    long solveEndNanos = System.nanoTime();
 
     // 按已完成的子步数更新传感器。回调迟到并丢步时，直接用 elapsed 会把没模拟的时间也算进去。
-    drive.writeSensors(car.state(), count * STEP);
-    lift.advance(count * STEP);
+    double simulatedSeconds = count * STEP;
+    drive.writeSensors(car.state(), simulatedSeconds);
+    lift.advance(simulatedSeconds);
     var supply = power.sample();
     var batch =
         new Batch(
             steps.getLast(), supply, torques, now, clock.pendingSeconds(), clock.droppedSeconds());
-    long written = System.nanoTime();
+    long writeEndNanos = System.nanoTime();
 
     synchronized (lock) {
       if (samples.size() + count > QUEUE_LIMIT) {
@@ -202,13 +202,13 @@ public final class PhysicsLoop implements AutoCloseable {
       samples.addAll(steps);
       loads.add(supply);
       last = batch;
-      double solve = (solved - read) / 1e6;
-      solveMs.add(solve);
-      nativeMs.add((world.nativeNanos() - initial) / 1e6);
+      double solveDurationMs = (solveEndNanos - readEndNanos) / 1e6;
+      solveMs.add(solveDurationMs);
+      nativeMs.add((world.nativeNanos() - nativeStartNanos) / 1e6);
       peaks[0] = Math.max(peaks[0], elapsed * 1000);
-      peaks[1] = Math.max(peaks[1], (read - start) / 1e6);
-      peaks[2] = Math.max(peaks[2], solve);
-      peaks[3] = Math.max(peaks[3], (written - solved) / 1e6);
+      peaks[1] = Math.max(peaks[1], (readEndNanos - startNanos) / 1e6);
+      peaks[2] = Math.max(peaks[2], solveDurationMs);
+      peaks[3] = Math.max(peaks[3], (writeEndNanos - solveEndNanos) / 1e6);
     }
   }
 

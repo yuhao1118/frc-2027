@@ -77,7 +77,7 @@ public final class PathfindToPose implements Command {
     recordGoals(task, List.of(goal), "FOLLOWING");
     var grid = paths.grid();
     var state = paths.poseState();
-    var gains = paths.followerGains();
+    var gains = paths.readFollowerGains();
     boolean validGoal =
         grid.contains(goal.getTranslation()) && Double.isFinite(goal.getRotation().getRadians());
     boolean ready =
@@ -88,7 +88,7 @@ public final class PathfindToPose implements Command {
     }
 
     Pathfinding.setPathfinder(grid.pathfinder());
-    var commands = paths.commands(gains.get(), this::allowed);
+    var commands = paths.createCommands(gains.get(), this::allowed);
     var motion =
         commands.pathfindToPose(goal, constraints, FOLLOWER_TOLERANCE, outcome -> result = outcome);
     var stalled = new Debouncer(2);

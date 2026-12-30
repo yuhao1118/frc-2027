@@ -72,11 +72,12 @@ class PathfindToPoseTest extends DriveUtilityFixture {
 
   @Test
   void speedLimitIsFixedAtPreviewAndSurvivesRestart() {
-    var constraints = paths.pathConstraints(.45);
+    var constraints = paths.constraintsForSpeed(.45);
     command.withPathConstraints(constraints).recordPreview();
     command.clearPreview();
     assertThrows(
-        IllegalStateException.class, () -> command.withPathConstraints(paths.pathConstraints(1)));
+        IllegalStateException.class,
+        () -> command.withPathConstraints(paths.constraintsForSpeed(1)));
 
     for (int run = 0; run < 2; run++) {
       start();

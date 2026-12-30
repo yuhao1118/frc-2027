@@ -53,20 +53,20 @@ public final class FieldNavigationGrid {
     require(size >= .01 && size <= 1, "nodeSizeMeters");
     int columns = (int) Math.ceil(length / size);
     int rows = (int) Math.ceil(width / size);
-    var expected = readGrid(root.get("grid"), rows, columns);
+    var blockedCells = readGrid(root.get("grid"), rows, columns);
     var finder = new GridPathfinder(file.toFile());
     var map = new FieldNavigationGrid(field, finder, size, columns, rows, "");
-    map.checkLoaded(expected);
+    map.checkLoaded(blockedCells);
     return map;
   }
 
   // 上游读图失败时会静默提供一张空场。不能仅凭构造成功就允许车辆出发。
-  private void checkLoaded(boolean[][] expected) {
+  private void checkLoaded(boolean[][] blockedCells) {
     for (int y = 0; y < rows; y++) {
       for (int x = 0; x < columns; x++) {
         var center = cellCenter(x, y);
-        boolean free = !expected[y][x];
-        if (isCellFree(center) != free) {
+        boolean expectedFree = !blockedCells[y][x];
+        if (isCellFree(center) != expectedFree) {
           throw new JsonParseException("PathPlanner grid mismatch at " + x + "," + y);
         }
       }
@@ -135,7 +135,7 @@ public final class FieldNavigationGrid {
     return new Translation2d((column + .5 - columns * .5) * size, (row + .5 - rows * .5) * size);
   }
 
-  private double index(double meters, int count) {
+  private double gridCoordinate(double meters, int count) {
     double value = meters / size + count * .5;
     // 十进制格距在边界会差几个 ulp，与原生 NavGrid 的取整方式保持一致。
     double line = Math.rint(value);
@@ -149,13 +149,16 @@ public final class FieldNavigationGrid {
     return ready() && finder.canAdvance(point, point, point);
   }
 
-  public boolean isSegmentFree(Translation2d a, Translation2d b) {
-    return ready() && finder.canAdvance(a, a, b) && clearEndpoint(a) && clearEndpoint(b);
+  public boolean isSegmentFree(Translation2d start, Translation2d end) {
+    return ready()
+        && finder.canAdvance(start, start, end)
+        && isEndpointClear(start)
+        && isEndpointClear(end);
   }
 
-  private boolean clearEndpoint(Translation2d point) {
-    double x = index(point.getX(), columns);
-    double y = index(point.getY(), rows);
+  private boolean isEndpointClear(Translation2d point) {
+    double x = gridCoordinate(point.getX(), columns);
+    double y = gridCoordinate(point.getY(), rows);
     int column = (int) x;
     int row = (int) y;
     if (x == column && !isCellFree(cellCenter(column - 1, row))) {

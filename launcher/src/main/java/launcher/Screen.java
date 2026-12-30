@@ -43,10 +43,10 @@ final class Screen {
 
   void toggleLog() {
     open = !open;
-    follow();
+    scrollLogToBottom();
   }
 
-  void follow() {
+  void scrollLogToBottom() {
     output.state().scrollToBottom();
   }
 
@@ -140,13 +140,14 @@ final class Screen {
   private Element tab(Page page) {
     String title = " " + (page.ordinal() + 1) + " " + page.title + " ";
     var style = page == app.page ? SELECTED : Style.EMPTY;
-    return row(spacer(1), option(title, () -> app.page(page)).style(style));
+    return row(spacer(1), option(title, () -> app.switchPage(page)).style(style));
   }
 
   private Column form(int height, int available) {
     var rows = app.rows();
-    int first =
-        Math.clamp(rows.indexOf(app.focus) - height / 2, 0, Math.max(0, rows.size() - height));
+    int centeredStart = rows.indexOf(app.focus) - height / 2;
+    int lastStart = Math.max(0, rows.size() - height);
+    int first = Math.clamp(centeredStart, 0, lastStart);
     var form = column();
     if (height > rows.size()) {
       form.add(spacer(1));

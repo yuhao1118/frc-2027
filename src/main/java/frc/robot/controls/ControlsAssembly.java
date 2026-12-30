@@ -12,14 +12,12 @@ public final class ControlsAssembly {
   private ControlsAssembly() {}
 
   public static DriverControls create(Mode mode, Supplier<Optional<Alliance>> alliance) {
-    return new DriverControls(ioFor(mode), alliance);
-  }
-
-  private static DriverIO ioFor(Mode mode) {
+    DriverIO io;
     if (mode == Mode.REPLAY) {
-      return new DriverIO() {};
+      io = new DriverIO() {};
+    } else {
+      io = new DriverIOGamepad(0);
     }
-
-    return new DriverIOGamepad(0);
+    return new DriverControls(io, alliance);
   }
 }

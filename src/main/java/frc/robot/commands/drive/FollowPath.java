@@ -73,7 +73,7 @@ public sealed class FollowPath implements Command permits PathfindThenFollowPath
     succeeded = false;
     previewing = false;
     recordGoals(task, poses, "FOLLOWING");
-    var gains = paths.followerGains();
+    var gains = paths.readFollowerGains();
     var state = paths.poseState();
     boolean ready =
         paths.grid().isCellFree(state.getPose().getTranslation())
@@ -92,13 +92,13 @@ public sealed class FollowPath implements Command permits PathfindThenFollowPath
       }
     }
 
-    var commands = paths.commands(gains.get(), this::allowed);
-    if (follow(cycle, commands, path())) {
+    var commands = paths.createCommands(gains.get(), this::allowed);
+    if (follow(cycle, commands, buildPath())) {
       succeeded = awaitStop(cycle, state, poses.getLast(), clock, this::allowed);
     }
   }
 
-  private PathPlannerPath path() {
+  private PathPlannerPath buildPath() {
     var points =
         poses.stream()
             .map(p -> Waypoint.pose(p.getTranslation(), p.getRotation(), constraints))

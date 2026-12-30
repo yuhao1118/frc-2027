@@ -53,7 +53,7 @@ public final class PathPlannerBridge implements AutoCloseable {
     this.obstacles = obstacles;
     this.field = field;
     this.grid = grid;
-    limits = navigationLimits(drive);
+    limits = calculateNavigationLimits(drive);
   }
 
   /** 障碍是场地状态。每拍随视觉更新，空列表只撤销动态占用。 */
@@ -97,7 +97,7 @@ public final class PathPlannerBridge implements AutoCloseable {
   }
 
   /** 只指定平移上限时，沿用本车的角速度和角加速度。 */
-  public PathConstraints pathConstraints(double metersPerSecond) {
+  public PathConstraints constraintsForSpeed(double metersPerSecond) {
     if (metersPerSecond <= 0 || !Double.isFinite(metersPerSecond)) {
       throw new IllegalArgumentException("Speed limit must be finite and positive");
     }
@@ -108,24 +108,24 @@ public final class PathPlannerBridge implements AutoCloseable {
   }
 
   /** 单轴上限由轮速、地面摩擦和轮力共同决定。组合运动仍由轮组生成器约束。 */
-  private static PathConstraints navigationLimits(Drive drive) {
+  private static PathConstraints calculateNavigationLimits(Drive drive) {
     var model = drive.driveModel();
-    var config = drive.robotConfig();
+    var config = drive.getRobotConfig();
     var module = config.moduleConfig;
-    double torque = module.driveMotor.getTorque(module.driveCurrentLimit) - module.torqueLoss;
-    double force = Math.min(config.maxTorqueFriction, torque) / module.wheelRadiusMeters;
-    double speed = Math.min(model.maxVelocity(), module.maxDriveVelocityMPS);
-    double omega = model.maxOmega();
-    double moment = 0;
-    for (double radius : config.modulePivotDistance) {
-      omega = Math.min(omega, module.maxDriveVelocityMPS / radius);
-      moment += force * radius;
+    double motorTorque = module.driveMotor.getTorque(module.driveCurrentLimit) - module.torqueLoss;
+    double wheelForce = Math.min(config.maxTorqueFriction, motorTorque) / module.wheelRadiusMeters;
+    double maxSpeed = Math.min(model.maxVelocity(), module.maxDriveVelocityMPS);
+    double maxOmega = model.maxOmega();
+    double totalTorque = 0;
+    for (double pivotDistance : config.modulePivotDistance) {
+      maxOmega = Math.min(maxOmega, module.maxDriveVelocityMPS / pivotDistance);
+      totalTorque += wheelForce * pivotDistance;
     }
-    return new PathConstraints(speed, omega, moment / config.MOI);
+    return new PathConstraints(maxSpeed, maxOmega, totalTorque / config.MOI);
   }
 
   /** 命令只在启动时取一次。调参输入由 AdvantageKit 原生 Tunable 后端记录和恢复。 */
-  public Optional<PathFollowerGains> followerGains() {
+  public Optional<PathFollowerGains> readFollowerGains() {
     double xy = translationKp.get();
     double heading = headingKp.get();
     Logger.recordOutput("Pathfinding/KpXy", xy);
@@ -142,10 +142,10 @@ public final class PathPlannerBridge implements AutoCloseable {
             new PIDConstants(heading, 0, 0)));
   }
 
-  /** 每趟读取调参后的增益，原生 Motion 独占轮组生成和路径跟随。 */
-  public PathPlannerCommands commands(PathFollowerGains gains, BooleanSupplier allowed) {
+  /** 按本趟增益创建寻路和跟随命令，原生 Motion 独占轮组生成和路径跟随。 */
+  public PathPlannerCommands createCommands(PathFollowerGains gains, BooleanSupplier allowed) {
     var config =
-        SwerveDriveConfig.builder(drive.robotConfig())
+        SwerveDriveConfig.builder(drive.getRobotConfig())
             .odometry(poseState::getPose, drive::resetPose)
             .robotRelativeSpeeds(poseState::getVelocity)
             .moduleVelocities(drive::moduleVelocities)
@@ -164,8 +164,8 @@ public final class PathPlannerBridge implements AutoCloseable {
   }
 
   /** 按住对位还需按手柄限加速度，直接取跟随器的车体速度。 */
-  public PathFollower newFollower(PathPlannerPath path, PathFollowerGains gains) {
-    var robotConfig = drive.robotConfig();
+  public PathFollower createFollower(PathPlannerPath path, PathFollowerGains gains) {
+    var robotConfig = drive.getRobotConfig();
     return new PathFollower(
         path,
         poseState.getPose(),

@@ -116,11 +116,12 @@ class DriveAssistTest {
         assertThrows(IllegalArgumentException.class, () -> line.withSpeedLimit(bad));
       }
 
-      scheduleAndTick(drive, direct.withPathConstraints(paths.pathConstraints(.6)));
+      scheduleAndTick(drive, direct.withPathConstraints(paths.constraintsForSpeed(.6)));
       runUntilFinished(drive, direct, 35);
       assertEquals(.6, io.requestedVelocity.vx, .01);
       assertThrows(
-          IllegalStateException.class, () -> direct.withPathConstraints(paths.pathConstraints(1)));
+          IllegalStateException.class,
+          () -> direct.withPathConstraints(paths.constraintsForSpeed(1)));
       Scheduler.getDefault().cancel(direct);
 
       var slow = new DriveRequest(true, 1, 0, 0, true, Rotation2d.ZERO);

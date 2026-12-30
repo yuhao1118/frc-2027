@@ -11,6 +11,7 @@ import combata.logging.ImpactLog;
 import combata.logging.PowerLog;
 import combata.logging.WorldLog;
 import combata.world.PhysicsLoop;
+import combata.world.PhysicsLoop.Sample;
 import combata.world.WorldAssembly;
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
@@ -102,16 +103,16 @@ public final class CombatASimulation implements SimHardware {
     var snapshot = loop.capture(RobotState.isEnabled());
     var current = snapshot.current();
     var last = current.last();
-    var pose = last.pose();
+    var robotPose = Sample.bodyPose(last.car());
 
     power.publish(current.power());
     powerLog.record(current.power(), snapshot.power());
-    Pose3d other = null;
+    Pose3d impactPose = null;
     if (last.impact() != null) {
-      other = PhysicsLoop.Sample.pose(last.impact().car());
+      impactPose = Sample.bodyPose(last.impact().car());
     }
-    cameras.update(pose, other);
-    log.record(snapshot, pose);
+    cameras.update(robotPose, impactPose);
+    log.record(snapshot, robotPose);
 
     if (last.impact() != null) {
       impactLog.record(last.impact());
