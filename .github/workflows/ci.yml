@@ -37,7 +37,11 @@ jobs:
         run: ./gradlew --max-workers=1 simtestClasses :simulation:buildPhysics
 
       - name: Run teleop simulation
-        run: ./gradlew --max-workers=1 :simAcceptance -Pscenario=teleop -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache
+        # 只为本次 Gradle 进程开放 Phoenix 默认的实时优先级 1。
+        run: |
+          sudo -n prlimit --pid $$ --rtprio=1:1
+          chrt -r 1 true
+          ./gradlew --no-daemon --max-workers=1 :simAcceptance -Pscenario=teleop -Pworld=practice -Dfrc.sim.vision.streams=false --no-build-cache
 
       - name: Upload teleop evidence on failure
         if: failure()
@@ -66,7 +70,10 @@ jobs:
 
       # 所有改动跑 A+C。build 已包含物理库的 check 和独立样车 passage。
       - name: Build and run required and specialist tests
-        run: ./gradlew build :simChecks -PtestTier=withSpecial --continue
+        run: |
+          sudo -n prlimit --pid $$ --rtprio=1:1
+          chrt -r 1 true
+          ./gradlew --no-daemon build :simChecks -PtestTier=withSpecial --continue
 
       - name: Upload test reports on failure
         if: failure()

@@ -22,6 +22,11 @@ public final class DriveIOSim extends DriveIOPhoenix {
         config,
         TunerConstants6766.DrivetrainConstants,
         DriveAssembly.modules(Mode.SIM, config));
+
+    // Darwin 下 Phoenix 默认优先级 1 过低；25 在负载实验中能兼顾采样与模拟 CAN 收帧。
+    if (System.getProperty("os.name").startsWith("Mac")) {
+      drivetrain.getOdometryThread().setThreadPriority(25);
+    }
   }
 
   public Ports ports() {
