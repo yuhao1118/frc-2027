@@ -102,6 +102,8 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 
 先取得现场负责人许可，连接机器人网络，在 FIRST Driver Station 中保持机器人禁用（Disabled）。**核对电脑实际连接的机器人**，检查场地、地图、标签和净空。GradleRIO 也会尝试 USB 等共享地址，选中队号不能证明连对了车。
 
+**在 `event/` 分支下载前先看 `git status`。** 工作台和命令行都会把未忽略的改动（含新文件）提交到本地，再开始连接机器人。不会自动推送。见[比赛分支与部署快照](docs/guidance/git-workflow.md#比赛分支与部署快照)。
+
 在工作台按 `2`，选择与目标车一致的队号，再选实车场地。这一页不沿用仿真设置。移到「下载」按一次回车就会替换并重启车上程序。下载中不要关闭终端。若连接中断或终端意外关闭，请现场核查结果再决定是否重试。
 
 从命令行下载时，核对[部署队号](.wpilib/wpilib_preferences.json)（默认 `6766`）与目标车一致后，在仓库根目录执行以下命令。
@@ -129,6 +131,7 @@ SimGUI 默认带有驾驶站、状态、告警和手柄分区布局，Keyboard 0
 
 ## 开发文档
 
+- **比赛现场** · [赛前准备、快照和赛后留档](docs/guidance/git-workflow.md#比赛分支与部署快照) · [上一场资格赛 Q12 用的哪份代码](docs/guidance/workspace-setup.md#按场次找比赛日志)
 - **系统设计** · [架构与数据流](ARCHITECTURE.md) · [定位与视觉融合](docs/guidance/localization-walkthrough.md) · [机构开发](docs/reference/module-template.md)
 - **仿真与调试** · [运行与回放](docs/guidance/acceptance.md) · [测试场景与按键](docs/reference/verification-scenarios.md) · [日志字段](docs/reference/logging.md)
 - **实车测试** · [标定](docs/guidance/calibration.md) · [调参](docs/guidance/tuning.md) · [底盘试验卡](docs/guidance/drive-validation.md)

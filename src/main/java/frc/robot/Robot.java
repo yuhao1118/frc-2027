@@ -45,6 +45,17 @@ public class Robot extends LoggedOpModeRobot {
 
   private void recordMetadata(DriveConfig drive) {
     Logger.recordMetadata("ProjectName", "FRC-2027-SystemCore-Swerve");
+    Logger.recordMetadata("BuildDate", BuildConstants.BUILD_DATE);
+    Logger.recordMetadata("GitSHA", BuildConstants.GIT_SHA);
+    Logger.recordMetadata("GitDate", BuildConstants.GIT_DATE);
+    Logger.recordMetadata("GitBranch", BuildConstants.GIT_BRANCH);
+    Logger.recordMetadata(
+        "GitDirty",
+        switch (BuildConstants.DIRTY) {
+          case 0 -> "All changes committed";
+          case 1 -> "Uncommitted changes";
+          default -> "Unknown";
+        });
     Logger.recordMetadata("RobotMode", Constants.MODE.name());
     Logger.recordMetadata("DriveCalibrationVersion", drive.calibrationVersion());
     Logger.recordMetadata("DriveControl", "drive=Voltage, steer=Voltage");

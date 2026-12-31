@@ -343,6 +343,7 @@ $AGENT_VENV/bin/python -I /path/to/read_nt.py
 
 | 子命令 | 用途 | 示例 |
 | --- | --- | --- |
+| `matches` | [按 FMS 场次查版本和时段](#按场次找比赛日志) | `matches logs --match Q12` |
 | `fields` | 列出字段、类型、样本数和日志的起止时间 | `fields LOG --match Pathfinding` |
 | `values` | 把字段按时间合成一张表，加 `--out` 导出 CSV | `values LOG --field /RealOutputs/Pathfinding/Result --out result.csv` |
 | `stats` | 数值的分布，或各状态持续的时长 | `stats LOG --field /RealOutputs/Drive/Request` |
@@ -423,9 +424,36 @@ for rec in reader:
 | 3 | 确认本机已配置非交互认证 | SSH 配置只保存主机/账号/端口和密钥路径，不存密码；无授权真实端点时不访问真机 |
 | 4 | 首次核实（有授权端点时） | `sftp systemcore@robot.local` 能 `cd`/`ls -lt`/`get`；不可达时记录未验证 |
 
-非交互取日志：`sftp -b <项目外临时批处理文件> systemcore@robot.local`，批处理内容为 `cd <日志目录>`、`ls -lt`、`get <目标>.wpilog <本地路径>`，文件放项目外用完即弃。
+非交互取日志用 `sftp -b <项目外临时批处理文件> systemcore@robot.local`。批处理内容为 `cd <日志目录>`、`ls -lt`、`get <目标>.wpilog <本地路径>`。临时批处理用完即弃，下载的比赛原件留在被忽略的 `logs/`。
 
 也可用 AdvantageScope `File → Download Logs`（偏好设置配好机器人地址和日志目录）。`sftp://` URL 不是 DataLogReader 直接可读文件，先下载到本地再读。匹配运行与版本对应见 [frc-observe](../../.agents/skills/frc-observe/SKILL.md)。
+
+### 按场次找比赛日志
+
+学生说「上一场资格赛 Q12 有问题」时，先查已有原件。缺文件且已获目标车访问授权时，按上节列出远端候选。文件可能改名，连同相邻时间的文件一起下载到本次独立目录，如 `logs/6766-CNGU2/day1/`，不覆盖同名原件。下载期间若远端改名或仍在增长，重新列目录，等写完再取完整文件。
+
+沿用上面的 `AGENT_VENV`。`matches` 接受一个或多个本地文件或目录，递归读取目录中的 `.wpilog`。不加筛选可列出其中各场。
+
+```sh
+"$AGENT_VENV/bin/python" -I scripts/wpilog_query.py matches logs/6766-CNGU2 --match Q12
+```
+
+1. 对照[场次和版本字段](../reference/logging.md#比赛场次与构建版本)核实队号、赛名、站位与源 SHA。先保留所有 `ReplayNumber`，明确要看第一次重赛时才加 `--replay 1`。多份同号记录可能来自不同比赛、重启或重赛。未确定时列出候选和缺失线索。
+2. 选 `Enabled=True` 的相关行，把 `log`、`start_s`、`end_s` 代入下面的命令。示例时间和文件名只演示用法。检查使能前后的故障时可适当扩大窗口。
+
+```sh
+LOG="logs/6766-CNGU2/day1/source.wpilog"
+"$AGENT_VENV/bin/python" -I scripts/wpilog_query.py events "$LOG" --start 41.2 --end 56.2
+```
+
+3. 若要跨文件判断哪次更晚，取各自使能起点附近一小段。终端会压缩浮点数精度，导出 CSV 保留完整时间。只比较 `EpochTimeValid=True` 的时间戳。
+
+```sh
+"$AGENT_VENV/bin/python" -I scripts/wpilog_query.py values "$LOG" --start 41.2 --end 41.3 \
+  --field /SystemStats/EpochTime --field /SystemStats/EpochTimeValid --out logs/q12-clock.csv
+```
+
+`matches` 中的 `?` 表示缺值。输出超过 20 行可用 `--out logs/q12.csv` 看全表。没有命中或文件读取失败时，用 `fields "$LOG" --match DriverStation` 和 `values` 检查字段与连接，再扩大候选范围。无法证实 FMS 场次时保留缺口。
 
 ## 6. 生成与开发
 

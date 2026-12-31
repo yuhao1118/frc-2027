@@ -10,7 +10,7 @@
 | JDK | 25，完整 JDK，不只是 JRE | WPILib 自带 JDK，或 [Temurin 25](https://adoptium.net/temurin/releases/?version=25)；设置 `JAVA_HOME` 和 PATH |
 | WPILib / GradleRIO | `2027.1-1.0-beta` | 安装对应操作系统和 CPU 的 [官方发布包](https://github.com/wpilibsuite/allwpilib/releases/tag/v2027.1-1.0-beta)，包含本地 Maven 与原生库 |
 | Gradle | Wrapper 固定 `9.4.1` | 用仓库的 `gradlew` / `gradlew.bat`，首次运行自动下载，不安装全局 Gradle |
-| 构建与测试库 | Spotless `8.6.0`、googleJavaFormat `1.28.0`、JUnit Jupiter `5.10.1`、Gson `2.13.1` | `build.gradle` 声明，Gradle 自动获取 |
+| 构建与测试库 | [GVersion](https://plugins.gradle.org/plugin/com.peterabeles.gversion/1.10) `1.10`、Spotless `8.6.0`、googleJavaFormat `1.28.0`、JUnit Jupiter `5.10.1`、Gson `2.13.1` | `build.gradle` 声明，Gradle 自动获取。GVersion 在编译前用本机 Git 生成构建信息 |
 
 确认 `java -version`、`javac -version` 和 Wrapper 的 `--version` 使用 JDK 25。IDE 的 Java/Gradle JVM 也应选择它，避免终端与 IDE 用不同版本。
 

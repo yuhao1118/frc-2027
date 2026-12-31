@@ -5,6 +5,9 @@
 | 路径 | 数据/单位 | 用途 |
 | --- | --- | --- |
 | `/RealMetadata/RobotMode`、DriveCalibrationVersion | 运行模式 / 标定版本 | 诊断当前身份，不用于回放重建；回放日志保留并新增 `/ReplayMetadata/` |
+| `/RealMetadata/BuildDate`、GitSHA、GitDate、GitBranch、GitDirty | 构建时间、提交、提交时间、分支、修改状态 | [定位比赛代码](#比赛场次与构建版本)，时间为 UTC |
+| `/SystemStats/TeamNumber`、EpochTime、EpochTimeValid | 队号、Unix 时间（微秒）、时钟有效性 | 按车和有效时间核对不同文件 |
+| `/DriverStation/FMSAttached`、EventName、MatchType、MatchNumber、ReplayNumber | FMS 连接、赛名、类型、场号、重赛号 | 随驾驶站输入变化，同一文件可有多场 |
 | `/DriverStation/*` | DSAttached、AllianceStation、RobotMode、OpMode、Enabled | 驾驶站连接、站位、模式、具体选项和启动状态。与元数据的 SIM / 实车身份分开 |
 | `/Driver` | 摇杆、按钮、连接，含 `LateralAlign`、`Pathfind` | Back 有可用地图时参与辅助仲裁。没有对位目标时仍记录左右面键，驾驶仲裁忽略这两个输入。联盟不在 IO 边界记录，由框架 `DriverStation/AllianceStation` 记录与回放 |
 | `/Power/Inputs` | Connected、VoltageVolts、ControllerVolts、TotalCurrentAmps | PDH 总电流只作对照。PDH 断连或电压无效时改用主控电压。两路均失效当拍进入 CRITICAL。`MissingInputs` 表示逐台电机取电数据不全 |
@@ -97,6 +100,15 @@ AdvantageKit 在 NT 实时发布时带 `/AdvantageKit/` 前缀，写盘 `.wpilog
 
 REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢复，控制重算后写 `_replayed` 日志；AdvantageKit 会跳过旧 ReplayOutputs。
 
+## 比赛场次与构建版本
+
+[按场次查询](../guidance/workspace-setup.md#按场次找比赛日志)只列 `FMSAttached=true`、类型和场号有效的区间，排除标为 SIM、REPLAY 或带回放字段的副本。以日志内部值为准。
+
+- **哪台车、哪一场**　先对 `SystemStats/TeamNumber` 和 `RealMetadata/RobotMode`。12429 对应 COMBAT_B，6766 对应 COMBAT_A，未知队号也可能落到 A。再核对 FMS 的 `EventName` 原文、联盟站位和现场记录。赛事代码与 FMS 赛名可能不同。`MatchType` 的 1、2、3 分别为练习 P、资格 Q、淘汰 E。Q12 对应 2 和 `MatchNumber=12`。`ReplayNumber=0` 是原赛，正数是场上重赛，和离线 REPLAY 分开。
+- **哪一段**　查询按状态变化切段。`Enabled` 表示是否使能，`Mode` 来自 `DriverStation/RobotMode`。同一场可能有多个使能段或跨文件重启。起止秒取自该文件的记录时间，截止于下一次变化或文件末尾。核对 `DSAttached`、`OpMode` 和调度事件。跨文件比较先看 `EpochTimeValid`，只用有效的 `EpochTime` 对照现场时间。文件顺序、启动后秒数和倒计时 `MatchTime` 都不能单独判断哪场更晚。
+- **什么版本**　[Robot.recordMetadata](../../src/main/java/frc/robot/Robot.java) 在 Logger 启动前记录 GVersion 结果。读源文件的 `RealMetadata/GitSHA` 完整值，用 `git show --no-patch <SHA>` 对照[比赛快照](../guidance/git-workflow.md#比赛分支与部署快照)。`BuildDate` 是编译时间，`GitDate` 是提交时间，选场另查 `/Field/World`。回放的 `ReplayMetadata/GitSHA` 只指重算代码。
+- **何时不能确定**　`GitDirty` 为 `Uncommitted changes`、`Unknown` 或版本字段缺失时，只报告能读出的基线和缺口。GVersion 1.10 的 `All changes committed` 只说明没检测到未暂存差异，比赛部署流程另查暂存和未跟踪文件。普通构建还要核对现场改动。缺少本地提交时保留日志 SHA 并注明源码待核，不能拿当前 HEAD、标定版或分支名补全。
+
 ## 机构请求与反馈
 
 [容器](../../src/main/java/frc/robot/RobotContainer.java)在调度前读输入，调度后发布上层请求状态。先按[本次动作](#如何判断是这次动作)核对事件和时段。不同机构按各自实现找对应证据，不预设有相同字段。
@@ -166,9 +178,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 自动生命周期与中断 | `Scheduler/Events`、`Scheduler/Command`、`Scheduler/Event`、`Scheduler/Interruptor` |
 | 自动结果与阶段 | `Pathfinding/Result`、`Pathfinding/Stage`、`Pathfinding/Reason`、`Pathfinding/Name` |
 | 设备执行与请求 | `Drive/Request`、`Drive/State`、`RealOutputs/Drive/*` |
-| 实车日志匹配运行 | `RealMetadata/RobotMode`、`RealMetadata/DriveCalibrationVersion`、`Pathfinding/Name`、`Scheduler/Events` |
-
-实车日志匹配运行的字段（RobotMode、Pathfinding/Name、Scheduler/Events）已由本表覆盖。版本对应优先核对日志已有元数据与部署记录；当前 Robot.java 无 GitSHA/精确部署 commit，是明确缺口，不将当前 HEAD 当那次实测版本。
+| 实车日志匹配运行 | 先查[比赛场次与构建版本](#比赛场次与构建版本)，再对 `RealMetadata/DriveCalibrationVersion`、`Pathfinding/Name`、`Scheduler/Events` |
 
 ## 自动结果与驾驶摘要
 

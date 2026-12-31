@@ -86,6 +86,7 @@
 
 | 阶段 | 先读 | Skill |
 | --- | --- | --- |
+| 比赛分支、现场下载或「上一场资格赛 Q12 有问题」 | [比赛分支与部署快照](docs/guidance/git-workflow.md#比赛分支与部署快照) · [按场次找比赛日志](docs/guidance/workspace-setup.md#按场次找比赛日志) | 排查先用 [frc-observe](.agents/skills/frc-observe/SKILL.md) 锁定源文件、重赛、时段和代码版本，再分析异常 |
 | 项目 setup、首次搭建、编译环境或缺工具 | [环境与依赖](docs/guidance/environment.md) · [工作区搭建](docs/guidance/workspace-setup.md) | [frc-setup](.agents/skills/frc-setup/SKILL.md) |
 | 机构标定、轮子调正、换件复核、抖动或跟不上、动作衔接、SysId、PID 试调与接手 | [实车标定](docs/guidance/calibration.md) · [调参](docs/guidance/tuning.md) · 第 6 节按实际机构、设备和流程选读 | [frc-calibrate](.agents/skills/frc-calibrate/SKILL.md)，一般故障直接走观测或排障 |
 | 定方案、讨论目录或命名、写代码、修订或接续开发、复核实现 | [开发入门](docs/guidance/development.md#从方案到实现)和第 1 节的设计与命名规则 | [frc-design-review](.agents/skills/frc-design-review/SKILL.md) 按当前问题选用 |

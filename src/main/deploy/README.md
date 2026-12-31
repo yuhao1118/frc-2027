@@ -40,4 +40,5 @@
 
 - [DriveConfig](../java/frc/robot/subsystems/drive/DriveConfig.java) 和生成常量提供本车参数。换车后核对几何、惯量、传动、速度、轮力和制动，再复跑上述场景。
 - `./gradlew stageDeploy jar -Pworld=practice` 在本机准备资源和包。只有本场地图进入 `build/run/<场地>/src/main/deploy/pathplanner/navgrid.json`。包内保留选择、本场地图、源码备份和[固定版本依赖](../../../third_party/pathplanner/README.md)。
+- 本地打包只生成 `build/generated/sources/gversion/main/frc/robot/BuildConstants.java` 并编译，不提交。比赛分支下载会先[提交本地快照](../../../docs/guidance/git-workflow.md#比赛分支与部署快照)，按[源日志](../../../docs/reference/logging.md#比赛场次与构建版本)确认实际运行版本。
 - 获现场授权后才可下载。按[现场摆位](../../../simulation/fields/practice/README.md#现场怎样摆)核对相机、场地、车辆和目标。SystemCore 部署目录为 `/home/systemcore/deploy`，日志在 `/home/systemcore/logs`。

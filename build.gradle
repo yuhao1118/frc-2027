@@ -2,6 +2,7 @@ plugins {
     id "java"
     id "application"
     id "org.wpilib.GradleRIO" version "2027.1-1.0-beta"
+    id "com.peterabeles.gversion" version "1.10"
     id "com.diffplug.spotless" version "8.6.0"
 }
 
@@ -9,6 +10,48 @@ java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
 }
+
+// 先保存比赛现场的改动，再让 GVersion 读取这次编译使用的 HEAD。
+def eventDeploy = tasks.register('eventDeploy') {
+    // 工作台和命令行都走根 deploy。普通打包也会跑 stageDeploy，不能据此提交。
+    onlyIf { gradle.taskGraph.hasTask(':deploy') }
+    doLast {
+        def git = { String... args ->
+            providers.exec {
+                workingDir projectDir
+                commandLine(['git'] + args.toList())
+            }.standardOutput.asText.get().trim()
+        }
+        def branch = git('branch', '--show-current')
+        if (!branch.startsWith('event/')) {
+            return
+        }
+
+        if (git('diff', '--name-only', '--diff-filter=U')) {
+            throw new GradleException('请先解决 Git 冲突，再保存比赛快照')
+        }
+        git('add', '-A')
+        if (git('diff', '--cached', '--name-only')) {
+            git('commit', '-m', "chore(event): snapshot $branch before deploy")
+        }
+        if (git('status', '--porcelain', '--untracked-files=normal')) {
+            throw new GradleException('比赛快照后仍有未提交的文件，请检查 git status')
+        }
+        logger.lifecycle("比赛部署使用 $branch @ ${git('rev-parse', 'HEAD')}")
+    }
+}
+
+gversion {
+    srcDir = 'build/generated/sources/gversion/main'
+    classPackage = 'frc.robot'
+    className = 'BuildConstants'
+    dateFormat = 'yyyy-MM-dd HH:mm:ss z'
+    timeZone = 'UTC'
+    indent = '  '
+}
+sourceSets.main.java.srcDir(gversion.srcDir)
+createVersionFile.dependsOn(eventDeploy)
+compileJava.dependsOn(createVersionFile)
 
 // 构建选场和工作台列出候选时共用文件条件。具体版型由 FieldDefinition 判断。
 ext.hasFieldFiles = { String name ->
@@ -76,6 +119,8 @@ deploy {
 }
 
 def deployArtifact = deploy.targets.systemcore.artifacts.wpilibJava
+// GradleRIO 可以先停旧程序再编译。快照失败时，应在发现目标之前退出。
+deploy.targets.systemcore.targetDiscoveryTask.configure { dependsOn eventDeploy }
 
 // Set to true to use debug for simulation including JNI
 wpi.java.runSimWithDebugJni = false

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""查询 AdvantageKit 的 .wpilog 日志：字段、时序、统计、条件区间、调度事件和回放比较。
+"""查询 AdvantageKit 的 .wpilog 日志：比赛场次、字段、时序、统计、条件区间、调度事件和回放比较。
 
 用项目外 venv 的 RobotPy SDK 读取。时间用秒表示，与 AdvantageScope 显示的一致；
 每个样本的值保持到下一个样本出现。只读日志文件，不连接机器人或 NetworkTables。
@@ -15,6 +15,7 @@ import math
 import operator
 import re
 import statistics
+import sys
 import unicodedata
 from pathlib import Path
 
@@ -519,6 +520,94 @@ def cmd_fields(args):
     emit(["字段", "类型", "样本数", "成员"], rows, args.out, HINT_FIELDS)
 
 
+MATCH_TYPES = {1: "P", 2: "Q", 3: "E"}
+MATCH_FIELDS = {
+    "/SystemStats/TeamNumber": "TeamNumber",
+    "/RealMetadata/RobotMode": "RobotMode",
+    "/DriverStation/EventName": "EventName",
+    "/DriverStation/MatchType": "MatchType",
+    "/DriverStation/MatchNumber": "MatchNumber",
+    "/DriverStation/ReplayNumber": "ReplayNumber",
+    "/DriverStation/FMSAttached": "FMSAttached",
+    "/DriverStation/AllianceStation": "AllianceStation",
+    "/DriverStation/Enabled": "Enabled",
+    "/DriverStation/RobotMode": "Mode",
+    "/RealMetadata/GitSHA": "GitSHA",
+    "/RealMetadata/GitDirty": "GitDirty",
+    "/RealMetadata/GitBranch": "GitBranch",
+}
+MATCH_COLUMNS = (
+    "TeamNumber",
+    "RobotMode",
+    "EventName",
+    "Match",
+    "ReplayNumber",
+    "AllianceStation",
+    "start_s",
+    "end_s",
+    "Enabled",
+    "Mode",
+    "GitSHA",
+    "GitDirty",
+    "GitBranch",
+    "log",
+)
+
+
+def match_intervals(log):
+    """同一拍的变化一起生效。换场、重赛、禁用和 FMS 断开都结束原区间。"""
+    columns = [
+        (label, log.entries[path].samples)
+        for path, label in MATCH_FIELDS.items()
+        if path in log.entries
+    ]
+    rows = aligned_rows(columns, log.start_ns, log.end_ns)
+    rows.append((log.end_ns, {}))
+    start = log.start_ns
+    current = {}
+    for timestamp, values in rows:
+        if values == current:
+            continue
+        if current.get("FMSAttached") and timestamp > start:
+            yield start, timestamp, current
+        start, current = timestamp, values
+
+
+def matches_in_file(path, args):
+    log = read_log(path, lambda name: name in MATCH_FIELDS)
+    # 回放副本也带有原始驾驶站输入。即使改过文件名，也不能当成另一场比赛。
+    if any(name.startswith(("/ReplayMetadata/", REPLAY_PREFIX)) for name in log.entries):
+        return
+    for start, end, values in match_intervals(log):
+        if values.get("RobotMode") in ("SIM", "REPLAY"):
+            continue
+        prefix = MATCH_TYPES.get(values.get("MatchType"))
+        number = values.get("MatchNumber")
+        if not prefix or not number:
+            continue
+        match = f"{prefix}{number}"
+        if args.match and match != args.match:
+            continue
+        if args.replay is not None and values.get("ReplayNumber") != args.replay:
+            continue
+        row = dict(values, Match=match, start_s=seconds(start), end_s=seconds(end), log=path)
+        yield [row.get(key, "?") for key in MATCH_COLUMNS]
+
+
+def cmd_matches(args):
+    rows = []
+    for source in args.logs:
+        paths = sorted(source.rglob("*.wpilog")) if source.is_dir() else [source]
+        for path in paths:
+            try:
+                rows.extend(matches_in_file(path, args))
+            except (OSError, RuntimeError, ValueError, SystemExit) as error:
+                print(f"跳过 {path}（{error}）", file=sys.stderr)
+    if not rows:
+        print("没有匹配的 FMS 场次。请核对源文件和 DriverStation 字段。", file=sys.stderr)
+    emit(list(MATCH_COLUMNS), rows, args.out, HINT_FIELDS)
+
+
 def cmd_values(args):
     log = read_log(args.log, keep_paths(args.field))
     columns = []
@@ -893,6 +982,7 @@ def cmd_replay_compare(args):
 
 
 COMMANDS = {
+    "matches": cmd_matches,
     "fields": cmd_fields,
     "values": cmd_values,
     "stats": cmd_stats,
@@ -912,6 +1002,13 @@ def parse_args(argv):
         "--start", type=float, help="窗口起点，单位为秒，与 AdvantageScope 的时间一致"
     )
     window.add_argument("--end", type=float, help="窗口终点，单位为秒")
+
+    matches = commands.add_parser(
+        "matches", parents=[export], help="从源日志列出 FMS 场次、重赛、时段与构建版本"
+    )
+    matches.add_argument("logs", type=Path, nargs="+", help="一个或多个文件或目录，递归查找 wpilog")
+    matches.add_argument("--match", type=str.upper, help="精确场次，如 P1、Q12、E3")
+    matches.add_argument("--replay", type=int, help="驾驶站重赛号，0 为原赛，省略列出所有")
 
     fields = commands.add_parser(
         "fields", parents=[export], help="列出字段、类型、样本数和日志的起止时间"
