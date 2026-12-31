@@ -48,6 +48,16 @@ class FollowPathTest extends DriveUtilityFixture {
   }
 
   @Test
+  void previewLocksSpeedAndHandoffEvenAfterClearing() {
+    follow.recordPreview();
+    follow.clearPreview();
+    assertThrows(
+        IllegalStateException.class,
+        () -> follow.withPathConstraints(paths.constraintsForSpeed(.5)));
+    assertThrows(IllegalStateException.class, () -> follow.withHandoffDistance(.1));
+  }
+
+  @Test
   void alternateNavigationAndContinuousMotionInOneCoroutine() {
     var enter = new PathfindToPose(paths, point(1), () -> time);
     var next = new PathfindToPose(paths, point(4), () -> time);

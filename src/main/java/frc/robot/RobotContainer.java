@@ -225,8 +225,8 @@ public final class RobotContainer implements AutoCloseable {
       if (mode == Mode.SIM) {
         modules.hardware = loadSimHardware();
         modules.hardware.connect(
-            ((DriveIOSim) chassis.io()).ports(),
-            ((ElevatorIOSim) lift.io()).ports(),
+            chassis.ports().orElseThrow(),
+            lift.ports().orElseThrow(),
             cameras.ports(),
             PowerAssembly.simulatedAddress(),
             layout.field());
