@@ -63,10 +63,18 @@ public final class PracticeCycleOpMode extends RobotOpMode {
       container.drive().stop();
       cycle.yield();
     }
+    if (!canRunCycle()) {
+      Logger.recordOutput("PracticeCycle/Result", "NOT_PERMITTED");
+      return;
+    }
+    String blockedBy = superstructure.unavailableReason();
+    if (!blockedBy.equals("NONE")) {
+      Logger.recordOutput("PracticeCycle/Result", blockedBy);
+      return;
+    }
+
     Logger.recordOutput("PracticeCycle/Stage", "NAVIGATE");
-    boolean ready = canRunCycle() && superstructure.unavailableReason().equals("NONE");
-    boolean arrived = ready && cycle.await(navigation).successful() && navigation.succeeded();
-    if (!arrived) {
+    if (!cycle.await(navigation).successful() || !navigation.succeeded()) {
       Logger.recordOutput("PracticeCycle/Result", "NAVIGATION_FAILED");
       return;
     }

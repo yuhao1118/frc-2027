@@ -104,7 +104,8 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 现有电梯证据 | 如何解释 |
 | --- | --- |
 | `/Driver/DpadUp`、`DpadDown`，`/RealOutputs/Superstructure/State`、`RequestStatus`、`BlockedBy` | 遥控看连接、使能和新按键。自动从调用方找请求。拒绝可能只显示一拍，待处理项可暂时代替当前项显示。日志没有逐请求唯一编号，快速替换或证据不足时注明无法归属 |
-| `/Elevator/Inputs/Connected`、`Initialized`、`ResetTimedOut`、`PositionMeters`、`VelocityMps` | 核对当次复位、连接和故障。位置 m，速度 m/s。`/RealOutputs/Simulation/Elevator/Position` 与 `Elevator/Position` 同源，组件画面也由同一读数计算 |
+| `/Elevator/Inputs/Connected`、`Initialized`、`ResetTimedOut`、`PositionMeters`、`VelocityMps` | 核对当次复位、连接和故障。位置 m，速度 m/s。`/RealOutputs/Elevator/Position`、`Velocity` 和组件画面来自传感器反馈 |
+| `/RealOutputs/Simulation/Elevator/Position`、`Velocity` | 仅 SIM 源日志。物理批次结束时 ElevatorSim 的高度（m）和速度（m/s），不含转子零位偏置。对照同拍目标与反馈检查标定。旧版这两个键重复反馈，不能作独立证据。实车需外测，回放不重算真值 |
 | `/Elevator/Inputs/AppliedVolts`、`FollowerVolts`、`StatorCurrentAmps`、`FollowerStatorCurrentAmps` | 主从实际读回的电压 V 与定子电流 A，按安装和跟随方向解释。结合供电有效性、`LimitStatus` 和 `LimitConfirmedAmps`。限流目标不代表已应用或已经触发限流 |
 | `/RealOutputs/Elevator/Goal`、`AtGoal`、`FaultReason` | 读取输入时记录当时的目标（m），没有设备内部逐点规划曲线。切换动作当拍可能仍指向旧目标。`AtGoal` 没有检查稳定时间，也不能单独证明复位完成 |
 
@@ -179,6 +180,10 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 ### 动态寻路
 
 用 `DriverStation/OpMode`、启动沿和 `Scheduler/Events` 定位本趟。单点 Auto 与 Back 看 `PathfindToPose`，预设点列看 `FollowPath`，三桩看 `PathfindThenFollowPath`。直接对位看 `DirectDriveToPose` 和 `Assist/AtGoal`，沿线驾驶看 `DirectDriveAlongLine` 和 `Assist/OnLine`。沿线仍允许纵向移动。
+
+**Auto 没出发时**，先找本次命令的 `Pathfinding/Reason`。见到 `MAP_UNAVAILABLE` 查 MapError，`INVALID_GOAL` 查目标或必经点，`START_BLOCKED` 查起点和障碍，`START_MOVING` 查起步速度，`INVALID_GAINS` 查两项增益。`NOT_PERMITTED` 表示驾驶许可未通过，对照同拍的精定位、联盟、FMS 和急停状态。
+
+升降练习先看 `PracticeCycle/Result`。导航前的 `NOT_PERMITTED` 表示练习条件不满足，需训练场、联盟已知、无 FMS 且未急停。机构不可用时直接记录根图或电梯的阻塞原因。只有尝试导航后失败才记 `NAVIGATION_FAILED`。
 
 | 前缀 | 字段 | 如何判断 |
 | --- | --- | --- |

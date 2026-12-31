@@ -79,7 +79,7 @@ Phoenix DAQ 回调一次读取九路原始信号缓存，复制模块位置、Ra
 
 1. [设备时钟](simulation/robots/combat-a/java/combata/world/PhysicsLoop.java)每 5 ms 读取本批实际输出。每个 1 ms 子步根据轮地接触算刷毛胎力，由 MuJoCo 一次推进本车及同一世界中的全部物体；视觉绕行、固定侧撞和坡前追撞场景额外装配测试车，普通驾驶、自动和耐久场景只装配本车。重力和接触在机器人停用时仍然有效。
 2. 轮轴和舵轴分别更新转子与编码器，三轴姿态更新 Pigeon。回调保留不足一步的时间，超过 20 ms 的部分记录为丢时。回调内不做定位、不运行命令、不写日志。
-3. [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)在主线程读完结批次，交付设备输入并把同刻车身、接触和供电交给 AdvantageKit。控制只读取模拟传感器。AdvantageScope 通过 NT4 或 WPILOG 查看记录。
+3. [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)在主线程读完结批次，交付设备输入并把同刻车身、接触、电梯模型高度与速度、供电交给 AdvantageKit。控制只读取模拟传感器。AdvantageScope 通过 NT4 或 WPILOG 查看记录。
 
 视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台只排空一次未读队列。标签相机按曝光交付 `AprilTagDetectionFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
 

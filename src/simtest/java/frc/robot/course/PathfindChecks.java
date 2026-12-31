@@ -9,6 +9,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonParser;
 import combata.world.WorldOptions;
 import combata.world.WorldOptions.Exercise;
+import frc.robot.elevator.ElevatorChecks;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.io.IOException;
@@ -30,7 +31,7 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 public final class PathfindChecks {
   // 独立于控制命令，用本次日志检查停车和穿越条件。
   private static final double SETTLE_STABLE_SECONDS = .10;
-  private static final double SETTLE_ANGLE_RADIANS = Math.toRadians(1.5);
+  private static final double SETTLE_ANGLE_DEGREES = 1.5;
   private static final double SETTLE_SPEED_METERS_PER_SECOND = .10;
   private static final double SETTLE_OMEGA_RADIANS_PER_SECOND = .12;
   private static final double POSE_TOLERANCE_METERS = .03;
@@ -101,7 +102,7 @@ public final class PathfindChecks {
     assertEquals(1, frames.stream().filter(f -> f.event(MULTI, "INITIALIZE")).count());
     assertAll(
         "三桩实测",
-        () -> assertEquals("SUCCESS", done.output(PATH + "Result"), done.summary(PATH + "Reason")),
+        () -> assertEquals("SUCCESS", done.output(PATH + "Result"), () -> navigationFailure(done)),
         () -> checkMotion(moving, marks.getLast(), false),
         () -> checkStop(frames, end, marks.getLast(), true),
         () -> checkVisits(moving, marks),
@@ -127,7 +128,7 @@ public final class PathfindChecks {
   }
 
   public static void restarted(SimLog run) {
-    checkPose(run.active().getFirst().pose(TRUTH), run.before().getLast().pose(TRUTH));
+    checkPose("重启真值", run.active().getFirst().pose(TRUTH), run.before().getLast().pose(TRUTH));
     threePost(run, 4);
   }
 
@@ -330,8 +331,7 @@ public final class PathfindChecks {
     var done = frames.get(end);
     checkMap(first);
     assertEquals(1, frames.stream().filter(f -> f.event(SINGLE, "INITIALIZE")).count());
-    assertEquals(
-        "SUCCESS", done.output(PATH + "Result"), done.summary(PATH + "Reason", PATH + "GoalPose"));
+    assertEquals("SUCCESS", done.output(PATH + "Result"), () -> navigationFailure(done));
     assertEquals("SETTLED", done.output(PATH + "Reason"));
     var dimensions =
         JsonParser.parseString(first.data().get("Field/Definition", ""))
@@ -411,7 +411,7 @@ public final class PathfindChecks {
     assertEquals(
         1, frames.stream().filter(f -> f.event("SuperstructureRoot", "INITIALIZE")).count());
     if (!first.output("Simulation/Run/World").equals("practice")) {
-      assertEquals("NAVIGATION_FAILED", frames.getLast().output("PracticeCycle/Result"));
+      assertEquals("NOT_PERMITTED", frames.getLast().output("PracticeCycle/Result"));
       assertTrue(frames.stream().noneMatch(f -> pathEvent(f, "INITIALIZE")));
       for (var f : frames) {
         assertEquals("Idle", f.output("Drive/Request"));
@@ -441,14 +441,14 @@ public final class PathfindChecks {
         find(frames, lower, "本次下降到位", f -> f.output("PracticeCycle/Ready").equals("LOWER"));
     assertTrue(upper < high && high <= lower && lower < complete);
     assertEquals("SUCCESS", frames.get(complete).output("Superstructure/RequestStatus"));
-    assertEquals(1.10, frames.get(high).number("RealOutputs/Elevator/Position"), .02);
-    assertEquals(.20, frames.get(complete).number("RealOutputs/Elevator/Position"), .02);
+    ElevatorChecks.checkHeight(frames.get(high), 1.10);
+    ElevatorChecks.checkHeight(frames.get(complete), .20);
     assertEquals("SUCCESS", frames.get(complete).output("PracticeCycle/Result"));
     for (var f : frames.subList(upper, complete + 1)) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
-      checkPose(f.pose(FUSED), first.pose(PATH + "GoalPose"));
-      checkPose(f.pose(TRUTH), first.pose(PATH + "GoalPose"));
-      stopped(f.velocity("Drive/State/Velocity"));
+      checkPose("升降时融合", f.pose(FUSED), first.pose(PATH + "GoalPose"));
+      checkPose("升降时真值", f.pose(TRUTH), first.pose(PATH + "GoalPose"));
+      stopped("实测", f.velocity("Drive/State/Velocity"));
     }
     System.out.printf(
         "停车 %.3f s，上升 %.3f → %.3f s，下降 %.3f → %.3f s%n",
@@ -487,8 +487,8 @@ public final class PathfindChecks {
       }
     }
     var prior = first.pose(TRUTH);
-    checkPose(prior, first.pose(FUSED));
-    checkPose(prior, first.pose("Simulation/Run/Start"));
+    checkPose("起步真值与融合", prior, first.pose(FUSED));
+    checkPose("起步真值与摆位", prior, first.pose("Simulation/Run/Start"));
     var body = new PathClearance(first);
     if (single) {
       body.checkDetour(prior, goal);
@@ -548,7 +548,8 @@ public final class PathfindChecks {
       start--;
     }
 
-    assertTrue(done.time() - frames.get(start).time() >= SETTLE_STABLE_SECONDS - 1e-9);
+    assertTrue(
+        done.time() - frames.get(start).time() >= SETTLE_STABLE_SECONDS - 1e-9, "停稳记录不足 100 ms");
 
     for (var f : frames.subList(start, end + 1)) {
       if (f != done) {
@@ -558,11 +559,12 @@ public final class PathfindChecks {
       }
 
       var pose = f.pose(FUSED);
-      assertTrue(checkPose(pose, target) <= .01, "放行前未进入 1 cm 停车范围");
+      double distance = checkPose("放行前融合", pose, target);
+      assertEquals(0, distance, .01, "放行前融合位置误差 (m)");
       var speeds = f.velocity("Drive/State/Velocity");
-      stopped(speeds);
+      stopped("放行前实测", speeds);
       var prediction = new Twist2d(speeds.vx * .10, speeds.vy * .10, speeds.omega * .10);
-      checkPose(pose.plus(prediction.exp()), target);
+      checkPose("外推 100 ms", pose.plus(prediction.exp()), target);
     }
 
     // 命令结束前用车上的估计判断停稳。交还底盘后继续看物理真值，才能发现估计已到位但车仍在滑。
@@ -571,8 +573,8 @@ public final class PathfindChecks {
 
     for (var f : frames.subList(end, last + 1)) {
       var truth = f.pose(TRUTH);
-      maxTruth = Math.max(maxTruth, checkPose(truth, target));
-      maxEstimate = Math.max(maxEstimate, checkPose(f.pose(FUSED), target));
+      maxTruth = Math.max(maxTruth, checkPose("交还后真值", truth, target));
+      maxEstimate = Math.max(maxEstimate, checkPose("交还后融合", f.pose(FUSED), target));
       maxYaw =
           Math.max(maxYaw, Math.abs(truth.getRotation().minus(target.getRotation()).getDegrees()));
 
@@ -587,8 +589,8 @@ public final class PathfindChecks {
       }
 
       if (f.time() >= done.time() + .55) {
-        stopped(f.velocity("Drive/State/Velocity"));
-        stopped(f.velocity("RealOutputs/Simulation/TrueVelocity"));
+        stopped("实测", f.velocity("Drive/State/Velocity"));
+        stopped("真值", f.velocity("RealOutputs/Simulation/TrueVelocity"));
       }
     }
 
@@ -597,21 +599,39 @@ public final class PathfindChecks {
         frames.get(start).time(), done.time(), maxTruth, maxYaw, maxEstimate);
   }
 
-  private static double checkPose(Pose2d pose, Pose2d goal) {
-    double error = pose.getTranslation().getDistance(goal.getTranslation());
-    assertTrue(
-        error <= POSE_TOLERANCE_METERS
-            && Math.abs(pose.getRotation().minus(goal.getRotation()).getRadians())
-                <= SETTLE_ANGLE_RADIANS,
-        () -> "位姿超差 " + pose + " 目标 " + goal);
-    return error;
+  private static String navigationFailure(Frame f) {
+    String reason = f.summary(PATH + "Result", PATH + "Reason");
+    if (!"NOT_SETTLED".equals(f.output(PATH + "Reason"))) {
+      return reason;
+    }
+    var resolved = poses(f, "ResolvedGoal");
+    var goal = resolved.length == 1 ? resolved[0] : f.pose(PATH + "GoalPose");
+    var error = goal.relativeTo(f.pose(FUSED));
+    var speed = f.velocity("Drive/State/Velocity");
+    return reason
+        + " 退出时位置差 %.4f m，航向差 %.2f°，线速度 %.3f m/s，角速度 %.3f rad/s"
+            .formatted(
+                error.getTranslation().getNorm(),
+                error.getRotation().getDegrees(),
+                Math.hypot(speed.vx, speed.vy),
+                speed.omega);
   }
 
-  private static void stopped(ChassisVelocities speed) {
-    assertTrue(
-        Math.hypot(speed.vx, speed.vy) <= SETTLE_SPEED_METERS_PER_SECOND
-            && Math.abs(speed.omega) <= SETTLE_OMEGA_RADIANS_PER_SECOND,
-        speed::toString);
+  private static double checkPose(String source, Pose2d pose, Pose2d goal) {
+    double distance = pose.getTranslation().getDistance(goal.getTranslation());
+    double heading = pose.getRotation().minus(goal.getRotation()).getDegrees();
+    assertEquals(0, distance, POSE_TOLERANCE_METERS, source + "位置误差 (m)");
+    assertEquals(0, heading, SETTLE_ANGLE_DEGREES, source + "航向误差 (°)");
+    return distance;
+  }
+
+  private static void stopped(String source, ChassisVelocities speed) {
+    assertEquals(
+        0,
+        Math.hypot(speed.vx, speed.vy),
+        SETTLE_SPEED_METERS_PER_SECOND,
+        source + "未停稳，线速度 (m/s)");
+    assertEquals(0, speed.omega, SETTLE_OMEGA_RADIANS_PER_SECOND, source + "未停稳，角速度 (rad/s)");
   }
 
   private static void zero(Frame f) {
@@ -669,6 +689,9 @@ public final class PathfindChecks {
     assertEquals(
         1, run.active().stream().filter(f -> f.event(expectedCommand, "INITIALIZE")).count());
     assertEquals(1, run.active().stream().filter(f -> f.event(expectedCommand, "FINISH")).count());
+    if (station == 0) {
+      assertEquals("NOT_PERMITTED", run.active().getLast().output(PATH + "Reason"));
+    }
 
     for (var frame : run.active()) {
       assertEquals("Idle", frame.output("Drive/Request"));

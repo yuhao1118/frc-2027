@@ -74,12 +74,13 @@ ascope source status --session frc-review --json
 ascope snapshot --session frc-review --json
 ```
 
-确认数据源和索引状态。以电梯场景的 `source.wpilog` 为例，在同一张折线图中显示目标高度、实际高度和请求结果。
+确认数据源和索引状态。以电梯场景的 `source.wpilog` 为例，在同一张折线图中对照目标高度、传感器反馈、模型真值和请求结果。实车和回放重算没有模型真值，跳过 Simulation 那一行。
 
 ```sh
 ascope tab add graph --title "电梯高度 (m)" --session frc-review
 ascope view bind /RealOutputs/Elevator/Goal --as left --session frc-review
 ascope view bind /RealOutputs/Elevator/Position --as left --session frc-review
+ascope view bind /RealOutputs/Simulation/Elevator/Position --as left --session frc-review
 ascope view bind /RealOutputs/Superstructure/RequestStatus --as discrete --session frc-review
 ```
 

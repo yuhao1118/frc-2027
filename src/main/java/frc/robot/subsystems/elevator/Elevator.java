@@ -258,10 +258,6 @@ public final class Elevator implements Mechanism, AutoCloseable {
     Logger.recordOutput("Elevator/AtGoal", atGoal);
     Logger.recordOutput("Elevator/Initialized", inputs.initialized);
     Logger.recordOutput("Elevator/FaultReason", fault.name());
-
-    // 仿真真值独立记录，供观测区分估计与物理。
-    Logger.recordOutput("Simulation/Elevator/Position", inputs.positionMeters);
-    Logger.recordOutput("Simulation/Elevator/Velocity", inputs.velocityMps);
   }
 
   @Override

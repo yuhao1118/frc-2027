@@ -75,11 +75,24 @@ public sealed class FollowPath implements Command permits PathfindThenFollowPath
     recordGoals(task, poses, "FOLLOWING");
     var gains = paths.readFollowerGains();
     var state = paths.poseState();
-    boolean ready =
-        paths.grid().isCellFree(state.getPose().getTranslation())
-            && stationary(state.getVelocity());
-    if (gains.isEmpty() || !allowed() || !ready) {
-      exit("FAULT", "INVALID_START");
+    if (!paths.grid().ready()) {
+      exit("FAULT", "MAP_UNAVAILABLE");
+      return;
+    }
+    if (gains.isEmpty()) {
+      exit("FAULT", "INVALID_GAINS");
+      return;
+    }
+    if (!allowed()) {
+      exit("FAULT", "NOT_PERMITTED");
+      return;
+    }
+    if (!paths.grid().isCellFree(state.getPose().getTranslation())) {
+      exit("FAULT", "START_BLOCKED");
+      return;
+    }
+    if (!stationary(state.getVelocity())) {
+      exit("FAULT", "START_MOVING");
       return;
     }
     for (var pose : poses) {

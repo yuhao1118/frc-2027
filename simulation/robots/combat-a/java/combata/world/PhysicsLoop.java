@@ -89,6 +89,7 @@ public final class PhysicsLoop implements AutoCloseable {
 
   public record Batch(
       Sample last,
+      PhoenixElevator.State elevator,
       OnboardPower.Frame power,
       List<Input> torques,
       double timestamp,
@@ -120,7 +121,9 @@ public final class PhysicsLoop implements AutoCloseable {
     lift.readOutputs(power.volts());
     drive.writeSensors(car.state(), PERIOD);
     var initial = new Sample(world.time(), car.state(), List.of(), null);
-    last = new Batch(initial, power.sample(), torques, Timer.getMonotonicTimestamp(), 0, 0);
+    last =
+        new Batch(
+            initial, lift.state(), power.sample(), torques, Timer.getMonotonicTimestamp(), 0, 0);
     notifier = new Notifier(this::tick);
     notifier.setName("Robot physics");
   }
@@ -186,7 +189,13 @@ public final class PhysicsLoop implements AutoCloseable {
     var supply = power.sample();
     var batch =
         new Batch(
-            steps.getLast(), supply, torques, now, clock.pendingSeconds(), clock.droppedSeconds());
+            steps.getLast(),
+            lift.state(),
+            supply,
+            torques,
+            now,
+            clock.pendingSeconds(),
+            clock.droppedSeconds());
     long writeEndNanos = System.nanoTime();
 
     synchronized (lock) {
