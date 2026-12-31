@@ -45,6 +45,13 @@ public final class PhoenixElevator {
     writeSensors();
   }
 
+  public record State(double positionMeters, double velocityMps) {}
+
+  /** 物理线程在批末取样，保留转子偏置和单位换算之前的模型读数。 */
+  public State state() {
+    return new State(elevator.getPosition(), elevator.getVelocity());
+  }
+
   private void writeSensors() {
     double rotations = (elevator.getPosition() + initialOffset) * turnsPerMeter;
     double speed = elevator.getVelocity() * turnsPerMeter;

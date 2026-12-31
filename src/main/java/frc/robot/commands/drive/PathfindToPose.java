@@ -78,12 +78,29 @@ public final class PathfindToPose implements Command {
     var grid = paths.grid();
     var state = paths.poseState();
     var gains = paths.readFollowerGains();
-    boolean validGoal =
-        grid.contains(goal.getTranslation()) && Double.isFinite(goal.getRotation().getRadians());
-    boolean ready =
-        grid.isCellFree(state.getPose().getTranslation()) && stationary(state.getVelocity());
-    if (!validGoal || !ready || gains.isEmpty() || !allowed()) {
-      exit("FAULT", "INVALID_START");
+    if (!grid.ready()) {
+      exit("FAULT", "MAP_UNAVAILABLE");
+      return;
+    }
+    if (!grid.contains(goal.getTranslation())
+        || !Double.isFinite(goal.getRotation().getRadians())) {
+      exit("FAULT", "INVALID_GOAL");
+      return;
+    }
+    if (!grid.isCellFree(state.getPose().getTranslation())) {
+      exit("FAULT", "START_BLOCKED");
+      return;
+    }
+    if (!stationary(state.getVelocity())) {
+      exit("FAULT", "START_MOVING");
+      return;
+    }
+    if (gains.isEmpty()) {
+      exit("FAULT", "INVALID_GAINS");
+      return;
+    }
+    if (!allowed()) {
+      exit("FAULT", "NOT_PERMITTED");
       return;
     }
 

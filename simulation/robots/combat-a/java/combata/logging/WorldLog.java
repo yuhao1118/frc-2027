@@ -71,6 +71,8 @@ public final class WorldLog {
     var solveMs = snapshot.solveMs().stream().mapToDouble(Double::doubleValue).toArray();
     Logger.recordOutput("Simulation/Physics/SolveMs", solveMs);
     chassisLog.record(batch, samples, robotPose);
+    Logger.recordOutput("Simulation/Elevator/Position", batch.elevator().positionMeters());
+    Logger.recordOutput("Simulation/Elevator/Velocity", batch.elevator().velocityMps());
     var nativeMs = snapshot.nativeMs().stream().mapToDouble(Double::doubleValue).toArray();
     Logger.recordOutput("Simulation/Physics/NativeMs", nativeMs);
     Logger.recordOutput("Simulation/Physics/TimingMs", timings);

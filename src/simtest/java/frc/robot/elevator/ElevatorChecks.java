@@ -25,10 +25,7 @@ public final class ElevatorChecks {
 
     assertFalse(active.getFirst().flag(init), "未经历冷启动");
     int ready = find(active, 0, "电梯复位", f -> f.flag(init));
-    assertEquals(
-        0,
-        active.get(ready).number("RealOutputs/Elevator/Position"),
-        ElevatorConfig.combatA().arrival().toleranceMeters());
+    checkHeight(active.get(ready), 0);
     assertTrue(ready > 0);
 
     return move(active, ready, "Up", "MOVE_UPPER", 1.1);
@@ -74,8 +71,7 @@ public final class ElevatorChecks {
     assertTrue(last.flag("RealOutputs/Elevator/AtGoal"));
     var arrival = ElevatorConfig.combatA().arrival();
     assertEquals(target, last.number("RealOutputs/Elevator/Goal"), 1e-6);
-    double position = last.number("RealOutputs/Elevator/Position");
-    assertEquals(target, position, arrival.toleranceMeters());
+    checkHeight(last, target);
     assertTrue(
         Math.abs(last.number("RealOutputs/Elevator/Velocity")) < arrival.settleVelocityMps());
     assertEquals("IDLE", last.output("Superstructure/State"));
@@ -91,9 +87,24 @@ public final class ElevatorChecks {
     assertTrue(
         previous < finish - 1 && stable >= arrival.settleSeconds(), "停稳证据不足 " + stable + " s");
     System.out.printf(
-        "%s %.3f → %.3f s, %.4f m%n", state, active.get(press).time(), last.time(), position);
+        "%s %.3f → %.3f s，反馈停稳 %.3f s%n", state, active.get(press).time(), last.time(), stable);
 
     return finish;
+  }
+
+  /** 反馈负责放行，验收还要核对同一拍模型实际到达的高度和速度。 */
+  public static void checkHeight(Frame frame, double target) {
+    var arrival = ElevatorConfig.combatA().arrival();
+    double measured = frame.number("RealOutputs/Elevator/Position");
+    double actual = frame.number("RealOutputs/Simulation/Elevator/Position");
+    double velocity = frame.number("RealOutputs/Simulation/Elevator/Velocity");
+    String detail =
+        "电梯 %.3f s，目标 %.3f m，反馈 %.4f m，真值 %.4f m，真值速度 %.4f m/s"
+            .formatted(frame.time(), target, measured, actual, velocity);
+    assertEquals(target, measured, arrival.toleranceMeters(), "反馈高度超差 " + detail);
+    assertEquals(target, actual, arrival.toleranceMeters(), "模型高度超差 " + detail);
+    assertTrue(Math.abs(velocity) < arrival.settleVelocityMps(), "模型未停稳 " + detail);
+    System.out.println(detail);
   }
 
   private static boolean withinTarget(Frame frame, double target, Arrival arrival) {
