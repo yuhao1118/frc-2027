@@ -66,16 +66,24 @@ class MixedVisionTest {
   @Tag("vision")
   @Test
   void defaultsAndDuplicateDevicesAreCheckedBeforeOpeningCameras() {
-    for (var config : List.of(VisionConfig.combatA(), VisionConfig.combatB())) {
+    var combatA = VisionConfig.combatA();
+    var combatB = VisionConfig.combatB();
+    for (var config : List.of(combatA, combatB)) {
       assertEquals(
           List.of("front-left", "front-right", "rear"),
           config.cameras().stream().map(Camera::name).toList());
 
       for (var camera : config.cameras()) {
         assertEquals(Backend.PHOTONVISION, camera.backend());
-        assertEquals(camera.name(), camera.deviceName());
       }
     }
+
+    assertEquals(
+        List.of("front-left", "Front_Right", "rear"),
+        combatA.cameras().stream().map(Camera::deviceName).toList());
+    assertEquals(
+        List.of("front-left", "front-right", "rear"),
+        combatB.cameras().stream().map(Camera::deviceName).toList());
 
     var sameName = new Camera("left", Backend.LIMELIGHT, "limelight-alt", MOUNT);
     var sameCamera = new Camera("alias", Backend.LIMELIGHT, "limelight-right", MOUNT);

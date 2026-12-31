@@ -53,7 +53,8 @@ public class TunerConstants6766 {
 
     // The remote sensor feedback type to use for the steer motors;
     // When not Pro-licensed, Fused*/Sync* automatically fall back to Remote*
-    private static final SteerFeedbackType kSteerFeedbackType = SteerFeedbackType.FusedCANcoder;
+    // 2026-12-30 6766 实车无 Phoenix Pro 许可，FusedCANcoder 会导致转向 Talon ID 8/4/6/2 整条 config 被拒收，改用 RemoteCANcoder
+    private static final SteerFeedbackType kSteerFeedbackType = SteerFeedbackType.RemoteCANcoder;
 
     // The stator current at which the wheels start to slip;
     // This needs to be tuned to your individual robot

@@ -103,16 +103,21 @@ public record VisionConfig(String id, List<Camera> cameras) {
   }
 
   public static VisionConfig combatA() {
-    return create("6766-A");
+    // 2026-12-30 6766 实测：车架半长/宽 0.368 m，镜头前伸 4 cm、距右侧 39.5 cm。
+    // 相机倒装并上仰 15°，网页旋转未生效，由安装外参补偿；另两台保留原配置。
+    var frontRightMount =
+        new Transform3d(0.408, 0.027, 0.176, new Rotation3d(Math.PI, Math.toRadians(-15.0), 0));
+    return new VisionConfig(
+        "6766-A",
+        List.of(
+            photon("front-left", .25, .2, .35),
+            new Camera("front-right", Backend.PHOTONVISION, "Front_Right", frontRightMount),
+            photon("rear", -.25, 0, Math.PI)));
   }
 
   public static VisionConfig combatB() {
-    return create("12429-B");
-  }
-
-  private static VisionConfig create(String id) {
     return new VisionConfig(
-        id,
+        "12429-B",
         List.of(
             photon("front-left", .25, .2, .35),
             photon("front-right", .25, -.2, -.35),

@@ -40,6 +40,7 @@ python3 scripts/generate_swerve.py
 ```
 
 corvus 输入只提供其标准格式支持的字段；生成文件中的 PID、电流限制、反馈类型和极速示例不等于实测标定。
+6766 当前实车未激活 Phoenix Pro，转向使用 `RemoteCANcoder`，重生成后须恢复此配置。待 Pro 授权实机确认后再评估融合反馈和电机控制模式；12429 的配置暂不改变。
 电压基线增益是 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用；不能在 DriveIOPhoenix 追加另一套参数覆盖生成值。
 
 ## 3. 模式与资源

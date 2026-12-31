@@ -103,10 +103,26 @@ class TunerConstantsTest {
 
   @Tag("drive")
   @Test
-  void bothTeamsUsePhoenixFeedbackAndVoltageDefaults() {
-    for (var module : MODULES) {
-      assertEquals(SteerFeedbackType.FusedCANcoder, module.FeedbackSource);
+  void bothTeamsUseConfiguredFeedbackAndVoltageDefaults() {
+    for (var module :
+        List.of(
+            TunerConstants6766.FrontLeft,
+            TunerConstants6766.FrontRight,
+            TunerConstants6766.BackLeft,
+            TunerConstants6766.BackRight)) {
+      assertEquals(SteerFeedbackType.RemoteCANcoder, module.FeedbackSource);
+    }
 
+    for (var module :
+        List.of(
+            TunerConstants12429.FrontLeft,
+            TunerConstants12429.FrontRight,
+            TunerConstants12429.BackLeft,
+            TunerConstants12429.BackRight)) {
+      assertEquals(SteerFeedbackType.FusedCANcoder, module.FeedbackSource);
+    }
+
+    for (var module : MODULES) {
       for (var motor : List.of(module.DriveMotorInitialConfigs, module.SteerMotorInitialConfigs)) {
         assertEquals(16, motor.Voltage.PeakForwardVoltage);
         assertEquals(-16, motor.Voltage.PeakReverseVoltage);
