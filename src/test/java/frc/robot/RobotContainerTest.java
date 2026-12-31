@@ -276,8 +276,11 @@ class RobotContainerTest {
     var root = container.superstructure();
     scheduler.schedule(root.buildRootGraph());
     cycle();
+    volts = 9.5;
+    for (int i = 0; i < 101; i++) {
+      cycle();
+    }
     root.requestUpper();
-    volts = 10.1;
 
     for (int i = 0; i < 5; i++) {
       cycle();
