@@ -162,7 +162,7 @@ class DriveIOSimTest {
     var combatA = DriveConfig.combatA();
     var combatB = DriveConfig.combatB();
 
-    assertNotEquals(0.0, combatA.drive().couplingRatio());
+    assertNotEquals(0.0, combatA.model().module().couplingRatio());
 
     try (var io = new DriveIOSim(combatA, writer);
         var rig = new DriveRig(io, Pose2d.ZERO)) {

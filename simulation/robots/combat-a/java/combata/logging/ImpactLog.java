@@ -25,8 +25,8 @@ final class ImpactLog {
         ArenaLayout.outline(
             chassis.bumper().length(), chassis.bumper().width(), Sample.bumperPose(frame.car())));
     Logger.recordOutput(KEY + "MassKg", chassis.massKg());
-    Logger.recordOutput(KEY + "Radius", chassis.wheelRadius());
-    Logger.recordOutput(KEY + "Friction", chassis.friction());
+    Logger.recordOutput(KEY + "Radius", chassis.wheelDynamics().radius());
+    Logger.recordOutput(KEY + "Friction", chassis.wheelDynamics().friction());
     Logger.recordOutput(KEY + "ElapsedSeconds", frame.elapsedSeconds());
     Logger.recordOutput(KEY + "Request", frame.request());
     Logger.recordOutput(KEY + "Speed", Math.hypot(velocity.vx(), velocity.vy()));

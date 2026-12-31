@@ -49,13 +49,13 @@ public final class ArenaChecks {
     assertEquals(RampStep.STEP, first.number("RealOutputs/Simulation/Run/StepSeconds"));
     assertEquals(
         options.frameClearanceMm(), first.number("RealOutputs/Simulation/Run/FrameClearanceMm"));
-    var config = DriveConfig.combatA().drive();
+    var model = DriveConfig.combatA().model();
     assertEquals(
-        config.wheelRadiusMeters() - options.tires().wearMm() / 1000,
+        model.module().wheelRadiusMeters() - options.tires().wearMm() / 1000,
         first.number(PHYSICS + "Radius"),
         1e-10);
     assertEquals(
-        config.friction() * options.tires().grip(), first.number(PHYSICS + "Friction"), 1e-10);
+        model.friction() * options.tires().grip(), first.number(PHYSICS + "Friction"), 1e-10);
     double dropped = first.number(PHYSICS + "DroppedSeconds");
     long lost = first.integer(PHYSICS + "Overflow");
     double time = first.number(PHYSICS + "Time");
@@ -215,7 +215,8 @@ public final class ArenaChecks {
     var last = frames.getLast();
 
     assertEquals(0, last.integer(ARENA + "ContactCount"), "必须在碰墙之前停下");
-    var config = DriveConfig.combatA().drive();
+    var model = DriveConfig.combatA().model();
+    double nominalRadius = model.module().wheelRadiusMeters();
     String condition = first.output("Simulation/Run/Condition");
     double radius = first.number(PHYSICS + "Radius");
     double travel = truth(first).getX() - truth(last).getX();
@@ -247,25 +248,25 @@ public final class ArenaChecks {
         maxGap,
         wheel,
         travel,
-        wheelDistance(last, first, config.wheelRadiusMeters()));
+        wheelDistance(last, first, nominalRadius));
     assertTrue(travel > 1 && last.modelSpeed() < .1);
     var tires = WorldOptions.read(Exercise.GRIP).tires();
 
     if (tires.grip() == .5) {
-      assertEquals(config.friction() * .5, first.number(PHYSICS + "Friction"), 1e-9);
+      assertEquals(model.friction() * .5, first.number(PHYSICS + "Friction"), 1e-9);
       assertTrue(peakSlip > .25 && maxGap > .02, "激励不足以观察打滑");
     }
 
     if (condition.equals("heavy")) {
-      assertEquals(config.massKg() * 1.2, first.number(PHYSICS + "MassKg"), 1e-9);
+      assertEquals(model.massKg() * 1.2, first.number(PHYSICS + "MassKg"), 1e-9);
     }
 
     if (tires.wearMm() == 1.016) {
-      assertEquals(config.wheelRadiusMeters() * .98, radius, 1e-9);
+      assertEquals(nominalRadius * .98, radius, 1e-9);
     }
 
-    if (radius < config.wheelRadiusMeters()) {
-      checkWear(frames.subList(launch, frames.size()), config.wheelRadiusMeters(), radius, wheel);
+    if (radius < nominalRadius) {
+      checkWear(frames.subList(launch, frames.size()), nominalRadius, radius, wheel);
     }
   }
 

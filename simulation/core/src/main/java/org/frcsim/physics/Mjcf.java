@@ -110,8 +110,8 @@ final class Mjcf {
     }
 
     if (mass <= 0
-        || spec.wheelInertia() <= CHILD_INERTIA
-        || spec.steerInertia() <= 2 * CHILD_INERTIA) {
+        || spec.wheelDynamics().inertia() <= CHILD_INERTIA
+        || spec.steering().inertia() <= 2 * CHILD_INERTIA) {
       throw new IllegalArgumentException("子件超过整车质量或轴端惯量预算");
     }
 
@@ -124,7 +124,7 @@ final class Mjcf {
 
     // 自由关节放在整车质心，使整车在无支撑时的平动不受轮轴反扭矩影响。
     double cg = spec.underbody().centerHeight();
-    double z = spec.wheelRadius() - spec.underbody().axleHeight() + lift;
+    double z = spec.wheelDynamics().radius() - spec.underbody().axleHeight() + lift;
     int bit = 1 << (index + 1);
     String collision = "contype='%s' conaffinity='%s'".formatted(bit, Integer.MAX_VALUE ^ bit);
 
@@ -197,15 +197,15 @@ final class Mjcf {
                 spec.underbody().axleHeight() - spec.underbody().centerHeight(),
                 child,
                 steer,
-                spec.steerInertia() - 2 * CHILD_INERTIA,
-                spec.steerDragNm(),
+                spec.steering().inertia() - 2 * CHILD_INERTIA,
+                spec.steering().dragNm(),
                 child,
                 wheel,
-                spec.wheelInertia() - CHILD_INERTIA,
-                spec.bearingDragNm(),
+                spec.wheelDynamics().inertia() - CHILD_INERTIA,
+                spec.wheelDynamics().bearingDragNm(),
                 wheel,
                 collision,
-                spec.wheelRadius()));
+                spec.wheelDynamics().radius()));
 
     for (String axis : List.of(wheel, steer)) {
       motors.append("<motor name='%s' joint='%s' gear='1'/>".formatted(axis, axis));

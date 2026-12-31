@@ -29,7 +29,7 @@ class DriveControlTest {
       try (var drive = new Drive(io, config, () -> false, Timer::getTimestamp, state)) {
         drive.readInputs();
         drive.resetPose(Pose2d.ZERO);
-        double max = config.drive().maxVelocity();
+        double max = config.limits().maxVelocity();
         drive.runVelocity(new ChassisVelocities(max, 0, 0));
         drive.runVelocity(new ChassisVelocities(max, max, 0));
         assertEquals(max / Math.sqrt(2), io.requestedVelocity.vx, 1e-9);
@@ -42,7 +42,7 @@ class DriveControlTest {
         var wheels = drive.moduleVelocities();
         var rest = new SwerveSetpoint(state.getVelocity(), wheels, DriveFeedforwards.zeros(4));
         var generator =
-            new SwerveSetpointGenerator(drive.getRobotConfig(), config.drive().maxSteerRate());
+            new SwerveSetpointGenerator(drive.getRobotConfig(), config.limits().maxSteerRate());
         var step = generator.generateSetpoint(rest, new ChassisVelocities(1, 0, 0), .010);
         drive.runSetpoint(step);
         assertSame(step.moduleStates(), io.targets);

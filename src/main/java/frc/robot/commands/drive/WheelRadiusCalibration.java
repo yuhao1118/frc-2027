@@ -81,6 +81,7 @@ public final class WheelRadiusCalibration implements Command {
 
   private double[] measure(WheelSample initial, WheelSample current, double yaw) {
     var model = drive.driveModel();
+    var calibration = model.module();
     var values = new double[4];
 
     // 原地旋转时，每个轮心走过的弧长等于车身转角乘以该轮到车心的距离。
@@ -89,7 +90,11 @@ public final class WheelRadiusCalibration implements Command {
       double rotor = current.rotor()[i] - initial.rotor()[i];
       double steer = current.steer()[i] - initial.steer()[i];
       double wheelRadians =
-          Math.abs((rotor - model.couplingRatio() * steer) / model.driveRatio() * 2 * Math.PI);
+          Math.abs(
+              (rotor - calibration.couplingRatio() * steer)
+                  / calibration.driveRatio()
+                  * 2
+                  * Math.PI);
 
       if (!Double.isFinite(wheelRadians) || wheelRadians < 1e-6) {
         return new double[0];

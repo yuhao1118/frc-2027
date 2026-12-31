@@ -8,6 +8,7 @@ import com.pathplanner.lib.util.swerve.SwerveSetpoint;
 import frc.robot.Constants;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
+import frc.robot.subsystems.drive.DriveConfig.DriveLimits;
 import frc.robot.subsystems.drive.DriveConfig.DriveModel;
 import frc.robot.subsystems.power.PowerManager.Load;
 import frc.robot.subsystems.vision.VisionObservation;
@@ -79,17 +80,18 @@ public final class Drive implements Mechanism, AutoCloseable {
     this.poseEstimator = new DrivePoseEstimator(config, clock, disabled);
 
     // 跟随与轮组生成共用此车模。按 12 V 标定轮速反推摩擦电流。
-    var model = config.drive();
-    var motor = DCMotor.getKrakenX60Foc(1).withReduction(model.driveRatio());
-    double wheelRadiansPerSecond = model.maxModuleVelocity() / model.wheelRadiusMeters();
+    var model = config.model();
+    var calibration = model.module();
+    var motor = DCMotor.getKrakenX60Foc(1).withReduction(calibration.driveRatio());
+    double wheelRadiansPerSecond = calibration.speedAt12Volts() / calibration.wheelRadiusMeters();
     double frictionCurrentAmps =
-        Math.clamp(motor.getCurrent(wheelRadiansPerSecond, 12), 0, model.slipCurrentAmps());
+        Math.clamp(motor.getCurrent(wheelRadiansPerSecond, 12), 0, calibration.slipCurrentAmps());
     var module =
         new ModuleConfig(
-            model.wheelRadiusMeters(),
+            calibration.wheelRadiusMeters(),
             model.friction(),
             motor,
-            model.slipCurrentAmps(),
+            calibration.slipCurrentAmps(),
             frictionCurrentAmps);
     robotConfig =
         new RobotConfig(
@@ -170,11 +172,12 @@ public final class Drive implements Mechanism, AutoCloseable {
     double translationSpeed = Math.hypot(requested.vx, requested.vy);
     double translationScale = 1;
 
-    if (translationSpeed > config.drive().maxVelocity()) {
-      translationScale = config.drive().maxVelocity() / translationSpeed;
+    double maxVelocity = limits().maxVelocity();
+    if (translationSpeed > maxVelocity) {
+      translationScale = maxVelocity / translationSpeed;
     }
 
-    double maxOmega = config.drive().maxOmega();
+    double maxOmega = limits().maxOmega();
     double limitedOmega = Math.clamp(requested.omega, -maxOmega, maxOmega);
     var limited =
         new ChassisVelocities(
@@ -273,9 +276,13 @@ public final class Drive implements Mechanism, AutoCloseable {
     return poseEstimator.samplePose(timestamp).map(Pose2d::getRotation);
   }
 
-  /** 驱动模型：质量、几何、增益与限速；命令按此整形驾驶输入。 */
+  public DriveLimits limits() {
+    return config.limits();
+  }
+
+  /** 轮径标定需要轮位和传动参数。 */
   public DriveModel driveModel() {
-    return config.drive();
+    return config.model();
   }
 
   public void characterize(double volts, boolean steer) {

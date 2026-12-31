@@ -138,9 +138,9 @@ public final class DirectDriveAlongLine implements Command {
   // 先分配纵向速度，剩余的合速度额度才用于纠偏。
   private ChassisVelocities alongLine(
       ChassisVelocities previous, DriveRequest input, Pose2d offset) {
-    var model = drive.driveModel();
-    var joystick = input.velocityIn(model, target.getRotation());
-    double limit = Math.min(speedLimit, model.maxVelocity()) * input.speedScale();
+    var limits = drive.limits();
+    var joystick = input.velocityIn(limits, target.getRotation());
+    double limit = Math.min(speedLimit, limits.maxVelocity()) * input.speedScale();
     double forward = Math.clamp(joystick.vx, -limit, limit);
     double room = Math.sqrt(Math.max(0, limit * limit - forward * forward));
     double sideLimit = Math.min(room, MAX_SIDE_MPS * input.speedScale());
@@ -152,7 +152,7 @@ public final class DirectDriveAlongLine implements Command {
         DriveWithHeading.headingVelocity(
             previous.omega,
             -offset.getRotation().getRadians(),
-            model.maxOmega(),
+            limits.maxOmega(),
             LOOP_PERIOD_SECONDS);
     return new ChassisVelocities(xy.getX(), xy.getY(), omega);
   }

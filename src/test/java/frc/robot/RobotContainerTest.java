@@ -10,7 +10,6 @@ import frc.robot.controls.DriverControls;
 import frc.robot.controls.DriverIO;
 import frc.robot.field.FieldConstants;
 import frc.robot.field.NavigationFixture;
-import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
 import frc.robot.subsystems.drive.Drive;
@@ -20,7 +19,6 @@ import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.lights.Lights;
 import frc.robot.subsystems.lights.LightsConfig;
 import frc.robot.subsystems.lights.LightsIOSim;
-import frc.robot.subsystems.power.PowerIO;
 import frc.robot.subsystems.power.PowerProfile;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionIO;
@@ -101,7 +99,7 @@ class RobotContainerTest {
   private int cameraReads;
   private boolean cameraConnected = true;
   private double volts = 12;
-  private final PowerState powerState = new PowerState();
+  private PowerState powerState;
 
   @BeforeAll
   static void initializeHal() {
@@ -131,8 +129,11 @@ class RobotContainerTest {
     controls = new DriverControls(driver, MatchState::getAlliance);
 
     io = new FakeDriveIO();
-    poseState = new PoseState(Timer::getTimestamp);
-    PowerIO power =
+    var modules = new RobotContainer.Modules();
+    modules.controls = controls;
+    poseState = modules.poseState;
+    powerState = modules.powerState;
+    modules.powerIO =
         (inputs, amps) -> {
           inputs.voltageVolts = volts;
           inputs.connected = true;
@@ -147,17 +148,17 @@ class RobotContainerTest {
             Timer::getTimestamp,
             poseState,
             powerState);
+    modules.drive = drive;
 
     elevatorIO = new FakeElevatorIO();
     var elevatorConfig = ElevatorConfig.combatA();
-    var elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
+    modules.elevator = new Elevator(elevatorIO, elevatorConfig, RobotState::isEnabled, powerState);
 
     // 与生产走同一个构造器：这里只用替身 IO 建好各模块，连接逻辑不再另写一份。
     var layout = NavigationFixture.layout(world);
     var grid = NavigationFixture.load(world, map);
     var field = layout.field();
-    var obstacles = new ObstacleState();
-    var vision =
+    modules.vision =
         new Vision(
             new VisionIO() {
               @Override
@@ -169,22 +170,12 @@ class RobotContainerTest {
             field,
             drive,
             poseState,
-            obstacles);
+            modules.obstacles);
 
     var lightsConfig = LightsConfig.combatA();
-    var lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
+    modules.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
 
-    var modules =
-        new RobotContainer.Modules(
-            drive,
-            controls,
-            vision,
-            elevator,
-            lights,
-            power,
-            /* limitWriter= */ null,
-            /* hardware= */ null);
-    container = new RobotContainer(modules, poseState, powerState, obstacles, layout, grid);
+    container = new RobotContainer(modules, layout, grid);
     setMode(RobotMode.TELEOPERATED, true);
   }
 
@@ -455,10 +446,10 @@ class RobotContainerTest {
   @Test
   void defaultCommandUsesFreshInputsAndStopsWhenDisconnected() {
     startDriving();
-    var model = drive.driveModel();
-    var request = controls.driveRequest().velocityIn(model, Rotation2d.PI);
+    var limits = drive.limits();
+    var request = controls.driveRequest().velocityIn(limits, Rotation2d.PI);
 
-    assertEquals(model.maxVelocity(), request.vx, 1e-9);
+    assertEquals(limits.maxVelocity(), request.vx, 1e-9);
     assertEquals(request.vx, io.requestedVelocity.vx, 1e-9);
 
     driver.slow = true;
@@ -467,7 +458,7 @@ class RobotContainerTest {
       tick();
     }
 
-    assertEquals(drive.driveModel().maxVelocity() * 0.25, io.requestedVelocity.vx, .03);
+    assertEquals(drive.limits().maxVelocity() * 0.25, io.requestedVelocity.vx, .03);
 
     driver.connected = false;
     tick();
@@ -564,7 +555,7 @@ class RobotContainerTest {
       assertSame(driving, owner());
       assertEquals(pose, poseState.getPose());
       assertEquals(Rotation2d.PI, controls.driveRequest().forwardDirection());
-      assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vy, 1e-9);
+      assertEquals(drive.limits().maxVelocity(), io.requestedVelocity.vy, 1e-9);
       assertEquals(0, io.requestedVelocity.vx, 1e-6);
     }
 
@@ -578,7 +569,7 @@ class RobotContainerTest {
     tick();
 
     assertTrue(scheduler.isRunning(heading));
-    assertEquals(drive.driveModel().maxVelocity(), io.requestedVelocity.vy, 1e-9);
+    assertEquals(drive.limits().maxVelocity(), io.requestedVelocity.vy, 1e-9);
   }
 
   @Test
@@ -621,9 +612,9 @@ class RobotContainerTest {
           driver.forward = forward;
           driver.left = forward - 1;
           tick();
-          var request = controls.driveRequest().velocityIn(drive.driveModel(), heading);
+          var request = controls.driveRequest().velocityIn(drive.limits(), heading);
           var field = request.toFieldRelative(heading);
-          double speed = sign * drive.driveModel().maxVelocity();
+          double speed = sign * drive.limits().maxVelocity();
 
           assertEquals(driver.forward * speed, field.vx, 1e-8);
           assertEquals(driver.left * speed, field.vy, 1e-8);

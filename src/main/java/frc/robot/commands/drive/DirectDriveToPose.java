@@ -50,10 +50,10 @@ public final class DirectDriveToPose implements Command {
     this.paths = paths;
     drive = paths.drive();
     poseState = paths.poseState();
-    var model = drive.driveModel();
+    var limits = drive.limits();
     constraints =
         new PathConstraints(
-            Math.min(MAX_SPEED_MPS, model.maxVelocity()), model.maxOmega(), MAX_ANGULAR_ACCEL);
+            Math.min(MAX_SPEED_MPS, limits.maxVelocity()), limits.maxOmega(), MAX_ANGULAR_ACCEL);
     finalPose = target;
     this.clock = clock;
   }

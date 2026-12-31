@@ -11,8 +11,10 @@ import org.frcsim.power.Battery;
 import org.frcsim.swerve.BrushTire;
 import org.frcsim.swerve.ChassisSpec;
 import org.frcsim.swerve.ChassisSpec.Part;
+import org.frcsim.swerve.ChassisSpec.Steering;
 import org.frcsim.swerve.ChassisSpec.Underbody;
 import org.frcsim.swerve.ChassisSpec.Wheel;
+import org.frcsim.swerve.ChassisSpec.WheelDynamics;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -73,15 +75,10 @@ class ImpactDriveTest {
         50,
         8,
         new Part("Bumper", 0, 0, .9, .9, .1265, .127),
-        .05,
-        .0025,
-        1,
-        0,
         .3,
-        .01,
-        0,
-        new BrushTire(8000, 6000, .01, .012),
-        wheels,
-        Underbody.estimate(.20, .05, 8, .9, .9, .2, List.of()));
+        Underbody.estimate(.20, .05, 8, .9, .9, .2, List.of()),
+        new WheelDynamics(.05, .0025, 0, new BrushTire(8000, 6000, .01, .012), 1),
+        new Steering(.01, 0),
+        wheels);
   }
 }

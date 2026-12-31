@@ -13,44 +13,48 @@ import java.util.OptionalDouble;
 import org.wpilib.math.geometry.Translation2d;
 
 /** 控制数据与硬件配置分离；原生设备由 Assembly 按模式在真实 IO 中创建。 */
-public record DriveConfig(String id, String calibrationVersion, DriveModel drive) {
+public record DriveConfig(
+    String id, String calibrationVersion, DriveModel model, DriveLimits limits, Hardware hardware) {
 
   private static final String COMBAT_A_ID = "6766-A";
   private static final String COMBAT_B_ID = "12429-B";
 
-  /** SI 单位的控制与物理参数；轮组平移固定按 FL/FR/BL/BR。 */
-  public record DriveModel(
-      String motor,
-      double massKg,
-      double inertiaKgMetersSquared,
+  /** 轮组标定取自生成配置。12 V 下的轮组极速与驾驶限速分别使用。 */
+  public record ModuleModel(
       double wheelRadiusMeters,
       double driveRatio,
       double steerRatio,
       double couplingRatio,
-      List<Translation2d> locations,
-      double maxVelocity,
-      double maxModuleVelocity,
-      double maxOmega,
-      double friction,
-      double slipCurrentAmps,
-      double maxSteerRate,
-      boolean canFd,
-      // 表示请求 FOC。电压模式下未授权的设备会自动回退。
-      boolean proLicensed) {
-    public DriveModel {
-      locations = List.copyOf(locations);
-    }
+      double speedAt12Volts,
+      double slipCurrentAmps) {}
 
-    public Translation2d[] moduleTranslations() {
-      return locations.toArray(Translation2d[]::new);
-    }
+  /** 车体平移、车体旋转和轮组转向的速度上限，单位分别为 m/s、rad/s、rad/s。 */
+  public record DriveLimits(double maxVelocity, double maxOmega, double maxSteerRate) {}
 
+  /** proLicensed 表示请求 FOC，电压模式下未授权的设备会自动回退。 */
+  public record Hardware(String motor, boolean canFd, boolean proLicensed) {
     public double odometryHz() {
       if (canFd) {
         return 250;
       }
 
       return 100;
+    }
+  }
+
+  /** 轮位固定按 FL/FR/BL/BR，四轮共用同一份轮组标定。 */
+  public record DriveModel(
+      double massKg,
+      double inertiaKgMetersSquared,
+      double friction,
+      List<Translation2d> locations,
+      ModuleModel module) {
+    public DriveModel {
+      locations = List.copyOf(locations);
+    }
+
+    public Translation2d[] moduleTranslations() {
+      return locations.toArray(Translation2d[]::new);
     }
   }
 
@@ -97,25 +101,25 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
       SwerveModuleConstants<?, ?, ?> backRight) {
     var locations =
         List.of(location(frontLeft), location(frontRight), location(backLeft), location(backRight));
-    var model =
-        new DriveModel(
-            "KrakenX60",
-            /* massKg= */ 46.2,
-            /* inertiaKgMetersSquared= */ 10.11099365,
+    var module =
+        new ModuleModel(
             frontLeft.WheelRadius,
             frontLeft.DriveMotorGearRatio,
             frontLeft.SteerMotorGearRatio,
             frontLeft.CouplingGearRatio,
-            locations,
-            /* maxVelocity= */ 5.21, // 驾驶限速，独立于轮组物理极速。
             frontLeft.SpeedAt12Volts,
-            /* maxOmega= */ 12.22,
+            frontLeft.SlipCurrent);
+    var model =
+        new DriveModel(
+            /* massKg= */ 46.2,
+            /* inertiaKgMetersSquared= */ 10.11099365,
             /* friction= */ 1.2,
-            frontLeft.SlipCurrent,
-            /* maxSteerRate= */ 12,
-            /* canFd= */ false,
-            /* proLicensed= */ true);
-    return new DriveConfig(id, "test-chassis-20261220", model);
+            locations,
+            module);
+    var limits =
+        new DriveLimits(/* maxVelocity= */ 5.21, /* maxOmega= */ 12.22, /* maxSteerRate= */ 12);
+    var hardware = new Hardware("KrakenX60", /* canFd= */ false, /* proLicensed= */ true);
+    return new DriveConfig(id, "test-chassis-20261220", model, limits, hardware);
   }
 
   void checkVehicle(Mode mode) {

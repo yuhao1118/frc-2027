@@ -74,7 +74,7 @@ public class DriveIOPhoenix implements DriveIO {
 
     drivetrain =
         new TunerConstants6766.TunerSwerveDrivetrain(
-            constants, config.drive().odometryHz(), modules);
+            constants, config.hardware().odometryHz(), modules);
 
     // 日志时钟在同一控制周期内冻结。用单调时钟的前后两次读数估计 Phoenix 时钟偏移。
     double before = Timer.getMonotonicTimestamp();
@@ -109,7 +109,7 @@ public class DriveIOPhoenix implements DriveIO {
       raw[2 * i + 1] = m.getSteerMotor().getPosition(false);
     }
 
-    BaseStatusSignal.setUpdateFrequencyForAll(config.drive().odometryHz(), raw);
+    BaseStatusSignal.setUpdateFrequencyForAll(config.hardware().odometryHz(), raw);
     motorSignals.addAll(List.of(feedback));
     drivetrain.optimizeBusUtilization();
 
@@ -330,13 +330,14 @@ public class DriveIOPhoenix implements DriveIO {
 
   @Override
   public void setModuleTargets(SwerveModuleVelocity[] targets, double[] forceX, double[] forceY) {
-    drivetrain.setControl(new ModuleRequest(targets, forceX, forceY, config.drive().proLicensed()));
+    drivetrain.setControl(
+        new ModuleRequest(targets, forceX, forceY, config.hardware().proLicensed()));
   }
 
   @Override
   public void lockWheels() {
     var targets = new SwerveModuleVelocity[4];
-    var moduleLocations = config.drive().moduleTranslations();
+    var moduleLocations = config.model().moduleTranslations();
 
     for (int i = 0; i < 4; i++) {
       targets[i] = new SwerveModuleVelocity(0, moduleLocations[i].getAngle().orElseThrow());

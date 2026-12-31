@@ -109,13 +109,13 @@ public final class PathPlannerBridge implements AutoCloseable {
 
   /** 单轴上限由轮速、地面摩擦和轮力共同决定。组合运动仍由轮组生成器约束。 */
   private static PathConstraints calculateNavigationLimits(Drive drive) {
-    var model = drive.driveModel();
+    var limits = drive.limits();
     var config = drive.getRobotConfig();
     var module = config.moduleConfig;
     double motorTorque = module.driveMotor.getTorque(module.driveCurrentLimit) - module.torqueLoss;
     double wheelForce = Math.min(config.maxTorqueFriction, motorTorque) / module.wheelRadiusMeters;
-    double maxSpeed = Math.min(model.maxVelocity(), module.maxDriveVelocityMPS);
-    double maxOmega = model.maxOmega();
+    double maxSpeed = Math.min(limits.maxVelocity(), module.maxDriveVelocityMPS);
+    double maxOmega = limits.maxOmega();
     double totalTorque = 0;
     for (double pivotDistance : config.modulePivotDistance) {
       maxOmega = Math.min(maxOmega, module.maxDriveVelocityMPS / pivotDistance);
@@ -156,7 +156,7 @@ public final class PathPlannerBridge implements AutoCloseable {
                     drive.runSetpoint(setpoint);
                   }
                 })
-            .maxSteerVelocity(drive.driveModel().maxSteerRate())
+            .maxSteerVelocity(drive.limits().maxSteerRate())
             .loopPeriod(Constants.LOOP_PERIOD_SECONDS)
             .followerGains(gains)
             .build();
@@ -176,7 +176,7 @@ public final class PathPlannerBridge implements AutoCloseable {
         Constants.LOOP_PERIOD_SECONDS,
         robotConfig.maxBrakingAcceleration(),
         robotConfig.moduleConfig,
-        drive.driveModel().maxSteerRate());
+        drive.limits().maxSteerRate());
   }
 
   @Override

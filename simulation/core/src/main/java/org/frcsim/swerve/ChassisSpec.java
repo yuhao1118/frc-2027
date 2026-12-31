@@ -9,16 +9,18 @@ public record ChassisSpec(
     double massKg,
     double inertia,
     Part bumper,
-    double wheelRadius,
-    double wheelInertia,
-    double friction,
-    double bearingDragNm,
     double bumperFriction,
-    double steerInertia,
-    double steerDragNm,
-    BrushTire tire,
-    List<Wheel> wheels,
-    Underbody underbody) {
+    Underbody underbody,
+    WheelDynamics wheelDynamics,
+    Steering steering,
+    List<Wheel> wheels) {
+  /** 四轮共用的实际半径、轴端惯量和轴承阻力。轮胎抓地还要乘各轮的 gripScale。 */
+  public record WheelDynamics(
+      double radius, double inertia, double bearingDragNm, BrushTire tire, double friction) {}
+
+  /** 舵轴的等效惯量与摩擦转矩。 */
+  public record Steering(double inertia, double dragNm) {}
+
   /** 新轮平放时，硬件长方体的平面中心、外形、下沿净空与厚度。 */
   public record Part(
       String name,
@@ -102,7 +104,7 @@ public record ChassisSpec(
   }
 
   public double grip(int axis) {
-    return friction * wheels.get(axis).gripScale();
+    return wheelDynamics.friction() * wheels.get(axis).gripScale();
   }
 
   public ChassisSpec {
@@ -112,18 +114,18 @@ public record ChassisSpec(
         || !positive(inertia)
         || bumper.x() != 0
         || bumper.y() != 0
-        || !positive(wheelRadius)
-        || !positive(wheelInertia)
-        || !nonnegative(friction)
-        || !nonnegative(bearingDragNm)
+        || !positive(wheelDynamics.radius())
+        || !positive(wheelDynamics.inertia())
+        || !nonnegative(wheelDynamics.friction())
+        || !nonnegative(wheelDynamics.bearingDragNm())
         || !nonnegative(bumperFriction)
-        || !positive(steerInertia)
-        || !nonnegative(steerDragNm)
-        || tire == null) {
+        || !positive(steering.inertia())
+        || !nonnegative(steering.dragNm())
+        || wheelDynamics.tire() == null) {
       throw new IllegalArgumentException("车身、轮轴或接触参数无效");
     }
 
-    double wear = underbody.axleHeight() - wheelRadius;
+    double wear = underbody.axleHeight() - wheelDynamics.radius();
 
     if (underbody.centerHeight() <= wear
         || bumper.bottom() <= wear

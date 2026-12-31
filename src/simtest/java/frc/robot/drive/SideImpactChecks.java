@@ -124,7 +124,7 @@ final class SideImpactChecks {
     run.checkMode("TELEOPERATED", "Teleop");
     double impulse = 0;
     double previousTime = -1;
-    var nominal = DriveConfig.combatA().drive();
+    var nominal = DriveConfig.combatA().model();
     boolean checkedModel = false;
     double previousAh = 0;
 
@@ -157,7 +157,7 @@ final class SideImpactChecks {
       if (!checkedModel) {
         checkedModel = true;
         assertEquals(nominal.massKg(), frame.number(KEY + "MassKg"), 1e-9);
-        assertEquals(nominal.wheelRadiusMeters(), frame.number(KEY + "Radius"), 1e-9);
+        assertEquals(nominal.module().wheelRadiusMeters(), frame.number(KEY + "Radius"), 1e-9);
         assertEquals(nominal.friction(), frame.number(KEY + "Friction"), 1e-9);
       }
 

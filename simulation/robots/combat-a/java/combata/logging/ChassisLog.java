@@ -83,9 +83,9 @@ final class ChassisLog {
     Logger.recordOutput("Simulation/Arena/Bumper", outline);
     Logger.recordOutput("Simulation/Physics/MassKg", chassis.massKg());
     Logger.recordOutput("Simulation/Physics/Inertia", chassis.inertia());
-    Logger.recordOutput("Simulation/Physics/WheelInertia", chassis.wheelInertia());
-    Logger.recordOutput("Simulation/Physics/Radius", chassis.wheelRadius());
-    Logger.recordOutput("Simulation/Physics/Friction", chassis.friction());
+    Logger.recordOutput("Simulation/Physics/WheelInertia", chassis.wheelDynamics().inertia());
+    Logger.recordOutput("Simulation/Physics/Radius", chassis.wheelDynamics().radius());
+    Logger.recordOutput("Simulation/Physics/Friction", chassis.wheelDynamics().friction());
 
     wheels(current, "WheelAngle", WheelState::radians);
     wheels(current, "WheelSpeed", WheelState::radiansPerSecond);

@@ -11,8 +11,10 @@ import java.util.List;
 import org.frcsim.swerve.BrushTire;
 import org.frcsim.swerve.ChassisSpec;
 import org.frcsim.swerve.ChassisSpec.Part;
+import org.frcsim.swerve.ChassisSpec.Steering;
 import org.frcsim.swerve.ChassisSpec.Underbody;
 import org.frcsim.swerve.ChassisSpec.Wheel;
+import org.frcsim.swerve.ChassisSpec.WheelDynamics;
 import org.wpilib.math.system.DCMotor;
 
 public final class ChassisAssembly {
@@ -36,20 +38,23 @@ public final class ChassisAssembly {
 
   static ChassisSpec build(
       DriveConfig config, double massScale, Tires tires, double clearanceMeters) {
-    var model = config.drive();
+    var model = config.model();
+    var calibration = model.module();
 
-    if (!model.motor().equals("KrakenX60") || !model.proLicensed()) {
+    if (!config.hardware().motor().equals("KrakenX60") || !config.hardware().proLicensed()) {
       throw new IllegalArgumentException("年度适配需要 Kraken X60 FOC");
     }
 
     // Team 195 的转子与舵盘惯量估计。用本车减速比折到轴端，转子在每条轴上只加一次。
     double rotorInertia = 1.03e-4;
-    double wheelInertia = .45 * model.wheelRadiusMeters() * model.wheelRadiusMeters() / 2;
+    double newWheelRadius = calibration.wheelRadiusMeters();
+    double wheelInertia = .45 * newWheelRadius * newWheelRadius / 2;
 
     // 按本车舵轴的摩擦电压，折算静止时刚好能驱动关节的轴端转矩。
     var motor = DCMotor.getKrakenX60Foc(1);
     double frictionVolts = TunerConstants6766.FrontLeft.SteerFrictionVoltage;
-    double steerDrag = motor.getTorque(motor.getCurrent(0, frictionVolts)) * model.steerRatio();
+    double steerDrag =
+        motor.getTorque(motor.getCurrent(0, frictionVolts)) * calibration.steerRatio();
     var wheels = model.locations().stream().map(p -> new Wheel(p.getX(), p.getY())).toList();
     double inertia = model.inertiaKgMetersSquared() * massScale;
     double length = 2 * (wheels.getFirst().x() + FRAME_OVERHANG + BUMPER_EXTENSION);
@@ -57,27 +62,33 @@ public final class ChassisAssembly {
     var underside =
         Underbody.estimate(
             /* centerHeight= */ .20,
-            model.wheelRadiusMeters(),
+            newWheelRadius,
             inertia,
             length,
             width,
             /* friction= */ .20,
             hardware(wheels, clearanceMeters));
 
+    var wheelDynamics =
+        new WheelDynamics(
+            newWheelRadius - tires.wearMm() / 1000,
+            wheelInertia + rotorInertia * calibration.driveRatio() * calibration.driveRatio(),
+            /* bearingDragNm= */ .12,
+            new BrushTire(8000, 6000, .01, .012),
+            model.friction() * tires.grip());
+    var steering =
+        new Steering(
+            .003 + rotorInertia * calibration.steerRatio() * calibration.steerRatio(), steerDrag);
+    var bumper = new Part("Bumper", 0, 0, length, width, .0508, .127);
     return new ChassisSpec(
         model.massKg() * massScale,
         inertia,
-        new Part("Bumper", 0, 0, length, width, .0508, .127),
-        model.wheelRadiusMeters() - tires.wearMm() / 1000,
-        wheelInertia + rotorInertia * model.driveRatio() * model.driveRatio(),
-        model.friction() * tires.grip(),
-        /* bearingDragNm= */ .12,
+        bumper,
         /* bumperFriction= */ .4,
-        .003 + rotorInertia * model.steerRatio() * model.steerRatio(),
-        steerDrag,
-        new BrushTire(8000, 6000, .01, .012),
-        wheels,
-        underside);
+        underside,
+        wheelDynamics,
+        steering,
+        wheels);
   }
 
   /** 以新轮平放为基准。车架与各角 MK5n 底板分别输入，改梁高不抬轮轴。 */

@@ -50,7 +50,7 @@ final class DrivePoseEstimator {
   DrivePoseEstimator(DriveConfig config, DoubleSupplier clock, BooleanSupplier disabled) {
     this.clock = clock;
     this.disabled = disabled;
-    var kinematics = new SwerveDriveKinematics(config.drive().moduleTranslations());
+    var kinematics = new SwerveDriveKinematics(config.model().moduleTranslations());
     // Pigeon 上电读零时，沿用从蓝墙向场内的物理前方。位置仍须由视觉确认。
     var initial = new Pose2d(0, 0, Rotation2d.PI);
     fused =

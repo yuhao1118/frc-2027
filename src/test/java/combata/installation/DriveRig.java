@@ -75,7 +75,8 @@ public final class DriveRig implements AutoCloseable {
   }
 
   public double travel(int i) {
-    return state.wheels().get(i).radians() * DriveConfig.combatA().drive().wheelRadiusMeters();
+    return state.wheels().get(i).radians()
+        * DriveConfig.combatA().model().module().wheelRadiusMeters();
   }
 
   private static PhoenixSwerve reverseFirst(DriveIOSim.Ports devices) {

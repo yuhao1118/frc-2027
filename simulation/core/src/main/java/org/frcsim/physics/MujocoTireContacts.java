@@ -47,6 +47,7 @@ final class MujocoTireContacts {
 
         var force =
             car.spec
+                .wheelDynamics()
                 .tire()
                 .loaded(
                     car.spec.grip(axis % 4) * load,

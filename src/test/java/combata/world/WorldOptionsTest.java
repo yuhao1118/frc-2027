@@ -158,12 +158,16 @@ class WorldOptionsTest {
       var options = WorldOptions.parse(kind, props, PRACTICE);
       var spec = ChassisAssembly.build(config, options);
 
-      assertEquals(.96, spec.friction(), 1e-10);
-      assertEquals(.0498, spec.wheelRadius(), 1e-10);
+      var worn = spec.wheelDynamics();
+      assertEquals(.96, worn.friction(), 1e-10);
+      assertEquals(.0498, worn.radius(), 1e-10);
       assertEquals(44.45, options.frameClearanceMm());
-      assertEquals(.2008, 10 * config.drive().wheelRadiusMeters() / spec.wheelRadius() - 10, .001);
-      assertEquals(.0508, ChassisAssembly.nominal(config).wheelRadius(), 1e-10);
-      assertEquals(1.2, ChassisAssembly.nominal(config).friction());
+      double nominalRadius = config.model().module().wheelRadiusMeters();
+      assertEquals(.2008, 10 * nominalRadius / worn.radius() - 10, .001);
+
+      var nominal = ChassisAssembly.nominal(config).wheelDynamics();
+      assertEquals(.0508, nominal.radius(), 1e-10);
+      assertEquals(1.2, nominal.friction());
     }
 
     props.setProperty("frc.sim.condition", "heavy");

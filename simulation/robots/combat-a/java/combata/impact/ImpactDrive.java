@@ -80,7 +80,7 @@ final class ImpactDrive {
       for (var wheel : state.wheels()) {
         double heading = yaw + wheel.azimuth();
         double along = ax * Math.cos(heading) + ay * Math.sin(heading);
-        double drive = along * spec.massKg() * spec.wheelRadius() / 4;
+        double drive = along * spec.massKg() * spec.wheelDynamics().radius() / 4;
         double error = Math.IEEEremainder(angle - wheel.azimuth(), Math.PI);
         double rate = Math.clamp(25 * error, -STEER_RATE, STEER_RATE);
         double steer = Math.clamp(5 * (rate - wheel.steerRate()), -18, 18);

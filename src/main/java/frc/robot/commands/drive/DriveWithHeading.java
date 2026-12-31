@@ -36,7 +36,7 @@ public final class DriveWithHeading implements Command {
   public void run(Coroutine cycle) {
     var heading = poseState.getRotation();
     double omega = poseState.getVelocity().omega;
-    double maxOmega = drive.driveModel().maxOmega();
+    var limits = drive.limits();
     Logger.recordOutput("HeadingAssist/Target", heading);
 
     while (true) {
@@ -53,9 +53,9 @@ public final class DriveWithHeading implements Command {
       }
 
       var rotation = poseState.getRotation();
-      var velocity = input.velocityIn(drive.driveModel(), rotation);
+      var velocity = input.velocityIn(limits, rotation);
       double error = heading.minus(rotation).getRadians();
-      omega = headingVelocity(omega, error, maxOmega, LOOP_PERIOD_SECONDS);
+      omega = headingVelocity(omega, error, limits.maxOmega(), LOOP_PERIOD_SECONDS);
       velocity.omega = omega;
       drive.runVelocity(velocity);
       Logger.recordOutput("HeadingAssist/ErrorRadians", error);

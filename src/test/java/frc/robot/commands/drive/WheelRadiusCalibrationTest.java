@@ -153,7 +153,10 @@ class WheelRadiusCalibrationTest extends DriveUtilityFixture {
       for (int i = 0; i < 4; i++) {
         var model = drive.driveModel();
         double radius =
-            1.6 * model.locations().get(i).getNorm() * model.driveRatio() / (12 * 2 * Math.PI);
+            1.6
+                * model.locations().get(i).getNorm()
+                * model.module().driveRatio()
+                / (12 * 2 * Math.PI);
 
         assertEquals(radius, command.radiusMeters()[i], 1e-9);
       }

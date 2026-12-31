@@ -51,9 +51,9 @@ public final class WorldLog {
     Logger.recordOutput(key + "WheelWearMm", options.tires().wearMm());
     Logger.recordOutput(key + "FrameClearanceMm", options.frameClearanceMm());
 
-    Logger.recordOutput(key + "SteerInertia", spec.steerInertia());
-    Logger.recordOutput(key + "SteerDragNm", spec.steerDragNm());
-    Logger.recordOutput(key + "Tire", spec.tire().toString());
+    Logger.recordOutput(key + "SteerInertia", spec.steering().inertia());
+    Logger.recordOutput(key + "SteerDragNm", spec.steering().dragNm());
+    Logger.recordOutput(key + "Tire", spec.wheelDynamics().tire().toString());
     Logger.recordOutput(key + "Underbody", "MK5n 角板与梁几何估计");
 
     System.out.println("MuJoCo " + MujocoWorld.version() + " / combat-a / " + options);

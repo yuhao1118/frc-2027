@@ -338,7 +338,7 @@ class RampMotionTest {
                 / 2;
 
     for (var w : state.wheels()) {
-      energy += spec.wheelInertia() * Math.pow(w.radiansPerSecond(), 2) / 2;
+      energy += spec.wheelDynamics().inertia() * Math.pow(w.radiansPerSecond(), 2) / 2;
     }
 
     return energy;

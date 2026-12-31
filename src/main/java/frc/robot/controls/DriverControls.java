@@ -2,7 +2,7 @@
 // 联盟与时间同属框架全局状态：经容器统一入口注入，不在输入层复制记录。
 package frc.robot.controls;
 
-import frc.robot.subsystems.drive.DriveConfig.DriveModel;
+import frc.robot.subsystems.drive.DriveConfig.DriveLimits;
 import java.util.Optional;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
@@ -39,12 +39,12 @@ public final class DriverControls {
     }
 
     /** 把驾驶员视角的摇杆转换到指定的车头或目标轴坐标系。 */
-    public ChassisVelocities velocityIn(DriveModel model, Rotation2d heading) {
+    public ChassisVelocities velocityIn(DriveLimits limits, Rotation2d heading) {
       // 死区和平方曲线只作用于摇杆合量。两轴共用缩放比例，斜推时方向才不会偏。
       double magnitude = Math.hypot(forward, left);
       double shaped = MathUtil.applyDeadband(Math.min(magnitude, 1), .08);
       double scale = speedScale();
-      double speed = shaped * shaped * model.maxVelocity() * scale;
+      double speed = shaped * shaped * limits.maxVelocity() * scale;
       double vx = 0;
       double vy = 0;
 
@@ -54,7 +54,7 @@ public final class DriverControls {
       }
 
       double rotation = MathUtil.applyDeadband(Math.clamp(turn, -1, 1), .08);
-      double omega = Math.copySign(rotation * rotation, rotation) * model.maxOmega() * scale;
+      double omega = Math.copySign(rotation * rotation, rotation) * limits.maxOmega() * scale;
       var driverVelocity = new ChassisVelocities(vx, vy, omega);
       return driverVelocity.toRobotRelative(heading.minus(forwardDirection));
     }

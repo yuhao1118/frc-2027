@@ -14,7 +14,7 @@ import org.wpilib.system.Timer;
 /** Test double for the native snapshot boundary. Deliberately does not emulate CTRE pose fusion. */
 public final class FakeDriveIO implements DriveIO {
   private final SwerveDriveKinematics kinematics =
-      new SwerveDriveKinematics(DriveConfig.combatA().drive().moduleTranslations());
+      new SwerveDriveKinematics(DriveConfig.combatA().model().moduleTranslations());
 
   public Pose2d pose = Pose2d.ZERO;
   public ChassisVelocities measuredVelocity = new ChassisVelocities();

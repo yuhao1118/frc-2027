@@ -9,8 +9,10 @@ import org.frcsim.physics.MujocoWorld.Velocity;
 import org.frcsim.swerve.BrushTire;
 import org.frcsim.swerve.ChassisSpec;
 import org.frcsim.swerve.ChassisSpec.Part;
+import org.frcsim.swerve.ChassisSpec.Steering;
 import org.frcsim.swerve.ChassisSpec.Underbody;
 import org.frcsim.swerve.ChassisSpec.Wheel;
+import org.frcsim.swerve.ChassisSpec.WheelDynamics;
 
 public final class Passage {
   public static void main(String[] args) {
@@ -39,16 +41,11 @@ public final class Passage {
               50,
               10,
               new Part("Bumper", 0, 0, .9, width, .1265, .127),
-              .05,
-              .0025,
-              0,
-              0,
               .4,
-              .01,
-              0,
-              new BrushTire(8000, 6000, .01, 0),
-              wheels,
-              Underbody.estimate(.2, .05, 10, .9, width, .2, List.of()));
+              Underbody.estimate(.2, .05, 10, .9, width, .2, List.of()),
+              new WheelDynamics(.05, .0025, 0, new BrushTire(8000, 6000, .01, 0), 0),
+              new Steering(.01, 0),
+              wheels);
       var car =
           arena.car("demo", vehicle, new Pose(0, 0, Math.toRadians(10)), new Velocity(2, 0, 0));
 

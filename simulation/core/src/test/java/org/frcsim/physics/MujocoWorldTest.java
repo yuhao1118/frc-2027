@@ -15,8 +15,10 @@ import org.frcsim.physics.SwerveChassis.State;
 import org.frcsim.swerve.BrushTire;
 import org.frcsim.swerve.ChassisSpec;
 import org.frcsim.swerve.ChassisSpec.Part;
+import org.frcsim.swerve.ChassisSpec.Steering;
 import org.frcsim.swerve.ChassisSpec.Underbody;
 import org.frcsim.swerve.ChassisSpec.Wheel;
+import org.frcsim.swerve.ChassisSpec.WheelDynamics;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
@@ -30,16 +32,11 @@ class MujocoWorldTest {
         50,
         8,
         new Part("Bumper", 0, 0, .9, .9, .1265, .127),
-        .05,
-        .0025,
-        friction,
-        0,
         .3,
-        .01,
-        0,
-        new BrushTire(8000, 6000, .01, .012),
-        wheels,
-        Underbody.estimate(height, .05, 8, .9, .9, .2, List.of()));
+        Underbody.estimate(height, .05, 8, .9, .9, .2, List.of()),
+        new WheelDynamics(.05, .0025, 0, new BrushTire(8000, 6000, .01, .012), friction),
+        new Steering(.01, 0),
+        wheels);
   }
 
   @Test

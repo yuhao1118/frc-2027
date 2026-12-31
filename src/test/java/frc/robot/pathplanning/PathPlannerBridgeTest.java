@@ -45,7 +45,7 @@ class PathPlannerBridgeTest {
         var limits = paths.pathConstraints();
         assertEquals(
             Math.min(
-                config.drive().maxVelocity(),
+                config.limits().maxVelocity(),
                 drive.getRobotConfig().moduleConfig.maxDriveVelocityMPS),
             limits.maxVelocityMPS());
         assertEquals(limits, paths.constraintsForSpeed(100));

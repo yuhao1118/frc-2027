@@ -42,7 +42,7 @@ public TeleopDrive(Drive drive, PoseState poseState, Supplier<DriveRequest> requ
   // …
 }
 
-var robotVelocity = request.velocityIn(drive.driveModel(), poseState.getRotation());
+var robotVelocity = request.velocityIn(drive.limits(), poseState.getRotation());
 drive.runVelocity(robotVelocity);
 ```
 

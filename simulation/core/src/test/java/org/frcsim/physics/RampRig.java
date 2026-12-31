@@ -12,8 +12,10 @@ import org.frcsim.physics.SwerveChassis.State;
 import org.frcsim.swerve.BrushTire;
 import org.frcsim.swerve.ChassisSpec;
 import org.frcsim.swerve.ChassisSpec.Part;
+import org.frcsim.swerve.ChassisSpec.Steering;
 import org.frcsim.swerve.ChassisSpec.Underbody;
 import org.frcsim.swerve.ChassisSpec.Wheel;
+import org.frcsim.swerve.ChassisSpec.WheelDynamics;
 
 final class RampRig {
   static final double STEP = .001;
@@ -146,19 +148,14 @@ final class RampRig {
         46.2,
         10.11099365,
         new Part("Bumper", 0, 0, .9, .9, .1265, .127),
-        RADIUS - wear,
-        .006,
-        friction,
-        .12,
         .4,
-        .01,
-        2.5,
-        new BrushTire(8000, 6000, .01, .012),
+        Underbody.estimate(height, RADIUS, 10.11099365, .9, .9, skid, parts),
+        new WheelDynamics(RADIUS - wear, .006, .12, new BrushTire(8000, 6000, .01, .012), friction),
+        new Steering(.01, 2.5),
         List.of(
             new Wheel(AXLE, AXLE),
             new Wheel(AXLE, -AXLE),
             new Wheel(-AXLE, AXLE),
-            new Wheel(-AXLE, -AXLE)),
-        Underbody.estimate(height, RADIUS, 10.11099365, .9, .9, skid, parts));
+            new Wheel(-AXLE, -AXLE)));
   }
 }

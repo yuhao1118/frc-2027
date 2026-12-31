@@ -19,20 +19,21 @@ class RobotIdentityTest {
     var config = DriveConfig.combatA();
     assertEquals("6766-A", config.id());
 
-    var model = config.drive();
+    var model = config.model();
+    var calibration = model.module();
 
-    assertEquals("KrakenX60", model.motor());
+    assertEquals("KrakenX60", config.hardware().motor());
     assertEquals(46.2, model.massKg());
     assertEquals(10.11099365, model.inertiaKgMetersSquared());
     assertEquals(1.2, model.friction());
-    assertTrue(model.proLicensed());
-    assertFalse(model.canFd());
-    assertEquals(100, model.odometryHz());
-    assertEquals(0.0508, model.wheelRadiusMeters(), 1e-12);
-    assertEquals(6.122448979591837, model.driveRatio(), 1e-12);
-    assertEquals(21.428571428571427, model.steerRatio(), 1e-12);
-    assertEquals(3.5714285714285716, model.couplingRatio(), 1e-12);
-    assertEquals(60, model.slipCurrentAmps());
+    assertTrue(config.hardware().proLicensed());
+    assertFalse(config.hardware().canFd());
+    assertEquals(100, config.hardware().odometryHz());
+    assertEquals(0.0508, calibration.wheelRadiusMeters(), 1e-12);
+    assertEquals(6.122448979591837, calibration.driveRatio(), 1e-12);
+    assertEquals(21.428571428571427, calibration.steerRatio(), 1e-12);
+    assertEquals(3.5714285714285716, calibration.couplingRatio(), 1e-12);
+    assertEquals(60, calibration.slipCurrentAmps());
 
     var modules =
         List.of(
@@ -47,10 +48,10 @@ class RobotIdentityTest {
       assertEquals(modules.get(i).LocationY, model.locations().get(i).getY());
     }
 
-    assertEquals(5.21, model.maxVelocity(), 1e-12);
-    assertEquals(5.21, model.maxModuleVelocity(), 1e-12);
-    assertEquals(12.22, model.maxOmega(), 1e-12);
-    assertEquals(12, model.maxSteerRate());
+    assertEquals(5.21, config.limits().maxVelocity(), 1e-12);
+    assertEquals(5.21, calibration.speedAt12Volts(), 1e-12);
+    assertEquals(12.22, config.limits().maxOmega(), 1e-12);
+    assertEquals(12, config.limits().maxSteerRate());
     assertEquals(3, VisionConfig.combatA().cameras().size());
     assertEquals(3, LightsConfig.combatA().regions().size());
   }
@@ -63,7 +64,9 @@ class RobotIdentityTest {
     assertEquals("6766-A", combatA.id());
     assertEquals("12429-B", combatB.id());
     assertEquals(combatA.calibrationVersion(), combatB.calibrationVersion());
-    assertEquals(combatA.drive(), combatB.drive());
+    assertEquals(combatA.model(), combatB.model());
+    assertEquals(combatA.hardware(), combatB.hardware());
+    assertEquals(combatA.limits(), combatB.limits());
     assertEquals(3, LightsConfig.combatB().regions().size());
   }
 }
