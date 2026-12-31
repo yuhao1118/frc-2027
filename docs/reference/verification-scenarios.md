@@ -231,7 +231,7 @@
 | 场景 | 输入 | 观测字段 | 结束判据 |
 | --- | --- | --- | --- |
 | 配电 | 在本机 DS 启动遥控，等电梯复位后按十字键上，再等到位或改下行 | RobotState/Power、Drive/Power、Elevator/Power 和各台 LimitStatus、LimitConfirmedAmps | 上行中仅行走变为每台 40 A，无保护时到位或改下行恢复。节电时行走 40 A，危机时 30 A。核对逻辑目标和硬件确认 |
-| 保护和回放 | 普通测试注入 10.1 V 后恢复健康，另用 SIM 日志跑 REPLAY | Profile、Reason、ValidMotors、MissingInputs 和 CapAmps | 当周期进入危机，连续健康 2 秒退节电，再 2 秒解除。同版日志重算一致。普通测试另查两路电压都无效时立即进入危机。禁止用实车人为拉低电压 |
+| 保护和回放 | 普通测试分别注入 10.1 V 和 9.5 V 后恢复健康，另用 SIM 日志跑 REPLAY | Profile、Reason、ValidMotors、MissingInputs 和 CapAmps | 各自连续 1 秒后分别进入节电和危机。危机档连续健康 2 秒退节电，再 2 秒解除。同版日志重算一致。普通测试另查两路电压都无效时立即进入危机。禁止用实车人为拉低电压 |
 
 ### 底盘分轴响应
 

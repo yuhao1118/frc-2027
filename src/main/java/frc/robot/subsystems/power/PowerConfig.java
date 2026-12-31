@@ -6,12 +6,12 @@ import org.wpilib.hardware.bus.CANPort;
 import org.wpilib.hardware.power.PowerDistribution.ModuleType;
 
 record PowerConfig(CANPort port, int id, ModuleType type) {
-  static final double CRITICAL_VOLTS = 10.2;
-  static final double CONSERVE_VOLTS = 11;
+  static final double CRITICAL_VOLTS = 9.6;
+  static final double CONSERVE_VOLTS = 10.2;
   static final double RECOVERY_VOLTS = 11.6;
   static final double OVERLOAD_AMPS = 264;
   static final double RECOVERY_AMPS = 240;
-  static final double CONSERVE_SECONDS = 0.5;
+  static final double LOW_VOLTAGE_SECONDS = 1;
   static final double OVERLOAD_SECONDS = 1;
   static final double RECOVERY_SECONDS = 2;
 

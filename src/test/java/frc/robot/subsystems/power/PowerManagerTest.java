@@ -101,29 +101,49 @@ class PowerManagerTest {
   }
 
   @Test
-  void immediateCriticalAndTwoHealthySecondsPerLevel() {
-    volts = 10.2;
+  void criticalAfterOneSecondAndTwoHealthySecondsPerLevel() {
+    volts = 9.5;
     check(0, ELEVATOR_UP);
-
-    volts = 10.1;
-    check(.01, CRITICAL);
+    check(.99, ELEVATOR_UP);
+    check(1, CRITICAL);
+    assertEquals("LOW_VOLTAGE", state.getSnapshot().reason());
 
     volts = 12;
-    check(1, CRITICAL);
-    check(2.99, CRITICAL);
+    check(2, CRITICAL);
+    check(3.99, CRITICAL);
+    check(4, CONSERVE);
+    check(5.99, CONSERVE);
+    check(6, ELEVATOR_UP);
+  }
+
+  @Test
+  void eachVoltageThresholdRequiresAnUninterruptedSecond() {
+    volts = 10.1;
+    check(0, ELEVATOR_UP);
+    volts = 10.2;
+    check(.99, ELEVATOR_UP);
+
+    volts = 9.5;
+    check(1, ELEVATOR_UP);
+    volts = 9.6;
+    check(1.99, ELEVATOR_UP);
+    check(2, CONSERVE);
+    assertEquals("WEAK_VOLTAGE", state.getSnapshot().reason());
+
+    volts = 9.5;
     check(3, CONSERVE);
-    check(3.01, CONSERVE);
-    check(4.99, CONSERVE);
-    check(5, ELEVATOR_UP);
+    check(3.99, CONSERVE);
+    check(4, CRITICAL);
   }
 
   @Test
   void interruptedRecoveryAndRollbackCannotUnlockEarly() {
     volts = 9;
-    check(0, CRITICAL);
+    check(0, ELEVATOR_UP);
+    check(1, CRITICAL);
 
     volts = 12;
-    check(1, CRITICAL);
+    check(1.1, CRITICAL);
     volts = 11.6;
     check(2.9, CRITICAL);
     volts = 12;
@@ -147,8 +167,10 @@ class PowerManagerTest {
     check(10, CONSERVE);
     check(11, CONSERVE);
 
-    volts = 10;
-    check(12, CRITICAL);
+    volts = 9.5;
+    check(11.5, CONSERVE);
+    check(12, CONSERVE);
+    check(12.5, CRITICAL);
     volts = 12;
     check(13, CRITICAL);
     check(15, CONSERVE);
@@ -158,20 +180,20 @@ class PowerManagerTest {
 
   @Test
   void weakVoltageAndOverloadUseIndependentTimers() {
-    volts = 11;
+    volts = 10.2;
     amps = 264;
     check(0, ELEVATOR_UP);
     check(2, ELEVATOR_UP);
 
-    volts = 10.9;
+    volts = 10.1;
     check(3, ELEVATOR_UP);
-    check(3.49, ELEVATOR_UP);
-    check(3.5, CONSERVE);
+    check(3.99, ELEVATOR_UP);
+    check(4, CONSERVE);
 
     volts = 12;
     amps = 100;
-    check(4, CONSERVE);
-    check(6, ELEVATOR_UP);
+    check(4.1, CONSERVE);
+    check(6.1, ELEVATOR_UP);
 
     amps = 265;
     check(7, ELEVATOR_UP);
@@ -190,7 +212,7 @@ class PowerManagerTest {
 
     online = false;
     backup = 10;
-    check(1, CRITICAL);
+    check(1, CONSERVE);
 
     assertEquals(10, state.getSnapshot().voltageVolts());
 
@@ -209,8 +231,9 @@ class PowerManagerTest {
         new Drive(io, DriveConfig.combatA(), () -> false, Timer::getTimestamp, pose, state)) {
       drive.readInputs();
       drive.publishState();
-      volts = 10;
-      check(0, CRITICAL);
+      volts = 9.5;
+      check(0, ELEVATOR_UP);
+      check(1, CRITICAL);
 
       for (int i = 0; i < 100; i++) {
         drive.runVelocity(new ChassisVelocities(1, 0, 0));

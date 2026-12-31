@@ -169,9 +169,9 @@ public final class PowerChecks {
         load.overlap);
     System.out.printf(
         Locale.ROOT,
-        "电压 最低 %.5f V，低于 11 V %.5f s，低于 10.2 V %.5f s，底盘收到 %.5f V，电梯收到 %.5f V，保护缺测 %d 帧%n",
+        "电压 最低 %.5f V，低于 10.2 V 累计 %.5f s，低于 9.6 V 累计 %.5f s，底盘收到 %.5f V，电梯收到 %.5f V，保护缺测 %d 帧%n",
         load.low,
-        load.under11,
+        load.underConserve,
         load.underCritical,
         load.driveVolts,
         load.liftVolts,
@@ -291,11 +291,12 @@ public final class PowerChecks {
     private double low = Double.POSITIVE_INFINITY;
     private double driveVolts = Double.POSITIVE_INFINITY;
     private double liftVolts = Double.POSITIVE_INFINITY;
-    private double under11, underCritical, overlap;
+    private double underConserve, underCritical, overlap;
     private double drive, steer, lift, total;
     private int missing;
 
     Load(List<Frame> frames) {
+      double criticalSince = Double.NaN;
       for (int i = 0; i < frames.size(); i++) {
         var f = frames.get(i);
         double dt = 0;
@@ -310,13 +311,24 @@ public final class PowerChecks {
         double v = f.number(KEY + "BusVolts");
         low = Math.min(low, v);
 
-        if (v < 11) {
-          under11 += dt;
+        if (v < 10.2) {
+          underConserve += dt;
+        }
+        if (v < 9.6) {
+          underCritical += dt;
         }
 
-        if (v < 10.2) {
-          underCritical += dt;
-          assertEquals("CRITICAL", f.output(PROFILE), "本周期必须保护");
+        // 母线压降按物理步累计，保护按控制器实际读到的电压连续计时。
+        double voltage = f.number("RealOutputs/RobotState/Power/VoltageVolts");
+        if (voltage > 0 && voltage < 9.6) {
+          if (Double.isNaN(criticalSince)) {
+            criticalSince = f.time();
+          }
+          if (f.time() >= criticalSince + 1) {
+            assertEquals("CRITICAL", f.output(PROFILE), "连续低于 9.6 V 满 1 秒必须保护");
+          }
+        } else {
+          criticalSince = Double.NaN;
         }
 
         if (f.flag("RealOutputs/RobotState/Power/MissingInputs")) {

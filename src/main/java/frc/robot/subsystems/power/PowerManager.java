@@ -52,7 +52,8 @@ public final class PowerManager implements AutoCloseable {
   private final List<Supplier<Load>> sources;
   private final PowerState state;
 
-  private final Hold conserve = new Hold(PowerConfig.CONSERVE_SECONDS);
+  private final Hold critical = new Hold(PowerConfig.LOW_VOLTAGE_SECONDS);
+  private final Hold conserve = new Hold(PowerConfig.LOW_VOLTAGE_SECONDS);
   private final Hold overload = new Hold(PowerConfig.OVERLOAD_SECONDS);
   private final Hold recovery = new Hold(PowerConfig.RECOVERY_SECONDS);
 
@@ -128,6 +129,7 @@ public final class PowerManager implements AutoCloseable {
   private void updateProtection(double now) {
     // 时钟回退会打断连续计时，但不能凭此解除已经生效的保护。
     if (now < lastTime) {
+      critical.reset();
       conserve.reset();
       overload.reset();
       recovery.reset();
@@ -136,10 +138,13 @@ public final class PowerManager implements AutoCloseable {
     lastTime = now;
 
     if (!Double.isFinite(voltage) || voltage <= 0) {
+      critical.reset();
       enterCritical("NO_VOLTAGE");
       return;
     }
-    if (voltage < PowerConfig.CRITICAL_VOLTS) {
+
+    // 两档低压分别连续计时，同时到期时危机档优先。
+    if (critical.update(voltage < PowerConfig.CRITICAL_VOLTS, now)) {
       enterCritical("LOW_VOLTAGE");
       return;
     }
