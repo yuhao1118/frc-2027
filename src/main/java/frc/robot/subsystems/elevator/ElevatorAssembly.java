@@ -5,7 +5,7 @@ package frc.robot.subsystems.elevator;
 import frc.robot.Constants.Mode;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PowerState;
-import java.util.function.BooleanSupplier;
+import org.wpilib.driverstation.RobotState;
 
 /** 电梯装配：模式决定 IO，到位判据与基础动作由 Elevator 持有。 */
 public final class ElevatorAssembly {
@@ -14,11 +14,7 @@ public final class ElevatorAssembly {
   private ElevatorAssembly() {}
 
   public static Built create(
-      Mode mode,
-      ElevatorConfig config,
-      BooleanSupplier enabled,
-      PowerState powerState,
-      TalonFXLimitWriter limitWriter) {
+      Mode mode, ElevatorConfig config, PowerState powerState, TalonFXLimitWriter limitWriter) {
     ElevatorIO io =
         switch (mode) {
           case SIM -> new ElevatorIOSim(config, limitWriter);
@@ -26,7 +22,7 @@ public final class ElevatorAssembly {
           case REPLAY -> new ElevatorIO() {};
           case COMBAT_A, COMBAT_B -> new ElevatorIOPhoenix(config, limitWriter);
         };
-    var elevator = new Elevator(io, config, enabled, powerState);
+    var elevator = new Elevator(io, config, RobotState::isEnabled, powerState);
     return new Built(elevator, io);
   }
 }

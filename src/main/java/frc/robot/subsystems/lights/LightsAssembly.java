@@ -3,19 +3,19 @@
 package frc.robot.subsystems.lights;
 
 import frc.robot.Constants.Mode;
-import java.util.function.DoubleSupplier;
+import org.wpilib.system.Timer;
 
 /** 灯效装配：模式决定 IO，分区仲裁与租期由 Lights 持有。 */
 public final class LightsAssembly {
   private LightsAssembly() {}
 
-  public static Lights create(Mode mode, LightsConfig config, DoubleSupplier clock) {
+  public static Lights create(Mode mode, LightsConfig config) {
     LightsIO io =
         switch (mode) {
           case SIM -> new LightsIOSim(config);
           case REPLAY -> new LightsIO() {};
           case COMBAT_A, COMBAT_B -> new LightsIOCANdle(config);
         };
-    return new Lights(io, config, clock);
+    return new Lights(io, config, Timer::getTimestamp);
   }
 }

@@ -54,7 +54,8 @@ public final class Elevator implements Mechanism, AutoCloseable {
     this.io = io;
     this.config = config;
     this.enabled = enabled;
-    this.settleDebouncer = new Debouncer(config.settleSeconds(), Debouncer.DebounceType.RISING);
+    this.settleDebouncer =
+        new Debouncer(config.arrival().settleSeconds(), Debouncer.DebounceType.RISING);
   }
 
   public boolean isEnabled() {
@@ -96,7 +97,10 @@ public final class Elevator implements Mechanism, AutoCloseable {
   public Command moveTo(double goalMeters) {
     return run(coroutine -> {
           fault = Fault.NONE;
-          startMotion();
+          motionComplete = false;
+          movableTime.restart();
+          // 新动作从未到位开始，不能继承上一次的稳定时间。
+          settleDebouncer.calculate(false);
 
           while (true) {
             if (!advanceReset()) {
@@ -118,7 +122,7 @@ public final class Elevator implements Mechanism, AutoCloseable {
               motionComplete = true;
               return;
             }
-            if (!withinTolerance && movableTime.hasElapsed(config.timeoutSeconds())) {
+            if (!withinTolerance && movableTime.hasElapsed(config.arrival().timeoutSeconds())) {
               raiseFault(Fault.MOTION_TIMEOUT);
               coroutine.park();
             }
@@ -225,24 +229,17 @@ public final class Elevator implements Mechanism, AutoCloseable {
     return true;
   }
 
-  /** 进入一次运动时调用一次：可运动时间清零，稳定时间重新计算。 */
-  private void startMotion() {
-    motionComplete = false;
-    movableTime.restart();
-
-    // 送入一次“不在目标”，去抖器重新开始计稳定时间。
-    settleDebouncer.calculate(false);
-  }
-
   /** 写入本周期目标（米）：按行程限幅后交给 Motion Magic。 */
   private void applyGoal(double goalMeters) {
-    targetMeters = config.clampGoal(goalMeters);
+    var mechanics = config.mechanics();
+    targetMeters = Math.clamp(goalMeters, mechanics.minMeters(), mechanics.maxMeters());
     io.setPositionMeters(targetMeters);
   }
 
   private boolean withinTarget(double goalMeters) {
-    return Math.abs(inputs.positionMeters - goalMeters) < config.toleranceMeters()
-        && Math.abs(inputs.velocityMps) < config.settleVelocityMps();
+    var arrival = config.arrival();
+    return Math.abs(inputs.positionMeters - goalMeters) < arrival.toleranceMeters()
+        && Math.abs(inputs.velocityMps) < arrival.settleVelocityMps();
   }
 
   /** 记下故障原因并零输出。 */

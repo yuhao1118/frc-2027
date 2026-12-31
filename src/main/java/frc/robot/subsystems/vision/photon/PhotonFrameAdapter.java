@@ -241,7 +241,8 @@ final class PhotonFrameAdapter {
         continue;
       }
 
-      var pose = singleTagPose(target);
+      var tagPose = field.getTagPose(target.getFiducialId()).orElseThrow();
+      var pose = AprilTagGeometry.robotPose(tagPose, target.getBestCameraToTarget(), robotToCamera);
 
       if (!AprilTagGeometry.isFinite(pose)) {
         continue;
@@ -321,12 +322,6 @@ final class PhotonFrameAdapter {
     var delta = pose.toPose2d().minus(seed.toPose2d());
     return delta.getTranslation().getNorm() <= MAX_SEED_OFFSET_METERS
         && Math.abs(delta.getRotation().getRadians()) <= MAX_SEED_YAW_ERROR_RADIANS;
-  }
-
-  /** 单标签 PnP 位姿：标签场地位姿经 cameraToTarget 与相机外参反推。 */
-  private Pose3d singleTagPose(PhotonTrackedTarget tag) {
-    var tagPose = field.getTagPose(tag.getFiducialId()).orElseThrow();
-    return AprilTagGeometry.robotPose(tagPose, tag.getBestCameraToTarget(), robotToCamera);
   }
 
   /** 将最终选中的算法转换为航向证据。历史辅助即使看见多个标签，也只提供平移。 */

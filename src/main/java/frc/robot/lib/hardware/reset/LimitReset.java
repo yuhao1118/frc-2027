@@ -47,7 +47,11 @@ public final class LimitReset implements PositionReset {
   @Override
   public void update() {
     switch (phase) {
-      case IDLE -> startDriving();
+      case IDLE -> {
+        elapsed.restart();
+        stallDebouncer.calculate(false);
+        phase = Phase.DRIVING;
+      }
       case DRIVING -> drive();
       case CONFIRMING -> confirmZero();
       default -> {}
@@ -70,12 +74,6 @@ public final class LimitReset implements PositionReset {
   @Override
   public boolean isTimedOut() {
     return phase == Phase.TIMED_OUT;
-  }
-
-  private void startDriving() {
-    elapsed.restart();
-    stallDebouncer.calculate(false);
-    phase = Phase.DRIVING;
   }
 
   private void drive() {

@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.DoubleFunction;
-import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
 import org.photonvision.PhotonCamera;
@@ -22,6 +21,7 @@ import org.wpilib.drivers.vision.limelight.Limelight;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.system.Timer;
 
 public final class VisionAssembly {
   public sealed interface Port permits PhotonPort, LimelightPort {
@@ -56,8 +56,7 @@ public final class VisionAssembly {
       Field field,
       Drive drive,
       PoseState poseState,
-      ObstacleState obstacles,
-      DoubleSupplier clock) {
+      ObstacleState obstacles) {
     if (mode == Mode.SIM && Boolean.getBoolean("frc.sim.vision.robots")) {
       config = config.withPracticeRobotCamera();
     }
@@ -74,7 +73,8 @@ public final class VisionAssembly {
     var io = readers(mode, config, field, drive::sampleHeading, ports);
 
     try {
-      return new Built(new Vision(io, field, drive, clock, detector), List.copyOf(ports));
+      return new Built(
+          new Vision(io, field, drive, Timer::getTimestamp, detector), List.copyOf(ports));
     } catch (RuntimeException | Error failure) {
       io.close();
       throw failure;

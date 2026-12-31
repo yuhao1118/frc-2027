@@ -66,17 +66,12 @@ public record VisionConfig(String id, List<Camera> cameras) {
       }
     }
 
-    public Camera(
-        String name,
-        Backend backend,
-        String deviceName,
-        Transform3d robotToCamera,
-        AprilTagNoise noise) {
-      this(name, backend, deviceName, robotToCamera, noise, Optional.empty());
+    public Camera(String name, Backend backend, String deviceName, Transform3d robotToCamera) {
+      this(name, backend, deviceName, robotToCamera, DEFAULT_NOISE, Optional.empty());
     }
 
-    public Camera(String name, Backend backend, String deviceName, Transform3d robotToCamera) {
-      this(name, backend, deviceName, robotToCamera, DEFAULT_NOISE);
+    public Camera withRobotDetection(Detection parameters) {
+      return new Camera(name, backend, deviceName, robotToCamera, noise, Optional.of(parameters));
     }
   }
 
@@ -97,14 +92,13 @@ public record VisionConfig(String id, List<Camera> cameras) {
 
   VisionConfig withPracticeRobotCamera() {
     var all = new ArrayList<>(cameras);
-    all.add(
+    var front =
         new Camera(
             "robot-front",
             Backend.PHOTONVISION,
             "robot-front",
-            new Transform3d(.25, 0, .50, Rotation3d.ZERO),
-            DEFAULT_NOISE,
-            Optional.of(PRACTICE_BUMPER)));
+            new Transform3d(.25, 0, .50, Rotation3d.ZERO));
+    all.add(front.withRobotDetection(PRACTICE_BUMPER));
     return new VisionConfig(id, all);
   }
 

@@ -12,8 +12,8 @@ import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
-import java.util.function.DoubleSupplier;
 import org.wpilib.driverstation.RobotState;
+import org.wpilib.system.Timer;
 
 /** 底盘装配：模式决定 IO，位姿估计器随 Drive 创建，估计状态发布到传入的 PoseState。 */
 public final class DriveAssembly {
@@ -24,7 +24,6 @@ public final class DriveAssembly {
   public static Built create(
       Mode mode,
       DriveConfig config,
-      DoubleSupplier clock,
       PoseState poseState,
       PowerState powerState,
       TalonFXLimitWriter limitWriter) {
@@ -46,7 +45,8 @@ public final class DriveAssembly {
                   modules(mode, config));
         };
 
-    var drive = new Drive(io, config, RobotState::isDisabled, clock, poseState, powerState);
+    var drive =
+        new Drive(io, config, RobotState::isDisabled, Timer::getTimestamp, poseState, powerState);
     return new Built(drive, io);
   }
 

@@ -8,40 +8,38 @@ import java.util.OptionalDouble;
 
 /** 不可变电梯参数：设备、TalonFX 闭环、到位判据与物理量。 */
 public record ElevatorConfig(
-    int leaderMotorId,
-    int followerMotorId,
-    // Slot0 增益：kG 是重力前馈（V），kP 的单位是 V/m，IO 边界换算到 V/机构转数。
-    double kGVolts,
-    double kPVoltsPerMeter,
-    // Motion Magic 的巡航速度和加速度，单位 m/s 与 m/s²。
-    double mmCruiseMps,
-    double mmAccelMps2,
-    double statorCurrentLimitAmps,
-    double supplyCurrentLimitAmps,
-    double toleranceMeters,
-    double settleVelocityMps,
-    double settleSeconds,
-    double timeoutSeconds,
-    String motorModel,
-    int motorCount,
-    double carriageMassKg,
-    double spoolRadiusMeters,
-    // 转子转数与机构（卷筒）转数之比。
-    double gearing,
-    double minMeters,
-    double maxMeters,
-    // 复位参数：朝底部限位开环输出的电压、判定顶住的电流和速度阈值、去抖时间、超时、限位处位置。
-    LimitReset.Config limitReset,
-    boolean gravity) {
+    Motors motors,
+    MotionMagic motion,
+    Arrival arrival,
+    Mechanics mechanics,
+    LimitReset.Config limitReset) {
 
-  /** 机构（卷筒）转一圈对应的米行程；米与转数的换算在 IO 边界完成。 */
-  public double metersPerMechRotation() {
-    return 2.0 * Math.PI * spoolRadiusMeters;
-  }
+  public record Motors(
+      int leaderId, int followerId, double statorCurrentLimitAmps, double supplyCurrentLimitAmps) {}
 
-  /** 钳制目标到合法行程范围。 */
-  public double clampGoal(double goal) {
-    return Math.clamp(goal, minMeters, maxMeters);
+  /** Slot0 增益和运动约束使用米制，IO 边界才换算成卷筒转数。 */
+  public record MotionMagic(
+      double kGVolts, double kPVoltsPerMeter, double cruiseMps, double accelMps2) {}
+
+  public record Arrival(
+      double toleranceMeters,
+      double settleVelocityMps,
+      double settleSeconds,
+      double timeoutSeconds) {}
+
+  /** gearing 是转子转数与卷筒转数之比。 */
+  public record Mechanics(
+      String motorModel,
+      int motorCount,
+      double carriageMassKg,
+      double spoolRadiusMeters,
+      double gearing,
+      double minMeters,
+      double maxMeters,
+      boolean gravity) {
+    public double metersPerMechRotation() {
+      return 2.0 * Math.PI * spoolRadiusMeters;
+    }
   }
 
   /** 主从各自的上限。上行优先时保留已标定的正常配置。 */
@@ -62,29 +60,44 @@ public record ElevatorConfig(
   }
 
   private static ElevatorConfig create() {
-    // 到位容差，也是复位时确认零点生效的容差。
-    double toleranceMeters = 0.02;
-    return new ElevatorConfig(
-        13,
-        14,
-        0.37,
-        70.0,
-        3.0,
-        14.0,
-        60.0,
-        40.0,
-        toleranceMeters,
-        0.05,
-        0.2,
-        4.0,
-        "KrakenX60Foc",
-        2,
-        10.0,
-        0.01905,
-        4.0,
-        0.0,
-        1.397,
-        new LimitReset.Config(-1.5, 15.0, 0.05, 0.1, 5.0, 0.0, toleranceMeters),
-        true);
+    var motors =
+        new Motors(
+            /* leaderId= */ 13,
+            /* followerId= */ 14,
+            /* statorCurrentLimitAmps= */ 60.0,
+            /* supplyCurrentLimitAmps= */ 40.0);
+    var motion =
+        new MotionMagic(
+            /* kGVolts= */ 0.37,
+            /* kPVoltsPerMeter= */ 70.0,
+            /* cruiseMps= */ 3.0,
+            /* accelMps2= */ 14.0);
+    var arrival =
+        new Arrival(
+            /* toleranceMeters= */ 0.02,
+            /* settleVelocityMps= */ 0.05,
+            /* settleSeconds= */ 0.2,
+            /* timeoutSeconds= */ 4.0);
+    var mechanics =
+        new Mechanics(
+            "KrakenX60Foc",
+            /* motorCount= */ 2,
+            /* carriageMassKg= */ 10.0,
+            /* spoolRadiusMeters= */ 0.01905,
+            /* gearing= */ 4.0,
+            /* minMeters= */ 0.0,
+            /* maxMeters= */ 1.397,
+            /* gravity= */ true);
+    // 确认复位零点生效时沿用到位容差。
+    var reset =
+        new LimitReset.Config(
+            /* volts= */ -1.5,
+            /* currentThresholdAmps= */ 15.0,
+            /* velocityThreshold= */ 0.05,
+            /* debounceSeconds= */ 0.1,
+            /* timeoutSeconds= */ 5.0,
+            /* positionAtLimit= */ 0.0,
+            arrival.toleranceMeters());
+    return new ElevatorConfig(motors, motion, arrival, mechanics, reset);
   }
 }

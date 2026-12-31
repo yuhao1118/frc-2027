@@ -126,7 +126,7 @@ class SuperstructureTest {
     arriveAt(UPPER);
     runUntil(
         () -> "IDLE".equals(superstructure.stateName()),
-        (int) Math.ceil(config.settleSeconds() / 0.01) + 5);
+        (int) Math.ceil(config.arrival().settleSeconds() / 0.01) + 5);
 
     assertEquals(PowerProfile.NORMAL, superstructure.powerIntent());
     assertEquals(List.of("Superstructure/IDLE", "Elevator/Hold"), elevatorCommands());
@@ -155,7 +155,7 @@ class SuperstructureTest {
     runUntil(() -> io.targetMeters == UPPER, 5);
 
     // 位置始终不动，推进到超时之后：输出为零，进入停止状态。
-    tick((int) Math.ceil(config.timeoutSeconds() / 0.01) + 3);
+    tick((int) Math.ceil(config.arrival().timeoutSeconds() / 0.01) + 3);
 
     assertTrue(io.stopped);
     assertEquals("FAULT_LATCHED", superstructure.stateName());
@@ -343,7 +343,7 @@ class SuperstructureTest {
   @Test
   void requestsAroundSettleAreNeverLost() {
     // 在稳定边界前后各探一拍，不假设框架如何安排父、子协程的唤醒顺序。
-    int stableCycles = (int) Math.round(config.settleSeconds() / .01);
+    int stableCycles = (int) Math.round(config.arrival().settleSeconds() / .01);
 
     for (int offset = -1; offset <= 2; offset++) {
       var up = superstructure.request(Goal.UPPER);

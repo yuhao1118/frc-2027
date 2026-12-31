@@ -34,7 +34,8 @@ final class LimelightFrameAdapter {
 
   CameraFrame toFrame(LimelightResults result) {
     double received = result.receiveTimestampSeconds;
-    double capture = captureTime(result);
+    double latencySeconds = (result.captureLatencyMillis + result.targetingLatencyMillis) / 1000;
+    double capture = received - latencySeconds;
     var solution = readMegaTagPose(result, capture);
     var frame =
         new AprilTagDetectionFrame(
@@ -47,11 +48,6 @@ final class LimelightFrameAdapter {
             noise);
 
     return new CameraFrame(frame, "MEGATAG1");
-  }
-
-  private static double captureTime(LimelightResults result) {
-    return result.receiveTimestampSeconds
-        - (result.captureLatencyMillis + result.targetingLatencyMillis) / 1000;
   }
 
   private AprilTagSolution readMegaTagPose(LimelightResults result, double capture) {

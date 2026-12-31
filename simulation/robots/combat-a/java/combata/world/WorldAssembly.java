@@ -28,7 +28,7 @@ public record WorldAssembly(
     var physicalField = loadField(options, nominalField);
     var layout = buildLayout(world, options, physicalField);
     var config = DriveConfig.combatA();
-    var spec = chassis(config, options);
+    var spec = ChassisAssembly.build(config, options);
     var robotStart = place(layout, "Robot", options.initialPose(), spec);
     var car = world.car("Robot", spec, robotStart);
     ImpactCar impactCar = null;
@@ -44,21 +44,6 @@ public record WorldAssembly(
 
     world.start();
     return new WorldAssembly(physicalField, layout, spec, car, impactCar, impactSpec);
-  }
-
-  static ChassisSpec chassis(DriveConfig config, WorldOptions options) {
-    double massScale = 1;
-
-    if (options.condition().equals("heavy")) {
-      massScale = 1.2;
-    }
-
-    return ChassisAssembly.build(
-        config,
-        massScale,
-        options.tires().grip(),
-        options.tires().wearMm(),
-        options.frameClearanceMm() / 1000);
   }
 
   // 实体标签与车上的名义布局各自持有一份。相机只接收实体那份。

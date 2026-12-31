@@ -28,11 +28,6 @@ public final class VisionIOPhotonVision implements VisionIO {
   private int dropped;
 
   public VisionIOPhotonVision(
-      Camera config, Field field, DoubleFunction<Optional<Rotation2d>> heading) {
-    this(new PhotonCamera(config.deviceName()), config, field, heading);
-  }
-
-  public VisionIOPhotonVision(
       PhotonCamera camera,
       Camera config,
       Field field,
@@ -60,7 +55,11 @@ public final class VisionIOPhotonVision implements VisionIO {
     }
 
     updateVisibleTags(connected, results);
-    var frames = adaptFrames(results, start);
+    var frames = new CameraFrame[results.size() - start];
+    for (int i = start; i < results.size(); i++) {
+      frames[i - start] = adapter.toFrame(results.get(i));
+    }
+
     inputs.setCamera(logicalName, connected, tagIds, dropped, frames);
   }
 
@@ -109,16 +108,6 @@ public final class VisionIOPhotonVision implements VisionIO {
       }
     }
     return frames.toArray(RobotDetectionFrame[]::new);
-  }
-
-  private CameraFrame[] adaptFrames(List<PhotonPipelineResult> results, int start) {
-    var frames = new CameraFrame[results.size() - start];
-
-    for (int i = start; i < results.size(); i++) {
-      frames[i - start] = adapter.toFrame(results.get(i));
-    }
-
-    return frames;
   }
 
   // NT 还没发布完整内参时，解算器跳过地面约束，继续尝试其他方法。

@@ -67,17 +67,14 @@ public final class CombatASimulation implements SimHardware {
       this.cameras =
           new InstalledCameras(
               cameras, scene.field(), options.seed(), condition, streams, new CameraLog(), bumper);
-      power =
-          new OnboardPower(
-              pdpAddress, options.battery(), options.condition(), drive, lift, PhysicsLoop.PERIOD);
+      power = new OnboardPower(pdpAddress, options, drive, lift, PhysicsLoop.PERIOD);
       powerLog = new PowerLog(power.spec(), power.initialCharge());
       loop =
           new PhysicsLoop(
               world,
-              scene.car(),
-              scene.impactCar(),
+              scene,
               MotorWiring.drive(drive),
-              MotorWiring.elevator(lift, ElevatorConfig.combatA()),
+              MotorWiring.elevator(lift, ElevatorConfig.combatA().mechanics()),
               power);
       log = new WorldLog(options, scene);
       Runtime.getRuntime().addShutdownHook(shutdown);

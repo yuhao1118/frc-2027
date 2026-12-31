@@ -106,14 +106,13 @@ public final class PhysicsLoop implements AutoCloseable {
 
   public PhysicsLoop(
       MujocoWorld world,
-      SwerveChassis car,
-      ImpactCar impactCar,
+      WorldAssembly scene,
       PhoenixSwerve drive,
       PhoenixElevator lift,
       OnboardPower power) {
     this.world = world;
-    this.car = car;
-    this.impactCar = impactCar;
+    car = scene.car();
+    impactCar = scene.impactCar();
     this.drive = drive;
     this.lift = lift;
     this.power = power;

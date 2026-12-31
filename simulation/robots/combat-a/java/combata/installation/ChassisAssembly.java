@@ -2,6 +2,8 @@
 // 车身外廓、轴端惯量、滚阻和接触参数均为训练假设，绝不修改控制器配置。
 package combata.installation;
 
+import combata.world.WorldOptions;
+import combata.world.WorldOptions.Tires;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.subsystems.drive.DriveConfig;
 import java.util.ArrayList;
@@ -21,43 +23,57 @@ public final class ChassisAssembly {
   private ChassisAssembly() {}
 
   public static ChassisSpec nominal(DriveConfig config) {
-    return build(config, 1, 1, 0, .100);
+    return build(config, 1, new Tires(1, 0), .100);
   }
 
-  public static ChassisSpec build(
-      DriveConfig config, double massScale, double grip, double wearMm, double clearance) {
-    var d = config.drive();
+  public static ChassisSpec build(DriveConfig config, WorldOptions options) {
+    double massScale = 1;
+    if (options.condition().equals("heavy")) {
+      massScale = 1.2;
+    }
+    return build(config, massScale, options.tires(), options.frameClearanceMm() / 1000);
+  }
 
-    if (!d.motor().equals("KrakenX60") || !d.proLicensed()) {
+  static ChassisSpec build(
+      DriveConfig config, double massScale, Tires tires, double clearanceMeters) {
+    var model = config.drive();
+
+    if (!model.motor().equals("KrakenX60") || !model.proLicensed()) {
       throw new IllegalArgumentException("年度适配需要 Kraken X60 FOC");
     }
 
     // Team 195 的转子与舵盘惯量估计。用本车减速比折到轴端，转子在每条轴上只加一次。
-    double rotor = 1.03e-4;
-    double wheel = .45 * d.wheelRadiusMeters() * d.wheelRadiusMeters() / 2;
+    double rotorInertia = 1.03e-4;
+    double wheelInertia = .45 * model.wheelRadiusMeters() * model.wheelRadiusMeters() / 2;
 
     // 按本车舵轴的摩擦电压，折算静止时刚好能驱动关节的轴端转矩。
     var motor = DCMotor.getKrakenX60Foc(1);
     double frictionVolts = TunerConstants6766.FrontLeft.SteerFrictionVoltage;
-    double steerDrag = motor.getTorque(motor.getCurrent(0, frictionVolts)) * d.steerRatio();
-    var wheels = d.locations().stream().map(p -> new Wheel(p.getX(), p.getY())).toList();
-    double inertia = d.inertiaKgMetersSquared() * massScale;
+    double steerDrag = motor.getTorque(motor.getCurrent(0, frictionVolts)) * model.steerRatio();
+    var wheels = model.locations().stream().map(p -> new Wheel(p.getX(), p.getY())).toList();
+    double inertia = model.inertiaKgMetersSquared() * massScale;
     double length = 2 * (wheels.getFirst().x() + FRAME_OVERHANG + BUMPER_EXTENSION);
     double width = 2 * (wheels.getFirst().y() + FRAME_OVERHANG + BUMPER_EXTENSION);
     var underside =
         Underbody.estimate(
-            .20, d.wheelRadiusMeters(), inertia, length, width, .20, hardware(wheels, clearance));
+            /* centerHeight= */ .20,
+            model.wheelRadiusMeters(),
+            inertia,
+            length,
+            width,
+            /* friction= */ .20,
+            hardware(wheels, clearanceMeters));
 
     return new ChassisSpec(
-        d.massKg() * massScale,
+        model.massKg() * massScale,
         inertia,
         new Part("Bumper", 0, 0, length, width, .0508, .127),
-        d.wheelRadiusMeters() - wearMm / 1000,
-        wheel + rotor * d.driveRatio() * d.driveRatio(),
-        d.friction() * grip,
-        .12,
-        .4,
-        .003 + rotor * d.steerRatio() * d.steerRatio(),
+        model.wheelRadiusMeters() - tires.wearMm() / 1000,
+        wheelInertia + rotorInertia * model.driveRatio() * model.driveRatio(),
+        model.friction() * tires.grip(),
+        /* bearingDragNm= */ .12,
+        /* bumperFriction= */ .4,
+        .003 + rotorInertia * model.steerRatio() * model.steerRatio(),
         steerDrag,
         new BrushTire(8000, 6000, .01, .012),
         wheels,

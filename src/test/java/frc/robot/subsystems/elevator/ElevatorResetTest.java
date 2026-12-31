@@ -102,32 +102,35 @@ class ElevatorResetTest {
 
   /** 行程两端有硬限位的电梯模型，从 startMeters 开始。 */
   private ElevatorSim limitedModel(double startMeters) {
+    var mechanics = config.mechanics();
     return new ElevatorSim(
-        DCMotor.getKrakenX60Foc(config.motorCount()),
-        config.gearing(),
-        config.carriageMassKg(),
-        config.spoolRadiusMeters(),
-        config.minMeters(),
-        config.maxMeters(),
-        config.gravity(),
+        DCMotor.getKrakenX60Foc(mechanics.motorCount()),
+        mechanics.gearing(),
+        mechanics.carriageMassKg(),
+        mechanics.spoolRadiusMeters(),
+        mechanics.minMeters(),
+        mechanics.maxMeters(),
+        mechanics.gravity(),
         startMeters);
   }
 
   /** 没有硬限位的电梯模型：电梯一直下不到底，用来验证复位超时。 */
   private ElevatorSim unboundedModel() {
+    var mechanics = config.mechanics();
     return new ElevatorSim(
-        DCMotor.getKrakenX60Foc(config.motorCount()),
-        config.gearing(),
-        config.carriageMassKg(),
-        config.spoolRadiusMeters(),
+        DCMotor.getKrakenX60Foc(mechanics.motorCount()),
+        mechanics.gearing(),
+        mechanics.carriageMassKg(),
+        mechanics.spoolRadiusMeters(),
         -UNBOUNDED_METERS,
         UNBOUNDED_METERS,
-        config.gravity(),
+        mechanics.gravity(),
         0.0);
   }
 
   /** 一个周期：读控制器的输出电压，推进机构模型，把带零位偏置的读数回填给设备，再读输入。 */
   private void step(ElevatorSim model) {
+    var mechanics = config.mechanics();
     Unmanaged.feedEnable(1);
     SimHooks.stepTiming(LOOP_SECONDS);
     double supplyVolts = RobotController.getBatteryVoltage();
@@ -139,8 +142,8 @@ class ElevatorResetTest {
     model.update(LOOP_SECONDS);
 
     double readingMeters = model.getPosition() + SENSOR_OFFSET_METERS;
-    double rotorRotations = readingMeters / config.metersPerMechRotation() * config.gearing();
-    double rotorRps = model.getVelocity() / config.metersPerMechRotation() * config.gearing();
+    double rotorRotations = readingMeters / mechanics.metersPerMechRotation() * mechanics.gearing();
+    double rotorRps = model.getVelocity() / mechanics.metersPerMechRotation() * mechanics.gearing();
 
     leaderSim.setRawRotorPosition(rotorRotations);
     leaderSim.setRotorVelocity(rotorRps);
@@ -174,8 +177,8 @@ class ElevatorResetTest {
     // 复位前读数带着零位偏置；复位把底部记为行程下限后，读数和物理位置一致。
     step(model);
 
-    assertEquals(config.minMeters(), model.getPosition(), 1e-9);
-    assertEquals(config.minMeters(), inputs.positionMeters, 1e-3);
+    assertEquals(config.mechanics().minMeters(), model.getPosition(), 1e-9);
+    assertEquals(config.mechanics().minMeters(), inputs.positionMeters, 1e-3);
   }
 
   private void awaitLimits(ElevatorSim model, OptionalDouble cap, double expected) {
@@ -210,14 +213,16 @@ class ElevatorResetTest {
 
       assertTrue(motor.getConfigurator().refresh(group).isOK());
       assertEquals(14, group.SupplyCurrentLimit);
-      assertEquals(config.statorCurrentLimitAmps(), group.StatorCurrentLimit);
+      assertEquals(config.motors().statorCurrentLimitAmps(), group.StatorCurrentLimit);
     }
 
-    awaitLimits(model, OptionalDouble.empty(), config.supplyCurrentLimitAmps());
+    awaitLimits(model, OptionalDouble.empty(), config.motors().supplyCurrentLimitAmps());
 
     for (int i = 0; i < 2; i++) {
       assertEquals(
-          config.supplyCurrentLimitAmps(), inputs.limitConfirmedAmps[i], inputs.limitStatus[i]);
+          config.motors().supplyCurrentLimitAmps(),
+          inputs.limitConfirmedAmps[i],
+          inputs.limitStatus[i]);
     }
   }
 
@@ -225,7 +230,7 @@ class ElevatorResetTest {
   @Test
   void resetsFromTopOfTravel() {
     setUpExternalModel();
-    ElevatorSim model = limitedModel(config.maxMeters());
+    ElevatorSim model = limitedModel(config.mechanics().maxMeters());
 
     assertTrue(resetFor(model, 5.0), "从行程顶端 5 秒内复位完成");
   }
@@ -233,7 +238,7 @@ class ElevatorResetTest {
   @Test
   void resetsWhenAlreadyAtBottom() {
     setUpExternalModel();
-    ElevatorSim model = limitedModel(config.minMeters());
+    ElevatorSim model = limitedModel(config.mechanics().minMeters());
 
     assertTrue(resetFor(model, 0.5), "已在底部时 0.5 秒内复位完成");
   }
@@ -247,7 +252,7 @@ class ElevatorResetTest {
     try {
       var sim = new ElevatorIOSim(config, writer);
       io = sim;
-      var lift = MotorWiring.elevator(sim.ports(), config);
+      var lift = MotorWiring.elevator(sim.ports(), config.mechanics());
 
       // 沿用设备的状态帧频率；本用例只验证共享供电，不额外配置 CAN。
       var leaderVoltage = io.leader.getSupplyVoltage(false);
@@ -353,7 +358,7 @@ class ElevatorResetTest {
   void positionControlWorksAfterReset() throws InterruptedException {
     var sim = new ElevatorIOSim(config, writer);
     io = sim;
-    var lift = MotorWiring.elevator(sim.ports(), config);
+    var lift = MotorWiring.elevator(sim.ports(), config.mechanics());
     var elevator = new Elevator(io, config, () -> true);
     double upperMeters = 1.10;
     Command moveTo = elevator.moveTo(upperMeters);
@@ -376,7 +381,7 @@ class ElevatorResetTest {
 
     assertFalse(Scheduler.getDefault().isRunning(moveTo), "复位加移动在 11 秒内到位");
     assertTrue(elevator.motionComplete(), "命令正常到位后结束");
-    assertEquals(upperMeters, elevator.positionMeters(), config.toleranceMeters());
+    assertEquals(upperMeters, elevator.positionMeters(), config.arrival().toleranceMeters());
   }
 
   @Test

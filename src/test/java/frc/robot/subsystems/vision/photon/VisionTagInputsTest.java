@@ -82,12 +82,11 @@ class VisionTagInputsTest {
     var field = FieldDefinition.PRACTICE.loadField();
     var config =
         new Camera(
-            "objects",
-            Backend.PHOTONVISION,
-            "objects",
-            new Transform3d(.25, 0, .5, Rotation3d.ZERO),
-            VisionConfig.DEFAULT_NOISE,
-            Optional.of(new Detection(0, .5, .1143, 1, 5)));
+                "objects",
+                Backend.PHOTONVISION,
+                "objects",
+                new Transform3d(.25, 0, .5, Rotation3d.ZERO))
+            .withRobotDetection(new Detection(0, .5, .1143, 1, 5));
     try (var nt = NetworkTableInstance.create()) {
       var tags = new CameraQueue(nt, "tag-front");
       var objects = new CameraQueue(nt, "objects");

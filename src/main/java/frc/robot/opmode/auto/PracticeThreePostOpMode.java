@@ -5,8 +5,9 @@ package frc.robot.opmode.auto;
 import frc.robot.Robot;
 import frc.robot.commands.drive.FollowPath;
 import frc.robot.commands.drive.PathfindThenFollowPath;
-import frc.robot.field.FieldConstants;
+import frc.robot.field.FieldConstants.ThreePostMarks;
 import frc.robot.opmode.RobotOpMode;
+import java.util.ArrayList;
 import java.util.List;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.RobotState;
@@ -19,40 +20,38 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
 
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);
-    var p = FieldConstants.threePostMarks(container.fieldDefinition());
-    var route =
+    var marks = new ThreePostMarks(container.fieldDefinition());
+    // 两次从 A 桩左侧经上方绕到 B 桩右侧，第一次回到 A 桩，第二次接入 C 桩。
+    var fromAToB =
         List.of(
-            p.aLeft(),
-            p.aTopLeft(),
-            p.aTop(),
-            p.aTopRight(),
-            p.aRight(),
-            p.bBottomLeft(),
-            p.bBottom(),
-            p.bBottomRight(),
-            p.bRight(),
-            p.bTopRight(),
-            p.bTop(),
-            p.bTopLeft(),
-            p.aRight(),
-            p.aBottomRight(),
-            p.aBottom(),
-            p.aBottomLeft(),
-            p.aLeft(),
-            p.aTopLeft(),
-            p.aTop(),
-            p.aTopRight(),
-            p.aRight(),
-            p.bBottomLeft(),
-            p.bBottom(),
-            p.bBottomRight(),
-            p.bRight(),
-            p.cTopLeft(),
-            p.cTop(),
-            p.cTopRight(),
-            p.cRight(),
-            p.cBottomRight(),
-            p.cBottom());
+            marks.aLeft,
+            marks.aTopLeft,
+            marks.aTop,
+            marks.aTopRight,
+            marks.aRight,
+            marks.bBottomLeft,
+            marks.bBottom,
+            marks.bBottomRight,
+            marks.bRight);
+    var route = new ArrayList<>(fromAToB);
+    route.addAll(
+        List.of(
+            marks.bTopRight,
+            marks.bTop,
+            marks.bTopLeft,
+            marks.aRight,
+            marks.aBottomRight,
+            marks.aBottom,
+            marks.aBottomLeft));
+    route.addAll(fromAToB);
+    route.addAll(
+        List.of(
+            marks.cTopLeft,
+            marks.cTop,
+            marks.cTopRight,
+            marks.cRight,
+            marks.cBottomRight,
+            marks.cBottom));
 
     command =
         new PathfindThenFollowPath(container.pathPlanner(), route, container.now())

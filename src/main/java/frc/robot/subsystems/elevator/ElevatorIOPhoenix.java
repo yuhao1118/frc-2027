@@ -26,7 +26,7 @@ import java.util.OptionalDouble;
 public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
   protected final TalonFX leader;
   protected final TalonFX follower;
-  protected final ElevatorConfig config;
+  private final double metersPerRotation;
 
   // 请求实例复用：withX 修改自身，不每周期新建。团队默认 Pro 授权，FOC 显式开启。
   private final MotionMagicVoltage positionRequest = new MotionMagicVoltage(0).withEnableFOC(true);
@@ -49,11 +49,11 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
   private final LimitReset reset;
 
   public ElevatorIOPhoenix(ElevatorConfig config, TalonFXLimitWriter limitWriter) {
-    this.config = config;
-    leader = new TalonFX(config.leaderMotorId(), new CANBus());
-    follower = new TalonFX(config.followerMotorId(), new CANBus());
-    StatusCode leaderConfigStatus = leader.getConfigurator().apply(configuration());
-    StatusCode followerConfigStatus = follower.getConfigurator().apply(configuration());
+    metersPerRotation = config.mechanics().metersPerMechRotation();
+    leader = new TalonFX(config.motors().leaderId(), new CANBus());
+    follower = new TalonFX(config.motors().followerId(), new CANBus());
+    StatusCode leaderConfigStatus = leader.getConfigurator().apply(configuration(config));
+    StatusCode followerConfigStatus = follower.getConfigurator().apply(configuration(config));
 
     // follower 是常驻请求，只下发一次。
     StatusCode followerRequestStatus =
@@ -86,30 +86,30 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
   }
 
   // 装配期完整写入的配置；米单位的增益在这里换算成 TalonFX 的单位。
-  private TalonFXConfiguration configuration() {
+  private TalonFXConfiguration configuration(ElevatorConfig config) {
+    var motion = config.motion();
+    var motors = config.motors();
     var configs = new TalonFXConfiguration();
     configs.MotorOutput.Inverted = InvertedValue.Clockwise_Positive;
     configs.MotorOutput.NeutralMode = NeutralModeValue.Brake;
 
     // 转数关系用配置比率表达，米的换算不进配置。
-    configs.Feedback.SensorToMechanismRatio = config.gearing();
+    configs.Feedback.SensorToMechanismRatio = config.mechanics().gearing();
 
     // kP 从 V/m 换算到 V/机构转数，kG 保持 V。
-    configs.Slot0.kP = config.kPVoltsPerMeter() * config.metersPerMechRotation();
-    configs.Slot0.kG = config.kGVolts();
+    configs.Slot0.kP = motion.kPVoltsPerMeter() * metersPerRotation;
+    configs.Slot0.kG = motion.kGVolts();
     configs.Slot0.GravityType = GravityTypeValue.Elevator_Static;
 
     // Motion Magic 的速度和加速度换算到机构转数每秒。
-    configs.MotionMagic.MotionMagicCruiseVelocity =
-        config.mmCruiseMps() / config.metersPerMechRotation();
-    configs.MotionMagic.MotionMagicAcceleration =
-        config.mmAccelMps2() / config.metersPerMechRotation();
+    configs.MotionMagic.MotionMagicCruiseVelocity = motion.cruiseMps() / metersPerRotation;
+    configs.MotionMagic.MotionMagicAcceleration = motion.accelMps2() / metersPerRotation;
     configs.CurrentLimits =
         new CurrentLimitsConfigs()
             .withStatorCurrentLimitEnable(true)
-            .withStatorCurrentLimit(config.statorCurrentLimitAmps())
+            .withStatorCurrentLimit(motors.statorCurrentLimitAmps())
             .withSupplyCurrentLimitEnable(true)
-            .withSupplyCurrentLimit(config.supplyCurrentLimitAmps());
+            .withSupplyCurrentLimit(motors.supplyCurrentLimitAmps());
 
     return configs;
   }
@@ -156,17 +156,17 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
 
   @Override
   public boolean setPosition(double meters) {
-    return leader.setPosition(meters / config.metersPerMechRotation()).isOK();
+    return leader.setPosition(meters / metersPerRotation).isOK();
   }
 
   @Override
   public double position() {
-    return positionSignal.getValueAsDouble() * config.metersPerMechRotation();
+    return positionSignal.getValueAsDouble() * metersPerRotation;
   }
 
   @Override
   public double velocity() {
-    return velocitySignal.getValueAsDouble() * config.metersPerMechRotation();
+    return velocitySignal.getValueAsDouble() * metersPerRotation;
   }
 
   @Override
@@ -190,7 +190,7 @@ public class ElevatorIOPhoenix implements ElevatorIO, PositionReset.Device {
       return;
     }
 
-    double mechanismRotations = meters / config.metersPerMechRotation();
+    double mechanismRotations = meters / metersPerRotation;
     leader.setControl(positionRequest.withPosition(mechanismRotations));
     lastPositionTarget = meters;
     stopped = false;

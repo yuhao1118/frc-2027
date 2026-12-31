@@ -6,6 +6,7 @@ import static frc.robot.support.SimLog.find;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.elevator.ElevatorConfig.Arrival;
 import frc.robot.support.SimLog;
 import frc.robot.support.SimLog.Frame;
 import java.util.List;
@@ -27,7 +28,7 @@ public final class ElevatorChecks {
     assertEquals(
         0,
         active.get(ready).number("RealOutputs/Elevator/Position"),
-        ElevatorConfig.combatA().toleranceMeters());
+        ElevatorConfig.combatA().arrival().toleranceMeters());
     assertTrue(ready > 0);
 
     return move(active, ready, "Up", "MOVE_UPPER", 1.1);
@@ -71,32 +72,33 @@ public final class ElevatorChecks {
         last.output("Superstructure/RequestStatus"),
         last.summary("Superstructure/RequestStatus", "Elevator/FaultReason"));
     assertTrue(last.flag("RealOutputs/Elevator/AtGoal"));
-    var config = ElevatorConfig.combatA();
+    var arrival = ElevatorConfig.combatA().arrival();
     assertEquals(target, last.number("RealOutputs/Elevator/Goal"), 1e-6);
     double position = last.number("RealOutputs/Elevator/Position");
-    assertEquals(target, position, config.toleranceMeters());
-    assertTrue(Math.abs(last.number("RealOutputs/Elevator/Velocity")) < config.settleVelocityMps());
+    assertEquals(target, position, arrival.toleranceMeters());
+    assertTrue(
+        Math.abs(last.number("RealOutputs/Elevator/Velocity")) < arrival.settleVelocityMps());
     assertEquals("IDLE", last.output("Superstructure/State"));
 
     // 与生产 Debouncer 一样，从最后一次超差开始计时。
     int previous = finish - 1;
 
-    while (previous > moving && withinTarget(active.get(previous), target, config)) {
+    while (previous > moving && withinTarget(active.get(previous), target, arrival)) {
       previous--;
     }
 
     double stable = last.time() - active.get(previous).time();
     assertTrue(
-        previous < finish - 1 && stable >= config.settleSeconds(), "停稳证据不足 " + stable + " s");
+        previous < finish - 1 && stable >= arrival.settleSeconds(), "停稳证据不足 " + stable + " s");
     System.out.printf(
         "%s %.3f → %.3f s, %.4f m%n", state, active.get(press).time(), last.time(), position);
 
     return finish;
   }
 
-  private static boolean withinTarget(Frame frame, double target, ElevatorConfig config) {
+  private static boolean withinTarget(Frame frame, double target, Arrival arrival) {
     return Math.abs(frame.number("RealOutputs/Elevator/Position") - target)
-            < config.toleranceMeters()
-        && Math.abs(frame.number("RealOutputs/Elevator/Velocity")) < config.settleVelocityMps();
+            < arrival.toleranceMeters()
+        && Math.abs(frame.number("RealOutputs/Elevator/Velocity")) < arrival.settleVelocityMps();
   }
 }

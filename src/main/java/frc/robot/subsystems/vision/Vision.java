@@ -42,7 +42,9 @@ public final class Vision implements AutoCloseable {
   public void updateInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Vision/Frames", inputs);
-    recordConnections();
+    for (int i = 0; i < inputs.cameras.length; i++) {
+      Logger.recordOutput("Vision/" + inputs.cameras[i] + "/Connected", inputs.connected[i]);
+    }
 
     double now = clock.getAsDouble();
     aprilTagDetector.update(inputs, now);
@@ -61,12 +63,6 @@ public final class Vision implements AutoCloseable {
     }
 
     return List.copyOf(missing);
-  }
-
-  private void recordConnections() {
-    for (int i = 0; i < inputs.cameras.length; i++) {
-      Logger.recordOutput("Vision/" + inputs.cameras[i] + "/Connected", inputs.connected[i]);
-    }
   }
 
   @Override

@@ -95,27 +95,27 @@ public record DriveConfig(String id, String calibrationVersion, DriveModel drive
       SwerveModuleConstants<?, ?, ?> frontRight,
       SwerveModuleConstants<?, ?, ?> backLeft,
       SwerveModuleConstants<?, ?, ?> backRight) {
-    return new DriveConfig(
-        id,
-        "test-chassis-20261220",
+    var locations =
+        List.of(location(frontLeft), location(frontRight), location(backLeft), location(backRight));
+    var model =
         new DriveModel(
             "KrakenX60",
-            46.2,
-            10.11099365,
+            /* massKg= */ 46.2,
+            /* inertiaKgMetersSquared= */ 10.11099365,
             frontLeft.WheelRadius,
             frontLeft.DriveMotorGearRatio,
             frontLeft.SteerMotorGearRatio,
             frontLeft.CouplingGearRatio,
-            List.of(
-                location(frontLeft), location(frontRight), location(backLeft), location(backRight)),
-            5.21, // 驾驶限速，独立于轮组物理极速。
+            locations,
+            /* maxVelocity= */ 5.21, // 驾驶限速，独立于轮组物理极速。
             frontLeft.SpeedAt12Volts,
-            12.22,
-            1.2,
+            /* maxOmega= */ 12.22,
+            /* friction= */ 1.2,
             frontLeft.SlipCurrent,
-            12,
-            false,
-            true));
+            /* maxSteerRate= */ 12,
+            /* canFd= */ false,
+            /* proLicensed= */ true);
+    return new DriveConfig(id, "test-chassis-20261220", model);
   }
 
   void checkVehicle(Mode mode) {

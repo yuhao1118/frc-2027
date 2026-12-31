@@ -174,23 +174,17 @@ class RobotContainerTest {
     var lightsConfig = LightsConfig.combatA();
     var lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);
 
-    container =
-        new RobotContainer(
-            poseState,
-            new RobotContainer.Modules(
-                drive,
-                controls,
-                vision,
-                obstacles,
-                layout.definition(),
-                grid,
-                field,
-                elevator,
-                lights,
-                power,
-                powerState,
-                null,
-                null));
+    var modules =
+        new RobotContainer.Modules(
+            drive,
+            controls,
+            vision,
+            elevator,
+            lights,
+            power,
+            /* limitWriter= */ null,
+            /* hardware= */ null);
+    container = new RobotContainer(modules, poseState, powerState, obstacles, layout, grid);
     setMode(RobotMode.TELEOPERATED, true);
   }
 

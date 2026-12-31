@@ -10,7 +10,7 @@ import ctre.PhoenixSwerve.Mount;
 import ctre.PhoenixSwerve.Wheel;
 import frc.robot.generated.TunerConstants6766;
 import frc.robot.subsystems.drive.DriveIOSim;
-import frc.robot.subsystems.elevator.ElevatorConfig;
+import frc.robot.subsystems.elevator.ElevatorConfig.Mechanics;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,11 +58,11 @@ public final class MotorWiring {
     }
   }
 
-  public static PhoenixElevator elevator(ElevatorIOSim.Ports ports, ElevatorConfig config) {
+  public static PhoenixElevator elevator(ElevatorIOSim.Ports ports, Mechanics mechanics) {
     ports.leader().Orientation = ChassisReference.Clockwise_Positive;
     ports.follower().Orientation = ChassisReference.CounterClockwise_Positive;
 
-    if (!config.motorModel().equals("KrakenX60Foc") || config.motorCount() != 2) {
+    if (!mechanics.motorModel().equals("KrakenX60Foc") || mechanics.motorCount() != 2) {
       throw new IllegalArgumentException("本车电梯需要两台 Kraken X60 FOC");
     }
 
@@ -70,20 +70,20 @@ public final class MotorWiring {
     kraken(ports.follower());
     var model =
         new ElevatorSim(
-            DCMotor.getKrakenX60Foc(config.motorCount()),
-            config.gearing(),
-            config.carriageMassKg(),
-            config.spoolRadiusMeters(),
-            config.minMeters(),
-            config.maxMeters(),
-            config.gravity(),
+            DCMotor.getKrakenX60Foc(mechanics.motorCount()),
+            mechanics.gearing(),
+            mechanics.carriageMassKg(),
+            mechanics.spoolRadiusMeters(),
+            mechanics.minMeters(),
+            mechanics.maxMeters(),
+            mechanics.gravity(),
             .60);
 
     return new PhoenixElevator(
         ports.leader(),
         ports.follower(),
         model,
-        config.gearing() / config.metersPerMechRotation(),
+        mechanics.gearing() / mechanics.metersPerMechRotation(),
         .30);
   }
 }

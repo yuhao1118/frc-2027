@@ -2,6 +2,7 @@
 // 机器人开始读输入前向 HAL 发布同一批电压和电流，不重复采样。
 package combata.installation;
 
+import combata.world.WorldOptions;
 import ctre.PhoenixLoads;
 import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
@@ -37,14 +38,13 @@ public final class OnboardPower implements AutoCloseable {
 
   public OnboardPower(
       int address,
-      String model,
-      String condition,
+      WorldOptions options,
       DriveIOSim.Ports drive,
       ElevatorIOSim.Ports lift,
       double period) {
     double auxiliary = 5;
 
-    if (model.equals("wpilib")) {
+    if (options.battery().equals("wpilib")) {
       spec = null;
       battery = null;
       initialCharge = -1;
@@ -56,13 +56,13 @@ public final class OnboardPower implements AutoCloseable {
     } else {
       double resistance = .015;
 
-      if (condition.equals("weak")) {
+      if (options.condition().equals("weak")) {
         resistance = .020;
       }
 
       spec = Spec.agm(resistance);
 
-      if (condition.equals("partial")) {
+      if (options.condition().equals("partial")) {
         initialCharge = .5;
       } else {
         initialCharge = 1;
