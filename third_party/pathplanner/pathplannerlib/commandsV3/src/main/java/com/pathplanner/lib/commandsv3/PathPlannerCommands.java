@@ -11,6 +11,7 @@ import com.pathplanner.lib.pathfinding.Pathfinding;
 import java.io.IOException;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.wpilib.command3.Command;
@@ -66,6 +67,27 @@ public final class PathPlannerCommands {
       PathConstraints constraints,
       EndTolerance tolerance,
       Consumer<MotionResult> onResult) {
+    Objects.requireNonNull(constraints, "constraints");
+    Pathfinding.ensureInitialized();
+    return motion(
+        "Pathfind to pose", () -> drive.pathfind(target, constraints, tolerance), onResult);
+  }
+
+  /** Pathfinds to a live field pose, stopping on arrival or loss of the target. */
+  public Command pathfindToPose(Supplier<Optional<Pose2d>> target, PathConstraints constraints) {
+    return pathfindToPose(target, constraints, null, null);
+  }
+
+  /**
+   * Samples the target once per tick. Losing it interrupts the motion. The result describes the
+   * last request. No result is reported if there was never a target.
+   */
+  public Command pathfindToPose(
+      Supplier<Optional<Pose2d>> target,
+      PathConstraints constraints,
+      EndTolerance tolerance,
+      Consumer<MotionResult> onResult) {
+    Objects.requireNonNull(target, "target");
     Objects.requireNonNull(constraints, "constraints");
     Pathfinding.ensureInitialized();
     return motion(

@@ -398,6 +398,20 @@ public final class SwerveDriveConfig {
     return motion;
   }
 
+  /**
+   * Samples an absolute field pose once per tick until arrival. An empty sample stops the motion.
+   * Before the first target there is no result, otherwise losing the target interrupts the run.
+   */
+  public Motion pathfind(
+      Supplier<Optional<Pose2d>> target, PathConstraints constraints, EndTolerance tolerance) {
+    Objects.requireNonNull(target, "target");
+    Objects.requireNonNull(constraints, "constraints");
+    var motion = new Motion(name -> false, new PathEvents(name -> {}));
+    motion.liveRequest =
+        () -> target.get().map(goal -> new Motion.PathfindingRequest(goal, constraints, tolerance));
+    return motion;
+  }
+
   /** Pathfinds to the transformed root, then follows the supplied graph. */
   public Motion pathfindThenFollow(
       PathPlannerPath path,
@@ -448,6 +462,7 @@ public final class SwerveDriveConfig {
         Pose2d goal, PathConstraints constraints, EndTolerance tolerance) {}
 
     private PathfindingRequest pathfinding;
+    private Supplier<Optional<PathfindingRequest>> liveRequest;
     private Pose2d reachedGoal;
     private PathPlannerPath continuation;
     private MotionResult.Status status;
@@ -481,11 +496,16 @@ public final class SwerveDriveConfig {
 
     private void startPathfinding(
         Pose2d goal, PathConstraints constraints, EndTolerance tolerance) {
-      pathfinding =
+      startPathfinding(
           new PathfindingRequest(
-              Objects.requireNonNull(goal), Objects.requireNonNull(constraints), tolerance);
-      Pathfinding.setStartPosition(pose.get().getTranslation());
-      Pathfinding.setGoalPosition(goal.getTranslation());
+              Objects.requireNonNull(goal), Objects.requireNonNull(constraints), tolerance),
+          pose.get());
+    }
+
+    private void startPathfinding(PathfindingRequest request, Pose2d measuredPose) {
+      pathfinding = request;
+      Pathfinding.setStartPosition(measuredPose.getTranslation());
+      Pathfinding.setGoalPosition(request.goal().getTranslation());
     }
 
     /** Updates the planner, computes a constrained four-module setpoint and emits it. */
@@ -495,6 +515,27 @@ public final class SwerveDriveConfig {
       }
       var measuredPose = pose.get();
       var measuredSpeeds = speeds.get();
+      PathFollower prior = null;
+      if (liveRequest != null) {
+        Optional<PathfindingRequest> next;
+        try {
+          next = liveRequest.get();
+        } catch (RuntimeException e) {
+          stop();
+          throw e;
+        }
+        if (next.isEmpty()) {
+          stop();
+          return;
+        }
+        if (!next.get().equals(pathfinding)) {
+          // Never drive or report the old endpoint if the replacement is pending or unreachable.
+          prior = follower;
+          if (prior != null) prior.stop();
+          follower = null;
+          startPathfinding(next.get(), measuredPose);
+        }
+      }
       // Retain the request for the result while the authored continuation runs.
       var planner = pathfinding != null && reachedGoal == null ? Pathfinding.getPathfinder() : null;
       if (planner != null && planner.isNewPathAvailable()) {
@@ -514,7 +555,10 @@ public final class SwerveDriveConfig {
           stop();
           return;
         }
-        if (route != active) startFollower(route, measuredPose, measuredSpeeds);
+        if (route != active) {
+          startFollower(route, measuredPose, measuredSpeeds);
+          if (prior != null) follower.continueRotationFrom(prior);
+        }
       }
       if (follower == null) {
         holdStill();

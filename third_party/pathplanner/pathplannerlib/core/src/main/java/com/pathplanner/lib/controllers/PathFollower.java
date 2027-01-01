@@ -361,6 +361,12 @@ public final class PathFollower {
     }
   }
 
+  /** Preserve angular progress when a moving goal replaces the route on consecutive ticks. */
+  public void continueRotationFrom(PathFollower previous) {
+    rotationController.reset(previous.rotationController.getSetpoint());
+    previousOmega = previous.previousOmega;
+  }
+
   /** Ends targeting and releases any held waypoint events. Safe to call after completion. */
   public void stop() {
     finished = true;

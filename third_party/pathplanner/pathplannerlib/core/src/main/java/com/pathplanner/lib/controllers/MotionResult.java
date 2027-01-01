@@ -9,7 +9,7 @@ import org.wpilib.math.geometry.Pose2d;
  * status covers the whole run and the poses describe the approach in field coordinates.
  *
  * @param status How the run ended
- * @param requestedGoal Original target, including any alliance flip of an authored path
+ * @param requestedGoal Last requested target, including any alliance flip of an authored path
  * @param resolvedGoal Last planned endpoint, which may differ from a blocked goal. Empty if no
  *     endpoint was determined. Its presence alone does not imply arrival.
  */
