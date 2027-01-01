@@ -2,8 +2,8 @@
 
 MacBook Air 上，两项 `practice-cycle` 整车验收均通过。移动 A 球后，车停在新退距点附近，电梯完成一次升降。撤去 A 而保留 B 后，车在收到第一帧失配观测时撤销驱动，全程没有机构请求。**远程导航仍有约 10–12 cm 全场定位偏差**，练习验证的是进入搜索范围后的相对跟踪。
 
-- 分支 `codex/game-piece-pickup`，基线 [b92e2b8](https://github.com/yuhao1118/frc-2027/commit/b92e2b80614ed6cec9890e1944227de3a07d6b7e) 含 #52。两份最终源日志和同版回放的 GitSHA 均为 `b21a522`，工作树已提交。后续仅更新文档。
-- macOS 27.3 arm64、Temurin 25.0.4.1、Gradle 9.4.1、MuJoCo 3.11.0。Air 端构建及验收命令累计约 202 秒，含环境预编译 6 秒、首次两场 43 和 17 秒、普通构建 103 秒、修正后两场 14 和 17 秒、回放 3 秒。另有日志提取与人工审查时间。云端尝试单列。
+- 分支 `codex/game-piece-pickup`，基线 [b92e2b8](https://github.com/yuhao1118/frc-2027/commit/b92e2b80614ed6cec9890e1944227de3a07d6b7e) 含 #52。两份通过的整车源日志和首次同版回放均为 `b21a522`。评审后的代码 `15e0019` 复用这两份源日志重算。各次运行工作树均已提交。
+- macOS 27.3 arm64、Temurin 25.0.4.1、Gradle 9.4.1、MuJoCo 3.11.0。Air 首轮构建及验收命令累计约 202 秒，含环境预编译 6 秒、首次两场 43 和 17 秒、普通构建 103 秒、修正后两场 14 和 17 秒、回放 3 秒。接口评审后增加 46 秒，合计约 248 秒。另有日志提取与人工审查时间。云端尝试单列。
 - [复现步骤](test-plan.md)使用模拟驾驶站，训练场、蓝方、默认起点、种子 6766，选择已有 Auto，设备预热后启用。两个工况均从 (3.259, 0.0215) 出发。以下坐标以米计，时刻为源日志秒数。
 
 ## 整车证据
@@ -51,6 +51,13 @@ unset AKIT_LOG_PATH HALSIM_EXTENSIONS
 
 - `./gradlew --max-workers=2 :spotlessJavaApply build :simChecks -PtestTier=required -Pspecial=drive,course,vision,state,pieces,mechanism,world --continue` 通过。普通测试 313、物理库 53、驾驶站输入 8，共 374 项，零跳过。覆盖两台类别 0 镜头独立分流、车载挂点随车、地面组保持与清空、命令复用和定点保持。
 - 以 T1 的 `source.wpilog` 设置 `AKIT_LOG_PATH` 后单独执行 `./gradlew --max-workers=2 run`，按[查询工具](../../scripts/wpilog_query.py)的 `replay-compare` 对照。131 对中 130 对一致，含 98 次球组、193 次曝光时间、22 次锁定、6 个实际目标、驾驶和业务输出。仅 Console 有 2/11 条不同，另有 11 条未配对。单边字段 234 项，含仿真 223、提示 8、Logger 2 和 MapFile 1。回放 1148 拍，源日志 1149 拍，尾部少约 9.8 ms，位于禁用后。
+
+### 评审后的两份源日志回归
+
+`15e0019` 将地面观测改为 `GamePieceState.GroundObservation`。相机有一个可选的 `ObjectDetection`，由用途和标定组成，保持原五项 `Detection` 的日志布局。由训练场配置提供 `fuel` 分组和原相机日志键。直接对位从 `Supplier<Optional<Pose2d>>` 取场地目标，`track` 选择动态来源，`withFinishAtGoal` 独立配置业务许可。默认到位继续保持。本次未改 `PathfindToPose`。
+
+- 将两份原始日志分别复制到独立目录，核对 SHA-256，再按上述 REPLAY 入口重算，合计约 6 秒。两次都是 131 对中仅 Console 有差异，均有 234 项单边字段。T1 的 98 条道具组、22 次锁定更新、6 个控制点和两次升降请求完整配对。T2 的 54 条道具组、唯一控制点、失配停车以及机构空闲与原日志一致。两份回放各少禁用后末拍。没有重新运行物理场景。
+- 定向检查先用 19 秒验证 34 项。最终 `spotlessJavaCheck`、`simtestClasses`、35 项回归用时约 21 秒。覆盖 `DriveAssistTest`、`ObjectDetectorTest`、`GamePieceStateTest`、`MixedVisionTest`、`VisionTagInputsTest`。原 PR 的 CI 在 `DriveIOSimTest.asynchronousSupplyProfilesPreserveSlipCurrentAndSteering` 未同时取得限流回执与里程计。将它纳入末次定向检查，Air 通过。未更改该测试、限流或物理逻辑。
 
 ## 首次失败和判据修正
 
