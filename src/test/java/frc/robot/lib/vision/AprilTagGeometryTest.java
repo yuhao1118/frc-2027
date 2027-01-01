@@ -69,4 +69,25 @@ class AprilTagGeometryTest {
     assertEquals(.2, new AprilTagNoise(.1, .01, .1, .01).xyStdDev(far), 1e-9);
     assertThrows(IllegalArgumentException.class, () -> new AprilTagNoise(0, .01, .1, .01));
   }
+
+  @Tag("vision")
+  @Test
+  void capsOnlyNearLowAmbiguitySingleTagTranslation() {
+    var noise = new AprilTagNoise(.05, .03, .15, .05);
+    var assisted = AprilTagSolution.solved(Pose3d.ZERO, 1, 3, .10, HeadingSource.ASSISTED);
+    var single = AprilTagSolution.solved(Pose3d.ZERO, 1, 2, 0, HeadingSource.SINGLE_TAG);
+    var distant = AprilTagSolution.solved(Pose3d.ZERO, 1, 3.1, .05, HeadingSource.ASSISTED);
+    var ambiguous = AprilTagSolution.solved(Pose3d.ZERO, 1, 2, .11, HeadingSource.SINGLE_TAG);
+    var unknown = AprilTagSolution.solved(Pose3d.ZERO, 1, 2, -1, HeadingSource.ASSISTED);
+    var multi = AprilTagSolution.solved(Pose3d.ZERO, 2, 2, 0, HeadingSource.MULTI_TAG);
+
+    assertEquals(.04, noise.xyStdDev(assisted));
+    assertEquals(.04, noise.xyStdDev(single));
+    assertEquals(.06, new AprilTagNoise(.05, .06, .15, .05).xyStdDev(assisted));
+    assertEquals(.6, noise.yawStdDev(single), 1e-9);
+    assertEquals(.4805, noise.xyStdDev(distant), 1e-9);
+    assertEquals(.2, noise.xyStdDev(ambiguous), 1e-9);
+    assertEquals(.2, noise.xyStdDev(unknown), 1e-9);
+    assertEquals(.1, noise.xyStdDev(multi), 1e-9);
+  }
 }
