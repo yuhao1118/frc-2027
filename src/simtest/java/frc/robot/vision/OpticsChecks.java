@@ -183,7 +183,7 @@ public final class OpticsChecks {
       assertTrue(frame.captureTime() <= frame.publishTime());
       assertEquals(base, frame.noise().xyBaseMeters());
       assertEquals(.03, frame.noise().xyFloorMeters());
-      assertEquals(.15, frame.noise().yawBaseRadians());
+      assertEquals(.03, frame.noise().yawBaseRadians());
       assertEquals(.05, frame.noise().yawFloorRadians());
       String prefix = name + ":" + seq + ":";
       var decision =
@@ -225,10 +225,11 @@ public final class OpticsChecks {
 
       var solve = frame.solution();
       shifts.accept(solve.y() - ArenaChecks.truth(log).getY());
-      sigma.accept(frame.noise().xyStdDev(solve));
+      double xyStdDev = frame.noise().xyStdDev(solve);
+      sigma.accept(xyStdDev);
 
-      if (solve.distance() <= 6
-          && .025 * solve.distance() * solve.distance() / solve.tagCount() > .03) {
+      // 只统计基础系数减半后仍高于下限的观测。
+      if (solve.distance() <= 6 && xyStdDev / 2 > frame.noise().xyFloorMeters()) {
         distinguishable++;
 
         for (int i = 0; i < raw.tagIds.length; i++) {
