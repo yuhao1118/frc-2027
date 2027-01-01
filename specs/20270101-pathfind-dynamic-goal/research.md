@@ -1,7 +1,7 @@
 # 选择依据
 
 - [上游 404adf9b](https://github.com/mjansen4857/pathplanner/tree/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib) 对应项目的 dev-1437。Core 的 `GridPathfinder.setGoalPosition` 设置待更新标志，`getPathUpdate` 入参另含朝向。只改网格位置会留下旧朝向和旧请求。选择在 Motion 里更新完整请求，继续使用原有规划器和 Commands v3 的退出回调。
-- [本项目 b92e2b8](https://github.com/yuhao1118/frc-2027/tree/b92e2b80614ed6cec9890e1944227de3a07d6b7e) 每拍调度前已将障碍交给同一个同步搜索器。无需新线程或策略接口。[直驱提案](https://github.com/yuhao1118/frc-2027/pull/53) 的 `track` 提供相同的输入形式，两者没有编译依赖。
+- [本项目 5651f5a](https://github.com/yuhao1118/frc-2027/tree/5651f5a54bd55280a0e7c5d1c07b53f2329acd98) 每拍调度前已将障碍交给同一个同步搜索器。无需新线程或策略接口。沿用 [PR 50](https://github.com/yuhao1118/frc-2027/pull/50) 的链式配置和 [PR 53](https://github.com/yuhao1118/frc-2027/pull/53) 的目标来源。两条命令独立处理保持或退出。
 - 沿用[已有三队源码核对](../20261230-native-pathplanner/research.md)中的分工。254 的 `PathfindingAutoAlignCommand` 由任务选择接入方式，1678 的 `AutoHelpers` 延迟取目标，2910 的 `AutoFactory.followThenScore` 独立检查机构条件。本次在启动后还要持续读取目标，旧版 API 不能直接替代。
 
 | 接法 | 维护成本 |

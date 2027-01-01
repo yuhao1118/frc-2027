@@ -101,7 +101,7 @@ config 整体 `Rz90*Rx90`（raw Y 向上 → robot 坐标），component `zeroed
 
 ## 道具可视化（GamePieces 字段）
 
-当前[装配](../../src/main/java/frc/robot/RobotContainer.java)没有注册道具来源，默认日志里找不到这些键。接入来源后，`GamePieceState` 发布 field-relative `Pose3d[]` 到 `RobotState/GamePieces/<key>`（如 `RobotState/GamePieces/coral`、`RobotState/GamePieces/algae`、`RobotState/GamePieces/fuel`）。道具是场地坐标，AS 不做父变换——robot→field 由 Java 侧用 `poseState::getPose` 完成。坐标约定见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「道具可视化坐标」。
+默认没有道具来源。训练场 `practice-cycle` 在 `pickup` 和 `pickup-lost` 工况发布 `RobotState/GamePieces/fuel`，由曝光时的相机位姿求出球心。挂点来源仍按当前车姿计算。两者均已是场地坐标，直接显示 `Pose3d[]`。坐标约定见 [坐标、时间与配置](../../docs/reference/coordinates-config.md) 的「道具可视化坐标」。
 
 1. 在 3D Field 中选官方 field（2025 field 含 Coral/Algae 模型、2026 field 含 Fuel 模型）；同页多类型用 2025 field，同类多件用 2026 field。
 2. 在 Poses 区域拖入 `RobotState/GamePieces/<key>` 日志字段（如 `RobotState/GamePieces/coral`）。

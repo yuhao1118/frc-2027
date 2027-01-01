@@ -74,12 +74,13 @@ public final class ControlBindings {
     if (robot.pathPlanner().grid().ready()) {
       controls.enablePathfind();
       var goal = FieldConstants.goal(robot.fieldDefinition());
-      var path =
-          new PathfindToPose(robot.pathPlanner(), goal, robot.now())
+      var navigation =
+          new PathfindToPose(robot.pathPlanner())
+              .withGoalPose(goal)
               .logAs(PracticeNavigateToGoalOpMode.NAME)
               .onlyWhile(() -> robot.alliance().isPresent())
               .withManualOverride(controls::manualOverride);
-      new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
+      new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(navigation);
     }
   }
 
@@ -123,7 +124,8 @@ public final class ControlBindings {
                 coroutine.await(WithLights.decorate(alongLine, lights, task));
               } else {
                 var alignToPose =
-                    new DirectDriveToPose(robot.pathPlanner(), target, robot.now())
+                    new DirectDriveToPose(robot.pathPlanner(), robot.now())
+                        .withGoalPose(target)
                         .withApproachMeters(FieldConstants.APPROACH_METERS)
                         .withManualOverride(controls::manualOverride);
                 var task = lights.alignAssistTask("assist-pose", alignToPose::atGoal);

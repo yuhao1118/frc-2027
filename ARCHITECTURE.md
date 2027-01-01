@@ -16,9 +16,11 @@ flowchart LR
     I -->|轮组与 IMU| D[Drive 位姿估计器]
     I -->|相机帧| V[Vision]
     V -->|AprilTagDetector 合格观测| D
-    V -->|车辆检测帧| RD[RobotDetector]
+    V -->|物体检测帧| RD[ObjectDetector]
     P -->|曝光位姿| RD
-    RD --> OS[ObstacleState]
+    RD -->|车辆| OS[ObstacleState]
+    RD -->|地面球心| GS[GamePieceState]
+    GS --> PC[PracticeCycleOpMode]
     OS -->|每拍更新| PP[PathPlannerBridge]
     PP -->|动态占用| GP[GridPathfinder]
     GP --> C
@@ -110,13 +112,13 @@ REAL/SIM 每台电机用一个 `TalonFXPower` 采集电气读数、检测复位�
 
 底盘独占 IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。`Vision.updateInputs()` 先让 `AprilTagDetector` 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
 
-`Vision` 在两次检测之间调用一次 `Drive.publishState()`，将当前估计与只读采样方法交给 `PoseState.accept`。随后 `RobotDetector.update` 用 `PoseState.getPoseAt` 查询曝光时刻，按相机外参和测距结果发布 [ObstacleState](src/main/java/frc/robot/robotstate/ObstacleState.java)。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
+`Vision` 在两次检测之间调用一次 `Drive.publishState()`，将当前估计与只读采样方法交给 `PoseState.accept`。随后 `ObjectDetector.update` 用 `PoseState.getPoseAt` 查询曝光时刻，按相机外参和测距结果发布 [ObstacleState](src/main/java/frc/robot/robotstate/ObstacleState.java)。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
 
 CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json`/`swerve-b.json` → `TunerConstants6766`/`TunerConstants12429`，A/B 同型，B 复用 A 同型基线非 B 实测）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 SIM 模型使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM 从 CombatA 派生轮组参数，REPLAY 使用空 IO 不创建设备。路线与实际交接条件由对应的 OpMode 定义。
 
 ### 显示状态
 
-`afterScheduler` 先更新 `RobotComponentState`，再更新 `GamePieceState`。前者用已记录的电梯高度计算机器人坐标下的组件位姿，由 AdvantageScope 的机器人主体带动。后者把挂点上的道具转到场地坐标，机身位姿只乘一次。当前容器没有注册道具来源，回放从已记录输入重算，不运行 Sim IO。
+`afterScheduler` 先更新 `RobotComponentState`，再更新 `GamePieceState`。前者用已记录的电梯高度计算机器人坐标下的组件位姿，由 AdvantageScope 的机器人主体带动。后者把挂点上的道具转到场地坐标，机身位姿只乘一次。地面道具另由 `beforeScheduler` 在调度前交给 `GamePieceState.acceptGround`，按曝光位姿求出场地球心后不再随车变换。回放由记录输入重算。
 
 详见[坐标与来源](docs/reference/coordinates-config.md)、[状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)和[仪表盘绑定](dashboards/advantagescope/README.md)。根图随后发布请求状态，`HealthState` 最后更新驾驶端摘要，控制逻辑不依赖这份显示结果。底盘和电梯从本周期已记录的输入提供[启动限流故障](docs/reference/logging.md#启动限流故障)，与运动故障一同显示，无需再次访问 CAN。
 
@@ -132,7 +134,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 每次调度前，`PathPlannerBridge` 从 `ObstacleState` 读取最新车心，按两车尺寸和余量扩成矩形，调用本场唯一的 `GridPathfinder.setDynamicObstacles`。空快照撤销动态层。命令退出不会清图。所有通行查询和起步检查使用同一份栅格。
 
-1. [单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 调用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。`GridPathfinder` 的搜索结果是有序路径。目标被占时，原请求和本次落点分别记录。业务也可以用 `PathfindToPose.track` 传入 State 的位姿查询。原生 Motion 在主线程每拍采样一次，终点变化与当拍障碍更新共用一次选路。
+1. [单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 调用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。`GridPathfinder` 的搜索结果是有序路径。目标被占时，原请求和本次落点分别记录。寻路和直驱都用 `withGoalPose(pose)` 或 `withGoalPose(state::target)`。直驱达到实测容差后持续保持，寻路确认停稳后结束。原生 Motion 在主线程每拍采样一次，终点变化与当拍障碍更新共用一次选路。
 2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 选定位姿和交接距离，速度沿用本车约束。[FollowPath](src/main/java/frc/robot/commands/drive/FollowPath.java) 把点列传给 `PathPlannerPath.fromWaypoints`，已有净空时一次调用 `followPath`。三桩实际选择 [PathfindThenFollowPath](src/main/java/frc/robot/commands/drive/PathfindThenFollowPath.java)，只寻路到首点，再跟随同一份点列。任务作者要确认通道净空。
 3. 三种命令都要在原生跟随器完成后等实测位置、朝向和速度连续达标，退出时停车。[升降示例](src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 再核对原工位和本次机构请求，决定是否继续。
 

@@ -260,7 +260,10 @@ record SimScenario(
         throw new IllegalArgumentException("视觉绕行仅用于 pathfind-auto");
       }
       boolean cycle =
-          options.condition().equals("cancel") || options.condition().equals("settling");
+          options.condition().equals("cancel")
+              || options.condition().equals("settling")
+              || options.condition().equals("pickup")
+              || options.condition().equals("pickup-lost");
       if (cycle != name.equals("pathfind-cycle")) {
         throw new IllegalArgumentException("场景与工况不匹配 " + name + " / " + options.condition());
       }

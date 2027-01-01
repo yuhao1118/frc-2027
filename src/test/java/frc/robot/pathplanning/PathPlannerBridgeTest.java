@@ -37,7 +37,8 @@ class PathPlannerBridgeTest {
                   state,
                   new ObstacleState(),
                   FieldDefinition.PRACTICE.loadField(),
-                  FieldNavigationGrid.unavailable("test"))) {
+                  FieldNavigationGrid.unavailable("test"),
+                  () -> 0)) {
         assertDoesNotThrow(paths::updateDynamicObstacles);
         assertSame(drive, paths.drive());
         assertSame(state, paths.poseState());

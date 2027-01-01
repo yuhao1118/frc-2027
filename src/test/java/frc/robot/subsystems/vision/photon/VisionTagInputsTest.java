@@ -10,6 +10,7 @@ import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionConfig.Backend;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionConfig.Detection;
+import frc.robot.subsystems.vision.VisionConfig.Target;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionIOGroup;
 import frc.robot.subsystems.vision.VisionIOInputsAutoLogged;
@@ -86,7 +87,7 @@ class VisionTagInputsTest {
                 Backend.PHOTONVISION,
                 "objects",
                 new Transform3d(.25, 0, .5, Rotation3d.ZERO))
-            .withRobotDetection(new Detection(0, .5, .1143, 1, 5));
+            .withDetection(Target.ROBOT, new Detection(0, .5, .1143, 1, 5));
     try (var nt = NetworkTableInstance.create()) {
       var tags = new CameraQueue(nt, "tag-front");
       var objects = new CameraQueue(nt, "objects");

@@ -175,9 +175,10 @@ public final class RobotContainer implements AutoCloseable {
     this.robotComponentState = new RobotComponentState(elevator::positionMeters);
 
     // 机构道具来源在此装配。
-    this.gamePieceState = new GamePieceState(poseState, List.of());
+    this.gamePieceState = new GamePieceState(poseState, List.of(), VisionConfig.GAME_PIECE_KEY);
 
-    pathPlanner = new PathPlannerBridge(drive, poseState, modules.obstacles, layout.field(), grid);
+    pathPlanner =
+        new PathPlannerBridge(drive, poseState, modules.obstacles, layout.field(), grid, now());
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(this);
@@ -225,8 +226,8 @@ public final class RobotContainer implements AutoCloseable {
       if (mode == Mode.SIM) {
         modules.hardware = loadSimHardware();
         modules.hardware.connect(
-            ((DriveIOSim) chassis.io()).ports(),
-            ((ElevatorIOSim) lift.io()).ports(),
+            chassis.ports().orElseThrow(),
+            lift.ports().orElseThrow(),
             cameras.ports(),
             PowerAssembly.simulatedAddress(),
             layout.field());
@@ -250,6 +251,10 @@ public final class RobotContainer implements AutoCloseable {
   /** 位姿状态：位姿、速度和定位健康状态从这里读。 */
   public PoseState poseState() {
     return poseState;
+  }
+
+  public GamePieceState gamePieceState() {
+    return gamePieceState;
   }
 
   public HealthState healthState() {
@@ -301,7 +306,7 @@ public final class RobotContainer implements AutoCloseable {
 
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
-    vision.updateInputs();
+    vision.updateInputs().ifPresent(gamePieceState::acceptGround);
 
     // 先用本拍观测更新全场占用，再调度命令。
     pathPlanner.updateDynamicObstacles();
@@ -316,7 +321,7 @@ public final class RobotContainer implements AutoCloseable {
     drive.writeOutputs();
     elevator.writeOutputs();
 
-    // 持久灯效续租在 Lights.render 内部完成；机器人组件和道具状态在末端更新。
+    // 持久灯效续租在 Lights.render 内部完成；机器人组件和车载挂点在末端更新。
     lights.render();
     robotComponentState.update();
     gamePieceState.update();
