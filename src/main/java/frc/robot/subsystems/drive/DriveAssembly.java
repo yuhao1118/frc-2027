@@ -12,12 +12,13 @@ import frc.robot.generated.TunerConstants6766;
 import frc.robot.lib.hardware.ctre.TalonFXLimitWriter;
 import frc.robot.robotstate.PoseState;
 import frc.robot.robotstate.PowerState;
+import java.util.Optional;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.system.Timer;
 
 /** 底盘装配：模式决定 IO，位姿估计器随 Drive 创建，估计状态发布到传入的 PoseState。 */
 public final class DriveAssembly {
-  public record Built(Drive drive, DriveIO io) {}
+  public record Built(Drive drive, Optional<DriveIOSim.Ports> ports) {}
 
   private DriveAssembly() {}
 
@@ -27,9 +28,14 @@ public final class DriveAssembly {
       PoseState poseState,
       PowerState powerState,
       TalonFXLimitWriter limitWriter) {
+    Optional<DriveIOSim.Ports> ports = Optional.empty();
     DriveIO io =
         switch (mode) {
-          case SIM -> new DriveIOSim(config, limitWriter);
+          case SIM -> {
+            var sim = new DriveIOSim(config, limitWriter);
+            ports = Optional.of(sim.ports());
+            yield sim;
+          }
           case REPLAY -> new DriveIO() {};
           case COMBAT_A ->
               new DriveIOPhoenix(
@@ -47,7 +53,7 @@ public final class DriveAssembly {
 
     var drive =
         new Drive(io, config, RobotState::isDisabled, Timer::getTimestamp, poseState, powerState);
-    return new Built(drive, io);
+    return new Built(drive, ports);
   }
 
   static SwerveModuleConstants<?, ?, ?>[] modules(Mode mode, DriveConfig config) {

@@ -74,12 +74,13 @@ public final class ControlBindings {
     if (robot.pathPlanner().grid().ready()) {
       controls.enablePathfind();
       var goal = FieldConstants.goal(robot.fieldDefinition());
-      var path =
-          new PathfindToPose(robot.pathPlanner(), goal, robot.now())
+      var navigation =
+          new PathfindToPose(robot.pathPlanner())
+              .withGoalPose(goal)
               .logAs(PracticeNavigateToGoalOpMode.NAME)
               .onlyWhile(() -> robot.alliance().isPresent())
               .withManualOverride(controls::manualOverride);
-      new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(path);
+      new Trigger(() -> controls.assist() == Assist.PATHFIND).whileTrue(navigation);
     }
   }
 

@@ -24,7 +24,8 @@ public final class PracticeCycleOpMode extends RobotOpMode {
   public static final String NAME = "practice-cycle";
   private final Pose2d station = FieldConstants.goal(container.fieldDefinition());
   private final PathfindToPose navigation =
-      new PathfindToPose(container.pathPlanner(), station, container.now())
+      new PathfindToPose(container.pathPlanner())
+          .withGoalPose(station)
           .logAs(NAME)
           .onlyWhile(
               () -> canRunCycle() && container.superstructure().unavailableReason().equals("NONE"));

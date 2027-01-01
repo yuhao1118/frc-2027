@@ -1,6 +1,6 @@
 # 上层流程规则
 
-本文件是 `superstructure/` 的模块规则：上层流程由哪些文件组成、状态和转移怎么写、每周期怎么运行。机构的规则见[子系统 AGENTS](../subsystems/AGENTS.md)，写法见代码模板（[机构](../../../../../../docs/reference/templates/Mechanism.java.template) · [根图](../../../../../../docs/reference/templates/RootGraph.java.template)）。
+本文件是 `superstructure/` 的模块规则：上层流程由哪些文件组成、状态和转移怎么写、每周期怎么运行。机构的规则见[子系统 AGENTS](../subsystems/AGENTS.md)，写法见代码模板（[机构](../../../../../../docs/reference/module-template.md) · [根图](../../../../../../docs/reference/superstructure-template.md)）。
 
 ## 组件表
 

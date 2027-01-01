@@ -19,7 +19,7 @@
 
 RobotContainer 是纯组合根：生产入口 `RobotContainer.create` 按运行模式调用各模块的 Assembly，唯一的构造器接收装配好的模块（`RobotContainer.Modules`），负责连接数据流、周期入口与关闭协调；测试用替身 IO 建好模块后走同一个构造器，不另写连接逻辑。手柄绑定在 `controls/ControlBindings`，`RobotContainer.create` 将底盘能力和地图交给规划器，练习编排在 `opmode/auto/`，常驻灯效效果在 `Lights`，上层流程的根图在 `superstructure/Superstructure`。跨模块能力通过接口或供应者注入；机构 IO 不读取底盘、按钮或全局容器。
 
-机构向上层流程提供基础命令和状态查询。基础命令用 `Mechanism.run(...)` 创建并声明占用本机构，每周期怎么动、何时到位、何时超时、何时出故障都写在命令里（例如去某个位置、保持、停止）；状态查询只提供上层流程要读的（例如是否出故障、位置读数），判断写在机构里。带时间的判断（例如稳定一段时间才算到位、运动超时）用 WPILib 现成的 `Debouncer`、`Timer`，不自己计时。写法见 [Mechanism.java.template](../../../../../../docs/reference/templates/Mechanism.java.template)。
+机构向上层流程提供基础命令和状态查询。基础命令用 `Mechanism.run(...)` 创建并声明占用本机构，每周期怎么动、何时到位、何时超时、何时出故障都写在命令里（例如去某个位置、保持、停止）；状态查询只提供上层流程要读的（例如是否出故障、位置读数），判断写在机构里。带时间的判断（例如稳定一段时间才算到位、运动超时）用 WPILib 现成的 `Debouncer`、`Timer`，不自己计时。写法见 [机构模板](../../../../../../docs/reference/module-template.md)。
 
 行程两端有硬限位的机构，上电后先复位，位置读数才可信。判定、计时和写入零点的逻辑在 `lib/hardware/reset/` 的复位类里，不依赖电机厂商，机构不用重复实现。机构按设计选一种复位，真实 IO 实现 `PositionReset.Device`（输出电压、写入位置、读位置速度电流，用机构单位）并持有一个复位对象，在输入里报告 `initialized` 和 `resetTimedOut`；电机怎么接线留在 IO 里。复位由机构的基础命令每个周期推进，复位完成前不下发目标；复位超时按故障处理。
 
