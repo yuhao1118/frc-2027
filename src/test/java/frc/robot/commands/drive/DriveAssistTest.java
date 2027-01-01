@@ -489,6 +489,40 @@ class DriveAssistTest {
   }
 
   @Test
+  void smallGoalChangesOutsideStopToleranceRestartTracking() {
+    var io = new FakeDriveIO();
+    var state = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, state);
+        var paths = alignment(drive, state)) {
+      tick(drive);
+      drive.resetPose(Pose2d.ZERO);
+      var goal = new AtomicReference<>(Pose2d.ZERO);
+      var track =
+          new DirectDriveToPose(paths, Timer::getTimestamp)
+              .withGoalPose(() -> Optional.of(goal.get()))
+              .withStopTolerance(new EndTolerance(.01, Math.toRadians(.2)));
+      scheduleAndTick(drive, track);
+      runUntilFinished(drive, track, 20);
+      assertTrue(track.atGoal());
+      goal.set(new Pose2d(.015, 0, Rotation2d.ZERO));
+      tick(drive);
+      assertFalse(track.atGoal());
+      assertTrue(io.requestedVelocity.vx > 0);
+      drive.resetPose(goal.get());
+      runUntilFinished(drive, track, 20);
+      assertTrue(track.atGoal());
+      goal.set(new Pose2d(.015, 0, Rotation2d.fromDegrees(.3)));
+      tick(drive);
+      assertFalse(track.atGoal());
+      assertTrue(io.requestedVelocity.omega > 0);
+      drive.resetPose(goal.get());
+      runUntilFinished(drive, track, 20);
+      assertTrue(track.atGoal());
+      assertTrue(Scheduler.getDefault().isRunning(track));
+    }
+  }
+
+  @Test
   void trackingHoldsUntilCanceledAndStopsOnLoss() {
     var io = new FakeDriveIO();
     var state = new PoseState(Timer::getTimestamp);
