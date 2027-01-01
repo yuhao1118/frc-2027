@@ -24,7 +24,7 @@
 
 [选图](../../../../../deploy/README.md#动态寻路和地图)和加载在启动时完成。[FieldNavigationGrid](../../field/FieldNavigationGrid.java) 校验场地、尺寸、边界和每格读图结果，只创建一个官方 `GridPathfinder`。发车时需要精确定位、起点可通行且已停稳。行驶中检查定位、许可、急停、场内范围和有限数值。三种路径命令都不重置位姿。
 
-从 [NavigationCommand.run](NavigationCommand.java) 看起步检查、停滞退出和实测停车。各个命令在 `navigate` 中选择原生运动和停车目标。首次预览或执行后，清除预览也不会解锁路径约束和交接距离。
+从具体命令的 `run` 看起步检查、原生运动、`cycle.await`、结果和停车计时。三条命令各自实现 `Command`。[PathPlannerBridge](../../pathplanning/PathPlannerBridge.java) 提供点列构造、本车导航条件和当前一拍的停车判据。首次预览或执行后，清除预览也不会解锁路径约束、交接距离和停车超时。
 
 - 单点用 `PathPlannerCommands.pathfindToPose`。原生库搜索、重规划、跟随和停车。目标被占时可能停在邻近空格，实际落点读本次 `MotionResult`。
 - [PathPlannerBridge.updateDynamicObstacles](../../pathplanning/PathPlannerBridge.java) 每拍在调度前把 `ObstacleState` 转成禁行框提交给本场原生栅格。空快照清除动态占用，静态图不变。命令不写动态层。单点寻路、多点起步检查和响应试验的净空查询都读这一份。
@@ -35,7 +35,7 @@
 ## 停车交接
 
 1. 寻路把原生终点距离设为 5 mm。撤速后仍要按 1 cm 的实际停车容差检查位置、朝向、速度、外推朝向及零速请求。持续 0.10 s 达到[停车条件](../../../../../../../docs/guidance/tuning.md#参数边界)才能放行。漂离时清零稳定时间。未停稳就不能放行。
-2. 每条命令在自己的协程里计时。连续 2 s 实测速度处于停车范围或进入末端 2 s 仍未停稳就结束。换路不能重置期限。无路、失准、急停、接管和取消立即停车。
+2. 原生运动中连续 2 s 实测速度处于停车范围就按停滞退出。原生运动结束后另计停车等待时间，默认 2 s，三条命令都可在预览或执行前用 `.withStopTimeout(3.0)` 改为 3 s。只接受正有限秒数。漂离不会延长截止时间，也不会重新启动跟随。无路、失准、急停、接管和取消立即停车。
 3. [升降练习](../../opmode/auto/PracticeCycleOpMode.java) 等根图复位后才出发。`await` 正常返回和本趟 `succeeded()` 只说明到了导航落点。发机构请求前、等待中都要检查原工位和许可。只有本次 `Action.ready()` 才能继续。异常退出只撤回自己的未完成请求。
 
 ## 验证入口

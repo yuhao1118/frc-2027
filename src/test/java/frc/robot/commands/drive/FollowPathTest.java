@@ -55,6 +55,7 @@ class FollowPathTest extends DriveUtilityFixture {
         IllegalStateException.class,
         () -> follow.withPathConstraints(paths.constraintsForSpeed(.5)));
     assertThrows(IllegalStateException.class, () -> follow.withHandoffDistance(.1));
+    assertThrows(IllegalStateException.class, () -> follow.withStopTimeout(.5));
   }
 
   @Test
@@ -158,6 +159,32 @@ class FollowPathTest extends DriveUtilityFixture {
     tick();
     assertTrue(sensors.odometry.stopped);
     assertFalse(follow.succeeded());
+  }
+
+  @Test
+  void bothWaypointCommandsRespectTheConfiguredStopDeadline() {
+    var joined =
+        new PathfindThenFollowPath(paths, List.of(point(2), point(3)), () -> time)
+            .withHandoffDistance(.2)
+            .withStopTimeout(.25);
+    for (var command : List.of(follow.withStopTimeout(.25), joined)) {
+      time = 0;
+      drive.resetPose(Pose2d.ZERO);
+      scheduler.schedule(command);
+      tick();
+      sample(2, 1);
+      // 寻路到入口后，下一拍由点列跟随器从首点交接到末点。
+      sample(2, 1.01);
+      sample(3, 2);
+      sample(3.04, 2.24);
+      assertTrue(scheduler.isRunning(command));
+      sample(3.04, 2.25);
+      assertFalse(scheduler.isScheduledOrRunning(command), command.name());
+      assertTrue(sensors.odometry.stopped);
+    }
+    assertFalse(follow.succeeded());
+    assertFalse(joined.succeeded());
+    assertThrows(IllegalStateException.class, () -> joined.withStopTimeout(3));
   }
 
   @Test

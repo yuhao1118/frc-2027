@@ -3,7 +3,6 @@
 package frc.robot.opmode.auto;
 
 import frc.robot.Robot;
-import frc.robot.commands.drive.FollowPath;
 import frc.robot.commands.drive.PathfindThenFollowPath;
 import frc.robot.field.FieldConstants.ThreePostMarks;
 import frc.robot.opmode.RobotOpMode;
@@ -16,7 +15,7 @@ import org.wpilib.opmode.Autonomous;
 @Autonomous(name = PracticeThreePostOpMode.NAME)
 public final class PracticeThreePostOpMode extends RobotOpMode {
   public static final String NAME = "practice-three-post";
-  private final FollowPath command;
+  private final PathfindThenFollowPath command;
 
   public PracticeThreePostOpMode(Robot robot) {
     super(robot);

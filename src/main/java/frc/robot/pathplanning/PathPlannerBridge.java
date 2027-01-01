@@ -10,17 +10,22 @@ import com.pathplanner.lib.config.SwerveDriveConfig;
 import com.pathplanner.lib.controllers.PathFollower;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
+import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
 import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
+import com.pathplanner.lib.path.Waypoint;
 import frc.robot.Constants;
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
+import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.tunable.TunableDouble;
 import org.wpilib.tunable.Tunables;
@@ -28,6 +33,10 @@ import org.wpilib.util.Pair;
 
 public final class PathPlannerBridge implements AutoCloseable {
   public static final EndTolerance FOLLOWER_TOLERANCE = new EndTolerance(.005, Math.toRadians(1.5));
+
+  public static final double DEFAULT_STOP_TIMEOUT_SECONDS = 2.0;
+  public static final double STALL_TIMEOUT_SECONDS = 2.0;
+  public static final double STOP_STABILITY_SECONDS = .10;
 
   // 两车都按 913.872 mm 方形的外接半径，再留净距、投影误差和 150 ms 内的低速位移。
   private static final double CLEARANCE = Math.hypot(.913872, .913872) + .05 + .30 + .15;
@@ -94,6 +103,42 @@ public final class PathPlannerBridge implements AutoCloseable {
 
   public PathConstraints pathConstraints() {
     return limits;
+  }
+
+  /** 只检查本车和场地状态。是否仍持有底盘、任务许可与接管由命令判断。 */
+  public boolean canNavigate() {
+    var pose = poseState.getPose();
+    boolean localized = poseState.precise() && Double.isFinite(pose.getRotation().getRadians());
+    boolean healthy = !RobotState.isEStopped() && Drive.finite(poseState.getVelocity());
+    return healthy && localized && grid.contains(pose.getTranslation());
+  }
+
+  public boolean isStationary() {
+    var speed = poseState.getVelocity();
+    return Math.hypot(speed.vx, speed.vy) <= .10 && Math.abs(speed.omega) <= .12;
+  }
+
+  /** 本拍已在停车范围内，按当前角速度外推到稳定窗口末端也不会偏出航向容差。 */
+  public boolean withinStopTolerance(Pose2d goal) {
+    var error = goal.relativeTo(poseState.getPose());
+    double angle = error.getRotation().getRadians();
+    double predicted = angle - STOP_STABILITY_SECONDS * poseState.getVelocity().omega;
+    double limit = FOLLOWER_TOLERANCE.angleRadians();
+    boolean aligned = Math.abs(angle) <= limit && Math.abs(predicted) <= limit;
+    return aligned && error.getTranslation().getNorm() <= .01 && isStationary();
+  }
+
+  /** 交接距离只影响中间点，未指定时沿用库默认值。 */
+  public static PathPlannerPath buildPath(
+      List<Pose2d> poses, PathConstraints constraints, DistanceTransition handoff) {
+    var points =
+        poses.stream()
+            .map(p -> Waypoint.pose(p.getTranslation(), p.getRotation(), constraints))
+            .toList();
+    if (handoff == null) {
+      return PathPlannerPath.fromWaypoints(points, FOLLOWER_TOLERANCE);
+    }
+    return PathPlannerPath.fromWaypoints(points, handoff, FOLLOWER_TOLERANCE);
   }
 
   /** 只指定平移上限时，沿用本车的角速度和角加速度。 */
@@ -177,6 +222,24 @@ public final class PathPlannerBridge implements AutoCloseable {
         robotConfig.maxBrakingAcceleration(),
         robotConfig.moduleConfig,
         drive.limits().maxSteerRate());
+  }
+
+  public static void recordGoals(String task, List<Pose2d> goals, String stage) {
+    var goal = goals.isEmpty() ? Pose2d.ZERO : goals.getLast();
+    Logger.recordOutput("Pathfinding/Name", task);
+    Logger.recordOutput("Pathfinding/GoalPose", goal);
+    Logger.recordOutput("Pathfinding/Waypoints", goals.toArray(Pose2d[]::new));
+    Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[0]);
+    Logger.recordOutput("Pathfinding/Stage", stage);
+    Logger.recordOutput("Pathfinding/Reason", "");
+    String result = stage.equals("FOLLOWING") ? "RUNNING" : "";
+    Logger.recordOutput("Pathfinding/Result", result);
+  }
+
+  public static void recordExit(String result, String reason) {
+    Logger.recordOutput("Pathfinding/Stage", "EXIT");
+    Logger.recordOutput("Pathfinding/Reason", reason);
+    Logger.recordOutput("Pathfinding/Result", result);
   }
 
   @Override

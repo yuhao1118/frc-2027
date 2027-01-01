@@ -244,6 +244,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
 
   @Test
   void noMeasuredMotionForTwoSecondsStopsTheCommand() {
+    command.withStopTimeout(3.0);
     start();
     for (int i = 0; i < 195; i++) {
       tick();
@@ -290,6 +291,26 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     assertFalse(command.succeeded());
     sample(GOAL, .921);
     stopped(true);
+  }
+
+  @Test
+  void stopTimeoutAppliesOnlyAfterNativeArrivalAndLocksAtPreview() {
+    for (double invalid : new double[] {0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+      assertThrows(IllegalArgumentException.class, () -> command.withStopTimeout(invalid));
+    }
+    command.withStopTimeout(3.0).recordPreview();
+    command.clearPreview();
+    assertThrows(IllegalStateException.class, () -> command.withStopTimeout(1));
+
+    start();
+    sample(GOAL, 1.0);
+    int writes = sensors.odometry.movingWrites;
+    sample(new Pose2d(-4.04, -2, GOAL.getRotation()), 1.05);
+    sample(GOAL, 3.1);
+    assertTrue(scheduler.isRunning(command));
+    sample(GOAL, 3.21);
+    stopped(true);
+    assertEquals(writes, sensors.odometry.movingWrites);
   }
 
   @Test
