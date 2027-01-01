@@ -453,7 +453,7 @@ class DriveAssistTest {
   }
 
   @Test
-  void trackingUsesOneSamplePerTickAndClearsSuccessOnReuse() {
+  void trackingHoldsUntilCanceledAndStopsOnLoss() {
     var io = new FakeDriveIO();
     var state = new PoseState(Timer::getTimestamp);
     try (var drive = drive(io, state);
@@ -462,33 +462,29 @@ class DriveAssistTest {
       drive.resetPose(Pose2d.ZERO);
       int[] samples = {0};
       double[] distance = {0};
-      boolean[] permission = {false};
       var track =
           DirectDriveToPose.track(
-                  paths,
-                  () -> {
-                    samples[0]++;
-                    if (!Double.isFinite(distance[0])) {
-                      return Optional.empty();
-                    }
-                    return Optional.of(
-                        new Pose2d(
-                            distance[0] + (samples[0] % 2 == 0 ? .004 : -.004),
-                            0,
-                            Rotation2d.ZERO));
-                  },
-                  Timer::getTimestamp)
-              .withFinishAtGoal(target -> permission[0]);
+              paths,
+              () -> {
+                samples[0]++;
+                if (!Double.isFinite(distance[0])) {
+                  return Optional.empty();
+                }
+                return Optional.of(
+                    new Pose2d(
+                        distance[0] + (samples[0] % 2 == 0 ? .004 : -.004), 0, Rotation2d.ZERO));
+              },
+              Timer::getTimestamp);
       scheduleAndTick(drive, track);
       runUntilFinished(drive, track, 24);
       assertEquals(25, samples[0]);
       assertTrue(track.atGoal());
-      assertTrue(track.reachedPose().isEmpty());
-      permission[0] = true;
+      assertTrue(Scheduler.getDefault().isRunning(track));
+      Scheduler.getDefault().cancel(track);
       tick(drive);
       assertFalse(Scheduler.getDefault().isRunning(track));
       assertFalse(track.atGoal());
-      assertTrue(track.reachedPose().isPresent());
+      assertTrue(io.stopped);
       distance[0] = .3;
       scheduleAndTick(drive, track);
       runUntilFinished(drive, track, 12);
@@ -497,7 +493,7 @@ class DriveAssistTest {
       tick(drive);
       assertTrue(io.stopped);
       assertFalse(Scheduler.getDefault().isRunning(track));
-      assertTrue(track.reachedPose().isEmpty());
+      assertFalse(track.atGoal());
     }
   }
 }

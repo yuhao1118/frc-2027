@@ -1,4 +1,4 @@
-// 固定目标可先走接近点，动态目标直接跟踪最新位姿。到位后默认保持，可配置到位退出。
+// 固定目标可先走接近点，动态目标直接跟踪最新位姿。到位后继续保持。
 // 只限制首次到位的时间。按住期间被推离目标仍会继续纠偏。
 package frc.robot.commands.drive;
 
@@ -20,7 +20,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
-import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
@@ -41,8 +40,6 @@ public final class DirectDriveToPose implements Command {
   private final PoseState poseState;
   private final Supplier<Optional<Pose2d>> targetSupplier;
   private boolean tracking;
-  private Optional<Predicate<Pose2d>> finishAtGoal = Optional.empty();
-  private Optional<Pose2d> reachedPose = Optional.empty();
   private final DoubleSupplier clock;
   private final PathPlannerBridge paths;
   private BooleanSupplier manualOverride = () -> false;
@@ -82,13 +79,6 @@ public final class DirectDriveToPose implements Command {
     this.clock = clock;
   }
 
-  /** 原到位判据成立后，业务许可通过才成功退出。未配置时保持对位。 */
-  public DirectDriveToPose withFinishAtGoal(Predicate<Pose2d> allowed) {
-    checkConfigurable();
-    finishAtGoal = Optional.of(allowed);
-    return this;
-  }
-
   public DirectDriveToPose withApproachMeters(double meters) {
     checkConfigurable();
     if (tracking) {
@@ -123,7 +113,6 @@ public final class DirectDriveToPose implements Command {
   public void run(Coroutine cycle) {
     started = true;
     atGoal = false;
-    reachedPose = Optional.empty();
     double deadline = clock.getAsDouble() + 5;
     double stableSince = Double.NaN;
     double nextUpdate = Double.NEGATIVE_INFINITY;
@@ -210,7 +199,7 @@ public final class DirectDriveToPose implements Command {
         stableSince = now;
       }
       atGoal = now - stableSince >= .15;
-      if (atGoal && finishAtGoal.isEmpty()) {
+      if (atGoal) {
         deadline = Double.POSITIVE_INFINITY;
       }
       if (now >= deadline) {
@@ -221,12 +210,6 @@ public final class DirectDriveToPose implements Command {
       Logger.recordOutput("Assist/PositionErrorMeters", distance);
       Logger.recordOutput("Assist/HeadingErrorRadians", angle);
       Logger.recordOutput("Assist/AtGoal", atGoal);
-      if (atGoal && finishAtGoal.isPresent() && finishAtGoal.get().test(finalPose)) {
-        reachedPose = requested;
-        Logger.recordOutput("Assist/Result", "SUCCESS");
-        return;
-      }
-
       // 原生跟随结束后仍保持。被推离时从实测姿态接续，不清掉上一拍的速度限幅。
       boolean displaced =
           target.getTranslation().getDistance(pose.getTranslation()) > TOLERANCE.distanceMeters()
@@ -246,7 +229,7 @@ public final class DirectDriveToPose implements Command {
       lastXY = MathUtil.slewRateLimit(lastXY, requestedXY, LOOP_PERIOD_SECONDS, MAX_ACCEL_MPS2);
       var limited = new ChassisVelocities(lastXY.getX(), lastXY.getY(), request.omega);
       drive.runVelocity(limited.toRobotRelative(pose.getRotation()));
-      String status = atGoal && finishAtGoal.isEmpty() ? "SUCCESS" : "RUNNING";
+      String status = atGoal ? "SUCCESS" : "RUNNING";
       Logger.recordOutput("Assist/Result", status);
       cycle.yield();
     }
@@ -274,7 +257,6 @@ public final class DirectDriveToPose implements Command {
 
   @Override
   public void onCancel() {
-    reachedPose = Optional.empty();
     Logger.recordOutput("Assist/Result", "CANCELLED");
   }
 
@@ -292,11 +274,6 @@ public final class DirectDriveToPose implements Command {
     String stage = approaching ? "APPROACH" : "FINAL";
     Logger.recordOutput("Assist/Stage", stage);
     Logger.recordOutput("Assist/TargetPose", target);
-  }
-
-  /** 仅本次配置的到位退出成功后有值，退出停车不会清除。 */
-  public Optional<Pose2d> reachedPose() {
-    return reachedPose;
   }
 
   public boolean atGoal() {

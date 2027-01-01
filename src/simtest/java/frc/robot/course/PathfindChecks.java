@@ -485,9 +485,12 @@ public final class PathfindChecks {
         return;
       }
 
+      // 交接时父协程结束保持并请求升降。仅有命令结束不能证明成功。
       int handoff =
-          find(frames, acquired, "近场到位", f -> f.output("Assist/Result").equals("SUCCESS"));
+          find(frames, acquired, "近场交接", f -> f.event("DirectDriveToPose", "INTERRUPT"));
       var done = frames.get(handoff);
+      assertEquals("UPPER", done.output("PracticeCycle/Stage"));
+      assertEquals("Idle", done.output("Drive/Request"));
       var truth = exposedFuel(done);
       assertEquals(2, truth.length);
       var ball = truth[0];

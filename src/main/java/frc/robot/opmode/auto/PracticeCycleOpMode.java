@@ -2,6 +2,8 @@
 // 行驶和升降中都检查许可。失位、取消或故障时撤回本次未完成的请求。
 package frc.robot.opmode.auto;
 
+import static org.wpilib.units.Units.Seconds;
+
 import frc.robot.Robot;
 import frc.robot.commands.drive.DirectDriveToPose;
 import frc.robot.commands.drive.PathfindToPose;
@@ -93,10 +95,20 @@ public final class PracticeCycleOpMode extends RobotOpMode {
       var paths = container.pathPlanner();
       var track =
           DirectDriveToPose.track(paths, target::read, clock)
-              .withFinishAtGoal(this::canMoveElevator)
               .withPathConstraints(paths.constraintsForSpeed(.60));
       Logger.recordOutput("PracticeCycle/Stage", "TRACK");
-      if (!cycle.await(track).successful() || track.reachedPose().isEmpty()) {
+      var scheduler = cycle.scheduler();
+      cycle.fork(track);
+      // 跟踪提前结束也要唤醒父协程。到位信号只在保持命令运行时有效。
+      var wait =
+          cycle.waitUntil(
+              () ->
+                  !scheduler.isScheduledOrRunning(track)
+                      || (track.atGoal() && canMoveElevator(target.goal)),
+              Seconds.of(5));
+      boolean arrived = !wait.timedOut() && track.atGoal();
+      scheduler.cancel(track);
+      if (!arrived) {
         Logger.recordOutput(
             "PracticeCycle/Result", target.locked == null ? "NO_TARGET" : "TRACK_FAILED");
         return;
