@@ -17,8 +17,8 @@ public record VisionConfig(String id, List<Camera> cameras) {
     LIMELIGHT
   }
 
-  // 原三台镜头的训练初值，新增设备可独立标定。
-  public static final AprilTagNoise DEFAULT_NOISE = new AprilTagNoise(.05, .03, .15, .05);
+  // 基础系数沿用 6328 的 2026 初值，保留本车下限，各镜头可独立标定。
+  public static final AprilTagNoise DEFAULT_NOISE = new AprilTagNoise(.01, .03, .03, .05);
 
   /** 对应实车模型的保险杠类别。高度为框中心离地高度，距离为水平面内量程。 */
   public record Detection(

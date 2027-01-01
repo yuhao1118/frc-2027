@@ -1,4 +1,4 @@
-// 按平均距离、参与标签数和单标签歧义计算平移与航向标准差。
+// 平移与航向标准差按平均观测距离的平方放大，按参与解算的标签数的平方缩小。
 // 每台相机传入自己的系数和下限，近距离也保留误差下限。
 package frc.robot.lib.vision;
 
@@ -14,22 +14,16 @@ public record AprilTagNoise(
   }
 
   public double xyStdDev(AprilTagSolution solution) {
-    double distance = solution.distance();
-    double sigma = xyBaseMeters * distance * distance / solution.tagCount();
-    // 近处低歧义单标签也能快速纠正平移，包括陀螺仪辅助解。负歧义表示未知。
-    if (solution.tagCount() == 1
-        && distance <= 3
-        && solution.ambiguity() >= 0
-        && solution.ambiguity() <= .10) {
-      sigma = Math.min(sigma, .04);
-    }
-    return Math.max(xyFloorMeters, sigma);
+    return Math.max(xyFloorMeters, xyBaseMeters * scale(solution));
   }
 
   public double yawStdDev(AprilTagSolution solution) {
-    return Math.max(
-        yawFloorRadians,
-        yawBaseRadians * solution.distance() * solution.distance() / solution.tagCount());
+    return Math.max(yawFloorRadians, yawBaseRadians * scale(solution));
+  }
+
+  private static double scale(AprilTagSolution solution) {
+    double ratio = solution.distance() / solution.tagCount();
+    return ratio * ratio;
   }
 
   private static boolean positive(double value) {
