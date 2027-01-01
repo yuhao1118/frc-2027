@@ -11,8 +11,11 @@ import frc.robot.robotstate.ObstacleState.Snapshot;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,6 +47,89 @@ class PathfindToPoseTest extends DriveUtilityFixture {
         new PathfindToPose(paths, GOAL, () -> time)
             .onlyWhile(permitted::get)
             .withManualOverride(override::get);
+  }
+
+  @Test
+  void tracksOnePosePerTickWhileTheSharedGridChanges() {
+    var target = new AtomicReference<>(Optional.of(GOAL));
+    var samples = new AtomicInteger();
+    command =
+        PathfindToPose.track(
+            paths,
+            () -> {
+              samples.incrementAndGet();
+              return target.get();
+            },
+            () -> time);
+    assertEquals(0, samples.get());
+    command.recordPreview();
+    assertEquals(1, samples.get());
+    samples.set(0);
+    start();
+    assertEquals(1, samples.get());
+
+    // 原终点到达当拍改变目标，并让对手挡住通往新终点的直线。
+    var next = new Pose2d(2, -2, GOAL.getRotation());
+    target.set(Optional.of(next));
+    drive.resetPose(GOAL);
+    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(new Translation2d(-1, -2))));
+    paths.updateDynamicObstacles();
+    for (int i = 0; i < 25; i++) {
+      tick();
+    }
+    assertEquals(26, samples.get());
+    assertTrue(scheduler.isRunning(command));
+    assertFalse(grid.pathfinder().isNewPathAvailable());
+    var detour = sensors.odometry.requestedVelocity.toFieldRelative(GOAL.getRotation());
+    assertTrue(detour.vy > 0);
+
+    obstacles.accept(Snapshot.EMPTY);
+    paths.updateDynamicObstacles();
+    sample(GOAL, .4);
+    // 坐标相同、只改朝向，也不能在旧朝向开始停稳确认。
+    var turned = new Pose2d(next.getTranslation(), Rotation2d.fromDegrees(100));
+    target.set(Optional.of(turned));
+    sample(next, .5);
+    sample(next, .61);
+    assertTrue(scheduler.isRunning(command));
+    sample(turned, .7);
+    assertFalse(command.succeeded());
+    sample(turned, .81);
+    stopped(true);
+    assertEquals(31, samples.get());
+  }
+
+  @Test
+  void missingOrInvalidTargetStopsWithoutReusingAnEarlierRun() {
+    var target = new AtomicReference<Optional<Pose2d>>(Optional.empty());
+    command = PathfindToPose.track(paths, target::get, () -> time);
+    start();
+    stopped(false);
+    assertEquals(0, sensors.odometry.movingWrites);
+
+    for (var invalid :
+        List.of(Optional.<Pose2d>empty(), Optional.of(new Pose2d(50, 0, Rotation2d.ZERO)))) {
+      target.set(Optional.of(GOAL));
+      start();
+      assertTrue(scheduler.isRunning(command));
+      int writes = sensors.odometry.movingWrites;
+      target.set(invalid);
+      tick();
+      stopped(false);
+      assertEquals(writes, sensors.odometry.movingWrites);
+    }
+
+    target.set(Optional.of(GOAL));
+    start();
+    sample(GOAL, .4);
+    target.set(Optional.of(START));
+    sample(GOAL, .55);
+    stopped(false);
+    target.set(Optional.of(GOAL));
+    start();
+    target.set(Optional.empty());
+    sample(GOAL, .7);
+    stopped(false);
   }
 
   @Test

@@ -1,4 +1,4 @@
-// 单点交给原生 PathPlannerCommands 寻路、重算和停车。
+// 固定和动态单点共用原生 PathPlannerCommands 寻路、重算和停车。
 // 库可能停在附近空格。导航只确认本次落点，机构还要核对原工位。
 package frc.robot.commands.drive;
 
@@ -11,9 +11,12 @@ import frc.robot.pathplanning.PathPlannerBridge;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
@@ -25,21 +28,38 @@ import org.wpilib.math.kinematics.ChassisVelocities;
 
 public final class PathfindToPose implements Command {
   private final PathPlannerBridge paths;
-  private final Pose2d goal;
+  private final Pose2d fixedGoal;
+  private final Supplier<Optional<Pose2d>> liveTarget;
   private final DoubleSupplier clock;
   private PathConstraints constraints;
   private BooleanSupplier permitted = () -> true;
   private BooleanSupplier manualOverride = () -> false;
   private String task = name();
   private MotionResult result;
+  private String targetFault;
   private boolean active;
   private boolean succeeded;
   private boolean previewing;
   private boolean configurationLocked;
 
   public PathfindToPose(PathPlannerBridge paths, Pose2d goal, DoubleSupplier clock) {
+    this(paths, Objects.requireNonNull(goal), null, clock);
+  }
+
+  /** 每拍读取场地坐标目标。失去目标立即停车，重新取得后由任务决定是否再调度。 */
+  public static PathfindToPose track(
+      PathPlannerBridge paths, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
+    return new PathfindToPose(paths, null, Objects.requireNonNull(target), clock);
+  }
+
+  private PathfindToPose(
+      PathPlannerBridge paths,
+      Pose2d fixedGoal,
+      Supplier<Optional<Pose2d>> liveTarget,
+      DoubleSupplier clock) {
     this.paths = paths;
-    this.goal = goal;
+    this.fixedGoal = fixedGoal;
+    this.liveTarget = liveTarget;
     this.clock = clock;
     constraints = paths.pathConstraints();
   }
@@ -72,9 +92,14 @@ public final class PathfindToPose implements Command {
     active = true;
     succeeded = false;
     result = null;
+    targetFault = null;
     previewing = false;
     configurationLocked = true;
-    recordGoals(task, List.of(goal), "FOLLOWING");
+    if (liveTarget == null) {
+      recordGoals(task, List.of(fixedGoal), "FOLLOWING");
+    } else {
+      recordGoals(task, List.of(), "FOLLOWING");
+    }
     var grid = paths.grid();
     var state = paths.poseState();
     var gains = paths.readFollowerGains();
@@ -82,8 +107,7 @@ public final class PathfindToPose implements Command {
       exit("FAULT", "MAP_UNAVAILABLE");
       return;
     }
-    if (!grid.contains(goal.getTranslation())
-        || !Double.isFinite(goal.getRotation().getRadians())) {
+    if (fixedGoal != null && !validGoal(fixedGoal)) {
       exit("FAULT", "INVALID_GOAL");
       return;
     }
@@ -106,8 +130,16 @@ public final class PathfindToPose implements Command {
 
     Pathfinding.setPathfinder(grid.pathfinder());
     var commands = paths.createCommands(gains.get(), this::allowed);
-    var motion =
-        commands.pathfindToPose(goal, constraints, FOLLOWER_TOLERANCE, outcome -> result = outcome);
+    Command motion;
+    if (liveTarget == null) {
+      motion =
+          commands.pathfindToPose(
+              fixedGoal, constraints, FOLLOWER_TOLERANCE, outcome -> result = outcome);
+    } else {
+      motion =
+          commands.pathfindToPose(
+              this::readTarget, constraints, FOLLOWER_TOLERANCE, outcome -> result = outcome);
+    }
     var stalled = new Debouncer(2);
     cycle.await(
         motion
@@ -115,6 +147,10 @@ public final class PathfindToPose implements Command {
             .named("Navigate to goal"));
     if (manualOverride.getAsBoolean()) {
       exit("MANUAL_OVERRIDE", "DRIVER");
+      return;
+    }
+    if (targetFault != null) {
+      exit("FAULT", targetFault);
       return;
     }
     if (stalled.calculate(stationary(state.getVelocity()))) {
@@ -129,7 +165,45 @@ public final class PathfindToPose implements Command {
 
     var resolved = result.resolvedGoal().orElseThrow();
     Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[] {resolved});
-    succeeded = awaitStop(cycle, state, resolved, clock, this::allowed);
+    succeeded = awaitStop(cycle, state, resolved, clock, this::allowed, this::targetStillCurrent);
+  }
+
+  private boolean validGoal(Pose2d goal) {
+    return paths.grid().contains(goal.getTranslation())
+        && Double.isFinite(goal.getRotation().getRadians());
+  }
+
+  private Optional<Pose2d> readTarget() {
+    var sample = liveTarget.get();
+    if (sample.isEmpty()) {
+      targetFault = "TARGET_LOST";
+    } else if (!validGoal(sample.get())) {
+      targetFault = "INVALID_GOAL";
+    } else {
+      Logger.recordOutput("Pathfinding/GoalPose", sample.get());
+      Logger.recordOutput("Pathfinding/Waypoints", new Pose2d[] {sample.get()});
+      return sample;
+    }
+    return Optional.empty();
+  }
+
+  // 停稳阶段不再发车。用最后的请求点检查目标变化，不能拿避障后的落点代替它。
+  private boolean targetStillCurrent() {
+    if (liveTarget == null) {
+      return true;
+    }
+    var sample = readTarget();
+    if (sample.isEmpty()) {
+      exit("FAULT", targetFault);
+      return false;
+    }
+    var delta = sample.get().relativeTo(result.requestedGoal());
+    if (delta.getTranslation().getNorm() > FOLLOWER_TOLERANCE.distanceMeters()
+        || Math.abs(delta.getRotation().getRadians()) > FOLLOWER_TOLERANCE.angleRadians()) {
+      exit("FAULT", "TARGET_MOVED");
+      return false;
+    }
+    return true;
   }
 
   private boolean allowed() {
@@ -155,6 +229,16 @@ public final class PathfindToPose implements Command {
       Pose2d goal,
       DoubleSupplier clock,
       BooleanSupplier allowed) {
+    return awaitStop(cycle, state, goal, clock, allowed, () -> true);
+  }
+
+  private static boolean awaitStop(
+      Coroutine cycle,
+      PoseState state,
+      Pose2d goal,
+      DoubleSupplier clock,
+      BooleanSupplier allowed,
+      BooleanSupplier targetStillCurrent) {
     Logger.recordOutput("Pathfinding/Stage", "SETTLING");
     double deadline = clock.getAsDouble() + 2;
     double stableSince = Double.NaN;
@@ -179,6 +263,10 @@ public final class PathfindToPose implements Command {
         return true;
       }
       cycle.yield();
+      // 到达当拍已经由 Motion 读过目标，下一拍再检查。
+      if (!targetStillCurrent.getAsBoolean()) {
+        return false;
+      }
     }
     exit("FAULT", "UNSAFE");
     return false;
@@ -207,10 +295,15 @@ public final class PathfindToPose implements Command {
   }
 
   public void recordPreview() {
-    if (!previewing) {
-      configurationLocked = true;
-      previewing = true;
-      recordGoals(task, List.of(goal), "PREVIEW");
+    if (previewing && liveTarget == null) {
+      return;
+    }
+    configurationLocked = true;
+    previewing = true;
+    if (liveTarget == null) {
+      recordGoals(task, List.of(fixedGoal), "PREVIEW");
+    } else {
+      recordGoals(task, liveTarget.get().filter(this::validGoal).stream().toList(), "PREVIEW");
     }
   }
 
