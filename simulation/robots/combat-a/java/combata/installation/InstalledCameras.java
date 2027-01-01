@@ -95,7 +95,7 @@ public final class InstalledCameras implements AutoCloseable {
         return List.of(second);
       }
       double travel = .18 * Math.clamp((exposure - rollAt) / .60, 0, 1);
-      var first = new Pose3d(-8, .0215 + travel, .075, Rotation3d.ZERO);
+      var first = new Pose3d(-8, -.04 + travel, .075, Rotation3d.ZERO);
       observer.fuelAtExposure(first, neighbor);
       return List.of(new VisionTargetSim(first, ball, 0, .9f), second);
     }

@@ -454,11 +454,11 @@ public final class PathfindChecks {
       assertEquals(2, balls.length, "应从两个同类目标中选球");
       var original = exposedFuel(start);
       assertEquals(2, original.length);
-      assertEquals(.0215, original[0].getY(), 1e-6, "A 必须在锁定之后才移动");
+      assertEquals(-.04, original[0].getY(), 1e-6, "A 必须在锁定之后才移动");
       // 选球看车体相对距离，停车看独立的球心真值。全场定位偏差不应算两次。
       var offset = initial.relativeTo(start.pose(FUSED));
       var actual = original[0].toPose2d().relativeTo(start.pose(TRUTH));
-      assertEquals(actual.getY(), offset.getY(), .07, "锁定中心线上的 A");
+      assertEquals(actual.getY(), offset.getY(), .07, "锁定更靠近中心线的 A");
       assertEquals(actual.getX() - .85, offset.getX(), .07, "车心预留接近距离");
       if (condition.equals("pickup-lost")) {
         int lost = find(frames, acquired, "仅剩邻球", f -> fuel(f).length == 1);
@@ -486,8 +486,7 @@ public final class PathfindChecks {
       }
 
       // 交接时父协程结束保持并请求升降。仅有命令结束不能证明成功。
-      int handoff =
-          find(frames, acquired, "近场交接", f -> f.event("DirectDriveToPose", "INTERRUPT"));
+      int handoff = find(frames, acquired, "近场交接", f -> f.event("DirectDriveToPose", "INTERRUPT"));
       var done = frames.get(handoff);
       assertEquals("UPPER", done.output("PracticeCycle/Stage"));
       assertEquals("Idle", done.output("Drive/Request"));
@@ -495,13 +494,12 @@ public final class PathfindChecks {
       assertEquals(2, truth.length);
       var ball = truth[0];
       expectedTruth = new Pose2d(ball.getX() + .85, ball.getY(), Rotation2d.PI);
-      assertTrue(ball.getY() > .16, "锁定后球应发生可分辨的横移");
+      assertEquals(.18, ball.getY() - original[0].getY(), 1e-6, "锁定后 A 应横移 18 cm");
       assertTrue(done.pose("Assist/TargetPose").getY() > initial.getY() + .10, "控制点应随球移动");
       var finalPosition = done.pose(TRUTH).getTranslation();
+      var oldPosition = new Translation2d(original[0].getX() + .85, original[0].getY());
       double error = finalPosition.getDistance(expectedTruth.getTranslation());
-      assertTrue(
-          error < .07 && error < finalPosition.getDistance(new Translation2d(-7.15, .0215)),
-          "实车模型应跟到 A 的新位置");
+      assertTrue(error < .07 && error < finalPosition.getDistance(oldPosition), "实车模型应跟到 A 的新位置");
       assertEquals(
           0,
           done.data()
