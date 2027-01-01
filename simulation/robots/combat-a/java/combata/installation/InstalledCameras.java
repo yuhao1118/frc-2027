@@ -33,6 +33,8 @@ public final class InstalledCameras implements AutoCloseable {
     void started(double time);
 
     void exposed(String name, Exposure frame);
+
+    default void fuelAtExposure(Pose3d... centers) {}
   }
 
   /** 只在物体镜头上模拟实机检测管线的离轴俯仰定义。 */
@@ -65,6 +67,41 @@ public final class InstalledCameras implements AutoCloseable {
     }
   }
 
+  // 球只随仿真时钟和车身真值移动。曝光回调给 SDK 实物目标，控制代码只见相机返回的框。
+  private final class RollingFuel implements ExposureCamera.Targets {
+    private final TargetModel ball = new TargetModel(.15);
+    private final Pose3d neighbor = new Pose3d(-7.95, -.25, .075, Rotation3d.ZERO);
+    private double rollAt = Double.POSITIVE_INFINITY;
+    private double previousX = Double.NaN;
+
+    void update(Pose3d body) {
+      if (!RobotState.isEnabled()) {
+        rollAt = Double.POSITIVE_INFINITY;
+      } else if (!Double.isFinite(rollAt)
+          && previousX > -7.01
+          && body.getX() <= -7.01
+          && Math.abs(body.getY()) < .15) {
+        // 寻路会从侧后方倒进工位，仅认离开工位朝球前进的这次穿越。
+        rollAt = Timer.getMonotonicTimestamp();
+      }
+      previousX = body.getX();
+    }
+
+    @Override
+    public List<VisionTargetSim> at(double exposure, List<VisionTargetSim> tags) {
+      var second = new VisionTargetSim(neighbor, ball, 0, .9f);
+      if (exposure >= rollAt && opticalCondition.equals("pickup-lost")) {
+        observer.fuelAtExposure(neighbor);
+        return List.of(second);
+      }
+      double travel = .18 * Math.clamp((exposure - rollAt) / .60, 0, 1);
+      var first = new Pose3d(-8, .0215 + travel, .075, Rotation3d.ZERO);
+      observer.fuelAtExposure(first, neighbor);
+      return List.of(new VisionTargetSim(first, ball, 0, .9f), second);
+    }
+  }
+
+  private RollingFuel fuel;
   private MovingBumper target;
   private final PhotonCameraRig photons;
   private final LimelightCameraRig lights;
@@ -106,12 +143,16 @@ public final class InstalledCameras implements AutoCloseable {
 
   private void install(PhotonPort port, long seed, boolean streams, Part bumper) {
     var config = port.config();
-    boolean robotCamera = config.detection().isPresent();
+    boolean robotCamera = config.robotDetection().isPresent();
     SimCameraProperties properties = new SimCameraProperties();
     ExposureCamera.Targets targets = (time, tags) -> tags;
-    if (robotCamera) {
+    if (config.detection().isPresent()) {
       properties = new ObjectProperties();
       targets = (time, tags) -> List.of();
+    }
+    if (config.fuelDetection().isPresent()) {
+      fuel = new RollingFuel();
+      targets = fuel;
     }
     if (robotCamera && bumper != null) {
       target = new MovingBumper(bumper);
@@ -165,6 +206,9 @@ public final class InstalledCameras implements AutoCloseable {
     if (target != null && other != null) {
       // 与 VisionSystemSim.update 记录本车位姿使用同一时基。
       target.history.addSample(Timer.getMonotonicTimestamp(), other);
+    }
+    if (fuel != null) {
+      fuel.update(body);
     }
     photons.update(body);
     lights.update(body);

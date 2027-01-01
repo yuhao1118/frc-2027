@@ -38,7 +38,7 @@ public final class VisionAssembly {
 
   /** 空名称表示未安装。回放时从启动输入恢复相机外参和模型定义。 */
   @AutoLog
-  public static class RobotCameraInputs {
+  public static class ObjectCameraInputs {
     public String name = "";
     public Transform3d robotToCamera = Transform3d.ZERO;
     public Detection parameters = VisionConfig.PRACTICE_BUMPER;
@@ -60,15 +60,28 @@ public final class VisionAssembly {
     if (mode == Mode.SIM && Boolean.getBoolean("frc.sim.vision.robots")) {
       config = config.withPracticeRobotCamera();
     }
-    var camera = new RobotCameraInputsAutoLogged();
-    if (mode != Mode.REPLAY) {
-      config.cameras().stream()
-          .filter(c -> c.detection().isPresent())
-          .findFirst()
-          .ifPresent(camera::read);
+    if (mode == Mode.SIM) {
+      String condition = System.getProperty("frc.sim.condition", "");
+      if (condition.equals("pickup") || condition.equals("pickup-lost")) {
+        config = config.withPracticeFuelCamera();
+      }
     }
-    Logger.processInputs("Vision/RobotCamera", camera);
-    var detector = new RobotDetector(field, camera, poseState, obstacles);
+
+    var robots = new ObjectCameraInputsAutoLogged();
+    var fuel = new ObjectCameraInputsAutoLogged();
+    if (mode != Mode.REPLAY) {
+      for (var camera : config.cameras()) {
+        if (camera.robotDetection().isPresent()) {
+          robots.read(camera);
+        }
+        if (camera.fuelDetection().isPresent()) {
+          fuel.read(camera);
+        }
+      }
+    }
+    Logger.processInputs("Vision/RobotCamera", robots);
+    Logger.processInputs("Vision/FuelCamera", fuel);
+    var detector = new ObjectDetector(field, robots, fuel, poseState, obstacles);
     var ports = new ArrayList<Port>();
     var io = readers(mode, config, field, drive::sampleHeading, ports);
 

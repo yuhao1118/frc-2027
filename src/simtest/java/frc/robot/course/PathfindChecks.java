@@ -23,6 +23,7 @@ import java.util.function.Predicate;
 import org.wpilib.hardware.hal.OpModeOption;
 import org.wpilib.hardware.hal.RobotMode;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.geometry.Twist2d;
@@ -404,6 +405,10 @@ public final class PathfindChecks {
     assertEquals(nearest, requested.getTranslation().getDistance(goal.getTranslation()), 1e-9);
   }
 
+  private static Pose3d[] fuel(Frame frame) {
+    return frame.data().get("RealOutputs/RobotState/GamePieces/fuel", Pose3d.struct, new Pose3d[0]);
+  }
+
   public static void cycle(SimLog run, long station) {
     var frames = run.active();
     var first = frames.getFirst();
@@ -421,7 +426,7 @@ public final class PathfindChecks {
     }
 
     String condition = first.output("Simulation/Run/Condition");
-    if (!condition.equals("nominal")) {
+    if (condition.equals("cancel") || condition.equals("settling")) {
       String expected = condition.equals("settling") ? "SETTLING" : "FOLLOWING";
       assertEquals(expected, frames.getLast().output(PATH + "Stage"));
       assertTrue(
@@ -431,6 +436,64 @@ public final class PathfindChecks {
     }
     singleGoal(run, true);
     int parked = find(frames, 0, "导航停稳", f -> f.event(SINGLE, "FINISH"));
+    var stationPose = first.pose(PATH + "GoalPose");
+    if (condition.equals("pickup") || condition.equals("pickup-lost")) {
+      int track =
+          find(frames, parked, "近场跟踪", f -> f.output("PracticeCycle/Stage").equals("TRACK"));
+      int acquired = find(frames, track, "锁定 A", f -> f.output("Assist/Result").equals("RUNNING"));
+      var start = frames.get(acquired);
+      var initial = start.pose("Assist/TargetPose");
+      var balls = fuel(start);
+      assertEquals(2, balls.length, "应从两个同类目标中选球");
+      assertEquals(.0215, initial.getY(), .07, "锁定中心线上的 A");
+      assertEquals(-7.15, initial.getX(), .07, "车心预留接近距离");
+      if (condition.equals("pickup-lost")) {
+        int lost = find(frames, acquired, "仅剩邻球", f -> fuel(f).length == 1);
+        var stopped = frames.get(lost);
+        assertEquals(-.25, fuel(stopped)[0].getY(), .07, "B 仍在视场内");
+        assertEquals("TARGET_LOST", stopped.output("Assist/Result"));
+        assertEquals("TRACK_FAILED", frames.getLast().output("PracticeCycle/Result"));
+        assertTrue(stopped.pose(TRUTH).getX() < first.pose(PATH + "GoalPose").getX() - .04);
+        for (var f : frames.subList(lost, frames.size())) {
+          assertEquals("Idle", f.output("Drive/Request"));
+        }
+        assertTrue(
+            frames.stream().allMatch(f -> f.output("Superstructure/RequestStatus").equals("IDLE")));
+        stopped("丢球后真值", frames.getLast().velocity("RealOutputs/Simulation/TrueVelocity"));
+        System.out.printf(
+            "锁定 %.3f s，失配 %.3f s，停车 %.3f m/s%n",
+            start.time(), stopped.time(), frames.getLast().modelSpeed());
+        return;
+      }
+
+      int handoff =
+          find(frames, acquired, "近场到位", f -> f.output("Assist/Result").equals("SUCCESS"));
+      var done = frames.get(handoff);
+      var truth =
+          done.data()
+              .get("RealOutputs/Simulation/Optics/FuelAtExposure", Pose3d.struct, new Pose3d[0]);
+      assertEquals(2, truth.length);
+      var ball = truth[0];
+      var expected = new Pose2d(ball.getX() + .85, ball.getY(), Rotation2d.PI);
+      assertTrue(ball.getY() > .16, "锁定后球应发生可分辨的横移");
+      assertTrue(done.pose("Assist/TargetPose").getY() > initial.getY() + .10, "控制点应随球移动");
+      var finalPosition = done.pose(TRUTH).getTranslation();
+      double error = finalPosition.getDistance(expected.getTranslation());
+      assertTrue(
+          error < .07 && error < finalPosition.getDistance(initial.getTranslation()),
+          "实车模型应跟到 A 的新位置");
+      assertEquals(
+          0,
+          done.data()
+              .get(
+                  "RealOutputs/RobotState/Obstacles/Centers",
+                  Translation2d.struct,
+                  new Translation2d[0])
+              .length);
+      stationPose = done.pose("Assist/FinalPose");
+      System.out.printf("初始目标 %s，最终目标 %s，与球心退距点的真值误差 %.4f m%n", initial, stationPose, error);
+      parked = handoff;
+    }
     int upper = find(frames, parked, "本次上升", f -> f.output("PracticeCycle/Stage").equals("UPPER"));
     for (var f : frames.subList(0, upper)) {
       assertEquals("IDLE", f.output("Superstructure/RequestStatus"));
@@ -446,8 +509,8 @@ public final class PathfindChecks {
     assertEquals("SUCCESS", frames.get(complete).output("PracticeCycle/Result"));
     for (var f : frames.subList(upper, complete + 1)) {
       assertTrue(f.flag("RealOutputs/RobotState/Pose/Precise"));
-      checkPose("升降时融合", f.pose(FUSED), first.pose(PATH + "GoalPose"));
-      checkPose("升降时真值", f.pose(TRUTH), first.pose(PATH + "GoalPose"));
+      checkPose("升降时融合", f.pose(FUSED), stationPose);
+      checkPose("升降时真值", f.pose(TRUTH), stationPose);
       stopped("实测", f.velocity("Drive/State/Velocity"));
     }
     System.out.printf(
@@ -567,6 +630,12 @@ public final class PathfindChecks {
       checkPose("外推 100 ms", pose.plus(prediction.exp()), target);
     }
 
+    String condition = done.output("Simulation/Run/Condition");
+    if (condition.equals("pickup") || condition.equals("pickup-lost")) {
+      // 停稳后驾驶权立即交给近场命令，不能再要求继续停在原工位。
+      checkPose("交接时真值", done.pose(TRUTH), target);
+      return;
+    }
     // 命令结束前用车上的估计判断停稳。交还底盘后继续看物理真值，才能发现估计已到位但车仍在滑。
     int last = find(frames, end, "交还后观察 650 ms", f -> f.time() - done.time() >= .65);
     double maxTruth = 0, maxEstimate = 0, maxYaw = 0;

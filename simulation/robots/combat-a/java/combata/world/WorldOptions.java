@@ -136,8 +136,20 @@ public record WorldOptions(
             if (definition != FieldDefinition.PRACTICE) {
               yield Set.of("nominal");
             }
-            yield Set.of("nominal", "avoid", "crossing", "push", "cancel", "settling");
+            yield Set.of(
+                "nominal",
+                "avoid",
+                "crossing",
+                "push",
+                "cancel",
+                "settling",
+                "pickup",
+                "pickup-lost");
           }
+          case MANUAL ->
+              definition == FieldDefinition.PRACTICE
+                  ? Set.of("nominal", "pickup", "pickup-lost")
+                  : Set.of("nominal");
           case GRIP -> Set.of("nominal", "heavy");
           case RAMP ->
               Set.of(

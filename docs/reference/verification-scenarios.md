@@ -102,6 +102,7 @@
 | `pathfind-auto-red`、`pathfind-teleop-red`、`pathfind-three-post-red`、`pathfind-cycle-red` | 训练场同一摆位，红方驾驶站 | 目标与蓝方相同。核对站位、停稳、三桩真实通过和本次升降反馈 |
 | `pathfind-follow-cancel` | 三桩刚开始跟随时禁用 | 已有轮组请求，禁用后取消并停车 |
 | 年度场地的 `pathfind-three-post` | 从各场单点起点预览 31 个 waypoint | 从格图与放线位置独立复核必经点。按访问次数计，2024、2025、2026 分别有 19、13、14 个禁行点，拒绝出发 |
+| `pathfind-cycle` 加 `pickup` 或 `pickup-lost` | 同一起点和 Auto，工位前有两颗模拟 Fuel，向前驶离后中心球横移或消失 | 看 TRACK 控制点与真值同步变化后依次升降。丢球时邻球仍在，车立即撤销速度请求，业务无升降。虚拟镜头不运行神经网络 |
 | `pathfind-cycle` | 训练场单点起步，在原工位确认后依次升降 | 同一张根图，每次请求独立就绪。上、下位分别对照反馈、模型高度和模型速度，见[电梯验收](#电梯复位)。另查年度图拒动、行驶中禁用和停车确认时禁用 |
 | `pathfind-blind` | 柱前 (−1.541, 0.0215, 180°) | 首段里程计健康但定位未确认，拒绝出发。手动寻找标签、开回起点，再按 Back 到绿框 |
 
@@ -121,6 +122,8 @@
 ./gradlew simAcceptance -Pscenario=pathfind-auto -Pcondition=crossing
 ./gradlew simAcceptance -Pscenario=pathfind-auto -Pcondition=push
 ./gradlew simAcceptance -Pscenario=pathfind-cycle
+./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-cycle -Pcondition=pickup -Dfrc.sim.vision.streams=false
+./gradlew simAcceptance -Pworld=practice -Pscenario=pathfind-cycle -Pcondition=pickup-lost -Dfrc.sim.vision.streams=false
 ./gradlew simAcceptance -Pscenario=pathfind-cycle -Pcondition=cancel
 ./gradlew simAcceptance -Pscenario=pathfind-cycle -Pcondition=settling
 ./gradlew simAcceptance -Pscenario=pathfind-auto -Pworld=2025
