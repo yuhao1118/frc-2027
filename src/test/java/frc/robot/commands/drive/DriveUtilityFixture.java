@@ -64,7 +64,8 @@ abstract class DriveUtilityFixture {
   final ObstacleState obstacles = new ObstacleState();
   final PoseState pose = new PoseState(Timer::getTimestamp);
   Drive drive;
-  PathPlannerBridge paths;
+  PathPlannerBridge bridge;
+  double time;
 
   @BeforeAll
   static void hal() {
@@ -86,15 +87,16 @@ abstract class DriveUtilityFixture {
   }
 
   void useGrid(FieldNavigationGrid grid) {
-    paths =
-        new PathPlannerBridge(drive, pose, obstacles, FieldDefinition.PRACTICE.loadField(), grid);
+    bridge =
+        new PathPlannerBridge(
+            drive, pose, obstacles, FieldDefinition.PRACTICE.loadField(), grid, () -> time);
   }
 
   @AfterEach
   void close() {
     scheduler.cancelAll();
-    if (paths != null) {
-      paths.close();
+    if (bridge != null) {
+      bridge.close();
     }
     drive.close();
     DriverStationSim.setEnabled(false);

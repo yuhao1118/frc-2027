@@ -59,7 +59,7 @@
 | 路径平移、航向反馈 KP | 默认各 5，均须为有限正数，单位分别为 (m/s)/m、(rad/s)/rad | [PathPlannerBridge](../../src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) 注册的两个 Tunable，未地毯实测 |
 | 里程计 XY / yaw 过程参数 | 0.02 m / 0.01 rad，必须为正有限值 | `DrivePoseEstimator` 构造参数，估计器过程噪声，不代表测量误差 |
 | 视觉 XY / yaw 基础标准差 | 0.01 m / 0.03 rad，下限 0.03 m / 0.05 rad | `VisionConfig.Camera.noise` 使用 [6328 的 2026 初值](https://github.com/Mechanical-Advantage/RobotCode2026Public/blob/main/src/main/java/org/littletonrobotics/frc2026/subsystems/vision/VisionConstants.java)。`AprilTagNoise` 将基础值乘以（平均距离 / 实际参与解算的标签数）²，再应用各自下限。标准差决定融合权重，实际误差需实测。 |
-| 寻路停车 | 原生跟随器在 5 mm 内结束。实测要求估计位置误差 ≤ 1 cm（0.10 m/s × 0.10 s）、1.5°、0.10 m/s、0.12 rad/s，稳定 0.10 s | [单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)和[多点](../../src/main/java/frc/robot/commands/drive/FollowPath.java)停车 还要求按当前角速度外推 0.10 s 后航向误差 ≤ 1.5°。无进展或到末端后等待上限 2 s。[仿真验收](../reference/verification-scenarios.md#自动路线如何判定停车)另查预测位置和停车后的真值 |
+| 寻路停车 | 原生跟随器在 5 mm 内结束。实测要求估计位置误差 ≤ 1 cm（0.10 m/s × 0.10 s）、1.5°、0.10 m/s、0.12 rad/s，稳定 0.10 s | [单点](../../src/main/java/frc/robot/commands/drive/PathfindToPose.java)和[多点](../../src/main/java/frc/robot/commands/drive/FollowPath.java)停车 还要求按当前角速度外推 0.10 s 后航向误差 ≤ 1.5°。行驶中连续静止 2 s 视为停滞。原生运动结束后的停车等待默认 2 s，三条命令均可用 `.withStopTimeout(3.0)` 单独调整为 3 s。[仿真验收](../reference/verification-scenarios.md#自动路线如何判定停车)另查预测位置和停车后的真值 |
 | 带载模块极速 | 按当车 `TunerConstants` 查，待实测 | CTRE `SpeedAt12Volts` 投影到 DriveModel；影响 PathPlanner torqueLoss，不能用驾驶限速代替 |
 
 参数变更记录旧值、新值、测量依据、运行日志和复测结果。底盘硬件参数走官方生成入口，其他机构按实际配置来源更新。影响路径动力学的参数变化后核对机器人模型及导航约束并复跑实际任务。

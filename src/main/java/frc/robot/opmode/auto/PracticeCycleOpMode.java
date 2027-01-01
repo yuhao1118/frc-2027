@@ -30,7 +30,8 @@ public final class PracticeCycleOpMode extends RobotOpMode {
   public static final String NAME = "practice-cycle";
   private final Pose2d station = FieldConstants.goal(container.fieldDefinition());
   private final PathfindToPose navigation =
-      new PathfindToPose(container.pathPlanner(), station, container.now())
+      new PathfindToPose(container.pathPlanner())
+          .withGoalPose(station)
           .logAs(NAME)
           .onlyWhile(
               () -> canRunCycle() && container.superstructure().unavailableReason().equals("NONE"));
@@ -92,10 +93,10 @@ public final class PracticeCycleOpMode extends RobotOpMode {
         return;
       }
       var target = new PickupTarget();
-      var paths = container.pathPlanner();
+      var bridge = container.pathPlanner();
       var track =
-          DirectDriveToPose.track(paths, target::read, clock)
-              .withPathConstraints(paths.constraintsForSpeed(.60));
+          DirectDriveToPose.track(bridge, target::read, clock)
+              .withPathConstraints(bridge.constraintsForSpeed(.60));
       Logger.recordOutput("PracticeCycle/Stage", "TRACK");
       var scheduler = cycle.scheduler();
       cycle.fork(track);

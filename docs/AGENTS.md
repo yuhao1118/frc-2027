@@ -64,8 +64,8 @@
 | [coordinates-config.md](reference/coordinates-config.md) | 坐标、时间与配置约定 |
 | [logging.md](reference/logging.md) | 日志契约与诊断：字段含义、NT/源日志/回放路径对应、排障映射 |
 | [verification-scenarios.md](reference/verification-scenarios.md) | Sim IO 能力、自动与遥控场景的输入、判据和额外边界 |
-| [module-template.md](reference/module-template.md) | 新机构接入模板，含基础命令的写法、带时间的判断示例和有限行程机构可选的复位 |
-| [superstructure-template.md](reference/superstructure-template.md) | 上层流程模板：根图和流程文件怎么写、机构向流程提供什么、代码模板（`templates/`） |
+| [module-template.md](reference/module-template.md) | 新机构的六类文件、模拟端口和电梯基础命令示例 |
+| [superstructure-template.md](reference/superstructure-template.md) | 根图、请求上下文、动作交接和回归测试示例 |
 | [commands-v3-architecture.md](reference/commands-v3-architecture.md) | Commands v3 架构：Mechanism 基础动作、唯一上层 StateMachine、OpMode 生命周期；新增机构或设计上层流程时必读 |
 | [spec-full-template.md](reference/spec-full-template.md) | Full spec 模板 |
 | [spec-lite-template.md](reference/spec-lite-template.md) | Lite spec 模板 |

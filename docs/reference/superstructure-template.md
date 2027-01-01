@@ -2,7 +2,7 @@
 
 上层流程把业务语义和实际动作分开：机构回答“怎么动”，状态机回答“现在在做哪件事、做完没有、下一步是什么”。两者都不属于的内容单独存放：几个机构之间的运动学关系、机器人相对场地的位置判断。
 
-上层流程直接使用 WPILib 的状态机，不为状态另建枚举或映射表。文件由哪些角色组成是约束，见[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)。本文说明代码模板怎么用，以及机构要向上层流程提供什么。
+上层流程直接使用 WPILib 的状态机，不为状态另建枚举或映射表。文件由哪些角色组成是约束，见[上层流程规则](../../src/main/java/frc/robot/superstructure/AGENTS.md)。本文从电梯示例说明如何接入新流程。
 
 ## 动作配电
 
@@ -10,22 +10,16 @@
 
 ## 代码模板
 
-| 模板 | 用途 |
-| --- | --- |
-| [Mechanism.java.template](templates/Mechanism.java.template) | 新机构：按 Config、IO、真实 IO、仿真 IO、Assembly、机构类分节；机构类提供基础命令，末尾是带时间的判断示例和可选的复位 |
-| [RootGraph.java.template](templates/RootGraph.java.template) | 根图的装配：把各条流程装配成一张根图，提供请求入口、停止状态和状态日志 |
-| [Flow.java.template](templates/Flow.java.template) | 一条业务流程：这条流程的全部状态和转移，每条流程一个文件 |
+按一次电梯请求，从入口读到动作退出。新增流程只需要沿用职责分工，目标、反馈和互锁按新机构确定。
 
-模板只约束结构：文件怎么分工、谁读谁、机构的命令和状态的命令各自负责什么。方法名、查询项和数值按当前机器人和赛题来定，模板里的名字只是示例。现成的例子在 `subsystems/elevator/`（机构）和 `superstructure/`（根图）。
+| 修改位置 | 参考实现 | 先看这里 |
+| --- | --- | --- |
+| 根图 `Superstructure.java` | [Superstructure](../../src/main/java/frc/robot/superstructure/Superstructure.java) | `request` 接收请求，`buildRootGraph` 创建故障停止状态并装配流程 |
+| 请求上下文 `XxxContext.java` | [ElevatorContext](../../src/main/java/frc/robot/superstructure/ElevatorContext.java) | `submit`、`commit`、`leaveMove` 和 `withdraw` 如何区分当前请求与待执行请求 |
+| 流程 `XxxGraph.java` | [ElevatorGraph](../../src/main/java/frc/robot/superstructure/ElevatorGraph.java) | `addTo` 声明状态和转移，`leaveMove` 处理动作交接 |
+| 动作数值 `XxxConstants.java` | [SuperstructureConstants](../../src/main/java/frc/robot/superstructure/SuperstructureConstants.java) | 上下工位的目标高度，详见[常量放在哪里](#常量放在哪里) |
 
 ## 怎么写
-
-上层流程分两类文件，按“谁会变化”分开：
-
-| 文件 | 放什么 | 是否随流程变化 |
-| --- | --- | --- |
-| `Superstructure.java` | 根图的装配、请求入口、停止状态、状态日志 | 不变 |
-| `XxxGraph.java` | 一条业务流程的全部状态和转移，每条流程一个文件 | 每加一条流程多一个文件 |
 
 **流程文件**（`XxxGraph`）直接使用 WPILib 的状态机，从上到下分三步：
 
@@ -35,13 +29,21 @@
 
 `addTo(...)` 返回流程的入口状态，根图把它设为状态机的初始状态。请求只保存在上下文里，转移条件读取上下文。
 
-`until(...)` 和 `when(...)` 的条件只做判断、不改状态，因为框架会重复读取同一个条件。要提交请求这类动作，写进能收到请求的状态的 `onExit`，退出回调在计算下一个状态之前执行。
+框架会重复读取 `until(...)` 和 `when(...)`。条件只做判断，请求交接放在 `onExit`，这时框架还没选择下一个状态。
+
+以电梯为例，等待状态退出时提交请求。动作退出时先看这次动作的结果。
+
+- 自然到位时，先记本次成功。同拍到来的新请求留给 IDLE 处理。
+- 运动中改目标时才直接替换。撤回只取消自己的请求。
+- 故障时进入停止状态，由根图清理当前和待执行请求。
+
+对照 [SuperstructureTest](../../src/test/java/frc/robot/superstructure/SuperstructureTest.java) 中的 `requestsAroundSettleAreNeverLost`、`withdrawnMoveDoesNotConsumeNewRequest` 和 `faultDuringRetargetCannotCompleteEitherRequest`。
 
 请求入口只把请求记进上下文。有限行程的机构在复位完成前收到的请求直接丢弃，复位完成后要重新按键，复位期间按的键不会补执行；故障锁定期间只有新的手动请求可尝试恢复，自动请求拒绝。当前电梯的自动入口返回单次请求句柄，稳定完成、是否仍然就绪和阻塞原因分开查询。
 
-**根图**（`Superstructure.buildRootGraph()`）只做装配：创建停止状态，逐条调用流程的 `addTo(...)`，设初始状态，最后返回一个不占用机构的外层命令等待状态机，并在被取消时让机构零输出。
+**根图**（`Superstructure.buildRootGraph()`）只做装配：创建停止状态，逐条调用流程的 `addTo(...)`，设初始状态，最后返回一个不占用机构的外层命令等待状态机，在 `whenExited` 里清理请求并让机构零输出。
 
-每周期怎么动写在机构的基础命令里（写法见[机构模板](templates/Mechanism.java.template)）：推进复位、检查断连和超时、下发目标、判断到位。检测到故障时，机构的命令自己零输出并停下，流程用 `when(机构::inFault)` 转入停止状态。流程文件不写每周期的逻辑。
+每周期怎么动写在机构的基础命令里（写法见[机构模板](module-template.md)）：推进复位、检查断连和超时、下发目标、判断到位。检测到故障时，机构的命令自己零输出并停下，流程用 `when(机构::inFault)` 转入停止状态。流程文件不写每周期的逻辑。
 
 ## 机构向流程提供什么
 
@@ -52,7 +54,7 @@
 | 基础命令 | 用 `Mechanism.run(...)` 创建的原子命令，声明占用本机构；每周期怎么动、何时结束、何时出故障都写在命令里 | `moveTo(米)`、`hold()`、`stop()` |
 | 状态查询 | 只提供流程要读的状态；带时间的判断写在机构里，用 WPILib 现成的 `Debouncer` 和 `Timer`，不自己计时 | `inFault()`、`isInitialized()`、`positionMeters()` |
 
-以电梯为例：`moveTo(米)` 每个周期推进复位，复位完成后下发目标，电梯停在目标上并稳定一段时间后结束；一直没到位、可运动时间用完就是运动超时。断连、复位超时、运动超时都会让命令零输出并停下，流程读 `inFault()` 得知故障。容差、稳定时间和时限在 `ElevatorConfig` 里。写法见 [Mechanism.java.template](templates/Mechanism.java.template)。
+以电梯为例：`moveTo(米)` 每个周期推进复位，复位完成后下发目标，电梯停在目标上并稳定一段时间后结束；一直没到位、可运动时间用完就是运动超时。断连、复位超时、运动超时都会让命令零输出并停下，流程读 `inFault()` 得知故障。容差、稳定时间和时限在 `ElevatorConfig` 里。见 [Elevator.moveTo](../../src/main/java/frc/robot/subsystems/elevator/Elevator.java)。
 
 ## 有限行程机构的复位
 
@@ -65,7 +67,7 @@
 | 堵转复位 | `lib/hardware/reset/LimitReset` | 有硬限位，没有绝对编码器 |
 | 绝对编码器复位 | `lib/hardware/reset/AbsoluteEncoderReset` | 有绝对编码器 |
 
-真实 IO 实现复位需要的设备能力 `PositionReset.Device`（五个一行的方法），持有一个复位对象，并提供推进、中止、读取结果的方法；机构的基础命令每个周期推进复位。电机怎么接线（例如主从跟随）留在 IO 里。写法见 [Mechanism.java.template](templates/Mechanism.java.template) 的末尾，参考实现在 `subsystems/elevator/`。
+真实 IO 实现复位需要的设备能力 `PositionReset.Device`（五个一行的方法），持有一个复位对象，并提供推进、中止、读取结果的方法；机构的基础命令每个周期推进复位。电机怎么接线（例如主从跟随）留在 IO 里。参考 [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java)。
 
 Sim IO 继承真实 IO，复用复位逻辑。模型在 [simulation](../../simulation/README.md) 里设置行程硬限位和转子初始偏置。优先使用 WPILib 模型自带的限位，没有时可用 [HardStopSim](../../simulation/core/src/main/java/org/frcsim/physics/HardStopSim.java)。堵转电流由厂商模拟产生。
 

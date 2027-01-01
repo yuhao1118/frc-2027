@@ -2,7 +2,20 @@
 
 新机构拥有自己的机构类（实现 `Mechanism`）、不可变模块配置（*Config）和 IO。真实与仿真设备通过模块 *Assembly 装配，回放 IO 留空，由 Logger 恢复输入；命令通过 `requirements()` 声明占用机构。
 
-实际示例源码见 [Mechanism.java.template](templates/Mechanism.java.template)，按 Config、IO、真实 IO、仿真 IO、Assembly 和机构类分节，末尾是带时间的判断示例和有限行程机构可选的复位；可复制后替换名称、单位和 IO 实现。模板只约束结构，方法名和查询项按机构的需要定。仿真 IO 继承真实 IO；机构提供基础的原子命令，每周期怎么动、到位、超时和故障判断都写在命令里，上层流程只组装这些命令、读取它要的状态。CTRE 机构以电梯为现成参考：`ElevatorIOPhoenix` 是真实 IO，`ElevatorIOSim` 继承它并交出两台电机的模拟端口，[车型装配](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java)创建机构模型，由同一 5 ms 设备时钟推进；REAL/SIM 仿真职责与验收边界见 [子系统 AGENTS](../../src/main/java/frc/robot/subsystems/AGENTS.md) 仿真边界节。
+以电梯为例，按下面六个文件分工。先定机构单位和设备边界，再按需要选用复位或到位判断。只有流程关心的状态才需要对外提供查询。
+
+| 新文件 | 参考实现 | 从哪里看起 |
+| --- | --- | --- |
+| `XxxConfig.java` | [ElevatorConfig](../../src/main/java/frc/robot/subsystems/elevator/ElevatorConfig.java) | 设备编号、机构单位、行程和到位参数 |
+| `XxxIO.java` | [ElevatorIO](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIO.java) | 每拍记录的输入，以及机构能发出的请求 |
+| `XxxIOPhoenix.java` | [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) | 设备配置、单位换算、闭环请求和反馈 |
+| `XxxIOSim.java` | [ElevatorIOSim](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOSim.java) | 继承真实 IO，借出同一批设备的模拟端 |
+| `XxxAssembly.java` | [ElevatorAssembly](../../src/main/java/frc/robot/subsystems/elevator/ElevatorAssembly.java) | 按模式建立 IO，交给机构持有。只有 SIM 返回模拟端 |
+| `Xxx.java` | [Elevator](../../src/main/java/frc/robot/subsystems/elevator/Elevator.java) | 从 `moveTo` 追到复位、实际可运动时间、稳定到位和故障停车 |
+
+在 [RobotContainer.create](../../src/main/java/frc/robot/RobotContainer.java) 接线。SIM 把端口交给[车型装配](../../simulation/robots/combat-a/java/combata/installation/MotorWiring.java)，由同一 5 ms 设备时钟推进。机构不读取模型真值，详见[仿真边界](../../src/main/java/frc/robot/subsystems/AGENTS.md#仿真边界)。
+
+## 接入步骤
 
 | 接入步骤 | 修改位置 | 完成条件 |
 | --- | --- | --- |
@@ -18,7 +31,7 @@
 
 ### CTRE 机构的供电
 
-参照 [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) 和上面的模板。新增 CTRE 机构时，按以下步骤接入供电和诊断。
+参照 [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) 和上面的接线示例。新增 CTRE 机构时，按以下步骤接入供电和诊断。
 
 1. 装配时为现有电机创建 `TalonFXPower`。所有信号设频与总线优化完成后，调用 `finishSetup(limitWriter)`。全车共用一个 `TalonFXLimitWriter`，只有容器负责创建和关闭它。
 2. 机构的输入类继承 `TalonFXPower.Inputs`，构造时传电机台数。IO 批量刷新后每台调用一次 `readInputs(inputs, index)`，主从各占一项。保持原有反馈和健康判据。机构在 `Logger.processInputs` 后汇总实测值，装配时把 `mechanism::powerUsage` 交给 PowerManager。
@@ -27,7 +40,7 @@
 
 ### 复位与仿真
 
-有限行程的机构（行程两端有硬限位）上电后先复位，位置读数才可信。判定、计时和写入零点的逻辑在 `lib/hardware/reset/` 的复位类里（堵转复位 `LimitReset`、绝对编码器复位 `AbsoluteEncoderReset`），机构按设计选一种，由真实 IO 实现 `PositionReset.Device` 并接入；复位由机构的基础命令每个周期推进，复位完成前不下发目标，复位超时按故障处理。写法和仿真做法见模板末尾，参考实现是电梯。仿真从不在复位起点的位置开始，并给位置读数加零位偏置，每次仿真都会经过复位。
+有限行程的机构（行程两端有硬限位）上电后先复位，位置读数才可信。判定、计时和写入零点的逻辑在 `lib/hardware/reset/` 的复位类里（堵转复位 `LimitReset`、绝对编码器复位 `AbsoluteEncoderReset`），机构按设计选一种，由真实 IO 实现 `PositionReset.Device` 并接入；复位由机构的基础命令每个周期推进，复位完成前不下发目标，复位超时按故障处理。对照 [ElevatorIOPhoenix](../../src/main/java/frc/robot/subsystems/elevator/ElevatorIOPhoenix.java) 的 `reset`、`setStop` 和 `updateInputs`，再看 [ElevatorResetTest](../../src/test/java/frc/robot/subsystems/elevator/ElevatorResetTest.java) 如何验证中止、重启和超时。仿真从不在复位起点的位置开始，并给位置读数加零位偏置，每次仿真都会经过复位。
 
 SimIO 产生道具状态/局部位姿时，在 RobotContainer 装配 `GamePieceState.Source`（anchor 从已记录机构输入算挂点位姿，localPieces 从 SimIO 简化逻辑算局部位姿），visualizer 做 robot→field 一次变换后发布到 `RobotState/GamePieces/<key>`。详见 [坐标配置](coordinates-config.md) 的「道具可视化坐标」和 [日志契约](logging.md) 的 `RobotState/GamePieces/<key>` 行。
 

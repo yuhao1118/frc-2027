@@ -41,7 +41,7 @@ public final class DirectDriveToPose implements Command {
   private final Supplier<Optional<Pose2d>> targetSupplier;
   private boolean tracking;
   private final DoubleSupplier clock;
-  private final PathPlannerBridge paths;
+  private final PathPlannerBridge bridge;
   private BooleanSupplier manualOverride = () -> false;
   private double approachDistance;
   private boolean started;
@@ -49,8 +49,8 @@ public final class DirectDriveToPose implements Command {
   private boolean atGoal;
   private PathFollower follower;
 
-  public DirectDriveToPose(PathPlannerBridge paths, Pose2d target, DoubleSupplier clock) {
-    this(paths, fixed(target), clock);
+  public DirectDriveToPose(PathPlannerBridge bridge, Pose2d target, DoubleSupplier clock) {
+    this(bridge, fixed(target), clock);
   }
 
   private static Supplier<Optional<Pose2d>> fixed(Pose2d pose) {
@@ -60,17 +60,17 @@ public final class DirectDriveToPose implements Command {
 
   /** 动态目标每拍取一次，失去目标立即停车。 */
   public static DirectDriveToPose track(
-      PathPlannerBridge paths, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
-    var command = new DirectDriveToPose(paths, target, clock);
+      PathPlannerBridge bridge, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
+    var command = new DirectDriveToPose(bridge, target, clock);
     command.tracking = true;
     return command;
   }
 
   private DirectDriveToPose(
-      PathPlannerBridge paths, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
-    this.paths = paths;
-    drive = paths.drive();
-    poseState = paths.poseState();
+      PathPlannerBridge bridge, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
+    this.bridge = bridge;
+    drive = bridge.drive();
+    poseState = bridge.poseState();
     var limits = drive.limits();
     constraints =
         new PathConstraints(
@@ -118,7 +118,7 @@ public final class DirectDriveToPose implements Command {
     double nextUpdate = Double.NEGATIVE_INFINITY;
     Pose2d target = null;
     boolean approaching = false;
-    var gains = paths.readFollowerGains();
+    var gains = bridge.readFollowerGains();
     if (gains.isEmpty()) {
       Logger.recordOutput("Assist/Result", "FAULT");
       return;
@@ -218,7 +218,7 @@ public final class DirectDriveToPose implements Command {
       if (follower == null || (follower.isFinished() && displaced)) {
         var point = Waypoint.pose(target.getTranslation(), target.getRotation(), constraints);
         var path = PathPlannerPath.fromWaypoints(List.of(point), TOLERANCE);
-        follower = paths.createFollower(path, gains.get());
+        follower = bridge.createFollower(path, gains.get());
       }
       var request = follower.calculate(pose, measured).toFieldRelative(pose.getRotation());
       if (!Drive.finite(request)) {
@@ -262,7 +262,7 @@ public final class DirectDriveToPose implements Command {
 
   private boolean insideField(Pose2d point) {
     return Double.isFinite(point.getRotation().getRadians())
-        && FieldGeometry.contains(paths.field(), point.getX(), point.getY(), 0);
+        && FieldGeometry.contains(bridge.field(), point.getX(), point.getY(), 0);
   }
 
   private static boolean reachedApproach(Pose2d pose, Pose2d target) {

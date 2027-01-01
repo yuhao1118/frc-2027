@@ -635,10 +635,8 @@ class RobotContainerTest {
     setMode(RobotMode.AUTONOMOUS, true);
 
     var auto =
-        new PathfindToPose(
-                container.pathPlanner(),
-                FieldConstants.goal(container.fieldDefinition()),
-                Timer::getTimestamp)
+        new PathfindToPose(container.pathPlanner())
+            .withGoalPose(FieldConstants.goal(container.fieldDefinition()))
             .logAs("auto");
     scheduler.schedule(auto);
     driver.lock = true;
