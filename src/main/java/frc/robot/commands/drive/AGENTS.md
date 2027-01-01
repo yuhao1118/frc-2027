@@ -25,6 +25,8 @@
 [选图](../../../../../deploy/README.md#动态寻路和地图)和加载在启动时完成。[FieldNavigationGrid](../../field/FieldNavigationGrid.java) 校验场地、尺寸、边界和每格读图结果，只创建一个官方 `GridPathfinder`。发车时需要精确定位、起点可通行且已停稳。行驶中检查定位、许可、急停、场内范围和有限数值。三种路径命令都不重置位姿。
 
 - 单点用 `PathPlannerCommands.pathfindToPose`。原生库搜索、重规划、跟随和停车。目标被占时可能停在邻近空格，实际落点读本次 `MotionResult`。
+- 动态单点用 `PathfindToPose.track(paths, state::target, clock)`，与固定目标一样需要从静止启动。来源返回场地坐标的 `Optional<Pose2d>`。每拍只读一次，目标位置或朝向改变时由同一 Motion 更新路线。来源要能重复读取已发布的状态，显式预览时也会读取。
+- 首拍无目标或途中丢失时停车，本趟失败，重新获得后由业务决定是否再调度。进入停稳确认后不再寻路，若新请求相对最后一次请求变化超过 5 mm 或 1.5°，退出失败。用 `succeeded()` 判断本趟导航是否完成。
 - [PathPlannerBridge.updateDynamicObstacles](../../pathplanning/PathPlannerBridge.java) 每拍在调度前把 `ObstacleState` 转成禁行框提交给本场原生栅格。空快照清除动态占用，静态图不变。命令不写动态层。单点寻路、多点起步检查和响应试验的净空查询都读这一份。
 - 多点用 `PathPlannerPath.fromWaypoints` 创建路径，一次调用 `followPath`。中间按距离交接，省略距离就用库的默认值。点间没有绕障，编排时应检查净空。
 - [三桩示例](../../opmode/auto/PracticeThreePostOpMode.java) 用 `pathfindThenFollowPath`。接续时可能降速，首点以后不重新规划。回调位姿是入口，停稳检查用最后一点。

@@ -183,7 +183,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 ## 自动结果与驾驶摘要
 
-`Pathfinding/GoalPose` 是任务请求的终点，`ResolvedGoal` 是单点导航结束时的落点，`Waypoints` 是任务请求点列。先从[场地与目标](../../src/main/deploy/README.md)核对请求，再从真值或外部测量检查实际到达。只看选中的终点和车上估计会漏掉选错场地、落点偏移或定位误差。
+`Pathfinding/GoalPose` 是任务请求的终点，`ResolvedGoal` 是单点导航结束时的落点，`Waypoints` 是任务请求点列。动态单点每拍更新有效请求。首拍无目标时点列为空，不能把占位的零位姿当成目标。核对 `Reason` 中的 `TARGET_LOST`（无目标）、`INVALID_GOAL`（位姿无效）和 `TARGET_MOVED`（停稳时目标已移出容差）。先从[场地与目标](../../src/main/deploy/README.md)核对请求，再从真值或外部测量检查实际到达。只看选中的终点和车上估计会漏掉选错场地、落点偏移或定位误差。
 
 驾驶端可按 5 Hz 只取两个 NT 最新值。订阅 `/AdvantageKit/RealOutputs/RobotState/Health/Issues` 和 `/AdvantageKit/RealOutputs/Superstructure/BlockedBy`，调试再展开模块原始输入。复位中属于等待，空视觉帧不代表相机掉线。瞬态故障回看本地日志。其他客户端全量订阅时，总流量仍会增加。
 
