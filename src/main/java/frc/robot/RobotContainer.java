@@ -60,6 +60,8 @@ public final class RobotContainer implements AutoCloseable {
 
   /** 只在 SIM 借出本次装配的模拟设备。设备所有权、控制请求和估计状态始终留在车上。 */
   public interface SimHardware extends AutoCloseable {
+    VisionConfig configureCameras(VisionConfig config);
+
     void connect(
         DriveIOSim.Ports drive,
         ElevatorIOSim.Ports elevator,
@@ -114,6 +116,7 @@ public final class RobotContainer implements AutoCloseable {
   static final class Modules {
     final PoseState poseState = new PoseState(Timer::getTimestamp);
     final ObstacleState obstacles = new ObstacleState();
+    final GamePieceState gamePieces = new GamePieceState(poseState, List.of(), "fuel");
     final PowerState powerState = new PowerState();
 
     TalonFXLimitWriter limitWriter;
@@ -174,8 +177,7 @@ public final class RobotContainer implements AutoCloseable {
             List.of(drive::limitReadIssues, elevator::limitReadIssues));
     this.robotComponentState = new RobotComponentState(elevator::positionMeters);
 
-    // 机构道具来源在此装配。
-    this.gamePieceState = new GamePieceState(poseState, List.of(), VisionConfig.GAME_PIECE_KEY);
+    this.gamePieceState = modules.gamePieces;
 
     pathPlanner =
         new PathPlannerBridge(drive, poseState, modules.obstacles, layout.field(), grid, now());
@@ -198,14 +200,20 @@ public final class RobotContainer implements AutoCloseable {
               mode, configs.drive(), modules.poseState, modules.powerState, modules.limitWriter);
       modules.drive = chassis.drive();
 
+      var visionConfig = configs.vision();
+      if (mode == Mode.SIM) {
+        modules.hardware = loadSimHardware();
+        visionConfig = modules.hardware.configureCameras(visionConfig);
+      }
       var cameras =
           VisionAssembly.create(
               mode,
-              configs.vision(),
+              visionConfig,
               layout.field(),
               modules.drive,
               modules.poseState,
-              modules.obstacles);
+              modules.obstacles::accept,
+              modules.gamePieces::acceptGround);
       modules.vision = cameras.vision();
       modules.lights = LightsAssembly.create(mode, configs.lights());
 
@@ -224,7 +232,6 @@ public final class RobotContainer implements AutoCloseable {
       modules.powerIO = PowerAssembly.createIO(mode);
 
       if (mode == Mode.SIM) {
-        modules.hardware = loadSimHardware();
         modules.hardware.connect(
             chassis.ports().orElseThrow(),
             lift.ports().orElseThrow(),
@@ -306,7 +313,7 @@ public final class RobotContainer implements AutoCloseable {
 
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
-    vision.updateInputs().ifPresent(gamePieceState::acceptGround);
+    vision.updateInputs();
 
     // 先用本拍观测更新全场占用，再调度命令。
     pathPlanner.updateDynamicObstacles();

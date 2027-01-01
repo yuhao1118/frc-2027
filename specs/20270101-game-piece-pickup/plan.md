@@ -36,7 +36,7 @@ practice-cycle
 | 已收到空帧（`classId = -1`）或新曝光全部被剔除 | 当拍交付空组。与「尚无下一帧」区分，不能拿旧球续命。 |
 | 断连、失去精定位、重置使历史无效或超龄 | 当拍清空。恢复后只接受新的有效曝光。取消或失效不启动新一轮拾取。 |
 
-**两种时间语义。** [GamePieceState](../../src/main/java/frc/robot/robotstate/GamePieceState.java) 的车载挂点保留在 `afterScheduler`，按当前车姿 × 挂点 × 局部道具计算，同键仍可拼接。新增调度前的 `GroundObservation`，接收按曝光历史求出的不可变道具中心组及曝光时刻。训练场配置提供分组键 `fuel`，通用状态和投影不依赖赛季类别。每个来源每拍只发布一次。场地来源独立保留，挂点更新不会清除它。未配置时无输出，已配置但无球时发布空数组。由 `getPieces("fuel")` 读取场地组，防止与同名挂点混用。近场读取时复核历史有效性，避免同拍重置后误用上次曝光。
+**两种时间语义。** [GamePieceState](../../src/main/java/frc/robot/robotstate/GamePieceState.java) 的车载挂点保留在 `afterScheduler`，按当前车姿 × 挂点 × 局部道具计算，同键仍可拼接。装配时把每路投影交给对应的状态接收方法。视觉只发布曝光时间和同帧场地中心，`Vision.updateInputs()` 不返回业务状态。地面观测只保存一份，按键读取也用它。训练场配置提供分组键 `fuel`，通用状态和投影不依赖赛季类别。每个来源每拍只发布一次。场地来源独立保留，挂点更新不会清除它。未配置时无输出，已配置但无球时发布空数组。由 `getPieces("fuel")` 读取场地组，防止与同名挂点混用。每拍由投影端检查历史有效性，近场命令读取同一份已发布观测。
 
 ### 3. 目标如何改变
 
@@ -59,31 +59,31 @@ practice-cycle
 
 - 每次运行只读取一次增益和初速。显著变化仅停止旧跟随器，以当下实测姿态和速度接续，保留前一拍的平移限加速度状态与起始 5 s 截止时间。切目标不向 Drive 夹一拍停车。原生跟随结束后的偏移恢复仍相对已下发点判断，防止小噪声反复建路径。
 - 两种对位都沿用 5 cm、2°、0.10 m/s、0.15 rad/s 的原判定。交接时由 OpMode 按既有工位要求复核当前位置、速度和许可。若还未满足业务停车要求，保持追踪到可以交接，保留首次到位超时。Drive 不增加练习专用门槛。
-- 日志区分最新目标 `Assist/FinalPose` 与控制点 `Assist/TargetPose`，使用原 `Assist/AtGoal`、误差和结果。用下发点变化及定向测试核对噪声和限频。仅在当前练习记录锁定球、`TRACK` 和失败原因，复用原 `PracticeCycle` 及业务反馈。
+- 日志区分最新目标 `Assist/FinalPose` 与控制点 `Assist/TargetPose`，使用原 `Assist/AtGoal`、误差和结果。用下发点变化及定向测试核对噪声和限频。沿用 `TRACK` 和失败原因。原始曝光与两个目标位姿足以核对选球，不另记锁定球和曝光时间。
 
 ### 5. 训练场与证据
 
-沿用 `pathfind-cycle` 通过模拟驾驶站选择同一 Auto。现有 Gradle 已传递 `frc.sim.condition`。在模拟配置中识别 `pickup` 与 `pickup-lost`，仅开放训练场的对应场景和手动入口。只在 SIM 装配时选镜头。REPLAY 从启动输入恢复用途、安装位姿和筛选参数，业务层不读命令行或仿真真值。
+沿用 `pathfind-cycle` 通过模拟驾驶站选择同一 Auto。现有 Gradle 已传递 `frc.sim.condition`。在 `CombatASimulation` 按场地选项识别 `pickup` 与 `pickup-lost`，仅开放训练场的对应场景和手动入口。只在 SIM 装配时选镜头。REPLAY 从启动输入恢复用途、安装位姿和筛选参数，业务层不读命令行或仿真真值。
 
 - 沿用训练场起点 (3.259, 0.0215, 180°) 与原工位 (−6.941, 0.0215, 180°)。暂定水平镜头在机器人前方 0.25 m、高 0.32 m。复用 960×720、100° 对角视场、30 Hz、60 ms 延迟以及 `ObjectProperties`。目标车距对应镜头到球心水平距 0.60 m，向下约 22°。取样检查过训练场栅格，原工位到预定停车点可用，仍要用整车轨迹验净空。
-- 在 `InstalledCameras` 现有曝光回调里提供直径 0.15 m 的球形 `VisionTargetSim`，明确设置类别和置信度。A 从 (−8.00, −0.04) 开始，B 留在 (−7.95, −0.25)。A 更靠中心线，B 初始略近。A 的起点略偏负 Y，为向正 Y 横移时的定位误差留出余量。模拟车在 |y| < 0.15 m 的通道内从工位沿负 X 方向越过 x = −7.01 m 后，按曝光时刻让 A 在 0.60 s 内沿 +Y 移动 0.18 m 后停下。失效工况在相同位置撤去 A，保留 B。仅由仿真端的车体轨迹触发，重启场景清零，控制端不读移动脚本。
+- 在 `InstalledCameras` 现有曝光回调里提供直径 0.15 m 的球形 `VisionTargetSim`，明确设置类别和置信度。A 从 (−8.00, −0.04) 开始，B 留在 (−7.95, −0.25)。A 更靠中心线，B 初始略近。A 的起点略偏负 Y，为向正 Y 横移时的定位误差留出余量。在搜索窗内（距 A 纵向 0.90–1.10 m，|y| ≤ 0.30 m）按车身真值记录停车位置（平移速度低于 0.03 m/s）。随后向球前进 0.05 m 后，按曝光时刻让 A 在 0.60 s 内沿 +Y 移动 0.18 m 后停下。失效工况在相同位置撤去 A，保留 B。仅由仿真端的车体轨迹触发，重启场景清零，控制端不读移动脚本。
 - 通过 `PhotonCameraSim → PhotonCamera → VisionIOPhotonVision` 读取识别框。模拟的物体中心仅记入 SIM 真值，和 `Simulation/GroundTruth` 一起做独立判读。检测置信度为合成值。真实图片推理另跑公开权重，不把推理结果注入闭环，也不引入机器人端推理依赖。
 
 ### 6. 预计结构与维护入口
 
-机器人路径相对 `src/main/java/frc/robot/`。沿现有文件归属修改，保留 `AprilTagDetector` 与物体检测器同级。预计只有现有类型及其测试改名，不新增独立控制器、命令或事件服务。
+机器人路径相对 `src/main/java/frc/robot/`。沿现有文件归属修改，保留 `AprilTagDetector` 与物体检测器同级。两路共用的不可变观测放在 `lib/vision/ObjectObservation.java`。
 
 | 队员要找什么 | 预计涉及文件 | 职责与边界 |
 | --- | --- | --- |
 | 哪台相机在看什么 | `subsystems/vision/{VisionConfig,VisionAssembly}.java` | 配置用途与标定，恢复启动输入。设备与模型绑定不靠猜 classId。 |
 | 从哪里取曝光 | `lib/vision/RobotDetectionFrame.java`、`subsystems/vision/{VisionIO,VisionIOGroup,photon/VisionIOPhotonVision}.java` | 复用原字段、批次、空帧和索引，不增读端。 |
-| 场地点在哪里产生 | `subsystems/vision/{Vision,RobotDetector → ObjectDetector}.java`、`RobotContainer.java`、`robotstate/GamePieceState.java` | 视觉取历史和投影，容器按来源安排发布，共享状态只保存结果。 |
+| 场地点在哪里产生 | `subsystems/vision/{Vision,RobotDetector → ObjectDetector}.java`、`RobotContainer.java`、`robotstate/{GamePieceState,ObstacleState}.java` | 容器在装配时连接状态，视觉按曝光投影并直接发布，共享状态只保存结果。 |
 | 何时跟、何时停、何时升降 | `opmode/auto/PracticeCycleOpMode.java`、`commands/drive/DirectDriveToPose.java` | 前者选球和业务交接，后者只处理位姿及驾驶控制。原 `ControlBindings` 无需改。 |
-| 怎样摆球和复现 | `simulation/robots/combat-a/java/combata/{world/WorldOptions,installation/InstalledCameras,logging/CameraLog}.java` | 虚拟镜头输入与独立真值。框架的 `ExposureCamera`、场地图、动力学和生成文件不改。 |
+| 怎样摆球和复现 | `simulation/robots/combat-a/java/combata/{CombatASimulation,world/WorldOptions,installation/InstalledCameras,logging/CameraLog}.java` | 虚拟镜头输入与独立真值。框架的 `ExposureCamera`、场地图、动力学和生成文件不改。 |
 | 怎样验收 | `src/simtest/java/frc/robot/{SimScenario,course/PathfindChecks}.java` | 限定工况。沿用 `PathfindScenarios.cycle` 真实操作。拾取分支在导航结束处截断原工位判定，再核对追踪、失效或升降。保留默认工况原判定。 |
 | 怎样复查输入和回归 | `src/test/java/frc/robot/` 下 `subsystems/vision/{RobotDetectorTest → ObjectDetectorTest}.java`、`robotstate/GamePieceStateTest.java`、`commands/drive/DriveAssistTest.java` 和 `src/test/java/combata/world/WorldOptionsTest.java` | 按实际引用同步名称。仅为整车结果看不到的时序、失效和定点回归补断言。 |
 
-**日志契约。** 保持 `Vision/RobotCamera`、`Vision/Frames/RobotDetections` 的键与原有 64 字节每框布局。新增 `Vision/FuelCamera` 恢复道具标定。两个用途按原始相机索引分流。`RobotState/GamePieces/fuel` 存场地 `Pose3d[]`，曝光时间单列。保持原 AutoLog 生成路径，不改生成物或脚本格式。
+**日志契约。** 保持 `Vision/RobotCamera`、`Vision/Frames/RobotDetections` 的键与原有 64 字节每框布局。新增 `Vision/FuelCamera` 恢复道具标定。两个用途按原始相机索引分流。`RobotState/GamePieces/fuel` 存场地 `Pose3d[]`，曝光时间取自原始框。保持原 AutoLog 生成路径，不改生成物或脚本格式。
 
 **长期说明。** 同步 [架构](../../ARCHITECTURE.md)、`subsystems/AGENTS.md`、`subsystems/vision/AGENTS.md`、`robotstate/AGENTS.md`、`commands/drive/AGENTS.md`、[坐标配置](../../docs/reference/coordinates-config.md)、[日志契约](../../docs/reference/logging.md)、[道具可视化](../../dashboards/advantagescope/README.md)、[定位走读](../../docs/guidance/localization-walkthrough.md) 和[整车入口](../../docs/reference/verification-scenarios.md)。删除「物体相机只能看车辆」与「道具只在输出阶段更新」的过时描述，保留现有标签和车载挂点定义。以后换相机高度只改配置和校验，控制器应不受影响。以后将升降替换成真正拾取，只改上层任务和已有业务动作，识别、状态和跟随器应不受影响。
 

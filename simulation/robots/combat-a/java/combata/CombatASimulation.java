@@ -18,14 +18,38 @@ import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.elevator.ElevatorConfig;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.vision.VisionAssembly;
+import frc.robot.subsystems.vision.VisionConfig;
+import frc.robot.subsystems.vision.VisionConfig.Backend;
+import frc.robot.subsystems.vision.VisionConfig.Camera;
+import frc.robot.subsystems.vision.VisionConfig.Detection;
+import frc.robot.subsystems.vision.VisionConfig.Target;
 import java.util.List;
 import org.frcsim.physics.MujocoWorld;
 import org.frcsim.swerve.ChassisSpec.Part;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Transform3d;
 
 public final class CombatASimulation implements SimHardware {
+  public static final Camera ROBOT_CAMERA =
+      new Camera(
+              "robot-front",
+              Backend.PHOTONVISION,
+              "robot-front",
+              new Transform3d(.25, 0, .50, Rotation3d.ZERO))
+          .withDetection(Target.ROBOT, VisionConfig.PRACTICE_BUMPER);
+  public static final Camera FUEL_CAMERA =
+      new Camera(
+              "fuel-front",
+              Backend.PHOTONVISION,
+              "fuel-front",
+              new Transform3d(.25, 0, .32, Rotation3d.ZERO))
+          .withDetection(Target.GAME_PIECE, new Detection(0, .5, .075, .45, 2.5));
+
+  private final WorldOptions options =
+      WorldOptions.read(Exercise.valueOf(System.getProperty("frc.sim.exercise", "MANUAL")));
   private final Thread shutdown = new Thread(this::close, "Stop robot physics");
   private MujocoWorld world;
   private OnboardPower power;
@@ -34,6 +58,15 @@ public final class CombatASimulation implements SimHardware {
   private WorldLog log;
   private PowerLog powerLog;
   private boolean closed;
+
+  @Override
+  public VisionConfig configureCameras(VisionConfig config) {
+    return switch (options.condition()) {
+      case "avoid" -> config.withCamera(ROBOT_CAMERA);
+      case "pickup", "pickup-lost" -> config.withCamera(FUEL_CAMERA);
+      default -> config;
+    };
+  }
 
   @Override
   public synchronized void connect(
@@ -47,8 +80,6 @@ public final class CombatASimulation implements SimHardware {
     }
 
     try {
-      var exercise = Exercise.valueOf(System.getProperty("frc.sim.exercise", "MANUAL"));
-      var options = WorldOptions.read(exercise);
       world = new MujocoWorld(PhysicsLoop.STEP);
       var scene = WorldAssembly.build(world, options, field);
 
@@ -57,8 +88,9 @@ public final class CombatASimulation implements SimHardware {
         bumper = scene.impactSpec().bumper();
       }
 
+      // 坡道倒车也叫 reverse，不能把它当成相机支架偏移。
       String condition =
-          switch (exercise) {
+          switch (options.exercise()) {
             case VISION, OPTICS, PATHFIND, MANUAL -> options.condition();
             default -> "nominal";
           };
@@ -102,7 +134,8 @@ public final class CombatASimulation implements SimHardware {
     if (last.impact() != null) {
       impactPose = Sample.bodyPose(last.impact().car());
     }
-    cameras.update(robotPose, impactPose);
+    var velocity = last.car().fieldVelocity();
+    cameras.update(robotPose, Math.hypot(velocity.vx(), velocity.vy()), impactPose);
     log.record(snapshot, robotPose, impactPose);
   }
 

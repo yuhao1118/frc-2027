@@ -47,12 +47,7 @@ public record VisionConfig(String id, List<Camera> cameras) {
   }
 
   // 训练车保险杠距地 50.8–177.8 mm，检测整圈框的中高。
-  static final Detection PRACTICE_BUMPER = new Detection(0, .5, .1143, 1, 5);
-
-  // 2026 训练样例的道具分组和相机输入键，沿用已有训练日志。
-  public static final String GAME_PIECE_KEY = "fuel";
-  static final String GAME_PIECE_CAMERA_LOG = "Vision/FuelCamera";
-  static final Detection PRACTICE_FUEL = new Detection(0, .5, .075, .45, 2.5);
+  public static final Detection PRACTICE_BUMPER = new Detection(0, .5, .1143, 1, 5);
 
   public record Camera(
       String name,
@@ -116,27 +111,9 @@ public record VisionConfig(String id, List<Camera> cameras) {
     }
   }
 
-  VisionConfig withPracticeRobotCamera() {
+  public VisionConfig withCamera(Camera camera) {
     var all = new ArrayList<>(cameras);
-    var front =
-        new Camera(
-            "robot-front",
-            Backend.PHOTONVISION,
-            "robot-front",
-            new Transform3d(.25, 0, .50, Rotation3d.ZERO));
-    all.add(front.withDetection(Target.ROBOT, PRACTICE_BUMPER));
-    return new VisionConfig(id, all);
-  }
-
-  VisionConfig withPracticeGamePieceCamera() {
-    var all = new ArrayList<>(cameras);
-    var front =
-        new Camera(
-            "fuel-front",
-            Backend.PHOTONVISION,
-            "fuel-front",
-            new Transform3d(.25, 0, .32, Rotation3d.ZERO));
-    all.add(front.withDetection(Target.GAME_PIECE, PRACTICE_FUEL));
+    all.add(camera);
     return new VisionConfig(id, all);
   }
 

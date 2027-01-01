@@ -2,6 +2,7 @@
 // 这里只保存并记录当前观测。有效期由视觉负责，车身净空由导航负责。
 package frc.robot.robotstate;
 
+import frc.robot.lib.vision.ObjectObservation;
 import java.util.List;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Translation2d;
@@ -16,6 +17,12 @@ public final class ObstacleState {
   }
 
   private Snapshot latest = Snapshot.EMPTY;
+
+  public void accept(ObjectObservation observation) {
+    var centers =
+        observation.centers().stream().map(p -> p.getTranslation().toTranslation2d()).toList();
+    accept(new Snapshot(observation.captureTime(), centers));
+  }
 
   public void accept(Snapshot snapshot) {
     latest = snapshot;

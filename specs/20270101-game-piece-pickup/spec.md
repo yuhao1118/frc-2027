@@ -1,6 +1,6 @@
 # 训练场近距离追踪 Fuel 并联动电梯 · Full Spec
 
-**已批准实施。** Yuhao 指定的评审者已确认按当前方案实施、验收并提交独立 PR 供 review。基线为 [main 的 b92e2b80](https://github.com/yuhao1118/frc-2027/commit/b92e2b80614ed6cec9890e1944227de3a07d6b7e)，工作树分支 `codex/game-piece-pickup`。独立面向 main，不引入 PR #50。
+按 Yuhao 的复审要求，从已合入 #53 的 `5651f5a` 精简同一条追球链，直接实施后另提 PR。保持原有动态跟踪、失效保护、机构许可和验收标准。#54 的链式接口独立处理。
 
 ## 1. 背景与目标
 

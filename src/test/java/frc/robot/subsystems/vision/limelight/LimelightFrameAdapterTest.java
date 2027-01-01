@@ -10,7 +10,6 @@ import com.limelightvision.sim.LimelightSim;
 import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
-import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -188,11 +187,7 @@ class LimelightFrameAdapterTest {
                 new FakeDriveIO(), DriveConfig.combatA(), () -> false, Timer::getTimestamp, state);
         var vision =
             new Vision(
-                new VisionIOLimelight(camera, CAMERA, FIELD),
-                FIELD,
-                drive,
-                state,
-                new ObstacleState())) {
+                new VisionIOLimelight(camera, CAMERA, FIELD), FIELD, drive, Timer::getTimestamp)) {
       var pose = new Pose2d(2, 2, Rotation2d.fromDegrees(8));
 
       for (int tick = 0; tick < 300; tick++) {

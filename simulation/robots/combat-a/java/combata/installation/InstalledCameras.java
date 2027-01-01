@@ -72,19 +72,21 @@ public final class InstalledCameras implements AutoCloseable {
     private final TargetModel ball = new TargetModel(.15);
     private final Pose3d neighbor = new Pose3d(-7.95, -.25, .075, Rotation3d.ZERO);
     private double rollAt = Double.POSITIVE_INFINITY;
-    private double previousX = Double.NaN;
+    private double stationX = Double.NEGATIVE_INFINITY;
 
-    void update(Pose3d body) {
+    void update(Pose3d body, double speed) {
       if (!RobotState.isEnabled()) {
         rollAt = Double.POSITIVE_INFINITY;
-      } else if (!Double.isFinite(rollAt)
-          && previousX > -7.01
-          && body.getX() <= -7.01
-          && Math.abs(body.getY()) < .15) {
-        // 寻路会从侧后方倒进工位，仅认离开工位朝球前进的这次穿越。
-        rollAt = Timer.getMonotonicTimestamp();
+        stationX = Double.NEGATIVE_INFINITY;
+      } else if (!Double.isFinite(rollAt)) {
+        // 导航从侧后方倒进工位。只从搜索窗内实际停稳的位置算朝球的行程。
+        double x = body.getX();
+        if (x <= stationX - .05) {
+          rollAt = Timer.getMonotonicTimestamp();
+        } else if (speed < .03 && x >= -7.10 && x <= -6.90 && Math.abs(body.getY()) <= .30) {
+          stationX = x;
+        }
       }
-      previousX = body.getX();
     }
 
     @Override
@@ -205,13 +207,13 @@ public final class InstalledCameras implements AutoCloseable {
     return photons.debugField();
   }
 
-  public void update(Pose3d body, Pose3d other) {
+  public void update(Pose3d body, double speed, Pose3d other) {
     if (target != null && other != null) {
       // 与 VisionSystemSim.update 记录本车位姿使用同一时基。
       target.history.addSample(Timer.getMonotonicTimestamp(), other);
     }
     if (fuel != null) {
-      fuel.update(body);
+      fuel.update(body, speed);
     }
     photons.update(body);
     lights.update(body);

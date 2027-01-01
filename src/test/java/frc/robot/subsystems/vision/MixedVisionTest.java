@@ -4,10 +4,10 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.CombatASimulation;
 import frc.robot.Constants.Mode;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
-import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -117,7 +117,9 @@ class MixedVisionTest {
   @Tag("vision")
   @Test
   void offAxisBumperUsesHorizontalRangeWithTheOriginalTagCameras() {
-    var config = new VisionConfig("offaxis", List.of(LEFT, RIGHT)).withPracticeRobotCamera();
+    var config =
+        new VisionConfig("offaxis", List.of(LEFT, RIGHT))
+            .withCamera(CombatASimulation.ROBOT_CAMERA);
     try (var rig = new VisionRig(config, FIELD, () -> Pose3d.ZERO, t -> Optional.empty(), 123)) {
       // 镜头前方 4 m、偏左 30°，未经离轴修正时，平面测距会少约 54 cm。
       rig.placeOtherCar(new Pose3d(.25 + Math.sqrt(12), 2, 0, Rotation3d.ZERO));
@@ -315,8 +317,7 @@ class MixedVisionTest {
                 new VisionRig(config, field, () -> new Pose3d(START), drive::sampleHeading, 27),
                 field,
                 drive,
-                state,
-                new ObstacleState())) {
+                Timer::getTimestamp)) {
       double start = Timer.getTimestamp();
 
       for (int tick = 0; tick < 300 && !state.precise(); tick++) {
@@ -353,8 +354,7 @@ class MixedVisionTest {
                 new VisionRig(config, FIELD, () -> new Pose3d(START), drive::sampleHeading, 27),
                 FIELD,
                 drive,
-                state,
-                new ObstacleState())) {
+                Timer::getTimestamp)) {
       for (int i = 0; i < 45; i++) {
         drive.readInputs();
         vision.updateInputs();

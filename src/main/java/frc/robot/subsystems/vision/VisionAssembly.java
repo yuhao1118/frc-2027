@@ -3,16 +3,18 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.Constants.Mode;
-import frc.robot.robotstate.ObstacleState;
+import frc.robot.lib.vision.ObjectObservation;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionConfig.Detection;
+import frc.robot.subsystems.vision.VisionConfig.Target;
 import frc.robot.subsystems.vision.limelight.VisionIOLimelight;
 import frc.robot.subsystems.vision.photon.VisionIOPhotonVision;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.DoubleFunction;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
@@ -56,17 +58,8 @@ public final class VisionAssembly {
       Field field,
       Drive drive,
       PoseState poseState,
-      ObstacleState obstacles) {
-    if (mode == Mode.SIM && Boolean.getBoolean("frc.sim.vision.robots")) {
-      config = config.withPracticeRobotCamera();
-    }
-    if (mode == Mode.SIM) {
-      String condition = System.getProperty("frc.sim.condition", "");
-      if (condition.equals("pickup") || condition.equals("pickup-lost")) {
-        config = config.withPracticeGamePieceCamera();
-      }
-    }
-
+      Consumer<ObjectObservation> obstacles,
+      Consumer<ObjectObservation> ground) {
     var robots = new ObjectCameraInputsAutoLogged();
     var pieces = new ObjectCameraInputsAutoLogged();
     if (mode != Mode.REPLAY) {
@@ -81,14 +74,19 @@ public final class VisionAssembly {
       }
     }
     Logger.processInputs("Vision/RobotCamera", robots);
-    Logger.processInputs(VisionConfig.GAME_PIECE_CAMERA_LOG, pieces);
-    var detector = new ObjectDetector(field, robots, pieces, poseState, obstacles);
+    // 保留已有原始输入键，旧日志仍能恢复两路镜头。
+    Logger.processInputs("Vision/FuelCamera", pieces);
+    var detectors = new ArrayList<ObjectDetector>();
+    detectors.add(new ObjectDetector(field, poseState, robots, Target.ROBOT, obstacles));
+    if (!pieces.name.isEmpty()) {
+      detectors.add(new ObjectDetector(field, poseState, pieces, Target.GAME_PIECE, ground));
+    }
     var ports = new ArrayList<Port>();
     var io = readers(mode, config, field, drive::sampleHeading, ports);
 
     try {
       return new Built(
-          new Vision(io, field, drive, Timer::getTimestamp, detector), List.copyOf(ports));
+          new Vision(io, field, drive, Timer::getTimestamp, detectors), List.copyOf(ports));
     } catch (RuntimeException | Error failure) {
       io.close();
       throw failure;

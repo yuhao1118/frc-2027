@@ -1,124 +1,98 @@
-// 车辆与地面道具各用自己的镜头和标定，共用曝光位姿投影。
-// 空的车辆帧不续期。新道具帧没有匹配目标时立即撤销旧道具位置。
+// 每个物体镜头独立按曝光时间去重、投影并发布同帧的全部场地中心。
+// 保险杠只保留有效曝光，其他镜头的新空帧立即撤销旧观测。
 package frc.robot.subsystems.vision;
 
 import frc.robot.field.FieldGeometry;
+import frc.robot.lib.vision.ObjectObservation;
 import frc.robot.lib.vision.RobotDetectionFrame;
-import frc.robot.robotstate.GamePieceState.GroundObservation;
-import frc.robot.robotstate.ObstacleState;
-import frc.robot.robotstate.ObstacleState.Snapshot;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.vision.VisionAssembly.ObjectCameraInputs;
+import frc.robot.subsystems.vision.VisionConfig.Target;
 import frc.robot.subsystems.vision.VisionIO.VisionIOInputs;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import org.photonvision.PhotonUtils;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Rotation3d;
-import org.wpilib.math.geometry.Translation2d;
 
 final class ObjectDetector {
   private static final double MAX_AGE_SECONDS = .15;
 
+  private static final ObjectObservation EMPTY = new ObjectObservation(Double.NaN, List.of());
+
   private final Field field;
-  private final ObjectCameraInputs robots;
-  private final ObjectCameraInputs pieces;
   private final PoseState poseState;
-  private final ObstacleState obstacles;
-  private GroundObservation ground = GroundObservation.EMPTY;
-  private double lastGroundTime = Double.NEGATIVE_INFINITY;
+  private final ObjectCameraInputs camera;
+  private final Target target;
+  private final Consumer<ObjectObservation> publish;
+  private ObjectObservation latest = EMPTY;
+  // 失效清空结果时仍保留已处理时刻，避免重连后重复帧复活。
+  private double lastCapture = Double.NEGATIVE_INFINITY;
 
   ObjectDetector(
       Field field,
-      ObjectCameraInputs robots,
-      ObjectCameraInputs pieces,
       PoseState poseState,
-      ObstacleState obstacles) {
+      ObjectCameraInputs camera,
+      Target target,
+      Consumer<ObjectObservation> publish) {
     this.field = field;
-    this.robots = robots;
-    this.pieces = pieces;
     this.poseState = poseState;
-    this.obstacles = obstacles;
+    this.camera = camera;
+    this.target = target;
+    this.publish = publish;
   }
 
-  Optional<GroundObservation> update(VisionIOInputs inputs, double now) {
-    var previous = obstacles.getSnapshot();
-    var vehicles = latest(inputs, robots, now, previous.captureTime());
-    if (vehicles.isPresent()) {
-      var frame = vehicles.get();
-      obstacles.accept(new Snapshot(frame.time(), frame.centers()));
-    } else {
-      obstacles.accept(
-          valid(inputs, robots, now, previous.captureTime()) ? previous : Snapshot.EMPTY);
-    }
-
-    if (pieces.name.isEmpty()) {
-      return Optional.empty();
-    }
-    var observations = latest(inputs, pieces, now, lastGroundTime);
-    if (observations.isPresent()) {
-      var frame = observations.get();
-      lastGroundTime = frame.time();
-      var centers =
-          frame.centers().stream()
-              .map(p -> new Pose3d(p.getX(), p.getY(), pieces.parameters.height(), Rotation3d.ZERO))
-              .toList();
-      ground = new GroundObservation(lastGroundTime, centers);
-    } else if (!valid(inputs, pieces, now, ground.captureTime())) {
-      ground = GroundObservation.EMPTY;
-    }
-    return Optional.of(ground);
-  }
-
-  private boolean valid(VisionIOInputs inputs, ObjectCameraInputs camera, double now, double time) {
-    int index = Arrays.asList(inputs.cameras).indexOf(camera.name);
-    return index >= 0
-        && inputs.connected[index]
-        && poseState.precise()
-        && time <= now
-        && now - time <= MAX_AGE_SECONDS
-        && poseState.getPoseAt(time).isPresent();
-  }
-
-  private record Exposure(double time, List<Translation2d> centers) {}
-
-  private Optional<Exposure> latest(
-      VisionIOInputs inputs, ObjectCameraInputs camera, double now, double after) {
+  void update(VisionIOInputs inputs, double now) {
     int index = Arrays.asList(inputs.cameras).indexOf(camera.name);
     if (index < 0 || !inputs.connected[index] || !poseState.precise()) {
-      return Optional.empty();
+      latest = EMPTY;
+    } else {
+      latest = observe(inputs, index, now);
     }
-    var centers = new ArrayList<Translation2d>();
-    double latest = Double.NEGATIVE_INFINITY;
+    publish.accept(latest);
+  }
+
+  private ObjectObservation observe(VisionIOInputs inputs, int index, double now) {
+    var centers = new ArrayList<Pose3d>();
+    double newest = Double.NEGATIVE_INFINITY;
     for (var frame : inputs.robotDetections) {
       double time = frame.captureTime();
       if (frame.cameraIndex() != index
-          || !Double.isFinite(time)
-          || time <= after
-          || time < latest
-          || time > now
+          || !(time > lastCapture && time >= newest && time <= now)
           || now - time > MAX_AGE_SECONDS) {
         continue;
       }
-      var center = project(camera, frame);
-      // 车辆保留最新有效曝光。道具的空帧也是观测，必须整组替换。
-      if (center.isEmpty() && camera == robots) {
+      var center = project(frame);
+      if (center.isEmpty() && target == Target.ROBOT) {
         continue;
       }
-      if (time > latest) {
+      if (time > newest) {
         centers.clear();
-        latest = time;
+        newest = time;
       }
       center.ifPresent(centers::add);
     }
-    return Double.isFinite(latest) ? Optional.of(new Exposure(latest, centers)) : Optional.empty();
+
+    if (newest > lastCapture) {
+      lastCapture = newest;
+      return new ObjectObservation(newest, centers);
+    }
+
+    // 无新曝光时不重新投影。位姿重置会清掉尚未超龄的历史。
+    if (now < lastCapture
+        || now - lastCapture > MAX_AGE_SECONDS
+        || poseState.getPoseAt(lastCapture).isEmpty()) {
+      return EMPTY;
+    }
+    return latest;
   }
 
-  private Optional<Translation2d> project(ObjectCameraInputs camera, RobotDetectionFrame frame) {
+  private Optional<Pose3d> project(RobotDetectionFrame frame) {
     var model = camera.parameters;
     if (frame.classId() != model.classId()
         || !(frame.confidence() >= model.minConfidence() && frame.confidence() <= 1)
@@ -144,6 +118,9 @@ final class ObjectDetector {
         PhotonUtils.estimateCameraToTargetTranslation(
             distance, Rotation2d.fromDegrees(-frame.yawDeg()));
     var center = lens.getTranslation().plus(delta.rotateBy(lens.getRotation()));
-    return Optional.of(center).filter(p -> FieldGeometry.contains(field, p.getX(), p.getY(), 0));
+    if (!FieldGeometry.contains(field, center.getX(), center.getY(), 0)) {
+      return Optional.empty();
+    }
+    return Optional.of(new Pose3d(center.getX(), center.getY(), model.height(), Rotation3d.ZERO));
   }
 }

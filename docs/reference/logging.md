@@ -62,7 +62,7 @@
 | `/RealOutputs/Superstructure/RequestStatus`、`BlockedBy` | 当前请求状态及阻塞原因，变化时记录 | 没有请求时为 IDLE。拒绝记录一拍，随后显示当前项。成功后离开原目标可出现 SUCCESS 和 LEFT_TARGET |
 | `/RealOutputs/Elevator/*` | `Goal`、`Position`、`Velocity`、`Volts`、`AtGoal`、`Initialized`、`FaultReason`（`NONE`、`DISCONNECTED`、`RESET_TIMEOUT`、`MOTION_TIMEOUT`） | AtGoal 表示当前进入位置和速度容差，未计算稳定时长。完成依据为本次请求结果 |
 | `/RealOutputs/RobotState/RobotComponents` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `RobotState/Pose/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
-| `/RealOutputs/RobotState/GamePieces/<key>` | `Pose3d[]`，场地坐标下的道具位姿 | 同 key 多来源拼接，全空时发空数组清残影。默认未注册。地面来源 `fuel` 按曝光投影，`fuelCaptureTime` 是曝光秒数，无曝光为 −1。REPLAY 从恢复的输入重算。见[道具显示](../../dashboards/advantagescope/README.md#道具可视化gamepieces-字段) |
+| `/RealOutputs/RobotState/GamePieces/<key>` | `Pose3d[]`，场地坐标下的道具位姿 | 同 key 多来源拼接，全空时发空数组清残影。默认未注册。地面来源 `fuel` 按曝光投影，曝光时间见 `Vision/Frames/RobotDetections`。REPLAY 从恢复的输入重算。见[道具显示](../../dashboards/advantagescope/README.md#道具可视化gamepieces-字段) |
 
 ## 如何判断是这次动作
 
@@ -210,7 +210,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 同上 | Waypoints | 请求点列，单点只有一个位置。原生交接不等于实车经过，用真值、朝向和速度按顺序核对 |
 | 同上 | DynamicObstacles | 调度前向全场栅格提交的车心禁行框，`Translation2d[]` 按每框最小角、最大角排列，空快照撤销动态占用。是否正在执行命令不改变它 |
 | 同上 | Result、Reason | 导航结果与原因。SUCCESS / SETTLED 表示到达本次落点。推杆接管为 MANUAL_OVERRIDE，松开或禁用可能由调度器取消。TIMEOUT 与 FAULT 需查超时、定位、禁行或无路原因 |
-| `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、可选的 TRACK、上升、下降和完成。LockedFuel 是跟踪时选中的场地球心。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
+| `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、可选的 TRACK、上升、下降和完成。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
 
 首拍延迟从调度 INITIALIZE 到首次 `Drive/Request=Setpoint`。运行预算看 `LoggedOpModeRobot/FullCycleMS`。按 `Timestamp` 对齐控制输出和事件，WPILOG 记录时间戳用纳秒，读成秒后与相机曝光和控制时钟比较。启动点从实测取，不重置机器人。单点请求落在禁区时可停到附近，不能由此认定已到得分工位。
 

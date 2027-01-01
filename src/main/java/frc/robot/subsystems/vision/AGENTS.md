@@ -1,6 +1,6 @@
 # 视觉 IO 规则
 
-`Vision`（`subsystems/vision/`）管理多相机。IO 层（`VisionIO`）负责读取设备并将各自的解算结果转换为统一观测。底盘在主线程完成融合。`Vision.updateInputs()` 记录一次输入，然后用同一时刻依次调用 `aprilTagDetector.update(inputs, now)`、`drive.publishState()`、`objectDetector.update(inputs, now)`。无新帧仍要发布本拍位姿和障碍。
+`Vision`（`subsystems/vision/`）管理多相机。IO 层（`VisionIO`）负责读取设备并将各自的解算结果转换为统一观测。底盘在主线程完成融合。`Vision.updateInputs()` 记录一次输入，然后用同一时刻依次调用 `aprilTagDetector.update(inputs, now)`、`drive.publishState()`，再按镜头调用 `ObjectDetector.update(inputs, now)`。无新帧仍要发布本拍位姿并检查旧观测的有效期。
 
 ## 增加一台相机
 
@@ -27,8 +27,8 @@ new Camera("rear-ll", Backend.LIMELIGHT, "limelight-rear",
 - 训练场 `pathfind-auto -Pcondition=avoid` 额外安装一台水平、无横滚的前视 PhotonVision。A/B 默认不装。实车要在 `VisionConfig.Camera` 中为独立设备指定 `Detection`，核对模型类别、整圈保险杠框中心高度、机位、置信度和量程。任意整车框不能套用保险杠高度。
 - [VisionIOPhotonVision](photon/VisionIOPhotonVision.java) 取最近 32 次曝光。检测镜头每个框写一条 [RobotDetectionFrame](../../lib/vision/RobotDetectionFrame.java)，同曝光多框共享相机、序号和曝光时间。空帧的类别为 −1。无新帧交付空数组。物体帧不进入标签定位、确认或健康统计。
 - [ObjectDetector](ObjectDetector.java) 用 `PoseState.getPoseAt` 取曝光时的本车位姿，按[坐标约定](../../../../../../../docs/reference/coordinates-config.md)测距和投影。训练时取类别 0、置信度 ≥ 0.5、离地 0.1143 m、水平距离 1–5 m。每拍把最新有效曝光的全部中心交给 [ObstacleState](../../robotstate/ObstacleState.java)。空帧、重复、乱序不续期，曝光超过 150 ms、断连、无精定位或重置后原历史失效时清空。导航桥接层每拍按车身尺寸扩框，所有查询共享本场占用。
-- 车辆和地面道具各可有一台独立镜头。通过 `withDetection(target, parameters)` 选择 `Target.ROBOT` 或 `Target.GAME_PIECE`，并传入该模型的五项标定参数。两种模型都可能返回类别 0，先按相机索引分流。原 `RobotDetectionFrame` 和 `Vision/Frames/RobotDetections` 保持记录两种原始框，不重复排空队列。
-- 训练场 `pathfind-cycle` 的 `pickup` 和 `pickup-lost` 启用水平的 `fuel-front`（前伸 0.25 m、高 0.32 m）。模拟 2026 Fuel 地面球心高 0.075 m，类别 0、置信度 ≥ 0.5，镜头到球心水平距离 0.45–2.5 m。实机应部署匹配的模型并实测外参。仅最新一次曝光的球心进入道具状态，空曝光立即撤销，无新曝光最多保留 150 ms。失去精定位、历史或连接立即清空。
+- `RobotContainer.create` 在装配时传入两个状态的接收方法。每个物体检测器只发布 [ObjectObservation](../../lib/vision/ObjectObservation.java)，包含曝光时刻和同帧场地中心。车辆和地面道具各可有一台独立镜头。通过 `withDetection(target, parameters)` 选择 `Target.ROBOT` 或 `Target.GAME_PIECE`，并传入该模型的五项标定参数。两种模型都可能返回类别 0，先按相机索引分流。原 `RobotDetectionFrame` 和 `Vision/Frames/RobotDetections` 保持记录两种原始框，不重复排空队列。
+- 训练镜头由 [CombatASimulation](../../../../../../../simulation/robots/combat-a/java/combata/CombatASimulation.java) 按工况选择。`pathfind-cycle` 的 `pickup` 和 `pickup-lost` 启用水平的 `fuel-front`（前伸 0.25 m、高 0.32 m）。模拟 2026 Fuel 地面球心高 0.075 m，类别 0、置信度 ≥ 0.5，镜头到球心水平距离 0.45–2.5 m。实机应部署匹配的模型并实测外参。仅最新一次曝光的球心进入道具状态，空曝光立即撤销，无新曝光最多保留 150 ms。失去精定位、历史或连接立即清空。
 - REPLAY 从 `Vision/RobotCamera`、`Vision/FuelCamera` 和 `Vision/Frames` 恢复配置和帧。用 `ObjectDetectorTest`、`MixedVisionTest` 和[视觉绕行](../../../../../../../docs/reference/verification-scenarios.md#动态寻路)检查离轴测距、失效和实车读端。
 
 ## 求解约定
