@@ -193,7 +193,9 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 **Auto 没出发时**，先找本次命令的 `Pathfinding/Reason`。见到 `MAP_UNAVAILABLE` 查 MapError，`INVALID_GOAL` 查目标或必经点，`START_BLOCKED` 查起点和障碍，`START_MOVING` 查起步速度，`INVALID_GAINS` 查两项增益。`NOT_PERMITTED` 表示驾驶许可未通过，对照同拍的精定位、联盟、FMS 和急停状态。
 
-开启地面球镜头后，在 `PracticeCycle/Stage=TRACK` 对齐 `Vision/Frames/RobotDetections`、`RobotState/GamePieces/fuel` 和 `Assist/TargetPose`。仿真侧 `Simulation/Optics/FuelAtExposure` 只用于比对。没有初选球记 `NO_TARGET`，追踪中断记 `TRACK_FAILED`，查 `Assist/Result` 区分失去目标、故障与超时。交接复核失效记 `TARGET_LOST`。
+开启地面球镜头后，在 `PracticeCycle/Stage=TRACK` 对齐 `Vision/Frames/RobotDetections`、`RobotState/GamePieces/fuel` 和 `Assist/TargetPose`。仿真侧 `Simulation/Optics/FuelAtExposure` 只用于比对。没有初选球记 `NO_TARGET`，追踪中断或等待超时记 `TRACK_FAILED`，交接复核失效记 `TARGET_LOST`。
+
+正常交接时，OpMode 主动取消已到位的保持命令。此时 `Assist/Result=CANCELLED`，同拍 `Drive/Request=Idle` 且 `PracticeCycle/Stage=UPPER`。追踪中丢球时 `Assist/Result=TARGET_LOST`，驱动同样转为 `Idle`，机构保持空闲。整轮是否成功看 `PracticeCycle/Result`。
 
 升降练习先看 `PracticeCycle/Result`。导航前的 `NOT_PERMITTED` 表示练习条件不满足，需训练场、联盟已知、无 FMS 且未急停。机构不可用时直接记录根图或电梯的阻塞原因。只有尝试导航后失败才记 `NAVIGATION_FAILED`。
 
