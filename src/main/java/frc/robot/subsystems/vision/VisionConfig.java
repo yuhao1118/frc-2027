@@ -20,7 +20,20 @@ public record VisionConfig(String id, List<Camera> cameras) {
   // 基础系数沿用 6328 的 2026 初值，保留本车下限，各镜头可独立标定。
   public static final AprilTagNoise DEFAULT_NOISE = new AprilTagNoise(.01, .03, .03, .05);
 
-  /** 对应实车模型的保险杠类别。高度为框中心离地高度，距离为水平面内量程。 */
+  public enum Target {
+    ROBOT,
+    GAME_PIECE
+  }
+
+  /** 用途只决定投影交给谁。日志沿用 Detection 的五个标定参数。 */
+  public record ObjectDetection(Target target, Detection parameters) {
+    public ObjectDetection {
+      Objects.requireNonNull(target);
+      Objects.requireNonNull(parameters);
+    }
+  }
+
+  /** 独立物体镜头的模型参数。高度为框中心离地高度，距离为水平面内量程。 */
   public record Detection(
       int classId, double minConfidence, double height, double minDistance, double maxDistance) {
     public Detection {
@@ -28,7 +41,7 @@ public record VisionConfig(String id, List<Camera> cameras) {
           || !(minConfidence >= 0 && minConfidence <= 1)
           || !(height > 0 && Double.isFinite(height))
           || !(minDistance > 0 && maxDistance > minDistance && Double.isFinite(maxDistance))) {
-        throw new IllegalArgumentException("Invalid robot detection parameters");
+        throw new IllegalArgumentException("Invalid object detection parameters");
       }
     }
   }
@@ -36,13 +49,18 @@ public record VisionConfig(String id, List<Camera> cameras) {
   // 训练车保险杠距地 50.8–177.8 mm，检测整圈框的中高。
   static final Detection PRACTICE_BUMPER = new Detection(0, .5, .1143, 1, 5);
 
+  // 2026 训练样例的道具分组和相机输入键，沿用已有训练日志。
+  public static final String GAME_PIECE_KEY = "fuel";
+  static final String GAME_PIECE_CAMERA_LOG = "Vision/FuelCamera";
+  static final Detection PRACTICE_FUEL = new Detection(0, .5, .075, .45, 2.5);
+
   public record Camera(
       String name,
       Backend backend,
       String deviceName,
       Transform3d robotToCamera,
       AprilTagNoise noise,
-      Optional<Detection> detection) {
+      Optional<ObjectDetection> detection) {
     public Camera {
       if (name.isBlank()
           || deviceName.isBlank()
@@ -59,9 +77,9 @@ public record VisionConfig(String id, List<Camera> cameras) {
         if (backend != Backend.PHOTONVISION
             || rotation.getX() != 0
             || rotation.getY() != 0
-            || !(robotToCamera.getZ() > detection.get().height())) {
+            || !(robotToCamera.getZ() > detection.get().parameters().height())) {
           throw new IllegalArgumentException(
-              "Robot camera must be level and above the bumper: " + name);
+              "Object camera must be level and above its target: " + name);
         }
       }
     }
@@ -70,20 +88,28 @@ public record VisionConfig(String id, List<Camera> cameras) {
       this(name, backend, deviceName, robotToCamera, DEFAULT_NOISE, Optional.empty());
     }
 
-    public Camera withRobotDetection(Detection parameters) {
-      return new Camera(name, backend, deviceName, robotToCamera, noise, Optional.of(parameters));
+    public Camera withDetection(Target target, Detection parameters) {
+      return new Camera(
+          name,
+          backend,
+          deviceName,
+          robotToCamera,
+          noise,
+          Optional.of(new ObjectDetection(target, parameters)));
     }
   }
 
   public VisionConfig {
     cameras = List.copyOf(cameras);
-    if (cameras.stream().filter(camera -> camera.detection().isPresent()).count() > 1) {
-      throw new IllegalArgumentException("Only one robot camera is supported");
-    }
+    var targets = new HashSet<Target>();
     var names = new HashSet<String>();
     var devices = new HashSet<String>();
 
     for (var camera : cameras) {
+      if (camera.detection().isPresent() && !targets.add(camera.detection().get().target())) {
+        throw new IllegalArgumentException(
+            "Duplicate object camera for " + camera.detection().get().target());
+      }
       if (!names.add(camera.name()) || !devices.add(camera.backend() + "/" + camera.deviceName())) {
         throw new IllegalArgumentException("Duplicate camera or device: " + camera.name());
       }
@@ -98,7 +124,19 @@ public record VisionConfig(String id, List<Camera> cameras) {
             Backend.PHOTONVISION,
             "robot-front",
             new Transform3d(.25, 0, .50, Rotation3d.ZERO));
-    all.add(front.withRobotDetection(PRACTICE_BUMPER));
+    all.add(front.withDetection(Target.ROBOT, PRACTICE_BUMPER));
+    return new VisionConfig(id, all);
+  }
+
+  VisionConfig withPracticeGamePieceCamera() {
+    var all = new ArrayList<>(cameras);
+    var front =
+        new Camera(
+            "fuel-front",
+            Backend.PHOTONVISION,
+            "fuel-front",
+            new Transform3d(.25, 0, .32, Rotation3d.ZERO));
+    all.add(front.withDetection(Target.GAME_PIECE, PRACTICE_FUEL));
     return new VisionConfig(id, all);
   }
 

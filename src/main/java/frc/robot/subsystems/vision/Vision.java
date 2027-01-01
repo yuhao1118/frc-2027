@@ -1,13 +1,15 @@
-// 每拍读取并记录一次所有相机输入，协调标签定位与车辆测距。
-// 底盘在两次检测之间发布融合状态，车辆投影只使用已发布的历史。
+// 每拍读取并记录一次所有相机输入，协调标签定位、车辆和地面道具测距。
+// 底盘在两次检测之间发布融合状态，物体投影只使用已发布的历史。
 package frc.robot.subsystems.vision;
 
+import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
-import frc.robot.subsystems.vision.VisionAssembly.RobotCameraInputs;
+import frc.robot.subsystems.vision.VisionAssembly.ObjectCameraInputs;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.fields.Field;
@@ -19,7 +21,7 @@ public final class Vision implements AutoCloseable {
   private final Drive drive;
   private final DoubleSupplier clock;
   private final AprilTagDetector aprilTagDetector;
-  private final RobotDetector robotDetector;
+  private final ObjectDetector objectDetector;
 
   public Vision(
       VisionIO io, Field field, Drive drive, PoseState poseState, ObstacleState obstacles) {
@@ -28,18 +30,20 @@ public final class Vision implements AutoCloseable {
         field,
         drive,
         Timer::getTimestamp,
-        new RobotDetector(field, new RobotCameraInputs(), poseState, obstacles));
+        new ObjectDetector(
+            field, new ObjectCameraInputs(), new ObjectCameraInputs(), poseState, obstacles));
   }
 
-  Vision(VisionIO io, Field field, Drive drive, DoubleSupplier clock, RobotDetector robotDetector) {
+  Vision(
+      VisionIO io, Field field, Drive drive, DoubleSupplier clock, ObjectDetector objectDetector) {
     this.io = io;
     this.drive = drive;
     this.clock = clock;
     aprilTagDetector = new AprilTagDetector(field, drive::addVisionObservation);
-    this.robotDetector = robotDetector;
+    this.objectDetector = objectDetector;
   }
 
-  public void updateInputs() {
+  public Optional<GamePieceState.GroundObservation> updateInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Vision/Frames", inputs);
     for (int i = 0; i < inputs.cameras.length; i++) {
@@ -49,7 +53,7 @@ public final class Vision implements AutoCloseable {
     double now = clock.getAsDouble();
     aprilTagDetector.update(inputs, now);
     drive.publishState();
-    robotDetector.update(inputs, now);
+    return objectDetector.update(inputs, now);
   }
 
   /** 只读本周期已记录的连接状态，不把无可见标签当作断连。 */

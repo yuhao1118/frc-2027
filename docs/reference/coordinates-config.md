@@ -18,7 +18,7 @@
 
 `robotToCamera` 是从机器人中心到相机的安装变换。PhotonVision 交付相机位姿时只反算一次。WPILib Limelight 驱动的 `robotPoseMT1` 是中心坐标的整车位姿，实车外参在设备上设置。模拟器也使用中心布局。零位置可能是有效观测，校验时还要检查解算信息。
 
-[车辆投影](../../src/main/java/frc/robot/subsystems/vision/RobotDetector.java)只用于水平镜头和平地。PhotonVision 的 yaw 右正、pitch 上正，单位为度。`PhotonUtils.calculateDistanceToTargetMeters` 以镜头和保险杠中高之差、俯仰弧度求水平距离，再用 `estimateCameraToTargetTranslation` 和取反的 yaw 得到镜头坐标位移。曝光时的 `PoseState.getPoseAt` 乘一次 `robotToCamera`，按该镜头在场地的朝向旋转位移并加到镜头位置。结果为场心坐标，不按联盟翻转。
+[物体投影](../../src/main/java/frc/robot/subsystems/vision/ObjectDetector.java)只用于水平镜头和平地。PhotonVision 的 yaw 右正、pitch 上正，单位为度。`PhotonUtils.calculateDistanceToTargetMeters` 以镜头和目标中心高度之差、俯仰弧度求水平距离，再用 `estimateCameraToTargetTranslation` 和取反的 yaw 得到镜头坐标位移。曝光时的 `PoseState.getPoseAt` 乘一次 `robotToCamera`，按该镜头在场地的朝向旋转位移并加到镜头位置。结果为场心坐标，不按联盟翻转。
 
 全局主周期与代号在 Constants，搜索和跟随使用 [DriveConfig](../../src/main/java/frc/robot/subsystems/drive/DriveConfig.java) 的模型和 PathPlanner 的原生约束。CTRE 硬件参数由官方 A/B 生成常量提供；DriveConfig 读取共享几何，另存控制限制、质量、惯量和标定状态。相机与灯效采用普通 Java Config，A/B 差异由各自工厂承载，配置集合不可变。所有可变控制状态属于实例。
 
@@ -53,7 +53,9 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 道具可视化坐标
 
-`GamePieceState` 在 `afterScheduler` 末端 `RobotComponentState.update()` 之后发布 `RobotState/GamePieces/<key>`（`Pose3d[]`，**field-relative**）。与 `RobotState/RobotComponents` 的关键差异：道具是场地坐标，Java 侧从 `PoseState` 读当前位姿做 robot→field 变换；AS 的 Game Piece 类型直接使用场地坐标。
+`GamePieceState` 发布场地坐标 `RobotState/GamePieces/<key>`（`Pose3d[]`），AdvantageScope 直接使用。调度前 `acceptGround` 保存按曝光时历史位姿和安装变换求得的道具中心，Z 为配置的中心高度。无新帧时原观测不会跟车移动。地面分组键由装配时指定，训练样例为 `fuel`，车载挂点不能共用此键。
+
+挂点在 `afterScheduler` 末端按本拍当前车姿计算，独立于调度前的地面组。
 
 | 帧 | 含义 | 变换 |
 | --- | --- | --- |

@@ -18,6 +18,7 @@
 训练场面键按下时按联盟换边一次。未知联盟保持停车，释放后重按。两条命令都不查栅格，要求精定位。位置 5 cm、车头 2°、线速度 0.10 m/s 和角速度 0.15 rad/s 连续达标 150 ms 才算稳定，首次等待上限 5 s。
 
 - 对位用 `FieldTransforms.firstTarget` 算接近点。已越过接近截面时直接追最终位姿。原生跟随器结束后仍要测量，按住时被推开就撤销 `AtGoal` 并再次对位。
+- 近场 `DirectDriveToPose.track(bridge, targetSupplier, clock)` 每拍读取一次 `Supplier<Optional<Pose2d>>` 提供的场地目标。目标为空时立即停车。目标从哪种状态选取由调用方决定。以最新目标判到位，相对上次下发点累计偏移超过 2 cm 或 0.5° 时最多每 100 ms 更新一次跟随器。更新保留速度限制和首次 5 s 总期限。到位后持续保持，退出清除 `atGoal`。调用方用 Commands v3 的 `fork` 与 `waitUntil` 在保持期间判断到位，子命令提前结束不代表到位。选球、通道检查与升降许可归 `PracticeCycleOpMode`。
 - 沿线每拍只读一次 [DriveRequest](../../controls/DriverControls.java)。在目标局部坐标系只考察横向位置、横向速度和朝向。沿轴进退保留驾驶员输入，横向或旋转接管就退出。失线重新计时，`OnLine` 不能点亮 `AtGoal`。
 
 ## 动态寻路

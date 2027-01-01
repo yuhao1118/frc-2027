@@ -21,7 +21,7 @@ import org.wpilib.math.geometry.Rotation2d;
 public final class VisionIOPhotonVision implements VisionIO {
   private final PhotonCamera camera;
   private final String logicalName;
-  private final boolean detectsRobots;
+  private final boolean detectsObjects;
   private final PhotonFrameAdapter adapter;
   private final Set<Integer> fieldTagIds;
   private int[] tagIds = new int[0];
@@ -36,7 +36,7 @@ public final class VisionIOPhotonVision implements VisionIO {
 
     // 实车和仿真统一使用配置的逻辑名。
     this.logicalName = config.name();
-    detectsRobots = config.detection().isPresent();
+    detectsObjects = config.detection().isPresent();
     adapter = new PhotonFrameAdapter(config, field, heading, this::readCalibration);
     fieldTagIds = FieldGeometry.tagIds(field);
   }
@@ -48,7 +48,7 @@ public final class VisionIOPhotonVision implements VisionIO {
 
     int start = Math.max(0, results.size() - 32);
     dropped += start;
-    if (detectsRobots) {
+    if (detectsObjects) {
       inputs.setCamera(logicalName, connected, new int[0], dropped, new CameraFrame[0]);
       inputs.robotDetections = robotFrames(results.subList(start, results.size()));
       return;

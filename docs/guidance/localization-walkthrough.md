@@ -27,7 +27,7 @@
 | `subsystems/vision/VisionObservation.java` | 相机交给底盘位姿估计的观测记录 | 位姿、曝光时刻、XY/航向标准差、航向来源与确认资格、来源相机名 |
 | `subsystems/vision/Vision.java` | 相机管理（普通类，不被命令占用） | 读入并记录两类帧，在两路检测之间调用 `drive.publishState()` |
 | `subsystems/vision/AprilTagDetector.java` | 标签定位观测 | 主线程筛选并逐相机去重，把同一次曝光的合格观测一起交给 `Drive` |
-| `subsystems/vision/RobotDetector.java` | 车辆检测 | 读取已发布的曝光位姿，更新 `ObstacleState`，不参与定位 |
+| `subsystems/vision/ObjectDetector.java` | 物体检测 | 用曝光位姿分别求车辆中心和地面球心，不参与定位 |
 | `subsystems/vision/VisionAssembly.java` | 一台车上有哪些相机 | 按 `VisionConfig` 构建每路 IO，回放时不访问设备 |
 | `subsystems/vision/SingleTagQuality.java` | 这张标签够不够清楚 | 两种相机共用单帧判断，持续确认留给底盘 |
 | `subsystems/vision/photon/PhotonFrameAdapter.java` | PhotonVision 这张图该用哪个解 | 从 `toFrame` 进入 `solvePose`，实车与仿真共用 |

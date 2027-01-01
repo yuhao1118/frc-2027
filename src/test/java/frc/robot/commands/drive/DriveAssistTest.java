@@ -15,6 +15,7 @@ import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
 import frc.robot.support.FakeDriveIO;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -449,6 +450,51 @@ class DriveAssistTest {
 
       assertFalse(Scheduler.getDefault().isRunning(align));
       assertTrue(io.stopped);
+    }
+  }
+
+  @Test
+  void trackingHoldsUntilCanceledAndStopsOnLoss() {
+    var io = new FakeDriveIO();
+    var state = new PoseState(Timer::getTimestamp);
+    try (var drive = drive(io, state);
+        var paths = alignment(drive, state)) {
+      tick(drive);
+      drive.resetPose(Pose2d.ZERO);
+      int[] samples = {0};
+      double[] distance = {0};
+      var track =
+          DirectDriveToPose.track(
+              paths,
+              () -> {
+                samples[0]++;
+                if (!Double.isFinite(distance[0])) {
+                  return Optional.empty();
+                }
+                return Optional.of(
+                    new Pose2d(
+                        distance[0] + (samples[0] % 2 == 0 ? .004 : -.004), 0, Rotation2d.ZERO));
+              },
+              Timer::getTimestamp);
+      scheduleAndTick(drive, track);
+      runUntilFinished(drive, track, 24);
+      assertEquals(25, samples[0]);
+      assertTrue(track.atGoal());
+      assertTrue(Scheduler.getDefault().isRunning(track));
+      Scheduler.getDefault().cancel(track);
+      tick(drive);
+      assertFalse(Scheduler.getDefault().isRunning(track));
+      assertFalse(track.atGoal());
+      assertTrue(io.stopped);
+      distance[0] = .3;
+      scheduleAndTick(drive, track);
+      runUntilFinished(drive, track, 12);
+      assertTrue(io.requestedVelocity.vx > .05);
+      distance[0] = Double.NaN;
+      tick(drive);
+      assertTrue(io.stopped);
+      assertFalse(Scheduler.getDefault().isRunning(track));
+      assertFalse(track.atGoal());
     }
   }
 }

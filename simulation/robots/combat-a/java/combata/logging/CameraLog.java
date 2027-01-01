@@ -5,6 +5,7 @@ package combata.logging;
 import combata.installation.InstalledCameras.Observer;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import org.littletonrobotics.junction.Logger;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Transform3d;
 import photonvision.ExposureCamera.Exposure;
 
@@ -17,6 +18,11 @@ public final class CameraLog implements Observer {
     Logger.recordOutput(key + "LatencyStdDevMs", jitterMs);
     Logger.recordOutput(key + "XYBaseMeters", config.noise().xyBaseMeters());
     Logger.recordOutput(key + "XYFloorMeters", config.noise().xyFloorMeters());
+  }
+
+  @Override
+  public void fuelAtExposure(Pose3d... centers) {
+    Logger.recordOutput("Simulation/Optics/FuelAtExposure", centers);
   }
 
   @Override

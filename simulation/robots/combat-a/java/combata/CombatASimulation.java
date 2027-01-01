@@ -59,7 +59,7 @@ public final class CombatASimulation implements SimHardware {
 
       String condition =
           switch (exercise) {
-            case VISION, OPTICS -> options.condition();
+            case VISION, OPTICS, PATHFIND, MANUAL -> options.condition();
             default -> "nominal";
           };
 

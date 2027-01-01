@@ -6,26 +6,29 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.RobotDetectionFrame;
+import frc.robot.robotstate.GamePieceState;
 import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
-import frc.robot.subsystems.vision.VisionAssembly.RobotCameraInputs;
+import frc.robot.subsystems.vision.VisionAssembly.ObjectCameraInputs;
 import frc.robot.subsystems.vision.VisionIO.VisionIOInputs;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 
-class RobotDetectorTest {
+class ObjectDetectorTest {
   private final PoseState pose = new PoseState(() -> 2);
   private final ObstacleState obstacles = new ObstacleState();
   private final VisionIOInputs inputs = new VisionIOInputs();
-  private final RobotCameraInputs camera = new RobotCameraInputs();
-  private final RobotDetector detector =
-      new RobotDetector(FieldDefinition.PRACTICE.loadField(), camera, pose, obstacles);
+  private final ObjectCameraInputs camera = new ObjectCameraInputs();
+  private final ObjectCameraInputs fuel = new ObjectCameraInputs();
+  private final ObjectDetector detector =
+      new ObjectDetector(FieldDefinition.PRACTICE.loadField(), camera, fuel, pose, obstacles);
   private static final Pose2d EXPOSURE = new Pose2d(1, -1, Rotation2d.CCW_90DEG);
 
   @BeforeEach
@@ -108,5 +111,45 @@ class RobotDetectorTest {
         read(1.22, frame(1.14, 0, 2), frame(1.16, 10, 2), frame(1.15, 0, 2), frame(1.16, -10, 2))
             .size());
     assertEquals(1.16, obstacles.getSnapshot().captureTime());
+  }
+
+  @Test
+  void separatesTwoClassZeroCamerasAndKeepsGroundFixedUntilAnEmptyExposure() {
+    var both = VisionConfig.combatA().withPracticeRobotCamera().withPracticeGamePieceCamera();
+    fuel.read(both.cameras().getLast());
+    inputs.cameras = new String[] {"front-left", camera.name, fuel.name};
+    inputs.connected = new boolean[] {true, true, true};
+    var source =
+        new GamePieceState.Source("held", () -> Pose3d.ZERO, () -> new Pose3d[] {Pose3d.ZERO});
+    var pieces = new GamePieceState(pose, List.of(source));
+    var ball =
+        new RobotDetectionFrame(2, 7, 1, 1.06, 0, 0, .9, 0, Math.toDegrees(Math.atan2(-.245, 1)));
+    inputs.robotDetections = new RobotDetectionFrame[] {frame(1, 0, 2), ball};
+    pieces.acceptGround(detector.update(inputs, 1.06).orElseThrow());
+    pieces.update();
+    assertEquals(1, obstacles.getSnapshot().centers().size());
+    assertEquals(1.25, obstacles.getSnapshot().centers().getFirst().getY(), 1e-8);
+    var initial = pieces.getPieces("ground");
+    assertEquals(1, initial.size());
+    assertEquals(.25, initial.getFirst().getY(), 1e-8);
+    assertEquals(.075, initial.getFirst().getZ(), 1e-8);
+    assertEquals(Pose3d.ZERO, pieces.getPieces("held").getFirst());
+
+    pose.accept(
+        new PoseState.Snapshot(
+            EXPOSURE, new ChassisVelocities(), 2, true, true, EXPOSURE, PoseState.Quality.VISION),
+        time -> Optional.of(EXPOSURE));
+    inputs.robotDetections = new RobotDetectionFrame[0];
+    pieces.acceptGround(detector.update(inputs, 1.09).orElseThrow());
+    pieces.update();
+    assertEquals(initial, pieces.getPieces("ground"));
+    assertEquals(EXPOSURE, pieces.getPieces("held").getFirst().toPose2d());
+
+    inputs.robotDetections =
+        new RobotDetectionFrame[] {new RobotDetectionFrame(2, 8, 1.04, 1.10, 0, -1, 0, 0, 0)};
+    assertTrue(detector.update(inputs, 1.10).orElseThrow().centers().isEmpty());
+    inputs.robotDetections = new RobotDetectionFrame[] {ball};
+    assertTrue(detector.update(inputs, 1.11).orElseThrow().centers().isEmpty());
+    assertEquals(1, obstacles.getSnapshot().centers().size());
   }
 }
