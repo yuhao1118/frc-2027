@@ -1,9 +1,9 @@
 # 训练场近场拾取验收
 
-MacBook Air 上，两项 `practice-cycle` 整车验收均通过。移动 A 球后，车停在新退距点附近，电梯完成一次升降。撤去 A 而保留 B 后，车在收到第一帧失配观测时撤销驱动，全程没有机构请求。**远程导航仍有约 10–12 cm 全场定位偏差**，练习验证的是进入搜索范围后的相对跟踪。
+MacBook Air 上，两项 `practice-cycle` 整车验收均通过。移动 A 球后，车停在新退距点附近，电梯完成一次升降。撤去 A 而保留 B 后，车在收到第一帧失配观测时撤销驱动，全程没有机构请求。**两次搜索入口的全场定位偏差分别为 9.27 cm 和 12.34 cm**，练习验证的是进入搜索范围后的相对跟踪。
 
-- 分支 `codex/game-piece-pickup`，基线 [b92e2b8](https://github.com/yuhao1118/frc-2027/commit/b92e2b80614ed6cec9890e1944227de3a07d6b7e) 含 #52。两份通过的整车源日志和首次同版回放均为 `b21a522`。评审后的代码 `15e0019` 复用这两份源日志重算。各次运行工作树均已提交。
-- macOS 27.3 arm64、Temurin 25.0.4.1、Gradle 9.4.1、MuJoCo 3.11.0。Air 首轮构建及验收命令累计约 202 秒，含环境预编译 6 秒、首次两场 43 和 17 秒、普通构建 103 秒、修正后两场 14 和 17 秒、回放 3 秒。接口评审后增加 46 秒，合计约 248 秒。另有日志提取与人工审查时间。云端尝试单列。
+- 分支 `codex/game-piece-pickup`，基线 [b92e2b8](https://github.com/yuhao1118/frc-2027/commit/b92e2b80614ed6cec9890e1944227de3a07d6b7e) 含 #52。本轮两份整车源日志及同版回放均为 `857b366`，日志元数据确认工作树干净。[前两轮证据](https://github.com/yuhao1118/frc-2027/blob/6674c6c6b34fb1ae9566e366a1b0ce74520854de/specs/20270101-game-piece-pickup/report.md)单列。
+- macOS 27.3 arm64、Temurin 25.0.4.1、Gradle 9.4.1、MuJoCo 3.11.0。Air 首轮构建及验收命令累计约 202 秒，含环境预编译 6 秒、首次两场 43 和 17 秒、普通构建 103 秒、修正后两场 14 和 17 秒、回放 3 秒。接口评审后增加 46 秒，合计约 248 秒。按新一轮评审要求另用约 61 秒，其中定向检查 5 秒、旧日志回放 6 秒、首次失败 14 秒、两场整车 17 和 14 秒、同版回放约 5.5 秒。另有日志提取与人工审查时间。云端尝试单列。
 - [复现步骤](test-plan.md)使用模拟驾驶站，训练场、蓝方、默认起点、种子 6766，选择已有 Auto，设备预热后启用。两个工况均从 (3.259, 0.0215) 出发。以下坐标以米计，时刻为源日志秒数。
 
 ## 整车证据
@@ -14,26 +14,29 @@ unset AKIT_LOG_PATH HALSIM_EXTENSIONS
 ./gradlew --max-workers=2 simAcceptance -Pworld=practice -Pscenario=pathfind-cycle -Pcondition=pickup-lost -Dfrc.sim.vision.streams=false
 ```
 
+[OpMode](../../src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 用 WPILib Commands v3 的 `fork` 启动保持命令，`waitUntil` 等待到位与升降许可，同时监听跟踪提前结束。丢球也会结束命令，因此不能仅凭命令结束就启动升降。父协程在取消保持前读取到位信号，交接时复核最新目标和停车许可。提前退出或等待超时均不请求机构。底盘只接收位姿来源，不接收升降条件。
+
 ### T1 移球与升降 · FR-001 至 FR-006
 
-源会话 `f0a427ed-d922-493d-898e-ca2d5f09c208`。物理丢时 0，真值最小净距 0.4133 m。
+源会话 `7dc99b56-e9d2-4c13-a534-45f1a0084157`。物理丢时 0，真值最小净距 0.4123 m。
 
-1. `PathfindToPose` 从 1466041.078 起绕障，用时 4.511 s。原工位停车许可满足后进入 TRACK。交接时车体真值距工位 0.1224 m，A 在搜索窗内。
-2. A 在锁定后从 (−8, 0.0215) 移到 (−8, 0.2015)。`Assist/FinalPose` 更新 22 次，`Assist/TargetPose` 共 6 个点，Y 从 0.1391 到 0.3013 m。近场模型峰值 0.587 m/s。停车真值 (−7.1454, 0.1784)，距新退距点 (−7.15, 0.2015) 0.0235 m，距旧点 0.1570 m。
-3. 到位前连续 17 拍、约 160 ms 满足原对位判据。1466046.889 交接时融合位置误差 0.0240 m、实测速度 0.0015 m/s。上升到 1.1009 m 后于 1466047.819 收到 UPPER 就绪，再下降至 0.2009 m，1466048.680 收到 LOWER 就绪并成功退出。两次请求各一次。
+1. `PathfindToPose` 绕障 4.661 s。距原工位 0.0927 m 时已停稳，1468945.191 进入 TRACK。
+2. 锁定后 A 从 (−8, −0.04) 移到 (−8, 0.14)。`Assist/FinalPose` 更新 23 次，`Assist/TargetPose` 共 6 个点，Y 从 0.0513 到 0.2218 m。近场模型峰值 0.584 m/s。停车真值 (−7.1454, 0.1255)，距新退距点 (−7.15, 0.14) 0.0152 m，距旧点 0.1656 m。
+3. 连续 16 拍约 150 ms 满足对位条件。1468946.490755 交接时融合位置误差 0.0147 m、实测速度 0.0066 m/s。父协程主动取消保持，故 `DirectDriveToPose` 记录 `INTERRUPT` 和 `Assist/Result=CANCELLED`。同拍驱动转为 `Idle`，进入 UPPER 并收到首次 PENDING。
+4. 1468947.421 上升到位 1.1009 m，收到 UPPER 就绪并发出下降请求。1468948.271 下降到位 0.2009 m，收到 LOWER 就绪，`PracticeCycle/Result=SUCCESS`。上升和下降各请求一次。
 
 ### T2 锁球后丢失 · FR-002 至 FR-006
 
-源会话 `a122ad4c-6d04-4d4e-9342-8949f0742e27`。物理丢时 0，真值最小净距 0.4062 m。寻路 4.660 s，交接时距工位 0.1002 m。1466027.336 锁定 A 后实际前进约 0.12 m。
+源会话 `050be12a-309e-4cb5-a036-5df82b1c3337`。物理丢时 0，真值最小净距 0.4130 m。寻路 4.549 s，停车时距工位 0.1234 m。1468964.103 锁定 A 后实际前进约 0.11 m。
 
 | 日志证据 | 最后一次双球曝光 | 撤球后首次曝光 |
 | --- | --- | --- |
-| `Vision/Frames/RobotDetections` 原始数组 | 相机 3，序号 124，曝光 1466027.557323 | 同一相机，序号 125，曝光 1466027.617742 |
-| 类别 0，置信度 0.9 | B 的 yaw 为 −15.923°，A 为 +5.644° | 仅一个框，yaw −17.846°、pitch −19.372° |
-| `Simulation/Optics/FuelAtExposure` 真值 | A (−8, 0.0215)，B (−7.95, −0.25) | 只剩 B (−7.95, −0.25) |
-| `RobotState/GamePieces/fuel` | 两个球心，锁定 A (−7.9802, 0.1198) | 仅 B (−7.9297, −0.1516)，距上一锁定约 0.276 m，超出 0.15 m 关联范围 |
+| `Vision/Frames/RobotDetections` 原始数组 | 相机 3，序号 122，曝光 1468964.323114 | 同一相机，序号 123，曝光 1468964.383189 |
+| 类别 0，置信度 0.9 | B 的 yaw 为 −13.580°，A 为 +3.358° | 仅一个框，yaw −15.087°、pitch −19.833° |
+| `Simulation/Optics/FuelAtExposure` 真值 | A (−8, −0.04)，B (−7.95, −0.25) | 只剩 B (−7.95, −0.25) |
+| `RobotState/GamePieces/fuel` | 两个球心，锁定 A (−7.9749, 0.0789) | 仅 B (−7.9241, −0.1311)，距上一锁定约 0.216 m，超出 0.15 m 关联范围 |
 
-1466027.677250 收到第 125 帧，`Assist/Result`、`PracticeCycle/Result`、`Drive/Request` 同拍变成 `TARGET_LOST`、`TRACK_FAILED`、`Idle`。此后未改追 B，`Superstructure/RequestStatus` 全程为 `IDLE`。当拍模型仍有 0.545 m/s，约 0.21 s 后降至 0.10 m/s 以下，结束时接近零。这里按原始数组长度判读，避免稀疏表格保留旧的第二列。
+1468964.442694 收到第 123 帧，`Assist/Result`、`PracticeCycle/Result`、`Drive/Request` 同拍变成 `TARGET_LOST`、`TRACK_FAILED`、`Idle`。此后未改追 B，`Superstructure/RequestStatus` 全程为 `IDLE`。当拍模型仍有 0.484 m/s，约 0.21 s 后降至 0.10 m/s 以下，结束时接近零。这里按原始数组长度判读，避免稀疏表格保留旧的第二列。
 
 ## 实拍图与模拟相机
 
@@ -44,23 +47,18 @@ unset AKIT_LOG_PATH HALSIM_EXTENSIONS
 
 **模拟相机与控制输入。** SIM 给 PhotonCameraSim 提供球形目标和合成置信度，未运行神经网络。实车同形的 [Photon 读端](../../src/main/java/frc/robot/subsystems/vision/photon/VisionIOPhotonVision.java) 记录检测框。[ObjectDetector](../../src/main/java/frc/robot/subsystems/vision/ObjectDetector.java) 查曝光历史，按外参和角度投影。[PracticeCycleOpMode](../../src/main/java/frc/robot/opmode/auto/PracticeCycleOpMode.java) 只从共享状态取球。真值用于生成场景和独立验收。
 
-- T1 的 `fuel-front` 是第 4 台相机，索引 3。第 117 帧曝光 1466045.529701，A 的 yaw +8.5023°、pitch −17.1121°。曝光附近融合位姿 (−6.93781, 0.01826, 3.13848 rad)，水平镜头前移 0.25 m、高 0.32 m，球心高 0.075 m。按[投影公式](plan.md#2-从检测帧到场地坐标)独立复算得到 (−7.97448, 0.13914)，与发布值、锁定值吻合。车心目标 (−7.12448, 0.13914) 用的是这个估计值。直接取真值会得到 (−7.15, 0.0215)。
-- T2 行驶中第 125 帧，取曝光前最近一条融合日志近似复算 B，距实际发布值约 4 mm。用到帧时的位姿复算相差约 31 mm。线上代码按曝光时刻插值。T1 跟踪期间，相同曝光时间内球心没有随车移动。车辆障碍保持空组。
+- T1 相机索引 3，第 119 帧曝光 1468945.091422，A 的 yaw +1.8995°、pitch −17.1562°。曝光附近融合位姿 (−6.93616, 0.02102, 3.13776 rad)，水平镜头前移 0.25 m、高 0.32 m，球心高 0.075 m。按[投影公式](plan.md#2-从检测帧到场地坐标)独立复算得到 (−7.97923, 0.05132)，与发布值、锁定值 (−7.97925, 0.05132) 吻合。车心目标 (−7.12925, 0.05132) 来自这一估计。用真值会得到 (−7.15, −0.04)。
+- T2 行驶中第 123 帧，取曝光前最近一条融合日志近似复算 B，距发布值约 1.2 mm。用收到帧时的位姿复算相差约 31 mm。线上代码按曝光时刻插值。两场跟踪中相同曝光时间内球心均未随车移动。
 
 ## 回归与回放
 
-- `./gradlew --max-workers=2 :spotlessJavaApply build :simChecks -PtestTier=required -Pspecial=drive,course,vision,state,pieces,mechanism,world --continue` 通过。普通测试 313、物理库 53、驾驶站输入 8，共 374 项，零跳过。覆盖两台类别 0 镜头独立分流、车载挂点随车、地面组保持与清空、命令复用和定点保持。
-- 以 T1 的 `source.wpilog` 设置 `AKIT_LOG_PATH` 后单独执行 `./gradlew --max-workers=2 run`，按[查询工具](../../scripts/wpilog_query.py)的 `replay-compare` 对照。131 对中 130 对一致，含 98 次球组、193 次曝光时间、22 次锁定、6 个实际目标、驾驶和业务输出。仅 Console 有 2/11 条不同，另有 11 条未配对。单边字段 234 项，含仿真 223、提示 8、Logger 2 和 MapFile 1。回放 1148 拍，源日志 1149 拍，尾部少约 9.8 ms，位于禁用后。
-
-### 评审后的两份源日志回归
-
-`15e0019` 将地面观测改为 `GamePieceState.GroundObservation`。相机有一个可选的 `ObjectDetection`，由用途和标定组成，保持原五项 `Detection` 的日志布局。由训练场配置提供 `fuel` 分组和原相机日志键。直接对位从 `Supplier<Optional<Pose2d>>` 取场地目标，`track` 选择动态来源，`withFinishAtGoal` 独立配置业务许可。默认到位继续保持。本次未改 `PathfindToPose`。
-
-- 将两份原始日志分别复制到独立目录，核对 SHA-256，再按上述 REPLAY 入口重算，合计约 6 秒。两次都是 131 对中仅 Console 有差异，均有 234 项单边字段。T1 的 98 条道具组、22 次锁定更新、6 个控制点和两次升降请求完整配对。T2 的 54 条道具组、唯一控制点、失配停车以及机构空闲与原日志一致。两份回放各少禁用后末拍。没有重新运行物理场景。
-- 定向检查先用 19 秒验证 34 项。最终 `spotlessJavaCheck`、`simtestClasses`、35 项回归用时约 21 秒。覆盖 `DriveAssistTest`、`ObjectDetectorTest`、`GamePieceStateTest`、`MixedVisionTest`、`VisionTagInputsTest`。原 PR 的 CI 在 `DriveIOSimTest.asynchronousSupplyProfilesPreserveSlipCurrentAndSteering` 未同时取得限流回执与里程计。将它纳入末次定向检查，Air 通过。未更改该测试、限流或物理逻辑。
+- 本轮运行 `simtestClasses` 和 `DriveAssistTest`，12 项通过，覆盖固定对位持续纠偏、动态跟踪到位保持、取消与失配停车。未改 `PathfindToPose`。
+- 对两份新源日志分别设置 `AKIT_LOG_PATH`，单独执行 `./gradlew --max-workers=2 run`，按[查询工具](../../scripts/wpilog_query.py)的 `replay-compare` 对照。两场各 131 对中 130 对一致，含 T1 / T2 的 100 / 51 次球组、23 / 6 次锁定、6 / 1 个控制点及全部业务、驾驶输出。仅 Console 有 2/11 条不同，另有 11 条未配对。单边字段各 234 项，含仿真 223、提示 8、Logger 2 和 MapFile 1。两份回放各少禁用后的最后一拍。
+- 同时用新组合回放 `b21a522` 原始输入，保留原球位作为对照。T1 在原交接时刻 1466046.889437 由父协程结束保持。除 Console 外，仅 `Assist/Result` 与调度器两个事件键变化，驾驶和升降请求时序一致。T2 除 Console 外全部配对输出一致。此前 `b21a522` 的 374 项回归和 `15e0019` 的 35 项定向检查见前两轮记录。
 
 ## 首次失败和判据修正
 
+- 本轮首次 T1（`a2232f4`，会话 `19e20e8d-9858-4f33-8259-d8d8c5d291a1`）未交接。搜索入口定位偏差 0.1384 m。第 129 帧仍有两球，A 的估计 Y 为 0.3298 m，超过搜索上界 0.3215 m，车按保护逻辑进入 Idle，机构未请求。此场不能证明撤球。将仿真 A 起点 Y 从 0.0215 m 移至 −0.04 m，为横移留出余量。独立断言改为检查实际横移 0.18 m 和相对原点的跟进。邻球、搜索窗、停车标准、控制逻辑均未因本次失败调整。
 - 云端三次运行基于 `109c446` 加工作区改动，用时 59、49、33 秒。`ArenaChecks.valid` 首先检出活动期物理丢时增长，分别为 29→40、13→23、10→43 ms，均失败。首次移球提前触发，随后限定穿越方向。第二次观察到六个控制点和一轮升降。第三次没有撤去 A，不能用于判断丢球。云端构建和测试限时中止，结果由 Air 独立核验。
 - Air 首轮 `1e941f44` 和 `b707df2a` 在原工位真值 3 cm 断言处失败，实测 9.68 和 8.76 cm。前者最终跟到球附近，后者发现 PATHFIND 的相机工况被替换为 nominal，A 实际仍在移动。已修正 [仿真装配](../../simulation/robots/combat-a/java/combata/CombatASimulation.java)，并要求原始曝光只剩 B。
 - 搜索入口的要求是确实停车、看得到球。保留原融合停稳、速度、航向、净空和物理计时检查，按模型真值核对 A 在前方 0.90–1.10 m、横向 ±0.30 m 内。选球时比较相对车体的位置，最终按 A 的实际退距点验车体真值。默认固定工位判据与生产停车逻辑均未改动。原入口的 3 cm 真值精度仍未达到。
