@@ -58,6 +58,7 @@ repositories {
 dependencies {
     def limelightSim = 'com.limelightvision:limelightlib-java:2027.1.9-alpha7'
     simadapterImplementation limelightSim
+    simadapterImplementation 'com.google.code.gson:gson:2.13.1'
     simhardwareRuntimeOnly limelightSim
     testImplementation limelightSim
     courseImplementation wpi.java.deps.wpilib()

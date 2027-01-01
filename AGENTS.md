@@ -36,7 +36,7 @@
 | 训练场、桌面物理和练习任务 | [独立仿真库](simulation/README.md) → [设备仿真](simulation/devices/) → [车型装配](simulation/robots/combat-a/java/combata/CombatASimulation.java)。[场地](simulation/fields/practice/README.md)负责几何、标签与摆位，训练任务走机器人[部署资源](src/main/deploy/README.md)和正常 OpMode。[整车场景](docs/reference/verification-scenarios.md#物理训练场)与手动驾驶共用同一世界。 |
 | 全局状态与配电 | [状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)列出生产方和读取方。配电判断在 `subsystems/power/`。 |
 | 灯效 | `subsystems/lights/` 分区仲裁和渲染，`commands/lights/WithLights` 随命令续租和释放。 |
-| 厂商与生成 | [vendordeps](vendordeps/)、[CTRE 标准输入与原始输出](generation/ctre/)、[生成脚本](scripts/generate_swerve.py)、[PathPlanner 开发包](third_party/pathplanner/README.md)。 |
+| 厂商与生成 | [vendordeps](vendordeps/)、[CTRE 标准输入与原始输出](generation/ctre/)、[生成脚本](scripts/generate_swerve.py)、[PathPlanner 源码](third_party/pathplanner/README.md)。 |
 
 ## 3. 每个周期怎么跑
 

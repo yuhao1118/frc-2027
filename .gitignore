@@ -146,8 +146,6 @@ gradle-app.setting
 
 # Avoid ignoring Gradle wrapper jar file (.jar files are usually ignored)
 !gradle-wrapper.jar
-!/third_party/pathplanner/maven/com/pathplanner/lib/PathPlannerLibCore-java/0.0.0-dev-1437/PathPlannerLibCore-java-0.0.0-dev-1437.jar
-!/third_party/pathplanner/maven/com/pathplanner/lib/PathPlannerLibCommandsV3-java/0.0.0-dev-1437/PathPlannerLibCommandsV3-java-0.0.0-dev-1437.jar
 
 # Cache of project
 .gradletasknamecache

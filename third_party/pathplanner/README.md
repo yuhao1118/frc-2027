@@ -1,7 +1,11 @@
-# PathPlanner Java 开发构建
+# PathPlanner Java 源码
 
-这里保留 [PR 1193 的固定提交](https://github.com/mjansen4857/pathplanner/tree/404adf9b00f75e2d989228d23501eb82675a832a) 对应的 [Actions 工件 dev-1437](https://github.com/mjansen4857/pathplanner/actions/runs/52413945425/artifacts/18099882768) 中的原版 Core 和 Commands v3 Java 包。工件有保留期限，团队和 CI 可以直接用仓库内的最小 Maven 目录构建。
+基线是 [mjansen4857/pathplanner@404adf9b00f75e2d989228d23501eb82675a832a](https://github.com/mjansen4857/pathplanner/tree/404adf9b00f75e2d989228d23501eb82675a832a/pathplannerlib)，对应此前的 [dev-1437 工件](https://github.com/mjansen4857/pathplanner/actions/runs/52413945425/artifacts/18099882768)。保留[原 MIT 许可](LICENSE)。[版本核对](../../specs/20261230-native-pathplanner/research.md)记录了工件与源码的对应关系。
 
-- 每个模块保留同一版本的 JAR、POM 和 Gradle Module Metadata。用 [官方许可](LICENSE)，不修改二进制。两份对应的 vendor 清单放在 [vendordeps](../../vendordeps/)。
-- [build.gradle](../../build.gradle) 只从这里解析 `com.pathplanner.lib`。WPILib 和其余依赖继续使用各自的仓库。
-- 对应来源、校验值和实验见[调研记录](../../specs/20261230-native-pathplanner/research.md)。升级时同时核对两份清单和两份包的版本。采用正式发布的 Maven 版本后，可移除本目录、专用仓库配置、备份和忽略例外。
+[根构建](../../build.gradle)直接编译 `pathplannerlib/{core,commandsV3}/src/main/java`。不再安装这两个模块的 vendor 包。WPILib、Commands v3 和 Gson 由机器人项目提供。机器人包原有的源码备份包含此目录。
+
+## 升级与检查
+
+1. 从上游指定提交提取上述两个 Java 目录和 `pathplannerlib/LICENSE`，替换对应快照。独立提交原样导入，记录仓库、完整提交号和许可，便于查历史。这里不保存完整的上游 Git 历史。
+2. 单独复核 [动态终点改动](../../specs/20270101-pathfind-dynamic-goal/plan.md)。库内只需看 Core 的 `SwerveDriveConfig`、`PathFollower`、`MotionResult` 与 Commands v3 的 `PathPlannerCommands`。在上游已支持同等语义时移除本地补丁。库提交可用 `git show --relative=third_party/pathplanner <commit>` 查看相对于上游根目录的差异。
+3. 核对上游依赖和包名，执行 `./gradlew build :simChecks` 和[寻路验收](../../specs/20270101-pathfind-dynamic-goal/test-plan.md)。不要同时提供相同类名的 JAR。

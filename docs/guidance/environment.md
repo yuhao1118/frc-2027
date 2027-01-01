@@ -40,12 +40,12 @@
 | AdvantageKit | `27.0.0-beta-1` | `AdvantageKit.json`，日志与原始输入回放 |
 | Commands v3 | vendor 定义 `1.0.0`，Java artifact 使用 `wpilib` 版本 | `CommandsV3.json`，调度与资源所有权 |
 | Phoenix 6 | `27.0.0-beta-1` | `Phoenix6-27.0.0-beta-1.json`，底盘与设备 API / 仿真 JNI |
-| PathPlanner Core 与 Commands v3 | `0.0.0-dev-1437` | [随库提供的原版开发包](../../third_party/pathplanner/README.md)，用于栅格搜索、图、跟随、条件和轮组解算 |
+| PathPlanner Core 与 Commands v3 | `0.0.0-dev-1437` | [随库编译的 Java 源码和动态目标补丁](../../third_party/pathplanner/README.md)，用于栅格搜索、图、跟随、条件和轮组解算 |
 | PhotonVision | `dev-v2027.0.0-alpha-2-113-g6b9a99a9` | `photonlib.json`，相机结果与视觉解算；相机端版本需匹配 |
 | Limelight | WPILib 的 Limelight 驱动，桌面模拟器 `2027.1.9-alpha7` | 读取中心坐标 `robotPoseMT1`。只有[桌面仿真和测试](../../gradle/simtest.gradle)使用厂商 LimelightSim |
 | AprilTag、CameraServer | 与 WPILib 一致 | `AprilTag.json` 与 `CameraServer.json`，提供定位、相机和 OpenCV 相关的 Java 与 JNI 依赖 |
 
-除固定的 PathPlanner 开发构建，依赖均由 Gradle 从相应仓库解析。升级时复查桌面、SystemCore 和仿真三个类路径。检查版本与来源见[构建配置](../../build.gradle)。
+除固定的 PathPlanner 源码，依赖均由 Gradle 从相应仓库解析。升级时复查桌面、SystemCore 和仿真三个类路径。检查版本与来源见[构建配置](../../build.gradle)。
 
 ## 4. 工具分类
 
