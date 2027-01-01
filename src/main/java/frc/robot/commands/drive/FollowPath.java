@@ -4,48 +4,50 @@ package frc.robot.commands.drive;
 
 import static frc.robot.pathplanning.PathPlannerBridge.DEFAULT_STOP_TIMEOUT_SECONDS;
 import static frc.robot.pathplanning.PathPlannerBridge.STALL_TIMEOUT_SECONDS;
-import static frc.robot.pathplanning.PathPlannerBridge.STOP_STABILITY_SECONDS;
 import static frc.robot.pathplanning.PathPlannerBridge.buildPath;
 import static frc.robot.pathplanning.PathPlannerBridge.recordExit;
 import static frc.robot.pathplanning.PathPlannerBridge.recordGoals;
 
+import com.pathplanner.lib.commandsv3.PathPlannerCommands;
 import com.pathplanner.lib.path.PathConstraints;
+import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
 import frc.robot.pathplanning.PathPlannerBridge;
 import java.util.List;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.DoubleSupplier;
-import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.geometry.Pose2d;
 
 public final class FollowPath implements Command {
-  private final PathPlannerBridge paths;
-  private final List<Pose2d> poses;
-  private final DoubleSupplier clock;
+  private final PathPlannerBridge bridge;
+  private List<Pose2d> poses = List.of();
   private PathConstraints constraints;
   private double stopTimeoutSeconds = DEFAULT_STOP_TIMEOUT_SECONDS;
   private BooleanSupplier permitted = () -> true;
   private String task = name();
   private boolean configurationLocked;
   private boolean previewing;
-  private boolean active;
   private boolean stalled;
   private boolean succeeded;
   private DistanceTransition handoff;
 
-  public FollowPath(PathPlannerBridge paths, List<Pose2d> poses, DoubleSupplier clock) {
+  public FollowPath(PathPlannerBridge bridge) {
+    this.bridge = bridge;
+    constraints = bridge.pathConstraints();
+  }
+
+  public FollowPath withWaypoints(List<Pose2d> poses) {
+    checkConfigurable();
     if (poses.isEmpty()) {
       throw new IllegalArgumentException("At least one waypoint is required");
     }
-    this.paths = paths;
     this.poses = List.copyOf(poses);
-    this.clock = clock;
-    constraints = paths.pathConstraints();
+    return this;
   }
 
   public FollowPath withPathConstraints(PathConstraints requested) {
@@ -71,11 +73,13 @@ public final class FollowPath implements Command {
   }
 
   public FollowPath logAs(String taskName) {
+    checkConfigurable();
     task = taskName;
     return this;
   }
 
   public FollowPath onlyWhile(BooleanSupplier condition) {
+    checkConfigurable();
     permitted = condition;
     return this;
   }
@@ -88,91 +92,43 @@ public final class FollowPath implements Command {
 
   @Override
   public void run(Coroutine cycle) {
-    active = true;
     stalled = false;
     succeeded = false;
     previewing = false;
     configurationLocked = true;
     recordGoals(task, poses, "FOLLOWING");
 
-    var grid = paths.grid();
-    var gains = paths.readFollowerGains();
-    if (!grid.ready()) {
-      recordExit("FAULT", "MAP_UNAVAILABLE");
-      return;
-    }
-    for (var pose : poses) {
-      var point = pose.getTranslation();
-      boolean free = grid.contains(point) && grid.isCellFree(point);
-      if (!free || !Double.isFinite(pose.getRotation().getRadians())) {
-        recordExit("FAULT", "INVALID_GOAL");
-        return;
-      }
-    }
-    if (!grid.isCellFree(paths.poseState().getPose().getTranslation())) {
-      recordExit("FAULT", "START_BLOCKED");
-      return;
-    }
-    if (!paths.isStationary()) {
-      recordExit("FAULT", "START_MOVING");
-      return;
-    }
-    if (gains.isEmpty()) {
-      recordExit("FAULT", "INVALID_GAINS");
-      return;
-    }
-    if (!allowed()) {
-      recordExit("FAULT", "NOT_PERMITTED");
+    var gains = bridge.readFollowerGains();
+    if (!bridge.checkStart(poses, gains, this::mayDrive)) {
       return;
     }
 
-    var commands = paths.createCommands(gains.get(), this::allowed);
-    var path = buildPath(poses, constraints, handoff);
-    var motion = commands.followPath(path);
-    var still = new Debouncer(STALL_TIMEOUT_SECONDS);
-    BooleanSupplier interrupted =
+    PathPlannerCommands nativeCommands = bridge.createCommands(cycle, gains.get(), this::mayDrive);
+    PathPlannerPath path = buildPath(poses, constraints, handoff);
+    Command followCommand = nativeCommands.followPath(path);
+
+    var stallTimer = new Debouncer(STALL_TIMEOUT_SECONDS);
+    BooleanSupplier shouldInterrupt =
         () -> {
-          stalled = still.calculate(paths.isStationary());
-          return stalled || !allowed();
+          stalled = stallTimer.calculate(bridge.isStationary());
+          return stalled || !mayDrive();
         };
-    var run = cycle.await(motion.until(interrupted).named("Follow waypoints"));
+    var scheduling = cycle.await(followCommand.until(shouldInterrupt).named("Follow waypoints"));
 
     if (stalled) {
       recordExit("TIMEOUT", "STALLED");
       return;
     }
-    if (!run.successful()) {
+    if (!scheduling.successful()) {
       recordExit("FAULT", "UNSAFE");
       return;
     }
 
-    var goal = poses.getLast();
-    Logger.recordOutput("Pathfinding/Stage", "SETTLING");
-    double deadline = clock.getAsDouble() + stopTimeoutSeconds;
-    double stableSince = Double.NaN;
-    while (allowed()) {
-      double now = clock.getAsDouble();
-      if (now >= deadline) {
-        recordExit("TIMEOUT", "NOT_SETTLED");
-        return;
-      }
-      if (!paths.withinStopTolerance(goal)) {
-        stableSince = Double.NaN;
-      } else if (Double.isNaN(stableSince)) {
-        stableSince = now;
-      } else if (now - stableSince >= STOP_STABILITY_SECONDS) {
-        recordExit("SUCCESS", "SETTLED");
-        succeeded = true;
-        return;
-      }
-      cycle.yield();
-    }
-    recordExit("FAULT", "UNSAFE");
+    succeeded = bridge.awaitStop(cycle, poses.getLast(), stopTimeoutSeconds, this::mayDrive);
   }
 
-  // 退出后拦住原生子命令迟到的轮组请求。
-  private boolean allowed() {
-    return active && permitted.getAsBoolean() && paths.canNavigate();
+  private boolean mayDrive() {
+    return permitted.getAsBoolean() && !RobotState.isEStopped() && bridge.hasValidPoseAndVelocity();
   }
 
   public boolean succeeded() {
@@ -202,13 +158,12 @@ public final class FollowPath implements Command {
 
   @Override
   public void onExit() {
-    active = false;
-    paths.drive().stop();
+    bridge.drive().stop();
   }
 
   @Override
   public Set<Mechanism> requirements() {
-    return Set.of(paths.drive());
+    return Set.of(bridge.drive());
   }
 
   @Override

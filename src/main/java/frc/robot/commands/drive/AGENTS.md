@@ -11,7 +11,7 @@
 | 连续经过指定位置 | [FollowPath](FollowPath.java) | 任务选择已知净空的通道，库按距离交接 |
 | 从其他位置寻路接入点列 | [PathfindThenFollowPath](PathfindThenFollowPath.java) | 库寻路到首点，再跟随给定点列 |
 
-四种追点命令从 [PathPlannerBridge](../../pathplanning/PathPlannerBridge.java) 取本车约束和本趟增益，调用原生 API。沿线驾驶只需底盘、状态、目标、时钟和驾驶输入。先构造命令，按需链式配置，在首次预览或运行前完成。直接对位、单点和多点用 `withPathConstraints` 接收 PathPlanner 的 `PathConstraints`，三项与本车上限按分量取小。只指定平移上限可用 `paths.constraintsForSpeed(1.30)`。沿线由驾驶员控制，用 `withSpeedLimit`。
+四种追点命令从 [PathPlannerBridge](../../pathplanning/PathPlannerBridge.java) 取本车约束和本趟增益，调用原生 API。沿线驾驶只需底盘、状态、目标、时钟和驾驶输入。先构造命令，按需链式配置，在首次预览或运行前完成。直接对位、单点和多点用 `withPathConstraints` 接收 PathPlanner 的 `PathConstraints`，三项与本车上限按分量取小。只指定平移上限可用 `bridge.constraintsForSpeed(1.30)`。沿线由驾驶员控制，用 `withSpeedLimit`。
 
 ## 直接对位与沿线驾驶
 
@@ -24,7 +24,9 @@
 
 [选图](../../../../../deploy/README.md#动态寻路和地图)和加载在启动时完成。[FieldNavigationGrid](../../field/FieldNavigationGrid.java) 校验场地、尺寸、边界和每格读图结果，只创建一个官方 `GridPathfinder`。发车时需要精确定位、起点可通行且已停稳。行驶中检查定位、许可、急停、场内范围和有限数值。三种路径命令都不重置位姿。
 
-从具体命令的 `run` 看起步检查、原生运动、`cycle.await`、结果和停车计时。三条命令各自实现 `Command`。[PathPlannerBridge](../../pathplanning/PathPlannerBridge.java) 提供点列构造、本车导航条件和当前一拍的停车判据。首次预览或执行后，清除预览也不会解锁路径约束、交接距离和停车超时。
+三个命令的构造器只传入 `container.pathPlanner()`。用 `withGoalPose(goal)` 指定单点，或用 `withWaypoints(route)` 保存点列快照。显式传空点列会抛出配置异常。漏配时预览提示 `INVALID_GOAL`，调度时拒绝发车。首次预览或运行后配置锁定，清除预览也不会解锁。
+
+从每个命令的 `run` 看选择的原生方法、`cycle.await` 和结果处理。[PathPlannerBridge](../../pathplanning/PathPlannerBridge.java) 的 `checkStart` 报告发车故障，`createCommands` 为当前调度创建原生 `PathPlannerCommands`。两种点列命令用 `buildPath` 构造路径。原生运动结束后用 `awaitStop` 确认停车。
 
 - 单点用 `PathPlannerCommands.pathfindToPose`。原生库搜索、重规划、跟随和停车。目标被占时可能停在邻近空格，实际落点读本次 `MotionResult`。
 - [PathPlannerBridge.updateDynamicObstacles](../../pathplanning/PathPlannerBridge.java) 每拍在调度前把 `ObstacleState` 转成禁行框提交给本场原生栅格。空快照清除动态占用，静态图不变。命令不写动态层。单点寻路、多点起步检查和响应试验的净空查询都读这一份。

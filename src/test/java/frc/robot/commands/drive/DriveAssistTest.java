@@ -85,7 +85,8 @@ class DriveAssistTest {
         state,
         new ObstacleState(),
         FieldDefinition.PRACTICE.loadField(),
-        FieldNavigationGrid.unavailable("no map"));
+        FieldNavigationGrid.unavailable("no map"),
+        Timer::getTimestamp);
   }
 
   private static void scheduleAndTick(Drive drive, Command command) {

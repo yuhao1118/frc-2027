@@ -38,7 +38,7 @@ public final class DirectDriveToPose implements Command {
   private final PoseState poseState;
   private final Pose2d finalPose;
   private final DoubleSupplier clock;
-  private final PathPlannerBridge paths;
+  private final PathPlannerBridge bridge;
   private BooleanSupplier manualOverride = () -> false;
   private double approachDistance;
   private boolean started;
@@ -46,10 +46,10 @@ public final class DirectDriveToPose implements Command {
   private boolean atGoal;
   private PathFollower follower;
 
-  public DirectDriveToPose(PathPlannerBridge paths, Pose2d target, DoubleSupplier clock) {
-    this.paths = paths;
-    drive = paths.drive();
-    poseState = paths.poseState();
+  public DirectDriveToPose(PathPlannerBridge bridge, Pose2d target, DoubleSupplier clock) {
+    this.bridge = bridge;
+    drive = bridge.drive();
+    poseState = bridge.poseState();
     var limits = drive.limits();
     constraints =
         new PathConstraints(
@@ -94,7 +94,7 @@ public final class DirectDriveToPose implements Command {
     var target = FieldTransforms.firstTarget(poseState.getPose(), finalPose, approachDistance);
     boolean approaching = !target.equals(finalPose);
     Logger.recordOutput("Assist/FinalPose", finalPose);
-    var gains = paths.readFollowerGains();
+    var gains = bridge.readFollowerGains();
     if (gains.isEmpty() || !insideField(finalPose) || !insideField(target)) {
       Logger.recordOutput("Assist/Result", "FAULT");
       return;
@@ -151,7 +151,7 @@ public final class DirectDriveToPose implements Command {
       if (follower == null || (follower.isFinished() && displaced)) {
         var point = Waypoint.pose(target.getTranslation(), target.getRotation(), constraints);
         var path = PathPlannerPath.fromWaypoints(List.of(point), TOLERANCE);
-        follower = paths.createFollower(path, gains.get());
+        follower = bridge.createFollower(path, gains.get());
       }
       var request = follower.calculate(pose, measured).toFieldRelative(pose.getRotation());
       if (!Drive.finite(request)) {
@@ -192,7 +192,7 @@ public final class DirectDriveToPose implements Command {
   }
 
   private boolean insideField(Pose2d point) {
-    return FieldGeometry.contains(paths.field(), point.getX(), point.getY(), 0);
+    return FieldGeometry.contains(bridge.field(), point.getX(), point.getY(), 0);
   }
 
   private static boolean reachedApproach(Pose2d pose, Pose2d target) {

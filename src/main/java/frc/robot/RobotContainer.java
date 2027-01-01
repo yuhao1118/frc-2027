@@ -177,7 +177,8 @@ public final class RobotContainer implements AutoCloseable {
     // 机构道具来源在此装配。
     this.gamePieceState = new GamePieceState(poseState, List.of());
 
-    pathPlanner = new PathPlannerBridge(drive, poseState, modules.obstacles, layout.field(), grid);
+    pathPlanner =
+        new PathPlannerBridge(drive, poseState, modules.obstacles, layout.field(), grid, now());
 
     lights.installPersistent(this::alliance, poseState::healthy, poseState::precise);
     ControlBindings.install(this);

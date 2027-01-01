@@ -22,8 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
-import org.wpilib.driverstation.RobotState;
+import org.wpilib.command3.Coroutine;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
@@ -36,7 +37,7 @@ public final class PathPlannerBridge implements AutoCloseable {
 
   public static final double DEFAULT_STOP_TIMEOUT_SECONDS = 2.0;
   public static final double STALL_TIMEOUT_SECONDS = 2.0;
-  public static final double STOP_STABILITY_SECONDS = .10;
+  private static final double STOP_STABILITY_SECONDS = .10;
 
   // 两车都按 913.872 mm 方形的外接半径，再留净距、投影误差和 150 ms 内的低速位移。
   private static final double CLEARANCE = Math.hypot(.913872, .913872) + .05 + .30 + .15;
@@ -47,6 +48,7 @@ public final class PathPlannerBridge implements AutoCloseable {
   private final PoseState poseState;
   private final Field field;
   private final FieldNavigationGrid grid;
+  private final DoubleSupplier clock;
   private final PathConstraints limits;
   private final TunableDouble translationKp = Tunables.addDouble("Pathfinding/KpXy", 5);
   private final TunableDouble headingKp = Tunables.addDouble("Pathfinding/KpHeading", 5);
@@ -56,12 +58,14 @@ public final class PathPlannerBridge implements AutoCloseable {
       PoseState poseState,
       ObstacleState obstacles,
       Field field,
-      FieldNavigationGrid grid) {
+      FieldNavigationGrid grid,
+      DoubleSupplier clock) {
     this.drive = drive;
     this.poseState = poseState;
     this.obstacles = obstacles;
     this.field = field;
     this.grid = grid;
+    this.clock = clock;
     limits = calculateNavigationLimits(drive);
   }
 
@@ -105,12 +109,50 @@ public final class PathPlannerBridge implements AutoCloseable {
     return limits;
   }
 
-  /** 只检查本车和场地状态。是否仍持有底盘、任务许可与接管由命令判断。 */
-  public boolean canNavigate() {
-    var pose = poseState.getPose();
-    boolean localized = poseState.precise() && Double.isFinite(pose.getRotation().getRadians());
-    boolean healthy = !RobotState.isEStopped() && Drive.finite(poseState.getVelocity());
-    return healthy && localized && grid.contains(pose.getTranslation());
+  /** 单点被占时由原生搜索器选择附近的可达落点。 */
+  public boolean checkStart(
+      Pose2d goal, Optional<PathFollowerGains> gains, BooleanSupplier mayDrive) {
+    return checkStart(goal != null && isValidPose(goal), gains, mayDrive);
+  }
+
+  /** 点列即使只有一个点，也必须经过指定位置。 */
+  public boolean checkStart(
+      List<Pose2d> poses, Optional<PathFollowerGains> gains, BooleanSupplier mayDrive) {
+    boolean clear =
+        !poses.isEmpty()
+            && poses.stream().allMatch(p -> isValidPose(p) && grid.isCellFree(p.getTranslation()));
+    return checkStart(clear, gains, mayDrive);
+  }
+
+  // 每次只报告第一个发车故障。许可要等前面的检查通过后再读。
+  private boolean checkStart(
+      boolean validTargets, Optional<PathFollowerGains> gains, BooleanSupplier mayDrive) {
+    if (!grid.ready()) {
+      recordExit("FAULT", "MAP_UNAVAILABLE");
+    } else if (!validTargets) {
+      recordExit("FAULT", "INVALID_GOAL");
+    } else if (!grid.isCellFree(poseState.getPose().getTranslation())) {
+      recordExit("FAULT", "START_BLOCKED");
+    } else if (!isStationary()) {
+      recordExit("FAULT", "START_MOVING");
+    } else if (gains.isEmpty()) {
+      recordExit("FAULT", "INVALID_GAINS");
+    } else if (!mayDrive.getAsBoolean()) {
+      recordExit("FAULT", "NOT_PERMITTED");
+    } else {
+      return true;
+    }
+    return false;
+  }
+
+  private boolean isValidPose(Pose2d pose) {
+    return grid.contains(pose.getTranslation()) && Double.isFinite(pose.getRotation().getRadians());
+  }
+
+  public boolean hasValidPoseAndVelocity() {
+    return poseState.precise()
+        && isValidPose(poseState.getPose())
+        && Drive.finite(poseState.getVelocity());
   }
 
   public boolean isStationary() {
@@ -118,8 +160,34 @@ public final class PathPlannerBridge implements AutoCloseable {
     return Math.hypot(speed.vx, speed.vy) <= .10 && Math.abs(speed.omega) <= .12;
   }
 
+  /** 原生跟随器已发零速。漂离时重新计算连续停稳时间，截止时间不变。 */
+  public boolean awaitStop(
+      Coroutine cycle, Pose2d goal, double timeoutSeconds, BooleanSupplier mayDrive) {
+    Logger.recordOutput("Pathfinding/Stage", "SETTLING");
+    double deadline = clock.getAsDouble() + timeoutSeconds;
+    double stableSince = Double.NaN;
+    while (mayDrive.getAsBoolean()) {
+      double now = clock.getAsDouble();
+      if (now >= deadline) {
+        recordExit("TIMEOUT", "NOT_SETTLED");
+        return false;
+      }
+      if (!withinStopTolerance(goal)) {
+        stableSince = Double.NaN;
+      } else if (Double.isNaN(stableSince)) {
+        stableSince = now;
+      } else if (now - stableSince >= STOP_STABILITY_SECONDS) {
+        recordExit("SUCCESS", "SETTLED");
+        return true;
+      }
+      cycle.yield();
+    }
+    recordExit("FAULT", "UNSAFE");
+    return false;
+  }
+
   /** 本拍已在停车范围内，按当前角速度外推到稳定窗口末端也不会偏出航向容差。 */
-  public boolean withinStopTolerance(Pose2d goal) {
+  private boolean withinStopTolerance(Pose2d goal) {
     var error = goal.relativeTo(poseState.getPose());
     double angle = error.getRotation().getRadians();
     double predicted = angle - STOP_STABILITY_SECONDS * poseState.getVelocity().omega;
@@ -131,14 +199,14 @@ public final class PathPlannerBridge implements AutoCloseable {
   /** 交接距离只影响中间点，未指定时沿用库默认值。 */
   public static PathPlannerPath buildPath(
       List<Pose2d> poses, PathConstraints constraints, DistanceTransition handoff) {
-    var points =
+    var waypoints =
         poses.stream()
             .map(p -> Waypoint.pose(p.getTranslation(), p.getRotation(), constraints))
             .toList();
     if (handoff == null) {
-      return PathPlannerPath.fromWaypoints(points, FOLLOWER_TOLERANCE);
+      return PathPlannerPath.fromWaypoints(waypoints, FOLLOWER_TOLERANCE);
     }
-    return PathPlannerPath.fromWaypoints(points, handoff, FOLLOWER_TOLERANCE);
+    return PathPlannerPath.fromWaypoints(waypoints, handoff, FOLLOWER_TOLERANCE);
   }
 
   /** 只指定平移上限时，沿用本车的角速度和角加速度。 */
@@ -187,8 +255,12 @@ public final class PathPlannerBridge implements AutoCloseable {
             new PIDConstants(heading, 0, 0)));
   }
 
-  /** 按本趟增益创建寻路和跟随命令，原生 Motion 独占轮组生成和路径跟随。 */
-  public PathPlannerCommands createCommands(PathFollowerGains gains, BooleanSupplier allowed) {
+  /** 绑定本次调度的输出许可和增益。具体运动由调用方通过 PathPlannerCommands 选择。 */
+  public PathPlannerCommands createCommands(
+      Coroutine cycle, PathFollowerGains gains, BooleanSupplier mayDrive) {
+    var scheduler = cycle.scheduler();
+    var owner = scheduler.currentCommand();
+    int runId = scheduler.runId(owner);
     var config =
         SwerveDriveConfig.builder(drive.getRobotConfig())
             .odometry(poseState::getPose, drive::resetPose)
@@ -197,7 +269,7 @@ public final class PathPlannerBridge implements AutoCloseable {
             .output(
                 setpoint -> {
                   // 子命令可能在外层取消后才发出最后一次轮组请求，不能覆盖停车或接管。
-                  if (allowed.getAsBoolean()) {
+                  if (scheduler.runId(owner) == runId && mayDrive.getAsBoolean()) {
                     drive.runSetpoint(setpoint);
                   }
                 })
@@ -231,7 +303,8 @@ public final class PathPlannerBridge implements AutoCloseable {
     Logger.recordOutput("Pathfinding/Waypoints", goals.toArray(Pose2d[]::new));
     Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[0]);
     Logger.recordOutput("Pathfinding/Stage", stage);
-    Logger.recordOutput("Pathfinding/Reason", "");
+    String reason = goals.isEmpty() && stage.equals("PREVIEW") ? "INVALID_GOAL" : "";
+    Logger.recordOutput("Pathfinding/Reason", reason);
     String result = stage.equals("FOLLOWING") ? "RUNNING" : "";
     Logger.recordOutput("Pathfinding/Result", result);
   }

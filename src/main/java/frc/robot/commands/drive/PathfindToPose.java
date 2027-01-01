@@ -5,10 +5,10 @@ package frc.robot.commands.drive;
 import static frc.robot.pathplanning.PathPlannerBridge.DEFAULT_STOP_TIMEOUT_SECONDS;
 import static frc.robot.pathplanning.PathPlannerBridge.FOLLOWER_TOLERANCE;
 import static frc.robot.pathplanning.PathPlannerBridge.STALL_TIMEOUT_SECONDS;
-import static frc.robot.pathplanning.PathPlannerBridge.STOP_STABILITY_SECONDS;
 import static frc.robot.pathplanning.PathPlannerBridge.recordExit;
 import static frc.robot.pathplanning.PathPlannerBridge.recordGoals;
 
+import com.pathplanner.lib.commandsv3.PathPlannerCommands;
 import com.pathplanner.lib.controllers.MotionResult;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.pathfinding.Pathfinding;
@@ -17,35 +17,37 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
-import java.util.function.DoubleSupplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.command3.Command;
 import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Mechanism;
+import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.geometry.Pose2d;
 
 public final class PathfindToPose implements Command {
-  private final PathPlannerBridge paths;
-  private final Pose2d goal;
-  private final DoubleSupplier clock;
+  private final PathPlannerBridge bridge;
+  private Pose2d goal;
   private PathConstraints constraints;
   private double stopTimeoutSeconds = DEFAULT_STOP_TIMEOUT_SECONDS;
   private BooleanSupplier permitted = () -> true;
   private String task = name();
   private boolean configurationLocked;
   private boolean previewing;
-  private boolean active;
   private boolean stalled;
   private boolean succeeded;
   private BooleanSupplier manualOverride = () -> false;
-  private MotionResult result;
+  private MotionResult motionResult;
 
-  public PathfindToPose(PathPlannerBridge paths, Pose2d goal, DoubleSupplier clock) {
-    this.paths = paths;
+  public PathfindToPose(PathPlannerBridge bridge) {
+    this.bridge = bridge;
+    constraints = bridge.pathConstraints();
+  }
+
+  public PathfindToPose withGoalPose(Pose2d goal) {
+    checkConfigurable();
     this.goal = Objects.requireNonNull(goal);
-    this.clock = clock;
-    constraints = paths.pathConstraints();
+    return this;
   }
 
   public PathfindToPose withPathConstraints(PathConstraints requested) {
@@ -65,16 +67,19 @@ public final class PathfindToPose implements Command {
   }
 
   public PathfindToPose logAs(String taskName) {
+    checkConfigurable();
     task = taskName;
     return this;
   }
 
   public PathfindToPose onlyWhile(BooleanSupplier condition) {
+    checkConfigurable();
     permitted = condition;
     return this;
   }
 
   public PathfindToPose withManualOverride(BooleanSupplier override) {
+    checkConfigurable();
     manualOverride = override;
     return this;
   }
@@ -87,54 +92,31 @@ public final class PathfindToPose implements Command {
 
   @Override
   public void run(Coroutine cycle) {
-    result = null;
-    active = true;
+    motionResult = null;
     stalled = false;
     succeeded = false;
     previewing = false;
     configurationLocked = true;
-    recordGoals(task, List.of(goal), "FOLLOWING");
+    recordGoal("FOLLOWING");
 
-    var grid = paths.grid();
-    var gains = paths.readFollowerGains();
-    if (!grid.ready()) {
-      recordExit("FAULT", "MAP_UNAVAILABLE");
-      return;
-    }
-    // 目标格被占时，原生搜索器可以选择附近的可达落点。
-    if (!grid.contains(goal.getTranslation())
-        || !Double.isFinite(goal.getRotation().getRadians())) {
-      recordExit("FAULT", "INVALID_GOAL");
-      return;
-    }
-    if (!grid.isCellFree(paths.poseState().getPose().getTranslation())) {
-      recordExit("FAULT", "START_BLOCKED");
-      return;
-    }
-    if (!paths.isStationary()) {
-      recordExit("FAULT", "START_MOVING");
-      return;
-    }
-    if (gains.isEmpty()) {
-      recordExit("FAULT", "INVALID_GAINS");
-      return;
-    }
-    if (!allowed()) {
-      recordExit("FAULT", "NOT_PERMITTED");
+    var gains = bridge.readFollowerGains();
+    if (!bridge.checkStart(goal, gains, this::mayDrive)) {
       return;
     }
 
-    Pathfinding.setPathfinder(grid.pathfinder());
-    var commands = paths.createCommands(gains.get(), this::allowed);
-    var motion =
-        commands.pathfindToPose(goal, constraints, FOLLOWER_TOLERANCE, outcome -> result = outcome);
-    var still = new Debouncer(STALL_TIMEOUT_SECONDS);
-    BooleanSupplier interrupted =
+    Pathfinding.setPathfinder(bridge.grid().pathfinder());
+    PathPlannerCommands nativeCommands = bridge.createCommands(cycle, gains.get(), this::mayDrive);
+    Command pathfindCommand =
+        nativeCommands.pathfindToPose(
+            goal, constraints, FOLLOWER_TOLERANCE, outcome -> motionResult = outcome);
+
+    var stallTimer = new Debouncer(STALL_TIMEOUT_SECONDS);
+    BooleanSupplier shouldInterrupt =
         () -> {
-          stalled = still.calculate(paths.isStationary());
-          return stalled || !allowed();
+          stalled = stallTimer.calculate(bridge.isStationary());
+          return stalled || !mayDrive();
         };
-    cycle.await(motion.until(interrupted).named("Navigate to goal"));
+    cycle.await(pathfindCommand.until(shouldInterrupt).named("Navigate to goal"));
 
     if (manualOverride.getAsBoolean()) {
       recordExit("MANUAL_OVERRIDE", "DRIVER");
@@ -144,57 +126,38 @@ public final class PathfindToPose implements Command {
       recordExit("TIMEOUT", "STALLED");
       return;
     }
-    if (result == null) {
-      recordExit("FAULT", "NOT_STARTED");
-      return;
-    }
-    if (result.status() != MotionResult.Status.REACHED) {
-      recordExit("FAULT", result.status().name());
+    if (motionResult == null || motionResult.status() != MotionResult.Status.REACHED) {
+      String reason = motionResult == null ? "NOT_STARTED" : motionResult.status().name();
+      recordExit("FAULT", reason);
       return;
     }
 
-    var resolved = result.resolvedGoal().orElseThrow();
+    var resolved = motionResult.resolvedGoal().orElseThrow();
     Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[] {resolved});
-    Logger.recordOutput("Pathfinding/Stage", "SETTLING");
-    double deadline = clock.getAsDouble() + stopTimeoutSeconds;
-    double stableSince = Double.NaN;
-    while (allowed()) {
-      double now = clock.getAsDouble();
-      if (now >= deadline) {
-        recordExit("TIMEOUT", "NOT_SETTLED");
-        return;
-      }
-      if (!paths.withinStopTolerance(resolved)) {
-        stableSince = Double.NaN;
-      } else if (Double.isNaN(stableSince)) {
-        stableSince = now;
-      } else if (now - stableSince >= STOP_STABILITY_SECONDS) {
-        recordExit("SUCCESS", "SETTLED");
-        succeeded = true;
-        return;
-      }
-      cycle.yield();
-    }
-    recordExit("FAULT", "UNSAFE");
+    succeeded = bridge.awaitStop(cycle, resolved, stopTimeoutSeconds, this::mayDrive);
   }
 
-  // 退出后拦住原生子命令迟到的轮组请求。
-  private boolean allowed() {
-    return active
-        && !manualOverride.getAsBoolean()
+  private boolean mayDrive() {
+    return !manualOverride.getAsBoolean()
         && permitted.getAsBoolean()
-        && paths.canNavigate();
+        && !RobotState.isEStopped()
+        && bridge.hasValidPoseAndVelocity();
   }
 
   public boolean succeeded() {
     return succeeded;
   }
 
+  private void recordGoal(String stage) {
+    List<Pose2d> goals = goal == null ? List.of() : List.of(goal);
+    recordGoals(task, goals, stage);
+  }
+
   public void recordPreview() {
     if (!previewing) {
       configurationLocked = true;
       previewing = true;
-      recordGoals(task, List.of(goal), "PREVIEW");
+      recordGoal("PREVIEW");
     }
   }
 
@@ -213,13 +176,12 @@ public final class PathfindToPose implements Command {
 
   @Override
   public void onExit() {
-    active = false;
-    paths.drive().stop();
+    bridge.drive().stop();
   }
 
   @Override
   public Set<Mechanism> requirements() {
-    return Set.of(paths.drive());
+    return Set.of(bridge.drive());
   }
 
   @Override

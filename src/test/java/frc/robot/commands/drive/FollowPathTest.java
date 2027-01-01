@@ -23,7 +23,6 @@ class FollowPathTest extends DriveUtilityFixture {
   private final Sensors sensors = new Sensors();
   private final AtomicBoolean permitted = new AtomicBoolean(true);
   private FollowPath follow;
-  private double time;
 
   @BeforeEach
   void setup(@TempDir Path directory) throws IOException {
@@ -31,8 +30,9 @@ class FollowPathTest extends DriveUtilityFixture {
     drive.resetPose(Pose2d.ZERO);
     useGrid(NavigationFixture.open(directory));
     follow =
-        new FollowPath(paths, List.of(point(2), point(3)), () -> time)
-            .withPathConstraints(paths.constraintsForSpeed(1.30))
+        new FollowPath(bridge)
+            .withWaypoints(List.of(point(2), point(3)))
+            .withPathConstraints(bridge.constraintsForSpeed(1.30))
             .withHandoffDistance(.20)
             .onlyWhile(permitted::get);
   }
@@ -51,17 +51,18 @@ class FollowPathTest extends DriveUtilityFixture {
   void previewLocksSpeedAndHandoffEvenAfterClearing() {
     follow.recordPreview();
     follow.clearPreview();
+    assertThrows(IllegalStateException.class, () -> follow.withWaypoints(List.of(point(1))));
     assertThrows(
         IllegalStateException.class,
-        () -> follow.withPathConstraints(paths.constraintsForSpeed(.5)));
+        () -> follow.withPathConstraints(bridge.constraintsForSpeed(.5)));
     assertThrows(IllegalStateException.class, () -> follow.withHandoffDistance(.1));
     assertThrows(IllegalStateException.class, () -> follow.withStopTimeout(.5));
   }
 
   @Test
   void alternateNavigationAndContinuousMotionInOneCoroutine() {
-    var enter = new PathfindToPose(paths, point(1), () -> time);
-    var next = new PathfindToPose(paths, point(4), () -> time);
+    var enter = new PathfindToPose(bridge).withGoalPose(point(1));
+    var next = new PathfindToPose(bridge).withGoalPose(point(4));
     var task =
         Command.requiring(drive)
             .executing(
@@ -101,7 +102,7 @@ class FollowPathTest extends DriveUtilityFixture {
 
   @Test
   void nativeApproachOnlyConfirmsParkingAtTheLastWaypoint() {
-    var joined = new PathfindThenFollowPath(paths, List.of(point(1), point(2)), () -> time);
+    var joined = new PathfindThenFollowPath(bridge).withWaypoints(List.of(point(1), point(2)));
     scheduler.schedule(joined);
     tick();
     sample(1, 1);
@@ -117,8 +118,8 @@ class FollowPathTest extends DriveUtilityFixture {
   @Test
   void unreachableEntranceCannotSucceedEvenWhenAlreadyAtTheEnd() {
     var wall = new Pair<>(new Translation2d(.4, -4), new Translation2d(.6, 4));
-    paths.grid().pathfinder().setDynamicObstacles(List.of(wall), Translation2d.ZERO);
-    var joined = new PathfindThenFollowPath(paths, List.of(point(1), point(0)), () -> time);
+    bridge.grid().pathfinder().setDynamicObstacles(List.of(wall), Translation2d.ZERO);
+    var joined = new PathfindThenFollowPath(bridge).withWaypoints(List.of(point(1), point(0)));
     scheduler.schedule(joined);
     tick();
     sample(0, .11);
@@ -130,7 +131,7 @@ class FollowPathTest extends DriveUtilityFixture {
 
   @Test
   void passageDoesNotConsumePendingGridUpdates() {
-    var finder = paths.grid().pathfinder();
+    var finder = bridge.grid().pathfinder();
     finder.setStartPosition(Translation2d.ZERO);
     finder.setGoalPosition(point(4).getTranslation());
     scheduler.schedule(follow);
@@ -139,7 +140,9 @@ class FollowPathTest extends DriveUtilityFixture {
     assertTrue(finder.isNewPathAvailable());
     assertFalse(follow.succeeded());
     assertTrue(sensors.odometry.requestedVelocity.vx > 0);
+    int writes = sensors.odometry.velocityWrites;
     scheduler.cancel(follow);
+    assertEquals(writes, sensors.odometry.velocityWrites);
     assertTrue(sensors.odometry.stopped);
     assertFalse(follow.succeeded());
   }
@@ -164,7 +167,8 @@ class FollowPathTest extends DriveUtilityFixture {
   @Test
   void bothWaypointCommandsRespectTheConfiguredStopDeadline() {
     var joined =
-        new PathfindThenFollowPath(paths, List.of(point(2), point(3)), () -> time)
+        new PathfindThenFollowPath(bridge)
+            .withWaypoints(List.of(point(2), point(3)))
             .withHandoffDistance(.2)
             .withStopTimeout(.25);
     for (var command : List.of(follow.withStopTimeout(.25), joined)) {
@@ -200,13 +204,33 @@ class FollowPathTest extends DriveUtilityFixture {
   }
 
   @Test
+  void missingWaypointsCannotStartEvenWithoutPreview() {
+    var direct = new FollowPath(bridge);
+    var joined = new PathfindThenFollowPath(bridge);
+    joined.recordPreview();
+    joined.clearPreview();
+    for (var command : List.of(direct, joined)) {
+      scheduler.schedule(command);
+      tick();
+      assertFalse(scheduler.isScheduledOrRunning(command));
+      assertTrue(sensors.odometry.stopped);
+    }
+    assertFalse(direct.succeeded());
+    assertFalse(joined.succeeded());
+    assertEquals(0, sensors.odometry.velocityWrites);
+  }
+
+  @Test
   void rejectAnEmptyRouteOrBlockedWaypointBeforeDriving() {
     assertThrows(
-        IllegalArgumentException.class, () -> new FollowPath(paths, List.of(), () -> time));
+        IllegalArgumentException.class,
+        () -> new PathfindThenFollowPath(bridge).withWaypoints(List.of()));
+    assertThrows(
+        IllegalArgumentException.class, () -> new FollowPath(bridge).withWaypoints(List.of()));
     obstacles.accept(new Snapshot(time, List.of(point(2).getTranslation())));
-    paths.updateDynamicObstacles();
-    assertTrue(paths.grid().isCellFree(Translation2d.ZERO));
-    assertFalse(paths.grid().isCellFree(point(2).getTranslation()));
+    bridge.updateDynamicObstacles();
+    assertTrue(bridge.grid().isCellFree(Translation2d.ZERO));
+    assertFalse(bridge.grid().isCellFree(point(2).getTranslation()));
     scheduler.schedule(follow);
     tick();
     assertEquals(0, sensors.odometry.velocityWrites);

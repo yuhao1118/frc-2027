@@ -53,7 +53,8 @@ public final class PracticeThreePostOpMode extends RobotOpMode {
             marks.cBottom));
 
     command =
-        new PathfindThenFollowPath(container.pathPlanner(), route, container.now())
+        new PathfindThenFollowPath(container.pathPlanner())
+            .withWaypoints(route)
             .withHandoffDistance(.20)
             .logAs(NAME)
             .onlyWhile(() -> container.alliance().isPresent() && !RobotState.isFMSAttached());
