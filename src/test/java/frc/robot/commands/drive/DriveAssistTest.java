@@ -464,19 +464,21 @@ class DriveAssistTest {
       double[] distance = {0};
       boolean[] permission = {false};
       var track =
-          DirectDriveToPose.trackUntilStable(
-              paths,
-              () -> {
-                samples[0]++;
-                if (!Double.isFinite(distance[0])) {
-                  return Optional.empty();
-                }
-                return Optional.of(
-                    new Pose2d(
-                        distance[0] + (samples[0] % 2 == 0 ? .004 : -.004), 0, Rotation2d.ZERO));
-              },
-              target -> permission[0],
-              Timer::getTimestamp);
+          DirectDriveToPose.track(
+                  paths,
+                  () -> {
+                    samples[0]++;
+                    if (!Double.isFinite(distance[0])) {
+                      return Optional.empty();
+                    }
+                    return Optional.of(
+                        new Pose2d(
+                            distance[0] + (samples[0] % 2 == 0 ? .004 : -.004),
+                            0,
+                            Rotation2d.ZERO));
+                  },
+                  Timer::getTimestamp)
+              .withFinishAtGoal(target -> permission[0]);
       scheduleAndTick(drive, track);
       runUntilFinished(drive, track, 24);
       assertEquals(25, samples[0]);

@@ -46,7 +46,7 @@ public final class VisionAssembly {
     void read(Camera camera) {
       name = camera.name();
       robotToCamera = camera.robotToCamera();
-      parameters = camera.detection().orElseThrow();
+      parameters = camera.detection().orElseThrow().parameters();
     }
   }
 
@@ -63,25 +63,26 @@ public final class VisionAssembly {
     if (mode == Mode.SIM) {
       String condition = System.getProperty("frc.sim.condition", "");
       if (condition.equals("pickup") || condition.equals("pickup-lost")) {
-        config = config.withPracticeFuelCamera();
+        config = config.withPracticeGamePieceCamera();
       }
     }
 
     var robots = new ObjectCameraInputsAutoLogged();
-    var fuel = new ObjectCameraInputsAutoLogged();
+    var pieces = new ObjectCameraInputsAutoLogged();
     if (mode != Mode.REPLAY) {
       for (var camera : config.cameras()) {
-        if (camera.robotDetection().isPresent()) {
-          robots.read(camera);
+        if (camera.detection().isEmpty()) {
+          continue;
         }
-        if (camera.fuelDetection().isPresent()) {
-          fuel.read(camera);
+        switch (camera.detection().get().target()) {
+          case ROBOT -> robots.read(camera);
+          case GAME_PIECE -> pieces.read(camera);
         }
       }
     }
     Logger.processInputs("Vision/RobotCamera", robots);
-    Logger.processInputs("Vision/FuelCamera", fuel);
-    var detector = new ObjectDetector(field, robots, fuel, poseState, obstacles);
+    Logger.processInputs(VisionConfig.GAME_PIECE_CAMERA_LOG, pieces);
+    var detector = new ObjectDetector(field, robots, pieces, poseState, obstacles);
     var ports = new ArrayList<Port>();
     var io = readers(mode, config, field, drive::sampleHeading, ports);
 

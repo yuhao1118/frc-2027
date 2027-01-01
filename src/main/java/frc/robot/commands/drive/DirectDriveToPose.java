@@ -1,4 +1,4 @@
-// 固定目标先走接近点，再保持最终位姿。动态目标只跟最终位姿，到位后按调用方许可交接。
+// 固定目标可先走接近点，动态目标直接跟踪最新位姿。到位后默认保持，可配置到位退出。
 // 只限制首次到位的时间。按住期间被推离目标仍会继续纠偏。
 package frc.robot.commands.drive;
 
@@ -40,7 +40,8 @@ public final class DirectDriveToPose implements Command {
   private final Drive drive;
   private final PoseState poseState;
   private final Supplier<Optional<Pose2d>> targetSupplier;
-  private final Predicate<Pose2d> handoff;
+  private boolean tracking;
+  private Optional<Predicate<Pose2d>> finishAtGoal = Optional.empty();
   private Optional<Pose2d> reachedPose = Optional.empty();
   private final DoubleSupplier clock;
   private final PathPlannerBridge paths;
@@ -52,7 +53,7 @@ public final class DirectDriveToPose implements Command {
   private PathFollower follower;
 
   public DirectDriveToPose(PathPlannerBridge paths, Pose2d target, DoubleSupplier clock) {
-    this(paths, fixed(target), null, clock);
+    this(paths, fixed(target), clock);
   }
 
   private static Supplier<Optional<Pose2d>> fixed(Pose2d pose) {
@@ -60,21 +61,16 @@ public final class DirectDriveToPose implements Command {
     return () -> goal;
   }
 
-  /** 每拍取一次场地目标。失去目标立即退出，满足原到位条件且业务允许后交接。 */
-  public static DirectDriveToPose trackUntilStable(
-      PathPlannerBridge paths,
-      Supplier<Optional<Pose2d>> target,
-      Predicate<Pose2d> handoff,
-      DoubleSupplier clock) {
-    return new DirectDriveToPose(
-        paths, Objects.requireNonNull(target), Objects.requireNonNull(handoff), clock);
+  /** 动态目标每拍取一次，失去目标立即停车。 */
+  public static DirectDriveToPose track(
+      PathPlannerBridge paths, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
+    var command = new DirectDriveToPose(paths, target, clock);
+    command.tracking = true;
+    return command;
   }
 
   private DirectDriveToPose(
-      PathPlannerBridge paths,
-      Supplier<Optional<Pose2d>> target,
-      Predicate<Pose2d> handoff,
-      DoubleSupplier clock) {
+      PathPlannerBridge paths, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
     this.paths = paths;
     drive = paths.drive();
     poseState = paths.poseState();
@@ -82,14 +78,20 @@ public final class DirectDriveToPose implements Command {
     constraints =
         new PathConstraints(
             Math.min(MAX_SPEED_MPS, limits.maxVelocity()), limits.maxOmega(), MAX_ANGULAR_ACCEL);
-    targetSupplier = target;
-    this.handoff = handoff;
+    targetSupplier = Objects.requireNonNull(target);
     this.clock = clock;
+  }
+
+  /** 原到位判据成立后，业务许可通过才成功退出。未配置时保持对位。 */
+  public DirectDriveToPose withFinishAtGoal(Predicate<Pose2d> allowed) {
+    checkConfigurable();
+    finishAtGoal = Optional.of(allowed);
+    return this;
   }
 
   public DirectDriveToPose withApproachMeters(double meters) {
     checkConfigurable();
-    if (handoff != null) {
+    if (tracking) {
       throw new IllegalStateException("Moving targets have no fixed approach point");
     }
     if (!Double.isFinite(meters) || meters <= 0) {
@@ -166,7 +168,7 @@ public final class DirectDriveToPose implements Command {
           Logger.recordOutput("Assist/Result", "FAULT");
           return;
         }
-        if (handoff == null) {
+        if (!tracking) {
           Logger.recordOutput("Assist/FinalPose", finalPose);
         }
         approaching = !target.equals(finalPose);
@@ -174,7 +176,7 @@ public final class DirectDriveToPose implements Command {
         logTarget(target, approaching);
       }
 
-      if (handoff != null && moved(target, finalPose)) {
+      if (tracking && moved(target, finalPose)) {
         stableSince = Double.NaN;
         pending = now < nextUpdate;
         if (!pending) {
@@ -190,7 +192,7 @@ public final class DirectDriveToPose implements Command {
         logTarget(target, false);
       }
 
-      if (handoff != null) {
+      if (tracking) {
         Logger.recordOutput("Assist/FinalPose", finalPose);
       }
       // 以最新观测判断到位。跟随器本身始终只与上次实际下发的点比较。
@@ -208,7 +210,7 @@ public final class DirectDriveToPose implements Command {
         stableSince = now;
       }
       atGoal = now - stableSince >= .15;
-      if (atGoal && handoff == null) {
+      if (atGoal && finishAtGoal.isEmpty()) {
         deadline = Double.POSITIVE_INFINITY;
       }
       if (now >= deadline) {
@@ -219,7 +221,7 @@ public final class DirectDriveToPose implements Command {
       Logger.recordOutput("Assist/PositionErrorMeters", distance);
       Logger.recordOutput("Assist/HeadingErrorRadians", angle);
       Logger.recordOutput("Assist/AtGoal", atGoal);
-      if (atGoal && handoff != null && handoff.test(finalPose)) {
+      if (atGoal && finishAtGoal.isPresent() && finishAtGoal.get().test(finalPose)) {
         reachedPose = requested;
         Logger.recordOutput("Assist/Result", "SUCCESS");
         return;
@@ -244,7 +246,7 @@ public final class DirectDriveToPose implements Command {
       lastXY = MathUtil.slewRateLimit(lastXY, requestedXY, LOOP_PERIOD_SECONDS, MAX_ACCEL_MPS2);
       var limited = new ChassisVelocities(lastXY.getX(), lastXY.getY(), request.omega);
       drive.runVelocity(limited.toRobotRelative(pose.getRotation()));
-      String status = atGoal && handoff == null ? "SUCCESS" : "RUNNING";
+      String status = atGoal && finishAtGoal.isEmpty() ? "SUCCESS" : "RUNNING";
       Logger.recordOutput("Assist/Result", status);
       cycle.yield();
     }
@@ -292,7 +294,7 @@ public final class DirectDriveToPose implements Command {
     Logger.recordOutput("Assist/TargetPose", target);
   }
 
-  /** 仅本次动态跟踪成功交接后有值，退出停车不会清除。 */
+  /** 仅本次配置的到位退出成功后有值，退出停车不会清除。 */
   public Optional<Pose2d> reachedPose() {
     return reachedPose;
   }

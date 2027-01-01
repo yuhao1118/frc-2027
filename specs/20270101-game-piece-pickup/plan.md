@@ -15,13 +15,13 @@ practice-cycle
 ```
 
 1. 保留复位、训练场、联盟已知、未接 FMS、未急停及机构可用性检查。先 `await(navigation)`，同时检查 `navigation.succeeded()` 和原工位停车许可。只达到栅格替代落点时不得开始直驱。
-2. 在原工位按当前有效快照选一颗球。没有候选即以 `NO_TARGET` 退出，车不移动搜球。每次启动单独创建本次的选球状态。使用 `DirectDriveToPose.trackUntilStable(paths, targetSupplier, this::canMoveElevator, clock)`，通过现有 `withPathConstraints` 限制近场速度，初值 0.6 m/s。每拍先检查练习许可、机构可用和可信目标，任一失败都结束本次追踪并标明原因。
+2. 在原工位按当前有效快照选一颗球。没有候选即以 `NO_TARGET` 退出，车不移动搜球。每次启动单独创建本次的选球状态。使用 `DirectDriveToPose.track(paths, targetSupplier, clock).withFinishAtGoal(this::canMoveElevator)`，通过现有 `withPathConstraints` 限制近场速度，初值 0.6 m/s。每拍先检查练习许可、机构可用和可信目标，任一失败都结束本次追踪并标明原因。
 3. 事件就是这次子命令的完成。要求 `cycle.await(track).successful()`、`track.reachedPose()` 非空、同一锁定目标仍有效且当前实测满足停车许可。复核期间若新观测已使停车目标超出允许误差则放弃，不用上次的成功。禁止直接在退出后读 `atGoal()`，也不靠日志字符串、全局 Trigger 或另一个调度根。
 4. 冻结最后通过复核的停车目标，复用原 `UPPER → LOWER` 循环。本次 `Action.ready()` 才能进入下一步，保留 0.25 s 接收期限、机构本身的运动保护及退出清理。继续检查定位、停车误差、速度和练习许可。交接后允许球被遮挡，后续视觉帧无权重启升降或移动车辆。失位、故障、取消时只撤回本次未完成动作并停车，不额外强制下降。
 
 ### 2. 从检测帧到场地坐标
 
-**同一读取端。** 保留每个物体镜头一次排空队列、最多最近 32 次曝光和 `VisionIOGroup` 相机索引偏移。每台镜头在 `VisionConfig.Camera` 明确选择检测车辆或 Fuel，两种用途各可配置一台独立、水平且高于框中心的 PhotonVision 镜头。模型内部的类别 0 只能在指定用途内解释。默认 A/B 各三台标签镜头、`avoid` 的保险杠模型和 Limelight 保持原样。新增 Fuel 配置只在明确的训练工况启用，实车要另行安装及标定。
+**同一读取端。** 保留每个物体镜头一次排空队列、最多最近 32 次曝光和 `VisionIOGroup` 相机索引偏移。每台镜头在 `VisionConfig.Camera` 只接收一个可选检测配置，由 `Target.ROBOT` 或 `Target.GAME_PIECE` 和原五项 `Detection` 标定参数组成，两种用途各可配置一台独立、水平且高于框中心的 PhotonVision 镜头。模型内部的类别 0 只能在指定用途内解释。默认 A/B 各三台标签镜头、`avoid` 的保险杠模型和 Limelight 保持原样。新增 Fuel 配置只在明确的训练工况启用，实车要另行安装及标定。
 
 **统一投影。** 把现有 `RobotDetector` 扩为同层的 `ObjectDetector`，保留一处几何计算。先 `Logger.processInputs("Vision/Frames", …)`，依次完成标签融合、`drive.publishState()`、物体解算，在同一主线程和同一控制时刻交付状态。识别框不参与定位。按相机索引和曝光时刻分组，保留原始序号供核对，同曝光多框一次交付，不能把前后两帧的球拼在一起。
 
@@ -36,7 +36,7 @@ practice-cycle
 | 已收到空帧（`classId = -1`）或新曝光全部被剔除 | 当拍交付空组。与「尚无下一帧」区分，不能拿旧球续命。 |
 | 断连、失去精定位、重置使历史无效或超龄 | 当拍清空。恢复后只接受新的有效曝光。取消或失效不启动新一轮拾取。 |
 
-**两种时间语义。** [GamePieceState](../../src/main/java/frc/robot/robotstate/GamePieceState.java) 的车载挂点保留在 `afterScheduler`，按当前车姿 × 挂点 × 局部道具计算，同键仍可拼接。新增调度前的场地输入，接收视觉按曝光历史求出的不可变球心组及曝光时刻。每个来源每拍只发布一次。场地来源独立保留，挂点更新不会清除它。未配置时无输出，已配置但无球时发布空数组。由 `getPieces("fuel")` 读取场地组，防止与同名挂点混用。近场读取时复核历史有效性，避免同拍重置后误用上次曝光。
+**两种时间语义。** [GamePieceState](../../src/main/java/frc/robot/robotstate/GamePieceState.java) 的车载挂点保留在 `afterScheduler`，按当前车姿 × 挂点 × 局部道具计算，同键仍可拼接。新增调度前的 `GroundObservation`，接收按曝光历史求出的不可变道具中心组及曝光时刻。训练场配置提供分组键 `fuel`，通用状态和投影不依赖赛季类别。每个来源每拍只发布一次。场地来源独立保留，挂点更新不会清除它。未配置时无输出，已配置但无球时发布空数组。由 `getPieces("fuel")` 读取场地组，防止与同名挂点混用。近场读取时复核历史有效性，避免同拍重置后误用上次曝光。
 
 ### 3. 目标如何改变
 
@@ -48,9 +48,9 @@ practice-cycle
 
 ### 4. 直接迭代 DirectDriveToPose
 
-[原生 PathFollower](research.md) 绑定创建时的路径。薄命令若按帧包装原命令，会反复经历停止、重新取增益、重置超时和速度限制。另写控制器则要复制保护。选择在 [DirectDriveToPose](../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java) 内共享一条控制循环，动态入口只改变目标的来源和成功退出条件。
+[原生 PathFollower](research.md) 绑定创建时的路径。薄命令若按帧包装原命令，会反复经历停止、重新取增益、重置超时和速度限制。另写控制器则要复制保护。选择在 [DirectDriveToPose](../../src/main/java/frc/robot/commands/drive/DirectDriveToPose.java) 内共享一条控制循环，`track` 指定动态目标来源，`withFinishAtGoal` 独立指定到位时的业务许可。未配置退出时持续保持。
 
-| 行为 | 原固定构造器 | 新 `trackUntilStable` |
+| 行为 | 原固定构造器 | `track(...).withFinishAtGoal(...)` |
 | --- | --- | --- |
 | 目标 | 保留按下时的最终位姿、可选接近点、越过后只切换一次 | 每拍只取一次 `Supplier<Optional<Pose2d>>`，无接近点。拒绝在动态模式配置接近距离。 |
 | 跟随器 | 保留原有路径及被推离后的恢复 | 首次建一个单点跟随器。最新目标相对实际下发点累计变动超过 0.02 m 或 0.5° 才更新，连续更新至少间隔 0.10 s。间隔内合并到最新值，丢失不等节流。 |

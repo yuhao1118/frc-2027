@@ -175,7 +175,7 @@ public final class RobotContainer implements AutoCloseable {
     this.robotComponentState = new RobotComponentState(elevator::positionMeters);
 
     // 机构道具来源在此装配。
-    this.gamePieceState = new GamePieceState(poseState, List.of());
+    this.gamePieceState = new GamePieceState(poseState, List.of(), VisionConfig.GAME_PIECE_KEY);
 
     pathPlanner = new PathPlannerBridge(drive, poseState, modules.obstacles, layout.field(), grid);
 
@@ -305,7 +305,7 @@ public final class RobotContainer implements AutoCloseable {
 
     // 先更新里程计、再融合视觉：视觉按曝光时刻取历史位姿，需要本周期的轮组批次已在历史里。
     drive.readInputs();
-    vision.updateInputs().ifPresent(gamePieceState::acceptFuel);
+    vision.updateInputs().ifPresent(gamePieceState::acceptGround);
 
     // 先用本拍观测更新全场占用，再调度命令。
     pathPlanner.updateDynamicObstacles();

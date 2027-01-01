@@ -118,7 +118,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 ### 显示状态
 
-`afterScheduler` 先更新 `RobotComponentState`，再更新 `GamePieceState`。前者用已记录的电梯高度计算机器人坐标下的组件位姿，由 AdvantageScope 的机器人主体带动。后者把挂点上的道具转到场地坐标，机身位姿只乘一次。地面球另由 `beforeScheduler` 在调度前交给 `GamePieceState.acceptFuel`，按曝光位姿求出场地球心后不再随车变换。回放由记录输入重算。
+`afterScheduler` 先更新 `RobotComponentState`，再更新 `GamePieceState`。前者用已记录的电梯高度计算机器人坐标下的组件位姿，由 AdvantageScope 的机器人主体带动。后者把挂点上的道具转到场地坐标，机身位姿只乘一次。地面道具另由 `beforeScheduler` 在调度前交给 `GamePieceState.acceptGround`，按曝光位姿求出场地球心后不再随车变换。回放由记录输入重算。
 
 详见[坐标与来源](docs/reference/coordinates-config.md)、[状态清单](src/main/java/frc/robot/robotstate/AGENTS.md)和[仪表盘绑定](dashboards/advantagescope/README.md)。根图随后发布请求状态，`HealthState` 最后更新驾驶端摘要，控制逻辑不依赖这份显示结果。底盘和电梯从本周期已记录的输入提供[启动限流故障](docs/reference/logging.md#启动限流故障)，与运动故障一同显示，无需再次访问 CAN。
 

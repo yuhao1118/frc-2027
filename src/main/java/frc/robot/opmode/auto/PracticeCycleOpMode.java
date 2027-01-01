@@ -84,7 +84,7 @@ public final class PracticeCycleOpMode extends RobotOpMode {
     }
 
     Pose2d parkedAt = station;
-    if (container.gamePieceState().getFuel().isPresent()) {
+    if (container.gamePieceState().getGround().isPresent()) {
       if (!canMoveElevator(station)) {
         Logger.recordOutput("PracticeCycle/Result", "NOT_AT_STATION");
         return;
@@ -92,7 +92,8 @@ public final class PracticeCycleOpMode extends RobotOpMode {
       var target = new PickupTarget();
       var paths = container.pathPlanner();
       var track =
-          DirectDriveToPose.trackUntilStable(paths, target::read, this::canMoveElevator, clock)
+          DirectDriveToPose.track(paths, target::read, clock)
+              .withFinishAtGoal(this::canMoveElevator)
               .withPathConstraints(paths.constraintsForSpeed(.60));
       Logger.recordOutput("PracticeCycle/Stage", "TRACK");
       if (!cycle.await(track).successful() || track.reachedPose().isEmpty()) {
@@ -147,7 +148,7 @@ public final class PracticeCycleOpMode extends RobotOpMode {
 
     Optional<Pose2d> read() {
       var pose = container.poseState();
-      var frame = container.gamePieceState().getFuel().orElseThrow();
+      var frame = container.gamePieceState().getGround().orElseThrow();
       if (!canRunCycle()
           || !container.superstructure().unavailableReason().equals("NONE")
           || !pose.precise()

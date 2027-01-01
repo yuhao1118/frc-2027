@@ -20,7 +20,7 @@
 
 维持现有训练场入口。显式选 `pickup` 工况后使用独立的 Fuel 物体镜头。沿用一次读帧和同一投影算法，按曝光时本车位姿将球心写入 `GamePieceState` 的场地来源。车辆与道具可各配一台独立镜头同时工作，避免把同为类别 0 的球当成保险杠。默认车辆、原工位练习和 `avoid` 的车辆避障行为保留。
 
-`PathfindToPose` 到原工位并满足停车条件后，按工位中心线选球。仅跟随同一颗球的小幅移动。给 `DirectDriveToPose` 增加一次性动态入口，共用原有控制、限速和清理逻辑。到位事件采用 Commands v3 子命令成功完成及本次到位结果。父协程复核目标和许可后，沿用 `Superstructure.request` 与 `Action.ready()` 完成一轮升降。
+`PathfindToPose` 到原工位并满足停车条件后，按工位中心线选球。仅跟随同一颗球的小幅移动。`DirectDriveToPose.track` 仅依赖 `Supplier<Optional<Pose2d>>` 提供的场地目标。用 `withFinishAtGoal` 指定到位后的退出许可。固定与动态对位共用控制、限速和清理逻辑。本次不扩展远程寻路接口。到位事件采用 Commands v3 子命令成功完成及本次到位结果。父协程复核目标和许可后，沿用 `Superstructure.request` 与 `Action.ready()` 完成一轮升降。
 
 修改视觉装配、共享状态的场地输入、物体日志及对应回放、近场命令和训练场模拟输入。里程计、标签解算、原生寻路、Drive/Elevator 的硬件 IO 和物理模型、Superstructure 目标与调度根均保持现状。具体设计和文件见[实施计划](plan.md)。
 

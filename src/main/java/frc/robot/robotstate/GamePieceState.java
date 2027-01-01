@@ -26,42 +26,50 @@ public final class GamePieceState {
   public record Source(
       String key, Supplier<Pose3d> robotRelativeAnchor, Supplier<Pose3d[]> localPieces) {}
 
-  /** 同一次曝光的地面球心，已经是场地坐标。空帧也保留曝光时间，以免旧帧复活。 */
-  public record Fuel(double captureTime, List<Pose3d> centers) {
-    public static final Fuel EMPTY = new Fuel(Double.NEGATIVE_INFINITY, List.of());
+  /** 同一次曝光的地面道具中心，已经是场地坐标。空帧也保留曝光时间，以免旧帧复活。 */
+  public record GroundObservation(double captureTime, List<Pose3d> centers) {
+    public static final GroundObservation EMPTY =
+        new GroundObservation(Double.NEGATIVE_INFINITY, List.of());
 
-    public Fuel {
+    public GroundObservation {
       centers = List.copyOf(centers);
     }
   }
 
-  private Fuel fuel;
+  private GroundObservation ground;
   private final PoseState poseState;
   private final List<Source> sources;
+  private final String groundKey;
 
   // 各 key 的场地坐标道具位姿；已注册的 key 即使没有道具也保留空列表。
   private final Map<String, List<Pose3d>> fieldPieces = new LinkedHashMap<>();
 
   public GamePieceState(PoseState poseState, List<Source> sources) {
+    this(poseState, sources, "ground");
+  }
+
+  public GamePieceState(PoseState poseState, List<Source> sources, String groundKey) {
+    this.groundKey = groundKey;
     this.poseState = poseState;
     this.sources = List.copyOf(sources);
   }
 
   /** 仅已装道具相机时调用。即使镜头离线，也要接收空组并清除残影。 */
-  public void acceptFuel(Fuel observation) {
-    if (fuel == null && sources.stream().anyMatch(s -> s.key().equals("fuel"))) {
-      throw new IllegalArgumentException("Ground and mounted pieces cannot share the fuel key");
+  public void acceptGround(GroundObservation observation) {
+    if (ground == null && sources.stream().anyMatch(s -> s.key().equals(groundKey))) {
+      throw new IllegalArgumentException("Ground and mounted pieces cannot share key " + groundKey);
     }
-    fuel = observation;
-    Logger.recordOutput("RobotState/GamePieces/fuel", fuel.centers().toArray(Pose3d[]::new));
-    Logger.recordOutput(
-        "RobotState/GamePieces/fuelCaptureTime",
-        Double.isFinite(fuel.captureTime()) ? fuel.captureTime() : -1);
+    ground = observation;
+    fieldPieces.put(groundKey, observation.centers());
+    String path = "RobotState/GamePieces/" + groundKey;
+    Logger.recordOutput(path, observation.centers().toArray(Pose3d[]::new));
+    double time = observation.captureTime();
+    Logger.recordOutput(path + "CaptureTime", Double.isFinite(time) ? time : -1);
   }
 
-  /** 未安装镜头时无此来源。已安装但没有可用球时返回空组。 */
-  public Optional<Fuel> getFuel() {
-    return Optional.ofNullable(fuel);
+  /** 未安装道具镜头时无此来源。已安装但没有可用观测时返回空组。 */
+  public Optional<GroundObservation> getGround() {
+    return Optional.ofNullable(ground);
   }
 
   /** 每周期输出阶段调用一次：按当前位姿变换各来源的道具，保存并发布。没有来源时没有输出。 */
@@ -70,8 +78,7 @@ public final class GamePieceState {
       return;
     }
 
-    fieldPieces.clear();
-
+    // 挂点来源固定，每拍覆盖自己的分组（含空组），保留调度前发布的地面道具。
     for (var entry : computeFieldPieces().entrySet()) {
       var pieces = entry.getValue().toArray(new Pose3d[0]);
       fieldPieces.put(entry.getKey(), List.of(pieces));
@@ -81,9 +88,6 @@ public final class GamePieceState {
 
   /** 指定 key 的道具位姿（场地坐标）；这个 key 没有注册或当前没有道具时为空列表。 */
   public List<Pose3d> getPieces(String key) {
-    if (fuel != null && key.equals("fuel")) {
-      return fuel.centers();
-    }
     return fieldPieces.getOrDefault(key, List.of());
   }
 

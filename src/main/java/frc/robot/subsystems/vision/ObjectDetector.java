@@ -1,10 +1,10 @@
 // 车辆与地面道具各用自己的镜头和标定，共用曝光位姿投影。
-// 空的车辆帧不续期。新道具帧没有匹配目标时立即撤销旧球心。
+// 空的车辆帧不续期。新道具帧没有匹配目标时立即撤销旧道具位置。
 package frc.robot.subsystems.vision;
 
 import frc.robot.field.FieldGeometry;
 import frc.robot.lib.vision.RobotDetectionFrame;
-import frc.robot.robotstate.GamePieceState.Fuel;
+import frc.robot.robotstate.GamePieceState.GroundObservation;
 import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.ObstacleState.Snapshot;
 import frc.robot.robotstate.PoseState;
@@ -26,26 +26,26 @@ final class ObjectDetector {
 
   private final Field field;
   private final ObjectCameraInputs robots;
-  private final ObjectCameraInputs fuel;
+  private final ObjectCameraInputs pieces;
   private final PoseState poseState;
   private final ObstacleState obstacles;
-  private Fuel ground = Fuel.EMPTY;
-  private double lastFuelTime = Double.NEGATIVE_INFINITY;
+  private GroundObservation ground = GroundObservation.EMPTY;
+  private double lastGroundTime = Double.NEGATIVE_INFINITY;
 
   ObjectDetector(
       Field field,
       ObjectCameraInputs robots,
-      ObjectCameraInputs fuel,
+      ObjectCameraInputs pieces,
       PoseState poseState,
       ObstacleState obstacles) {
     this.field = field;
     this.robots = robots;
-    this.fuel = fuel;
+    this.pieces = pieces;
     this.poseState = poseState;
     this.obstacles = obstacles;
   }
 
-  Optional<Fuel> update(VisionIOInputs inputs, double now) {
+  Optional<GroundObservation> update(VisionIOInputs inputs, double now) {
     var previous = obstacles.getSnapshot();
     var vehicles = latest(inputs, robots, now, previous.captureTime());
     if (vehicles.isPresent()) {
@@ -56,20 +56,20 @@ final class ObjectDetector {
           valid(inputs, robots, now, previous.captureTime()) ? previous : Snapshot.EMPTY);
     }
 
-    if (fuel.name.isEmpty()) {
+    if (pieces.name.isEmpty()) {
       return Optional.empty();
     }
-    var balls = latest(inputs, fuel, now, lastFuelTime);
-    if (balls.isPresent()) {
-      var frame = balls.get();
-      lastFuelTime = frame.time();
+    var observations = latest(inputs, pieces, now, lastGroundTime);
+    if (observations.isPresent()) {
+      var frame = observations.get();
+      lastGroundTime = frame.time();
       var centers =
           frame.centers().stream()
-              .map(p -> new Pose3d(p.getX(), p.getY(), fuel.parameters.height(), Rotation3d.ZERO))
+              .map(p -> new Pose3d(p.getX(), p.getY(), pieces.parameters.height(), Rotation3d.ZERO))
               .toList();
-      ground = new Fuel(lastFuelTime, centers);
-    } else if (!valid(inputs, fuel, now, ground.captureTime())) {
-      ground = Fuel.EMPTY;
+      ground = new GroundObservation(lastGroundTime, centers);
+    } else if (!valid(inputs, pieces, now, ground.captureTime())) {
+      ground = GroundObservation.EMPTY;
     }
     return Optional.of(ground);
   }
@@ -105,7 +105,7 @@ final class ObjectDetector {
         continue;
       }
       var center = project(camera, frame);
-      // 车辆保留最新有效曝光。球的空帧也是观测，必须整组替换。
+      // 车辆保留最新有效曝光。道具的空帧也是观测，必须整组替换。
       if (center.isEmpty() && camera == robots) {
         continue;
       }

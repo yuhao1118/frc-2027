@@ -43,7 +43,7 @@ public final class Vision implements AutoCloseable {
     this.objectDetector = objectDetector;
   }
 
-  public Optional<GamePieceState.Fuel> updateInputs() {
+  public Optional<GamePieceState.GroundObservation> updateInputs() {
     io.updateInputs(inputs);
     Logger.processInputs("Vision/Frames", inputs);
     for (int i = 0; i < inputs.cameras.length; i++) {

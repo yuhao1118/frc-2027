@@ -53,7 +53,7 @@ REPLAY 由 AdvantageKit `WPILOGReader` 和 `Logger.processInputs` 恢复原始�
 
 ## 道具可视化坐标
 
-`GamePieceState` 发布场地坐标 `RobotState/GamePieces/<key>`（`Pose3d[]`），AdvantageScope 直接使用。调度前 `acceptFuel` 保存按曝光时历史位姿和安装变换求得的球心，Z 为球心高度。无新帧时原观测不会跟车移动。已启用地面来源时，车载挂点请使用 `fuel` 以外的键。
+`GamePieceState` 发布场地坐标 `RobotState/GamePieces/<key>`（`Pose3d[]`），AdvantageScope 直接使用。调度前 `acceptGround` 保存按曝光时历史位姿和安装变换求得的道具中心，Z 为配置的中心高度。无新帧时原观测不会跟车移动。地面分组键由装配时指定，训练样例为 `fuel`，车载挂点不能共用此键。
 
 挂点在 `afterScheduler` 末端按本拍当前车姿计算，独立于调度前的地面组。
 

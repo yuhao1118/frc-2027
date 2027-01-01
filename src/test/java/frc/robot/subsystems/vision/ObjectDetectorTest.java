@@ -115,7 +115,7 @@ class ObjectDetectorTest {
 
   @Test
   void separatesTwoClassZeroCamerasAndKeepsGroundFixedUntilAnEmptyExposure() {
-    var both = VisionConfig.combatA().withPracticeRobotCamera().withPracticeFuelCamera();
+    var both = VisionConfig.combatA().withPracticeRobotCamera().withPracticeGamePieceCamera();
     fuel.read(both.cameras().getLast());
     inputs.cameras = new String[] {"front-left", camera.name, fuel.name};
     inputs.connected = new boolean[] {true, true, true};
@@ -125,11 +125,11 @@ class ObjectDetectorTest {
     var ball =
         new RobotDetectionFrame(2, 7, 1, 1.06, 0, 0, .9, 0, Math.toDegrees(Math.atan2(-.245, 1)));
     inputs.robotDetections = new RobotDetectionFrame[] {frame(1, 0, 2), ball};
-    pieces.acceptFuel(detector.update(inputs, 1.06).orElseThrow());
+    pieces.acceptGround(detector.update(inputs, 1.06).orElseThrow());
     pieces.update();
     assertEquals(1, obstacles.getSnapshot().centers().size());
     assertEquals(1.25, obstacles.getSnapshot().centers().getFirst().getY(), 1e-8);
-    var initial = pieces.getPieces("fuel");
+    var initial = pieces.getPieces("ground");
     assertEquals(1, initial.size());
     assertEquals(.25, initial.getFirst().getY(), 1e-8);
     assertEquals(.075, initial.getFirst().getZ(), 1e-8);
@@ -140,9 +140,9 @@ class ObjectDetectorTest {
             EXPOSURE, new ChassisVelocities(), 2, true, true, EXPOSURE, PoseState.Quality.VISION),
         time -> Optional.of(EXPOSURE));
     inputs.robotDetections = new RobotDetectionFrame[0];
-    pieces.acceptFuel(detector.update(inputs, 1.09).orElseThrow());
+    pieces.acceptGround(detector.update(inputs, 1.09).orElseThrow());
     pieces.update();
-    assertEquals(initial, pieces.getPieces("fuel"));
+    assertEquals(initial, pieces.getPieces("ground"));
     assertEquals(EXPOSURE, pieces.getPieces("held").getFirst().toPose2d());
 
     inputs.robotDetections =
