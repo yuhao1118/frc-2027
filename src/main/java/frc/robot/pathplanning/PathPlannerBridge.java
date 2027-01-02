@@ -33,16 +33,16 @@ import org.wpilib.tunable.Tunables;
 import org.wpilib.util.Pair;
 
 public final class PathPlannerBridge implements AutoCloseable {
-  public static final EndTolerance FOLLOWER_TOLERANCE = new EndTolerance(.005, Math.toRadians(1.5));
-
   public static final EndTolerance DEFAULT_STOP_TOLERANCE =
-      new EndTolerance(.01, FOLLOWER_TOLERANCE.angleRadians());
+      new EndTolerance(.01, Math.toRadians(1.5));
   public static final double DEFAULT_STOP_TIMEOUT_SECONDS = 2.0;
   public static final double STALL_TIMEOUT_SECONDS = 2.0;
   private static final double STOP_STABILITY_SECONDS = .10;
 
-  // 两车都按 913.872 mm 方形的外接半径，再留净距、投影误差和 150 ms 内的低速位移。
-  private static final double CLEARANCE = Math.hypot(.913872, .913872) + .05 + .30 + .15;
+  // 两车都按 913.872 mm 方形的外接半径，再留净距和投影误差。
+  private static final double CLEARANCE = Math.hypot(.913872, .913872) + .05 + .30;
+  private static final double MOTION_MARGIN = .15;
+  private static final double OBSTACLE_PREDICTION_SECONDS = .10;
   private final ObstacleState obstacles;
 
   private final AutoBindings bindings = new AutoBindings();
@@ -79,10 +79,19 @@ public final class PathPlannerBridge implements AutoCloseable {
 
     var boxes = new ArrayList<Pair<Translation2d, Translation2d>>();
     var corners = new ArrayList<Translation2d>();
-    var margin = new Translation2d(CLEARANCE, CLEARANCE);
+    // 从曝光时刻起算。每侧保留低速运动余量，预测位移更大时只向前扩。
+    var offset = obstacles.getFieldVelocity().times(OBSTACLE_PREDICTION_SECONDS);
+    var lower =
+        new Translation2d(
+            Math.min(-MOTION_MARGIN, offset.getX()) - CLEARANCE,
+            Math.min(-MOTION_MARGIN, offset.getY()) - CLEARANCE);
+    var upper =
+        new Translation2d(
+            Math.max(MOTION_MARGIN, offset.getX()) + CLEARANCE,
+            Math.max(MOTION_MARGIN, offset.getY()) + CLEARANCE);
     for (var center : obstacles.getSnapshot().centers()) {
-      var min = center.minus(margin);
-      var max = center.plus(margin);
+      var min = center.plus(lower);
+      var max = center.plus(upper);
       boxes.add(new Pair<>(min, max));
       corners.add(min);
       corners.add(max);
@@ -169,18 +178,11 @@ public final class PathPlannerBridge implements AutoCloseable {
 
   /** 原生跟随器已发零速。漂离时重新计算连续停稳时间，截止时间不变。 */
   public boolean awaitStop(
-      Coroutine cycle, Pose2d goal, double timeoutSeconds, BooleanSupplier mayDrive) {
-    return awaitStop(cycle, goal, timeoutSeconds, mayDrive, DEFAULT_STOP_TOLERANCE, () -> true);
-  }
-
-  /** 到达当拍已由 Motion 采样。下一拍起先复核请求，再确认车已在可达落点停稳。 */
-  public boolean awaitStop(
       Coroutine cycle,
       Pose2d goal,
       double timeoutSeconds,
       BooleanSupplier mayDrive,
-      EndTolerance tolerance,
-      BooleanSupplier targetStillCurrent) {
+      EndTolerance tolerance) {
     Logger.recordOutput("Pathfinding/Stage", "SETTLING");
     double deadline = clock.getAsDouble() + timeoutSeconds;
     double stableSince = Double.NaN;
@@ -199,9 +201,6 @@ public final class PathPlannerBridge implements AutoCloseable {
         return true;
       }
       cycle.yield();
-      if (!targetStillCurrent.getAsBoolean()) {
-        return false;
-      }
     }
     recordExit("FAULT", "UNSAFE");
     return false;
@@ -222,17 +221,26 @@ public final class PathPlannerBridge implements AutoCloseable {
         && isStationary();
   }
 
+  /** 导航沿用原有的制动余量，距离留一半给撤速后的滑移，航向不变。 */
+  public static EndTolerance followerTolerance(EndTolerance stop) {
+    return new EndTolerance(stop.distanceMeters() / 2, stop.angleRadians());
+  }
+
   /** 交接距离只影响中间点，未指定时沿用库默认值。 */
   public static PathPlannerPath buildPath(
-      List<Pose2d> poses, PathConstraints constraints, DistanceTransition handoff) {
+      List<Pose2d> poses,
+      PathConstraints constraints,
+      DistanceTransition handoff,
+      EndTolerance stopTolerance) {
+    var tolerance = followerTolerance(stopTolerance);
     var waypoints =
         poses.stream()
             .map(p -> Waypoint.pose(p.getTranslation(), p.getRotation(), constraints))
             .toList();
     if (handoff == null) {
-      return PathPlannerPath.fromWaypoints(waypoints, FOLLOWER_TOLERANCE);
+      return PathPlannerPath.fromWaypoints(waypoints, tolerance);
     }
-    return PathPlannerPath.fromWaypoints(waypoints, handoff, FOLLOWER_TOLERANCE);
+    return PathPlannerPath.fromWaypoints(waypoints, handoff, tolerance);
   }
 
   /** 只指定平移上限时，沿用本车的角速度和角加速度。 */

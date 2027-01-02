@@ -3,7 +3,6 @@
 package frc.robot.commands.drive;
 
 import static frc.robot.pathplanning.PathPlannerBridge.DEFAULT_STOP_TIMEOUT_SECONDS;
-import static frc.robot.pathplanning.PathPlannerBridge.FOLLOWER_TOLERANCE;
 import static frc.robot.pathplanning.PathPlannerBridge.STALL_TIMEOUT_SECONDS;
 import static frc.robot.pathplanning.PathPlannerBridge.recordExit;
 import static frc.robot.pathplanning.PathPlannerBridge.recordGoals;
@@ -27,13 +26,13 @@ import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 public final class PathfindToPose implements Command {
   private final PathPlannerBridge bridge;
   private Supplier<Optional<Pose2d>> targetSupplier = Optional::empty;
   private boolean tracking;
-  private String targetFault;
-  private EndTolerance endTolerance = FOLLOWER_TOLERANCE;
   private EndTolerance stopTolerance = PathPlannerBridge.DEFAULT_STOP_TOLERANCE;
   private PathConstraints constraints;
   private double stopTimeoutSeconds = DEFAULT_STOP_TIMEOUT_SECONDS;
@@ -59,7 +58,7 @@ public final class PathfindToPose implements Command {
     return this;
   }
 
-  /** 每拍读取场地坐标目标，空值结束本次寻路。 */
+  /** 寻路期间每拍读取一次。是否沿用上次目标由调用方决定。 */
   public PathfindToPose withGoalPose(Supplier<Optional<Pose2d>> target) {
     checkConfigurable();
     targetSupplier = Objects.requireNonNull(target);
@@ -67,17 +66,10 @@ public final class PathfindToPose implements Command {
     return this;
   }
 
-  /** 原生到达容差，也限定停稳期间相对最后请求点的目标变化。 */
-  public PathfindToPose withEndTolerance(EndTolerance tolerance) {
-    checkConfigurable();
-    endTolerance = Objects.requireNonNull(tolerance);
-    return this;
-  }
-
   /** 实测位姿相对可达落点的容差，速度和连续停稳时间不变。 */
-  public PathfindToPose withStopTolerance(EndTolerance tolerance) {
+  public PathfindToPose withStopTolerance(Distance distance, Angle angle) {
     checkConfigurable();
-    stopTolerance = Objects.requireNonNull(tolerance);
+    stopTolerance = new EndTolerance(distance, angle);
     return this;
   }
 
@@ -124,7 +116,6 @@ public final class PathfindToPose implements Command {
   @Override
   public void run(Coroutine cycle) {
     motionResult = null;
-    targetFault = null;
     stalled = false;
     succeeded = false;
     previewing = false;
@@ -143,12 +134,13 @@ public final class PathfindToPose implements Command {
 
     Pathfinding.setPathfinder(bridge.grid().pathfinder());
     PathPlannerCommands nativeCommands = bridge.createCommands(cycle, gains.get(), this::mayDrive);
+    var tolerance = PathPlannerBridge.followerTolerance(stopTolerance);
     Command pathfindCommand =
         tracking
             ? nativeCommands.pathfindToPose(
-                this::readTarget, constraints, endTolerance, outcome -> motionResult = outcome)
+                this::readTarget, constraints, tolerance, outcome -> motionResult = outcome)
             : nativeCommands.pathfindToPose(
-                fixed.orElseThrow(), constraints, endTolerance, outcome -> motionResult = outcome);
+                fixed.orElseThrow(), constraints, tolerance, outcome -> motionResult = outcome);
 
     var stallTimer = new Debouncer(STALL_TIMEOUT_SECONDS);
     BooleanSupplier shouldInterrupt =
@@ -160,10 +152,6 @@ public final class PathfindToPose implements Command {
 
     if (manualOverride.getAsBoolean()) {
       recordExit("MANUAL_OVERRIDE", "DRIVER");
-      return;
-    }
-    if (targetFault != null) {
-      recordExit("FAULT", targetFault);
       return;
     }
     if (stalled) {
@@ -179,44 +167,17 @@ public final class PathfindToPose implements Command {
     var resolved = motionResult.resolvedGoal().orElseThrow();
     Logger.recordOutput("Pathfinding/ResolvedGoal", new Pose2d[] {resolved});
     succeeded =
-        bridge.awaitStop(
-            cycle,
-            resolved,
-            stopTimeoutSeconds,
-            this::mayDrive,
-            stopTolerance,
-            this::targetStillCurrent);
+        bridge.awaitStop(cycle, resolved, stopTimeoutSeconds, this::mayDrive, stopTolerance);
   }
 
   private Optional<Pose2d> readTarget() {
-    var sample = targetSupplier.get();
-    if (sample.isEmpty()) {
-      targetFault = "TARGET_LOST";
-    } else if (!bridge.isValidPose(sample.get())) {
-      targetFault = "INVALID_GOAL";
-    } else {
-      Logger.recordOutput("Pathfinding/GoalPose", sample.get());
-      Logger.recordOutput("Pathfinding/Waypoints", new Pose2d[] {sample.get()});
-      return sample;
-    }
-    return Optional.empty();
-  }
-
-  private boolean targetStillCurrent() {
-    if (!tracking) {
-      return true;
-    }
-    var latest = readTarget();
-    if (latest.isEmpty()) {
-      recordExit("FAULT", targetFault);
-      return false;
-    }
-    var error = latest.get().relativeTo(motionResult.requestedGoal());
-    if (!PathPlannerBridge.withinTolerance(error, endTolerance)) {
-      recordExit("FAULT", "TARGET_MOVED");
-      return false;
-    }
-    return true;
+    var sample = targetSupplier.get().filter(bridge::isValidPose);
+    sample.ifPresent(
+        pose -> {
+          Logger.recordOutput("Pathfinding/GoalPose", pose);
+          Logger.recordOutput("Pathfinding/Waypoints", new Pose2d[] {pose});
+        });
+    return sample;
   }
 
   private boolean mayDrive() {

@@ -13,6 +13,7 @@ import com.pathplanner.lib.controllers.MotionResult;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
+import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import com.pathplanner.lib.pathfinding.Pathfinding;
 import frc.robot.pathplanning.PathPlannerBridge;
 import java.util.List;
@@ -24,11 +25,14 @@ import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 public final class PathfindThenFollowPath implements Command {
   private final PathPlannerBridge bridge;
   private List<Pose2d> poses = List.of();
   private PathConstraints constraints;
+  private EndTolerance stopTolerance = PathPlannerBridge.DEFAULT_STOP_TOLERANCE;
   private double stopTimeoutSeconds = DEFAULT_STOP_TIMEOUT_SECONDS;
   private BooleanSupplier permitted = () -> true;
   private String task = name();
@@ -62,6 +66,13 @@ public final class PathfindThenFollowPath implements Command {
   public PathfindThenFollowPath withHandoffDistance(double meters) {
     checkConfigurable();
     handoff = new DistanceTransition(meters);
+    return this;
+  }
+
+  /** 只约束路径末点的停稳，不改变中间点的交接距离。 */
+  public PathfindThenFollowPath withStopTolerance(Distance distance, Angle angle) {
+    checkConfigurable();
+    stopTolerance = new EndTolerance(distance, angle);
     return this;
   }
 
@@ -109,7 +120,7 @@ public final class PathfindThenFollowPath implements Command {
 
     Pathfinding.setPathfinder(bridge.grid().pathfinder());
     PathPlannerCommands nativeCommands = bridge.createCommands(cycle, gains.get(), this::mayDrive);
-    PathPlannerPath path = buildPath(poses, constraints, handoff);
+    PathPlannerPath path = buildPath(poses, constraints, handoff, stopTolerance);
     Command pathfindThenFollowCommand =
         nativeCommands.pathfindThenFollowPath(path, constraints, outcome -> motionResult = outcome);
 
@@ -131,7 +142,8 @@ public final class PathfindThenFollowPath implements Command {
       return;
     }
 
-    succeeded = bridge.awaitStop(cycle, poses.getLast(), stopTimeoutSeconds, this::mayDrive);
+    succeeded =
+        bridge.awaitStop(cycle, poses.getLast(), stopTimeoutSeconds, this::mayDrive, stopTolerance);
   }
 
   private boolean mayDrive() {

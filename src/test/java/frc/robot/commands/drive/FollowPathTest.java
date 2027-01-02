@@ -3,6 +3,8 @@
 package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.wpilib.units.Units.Centimeters;
+import static org.wpilib.units.Units.Degrees;
 
 import frc.robot.field.NavigationFixture;
 import frc.robot.robotstate.ObstacleState.Snapshot;
@@ -162,6 +164,30 @@ class FollowPathTest extends DriveUtilityFixture {
     tick();
     assertTrue(sensors.odometry.stopped);
     assertFalse(follow.succeeded());
+  }
+
+  @Test
+  void bothWaypointCommandsUseTheSameStopToleranceAtTheLastPoint() {
+    var joined = new PathfindThenFollowPath(bridge).withWaypoints(List.of(point(2), point(3)));
+    follow.withStopTolerance(Centimeters.of(3), Degrees.of(4));
+    joined.withStopTolerance(Centimeters.of(3), Degrees.of(4));
+    for (var command : List.of(follow, joined)) {
+      time = 0;
+      drive.resetPose(Pose2d.ZERO);
+      scheduler.schedule(command);
+      tick();
+      sample(2, 1);
+      sample(2, 1.01);
+      time = 1.5;
+      drive.resetPose(new Pose2d(2.988, 0, Rotation2d.fromDegrees(3)));
+      tick();
+      assertTrue(scheduler.isRunning(command));
+      sample(3.025, 1.61);
+      assertFalse(scheduler.isScheduledOrRunning(command));
+      assertTrue(sensors.odometry.stopped);
+    }
+    assertTrue(follow.succeeded());
+    assertTrue(joined.succeeded());
   }
 
   @Test

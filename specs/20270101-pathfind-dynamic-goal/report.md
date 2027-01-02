@@ -1,28 +1,28 @@
 # 动态单点寻路验收
 
-基于 [main 5651f5a](https://github.com/yuhao1118/frc-2027/tree/5651f5a54bd55280a0e7c5d1c07b53f2329acd98)，包含 #50 与 #53。**构建和两种动态入口通过。训练场固定点停车真值仍超出 3 cm，两版均可复现。** 本次没有修改定位、障碍余量、默认停车或场景断言。
+本轮基于 [main d1ed34d](https://github.com/yuhao1118/frc-2027/tree/d1ed34d2c5af72bda6ee46ebd402921fc2b7779d)，保留 #56 的运动预测。沿用[上游快照](../../third_party/pathplanner/README.md)与四文件动态目标补丁（+78 行、−6 行）。未改变定位、障碍余量、默认停车或场景断言。
 
 ## 调用与结束
 
 ```java
 Supplier<Optional<Pose2d>> target = state::target;
-var far = new PathfindToPose(bridge).withGoalPose(target);
+var far = new PathfindToPose(bridge).withGoalPose(target)
+    .withStopTolerance(Centimeters.of(3), Degrees.of(4));
 var near = new DirectDriveToPose(bridge, clock).withGoalPose(target);
 ```
 
-两者都接受 `withGoalPose(pose)`。动态来源读取已发布的场地位姿，显式预览也可能取样。策略选择命令和工位许可。空目标结束本趟并停车，等待重新调度。
+- 两者也接受 `withGoalPose(pose)`。OpMode 可以在缺少新观测时继续提供上次有效坐标，恢复后更新。显式返回空值表示没有可用目标，运行中的追踪会停车。提前退出用 Commands v3 的 `until`，取消不算成功停稳。
+- 寻路中每拍读取一次，显式预览另取样。到达后停止读取目标，按最后的可达落点确认停稳。若落点为邻格，机构仍须单独核对实际工位和许可。
+- `FollowPath`、`PathfindThenFollowPath` 用同一个停车配置核对路径末点。三种导航默认 1 cm、1.5°，原生终点距离取一半，航向相同。检查实测位姿、外推航向、速度 ≤0.10 m/s、角速度 ≤0.12 rad/s，连续达标 100 ms 才成功。`withStopTimeout` 仍只约束到达后的等待，默认 2 s。
+- 直驱按最新目标计算 `atGoal()`，默认 5 cm、2°、0.10 m/s、0.15 rad/s，连续达标 150 ms 后保持，首次到位上限 5 s。跟随器与目标更新门槛不能超过实测容差，原有 100 ms 更新间隔不变。
 
-| 选配项 | 单点寻路 | 近场直驱 |
-| --- | --- | --- |
-| `withEndTolerance(EndTolerance)` | 原生到达、确认停车时新请求相对最后请求的变化。默认 5 mm、1.5° | 原生跟随器到达与重新纠偏。默认 1 cm、1.5° |
-| `withStopTolerance(EndTolerance)` | 实测相对可达落点，含 100 ms 外推朝向。默认 1 cm、1.5° | 实测相对最新目标。默认 5 cm、2° |
-| `withStopTimeout(seconds)` | 仅原生到达后等待停稳，默认 2 s | 不适用。首次到位期限仍为 5 s |
+## 本轮复核入口
 
-- 寻路从静止启动。位置或朝向改变时，同一 Motion 结合最新障碍更新路线。原生到达后停止搜索，实测速度 ≤0.10 m/s、角速度 ≤0.12 rad/s 和位姿连续达标 100 ms 才返回 `succeeded()`。期间失去目标或目标移出容差会失败。请求点和网格可达点可能不同，机构还须核对实际工位。
-- 直驱不查网格。动态跟踪的更新门槛（默认 2 cm、0.5°）和跟随器容差逐项取与实测容差的较小值。更新间隔仍为 100 ms。实测容差设为 1 cm、0.2° 时，目标平移 1.5 cm 或转动 0.3° 都会重新纠偏。实测速度 ≤0.10 m/s、角速度 ≤0.15 rad/s 和位姿连续达标 150 ms 后 `atGoal()` 为真，命令继续保持。仅要求进入范围可用 Commands v3 `until`，提前退出不能视为成功停稳。
-- [上游快照](../../third_party/pathplanner/README.md) 和源码构建保持不变。相对 dev-1437 的库补丁覆盖四个文件，增加 78 行、删除 6 行。未增加带速交接。空首帧没有有效请求，运行中丢失目标时库以 `INTERRUPTED` 报告最后请求，机器人侧区分 `TARGET_LOST`、`INVALID_GOAL` 和 `TARGET_MOVED`。
+[调度器测试](../../src/test/java/frc/robot/commands/drive/)覆盖四个命令、保留与更新目标、条件取消、停稳时停止采样、近场小幅变化和移动障碍预测。构建、物理与驾驶检查和训练场 Teleop 结果见本提交的 [CI](../../.github/workflows/ci.yml) 运行记录。
 
-## Air 实时时钟回归
+## 前版 Air 实时时钟回归
+
+以下为接口收敛前基于 [main 5651f5a](https://github.com/yuhao1118/frc-2027/tree/5651f5a54bd55280a0e7c5d1c07b53f2329acd98) 的历史数据。训练场固定点停车真值超过 3 cm，两版均可复现。
 
 JDK 25 执行 `./gradlew build :simChecks -PtestTier=withSpecial --continue`，323 项机器人测试、53 项物理仿真测试、8 项驾驶输入检查通过，无跳过。JAR 含 55 个唯一 PathPlanner 类和 29 份 Java 源文件。调度器测试覆盖改位置、仅改朝向、与障碍同拍变化、无路、丢失目标、停车阶段漂移、容差与直驱保持。
 

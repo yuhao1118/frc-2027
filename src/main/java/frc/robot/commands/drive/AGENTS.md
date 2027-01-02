@@ -31,7 +31,7 @@
 
 - 单点用 `PathPlannerCommands.pathfindToPose`。原生库搜索、重规划、跟随和停车。目标被占时可能停在邻近空格，实际落点读本次 `MotionResult`。
 - 动态单点用 `new PathfindToPose(bridge).withGoalPose(state::target)`，与固定目标一样需要从静止启动。来源返回场地坐标的 `Optional<Pose2d>`。每拍只读一次，目标位置或朝向改变时由同一 Motion 更新路线。来源要能重复读取已发布的状态，显式预览时也会读取。
-- 首拍无目标或途中丢失时停车，本趟失败，重新获得后由业务决定是否再调度。进入停稳确认后不再寻路，若新请求相对最后一次请求变化超过原生到达容差，退出失败。用 `succeeded()` 判断本趟导航是否完成。
+- 是否保留上次观测由 OpMode 的目标来源决定。寻路中明确返回空值会停车且本趟失败。原生到达后停止读取目标，只对本次可达落点确认停稳。用 `succeeded()` 判断本趟导航是否完成。
 - [PathPlannerBridge.updateDynamicObstacles](../../pathplanning/PathPlannerBridge.java) 每拍在调度前把 `ObstacleState` 转成禁行框提交给本场原生栅格。空快照清除动态占用，静态图不变。命令不写动态层。单点寻路、多点起步检查和响应试验的净空查询都读这一份。
 - 多点用 `PathPlannerPath.fromWaypoints` 创建路径，一次调用 `followPath`。中间按距离交接，省略距离就用库的默认值。点间没有绕障，编排时应检查净空。
 - [三桩示例](../../opmode/auto/PracticeThreePostOpMode.java) 用 `pathfindThenFollowPath`。接续时可能降速，首点以后不重新规划。回调位姿是入口，停稳检查用最后一点。
@@ -39,19 +39,19 @@
 
 ## 到位条件
 
-单点寻路与直驱可用 PathPlanner 的 `EndTolerance` 选择位置和朝向容差，距离用米，角度用弧度。省略时沿用本车默认值。
+四个命令都可选 `.withStopTolerance(Centimeters.of(3), Degrees.of(4))`。它配置实测位姿的距离和角度误差上限，速度和稳定时间不变。
 
-| 配置 | PathfindToPose | DirectDriveToPose |
-| --- | --- | --- |
-| `withEndTolerance` | 原生到达及停稳期间的请求变化，5 mm、1.5° | 跟随器到达及被推开后重新纠偏，1 cm、1.5° |
-| `withStopTolerance` | 实测位姿相对可达落点，1 cm、1.5° | 实测位姿相对最新目标，5 cm、2°，影响 `atGoal()`，不结束命令 |
-| `withStopTimeout` | 原生到达后等待停稳，2 s | 不适用，首次到位上限仍为 5 s |
+| 命令 | 实测参照 | 默认值 | 结束条件 |
+| --- | --- | --- | --- |
+| PathfindToPose | 原生寻路的可达落点 | 1 cm、1.5° | 停稳后成功 |
+| FollowPath、PathfindThenFollowPath | 路径末点 | 1 cm、1.5° | 停稳后成功，中间点交接不变 |
+| DirectDriveToPose | 最新目标 | 5 cm、2° | `atGoal()` 为真后持续保持 |
 
-通常实测窗口要留出制动余量。只放宽原生到达容差可能提前停车，导致实测窗口无法满足。只需触发范围事件可用 `cycle.await(command.until(this::inRange).named("Approach"))`。条件触发会取消子命令，调用者须区分范围事件、停车确认与其他退出原因，并考虑实际制动距离。
+导航的原生终点距离取实测容差的一半，角度相同。直驱跟随器的纠偏门槛默认 1 cm、1.5°，逐项受实测容差限制。只需进入范围可用 `cycle.await(command.until(this::inRange).named("Approach"))`。条件触发会取消子命令，范围事件与成功停稳要分开判断。
 
 ## 停车交接
 
-1. 寻路默认把原生终点距离设为 5 mm。撤速后仍要按 1 cm 的实际停车容差检查位置、朝向、速度、外推朝向及零速请求。持续 0.10 s 达到[停车条件](../../../../../../../docs/guidance/tuning.md#参数边界)才能放行。漂离时清零稳定时间。未停稳就不能放行。
+1. 寻路默认把原生终点距离设为 5 mm。撤速后仍要按默认 1 cm 的实际停车容差检查位置、朝向、速度、外推朝向及零速请求。持续 0.10 s 达到[停车条件](../../../../../../../docs/guidance/tuning.md#参数边界)才能放行。漂离时清零稳定时间。未停稳就不能放行。
 2. 原生运动中连续 2 s 实测速度处于停车范围就按停滞退出。原生运动结束后另计停车等待时间，默认 2 s，三条命令都可在预览或执行前用 `.withStopTimeout(3.0)` 改为 3 s。只接受正有限秒数。漂离不会延长截止时间，也不会重新启动跟随。无路、失准、急停、接管和取消立即停车。
 3. [升降练习](../../opmode/auto/PracticeCycleOpMode.java) 等根图复位后才出发。`await` 正常返回和本趟 `succeeded()` 只说明到了导航落点。发机构请求前、等待中都要检查原工位和许可。只有本次 `Action.ready()` 才能继续。异常退出只撤回自己的未完成请求。
 

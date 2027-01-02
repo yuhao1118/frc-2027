@@ -3,8 +3,9 @@
 package frc.robot.commands.drive;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.wpilib.units.Units.Centimeters;
+import static org.wpilib.units.Units.Degrees;
 
-import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import frc.robot.Constants;
 import frc.robot.controls.DriverControls.DriveRequest;
 import frc.robot.field.FieldDefinition;
@@ -473,8 +474,7 @@ class DriveAssistTest {
       var track =
           new DirectDriveToPose(paths, Timer::getTimestamp)
               .withGoalPose(() -> Optional.of(Pose2d.ZERO))
-              .withEndTolerance(new EndTolerance(.005, Math.toRadians(1)))
-              .withStopTolerance(new EndTolerance(.02, Math.toRadians(2)));
+              .withStopTolerance(Centimeters.of(2), Degrees.of(2));
       assertThrows(IllegalStateException.class, () -> track.withApproachMeters(.4));
       drive.resetPose(new Pose2d(.03, 0, Rotation2d.ZERO));
       scheduleAndTick(drive, track);
@@ -500,7 +500,7 @@ class DriveAssistTest {
       var track =
           new DirectDriveToPose(paths, Timer::getTimestamp)
               .withGoalPose(() -> Optional.of(goal.get()))
-              .withStopTolerance(new EndTolerance(.01, Math.toRadians(.2)));
+              .withStopTolerance(Centimeters.of(1), Degrees.of(.2));
       scheduleAndTick(drive, track);
       runUntilFinished(drive, track, 20);
       assertTrue(track.atGoal());

@@ -12,6 +12,7 @@ import com.pathplanner.lib.commandsv3.PathPlannerCommands;
 import com.pathplanner.lib.path.PathConstraints;
 import com.pathplanner.lib.path.PathPlannerPath;
 import com.pathplanner.lib.path.PathPlannerPath.DistanceTransition;
+import com.pathplanner.lib.path.PathPlannerPath.EndTolerance;
 import frc.robot.pathplanning.PathPlannerBridge;
 import java.util.List;
 import java.util.Set;
@@ -22,11 +23,14 @@ import org.wpilib.command3.Mechanism;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.filter.Debouncer;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 public final class FollowPath implements Command {
   private final PathPlannerBridge bridge;
   private List<Pose2d> poses = List.of();
   private PathConstraints constraints;
+  private EndTolerance stopTolerance = PathPlannerBridge.DEFAULT_STOP_TOLERANCE;
   private double stopTimeoutSeconds = DEFAULT_STOP_TIMEOUT_SECONDS;
   private BooleanSupplier permitted = () -> true;
   private String task = name();
@@ -59,6 +63,13 @@ public final class FollowPath implements Command {
   public FollowPath withHandoffDistance(double meters) {
     checkConfigurable();
     handoff = new DistanceTransition(meters);
+    return this;
+  }
+
+  /** 只约束路径末点的停稳，不改变中间点的交接距离。 */
+  public FollowPath withStopTolerance(Distance distance, Angle angle) {
+    checkConfigurable();
+    stopTolerance = new EndTolerance(distance, angle);
     return this;
   }
 
@@ -104,7 +115,7 @@ public final class FollowPath implements Command {
     }
 
     PathPlannerCommands nativeCommands = bridge.createCommands(cycle, gains.get(), this::mayDrive);
-    PathPlannerPath path = buildPath(poses, constraints, handoff);
+    PathPlannerPath path = buildPath(poses, constraints, handoff, stopTolerance);
     Command followCommand = nativeCommands.followPath(path);
 
     var stallTimer = new Debouncer(STALL_TIMEOUT_SECONDS);
@@ -124,7 +135,8 @@ public final class FollowPath implements Command {
       return;
     }
 
-    succeeded = bridge.awaitStop(cycle, poses.getLast(), stopTimeoutSeconds, this::mayDrive);
+    succeeded =
+        bridge.awaitStop(cycle, poses.getLast(), stopTimeoutSeconds, this::mayDrive, stopTolerance);
   }
 
   private boolean mayDrive() {

@@ -30,13 +30,15 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.util.MathUtil;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 public final class DirectDriveToPose implements Command {
   private static final double MAX_SPEED_MPS = 2;
   private static final double MAX_ACCEL_MPS2 = 3;
   private static final double MAX_ANGULAR_ACCEL = 10;
   private static final EndTolerance REFRESH_THRESHOLD = new EndTolerance(.02, Math.toRadians(.5));
-  private EndTolerance endTolerance = new EndTolerance(.01, Math.toRadians(1.5));
+  private static final EndTolerance FOLLOWER_TOLERANCE = new EndTolerance(.01, Math.toRadians(1.5));
   private EndTolerance stopTolerance = new EndTolerance(.05, Math.toRadians(2));
   private final Drive drive;
   private final PoseState poseState;
@@ -81,17 +83,10 @@ public final class DirectDriveToPose implements Command {
     return this;
   }
 
-  /** 原生跟随器结束及保持时重新纠偏的边界。动态跟踪时各项以实测容差为上限。 */
-  public DirectDriveToPose withEndTolerance(EndTolerance tolerance) {
-    checkConfigurable();
-    endTolerance = Objects.requireNonNull(tolerance);
-    return this;
-  }
-
   /** atGoal 的实测位姿容差，达到后仍保持对位。 */
-  public DirectDriveToPose withStopTolerance(EndTolerance tolerance) {
+  public DirectDriveToPose withStopTolerance(Distance distance, Angle angle) {
     checkConfigurable();
-    stopTolerance = Objects.requireNonNull(tolerance);
+    stopTolerance = new EndTolerance(distance, angle);
     return this;
   }
 
@@ -133,7 +128,7 @@ public final class DirectDriveToPose implements Command {
     double stableSince = Double.NaN;
     // 动态目标已移出实测容差时，更新门槛和跟随器都不能提前判为到位。
     var refresh = limitedByStopTolerance(REFRESH_THRESHOLD);
-    var followerTolerance = tracking ? limitedByStopTolerance(endTolerance) : endTolerance;
+    var followerTolerance = limitedByStopTolerance(FOLLOWER_TOLERANCE);
     double nextUpdate = Double.NEGATIVE_INFINITY;
     Pose2d target = null;
     boolean approaching = false;
