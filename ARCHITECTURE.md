@@ -132,7 +132,7 @@ CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成�
 
 [驾驶命令](src/main/java/frc/robot/commands/drive/AGENTS.md)由 OpMode 或按键直接创建。[PathPlannerBridge](src/main/java/frc/robot/pathplanning/PathPlannerBridge.java) 用本车模型、实测位姿、速度和轮组状态装配原生 Commands v3。普通驾驶和面键辅助走 `Drive.runVelocity`，由 Phoenix 解算轮组。原生自动命令按 10 ms 生成轮组目标和轮力，直接交给 `Drive.runSetpoint`。
 
-`ObstacleState` 按连续三次单车曝光的实际时间差估速。`PathPlannerBridge` 取曝光后 100 ms 的预测位移，超出原有 15 cm 运动余量的部分只向运动方向扩框。同帧看到多车时没有车辆 ID 可关联，每辆车只按实测位置和原有净空设框。恢复单车后重新累计三次曝光。每次调度前调用本场唯一的 `GridPathfinder.setDynamicObstacles`。空快照撤销动态层。命令退出不会清图。所有通行查询和起步检查使用同一份栅格。
+`ObstacleState` 按连续三次单车曝光的时间差估算并发布场地坐标系下的速度。`PathPlannerBridge` 用该速度预测曝光后 100 ms 的位移，只沿运动方向扩出超过 15 cm 运动余量的部分。同帧看到多车时没有车辆 ID 可关联，每辆车只按实测位置和原有净空设框。恢复单车后重新累计三次曝光。每次调度前调用本场唯一的 `GridPathfinder.setDynamicObstacles`。空快照撤销动态层。命令退出不会清图。所有通行查询和起步检查使用同一份栅格。
 
 1. [单点 Auto](src/main/java/frc/robot/opmode/auto/PracticeNavigateToGoalOpMode.java) 和 Back 调用 [PathfindToPose](src/main/java/frc/robot/commands/drive/PathfindToPose.java)。`GridPathfinder` 的搜索结果是有序路径。目标被占时，原请求和本次落点分别记录。只在原生搜索器有更新时取路径。是否换路由库判断。
 2. [三桩练习](src/main/java/frc/robot/opmode/auto/PracticeThreePostOpMode.java) 选定位姿和交接距离，速度沿用本车约束。[FollowPath](src/main/java/frc/robot/commands/drive/FollowPath.java) 把点列传给 `PathPlannerPath.fromWaypoints`，已有净空时一次调用 `followPath`。三桩实际选择 [PathfindThenFollowPath](src/main/java/frc/robot/commands/drive/PathfindThenFollowPath.java)，只寻路到首点，再跟随同一份点列。任务作者要确认通道净空。

@@ -39,9 +39,10 @@ public final class PathPlannerBridge implements AutoCloseable {
   public static final double STALL_TIMEOUT_SECONDS = 2.0;
   private static final double STOP_STABILITY_SECONDS = .10;
 
-  // 两车都按 913.872 mm 方形的外接半径，再留净距、投影误差和 150 ms 内的低速位移。
-  private static final double MOTION_MARGIN = .15;
+  // 两车都按 913.872 mm 方形的外接半径，再留净距和投影误差。
   private static final double CLEARANCE = Math.hypot(.913872, .913872) + .05 + .30;
+  private static final double MOTION_MARGIN = .15;
+  private static final double OBSTACLE_PREDICTION_SECONDS = .10;
   private final ObstacleState obstacles;
 
   private final AutoBindings bindings = new AutoBindings();
@@ -78,8 +79,8 @@ public final class PathPlannerBridge implements AutoCloseable {
 
     var boxes = new ArrayList<Pair<Translation2d, Translation2d>>();
     var corners = new ArrayList<Translation2d>();
-    // 每侧至少留足原有的 15 cm 运动余量。预测位移更大时只向前扩，不重复加余量。
-    var offset = obstacles.getPredictedDisplacement();
+    // 从曝光时刻起算。每侧保留低速运动余量，预测位移更大时只向前扩。
+    var offset = obstacles.getFieldVelocity().times(OBSTACLE_PREDICTION_SECONDS);
     var lower =
         new Translation2d(
             Math.min(-MOTION_MARGIN, offset.getX()) - CLEARANCE,
