@@ -7,7 +7,7 @@ import static org.wpilib.units.Units.Centimeters;
 import static org.wpilib.units.Units.Degrees;
 
 import frc.robot.field.NavigationFixture;
-import frc.robot.robotstate.ObstacleState.Snapshot;
+import frc.robot.lib.vision.ObjectObservation;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -253,7 +253,7 @@ class FollowPathTest extends DriveUtilityFixture {
         () -> new PathfindThenFollowPath(bridge).withWaypoints(List.of()));
     assertThrows(
         IllegalArgumentException.class, () -> new FollowPath(bridge).withWaypoints(List.of()));
-    obstacles.accept(new Snapshot(time, List.of(point(2).getTranslation())));
+    obstacles.acceptObservation(new ObjectObservation(time, List.of(point(2).getTranslation())));
     bridge.updateDynamicObstacles();
     assertTrue(bridge.grid().isCellFree(Translation2d.ZERO));
     assertFalse(bridge.grid().isCellFree(point(2).getTranslation()));

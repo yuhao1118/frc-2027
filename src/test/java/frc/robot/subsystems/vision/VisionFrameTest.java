@@ -4,13 +4,14 @@ package frc.robot.subsystems.vision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import combata.CombatASimulation;
 import frc.robot.field.FieldDefinition;
 import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagNoise;
 import frc.robot.lib.vision.AprilTagSolution;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
-import frc.robot.lib.vision.RobotDetectionFrame;
+import frc.robot.lib.vision.ObjectDetectionFrame;
 import frc.robot.subsystems.vision.VisionIO.CameraFrame;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -41,8 +42,8 @@ class VisionFrameTest {
 
     inputs.setCamera("front", true, new int[] {1, 2}, 3, frames);
 
-    var robot = new RobotDetectionFrame(0, 9, 1.04, 1.10, .01, 0, .9, -18, -5);
-    inputs.robotDetections = new RobotDetectionFrame[] {robot};
+    var object = new ObjectDetectionFrame(0, 9, 1.04, 1.10, .01, 0, .9, -18, -5);
+    inputs.objectDetections = new ObjectDetectionFrame[] {object};
     var restored = new VisionIOInputsAutoLogged();
     var table = new LogTable(0);
 
@@ -50,7 +51,7 @@ class VisionFrameTest {
     restored.fromLog(table);
 
     assertArrayEquals(new AprilTagDetectionFrame[] {solved, missing}, restored.measurements);
-    assertArrayEquals(inputs.robotDetections, restored.robotDetections);
+    assertArrayEquals(inputs.objectDetections, restored.objectDetections);
     assertArrayEquals(new String[] {"joint", "none"}, restored.methods);
     assertArrayEquals(new String[] {"front"}, restored.cameras);
     assertArrayEquals(new boolean[] {true}, restored.connected);
@@ -65,11 +66,32 @@ class VisionFrameTest {
     restored.fromLog(next);
 
     assertEquals(0, restored.measurements.length);
-    assertEquals(0, restored.robotDetections.length);
+    assertEquals(0, restored.objectDetections.length);
     assertEquals(0, restored.methods.length);
     assertEquals(0, restored.tagIds.length);
     assertEquals(0, restored.tagCameraIndices.length);
     assertFalse(restored.connected[0]);
+  }
+
+  @Test
+  void logsOnlyInstalledObjectCamerasWithTheirFrameIndicesAndMissPolicies() {
+    var config = VisionConfig.combatA();
+    var inputs = new ObjectCameraInputsAutoLogged();
+    inputs.read(config);
+    assertEquals(0, inputs.cameras.length);
+    inputs.read(
+        config
+            .withCamera(CombatASimulation.FUEL_CAMERA)
+            .withCamera(CombatASimulation.ROBOT_CAMERA));
+    var table = new LogTable(0);
+    inputs.toLog(table);
+    var restored = new ObjectCameraInputsAutoLogged();
+    restored.fromLog(table);
+    assertArrayEquals(inputs.cameras, restored.cameras);
+    assertEquals(2, restored.cameras.length);
+    assertEquals(config.cameras().size(), restored.cameras[0].index());
+    assertEquals(VisionConfig.OnMiss.CLEAR, restored.cameras[0].detection().onMiss());
+    assertEquals(VisionConfig.OnMiss.HOLD, restored.cameras[1].detection().onMiss());
   }
 
   @Test

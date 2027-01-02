@@ -160,21 +160,21 @@ public final class DirectDriveToPose implements Command {
         return;
       }
       var finalPose = requested.get();
-      if (!insideField(finalPose)) {
-        Logger.recordOutput("Assist/Result", "FAULT");
-        return;
+      if (target == null || tracking) {
+        if (!insideField(finalPose)) {
+          Logger.recordOutput("Assist/Result", "FAULT");
+          return;
+        }
+        Logger.recordOutput("Assist/FinalPose", finalPose);
       }
       boolean pending = false;
       if (target == null) {
         target = FieldTransforms.firstTarget(pose, finalPose, approachDistance);
-        if (!insideField(target)) {
+        approaching = !target.equals(finalPose);
+        if (approaching && !insideField(target)) {
           Logger.recordOutput("Assist/Result", "FAULT");
           return;
         }
-        if (!tracking) {
-          Logger.recordOutput("Assist/FinalPose", finalPose);
-        }
-        approaching = !target.equals(finalPose);
         nextUpdate = now + .10;
         logTarget(target, approaching);
       }
@@ -195,9 +195,6 @@ public final class DirectDriveToPose implements Command {
         logTarget(target, false);
       }
 
-      if (tracking) {
-        Logger.recordOutput("Assist/FinalPose", finalPose);
-      }
       // 以最新观测判断到位。跟随器本身始终只与上次实际下发的点比较。
       var goal = approaching ? target : finalPose;
       var error = goal.relativeTo(pose);

@@ -2,7 +2,7 @@
 // 按连续三次单车曝光估算场地速度。视觉决定观测有效期，导航负责预测和净空。
 package frc.robot.robotstate;
 
-import java.util.List;
+import frc.robot.lib.vision.ObjectObservation;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Translation2d;
 
@@ -11,31 +11,23 @@ public final class ObstacleState {
   private static final double MAX_SPEED_METERS_PER_SECOND = 5.5;
   private static final double ASSOCIATION_TOLERANCE_METERS = .05;
 
-  public record Snapshot(double captureTime, List<Translation2d> centers) {
-    public static final Snapshot EMPTY = new Snapshot(Double.NaN, List.of());
-
-    public Snapshot {
-      centers = List.copyOf(centers);
-    }
-  }
-
-  private Snapshot previous = Snapshot.EMPTY;
-  private Snapshot latest = Snapshot.EMPTY;
+  private ObjectObservation previous = ObjectObservation.EMPTY;
+  private ObjectObservation latest = ObjectObservation.EMPTY;
   private Translation2d fieldVelocity = Translation2d.ZERO;
 
-  public void accept(Snapshot snapshot) {
+  public void acceptObservation(ObjectObservation observation) {
     // 同一曝光会连续发布多拍，只在换帧时推进历史。
-    if (!snapshot.equals(latest)) {
-      fieldVelocity = estimateVelocity(previous, latest, snapshot);
+    if (!observation.equals(latest)) {
+      fieldVelocity = estimateVelocity(previous, latest, observation);
       previous = latest;
-      latest = snapshot;
+      latest = observation;
     }
     Logger.recordOutput(
-        "RobotState/Obstacles/Centers", snapshot.centers().toArray(Translation2d[]::new));
-    Logger.recordOutput("RobotState/Obstacles/CaptureTime", snapshot.captureTime());
+        "RobotState/Obstacles/Centers", observation.centers().toArray(Translation2d[]::new));
+    Logger.recordOutput("RobotState/Obstacles/CaptureTime", observation.captureTime());
   }
 
-  public Snapshot getSnapshot() {
+  public ObjectObservation getSnapshot() {
     return latest;
   }
 
@@ -44,7 +36,8 @@ public final class ObstacleState {
     return fieldVelocity;
   }
 
-  private static Translation2d estimateVelocity(Snapshot first, Snapshot middle, Snapshot last) {
+  private static Translation2d estimateVelocity(
+      ObjectObservation first, ObjectObservation middle, ObjectObservation last) {
     var firstStep = displacement(first, middle);
     var secondStep = displacement(middle, last);
     // 两段都要可信且大致同向。静止、反向或无效的位移不参与外推。
@@ -61,7 +54,7 @@ public final class ObstacleState {
     return velocity;
   }
 
-  private static Translation2d displacement(Snapshot from, Snapshot to) {
+  private static Translation2d displacement(ObjectObservation from, ObjectObservation to) {
     double dt = to.captureTime() - from.captureTime();
     if (from.centers().size() != 1
         || to.centers().size() != 1

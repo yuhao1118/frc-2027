@@ -58,7 +58,7 @@ final class VehicleAvoidanceChecks {
       var centers = points(f, STATE + "Centers");
       var corners = points(f, PATH + "DynamicObstacles");
       if (!avoid) {
-        assertEquals(0, raw.robotDetections.length);
+        assertEquals(0, raw.objectDetections.length);
         assertEquals(0, centers.length);
         assertEquals(0, corners.length);
         continue;
@@ -104,7 +104,7 @@ final class VehicleAvoidanceChecks {
       maxAge = Math.max(maxAge, f.time() - capture);
       if (capture != previousTime) {
         var detection =
-            Arrays.stream(raw.robotDetections)
+            Arrays.stream(raw.objectDetections)
                 .filter(t -> t.captureTime() == capture && t.classId() == 0)
                 .findFirst()
                 .orElseThrow();

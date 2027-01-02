@@ -1,6 +1,6 @@
 # 动态单点寻路验收
 
-本轮基于 [main d1ed34d](https://github.com/yuhao1118/frc-2027/tree/d1ed34d2c5af72bda6ee46ebd402921fc2b7779d)，保留 #56 的运动预测。沿用[上游快照](../../third_party/pathplanner/README.md)与四文件动态目标补丁（+78 行、−6 行）。未改变定位、障碍余量、默认停车或场景断言。
+本轮基于 [main 5f44eac](https://github.com/yuhao1118/frc-2027/tree/5f44eac7e5c420b83b0c2568903dac4fb87057fb)，保留 #56 的运动预测和 #55 的二维视觉观测。沿用[上游快照](../../third_party/pathplanner/README.md)与四文件动态目标补丁（+78 行、−6 行）。未改变定位、障碍余量、默认停车或场景断言。
 
 ## 调用与结束
 
@@ -16,7 +16,11 @@ var near = new DirectDriveToPose(bridge, clock).withGoalPose(target);
 - `FollowPath`、`PathfindThenFollowPath` 用同一个停车配置核对路径末点。三种导航默认 1 cm、1.5°，原生终点距离取一半，航向相同。检查实测位姿、外推航向、速度 ≤0.10 m/s、角速度 ≤0.12 rad/s，连续达标 100 ms 才成功。`withStopTimeout` 仍只约束到达后的等待，默认 2 s。
 - 直驱按最新目标计算 `atGoal()`，默认 5 cm、2°、0.10 m/s、0.15 rad/s，连续达标 150 ms 后保持，首次到位上限 5 s。跟随器与目标更新门槛不能超过实测容差，原有 100 ms 更新间隔不变。
 
-## 本轮云端复核
+## 对齐 #55
+
+`PracticeCycleOpMode` 仍从 `getGround()` 读取同一曝光的二维中心。只把直驱调用改为 `new DirectDriveToPose(bridge, clock).withGoalPose(target::read)`。保留按需检查固定目标和记录 `Assist/FinalPose` 的逻辑。障碍更新测试也使用 `ObjectObservation`。最终构建结果见 PR 的 Checks。
+
+## 对齐 #55 前的云端复核
 
 [8498c13](https://github.com/yuhao1118/frc-2027/commit/8498c134f4bc1eb785d510abea246f451cdf0860) 在 Linux、JDK 25 下运行。用 `./gradlew :test -PtestTier=withSpecial` 选取[四个测试类](../../src/test/java/frc/robot/commands/drive/)，共 49 项通过，无跳过。单点 21 项、点列 11 项、直驱与驾驶辅助 14 项、移动障碍预测 3 项。覆盖来源沿用及更新目标、条件取消、停稳时停止采样、四种命令的带单位容差和直驱小幅纠偏。
 
@@ -26,7 +30,7 @@ var near = new DirectDriveToPose(bridge, clock).withGoalPose(target);
 
 - 使用现有整车入口和种子 6766。首次活动期间丢时，首个超差样本为 2 ms，作废。复测仅给 JVM 增加 `-XX:ActiveProcessorCount=2 -XX:+AlwaysPreTouch`，原判据通过，物理丢时、溢出均为零。单次通过不能排除宿主调度抖动。
 - 固定点寻路 4.624 s，搜索工位的真值误差为 9.62 cm。近场视觉跟踪 1.361 s，最终退距点的真值误差为 6.4 mm。电梯升至 1.1009 m，再降至 0.2009 m。该场景验证固定目标接直驱，动态寻路由调度器测试覆盖。本轮未做实车或 Air 重录。
-- [首轮 CI](https://github.com/yuhao1118/frc-2027/actions/runs/53312958389) 的 Teleop 通过，`MotorDirectionTest` 未在时限内读到五次连续稳定的 Phoenix 输出。该用例和判据均未修改。最终检查见 PR 的 Checks。
+- [首轮 CI](https://github.com/yuhao1118/frc-2027/actions/runs/53312958389) 的 Teleop 通过，`MotorDirectionTest` 未在时限内读到五次连续稳定的 Phoenix 输出。该用例和判据均未修改。
 
 ## 前版 Air 实时时钟回归
 

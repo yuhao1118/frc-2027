@@ -8,8 +8,8 @@ import static org.wpilib.units.Units.Degrees;
 
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.field.NavigationFixture;
+import frc.robot.lib.vision.ObjectObservation;
 import frc.robot.pathplanning.PathPlannerBridge;
-import frc.robot.robotstate.ObstacleState.Snapshot;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -114,7 +114,8 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     var next = new Pose2d(2, -2, GOAL.getRotation());
     target.set(Optional.of(next));
     drive.resetPose(GOAL);
-    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(new Translation2d(-1, -2))));
+    obstacles.acceptObservation(
+        new ObjectObservation(Timer.getTimestamp(), List.of(new Translation2d(-1, -2))));
     bridge.updateDynamicObstacles();
     for (int i = 0; i < 25; i++) {
       tick();
@@ -125,7 +126,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     var detour = sensors.odometry.requestedVelocity.toFieldRelative(GOAL.getRotation());
     assertTrue(detour.vy > 0);
 
-    obstacles.accept(Snapshot.EMPTY);
+    obstacles.acceptObservation(ObjectObservation.EMPTY);
     bridge.updateDynamicObstacles();
     sample(GOAL, .4);
     // 坐标相同、只改朝向，也不能在旧朝向开始停稳确认。
@@ -164,7 +165,8 @@ class PathfindToPoseTest extends DriveUtilityFixture {
 
   @Test
   void visionUpdatesTheSharedGridWhileIdleAndSurvivesRejectionAndCancellation() {
-    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(START.getTranslation())));
+    obstacles.acceptObservation(
+        new ObjectObservation(Timer.getTimestamp(), List.of(START.getTranslation())));
     bridge.updateDynamicObstacles();
     assertFalse(grid.isCellFree(START.getTranslation()));
     start();
@@ -172,7 +174,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     assertFalse(grid.isCellFree(START.getTranslation()));
 
     var blocked = new Translation2d(-2.2, -2);
-    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(blocked)));
+    obstacles.acceptObservation(new ObjectObservation(Timer.getTimestamp(), List.of(blocked)));
     bridge.updateDynamicObstacles();
     assertTrue(grid.isCellFree(START.getTranslation()));
     start();
@@ -181,7 +183,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     stopped(false);
     assertFalse(grid.isCellFree(blocked));
 
-    obstacles.accept(Snapshot.EMPTY);
+    obstacles.acceptObservation(ObjectObservation.EMPTY);
     bridge.updateDynamicObstacles();
     assertTrue(grid.isCellFree(blocked));
   }

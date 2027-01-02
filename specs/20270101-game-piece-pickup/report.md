@@ -1,5 +1,25 @@
 # 训练场近场拾取验收
 
+## #55 复核
+
+基于已合入 #56 的 `d1ed34d`，在 MacBook Air 的干净工作树验证 `e27665a`。按已装镜头分发二维观测，空帧由配置决定。车载挂点保留三维。旧日志不再作为当前输入。[上轮原始记录](https://github.com/yuhao1118/frc-2027/blob/a191f1d3b0817756c4c05ee06ed8bb91991f794b/specs/20270101-game-piece-pickup/report.md)保留云端丢时、触发修正及早期基线对照。
+
+**追球、丢球通过。动态避障完成绕行，交还后的 3 cm 真值停车检查未通过。** macOS 27.3 arm64、Temurin 25.0.4.1、MuJoCo 3.11.0。训练场默认起点、蓝方、种子 6766，关闭视频流。各工作树 `.trae/acceptance/<场景>-<会话>/source.wpilog` 保存原始输入，以下取会话前八位。判读只适配字段名和二维坐标，保留全部行为要求和阈值。
+
+| 模拟驾驶站入口 | 结果 |
+| --- | --- |
+| `pathfind-cycle` / `pickup` · `4ba6eec9` · 17 s | 搜索入口偏差 12.39 cm。A 横移 18 cm 后，交接时车身真值 (−7.1454, 0.1248)，距新退距点 1.59 cm。停车后完成一次升降，两次均收到本次 ready。 |
+| `pathfind-cycle` / `pickup-lost` · `ee2b182b` · 14 s | 搜索入口偏差 10.21 cm。跟踪前进 10.68 cm，1557717.580 s 首帧只剩 B，当拍 `TARGET_LOST`、`TRACK_FAILED`，驱动转为 `Idle` 并保持，最终 0.000 m/s。机构全程 `IDLE`。 |
+| [动态避障](../../docs/reference/verification-scenarios.md#动态寻路) `pathfind-auto` / `avoid` · `dfa447be` · 13 s | 15 帧车辆观测，车间最小净距 59.7 cm，静态净距 38.74 cm。交还时融合位置 (−6.9386, 0.0179)，真值 (−6.9670, −0.1054)，距目标 12.95 cm。 |
+
+同一 `avoid` 在未改动的 `d1ed34d`（`c1f4187a`，14 s）同处失败，距目标 12.58 cm。两版交还时质量均为 `SEEDED`，偏差主要在横向，根因未确定。未改导航、定位和验收阈值。
+
+`build :simChecks -PtestTier=required -Pspecial=drive,course,vision,state,pieces,mechanism,world` 用时 100 s，主项目 323 项、仿真核心 53 项、驾驶站 8 项全部通过。定向测试和格式检查共约 53 s，覆盖未装镜头、双路日志恢复、同用途切换空帧策略、30/60 帧估速、换向和多车回退。保留 #56 的三帧速度算法和导航外推。
+
+原生 REPLAY 重算三份当前日志共 7 s。两场追球各 126/127 对、避障 116/117 对输出一致，差异仅为 `Console`，分别有 234、234、245 项未配对。查询脚本从 `Vision/Objects/Cameras` 读出道具镜头 `GAME_PIECE/CLEAR`、车辆镜头 `ROBOT/HOLD`。未验证实车、GUI 或重新运行实拍推理。
+
+## #53 原验收记录
+
 MacBook Air 上，两项 `practice-cycle` 整车验收均通过。移动 A 球后，车停在新退距点附近，电梯完成一次升降。撤去 A 而保留 B 后，车在收到第一帧失配观测时撤销驱动，全程没有机构请求。**两次搜索入口的全场定位偏差分别为 9.27 cm 和 12.34 cm**，练习验证的是进入搜索范围后的相对跟踪。
 
 - 分支 `codex/game-piece-pickup`，基线 [b92e2b8](https://github.com/yuhao1118/frc-2027/commit/b92e2b80614ed6cec9890e1944227de3a07d6b7e) 含 #52。本轮两份整车源日志及同版回放均为 `857b366`，日志元数据确认工作树干净。[前两轮证据](https://github.com/yuhao1118/frc-2027/blob/6674c6c6b34fb1ae9566e366a1b0ce74520854de/specs/20270101-game-piece-pickup/report.md)单列。
