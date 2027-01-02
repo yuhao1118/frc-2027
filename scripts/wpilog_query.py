@@ -83,7 +83,7 @@ class AprilTagDetectionFrame:
 
 @wpistruct.make_wpistruct
 @dataclasses.dataclass
-class RobotDetectionFrame:
+class ObjectDetectionFrame:
     """同一曝光可有多个物体框，空帧保留相机与时刻。"""
 
     cameraIndex: wpistruct.int32
@@ -99,7 +99,7 @@ class RobotDetectionFrame:
 
 CUSTOM_STRUCTS = {
     cls.__name__: cls
-    for cls in (AprilTagDetectionFrame, AprilTagSolution, AprilTagNoise, RobotDetectionFrame)
+    for cls in (AprilTagDetectionFrame, AprilTagSolution, AprilTagNoise, ObjectDetectionFrame)
 }
 
 

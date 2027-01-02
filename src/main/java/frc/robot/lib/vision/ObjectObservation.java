@@ -3,9 +3,11 @@
 package frc.robot.lib.vision;
 
 import java.util.List;
-import org.wpilib.math.geometry.Pose3d;
+import org.wpilib.math.geometry.Translation2d;
 
-public record ObjectObservation(double captureTime, List<Pose3d> centers) {
+public record ObjectObservation(double captureTime, List<Translation2d> centers) {
+  public static final ObjectObservation EMPTY = new ObjectObservation(Double.NaN, List.of());
+
   public ObjectObservation {
     centers = List.copyOf(centers);
   }

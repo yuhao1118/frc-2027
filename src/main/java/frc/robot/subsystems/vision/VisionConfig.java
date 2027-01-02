@@ -25,18 +25,23 @@ public record VisionConfig(String id, List<Camera> cameras) {
     GAME_PIECE
   }
 
-  /** 用途只决定投影交给谁。日志沿用 Detection 的五个标定参数。 */
-  public record ObjectDetection(Target target, Detection parameters) {
-    public ObjectDetection {
-      Objects.requireNonNull(target);
-      Objects.requireNonNull(parameters);
-    }
+  public enum OnMiss {
+    HOLD,
+    CLEAR
   }
 
-  /** 独立物体镜头的模型参数。高度为框中心离地高度，距离为水平面内量程。 */
+  /** 用途选择接收方。新曝光无有效框时，保留上次观测至过期或立即清空。高度仅用于测距。 */
   public record Detection(
-      int classId, double minConfidence, double height, double minDistance, double maxDistance) {
+      Target target,
+      OnMiss onMiss,
+      int classId,
+      double minConfidence,
+      double height,
+      double minDistance,
+      double maxDistance) {
     public Detection {
+      Objects.requireNonNull(target);
+      Objects.requireNonNull(onMiss);
       if (classId < 0
           || !(minConfidence >= 0 && minConfidence <= 1)
           || !(height > 0 && Double.isFinite(height))
@@ -46,16 +51,13 @@ public record VisionConfig(String id, List<Camera> cameras) {
     }
   }
 
-  // 训练车保险杠距地 50.8–177.8 mm，检测整圈框的中高。
-  public static final Detection PRACTICE_BUMPER = new Detection(0, .5, .1143, 1, 5);
-
   public record Camera(
       String name,
       Backend backend,
       String deviceName,
       Transform3d robotToCamera,
       AprilTagNoise noise,
-      Optional<ObjectDetection> detection) {
+      Optional<Detection> detection) {
     public Camera {
       if (name.isBlank()
           || deviceName.isBlank()
@@ -72,7 +74,7 @@ public record VisionConfig(String id, List<Camera> cameras) {
         if (backend != Backend.PHOTONVISION
             || rotation.getX() != 0
             || rotation.getY() != 0
-            || !(robotToCamera.getZ() > detection.get().parameters().height())) {
+            || !(robotToCamera.getZ() > detection.get().height())) {
           throw new IllegalArgumentException(
               "Object camera must be level and above its target: " + name);
         }
@@ -83,14 +85,8 @@ public record VisionConfig(String id, List<Camera> cameras) {
       this(name, backend, deviceName, robotToCamera, DEFAULT_NOISE, Optional.empty());
     }
 
-    public Camera withDetection(Target target, Detection parameters) {
-      return new Camera(
-          name,
-          backend,
-          deviceName,
-          robotToCamera,
-          noise,
-          Optional.of(new ObjectDetection(target, parameters)));
+    public Camera withDetection(Detection detection) {
+      return new Camera(name, backend, deviceName, robotToCamera, noise, Optional.of(detection));
     }
   }
 

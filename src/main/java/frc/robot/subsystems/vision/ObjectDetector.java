@@ -1,74 +1,64 @@
 // 每个物体镜头独立按曝光时间去重、投影并发布同帧的全部场地中心。
-// 保险杠只保留有效曝光，其他镜头的新空帧立即撤销旧观测。
+// 每路按配置处理空帧，旧帧不能续期。
 package frc.robot.subsystems.vision;
 
 import frc.robot.field.FieldGeometry;
+import frc.robot.lib.vision.ObjectDetectionFrame;
 import frc.robot.lib.vision.ObjectObservation;
-import frc.robot.lib.vision.RobotDetectionFrame;
 import frc.robot.robotstate.PoseState;
-import frc.robot.subsystems.vision.VisionAssembly.ObjectCameraInputs;
-import frc.robot.subsystems.vision.VisionConfig.Target;
+import frc.robot.subsystems.vision.VisionAssembly.ObjectCamera;
+import frc.robot.subsystems.vision.VisionConfig.OnMiss;
 import frc.robot.subsystems.vision.VisionIO.VisionIOInputs;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.photonvision.PhotonUtils;
 import org.wpilib.fields.Field;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Rotation2d;
-import org.wpilib.math.geometry.Rotation3d;
+import org.wpilib.math.geometry.Translation2d;
 
 final class ObjectDetector {
   private static final double MAX_AGE_SECONDS = .15;
 
-  private static final ObjectObservation EMPTY = new ObjectObservation(Double.NaN, List.of());
-
   private final Field field;
   private final PoseState poseState;
-  private final ObjectCameraInputs camera;
-  private final Target target;
+  private final ObjectCamera camera;
   private final Consumer<ObjectObservation> publish;
-  private ObjectObservation latest = EMPTY;
+  private ObjectObservation latest = ObjectObservation.EMPTY;
   // 失效清空结果时仍保留已处理时刻，避免重连后重复帧复活。
   private double lastCapture = Double.NEGATIVE_INFINITY;
 
   ObjectDetector(
-      Field field,
-      PoseState poseState,
-      ObjectCameraInputs camera,
-      Target target,
-      Consumer<ObjectObservation> publish) {
+      Field field, PoseState poseState, ObjectCamera camera, Consumer<ObjectObservation> publish) {
     this.field = field;
     this.poseState = poseState;
     this.camera = camera;
-    this.target = target;
     this.publish = publish;
   }
 
   void update(VisionIOInputs inputs, double now) {
-    int index = Arrays.asList(inputs.cameras).indexOf(camera.name);
-    if (index < 0 || !inputs.connected[index] || !poseState.precise()) {
-      latest = EMPTY;
+    int index = camera.index();
+    if (index >= inputs.connected.length || !inputs.connected[index] || !poseState.precise()) {
+      latest = ObjectObservation.EMPTY;
     } else {
-      latest = observe(inputs, index, now);
+      latest = observe(inputs, now);
     }
     publish.accept(latest);
   }
 
-  private ObjectObservation observe(VisionIOInputs inputs, int index, double now) {
-    var centers = new ArrayList<Pose3d>();
+  private ObjectObservation observe(VisionIOInputs inputs, double now) {
+    var centers = new ArrayList<Translation2d>();
     double newest = Double.NEGATIVE_INFINITY;
-    for (var frame : inputs.robotDetections) {
+    for (var frame : inputs.objectDetections) {
       double time = frame.captureTime();
-      if (frame.cameraIndex() != index
+      if (frame.cameraIndex() != camera.index()
           || !(time > lastCapture && time >= newest && time <= now)
           || now - time > MAX_AGE_SECONDS) {
         continue;
       }
       var center = project(frame);
-      if (center.isEmpty() && target == Target.ROBOT) {
+      if (center.isEmpty() && camera.detection().onMiss() == OnMiss.HOLD) {
         continue;
       }
       if (time > newest) {
@@ -87,13 +77,13 @@ final class ObjectDetector {
     if (now < lastCapture
         || now - lastCapture > MAX_AGE_SECONDS
         || poseState.getPoseAt(lastCapture).isEmpty()) {
-      return EMPTY;
+      return ObjectObservation.EMPTY;
     }
     return latest;
   }
 
-  private Optional<Pose3d> project(RobotDetectionFrame frame) {
-    var model = camera.parameters;
+  private Optional<Translation2d> project(ObjectDetectionFrame frame) {
+    var model = camera.detection();
     if (frame.classId() != model.classId()
         || !(frame.confidence() >= model.minConfidence() && frame.confidence() <= 1)
         || !(frame.pitchDeg() > -90 && frame.pitchDeg() < 0)
@@ -107,13 +97,13 @@ final class ObjectDetector {
     }
     double distance =
         PhotonUtils.calculateDistanceToTargetMeters(
-            camera.robotToCamera.getZ(), model.height(), 0, Math.toRadians(frame.pitchDeg()));
+            camera.robotToCamera().getZ(), model.height(), 0, Math.toRadians(frame.pitchDeg()));
     if (!(distance >= model.minDistance() && distance <= model.maxDistance())) {
       return Optional.empty();
     }
 
     // PhotonVision 的 yaw 向右为正，WPILib 的旋转向左为正。
-    var lens = new Pose3d(pose.get()).transformBy(camera.robotToCamera).toPose2d();
+    var lens = new Pose3d(pose.get()).transformBy(camera.robotToCamera()).toPose2d();
     var delta =
         PhotonUtils.estimateCameraToTargetTranslation(
             distance, Rotation2d.fromDegrees(-frame.yawDeg()));
@@ -121,6 +111,6 @@ final class ObjectDetector {
     if (!FieldGeometry.contains(field, center.getX(), center.getY(), 0)) {
       return Optional.empty();
     }
-    return Optional.of(new Pose3d(center.getX(), center.getY(), model.height(), Rotation3d.ZERO));
+    return Optional.of(center);
   }
 }

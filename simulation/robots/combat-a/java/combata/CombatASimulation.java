@@ -22,6 +22,7 @@ import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionConfig.Backend;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionConfig.Detection;
+import frc.robot.subsystems.vision.VisionConfig.OnMiss;
 import frc.robot.subsystems.vision.VisionConfig.Target;
 import java.util.List;
 import org.frcsim.physics.MujocoWorld;
@@ -33,20 +34,21 @@ import org.wpilib.math.geometry.Rotation3d;
 import org.wpilib.math.geometry.Transform3d;
 
 public final class CombatASimulation implements SimHardware {
+  // 训练车保险杠距地 50.8–177.8 mm，检测整圈框的中高。
   public static final Camera ROBOT_CAMERA =
       new Camera(
               "robot-front",
               Backend.PHOTONVISION,
               "robot-front",
               new Transform3d(.25, 0, .50, Rotation3d.ZERO))
-          .withDetection(Target.ROBOT, VisionConfig.PRACTICE_BUMPER);
+          .withDetection(new Detection(Target.ROBOT, OnMiss.HOLD, 0, .5, .1143, 1, 5));
   public static final Camera FUEL_CAMERA =
       new Camera(
               "fuel-front",
               Backend.PHOTONVISION,
               "fuel-front",
               new Transform3d(.25, 0, .32, Rotation3d.ZERO))
-          .withDetection(Target.GAME_PIECE, new Detection(0, .5, .075, .45, 2.5));
+          .withDetection(new Detection(Target.GAME_PIECE, OnMiss.CLEAR, 0, .5, .075, .45, 2.5));
 
   private final WorldOptions options =
       WorldOptions.read(Exercise.valueOf(System.getProperty("frc.sim.exercise", "MANUAL")));

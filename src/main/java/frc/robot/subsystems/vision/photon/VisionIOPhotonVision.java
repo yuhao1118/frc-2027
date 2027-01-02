@@ -3,7 +3,7 @@
 package frc.robot.subsystems.vision.photon;
 
 import frc.robot.field.FieldGeometry;
-import frc.robot.lib.vision.RobotDetectionFrame;
+import frc.robot.lib.vision.ObjectDetectionFrame;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.photon.PhotonFrameAdapter.CameraCalibration;
@@ -50,7 +50,7 @@ public final class VisionIOPhotonVision implements VisionIO {
     dropped += start;
     if (detectsObjects) {
       inputs.setCamera(logicalName, connected, new int[0], dropped, new CameraFrame[0]);
-      inputs.robotDetections = robotFrames(results.subList(start, results.size()));
+      inputs.objectDetections = objectFrames(results.subList(start, results.size()));
       return;
     }
 
@@ -79,8 +79,8 @@ public final class VisionIOPhotonVision implements VisionIO {
   }
 
   // 截断按曝光计数，同一曝光的多个目标不会被拆开。
-  static RobotDetectionFrame[] robotFrames(List<PhotonPipelineResult> results) {
-    var frames = new ArrayList<RobotDetectionFrame>();
+  static ObjectDetectionFrame[] objectFrames(List<PhotonPipelineResult> results) {
+    var frames = new ArrayList<ObjectDetectionFrame>();
     for (var result : results) {
       var meta = result.metadata;
       double capture = result.getTimestampSeconds();
@@ -90,7 +90,7 @@ public final class VisionIOPhotonVision implements VisionIO {
       for (var target : result.getTargets()) {
         if (target.getFiducialId() < 0 && target.getDetectedObjectClassID() >= 0) {
           frames.add(
-              new RobotDetectionFrame(
+              new ObjectDetectionFrame(
                   0,
                   meta.sequenceID,
                   capture,
@@ -104,10 +104,10 @@ public final class VisionIOPhotonVision implements VisionIO {
       }
       if (frames.size() == before) {
         frames.add(
-            new RobotDetectionFrame(0, meta.sequenceID, capture, publish, sync, -1, 0, 0, 0));
+            new ObjectDetectionFrame(0, meta.sequenceID, capture, publish, sync, -1, 0, 0, 0));
       }
     }
-    return frames.toArray(RobotDetectionFrame[]::new);
+    return frames.toArray(ObjectDetectionFrame[]::new);
   }
 
   // NT 还没发布完整内参时，解算器跳过地面约束，继续尝试其他方法。

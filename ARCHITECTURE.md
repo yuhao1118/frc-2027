@@ -85,7 +85,7 @@ Phoenix DAQ 回调一次读取九路原始信号缓存，复制模块位置、Ra
 
 视觉共用同一 [Field](src/main/java/frc/robot/field/FieldAssembly.java)。默认三台 PhotonVision，也可与 Limelight 混用。每台只排空一次未读队列。标签相机按曝光交付 `AprilTagDetectionFrame`。无解也保留时刻。组合 IO 按相机分配索引，帧中航向来源决定证据类型。标签可见与融合接纳分开显示。
 
-训练场 `pathfind-auto` 的 `avoid` 工况另装一路 PhotonVision，通过 `RobotDetectionFrame` 交付保险杠检测框。模拟器按曝光时刻投影同一物理世界的对手。实车默认不装这一路。控制程序只读相机帧和本车估计。
+训练场 `pathfind-auto` 的 `avoid` 工况另装一路 PhotonVision，通过 `ObjectDetectionFrame` 交付保险杠检测框。模拟器按曝光时刻投影同一物理世界的对手。实车默认不装这一路。控制程序只读相机帧和本车估计。
 
 SIM 的[相机安装和成像](simulation/robots/combat-a/java/combata/installation/InstalledCameras.java)根据机身三维姿态、实际安装和标签生成带曝光、延迟的帧。PhotonVision 和 Limelight 各用本次装配的同一端口，机器人按标称安装和本车噪声配置解算。重置估计器不改物理位置或在途帧。REPLAY 用设备输入恢复观测。见[视觉规则](src/main/java/frc/robot/subsystems/vision/AGENTS.md)。
 
@@ -112,7 +112,7 @@ REAL/SIM 每台电机用一个 `TalonFXPower` 采集电气读数、检测复位�
 
 底盘独占 IO 和 `DrivePoseEstimator`。里程计按采样时刻写入一份位姿历史，单标签解算从同一份历史取航向。`Vision.updateInputs()` 先让 `AprilTagDetector` 按曝光时间分组，`FieldPoseConfirmation` 先核对组内证据，估计器再做禁用初始化或逐相机融合。
 
-`Vision` 在两次检测之间调用一次 `Drive.publishState()`，将当前估计与只读采样方法交给 `PoseState.accept`。随后 `ObjectDetector.update` 用 `PoseState.getPoseAt` 查询曝光时刻，按镜头发布 [ObjectObservation](src/main/java/frc/robot/lib/vision/ObjectObservation.java)。装配时将车辆和地面道具分别接到 `ObstacleState.accept` 和 `GamePieceState.acceptGround`。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
+`Vision` 在两次检测之间调用一次 `Drive.publishState()`，将当前估计与只读采样方法交给 `PoseState.accept`。随后 `ObjectDetector.update` 用 `PoseState.getPoseAt` 查询曝光时刻，按镜头发布 [ObjectObservation](src/main/java/frc/robot/lib/vision/ObjectObservation.java)。装配时将车辆和地面道具分别接到 `ObstacleState.acceptObservation` 和 `GamePieceState.acceptObservation`，两者均接收 `Translation2d` 场地中心。重置位姿也立即发布。`PoseState.Snapshot` 同时保存融合位姿、纯里程计位姿、速度、采样时刻、健康、精定位许可和质量。`PoseState` 在主线程提供读取和预测，日志在 `RobotState/Pose/*`，融合诊断在 `Drive/*`。各命令独立持有计时和控制状态。
 
 CTRE A/B 生成常量分别是对应实车硬件参数的唯一来源；生成链只有一种官方输入：底盘身份（`swerve.json`/`swerve-b.json` → `TunerConstants6766`/`TunerConstants12429`，A/B 同型，B 复用 A 同型基线非 B 实测）。DriveConfig 将其中的轮径、传动、速度和轮组位置投影为普通控制数据，供 PathPlanner 与 SIM 模型使用；行走轮/方位增益写在 `TunerConstants` 的 `driveGains`/`steerGains`，由 native `SwerveModule` 构造时读取四轮常量中的增益并应用，不在真实 IO 追加第二次 apply。SIM 从 CombatA 派生轮组参数，REPLAY 使用空 IO 不创建设备。路线与实际交接条件由对应的 OpMode 定义。
 

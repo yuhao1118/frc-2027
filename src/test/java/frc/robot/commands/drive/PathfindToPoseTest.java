@@ -6,8 +6,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.FieldNavigationGrid;
 import frc.robot.field.NavigationFixture;
+import frc.robot.lib.vision.ObjectObservation;
 import frc.robot.pathplanning.PathPlannerBridge;
-import frc.robot.robotstate.ObstacleState.Snapshot;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -48,7 +48,8 @@ class PathfindToPoseTest extends DriveUtilityFixture {
 
   @Test
   void visionUpdatesTheSharedGridWhileIdleAndSurvivesRejectionAndCancellation() {
-    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(START.getTranslation())));
+    obstacles.acceptObservation(
+        new ObjectObservation(Timer.getTimestamp(), List.of(START.getTranslation())));
     bridge.updateDynamicObstacles();
     assertFalse(grid.isCellFree(START.getTranslation()));
     start();
@@ -56,7 +57,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     assertFalse(grid.isCellFree(START.getTranslation()));
 
     var blocked = new Translation2d(-2.2, -2);
-    obstacles.accept(new Snapshot(Timer.getTimestamp(), List.of(blocked)));
+    obstacles.acceptObservation(new ObjectObservation(Timer.getTimestamp(), List.of(blocked)));
     bridge.updateDynamicObstacles();
     assertTrue(grid.isCellFree(START.getTranslation()));
     start();
@@ -65,7 +66,7 @@ class PathfindToPoseTest extends DriveUtilityFixture {
     stopped(false);
     assertFalse(grid.isCellFree(blocked));
 
-    obstacles.accept(Snapshot.EMPTY);
+    obstacles.acceptObservation(ObjectObservation.EMPTY);
     bridge.updateDynamicObstacles();
     assertTrue(grid.isCellFree(blocked));
   }

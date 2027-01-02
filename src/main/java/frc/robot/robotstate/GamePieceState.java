@@ -12,6 +12,7 @@ import java.util.function.Supplier;
 import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Pose3d;
 import org.wpilib.math.geometry.Transform3d;
+import org.wpilib.math.geometry.Translation2d;
 
 /**
  * 道具状态：地面观测直接保存，挂点局部道具经 robot→field 一次变换后按 key 发布到 {@code RobotState/GamePieces/<key>}。
@@ -30,29 +31,20 @@ public final class GamePieceState {
   private Optional<ObjectObservation> ground = Optional.empty();
   private final PoseState poseState;
   private final List<Source> sources;
-  private final String groundKey;
 
   // 车载挂点按当前车姿更新，地面观测保持曝光时的场地坐标。
   private final Map<String, List<Pose3d>> mountedPieces = new LinkedHashMap<>();
 
   public GamePieceState(PoseState poseState, List<Source> sources) {
-    this(poseState, sources, "ground");
-  }
-
-  public GamePieceState(PoseState poseState, List<Source> sources, String groundKey) {
-    this.groundKey = groundKey;
     this.poseState = poseState;
     this.sources = List.copyOf(sources);
   }
 
   /** 有地面镜头时每拍接收一组，离线或无目标也要清空旧位置。 */
-  public void acceptGround(ObjectObservation observation) {
-    if (ground.isEmpty() && sources.stream().anyMatch(source -> source.key().equals(groundKey))) {
-      throw new IllegalArgumentException("Ground and mounted pieces cannot share key " + groundKey);
-    }
+  public void acceptObservation(ObjectObservation observation) {
     ground = Optional.of(observation);
     Logger.recordOutput(
-        "RobotState/GamePieces/" + groundKey, observation.centers().toArray(Pose3d[]::new));
+        "RobotState/GroundPieces/Centers", observation.centers().toArray(Translation2d[]::new));
   }
 
   /** 未装镜头与已装但丢失目标的处理不同。 */
@@ -66,7 +58,7 @@ public final class GamePieceState {
       return;
     }
 
-    // 挂点来源固定，每拍覆盖自己的分组（含空组），保留调度前发布的地面道具。
+    // 挂点来源固定，每拍覆盖自己的分组（含空组）。
     for (var entry : computeFieldPieces().entrySet()) {
       var pieces = entry.getValue().toArray(new Pose3d[0]);
       mountedPieces.put(entry.getKey(), List.of(pieces));
@@ -74,11 +66,8 @@ public final class GamePieceState {
     }
   }
 
-  /** 指定 key 的道具位姿（场地坐标）；这个 key 没有注册或当前没有道具时为空列表。 */
+  /** 指定 key 的车载道具位姿（场地坐标）；这个 key 没有注册或当前没有道具时为空列表。 */
   public List<Pose3d> getPieces(String key) {
-    if (key.equals(groundKey) && ground.isPresent()) {
-      return ground.get().centers();
-    }
     return mountedPieces.getOrDefault(key, List.of());
   }
 

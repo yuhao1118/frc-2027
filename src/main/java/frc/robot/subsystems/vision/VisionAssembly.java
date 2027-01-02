@@ -8,7 +8,6 @@ import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionConfig.Detection;
-import frc.robot.subsystems.vision.VisionConfig.Target;
 import frc.robot.subsystems.vision.limelight.VisionIOLimelight;
 import frc.robot.subsystems.vision.photon.VisionIOPhotonVision;
 import java.util.ArrayList;
@@ -38,17 +37,22 @@ public final class VisionAssembly {
 
   private VisionAssembly() {}
 
-  /** 空名称表示未安装。回放时从启动输入恢复相机外参和模型定义。 */
+  /** 索引与 VisionIOGroup 的相机顺序一致。回放无需创建设备。 */
+  public record ObjectCamera(int index, Transform3d robotToCamera, Detection detection) {}
+
   @AutoLog
   public static class ObjectCameraInputs {
-    public String name = "";
-    public Transform3d robotToCamera = Transform3d.ZERO;
-    public Detection parameters = VisionConfig.PRACTICE_BUMPER;
+    public ObjectCamera[] cameras = new ObjectCamera[0];
 
-    void read(Camera camera) {
-      name = camera.name();
-      robotToCamera = camera.robotToCamera();
-      parameters = camera.detection().orElseThrow().parameters();
+    void read(VisionConfig config) {
+      var installed = new ArrayList<ObjectCamera>();
+      for (int i = 0; i < config.cameras().size(); i++) {
+        var camera = config.cameras().get(i);
+        if (camera.detection().isPresent()) {
+          installed.add(new ObjectCamera(i, camera.robotToCamera(), camera.detection().get()));
+        }
+      }
+      cameras = installed.toArray(ObjectCamera[]::new);
     }
   }
 
@@ -59,27 +63,21 @@ public final class VisionAssembly {
       Drive drive,
       PoseState poseState,
       Consumer<ObjectObservation> obstacles,
-      Consumer<ObjectObservation> ground) {
-    var robots = new ObjectCameraInputsAutoLogged();
-    var pieces = new ObjectCameraInputsAutoLogged();
+      Consumer<ObjectObservation> gamePieces) {
+    var objects = new ObjectCameraInputsAutoLogged();
     if (mode != Mode.REPLAY) {
-      for (var camera : config.cameras()) {
-        if (camera.detection().isEmpty()) {
-          continue;
-        }
-        switch (camera.detection().get().target()) {
-          case ROBOT -> robots.read(camera);
-          case GAME_PIECE -> pieces.read(camera);
-        }
-      }
+      objects.read(config);
     }
-    Logger.processInputs("Vision/RobotCamera", robots);
-    // 保留已有原始输入键，旧日志仍能恢复两路镜头。
-    Logger.processInputs("Vision/FuelCamera", pieces);
+    Logger.processInputs("Vision/Objects", objects);
+
     var detectors = new ArrayList<ObjectDetector>();
-    detectors.add(new ObjectDetector(field, poseState, robots, Target.ROBOT, obstacles));
-    if (!pieces.name.isEmpty()) {
-      detectors.add(new ObjectDetector(field, poseState, pieces, Target.GAME_PIECE, ground));
+    for (var camera : objects.cameras) {
+      var publish =
+          switch (camera.detection().target()) {
+            case ROBOT -> obstacles;
+            case GAME_PIECE -> gamePieces;
+          };
+      detectors.add(new ObjectDetector(field, poseState, camera, publish));
     }
     var ports = new ArrayList<Port>();
     var io = readers(mode, config, field, drive::sampleHeading, ports);

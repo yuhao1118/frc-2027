@@ -126,7 +126,7 @@ class MixedVisionTest {
       var inputs = new VisionIO.VisionIOInputs();
       for (int i = 0; i < 60; i++) {
         rig.updateInputs(inputs);
-        for (var target : inputs.robotDetections) {
+        for (var target : inputs.objectDetections) {
           if (target.classId() < 0) {
             continue;
           }

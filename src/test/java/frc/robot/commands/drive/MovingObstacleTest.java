@@ -5,7 +5,7 @@ package frc.robot.commands.drive;
 import static org.junit.jupiter.api.Assertions.*;
 
 import frc.robot.field.NavigationFixture;
-import frc.robot.robotstate.ObstacleState.Snapshot;
+import frc.robot.lib.vision.ObjectObservation;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
@@ -42,7 +42,7 @@ class MovingObstacleTest extends DriveUtilityFixture {
 
     observe(1.24, .60);
     assertFalse(grid.isCellFree(reversed));
-    obstacles.accept(Snapshot.EMPTY);
+    obstacles.acceptObservation(ObjectObservation.EMPTY);
     bridge.updateDynamicObstacles();
     assertTrue(grid.isCellFree(reversed));
     assertTrue(grid.isCellFree(Translation2d.ZERO));
@@ -68,7 +68,7 @@ class MovingObstacleTest extends DriveUtilityFixture {
     assertFalse(grid.isCellFree(ahead));
 
     var other = new Translation2d(4, 0);
-    obstacles.accept(new Snapshot(1.18, List.of(Translation2d.ZERO, other)));
+    obstacles.acceptObservation(new ObjectObservation(1.18, List.of(Translation2d.ZERO, other)));
     bridge.updateDynamicObstacles();
     assertFalse(grid.isCellFree(Translation2d.ZERO));
     assertFalse(grid.isCellFree(other));
@@ -90,7 +90,7 @@ class MovingObstacleTest extends DriveUtilityFixture {
   }
 
   private void observe(double capture, double y) {
-    obstacles.accept(new Snapshot(capture, List.of(new Translation2d(0, y))));
+    obstacles.acceptObservation(new ObjectObservation(capture, List.of(new Translation2d(0, y))));
     bridge.updateDynamicObstacles();
   }
 }

@@ -169,7 +169,10 @@ public final class PracticeCycleOpMode extends RobotOpMode {
       if (frame.captureTime() != captureTime) {
         var candidates =
             frame.centers().stream()
-                .map(p -> p.toPose2d().relativeTo(station).getTranslation())
+                .map(
+                    p ->
+                        p.minus(station.getTranslation())
+                            .rotateBy(station.getRotation().unaryMinus()))
                 .toList();
         var match = match(candidates);
         if (match == null) {

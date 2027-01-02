@@ -405,8 +405,13 @@ public final class PathfindChecks {
     assertEquals(nearest, requested.getTranslation().getDistance(goal.getTranslation()), 1e-9);
   }
 
-  private static Pose3d[] fuel(Frame frame) {
-    return frame.data().get("RealOutputs/RobotState/GamePieces/fuel", Pose3d.struct, new Pose3d[0]);
+  private static Translation2d[] fuel(Frame frame) {
+    return frame
+        .data()
+        .get(
+            "RealOutputs/RobotState/GroundPieces/Centers",
+            Translation2d.struct,
+            new Translation2d[0]);
   }
 
   private static Pose3d[] exposedFuel(Frame frame) {
@@ -466,10 +471,13 @@ public final class PathfindChecks {
         var remaining = exposedFuel(stopped);
         assertEquals(1, remaining.length, "仿真必须撤去 A");
         assertEquals(-.25, remaining[0].getY(), 1e-6);
-        var observed = fuel(stopped)[0].toPose2d().relativeTo(stopped.pose(FUSED));
+        var fused = stopped.pose(FUSED);
+        var observed =
+            fuel(stopped)[0]
+                .minus(fused.getTranslation())
+                .rotateBy(fused.getRotation().unaryMinus());
         var neighbor = remaining[0].toPose2d().relativeTo(stopped.pose(TRUTH));
-        assertEquals(
-            0, observed.getTranslation().getDistance(neighbor.getTranslation()), .07, "B 仍在视场内");
+        assertEquals(0, observed.getDistance(neighbor.getTranslation()), .07, "B 仍在视场内");
         assertEquals("TARGET_LOST", stopped.output("Assist/Result"));
         assertEquals("TRACK_FAILED", frames.getLast().output("PracticeCycle/Result"));
         assertTrue(stopped.pose(TRUTH).getX() < start.pose(TRUTH).getX() - .04);

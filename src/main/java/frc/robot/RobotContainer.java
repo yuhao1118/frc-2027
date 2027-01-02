@@ -116,7 +116,7 @@ public final class RobotContainer implements AutoCloseable {
   static final class Modules {
     final PoseState poseState = new PoseState(Timer::getTimestamp);
     final ObstacleState obstacles = new ObstacleState();
-    final GamePieceState gamePieces = new GamePieceState(poseState, List.of(), "fuel");
+    final GamePieceState gamePieces = new GamePieceState(poseState, List.of());
     final PowerState powerState = new PowerState();
 
     TalonFXLimitWriter limitWriter;
@@ -212,8 +212,8 @@ public final class RobotContainer implements AutoCloseable {
               layout.field(),
               modules.drive,
               modules.poseState,
-              modules.obstacles::accept,
-              modules.gamePieces::acceptGround);
+              modules.obstacles::acceptObservation,
+              modules.gamePieces::acceptObservation);
       modules.vision = cameras.vision();
       modules.lights = LightsAssembly.create(mode, configs.lights());
 

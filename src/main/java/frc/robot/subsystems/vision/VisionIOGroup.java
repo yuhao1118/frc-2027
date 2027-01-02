@@ -3,7 +3,7 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.lib.vision.AprilTagDetectionFrame;
-import frc.robot.lib.vision.RobotDetectionFrame;
+import frc.robot.lib.vision.ObjectDetectionFrame;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,7 +18,7 @@ public final class VisionIOGroup implements VisionIO {
   @Override
   public void updateInputs(VisionIOInputs inputs) {
     var frames = new ArrayList<AprilTagDetectionFrame>();
-    var robots = new ArrayList<RobotDetectionFrame>();
+    var objects = new ArrayList<ObjectDetectionFrame>();
     var methods = new ArrayList<String>();
     var names = new ArrayList<String>();
     var connected = new ArrayList<Boolean>();
@@ -43,8 +43,8 @@ public final class VisionIOGroup implements VisionIO {
         }
       }
 
-      for (var detection : in.robotDetections) {
-        robots.add(detection.withCameraIndex(detection.cameraIndex() + cameraOffset));
+      for (var detection : in.objectDetections) {
+        objects.add(detection.withCameraIndex(detection.cameraIndex() + cameraOffset));
       }
 
       for (int i = 0; i < in.tagIds.length; i++) {
@@ -61,7 +61,7 @@ public final class VisionIOGroup implements VisionIO {
       inputs.droppedFrames += in.droppedFrames;
     }
 
-    inputs.robotDetections = robots.toArray(RobotDetectionFrame[]::new);
+    inputs.objectDetections = objects.toArray(ObjectDetectionFrame[]::new);
     inputs.methods = methods.toArray(String[]::new);
     inputs.measurements = frames.toArray(AprilTagDetectionFrame[]::new);
     inputs.cameras = names.toArray(String[]::new);
