@@ -10,6 +10,7 @@ import frc.robot.field.FieldDefinition;
 import frc.robot.subsystems.drive.DriveIOSim;
 import frc.robot.subsystems.elevator.ElevatorIOSim;
 import frc.robot.subsystems.vision.VisionAssembly;
+import frc.robot.subsystems.vision.VisionConfig;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -27,6 +28,11 @@ public class SimHardwareTest {
   private static final String SERVICES = "META-INF/services/" + SimHardware.class.getName();
 
   public static final class Other implements SimHardware {
+    @Override
+    public VisionConfig configureCameras(VisionConfig config) {
+      return fail("遇到重复接线不能创建设备");
+    }
+
     @Override
     public void connect(
         DriveIOSim.Ports drive,
@@ -81,12 +87,10 @@ public class SimHardwareTest {
   @Tag("world")
   @Test
   void startupFailureCanBeClosedTwice() {
-    var hardware = RobotContainer.loadSimHardware();
-    assertInstanceOf(CombatASimulation.class, hardware);
-
     String previous = System.setProperty("frc.sim.pose", "8,4,0");
 
-    try {
+    try (var hardware = RobotContainer.loadSimHardware()) {
+      assertInstanceOf(CombatASimulation.class, hardware);
       var map = FieldDefinition.forWorld("practice").loadField();
 
       assertThrows(
@@ -96,8 +100,6 @@ public class SimHardwareTest {
 
       hardware.close();
     } finally {
-      hardware.close();
-
       if (previous == null) {
         System.clearProperty("frc.sim.pose");
       } else {

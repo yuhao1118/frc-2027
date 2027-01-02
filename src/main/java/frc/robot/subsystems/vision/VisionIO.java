@@ -3,7 +3,7 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.lib.vision.AprilTagDetectionFrame;
-import frc.robot.lib.vision.RobotDetectionFrame;
+import frc.robot.lib.vision.ObjectDetectionFrame;
 import org.littletonrobotics.junction.AutoLog;
 
 public interface VisionIO extends AutoCloseable {
@@ -13,7 +13,7 @@ public interface VisionIO extends AutoCloseable {
   @AutoLog
   class VisionIOInputs {
     public AprilTagDetectionFrame[] measurements = new AprilTagDetectionFrame[0];
-    public RobotDetectionFrame[] robotDetections = new RobotDetectionFrame[0];
+    public ObjectDetectionFrame[] objectDetections = new ObjectDetectionFrame[0];
     public String[] methods = new String[0];
     public String[] cameras = new String[0];
     public boolean[] connected = new boolean[0];
@@ -28,7 +28,7 @@ public interface VisionIO extends AutoCloseable {
       tagIds = visibleIds;
       tagCameraIndices = new int[visibleIds.length];
       droppedFrames = dropped;
-      robotDetections = new RobotDetectionFrame[0];
+      objectDetections = new ObjectDetectionFrame[0];
       measurements = new AprilTagDetectionFrame[frames.length];
       methods = new String[frames.length];
 

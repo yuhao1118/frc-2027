@@ -10,6 +10,7 @@ import frc.robot.subsystems.vision.VisionConfig;
 import frc.robot.subsystems.vision.VisionConfig.Backend;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
 import frc.robot.subsystems.vision.VisionConfig.Detection;
+import frc.robot.subsystems.vision.VisionConfig.OnMiss;
 import frc.robot.subsystems.vision.VisionConfig.Target;
 import frc.robot.subsystems.vision.VisionIO;
 import frc.robot.subsystems.vision.VisionIOGroup;
@@ -87,7 +88,7 @@ class VisionTagInputsTest {
                 Backend.PHOTONVISION,
                 "objects",
                 new Transform3d(.25, 0, .5, Rotation3d.ZERO))
-            .withDetection(Target.ROBOT, new Detection(0, .5, .1143, 1, 5));
+            .withDetection(new Detection(Target.ROBOT, OnMiss.HOLD, 0, .5, .1143, 1, 5));
     try (var nt = NetworkTableInstance.create()) {
       var tags = new CameraQueue(nt, "tag-front");
       var objects = new CameraQueue(nt, "objects");
@@ -121,13 +122,13 @@ class VisionTagInputsTest {
         assertEquals(1, inputs.droppedFrames);
         assertEquals(0, inputs.measurements.length);
         assertEquals(0, inputs.tagIds.length);
-        assertEquals(33, inputs.robotDetections.length);
-        assertEquals(-1, inputs.robotDetections[0].classId());
-        assertEquals(1, inputs.robotDetections[31].cameraIndex());
-        assertEquals(15, inputs.robotDetections[31].yawDeg());
-        assertEquals(inputs.robotDetections[31], inputs.robotDetections[32]);
+        assertEquals(33, inputs.objectDetections.length);
+        assertEquals(-1, inputs.objectDetections[0].classId());
+        assertEquals(1, inputs.objectDetections[31].cameraIndex());
+        assertEquals(15, inputs.objectDetections[31].yawDeg());
+        assertEquals(inputs.objectDetections[31], inputs.objectDetections[32]);
         group.updateInputs(inputs);
-        assertEquals(0, inputs.robotDetections.length);
+        assertEquals(0, inputs.objectDetections.length);
       }
     }
   }

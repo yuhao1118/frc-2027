@@ -9,7 +9,6 @@ import frc.robot.lib.vision.AprilTagDetectionFrame;
 import frc.robot.lib.vision.AprilTagSolution;
 import frc.robot.lib.vision.AprilTagSolution.HeadingSource;
 import frc.robot.lib.vision.AprilTagSolution.Status;
-import frc.robot.robotstate.ObstacleState;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.DriveConfig;
@@ -148,8 +147,7 @@ class VisionTest {
                 camera,
                 FieldDefinition.forWorld("practice").loadField(),
                 drive,
-                poseState,
-                new ObstacleState())) {
+                Timer::getTimestamp)) {
       advance(drive);
       camera.frame(4, 2);
       cycle(drive, vision);
@@ -245,8 +243,7 @@ class VisionTest {
                   io,
                   FieldDefinition.forWorld("practice").loadField(),
                   drive,
-                  state,
-                  new ObstacleState())) {
+                  Timer::getTimestamp)) {
         drive.readInputs();
 
         for (int read = 0; read < 2; read++) {
@@ -285,8 +282,7 @@ class VisionTest {
                     },
                     FieldDefinition.forWorld("practice").loadField(),
                     drive,
-                    state,
-                    new ObstacleState())) {
+                    Timer::getTimestamp)) {
           drive.readInputs();
           advance(drive);
           double now = Timer.getTimestamp();
@@ -336,8 +332,7 @@ class VisionTest {
                 queuedCameras(frames, names),
                 FieldDefinition.forWorld("practice").loadField(),
                 drive,
-                state,
-                new ObstacleState())) {
+                Timer::getTimestamp)) {
       for (int exposure = 1; exposure <= 5; exposure++) {
         SimHooks.stepTiming(.08);
         double rearX = exposure == 5 ? finalRearX : 0;
@@ -389,8 +384,7 @@ class VisionTest {
                 queuedCameras(frames, "test"),
                 FieldDefinition.forWorld("practice").loadField(),
                 drive,
-                poseState,
-                new ObstacleState())) {
+                Timer::getTimestamp)) {
       for (int i = 0; i < 150; i++) {
         SimHooks.stepTiming(.04);
         frames.add(frame(Timer.getTimestamp(), 1, 1, strategy));
@@ -424,11 +418,7 @@ class VisionTest {
     try (var drive = drive(poseState);
         var vision =
             new Vision(
-                io,
-                FieldDefinition.forWorld("practice").loadField(),
-                drive,
-                poseState,
-                new ObstacleState())) {
+                io, FieldDefinition.forWorld("practice").loadField(), drive, Timer::getTimestamp)) {
       frames.add(frame(Timer.getTimestamp(), 1, 2, first));
       cycle(drive, vision);
 

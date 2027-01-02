@@ -169,8 +169,7 @@ class RobotContainerTest {
             },
             field,
             drive,
-            poseState,
-            modules.obstacles);
+            Timer::getTimestamp);
 
     var lightsConfig = LightsConfig.combatA();
     modules.lights = new Lights(new LightsIOSim(lightsConfig), lightsConfig, Timer::getTimestamp);

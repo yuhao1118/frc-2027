@@ -7,10 +7,10 @@
 | 类 | 内容 | 生产方 | 消费方 | 日志 |
 | --- | --- | --- | --- | --- |
 | [PoseState](PoseState.java) | 位姿、速度、定位健康状态、历史采样和预测 | `Drive.publishState()`，每周期一次；`resetPose()` 之后立即再发布一次 | [单点与多点寻路](../commands/drive/AGENTS.md#动态寻路)、直接对位、沿线驾驶、底盘命令、`ControlBindings`、灯效、`GamePieceState`、`ObjectDetector`、`PathPlannerBridge` | `RobotState/Pose/*` |
-| [ObstacleState](ObstacleState.java) | 同一曝光的车辆场地中心和曝光时间，无有效观测时为空 | [ObjectDetector.update](../subsystems/vision/ObjectDetector.java) 在位姿发布后每拍交付一次 | [PathPlannerBridge](../pathplanning/PathPlannerBridge.java) 每拍在调度前读取并扩成禁行框 | `RobotState/Obstacles/*` |
+| [ObstacleState](ObstacleState.java) | 车辆场地中心、曝光时间及连续三次单车观测估算的速度 | [ObjectDetector.update](../subsystems/vision/ObjectDetector.java) 通过 `acceptObservation` 交付车辆观测。未装镜头时保持空组 | [PathPlannerBridge](../pathplanning/PathPlannerBridge.java) 每拍在调度前读取并扩成禁行框 | `RobotState/Obstacles/*` |
 | [PowerState](PowerState.java) | 动作意图、生效档位、原因、电压、正向供电合计和完整性 | 调度后 [PowerManager.publishState()](../subsystems/power/PowerManager.java) 调用 `accept` 发布一次 | [Drive.writeOutputs()](../subsystems/drive/Drive.java) 和 [Elevator.writeOutputs()](../subsystems/elevator/Elevator.java) 读取 `getProfile()` | `RobotState/Power/*` |
 | `HealthState` | 定位、电梯、相机、遥控手柄异常，以及底盘和电梯的[启动限流故障](../../../../../../docs/reference/logging.md#启动限流故障) | `afterScheduler` 末尾读取本周期已有快照，每周期更新，变化才记录 | 驾驶端摘要，代码用 `getIssues()` 读取，不参与控制 | `RobotState/Health/Issues` |
-| [GamePieceState](GamePieceState.java) | 场地道具位姿 | 调度前 `acceptGround` 接收按曝光投影的 `GroundObservation`，调度后 `update()` 只按当前车姿变换车载挂点。两个来源各发布一次 | `PracticeCycleOpMode` 通过 `getGround()` 读取同曝光的道具，`getPieces(key)` 供分组读取 | `RobotState/GamePieces/<key>` |
+| [GamePieceState](GamePieceState.java) | 地面二维中心和车载三维位姿 | 调度前 `acceptObservation` 接收与车辆镜头同格式的 [ObjectObservation](../lib/vision/ObjectObservation.java)，调度后 `update()` 只按当前车姿变换车载挂点。两个来源各发布一次 | `PracticeCycleOpMode` 通过 `getGround()` 读取同曝光的道具，`getPieces(key)` 只读车载挂点 | `RobotState/GroundPieces/Centers`、`RobotState/GamePieces/<key>` |
 | `RobotComponentState` | 9 项机器人组件在机器人坐标系下的位姿，供 AdvantageScope 显示关节 | 容器每周期在输出阶段调用 `update()`，从电梯高度的供应者取数 | 目前只有 AdvantageScope 显示；代码里用 `getComponents()` 读取 | `RobotState/RobotComponents` |
 
 ## 类的风格

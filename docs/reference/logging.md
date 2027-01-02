@@ -40,8 +40,8 @@
 | `/Driver/*`、`/RealOutputs/Driver/ForwardDirection` | Forward、Left、Turn、ResetForward、RobotRelative、Pathfind 与驾驶前方 | 左杆前推 Forward 为正，右推 Left 为负。Start 与 LB 保留原始按键，已去除重设和临时切换。蓝方 0、红方 π rad，未知时只取零偏角。回放核对输入、方向和调度 |
 | `/Drive/State` | 轮组、原始陀螺仪、采样数组、DAQ、电压/电流、5 Hz CAN 利用率和错误计数 | 不再依赖 Phoenix 已融合位姿重建定位；SIM 的 CAN 状态为 Unavailable |
 | `/Vision/Frames/Measurements` | 按 IO 读取顺序记录的 `AprilTagDetectionFrame[]`，每帧 144 字节 | 相机索引、帧号、曝光、发布或接收时刻、同步年龄。`solution` 含三维整车位姿、参与标签数、距离、歧义、解算状态和航向来源。`noise` 保存本机的平移和航向误差系数与下限 |
-| `/Vision/RobotCamera/`、`/Vision/FuelCamera/` | Name、RobotToCamera、Parameters | 启动时记录检测镜头逻辑名、标称安装变换和模型参数。空名称表示未装，回放沿用源配置 |
-| `/Vision/Frames/RobotDetections` | `RobotDetectionFrame[]`，每框 64 字节 | 相机索引、序号、曝光、发布、同步年龄、类别、置信度、yaw 和 pitch 度数。同一曝光可有多个框，类别 −1 表示空帧，空数组表示没有新帧 |
+| `/Vision/Objects/Cameras` | `ObjectCamera[]` | 启动时记录已装物体镜头的帧索引、安装变换、用途、空帧策略和标定。未装时为空数组，回放按相同配置装配 |
+| `/Vision/Frames/ObjectDetections` | `ObjectDetectionFrame[]`，每框 64 字节 | 相机索引、序号、曝光、发布、同步年龄、类别、置信度、yaw 和 pitch 度数。同一曝光可有多个框，类别 −1 表示空帧，空数组表示没有新帧 |
 | `/RealOutputs/RobotState/Obstacles/` | Centers、CaptureTime | 同一次曝光的场地车心 `Translation2d[]` 和曝光秒。无有效观测时为空数组和 NaN。仅用于对照，回放从检测帧重算 |
 | `/Vision/Frames/Methods` | 与 Measurements 一一对应的 `String[]` | 仅诊断[求解方法](../../src/main/java/frc/robot/subsystems/vision/AGENTS.md#求解约定)。例如两台相机都用 `MEGATAG1` 时，仍要看各帧的 `solution.headingSource` 才能区分普通单标签、优质单标签和多标签 |
 | `/Vision/Frames` 下的相机状态 | Cameras、Connected、TagIds、TagCameraIndices、DroppedFrames | 逻辑名、对应的在线状态、最新可见标签及其相机索引、各路累计可观察掉帧数之和 |
@@ -62,7 +62,8 @@
 | `/RealOutputs/Superstructure/RequestStatus`、`BlockedBy` | 当前请求状态及阻塞原因，变化时记录 | 没有请求时为 IDLE。拒绝记录一拍，随后显示当前项。成功后离开原目标可出现 SUCCESS 和 LEFT_TARGET |
 | `/RealOutputs/Elevator/*` | `Goal`、`Position`、`Velocity`、`Volts`、`AtGoal`、`Initialized`、`FaultReason`（`NONE`、`DISCONNECTED`、`RESET_TIMEOUT`、`MOTION_TIMEOUT`） | AtGoal 表示当前进入位置和速度容差，未计算稳定时长。完成依据为本次请求结果 |
 | `/RealOutputs/RobotState/RobotComponents` | `Pose3d[]`，恰好 9 项纯 robot-relative 组件位姿（model_0..8） | AdvantageScope 3D 机身+电梯伸缩；base 单独绑 `RobotState/Pose/FusedPose` 作父变换，不进数组、不输出重复字段；REPLAY 同路径重算 |
-| `/RealOutputs/RobotState/GamePieces/<key>` | `Pose3d[]`，场地坐标下的道具位姿 | 同 key 多来源拼接，全空时发空数组清残影。默认未注册。地面来源 `fuel` 按曝光投影，`fuelCaptureTime` 是曝光秒数，无曝光为 −1。REPLAY 从恢复的输入重算。见[道具显示](../../dashboards/advantagescope/README.md#道具可视化gamepieces-字段) |
+| `/RealOutputs/RobotState/GroundPieces/Centers` | `Translation2d[]`，地面中心 | 装有道具镜头时按曝光投影。无有效目标时发布空组，曝光时间见 `Vision/Frames/ObjectDetections` |
+| `/RealOutputs/RobotState/GamePieces/<key>` | `Pose3d[]`，车载道具的场地位姿 | 同 key 多来源拼接，全空时发空数组清残影。默认未注册。见[道具显示](../../dashboards/advantagescope/README.md#道具可视化gamepieces-字段) |
 
 ## 如何判断是这次动作
 
@@ -193,7 +194,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 
 **Auto 没出发时**，先找本次命令的 `Pathfinding/Reason`。见到 `MAP_UNAVAILABLE` 查 MapError，`INVALID_GOAL` 查目标或必经点，`START_BLOCKED` 查起点和障碍，`START_MOVING` 查起步速度，`INVALID_GAINS` 查两项增益。`NOT_PERMITTED` 表示驾驶许可未通过，对照同拍的精定位、联盟、FMS 和急停状态。
 
-开启地面球镜头后，在 `PracticeCycle/Stage=TRACK` 对齐 `Vision/Frames/RobotDetections`、`RobotState/GamePieces/fuel` 和 `Assist/TargetPose`。仿真侧 `Simulation/Optics/FuelAtExposure` 只用于比对。没有初选球记 `NO_TARGET`，追踪中断或等待超时记 `TRACK_FAILED`，交接复核失效记 `TARGET_LOST`。
+开启地面球镜头后，在 `PracticeCycle/Stage=TRACK` 对齐 `Vision/Frames/ObjectDetections`、`RobotState/GroundPieces/Centers` 和 `Assist/TargetPose`。仿真侧 `Simulation/Optics/FuelAtExposure` 只用于比对。没有初选球记 `NO_TARGET`，追踪中断或等待超时记 `TRACK_FAILED`，交接复核失效记 `TARGET_LOST`。
 
 正常交接时，OpMode 主动取消已到位的保持命令。此时 `Assist/Result=CANCELLED`，同拍 `Drive/Request=Idle` 且 `PracticeCycle/Stage=UPPER`。追踪中丢球时 `Assist/Result=TARGET_LOST`，驱动同样转为 `Idle`，机构保持空闲。整轮是否成功看 `PracticeCycle/Result`。
 
@@ -210,7 +211,7 @@ REPLAY 由 `WPILOGReader` 读源日志原始输入、`Logger.processInputs` 恢�
 | 同上 | Waypoints | 请求点列，单点只有一个位置。原生交接不等于实车经过，用真值、朝向和速度按顺序核对 |
 | 同上 | DynamicObstacles | 调度前向全场栅格提交的车心禁行框，`Translation2d[]` 按每框最小角、最大角排列，空快照撤销动态占用。是否正在执行命令不改变它 |
 | 同上 | Result、Reason | 导航结果与原因。SUCCESS / SETTLED 表示到达本次落点。推杆接管为 MANUAL_OVERRIDE，松开或禁用可能由调度器取消。TIMEOUT 与 FAULT 需查超时、定位、禁行或无路原因 |
-| `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、可选的 TRACK、上升、下降和完成。LockedFuel 是跟踪时选中的场地球心。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
+| `/RealOutputs/PracticeCycle/` | Stage、Ready、Result | 依次看复位、导航、可选的 TRACK、上升、下降和完成。Ready 是最近一次确认的动作。与工位误差、`Superstructure/RequestStatus`、`BlockedBy` 和 `Elevator/Position` 对齐 |
 
 首拍延迟从调度 INITIALIZE 到首次 `Drive/Request=Setpoint`。运行预算看 `LoggedOpModeRobot/FullCycleMS`。按 `Timestamp` 对齐控制输出和事件，WPILOG 记录时间戳用纳秒，读成秒后与相机曝光和控制时钟比较。启动点从实测取，不重置机器人。单点请求落在禁区时可停到附近，不能由此认定已到得分工位。
 

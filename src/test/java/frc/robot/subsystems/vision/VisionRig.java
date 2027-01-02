@@ -85,7 +85,7 @@ public final class VisionRig implements VisionIO {
 
   @Override
   public void updateInputs(VisionIOInputs inputs) {
-    cameras.update(pose.get(), other);
+    cameras.update(pose.get(), 0, other);
     readers.updateInputs(inputs);
   }
 

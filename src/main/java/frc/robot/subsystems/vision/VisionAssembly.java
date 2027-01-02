@@ -3,7 +3,7 @@
 package frc.robot.subsystems.vision;
 
 import frc.robot.Constants.Mode;
-import frc.robot.robotstate.ObstacleState;
+import frc.robot.lib.vision.ObjectObservation;
 import frc.robot.robotstate.PoseState;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.vision.VisionConfig.Camera;
@@ -13,6 +13,7 @@ import frc.robot.subsystems.vision.photon.VisionIOPhotonVision;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.DoubleFunction;
 import org.littletonrobotics.junction.AutoLog;
 import org.littletonrobotics.junction.Logger;
@@ -36,17 +37,22 @@ public final class VisionAssembly {
 
   private VisionAssembly() {}
 
-  /** 空名称表示未安装。回放时从启动输入恢复相机外参和模型定义。 */
+  /** 索引与 VisionIOGroup 的相机顺序一致。回放无需创建设备。 */
+  public record ObjectCamera(int index, Transform3d robotToCamera, Detection detection) {}
+
   @AutoLog
   public static class ObjectCameraInputs {
-    public String name = "";
-    public Transform3d robotToCamera = Transform3d.ZERO;
-    public Detection parameters = VisionConfig.PRACTICE_BUMPER;
+    public ObjectCamera[] cameras = new ObjectCamera[0];
 
-    void read(Camera camera) {
-      name = camera.name();
-      robotToCamera = camera.robotToCamera();
-      parameters = camera.detection().orElseThrow().parameters();
+    void read(VisionConfig config) {
+      var installed = new ArrayList<ObjectCamera>();
+      for (int i = 0; i < config.cameras().size(); i++) {
+        var camera = config.cameras().get(i);
+        if (camera.detection().isPresent()) {
+          installed.add(new ObjectCamera(i, camera.robotToCamera(), camera.detection().get()));
+        }
+      }
+      cameras = installed.toArray(ObjectCamera[]::new);
     }
   }
 
@@ -56,39 +62,29 @@ public final class VisionAssembly {
       Field field,
       Drive drive,
       PoseState poseState,
-      ObstacleState obstacles) {
-    if (mode == Mode.SIM && Boolean.getBoolean("frc.sim.vision.robots")) {
-      config = config.withPracticeRobotCamera();
-    }
-    if (mode == Mode.SIM) {
-      String condition = System.getProperty("frc.sim.condition", "");
-      if (condition.equals("pickup") || condition.equals("pickup-lost")) {
-        config = config.withPracticeGamePieceCamera();
-      }
-    }
-
-    var robots = new ObjectCameraInputsAutoLogged();
-    var pieces = new ObjectCameraInputsAutoLogged();
+      Consumer<ObjectObservation> obstacles,
+      Consumer<ObjectObservation> gamePieces) {
+    var objects = new ObjectCameraInputsAutoLogged();
     if (mode != Mode.REPLAY) {
-      for (var camera : config.cameras()) {
-        if (camera.detection().isEmpty()) {
-          continue;
-        }
-        switch (camera.detection().get().target()) {
-          case ROBOT -> robots.read(camera);
-          case GAME_PIECE -> pieces.read(camera);
-        }
-      }
+      objects.read(config);
     }
-    Logger.processInputs("Vision/RobotCamera", robots);
-    Logger.processInputs(VisionConfig.GAME_PIECE_CAMERA_LOG, pieces);
-    var detector = new ObjectDetector(field, robots, pieces, poseState, obstacles);
+    Logger.processInputs("Vision/Objects", objects);
+
+    var detectors = new ArrayList<ObjectDetector>();
+    for (var camera : objects.cameras) {
+      var publish =
+          switch (camera.detection().target()) {
+            case ROBOT -> obstacles;
+            case GAME_PIECE -> gamePieces;
+          };
+      detectors.add(new ObjectDetector(field, poseState, camera, publish));
+    }
     var ports = new ArrayList<Port>();
     var io = readers(mode, config, field, drive::sampleHeading, ports);
 
     try {
       return new Built(
-          new Vision(io, field, drive, Timer::getTimestamp, detector), List.copyOf(ports));
+          new Vision(io, field, drive, Timer::getTimestamp, detectors), List.copyOf(ports));
     } catch (RuntimeException | Error failure) {
       io.close();
       throw failure;

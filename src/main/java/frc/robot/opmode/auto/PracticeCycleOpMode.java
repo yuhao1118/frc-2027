@@ -22,6 +22,8 @@ import org.wpilib.command3.Coroutine;
 import org.wpilib.command3.Scheduler;
 import org.wpilib.driverstation.RobotState;
 import org.wpilib.math.geometry.Pose2d;
+import org.wpilib.math.geometry.Rotation2d;
+import org.wpilib.math.geometry.Transform2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.opmode.Autonomous;
 
@@ -33,8 +35,7 @@ public final class PracticeCycleOpMode extends RobotOpMode {
       new PathfindToPose(container.pathPlanner())
           .withGoalPose(station)
           .logAs(NAME)
-          .onlyWhile(
-              () -> canRunCycle() && container.superstructure().unavailableReason().equals("NONE"));
+          .onlyWhile(this::canNavigate);
   private Action action;
 
   public PracticeCycleOpMode(Robot robot) {
@@ -110,13 +111,13 @@ public final class PracticeCycleOpMode extends RobotOpMode {
       boolean arrived = !wait.timedOut() && track.atGoal();
       scheduler.cancel(track);
       if (!arrived) {
-        Logger.recordOutput(
-            "PracticeCycle/Result", target.locked == null ? "NO_TARGET" : "TRACK_FAILED");
+        String result = target.locked == null ? "NO_TARGET" : "TRACK_FAILED";
+        Logger.recordOutput("PracticeCycle/Result", result);
         return;
       }
-      // 子命令退出后再确认一次。交接后球可能被机构挡住，只继续检查冻结的停车点。
+      // 父协程可能先于跟踪命令看到新帧。确认仍是同一颗球，升降期间冻结停车点。
       var confirmed = target.read();
-      if (confirmed.isEmpty() || !canMoveElevator(confirmed.get())) {
+      if (confirmed.isEmpty()) {
         Logger.recordOutput("PracticeCycle/Result", "TARGET_LOST");
         return;
       }
@@ -160,20 +161,18 @@ public final class PracticeCycleOpMode extends RobotOpMode {
     private Pose2d goal;
 
     Optional<Pose2d> read() {
-      var pose = container.poseState();
-      var frame = container.gamePieceState().getGround().orElseThrow();
-      if (!canRunCycle()
-          || !container.superstructure().unavailableReason().equals("NONE")
-          || !pose.precise()
-          || pose.getPoseAt(frame.captureTime()).isEmpty()
-          || frame.centers().isEmpty()
-          || pose.getPose().getTranslation().getDistance(station.getTranslation()) > .50) {
+      var position = container.poseState().getPose().getTranslation();
+      if (!canNavigate() || position.getDistance(station.getTranslation()) > .50) {
         return Optional.empty();
       }
+      var frame = container.gamePieceState().getGround().orElseThrow();
       if (frame.captureTime() != captureTime) {
         var candidates =
             frame.centers().stream()
-                .map(p -> p.toPose2d().relativeTo(station).getTranslation())
+                .map(
+                    p ->
+                        p.minus(station.getTranslation())
+                            .rotateBy(station.getRotation().unaryMinus()))
                 .toList();
         var match = match(candidates);
         if (match == null) {
@@ -181,19 +180,10 @@ public final class PracticeCycleOpMode extends RobotOpMode {
         }
         locked = match;
         captureTime = frame.captureTime();
-        var offset = new Translation2d(match.getX() - .85, match.getY());
         goal =
-            new Pose2d(
-                station.getTranslation().plus(offset.rotateBy(station.getRotation())),
-                station.getRotation());
-        Logger.recordOutput(
-            "PracticeCycle/LockedFuel",
-            station.getTranslation().plus(match.rotateBy(station.getRotation())));
+            station.transformBy(new Transform2d(match.getX() - .85, match.getY(), Rotation2d.ZERO));
       }
-      if (!container
-          .pathPlanner()
-          .grid()
-          .isSegmentFree(pose.getPose().getTranslation(), goal.getTranslation())) {
+      if (!container.pathPlanner().grid().isSegmentFree(position, goal.getTranslation())) {
         return Optional.empty();
       }
       return Optional.of(goal);
@@ -240,6 +230,10 @@ public final class PracticeCycleOpMode extends RobotOpMode {
         && !RobotState.isEStopped();
   }
 
+  private boolean canNavigate() {
+    return canRunCycle() && container.superstructure().unavailableReason().equals("NONE");
+  }
+
   private boolean canMoveElevator(Pose2d parkedAt) {
     var pose = container.poseState();
     var error = pose.getPose().relativeTo(parkedAt);
@@ -247,9 +241,7 @@ public final class PracticeCycleOpMode extends RobotOpMode {
     boolean inPosition = error.getTranslation().getNorm() <= .03;
     boolean aligned = Math.abs(error.getRotation().getDegrees()) <= 1.5;
     boolean stopped = Math.hypot(speed.vx, speed.vy) <= .10 && Math.abs(speed.omega) <= .12;
-    boolean available = container.superstructure().unavailableReason().equals("NONE");
-    boolean parked = pose.precise() && inPosition && aligned && stopped;
-    return canRunCycle() && available && parked;
+    return canNavigate() && pose.precise() && inPosition && aligned && stopped;
   }
 
   private void withdraw() {
