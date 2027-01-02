@@ -7,6 +7,8 @@ import org.littletonrobotics.junction.Logger;
 import org.wpilib.math.geometry.Translation2d;
 
 public final class ObstacleState {
+  private static final double MAX_SPEED_METERS_PER_SECOND = 5.5;
+
   public record Snapshot(double captureTime, List<Translation2d> centers) {
     public static final Snapshot EMPTY = new Snapshot(Double.NaN, List.of());
 
@@ -43,13 +45,17 @@ public final class ObstacleState {
   private static Translation2d predictDisplacement(Snapshot first, Snapshot middle, Snapshot last) {
     var firstStep = displacement(first, middle);
     var secondStep = displacement(middle, last);
-    double span = last.captureTime() - first.captureTime();
     // 两段都要可信且大致同向。静止、反向或无效的位移不参与外推。
-    if (span < .08 || firstStep.dot(secondStep) <= 0) {
+    if (firstStep.dot(secondStep) <= 0) {
       return Translation2d.ZERO;
     }
 
+    // 按实测帧间隔估速，避免高帧率被固定时长挡住。整段估速不叠加单帧误差余量。
+    double span = last.captureTime() - first.captureTime();
     var velocity = firstStep.plus(secondStep).div(span);
+    if (velocity.getNorm() > MAX_SPEED_METERS_PER_SECOND) {
+      return Translation2d.ZERO;
+    }
     return velocity.times(.10);
   }
 
@@ -58,9 +64,9 @@ public final class ObstacleState {
     if (from.centers().size() != 1 || to.centers().size() != 1 || !(dt > 0 && dt <= .12)) {
       return Translation2d.ZERO;
     }
-    // 没有车辆 ID，跳变超过 5.5 m/s 加 5 cm 误差余量时不关联。
+    // 没有车辆 ID，相邻两帧按最高车速加 5 cm 投影误差判断是否可能是同一辆车。
     var delta = to.centers().getFirst().minus(from.centers().getFirst());
-    if (delta.getNorm() > 5.5 * dt + .05) {
+    if (delta.getNorm() > MAX_SPEED_METERS_PER_SECOND * dt + .05) {
       return Translation2d.ZERO;
     }
     return delta;

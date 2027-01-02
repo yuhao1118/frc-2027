@@ -11,6 +11,8 @@ import java.nio.file.Path;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.wpilib.math.geometry.Translation2d;
 
 class MovingObstacleTest extends DriveUtilityFixture {
@@ -46,21 +48,44 @@ class MovingObstacleTest extends DriveUtilityFixture {
     assertTrue(grid.isCellFree(Translation2d.ZERO));
   }
 
-  @Test
-  void predictsFromExposureAndDropsAmbiguousHistory(@TempDir Path directory) throws IOException {
+  @ParameterizedTest
+  @ValueSource(ints = {30, 60})
+  void predictsAtCameraRateAndFallsBackToEachMeasuredBox(int fps, @TempDir Path directory)
+      throws IOException {
     startUtility(new Sensors());
-    useGrid(NavigationFixture.open(directory));
-    observe(1, -.60);
-    observe(1.06, -.30);
-    observe(1.12, 0);
-    assertEquals(.50, obstacles.getPredictedDisplacement().getY(), 1e-9);
+    var grid = NavigationFixture.open(directory);
+    useGrid(grid);
 
-    obstacles.accept(new Snapshot(1.18, List.of(Translation2d.ZERO, new Translation2d(0, .3))));
-    assertEquals(Translation2d.ZERO, obstacles.getPredictedDisplacement());
+    // 以 5 m/s 连续通过七帧，最后一帧到达原点。每个三帧窗口都应预测 50 cm。
+    for (int frame = 0; frame <= 6; frame++) {
+      double remaining = (6.0 - frame) / fps;
+      observe(1.12 - remaining, -5 * remaining);
+      if (frame >= 2) {
+        assertEquals(.50, obstacles.getPredictedDisplacement().getY(), 1e-9);
+      }
+    }
+    var ahead = new Translation2d(0, 2);
+    assertFalse(grid.isCellFree(ahead));
+
+    var other = new Translation2d(4, 0);
+    obstacles.accept(new Snapshot(1.18, List.of(Translation2d.ZERO, other)));
+    bridge.updateDynamicObstacles();
+    assertFalse(grid.isCellFree(Translation2d.ZERO));
+    assertFalse(grid.isCellFree(other));
+    assertTrue(grid.isCellFree(ahead));
+    assertTrue(grid.isCellFree(other.plus(ahead)));
+
     observe(1.24, .6);
     observe(1.30, .9);
     assertEquals(Translation2d.ZERO, obstacles.getPredictedDisplacement());
-    observe(1.36, 2);
+    observe(1.36, 1.2);
+    assertEquals(.50, obstacles.getPredictedDisplacement().getY(), 1e-9);
+    observe(1.42, 2);
+    assertEquals(Translation2d.ZERO, obstacles.getPredictedDisplacement());
+
+    // 相邻位移都在 5 cm 误差内，但 2 ms 内走 4 cm 会推算出 20 m/s。
+    observe(1.421, 2.02);
+    observe(1.422, 2.04);
     assertEquals(Translation2d.ZERO, obstacles.getPredictedDisplacement());
   }
 
