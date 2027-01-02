@@ -97,9 +97,36 @@ class ObjectDetectionFrame:
     pitchDeg: wpistruct.double
 
 
+@wpistruct.make_wpistruct
+@dataclasses.dataclass
+class Detection:
+    target: wpistruct.int32
+    onMiss: wpistruct.int32
+    classId: wpistruct.int32
+    minConfidence: wpistruct.double
+    height: wpistruct.double
+    minDistance: wpistruct.double
+    maxDistance: wpistruct.double
+
+
+@wpistruct.make_wpistruct
+@dataclasses.dataclass
+class ObjectCamera:
+    index: wpistruct.int32
+    robotToCamera: wpimath.Transform3d
+    detection: Detection
+
+
 CUSTOM_STRUCTS = {
     cls.__name__: cls
-    for cls in (AprilTagDetectionFrame, AprilTagSolution, AprilTagNoise, ObjectDetectionFrame)
+    for cls in (
+        AprilTagDetectionFrame,
+        AprilTagSolution,
+        AprilTagNoise,
+        ObjectDetectionFrame,
+        ObjectCamera,
+        Detection,
+    )
 }
 
 
