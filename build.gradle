@@ -131,15 +131,10 @@ task(replayWatch, type: JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
 }
 
-// 开发构建未发布到稳定 Maven 源，只锁定 PathPlanner 的两份官方 Java 包。
-repositories {
-    exclusiveContent {
-        forRepository {
-            maven { url = uri('third_party/pathplanner/maven') }
-        }
-        filter { includeGroup 'com.pathplanner.lib' }
-    }
-}
+// 与上游保持相同的目录。只编译本车使用的 Core 和 Commands v3。
+sourceSets.main.java.srcDirs(
+        'third_party/pathplanner/pathplannerlib/core/src/main/java',
+        'third_party/pathplanner/pathplannerlib/commandsV3/src/main/java')
 
 dependencies {
     annotationProcessor wpi.java.deps.wpilibAnnotations()

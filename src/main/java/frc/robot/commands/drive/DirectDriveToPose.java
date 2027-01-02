@@ -30,15 +30,19 @@ import org.wpilib.math.geometry.Pose2d;
 import org.wpilib.math.geometry.Translation2d;
 import org.wpilib.math.kinematics.ChassisVelocities;
 import org.wpilib.math.util.MathUtil;
+import org.wpilib.units.measure.Angle;
+import org.wpilib.units.measure.Distance;
 
 public final class DirectDriveToPose implements Command {
   private static final double MAX_SPEED_MPS = 2;
   private static final double MAX_ACCEL_MPS2 = 3;
   private static final double MAX_ANGULAR_ACCEL = 10;
-  private static final EndTolerance TOLERANCE = new EndTolerance(.01, Math.toRadians(1.5));
+  private static final EndTolerance REFRESH_THRESHOLD = new EndTolerance(.02, Math.toRadians(.5));
+  private static final EndTolerance FOLLOWER_TOLERANCE = new EndTolerance(.01, Math.toRadians(1.5));
+  private EndTolerance stopTolerance = new EndTolerance(.05, Math.toRadians(2));
   private final Drive drive;
   private final PoseState poseState;
-  private final Supplier<Optional<Pose2d>> targetSupplier;
+  private Supplier<Optional<Pose2d>> targetSupplier = Optional::empty;
   private boolean tracking;
   private final DoubleSupplier clock;
   private final PathPlannerBridge bridge;
@@ -49,21 +53,7 @@ public final class DirectDriveToPose implements Command {
   private boolean atGoal;
   private PathFollower follower;
 
-  public DirectDriveToPose(PathPlannerBridge bridge, Pose2d target, DoubleSupplier clock) {
-    var goal = Optional.of(target);
-    this(bridge, () -> goal, clock);
-  }
-
-  /** 动态目标每拍取一次，失去目标立即停车。 */
-  public static DirectDriveToPose track(
-      PathPlannerBridge bridge, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
-    var command = new DirectDriveToPose(bridge, target, clock);
-    command.tracking = true;
-    return command;
-  }
-
-  private DirectDriveToPose(
-      PathPlannerBridge bridge, Supplier<Optional<Pose2d>> target, DoubleSupplier clock) {
+  public DirectDriveToPose(PathPlannerBridge bridge, DoubleSupplier clock) {
     this.bridge = bridge;
     drive = bridge.drive();
     poseState = bridge.poseState();
@@ -71,8 +61,33 @@ public final class DirectDriveToPose implements Command {
     constraints =
         new PathConstraints(
             Math.min(MAX_SPEED_MPS, limits.maxVelocity()), limits.maxOmega(), MAX_ANGULAR_ACCEL);
-    targetSupplier = Objects.requireNonNull(target);
     this.clock = clock;
+  }
+
+  public DirectDriveToPose withGoalPose(Pose2d goal) {
+    checkConfigurable();
+    var fixed = Optional.of(goal);
+    targetSupplier = () -> fixed;
+    tracking = false;
+    return this;
+  }
+
+  /** 每拍读取场地坐标目标，持续保持到取消或失去目标。 */
+  public DirectDriveToPose withGoalPose(Supplier<Optional<Pose2d>> target) {
+    checkConfigurable();
+    if (approachDistance > 0) {
+      throw new IllegalStateException("Moving targets have no fixed approach point");
+    }
+    targetSupplier = Objects.requireNonNull(target);
+    tracking = true;
+    return this;
+  }
+
+  /** atGoal 的实测位姿容差，达到后仍保持对位。 */
+  public DirectDriveToPose withStopTolerance(Distance distance, Angle angle) {
+    checkConfigurable();
+    stopTolerance = new EndTolerance(distance, angle);
+    return this;
   }
 
   public DirectDriveToPose withApproachMeters(double meters) {
@@ -111,6 +126,9 @@ public final class DirectDriveToPose implements Command {
     atGoal = false;
     double deadline = clock.getAsDouble() + 5;
     double stableSince = Double.NaN;
+    // 动态目标已移出实测容差时，更新门槛和跟随器都不能提前判为到位。
+    var refresh = limitedByStopTolerance(REFRESH_THRESHOLD);
+    var followerTolerance = limitedByStopTolerance(FOLLOWER_TOLERANCE);
     double nextUpdate = Double.NEGATIVE_INFINITY;
     Pose2d target = null;
     boolean approaching = false;
@@ -161,7 +179,7 @@ public final class DirectDriveToPose implements Command {
         logTarget(target, approaching);
       }
 
-      if (tracking && moved(target, finalPose)) {
+      if (tracking && !PathPlannerBridge.withinTolerance(finalPose.relativeTo(target), refresh)) {
         stableSince = Double.NaN;
         pending = now < nextUpdate;
         if (!pending) {
@@ -179,10 +197,9 @@ public final class DirectDriveToPose implements Command {
 
       // 以最新观测判断到位。跟随器本身始终只与上次实际下发的点比较。
       var goal = approaching ? target : finalPose;
-      double distance = goal.getTranslation().getDistance(pose.getTranslation());
-      double angle = goal.getRotation().minus(pose.getRotation()).getRadians();
+      var error = goal.relativeTo(pose);
       var measured = poseState.getVelocity();
-      boolean aligned = distance <= .05 && Math.abs(angle) <= Math.toRadians(2);
+      boolean aligned = PathPlannerBridge.withinTolerance(error, stopTolerance);
       boolean stopped =
           Math.hypot(measured.vx, measured.vy) <= .10 && Math.abs(measured.omega) <= .15;
       boolean within = !approaching && !pending && aligned && stopped;
@@ -200,17 +217,15 @@ public final class DirectDriveToPose implements Command {
         return;
       }
 
-      Logger.recordOutput("Assist/PositionErrorMeters", distance);
-      Logger.recordOutput("Assist/HeadingErrorRadians", angle);
+      Logger.recordOutput("Assist/PositionErrorMeters", error.getTranslation().getNorm());
+      Logger.recordOutput("Assist/HeadingErrorRadians", error.getRotation().getRadians());
       Logger.recordOutput("Assist/AtGoal", atGoal);
       // 原生跟随结束后仍保持。被推离时从实测姿态接续，不清掉上一拍的速度限幅。
-      boolean displaced =
-          target.getTranslation().getDistance(pose.getTranslation()) > TOLERANCE.distanceMeters()
-              || Math.abs(target.getRotation().minus(pose.getRotation()).getRadians())
-                  > TOLERANCE.angleRadians();
-      if (follower == null || (follower.isFinished() && displaced)) {
+      if (follower == null
+          || (follower.isFinished()
+              && !PathPlannerBridge.withinTolerance(target.relativeTo(pose), followerTolerance))) {
         var point = Waypoint.pose(target.getTranslation(), target.getRotation(), constraints);
-        var path = PathPlannerPath.fromWaypoints(List.of(point), TOLERANCE);
+        var path = PathPlannerPath.fromWaypoints(List.of(point), followerTolerance);
         follower = bridge.createFollower(path, gains.get());
       }
       var request = follower.calculate(pose, measured).toFieldRelative(pose.getRotation());
@@ -228,9 +243,10 @@ public final class DirectDriveToPose implements Command {
     }
   }
 
-  private static boolean moved(Pose2d applied, Pose2d latest) {
-    return applied.getTranslation().getDistance(latest.getTranslation()) > .02
-        || Math.abs(applied.getRotation().minus(latest.getRotation()).getDegrees()) > .5;
+  private EndTolerance limitedByStopTolerance(EndTolerance requested) {
+    return new EndTolerance(
+        Math.min(requested.distanceMeters(), stopTolerance.distanceMeters()),
+        Math.min(requested.angleRadians(), stopTolerance.angleRadians()));
   }
 
   private void stopFollower() {

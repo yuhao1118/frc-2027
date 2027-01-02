@@ -96,7 +96,8 @@ public final class PracticeCycleOpMode extends RobotOpMode {
       var target = new PickupTarget();
       var bridge = container.pathPlanner();
       var track =
-          DirectDriveToPose.track(bridge, target::read, clock)
+          new DirectDriveToPose(bridge, clock)
+              .withGoalPose(target::read)
               .withPathConstraints(bridge.constraintsForSpeed(.60));
       Logger.recordOutput("PracticeCycle/Stage", "TRACK");
       var scheduler = cycle.scheduler();

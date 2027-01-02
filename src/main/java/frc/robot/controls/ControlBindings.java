@@ -124,7 +124,8 @@ public final class ControlBindings {
                 coroutine.await(WithLights.decorate(alongLine, lights, task));
               } else {
                 var alignToPose =
-                    new DirectDriveToPose(robot.pathPlanner(), target, robot.now())
+                    new DirectDriveToPose(robot.pathPlanner(), robot.now())
+                        .withGoalPose(target)
                         .withApproachMeters(FieldConstants.APPROACH_METERS)
                         .withManualOverride(controls::manualOverride);
                 var task = lights.alignAssistTask("assist-pose", alignToPose::atGoal);

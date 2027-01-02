@@ -33,8 +33,8 @@ import org.wpilib.tunable.Tunables;
 import org.wpilib.util.Pair;
 
 public final class PathPlannerBridge implements AutoCloseable {
-  public static final EndTolerance FOLLOWER_TOLERANCE = new EndTolerance(.005, Math.toRadians(1.5));
-
+  public static final EndTolerance DEFAULT_STOP_TOLERANCE =
+      new EndTolerance(.01, Math.toRadians(1.5));
   public static final double DEFAULT_STOP_TIMEOUT_SECONDS = 2.0;
   public static final double STALL_TIMEOUT_SECONDS = 2.0;
   private static final double STOP_STABILITY_SECONDS = .10;
@@ -126,6 +126,11 @@ public final class PathPlannerBridge implements AutoCloseable {
     return checkStart(goal != null && isValidPose(goal), gains, mayDrive);
   }
 
+  /** 动态目标由 Motion 首拍读取并校验，此处只检查发车条件。 */
+  public boolean checkLiveStart(Optional<PathFollowerGains> gains, BooleanSupplier mayDrive) {
+    return checkStart(true, gains, mayDrive);
+  }
+
   /** 点列即使只有一个点，也必须经过指定位置。 */
   public boolean checkStart(
       List<Pose2d> poses, Optional<PathFollowerGains> gains, BooleanSupplier mayDrive) {
@@ -156,7 +161,7 @@ public final class PathPlannerBridge implements AutoCloseable {
     return false;
   }
 
-  private boolean isValidPose(Pose2d pose) {
+  public boolean isValidPose(Pose2d pose) {
     return grid.contains(pose.getTranslation()) && Double.isFinite(pose.getRotation().getRadians());
   }
 
@@ -173,7 +178,11 @@ public final class PathPlannerBridge implements AutoCloseable {
 
   /** 原生跟随器已发零速。漂离时重新计算连续停稳时间，截止时间不变。 */
   public boolean awaitStop(
-      Coroutine cycle, Pose2d goal, double timeoutSeconds, BooleanSupplier mayDrive) {
+      Coroutine cycle,
+      Pose2d goal,
+      double timeoutSeconds,
+      BooleanSupplier mayDrive,
+      EndTolerance tolerance) {
     Logger.recordOutput("Pathfinding/Stage", "SETTLING");
     double deadline = clock.getAsDouble() + timeoutSeconds;
     double stableSince = Double.NaN;
@@ -183,7 +192,7 @@ public final class PathPlannerBridge implements AutoCloseable {
         recordExit("TIMEOUT", "NOT_SETTLED");
         return false;
       }
-      if (!withinStopTolerance(goal)) {
+      if (!withinStopTolerance(goal, tolerance)) {
         stableSince = Double.NaN;
       } else if (Double.isNaN(stableSince)) {
         stableSince = now;
@@ -197,27 +206,41 @@ public final class PathPlannerBridge implements AutoCloseable {
     return false;
   }
 
+  public static boolean withinTolerance(Pose2d error, EndTolerance tolerance) {
+    return error.getTranslation().getNorm() <= tolerance.distanceMeters()
+        && Math.abs(error.getRotation().getRadians()) <= tolerance.angleRadians();
+  }
+
   /** 本拍已在停车范围内，按当前角速度外推到稳定窗口末端也不会偏出航向容差。 */
-  private boolean withinStopTolerance(Pose2d goal) {
+  private boolean withinStopTolerance(Pose2d goal, EndTolerance tolerance) {
     var error = goal.relativeTo(poseState.getPose());
     double angle = error.getRotation().getRadians();
     double predicted = angle - STOP_STABILITY_SECONDS * poseState.getVelocity().omega;
-    double limit = FOLLOWER_TOLERANCE.angleRadians();
-    boolean aligned = Math.abs(angle) <= limit && Math.abs(predicted) <= limit;
-    return aligned && error.getTranslation().getNorm() <= .01 && isStationary();
+    return withinTolerance(error, tolerance)
+        && Math.abs(predicted) <= tolerance.angleRadians()
+        && isStationary();
+  }
+
+  /** 导航沿用原有的制动余量，距离留一半给撤速后的滑移，航向不变。 */
+  public static EndTolerance followerTolerance(EndTolerance stop) {
+    return new EndTolerance(stop.distanceMeters() / 2, stop.angleRadians());
   }
 
   /** 交接距离只影响中间点，未指定时沿用库默认值。 */
   public static PathPlannerPath buildPath(
-      List<Pose2d> poses, PathConstraints constraints, DistanceTransition handoff) {
+      List<Pose2d> poses,
+      PathConstraints constraints,
+      DistanceTransition handoff,
+      EndTolerance stopTolerance) {
+    var tolerance = followerTolerance(stopTolerance);
     var waypoints =
         poses.stream()
             .map(p -> Waypoint.pose(p.getTranslation(), p.getRotation(), constraints))
             .toList();
     if (handoff == null) {
-      return PathPlannerPath.fromWaypoints(waypoints, FOLLOWER_TOLERANCE);
+      return PathPlannerPath.fromWaypoints(waypoints, tolerance);
     }
-    return PathPlannerPath.fromWaypoints(waypoints, handoff, FOLLOWER_TOLERANCE);
+    return PathPlannerPath.fromWaypoints(waypoints, handoff, tolerance);
   }
 
   /** 只指定平移上限时，沿用本车的角速度和角加速度。 */
